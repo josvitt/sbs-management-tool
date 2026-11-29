@@ -31,7 +31,7 @@ function load(reply) {
   vm.createContext(ctx);
   const api = vm.runInContext(read('16-flash-capture.js') + '\n;({ SERVER_PANELS, panelLoad, panelWrite, panelWriteAll })', ctx);
   const s = { host: '10.0.0.2', target: { host: '10.0.0.2' },
-    panels: Object.keys(api.SERVER_PANELS).map((key) => ({ kind: 'builtin', key, _body: {} })) };
+    panels: Object.keys(api.SERVER_PANELS).concat('routing').map((key) => ({ kind: 'builtin', key, _body: {} })) };
   return { api, s, calls, repaints, dirty };
 }
 
@@ -44,7 +44,8 @@ test('every settings panel loads from its own endpoint into its own state and re
     assert.equal(s[def.state].data.from, def.url);
   }
   assert.deepEqual(calls.map((c) => c.url), Object.values(api.SERVER_PANELS).map((d) => d.url));
-  assert.deepEqual(repaints, Object.keys(api.SERVER_PANELS));
+  // A part reconciles the panel that shows it (PART_OF): IPv6 is IP addressing's.
+  assert.deepEqual(repaints, Object.keys(api.SERVER_PANELS).map((k) => ({ ipv6: 'routing' })[k] || k));
 });
 
 test('a write marks the config unsaved and re-reads its panel; System does not mark it', async () => {

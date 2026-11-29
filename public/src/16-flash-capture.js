@@ -20,12 +20,18 @@
     } catch (e) { return { ok: false, error: 'lost contact with the local server: ' + e.message }; }
   }
 
+  // Modules painted as a part of another panel (paintParts): module key ->
+  // the panel that shows it. Their loaders reconcile that panel, and its
+  // Refresh re-runs their loaders too (refreshPanel).
+  const PART_OF = { ipv6: 'routing', flash: 'maint' };
+
   // Reconcile a b2 panel after its loader or a write, or repaint it when the
   // pass is structural. Does nothing when the panel is closed or collapsed.
   function sideRepaint(s, key) {
-    const p = s.panels && s.panels.find((x) => x.kind === 'builtin' && x.key === key);
-    if (!p || !p._body || p.collapsed) return;
-    if (!reconcilePanelInPlace(s, p)) repaintPanel(s, key);
+    const host = PART_OF[key] || key;
+    const p = s.panels && s.panels.find((x) => x.kind === 'builtin' && x.key === host);
+    if (!p || !p._body || p.collapsed || p._body.isConnected === false) return;
+    if (!reconcilePanelInPlace(s, p)) repaintPanel(s, host);
   }
   // Load once per visit: on open, unless a load is running or ran in the last
   // 30 s. `st` is the panel's state object, `load` its loader.

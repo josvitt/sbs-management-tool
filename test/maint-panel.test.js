@@ -79,13 +79,13 @@ test('times read as words', () => {
 
 test('the panel is registered: built in, keyed, painted, refreshed by its loader, adopted from the snapshot', () => {
   const health = read('04-health.js');
-  assert.match(health, /\{ key: 'maint', title: 'Reboot and firmware'/);
+  assert.match(health, /\{ key: 'maint', title: 'Files and firmware', page: 'config', group: 'maintenance'/);
   assert.match(health, /maint: \['scalars'\]/);
   assert.match(health, /SERVER_PANELS\[p\.key\] \? \(x\) => panelLoad\(x, p\.key\)/);
   assert.match(health, /for \(const def of Object\.values\(SERVER_PANELS\)\)/);
   assert.match(read('16-flash-capture.js'), /maint: \{ state: '_maint', url: '\/api\/maint\/status', collected: 'maint'/);
   assert.match(read('06-panels.js'), /KEYED_PANELS = new Set\(\[[^\]]*'maint'/);
-  assert.match(read('11-panel-bodies.js'), /key === 'maint'\) \{ paintMaintPanel\(s, body, p\)/);
+  assert.match(read('11-panel-bodies.js'), /key === 'maint'\) \{ paintParts\(s, body, p, \[\['Firmware and reboot', paintMaintPanel\]/);
   assert.match(read('26-maint.js'), /mountInto\(body, s, p, 'maint:images'/);
 });
 

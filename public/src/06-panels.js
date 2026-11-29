@@ -8,7 +8,7 @@
   // has no mounted keyed tables yet (caller should fall back to a full repaint).
   // panelIsConverted lists the keys that use keyed tables for every table they
   // render; a converted panel is safe to reconcile without a full repaint.
-  const KEYED_PANELS = new Set(['interfaces', 'hardware', 'auth', 'vlans', 'connected', 'routing', 'acl', 'snmpcfg', 'stp', 'flash', 'capture', 'maint', 'system', 'portfeatures', 'stpsettings', 'security', 'ipv6', 'qos']);
+  const KEYED_PANELS = new Set(['interfaces', 'hardware', 'auth', 'aaa', 'vlans', 'connected', 'routing', 'acl', 'snmpcfg', 'stp', 'capture', 'maint', 'system', 'portfeatures', 'stpsettings', 'security', 'qos']);
   // A converted panel may still have sections built on a full paint only (auth's
   // 802.1X editor). When a refresh changes a table those read, full-repaint
   // instead of reconciling.
@@ -120,15 +120,24 @@
     // contents. Rebuilding every shell threw away scroll positions inside
     // tables and churned the whole grid every 30 seconds, so repaint the
     // bodies in place when the set of visible panels is the same.
-    const visible = s.panels.filter((p) => {
+    const page = s.page || 'overview';
+    let visible = s.panels.filter((p) => {
       const def = p.kind === 'builtin' ? builtinDef(p.key) : null;
+      if (panelPage(p) !== page) return false;                 // the other page's
       if (def && def.needs && !def.needs(s)) return false;     // runtime: no data
       if (def && !productSupports(s, def)) return false;       // MIB: product lacks the feature
       return true;
     });
+    // Configuration reads by group: each group's panels, in their saved
+    // order, under the group's heading.
+    if (page === 'config') {
+      const groupOf = (p) => { const d = builtinDef(p.key); return d && d.group; };
+      visible = CONFIG_GROUPS.flatMap((g) => visible.filter((p) => groupOf(p) === g.key));
+    }
+    const ids = [page].concat(visible.map((p) => p.id));
     const sameSet = s.renderedIds &&
-      s.renderedIds.length === visible.length &&
-      visible.every((p, i) => s.renderedIds[i] === p.id);
+      s.renderedIds.length === ids.length &&
+      ids.every((id, i) => s.renderedIds[i] === id);
 
     if (sameSet) {
       // Preserve the dashboard scroll container's position too: repainting a
@@ -148,8 +157,19 @@
     }
 
     clear(s.grid);
-    for (const p of visible) s.grid.appendChild(buildPanel(s, p));
-    s.renderedIds = visible.map((p) => p.id);
+    let group = null;
+    for (const p of visible) {
+      const def = page === 'config' ? builtinDef(p.key) : null;
+      if (def && def.group !== group) {
+        group = def.group;
+        const g = CONFIG_GROUPS.find((x) => x.key === group);
+        const head = el('div', 'part-title', g.title);
+        if (g.note) head.appendChild(el('span', 'st-note', g.note));
+        s.grid.appendChild(head);
+      }
+      s.grid.appendChild(buildPanel(s, p));
+    }
+    s.renderedIds = ids;
     reflowTallPanels(s);
     if (!s.grid.children.length) {
       s.grid.appendChild(el('div', 'empty-state',

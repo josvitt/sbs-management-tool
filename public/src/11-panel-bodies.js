@@ -17,21 +17,34 @@
   }
 
   // ---------- built-in panel bodies ----------
+  // A panel made of two modules' paints (PANEL_PARTS): each part gets its
+  // own container under a part title, built on a full paint and kept on the
+  // panel, so each paint follows §B2 inside its part exactly as it did as a
+  // panel of its own. A reconcile pass that finds no parts is structural.
+  function paintParts(s, body, p, parts) {
+    if (!s._ktReconcile || !p._parts || !body.contains(p._parts[0])) {
+      if (s._ktReconcile) { s._ktStructural = true; return; }
+      p._parts = parts.map(([title]) => {
+        body.appendChild(el('div', 'part-title', title));
+        return body.appendChild(el('div', 'panel-part'));
+      });
+    }
+    parts.forEach(([, paint], i) => paint(s, p._parts[i], p));
+  }
+
   function paintBuiltin(s, key, body, p) {
     // SNMP configuration does not depend on a health collection, so it is
     // handled before the "no data yet" gate the health panels sit behind.
     if (key === 'snmpcfg') { paintSnmpPanel(s, body, p); return; }
     if (key === 'acl') { paintAclPanel(s, body, p); return; }
-    if (key === 'routing') { paintRoutingPanel(s, body, p); return; }
+    if (key === 'routing') { paintParts(s, body, p, [['IPv4', paintRoutingPanel], ['IPv6', paintIpv6Panel]]); return; }
     if (key === 'vlans') { paintVlanPanel(s, body, p); return; }
     if (key === 'capture') { paintCapturePanel(s, body, p); return; }
-    if (key === 'flash') { paintFlashPanel(s, body, p); return; }
-    if (key === 'maint') { paintMaintPanel(s, body, p); return; }
+    if (key === 'maint') { paintParts(s, body, p, [['Firmware and reboot', paintMaintPanel], ['Files on flash', paintFlashPanel]]); return; }
     if (key === 'system') { paintSystemPanel(s, body, p); return; }
     if (key === 'portfeatures') { paintPortFeaturesPanel(s, body, p); return; }
     if (key === 'stpsettings') { paintStpSettingsPanel(s, body, p); return; }
     if (key === 'security') { paintSecurityPanel(s, body, p); return; }
-    if (key === 'ipv6') { paintIpv6Panel(s, body, p); return; }
     if (key === 'qos') { paintQosPanel(s, body, p); return; }
     const h = s.health;
     if (!h) { body.appendChild(el('div', 'card-sub', 'No SNMP data yet.')); return; }
@@ -742,7 +755,7 @@
        * Who is on the switch, and who has been let onto the network
        * through it. Three sources answer that: the sessions this app is
        * holding, the switch's own view of its management sessions, and
-       * 802.1x.
+       * 802.1x. The settings behind them are the Authentication panel.
        */
       case 'auth': {
         const section = (title, note) => {
@@ -876,15 +889,28 @@
               { v: dv(r.port) }, { v: dv(r.mac) }]), h.dot1xLocked, (r) => String(dv(r.port)) + '|' + String(dv(r.mac))));
         }
 
-        // --- 802.1X global settings (an editor: built on a full paint only;
-        // a change to the scalars it shows repaints the panel) and the AAA
-        // servers (keyed tables, reconciled in place) ---
-        if (!s._ktReconcile) buildDot1xGlobal(s, body, h, section);
-        buildAaaServers(s, body, h, section, p);
-
         if (!s._ktReconcile && !body.children.length) {
           body.appendChild(el('div', 'empty-state',
             'No sessions open, and the switch reported no 802.1x activity.'));
+        }
+        return;
+      }
+
+      // The settings behind who may log in: 802.1X global settings (an
+      // editor: built on a full paint only; a change to the scalars it shows
+      // repaints the panel) and the RADIUS and TACACS+ servers (keyed
+      // tables, reconciled in place).
+      case 'aaa': {
+        const section = (title, note) => {
+          if (s._ktReconcile) return;
+          const st = el('div', 'section-title', title);
+          if (note) st.appendChild(el('span', 'st-note', note));
+          body.appendChild(st);
+        };
+        if (!s._ktReconcile) buildDot1xGlobal(s, body, h, section);
+        buildAaaServers(s, body, h, section, p);
+        if (!s._ktReconcile && !body.children.length) {
+          body.appendChild(el('div', 'empty-state', 'The switch reported no 802.1X or AAA server settings.'));
         }
         return;
       }

@@ -344,7 +344,8 @@
   function setSubtabMode(s, mode) {
     s.subMode = mode;
     const spec = mode === 'ready'
-      ? [{ view: 'overview', label: 'Overview' },
+      ? [{ view: 'overview', page: 'overview', label: 'Overview' },
+         { view: 'overview', page: 'config', label: 'Configuration' },
          { view: 'overview', label: 'CLI', action: 'cli' },
          { view: 'creds', label: 'Settings' }]
       : [{ view: 'creds', label: 'SNMP', card: 'snmp' }, { view: 'creds', label: 'SSH', card: 'ssh' },
@@ -367,6 +368,7 @@
       tab.dataset.view = def.view;
       tab.dataset.card = def.card || '';
       tab.dataset.action = def.action || '';
+      tab.dataset.page = def.page || '';
       tab.querySelector('.sub-label').textContent = def.label;
       tab.title = def.action === 'cli' ? cliTooltip(s) : '';
       tab.classList.remove('disabled');
@@ -397,7 +399,24 @@
     // The CLI tab is an action, not a view: open the command line (console or
     // SSH, whichever is set up) and leave the current view in place.
     if (st.dataset.action === 'cli') { openCli(s); return; }
+    if (st.dataset.page) { showPage(s, st.dataset.page); return; }
     showView(s, st.dataset.view);
+  }
+
+  /**
+   * The dashboard has two pages, one grid: Overview (at a glance, plus quick
+   * edits and actions) and Configuration (everything that is changed). Each
+   * built-in panel names its page (BUILTIN); renderSwitch shows one page.
+   */
+  function showPage(s, page) {
+    const changed = (s.page || 'overview') !== page;
+    s.page = page;
+    showView(s, 'overview');
+    if (!changed) return;
+    s.renderedIds = null;
+    renderSwitch(s);
+    const box = s.grid && s.grid.closest ? s.grid.closest('.scroll-body') : null;
+    if (box) box.scrollTop = 0;
   }
 
   function selectCredCard(s, which) {
@@ -435,6 +454,7 @@
       // An action tab (e.g. CLI) triggers something and owns no view, so it
       // never shows as the selected tab.
       st.classList.toggle('active', !hidden && !st.dataset.action && st.dataset.view === view &&
+        (!st.dataset.page || st.dataset.page === (s.page || 'overview')) &&
         (s.subMode === 'ready' || (st.dataset.card || 'snmp') === (s.credCard || 'snmp')));
     }
     for (const k in s.views) s.views[k].classList.toggle('active', k === view);

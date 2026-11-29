@@ -93,7 +93,8 @@
 
   function repaintPanel(s, key) {
     const panel = s.panels && s.panels.find((p) => p.kind === 'builtin' && p.key === key);
-    if (panel && panel._body) {
+    // A panel on the page not showing is painted when that page opens.
+    if (panel && panel._body && panel._body.isConnected !== false) {
       // Preserve the panel's own inner scroll AND the dashboard scroll container,
       // so a single-panel repaint (e.g. the config badge flip) never jumps the
       // whole view - clearing a panel briefly collapses the page height.
