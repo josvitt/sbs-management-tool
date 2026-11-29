@@ -7,49 +7,15 @@
  * the collector is not reading while it writes.
  */
 
-const { writeHold } = require('../write-hold');
-const log = require('../logger');
-const { buildSnmpSession, redactTarget } = require('../snmp-core');
 const ports = require('../switch-ports');
+const R = require('./lib/settings-route');
 
-function needTarget(req, res) {
-  const t = req.body && req.body.target;
-  if (!t || !t.host) { res.status(400).json({ error: 'target.host is required.' }); return null; }
-  return t;
-}
-
-async function withSession(target, fn) {
-  const session = buildSnmpSession(target);
-  try { return await fn(session); }
-  finally { try { session.close(); } catch (e) {} }
-}
-
+// The refusals switch-ports.js words as the operator's mistake (a 400).
 const USER_ERROR = /must|cannot|already|is required|is in use|Nothing to change|Unknown|Choose|is not in session|only port in the session|already in the session|is 0 to|is 1 to|is 30 to|There is no|in milliwatts|The test is/;
-
-function writeRoute(app, path, what, fn) {
-  app.post(path, writeHold(), async (req, res) => {
-    const target = needTarget(req, res); if (!target) return;
-    try {
-      const r = await withSession(target, (s) => fn(s, req.body || {}));
-      log.info('ports', what, Object.assign({ host: target.host }, r));
-      res.json(Object.assign({ ok: true }, r));
-    } catch (e) {
-      log.error('ports', what + ' failed', { target: redactTarget(target), message: e.message });
-      res.status(USER_ERROR.test(e.message) ? 400 : 502).json({ error: e.message });
-    }
-  });
-}
+const writeRoute = (app, path, what, fn) => R.writeRoute(app, 'ports', path, what, fn, USER_ERROR);
 
 module.exports = function register(app) {
-  // Body: { target }
-  app.post('/api/ports/status', async (req, res) => {
-    const target = needTarget(req, res); if (!target) return;
-    try {
-      res.json(await withSession(target, (s) => ports.readPorts(s)));
-    } catch (e) {
-      res.status(502).json({ error: e.message });
-    }
-  });
+  R.readRoute(app, '/api/ports/status', (s) => ports.readPorts(s));
 
   // { group, port, admin?, priority?, limitMw? }
   writeRoute(app, '/api/ports/poe', 'PoE settings changed', (s, b) =>

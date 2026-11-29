@@ -32,6 +32,8 @@
  */
 
 const snmp = require('net-snmp');
+const { getChunk, getScalars, walkSubtree, num, truth, text } = require('./switch-read');
+const { setVarbinds, I } = require('./snmp-write');
 
 const V = '1.3.6.1.4.1.9.6.1.101';
 const TIME = V + '.92.1';
@@ -79,32 +81,6 @@ const CLOCK = { 1: 'invalid', 2: 'manuallySet', 3: 'synchronizedBySntp', 4: 'set
 const SERVER_STATUS = { 1: 'unknown', 2: 'inProcess', 3: 'up', 4: 'down' };
 const SERVICE = { 0: 'any', 1: 'telnet', 2: 'snmp', 3: 'http', 4: 'https', 5: 'ssh' };
 
-function getChunk(session, oids) {
-  return new Promise((resolve, reject) => {
-    session.get(oids, (error, varbinds) => (error ? reject(error) : resolve(varbinds)));
-  });
-}
-
-async function getScalars(session) {
-  const names = Object.keys(SCALARS);
-  const out = {};
-  for (let i = 0; i < names.length; i += 15) {
-    const part = names.slice(i, i + 15);
-    const vbs = await getChunk(session, part.map((n) => SCALARS[n]));
-    part.forEach((n, k) => { const vb = vbs[k]; out[n] = (!vb || snmp.isVarbindError(vb)) ? undefined : vb.value; });
-  }
-  return out;
-}
-
-async function walkSubtree(session, base, mode) {
-  const { boundedWalkPromise } = require('./collection');
-  const rows = await boundedWalkPromise(session, base, mode || 'getbulk', { maxRows: 400 });
-  return rows.filter((vb) => !snmp.isVarbindError(vb) && String(vb.oid).indexOf(base + '.') === 0);
-}
-
-const text = (v) => (Buffer.isBuffer(v) ? v.toString('utf8') : (v == null ? '' : String(v))).replace(/\0+$/, '').trim();
-const num = (v) => (v == null ? null : Number(v));
-const truth = (v) => (v == null ? null : Number(v) === 1);
 const enabled = (v) => (v == null ? null : Number(v) === 1);   // enabled(1) | disabled(2)
 
 /** "ddmmyyhhmmss" as "20yy-mm-dd hh:mm:ss", or '' when it does not parse. */
@@ -190,7 +166,7 @@ async function readUsers(session) {
   // hash (.2) and its salt (.10). The step past the last privilege lands on
   // the row status column (.4), which is harmless. The name, lock state and
   // failed logins are then read with a GET per user.
-  const privs = await walkSubtree(session, USERS + '.3', 'next');
+  const privs = await walkSubtree(session, USERS + '.3', { mode: 'next' });
   const out = [];
   for (const vb of privs) {
     const idx = vb.oid.slice(USERS.length + 3);
@@ -233,7 +209,7 @@ async function readAclRules(session) {
  * null or empty, never an error for the whole read.
  */
 async function readSystem(session) {
-  const s = await getScalars(session);
+  const s = await getScalars(session, SCALARS, 15);
   const [servers, users, rules] = await Promise.all([
     readServers(session).catch(() => []),
     readUsers(session).catch(() => []),
@@ -279,18 +255,6 @@ async function readSystem(session) {
 
 // ---- writes ----------------------------------------------------------------
 
-function setVarbinds(session, varbinds) {
-  return new Promise((resolve, reject) => {
-    session.set(varbinds, (error, result) => {
-      if (error) return reject(error);
-      const bad = (result || []).find((vb) => snmp.isVarbindError(vb));
-      if (bad) return reject(new Error(snmp.varbindError(bad)));
-      resolve(result);
-    });
-  });
-}
-
-const I = (oid, value) => ({ oid, type: snmp.ObjectType.Integer, value });
 const OS = (oid, value) => ({ oid, type: snmp.ObjectType.OctetString, value: Buffer.from(String(value), 'utf8') });
 const ROW = { destroy: 6 };
 
@@ -398,7 +362,7 @@ async function setService(session, service, on) {
   const svc = SERVICES[service];
   if (!svc) throw new Error('service must be ssh, telnet, https or http.');
   if (!on) {
-    const now = await getScalars(session);
+    const now = await getScalars(session, SCALARS, 15);
     const stillOn = Object.keys(SERVICES).filter((k) => k !== service && Number(now[k]) === 1);
     if (!stillOn.length) throw new Error('Turning off ' + svc.label + ' would leave no way to sign in except the console port. Turn on another service first.');
   }

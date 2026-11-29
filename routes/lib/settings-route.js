@@ -1,10 +1,13 @@
 'use strict';
 
 /**
- * Shared shape of the settings routes (stp, security, ipv6): each takes
+ * Shared shape of the settings routes (system, port features, maint, stp,
+ * security, ipv6, qos): each takes
  * { target, ... } in the body, opens one SNMP session for the request and
  * closes it after. A write passes writeHold(), so the collector is not
- * reading while it writes, and a message that names a bad value is a 400.
+ * reading while it writes, and a message that names a bad value is a 400
+ * (USER_ERROR, or the route file's own pattern when its module words its
+ * refusals differently).
  */
 
 const { writeHold } = require('../../write-hold');
@@ -35,7 +38,7 @@ function readRoute(app, path, fn) {
 }
 
 /** POST path: a write under the write hold, logged under tag. */
-function writeRoute(app, tag, path, what, fn) {
+function writeRoute(app, tag, path, what, fn, userError) {
   app.post(path, writeHold(), async (req, res) => {
     const target = needTarget(req, res); if (!target) return;
     try {
@@ -44,7 +47,7 @@ function writeRoute(app, tag, path, what, fn) {
       res.json(Object.assign({ ok: true }, r));
     } catch (e) {
       log.error(tag, what + ' failed', { target: redactTarget(target), message: e.message });
-      res.status(USER_ERROR.test(e.message) ? 400 : 502).json({ error: e.message });
+      res.status((userError || USER_ERROR).test(e.message) ? 400 : 502).json({ error: e.message });
     }
   });
 }

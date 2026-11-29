@@ -32,6 +32,7 @@
 
 const snmp = require('net-snmp');
 const { walkColumns } = require('./switch-ports');
+const { getScalars } = require('./switch-read');
 const { setVarbinds, tryForms, getInt, getBytes, rowStatusIs, I, G, OCT, ROW } = require('./snmp-write');
 
 const V = '1.3.6.1.4.1.9.6.1.101';
@@ -92,17 +93,9 @@ function inetAt(arcs, at) {
 }
 const isV6Type = (t) => t === 2 || t === 4;
 
-async function getScalars(session) {
-  const names = Object.keys(SCALARS);
-  const vbs = await new Promise((resolve, reject) => session.get(names.map((n) => SCALARS[n]), (e, v) => (e ? reject(e) : resolve(v))));
-  const out = {};
-  names.forEach((n, k) => { const vb = vbs[k]; out[n] = (!vb || snmp.isVarbindError(vb)) ? undefined : vb.value; });
-  return out;
-}
-
 /** Everything the IPv6 Addressing panel shows; a table the switch does not answer comes back empty. */
 async function readIpv6(session) {
-  const s = await getScalars(session).catch(() => ({}));
+  const s = await getScalars(session, SCALARS).catch(() => ({}));
   const safe = async (table, cols) => { try { return await walkColumns(session, table, cols); } catch (e) { return []; } };
 
   const interfaces = (await safe(T.iface, [3, 5, 8])).map((r) => ({

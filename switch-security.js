@@ -31,6 +31,8 @@
  */
 
 const snmp = require('net-snmp');
+const { getChunk, getScalars, num, truth, text } = require('./switch-read');
+const { setVarbinds, I, G, OCT } = require('./snmp-write');
 const { walkColumns, getRows } = require('./switch-ports');
 
 const V = '1.3.6.1.4.1.9.6.1.101';
@@ -67,9 +69,6 @@ const SCALARS = {
 const FAMILY = { ipv4: 1, ipv6: 2 };
 const BINDING_TYPE = { 1: 'learned', 2: 'expired', 3: 'static' };
 
-const num = (v) => (v == null ? null : Number(v));
-const truth = (v) => (v == null ? null : Number(v) === 1);
-const text = (v) => (Buffer.isBuffer(v) ? v.toString('utf8') : (v == null ? '' : String(v))).replace(/\0+$/, '').trim();
 const ipOf = (v) => (Buffer.isBuffer(v) && v.length === 4 ? Array.from(v).join('.') : (v == null ? null : String(v)));
 
 // The bytes of an octet string: a Buffer from a GET, or the hex text a walk
@@ -113,20 +112,6 @@ function inetAt(arcs, at) {
   return { addr, next: at + 1 + len };
 }
 
-function getChunk(session, oids) {
-  return new Promise((resolve, reject) => {
-    session.get(oids, (error, varbinds) => (error ? reject(error) : resolve(varbinds)));
-  });
-}
-
-async function getScalars(session) {
-  const names = Object.keys(SCALARS);
-  const vbs = await getChunk(session, names.map((n) => SCALARS[n]));
-  const out = {};
-  names.forEach((n, k) => { const vb = vbs[k]; out[n] = (!vb || snmp.isVarbindError(vb)) ? undefined : vb.value; });
-  return out;
-}
-
 /** The VLAN numbers the switch has, in order. */
 async function switchVlans(session) {
   const rows = await walkColumns(session, VLAN_STATUS.replace(/\.5$/, ''), [5]);
@@ -138,7 +123,7 @@ async function switchVlans(session) {
  * table the switch does not answer comes back empty.
  */
 async function readSecurity(session) {
-  const s = await getScalars(session);
+  const s = await getScalars(session, SCALARS);
   const safe = async (fn) => { try { return await fn(); } catch (e) { return []; } };
   const vlanIds = await safe(() => switchVlans(session));
 
@@ -205,17 +190,6 @@ async function readSecurity(session) {
 // Each is encoded from the rows the switch made (docs/SWITCH-NOTES.md,
 // "Switching security"). Nothing here saves the configuration.
 
-function setVarbinds(session, varbinds) {
-  return new Promise((resolve, reject) => {
-    session.set(varbinds, (error, result) => {
-      if (error) return reject(error);
-      const bad = (result || []).find((vb) => snmp.isVarbindError(vb));
-      if (bad) return reject(new Error(snmp.varbindError(bad)));
-      resolve(result);
-    });
-  });
-}
-
 // One SET each, so a refused column names itself and leaves the others.
 async function setEach(session, vbs) {
   if (!vbs.length) throw new Error('Nothing to change.');
@@ -226,11 +200,7 @@ async function setEach(session, vbs) {
   }
 }
 
-const T = snmp.ObjectType;
-const I = (oid, value) => ({ oid, type: T.Integer, value });
-const G = (oid, value) => ({ oid, type: T.Gauge, value });
-const IP = (oid, value) => ({ oid, type: T.IpAddress, value });
-const OCT = (oid, value) => ({ oid, type: T.OctetString, value });
+const IP = (oid, value) => ({ oid, type: snmp.ObjectType.IpAddress, value });
 const TV = (on) => (on ? 1 : 2);
 const ROW = { createAndGo: 4, destroy: 6 };
 

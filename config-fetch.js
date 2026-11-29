@@ -15,6 +15,7 @@
 const crypto = require('crypto');
 const dgram = require('dgram');
 const snmp = require('net-snmp');
+const { setVarbinds } = require('./snmp-write');
 const log = require('./logger');
 const tftp = require('./tftp');
 
@@ -76,17 +77,6 @@ function localAddressFor(host) {
 }
 
 const oid = (col, index) => COPY + '.' + col + '.' + index;
-
-function setVarbinds(session, varbinds) {
-  return new Promise((resolve, reject) => {
-    session.set(varbinds, (error, result) => {
-      if (error) return reject(error);
-      const bad = (result || []).find((vb) => snmp.isVarbindError(vb));
-      if (bad) return reject(new Error(snmp.varbindError(bad)));
-      resolve(result);
-    });
-  });
-}
 
 function getValue(session, target) {
   return new Promise((resolve, reject) => {
