@@ -62,3 +62,16 @@ test('the Configuration sub-tab shows that page, and a saved layout takes the ap
   assert.match(read('06-panels.js'), /if \(panelPage\(p\) !== page\) return false;/);
   assert.match(read('04-health.js'), /for \(const pn of s\.panels\) if \(pn\.kind === 'builtin'\) pn\.title = builtinDef\(pn\.key\)\.title;/);
 });
+
+test('the port popout offers every per-port setting, in fewer tabs', () => {
+  const src = read('06-panels.js');
+  const pop = slice(src, '  function openPortDetail(s, detail, opts) {', '\n  }\n');
+  assert.match(pop, /stackedTab\('Features', \[portFeaturesTab\(s, Number\(detail\.ifIndex\)\), secPortTab\(s, Number\(detail\.ifIndex\)\)\]\)/);
+  assert.match(pop, /tabs\.push\(qosPortTab\(s, Number\(detail\.ifIndex\)\)\)/);
+  assert.doesNotMatch(pop, /tabs\.push\(secPortTab/);
+  // Voice VLAN sits under Switchport, and has a tab only where there is no Switchport tab.
+  assert.match(pop, /if \(voiceOuiMode\) \{ pane\.appendChild\(el\('div', 'port-detail-sub', 'Voice VLAN'\)\); voiceFill\(pane\); \}/);
+  for (const [f, fn] of [['28-port-features.js', 'portFeaturesTab'], ['29-stp-settings.js', 'stpPortTab'], ['32-qos.js', 'qosPortTab']]) {
+    assert.match(read(f), new RegExp('function ' + fn + '\\(s, ifx\\) \\{\\n    return \\{ label: \'[^\']+\', fill: \\(pane\\) => panelLoaded\\('), f);
+  }
+});

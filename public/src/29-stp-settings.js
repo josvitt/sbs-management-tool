@@ -64,16 +64,7 @@
   }
 
   function stpPortTab(s, ifx) {
-    return { label: 'Spanning tree', fill: (pane) => {
-      const st = s._stpSet || {};
-      if (st.data && !st.data.error) { buildStpPort(s, ifx, pane); return; }
-      pane.appendChild(el('div', 'card-sub', 'Loading spanning tree settings…'));
-      panelLoad(s, 'stpsettings').then(() => {
-        clear(pane);
-        if (s._stpSet.data && !s._stpSet.data.error) buildStpPort(s, ifx, pane);
-        else pane.appendChild(el('div', 'sw-err', 'Could not read spanning tree settings: ' + ((s._stpSet.data && s._stpSet.data.error) || 'no answer')));
-      });
-    } };
+    return { label: 'Spanning tree', fill: (pane) => panelLoaded(s, 'stpsettings', pane, () => buildStpPort(s, ifx, pane)) };
   }
 
   // ---- the panel ----

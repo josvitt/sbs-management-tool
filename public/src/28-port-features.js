@@ -197,16 +197,7 @@
 
   // The Features tab, for openPortDetail. Loads the data first when needed.
   function portFeaturesTab(s, ifx) {
-    return { label: 'Features', fill: (pane) => {
-      const st = s._ports || {};
-      if (st.data && !st.data.error) { buildPortFeatures(s, ifx, pane); return; }
-      pane.appendChild(el('div', 'card-sub', 'Loading port features…'));
-      panelLoad(s, 'portfeatures').then(() => {
-        clear(pane);
-        if (s._ports.data && !s._ports.data.error) buildPortFeatures(s, ifx, pane);
-        else pane.appendChild(el('div', 'sw-err', 'Could not read port features: ' + ((s._ports.data && s._ports.data.error) || 'no answer')));
-      });
-    } };
+    return { label: 'Features', fill: (pane) => panelLoaded(s, 'portfeatures', pane, () => buildPortFeatures(s, ifx, pane)) };
   }
 
   // ---- the panel ----

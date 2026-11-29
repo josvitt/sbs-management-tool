@@ -77,19 +77,7 @@
   }
 
   function qosPortTab(s, ifx) {
-    return {
-      label: 'QoS',
-      fill: (pane) => {
-        const st = s._qosSet || {};
-        if (st.data && !st.data.error) { buildQosPort(s, ifx, pane); return; }
-        pane.appendChild(el('div', 'card-sub', 'Loading QoS settings…'));
-        panelLoad(s, 'qos').then(() => {
-          clear(pane);
-          if (s._qosSet.data && !s._qosSet.data.error) buildQosPort(s, ifx, pane);
-          else pane.appendChild(el('div', 'sw-err', 'Could not read QoS settings: ' + ((s._qosSet.data && s._qosSet.data.error) || 'no answer')));
-        });
-      }
-    };
+    return { label: 'QoS', fill: (pane) => panelLoaded(s, 'qos', pane, () => buildQosPort(s, ifx, pane)) };
   }
 
   // A "value to queue" row: pick the value and the queue, then Set; and a

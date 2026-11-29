@@ -3733,6 +3733,16 @@
   // Returns { close, showTab, panes }. Panes are created lazily-filled up front but only
   // the first is visible; onShow (optional) fires each time a tab is selected
   // (used by the counters tab to know when it is visible).
+  // One popout tab made of several modules' tabs, one under the other: each
+  // fills its own container under a sub-title (the first keeps none), so a
+  // module that clears its pane while it loads clears only its own part.
+  function stackedTab(label, parts) {
+    return { label, fill: (pane, close) => parts.forEach((t, i) => {
+      if (i) pane.appendChild(el('div', 'port-detail-sub', t.label));
+      t.fill(pane.appendChild(el('div')), close);
+    }) };
+  }
+
   function openTabbedPopout(s, title, tabs, popTimers) {
     const prev = document.querySelector('.port-detail-back');
     if (prev) prev.remove();
@@ -3802,10 +3812,28 @@
       if (!defs.children.length && !hasIf) pane.appendChild(el('div', 'card-sub', 'No port details available.'));
     } });
 
-    // ---- Switchport tab ----
-    // A routed port's address is set in the IPv4 Addressing panel, not here.
+
+    // ---- Switchport tab, with the port's Voice VLAN settings under it ----
+    // A routed port's address is set in the IP addressing panel, not here.
+    // Voice VLAN per-port candidacy is an OUI-mode concept (adminState=3);
+    // in auto/disabled modes the port isn't configured here.
+    const voiceAdmScalar = s.health && s.health.scalars && s.health.scalars.vlanVoiceAdminState;
+    const voiceOuiMode = voiceAdmScalar && parseInt(voiceAdmScalar.value, 10) === 3;
+    const voiceFill = (pane) => {
+      const wrap = el('div');
+      wrap.appendChild(el('div', 'card-sub', 'Loading Voice VLAN settings\u2026'));
+      pane.appendChild(wrap);
+      fetchIfSettings(s, detail.ifIndex, ['voiceEnable', 'voiceSecure', 'voiceQos', 'voiceMembership'])
+        .then((st) => { clear(wrap); wrap.appendChild(buildVoiceVlanEditor(s, detail, st)); })
+        .catch((e) => { clear(wrap); wrap.appendChild(el('div', 'sw-err', 'Could not read Voice VLAN settings: ' + e.message)); });
+    };
     if (hasIf && detail.sw) {
-      tabs.push({ label: 'Switchport', fill: (pane) => { pane.appendChild(buildSwitchportEditor(s, detail)); } });
+      tabs.push({ label: 'Switchport', fill: (pane) => {
+        pane.appendChild(buildSwitchportEditor(s, detail));
+        if (voiceOuiMode) { pane.appendChild(el('div', 'port-detail-sub', 'Voice VLAN')); voiceFill(pane); }
+      } });
+    } else if (hasIf && voiceOuiMode) {
+      tabs.push({ label: 'Voice VLAN', fill: voiceFill });
     }
 
     // ---- 802.1X tab ----
@@ -3813,29 +3841,15 @@
       tabs.push({ label: '802.1X', fill: (pane) => { pane.appendChild(buildDot1xEditor(s, detail)); } });
     }
 
-    // ---- Voice VLAN tab: per-port candidacy + QoS mode. Only when Voice VLAN is
-    // in OUI-based mode (adminState=3) - per-port candidacy is an OUI-mode concept;
-    // in auto/disabled modes the port isn't configured here. ----
-    const voiceAdmScalar = s.health && s.health.scalars && s.health.scalars.vlanVoiceAdminState;
-    const voiceOuiMode = voiceAdmScalar && parseInt(voiceAdmScalar.value, 10) === 3;
-    if (hasIf && voiceOuiMode) {
-      tabs.push({ label: 'Voice VLAN', fill: (pane) => {
-        const wrap = el('div');
-        wrap.appendChild(el('div', 'card-sub', 'Loading Voice VLAN settings\\u2026'));
-        pane.appendChild(wrap);
-        fetchIfSettings(s, detail.ifIndex, ['voiceEnable', 'voiceSecure', 'voiceQos', 'voiceMembership'])
-          .then((st) => { clear(wrap); wrap.appendChild(buildVoiceVlanEditor(s, detail, st)); })
-          .catch((e) => { clear(wrap); wrap.appendChild(el('div', 'sw-err', 'Could not read Voice VLAN settings: ' + e.message)); });
-      } });
-    }
-
     // ---- Features tab: PoE, port security, storm control, discovery, cable
-    // test (28-port-features.js). Front-panel ports only. ----
-    if (hasIf && Number(detail.ifIndex) < 1000) tabs.push(portFeaturesTab(s, Number(detail.ifIndex)));
+    // test (28-port-features.js), then trusted for DHCP snooping and ARP
+    // inspection (30-switch-security.js). Front-panel ports only. ----
+    const front = hasIf && Number(detail.ifIndex) < 1000;
+    if (front) tabs.push(stackedTab('Features', [portFeaturesTab(s, Number(detail.ifIndex)), secPortTab(s, Number(detail.ifIndex))]));
     // ---- Spanning tree tab: cost, priority, PortFast, BPDU guard (29-stp-settings.js). ----
     if (hasIf) tabs.push(stpPortTab(s, Number(detail.ifIndex)));
-    // ---- Security tab: trusted for DHCP snooping and ARP inspection (30-switch-security.js). ----
-    if (hasIf && Number(detail.ifIndex) < 1000) tabs.push(secPortTab(s, Number(detail.ifIndex)));
+    // ---- QoS tab: trust, rate limit and shaper (32-qos.js). Front-panel ports only. ----
+    if (front) tabs.push(qosPortTab(s, Number(detail.ifIndex)));
 
     // ---- ACL tab: ACLs bound to this interface (input/output + default) ----
     if (hasIf) {
@@ -15268,16 +15282,7 @@
 
   // The Features tab, for openPortDetail. Loads the data first when needed.
   function portFeaturesTab(s, ifx) {
-    return { label: 'Features', fill: (pane) => {
-      const st = s._ports || {};
-      if (st.data && !st.data.error) { buildPortFeatures(s, ifx, pane); return; }
-      pane.appendChild(el('div', 'card-sub', 'Loading port features…'));
-      panelLoad(s, 'portfeatures').then(() => {
-        clear(pane);
-        if (s._ports.data && !s._ports.data.error) buildPortFeatures(s, ifx, pane);
-        else pane.appendChild(el('div', 'sw-err', 'Could not read port features: ' + ((s._ports.data && s._ports.data.error) || 'no answer')));
-      });
-    } };
+    return { label: 'Features', fill: (pane) => panelLoaded(s, 'portfeatures', pane, () => buildPortFeatures(s, ifx, pane)) };
   }
 
   // ---- the panel ----
@@ -15503,16 +15508,7 @@
   }
 
   function stpPortTab(s, ifx) {
-    return { label: 'Spanning tree', fill: (pane) => {
-      const st = s._stpSet || {};
-      if (st.data && !st.data.error) { buildStpPort(s, ifx, pane); return; }
-      pane.appendChild(el('div', 'card-sub', 'Loading spanning tree settings…'));
-      panelLoad(s, 'stpsettings').then(() => {
-        clear(pane);
-        if (s._stpSet.data && !s._stpSet.data.error) buildStpPort(s, ifx, pane);
-        else pane.appendChild(el('div', 'sw-err', 'Could not read spanning tree settings: ' + ((s._stpSet.data && s._stpSet.data.error) || 'no answer')));
-      });
-    } };
+    return { label: 'Spanning tree', fill: (pane) => panelLoaded(s, 'stpsettings', pane, () => buildStpPort(s, ifx, pane)) };
   }
 
   // ---- the panel ----
@@ -16200,19 +16196,7 @@
   }
 
   function qosPortTab(s, ifx) {
-    return {
-      label: 'QoS',
-      fill: (pane) => {
-        const st = s._qosSet || {};
-        if (st.data && !st.data.error) { buildQosPort(s, ifx, pane); return; }
-        pane.appendChild(el('div', 'card-sub', 'Loading QoS settings…'));
-        panelLoad(s, 'qos').then(() => {
-          clear(pane);
-          if (s._qosSet.data && !s._qosSet.data.error) buildQosPort(s, ifx, pane);
-          else pane.appendChild(el('div', 'sw-err', 'Could not read QoS settings: ' + ((s._qosSet.data && s._qosSet.data.error) || 'no answer')));
-        });
-      }
-    };
+    return { label: 'QoS', fill: (pane) => panelLoaded(s, 'qos', pane, () => buildQosPort(s, ifx, pane)) };
   }
 
   // A "value to queue" row: pick the value and the queue, then Set; and a
