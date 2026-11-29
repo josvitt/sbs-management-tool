@@ -11,34 +11,6 @@
   // s._ports = { data, fetchedAt, loading, liveAt, collected }
   // data is /api/ports/status's reply; data.error is set when it failed.
 
-  function portsLoad(s) {
-    s._ports = s._ports || {};
-    const st = s._ports;
-    if (st.loading) return st.loading;
-    st.fetchedAt = Date.now();
-    st.liveAt = Date.now();
-    st.loading = sidePost('/api/ports/status', { target: s.target })
-      .then((b) => { st.data = (b && !b.error) ? b : { error: (b && b.error) || 'no answer' }; })
-      .finally(() => { st.loading = null; sideRepaint(s, 'portfeatures'); });
-    return st.loading;
-  }
-
-  // One write: post, reload when it lands, toast a failure.
-  function portsWrite(btn, s, url, payload, failLabel, onApplied) {
-    return runButtonAction(btn, {
-      failLabel,
-      run: async () => {
-        s.writeBusy = true;
-        try { return await sidePost(url, Object.assign({ target: s.target }, payload)); }
-        finally { s.writeBusy = false; }
-      },
-      ok: (r) => r && r.ok,
-      error: (r) => (r && r.error) || 'unknown error',
-      onApplied: (r) => { markConfigDirty(s); if (onApplied) onApplied(r); },
-      settle: () => portsLoad(s)
-    });
-  }
-
   function portNameOf(s, ifx) {
     const r = ((s.health && s.health.interfaces) || []).find((x) => String(x.index) === String(ifx));
     const c = r && r.rlifPresentName;
@@ -57,7 +29,6 @@
   };
   const watts = (mw) => (mw == null ? '' : (Math.round(mw / 100) / 10) + ' W');
   const rowFor = (list, key, v) => (list || []).find((x) => x[key] === v);
-  const boolSel = (on, yes, no) => selectInput([{ label: yes || 'on', value: '1' }, { label: no || 'off', value: '0' }], on ? '1' : '0');
 
   // VCT cable length buckets (rlPhyTestGetUnits alaskaPhyLength).
   const LENGTH_WORDS = { 0: 'under 50 m', 1: '50 to 80 m', 2: '80 to 110 m', 3: '110 to 140 m', 4: 'over 140 m' };
@@ -83,7 +54,7 @@
       sec.body.appendChild(el('div', 'card-sub', (POE_WORDS[poe.detection] || poe.detection || 'unknown') +
         (poe.powerMw ? ', drawing ' + watts(poe.powerMw) : '') + (poe.powerClass != null ? ', class ' + poe.powerClass : '') +
         (poe.operLimitMw ? ', allowed ' + watts(poe.operLimitMw) : '')));
-      const adm = boolSel(poe.admin, 'on', 'off');
+      const adm = onOffSelect(poe.admin, 'on', 'off');
       const pri = selectInput([{ label: 'critical', value: 'critical' }, { label: 'high', value: 'high' }, { label: 'low', value: 'low' }], poe.priority || 'low');
       const lim = textInput(poe.limitMw == null ? '' : String(poe.limitMw / 1000), '30'); lim.size = 6;
       sec.body.appendChild(field('Power', adm));
@@ -93,7 +64,7 @@
       apply.addEventListener('click', (e) => {
         const w = Number(lim.value);
         if (!Number.isFinite(w) || w < 0) { toast('The power limit is a number of watts.', 'error'); return; }
-        portsWrite(e.currentTarget, s, '/api/ports/poe', { group: poe.group, port: poe.port, admin: adm.value === '1',
+        panelWrite('portfeatures', e.currentTarget, s, '/api/ports/poe', { group: poe.group, port: poe.port, admin: adm.value === '1',
           priority: pri.value, limitMw: Math.round(w * 1000) }, 'Apply PoE', done);
       });
       sec.body.appendChild(actions);
@@ -106,7 +77,7 @@
       const sec = formSection('Port security');
       sec.body.appendChild(el('div', 'card-sub', (sec0.operLocked ? 'Locked' : 'Not locked') +
         (sec0.macCount != null ? ', ' + sec0.macCount + ' address' + (sec0.macCount === 1 ? '' : 'es') + ' learned' : '')));
-      const lock = boolSel(sec0.locked, 'locked', 'not locked');
+      const lock = onOffSelect(sec0.locked, 'locked', 'not locked');
       const mode = selectInput(Object.keys(LOCK_WORDS).map((k) => ({ label: LOCK_WORDS[k], value: k })), sec0.mode || 'disabled');
       const max = textInput(sec0.maxMacs == null ? '' : String(sec0.maxMacs), '1'); max.size = 4;
       sec.body.appendChild(field('Lock', lock));
@@ -115,7 +86,7 @@
       sec.body.appendChild(el('div', 'card-sub', 'A locked port drops traffic from any device it has not learned. ' +
         'Do not lock the port this computer reaches the switch through.'));
       const { actions, apply } = applyActions('Apply port security');
-      apply.addEventListener('click', (e) => portsWrite(e.currentTarget, s, '/api/ports/security',
+      apply.addEventListener('click', (e) => panelWrite('portfeatures', e.currentTarget, s, '/api/ports/security',
         { ifIndex: ifx, locked: lock.value === '1', mode: mode.value, maxMacs: Number(max.value) }, 'Apply port security', done));
       sec.body.appendChild(actions);
       pane.appendChild(sec.sec);
@@ -146,7 +117,7 @@
             return { ok: true };
           },
           ok: (r) => r && r.ok, error: (r) => (r && r.error) || 'unknown error',
-          onApplied: () => { markConfigDirty(s); done(); }, settle: () => portsLoad(s)
+          onApplied: () => { markConfigDirty(s); done(); }, settle: () => panelLoad(s, 'portfeatures')
         });
       });
       sec.body.appendChild(actions);
@@ -160,8 +131,8 @@
     if (lldp || cdp || eee) {
       const sec = formSection('Discovery and power saving');
       const lldpSel = lldp ? selectInput(Object.keys(LLDP_WORDS).map((k) => ({ label: LLDP_WORDS[k], value: k })), lldp.admin || 'txAndRx') : null;
-      const cdpSel = cdp ? boolSel(cdp.on) : null;
-      const eeeSel = eee ? boolSel(eee.admin) : null;
+      const cdpSel = cdp ? onOffSelect(cdp.on) : null;
+      const eeeSel = eee ? onOffSelect(eee.admin) : null;
       if (lldpSel) sec.body.appendChild(field('LLDP', lldpSel));
       if (cdpSel) sec.body.appendChild(field('CDP', cdpSel));
       if (eeeSel) sec.body.appendChild(field('Energy Efficient Ethernet', eeeSel));
@@ -174,7 +145,7 @@
         if (cdpSel && (cdpSel.value === '1') !== !!cdp.on) body.cdp = cdpSel.value === '1';
         if (eeeSel && (eeeSel.value === '1') !== !!eee.admin) body.eee = eeeSel.value === '1';
         if (Object.keys(body).length === 1) { toast('Nothing changed.', 'ok'); return; }
-        portsWrite(e.currentTarget, s, '/api/ports/discovery', body, 'Apply', done);
+        panelWrite('portfeatures', e.currentTarget, s, '/api/ports/discovery', body, 'Apply', done);
       });
       sec.body.appendChild(actions);
       pane.appendChild(sec.sec);
@@ -205,7 +176,7 @@
         failLabel: label, spinLabel: 'Testing…',
         run: () => sidePost('/api/ports/cable-test', { target: s.target, ifIndex: ifx, kind }),
         ok: (r) => r && r.ok, error: (r) => (r && r.error) || 'unknown error',
-        onApplied: (r) => show(r.results || []), settle: () => portsLoad(s)
+        onApplied: (r) => show(r.results || []), settle: () => panelLoad(s, 'portfeatures')
       });
       const len = el('button', 'btn btn-small', 'Measure length'); len.type = 'button';
       len.title = 'Estimates the cable length on a link that is up at 1 Gb/s. The link stays up.';
@@ -230,7 +201,7 @@
       const st = s._ports || {};
       if (st.data && !st.data.error) { buildPortFeatures(s, ifx, pane); return; }
       pane.appendChild(el('div', 'card-sub', 'Loading port features…'));
-      portsLoad(s).then(() => {
+      panelLoad(s, 'portfeatures').then(() => {
         clear(pane);
         if (s._ports.data && !s._ports.data.error) buildPortFeatures(s, ifx, pane);
         else pane.appendChild(el('div', 'sw-err', 'Could not read port features: ' + ((s._ports.data && s._ports.data.error) || 'no answer')));
@@ -249,7 +220,7 @@
     if (!s.target) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Connect with SNMP to see the port features.')); return; }
     s._ports = s._ports || {};
     const st = s._ports;
-    if (!s._ktReconcile) sideEnsure(s, st, portsLoad);
+    if (!s._ktReconcile) panelEnsure(s, 'portfeatures');
     const d = st.data;
     const shape = !d ? 'wait' : (d.error ? 'error' : 'ready');
     if (s._ktReconcile && p._portsShape !== shape) { s._ktStructural = true; return; }
@@ -263,8 +234,8 @@
     const toggleCell = (on, label, url, payload) => {
       if (on == null) return { v: '' };
       const b = on
-        ? actBtnConfirm('Turn off', (e) => portsWrite(e.currentTarget, s, url, Object.assign({}, payload, { on: false }), 'Turn off ' + label), 'danger')
-        : actBtn('Turn on', (e) => portsWrite(e.currentTarget, s, url, Object.assign({}, payload, { on: true }), 'Turn on ' + label));
+        ? actBtnConfirm('Turn off', (e) => panelWrite('portfeatures', e.currentTarget, s, url, Object.assign({}, payload, { on: false }), 'Turn off ' + label), 'danger')
+        : actBtn('Turn on', (e) => panelWrite('portfeatures', e.currentTarget, s, url, Object.assign({}, payload, { on: true }), 'Turn on ' + label));
       return { cellNode: actGroup([b]), sig: on ? 'off' : 'on' };
     };
     const onPill = (v) => (v == null ? true : (v ? 'good' : true));
@@ -298,7 +269,7 @@
       const row = el('div', 'maint-row');
       p._edInt = textInput(ed.intervalSec == null ? '' : String(ed.intervalSec), '300'); p._edInt.size = 6;
       const b = el('button', 'btn', 'Set interval'); b.type = 'button';
-      b.addEventListener('click', (e) => portsWrite(e.currentTarget, s, '/api/ports/errdisable/interval', { seconds: Number(p._edInt.value) }, 'Set interval'));
+      b.addEventListener('click', (e) => panelWrite('portfeatures', e.currentTarget, s, '/api/ports/errdisable/interval', { seconds: Number(p._edInt.value) }, 'Set interval'));
       row.appendChild(field('Wait before recovery (seconds)', p._edInt));
       row.appendChild(b);
       body.appendChild(row);
@@ -318,7 +289,7 @@
           cells: [{ v: String(id) },
             { v: src.map((x) => (x.type === 'port' ? portNameOf(s, x.index) : x.type + ' ' + x.index) + ' (' + (x.direction || '') + ')').join(', ') },
             { v: dst ? portNameOf(s, dst.ifIndex) : 'none' },
-            { cellNode: actGroup([actBtnConfirm('Remove', (e) => portsWrite(e.currentTarget, s, '/api/ports/mirror/remove', { session: id }, 'Remove mirroring'), 'danger')]), sig: 'rm' }]
+            { cellNode: actGroup([actBtnConfirm('Remove', (e) => panelWrite('portfeatures', e.currentTarget, s, '/api/ports/mirror/remove', { session: id }, 'Remove mirroring'), 'danger')]), sig: 'rm' }]
         };
       }));
     } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No port is being mirrored.'));
@@ -346,14 +317,14 @@
               return { ok: true };
             },
             ok: (r) => r && r.ok, error: (r) => (r && r.error) || 'unknown error',
-            onApplied: () => markConfigDirty(s), settle: () => portsLoad(s)
+            onApplied: () => markConfigDirty(s), settle: () => panelLoad(s, 'portfeatures')
           });
           return;
         }
         const used = m.destinations.map((x) => x.session).concat(m.sources.map((x) => x.session));
         const id = [1, 2, 3, 4].find((n) => used.indexOf(n) < 0);
         if (!id) { toast('All four mirroring sessions are in use.'); return; }
-        portsWrite(e.currentTarget, s, '/api/ports/mirror/add', { session: id, dest, sources: src }, 'Start mirroring');
+        panelWrite('portfeatures', e.currentTarget, s, '/api/ports/mirror/add', { session: id, dest, sources: src }, 'Start mirroring');
       });
       row.appendChild(field('Copy these ports', p._mSrc));
       row.appendChild(field('Traffic', p._mDir));

@@ -1366,13 +1366,10 @@
     take('_capture', body.captures && !body.captures.error ? body.captures : (body.captures ? { error: body.captures.error } : undefined), (st) => {
       st.anyActive = !st.data.error && (st.data.captures || []).some((c) => c.stateText === 'active');
     });
-    take('_maint', body.maint && !body.maint.error ? body.maint : (body.maint ? { error: body.maint.error } : undefined));
-    take('_system', body.system && !body.system.error ? body.system : (body.system ? { error: body.system.error } : undefined));
-    take('_ports', body.ports && !body.ports.error ? body.ports : (body.ports ? { error: body.ports.error } : undefined));
-    take('_stpSet', body.stp && !body.stp.error ? body.stp : (body.stp ? { error: body.stp.error } : undefined));
-    take('_secSet', body.security && !body.security.error ? body.security : (body.security ? { error: body.security.error } : undefined));
-    take('_v6Set', body.ipv6 && !body.ipv6.error ? body.ipv6 : (body.ipv6 ? { error: body.ipv6.error } : undefined));
-    take('_qosSet', body.qos && !body.qos.error ? body.qos : (body.qos ? { error: body.qos.error } : undefined));
+    for (const def of Object.values(SERVER_PANELS)) {
+      const d = body[def.collected];
+      take(def.state, d && !d.error ? d : (d ? { error: d.error } : undefined));
+    }
   }
 
   // Viewer sync: show the server's latest snapshot WITHOUT the browser walking
@@ -1491,9 +1488,11 @@
     // Syslog comes from the receiver in this app, not from the switch.
     if (p.key === 'events') { loadEvents(s, p); return; }
     if (p.key === 'auth') { loadSessions(s); }
-    // SNMP configuration, Flash files and Packet capture re-run their own
-    // loaders (server endpoints, not health tables) and reconcile in place.
-    const ownLoader = { snmpcfg: snmpLoad, flash: flashLoad, capture: captureLoad, maint: maintLoad, system: systemLoad, portfeatures: portsLoad, stpsettings: stpSetLoad, security: secLoad, ipv6: v6Load, qos: qosLoad }[p.key];
+    // The server-side panels (SNMP configuration, Flash files, Packet capture
+    // and the SERVER_PANELS settings panels) re-run their own loaders (server
+    // endpoints, not health tables) and reconcile in place.
+    const ownLoader = { snmpcfg: snmpLoad, flash: flashLoad, capture: captureLoad }[p.key] ||
+      (SERVER_PANELS[p.key] ? (x) => panelLoad(x, p.key) : null);
     if (ownLoader) {
       if (btn) { btn.disabled = true; btn.classList.add('spin'); }
       ownLoader(s).catch(() => {}).then(() => { if (btn) { btn.disabled = false; btn.classList.remove('spin'); } });

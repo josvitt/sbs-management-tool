@@ -12,18 +12,6 @@
   // s._maint = { data, fetchedAt, loading, liveAt, collected, file, staged }
   // data is /api/maint/status's reply; data.error is set when it failed.
 
-  function maintLoad(s) {
-    s._maint = s._maint || {};
-    const st = s._maint;
-    if (st.loading) return st.loading;
-    st.fetchedAt = Date.now();
-    st.liveAt = Date.now();
-    st.loading = sidePost('/api/maint/status', { target: s.target })
-      .then((b) => { st.data = (b && !b.error) ? b : { error: (b && b.error) || 'no answer' }; })
-      .finally(() => { st.loading = null; sideRepaint(s, 'maint'); });
-    return st.loading;
-  }
-
   // How long until a reboot, in words.
   function inWords(secs) {
     if (secs < 90) return secs + ' seconds';
@@ -60,7 +48,7 @@
         toast(seconds ? switchLabel(s) + ' will reboot in ' + inWords(r.inSeconds) + '.'
           : switchLabel(s) + ' is rebooting. It is usually back in two to three minutes.', 'info');
       },
-      settle: () => (seconds ? maintLoad(s) : null)
+      settle: () => (seconds ? panelLoad(s, 'maint') : null)
     });
   }
 
@@ -89,7 +77,7 @@
     if (!s.target) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Connect with SNMP to see firmware and reboot.')); return; }
     s._maint = s._maint || {};
     const st = s._maint;
-    if (!s._ktReconcile) sideEnsure(s, st, maintLoad);
+    if (!s._ktReconcile) panelEnsure(s, 'maint');
     const d = st.data;
     const units = (d && d.units) || [];
     const shape = !d ? 'wait' : (d.error ? 'error' : 'ready:' + units.length + ':' + (units.length > 1 ? 'multi' : 'one'));
@@ -122,7 +110,7 @@
             run: async () => { s.writeBusy = true; try { return await sidePost('/api/maint/next-boot', { target: s.target, unit: u.unit, image: img.slot }); } finally { s.writeBusy = false; } },
             ok: (r) => r && r.ok,
             error: (r) => (r && r.error) || 'unknown error',
-            settle: () => maintLoad(s)
+            settle: () => panelLoad(s, 'maint')
           }), null, 'Make this the image the switch starts after its next reboot'));
         }
         const cells = [];
@@ -185,7 +173,7 @@
         run: async () => { s.writeBusy = true; try { return await sidePost('/api/maint/reboot/cancel', { target: s.target }); } finally { s.writeBusy = false; } },
         ok: (r) => r && r.ok,
         error: (r) => (r && r.error) || 'unknown error',
-        settle: () => maintLoad(s)
+        settle: () => panelLoad(s, 'maint')
       }));
       row.appendChild(now);
       row.appendChild(field('Later', when));

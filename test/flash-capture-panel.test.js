@@ -70,6 +70,9 @@ test('both panels are keyed, no health table repaints them, and the old self-man
 test('a panel that the snapshot already carries does not load on open (v1.6.0)', async () => {
   const { api, s, calls } = load(() => ({ files: [] }));
   const ctx2 = vm.createContext({ console, Date, Promise });
+  // It reads the settings panels' table from 16-flash-capture.js.
+  const fc = read('16-flash-capture.js');
+  vm.runInContext(fc.slice(fc.indexOf('  const SERVER_PANELS = {'), fc.indexOf('\n  };\n', fc.indexOf('  const SERVER_PANELS = {')) + 5).replace('const SERVER_PANELS', 'var SERVER_PANELS'), ctx2);
   // adoptCollectedModules lives in 04-health.js; take just that function.
   const src = fs.readFileSync(path.join(SRC, '04-health.js'), 'utf8');
   const start = src.indexOf('  function adoptCollectedModules(s, body) {');

@@ -2684,13 +2684,10 @@
     take('_capture', body.captures && !body.captures.error ? body.captures : (body.captures ? { error: body.captures.error } : undefined), (st) => {
       st.anyActive = !st.data.error && (st.data.captures || []).some((c) => c.stateText === 'active');
     });
-    take('_maint', body.maint && !body.maint.error ? body.maint : (body.maint ? { error: body.maint.error } : undefined));
-    take('_system', body.system && !body.system.error ? body.system : (body.system ? { error: body.system.error } : undefined));
-    take('_ports', body.ports && !body.ports.error ? body.ports : (body.ports ? { error: body.ports.error } : undefined));
-    take('_stpSet', body.stp && !body.stp.error ? body.stp : (body.stp ? { error: body.stp.error } : undefined));
-    take('_secSet', body.security && !body.security.error ? body.security : (body.security ? { error: body.security.error } : undefined));
-    take('_v6Set', body.ipv6 && !body.ipv6.error ? body.ipv6 : (body.ipv6 ? { error: body.ipv6.error } : undefined));
-    take('_qosSet', body.qos && !body.qos.error ? body.qos : (body.qos ? { error: body.qos.error } : undefined));
+    for (const def of Object.values(SERVER_PANELS)) {
+      const d = body[def.collected];
+      take(def.state, d && !d.error ? d : (d ? { error: d.error } : undefined));
+    }
   }
 
   // Viewer sync: show the server's latest snapshot WITHOUT the browser walking
@@ -2809,9 +2806,11 @@
     // Syslog comes from the receiver in this app, not from the switch.
     if (p.key === 'events') { loadEvents(s, p); return; }
     if (p.key === 'auth') { loadSessions(s); }
-    // SNMP configuration, Flash files and Packet capture re-run their own
-    // loaders (server endpoints, not health tables) and reconcile in place.
-    const ownLoader = { snmpcfg: snmpLoad, flash: flashLoad, capture: captureLoad, maint: maintLoad, system: systemLoad, portfeatures: portsLoad, stpsettings: stpSetLoad, security: secLoad, ipv6: v6Load, qos: qosLoad }[p.key];
+    // The server-side panels (SNMP configuration, Flash files, Packet capture
+    // and the SERVER_PANELS settings panels) re-run their own loaders (server
+    // endpoints, not health tables) and reconcile in place.
+    const ownLoader = { snmpcfg: snmpLoad, flash: flashLoad, capture: captureLoad }[p.key] ||
+      (SERVER_PANELS[p.key] ? (x) => panelLoad(x, p.key) : null);
     if (ownLoader) {
       if (btn) { btn.disabled = true; btn.classList.add('spin'); }
       ownLoader(s).catch(() => {}).then(() => { if (btn) { btn.disabled = false; btn.classList.remove('spin'); } });
@@ -11169,6 +11168,88 @@
     if (st.loading || Date.now() - (st.fetchedAt || 0) < 30000) return;
     load(s);
   }
+  // The settings panels whose data is a server-side reader (B1 family b2):
+  // panel key -> its state on the session, its status endpoint, the field it
+  // rides on a collection (adoptCollectedModules) and the words its errors
+  // use. One loader, one write path and one "wait for the data" helper serve
+  // them all (standard §B8).
+  const SERVER_PANELS = {
+    maint: { state: '_maint', url: '/api/maint/status', collected: 'maint', words: 'reboot and firmware settings' },
+    system: { state: '_system', url: '/api/system/status', collected: 'system', words: 'system settings', clean: true },
+    portfeatures: { state: '_ports', url: '/api/ports/status', collected: 'ports', words: 'port feature settings' },
+    stpsettings: { state: '_stpSet', url: '/api/stp/status', collected: 'stp', words: 'spanning tree settings' },
+    security: { state: '_secSet', url: '/api/security/status', collected: 'security', words: 'switching security settings' },
+    ipv6: { state: '_v6Set', url: '/api/ipv6/status', collected: 'ipv6', words: 'IPv6 settings' },
+    qos: { state: '_qosSet', url: '/api/qos/status', collected: 'qos', words: 'QoS settings' }
+  };
+
+  // Read a settings panel's status from the server, then reconcile the panel.
+  // One read at a time per panel; resolves when it lands.
+  function panelLoad(s, key) {
+    const def = SERVER_PANELS[key];
+    const st = s[def.state] = s[def.state] || {};
+    if (st.loading) return st.loading;
+    st.fetchedAt = Date.now();
+    st.liveAt = Date.now();
+    st.loading = sidePost(def.url, { target: s.target })
+      .then((b) => { st.data = (b && !b.error) ? b : { error: (b && b.error) || 'no answer' }; })
+      .finally(() => { st.loading = null; sideRepaint(s, key); });
+    return st.loading;
+  }
+
+  // Writes from one Apply, one after another, through runButtonAction: steps
+  // is [[url, payload], ...] and the first refusal stops them. When they land
+  // the config is marked unsaved (except for a panel marked `clean`) and the
+  // panel re-reads; onApplied gets the last reply.
+  function panelWriteAll(key, btn, s, steps, failLabel, onApplied) {
+    const def = SERVER_PANELS[key];
+    return runButtonAction(btn, {
+      failLabel,
+      run: async () => {
+        s.writeBusy = true;
+        try {
+          let r = { ok: true };
+          for (const [url, payload] of steps) {
+            r = await sidePost(url, Object.assign({ target: s.target }, payload));
+            if (!r || !r.ok) return r;
+          }
+          return r;
+        } finally { s.writeBusy = false; }
+      },
+      ok: (r) => r && r.ok,
+      error: (r) => (r && r.error) || 'unknown error',
+      onApplied: (r) => { if (!def.clean) markConfigDirty(s); if (onApplied) onApplied(r); },
+      settle: () => panelLoad(s, key)
+    });
+  }
+  const panelWrite = (key, btn, s, url, payload, failLabel, onApplied) =>
+    panelWriteAll(key, btn, s, [[url, payload]], failLabel, onApplied);
+
+  // Load a settings panel once per visit (sideEnsure), on a full paint.
+  const panelEnsure = (s, key) => sideEnsure(s, s[SERVER_PANELS[key].state], (x) => panelLoad(x, key));
+
+  // Build a popout tab from a settings panel's data: at once when it is here,
+  // else after one read, or say why it could not be read.
+  function panelLoaded(s, key, pane, build) {
+    const def = SERVER_PANELS[key];
+    const ready = () => { const st = s[def.state]; return st && st.data && !st.data.error; };
+    if (ready()) { build(); return; }
+    pane.appendChild(el('div', 'card-sub', 'Loading ' + def.words + '…'));
+    panelLoad(s, key).then(() => {
+      clear(pane);
+      if (ready()) build();
+      else {
+        const d = s[def.state].data;
+        pane.appendChild(el('div', 'sw-err', 'Could not read ' + def.words + ': ' + ((d && d.error) || 'no answer')));
+      }
+    });
+  }
+
+  // A setting that may not be reported, in words, as a pill cell, and as a select.
+  const onOffWord = (v) => (v == null ? 'not reported' : (v ? 'on' : 'off'));
+  const onOffCell = (v) => ({ pill: v ? 'good' : true, v: onOffWord(v) });
+  const onOffSelect = (on, yes, no) => selectInput([{ label: yes || 'on', value: '1' }, { label: no || 'off', value: '0' }], on ? '1' : '0');
+
   const fmtFlashSize = (n) => {
     const v = Number(n); if (!Number.isFinite(v)) return String(n);
     if (v >= 1048576) return (v / 1048576).toFixed(1) + ' MB';
@@ -14735,18 +14816,6 @@
   // s._maint = { data, fetchedAt, loading, liveAt, collected, file, staged }
   // data is /api/maint/status's reply; data.error is set when it failed.
 
-  function maintLoad(s) {
-    s._maint = s._maint || {};
-    const st = s._maint;
-    if (st.loading) return st.loading;
-    st.fetchedAt = Date.now();
-    st.liveAt = Date.now();
-    st.loading = sidePost('/api/maint/status', { target: s.target })
-      .then((b) => { st.data = (b && !b.error) ? b : { error: (b && b.error) || 'no answer' }; })
-      .finally(() => { st.loading = null; sideRepaint(s, 'maint'); });
-    return st.loading;
-  }
-
   // How long until a reboot, in words.
   function inWords(secs) {
     if (secs < 90) return secs + ' seconds';
@@ -14783,7 +14852,7 @@
         toast(seconds ? switchLabel(s) + ' will reboot in ' + inWords(r.inSeconds) + '.'
           : switchLabel(s) + ' is rebooting. It is usually back in two to three minutes.', 'info');
       },
-      settle: () => (seconds ? maintLoad(s) : null)
+      settle: () => (seconds ? panelLoad(s, 'maint') : null)
     });
   }
 
@@ -14812,7 +14881,7 @@
     if (!s.target) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Connect with SNMP to see firmware and reboot.')); return; }
     s._maint = s._maint || {};
     const st = s._maint;
-    if (!s._ktReconcile) sideEnsure(s, st, maintLoad);
+    if (!s._ktReconcile) panelEnsure(s, 'maint');
     const d = st.data;
     const units = (d && d.units) || [];
     const shape = !d ? 'wait' : (d.error ? 'error' : 'ready:' + units.length + ':' + (units.length > 1 ? 'multi' : 'one'));
@@ -14845,7 +14914,7 @@
             run: async () => { s.writeBusy = true; try { return await sidePost('/api/maint/next-boot', { target: s.target, unit: u.unit, image: img.slot }); } finally { s.writeBusy = false; } },
             ok: (r) => r && r.ok,
             error: (r) => (r && r.error) || 'unknown error',
-            settle: () => maintLoad(s)
+            settle: () => panelLoad(s, 'maint')
           }), null, 'Make this the image the switch starts after its next reboot'));
         }
         const cells = [];
@@ -14908,7 +14977,7 @@
         run: async () => { s.writeBusy = true; try { return await sidePost('/api/maint/reboot/cancel', { target: s.target }); } finally { s.writeBusy = false; } },
         ok: (r) => r && r.ok,
         error: (r) => (r && r.error) || 'unknown error',
-        settle: () => maintLoad(s)
+        settle: () => panelLoad(s, 'maint')
       }));
       row.appendChild(now);
       row.appendChild(field('Later', when));
@@ -14937,26 +15006,12 @@
   // s._system = { data, fetchedAt, loading, liveAt, collected }
   // data is /api/system/status's reply; data.error is set when it failed.
 
-  function systemLoad(s) {
-    s._system = s._system || {};
-    const st = s._system;
-    if (st.loading) return st.loading;
-    st.fetchedAt = Date.now();
-    st.liveAt = Date.now();
-    st.loading = sidePost('/api/system/status', { target: s.target })
-      .then((b) => { st.data = (b && !b.error) ? b : { error: (b && b.error) || 'no answer' }; })
-      .finally(() => { st.loading = null; sideRepaint(s, 'system'); });
-    return st.loading;
-  }
-
   const CLOCK_WORDS = {
     invalid: 'not set', manuallySet: 'set by hand', synchronizedBySntp: 'synchronized by SNTP',
     setByRtc: 'from the built-in clock', setByPnP: 'set by Plug and Play'
   };
   const SERVER_PILL = { up: 'good', down: 'crit', inProcess: 'warn' };
 
-  const onOff = (v) => (v == null ? 'not reported' : (v ? 'on' : 'off'));
-  const onOffPill = (v) => (v == null ? true : (v ? 'good' : true));
 
   function utcOffsetWords(t) {
     if (!t.zoneOffset) return 'not reported';
@@ -14976,22 +15031,6 @@
       key: prefix + ':' + label,
       cells: [{ v: label }, pill === undefined ? { v: value } : { pill, v: value }]
     }));
-  }
-
-  // One write: post, refresh the panel when it lands, toast a failure.
-  function systemWrite(btn, s, url, payload, failLabel, onApplied) {
-    return runButtonAction(btn, {
-      failLabel,
-      run: async () => {
-        s.writeBusy = true;
-        try { return await sidePost(url, Object.assign({ target: s.target }, payload)); }
-        finally { s.writeBusy = false; }
-      },
-      ok: (r) => r && r.ok,
-      error: (r) => (r && r.error) || 'unknown error',
-      onApplied,
-      settle: () => systemLoad(s)
-    });
   }
 
   // The switch's local time now, from this computer's clock and the
@@ -15026,7 +15065,7 @@
     if (!s.target) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Connect with SNMP to see the system settings.')); return; }
     s._system = s._system || {};
     const st = s._system;
-    if (!s._ktReconcile) sideEnsure(s, st, systemLoad);
+    if (!s._ktReconcile) panelEnsure(s, 'system');
     const d = st.data;
     const shape = !d ? 'wait' : (d.error ? 'error' : 'ready');
     if (s._ktReconcile && p._systemShape !== shape) { s._ktStructural = true; return; }
@@ -15047,9 +15086,9 @@
       ['Clock source', CLOCK_WORDS[t.clock] || 'not reported', t.clock === 'invalid' ? 'crit' : (t.clock === 'synchronizedBySntp' ? 'good' : true)],
       ['Time zone', utcOffsetWords(t)],
       ['Summer time', dstWords(t.dst)],
-      ['SNTP', sntp.unicast == null ? 'not reported' : (sntp.unicast ? 'on' : 'off'), onOffPill(sntp.unicast)],
+      ['SNTP', sntp.unicast == null ? 'not reported' : (sntp.unicast ? 'on' : 'off'), onOffCell(sntp.unicast).pill],
       ['Last SNTP sync', sntp.sinceSyncSec == null ? 'not reported' : agoWords(sntp.sinceSyncSec), sntp.sinceSyncSec > 86400 ? 'warn' : undefined],
-      ['SNTP authentication', onOff(sntp.auth)]
+      ['SNTP authentication', onOffWord(sntp.auth)]
     ]));
 
     if (!s._ktReconcile) {
@@ -15058,7 +15097,7 @@
       off.size = 7;
       const code = textInput(t.zoneCode || '', 'MST'); code.size = 5;
       const apply = el('button', 'btn', 'Set time zone'); apply.type = 'button';
-      apply.addEventListener('click', (e) => systemWrite(e.currentTarget, s, '/api/system/timezone',
+      apply.addEventListener('click', (e) => panelWrite('system', e.currentTarget, s, '/api/system/timezone',
         { offset: off.value.trim(), code: code.value.trim() }, 'Set time zone'));
       p._sysOff = off; p._sysCode = code; p._sysZoneSeen = (t.zoneOffset || '') + '|' + (t.zoneCode || '');
       row.appendChild(field('UTC offset', off));
@@ -15066,13 +15105,13 @@
       row.appendChild(apply);
       const clockBtn = el('button', 'btn btn-blue', 'Set clock from this computer'); clockBtn.type = 'button';
       clockBtn.title = 'Sets the switch clock to this computer\'s time, in the switch\'s time zone';
-      clockBtn.addEventListener('click', (e) => systemWrite(e.currentTarget, s, '/api/system/clock',
+      clockBtn.addEventListener('click', (e) => panelWrite('system', e.currentTarget, s, '/api/system/clock',
         { local: switchLocalNow((s._system.data.time || {}).totalOffsetSec) }, 'Set clock'));
       row.appendChild(clockBtn);
       p._sysSntpBtn = el('button', 'btn btn-blue', ''); p._sysSntpBtn.type = 'button';
       p._sysSntpBtn.addEventListener('click', (e) => {
         const on = !(((s._system.data || {}).time || {}).sntp || {}).unicast;
-        systemWrite(e.currentTarget, s, '/api/system/sntp', { on }, on ? 'Turn SNTP on' : 'Turn SNTP off');
+        panelWrite('system', e.currentTarget, s, '/api/system/sntp', { on }, on ? 'Turn SNTP on' : 'Turn SNTP off');
       });
       row.appendChild(p._sysSntpBtn);
       body.appendChild(row);
@@ -15113,7 +15152,7 @@
           cells: [{ v: u.name }, { v: u.privilege == null ? '' : String(u.privilege) + (u.privilege === 15 ? ' (admin)' : '') },
             { v: u.failedLogins == null ? '' : String(u.failedLogins) },
             { pill: u.locked ? 'crit' : 'good', v: u.locked ? 'locked' : 'usable' },
-            { cellNode: actGroup([last ? null : actBtnConfirm('Delete', (e) => systemWrite(e.currentTarget, s,
+            { cellNode: actGroup([last ? null : actBtnConfirm('Delete', (e) => panelWrite('system', e.currentTarget, s,
               '/api/system/user/delete', { name: u.name }, 'Delete user'), 'danger', 'Delete this account')]), sig: last ? 'last' : 'del' }]
         };
       }));
@@ -15123,7 +15162,7 @@
       p._sysUser = selectInput([], '');
       const priv = selectInput(PRIVILEGES, '15');
       const setPriv = el('button', 'btn', 'Change privilege'); setPriv.type = 'button';
-      setPriv.addEventListener('click', (e) => systemWrite(e.currentTarget, s, '/api/system/user/privilege',
+      setPriv.addEventListener('click', (e) => panelWrite('system', e.currentTarget, s, '/api/system/user/privilege',
         { name: p._sysUser.value, privilege: Number(priv.value) }, 'Change privilege'));
       row.appendChild(field('User', p._sysUser));
       row.appendChild(field('Privilege', priv));
@@ -15144,7 +15183,7 @@
 
     // ---- Management access ----
     if (!s._ktReconcile) body.appendChild(el('div', 'section-title', 'Management access'));
-    const port = (on, n) => (on && n ? 'on, port ' + n : onOff(on));
+    const port = (on, n) => (on && n ? 'on, port ' + n : onOffWord(on));
     const svcOn = { ssh: a.ssh, telnet: a.telnet, https: a.https, http: a.http };
     const onCount = Object.values(svcOn).filter(Boolean).length;
     const toggle = (svc, label) => {
@@ -15152,18 +15191,18 @@
       if (on == null) return { v: '' };
       if (on && onCount === 1) return { v: 'the only one on', sig: 'only' };
       const b = on
-        ? actBtnConfirm('Turn off', (e) => systemWrite(e.currentTarget, s, '/api/system/service', { service: svc, on: false }, 'Turn off ' + label), 'danger')
-        : actBtn('Turn on', (e) => systemWrite(e.currentTarget, s, '/api/system/service', { service: svc, on: true }, 'Turn on ' + label));
+        ? actBtnConfirm('Turn off', (e) => panelWrite('system', e.currentTarget, s, '/api/system/service', { service: svc, on: false }, 'Turn off ' + label), 'danger')
+        : actBtn('Turn on', (e) => panelWrite('system', e.currentTarget, s, '/api/system/service', { service: svc, on: true }, 'Turn on ' + label));
       return { cellNode: actGroup([b]), sig: on ? 'off' : 'on' };
     };
     const svcRow = (svc, label, value, pill) => ({ key: 'access:' + svc, cells: [{ v: label }, { pill, v: value }, toggle(svc, label)] });
     mountInto(body, s, p, 'system:access', ['Service', 'State', ''], [
-      svcRow('ssh', 'SSH', port(a.ssh, a.sshPort), onOffPill(a.ssh)),
-      svcRow('telnet', 'Telnet', onOff(a.telnet), a.telnet ? 'warn' : true),
-      svcRow('https', 'HTTPS', port(a.https, a.httpsPort), onOffPill(a.https)),
+      svcRow('ssh', 'SSH', port(a.ssh, a.sshPort), onOffCell(a.ssh).pill),
+      svcRow('telnet', 'Telnet', onOffWord(a.telnet), a.telnet ? 'warn' : true),
+      svcRow('https', 'HTTPS', port(a.https, a.httpsPort), onOffCell(a.https).pill),
       svcRow('http', 'HTTP', port(a.http, a.httpPort), a.http ? 'warn' : true),
       { key: 'access:acl', cells: [{ v: 'Management access list' },
-        { pill: onOffPill(acl.enabled), v: acl.enabled == null ? 'not reported' : (acl.enabled ? 'on' + (acl.active ? ', ' + acl.active : '') : 'off') }, { v: '' }] }
+        { pill: onOffCell(acl.enabled).pill, v: acl.enabled == null ? 'not reported' : (acl.enabled ? 'on' + (acl.active ? ', ' + acl.active : '') : 'off') }, { v: '' }] }
     ]);
     if (!s._ktReconcile) {
       body.appendChild(el('div', 'card-sub', 'Telnet and HTTP send passwords unencrypted, so they show in yellow when they are on. ' +
@@ -15184,34 +15223,6 @@
   // s._ports = { data, fetchedAt, loading, liveAt, collected }
   // data is /api/ports/status's reply; data.error is set when it failed.
 
-  function portsLoad(s) {
-    s._ports = s._ports || {};
-    const st = s._ports;
-    if (st.loading) return st.loading;
-    st.fetchedAt = Date.now();
-    st.liveAt = Date.now();
-    st.loading = sidePost('/api/ports/status', { target: s.target })
-      .then((b) => { st.data = (b && !b.error) ? b : { error: (b && b.error) || 'no answer' }; })
-      .finally(() => { st.loading = null; sideRepaint(s, 'portfeatures'); });
-    return st.loading;
-  }
-
-  // One write: post, reload when it lands, toast a failure.
-  function portsWrite(btn, s, url, payload, failLabel, onApplied) {
-    return runButtonAction(btn, {
-      failLabel,
-      run: async () => {
-        s.writeBusy = true;
-        try { return await sidePost(url, Object.assign({ target: s.target }, payload)); }
-        finally { s.writeBusy = false; }
-      },
-      ok: (r) => r && r.ok,
-      error: (r) => (r && r.error) || 'unknown error',
-      onApplied: (r) => { markConfigDirty(s); if (onApplied) onApplied(r); },
-      settle: () => portsLoad(s)
-    });
-  }
-
   function portNameOf(s, ifx) {
     const r = ((s.health && s.health.interfaces) || []).find((x) => String(x.index) === String(ifx));
     const c = r && r.rlifPresentName;
@@ -15230,7 +15241,6 @@
   };
   const watts = (mw) => (mw == null ? '' : (Math.round(mw / 100) / 10) + ' W');
   const rowFor = (list, key, v) => (list || []).find((x) => x[key] === v);
-  const boolSel = (on, yes, no) => selectInput([{ label: yes || 'on', value: '1' }, { label: no || 'off', value: '0' }], on ? '1' : '0');
 
   // VCT cable length buckets (rlPhyTestGetUnits alaskaPhyLength).
   const LENGTH_WORDS = { 0: 'under 50 m', 1: '50 to 80 m', 2: '80 to 110 m', 3: '110 to 140 m', 4: 'over 140 m' };
@@ -15256,7 +15266,7 @@
       sec.body.appendChild(el('div', 'card-sub', (POE_WORDS[poe.detection] || poe.detection || 'unknown') +
         (poe.powerMw ? ', drawing ' + watts(poe.powerMw) : '') + (poe.powerClass != null ? ', class ' + poe.powerClass : '') +
         (poe.operLimitMw ? ', allowed ' + watts(poe.operLimitMw) : '')));
-      const adm = boolSel(poe.admin, 'on', 'off');
+      const adm = onOffSelect(poe.admin, 'on', 'off');
       const pri = selectInput([{ label: 'critical', value: 'critical' }, { label: 'high', value: 'high' }, { label: 'low', value: 'low' }], poe.priority || 'low');
       const lim = textInput(poe.limitMw == null ? '' : String(poe.limitMw / 1000), '30'); lim.size = 6;
       sec.body.appendChild(field('Power', adm));
@@ -15266,7 +15276,7 @@
       apply.addEventListener('click', (e) => {
         const w = Number(lim.value);
         if (!Number.isFinite(w) || w < 0) { toast('The power limit is a number of watts.', 'error'); return; }
-        portsWrite(e.currentTarget, s, '/api/ports/poe', { group: poe.group, port: poe.port, admin: adm.value === '1',
+        panelWrite('portfeatures', e.currentTarget, s, '/api/ports/poe', { group: poe.group, port: poe.port, admin: adm.value === '1',
           priority: pri.value, limitMw: Math.round(w * 1000) }, 'Apply PoE', done);
       });
       sec.body.appendChild(actions);
@@ -15279,7 +15289,7 @@
       const sec = formSection('Port security');
       sec.body.appendChild(el('div', 'card-sub', (sec0.operLocked ? 'Locked' : 'Not locked') +
         (sec0.macCount != null ? ', ' + sec0.macCount + ' address' + (sec0.macCount === 1 ? '' : 'es') + ' learned' : '')));
-      const lock = boolSel(sec0.locked, 'locked', 'not locked');
+      const lock = onOffSelect(sec0.locked, 'locked', 'not locked');
       const mode = selectInput(Object.keys(LOCK_WORDS).map((k) => ({ label: LOCK_WORDS[k], value: k })), sec0.mode || 'disabled');
       const max = textInput(sec0.maxMacs == null ? '' : String(sec0.maxMacs), '1'); max.size = 4;
       sec.body.appendChild(field('Lock', lock));
@@ -15288,7 +15298,7 @@
       sec.body.appendChild(el('div', 'card-sub', 'A locked port drops traffic from any device it has not learned. ' +
         'Do not lock the port this computer reaches the switch through.'));
       const { actions, apply } = applyActions('Apply port security');
-      apply.addEventListener('click', (e) => portsWrite(e.currentTarget, s, '/api/ports/security',
+      apply.addEventListener('click', (e) => panelWrite('portfeatures', e.currentTarget, s, '/api/ports/security',
         { ifIndex: ifx, locked: lock.value === '1', mode: mode.value, maxMacs: Number(max.value) }, 'Apply port security', done));
       sec.body.appendChild(actions);
       pane.appendChild(sec.sec);
@@ -15319,7 +15329,7 @@
             return { ok: true };
           },
           ok: (r) => r && r.ok, error: (r) => (r && r.error) || 'unknown error',
-          onApplied: () => { markConfigDirty(s); done(); }, settle: () => portsLoad(s)
+          onApplied: () => { markConfigDirty(s); done(); }, settle: () => panelLoad(s, 'portfeatures')
         });
       });
       sec.body.appendChild(actions);
@@ -15333,8 +15343,8 @@
     if (lldp || cdp || eee) {
       const sec = formSection('Discovery and power saving');
       const lldpSel = lldp ? selectInput(Object.keys(LLDP_WORDS).map((k) => ({ label: LLDP_WORDS[k], value: k })), lldp.admin || 'txAndRx') : null;
-      const cdpSel = cdp ? boolSel(cdp.on) : null;
-      const eeeSel = eee ? boolSel(eee.admin) : null;
+      const cdpSel = cdp ? onOffSelect(cdp.on) : null;
+      const eeeSel = eee ? onOffSelect(eee.admin) : null;
       if (lldpSel) sec.body.appendChild(field('LLDP', lldpSel));
       if (cdpSel) sec.body.appendChild(field('CDP', cdpSel));
       if (eeeSel) sec.body.appendChild(field('Energy Efficient Ethernet', eeeSel));
@@ -15347,7 +15357,7 @@
         if (cdpSel && (cdpSel.value === '1') !== !!cdp.on) body.cdp = cdpSel.value === '1';
         if (eeeSel && (eeeSel.value === '1') !== !!eee.admin) body.eee = eeeSel.value === '1';
         if (Object.keys(body).length === 1) { toast('Nothing changed.', 'ok'); return; }
-        portsWrite(e.currentTarget, s, '/api/ports/discovery', body, 'Apply', done);
+        panelWrite('portfeatures', e.currentTarget, s, '/api/ports/discovery', body, 'Apply', done);
       });
       sec.body.appendChild(actions);
       pane.appendChild(sec.sec);
@@ -15378,7 +15388,7 @@
         failLabel: label, spinLabel: 'Testing…',
         run: () => sidePost('/api/ports/cable-test', { target: s.target, ifIndex: ifx, kind }),
         ok: (r) => r && r.ok, error: (r) => (r && r.error) || 'unknown error',
-        onApplied: (r) => show(r.results || []), settle: () => portsLoad(s)
+        onApplied: (r) => show(r.results || []), settle: () => panelLoad(s, 'portfeatures')
       });
       const len = el('button', 'btn btn-small', 'Measure length'); len.type = 'button';
       len.title = 'Estimates the cable length on a link that is up at 1 Gb/s. The link stays up.';
@@ -15403,7 +15413,7 @@
       const st = s._ports || {};
       if (st.data && !st.data.error) { buildPortFeatures(s, ifx, pane); return; }
       pane.appendChild(el('div', 'card-sub', 'Loading port features…'));
-      portsLoad(s).then(() => {
+      panelLoad(s, 'portfeatures').then(() => {
         clear(pane);
         if (s._ports.data && !s._ports.data.error) buildPortFeatures(s, ifx, pane);
         else pane.appendChild(el('div', 'sw-err', 'Could not read port features: ' + ((s._ports.data && s._ports.data.error) || 'no answer')));
@@ -15422,7 +15432,7 @@
     if (!s.target) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Connect with SNMP to see the port features.')); return; }
     s._ports = s._ports || {};
     const st = s._ports;
-    if (!s._ktReconcile) sideEnsure(s, st, portsLoad);
+    if (!s._ktReconcile) panelEnsure(s, 'portfeatures');
     const d = st.data;
     const shape = !d ? 'wait' : (d.error ? 'error' : 'ready');
     if (s._ktReconcile && p._portsShape !== shape) { s._ktStructural = true; return; }
@@ -15436,8 +15446,8 @@
     const toggleCell = (on, label, url, payload) => {
       if (on == null) return { v: '' };
       const b = on
-        ? actBtnConfirm('Turn off', (e) => portsWrite(e.currentTarget, s, url, Object.assign({}, payload, { on: false }), 'Turn off ' + label), 'danger')
-        : actBtn('Turn on', (e) => portsWrite(e.currentTarget, s, url, Object.assign({}, payload, { on: true }), 'Turn on ' + label));
+        ? actBtnConfirm('Turn off', (e) => panelWrite('portfeatures', e.currentTarget, s, url, Object.assign({}, payload, { on: false }), 'Turn off ' + label), 'danger')
+        : actBtn('Turn on', (e) => panelWrite('portfeatures', e.currentTarget, s, url, Object.assign({}, payload, { on: true }), 'Turn on ' + label));
       return { cellNode: actGroup([b]), sig: on ? 'off' : 'on' };
     };
     const onPill = (v) => (v == null ? true : (v ? 'good' : true));
@@ -15471,7 +15481,7 @@
       const row = el('div', 'maint-row');
       p._edInt = textInput(ed.intervalSec == null ? '' : String(ed.intervalSec), '300'); p._edInt.size = 6;
       const b = el('button', 'btn', 'Set interval'); b.type = 'button';
-      b.addEventListener('click', (e) => portsWrite(e.currentTarget, s, '/api/ports/errdisable/interval', { seconds: Number(p._edInt.value) }, 'Set interval'));
+      b.addEventListener('click', (e) => panelWrite('portfeatures', e.currentTarget, s, '/api/ports/errdisable/interval', { seconds: Number(p._edInt.value) }, 'Set interval'));
       row.appendChild(field('Wait before recovery (seconds)', p._edInt));
       row.appendChild(b);
       body.appendChild(row);
@@ -15491,7 +15501,7 @@
           cells: [{ v: String(id) },
             { v: src.map((x) => (x.type === 'port' ? portNameOf(s, x.index) : x.type + ' ' + x.index) + ' (' + (x.direction || '') + ')').join(', ') },
             { v: dst ? portNameOf(s, dst.ifIndex) : 'none' },
-            { cellNode: actGroup([actBtnConfirm('Remove', (e) => portsWrite(e.currentTarget, s, '/api/ports/mirror/remove', { session: id }, 'Remove mirroring'), 'danger')]), sig: 'rm' }]
+            { cellNode: actGroup([actBtnConfirm('Remove', (e) => panelWrite('portfeatures', e.currentTarget, s, '/api/ports/mirror/remove', { session: id }, 'Remove mirroring'), 'danger')]), sig: 'rm' }]
         };
       }));
     } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No port is being mirrored.'));
@@ -15519,14 +15529,14 @@
               return { ok: true };
             },
             ok: (r) => r && r.ok, error: (r) => (r && r.error) || 'unknown error',
-            onApplied: () => markConfigDirty(s), settle: () => portsLoad(s)
+            onApplied: () => markConfigDirty(s), settle: () => panelLoad(s, 'portfeatures')
           });
           return;
         }
         const used = m.destinations.map((x) => x.session).concat(m.sources.map((x) => x.session));
         const id = [1, 2, 3, 4].find((n) => used.indexOf(n) < 0);
         if (!id) { toast('All four mirroring sessions are in use.'); return; }
-        portsWrite(e.currentTarget, s, '/api/ports/mirror/add', { session: id, dest, sources: src }, 'Start mirroring');
+        panelWrite('portfeatures', e.currentTarget, s, '/api/ports/mirror/add', { session: id, dest, sources: src }, 'Start mirroring');
       });
       row.appendChild(field('Copy these ports', p._mSrc));
       row.appendChild(field('Traffic', p._mDir));
@@ -15582,39 +15592,11 @@
   //
   // s._stpSet = { data, fetchedAt, loading, liveAt, collected }
 
-  function stpSetLoad(s) {
-    s._stpSet = s._stpSet || {};
-    const st = s._stpSet;
-    if (st.loading) return st.loading;
-    st.fetchedAt = Date.now();
-    st.liveAt = Date.now();
-    st.loading = sidePost('/api/stp/status', { target: s.target })
-      .then((b) => { st.data = (b && !b.error) ? b : { error: (b && b.error) || 'no answer' }; })
-      .finally(() => { st.loading = null; sideRepaint(s, 'stpsettings'); });
-    return st.loading;
-  }
-
-  function stpWrite(btn, s, url, payload, failLabel, onApplied) {
-    return runButtonAction(btn, {
-      failLabel,
-      run: async () => {
-        s.writeBusy = true;
-        try { return await sidePost(url, Object.assign({ target: s.target }, payload)); }
-        finally { s.writeBusy = false; }
-      },
-      ok: (r) => r && r.ok,
-      error: (r) => (r && r.error) || 'unknown error',
-      onApplied: (r) => { markConfigDirty(s); if (onApplied) onApplied(r); },
-      settle: () => stpSetLoad(s)
-    });
-  }
-
   const STP_MODE_WORDS = { stp: 'STP (802.1D)', rstp: 'RSTP (802.1w)', mstp: 'MSTP (802.1s)', pvst: 'PVST+', 'rapid-pvst': 'Rapid PVST+' };
   const STP_ROLE_WORDS = { root: 'root', designated: 'designated', alternate: 'alternate', backup: 'backup', disabled: 'disabled', master: 'master' };
   const bridgePriorityOptions = () => Array.from({ length: 16 }, (_, k) => ({ label: String(k * 4096), value: String(k * 4096) }));
   const portPriorityOptions = () => Array.from({ length: 16 }, (_, k) => ({ label: String(k * 16), value: String(k * 16) }));
   const stpPerVlan = (mode) => mode === 'pvst' || mode === 'rapid-pvst';
-  const stpOnOff = (v) => (v == null ? 'not reported' : (v ? 'on' : 'off'));
   const edgeWord = (r) => (r.edge ? 'on' : (r.autoEdge ? 'auto' : 'off'));
 
   // ---- the port popout's Spanning tree tab ----
@@ -15651,7 +15633,7 @@
       if (edge.value !== edgeWord(r)) { body.edge = edge.value === 'on'; body.autoEdge = edge.value === 'auto'; }
       if ((guard.value === '1') !== !!r.bpduGuard) body.bpduGuard = guard.value === '1';
       if (Object.keys(body).length === 1) { toast('Nothing changed.', 'ok'); return; }
-      stpWrite(e.currentTarget, s, '/api/stp/port', body, 'Apply', done);
+      panelWrite('stpsettings', e.currentTarget, s, '/api/stp/port', body, 'Apply', done);
     });
     sec.body.appendChild(actions);
     pane.appendChild(sec.sec);
@@ -15666,7 +15648,7 @@
       const st = s._stpSet || {};
       if (st.data && !st.data.error) { buildStpPort(s, ifx, pane); return; }
       pane.appendChild(el('div', 'card-sub', 'Loading spanning tree settings…'));
-      stpSetLoad(s).then(() => {
+      panelLoad(s, 'stpsettings').then(() => {
         clear(pane);
         if (s._stpSet.data && !s._stpSet.data.error) buildStpPort(s, ifx, pane);
         else pane.appendChild(el('div', 'sw-err', 'Could not read spanning tree settings: ' + ((s._stpSet.data && s._stpSet.data.error) || 'no answer')));
@@ -15681,7 +15663,7 @@
     if (!s.target) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Connect with SNMP to see the spanning tree settings.')); return; }
     s._stpSet = s._stpSet || {};
     const st = s._stpSet;
-    if (!s._ktReconcile) sideEnsure(s, st, stpSetLoad);
+    if (!s._ktReconcile) panelEnsure(s, 'stpsettings');
     const d = st.data;
     const per = d && !d.error ? (stpPerVlan(d.mode) ? 'vlan' : (d.mode === 'mstp' ? 'instance' : 'none')) : '';
     const shape = !d ? 'wait' : (d.error ? 'error' : 'ready:' + per);
@@ -15694,12 +15676,12 @@
     if (!s._ktReconcile) body.appendChild(el('div', 'section-title', 'Switch-wide'));
     const onBtn = d.enabled == null ? { v: '' } : {
       cellNode: actGroup([d.enabled
-        ? actBtnConfirm('Turn off', (e) => stpWrite(e.currentTarget, s, '/api/stp/enabled', { on: false }, 'Turn off spanning tree'), 'danger')
-        : actBtn('Turn on', (e) => stpWrite(e.currentTarget, s, '/api/stp/enabled', { on: true }, 'Turn on spanning tree'))]),
+        ? actBtnConfirm('Turn off', (e) => panelWrite('stpsettings', e.currentTarget, s, '/api/stp/enabled', { on: false }, 'Turn off spanning tree'), 'danger')
+        : actBtn('Turn on', (e) => panelWrite('stpsettings', e.currentTarget, s, '/api/stp/enabled', { on: true }, 'Turn on spanning tree'))]),
       sig: d.enabled ? 'off' : 'on'
     };
     mountInto(body, s, p, 'stp:global', ['Setting', 'Now', ''], [
-      { key: 'g:on', cells: [{ v: 'Spanning tree' }, { pill: d.enabled ? 'good' : 'warn', v: stpOnOff(d.enabled) }, onBtn] },
+      { key: 'g:on', cells: [{ v: 'Spanning tree' }, { pill: d.enabled ? 'good' : 'warn', v: onOffWord(d.enabled) }, onBtn] },
       { key: 'g:mode', cells: [{ v: 'Mode' }, { v: STP_MODE_WORDS[d.mode] || d.mode || 'not reported' }, { v: '' }] },
       { key: 'g:pri', cells: [{ v: per === 'none' ? 'Bridge priority' : 'Bridge priority (common)' }, { v: d.priority == null ? '' : String(d.priority) }, { v: '' }] }
     ]);
@@ -15707,13 +15689,13 @@
       const row = el('div', 'maint-row');
       p._stpMode = selectInput(Object.keys(STP_MODE_WORDS).map((k) => ({ label: STP_MODE_WORDS[k], value: k })), d.mode || 'rstp');
       const setMode = el('button', 'btn', 'Set mode'); setMode.type = 'button';
-      withConfirm(setMode, (e) => stpWrite(e.currentTarget, s, '/api/stp/mode', { mode: p._stpMode.value }, 'Set mode'),
+      withConfirm(setMode, (e) => panelWrite('stpsettings', e.currentTarget, s, '/api/stp/mode', { mode: p._stpMode.value }, 'Set mode'),
         { label: 'Set mode', danger: true });
       row.appendChild(field('Mode', p._stpMode));
       row.appendChild(setMode);
       p._stpPri = selectInput(bridgePriorityOptions(), String(d.priority == null ? 32768 : d.priority));
       const setPri = el('button', 'btn', 'Set priority'); setPri.type = 'button';
-      setPri.addEventListener('click', (e) => stpWrite(e.currentTarget, s, '/api/stp/priority', { priority: Number(p._stpPri.value) }, 'Set priority'));
+      setPri.addEventListener('click', (e) => panelWrite('stpsettings', e.currentTarget, s, '/api/stp/priority', { priority: Number(p._stpPri.value) }, 'Set priority'));
       row.appendChild(field('Bridge priority', p._stpPri));
       row.appendChild(setPri);
       body.appendChild(row);
@@ -15738,10 +15720,10 @@
       const name = r.ifIndex == null ? 'port ' + r.port : portNameOf(s, r.ifIndex);
       return {
         key: 'p:' + r.port,
-        cells: [{ v: name }, { v: stpOnOff(r.enabled) }, { v: r.priority == null ? '' : String(r.priority) },
+        cells: [{ v: name }, { v: onOffWord(r.enabled) }, { v: r.priority == null ? '' : String(r.priority) },
           { v: r.adminCost ? String(r.adminCost) : (r.cost == null ? 'automatic' : 'automatic: ' + r.cost) },
           { pill: r.edge || r.autoEdge ? 'good' : true, v: edgeWord(r) },
-          { pill: r.bpduGuard ? 'good' : true, v: stpOnOff(r.bpduGuard) },
+          { pill: r.bpduGuard ? 'good' : true, v: onOffWord(r.bpduGuard) },
           r.ifIndex == null ? { v: '' } : { cellNode: actGroup([actBtn('Change', () => openTabbedPopout(s, name + ' · spanning tree', [stpPortTab(s, r.ifIndex)], []))]), sig: 'chg' }]
       };
     }));
@@ -15759,49 +15741,19 @@
   //
   // s._secSet = { data, fetchedAt, loading, liveAt, collected }
 
-  function secLoad(s) {
-    s._secSet = s._secSet || {};
-    const st = s._secSet;
-    if (st.loading) return st.loading;
-    st.fetchedAt = Date.now();
-    st.liveAt = Date.now();
-    st.loading = sidePost('/api/security/status', { target: s.target })
-      .then((b) => { st.data = (b && !b.error) ? b : { error: (b && b.error) || 'no answer' }; })
-      .finally(() => { st.loading = null; sideRepaint(s, 'security'); });
-    return st.loading;
-  }
-
-  function secWrite(btn, s, url, payload, failLabel, onApplied) {
-    return runButtonAction(btn, {
-      failLabel,
-      run: async () => {
-        s.writeBusy = true;
-        try { return await sidePost(url, Object.assign({ target: s.target }, payload)); }
-        finally { s.writeBusy = false; }
-      },
-      ok: (r) => r && r.ok,
-      error: (r) => (r && r.error) || 'unknown error',
-      onApplied: (r) => { markConfigDirty(s); if (onApplied) onApplied(r); },
-      settle: () => secLoad(s)
-    });
-  }
-
-  const secOnOff = (v) => (v == null ? 'not reported' : (v ? 'on' : 'off'));
-  const secPill = (v) => ({ pill: v ? 'good' : true, v: secOnOff(v) });
   const secQuerierAddr = (a) => (!a || a === '255.255.255.255' ? 'automatic' : a);
   const secPorts = (s, list) => (list && list.length ? list.map((n) => portNameOf(s, n)).join(', ') : '');
   const closePopoutOf = (pane) => () => { const pop = pane.closest && pane.closest('.port-detail-back'); if (pop) pop.remove(); };
-  const onOffSelect = (v) => selectInput([{ label: 'on', value: '1' }, { label: 'off', value: '0' }], v ? '1' : '0');
 
   // A switch-wide on/off row: the setting, its state and a Turn on/off button.
   function secToggleRow(s, key, label, on, url, field, failWord, danger) {
     const btn = on == null ? { v: '' } : {
       cellNode: actGroup([on
-        ? (danger ? actBtnConfirm : actBtn)('Turn off', (e) => secWrite(e.currentTarget, s, url, { [field]: false }, 'Turn off ' + failWord), danger ? 'danger' : undefined)
-        : actBtn('Turn on', (e) => secWrite(e.currentTarget, s, url, { [field]: true }, 'Turn on ' + failWord))]),
+        ? (danger ? actBtnConfirm : actBtn)('Turn off', (e) => panelWrite('security', e.currentTarget, s, url, { [field]: false }, 'Turn off ' + failWord), danger ? 'danger' : undefined)
+        : actBtn('Turn on', (e) => panelWrite('security', e.currentTarget, s, url, { [field]: true }, 'Turn on ' + failWord))]),
       sig: on ? 'off' : 'on'
     };
-    return { key, cells: [{ v: label }, secPill(on), btn] };
+    return { key, cells: [{ v: label }, onOffCell(on), btn] };
   }
 
   // ---- the multicast VLAN popout ----
@@ -15829,7 +15781,7 @@
         if ((leave.value === '1') !== !!v4.immediateLeave) body.immediateLeave = leave.value === '1';
         if ((learn.value === '1') !== !!v4.routerLearn) body.routerLearn = learn.value === '1';
         if (Object.keys(body).length === 2) { toast('Nothing changed.', 'ok'); return; }
-        secWrite(e.currentTarget, s, '/api/security/snoop-vlan', body, 'Apply', done);
+        panelWrite('security', e.currentTarget, s, '/api/security/snoop-vlan', body, 'Apply', done);
       });
       sec.body.appendChild(actions);
       pane.appendChild(sec.sec);
@@ -15859,7 +15811,7 @@
         if (Number(ver.value) !== q.version) body.version = Number(ver.value);
         if ((elect.value === '1') !== !!q.election) body.election = elect.value === '1';
         if (Object.keys(body).length === 1) { toast('Nothing changed.', 'ok'); return; }
-        secWrite(e.currentTarget, s, '/api/security/querier', body, 'Apply', done);
+        panelWrite('security', e.currentTarget, s, '/api/security/querier', body, 'Apply', done);
       });
       sec.body.appendChild(actions);
       pane.appendChild(sec.sec);
@@ -15877,26 +15829,15 @@
         if ((on.value === '1') !== !!v6.enabled) body.enabled = on.value === '1';
         if ((leave.value === '1') !== !!v6.immediateLeave) body.immediateLeave = leave.value === '1';
         if (Object.keys(body).length === 2) { toast('Nothing changed.', 'ok'); return; }
-        secWrite(e.currentTarget, s, '/api/security/snoop-vlan', body, 'Apply', done);
+        panelWrite('security', e.currentTarget, s, '/api/security/snoop-vlan', body, 'Apply', done);
       });
       sec.body.appendChild(actions);
       pane.appendChild(sec.sec);
     }
   }
 
-  function secLoaded(s, pane, build) {
-    const st = s._secSet || {};
-    if (st.data && !st.data.error) { build(); return; }
-    pane.appendChild(el('div', 'card-sub', 'Loading switching security settings…'));
-    secLoad(s).then(() => {
-      clear(pane);
-      if (s._secSet.data && !s._secSet.data.error) build();
-      else pane.appendChild(el('div', 'sw-err', 'Could not read switching security settings: ' + ((s._secSet.data && s._secSet.data.error) || 'no answer')));
-    });
-  }
-
   function secVlanTab(s, vlan) {
-    return { label: 'Multicast', fill: (pane) => secLoaded(s, pane, () => buildSnoopVlan(s, vlan, pane)) };
+    return { label: 'Multicast', fill: (pane) => panelLoaded(s, 'security', pane, () => buildSnoopVlan(s, vlan, pane)) };
   }
 
   // ---- the port popout's Security tab: trusted for DHCP snooping and ARP inspection ----
@@ -15921,8 +15862,8 @@
         const r = await sidePost('/api/security/dhcp-trust', { target: s.target, ifIndex: ifx, on: wantD });
         if (!r || !r.ok) { toast('DHCP snooping trust failed: ' + ((r && r.error) || 'unknown error'), 'error'); return; }
       }
-      if (wantA !== arpT) secWrite(btn, s, '/api/security/arp-trust', { ifIndex: ifx, on: wantA }, 'Apply', closePopoutOf(pane));
-      else secWrite(btn, s, '/api/security/dhcp-trust', { ifIndex: ifx, on: wantD }, 'Apply', closePopoutOf(pane));
+      if (wantA !== arpT) panelWrite('security', btn, s, '/api/security/arp-trust', { ifIndex: ifx, on: wantA }, 'Apply', closePopoutOf(pane));
+      else panelWrite('security', btn, s, '/api/security/dhcp-trust', { ifIndex: ifx, on: wantD }, 'Apply', closePopoutOf(pane));
     });
     sec.body.appendChild(actions);
     pane.appendChild(sec.sec);
@@ -15932,7 +15873,7 @@
   }
 
   function secPortTab(s, ifx) {
-    return { label: 'Security', fill: (pane) => secLoaded(s, pane, () => buildSecPort(s, ifx, pane)) };
+    return { label: 'Security', fill: (pane) => panelLoaded(s, 'security', pane, () => buildSecPort(s, ifx, pane)) };
   }
 
   // ---- the panel ----
@@ -15942,7 +15883,7 @@
     if (!s.target) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Connect with SNMP to see the switching security settings.')); return; }
     s._secSet = s._secSet || {};
     const st = s._secSet;
-    if (!s._ktReconcile) sideEnsure(s, st, secLoad);
+    if (!s._ktReconcile) panelEnsure(s, 'security');
     const d = st.data;
     const shape = !d ? 'wait' : (d.error ? 'error' : 'ready');
     if (s._ktReconcile && p._secShape !== shape) { s._ktStructural = true; return; }
@@ -15974,8 +15915,8 @@
         const qText = !q ? '' : (q.enabled ? (q.active ? 'sending, ' + secQuerierAddr(q.activeAddress) : 'on, not sending') : 'off');
         return {
           key: 'v:' + v,
-          cells: [{ v: String(v) }, secPill(a.enabled), { v: secOnOff(a.immediateLeave) },
-            { pill: q && q.enabled ? 'good' : true, v: qText }, secPill(b.enabled),
+          cells: [{ v: String(v) }, onOffCell(a.enabled), { v: onOffWord(a.immediateLeave) },
+            { pill: q && q.enabled ? 'good' : true, v: qText }, onOffCell(b.enabled),
             { v: secPorts(s, (a.routerPorts || []).concat(b.routerPorts || []).filter((x, i, l) => l.indexOf(x) === i)) },
             { cellNode: actGroup([actBtn('Change', () => openTabbedPopout(s, 'VLAN ' + v + ' · multicast', [secVlanTab(s, v)], []))]), sig: 'chg' }]
         };
@@ -16006,14 +15947,14 @@
       const a = aBy.get(v);
       return {
         key: 'v:' + v,
-        cells: [{ v: String(v) }, secPill(dOn.has(v)), secPill(!!a), { v: a && a.list ? a.list : '' },
+        cells: [{ v: String(v) }, onOffCell(dOn.has(v)), onOffCell(!!a), { v: a && a.list ? a.list : '' },
           { cellNode: actGroup([
             dOn.has(v)
-              ? actBtnConfirm('DHCP off', (e) => secWrite(e.currentTarget, s, '/api/security/dhcp-vlan', { vlan: v, on: false }, 'DHCP off'), 'danger')
-              : actBtnConfirm('DHCP on', (e) => secWrite(e.currentTarget, s, '/api/security/dhcp-vlan', { vlan: v, on: true }, 'DHCP on')),
+              ? actBtnConfirm('DHCP off', (e) => panelWrite('security', e.currentTarget, s, '/api/security/dhcp-vlan', { vlan: v, on: false }, 'DHCP off'), 'danger')
+              : actBtnConfirm('DHCP on', (e) => panelWrite('security', e.currentTarget, s, '/api/security/dhcp-vlan', { vlan: v, on: true }, 'DHCP on')),
             a
-              ? actBtnConfirm('ARP off', (e) => secWrite(e.currentTarget, s, '/api/security/arp-vlan', { vlan: v, on: false }, 'ARP off'), 'danger')
-              : actBtnConfirm('ARP on', (e) => secWrite(e.currentTarget, s, '/api/security/arp-vlan', { vlan: v, on: true }, 'ARP on')),
+              ? actBtnConfirm('ARP off', (e) => panelWrite('security', e.currentTarget, s, '/api/security/arp-vlan', { vlan: v, on: false }, 'ARP off'), 'danger')
+              : actBtnConfirm('ARP on', (e) => panelWrite('security', e.currentTarget, s, '/api/security/arp-vlan', { vlan: v, on: true }, 'ARP on')),
             a ? actBtn('List', () => openTabbedPopout(s, 'VLAN ' + v + ' · ARP list', [secArpListTab(s, v)], [])) : null
           ]), sig: (dOn.has(v) ? 'd1' : 'd0') + (a ? 'a1' : 'a0') }]
       };
@@ -16057,7 +15998,7 @@
       mountInto(body, s, p, 'sec:alists', ['List', 'IP address', 'MAC address', ''], arp.lists.map((r) => ({
         key: 'l:' + r.name + ':' + r.ip,
         cells: [{ v: r.name }, { v: r.ip }, { v: r.mac || '' },
-          { cellNode: actGroup([actBtnConfirm('Remove', (e) => secWrite(e.currentTarget, s, '/api/security/arp-list/remove', { name: r.name, ip: r.ip }, 'Remove'), 'danger')]), sig: 'rm' }]
+          { cellNode: actGroup([actBtnConfirm('Remove', (e) => panelWrite('security', e.currentTarget, s, '/api/security/arp-list/remove', { name: r.name, ip: r.ip }, 'Remove'), 'danger')]), sig: 'rm' }]
       })));
     }
     if (!s._ktReconcile) {
@@ -16068,7 +16009,7 @@
       const add = el('button', 'btn', 'Add to list'); add.type = 'button';
       add.addEventListener('click', (e) => {
         if (!name.value.trim() || !ip.value.trim() || !mac.value.trim()) { toast('Give a list name, an IP address and a MAC address.', 'error'); return; }
-        secWrite(e.currentTarget, s, '/api/security/arp-list/add', { name: name.value.trim(), ip: ip.value.trim(), mac: mac.value.trim() }, 'Add to list');
+        panelWrite('security', e.currentTarget, s, '/api/security/arp-list/add', { name: name.value.trim(), ip: ip.value.trim(), mac: mac.value.trim() }, 'Add to list');
       });
       row.appendChild(field('List', name));
       row.appendChild(field('IP address', ip));
@@ -16081,7 +16022,7 @@
   // ---- the VLAN's ARP list popout ----
 
   function secArpListTab(s, vlan) {
-    return { label: 'ARP list', fill: (pane) => secLoaded(s, pane, () => {
+    return { label: 'ARP list', fill: (pane) => panelLoaded(s, 'security', pane, () => {
       const d = s._secSet.data;
       const a = ((d.arp && d.arp.vlans) || []).find((x) => x.vlan === vlan);
       const names = Array.from(new Set(((d.arp && d.arp.lists) || []).map((r) => r.name)));
@@ -16093,7 +16034,7 @@
       const { actions, apply } = applyActions('Apply');
       apply.addEventListener('click', (e) => {
         if (sel.value === ((a && a.list) || '')) { toast('Nothing changed.', 'ok'); return; }
-        secWrite(e.currentTarget, s, '/api/security/arp-vlan', { vlan, list: sel.value }, 'Apply', closePopoutOf(pane));
+        panelWrite('security', e.currentTarget, s, '/api/security/arp-vlan', { vlan, list: sel.value }, 'Apply', closePopoutOf(pane));
       });
       sec.body.appendChild(actions);
       pane.appendChild(sec.sec);
@@ -16112,35 +16053,6 @@
   //
   // s._v6Set = { data, fetchedAt, loading, liveAt, collected }
 
-  function v6Load(s) {
-    s._v6Set = s._v6Set || {};
-    const st = s._v6Set;
-    if (st.loading) return st.loading;
-    st.fetchedAt = Date.now();
-    st.liveAt = Date.now();
-    st.loading = sidePost('/api/ipv6/status', { target: s.target })
-      .then((b) => { st.data = (b && !b.error) ? b : { error: (b && b.error) || 'no answer' }; })
-      .finally(() => { st.loading = null; sideRepaint(s, 'ipv6'); });
-    return st.loading;
-  }
-
-  function v6Write(btn, s, url, payload, failLabel, onApplied) {
-    return runButtonAction(btn, {
-      failLabel,
-      run: async () => {
-        s.writeBusy = true;
-        try { return await sidePost(url, Object.assign({ target: s.target }, payload)); }
-        finally { s.writeBusy = false; }
-      },
-      ok: (r) => r && r.ok,
-      error: (r) => (r && r.error) || 'unknown error',
-      onApplied: (r) => { markConfigDirty(s); if (onApplied) onApplied(r); },
-      settle: () => v6Load(s)
-    });
-  }
-
-  const v6OnOff = (v) => (v == null ? 'not reported' : (v ? 'on' : 'off'));
-  const v6Pill = (v) => ({ pill: v ? 'good' : true, v: v6OnOff(v) });
   const v6Name = (s, ifx) => (ifx ? l3Iface(s, ifx).name : '');
   const v6NoZone = (a) => String(a || '').replace(/%\d+$/, '');
   const V6_DHCP_WORDS = { dhcp: 'DHCPv6', off: 'off', autoconfig: 'off', both: 'DHCPv6' };
@@ -16192,8 +16104,8 @@
         const r = await sidePost('/api/ipv6/autoconfig', { target: s.target, ifIndex: ifx, on: wantAuto });
         if (!r || !r.ok) { toast('Autoconfig failed: ' + ((r && r.error) || 'unknown error'), 'error'); return; }
       }
-      if (wantOn !== !!row.on) v6Write(btn, s, '/api/ipv6/enabled', { ifIndex: ifx, on: wantOn }, 'Apply', done);
-      else v6Write(btn, s, '/api/ipv6/autoconfig', { ifIndex: ifx, on: wantAuto }, 'Apply', done);
+      if (wantOn !== !!row.on) panelWrite('ipv6', btn, s, '/api/ipv6/enabled', { ifIndex: ifx, on: wantOn }, 'Apply', done);
+      else panelWrite('ipv6', btn, s, '/api/ipv6/autoconfig', { ifIndex: ifx, on: wantAuto }, 'Apply', done);
     });
     sec.body.appendChild(actions);
     pane.appendChild(sec.sec);
@@ -16206,25 +16118,14 @@
     const a2 = applyActions('Add address');
     a2.apply.addEventListener('click', (e) => {
       if (!addr.value.trim()) { toast('Give an IPv6 address.', 'error'); return; }
-      v6Write(e.currentTarget, s, '/api/ipv6/address/add', { ifIndex: ifx, address: addr.value.trim(), prefixLength: Number(len.value) }, 'Add address', done);
+      panelWrite('ipv6', e.currentTarget, s, '/api/ipv6/address/add', { ifIndex: ifx, address: addr.value.trim(), prefixLength: Number(len.value) }, 'Add address', done);
     });
     add.body.appendChild(a2.actions);
     pane.appendChild(add.sec);
   }
 
-  function v6Loaded(s, pane, build) {
-    const st = s._v6Set || {};
-    if (st.data && !st.data.error) { build(); return; }
-    pane.appendChild(el('div', 'card-sub', 'Loading IPv6 settings…'));
-    v6Load(s).then(() => {
-      clear(pane);
-      if (s._v6Set.data && !s._v6Set.data.error) build();
-      else pane.appendChild(el('div', 'sw-err', 'Could not read IPv6 settings: ' + ((s._v6Set.data && s._v6Set.data.error) || 'no answer')));
-    });
-  }
-
   function v6IfaceTab(s, ifx) {
-    return { label: 'IPv6', fill: (pane) => v6Loaded(s, pane, () => buildV6Iface(s, ifx, pane)) };
+    return { label: 'IPv6', fill: (pane) => panelLoaded(s, 'ipv6', pane, () => buildV6Iface(s, ifx, pane)) };
   }
 
   // ---- the panel ----
@@ -16234,7 +16135,7 @@
     if (!s.target) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Connect with SNMP to see the IPv6 settings.')); return; }
     s._v6Set = s._v6Set || {};
     const st = s._v6Set;
-    if (!s._ktReconcile) sideEnsure(s, st, v6Load);
+    if (!s._ktReconcile) panelEnsure(s, 'ipv6');
     const d = st.data;
     const shape = !d ? 'wait' : (d.error ? 'error' : 'ready');
     if (s._ktReconcile && p._v6Shape !== shape) { s._ktStructural = true; return; }
@@ -16255,8 +16156,8 @@
     const addrRows = [];
     mountInto(body, s, p, 'v6:ifs', ['Interface', 'IPv6', 'Link-local address', 'Global addresses', 'Autoconfig', 'DHCPv6', ''], summary.map((r) => ({
       key: 'i:' + r.ifIndex,
-      cells: [{ v: v6Name(s, r.ifIndex) }, v6Pill(r.on), { v: r.linkLocal ? v6NoZone(r.linkLocal) : '' },
-        { v: r.global.map((g) => g.address + '/' + g.prefixLength).join(', ') }, v6Pill(r.autoconfig),
+      cells: [{ v: v6Name(s, r.ifIndex) }, onOffCell(r.on), { v: r.linkLocal ? v6NoZone(r.linkLocal) : '' },
+        { v: r.global.map((g) => g.address + '/' + g.prefixLength).join(', ') }, onOffCell(r.autoconfig),
         { v: r.dhcp ? (V6_DHCP_WORDS[r.dhcp] || r.dhcp) : '' },
         { cellNode: actGroup([actBtn('Change', () => open(r.ifIndex))]), sig: 'chg' }]
     })));
@@ -16270,7 +16171,7 @@
           cells: [{ v: v6Name(s, a.ifIndex) }, { v: a.address }, { v: String(a.prefixLength == null ? '' : a.prefixLength) },
             { v: a.origin === 'manual' ? 'set by hand' : 'autoconfig' },
             a.origin !== 'manual' ? { v: '' } : locked ? { v: 'in use by this app' } : {
-              cellNode: actGroup([actBtnConfirm('Remove', (e) => v6Write(e.currentTarget, s, '/api/ipv6/address/remove', { address: a.address }, 'Remove'), 'danger')]), sig: 'rm'
+              cellNode: actGroup([actBtnConfirm('Remove', (e) => panelWrite('ipv6', e.currentTarget, s, '/api/ipv6/address/remove', { address: a.address }, 'Remove'), 'danger')]), sig: 'rm'
             }]
         };
       }));
@@ -16282,7 +16183,7 @@
         const row = el('div', 'maint-row');
         const sel = selectInput(cands.map((c) => ({ label: c.name, value: String(c.ifIndex) })), String(cands[0].ifIndex));
         const go = el('button', 'btn', 'Turn on IPv6'); go.type = 'button';
-        go.addEventListener('click', (e) => v6Write(e.currentTarget, s, '/api/ipv6/enabled', { ifIndex: Number(sel.value), on: true }, 'Turn on IPv6'));
+        go.addEventListener('click', (e) => panelWrite('ipv6', e.currentTarget, s, '/api/ipv6/enabled', { ifIndex: Number(sel.value), on: true }, 'Turn on IPv6'));
         row.appendChild(field('Interface', sel));
         row.appendChild(go);
         body.appendChild(row);
@@ -16301,7 +16202,7 @@
         cells: [{ v: r.dest === '::/0' ? '::/0 (default route)' : r.dest }, { v: v6NoZone(r.nextHop) }, { v: v6Name(s, r.ifIndex) },
           { v: r.cost == null ? '' : String(r.cost) }, { pill: r.active ? 'good' : true, v: r.active ? 'yes' : 'no' },
           mgmt && r.dest === '::/0' ? { v: 'in use by this app' } : {
-            cellNode: actGroup([actBtnConfirm('Remove', (e) => v6Write(e.currentTarget, s, '/api/ipv6/route/remove', { index: r.index }, 'Remove'), 'danger')]), sig: 'rm'
+            cellNode: actGroup([actBtnConfirm('Remove', (e) => panelWrite('ipv6', e.currentTarget, s, '/api/ipv6/route/remove', { index: r.index }, 'Remove'), 'danger')]), sig: 'rm'
           }]
       })));
     }
@@ -16318,7 +16219,7 @@
           const m = /^(.+)\/(\d+)$/.exec(dest.value.trim());
           if (!m) { toast('Give the destination as a prefix, like 2001:db8:1::/48, or ::/0 for the default route.', 'error'); return; }
           if (!nh.value.trim()) { toast('Give the next hop address.', 'error'); return; }
-          v6Write(e.currentTarget, s, '/api/ipv6/route/add', { dest: m[1], prefixLength: Number(m[2]), nextHop: nh.value.trim(), ifIndex: Number(via.value), cost: Number(metric.value) }, 'Add route');
+          panelWrite('ipv6', e.currentTarget, s, '/api/ipv6/route/add', { dest: m[1], prefixLength: Number(m[2]), nextHop: nh.value.trim(), ifIndex: Number(via.value), cost: Number(metric.value) }, 'Add route');
         });
         row.appendChild(field('Destination', dest));
         row.appendChild(field('Next hop', nh));
@@ -16343,7 +16244,7 @@
         key: 'd:' + r.index,
         cells: [{ v: r.address }, { v: r.source === 'static' ? 'set by hand' : (r.source === 'dhcpv6' ? 'DHCPv6' : String(r.source || '')) },
           r.source !== 'static' ? { v: '' } : {
-            cellNode: actGroup([actBtnConfirm('Remove', (e) => v6Write(e.currentTarget, s, '/api/ipv6/dns/remove', { index: r.index }, 'Remove'), 'danger')]), sig: 'rm'
+            cellNode: actGroup([actBtnConfirm('Remove', (e) => panelWrite('ipv6', e.currentTarget, s, '/api/ipv6/dns/remove', { index: r.index }, 'Remove'), 'danger')]), sig: 'rm'
           }]
       })));
     }
@@ -16353,7 +16254,7 @@
       const go = el('button', 'btn', 'Add DNS server'); go.type = 'button';
       go.addEventListener('click', (e) => {
         if (!addr.value.trim()) { toast('Give the DNS server’s IPv6 address.', 'error'); return; }
-        v6Write(e.currentTarget, s, '/api/ipv6/dns/add', { address: addr.value.trim() }, 'Add DNS server');
+        panelWrite('ipv6', e.currentTarget, s, '/api/ipv6/dns/add', { address: addr.value.trim() }, 'Add DNS server');
       });
       row.appendChild(field('Address', addr));
       row.appendChild(go);
@@ -16371,54 +16272,6 @@
   // (module-collection.js).
   //
   // s._qosSet = { data, fetchedAt, loading, liveAt, collected }
-
-  function qosLoad(s) {
-    s._qosSet = s._qosSet || {};
-    const st = s._qosSet;
-    if (st.loading) return st.loading;
-    st.fetchedAt = Date.now();
-    st.liveAt = Date.now();
-    st.loading = sidePost('/api/qos/status', { target: s.target })
-      .then((b) => { st.data = (b && !b.error) ? b : { error: (b && b.error) || 'no answer' }; })
-      .finally(() => { st.loading = null; sideRepaint(s, 'qos'); });
-    return st.loading;
-  }
-
-  function qosWrite(btn, s, url, payload, failLabel, onApplied) {
-    return runButtonAction(btn, {
-      failLabel,
-      run: async () => {
-        s.writeBusy = true;
-        try { return await sidePost(url, Object.assign({ target: s.target }, payload)); }
-        finally { s.writeBusy = false; }
-      },
-      ok: (r) => r && r.ok,
-      error: (r) => (r && r.error) || 'unknown error',
-      onApplied: (r) => { markConfigDirty(s); if (onApplied) onApplied(r); },
-      settle: () => qosLoad(s)
-    });
-  }
-
-  // Several writes from one Apply, one after another; the first refusal stops them.
-  function qosWriteAll(btn, s, steps, failLabel, onApplied) {
-    return runButtonAction(btn, {
-      failLabel,
-      run: async () => {
-        s.writeBusy = true;
-        try {
-          for (const [url, payload] of steps) {
-            const r = await sidePost(url, Object.assign({ target: s.target }, payload));
-            if (!r || !r.ok) return r;
-          }
-          return { ok: true };
-        } finally { s.writeBusy = false; }
-      },
-      ok: (r) => r && r.ok,
-      error: (r) => (r && r.error) || 'unknown error',
-      onApplied: () => { markConfigDirty(s); if (onApplied) onApplied(); },
-      settle: () => qosLoad(s)
-    });
-  }
 
   const QOS_MODE_WORDS = { disable: 'off', basic: 'basic', advanced: 'advanced' };
   const QOS_TRUST_WORDS = { cos: 'CoS (802.1p)', dscp: 'DSCP', 'cos-dscp': 'CoS and DSCP' };
@@ -16460,7 +16313,7 @@
       const cir = Number(shape.value), was = row.shaper.on ? row.shaper.cir : 0;
       if (cir !== was || (cir && Number(burst.value) !== row.shaper.cbs)) steps.push(['/api/qos/port-shaper', { ifIndex: ifx, cir, cbs: Number(burst.value) }]);
       if (!steps.length) { toast('Nothing changed.', 'ok'); return; }
-      qosWriteAll(e.currentTarget, s, steps, 'Apply', done);
+      panelWriteAll('qos', e.currentTarget, s, steps, 'Apply', done);
     });
     sec.body.appendChild(actions);
     pane.appendChild(sec.sec);
@@ -16481,7 +16334,7 @@
     const a2 = applyActions('Set queue shaper');
     a2.apply.addEventListener('click', (e) => {
       if (!qosNumOk(qRate, 'The queue rate') || !qosNumOk(qBurst, 'The burst size')) return;
-      qosWrite(e.currentTarget, s, '/api/qos/queue-shaper', { ifIndex: ifx, queue: Number(qSel.value), cir: Number(qRate.value), cbs: Number(qBurst.value) }, 'Set queue shaper', done);
+      panelWrite('qos', e.currentTarget, s, '/api/qos/queue-shaper', { ifIndex: ifx, queue: Number(qSel.value), cir: Number(qRate.value), cbs: Number(qBurst.value) }, 'Set queue shaper', done);
     });
     q.body.appendChild(a2.actions);
     pane.appendChild(q.sec);
@@ -16494,7 +16347,7 @@
         const st = s._qosSet || {};
         if (st.data && !st.data.error) { buildQosPort(s, ifx, pane); return; }
         pane.appendChild(el('div', 'card-sub', 'Loading QoS settings…'));
-        qosLoad(s).then(() => {
+        panelLoad(s, 'qos').then(() => {
           clear(pane);
           if (s._qosSet.data && !s._qosSet.data.error) buildQosPort(s, ifx, pane);
           else pane.appendChild(el('div', 'sw-err', 'Could not read QoS settings: ' + ((s._qosSet.data && s._qosSet.data.error) || 'no answer')));
@@ -16513,11 +16366,11 @@
     const fill = () => { const m = map.find((x) => String(x[which]) === val.value); if (m && m.queue) queue.value = String(m.queue); };
     val.addEventListener('change', fill); fill();
     const go = el('button', 'btn', 'Set'); go.type = 'button';
-    go.addEventListener('click', (e) => qosWrite(e.currentTarget, s, '/api/qos/' + which + '-map', { [which]: Number(val.value), queue: Number(queue.value) }, 'Set'));
+    go.addEventListener('click', (e) => panelWrite('qos', e.currentTarget, s, '/api/qos/' + which + '-map', { [which]: Number(val.value), queue: Number(queue.value) }, 'Set'));
     row.appendChild(field(label, val));
     row.appendChild(field('Goes to', queue));
     row.appendChild(go);
-    row.appendChild(actGroup([actBtnConfirm('Put back the defaults', (e) => qosWrite(e.currentTarget, s, '/api/qos/restore-map', { map: which }, 'Put back the defaults'), 'danger')]));
+    row.appendChild(actGroup([actBtnConfirm('Put back the defaults', (e) => panelWrite('qos', e.currentTarget, s, '/api/qos/restore-map', { map: which }, 'Put back the defaults'), 'danger')]));
     body.appendChild(row);
   }
 
@@ -16528,7 +16381,7 @@
     if (!s.target) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Connect with SNMP to see the QoS settings.')); return; }
     s._qosSet = s._qosSet || {};
     const st = s._qosSet;
-    if (!s._ktReconcile) sideEnsure(s, st, qosLoad);
+    if (!s._ktReconcile) panelEnsure(s, 'qos');
     const d = st.data;
     const shape = !d ? 'wait' : (d.error ? 'error' : 'ready');
     if (s._ktReconcile && p._qosShape !== shape) { s._ktStructural = true; return; }
@@ -16558,7 +16411,7 @@
           const trustNow = mode.value === 'advanced' ? d.advancedTrust : d.basicTrust;
           if (mode.value !== 'disable' && trust.value !== trustNow) steps.push(['/api/qos/trust', { trust: trust.value }]);
           if (!steps.length) { toast('Nothing changed.', 'ok'); return; }
-          qosWriteAll(e.currentTarget, s, steps, 'Apply');
+          panelWriteAll('qos', e.currentTarget, s, steps, 'Apply');
         });
         row.appendChild(field('Mode', mode));
         row.appendChild(field('Trust', trust));

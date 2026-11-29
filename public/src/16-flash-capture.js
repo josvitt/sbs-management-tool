@@ -35,6 +35,88 @@
     if (st.loading || Date.now() - (st.fetchedAt || 0) < 30000) return;
     load(s);
   }
+  // The settings panels whose data is a server-side reader (B1 family b2):
+  // panel key -> its state on the session, its status endpoint, the field it
+  // rides on a collection (adoptCollectedModules) and the words its errors
+  // use. One loader, one write path and one "wait for the data" helper serve
+  // them all (standard §B8).
+  const SERVER_PANELS = {
+    maint: { state: '_maint', url: '/api/maint/status', collected: 'maint', words: 'reboot and firmware settings' },
+    system: { state: '_system', url: '/api/system/status', collected: 'system', words: 'system settings', clean: true },
+    portfeatures: { state: '_ports', url: '/api/ports/status', collected: 'ports', words: 'port feature settings' },
+    stpsettings: { state: '_stpSet', url: '/api/stp/status', collected: 'stp', words: 'spanning tree settings' },
+    security: { state: '_secSet', url: '/api/security/status', collected: 'security', words: 'switching security settings' },
+    ipv6: { state: '_v6Set', url: '/api/ipv6/status', collected: 'ipv6', words: 'IPv6 settings' },
+    qos: { state: '_qosSet', url: '/api/qos/status', collected: 'qos', words: 'QoS settings' }
+  };
+
+  // Read a settings panel's status from the server, then reconcile the panel.
+  // One read at a time per panel; resolves when it lands.
+  function panelLoad(s, key) {
+    const def = SERVER_PANELS[key];
+    const st = s[def.state] = s[def.state] || {};
+    if (st.loading) return st.loading;
+    st.fetchedAt = Date.now();
+    st.liveAt = Date.now();
+    st.loading = sidePost(def.url, { target: s.target })
+      .then((b) => { st.data = (b && !b.error) ? b : { error: (b && b.error) || 'no answer' }; })
+      .finally(() => { st.loading = null; sideRepaint(s, key); });
+    return st.loading;
+  }
+
+  // Writes from one Apply, one after another, through runButtonAction: steps
+  // is [[url, payload], ...] and the first refusal stops them. When they land
+  // the config is marked unsaved (except for a panel marked `clean`) and the
+  // panel re-reads; onApplied gets the last reply.
+  function panelWriteAll(key, btn, s, steps, failLabel, onApplied) {
+    const def = SERVER_PANELS[key];
+    return runButtonAction(btn, {
+      failLabel,
+      run: async () => {
+        s.writeBusy = true;
+        try {
+          let r = { ok: true };
+          for (const [url, payload] of steps) {
+            r = await sidePost(url, Object.assign({ target: s.target }, payload));
+            if (!r || !r.ok) return r;
+          }
+          return r;
+        } finally { s.writeBusy = false; }
+      },
+      ok: (r) => r && r.ok,
+      error: (r) => (r && r.error) || 'unknown error',
+      onApplied: (r) => { if (!def.clean) markConfigDirty(s); if (onApplied) onApplied(r); },
+      settle: () => panelLoad(s, key)
+    });
+  }
+  const panelWrite = (key, btn, s, url, payload, failLabel, onApplied) =>
+    panelWriteAll(key, btn, s, [[url, payload]], failLabel, onApplied);
+
+  // Load a settings panel once per visit (sideEnsure), on a full paint.
+  const panelEnsure = (s, key) => sideEnsure(s, s[SERVER_PANELS[key].state], (x) => panelLoad(x, key));
+
+  // Build a popout tab from a settings panel's data: at once when it is here,
+  // else after one read, or say why it could not be read.
+  function panelLoaded(s, key, pane, build) {
+    const def = SERVER_PANELS[key];
+    const ready = () => { const st = s[def.state]; return st && st.data && !st.data.error; };
+    if (ready()) { build(); return; }
+    pane.appendChild(el('div', 'card-sub', 'Loading ' + def.words + '…'));
+    panelLoad(s, key).then(() => {
+      clear(pane);
+      if (ready()) build();
+      else {
+        const d = s[def.state].data;
+        pane.appendChild(el('div', 'sw-err', 'Could not read ' + def.words + ': ' + ((d && d.error) || 'no answer')));
+      }
+    });
+  }
+
+  // A setting that may not be reported, in words, as a pill cell, and as a select.
+  const onOffWord = (v) => (v == null ? 'not reported' : (v ? 'on' : 'off'));
+  const onOffCell = (v) => ({ pill: v ? 'good' : true, v: onOffWord(v) });
+  const onOffSelect = (on, yes, no) => selectInput([{ label: yes || 'on', value: '1' }, { label: no || 'off', value: '0' }], on ? '1' : '0');
+
   const fmtFlashSize = (n) => {
     const v = Number(n); if (!Number.isFinite(v)) return String(n);
     if (v >= 1048576) return (v / 1048576).toFixed(1) + ' MB';

@@ -9,54 +9,6 @@
   //
   // s._qosSet = { data, fetchedAt, loading, liveAt, collected }
 
-  function qosLoad(s) {
-    s._qosSet = s._qosSet || {};
-    const st = s._qosSet;
-    if (st.loading) return st.loading;
-    st.fetchedAt = Date.now();
-    st.liveAt = Date.now();
-    st.loading = sidePost('/api/qos/status', { target: s.target })
-      .then((b) => { st.data = (b && !b.error) ? b : { error: (b && b.error) || 'no answer' }; })
-      .finally(() => { st.loading = null; sideRepaint(s, 'qos'); });
-    return st.loading;
-  }
-
-  function qosWrite(btn, s, url, payload, failLabel, onApplied) {
-    return runButtonAction(btn, {
-      failLabel,
-      run: async () => {
-        s.writeBusy = true;
-        try { return await sidePost(url, Object.assign({ target: s.target }, payload)); }
-        finally { s.writeBusy = false; }
-      },
-      ok: (r) => r && r.ok,
-      error: (r) => (r && r.error) || 'unknown error',
-      onApplied: (r) => { markConfigDirty(s); if (onApplied) onApplied(r); },
-      settle: () => qosLoad(s)
-    });
-  }
-
-  // Several writes from one Apply, one after another; the first refusal stops them.
-  function qosWriteAll(btn, s, steps, failLabel, onApplied) {
-    return runButtonAction(btn, {
-      failLabel,
-      run: async () => {
-        s.writeBusy = true;
-        try {
-          for (const [url, payload] of steps) {
-            const r = await sidePost(url, Object.assign({ target: s.target }, payload));
-            if (!r || !r.ok) return r;
-          }
-          return { ok: true };
-        } finally { s.writeBusy = false; }
-      },
-      ok: (r) => r && r.ok,
-      error: (r) => (r && r.error) || 'unknown error',
-      onApplied: () => { markConfigDirty(s); if (onApplied) onApplied(); },
-      settle: () => qosLoad(s)
-    });
-  }
-
   const QOS_MODE_WORDS = { disable: 'off', basic: 'basic', advanced: 'advanced' };
   const QOS_TRUST_WORDS = { cos: 'CoS (802.1p)', dscp: 'DSCP', 'cos-dscp': 'CoS and DSCP' };
   const qosRate = (n) => (n ? n.toLocaleString() + ' kb/s' : 'off');
@@ -97,7 +49,7 @@
       const cir = Number(shape.value), was = row.shaper.on ? row.shaper.cir : 0;
       if (cir !== was || (cir && Number(burst.value) !== row.shaper.cbs)) steps.push(['/api/qos/port-shaper', { ifIndex: ifx, cir, cbs: Number(burst.value) }]);
       if (!steps.length) { toast('Nothing changed.', 'ok'); return; }
-      qosWriteAll(e.currentTarget, s, steps, 'Apply', done);
+      panelWriteAll('qos', e.currentTarget, s, steps, 'Apply', done);
     });
     sec.body.appendChild(actions);
     pane.appendChild(sec.sec);
@@ -118,7 +70,7 @@
     const a2 = applyActions('Set queue shaper');
     a2.apply.addEventListener('click', (e) => {
       if (!qosNumOk(qRate, 'The queue rate') || !qosNumOk(qBurst, 'The burst size')) return;
-      qosWrite(e.currentTarget, s, '/api/qos/queue-shaper', { ifIndex: ifx, queue: Number(qSel.value), cir: Number(qRate.value), cbs: Number(qBurst.value) }, 'Set queue shaper', done);
+      panelWrite('qos', e.currentTarget, s, '/api/qos/queue-shaper', { ifIndex: ifx, queue: Number(qSel.value), cir: Number(qRate.value), cbs: Number(qBurst.value) }, 'Set queue shaper', done);
     });
     q.body.appendChild(a2.actions);
     pane.appendChild(q.sec);
@@ -131,7 +83,7 @@
         const st = s._qosSet || {};
         if (st.data && !st.data.error) { buildQosPort(s, ifx, pane); return; }
         pane.appendChild(el('div', 'card-sub', 'Loading QoS settings…'));
-        qosLoad(s).then(() => {
+        panelLoad(s, 'qos').then(() => {
           clear(pane);
           if (s._qosSet.data && !s._qosSet.data.error) buildQosPort(s, ifx, pane);
           else pane.appendChild(el('div', 'sw-err', 'Could not read QoS settings: ' + ((s._qosSet.data && s._qosSet.data.error) || 'no answer')));
@@ -150,11 +102,11 @@
     const fill = () => { const m = map.find((x) => String(x[which]) === val.value); if (m && m.queue) queue.value = String(m.queue); };
     val.addEventListener('change', fill); fill();
     const go = el('button', 'btn', 'Set'); go.type = 'button';
-    go.addEventListener('click', (e) => qosWrite(e.currentTarget, s, '/api/qos/' + which + '-map', { [which]: Number(val.value), queue: Number(queue.value) }, 'Set'));
+    go.addEventListener('click', (e) => panelWrite('qos', e.currentTarget, s, '/api/qos/' + which + '-map', { [which]: Number(val.value), queue: Number(queue.value) }, 'Set'));
     row.appendChild(field(label, val));
     row.appendChild(field('Goes to', queue));
     row.appendChild(go);
-    row.appendChild(actGroup([actBtnConfirm('Put back the defaults', (e) => qosWrite(e.currentTarget, s, '/api/qos/restore-map', { map: which }, 'Put back the defaults'), 'danger')]));
+    row.appendChild(actGroup([actBtnConfirm('Put back the defaults', (e) => panelWrite('qos', e.currentTarget, s, '/api/qos/restore-map', { map: which }, 'Put back the defaults'), 'danger')]));
     body.appendChild(row);
   }
 
@@ -165,7 +117,7 @@
     if (!s.target) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Connect with SNMP to see the QoS settings.')); return; }
     s._qosSet = s._qosSet || {};
     const st = s._qosSet;
-    if (!s._ktReconcile) sideEnsure(s, st, qosLoad);
+    if (!s._ktReconcile) panelEnsure(s, 'qos');
     const d = st.data;
     const shape = !d ? 'wait' : (d.error ? 'error' : 'ready');
     if (s._ktReconcile && p._qosShape !== shape) { s._ktStructural = true; return; }
@@ -195,7 +147,7 @@
           const trustNow = mode.value === 'advanced' ? d.advancedTrust : d.basicTrust;
           if (mode.value !== 'disable' && trust.value !== trustNow) steps.push(['/api/qos/trust', { trust: trust.value }]);
           if (!steps.length) { toast('Nothing changed.', 'ok'); return; }
-          qosWriteAll(e.currentTarget, s, steps, 'Apply');
+          panelWriteAll('qos', e.currentTarget, s, steps, 'Apply');
         });
         row.appendChild(field('Mode', mode));
         row.appendChild(field('Trust', trust));
