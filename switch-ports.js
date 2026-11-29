@@ -37,6 +37,8 @@
  */
 
 const snmp = require('net-snmp');
+const { getChunk, getScalars, num, truth, text } = require('./switch-read');
+const { setVarbinds, I } = require('./snmp-write');
 
 const V = '1.3.6.1.4.1.9.6.1.101';
 const PETH = '1.3.6.1.2.1.105.1.1.1';
@@ -79,24 +81,7 @@ const PHY_SET = V + '.90.1.1.1.1';   // rlPhyTestSetType, index ifIndex
 const TRAFFIC = { 1: 'broadcast', 2: 'multicastRegistered', 3: 'multicastUnregistered', 4: 'multicastAll', 5: 'unknownUnicast', 6: 'all' };
 const PHY_STATUS = { 1: 'none', 2: 'success', 3: 'inProgress', 4: 'notSupported', 5: 'unableToRun', 6: 'aborted', 7: 'failed' };
 
-const num = (v) => (v == null ? null : Number(v));
-const truth = (v) => (v == null ? null : Number(v) === 1);
-const text = (v) => (Buffer.isBuffer(v) ? v.toString('utf8') : (v == null ? '' : String(v))).replace(/\0+$/, '').trim();
 const named = (map, v) => (v == null ? null : (map[Number(v)] || String(v)));
-
-function getChunk(session, oids) {
-  return new Promise((resolve, reject) => {
-    session.get(oids, (error, varbinds) => (error ? reject(error) : resolve(varbinds)));
-  });
-}
-
-async function getScalars(session) {
-  const names = Object.keys(SCALARS);
-  const vbs = await getChunk(session, names.map((n) => SCALARS[n]));
-  const out = {};
-  names.forEach((n, k) => { const vb = vbs[k]; out[n] = (!vb || snmp.isVarbindError(vb)) ? undefined : vb.value; });
-  return out;
-}
 
 async function walk(session, base) {
   const { boundedWalkPromise } = require('./collection');
@@ -251,18 +236,6 @@ async function readCableTests(session) {
 // Each is encoded from the row the switch made (docs/SWITCH-NOTES.md, "Port
 // features"). Nothing here saves the configuration.
 
-function setVarbinds(session, varbinds) {
-  return new Promise((resolve, reject) => {
-    session.set(varbinds, (error, result) => {
-      if (error) return reject(error);
-      const bad = (result || []).find((vb) => snmp.isVarbindError(vb));
-      if (bad) return reject(new Error(snmp.varbindError(bad)));
-      resolve(result);
-    });
-  });
-}
-
-const I = (oid, value) => ({ oid, type: snmp.ObjectType.Integer, value });
 const TV = (on) => (on ? 1 : 2);
 const ROW = { active: 1, createAndGo: 4, createAndWait: 5, destroy: 6 };
 
@@ -530,7 +503,7 @@ async function cableTest(session, ifIndex, kind, opts) {
  * for the whole read.
  */
 async function readPorts(session) {
-  const s = await getScalars(session).catch(() => ({}));
+  const s = await getScalars(session, SCALARS).catch(() => ({}));
   const safe = (p, empty) => p.catch(() => empty);
   const ifs = await safe(presentPorts(session), []);
   const poe = await safe(readPoe(session), []);

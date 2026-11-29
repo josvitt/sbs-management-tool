@@ -309,6 +309,19 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--green); }
   display: flex; align-items: center; gap: 10px;
 }
 .section-title .st-note { color: var(--muted); letter-spacing: 0; text-transform: none; font-size: 10px; }
+/* One level above .section-title: a part of a panel that holds two
+   modules (paintParts), and a group of panels on the Configuration page.
+   Primary text rather than amber, so it reads as a container of the amber
+   headings below it rather than one more of them. */
+.part-title {
+  font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--text);
+  margin: 18px 0 2px; padding-bottom: 6px; border-bottom: 1px solid var(--panel-border);
+  display: flex; align-items: baseline; gap: 10px;
+}
+.part-title:first-child { margin-top: 4px; }
+.part-title .st-note { color: var(--muted); letter-spacing: 0; text-transform: none; font-size: 10px; }
+.panel-grid > .part-title { grid-column: 1 / -1; margin: 14px 2px 0; }
+.panel-grid > .part-title:first-child { margin-top: 2px; }
 
 .pill { display: inline-block; padding: 1px 6px; border-radius: 3px; font-size: 10px; border: 1px solid currentColor; }
 .pill.good { color: var(--green); }

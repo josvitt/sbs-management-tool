@@ -22,63 +22,76 @@
 
   // Built-in panels. `needs` decides whether a panel has anything to show:
   // a switch with no capture should not display an empty VLAN panel.
+  // Every built-in panel, in its default order, on one of the switch's two
+  // pages (Overview and Configuration sub-tabs; renderSwitch shows one page
+  // at a time). Overview is the at-a-glance page: status, plus the quick
+  // edits and actions that live in it (the identity edit on Details, Bounce
+  // PoE and Shut / No shut on Interfaces). Configuration holds everything
+  // that is changed, under CONFIG_GROUPS headings. Keys stay as they were
+  // (routing, maint, ...) so saved layouts keep their place.
   const BUILTIN = [
-    { key: 'summary', title: 'Details', span: 12, h: 0, needs: () => true },
-    { key: 'metrics', title: 'Key metrics', span: 12, h: 0, needs: () => true },
-    { key: 'events', title: 'Events', span: 12, h: 400, needs: () => true },
-    { key: 'hardware', title: 'Hardware', span: 12, h: 0,
+    { key: 'summary', title: 'Details', page: 'overview', span: 12, h: 0, needs: () => true },
+    { key: 'metrics', title: 'Key metrics', page: 'overview', span: 12, h: 0, needs: () => true },
+    { key: 'interfaces', title: 'Interfaces', page: 'overview', span: 12, h: 320,
+      needs: (s) => s.health && (s.health.interfaces.length || s.health.poePorts.length) },
+    { key: 'events', title: 'Events', page: 'overview', span: 12, h: 400, needs: () => true },
+    { key: 'hardware', title: 'Hardware', page: 'overview', span: 12, h: 0,
       needs: (s) => s.health && (s.health.psus.length || s.health.fans.length ||
         s.health.sensors.length || s.health.stack.length || s.health.inventory.length) },
-    { key: 'interfaces', title: 'Interfaces', span: 12, h: 320,
-      needs: (s) => s.health && (s.health.interfaces.length || s.health.poePorts.length) },
-    { key: 'vlans', title: 'VLANs', span: 12, h: 0,
-      needs: (s) => s.health && s.health.vlans.length },
-    // Neighbours before spanning tree: what is attached is the more
-    // common question, and it is the context for reading the topology.
-    { key: 'auth', title: 'Sessions & authentication', span: 12, h: 300, needs: () => true },
-    { key: 'connected', title: 'Connected devices', span: 12, h: 320,
+    { key: 'connected', title: 'Connected devices', page: 'overview', span: 12, h: 320,
       needs: (s) => s.health && (s.health.cdp.length || s.health.lldp.length || s.health.macTable.length) },
-    { key: 'stp', title: 'Spanning tree', span: 12, h: 420,
+    // The running tree; its settings are the Configuration page's panel.
+    { key: 'stp', title: 'Spanning tree status', page: 'overview', span: 12, h: 420,
       needs: (s) => s.health && (s.health.stpPorts.length || s.health.stpMode !== 'unknown') },
-    // SNMP configuration: the write side. Unlike the others this is
-    // interactive and does not come from the health poll, so it loads
-    // lazily (on expand / its own refresh) and is always offered.
-    { key: 'snmpcfg', title: 'SNMP configuration', span: 12, h: 0, needs: () => true },
-    // IP access lists (the QoS ACL tables): a keyed write panel whose tables
-    // are loaded on demand once per visit (14-acl.js).
-    { key: 'acl', title: 'Access lists', span: 12, h: 0, needs: () => true },
-    // IPv4 Addressing: every interface address (VLAN SVIs and routed ports,
-    // static or DHCP), global L3 status, the forwarding table, static routes,
-    // DNS client status, nameservers and static host mappings. Interactive
-    // (editable), always offered. The key stays 'routing' so saved dashboard
-    // layouts keep their place for it.
-    { key: 'routing', title: 'IPv4 Addressing', span: 12, h: 0, needs: () => true },
-    // Packet capture: interactive like snmpcfg, driven by writes rather than
-    // the health poll, so always offered and loaded on demand.
-    { key: 'capture', title: 'Packet capture', span: 12, h: 0, needs: () => true },
-    // Flash files: its own interactive module (list / download / delete).
-    { key: 'flash', title: 'Flash files', span: 12, h: 0, needs: () => true },
-    // Reboot and firmware: the images, the next boot image, installing an
-    // image and rebooting (26-maint.js). Always offered.
-    { key: 'maint', title: 'Reboot and firmware', span: 12, h: 0, needs: () => true },
-    // System: clock, SNTP, local users and management access (27-system.js).
-    { key: 'system', title: 'System', span: 12, h: 0, needs: () => true },
+    // Who is on the switch now: this app's sessions, the switch's management
+    // sessions and the 802.1X hosts. Its settings are the Authentication panel.
+    { key: 'auth', title: "Who's logged in", page: 'overview', span: 12, h: 300, needs: () => true },
+
     // Port features: switch-wide LLDP/CDP/EEE, errdisable recovery, port
-    // mirroring and a per-port overview (28-port-features.js).
-    { key: 'portfeatures', title: 'Port features', span: 12, h: 0, needs: () => true },
-    // Spanning tree settings: on or off, mode, bridge priority and the
-    // per-port settings (29-stp-settings.js). Always offered.
-    { key: 'stpsettings', title: 'Spanning tree settings', span: 12, h: 0, needs: () => true },
-    // Switching security: IGMP and MLD snooping, the querier, DHCP snooping
-    // and ARP inspection (30-switch-security.js). Always offered.
-    { key: 'security', title: 'Switching security', span: 12, h: 0, needs: () => true },
-    // IPv6 addressing: IPv6 and autoconfig per interface, global addresses,
-    // static routes and DNS servers (31-ipv6-addressing.js). Always offered.
-    { key: 'ipv6', title: 'IPv6 addressing', span: 12, h: 0, needs: () => true },
+    // mirroring and the per-port overview (28-port-features.js).
+    { key: 'portfeatures', title: 'Port features', page: 'config', group: 'ports', span: 12, h: 0, needs: () => true },
     // QoS: the mode and trust, trust, rate limit and shapers per port, and
-    // the CoS and DSCP queue maps (32-qos.js). Always offered.
-    { key: 'qos', title: 'QoS', span: 12, h: 0, needs: () => true }
+    // the CoS and DSCP queue maps (32-qos.js).
+    { key: 'qos', title: 'QoS', page: 'config', group: 'ports', span: 12, h: 0, needs: () => true },
+    { key: 'vlans', title: 'VLANs', page: 'config', group: 'switching', span: 12, h: 0,
+      needs: (s) => s.health && s.health.vlans.length },
+    // On or off, mode, bridge priority and the per-port settings (29-stp-settings.js).
+    { key: 'stpsettings', title: 'Spanning tree', page: 'config', group: 'switching', span: 12, h: 0, needs: () => true },
+    // IGMP and MLD snooping, the querier, DHCP snooping and ARP inspection
+    // (30-switch-security.js).
+    { key: 'security', title: 'Multicast and snooping', page: 'config', group: 'switching', span: 12, h: 0, needs: () => true },
+    // IP addressing: the IPv4 part (15-ipv4-addressing.js: every interface
+    // address, static or DHCP, global L3 status, the forwarding table, static
+    // routes, DNS) and the IPv6 part (31-ipv6-addressing.js), one panel
+    // (paintParts). The key stays 'routing'.
+    { key: 'routing', title: 'IP addressing', page: 'config', group: 'ip', span: 12, h: 0, needs: () => true },
+    // IP access lists (the QoS ACL tables), loaded with the collection (14-acl.js).
+    { key: 'acl', title: 'Access lists', page: 'config', group: 'ip', span: 12, h: 0, needs: () => true },
+    // System: clock, SNTP, local users and management access (27-system.js).
+    { key: 'system', title: 'System', page: 'config', group: 'management', span: 12, h: 0, needs: () => true },
+    // 802.1X global settings and the RADIUS and TACACS+ servers (09-aaa.js).
+    { key: 'aaa', title: 'Authentication', page: 'config', group: 'management', span: 12, h: 0, needs: () => true },
+    // SNMP configuration: communities, users, groups, views, recipients.
+    { key: 'snmpcfg', title: 'SNMP configuration', page: 'config', group: 'management', span: 12, h: 0, needs: () => true },
+    // Files and firmware: the images, the next boot image, installing an
+    // image and rebooting (26-maint.js), and the files on flash
+    // (16-flash-capture.js), one panel (paintParts). The key stays 'maint'.
+    { key: 'maint', title: 'Files and firmware', page: 'config', group: 'maintenance', span: 12, h: 0, needs: () => true },
+    // Packet capture: driven by writes rather than the health poll.
+    { key: 'capture', title: 'Packet capture', page: 'config', group: 'maintenance', span: 12, h: 0, needs: () => true }
   ];
+
+  // The Configuration page's headings, in order. A panel's `group` names one.
+  const CONFIG_GROUPS = [
+    { key: 'ports', title: 'Ports', note: 'a port\'s own settings open from Interfaces on the Overview page' },
+    { key: 'switching', title: 'Switching' },
+    { key: 'ip', title: 'IP' },
+    { key: 'management', title: 'Management' },
+    { key: 'maintenance', title: 'Maintenance' }
+  ];
+
+  // The page a panel sits on. Custom OID panels are Overview's.
+  const panelPage = (p) => { const d = p.kind === 'builtin' ? builtinDef(p.key) : null; return (d && d.page) || 'overview'; };
 
   const builtinDef = (key) => BUILTIN.find((b) => b.key === key);
 
@@ -91,18 +104,17 @@
       'lagCreation', 'lagAgg', 'lagMembers', 'lagPortKey'],
     connected: ['cdp', 'lldp', 'bridgePorts', 'macTable'],
     auth: ['mgmtSessions', 'sshSessions', 'telnetSessions', 'dot1xHosts', 'dot1xLocked',
-      'radiusServers', 'radiusStats', 'tacacsServers',
       'dot1xHostStats', 'dot1xHostDiag', 'dot1xHostSession', 'vlans'],
+    aaa: ['radiusServers', 'radiusStats', 'tacacsServers'],
     stp: ['stpPorts', 'stpExtPorts', 'mstpPorts', 'mstpInstances',
           'pvstPorts', 'pvstVlans', 'pvstInconsistencies', 'stpxInconsistencies'],
     // The panel's Refresh re-reads its own on-demand tables, not the whole switch.
     acl: ['aclNames', 'aclAces', 'aclTuples']
   };
-
-  // Open on the two panels that answer "how is this switch", and leave the
-  // rest folded. Everything is one click away, and a page that opens with
-  // eight tables is a page nobody reads.
-  const OPEN_BY_DEFAULT = new Set(['summary', 'metrics']);
+  // Open on the panels that answer "how is this switch" and what is plugged
+  // into it, and leave the rest folded. Everything is one click away, and a
+  // page that opens with eight tables is a page nobody reads.
+  const OPEN_BY_DEFAULT = new Set(['summary', 'metrics', 'interfaces']);
 
   function defaultPanels() {
     return BUILTIN.map((b) => ({
@@ -607,6 +619,9 @@
         // saved before Configuration moved to its own page does not
         // resurrect an empty box.
         s.panels = l.panels.filter((pn) => pn.kind !== 'builtin' || builtinDef(pn.key));
+        // A built-in's title is the app's, not the layout's: a renamed panel
+        // shows its new name.
+        for (const pn of s.panels) if (pn.kind === 'builtin') pn.title = builtinDef(pn.key).title;
         // A layout saved before a panel existed would otherwise hide it
         // forever. Anything missing is inserted where it belongs in the
         // default order rather than dumped at the end.
@@ -1169,19 +1184,20 @@
     interfaces: ['interfaces', 'poe', 'lagAgg', 'lagMembers', 'lagCreation', 'lagPortKey', 'bridgePorts', 'dot1xPortCfg', 'dot1xPortMethod', 'dot1xHostMode', 'vlans', 'vlansCurrent', 'portModes', 'portL2L3', 'portAccessVlan', 'portNativeVlan', 'sviAddrs'],
     vlans: ['vlans', 'vlansCurrent', 'interfaces', 'sviAddrs', 'portModes', 'portL2L3', 'voiceOUI', 'voiceLocalSrc', 'scalars'],
     summary: ['vlans', 'interfaces', 'sviAddrs', 'scalars', 'poe'],
-    auth: ['mgmtSessions', 'sshSessions', 'telnetSessions', 'dot1xHosts', 'dot1xLocked', 'radius', 'tacacs', 'radiusServers', 'radiusStats', 'tacacsServers'],
+    auth: ['mgmtSessions', 'sshSessions', 'telnetSessions', 'dot1xHosts', 'dot1xLocked'],
+    aaa: ['radius', 'tacacs', 'radiusServers', 'radiusStats', 'tacacsServers', 'scalars'],
     connected: ['macTable', 'interfaces', 'bridgePorts', 'dot1xHosts'],
     stp: ['stpPorts', 'stpExtPorts', 'interfaces', 'bridgePorts', 'mstpPorts', 'mstpInstances',
           'pvstPorts', 'pvstVlans', 'pvstInconsistencies', 'stpxInconsistencies'],
+    // IPv4 tables, and the interfaces the IPv6 part names.
     routing: ['sviAddrs', 'interfaces', 'vlans', 'portL2L3', 'routeTable', 'staticRoutes', 'dnsDomains', 'dnsServersV2', 'dnsHosts', 'scalars'],
     acl: ['aclNames', 'aclAces', 'aclTuples'],
     // SNMP configuration, Flash files and Packet capture have their own
     // loaders (17-snmp-config.js, 16-flash-capture.js); no health table feeds
     // them, so a table refresh never repaints them.
     snmpcfg: [],
-    flash: [],
     capture: [],
-    // Reboot and firmware has its own loader too; the saved-state scalar
+    // Files and firmware has its own loaders too; the saved-state scalar
     // drives its "unsaved changes" warning, so a scalar refresh reconciles it.
     maint: ['scalars'],
     // System has its own loader (27-system.js); no health table feeds it.
@@ -1191,7 +1207,6 @@
     portfeatures: ['interfaces'],
     stpsettings: ['interfaces'],
     security: ['interfaces'],
-    ipv6: ['interfaces', 'vlans', 'portL2L3'],
     qos: ['interfaces']
   };
   function panelDependsOn(key, changedTables) {
@@ -1294,10 +1309,6 @@
       .catch(() => {});
   }
 
-  function stopTrapStream(s) {
-    if (s.trapStream) { try { s.trapStream.close(); } catch (e) {} s.trapStream = null; }
-  }
-
   /** The sessions this app is holding, for the authentication panel. */
   function loadSessions(s) {
     return fetch('/api/sessions')
@@ -1366,13 +1377,10 @@
     take('_capture', body.captures && !body.captures.error ? body.captures : (body.captures ? { error: body.captures.error } : undefined), (st) => {
       st.anyActive = !st.data.error && (st.data.captures || []).some((c) => c.stateText === 'active');
     });
-    take('_maint', body.maint && !body.maint.error ? body.maint : (body.maint ? { error: body.maint.error } : undefined));
-    take('_system', body.system && !body.system.error ? body.system : (body.system ? { error: body.system.error } : undefined));
-    take('_ports', body.ports && !body.ports.error ? body.ports : (body.ports ? { error: body.ports.error } : undefined));
-    take('_stpSet', body.stp && !body.stp.error ? body.stp : (body.stp ? { error: body.stp.error } : undefined));
-    take('_secSet', body.security && !body.security.error ? body.security : (body.security ? { error: body.security.error } : undefined));
-    take('_v6Set', body.ipv6 && !body.ipv6.error ? body.ipv6 : (body.ipv6 ? { error: body.ipv6.error } : undefined));
-    take('_qosSet', body.qos && !body.qos.error ? body.qos : (body.qos ? { error: body.qos.error } : undefined));
+    for (const def of Object.values(SERVER_PANELS)) {
+      const d = body[def.collected];
+      take(def.state, d && !d.error ? d : (d ? { error: d.error } : undefined));
+    }
   }
 
   // Viewer sync: show the server's latest snapshot WITHOUT the browser walking
@@ -1491,9 +1499,16 @@
     // Syslog comes from the receiver in this app, not from the switch.
     if (p.key === 'events') { loadEvents(s, p); return; }
     if (p.key === 'auth') { loadSessions(s); }
-    // SNMP configuration, Flash files and Packet capture re-run their own
-    // loaders (server endpoints, not health tables) and reconcile in place.
-    const ownLoader = { snmpcfg: snmpLoad, flash: flashLoad, capture: captureLoad, maint: maintLoad, system: systemLoad, portfeatures: portsLoad, stpsettings: stpSetLoad, security: secLoad, ipv6: v6Load, qos: qosLoad }[p.key];
+    // The server-side panels (SNMP configuration, Flash files, Packet capture
+    // and the SERVER_PANELS settings panels) re-run their own loaders (server
+    // endpoints, not health tables) and reconcile in place.
+    // A panel with parts (PART_OF) re-reads them too.
+    for (const [part, host] of Object.entries(PART_OF)) {
+      if (host !== p.key) continue;
+      if (SERVER_PANELS[part]) panelLoad(s, part); else if (part === 'flash') flashLoad(s);
+    }
+    const ownLoader = { snmpcfg: snmpLoad, flash: flashLoad, capture: captureLoad }[p.key] ||
+      (SERVER_PANELS[p.key] ? (x) => panelLoad(x, p.key) : null);
     if (ownLoader) {
       if (btn) { btn.disabled = true; btn.classList.add('spin'); }
       ownLoader(s).catch(() => {}).then(() => { if (btn) { btn.disabled = false; btn.classList.remove('spin'); } });

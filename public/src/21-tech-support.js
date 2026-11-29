@@ -93,7 +93,8 @@
 
   function repaintPanel(s, key) {
     const panel = s.panels && s.panels.find((p) => p.kind === 'builtin' && p.key === key);
-    if (panel && panel._body) {
+    // A panel on the page not showing is painted when that page opens.
+    if (panel && panel._body && panel._body.isConnected !== false) {
       // Preserve the panel's own inner scroll AND the dashboard scroll container,
       // so a single-panel repaint (e.g. the config badge flip) never jumps the
       // whole view - clearing a panel briefly collapses the page height.
@@ -154,26 +155,6 @@
           tr.appendChild(td);
         } else tr.appendChild(el('td', 'col-value', v));
       });
-      t.appendChild(tr);
-    }
-    wrap.appendChild(t);
-    return wrap;
-  }
-
-  function logTable(logging) {
-    const wrap = el('div', 'table-scroll');
-    const t = el('table', 'data-table');
-    const hr = document.createElement('tr');
-    for (const h of ['Severity', 'When', 'Facility', 'Message']) hr.appendChild(el('th', '', h));
-    t.appendChild(hr);
-    for (const e of logging.entries.slice().sort((a, b) => a.rank - b.rank)) {
-      const tr = document.createElement('tr');
-      const td = document.createElement('td');
-      td.appendChild(el('span', 'sev-tag sev-' + e.sevName, e.sevName));
-      tr.appendChild(td);
-      tr.appendChild(el('td', 'col-value', e.when));
-      tr.appendChild(el('td', 'col-name', e.facility + '-' + e.mnemonic));
-      tr.appendChild(el('td', 'col-value', e.message));
       t.appendChild(tr);
     }
     wrap.appendChild(t);

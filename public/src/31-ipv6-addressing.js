@@ -10,35 +10,6 @@
   //
   // s._v6Set = { data, fetchedAt, loading, liveAt, collected }
 
-  function v6Load(s) {
-    s._v6Set = s._v6Set || {};
-    const st = s._v6Set;
-    if (st.loading) return st.loading;
-    st.fetchedAt = Date.now();
-    st.liveAt = Date.now();
-    st.loading = sidePost('/api/ipv6/status', { target: s.target })
-      .then((b) => { st.data = (b && !b.error) ? b : { error: (b && b.error) || 'no answer' }; })
-      .finally(() => { st.loading = null; sideRepaint(s, 'ipv6'); });
-    return st.loading;
-  }
-
-  function v6Write(btn, s, url, payload, failLabel, onApplied) {
-    return runButtonAction(btn, {
-      failLabel,
-      run: async () => {
-        s.writeBusy = true;
-        try { return await sidePost(url, Object.assign({ target: s.target }, payload)); }
-        finally { s.writeBusy = false; }
-      },
-      ok: (r) => r && r.ok,
-      error: (r) => (r && r.error) || 'unknown error',
-      onApplied: (r) => { markConfigDirty(s); if (onApplied) onApplied(r); },
-      settle: () => v6Load(s)
-    });
-  }
-
-  const v6OnOff = (v) => (v == null ? 'not reported' : (v ? 'on' : 'off'));
-  const v6Pill = (v) => ({ pill: v ? 'good' : true, v: v6OnOff(v) });
   const v6Name = (s, ifx) => (ifx ? l3Iface(s, ifx).name : '');
   const v6NoZone = (a) => String(a || '').replace(/%\d+$/, '');
   const V6_DHCP_WORDS = { dhcp: 'DHCPv6', off: 'off', autoconfig: 'off', both: 'DHCPv6' };
@@ -90,8 +61,8 @@
         const r = await sidePost('/api/ipv6/autoconfig', { target: s.target, ifIndex: ifx, on: wantAuto });
         if (!r || !r.ok) { toast('Autoconfig failed: ' + ((r && r.error) || 'unknown error'), 'error'); return; }
       }
-      if (wantOn !== !!row.on) v6Write(btn, s, '/api/ipv6/enabled', { ifIndex: ifx, on: wantOn }, 'Apply', done);
-      else v6Write(btn, s, '/api/ipv6/autoconfig', { ifIndex: ifx, on: wantAuto }, 'Apply', done);
+      if (wantOn !== !!row.on) panelWrite('ipv6', btn, s, '/api/ipv6/enabled', { ifIndex: ifx, on: wantOn }, 'Apply', done);
+      else panelWrite('ipv6', btn, s, '/api/ipv6/autoconfig', { ifIndex: ifx, on: wantAuto }, 'Apply', done);
     });
     sec.body.appendChild(actions);
     pane.appendChild(sec.sec);
@@ -104,25 +75,14 @@
     const a2 = applyActions('Add address');
     a2.apply.addEventListener('click', (e) => {
       if (!addr.value.trim()) { toast('Give an IPv6 address.', 'error'); return; }
-      v6Write(e.currentTarget, s, '/api/ipv6/address/add', { ifIndex: ifx, address: addr.value.trim(), prefixLength: Number(len.value) }, 'Add address', done);
+      panelWrite('ipv6', e.currentTarget, s, '/api/ipv6/address/add', { ifIndex: ifx, address: addr.value.trim(), prefixLength: Number(len.value) }, 'Add address', done);
     });
     add.body.appendChild(a2.actions);
     pane.appendChild(add.sec);
   }
 
-  function v6Loaded(s, pane, build) {
-    const st = s._v6Set || {};
-    if (st.data && !st.data.error) { build(); return; }
-    pane.appendChild(el('div', 'card-sub', 'Loading IPv6 settings…'));
-    v6Load(s).then(() => {
-      clear(pane);
-      if (s._v6Set.data && !s._v6Set.data.error) build();
-      else pane.appendChild(el('div', 'sw-err', 'Could not read IPv6 settings: ' + ((s._v6Set.data && s._v6Set.data.error) || 'no answer')));
-    });
-  }
-
   function v6IfaceTab(s, ifx) {
-    return { label: 'IPv6', fill: (pane) => v6Loaded(s, pane, () => buildV6Iface(s, ifx, pane)) };
+    return { label: 'IPv6', fill: (pane) => panelLoaded(s, 'ipv6', pane, () => buildV6Iface(s, ifx, pane)) };
   }
 
   // ---- the panel ----
@@ -132,7 +92,7 @@
     if (!s.target) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Connect with SNMP to see the IPv6 settings.')); return; }
     s._v6Set = s._v6Set || {};
     const st = s._v6Set;
-    if (!s._ktReconcile) sideEnsure(s, st, v6Load);
+    if (!s._ktReconcile) panelEnsure(s, 'ipv6');
     const d = st.data;
     const shape = !d ? 'wait' : (d.error ? 'error' : 'ready');
     if (s._ktReconcile && p._v6Shape !== shape) { s._ktStructural = true; return; }
@@ -153,8 +113,8 @@
     const addrRows = [];
     mountInto(body, s, p, 'v6:ifs', ['Interface', 'IPv6', 'Link-local address', 'Global addresses', 'Autoconfig', 'DHCPv6', ''], summary.map((r) => ({
       key: 'i:' + r.ifIndex,
-      cells: [{ v: v6Name(s, r.ifIndex) }, v6Pill(r.on), { v: r.linkLocal ? v6NoZone(r.linkLocal) : '' },
-        { v: r.global.map((g) => g.address + '/' + g.prefixLength).join(', ') }, v6Pill(r.autoconfig),
+      cells: [{ v: v6Name(s, r.ifIndex) }, onOffCell(r.on), { v: r.linkLocal ? v6NoZone(r.linkLocal) : '' },
+        { v: r.global.map((g) => g.address + '/' + g.prefixLength).join(', ') }, onOffCell(r.autoconfig),
         { v: r.dhcp ? (V6_DHCP_WORDS[r.dhcp] || r.dhcp) : '' },
         { cellNode: actGroup([actBtn('Change', () => open(r.ifIndex))]), sig: 'chg' }]
     })));
@@ -168,7 +128,7 @@
           cells: [{ v: v6Name(s, a.ifIndex) }, { v: a.address }, { v: String(a.prefixLength == null ? '' : a.prefixLength) },
             { v: a.origin === 'manual' ? 'set by hand' : 'autoconfig' },
             a.origin !== 'manual' ? { v: '' } : locked ? { v: 'in use by this app' } : {
-              cellNode: actGroup([actBtnConfirm('Remove', (e) => v6Write(e.currentTarget, s, '/api/ipv6/address/remove', { address: a.address }, 'Remove'), 'danger')]), sig: 'rm'
+              cellNode: actGroup([actBtnConfirm('Remove', (e) => panelWrite('ipv6', e.currentTarget, s, '/api/ipv6/address/remove', { address: a.address }, 'Remove'), 'danger')]), sig: 'rm'
             }]
         };
       }));
@@ -180,7 +140,7 @@
         const row = el('div', 'maint-row');
         const sel = selectInput(cands.map((c) => ({ label: c.name, value: String(c.ifIndex) })), String(cands[0].ifIndex));
         const go = el('button', 'btn', 'Turn on IPv6'); go.type = 'button';
-        go.addEventListener('click', (e) => v6Write(e.currentTarget, s, '/api/ipv6/enabled', { ifIndex: Number(sel.value), on: true }, 'Turn on IPv6'));
+        go.addEventListener('click', (e) => panelWrite('ipv6', e.currentTarget, s, '/api/ipv6/enabled', { ifIndex: Number(sel.value), on: true }, 'Turn on IPv6'));
         row.appendChild(field('Interface', sel));
         row.appendChild(go);
         body.appendChild(row);
@@ -199,7 +159,7 @@
         cells: [{ v: r.dest === '::/0' ? '::/0 (default route)' : r.dest }, { v: v6NoZone(r.nextHop) }, { v: v6Name(s, r.ifIndex) },
           { v: r.cost == null ? '' : String(r.cost) }, { pill: r.active ? 'good' : true, v: r.active ? 'yes' : 'no' },
           mgmt && r.dest === '::/0' ? { v: 'in use by this app' } : {
-            cellNode: actGroup([actBtnConfirm('Remove', (e) => v6Write(e.currentTarget, s, '/api/ipv6/route/remove', { index: r.index }, 'Remove'), 'danger')]), sig: 'rm'
+            cellNode: actGroup([actBtnConfirm('Remove', (e) => panelWrite('ipv6', e.currentTarget, s, '/api/ipv6/route/remove', { index: r.index }, 'Remove'), 'danger')]), sig: 'rm'
           }]
       })));
     }
@@ -216,7 +176,7 @@
           const m = /^(.+)\/(\d+)$/.exec(dest.value.trim());
           if (!m) { toast('Give the destination as a prefix, like 2001:db8:1::/48, or ::/0 for the default route.', 'error'); return; }
           if (!nh.value.trim()) { toast('Give the next hop address.', 'error'); return; }
-          v6Write(e.currentTarget, s, '/api/ipv6/route/add', { dest: m[1], prefixLength: Number(m[2]), nextHop: nh.value.trim(), ifIndex: Number(via.value), cost: Number(metric.value) }, 'Add route');
+          panelWrite('ipv6', e.currentTarget, s, '/api/ipv6/route/add', { dest: m[1], prefixLength: Number(m[2]), nextHop: nh.value.trim(), ifIndex: Number(via.value), cost: Number(metric.value) }, 'Add route');
         });
         row.appendChild(field('Destination', dest));
         row.appendChild(field('Next hop', nh));
@@ -241,7 +201,7 @@
         key: 'd:' + r.index,
         cells: [{ v: r.address }, { v: r.source === 'static' ? 'set by hand' : (r.source === 'dhcpv6' ? 'DHCPv6' : String(r.source || '')) },
           r.source !== 'static' ? { v: '' } : {
-            cellNode: actGroup([actBtnConfirm('Remove', (e) => v6Write(e.currentTarget, s, '/api/ipv6/dns/remove', { index: r.index }, 'Remove'), 'danger')]), sig: 'rm'
+            cellNode: actGroup([actBtnConfirm('Remove', (e) => panelWrite('ipv6', e.currentTarget, s, '/api/ipv6/dns/remove', { index: r.index }, 'Remove'), 'danger')]), sig: 'rm'
           }]
       })));
     }
@@ -251,7 +211,7 @@
       const go = el('button', 'btn', 'Add DNS server'); go.type = 'button';
       go.addEventListener('click', (e) => {
         if (!addr.value.trim()) { toast('Give the DNS server’s IPv6 address.', 'error'); return; }
-        v6Write(e.currentTarget, s, '/api/ipv6/dns/add', { address: addr.value.trim() }, 'Add DNS server');
+        panelWrite('ipv6', e.currentTarget, s, '/api/ipv6/dns/add', { address: addr.value.trim() }, 'Add DNS server');
       });
       row.appendChild(field('Address', addr));
       row.appendChild(go);

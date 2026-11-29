@@ -29,20 +29,6 @@
   }
   function productByLine(line) { return (PRODUCTS && PRODUCTS.products.find((p) => p.line === line)) || null; }
 
-  // Identify the product line from any model-bearing strings, most-specific
-  // match first (so "C1300X-..." matches C1300X, not C1300). Mirrors
-  // products.js on the server.
-  function detectProductLine(strings) {
-    if (!PRODUCTS) return null;
-    const hay = (Array.isArray(strings) ? strings : [strings]).filter(Boolean).map((s) => String(s).toUpperCase());
-    let best = null, bestLen = -1;
-    for (const p of PRODUCTS.products) for (const m of (p.match || [])) {
-      const n = String(m).toUpperCase();
-      if (hay.some((h) => h.indexOf(n) >= 0) && n.length > bestLen) { best = p; bestLen = n.length; }
-    }
-    return best;
-  }
-
   function buildMibFrom(data) {
     const entries = [], byOid = new Map(), enums = data.enums || [];
     for (const row of data.entries) {
@@ -104,18 +90,6 @@
     return !!feats[def.mibFeature];
   }
 
-  function describeOid(oid) {
-    if (!MIB.loaded || !oid) return null;
-    const parts = String(oid).replace(/^\./, '').split('.');
-    const suffix = [];
-    while (parts.length) {
-      const name = MIB.byOid.get(parts.join('.'));
-      if (name) return suffix.length ? name + '.' + suffix.slice().reverse().join('.') : name;
-      suffix.push(parts.pop());
-    }
-    return null;
-  }
-
   /**
    * True when an object is a column of a table rather than a scalar. Name
    * alone is not enough: rlifPresentName looks like a scalar but lives
@@ -146,23 +120,3 @@
     return prefix.concat(contains).slice(0, limit);
   }
 
-  // Interface presets use rlifPresentTable rather than ifTable: per the
-  // 4.1.9.85 release notes it reports only interfaces physically present
-  // in the stack, whereas ifTable also lists ones that do not exist.
-  const PRESETS_STD = [
-    { label: 'System Info', op: 'get', oids: ['sysDescr.0', 'sysName.0', 'sysUpTime.0', 'sysContact.0', 'sysLocation.0', 'sysObjectID.0'] },
-    { label: 'VLANs', op: 'walk', oid: 'dot1qVlanStaticName' },
-    { label: 'Inventory', op: 'walk', oid: 'entPhysicalName' },
-    { label: 'PoE (standard)', op: 'walk', oid: 'pethPsePortTable' },
-    { label: 'ifTable (all, incl. absent)', op: 'walk', oid: 'ifDescr' }
-  ];
-  const PRESETS_VENDOR = [
-    { label: 'Interfaces (present only)', op: 'walk', oid: 'rlifPresentName' },
-    { label: 'Interface Status (present)', op: 'walk', oid: 'rlifPresentOperStatus' },
-    { label: 'Interface Detail (present)', op: 'walk', oid: 'rlifPresentTable' },
-    { label: 'CPU Utilisation', op: 'get', oids: ['rlCpuUtilDuringLastSecond.0', 'rlCpuUtilDuringLastMinute.0', 'rlCpuUtilDuringLast5Minutes.0'] },
-    { label: 'PoE Ports', op: 'walk', oid: 'rlPethPsePortTable' },
-    { label: 'Fans', op: 'walk', oid: 'rlEnvMonFanStatusTable' },
-    { label: 'Power Supplies', op: 'walk', oid: 'rlEnvMonSupplyStatusTable' },
-    { label: 'Stack Units', op: 'walk', oid: 'rlPhdStackTable' }
-  ];

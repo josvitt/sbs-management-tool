@@ -12,6 +12,7 @@
 
 const dgram = require('dgram');
 const snmp = require('net-snmp');
+const { setVarbinds } = require('./snmp-write');
 const log = require('./logger');
 
 const GLOBAL_ENABLE_OID = '1.3.6.1.4.1.9.6.1.101.82.2.1.0';
@@ -72,17 +73,6 @@ function localAddressFor(host) {
         else resolve(addr);
       });
     } catch (e) { reject(e); }
-  });
-}
-
-function setVarbinds(session, varbinds) {
-  return new Promise((resolve, reject) => {
-    session.set(varbinds, (error, result) => {
-      if (error) return reject(error);
-      const bad = (result || []).find((vb) => snmp.isVarbindError(vb));
-      if (bad) return reject(new Error(snmp.varbindError(bad)));
-      resolve(result);
-    });
   });
 }
 

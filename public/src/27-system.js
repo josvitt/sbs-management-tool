@@ -9,26 +9,12 @@
   // s._system = { data, fetchedAt, loading, liveAt, collected }
   // data is /api/system/status's reply; data.error is set when it failed.
 
-  function systemLoad(s) {
-    s._system = s._system || {};
-    const st = s._system;
-    if (st.loading) return st.loading;
-    st.fetchedAt = Date.now();
-    st.liveAt = Date.now();
-    st.loading = sidePost('/api/system/status', { target: s.target })
-      .then((b) => { st.data = (b && !b.error) ? b : { error: (b && b.error) || 'no answer' }; })
-      .finally(() => { st.loading = null; sideRepaint(s, 'system'); });
-    return st.loading;
-  }
-
   const CLOCK_WORDS = {
     invalid: 'not set', manuallySet: 'set by hand', synchronizedBySntp: 'synchronized by SNTP',
     setByRtc: 'from the built-in clock', setByPnP: 'set by Plug and Play'
   };
   const SERVER_PILL = { up: 'good', down: 'crit', inProcess: 'warn' };
 
-  const onOff = (v) => (v == null ? 'not reported' : (v ? 'on' : 'off'));
-  const onOffPill = (v) => (v == null ? true : (v ? 'good' : true));
 
   function utcOffsetWords(t) {
     if (!t.zoneOffset) return 'not reported';
@@ -48,22 +34,6 @@
       key: prefix + ':' + label,
       cells: [{ v: label }, pill === undefined ? { v: value } : { pill, v: value }]
     }));
-  }
-
-  // One write: post, refresh the panel when it lands, toast a failure.
-  function systemWrite(btn, s, url, payload, failLabel, onApplied) {
-    return runButtonAction(btn, {
-      failLabel,
-      run: async () => {
-        s.writeBusy = true;
-        try { return await sidePost(url, Object.assign({ target: s.target }, payload)); }
-        finally { s.writeBusy = false; }
-      },
-      ok: (r) => r && r.ok,
-      error: (r) => (r && r.error) || 'unknown error',
-      onApplied,
-      settle: () => systemLoad(s)
-    });
   }
 
   // The switch's local time now, from this computer's clock and the
@@ -98,7 +68,7 @@
     if (!s.target) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Connect with SNMP to see the system settings.')); return; }
     s._system = s._system || {};
     const st = s._system;
-    if (!s._ktReconcile) sideEnsure(s, st, systemLoad);
+    if (!s._ktReconcile) panelEnsure(s, 'system');
     const d = st.data;
     const shape = !d ? 'wait' : (d.error ? 'error' : 'ready');
     if (s._ktReconcile && p._systemShape !== shape) { s._ktStructural = true; return; }
@@ -119,9 +89,9 @@
       ['Clock source', CLOCK_WORDS[t.clock] || 'not reported', t.clock === 'invalid' ? 'crit' : (t.clock === 'synchronizedBySntp' ? 'good' : true)],
       ['Time zone', utcOffsetWords(t)],
       ['Summer time', dstWords(t.dst)],
-      ['SNTP', sntp.unicast == null ? 'not reported' : (sntp.unicast ? 'on' : 'off'), onOffPill(sntp.unicast)],
+      ['SNTP', sntp.unicast == null ? 'not reported' : (sntp.unicast ? 'on' : 'off'), onOffCell(sntp.unicast).pill],
       ['Last SNTP sync', sntp.sinceSyncSec == null ? 'not reported' : agoWords(sntp.sinceSyncSec), sntp.sinceSyncSec > 86400 ? 'warn' : undefined],
-      ['SNTP authentication', onOff(sntp.auth)]
+      ['SNTP authentication', onOffWord(sntp.auth)]
     ]));
 
     if (!s._ktReconcile) {
@@ -130,7 +100,7 @@
       off.size = 7;
       const code = textInput(t.zoneCode || '', 'MST'); code.size = 5;
       const apply = el('button', 'btn', 'Set time zone'); apply.type = 'button';
-      apply.addEventListener('click', (e) => systemWrite(e.currentTarget, s, '/api/system/timezone',
+      apply.addEventListener('click', (e) => panelWrite('system', e.currentTarget, s, '/api/system/timezone',
         { offset: off.value.trim(), code: code.value.trim() }, 'Set time zone'));
       p._sysOff = off; p._sysCode = code; p._sysZoneSeen = (t.zoneOffset || '') + '|' + (t.zoneCode || '');
       row.appendChild(field('UTC offset', off));
@@ -138,13 +108,13 @@
       row.appendChild(apply);
       const clockBtn = el('button', 'btn btn-blue', 'Set clock from this computer'); clockBtn.type = 'button';
       clockBtn.title = 'Sets the switch clock to this computer\'s time, in the switch\'s time zone';
-      clockBtn.addEventListener('click', (e) => systemWrite(e.currentTarget, s, '/api/system/clock',
+      clockBtn.addEventListener('click', (e) => panelWrite('system', e.currentTarget, s, '/api/system/clock',
         { local: switchLocalNow((s._system.data.time || {}).totalOffsetSec) }, 'Set clock'));
       row.appendChild(clockBtn);
       p._sysSntpBtn = el('button', 'btn btn-blue', ''); p._sysSntpBtn.type = 'button';
       p._sysSntpBtn.addEventListener('click', (e) => {
         const on = !(((s._system.data || {}).time || {}).sntp || {}).unicast;
-        systemWrite(e.currentTarget, s, '/api/system/sntp', { on }, on ? 'Turn SNTP on' : 'Turn SNTP off');
+        panelWrite('system', e.currentTarget, s, '/api/system/sntp', { on }, on ? 'Turn SNTP on' : 'Turn SNTP off');
       });
       row.appendChild(p._sysSntpBtn);
       body.appendChild(row);
@@ -185,7 +155,7 @@
           cells: [{ v: u.name }, { v: u.privilege == null ? '' : String(u.privilege) + (u.privilege === 15 ? ' (admin)' : '') },
             { v: u.failedLogins == null ? '' : String(u.failedLogins) },
             { pill: u.locked ? 'crit' : 'good', v: u.locked ? 'locked' : 'usable' },
-            { cellNode: actGroup([last ? null : actBtnConfirm('Delete', (e) => systemWrite(e.currentTarget, s,
+            { cellNode: actGroup([last ? null : actBtnConfirm('Delete', (e) => panelWrite('system', e.currentTarget, s,
               '/api/system/user/delete', { name: u.name }, 'Delete user'), 'danger', 'Delete this account')]), sig: last ? 'last' : 'del' }]
         };
       }));
@@ -195,7 +165,7 @@
       p._sysUser = selectInput([], '');
       const priv = selectInput(PRIVILEGES, '15');
       const setPriv = el('button', 'btn', 'Change privilege'); setPriv.type = 'button';
-      setPriv.addEventListener('click', (e) => systemWrite(e.currentTarget, s, '/api/system/user/privilege',
+      setPriv.addEventListener('click', (e) => panelWrite('system', e.currentTarget, s, '/api/system/user/privilege',
         { name: p._sysUser.value, privilege: Number(priv.value) }, 'Change privilege'));
       row.appendChild(field('User', p._sysUser));
       row.appendChild(field('Privilege', priv));
@@ -216,7 +186,7 @@
 
     // ---- Management access ----
     if (!s._ktReconcile) body.appendChild(el('div', 'section-title', 'Management access'));
-    const port = (on, n) => (on && n ? 'on, port ' + n : onOff(on));
+    const port = (on, n) => (on && n ? 'on, port ' + n : onOffWord(on));
     const svcOn = { ssh: a.ssh, telnet: a.telnet, https: a.https, http: a.http };
     const onCount = Object.values(svcOn).filter(Boolean).length;
     const toggle = (svc, label) => {
@@ -224,18 +194,18 @@
       if (on == null) return { v: '' };
       if (on && onCount === 1) return { v: 'the only one on', sig: 'only' };
       const b = on
-        ? actBtnConfirm('Turn off', (e) => systemWrite(e.currentTarget, s, '/api/system/service', { service: svc, on: false }, 'Turn off ' + label), 'danger')
-        : actBtn('Turn on', (e) => systemWrite(e.currentTarget, s, '/api/system/service', { service: svc, on: true }, 'Turn on ' + label));
+        ? actBtnConfirm('Turn off', (e) => panelWrite('system', e.currentTarget, s, '/api/system/service', { service: svc, on: false }, 'Turn off ' + label), 'danger')
+        : actBtn('Turn on', (e) => panelWrite('system', e.currentTarget, s, '/api/system/service', { service: svc, on: true }, 'Turn on ' + label));
       return { cellNode: actGroup([b]), sig: on ? 'off' : 'on' };
     };
     const svcRow = (svc, label, value, pill) => ({ key: 'access:' + svc, cells: [{ v: label }, { pill, v: value }, toggle(svc, label)] });
     mountInto(body, s, p, 'system:access', ['Service', 'State', ''], [
-      svcRow('ssh', 'SSH', port(a.ssh, a.sshPort), onOffPill(a.ssh)),
-      svcRow('telnet', 'Telnet', onOff(a.telnet), a.telnet ? 'warn' : true),
-      svcRow('https', 'HTTPS', port(a.https, a.httpsPort), onOffPill(a.https)),
+      svcRow('ssh', 'SSH', port(a.ssh, a.sshPort), onOffCell(a.ssh).pill),
+      svcRow('telnet', 'Telnet', onOffWord(a.telnet), a.telnet ? 'warn' : true),
+      svcRow('https', 'HTTPS', port(a.https, a.httpsPort), onOffCell(a.https).pill),
       svcRow('http', 'HTTP', port(a.http, a.httpPort), a.http ? 'warn' : true),
       { key: 'access:acl', cells: [{ v: 'Management access list' },
-        { pill: onOffPill(acl.enabled), v: acl.enabled == null ? 'not reported' : (acl.enabled ? 'on' + (acl.active ? ', ' + acl.active : '') : 'off') }, { v: '' }] }
+        { pill: onOffCell(acl.enabled).pill, v: acl.enabled == null ? 'not reported' : (acl.enabled ? 'on' + (acl.active ? ', ' + acl.active : '') : 'off') }, { v: '' }] }
     ]);
     if (!s._ktReconcile) {
       body.appendChild(el('div', 'card-sub', 'Telnet and HTTP send passwords unencrypted, so they show in yellow when they are on. ' +

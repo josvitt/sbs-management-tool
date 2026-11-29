@@ -10,49 +10,19 @@
   //
   // s._secSet = { data, fetchedAt, loading, liveAt, collected }
 
-  function secLoad(s) {
-    s._secSet = s._secSet || {};
-    const st = s._secSet;
-    if (st.loading) return st.loading;
-    st.fetchedAt = Date.now();
-    st.liveAt = Date.now();
-    st.loading = sidePost('/api/security/status', { target: s.target })
-      .then((b) => { st.data = (b && !b.error) ? b : { error: (b && b.error) || 'no answer' }; })
-      .finally(() => { st.loading = null; sideRepaint(s, 'security'); });
-    return st.loading;
-  }
-
-  function secWrite(btn, s, url, payload, failLabel, onApplied) {
-    return runButtonAction(btn, {
-      failLabel,
-      run: async () => {
-        s.writeBusy = true;
-        try { return await sidePost(url, Object.assign({ target: s.target }, payload)); }
-        finally { s.writeBusy = false; }
-      },
-      ok: (r) => r && r.ok,
-      error: (r) => (r && r.error) || 'unknown error',
-      onApplied: (r) => { markConfigDirty(s); if (onApplied) onApplied(r); },
-      settle: () => secLoad(s)
-    });
-  }
-
-  const secOnOff = (v) => (v == null ? 'not reported' : (v ? 'on' : 'off'));
-  const secPill = (v) => ({ pill: v ? 'good' : true, v: secOnOff(v) });
   const secQuerierAddr = (a) => (!a || a === '255.255.255.255' ? 'automatic' : a);
   const secPorts = (s, list) => (list && list.length ? list.map((n) => portNameOf(s, n)).join(', ') : '');
   const closePopoutOf = (pane) => () => { const pop = pane.closest && pane.closest('.port-detail-back'); if (pop) pop.remove(); };
-  const onOffSelect = (v) => selectInput([{ label: 'on', value: '1' }, { label: 'off', value: '0' }], v ? '1' : '0');
 
   // A switch-wide on/off row: the setting, its state and a Turn on/off button.
   function secToggleRow(s, key, label, on, url, field, failWord, danger) {
     const btn = on == null ? { v: '' } : {
       cellNode: actGroup([on
-        ? (danger ? actBtnConfirm : actBtn)('Turn off', (e) => secWrite(e.currentTarget, s, url, { [field]: false }, 'Turn off ' + failWord), danger ? 'danger' : undefined)
-        : actBtn('Turn on', (e) => secWrite(e.currentTarget, s, url, { [field]: true }, 'Turn on ' + failWord))]),
+        ? (danger ? actBtnConfirm : actBtn)('Turn off', (e) => panelWrite('security', e.currentTarget, s, url, { [field]: false }, 'Turn off ' + failWord), danger ? 'danger' : undefined)
+        : actBtn('Turn on', (e) => panelWrite('security', e.currentTarget, s, url, { [field]: true }, 'Turn on ' + failWord))]),
       sig: on ? 'off' : 'on'
     };
-    return { key, cells: [{ v: label }, secPill(on), btn] };
+    return { key, cells: [{ v: label }, onOffCell(on), btn] };
   }
 
   // ---- the multicast VLAN popout ----
@@ -80,7 +50,7 @@
         if ((leave.value === '1') !== !!v4.immediateLeave) body.immediateLeave = leave.value === '1';
         if ((learn.value === '1') !== !!v4.routerLearn) body.routerLearn = learn.value === '1';
         if (Object.keys(body).length === 2) { toast('Nothing changed.', 'ok'); return; }
-        secWrite(e.currentTarget, s, '/api/security/snoop-vlan', body, 'Apply', done);
+        panelWrite('security', e.currentTarget, s, '/api/security/snoop-vlan', body, 'Apply', done);
       });
       sec.body.appendChild(actions);
       pane.appendChild(sec.sec);
@@ -110,7 +80,7 @@
         if (Number(ver.value) !== q.version) body.version = Number(ver.value);
         if ((elect.value === '1') !== !!q.election) body.election = elect.value === '1';
         if (Object.keys(body).length === 1) { toast('Nothing changed.', 'ok'); return; }
-        secWrite(e.currentTarget, s, '/api/security/querier', body, 'Apply', done);
+        panelWrite('security', e.currentTarget, s, '/api/security/querier', body, 'Apply', done);
       });
       sec.body.appendChild(actions);
       pane.appendChild(sec.sec);
@@ -128,26 +98,15 @@
         if ((on.value === '1') !== !!v6.enabled) body.enabled = on.value === '1';
         if ((leave.value === '1') !== !!v6.immediateLeave) body.immediateLeave = leave.value === '1';
         if (Object.keys(body).length === 2) { toast('Nothing changed.', 'ok'); return; }
-        secWrite(e.currentTarget, s, '/api/security/snoop-vlan', body, 'Apply', done);
+        panelWrite('security', e.currentTarget, s, '/api/security/snoop-vlan', body, 'Apply', done);
       });
       sec.body.appendChild(actions);
       pane.appendChild(sec.sec);
     }
   }
 
-  function secLoaded(s, pane, build) {
-    const st = s._secSet || {};
-    if (st.data && !st.data.error) { build(); return; }
-    pane.appendChild(el('div', 'card-sub', 'Loading switching security settings…'));
-    secLoad(s).then(() => {
-      clear(pane);
-      if (s._secSet.data && !s._secSet.data.error) build();
-      else pane.appendChild(el('div', 'sw-err', 'Could not read switching security settings: ' + ((s._secSet.data && s._secSet.data.error) || 'no answer')));
-    });
-  }
-
   function secVlanTab(s, vlan) {
-    return { label: 'Multicast', fill: (pane) => secLoaded(s, pane, () => buildSnoopVlan(s, vlan, pane)) };
+    return { label: 'Multicast', fill: (pane) => panelLoaded(s, 'security', pane, () => buildSnoopVlan(s, vlan, pane)) };
   }
 
   // ---- the port popout's Security tab: trusted for DHCP snooping and ARP inspection ----
@@ -172,8 +131,8 @@
         const r = await sidePost('/api/security/dhcp-trust', { target: s.target, ifIndex: ifx, on: wantD });
         if (!r || !r.ok) { toast('DHCP snooping trust failed: ' + ((r && r.error) || 'unknown error'), 'error'); return; }
       }
-      if (wantA !== arpT) secWrite(btn, s, '/api/security/arp-trust', { ifIndex: ifx, on: wantA }, 'Apply', closePopoutOf(pane));
-      else secWrite(btn, s, '/api/security/dhcp-trust', { ifIndex: ifx, on: wantD }, 'Apply', closePopoutOf(pane));
+      if (wantA !== arpT) panelWrite('security', btn, s, '/api/security/arp-trust', { ifIndex: ifx, on: wantA }, 'Apply', closePopoutOf(pane));
+      else panelWrite('security', btn, s, '/api/security/dhcp-trust', { ifIndex: ifx, on: wantD }, 'Apply', closePopoutOf(pane));
     });
     sec.body.appendChild(actions);
     pane.appendChild(sec.sec);
@@ -183,7 +142,7 @@
   }
 
   function secPortTab(s, ifx) {
-    return { label: 'Security', fill: (pane) => secLoaded(s, pane, () => buildSecPort(s, ifx, pane)) };
+    return { label: 'Security', fill: (pane) => panelLoaded(s, 'security', pane, () => buildSecPort(s, ifx, pane)) };
   }
 
   // ---- the panel ----
@@ -193,7 +152,7 @@
     if (!s.target) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Connect with SNMP to see the switching security settings.')); return; }
     s._secSet = s._secSet || {};
     const st = s._secSet;
-    if (!s._ktReconcile) sideEnsure(s, st, secLoad);
+    if (!s._ktReconcile) panelEnsure(s, 'security');
     const d = st.data;
     const shape = !d ? 'wait' : (d.error ? 'error' : 'ready');
     if (s._ktReconcile && p._secShape !== shape) { s._ktStructural = true; return; }
@@ -225,8 +184,8 @@
         const qText = !q ? '' : (q.enabled ? (q.active ? 'sending, ' + secQuerierAddr(q.activeAddress) : 'on, not sending') : 'off');
         return {
           key: 'v:' + v,
-          cells: [{ v: String(v) }, secPill(a.enabled), { v: secOnOff(a.immediateLeave) },
-            { pill: q && q.enabled ? 'good' : true, v: qText }, secPill(b.enabled),
+          cells: [{ v: String(v) }, onOffCell(a.enabled), { v: onOffWord(a.immediateLeave) },
+            { pill: q && q.enabled ? 'good' : true, v: qText }, onOffCell(b.enabled),
             { v: secPorts(s, (a.routerPorts || []).concat(b.routerPorts || []).filter((x, i, l) => l.indexOf(x) === i)) },
             { cellNode: actGroup([actBtn('Change', () => openTabbedPopout(s, 'VLAN ' + v + ' · multicast', [secVlanTab(s, v)], []))]), sig: 'chg' }]
         };
@@ -257,14 +216,14 @@
       const a = aBy.get(v);
       return {
         key: 'v:' + v,
-        cells: [{ v: String(v) }, secPill(dOn.has(v)), secPill(!!a), { v: a && a.list ? a.list : '' },
+        cells: [{ v: String(v) }, onOffCell(dOn.has(v)), onOffCell(!!a), { v: a && a.list ? a.list : '' },
           { cellNode: actGroup([
             dOn.has(v)
-              ? actBtnConfirm('DHCP off', (e) => secWrite(e.currentTarget, s, '/api/security/dhcp-vlan', { vlan: v, on: false }, 'DHCP off'), 'danger')
-              : actBtnConfirm('DHCP on', (e) => secWrite(e.currentTarget, s, '/api/security/dhcp-vlan', { vlan: v, on: true }, 'DHCP on')),
+              ? actBtnConfirm('DHCP off', (e) => panelWrite('security', e.currentTarget, s, '/api/security/dhcp-vlan', { vlan: v, on: false }, 'DHCP off'), 'danger')
+              : actBtnConfirm('DHCP on', (e) => panelWrite('security', e.currentTarget, s, '/api/security/dhcp-vlan', { vlan: v, on: true }, 'DHCP on')),
             a
-              ? actBtnConfirm('ARP off', (e) => secWrite(e.currentTarget, s, '/api/security/arp-vlan', { vlan: v, on: false }, 'ARP off'), 'danger')
-              : actBtnConfirm('ARP on', (e) => secWrite(e.currentTarget, s, '/api/security/arp-vlan', { vlan: v, on: true }, 'ARP on')),
+              ? actBtnConfirm('ARP off', (e) => panelWrite('security', e.currentTarget, s, '/api/security/arp-vlan', { vlan: v, on: false }, 'ARP off'), 'danger')
+              : actBtnConfirm('ARP on', (e) => panelWrite('security', e.currentTarget, s, '/api/security/arp-vlan', { vlan: v, on: true }, 'ARP on')),
             a ? actBtn('List', () => openTabbedPopout(s, 'VLAN ' + v + ' · ARP list', [secArpListTab(s, v)], [])) : null
           ]), sig: (dOn.has(v) ? 'd1' : 'd0') + (a ? 'a1' : 'a0') }]
       };
@@ -308,7 +267,7 @@
       mountInto(body, s, p, 'sec:alists', ['List', 'IP address', 'MAC address', ''], arp.lists.map((r) => ({
         key: 'l:' + r.name + ':' + r.ip,
         cells: [{ v: r.name }, { v: r.ip }, { v: r.mac || '' },
-          { cellNode: actGroup([actBtnConfirm('Remove', (e) => secWrite(e.currentTarget, s, '/api/security/arp-list/remove', { name: r.name, ip: r.ip }, 'Remove'), 'danger')]), sig: 'rm' }]
+          { cellNode: actGroup([actBtnConfirm('Remove', (e) => panelWrite('security', e.currentTarget, s, '/api/security/arp-list/remove', { name: r.name, ip: r.ip }, 'Remove'), 'danger')]), sig: 'rm' }]
       })));
     }
     if (!s._ktReconcile) {
@@ -319,7 +278,7 @@
       const add = el('button', 'btn', 'Add to list'); add.type = 'button';
       add.addEventListener('click', (e) => {
         if (!name.value.trim() || !ip.value.trim() || !mac.value.trim()) { toast('Give a list name, an IP address and a MAC address.', 'error'); return; }
-        secWrite(e.currentTarget, s, '/api/security/arp-list/add', { name: name.value.trim(), ip: ip.value.trim(), mac: mac.value.trim() }, 'Add to list');
+        panelWrite('security', e.currentTarget, s, '/api/security/arp-list/add', { name: name.value.trim(), ip: ip.value.trim(), mac: mac.value.trim() }, 'Add to list');
       });
       row.appendChild(field('List', name));
       row.appendChild(field('IP address', ip));
@@ -332,7 +291,7 @@
   // ---- the VLAN's ARP list popout ----
 
   function secArpListTab(s, vlan) {
-    return { label: 'ARP list', fill: (pane) => secLoaded(s, pane, () => {
+    return { label: 'ARP list', fill: (pane) => panelLoaded(s, 'security', pane, () => {
       const d = s._secSet.data;
       const a = ((d.arp && d.arp.vlans) || []).find((x) => x.vlan === vlan);
       const names = Array.from(new Set(((d.arp && d.arp.lists) || []).map((r) => r.name)));
@@ -344,7 +303,7 @@
       const { actions, apply } = applyActions('Apply');
       apply.addEventListener('click', (e) => {
         if (sel.value === ((a && a.list) || '')) { toast('Nothing changed.', 'ok'); return; }
-        secWrite(e.currentTarget, s, '/api/security/arp-vlan', { vlan, list: sel.value }, 'Apply', closePopoutOf(pane));
+        panelWrite('security', e.currentTarget, s, '/api/security/arp-vlan', { vlan, list: sel.value }, 'Apply', closePopoutOf(pane));
       });
       sec.body.appendChild(actions);
       pane.appendChild(sec.sec);

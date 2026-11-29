@@ -34,7 +34,7 @@ function load(reply) {
   vm.createContext(ctx);
   // sidePost/sideRepaint live in 16-flash-capture.js; take the panel file and those.
   const api = vm.runInContext(read('16-flash-capture.js') + '\n' + read('26-maint.js') +
-    '\n;({ maintLoad, rebootAction, inWords })', ctx);
+    '\n;({ maintLoad: (s) => panelLoad(s, \'maint\'), rebootAction, inWords })', ctx);
   const s = { host: '10.0.0.2', target: { host: '10.0.0.2' }, panels: [{ kind: 'builtin', key: 'maint', _body: {} }] };
   return { api, s, calls, repaints, toasts };
 }
@@ -79,12 +79,13 @@ test('times read as words', () => {
 
 test('the panel is registered: built in, keyed, painted, refreshed by its loader, adopted from the snapshot', () => {
   const health = read('04-health.js');
-  assert.match(health, /\{ key: 'maint', title: 'Reboot and firmware'/);
+  assert.match(health, /\{ key: 'maint', title: 'Files and firmware', page: 'config', group: 'maintenance'/);
   assert.match(health, /maint: \['scalars'\]/);
-  assert.match(health, /maint: maintLoad[,\s}]/);
-  assert.match(health, /take\('_maint', body\.maint/);
+  assert.match(health, /SERVER_PANELS\[p\.key\] \? \(x\) => panelLoad\(x, p\.key\)/);
+  assert.match(health, /for \(const def of Object\.values\(SERVER_PANELS\)\)/);
+  assert.match(read('16-flash-capture.js'), /maint: \{ state: '_maint', url: '\/api\/maint\/status', collected: 'maint'/);
   assert.match(read('06-panels.js'), /KEYED_PANELS = new Set\(\[[^\]]*'maint'/);
-  assert.match(read('11-panel-bodies.js'), /key === 'maint'\) \{ paintMaintPanel\(s, body, p\)/);
+  assert.match(read('11-panel-bodies.js'), /key === 'maint'\) \{ paintParts\(s, body, p, \[\['Firmware and reboot', paintMaintPanel\]/);
   assert.match(read('26-maint.js'), /mountInto\(body, s, p, 'maint:images'/);
 });
 

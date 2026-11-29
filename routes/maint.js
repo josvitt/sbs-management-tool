@@ -18,6 +18,7 @@ const { writeHold } = require('../write-hold');
 const log = require('../logger');
 const maint = require('../switch-maint');
 const { buildSnmpSession, copyFinishedWaiter, redactTarget } = require('../snmp-core');
+const { needTarget, withSession, readRoute } = require('./lib/settings-route');
 
 // Firmware for this family is 30 to 60 MB. The cap only guards memory.
 const MAX_IMAGE_BYTES = Number(process.env.SBS_MAX_IMAGE_BYTES) || 128 * 1024 * 1024;
@@ -28,18 +29,6 @@ const staged = new Map();   // id -> { buffer, name, sha256, at, timer }
 
 function tftpPort() { return Number(process.env.TFTP_PORT) || undefined; }
 
-function needTarget(req, res) {
-  const t = req.body && req.body.target;
-  if (!t || !t.host) { res.status(400).json({ error: 'target.host is required.' }); return null; }
-  return t;
-}
-
-async function withSession(target, fn) {
-  const session = buildSnmpSession(target);
-  try { return await fn(session); }
-  finally { try { session.close(); } catch (e) {} }
-}
-
 function dropStaged(id) {
   const s = staged.get(id);
   if (!s) return;
@@ -49,14 +38,7 @@ function dropStaged(id) {
 
 module.exports = function register(app) {
   // The reboot schedule and the firmware images. Body: { target }
-  app.post('/api/maint/status', async (req, res) => {
-    const target = needTarget(req, res); if (!target) return;
-    try {
-      res.json(await withSession(target, (s) => maint.readMaint(s)));
-    } catch (e) {
-      res.status(502).json({ error: e.message });
-    }
-  });
+  readRoute(app, '/api/maint/status', (s) => maint.readMaint(s));
 
   // Reboot now (seconds 0) or later. Body: { target, seconds }
   app.post('/api/maint/reboot', writeHold(), async (req, res) => {

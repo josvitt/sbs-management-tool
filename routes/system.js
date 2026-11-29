@@ -6,49 +6,15 @@
  * writeHold(), so the collector is not reading while it writes.
  */
 
-const { writeHold } = require('../write-hold');
-const log = require('../logger');
-const { buildSnmpSession, redactTarget } = require('../snmp-core');
 const sys = require('../switch-system');
+const R = require('./lib/settings-route');
 
-function needTarget(req, res) {
-  const t = req.body && req.body.target;
-  if (!t || !t.host) { res.status(400).json({ error: 'target.host is required.' }); return null; }
-  return t;
-}
-
-async function withSession(target, fn) {
-  const session = buildSnmpSession(target);
-  try { return await fn(session); }
-  finally { try { session.close(); } catch (e) {} }
-}
-
-// One write route: run fn(session, body), log it without secrets, answer
-// { ok, ...result } or the switch's error.
-function writeRoute(app, path, what, fn) {
-  app.post(path, writeHold(), async (req, res) => {
-    const target = needTarget(req, res); if (!target) return;
-    try {
-      const r = await withSession(target, (s) => fn(s, req.body || {}));
-      log.info('system', what, Object.assign({ host: target.host }, r));
-      res.json(Object.assign({ ok: true }, r));
-    } catch (e) {
-      log.error('system', what + ' failed', { target: redactTarget(target), message: e.message });
-      res.status(/must|cannot|already|only admin|would leave|not a valid|not supported|Enter a/.test(e.message) ? 400 : 502).json({ error: e.message });
-    }
-  });
-}
+// The refusals switch-system.js words as the operator's mistake (a 400).
+const USER_ERROR = /must|cannot|already|only admin|would leave|not a valid|not supported|Enter a/;
+const writeRoute = (app, path, what, fn) => R.writeRoute(app, 'system', path, what, fn, USER_ERROR);
 
 module.exports = function register(app) {
-  // Body: { target }
-  app.post('/api/system/status', async (req, res) => {
-    const target = needTarget(req, res); if (!target) return;
-    try {
-      res.json(await withSession(target, (s) => sys.readSystem(s)));
-    } catch (e) {
-      res.status(502).json({ error: e.message });
-    }
-  });
+  R.readRoute(app, '/api/system/status', (s) => sys.readSystem(s));
 
   // { offset: '+01:00', code: 'CET' }
   writeRoute(app, '/api/system/timezone', 'Time zone set', (s, b) => sys.setTimeZone(s, b.offset, b.code));

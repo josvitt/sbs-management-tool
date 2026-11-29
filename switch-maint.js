@@ -28,6 +28,8 @@
 
 const crypto = require('crypto');
 const snmp = require('net-snmp');
+const { walkSubtree, text } = require('./switch-read');
+const { setVarbinds } = require('./snmp-write');
 const log = require('./logger');
 const tftp = require('./tftp');
 const configFetch = require('./config-fetch');
@@ -49,17 +51,6 @@ const STATE = { 1: 'uploadInProgress', 2: 'downloadInProgress', 3: 'copyFailed',
 
 const copyOid = (col, index) => COPY + '.' + col + '.' + index;
 
-function setVarbinds(session, varbinds) {
-  return new Promise((resolve, reject) => {
-    session.set(varbinds, (error, result) => {
-      if (error) return reject(error);
-      const bad = (result || []).find((vb) => snmp.isVarbindError(vb));
-      if (bad) return reject(new Error(snmp.varbindError(bad)));
-      resolve(result);
-    });
-  });
-}
-
 function getVarbinds(session, oids) {
   return new Promise((resolve, reject) => {
     session.get(oids, (error, varbinds) => {
@@ -69,15 +60,6 @@ function getVarbinds(session, oids) {
   });
 }
 
-// The shared bounded walk (collection.js), so the recorder and the offline
-// replay see the same requests the collector sends.
-async function walkSubtree(session, base) {
-  const { boundedWalkPromise } = require('./collection');
-  const rows = await boundedWalkPromise(session, base, 'getbulk', { maxRows: 200 });
-  return rows.filter((vb) => !snmp.isVarbindError(vb) && String(vb.oid).indexOf(base + '.') === 0);
-}
-
-const text = (v) => (Buffer.isBuffer(v) ? v.toString('utf8') : (v == null ? '' : String(v))).replace(/\0+$/, '').trim();
 const present = (s) => s && !/^no info$/i.test(s);
 
 /**
@@ -98,14 +80,14 @@ async function readMaint(session) {
     if (!units.has(u)) units.set(u, { unit: u, active: null, nextBoot: null, images: [] });
     return units.get(u);
   };
-  for (const vb of await walkSubtree(session, ACTIVE_T)) {
+  for (const vb of await walkSubtree(session, ACTIVE_T, { maxRows: 200 })) {
     const tail = vb.oid.slice(ACTIVE_T.length + 1).split('.');
     const col = Number(tail[0]), unit = Number(tail[1]);
     if (col === 2) unitOf(unit).active = IMAGE_NAMES[Number(vb.value)] || String(vb.value);
     if (col === 3) unitOf(unit).nextBoot = IMAGE_NAMES[Number(vb.value)] || String(vb.value);
   }
   const info = new Map();
-  for (const vb of await walkSubtree(session, IMAGE_T)) {
+  for (const vb of await walkSubtree(session, IMAGE_T, { maxRows: 200 })) {
     const tail = vb.oid.slice(IMAGE_T.length + 1).split('.');
     const col = Number(tail[0]), unit = Number(tail[1]);
     if (!info.has(unit)) info.set(unit, {});

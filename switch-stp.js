@@ -30,6 +30,8 @@
  */
 
 const snmp = require('net-snmp');
+const { getChunk, getScalars, num, truth } = require('./switch-read');
+const { setVarbinds, I } = require('./snmp-write');
 const { walkColumns, getRows, PRESENT_TYPE } = require('./switch-ports');
 
 const V = '1.3.6.1.4.1.9.6.1.101';
@@ -63,23 +65,7 @@ const MODE = { 0: 'stp', 2: 'rstp', 3: 'mstp', 6: 'pvst', 8: 'rapid-pvst' };
 const ROLE = { 1: 'disabled', 2: 'alternate', 3: 'backup', 4: 'root', 5: 'designated', 6: 'master' };
 const P2P = { 0: 'on', 1: 'off', 2: 'auto' };
 
-const num = (v) => (v == null ? null : Number(v));
-const truth = (v) => (v == null ? null : Number(v) === 1);
 const named = (map, v) => (v == null ? null : (map[Number(v)] || String(v)));
-
-function getChunk(session, oids) {
-  return new Promise((resolve, reject) => {
-    session.get(oids, (error, varbinds) => (error ? reject(error) : resolve(varbinds)));
-  });
-}
-
-async function getScalars(session) {
-  const names = Object.keys(SCALARS);
-  const vbs = await getChunk(session, names.map((n) => SCALARS[n]));
-  const out = {};
-  names.forEach((n, k) => { const vb = vbs[k]; out[n] = (!vb || snmp.isVarbindError(vb)) ? undefined : vb.value; });
-  return out;
-}
 
 /**
  * The present front-panel Ethernet ports and port channels, by ifIndex,
@@ -103,7 +89,7 @@ const byKey = (rows) => new Map(rows.map((r) => [r.key, r.cols]));
  * switch keeps for them.
  */
 async function readStp(session) {
-  const s = await getScalars(session);
+  const s = await getScalars(session, SCALARS);
   // Every bridge table on a C1300 carries a row for each possible port (424
   // on a 24-port switch), so the present ports are found first and only
   // their rows are read, with a GET each. A bridge port's number is its
@@ -179,18 +165,6 @@ async function readStp(session) {
 // Each is encoded from the rows the switch made (docs/SWITCH-NOTES.md,
 // "Spanning tree"). Nothing here saves the configuration.
 
-function setVarbinds(session, varbinds) {
-  return new Promise((resolve, reject) => {
-    session.set(varbinds, (error, result) => {
-      if (error) return reject(error);
-      const bad = (result || []).find((vb) => snmp.isVarbindError(vb));
-      if (bad) return reject(new Error(snmp.varbindError(bad)));
-      resolve(result);
-    });
-  });
-}
-
-const I = (oid, value) => ({ oid, type: snmp.ObjectType.Integer, value });
 const TV = (on) => (on ? 1 : 2);
 
 function checkPort(port) {

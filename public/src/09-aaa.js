@@ -215,7 +215,7 @@
           changedScalars['rldot1xMacAuthUserGroupsize'] = '1.3.6.1.4.1.9.6.1.101.95.36';
           changedScalars['rldot1xMacAuthUserSeparator'] = '1.3.6.1.4.1.9.6.1.101.95.37';
           changedScalars['rldot1xMacAuthUserLowercase'] = '1.3.6.1.4.1.9.6.1.101.95.38';
-          return refreshScalars(s, changedScalars).then(() => { setTimeout(() => repaintPanel(s, 'auth'), 1900); });
+          return refreshScalars(s, changedScalars).then(() => { setTimeout(() => repaintPanel(s, 'aaa'), 1900); });
         }
       });
     // Switching port-based authentication on or off changes access on every
@@ -292,7 +292,7 @@
       snmpCfgPost(s, 'access').then((access) => {
         s._aaaEditable = !!(access && access.ok && access.level === 'full');
         s._aaaAccessPending = false;
-        repaintPanel(s, 'auth');
+        repaintPanel(s, 'aaa');
       }).catch(() => { s._aaaAccessPending = false; });
     }
     return !!known;
