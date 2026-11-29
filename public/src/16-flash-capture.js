@@ -291,7 +291,7 @@
           // Still being written (a capture larger than the server waits for):
           // show it in Flash files so it can be fetched once it finishes.
           if (b.flashFileName) flashLoad(s, b.flashFileName);
-          return 'still writing to flash - it will appear in the Flash files list shortly; download it from there once it finishes';
+          return 'still writing to flash - it will appear under Files and firmware shortly; download it from there once it finishes';
         }
         return (b && b.error) || 'unknown error';
       },

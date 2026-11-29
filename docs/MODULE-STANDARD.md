@@ -240,6 +240,10 @@ here), never as inline styles on a one-off node.
 
 - **Section title** — `el('div','section-title', title)` with an optional
   `el('span','st-note', note)` for a count/subtitle. Amber, uppercase, ruled.
+- **Part title** — `el('div','part-title', title)`, one level above a section
+  title: a part of a panel that holds two modules (`paintParts`), and a group
+  heading on the Configuration page. Primary text, 12px, uppercase, ruled, so it
+  reads as a container of the amber section titles under it.
 - **Status pill** — `el('span','pill '+variant, label)` where variant is
   `good|warn|crit|idle`. The semantic status indicator; color = meaning (A2).
 - **Note / subtext** — `el('div','card-sub', text)`. Muted 10px; for empty states
@@ -309,8 +313,30 @@ There are three, by how their data is sourced. All of them obey the same VISUAL 
 the data/refresh mechanism (§B4–§B5). §B2–§B3 (keyed paint + `mountKeyedTable`)
 apply fully to every family: no panel rebuilds itself.
 
+**Where a panel sits: two pages.** A switch's dashboard has two sub-tabs over one
+grid: **Overview**, the at-a-glance page (status, plus the quick edits and actions
+that belong with it: the identity edit on Details, Bounce PoE and Shut / No shut on
+Interfaces), and **Configuration**, everything that is changed, under the
+`CONFIG_GROUPS` headings (Ports, Switching, IP, Management, Maintenance). Every
+`BUILTIN` entry names its `page` (`'overview'` or `'config'`) and a Configuration
+panel its `group`; `renderSwitch` draws one page (`s.page`, set by `showPage`). A new
+panel that changes the switch goes on Configuration; a new panel goes on Overview
+only when it is read at a glance. A status view and the settings behind it are two
+panels, one on each page (Spanning tree status / Spanning tree, Who's logged in /
+Authentication), never one panel on both.
+
+**One panel, two modules: `paintParts`.** When two modules describe one subject (IPv4
+and IPv6 addressing; firmware and the files on flash), they are one panel whose body
+is the modules' paints one under the other, each in its own container under a
+`.part-title` (`paintParts(s, body, p, [[title, paint], ...])` in
+`11-panel-bodies.js`). Each paint follows §B2 inside its part exactly as it would as a
+panel. A module painted as a part names its host panel in `PART_OF`
+(`16-flash-capture.js`): its loader reconciles that panel, and that panel's Refresh
+re-runs it. The part keeps its own module key for its state and routes; it has no
+`BUILTIN` entry and no `KEYED_PANELS` entry of its own.
+
 **(a) Health-data panels** — render from tables in the periodic SNMP walk (summary,
-metrics, hardware, interfaces, auth, connected, stp). A `case` in `paintBuiltin`.
+metrics, hardware, interfaces, auth, aaa, connected, stp). A `case` in `paintBuiltin`.
 Read-mostly; any writes follow §B6. When the layout itself depends on the data (stp:
 one block per VLAN or MST instance, each with a table or a note), the paint keeps a
 signature of that shape on the panel and sets `s._ktStructural` when a reconcile
@@ -319,11 +345,20 @@ lives in nodes built once and refilled in place.
 
 **(b) Keyed write modules** — data from `health.js` tables (some `onDemand`), refresh
 via `refreshTables`, tables via `mountKeyedTable`, reconcile in place. Dedicated
-paint fn dispatched before the switch. **routing (the IPv4 Addressing panel), vlans,
+paint fn dispatched before the switch. **routing (the IPv4 part of IP addressing), vlans,
 acl.** This is the preferred
 pattern for any NEW interactive module, and §B2–§B6 describe it in full.
 
-**(b2) Keyed panels with a server-side reader** — **snmpcfg, flash, capture.** Since
+**(b2) Keyed panels with a server-side reader** — **snmpcfg, flash, capture**, and the
+settings panels in `SERVER_PANELS` (**maint, system, portfeatures, stpsettings,
+security, ipv6, qos**). The settings panels qualify under test 1 below for their
+writes rather than their reads: each write is server logic over several PDUs (the
+forms `tryForms` tries in turn, an undo when a step is refused, a TFTP copy), which
+the browser's single `snmpSet` cannot do. They share one loader, one write path and
+one "wait for the data" helper: `panelLoad(s, key)`, `panelWrite` /
+`panelWriteAll(key, btn, s, ...)`, `panelLoaded(s, key, pane, build)` and
+`panelEnsure(s, key)`; a new settings panel adds a `SERVER_PANELS` row (its state,
+status URL, collection field and words) and writes nothing of its own. Since
 v1.6.0 their data rides the server collection like every other panel's
 (SERVER-STANDARD §3c: `module-collection.js`, carried on the snapshot as
 `snmpConfig` / `flash` / `captures`, handed to the panel by
@@ -659,7 +694,9 @@ on the periodic timer is a cost decision, not just a correctness one.
 1. `health.js`: add table walk(s); mark per-port ones `perPort` and configuration
    `settings` (SERVER-STANDARD §1a); include any companion
    table needed to classify rows (e.g. an Owner table that says static vs dynamic).
-2. `BUILTIN` panel list (`public/src/04-health.js`): `{ key, title, span, h, needs }`.
+2. `BUILTIN` panel list (`public/src/04-health.js`): `{ key, title, page, group?, span, h, needs }`
+   (§B1 "Where a panel sits"). A module that belongs with an existing panel's subject
+   is a part of it (`paintParts`, `PART_OF`), not a new entry.
 3. `paintBuiltin`: `if (key === 'x') { paintXPanel(s, body, p); return; }`.
 4. `KEYED_PANELS.add('x')`.
 5. `PANEL_TABLE_DEPS.x = [ ...tables..., 'scalars'? ]`.
@@ -678,7 +715,17 @@ on the periodic timer is a cost decision, not just a correctness one.
 | Build/diff a data table | `mountKeyedTable(s, p, id, cols, rows, opts)` |
 | Place a table (multi-table panels) | `mountInto(container, s, p, id, cols, rows, opts)` |
 | A one-shot table outside the panels (config history) | `plainTable(s, cols, rows)` |
-| Load / re-read a module with its own loader (b2) | `snmpLoad(s)`, `snmpRefresh(s, sections)`, `flashLoad(s, highlight)`, `captureLoad(s)` |
+| Load / re-read a module with its own loader (b2) | `snmpLoad(s)`, `snmpRefresh(s, sections)`, `flashLoad(s, highlight)`, `captureLoad(s)`; a settings panel: `panelLoad(s, key)` (`SERVER_PANELS`) |
+| Load a settings panel once on a full paint | `panelEnsure(s, key)` |
+| Write from a settings panel (button lifecycle, unsaved mark, re-read) | `panelWrite(key, btn, s, url, payload, failLabel, onApplied)`, several in a row `panelWriteAll(key, btn, s, [[url, payload], ...], ...)` |
+| Build a popout tab from a settings panel's data | `panelLoaded(s, key, pane, build)` |
+| POST to this app's server (never throws) / reconcile a b2 panel | `sidePost(url, payload)` / `sideRepaint(s, key)` |
+| A setting that may not be reported: words, pill cell, select | `onOffWord(v)`, `onOffCell(v)`, `onOffSelect(on, yes, no)` |
+| One panel made of two modules | `paintParts(s, body, p, [[title, paint], ...])` + `PART_OF` |
+| One popout tab made of several modules' tabs | `stackedTab(label, [tab, ...])` |
+| Server: a SET that rejects on any varbind error, varbind builders | `snmp-write.js`: `setVarbinds`, `I` `G` `OCT`, `tryForms` |
+| Server: GET, named scalars, a bounded subtree walk, value converters | `switch-read.js`: `getChunk`, `getScalars(session, map, chunk)`, `walkSubtree(session, base, { mode, maxRows })`, `num` `truth` `text` |
+| Server: a settings route (target check, one session, write hold, 400 vs 502) | `routes/lib/settings-route.js`: `readRoute`, `writeRoute(app, tag, path, what, fn, userError)` |
 | A text input / a select from `[{label, value}]` | `textInput(value, placeholder)`, `selectInput(options, value)` |
 | ~~Old button lifecycle — REMOVED~~ | `beginApply` / `resetApply` deleted (no callers); `flashButtonOk` is now internal to `runButtonAction` only → always use `runButtonAction` |
 | Wrap existing cell arrays as keyed rows | `keyedRowsFrom(cells, rows, keyFn)` |
@@ -698,7 +745,7 @@ on the periodic timer is a cost decision, not just a correctness one.
 | Modal form | `openTabbedPopout(s, title, tabs, [])`, `formSection`, `field` |
 | Two-tap confirm only when the click is drastic | `withConfirm(btn, run, { when, confirmText })`: `when()` false runs on the first tap; `confirmText` may be a function naming what goes |
 | Which clicks take two taps | Every delete; a write that replaces something in place (overwrite startup, change an existing address, rebuild a channel's members, configure the switch's logging); a port setting that can drop the link (speed/duplex, switchport mode, 802.1X port control); a key sent without SNMPv3 privacy. Add, create, rename and other saves take one tap. A two-tap button arms in place (`withConfirm`); never a separate Yes/Cancel row |
-| IPv4 address of an L3 interface (VLAN SVI or routed port) | `buildSviEditor(s, iface, ifIndex, pane, done)` in `15-ipv4-addressing.js`, `iface` = `vlanIface(vlan)` or `l3Iface(s, ifIndex)`; one editor, one management lock. Every interface address is set in the IPv4 Addressing panel only (`openIpv4Editor`, `openIpv4AddForm`), never in a VLAN or port popout |
+| IPv4 address of an L3 interface (VLAN SVI or routed port) | `buildSviEditor(s, iface, ifIndex, pane, done)` in `15-ipv4-addressing.js`, `iface` = `vlanIface(vlan)` or `l3Iface(s, ifIndex)`; one editor, one management lock. Every interface address is set in the IP addressing panel only (`openIpv4Editor`, `openIpv4AddForm`), never in a VLAN or port popout |
 | Remove one interface's address / DHCP client (reports failure) | `removeIfAddress(s, ifIndex, cur, dhcpOn)`; `teardownSvi(s, ifIndex)` is the best-effort teardown before a VLAN delete or a switch back to switchport |
 | The user IPv4 addresses (static/dhcp rows of rsIpAddrTable) | `ipv4Addresses(s)` |
 | IpAddress index ↔ | `ipToOidIndex` |

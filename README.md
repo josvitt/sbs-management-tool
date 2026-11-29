@@ -7,11 +7,15 @@ serial console.
 
 What it does:
 
-- **A health dashboard per switch.** Each switch gets a tab with panels for
-  details, key metrics with history graphs, interfaces, VLANs, connected
-  devices, hardware, PoE, spanning tree, sessions and 802.1X, access lists,
-  SNMP settings, flash files and packet capture. You can add your own panels
-  for any MIB object.
+- **A dashboard per switch, in two pages.** Each switch gets a tab. Its
+  **Overview** shows the switch at a glance: details, key metrics with history
+  graphs, interfaces with PoE, events, hardware, connected devices, spanning
+  tree status and who is logged in, plus quick edits such as the switch's name
+  and contact, Bounce PoE and Shut / No shut. Its **Configuration** page holds
+  every setting, grouped: ports (port features, QoS), switching (VLANs,
+  spanning tree, multicast and snooping), IP (addressing, access lists),
+  management (system, authentication, SNMP) and maintenance (files and
+  firmware, packet capture). You can add your own panels for any MIB object.
 - **Changes from the dashboard.** You can edit ports, VLANs, IP addresses,
   port channels, AAA servers, ACLs and the SNMP setup. You can also bounce PoE
   and shut or enable ports. Every write asks you to confirm when it is hard to

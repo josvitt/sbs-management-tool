@@ -195,13 +195,22 @@ any one switch's load. Since v1.6.0 the loop collects **every** panel's data
 
 ### 3c. Server-side panels in the collection (`module-collection.js`)
 
-SNMP configuration, Flash files and Packet capture are server-side views, not
-health tables. `collectModulesFor(target, keys)` reads them over one session,
-one after another, with the same functions their routes use
-(`snmpConfig.readAll`, `listFlash`, `listCaptures`), and the collector attaches
-them to the full collection as `snmpConfig`, `flash` and `captures`
-(`deps.modules`): `captures` on every full collection, `snmpConfig` and `flash`
-under the settings rule (§3), otherwise carried from the previous collection.
+SNMP configuration, Flash files, Packet capture and the settings panels are
+server-side views, not health tables. `collectModulesFor(target, keys)` reads
+them over one session, one after another, with the same functions their routes
+use (`snmpConfig.readAll`, `listFlash`, `listCaptures`, `readMaint`,
+`readSystem`, `readPorts`, `readStp`, `readSecurity`, `readIpv6`, `readQos`),
+and the collector attaches them to the full collection as `snmpConfig`,
+`flash`, `captures`, `maint`, `system`, `ports`, `stp`, `security`, `ipv6` and
+`qos` (`deps.modules`): `captures` on every full collection, the rest under the
+settings rule (§3), otherwise carried from the previous collection.
+
+The switch modules behind them share their SNMP plumbing: writes go through
+`snmp-write.js` (`setVarbinds`, the varbind builders, `tryForms`), reads
+through `switch-read.js` (`getChunk`, `getScalars`, `walkSubtree` and the value
+converters), and their routes through `routes/lib/settings-route.js`
+(`readRoute`, `writeRoute` with the write hold). A module does not keep its own
+copy of any of these; `test/switch-read.test.js` checks it.
 `snmpConfig.readAll` walks each of its nine tables once and builds all six lists
 from them. The browser hands them to the panels (`adoptCollectedModules`); a live
 read a panel made after that collection (a write's re-read, the 15 s capture
