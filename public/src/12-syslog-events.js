@@ -37,13 +37,6 @@
     }
   }
 
-  function stopSyslogStream(s) {
-    if (!s.syslogStream) return;
-    try { s.syslogStream.close(); } catch (e) {}
-    s.syslogStream = null;
-    s.syslogLive = false;
-  }
-
   /** Does an incoming message survive the filters currently on screen? */
   function syslogMatches(s, m) {
     if (s.syslogSeverity !== undefined && s.syslogSeverity !== null && s.syslogSeverity !== '') {
@@ -352,121 +345,6 @@
     if (/emerg|alert|crit/i.test(sev)) return 'crit';
     if (/err|warn/i.test(sev)) return 'warn';
     return 'ok';
-  }
-
-  function paintSyslogPanel(s, body) {
-    startSyslogStream(s);
-    const data = s.syslog;
-    const cfg = s.syslogCollectors;
-
-    // --- receiver state ---
-    // Only the count. Whether the receiver is bound and whether the
-    // stream is connected are the app's problems, not the operator's --
-    // and they are already visible in the messages arriving or not.
-    const bar = el('div', 'syslog-bar');
-    const receiver = (data && data.receiver) || (cfg && cfg.receiver);
-    const count = el('span', 'card-sub', data && data.total !== undefined
-      ? data.total.toLocaleString() + ' message(s) from ' + s.host +
-        (data.lastAt ? '  \u00b7  last ' + new Date(data.lastAt).toLocaleTimeString() : '')
-      : '');
-    bar.appendChild(count);
-    s.syslogCountEl = count;
-    s.syslogLiveEl = null;
-    body.appendChild(bar);
-
-    if (receiver && !receiver.listening) {
-      body.appendChild(el('div', 'panel-err',
-        'The syslog receiver could not start: ' + (receiver.error || 'unknown reason') +
-        ' Nothing can be collected until it is listening.'));
-    }
-
-    // --- is the switch pointed at us? ---
-    // Only two states are worth saying anything about: it is not
-    // configured (so offer to fix it), or it is configured but cannot
-    // work. A switch that is set up correctly needs no commentary.
-    if (cfg && !cfg.error) {
-      const heard = cfg.heard && cfg.heard.total;
-      if (!cfg.configured && !heard) {
-        body.appendChild(buildSyslogOffer(s, cfg));
-      } else if (cfg.configured) {
-        const m = cfg.matching || {};
-        const listenPort = receiver && receiver.port;
-        if (listenPort && m.udpPort && Number(m.udpPort) !== Number(listenPort)) {
-          body.appendChild(el('div', 'panel-err',
-            'The switch is sending to port ' + m.udpPort + ', but this receiver is listening on ' +
-            listenPort + ', so nothing will arrive.'));
-        }
-        if (cfg.globalEnabled === false) {
-          body.appendChild(el('div', 'panel-err',
-            'Logging is globally disabled on this switch, so the collector will receive nothing.'));
-        }
-      }
-    } else if (cfg && cfg.error) {
-      body.appendChild(el('div', 'panel-note',
-        'Could not read the switch\u2019s syslog configuration: ' + cfg.error));
-    }
-
-    if (s.syslogError) {
-      const err = el('div', 'panel-err', s.syslogError);
-      err.style.whiteSpace = 'pre-wrap';   // the failure lists each table it tried
-      body.appendChild(err);
-    }
-    if (s.syslogBusy && !data) { body.appendChild(el('div', 'card-sub', 'Loading\u2026')); return; }
-    if (!data) {
-      body.appendChild(el('div', 'card-sub', 'Press Reload to read collected messages.'));
-      return;
-    }
-
-    // --- filters ---
-    const filters = el('div', 'syslog-bar');
-    const sev = document.createElement('select');
-    sev.className = 'interval-input';
-    sev.style.width = 'auto';
-    for (const [value, label] of [['', 'All severities'], ['3', 'Error and worse'],
-      ['4', 'Warning and worse'], ['5', 'Notice and worse'], ['6', 'Info and worse']]) {
-      const o = document.createElement('option');
-      o.value = value; o.textContent = label;
-      sev.appendChild(o);
-    }
-    sev.value = s.syslogSeverity || '';
-    sev.addEventListener('change', () => { s.syslogSeverity = sev.value; loadSyslog(s); });
-    filters.appendChild(sev);
-
-    const search = document.createElement('input');
-    search.type = 'search';
-    search.className = 'search-input';
-    search.placeholder = 'Search messages\u2026';
-    search.value = s.syslogSearch || '';
-    let deb = null;
-    search.addEventListener('input', () => {
-      clearTimeout(deb);
-      deb = setTimeout(() => { s.syslogSearch = search.value; loadSyslog(s); }, 300);
-    });
-    filters.appendChild(search);
-    filters.appendChild(el('span', 'card-sub',
-      data.matched !== undefined
-        ? data.matched.toLocaleString() + ' matching, showing ' + data.messages.length
-        : ''));
-    body.appendChild(filters);
-
-    if (!data.messages.length) {
-      body.appendChild(el('div', 'empty-state', data.total
-        ? 'No messages match the current filter.'
-        : 'Waiting for messages from ' + s.host + ' \u2014 they appear here as they arrive.'));
-      s.syslogTable = null;
-      return;
-    }
-
-    const wrap = el('div', 'table-scroll');
-    const t = el('table', 'data-table');
-    const hr = document.createElement('tr');
-    for (const h of ['Received', 'Severity', 'Facility', 'Message']) hr.appendChild(el('th', '', h));
-    t.appendChild(hr);
-    for (const m of data.messages) t.appendChild(syslogRow(m));
-    wrap.appendChild(t);
-    body.appendChild(wrap);
-    // Held so arriving messages can be inserted without a repaint.
-    s.syslogTable = t;
   }
 
   /** The offer to point the switch at us. Writes to the device, so it asks. */

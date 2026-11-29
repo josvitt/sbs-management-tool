@@ -1294,10 +1294,6 @@
       .catch(() => {});
   }
 
-  function stopTrapStream(s) {
-    if (s.trapStream) { try { s.trapStream.close(); } catch (e) {} s.trapStream = null; }
-  }
-
   /** The sessions this app is holding, for the authentication panel. */
   function loadSessions(s) {
     return fetch('/api/sessions')

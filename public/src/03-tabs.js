@@ -335,24 +335,6 @@
     return Array.from(switches.values()).concat(Array.from(closedSwitches.values()));
   }
 
-  /** Really finish with a switch: the session goes too. */
-  function forgetSwitch(id) {
-    const s = switches.get(id) || closedSwitches.get(id);
-    if (!s) return;
-    if (s.autoTimer) clearInterval(s.autoTimer);
-    stopProbe(s);
-    stopSyslogStream(s);
-    stopTrapStream(s);
-    if (s.ws) { try { s.ws.send(JSON.stringify({ type: 'disconnect' })); s.ws.close(); } catch (e) {} }
-    if (s.term) { try { s.term.dispose(); } catch (e) {} }
-    switches.delete(id);
-    closedSwitches.delete(id);
-    if (s.tab.parentNode) s.tab.remove();
-    if (s.pane.parentNode) s.pane.remove();
-    saveState();
-    paintTopoButton();
-  }
-
   /**
    * The two sub-tabs mean different things before and after a switch
    * exists. Before: pick which credentials you are adding. After: the

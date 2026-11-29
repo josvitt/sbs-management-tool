@@ -97,12 +97,6 @@
     return out;
   }
 
-  // Refresh the panels that show VLANs after a create/delete, from the switch.
-  // vlanNameTable (base 48.21): authoritative VLAN tag -> L3 ifIndex mapping.
-  const VLAN_NAME = {
-    tag:     '1.3.6.1.4.1.9.6.1.101.48.21.1.2',  // vlanNameTag
-    ifIndex: '1.3.6.1.4.1.9.6.1.101.48.21.1.3'   // vlanNameIfIndex
-  };
   // Look up a VLAN's SVI (L3) ifIndex. On this platform the SVI appears in the
   // interface table (rlifPresentTable) as a row whose NAME is the VLAN id, and
   // that row's index IS the real ifIndex (e.g. 100997) that rsIpAddrTable keys

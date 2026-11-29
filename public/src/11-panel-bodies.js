@@ -17,14 +17,6 @@
   }
 
   // ---------- built-in panel bodies ----------
-  /** Panels can be fed by SNMP or a capture; say which, every time. */
-  function sourceNote(src, detail) {
-    const d = el('div', 'panel-note');
-    d.appendChild(el('span', 'src-tag ' + src, src));
-    d.appendChild(document.createTextNode(' ' + detail));
-    return d;
-  }
-
   function paintBuiltin(s, key, body, p) {
     // SNMP configuration does not depend on a health collection, so it is
     // handled before the "no data yet" gate the health panels sit behind.

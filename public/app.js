@@ -431,15 +431,6 @@
     return r;
   }
 
-  function padTo(s, w) { s = String(s == null ? '' : s); return s + ' '.repeat(Math.max(0, w - s.length)); }
-  function textTable(headers, rows) {
-    const widths = headers.map((h, i) =>
-      Math.max(String(h).length, ...rows.map((r) => String(r[i] == null ? '' : r[i]).length)));
-    const line = (cells) => cells.map((c, i) => padTo(c, widths[i])).join('  ').replace(/\s+$/, '');
-    const out = [line(headers), widths.map((w) => '-'.repeat(w)).join('  ')];
-    for (const r of rows) out.push(line(r));
-    return out.join('\n') + '\n';
-  }
   function fmtBytes(n) {
     const v = Number(n);
     if (!Number.isFinite(v)) return String(n);
@@ -651,20 +642,6 @@
   }
   function productByLine(line) { return (PRODUCTS && PRODUCTS.products.find((p) => p.line === line)) || null; }
 
-  // Identify the product line from any model-bearing strings, most-specific
-  // match first (so "C1300X-..." matches C1300X, not C1300). Mirrors
-  // products.js on the server.
-  function detectProductLine(strings) {
-    if (!PRODUCTS) return null;
-    const hay = (Array.isArray(strings) ? strings : [strings]).filter(Boolean).map((s) => String(s).toUpperCase());
-    let best = null, bestLen = -1;
-    for (const p of PRODUCTS.products) for (const m of (p.match || [])) {
-      const n = String(m).toUpperCase();
-      if (hay.some((h) => h.indexOf(n) >= 0) && n.length > bestLen) { best = p; bestLen = n.length; }
-    }
-    return best;
-  }
-
   function buildMibFrom(data) {
     const entries = [], byOid = new Map(), enums = data.enums || [];
     for (const row of data.entries) {
@@ -726,18 +703,6 @@
     return !!feats[def.mibFeature];
   }
 
-  function describeOid(oid) {
-    if (!MIB.loaded || !oid) return null;
-    const parts = String(oid).replace(/^\./, '').split('.');
-    const suffix = [];
-    while (parts.length) {
-      const name = MIB.byOid.get(parts.join('.'));
-      if (name) return suffix.length ? name + '.' + suffix.slice().reverse().join('.') : name;
-      suffix.push(parts.pop());
-    }
-    return null;
-  }
-
   /**
    * True when an object is a column of a table rather than a scalar. Name
    * alone is not enough: rlifPresentName looks like a scalar but lives
@@ -767,27 +732,6 @@
     }
     return prefix.concat(contains).slice(0, limit);
   }
-
-  // Interface presets use rlifPresentTable rather than ifTable: per the
-  // 4.1.9.85 release notes it reports only interfaces physically present
-  // in the stack, whereas ifTable also lists ones that do not exist.
-  const PRESETS_STD = [
-    { label: 'System Info', op: 'get', oids: ['sysDescr.0', 'sysName.0', 'sysUpTime.0', 'sysContact.0', 'sysLocation.0', 'sysObjectID.0'] },
-    { label: 'VLANs', op: 'walk', oid: 'dot1qVlanStaticName' },
-    { label: 'Inventory', op: 'walk', oid: 'entPhysicalName' },
-    { label: 'PoE (standard)', op: 'walk', oid: 'pethPsePortTable' },
-    { label: 'ifTable (all, incl. absent)', op: 'walk', oid: 'ifDescr' }
-  ];
-  const PRESETS_VENDOR = [
-    { label: 'Interfaces (present only)', op: 'walk', oid: 'rlifPresentName' },
-    { label: 'Interface Status (present)', op: 'walk', oid: 'rlifPresentOperStatus' },
-    { label: 'Interface Detail (present)', op: 'walk', oid: 'rlifPresentTable' },
-    { label: 'CPU Utilisation', op: 'get', oids: ['rlCpuUtilDuringLastSecond.0', 'rlCpuUtilDuringLastMinute.0', 'rlCpuUtilDuringLast5Minutes.0'] },
-    { label: 'PoE Ports', op: 'walk', oid: 'rlPethPsePortTable' },
-    { label: 'Fans', op: 'walk', oid: 'rlEnvMonFanStatusTable' },
-    { label: 'Power Supplies', op: 'walk', oid: 'rlEnvMonSupplyStatusTable' },
-    { label: 'Stack Units', op: 'walk', oid: 'rlPhdStackTable' }
-  ];
 
   // =================================================================
   // 03-tabs.js: Switch tabs: create, select, close, reopen and reorder; sub-tabs and overlays.
@@ -1124,24 +1068,6 @@
   /** Everything the topology should draw: on screen or merely put away. */
   function allSwitches() {
     return Array.from(switches.values()).concat(Array.from(closedSwitches.values()));
-  }
-
-  /** Really finish with a switch: the session goes too. */
-  function forgetSwitch(id) {
-    const s = switches.get(id) || closedSwitches.get(id);
-    if (!s) return;
-    if (s.autoTimer) clearInterval(s.autoTimer);
-    stopProbe(s);
-    stopSyslogStream(s);
-    stopTrapStream(s);
-    if (s.ws) { try { s.ws.send(JSON.stringify({ type: 'disconnect' })); s.ws.close(); } catch (e) {} }
-    if (s.term) { try { s.term.dispose(); } catch (e) {} }
-    switches.delete(id);
-    closedSwitches.delete(id);
-    if (s.tab.parentNode) s.tab.remove();
-    if (s.pane.parentNode) s.pane.remove();
-    saveState();
-    paintTopoButton();
   }
 
   /**
@@ -2610,10 +2536,6 @@
         reconcileViews(s, changed);
       })
       .catch(() => {});
-  }
-
-  function stopTrapStream(s) {
-    if (s.trapStream) { try { s.trapStream.close(); } catch (e) {} s.trapStream = null; }
   }
 
   /** The sessions this app is holding, for the authentication panel. */
@@ -5066,12 +4988,6 @@
     return out;
   }
 
-  // Refresh the panels that show VLANs after a create/delete, from the switch.
-  // vlanNameTable (base 48.21): authoritative VLAN tag -> L3 ifIndex mapping.
-  const VLAN_NAME = {
-    tag:     '1.3.6.1.4.1.9.6.1.101.48.21.1.2',  // vlanNameTag
-    ifIndex: '1.3.6.1.4.1.9.6.1.101.48.21.1.3'   // vlanNameIfIndex
-  };
   // Look up a VLAN's SVI (L3) ifIndex. On this platform the SVI appears in the
   // interface table (rlifPresentTable) as a row whose NAME is the VLAN id, and
   // that row's index IS the real ifIndex (e.g. 100997) that rsIpAddrTable keys
@@ -6479,14 +6395,6 @@
   }
 
   // ---------- built-in panel bodies ----------
-  /** Panels can be fed by SNMP or a capture; say which, every time. */
-  function sourceNote(src, detail) {
-    const d = el('div', 'panel-note');
-    d.appendChild(el('span', 'src-tag ' + src, src));
-    d.appendChild(document.createTextNode(' ' + detail));
-    return d;
-  }
-
   function paintBuiltin(s, key, body, p) {
     // SNMP configuration does not depend on a health collection, so it is
     // handled before the "no data yet" gate the health panels sit behind.
@@ -7913,13 +7821,6 @@
     }
   }
 
-  function stopSyslogStream(s) {
-    if (!s.syslogStream) return;
-    try { s.syslogStream.close(); } catch (e) {}
-    s.syslogStream = null;
-    s.syslogLive = false;
-  }
-
   /** Does an incoming message survive the filters currently on screen? */
   function syslogMatches(s, m) {
     if (s.syslogSeverity !== undefined && s.syslogSeverity !== null && s.syslogSeverity !== '') {
@@ -8228,121 +8129,6 @@
     if (/emerg|alert|crit/i.test(sev)) return 'crit';
     if (/err|warn/i.test(sev)) return 'warn';
     return 'ok';
-  }
-
-  function paintSyslogPanel(s, body) {
-    startSyslogStream(s);
-    const data = s.syslog;
-    const cfg = s.syslogCollectors;
-
-    // --- receiver state ---
-    // Only the count. Whether the receiver is bound and whether the
-    // stream is connected are the app's problems, not the operator's --
-    // and they are already visible in the messages arriving or not.
-    const bar = el('div', 'syslog-bar');
-    const receiver = (data && data.receiver) || (cfg && cfg.receiver);
-    const count = el('span', 'card-sub', data && data.total !== undefined
-      ? data.total.toLocaleString() + ' message(s) from ' + s.host +
-        (data.lastAt ? '  \u00b7  last ' + new Date(data.lastAt).toLocaleTimeString() : '')
-      : '');
-    bar.appendChild(count);
-    s.syslogCountEl = count;
-    s.syslogLiveEl = null;
-    body.appendChild(bar);
-
-    if (receiver && !receiver.listening) {
-      body.appendChild(el('div', 'panel-err',
-        'The syslog receiver could not start: ' + (receiver.error || 'unknown reason') +
-        ' Nothing can be collected until it is listening.'));
-    }
-
-    // --- is the switch pointed at us? ---
-    // Only two states are worth saying anything about: it is not
-    // configured (so offer to fix it), or it is configured but cannot
-    // work. A switch that is set up correctly needs no commentary.
-    if (cfg && !cfg.error) {
-      const heard = cfg.heard && cfg.heard.total;
-      if (!cfg.configured && !heard) {
-        body.appendChild(buildSyslogOffer(s, cfg));
-      } else if (cfg.configured) {
-        const m = cfg.matching || {};
-        const listenPort = receiver && receiver.port;
-        if (listenPort && m.udpPort && Number(m.udpPort) !== Number(listenPort)) {
-          body.appendChild(el('div', 'panel-err',
-            'The switch is sending to port ' + m.udpPort + ', but this receiver is listening on ' +
-            listenPort + ', so nothing will arrive.'));
-        }
-        if (cfg.globalEnabled === false) {
-          body.appendChild(el('div', 'panel-err',
-            'Logging is globally disabled on this switch, so the collector will receive nothing.'));
-        }
-      }
-    } else if (cfg && cfg.error) {
-      body.appendChild(el('div', 'panel-note',
-        'Could not read the switch\u2019s syslog configuration: ' + cfg.error));
-    }
-
-    if (s.syslogError) {
-      const err = el('div', 'panel-err', s.syslogError);
-      err.style.whiteSpace = 'pre-wrap';   // the failure lists each table it tried
-      body.appendChild(err);
-    }
-    if (s.syslogBusy && !data) { body.appendChild(el('div', 'card-sub', 'Loading\u2026')); return; }
-    if (!data) {
-      body.appendChild(el('div', 'card-sub', 'Press Reload to read collected messages.'));
-      return;
-    }
-
-    // --- filters ---
-    const filters = el('div', 'syslog-bar');
-    const sev = document.createElement('select');
-    sev.className = 'interval-input';
-    sev.style.width = 'auto';
-    for (const [value, label] of [['', 'All severities'], ['3', 'Error and worse'],
-      ['4', 'Warning and worse'], ['5', 'Notice and worse'], ['6', 'Info and worse']]) {
-      const o = document.createElement('option');
-      o.value = value; o.textContent = label;
-      sev.appendChild(o);
-    }
-    sev.value = s.syslogSeverity || '';
-    sev.addEventListener('change', () => { s.syslogSeverity = sev.value; loadSyslog(s); });
-    filters.appendChild(sev);
-
-    const search = document.createElement('input');
-    search.type = 'search';
-    search.className = 'search-input';
-    search.placeholder = 'Search messages\u2026';
-    search.value = s.syslogSearch || '';
-    let deb = null;
-    search.addEventListener('input', () => {
-      clearTimeout(deb);
-      deb = setTimeout(() => { s.syslogSearch = search.value; loadSyslog(s); }, 300);
-    });
-    filters.appendChild(search);
-    filters.appendChild(el('span', 'card-sub',
-      data.matched !== undefined
-        ? data.matched.toLocaleString() + ' matching, showing ' + data.messages.length
-        : ''));
-    body.appendChild(filters);
-
-    if (!data.messages.length) {
-      body.appendChild(el('div', 'empty-state', data.total
-        ? 'No messages match the current filter.'
-        : 'Waiting for messages from ' + s.host + ' \u2014 they appear here as they arrive.'));
-      s.syslogTable = null;
-      return;
-    }
-
-    const wrap = el('div', 'table-scroll');
-    const t = el('table', 'data-table');
-    const hr = document.createElement('tr');
-    for (const h of ['Received', 'Severity', 'Facility', 'Message']) hr.appendChild(el('th', '', h));
-    t.appendChild(hr);
-    for (const m of data.messages) t.appendChild(syslogRow(m));
-    wrap.appendChild(t);
-    body.appendChild(wrap);
-    // Held so arriving messages can be inserted without a repaint.
-    s.syslogTable = t;
   }
 
   /** The offer to point the switch at us. Writes to the device, so it asks. */
@@ -13322,26 +13108,6 @@
           tr.appendChild(td);
         } else tr.appendChild(el('td', 'col-value', v));
       });
-      t.appendChild(tr);
-    }
-    wrap.appendChild(t);
-    return wrap;
-  }
-
-  function logTable(logging) {
-    const wrap = el('div', 'table-scroll');
-    const t = el('table', 'data-table');
-    const hr = document.createElement('tr');
-    for (const h of ['Severity', 'When', 'Facility', 'Message']) hr.appendChild(el('th', '', h));
-    t.appendChild(hr);
-    for (const e of logging.entries.slice().sort((a, b) => a.rank - b.rank)) {
-      const tr = document.createElement('tr');
-      const td = document.createElement('td');
-      td.appendChild(el('span', 'sev-tag sev-' + e.sevName, e.sevName));
-      tr.appendChild(td);
-      tr.appendChild(el('td', 'col-value', e.when));
-      tr.appendChild(el('td', 'col-name', e.facility + '-' + e.mnemonic));
-      tr.appendChild(el('td', 'col-value', e.message));
       t.appendChild(tr);
     }
     wrap.appendChild(t);

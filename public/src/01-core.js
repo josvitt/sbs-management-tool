@@ -419,15 +419,6 @@
     return r;
   }
 
-  function padTo(s, w) { s = String(s == null ? '' : s); return s + ' '.repeat(Math.max(0, w - s.length)); }
-  function textTable(headers, rows) {
-    const widths = headers.map((h, i) =>
-      Math.max(String(h).length, ...rows.map((r) => String(r[i] == null ? '' : r[i]).length)));
-    const line = (cells) => cells.map((c, i) => padTo(c, widths[i])).join('  ').replace(/\s+$/, '');
-    const out = [line(headers), widths.map((w) => '-'.repeat(w)).join('  ')];
-    for (const r of rows) out.push(line(r));
-    return out.join('\n') + '\n';
-  }
   function fmtBytes(n) {
     const v = Number(n);
     if (!Number.isFinite(v)) return String(n);

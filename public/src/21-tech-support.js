@@ -160,26 +160,6 @@
     return wrap;
   }
 
-  function logTable(logging) {
-    const wrap = el('div', 'table-scroll');
-    const t = el('table', 'data-table');
-    const hr = document.createElement('tr');
-    for (const h of ['Severity', 'When', 'Facility', 'Message']) hr.appendChild(el('th', '', h));
-    t.appendChild(hr);
-    for (const e of logging.entries.slice().sort((a, b) => a.rank - b.rank)) {
-      const tr = document.createElement('tr');
-      const td = document.createElement('td');
-      td.appendChild(el('span', 'sev-tag sev-' + e.sevName, e.sevName));
-      tr.appendChild(td);
-      tr.appendChild(el('td', 'col-value', e.when));
-      tr.appendChild(el('td', 'col-name', e.facility + '-' + e.mnemonic));
-      tr.appendChild(el('td', 'col-value', e.message));
-      t.appendChild(tr);
-    }
-    wrap.appendChild(t);
-    return wrap;
-  }
-
   // ---------- section rail ----------
   function renderTechNav(s) {
     if (!s.tech) { clear(s.techNav); return; }
