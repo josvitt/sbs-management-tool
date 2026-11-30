@@ -125,11 +125,11 @@ test('Security holds 802.1X and sign-in servers, DHCP snooping and ARP inspectio
 
 test('Multicast snooping draws from the security reader, and a write there repaints both', () => {
   const fc = read('16-flash-capture.js');
-  assert.match(fc, /const SHARES_READER = \{ multicast: 'security' \};/);
-  assert.match(fc, /for \(const \[other, reader\] of Object\.entries\(SHARES_READER\)\) if \(reader === key\) sideRepaintOne\(s, other\);/);
-  assert.match(read('04-health.js'), /const readerKey = SHARES_READER\[p\.key\] \|\| p\.key;/);
+  assert.match(fc, /const SHARES_READER = \{ multicast: \['security'\], everyport: \['portfeatures', 'stpsettings', 'security', 'qos'\], mirror: \['portfeatures'\] \};/);
+  assert.match(fc, /for \(const \[other, readers\] of Object\.entries\(SHARES_READER\)\) if \(readers\.includes\(key\)\) sideRepaintOne\(s, other\);/);
+  assert.match(read('04-health.js'), /const readerKeys = p\.key === 'everyport' \? epView\(s\)\.readers : \(SHARES_READER\[p\.key\] \|\| \[p\.key\]\);/);
   assert.match(read('11-panel-bodies.js'), /if \(key === 'multicast'\) \{ paintMulticastPanel\(s, body, p\); return; \}/);
-  assert.match(read('06-panels.js'), /'security', 'multicast', 'qos'\]\);/);
+  assert.match(read('06-panels.js'), /'security', 'multicast', 'qos', 'everyport', 'mirror', 'portchannels'\]\);/);
 });
 
 test('the switch-wide security settings are setting rows with switches, not Turn on/off tables', () => {
@@ -168,4 +168,96 @@ test('Configuration cards open by default, and an older saved layout opens them 
   assert.match(h, /const foldsByDefault = \(b\) => b\.page === 'overview' && !OPEN_BY_DEFAULT\.has\(b\.key\);/);
   assert.match(h, /const LAYOUT_V = 4;/);
   assert.match(h, /if \(v < 4\) \{\n\s+for \(const pn of s\.panels\) if \(pn\.kind === 'builtin' && panelPage\(pn\) === 'config'\) pn\.collapsed = false;/);
+});
+
+// ---- v1.21: Ports (design v3) ----
+
+function everyPortCtx() {
+  const ctx = vm.createContext({ cellValue: (c) => (c && typeof c === 'object' ? (c.display !== undefined ? c.display : c.value) : c), sentenceCase: (t) => (t ? t[0].toUpperCase() + t.slice(1) : t) });
+  vm.runInContext(read('35-every-port.js'), ctx);
+  return ctx;
+}
+
+test('Ports holds Every port, then Port channels, then the switch-wide defaults; mirroring is under Diagnostics', () => {
+  const h = read('04-health.js');
+  const at = (k) => h.indexOf("{ key: '" + k + "'");
+  assert.ok(at('everyport') < at('portchannels') && at('portchannels') < at('portfeatures'));
+  assert.match(h, /\{ key: 'portfeatures', title: 'Switch-wide port defaults', page: 'config', group: 'ports'/);
+  assert.match(h, /\{ key: 'mirror', title: 'Port mirroring', page: 'config', group: 'diag'/);
+  assert.match(h, /sub: 'Every port, port channels'/);
+  const pb = read('11-panel-bodies.js');
+  assert.match(pb, /if \(key === 'everyport'\) \{ paintEveryPortPanel\(s, body, p\); return; \}/);
+  assert.match(pb, /if \(key === 'mirror'\) \{ paintMirrorPanel\(s, body, p\); return; \}/);
+  // Port channels left the Overview Ports table.
+  assert.doesNotMatch(pb, /buildPortChannels\(s, body, h, \(title/);
+});
+
+test('Every port has six views, each naming the readers it needs and its change', () => {
+  const ctx = everyPortCtx();
+  const views = JSON.parse(JSON.stringify(ctx.EP_VIEWS || vm.runInContext('EP_VIEWS', ctx)));
+  assert.deepEqual(views.map((v) => v.label), ['Status', 'VLANs', 'PoE', 'Security', 'Spanning tree', 'QoS']);
+  assert.deepEqual(views.find((v) => v.key === 'stp').readers, ['stpsettings']);
+  assert.equal(views.find((v) => v.key === 'stp').change, 'Change spanning tree');
+  assert.deepEqual(JSON.parse(JSON.stringify(vm.runInContext("epColumns('stp')", ctx))), ['Spanning tree', 'PortFast', 'BPDU guard', 'Cost', 'Role']);
+});
+
+test('a speed reads in Gb/s or Mb/s, from a number or the collection’s cell', () => {
+  const ctx = everyPortCtx();
+  const sw = vm.runInContext('speedWords', ctx);
+  assert.equal(sw(1000), '1 Gb/s');
+  assert.equal(sw(2500), '2.5 Gb/s');
+  assert.equal(sw({ value: 100, display: '100 Mbps' }), '100 Mb/s');
+  assert.equal(sw({ display: '1,000 Mbps' }), '1 Gb/s');
+  assert.equal(sw(0), '—');
+});
+
+test('a port’s VLAN and what is plugged in read as words', () => {
+  const ctx = everyPortCtx();
+  const vw = vm.runInContext('vlanWords', ctx);
+  assert.equal(vw({ detail: { sw: { mode: 'access', untagged: ['10'] } } }), 'Access 10');
+  assert.equal(vw({ detail: { sw: { mode: 'trunk', untagged: ['998'], tagged: ['998', '10', '20', '30'] } } }), 'Trunk 998 + 3');
+  assert.equal(vw({ detail: { sw: { l2l3: 'L3' } } }), 'Routed');
+  const pw = vm.runInContext('pluggedWords', ctx);
+  const r = (alias) => ({ rlifPresentAlias: { value: alias }, rlifPresentDescr: { value: 'GigabitEthernet1/0/1' } });
+  assert.equal(pw({ r: r('Camera, lobby'), st: {} }), 'Camera, lobby');
+  assert.equal(pw({ r: r(''), uplink: 'sw-closet-2', st: {} }), 'Faces sw-closet-2');
+  assert.equal(pw({ r: r(''), st: { cls: 'shut' } }), 'Shut down by an admin');
+  assert.equal(pw({ r: r(''), st: { up: false } }), 'Nothing plugged in');
+});
+
+test('a member port names its port channel; a key of 0 or its own ifIndex is no channel', () => {
+  const ctx = everyPortCtx();
+  const m = vm.runInContext('lagOfPorts', ctx)({
+    interfaces: [{ index: 5, rlifPresentName: { value: 'gi1/0/5' } }, { index: 1000, rlifPresentName: { value: 'Po1' } }],
+    lagPortKey: [{ index: 5, dot3adAggPortActorAdminKey: { value: '1,000' } }, { index: 6, dot3adAggPortActorAdminKey: { value: 0 } }, { index: 7, dot3adAggPortActorAdminKey: { value: 7 } }]
+  });
+  assert.equal(m.get('5'), 'Po1');
+  assert.equal(m.has('6'), false);
+  assert.equal(m.has('7'), false);
+});
+
+test('changing several ports goes port by port, names the ones refused, and two-taps what can cut a link', () => {
+  const ep = read('35-every-port.js');
+  assert.match(ep, /failed\.push\(x\.name \+ ': ' \+ \(r\.error \|\| 'refused'\)\)/);
+  assert.match(ep, /if \(good\) markConfigDirty\(s\);/);
+  assert.match(ep, /\{ when: \(\) => adm\.value === 'down', danger: true, confirmText: 'Tap again to shut them down' \}/);
+  assert.match(ep, /\{ danger: true, confirmText: 'Tap again: the links may drop' \}/);
+  assert.match(ep, /\{ label: 'Leave as it is', value: '' \}/);
+});
+
+test('the Overview Ports table has the mock-up columns, and its actions say what they do', () => {
+  const pb = read('11-panel-bodies.js');
+  assert.match(pb, /const headers = \['Port', 'Link', 'Speed', 'VLAN', 'Power', 'Plugged in', ''\];/);
+  assert.doesNotMatch(pb, /poe-head/);
+  const pp = read('07-ports.js');
+  assert.match(pp, /actBtnConfirm\('Restart power'/);
+  assert.match(pp, /actBtnConfirm\(down \? 'Shut down' : 'Turn on'/);
+  assert.match(pp, /actBtn\('Open port'/);
+});
+
+test('port channels list only channels with members, with + New port channel in the header', () => {
+  const pc = read('10-port-channels.js');
+  assert.match(pc, /mountInto\(body, s, p, 'channels', \['Channel', 'Members', 'Mode', 'Status', ''\], rows\);/);
+  assert.match(pc, /const used = chans\.filter\(\(x\) => x\.members\.length\);/);
+  assert.match(pc, /headBtn\('\+ New port channel'/);
 });

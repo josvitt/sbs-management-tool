@@ -1029,25 +1029,29 @@
       // absent for that port.
       const showControls = (info.l2l3 === 'L2' || info.l2l3 === 'L3') ||
         (info.hasL2L3Data === false);
+      // A port with a fault leads with Open port: its settings say why.
+      if (info.fault && info.detail) group.push(actBtn('Open port', () => openPortDetail(s, info.detail), '', 'Open ' + info.name + '\u2019s settings'));
       if (info.poePort && showControls) {
         // Two-tap confirm (like every other action); the uplink warning, when
         // relevant, rides in the button title.
-        const b = actBtnConfirm('Bounce PoE',
+        const b = actBtnConfirm('Restart power',
           (e) => post('/api/port/poe', { port: info.poePort, action: 'bounce' },
             (out) => (out.enabled ? 'power restored' : 'still off') +
               (out.configRestored === false ? ' \u00b7 config left unsaved' : ''), e.currentTarget),
           'danger',
-          'Power-cycle ' + info.name + (info.uplink ? ' \u2014 faces ' + info.uplink : '') + ' to reboot whatever it powers');
+          'Turn the power on ' + info.name + ' off and on, to restart whatever it powers' + (info.uplink ? ' (it faces ' + info.uplink + ')' : ''));
         group.push(b);
       }
-      if (info.ifIndex && showControls) {
+      // A port with a fault offers its settings and a power restart; shutting
+      // it down would not help.
+      if (info.ifIndex && showControls && !info.fault) {
         const down = info.adminUp;
-        const b = actBtnConfirm(down ? 'Shut' : 'No shut',
+        const b = actBtnConfirm(down ? 'Shut down' : 'Turn on',
           (e) => post('/api/port/admin', { ifIndex: info.ifIndex, action: down ? 'down' : 'up' },
             (out) => 'admin ' + (out.admin === 1 ? 'up' : 'down'), e.currentTarget),
           down ? 'danger' : '',
-          (down ? 'Administratively disable ' : 'Re-enable ') + info.name +
-            (down && info.uplink ? ' \u2014 faces ' + info.uplink + ', shutting it may cut off this switch' : ''));
+          (down ? 'Shut down ' : 'Turn on ') + info.name +
+            (down && info.uplink ? ': it faces ' + info.uplink + ', and shutting it down may cut this PC off the switch' : ''));
         group.push(b);
       }
       if (group.length) td.appendChild(actGroup(group));

@@ -25,13 +25,14 @@
   // Refresh re-runs their loaders too (refreshPanel).
   const PART_OF = { ipv6: 'routing', flash: 'maint' };
   // Panels that draw from another panel's reader: panel key -> the reader's
-  // key. Multicast snooping sits with VLANs but is read with security.
-  const SHARES_READER = { multicast: 'security' };
+  // keys. Multicast snooping sits with VLANs but is read with security;
+  // Every port shows a column or two from each per-port reader.
+  const SHARES_READER = { multicast: ['security'], everyport: ['portfeatures', 'stpsettings', 'security', 'qos'], mirror: ['portfeatures'] };
 
   // Reconcile a b2 panel after its loader or a write, or repaint it when the
   // pass is structural. Does nothing when the panel is closed or collapsed.
   function sideRepaint(s, key) {
-    for (const [other, reader] of Object.entries(SHARES_READER)) if (reader === key) sideRepaintOne(s, other);
+    for (const [other, readers] of Object.entries(SHARES_READER)) if (readers.includes(key)) sideRepaintOne(s, other);
     sideRepaintOne(s, key);
   }
   function sideRepaintOne(s, key) {

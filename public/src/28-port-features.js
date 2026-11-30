@@ -206,45 +206,71 @@
     return ports.map((i) => ({ label: portNameOf(s, i), value: String(i) }));
   }
 
+  // The reader's data for a panel built on it, or null after showing why
+  // there is none yet (no SNMP, waiting, an error). Every panel on the
+  // portfeatures reader starts here.
+  function pfReady(s, body, p, what) {
+    if (!s.target) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Connect with SNMP to see ' + what + '.')); return null; }
+    s._ports = s._ports || {};
+    if (!s._ktReconcile) panelEnsure(s, 'portfeatures');
+    const d = s._ports.data;
+    const shape = !d ? 'wait' : (d.error ? 'error' : 'ready');
+    if (s._ktReconcile && p._portsShape !== shape) { s._ktStructural = true; return null; }
+    p._portsShape = shape;
+    if (shape === 'wait') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Waiting for data\u2026')); return null; }
+    if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', 'Could not read ' + what + ': ' + d.error)); return null; }
+    return d;
+  }
+
+  // Switch-wide port defaults (design v3): one line that says how LLDP,
+  // CDP, energy saving and recovery are set, and Change in the header to
+  // open the settings below it. Ports the switch shut down always show.
   function paintPortFeaturesPanel(s, body, p) {
     if (!s._ktReconcile) clear(body);
-    if (!s.target) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Connect with SNMP to see the port features.')); return; }
-    s._ports = s._ports || {};
-    const st = s._ports;
-    if (!s._ktReconcile) panelEnsure(s, 'portfeatures');
-    const d = st.data;
-    const shape = !d ? 'wait' : (d.error ? 'error' : 'ready');
-    if (s._ktReconcile && p._portsShape !== shape) { s._ktStructural = true; return; }
-    p._portsShape = shape;
-    if (shape === 'wait') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Waiting for data…')); return; }
-    if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', 'Could not read the port features: ' + d.error)); return; }
-
-    const ports = d.ports || [];
+    const d = pfReady(s, body, p, 'the port defaults');
+    if (!d) return;
+    const open = !!s.pfOpen;
+    if (s._ktReconcile && p._pfOpen !== open) { s._ktStructural = true; return; }
+    p._pfOpen = open;
     const ed = d.errdisable || { causes: [], ports: [] };
-    const mirror = d.mirror || { destinations: [], sources: [] };
     const pfSwitch = (on, label, url, payload, danger) => toggleCell(on, (btn) => panelWrite('portfeatures', btn, s, url,
       Object.assign({}, payload, { on: !on }), (on ? 'Turn off ' : 'Turn on ') + label), { label, danger });
     const sub = (title, note, acts) => { if (!s._ktReconcile) body.appendChild(subHead(title, note, acts).node); };
 
-    // ---- switch-wide ----
-    mountSettings(body, s, p, 'ports:global', [
-      settingRow('global:lldp', 'LLDP', 'Tells the devices on each port what this switch is, and learns what they are.',
-        pfSwitch(d.lldp && d.lldp.enabled, 'LLDP', '/api/ports/global', { feature: 'lldp' }, true)),
-      settingRow('global:cdp', 'CDP', 'The same as LLDP, in Cisco’s own protocol. IP phones use it to find the voice VLAN.',
-        pfSwitch(d.cdp && d.cdp.enabled, 'CDP', '/api/ports/global', { feature: 'cdp' }, true)),
-      settingRow('global:eee', 'Energy saving (EEE)', 'Copper ports sleep between packets. Turn it off if a device drops its link.',
-        pfSwitch(d.eee && d.eee.enabled, 'energy saving', '/api/ports/global', { feature: 'eee' }))
-    ]);
+    if (!s._ktReconcile) {
+      setHeadActions(p, headBtn(open ? 'Done' : 'Change', () => { s.pfOpen = !open; repaintPanel(s, 'portfeatures'); },
+        open ? 'Hide the settings' : 'Change LLDP, CDP, energy saving and recovery'));
+      p._pfLine = el('dl', 'facts pf-facts');
+      body.appendChild(p._pfLine);
+    }
+    // The summary line, rebuilt each pass (it is a handful of spans).
+    clear(p._pfLine);
+    const kv = (k, v) => { const it = el('div'); it.appendChild(el('dt', null, k)); it.appendChild(el('dd', null, v)); p._pfLine.appendChild(it); };
+    kv('LLDP', onOffWord(d.lldp && d.lldp.enabled));
+    kv('CDP', onOffWord(d.cdp && d.cdp.enabled));
+    kv('Energy saving (EEE)', onOffWord(d.eee && d.eee.enabled));
+    const back = ed.causes.filter((c) => c.recover).length;
+    kv('Error-disabled ports recover after', ed.intervalSec == null ? 'Not reported' : ed.intervalSec + ' s' + (ed.causes.length && back < ed.causes.length ? ' (' + back + ' of ' + ed.causes.length + ' causes)' : ''));
 
-    // ---- errdisable ----
-    sub('Shut-down ports', ed.ports.length ? 'ports the switch turned off because something went wrong' : 'no port is shut down by errdisable');
     if (ed.ports.length) {
+      sub('Shut-down ports', 'ports the switch turned off because something went wrong');
       mountInto(body, s, p, 'ports:errdis', ['Port', 'Reason', 'Comes back'], ed.ports.map((x) => ({
         key: 'ed:' + x.ifIndex,
         cells: [{ v: portNameOf(s, x.ifIndex), mono: true }, { pill: 'crit', v: CAUSE_WORDS[x.reason] || x.reason || '' },
           { v: x.recover ? (x.secondsLeft == null ? 'Yes' : 'In ' + x.secondsLeft + ' s') : 'No, turn it back on by hand' }]
       })));
     }
+    if (!open) return;
+
+    sub('Discovery and energy saving', 'for every port; a port\u2019s own LLDP and energy saving are on its Features tab');
+    mountSettings(body, s, p, 'ports:global', [
+      settingRow('global:lldp', 'LLDP', 'Tells the devices on each port what this switch is, and learns what they are.',
+        pfSwitch(d.lldp && d.lldp.enabled, 'LLDP', '/api/ports/global', { feature: 'lldp' }, true)),
+      settingRow('global:cdp', 'CDP', 'The same as LLDP, in Cisco\u2019s own protocol. IP phones use it to find the voice VLAN.',
+        pfSwitch(d.cdp && d.cdp.enabled, 'CDP', '/api/ports/global', { feature: 'cdp' }, true)),
+      settingRow('global:eee', 'Energy saving (EEE)', 'Copper ports sleep between packets. Turn it off if a device drops its link.',
+        pfSwitch(d.eee && d.eee.enabled, 'energy saving', '/api/ports/global', { feature: 'eee' }))
+    ]);
     sub('Automatic recovery', 'which causes a shut-down port recovers from by itself');
     if (!s._ktReconcile) {
       p._edInt = el('input'); p._edInt.type = 'number'; p._edInt.min = '30'; p._edInt.max = '86400';
@@ -259,8 +285,18 @@
       { cellNode: p._edCtl, sig: 'edctl' })].concat(ed.causes.map((c) =>
       settingRow('cause:' + c.id, CAUSE_WORDS[c.cause] || c.cause, 'Recovers by itself after the wait.', pfSwitch(c.recover, 'recovery', '/api/ports/errdisable/cause', { cause: c.cause })))));
 
-    // ---- port mirroring ----
-    sub('Port mirroring', 'copies a port\u2019s traffic to another port, for a packet capture');
+  }
+
+  // Port mirroring, under Diagnostics (design v3). Read with the port
+  // defaults (SHARES_READER), so its writes go through that reader.
+  function paintMirrorPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = pfReady(s, body, p, 'port mirroring');
+    if (!d) return;
+    const ports = d.ports || [];
+    const mirror = d.mirror || { destinations: [], sources: [] };
+    const sub = (title, note, acts) => { if (!s._ktReconcile) body.appendChild(subHead(title, note, acts).node); };
+    if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Copies a port\u2019s traffic to another port, for a packet capture.'));
     const sessions = mirror.destinations.map((x) => x.session)
       .concat(mirror.sources.map((x) => x.session)).filter((v, i, a) => a.indexOf(v) === i).sort((a, b) => a - b);
     if (sessions.length) {
@@ -325,26 +361,4 @@
         for (const o of portOptions(s, ports)) { const op = el('option', '', o.label); op.value = o.value; if (keep.indexOf(o.value) >= 0) op.selected = true; sel.appendChild(op); }
       }
     }
-
-    // ---- per port ----
-    sub('Every port', 'PoE, port lock, storm control, LLDP and energy saving on each port');
-    mountInto(body, s, p, 'ports:list', ['Port', 'PoE', 'Port lock', 'Storm control', 'LLDP', 'Energy saving', ''], ports.map((ifx) => {
-      const poe = rowFor(d.poe, 'port', ifx);
-      const sec = rowFor(d.security, 'ifIndex', ifx);
-      const storm = rowFor(d.storm, 'ifIndex', ifx);
-      const lldp = rowFor(d.lldp && d.lldp.ports, 'port', ifx);
-      const eee = rowFor(d.eee && d.eee.ports, 'ifIndex', ifx);
-      const stormOn = storm && Object.keys(storm.traffic).filter((k) => k !== 'all' && storm.traffic[k].rate > 0);   // 'all' is the QoS rate limit
-      return {
-        key: 'port:' + ifx,
-        cells: [{ v: portNameOf(s, ifx), mono: true },
-          poe ? { pill: poe.admin ? (poe.detection === 'fault' || poe.detection === 'otherFault' ? 'crit' : 'good') : true,
-            v: poe.admin ? sentenceCase((POE_WORDS[poe.detection] || poe.detection || 'on') + (poe.powerMw ? ', ' + watts(poe.powerMw) : '')) : 'Off' } : { v: '' },
-          sec ? { pill: sec.locked ? 'warn' : true, v: sec.locked ? 'Locked' : 'Off' } : { v: '' },
-          storm ? { v: stormOn.length ? stormOn.join(', ') : 'Off' } : { v: '' },
-          lldp ? { v: sentenceCase(LLDP_WORDS[lldp.admin] || lldp.admin || '') } : { v: '' },
-          eee ? { v: eee.admin ? (eee.oper ? 'Saving now' : 'On') : 'Off' } : { v: '' },
-          { cellNode: actGroup([actBtn('Change', () => openTabbedPopout(s, portNameOf(s, ifx) + ' · features', [portFeaturesTab(s, ifx)], []))]), sig: 'chg' }]
-      };
-    }));
   }
