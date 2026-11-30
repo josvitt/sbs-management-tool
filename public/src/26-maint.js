@@ -86,27 +86,27 @@
     if (shape === 'wait') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Waiting for data…')); return; }
     if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', 'Could not read the firmware and reboot state: ' + d.error)); return; }
 
-    // ---- Firmware ----
+    // ---- Firmware (design v3: sub-heading, then the install as a setting row) ----
     if (!s._ktReconcile) {
-      const t = el('div', 'section-title', 'Firmware');
-      p._maintFwNote = el('span', 'st-note', '');
-      t.appendChild(p._maintFwNote);
-      body.appendChild(t);
+      const sh = subHead('Firmware', '');
+      p._maintFwNote = sh.note;
+      body.appendChild(sh.node);
     }
     const multi = units.length > 1;
     const u1 = units[0] || {};
+    const slotWord = (x) => (x === 'image1' ? 'image 1' : (x === 'image2' ? 'image 2' : (x || 'unknown')));
     p._maintFwNote.textContent = units.length
-      ? (multi ? units.length + ' units' : 'running ' + (u1.active || 'unknown') + '  ·  boots ' + (u1.nextBoot || 'unknown') + ' next')
+      ? (multi ? units.length + ' units' : 'running ' + slotWord(u1.active) + ', starts ' + slotWord(u1.nextBoot) + ' after the next reboot')
       : 'the switch did not report its images';
     const rows = [];
     for (const u of units) {
       for (const img of u.images) {
         const running = img.slot === u.active, next = img.slot === u.nextBoot;
-        const status = [running ? 'running' : '', next ? 'boots next' : ''].filter(Boolean).join(', ') || 'stored';
+        const status = running && next ? 'Running, starts next' : (running ? 'Running' : (next ? 'Starts next' : 'Stored'));
         const btns = [];
         if (!next) {
-          btns.push(actBtnConfirm('Boot this next', (e) => runButtonAction(e.currentTarget, {
-            failLabel: 'Boot this next',
+          btns.push(actBtnConfirm('Start this next', (e) => runButtonAction(e.currentTarget, {
+            failLabel: 'Start this next',
             run: async () => { s.writeBusy = true; try { return await sidePost('/api/maint/next-boot', { target: s.target, unit: u.unit, image: img.slot }); } finally { s.writeBusy = false; } },
             ok: (r) => r && r.ok,
             error: (r) => (r && r.error) || 'unknown error',
@@ -116,8 +116,8 @@
         const cells = [];
         if (multi) cells.push({ v: String(u.unit) });
         cells.push({ v: img.slot === 'image1' ? 'Image 1' : 'Image 2' },
-          { v: img.version || '' }, { v: img.name || '' }, { v: img.date || '' },
-          { pill: running ? 'good' : (next ? 'warn' : true), v: status },
+          { v: img.version || '—', mono: true }, { v: img.name || '—', mono: true }, { v: img.date || '—' },
+          { pill: running ? 'good' : (next ? 'warn' : 'idle'), v: status },
           { cellNode: actGroup(btns), sig: next ? 'n' : 'b' });
         rows.push({ key: 'img:' + u.unit + ':' + img.slot, cells });
       }
@@ -127,9 +127,10 @@
     else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch did not list any images.'));
 
     if (!s._ktReconcile) {
-      const row = el('div', 'maint-row');
+      const ctl = el('span', 'set-ctl');
       const file = el('input'); file.type = 'file'; file.accept = '.bin,.ros,application/octet-stream';
-      const go = el('button', 'btn', 'Install firmware');
+      file.setAttribute('aria-label', 'Firmware file');
+      const go = el('button', 'btn head-btn', 'Install');
       go.type = 'button'; go.disabled = true;
       file.addEventListener('change', () => { go.disabled = !file.files.length; });
       withConfirm(go, (e) => runButtonAction(e.currentTarget, {
@@ -139,52 +140,54 @@
         run: () => installFirmware(s, file.files[0]),
         ok: (r) => r && r.ok,
         error: (r) => (r && r.error) || 'unknown error',
-        onApplied: () => { file.value = ''; go.disabled = true; toast('Firmware installed on ' + switchLabel(s) + '. Check which image boots next, then reboot.', 'info'); },
+        onApplied: () => { file.value = ''; go.disabled = true; toast('Firmware installed on ' + switchLabel(s) + '. Check which image starts next, then reboot.', 'info'); },
         settle: () => { sideRepaint(s, 'maint'); return null; }
       }), { danger: false, confirmText: () => 'Tap again to install on ' + switchLabel(s) });
-      row.appendChild(field('Firmware file', file));
-      row.appendChild(go);
-      body.appendChild(row);
-      body.appendChild(el('div', 'card-sub', 'The switch copies the file from this computer over TFTP into the image ' +
-        'it is not running, then starts it after the next reboot. The running image stays as a fallback.'));
+      ctl.appendChild(file); ctl.appendChild(go);
+      p._maintInstall = ctl;
     }
+    mountSettings(body, s, p, 'maint:install', [settingRow('install', 'Install firmware',
+      'The switch copies the file from this computer over TFTP into the image it is not running, and starts it after the next reboot. The running image stays as a fallback.',
+      { cellNode: p._maintInstall, sig: 'install' })]);
 
-    // ---- Reboot ----
+    // ---- Reboot (setting rows) ----
     if (!s._ktReconcile) {
-      body.appendChild(el('div', 'section-title', 'Reboot'));
-      p._maintReboot = el('div', 'card-sub');
-      body.appendChild(p._maintReboot);
+      body.appendChild(subHead('Reboot', '').node);
       p._maintUnsaved = el('div', 'sw-warn', '');
       body.appendChild(p._maintUnsaved);
-      const row = el('div', 'maint-row');
-      const now = el('button', 'btn btn-danger', 'Reboot now');
+      const now = el('button', 'btn head-btn btn-danger', 'Reboot now');
       now.type = 'button';
       withConfirm(now, (e) => rebootAction(e.currentTarget, s, 0),
         { danger: true, confirmText: () => 'Tap again to reboot ' + switchLabel(s) });
+      p._maintNow = now;
       const when = selectInput(REBOOT_DELAYS, '3600');
-      const later = el('button', 'btn btn-danger', 'Schedule reboot');
+      when.setAttribute('aria-label', 'Reboot in');
+      const later = el('button', 'btn head-btn btn-danger', 'Schedule');
       later.type = 'button';
       withConfirm(later, (e) => rebootAction(e.currentTarget, s, Number(when.value)),
         { danger: true, confirmText: () => 'Tap again to schedule ' + switchLabel(s) });
-      p._maintCancel = el('button', 'btn btn-blue', 'Cancel scheduled reboot');
-      p._maintCancel.type = 'button';
-      p._maintCancel.addEventListener('click', (e) => runButtonAction(e.currentTarget, {
+      p._maintLater = el('span', 'set-ctl');
+      p._maintLater.appendChild(when); p._maintLater.appendChild(later);
+    }
+    const rb = d.reboot || {};
+    const cancelCell = () => {
+      const b = headBtn('Cancel it', (e) => runButtonAction(e.currentTarget, {
         failLabel: 'Cancel reboot',
         run: async () => { s.writeBusy = true; try { return await sidePost('/api/maint/reboot/cancel', { target: s.target }); } finally { s.writeBusy = false; } },
         ok: (r) => r && r.ok,
         error: (r) => (r && r.error) || 'unknown error',
         settle: () => panelLoad(s, 'maint')
       }));
-      row.appendChild(now);
-      row.appendChild(field('Later', when));
-      row.appendChild(later);
-      row.appendChild(p._maintCancel);
-      body.appendChild(row);
-    }
-    const rb = d.reboot || {};
-    p._maintReboot.textContent = !rb.readable ? 'The switch did not report whether a reboot is scheduled.'
-      : (rb.scheduled ? 'A reboot is scheduled in about ' + inWords(rb.inSeconds) + '.' : 'No reboot is scheduled.');
-    p._maintCancel.hidden = !rb.scheduled;
+      const w = el('span', 'set-ctl');
+      w.appendChild(el('span', 'set-value', 'In about ' + inWords(rb.inSeconds)));
+      w.appendChild(b);
+      return { cellNode: w, sig: 'c:' + Math.round((rb.inSeconds || 0) / 60) };
+    };
+    mountSettings(body, s, p, 'maint:reboot', [
+      settingRow('now', 'Reboot now', 'Every port drops for a few minutes while the switch starts again.', { cellNode: p._maintNow, sig: 'now' }),
+      settingRow('later', 'Reboot later', 'For a quiet hour. The switch counts down on its own.', { cellNode: p._maintLater, sig: 'later' }),
+      settingRow('sched', 'Scheduled reboot', '', !rb.readable ? { v: 'Not reported' } : (rb.scheduled ? cancelCell() : { v: 'None' }))
+    ]);
     const unsaved = switchSaysUnsaved(s);
     p._maintUnsaved.textContent = unsaved
       ? 'The running configuration has unsaved changes. A reboot loses them unless you save first.' : '';

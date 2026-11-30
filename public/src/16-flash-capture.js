@@ -191,17 +191,15 @@
 
     const files = d.files || [];
     if (!s._ktReconcile) {
-      const st = el('div', 'section-title', 'Flash files');
-      p._flashNote = el('span', 'st-note', '');
-      st.appendChild(p._flashNote);
-      body.appendChild(st);
+      const sh = subHead('Files on flash', '');
+      p._flashNote = sh.note;
+      body.appendChild(sh.node);
     }
-    p._flashNote.textContent = files.length + ' entr' + (files.length === 1 ? 'y' : 'ies') +
-      (d.flash && d.flash.free != null ? '  \u00b7  ' + fmtFlashSize(d.flash.free) + ' free of ' + fmtFlashSize(d.flash.total) : '');
+    p._flashNote.textContent = (d.flash && d.flash.free != null ? fmtFlashSize(d.flash.free) + ' free of ' + fmtFlashSize(d.flash.total) : '');
     if (shape === 'empty') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No files found.')); return; }
 
     const hl = s._flash.highlight; s._flash.highlight = null;
-    mountInto(body, s, p, 'flash:files', ['Name', 'Perm', 'Size', 'Modified', ''], files.map((f) => {
+    mountInto(body, s, p, 'flash:files', ['Name', 'Size', 'Changed', ''], files.map((f) => {
       const permKnown = f.permByte !== undefined && f.permByte !== null;
       const deletable = !f.isDir && !(permKnown && f.writable === false);
       const btns = [];
@@ -223,12 +221,11 @@
         }), 'danger', 'Delete this file'));
       }
       const actCell = actGroup(btns);
-      if (f.isDir) actCell.appendChild(el('span', 'card-sub', ' directory'));
-      else if (!deletable) actCell.appendChild(el('span', 'card-sub', ' read-only'));
+      if (f.isDir) actCell.appendChild(el('span', 'pill idle', 'Folder'));
+      else if (!deletable) actCell.appendChild(el('span', 'pill idle', 'Read-only'));
       return { key: 'file:' + f.name, cells: [
-        { v: f.isDir ? f.name + '/' : f.name, _flash: !!hl && bareFlashName(f.name) === hl },
-        { v: permKnown ? '0x' + Number(f.permByte).toString(16).padStart(2, '0') : '?' },
-        { v: f.isDir ? '' : (f.size !== undefined ? fmtFlashSize(f.size) : '') },
+        { v: f.isDir ? f.name + '/' : f.name, mono: true, _flash: !!hl && bareFlashName(f.name) === hl },
+        { v: f.isDir ? '\u2014' : (f.size !== undefined ? fmtFlashSize(f.size) : '\u2014') },
         { v: [f.date, f.time].filter(Boolean).join(' ') },
         { cellNode: actCell, sig: (f.isDir ? 'd' : 'f') + (deletable ? 'w' : 'r') }] };
     }));
@@ -325,15 +322,9 @@
     if (shape === 'wait') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Waiting for data\u2026')); return; }
     if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', 'Could not list captures: ' + d.error)); return; }
 
-    if (!s._ktReconcile) {
-      const st = el('div', 'section-title', 'Captures on the switch');
-      p._capNote = el('span', 'st-note', '');
-      st.appendChild(p._capNote);
-      body.appendChild(st);
-      body.appendChild(addControl('New capture', () => openCaptureForm(s, null)));
-    }
-    p._capNote.textContent = caps.length ? caps.length + ' found' : '';
-    if (shape === 'empty') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No captures on the switch.')); return; }
+    // Design v3: + New capture in the card's header.
+    if (!s._ktReconcile) setHeadActions(p, headBtn('+ New capture', () => openCaptureForm(s, null), 'Set up a capture on the switch'));
+    if (shape === 'empty') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No capture is set up. A capture records the traffic on a port or VLAN into the switch\u2019s memory, to download as a .pcap file.')); return; }
 
     // Every action spins until the list has been re-read (B6).
     const act = (label, url, payload) => (e) => runButtonAction(e.currentTarget, {

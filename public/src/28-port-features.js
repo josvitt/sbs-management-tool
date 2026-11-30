@@ -295,70 +295,79 @@
     if (!d) return;
     const ports = d.ports || [];
     const mirror = d.mirror || { destinations: [], sources: [] };
-    const sub = (title, note, acts) => { if (!s._ktReconcile) body.appendChild(subHead(title, note, acts).node); };
-    if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Copies a port\u2019s traffic to another port, for a packet capture.'));
     const sessions = mirror.destinations.map((x) => x.session)
       .concat(mirror.sources.map((x) => x.session)).filter((v, i, a) => a.indexOf(v) === i).sort((a, b) => a - b);
-    if (sessions.length) {
-      mountInto(body, s, p, 'ports:mirror', ['Session', 'Copied ports', 'To port', ''], sessions.map((id) => {
-        const dst = mirror.destinations.find((x) => x.session === id);
-        const src = mirror.sources.filter((x) => x.session === id);
-        return {
-          key: 'mirror:' + id,
-          cells: [{ v: String(id) },
-            { v: src.map((x) => (x.type === 'port' ? portNameOf(s, x.index) : x.type + ' ' + x.index) + ' (' + (x.direction || '') + ')').join(', ') },
-            { v: dst ? portNameOf(s, dst.ifIndex) : 'none' },
-            { cellNode: actGroup([actBtnConfirm('Remove', (e) => panelWrite('portfeatures', e.currentTarget, s, '/api/ports/mirror/remove', { session: id }, 'Remove mirroring'), 'danger')]), sig: 'rm' }]
-        };
-      }));
-    } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No port is being mirrored.'));
-    if (!s._ktReconcile) {
-      const row = el('div', 'maint-row');
-      p._mSrc = el('select'); p._mSrc.multiple = true; p._mSrc.size = 4;
-      p._mDir = selectInput([{ label: 'both ways', value: 'both' }, { label: 'received', value: 'rx' }, { label: 'sent', value: 'tx' }], 'both');
-      p._mDst = selectInput([], '');
-      const add = el('button', 'btn', 'Start mirroring'); add.type = 'button';
-      add.addEventListener('click', (e) => {
-        const m = (s._ports.data && s._ports.data.mirror) || { destinations: [], sources: [] };
-        const dest = Number(p._mDst.value);
-        const src = Array.from(p._mSrc.selectedOptions).map((o) => ({ ifIndex: Number(o.value), direction: p._mDir.value }));
-        if (!src.length) { toast('Choose at least one port to copy.'); return; }
-        // To a port that already receives copies: add the ports to its session.
-        const existing = m.destinations.find((x) => x.ifIndex === dest);
-        if (existing) {
-          runButtonAction(e.currentTarget, {
-            failLabel: 'Start mirroring',
-            run: async () => {
-              for (const x of src) {
-                const r = await sidePost('/api/ports/mirror/source/add', Object.assign({ target: s.target, session: existing.session }, x));
-                if (!r || !r.ok) return r;
-              }
-              return { ok: true };
-            },
-            ok: (r) => r && r.ok, error: (r) => (r && r.error) || 'unknown error',
-            onApplied: () => markConfigDirty(s), settle: () => panelLoad(s, 'portfeatures')
-          });
-          return;
-        }
-        const used = m.destinations.map((x) => x.session).concat(m.sources.map((x) => x.session));
-        const id = [1, 2, 3, 4].find((n) => used.indexOf(n) < 0);
-        if (!id) { toast('All four mirroring sessions are in use.'); return; }
-        panelWrite('portfeatures', e.currentTarget, s, '/api/ports/mirror/add', { session: id, dest, sources: src }, 'Start mirroring');
-      });
-      row.appendChild(field('Copy these ports', p._mSrc));
-      row.appendChild(field('Traffic', p._mDir));
-      row.appendChild(field('To port', p._mDst));
-      row.appendChild(add);
-      body.appendChild(row);
-      body.appendChild(el('div', 'card-sub', 'The port the copies go to carries only the copies while mirroring is on: plug a computer running a packet capture into it.'));
+    // Design v3: + Start mirroring in the header opens the form.
+    if (!s._ktReconcile) setHeadActions(p, headBtn('+ Start mirroring', () => openTabbedPopout(s, 'Start mirroring',
+      [{ label: 'Mirroring', fill: (pane, close) => buildMirrorForm(s, ports, pane, close) }], []), 'Copy ports’ traffic to another port'));
+    const shape = sessions.length ? 'list' : 'none';
+    if (s._ktReconcile && p._mirShape !== shape) { s._ktStructural = true; return; }
+    p._mirShape = shape;
+    if (!sessions.length) {
+      if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No port is being mirrored. Mirroring copies a port’s traffic to another port, where a computer running a packet capture can see it.'));
+      return;
     }
-    const optsKey = ports.join(',');
-    if (p._mOpts !== optsKey) {
-      p._mOpts = optsKey;
-      for (const sel of [p._mSrc, p._mDst]) {
-        const keep = Array.from(sel.selectedOptions || []).map((o) => o.value);
-        clear(sel);
-        for (const o of portOptions(s, ports)) { const op = el('option', '', o.label); op.value = o.value; if (keep.indexOf(o.value) >= 0) op.selected = true; sel.appendChild(op); }
-      }
-    }
+    const DIR = { both: 'both ways', rx: 'received', tx: 'sent' };
+    mountInto(body, s, p, 'ports:mirror', ['Session', 'Copied ports', 'To port', ''], sessions.map((id) => {
+      const dst = mirror.destinations.find((x) => x.session === id);
+      const src = mirror.sources.filter((x) => x.session === id);
+      return {
+        key: 'mirror:' + id,
+        cells: [{ v: String(id), mono: true },
+          { v: src.map((x) => (x.type === 'port' ? portNameOf(s, x.index) : sentenceCase(x.type) + ' ' + x.index) + ' (' + (DIR[x.direction] || x.direction || '') + ')').join(', ') || '—' },
+          { v: dst ? portNameOf(s, dst.ifIndex) : 'None', mono: !!dst },
+          { cellNode: actGroup([actBtnConfirm('Stop', (e) => panelWrite('portfeatures', e.currentTarget, s, '/api/ports/mirror/remove', { session: id }, 'Stop mirroring'), 'danger', 'Stop this mirroring session')]), sig: 'rm' }]
+      };
+    }));
+    if (!s._ktReconcile) body.appendChild(el('div', 'card-sub set-foot', 'The port the copies go to carries only the copies while mirroring is on.'));
   }
+
+  // The Start mirroring form: which ports, which way, and to which port.
+  function buildMirrorForm(s, ports, pane, close) {
+    const sec = formSection('Copy traffic');
+    pane.appendChild(sec.sec);
+    const src = el('select'); src.multiple = true; src.size = 8;
+    const dst = el('select');
+    for (const o of portOptions(s, ports)) {
+      const a = el('option', '', o.label); a.value = o.value; src.appendChild(a);
+      const b = el('option', '', o.label); b.value = o.value; dst.appendChild(b);
+    }
+    const dir = selectInput([{ label: 'Both ways', value: 'both' }, { label: 'Received', value: 'rx' }, { label: 'Sent', value: 'tx' }], 'both');
+    sec.body.appendChild(field('Copy these ports', src));
+    sec.body.appendChild(field('Traffic', dir));
+    sec.body.appendChild(field('To port', dst));
+    sec.body.appendChild(el('div', 'card-sub', 'Plug a computer running a packet capture into the port the copies go to. It carries only the copies while mirroring is on.'));
+    const { actions, apply, msg } = applyActions('Start mirroring');
+    apply.addEventListener('click', (e) => {
+      const m = (s._ports.data && s._ports.data.mirror) || { destinations: [], sources: [] };
+      const dest = Number(dst.value);
+      const list = Array.from(src.selectedOptions).map((o) => ({ ifIndex: Number(o.value), direction: dir.value }));
+      if (!list.length) { toast('Choose at least one port to copy.'); return; }
+      if (list.some((x) => x.ifIndex === dest)) { toast('A port cannot be copied to itself.'); return; }
+      const done = () => { if (close) close(); };
+      // To a port that already receives copies: add the ports to its session.
+      const existing = m.destinations.find((x) => x.ifIndex === dest);
+      if (existing) {
+        runButtonAction(e.currentTarget, {
+          failLabel: 'Start mirroring',
+          run: async () => {
+            for (const x of list) {
+              const r = await sidePost('/api/ports/mirror/source/add', Object.assign({ target: s.target, session: existing.session }, x));
+              if (!r || !r.ok) return r;
+            }
+            return { ok: true };
+          },
+          ok: (r) => r && r.ok, error: (r) => (r && r.error) || 'unknown error',
+          onApplied: () => markConfigDirty(s), settle: () => panelLoad(s, 'portfeatures'), onDone: done
+        });
+        return;
+      }
+      const used = m.destinations.map((x) => x.session).concat(m.sources.map((x) => x.session));
+      const id = [1, 2, 3, 4].find((n) => used.indexOf(n) < 0);
+      if (!id) { toast('All four mirroring sessions are in use.'); return; }
+      panelWrite('portfeatures', e.currentTarget, s, '/api/ports/mirror/add', { session: id, dest, sources: list }, 'Start mirroring', done);
+    });
+    sec.body.appendChild(actions);
+    sec.body.appendChild(msg);
+  }
+

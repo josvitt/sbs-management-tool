@@ -11242,17 +11242,15 @@
 
     const files = d.files || [];
     if (!s._ktReconcile) {
-      const st = el('div', 'section-title', 'Flash files');
-      p._flashNote = el('span', 'st-note', '');
-      st.appendChild(p._flashNote);
-      body.appendChild(st);
+      const sh = subHead('Files on flash', '');
+      p._flashNote = sh.note;
+      body.appendChild(sh.node);
     }
-    p._flashNote.textContent = files.length + ' entr' + (files.length === 1 ? 'y' : 'ies') +
-      (d.flash && d.flash.free != null ? '  \u00b7  ' + fmtFlashSize(d.flash.free) + ' free of ' + fmtFlashSize(d.flash.total) : '');
+    p._flashNote.textContent = (d.flash && d.flash.free != null ? fmtFlashSize(d.flash.free) + ' free of ' + fmtFlashSize(d.flash.total) : '');
     if (shape === 'empty') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No files found.')); return; }
 
     const hl = s._flash.highlight; s._flash.highlight = null;
-    mountInto(body, s, p, 'flash:files', ['Name', 'Perm', 'Size', 'Modified', ''], files.map((f) => {
+    mountInto(body, s, p, 'flash:files', ['Name', 'Size', 'Changed', ''], files.map((f) => {
       const permKnown = f.permByte !== undefined && f.permByte !== null;
       const deletable = !f.isDir && !(permKnown && f.writable === false);
       const btns = [];
@@ -11274,12 +11272,11 @@
         }), 'danger', 'Delete this file'));
       }
       const actCell = actGroup(btns);
-      if (f.isDir) actCell.appendChild(el('span', 'card-sub', ' directory'));
-      else if (!deletable) actCell.appendChild(el('span', 'card-sub', ' read-only'));
+      if (f.isDir) actCell.appendChild(el('span', 'pill idle', 'Folder'));
+      else if (!deletable) actCell.appendChild(el('span', 'pill idle', 'Read-only'));
       return { key: 'file:' + f.name, cells: [
-        { v: f.isDir ? f.name + '/' : f.name, _flash: !!hl && bareFlashName(f.name) === hl },
-        { v: permKnown ? '0x' + Number(f.permByte).toString(16).padStart(2, '0') : '?' },
-        { v: f.isDir ? '' : (f.size !== undefined ? fmtFlashSize(f.size) : '') },
+        { v: f.isDir ? f.name + '/' : f.name, mono: true, _flash: !!hl && bareFlashName(f.name) === hl },
+        { v: f.isDir ? '\u2014' : (f.size !== undefined ? fmtFlashSize(f.size) : '\u2014') },
         { v: [f.date, f.time].filter(Boolean).join(' ') },
         { cellNode: actCell, sig: (f.isDir ? 'd' : 'f') + (deletable ? 'w' : 'r') }] };
     }));
@@ -11376,15 +11373,9 @@
     if (shape === 'wait') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Waiting for data\u2026')); return; }
     if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', 'Could not list captures: ' + d.error)); return; }
 
-    if (!s._ktReconcile) {
-      const st = el('div', 'section-title', 'Captures on the switch');
-      p._capNote = el('span', 'st-note', '');
-      st.appendChild(p._capNote);
-      body.appendChild(st);
-      body.appendChild(addControl('New capture', () => openCaptureForm(s, null)));
-    }
-    p._capNote.textContent = caps.length ? caps.length + ' found' : '';
-    if (shape === 'empty') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No captures on the switch.')); return; }
+    // Design v3: + New capture in the card's header.
+    if (!s._ktReconcile) setHeadActions(p, headBtn('+ New capture', () => openCaptureForm(s, null), 'Set up a capture on the switch'));
+    if (shape === 'empty') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No capture is set up. A capture records the traffic on a port or VLAN into the switch\u2019s memory, to download as a .pcap file.')); return; }
 
     // Every action spins until the list has been re-read (B6).
     const act = (label, url, payload) => (e) => runButtonAction(e.currentTarget, {
@@ -14801,27 +14792,27 @@
     if (shape === 'wait') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Waiting for data…')); return; }
     if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', 'Could not read the firmware and reboot state: ' + d.error)); return; }
 
-    // ---- Firmware ----
+    // ---- Firmware (design v3: sub-heading, then the install as a setting row) ----
     if (!s._ktReconcile) {
-      const t = el('div', 'section-title', 'Firmware');
-      p._maintFwNote = el('span', 'st-note', '');
-      t.appendChild(p._maintFwNote);
-      body.appendChild(t);
+      const sh = subHead('Firmware', '');
+      p._maintFwNote = sh.note;
+      body.appendChild(sh.node);
     }
     const multi = units.length > 1;
     const u1 = units[0] || {};
+    const slotWord = (x) => (x === 'image1' ? 'image 1' : (x === 'image2' ? 'image 2' : (x || 'unknown')));
     p._maintFwNote.textContent = units.length
-      ? (multi ? units.length + ' units' : 'running ' + (u1.active || 'unknown') + '  ·  boots ' + (u1.nextBoot || 'unknown') + ' next')
+      ? (multi ? units.length + ' units' : 'running ' + slotWord(u1.active) + ', starts ' + slotWord(u1.nextBoot) + ' after the next reboot')
       : 'the switch did not report its images';
     const rows = [];
     for (const u of units) {
       for (const img of u.images) {
         const running = img.slot === u.active, next = img.slot === u.nextBoot;
-        const status = [running ? 'running' : '', next ? 'boots next' : ''].filter(Boolean).join(', ') || 'stored';
+        const status = running && next ? 'Running, starts next' : (running ? 'Running' : (next ? 'Starts next' : 'Stored'));
         const btns = [];
         if (!next) {
-          btns.push(actBtnConfirm('Boot this next', (e) => runButtonAction(e.currentTarget, {
-            failLabel: 'Boot this next',
+          btns.push(actBtnConfirm('Start this next', (e) => runButtonAction(e.currentTarget, {
+            failLabel: 'Start this next',
             run: async () => { s.writeBusy = true; try { return await sidePost('/api/maint/next-boot', { target: s.target, unit: u.unit, image: img.slot }); } finally { s.writeBusy = false; } },
             ok: (r) => r && r.ok,
             error: (r) => (r && r.error) || 'unknown error',
@@ -14831,8 +14822,8 @@
         const cells = [];
         if (multi) cells.push({ v: String(u.unit) });
         cells.push({ v: img.slot === 'image1' ? 'Image 1' : 'Image 2' },
-          { v: img.version || '' }, { v: img.name || '' }, { v: img.date || '' },
-          { pill: running ? 'good' : (next ? 'warn' : true), v: status },
+          { v: img.version || '—', mono: true }, { v: img.name || '—', mono: true }, { v: img.date || '—' },
+          { pill: running ? 'good' : (next ? 'warn' : 'idle'), v: status },
           { cellNode: actGroup(btns), sig: next ? 'n' : 'b' });
         rows.push({ key: 'img:' + u.unit + ':' + img.slot, cells });
       }
@@ -14842,9 +14833,10 @@
     else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch did not list any images.'));
 
     if (!s._ktReconcile) {
-      const row = el('div', 'maint-row');
+      const ctl = el('span', 'set-ctl');
       const file = el('input'); file.type = 'file'; file.accept = '.bin,.ros,application/octet-stream';
-      const go = el('button', 'btn', 'Install firmware');
+      file.setAttribute('aria-label', 'Firmware file');
+      const go = el('button', 'btn head-btn', 'Install');
       go.type = 'button'; go.disabled = true;
       file.addEventListener('change', () => { go.disabled = !file.files.length; });
       withConfirm(go, (e) => runButtonAction(e.currentTarget, {
@@ -14854,52 +14846,54 @@
         run: () => installFirmware(s, file.files[0]),
         ok: (r) => r && r.ok,
         error: (r) => (r && r.error) || 'unknown error',
-        onApplied: () => { file.value = ''; go.disabled = true; toast('Firmware installed on ' + switchLabel(s) + '. Check which image boots next, then reboot.', 'info'); },
+        onApplied: () => { file.value = ''; go.disabled = true; toast('Firmware installed on ' + switchLabel(s) + '. Check which image starts next, then reboot.', 'info'); },
         settle: () => { sideRepaint(s, 'maint'); return null; }
       }), { danger: false, confirmText: () => 'Tap again to install on ' + switchLabel(s) });
-      row.appendChild(field('Firmware file', file));
-      row.appendChild(go);
-      body.appendChild(row);
-      body.appendChild(el('div', 'card-sub', 'The switch copies the file from this computer over TFTP into the image ' +
-        'it is not running, then starts it after the next reboot. The running image stays as a fallback.'));
+      ctl.appendChild(file); ctl.appendChild(go);
+      p._maintInstall = ctl;
     }
+    mountSettings(body, s, p, 'maint:install', [settingRow('install', 'Install firmware',
+      'The switch copies the file from this computer over TFTP into the image it is not running, and starts it after the next reboot. The running image stays as a fallback.',
+      { cellNode: p._maintInstall, sig: 'install' })]);
 
-    // ---- Reboot ----
+    // ---- Reboot (setting rows) ----
     if (!s._ktReconcile) {
-      body.appendChild(el('div', 'section-title', 'Reboot'));
-      p._maintReboot = el('div', 'card-sub');
-      body.appendChild(p._maintReboot);
+      body.appendChild(subHead('Reboot', '').node);
       p._maintUnsaved = el('div', 'sw-warn', '');
       body.appendChild(p._maintUnsaved);
-      const row = el('div', 'maint-row');
-      const now = el('button', 'btn btn-danger', 'Reboot now');
+      const now = el('button', 'btn head-btn btn-danger', 'Reboot now');
       now.type = 'button';
       withConfirm(now, (e) => rebootAction(e.currentTarget, s, 0),
         { danger: true, confirmText: () => 'Tap again to reboot ' + switchLabel(s) });
+      p._maintNow = now;
       const when = selectInput(REBOOT_DELAYS, '3600');
-      const later = el('button', 'btn btn-danger', 'Schedule reboot');
+      when.setAttribute('aria-label', 'Reboot in');
+      const later = el('button', 'btn head-btn btn-danger', 'Schedule');
       later.type = 'button';
       withConfirm(later, (e) => rebootAction(e.currentTarget, s, Number(when.value)),
         { danger: true, confirmText: () => 'Tap again to schedule ' + switchLabel(s) });
-      p._maintCancel = el('button', 'btn btn-blue', 'Cancel scheduled reboot');
-      p._maintCancel.type = 'button';
-      p._maintCancel.addEventListener('click', (e) => runButtonAction(e.currentTarget, {
+      p._maintLater = el('span', 'set-ctl');
+      p._maintLater.appendChild(when); p._maintLater.appendChild(later);
+    }
+    const rb = d.reboot || {};
+    const cancelCell = () => {
+      const b = headBtn('Cancel it', (e) => runButtonAction(e.currentTarget, {
         failLabel: 'Cancel reboot',
         run: async () => { s.writeBusy = true; try { return await sidePost('/api/maint/reboot/cancel', { target: s.target }); } finally { s.writeBusy = false; } },
         ok: (r) => r && r.ok,
         error: (r) => (r && r.error) || 'unknown error',
         settle: () => panelLoad(s, 'maint')
       }));
-      row.appendChild(now);
-      row.appendChild(field('Later', when));
-      row.appendChild(later);
-      row.appendChild(p._maintCancel);
-      body.appendChild(row);
-    }
-    const rb = d.reboot || {};
-    p._maintReboot.textContent = !rb.readable ? 'The switch did not report whether a reboot is scheduled.'
-      : (rb.scheduled ? 'A reboot is scheduled in about ' + inWords(rb.inSeconds) + '.' : 'No reboot is scheduled.');
-    p._maintCancel.hidden = !rb.scheduled;
+      const w = el('span', 'set-ctl');
+      w.appendChild(el('span', 'set-value', 'In about ' + inWords(rb.inSeconds)));
+      w.appendChild(b);
+      return { cellNode: w, sig: 'c:' + Math.round((rb.inSeconds || 0) / 60) };
+    };
+    mountSettings(body, s, p, 'maint:reboot', [
+      settingRow('now', 'Reboot now', 'Every port drops for a few minutes while the switch starts again.', { cellNode: p._maintNow, sig: 'now' }),
+      settingRow('later', 'Reboot later', 'For a quiet hour. The switch counts down on its own.', { cellNode: p._maintLater, sig: 'later' }),
+      settingRow('sched', 'Scheduled reboot', '', !rb.readable ? { v: 'Not reported' } : (rb.scheduled ? cancelCell() : { v: 'None' }))
+    ]);
     const unsaved = switchSaysUnsaved(s);
     p._maintUnsaved.textContent = unsaved
       ? 'The running configuration has unsaved changes. A reboot loses them unless you save first.' : '';
@@ -15374,72 +15368,80 @@
     if (!d) return;
     const ports = d.ports || [];
     const mirror = d.mirror || { destinations: [], sources: [] };
-    const sub = (title, note, acts) => { if (!s._ktReconcile) body.appendChild(subHead(title, note, acts).node); };
-    if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Copies a port\u2019s traffic to another port, for a packet capture.'));
     const sessions = mirror.destinations.map((x) => x.session)
       .concat(mirror.sources.map((x) => x.session)).filter((v, i, a) => a.indexOf(v) === i).sort((a, b) => a - b);
-    if (sessions.length) {
-      mountInto(body, s, p, 'ports:mirror', ['Session', 'Copied ports', 'To port', ''], sessions.map((id) => {
-        const dst = mirror.destinations.find((x) => x.session === id);
-        const src = mirror.sources.filter((x) => x.session === id);
-        return {
-          key: 'mirror:' + id,
-          cells: [{ v: String(id) },
-            { v: src.map((x) => (x.type === 'port' ? portNameOf(s, x.index) : x.type + ' ' + x.index) + ' (' + (x.direction || '') + ')').join(', ') },
-            { v: dst ? portNameOf(s, dst.ifIndex) : 'none' },
-            { cellNode: actGroup([actBtnConfirm('Remove', (e) => panelWrite('portfeatures', e.currentTarget, s, '/api/ports/mirror/remove', { session: id }, 'Remove mirroring'), 'danger')]), sig: 'rm' }]
-        };
-      }));
-    } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No port is being mirrored.'));
-    if (!s._ktReconcile) {
-      const row = el('div', 'maint-row');
-      p._mSrc = el('select'); p._mSrc.multiple = true; p._mSrc.size = 4;
-      p._mDir = selectInput([{ label: 'both ways', value: 'both' }, { label: 'received', value: 'rx' }, { label: 'sent', value: 'tx' }], 'both');
-      p._mDst = selectInput([], '');
-      const add = el('button', 'btn', 'Start mirroring'); add.type = 'button';
-      add.addEventListener('click', (e) => {
-        const m = (s._ports.data && s._ports.data.mirror) || { destinations: [], sources: [] };
-        const dest = Number(p._mDst.value);
-        const src = Array.from(p._mSrc.selectedOptions).map((o) => ({ ifIndex: Number(o.value), direction: p._mDir.value }));
-        if (!src.length) { toast('Choose at least one port to copy.'); return; }
-        // To a port that already receives copies: add the ports to its session.
-        const existing = m.destinations.find((x) => x.ifIndex === dest);
-        if (existing) {
-          runButtonAction(e.currentTarget, {
-            failLabel: 'Start mirroring',
-            run: async () => {
-              for (const x of src) {
-                const r = await sidePost('/api/ports/mirror/source/add', Object.assign({ target: s.target, session: existing.session }, x));
-                if (!r || !r.ok) return r;
-              }
-              return { ok: true };
-            },
-            ok: (r) => r && r.ok, error: (r) => (r && r.error) || 'unknown error',
-            onApplied: () => markConfigDirty(s), settle: () => panelLoad(s, 'portfeatures')
-          });
-          return;
-        }
-        const used = m.destinations.map((x) => x.session).concat(m.sources.map((x) => x.session));
-        const id = [1, 2, 3, 4].find((n) => used.indexOf(n) < 0);
-        if (!id) { toast('All four mirroring sessions are in use.'); return; }
-        panelWrite('portfeatures', e.currentTarget, s, '/api/ports/mirror/add', { session: id, dest, sources: src }, 'Start mirroring');
-      });
-      row.appendChild(field('Copy these ports', p._mSrc));
-      row.appendChild(field('Traffic', p._mDir));
-      row.appendChild(field('To port', p._mDst));
-      row.appendChild(add);
-      body.appendChild(row);
-      body.appendChild(el('div', 'card-sub', 'The port the copies go to carries only the copies while mirroring is on: plug a computer running a packet capture into it.'));
+    // Design v3: + Start mirroring in the header opens the form.
+    if (!s._ktReconcile) setHeadActions(p, headBtn('+ Start mirroring', () => openTabbedPopout(s, 'Start mirroring',
+      [{ label: 'Mirroring', fill: (pane, close) => buildMirrorForm(s, ports, pane, close) }], []), 'Copy ports’ traffic to another port'));
+    const shape = sessions.length ? 'list' : 'none';
+    if (s._ktReconcile && p._mirShape !== shape) { s._ktStructural = true; return; }
+    p._mirShape = shape;
+    if (!sessions.length) {
+      if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No port is being mirrored. Mirroring copies a port’s traffic to another port, where a computer running a packet capture can see it.'));
+      return;
     }
-    const optsKey = ports.join(',');
-    if (p._mOpts !== optsKey) {
-      p._mOpts = optsKey;
-      for (const sel of [p._mSrc, p._mDst]) {
-        const keep = Array.from(sel.selectedOptions || []).map((o) => o.value);
-        clear(sel);
-        for (const o of portOptions(s, ports)) { const op = el('option', '', o.label); op.value = o.value; if (keep.indexOf(o.value) >= 0) op.selected = true; sel.appendChild(op); }
+    const DIR = { both: 'both ways', rx: 'received', tx: 'sent' };
+    mountInto(body, s, p, 'ports:mirror', ['Session', 'Copied ports', 'To port', ''], sessions.map((id) => {
+      const dst = mirror.destinations.find((x) => x.session === id);
+      const src = mirror.sources.filter((x) => x.session === id);
+      return {
+        key: 'mirror:' + id,
+        cells: [{ v: String(id), mono: true },
+          { v: src.map((x) => (x.type === 'port' ? portNameOf(s, x.index) : sentenceCase(x.type) + ' ' + x.index) + ' (' + (DIR[x.direction] || x.direction || '') + ')').join(', ') || '—' },
+          { v: dst ? portNameOf(s, dst.ifIndex) : 'None', mono: !!dst },
+          { cellNode: actGroup([actBtnConfirm('Stop', (e) => panelWrite('portfeatures', e.currentTarget, s, '/api/ports/mirror/remove', { session: id }, 'Stop mirroring'), 'danger', 'Stop this mirroring session')]), sig: 'rm' }]
+      };
+    }));
+    if (!s._ktReconcile) body.appendChild(el('div', 'card-sub set-foot', 'The port the copies go to carries only the copies while mirroring is on.'));
+  }
+
+  // The Start mirroring form: which ports, which way, and to which port.
+  function buildMirrorForm(s, ports, pane, close) {
+    const sec = formSection('Copy traffic');
+    pane.appendChild(sec.sec);
+    const src = el('select'); src.multiple = true; src.size = 8;
+    const dst = el('select');
+    for (const o of portOptions(s, ports)) {
+      const a = el('option', '', o.label); a.value = o.value; src.appendChild(a);
+      const b = el('option', '', o.label); b.value = o.value; dst.appendChild(b);
+    }
+    const dir = selectInput([{ label: 'Both ways', value: 'both' }, { label: 'Received', value: 'rx' }, { label: 'Sent', value: 'tx' }], 'both');
+    sec.body.appendChild(field('Copy these ports', src));
+    sec.body.appendChild(field('Traffic', dir));
+    sec.body.appendChild(field('To port', dst));
+    sec.body.appendChild(el('div', 'card-sub', 'Plug a computer running a packet capture into the port the copies go to. It carries only the copies while mirroring is on.'));
+    const { actions, apply, msg } = applyActions('Start mirroring');
+    apply.addEventListener('click', (e) => {
+      const m = (s._ports.data && s._ports.data.mirror) || { destinations: [], sources: [] };
+      const dest = Number(dst.value);
+      const list = Array.from(src.selectedOptions).map((o) => ({ ifIndex: Number(o.value), direction: dir.value }));
+      if (!list.length) { toast('Choose at least one port to copy.'); return; }
+      if (list.some((x) => x.ifIndex === dest)) { toast('A port cannot be copied to itself.'); return; }
+      const done = () => { if (close) close(); };
+      // To a port that already receives copies: add the ports to its session.
+      const existing = m.destinations.find((x) => x.ifIndex === dest);
+      if (existing) {
+        runButtonAction(e.currentTarget, {
+          failLabel: 'Start mirroring',
+          run: async () => {
+            for (const x of list) {
+              const r = await sidePost('/api/ports/mirror/source/add', Object.assign({ target: s.target, session: existing.session }, x));
+              if (!r || !r.ok) return r;
+            }
+            return { ok: true };
+          },
+          ok: (r) => r && r.ok, error: (r) => (r && r.error) || 'unknown error',
+          onApplied: () => markConfigDirty(s), settle: () => panelLoad(s, 'portfeatures'), onDone: done
+        });
+        return;
       }
-    }
+      const used = m.destinations.map((x) => x.session).concat(m.sources.map((x) => x.session));
+      const id = [1, 2, 3, 4].find((n) => used.indexOf(n) < 0);
+      if (!id) { toast('All four mirroring sessions are in use.'); return; }
+      panelWrite('portfeatures', e.currentTarget, s, '/api/ports/mirror/add', { session: id, dest, sources: list }, 'Start mirroring', done);
+    });
+    sec.body.appendChild(actions);
+    sec.body.appendChild(msg);
   }
 
   // =================================================================
