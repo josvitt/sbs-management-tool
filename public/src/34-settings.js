@@ -126,5 +126,30 @@
     return wrap;
   }
 
+  /**
+   * A whole number with Set: the box shows the switch's value, and Set
+   * turns on once it holds a different number within min..max.
+   * apply(n, btn) sends it.
+   */
+  function numberSet(current, min, max, apply, label, unit) {
+    const wrap = el('span', 'set-ctl');
+    const box = el('input');
+    box.type = 'number'; box.min = String(min); box.max = String(max); box.step = '1';
+    box.value = current == null ? '' : String(current);
+    box.className = 'set-num';
+    if (label) box.setAttribute('aria-label', label);
+    const btn = el('button', 'btn head-btn', 'Set');
+    btn.type = 'button';
+    btn.dataset.restLabel = 'Set';
+    btn.disabled = true;
+    const read = () => { const n = Number(box.value); return box.value !== '' && Number.isInteger(n) && n >= min && n <= max ? n : null; };
+    box.addEventListener('input', () => { const n = read(); btn.disabled = n === null || n === current; });
+    btn.addEventListener('click', () => { const n = read(); if (n !== null && n !== current) apply(n, btn); });
+    wrap.appendChild(box);
+    if (unit) wrap.appendChild(el('span', 'set-unit', unit));
+    wrap.appendChild(btn);
+    return wrap;
+  }
+
   /** A phrase with its first letter in capitals ("delivering power" -> "Delivering power"). */
   function sentenceCase(t) { t = String(t == null ? '' : t); return t ? t.charAt(0).toUpperCase() + t.slice(1) : t; }

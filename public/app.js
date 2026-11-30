@@ -5356,11 +5356,16 @@
   }
 
 
+  // The VLANs card (design v3): the VLAN list with "+ New VLAN" in the
+  // header, then Voice VLAN as setting rows, the phones' sources, and in
+  // OUI mode the telephony OUIs.
   function paintVlanPanel(s, body, p) {
     if (!s._ktReconcile) clear(body);
     const h = s.health;
     if (!h || !h.vlans || !h.vlans.length) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No VLANs reported.')); return; }
     const dv = (c, fb) => (c == null ? (fb !== undefined ? fb : '') : (c.display !== undefined && c.display !== null ? c.display : (c.value !== undefined ? c.value : c)));
+    const sub = (title, note, acts) => { if (!s._ktReconcile) body.appendChild(subHead(title, note, acts).node); };
+    if (!s._ktReconcile) setHeadActions(p, s.target ? headBtn('+ New VLAN', () => openVlanCreate(s), 'Make a new VLAN') : null);
 
     // Map the VLAN id -> its SVI interface row (named after the VLAN id in the
     // interface table), for oper status and IPv4.
@@ -5371,25 +5376,21 @@
       if (/^\d+$/.test(nm) && vlanIds.has(nm)) sviByVlan.set(nm, r);
     }
 
-    if (!s._ktReconcile) {
-      const st = el('div', 'section-title', 'VLANs');
-      st.appendChild(el('span', 'st-note', h.vlans.length + ' defined'));
-      body.appendChild(st);
-      if (s.target) body.appendChild(addControl('New VLAN', () => openVlanCreate(s)));
-    }
-
     const anySvi = sviByVlan.size > 0;
     // SVI ifIndex -> IPv4 "addr/mask", from rsIpAddrTable (owner static/dhcp, real IPs).
-    // Read-only here: addresses are set in the IPv4 Addressing panel.
+    // Read-only here: addresses are set in IP and routing.
     const ipByIfIndex = new Map();
     for (const a of ipv4Addresses(s)) {
       const ifx = String(a.ifIndex);
-      if (a.owner === 2) ipByIfIndex.set(ifx, a.real ? (a.ip + ' (DHCP)') : 'DHCP (no lease)');
+      if (a.owner === 2) ipByIfIndex.set(ifx, a.real ? (a.ip + ' (DHCP)') : 'DHCP, no lease');
       else ipByIfIndex.set(ifx, a.pref ? a.ip + '/' + a.pref : a.ip);
     }
     const vlanIp = (vlanIndex) => { const svi = sviByVlan.get(String(vlanIndex)); return svi ? (ipByIfIndex.get(String(svi.index)) || '') : ''; };
+    // "(none)" and "(unnamed)" read as words.
+    const ports = (t) => { t = String(t == null ? '' : t).trim(); return !t || /^\(none\)$/i.test(t) ? 'None' : t; };
+    const nameOf = (t) => { t = String(t == null ? '' : t).trim(); return !t || /^\(unnamed\)$/i.test(t) ? '—' : t; };
 
-    const cols = ['VLAN', 'Name', 'Members', 'Untagged ports', 'Tagged ports']
+    const cols = ['VLAN', 'Name', 'Untagged ports', 'Tagged ports']
       .concat(anySvi ? ['Interface', 'IPv4'] : [])
       .concat(s.target ? [''] : []);
     // VLANs that just changed should flash (one-shot).
@@ -5401,27 +5402,30 @@
     const krows = h.vlans.map((r) => {
       const vid = Number(r.index);
       const svi = sviByVlan.get(String(r.index)) || null;
-      const base = [
-        { v: String(r.index), click: s.target ? { open: () => openVlanEditor(s, { id: vid, name: dv(r.name), svi }) } : undefined },
-        { v: dv(r.name) }, { v: dv(r.memberCount) }, { v: dv(r.untagged) }, { v: dv(r.tagged) }
+      const open = s.target ? () => openVlanEditor(s, { id: vid, name: dv(r.name), svi }) : null;
+      let cells = [
+        { v: String(r.index), click: open ? { open } : undefined },
+        { v: nameOf(dv(r.name)) }, { v: ports(dv(r.untagged)), mono: true }, { v: ports(dv(r.tagged)), mono: true }
       ];
-      const withSvi = anySvi
-        ? base.concat([{ v: (sviByVlan.get(String(r.index)) ? dv(sviByVlan.get(String(r.index)).rlifPresentOperStatus) : '') }, { v: vlanIp(r.index) || '\u2014' }])
-        : base;
-      let cells = withSvi;
+      if (anySvi) {
+        const op = svi ? String(dv(svi.rlifPresentOperStatus) || '') : '';
+        cells = cells.concat([svi ? { pill: /^up/i.test(op) ? 'good' : 'idle', v: /^up/i.test(op) ? 'Up' : 'Down' } : { v: '—' },
+          { v: vlanIp(r.index) || '—', mono: !!vlanIp(r.index) }]);
+      }
       if (s.target) {
-        const delNode = vid !== 1
-          ? actGroup([actBtnConfirm('Delete', (e) => {
-              runButtonAction(e.currentTarget, {
-                failLabel: 'Delete VLAN',
-                run: () => deleteVlan(s, vid).then((res) => ({ ok: res.ok, body: { error: res.error } })),
-                error: (res) => (res && res.body && res.body.error) || 'the switch rejected it',
-                onApplied: () => markConfigDirty(s),
-                settle: () => refreshVlanPanels(s)
-              });
-            }, 'danger', 'Delete VLAN ' + vid)])
-          : el('span', '');
-        cells = withSvi.concat([{ cellNode: delNode, sig: 'del' + (vid === 1 ? '0' : '1') }]);
+        const acts = [actBtn('Change', open, '', 'Name, ports and address of VLAN ' + vid)];
+        if (vid !== 1) {
+          acts.push(actBtnConfirm('Delete', (e) => {
+            runButtonAction(e.currentTarget, {
+              failLabel: 'Delete VLAN',
+              run: () => deleteVlan(s, vid).then((res) => ({ ok: res.ok, body: { error: res.error } })),
+              error: (res) => (res && res.body && res.body.error) || 'the switch rejected it',
+              onApplied: () => markConfigDirty(s),
+              settle: () => refreshVlanPanels(s)
+            });
+          }, 'danger', 'Delete VLAN ' + vid + ': the ports in it lose it'));
+        }
+        cells = cells.concat([{ cellNode: actGroup(acts), sig: 'del' + (vid === 1 ? '0' : '1') }]);
       }
       if (flashVids.has(vid) && cells[0]) cells[0] = Object.assign({}, cells[0], { _flash: true });
       return { key: 'vlan:' + r.index, cells: cells };
@@ -5432,14 +5436,6 @@
     const num = (c) => { const v = c && (c.value !== undefined ? c.value : c.display); const n = parseInt(v, 10); return Number.isFinite(n) ? n : null; };
     const sc = h.scalars || {};
     const scn = (name) => num(sc[name]);
-    // A section title helper local to the voice sections (the VLAN table above
-    // builds its own title inline; these match that style via section-title).
-    const vsection = (title, note) => {
-      if (s._ktReconcile) return;
-      const stt = el('div', 'section-title', title);
-      if (note) stt.appendChild(el('span', 'st-note', note));
-      body.appendChild(stt);
-    };
     const VOICE = {
       adminState: '1.3.6.1.4.1.9.6.1.101.48.54.6',
       adminVid:   '1.3.6.1.4.1.9.6.1.101.48.54.8',
@@ -5452,175 +5448,99 @@
       ouiDescr:   '1.3.6.1.4.1.9.6.1.101.48.54.12.4.1.2',
       portEnable: '1.3.6.1.4.1.9.6.1.101.48.54.12.5.1.1'   // per-port Enable (for the OUI->auto guard)
     };
-    const VOICE_MODE = { 0: 'Disabled', 1: 'Auto (dynamic)', 2: 'Auto (triggered)', 3: 'OUI-based' };
-    const UC_TYPE = { 0: 'Default', 1: 'Static', 2: 'UC' };
+    const VOICE_MODE = { 0: 'Off', 1: 'Automatic', 2: 'Automatic, when a phone asks', 3: 'By phone maker (OUI)' };
+    const UC_TYPE = { 0: 'Default', 1: 'Set here', 2: 'From a phone system' };
     const voiceRefresh = () => refreshVlanPanels(s, { voiceOnly: true });
+    const okRes = (res) => res && res.ok && !(res.body && res.body.error);
+    const voiceWrite = (btn, failLabel, run) => runButtonAction(btn, {
+      failLabel, run, ok: okRes,
+      error: (res) => (res && res.body && res.body.error) || 'the switch rejected it',
+      onApplied: () => markConfigDirty(s), settle: () => voiceRefresh()
+    });
+    // Changing the mode: leaving OUI for an automatic mode needs no port still
+    // set for the voice VLAN, and two active modes swap through Off.
+    const setVoiceMode = (mode, btn) => voiceWrite(btn, 'Change the voice VLAN mode', async () => {
+      const curMode = scn('vlanVoiceAdminState');
+      if (curMode === 3 && (mode === 1 || mode === 2)) {
+        const walk = await apiPost('/api/snmp/walk', { target: s.target, oid: VOICE.portEnable, mode: 'getbulk' }).catch(() => null);
+        const rows = (walk && walk.body && walk.body.results) || [];
+        const enabled = rows.filter((r) => { const v = r.value && (r.value.value !== undefined ? r.value.value : r.value); return parseInt(v, 10) === 1; }).length;
+        if (enabled > 0) return { ok: false, body: { error: 'take ' + enabled + ' port(s) off the voice VLAN first (each port’s VLANs tab), then change the mode' } };
+      }
+      if (curMode !== 0 && mode !== 0) {
+        const r0 = await snmpSetResult(s, { oid: VOICE.adminState + '.0', type: 'Integer', value: 0 });
+        if (!okRes(r0)) return r0;
+      }
+      return snmpSetResult(s, { oid: VOICE.adminState + '.0', type: 'Integer', value: mode });
+    });
+    const setScalar = (oid, label) => (n, btn) => voiceWrite(btn, label, () => snmpSetResult(s, { oid: oid + '.0', type: 'Integer', value: n }));
 
-    // ---- Voice VLAN status (scalar, refreshed in place) ----
-    if (!s._ktReconcile) {
-      vsection('Voice VLAN');
-      p._voiceStatus = el('div', 'card-sub'); body.appendChild(p._voiceStatus);
-      if (s.target) { p._voiceControls = el('div', 'tbl-add'); body.appendChild(p._voiceControls); }
-    }
-    if (p._voiceStatus) {
-      clear(p._voiceStatus);
-      const adm = scn('vlanVoiceAdminState'), op = scn('vlanVoiceOperState');
-      const vid = scn('vlanVoiceAdminVid'), opvid = scn('vlanVoiceOperVid');
-      const cos = scn('vlanVoiceAutoOperVpt'), dscp = scn('vlanVoiceAutoOperDscp');
-      p._voiceStatus.appendChild(el('span', 'pill ' + (adm && adm !== 0 ? 'good' : 'idle'),
-        'Admin: ' + (VOICE_MODE[adm] || 'unknown')));
-      const bits = [];
-      bits.push('Oper: ' + (VOICE_MODE[op] || 'unknown'));
-      if (vid != null) bits.push('VLAN ' + vid + (opvid != null && opvid !== vid ? ' (oper ' + opvid + ')' : ''));
-      if (cos != null) bits.push('CoS ' + cos);
-      if (dscp != null) bits.push('DSCP ' + dscp);
-      p._voiceStatus.appendChild(document.createTextNode('  \u00b7  ' + bits.join('  \u00b7  ')));
-    }
-    if (p._voiceControls) {
-      clear(p._voiceControls);
-      const adm = scn('vlanVoiceAdminState');
-      const modeSel = el('select', 'sw-mini-select');
-      for (const v of [0, 1, 2, 3]) { const o = el('option', '', VOICE_MODE[v]); o.value = String(v); if (v === adm) o.selected = true; modeSel.appendChild(o); }
-      // Voice VLAN ID + CoS + DSCP editors (compact).
-      const vidIn = el('input'); vidIn.type = 'number'; vidIn.min = '1'; vidIn.max = '4094'; vidIn.style.width = '70px';
-      vidIn.value = String(scn('vlanVoiceAdminVid') || '');
-      const cosIn = el('input'); cosIn.type = 'number'; cosIn.min = '0'; cosIn.max = '7'; cosIn.style.width = '52px';
-      cosIn.value = String(scn('vlanVoiceAutoAdminVpt') || '0');
-      const dscpIn = el('input'); dscpIn.type = 'number'; dscpIn.min = '0'; dscpIn.max = '63'; dscpIn.style.width = '58px';
-      dscpIn.value = String(scn('vlanVoiceAutoAdminDscp') || '0');
-      const applyCfg = el('button', 'btn btn-small', 'Apply'); applyCfg.type = 'button'; applyCfg.style.marginLeft = '6px';
-      applyCfg.addEventListener('click', (e) => {
-        const curMode = scn('vlanVoiceAdminState');
-        const mode = parseInt(modeSel.value, 10);
-        const vid = parseInt(vidIn.value, 10), cos = parseInt(cosIn.value, 10), dscp = parseInt(dscpIn.value, 10);
-        // Non-mode settings (VLAN/CoS/DSCP) that changed.
-        const cfgVbs = [];
-        if (Number.isFinite(vid) && vid >= 1 && vid <= 4094 && vid !== scn('vlanVoiceAdminVid')) cfgVbs.push({ oid: VOICE.adminVid + '.0', type: 'Integer', value: vid });
-        if (Number.isFinite(cos) && cos >= 0 && cos <= 7 && cos !== scn('vlanVoiceAutoAdminVpt')) cfgVbs.push({ oid: VOICE.autoVpt + '.0', type: 'Integer', value: cos });
-        if (Number.isFinite(dscp) && dscp >= 0 && dscp <= 63 && dscp !== scn('vlanVoiceAutoAdminDscp')) cfgVbs.push({ oid: VOICE.autoDscp + '.0', type: 'Integer', value: dscp });
-        const modeChanged = Number.isFinite(mode) && mode !== curMode;
-        if (!modeChanged && !cfgVbs.length) return;
-        runButtonAction(e.currentTarget, {
-          failLabel: 'Apply Voice VLAN settings',
-          run: async () => {
-            if (modeChanged) {
-              // Leaving OUI-based for an auto mode requires no ports still be
-              // candidates in the Voice VLAN - remove them first. Auto modes are
-              // 1 (auto-enabled) and 2 (auto-triggered); OUI is 3.
-              if (curMode === 3 && (mode === 1 || mode === 2)) {
-                const walk = await apiPost('/api/snmp/walk', { target: s.target, oid: VOICE.portEnable, mode: 'getbulk' }).catch(() => null);
-                const rows = (walk && walk.body && walk.body.results) || [];
-                const enabled = rows.filter((r) => { const v = r.value && (r.value.value !== undefined ? r.value.value : r.value); return parseInt(v, 10) === 1; }).length;
-                if (enabled > 0) return { ok: false, body: { error: 'Remove all ' + enabled + ' port(s) from the Voice VLAN before switching to an auto mode (set each port\u2019s Voice VLAN to Disabled first).' } };
-              }
-              // A direct swap between two active modes isn't accepted; the switch
-              // requires passing through Disabled. Set Disabled first, then target.
-              if (curMode !== 0 && mode !== 0) {
-                const r0 = await snmpSetResult(s, { oid: VOICE.adminState + '.0', type: 'Integer', value: 0 });
-                if (!(r0 && r0.ok) || (r0.body && r0.body.error)) return r0;
-              }
-              const rm = await snmpSetResult(s, { oid: VOICE.adminState + '.0', type: 'Integer', value: mode });
-              if (!(rm && rm.ok) || (rm.body && rm.body.error)) return rm;
-            }
-            if (cfgVbs.length) return snmpSetResult(s, cfgVbs);
-            return { ok: true, body: {} };
-          },
-          ok: (res) => res && res.ok && !(res.body && res.body.error),
-          error: (res) => (res && res.body && res.body.error) || 'the switch rejected it',
-          onApplied: () => markConfigDirty(s), settle: () => voiceRefresh()
-        });
-      });
-      p._voiceControls.appendChild(el('span', 'sw-mini-label', 'Mode')); p._voiceControls.appendChild(modeSel);
-      p._voiceControls.appendChild(el('span', 'sw-mini-label', 'VLAN')); p._voiceControls.appendChild(vidIn);
-      p._voiceControls.appendChild(el('span', 'sw-mini-label', 'CoS')); p._voiceControls.appendChild(cosIn);
-      p._voiceControls.appendChild(el('span', 'sw-mini-label', 'DSCP')); p._voiceControls.appendChild(dscpIn);
-      p._voiceControls.appendChild(applyCfg);
-    }
+    const adm = scn('vlanVoiceAdminState'), op = scn('vlanVoiceOperState');
+    const vid = scn('vlanVoiceAdminVid'), opvid = scn('vlanVoiceOperVid');
+    const ocos = scn('vlanVoiceAutoOperVpt'), odscp = scn('vlanVoiceAutoOperDscp');
+    const running = op == null ? '' : 'running: ' + (VOICE_MODE[op] || 'unknown').toLowerCase() +
+      (opvid != null ? ', VLAN ' + opvid : '') + (ocos != null ? ', CoS ' + ocos : '') + (odscp != null ? ', DSCP ' + odscp : '');
+    if (!s._ktReconcile) { const sh = subHead('Voice VLAN', ''); body.appendChild(sh.node); p._voiceNote = sh.note; }
+    if (p._voiceNote) p._voiceNote.textContent = running;
+    const vRows = [
+      settingRow('mode', 'Mode', 'How phones find the voice VLAN: told by the switch (automatic) or known by their maker (OUI).',
+        s.target ? { cellNode: selectSet([0, 1, 2, 3].map((v) => ({ label: VOICE_MODE[v], value: String(v) })), adm == null ? '' : String(adm),
+          (v, btn) => setVoiceMode(Number(v), btn), 'Voice VLAN mode'), sig: 'vm:' + adm } : { v: VOICE_MODE[adm] || 'Not reported' }),
+      settingRow('vid', 'VLAN', 'The VLAN phones put their calls on.',
+        s.target ? { cellNode: numberSet(vid, 1, 4094, setScalar(VOICE.adminVid, 'Set the voice VLAN'), 'Voice VLAN'), sig: 'vv:' + vid } : { v: vid == null ? 'Not reported' : String(vid) }),
+      settingRow('cos', 'CoS', 'The 802.1p priority, 0 to 7, the switch tells phones to mark calls with.',
+        s.target ? { cellNode: numberSet(scn('vlanVoiceAutoAdminVpt'), 0, 7, setScalar(VOICE.autoVpt, 'Set the voice CoS'), 'Voice CoS'), sig: 'vc:' + scn('vlanVoiceAutoAdminVpt') } : { v: String(scn('vlanVoiceAutoAdminVpt')) }),
+      settingRow('dscp', 'DSCP', 'The IP priority, 0 to 63, for the same calls.',
+        s.target ? { cellNode: numberSet(scn('vlanVoiceAutoAdminDscp'), 0, 63, setScalar(VOICE.autoDscp, 'Set the voice DSCP'), 'Voice DSCP'), sig: 'vd:' + scn('vlanVoiceAutoAdminDscp') } : { v: String(scn('vlanVoiceAutoAdminDscp')) })
+    ];
+    mountSettings(body, s, p, 'voice:set', vRows);
 
-    // ---- Voice VLAN local source table (read-only) ----
+    // ---- where the voice VLAN settings come from (read-only) ----
     const locals = (h.voiceLocalSrc || []);
     if (locals.length) {
-      vsection('Voice VLAN local source', locals.length + ' entries');
-      const lrows = locals.map((r) => {
-        return { key: 'vsrc:' + r.index, cells: [
-          { v: UC_TYPE[num(r.vlanVoiceUcDeviceType)] || dv(r.vlanVoiceUcDeviceType) },
-          { v: dv(r.vlanVoiceUcDeviceMacAddress) || 'N/A' },
-          { v: dv(r.vlanVoiceUcDeviceInterface) || 'N/A' },
-          { v: dv(r.vlanVoiceUcDeviceVid) },
-          { v: dv(r.vlanVoiceUcDeviceVpt) },
-          { v: dv(r.vlanVoiceUcDeviceDscp) },
-          { v: num(r.vlanVoiceUcDeviceIsBest) === 1 ? 'Yes' : 'No' } ] };
-      });
-      mountInto(body, s, p, 'voiceLocalSrc', ['Type', 'Source MAC', 'Interface', 'VLAN', 'CoS', 'DSCP', 'Best'], lrows);
+      sub('Where the settings come from', 'the one marked In use is what phones are told');
+      const lrows = locals.map((r) => ({ key: 'vsrc:' + r.index, cells: [
+        { v: UC_TYPE[num(r.vlanVoiceUcDeviceType)] || sentenceCase(dv(r.vlanVoiceUcDeviceType)) },
+        { v: dv(r.vlanVoiceUcDeviceVid) }, { v: dv(r.vlanVoiceUcDeviceVpt) }, { v: dv(r.vlanVoiceUcDeviceDscp) },
+        { v: /^[0:]*$/.test(String(dv(r.vlanVoiceUcDeviceMacAddress) || '')) ? '—' : dv(r.vlanVoiceUcDeviceMacAddress), mono: true },
+        num(r.vlanVoiceUcDeviceIsBest) === 1 ? { pill: 'good', v: 'In use' } : { v: '' } ] }));
+      mountInto(body, s, p, 'voiceLocalSrc', ['Source', 'VLAN', 'CoS', 'DSCP', 'From device', ''], lrows);
     }
 
-    // ---- Telephony OUI table + settings: only in OUI mode (adminState=3) ----
-    // The OUI sections are structural scaffold, so a mode change that crosses the
-    // OUI boundary must rebuild them. On a reconcile the scaffold isn't re-run, so
-    // if visibility changed since the last full paint, request a full repaint.
-    const ouiMode = (scn('vlanVoiceAdminState') === 3);
-    if (s._ktReconcile && p._voiceOuiShown !== ouiMode) { repaintPanel(s, 'vlans'); return; }
+    // ---- Telephony OUIs: only in OUI mode (adminState=3) ----
+    // The OUI sections are structural, so a mode change that crosses the
+    // OUI boundary rebuilds the card.
+    const ouiMode = (adm === 3);
+    if (s._ktReconcile && p._voiceOuiShown !== ouiMode) { s._ktStructural = true; return; }
     p._voiceOuiShown = ouiMode;
-    if (!ouiMode) { p._voiceOuiCfg = null; }
-    if (ouiMode) {
-    // ---- Telephony OUI table (editable) ----
+    if (!ouiMode) return;
     const ouis = (h.voiceOUI || []);
-    vsection('Telephony OUI', ouis.length ? ouis.length + ' entries' : '');
-    if (!s._ktReconcile && s.target) body.appendChild(addControl('Add OUI', () => openVoiceOuiForm(s)));
+    sub('Phone makers (OUI)', 'a device whose address starts with one of these goes on the voice VLAN',
+      s.target ? headBtn('+ Add OUI', () => openVoiceOuiForm(s)) : null);
     if (ouis.length) {
       const orows = ouis.map((r) => {
         // Index is the 3-byte OUI prefix (OctetString). Decode to AA-BB-CC.
         const prefix = ouiIndexToStr(r.index);
-        const descr = dv(r.vlanVoiceOUIBasedDescription);
-        const cells = [{ v: prefix }, { v: descr }];
+        const cells = [{ v: prefix, mono: true }, { v: dv(r.vlanVoiceOUIBasedDescription) }];
         if (s.target && r.index) {
-          const del = actGroup([actBtnConfirm('Delete', (e) => {
-            runButtonAction(e.currentTarget, {
-              failLabel: 'Delete OUI',
-              run: () => rowStatusDelete(s, VOICE.ouiRowStatus + '.' + r.index),
-              ok: (res) => res && res.ok && !(res.body && res.body.error),
-              onApplied: () => markConfigDirty(s), settle: () => voiceRefresh()
-            });
-          }, 'danger', 'Delete OUI ' + prefix)]);
-          cells.push({ cellNode: del, sig: 'del' });
+          cells.push({ cellNode: actGroup([actBtnConfirm('Delete', (e) => voiceWrite(e.currentTarget, 'Delete OUI',
+            () => rowStatusDelete(s, VOICE.ouiRowStatus + '.' + r.index)), 'danger', 'Delete OUI ' + prefix)]), sig: 'del' });
         }
         return { key: 'oui:' + (r.index || prefix), cells: cells };
       });
-      mountInto(body, s, p, 'voiceOUI', ['OUI prefix', 'Description'].concat(s.target ? [''] : []), orows);
-    } else if (!s._ktReconcile) { body.appendChild(el('div', 'card-sub', 'No OUI entries.')); }
-
-    // ---- OUI settings (scalars, refreshed in place) ----
-    if (!s._ktReconcile && s.target) {
-      vsection('OUI settings');
-      p._voiceOuiCfg = el('div', 'tbl-add'); body.appendChild(p._voiceOuiCfg);
+      mountInto(body, s, p, 'voiceOUI', ['OUI', 'Description'].concat(s.target ? [''] : []), orows);
+    } else if (!s._ktReconcile) { body.appendChild(el('div', 'card-sub', 'No phone maker is listed.')); }
+    if (s.target) {
+      const remark = scn('vlanVoiceOUIBasedAdminRemark');
+      mountSettings(body, s, p, 'voice:oui', [
+        settingRow('ouicos', 'CoS for these phones', 'The 802.1p priority, 0 to 7, their calls get.',
+          { cellNode: numberSet(scn('vlanVoiceOUIBasedAdminPriority'), 0, 7, setScalar(VOICE.ouiPriority, 'Set the OUI CoS'), 'OUI CoS'), sig: 'oc:' + scn('vlanVoiceOUIBasedAdminPriority') }),
+        settingRow('ouiremark', 'Rewrite their CoS', 'Replace whatever priority the phone marks with the one above.',
+          toggleCell(remark === 1, (btn) => voiceWrite(btn, 'Rewrite CoS', () => snmpSetResult(s, { oid: VOICE.ouiRemark + '.0', type: 'Integer', value: remark === 1 ? 2 : 1 })), { label: 'Rewrite CoS' })),
+        settingRow('ouiage', 'Forget a phone after', 'Minutes without traffic before a port leaves the voice VLAN.',
+          { cellNode: numberSet(scn('vlanVoiceOUIBasedAgingTimeout'), 1, 43200, setScalar(VOICE.ouiAging, 'Set the aging time'), 'Aging, minutes', 'min'), sig: 'oa:' + scn('vlanVoiceOUIBasedAgingTimeout') })
+      ]);
     }
-    if (p._voiceOuiCfg) {
-      clear(p._voiceOuiCfg);
-      const cos = scn('vlanVoiceOUIBasedAdminPriority'), remark = scn('vlanVoiceOUIBasedAdminRemark'), aging = scn('vlanVoiceOUIBasedAgingTimeout');
-      const cosIn = el('input'); cosIn.type = 'number'; cosIn.min = '0'; cosIn.max = '7'; cosIn.style.width = '52px'; cosIn.value = String(cos != null ? cos : 0);
-      const remarkChk = el('input'); remarkChk.type = 'checkbox'; remarkChk.checked = (remark === 1);
-      const agingIn = el('input'); agingIn.type = 'number'; agingIn.min = '1'; agingIn.max = '43200'; agingIn.style.width = '72px'; agingIn.value = String(aging != null ? aging : 1);
-      const apply = el('button', 'btn btn-small', 'Apply'); apply.type = 'button'; apply.style.marginLeft = '6px';
-      apply.addEventListener('click', (e) => {
-        const nc = parseInt(cosIn.value, 10), na = parseInt(agingIn.value, 10), nr = remarkChk.checked ? 1 : 2;
-        const vbs = [];
-        if (Number.isFinite(nc) && nc >= 0 && nc <= 7 && nc !== cos) vbs.push({ oid: VOICE.ouiPriority + '.0', type: 'Integer', value: nc });
-        if (nr !== (remark === 1 ? 1 : 2)) vbs.push({ oid: VOICE.ouiRemark + '.0', type: 'Integer', value: nr });
-        if (Number.isFinite(na) && na >= 1 && na <= 43200 && na !== aging) vbs.push({ oid: VOICE.ouiAging + '.0', type: 'Integer', value: na });
-        if (!vbs.length) return;
-        runButtonAction(e.currentTarget, {
-          failLabel: 'Apply OUI settings',
-          run: () => snmpSetResult(s, vbs),
-          ok: (res) => res && res.ok && !(res.body && res.body.error),
-          onApplied: () => markConfigDirty(s), settle: () => voiceRefresh()
-        });
-      });
-      p._voiceOuiCfg.appendChild(el('span', 'sw-mini-label', 'CoS/802.1p')); p._voiceOuiCfg.appendChild(cosIn);
-      const rl = el('label', 'sw-mini-label', 'Remark CoS'); rl.style.marginLeft = '8px'; rl.appendChild(remarkChk); p._voiceOuiCfg.appendChild(rl);
-      p._voiceOuiCfg.appendChild(el('span', 'sw-mini-label', 'Aging (min)')); p._voiceOuiCfg.appendChild(agingIn);
-      p._voiceOuiCfg.appendChild(apply);
-    }
-    } // end if (ouiMode)
   }
 
   // =================================================================
@@ -15630,11 +15550,11 @@
     const sec = formSection('This port');
     sec.body.appendChild(el('div', 'card-sub', 'Role ' + (STP_ROLE_WORDS[r.role] || r.role || 'not reported') +
       ', cost in use ' + (r.cost == null ? 'not reported' : r.cost) + (r.operEdge ? ', running as an edge port' : '') + '.'));
-    const on = selectInput([{ label: 'on', value: '1' }, { label: 'off', value: '0' }], r.enabled === false ? '0' : '1');
+    const on = selectInput([{ label: 'On', value: '1' }, { label: 'Off', value: '0' }], r.enabled === false ? '0' : '1');
     const pri = selectInput(portPriorityOptions(), String(r.priority == null ? 128 : r.priority));
     const cost = textInput(r.adminCost == null ? '0' : String(r.adminCost), '0'); cost.size = 10;
-    const edge = selectInput([{ label: 'on', value: 'on' }, { label: 'automatic', value: 'auto' }, { label: 'off', value: 'off' }], edgeWord(r));
-    const guard = selectInput([{ label: 'on', value: '1' }, { label: 'off', value: '0' }], r.bpduGuard ? '1' : '0');
+    const edge = selectInput([{ label: 'On', value: 'on' }, { label: 'Automatic', value: 'auto' }, { label: 'Off', value: 'off' }], edgeWord(r));
+    const guard = selectInput([{ label: 'On', value: '1' }, { label: 'Off', value: '0' }], r.bpduGuard ? '1' : '0');
     sec.body.appendChild(field('Spanning tree', on));
     sec.body.appendChild(field('Port priority', pri));
     sec.body.appendChild(field('Cost (0 = automatic)', cost));
@@ -15683,58 +15603,53 @@
     if (shape === 'wait') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Waiting for data…')); return; }
     if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', 'Could not read the spanning tree settings: ' + d.error)); return; }
 
-    // ---- switch-wide ----
-    if (!s._ktReconcile) body.appendChild(el('div', 'section-title', 'Switch-wide'));
-    const onBtn = d.enabled == null ? { v: '' } : {
-      cellNode: actGroup([d.enabled
-        ? actBtnConfirm('Turn off', (e) => panelWrite('stpsettings', e.currentTarget, s, '/api/stp/enabled', { on: false }, 'Turn off spanning tree'), 'danger')
-        : actBtn('Turn on', (e) => panelWrite('stpsettings', e.currentTarget, s, '/api/stp/enabled', { on: true }, 'Turn on spanning tree'))]),
-      sig: d.enabled ? 'off' : 'on'
-    };
-    mountInto(body, s, p, 'stp:global', ['Setting', 'Now', ''], [
-      { key: 'g:on', cells: [{ v: 'Spanning tree' }, { pill: d.enabled ? 'good' : 'warn', v: onOffWord(d.enabled) }, onBtn] },
-      { key: 'g:mode', cells: [{ v: 'Mode' }, { v: STP_MODE_WORDS[d.mode] || d.mode || 'not reported' }, { v: '' }] },
-      { key: 'g:pri', cells: [{ v: per === 'none' ? 'Bridge priority' : 'Bridge priority (common)' }, { v: d.priority == null ? '' : String(d.priority) }, { v: '' }] }
-    ]);
-    if (!s._ktReconcile) {
-      const row = el('div', 'maint-row');
-      p._stpMode = selectInput(Object.keys(STP_MODE_WORDS).map((k) => ({ label: STP_MODE_WORDS[k], value: k })), d.mode || 'rstp');
-      const setMode = el('button', 'btn', 'Set mode'); setMode.type = 'button';
-      withConfirm(setMode, (e) => panelWrite('stpsettings', e.currentTarget, s, '/api/stp/mode', { mode: p._stpMode.value }, 'Set mode'),
-        { label: 'Set mode', danger: true });
-      row.appendChild(field('Mode', p._stpMode));
-      row.appendChild(setMode);
-      p._stpPri = selectInput(bridgePriorityOptions(), String(d.priority == null ? 32768 : d.priority));
-      const setPri = el('button', 'btn', 'Set priority'); setPri.type = 'button';
-      setPri.addEventListener('click', (e) => panelWrite('stpsettings', e.currentTarget, s, '/api/stp/priority', { priority: Number(p._stpPri.value) }, 'Set priority'));
-      row.appendChild(field('Bridge priority', p._stpPri));
-      row.appendChild(setPri);
-      body.appendChild(row);
-      body.appendChild(el('div', 'card-sub', 'The lowest priority becomes the root bridge. Changing the mode makes every switch ' +
-        'rebuild its tree, which stops traffic for a few seconds.'));
+    // ---- switch-wide (design v3: setting rows) ----
+    const sub = (title, note, acts) => { if (!s._ktReconcile) body.appendChild(subHead(title, note, acts).node); };
+    const modeOpts = Object.keys(STP_MODE_WORDS).map((k) => ({ label: STP_MODE_WORDS[k], value: k }));
+    const modeCtl = selectSet(modeOpts, d.mode || '', (v, btn) => panelWrite('stpsettings', btn, s, '/api/stp/mode', { mode: v }, 'Change the mode'), 'Spanning tree mode');
+    // A new mode rebuilds every switch's tree: Set asks twice.
+    const modeBtn = modeCtl.querySelector('button');
+    if (modeBtn) {
+      const fresh = modeBtn.cloneNode(true);
+      modeBtn.replaceWith(fresh);
+      const sel = modeCtl.querySelector('select');
+      sel.addEventListener('change', () => { fresh.disabled = sel.value === String(d.mode || ''); });
+      withConfirm(fresh, (e) => panelWrite('stpsettings', e.currentTarget, s, '/api/stp/mode', { mode: sel.value }, 'Change the mode'),
+        { danger: true, confirmText: 'Tap again: traffic stops for a few seconds', label: 'Change the mode' });
     }
+    mountSettings(body, s, p, 'stp:global', [
+      settingRow('on', 'Spanning tree', 'Stops loops when two cables join the same switches. Leave it on unless you know there is no loop.',
+        d.enabled == null ? { v: 'Not reported' } : toggleCell(d.enabled, (btn) => panelWrite('stpsettings', btn, s, '/api/stp/enabled', { on: !d.enabled },
+          (d.enabled ? 'Turn off' : 'Turn on') + ' spanning tree'), { danger: true, label: 'Spanning tree' })),
+      settingRow('mode', 'Mode', 'Changing it makes every switch rebuild its tree, which stops traffic for a few seconds.',
+        { cellNode: modeCtl, sig: 'm:' + d.mode }),
+      settingRow('pri', per === 'none' ? 'Bridge priority' : 'Bridge priority (every ' + (per === 'vlan' ? 'VLAN' : 'instance') + ')',
+        'The switch with the lowest priority becomes the root bridge. 32768 is the default.',
+        { cellNode: selectSet(bridgePriorityOptions(), String(d.priority == null ? '' : d.priority),
+          (v, btn) => panelWrite('stpsettings', btn, s, '/api/stp/priority', { priority: Number(v) }, 'Set the priority'), 'Bridge priority'), sig: 'p:' + d.priority })
+    ]);
 
     // ---- per VLAN or per instance ----
     // Not written: a C1300 answers NotWritable to every form of the PVST
     // tables (switch-stp.js, setBridgePriority). Their running values are on
     // the Spanning tree panel.
     if (per !== 'none' && !s._ktReconcile) {
-      body.appendChild(el('div', 'card-sub', 'Under ' + (STP_MODE_WORDS[d.mode] || d.mode) + ' each ' + (per === 'vlan' ? 'VLAN' : 'instance') +
+      body.appendChild(el('div', 'card-sub set-foot', 'Under ' + (STP_MODE_WORDS[d.mode] || d.mode) + ' each ' + (per === 'vlan' ? 'VLAN' : 'instance') +
         ' can have its own bridge priority. The switch does not take that over SNMP, so set it on the switch\'s own web page; ' +
         'the Spanning tree panel shows what each one is running with.'));
     }
 
     // ---- per port ----
-    if (!s._ktReconcile) body.appendChild(el('div', 'section-title', 'Ports'));
+    sub('Ports', 'PortFast, BPDU guard and on or off for many ports at once are in Ports > Every port');
     const ports = d.ports || [];
     mountInto(body, s, p, 'stp:ports', ['Port', 'Spanning tree', 'Priority', 'Cost', 'PortFast', 'BPDU guard', ''], ports.map((r) => {
       const name = r.ifIndex == null ? 'port ' + r.port : portNameOf(s, r.ifIndex);
       return {
         key: 'p:' + r.port,
-        cells: [{ v: name }, { v: onOffWord(r.enabled) }, { v: r.priority == null ? '' : String(r.priority) },
-          { v: r.adminCost ? String(r.adminCost) : (r.cost == null ? 'automatic' : 'automatic: ' + r.cost) },
-          { pill: r.edge || r.autoEdge ? 'good' : true, v: edgeWord(r) },
-          { pill: r.bpduGuard ? 'good' : true, v: onOffWord(r.bpduGuard) },
+        cells: [{ v: name, mono: true }, onOffCell(r.enabled), { v: r.priority == null ? '\u2014' : String(r.priority), mono: true },
+          { v: r.adminCost ? String(r.adminCost) : (r.cost == null ? 'Automatic' : r.cost + ' (auto)'), mono: true },
+          { v: r.edge ? 'On' : (r.autoEdge ? 'Automatic' : 'Off') },
+          onOffCell(r.bpduGuard),
           r.ifIndex == null ? { v: '' } : { cellNode: actGroup([actBtn('Change', () => openTabbedPopout(s, name + ' · spanning tree', [stpPortTab(s, r.ifIndex)], []))]), sig: 'chg' }]
       };
     }));
@@ -16307,10 +16222,10 @@
   //
   // s._qosSet = { data, fetchedAt, loading, liveAt, collected }
 
-  const QOS_MODE_WORDS = { disable: 'off', basic: 'basic', advanced: 'advanced' };
+  const QOS_MODE_WORDS = { disable: 'Off', basic: 'Basic', advanced: 'Advanced' };
   const QOS_TRUST_WORDS = { cos: 'CoS (802.1p)', dscp: 'DSCP', 'cos-dscp': 'CoS and DSCP' };
   const qosRate = (n) => (n ? n.toLocaleString() + ' kb/s' : 'off');
-  const QUEUE_OPTS = [1, 2, 3, 4, 5, 6, 7, 8].map((q) => ({ label: 'queue ' + q, value: String(q) }));
+  const QUEUE_OPTS = [1, 2, 3, 4, 5, 6, 7, 8].map((q) => ({ label: 'Queue ' + q, value: String(q) }));
 
   function qosNumOk(input, what, allowEmpty) {
     const t = input.value.trim();
@@ -16411,61 +16326,46 @@
     if (shape === 'wait') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Waiting for data…')); return; }
     if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', 'Could not read the QoS settings: ' + d.error)); return; }
 
-    // ---- mode and trust ----
-    if (!s._ktReconcile) {
-      body.appendChild(el('div', 'section-title', 'QoS mode'));
-      const sched = (d.scheduling || [])[0];
-      const allEf = sched && sched.queues.every((q) => q.type === 'ef');
-      body.appendChild(el('div', 'card-sub', 'Each frame goes to one of 8 egress queues by its CoS or DSCP value. ' +
-        (allEf ? 'The queues are served by strict priority: queue 8 first.' : 'Some queues share the line by weight.')));
-      if (d.mode == null) {
-        body.appendChild(el('div', 'card-sub', 'The switch did not report its QoS mode.'));
-      } else {
-        const row = el('div', 'maint-row');
-        const mode = selectInput(Object.keys(QOS_MODE_WORDS).map((k) => ({ label: QOS_MODE_WORDS[k], value: k })), d.mode);
-        const nowTrust = d.mode === 'advanced' ? d.advancedTrust : d.basicTrust;
-        const trust = selectInput(Object.keys(QOS_TRUST_WORDS).map((k) => ({ label: QOS_TRUST_WORDS[k], value: k })), nowTrust || 'cos');
-        const go = el('button', 'btn', 'Apply'); go.type = 'button';
-        go.addEventListener('click', (e) => {
-          const steps = [];
-          if (mode.value !== d.mode) steps.push(['/api/qos/mode', { mode: mode.value }]);
-          // The trust belongs to the mode, so it is written after the mode changes.
-          const trustNow = mode.value === 'advanced' ? d.advancedTrust : d.basicTrust;
-          if (mode.value !== 'disable' && trust.value !== trustNow) steps.push(['/api/qos/trust', { trust: trust.value }]);
-          if (!steps.length) { toast('Nothing changed.', 'ok'); return; }
-          panelWriteAll('qos', e.currentTarget, s, steps, 'Apply');
-        });
-        row.appendChild(field('Mode', mode));
-        row.appendChild(field('Trust', trust));
-        row.appendChild(go);
-        body.appendChild(row);
-        body.appendChild(el('div', 'card-sub', 'Off sends everything to one queue. Basic sorts by the trusted value. ' +
-          'Advanced also uses policy maps, which this app does not change.'));
-      }
+    // ---- mode and trust (design v3: setting rows) ----
+    const sub = (title, note, acts) => { if (!s._ktReconcile) body.appendChild(subHead(title, note, acts).node); };
+    const sched = (d.scheduling || [])[0];
+    const allEf = sched && sched.queues.every((q) => q.type === 'ef');
+    const nowTrust = d.mode === 'advanced' ? d.advancedTrust : d.basicTrust;
+    if (d.mode == null) {
+      if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch did not report its QoS mode.'));
+    } else {
+      mountSettings(body, s, p, 'qos:global', [
+        settingRow('mode', 'Mode', 'Off sends everything to one queue. Basic sorts each frame by the value it trusts. Advanced also uses policy maps, which this app does not change.',
+          { cellNode: selectSet(Object.keys(QOS_MODE_WORDS).map((k) => ({ label: QOS_MODE_WORDS[k], value: k })), d.mode,
+            (v, btn) => panelWrite('qos', btn, s, '/api/qos/mode', { mode: v }, 'Change the QoS mode'), 'QoS mode'), sig: 'm:' + d.mode }),
+        settingRow('trust', 'Trust', 'Which mark in a frame picks its queue: its 802.1p priority (CoS) or its IP priority (DSCP).',
+          d.mode === 'disable' ? { v: 'Not used while QoS is off' }
+            : { cellNode: selectSet(Object.keys(QOS_TRUST_WORDS).map((k) => ({ label: QOS_TRUST_WORDS[k], value: k })), nowTrust || '',
+              (v, btn) => panelWrite('qos', btn, s, '/api/qos/trust', { trust: v }, 'Change the trust'), 'QoS trust'), sig: 't:' + d.mode + nowTrust }),
+        settingRow('queues', 'Queues', 'Each frame goes to one of 8 queues on the way out.',
+          { v: sched ? (allEf ? 'Strict priority: queue 8 first' : 'Some queues share the line by weight') : 'Not reported' })
+      ]);
     }
 
     // ---- ports ----
-    if (!s._ktReconcile) body.appendChild(el('div', 'section-title', 'Ports'));
+    sub('Ports', 'trust and rate limits for many ports at once are in Ports > Every port');
     const ports = d.ports || [];
     mountInto(body, s, p, 'qos:ports', ['Port', 'Trust', 'Rate limit in', 'Shaper out', 'Queue shapers', ''], ports.map((r) => {
       const qs = (r.queueShaper && r.queueShaper.queues) || [];
       return {
         key: 'p:' + r.ifIndex,
-        cells: [{ v: portNameOf(s, r.ifIndex) },
-          { pill: r.trust ? 'good' : true, v: r.trust ? 'on' : 'off' },
-          { v: r.rateLimit == null ? '' : qosRate(r.rateLimit) },
-          { v: r.shaper.on ? qosRate(r.shaper.cir) : 'off' },
-          { v: qs.length ? qs.map((x) => 'q' + x.queue + ' ' + qosRate(x.cir)).join(', ') : 'none' },
+        cells: [{ v: portNameOf(s, r.ifIndex), mono: true },
+          onOffCell(!!r.trust),
+          { v: r.rateLimit ? qosRate(r.rateLimit) : 'Off' },
+          { v: r.shaper.on ? qosRate(r.shaper.cir) : 'Off' },
+          { v: qs.length ? qs.map((x) => 'Queue ' + x.queue + ': ' + qosRate(x.cir)).join(', ') : 'None' },
           { cellNode: actGroup([actBtn('Change', () => openTabbedPopout(s, portNameOf(s, r.ifIndex) + ' · QoS', [qosPortTab(s, r.ifIndex)], []))]), sig: 'chg' }]
       };
     }));
 
     // ---- CoS map ----
     const cos = d.cosMap || [];
-    if (!s._ktReconcile) {
-      body.appendChild(el('div', 'section-title', 'CoS to queue'));
-      body.appendChild(el('div', 'card-sub', 'Which queue a frame goes to by its 802.1p priority (CoS 0 to 7).'));
-    }
+    sub('CoS to queue', 'which queue a frame goes to by its 802.1p priority, 0 to 7; a changed one is marked');
     mountInto(body, s, p, 'qos:cos', ['CoS', 'Queue', 'Default'], cos.map((m) => ({
       key: 'c:' + m.cos,
       cells: [{ v: String(m.cos) }, (m.queue !== m.default ? { pill: 'warn', v: String(m.queue) } : { v: String(m.queue) }), { v: m.default == null ? '' : String(m.default) }]
@@ -16475,12 +16375,9 @@
     // ---- DSCP map ----
     const dscp = d.dscpMap || [];
     const moved = dscp.filter((m) => m.default != null && m.queue !== m.default);
-    if (!s._ktReconcile) {
-      body.appendChild(el('div', 'section-title', 'DSCP to queue'));
-      body.appendChild(el('div', 'card-sub', !dscp.length ? 'The switch did not report its DSCP map.'
-        : moved.length ? 'The DSCP values sent to a queue other than the default. Every other value uses its default queue.'
-          : 'Every DSCP value uses its default queue.'));
-    }
+    sub('DSCP to queue', !dscp.length ? 'the switch did not report its DSCP map'
+      : moved.length ? 'the values sent to a queue other than the default; every other value uses its default'
+        : 'every DSCP value uses its default queue');
     if (moved.length) {
       mountInto(body, s, p, 'qos:dscp', ['DSCP', 'Queue', 'Default'], moved.map((m) => ({
         key: 'd:' + m.dscp,
@@ -17085,6 +16982,31 @@
     sel.addEventListener('change', () => { btn.disabled = sel.value === String(current); });
     btn.addEventListener('click', () => { if (sel.value !== String(current)) apply(sel.value, btn); });
     wrap.appendChild(sel);
+    wrap.appendChild(btn);
+    return wrap;
+  }
+
+  /**
+   * A whole number with Set: the box shows the switch's value, and Set
+   * turns on once it holds a different number within min..max.
+   * apply(n, btn) sends it.
+   */
+  function numberSet(current, min, max, apply, label, unit) {
+    const wrap = el('span', 'set-ctl');
+    const box = el('input');
+    box.type = 'number'; box.min = String(min); box.max = String(max); box.step = '1';
+    box.value = current == null ? '' : String(current);
+    box.className = 'set-num';
+    if (label) box.setAttribute('aria-label', label);
+    const btn = el('button', 'btn head-btn', 'Set');
+    btn.type = 'button';
+    btn.dataset.restLabel = 'Set';
+    btn.disabled = true;
+    const read = () => { const n = Number(box.value); return box.value !== '' && Number.isInteger(n) && n >= min && n <= max ? n : null; };
+    box.addEventListener('input', () => { const n = read(); btn.disabled = n === null || n === current; });
+    btn.addEventListener('click', () => { const n = read(); if (n !== null && n !== current) apply(n, btn); });
+    wrap.appendChild(box);
+    if (unit) wrap.appendChild(el('span', 'set-unit', unit));
     wrap.appendChild(btn);
     return wrap;
   }

@@ -261,3 +261,41 @@ test('port channels list only channels with members, with + New port channel in 
   assert.match(pc, /const used = chans\.filter\(\(x\) => x\.members\.length\);/);
   assert.match(pc, /headBtn\('\+ New port channel'/);
 });
+
+// ---- v1.22: VLANs, Spanning tree, QoS (design v3) ----
+
+test('a number setting keeps Set off until the box holds a different whole number in range', () => {
+  const { el } = fakeDom();
+  const ctx = vm.createContext({ el, clear() {}, selectInput() {}, withConfirm() {}, mountInto() {}, cellValue: (c) => c });
+  vm.runInContext(read('34-settings.js'), ctx);
+  let sent = null;
+  const w = ctx.numberSet(11, 1, 4094, (n) => { sent = n; }, 'Voice VLAN');
+  const [box, btn] = w.children;
+  assert.equal(btn.disabled, true);
+  box.value = '5000'; for (const f of box.listeners.input) f();
+  assert.equal(btn.disabled, true);
+  box.value = '20'; for (const f of box.listeners.input) f();
+  assert.equal(btn.disabled, false);
+  btn.click();
+  assert.equal(sent, 20);
+});
+
+test('VLANs: + New VLAN in the header, words for none and unnamed, Voice VLAN as setting rows', () => {
+  const v = read('08-vlans.js');
+  assert.match(v, /setHeadActions\(p, s\.target \? headBtn\('\+ New VLAN'/);
+  assert.doesNotMatch(v, /addControl\('New VLAN'/);
+  assert.match(v, /\/\^\\\(none\\\)\$\/i\.test\(t\) \? 'None'/);
+  assert.match(v, /mountSettings\(body, s, p, 'voice:set', vRows\);/);
+  // Two active voice modes still swap through Off.
+  assert.match(v, /if \(curMode !== 0 && mode !== 0\) \{/);
+});
+
+test('Spanning tree and QoS switch-wide settings are setting rows; a new STP mode asks twice', () => {
+  const st = read('29-stp-settings.js');
+  assert.doesNotMatch(st, /\['Setting', 'Now', ''\]/);
+  assert.match(st, /mountSettings\(body, s, p, 'stp:global', \[/);
+  assert.match(st, /\{ danger: true, confirmText: 'Tap again: traffic stops for a few seconds', label: 'Change the mode' \}/);
+  const q = read('32-qos.js');
+  assert.match(q, /mountSettings\(body, s, p, 'qos:global', \[/);
+  assert.match(q, /const QOS_MODE_WORDS = \{ disable: 'Off', basic: 'Basic', advanced: 'Advanced' \};/);
+});
