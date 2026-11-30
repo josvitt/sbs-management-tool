@@ -285,6 +285,21 @@
     };
   }
 
+  /** The Ports panel's "Show" choice, in its header: the ports that need a look, or all. */
+  function portsFilterControl(s, body) {
+    const head = body.parentNode && body.parentNode.querySelector('.panel-head');
+    if (!head || head.querySelector('.ports-filter')) return;
+    const wrap = el('label', 'head-extra ports-filter');
+    wrap.appendChild(el('span', null, 'Show'));
+    const sel = selectInput([{ label: 'Problems and active ports', value: 'active' }, { label: 'All ports', value: 'all' }],
+      s.portsShowAll ? 'all' : 'active');
+    sel.addEventListener('click', (e) => e.stopPropagation());
+    sel.addEventListener('change', () => { s.portsShowAll = sel.value === 'all'; repaintPanel(s, 'interfaces'); });
+    wrap.appendChild(sel);
+    wrap.addEventListener('click', (e) => e.stopPropagation());
+    head.insertBefore(wrap, head.querySelector('.panel-act'));
+  }
+
   function paintBuiltin(s, key, body, p) {
     // SNMP configuration does not depend on a health collection, so it is
     // handled before the "no data yet" gate the health panels sit behind.
@@ -687,7 +702,21 @@
 
         // A PoE-capable switch can have ports the interface table does not
         // list; they still belong in the table rather than nowhere.
-        const rows = ports.map((r) => {
+        // By default the table lists the ports that need a look and the ones
+        // in use: up, shut down by an admin, or with a PoE fault. "All ports"
+        // lists every one (the choice sits in the panel's header).
+        portsFilterControl(s, body);
+        const needsLook = (r) => {
+          const poeRow = poeByPort.get(String(dv(r.rlifPresentName)));
+          return /^up/i.test(String(dv(r.rlifPresentOperStatus) || '')) ||
+            /down|disabled/i.test(String(dv(r.rlifPresentAdminStatus) || '')) ||
+            (poeRow && /fault|denied|otherFault/i.test(String(dv(poeRow.pethPsePortDetectionStatus) || '')));
+        };
+        const shownPorts = s.portsShowAll ? ports : ports.filter(needsLook);
+        // A port left out by the filter is still a port: its PoE row must not
+        // turn up below as a PoE-only row.
+        for (const r of ports) if (shownPorts.indexOf(r) < 0) poeByPort.delete(String(dv(r.rlifPresentName)));
+        const rows = shownPorts.map((r) => {
           const name = dv(r.rlifPresentName);
           const poe = poeByPort.get(String(name));
           if (poe) poeByPort.delete(String(name));

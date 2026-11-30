@@ -34,8 +34,8 @@
     { key: 'frontpanel', title: 'Front panel', page: 'overview', span: 12, h: 0,
       needs: (s) => s.health && s.health.interfaces.length },
     { key: 'summary', title: 'Details', page: 'overview', span: 12, h: 0, needs: () => true },
-    { key: 'metrics', title: 'Key metrics', page: 'overview', span: 12, h: 0, needs: () => true },
-    { key: 'interfaces', title: 'Interfaces', page: 'overview', span: 12, h: 320,
+    { key: 'metrics', title: 'Health', page: 'overview', span: 12, h: 0, needs: () => true },
+    { key: 'interfaces', title: 'Ports', page: 'overview', span: 12, h: 320,
       needs: (s) => s.health && (s.health.interfaces.length || s.health.poePorts.length) },
     { key: 'events', title: 'Events', page: 'overview', span: 12, h: 400, needs: () => true },
     { key: 'hardware', title: 'Hardware', page: 'overview', span: 12, h: 0,
@@ -87,15 +87,24 @@
   // The Configuration page's headings, in order. A panel's `group` names one.
   // Configuration shows one section at a time, from the list down its left.
   const CONFIG_GROUPS = [
-    { key: 'ports', title: 'Ports', note: 'A port\'s own settings open when you click it on the Overview page, in the Front panel or Interfaces.' },
-    { key: 'vlans', title: 'VLANs' },
-    { key: 'stp', title: 'Spanning tree' },
-    { key: 'security', title: 'Security' },
-    { key: 'ip', title: 'IP and routing' },
-    { key: 'qos', title: 'QoS' },
-    { key: 'admin', title: 'Administration' },
-    { key: 'files', title: 'Config and firmware' },
-    { key: 'diag', title: 'Diagnostics' }
+    { key: 'ports', title: 'Ports', sub: 'Port features, mirroring, errdisable',
+      desc: 'Switch-wide port settings. A port\'s own settings open when you click it on the Overview page, in the Front panel or Ports.' },
+    { key: 'vlans', title: 'VLANs', sub: 'VLANs, voice VLAN',
+      desc: 'The VLANs on the switch and which ports carry them.' },
+    { key: 'stp', title: 'Spanning tree', sub: 'Mode, root bridge',
+      desc: 'Whether spanning tree runs, in which mode, and this switch\'s bridge priority.' },
+    { key: 'security', title: 'Security', sub: '802.1X, snooping, ACLs',
+      desc: 'Who may connect and what traffic is allowed, for the whole switch. Each port\'s own 802.1X mode and trust are on that port\'s Security tab.' },
+    { key: 'ip', title: 'IP and routing', sub: 'IPv4, IPv6, routes, DNS',
+      desc: 'The switch\'s own addresses, its routes and the DNS servers it uses.' },
+    { key: 'qos', title: 'QoS', sub: 'Mode, queue maps',
+      desc: 'How traffic is prioritised: the QoS mode, trust, rate limits and queue maps.' },
+    { key: 'admin', title: 'Administration', sub: 'Time, users, access, SNMP',
+      desc: 'The switch\'s clock, local users, how it can be managed, and its SNMP settings.' },
+    { key: 'files', title: 'Config and firmware', sub: 'Save, files, firmware, reboot',
+      desc: 'The configuration files, the firmware images and restarting the switch.' },
+    { key: 'diag', title: 'Diagnostics', sub: 'Packet capture',
+      desc: 'Capture traffic on the switch to see what is going over a port.' }
   ];
 
   // The page a panel sits on. Custom OID panels are Overview's.
@@ -122,7 +131,9 @@
   // Open on the panels that answer "how is this switch" and what is plugged
   // into it, and leave the rest folded. Everything is one click away, and a
   // page that opens with eight tables is a page nobody reads.
-  const OPEN_BY_DEFAULT = new Set(['frontpanel', 'summary', 'metrics', 'interfaces']);
+  const OPEN_BY_DEFAULT = new Set(['frontpanel', 'metrics', 'interfaces']);
+  // The layout generation a saved layout was made under (restoreLayout).
+  const LAYOUT_V = 3;
 
   function defaultPanels() {
     return BUILTIN.map((b) => ({
@@ -596,7 +607,9 @@
     if (!s.host) return;
     const panels = s.panels.map((p) => ({
       id: p.id, kind: p.kind, key: p.key, title: p.title,
-      oid: p.oid, op: p.op, span: p.span, h: p.h, collapsed: !!p.collapsed
+      oid: p.oid, op: p.op, span: p.span, h: p.h, collapsed: !!p.collapsed,
+      // Saved under the v3 layout (v1.19): see restoreLayout.
+      v: LAYOUT_V
     }));
     fetch('/api/layout/' + encodeURIComponent(s.host), {
       method: 'PUT', headers: { 'Content-Type': 'application/json' },
@@ -630,6 +643,14 @@
         // A built-in's title is the app's, not the layout's: a renamed panel
         // shows its new name.
         for (const pn of s.panels) if (pn.kind === 'builtin') pn.title = builtinDef(pn.key).title;
+        // A layout saved before the v3 Overview (v1.19) opens the panels
+        // the new layout opens and folds the rest into "More about this
+        // switch", once; the order and anything added by hand are kept.
+        if (!s.panels.some((pn) => pn.v === LAYOUT_V)) {
+          for (const pn of s.panels) {
+            if (pn.kind === 'builtin' && panelPage(pn) === 'overview') pn.collapsed = !OPEN_BY_DEFAULT.has(pn.key);
+          }
+        }
         // A layout saved before a panel existed would otherwise hide it
         // forever. Anything missing is inserted where it belongs in the
         // default order rather than dumped at the end.

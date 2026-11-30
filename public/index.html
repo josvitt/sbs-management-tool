@@ -10,13 +10,13 @@
 <body>
 
 <div id="tab-bar">
-  <div class="brand" aria-label="SBS Management Tool"><span class="brand-mark" aria-hidden="true"></span><span class="brand-name">SBS Manager</span></div>
+  <div class="brand" aria-label="SBS Management Tool"><span class="brand-mark" aria-hidden="true"></span><span class="brand-name">SBS</span></div>
   <div id="tab-strip">
-    <button class="new-btn" id="new-switch" type="button" title="Add a switch" aria-label="Add a switch">+</button>
+    <button class="new-btn" id="new-switch" type="button" title="Add a switch">+ Add switch</button>
   </div>
   <div id="tab-bar-actions">
     <button class="icon-btn" id="mib-toggle" type="button">MIB Explorer</button>
-    <button class="icon-btn" id="update-toggle" type="button">Updates <span class="badge badge-update">NEW</span></button>
+    <button class="icon-btn" id="update-toggle" type="button">Updates <span class="badge badge-update">New</span></button>
     <button class="icon-btn" id="log-toggle" type="button">App log <span class="badge">!</span></button>
   </div>
 </div>
@@ -178,6 +178,7 @@
     <header class="shead">
       <div class="shead-top">
         <h1 class="sh-name f-sh-name">New switch</h1>
+        <button type="button" class="btn small f-sh-edit" title="Edit name, location and contact" style="display:none;">Edit</button>
         <span class="tag f-sh-state" style="display:none;"></span>
         <span class="spacer"></span>
         <span class="sh-fresh f-sh-fresh">Not read yet</span>
@@ -192,7 +193,8 @@
 
     <!-- Running differs from startup: one bar on every page. -->
     <div class="sbar unsaved f-unsaved" role="status">
-      <span class="sbar-text"><b>Unsaved changes.</b> The running configuration differs from startup, so a restart would lose them.</span>
+      <svg class="sbar-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.5 18.5 17h-17z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M10 8v4.2M10 14.4v.1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      <span class="sbar-text"><b>Unsaved changes.</b> They are running now but will be lost if the switch restarts.</span>
       <span class="spacer"></span>
       <button type="button" class="btn f-unsaved-review">Review changes</button>
       <button type="button" class="btn primary f-unsaved-save">Save to startup</button>
