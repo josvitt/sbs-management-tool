@@ -32,6 +32,259 @@
     parts.forEach(([, paint], i) => paint(s, p._parts[i], p));
   }
 
+  /** A collected cell's text: `display` when the server sent one, else `value`
+   *  (the server leaves `display` out when it would repeat the value). */
+  function cellValue(c, fallback) {
+    if (c === null || c === undefined) return fallback === undefined ? '' : fallback;
+    if (typeof c !== 'object') return c;
+    return c.display !== undefined ? c.display : c.value;
+  }
+
+  /**
+   * The switch's ports, read once from a collection: the port list (VLAN
+   * interfaces and port channels left out) and, per port, its PoE row,
+   * VLANs, switchport mode, L2/L3, 802.1X state and whether it faces another
+   * switch. The Interfaces table and the Front panel both draw from this, so
+   * a port means the same thing in each; portDetail turns one port into what
+   * the port popout opens with.
+   */
+  function derivePorts(s, h) {
+    const dv = cellValue;
+    // Join on the port name: PoE rows carry the same identity the
+    // interface list does.
+    const poeByPort = new Map();
+    for (const r of h.poePorts) {
+      const name = dv(r.port);
+      if (name) poeByPort.set(String(name), r);
+    }
+    const hasPoe = h.poePorts.length > 0;
+
+    /**
+     * VLAN membership, turned round. The switch reports it per VLAN as
+     * a bitmap of ports; what you want when looking at a port is the
+     * other direction -- which VLAN it is in, and what it trunks. So
+     * the bitmaps are inverted into a per-port index once, here.
+     */
+    const portVlans = new Map();
+    const addVlan = (raw, vlan, kind) => {
+      for (const n of String(raw || '').split(',')) {
+        const port = n.trim();
+        if (!port) continue;
+        if (!portVlans.has(port)) portVlans.set(port, { untagged: [], tagged: [] });
+        portVlans.get(port)[kind].push(vlan);
+      }
+    };
+    for (const v of h.vlans) {
+      const id = String(v.index);
+      addVlan(v.untagged && v.untagged.value, id, 'untagged');
+      addVlan(v.tagged && v.tagged.value, id, 'tagged');
+    }
+    const hasVlans = h.vlans.length > 0;
+
+    /**
+     * The switch lists its VLAN interfaces in the same table as its
+     * ports, named after the VLAN id -- so a VLAN appears twice on
+     * screen, once as a "port" called 10 and once as VLAN 10. They are
+     * the same thing seen twice, so the interface is folded into the
+     * VLAN row it belongs to and dropped from the port list.
+     */
+    const vlanIds = new Set(h.vlans.map((v) => String(v.index)));
+    const sviByVlan = new Map();
+    // Port channels are shown in their own section below, not in the ports
+    // list - keep them out here to avoid duplicating them.
+    const IS_CHANNEL = /^(po|ch|port-?channel|lag|trunk)\s*\d+/i;
+    const ports = [];
+    for (const r of h.interfaces) {
+      const name = String(dv(r.rlifPresentName) || '').trim();
+      if (/^\d+$/.test(name) && vlanIds.has(name)) sviByVlan.set(name, r);
+      else if (IS_CHANNEL.test(name)) continue;   // shown in Port channels section
+      else ports.push(r);
+    }
+
+    /**
+     * Which ports look like uplinks. Shutting one of these is how you
+     * lose contact with the switch you are administering, so they are
+     * called out in the confirmation rather than treated like any
+     * other port: a neighbour that announced itself over CDP or LLDP,
+     * or the port the spanning tree is using to reach the root.
+     */
+    const uplinks = new Map();
+    for (const r of h.cdp) {
+      const n = dv(r.localPort, r.index);
+      if (n) uplinks.set(String(n), dv(r.cdpCacheDeviceId) || 'a CDP neighbour');
+    }
+    for (const r of h.lldp) {
+      const n = dv(r.localPort, r.index);
+      if (n && !uplinks.has(String(n))) {
+        uplinks.set(String(n), dv(r.lldpRemSysName) || 'an LLDP neighbour');
+      }
+    }
+    const rootPort = h.scalars.dot1dStpRootPort && h.scalars.dot1dStpRootPort.display;
+    if (rootPort && !/none/i.test(String(rootPort))) {
+      // Both reasons matter, and a port can have both: knowing it
+      // faces core-sw *and* carries the path to the root is more
+      // useful than either alone.
+      const had = uplinks.get(String(rootPort));
+      uplinks.set(String(rootPort),
+        had ? had + ', and carries the spanning-tree path to the root'
+          : 'the spanning-tree root port');
+    }
+
+    // Switchport mode per port, from vlanPortModeState (indexed by ifIndex).
+    // Confirmed against this switch's CLI: 11 = access, 12 = trunk. Only
+    // those two are labelled; any other code is shown raw ("mode N") rather
+    // than guessed, so the column never asserts a mode it can't verify.
+    const PORT_MODE = { 11: 'access', 12: 'trunk' };
+    const modeByIf = new Map();
+    for (const r of (h.portModes || [])) {
+      const code = r.vlanPortModeState && (r.vlanPortModeState.value !== undefined
+        ? r.vlanPortModeState.value : r.vlanPortModeState.display);
+      const n = parseInt(code, 10);
+      if (!Number.isNaN(n)) modeByIf.set(String(r.index), PORT_MODE[n] || ('mode ' + n));
+    }
+    const hasModes = modeByIf.size > 0;
+
+    // Per-port CONFIGURED access VLAN and trunk native VLAN. These reflect
+    // the switchport's configured membership even when the port is down,
+    // unlike the static egress-port table (which only shows applied
+    // membership once the port comes up) - so a VLAN set on a down port is
+    // read correctly from here.
+    const accessVlanByIf = new Map();
+    for (const r of (h.portAccessVlan || [])) {
+      const n = parseInt(r.vlanAccessPortModeVlanId && (r.vlanAccessPortModeVlanId.value !== undefined ? r.vlanAccessPortModeVlanId.value : r.vlanAccessPortModeVlanId.display), 10);
+      if (Number.isFinite(n) && n > 0) accessVlanByIf.set(String(r.index), n);
+    }
+    const nativeVlanByIf = new Map();
+    for (const r of (h.portNativeVlan || [])) {
+      const n = parseInt(r.vlanTrunkPortModeNativeVlanId && (r.vlanTrunkPortModeNativeVlanId.value !== undefined ? r.vlanTrunkPortModeNativeVlanId.value : r.vlanTrunkPortModeNativeVlanId.display), 10);
+      if (Number.isFinite(n) && n > 0) nativeVlanByIf.set(String(r.index), n);
+    }
+
+    // L2 vs L3 per port, from vlanSwitchPortModeCategory (1 = l2 switchport,
+    // 2 = l3 routed). Shown as a compact L2/L3 label; unknown codes raw.
+    const L2L3 = { 1: 'L2', 2: 'L3' };
+    const l2l3ByIf = new Map();
+    for (const r of (h.portL2L3 || [])) {
+      const code = r.vlanSwitchPortModeCategory && (r.vlanSwitchPortModeCategory.value !== undefined
+        ? r.vlanSwitchPortModeCategory.value : r.vlanSwitchPortModeCategory.display);
+      const n = parseInt(code, 10);
+      if (!Number.isNaN(n)) l2l3ByIf.set(String(r.index), L2L3[n] || ('cat ' + n));
+    }
+    const hasL2L3 = l2l3ByIf.size > 0;
+    // A routed port's own IPv4 address(es), shown read-only in place of
+    // its (empty) VLAN cells; they are set in the IPv4 Addressing panel.
+    const ipByIf = new Map();
+    for (const a of ipv4Addresses(s)) {
+      if (!a.real) continue;
+      const ifx = String(a.ifIndex);
+      const text = a.ip + (a.pref != null ? '/' + a.pref : '');
+      ipByIf.set(ifx, ipByIf.has(ifx) ? ipByIf.get(ifx) + ', ' + text : text);
+    }
+
+    // 802.1X per-port config: port-control (force-unauth/auto/force-auth),
+    // authorized status, and host-mode (single/multiple/multiple-auth).
+    const dvv = (cell) => cell && (cell.value !== undefined ? cell.value : cell.display);
+    const PORT_CONTROL = { 1: 'force-unauth', 2: 'auto', 3: 'force-auth' };
+    const PORT_STATUS = { 1: 'authorized', 2: 'unauthorized' };
+    const HOST_MODE = { 1: 'single', 2: 'multiple', 3: 'multiple-auth' };
+    const dot1xByIf = new Map();
+    for (const r of (h.dot1xPortCfg || [])) {
+      const ctl = parseInt(dvv(r.dot1xAuthAuthControlledPortControl), 10);
+      const st = parseInt(dvv(r.dot1xAuthAuthControlledPortStatus), 10);
+      dot1xByIf.set(String(r.index), {
+        control: PORT_CONTROL[ctl] || (Number.isFinite(ctl) ? 'ctl ' + ctl : ''),
+        controlCode: Number.isFinite(ctl) ? ctl : null,
+        status: PORT_STATUS[st] || ''
+      });
+    }
+    const hostModeByIf = new Map();
+    for (const r of (h.dot1xHostMode || [])) {
+      const hm = parseInt(dvv(r.swIfHostMode), 10);
+      if (Number.isFinite(hm)) hostModeByIf.set(String(r.index), { mode: HOST_MODE[hm] || ('mode ' + hm), modeCode: hm });
+    }
+    // Per-port authentication method (for MAB): the enum encodes which
+    // methods are enabled on the port (802.1X / MAC / Web combinations).
+    const methodByIf = new Map();
+    for (const r of (h.dot1xPortMethod || [])) {
+      const m = parseInt(dvv(r.rldot1xAuthenticationPortMethod), 10);
+      if (Number.isFinite(m)) methodByIf.set(String(r.index), m);
+    }
+    const hasDot1x = dot1xByIf.size > 0 || hostModeByIf.size > 0;
+
+    // The set of VLANs that exist on the switch is the same for every port,
+    // so compute it once rather than re-map/filter/sort it per row.
+    const allVlans = (h.vlans || []).map((v) => Number(v.index))
+      .filter((n) => Number.isFinite(n)).sort((a, b) => a - b);
+    return { poeByPort, hasPoe, portVlans, hasVlans, sviByVlan, ports, uplinks, modeByIf, hasModes, accessVlanByIf, nativeVlanByIf, l2l3ByIf, hasL2L3, ipByIf, dot1xByIf, hostModeByIf, methodByIf, hasDot1x, allVlans };
+  }
+
+  /** One port's popout detail (see derivePorts). `poe` is its PoE row, if any. */
+  function portDetail(D, r, poe) {
+    const dv = cellValue;
+    const { portVlans, dot1xByIf, hostModeByIf, methodByIf, modeByIf, accessVlanByIf, nativeVlanByIf, l2l3ByIf, allVlans, uplinks } = D;
+    const name = dv(r.rlifPresentName);
+    // detail carries everything the popout shows that we already have from
+    // the walk, plus the ifIndex it needs to fetch live counters on click.
+    const vlNow = portVlans.get(String(r.index)) || { untagged: [], tagged: [] };
+    // 802.1X per-port state (used by both the detail object and the cell).
+    const d1x = dot1xByIf.get(String(r.index));
+    const hm = hostModeByIf.get(String(r.index));
+    return {
+      name: String(name || r.index), ifIndex: r.index,
+      fields: {
+        Description: dv(r.rlifPresentDescr), Alias: dv(r.rlifPresentAlias),
+        'MAC address': dv(r.rlifPresentPhysAddress), MTU: dv(r.rlifPresentMtu),
+        Speed: dv(r.rlifPresentHighSpeed), Type: dv(r.rlifPresentType),
+        'Last change': dv(r.rlifPresentLastChange)
+      },
+      poe: poe ? {
+        Status: dv(poe.pethPsePortDetectionStatus),
+        Class: dv(poe.pethPsePortPowerClassifications),
+        'Denied count': dv(poe.pethPsePortPowerDeniedCounter)
+      } : null,
+      // 802.1X per-port config, for display and the editor. control/host
+      // carry the current enum codes; present indicates the switch reports
+      // dot1x for this port (so the editor only shows for real dot1x ports).
+      dot1x: (d1x || hm) ? {
+        control: d1x ? d1x.control : '', controlCode: d1x ? d1x.controlCode : null,
+        status: d1x ? d1x.status : '',
+        hostMode: hm ? hm.mode : '', hostModeCode: hm ? hm.modeCode : null,
+        methodCode: methodByIf.has(String(r.index)) ? methodByIf.get(String(r.index)) : null,
+        present: !!d1x
+      } : null,
+      // Physical interface settings (speed/duplex/auto-neg/flow/MDIX) and
+      // the port alias are fetched live when the popout opens (not polled
+      // in bulk), so only a marker is carried here.
+      settings: 'ondemand',
+      // Current switchport state and the data the editor needs. mode is
+      // 'access'/'trunk' (or '' if the switch didn't report it); l2l3 flags
+      // routed ports, which can't take a switchport mode. allVlans is the
+      // set of VLANs that exist on the switch (the only ones offered).
+      sw: (() => {
+        const mode = modeByIf.get(String(r.index)) || '';
+        // Prefer the per-port configured VLAN (correct even when the port
+        // is down); fall back to the static egress membership.
+        let untagged = vlNow.untagged.slice(), tagged = vlNow.tagged.slice();
+        const accCfg = accessVlanByIf.get(String(r.index));
+        const natCfg = nativeVlanByIf.get(String(r.index));
+        if (mode === 'access' && accCfg != null) { untagged = [String(accCfg)]; tagged = []; }
+        else if (mode === 'trunk' && natCfg != null) {
+          untagged = [String(natCfg)];
+          if (tagged.indexOf(String(natCfg)) === -1) tagged = [String(natCfg)].concat(tagged);
+        }
+        return {
+        mode,
+        l2l3: l2l3ByIf.get(String(r.index)) || '',
+        untagged, tagged,
+        allVlans,
+        // Spanning-tree uplink / root-path flag, used to warn before a
+        // change that could cut the path the app reaches the switch by.
+        uplink: uplinks.get(String(name)) || uplinks.get(String(r.index)) || null
+      };
+      })()
+    };
+  }
+
   function paintBuiltin(s, key, body, p) {
     // SNMP configuration does not depend on a health collection, so it is
     // handled before the "no data yet" gate the health panels sit behind.
@@ -58,11 +311,7 @@
     const ROW_CAP = 250;
     // `display` is omitted by the server when it would just repeat the
     // value, so every read of a cell has to fall back.
-    const dv = (c, fallback) => {
-      if (c === null || c === undefined) return fallback === undefined ? '' : fallback;
-      if (typeof c !== 'object') return c;
-      return c.display !== undefined ? c.display : c.value;
-    };
+    const dv = cellValue;
     // `index` is a plain string on the row, not a {value,display} cell.
     // Treating it like one yielded undefined, and the table then rendered
     // the wrapper object itself -- the "[object Object]" in every index
@@ -420,166 +669,8 @@
           }
         }
 
-        // Join on the port name: PoE rows carry the same identity the
-        // interface list does.
-        const poeByPort = new Map();
-        for (const r of h.poePorts) {
-          const name = dv(r.port);
-          if (name) poeByPort.set(String(name), r);
-        }
-        const hasPoe = h.poePorts.length > 0;
-
-        /**
-         * VLAN membership, turned round. The switch reports it per VLAN as
-         * a bitmap of ports; what you want when looking at a port is the
-         * other direction -- which VLAN it is in, and what it trunks. So
-         * the bitmaps are inverted into a per-port index once, here.
-         */
-        const portVlans = new Map();
-        const addVlan = (raw, vlan, kind) => {
-          for (const n of String(raw || '').split(',')) {
-            const port = n.trim();
-            if (!port) continue;
-            if (!portVlans.has(port)) portVlans.set(port, { untagged: [], tagged: [] });
-            portVlans.get(port)[kind].push(vlan);
-          }
-        };
-        for (const v of h.vlans) {
-          const id = String(v.index);
-          addVlan(v.untagged && v.untagged.value, id, 'untagged');
-          addVlan(v.tagged && v.tagged.value, id, 'tagged');
-        }
-        const hasVlans = h.vlans.length > 0;
-
-        /**
-         * The switch lists its VLAN interfaces in the same table as its
-         * ports, named after the VLAN id -- so a VLAN appears twice on
-         * screen, once as a "port" called 10 and once as VLAN 10. They are
-         * the same thing seen twice, so the interface is folded into the
-         * VLAN row it belongs to and dropped from the port list.
-         */
-        const vlanIds = new Set(h.vlans.map((v) => String(v.index)));
-        const sviByVlan = new Map();
-        // Port channels are shown in their own section below, not in the ports
-        // list - keep them out here to avoid duplicating them.
-        const IS_CHANNEL = /^(po|ch|port-?channel|lag|trunk)\s*\d+/i;
-        const ports = [];
-        for (const r of h.interfaces) {
-          const name = String(dv(r.rlifPresentName) || '').trim();
-          if (/^\d+$/.test(name) && vlanIds.has(name)) sviByVlan.set(name, r);
-          else if (IS_CHANNEL.test(name)) continue;   // shown in Port channels section
-          else ports.push(r);
-        }
-
-        /**
-         * Which ports look like uplinks. Shutting one of these is how you
-         * lose contact with the switch you are administering, so they are
-         * called out in the confirmation rather than treated like any
-         * other port: a neighbour that announced itself over CDP or LLDP,
-         * or the port the spanning tree is using to reach the root.
-         */
-        const uplinks = new Map();
-        for (const r of h.cdp) {
-          const n = dv(r.localPort, r.index);
-          if (n) uplinks.set(String(n), dv(r.cdpCacheDeviceId) || 'a CDP neighbour');
-        }
-        for (const r of h.lldp) {
-          const n = dv(r.localPort, r.index);
-          if (n && !uplinks.has(String(n))) {
-            uplinks.set(String(n), dv(r.lldpRemSysName) || 'an LLDP neighbour');
-          }
-        }
-        const rootPort = h.scalars.dot1dStpRootPort && h.scalars.dot1dStpRootPort.display;
-        if (rootPort && !/none/i.test(String(rootPort))) {
-          // Both reasons matter, and a port can have both: knowing it
-          // faces core-sw *and* carries the path to the root is more
-          // useful than either alone.
-          const had = uplinks.get(String(rootPort));
-          uplinks.set(String(rootPort),
-            had ? had + ', and carries the spanning-tree path to the root'
-              : 'the spanning-tree root port');
-        }
-
-        // Switchport mode per port, from vlanPortModeState (indexed by ifIndex).
-        // Confirmed against this switch's CLI: 11 = access, 12 = trunk. Only
-        // those two are labelled; any other code is shown raw ("mode N") rather
-        // than guessed, so the column never asserts a mode it can't verify.
-        const PORT_MODE = { 11: 'access', 12: 'trunk' };
-        const modeByIf = new Map();
-        for (const r of (h.portModes || [])) {
-          const code = r.vlanPortModeState && (r.vlanPortModeState.value !== undefined
-            ? r.vlanPortModeState.value : r.vlanPortModeState.display);
-          const n = parseInt(code, 10);
-          if (!Number.isNaN(n)) modeByIf.set(String(r.index), PORT_MODE[n] || ('mode ' + n));
-        }
-        const hasModes = modeByIf.size > 0;
-
-        // Per-port CONFIGURED access VLAN and trunk native VLAN. These reflect
-        // the switchport's configured membership even when the port is down,
-        // unlike the static egress-port table (which only shows applied
-        // membership once the port comes up) - so a VLAN set on a down port is
-        // read correctly from here.
-        const accessVlanByIf = new Map();
-        for (const r of (h.portAccessVlan || [])) {
-          const n = parseInt(r.vlanAccessPortModeVlanId && (r.vlanAccessPortModeVlanId.value !== undefined ? r.vlanAccessPortModeVlanId.value : r.vlanAccessPortModeVlanId.display), 10);
-          if (Number.isFinite(n) && n > 0) accessVlanByIf.set(String(r.index), n);
-        }
-        const nativeVlanByIf = new Map();
-        for (const r of (h.portNativeVlan || [])) {
-          const n = parseInt(r.vlanTrunkPortModeNativeVlanId && (r.vlanTrunkPortModeNativeVlanId.value !== undefined ? r.vlanTrunkPortModeNativeVlanId.value : r.vlanTrunkPortModeNativeVlanId.display), 10);
-          if (Number.isFinite(n) && n > 0) nativeVlanByIf.set(String(r.index), n);
-        }
-
-        // L2 vs L3 per port, from vlanSwitchPortModeCategory (1 = l2 switchport,
-        // 2 = l3 routed). Shown as a compact L2/L3 label; unknown codes raw.
-        const L2L3 = { 1: 'L2', 2: 'L3' };
-        const l2l3ByIf = new Map();
-        for (const r of (h.portL2L3 || [])) {
-          const code = r.vlanSwitchPortModeCategory && (r.vlanSwitchPortModeCategory.value !== undefined
-            ? r.vlanSwitchPortModeCategory.value : r.vlanSwitchPortModeCategory.display);
-          const n = parseInt(code, 10);
-          if (!Number.isNaN(n)) l2l3ByIf.set(String(r.index), L2L3[n] || ('cat ' + n));
-        }
-        const hasL2L3 = l2l3ByIf.size > 0;
-        // A routed port's own IPv4 address(es), shown read-only in place of
-        // its (empty) VLAN cells; they are set in the IPv4 Addressing panel.
-        const ipByIf = new Map();
-        for (const a of ipv4Addresses(s)) {
-          if (!a.real) continue;
-          const ifx = String(a.ifIndex);
-          const text = a.ip + (a.pref != null ? '/' + a.pref : '');
-          ipByIf.set(ifx, ipByIf.has(ifx) ? ipByIf.get(ifx) + ', ' + text : text);
-        }
-
-        // 802.1X per-port config: port-control (force-unauth/auto/force-auth),
-        // authorized status, and host-mode (single/multiple/multiple-auth).
-        const dvv = (cell) => cell && (cell.value !== undefined ? cell.value : cell.display);
-        const PORT_CONTROL = { 1: 'force-unauth', 2: 'auto', 3: 'force-auth' };
-        const PORT_STATUS = { 1: 'authorized', 2: 'unauthorized' };
-        const HOST_MODE = { 1: 'single', 2: 'multiple', 3: 'multiple-auth' };
-        const dot1xByIf = new Map();
-        for (const r of (h.dot1xPortCfg || [])) {
-          const ctl = parseInt(dvv(r.dot1xAuthAuthControlledPortControl), 10);
-          const st = parseInt(dvv(r.dot1xAuthAuthControlledPortStatus), 10);
-          dot1xByIf.set(String(r.index), {
-            control: PORT_CONTROL[ctl] || (Number.isFinite(ctl) ? 'ctl ' + ctl : ''),
-            controlCode: Number.isFinite(ctl) ? ctl : null,
-            status: PORT_STATUS[st] || ''
-          });
-        }
-        const hostModeByIf = new Map();
-        for (const r of (h.dot1xHostMode || [])) {
-          const hm = parseInt(dvv(r.swIfHostMode), 10);
-          if (Number.isFinite(hm)) hostModeByIf.set(String(r.index), { mode: HOST_MODE[hm] || ('mode ' + hm), modeCode: hm });
-        }
-        // Per-port authentication method (for MAB): the enum encodes which
-        // methods are enabled on the port (802.1X / MAC / Web combinations).
-        const methodByIf = new Map();
-        for (const r of (h.dot1xPortMethod || [])) {
-          const m = parseInt(dvv(r.rldot1xAuthenticationPortMethod), 10);
-          if (Number.isFinite(m)) methodByIf.set(String(r.index), m);
-        }
-        const hasDot1x = dot1xByIf.size > 0 || hostModeByIf.size > 0;
+        const D = derivePorts(s, h);
+        const { poeByPort, hasPoe, portVlans, hasVlans, sviByVlan, ports, uplinks, modeByIf, hasModes, accessVlanByIf, nativeVlanByIf, l2l3ByIf, hasL2L3, ipByIf, dot1xByIf, hostModeByIf, methodByIf, hasDot1x, allVlans } = D;
 
         // Counters (errors, discards, packet breakdowns, octets) no longer live
         // in the main table — they are fetched on demand into a per-port popout
@@ -592,10 +683,6 @@
           .concat(hasVlans ? ['Untagged', 'Tagged'] : [])
           .concat(['']);
 
-        // The set of VLANs that exist on the switch is the same for every port,
-        // so compute it once rather than re-map/filter/sort it per row.
-        const allVlans = (h.vlans || []).map((v) => Number(v.index))
-          .filter((n) => Number.isFinite(n)).sort((a, b) => a - b);
 
         // A PoE-capable switch can have ports the interface table does not
         // list; they still belong in the table rather than nowhere.
@@ -603,66 +690,9 @@
           const name = dv(r.rlifPresentName);
           const poe = poeByPort.get(String(name));
           if (poe) poeByPort.delete(String(name));
-          // detail carries everything the popout shows that we already have from
-          // the walk, plus the ifIndex it needs to fetch live counters on click.
-          const vlNow = portVlans.get(String(r.index)) || { untagged: [], tagged: [] };
-          // 802.1X per-port state (used by both the detail object and the cell).
           const d1x = dot1xByIf.get(String(r.index));
           const hm = hostModeByIf.get(String(r.index));
-          const detail = {
-            name: String(name || r.index), ifIndex: r.index,
-            fields: {
-              Description: dv(r.rlifPresentDescr), Alias: dv(r.rlifPresentAlias),
-              'MAC address': dv(r.rlifPresentPhysAddress), MTU: dv(r.rlifPresentMtu),
-              Speed: dv(r.rlifPresentHighSpeed), Type: dv(r.rlifPresentType),
-              'Last change': dv(r.rlifPresentLastChange)
-            },
-            poe: poe ? {
-              Status: dv(poe.pethPsePortDetectionStatus),
-              Class: dv(poe.pethPsePortPowerClassifications),
-              'Denied count': dv(poe.pethPsePortPowerDeniedCounter)
-            } : null,
-            // 802.1X per-port config, for display and the editor. control/host
-            // carry the current enum codes; present indicates the switch reports
-            // dot1x for this port (so the editor only shows for real dot1x ports).
-            dot1x: (d1x || hm) ? {
-              control: d1x ? d1x.control : '', controlCode: d1x ? d1x.controlCode : null,
-              status: d1x ? d1x.status : '',
-              hostMode: hm ? hm.mode : '', hostModeCode: hm ? hm.modeCode : null,
-              methodCode: methodByIf.has(String(r.index)) ? methodByIf.get(String(r.index)) : null,
-              present: !!d1x
-            } : null,
-            // Physical interface settings (speed/duplex/auto-neg/flow/MDIX) and
-            // the port alias are fetched live when the popout opens (not polled
-            // in bulk), so only a marker is carried here.
-            settings: 'ondemand',
-            // Current switchport state and the data the editor needs. mode is
-            // 'access'/'trunk' (or '' if the switch didn't report it); l2l3 flags
-            // routed ports, which can't take a switchport mode. allVlans is the
-            // set of VLANs that exist on the switch (the only ones offered).
-            sw: (() => {
-              const mode = modeByIf.get(String(r.index)) || '';
-              // Prefer the per-port configured VLAN (correct even when the port
-              // is down); fall back to the static egress membership.
-              let untagged = vlNow.untagged.slice(), tagged = vlNow.tagged.slice();
-              const accCfg = accessVlanByIf.get(String(r.index));
-              const natCfg = nativeVlanByIf.get(String(r.index));
-              if (mode === 'access' && accCfg != null) { untagged = [String(accCfg)]; tagged = []; }
-              else if (mode === 'trunk' && natCfg != null) {
-                untagged = [String(natCfg)];
-                if (tagged.indexOf(String(natCfg)) === -1) tagged = [String(natCfg)].concat(tagged);
-              }
-              return {
-              mode,
-              l2l3: l2l3ByIf.get(String(r.index)) || '',
-              untagged, tagged,
-              allVlans,
-              // Spanning-tree uplink / root-path flag, used to warn before a
-              // change that could cut the path the app reaches the switch by.
-              uplink: uplinks.get(String(name)) || uplinks.get(String(r.index)) || null
-            };
-            })()
-          };
+          const detail = portDetail(D, r, poe);
           const base = [
             { click: detail, v: dv(r.rlifPresentName) },
             { pill: true, v: dv(r.rlifPresentAdminStatus) },
