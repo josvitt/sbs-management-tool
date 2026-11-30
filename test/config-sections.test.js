@@ -330,3 +330,25 @@ test('Administration: the clock, SNTP and management access are setting rows; tu
   assert.match(sys, /if \(on && onCount === 1\) return \{ v: 'On, the only way in'/);
   assert.match(read('17-snmp-config.js'), /headBtn\('\+ ' \+ addLabel, onAdd\)/);
 });
+
+// ---- v1.24: Config and firmware, Diagnostics (design v3) ----
+
+test('Config and firmware: install and reboot are setting rows under sub-headings; images keep their keyed table', () => {
+  const m = read('26-maint.js');
+  assert.match(m, /mountSettings\(body, s, p, 'maint:install', \[settingRow\('install', 'Install firmware',/);
+  assert.match(m, /mountSettings\(body, s, p, 'maint:reboot', \[/);
+  assert.match(m, /subHead\('Firmware', ''\)/);
+  assert.match(m, /subHead\('Reboot', ''\)/);
+  assert.match(m, /mountInto\(body, s, p, 'maint:images'/);
+  assert.match(m, /actBtnConfirm\('Start this next'/);
+});
+
+test('Diagnostics: mirroring and captures put their add button in the card header', () => {
+  const pf = read('28-port-features.js');
+  assert.match(pf, /setHeadActions\(p, headBtn\('\+ Start mirroring'/);
+  assert.match(pf, /function buildMirrorForm\(s, ports, pane, close\)/);
+  const fc = read('16-flash-capture.js');
+  assert.match(fc, /setHeadActions\(p, headBtn\('\+ New capture'/);
+  assert.match(fc, /subHead\('Files on flash', ''\)/);
+  assert.doesNotMatch(fc, /Captures on the switch/);
+});
