@@ -4,3 +4,6 @@
 * text=auto eol=lf
 *.bat text eol=crlf
 *.cmd text eol=crlf
+# Claude design tooling: kept in the repo for development sessions, left out
+# of the release tarball the in-app updater installs.
+.claude export-ignore
