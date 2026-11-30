@@ -365,10 +365,18 @@ const SECTIONS = [
     { key: 'qos', title: 'QoS' },
   ]},
   { group: 'Maintain', items: [
-    { key: 'config', title: 'Saved configuration', count: 'Unsaved', sev: 'warn' },
-    { key: 'firmware', title: 'Firmware and files' },
+    { key: 'config', title: 'Configuration', count: 'Unsaved', sev: 'warn', kids: ['config', 'cfghist', 'cfgdl'] },
+    { key: 'config', title: 'Unsaved changes', sub: true },
+    { key: 'cfghist', title: 'Versions', sub: true },
+    { key: 'cfgdl', title: 'Backup and tech-support', sub: true },
+    { key: 'firmware', title: 'Firmware and files', kids: ['firmware', 'flash'] },
+    { key: 'firmware', title: 'Firmware', sub: true },
+    { key: 'flash', title: 'Files on flash', sub: true },
     { key: 'reboot', title: 'Reboot' },
-    { key: 'diag', title: 'Diagnostics' },
+    { key: 'capture', title: 'Diagnostics', kids: ['capture', 'mirror', 'ping'] },
+    { key: 'capture', title: 'Packet capture', sub: true },
+    { key: 'mirror', title: 'Port mirroring', sub: true },
+    { key: 'ping', title: 'Ping', sub: true },
     { key: 'cli', title: 'Command line' },
     { key: 'connection', title: 'Connection' },
   ]},
@@ -827,44 +835,83 @@ VIEWS.qos = () => page('QoS', 'How the switch sorts traffic into queues on the w
    card('DSCP to queue', { id: 'dscpq', lead: 'The same, for the IP priority, 0 to 63. Showing the values that are not the default.' }, table(['DSCP', 'Name', 'Queue', ''], [['46', 'EF (voice)', '8', acts(btn('Edit', 'small'))], ['34', 'AF41 (video)', '6', acts(btn('Edit', 'small'))]])),
    featurePorts(FEAT.qos)]);
 
-VIEWS.config = () => h('div', {}, head('Saved configuration', 'What runs now, what loads at the next restart, and every version this app has kept.', [['diff', 'Unsaved changes'], ['hist', 'Versions'], ['dl', 'Download and tech-support']]),
-  h('div', { class: 'grid' },
-    card('Unsaved changes', { id: 'diff', meta: 'Running differs from startup in 3 lines', acts: [armed(btn('Save to startup', 'primary'), 'Tap again to overwrite startup', 'Saved')] }, html(`<pre class="code" style="margin:0;padding:12px;background:var(--sheet-2);border-radius:var(--r-s);overflow:auto;font-size:12.5px;line-height:1.6"><span style="color:var(--ink-3)">  interface GigabitEthernet1/0/3</span>
+/* ---------------- Maintain ---------------- */
+const diffPre = () => html(`<pre class="code" style="margin:0;padding:12px;background:var(--sheet-2);border-radius:var(--r-s);overflow:auto;font-size:12.5px;line-height:1.6"><span style="color:var(--ink-3)">  interface GigabitEthernet1/0/3</span>
 <span style="color:var(--crit)">-  switchport access vlan 1</span>
 <span style="color:var(--ok)">+  switchport access vlan 10</span>
-<span style="color:var(--ok)">+  description "Desk 3"</span></pre>`)),
-    card('Versions', { id: 'hist', size: 'half' }, table(['Saved', 'Kind', ''], [['Today 22:40', 'Running', btn('Compare', 'small')], ['Yesterday 09:12', 'Startup', btn('Compare', 'small')], ['Nov 21', 'Startup', btn('Compare', 'small')]])),
-    card('Download and tech-support', { id: 'dl', size: 'half' }, h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' }, btn('Download running config'), btn('Download startup config'), btn('Open show tech-support')))));
+<span style="color:var(--ok)">+  description "Desk 3"</span></pre>`);
 
-VIEWS.firmware = () => h('div', {}, head('Firmware and files', 'The software the switch runs and the files on its flash.', [['fw', 'Firmware'], ['flash', 'Files on flash']]),
-  h('div', { class: 'grid' },
-    card('Firmware', { id: 'fw', size: 'half' }, h('dl', { class: 'kv' }, h('dt', {}, 'Active'), h('dd', {}, '4.1.9.92'), h('dt', {}, 'Other image'), h('dd', {}, '4.1.7.17'), h('dt', {}, 'Next boot'), h('dd', {}, 'Active image')), h('div', { style: 'display:flex;gap:8px;margin-top:12px;flex-wrap:wrap' }, btn('Upload new firmware'), btn('Boot the other image next'))),
-    card('Files on flash', { id: 'flash', size: 'half' }, table(['File', 'Size', ''], [['startup-config', '18 KB', btn('Delete', 'small danger')], ['capture-1129.pcap', '2.1 MB', btn('Download', 'small')]]))));
+VIEWS.config = () => page('Unsaved changes', 'What runs now but is lost at the next restart. Save it to startup to keep it.', null,
+  [['Running and startup', 'Differ by 3 lines', 'Changed at 22:40 by admin over SSH'], ['Startup last saved', 'Yesterday 09:12', 'Kept as a version here'], ['Next restart loads', 'Startup', 'Unless you save first']],
+  [card('Running compared with startup', { acts: [seg(['Changes only', 'Whole file'], 'Changes only'), armed(btn('Save to startup', 'small primary'), 'Tap again to overwrite startup', 'Saved')] }, diffPre())]);
 
-VIEWS.reboot = () => h('div', {}, head('Reboot', 'Restart the switch now or at a set time. Unsaved changes are lost.'),
-  h('div', { class: 'grid' }, card('Reboot', { size: 'half' },
-    h('div', { class: 'bar' }, h('span', {}, h('b', {}, 'Unsaved changes. '), 'Save first or they are lost.')),
-    field('When', seg(['Now', 'In 5 minutes', 'At a time'], 'Now')),
-    field('', armed(btn('Reboot switch', 'danger'), 'Tap again to reboot Core-Office', 'Rebooting…'), btn('Cancel a scheduled reboot')))));
+VIEWS.cfghist = () => page('Versions', 'Every configuration this app has read from the switch, so you can see what changed and when.', null,
+  [['Versions kept', '14', 'Since Oct 2'], ['Newest', 'Today 22:40', 'Running'], ['Read every', '5 minutes', 'A version is kept only when it changes']],
+  [card('Versions', { lead: 'Newest first. Pick two to compare, or one to compare with what runs now.', acts: [btn('Compare picked', 'small primary'), btn('Read now', 'small')] },
+     table(['', 'Read at', 'Kind', 'Lines changed', ''], [
+       [h('input', { type: 'checkbox', 'aria-label': 'Pick' }), 'Today 22:40', 'Running', '+2 -1', acts(btn('View', 'small'), btn('Compare with now', 'small'))],
+       [h('input', { type: 'checkbox', 'aria-label': 'Pick' }), 'Yesterday 09:12', 'Startup', '+14 -3', acts(btn('View', 'small'), btn('Compare with now', 'small'))],
+       [h('input', { type: 'checkbox', 'aria-label': 'Pick' }), 'Nov 21, 16:05', 'Startup', '+1 -1', acts(btn('View', 'small'), btn('Compare with now', 'small'))],
+       [h('input', { type: 'checkbox', 'aria-label': 'Pick' }), 'Oct 2, 10:30', 'Startup', 'First read', acts(btn('View', 'small'))]]))]);
 
-VIEWS.diag = () => h('div', {}, head('Diagnostics', 'Tools for finding a problem: copy a port\'s traffic, capture packets, or ping from the switch.', [['mir', 'Port mirroring'], ['cap', 'Packet capture'], ['ping', 'Ping']]),
-  h('div', { class: 'grid' },
-    card('Port mirroring', { id: 'mir', size: 'half', acts: [btn('+ Mirror', 'small', () => pickPorts({ title: 'Mirror ports', has: 'Mirrored', inUse: p => p.n === '7', verb: 'Mirror', step2: 'Where the copy goes', fields: () => [['Copy to', sel(['gi1/0/20', 'gi1/0/21', 'gi1/0/22'], 'gi1/0/20'), 'Plug the capturing computer in here. It stops being a normal port.'], ['Direction', seg(['Both', 'In', 'Out'], 'Both')]] }))] }, table(['Copy from', 'To', 'Direction'], [[h('span', { class: 'code' }, 'gi1/0/7'), h('span', { class: 'code' }, 'gi1/0/20'), 'Both']])),
-    card('Packet capture', { id: 'cap', size: 'half' }, field('Capture on', sel(['gi1/0/3', 'gi1/0/7', 'CPU'], 'gi1/0/3')), field('Stop after', inp('1000', '80px'), 'packets'), field('', btn('Start capture', 'primary'), btn('Save capture'))),
-    card('Ping', { id: 'ping', size: 'half' }, field('Address', inp('10.0.0.1')), field('', btn('Ping')))));
+VIEWS.cfgdl = () => page('Backup and tech-support', 'Copies of the configuration to keep, and the report Cisco support asks for.', [['dl', 'Download'], ['tech', 'show tech-support']],
+  [['Read over', 'SNMP', 'TFTP is used when SNMP cannot'], ['Last backup', 'Today 22:40', 'Running config'], ['Tech-support report', 'Not read yet', 'Takes about a minute']],
+  [card('Download', { id: 'dl', lead: 'Reads the file from the switch now and saves it on this computer.' },
+     table(['File', 'What it is', ''], [['Running config', 'What the switch does now', acts(btn('Download', 'small primary'))], ['Startup config', 'What it loads at the next restart', acts(btn('Download', 'small'))]])),
+   card('show tech-support', { id: 'tech', lead: 'Everything the switch can report about itself, in one long text. Opens in a viewer you can search.', acts: [btn('Read and open', 'small primary'), btn('Save as text', 'small')] }, muted('Not read yet.'))]);
 
-VIEWS.cli = () => h('div', {}, head('Command line', 'A terminal on the switch, over SSH or the console cable.'),
-  h('div', { class: 'grid' }, card('Terminal', { acts: [seg(['SSH', 'Console'], 'SSH'), btn('Disconnect', 'small')] }, html(`<pre class="code" style="margin:0;background:var(--ink);color:var(--chassis);padding:14px;border-radius:var(--r-s);min-height:220px;overflow:auto">Core-Office#show interfaces status gi1/0/3
+VIEWS.firmware = () => page('Firmware', 'The software the switch runs. It holds two images and starts from one of them.', [['img', 'Images'], ['inst', 'Install new firmware']],
+  [['Running', '4.1.9.92', 'Image 1'], ['Next restart loads', 'Image 1', '4.1.9.92'], ['Other image', '4.1.7.17', 'Image 2, kept as a fallback']],
+  [card('Images', { id: 'img' }, table(['Image', 'Version', 'Built', 'State', ''], [
+     ['Image 1', '4.1.9.92', 'Aug 12, 2026', pill('Running, loads next', 'ok'), ''],
+     ['Image 2', '4.1.7.17', 'Mar 3, 2026', muted('Fallback'), acts(armed(btn('Load this next restart', 'small'), 'Tap again: the next restart runs 4.1.7.17', 'Set'))]])),
+   settings('Install new firmware', { id: 'inst', lead: 'The file goes into the image that is not running, so the current one stays as a fallback. It runs after the next restart.' },
+     [['Firmware file', h('input', { type: 'file', id: 'fwfile', accept: '.bin' })], ['After it is copied', seg(['Load it next restart', 'Just copy it'], 'Load it next restart')], ['', btn('Copy to the switch', 'primary')]])]);
+
+VIEWS.flash = () => page('Files on flash', 'The files stored on the switch: configurations, captures and logs.', null,
+  [['Flash free', '54%', '162 of 298 KB'], ['Files', '5', '2 captures'], ['Largest', 'capture-1129.pcap', '2.1 MB']],
+  [card('Files', { acts: [btn('Read now', 'small')] }, table(['File', 'Size', 'Changed', ''], [
+     ['startup-config', '18 KB', 'Yesterday 09:12', acts(btn('Download', 'small'), lock())],
+     ['backup-config', '17 KB', 'Nov 21', acts(btn('Download', 'small'), del())],
+     ['capture-1129.pcap', '2.1 MB', 'Nov 29', acts(btn('Download', 'small'), del())],
+     ['capture-1127.pcap', '640 KB', 'Nov 27', acts(btn('Download', 'small'), del())],
+     ['syslog.txt', '12 KB', 'Today 22:51', acts(btn('Download', 'small'))]]))]);
+
+VIEWS.reboot = () => page('Reboot', 'Restart the switch now or at a quieter time. Every port drops for a few minutes while it starts again.', null,
+  [['Up for', '27 days 16 h', 'Since Nov 3, 06:12'], ['Next restart loads', '4.1.9.92', 'Startup config, saved yesterday'], ['Scheduled reboot', 'None', 'Set one below']],
+  [card('Reboot now', { size: 'half', lead: 'This app loses the switch until it is back, usually 3 to 4 minutes. Unsaved changes are lost; save them to startup first, or reboot to undo them.' }, armed(btn('Reboot Core-Office now', 'danger'), 'Tap again to reboot now', 'Rebooting\u2026')),
+   settings('Reboot later', { size: 'half' }, [['When', sel(['In 5 minutes', 'In 15 minutes', 'In 30 minutes', 'In 1 hour', 'In 2 hours', 'In 4 hours', 'In 8 hours'], 'In 1 hour'), 'The switch counts down on its own, even if this app is closed.'], ['', armed(btn('Schedule reboot'), 'Tap again to schedule', 'Scheduled'), null], ['Scheduled', muted('None'), null]])]);
+
+VIEWS.capture = () => page('Packet capture', 'The switch records the traffic on a port to a file you can open in Wireshark.', null,
+  [['Captures', '2', '1 running'], ['Recording now', 'gi1/0/3', '412 of 1,000 packets'], ['Flash free', '162 KB', 'Captures are copied to flash before download']],
+  [card('Captures', { acts: [btn('+ New capture', 'small primary', () => form('New packet capture', [['Name', inp('desk3')], ['Capture on', sel(['gi1/0/3', 'gi1/0/7', 'tw1/0/24', 'CPU'], 'gi1/0/3')], ['Direction', seg(['Both', 'In', 'Out'], 'Both')], ['Traffic', sel(['Match any', 'Match an access list'], 'Match any')], ['Stop after', h('span', {}, inp('1000', '70px'), ' packets')]], 'Create'))] },
+     table(['Capture', 'On', 'Packets', 'State', ''], [
+       ['desk3', code('gi1/0/3'), '412 of 1,000', pill('Recording', 'ok'), acts(btn('Stop', 'small'))],
+       ['uplink', code('tw1/0/24'), '1,000 of 1,000', muted('Finished'), acts(btn('Start again', 'small'), btn('Download .pcap', 'small primary'), btn('Edit', 'small'), del())]]))]);
+
+VIEWS.mirror = () => page('Port mirroring', 'Copies a port’s traffic to another port, where a computer can record it.', null,
+  [['Sessions', '1 of 4', 'Session 1'], ['Copy goes to', 'gi1/0/20', 'Not a normal port while mirroring'], ['Copied from', 'gi1/0/7', 'Both directions']],
+  [card('Sessions', { acts: [btn('+ Mirror ports', 'small primary', () => pickPorts({ title: 'Mirror ports', has: 'Mirrored', inUse: p => p.n === '7', verb: 'Mirror', step2: 'Where the copy goes', fields: () => [['Copy to', sel(['gi1/0/20', 'gi1/0/21', 'gi1/0/22'], 'gi1/0/20'), 'Plug the capturing computer in here. It stops being a normal port.'], ['Direction', seg(['Both', 'In', 'Out'], 'Both')]] }))] },
+     table(['Session', 'Copy from', 'Copy to', 'Direction', ''], [['1', code('gi1/0/7'), code('gi1/0/20'), 'Both', acts(btn('Edit', 'small', () => pickPorts({ title: 'Mirror session 1', has: 'Mirrored', inUse: p => p.n === '7', verb: 'Mirror', step2: 'Where the copy goes', fields: () => [['Copy to', sel(['gi1/0/20'], 'gi1/0/20')], ['Direction', seg(['Both', 'In', 'Out'], 'Both')]] }, ['gi1/0/7'])), del('session 1'))]]))]);
+
+VIEWS.ping = () => page('Ping', 'Checks whether an address answers, from this app’s computer.', null, null,
+  [settings('Ping', { size: 'half' }, [['Address', inp('10.0.0.1')], ['', btn('Ping', 'primary')]]),
+   card('Result', { size: 'half' }, table(['Reply', 'Time'], [['10.0.0.1', '0.8 ms'], ['10.0.0.1', '0.6 ms'], ['10.0.0.1', '0.7 ms']]))]);
+
+VIEWS.cli = () => page('Command line', 'A terminal on the switch, over SSH or the console cable.', null,
+  [['Connected over', 'SSH', 'admin at 10.0.0.253:22'], ['Host key', 'Trusted', 'Same key as last time'], ['Console cable', 'COM3', 'Not open']],
+  [card('Terminal', { acts: [seg(['SSH', 'Console'], 'SSH'), btn('Clear', 'small'), btn('Save', 'small'), btn('Disconnect', 'small')] }, html(`<pre class="code" style="margin:0;background:var(--ink);color:var(--chassis);padding:14px;border-radius:var(--r-s);min-height:260px;overflow:auto">Core-Office#show interfaces status gi1/0/3
 Port      Type         Duplex  Speed Neg      ctrl State
 gi1/0/3   1G-Copper    Full    1000  Enabled  Off  Up
-Core-Office#<span style="background:var(--chassis)"> </span></pre>`))));
+Core-Office#<span style="background:var(--chassis)"> </span></pre>`))]);
 
-VIEWS.connection = () => h('div', {}, head('Connection', 'How this app signs in to Core-Office and how often it reads it.'),
-  h('div', { class: 'grid' },
-    card('SNMP', { size: 'half' }, field('Address', inp('10.0.0.253')), field('Version', seg(['v2c', 'v3'], 'v3')), field('User', inp('sbs-app')), field('', btn('Save and read now', 'primary'))),
-    card('SSH and console', { size: 'half' }, field('SSH user', inp('admin')), field('Console port', sel(['COM3', 'COM4'], 'COM3')), field('', btn('Open console'))),
-    card('Reading', { size: 'half' }, field('Quick checks', h('span', {}, 'Every 30 seconds')), field('Full read', inp('5', '60px'), 'minutes'), field('Product line', sel(['Detect automatically', 'Catalyst 1300', 'Catalyst 1200', 'CBS350'], 'Detect automatically'))),
-    card('Forget this switch', { size: 'half', lead: 'Removes it from this app with its sign-in details and history. The switch is not changed.' }, armed(btn('Forget Core-Office', 'danger'), 'Tap again to forget', 'Forgotten'))));
+VIEWS.connection = () => page('Connection', 'How this app signs in to Core-Office and how often it reads it.', [['snmpc', 'SNMP'], ['sshc', 'SSH'], ['con', 'Console'], ['read', 'Reading'], ['forget', 'Forget this switch']],
+  [['Reads over', 'SNMPv3', 'Auth and privacy'], ['Last full read', '22:55', 'In 4.2 seconds'], ['Product line', 'Catalyst 1300', 'Detected']],
+  [settings('SNMP', { id: 'snmpc', size: 'half', acts: [btn('Save and read now', 'small primary')] }, [['Address', inp('10.0.0.253')], ['Version', seg(['v2c', 'v3'], 'v3')], ['User', inp('sbs-app')], ['Auth', h('span', {}, sel(['SHA', 'MD5', 'SHA-256'], 'SHA'), ' ', inp('••••••', '120px'))], ['Privacy', h('span', {}, sel(['AES', 'DES', 'None'], 'AES'), ' ', inp('••••••', '120px'))]]),
+   settings('SSH', { id: 'sshc', size: 'half', acts: [btn('Save', 'small primary')] }, [['Address', inp('10.0.0.253')], ['Port', inp('22', '60px')], ['User', inp('admin')], ['Password', inp('••••••')]]),
+   settings('Console', { id: 'con', size: 'half', acts: [btn('Open console', 'small')] }, [['Serial port', sel(['COM3', 'COM4'], 'COM3')], ['Speed', sel(['115200', '9600'], '115200')]]),
+   settings('Reading', { id: 'read', size: 'half' }, [['Quick checks', muted('Every 30 seconds'), 'Answering, CPU, PoE, CPU input rate, saved config, restarts.'], ['Full read', h('span', {}, inp('5', '50px'), ' minutes'), 'Everything else, from 5 seconds to 1 hour.'], ['Product line', sel(['Detect automatically', 'Catalyst 1300', 'Catalyst 1200', 'CBS350'], 'Detect automatically')]]),
+   card('Forget this switch', { id: 'forget', lead: 'Removes it from this app with its sign-in details and history. The switch is not changed.' }, armed(btn('Forget Core-Office', 'danger'), 'Tap again to forget', 'Forgotten'))]);
 
 VIEWS.topo = () => h('div', {}, h('div', { class: 'sec-head' }, h('h2', {}, 'All switches'), h('p', {}, 'How your switches connect, from what each one sees on its ports.')),
   h('div', { class: 'grid' }, card('Map', { acts: [btn('Arrange automatically', 'small')] }, html(`<svg class="topo" viewBox="0 0 800 420" role="img" aria-label="Map of two switches">
@@ -891,8 +938,8 @@ VIEWS.map = () => {
     ['Full-collection findings (LED, temperature, PSU, fans, flash, PoE faults and budget, 802.1X, spanning tree, port errors, clock)', 'Health, the Checks list. Every check shows its rule and its reading, passing or not.'],
     ['Key metrics graphs, ranges, CSV', 'A reading on Health opens its graph in the middle of the screen: ranges, earlier and later, drag to zoom, point to read, Save CSV.'],
     ['Details: name, location, contact', 'System, Name and location, and the pencil by the switch name.'],
-    ['Details: tech-support, download running and startup', 'Saved configuration, Download and tech-support.'],
-    ['Unsaved-changes bar, compare, save, config history', 'The bar on every page, and Saved configuration.'],
+    ['Details: tech-support, download running and startup', 'Configuration, Backup and tech-support.'],
+    ['Unsaved-changes bar, compare, save, config history', 'The bar on every page, and Configuration: Unsaved changes and Versions.'],
     ['Front panel', 'Health, at the top.'],
     ['Interfaces panel, Shut / No shut, Bounce PoE', 'Ports, Every port (several at once) and the port popout (one port).'],
     ['Every port views (Status, VLANs, PoE, Security, Spanning tree, QoS) and bulk edit', 'Ports, Every port: pick a view, tick several, then Change selected.'],
@@ -915,9 +962,12 @@ VIEWS.map = () => {
     ['Name, location, contact, clock, time servers', 'System, Name and time.'],
     ['Management access, local users', 'System, Users and access.'],
     ['SNMP communities, groups, users, recipients', 'System, SNMP.'],
-    ['Firmware, files on flash', 'Firmware and files.'],
-    ['Reboot', 'Its own section.'],
-    ['Port mirroring, packet capture, ping', 'Diagnostics.'],
+    ['Firmware images, install, next-boot image', 'Firmware and files, Firmware.'],
+    ['Files on flash', 'Firmware and files, Files on flash.'],
+    ['Reboot now, reboot later, cancel a scheduled reboot', 'Reboot, its own page.'],
+    ['Packet capture (on-board), export and download .pcap', 'Diagnostics, Packet capture.'],
+    ['Port mirroring', 'Diagnostics, Port mirroring.'],
+    ['Ping', 'Diagnostics, Ping.'],
     ['Events, syslog, traps, syslog destinations', 'Events and logs.'],
     ['CLI terminal (SSH or console), host-key trust', 'Command line.'],
     ['SNMP, SSH and console sign-in, product line, poll interval, Forget', 'Connection.'],
@@ -1087,7 +1137,7 @@ $('#theme').onclick = () => { const r = document.documentElement; const dark = r
 /* ---------- find ---------- */
 const INDEX = [];
 SECTIONS.forEach(g => g.items.forEach(it => INDEX.push({ t: it.title, where: g.group, run: () => go(it.key) })));
-[['Port mirroring','Diagnostics','diag'],['Packet capture','Diagnostics','diag'],['SNTP and time zone','System, Name and time','system'],['SNMP communities and v3 users','System, SNMP','snmp'],['Notification recipients','System, SNMP','snmp'],['SSH, Telnet, web access','System, Users and access','users'],['Local users','System, Users and access','users'],['RADIUS and TACACS+ servers','Security, 802.1X and servers','dot1x'],['Guest VLAN','Security, 802.1X and servers','dot1x'],['Access lists','Security','acl'],['Who is signed in','Security','who'],['DHCP snooping','Security, DHCP and ARP protection','dhcp'],['ARP inspection','Security, DHCP and ARP protection','dhcp'],['Port channels','Ports','lag'],['LLDP and CDP','Ports, Discovery and recovery','portset'],['MAC address table','Ports, What is plugged in','neighbors'],['Energy saving (EEE)','Ports, Discovery and recovery','portset'],['Errdisable recovery','Ports, Discovery and recovery','portset'],['IGMP and MLD snooping','VLANs, Multicast snooping','mcast'],['Phone makers (OUI)','VLANs, Voice VLAN','voice'],['CoS to queue','QoS','qos'],['IPv4 static routes','IP and routing, IPv4','ipv4'],['IPv6 static routes','IP and routing, IPv6','ipv6'],['IPv4 addresses','IP and routing, IPv4','ipv4'],['IP routing','IP and routing, IPv4','ipv4'],['DNS servers','IP and routing, DNS','dns'],['Search domains','IP and routing, DNS','dns'],['Host names','IP and routing, DNS','dns'],['Bridge priority','Spanning tree','stp'],['Syslog destinations','Events and logs','activity'],['Download running config','Saved configuration','config'],['show tech-support','Saved configuration','config'],['Poll interval','Connection','connection'],['Forget this switch','Connection','connection'],['All switches map','App','topo'],['MIB Explorer','App','mib'],['Where everything lives','App','map']].forEach(([t, w, k]) => INDEX.push({ t, where: w, run: () => go(k) }));
+[['Port mirroring','Diagnostics','mirror'],['Packet capture','Diagnostics','capture'],['Ping','Diagnostics','ping'],['Firmware','Firmware and files','firmware'],['Files on flash','Firmware and files','flash'],['Config versions and history','Configuration','cfghist'],['Save to startup','Configuration, Unsaved changes','config'],['Reboot','Maintain','reboot'],['SSH and console sign-in','Connection','connection'],['SNTP and time zone','System, Name and time','system'],['SNMP communities and v3 users','System, SNMP','snmp'],['Notification recipients','System, SNMP','snmp'],['SSH, Telnet, web access','System, Users and access','users'],['Local users','System, Users and access','users'],['RADIUS and TACACS+ servers','Security, 802.1X and servers','dot1x'],['Guest VLAN','Security, 802.1X and servers','dot1x'],['Access lists','Security','acl'],['Who is signed in','Security','who'],['DHCP snooping','Security, DHCP and ARP protection','dhcp'],['ARP inspection','Security, DHCP and ARP protection','dhcp'],['Port channels','Ports','lag'],['LLDP and CDP','Ports, Discovery and recovery','portset'],['MAC address table','Ports, What is plugged in','neighbors'],['Energy saving (EEE)','Ports, Discovery and recovery','portset'],['Errdisable recovery','Ports, Discovery and recovery','portset'],['IGMP and MLD snooping','VLANs, Multicast snooping','mcast'],['Phone makers (OUI)','VLANs, Voice VLAN','voice'],['CoS to queue','QoS','qos'],['IPv4 static routes','IP and routing, IPv4','ipv4'],['IPv6 static routes','IP and routing, IPv6','ipv6'],['IPv4 addresses','IP and routing, IPv4','ipv4'],['IP routing','IP and routing, IPv4','ipv4'],['DNS servers','IP and routing, DNS','dns'],['Search domains','IP and routing, DNS','dns'],['Host names','IP and routing, DNS','dns'],['Bridge priority','Spanning tree','stp'],['Syslog destinations','Events and logs','activity'],['Download running config','Configuration, Backup and tech-support','cfgdl'],['show tech-support','Configuration, Backup and tech-support','cfgdl'],['Poll interval','Connection','connection'],['Forget this switch','Connection','connection'],['All switches map','App','topo'],['MIB Explorer','App','mib'],['Where everything lives','App','map']].forEach(([t, w, k]) => INDEX.push({ t, where: w, run: () => go(k) }));
 ports.forEach(p => INDEX.push({ t: p.id, where: 'Port' + (p.faces ? ', ' + p.faces : ''), run: () => { go('ports'); openPort(p); } }));
 let palSel = 0, palHits = [];
 function openPal() { $('#palette').classList.add('open'); $('#pq').value = ''; paintPal(); $('#pq').focus(); }
