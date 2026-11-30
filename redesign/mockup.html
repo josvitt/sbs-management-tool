@@ -32,6 +32,7 @@
   --cobalt:#7EA2FF;--cobalt-soft:#1E2C4D;--ok:#3FC07A;--ok-soft:#163626;--warn:#E9A93A;--warn-soft:#3A2E14;--crit:#F0625B;--crit-soft:#41201E;--port-off:#33414D;color-scheme:dark}
 
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 html,body{height:100%}
 body{background:var(--chassis);color:var(--ink);font:14px/1.45 var(--font-ui);margin:0}
 button,input,select{font:inherit;color:inherit}
@@ -219,6 +220,20 @@ input[type=text],select{border:1px solid var(--rule);background:var(--sheet);bor
 .plate .name .ibtn:hover{border-color:var(--rule);background:var(--sheet)}
 .rail button.sub{padding-left:26px;font-size:13px}
 .rail button.open{color:var(--ink);font-weight:600}
+/* port picker */
+.pickgrid{display:flex;gap:18px;align-items:flex-start;overflow-x:auto;padding:12px;background:var(--sheet-2);border-radius:var(--r-m)}
+.pickgrid .port{width:38px}
+.pickgrid .port.has{border-color:var(--cobalt);border-width:2px}
+.pickgrid .port[aria-pressed="true"]{background:var(--cobalt);color:var(--sheet);outline:0}
+.pickgrid .port[aria-pressed="true"]::before{background:var(--sheet)}
+.pick-tools{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:10px 0 4px}
+.pick-tools .grow{flex:1;font-size:13px;color:var(--ink-2);min-width:140px}
+.pick-legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--ink-2);margin-bottom:8px}
+.pick-legend i{display:inline-block;width:12px;height:12px;border-radius:3px;border:1px solid var(--rule);vertical-align:-2px;margin-right:5px;background:var(--sheet)}
+.step{font-weight:600;margin:16px 0 6px}
+.step:first-child{margin-top:0}
+.warnline{background:var(--warn-soft);border-radius:var(--r-s);padding:8px 12px;font-size:13px;margin-top:10px}
+.empty{padding:18px 10px;color:var(--ink-2);text-align:center}
 .strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));background:var(--sheet);border:1px solid var(--rule);border-radius:var(--r-m);overflow:hidden;margin-top:16px}
 .strip>div{padding:12px 16px;border-right:1px solid var(--rule);min-width:0}
 .strip>div:last-child{border-right:0}
@@ -587,6 +602,89 @@ const settings = (title, opts, rows) => card(title, opts, ...rows.map(([l, c, no
 const form = (title, fields, go = 'Add') => openSheet(title, 'Core-Office', [{ label: title, fill: () => h('div', {}, ...fields.map(([l, c]) => field(l, c))) }], [btn(go, 'primary', closeSheet), btn('Cancel', '', closeSheet)]);
 const page = (title, text, jumps, stripCells, cards) => { const d = h('div'); d.append(head(title, text, jumps)); if (stripCells) d.append(strip(...stripCells)); d.append(h('div', { class: 'grid' }, ...cards)); return d; };
 
+/* ---------------- Ports inside a category ----------------
+   Every table of ports in a category works the same way: it lists the ports using that feature,
+   "All ports" shows the rest, and one button opens a picker with the whole front panel, so any port
+   can be added from right there. Edit opens the same picker with that one port already picked. */
+function pickPorts(cfg, pre = []) {
+  const chosen = new Set(pre);
+  const apply = btn('', 'primary', () => { if (chosen.size) closeSheet(); });
+  const summary = h('span', { class: 'grow' });
+  const warn = h('div', { class: 'warnline', hidden: '' });
+  const grid = h('div', { class: 'pickgrid', role: 'group', 'aria-label': 'Ports' });
+  const btns = [];
+  const repaint = () => {
+    btns.forEach(([b, p]) => b.setAttribute('aria-pressed', String(chosen.has(p.id))));
+    const list = ports.filter(p => chosen.has(p.id)).map(p => p.id);
+    summary.textContent = list.length ? list.length + (list.length === 1 ? ' port: ' : ' ports: ') + (list.length > 6 ? list.slice(0, 6).join(', ') + ' and ' + (list.length - 6) + ' more' : list.join(', ')) : 'No ports picked yet. Click ports above.';
+    apply.textContent = list.length ? cfg.verb + ' ' + list.length + (list.length === 1 ? ' port' : ' ports') : cfg.verb;
+    apply.disabled = !list.length;
+    const risky = cfg.risky ? ports.filter(p => chosen.has(p.id) && p.n === '24') : [];
+    warn.hidden = !risky.length;
+    if (risky.length) warn.textContent = risky.map(p => p.id).join(', ') + ' faces another switch. ' + cfg.risky;
+  };
+  const col = (list) => { const g = h('div', { class: 'ports' }); list.forEach(p => { const b = h('button', { class: 'port' + (p.up ? ' up' : '') + (cfg.inUse(p) ? ' has' : ''), title: p.id + (cfg.inUse(p) ? ', ' + cfg.has.toLowerCase() : ''), 'aria-label': p.id, onclick: () => { chosen.has(p.id) ? chosen.delete(p.id) : chosen.add(p.id); repaint(); } }, p.n); btns.push([b, p]); g.append(b); }); return g; };
+  const first = ports.slice(0, 24), ordered = []; for (let i = 0; i < 24; i += 2) ordered.push(first[i], first[i + 1]);
+  grid.append(col(ordered.slice(0, 12)), col(ordered.slice(12)), col(ports.slice(24)));
+  const quick = (label, test) => btn(label, 'small', () => { ports.filter(test).forEach(p => chosen.add(p.id)); repaint(); });
+  openSheet(cfg.title, cfg.sub || 'Core-Office', [{ label: cfg.title, fill: () => h('div', {},
+    h('div', { class: 'step' }, '1. Pick the ports'),
+    h('div', { class: 'pick-legend' }, h('span', {}, h('i', { style: 'border:2px solid var(--cobalt)' }), cfg.has), h('span', {}, h('i', { style: 'background:var(--cobalt);border-color:var(--cobalt)' }), 'Picked'), h('span', {}, h('i', { style: 'background:var(--ok);height:6px;border:0' }), 'Link up')),
+    grid,
+    h('div', { class: 'pick-tools' }, summary, quick('Ports with a link', p => p.up), quick('Copper ports', p => !p.n.startsWith('X')), btn('Clear', 'small', () => { chosen.clear(); repaint(); })),
+    warn,
+    h('div', { class: 'step' }, '2. ' + (cfg.step2 || 'Set them')),
+    ...cfg.fields().map(([l, c, note]) => field(l, h('span', { style: 'display:contents' }, c, note ? h('small', { style: 'color:var(--ink-3);flex-basis:100%' }, note) : null)))) }],
+    [apply, btn('Cancel', '', closeSheet)], { wide: true });
+  repaint();
+}
+
+function featurePorts(cfg) {
+  let showAll = false;
+  const box = h('div');
+  const paint = () => {
+    box.innerHTML = '';
+    const rows = ports.filter(p => showAll || cfg.inUse(p));
+    if (!rows.length) { box.append(h('div', { class: 'empty' }, (cfg.empty || 'No port uses this yet. '), btn(cfg.add, 'small primary', () => pickPorts(cfg)))); return; }
+    box.append(table(['Port', ...cfg.cols.map(c => c[0]), ''], rows.map(p => [code(p.id), ...cfg.cols.map(c => c[1](p) || ''),
+      acts(btn(cfg.inUse(p) ? 'Edit' : cfg.verb, 'small', () => pickPorts(cfg, [p.id])), cfg.remove && cfg.inUse(p) ? armed(btn(cfg.remove, 'small danger'), 'Tap again', 'Done') : null)])));
+  };
+  const n = ports.filter(cfg.inUse).length;
+  const view = h('div', { class: 'seg' }, [cfg.has + ' (' + n + ')', 'All ports'].map((t, i) => h('button', { 'aria-pressed': String(i === 0), onclick: (e) => { view.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b === e.target))); showAll = i === 1; paint(); } }, t)));
+  paint();
+  return card(cfg.card, { id: cfg.id, size: cfg.size, lead: cfg.lead, acts: [view, btn('+ ' + cfg.add, 'small primary', () => pickPorts(cfg))] }, box);
+}
+
+const FEAT = {
+  stp: { card: 'Ports', id: 'stpports', has: 'Ports with a link', inUse: p => p.up, add: 'Change ports', verb: 'Change', title: 'Change spanning tree on ports', lead: 'The tree as each port sees it. Change PortFast or BPDU guard, or turn spanning tree off, for any port.',
+    cols: [['Role', p => p.up ? (p.n === '24' ? 'Root' : 'Designated') : muted('Disabled')], ['State', p => p.up ? pill('Forwarding', 'ok') : muted('No link')], ['PortFast', p => p.n === '24' ? 'Off' : 'Automatic'], ['BPDU guard', () => 'Off']],
+    fields: () => [['Spanning tree', seg(['Leave as it is', 'On', 'Off'], 'Leave as it is')], ['PortFast', sel(['Leave as it is', 'Automatic', 'On', 'Off'], 'Leave as it is'), 'On for ports to computers and phones, so they forward at once.'], ['BPDU guard', seg(['Leave as it is', 'On', 'Off'], 'Leave as it is'), 'Shuts the port if another switch appears on it.']],
+    risky: 'Turning spanning tree off or BPDU guard on here can cut this app off.' },
+  qos: { card: 'Ports', id: 'qports', has: 'Changed from default', inUse: p => ['12', '24'].includes(p.n), add: 'Change ports', verb: 'Change', title: 'Change QoS on ports', remove: 'Reset', lead: 'Ports whose trust, default priority or rate limits differ from the switch default.',
+    cols: [['Trust', () => 'On'], ['Default CoS', p => p.n === '12' ? '5' : '0'], ['Rate limit in', () => 'None'], ['Rate limit out', p => p.n === '24' ? '800 Mb/s' : 'None']],
+    fields: () => [['Trust marks', seg(['Leave as it is', 'On', 'Off'], 'Leave as it is')], ['Default CoS', sel(['Leave as it is', '0', '1', '2', '3', '4', '5', '6', '7'], 'Leave as it is'), 'Given to frames that arrive without a mark.'], ['Rate limit in', h('span', {}, inp('', '90px'), ' Mb/s')], ['Rate limit out', h('span', {}, inp('', '90px'), ' Mb/s')]] },
+  trust: { card: 'Trusted ports', id: 'trusted', has: 'Trusted', inUse: p => p.n === '24', add: 'Trust ports', verb: 'Trust', title: 'Trust ports for DHCP and ARP', remove: 'Stop trusting', lead: 'Trust the ports toward your DHCP server and your other switches. Untrusted ports have their DHCP and ARP checked.',
+    cols: [['DHCP', p => p.n === '24' ? 'Trusted' : 'Not trusted'], ['ARP', p => p.n === '24' ? 'Trusted' : 'Not trusted'], ['Plugged in', p => p.faces]],
+    fields: () => [['DHCP snooping', seg(['Trusted', 'Not trusted'], 'Trusted')], ['ARP inspection', seg(['Trusted', 'Not trusted'], 'Trusted')]] },
+  voice: { card: 'Ports on the voice VLAN', id: 'vports', has: 'On the voice VLAN', inUse: p => p.n === '12', add: 'Add ports', verb: 'Add', title: 'Put ports on the voice VLAN', remove: 'Take off', lead: 'A phone on one of these ports gets the voice VLAN. The computer behind it stays on the port’s own VLAN.',
+    cols: [['How', p => p.n === '12' ? 'By maker (OUI)' : muted('Off')], ['Plugged in', p => p.faces]],
+    fields: () => [['How phones are found', seg(['By maker (OUI)', 'Automatic'], 'By maker (OUI)')]], step2: 'How they find phones' },
+  dot1x: { card: 'Ports that ask devices to sign in', id: 'dports', has: 'Asking', inUse: () => false, add: 'Add ports', verb: 'Add', title: 'Make ports ask devices to sign in', remove: 'Stop asking', lead: 'Only these ports check devices with 802.1X. Every other port lets devices straight in.', empty: 'No port asks devices to sign in yet. ',
+    cols: [['Control', () => muted('Lets everything in')], ['Host mode', () => 'Single host'], ['Plugged in', p => p.faces]],
+    fields: () => [['Port control', sel(['Ask: devices sign in (auto)', 'Block every device'], 'Ask: devices sign in (auto)')], ['Host mode', sel(['Single host', 'Multi host', 'Multi session'], 'Single host'), 'Multi session lets a phone and a computer sign in separately.'], ['Lock the port', seg(['Locked', 'Not locked'], 'Not locked')]],
+    risky: 'If it cannot sign in, the link to that switch stops, and with it this app’s connection.' },
+};
+
+function vlanPorts(name) {
+  const cfg = { has: 'Member of ' + name, inUse: p => name === 'VLAN 1' ? !p.n.startsWith('X') && p.n !== '3' : name === 'VLAN 10' ? ['3', '24'].includes(p.n) : p.n === '24', verb: 'Add', title: 'Add ports to ' + name,
+    fields: () => [['Membership', seg(['Untagged (access)', 'Tagged (trunk)'], 'Untagged (access)'), 'Untagged makes it the port’s own VLAN. Tagged adds it to a trunk.']], step2: 'How they carry ' + name, risky: 'Changing its untagged VLAN can cut this app off.' };
+  openSheet(name, 'VLAN', [
+    { label: 'Ports', fill: () => h('div', {}, h('div', { class: 'gx-bar' }, h('span', { class: 'grow', style: 'color:var(--ink-2);font-size:13px' }, ports.filter(cfg.inUse).length + ' ports carry ' + name), btn('+ Add ports', 'small primary', () => pickPorts(cfg))),
+      table(['Port', 'Membership', ''], ports.filter(cfg.inUse).map(p => [code(p.id), p.n === '24' ? 'Tagged' : 'Untagged', acts(armed(btn('Remove', 'small danger'), 'Tap again', 'Removed'))]))) },
+    { label: 'General', fill: () => h('div', {}, field('Name', inp(name === 'VLAN 1' ? 'default' : name === 'VLAN 10' ? 'Phones' : 'Mgmt'))) },
+    { label: 'ACL', fill: () => field('Access list', sel(['None', 'Guest-block'], name === 'VLAN 998' ? 'Guest-block' : 'None')) }], [btn('Save', 'primary', closeSheet)]);
+}
+
 /* ---------------- System ---------------- */
 VIEWS.system = () => page('Name and time', 'What the switch is called and how it keeps its clock.', [['ident', 'Name and location'], ['clock', 'Clock'], ['ntp', 'Time servers']],
   [['Switch time', '4:29 PM, Nov 30', 'Set by SNTP'], ['Time zone', '-07:00 MST', 'No summer time'], ['SNTP', null, 'Keeps the clock right from the time servers', onoff('On')]],
@@ -647,8 +745,8 @@ VIEWS.neighbors = () => page('What is plugged in', 'Devices the switch has found
 
 VIEWS.lag = () => page('Port channels', 'Several ports joined into one link to another switch.', null,
   [['Channels', '1 of 8', 'Po1'], ['Members up', '0 of 2', 'te1/0/1 and te1/0/2 have no link'], ['Load balance', 'MAC address', 'For every channel']],
-  [card('Channels', { acts: [btn('+ New port channel', 'small primary', () => form('New port channel', [['Channel', sel(['Po2', 'Po3'], 'Po2')], ['Members', inp('te1/0/3, te1/0/4')], ['Mode', seg(['LACP', 'Static'], 'LACP')]], 'Create'))] },
-     table(['Channel', 'Members', 'Mode', 'State', ''], [['Po1', 'te1/0/1, te1/0/2', 'LACP', pill('Down'), acts(btn('Edit', 'small'), del('Po1'))]], () => openSimple('Po1', 'Port channel', ['Membership', 'Settings'])))]);
+  [card('Channels', { acts: [btn('+ New port channel', 'small primary', () => pickPorts({ title: 'New port channel', has: 'In a channel', inUse: p => ['X1', 'X2'].includes(p.n), verb: 'Join', step2: 'Set the channel', fields: () => [['Channel', sel(['Po2', 'Po3', 'Po4'], 'Po2')], ['Mode', seg(['LACP', 'Static'], 'LACP')]], risky: 'Joining it to a channel drops its link until the other end matches.' }))] },
+     table(['Channel', 'Members', 'Mode', 'State', ''], [['Po1', 'te1/0/1, te1/0/2', 'LACP', pill('Down'), acts(btn('Edit', 'small'), del('Po1'))]], () => pickPorts({ title: 'Po1 members', has: 'In Po1', inUse: p => ['X1', 'X2'].includes(p.n), verb: 'Save with', step2: 'Settings', fields: () => [['Mode', seg(['LACP', 'Static'], 'LACP')]] }, ['te1/0/1', 'te1/0/2'])))]);
 
 VIEWS.portset = () => page('Discovery and recovery', 'Settings for every port at once. One port’s own LLDP and energy saving are on its Features tab.', [['disc', 'Discovery and energy saving'], ['shut', 'Shut-down ports'], ['rec', 'Automatic recovery']],
   [['LLDP', 'On', 'Learns what is on each port'], ['CDP', 'On', 'IP phones use it to find the voice VLAN'], ['Shut down by the switch', 'None', 'Recovers after 300 s']],
@@ -661,22 +759,22 @@ VIEWS.portset = () => page('Discovery and recovery', 'Settings for every port at
 VIEWS.stp = () => page('Spanning tree', 'How the switch avoids loops, and what the tree looks like right now.', [['stpset', 'Settings'], ['stpports', 'Ports']],
   [['Root bridge', 'Warehouse', 'Priority 4096, reached on tw1/0/24'], ['Ports forwarding', '4 of 4 with link', 'None blocked or inconsistent'], ['Topology changes', '14 since boot', 'Last one 3 days ago']],
   [settings('Settings', { id: 'stpset', acts: [btn('Save', 'small primary')] }, [['Spanning tree', armed(btn('Turn off'), 'Tap again: loops will no longer be stopped', 'Off'), 'Stops loops when two cables join the same switches. Leave it on unless you know there is no loop.'], ['Mode', sel(['RSTP', 'STP', 'MSTP', 'PVST'], 'RSTP'), 'Changing it makes every switch rebuild its tree, which stops traffic for a few seconds.'], ['Bridge priority', sel(['32768', '4096', '8192', '16384', '61440'], '32768'), 'Lower wins. This switch is not the root.']]),
-   card('Ports', { id: 'stpports', lead: 'To change PortFast, BPDU guard or on and off for many ports at once, use Ports, Every port.' },
-     table(['Port', 'Role', 'State', 'Cost', 'PortFast', 'BPDU guard'], [[code('tw1/0/24'), 'Root', pill('Forwarding', 'ok'), '20000', 'Off', 'Off'], [code('gi1/0/1'), 'Designated', pill('Forwarding', 'ok'), '20000', 'Automatic', 'Off'], [code('gi1/0/2'), 'Designated', pill('Forwarding', 'ok'), '20000', 'Automatic', 'Off'], [code('gi1/0/7'), 'Designated', pill('Forwarding', 'ok'), '20000', 'Automatic', 'Off']], i => openPort(ports[[23, 0, 1, 6][i]])))]);
+   featurePorts(FEAT.stp)]);
 
 /* ---------------- VLANs ---------------- */
-VIEWS.vlans = () => page('All VLANs', 'The VLANs on the switch and which ports carry them.', null,
+VIEWS.vlans = () => page('All VLANs', 'The VLANs on the switch. Pick a VLAN to see its ports and add more.', null,
   [['VLANs', '3', '1, 10, 998'], ['This app connects on', 'VLAN 1', '10.0.0.253'], ['Trunk ports', '1', 'tw1/0/24 carries all three']],
   [card('VLANs', { acts: [btn('+ Add VLAN', 'small primary', () => form('New VLAN', [['VLAN ID', inp('20', '80px')], ['Name', inp('')]], 'Create'))] },
      table(['VLAN', 'Name', 'Untagged ports', 'Tagged ports', 'Address', ''], [
-       ['1', 'default', '19 ports', 'tw1/0/24', code('10.0.0.253/24'), acts(lock())],
-       ['10', 'Phones', 'gi1/0/3', 'tw1/0/24', muted('None'), acts(btn('Edit', 'small'), del('VLAN 10'))],
-       ['998', 'Mgmt', muted('None'), 'tw1/0/24', muted('None'), acts(btn('Edit', 'small'), del('VLAN 998'))]], i => openSimple(['VLAN 1 default', 'VLAN 10 Phones', 'VLAN 998 Mgmt'][i], 'VLAN', ['General', 'ACL'])))]);
+       ['1', 'default', '19 ports', 'tw1/0/24', code('10.0.0.253/24'), acts(btn('Ports', 'small'), lock())],
+       ['10', 'Phones', 'gi1/0/3', 'tw1/0/24', muted('None'), acts(btn('Ports', 'small'), del('VLAN 10'))],
+       ['998', 'Mgmt', muted('None'), 'tw1/0/24', muted('None'), acts(btn('Ports', 'small'), del('VLAN 998'))]], i => vlanPorts(['VLAN 1', 'VLAN 10', 'VLAN 998'][i])))]);
 
-VIEWS.voice = () => page('Voice VLAN', 'Puts phones on their own VLAN. A port joins it from its Switchport tab.', [['tophones', 'Settings sent to phones'], ['oui', 'Phone makers'], ['seen', 'Phones seen']],
-  [['Mode', null, 'How phones find the voice VLAN', seg(['Off', 'Automatic', 'By maker (OUI)'], 'By maker (OUI)')], ['Ports on the voice VLAN', '1', 'Joined on each port’s Switchport tab'], ['Phones seen', '1', 'gi1/0/12']],
+VIEWS.voice = () => page('Voice VLAN', 'Puts phones on their own VLAN.', [['tophones', 'Settings sent to phones'], ['vports', 'Ports'], ['oui', 'Phone makers'], ['seen', 'Phones seen']],
+  [['Mode', null, 'How phones find the voice VLAN', seg(['Off', 'Automatic', 'By maker (OUI)'], 'By maker (OUI)')], ['Ports on the voice VLAN', '1', 'gi1/0/12'], ['Phones seen', '1', 'gi1/0/12']],
   [settings('Settings sent to phones', { id: 'tophones', size: 'half', acts: [btn('Save', 'small primary')] }, [['VLAN', sel(['10 Phones', '1 default'], '10 Phones'), 'The VLAN phones put their calls on.'], ['CoS', sel(['5', '6', '7'], '5'), 'The 802.1p priority, 0 to 7, phones mark calls with.'], ['DSCP', inp('46', '60px'), 'The IP priority, 0 to 63, for the same calls.']]),
    settings('For phones found by maker', { size: 'half', acts: [btn('Save', 'small primary')] }, [['CoS for these phones', sel(['6', '5', '7'], '6')], ['Rewrite their CoS', onoff('Off'), 'Replace whatever priority the phone marks.'], ['Forget a phone after', h('span', {}, inp('1440', '70px'), ' minutes')]]),
+   featurePorts(FEAT.voice),
    card('Phone makers', { id: 'oui', lead: 'A phone whose MAC address starts with one of these goes on the voice VLAN.', acts: [btn('+ Add maker', 'small', () => form('Add phone maker', [['MAC prefix', inp('00:03:6B')], ['Name', inp('Cisco')]]))] },
      table(['Prefix', 'Maker', ''], [[code('00:03:6B'), 'Cisco', acts(del())], [code('00:E0:BB'), '3Com', acts(del())], [code('00:60:B9'), 'NEC/Philips', acts(del())]])),
    card('Phones seen', { id: 'seen' }, table(['Port', 'MAC address', 'Found by'], [[code('gi1/0/12'), code('00:03:6b:aa:12:01'), 'Maker prefix']], () => openPort(ports[11])))]);
@@ -689,17 +787,18 @@ VIEWS.mcast = () => page('Multicast snooping', 'Sends multicast only to the port
      table(['Group', 'VLAN', 'Ports'], [[code('239.255.255.250'), '1', 'gi1/0/7, gi1/0/12'], [code('224.0.0.251'), '1', 'gi1/0/1, gi1/0/2']]))]);
 
 /* ---------------- Security ---------------- */
-VIEWS.dot1x = () => page('802.1X and sign-in servers', 'Devices sign in before a port lets them through, on ports set to ask. A port’s own 802.1X mode is on that port.', [['dset', 'Settings'], ['srv', 'Sign-in servers']],
-  [['802.1X', null, 'Port-based sign-in', armed(btn('Turn on 802.1X', 'small danger'), 'Tap again: ports set to ask start asking', 'On')], ['Ports set to ask', '0', 'Set on each port or in Every port'], ['Sign-in servers', '1 RADIUS', 'Answering']],
+VIEWS.dot1x = () => page('802.1X and sign-in servers', 'Devices sign in before a port lets them through, on the ports you pick below.', [['dset', 'Settings'], ['srv', 'Sign-in servers']],
+  [['802.1X', null, 'Port-based sign-in', armed(btn('Turn on 802.1X', 'small danger'), 'Tap again: ports set to ask start asking', 'On')], ['Ports set to ask', '0', 'Add them in the table below'], ['Sign-in servers', '1 RADIUS', 'Answering']],
   [settings('Settings', { id: 'dset', acts: [btn('Save', 'small primary')] }, [['Guest VLAN', sel(['None', '10 Phones', '998 Mgmt'], 'None'), 'Where devices go when they can’t sign in.'], ['Guest VLAN timeout', h('span', {}, inp('90', '60px'), ' seconds'), 'How long a port waits for a sign-in.'], ['MAC authentication', sel(['EAPOL only', 'MAC only', 'Both'], 'EAPOL only')], ['Traps', onoff('On'), 'Tell the notification recipients when a device fails to sign in.']]),
    card('Sign-in servers', { id: 'srv', acts: [btn('+ Add RADIUS', 'small primary', () => form('Add RADIUS server', [['Address', inp('')], ['Key', inp('')], ['Auth port', inp('1812', '70px')], ['Priority', inp('0', '60px')]])), btn('+ Add TACACS+', 'small', () => form('Add TACACS+ server', [['Address', inp('')], ['Key', inp('')], ['Port', inp('49', '60px')]]))] },
-     table(['Server', 'Kind', 'Priority', 'Answers', ''], [[code('10.0.0.5'), 'RADIUS', '0', '1,204 accepted, 3 rejected', acts(btn('Edit', 'small'), del())]], () => openSimple('10.0.0.5', 'RADIUS server', ['Server', 'Counters'])))]);
+     table(['Server', 'Kind', 'Priority', 'Answers', ''], [[code('10.0.0.5'), 'RADIUS', '0', '1,204 accepted, 3 rejected', acts(btn('Edit', 'small'), del())]], () => openSimple('10.0.0.5', 'RADIUS server', ['Server', 'Counters']))),
+   featurePorts(FEAT.dot1x)]);
 
 VIEWS.dhcp = () => page('DHCP and ARP protection', 'Stops rogue DHCP servers and spoofed addresses on the VLANs you turn it on for.', [['dvlan', 'By VLAN'], ['trusted', 'Trusted ports'], ['fixed', 'Fixed-address lists'], ['bind', 'Addresses handed out'], ['arpc', 'ARP packets']],
   [['DHCP snooping', null, 'For the whole switch', onoff('Off')], ['ARP inspection', null, 'For the whole switch', onoff('Off')], ['Trusted ports', '1', 'tw1/0/24, toward the DHCP server']],
   [card('By VLAN', { id: 'dvlan', lead: 'The settings above only apply to the VLANs turned on here.', acts: [h('span', { style: 'font-size:13px;color:var(--ink-2)' }, 'Seconds between ARP log messages'), inp('5', '50px')] },
      table(['VLAN', 'DHCP snooping', 'ARP inspection'], [['1 default', onoff('Off'), onoff('Off')], ['10 Phones', onoff('Off'), onoff('Off')], ['998 Mgmt', onoff('Off'), onoff('Off')]])),
-   card('Trusted ports', { id: 'trusted', size: 'half', lead: 'The ports toward your DHCP server and your other switches. Change trust on a port’s Security tab.' }, table(['Port', 'DHCP', 'ARP'], [[code('tw1/0/24'), 'Trusted', 'Trusted']])),
+   featurePorts(FEAT.trust),
    card('Fixed-address lists', { id: 'fixed', size: 'half', lead: 'Devices with a fixed address that pass ARP inspection without a DHCP binding.', acts: [btn('+ Add', 'small', () => form('Add fixed address', [['List', inp('servers')], ['Address', inp('10.0.0.40')], ['MAC', inp('')]]))] }, table(['List', 'Address', 'MAC', ''], [['servers', code('10.0.0.40'), code('a4:5e:60:00:11:22'), acts(del())]])),
    card('Addresses handed out', { id: 'bind', size: 'half', lead: 'The DHCP snooping bindings.' }, table(['MAC', 'Address', 'VLAN', 'Port'], [[muted('None, snooping is off'), '', '', '']])),
    card('ARP packets', { id: 'arpc', size: 'half', lead: 'Counted on each VLAN with ARP inspection on.' }, table(['VLAN', 'Passed', 'Dropped'], [[muted('None, inspection is off'), '', '']]))]);
@@ -726,7 +825,7 @@ VIEWS.qos = () => page('QoS', 'How the switch sorts traffic into queues on the w
   [settings('Settings', { id: 'qset', acts: [btn('Save', 'small primary')] }, [['Trust', sel(['CoS (802.1p)', 'DSCP', 'CoS and DSCP'], 'DSCP'), 'Which mark in a frame picks its queue.'], ['Queues', sel(['Strict priority on queue 8', 'Weighted on all'], 'Strict priority on queue 8')]]),
    card('CoS to queue', { id: 'cosq', lead: 'Which queue a frame goes to by its 802.1p priority. A changed one is marked.' }, table(['CoS', '0', '1', '2', '3', '4', '5', '6', '7'], [['Queue', ...['2', '1', '3', '4', '5', '8', '8', '8'].map((q, i) => h('select', { 'aria-label': 'Queue for CoS ' + i, style: i === 5 ? 'border-color:var(--cobalt)' : null }, ['1', '2', '3', '4', '5', '6', '7', '8'].map(o => h('option', o === q ? { selected: '' } : {}, o))))]])),
    card('DSCP to queue', { id: 'dscpq', lead: 'The same, for the IP priority, 0 to 63. Showing the values that are not the default.' }, table(['DSCP', 'Name', 'Queue', ''], [['46', 'EF (voice)', '8', acts(btn('Edit', 'small'))], ['34', 'AF41 (video)', '6', acts(btn('Edit', 'small'))]])),
-   card('Ports', { id: 'qports', lead: 'To change trust and rate limits for many ports at once, use Ports, Every port.' }, table(['Port', 'Trust', 'Default CoS', 'Rate limit in', 'Rate limit out'], [[code('gi1/0/12'), 'On', '0', 'None', 'None'], [code('tw1/0/24'), 'On', '0', 'None', 'None']], i => openPort(ports[[11, 23][i]])))]);
+   featurePorts(FEAT.qos)]);
 
 VIEWS.config = () => h('div', {}, head('Saved configuration', 'What runs now, what loads at the next restart, and every version this app has kept.', [['diff', 'Unsaved changes'], ['hist', 'Versions'], ['dl', 'Download and tech-support']]),
   h('div', { class: 'grid' },
@@ -750,7 +849,7 @@ VIEWS.reboot = () => h('div', {}, head('Reboot', 'Restart the switch now or at a
 
 VIEWS.diag = () => h('div', {}, head('Diagnostics', 'Tools for finding a problem: copy a port\'s traffic, capture packets, or ping from the switch.', [['mir', 'Port mirroring'], ['cap', 'Packet capture'], ['ping', 'Ping']]),
   h('div', { class: 'grid' },
-    card('Port mirroring', { id: 'mir', size: 'half', acts: [btn('+ Mirror', 'small')] }, table(['Copy from', 'To', 'Direction'], [[h('span', { class: 'code' }, 'gi1/0/7'), h('span', { class: 'code' }, 'gi1/0/20'), 'Both']])),
+    card('Port mirroring', { id: 'mir', size: 'half', acts: [btn('+ Mirror', 'small', () => pickPorts({ title: 'Mirror ports', has: 'Mirrored', inUse: p => p.n === '7', verb: 'Mirror', step2: 'Where the copy goes', fields: () => [['Copy to', sel(['gi1/0/20', 'gi1/0/21', 'gi1/0/22'], 'gi1/0/20'), 'Plug the capturing computer in here. It stops being a normal port.'], ['Direction', seg(['Both', 'In', 'Out'], 'Both')]] }))] }, table(['Copy from', 'To', 'Direction'], [[h('span', { class: 'code' }, 'gi1/0/7'), h('span', { class: 'code' }, 'gi1/0/20'), 'Both']])),
     card('Packet capture', { id: 'cap', size: 'half' }, field('Capture on', sel(['gi1/0/3', 'gi1/0/7', 'CPU'], 'gi1/0/3')), field('Stop after', inp('1000', '80px'), 'packets'), field('', btn('Start capture', 'primary'), btn('Save capture'))),
     card('Ping', { id: 'ping', size: 'half' }, field('Address', inp('10.0.0.1')), field('', btn('Ping')))));
 
@@ -824,6 +923,7 @@ VIEWS.map = () => {
     ['SNMP, SSH and console sign-in, product line, poll interval, Forget', 'Connection.'],
     ['Custom OID panels', 'Health, Readings you added.'],
     ['Drag, resize, fold, close panels; reset layout', 'Health, Arrange this page: reorder and hide cards, reset. Settings sections keep a fixed order.'],
+    ['A port\'s per-feature settings (STP, QoS, DHCP and ARP trust, voice VLAN, 802.1X, VLAN membership)', 'Also in each category: a Ports table with + Add ports, which opens the front panel to pick any port. Still on the port popout too.'],
     ['Two-tap confirmation on risky actions', 'Kept everywhere: the button turns red and asks once more.'],
     ['Not new: find any setting', 'Ctrl K opens Find: any setting, section, port or VLAN by name.'],
   ];
