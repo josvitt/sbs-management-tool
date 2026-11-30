@@ -222,53 +222,45 @@
     const ports = d.ports || [];
     const ed = d.errdisable || { causes: [], ports: [] };
     const mirror = d.mirror || { destinations: [], sources: [] };
-    const toggleCell = (on, label, url, payload) => {
-      if (on == null) return { v: '' };
-      const b = on
-        ? actBtnConfirm('Turn off', (e) => panelWrite('portfeatures', e.currentTarget, s, url, Object.assign({}, payload, { on: false }), 'Turn off ' + label), 'danger')
-        : actBtn('Turn on', (e) => panelWrite('portfeatures', e.currentTarget, s, url, Object.assign({}, payload, { on: true }), 'Turn on ' + label));
-      return { cellNode: actGroup([b]), sig: on ? 'off' : 'on' };
-    };
-    const onPill = (v) => (v == null ? true : (v ? 'good' : true));
-    const onWord = (v) => (v == null ? 'not reported' : (v ? 'on' : 'off'));
+    const pfSwitch = (on, label, url, payload, danger) => toggleCell(on, (btn) => panelWrite('portfeatures', btn, s, url,
+      Object.assign({}, payload, { on: !on }), (on ? 'Turn off ' : 'Turn on ') + label), { label, danger });
+    const sub = (title, note, acts) => { if (!s._ktReconcile) body.appendChild(subHead(title, note, acts).node); };
 
     // ---- switch-wide ----
-    if (!s._ktReconcile) body.appendChild(el('div', 'section-title', 'Switch-wide'));
-    const g = (key, label, v) => ({ key: 'global:' + key, cells: [{ v: label }, { pill: onPill(v), v: onWord(v) }, toggleCell(v, label, '/api/ports/global', { feature: key })] });
-    mountInto(body, s, p, 'ports:global', ['Feature', 'State', ''], [
-      g('lldp', 'LLDP', d.lldp && d.lldp.enabled),
-      g('cdp', 'CDP', d.cdp && d.cdp.enabled),
-      g('eee', 'Energy Efficient Ethernet', d.eee && d.eee.enabled)
+    mountSettings(body, s, p, 'ports:global', [
+      settingRow('global:lldp', 'LLDP', 'Tells the devices on each port what this switch is, and learns what they are.',
+        pfSwitch(d.lldp && d.lldp.enabled, 'LLDP', '/api/ports/global', { feature: 'lldp' }, true)),
+      settingRow('global:cdp', 'CDP', 'The same as LLDP, in Cisco’s own protocol. IP phones use it to find the voice VLAN.',
+        pfSwitch(d.cdp && d.cdp.enabled, 'CDP', '/api/ports/global', { feature: 'cdp' }, true)),
+      settingRow('global:eee', 'Energy saving (EEE)', 'Copper ports sleep between packets. Turn it off if a device drops its link.',
+        pfSwitch(d.eee && d.eee.enabled, 'energy saving', '/api/ports/global', { feature: 'eee' }))
     ]);
 
-    // ---- errdisable recovery ----
-    if (!s._ktReconcile) body.appendChild(el('div', 'section-title', 'Shut-down ports'));
+    // ---- errdisable ----
+    sub('Shut-down ports', ed.ports.length ? 'ports the switch turned off because something went wrong' : 'no port is shut down by errdisable');
     if (ed.ports.length) {
       mountInto(body, s, p, 'ports:errdis', ['Port', 'Reason', 'Comes back'], ed.ports.map((x) => ({
         key: 'ed:' + x.ifIndex,
-        cells: [{ v: portNameOf(s, x.ifIndex) }, { pill: 'crit', v: CAUSE_WORDS[x.reason] || x.reason || '' },
-          { v: x.recover ? (x.secondsLeft == null ? 'yes' : 'in ' + x.secondsLeft + ' s') : 'no, turn it back on by hand' }]
+        cells: [{ v: portNameOf(s, x.ifIndex), mono: true }, { pill: 'crit', v: CAUSE_WORDS[x.reason] || x.reason || '' },
+          { v: x.recover ? (x.secondsLeft == null ? 'Yes' : 'In ' + x.secondsLeft + ' s') : 'No, turn it back on by hand' }]
       })));
-    } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No port is shut down by errdisable.'));
-    if (!s._ktReconcile) body.appendChild(el('div', 'section-title', 'Automatic recovery'));
-    mountInto(body, s, p, 'ports:causes', ['Cause', 'Recovers by itself', ''], ed.causes.map((c) => ({
-      key: 'cause:' + c.id,
-      cells: [{ v: CAUSE_WORDS[c.cause] || c.cause }, { pill: onPill(c.recover), v: onWord(c.recover) },
-        toggleCell(c.recover, 'recovery', '/api/ports/errdisable/cause', { cause: c.cause })]
-    })));
+    }
+    sub('Automatic recovery', 'which causes a shut-down port recovers from by itself');
     if (!s._ktReconcile) {
-      const row = el('div', 'maint-row');
-      p._edInt = textInput(ed.intervalSec == null ? '' : String(ed.intervalSec), '300'); p._edInt.size = 6;
-      const b = el('button', 'btn', 'Set interval'); b.type = 'button';
-      b.addEventListener('click', (e) => panelWrite('portfeatures', e.currentTarget, s, '/api/ports/errdisable/interval', { seconds: Number(p._edInt.value) }, 'Set interval'));
-      row.appendChild(field('Wait before recovery (seconds)', p._edInt));
-      row.appendChild(b);
-      body.appendChild(row);
+      p._edInt = el('input'); p._edInt.type = 'number'; p._edInt.min = '30'; p._edInt.max = '86400';
+      p._edInt.value = ed.intervalSec == null ? '' : String(ed.intervalSec);
+      p._edInt.setAttribute('aria-label', 'Wait before recovery, in seconds');
+      p._edSet = el('button', 'btn head-btn', 'Set'); p._edSet.type = 'button'; p._edSet.dataset.restLabel = 'Set';
+      p._edSet.addEventListener('click', (e) => panelWrite('portfeatures', e.currentTarget, s, '/api/ports/errdisable/interval', { seconds: Number(p._edInt.value) }, 'Set the wait'));
+      p._edCtl = el('span', 'set-ctl'); p._edCtl.appendChild(p._edInt); p._edCtl.appendChild(p._edSet);
     }
     if (document.activeElement !== p._edInt && ed.intervalSec != null && p._edSeen !== ed.intervalSec) { p._edSeen = ed.intervalSec; p._edInt.value = String(ed.intervalSec); }
+    mountSettings(body, s, p, 'ports:causes', [settingRow('interval', 'Wait before recovery', 'Seconds a shut-down port waits before the switch turns it back on.',
+      { cellNode: p._edCtl, sig: 'edctl' })].concat(ed.causes.map((c) =>
+      settingRow('cause:' + c.id, CAUSE_WORDS[c.cause] || c.cause, 'Recovers by itself after the wait.', pfSwitch(c.recover, 'recovery', '/api/ports/errdisable/cause', { cause: c.cause })))));
 
     // ---- port mirroring ----
-    if (!s._ktReconcile) body.appendChild(el('div', 'section-title', 'Port mirroring'));
+    sub('Port mirroring', 'copies a port\u2019s traffic to another port, for a packet capture');
     const sessions = mirror.destinations.map((x) => x.session)
       .concat(mirror.sources.map((x) => x.session)).filter((v, i, a) => a.indexOf(v) === i).sort((a, b) => a - b);
     if (sessions.length) {
@@ -335,8 +327,8 @@
     }
 
     // ---- per port ----
-    if (!s._ktReconcile) body.appendChild(el('div', 'section-title', 'Ports'));
-    mountInto(body, s, p, 'ports:list', ['Port', 'PoE', 'Port security', 'Storm control', 'LLDP', 'EEE', ''], ports.map((ifx) => {
+    sub('Every port', 'PoE, port lock, storm control, LLDP and energy saving on each port');
+    mountInto(body, s, p, 'ports:list', ['Port', 'PoE', 'Port lock', 'Storm control', 'LLDP', 'Energy saving', ''], ports.map((ifx) => {
       const poe = rowFor(d.poe, 'port', ifx);
       const sec = rowFor(d.security, 'ifIndex', ifx);
       const storm = rowFor(d.storm, 'ifIndex', ifx);
@@ -345,13 +337,13 @@
       const stormOn = storm && Object.keys(storm.traffic).filter((k) => k !== 'all' && storm.traffic[k].rate > 0);   // 'all' is the QoS rate limit
       return {
         key: 'port:' + ifx,
-        cells: [{ v: portNameOf(s, ifx) },
+        cells: [{ v: portNameOf(s, ifx), mono: true },
           poe ? { pill: poe.admin ? (poe.detection === 'fault' || poe.detection === 'otherFault' ? 'crit' : 'good') : true,
-            v: poe.admin ? (POE_WORDS[poe.detection] || poe.detection || 'on') + (poe.powerMw ? ', ' + watts(poe.powerMw) : '') : 'off' } : { v: '' },
-          sec ? { pill: sec.locked ? 'warn' : true, v: sec.locked ? 'locked' : 'off' } : { v: '' },
-          storm ? { v: stormOn.length ? stormOn.join(', ') : 'off' } : { v: '' },
-          lldp ? { v: LLDP_WORDS[lldp.admin] || lldp.admin || '' } : { v: '' },
-          eee ? { v: eee.admin ? (eee.oper ? 'running' : 'on') : 'off' } : { v: '' },
+            v: poe.admin ? sentenceCase((POE_WORDS[poe.detection] || poe.detection || 'on') + (poe.powerMw ? ', ' + watts(poe.powerMw) : '')) : 'Off' } : { v: '' },
+          sec ? { pill: sec.locked ? 'warn' : true, v: sec.locked ? 'Locked' : 'Off' } : { v: '' },
+          storm ? { v: stormOn.length ? stormOn.join(', ') : 'Off' } : { v: '' },
+          lldp ? { v: sentenceCase(LLDP_WORDS[lldp.admin] || lldp.admin || '') } : { v: '' },
+          eee ? { v: eee.admin ? (eee.oper ? 'Saving now' : 'On') : 'Off' } : { v: '' },
           { cellNode: actGroup([actBtn('Change', () => openTabbedPopout(s, portNameOf(s, ifx) + ' · features', [portFeaturesTab(s, ifx)], []))]), sig: 'chg' }]
       };
     }));

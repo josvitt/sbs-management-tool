@@ -42,6 +42,8 @@
   //   { actions }                    -> port action buttons (via portActionsCell)
   //   { vlanDelete }                 -> VLAN delete cell
   //   { cellNode }                   -> a caller-built DOM node (buttons, etc.)
+  //   { setting:{title,desc} }       -> a setting row's label (34-settings.js)
+  //   { v, mono:true }               -> a value in the fixed-width face (names, addresses)
   // Value cells diff by their value; node-bearing cells (cellNode/actions/...)
   // carry an explicit `sig` string the caller sets to whatever determines their
   // content (e.g. a shut button's admin state). When sig is unchanged the node
@@ -80,6 +82,13 @@
       buildVlanDeleteCell(s, td, c.vlanDelete);
       return td;
     }
+    if (c && c.setting) {
+      // A setting row's label: its name and, under it, one line on what it does.
+      const td = el('td', 'set-label');
+      td.appendChild(el('div', 'set-title', c.setting.title));
+      if (c.setting.desc) td.appendChild(el('div', 'set-desc', c.setting.desc));
+      return td;
+    }
     if (c && c.cellNode) {
       const td = el('td', 'tbl-act');
       td.addEventListener('click', (e) => e.stopPropagation());
@@ -105,7 +114,7 @@
       ? (c.v === undefined || c.v === null ? '' : c.v)
       : (c === undefined || c === null ? '' : c);
     if (typeof text === 'object') return el('td', 'col-value', '');
-    const td = el('td', 'col-value', enumWord(text));
+    const td = el('td', 'col-value' + (c && c.mono ? ' mono' : ''), enumWord(text));
     if (enumCode(text) !== null) td.title = text;
     return td;
   }
@@ -118,12 +127,13 @@
     if (c === null || c === undefined) return 't:';
     if (c instanceof Node) return 'dom:\u0000rand' + Math.random();   // raw node: always rebuild unless wrapped with a sig
     if (typeof c !== 'object') return 't:' + c;
+    if (c.setting) return 's:' + c.setting.title + '\u0000' + (c.setting.desc || '');
     // Cells carrying a live DOM node diff by a caller-supplied sig; without one
     // they rebuild every reconcile (safe default).
     if (c.actions || c.cellNode || c.vlanDelete || (c.node instanceof Node)) {
       return 'n:' + (c.sig !== undefined ? c.sig : ('\u0000rand' + Math.random()));
     }
-    const kind = c.pill ? 'p' : (c.click ? 'c' : 'v');
+    const kind = c.pill ? 'p' : (c.click ? 'c' : (c.mono ? 'm' : 'v'));
     const val = c.v === undefined || c.v === null ? '' : c.v;
     return kind + ':' + val;
   }
@@ -169,7 +179,7 @@
     const pageSize = opts.pageSize || 0;    // >0 paginates; 0 = no pagination
     const onRowClick = opts.onRowClick;     // (key, tr) => edit this row
     const wrap = el('div', 'table-scroll');
-    const t = el('table', 'data-table');
+    const t = el('table', 'data-table' + (opts.cls ? ' ' + opts.cls : ''));
     const thead = el('thead'); const htr = document.createElement('tr');
     for (const x of cols) htr.appendChild(el('th', (x === '' ? 'tbl-act-h' : ''), x));
     thead.appendChild(htr); t.appendChild(thead);

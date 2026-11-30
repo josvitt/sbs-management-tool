@@ -44,7 +44,7 @@ test('every built-in panel is on Overview or Configuration, and every Configurat
 test('Configuration shows one section at a time, picked from its list', () => {
   const panels = read('06-panels.js');
   assert.match(panels, /section = configSection\(s, visible\);/);
-  assert.match(panels, /visible = visible\.filter\(\(p\) => \{ const d = builtinDef\(p\.key\); return section && d && d\.group === section\.key; \}\);/);
+  assert.match(panels, /visible = visible\.filter\(\(p\) => \{ const d = builtinDef\(p\.key\); return section && d && d\.group === section\.key; \}\)\s*\.sort\(\(a, b\) => at\(a\) - at\(b\)\);/);
   const shell = read('33-shell.js');
   assert.match(shell, /function paintConfigRail\(s, present\)/);
 });
@@ -84,8 +84,8 @@ test('sessions are on Overview and the authentication settings are their own Con
   const auth = slice(bodies, "case 'auth': {", "\n      }\n");
   assert.doesNotMatch(auth, /buildDot1xGlobal|buildAaaServers/);
   const aaa = slice(bodies, "case 'aaa': {", "\n      }\n");
-  assert.match(aaa, /buildDot1xGlobal\(s, body, h, section\)/);
-  assert.match(aaa, /buildAaaServers\(s, body, h, section, p\)/);
+  assert.match(aaa, /buildDot1xGlobal\(s, body, h, p\)/);
+  assert.match(aaa, /buildAaaServers\(s, body, h, p\)/);
   assert.doesNotMatch(read('09-aaa.js'), /repaintPanel\(s, 'auth'\)/);
 });
 
@@ -114,5 +114,5 @@ test('Overview is laid out as drawn: Front panel, main column, and Health with t
   assert.match(shell, /function paintMoreAbout\(s, folded\)/);
   assert.match(read('06-panels.js'), /if \(page === 'overview'\) \{\n      layoutOverview\(s, visible\);/);
   // A layout saved before v1.19 takes the new open and folded panels once.
-  assert.match(read('04-health.js'), /if \(!s\.panels\.some\(\(pn\) => pn\.v === LAYOUT_V\)\)/);
+  assert.match(read('04-health.js'), /if \(v < 3\) \{/);
 });

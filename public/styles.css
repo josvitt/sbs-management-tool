@@ -1934,3 +1934,74 @@ html, body { overflow-x: clip; }
   .fp-pick { animation: none; }
 }
 .panel-grid.ov .ov-main .panel-body { overflow-x: auto; }
+
+/* ---------- v1.20: setting rows, switches, sub-headings (34-settings.js) ---------- */
+.table-scroll:has(> .set-table) { margin: 0 -20px; max-width: none; overflow: visible; }
+.panel-body > .table-scroll:first-child:has(> .set-table) { margin-top: -16px; }
+.data-table.set-table { width: 100%; }
+.set-table tr:first-child td { border-top: 1px solid var(--line-head); }
+.panel-body > .table-scroll:first-child > .set-table tr:first-child td { border-top: 0; }
+.set-table thead { display: none; }
+.set-table td { padding: 16px 20px; border-bottom: 1px solid var(--line-head); vertical-align: middle; }
+.set-table tr:hover td { background: transparent; }
+.set-table td.tbl-act { width: 1%; white-space: nowrap; }
+.set-label { min-width: 0; }
+.set-title { font-size: 14px; font-weight: 500; color: var(--text); }
+.set-desc { margin-top: 2px; font-size: 12px; color: var(--muted); line-height: 1.45; max-width: 72ch; white-space: normal; }
+.sw-toggle {
+  display: inline-flex; align-items: center; gap: 10px; min-height: 32px; padding: 0 2px;
+  background: none; border: 0; border-radius: 6px; font: inherit; font-size: 14px; color: var(--text);
+  cursor: pointer;
+}
+.sw-toggle::before {
+  content: ''; flex: 0 0 40px; height: 22px; border-radius: 999px;
+  background: radial-gradient(circle at 11px 50%, var(--muted) 7px, transparent 7.5px), var(--panel-3);
+  box-shadow: inset 0 0 0 1px var(--ctl-border);
+  transition: background-color var(--dur-micro) var(--ease-out);
+}
+.sw-toggle[aria-checked="true"]::before {
+  background: radial-gradient(circle at 29px 50%, var(--bg) 7px, transparent 7.5px), var(--accent);
+  box-shadow: none;
+}
+.sw-toggle:hover::before { box-shadow: inset 0 0 0 1px var(--accent-line); }
+.sw-toggle[aria-checked="true"]:hover::before { box-shadow: none; filter: brightness(1.08); }
+.sw-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sw-toggle:disabled { cursor: not-allowed; opacity: 0.55; }
+.sw-toggle.is-arming-danger { color: var(--red-ink); }
+.sw-toggle.is-ok { color: var(--green); }
+.sw-toggle .spinner.inline { margin: 0; }
+.sub-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  margin: 0 -20px; padding: 16px 20px 8px;
+}
+.sub-head:not(:first-child) { margin-top: 8px; }
+.sub-title { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.sub-title strong { font-size: 14px; font-weight: 600; color: var(--text); }
+.sub-note { font-size: 12px; color: var(--muted); }
+.sub-acts { display: flex; gap: 8px; flex-wrap: wrap; }
+.btn.head-btn { min-height: 32px; padding: 0 12px; font-size: 13px; }
+.head-acts { display: inline-flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 12px; color: var(--muted); font-weight: 400; }
+.head-acts .mono { font-family: var(--mono); color: var(--text-2); }
+.set-ctl { display: inline-flex; gap: 8px; align-items: center; }
+.set-ctl select, .set-ctl input {
+  background: var(--well); border: 1px solid var(--ctl-border); color: var(--text); border-radius: 8px;
+  min-height: 36px; padding: 0 10px; font: inherit; font-size: 13px; min-width: 160px;
+}
+.set-value { font-size: 14px; color: var(--text-2); }
+@media (max-width: 760px) {
+  .table-scroll:has(> .set-table) { margin: 0 -16px; }
+  .panel-body > .table-scroll:first-child:has(> .set-table) { margin-top: -14px; }
+  .set-table td { padding: 14px 16px; }
+  .sub-head { margin: 0 -16px; padding: 14px 16px 8px; }
+  .set-ctl select, .set-ctl input { min-width: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sw-toggle::before { transition: none; }
+}
+.switch-pane .panel-resize, .switch-pane .panel-resize-x, .switch-pane .panel-resize-y { display: none; }
+td.mono, .data-table td.mono { font-family: var(--mono); font-size: 13px; color: var(--text); }
+@media (max-width: 760px) {
+  /* The section list is a row above the page on a phone: no fixed height. */
+  .switch-pane[data-page="config"] .cfg-rail { flex-basis: auto; padding: 8px 12px; }
+  .switch-pane[data-page="config"] .rail-item { flex: 0 0 auto; justify-content: center; }
+}

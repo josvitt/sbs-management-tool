@@ -1,0 +1,130 @@
+  // =================================================================
+  // 34-settings.js: the pieces every Configuration section is built from
+  // (design v3, MODULE-STANDARD A5): setting rows with an on/off switch,
+  // sub-headings inside a card, and actions in a card's header.
+  // =================================================================
+
+  /**
+   * An on/off switch for a setting that takes effect at once. It is a button
+   * (role "switch") whose text is "On" or "Off"; the track is drawn by CSS
+   * from aria-checked, so runButtonAction can spin and flash it like any
+   * other button. `run(btn)` makes the change and returns its promise
+   * (usually panelWrite). opts.danger asks for a second tap before turning
+   * the setting off (B8), opts.confirmText names what that tap does, and
+   * opts.disabled shows the state without letting it change.
+   */
+  function toggleSwitch(on, run, opts) {
+    opts = opts || {};
+    const b = el('button', 'sw-toggle', on ? 'On' : 'Off');
+    b.type = 'button';
+    b.setAttribute('role', 'switch');
+    b.setAttribute('aria-checked', on ? 'true' : 'false');
+    b.dataset.restLabel = on ? 'On' : 'Off';
+    if (opts.label) b.setAttribute('aria-label', opts.label);
+    if (opts.title) b.title = opts.title;
+    if (opts.disabled) { b.disabled = true; return b; }
+    const go = (e) => { if (e) e.stopPropagation(); run(b); };
+    if (on && opts.danger) withConfirm(b, go, { label: 'On', danger: true, confirmText: opts.confirmText || 'Tap again to turn off' });
+    else b.addEventListener('click', go);
+    return b;
+  }
+
+  /** A keyed-table cell holding a toggleSwitch, rebuilt only when its state changes. */
+  function toggleCell(on, run, opts) {
+    if (on == null) return { v: 'Not reported' };
+    return { cellNode: toggleSwitch(!!on, run, opts), sig: 'sw:' + (on ? 1 : 0) + (opts && opts.disabled ? 'd' : '') };
+  }
+
+  /**
+   * One setting row: its name and a line on what it does on the left, the
+   * control on the right. `control` is a cell spec: toggleCell, a value
+   * ({ v }), or { cellNode, sig } for a select with its Set button.
+   */
+  function settingRow(key, title, desc, control) {
+    return { key, cells: [{ setting: { title, desc } }, control || { v: '' }] };
+  }
+
+  /**
+   * Mount a list of setting rows (a keyed table with no header, B2), so a
+   * write or a refresh reconciles them in place.
+   */
+  function mountSettings(container, s, p, id, rows) {
+    return mountInto(container, s, p, id, ['', ''], rows, { cls: 'set-table' });
+  }
+
+  /**
+   * A heading inside a card: a name, a short muted note beside it and, at the
+   * right, an action ("+ Add server"). Built on a full paint only; returns
+   * { node, note } so the caller can refresh the note in place.
+   */
+  function subHead(title, note, actions) {
+    const node = el('div', 'sub-head');
+    const t = el('div', 'sub-title');
+    t.appendChild(el('strong', null, title));
+    const n = el('span', 'sub-note', note || '');
+    t.appendChild(n);
+    node.appendChild(t);
+    const list = (Array.isArray(actions) ? actions : [actions]).filter(Boolean);
+    if (list.length) {
+      const a = el('div', 'sub-acts');
+      for (const x of list) a.appendChild(x);
+      node.appendChild(a);
+    }
+    return { node, note: n };
+  }
+
+  /** A quiet header or sub-heading button: "+ Add server", "Change". */
+  function headBtn(label, onClick, title) {
+    const b = el('button', 'btn head-btn', label);
+    b.type = 'button';
+    if (title) b.title = title;
+    b.addEventListener('click', (e) => { e.stopPropagation(); onClick(e); });
+    return b;
+  }
+
+  /**
+   * Put buttons (or a short text) in a panel's header, before its refresh
+   * and fold buttons. Replaces what this panel put there before, so a full
+   * paint can call it every time.
+   */
+  function setHeadActions(p, nodes) {
+    const head = p && p._box && p._box.querySelector('.panel-head');
+    if (!head) return;
+    let slot = head.querySelector('.head-acts');
+    if (!slot) {
+      slot = el('span', 'head-acts');
+      head.insertBefore(slot, head.querySelector('.head-tag') || head.querySelector('.panel-act'));
+    }
+    clear(slot);
+    for (const n of (Array.isArray(nodes) ? nodes : [nodes]).filter(Boolean)) slot.appendChild(n);
+  }
+
+  /** A VLAN as the tables show it: its number and, when it has one, its name. */
+  function vlanLabel(s, vid) {
+    const v = ((s.health && s.health.vlans) || []).find((x) => String(x.index) === String(vid));
+    const name = v && v.name != null ? String(cellValue(v.name)).trim() : '';
+    return name && name !== String(vid) && !/^VLAN0*\d+$|^\(?unnamed\)?$/i.test(name) ? vid + '  ' + name : String(vid);
+  }
+
+  /**
+   * A select and its Set button, for a setting row whose value is chosen
+   * from a list. Set stays off until the choice differs from `current`;
+   * `apply(value, btn)` makes the change.
+   */
+  function selectSet(options, current, apply, label) {
+    const wrap = el('span', 'set-ctl');
+    const sel = selectInput(options, String(current));
+    if (label) sel.setAttribute('aria-label', label);
+    const btn = el('button', 'btn head-btn', 'Set');
+    btn.type = 'button';
+    btn.dataset.restLabel = 'Set';
+    btn.disabled = true;
+    sel.addEventListener('change', () => { btn.disabled = sel.value === String(current); });
+    btn.addEventListener('click', () => { if (sel.value !== String(current)) apply(sel.value, btn); });
+    wrap.appendChild(sel);
+    wrap.appendChild(btn);
+    return wrap;
+  }
+
+  /** A phrase with its first letter in capitals ("delivering power" -> "Delivering power"). */
+  function sentenceCase(t) { t = String(t == null ? '' : t); return t ? t.charAt(0).toUpperCase() + t.slice(1) : t; }
