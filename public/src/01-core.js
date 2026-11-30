@@ -525,7 +525,13 @@
     const p = String(idx || '').split('.').map((n) => parseInt(n, 10));
     if (p.length < 10) return null;
     const source = p[0], ifIndex = p[1], pref = p[2], addrType = p[3], addrLen = p[4];
-    if (addrType !== 1 || addrLen !== 4) return null;          // IPv4 only
+    // An IPv6 server (type 2, 16 bytes), as a compressed address.
+    if (addrType === 2 && addrLen === 16 && p.length >= 21) {
+      const bytes = p.slice(5, 21);
+      if (bytes.some((o) => !Number.isFinite(o) || o < 0 || o > 255)) return null;
+      return { addr: hexToIpv6(bytes.map((b) => (b < 16 ? '0' : '') + b.toString(16)).join('')), source, pref, v6: true };
+    }
+    if (addrType !== 1 || addrLen !== 4) return null;
     const octets = p.slice(5, 9);
     if (octets.some((o) => !Number.isFinite(o) || o < 0 || o > 255)) return null;
     void ifIndex;

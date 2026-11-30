@@ -2060,3 +2060,4 @@ td.tbl-act:has(> input[type=checkbox]) { text-align: left; width: 40px; }
 .set-ctl .set-num { min-width: 0; width: 96px; }
 .set-unit { font-size: 13px; color: var(--muted); }
 .set-foot { margin: 10px 0 4px; }
+.set-ctl input[size] { min-width: 0; width: auto; }
