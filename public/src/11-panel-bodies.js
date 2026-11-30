@@ -327,6 +327,7 @@
     }));
 
     switch (key) {
+      case 'frontpanel': paintFrontPanel(s, body); return;
       case 'summary': {
         const sev = overallSeverity(s);
         const hero = el('div', 'hero sev-' + (sev === 'info' ? 'ok' : sev));

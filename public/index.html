@@ -10,13 +10,14 @@
 <body>
 
 <div id="tab-bar">
+  <div class="brand" aria-label="SBS Management Tool"><span class="brand-mark" aria-hidden="true"></span><span class="brand-name">SBS Manager</span></div>
   <div id="tab-strip">
     <button class="new-btn" id="new-switch" type="button" title="Add a switch" aria-label="Add a switch">+</button>
   </div>
   <div id="tab-bar-actions">
     <button class="icon-btn" id="mib-toggle" type="button">MIB Explorer</button>
     <button class="icon-btn" id="update-toggle" type="button">Updates <span class="badge badge-update">NEW</span></button>
-    <button class="icon-btn" id="log-toggle" type="button">Log <span class="badge">!</span></button>
+    <button class="icon-btn" id="log-toggle" type="button">App log <span class="badge">!</span></button>
   </div>
 </div>
 
@@ -172,9 +173,36 @@
 <template id="switch-template">
   <div class="switch-pane">
 
-    <div class="subtabs">
-      <div class="subtab active" data-view="a"><span class="sdot"></span><span class="sub-label">SNMP</span></div>
-      <div class="subtab" data-view="b"><span class="sdot"></span><span class="sub-label">SSH</span></div>
+    <!-- The switch header: its name, its state, the facts about it, when it
+         was last read, and the page tabs. -->
+    <header class="shead">
+      <div class="shead-top">
+        <h1 class="sh-name f-sh-name">New switch</h1>
+        <span class="tag f-sh-state" style="display:none;"></span>
+        <span class="spacer"></span>
+        <span class="sh-fresh f-sh-fresh">Not read yet</span>
+        <button type="button" class="btn f-refresh-btn">Refresh</button>
+      </div>
+      <dl class="facts f-sh-facts"></dl>
+      <div class="subtabs">
+        <div class="subtab active" data-view="a"><span class="sdot"></span><span class="sub-label">SNMP</span></div>
+        <div class="subtab" data-view="b"><span class="sdot"></span><span class="sub-label">SSH</span></div>
+      </div>
+    </header>
+
+    <!-- Running differs from startup: one bar on every page. -->
+    <div class="sbar unsaved f-unsaved" role="status">
+      <span class="sbar-text"><b>Unsaved changes.</b> The running configuration differs from startup, so a restart would lose them.</span>
+      <span class="spacer"></span>
+      <button type="button" class="btn f-unsaved-review">Review changes</button>
+      <button type="button" class="btn primary f-unsaved-save">Save to startup</button>
+    </div>
+
+    <!-- The switch stopped answering: the page shows its last reading. -->
+    <div class="sbar stale f-stale" role="alert">
+      <span class="sbar-text f-stale-text"></span>
+      <span class="spacer"></span>
+      <button type="button" class="btn f-stale-retry">Try again</button>
     </div>
 
     <!-- ---------- CREDENTIALS (setup, and later Settings) ---------- -->
@@ -293,13 +321,15 @@
 
     <!-- ---------- OVERVIEW (the dashboard) ---------- -->
     <div class="subview" data-view="overview">
-      <div class="toolbar">
-        <span class="toolbar-status">not collected</span>
-        <button type="button" class="btn f-refresh-btn">Refresh now</button>
-        <button type="button" class="btn f-add-panel" style="display:none;">+ Add panel</button>
-        <button type="button" class="btn btn-danger f-reset-layout">Reset layout</button>
+      <div class="toolbar page-tools">
+        <span class="spacer"></span>
+        <button type="button" class="btn quiet f-add-panel" style="display:none;">+ Add panel</button>
+        <button type="button" class="btn quiet f-reset-layout">Reset layout</button>
       </div>
-      <div class="scroll-body"><div class="panel-grid f-grid"></div></div>
+      <div class="page-body">
+        <nav class="cfg-rail f-cfg-rail" aria-label="Configuration sections"></nav>
+        <div class="scroll-body"><div class="panel-grid f-grid"></div></div>
+      </div>
     </div>
 
     <!-- ---------- NO SNMP YET, after connecting ---------- -->

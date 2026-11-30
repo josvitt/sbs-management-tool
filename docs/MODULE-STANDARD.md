@@ -141,163 +141,170 @@ an earlier file, or an earlier line of its own, declares.
 
 # PART A — VISUAL DESIGN
 
+Design v3 (v1.18). This replaces the green-on-black monospace console of v1.17.
+The old token names stay as aliases, so a module written against them keeps
+working, but new code uses the names below.
+
 ## A1. Philosophy
 
-A dense, calm, terminal-grade instrument. It is a monospace, dark, green-on-black
-console for reading switch state at a glance and acting on it precisely. The visual
-language serves comprehension density, not decoration: small type, tight spacing,
-one accent per meaning, and motion only to confirm that something changed.
+A calm instrument for reading switch state and acting on it without mistakes. It
+has a cool dark ground, one teal accent for "this is where you act or are", and
+status in green, yellow and red only. Inter is the interface face. IBM Plex Mono is
+used only where the content is code, data or an OID.
 
-The look follows the structure. A panel is a bordered box a step above the page; a
-section within it is announced by an amber rule; data is a table; a status is a
-pill; an action is a bordered button that fills on hover. Because every module is
-built from the same behavioral parts (§B), it inherits the same visual parts for
-free — that is the point of unifying the two.
+The look follows the structure. The switch page is a header (name, state, facts,
+when it was read, the page tabs), then the bars that say something is off, then
+the page. A panel is a rounded card a step above the page, data is a table, a
+status is a tag, and an action is a button. Because every module is built from the
+same behavioral parts (§B), it inherits the same visual parts for free.
 
 ## A2. Tokens (the only colors/dimensions a module may use)
 
-All defined on `:root` in `styles.css`. A module **never** hard-codes a hex value or
-a pixel dimension that a token covers — it uses the token, so a global change
+All of them are defined on `:root` in `styles.css`. A module **never** hard-codes a hex value
+or a pixel dimension that a token covers. It uses the token, so a global change
 propagates.
 
-Surfaces (depth reads in one direction: page → panel → nested):
-- `--bg: #0c1210` — the page, darkest.
-- `--panel: #111a17` — a panel, one step above the page.
-- `--panel-2: #16211c` — content nested inside a panel, one step above that.
-- `--panel-border: #22332c` — every panel/section/control border.
+Surfaces (depth reads in one direction: page → card → nested):
+- `--bg: #0E1113`: the page.
+- `--bar: #111518`: the top bar, the switch header and the Configuration section list.
+- `--panel: #15191C`: a card (panel, form card).
+- `--panel-2: #1B2024`: controls and content nested in a card.
+- `--panel-3: #232A2F`: hover on a control, meter tracks.
+- `--well: #0F1315`: inputs and the front panel's face.
+- `--panel-border: #242A2F`, `--line-head: #20262A`, `--line-soft: #1E2428`: borders, head rules, row rules.
+- `--ctl-border: #5B656D`: the border of a button or input.
 
-Text:
-- `--text: #d7e5dd` — primary reading text.
-- `--muted: #7c9488` — secondary/notes/labels.
+Text: `--text: #E6EAED` (primary), `--text-2: #D5DCE1` (values), `--muted: #A3ADB5`
+(labels, notes), `--dim: #8F9AA2` (glyphs only).
 
-Accents — **each color carries one meaning; do not use a color against its meaning**:
-- `--amber: #e8a33d` — **structure & headings**. Section titles, table headers,
-  panel heads, form-section titles. Amber is the "this is a label/heading" color.
-  It is never an action color and never a status color.
-- `--warn: #e6cf4a` — **warning**. The `warn` pill, the `.sw-warn` line and a
-  warning alert. Yellow, so a warning never reads as a heading.
-- `--green: #4fd88a` — **apply & healthy**. Every apply, save, add or run button
-  (the primary `.btn`, `.tbl-add-btn`), the "good/ON/active" pill. Green is "do
-  this" and "this is well".
-- `--red: #e2604f` — **danger & critical**. Delete/destroy buttons, the "crit" pill,
-  error states.
-- `--blue: #5fb3e8` — **informational / secondary action** (`.btn-blue`): an action
-  beside the primary one that is not the form's purpose (Open console, Test,
-  Refresh this table), and informational text such as an INFO log level.
-- `--violet: #b08bf0` — **special/rare** category for data only (a topology or
-  chart category, ~5 places). Never a button.
-- Buttons come in three colors only: green (apply/save/run), blue (secondary),
-  red (destructive). There are no amber or violet buttons.
-- There is a parallel `--t-*` palette scoped to the topology view only; outside
-  topology, use the palette above.
+Accent and status. **Each color carries one meaning. Do not use a color against its meaning.**
+- `--accent: #35C2B0` (teal), with `--accent-hover`, `--accent-ink` (text on teal),
+  `--accent-text: #5FD4C3` (teal text), `--accent-wash` and `--accent-line` (the
+  selected tab, section and switch). Teal means **act here or you are here**: the
+  primary button, the selected tab, focus rings. It is never a status.
+  `--amber` is an alias of `--accent-text` for older modules.
+- `--green: #5BDB8E` (with `--green-bg`, `--green-line`): **healthy, on, up**.
+- `--warn: #F3C15A` (with `--warn-bg`, `--warn-line`, `--warn-ink`): **warning**,
+  including the unsaved-changes bar.
+- `--red: #FF8A7A` (with `--red-bg`, `--red-line`, `--red-ink`): **danger and
+  critical**, including destructive buttons and the not-answering bar.
+- `--blue`, `--violet`: data categories only (charts, topology, log levels). Never a button.
+- Ports on the front panel: `--port-up*`, `--port-fault*`, `--poe`, `--stripe`
+  (the shut-down hatching).
+- The parallel `--t-*` palette stays scoped to the topology view.
 
-Type & chrome:
-- `--mono: "IBM Plex Mono", …` — the ONLY font. Everything is monospace.
-- `--header-h: 46px`, `--tabbar-h: 42px` — fixed chrome heights.
+Type, motion and chrome:
+- `--ui: "Inter", …` is the interface face. `--mono: "IBM Plex Mono", …` is for code,
+  data and OIDs only. Both are self-hosted in `public/vendor/fonts` because the
+  CSP allows only same-origin fonts.
+- `--dur-micro: 120ms` (feedback), `--dur-short: 200ms` (state changes),
+  `--ease-out: cubic-bezier(0.16, 1, 0.3, 1)`.
+- `--tabbar-h: 56px`.
 
 ## A3. Typography scale (use these sizes; do not introduce new ones)
 
-Monospace throughout. The established scale (by frequency in the app):
-- **10px** — the smallest size. Section titles, panel heads, table headers, pills,
-  `card-sub` notes, badges and counts. Uppercase + `letter-spacing: 0.1em` for
-  titles/heads.
-- **10.5–11px** — buttons (`tbl-add-btn`, `tbl-act-btn`), small controls.
-- **11.5px** — table cell data (`data-table td`), the primary `.btn`.
-- **12px** — form field labels.
-- **13px** — form inputs, banners.
-- **14px** — body base.
-- Larger (15–22px) is reserved for headline figures (e.g. `poe-used`).
+- **12px**: the smallest size. Labels, table headers, tags, notes and counts.
+- **13px**: table cells, buttons, form inputs, bars, facts.
+- **14px**: body base, page tabs, section list.
+- **15px**: panel and form-card titles.
+- **18–20px**: the section heading on Configuration and the switch name.
+- Larger is reserved for headline figures (e.g. `poe-used`, metric cards).
 
-Nothing is smaller than 10px, and there are no sizes between the steps above
-(no 8.5, 9, 9.5 or 12.5px).
-
-Rules: titles/headers/pills are **uppercase with letter-spacing**; body and table
-data are not. **Form field labels are sentence case** ("IP address", "Capture
-name"), never uppercase, in Settings and popouts alike. Never bold for emphasis in
-prose — hierarchy comes from size, color, and the amber rule, not weight.
+Nothing is smaller than 12px. All text is **sentence case and untracked**: no
+uppercase transforms and no letter-spacing, for labels, headers and tags alike.
+Weight is 400 for text, 500 for controls and labels that act, and 600–650 for titles.
+Numbers use tabular figures (set once on `body`).
 
 **Values are words, not SNMP codes.** A displayed enum reads `up`, `true`, `green`,
-`celsius`, never `up (1)`. `enumWord(cell)` (01-core.js) drops the code; the code
+`celsius`, never `up (1)`. `enumWord(cell)` (01-core.js) drops the code. The code
 stays in the cell's tooltip and in the MIB Explorer.
 
 ## A4. Spacing & shape
 
-- **Radius scale**: `3px` (default — pills, `.btn`, chips), `4px` (buttons, flashed
-  cells), `5px` (panels, inputs), `8px` (banners and overlays). A circle (a dot) is
-  `50%`. No other radii.
-- **Panel padding**: `.panel-body`/`.scroll-body` own their padding (10–14px); a
-  module does not add its own outer padding.
-- **Section rhythm**: `.section-title` carries `margin: 16px 0 7px` and a
-  `1px solid var(--panel-border)` bottom rule. Sections are separated by this rule,
-  not by blank space or boxes.
-- **Control spacing**: an add-control row is `.tbl-add { margin: 8px 0 14px }`.
+- **Spacing** is on a 4px scale (4, 8, 12, 16, 20, 24).
+- **Radius scale**: `999px` (tags), `5–6px` (ports, row actions), `8px` (buttons,
+  inputs, tabs, alert rows, metric cards), `10px` (panels, form cards). There are no other radii.
+- **Controls** are at least 32px tall in bars and toolbars and 36px in forms.
+- **Panel padding**: `.panel-body` owns its padding (14px 16px). A module does not
+  add its own outer padding.
+- **Section rhythm**: `.section-title` is 13px, weight 600, with a `--line-head`
+  rule under it.
 
 ## A5. Component vocabulary (build modules from these — do not invent new markup)
 
-Each maps to a CSS class that already exists. A module composes these; if a needed
+Each one maps to a CSS class that already exists. A module composes these. If a needed
 component does not exist, add it to `styles.css` as a reusable class (and note it
 here), never as inline styles on a one-off node.
 
-- **Section title** — `el('div','section-title', title)` with an optional
-  `el('span','st-note', note)` for a count/subtitle. Amber, uppercase, ruled.
-- **Part title** — `el('div','part-title', title)`, one level above a section
-  title: a part of a panel that holds two modules (`paintParts`), and a group
-  heading on the Configuration page. Primary text, 12px, uppercase, ruled, so it
-  reads as a container of the amber section titles under it.
-- **Status pill** — `el('span','pill '+variant, label)` where variant is
-  `good|warn|crit|idle`. The semantic status indicator; color = meaning (A2).
-- **Note / subtext** — `el('div','card-sub', text)`. Muted 10px; for empty states
-  ("No routes reported.") and secondary info.
-- **Data table** — always via `mountKeyedTable` (§B3). Renders `.data-table` with
-  amber headers and 11.5px cells. Never hand-build a `<table>`.
-- **Add control** — `addControl(label, onClick)` → a green `.tbl-add-btn` in a
-  `.tbl-add` row. The standard "add a thing" affordance at the top of an editable
-  section.
-- **Row action** — `actGroup([...])` + `actBtnConfirm(label, fn, variant, title)`.
-  A muted bordered button that colors to its variant (`danger` → red) on intent.
-  The standard per-row Delete/edit affordance.
-- **Primary/secondary buttons** — `.btn` (green, full-width, uppercase) and variants
-  `.btn-blue` (secondary) and `.btn-danger` (destructive); `.btn-small` for inline.
-  Color by meaning (A2). A form's apply button is always green.
-- **Form** — a modal via `openTabbedPopout(s, title, tabs, [])`; inside, group with
-  `formSection(title)` (amber ruled title) and lay out fields with `field(label,
-  control)` (`.snmp-field`: stacked label + input). `openTabbedPopout` is the only
-  pop-out: no inline row editors, no forms opened inside a panel, and no second
-  modal helper (`openDetailDialog` is a one-tab `openTabbedPopout`). A form has no
-  Cancel button; **Esc** closes it. Errors go on a red `.sw-err` line under the
-  button.
-- **Change flash** — `flashValue(node)` adds `.value-changed` (a 1.7s settle
-  animation) so a value that just changed is felt. Used for inline edits.
+- **Switch header** (`.shead`, 33-shell.js): the name, the state tag, the facts
+  (`<dl class="facts">`: Model, Address, Firmware, Up for, Location), "Read from
+  the switch at …", Refresh, and the page tabs (`.subtab`). A module never adds to it.
+- **Bars** (`.sbar.unsaved`, `.sbar.stale`): one line across the page under the
+  header, for a state that affects everything below it. They are painted by
+  `paintShell(s)` only.
+- **Section list** (`.cfg-rail` / `.rail-item`): Configuration's sections
+  (`CONFIG_GROUPS`). A new Configuration panel names a `group`; it does not add a
+  section without a reason.
+- **Section title**: `el('div','section-title', title)` with an optional
+  `el('span','st-note', note)` for a count or subtitle.
+- **Part title**: `el('div','part-title', title)`, one level above a section
+  title. It marks a part of a panel that holds two modules (`paintParts`).
+- **Status tag**: `el('span','pill '+variant, label)` where variant is
+  `good|warn|crit|idle` (drawn as a tag). `.tag.ok|warn|crit` is the same look for
+  the frame. The color is the meaning (A2).
+- **Note / subtext**: `el('div','card-sub', text)`, muted 12px, for empty states and
+  secondary info.
+- **Data table**: always via `mountKeyedTable` (§B3). It renders `.data-table` with
+  muted 12px headers and 13px cells. Never hand-build a `<table>`.
+- **Add control**: `addControl(label, onClick)`, a `.tbl-add-btn` in a `.tbl-add` row.
+- **Row action**: `actGroup([...])` + `actBtnConfirm(label, fn, variant, title)`.
+- **Buttons**: `.btn` is neutral (raised, bordered). `.btn.primary` (teal) is the
+  one action a form or bar exists for. `.btn-danger` is destructive, and `.btn.quiet` is a
+  low-weight tool (Reset layout). `.btn-blue` is kept as an alias of primary. A
+  button is as wide as its label, except the submit button of a form card.
+- **Form**: a modal via `openTabbedPopout(s, title, tabs, [])`. Inside it, group fields with
+  `formSection(title)` and lay them out with `field(label, control)`. `openTabbedPopout` is the
+  only pop-out. A form has no Cancel button; **Esc** closes it. Errors go on a red
+  `.sw-err` line under the button.
+- **Alert row** (`.alert-row.sev-*`): a tinted, bordered row. There are no side stripes.
+- **Front panel port** (`.fp-port` + `up|poe|shut|fault|uplink`): one port as on the
+  switch. It is used by the Front panel only.
+- **Change flash**: `flashValue(node)` adds `.value-changed` (a 1.7s settle
+  animation) so that a value that just changed is felt.
 
 ## A6. Motion & feedback
 
 Motion exists only to confirm change, never to decorate:
+- Controls change color over `--dur-micro` on `--ease-out`, and buttons and ports press to
+  `scale(0.97)`. Only color, opacity and transform are animated. Nothing animates
+  width, height, top or left, and nothing uses `transition: all`.
+- A bar arrives with a fade and a 4px rise over `--dur-short`.
 - A value that changed flashes once (`value-settle`, 1.7s).
-- A button action spins, then shows ✓ Done briefly, then reverts — owned entirely
-  by `runButtonAction` (§B6). A module never writes its own spinner/done logic.
-- Hover transitions on buttons are 0.12s fill. Nothing else animates.
-- **Reduced motion**: under `prefers-reduced-motion: reduce` the change flash and
-  hover transitions are off and spinners stop turning (the label still says what
-  is happening). One rule in `styles.css` covers it; a module adds no motion of its
-  own.
+- A button action spins, shows ✓ Done briefly, then reverts. `runButtonAction`
+  (§B6) owns this entirely.
+- **Reduced motion**: under `prefers-reduced-motion: reduce` there is no rise, no
+  press scale and no flash, and spinners stop turning. Color feedback stays.
 
 ## A6a. Keyboard focus
 
-Every control (buttons, links, tabs, selects, inputs, port links) shows the same
-focus ring when reached by keyboard: `:focus-visible { outline: 2px solid
-var(--green); outline-offset: 1px }`, set once in `styles.css`. A module never sets
-`outline: none` without that ring taking its place. Mouse clicks show no ring.
+Every control shows the same focus ring when reached by keyboard:
+`:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px }` (teal),
+set once in `styles.css`. A module never sets `outline: none` without that ring
+taking its place. Mouse clicks show no ring.
 
 ## A7. Layout & scroll
 
-- The grid is 12 columns; a panel spans some columns (`span: 12` full width).
-- The dashboard scrolls in `.scroll-body`; a panel body scrolls in `.panel-body`.
-  **Scroll position is sacred** — any repaint preserves it (§B5). A module never
+- The grid is 12 columns. A panel spans some columns (`span: 12` is full width).
+- Overview is one grid of panels. Configuration is the section list on the left and
+  one section's panels on the right. On a phone the list becomes a row that scrolls
+  sideways above the panels.
+- The page scrolls in `.scroll-body`, and a panel body scrolls in `.panel-body`.
+  **Scroll position is sacred**: any repaint preserves it (§B5). A module never
   calls `scrollIntoView`, never sets `scrollTop` to a computed value, and never
-  calls `reflowTallPanels` from a refresh (it fights scroll preservation).
-- Wide content (tables) scrolls within its own container; the page body never
-  scrolls sideways.
-- The page is dark-only (`color-scheme: dark`); never introduce a light-mode value.
+  calls `reflowTallPanels` from a refresh.
+- Wide content (tables, the front panel) scrolls within its own container. The page
+  never scrolls sideways (`overflow-x: clip` on `html` and `body`), down to 390px wide.
+- The page is dark-only (`color-scheme: dark`). Never introduce a light-mode value.
 
 ---
 
@@ -747,6 +754,11 @@ on the periodic timer is a cost decision, not just a correctness one.
 | Which clicks take two taps | Every delete; a write that replaces something in place (overwrite startup, change an existing address, rebuild a channel's members, configure the switch's logging); a port setting that can drop the link (speed/duplex, switchport mode, 802.1X port control); a key sent without SNMPv3 privacy. Add, create, rename and other saves take one tap. A two-tap button arms in place (`withConfirm`); never a separate Yes/Cancel row |
 | IPv4 address of an L3 interface (VLAN SVI or routed port) | `buildSviEditor(s, iface, ifIndex, pane, done)` in `15-ipv4-addressing.js`, `iface` = `vlanIface(vlan)` or `l3Iface(s, ifIndex)`; one editor, one management lock. Every interface address is set in the IP addressing panel only (`openIpv4Editor`, `openIpv4AddForm`), never in a VLAN or port popout |
 | Remove one interface's address / DHCP client (reports failure) | `removeIfAddress(s, ifIndex, cur, dhcpOn)`; `teardownSvi(s, ifIndex)` is the best-effort teardown before a VLAN delete or a switch back to switchport |
+| The switch's ports from a collection (port list, PoE, VLANs, mode, L2/L3, 802.1X, uplinks) / one port's popout detail | `derivePorts(s, h)` / `portDetail(D, r, poe)` (11-panel-bodies.js). Interfaces and the Front panel both use them |
+| A collected cell's text (`display`, else `value`) | `cellValue(c, fallback)` |
+| The switch page's frame: header, unsaved bar, not-answering bar | `paintShell(s)` (33-shell.js), called from `applyHealthState` and `paintReachability` |
+| The state in words ("OK", "1 fault", "Not answering") | `stateWords(s)` |
+| Which Configuration section is shown / the section list | `configSection(s, visible)`, `paintConfigRail(s, present)` |
 | The user IPv4 addresses (static/dhcp rows of rsIpAddrTable) | `ipv4Addresses(s)` |
 | IpAddress index ↔ | `ipToOidIndex` |
 | InetAddress index ↔ | `ipv4IndexV4` / `nameserverIndex` / `inetIndexToIp` |

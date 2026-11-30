@@ -33,7 +33,37 @@ test('every built-in panel is on Overview or Configuration, and every Configurat
     else assert.equal(b.group, undefined, b.key);
   }
   assert.deepEqual(JSON.parse(JSON.stringify(BUILTIN.filter((b) => b.page === 'overview').map((b) => b.key))),
-    ['summary', 'metrics', 'interfaces', 'events', 'hardware', 'connected', 'stp', 'auth']);
+    ['frontpanel', 'summary', 'metrics', 'interfaces', 'events', 'hardware', 'connected', 'stp', 'auth']);
+  // Configuration's sections, in the order of the list down its left.
+  assert.deepEqual(JSON.parse(JSON.stringify(GROUPS.map((g) => g.title))),
+    ['Ports', 'VLANs', 'Spanning tree', 'Security', 'IP and routing', 'QoS', 'Administration', 'Config and firmware', 'Diagnostics']);
+  // Every section has a panel to show.
+  for (const g of GROUPS) assert.ok(BUILTIN.some((b) => b.group === g.key), g.key + ' is empty');
+});
+
+test('Configuration shows one section at a time, picked from its list', () => {
+  const panels = read('06-panels.js');
+  assert.match(panels, /section = configSection\(s, visible\);/);
+  assert.match(panels, /visible = visible\.filter\(\(p\) => \{ const d = builtinDef\(p\.key\); return section && d && d\.group === section\.key; \}\);/);
+  const shell = read('33-shell.js');
+  assert.match(shell, /function paintConfigRail\(s, present\)/);
+});
+
+test('the header bar saves and compares through the one save path', () => {
+  const shell = read('33-shell.js');
+  const init = slice(shell, '  function initShell(s) {', '\n  }\n');
+  assert.match(init, /addEventListener\('click', \(\) => openConfigDiff\(s\)\)/);
+  assert.match(init, /withConfirm\(s\.unsavedSave, \(\) => syncConfigs\(s\), \{ danger: true, confirmText: 'Tap again to overwrite startup' \}\)/);
+  // Settings is now Connection.
+  assert.match(read('03-tabs.js'), /\{ view: 'creds', label: 'Connection' \}/);
+});
+
+test('the Front panel opens a port exactly as its Interfaces row does', () => {
+  const shell = read('33-shell.js');
+  assert.match(shell, /openPortDetail\(s, portDetail\(D, r, poe\)\)/);
+  const bodies = read('11-panel-bodies.js');
+  assert.match(bodies, /const detail = portDetail\(D, r, poe\);/);
+  assert.match(bodies, /case 'frontpanel': paintFrontPanel\(s, body\); return;/);
 });
 
 test('the merged panels are gone as panels and live on as parts', () => {
