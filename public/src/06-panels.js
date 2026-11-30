@@ -113,8 +113,9 @@
     setTab(s, sev, s.host || 'switch');
     applyHealthState(s, sev);
 
-    s.healthStatus.textContent = 'SNMP last checked: ' + new Date(s.health.collectedAt).toLocaleTimeString() +
-      (s.health.failed.length ? '  \u00b7  ' + s.health.failed.length + ' OID(s) unavailable' : '');
+    s.healthStatus.textContent = 'Read from the switch at ' + clockTime(s.health.collectedAt) +
+      (s.health.failed.length ? '. ' + s.health.failed.length + ' OID(s) unavailable' : '');
+    s.healthStatus.title = 'SNMP last checked ' + new Date(s.health.collectedAt).toLocaleString();
 
     // On a refresh the panels themselves have not changed, only their
     // contents. Rebuilding every shell threw away scroll positions inside
@@ -128,13 +129,14 @@
       if (def && !productSupports(s, def)) return false;       // MIB: product lacks the feature
       return true;
     });
-    // Configuration reads by group: each group's panels, in their saved
-    // order, under the group's heading.
+    // Configuration shows one section at a time (33-shell.js): that
+    // section's panels, in their saved order, under its heading.
+    let section = null;
     if (page === 'config') {
-      const groupOf = (p) => { const d = builtinDef(p.key); return d && d.group; };
-      visible = CONFIG_GROUPS.flatMap((g) => visible.filter((p) => groupOf(p) === g.key));
+      section = configSection(s, visible);
+      visible = visible.filter((p) => { const d = builtinDef(p.key); return section && d && d.group === section.key; });
     }
-    const ids = [page].concat(visible.map((p) => p.id));
+    const ids = [page, section ? section.key : ''].concat(visible.map((p) => p.id));
     const sameSet = s.renderedIds &&
       s.renderedIds.length === ids.length &&
       ids.every((id, i) => s.renderedIds[i] === id);
@@ -157,18 +159,13 @@
     }
 
     clear(s.grid);
-    let group = null;
-    for (const p of visible) {
-      const def = page === 'config' ? builtinDef(p.key) : null;
-      if (def && def.group !== group) {
-        group = def.group;
-        const g = CONFIG_GROUPS.find((x) => x.key === group);
-        const head = el('div', 'part-title', g.title);
-        if (g.note) head.appendChild(el('span', 'st-note', g.note));
-        s.grid.appendChild(head);
-      }
-      s.grid.appendChild(buildPanel(s, p));
+    if (section) {
+      const head = el('div', 'part-title section-head');
+      head.appendChild(el('h2', null, section.title));
+      if (section.note) head.appendChild(el('span', 'st-note', section.note));
+      s.grid.appendChild(head);
     }
+    for (const p of visible) s.grid.appendChild(buildPanel(s, p));
     s.renderedIds = ids;
     reflowTallPanels(s);
     if (!s.grid.children.length) {

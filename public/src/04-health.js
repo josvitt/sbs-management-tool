@@ -30,6 +30,9 @@
   // that is changed, under CONFIG_GROUPS headings. Keys stay as they were
   // (routing, maint, ...) so saved layouts keep their place.
   const BUILTIN = [
+    // Every port as it sits on the switch, coloured by state (33-shell.js).
+    { key: 'frontpanel', title: 'Front panel', page: 'overview', span: 12, h: 0,
+      needs: (s) => s.health && s.health.interfaces.length },
     { key: 'summary', title: 'Details', page: 'overview', span: 12, h: 0, needs: () => true },
     { key: 'metrics', title: 'Key metrics', page: 'overview', span: 12, h: 0, needs: () => true },
     { key: 'interfaces', title: 'Interfaces', page: 'overview', span: 12, h: 320,
@@ -52,42 +55,47 @@
     { key: 'portfeatures', title: 'Port features', page: 'config', group: 'ports', span: 12, h: 0, needs: () => true },
     // QoS: the mode and trust, trust, rate limit and shapers per port, and
     // the CoS and DSCP queue maps (32-qos.js).
-    { key: 'qos', title: 'QoS', page: 'config', group: 'ports', span: 12, h: 0, needs: () => true },
-    { key: 'vlans', title: 'VLANs', page: 'config', group: 'switching', span: 12, h: 0,
+    { key: 'qos', title: 'QoS', page: 'config', group: 'qos', span: 12, h: 0, needs: () => true },
+    { key: 'vlans', title: 'VLANs', page: 'config', group: 'vlans', span: 12, h: 0,
       needs: (s) => s.health && s.health.vlans.length },
     // On or off, mode, bridge priority and the per-port settings (29-stp-settings.js).
-    { key: 'stpsettings', title: 'Spanning tree', page: 'config', group: 'switching', span: 12, h: 0, needs: () => true },
+    { key: 'stpsettings', title: 'Spanning tree', page: 'config', group: 'stp', span: 12, h: 0, needs: () => true },
     // IGMP and MLD snooping, the querier, DHCP snooping and ARP inspection
     // (30-switch-security.js).
-    { key: 'security', title: 'Multicast and snooping', page: 'config', group: 'switching', span: 12, h: 0, needs: () => true },
+    { key: 'security', title: 'Multicast and snooping', page: 'config', group: 'security', span: 12, h: 0, needs: () => true },
     // IP addressing: the IPv4 part (15-ipv4-addressing.js: every interface
     // address, static or DHCP, global L3 status, the forwarding table, static
     // routes, DNS) and the IPv6 part (31-ipv6-addressing.js), one panel
     // (paintParts). The key stays 'routing'.
     { key: 'routing', title: 'IP addressing', page: 'config', group: 'ip', span: 12, h: 0, needs: () => true },
     // IP access lists (the QoS ACL tables), loaded with the collection (14-acl.js).
-    { key: 'acl', title: 'Access lists', page: 'config', group: 'ip', span: 12, h: 0, needs: () => true },
+    { key: 'acl', title: 'Access lists', page: 'config', group: 'security', span: 12, h: 0, needs: () => true },
     // System: clock, SNTP, local users and management access (27-system.js).
-    { key: 'system', title: 'System', page: 'config', group: 'management', span: 12, h: 0, needs: () => true },
+    { key: 'system', title: 'System', page: 'config', group: 'admin', span: 12, h: 0, needs: () => true },
     // 802.1X global settings and the RADIUS and TACACS+ servers (09-aaa.js).
-    { key: 'aaa', title: 'Authentication', page: 'config', group: 'management', span: 12, h: 0, needs: () => true },
+    { key: 'aaa', title: 'Authentication', page: 'config', group: 'security', span: 12, h: 0, needs: () => true },
     // SNMP configuration: communities, users, groups, views, recipients.
-    { key: 'snmpcfg', title: 'SNMP configuration', page: 'config', group: 'management', span: 12, h: 0, needs: () => true },
+    { key: 'snmpcfg', title: 'SNMP configuration', page: 'config', group: 'admin', span: 12, h: 0, needs: () => true },
     // Files and firmware: the images, the next boot image, installing an
     // image and rebooting (26-maint.js), and the files on flash
     // (16-flash-capture.js), one panel (paintParts). The key stays 'maint'.
-    { key: 'maint', title: 'Files and firmware', page: 'config', group: 'maintenance', span: 12, h: 0, needs: () => true },
+    { key: 'maint', title: 'Files and firmware', page: 'config', group: 'files', span: 12, h: 0, needs: () => true },
     // Packet capture: driven by writes rather than the health poll.
-    { key: 'capture', title: 'Packet capture', page: 'config', group: 'maintenance', span: 12, h: 0, needs: () => true }
+    { key: 'capture', title: 'Packet capture', page: 'config', group: 'diag', span: 12, h: 0, needs: () => true }
   ];
 
   // The Configuration page's headings, in order. A panel's `group` names one.
+  // Configuration shows one section at a time, from the list down its left.
   const CONFIG_GROUPS = [
-    { key: 'ports', title: 'Ports', note: 'a port\'s own settings open from Interfaces on the Overview page' },
-    { key: 'switching', title: 'Switching' },
-    { key: 'ip', title: 'IP' },
-    { key: 'management', title: 'Management' },
-    { key: 'maintenance', title: 'Maintenance' }
+    { key: 'ports', title: 'Ports', note: 'A port\'s own settings open when you click it on the Overview page, in the Front panel or Interfaces.' },
+    { key: 'vlans', title: 'VLANs' },
+    { key: 'stp', title: 'Spanning tree' },
+    { key: 'security', title: 'Security' },
+    { key: 'ip', title: 'IP and routing' },
+    { key: 'qos', title: 'QoS' },
+    { key: 'admin', title: 'Administration' },
+    { key: 'files', title: 'Config and firmware' },
+    { key: 'diag', title: 'Diagnostics' }
   ];
 
   // The page a panel sits on. Custom OID panels are Overview's.
@@ -114,7 +122,7 @@
   // Open on the panels that answer "how is this switch" and what is plugged
   // into it, and leave the rest folded. Everything is one click away, and a
   // page that opens with eight tables is a page nobody reads.
-  const OPEN_BY_DEFAULT = new Set(['summary', 'metrics', 'interfaces']);
+  const OPEN_BY_DEFAULT = new Set(['frontpanel', 'summary', 'metrics', 'interfaces']);
 
   function defaultPanels() {
     return BUILTIN.map((b) => ({
@@ -804,10 +812,8 @@
       subDot(s, 'overview', 'err');
       subTint(s, 'overview', 'critical');
       setTab(s, 'critical');
-      if (s.healthStatus) {
-        clear(s.healthStatus);
-        s.healthStatus.appendChild(el('span', 'pill crit', 'not answering SNMP'));
-      }
+      if (s.healthStatus) s.healthStatus.textContent = 'Not answering SNMP';
+      paintShell(s);
     } else if (s.health) {
       applyHealthState(s, overallSeverity(s));
     }

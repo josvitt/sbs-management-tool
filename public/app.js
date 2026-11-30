@@ -857,6 +857,9 @@
     tab.appendChild(el('span', 'tab-dot'));
     const label = el('span', 'tab-label', text || 'New switch');
     tab.appendChild(label);
+    // The state in a word ("OK", "1 fault"), so the tab does not lean on
+    // colour alone (paintSwitchHeader writes it).
+    tab.appendChild(el('span', 'tab-state'));
     const close = el('span', 'tab-close', '\u00d7', 'Close');
     tab.appendChild(close);
     // The add button lives inside the strip, so tabs go before it.
@@ -886,7 +889,7 @@
 
     const q = (sel) => pane.querySelector(sel);
     const s = {
-      id, tab, pane, label, dot: tab.querySelector('.tab-dot'),
+      id, tab, pane, label, dot: tab.querySelector('.tab-dot'), tabState: tab.querySelector('.tab-state'),
       host: null, target: null, view: 'health',
       subtabs: Array.from(pane.querySelectorAll('.subtab')),
       views: {
@@ -900,7 +903,12 @@
       snmpCard: q('.f-snmp-card'), sshCard: q('.f-ssh-card'),
       // dashboard
       targetForm: q('.f-target-form'),
-      healthStatus: q('.subview[data-view="overview"] .toolbar-status'),
+      // The header (33-shell.js): name, state, facts, and when it was read.
+      healthStatus: q('.f-sh-fresh'),
+      shName: q('.f-sh-name'), shState: q('.f-sh-state'), shFacts: q('.f-sh-facts'),
+      unsavedBar: q('.f-unsaved'), unsavedReview: q('.f-unsaved-review'), unsavedSave: q('.f-unsaved-save'),
+      staleBar: q('.f-stale'), staleText: q('.f-stale-text'), staleRetry: q('.f-stale-retry'),
+      cfgRail: q('.f-cfg-rail'),
       autoInput: q('.f-auto'), autoLabelEl: q('.f-auto-label'), autoLeft: null,
       intervalInput: q('.f-interval'), refreshBtn: q('.f-refresh-btn'),
       addPanelBtn: q('.f-add-panel'), resetLayoutBtn: q('.f-reset-layout'),
@@ -963,6 +971,7 @@
     initStorageCard(s);
     initProductCard(s);
     initTech(s);
+    initShell(s);
     selectSwitch(id);
     tab.scrollIntoView({ inline: 'end', block: 'nearest' });
     // The MIB database is 2 MB of JSON, and nothing on the dashboard needs
@@ -1082,7 +1091,7 @@
       ? [{ view: 'overview', page: 'overview', label: 'Overview' },
          { view: 'overview', page: 'config', label: 'Configuration' },
          { view: 'overview', label: 'CLI', action: 'cli' },
-         { view: 'creds', label: 'Settings' }]
+         { view: 'creds', label: 'Connection' }]
       : [{ view: 'creds', label: 'SNMP', card: 'snmp' }, { view: 'creds', label: 'SSH', card: 'ssh' },
          { view: 'creds', label: 'Console', card: 'console' }];
     // The strip holds however many the mode needs: two once a switch is
@@ -1146,6 +1155,7 @@
   function showPage(s, page) {
     const changed = (s.page || 'overview') !== page;
     s.page = page;
+    s.pane.dataset.page = page;
     showView(s, 'overview');
     if (!changed) return;
     s.renderedIds = null;
@@ -1183,6 +1193,9 @@
 
   function showView(s, view) {
     s.view = view;
+    s.pane.dataset.view = view;
+    s.pane.dataset.page = s.page || 'overview';
+    s.pane.dataset.mode = s.subMode || 'setup';
     closeOverlays(s);
     for (const st of s.subtabs) {
       const hidden = st.style.display === 'none';
@@ -1222,6 +1235,7 @@
     subDot(s, 'overview', dot);
     subTint(s, 'overview', sev === 'info' ? 'ok' : sev);
     setTab(s, sev === 'info' ? 'ok' : sev);
+    paintShell(s);
   }
 
   function subDot(s, view, cls) {
@@ -1236,6 +1250,7 @@
     // the address moves to the tooltip where it is still available.
     const name = s.sysName || label;
     s.label.textContent = name;
+    if (s.shName) s.shName.textContent = name;
     s.label.title = s.sysName && s.sysName !== label ? s.sysName + '  \u00b7  ' + label : label;
   }
 
@@ -1294,6 +1309,9 @@
   // that is changed, under CONFIG_GROUPS headings. Keys stay as they were
   // (routing, maint, ...) so saved layouts keep their place.
   const BUILTIN = [
+    // Every port as it sits on the switch, coloured by state (33-shell.js).
+    { key: 'frontpanel', title: 'Front panel', page: 'overview', span: 12, h: 0,
+      needs: (s) => s.health && s.health.interfaces.length },
     { key: 'summary', title: 'Details', page: 'overview', span: 12, h: 0, needs: () => true },
     { key: 'metrics', title: 'Key metrics', page: 'overview', span: 12, h: 0, needs: () => true },
     { key: 'interfaces', title: 'Interfaces', page: 'overview', span: 12, h: 320,
@@ -1316,42 +1334,47 @@
     { key: 'portfeatures', title: 'Port features', page: 'config', group: 'ports', span: 12, h: 0, needs: () => true },
     // QoS: the mode and trust, trust, rate limit and shapers per port, and
     // the CoS and DSCP queue maps (32-qos.js).
-    { key: 'qos', title: 'QoS', page: 'config', group: 'ports', span: 12, h: 0, needs: () => true },
-    { key: 'vlans', title: 'VLANs', page: 'config', group: 'switching', span: 12, h: 0,
+    { key: 'qos', title: 'QoS', page: 'config', group: 'qos', span: 12, h: 0, needs: () => true },
+    { key: 'vlans', title: 'VLANs', page: 'config', group: 'vlans', span: 12, h: 0,
       needs: (s) => s.health && s.health.vlans.length },
     // On or off, mode, bridge priority and the per-port settings (29-stp-settings.js).
-    { key: 'stpsettings', title: 'Spanning tree', page: 'config', group: 'switching', span: 12, h: 0, needs: () => true },
+    { key: 'stpsettings', title: 'Spanning tree', page: 'config', group: 'stp', span: 12, h: 0, needs: () => true },
     // IGMP and MLD snooping, the querier, DHCP snooping and ARP inspection
     // (30-switch-security.js).
-    { key: 'security', title: 'Multicast and snooping', page: 'config', group: 'switching', span: 12, h: 0, needs: () => true },
+    { key: 'security', title: 'Multicast and snooping', page: 'config', group: 'security', span: 12, h: 0, needs: () => true },
     // IP addressing: the IPv4 part (15-ipv4-addressing.js: every interface
     // address, static or DHCP, global L3 status, the forwarding table, static
     // routes, DNS) and the IPv6 part (31-ipv6-addressing.js), one panel
     // (paintParts). The key stays 'routing'.
     { key: 'routing', title: 'IP addressing', page: 'config', group: 'ip', span: 12, h: 0, needs: () => true },
     // IP access lists (the QoS ACL tables), loaded with the collection (14-acl.js).
-    { key: 'acl', title: 'Access lists', page: 'config', group: 'ip', span: 12, h: 0, needs: () => true },
+    { key: 'acl', title: 'Access lists', page: 'config', group: 'security', span: 12, h: 0, needs: () => true },
     // System: clock, SNTP, local users and management access (27-system.js).
-    { key: 'system', title: 'System', page: 'config', group: 'management', span: 12, h: 0, needs: () => true },
+    { key: 'system', title: 'System', page: 'config', group: 'admin', span: 12, h: 0, needs: () => true },
     // 802.1X global settings and the RADIUS and TACACS+ servers (09-aaa.js).
-    { key: 'aaa', title: 'Authentication', page: 'config', group: 'management', span: 12, h: 0, needs: () => true },
+    { key: 'aaa', title: 'Authentication', page: 'config', group: 'security', span: 12, h: 0, needs: () => true },
     // SNMP configuration: communities, users, groups, views, recipients.
-    { key: 'snmpcfg', title: 'SNMP configuration', page: 'config', group: 'management', span: 12, h: 0, needs: () => true },
+    { key: 'snmpcfg', title: 'SNMP configuration', page: 'config', group: 'admin', span: 12, h: 0, needs: () => true },
     // Files and firmware: the images, the next boot image, installing an
     // image and rebooting (26-maint.js), and the files on flash
     // (16-flash-capture.js), one panel (paintParts). The key stays 'maint'.
-    { key: 'maint', title: 'Files and firmware', page: 'config', group: 'maintenance', span: 12, h: 0, needs: () => true },
+    { key: 'maint', title: 'Files and firmware', page: 'config', group: 'files', span: 12, h: 0, needs: () => true },
     // Packet capture: driven by writes rather than the health poll.
-    { key: 'capture', title: 'Packet capture', page: 'config', group: 'maintenance', span: 12, h: 0, needs: () => true }
+    { key: 'capture', title: 'Packet capture', page: 'config', group: 'diag', span: 12, h: 0, needs: () => true }
   ];
 
   // The Configuration page's headings, in order. A panel's `group` names one.
+  // Configuration shows one section at a time, from the list down its left.
   const CONFIG_GROUPS = [
-    { key: 'ports', title: 'Ports', note: 'a port\'s own settings open from Interfaces on the Overview page' },
-    { key: 'switching', title: 'Switching' },
-    { key: 'ip', title: 'IP' },
-    { key: 'management', title: 'Management' },
-    { key: 'maintenance', title: 'Maintenance' }
+    { key: 'ports', title: 'Ports', note: 'A port\'s own settings open when you click it on the Overview page, in the Front panel or Interfaces.' },
+    { key: 'vlans', title: 'VLANs' },
+    { key: 'stp', title: 'Spanning tree' },
+    { key: 'security', title: 'Security' },
+    { key: 'ip', title: 'IP and routing' },
+    { key: 'qos', title: 'QoS' },
+    { key: 'admin', title: 'Administration' },
+    { key: 'files', title: 'Config and firmware' },
+    { key: 'diag', title: 'Diagnostics' }
   ];
 
   // The page a panel sits on. Custom OID panels are Overview's.
@@ -1378,7 +1401,7 @@
   // Open on the panels that answer "how is this switch" and what is plugged
   // into it, and leave the rest folded. Everything is one click away, and a
   // page that opens with eight tables is a page nobody reads.
-  const OPEN_BY_DEFAULT = new Set(['summary', 'metrics', 'interfaces']);
+  const OPEN_BY_DEFAULT = new Set(['frontpanel', 'summary', 'metrics', 'interfaces']);
 
   function defaultPanels() {
     return BUILTIN.map((b) => ({
@@ -2068,10 +2091,8 @@
       subDot(s, 'overview', 'err');
       subTint(s, 'overview', 'critical');
       setTab(s, 'critical');
-      if (s.healthStatus) {
-        clear(s.healthStatus);
-        s.healthStatus.appendChild(el('span', 'pill crit', 'not answering SNMP'));
-      }
+      if (s.healthStatus) s.healthStatus.textContent = 'Not answering SNMP';
+      paintShell(s);
     } else if (s.health) {
       applyHealthState(s, overallSeverity(s));
     }
@@ -3311,8 +3332,9 @@
     setTab(s, sev, s.host || 'switch');
     applyHealthState(s, sev);
 
-    s.healthStatus.textContent = 'SNMP last checked: ' + new Date(s.health.collectedAt).toLocaleTimeString() +
-      (s.health.failed.length ? '  \u00b7  ' + s.health.failed.length + ' OID(s) unavailable' : '');
+    s.healthStatus.textContent = 'Read from the switch at ' + clockTime(s.health.collectedAt) +
+      (s.health.failed.length ? '. ' + s.health.failed.length + ' OID(s) unavailable' : '');
+    s.healthStatus.title = 'SNMP last checked ' + new Date(s.health.collectedAt).toLocaleString();
 
     // On a refresh the panels themselves have not changed, only their
     // contents. Rebuilding every shell threw away scroll positions inside
@@ -3326,13 +3348,14 @@
       if (def && !productSupports(s, def)) return false;       // MIB: product lacks the feature
       return true;
     });
-    // Configuration reads by group: each group's panels, in their saved
-    // order, under the group's heading.
+    // Configuration shows one section at a time (33-shell.js): that
+    // section's panels, in their saved order, under its heading.
+    let section = null;
     if (page === 'config') {
-      const groupOf = (p) => { const d = builtinDef(p.key); return d && d.group; };
-      visible = CONFIG_GROUPS.flatMap((g) => visible.filter((p) => groupOf(p) === g.key));
+      section = configSection(s, visible);
+      visible = visible.filter((p) => { const d = builtinDef(p.key); return section && d && d.group === section.key; });
     }
-    const ids = [page].concat(visible.map((p) => p.id));
+    const ids = [page, section ? section.key : ''].concat(visible.map((p) => p.id));
     const sameSet = s.renderedIds &&
       s.renderedIds.length === ids.length &&
       ids.every((id, i) => s.renderedIds[i] === id);
@@ -3355,18 +3378,13 @@
     }
 
     clear(s.grid);
-    let group = null;
-    for (const p of visible) {
-      const def = page === 'config' ? builtinDef(p.key) : null;
-      if (def && def.group !== group) {
-        group = def.group;
-        const g = CONFIG_GROUPS.find((x) => x.key === group);
-        const head = el('div', 'part-title', g.title);
-        if (g.note) head.appendChild(el('span', 'st-note', g.note));
-        s.grid.appendChild(head);
-      }
-      s.grid.appendChild(buildPanel(s, p));
+    if (section) {
+      const head = el('div', 'part-title section-head');
+      head.appendChild(el('h2', null, section.title));
+      if (section.note) head.appendChild(el('span', 'st-note', section.note));
+      s.grid.appendChild(head);
     }
+    for (const p of visible) s.grid.appendChild(buildPanel(s, p));
     s.renderedIds = ids;
     reflowTallPanels(s);
     if (!s.grid.children.length) {
@@ -6484,6 +6502,259 @@
     parts.forEach(([, paint], i) => paint(s, p._parts[i], p));
   }
 
+  /** A collected cell's text: `display` when the server sent one, else `value`
+   *  (the server leaves `display` out when it would repeat the value). */
+  function cellValue(c, fallback) {
+    if (c === null || c === undefined) return fallback === undefined ? '' : fallback;
+    if (typeof c !== 'object') return c;
+    return c.display !== undefined ? c.display : c.value;
+  }
+
+  /**
+   * The switch's ports, read once from a collection: the port list (VLAN
+   * interfaces and port channels left out) and, per port, its PoE row,
+   * VLANs, switchport mode, L2/L3, 802.1X state and whether it faces another
+   * switch. The Interfaces table and the Front panel both draw from this, so
+   * a port means the same thing in each; portDetail turns one port into what
+   * the port popout opens with.
+   */
+  function derivePorts(s, h) {
+    const dv = cellValue;
+    // Join on the port name: PoE rows carry the same identity the
+    // interface list does.
+    const poeByPort = new Map();
+    for (const r of h.poePorts) {
+      const name = dv(r.port);
+      if (name) poeByPort.set(String(name), r);
+    }
+    const hasPoe = h.poePorts.length > 0;
+
+    /**
+     * VLAN membership, turned round. The switch reports it per VLAN as
+     * a bitmap of ports; what you want when looking at a port is the
+     * other direction -- which VLAN it is in, and what it trunks. So
+     * the bitmaps are inverted into a per-port index once, here.
+     */
+    const portVlans = new Map();
+    const addVlan = (raw, vlan, kind) => {
+      for (const n of String(raw || '').split(',')) {
+        const port = n.trim();
+        if (!port) continue;
+        if (!portVlans.has(port)) portVlans.set(port, { untagged: [], tagged: [] });
+        portVlans.get(port)[kind].push(vlan);
+      }
+    };
+    for (const v of h.vlans) {
+      const id = String(v.index);
+      addVlan(v.untagged && v.untagged.value, id, 'untagged');
+      addVlan(v.tagged && v.tagged.value, id, 'tagged');
+    }
+    const hasVlans = h.vlans.length > 0;
+
+    /**
+     * The switch lists its VLAN interfaces in the same table as its
+     * ports, named after the VLAN id -- so a VLAN appears twice on
+     * screen, once as a "port" called 10 and once as VLAN 10. They are
+     * the same thing seen twice, so the interface is folded into the
+     * VLAN row it belongs to and dropped from the port list.
+     */
+    const vlanIds = new Set(h.vlans.map((v) => String(v.index)));
+    const sviByVlan = new Map();
+    // Port channels are shown in their own section below, not in the ports
+    // list - keep them out here to avoid duplicating them.
+    const IS_CHANNEL = /^(po|ch|port-?channel|lag|trunk)\s*\d+/i;
+    const ports = [];
+    for (const r of h.interfaces) {
+      const name = String(dv(r.rlifPresentName) || '').trim();
+      if (/^\d+$/.test(name) && vlanIds.has(name)) sviByVlan.set(name, r);
+      else if (IS_CHANNEL.test(name)) continue;   // shown in Port channels section
+      else ports.push(r);
+    }
+
+    /**
+     * Which ports look like uplinks. Shutting one of these is how you
+     * lose contact with the switch you are administering, so they are
+     * called out in the confirmation rather than treated like any
+     * other port: a neighbour that announced itself over CDP or LLDP,
+     * or the port the spanning tree is using to reach the root.
+     */
+    const uplinks = new Map();
+    for (const r of h.cdp) {
+      const n = dv(r.localPort, r.index);
+      if (n) uplinks.set(String(n), dv(r.cdpCacheDeviceId) || 'a CDP neighbour');
+    }
+    for (const r of h.lldp) {
+      const n = dv(r.localPort, r.index);
+      if (n && !uplinks.has(String(n))) {
+        uplinks.set(String(n), dv(r.lldpRemSysName) || 'an LLDP neighbour');
+      }
+    }
+    const rootPort = h.scalars.dot1dStpRootPort && h.scalars.dot1dStpRootPort.display;
+    if (rootPort && !/none/i.test(String(rootPort))) {
+      // Both reasons matter, and a port can have both: knowing it
+      // faces core-sw *and* carries the path to the root is more
+      // useful than either alone.
+      const had = uplinks.get(String(rootPort));
+      uplinks.set(String(rootPort),
+        had ? had + ', and carries the spanning-tree path to the root'
+          : 'the spanning-tree root port');
+    }
+
+    // Switchport mode per port, from vlanPortModeState (indexed by ifIndex).
+    // Confirmed against this switch's CLI: 11 = access, 12 = trunk. Only
+    // those two are labelled; any other code is shown raw ("mode N") rather
+    // than guessed, so the column never asserts a mode it can't verify.
+    const PORT_MODE = { 11: 'access', 12: 'trunk' };
+    const modeByIf = new Map();
+    for (const r of (h.portModes || [])) {
+      const code = r.vlanPortModeState && (r.vlanPortModeState.value !== undefined
+        ? r.vlanPortModeState.value : r.vlanPortModeState.display);
+      const n = parseInt(code, 10);
+      if (!Number.isNaN(n)) modeByIf.set(String(r.index), PORT_MODE[n] || ('mode ' + n));
+    }
+    const hasModes = modeByIf.size > 0;
+
+    // Per-port CONFIGURED access VLAN and trunk native VLAN. These reflect
+    // the switchport's configured membership even when the port is down,
+    // unlike the static egress-port table (which only shows applied
+    // membership once the port comes up) - so a VLAN set on a down port is
+    // read correctly from here.
+    const accessVlanByIf = new Map();
+    for (const r of (h.portAccessVlan || [])) {
+      const n = parseInt(r.vlanAccessPortModeVlanId && (r.vlanAccessPortModeVlanId.value !== undefined ? r.vlanAccessPortModeVlanId.value : r.vlanAccessPortModeVlanId.display), 10);
+      if (Number.isFinite(n) && n > 0) accessVlanByIf.set(String(r.index), n);
+    }
+    const nativeVlanByIf = new Map();
+    for (const r of (h.portNativeVlan || [])) {
+      const n = parseInt(r.vlanTrunkPortModeNativeVlanId && (r.vlanTrunkPortModeNativeVlanId.value !== undefined ? r.vlanTrunkPortModeNativeVlanId.value : r.vlanTrunkPortModeNativeVlanId.display), 10);
+      if (Number.isFinite(n) && n > 0) nativeVlanByIf.set(String(r.index), n);
+    }
+
+    // L2 vs L3 per port, from vlanSwitchPortModeCategory (1 = l2 switchport,
+    // 2 = l3 routed). Shown as a compact L2/L3 label; unknown codes raw.
+    const L2L3 = { 1: 'L2', 2: 'L3' };
+    const l2l3ByIf = new Map();
+    for (const r of (h.portL2L3 || [])) {
+      const code = r.vlanSwitchPortModeCategory && (r.vlanSwitchPortModeCategory.value !== undefined
+        ? r.vlanSwitchPortModeCategory.value : r.vlanSwitchPortModeCategory.display);
+      const n = parseInt(code, 10);
+      if (!Number.isNaN(n)) l2l3ByIf.set(String(r.index), L2L3[n] || ('cat ' + n));
+    }
+    const hasL2L3 = l2l3ByIf.size > 0;
+    // A routed port's own IPv4 address(es), shown read-only in place of
+    // its (empty) VLAN cells; they are set in the IPv4 Addressing panel.
+    const ipByIf = new Map();
+    for (const a of ipv4Addresses(s)) {
+      if (!a.real) continue;
+      const ifx = String(a.ifIndex);
+      const text = a.ip + (a.pref != null ? '/' + a.pref : '');
+      ipByIf.set(ifx, ipByIf.has(ifx) ? ipByIf.get(ifx) + ', ' + text : text);
+    }
+
+    // 802.1X per-port config: port-control (force-unauth/auto/force-auth),
+    // authorized status, and host-mode (single/multiple/multiple-auth).
+    const dvv = (cell) => cell && (cell.value !== undefined ? cell.value : cell.display);
+    const PORT_CONTROL = { 1: 'force-unauth', 2: 'auto', 3: 'force-auth' };
+    const PORT_STATUS = { 1: 'authorized', 2: 'unauthorized' };
+    const HOST_MODE = { 1: 'single', 2: 'multiple', 3: 'multiple-auth' };
+    const dot1xByIf = new Map();
+    for (const r of (h.dot1xPortCfg || [])) {
+      const ctl = parseInt(dvv(r.dot1xAuthAuthControlledPortControl), 10);
+      const st = parseInt(dvv(r.dot1xAuthAuthControlledPortStatus), 10);
+      dot1xByIf.set(String(r.index), {
+        control: PORT_CONTROL[ctl] || (Number.isFinite(ctl) ? 'ctl ' + ctl : ''),
+        controlCode: Number.isFinite(ctl) ? ctl : null,
+        status: PORT_STATUS[st] || ''
+      });
+    }
+    const hostModeByIf = new Map();
+    for (const r of (h.dot1xHostMode || [])) {
+      const hm = parseInt(dvv(r.swIfHostMode), 10);
+      if (Number.isFinite(hm)) hostModeByIf.set(String(r.index), { mode: HOST_MODE[hm] || ('mode ' + hm), modeCode: hm });
+    }
+    // Per-port authentication method (for MAB): the enum encodes which
+    // methods are enabled on the port (802.1X / MAC / Web combinations).
+    const methodByIf = new Map();
+    for (const r of (h.dot1xPortMethod || [])) {
+      const m = parseInt(dvv(r.rldot1xAuthenticationPortMethod), 10);
+      if (Number.isFinite(m)) methodByIf.set(String(r.index), m);
+    }
+    const hasDot1x = dot1xByIf.size > 0 || hostModeByIf.size > 0;
+
+    // The set of VLANs that exist on the switch is the same for every port,
+    // so compute it once rather than re-map/filter/sort it per row.
+    const allVlans = (h.vlans || []).map((v) => Number(v.index))
+      .filter((n) => Number.isFinite(n)).sort((a, b) => a - b);
+    return { poeByPort, hasPoe, portVlans, hasVlans, sviByVlan, ports, uplinks, modeByIf, hasModes, accessVlanByIf, nativeVlanByIf, l2l3ByIf, hasL2L3, ipByIf, dot1xByIf, hostModeByIf, methodByIf, hasDot1x, allVlans };
+  }
+
+  /** One port's popout detail (see derivePorts). `poe` is its PoE row, if any. */
+  function portDetail(D, r, poe) {
+    const dv = cellValue;
+    const { portVlans, dot1xByIf, hostModeByIf, methodByIf, modeByIf, accessVlanByIf, nativeVlanByIf, l2l3ByIf, allVlans, uplinks } = D;
+    const name = dv(r.rlifPresentName);
+    // detail carries everything the popout shows that we already have from
+    // the walk, plus the ifIndex it needs to fetch live counters on click.
+    const vlNow = portVlans.get(String(r.index)) || { untagged: [], tagged: [] };
+    // 802.1X per-port state (used by both the detail object and the cell).
+    const d1x = dot1xByIf.get(String(r.index));
+    const hm = hostModeByIf.get(String(r.index));
+    return {
+      name: String(name || r.index), ifIndex: r.index,
+      fields: {
+        Description: dv(r.rlifPresentDescr), Alias: dv(r.rlifPresentAlias),
+        'MAC address': dv(r.rlifPresentPhysAddress), MTU: dv(r.rlifPresentMtu),
+        Speed: dv(r.rlifPresentHighSpeed), Type: dv(r.rlifPresentType),
+        'Last change': dv(r.rlifPresentLastChange)
+      },
+      poe: poe ? {
+        Status: dv(poe.pethPsePortDetectionStatus),
+        Class: dv(poe.pethPsePortPowerClassifications),
+        'Denied count': dv(poe.pethPsePortPowerDeniedCounter)
+      } : null,
+      // 802.1X per-port config, for display and the editor. control/host
+      // carry the current enum codes; present indicates the switch reports
+      // dot1x for this port (so the editor only shows for real dot1x ports).
+      dot1x: (d1x || hm) ? {
+        control: d1x ? d1x.control : '', controlCode: d1x ? d1x.controlCode : null,
+        status: d1x ? d1x.status : '',
+        hostMode: hm ? hm.mode : '', hostModeCode: hm ? hm.modeCode : null,
+        methodCode: methodByIf.has(String(r.index)) ? methodByIf.get(String(r.index)) : null,
+        present: !!d1x
+      } : null,
+      // Physical interface settings (speed/duplex/auto-neg/flow/MDIX) and
+      // the port alias are fetched live when the popout opens (not polled
+      // in bulk), so only a marker is carried here.
+      settings: 'ondemand',
+      // Current switchport state and the data the editor needs. mode is
+      // 'access'/'trunk' (or '' if the switch didn't report it); l2l3 flags
+      // routed ports, which can't take a switchport mode. allVlans is the
+      // set of VLANs that exist on the switch (the only ones offered).
+      sw: (() => {
+        const mode = modeByIf.get(String(r.index)) || '';
+        // Prefer the per-port configured VLAN (correct even when the port
+        // is down); fall back to the static egress membership.
+        let untagged = vlNow.untagged.slice(), tagged = vlNow.tagged.slice();
+        const accCfg = accessVlanByIf.get(String(r.index));
+        const natCfg = nativeVlanByIf.get(String(r.index));
+        if (mode === 'access' && accCfg != null) { untagged = [String(accCfg)]; tagged = []; }
+        else if (mode === 'trunk' && natCfg != null) {
+          untagged = [String(natCfg)];
+          if (tagged.indexOf(String(natCfg)) === -1) tagged = [String(natCfg)].concat(tagged);
+        }
+        return {
+        mode,
+        l2l3: l2l3ByIf.get(String(r.index)) || '',
+        untagged, tagged,
+        allVlans,
+        // Spanning-tree uplink / root-path flag, used to warn before a
+        // change that could cut the path the app reaches the switch by.
+        uplink: uplinks.get(String(name)) || uplinks.get(String(r.index)) || null
+      };
+      })()
+    };
+  }
+
   function paintBuiltin(s, key, body, p) {
     // SNMP configuration does not depend on a health collection, so it is
     // handled before the "no data yet" gate the health panels sit behind.
@@ -6510,11 +6781,7 @@
     const ROW_CAP = 250;
     // `display` is omitted by the server when it would just repeat the
     // value, so every read of a cell has to fall back.
-    const dv = (c, fallback) => {
-      if (c === null || c === undefined) return fallback === undefined ? '' : fallback;
-      if (typeof c !== 'object') return c;
-      return c.display !== undefined ? c.display : c.value;
-    };
+    const dv = cellValue;
     // `index` is a plain string on the row, not a {value,display} cell.
     // Treating it like one yielded undefined, and the table then rendered
     // the wrapper object itself -- the "[object Object]" in every index
@@ -6530,6 +6797,7 @@
     }));
 
     switch (key) {
+      case 'frontpanel': paintFrontPanel(s, body); return;
       case 'summary': {
         const sev = overallSeverity(s);
         const hero = el('div', 'hero sev-' + (sev === 'info' ? 'ok' : sev));
@@ -6872,166 +7140,8 @@
           }
         }
 
-        // Join on the port name: PoE rows carry the same identity the
-        // interface list does.
-        const poeByPort = new Map();
-        for (const r of h.poePorts) {
-          const name = dv(r.port);
-          if (name) poeByPort.set(String(name), r);
-        }
-        const hasPoe = h.poePorts.length > 0;
-
-        /**
-         * VLAN membership, turned round. The switch reports it per VLAN as
-         * a bitmap of ports; what you want when looking at a port is the
-         * other direction -- which VLAN it is in, and what it trunks. So
-         * the bitmaps are inverted into a per-port index once, here.
-         */
-        const portVlans = new Map();
-        const addVlan = (raw, vlan, kind) => {
-          for (const n of String(raw || '').split(',')) {
-            const port = n.trim();
-            if (!port) continue;
-            if (!portVlans.has(port)) portVlans.set(port, { untagged: [], tagged: [] });
-            portVlans.get(port)[kind].push(vlan);
-          }
-        };
-        for (const v of h.vlans) {
-          const id = String(v.index);
-          addVlan(v.untagged && v.untagged.value, id, 'untagged');
-          addVlan(v.tagged && v.tagged.value, id, 'tagged');
-        }
-        const hasVlans = h.vlans.length > 0;
-
-        /**
-         * The switch lists its VLAN interfaces in the same table as its
-         * ports, named after the VLAN id -- so a VLAN appears twice on
-         * screen, once as a "port" called 10 and once as VLAN 10. They are
-         * the same thing seen twice, so the interface is folded into the
-         * VLAN row it belongs to and dropped from the port list.
-         */
-        const vlanIds = new Set(h.vlans.map((v) => String(v.index)));
-        const sviByVlan = new Map();
-        // Port channels are shown in their own section below, not in the ports
-        // list - keep them out here to avoid duplicating them.
-        const IS_CHANNEL = /^(po|ch|port-?channel|lag|trunk)\s*\d+/i;
-        const ports = [];
-        for (const r of h.interfaces) {
-          const name = String(dv(r.rlifPresentName) || '').trim();
-          if (/^\d+$/.test(name) && vlanIds.has(name)) sviByVlan.set(name, r);
-          else if (IS_CHANNEL.test(name)) continue;   // shown in Port channels section
-          else ports.push(r);
-        }
-
-        /**
-         * Which ports look like uplinks. Shutting one of these is how you
-         * lose contact with the switch you are administering, so they are
-         * called out in the confirmation rather than treated like any
-         * other port: a neighbour that announced itself over CDP or LLDP,
-         * or the port the spanning tree is using to reach the root.
-         */
-        const uplinks = new Map();
-        for (const r of h.cdp) {
-          const n = dv(r.localPort, r.index);
-          if (n) uplinks.set(String(n), dv(r.cdpCacheDeviceId) || 'a CDP neighbour');
-        }
-        for (const r of h.lldp) {
-          const n = dv(r.localPort, r.index);
-          if (n && !uplinks.has(String(n))) {
-            uplinks.set(String(n), dv(r.lldpRemSysName) || 'an LLDP neighbour');
-          }
-        }
-        const rootPort = h.scalars.dot1dStpRootPort && h.scalars.dot1dStpRootPort.display;
-        if (rootPort && !/none/i.test(String(rootPort))) {
-          // Both reasons matter, and a port can have both: knowing it
-          // faces core-sw *and* carries the path to the root is more
-          // useful than either alone.
-          const had = uplinks.get(String(rootPort));
-          uplinks.set(String(rootPort),
-            had ? had + ', and carries the spanning-tree path to the root'
-              : 'the spanning-tree root port');
-        }
-
-        // Switchport mode per port, from vlanPortModeState (indexed by ifIndex).
-        // Confirmed against this switch's CLI: 11 = access, 12 = trunk. Only
-        // those two are labelled; any other code is shown raw ("mode N") rather
-        // than guessed, so the column never asserts a mode it can't verify.
-        const PORT_MODE = { 11: 'access', 12: 'trunk' };
-        const modeByIf = new Map();
-        for (const r of (h.portModes || [])) {
-          const code = r.vlanPortModeState && (r.vlanPortModeState.value !== undefined
-            ? r.vlanPortModeState.value : r.vlanPortModeState.display);
-          const n = parseInt(code, 10);
-          if (!Number.isNaN(n)) modeByIf.set(String(r.index), PORT_MODE[n] || ('mode ' + n));
-        }
-        const hasModes = modeByIf.size > 0;
-
-        // Per-port CONFIGURED access VLAN and trunk native VLAN. These reflect
-        // the switchport's configured membership even when the port is down,
-        // unlike the static egress-port table (which only shows applied
-        // membership once the port comes up) - so a VLAN set on a down port is
-        // read correctly from here.
-        const accessVlanByIf = new Map();
-        for (const r of (h.portAccessVlan || [])) {
-          const n = parseInt(r.vlanAccessPortModeVlanId && (r.vlanAccessPortModeVlanId.value !== undefined ? r.vlanAccessPortModeVlanId.value : r.vlanAccessPortModeVlanId.display), 10);
-          if (Number.isFinite(n) && n > 0) accessVlanByIf.set(String(r.index), n);
-        }
-        const nativeVlanByIf = new Map();
-        for (const r of (h.portNativeVlan || [])) {
-          const n = parseInt(r.vlanTrunkPortModeNativeVlanId && (r.vlanTrunkPortModeNativeVlanId.value !== undefined ? r.vlanTrunkPortModeNativeVlanId.value : r.vlanTrunkPortModeNativeVlanId.display), 10);
-          if (Number.isFinite(n) && n > 0) nativeVlanByIf.set(String(r.index), n);
-        }
-
-        // L2 vs L3 per port, from vlanSwitchPortModeCategory (1 = l2 switchport,
-        // 2 = l3 routed). Shown as a compact L2/L3 label; unknown codes raw.
-        const L2L3 = { 1: 'L2', 2: 'L3' };
-        const l2l3ByIf = new Map();
-        for (const r of (h.portL2L3 || [])) {
-          const code = r.vlanSwitchPortModeCategory && (r.vlanSwitchPortModeCategory.value !== undefined
-            ? r.vlanSwitchPortModeCategory.value : r.vlanSwitchPortModeCategory.display);
-          const n = parseInt(code, 10);
-          if (!Number.isNaN(n)) l2l3ByIf.set(String(r.index), L2L3[n] || ('cat ' + n));
-        }
-        const hasL2L3 = l2l3ByIf.size > 0;
-        // A routed port's own IPv4 address(es), shown read-only in place of
-        // its (empty) VLAN cells; they are set in the IPv4 Addressing panel.
-        const ipByIf = new Map();
-        for (const a of ipv4Addresses(s)) {
-          if (!a.real) continue;
-          const ifx = String(a.ifIndex);
-          const text = a.ip + (a.pref != null ? '/' + a.pref : '');
-          ipByIf.set(ifx, ipByIf.has(ifx) ? ipByIf.get(ifx) + ', ' + text : text);
-        }
-
-        // 802.1X per-port config: port-control (force-unauth/auto/force-auth),
-        // authorized status, and host-mode (single/multiple/multiple-auth).
-        const dvv = (cell) => cell && (cell.value !== undefined ? cell.value : cell.display);
-        const PORT_CONTROL = { 1: 'force-unauth', 2: 'auto', 3: 'force-auth' };
-        const PORT_STATUS = { 1: 'authorized', 2: 'unauthorized' };
-        const HOST_MODE = { 1: 'single', 2: 'multiple', 3: 'multiple-auth' };
-        const dot1xByIf = new Map();
-        for (const r of (h.dot1xPortCfg || [])) {
-          const ctl = parseInt(dvv(r.dot1xAuthAuthControlledPortControl), 10);
-          const st = parseInt(dvv(r.dot1xAuthAuthControlledPortStatus), 10);
-          dot1xByIf.set(String(r.index), {
-            control: PORT_CONTROL[ctl] || (Number.isFinite(ctl) ? 'ctl ' + ctl : ''),
-            controlCode: Number.isFinite(ctl) ? ctl : null,
-            status: PORT_STATUS[st] || ''
-          });
-        }
-        const hostModeByIf = new Map();
-        for (const r of (h.dot1xHostMode || [])) {
-          const hm = parseInt(dvv(r.swIfHostMode), 10);
-          if (Number.isFinite(hm)) hostModeByIf.set(String(r.index), { mode: HOST_MODE[hm] || ('mode ' + hm), modeCode: hm });
-        }
-        // Per-port authentication method (for MAB): the enum encodes which
-        // methods are enabled on the port (802.1X / MAC / Web combinations).
-        const methodByIf = new Map();
-        for (const r of (h.dot1xPortMethod || [])) {
-          const m = parseInt(dvv(r.rldot1xAuthenticationPortMethod), 10);
-          if (Number.isFinite(m)) methodByIf.set(String(r.index), m);
-        }
-        const hasDot1x = dot1xByIf.size > 0 || hostModeByIf.size > 0;
+        const D = derivePorts(s, h);
+        const { poeByPort, hasPoe, portVlans, hasVlans, sviByVlan, ports, uplinks, modeByIf, hasModes, accessVlanByIf, nativeVlanByIf, l2l3ByIf, hasL2L3, ipByIf, dot1xByIf, hostModeByIf, methodByIf, hasDot1x, allVlans } = D;
 
         // Counters (errors, discards, packet breakdowns, octets) no longer live
         // in the main table — they are fetched on demand into a per-port popout
@@ -7044,10 +7154,6 @@
           .concat(hasVlans ? ['Untagged', 'Tagged'] : [])
           .concat(['']);
 
-        // The set of VLANs that exist on the switch is the same for every port,
-        // so compute it once rather than re-map/filter/sort it per row.
-        const allVlans = (h.vlans || []).map((v) => Number(v.index))
-          .filter((n) => Number.isFinite(n)).sort((a, b) => a - b);
 
         // A PoE-capable switch can have ports the interface table does not
         // list; they still belong in the table rather than nowhere.
@@ -7055,66 +7161,9 @@
           const name = dv(r.rlifPresentName);
           const poe = poeByPort.get(String(name));
           if (poe) poeByPort.delete(String(name));
-          // detail carries everything the popout shows that we already have from
-          // the walk, plus the ifIndex it needs to fetch live counters on click.
-          const vlNow = portVlans.get(String(r.index)) || { untagged: [], tagged: [] };
-          // 802.1X per-port state (used by both the detail object and the cell).
           const d1x = dot1xByIf.get(String(r.index));
           const hm = hostModeByIf.get(String(r.index));
-          const detail = {
-            name: String(name || r.index), ifIndex: r.index,
-            fields: {
-              Description: dv(r.rlifPresentDescr), Alias: dv(r.rlifPresentAlias),
-              'MAC address': dv(r.rlifPresentPhysAddress), MTU: dv(r.rlifPresentMtu),
-              Speed: dv(r.rlifPresentHighSpeed), Type: dv(r.rlifPresentType),
-              'Last change': dv(r.rlifPresentLastChange)
-            },
-            poe: poe ? {
-              Status: dv(poe.pethPsePortDetectionStatus),
-              Class: dv(poe.pethPsePortPowerClassifications),
-              'Denied count': dv(poe.pethPsePortPowerDeniedCounter)
-            } : null,
-            // 802.1X per-port config, for display and the editor. control/host
-            // carry the current enum codes; present indicates the switch reports
-            // dot1x for this port (so the editor only shows for real dot1x ports).
-            dot1x: (d1x || hm) ? {
-              control: d1x ? d1x.control : '', controlCode: d1x ? d1x.controlCode : null,
-              status: d1x ? d1x.status : '',
-              hostMode: hm ? hm.mode : '', hostModeCode: hm ? hm.modeCode : null,
-              methodCode: methodByIf.has(String(r.index)) ? methodByIf.get(String(r.index)) : null,
-              present: !!d1x
-            } : null,
-            // Physical interface settings (speed/duplex/auto-neg/flow/MDIX) and
-            // the port alias are fetched live when the popout opens (not polled
-            // in bulk), so only a marker is carried here.
-            settings: 'ondemand',
-            // Current switchport state and the data the editor needs. mode is
-            // 'access'/'trunk' (or '' if the switch didn't report it); l2l3 flags
-            // routed ports, which can't take a switchport mode. allVlans is the
-            // set of VLANs that exist on the switch (the only ones offered).
-            sw: (() => {
-              const mode = modeByIf.get(String(r.index)) || '';
-              // Prefer the per-port configured VLAN (correct even when the port
-              // is down); fall back to the static egress membership.
-              let untagged = vlNow.untagged.slice(), tagged = vlNow.tagged.slice();
-              const accCfg = accessVlanByIf.get(String(r.index));
-              const natCfg = nativeVlanByIf.get(String(r.index));
-              if (mode === 'access' && accCfg != null) { untagged = [String(accCfg)]; tagged = []; }
-              else if (mode === 'trunk' && natCfg != null) {
-                untagged = [String(natCfg)];
-                if (tagged.indexOf(String(natCfg)) === -1) tagged = [String(natCfg)].concat(tagged);
-              }
-              return {
-              mode,
-              l2l3: l2l3ByIf.get(String(r.index)) || '',
-              untagged, tagged,
-              allVlans,
-              // Spanning-tree uplink / root-path flag, used to warn before a
-              // change that could cut the path the app reaches the switch by.
-              uplink: uplinks.get(String(name)) || uplinks.get(String(r.index)) || null
-            };
-            })()
-          };
+          const detail = portDetail(D, r, poe);
           const base = [
             { click: detail, v: dv(r.rlifPresentName) },
             { pill: true, v: dv(r.rlifPresentAdminStatus) },
@@ -16309,5 +16358,223 @@
       })));
     }
     if (!s._ktReconcile && dscp.length) qosMapForm(s, body, 'dscp', dscp.map((m) => m.dscp), 'DSCP');
+  }
+
+  // =================================================================
+  // 33-shell.js: The switch page's frame (design v3): the header with the
+  // switch's facts and when it was last read, the unsaved-changes bar, the
+  // not-answering bar, the Configuration section list and the Front panel.
+  // =================================================================
+
+  const scalarText = (s, k) => {
+    const c = s.health && s.health.scalars && s.health.scalars[k];
+    const v = c ? c.display : null;
+    return v && v !== '(empty)' ? String(v) : null;
+  };
+
+  /** A time as the operator's clock shows it, hours and minutes. */
+  const clockTime = (t) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+  /** The state word a tab and the header both show: "OK", "1 fault", "2 warnings". */
+  function stateWords(s) {
+    if (s.reachable === false) return { sev: 'critical', text: 'Not answering' };
+    if (!s.health) return { sev: '', text: '' };
+    const real = liveAlerts(s).filter((x) => x.severity !== 'ok' && x.severity !== 'info');
+    const crit = real.filter((x) => x.severity === 'critical').length;
+    if (crit) return { sev: 'critical', text: crit + (crit === 1 ? ' fault' : ' faults') };
+    if (real.length) return { sev: 'warning', text: real.length + (real.length === 1 ? ' warning' : ' warnings') };
+    return { sev: 'ok', text: 'OK' };
+  }
+
+  /** The header: the switch's name, its state, and the facts about it. */
+  function paintSwitchHeader(s) {
+    if (!s.shName) return;
+    const h = s.health;
+    s.shName.textContent = s.sysName || scalarText(s, 'sysName') || s.host || 'New switch';
+    const st = stateWords(s);
+    s.shState.className = 'tag' + (st.sev ? ' ' + (st.sev === 'critical' ? 'crit' : (st.sev === 'warning' ? 'warn' : 'ok')) : '');
+    s.shState.textContent = st.text;
+    s.shState.style.display = st.text ? '' : 'none';
+    if (s.tabState) {
+      s.tabState.textContent = st.text;
+      s.tabState.className = 'tab-state' + (st.sev ? ' ' + st.sev : '');
+    }
+
+    clear(s.shFacts);
+    const fact = (label, value) => {
+      if (!value) return;
+      const d = el('div');
+      d.appendChild(el('dt', null, label));
+      d.appendChild(el('dd', null, value));
+      s.shFacts.appendChild(d);
+    };
+    if (h) {
+      fact('Model', h.summary && h.summary.model);
+      fact('Address', s.host);
+      const chassis = (h.inventory || []).find((r) => /chassis/i.test((r.entPhysicalClass && r.entPhysicalClass.display) || ''));
+      const fw = chassis && chassis.entPhysicalSoftwareRev &&
+        (chassis.entPhysicalSoftwareRev.display !== undefined ? chassis.entPhysicalSoftwareRev.display : chassis.entPhysicalSoftwareRev.value);
+      fact('Firmware', fw);
+      fact('Up for', scalarText(s, 'sysUpTime'));
+      fact('Location', scalarText(s, 'sysLocation'));
+    } else if (s.host) {
+      fact('Address', s.host);
+    }
+  }
+
+  /**
+   * The unsaved-changes bar: running differs from startup. One place on
+   * every page that says so, with the same compare and the same save as the
+   * Details panel and Files and firmware (openConfigDiff, syncConfigs).
+   */
+  function paintUnsavedBar(s) {
+    if (!s.unsavedBar) return;
+    const show = !!s.health && switchSaysUnsaved(s) && s.reachable !== false;
+    s.unsavedBar.classList.toggle('open', show);
+  }
+
+  /** The not-answering bar: what is on screen is the last reading, not now. */
+  function paintStaleBar(s) {
+    if (!s.staleBar) return;
+    const down = s.reachable === false && !!s.health;
+    s.staleBar.classList.toggle('open', down);
+    s.pane.classList.toggle('is-stale', down);
+    if (down) {
+      const at = (s.health && s.health.collectedAt) || s.snapshotAt;
+      s.staleText.textContent = (s.sysName || s.host) + ' has not answered since ' +
+        (at ? clockTime(at) : 'the last reading') + '. What you see is that reading.';
+    }
+    if (s.unsavedSave) s.unsavedSave.disabled = down;
+  }
+
+  /** Repaint the frame: called whenever the health verdict is applied. */
+  function paintShell(s) {
+    paintSwitchHeader(s);
+    paintUnsavedBar(s);
+    paintStaleBar(s);
+  }
+
+  function initShell(s) {
+    if (s.unsavedReview) s.unsavedReview.addEventListener('click', () => openConfigDiff(s));
+    if (s.unsavedSave) {
+      withConfirm(s.unsavedSave, () => syncConfigs(s), { danger: true, confirmText: 'Tap again to overwrite startup' });
+    }
+    if (s.staleRetry) s.staleRetry.addEventListener('click', () => refreshAll(s));
+  }
+
+  /**
+   * Configuration shows one section at a time, picked from the list down
+   * its left. The list names only the sections with a panel to show.
+   */
+  function configSection(s, visible) {
+    const groupOf = (p) => { const d = builtinDef(p.key); return d && d.group; };
+    const present = CONFIG_GROUPS.filter((g) => visible.some((p) => groupOf(p) === g.key));
+    if (!present.some((g) => g.key === s.cfgSection)) s.cfgSection = present.length ? present[0].key : null;
+    paintConfigRail(s, present);
+    return CONFIG_GROUPS.find((g) => g.key === s.cfgSection) || null;
+  }
+
+  function paintConfigRail(s, present) {
+    if (!s.cfgRail) return;
+    clear(s.cfgRail);
+    for (const g of present) {
+      const b = el('button', 'rail-item' + (g.key === s.cfgSection ? ' on' : ''), g.title);
+      b.type = 'button';
+      if (g.key === s.cfgSection) b.setAttribute('aria-current', 'true');
+      b.addEventListener('click', () => {
+        if (s.cfgSection === g.key) return;
+        s.cfgSection = g.key;
+        s.renderedIds = null;
+        renderSwitch(s);
+        const box = s.grid && s.grid.closest ? s.grid.closest('.scroll-body') : null;
+        if (box) box.scrollTop = 0;
+      });
+      s.cfgRail.appendChild(b);
+    }
+  }
+
+  // ---------- Front panel ----------
+
+  /** The trailing number of a port's name: gi1/0/12 is 12. */
+  const portNumber = (name) => { const m = String(name).match(/(\d+)\s*$/); return m ? Number(m[1]) : 0; };
+  /** The port's family (gi, te, ...), which the front panel groups by. */
+  const portFamily = (name) => String(name).replace(/\d+(\/\d+)*\s*$/, '').toLowerCase() || 'port';
+
+  const POE_ON = /deliveringPower/i;
+  const POE_FAULT = /fault|denied|otherFault|test/i;
+
+  /** One port's look on the front panel, from the same reading the Interfaces table uses. */
+  function frontPortState(r, poe) {
+    const dv = cellValue;
+    const admin = String(dv(r.rlifPresentAdminStatus) || '');
+    const oper = String(dv(r.rlifPresentOperStatus) || '');
+    const poeStatus = poe ? String(dv(poe.pethPsePortDetectionStatus) || '') : '';
+    if (/down|disabled/i.test(admin)) return { cls: 'shut', word: 'Shut down', poeStatus };
+    if (poeStatus && POE_FAULT.test(poeStatus)) return { cls: 'fault', word: 'PoE fault', poeStatus };
+    if (/^up/i.test(oper)) return { cls: 'up' + (POE_ON.test(poeStatus) ? ' poe' : ''), word: POE_ON.test(poeStatus) ? 'Up, powering a device' : 'Up', poeStatus };
+    return { cls: '', word: 'Down', poeStatus };
+  }
+
+  /**
+   * Every port drawn as it sits on the switch: odd numbers on the top row,
+   * even below, a block per port family. Coloured by state; a click opens
+   * the port's settings, exactly as a click on its Interfaces row does.
+   * It uses only what the collection already read, so it costs no SNMP.
+   */
+  function paintFrontPanel(s, body) {
+    const dv = cellValue;
+    const h = s.health;
+    clear(body);
+    const D = derivePorts(s, h);
+    // Only the ports on the box: named unit/slot/port (gi1/0/12, te1/0/1).
+    // The interface list also holds loopbacks, tunnels and the out-of-band
+    // port, which have no place on the face.
+    const ON_FACE = /^[a-z]+\d+\/\d+\/\d+$/i;
+    const onFace = D.ports.filter((r) => ON_FACE.test(String(dv(r.rlifPresentName) || '')));
+    const families = new Map();
+    for (const r of (onFace.length ? onFace : D.ports)) {
+      const name = String(dv(r.rlifPresentName) || r.index);
+      const fam = portFamily(name);
+      if (!families.has(fam)) families.set(fam, []);
+      families.get(fam).push(r);
+    }
+    const face = el('div', 'fp-face');
+    let faults = 0;
+    for (const [, list] of families) {
+      list.sort((a, b) => portNumber(dv(a.rlifPresentName)) - portNumber(dv(b.rlifPresentName)));
+      const block = el('div', 'fp-block');
+      for (const r of list) {
+        const name = String(dv(r.rlifPresentName) || r.index);
+        const poe = D.poeByPort.get(name);
+        const st = frontPortState(r, poe);
+        if (/fault/.test(st.cls)) faults += 1;
+        const uplink = D.uplinks.get(name) || D.uplinks.get(String(r.index)) || null;
+        const b = el('button', 'fp-port ' + st.cls + (uplink ? ' uplink' : ''), String(portNumber(name) || name));
+        b.type = 'button';
+        const speed = dv(r.rlifPresentHighSpeed);
+        const tip = [name, st.word]
+          .concat(speed && /^up/i.test(String(dv(r.rlifPresentOperStatus) || '')) ? [speed + ' Mb/s'] : [])
+          .concat(uplink ? ['Faces ' + uplink] : []);
+        b.title = tip.join('\n');
+        b.setAttribute('aria-label', tip.join(', '));
+        const n = portNumber(name);
+        b.style.gridRow = n % 2 ? '1' : '2';
+        b.addEventListener('click', (e) => { e.stopPropagation(); openPortDetail(s, portDetail(D, r, poe)); });
+        block.appendChild(b);
+      }
+      face.appendChild(block);
+    }
+    body.appendChild(face);
+
+    const legend = el('div', 'fp-legend');
+    for (const [cls, word] of [['up', 'Up'], ['', 'Down'], ['up poe', 'Powering a device'], ['shut', 'Shut down'], ['fault', 'Fault'], ['uplink', 'Faces another switch']]) {
+      const item = el('span', 'leg');
+      item.appendChild(el('span', 'fp-port ' + cls));
+      item.appendChild(el('span', null, word));
+      legend.appendChild(item);
+    }
+    body.appendChild(legend);
+    body.appendChild(el('div', 'panel-note', 'Click a port for its settings and counters.' +
+      (faults ? ' ' + faults + (faults === 1 ? ' port has' : ' ports have') + ' a PoE fault.' : '')));
   }
 })();

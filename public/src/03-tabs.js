@@ -122,6 +122,9 @@
     tab.appendChild(el('span', 'tab-dot'));
     const label = el('span', 'tab-label', text || 'New switch');
     tab.appendChild(label);
+    // The state in a word ("OK", "1 fault"), so the tab does not lean on
+    // colour alone (paintSwitchHeader writes it).
+    tab.appendChild(el('span', 'tab-state'));
     const close = el('span', 'tab-close', '\u00d7', 'Close');
     tab.appendChild(close);
     // The add button lives inside the strip, so tabs go before it.
@@ -151,7 +154,7 @@
 
     const q = (sel) => pane.querySelector(sel);
     const s = {
-      id, tab, pane, label, dot: tab.querySelector('.tab-dot'),
+      id, tab, pane, label, dot: tab.querySelector('.tab-dot'), tabState: tab.querySelector('.tab-state'),
       host: null, target: null, view: 'health',
       subtabs: Array.from(pane.querySelectorAll('.subtab')),
       views: {
@@ -165,7 +168,12 @@
       snmpCard: q('.f-snmp-card'), sshCard: q('.f-ssh-card'),
       // dashboard
       targetForm: q('.f-target-form'),
-      healthStatus: q('.subview[data-view="overview"] .toolbar-status'),
+      // The header (33-shell.js): name, state, facts, and when it was read.
+      healthStatus: q('.f-sh-fresh'),
+      shName: q('.f-sh-name'), shState: q('.f-sh-state'), shFacts: q('.f-sh-facts'),
+      unsavedBar: q('.f-unsaved'), unsavedReview: q('.f-unsaved-review'), unsavedSave: q('.f-unsaved-save'),
+      staleBar: q('.f-stale'), staleText: q('.f-stale-text'), staleRetry: q('.f-stale-retry'),
+      cfgRail: q('.f-cfg-rail'),
       autoInput: q('.f-auto'), autoLabelEl: q('.f-auto-label'), autoLeft: null,
       intervalInput: q('.f-interval'), refreshBtn: q('.f-refresh-btn'),
       addPanelBtn: q('.f-add-panel'), resetLayoutBtn: q('.f-reset-layout'),
@@ -228,6 +236,7 @@
     initStorageCard(s);
     initProductCard(s);
     initTech(s);
+    initShell(s);
     selectSwitch(id);
     tab.scrollIntoView({ inline: 'end', block: 'nearest' });
     // The MIB database is 2 MB of JSON, and nothing on the dashboard needs
@@ -347,7 +356,7 @@
       ? [{ view: 'overview', page: 'overview', label: 'Overview' },
          { view: 'overview', page: 'config', label: 'Configuration' },
          { view: 'overview', label: 'CLI', action: 'cli' },
-         { view: 'creds', label: 'Settings' }]
+         { view: 'creds', label: 'Connection' }]
       : [{ view: 'creds', label: 'SNMP', card: 'snmp' }, { view: 'creds', label: 'SSH', card: 'ssh' },
          { view: 'creds', label: 'Console', card: 'console' }];
     // The strip holds however many the mode needs: two once a switch is
@@ -411,6 +420,7 @@
   function showPage(s, page) {
     const changed = (s.page || 'overview') !== page;
     s.page = page;
+    s.pane.dataset.page = page;
     showView(s, 'overview');
     if (!changed) return;
     s.renderedIds = null;
@@ -448,6 +458,9 @@
 
   function showView(s, view) {
     s.view = view;
+    s.pane.dataset.view = view;
+    s.pane.dataset.page = s.page || 'overview';
+    s.pane.dataset.mode = s.subMode || 'setup';
     closeOverlays(s);
     for (const st of s.subtabs) {
       const hidden = st.style.display === 'none';
@@ -487,6 +500,7 @@
     subDot(s, 'overview', dot);
     subTint(s, 'overview', sev === 'info' ? 'ok' : sev);
     setTab(s, sev === 'info' ? 'ok' : sev);
+    paintShell(s);
   }
 
   function subDot(s, view, cls) {
@@ -501,6 +515,7 @@
     // the address moves to the tooltip where it is still available.
     const name = s.sysName || label;
     s.label.textContent = name;
+    if (s.shName) s.shName.textContent = name;
     s.label.title = s.sysName && s.sysName !== label ? s.sysName + '  \u00b7  ' + label : label;
   }
 
