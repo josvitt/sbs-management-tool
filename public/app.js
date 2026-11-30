@@ -537,7 +537,13 @@
     const p = String(idx || '').split('.').map((n) => parseInt(n, 10));
     if (p.length < 10) return null;
     const source = p[0], ifIndex = p[1], pref = p[2], addrType = p[3], addrLen = p[4];
-    if (addrType !== 1 || addrLen !== 4) return null;          // IPv4 only
+    // An IPv6 server (type 2, 16 bytes), as a compressed address.
+    if (addrType === 2 && addrLen === 16 && p.length >= 21) {
+      const bytes = p.slice(5, 21);
+      if (bytes.some((o) => !Number.isFinite(o) || o < 0 || o > 255)) return null;
+      return { addr: hexToIpv6(bytes.map((b) => (b < 16 ? '0' : '') + b.toString(16)).join('')), source, pref, v6: true };
+    }
+    if (addrType !== 1 || addrLen !== 4) return null;
     const octets = p.slice(5, 9);
     if (octets.some((o) => !Number.isFinite(o) || o < 0 || o > 255)) return null;
     void ifIndex;
@@ -10584,6 +10590,8 @@
     6: 'ggp', 7: 'hello', 8: 'rip', 9: 'isIs', 10: 'esIs', 11: 'ciscoIgrp',
     12: 'bbnSpfIgp', 13: 'ospf', 14: 'bgp' };
   const ROUTE_TYPE = { 1: 'other', 2: 'reject', 3: 'local', 4: 'remote' };
+  // Where a route came from, in words.
+  const ROUTE_PROTO_WORDS = { 2: 'Connected', 3: 'Set by hand', 8: 'RIP', 13: 'OSPF', 14: 'BGP' };
   // CISCOSB-IPROUTER rlIpStaticRouteType: reject(1), local(2), remote(3). Not
   // the RFC ipCidrRouteType numbers: the switch refuses remote = 4 (WrongValue,
   // 2026-11-25 switch test) and its own rows read remote(3).
@@ -10624,13 +10632,27 @@
     // Scaffolding helper (standard §2): builds a section title + optional add
     // control, and is a no-op during a reconcile pass so the keyed tables diff
     // in place without the panel being torn down.
+    // Design v3: a sub-heading with its add button at the right.
     const section = (title, note, addLabel, onAdd) => {
       if (s._ktReconcile) return;
-      const st = el('div', 'section-title', title);
-      if (note) st.appendChild(el('span', 'st-note', note));
-      body.appendChild(st);
-      if (addLabel && s.target) body.appendChild(addControl(addLabel, onAdd));
+      body.appendChild(subHead(title, note, addLabel && s.target ? headBtn('+ ' + addLabel, onAdd) : null).node);
     };
+    const lockedCell = (why) => { const t = el('span', 'pill idle', 'Locked'); t.title = why; return { cellNode: t, sig: 'locked' }; };
+    const fwd = num(h.scalars && h.scalars.ipForwarding);
+    const dnsOn = num(h.scalars && h.scalars.rlDnsClEnable);
+
+    // ---- switch-wide: routing and the DNS client, as setting rows ----
+    mountSettings(body, s, p, 'ip:global', [
+      settingRow('routing', 'IP routing', 'Whether the switch passes traffic between its VLANs and routed ports.',
+        { pill: fwd === 1 ? 'good' : 'idle', v: fwd === 1 ? 'On' : (fwd === 2 ? 'Off' : 'Not reported') }),
+      settingRow('dns', 'DNS client', 'Lets the switch look up names, for example in ping or for an NTP server given by name.',
+        dnsOn == null ? { v: 'Not reported' } : (s.target ? toggleCell(dnsOn === 1, (btn) => runButtonAction(btn, {
+          failLabel: (dnsOn === 1 ? 'Turn off' : 'Turn on') + ' the DNS client',
+          run: () => snmpSetResult(s, { oid: DNS_ROUTE.dnsEnable + '.0', type: 'Integer', value: dnsOn === 1 ? 2 : 1 }),
+          ok: (res) => res && res.ok && !(res.body && res.body.error),
+          onApplied: () => markConfigDirty(s), settle: () => refresh()
+        }), { label: 'DNS client' }) : onOffCell(dnsOn === 1)))
+    ]);
     const emptyNote = (msg) => { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', msg)); };
     const refresh = () => routingRefresh(s);   // single shared refresh (standard §5)
 
@@ -10639,20 +10661,17 @@
     // that interface's editor (static or DHCP); Delete removes the address or
     // turns its DHCP client off. The management interface is locked (§B6).
     const addrs = ipv4Addresses(s);
-    section('IPv4 interfaces', addrs.length ? addrs.length + ' address(es)' : '', 'Add IPv4 address', () => openIpv4AddForm(s));
+    section('IPv4 addresses', 'the switch\u2019s own address on each VLAN or routed port', 'Add address', () => openIpv4AddForm(s));
     if (addrs.length) {
       const arows = addrs.map((a) => {
         const iface = l3Iface(s, a.ifIndex);
         const cells = [
           { v: iface.name, click: s.target ? { open: () => openIpv4Editor(s, iface, a.ifIndex) } : undefined },
-          { v: a.real ? a.ip : '\u2014' },
-          { v: a.pref != null ? '/' + a.pref : '' },
-          { v: a.owner === 2 ? (a.real ? 'dhcp' : 'dhcp (no lease)') : 'static' } ];
+          { v: a.real ? a.ip + (a.pref != null ? '/' + a.pref : '') : '\u2014', mono: a.real },
+          { v: a.owner === 2 ? (a.real ? 'DHCP' : 'DHCP, no lease yet') : 'Set by hand' } ];
         if (s.target) {
           if (isManagementIf(s, a.ifIndex)) {
-            const locked = el('span', 'card-sub'); locked.textContent = '\uD83D\uDD12 locked';
-            locked.title = 'This address carries this app\u2019s connection to the switch; changing or removing it could cut off access, so it is locked.';
-            cells.push({ cellNode: locked, sig: 'locked' });
+            cells.push(lockedCell('This address carries this app\u2019s connection to the switch. Changing or removing it could cut this PC off, so it is locked.'));
           } else {
             const dhcp = a.owner === 2;
             const del = actGroup([actBtnConfirm('Delete', (e) => {
@@ -10670,58 +10689,41 @@
         }
         return { key: 'ip:' + a.ip + '@' + a.ifIndex, cells: cells };
       });
-      mountInto(body, s, p, 'ipv4Addrs', ['Interface', 'Address', 'Prefix', 'Source'].concat(s.target ? [''] : []), arows);
-    } else { emptyNote('No IPv4 addresses configured.'); }
-
-    // ---- Global L3 status ----
-    // The pill reads a scalar, so its VALUE can change on a reconcile even though
-    // its DOM structure does not. Build the container once (full paint) and keep
-    // a handle on it; refresh its contents every pass (including reconcile) so
-    // the status updates in place without a structural change (no scroll jump).
-    if (!s._ktReconcile) {
-      section('Global L3 status');
-      p._l3Line = el('div', 'card-sub');
-      body.appendChild(p._l3Line);
-    }
-    if (p._l3Line) {
-      const fwd = num(h.scalars && h.scalars.ipForwarding);
-      clear(p._l3Line);
-      p._l3Line.appendChild(el('span', 'pill ' + (fwd === 1 ? 'good' : 'idle'), fwd === 1 ? 'IP routing ON' : (fwd === 2 ? 'IP routing OFF' : 'unknown')));
-    }
+      mountInto(body, s, p, 'ipv4Addrs', ['Interface', 'Address', 'From'].concat(s.target ? [''] : []), arows);
+    } else { emptyNote('The switch has no IPv4 address.'); }
 
     // ---- Routing table (read-only, paginated) ----
     const routes = (h.routeTable || []);
-    section('Routing table', routes.length ? routes.length + ' route(s)' : 'none');
+    section('Routes in use', 'what the switch routes by now, from every source');
     if (routes.length) {
       const rrows = routes.map((r) => {
         const dest = dv(r.ipCidrRouteDest), mask = dv(r.ipCidrRouteMask), nh = dv(r.ipCidrRouteNextHop);
         return { key: 'rt:' + dest + '/' + mask + '>' + nh, cells: [
-          { v: dest }, { v: mask }, { v: nh || '\u2014' }, { v: dv(r.ipCidrRouteIfIndex) },
-          { v: ROUTE_PROTO[num(r.ipCidrRouteProto)] || dv(r.ipCidrRouteProto) },
-          { v: ROUTE_TYPE[num(r.ipCidrRouteType)] || dv(r.ipCidrRouteType) } ] };
+          { v: dest + '/' + (maskToPref(mask) == null ? mask : maskToPref(mask)), mono: true }, { v: nh && nh !== '0.0.0.0' ? nh : 'Direct', mono: !!(nh && nh !== '0.0.0.0') },
+          { v: num(r.ipCidrRouteIfIndex) ? l3Iface(s, num(r.ipCidrRouteIfIndex)).name : '\u2014' },
+          { v: ROUTE_PROTO_WORDS[num(r.ipCidrRouteProto)] || sentenceCase(ROUTE_PROTO[num(r.ipCidrRouteProto)] || dv(r.ipCidrRouteProto)) } ] };
       });
       mountInto(body, s, p, 'routeTable',
-        ['Destination', 'Mask', 'Next hop', 'Interface', 'Protocol', 'Type'], rrows, { pageSize: 50 });
+        ['Destination', 'Next hop', 'Interface', 'From'], rrows, { pageSize: 50 });
     } else { emptyNote('No routes reported.'); }
 
     // ---- Static routes (editable) ----
     const statics = (h.staticRoutes || []);
-    section('Static routes', statics.length ? statics.length + ' configured' : '', 'Add static route', () => openStaticRouteForm(s));
+    section('Static routes', 'routes set by hand', 'Add route', () => openStaticRouteForm(s));
     if (statics.length) {
       const srows = statics.map((r) => {
         const dest = dv(r.rlIpStaticRouteDest), mask = dv(r.rlIpStaticRouteMask), nh = dv(r.rlIpStaticRouteNextHop);
         const cells = [
-          { v: dest }, { v: mask }, { v: nh || '\u2014' },
-          { v: STATIC_ROUTE_TYPE[num(r.rlIpStaticRouteType)] || dv(r.rlIpStaticRouteType) },
-          { v: dv(r.rlIpStaticRouteMetric) },
-          { pill: true, v: num(r.rlIpStaticRouteForwardingStatus) === 1 ? 'active' : 'inactive' } ];
+          { v: dest + '/' + (maskToPref(mask) == null ? mask : maskToPref(mask)), mono: true }, { v: nh || '\u2014', mono: !!nh },
+          { v: sentenceCase(STATIC_ROUTE_TYPE[num(r.rlIpStaticRouteType)] || dv(r.rlIpStaticRouteType)) },
+          { v: dv(r.rlIpStaticRouteMetric), mono: true },
+          num(r.rlIpStaticRouteForwardingStatus) === 1 ? { pill: 'good', v: 'In use' } : { pill: 'idle', v: 'Not in use' } ];
         if (s.target) {
           const risk = routeDeleteRisk(s, dest, mask, nh);
           if (risk) {
             // Locked: deleting this route could cut the app's SNMP path. Show a
             // disabled control with the reason, same protection as the mgmt SVI.
-            const locked = el('span', 'card-sub'); locked.textContent = '\uD83D\uDD12 locked'; locked.title = risk;
-            cells.push({ cellNode: locked, sig: 'locked' });
+            cells.push(lockedCell(risk));
           } else {
             const del = actGroup([actBtnConfirm('Delete', (e) => {
               runButtonAction(e.currentTarget, {
@@ -10736,43 +10738,13 @@
         }
         return { key: 'sr:' + dest + '/' + mask + '>' + nh, cells: cells };
       });
-      const cols = ['Destination', 'Mask', 'Next hop', 'Type', 'Metric', 'Status'].concat(s.target ? [''] : []);
+      const cols = ['Destination', 'Next hop', 'Type', 'Metric', 'Status'].concat(s.target ? [''] : []);
       mountInto(body, s, p, 'staticRoutes', cols, srows);
     } else { emptyNote('No static routes configured.'); }
 
-    // ---- DNS client status ----
-    // Same as L3 status: a scalar-driven pill + a toggle whose label depends on
-    // the scalar. Stable container built once; contents refreshed every pass so
-    // the pill and the toggle label update in place after a toggle write.
-    if (!s._ktReconcile) {
-      section('DNS client');
-      p._dnsRow = el('div', 'tbl-add');
-      body.appendChild(p._dnsRow);
-    }
-    if (p._dnsRow) {
-      const en = num(h.scalars && h.scalars.rlDnsClEnable);
-      clear(p._dnsRow);
-      if (s.target) {
-        // The button label and its colour carry the state: Disable (red = this
-        // action turns a thing off) when on, Enable (green = default action) when
-        // off. No separate status pill - the button already says which way it goes.
-        const on = en === 1;
-        const toggle = el('button', 'btn btn-small' + (on ? ' btn-danger' : ''), on ? 'Disable DNS' : 'Enable DNS'); toggle.type = 'button';
-        toggle.addEventListener('click', (e) => {
-          runButtonAction(e.currentTarget, {
-            failLabel: 'DNS toggle',
-            run: () => snmpSetResult(s, { oid: DNS_ROUTE.dnsEnable + '.0', type: 'Integer', value: on ? 2 : 1 }),
-            ok: (res) => res && res.ok && !(res.body && res.body.error),
-            onApplied: () => markConfigDirty(s), settle: () => refresh()
-          });
-        });
-        p._dnsRow.appendChild(toggle);
-      }
-    }
-
     // ---- DNS domains / search suffixes (editable) ----
     const domains = (h.dnsDomains || []);
-    section('Domain / search list', domains.length ? domains.length + ' entries' : '', 'Add domain', () => openDnsDomainForm(s));
+    section('Search domains', domains.length ? 'added to a short name when the switch looks it up' : 'none', 'Add domain', () => openDnsDomainForm(s));
     if (domains.length) {
       const drows = domains.map((r) => {
         const name = dnsNameIndexToStr(dv(r.index));   // domain name is the DnsNameAsIndex
@@ -10801,15 +10773,15 @@
     // switch accepts. Everything is in the row index (address, source 1=static /
     // 3=dhcpv6 / 4=dhcpv4, preference); only RowStatus is a readable value.
     const serversV2 = (h.dnsServersV2 || []);
-    section('Nameservers', serversV2.length + ' total', 'Add nameserver', () => openNameserverForm(s));
+    section('DNS servers', 'the servers the switch asks', 'Add server', () => openNameserverForm(s));
     if (serversV2.length) {
       const nrows = [];
       serversV2.forEach((r, i) => {
         const info = dnsV2ServerIndex(r.index);
         const addr = info ? info.addr : dv(r.index);
         const isStatic = info ? info.source === 1 : true;    // 1=static, 3/4=dhcp
-        const source = (info && info.source !== 1) ? 'dhcp' : 'static';
-        const cells = [{ v: addr }, { v: source }, { v: info ? String(info.pref) : '' }];
+        const source = (info && info.source !== 1) ? 'DHCP' : 'Set by hand';
+        const cells = [{ v: addr, mono: true }, { v: source }, { v: info ? String(info.pref) : '\u2014' }];
         if (s.target && r.index && isStatic) {
           // Delete via the v2 RowStatus with the row's own index (rule 6: the
           // authoritative index the switch stores). This is the path the switch
@@ -10825,19 +10797,17 @@
           cells.push({ cellNode: del, sig: 'del' });
         } else if (s.target) {
           // A dhcp-sourced server is switch-owned; no SNMP delete.
-          const locked = el('span', 'card-sub'); locked.textContent = '\uD83D\uDD12';
-          locked.title = 'DHCP-provided server (switch-owned) - remove it by changing DHCP.';
-          cells.push({ cellNode: locked, sig: 'locked' });
+          cells.push(lockedCell('DHCP gave the switch this server. Change it on the DHCP server.'));
         }
         nrows.push({ key: 'ns:' + (r.index || addr) + ':' + i, cells: cells });
       });
-      const cols = ['Address', 'Source', 'Pref'].concat(s.target ? [''] : []);
+      const cols = ['Address', 'From', 'Preference'].concat(s.target ? [''] : []);
       mountInto(body, s, p, 'nameservers', cols, nrows);
-    } else { emptyNote('No nameservers configured or learned.'); }
+    } else { emptyNote('No DNS server is set or learned.'); }
 
     // ---- Static host mappings (editable) ----
     const hosts = (h.dnsHosts || []);
-    section('Static host mappings', hosts.length ? hosts.length + ' entries' : '', 'Add host mapping', () => openDnsHostForm(s));
+    section('Host names', hosts.length ? 'names the switch knows without asking a server' : 'none', 'Add host name', () => openDnsHostForm(s));
     if (hosts.length) {
       const hrows = hosts.map((r) => {
         // The row's full index (DnsNameAsIndex . Owner . Index) is authoritative -
@@ -10845,7 +10815,7 @@
         // DnsNameAsIndex component at the front.
         const name = dnsNameIndexToStr(dv(r.index));
         const addr = dv(r.rlDnsClNamesAddr);
-        const cells = [{ v: name }, { v: addr }];
+        const cells = [{ v: name }, { v: addr, mono: true }];
         if (s.target && r.index) {
           const del = actGroup([actBtnConfirm('Delete', (e) => {
             runButtonAction(e.currentTarget, {
@@ -11660,13 +11630,12 @@
     if (mode === 'limited') return;
     const editable = mode === 'full';
 
+    // Design v3: a sub-heading, its note kept for updates, its add button at the right.
     const section = (name, title, addLabel, onAdd) => {
       if (s._ktReconcile) return;
-      const st = el('div', 'section-title', title);
-      p._snmpNotes[name] = el('span', 'st-note', '');
-      st.appendChild(p._snmpNotes[name]);
-      body.appendChild(st);
-      if (addLabel && editable) body.appendChild(addControl(addLabel, onAdd));
+      const sh = subHead(title, '', addLabel && editable ? headBtn('+ ' + addLabel, onAdd) : null);
+      p._snmpNotes[name] = sh.note;
+      body.appendChild(sh.node);
     };
     const note = (name, text) => { const n = p._snmpNotes[name]; if (n) n.textContent = text; };
     // A muted line under a heading, kept in a stable node.
@@ -11681,18 +11650,17 @@
     // ---- Malformed target rows (only when there are any) ----
     const bad = (d.tcheck && d.tcheck.ok && d.tcheck.bad) || [];
     if (bad.length) {
-      section('bad', 'Malformed target rows');
+      section('bad', 'Broken notification rows');
       note('bad', count(bad.length, 'row', 'rows'));
       if (!s._ktReconcile) {
         const warn = el('div', 'snmp-access-banner warn');
-        warn.appendChild(el('span', 'snmp-access-icon', '\u26a0'));
         warn.appendChild(el('span', '', 'These notification target rows have an address the switch cannot read. ' +
           'They cause the switch\u2019s %SNMP-F-BADTDOMAIN fault and can crash configuration saves. ' +
           'They are usually left behind by an interrupted write, and removing them is safe.'));
         body.appendChild(warn);
       }
       mountInto(body, s, p, 'snmp:bad', ['Row', 'Transport domain', 'Address bytes', 'Problem'].concat(act),
-        bad.map((b) => ({ key: 'bad:' + b.index, cells: [{ v: b.name }, { v: b.domain || '(none)' }, { v: String(b.taddrLen) }, { v: b.reason }]
+        bad.map((b) => ({ key: 'bad:' + b.index, cells: [{ v: b.name, mono: true }, { v: b.domain || 'None', mono: true }, { v: String(b.taddrLen), mono: true }, { v: sentenceCase(b.reason) }]
           .concat(editable ? [snmpDeleteCell(s, 'Remove row', 'target-row-delete-apply', { key: { destroyOid: b.destroyOid } }, ['target-check'], 'Remove this malformed row')] : []) })));
     }
 
@@ -11703,11 +11671,11 @@
     else {
       const recips = rd.recipients || [];
       note('rcp', count(recips.length, 'recipient', 'recipients'));
-      sub('rcp', rd.auth_failure_traps && rd.auth_failure_traps !== 'unknown' ? 'Authentication-failure traps: ' + rd.auth_failure_traps : '');
-      if (!recips.length) emptyNote('No notification recipients configured.');
+      sub('rcp', rd.auth_failure_traps && rd.auth_failure_traps !== 'unknown' ? 'Traps for failed sign-ins: ' + (/^enabled$/i.test(rd.auth_failure_traps) ? 'on' : (/^disabled$/i.test(rd.auth_failure_traps) ? 'off' : rd.auth_failure_traps)) + '.' : '');
+      if (!recips.length) emptyNote('No one is sent notifications.');
       else mountInto(body, s, p, 'snmp:rcp', ['Address', 'Port', 'Type', 'Version', 'Community / user', 'Status'].concat(act),
         recips.map((r) => ({ key: 'rcp:' + (r.key ? r.key.source + ':' + r.key.index : r.name), cells: [
-          { v: r.address }, { v: r.port }, { v: r.type }, { v: r.version }, { v: r.security_name }, { v: r.status }]
+          { v: r.address, mono: true }, { v: r.port, mono: true }, { v: sentenceCase(r.type) }, { v: r.version }, { v: r.security_name, mono: true }, { v: sentenceCase(r.status) }]
           .concat(editable ? [r.key ? snmpDeleteCell(s, 'Delete recipient', 'recipient-delete-apply', { key: r.key }, ['recipients'], 'Delete this recipient') : { v: '' }] : []) })));
     }
 
@@ -11716,7 +11684,7 @@
     // lock with the reason instead of offering Delete (B6).
     const inUseCell = (row) => {
       if (!row.inUse) return null;
-      const locked = el('span', 'card-sub', '\uD83D\uDD12 in use');
+      const locked = el('span', 'pill idle', 'In use by this app');
       locked.title = 'This app connects to the switch with this credential, so it cannot be deleted here.';
       return { cellNode: locked, sig: 'locked' };
     };
@@ -11726,17 +11694,17 @@
     // station-restricted community table (unused here), and a community is
     // either present or deleted.
     const cd = d.comms;
-    section('comm', 'SNMP communities', 'Add community', () => openSnmpCommunityForm(s, null));
+    section('comm', 'Communities', 'Add community', () => openSnmpCommunityForm(s, null));
     if (!cd || !cd.ok) { note('comm', ''); emptyNote('Communities unavailable.'); }
     else {
       const comms = cd.communities || [];
       note('comm', count(comms.length, 'community', 'communities'));
       if (!comms.length) emptyNote('No communities found.');
-      else mountInto(body, s, p, 'snmp:comm', ['Community', 'Station', 'Access', 'View'].concat(act),
+      else mountInto(body, s, p, 'snmp:comm', ['Community', 'From', 'Access', 'View'].concat(act),
         comms.map((c) => {
           const key = 'comm:' + (c.key ? c.key.source + ':' + c.key.index : c.community);
           const first = (editable && c.key) ? { v: c.community, click: { open: () => openSnmpCommunityForm(s, key) } } : { v: c.community };
-          return { key, cells: [first, { v: c.station || 'any' }, { v: c.access || '' }, { v: c.view || '\u2014' }]
+          return { key, cells: [first, { v: sentenceCase(c.station || 'any') }, { v: c.access || '\u2014' }, { v: c.view || '\u2014' }]
             .concat(editable ? [inUseCell(c) || (c.key ? snmpDeleteCell(s, 'Delete community', 'community-delete-apply', { key: c.key }, ['communities'], 'Delete this community') : { v: '' })] : []) };
         }));
     }
@@ -11750,7 +11718,7 @@
       note('grp', count(groups.length, 'group', 'groups'));
       const vcell = (views, lvl) => { const v = (views || {})[lvl]; if (!v) return '\u2014'; return [v.read, v.write, v.notify].map((x) => x || '\u2014').join(' / '); };
       if (!groups.length) emptyNote('No SNMPv3 groups found.');
-      else mountInto(body, s, p, 'snmp:grp', ['Group', 'No Auth (R/W/N)', 'Auth (R/W/N)', 'Privacy (R/W/N)', 'Members'],
+      else mountInto(body, s, p, 'snmp:grp', ['Group', 'No sign-in (read / write / notify)', 'Signed in', 'Signed in and encrypted', 'Members'],
         groups.map((g) => ({ key: 'grp:' + g.group, cells: [
           editable ? { v: g.group, click: { open: () => openSnmpGroupForm(s, g.group) } } : { v: g.group },
           { v: vcell(g.views, 'noAuthNoPriv') }, { v: vcell(g.views, 'authNoPriv') }, { v: vcell(g.views, 'authPriv') }, { v: g.members }] })));
@@ -11763,11 +11731,11 @@
     else {
       const users = ud.users || [];
       note('usr', count(users.length, 'user', 'users'));
-      sub('usr', 'Users are created in the switch\u2019s web interface. This panel lists them and can delete them.');
+      sub('usr', 'Add SNMPv3 users on the switch\u2019s web page; here they can be deleted.');
       if (!users.length) emptyNote('No SNMPv3 users found.');
       else mountInto(body, s, p, 'snmp:usr', ['User', 'Auth', 'Privacy', 'Group', 'Status'].concat(act),
         users.map((u) => ({ key: 'usr:' + (u.key ? u.key.index : u.name), cells: [
-          { v: u.name }, { v: u.auth }, { v: u.priv }, { v: u.group }, { v: u.status }]
+          { v: u.name, mono: true }, { v: sentenceCase(u.auth) }, { v: sentenceCase(u.priv) }, { v: u.group || '\u2014' }, { v: sentenceCase(u.status) }]
           .concat(editable ? [inUseCell(u) || (u.key ? snmpDeleteCell(s, 'Delete user', 'user-delete-apply', { key: u.key }, ['users'], 'Delete this user') : { v: '' })] : []) })));
     }
   }
@@ -14968,14 +14936,6 @@
     return 'on, ' + how + (d.offsetMin ? ', ' + d.offsetMin + ' min' : '') + (d.code ? ' (' + d.code + ')' : '');
   }
 
-  // Key/value rows for a two-column settings table.
-  function settingRows(prefix, pairs) {
-    return pairs.map(([label, value, pill]) => ({
-      key: prefix + ':' + label,
-      cells: [{ v: label }, pill === undefined ? { v: value } : { pill, v: value }]
-    }));
-  }
-
   // The switch's local time now, from this computer's clock and the
   // switch's total UTC offset, as "YYYY-MM-DD hh:mm:ss".
   function switchLocalNow(offsetSec) {
@@ -15022,135 +14982,99 @@
     const a = d.access || {};
     const acl = a.mgmtAcl || {};
 
-    // ---- Clock ----
-    if (!s._ktReconcile) body.appendChild(el('div', 'section-title', 'Clock'));
-    mountInto(body, s, p, 'system:clock', ['Setting', 'Value'], settingRows('clock', [
-      ['Switch time', t.now || 'not reported'],
-      ['Clock source', CLOCK_WORDS[t.clock] || 'not reported', t.clock === 'invalid' ? 'crit' : (t.clock === 'synchronizedBySntp' ? 'good' : true)],
-      ['Time zone', utcOffsetWords(t)],
-      ['Summer time', dstWords(t.dst)],
-      ['SNTP', sntp.unicast == null ? 'not reported' : (sntp.unicast ? 'on' : 'off'), onOffCell(sntp.unicast).pill],
-      ['Last SNTP sync', sntp.sinceSyncSec == null ? 'not reported' : agoWords(sntp.sinceSyncSec), sntp.sinceSyncSec > 86400 ? 'warn' : undefined],
-      ['SNTP authentication', onOffWord(sntp.auth)]
-    ]));
-
+    // ---- Clock (design v3: setting rows) ----
+    const sub = (title, note, acts) => { if (!s._ktReconcile) body.appendChild(subHead(title, note, acts).node); };
+    sub('Clock', '');
     if (!s._ktReconcile) {
-      const row = el('div', 'maint-row');
-      const off = textInput(t.zoneOffset ? ((/^[+-]/.test(t.zoneOffset) ? '' : '+') + t.zoneOffset) : '', '-07:00');
-      off.size = 7;
-      const code = textInput(t.zoneCode || '', 'MST'); code.size = 5;
-      const apply = el('button', 'btn', 'Set time zone'); apply.type = 'button';
-      apply.addEventListener('click', (e) => panelWrite('system', e.currentTarget, s, '/api/system/timezone',
-        { offset: off.value.trim(), code: code.value.trim() }, 'Set time zone'));
-      p._sysOff = off; p._sysCode = code; p._sysZoneSeen = (t.zoneOffset || '') + '|' + (t.zoneCode || '');
-      row.appendChild(field('UTC offset', off));
-      row.appendChild(field('Name', code));
-      row.appendChild(apply);
-      const clockBtn = el('button', 'btn btn-blue', 'Set clock from this computer'); clockBtn.type = 'button';
-      clockBtn.title = 'Sets the switch clock to this computer\'s time, in the switch\'s time zone';
-      clockBtn.addEventListener('click', (e) => panelWrite('system', e.currentTarget, s, '/api/system/clock',
-        { local: switchLocalNow((s._system.data.time || {}).totalOffsetSec) }, 'Set clock'));
-      row.appendChild(clockBtn);
-      p._sysSntpBtn = el('button', 'btn btn-blue', ''); p._sysSntpBtn.type = 'button';
-      p._sysSntpBtn.addEventListener('click', (e) => {
-        const on = !(((s._system.data || {}).time || {}).sntp || {}).unicast;
-        panelWrite('system', e.currentTarget, s, '/api/system/sntp', { on }, on ? 'Turn SNTP on' : 'Turn SNTP off');
-      });
-      row.appendChild(p._sysSntpBtn);
-      body.appendChild(row);
+      // The time zone editor and the clock button are built once and kept,
+      // so typing survives a refresh.
+      p._sysOff = textInput(t.zoneOffset ? ((/^[+-]/.test(t.zoneOffset) ? '' : '+') + t.zoneOffset) : '', '-07:00'); p._sysOff.size = 7;
+      p._sysOff.setAttribute('aria-label', 'UTC offset');
+      p._sysCode = textInput(t.zoneCode || '', 'MST'); p._sysCode.size = 5;
+      p._sysCode.setAttribute('aria-label', 'Time zone name');
+      p._sysZoneSeen = (t.zoneOffset || '') + '|' + (t.zoneCode || '');
+      p._sysZone = el('span', 'set-ctl');
+      p._sysZone.appendChild(p._sysOff); p._sysZone.appendChild(p._sysCode);
+      p._sysZone.appendChild(headBtn('Set', (e) => panelWrite('system', e.currentTarget, s, '/api/system/timezone',
+        { offset: p._sysOff.value.trim(), code: p._sysCode.value.trim() }, 'Set the time zone')));
+      p._sysClock = el('span', 'set-ctl');
+      p._sysNow = el('span', 'set-value mono', '');
+      p._sysClock.appendChild(p._sysNow);
+      p._sysClock.appendChild(headBtn('Set from this computer', (e) => panelWrite('system', e.currentTarget, s, '/api/system/clock',
+        { local: switchLocalNow((s._system.data.time || {}).totalOffsetSec) }, 'Set the clock'), 'Sets the switch clock to this computer’s time, in the switch’s time zone'));
     }
-    p._sysSntpBtn.textContent = sntp.unicast ? 'Turn SNTP off' : 'Turn SNTP on';
-    // Follow the switch's time zone into the inputs when it changes, unless
-    // the user is typing in them.
+    p._sysNow.textContent = t.now || 'Not reported';
+    // Follow the switch's time zone into the boxes when it changes, unless
+    // someone is typing in them.
     const zoneNow = (t.zoneOffset || '') + '|' + (t.zoneCode || '');
     if (zoneNow !== p._sysZoneSeen && document.activeElement !== p._sysOff && document.activeElement !== p._sysCode) {
       p._sysZoneSeen = zoneNow;
       p._sysOff.value = t.zoneOffset ? ((/^[+-]/.test(t.zoneOffset) ? '' : '+') + t.zoneOffset) : '';
       p._sysCode.value = t.zoneCode || '';
     }
+    mountSettings(body, s, p, 'system:clock', [
+      settingRow('now', 'Switch time', 'In the switch’s time zone. ' + sentenceCase(CLOCK_WORDS[t.clock] || 'source not reported') + '.',
+        { cellNode: p._sysClock, sig: 'clock' }),
+      settingRow('zone', 'Time zone', 'Now ' + utcOffsetWords(t) + '. The offset from UTC and a short name, such as -07:00 and MST.',
+        { cellNode: p._sysZone, sig: 'zone' }),
+      settingRow('dst', 'Summer time', 'Set on the switch’s web page.', { v: sentenceCase(dstWords(t.dst)) }),
+      settingRow('sntp', 'SNTP', 'Keeps the clock right from the time servers below.' +
+        (sntp.sinceSyncSec == null ? '' : ' Last synchronized ' + agoWords(sntp.sinceSyncSec) + '.') + (sntp.auth ? ' Authentication is on.' : ''),
+        sntp.unicast == null ? { v: 'Not reported' } : toggleCell(!!sntp.unicast, (btn) => panelWrite('system', btn, s, '/api/system/sntp', { on: !sntp.unicast },
+          sntp.unicast ? 'Turn SNTP off' : 'Turn SNTP on'), { label: 'SNTP' }))
+    ]);
 
-    if (!s._ktReconcile) body.appendChild(el('div', 'section-title', 'SNTP servers'));
+    sub('Time servers', 'the switch does not take new ones over SNMP: add them on its web page under Administration > Time Settings');
     const servers = t.servers || [];
     if (servers.length) {
-      mountInto(body, s, p, 'system:sntp', ['Server', 'Polled', 'Stratum', 'Status'], servers.map((x) => ({
+      mountInto(body, s, p, 'system:sntp', ['Server', 'Asked', 'Stratum', 'Status'], servers.map((x) => ({
         key: 'sntp:' + x.address,
-        cells: [{ v: x.address }, { v: x.polled == null ? '' : (x.polled ? 'yes' : 'no') },
-          { v: x.stratum == null ? '' : String(x.stratum) },
-          { pill: SERVER_PILL[x.status] || true, v: x.status || 'unknown' }]
+        cells: [{ v: x.address, mono: true }, { v: x.polled == null ? '—' : (x.polled ? 'Yes' : 'No') },
+          { v: x.stratum == null ? '—' : String(x.stratum), mono: true },
+          { pill: SERVER_PILL[x.status] || 'idle', v: { up: 'Answering', down: 'Not answering', inProcess: 'Asking' }[x.status] || sentenceCase(x.status || 'unknown') }]
       })));
-    } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No SNTP servers are set.'));
-    if (!s._ktReconcile) {
-      body.appendChild(el('div', 'card-sub', 'The switch does not accept new SNTP servers over SNMP, so the list is read-only here. ' +
-        'Change it on the switch\'s web page under Administration > Time Settings > SNTP Unicast.'));
-    }
+    } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No time server is set.'));
 
     // ---- Users ----
-    if (!s._ktReconcile) body.appendChild(el('div', 'section-title', 'Local users'));
+    sub('Local users', 'add a user or change a password on the switch’s web page; it does not take them over SNMP');
     if (users.length) {
       const admins = users.filter((u) => u.privilege === 15).length;
-      mountInto(body, s, p, 'system:users', ['User', 'Privilege', 'Failed logins', 'Status', ''], users.map((u) => {
+      mountInto(body, s, p, 'system:users', ['User', 'Privilege', 'Failed sign-ins', 'Status', ''], users.map((u) => {
         const last = u.privilege === 15 && admins === 1;
         return {
           key: 'user:' + u.name,
-          cells: [{ v: u.name }, { v: u.privilege == null ? '' : String(u.privilege) + (u.privilege === 15 ? ' (admin)' : '') },
-            { v: u.failedLogins == null ? '' : String(u.failedLogins) },
-            { pill: u.locked ? 'crit' : 'good', v: u.locked ? 'locked' : 'usable' },
+          cells: [{ v: u.name, mono: true },
+            last || u.privilege == null ? { v: u.privilege == null ? '—' : (PRIVILEGES.find((x) => x.value === String(u.privilege)) || { label: String(u.privilege) }).label + (last ? ' (the only admin)' : '') }
+              : { cellNode: selectSet(PRIVILEGES, String(u.privilege), (v, btn) => panelWrite('system', btn, s, '/api/system/user/privilege',
+                { name: u.name, privilege: Number(v) }, 'Change the privilege'), 'Privilege of ' + u.name), sig: 'pv:' + u.privilege + ':' + admins },
+            { v: u.failedLogins == null ? '—' : String(u.failedLogins), mono: true },
+            { pill: u.locked ? 'crit' : 'good', v: u.locked ? 'Locked' : 'Can sign in' },
             { cellNode: actGroup([last ? null : actBtnConfirm('Delete', (e) => panelWrite('system', e.currentTarget, s,
               '/api/system/user/delete', { name: u.name }, 'Delete user'), 'danger', 'Delete this account')]), sig: last ? 'last' : 'del' }]
         };
       }));
     } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch did not list any local users.'));
-    if (!s._ktReconcile) {
-      const row = el('div', 'maint-row');
-      p._sysUser = selectInput([], '');
-      const priv = selectInput(PRIVILEGES, '15');
-      const setPriv = el('button', 'btn', 'Change privilege'); setPriv.type = 'button';
-      setPriv.addEventListener('click', (e) => panelWrite('system', e.currentTarget, s, '/api/system/user/privilege',
-        { name: p._sysUser.value, privilege: Number(priv.value) }, 'Change privilege'));
-      row.appendChild(field('User', p._sysUser));
-      row.appendChild(field('Privilege', priv));
-      row.appendChild(setPriv);
-      body.appendChild(row);
-      body.appendChild(el('div', 'card-sub', 'The switch does not accept new users or passwords over SNMP. ' +
-        'Add a user or change a password on the switch\'s web page under Administration > User Accounts.'));
-    }
-    // Keep the user picker in step with the list, keeping the choice.
-    const names = users.map((u) => u.name);
-    if (p._sysUserNames !== names.join('\n')) {
-      p._sysUserNames = names.join('\n');
-      const keep = p._sysUser.value;
-      clear(p._sysUser);
-      for (const n of names) { const o = el('option', '', n); o.value = n; p._sysUser.appendChild(o); }
-      if (names.includes(keep)) p._sysUser.value = keep;
-    }
 
-    // ---- Management access ----
-    if (!s._ktReconcile) body.appendChild(el('div', 'section-title', 'Management access'));
-    const port = (on, n) => (on && n ? 'on, port ' + n : onOffWord(on));
+    // ---- Management access (setting rows with switches) ----
+    sub('Management access', 'this app uses SNMP, so turning these off does not disconnect it');
     const svcOn = { ssh: a.ssh, telnet: a.telnet, https: a.https, http: a.http };
     const onCount = Object.values(svcOn).filter(Boolean).length;
-    const toggle = (svc, label) => {
+    const svcCell = (svc, label) => {
       const on = svcOn[svc];
-      if (on == null) return { v: '' };
-      if (on && onCount === 1) return { v: 'the only one on', sig: 'only' };
-      const b = on
-        ? actBtnConfirm('Turn off', (e) => panelWrite('system', e.currentTarget, s, '/api/system/service', { service: svc, on: false }, 'Turn off ' + label), 'danger')
-        : actBtn('Turn on', (e) => panelWrite('system', e.currentTarget, s, '/api/system/service', { service: svc, on: true }, 'Turn on ' + label));
-      return { cellNode: actGroup([b]), sig: on ? 'off' : 'on' };
+      if (on == null) return { v: 'Not reported' };
+      if (on && onCount === 1) return { v: 'On, the only way in', sig: 'only' };
+      return toggleCell(!!on, (btn) => panelWrite('system', btn, s, '/api/system/service', { service: svc, on: !on }, (on ? 'Turn off ' : 'Turn on ') + label),
+        { label, danger: true });
     };
-    const svcRow = (svc, label, value, pill) => ({ key: 'access:' + svc, cells: [{ v: label }, { pill, v: value }, toggle(svc, label)] });
-    mountInto(body, s, p, 'system:access', ['Service', 'State', ''], [
-      svcRow('ssh', 'SSH', port(a.ssh, a.sshPort), onOffCell(a.ssh).pill),
-      svcRow('telnet', 'Telnet', onOffWord(a.telnet), a.telnet ? 'warn' : true),
-      svcRow('https', 'HTTPS', port(a.https, a.httpsPort), onOffCell(a.https).pill),
-      svcRow('http', 'HTTP', port(a.http, a.httpPort), a.http ? 'warn' : true),
-      { key: 'access:acl', cells: [{ v: 'Management access list' },
-        { pill: onOffCell(acl.enabled).pill, v: acl.enabled == null ? 'not reported' : (acl.enabled ? 'on' + (acl.active ? ', ' + acl.active : '') : 'off') }, { v: '' }] }
+    const portNote = (on, n) => (on && n ? ' On port ' + n + '.' : '');
+    mountSettings(body, s, p, 'system:access', [
+      settingRow('ssh', 'SSH', 'The command line, encrypted.' + portNote(a.ssh, a.sshPort), svcCell('ssh', 'SSH')),
+      settingRow('telnet', 'Telnet', 'The command line, unencrypted: passwords cross the network as plain text.', svcCell('telnet', 'Telnet')),
+      settingRow('https', 'HTTPS', 'The switch’s web page, encrypted.' + portNote(a.https, a.httpsPort), svcCell('https', 'HTTPS')),
+      settingRow('http', 'HTTP', 'The web page, unencrypted: passwords cross the network as plain text.' + portNote(a.http, a.httpPort), svcCell('http', 'HTTP')),
+      settingRow('acl', 'Management access list', 'Limits which addresses may manage the switch. Set on its web page.',
+        acl.enabled == null ? { v: 'Not reported' } : { pill: acl.enabled ? 'good' : 'idle', v: acl.enabled ? 'On' + (acl.active ? ': ' + acl.active : '') : 'Off' })
     ]);
-    if (!s._ktReconcile) {
-      body.appendChild(el('div', 'card-sub', 'Telnet and HTTP send passwords unencrypted, so they show in yellow when they are on. ' +
-        'The app itself uses SNMP, so turning these off does not disconnect it.'));
-    }
   }
 
   // =================================================================
@@ -16096,61 +16020,53 @@
     const mgmt = v6Mgmt(s);
     const open = (ifx) => openTabbedPopout(s, v6Name(s, ifx) + ' · IPv6', [v6IfaceTab(s, ifx)], []);
 
-    // ---- interfaces ----
+    // ---- interfaces (design v3: sub-headings, Turn on in the heading) ----
+    const sub = (title, note, acts) => { if (!s._ktReconcile) body.appendChild(subHead(title, note, acts).node); };
+    let turnOn = null;
     if (!s._ktReconcile) {
-      body.appendChild(el('div', 'section-title', 'IPv6 interfaces'));
-      body.appendChild(el('div', 'card-sub', 'The switch answers on IPv6 only on the interfaces where it is turned on. ' +
-        (d.forwarding ? 'The switch routes IPv6 between them.' : 'The switch does not route IPv6 between them.')));
+      const have = new Set(summary.filter((r) => r.on).map((r) => r.ifIndex));
+      const cands = v6Interfaces(s).filter((c) => !have.has(c.ifIndex));
+      if (cands.length) {
+        turnOn = el('span', 'set-ctl');
+        const sel = selectInput(cands.map((c) => ({ label: c.name, value: String(c.ifIndex) })), String(cands[0].ifIndex));
+        sel.setAttribute('aria-label', 'Interface to turn IPv6 on for');
+        const go = headBtn('Turn on IPv6', (e) => panelWrite('ipv6', e.currentTarget, s, '/api/ipv6/enabled', { ifIndex: Number(sel.value), on: true }, 'Turn on IPv6'));
+        turnOn.appendChild(sel); turnOn.appendChild(go);
+      }
     }
+    sub('IPv6 interfaces', 'the switch answers on IPv6 only where it is on; ' + (d.forwarding ? 'it routes IPv6 between them' : 'it does not route IPv6 between them'), turnOn);
     const addrRows = [];
     mountInto(body, s, p, 'v6:ifs', ['Interface', 'IPv6', 'Link-local address', 'Global addresses', 'Autoconfig', 'DHCPv6', ''], summary.map((r) => ({
       key: 'i:' + r.ifIndex,
-      cells: [{ v: v6Name(s, r.ifIndex) }, onOffCell(r.on), { v: r.linkLocal ? v6NoZone(r.linkLocal) : '' },
-        { v: r.global.map((g) => g.address + '/' + g.prefixLength).join(', ') }, onOffCell(r.autoconfig),
-        { v: r.dhcp ? (V6_DHCP_WORDS[r.dhcp] || r.dhcp) : '' },
+      cells: [{ v: v6Name(s, r.ifIndex) }, onOffCell(r.on), { v: r.linkLocal ? v6NoZone(r.linkLocal) : '\u2014', mono: !!r.linkLocal },
+        { v: r.global.map((g) => g.address + '/' + g.prefixLength).join(', ') || '\u2014', mono: !!r.global.length }, onOffCell(r.autoconfig),
+        { v: r.dhcp ? sentenceCase(V6_DHCP_WORDS[r.dhcp] || r.dhcp) : '\u2014' },
         { cellNode: actGroup([actBtn('Change', () => open(r.ifIndex))]), sig: 'chg' }]
     })));
     for (const r of summary) for (const g of r.global) addrRows.push(Object.assign({ ifIndex: r.ifIndex }, g));
     if (addrRows.length) {
-      if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Global addresses:'));
-      mountInto(body, s, p, 'v6:addrs', ['Interface', 'Address', 'Prefix length', 'From', ''], addrRows.map((a) => {
+      sub('IPv6 addresses', 'the switch\u2019s global addresses');
+      mountInto(body, s, p, 'v6:addrs', ['Interface', 'Address', 'From', ''], addrRows.map((a) => {
         const locked = mgmt && a.address === mgmt;
         return {
           key: 'a:' + a.address,
-          cells: [{ v: v6Name(s, a.ifIndex) }, { v: a.address }, { v: String(a.prefixLength == null ? '' : a.prefixLength) },
-            { v: a.origin === 'manual' ? 'set by hand' : 'autoconfig' },
-            a.origin !== 'manual' ? { v: '' } : locked ? { v: 'in use by this app' } : {
+          cells: [{ v: v6Name(s, a.ifIndex) }, { v: a.address + (a.prefixLength == null ? '' : '/' + a.prefixLength), mono: true },
+            { v: a.origin === 'manual' ? 'Set by hand' : 'Autoconfig' },
+            a.origin !== 'manual' ? { v: '' } : locked ? { pill: 'idle', v: 'In use by this app' } : {
               cellNode: actGroup([actBtnConfirm('Remove', (e) => panelWrite('ipv6', e.currentTarget, s, '/api/ipv6/address/remove', { address: a.address }, 'Remove'), 'danger')]), sig: 'rm'
             }]
         };
       }));
     }
-    if (!s._ktReconcile) {
-      const have = new Set(summary.filter((r) => r.on).map((r) => r.ifIndex));
-      const cands = v6Interfaces(s).filter((c) => !have.has(c.ifIndex));
-      if (cands.length) {
-        const row = el('div', 'maint-row');
-        const sel = selectInput(cands.map((c) => ({ label: c.name, value: String(c.ifIndex) })), String(cands[0].ifIndex));
-        const go = el('button', 'btn', 'Turn on IPv6'); go.type = 'button';
-        go.addEventListener('click', (e) => panelWrite('ipv6', e.currentTarget, s, '/api/ipv6/enabled', { ifIndex: Number(sel.value), on: true }, 'Turn on IPv6'));
-        row.appendChild(field('Interface', sel));
-        row.appendChild(go);
-        body.appendChild(row);
-      }
-    }
-
     // ---- static routes ----
     const routes = d.staticRoutes || [];
-    if (!s._ktReconcile) {
-      body.appendChild(el('div', 'section-title', 'IPv6 static routes'));
-      body.appendChild(el('div', 'card-sub', routes.length ? 'Routes set by hand. A route is used once its next hop answers.' : 'No IPv6 static route yet.'));
-    }
+    sub('IPv6 static routes', routes.length ? 'set by hand; a route is used once its next hop answers' : 'none yet');
     if (routes.length) {
-      mountInto(body, s, p, 'v6:routes', ['Destination', 'Next hop', 'Interface', 'Metric', 'In use', ''], routes.map((r) => ({
+      mountInto(body, s, p, 'v6:routes', ['Destination', 'Next hop', 'Interface', 'Metric', 'Status', ''], routes.map((r) => ({
         key: 'r:' + r.index,
-        cells: [{ v: r.dest === '::/0' ? '::/0 (default route)' : r.dest }, { v: v6NoZone(r.nextHop) }, { v: v6Name(s, r.ifIndex) },
-          { v: r.cost == null ? '' : String(r.cost) }, { pill: r.active ? 'good' : true, v: r.active ? 'yes' : 'no' },
-          mgmt && r.dest === '::/0' ? { v: 'in use by this app' } : {
+        cells: [{ v: r.dest === '::/0' ? '::/0 (default route)' : r.dest, mono: true }, { v: v6NoZone(r.nextHop), mono: true }, { v: v6Name(s, r.ifIndex) },
+          { v: r.cost == null ? '\u2014' : String(r.cost), mono: true }, r.active ? { pill: 'good', v: 'In use' } : { pill: 'idle', v: 'Not in use' },
+          mgmt && r.dest === '::/0' ? { pill: 'idle', v: 'In use by this app' } : {
             cellNode: actGroup([actBtnConfirm('Remove', (e) => panelWrite('ipv6', e.currentTarget, s, '/api/ipv6/route/remove', { index: r.index }, 'Remove'), 'danger')]), sig: 'rm'
           }]
       })));
@@ -16184,14 +16100,11 @@
 
     // ---- DNS servers ----
     const dns = d.dnsServers || [];
-    if (!s._ktReconcile) {
-      body.appendChild(el('div', 'section-title', 'IPv6 DNS servers'));
-      body.appendChild(el('div', 'card-sub', dns.length ? 'The switch asks these to look up names.' : 'No IPv6 DNS server yet.'));
-    }
+    sub('IPv6 DNS servers', dns.length ? 'the switch asks these to look up names' : 'none yet');
     if (dns.length) {
       mountInto(body, s, p, 'v6:dns', ['Address', 'From', ''], dns.map((r) => ({
         key: 'd:' + r.index,
-        cells: [{ v: r.address }, { v: r.source === 'static' ? 'set by hand' : (r.source === 'dhcpv6' ? 'DHCPv6' : String(r.source || '')) },
+        cells: [{ v: r.address, mono: true }, { v: r.source === 'static' ? 'Set by hand' : (r.source === 'dhcpv6' ? 'DHCPv6' : String(r.source || '')) },
           r.source !== 'static' ? { v: '' } : {
             cellNode: actGroup([actBtnConfirm('Remove', (e) => panelWrite('ipv6', e.currentTarget, s, '/api/ipv6/dns/remove', { index: r.index }, 'Remove'), 'danger')]), sig: 'rm'
           }]

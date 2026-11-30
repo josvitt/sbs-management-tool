@@ -299,3 +299,34 @@ test('Spanning tree and QoS switch-wide settings are setting rows; a new STP mod
   assert.match(q, /mountSettings\(body, s, p, 'qos:global', \[/);
   assert.match(q, /const QOS_MODE_WORDS = \{ disable: 'Off', basic: 'Basic', advanced: 'Advanced' \};/);
 });
+
+// ---- v1.23: IP and routing, Administration (design v3) ----
+
+test('IP and routing: routing and DNS client are setting rows, sub-headings carry their add buttons, routes name their interface', () => {
+  const ip = read('15-ipv4-addressing.js');
+  assert.match(ip, /mountSettings\(body, s, p, 'ip:global', \[/);
+  assert.match(ip, /subHead\(title, note, addLabel && s\.target \? headBtn\('\+ ' \+ addLabel, onAdd\) : null\)/);
+  assert.match(ip, /l3Iface\(s, num\(r\.ipCidrRouteIfIndex\)\)\.name/);
+  assert.doesNotMatch(ip, /\\uD83D\\uDD12/);   // no padlock emoji
+  assert.match(read('31-ipv6-addressing.js'), /sub\('IPv6 interfaces'/);
+});
+
+test('an IPv6 DNS server row index decodes to its address', () => {
+  const core = read('01-core.js');
+  const acl = read('14-acl.js');
+  const ctx = vm.createContext({});
+  vm.runInContext(slice(acl, '  function hexToIpv6(hex) {', '\n  }\n'), ctx);
+  vm.runInContext(slice(core, '  function dnsV2ServerIndex(idx) {', '\n  }\n'), ctx);
+  const r = vm.runInContext("dnsV2ServerIndex('1.1.1.2.16.32.1.13.184.9.153.0.0.0.0.0.0.0.0.0.83.0.1')", ctx);
+  assert.equal(r.addr, '2001:db8:999::53');
+  assert.equal(vm.runInContext("dnsV2ServerIndex('1.1.1.1.4.8.8.8.8.0')", ctx).addr, '8.8.8.8');
+});
+
+test('Administration: the clock, SNTP and management access are setting rows; turning a way in off asks twice', () => {
+  const sys = read('27-system.js');
+  assert.match(sys, /mountSettings\(body, s, p, 'system:clock', \[/);
+  assert.match(sys, /mountSettings\(body, s, p, 'system:access', \[/);
+  assert.match(sys, /\{ label, danger: true \}\);/);
+  assert.match(sys, /if \(on && onCount === 1\) return \{ v: 'On, the only way in'/);
+  assert.match(read('17-snmp-config.js'), /headBtn\('\+ ' \+ addLabel, onAdd\)/);
+});

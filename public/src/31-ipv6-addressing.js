@@ -104,61 +104,53 @@
     const mgmt = v6Mgmt(s);
     const open = (ifx) => openTabbedPopout(s, v6Name(s, ifx) + ' · IPv6', [v6IfaceTab(s, ifx)], []);
 
-    // ---- interfaces ----
+    // ---- interfaces (design v3: sub-headings, Turn on in the heading) ----
+    const sub = (title, note, acts) => { if (!s._ktReconcile) body.appendChild(subHead(title, note, acts).node); };
+    let turnOn = null;
     if (!s._ktReconcile) {
-      body.appendChild(el('div', 'section-title', 'IPv6 interfaces'));
-      body.appendChild(el('div', 'card-sub', 'The switch answers on IPv6 only on the interfaces where it is turned on. ' +
-        (d.forwarding ? 'The switch routes IPv6 between them.' : 'The switch does not route IPv6 between them.')));
+      const have = new Set(summary.filter((r) => r.on).map((r) => r.ifIndex));
+      const cands = v6Interfaces(s).filter((c) => !have.has(c.ifIndex));
+      if (cands.length) {
+        turnOn = el('span', 'set-ctl');
+        const sel = selectInput(cands.map((c) => ({ label: c.name, value: String(c.ifIndex) })), String(cands[0].ifIndex));
+        sel.setAttribute('aria-label', 'Interface to turn IPv6 on for');
+        const go = headBtn('Turn on IPv6', (e) => panelWrite('ipv6', e.currentTarget, s, '/api/ipv6/enabled', { ifIndex: Number(sel.value), on: true }, 'Turn on IPv6'));
+        turnOn.appendChild(sel); turnOn.appendChild(go);
+      }
     }
+    sub('IPv6 interfaces', 'the switch answers on IPv6 only where it is on; ' + (d.forwarding ? 'it routes IPv6 between them' : 'it does not route IPv6 between them'), turnOn);
     const addrRows = [];
     mountInto(body, s, p, 'v6:ifs', ['Interface', 'IPv6', 'Link-local address', 'Global addresses', 'Autoconfig', 'DHCPv6', ''], summary.map((r) => ({
       key: 'i:' + r.ifIndex,
-      cells: [{ v: v6Name(s, r.ifIndex) }, onOffCell(r.on), { v: r.linkLocal ? v6NoZone(r.linkLocal) : '' },
-        { v: r.global.map((g) => g.address + '/' + g.prefixLength).join(', ') }, onOffCell(r.autoconfig),
-        { v: r.dhcp ? (V6_DHCP_WORDS[r.dhcp] || r.dhcp) : '' },
+      cells: [{ v: v6Name(s, r.ifIndex) }, onOffCell(r.on), { v: r.linkLocal ? v6NoZone(r.linkLocal) : '\u2014', mono: !!r.linkLocal },
+        { v: r.global.map((g) => g.address + '/' + g.prefixLength).join(', ') || '\u2014', mono: !!r.global.length }, onOffCell(r.autoconfig),
+        { v: r.dhcp ? sentenceCase(V6_DHCP_WORDS[r.dhcp] || r.dhcp) : '\u2014' },
         { cellNode: actGroup([actBtn('Change', () => open(r.ifIndex))]), sig: 'chg' }]
     })));
     for (const r of summary) for (const g of r.global) addrRows.push(Object.assign({ ifIndex: r.ifIndex }, g));
     if (addrRows.length) {
-      if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Global addresses:'));
-      mountInto(body, s, p, 'v6:addrs', ['Interface', 'Address', 'Prefix length', 'From', ''], addrRows.map((a) => {
+      sub('IPv6 addresses', 'the switch\u2019s global addresses');
+      mountInto(body, s, p, 'v6:addrs', ['Interface', 'Address', 'From', ''], addrRows.map((a) => {
         const locked = mgmt && a.address === mgmt;
         return {
           key: 'a:' + a.address,
-          cells: [{ v: v6Name(s, a.ifIndex) }, { v: a.address }, { v: String(a.prefixLength == null ? '' : a.prefixLength) },
-            { v: a.origin === 'manual' ? 'set by hand' : 'autoconfig' },
-            a.origin !== 'manual' ? { v: '' } : locked ? { v: 'in use by this app' } : {
+          cells: [{ v: v6Name(s, a.ifIndex) }, { v: a.address + (a.prefixLength == null ? '' : '/' + a.prefixLength), mono: true },
+            { v: a.origin === 'manual' ? 'Set by hand' : 'Autoconfig' },
+            a.origin !== 'manual' ? { v: '' } : locked ? { pill: 'idle', v: 'In use by this app' } : {
               cellNode: actGroup([actBtnConfirm('Remove', (e) => panelWrite('ipv6', e.currentTarget, s, '/api/ipv6/address/remove', { address: a.address }, 'Remove'), 'danger')]), sig: 'rm'
             }]
         };
       }));
     }
-    if (!s._ktReconcile) {
-      const have = new Set(summary.filter((r) => r.on).map((r) => r.ifIndex));
-      const cands = v6Interfaces(s).filter((c) => !have.has(c.ifIndex));
-      if (cands.length) {
-        const row = el('div', 'maint-row');
-        const sel = selectInput(cands.map((c) => ({ label: c.name, value: String(c.ifIndex) })), String(cands[0].ifIndex));
-        const go = el('button', 'btn', 'Turn on IPv6'); go.type = 'button';
-        go.addEventListener('click', (e) => panelWrite('ipv6', e.currentTarget, s, '/api/ipv6/enabled', { ifIndex: Number(sel.value), on: true }, 'Turn on IPv6'));
-        row.appendChild(field('Interface', sel));
-        row.appendChild(go);
-        body.appendChild(row);
-      }
-    }
-
     // ---- static routes ----
     const routes = d.staticRoutes || [];
-    if (!s._ktReconcile) {
-      body.appendChild(el('div', 'section-title', 'IPv6 static routes'));
-      body.appendChild(el('div', 'card-sub', routes.length ? 'Routes set by hand. A route is used once its next hop answers.' : 'No IPv6 static route yet.'));
-    }
+    sub('IPv6 static routes', routes.length ? 'set by hand; a route is used once its next hop answers' : 'none yet');
     if (routes.length) {
-      mountInto(body, s, p, 'v6:routes', ['Destination', 'Next hop', 'Interface', 'Metric', 'In use', ''], routes.map((r) => ({
+      mountInto(body, s, p, 'v6:routes', ['Destination', 'Next hop', 'Interface', 'Metric', 'Status', ''], routes.map((r) => ({
         key: 'r:' + r.index,
-        cells: [{ v: r.dest === '::/0' ? '::/0 (default route)' : r.dest }, { v: v6NoZone(r.nextHop) }, { v: v6Name(s, r.ifIndex) },
-          { v: r.cost == null ? '' : String(r.cost) }, { pill: r.active ? 'good' : true, v: r.active ? 'yes' : 'no' },
-          mgmt && r.dest === '::/0' ? { v: 'in use by this app' } : {
+        cells: [{ v: r.dest === '::/0' ? '::/0 (default route)' : r.dest, mono: true }, { v: v6NoZone(r.nextHop), mono: true }, { v: v6Name(s, r.ifIndex) },
+          { v: r.cost == null ? '\u2014' : String(r.cost), mono: true }, r.active ? { pill: 'good', v: 'In use' } : { pill: 'idle', v: 'Not in use' },
+          mgmt && r.dest === '::/0' ? { pill: 'idle', v: 'In use by this app' } : {
             cellNode: actGroup([actBtnConfirm('Remove', (e) => panelWrite('ipv6', e.currentTarget, s, '/api/ipv6/route/remove', { index: r.index }, 'Remove'), 'danger')]), sig: 'rm'
           }]
       })));
@@ -192,14 +184,11 @@
 
     // ---- DNS servers ----
     const dns = d.dnsServers || [];
-    if (!s._ktReconcile) {
-      body.appendChild(el('div', 'section-title', 'IPv6 DNS servers'));
-      body.appendChild(el('div', 'card-sub', dns.length ? 'The switch asks these to look up names.' : 'No IPv6 DNS server yet.'));
-    }
+    sub('IPv6 DNS servers', dns.length ? 'the switch asks these to look up names' : 'none yet');
     if (dns.length) {
       mountInto(body, s, p, 'v6:dns', ['Address', 'From', ''], dns.map((r) => ({
         key: 'd:' + r.index,
-        cells: [{ v: r.address }, { v: r.source === 'static' ? 'set by hand' : (r.source === 'dhcpv6' ? 'DHCPv6' : String(r.source || '')) },
+        cells: [{ v: r.address, mono: true }, { v: r.source === 'static' ? 'Set by hand' : (r.source === 'dhcpv6' ? 'DHCPv6' : String(r.source || '')) },
           r.source !== 'static' ? { v: '' } : {
             cellNode: actGroup([actBtnConfirm('Remove', (e) => panelWrite('ipv6', e.currentTarget, s, '/api/ipv6/dns/remove', { index: r.index }, 'Remove'), 'danger')]), sig: 'rm'
           }]

@@ -369,6 +369,8 @@
     6: 'ggp', 7: 'hello', 8: 'rip', 9: 'isIs', 10: 'esIs', 11: 'ciscoIgrp',
     12: 'bbnSpfIgp', 13: 'ospf', 14: 'bgp' };
   const ROUTE_TYPE = { 1: 'other', 2: 'reject', 3: 'local', 4: 'remote' };
+  // Where a route came from, in words.
+  const ROUTE_PROTO_WORDS = { 2: 'Connected', 3: 'Set by hand', 8: 'RIP', 13: 'OSPF', 14: 'BGP' };
   // CISCOSB-IPROUTER rlIpStaticRouteType: reject(1), local(2), remote(3). Not
   // the RFC ipCidrRouteType numbers: the switch refuses remote = 4 (WrongValue,
   // 2026-11-25 switch test) and its own rows read remote(3).
@@ -409,13 +411,27 @@
     // Scaffolding helper (standard §2): builds a section title + optional add
     // control, and is a no-op during a reconcile pass so the keyed tables diff
     // in place without the panel being torn down.
+    // Design v3: a sub-heading with its add button at the right.
     const section = (title, note, addLabel, onAdd) => {
       if (s._ktReconcile) return;
-      const st = el('div', 'section-title', title);
-      if (note) st.appendChild(el('span', 'st-note', note));
-      body.appendChild(st);
-      if (addLabel && s.target) body.appendChild(addControl(addLabel, onAdd));
+      body.appendChild(subHead(title, note, addLabel && s.target ? headBtn('+ ' + addLabel, onAdd) : null).node);
     };
+    const lockedCell = (why) => { const t = el('span', 'pill idle', 'Locked'); t.title = why; return { cellNode: t, sig: 'locked' }; };
+    const fwd = num(h.scalars && h.scalars.ipForwarding);
+    const dnsOn = num(h.scalars && h.scalars.rlDnsClEnable);
+
+    // ---- switch-wide: routing and the DNS client, as setting rows ----
+    mountSettings(body, s, p, 'ip:global', [
+      settingRow('routing', 'IP routing', 'Whether the switch passes traffic between its VLANs and routed ports.',
+        { pill: fwd === 1 ? 'good' : 'idle', v: fwd === 1 ? 'On' : (fwd === 2 ? 'Off' : 'Not reported') }),
+      settingRow('dns', 'DNS client', 'Lets the switch look up names, for example in ping or for an NTP server given by name.',
+        dnsOn == null ? { v: 'Not reported' } : (s.target ? toggleCell(dnsOn === 1, (btn) => runButtonAction(btn, {
+          failLabel: (dnsOn === 1 ? 'Turn off' : 'Turn on') + ' the DNS client',
+          run: () => snmpSetResult(s, { oid: DNS_ROUTE.dnsEnable + '.0', type: 'Integer', value: dnsOn === 1 ? 2 : 1 }),
+          ok: (res) => res && res.ok && !(res.body && res.body.error),
+          onApplied: () => markConfigDirty(s), settle: () => refresh()
+        }), { label: 'DNS client' }) : onOffCell(dnsOn === 1)))
+    ]);
     const emptyNote = (msg) => { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', msg)); };
     const refresh = () => routingRefresh(s);   // single shared refresh (standard §5)
 
@@ -424,20 +440,17 @@
     // that interface's editor (static or DHCP); Delete removes the address or
     // turns its DHCP client off. The management interface is locked (§B6).
     const addrs = ipv4Addresses(s);
-    section('IPv4 interfaces', addrs.length ? addrs.length + ' address(es)' : '', 'Add IPv4 address', () => openIpv4AddForm(s));
+    section('IPv4 addresses', 'the switch\u2019s own address on each VLAN or routed port', 'Add address', () => openIpv4AddForm(s));
     if (addrs.length) {
       const arows = addrs.map((a) => {
         const iface = l3Iface(s, a.ifIndex);
         const cells = [
           { v: iface.name, click: s.target ? { open: () => openIpv4Editor(s, iface, a.ifIndex) } : undefined },
-          { v: a.real ? a.ip : '\u2014' },
-          { v: a.pref != null ? '/' + a.pref : '' },
-          { v: a.owner === 2 ? (a.real ? 'dhcp' : 'dhcp (no lease)') : 'static' } ];
+          { v: a.real ? a.ip + (a.pref != null ? '/' + a.pref : '') : '\u2014', mono: a.real },
+          { v: a.owner === 2 ? (a.real ? 'DHCP' : 'DHCP, no lease yet') : 'Set by hand' } ];
         if (s.target) {
           if (isManagementIf(s, a.ifIndex)) {
-            const locked = el('span', 'card-sub'); locked.textContent = '\uD83D\uDD12 locked';
-            locked.title = 'This address carries this app\u2019s connection to the switch; changing or removing it could cut off access, so it is locked.';
-            cells.push({ cellNode: locked, sig: 'locked' });
+            cells.push(lockedCell('This address carries this app\u2019s connection to the switch. Changing or removing it could cut this PC off, so it is locked.'));
           } else {
             const dhcp = a.owner === 2;
             const del = actGroup([actBtnConfirm('Delete', (e) => {
@@ -455,58 +468,41 @@
         }
         return { key: 'ip:' + a.ip + '@' + a.ifIndex, cells: cells };
       });
-      mountInto(body, s, p, 'ipv4Addrs', ['Interface', 'Address', 'Prefix', 'Source'].concat(s.target ? [''] : []), arows);
-    } else { emptyNote('No IPv4 addresses configured.'); }
-
-    // ---- Global L3 status ----
-    // The pill reads a scalar, so its VALUE can change on a reconcile even though
-    // its DOM structure does not. Build the container once (full paint) and keep
-    // a handle on it; refresh its contents every pass (including reconcile) so
-    // the status updates in place without a structural change (no scroll jump).
-    if (!s._ktReconcile) {
-      section('Global L3 status');
-      p._l3Line = el('div', 'card-sub');
-      body.appendChild(p._l3Line);
-    }
-    if (p._l3Line) {
-      const fwd = num(h.scalars && h.scalars.ipForwarding);
-      clear(p._l3Line);
-      p._l3Line.appendChild(el('span', 'pill ' + (fwd === 1 ? 'good' : 'idle'), fwd === 1 ? 'IP routing ON' : (fwd === 2 ? 'IP routing OFF' : 'unknown')));
-    }
+      mountInto(body, s, p, 'ipv4Addrs', ['Interface', 'Address', 'From'].concat(s.target ? [''] : []), arows);
+    } else { emptyNote('The switch has no IPv4 address.'); }
 
     // ---- Routing table (read-only, paginated) ----
     const routes = (h.routeTable || []);
-    section('Routing table', routes.length ? routes.length + ' route(s)' : 'none');
+    section('Routes in use', 'what the switch routes by now, from every source');
     if (routes.length) {
       const rrows = routes.map((r) => {
         const dest = dv(r.ipCidrRouteDest), mask = dv(r.ipCidrRouteMask), nh = dv(r.ipCidrRouteNextHop);
         return { key: 'rt:' + dest + '/' + mask + '>' + nh, cells: [
-          { v: dest }, { v: mask }, { v: nh || '\u2014' }, { v: dv(r.ipCidrRouteIfIndex) },
-          { v: ROUTE_PROTO[num(r.ipCidrRouteProto)] || dv(r.ipCidrRouteProto) },
-          { v: ROUTE_TYPE[num(r.ipCidrRouteType)] || dv(r.ipCidrRouteType) } ] };
+          { v: dest + '/' + (maskToPref(mask) == null ? mask : maskToPref(mask)), mono: true }, { v: nh && nh !== '0.0.0.0' ? nh : 'Direct', mono: !!(nh && nh !== '0.0.0.0') },
+          { v: num(r.ipCidrRouteIfIndex) ? l3Iface(s, num(r.ipCidrRouteIfIndex)).name : '\u2014' },
+          { v: ROUTE_PROTO_WORDS[num(r.ipCidrRouteProto)] || sentenceCase(ROUTE_PROTO[num(r.ipCidrRouteProto)] || dv(r.ipCidrRouteProto)) } ] };
       });
       mountInto(body, s, p, 'routeTable',
-        ['Destination', 'Mask', 'Next hop', 'Interface', 'Protocol', 'Type'], rrows, { pageSize: 50 });
+        ['Destination', 'Next hop', 'Interface', 'From'], rrows, { pageSize: 50 });
     } else { emptyNote('No routes reported.'); }
 
     // ---- Static routes (editable) ----
     const statics = (h.staticRoutes || []);
-    section('Static routes', statics.length ? statics.length + ' configured' : '', 'Add static route', () => openStaticRouteForm(s));
+    section('Static routes', 'routes set by hand', 'Add route', () => openStaticRouteForm(s));
     if (statics.length) {
       const srows = statics.map((r) => {
         const dest = dv(r.rlIpStaticRouteDest), mask = dv(r.rlIpStaticRouteMask), nh = dv(r.rlIpStaticRouteNextHop);
         const cells = [
-          { v: dest }, { v: mask }, { v: nh || '\u2014' },
-          { v: STATIC_ROUTE_TYPE[num(r.rlIpStaticRouteType)] || dv(r.rlIpStaticRouteType) },
-          { v: dv(r.rlIpStaticRouteMetric) },
-          { pill: true, v: num(r.rlIpStaticRouteForwardingStatus) === 1 ? 'active' : 'inactive' } ];
+          { v: dest + '/' + (maskToPref(mask) == null ? mask : maskToPref(mask)), mono: true }, { v: nh || '\u2014', mono: !!nh },
+          { v: sentenceCase(STATIC_ROUTE_TYPE[num(r.rlIpStaticRouteType)] || dv(r.rlIpStaticRouteType)) },
+          { v: dv(r.rlIpStaticRouteMetric), mono: true },
+          num(r.rlIpStaticRouteForwardingStatus) === 1 ? { pill: 'good', v: 'In use' } : { pill: 'idle', v: 'Not in use' } ];
         if (s.target) {
           const risk = routeDeleteRisk(s, dest, mask, nh);
           if (risk) {
             // Locked: deleting this route could cut the app's SNMP path. Show a
             // disabled control with the reason, same protection as the mgmt SVI.
-            const locked = el('span', 'card-sub'); locked.textContent = '\uD83D\uDD12 locked'; locked.title = risk;
-            cells.push({ cellNode: locked, sig: 'locked' });
+            cells.push(lockedCell(risk));
           } else {
             const del = actGroup([actBtnConfirm('Delete', (e) => {
               runButtonAction(e.currentTarget, {
@@ -521,43 +517,13 @@
         }
         return { key: 'sr:' + dest + '/' + mask + '>' + nh, cells: cells };
       });
-      const cols = ['Destination', 'Mask', 'Next hop', 'Type', 'Metric', 'Status'].concat(s.target ? [''] : []);
+      const cols = ['Destination', 'Next hop', 'Type', 'Metric', 'Status'].concat(s.target ? [''] : []);
       mountInto(body, s, p, 'staticRoutes', cols, srows);
     } else { emptyNote('No static routes configured.'); }
 
-    // ---- DNS client status ----
-    // Same as L3 status: a scalar-driven pill + a toggle whose label depends on
-    // the scalar. Stable container built once; contents refreshed every pass so
-    // the pill and the toggle label update in place after a toggle write.
-    if (!s._ktReconcile) {
-      section('DNS client');
-      p._dnsRow = el('div', 'tbl-add');
-      body.appendChild(p._dnsRow);
-    }
-    if (p._dnsRow) {
-      const en = num(h.scalars && h.scalars.rlDnsClEnable);
-      clear(p._dnsRow);
-      if (s.target) {
-        // The button label and its colour carry the state: Disable (red = this
-        // action turns a thing off) when on, Enable (green = default action) when
-        // off. No separate status pill - the button already says which way it goes.
-        const on = en === 1;
-        const toggle = el('button', 'btn btn-small' + (on ? ' btn-danger' : ''), on ? 'Disable DNS' : 'Enable DNS'); toggle.type = 'button';
-        toggle.addEventListener('click', (e) => {
-          runButtonAction(e.currentTarget, {
-            failLabel: 'DNS toggle',
-            run: () => snmpSetResult(s, { oid: DNS_ROUTE.dnsEnable + '.0', type: 'Integer', value: on ? 2 : 1 }),
-            ok: (res) => res && res.ok && !(res.body && res.body.error),
-            onApplied: () => markConfigDirty(s), settle: () => refresh()
-          });
-        });
-        p._dnsRow.appendChild(toggle);
-      }
-    }
-
     // ---- DNS domains / search suffixes (editable) ----
     const domains = (h.dnsDomains || []);
-    section('Domain / search list', domains.length ? domains.length + ' entries' : '', 'Add domain', () => openDnsDomainForm(s));
+    section('Search domains', domains.length ? 'added to a short name when the switch looks it up' : 'none', 'Add domain', () => openDnsDomainForm(s));
     if (domains.length) {
       const drows = domains.map((r) => {
         const name = dnsNameIndexToStr(dv(r.index));   // domain name is the DnsNameAsIndex
@@ -586,15 +552,15 @@
     // switch accepts. Everything is in the row index (address, source 1=static /
     // 3=dhcpv6 / 4=dhcpv4, preference); only RowStatus is a readable value.
     const serversV2 = (h.dnsServersV2 || []);
-    section('Nameservers', serversV2.length + ' total', 'Add nameserver', () => openNameserverForm(s));
+    section('DNS servers', 'the servers the switch asks', 'Add server', () => openNameserverForm(s));
     if (serversV2.length) {
       const nrows = [];
       serversV2.forEach((r, i) => {
         const info = dnsV2ServerIndex(r.index);
         const addr = info ? info.addr : dv(r.index);
         const isStatic = info ? info.source === 1 : true;    // 1=static, 3/4=dhcp
-        const source = (info && info.source !== 1) ? 'dhcp' : 'static';
-        const cells = [{ v: addr }, { v: source }, { v: info ? String(info.pref) : '' }];
+        const source = (info && info.source !== 1) ? 'DHCP' : 'Set by hand';
+        const cells = [{ v: addr, mono: true }, { v: source }, { v: info ? String(info.pref) : '\u2014' }];
         if (s.target && r.index && isStatic) {
           // Delete via the v2 RowStatus with the row's own index (rule 6: the
           // authoritative index the switch stores). This is the path the switch
@@ -610,19 +576,17 @@
           cells.push({ cellNode: del, sig: 'del' });
         } else if (s.target) {
           // A dhcp-sourced server is switch-owned; no SNMP delete.
-          const locked = el('span', 'card-sub'); locked.textContent = '\uD83D\uDD12';
-          locked.title = 'DHCP-provided server (switch-owned) - remove it by changing DHCP.';
-          cells.push({ cellNode: locked, sig: 'locked' });
+          cells.push(lockedCell('DHCP gave the switch this server. Change it on the DHCP server.'));
         }
         nrows.push({ key: 'ns:' + (r.index || addr) + ':' + i, cells: cells });
       });
-      const cols = ['Address', 'Source', 'Pref'].concat(s.target ? [''] : []);
+      const cols = ['Address', 'From', 'Preference'].concat(s.target ? [''] : []);
       mountInto(body, s, p, 'nameservers', cols, nrows);
-    } else { emptyNote('No nameservers configured or learned.'); }
+    } else { emptyNote('No DNS server is set or learned.'); }
 
     // ---- Static host mappings (editable) ----
     const hosts = (h.dnsHosts || []);
-    section('Static host mappings', hosts.length ? hosts.length + ' entries' : '', 'Add host mapping', () => openDnsHostForm(s));
+    section('Host names', hosts.length ? 'names the switch knows without asking a server' : 'none', 'Add host name', () => openDnsHostForm(s));
     if (hosts.length) {
       const hrows = hosts.map((r) => {
         // The row's full index (DnsNameAsIndex . Owner . Index) is authoritative -
@@ -630,7 +594,7 @@
         // DnsNameAsIndex component at the front.
         const name = dnsNameIndexToStr(dv(r.index));
         const addr = dv(r.rlDnsClNamesAddr);
-        const cells = [{ v: name }, { v: addr }];
+        const cells = [{ v: name }, { v: addr, mono: true }];
         if (s.target && r.index) {
           const del = actGroup([actBtnConfirm('Delete', (e) => {
             runButtonAction(e.currentTarget, {
