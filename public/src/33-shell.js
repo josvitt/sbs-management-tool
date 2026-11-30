@@ -132,7 +132,110 @@
         if (box) box.scrollTop = 0;
       });
       s.cfgRail.appendChild(b);
+      // Under the open section: a link to each card and each part inside
+      // one, so a long section is one click from any of its settings.
+      if (g.key === s.cfgSection) {
+        s._railJumps = el('div', 'rail-jumps');
+        s._railJumps.setAttribute('aria-label', 'Jump to');
+        s._railSig = null;
+        s.cfgRail.appendChild(s._railJumps);
+      }
     }
+    watchRailJumps(s);
+  }
+
+  /** The cards in the open section and the sub-headings inside them, in page order. */
+  function railTargets(s) {
+    const out = [];
+    if (!s.grid) return out;
+    for (const panel of s.grid.querySelectorAll('.panel')) {
+      if (panel.parentElement && panel.parentElement.closest('.panel')) continue;
+      const t = panel.querySelector('.panel-title');
+      const label = t ? t.textContent.trim() : '';
+      if (!label) continue;
+      out.push({ node: panel, label, depth: 0 });
+      for (const h of panel.querySelectorAll('.panel-body .sub-head .sub-title strong, .panel-body .section-title')) {
+        const text = (h.classList.contains('section-title') ? (h.firstChild && h.firstChild.textContent) : h.textContent) || '';
+        if (!text.trim()) continue;
+        out.push({ node: h.closest('.sub-head') || h, label: text.trim(), depth: 1 });
+      }
+    }
+    return out;
+  }
+
+  function paintRailJumps(s) {
+    const box = s._railJumps;
+    if (!box || !box.isConnected) return;
+    const targets = railTargets(s);
+    const sig = targets.map((x) => x.depth + x.label).join('|');
+    s._railTargets = targets;
+    if (sig === s._railSig) { spyRailJumps(s); return; }
+    s._railSig = sig;
+    clear(box);
+    // One card with nothing inside it to jump to needs no list.
+    box.hidden = targets.length < 2;
+    targets.forEach((x, i) => {
+      const a = el('button', 'rail-jump d' + x.depth, x.label);
+      a.type = 'button';
+      a.dataset.i = String(i);
+      a.addEventListener('click', () => {
+        const still = s._railTargets && s._railTargets[i];
+        const node = still && still.label === x.label ? still.node : x.node;
+        if (!node || !node.isConnected) return;
+        const calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        node.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' });
+        s._railPinned = i;
+        markRailJump(s, i);
+      });
+      box.appendChild(a);
+    });
+    spyRailJumps(s);
+  }
+
+  function markRailJump(s, i) {
+    if (!s._railJumps) return;
+    for (const a of s._railJumps.children) {
+      const on = Number(a.dataset.i) === i;
+      a.classList.toggle('on', on);
+      if (on) a.setAttribute('aria-current', 'location'); else a.removeAttribute('aria-current');
+    }
+  }
+
+  /** Light the link for the part at the top of the page as it scrolls. */
+  function spyRailJumps(s) {
+    const targets = s._railTargets || [];
+    const box = s.grid && s.grid.closest ? s.grid.closest('.scroll-body') : null;
+    if (!targets.length || !box) return;
+    const top = box.getBoundingClientRect().top + 48;
+    let at = 0;
+    targets.forEach((x, i) => { if (x.node.isConnected && x.node.getBoundingClientRect().top <= top) at = i; });
+    // At the very bottom the last parts can never reach the top: keep the clicked one.
+    if (box.scrollTop + box.clientHeight >= box.scrollHeight - 2 && s._railPinned != null) at = s._railPinned;
+    markRailJump(s, at);
+  }
+
+  /** Repaint the jump list when the section's cards paint, and follow the scroll. Set up once per switch. */
+  function watchRailJumps(s) {
+    if (s._railWatch || !s.grid || typeof MutationObserver === 'undefined') { paintRailJumps(s); return; }
+    let queued = false;
+    const later = () => {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(() => { queued = false; paintRailJumps(s); });
+    };
+    s._railWatch = new MutationObserver(later);
+    s._railWatch.observe(s.grid, { childList: true, subtree: true });
+    const box = s.grid.closest ? s.grid.closest('.scroll-body') : null;
+    if (box) {
+      let spying = false;
+      box.addEventListener('scroll', () => {
+        if (spying) return;
+        spying = true;
+        requestAnimationFrame(() => { spying = false; spyRailJumps(s); });
+      }, { passive: true });
+      box.addEventListener('wheel', () => { s._railPinned = null; }, { passive: true });
+    }
+    later();
   }
 
   // ---------- Overview layout ----------

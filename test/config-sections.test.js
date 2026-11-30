@@ -402,3 +402,15 @@ test('the Clock scalars are read but never count as a failed read', () => {
   assert.match(src, /const CLOCK_SCALARS = \['rlClockStatus\.0', 'rlSntpUnicastAdminState\.0', 'rlSntpTimeSinceLastSync\.0'\];/);
   assert.match(src, /if \(!OPTIONAL_SCALARS\.has\(key\)\) health\.failed\.push/);
 });
+
+// ---- v1.26: jump links under the open Configuration section ----
+
+test('the open Configuration section lists its cards and their sub-headings as jump links', () => {
+  const sh = read('33-shell.js');
+  assert.match(sh, /s\._railJumps = el\('div', 'rail-jumps'\);/);
+  assert.match(sh, /panel\.querySelectorAll\('\.panel-body \.sub-head \.sub-title strong, \.panel-body \.section-title'\)/);
+  assert.match(sh, /node\.scrollIntoView\(\{ behavior: calm \? 'auto' : 'smooth', block: 'start' \}\);/);
+  assert.match(sh, /s\._railWatch\.observe\(s\.grid, \{ childList: true, subtree: true \}\);/);
+  const css = fs.readFileSync(path.join(__dirname, '..', 'public', 'styles.css'), 'utf8');
+  assert.match(css, /\.rail-jump:focus-visible \{/);
+});
