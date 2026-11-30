@@ -31,7 +31,11 @@
   topoTab.appendChild(el('span', 'tab-label', 'Topology'));
   topoTab.title = 'Every switch you have added, and everything they can see';
   topoTab.style.display = 'none';
-  tabStrip.insertBefore(topoTab, tabStrip.firstChild);
+  // Design v3 draws it with the tools at the right of the top bar; it is
+  // still selected and left exactly as a tab is.
+  topoTab.classList.add('icon-btn');
+  const toolBar = document.getElementById('tab-bar-actions');
+  toolBar.insertBefore(topoTab, toolBar.firstChild);
   topoTab.addEventListener('click', () => selectTopology());
 
   let topoTabActive = false;
@@ -170,7 +174,7 @@
       targetForm: q('.f-target-form'),
       // The header (33-shell.js): name, state, facts, and when it was read.
       healthStatus: q('.f-sh-fresh'),
-      shName: q('.f-sh-name'), shState: q('.f-sh-state'), shFacts: q('.f-sh-facts'),
+      shName: q('.f-sh-name'), shState: q('.f-sh-state'), shFacts: q('.f-sh-facts'), shEdit: q('.f-sh-edit'),
       unsavedBar: q('.f-unsaved'), unsavedReview: q('.f-unsaved-review'), unsavedSave: q('.f-unsaved-save'),
       staleBar: q('.f-stale'), staleText: q('.f-stale-text'), staleRetry: q('.f-stale-retry'),
       cfgRail: q('.f-cfg-rail'),

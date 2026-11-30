@@ -32,6 +32,7 @@
     const st = stateWords(s);
     s.shState.className = 'tag' + (st.sev ? ' ' + (st.sev === 'critical' ? 'crit' : (st.sev === 'warning' ? 'warn' : 'ok')) : '');
     s.shState.textContent = st.text;
+    if (s.shEdit) s.shEdit.style.display = s.target && h ? '' : 'none';
     s.shState.style.display = st.text ? '' : 'none';
     if (s.tabState) {
       s.tabState.textContent = st.text;
@@ -98,6 +99,7 @@
       withConfirm(s.unsavedSave, () => syncConfigs(s), { danger: true, confirmText: 'Tap again to overwrite startup' });
     }
     if (s.staleRetry) s.staleRetry.addEventListener('click', () => refreshAll(s));
+    if (s.shEdit) s.shEdit.addEventListener('click', () => editSysIdentity(s));
   }
 
   /**
@@ -116,7 +118,9 @@
     if (!s.cfgRail) return;
     clear(s.cfgRail);
     for (const g of present) {
-      const b = el('button', 'rail-item' + (g.key === s.cfgSection ? ' on' : ''), g.title);
+      const b = el('button', 'rail-item' + (g.key === s.cfgSection ? ' on' : ''));
+      b.appendChild(el('span', 'rail-title', g.title));
+      if (g.sub) b.appendChild(el('span', 'rail-sub', g.sub));
       b.type = 'button';
       if (g.key === s.cfgSection) b.setAttribute('aria-current', 'true');
       b.addEventListener('click', () => {
@@ -131,12 +135,173 @@
     }
   }
 
+  // ---------- Overview layout ----------
+
+  // The Overview's right-hand column. Everything else that is open sits in
+  // the main column; a folded panel is a row in "More about this switch".
+  const OV_SIDE = new Set(['metrics']);
+
+  /**
+   * Overview as the design draws it: the Front panel across the top, then
+   * two columns. The main column holds the open panels (Ports first); the
+   * side holds Health, Recent events and a list of the folded panels, each
+   * with a one-line summary, that opens it when clicked.
+   */
+  function layoutOverview(s, visible) {
+    const open = visible.filter((p) => !p.collapsed);
+    const fp = open.find((p) => p.key === 'frontpanel');
+    if (fp) s.grid.appendChild(buildPanel(s, fp));
+    const cols = el('div', 'ov-cols');
+    const main = el('div', 'ov-main');
+    const side = el('div', 'ov-side');
+    for (const p of open) {
+      if (p === fp) continue;
+      (OV_SIDE.has(p.key) ? side : main).appendChild(buildPanel(s, p));
+    }
+    s._recentCard = open.some((p) => p.key === 'events') ? null : recentEventsCard(s);
+    if (s._recentCard) side.appendChild(s._recentCard);
+    s._moreCard = el('section', 'panel side-card more-card');
+    side.appendChild(s._moreCard);
+    cols.appendChild(main);
+    cols.appendChild(side);
+    s.grid.appendChild(cols);
+    paintOverviewSide(s, visible);
+  }
+
+  /** The parts of the side column that follow the data: tags, events, the list. */
+  function paintOverviewSide(s, visible) {
+    const health = s.panels.find((p) => p.key === 'metrics' && p._box && p._box.isConnected);
+    if (health) {
+      const st = stateWords(s);
+      const first = liveAlerts(s).find((x) => x.severity === st.sev);
+      setHeadTag(health, st.text + (first && st.sev !== 'ok' ? ': ' + first.area : ''),
+        st.sev === 'critical' ? 'crit' : (st.sev === 'warning' ? 'warn' : 'ok'));
+    }
+    if (s._recentCard && s._recentCard.isConnected) paintRecentEvents(s);
+    if (s._moreCard && s._moreCard.isConnected) paintMoreAbout(s, visible.filter((p) => p.collapsed));
+  }
+
+  /** A tag at the right of a panel's header (Health's verdict, say). */
+  function setHeadTag(p, text, cls) {
+    const head = p._box && p._box.querySelector('.panel-head');
+    if (!head) return;
+    let tag = head.querySelector('.head-tag');
+    if (!tag) {
+      tag = el('span', 'head-tag');
+      head.insertBefore(tag, head.querySelector('.panel-act'));
+    }
+    tag.className = 'head-tag tag ' + (cls || '');
+    tag.textContent = text || '';
+    tag.style.display = text ? '' : 'none';
+  }
+
+  /** Open a folded panel from the side list, in the main column. */
+  function openFoldedPanel(s, p) {
+    p.collapsed = false;
+    s.renderedIds = null;
+    saveLayout(s);
+    renderSwitch(s);
+  }
+
+  function sideHead(title, extra) {
+    const head = el('div', 'panel-head side-head');
+    head.appendChild(el('h2', 'panel-title', title));
+    if (extra) head.appendChild(extra);
+    return head;
+  }
+
+  // Severity words a syslog message carries, as tag colours.
+  const EV_TAG = { emerg: 'crit', alert: 'crit', crit: 'crit', critical: 'crit', err: 'crit', error: 'crit', warning: 'warn', warn: 'warn' };
+
+  /** The last few messages the switch logged, from this app's receiver (no SNMP). */
+  function recentEventsCard(s) {
+    const card = el('section', 'panel side-card');
+    const all = el('button', 'link-btn', 'All events');
+    all.type = 'button';
+    all.addEventListener('click', () => {
+      const ev = s.panels.find((x) => x.key === 'events');
+      if (ev) openFoldedPanel(s, ev);
+    });
+    card.appendChild(sideHead('Recent events', all));
+    card.appendChild(el('div', 'side-body'));
+    return card;
+  }
+
+  function paintRecentEvents(s) {
+    const body = s._recentCard.querySelector('.side-body');
+    const fresh = s._recent && Date.now() - s._recent.at < 30000;
+    if (!fresh && !s._recentLoading && s.host) {
+      s._recentLoading = true;
+      fetch('/api/syslog/messages', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ host: s.host, limit: 5 })
+      }).then((r) => r.json()).then((b) => { s._recent = { at: Date.now(), list: (b && b.messages) || [] }; })
+        .catch(() => { s._recent = { at: Date.now(), list: [], error: true }; })
+        .then(() => { s._recentLoading = false; if (s._recentCard && s._recentCard.isConnected) paintRecentEvents(s); });
+    }
+    clear(body);
+    if (!s._recent) { body.appendChild(el('div', 'card-sub side-empty', 'Reading events…')); return; }
+    const list = s._recent.list.slice().sort((a, b) => new Date(b.at) - new Date(a.at)).slice(0, 5);
+    if (!list.length) {
+      body.appendChild(el('div', 'card-sub side-empty', s._recent.error
+        ? 'Could not read the event log.' : 'Nothing logged yet. The switch sends its log here once logging points at this PC.'));
+      return;
+    }
+    for (const m of list) {
+      const row = el('div', 'ev');
+      row.appendChild(el('span', 'ev-time', clockTime(m.at)));
+      const sev = String(m.severityName || 'info');
+      row.appendChild(el('span', 'tag ' + (EV_TAG[sev.toLowerCase()] || 'off'), sev.charAt(0).toUpperCase() + sev.slice(1)));
+      row.appendChild(el('span', 'ev-text', m.message || m.mnemonic || ''));
+      body.appendChild(row);
+    }
+  }
+
+  /** What a folded panel holds, in a few words, for the side list. */
+  function foldedSummary(s, p) {
+    const h = s.health || {};
+    const n = (a) => (Array.isArray(a) ? a.length : 0);
+    switch (p.key) {
+      case 'summary': return 'Name, findings, tech-support, config files';
+      case 'metrics': return 'CPU, temperature, PoE, flash';
+      case 'interfaces': return n(h.interfaces) + ' interfaces';
+      case 'events': return 'Syslog and traps';
+      case 'hardware': return [n(h.psus) && n(h.psus) + ' PSUs', n(h.fans) && n(h.fans) + ' fans', n(h.sensors) && n(h.sensors) + ' sensors'].filter(Boolean).join(', ') || 'Power, fans, sensors';
+      case 'connected': return (n(h.cdp) + n(h.lldp)) + ' neighbours, ' + n(h.macTable) + ' MACs';
+      case 'stp': return (h.summary && h.summary.stpIsRoot ? 'Root bridge' : 'Not root') + ', ' + String((h.summary && h.summary.stpMode) || 'mode not reported').toUpperCase();
+      case 'auth': return 'Sessions and 802.1X hosts';
+      case 'frontpanel': return 'Every port as on the switch';
+      default: return p.oid || '';
+    }
+  }
+
+  function paintMoreAbout(s, folded) {
+    const card = s._moreCard;
+    clear(card);
+    card.appendChild(sideHead('More about this switch'));
+    if (!folded.length) {
+      card.appendChild(el('div', 'card-sub side-empty', 'Everything is open on the page.'));
+      return;
+    }
+    for (const p of folded) {
+      const row = el('button', 'more-row');
+      row.type = 'button';
+      row.appendChild(el('span', 'more-name', p.key === 'connected' ? 'Neighbours and MAC table' : p.title));
+      row.appendChild(el('span', 'more-sum', foldedSummary(s, p)));
+      row.addEventListener('click', () => openFoldedPanel(s, p));
+      card.appendChild(row);
+    }
+  }
+
   // ---------- Front panel ----------
 
   /** The trailing number of a port's name: gi1/0/12 is 12. */
   const portNumber = (name) => { const m = String(name).match(/(\d+)\s*$/); return m ? Number(m[1]) : 0; };
-  /** The port's family (gi, te, ...), which the front panel groups by. */
+  /** The port's family (gi, te, ...). */
   const portFamily = (name) => String(name).replace(/\d+(\/\d+)*\s*$/, '').toLowerCase() || 'port';
+  /** The fibre (SFP+) cages are numbered X1, X2... on the box. */
+  const isFibre = (name) => /^(te|xe|xg|tengig)/i.test(String(name));
+  const faceLabel = (name) => (isFibre(name) ? 'X' : '') + (portNumber(name) || name);
 
   const POE_ON = /deliveringPower/i;
   const POE_FAULT = /fault|denied|otherFault|test/i;
@@ -147,17 +312,19 @@
     const admin = String(dv(r.rlifPresentAdminStatus) || '');
     const oper = String(dv(r.rlifPresentOperStatus) || '');
     const poeStatus = poe ? String(dv(poe.pethPsePortDetectionStatus) || '') : '';
-    if (/down|disabled/i.test(admin)) return { cls: 'shut', word: 'Shut down', poeStatus };
-    if (poeStatus && POE_FAULT.test(poeStatus)) return { cls: 'fault', word: 'PoE fault', poeStatus };
-    if (/^up/i.test(oper)) return { cls: 'up' + (POE_ON.test(poeStatus) ? ' poe' : ''), word: POE_ON.test(poeStatus) ? 'Up, powering a device' : 'Up', poeStatus };
-    return { cls: '', word: 'Down', poeStatus };
+    const up = /^up/i.test(oper);
+    if (/down|disabled/i.test(admin)) return { cls: 'shut', word: 'Shut down', up: false, poeStatus };
+    if (poeStatus && POE_FAULT.test(poeStatus)) return { cls: 'fault', word: up ? 'Up' : 'No link', fault: true, up, poeStatus };
+    if (up) return { cls: 'up' + (POE_ON.test(poeStatus) ? ' poe' : ''), word: 'Up', up: true, poeStatus };
+    return { cls: '', word: 'No link', up: false, poeStatus };
   }
 
   /**
    * Every port drawn as it sits on the switch: odd numbers on the top row,
-   * even below, a block per port family. Coloured by state; a click opens
-   * the port's settings, exactly as a click on its Interfaces row does.
-   * It uses only what the collection already read, so it costs no SNMP.
+   * even below, the copper ports in one run and the fibre cages (X1...) in
+   * another. A click shows what is on the port in a strip under it, with a
+   * way into its settings. It uses only what the collection already read,
+   * so it costs no SNMP.
    */
   function paintFrontPanel(s, body) {
     const dv = cellValue;
@@ -169,49 +336,123 @@
     // port, which have no place on the face.
     const ON_FACE = /^[a-z]+\d+\/\d+\/\d+$/i;
     const onFace = D.ports.filter((r) => ON_FACE.test(String(dv(r.rlifPresentName) || '')));
-    const families = new Map();
-    for (const r of (onFace.length ? onFace : D.ports)) {
-      const name = String(dv(r.rlifPresentName) || r.index);
-      const fam = portFamily(name);
-      if (!families.has(fam)) families.set(fam, []);
-      families.get(fam).push(r);
-    }
+    const ports = onFace.length ? onFace : D.ports;
+    const nameOf = (r) => String(dv(r.rlifPresentName) || r.index);
+    const byNum = (a, b) => portNumber(nameOf(a)) - portNumber(nameOf(b));
+    const copper = ports.filter((r) => !isFibre(nameOf(r))).sort(byNum);
+    const fibre = ports.filter((r) => isFibre(nameOf(r))).sort(byNum);
+    // Copper families that reuse numbers (gi1-24 and a second gi unit) keep
+    // their own blocks; otherwise they read as one run, as on the box.
+    const nums = copper.map((r) => portNumber(nameOf(r)));
+    const blocks = new Set(nums).size === nums.length ? [copper] :
+      [...new Set(copper.map((r) => portFamily(nameOf(r))))].map((f) => copper.filter((r) => portFamily(nameOf(r)) === f));
+    if (fibre.length) blocks.push(fibre);
+
+    let upCount = 0, faults = 0;
+    const picked = { r: null, poe: null, st: null };
     const face = el('div', 'fp-face');
-    let faults = 0;
-    for (const [, list] of families) {
-      list.sort((a, b) => portNumber(dv(a.rlifPresentName)) - portNumber(dv(b.rlifPresentName)));
+    for (const list of blocks) {
       const block = el('div', 'fp-block');
       for (const r of list) {
-        const name = String(dv(r.rlifPresentName) || r.index);
+        const name = nameOf(r);
         const poe = D.poeByPort.get(name);
         const st = frontPortState(r, poe);
-        if (/fault/.test(st.cls)) faults += 1;
+        if (st.up) upCount += 1;
+        if (st.fault) faults += 1;
         const uplink = D.uplinks.get(name) || D.uplinks.get(String(r.index)) || null;
-        const b = el('button', 'fp-port ' + st.cls + (uplink ? ' uplink' : ''), String(portNumber(name) || name));
+        const isPick = String(s.fpPick) === String(r.index);
+        if (isPick) Object.assign(picked, { r, poe, st, uplink });
+        const b = el('button', 'fp-port ' + st.cls + (uplink ? ' uplink' : ''), faceLabel(name));
         b.type = 'button';
-        const speed = dv(r.rlifPresentHighSpeed);
-        const tip = [name, st.word]
-          .concat(speed && /^up/i.test(String(dv(r.rlifPresentOperStatus) || '')) ? [speed + ' Mb/s'] : [])
-          .concat(uplink ? ['Faces ' + uplink] : []);
-        b.title = tip.join('\n');
+        b.setAttribute('aria-pressed', isPick ? 'true' : 'false');
+        const tip = [name, st.word].concat(st.fault ? ['PoE fault'] : []).concat(uplink ? ['Faces ' + uplink] : []);
+        b.title = tip.join(', ');
         b.setAttribute('aria-label', tip.join(', '));
-        const n = portNumber(name);
-        b.style.gridRow = n % 2 ? '1' : '2';
-        b.addEventListener('click', (e) => { e.stopPropagation(); openPortDetail(s, portDetail(D, r, poe)); });
+        // Copper: odd numbers on top. Fibre cages: X1, X2 on top, X3, X4 below.
+        if (isFibre(name)) {
+          const i = list.indexOf(r), half = Math.ceil(list.length / 2);
+          b.style.gridRow = i < half ? '1' : '2';
+          b.style.gridColumn = String((i % half) + 1);
+        } else {
+          b.style.gridRow = portNumber(name) % 2 ? '1' : '2';
+        }
+        b.addEventListener('click', (e) => {
+          e.stopPropagation();
+          s.fpPick = isPick ? null : r.index;
+          paintFrontPanel(s, body);
+        });
         block.appendChild(b);
       }
       face.appendChild(block);
     }
+    // What the ports that face other switches face, beside the face.
+    const notes = el('div', 'fp-notes');
+    for (const r of ports) {
+      const up = D.uplinks.get(nameOf(r)) || D.uplinks.get(String(r.index));
+      if (!up || notes.children.length >= 3) continue;
+      const line = el('span');
+      line.appendChild(el('span', 'mono', faceLabel(nameOf(r))));
+      line.appendChild(document.createTextNode(' faces ' + up));
+      notes.appendChild(line);
+    }
+    if (notes.children.length) face.appendChild(notes);
     body.appendChild(face);
 
-    const legend = el('div', 'fp-legend');
-    for (const [cls, word] of [['up', 'Up'], ['', 'Down'], ['up poe', 'Powering a device'], ['shut', 'Shut down'], ['fault', 'Fault'], ['uplink', 'Faces another switch']]) {
-      const item = el('span', 'leg');
-      item.appendChild(el('span', 'fp-port ' + cls));
-      item.appendChild(el('span', null, word));
-      legend.appendChild(item);
-    }
-    body.appendChild(legend);
-    body.appendChild(el('div', 'panel-note', 'Click a port for its settings and counters.' +
+    if (picked.r) body.appendChild(frontPick(s, D, picked, body));
+    else body.appendChild(el('div', 'card-sub fp-hint', 'Select a port to see what is plugged in and open its settings.' +
       (faults ? ' ' + faults + (faults === 1 ? ' port has' : ' ports have') + ' a PoE fault.' : '')));
+
+    // The count and the legend sit in the card's header, as drawn.
+    const head = body.parentNode && body.parentNode.querySelector('.panel-head');
+    if (head) {
+      const old = head.querySelector('.head-extra');
+      if (old) old.remove();
+      const extra = el('span', 'head-extra');
+      extra.appendChild(el('span', 'fp-count', upCount + ' of ' + ports.length + ' ports up'));
+      const legend = el('span', 'fp-legend');
+      for (const [cls, word] of [['up', 'Link up'], ['', 'No link'], ['up poe', 'Powering a device'], ['fault', 'Fault'], ['shut', 'Shut down'], ['uplink', 'Faces another switch']]) {
+        const item = el('span', 'leg');
+        item.appendChild(el('span', 'fp-port ' + cls));
+        item.appendChild(el('span', null, word));
+        legend.appendChild(item);
+      }
+      extra.appendChild(legend);
+      head.insertBefore(extra, head.querySelector('.panel-act'));
+    }
+  }
+
+  /** The strip under the face for the selected port: what is on it, and a way in. */
+  function frontPick(s, D, picked, body) {
+    const dv = cellValue;
+    const r = picked.r;
+    const detail = portDetail(D, r, picked.poe);
+    const strip = el('div', 'fp-pick');
+    const what = el('div', 'fp-pick-what');
+    what.appendChild(el('strong', 'mono', String(dv(r.rlifPresentName) || r.index)));
+    const plugged = [dv(r.rlifPresentAlias), dv(r.rlifPresentDescr)].find((x) => x && String(x).trim()) ||
+      (picked.uplink ? 'Faces ' + picked.uplink : (picked.st.up ? 'Something is plugged in' : 'Nothing plugged in'));
+    what.appendChild(el('span', null, String(plugged) +
+      (picked.st.fault ? ': the switch cut power to this port' : '')));
+    strip.appendChild(what);
+    const tags = el('div', 'fp-pick-tags');
+    tags.appendChild(el('span', 'tag ' + (picked.st.up ? 'ok' : 'off'), picked.st.word));
+    const sw = detail.sw || {};
+    if (sw.l2l3 === 'L3') tags.appendChild(el('span', 'tag off', 'Routed'));
+    else if (sw.mode === 'access' && sw.untagged && sw.untagged.length) tags.appendChild(el('span', 'tag off', 'Access ' + sw.untagged[0]));
+    else if (sw.mode === 'trunk') tags.appendChild(el('span', 'tag off', 'Trunk'));
+    if (picked.st.fault) tags.appendChild(el('span', 'tag crit', 'PoE fault'));
+    else if (POE_ON.test(picked.st.poeStatus)) tags.appendChild(el('span', 'tag ok', 'PoE on'));
+    strip.appendChild(tags);
+    const acts = el('div', 'fp-pick-acts');
+    const open = el('button', 'btn', 'Open its settings');
+    open.type = 'button';
+    open.addEventListener('click', (e) => { e.stopPropagation(); openPortDetail(s, detail); });
+    const close = el('button', 'btn', 'Close');
+    close.type = 'button';
+    close.setAttribute('aria-label', 'Close port details');
+    close.addEventListener('click', (e) => { e.stopPropagation(); s.fpPick = null; paintFrontPanel(s, body); });
+    acts.appendChild(open);
+    acts.appendChild(close);
+    strip.appendChild(acts);
+    return strip;
   }

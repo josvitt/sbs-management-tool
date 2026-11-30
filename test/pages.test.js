@@ -60,7 +60,9 @@ test('the header bar saves and compares through the one save path', () => {
 
 test('the Front panel opens a port exactly as its Interfaces row does', () => {
   const shell = read('33-shell.js');
-  assert.match(shell, /openPortDetail\(s, portDetail\(D, r, poe\)\)/);
+  // The strip under the face opens the same detail the Ports row does.
+  assert.match(shell, /const detail = portDetail\(D, r, picked\.poe\);/);
+  assert.match(shell, /openPortDetail\(s, detail\)/);
   const bodies = read('11-panel-bodies.js');
   assert.match(bodies, /const detail = portDetail\(D, r, poe\);/);
   assert.match(bodies, /case 'frontpanel': paintFrontPanel\(s, body\); return;/);
@@ -104,4 +106,13 @@ test('the port popout offers every per-port setting, in fewer tabs', () => {
   for (const [f, fn] of [['28-port-features.js', 'portFeaturesTab'], ['29-stp-settings.js', 'stpPortTab'], ['32-qos.js', 'qosPortTab']]) {
     assert.match(read(f), new RegExp('function ' + fn + '\\(s, ifx\\) \\{\\n    return \\{ label: \'[^\']+\', fill: \\(pane\\) => panelLoaded\\('), f);
   }
+});
+
+test('Overview is laid out as drawn: Front panel, main column, and Health with the folded panels beside it', () => {
+  const shell = read('33-shell.js');
+  assert.match(shell, /const OV_SIDE = new Set\(\['metrics'\]\);/);
+  assert.match(shell, /function paintMoreAbout\(s, folded\)/);
+  assert.match(read('06-panels.js'), /if \(page === 'overview'\) \{\n      layoutOverview\(s, visible\);/);
+  // A layout saved before v1.19 takes the new open and folded panels once.
+  assert.match(read('04-health.js'), /if \(!s\.panels\.some\(\(pn\) => pn\.v === LAYOUT_V\)\)/);
 });

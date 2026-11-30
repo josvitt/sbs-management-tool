@@ -113,7 +113,9 @@
     setTab(s, sev, s.host || 'switch');
     applyHealthState(s, sev);
 
-    s.healthStatus.textContent = 'Read from the switch at ' + clockTime(s.health.collectedAt) +
+    const every = Math.round((s.interval || DEFAULT_INTERVAL) / 60);
+    s.healthStatus.textContent = 'Read from the switch ' + clockTime(s.health.collectedAt) +
+      (every >= 1 ? ', every ' + every + ' min' : '') +
       (s.health.failed.length ? '. ' + s.health.failed.length + ' OID(s) unavailable' : '');
     s.healthStatus.title = 'SNMP last checked ' + new Date(s.health.collectedAt).toLocaleString();
 
@@ -136,7 +138,9 @@
       section = configSection(s, visible);
       visible = visible.filter((p) => { const d = builtinDef(p.key); return section && d && d.group === section.key; });
     }
-    const ids = [page, section ? section.key : ''].concat(visible.map((p) => p.id));
+    // Folding a panel changes the Overview's layout (it moves to the side
+    // list), so the folded state is part of what makes a layout the same.
+    const ids = [page, section ? section.key : ''].concat(visible.map((p) => p.id + (p.collapsed ? '~' : '')));
     const sameSet = s.renderedIds &&
       s.renderedIds.length === ids.length &&
       ids.every((id, i) => s.renderedIds[i] === id);
@@ -154,15 +158,26 @@
         if (p._body) p._body.scrollTop = keepScroll;
       }
       reflowTallPanels(s);
+      if (page === 'overview') paintOverviewSide(s, visible);
       restoreRs();
       return;
     }
 
     clear(s.grid);
+    s.grid.classList.toggle('ov', page === 'overview');
+    if (page === 'overview') {
+      layoutOverview(s, visible);
+      s.renderedIds = ids;
+      reflowTallPanels(s);
+      return;
+    }
     if (section) {
-      const head = el('div', 'part-title section-head');
-      head.appendChild(el('h2', null, section.title));
-      if (section.note) head.appendChild(el('span', 'st-note', section.note));
+      const head = el('div', 'section-head');
+      const top = el('div', 'section-head-top');
+      top.appendChild(el('h2', null, section.title));
+      top.appendChild(el('span', 'sh-fresh', 'Read from the switch ' + clockTime(s.health.collectedAt)));
+      head.appendChild(top);
+      if (section.desc) head.appendChild(el('p', 'section-desc', section.desc));
       s.grid.appendChild(head);
     }
     for (const p of visible) s.grid.appendChild(buildPanel(s, p));
@@ -234,6 +249,8 @@
     const toggle = (e) => {
       e.stopPropagation();
       p.collapsed = !p.collapsed;
+      // On Overview a folded panel moves to the side list, so lay it out again.
+      if (panelPage(p) === 'overview') { s.renderedIds = null; saveLayout(s); renderSwitch(s); return; }
       applyCollapsed(box, p);
       min.textContent = p.collapsed ? '\u25B8' : '\u25BE';
       min.title = p.collapsed ? 'Expand panel' : 'Minimise panel';
@@ -258,7 +275,7 @@
     });
     head.appendChild(min);
 
-    const rm = el('button', 'panel-act', '\u2715');
+    const rm = el('button', 'panel-act panel-remove', '\u2715');
     rm.type = 'button'; rm.title = 'Remove panel';
     rm.addEventListener('click', (e) => {
       e.stopPropagation();

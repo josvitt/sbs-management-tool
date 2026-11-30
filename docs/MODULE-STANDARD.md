@@ -294,8 +294,13 @@ taking its place. Mouse clicks show no ring.
 
 ## A7. Layout & scroll
 
-- The grid is 12 columns. A panel spans some columns (`span: 12` is full width).
-- Overview is one grid of panels. Configuration is the section list on the left and
+- Overview (v1.19) is laid out by `layoutOverview` (33-shell.js): the Front panel
+  across the top, then a main column with the open panels and a side column with
+  Health (`OV_SIDE`), Recent events and "More about this switch". A folded panel is
+  a row in that list, with a one-line `foldedSummary`, and opens in the main column.
+  Cards on Overview size to their content; they are not dragged or resized.
+- Configuration's panels sit on the 12-column grid.
+- Overview was one grid of panels before v1.19. Configuration is the section list on the left and
   one section's panels on the right. On a phone the list becomes a row that scrolls
   sideways above the panels.
 - The page scrolls in `.scroll-body`, and a panel body scrolls in `.panel-body`.
@@ -758,6 +763,8 @@ on the periodic timer is a cost decision, not just a correctness one.
 | A collected cell's text (`display`, else `value`) | `cellValue(c, fallback)` |
 | The switch page's frame: header, unsaved bar, not-answering bar | `paintShell(s)` (33-shell.js), called from `applyHealthState` and `paintReachability` |
 | The state in words ("OK", "1 fault", "Not answering") | `stateWords(s)` |
+| The Overview's layout, its side column, a tag in a panel's header | `layoutOverview(s, visible)`, `paintOverviewSide(s, visible)`, `setHeadTag(p, text, cls)` |
+| Open a folded Overview panel | `openFoldedPanel(s, p)` |
 | Which Configuration section is shown / the section list | `configSection(s, visible)`, `paintConfigRail(s, present)` |
 | The user IPv4 addresses (static/dhcp rows of rsIpAddrTable) | `ipv4Addresses(s)` |
 | IpAddress index ↔ | `ipToOidIndex` |
