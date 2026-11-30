@@ -2059,3 +2059,24 @@ td.tbl-act:has(> input[type=checkbox]) { text-align: left; width: 40px; }
 .set-unit { font-size: 13px; color: var(--muted); }
 .set-foot { margin: 10px 0 4px; }
 .set-ctl input[size] { min-width: 0; width: auto; }
+
+/* ---------- v1.26: jump links under the open Configuration section ---------- */
+.rail-jumps { display: flex; flex-direction: column; gap: 1px; margin: 2px 0 10px 14px; padding-left: 6px; border-left: 1px solid var(--line-soft); }
+.rail-jumps[hidden] { display: none; }
+.switch-pane[data-page="config"] .cfg-rail > .rail-item, .switch-pane[data-page="config"] .cfg-rail > .rail-jumps { flex-shrink: 0; }
+.rail-jump {
+  font: inherit; font-size: 13px; text-align: left; color: var(--text-2); background: transparent;
+  border: 0; border-radius: 6px; padding: 5px 10px; cursor: pointer; line-height: 1.35;
+  transition: background-color var(--dur-micro) var(--ease-out), color var(--dur-micro) var(--ease-out);
+}
+.rail-jump.d1 { padding-left: 20px; font-size: 12px; color: var(--muted); }
+.rail-jump:hover { background: var(--panel-2); color: var(--text); }
+.rail-jump.on { color: var(--text); background: var(--panel-2); }
+.rail-jump:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.switch-pane[data-page="config"] .panel,
+.switch-pane[data-page="config"] .sub-head,
+.switch-pane[data-page="config"] .section-title { scroll-margin-top: 16px; }
+@media (max-width: 760px) {
+  /* On a phone the sections are a row of chips; the jump list stays out of it. */
+  .rail-jumps { display: none; }
+}
