@@ -6,7 +6,7 @@
   /**
    * One metric, at full size, over as long as it has been recorded.
    *
-   * The sparkline on a card answers "is this moving"; this answers "when
+   * The tile on the Overview gives the number now; this answers "when
    * did it start" and "is today unusual", which needs axes, a range and
    * the numbers spelled out.
    */

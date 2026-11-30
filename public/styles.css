@@ -909,13 +909,6 @@ input:-webkit-autofill, input:-webkit-autofill:focus {
   100% { background: transparent; }
 }
 
-/* A sparkline says whether the number is going anywhere. */
-.spark { width: 100%; height: 20px; margin-top: 6px; display: block; overflow: visible; }
-.spark path { fill: none; stroke: var(--muted); stroke-width: 1.4; vector-effect: non-scaling-stroke; }
-.spark.good path { stroke: var(--green); }
-.spark.warn path { stroke: var(--warn); }
-.spark.crit path { stroke: var(--red); }
-
 /* Port actions live in the row they act on. */
 .port-actions { white-space: nowrap; }
 .row-act {
@@ -1881,9 +1874,14 @@ html, body { overflow-x: clip; }
 .ov-side .card:nth-child(odd) { border-right: 1px solid var(--line-soft); }
 .ov-side .card-label { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
 .ov-side .card-value { font-size: 22px; font-weight: 600; }
-.ov-side .card-value.good { color: var(--text); }
-.ov-side .card:has(.card-value.crit) { background: var(--red-bg); }
-.ov-side .card:has(.card-value.warn) { background: var(--warn-bg); }
+.ov-side .card-value { color: var(--text); }
+.ov-side .card.lvl-crit { background: var(--red-bg); }
+.ov-side .card.lvl-warn { background: var(--warn-bg); }
+.ov-side .card-sub { margin-top: 2px; }
+.ov-side .sub-bad { color: var(--red); }
+.ov-side .card.clickable:hover { background: var(--panel-2); border-color: var(--line-soft); }
+.ov-side .card.lvl-crit.clickable:hover { background: var(--red-bg); }
+.ov-side .card.clickable:focus-visible { outline: 2px solid var(--focus, var(--green)); outline-offset: -2px; }
 
 /* ---------- Front panel ---------- */
 .fp-face { align-items: center; gap: 24px; padding: 4px 0 4px; }

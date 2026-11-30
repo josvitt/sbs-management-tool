@@ -73,6 +73,12 @@ const STP_SCALARS = [
   'dot1dBaseBridgeAddress.0'
 ];
 
+// The Clock tile on the Overview: where the switch's time came from, and
+// SNTP. Optional: a model or an older recording without them just has no
+// Clock tile, so a missing one is not recorded as a failure.
+const CLOCK_SCALARS = ['rlClockStatus.0', 'rlSntpUnicastAdminState.0', 'rlSntpTimeSinceLastSync.0'];
+const OPTIONAL_SCALARS = new Set(CLOCK_SCALARS.map((n) => n.replace(/\.0$/, '')));
+
 // --- tables: walked ------------------------------------------------------
 // Anything a show tech-support capture can tell you that SNMP can tell you
 // too is polled here, so the dashboard is fully populated without needing a
@@ -1520,7 +1526,7 @@ async function collect({ get, walk, only, previous, reuse }) {
   // Scalars: one PDU for system info, one for the health numbers. Anything
   // a given model does not implement comes back as a varbind error, which
   // is recorded rather than treated as a failure of the whole page.
-  for (const batch of [SYSTEM_OIDS, HEALTH_SCALARS, STP_SCALARS]) {
+  for (const batch of [SYSTEM_OIDS, HEALTH_SCALARS, STP_SCALARS, CLOCK_SCALARS]) {
     let res;
     try {
       res = await get(batch);
@@ -1530,7 +1536,7 @@ async function collect({ get, walk, only, previous, reuse }) {
     }
     for (const r of res) {
       const key = (r.column || r.name || r.oid).replace(/\.0$/, '');
-      if (r.error) health.failed.push({ what: key, error: r.error });
+      if (r.error) { if (!OPTIONAL_SCALARS.has(key)) health.failed.push({ what: key, error: r.error }); }
       else health.scalars[key] = { value: r.value, display: r.display, oid: r.oid };
     }
   }

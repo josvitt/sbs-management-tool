@@ -352,3 +352,53 @@ test('Diagnostics: mirroring and captures put their add button in the card heade
   assert.match(fc, /subHead\('Files on flash', ''\)/);
   assert.doesNotMatch(fc, /Captures on the switch/);
 });
+
+// ---- v1.25: Overview health tiles (design v3) ----
+
+test('Health tiles: PoE, Temperature, CPU, Spanning tree, Flash free and Clock, in the mock-up\'s words', () => {
+  const sh = read('33-shell.js');
+  const ctx = vm.createContext({
+    cellValue: (c) => (c == null ? c : (c.display !== undefined ? c.display : c.value)),
+    latestOf: () => null,
+    derivePorts: () => ({ ports: [], poeByPort: new Map() }),
+    facePorts: () => ({ ports: [{ index: 3, rlifPresentName: { display: 'gi1/0/3' } }] }),
+    frontPortState: () => ({ fault: true }),
+    faceLabel: (n) => n.replace(/^\D+\d+\/\d+\//, ''),
+    groupNum: (n) => String(n),
+    durWords: (x) => x + ' seconds',
+    agoWords: (x) => x + ' seconds ago',
+    fmtBytes: (n) => Math.round(n / 1024) + ' KB'
+  });
+  vm.runInContext(slice(sh, '  const CLOCK_TILE_WORDS', '};\n'), ctx);
+  vm.runInContext(slice(sh, '  function healthTiles(s, h) {', '\n  }\n'), ctx);
+  vm.runInContext(slice(sh, '  function lagOfName(h, name) {', '\n  }\n'), ctx);
+  const sc = (v) => ({ value: v, display: String(v) });
+  ctx.h = {
+    summary: { poeBudgetW: 375, poeUsedW: 13, maxTempC: 51, stpIsRoot: false, flashFreePct: 54.3 },
+    scalars: {
+      rlCpuUtilDuringLastMinute: sc(7), dot1dStpRootPort: { value: 1000, display: 'Po1' },
+      dot1dStpTopChanges: sc(4), dot1dStpTimeSinceTopologyChange: sc(900000),
+      rlFileFreeSizeOfFlash: sc(162 * 1024), rlFileTotalSizeOfFlash: sc(298 * 1024),
+      rlClockStatus: sc(3), rlSntpUnicastAdminState: sc(1), rlSntpTimeSinceLastSync: sc(60)
+    },
+    fans: [{ rlEnvMonFanState: sc(1) }], psus: [{ rlEnvMonSupplyState: sc(1) }]
+  };
+  const t = JSON.parse(vm.runInContext('JSON.stringify(healthTiles({ history: [] }, h))', ctx));
+  assert.deepEqual(t.poe, { used: 13, budget: 375, faults: ['3'], level: 'crit' });
+  assert.deepEqual(t.temp, { c: 51, note: 'Fans and power OK', ok: true, level: 'good' });
+  assert.deepEqual(t.cpu, { pct: 7, note: '1 min average', level: 'good' });
+  assert.deepEqual(t.stp, { word: 'Not root', note: 'Root via Po1, stable', level: 'good' });
+  assert.deepEqual(t.flash, { pct: 54, note: '162 of 298 KB', level: 'good' });
+  assert.deepEqual(t.clock, { word: 'In sync', note: 'SNTP, 60 seconds ago', level: 'good' });
+  // A fan that has stopped turns the Temperature tile red.
+  ctx.h.fans = [{ rlEnvMonFanState: { value: 3, display: 'critical' } }];
+  const t2 = JSON.parse(vm.runInContext('JSON.stringify(healthTiles({ history: [] }, h))', ctx));
+  assert.equal(t2.temp.note, '1 fan not OK');
+  assert.equal(t2.temp.level, 'crit');
+});
+
+test('the Clock scalars are read but never count as a failed read', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'health.js'), 'utf8');
+  assert.match(src, /const CLOCK_SCALARS = \['rlClockStatus\.0', 'rlSntpUnicastAdminState\.0', 'rlSntpTimeSinceLastSync\.0'\];/);
+  assert.match(src, /if \(!OPTIONAL_SCALARS\.has\(key\)\) health\.failed\.push/);
+});

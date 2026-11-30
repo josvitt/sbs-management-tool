@@ -319,6 +319,122 @@
     return { cls: '', word: 'No link', up: false, poeStatus };
   }
 
+  // rlClockStatus: where the switch's time came from.
+  const CLOCK_TILE_WORDS = { 1: 'Not set', 2: 'Set by hand', 3: 'In sync', 4: 'From its own clock', 5: 'Set at start-up' };
+
+  /**
+   * What the six Health tiles say, from the last collection: PoE power,
+   * Temperature, CPU, Spanning tree, Flash free and Clock. Each is the
+   * headline, one line under it, and a level (good, warn or crit). A tile
+   * with nothing to read from is left out rather than drawn empty.
+   */
+  function healthTiles(s, h) {
+    const dv = cellValue;
+    const sm = h.summary || {};
+    const scv = (k) => (h.scalars && h.scalars[k] ? h.scalars[k].value : null);
+    const n = (k) => { const v = Number(scv(k)); return scv(k) === null || !Number.isFinite(v) ? null : v; };
+    const out = {};
+
+    if (sm.poeBudgetW) {
+      const latest = latestOf(s.history, 'poeW');
+      const used = latest === null ? Number(sm.poeUsedW) || 0 : latest;
+      const faults = [];
+      try {
+        const D = derivePorts(s, h);
+        for (const r of facePorts(D).ports) {
+          const name = String(dv(r.rlifPresentName) || r.index);
+          if (frontPortState(r, D.poeByPort.get(name)).fault) faults.push(faceLabel(name));
+        }
+      } catch (e) { /* no port data yet: the tile still shows the load */ }
+      const pct = (used / sm.poeBudgetW) * 100;
+      out.poe = { used, budget: sm.poeBudgetW, faults,
+        level: faults.length || pct >= 90 ? 'crit' : (pct >= 75 ? 'warn' : 'good') };
+    }
+
+    if (sm.maxTempC != null) {
+      const c = sm.maxTempC;
+      // rlEnvMonState: normal(1), warning(2), critical(3), shutdown(4),
+      // notPresent(5), notFunctioning(6). An empty bay is not a fault.
+      const sick = (rows, k) => (rows || []).filter((r) => {
+        const c = r[k] || {};
+        const v = c.value !== undefined ? Number(c.value) : NaN;
+        return [2, 3, 4, 6].includes(v) || /warning|critical|shutdown|notFunctioning/i.test(String(c.display || ''));
+      }).length;
+      const fanBad = sick(h.fans, 'rlEnvMonFanState');
+      const psuBad = sick(h.psus, 'rlEnvMonSupplyState');
+      const led = String(dv(h.scalars && h.scalars.rlEnvSystemLed) || '');
+      let note = (h.fans || []).length || (h.psus || []).length ? 'Fans and power OK' : '';
+      let ok = true;
+      if (fanBad || psuBad) {
+        ok = false;
+        note = [fanBad ? fanBad + (fanBad === 1 ? ' fan' : ' fans') : '', psuBad ? psuBad + (psuBad === 1 ? ' power supply' : ' power supplies') : '']
+          .filter(Boolean).join(' and ') + ' not OK';
+      } else if (/amber|red/i.test(led)) {
+        ok = false; note = 'The status light is ' + led.replace(/\(\d+\)/, '').toLowerCase();
+      }
+      out.temp = { c, note, ok,
+        level: c >= 80 || !ok ? 'crit' : (c >= 65 ? 'warn' : 'good') };
+    }
+
+    const cpu = n('rlCpuUtilDuringLastMinute') ?? n('rlCpuUtilDuringLast5Minutes');
+    if (cpu !== null) {
+      const pps = sm.cpuInputPps;
+      const busy = pps != null && pps >= 5000;
+      out.cpu = { pct: cpu,
+        note: n('rlCpuUtilDuringLastMinute') !== null ? '1 min average' : '5 min average',
+        level: cpu >= 80 || (pps != null && pps >= 20000) ? 'crit' : (cpu >= 60 || busy ? 'warn' : 'good') };
+      if (busy) out.cpu.note += ', ' + groupNum(pps) + ' packets a second';
+    }
+
+    if (sm.stpIsRoot !== null && sm.stpIsRoot !== undefined) {
+      const since = n('dot1dStpTimeSinceTopologyChange');
+      const changes = n('dot1dStpTopChanges');
+      const recent = since !== null && changes ? since / 100 < 300 : false;
+      const settled = recent ? 'changed ' + durWords(Math.round(since / 100)) + ' ago' : 'stable';
+      let via = '';
+      if (!sm.stpIsRoot) {
+        const rp = h.scalars.dot1dStpRootPort;
+        const name = rp ? String(rp.display || rp.value || '') : '';
+        if (name && !/^0$|none/i.test(name)) via = 'Root via ' + (lagOfName(h, name) || name) + ', ';
+      }
+      out.stp = { word: sm.stpIsRoot ? 'Root' : 'Not root',
+        note: via + settled,
+        level: recent ? 'warn' : 'good' };
+      if (!via) out.stp.note = settled.charAt(0).toUpperCase() + settled.slice(1);
+    }
+
+    if (sm.flashFreePct != null) {
+      const pct = Math.round(sm.flashFreePct);
+      const free = scv('rlFileFreeSizeOfFlash'), total = scv('rlFileTotalSizeOfFlash');
+      let note = '';
+      if (total) {
+        const a = fmtBytes(free), b = fmtBytes(total);
+        const unit = (x) => x.replace(/^[\d.]+\s*/, '');
+        note = unit(a) === unit(b) ? a.replace(/\s*\S+$/, '') + ' of ' + b : a + ' of ' + b;
+      }
+      out.flash = { pct, note, level: pct < 10 ? 'crit' : (pct < 25 ? 'warn' : 'good') };
+    }
+
+    const clock = n('rlClockStatus');
+    if (clock !== null) {
+      const sntpOn = n('rlSntpUnicastAdminState') === 1;
+      const ago = n('rlSntpTimeSinceLastSync');
+      let note;
+      if (clock === 3) note = 'SNTP' + (ago !== null ? ', ' + agoWords(ago) : '');
+      else if (sntpOn) note = 'SNTP is on, not synchronized yet';
+      else note = 'SNTP is off';
+      out.clock = { word: CLOCK_TILE_WORDS[clock] || 'Unknown', note,
+        level: clock === 1 || (sntpOn && clock !== 3) ? 'warn' : 'good' };
+    }
+    return out;
+  }
+
+  /** "Po1" when the interface name or number is a port channel's, else null. */
+  function lagOfName(h, name) {
+    const m = /^(?:po|port-?channel)\s*(\d+)$/i.exec(String(name).trim());
+    return m ? 'Po' + m[1] : null;
+  }
+
   /**
    * The ports on the box, in the blocks they sit in: named unit/slot/port
    * (gi1/0/12, te1/0/1). The interface list also holds loopbacks, tunnels
