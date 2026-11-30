@@ -451,121 +451,48 @@
       }
 
       case 'metrics': {
-        const grid = el('div', 'card-grid');
+        // Design v3: six tiles, two across. Each is a word or number and one
+        // line under it. A tile that needs a look is tinted; the rest stay
+        // quiet. CPU and PoE open their history when clicked.
+        const grid = el('div', 'card-grid health-tiles');
         grid.style.margin = '0';
-        const card = (label, value, cls, sub, pct, pcls, trend) => {
-          if (value === null || value === undefined || value === '') return;
-          const c = el('div', 'card');
+        const tile = (label, value, level, sub, graph) => {
+          if (value === null || value === undefined || value === '') return null;
+          const c = el('div', 'card' + (level === 'crit' || level === 'warn' ? ' lvl-' + level : ''));
           c.appendChild(el('div', 'card-label', label));
-          c.appendChild(el('div', 'card-value' + (cls ? ' ' + cls : ''), enumWord(value)));
-          if (sub) c.appendChild(el('div', 'card-sub', sub));
-          if (trend) {
-            const spark = sparkline(
-              (s.history || []).map((x) => ({ t: x.t, v: x[trend.key] })),
-              { cls: pcls || cls, unit: trend.unit });
-            if (spark) c.appendChild(spark);
-            // The card is the summary; the graph behind it is the record.
-            c.classList.add('clickable');
-            c.title = 'Open the full history of ' + label.toLowerCase();
-            c.addEventListener('click', () => openGraph(s, trend.key));
+          c.appendChild(el('div', 'card-value', String(value)));
+          if (sub) {
+            const line = el('div', 'card-sub');
+            for (const part of [].concat(sub)) {
+              line.appendChild(typeof part === 'string' ? document.createTextNode(part) : part);
+            }
+            c.appendChild(line);
           }
-          if (pct != null) {
-            const m = el('div', 'meter'); const i = el('i', pcls || '');
-            i.style.width = Math.max(0, Math.min(100, pct)) + '%';
-            m.appendChild(i); c.appendChild(m);
+          if (graph) {
+            c.classList.add('clickable');
+            c.tabIndex = 0;
+            c.setAttribute('role', 'button');
+            c.title = 'Open the history of ' + label.toLowerCase();
+            const go = () => openGraph(s, graph);
+            c.addEventListener('click', go);
+            c.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
           }
           grid.appendChild(c);
           return c;
         };
+        const bad = (text) => el('span', 'sub-bad', text);
+        const t = healthTiles(s, h);
 
-        const led = sc('rlEnvSystemLed');
-        if (led) card('Status LED', led, /green/i.test(led) ? 'good' : (/amber/i.test(led) ? 'crit' : ''));
-
-        // Same reasoning as the input rate: the probe keeps reading these
-        // between collections, so the newest sample is the honest value.
-        const cpuLatest = latestOf(s.history, 'cpu');
-        const cpu5 = cpuLatest === null ? Number(scv('rlCpuUtilDuringLast5Minutes')) : cpuLatest;
-        if (Number.isFinite(cpu5)) {
-          card('CPU (5 min)', cpu5 + '%', cpu5 >= 80 ? 'crit' : (cpu5 >= 60 ? 'warn' : 'good'),
-            '1s ' + (scv('rlCpuUtilDuringLastSecond') ?? '?') + '%  \u00b7  1m ' + (scv('rlCpuUtilDuringLastMinute') ?? '?') + '%',
-            cpu5, cpu5 >= 80 ? 'crit' : (cpu5 >= 60 ? 'warn' : ''),
-            { key: 'cpu', unit: '%' });
+        if (t.poe) {
+          const sub = ['of ' + t.poe.budget + ' W'];
+          if (t.poe.faults.length) sub.push(', ', bad('fault on port ' + t.poe.faults.join(', ')));
+          tile('PoE power', t.poe.used + ' W', t.poe.level, sub, 'poeW');
         }
-        // Packets per second punted to the CPU, beside utilisation: the two
-        // answer different questions.
-        if (h.summary.cpuInputPps != null) {
-          // The rate now, with the peaks underneath. Bursts are what hurt a
-          // control plane and the instant you happen to look is rarely one
-          // of them, so the peaks earn their place -- but the current value
-          // is what the card is *for*, so it stays the headline, and it
-          // comes from the newest reading rather than the last collection.
-          const latest = latestOf(s.history, 'cpuPps');
-          const now = latest === null ? Number(h.summary.cpuInputPps) : latest;
-          const hi5 = peakOf(s.history, 'cpuPps', 5 * 60 * 1000);
-          const hi60 = peakOf(s.history, 'cpuPps', 60 * 60 * 1000);
-          // Each figure carries its unit: "5 min peak 9" reads as two
-          // numbers with no way to tell which is which.
-          const peaks = [];
-          if (hi5) peaks.push('peak ' + groupNum(hi5.peak) + ' pps over 5 min');
-          if (hi60 && (!hi5 || hi60.peak !== hi5.peak)) {
-            peaks.push(groupNum(hi60.peak) + ' pps over an hour');
-          }
-          const level = now >= 20000 ? 'crit' : (now >= 5000 ? 'warn' : 'good');
-          card('CPU input rate', groupNum(now) + ' pps', level,
-            h.summary.cpuInputEnabled === false
-              ? 'SCT rate counting is disabled \u2014 value not measured'
-              : (peaks.length ? peaks.join('  \u00b7  ')
-                : 'packets per second handled by the CPU'),
-            null, level, { key: 'cpuPps', unit: 'pps' });
-        }
-        if (h.summary.flashFreePct != null) {
-          const ff = h.summary.flashFreePct;
-          card('Flash free', ff + '%', ff < 10 ? 'crit' : (ff < 25 ? 'warn' : 'good'),
-            scv('rlFileTotalSizeOfFlash') ? fmtBytes(scv('rlFileFreeSizeOfFlash')) + ' of ' + fmtBytes(scv('rlFileTotalSizeOfFlash')) : '',
-            ff, ff < 10 ? 'crit' : (ff < 25 ? 'warn' : ''));
-        }
-        if (h.summary.maxTempC != null) {
-          const x = h.summary.maxTempC;
-          card('Max temp', x + '\u00b0C', x >= 80 ? 'crit' : (x >= 65 ? 'warn' : 'good'), h.sensors.length + ' sensor(s)');
-        }
-        if (h.summary.poeBudgetW) {
-          const poeLatest = latestOf(s.history, 'poeW');
-          const poeW = poeLatest === null ? h.summary.poeUsedW : poeLatest;
-          const pct = (poeW / h.summary.poeBudgetW) * 100;
-          const ds = h.summary.datasheetPoeW;
-          card('PoE load', poeW + ' W', pct >= 90 ? 'crit' : (pct >= 75 ? 'warn' : 'good'),
-            'of ' + h.summary.poeBudgetW + ' W budget (' + pct.toFixed(0) + '%)' +
-            (ds && ds !== h.summary.poeBudgetW ? '  \u00b7  ' + h.summary.model + ' rated ' + ds + ' W' : ''),
-            pct, pct >= 90 ? 'crit' : (pct >= 75 ? 'warn' : ''),
-            { key: 'poeW', unit: 'W' });
-        }
-        if (h.summary.interfacesTotal) {
-          card('Interfaces up', h.summary.interfacesUp + ' / ' + h.summary.interfacesTotal, 'good',
-            h.summary.interfacesAdminDown + ' admin down');
-        }
-        const cfgCell = h.scalars && h.scalars['rlRunningCDBequalToStartupCDB'];
-        if (cfgCell) {
-          // The scalar is a TruthValue: true(1) = running equals startup (saved).
-          // Read the raw value when present (robust to any display format like
-          // "1", "true", or "true(1)"), else fall back to the display text.
-          const rawVal = cfgCell.value;
-          const isSaved = (rawVal !== undefined && rawVal !== null)
-            ? (Number(rawVal) === 1 || /true|yes|equal/i.test(String(rawVal)))
-            : /true|yes|equal/i.test(String(cfgCell.display));
-          const c = card('Config saved', isSaved ? 'Yes' : 'No',
-            isSaved ? 'good' : 'warn', 'running vs startup');
-          // Actionable only when it is not saved: comparing two identical
-          // files, or offering to save what is already saved, is busywork.
-          if (c && !isSaved) {
-            c.classList.add('clickable');
-            c.title = 'Show what differs, and save the running configuration';
-            c.appendChild(el('div', 'card-action', 'Compare and save \u2192'));
-            c.addEventListener('click', () => openConfigDiff(s));
-          }
-        }
-        // VLAN, neighbour and MAC counts are inventory, not health: they
-        // are the size of a table, and each has a panel that shows the
-        // table itself. A number with no threshold is not a key metric.
+        if (t.temp) tile('Temperature', t.temp.c + ' °C', t.temp.level, t.temp.ok ? t.temp.note : bad(t.temp.note));
+        if (t.cpu) tile('CPU', t.cpu.pct + '%', t.cpu.level, t.cpu.note, 'cpu');
+        if (t.stp) tile('Spanning tree', t.stp.word, t.stp.level, t.stp.note);
+        if (t.flash) tile('Flash free', t.flash.pct + '%', t.flash.level, t.flash.note);
+        if (t.clock) tile('Clock', t.clock.word, t.clock.level, t.clock.note);
         body.appendChild(grid);
         return;
       }

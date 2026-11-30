@@ -3294,7 +3294,7 @@
   }
 
   // =================================================================
-  // 06-panels.js: Panel layout and rendering: panel shells, sparklines, popouts and the port detail dialog.
+  // 06-panels.js: Panel layout and rendering: panel shells, popouts and the port detail dialog.
   // =================================================================
 
   // Reconcile a panel in place: re-run its paint logic with the reconcile flag
@@ -3705,89 +3705,12 @@
     return null;
   }
 
-  function peakOf(history, key, windowMs) {
-    const since = windowMs ? Date.now() - windowMs : 0;
-    let peak = null, at = null, samples = 0;
-    for (const sample of history || []) {
-      if (sample.t < since) continue;
-      const v = sample[key];
-      if (v === null || v === undefined || !Number.isFinite(v)) continue;
-      samples++;
-      if (peak === null || v > peak) { peak = v; at = sample.t; }
-    }
-    return peak === null ? null : { peak, at, samples };
-  }
-
   /** "4m 12s" rather than 252. */
   function secs(n) {
     const v = Number(n) || 0;
     if (v < 60) return v + 's';
     if (v < 3600) return Math.floor(v / 60) + 'm ' + (v % 60) + 's';
     return Math.floor(v / 3600) + 'h ' + Math.floor((v % 3600) / 60) + 'm';
-  }
-
-  /**
-   * A sparkline: the shape of the last hour, drawn small enough to sit on
-   * a metric card. Values speak for themselves; the line says whether the
-   * value is going anywhere.
-   */
-  // Downsample a time series to at most `maxPoints` by time-bucketing: the
-  // series is divided into equal time windows and each window contributes its
-  // PEAK value (so a spike is never averaged away) at its own timestamp. The
-  // card sparkline uses this - a glanceable 100px line needs the shape, not
-  // every one of a week's ~20k points; the full graph still draws them all.
-  function downsampleSeries(pts, maxPoints) {
-    if (!pts || pts.length <= maxPoints) return pts || [];
-    const t0 = pts[0].t, t1 = pts[pts.length - 1].t;
-    const span = (t1 - t0) || 1;
-    const bucketMs = span / maxPoints;
-    const out = [];
-    let bucketEnd = t0 + bucketMs, best = null;
-    for (const p of pts) {
-      if (p.t > bucketEnd && best) { out.push(best); best = null; while (p.t > bucketEnd) bucketEnd += bucketMs; }
-      if (best === null || p.v > best.v) best = p;
-    }
-    if (best) out.push(best);
-    return out;
-  }
-
-  function sparkline(samples, opts) {
-    let pts = (samples || []).filter((p) =>
-      p && p.v !== null && p.v !== undefined && Number.isFinite(p.v));
-    if (pts.length < 3) return null;
-    const rawCount = pts.length;
-    // A 100px-wide card line needs no more than ~120 points; downsample by time
-    // so a week of 30s data (~20k points) doesn't render thousands of segments
-    // into 100px. The full graph (drawGraph) does not downsample.
-    if (!(opts && opts.full)) pts = downsampleSeries(pts, 120);
-    const w = 100, h = 22;
-    const vals = pts.map((p) => p.v);
-    const min = Math.min.apply(null, vals);
-    const max = Math.max.apply(null, vals);
-    // A flat line should look flat, not like noise amplified to full scale.
-    const span = (max - min) < 1e-6 ? 1 : (max - min);
-    // Spaced by the clock, not by sample number: readings arrive on a
-    // timer and whenever someone hits refresh, so a burst of manual
-    // refreshes would otherwise stretch a few seconds across half the
-    // graph and make a quiet hour look eventful.
-    const t0 = pts[0].t, t1 = pts[pts.length - 1].t;
-    const tspan = (t1 - t0) || 1;
-    const path = pts.map((p, i) =>
-      (i ? 'L' : 'M') + (((p.t - t0) / tspan) * w).toFixed(1) + ' ' +
-      (h - ((p.v - min) / span) * (h - 3) - 1.5).toFixed(1)
-    ).join(' ');
-
-    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    svg.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
-    svg.setAttribute('preserveAspectRatio', 'none');
-    svg.setAttribute('class', 'spark' + (opts && opts.cls ? ' ' + opts.cls : ''));
-    const line = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    line.setAttribute('d', path);
-    svg.appendChild(line);
-    svg.setAttribute('title', rawCount + ' samples over ' +
-      secs(Math.round(tspan / 1000)) + ' \u00b7 ' +
-      (opts && opts.unit ? min + '-' + max + ' ' + opts.unit : min + '-' + max));
-    return svg;
   }
 
   /**
@@ -6959,121 +6882,48 @@
       }
 
       case 'metrics': {
-        const grid = el('div', 'card-grid');
+        // Design v3: six tiles, two across. Each is a word or number and one
+        // line under it. A tile that needs a look is tinted; the rest stay
+        // quiet. CPU and PoE open their history when clicked.
+        const grid = el('div', 'card-grid health-tiles');
         grid.style.margin = '0';
-        const card = (label, value, cls, sub, pct, pcls, trend) => {
-          if (value === null || value === undefined || value === '') return;
-          const c = el('div', 'card');
+        const tile = (label, value, level, sub, graph) => {
+          if (value === null || value === undefined || value === '') return null;
+          const c = el('div', 'card' + (level === 'crit' || level === 'warn' ? ' lvl-' + level : ''));
           c.appendChild(el('div', 'card-label', label));
-          c.appendChild(el('div', 'card-value' + (cls ? ' ' + cls : ''), enumWord(value)));
-          if (sub) c.appendChild(el('div', 'card-sub', sub));
-          if (trend) {
-            const spark = sparkline(
-              (s.history || []).map((x) => ({ t: x.t, v: x[trend.key] })),
-              { cls: pcls || cls, unit: trend.unit });
-            if (spark) c.appendChild(spark);
-            // The card is the summary; the graph behind it is the record.
-            c.classList.add('clickable');
-            c.title = 'Open the full history of ' + label.toLowerCase();
-            c.addEventListener('click', () => openGraph(s, trend.key));
+          c.appendChild(el('div', 'card-value', String(value)));
+          if (sub) {
+            const line = el('div', 'card-sub');
+            for (const part of [].concat(sub)) {
+              line.appendChild(typeof part === 'string' ? document.createTextNode(part) : part);
+            }
+            c.appendChild(line);
           }
-          if (pct != null) {
-            const m = el('div', 'meter'); const i = el('i', pcls || '');
-            i.style.width = Math.max(0, Math.min(100, pct)) + '%';
-            m.appendChild(i); c.appendChild(m);
+          if (graph) {
+            c.classList.add('clickable');
+            c.tabIndex = 0;
+            c.setAttribute('role', 'button');
+            c.title = 'Open the history of ' + label.toLowerCase();
+            const go = () => openGraph(s, graph);
+            c.addEventListener('click', go);
+            c.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
           }
           grid.appendChild(c);
           return c;
         };
+        const bad = (text) => el('span', 'sub-bad', text);
+        const t = healthTiles(s, h);
 
-        const led = sc('rlEnvSystemLed');
-        if (led) card('Status LED', led, /green/i.test(led) ? 'good' : (/amber/i.test(led) ? 'crit' : ''));
-
-        // Same reasoning as the input rate: the probe keeps reading these
-        // between collections, so the newest sample is the honest value.
-        const cpuLatest = latestOf(s.history, 'cpu');
-        const cpu5 = cpuLatest === null ? Number(scv('rlCpuUtilDuringLast5Minutes')) : cpuLatest;
-        if (Number.isFinite(cpu5)) {
-          card('CPU (5 min)', cpu5 + '%', cpu5 >= 80 ? 'crit' : (cpu5 >= 60 ? 'warn' : 'good'),
-            '1s ' + (scv('rlCpuUtilDuringLastSecond') ?? '?') + '%  \u00b7  1m ' + (scv('rlCpuUtilDuringLastMinute') ?? '?') + '%',
-            cpu5, cpu5 >= 80 ? 'crit' : (cpu5 >= 60 ? 'warn' : ''),
-            { key: 'cpu', unit: '%' });
+        if (t.poe) {
+          const sub = ['of ' + t.poe.budget + ' W'];
+          if (t.poe.faults.length) sub.push(', ', bad('fault on port ' + t.poe.faults.join(', ')));
+          tile('PoE power', t.poe.used + ' W', t.poe.level, sub, 'poeW');
         }
-        // Packets per second punted to the CPU, beside utilisation: the two
-        // answer different questions.
-        if (h.summary.cpuInputPps != null) {
-          // The rate now, with the peaks underneath. Bursts are what hurt a
-          // control plane and the instant you happen to look is rarely one
-          // of them, so the peaks earn their place -- but the current value
-          // is what the card is *for*, so it stays the headline, and it
-          // comes from the newest reading rather than the last collection.
-          const latest = latestOf(s.history, 'cpuPps');
-          const now = latest === null ? Number(h.summary.cpuInputPps) : latest;
-          const hi5 = peakOf(s.history, 'cpuPps', 5 * 60 * 1000);
-          const hi60 = peakOf(s.history, 'cpuPps', 60 * 60 * 1000);
-          // Each figure carries its unit: "5 min peak 9" reads as two
-          // numbers with no way to tell which is which.
-          const peaks = [];
-          if (hi5) peaks.push('peak ' + groupNum(hi5.peak) + ' pps over 5 min');
-          if (hi60 && (!hi5 || hi60.peak !== hi5.peak)) {
-            peaks.push(groupNum(hi60.peak) + ' pps over an hour');
-          }
-          const level = now >= 20000 ? 'crit' : (now >= 5000 ? 'warn' : 'good');
-          card('CPU input rate', groupNum(now) + ' pps', level,
-            h.summary.cpuInputEnabled === false
-              ? 'SCT rate counting is disabled \u2014 value not measured'
-              : (peaks.length ? peaks.join('  \u00b7  ')
-                : 'packets per second handled by the CPU'),
-            null, level, { key: 'cpuPps', unit: 'pps' });
-        }
-        if (h.summary.flashFreePct != null) {
-          const ff = h.summary.flashFreePct;
-          card('Flash free', ff + '%', ff < 10 ? 'crit' : (ff < 25 ? 'warn' : 'good'),
-            scv('rlFileTotalSizeOfFlash') ? fmtBytes(scv('rlFileFreeSizeOfFlash')) + ' of ' + fmtBytes(scv('rlFileTotalSizeOfFlash')) : '',
-            ff, ff < 10 ? 'crit' : (ff < 25 ? 'warn' : ''));
-        }
-        if (h.summary.maxTempC != null) {
-          const x = h.summary.maxTempC;
-          card('Max temp', x + '\u00b0C', x >= 80 ? 'crit' : (x >= 65 ? 'warn' : 'good'), h.sensors.length + ' sensor(s)');
-        }
-        if (h.summary.poeBudgetW) {
-          const poeLatest = latestOf(s.history, 'poeW');
-          const poeW = poeLatest === null ? h.summary.poeUsedW : poeLatest;
-          const pct = (poeW / h.summary.poeBudgetW) * 100;
-          const ds = h.summary.datasheetPoeW;
-          card('PoE load', poeW + ' W', pct >= 90 ? 'crit' : (pct >= 75 ? 'warn' : 'good'),
-            'of ' + h.summary.poeBudgetW + ' W budget (' + pct.toFixed(0) + '%)' +
-            (ds && ds !== h.summary.poeBudgetW ? '  \u00b7  ' + h.summary.model + ' rated ' + ds + ' W' : ''),
-            pct, pct >= 90 ? 'crit' : (pct >= 75 ? 'warn' : ''),
-            { key: 'poeW', unit: 'W' });
-        }
-        if (h.summary.interfacesTotal) {
-          card('Interfaces up', h.summary.interfacesUp + ' / ' + h.summary.interfacesTotal, 'good',
-            h.summary.interfacesAdminDown + ' admin down');
-        }
-        const cfgCell = h.scalars && h.scalars['rlRunningCDBequalToStartupCDB'];
-        if (cfgCell) {
-          // The scalar is a TruthValue: true(1) = running equals startup (saved).
-          // Read the raw value when present (robust to any display format like
-          // "1", "true", or "true(1)"), else fall back to the display text.
-          const rawVal = cfgCell.value;
-          const isSaved = (rawVal !== undefined && rawVal !== null)
-            ? (Number(rawVal) === 1 || /true|yes|equal/i.test(String(rawVal)))
-            : /true|yes|equal/i.test(String(cfgCell.display));
-          const c = card('Config saved', isSaved ? 'Yes' : 'No',
-            isSaved ? 'good' : 'warn', 'running vs startup');
-          // Actionable only when it is not saved: comparing two identical
-          // files, or offering to save what is already saved, is busywork.
-          if (c && !isSaved) {
-            c.classList.add('clickable');
-            c.title = 'Show what differs, and save the running configuration';
-            c.appendChild(el('div', 'card-action', 'Compare and save \u2192'));
-            c.addEventListener('click', () => openConfigDiff(s));
-          }
-        }
-        // VLAN, neighbour and MAC counts are inventory, not health: they
-        // are the size of a table, and each has a panel that shows the
-        // table itself. A number with no threshold is not a key metric.
+        if (t.temp) tile('Temperature', t.temp.c + ' °C', t.temp.level, t.temp.ok ? t.temp.note : bad(t.temp.note));
+        if (t.cpu) tile('CPU', t.cpu.pct + '%', t.cpu.level, t.cpu.note, 'cpu');
+        if (t.stp) tile('Spanning tree', t.stp.word, t.stp.level, t.stp.note);
+        if (t.flash) tile('Flash free', t.flash.pct + '%', t.flash.level, t.flash.note);
+        if (t.clock) tile('Clock', t.clock.word, t.clock.level, t.clock.note);
         body.appendChild(grid);
         return;
       }
@@ -11949,7 +11799,7 @@
   /**
    * One metric, at full size, over as long as it has been recorded.
    *
-   * The sparkline on a card answers "is this moving"; this answers "when
+   * The tile on the Overview gives the number now; this answers "when
    * did it start" and "is today unusual", which needs axes, a range and
    * the numbers spelled out.
    */
@@ -16621,6 +16471,122 @@
     if (poeStatus && POE_FAULT.test(poeStatus)) return { cls: 'fault', word: up ? 'Up' : 'No link', fault: true, up, poeStatus };
     if (up) return { cls: 'up' + (POE_ON.test(poeStatus) ? ' poe' : ''), word: 'Up', up: true, poeStatus };
     return { cls: '', word: 'No link', up: false, poeStatus };
+  }
+
+  // rlClockStatus: where the switch's time came from.
+  const CLOCK_TILE_WORDS = { 1: 'Not set', 2: 'Set by hand', 3: 'In sync', 4: 'From its own clock', 5: 'Set at start-up' };
+
+  /**
+   * What the six Health tiles say, from the last collection: PoE power,
+   * Temperature, CPU, Spanning tree, Flash free and Clock. Each is the
+   * headline, one line under it, and a level (good, warn or crit). A tile
+   * with nothing to read from is left out rather than drawn empty.
+   */
+  function healthTiles(s, h) {
+    const dv = cellValue;
+    const sm = h.summary || {};
+    const scv = (k) => (h.scalars && h.scalars[k] ? h.scalars[k].value : null);
+    const n = (k) => { const v = Number(scv(k)); return scv(k) === null || !Number.isFinite(v) ? null : v; };
+    const out = {};
+
+    if (sm.poeBudgetW) {
+      const latest = latestOf(s.history, 'poeW');
+      const used = latest === null ? Number(sm.poeUsedW) || 0 : latest;
+      const faults = [];
+      try {
+        const D = derivePorts(s, h);
+        for (const r of facePorts(D).ports) {
+          const name = String(dv(r.rlifPresentName) || r.index);
+          if (frontPortState(r, D.poeByPort.get(name)).fault) faults.push(faceLabel(name));
+        }
+      } catch (e) { /* no port data yet: the tile still shows the load */ }
+      const pct = (used / sm.poeBudgetW) * 100;
+      out.poe = { used, budget: sm.poeBudgetW, faults,
+        level: faults.length || pct >= 90 ? 'crit' : (pct >= 75 ? 'warn' : 'good') };
+    }
+
+    if (sm.maxTempC != null) {
+      const c = sm.maxTempC;
+      // rlEnvMonState: normal(1), warning(2), critical(3), shutdown(4),
+      // notPresent(5), notFunctioning(6). An empty bay is not a fault.
+      const sick = (rows, k) => (rows || []).filter((r) => {
+        const c = r[k] || {};
+        const v = c.value !== undefined ? Number(c.value) : NaN;
+        return [2, 3, 4, 6].includes(v) || /warning|critical|shutdown|notFunctioning/i.test(String(c.display || ''));
+      }).length;
+      const fanBad = sick(h.fans, 'rlEnvMonFanState');
+      const psuBad = sick(h.psus, 'rlEnvMonSupplyState');
+      const led = String(dv(h.scalars && h.scalars.rlEnvSystemLed) || '');
+      let note = (h.fans || []).length || (h.psus || []).length ? 'Fans and power OK' : '';
+      let ok = true;
+      if (fanBad || psuBad) {
+        ok = false;
+        note = [fanBad ? fanBad + (fanBad === 1 ? ' fan' : ' fans') : '', psuBad ? psuBad + (psuBad === 1 ? ' power supply' : ' power supplies') : '']
+          .filter(Boolean).join(' and ') + ' not OK';
+      } else if (/amber|red/i.test(led)) {
+        ok = false; note = 'The status light is ' + led.replace(/\(\d+\)/, '').toLowerCase();
+      }
+      out.temp = { c, note, ok,
+        level: c >= 80 || !ok ? 'crit' : (c >= 65 ? 'warn' : 'good') };
+    }
+
+    const cpu = n('rlCpuUtilDuringLastMinute') ?? n('rlCpuUtilDuringLast5Minutes');
+    if (cpu !== null) {
+      const pps = sm.cpuInputPps;
+      const busy = pps != null && pps >= 5000;
+      out.cpu = { pct: cpu,
+        note: n('rlCpuUtilDuringLastMinute') !== null ? '1 min average' : '5 min average',
+        level: cpu >= 80 || (pps != null && pps >= 20000) ? 'crit' : (cpu >= 60 || busy ? 'warn' : 'good') };
+      if (busy) out.cpu.note += ', ' + groupNum(pps) + ' packets a second';
+    }
+
+    if (sm.stpIsRoot !== null && sm.stpIsRoot !== undefined) {
+      const since = n('dot1dStpTimeSinceTopologyChange');
+      const changes = n('dot1dStpTopChanges');
+      const recent = since !== null && changes ? since / 100 < 300 : false;
+      const settled = recent ? 'changed ' + durWords(Math.round(since / 100)) + ' ago' : 'stable';
+      let via = '';
+      if (!sm.stpIsRoot) {
+        const rp = h.scalars.dot1dStpRootPort;
+        const name = rp ? String(rp.display || rp.value || '') : '';
+        if (name && !/^0$|none/i.test(name)) via = 'Root via ' + (lagOfName(h, name) || name) + ', ';
+      }
+      out.stp = { word: sm.stpIsRoot ? 'Root' : 'Not root',
+        note: via + settled,
+        level: recent ? 'warn' : 'good' };
+      if (!via) out.stp.note = settled.charAt(0).toUpperCase() + settled.slice(1);
+    }
+
+    if (sm.flashFreePct != null) {
+      const pct = Math.round(sm.flashFreePct);
+      const free = scv('rlFileFreeSizeOfFlash'), total = scv('rlFileTotalSizeOfFlash');
+      let note = '';
+      if (total) {
+        const a = fmtBytes(free), b = fmtBytes(total);
+        const unit = (x) => x.replace(/^[\d.]+\s*/, '');
+        note = unit(a) === unit(b) ? a.replace(/\s*\S+$/, '') + ' of ' + b : a + ' of ' + b;
+      }
+      out.flash = { pct, note, level: pct < 10 ? 'crit' : (pct < 25 ? 'warn' : 'good') };
+    }
+
+    const clock = n('rlClockStatus');
+    if (clock !== null) {
+      const sntpOn = n('rlSntpUnicastAdminState') === 1;
+      const ago = n('rlSntpTimeSinceLastSync');
+      let note;
+      if (clock === 3) note = 'SNTP' + (ago !== null ? ', ' + agoWords(ago) : '');
+      else if (sntpOn) note = 'SNTP is on, not synchronized yet';
+      else note = 'SNTP is off';
+      out.clock = { word: CLOCK_TILE_WORDS[clock] || 'Unknown', note,
+        level: clock === 1 || (sntpOn && clock !== 3) ? 'warn' : 'good' };
+    }
+    return out;
+  }
+
+  /** "Po1" when the interface name or number is a port channel's, else null. */
+  function lagOfName(h, name) {
+    const m = /^(?:po|port-?channel)\s*(\d+)$/i.exec(String(name).trim());
+    return m ? 'Po' + m[1] : null;
   }
 
   /**

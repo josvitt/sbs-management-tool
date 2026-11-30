@@ -1,5 +1,5 @@
   // =================================================================
-  // 06-panels.js: Panel layout and rendering: panel shells, sparklines, popouts and the port detail dialog.
+  // 06-panels.js: Panel layout and rendering: panel shells, popouts and the port detail dialog.
   // =================================================================
 
   // Reconcile a panel in place: re-run its paint logic with the reconcile flag
@@ -410,89 +410,12 @@
     return null;
   }
 
-  function peakOf(history, key, windowMs) {
-    const since = windowMs ? Date.now() - windowMs : 0;
-    let peak = null, at = null, samples = 0;
-    for (const sample of history || []) {
-      if (sample.t < since) continue;
-      const v = sample[key];
-      if (v === null || v === undefined || !Number.isFinite(v)) continue;
-      samples++;
-      if (peak === null || v > peak) { peak = v; at = sample.t; }
-    }
-    return peak === null ? null : { peak, at, samples };
-  }
-
   /** "4m 12s" rather than 252. */
   function secs(n) {
     const v = Number(n) || 0;
     if (v < 60) return v + 's';
     if (v < 3600) return Math.floor(v / 60) + 'm ' + (v % 60) + 's';
     return Math.floor(v / 3600) + 'h ' + Math.floor((v % 3600) / 60) + 'm';
-  }
-
-  /**
-   * A sparkline: the shape of the last hour, drawn small enough to sit on
-   * a metric card. Values speak for themselves; the line says whether the
-   * value is going anywhere.
-   */
-  // Downsample a time series to at most `maxPoints` by time-bucketing: the
-  // series is divided into equal time windows and each window contributes its
-  // PEAK value (so a spike is never averaged away) at its own timestamp. The
-  // card sparkline uses this - a glanceable 100px line needs the shape, not
-  // every one of a week's ~20k points; the full graph still draws them all.
-  function downsampleSeries(pts, maxPoints) {
-    if (!pts || pts.length <= maxPoints) return pts || [];
-    const t0 = pts[0].t, t1 = pts[pts.length - 1].t;
-    const span = (t1 - t0) || 1;
-    const bucketMs = span / maxPoints;
-    const out = [];
-    let bucketEnd = t0 + bucketMs, best = null;
-    for (const p of pts) {
-      if (p.t > bucketEnd && best) { out.push(best); best = null; while (p.t > bucketEnd) bucketEnd += bucketMs; }
-      if (best === null || p.v > best.v) best = p;
-    }
-    if (best) out.push(best);
-    return out;
-  }
-
-  function sparkline(samples, opts) {
-    let pts = (samples || []).filter((p) =>
-      p && p.v !== null && p.v !== undefined && Number.isFinite(p.v));
-    if (pts.length < 3) return null;
-    const rawCount = pts.length;
-    // A 100px-wide card line needs no more than ~120 points; downsample by time
-    // so a week of 30s data (~20k points) doesn't render thousands of segments
-    // into 100px. The full graph (drawGraph) does not downsample.
-    if (!(opts && opts.full)) pts = downsampleSeries(pts, 120);
-    const w = 100, h = 22;
-    const vals = pts.map((p) => p.v);
-    const min = Math.min.apply(null, vals);
-    const max = Math.max.apply(null, vals);
-    // A flat line should look flat, not like noise amplified to full scale.
-    const span = (max - min) < 1e-6 ? 1 : (max - min);
-    // Spaced by the clock, not by sample number: readings arrive on a
-    // timer and whenever someone hits refresh, so a burst of manual
-    // refreshes would otherwise stretch a few seconds across half the
-    // graph and make a quiet hour look eventful.
-    const t0 = pts[0].t, t1 = pts[pts.length - 1].t;
-    const tspan = (t1 - t0) || 1;
-    const path = pts.map((p, i) =>
-      (i ? 'L' : 'M') + (((p.t - t0) / tspan) * w).toFixed(1) + ' ' +
-      (h - ((p.v - min) / span) * (h - 3) - 1.5).toFixed(1)
-    ).join(' ');
-
-    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    svg.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
-    svg.setAttribute('preserveAspectRatio', 'none');
-    svg.setAttribute('class', 'spark' + (opts && opts.cls ? ' ' + opts.cls : ''));
-    const line = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    line.setAttribute('d', path);
-    svg.appendChild(line);
-    svg.setAttribute('title', rawCount + ' samples over ' +
-      secs(Math.round(tspan / 1000)) + ' \u00b7 ' +
-      (opts && opts.unit ? min + '-' + max + ' ' + opts.unit : min + '-' + max));
-    return svg;
   }
 
   /**
