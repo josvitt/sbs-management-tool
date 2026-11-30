@@ -1,0 +1,735 @@
+<title>SBS Patch Room</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..100,500..800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: switch strip across the top (the fleet), section rail down the left, one section at a time in the middle,
+   an inspector sheet slides in from the right for whatever you picked (a port, a VLAN, a check). */
+:root{
+  --chassis:#E6EAEE;      /* page ground: the painted steel of a switch */
+  --sheet:#FFFFFF;        /* surfaces that hold content */
+  --sheet-2:#F4F6F8;
+  --ink:#13202B;          /* text */
+  --ink-2:#4A5966;
+  --ink-3:#5F6C78;
+  --rule:#D3DAE0;
+  --cobalt:#2B56C9;       /* interaction: links, focus, the selected thing */
+  --cobalt-soft:#E3EAFB;
+  --ok:#1E8C4E; --ok-soft:#DFF3E7;
+  --warn:#B87700; --warn-soft:#FCF0D6;
+  --crit:#C9302A; --crit-soft:#FBE3E1;
+  --port-off:#C7CFD6;
+  --font-ui:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --font-display:"Archivo","Arial Narrow",system-ui,sans-serif;
+  --font-code:"IBM Plex Mono",ui-monospace,Consolas,monospace;
+  --r-s:4px; --r-m:8px;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --chassis:#0F151B;--sheet:#172029;--sheet-2:#1C2731;--ink:#E5ECF2;--ink-2:#A7B4C0;--ink-3:#8796A3;--rule:#2A3742;
+  --cobalt:#7EA2FF;--cobalt-soft:#1E2C4D;--ok:#3FC07A;--ok-soft:#163626;--warn:#E9A93A;--warn-soft:#3A2E14;--crit:#F0625B;--crit-soft:#41201E;--port-off:#33414D;color-scheme:dark}}
+:root[data-theme="dark"]{
+  --chassis:#0F151B;--sheet:#172029;--sheet-2:#1C2731;--ink:#E5ECF2;--ink-2:#A7B4C0;--ink-3:#8796A3;--rule:#2A3742;
+  --cobalt:#7EA2FF;--cobalt-soft:#1E2C4D;--ok:#3FC07A;--ok-soft:#163626;--warn:#E9A93A;--warn-soft:#3A2E14;--crit:#F0625B;--crit-soft:#41201E;--port-off:#33414D;color-scheme:dark}
+
+*{box-sizing:border-box}
+html,body{height:100%}
+body{background:var(--chassis);color:var(--ink);font:14px/1.45 var(--font-ui);margin:0}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--cobalt);outline-offset:2px}
+.code{font-family:var(--font-code);font-size:.92em}
+.num{font-variant-numeric:tabular-nums}
+
+/* ---------- fleet strip ---------- */
+.fleet{display:flex;align-items:stretch;gap:8px;padding:10px max(16px,env(safe-area-inset-right,0px)) 10px max(16px,env(safe-area-inset-left,0px));background:var(--sheet);border-bottom:1px solid var(--rule);overflow-x:auto}
+.brand{display:flex;align-items:center;gap:8px;font:700 15px var(--font-display);font-stretch:80%;letter-spacing:.02em;padding-right:10px;white-space:nowrap}
+.brand i{width:14px;height:14px;border-radius:3px;background:var(--ink);display:inline-block;position:relative}
+.brand i::after{content:"";position:absolute;left:3px;top:3px;width:4px;height:4px;border-radius:50%;background:var(--ok)}
+.sw-chip{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:2px 10px;padding:6px 12px;border:1px solid var(--rule);border-radius:var(--r-m);background:var(--sheet);cursor:pointer;min-width:200px;text-align:left}
+.sw-chip[aria-current="true"]{border-color:var(--cobalt);box-shadow:inset 0 0 0 1px var(--cobalt)}
+.sw-chip .led{grid-row:span 2}
+.sw-chip b{font-weight:600}
+.sw-chip small{grid-column:2;color:var(--ink-3);font-size:12px}
+.sw-chip svg{grid-row:span 2}
+.fleet .spacer{flex:1}
+.ghost{border:1px dashed var(--rule);background:none;border-radius:var(--r-m);padding:0 14px;cursor:pointer;color:var(--ink-2);white-space:nowrap}
+.tool{background:none;border:0;padding:0 10px;color:var(--ink-2);cursor:pointer;white-space:nowrap;border-radius:var(--r-s)}
+.tool:hover,.ghost:hover{color:var(--ink);background:var(--sheet-2)}
+.find{display:flex;align-items:center;gap:10px;border:1px solid var(--rule);border-radius:var(--r-m);padding:0 10px;background:var(--sheet-2);color:var(--ink-3);cursor:pointer;min-width:220px;white-space:nowrap}
+.find kbd{margin-left:auto;font:11px var(--font-code);border:1px solid var(--rule);border-radius:3px;padding:1px 5px;background:var(--sheet)}
+
+.led{width:10px;height:10px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 3px var(--ok-soft)}
+.led.warn{background:var(--warn);box-shadow:0 0 0 3px var(--warn-soft)}
+.led.crit{background:var(--crit);box-shadow:0 0 0 3px var(--crit-soft)}
+
+/* ---------- frame ---------- */
+.frame{display:grid;grid-template-columns:220px minmax(0,1fr);min-height:calc(100% - 62px)}
+.rail{border-right:1px solid var(--rule);padding:18px 10px 24px max(10px,env(safe-area-inset-left,0px));display:flex;flex-direction:column;gap:18px}
+.rail h2{font:600 12px var(--font-ui);color:var(--ink-3);margin:0 10px 4px}
+.rail button{display:flex;align-items:center;justify-content:space-between;width:100%;text-align:left;border:0;background:none;padding:7px 10px;border-radius:var(--r-s);cursor:pointer;color:var(--ink-2)}
+.rail button:hover{background:var(--sheet);color:var(--ink)}
+.rail button[aria-current="true"]{background:var(--sheet);color:var(--ink);font-weight:600;box-shadow:inset 3px 0 0 var(--cobalt)}
+.rail .count{font-size:12px;color:var(--ink-3);font-weight:400}
+.rail .count.warn{color:var(--warn)} .rail .count.crit{color:var(--crit)}
+
+main{min-width:0;padding:0 max(16px,env(safe-area-inset-right,0px)) 48px 28px}
+
+/* header: the switch's identity plate */
+.plate{display:flex;flex-wrap:wrap;align-items:flex-end;gap:16px 28px;padding:22px 0 18px}
+.plate h1{font:800 34px/1 var(--font-display);font-stretch:78%;letter-spacing:.01em;margin:0}
+.plate .who{display:flex;flex-direction:column;gap:8px;min-width:0}
+.facts{display:flex;flex-wrap:wrap;gap:4px 20px;margin:0;color:var(--ink-2);font-size:13px}
+.facts div{display:flex;gap:6px} .facts dt{color:var(--ink-3)} .facts dd{margin:0}
+.plate .right{margin-left:auto;display:flex;gap:10px;align-items:center}
+
+/* the pulse: the 30-second checks, always in view */
+.pulse{display:grid;grid-template-columns:auto repeat(6,minmax(0,1fr));align-items:stretch;background:var(--sheet);border:1px solid var(--rule);border-radius:var(--r-m);overflow:hidden}
+.pulse .clock{display:flex;align-items:center;gap:12px;padding:12px 16px;border-right:1px solid var(--rule);min-width:180px}
+.pulse .clock svg{flex:none}
+.pulse .clock b{display:block;font-weight:600}
+.pulse .clock small{color:var(--ink-3);font-size:12px}
+.reading{padding:10px 14px;border-right:1px solid var(--rule);min-width:0;cursor:pointer;background:none;border-top:0;border-bottom:0;border-left:0;text-align:left;position:relative}
+.reading:last-child{border-right:0}
+.reading:hover{background:var(--sheet-2)}
+.reading .k{font-size:12px;color:var(--ink-3);display:flex;align-items:center;gap:6px}
+.reading .v{font:700 22px/1.15 var(--font-display);font-stretch:85%;font-variant-numeric:tabular-nums;margin-top:2px;white-space:nowrap}
+.reading .v small{font:500 12px var(--font-ui);color:var(--ink-3);margin-left:3px}
+.reading .s{font-size:12px;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.reading.warn{background:var(--warn-soft)} .reading.warn .s{color:var(--warn)}
+.reading.crit{background:var(--crit-soft)} .reading.crit .s{color:var(--crit)}
+.reading .spark{display:inline-block;vertical-align:middle;margin-left:8px}
+.tick{animation:tick .9s ease-out}
+@keyframes tick{from{background:var(--cobalt-soft)}to{background:transparent}}
+@media (prefers-reduced-motion:reduce){.tick{animation:none}}
+
+.bar{display:flex;align-items:center;gap:12px;padding:10px 14px;border-radius:var(--r-m);margin-top:12px;background:var(--warn-soft);color:var(--ink)}
+.bar b{color:var(--warn)}
+.bar .acts{margin-left:auto;display:flex;gap:8px}
+
+/* section */
+.sec-head{display:flex;align-items:baseline;gap:16px;margin:30px 0 4px;flex-wrap:wrap}
+.sec-head h2{font:700 24px var(--font-display);font-stretch:85%;margin:0}
+.sec-head p{margin:0;color:var(--ink-2);max-width:68ch}
+.jump{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 4px}
+.jump a{font-size:13px;color:var(--ink-2);text-decoration:none;border:1px solid var(--rule);border-radius:99px;padding:2px 10px;background:var(--sheet)}
+.jump a:hover{color:var(--cobalt);border-color:var(--cobalt)}
+
+.grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:16px;margin-top:16px}
+.card{grid-column:span 12;background:var(--sheet);border:1px solid var(--rule);border-radius:var(--r-m);min-width:0}
+.card.half{grid-column:span 6} .card.third{grid-column:span 4} .card.two3{grid-column:span 8}
+.card>header{display:flex;align-items:center;gap:12px;padding:14px 18px 0;flex-wrap:wrap}
+.card>header h3{font:600 16px var(--font-ui);margin:0}
+.card>header .meta{color:var(--ink-3);font-size:12px}
+.card>header .acts{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+.card .body{padding:12px 18px 16px}
+.card p.lead{margin:0 0 10px;color:var(--ink-2);max-width:72ch}
+
+.btn{border:1px solid var(--rule);background:var(--sheet);border-radius:var(--r-s);padding:5px 12px;cursor:pointer;white-space:nowrap}
+.btn:hover{border-color:var(--ink-3)}
+.btn.primary{background:var(--cobalt);border-color:var(--cobalt);color:var(--sheet)}
+.btn.danger{color:var(--crit);border-color:color-mix(in srgb,var(--crit) 45%,var(--rule))}
+.btn.armed{background:var(--crit);color:var(--sheet);border-color:var(--crit)}
+.btn.small{padding:2px 9px;font-size:13px}
+.pill{display:inline-flex;align-items:center;gap:5px;font-size:12px;padding:1px 8px;border-radius:99px;background:var(--sheet-2);color:var(--ink-2);white-space:nowrap}
+.pill.ok{background:var(--ok-soft);color:var(--ok)} .pill.warn{background:var(--warn-soft);color:var(--warn)} .pill.crit{background:var(--crit-soft);color:var(--crit)}
+
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th{font-weight:500;color:var(--ink-3);text-align:left;padding:6px 10px;border-bottom:1px solid var(--rule);white-space:nowrap}
+td{padding:7px 10px;border-bottom:1px solid var(--rule);vertical-align:middle}
+tr:last-child td{border-bottom:0}
+tbody tr.pick{cursor:pointer} tbody tr.pick:hover{background:var(--sheet-2)}
+tbody tr.sel{background:var(--cobalt-soft)}
+.tablewrap{overflow-x:auto}
+
+/* faceplate: the switch drawn as it sits in the rack */
+.faceplate{background:linear-gradient(var(--sheet-2),var(--sheet));border:1px solid var(--rule);border-radius:var(--r-m);padding:16px 18px;display:flex;gap:22px;align-items:center;overflow-x:auto}
+.faceplate .model{font:700 13px var(--font-display);font-stretch:80%;color:var(--ink-3);writing-mode:vertical-rl;transform:rotate(180deg);letter-spacing:.06em}
+.ports{display:grid;grid-auto-flow:column;grid-template-rows:repeat(2,auto);gap:6px}
+.ports.group{gap:6px}
+.port{width:34px;height:30px;border-radius:3px;border:1px solid var(--rule);background:var(--sheet);position:relative;cursor:pointer;font:500 11px var(--font-code);color:var(--ink-3);display:grid;place-items:end center;padding-bottom:3px}
+.port::before{content:"";position:absolute;top:4px;left:50%;width:14px;height:8px;margin-left:-7px;border-radius:1px;background:var(--port-off)}
+.port.up::before{background:var(--ok)}
+.port.poe::after{content:"";position:absolute;top:4px;right:3px;width:5px;height:5px;border-radius:50%;background:var(--warn)}
+.port.fault::before{background:var(--crit)}
+.port.fault{border-color:var(--crit)}
+.port.uplink{box-shadow:inset 0 -3px 0 var(--cobalt)}
+.port[aria-pressed="true"]{outline:2px solid var(--cobalt);outline-offset:1px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12px;color:var(--ink-2);margin-top:10px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:12px;height:7px;border-radius:1px;background:var(--port-off);display:inline-block}
+
+/* checks list */
+.checks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 28px}
+.check{display:grid;grid-template-columns:16px minmax(0,1fr) auto;gap:10px;align-items:baseline;padding:8px 0;border-bottom:1px solid var(--rule)}
+.check .m{width:9px;height:9px;border-radius:50%;background:var(--ok);transform:translateY(-1px)}
+.check.warn .m{background:var(--warn)} .check.crit .m{background:var(--crit)}
+.check b{font-weight:500} .check .d{color:var(--ink-2);font-size:13px}
+.check .r{font-size:13px;color:var(--ink-2);text-align:right;font-variant-numeric:tabular-nums}
+.check.warn .r{color:var(--warn)} .check.crit .r{color:var(--crit)}
+.cadence{display:flex;gap:10px;align-items:baseline;margin:6px 0 2px}
+.cadence h4{margin:0;font-size:14px;font-weight:600}
+.cadence span{color:var(--ink-3);font-size:12px}
+
+.kv{display:grid;grid-template-columns:max-content 1fr;gap:6px 18px;margin:0}
+.kv dt{color:var(--ink-3)} .kv dd{margin:0}
+.field{display:grid;grid-template-columns:200px minmax(0,1fr);gap:8px 16px;align-items:center;padding:8px 0;border-bottom:1px solid var(--rule)}
+.field:last-child{border-bottom:0}
+.field label{color:var(--ink-2)}
+.field .ctl{display:flex;gap:8px;align-items:center;flex-wrap:wrap;min-width:0}
+input[type=text],select{border:1px solid var(--rule);background:var(--sheet);border-radius:var(--r-s);padding:4px 8px;min-width:0}
+.seg{display:inline-flex;border:1px solid var(--rule);border-radius:var(--r-s);overflow:hidden}
+.seg button{border:0;background:none;padding:4px 12px;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--sheet)}
+
+/* graph */
+.graph{width:100%;height:150px;display:block}
+.graph text{fill:var(--ink-3);font:11px var(--font-ui)}
+.ranges{display:flex;gap:4px}
+.ranges button{border:0;background:none;padding:2px 8px;border-radius:var(--r-s);cursor:pointer;color:var(--ink-2);font-size:13px}
+.ranges button[aria-pressed="true"]{background:var(--sheet-2);color:var(--ink);font-weight:600}
+
+/* inspector sheet */
+.sheet{position:fixed;top:0;right:0;bottom:0;width:min(460px,100%);background:var(--sheet);border-left:1px solid var(--rule);box-shadow:-12px 0 40px color-mix(in srgb,var(--ink) 14%,transparent);transform:translateX(102%);transition:transform .22s ease;z-index:20;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0px);padding-right:env(safe-area-inset-right,0px)}
+.sheet.open{transform:none}
+@media (prefers-reduced-motion:reduce){.sheet{transition:none}}
+.sheet header{padding:18px 20px 0;display:flex;gap:12px;align-items:flex-start}
+.sheet h3{margin:0;font:700 24px var(--font-display);font-stretch:85%}
+.sheet header small{display:block;color:var(--ink-2)}
+.sheet .x{margin-left:auto}
+.tabs{display:flex;gap:2px;padding:14px 20px 0;border-bottom:1px solid var(--rule);overflow-x:auto}
+.tabs button{border:0;background:none;padding:8px 10px;cursor:pointer;color:var(--ink-2);border-bottom:2px solid transparent;white-space:nowrap}
+.tabs button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--cobalt);font-weight:600}
+.sheet .scroll{overflow:auto;padding:14px 20px 20px;flex:1}
+.sheet .foot{border-top:1px solid var(--rule);padding:12px 20px calc(12px + env(safe-area-inset-bottom,0px));display:flex;gap:8px;flex-wrap:wrap}
+
+/* palette */
+.palette{position:fixed;inset:0;background:color-mix(in srgb,var(--ink) 30%,transparent);display:none;align-items:flex-start;justify-content:center;padding:12vh 16px 16px;z-index:30}
+.palette.open{display:flex}
+.palette .box{width:min(620px,100%);background:var(--sheet);border-radius:var(--r-m);border:1px solid var(--rule);overflow:hidden;box-shadow:0 20px 60px color-mix(in srgb,var(--ink) 30%,transparent)}
+.palette input{width:100%;border:0;border-bottom:1px solid var(--rule);padding:14px 16px;font-size:16px;background:var(--sheet);outline:none}
+.palette ul{list-style:none;margin:0;padding:6px;max-height:50vh;overflow:auto}
+.palette li{padding:8px 10px;border-radius:var(--r-s);cursor:pointer;display:flex;gap:10px;justify-content:space-between}
+.palette li span{color:var(--ink-3);font-size:13px}
+.palette li.on{background:var(--cobalt-soft)}
+
+/* map view */
+.map td:first-child{color:var(--ink)} .map td:last-child{color:var(--ink-2)}
+.note{border-left:3px solid var(--cobalt);background:var(--cobalt-soft);padding:10px 14px;border-radius:0 var(--r-s) var(--r-s) 0;margin:16px 0;max-width:90ch}
+
+/* topology */
+.topo{width:100%;height:420px;display:block}
+.topo text{fill:var(--ink);font:500 13px var(--font-ui)}
+.topo .sub{fill:var(--ink-3);font-size:11px}
+
+@media (max-width:1100px){
+  .pulse{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .pulse .clock{grid-column:1/-1;border-right:0;border-bottom:1px solid var(--rule)}
+  .reading:nth-child(4){border-right:0}
+  .reading:nth-child(n+2):nth-child(-n+4){border-bottom:1px solid var(--rule)}
+  .card.half,.card.third,.card.two3{grid-column:span 12}
+  .checks{grid-template-columns:1fr}
+}
+@media (max-width:760px){
+  .frame{grid-template-columns:1fr}
+  .rail{border-right:0;border-bottom:1px solid var(--rule);flex-direction:row;overflow-x:auto;padding:8px max(16px,env(safe-area-inset-left,0px));gap:4px}
+  .rail h2{display:none} .rail nav{display:flex;gap:2px} .rail button{white-space:nowrap;width:auto}
+  main{padding:0 max(16px,env(safe-area-inset-right,0px)) 40px max(16px,env(safe-area-inset-left,0px))}
+  .plate h1{font-size:28px}
+  .pulse{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .reading{border-bottom:1px solid var(--rule)}
+  .field{grid-template-columns:1fr}
+  .find{min-width:0}
+  .find .lbl,.find kbd{display:none}
+  .bar{flex-wrap:wrap}
+}
+</style>
+
+<header class="fleet" aria-label="Switches">
+  <div class="brand"><i aria-hidden="true"></i>SBS</div>
+  <button class="sw-chip" id="chip-all" data-switch="all"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="3" cy="8" r="2" fill="currentColor"/><circle cx="13" cy="3" r="2" fill="currentColor"/><circle cx="13" cy="13" r="2" fill="currentColor"/><path d="M3 8L13 3M3 8l10 5" stroke="currentColor"/></svg><b>All switches</b><small>Map of how they connect</small></button>
+  <button class="sw-chip" id="chip-253" data-switch="253" aria-current="true"><span class="led warn"></span><b>Core-Office</b><svg width="54" height="22" id="chipspark" aria-hidden="true"></svg><small>1 fault, 1 warning</small></button>
+  <button class="sw-chip" id="chip-254" data-switch="254"><span class="led"></span><b>Warehouse</b><svg width="54" height="22" id="chipspark2" aria-hidden="true"></svg><small>OK</small></button>
+  <button class="ghost" id="addSwitch">+ Add switch</button>
+  <div class="spacer"></div>
+  <button class="find" id="openFind"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M11 11l4 4" stroke="currentColor" stroke-width="1.6"/></svg><span class="lbl">Find a setting or port</span><kbd>Ctrl K</kbd></button>
+  <button class="tool" data-go="mib">MIB Explorer</button>
+  <button class="tool" data-go="updates">Updates <span class="pill ok">New</span></button>
+  <button class="tool" data-go="applog">App log</button>
+  <button class="tool" id="theme" aria-label="Switch light or dark">◐</button>
+</header>
+
+<div class="frame">
+  <aside class="rail" id="rail" aria-label="Sections"></aside>
+  <main id="main"></main>
+</div>
+
+<aside class="sheet" id="sheet" aria-label="Inspector" aria-hidden="true">
+  <header><div><h3 id="sh-title"></h3><small id="sh-sub"></small></div><button class="btn x" id="sh-close">Close</button></header>
+  <div class="tabs" role="tablist" id="sh-tabs"></div>
+  <div class="scroll" id="sh-body"></div>
+  <div class="foot" id="sh-foot"></div>
+</aside>
+
+<div class="palette" id="palette" role="dialog" aria-label="Find">
+  <div class="box"><input id="pq" placeholder="Type a setting, a port like gi1/0/3, or a VLAN" autocomplete="off"><ul id="pl"></ul></div>
+</div>
+
+<script>
+(() => {
+const $ = (s, r = document) => r.querySelector(s);
+const h = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) { if (k === 'class') e.className = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (v !== false && v != null) e.setAttribute(k, v); } for (const k of kids.flat()) if (k != null) e.append(k.nodeType ? k : document.createTextNode(k)); return e; };
+const html = (s) => { const t = document.createElement('template'); t.innerHTML = s.trim(); return t.content; };
+
+/* ---------- example data, shaped like the recorded C1300-24MGP-4X ---------- */
+const ports = [];
+for (let i = 1; i <= 24; i++) ports.push({ id: 'gi1/0/' + i, n: String(i), up: [1,2,3,7,12,24].includes(i), poe: [1,2].includes(i) ? (i===1?3.2:2.1) : 0, fault: i === 3, uplink: [1,2,24].includes(i), vlan: i === 24 ? 'Trunk 998 + 3' : (i===3?'Access 10':'Access 1'), speed: '1 Gb/s', faces: {1:'AP-Lobby',2:'AP-Floor2',24:'Warehouse',7:'Printer-02',12:'Desk 12 phone'}[i] || '' });
+for (let i = 1; i <= 4; i++) ports.push({ id: 'te1/0/' + i, n: 'X' + i, up: false, poe: 0, vlan: 'Trunk all', speed: '10 Gb/s', faces: '' });
+
+const state = { sw: '253', section: 'home', range: '24h', probeAt: Date.now(), next: 30, cpu: [], poe: [], pps: [], picked: null };
+for (let i = 0; i < 48; i++) { state.cpu.push(5 + Math.round(Math.random()*5)); state.poe.push(12 + Math.random()*2); state.pps.push(Math.round(Math.random()*3)); }
+
+const SECTIONS = [
+  { group: 'Watch', items: [
+    { key: 'home', title: 'Health', count: '2', sev: 'crit' },
+    { key: 'activity', title: 'Events and logs' },
+  ]},
+  { group: 'Configure', items: [
+    { key: 'ports', title: 'Ports' },
+    { key: 'vlans', title: 'VLANs' },
+    { key: 'voice', title: 'Voice VLAN' },
+    { key: 'stp', title: 'Spanning tree' },
+    { key: 'security', title: 'Security' },
+    { key: 'ip', title: 'IP and routing' },
+    { key: 'qos', title: 'QoS' },
+    { key: 'system', title: 'System' },
+  ]},
+  { group: 'Maintain', items: [
+    { key: 'config', title: 'Saved configuration', count: 'Unsaved', sev: 'warn' },
+    { key: 'firmware', title: 'Firmware and files' },
+    { key: 'reboot', title: 'Reboot' },
+    { key: 'diag', title: 'Diagnostics' },
+    { key: 'cli', title: 'Command line' },
+    { key: 'connection', title: 'Connection' },
+  ]},
+];
+
+/* ---------- small drawing helpers ---------- */
+function spark(svg, data, color, w, hgt) {
+  svg = typeof svg === 'string' ? $(svg) : svg; if (!svg) return;
+  const max = Math.max(...data, 1), min = Math.min(...data, 0);
+  const pts = data.map((v, i) => [i * (w - 4) / (data.length - 1) + 2, hgt - 3 - (v - min) / (max - min || 1) * (hgt - 6)]);
+  svg.setAttribute('viewBox', `0 0 ${w} ${hgt}`);
+  svg.innerHTML = `<path d="M${pts.map(p => p.join(',')).join('L')}" fill="none" stroke="${color}" stroke-width="1.5"/><circle cx="${pts.at(-1)[0]}" cy="${pts.at(-1)[1]}" r="2.2" fill="${color}"/>`;
+}
+function ring(sec) {
+  const r = 15, c = 2 * Math.PI * r, f = sec / 30;
+  return `<svg width="38" height="38" viewBox="0 0 38 38" aria-hidden="true"><circle cx="19" cy="19" r="${r}" fill="none" stroke="var(--rule)" stroke-width="3"/><circle cx="19" cy="19" r="${r}" fill="none" stroke="var(--cobalt)" stroke-width="3" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - f)}" transform="rotate(-90 19 19)"/><text x="19" y="23" text-anchor="middle" style="font:600 11px var(--font-ui);fill:var(--ink)">${sec}</text></svg>`;
+}
+function armed(btn, label, after) {
+  btn.addEventListener('click', () => {
+    if (btn.classList.contains('armed')) { btn.classList.remove('armed'); btn.textContent = after || 'Done'; return; }
+    const was = btn.textContent; btn.classList.add('armed'); btn.textContent = label;
+    setTimeout(() => { if (btn.classList.contains('armed')) { btn.classList.remove('armed'); btn.textContent = was; } }, 4000);
+  });
+  return btn;
+}
+const card = (title, opts = {}, ...body) => h('section', { class: 'card ' + (opts.size || ''), id: opts.id || null },
+  h('header', {}, h('h3', {}, title), opts.meta ? h('span', { class: 'meta' }, opts.meta) : null, opts.acts ? h('div', { class: 'acts' }, ...opts.acts) : null),
+  h('div', { class: 'body' }, opts.lead ? h('p', { class: 'lead' }, opts.lead) : null, ...body));
+const btn = (t, cls = '', on) => h('button', { class: 'btn ' + cls, onclick: on }, t);
+const pill = (t, sev = '') => h('span', { class: 'pill ' + sev }, t);
+const table = (heads, rows, onRow) => h('div', { class: 'tablewrap' }, h('table', {}, h('thead', {}, h('tr', {}, heads.map(x => h('th', {}, x)))),
+  h('tbody', {}, rows.map((r, i) => h('tr', { class: onRow ? 'pick' : '', onclick: onRow ? () => onRow(i) : null }, r.map(c => h('td', {}, c)))))));
+const field = (label, ...ctl) => h('div', { class: 'field' }, h('label', {}, label), h('div', { class: 'ctl' }, ...ctl));
+const seg = (opts, on) => { const s = h('div', { class: 'seg' }); opts.forEach(o => { const b = h('button', { 'aria-pressed': String(o === on) }, o); b.onclick = () => { s.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', 'false')); b.setAttribute('aria-pressed', 'true'); }; s.append(b); }); return s; };
+const sel = (opts, v) => h('select', {}, opts.map(o => h('option', o === v ? { selected: '' } : {}, o)));
+const inp = (v, w) => h('input', { type: 'text', value: v, style: w ? `width:${w}` : null });
+
+/* ---------- rail ---------- */
+function paintRail() {
+  const rail = $('#rail'); rail.innerHTML = '';
+  if (state.sw === 'all' || ['mib','updates','applog','map'].includes(state.section)) {
+    rail.append(h('div', {}, h('h2', {}, 'App'), h('nav', {}, ...[['map','Where everything lives'],['topo','All switches'],['mib','MIB Explorer'],['updates','Updates'],['applog','App log']].map(([k,t]) =>
+      h('button', { 'aria-current': String(state.section === k || (k==='topo' && state.sw==='all' && state.section==='topo')), onclick: () => go(k) }, t)))));
+    return;
+  }
+  for (const g of SECTIONS) {
+    rail.append(h('div', {}, h('h2', {}, g.group), h('nav', {}, ...g.items.map(it =>
+      h('button', { 'aria-current': String(state.section === it.key), onclick: () => go(it.key) }, it.title, it.count ? h('span', { class: 'count ' + (it.sev || '') }, it.count) : null)))));
+  }
+  rail.append(h('div', {}, h('nav', {}, h('button', { onclick: () => go('map') }, 'Where everything lives'))));
+}
+
+/* ---------- the switch plate + pulse ---------- */
+function plate() {
+  const wrap = h('div');
+  wrap.append(html(`<div class="plate"><div class="who"><h1>Core-Office</h1>
+    <dl class="facts"><div><dt>Model</dt><dd>C1300-24MGP-4X</dd></div><div><dt>Address</dt><dd class="code">10.0.0.253</dd></div><div><dt>Firmware</dt><dd>4.1.9.92</dd></div><div><dt>Up for</dt><dd id="uptime">27 days 16 h</dd></div><div><dt>Location</dt><dd>Server room, rack 2</dd></div></dl></div>
+    <div class="right"><button class="btn" id="editId">Edit name and location</button><button class="btn" id="refresh">Read everything now</button></div></div>`));
+  const p = h('div', { class: 'pulse', id: 'pulse', role: 'group', 'aria-label': 'Checks every 30 seconds' });
+  wrap.append(p);
+  if (state.section !== 'config') wrap.append(unsavedBar());
+  setTimeout(paintPulse);
+  return wrap;
+}
+function unsavedBar() {
+  const b = html(`<div class="bar" role="status"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M9 2l8 14H1z" fill="none" stroke="var(--warn)" stroke-width="1.6"/><path d="M9 7v4M9 13v1" stroke="var(--warn)" stroke-width="1.6"/></svg><span><b>Unsaved changes.</b> They are running now but will be lost if the switch restarts.</span><div class="acts"><button class="btn" data-go="config">Review changes</button><button class="btn primary" id="saveTop">Save to startup</button></div></div>`);
+  armed(b.querySelector('#saveTop'), 'Tap again to overwrite startup', 'Saved');
+  b.querySelector('[data-go]').onclick = () => go('config');
+  return b;
+}
+function paintPulse() {
+  const p = $('#pulse'); if (!p) return;
+  const cpu = state.cpu.at(-1), poe = state.poe.at(-1), pps = state.pps.at(-1);
+  const ago = Math.max(0, 30 - state.next);
+  p.innerHTML = `
+  <div class="clock">${ring(state.next)}<div><b>Checked ${ago}s ago</b><small>Every 30 seconds. Full read every 5 min, last at 22:55</small></div></div>
+  <button class="reading" data-check="reach"><div class="k"><span class="led" style="width:7px;height:7px;box-shadow:none"></span>Answering</div><div class="v">38<small>ms</small></div><div class="s">Responds to SNMP</div></button>
+  <button class="reading" data-check="cpu"><div class="k">CPU</div><div class="v">${cpu}<small>%</small><svg class="spark" id="sp-cpu" width="60" height="22"></svg></div><div class="s">1 min average</div></button>
+  <button class="reading crit" data-check="poe"><div class="k">PoE power</div><div class="v">${poe.toFixed(0)}<small>W</small><svg class="spark" id="sp-poe" width="60" height="22"></svg></div><div class="s">of 375 W, fault on port 3</div></button>
+  <button class="reading" data-check="pps"><div class="k">CPU input rate</div><div class="v">${pps}<small>pps</small><svg class="spark" id="sp-pps" width="60" height="22"></svg></div><div class="s">Packets to the CPU</div></button>
+  <button class="reading warn" data-check="saved"><div class="k">Configuration</div><div class="v">Unsaved</div><div class="s">Running differs from startup</div></button>
+  <button class="reading" data-check="uptime"><div class="k">Restarts</div><div class="v">None</div><div class="s">Up 27 d 16 h</div></button>`;
+  spark('#sp-cpu', state.cpu.slice(-20), 'var(--cobalt)', 60, 22);
+  spark('#sp-poe', state.poe.slice(-20), 'var(--crit)', 60, 22);
+  spark('#sp-pps', state.pps.slice(-20), 'var(--cobalt)', 60, 22);
+  p.querySelectorAll('[data-check]').forEach(b => b.onclick = () => openCheck(b.dataset.check));
+}
+
+/* ---------- sections ---------- */
+const VIEWS = {};
+const head = (title, text, jumps) => {
+  const d = h('div'); d.append(h('div', { class: 'sec-head' }, h('h2', {}, title), text ? h('p', {}, text) : null));
+  if (jumps) d.append(h('nav', { class: 'jump', 'aria-label': 'On this page' }, jumps.map(([id, t]) => h('a', { href: '#' + id, onclick: (e) => { e.preventDefault(); document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }, t))));
+  return d;
+};
+
+function faceplate() {
+  const f = h('div', { class: 'faceplate' }, h('div', { class: 'model' }, 'C1300-24MGP-4X'));
+  const mk = (list) => { const g = h('div', { class: 'ports' }); list.forEach(pt => { const b = h('button', { class: 'port' + (pt.up ? ' up' : '') + (pt.poe ? ' poe' : '') + (pt.fault ? ' fault' : '') + (pt.uplink && pt.id !== 'gi1/0/1' && pt.id !== 'gi1/0/2' ? ' uplink' : ''), 'aria-label': pt.id, title: pt.id, onclick: () => openPort(pt) }, pt.n); g.append(b); }); return g; };
+  const odd = ports.slice(0, 24); const ordered = []; for (let i = 0; i < 24; i += 2) { ordered.push(odd[i], odd[i + 1]); }
+  f.append(mk(ordered.slice(0, 12)), mk(ordered.slice(12, 24)), mk(ports.slice(24)));
+  return h('div', {}, f, html(`<div class="legend"><span><i style="background:var(--ok)"></i>Link up</span><span><i></i>No link</span><span><i style="background:var(--warn);width:6px;height:6px;border-radius:50%"></i>Powering a device</span><span><i style="background:var(--crit)"></i>Fault</span><span><i style="background:var(--cobalt);height:3px"></i>Faces another switch</span><span style="margin-left:auto;color:var(--ink-3)">6 of 28 ports up. Pick a port for everything about it.</span></div>`));
+}
+
+VIEWS.home = () => {
+  const d = h('div');
+  d.append(head('Health', 'What the switch reports right now. The strip above repeats the six quick checks on every page.'));
+  const g = h('div', { class: 'grid' });
+  g.append(card('Front panel', { id: 'fp' }, faceplate()));
+  const checks = html(`<div>
+    <div class="cadence"><h4>Every 30 seconds</h4><span>One small SNMP read. Also decides whether the switch is answering and whether it restarted.</span></div>
+    <div class="checks">
+      <div class="check"><span class="m"></span><div><b>Answering</b><div class="d">Responds to SNMP</div></div><span class="r">38 ms</span></div>
+      <div class="check"><span class="m"></span><div><b>Restart</b><div class="d">Up-time keeps counting up</div></div><span class="r">27 d 16 h</span></div>
+      <div class="check"><span class="m"></span><div><b>CPU</b><div class="d">1-minute average</div></div><span class="r">7%</span></div>
+      <div class="check"><span class="m"></span><div><b>PoE power</b><div class="d">Power drawn by devices</div></div><span class="r">13 W of 375 W</span></div>
+      <div class="check"><span class="m"></span><div><b>CPU input rate</b><div class="d">Packets sent to the CPU</div></div><span class="r">1 pps</span></div>
+      <div class="check warn"><span class="m"></span><div><b>Configuration saved</b><div class="d">Running matches startup</div></div><span class="r">Unsaved</span></div>
+    </div>
+    <div class="cadence" style="margin-top:18px"><h4>Every 5 minutes</h4><span>The full read. Change how often on the Connection page.</span></div>
+    <div class="checks">
+      <div class="check"><span class="m"></span><div><b>Status light</b><div class="d">Front-panel LED not amber</div></div><span class="r">Green</span></div>
+      <div class="check crit"><span class="m"></span><div><b>PoE port faults</b><div class="d">A powered device the switch cut off</div></div><span class="r">Port 3: short</span></div>
+      <div class="check"><span class="m"></span><div><b>PoE budget</b><div class="d">Each power source under 90%</div></div><span class="r">4%</span></div>
+      <div class="check"><span class="m"></span><div><b>CPU, 5 minutes</b><div class="d">Under 80%</div></div><span class="r">6%</span></div>
+      <div class="check"><span class="m"></span><div><b>Temperature</b><div class="d">Every sensor under its limit</div></div><span class="r">51 °C</span></div>
+      <div class="check"><span class="m"></span><div><b>Power supplies</b><div class="d">Each one normal</div></div><span class="r">1 of 1 normal</span></div>
+      <div class="check"><span class="m"></span><div><b>Fans</b><div class="d">Each one normal</div></div><span class="r">2 of 2 normal</span></div>
+      <div class="check"><span class="m"></span><div><b>Flash free</b><div class="d">More than 10% left</div></div><span class="r">54%</span></div>
+      <div class="check"><span class="m"></span><div><b>Spanning tree</b><div class="d">No churn, nothing stuck or inconsistent</div></div><span class="r">Stable 3 days</span></div>
+      <div class="check"><span class="m"></span><div><b>802.1X lockouts</b><div class="d">No client locked out</div></div><span class="r">None</span></div>
+      <div class="check"><span class="m"></span><div><b>Port errors</b><div class="d">Error counters not growing</div></div><span class="r">None growing</span></div>
+      <div class="check warn"><span class="m"></span><div><b>Clock</b><div class="d">Time synchronized</div></div><span class="r">SNTP not synced yet</span></div>
+    </div></div>`);
+  g.append(card('Checks', { size: 'two3', id: 'checks', meta: '2 need a look', acts: [btn('Read everything now')] }, checks));
+  const gr = h('div');
+  const ranges = h('div', { class: 'ranges' }, ['1h', '6h', '24h', '7d', 'All'].map(r => h('button', { 'aria-pressed': String(r === state.range), onclick: (e) => { state.range = r; e.target.parentNode.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === e.target))); } }, r)));
+  gr.append(graphBlock('CPU', '%', state.cpu, 'var(--cobalt)'), graphBlock('PoE power', 'W', state.poe, 'var(--warn)'), graphBlock('CPU input rate', 'pps', state.pps, 'var(--ink-2)'));
+  g.append(card('Over time', { size: 'third', id: 'graphs', acts: [ranges, btn('Save CSV', 'small')] }, gr));
+  g.append(card('Hardware', { size: 'half', id: 'hw' }, table(['Part', 'State', 'Reading'], [
+    ['Power supply 1', pill('Normal', 'ok'), '375 W PoE budget'], ['Fan 1', pill('Normal', 'ok'), '5,200 rpm'], ['Fan 2', pill('Normal', 'ok'), '5,150 rpm'],
+    ['Board sensor', pill('Normal', 'ok'), '51 °C'], ['Stack unit 1', pill('Active', 'ok'), 'Serial FOC2412X0AB']])));
+  g.append(card('Readings you added', { size: 'half', id: 'watch', lead: 'Any SNMP value you want to keep an eye on, read with the full collection.', acts: [btn('+ Add a reading', 'small'), btn('Arrange this page', 'small')] },
+    table(['Reading', 'Value', ''], [['ifInErrors gi1/0/24', '0', btn('Remove', 'small')], ['rlCpuUtilDuringLastSecond', '9', btn('Remove', 'small')]])));
+  g.append(card('Recent events', { id: 'events', acts: [btn('All events', 'small', () => go('activity'))] }, table(['Time', 'Severity', 'Message'], [
+    ['22:51', pill('Warning', 'warn'), 'gi1/0/3 PoE: port is off, short condition'], ['22:40', pill('Info'), 'Configuration changed by admin over SSH'], ['21:02', pill('Info'), 'gi1/0/12 link up, 1 Gb/s']])));
+  d.append(g); return d;
+};
+function graphBlock(name, unit, data, color) {
+  const w = 300, hh = 110, max = Math.max(...data) * 1.15 || 1;
+  const pts = data.map((v, i) => [i * w / (data.length - 1), hh - 18 - v / max * (hh - 30)]);
+  const s = `<div style="margin-bottom:10px"><div style="display:flex;justify-content:space-between;font-size:13px"><b style="font-weight:600">${name}</b><span class="num" style="color:var(--ink-2)">${Math.round(data.at(-1)*10)/10} ${unit} now, peak ${Math.round(Math.max(...data))}</span></div>
+  <svg class="graph" viewBox="0 0 ${w} ${hh}" preserveAspectRatio="none" style="height:90px" role="img" aria-label="${name} over the last 24 hours">
+   <line x1="0" x2="${w}" y1="${hh-18}" y2="${hh-18}" stroke="var(--rule)"/><line x1="0" x2="${w}" y1="${(hh-18)/2}" y2="${(hh-18)/2}" stroke="var(--rule)" stroke-dasharray="2 3"/>
+   <path d="M0,${hh-18}L${pts.map(p=>p.join(',')).join('L')}L${w},${hh-18}Z" fill="${color}" opacity=".12"/>
+   <path d="M${pts.map(p=>p.join(',')).join('L')}" fill="none" stroke="${color}" stroke-width="1.6" vector-effect="non-scaling-stroke"/>
+   <text x="0" y="${hh-3}">24 h ago</text><text x="${w}" y="${hh-3}" text-anchor="end">now</text></svg></div>`;
+  return html(s);
+}
+
+VIEWS.activity = () => h('div', {}, head('Events and logs', 'Everything the switch told this app: its own event log, syslog it sent, and SNMP traps.', [['ev', 'Events'], ['syslogsrv', 'Where the switch sends syslog']]),
+  h('div', { class: 'grid' },
+    card('Events', { id: 'ev', acts: [seg(['All', 'Syslog', 'Traps', 'Switch log'], 'All'), btn('Save CSV', 'small')] }, table(['Time', 'From', 'Severity', 'Message'], [
+      ['22:51:04', 'Syslog', pill('Warning', 'warn'), '%POE-W-PSE_FAULT: gi1/0/3 port is off, short condition'],
+      ['22:40:12', 'Syslog', pill('Info'), '%CLI-I-CONFIGCHANGE: configured from SSH by admin'],
+      ['21:02:55', 'Trap', pill('Info'), 'linkUp gi1/0/12'], ['20:58:30', 'Switch log', pill('Notice'), '%AAA-N-CONNECT: New http connection for user admin']])),
+    card('Where the switch sends syslog', { id: 'syslogsrv', lead: 'This app listens for syslog and traps. Add it as a destination so events arrive here as they happen.', acts: [btn('+ Add destination', 'small')] },
+      table(['Server', 'Port', 'Lowest severity', ''], [[h('span', { class: 'code' }, '10.0.0.20 (this app)'), '514', 'Informational', btn('Remove', 'small')]]))));
+
+VIEWS.ports = () => {
+  const d = h('div'); d.append(head('Ports', 'Every port in one table. Tick several to change them together, or pick one for all of its settings.', [['allports', 'Every port'], ['neighbors', 'What is plugged in'], ['lag', 'Port channels'], ['defaults', 'Switch-wide port defaults'], ['errd', 'Error recovery']]));
+  const rows = ports.map(p => [h('input', { type: 'checkbox', 'aria-label': 'Select ' + p.id, onclick: (e) => e.stopPropagation() }), h('span', { class: 'code' }, p.id), p.fault ? pill('Fault', 'crit') : p.up ? pill('Up', 'ok') : pill('Down'), p.up ? p.speed : '', p.vlan, p.poe ? pill(p.poe + ' W', 'ok') : (p.fault ? pill('Off', 'crit') : '—'), p.faces || '']);
+  const g = h('div', { class: 'grid' });
+  g.append(card('Every port', { id: 'allports', acts: [sel(['Problems and active ports', 'All ports', 'Down ports', 'PoE ports', 'Trunks']), btn('Change selected', 'small'), btn('Shut down selected', 'small danger'), btn('Restart power on selected', 'small')] },
+    table(['', 'Port', 'Link', 'Speed', 'VLAN', 'Power', 'Plugged in'], rows, (i) => openPort(ports[i]))));
+  g.append(card('What is plugged in', { id: 'neighbors', size: 'half', acts: [seg(['CDP and LLDP', 'MAC addresses'], 'CDP and LLDP')] }, table(['Port', 'Device', 'Their port', 'Address'], [
+    [h('span', { class: 'code' }, 'gi1/0/1'), 'AP-Lobby', 'Gi0', '10.0.10.31'], [h('span', { class: 'code' }, 'gi1/0/2'), 'AP-Floor2', 'Gi0', '10.0.10.32'], [h('span', { class: 'code' }, 'tw1/0/24'), 'Warehouse (switch)', 'te1/0/1', '10.0.0.254']])));
+  g.append(card('Port channels', { id: 'lag', size: 'half', acts: [btn('+ New port channel', 'small')] }, table(['Channel', 'Members', 'Mode', 'State'], [['Po1', 'te1/0/1, te1/0/2', 'LACP', pill('Down')]], () => openSimple('Po1', 'Port channel', ['Members', 'Mode', 'Load balance']))));
+  g.append(card('Switch-wide port defaults', { id: 'defaults', size: 'half' }, field('Jumbo frames', seg(['On', 'Off'], 'Off')), field('Green Ethernet', seg(['On', 'Off'], 'On')), field('Storm control unit', sel(['Kbits/sec', 'Percent'], 'Kbits/sec'))));
+  g.append(card('Error recovery', { id: 'errd', size: 'half', lead: 'Ports the switch turned off on its own come back after this long.' }, field('Recover after', inp('300', '80px'), 'seconds'), field('Recover from', h('span', {}, 'BPDU guard, loopback, port security, storm control'))));
+  d.append(g); return d;
+};
+
+VIEWS.vlans = () => h('div', {}, head('VLANs', 'The VLANs on the switch and which ports carry them.', [['vl', 'VLANs'], ['mc', 'Multicast snooping']]),
+  h('div', { class: 'grid' },
+    card('VLANs', { id: 'vl', acts: [btn('+ Add VLAN', 'small primary')] }, table(['VLAN', 'Name', 'Untagged ports', 'Tagged ports', 'Address'], [
+      ['1', 'default', '19 ports', 'tw1/0/24', h('span', { class: 'code' }, '10.0.0.253/24')], ['10', 'Phones', 'gi1/0/3', 'tw1/0/24', '—'], ['998', 'Mgmt', '—', 'tw1/0/24', '—']], (i) => openSimple(['VLAN 1','VLAN 10','VLAN 998'][i], 'VLAN', ['Name', 'Ports', 'Delete']))),
+    card('Multicast snooping', { id: 'mc' }, field('IGMP snooping', seg(['On', 'Off'], 'On')), field('MLD snooping', seg(['On', 'Off'], 'Off')), field('Unknown multicast', sel(['Flood', 'Forward to router ports', 'Drop'], 'Flood')))));
+
+VIEWS.voice = () => h('div', {}, head('Voice VLAN', 'Puts phones on their own VLAN. Turned on for a port from that port\'s Switchport tab.'),
+  h('div', { class: 'grid' },
+    card('Voice VLAN', {}, field('Mode', seg(['Off', 'Phone vendor list (OUI)', 'Auto (Smartport)'], 'Phone vendor list (OUI)')), field('Voice VLAN', sel(['10 Phones', '1 default'], '10 Phones')), field('Priority (CoS)', sel(['6', '5', '7'], '6')), field('Aging', inp('1440', '80px'), 'minutes')),
+    card('Phone vendors', { size: 'half', acts: [btn('+ Add vendor', 'small')] }, table(['Prefix', 'Vendor', ''], [[h('span', { class: 'code' }, '00:E0:BB'), '3Com', btn('Remove', 'small')], [h('span', { class: 'code' }, '00:03:6B'), 'Cisco', btn('Remove', 'small')]])),
+    card('Phones seen', { size: 'half' }, table(['Port', 'MAC address', 'Found by'], [[h('span', { class: 'code' }, 'gi1/0/12'), h('span', { class: 'code' }, '00:03:6b:aa:12:01'), 'CDP']]))));
+
+VIEWS.stp = () => h('div', {}, head('Spanning tree', 'How the switch avoids loops, and what the tree looks like right now.', [['stpst', 'Right now'], ['stpset', 'Settings']]),
+  h('div', { class: 'grid' },
+    card('Right now', { id: 'stpst', meta: 'Stable for 3 days' }, h('dl', { class: 'kv' }, h('dt', {}, 'Root bridge'), h('dd', {}, 'Warehouse, priority 4096, via tw1/0/24'), h('dt', {}, 'Topology changes'), h('dd', {}, '14 since boot, last 3 days ago')),
+      table(['Port', 'Role', 'State', 'Cost'], [[h('span', { class: 'code' }, 'tw1/0/24'), 'Root', pill('Forwarding', 'ok'), '20000'], [h('span', { class: 'code' }, 'gi1/0/1'), 'Designated', pill('Forwarding', 'ok'), '20000']])),
+    card('Settings', { id: 'stpset' }, field('Spanning tree', seg(['On', 'Off'], 'On')), field('Mode', sel(['RSTP', 'STP', 'MSTP', 'PVST'], 'RSTP')), field('Bridge priority', sel(['32768', '4096', '8192', '16384', '61440'], '32768')), field('BPDU handling when off', sel(['Flood', 'Filter'], 'Flood')))));
+
+VIEWS.security = () => h('div', {}, head('Security', 'Who may connect and what traffic is allowed, for the whole switch. A port\'s own 802.1X mode is on that port.', [['who', 'Who is signed in'], ['dot1x', '802.1X'], ['servers', 'Sign-in servers'], ['dhcp', 'DHCP snooping and ARP inspection'], ['acl', 'Access lists']]),
+  h('div', { class: 'grid' },
+    card('Who is signed in', { id: 'who' }, table(['Who', 'How', 'From', 'Since'], [['admin', 'SSH', h('span', { class: 'code' }, '10.0.0.20'), '22:31'], ['admin', 'This app (SNMP)', h('span', { class: 'code' }, '10.0.0.20'), 'always'], ['00:1a:2b:3c:4d:5e', '802.1X on gi1/0/7', 'Printer-02', '08:02']])),
+    card('802.1X', { id: 'dot1x', size: 'half' }, field('Port-based sign-in', armed(btn('Turn on 802.1X', 'danger'), 'Tap again: ports start asking')), field('Guest VLAN', sel(['None', '10 Phones'], 'None'))),
+    card('Sign-in servers', { id: 'servers', size: 'half', acts: [btn('+ RADIUS', 'small'), btn('+ TACACS+', 'small')] }, table(['Server', 'Type', 'Answers'], [[h('span', { class: 'code' }, '10.0.0.5'), 'RADIUS', '1,204 accepted']])),
+    card('DHCP snooping and ARP inspection', { id: 'dhcp', size: 'half' }, field('DHCP snooping', seg(['On', 'Off'], 'Off')), field('ARP inspection', seg(['On', 'Off'], 'Off')), field('IP source guard', seg(['On', 'Off'], 'Off'))),
+    card('Access lists', { id: 'acl', size: 'half', acts: [btn('+ New list', 'small')] }, table(['List', 'Type', 'Rules', 'Bound to'], [['Guest-block', 'IPv4', '4', 'VLAN 998']], () => openSimple('Guest-block', 'Access list', ['Rules', 'Where it applies'])))));
+
+VIEWS.ip = () => h('div', {}, head('IP and routing', 'The switch\'s own addresses, routes and name servers.', [['v4', 'IPv4'], ['v6', 'IPv6'], ['routes', 'Routes'], ['dns', 'DNS']]),
+  h('div', { class: 'grid' },
+    card('IPv4', { id: 'v4', size: 'half', acts: [btn('+ Address', 'small')] }, table(['Interface', 'Address', 'Source'], [['VLAN 1', h('span', { class: 'code' }, '10.0.0.253/24'), 'Static']])),
+    card('IPv6', { id: 'v6', size: 'half', acts: [btn('+ Address', 'small')] }, table(['Interface', 'Address', 'Source'], [['VLAN 1', h('span', { class: 'code' }, 'fe80::1:253/64'), 'Link-local']])),
+    card('Routes', { id: 'routes', size: 'half', acts: [btn('+ Static route', 'small')] }, table(['Destination', 'Next hop', 'Kind'], [[h('span', { class: 'code' }, '0.0.0.0/0'), h('span', { class: 'code' }, '10.0.0.1'), 'Static']])),
+    card('DNS', { id: 'dns', size: 'half', acts: [btn('+ Name server', 'small'), btn('+ Domain', 'small'), btn('+ Host', 'small')] }, field('DNS client', seg(['On', 'Off'], 'On')), field('Name servers', h('span', { class: 'code' }, '10.0.0.1')))));
+
+VIEWS.qos = () => h('div', {}, head('QoS', 'How the switch queues traffic. A port\'s trust and default priority are on that port.'),
+  h('div', { class: 'grid' }, card('Mode', { size: 'half' }, field('QoS', seg(['Off', 'Basic', 'Advanced'], 'Basic')), field('Trust', sel(['CoS', 'DSCP', 'CoS and DSCP'], 'DSCP'))),
+    card('Queue maps', { size: 'half' }, table(['CoS', '0', '1', '2', '3', '4', '5', '6', '7'], [['Queue', '2', '1', '3', '4', '5', '6', '7', '8']]))));
+
+VIEWS.system = () => h('div', {}, head('System', 'The switch\'s name, clock, users and how it may be managed.', [['ident', 'Name and location'], ['time', 'Time'], ['users', 'Users'], ['access', 'Management access'], ['snmp', 'SNMP']]),
+  h('div', { class: 'grid' },
+    card('Name and location', { id: 'ident', size: 'half' }, field('Name', inp('Core-Office')), field('Location', inp('Server room, rack 2')), field('Contact', inp('it@example.org'))),
+    card('Time', { id: 'time', size: 'half' }, field('SNTP', seg(['On', 'Off'], 'On')), field('SNTP server', h('span', { class: 'code' }, 'pool.ntp.org'), pill('Not synced yet', 'warn')), field('Time zone', sel(['UTC-5 Eastern', 'UTC'], 'UTC-5 Eastern'))),
+    card('Users', { id: 'users', size: 'half', acts: [btn('+ User', 'small')] }, table(['User', 'Level', ''], [['admin', '15: admin', btn('Change password', 'small')], ['monitor', '1: read-only', btn('Remove', 'small')]])),
+    card('Management access', { id: 'access', size: 'half' }, field('SSH', seg(['On', 'Off'], 'On')), field('Telnet', seg(['On', 'Off'], 'Off')), field('Web (HTTPS)', seg(['On', 'Off'], 'On'))),
+    card('SNMP', { id: 'snmp', acts: [btn('+ Community', 'small'), btn('+ v3 user', 'small'), btn('+ Trap receiver', 'small')] }, table(['Who', 'Kind', 'Access'], [['public', 'Community v2c', 'Read only'], ['sbs-app', 'v3 user, auth and privacy', 'Read and write'], [h('span', { class: 'code' }, '10.0.0.20'), 'Trap receiver', 'v2c']]))));
+
+VIEWS.config = () => h('div', {}, head('Saved configuration', 'What runs now, what loads at the next restart, and every version this app has kept.', [['diff', 'Unsaved changes'], ['hist', 'Versions'], ['dl', 'Download and tech-support']]),
+  h('div', { class: 'grid' },
+    card('Unsaved changes', { id: 'diff', meta: 'Running differs from startup in 3 lines', acts: [armed(btn('Save to startup', 'primary'), 'Tap again to overwrite startup', 'Saved')] }, html(`<pre class="code" style="margin:0;padding:12px;background:var(--sheet-2);border-radius:var(--r-s);overflow:auto;font-size:12.5px;line-height:1.6"><span style="color:var(--ink-3)">  interface GigabitEthernet1/0/3</span>
+<span style="color:var(--crit)">-  switchport access vlan 1</span>
+<span style="color:var(--ok)">+  switchport access vlan 10</span>
+<span style="color:var(--ok)">+  description "Desk 3"</span></pre>`)),
+    card('Versions', { id: 'hist', size: 'half' }, table(['Saved', 'Kind', ''], [['Today 22:40', 'Running', btn('Compare', 'small')], ['Yesterday 09:12', 'Startup', btn('Compare', 'small')], ['Nov 21', 'Startup', btn('Compare', 'small')]])),
+    card('Download and tech-support', { id: 'dl', size: 'half' }, h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' }, btn('Download running config'), btn('Download startup config'), btn('Open show tech-support')))));
+
+VIEWS.firmware = () => h('div', {}, head('Firmware and files', 'The software the switch runs and the files on its flash.', [['fw', 'Firmware'], ['flash', 'Files on flash']]),
+  h('div', { class: 'grid' },
+    card('Firmware', { id: 'fw', size: 'half' }, h('dl', { class: 'kv' }, h('dt', {}, 'Active'), h('dd', {}, '4.1.9.92'), h('dt', {}, 'Other image'), h('dd', {}, '4.1.7.17'), h('dt', {}, 'Next boot'), h('dd', {}, 'Active image')), h('div', { style: 'display:flex;gap:8px;margin-top:12px;flex-wrap:wrap' }, btn('Upload new firmware'), btn('Boot the other image next'))),
+    card('Files on flash', { id: 'flash', size: 'half' }, table(['File', 'Size', ''], [['startup-config', '18 KB', btn('Delete', 'small danger')], ['capture-1129.pcap', '2.1 MB', btn('Download', 'small')]]))));
+
+VIEWS.reboot = () => h('div', {}, head('Reboot', 'Restart the switch now or at a set time. Unsaved changes are lost.'),
+  h('div', { class: 'grid' }, card('Reboot', { size: 'half' },
+    h('div', { class: 'bar' }, h('span', {}, h('b', {}, 'Unsaved changes. '), 'Save first or they are lost.')),
+    field('When', seg(['Now', 'In 5 minutes', 'At a time'], 'Now')),
+    field('', armed(btn('Reboot switch', 'danger'), 'Tap again to reboot Core-Office', 'Rebooting…'), btn('Cancel a scheduled reboot')))));
+
+VIEWS.diag = () => h('div', {}, head('Diagnostics', 'Tools for finding a problem: copy a port\'s traffic, capture packets, or ping from the switch.', [['mir', 'Port mirroring'], ['cap', 'Packet capture'], ['ping', 'Ping']]),
+  h('div', { class: 'grid' },
+    card('Port mirroring', { id: 'mir', size: 'half', acts: [btn('+ Mirror', 'small')] }, table(['Copy from', 'To', 'Direction'], [[h('span', { class: 'code' }, 'gi1/0/7'), h('span', { class: 'code' }, 'gi1/0/20'), 'Both']])),
+    card('Packet capture', { id: 'cap', size: 'half' }, field('Capture on', sel(['gi1/0/3', 'gi1/0/7', 'CPU'], 'gi1/0/3')), field('Stop after', inp('1000', '80px'), 'packets'), field('', btn('Start capture', 'primary'), btn('Save capture'))),
+    card('Ping', { id: 'ping', size: 'half' }, field('Address', inp('10.0.0.1')), field('', btn('Ping')))));
+
+VIEWS.cli = () => h('div', {}, head('Command line', 'A terminal on the switch, over SSH or the console cable.'),
+  h('div', { class: 'grid' }, card('Terminal', { acts: [seg(['SSH', 'Console'], 'SSH'), btn('Disconnect', 'small')] }, html(`<pre class="code" style="margin:0;background:var(--ink);color:var(--chassis);padding:14px;border-radius:var(--r-s);min-height:220px;overflow:auto">Core-Office#show interfaces status gi1/0/3
+Port      Type         Duplex  Speed Neg      ctrl State
+gi1/0/3   1G-Copper    Full    1000  Enabled  Off  Up
+Core-Office#<span style="background:var(--chassis)"> </span></pre>`))));
+
+VIEWS.connection = () => h('div', {}, head('Connection', 'How this app signs in to Core-Office and how often it reads it.'),
+  h('div', { class: 'grid' },
+    card('SNMP', { size: 'half' }, field('Address', inp('10.0.0.253')), field('Version', seg(['v2c', 'v3'], 'v3')), field('User', inp('sbs-app')), field('', btn('Save and read now', 'primary'))),
+    card('SSH and console', { size: 'half' }, field('SSH user', inp('admin')), field('Console port', sel(['COM3', 'COM4'], 'COM3')), field('', btn('Open console'))),
+    card('Reading', { size: 'half' }, field('Quick checks', h('span', {}, 'Every 30 seconds')), field('Full read', inp('5', '60px'), 'minutes'), field('Product line', sel(['Detect automatically', 'Catalyst 1300', 'Catalyst 1200', 'CBS350'], 'Detect automatically'))),
+    card('Forget this switch', { size: 'half', lead: 'Removes it from this app with its sign-in details and history. The switch is not changed.' }, armed(btn('Forget Core-Office', 'danger'), 'Tap again to forget', 'Forgotten'))));
+
+VIEWS.topo = () => h('div', {}, h('div', { class: 'sec-head' }, h('h2', {}, 'All switches'), h('p', {}, 'How your switches connect, from what each one sees on its ports.')),
+  h('div', { class: 'grid' }, card('Map', { acts: [btn('Arrange automatically', 'small')] }, html(`<svg class="topo" viewBox="0 0 800 420" role="img" aria-label="Map of two switches">
+   <line x1="260" y1="160" x2="560" y2="160" stroke="var(--ink-3)" stroke-width="2"/><text x="410" y="150" text-anchor="middle" class="sub">tw1/0/24 to te1/0/1</text>
+   <line x1="260" y1="160" x2="170" y2="320" stroke="var(--rule)" stroke-width="2"/><line x1="260" y1="160" x2="330" y2="320" stroke="var(--rule)" stroke-width="2"/>
+   <rect x="180" y="130" width="160" height="60" rx="6" fill="var(--sheet)" stroke="var(--warn)" stroke-width="2"/><text x="260" y="157" text-anchor="middle">Core-Office</text><text x="260" y="175" text-anchor="middle" class="sub">1 fault, 1 warning</text>
+   <rect x="480" y="130" width="160" height="60" rx="6" fill="var(--sheet)" stroke="var(--ok)" stroke-width="2"/><text x="560" y="157" text-anchor="middle">Warehouse</text><text x="560" y="175" text-anchor="middle" class="sub">OK</text>
+   <circle cx="170" cy="330" r="16" fill="var(--sheet-2)" stroke="var(--rule)"/><text x="170" y="365" text-anchor="middle" class="sub">AP-Lobby</text>
+   <circle cx="330" cy="330" r="16" fill="var(--sheet-2)" stroke="var(--rule)"/><text x="330" y="365" text-anchor="middle" class="sub">AP-Floor2</text></svg>`))));
+VIEWS.mib = () => h('div', {}, h('div', { class: 'sec-head' }, h('h2', {}, 'MIB Explorer'), h('p', {}, 'Browse the MIBs, read or walk any value from a switch, and set it where it is writable.')),
+  h('div', { class: 'grid' }, card('Look up', { size: 'two3' }, field('Switch', sel(['Core-Office', 'Warehouse'], 'Core-Office')), field('Name or OID', inp('rlCpuUtilDuringLastMinute', '100%')), field('', btn('Read', 'primary'), btn('Walk'), btn('Set…'))), card('Loaded MIBs', { size: 'third' }, h('p', { class: 'lead' }, '412 modules, 61,288 objects'))));
+VIEWS.updates = () => h('div', {}, h('div', { class: 'sec-head' }, h('h2', {}, 'Updates'), h('p', {}, 'New versions of this app, from its GitHub releases.')),
+  h('div', { class: 'grid' }, card('Version 1.28.0 is ready', { size: 'half', lead: 'You run 1.27.0.' }, h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' }, btn('Install and restart', 'primary'), btn('Roll back to the previous version'))), card('Settings', { size: 'half' }, field('Check automatically', seg(['On', 'Off'], 'On')), field('GitHub token', inp('••••••••')))));
+VIEWS.applog = () => h('div', {}, h('div', { class: 'sec-head' }, h('h2', {}, 'App log'), h('p', {}, 'What this app did, for finding out why something failed.')),
+  h('div', { class: 'grid' }, card('Log', { acts: [seg(['All', 'Warnings', 'Errors'], 'All')] }, table(['Time', 'Level', 'Message'], [['22:55:01', 'Info', 'Collected Core-Office in 4.2 s'], ['22:51:30', 'Warning', 'Warehouse slow to answer (2.1 s)']]))));
+
+VIEWS.map = () => {
+  const rows = [
+    ['Switch tabs with status, add, reorder, put away', 'The switch strip at the top. Each chip shows the state word and a CPU line.'],
+    ['Topology', 'All switches, the first chip.'],
+    ['MIB Explorer, Updates, App log', 'Right of the switch strip.'],
+    ['Overview / Configuration / CLI / Connection sub-tabs', 'Gone. One list of sections down the left, grouped Watch, Configure, Maintain.'],
+    ['Health checks every 30 s (answering, restart, CPU, PoE, CPU input rate, saved config)', 'The pulse strip under the switch name, on every page, with a countdown to the next check.'],
+    ['Full-collection findings (LED, temperature, PSU, fans, flash, PoE faults and budget, 802.1X, spanning tree, port errors, clock)', 'Health, the Checks list. Every check shows its rule and its reading, passing or not.'],
+    ['Key metrics graphs, ranges, CSV', 'Health, Over time.'],
+    ['Details: name, location, contact', 'System, Name and location (also the Edit button by the name).'],
+    ['Details: tech-support, download running and startup', 'Saved configuration, Download and tech-support.'],
+    ['Unsaved-changes bar, compare, save, config history', 'The bar on every page, and Saved configuration.'],
+    ['Front panel', 'Health, at the top.'],
+    ['Interfaces panel, Shut / No shut, Bounce PoE', 'Ports, Every port (bulk) and the port sheet (one port).'],
+    ['Every port bulk edit', 'Ports, Every port: tick several, then Change selected.'],
+    ['Port popup: Settings, Switchport and voice VLAN, 802.1X, Features, QoS, Counters, static MACs', 'The port sheet, same tabs.'],
+    ['Connected devices (CDP, LLDP, MAC table)', 'Ports, What is plugged in.'],
+    ['Port channels, switch-wide port defaults, errdisable recovery', 'Ports.'],
+    ['VLANs, multicast snooping', 'VLANs.'],
+    ['Voice VLAN', 'Its own section.'],
+    ['Spanning tree status and settings', 'One Spanning tree section, Right now and Settings.'],
+    ["Who's logged in, 802.1X, RADIUS / TACACS+, DHCP snooping, ARP inspection, ACLs", 'Security.'],
+    ['IPv4, IPv6, routes, DNS', 'IP and routing.'],
+    ['QoS', 'QoS.'],
+    ['Time, users, access, SNMP configuration', 'System.'],
+    ['Firmware, files on flash', 'Firmware and files.'],
+    ['Reboot', 'Its own section.'],
+    ['Port mirroring, packet capture, ping', 'Diagnostics.'],
+    ['Events, syslog, traps, syslog destinations', 'Events and logs.'],
+    ['CLI terminal (SSH or console), host-key trust', 'Command line.'],
+    ['SNMP, SSH and console sign-in, product line, poll interval, Forget', 'Connection.'],
+    ['Custom OID panels', 'Health, Readings you added.'],
+    ['Drag, resize, fold, close panels; reset layout', 'Health, Arrange this page: reorder and hide cards, reset. Settings sections keep a fixed order.'],
+    ['Two-tap confirmation on risky actions', 'Kept everywhere: the button turns red and asks once more.'],
+    ['Not new: find any setting', 'Ctrl K opens Find: any setting, section, port or VLAN by name.'],
+  ];
+  return h('div', {}, h('div', { class: 'sec-head' }, h('h2', {}, 'Where everything lives'), h('p', {}, 'Every feature the app has today and where it goes in this design. Nothing is removed.')),
+    h('div', { class: 'note' }, 'This is a mock-up with example data shaped like the recorded C1300-24MGP-4X. Buttons show where things go; they do not change a switch.'),
+    h('div', { class: 'grid' }, card('Feature map', {}, h('div', { class: 'map' }, table(['Today (v1.27)', 'In this design'], rows)))));
+};
+
+/* ---------- inspector ---------- */
+function openSheet(title, sub, tabs, foot) {
+  $('#sh-title').textContent = title; $('#sh-sub').textContent = sub;
+  const tl = $('#sh-tabs'); tl.innerHTML = '';
+  const show = (i) => { tl.querySelectorAll('button').forEach((b, j) => b.setAttribute('aria-selected', String(i === j))); const body = $('#sh-body'); body.innerHTML = ''; body.append(tabs[i].fill()); };
+  tabs.forEach((t, i) => tl.append(h('button', { role: 'tab', onclick: () => show(i) }, t.label)));
+  tl.hidden = tabs.length < 2;
+  show(0);
+  const f = $('#sh-foot'); f.innerHTML = ''; (foot || []).forEach(x => f.append(x)); f.hidden = !(foot && foot.length);
+  $('#sheet').classList.add('open'); $('#sheet').setAttribute('aria-hidden', 'false');
+}
+function closeSheet() { $('#sheet').classList.remove('open'); $('#sheet').setAttribute('aria-hidden', 'true'); document.querySelectorAll('.port[aria-pressed]').forEach(p => p.removeAttribute('aria-pressed')); }
+function openPort(p) {
+  document.querySelectorAll('.port').forEach(x => x.toggleAttribute('aria-pressed', x.title === p.id) && x.setAttribute('aria-pressed', 'true'));
+  const status = p.fault ? 'PoE fault: the switch cut power (short)' : p.up ? `Up at ${p.speed}` + (p.faces ? `, faces ${p.faces}` : '') : 'No link';
+  openSheet(p.id, status, [
+    { label: 'Settings', fill: () => h('div', {}, field('Description', inp(p.faces || '')), field('Admin state', seg(['Up', 'Shut down'], 'Up')), field('Speed', sel(['Auto', '100 Mb/s', '1 Gb/s', '2.5 Gb/s'], 'Auto')), field('Duplex', sel(['Full', 'Half'], 'Full')), field('Flow control', sel(['Off', 'On', 'Auto'], 'Off')), field('PoE', seg(['On', 'Off'], 'On')), field('PoE priority', sel(['Low', 'High', 'Critical'], 'Low'))) },
+    { label: 'Switchport and voice VLAN', fill: () => h('div', {}, field('Mode', seg(['Access', 'Trunk', 'General'], p.vlan.startsWith('Trunk') ? 'Trunk' : 'Access')), field('VLAN', sel(['1 default', '10 Phones', '998 Mgmt'], '1 default')), field('Voice VLAN', seg(['On', 'Off'], 'Off'))) },
+    { label: '802.1X', fill: () => h('div', {}, field('Port control', sel(['Force authorized', 'Auto', 'Force unauthorized'], 'Force authorized')), field('Host mode', sel(['Single host', 'Multi host', 'Multi session'], 'Single host'))) },
+    { label: 'Features', fill: () => h('div', {}, field('Storm control', seg(['On', 'Off'], 'Off')), field('Port security', seg(['On', 'Off'], 'Off')), field('BPDU guard', seg(['On', 'Off'], 'Off')), field('Green Ethernet', seg(['On', 'Off'], 'On'))) },
+    { label: 'QoS', fill: () => h('div', {}, field('Trust', seg(['On', 'Off'], 'On')), field('Default CoS', sel(['0', '1', '5', '6'], '0'))) },
+    { label: 'Counters', fill: () => table(['Counter', 'In', 'Out'], [['Packets', '12,402,118', '9,882,004'], ['Errors', '0', '0'], ['Discards', '12', '0']]) },
+    { label: 'Static MACs', fill: () => h('div', {}, table(['MAC', 'VLAN', ''], [[h('span', { class: 'code' }, '00:1a:2b:3c:4d:5e'), '1', btn('Remove', 'small')]]), h('div', { style: 'margin-top:10px' }, btn('+ Add static MAC', 'small'))) },
+  ], [btn('Apply', 'primary'), armed(btn('Shut down', 'danger'), p.uplink ? 'Tap again: may cut you off' : 'Tap again to shut down', 'Shut down'), armed(btn('Restart power'), 'Tap again to restart power', 'Power restarted')]);
+}
+function openSimple(title, sub, parts) { openSheet(title, sub, parts.map(l => ({ label: l, fill: () => h('p', { class: 'lead' }, l + ' for ' + title + ' are edited here, with Apply below.') })), [btn('Apply', 'primary')]); }
+function openCheck(k) {
+  const m = { reach: ['Answering', 'Checked every 30 seconds'], cpu: ['CPU', 'Checked every 30 seconds'], poe: ['PoE power', 'Checked every 30 seconds'], pps: ['CPU input rate', 'Checked every 30 seconds'], saved: ['Configuration', 'Checked every 30 seconds'], uptime: ['Restarts', 'Checked every 30 seconds'] }[k];
+  if (k === 'saved') return go('config');
+  const data = k === 'poe' ? state.poe : k === 'pps' ? state.pps : state.cpu;
+  openSheet(m[0], m[1], [{ label: 'Over time', fill: () => h('div', {}, graphBlock(m[0], k === 'poe' ? 'W' : k === 'pps' ? 'pps' : '%', data, 'var(--cobalt)'), k === 'poe' ? h('p', { class: 'lead' }, 'gi1/0/3 reports a short. Nothing is plugged in that asked for power; check the cable or the device.') : null) }],
+    k === 'poe' ? [btn('Open gi1/0/3', 'primary', () => openPort(ports[2]))] : [btn('Save CSV')]);
+}
+
+/* ---------- navigation ---------- */
+function go(k) {
+  if (k === 'topo') state.sw = 'all';
+  else if (!['mib', 'updates', 'applog', 'map'].includes(k) && state.sw === 'all') state.sw = '253';
+  state.section = k; closeSheet(); render();
+  try { history.replaceState(null, '', '#' + k); } catch (e) {}
+  window.scrollTo(0, 0);
+}
+function render() {
+  document.querySelectorAll('.sw-chip').forEach(c => c.setAttribute('aria-current', String(c.dataset.switch === state.sw && state.section !== 'map' && !['mib','updates','applog'].includes(state.section))));
+  paintRail();
+  const m = $('#main'); m.innerHTML = '';
+  const appOnly = state.sw === 'all' || ['mib', 'updates', 'applog', 'map'].includes(state.section);
+  if (!appOnly) m.append(plate());
+  m.append(VIEWS[state.section]());
+}
+document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
+$('#chip-all').onclick = () => go('topo');
+$('#chip-253').onclick = () => { state.sw = '253'; go(state.section === 'topo' || ['mib','updates','applog','map'].includes(state.section) ? 'home' : state.section); };
+$('#chip-254').onclick = () => { state.sw = '253'; go('home'); };
+$('#sh-close').onclick = closeSheet;
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeSheet(); closePal(); } if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openPal(); } });
+$('#theme').onclick = () => { const r = document.documentElement; const dark = r.dataset.theme ? r.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; r.dataset.theme = dark ? 'light' : 'dark'; };
+
+/* ---------- find ---------- */
+const INDEX = [];
+SECTIONS.forEach(g => g.items.forEach(it => INDEX.push({ t: it.title, where: g.group, run: () => go(it.key) })));
+[['Port mirroring','Diagnostics','diag'],['Packet capture','Diagnostics','diag'],['SNTP and time zone','System','system'],['SNMP communities and v3 users','System','system'],['Users and passwords','System','system'],['RADIUS and TACACS+ servers','Security','security'],['Access lists','Security','security'],['DHCP snooping','Security','security'],['Port channels','Ports','ports'],['Jumbo frames','Ports','ports'],['Errdisable recovery','Ports','ports'],['Multicast snooping','VLANs','vlans'],['Static routes','IP and routing','ip'],['DNS servers','IP and routing','ip'],['Bridge priority','Spanning tree','stp'],['Syslog destinations','Events and logs','activity'],['Download running config','Saved configuration','config'],['show tech-support','Saved configuration','config'],['Poll interval','Connection','connection'],['Forget this switch','Connection','connection'],['All switches map','App','topo'],['MIB Explorer','App','mib'],['Where everything lives','App','map']].forEach(([t, w, k]) => INDEX.push({ t, where: w, run: () => go(k) }));
+ports.forEach(p => INDEX.push({ t: p.id, where: 'Port' + (p.faces ? ', ' + p.faces : ''), run: () => { go('ports'); openPort(p); } }));
+let palSel = 0, palHits = [];
+function openPal() { $('#palette').classList.add('open'); $('#pq').value = ''; paintPal(); $('#pq').focus(); }
+function closePal() { $('#palette').classList.remove('open'); }
+function paintPal() {
+  const q = $('#pq').value.trim().toLowerCase();
+  palHits = INDEX.filter(x => !q || x.t.toLowerCase().includes(q) || x.where.toLowerCase().includes(q)).slice(0, 12); palSel = 0;
+  const ul = $('#pl'); ul.innerHTML = '';
+  palHits.forEach((x, i) => ul.append(h('li', { class: i === palSel ? 'on' : '', onclick: () => { closePal(); x.run(); } }, x.t, h('span', {}, x.where))));
+}
+$('#openFind').onclick = openPal;
+$('#palette').onclick = e => { if (e.target.id === 'palette') closePal(); };
+$('#pq').oninput = paintPal;
+$('#pq').onkeydown = e => {
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); palSel = (palSel + (e.key === 'ArrowDown' ? 1 : -1) + palHits.length) % palHits.length; [...$('#pl').children].forEach((li, i) => li.classList.toggle('on', i === palSel)); }
+  if (e.key === 'Enter' && palHits[palSel]) { closePal(); palHits[palSel].run(); }
+};
+
+/* ---------- the 30-second pulse ---------- */
+setInterval(() => {
+  state.next -= 1;
+  if (state.next <= 0) {
+    state.next = 30;
+    state.cpu.push(5 + Math.round(Math.random() * 5)); state.cpu.shift();
+    state.poe.push(12 + Math.random() * 2); state.poe.shift();
+    state.pps.push(Math.round(Math.random() * 3)); state.pps.shift();
+    paintPulse(); $('#pulse')?.classList.add('tick'); setTimeout(() => $('#pulse')?.classList.remove('tick'), 900);
+    spark('#chipspark', state.cpu.slice(-16), 'var(--warn)', 54, 22);
+  } else {
+    const c = $('#pulse .clock'); if (c) { c.querySelector('svg').outerHTML = ring(state.next); c.querySelector('b').textContent = `Checked ${30 - state.next}s ago`; }
+  }
+}, 1000);
+
+spark('#chipspark', state.cpu.slice(-16), 'var(--warn)', 54, 22);
+spark('#chipspark2', state.cpu.slice(-16).map(v => v - 2), 'var(--ok)', 54, 22);
+const start = (location.hash || '').slice(1);
+state.section = VIEWS[start] ? start : 'home';
+if (state.section === 'topo') state.sw = 'all';
+render();
+})();
+</script>
