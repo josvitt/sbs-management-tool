@@ -310,8 +310,11 @@
     if (key === 'acl') { paintAclPanel(s, body, p); return; }
     if (key === 'routing') { paintParts(s, body, p, [['IPv4', paintRoutingPanel], ['IPv6', paintIpv6Panel]]); return; }
     if (key === 'vlans') { paintVlanPanel(s, body, p); return; }
+    if (key === 'voice') { paintVoicePanel(s, body, p); return; }
     if (key === 'capture') { paintCapturePanel(s, body, p); return; }
-    if (key === 'maint') { paintParts(s, body, p, [['Firmware and reboot', paintMaintPanel], ['Files on flash', paintFlashPanel]]); return; }
+    if (key === 'maint') { paintMaintPanel(s, body, p); return; }
+    if (key === 'flash') { paintFlashPanel(s, body, p); return; }
+    if (key === 'reboot') { paintRebootPanel(s, body, p); return; }
     if (key === 'system') { paintSystemPanel(s, body, p); return; }
     if (key === 'portfeatures') { paintPortFeaturesPanel(s, body, p); return; }
     if (key === 'stpsettings') { paintStpSettingsPanel(s, body, p); return; }
@@ -490,7 +493,7 @@
         }
         if (t.temp) tile('Temperature', t.temp.c + ' °C', t.temp.level, t.temp.ok ? t.temp.note : bad(t.temp.note));
         if (t.cpu) tile('CPU', t.cpu.pct + '%', t.cpu.level, t.cpu.note, 'cpu');
-        if (t.stp) tile('Spanning tree', t.stp.word, t.stp.level, t.stp.note);
+        if (t.pps) tile('CPU input rate', groupNum(t.pps.now) + ' pps', t.pps.level, t.pps.note, 'cpuPps');
         if (t.flash) tile('Flash free', t.flash.pct + '%', t.flash.level, t.flash.note);
         if (t.clock) tile('Clock', t.clock.word, t.clock.level, t.clock.note);
         body.appendChild(grid);

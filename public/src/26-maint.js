@@ -1,5 +1,5 @@
   // =================================================================
-  // 26-maint.js: The Reboot and firmware panel.
+  // 26-maint.js: The Firmware and Reboot cards.
   // =================================================================
 
   // A keyed panel with a server-side reader (standard B1 family b2), like
@@ -74,7 +74,7 @@
 
   function paintMaintPanel(s, body, p) {
     if (!s._ktReconcile) clear(body);
-    if (!s.target) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Connect with SNMP to see firmware and reboot.')); return; }
+    if (!s.target) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Connect with SNMP to see the firmware.')); return; }
     s._maint = s._maint || {};
     const st = s._maint;
     if (!s._ktReconcile) panelEnsure(s, 'maint');
@@ -88,16 +88,15 @@
 
     // ---- Firmware (design v3: sub-heading, then the install as a setting row) ----
     if (!s._ktReconcile) {
-      const sh = subHead('Firmware', '');
-      p._maintFwNote = sh.note;
-      body.appendChild(sh.node);
+      p._maintFwNote = el('div', 'card-sub fw-now', '');
+      body.appendChild(p._maintFwNote);
     }
     const multi = units.length > 1;
     const u1 = units[0] || {};
     const slotWord = (x) => (x === 'image1' ? 'image 1' : (x === 'image2' ? 'image 2' : (x || 'unknown')));
     p._maintFwNote.textContent = units.length
-      ? (multi ? units.length + ' units' : 'running ' + slotWord(u1.active) + ', starts ' + slotWord(u1.nextBoot) + ' after the next reboot')
-      : 'the switch did not report its images';
+      ? (multi ? units.length + ' units.' : 'Running ' + slotWord(u1.active) + '. ' + sentenceCase(slotWord(u1.nextBoot)) + ' starts after the next reboot.')
+      : 'The switch did not report its images.';
     const rows = [];
     for (const u of units) {
       for (const img of u.images) {
@@ -149,10 +148,25 @@
     mountSettings(body, s, p, 'maint:install', [settingRow('install', 'Install firmware',
       'The switch copies the file from this computer over TFTP into the image it is not running, and starts it after the next reboot. The running image stays as a fallback.',
       { cellNode: p._maintInstall, sig: 'install' })]);
+  }
 
-    // ---- Reboot (setting rows) ----
+  /**
+   * The Reboot card: reboot now, later, and the reboot the switch has
+   * scheduled. Read with the firmware (the maint reader); it has a card of
+   * its own because restarting the switch is not a file or firmware task.
+   */
+  function paintRebootPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    if (!s.target) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Connect with SNMP to reboot the switch.')); return; }
+    s._maint = s._maint || {};
+    if (!s._ktReconcile) panelEnsure(s, 'maint');
+    const d = s._maint.data;
+    const shape = !d ? 'wait' : (d.error ? 'error' : 'ready');
+    if (s._ktReconcile && p._rbShape !== shape) { s._ktStructural = true; return; }
+    p._rbShape = shape;
+    if (shape === 'wait') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Waiting for data…')); return; }
+    if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', 'Could not read the reboot schedule: ' + d.error)); return; }
     if (!s._ktReconcile) {
-      body.appendChild(subHead('Reboot', '').node);
       p._maintUnsaved = el('div', 'sw-warn', '');
       body.appendChild(p._maintUnsaved);
       const now = el('button', 'btn head-btn btn-danger', 'Reboot now');
@@ -193,3 +207,4 @@
       ? 'The running configuration has unsaved changes. A reboot loses them unless you save first.' : '';
     p._maintUnsaved.hidden = !unsaved;
   }
+

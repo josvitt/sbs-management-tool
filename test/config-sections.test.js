@@ -125,11 +125,11 @@ test('Security holds 802.1X and sign-in servers, DHCP snooping and ARP inspectio
 
 test('Multicast snooping draws from the security reader, and a write there repaints both', () => {
   const fc = read('16-flash-capture.js');
-  assert.match(fc, /const SHARES_READER = \{ multicast: \['security'\], everyport: \['portfeatures', 'stpsettings', 'security', 'qos'\], mirror: \['portfeatures'\] \};/);
+  assert.match(fc, /const SHARES_READER = \{ multicast: \['security'\], reboot: \['maint'\], everyport: \['portfeatures', 'stpsettings', 'security', 'qos'\], mirror: \['portfeatures'\] \};/);
   assert.match(fc, /for \(const \[other, readers\] of Object\.entries\(SHARES_READER\)\) if \(readers\.includes\(key\)\) sideRepaintOne\(s, other\);/);
   assert.match(read('04-health.js'), /const readerKeys = p\.key === 'everyport' \? epView\(s\)\.readers : \(SHARES_READER\[p\.key\] \|\| \[p\.key\]\);/);
   assert.match(read('11-panel-bodies.js'), /if \(key === 'multicast'\) \{ paintMulticastPanel\(s, body, p\); return; \}/);
-  assert.match(read('06-panels.js'), /'security', 'multicast', 'qos', 'everyport', 'mirror', 'portchannels'\]\);/);
+  assert.match(read('06-panels.js'), /'security', 'multicast', 'qos', 'everyport', 'mirror', 'portchannels', 'flash', 'reboot', 'voice'\]\);/);
 });
 
 test('the switch-wide security settings are setting rows with switches, not Turn on/off tables', () => {
@@ -331,14 +331,14 @@ test('Administration: the clock, SNTP and management access are setting rows; tu
   assert.match(read('17-snmp-config.js'), /headBtn\('\+ ' \+ addLabel, onAdd\)/);
 });
 
-// ---- v1.24: Config and firmware, Diagnostics (design v3) ----
+// ---- v1.24: Maintenance, Diagnostics (design v3) ----
 
-test('Config and firmware: install and reboot are setting rows under sub-headings; images keep their keyed table', () => {
+test('Maintenance: install and reboot are setting rows; images keep their keyed table', () => {
   const m = read('26-maint.js');
   assert.match(m, /mountSettings\(body, s, p, 'maint:install', \[settingRow\('install', 'Install firmware',/);
   assert.match(m, /mountSettings\(body, s, p, 'maint:reboot', \[/);
-  assert.match(m, /subHead\('Firmware', ''\)/);
-  assert.match(m, /subHead\('Reboot', ''\)/);
+  assert.match(m, /el\('div', 'card-sub fw-now', ''\)/);
+  assert.match(m, /function paintRebootPanel\(s, body, p\)/);
   assert.match(m, /mountInto\(body, s, p, 'maint:images'/);
   assert.match(m, /actBtnConfirm\('Start this next'/);
 });
@@ -349,13 +349,13 @@ test('Diagnostics: mirroring and captures put their add button in the card heade
   assert.match(pf, /function buildMirrorForm\(s, ports, pane, close\)/);
   const fc = read('16-flash-capture.js');
   assert.match(fc, /setHeadActions\(p, headBtn\('\+ New capture'/);
-  assert.match(fc, /subHead\('Files on flash', ''\)/);
+  assert.match(fc, /el\('div', 'card-sub flash-free', ''\)/);
   assert.doesNotMatch(fc, /Captures on the switch/);
 });
 
 // ---- v1.25: Overview health tiles (design v3) ----
 
-test('Health tiles: PoE, Temperature, CPU, Spanning tree, Flash free and Clock, in the mock-up\'s words', () => {
+test('Health tiles: PoE, Temperature, CPU, CPU input rate, Flash free and Clock', () => {
   const sh = read('33-shell.js');
   const ctx = vm.createContext({
     cellValue: (c) => (c == null ? c : (c.display !== undefined ? c.display : c.value)),
@@ -371,10 +371,9 @@ test('Health tiles: PoE, Temperature, CPU, Spanning tree, Flash free and Clock, 
   });
   vm.runInContext(slice(sh, '  const CLOCK_TILE_WORDS', '};\n'), ctx);
   vm.runInContext(slice(sh, '  function healthTiles(s, h) {', '\n  }\n'), ctx);
-  vm.runInContext(slice(sh, '  function lagOfName(h, name) {', '\n  }\n'), ctx);
   const sc = (v) => ({ value: v, display: String(v) });
   ctx.h = {
-    summary: { poeBudgetW: 375, poeUsedW: 13, maxTempC: 51, stpIsRoot: false, flashFreePct: 54.3 },
+    summary: { poeBudgetW: 375, poeUsedW: 13, maxTempC: 51, stpIsRoot: false, flashFreePct: 54.3, cpuInputPps: 12 },
     scalars: {
       rlCpuUtilDuringLastMinute: sc(7), dot1dStpRootPort: { value: 1000, display: 'Po1' },
       dot1dStpTopChanges: sc(4), dot1dStpTimeSinceTopologyChange: sc(900000),
@@ -387,7 +386,8 @@ test('Health tiles: PoE, Temperature, CPU, Spanning tree, Flash free and Clock, 
   assert.deepEqual(t.poe, { used: 13, budget: 375, faults: ['3'], level: 'crit' });
   assert.deepEqual(t.temp, { c: 51, note: 'Fans and power OK', ok: true, level: 'good' });
   assert.deepEqual(t.cpu, { pct: 7, note: '1 min average', level: 'good' });
-  assert.deepEqual(t.stp, { word: 'Not root', note: 'Root via Po1, stable', level: 'good' });
+  assert.equal(t.stp, undefined);
+  assert.deepEqual(t.pps, { now: 12, note: 'Packets a second', level: 'good' });
   assert.deepEqual(t.flash, { pct: 54, note: '162 of 298 KB', level: 'good' });
   assert.deepEqual(t.clock, { word: 'In sync', note: 'SNTP, 60 seconds ago', level: 'good' });
   // A fan that has stopped turns the Temperature tile red.
@@ -413,4 +413,29 @@ test('the open Configuration section lists its cards and their sub-headings as j
   assert.match(sh, /s\._railWatch\.observe\(s\.grid, \{ childList: true, subtree: true \}\);/);
   const css = fs.readFileSync(path.join(__dirname, '..', 'public', 'styles.css'), 'utf8');
   assert.match(css, /\.rail-jump:focus-visible \{/);
+});
+
+// ---- v1.27: Voice VLAN and Reboot as their own cards; headings explain in sentences ----
+
+test('Voice VLAN, Files on flash and Reboot are cards of their own', () => {
+  const health = read('04-health.js');
+  assert.match(health, /\{ key: 'voice', title: 'Voice VLAN', page: 'config', group: 'vlans'/);
+  assert.match(health, /voice: \['voiceOUI', 'voiceLocalSrc', 'scalars'\]/);
+  assert.match(health, /\{ key: 'files', title: 'Maintenance', sub: 'Firmware, flash files, reboot'/);
+  const bodies = read('11-panel-bodies.js');
+  assert.match(bodies, /if \(key === 'voice'\) \{ paintVoicePanel\(s, body, p\); return; \}/);
+  const vl = read('08-vlans.js');
+  assert.match(vl, /function paintVoicePanel\(s, body, p\)/);
+  assert.doesNotMatch(vl, /Where the settings come from|the one marked In use/);
+  assert.match(vl, /sub\('Settings sent to phones', ''\)/);
+});
+
+test('a sub-heading\'s explanation is a sentence on its own line; a count stays beside it', () => {
+  const st = read('34-settings.js');
+  const ctx = vm.createContext({});
+  vm.runInContext(slice(st, '  function asSentence(text) {', '\n  }\n'), ctx);
+  assert.equal(vm.runInContext("asSentence('the servers the switch asks')", ctx), 'The servers the switch asks.');
+  assert.equal(vm.runInContext("asSentence('Already a sentence.')", ctx), 'Already a sentence.');
+  assert.match(st, /const explains = typeof note === 'string' && note\.length > 24;/);
+  assert.match(st, /if \(explains\) node\.appendChild\(el\('p', 'sub-desc', asSentence\(note\)\)\);/);
 });

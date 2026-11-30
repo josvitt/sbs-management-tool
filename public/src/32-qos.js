@@ -135,7 +135,7 @@
     }
 
     // ---- ports ----
-    sub('Ports', 'trust and rate limits for many ports at once are in Ports > Every port');
+    sub('Ports', 'To change trust and rate limits for many ports at once, use Ports > Every port.');
     const ports = d.ports || [];
     mountInto(body, s, p, 'qos:ports', ['Port', 'Trust', 'Rate limit in', 'Shaper out', 'Queue shapers', ''], ports.map((r) => {
       const qs = (r.queueShaper && r.queueShaper.queues) || [];
@@ -152,7 +152,7 @@
 
     // ---- CoS map ----
     const cos = d.cosMap || [];
-    sub('CoS to queue', 'which queue a frame goes to by its 802.1p priority, 0 to 7; a changed one is marked');
+    sub('CoS to queue', 'Which queue a frame goes to by its 802.1p priority, 0 to 7. A changed one is marked.');
     mountInto(body, s, p, 'qos:cos', ['CoS', 'Queue', 'Default'], cos.map((m) => ({
       key: 'c:' + m.cos,
       cells: [{ v: String(m.cos) }, (m.queue !== m.default ? { pill: 'warn', v: String(m.queue) } : { v: String(m.queue) }), { v: m.default == null ? '' : String(m.default) }]

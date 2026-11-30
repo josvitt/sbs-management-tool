@@ -23,7 +23,7 @@ function load(reply) {
   };
   vm.createContext(ctx);
   const api = vm.runInContext(read('16-flash-capture.js') + '\n;({ flashLoad, captureLoad, captureWrite })', ctx);
-  const s = { target: { host: '10.0.0.2' }, panels: [{ kind: 'builtin', key: 'maint', _body: {} }, { kind: 'builtin', key: 'capture', _body: {} }] };
+  const s = { target: { host: '10.0.0.2' }, panels: [{ kind: 'builtin', key: 'flash', _body: {} }, { kind: 'builtin', key: 'capture', _body: {} }] };
   return { api, s, calls, repaints };
 }
 
@@ -36,8 +36,8 @@ test('flash loads its listing once at a time, keeps the highlight, and reconcile
   assert.deepEqual(calls, ['/api/flash/list']);
   assert.equal(s._flash.data.files.length, 1);
   assert.equal(s._flash.highlight, 'a.pcap');
-  // Flash files is a part of the Files and firmware panel (key maint).
-  assert.deepEqual(repaints, ['maint']);
+  // Files on flash is its own card (key flash).
+  assert.deepEqual(repaints, ['flash']);
 });
 
 test('a failed listing is kept as an error, not as an empty list', async () => {
@@ -58,12 +58,13 @@ test('capture notes whether any capture is running, and a write clears writeBusy
 });
 
 test('both panels are keyed, no health table repaints them, and the old self-managed helpers are gone', () => {
-  // Flash files paints as a part of Files and firmware (key maint).
-  assert.match(read('06-panels.js'), /KEYED_PANELS = new Set\(\[[^\]]*'capture', 'maint'/);
-  assert.match(read('11-panel-bodies.js'), /key === 'maint'\) \{ paintParts\(s, body, p, \[\['Firmware and reboot', paintMaintPanel\], \['Files on flash', paintFlashPanel\]\]\)/);
-  assert.match(read('16-flash-capture.js'), /const PART_OF = \{ ipv6: 'routing', flash: 'maint' \}/);
+  // Files on flash is its own card in Maintenance (key flash).
+  assert.match(read('06-panels.js'), /KEYED_PANELS = new Set\(\[[^\]]*'capture', 'maint'[^\]]*'flash'/);
+  assert.match(read('11-panel-bodies.js'), /key === 'flash'\) \{ paintFlashPanel\(s, body, p\); return; \}/);
+  assert.match(read('16-flash-capture.js'), /const PART_OF = \{ ipv6: 'routing' \}/);
   const health = read('04-health.js');
   assert.match(health, /snmpcfg: \[\],\s*capture: \[\]/);
+  assert.match(health, /flash: \[\],/);
   assert.doesNotMatch(health, /selfManagedRender|selfManagedReload/);
   const src = read('16-flash-capture.js');
   assert.doesNotMatch(src, /plainTable|selfManaged|clear\(body\);\n\s*if \(!s\.target\) \{\n/);
