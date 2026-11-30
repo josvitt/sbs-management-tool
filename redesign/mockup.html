@@ -115,7 +115,7 @@ main{min-width:0;padding:0 max(16px,env(safe-area-inset-right,0px)) 48px 28px}
 .card>header{display:flex;align-items:center;gap:12px;padding:14px 18px 0;flex-wrap:wrap}
 .card>header h3{font:600 16px var(--font-ui);margin:0}
 .card>header .meta{color:var(--ink-3);font-size:12px}
-.card>header .acts{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+.card>header .acts{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap;min-width:0;max-width:100%}
 .card .body{padding:12px 18px 16px}
 .card p.lead{margin:0 0 10px;color:var(--ink-2);max-width:72ch}
 
@@ -172,7 +172,7 @@ tbody tr.sel{background:var(--cobalt-soft)}
 .field label{color:var(--ink-2)}
 .field .ctl{display:flex;gap:8px;align-items:center;flex-wrap:wrap;min-width:0}
 input[type=text],select{border:1px solid var(--rule);background:var(--sheet);border-radius:var(--r-s);padding:4px 8px;min-width:0}
-.seg{display:inline-flex;border:1px solid var(--rule);border-radius:var(--r-s);overflow:hidden}
+.seg{display:inline-flex;flex-wrap:wrap;max-width:100%;border:1px solid var(--rule);border-radius:var(--r-s);overflow:hidden}
 .seg button{border:0;background:none;padding:4px 12px;cursor:pointer}
 .seg button[aria-pressed="true"]{background:var(--ink);color:var(--sheet)}
 
@@ -324,16 +324,29 @@ const SECTIONS = [
     { key: 'activity', title: 'Events and logs' },
   ]},
   { group: 'Configure', items: [
-    { key: 'system', title: 'System' },
-    { key: 'ports', title: 'Ports' },
+    { key: 'system', title: 'System', kids: ['system', 'users', 'snmp'] },
+    { key: 'system', title: 'Name and time', sub: true },
+    { key: 'users', title: 'Users and access', sub: true },
+    { key: 'snmp', title: 'SNMP', sub: true },
+    { key: 'ports', title: 'Ports', kids: ['ports', 'neighbors', 'lag', 'portset'] },
+    { key: 'ports', title: 'Every port', sub: true },
+    { key: 'neighbors', title: 'What is plugged in', sub: true },
+    { key: 'lag', title: 'Port channels', sub: true },
+    { key: 'portset', title: 'Discovery and recovery', sub: true },
     { key: 'stp', title: 'Spanning tree' },
-    { key: 'vlans', title: 'VLANs' },
+    { key: 'vlans', title: 'VLANs', kids: ['vlans', 'voice', 'mcast'] },
+    { key: 'vlans', title: 'All VLANs', sub: true },
     { key: 'voice', title: 'Voice VLAN', sub: true },
+    { key: 'mcast', title: 'Multicast snooping', sub: true },
     { key: 'ipv4', title: 'IP and routing', kids: ['ipv4', 'ipv6', 'dns'] },
     { key: 'ipv4', title: 'IPv4', sub: true },
     { key: 'ipv6', title: 'IPv6', sub: true },
     { key: 'dns', title: 'DNS', sub: true },
-    { key: 'security', title: 'Security' },
+    { key: 'dot1x', title: 'Security', kids: ['dot1x', 'dhcp', 'acl', 'who'] },
+    { key: 'dot1x', title: '802.1X and servers', sub: true },
+    { key: 'dhcp', title: 'DHCP and ARP protection', sub: true },
+    { key: 'acl', title: 'Access lists', sub: true },
+    { key: 'who', title: 'Who is signed in', sub: true },
     { key: 'qos', title: 'QoS' },
   ]},
   { group: 'Maintain', items: [
@@ -383,7 +396,9 @@ function paintRail() {
     return;
   }
   for (const g of SECTIONS) {
-    rail.append(h('div', {}, h('h2', {}, g.group), h('nav', {}, ...g.items.map(it =>
+    let openKids = null;
+    const shown = g.items.filter(it => { if (it.kids) { openKids = it.kids.includes(state.section) ? it.kids : null; return true; } return !it.sub || openKids; });
+    rail.append(h('div', {}, h('h2', {}, g.group), h('nav', {}, ...shown.map(it =>
       h('button', { class: it.sub ? 'sub' : (it.kids && it.kids.includes(state.section) ? 'open' : null), 'aria-current': String(!it.kids && state.section === it.key), onclick: () => go(it.key) }, it.title, it.count ? h('span', { class: 'count ' + (it.sev || '') }, it.count) : null)))));
   }
   rail.append(h('div', {}, h('nav', {}, h('button', { onclick: () => go('map') }, 'Where everything lives'))));
@@ -500,46 +515,6 @@ VIEWS.activity = () => h('div', {}, head('Events and logs', 'Everything the swit
     card('Where the switch sends syslog', { id: 'syslogsrv', lead: 'This app listens for syslog and traps. Add it as a destination so events arrive here as they happen.', acts: [btn('+ Add destination', 'small')] },
       table(['Server', 'Port', 'Lowest severity', ''], [[h('span', { class: 'code' }, '10.0.0.20 (this app)'), '514', 'Informational', btn('Remove', 'small')]]))));
 
-VIEWS.ports = () => {
-  const d = h('div'); d.append(head('Ports', 'Every port in one table. Tick several to change them together, or pick one for all of its settings.', [['allports', 'Every port'], ['neighbors', 'What is plugged in'], ['lag', 'Port channels'], ['defaults', 'Switch-wide port defaults'], ['errd', 'Error recovery']]));
-  const rows = ports.map(p => [h('input', { type: 'checkbox', 'aria-label': 'Select ' + p.id, onclick: (e) => e.stopPropagation() }), h('span', { class: 'code' }, p.id), p.fault ? pill('Fault', 'crit') : p.up ? pill('Up', 'ok') : pill('Down'), p.up ? p.speed : '', p.vlan, p.poe ? pill(p.poe + ' W', 'ok') : (p.fault ? pill('Off', 'crit') : '—'), p.faces || '']);
-  const g = h('div', { class: 'grid' });
-  g.append(card('Every port', { id: 'allports', acts: [sel(['Problems and active ports', 'All ports', 'Down ports', 'PoE ports', 'Trunks']), btn('Change selected', 'small'), btn('Shut down selected', 'small danger'), btn('Restart power on selected', 'small')] },
-    table(['', 'Port', 'Link', 'Speed', 'VLAN', 'Power', 'Plugged in'], rows, (i) => openPort(ports[i]))));
-  g.append(card('What is plugged in', { id: 'neighbors', size: 'half', acts: [seg(['CDP and LLDP', 'MAC addresses'], 'CDP and LLDP')] }, table(['Port', 'Device', 'Their port', 'Address'], [
-    [h('span', { class: 'code' }, 'gi1/0/1'), 'AP-Lobby', 'Gi0', '10.0.10.31'], [h('span', { class: 'code' }, 'gi1/0/2'), 'AP-Floor2', 'Gi0', '10.0.10.32'], [h('span', { class: 'code' }, 'tw1/0/24'), 'Warehouse (switch)', 'te1/0/1', '10.0.0.254']])));
-  g.append(card('Port channels', { id: 'lag', size: 'half', acts: [btn('+ New port channel', 'small')] }, table(['Channel', 'Members', 'Mode', 'State'], [['Po1', 'te1/0/1, te1/0/2', 'LACP', pill('Down')]], () => openSimple('Po1', 'Port channel', ['Members', 'Mode', 'Load balance']))));
-  g.append(card('Switch-wide port defaults', { id: 'defaults', size: 'half' }, field('Jumbo frames', seg(['On', 'Off'], 'Off')), field('Green Ethernet', seg(['On', 'Off'], 'On')), field('Storm control unit', sel(['Kbits/sec', 'Percent'], 'Kbits/sec'))));
-  g.append(card('Error recovery', { id: 'errd', size: 'half', lead: 'Ports the switch turned off on its own come back after this long.' }, field('Recover after', inp('300', '80px'), 'seconds'), field('Recover from', h('span', {}, 'BPDU guard, loopback, port security, storm control'))));
-  d.append(g); return d;
-};
-
-VIEWS.vlans = () => h('div', {}, head('VLANs', 'The VLANs on the switch and which ports carry them.', [['vl', 'VLANs'], ['mc', 'Multicast snooping']]),
-  h('div', { class: 'grid' },
-    card('VLANs', { id: 'vl', acts: [btn('+ Add VLAN', 'small primary')] }, table(['VLAN', 'Name', 'Untagged ports', 'Tagged ports', 'Address'], [
-      ['1', 'default', '19 ports', 'tw1/0/24', h('span', { class: 'code' }, '10.0.0.253/24')], ['10', 'Phones', 'gi1/0/3', 'tw1/0/24', '—'], ['998', 'Mgmt', '—', 'tw1/0/24', '—']], (i) => openSimple(['VLAN 1','VLAN 10','VLAN 998'][i], 'VLAN', ['Name', 'Ports', 'Delete']))),
-    card('Multicast snooping', { id: 'mc' }, field('IGMP snooping', seg(['On', 'Off'], 'On')), field('MLD snooping', seg(['On', 'Off'], 'Off')), field('Unknown multicast', sel(['Flood', 'Forward to router ports', 'Drop'], 'Flood')))));
-
-VIEWS.voice = () => h('div', {}, head('Voice VLAN', 'Puts phones on their own VLAN. Turned on for a port from that port\'s Switchport tab.'),
-  h('div', { class: 'grid' },
-    card('Voice VLAN', {}, field('Mode', seg(['Off', 'Phone vendor list (OUI)', 'Auto (Smartport)'], 'Phone vendor list (OUI)')), field('Voice VLAN', sel(['10 Phones', '1 default'], '10 Phones')), field('Priority (CoS)', sel(['6', '5', '7'], '6')), field('Aging', inp('1440', '80px'), 'minutes')),
-    card('Phone vendors', { size: 'half', acts: [btn('+ Add vendor', 'small')] }, table(['Prefix', 'Vendor', ''], [[h('span', { class: 'code' }, '00:E0:BB'), '3Com', btn('Remove', 'small')], [h('span', { class: 'code' }, '00:03:6B'), 'Cisco', btn('Remove', 'small')]])),
-    card('Phones seen', { size: 'half' }, table(['Port', 'MAC address', 'Found by'], [[h('span', { class: 'code' }, 'gi1/0/12'), h('span', { class: 'code' }, '00:03:6b:aa:12:01'), 'CDP']]))));
-
-VIEWS.stp = () => h('div', {}, head('Spanning tree', 'How the switch avoids loops, and what the tree looks like right now.', [['stpst', 'Right now'], ['stpset', 'Settings']]),
-  h('div', { class: 'grid' },
-    card('Right now', { id: 'stpst', meta: 'Stable for 3 days' }, h('dl', { class: 'kv' }, h('dt', {}, 'Root bridge'), h('dd', {}, 'Warehouse, priority 4096, via tw1/0/24'), h('dt', {}, 'Topology changes'), h('dd', {}, '14 since boot, last 3 days ago')),
-      table(['Port', 'Role', 'State', 'Cost'], [[h('span', { class: 'code' }, 'tw1/0/24'), 'Root', pill('Forwarding', 'ok'), '20000'], [h('span', { class: 'code' }, 'gi1/0/1'), 'Designated', pill('Forwarding', 'ok'), '20000']])),
-    card('Settings', { id: 'stpset' }, field('Spanning tree', seg(['On', 'Off'], 'On')), field('Mode', sel(['RSTP', 'STP', 'MSTP', 'PVST'], 'RSTP')), field('Bridge priority', sel(['32768', '4096', '8192', '16384', '61440'], '32768')), field('BPDU handling when off', sel(['Flood', 'Filter'], 'Flood')))));
-
-VIEWS.security = () => h('div', {}, head('Security', 'Who may connect and what traffic is allowed, for the whole switch. A port\'s own 802.1X mode is on that port.', [['who', 'Who is signed in'], ['dot1x', '802.1X'], ['servers', 'Sign-in servers'], ['dhcp', 'DHCP snooping and ARP inspection'], ['acl', 'Access lists']]),
-  h('div', { class: 'grid' },
-    card('Who is signed in', { id: 'who' }, table(['Who', 'How', 'From', 'Since'], [['admin', 'SSH', h('span', { class: 'code' }, '10.0.0.20'), '22:31'], ['admin', 'This app (SNMP)', h('span', { class: 'code' }, '10.0.0.20'), 'always'], ['00:1a:2b:3c:4d:5e', '802.1X on gi1/0/7', 'Printer-02', '08:02']])),
-    card('802.1X', { id: 'dot1x', size: 'half' }, field('Port-based sign-in', armed(btn('Turn on 802.1X', 'danger'), 'Tap again: ports start asking')), field('Guest VLAN', sel(['None', '10 Phones'], 'None'))),
-    card('Sign-in servers', { id: 'servers', size: 'half', acts: [btn('+ RADIUS', 'small'), btn('+ TACACS+', 'small')] }, table(['Server', 'Type', 'Answers'], [[h('span', { class: 'code' }, '10.0.0.5'), 'RADIUS', '1,204 accepted']])),
-    card('DHCP snooping and ARP inspection', { id: 'dhcp', size: 'half' }, field('DHCP snooping', seg(['On', 'Off'], 'Off')), field('ARP inspection', seg(['On', 'Off'], 'Off')), field('IP source guard', seg(['On', 'Off'], 'Off'))),
-    card('Access lists', { id: 'acl', size: 'half', acts: [btn('+ New list', 'small')] }, table(['List', 'Type', 'Rules', 'Bound to'], [['Guest-block', 'IPv4', '4', 'VLAN 998']], () => openSimple('Guest-block', 'Access list', ['Rules', 'Where it applies'])))));
-
 /* IP and routing: three pages under one heading in the nav. Each opens with a strip of the facts that
    matter most (how this app reaches the switch), then one full-width table per job, each with its own add. */
 const code = (t) => h('span', { class: 'code' }, t);
@@ -602,17 +577,156 @@ VIEWS.dns = () => {
 };
 function ipForm(title, fields) { openSheet(title, 'Core-Office', [{ label: title, fill: () => h('div', {}, ...fields.map(([l, c]) => field(l, c))) }], [btn('Add', 'primary', closeSheet), btn('Cancel', '', closeSheet)]); }
 
-VIEWS.qos = () => h('div', {}, head('QoS', 'How the switch queues traffic. A port\'s trust and default priority are on that port.'),
-  h('div', { class: 'grid' }, card('Mode', { size: 'half' }, field('QoS', seg(['Off', 'Basic', 'Advanced'], 'Basic')), field('Trust', sel(['CoS', 'DSCP', 'CoS and DSCP'], 'DSCP'))),
-    card('Queue maps', { size: 'half' }, table(['CoS', '0', '1', '2', '3', '4', '5', '6', '7'], [['Queue', '2', '1', '3', '4', '5', '6', '7', '8']]))));
+/* Every Configure category follows the IP and routing layout: a strip of the facts that matter most,
+   then one full-width table or settings card per job, each with its own add. Big categories are split
+   into pages listed under them in the nav. */
+const onoff = (v) => seg(['On', 'Off'], v);
+const muted = (t) => h('span', { style: 'color:var(--ink-3)' }, t);
+const del = (what) => armed(btn('Delete', 'small danger'), 'Tap again to delete' + (what ? ' ' + what : ''), 'Deleted');
+const settings = (title, opts, rows) => card(title, opts, ...rows.map(([l, c, note]) => field(l, h('span', { style: 'display:contents' }, c, note ? h('small', { style: 'color:var(--ink-3);flex-basis:100%' }, note) : null))));
+const form = (title, fields, go = 'Add') => openSheet(title, 'Core-Office', [{ label: title, fill: () => h('div', {}, ...fields.map(([l, c]) => field(l, c))) }], [btn(go, 'primary', closeSheet), btn('Cancel', '', closeSheet)]);
+const page = (title, text, jumps, stripCells, cards) => { const d = h('div'); d.append(head(title, text, jumps)); if (stripCells) d.append(strip(...stripCells)); d.append(h('div', { class: 'grid' }, ...cards)); return d; };
 
-VIEWS.system = () => h('div', {}, head('System', 'The switch\'s name, clock, users and how it may be managed.', [['ident', 'Name and location'], ['time', 'Time'], ['users', 'Users'], ['access', 'Management access'], ['snmp', 'SNMP']]),
-  h('div', { class: 'grid' },
-    card('Name and location', { id: 'ident', size: 'half' }, field('Name', inp('Core-Office')), field('Location', inp('Server room, rack 2')), field('Contact', inp('it@example.org'))),
-    card('Time', { id: 'time', size: 'half' }, field('SNTP', seg(['On', 'Off'], 'On')), field('SNTP server', h('span', { class: 'code' }, 'pool.ntp.org'), pill('Not synced yet', 'warn')), field('Time zone', sel(['UTC-5 Eastern', 'UTC'], 'UTC-5 Eastern'))),
-    card('Users', { id: 'users', size: 'half', acts: [btn('+ User', 'small')] }, table(['User', 'Level', ''], [['admin', '15: admin', btn('Change password', 'small')], ['monitor', '1: read-only', btn('Remove', 'small')]])),
-    card('Management access', { id: 'access', size: 'half' }, field('SSH', seg(['On', 'Off'], 'On')), field('Telnet', seg(['On', 'Off'], 'Off')), field('Web (HTTPS)', seg(['On', 'Off'], 'On'))),
-    card('SNMP', { id: 'snmp', acts: [btn('+ Community', 'small'), btn('+ v3 user', 'small'), btn('+ Trap receiver', 'small')] }, table(['Who', 'Kind', 'Access'], [['public', 'Community v2c', 'Read only'], ['sbs-app', 'v3 user, auth and privacy', 'Read and write'], [h('span', { class: 'code' }, '10.0.0.20'), 'Trap receiver', 'v2c']]))));
+/* ---------------- System ---------------- */
+VIEWS.system = () => page('Name and time', 'What the switch is called and how it keeps its clock.', [['ident', 'Name and location'], ['clock', 'Clock'], ['ntp', 'Time servers']],
+  [['Switch time', '4:29 PM, Nov 30', 'Set by SNTP'], ['Time zone', '-07:00 MST', 'No summer time'], ['SNTP', null, 'Keeps the clock right from the time servers', onoff('On')]],
+  [settings('Name and location', { id: 'ident', acts: [btn('Save', 'small primary')] }, [['Name', inp('Core-Office')], ['Location', inp('Server room, rack 2')], ['Contact', inp('it@example.org')]]),
+   settings('Clock', { id: 'clock', acts: [btn('Save', 'small primary')] }, [['Time zone offset', inp('-07:00', '80px'), 'The offset from UTC.'], ['Time zone name', inp('MST', '80px')], ['Summer time', muted('Off'), 'Set on the switch’s web page.']]),
+   card('Time servers', { id: 'ntp', lead: 'The switch does not accept new time servers over SNMP. Add them on its web page under Administration, Time Settings.' },
+     table(['Server', 'Stratum', 'State'], [[code('pool.ntp.org'), '2', pill('Not synced yet', 'warn')], [code('10.0.0.1'), '3', pill('Reachable', 'ok')]]))]);
+
+VIEWS.users = () => page('Users and access', 'Who may sign in to the switch, and over what.', [['svc', 'Management access'], ['local', 'Local users']],
+  [['SSH', 'On', 'Port 22'], ['Telnet', 'Off', 'Unencrypted'], ['Web page', 'HTTPS on, HTTP off', 'Port 443']],
+  [card('Management access', { id: 'svc', lead: 'This app uses SNMP, so turning these off does not disconnect it.' },
+     table(['Service', 'What it is', 'Port', ''], [
+       ['SSH', 'The command line, encrypted', '22', acts(onoff('On'))],
+       ['Telnet', 'The command line, unencrypted: passwords cross the network as plain text', '23', acts(onoff('Off'))],
+       ['HTTPS', 'The switch’s web page, encrypted', '443', acts(onoff('On'))],
+       ['HTTP', 'The web page, unencrypted', '80', acts(onoff('Off'))],
+       ['Management access list', 'Limits which addresses may manage the switch. Set on its web page.', '', acts(muted('None'))]])),
+   card('Local users', { id: 'local', lead: 'To add a user or change a password, use the switch’s web page. The switch does not accept them over SNMP.' },
+     table(['User', 'Level'], [['admin', '15: admin'], ['monitor', '1: read-only']]))]);
+
+VIEWS.snmp = () => page('SNMP', 'Who may read or change the switch over SNMP, and where it sends notifications.', [['comm', 'Communities'], ['grp', 'SNMPv3 groups'], ['usr', 'SNMPv3 users'], ['rcp', 'Notification recipients']],
+  [['This app signs in as', 'sbs-app', 'SNMPv3, auth and privacy'], ['Communities', '1', 'Read only'], ['Traps for failed sign-ins', null, 'Sent to the recipients below', onoff('On')]],
+  [card('Communities', { id: 'comm', acts: [btn('+ Add community', 'small primary', () => form('Add community', [['Name', inp('')], ['Access', seg(['Read only', 'Read and write'], 'Read only')], ['Allowed from', inp('Any address')]]))] },
+     table(['Community', 'Access', 'Allowed from', ''], [['public', 'Read only', 'Any address', acts(btn('Edit', 'small'), del())]])),
+   card('SNMPv3 groups', { id: 'grp', acts: [btn('+ Add group', 'small', () => form('Add SNMPv3 group', [['Name', inp('')], ['Security level', sel(['Auth and privacy', 'Auth only', 'None'], 'Auth and privacy')], ['Read view', sel(['Default', 'All'], 'Default')], ['Write view', sel(['None', 'Default', 'All'], 'None')]]))] },
+     table(['Group', 'Security level', 'Read', 'Write', ''], [['admins', 'Auth and privacy', 'All', 'All', acts(btn('Edit', 'small'), del())]])),
+   card('SNMPv3 users', { id: 'usr', lead: 'Add SNMPv3 users on the switch’s web page; here they can be deleted.' },
+     table(['User', 'Group', 'Auth', 'Privacy', ''], [['sbs-app', 'admins', 'SHA', 'AES', acts(lock())]])),
+   card('Notification recipients', { id: 'rcp', acts: [btn('+ Add recipient', 'small', () => form('Add notification recipient', [['Address', inp('10.0.0.20')], ['Port', inp('162', '60px')], ['Version', seg(['v2c', 'v3'], 'v2c')], ['Kind', seg(['Trap', 'Inform'], 'Trap')]]))] },
+     table(['Recipient', 'Port', 'Version', 'Kind', ''], [[code('10.0.0.20'), '162', 'v2c', 'Trap', acts(h('span', { class: 'lock' }, 'This app'), del())]]))]);
+
+/* ---------------- Ports ---------------- */
+VIEWS.ports = () => {
+  const views = ['Status', 'VLANs', 'PoE', 'Security', 'Spanning tree', 'QoS'];
+  const cols = {
+    Status: [['Link', p => p.fault ? pill('Fault', 'crit') : p.up ? pill('Up', 'ok') : pill('Down')], ['Speed', p => p.up ? p.speed : ''], ['Admin', () => 'On'], ['Plugged in', p => p.faces]],
+    VLANs: [['Mode', p => p.vlan.split(' ')[0]], ['VLAN', p => p.vlan.replace(/^\w+ /, '')], ['Voice VLAN', p => p.n === '12' ? 'On' : 'Off']],
+    PoE: [['PoE', p => p.n.startsWith('X') ? '—' : 'On'], ['Drawing', p => p.poe ? p.poe + ' W' : (p.fault ? pill('Fault', 'crit') : '—')], ['Priority', p => p.n.startsWith('X') ? '' : 'Low']],
+    Security: [['802.1X', () => 'Off'], ['Port lock', () => 'Not locked'], ['DHCP trust', p => p.uplink && p.n === '24' ? 'Trusted' : 'Not trusted'], ['ARP trust', p => p.n === '24' ? 'Trusted' : 'Not trusted']],
+    'Spanning tree': [['STP', () => 'On'], ['PortFast', p => p.uplink ? 'Off' : 'Automatic'], ['BPDU guard', () => 'Off'], ['State', p => p.up ? pill('Forwarding', 'ok') : muted('Disabled')]],
+    QoS: [['Trust', () => 'On'], ['Default CoS', () => '0'], ['Rate limit', () => 'None']],
+  };
+  const box = h('div');
+  const paint = (v) => { box.innerHTML = ''; box.append(table(['', 'Port', ...cols[v].map(c => c[0])], ports.map(p => [h('input', { type: 'checkbox', 'aria-label': 'Select ' + p.id, onclick: e => e.stopPropagation() }), code(p.id), ...cols[v].map(c => c[1](p) || '')]), i => openPort(ports[i]))); };
+  const pick = h('div', { class: 'seg' }, views.map((v, i) => h('button', { 'aria-pressed': String(i === 0), onclick: e => { pick.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b === e.target))); paint(v); } }, v)));
+  paint('Status');
+  return page('Every port', 'All 28 ports, one view at a time. Tick several to change them together, or pick a port for all of its settings.', null,
+    [['Ports up', '6 of 28', '1 faces another switch'], ['PoE', '13 W of 375 W', 'Fault on gi1/0/3'], ['Shut down by the switch', 'None', 'See Discovery and recovery']],
+    [card('Ports', { acts: [pick] }, h('div', { class: 'gx-bar', style: 'margin:0 0 8px' }, h('span', { class: 'grow', style: 'color:var(--ink-2);font-size:13px' }, 'With selected ports:'), btn('Change selected', 'small primary'), armed(btn('Shut down selected', 'small danger'), 'Tap again: may cut you off on gi1/0/24'), btn('Restart power on selected', 'small')), box)]);
+};
+
+VIEWS.neighbors = () => page('What is plugged in', 'Devices the switch has found on its ports.', [['nb', 'Devices that introduced themselves'], ['mac', 'MAC addresses']],
+  [['Neighbors', '3', 'By CDP and LLDP'], ['MAC addresses learned', '41', 'On 6 ports'], ['Other switches', '1', 'Warehouse on tw1/0/24']],
+  [card('Devices that introduced themselves', { id: 'nb', lead: 'Found by CDP or LLDP.' }, table(['Port', 'Device', 'Kind', 'Their port', 'Address'], [
+     [code('gi1/0/1'), 'AP-Lobby', 'Access point', 'Gi0', code('10.0.10.31')], [code('gi1/0/2'), 'AP-Floor2', 'Access point', 'Gi0', code('10.0.10.32')], [code('tw1/0/24'), 'Warehouse', 'Switch', 'te1/0/1', code('10.0.0.254')]], i => openPort(ports[[0, 1, 23][i]]))),
+   card('MAC addresses', { id: 'mac', acts: [inp('Find a MAC or port', '180px'), btn('Read now', 'small')] }, table(['MAC address', 'VLAN', 'Port', 'Kind'], [
+     [code('00:1a:2b:3c:4d:5e'), '1', code('gi1/0/7'), 'Learned'], [code('00:03:6b:aa:12:01'), '10', code('gi1/0/12'), 'Learned'], [code('a4:5e:60:00:11:22'), '1', code('gi1/0/7'), 'Static']]))]);
+
+VIEWS.lag = () => page('Port channels', 'Several ports joined into one link to another switch.', null,
+  [['Channels', '1 of 8', 'Po1'], ['Members up', '0 of 2', 'te1/0/1 and te1/0/2 have no link'], ['Load balance', 'MAC address', 'For every channel']],
+  [card('Channels', { acts: [btn('+ New port channel', 'small primary', () => form('New port channel', [['Channel', sel(['Po2', 'Po3'], 'Po2')], ['Members', inp('te1/0/3, te1/0/4')], ['Mode', seg(['LACP', 'Static'], 'LACP')]], 'Create'))] },
+     table(['Channel', 'Members', 'Mode', 'State', ''], [['Po1', 'te1/0/1, te1/0/2', 'LACP', pill('Down'), acts(btn('Edit', 'small'), del('Po1'))]], () => openSimple('Po1', 'Port channel', ['Membership', 'Settings'])))]);
+
+VIEWS.portset = () => page('Discovery and recovery', 'Settings for every port at once. One port’s own LLDP and energy saving are on its Features tab.', [['disc', 'Discovery and energy saving'], ['shut', 'Shut-down ports'], ['rec', 'Automatic recovery']],
+  [['LLDP', 'On', 'Learns what is on each port'], ['CDP', 'On', 'IP phones use it to find the voice VLAN'], ['Shut down by the switch', 'None', 'Recovers after 300 s']],
+  [settings('Discovery and energy saving', { id: 'disc' }, [['LLDP', onoff('On'), 'Tells the devices on each port what this switch is, and learns what they are.'], ['CDP', onoff('On'), 'The same as LLDP, in Cisco’s own protocol.'], ['Energy saving (EEE)', onoff('On'), 'Copper ports sleep between packets. Turn it off if a device drops its link.']]),
+   card('Shut-down ports', { id: 'shut', lead: 'Ports the switch turned off because of a problem.' }, table(['Port', 'Why', 'Since', ''], [[muted('None right now'), '', '', '']])),
+   card('Automatic recovery', { id: 'rec', lead: 'The problems a shut-down port recovers from by itself.', acts: [h('span', { style: 'font-size:13px;color:var(--ink-2)' }, 'Wait'), inp('300', '64px'), h('span', { style: 'font-size:13px;color:var(--ink-2)' }, 'seconds')] },
+     table(['Problem', 'Recovers by itself'], [['BPDU guard', onoff('On')], ['Loopback detection', onoff('On')], ['Port security', onoff('Off')], ['Storm control', onoff('On')], ['UDLD', onoff('Off')]]))]);
+
+/* ---------------- Spanning tree ---------------- */
+VIEWS.stp = () => page('Spanning tree', 'How the switch avoids loops, and what the tree looks like right now.', [['stpset', 'Settings'], ['stpports', 'Ports']],
+  [['Root bridge', 'Warehouse', 'Priority 4096, reached on tw1/0/24'], ['Ports forwarding', '4 of 4 with link', 'None blocked or inconsistent'], ['Topology changes', '14 since boot', 'Last one 3 days ago']],
+  [settings('Settings', { id: 'stpset', acts: [btn('Save', 'small primary')] }, [['Spanning tree', armed(btn('Turn off'), 'Tap again: loops will no longer be stopped', 'Off'), 'Stops loops when two cables join the same switches. Leave it on unless you know there is no loop.'], ['Mode', sel(['RSTP', 'STP', 'MSTP', 'PVST'], 'RSTP'), 'Changing it makes every switch rebuild its tree, which stops traffic for a few seconds.'], ['Bridge priority', sel(['32768', '4096', '8192', '16384', '61440'], '32768'), 'Lower wins. This switch is not the root.']]),
+   card('Ports', { id: 'stpports', lead: 'To change PortFast, BPDU guard or on and off for many ports at once, use Ports, Every port.' },
+     table(['Port', 'Role', 'State', 'Cost', 'PortFast', 'BPDU guard'], [[code('tw1/0/24'), 'Root', pill('Forwarding', 'ok'), '20000', 'Off', 'Off'], [code('gi1/0/1'), 'Designated', pill('Forwarding', 'ok'), '20000', 'Automatic', 'Off'], [code('gi1/0/2'), 'Designated', pill('Forwarding', 'ok'), '20000', 'Automatic', 'Off'], [code('gi1/0/7'), 'Designated', pill('Forwarding', 'ok'), '20000', 'Automatic', 'Off']], i => openPort(ports[[23, 0, 1, 6][i]])))]);
+
+/* ---------------- VLANs ---------------- */
+VIEWS.vlans = () => page('All VLANs', 'The VLANs on the switch and which ports carry them.', null,
+  [['VLANs', '3', '1, 10, 998'], ['This app connects on', 'VLAN 1', '10.0.0.253'], ['Trunk ports', '1', 'tw1/0/24 carries all three']],
+  [card('VLANs', { acts: [btn('+ Add VLAN', 'small primary', () => form('New VLAN', [['VLAN ID', inp('20', '80px')], ['Name', inp('')]], 'Create'))] },
+     table(['VLAN', 'Name', 'Untagged ports', 'Tagged ports', 'Address', ''], [
+       ['1', 'default', '19 ports', 'tw1/0/24', code('10.0.0.253/24'), acts(lock())],
+       ['10', 'Phones', 'gi1/0/3', 'tw1/0/24', muted('None'), acts(btn('Edit', 'small'), del('VLAN 10'))],
+       ['998', 'Mgmt', muted('None'), 'tw1/0/24', muted('None'), acts(btn('Edit', 'small'), del('VLAN 998'))]], i => openSimple(['VLAN 1 default', 'VLAN 10 Phones', 'VLAN 998 Mgmt'][i], 'VLAN', ['General', 'ACL'])))]);
+
+VIEWS.voice = () => page('Voice VLAN', 'Puts phones on their own VLAN. A port joins it from its Switchport tab.', [['tophones', 'Settings sent to phones'], ['oui', 'Phone makers'], ['seen', 'Phones seen']],
+  [['Mode', null, 'How phones find the voice VLAN', seg(['Off', 'Automatic', 'By maker (OUI)'], 'By maker (OUI)')], ['Ports on the voice VLAN', '1', 'Joined on each port’s Switchport tab'], ['Phones seen', '1', 'gi1/0/12']],
+  [settings('Settings sent to phones', { id: 'tophones', size: 'half', acts: [btn('Save', 'small primary')] }, [['VLAN', sel(['10 Phones', '1 default'], '10 Phones'), 'The VLAN phones put their calls on.'], ['CoS', sel(['5', '6', '7'], '5'), 'The 802.1p priority, 0 to 7, phones mark calls with.'], ['DSCP', inp('46', '60px'), 'The IP priority, 0 to 63, for the same calls.']]),
+   settings('For phones found by maker', { size: 'half', acts: [btn('Save', 'small primary')] }, [['CoS for these phones', sel(['6', '5', '7'], '6')], ['Rewrite their CoS', onoff('Off'), 'Replace whatever priority the phone marks.'], ['Forget a phone after', h('span', {}, inp('1440', '70px'), ' minutes')]]),
+   card('Phone makers', { id: 'oui', lead: 'A phone whose MAC address starts with one of these goes on the voice VLAN.', acts: [btn('+ Add maker', 'small', () => form('Add phone maker', [['MAC prefix', inp('00:03:6B')], ['Name', inp('Cisco')]]))] },
+     table(['Prefix', 'Maker', ''], [[code('00:03:6B'), 'Cisco', acts(del())], [code('00:E0:BB'), '3Com', acts(del())], [code('00:60:B9'), 'NEC/Philips', acts(del())]])),
+   card('Phones seen', { id: 'seen' }, table(['Port', 'MAC address', 'Found by'], [[code('gi1/0/12'), code('00:03:6b:aa:12:01'), 'Maker prefix']], () => openPort(ports[11])))]);
+
+VIEWS.mcast = () => page('Multicast snooping', 'Sends multicast only to the ports that asked for it, instead of every port.', [['byvlan', 'By VLAN'], ['groups', 'Groups']],
+  [['IGMP snooping', null, 'IPv4 multicast', onoff('On')], ['MLD snooping', null, 'IPv6 multicast', onoff('Off')], ['Groups heard', '4', 'On VLAN 1']],
+  [card('By VLAN', { id: 'byvlan', lead: 'Snooping works on a VLAN when it is on for both the switch and that VLAN.' },
+     table(['VLAN', 'IGMP snooping', 'MLD snooping', 'Querier'], [['1 default', onoff('On'), onoff('Off'), 'Off'], ['10 Phones', onoff('On'), onoff('Off'), 'Off'], ['998 Mgmt', onoff('Off'), onoff('Off'), 'Off']])),
+   card('Groups', { id: 'groups', lead: 'The multicast groups the switch has heard reports for.' },
+     table(['Group', 'VLAN', 'Ports'], [[code('239.255.255.250'), '1', 'gi1/0/7, gi1/0/12'], [code('224.0.0.251'), '1', 'gi1/0/1, gi1/0/2']]))]);
+
+/* ---------------- Security ---------------- */
+VIEWS.dot1x = () => page('802.1X and sign-in servers', 'Devices sign in before a port lets them through, on ports set to ask. A port’s own 802.1X mode is on that port.', [['dset', 'Settings'], ['srv', 'Sign-in servers']],
+  [['802.1X', null, 'Port-based sign-in', armed(btn('Turn on 802.1X', 'small danger'), 'Tap again: ports set to ask start asking', 'On')], ['Ports set to ask', '0', 'Set on each port or in Every port'], ['Sign-in servers', '1 RADIUS', 'Answering']],
+  [settings('Settings', { id: 'dset', acts: [btn('Save', 'small primary')] }, [['Guest VLAN', sel(['None', '10 Phones', '998 Mgmt'], 'None'), 'Where devices go when they can’t sign in.'], ['Guest VLAN timeout', h('span', {}, inp('90', '60px'), ' seconds'), 'How long a port waits for a sign-in.'], ['MAC authentication', sel(['EAPOL only', 'MAC only', 'Both'], 'EAPOL only')], ['Traps', onoff('On'), 'Tell the notification recipients when a device fails to sign in.']]),
+   card('Sign-in servers', { id: 'srv', acts: [btn('+ Add RADIUS', 'small primary', () => form('Add RADIUS server', [['Address', inp('')], ['Key', inp('')], ['Auth port', inp('1812', '70px')], ['Priority', inp('0', '60px')]])), btn('+ Add TACACS+', 'small', () => form('Add TACACS+ server', [['Address', inp('')], ['Key', inp('')], ['Port', inp('49', '60px')]]))] },
+     table(['Server', 'Kind', 'Priority', 'Answers', ''], [[code('10.0.0.5'), 'RADIUS', '0', '1,204 accepted, 3 rejected', acts(btn('Edit', 'small'), del())]], () => openSimple('10.0.0.5', 'RADIUS server', ['Server', 'Counters'])))]);
+
+VIEWS.dhcp = () => page('DHCP and ARP protection', 'Stops rogue DHCP servers and spoofed addresses on the VLANs you turn it on for.', [['dvlan', 'By VLAN'], ['trusted', 'Trusted ports'], ['fixed', 'Fixed-address lists'], ['bind', 'Addresses handed out'], ['arpc', 'ARP packets']],
+  [['DHCP snooping', null, 'For the whole switch', onoff('Off')], ['ARP inspection', null, 'For the whole switch', onoff('Off')], ['Trusted ports', '1', 'tw1/0/24, toward the DHCP server']],
+  [card('By VLAN', { id: 'dvlan', lead: 'The settings above only apply to the VLANs turned on here.', acts: [h('span', { style: 'font-size:13px;color:var(--ink-2)' }, 'Seconds between ARP log messages'), inp('5', '50px')] },
+     table(['VLAN', 'DHCP snooping', 'ARP inspection'], [['1 default', onoff('Off'), onoff('Off')], ['10 Phones', onoff('Off'), onoff('Off')], ['998 Mgmt', onoff('Off'), onoff('Off')]])),
+   card('Trusted ports', { id: 'trusted', size: 'half', lead: 'The ports toward your DHCP server and your other switches. Change trust on a port’s Security tab.' }, table(['Port', 'DHCP', 'ARP'], [[code('tw1/0/24'), 'Trusted', 'Trusted']])),
+   card('Fixed-address lists', { id: 'fixed', size: 'half', lead: 'Devices with a fixed address that pass ARP inspection without a DHCP binding.', acts: [btn('+ Add', 'small', () => form('Add fixed address', [['List', inp('servers')], ['Address', inp('10.0.0.40')], ['MAC', inp('')]]))] }, table(['List', 'Address', 'MAC', ''], [['servers', code('10.0.0.40'), code('a4:5e:60:00:11:22'), acts(del())]])),
+   card('Addresses handed out', { id: 'bind', size: 'half', lead: 'The DHCP snooping bindings.' }, table(['MAC', 'Address', 'VLAN', 'Port'], [[muted('None, snooping is off'), '', '', '']])),
+   card('ARP packets', { id: 'arpc', size: 'half', lead: 'Counted on each VLAN with ARP inspection on.' }, table(['VLAN', 'Passed', 'Dropped'], [[muted('None, inspection is off'), '', '']]))]);
+
+VIEWS.acl = () => {
+  const list = (name, fam, bound, rules) => card(name, { meta: fam + ', bound to ' + bound, acts: [btn('+ Add rule', 'small', () => form('Add rule to ' + name, [['Action', seg(['Permit', 'Deny'], 'Deny')], ['Protocol', sel(['Any', 'TCP', 'UDP', 'ICMP'], 'Any')], ['Source', inp('any')], ['Destination', inp('10.0.0.0/24')]])), btn('Where it applies', 'small'), del(name)] },
+    table(['Order', 'Action', 'Protocol', 'Source', 'Destination', ''], rules.map((r, i) => [String((i + 1) * 10), r[0] === 'Deny' ? pill('Deny', 'crit') : pill('Permit', 'ok'), r[1], code(r[2]), code(r[3]), acts(btn('Edit', 'small'), del())])));
+  return page('Access lists', 'Rules that permit or deny traffic, bound to a port or a VLAN. Rules run in order; the first match wins.', null,
+    [['Lists', '2', '1 IPv4, 1 MAC'], ['Bound', '1', 'Guest-block on VLAN 998'], ['Rules', '6', 'Each list ends by denying the rest']],
+    [card('Lists', { acts: [btn('+ New list', 'small primary', () => form('New access list', [['Name', inp('')], ['Kind', seg(['IPv4', 'IPv6', 'MAC'], 'IPv4')]], 'Create'))] }, table(['List', 'Kind', 'Rules', 'Bound to'], [['Guest-block', 'IPv4', '4', 'VLAN 998'], ['Printers', 'MAC', '2', muted('Not bound')]])),
+     list('Guest-block', 'IPv4', 'VLAN 998', [['Deny', 'Any', 'any', '10.0.0.0/24'], ['Deny', 'Any', 'any', '10.0.10.0/24'], ['Permit', 'UDP', 'any', 'any eq 53'], ['Permit', 'Any', 'any', 'any']])]);
+};
+
+VIEWS.who = () => page('Who is signed in', 'Everyone using the switch now: this app, management sessions and devices signed in by 802.1X.', [['app', 'This app'], ['mgmt', 'Management sessions'], ['hosts', '802.1X devices'], ['locked', 'Locked out']],
+  [['This app', '1 open', 'SNMPv3 and SSH'], ['Signed in to the switch', '2', 'SSH and web'], ['802.1X devices', '1', 'None locked out']],
+  [card('This app', { id: 'app', size: 'half' }, table(['From', 'How', 'Since'], [[code('10.0.0.20'), 'SNMPv3 and SSH', '22:31']])),
+   card('Management sessions', { id: 'mgmt', size: 'half' }, table(['User', 'How', 'From', 'Since'], [['admin', 'SSH', code('10.0.0.20'), '22:31'], ['admin', 'HTTPS', code('10.0.0.21'), '20:58']])),
+   card('802.1X devices', { id: 'hosts', size: 'half' }, table(['Device', 'Port', 'VLAN', 'Since'], [[code('00:1a:2b:3c:4d:5e'), code('gi1/0/7'), '1', '08:02']])),
+   card('Locked out', { id: 'locked', size: 'half', lead: 'Devices the switch refuses after failed sign-ins.' }, table(['Device', 'Port', 'Until'], [[muted('None'), '', '']]))]);
+
+/* ---------------- QoS ---------------- */
+VIEWS.qos = () => page('QoS', 'How the switch sorts traffic into queues on the way out. A port’s trust and default priority are on that port.', [['qset', 'Settings'], ['cosq', 'CoS to queue'], ['dscpq', 'DSCP to queue'], ['qports', 'Ports']],
+  [['Mode', null, 'Off sends everything to one queue', seg(['Off', 'Basic', 'Advanced'], 'Basic')], ['Changed from the default', '2 maps', 'CoS 5 and DSCP 34'], ['Ports that trust marks', '28 of 28', 'Set on each port']],
+  [settings('Settings', { id: 'qset', acts: [btn('Save', 'small primary')] }, [['Trust', sel(['CoS (802.1p)', 'DSCP', 'CoS and DSCP'], 'DSCP'), 'Which mark in a frame picks its queue.'], ['Queues', sel(['Strict priority on queue 8', 'Weighted on all'], 'Strict priority on queue 8')]]),
+   card('CoS to queue', { id: 'cosq', lead: 'Which queue a frame goes to by its 802.1p priority. A changed one is marked.' }, table(['CoS', '0', '1', '2', '3', '4', '5', '6', '7'], [['Queue', ...['2', '1', '3', '4', '5', '8', '8', '8'].map((q, i) => h('select', { 'aria-label': 'Queue for CoS ' + i, style: i === 5 ? 'border-color:var(--cobalt)' : null }, ['1', '2', '3', '4', '5', '6', '7', '8'].map(o => h('option', o === q ? { selected: '' } : {}, o))))]])),
+   card('DSCP to queue', { id: 'dscpq', lead: 'The same, for the IP priority, 0 to 63. Showing the values that are not the default.' }, table(['DSCP', 'Name', 'Queue', ''], [['46', 'EF (voice)', '8', acts(btn('Edit', 'small'))], ['34', 'AF41 (video)', '6', acts(btn('Edit', 'small'))]])),
+   card('Ports', { id: 'qports', lead: 'To change trust and rate limits for many ports at once, use Ports, Every port.' }, table(['Port', 'Trust', 'Default CoS', 'Rate limit in', 'Rate limit out'], [[code('gi1/0/12'), 'On', '0', 'None', 'None'], [code('tw1/0/24'), 'On', '0', 'None', 'None']], i => openPort(ports[[11, 23][i]])))]);
 
 VIEWS.config = () => h('div', {}, head('Saved configuration', 'What runs now, what loads at the next restart, and every version this app has kept.', [['diff', 'Unsaved changes'], ['hist', 'Versions'], ['dl', 'Download and tech-support']]),
   h('div', { class: 'grid' },
@@ -681,20 +795,27 @@ VIEWS.map = () => {
     ['Details: tech-support, download running and startup', 'Saved configuration, Download and tech-support.'],
     ['Unsaved-changes bar, compare, save, config history', 'The bar on every page, and Saved configuration.'],
     ['Front panel', 'Health, at the top.'],
-    ['Interfaces panel, Shut / No shut, Bounce PoE', 'Ports, Every port (bulk) and the port sheet (one port).'],
-    ['Every port bulk edit', 'Ports, Every port: tick several, then Change selected.'],
+    ['Interfaces panel, Shut / No shut, Bounce PoE', 'Ports, Every port (several at once) and the port popout (one port).'],
+    ['Every port views (Status, VLANs, PoE, Security, Spanning tree, QoS) and bulk edit', 'Ports, Every port: pick a view, tick several, then Change selected.'],
     ['Port popup: Settings, Switchport and voice VLAN, 802.1X, Features, QoS, Counters, static MACs', 'The port popout in the middle of the screen, same tabs.'],
     ['Connected devices (CDP, LLDP, MAC table)', 'Ports, What is plugged in.'],
-    ['Port channels, switch-wide port defaults, errdisable recovery', 'Ports.'],
-    ['VLANs, multicast snooping', 'VLANs.'],
+    ['Port channels', 'Ports, Port channels.'],
+    ['LLDP, CDP, energy saving, shut-down ports, automatic recovery', 'Ports, Discovery and recovery.'],
+    ['VLANs and their ACL', 'VLANs, All VLANs.'],
+    ['IGMP and MLD snooping by VLAN, groups', 'VLANs, Multicast snooping.'],
     ['Voice VLAN', 'Its own section, listed under VLANs.'],
-    ['Spanning tree status and settings', 'One Spanning tree section, Right now and Settings.'],
-    ["Who's logged in, 802.1X, RADIUS / TACACS+, DHCP snooping, ARP inspection, ACLs", 'Security.'],
+    ['Spanning tree status, settings and ports', 'Spanning tree, one page.'],
+    ['802.1X settings, RADIUS and TACACS+ servers', 'Security, 802.1X and servers.'],
+    ['DHCP snooping, ARP inspection, trusted ports, fixed addresses, bindings', 'Security, DHCP and ARP protection.'],
+    ['Access lists and their rules', 'Security, Access lists.'],
+    ["Who's logged in (this app, sessions, 802.1X hosts, locked out)", 'Security, Who is signed in.'],
     ['IPv4 addresses, IP routing, routes in use, static routes', 'IP and routing, IPv4.'],
     ['IPv6 interfaces, addresses, static routes', 'IP and routing, IPv6.'],
     ['DNS client, servers (IPv4 and IPv6), search domains, host names', 'IP and routing, DNS.'],
-    ['QoS', 'QoS.'],
-    ['Time, users, access, SNMP configuration', 'System.'],
+    ['QoS mode, trust, CoS and DSCP maps, port trust', 'QoS, one page.'],
+    ['Name, location, contact, clock, time servers', 'System, Name and time.'],
+    ['Management access, local users', 'System, Users and access.'],
+    ['SNMP communities, groups, users, recipients', 'System, SNMP.'],
     ['Firmware, files on flash', 'Firmware and files.'],
     ['Reboot', 'Its own section.'],
     ['Port mirroring, packet capture, ping', 'Diagnostics.'],
@@ -866,7 +987,7 @@ $('#theme').onclick = () => { const r = document.documentElement; const dark = r
 /* ---------- find ---------- */
 const INDEX = [];
 SECTIONS.forEach(g => g.items.forEach(it => INDEX.push({ t: it.title, where: g.group, run: () => go(it.key) })));
-[['Port mirroring','Diagnostics','diag'],['Packet capture','Diagnostics','diag'],['SNTP and time zone','System','system'],['SNMP communities and v3 users','System','system'],['Users and passwords','System','system'],['RADIUS and TACACS+ servers','Security','security'],['Access lists','Security','security'],['DHCP snooping','Security','security'],['Port channels','Ports','ports'],['Jumbo frames','Ports','ports'],['Errdisable recovery','Ports','ports'],['Multicast snooping','VLANs','vlans'],['IPv4 static routes','IP and routing, IPv4','ipv4'],['IPv6 static routes','IP and routing, IPv6','ipv6'],['IPv4 addresses','IP and routing, IPv4','ipv4'],['IP routing','IP and routing, IPv4','ipv4'],['DNS servers','IP and routing, DNS','dns'],['Search domains','IP and routing, DNS','dns'],['Host names','IP and routing, DNS','dns'],['Bridge priority','Spanning tree','stp'],['Syslog destinations','Events and logs','activity'],['Download running config','Saved configuration','config'],['show tech-support','Saved configuration','config'],['Poll interval','Connection','connection'],['Forget this switch','Connection','connection'],['All switches map','App','topo'],['MIB Explorer','App','mib'],['Where everything lives','App','map']].forEach(([t, w, k]) => INDEX.push({ t, where: w, run: () => go(k) }));
+[['Port mirroring','Diagnostics','diag'],['Packet capture','Diagnostics','diag'],['SNTP and time zone','System, Name and time','system'],['SNMP communities and v3 users','System, SNMP','snmp'],['Notification recipients','System, SNMP','snmp'],['SSH, Telnet, web access','System, Users and access','users'],['Local users','System, Users and access','users'],['RADIUS and TACACS+ servers','Security, 802.1X and servers','dot1x'],['Guest VLAN','Security, 802.1X and servers','dot1x'],['Access lists','Security','acl'],['Who is signed in','Security','who'],['DHCP snooping','Security, DHCP and ARP protection','dhcp'],['ARP inspection','Security, DHCP and ARP protection','dhcp'],['Port channels','Ports','lag'],['LLDP and CDP','Ports, Discovery and recovery','portset'],['MAC address table','Ports, What is plugged in','neighbors'],['Energy saving (EEE)','Ports, Discovery and recovery','portset'],['Errdisable recovery','Ports, Discovery and recovery','portset'],['IGMP and MLD snooping','VLANs, Multicast snooping','mcast'],['Phone makers (OUI)','VLANs, Voice VLAN','voice'],['CoS to queue','QoS','qos'],['IPv4 static routes','IP and routing, IPv4','ipv4'],['IPv6 static routes','IP and routing, IPv6','ipv6'],['IPv4 addresses','IP and routing, IPv4','ipv4'],['IP routing','IP and routing, IPv4','ipv4'],['DNS servers','IP and routing, DNS','dns'],['Search domains','IP and routing, DNS','dns'],['Host names','IP and routing, DNS','dns'],['Bridge priority','Spanning tree','stp'],['Syslog destinations','Events and logs','activity'],['Download running config','Saved configuration','config'],['show tech-support','Saved configuration','config'],['Poll interval','Connection','connection'],['Forget this switch','Connection','connection'],['All switches map','App','topo'],['MIB Explorer','App','mib'],['Where everything lives','App','map']].forEach(([t, w, k]) => INDEX.push({ t, where: w, run: () => go(k) }));
 ports.forEach(p => INDEX.push({ t: p.id, where: 'Port' + (p.faces ? ', ' + p.faces : ''), run: () => { go('ports'); openPort(p); } }));
 let palSel = 0, palHits = [];
 function openPal() { $('#palette').classList.add('open'); $('#pq').value = ''; paintPal(); $('#pq').focus(); }
