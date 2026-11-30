@@ -9,10 +9,10 @@
   //
   // s._qosSet = { data, fetchedAt, loading, liveAt, collected }
 
-  const QOS_MODE_WORDS = { disable: 'off', basic: 'basic', advanced: 'advanced' };
+  const QOS_MODE_WORDS = { disable: 'Off', basic: 'Basic', advanced: 'Advanced' };
   const QOS_TRUST_WORDS = { cos: 'CoS (802.1p)', dscp: 'DSCP', 'cos-dscp': 'CoS and DSCP' };
   const qosRate = (n) => (n ? n.toLocaleString() + ' kb/s' : 'off');
-  const QUEUE_OPTS = [1, 2, 3, 4, 5, 6, 7, 8].map((q) => ({ label: 'queue ' + q, value: String(q) }));
+  const QUEUE_OPTS = [1, 2, 3, 4, 5, 6, 7, 8].map((q) => ({ label: 'Queue ' + q, value: String(q) }));
 
   function qosNumOk(input, what, allowEmpty) {
     const t = input.value.trim();
@@ -113,61 +113,46 @@
     if (shape === 'wait') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Waiting for data…')); return; }
     if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', 'Could not read the QoS settings: ' + d.error)); return; }
 
-    // ---- mode and trust ----
-    if (!s._ktReconcile) {
-      body.appendChild(el('div', 'section-title', 'QoS mode'));
-      const sched = (d.scheduling || [])[0];
-      const allEf = sched && sched.queues.every((q) => q.type === 'ef');
-      body.appendChild(el('div', 'card-sub', 'Each frame goes to one of 8 egress queues by its CoS or DSCP value. ' +
-        (allEf ? 'The queues are served by strict priority: queue 8 first.' : 'Some queues share the line by weight.')));
-      if (d.mode == null) {
-        body.appendChild(el('div', 'card-sub', 'The switch did not report its QoS mode.'));
-      } else {
-        const row = el('div', 'maint-row');
-        const mode = selectInput(Object.keys(QOS_MODE_WORDS).map((k) => ({ label: QOS_MODE_WORDS[k], value: k })), d.mode);
-        const nowTrust = d.mode === 'advanced' ? d.advancedTrust : d.basicTrust;
-        const trust = selectInput(Object.keys(QOS_TRUST_WORDS).map((k) => ({ label: QOS_TRUST_WORDS[k], value: k })), nowTrust || 'cos');
-        const go = el('button', 'btn', 'Apply'); go.type = 'button';
-        go.addEventListener('click', (e) => {
-          const steps = [];
-          if (mode.value !== d.mode) steps.push(['/api/qos/mode', { mode: mode.value }]);
-          // The trust belongs to the mode, so it is written after the mode changes.
-          const trustNow = mode.value === 'advanced' ? d.advancedTrust : d.basicTrust;
-          if (mode.value !== 'disable' && trust.value !== trustNow) steps.push(['/api/qos/trust', { trust: trust.value }]);
-          if (!steps.length) { toast('Nothing changed.', 'ok'); return; }
-          panelWriteAll('qos', e.currentTarget, s, steps, 'Apply');
-        });
-        row.appendChild(field('Mode', mode));
-        row.appendChild(field('Trust', trust));
-        row.appendChild(go);
-        body.appendChild(row);
-        body.appendChild(el('div', 'card-sub', 'Off sends everything to one queue. Basic sorts by the trusted value. ' +
-          'Advanced also uses policy maps, which this app does not change.'));
-      }
+    // ---- mode and trust (design v3: setting rows) ----
+    const sub = (title, note, acts) => { if (!s._ktReconcile) body.appendChild(subHead(title, note, acts).node); };
+    const sched = (d.scheduling || [])[0];
+    const allEf = sched && sched.queues.every((q) => q.type === 'ef');
+    const nowTrust = d.mode === 'advanced' ? d.advancedTrust : d.basicTrust;
+    if (d.mode == null) {
+      if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch did not report its QoS mode.'));
+    } else {
+      mountSettings(body, s, p, 'qos:global', [
+        settingRow('mode', 'Mode', 'Off sends everything to one queue. Basic sorts each frame by the value it trusts. Advanced also uses policy maps, which this app does not change.',
+          { cellNode: selectSet(Object.keys(QOS_MODE_WORDS).map((k) => ({ label: QOS_MODE_WORDS[k], value: k })), d.mode,
+            (v, btn) => panelWrite('qos', btn, s, '/api/qos/mode', { mode: v }, 'Change the QoS mode'), 'QoS mode'), sig: 'm:' + d.mode }),
+        settingRow('trust', 'Trust', 'Which mark in a frame picks its queue: its 802.1p priority (CoS) or its IP priority (DSCP).',
+          d.mode === 'disable' ? { v: 'Not used while QoS is off' }
+            : { cellNode: selectSet(Object.keys(QOS_TRUST_WORDS).map((k) => ({ label: QOS_TRUST_WORDS[k], value: k })), nowTrust || '',
+              (v, btn) => panelWrite('qos', btn, s, '/api/qos/trust', { trust: v }, 'Change the trust'), 'QoS trust'), sig: 't:' + d.mode + nowTrust }),
+        settingRow('queues', 'Queues', 'Each frame goes to one of 8 queues on the way out.',
+          { v: sched ? (allEf ? 'Strict priority: queue 8 first' : 'Some queues share the line by weight') : 'Not reported' })
+      ]);
     }
 
     // ---- ports ----
-    if (!s._ktReconcile) body.appendChild(el('div', 'section-title', 'Ports'));
+    sub('Ports', 'trust and rate limits for many ports at once are in Ports > Every port');
     const ports = d.ports || [];
     mountInto(body, s, p, 'qos:ports', ['Port', 'Trust', 'Rate limit in', 'Shaper out', 'Queue shapers', ''], ports.map((r) => {
       const qs = (r.queueShaper && r.queueShaper.queues) || [];
       return {
         key: 'p:' + r.ifIndex,
-        cells: [{ v: portNameOf(s, r.ifIndex) },
-          { pill: r.trust ? 'good' : true, v: r.trust ? 'on' : 'off' },
-          { v: r.rateLimit == null ? '' : qosRate(r.rateLimit) },
-          { v: r.shaper.on ? qosRate(r.shaper.cir) : 'off' },
-          { v: qs.length ? qs.map((x) => 'q' + x.queue + ' ' + qosRate(x.cir)).join(', ') : 'none' },
+        cells: [{ v: portNameOf(s, r.ifIndex), mono: true },
+          onOffCell(!!r.trust),
+          { v: r.rateLimit ? qosRate(r.rateLimit) : 'Off' },
+          { v: r.shaper.on ? qosRate(r.shaper.cir) : 'Off' },
+          { v: qs.length ? qs.map((x) => 'Queue ' + x.queue + ': ' + qosRate(x.cir)).join(', ') : 'None' },
           { cellNode: actGroup([actBtn('Change', () => openTabbedPopout(s, portNameOf(s, r.ifIndex) + ' · QoS', [qosPortTab(s, r.ifIndex)], []))]), sig: 'chg' }]
       };
     }));
 
     // ---- CoS map ----
     const cos = d.cosMap || [];
-    if (!s._ktReconcile) {
-      body.appendChild(el('div', 'section-title', 'CoS to queue'));
-      body.appendChild(el('div', 'card-sub', 'Which queue a frame goes to by its 802.1p priority (CoS 0 to 7).'));
-    }
+    sub('CoS to queue', 'which queue a frame goes to by its 802.1p priority, 0 to 7; a changed one is marked');
     mountInto(body, s, p, 'qos:cos', ['CoS', 'Queue', 'Default'], cos.map((m) => ({
       key: 'c:' + m.cos,
       cells: [{ v: String(m.cos) }, (m.queue !== m.default ? { pill: 'warn', v: String(m.queue) } : { v: String(m.queue) }), { v: m.default == null ? '' : String(m.default) }]
@@ -177,12 +162,9 @@
     // ---- DSCP map ----
     const dscp = d.dscpMap || [];
     const moved = dscp.filter((m) => m.default != null && m.queue !== m.default);
-    if (!s._ktReconcile) {
-      body.appendChild(el('div', 'section-title', 'DSCP to queue'));
-      body.appendChild(el('div', 'card-sub', !dscp.length ? 'The switch did not report its DSCP map.'
-        : moved.length ? 'The DSCP values sent to a queue other than the default. Every other value uses its default queue.'
-          : 'Every DSCP value uses its default queue.'));
-    }
+    sub('DSCP to queue', !dscp.length ? 'the switch did not report its DSCP map'
+      : moved.length ? 'the values sent to a queue other than the default; every other value uses its default'
+        : 'every DSCP value uses its default queue');
     if (moved.length) {
       mountInto(body, s, p, 'qos:dscp', ['DSCP', 'Queue', 'Default'], moved.map((m) => ({
         key: 'd:' + m.dscp,

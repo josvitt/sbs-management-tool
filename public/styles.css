@@ -2057,3 +2057,6 @@ td.tbl-act:has(> input[type=checkbox]) { text-align: left; width: 40px; }
   .panel-head .head-acts:has(.ep-find) { order: 3; flex: 1 0 100%; }
   .panel-head .ep-find { width: 100%; }
 }
+.set-ctl .set-num { min-width: 0; width: 96px; }
+.set-unit { font-size: 13px; color: var(--muted); }
+.set-foot { margin: 10px 0 4px; }
