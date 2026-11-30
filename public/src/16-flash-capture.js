@@ -24,10 +24,17 @@
   // the panel that shows it. Their loaders reconcile that panel, and its
   // Refresh re-runs their loaders too (refreshPanel).
   const PART_OF = { ipv6: 'routing', flash: 'maint' };
+  // Panels that draw from another panel's reader: panel key -> the reader's
+  // key. Multicast snooping sits with VLANs but is read with security.
+  const SHARES_READER = { multicast: 'security' };
 
   // Reconcile a b2 panel after its loader or a write, or repaint it when the
   // pass is structural. Does nothing when the panel is closed or collapsed.
   function sideRepaint(s, key) {
+    for (const [other, reader] of Object.entries(SHARES_READER)) if (reader === key) sideRepaintOne(s, other);
+    sideRepaintOne(s, key);
+  }
+  function sideRepaintOne(s, key) {
     const host = PART_OF[key] || key;
     const p = s.panels && s.panels.find((x) => x.kind === 'builtin' && x.key === host);
     if (!p || !p._body || p.collapsed || p._body.isConnected === false) return;
@@ -119,9 +126,9 @@
   }
 
   // A setting that may not be reported, in words, as a pill cell, and as a select.
-  const onOffWord = (v) => (v == null ? 'not reported' : (v ? 'on' : 'off'));
+  const onOffWord = (v) => (v == null ? 'Not reported' : (v ? 'On' : 'Off'));
   const onOffCell = (v) => ({ pill: v ? 'good' : true, v: onOffWord(v) });
-  const onOffSelect = (on, yes, no) => selectInput([{ label: yes || 'on', value: '1' }, { label: no || 'off', value: '0' }], on ? '1' : '0');
+  const onOffSelect = (on, yes, no) => selectInput([{ label: yes || 'On', value: '1' }, { label: no || 'Off', value: '0' }], on ? '1' : '0');
 
   const fmtFlashSize = (n) => {
     const v = Number(n); if (!Number.isFinite(v)) return String(n);

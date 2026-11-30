@@ -60,20 +60,22 @@
       needs: (s) => s.health && s.health.vlans.length },
     // On or off, mode, bridge priority and the per-port settings (29-stp-settings.js).
     { key: 'stpsettings', title: 'Spanning tree', page: 'config', group: 'stp', span: 12, h: 0, needs: () => true },
-    // IGMP and MLD snooping, the querier, DHCP snooping and ARP inspection
-    // (30-switch-security.js).
-    { key: 'security', title: 'Multicast and snooping', page: 'config', group: 'security', span: 12, h: 0, needs: () => true },
+    // Multicast snooping (IGMP, MLD, the querier) per VLAN, from the same
+    // reader as the security panel (30-switch-security.js).
+    { key: 'multicast', title: 'Multicast snooping', page: 'config', group: 'vlans', span: 12, h: 0, needs: () => true },
+    // 802.1X global settings and the sign-in (RADIUS and TACACS+) servers (09-aaa.js).
+    { key: 'aaa', title: '802.1X and sign-in servers', page: 'config', group: 'security', span: 12, h: 0, needs: () => true },
+    // DHCP snooping and ARP inspection (30-switch-security.js).
+    { key: 'security', title: 'DHCP snooping and ARP inspection', page: 'config', group: 'security', span: 12, h: 0, needs: () => true },
+    // IP access lists (the QoS ACL tables), loaded with the collection (14-acl.js).
+    { key: 'acl', title: 'Access lists', page: 'config', group: 'security', span: 12, h: 0, needs: () => true },
     // IP addressing: the IPv4 part (15-ipv4-addressing.js: every interface
     // address, static or DHCP, global L3 status, the forwarding table, static
     // routes, DNS) and the IPv6 part (31-ipv6-addressing.js), one panel
     // (paintParts). The key stays 'routing'.
     { key: 'routing', title: 'IP addressing', page: 'config', group: 'ip', span: 12, h: 0, needs: () => true },
-    // IP access lists (the QoS ACL tables), loaded with the collection (14-acl.js).
-    { key: 'acl', title: 'Access lists', page: 'config', group: 'security', span: 12, h: 0, needs: () => true },
     // System: clock, SNTP, local users and management access (27-system.js).
     { key: 'system', title: 'System', page: 'config', group: 'admin', span: 12, h: 0, needs: () => true },
-    // 802.1X global settings and the RADIUS and TACACS+ servers (09-aaa.js).
-    { key: 'aaa', title: 'Authentication', page: 'config', group: 'security', span: 12, h: 0, needs: () => true },
     // SNMP configuration: communities, users, groups, views, recipients.
     { key: 'snmpcfg', title: 'SNMP configuration', page: 'config', group: 'admin', span: 12, h: 0, needs: () => true },
     // Files and firmware: the images, the next boot image, installing an
@@ -89,7 +91,7 @@
   const CONFIG_GROUPS = [
     { key: 'ports', title: 'Ports', sub: 'Port features, mirroring, errdisable',
       desc: 'Switch-wide port settings. A port\'s own settings open when you click it on the Overview page, in the Front panel or Ports.' },
-    { key: 'vlans', title: 'VLANs', sub: 'VLANs, voice VLAN',
+    { key: 'vlans', title: 'VLANs', sub: 'VLANs, voice, multicast',
       desc: 'The VLANs on the switch and which ports carry them.' },
     { key: 'stp', title: 'Spanning tree', sub: 'Mode, root bridge',
       desc: 'Whether spanning tree runs, in which mode, and this switch\'s bridge priority.' },
@@ -132,14 +134,17 @@
   // into it, and leave the rest folded. Everything is one click away, and a
   // page that opens with eight tables is a page nobody reads.
   const OPEN_BY_DEFAULT = new Set(['frontpanel', 'metrics', 'interfaces']);
-  // The layout generation a saved layout was made under (restoreLayout).
-  const LAYOUT_V = 3;
+  // Configuration shows one section at a time, so its cards open by default.
+  const foldsByDefault = (b) => b.page === 'overview' && !OPEN_BY_DEFAULT.has(b.key);
+  // The layout generation a saved layout was made under (restoreLayout):
+  // 3 is the v3 Overview (v1.19), 4 the rebuilt Configuration (v1.20).
+  const LAYOUT_V = 4;
 
   function defaultPanels() {
     return BUILTIN.map((b) => ({
       id: 'b:' + b.key, kind: 'builtin', key: b.key,
       title: b.title, span: b.span, h: b.h,
-      collapsed: !OPEN_BY_DEFAULT.has(b.key)
+      collapsed: foldsByDefault(b)
     }));
   }
 
@@ -646,10 +651,16 @@
         // A layout saved before the v3 Overview (v1.19) opens the panels
         // the new layout opens and folds the rest into "More about this
         // switch", once; the order and anything added by hand are kept.
-        if (!s.panels.some((pn) => pn.v === LAYOUT_V)) {
+        const v = s.panels.reduce((m, pn) => Math.max(m, pn.v || 0), 0);
+        if (v < 3) {
           for (const pn of s.panels) {
             if (pn.kind === 'builtin' && panelPage(pn) === 'overview') pn.collapsed = !OPEN_BY_DEFAULT.has(pn.key);
           }
+        }
+        // A layout saved before the rebuilt Configuration (v1.20) opens every
+        // Configuration card once, as the new sections are drawn open.
+        if (v < 4) {
+          for (const pn of s.panels) if (pn.kind === 'builtin' && panelPage(pn) === 'config') pn.collapsed = false;
         }
         // A layout saved before a panel existed would otherwise hide it
         // forever. Anything missing is inserted where it belongs in the
@@ -658,7 +669,7 @@
         BUILTIN.forEach((b, i) => {
           if (have.has(b.key)) return;
           const fresh = { id: 'b:' + b.key, kind: 'builtin', key: b.key, title: b.title,
-            span: b.span, h: b.h, collapsed: !OPEN_BY_DEFAULT.has(b.key) };
+            span: b.span, h: b.h, collapsed: foldsByDefault(b) };
           // Sit it after the last default-order panel that precedes it.
           let at = s.panels.length;
           for (let j = 0; j < s.panels.length; j++) {
@@ -1534,8 +1545,9 @@
       if (host !== p.key) continue;
       if (SERVER_PANELS[part]) panelLoad(s, part); else if (part === 'flash') flashLoad(s);
     }
+    const readerKey = SHARES_READER[p.key] || p.key;
     const ownLoader = { snmpcfg: snmpLoad, flash: flashLoad, capture: captureLoad }[p.key] ||
-      (SERVER_PANELS[p.key] ? (x) => panelLoad(x, p.key) : null);
+      (SERVER_PANELS[readerKey] ? (x) => panelLoad(x, readerKey) : null);
     if (ownLoader) {
       if (btn) { btn.disabled = true; btn.classList.add('spin'); }
       ownLoader(s).catch(() => {}).then(() => { if (btn) { btn.disabled = false; btn.classList.remove('spin'); } });

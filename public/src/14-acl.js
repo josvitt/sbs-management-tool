@@ -389,38 +389,48 @@
     if (s._ktReconcile && p._aclWaiting) { s._ktStructural = true; return; }
     p._aclWaiting = false;
 
-    const section = (title, note, addLabel, onAdd) => {
-      if (s._ktReconcile) return null;
-      const st = el('div', 'section-title', title);
-      const noteEl = el('span', 'st-note', note || '');
-      st.appendChild(noteEl);
-      body.appendChild(st);
-      if (addLabel && s.target) body.appendChild(addControl(addLabel, onAdd));
-      return noteEl;
-    };
-    const emptyNote = (msg) => { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', msg)); };
-
     const model = aclModel(s.health);
-    section('Access lists', model.acls.length ? model.acls.length + ' list(s)' : '', 'New ACL', () => openAclRuleForm(s, { newAcl: true }));
-    if (!model.acls.length) { emptyNote('No access lists configured.'); return; }
+    setHeadActions(p, s.target ? headBtn('+ New access list', () => openAclRuleForm(s, { newAcl: true })) : null);
+    if (!model.acls.length) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No access lists yet.')); p._aclEmpty = true; return; }
+    if (s._ktReconcile && p._aclEmpty) { s._ktStructural = true; return; }
+    p._aclEmpty = false;
 
+    // Every list in one table; Open shows a list's rules under it. Which
+    // lists are open is kept on the session, so a refresh keeps them open.
+    s.aclOpen = s.aclOpen || new Set();
+    const toggle = (idx) => { if (s.aclOpen.has(idx)) s.aclOpen.delete(idx); else s.aclOpen.add(idx); repaintPanel(s, 'acl'); };
+    mountInto(body, s, p, 'acl:lists', ['Name', 'Kind', 'Rules', 'Used on', ''], model.acls.map((acl) => {
+      const open = s.aclOpen.has(acl.idx);
+      return { key: 'l:' + acl.idx, cells: [
+        { v: acl.name, mono: true },
+        { v: ACL_FAMILY_WORD[acl.family] }, { v: String(acl.aceList.length) },
+        { v: acl.bound ? 'Bound to a port or VLAN' : 'Not used' },
+        { cellNode: actGroup([actBtn(open ? 'Close' : 'Open', () => toggle(acl.idx), null, (open ? 'Hide' : 'Show') + ' the rules of ' + acl.name)]), sig: open ? 'o1' : 'o0' }] };
+    }));
+
+    // The open lists: each one's rules, its "+ Add rule" and its Delete.
     if (!s._ktReconcile) { p._aclNotes = {}; p._aclDel = {}; }
     const cols = ['#', 'Action', 'Protocol', 'Source', 'Destination', 'Extra', ''];
-    for (const acl of model.acls) {
-      const noteEl = section(ACL_FAMILY_WORD[acl.family] + ' ACL \u00b7 ' + acl.name, '', 'Add rule', () => openAclRuleForm(s, { aclIdx: acl.idx, aclName: acl.name, family: acl.family }));
-      if (noteEl) {
-        p._aclNotes[acl.idx] = noteEl;
-        // The list's own Delete sits beside its "+ Add rule": a stable slot,
-        // refreshed in place (B2) because its bound/unbound lock can change.
+    const shown = model.acls.filter((acl) => s.aclOpen.has(acl.idx));
+    // A list opened, closed, added or gone is a full repaint.
+    const shownSig = shown.map((a) => a.idx + ':' + (a.aceList.length ? 1 : 0)).join(',');
+    if (s._ktReconcile && p._aclShown !== shownSig) { s._ktStructural = true; return; }
+    p._aclShown = shownSig;
+    for (const acl of shown) {
+      if (!s._ktReconcile) {
         const slot = el('span', 'acl-list-acts');
-        body.lastChild.appendChild(slot);
+        const sh = subHead(acl.name, '', [headBtn('+ Add rule', () => openAclRuleForm(s, { aclIdx: acl.idx, aclName: acl.name, family: acl.family })), slot]);
+        sh.node.querySelector('strong').classList.add('mono');
+        body.appendChild(sh.node);
+        p._aclNotes[acl.idx] = sh.note;
         p._aclDel[acl.idx] = { slot, state: null };
       }
       const note = p._aclNotes && p._aclNotes[acl.idx];
-      if (note) note.textContent = acl.aceList.length + ' rule(s)' + (acl.bound ? ' \u00b7 bound to an interface' : '');
+      if (note) note.textContent = ACL_FAMILY_WORD[acl.family] + ', ' + acl.aceList.length + (acl.aceList.length === 1 ? ' rule' : ' rules') +
+        ', checked in order' + (acl.bound ? '. Bound to a port or VLAN' : '');
       const delSlot = p._aclDel && p._aclDel[acl.idx];
       if (delSlot) paintAclDelete(s, delSlot, acl);
-      if (!acl.aceList.length) { emptyNote('No rules.'); continue; }
+      if (!acl.aceList.length) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No rules yet.')); continue; }
       const rows = acl.aceList.map((ace) => {
         const v = aclRuleView(ace, model.tupleMap);
         const del = actGroup([actBtnConfirm('Delete', (e) => {
@@ -436,7 +446,7 @@
         return { key: 'ace:' + acl.idx + '.' + ace.idx, cells: [
           { v: ace.idx, click: { open: () => openAclRuleEditor(s, acl.idx, ace.idx) } },
           { cellNode: el('span', 'pill ' + (v.isPermit ? 'good' : 'warn'), v.action), sig: 'a:' + v.action },
-          { v: v.proto }, { v: v.src }, { v: v.dst }, { v: v.extra.join(', ') || '\u2014' },
+          { v: v.proto }, { v: v.src }, { v: v.dst }, { v: v.extra.join(', ') || '—' },
           { cellNode: del, sig: 'del' } ] };
       });
       mountInto(body, s, p, 'acl:' + acl.idx, cols, rows);
@@ -672,14 +682,14 @@
     slotRec.state = state;
     clear(slotRec.slot);
     if (lock) {
-      const locked = el('span', 'card-sub', '\uD83D\uDD12 Delete ACL');
+      const locked = el('span', 'card-sub', 'Can\u2019t delete');
       locked.title = 'Locked: ' + lock;
       slotRec.slot.appendChild(locked);
       return;
     }
-    slotRec.slot.appendChild(actBtnConfirm('Delete ACL', (e) => {
+    slotRec.slot.appendChild(actBtnConfirm('Delete list', (e) => {
       runButtonAction(e.currentTarget, {
-        failLabel: 'Delete ACL',
+        failLabel: 'Delete the access list',
         run: () => deleteQosAcl(s, acl.idx),
         ok: (r) => r && r.ok,
         error: (r) => (r && r.error) || 'the switch rejected it',

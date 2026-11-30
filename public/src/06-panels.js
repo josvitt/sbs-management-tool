@@ -8,7 +8,7 @@
   // has no mounted keyed tables yet (caller should fall back to a full repaint).
   // panelIsConverted lists the keys that use keyed tables for every table they
   // render; a converted panel is safe to reconcile without a full repaint.
-  const KEYED_PANELS = new Set(['interfaces', 'hardware', 'auth', 'aaa', 'vlans', 'connected', 'routing', 'acl', 'snmpcfg', 'stp', 'capture', 'maint', 'system', 'portfeatures', 'stpsettings', 'security', 'qos']);
+  const KEYED_PANELS = new Set(['interfaces', 'hardware', 'auth', 'aaa', 'vlans', 'connected', 'routing', 'acl', 'snmpcfg', 'stp', 'capture', 'maint', 'system', 'portfeatures', 'stpsettings', 'security', 'multicast', 'qos']);
   // A converted panel may still have sections built on a full paint only (auth's
   // 802.1X editor). When a refresh changes a table those read, full-repaint
   // instead of reconciling.
@@ -132,11 +132,14 @@
       return true;
     });
     // Configuration shows one section at a time (33-shell.js): that
-    // section's panels, in their saved order, under its heading.
+    // section's panels, in the order the design gives them (BUILTIN), under
+    // its heading. Cards there cannot be dragged, so a saved order is not used.
     let section = null;
     if (page === 'config') {
       section = configSection(s, visible);
-      visible = visible.filter((p) => { const d = builtinDef(p.key); return section && d && d.group === section.key; });
+      const at = (p) => BUILTIN.findIndex((b) => b.key === p.key);
+      visible = visible.filter((p) => { const d = builtinDef(p.key); return section && d && d.group === section.key; })
+        .sort((a, b) => at(a) - at(b));
     }
     // Folding a panel changes the Overview's layout (it moves to the side
     // list), so the folded state is part of what makes a layout the same.

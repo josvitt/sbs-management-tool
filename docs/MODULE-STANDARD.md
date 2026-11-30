@@ -245,8 +245,25 @@ here), never as inline styles on a one-off node.
 - **Section list** (`.cfg-rail` / `.rail-item`): Configuration's sections
   (`CONFIG_GROUPS`). A new Configuration panel names a `group`; it does not add a
   section without a reason.
+- **Setting row** (`.set-table`, 34-settings.js): a switch-wide setting is a row
+  with its name and one line on what it does on the left, and its control on the
+  right: `settingRow(key, title, desc, control)` mounted with
+  `mountSettings(container, s, p, id, rows)`, so a write reconciles it in place. A
+  setting that is on or off takes `toggleCell(on, run, { danger, label })`, a
+  switch (`.sw-toggle`, `role="switch"`, text On or Off) that applies at once; a
+  danger setting asks twice to turn off. A choice from a list takes
+  `selectSet(options, current, apply)`, whose Set stays off until the choice
+  differs. Never a "Setting | Now | Turn on/off" table.
+- **Sub-heading** (`.sub-head`): a part of a card, `subHead(title, note, actions)`:
+  the name, a short muted note beside it ("By VLAN  the switch-wide settings above
+  only act on VLANs turned on here") and, at the right, its actions
+  (`headBtn('+ Add server', fn)`). It replaces the old section title inside cards.
+- **Card header actions**: `setHeadActions(p, nodes)` puts a card's main action
+  ("+ New access list") or a short fact ("Trusted port: gi1/0/4") in its header;
+  `setHeadTag(p, text, cls)` puts a state tag there ("On").
 - **Section title**: `el('div','section-title', title)` with an optional
-  `el('span','st-note', note)` for a count or subtitle.
+  `el('span','st-note', note)`. Kept for panels not yet rebuilt; new work uses a
+  sub-heading.
 - **Part title**: `el('div','part-title', title)`, one level above a section
   title. It marks a part of a panel that holds two modules (`paintParts`).
 - **Status tag**: `el('span','pill '+variant, label)` where variant is
@@ -766,6 +783,12 @@ on the periodic timer is a cost decision, not just a correctness one.
 | The Overview's layout, its side column, a tag in a panel's header | `layoutOverview(s, visible)`, `paintOverviewSide(s, visible)`, `setHeadTag(p, text, cls)` |
 | Open a folded Overview panel | `openFoldedPanel(s, p)` |
 | Which Configuration section is shown / the section list | `configSection(s, visible)`, `paintConfigRail(s, present)` |
+| A setting row, its switch, a list of them | `settingRow(key, title, desc, control)`, `toggleCell(on, run, opts)` / `toggleSwitch(on, run, opts)`, `mountSettings(container, s, p, id, rows)` |
+| A choice from a list with its Set button | `selectSet(options, current, apply, label)` |
+| A heading inside a card, a header button, actions in a card's header | `subHead(title, note, actions)`, `headBtn(label, fn, title)`, `setHeadActions(p, nodes)` |
+| A VLAN as tables show it ("999  guest") / a phrase in sentence case | `vlanLabel(s, vid)` / `sentenceCase(t)` |
+| A panel drawn from another panel's reader (Multicast snooping from security) | `SHARES_READER` (16-flash-capture.js): the reader's load repaints both |
+| A value in the fixed-width face in a keyed table | `{ v, mono: true }` |
 | The user IPv4 addresses (static/dhcp rows of rsIpAddrTable) | `ipv4Addresses(s)` |
 | IpAddress index ↔ | `ipToOidIndex` |
 | InetAddress index ↔ | `ipv4IndexV4` / `nameserverIndex` / `inetIndexToIp` |

@@ -1343,20 +1343,22 @@
       needs: (s) => s.health && s.health.vlans.length },
     // On or off, mode, bridge priority and the per-port settings (29-stp-settings.js).
     { key: 'stpsettings', title: 'Spanning tree', page: 'config', group: 'stp', span: 12, h: 0, needs: () => true },
-    // IGMP and MLD snooping, the querier, DHCP snooping and ARP inspection
-    // (30-switch-security.js).
-    { key: 'security', title: 'Multicast and snooping', page: 'config', group: 'security', span: 12, h: 0, needs: () => true },
+    // Multicast snooping (IGMP, MLD, the querier) per VLAN, from the same
+    // reader as the security panel (30-switch-security.js).
+    { key: 'multicast', title: 'Multicast snooping', page: 'config', group: 'vlans', span: 12, h: 0, needs: () => true },
+    // 802.1X global settings and the sign-in (RADIUS and TACACS+) servers (09-aaa.js).
+    { key: 'aaa', title: '802.1X and sign-in servers', page: 'config', group: 'security', span: 12, h: 0, needs: () => true },
+    // DHCP snooping and ARP inspection (30-switch-security.js).
+    { key: 'security', title: 'DHCP snooping and ARP inspection', page: 'config', group: 'security', span: 12, h: 0, needs: () => true },
+    // IP access lists (the QoS ACL tables), loaded with the collection (14-acl.js).
+    { key: 'acl', title: 'Access lists', page: 'config', group: 'security', span: 12, h: 0, needs: () => true },
     // IP addressing: the IPv4 part (15-ipv4-addressing.js: every interface
     // address, static or DHCP, global L3 status, the forwarding table, static
     // routes, DNS) and the IPv6 part (31-ipv6-addressing.js), one panel
     // (paintParts). The key stays 'routing'.
     { key: 'routing', title: 'IP addressing', page: 'config', group: 'ip', span: 12, h: 0, needs: () => true },
-    // IP access lists (the QoS ACL tables), loaded with the collection (14-acl.js).
-    { key: 'acl', title: 'Access lists', page: 'config', group: 'security', span: 12, h: 0, needs: () => true },
     // System: clock, SNTP, local users and management access (27-system.js).
     { key: 'system', title: 'System', page: 'config', group: 'admin', span: 12, h: 0, needs: () => true },
-    // 802.1X global settings and the RADIUS and TACACS+ servers (09-aaa.js).
-    { key: 'aaa', title: 'Authentication', page: 'config', group: 'security', span: 12, h: 0, needs: () => true },
     // SNMP configuration: communities, users, groups, views, recipients.
     { key: 'snmpcfg', title: 'SNMP configuration', page: 'config', group: 'admin', span: 12, h: 0, needs: () => true },
     // Files and firmware: the images, the next boot image, installing an
@@ -1372,7 +1374,7 @@
   const CONFIG_GROUPS = [
     { key: 'ports', title: 'Ports', sub: 'Port features, mirroring, errdisable',
       desc: 'Switch-wide port settings. A port\'s own settings open when you click it on the Overview page, in the Front panel or Ports.' },
-    { key: 'vlans', title: 'VLANs', sub: 'VLANs, voice VLAN',
+    { key: 'vlans', title: 'VLANs', sub: 'VLANs, voice, multicast',
       desc: 'The VLANs on the switch and which ports carry them.' },
     { key: 'stp', title: 'Spanning tree', sub: 'Mode, root bridge',
       desc: 'Whether spanning tree runs, in which mode, and this switch\'s bridge priority.' },
@@ -1415,14 +1417,17 @@
   // into it, and leave the rest folded. Everything is one click away, and a
   // page that opens with eight tables is a page nobody reads.
   const OPEN_BY_DEFAULT = new Set(['frontpanel', 'metrics', 'interfaces']);
-  // The layout generation a saved layout was made under (restoreLayout).
-  const LAYOUT_V = 3;
+  // Configuration shows one section at a time, so its cards open by default.
+  const foldsByDefault = (b) => b.page === 'overview' && !OPEN_BY_DEFAULT.has(b.key);
+  // The layout generation a saved layout was made under (restoreLayout):
+  // 3 is the v3 Overview (v1.19), 4 the rebuilt Configuration (v1.20).
+  const LAYOUT_V = 4;
 
   function defaultPanels() {
     return BUILTIN.map((b) => ({
       id: 'b:' + b.key, kind: 'builtin', key: b.key,
       title: b.title, span: b.span, h: b.h,
-      collapsed: !OPEN_BY_DEFAULT.has(b.key)
+      collapsed: foldsByDefault(b)
     }));
   }
 
@@ -1929,10 +1934,16 @@
         // A layout saved before the v3 Overview (v1.19) opens the panels
         // the new layout opens and folds the rest into "More about this
         // switch", once; the order and anything added by hand are kept.
-        if (!s.panels.some((pn) => pn.v === LAYOUT_V)) {
+        const v = s.panels.reduce((m, pn) => Math.max(m, pn.v || 0), 0);
+        if (v < 3) {
           for (const pn of s.panels) {
             if (pn.kind === 'builtin' && panelPage(pn) === 'overview') pn.collapsed = !OPEN_BY_DEFAULT.has(pn.key);
           }
+        }
+        // A layout saved before the rebuilt Configuration (v1.20) opens every
+        // Configuration card once, as the new sections are drawn open.
+        if (v < 4) {
+          for (const pn of s.panels) if (pn.kind === 'builtin' && panelPage(pn) === 'config') pn.collapsed = false;
         }
         // A layout saved before a panel existed would otherwise hide it
         // forever. Anything missing is inserted where it belongs in the
@@ -1941,7 +1952,7 @@
         BUILTIN.forEach((b, i) => {
           if (have.has(b.key)) return;
           const fresh = { id: 'b:' + b.key, kind: 'builtin', key: b.key, title: b.title,
-            span: b.span, h: b.h, collapsed: !OPEN_BY_DEFAULT.has(b.key) };
+            span: b.span, h: b.h, collapsed: foldsByDefault(b) };
           // Sit it after the last default-order panel that precedes it.
           let at = s.panels.length;
           for (let j = 0; j < s.panels.length; j++) {
@@ -2817,8 +2828,9 @@
       if (host !== p.key) continue;
       if (SERVER_PANELS[part]) panelLoad(s, part); else if (part === 'flash') flashLoad(s);
     }
+    const readerKey = SHARES_READER[p.key] || p.key;
     const ownLoader = { snmpcfg: snmpLoad, flash: flashLoad, capture: captureLoad }[p.key] ||
-      (SERVER_PANELS[p.key] ? (x) => panelLoad(x, p.key) : null);
+      (SERVER_PANELS[readerKey] ? (x) => panelLoad(x, readerKey) : null);
     if (ownLoader) {
       if (btn) { btn.disabled = true; btn.classList.add('spin'); }
       ownLoader(s).catch(() => {}).then(() => { if (btn) { btn.disabled = false; btn.classList.remove('spin'); } });
@@ -2927,6 +2939,8 @@
   //   { actions }                    -> port action buttons (via portActionsCell)
   //   { vlanDelete }                 -> VLAN delete cell
   //   { cellNode }                   -> a caller-built DOM node (buttons, etc.)
+  //   { setting:{title,desc} }       -> a setting row's label (34-settings.js)
+  //   { v, mono:true }               -> a value in the fixed-width face (names, addresses)
   // Value cells diff by their value; node-bearing cells (cellNode/actions/...)
   // carry an explicit `sig` string the caller sets to whatever determines their
   // content (e.g. a shut button's admin state). When sig is unchanged the node
@@ -2965,6 +2979,13 @@
       buildVlanDeleteCell(s, td, c.vlanDelete);
       return td;
     }
+    if (c && c.setting) {
+      // A setting row's label: its name and, under it, one line on what it does.
+      const td = el('td', 'set-label');
+      td.appendChild(el('div', 'set-title', c.setting.title));
+      if (c.setting.desc) td.appendChild(el('div', 'set-desc', c.setting.desc));
+      return td;
+    }
     if (c && c.cellNode) {
       const td = el('td', 'tbl-act');
       td.addEventListener('click', (e) => e.stopPropagation());
@@ -2990,7 +3011,7 @@
       ? (c.v === undefined || c.v === null ? '' : c.v)
       : (c === undefined || c === null ? '' : c);
     if (typeof text === 'object') return el('td', 'col-value', '');
-    const td = el('td', 'col-value', enumWord(text));
+    const td = el('td', 'col-value' + (c && c.mono ? ' mono' : ''), enumWord(text));
     if (enumCode(text) !== null) td.title = text;
     return td;
   }
@@ -3003,12 +3024,13 @@
     if (c === null || c === undefined) return 't:';
     if (c instanceof Node) return 'dom:\u0000rand' + Math.random();   // raw node: always rebuild unless wrapped with a sig
     if (typeof c !== 'object') return 't:' + c;
+    if (c.setting) return 's:' + c.setting.title + '\u0000' + (c.setting.desc || '');
     // Cells carrying a live DOM node diff by a caller-supplied sig; without one
     // they rebuild every reconcile (safe default).
     if (c.actions || c.cellNode || c.vlanDelete || (c.node instanceof Node)) {
       return 'n:' + (c.sig !== undefined ? c.sig : ('\u0000rand' + Math.random()));
     }
-    const kind = c.pill ? 'p' : (c.click ? 'c' : 'v');
+    const kind = c.pill ? 'p' : (c.click ? 'c' : (c.mono ? 'm' : 'v'));
     const val = c.v === undefined || c.v === null ? '' : c.v;
     return kind + ':' + val;
   }
@@ -3054,7 +3076,7 @@
     const pageSize = opts.pageSize || 0;    // >0 paginates; 0 = no pagination
     const onRowClick = opts.onRowClick;     // (key, tr) => edit this row
     const wrap = el('div', 'table-scroll');
-    const t = el('table', 'data-table');
+    const t = el('table', 'data-table' + (opts.cls ? ' ' + opts.cls : ''));
     const thead = el('thead'); const htr = document.createElement('tr');
     for (const x of cols) htr.appendChild(el('th', (x === '' ? 'tbl-act-h' : ''), x));
     thead.appendChild(htr); t.appendChild(thead);
@@ -3252,7 +3274,7 @@
   // has no mounted keyed tables yet (caller should fall back to a full repaint).
   // panelIsConverted lists the keys that use keyed tables for every table they
   // render; a converted panel is safe to reconcile without a full repaint.
-  const KEYED_PANELS = new Set(['interfaces', 'hardware', 'auth', 'aaa', 'vlans', 'connected', 'routing', 'acl', 'snmpcfg', 'stp', 'capture', 'maint', 'system', 'portfeatures', 'stpsettings', 'security', 'qos']);
+  const KEYED_PANELS = new Set(['interfaces', 'hardware', 'auth', 'aaa', 'vlans', 'connected', 'routing', 'acl', 'snmpcfg', 'stp', 'capture', 'maint', 'system', 'portfeatures', 'stpsettings', 'security', 'multicast', 'qos']);
   // A converted panel may still have sections built on a full paint only (auth's
   // 802.1X editor). When a refresh changes a table those read, full-repaint
   // instead of reconciling.
@@ -3376,11 +3398,14 @@
       return true;
     });
     // Configuration shows one section at a time (33-shell.js): that
-    // section's panels, in their saved order, under its heading.
+    // section's panels, in the order the design gives them (BUILTIN), under
+    // its heading. Cards there cannot be dragged, so a saved order is not used.
     let section = null;
     if (page === 'config') {
       section = configSection(s, visible);
-      visible = visible.filter((p) => { const d = builtinDef(p.key); return section && d && d.group === section.key; });
+      const at = (p) => BUILTIN.findIndex((b) => b.key === p.key);
+      visible = visible.filter((p) => { const d = builtinDef(p.key); return section && d && d.group === section.key; })
+        .sort((a, b) => at(a) - at(b));
     }
     // Folding a panel changes the Overview's layout (it moves to the side
     // list), so the folded state is part of what makes a layout the same.
@@ -5596,51 +5621,91 @@
     webQuiet: 'rldot1xWebQuietFailureTrapEnabled'
   };
 
-  function buildDot1xGlobal(s, body, h, section) {
+  // The scalars the 802.1X writes touch, re-read after a write: name -> OID.
+  function d1xScalarMap() {
+    const m = {};
+    for (const key of Object.keys(DOT1X_G)) m[D1XG_SCALAR[key]] = DOT1X_G[key].oid;
+    m.rldot1xMacWebAuthSuccessTrapEnabled = '1.3.6.1.4.1.9.6.1.101.95.26';
+    m.rldot1xMacWebAuthFailureTrapEnabled = '1.3.6.1.4.1.9.6.1.101.95.27';
+    m.rldot1xMacAuthEapEnabled = '1.3.6.1.4.1.9.6.1.101.95.35';
+    m.rldot1xMacAuthUserGroupsize = '1.3.6.1.4.1.9.6.1.101.95.36';
+    m.rldot1xMacAuthUserSeparator = '1.3.6.1.4.1.9.6.1.101.95.37';
+    m.rldot1xMacAuthUserLowercase = '1.3.6.1.4.1.9.6.1.101.95.38';
+    return m;
+  }
+  // One 802.1X setting row's write: set, mark unsaved, re-read the scalars
+  // and repaint the panel, so the row shows what the switch now holds.
+  function d1xWrite(s, btn, vbs, failLabel) {
+    return runButtonAction(btn, {
+      failLabel,
+      run: () => snmpSetResult(s, vbs),
+      onApplied: () => markConfigDirty(s),
+      settle: () => refreshScalars(s, d1xScalarMap()).then(() => repaintPanel(s, 'aaa'))
+    });
+  }
+
+  // TruthValue is true(1)/false(2); enable objects use enabled(1)/disabled(2).
+  // Decide by the leading numeric value (1 = on) when present, else by text.
+  function d1xTruthy(v) {
+    const str = String(v == null ? '' : v).trim();
+    const m = str.match(/\((\d+)\)\s*$/) || str.match(/^(\d+)$/);   // "true (1)" or "1"
+    if (m) return parseInt(m[1], 10) === 1;
+    return /^(true|enabled|on|yes)$/i.test(str);
+  }
+
+  /**
+   * The 802.1X switch-wide settings. The three that matter most (on or off,
+   * the guest VLAN and its timeout) are setting rows that apply at once;
+   * MAC authentication and the traps are a form under "More 802.1X
+   * settings", built on a full paint. Returns whether the switch has 802.1X.
+   */
+  function buildDot1xGlobal(s, body, h, p) {
     const sc = (name) => (h.scalars && h.scalars[name]);
     const dvS = (name) => { const c = sc(name); return c ? (c.display !== undefined && c.display !== '' ? c.display : c.value) : undefined; };
     // Only show if the switch reports at least the global control (i.e. it
     // supports 802.1X).
-    if (dvS('dot1xPaeSystemAuthControl') === undefined && dvS('rldot1xGuestVlanVID') === undefined) return;
-    section('802.1X global settings', '');
-
-    const wrap = el('div', 'd1xg');
-    // TruthValue is true(1)/false(2); enable objects use enabled(1)/disabled(2).
-    // Decide by the leading numeric value (1 = on) when present, else by text -
-    // the old /1/ substring test could misfire on any string containing a 1.
-    const truthy = (v) => {
-      const str = String(v == null ? '' : v).trim();
-      const m = str.match(/\((\d+)\)\s*$/) || str.match(/^(\d+)$/);   // "true (1)" or "1"
-      if (m) return parseInt(m[1], 10) === 1;
-      return /^(true|enabled|on|yes)$/i.test(str);
-    };
+    if (dvS('dot1xPaeSystemAuthControl') === undefined && dvS('rldot1xGuestVlanVID') === undefined) return false;
+    const truthy = d1xTruthy;
     const isOn = truthy(dvS('dot1xPaeSystemAuthControl'));
+    setHeadTag(p, isOn ? 'On' : 'Off', isOn ? 'ok' : 'off');
 
-    const field = (grid, label, node, narrow) => { const f = el('div', 'd1xg-field' + (narrow ? ' narrow' : '')); f.appendChild(el('label', '', label)); f.appendChild(node); grid.appendChild(f); return node; };
-
-    // Port-based auth enable — on its own line.
-    const authGrid = el('div', 'd1xg-grid');
-    const sysSel = el('select'); for (const o of [['on', 'Enabled'], ['off', 'Disabled']]) { const op = el('option', '', o[1]); op.value = o[0]; sysSel.appendChild(op); }
-    sysSel.value = isOn ? 'on' : 'off';
-    field(authGrid, 'Port-based authentication', sysSel);
-    wrap.appendChild(authGrid);
-
-    // Guest VLAN — its own row group, separated by spacing (no heading, to
-    // avoid doubling with the field label below).
-    const gvGrid = el('div', 'd1xg-grid'); gvGrid.style.marginTop = '12px';
     const curGuest = dvS('rldot1xGuestVlanVID') != null ? String(dvS('rldot1xGuestVlanVID')) : '0';
     const voiceVid = String(dvS('vlanVoiceOperVid') || '').replace(/[^\d]/g, '');
-    const gvid = el('select');
-    const noneOpt = el('option', '', 'None'); noneOpt.value = '0'; gvid.appendChild(noneOpt);
     const vlanList = ((s.health && s.health.vlans) || []).map((v) => Number(v.index)).filter((n) => Number.isFinite(n) && n > 1 && String(n) !== voiceVid).sort((a, b) => a - b);
-    for (const v of vlanList) { const o = el('option', '', 'VLAN ' + v); o.value = String(v); gvid.appendChild(o); }
-    // Keep the current value visible even if it's VLAN 1/voice (so state is honest).
-    if (curGuest !== '0' && !vlanList.some((v) => String(v) === curGuest)) { const o = el('option', '', 'VLAN ' + curGuest + (curGuest === voiceVid ? ' (voice)' : (curGuest === '1' ? ' (default)' : ''))); o.value = curGuest; gvid.appendChild(o); }
-    gvid.value = curGuest;
-    field(gvGrid, 'Guest VLAN', gvid);
-    const gtime = el('input'); gtime.type = 'number'; gtime.min = '0'; gtime.max = '180'; gtime.value = dvS('rldot1xGuestVlanTimeInterval') != null ? String(dvS('rldot1xGuestVlanTimeInterval')) : '';
-    field(gvGrid, 'Guest VLAN timeout (s)', gtime, true);
-    wrap.appendChild(gvGrid);
+    const gOpts = [{ label: 'None', value: '0' }].concat(vlanList.map((v) => ({ label: vlanLabel(s, v), value: String(v) })));
+    // Keep the current value visible even if it's VLAN 1 or the voice VLAN (so state is honest).
+    if (curGuest !== '0' && !vlanList.some((v) => String(v) === curGuest)) gOpts.push({ label: curGuest + (curGuest === voiceVid ? ' (voice)' : (curGuest === '1' ? ' (default)' : '')), value: curGuest });
+    const curTime = dvS('rldot1xGuestVlanTimeInterval') != null ? String(dvS('rldot1xGuestVlanTimeInterval')) : '';
+    const timeCtl = el('span', 'set-ctl');
+    const gtime = el('input'); gtime.type = 'number'; gtime.min = '0'; gtime.max = '180'; gtime.value = curTime;
+    gtime.setAttribute('aria-label', 'Guest VLAN timeout in seconds');
+    const tSet = el('button', 'btn head-btn', 'Set'); tSet.type = 'button'; tSet.dataset.restLabel = 'Set'; tSet.disabled = true;
+    gtime.addEventListener('input', () => { tSet.disabled = gtime.value === curTime; });
+    tSet.addEventListener('click', () => {
+      const n = parseInt(gtime.value, 10);
+      if (!Number.isFinite(n) || n < 0 || n > 180) { toast('The timeout is 0 to 180 seconds.', 'error'); return; }
+      d1xWrite(s, tSet, [{ oid: DOT1X_G.guestTime.oid + '.0', type: 'Integer', value: n }], 'Set the guest VLAN timeout');
+    });
+    timeCtl.appendChild(gtime); timeCtl.appendChild(tSet);
+
+    mountSettings(body, s, p, 'd1x:sw', [
+      // Turning port-based sign-in off opens every 802.1X port, so it asks twice (B8).
+      settingRow('on', 'Port-based sign-in (802.1X)', 'Devices must sign in before the port lets traffic through, on ports set to ask.',
+        toggleCell(isOn, (btn) => d1xWrite(s, btn, [{ oid: DOT1X_G.sysAuth.oid + '.0', type: 'Integer', value: isOn ? 2 : 1 }],
+          isOn ? 'Turn off 802.1X' : 'Turn on 802.1X'), { danger: true, label: 'Port-based sign-in (802.1X)', confirmText: 'Tap again to turn off 802.1X' })),
+      // rldot1xGuestVlanVID is a VlanIndex - this firmware wants it as Gauge,
+      // not Integer (Integer gave WrongType), matching the switchport VLAN writes.
+      settingRow('guest', 'Guest VLAN', 'Where devices go when they can’t sign in.',
+        { cellNode: selectSet(gOpts, curGuest, (val, btn) => d1xWrite(s, btn, [{ oid: DOT1X_G.guestVid.oid + '.0', type: 'Gauge', value: parseInt(val, 10) }], 'Set the guest VLAN'), 'Guest VLAN'),
+          sig: 'g:' + curGuest + ':' + gOpts.map((o) => o.value + o.label).join(',') }),
+      settingRow('gtime', 'Guest VLAN timeout', 'Seconds a port waits for a sign-in before it puts the device in the guest VLAN.',
+        { cellNode: timeCtl, sig: 't:' + curTime })
+    ]);
+    if (s._ktReconcile) return true;
+
+    body.appendChild(subHead('More 802.1X settings', 'MAC authentication and the traps the switch sends').node);
+    const wrap = el('div', 'd1xg');
+    const field = (grid, label, node, narrow) => { const f = el('div', 'd1xg-field' + (narrow ? ' narrow' : '')); f.appendChild(el('label', '', label)); f.appendChild(node); grid.appendChild(f); return node; };
 
     // MAB (MAC Authentication Bypass) global settings: the format of the
     // username the switch builds from a client's MAC when doing MAC auth.
@@ -5737,21 +5802,12 @@
     wrap.appendChild(trapGrid);
 
     // Apply.
-    const { actions, apply, msg } = applyActions('Apply 802.1X settings');
-    withConfirm(apply, (ev) => {
+    const { actions, apply, msg } = applyActions('Apply');
+    apply.addEventListener('click', (ev) => {
       clear(msg);
       const vbs = [];
       const curTruth = (key) => truthy(dvS(D1XG_SCALAR[key]));
-      // sysAuth: enabled(1)/disabled(2)
-      // Collect the controls the user actually changed, to highlight on success.
       const changedCtls = [];
-      const newSys = sysSel.value === 'on' ? 1 : 2;
-      if ((newSys === 1) !== isOn) { vbs.push({ oid: DOT1X_G.sysAuth.oid + '.0', type: 'Integer', value: newSys }); changedCtls.push(sysSel); }
-      // guest vid / timeout
-      // rldot1xGuestVlanVID is a VlanIndex - this firmware wants it as Gauge,
-      // not Integer (Integer gave WrongType), matching the switchport VLAN writes.
-      const nvid = parseInt(gvid.value, 10); if (Number.isFinite(nvid) && String(nvid) !== String(dvS('rldot1xGuestVlanVID'))) { vbs.push({ oid: DOT1X_G.guestVid.oid + '.0', type: 'Gauge', value: nvid }); changedCtls.push(gvid); }
-      const ntime = parseInt(gtime.value, 10); if (Number.isFinite(ntime) && String(ntime) !== String(dvS('rldot1xGuestVlanTimeInterval'))) { vbs.push({ oid: DOT1X_G.guestTime.oid + '.0', type: 'Integer', value: ntime }); changedCtls.push(gtime); }
       // Success/failure method-trap enums (encode the checked methods).
       const newSucc = methodsToEnum(new Set(['eapol', 'mac', 'web'].filter((m) => methodCbs.succ[m].checked)));
       const newFail = methodsToEnum(new Set(['eapol', 'mac', 'web'].filter((m) => methodCbs.fail[m].checked)));
@@ -5770,7 +5826,7 @@
       if ((lcSel.value === 'on') !== truthy(dvS('rldot1xMacAuthUserLowercase'))) { vbs.push({ oid: '1.3.6.1.4.1.9.6.1.101.95.38.0', type: 'Integer', value: lcSel.value === 'on' ? 1 : 2 }); changedCtls.push(lcSel); }
       if (!vbs.length) { msg.appendChild(el('div', 'card-sub', 'No changes.')); return; }
       runButtonAction(ev.currentTarget, {
-        failLabel: 'Apply 802.1X settings',
+        failLabel: 'Apply the 802.1X settings',
         run: () => snmpSetResult(s, vbs),
         ok: (res) => res && res.ok && !(res.body && res.body.error),
         error: (res) => { msg.appendChild(el('div', 'sw-err', 'Change failed: ' + ((res && res.body && res.body.error) || 'error'))); return (res && res.body && res.body.error) || 'error'; },
@@ -5780,23 +5836,13 @@
           // and update h.scalars in place. The auth-panel repaint is scheduled
           // AFTER runButtonAction's Done flash finishes - repainting during the
           // flash recreates the panel and destroys the button mid-flash.
-          const changedScalars = {};
-          for (const key of Object.keys(DOT1X_G)) changedScalars[D1XG_SCALAR[key]] = DOT1X_G[key].oid;
-          changedScalars['rldot1xMacWebAuthSuccessTrapEnabled'] = '1.3.6.1.4.1.9.6.1.101.95.26';
-          changedScalars['rldot1xMacWebAuthFailureTrapEnabled'] = '1.3.6.1.4.1.9.6.1.101.95.27';
-          changedScalars['rldot1xMacAuthEapEnabled'] = '1.3.6.1.4.1.9.6.1.101.95.35';
-          changedScalars['rldot1xMacAuthUserGroupsize'] = '1.3.6.1.4.1.9.6.1.101.95.36';
-          changedScalars['rldot1xMacAuthUserSeparator'] = '1.3.6.1.4.1.9.6.1.101.95.37';
-          changedScalars['rldot1xMacAuthUserLowercase'] = '1.3.6.1.4.1.9.6.1.101.95.38';
-          return refreshScalars(s, changedScalars).then(() => { setTimeout(() => repaintPanel(s, 'aaa'), 1900); });
+          return refreshScalars(s, d1xScalarMap()).then(() => { setTimeout(() => repaintPanel(s, 'aaa'), 1900); });
         }
       });
-    // Switching port-based authentication on or off changes access on every
-    // 802.1X port, so that one change asks for a second tap; the rest apply
-    // on the first (B8).
-    }, { when: () => (sysSel.value === 'on') !== isOn, confirmText: () => (sysSel.value === 'on' ? 'Enable 802.1X?' : 'Disable 802.1X?') });
+    });
     wrap.appendChild(actions); wrap.appendChild(msg);
     body.appendChild(wrap);
+    return true;
   }
 
   // ---- AAA servers (RADIUS + TACACS+) ----
@@ -5890,26 +5936,40 @@
     } finally { s.writeBusy = false; }
   }
 
-  function buildAaaServers(s, body, h, section, p) {
+  // A RADIUS server's state from its RFC 4668 counters.
+  function radiusState(stats) {
+    if (!stats) return { v: 'Not asked yet', pill: 'idle' };
+    let answers = 0, timeouts = 0;
+    for (const [k, v] of Object.entries(stats)) {
+      const n = Number(v && typeof v === 'object' ? v.value : v) || 0;
+      if (/Access(Accepts|Rejects|Challenges)$/.test(k)) answers += n;
+      else if (/Timeouts$/.test(k)) timeouts += n;
+    }
+    if (answers) return { v: 'Answering', pill: 'good' };
+    if (timeouts) return { v: 'Not answering', pill: 'warn' };
+    return { v: 'Not asked yet', pill: 'idle' };
+  }
+  const RADIUS_USED_FOR = { login: 'Admin login', '802.1X': '802.1X', all: '802.1X, admin login', wireless: 'Wireless' };
+
+  // The sign-in servers, RADIUS and TACACS+, in one keyed table (B2/B3). A
+  // row opens the server in the pop-out; Delete asks twice (B8).
+  function buildAaaServers(s, body, h, p) {
     const editable = aaaEditable(s);
     const model = aaaModel(h);
     const sc = (k) => (h.scalars && h.scalars[k]);
     const isOn = (k) => sc(k) && /true|enable|1|yes/i.test(String(sc(k).display || sc(k).value));
-    if (!s._ktReconcile) p._aaaNotes = {};
-    // A section with its count note kept in a stable node, so a reconcile
-    // refreshes it in place (B2).
-    const head = (name, title, note, addLabel, onAdd) => {
-      if (!s._ktReconcile) {
-        section(title, ' ');
-        const st = body.lastChild;
-        const n = st && st.querySelector && st.querySelector('.st-note');
-        if (n) p._aaaNotes[name] = n;
-        if (addLabel && editable) body.appendChild(addControl(addLabel, onAdd));
-      }
-      const n = p._aaaNotes && p._aaaNotes[name];
-      if (n) n.textContent = note;
-    };
-    const delCell = (kind, url, payload, addr) => ({ cellNode: actGroup([actBtnConfirm('Delete', (e) => {
+    if (!s._ktReconcile) {
+      const adds = editable ? [headBtn('+ RADIUS server', () => openAaaServer(s, 'radius', null)),
+        headBtn('+ TACACS+ server', () => openAaaServer(s, 'tacacs', null))] : [];
+      const sh = subHead('Sign-in servers', '', adds);
+      p._aaaNote = sh.note;
+      body.appendChild(sh.node);
+    }
+    if (p._aaaNote) {
+      p._aaaNote.textContent = 'used for 802.1X and for admin logins. RADIUS is ' + (isOn('rlAAARadiusEnabled') ? 'on' : 'off') +
+        ', TACACS+ is ' + (isOn('rlAAATacacsEnabled') ? 'on' : 'off') + '.';
+    }
+    const del = (kind, url, payload, addr) => actBtnConfirm('Delete', (e) => {
       runButtonAction(e.currentTarget, {
         failLabel: 'Delete ' + (kind === 'radius' ? 'RADIUS' : 'TACACS+') + ' server',
         run: () => aaaWrite(s, url, payload),
@@ -5918,32 +5978,22 @@
         onApplied: () => markConfigDirty(s),
         settle: () => aaaRefresh(s)
       });
-    }, 'danger', 'Delete server ' + addr)]), sig: 'del' });
-
-    // Shown when there are servers, or when the operator can add one.
-    if (model.radius.length || editable) {
-      head('radius', 'RADIUS servers', model.radius.length + (isOn('rlAAARadiusEnabled') ? ' \u00b7 enabled' : ' \u00b7 disabled'),
-        'Add RADIUS server', () => openAaaServer(s, 'radius', null));
-      if (model.radius.length) mountInto(body, s, p, 'radius',
-        ['Address', 'Auth port', 'Acct port', 'Priority', 'Usage', 'Timeout', 'Retries', 'Key'].concat(editable ? [''] : []),
-        model.radius.map((r) => ({ key: 'radius:' + r.addr, cells: [
-          { v: r.addr, click: { open: () => openAaaServer(s, 'radius', r.addr) } },
-          { v: r.authPort }, { v: r.acctPort }, { v: r.priority }, { v: r.usage }, { v: r.timeout }, { v: r.retries }, { v: r.key }]
-          .concat(editable ? [delCell('radius', '/api/aaa/radius/delete', { address: r.addr, authPort: r.authPort, acctPort: r.acctPort }, r.addr)] : []) })));
-      else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No RADIUS servers configured.'));
-    }
-    if (model.tacacs.length || editable) {
-      head('tacacs', 'TACACS+ servers', model.tacacs.length + (isOn('rlAAATacacsEnabled') ? ' \u00b7 enabled' : ' \u00b7 disabled'),
-        'Add TACACS+ server', () => openAaaServer(s, 'tacacs', null));
-      if (model.tacacs.length) mountInto(body, s, p, 'tacacs',
-        ['Address', 'Port', 'State', 'Priority', 'Timeout', 'Key'].concat(editable ? [''] : []),
-        model.tacacs.map((r) => ({ key: 'tacacs:' + r.addr, cells: [
-          { v: r.addr, click: { open: () => openAaaServer(s, 'tacacs', r.addr) } },
-          { v: r.port }, { pill: true, v: r.connected ? 'connected' : 'not connected' },
-          { v: r.priority }, { v: r.timeout }, { v: r.key }]
-          .concat(editable ? [delCell('tacacs', '/api/aaa/tacacs/delete', { address: r.addr }, r.addr)] : []) })));
-      else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No TACACS+ servers configured.'));
-    }
+    }, 'danger', 'Delete server ' + addr);
+    const acts = (kind, addr, delBtn) => ({ cellNode: actGroup([actBtn(editable ? 'Edit' : 'Open', () => openAaaServer(s, kind, addr)), editable ? delBtn : null]), sig: 'a' + (editable ? 1 : 0) });
+    const rows = model.radius.map((r) => ({ order: Number(r.priority) || 0, key: 'radius:' + r.addr, cells: [
+      { v: 'RADIUS' }, { v: r.addr, click: { open: () => openAaaServer(s, 'radius', r.addr) } },
+      { v: RADIUS_USED_FOR[enumWord(String(r.usage))] || r.usage }, { v: r.priority }, radiusState(r.stats),
+      acts('radius', r.addr, del('radius', '/api/aaa/radius/delete', { address: r.addr, authPort: r.authPort, acctPort: r.acctPort }, r.addr))] }))
+      .concat(model.tacacs.map((r) => ({ order: Number(r.priority) || 0, key: 'tacacs:' + r.addr, cells: [
+        { v: 'TACACS+' }, { v: r.addr, click: { open: () => openAaaServer(s, 'tacacs', r.addr) } },
+        { v: 'Admin login' }, { v: r.priority }, { pill: r.connected ? 'good' : 'idle', v: r.connected ? 'Connected' : 'Not connected' },
+        acts('tacacs', r.addr, del('tacacs', '/api/aaa/tacacs/delete', { address: r.addr }, r.addr))] })));
+    rows.sort((x, y) => x.order - y.order);
+    // A first server added (or the last deleted) is a structural change.
+    if (s._ktReconcile && !!rows.length !== !!p._aaaHadRows) { s._ktStructural = true; return; }
+    p._aaaHadRows = rows.length > 0;
+    if (rows.length) mountInto(body, s, p, 'aaa:servers', ['Type', 'Address', 'Used for', 'Order', 'Status', ''], rows);
+    else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No sign-in servers yet. Without one, admin logins use the switch’s own users and 802.1X has no one to ask.'));
   }
 
   // Open a server (addr) or the add form (addr null) in the standard pop-out,
@@ -6825,6 +6875,7 @@
     if (key === 'portfeatures') { paintPortFeaturesPanel(s, body, p); return; }
     if (key === 'stpsettings') { paintStpSettingsPanel(s, body, p); return; }
     if (key === 'security') { paintSecurityPanel(s, body, p); return; }
+    if (key === 'multicast') { paintMulticastPanel(s, body, p); return; }
     if (key === 'qos') { paintQosPanel(s, body, p); return; }
     const h = s.health;
     if (!h) { body.appendChild(el('div', 'card-sub', 'No SNMP data yet.')); return; }
@@ -7473,14 +7524,8 @@
       // repaints the panel) and the RADIUS and TACACS+ servers (keyed
       // tables, reconciled in place).
       case 'aaa': {
-        const section = (title, note) => {
-          if (s._ktReconcile) return;
-          const st = el('div', 'section-title', title);
-          if (note) st.appendChild(el('span', 'st-note', note));
-          body.appendChild(st);
-        };
-        if (!s._ktReconcile) buildDot1xGlobal(s, body, h, section);
-        buildAaaServers(s, body, h, section, p);
+        buildDot1xGlobal(s, body, h, p);
+        buildAaaServers(s, body, h, p);
         if (!s._ktReconcile && !body.children.length) {
           body.appendChild(el('div', 'empty-state', 'The switch reported no 802.1X or AAA server settings.'));
         }
@@ -9488,38 +9533,48 @@
     if (s._ktReconcile && p._aclWaiting) { s._ktStructural = true; return; }
     p._aclWaiting = false;
 
-    const section = (title, note, addLabel, onAdd) => {
-      if (s._ktReconcile) return null;
-      const st = el('div', 'section-title', title);
-      const noteEl = el('span', 'st-note', note || '');
-      st.appendChild(noteEl);
-      body.appendChild(st);
-      if (addLabel && s.target) body.appendChild(addControl(addLabel, onAdd));
-      return noteEl;
-    };
-    const emptyNote = (msg) => { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', msg)); };
-
     const model = aclModel(s.health);
-    section('Access lists', model.acls.length ? model.acls.length + ' list(s)' : '', 'New ACL', () => openAclRuleForm(s, { newAcl: true }));
-    if (!model.acls.length) { emptyNote('No access lists configured.'); return; }
+    setHeadActions(p, s.target ? headBtn('+ New access list', () => openAclRuleForm(s, { newAcl: true })) : null);
+    if (!model.acls.length) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No access lists yet.')); p._aclEmpty = true; return; }
+    if (s._ktReconcile && p._aclEmpty) { s._ktStructural = true; return; }
+    p._aclEmpty = false;
 
+    // Every list in one table; Open shows a list's rules under it. Which
+    // lists are open is kept on the session, so a refresh keeps them open.
+    s.aclOpen = s.aclOpen || new Set();
+    const toggle = (idx) => { if (s.aclOpen.has(idx)) s.aclOpen.delete(idx); else s.aclOpen.add(idx); repaintPanel(s, 'acl'); };
+    mountInto(body, s, p, 'acl:lists', ['Name', 'Kind', 'Rules', 'Used on', ''], model.acls.map((acl) => {
+      const open = s.aclOpen.has(acl.idx);
+      return { key: 'l:' + acl.idx, cells: [
+        { v: acl.name, mono: true },
+        { v: ACL_FAMILY_WORD[acl.family] }, { v: String(acl.aceList.length) },
+        { v: acl.bound ? 'Bound to a port or VLAN' : 'Not used' },
+        { cellNode: actGroup([actBtn(open ? 'Close' : 'Open', () => toggle(acl.idx), null, (open ? 'Hide' : 'Show') + ' the rules of ' + acl.name)]), sig: open ? 'o1' : 'o0' }] };
+    }));
+
+    // The open lists: each one's rules, its "+ Add rule" and its Delete.
     if (!s._ktReconcile) { p._aclNotes = {}; p._aclDel = {}; }
     const cols = ['#', 'Action', 'Protocol', 'Source', 'Destination', 'Extra', ''];
-    for (const acl of model.acls) {
-      const noteEl = section(ACL_FAMILY_WORD[acl.family] + ' ACL \u00b7 ' + acl.name, '', 'Add rule', () => openAclRuleForm(s, { aclIdx: acl.idx, aclName: acl.name, family: acl.family }));
-      if (noteEl) {
-        p._aclNotes[acl.idx] = noteEl;
-        // The list's own Delete sits beside its "+ Add rule": a stable slot,
-        // refreshed in place (B2) because its bound/unbound lock can change.
+    const shown = model.acls.filter((acl) => s.aclOpen.has(acl.idx));
+    // A list opened, closed, added or gone is a full repaint.
+    const shownSig = shown.map((a) => a.idx + ':' + (a.aceList.length ? 1 : 0)).join(',');
+    if (s._ktReconcile && p._aclShown !== shownSig) { s._ktStructural = true; return; }
+    p._aclShown = shownSig;
+    for (const acl of shown) {
+      if (!s._ktReconcile) {
         const slot = el('span', 'acl-list-acts');
-        body.lastChild.appendChild(slot);
+        const sh = subHead(acl.name, '', [headBtn('+ Add rule', () => openAclRuleForm(s, { aclIdx: acl.idx, aclName: acl.name, family: acl.family })), slot]);
+        sh.node.querySelector('strong').classList.add('mono');
+        body.appendChild(sh.node);
+        p._aclNotes[acl.idx] = sh.note;
         p._aclDel[acl.idx] = { slot, state: null };
       }
       const note = p._aclNotes && p._aclNotes[acl.idx];
-      if (note) note.textContent = acl.aceList.length + ' rule(s)' + (acl.bound ? ' \u00b7 bound to an interface' : '');
+      if (note) note.textContent = ACL_FAMILY_WORD[acl.family] + ', ' + acl.aceList.length + (acl.aceList.length === 1 ? ' rule' : ' rules') +
+        ', checked in order' + (acl.bound ? '. Bound to a port or VLAN' : '');
       const delSlot = p._aclDel && p._aclDel[acl.idx];
       if (delSlot) paintAclDelete(s, delSlot, acl);
-      if (!acl.aceList.length) { emptyNote('No rules.'); continue; }
+      if (!acl.aceList.length) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No rules yet.')); continue; }
       const rows = acl.aceList.map((ace) => {
         const v = aclRuleView(ace, model.tupleMap);
         const del = actGroup([actBtnConfirm('Delete', (e) => {
@@ -9535,7 +9590,7 @@
         return { key: 'ace:' + acl.idx + '.' + ace.idx, cells: [
           { v: ace.idx, click: { open: () => openAclRuleEditor(s, acl.idx, ace.idx) } },
           { cellNode: el('span', 'pill ' + (v.isPermit ? 'good' : 'warn'), v.action), sig: 'a:' + v.action },
-          { v: v.proto }, { v: v.src }, { v: v.dst }, { v: v.extra.join(', ') || '\u2014' },
+          { v: v.proto }, { v: v.src }, { v: v.dst }, { v: v.extra.join(', ') || '—' },
           { cellNode: del, sig: 'del' } ] };
       });
       mountInto(body, s, p, 'acl:' + acl.idx, cols, rows);
@@ -9771,14 +9826,14 @@
     slotRec.state = state;
     clear(slotRec.slot);
     if (lock) {
-      const locked = el('span', 'card-sub', '\uD83D\uDD12 Delete ACL');
+      const locked = el('span', 'card-sub', 'Can\u2019t delete');
       locked.title = 'Locked: ' + lock;
       slotRec.slot.appendChild(locked);
       return;
     }
-    slotRec.slot.appendChild(actBtnConfirm('Delete ACL', (e) => {
+    slotRec.slot.appendChild(actBtnConfirm('Delete list', (e) => {
       runButtonAction(e.currentTarget, {
-        failLabel: 'Delete ACL',
+        failLabel: 'Delete the access list',
         run: () => deleteQosAcl(s, acl.idx),
         ok: (r) => r && r.ok,
         error: (r) => (r && r.error) || 'the switch rejected it',
@@ -11163,10 +11218,17 @@
   // the panel that shows it. Their loaders reconcile that panel, and its
   // Refresh re-runs their loaders too (refreshPanel).
   const PART_OF = { ipv6: 'routing', flash: 'maint' };
+  // Panels that draw from another panel's reader: panel key -> the reader's
+  // key. Multicast snooping sits with VLANs but is read with security.
+  const SHARES_READER = { multicast: 'security' };
 
   // Reconcile a b2 panel after its loader or a write, or repaint it when the
   // pass is structural. Does nothing when the panel is closed or collapsed.
   function sideRepaint(s, key) {
+    for (const [other, reader] of Object.entries(SHARES_READER)) if (reader === key) sideRepaintOne(s, other);
+    sideRepaintOne(s, key);
+  }
+  function sideRepaintOne(s, key) {
     const host = PART_OF[key] || key;
     const p = s.panels && s.panels.find((x) => x.kind === 'builtin' && x.key === host);
     if (!p || !p._body || p.collapsed || p._body.isConnected === false) return;
@@ -11258,9 +11320,9 @@
   }
 
   // A setting that may not be reported, in words, as a pill cell, and as a select.
-  const onOffWord = (v) => (v == null ? 'not reported' : (v ? 'on' : 'off'));
+  const onOffWord = (v) => (v == null ? 'Not reported' : (v ? 'On' : 'Off'));
   const onOffCell = (v) => ({ pill: v ? 'good' : true, v: onOffWord(v) });
-  const onOffSelect = (on, yes, no) => selectInput([{ label: yes || 'on', value: '1' }, { label: no || 'off', value: '0' }], on ? '1' : '0');
+  const onOffSelect = (on, yes, no) => selectInput([{ label: yes || 'On', value: '1' }, { label: no || 'Off', value: '0' }], on ? '1' : '0');
 
   const fmtFlashSize = (n) => {
     const v = Number(n); if (!Number.isFinite(v)) return String(n);
@@ -15427,53 +15489,45 @@
     const ports = d.ports || [];
     const ed = d.errdisable || { causes: [], ports: [] };
     const mirror = d.mirror || { destinations: [], sources: [] };
-    const toggleCell = (on, label, url, payload) => {
-      if (on == null) return { v: '' };
-      const b = on
-        ? actBtnConfirm('Turn off', (e) => panelWrite('portfeatures', e.currentTarget, s, url, Object.assign({}, payload, { on: false }), 'Turn off ' + label), 'danger')
-        : actBtn('Turn on', (e) => panelWrite('portfeatures', e.currentTarget, s, url, Object.assign({}, payload, { on: true }), 'Turn on ' + label));
-      return { cellNode: actGroup([b]), sig: on ? 'off' : 'on' };
-    };
-    const onPill = (v) => (v == null ? true : (v ? 'good' : true));
-    const onWord = (v) => (v == null ? 'not reported' : (v ? 'on' : 'off'));
+    const pfSwitch = (on, label, url, payload, danger) => toggleCell(on, (btn) => panelWrite('portfeatures', btn, s, url,
+      Object.assign({}, payload, { on: !on }), (on ? 'Turn off ' : 'Turn on ') + label), { label, danger });
+    const sub = (title, note, acts) => { if (!s._ktReconcile) body.appendChild(subHead(title, note, acts).node); };
 
     // ---- switch-wide ----
-    if (!s._ktReconcile) body.appendChild(el('div', 'section-title', 'Switch-wide'));
-    const g = (key, label, v) => ({ key: 'global:' + key, cells: [{ v: label }, { pill: onPill(v), v: onWord(v) }, toggleCell(v, label, '/api/ports/global', { feature: key })] });
-    mountInto(body, s, p, 'ports:global', ['Feature', 'State', ''], [
-      g('lldp', 'LLDP', d.lldp && d.lldp.enabled),
-      g('cdp', 'CDP', d.cdp && d.cdp.enabled),
-      g('eee', 'Energy Efficient Ethernet', d.eee && d.eee.enabled)
+    mountSettings(body, s, p, 'ports:global', [
+      settingRow('global:lldp', 'LLDP', 'Tells the devices on each port what this switch is, and learns what they are.',
+        pfSwitch(d.lldp && d.lldp.enabled, 'LLDP', '/api/ports/global', { feature: 'lldp' }, true)),
+      settingRow('global:cdp', 'CDP', 'The same as LLDP, in Cisco’s own protocol. IP phones use it to find the voice VLAN.',
+        pfSwitch(d.cdp && d.cdp.enabled, 'CDP', '/api/ports/global', { feature: 'cdp' }, true)),
+      settingRow('global:eee', 'Energy saving (EEE)', 'Copper ports sleep between packets. Turn it off if a device drops its link.',
+        pfSwitch(d.eee && d.eee.enabled, 'energy saving', '/api/ports/global', { feature: 'eee' }))
     ]);
 
-    // ---- errdisable recovery ----
-    if (!s._ktReconcile) body.appendChild(el('div', 'section-title', 'Shut-down ports'));
+    // ---- errdisable ----
+    sub('Shut-down ports', ed.ports.length ? 'ports the switch turned off because something went wrong' : 'no port is shut down by errdisable');
     if (ed.ports.length) {
       mountInto(body, s, p, 'ports:errdis', ['Port', 'Reason', 'Comes back'], ed.ports.map((x) => ({
         key: 'ed:' + x.ifIndex,
-        cells: [{ v: portNameOf(s, x.ifIndex) }, { pill: 'crit', v: CAUSE_WORDS[x.reason] || x.reason || '' },
-          { v: x.recover ? (x.secondsLeft == null ? 'yes' : 'in ' + x.secondsLeft + ' s') : 'no, turn it back on by hand' }]
+        cells: [{ v: portNameOf(s, x.ifIndex), mono: true }, { pill: 'crit', v: CAUSE_WORDS[x.reason] || x.reason || '' },
+          { v: x.recover ? (x.secondsLeft == null ? 'Yes' : 'In ' + x.secondsLeft + ' s') : 'No, turn it back on by hand' }]
       })));
-    } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No port is shut down by errdisable.'));
-    if (!s._ktReconcile) body.appendChild(el('div', 'section-title', 'Automatic recovery'));
-    mountInto(body, s, p, 'ports:causes', ['Cause', 'Recovers by itself', ''], ed.causes.map((c) => ({
-      key: 'cause:' + c.id,
-      cells: [{ v: CAUSE_WORDS[c.cause] || c.cause }, { pill: onPill(c.recover), v: onWord(c.recover) },
-        toggleCell(c.recover, 'recovery', '/api/ports/errdisable/cause', { cause: c.cause })]
-    })));
+    }
+    sub('Automatic recovery', 'which causes a shut-down port recovers from by itself');
     if (!s._ktReconcile) {
-      const row = el('div', 'maint-row');
-      p._edInt = textInput(ed.intervalSec == null ? '' : String(ed.intervalSec), '300'); p._edInt.size = 6;
-      const b = el('button', 'btn', 'Set interval'); b.type = 'button';
-      b.addEventListener('click', (e) => panelWrite('portfeatures', e.currentTarget, s, '/api/ports/errdisable/interval', { seconds: Number(p._edInt.value) }, 'Set interval'));
-      row.appendChild(field('Wait before recovery (seconds)', p._edInt));
-      row.appendChild(b);
-      body.appendChild(row);
+      p._edInt = el('input'); p._edInt.type = 'number'; p._edInt.min = '30'; p._edInt.max = '86400';
+      p._edInt.value = ed.intervalSec == null ? '' : String(ed.intervalSec);
+      p._edInt.setAttribute('aria-label', 'Wait before recovery, in seconds');
+      p._edSet = el('button', 'btn head-btn', 'Set'); p._edSet.type = 'button'; p._edSet.dataset.restLabel = 'Set';
+      p._edSet.addEventListener('click', (e) => panelWrite('portfeatures', e.currentTarget, s, '/api/ports/errdisable/interval', { seconds: Number(p._edInt.value) }, 'Set the wait'));
+      p._edCtl = el('span', 'set-ctl'); p._edCtl.appendChild(p._edInt); p._edCtl.appendChild(p._edSet);
     }
     if (document.activeElement !== p._edInt && ed.intervalSec != null && p._edSeen !== ed.intervalSec) { p._edSeen = ed.intervalSec; p._edInt.value = String(ed.intervalSec); }
+    mountSettings(body, s, p, 'ports:causes', [settingRow('interval', 'Wait before recovery', 'Seconds a shut-down port waits before the switch turns it back on.',
+      { cellNode: p._edCtl, sig: 'edctl' })].concat(ed.causes.map((c) =>
+      settingRow('cause:' + c.id, CAUSE_WORDS[c.cause] || c.cause, 'Recovers by itself after the wait.', pfSwitch(c.recover, 'recovery', '/api/ports/errdisable/cause', { cause: c.cause })))));
 
     // ---- port mirroring ----
-    if (!s._ktReconcile) body.appendChild(el('div', 'section-title', 'Port mirroring'));
+    sub('Port mirroring', 'copies a port\u2019s traffic to another port, for a packet capture');
     const sessions = mirror.destinations.map((x) => x.session)
       .concat(mirror.sources.map((x) => x.session)).filter((v, i, a) => a.indexOf(v) === i).sort((a, b) => a - b);
     if (sessions.length) {
@@ -15540,8 +15594,8 @@
     }
 
     // ---- per port ----
-    if (!s._ktReconcile) body.appendChild(el('div', 'section-title', 'Ports'));
-    mountInto(body, s, p, 'ports:list', ['Port', 'PoE', 'Port security', 'Storm control', 'LLDP', 'EEE', ''], ports.map((ifx) => {
+    sub('Every port', 'PoE, port lock, storm control, LLDP and energy saving on each port');
+    mountInto(body, s, p, 'ports:list', ['Port', 'PoE', 'Port lock', 'Storm control', 'LLDP', 'Energy saving', ''], ports.map((ifx) => {
       const poe = rowFor(d.poe, 'port', ifx);
       const sec = rowFor(d.security, 'ifIndex', ifx);
       const storm = rowFor(d.storm, 'ifIndex', ifx);
@@ -15550,13 +15604,13 @@
       const stormOn = storm && Object.keys(storm.traffic).filter((k) => k !== 'all' && storm.traffic[k].rate > 0);   // 'all' is the QoS rate limit
       return {
         key: 'port:' + ifx,
-        cells: [{ v: portNameOf(s, ifx) },
+        cells: [{ v: portNameOf(s, ifx), mono: true },
           poe ? { pill: poe.admin ? (poe.detection === 'fault' || poe.detection === 'otherFault' ? 'crit' : 'good') : true,
-            v: poe.admin ? (POE_WORDS[poe.detection] || poe.detection || 'on') + (poe.powerMw ? ', ' + watts(poe.powerMw) : '') : 'off' } : { v: '' },
-          sec ? { pill: sec.locked ? 'warn' : true, v: sec.locked ? 'locked' : 'off' } : { v: '' },
-          storm ? { v: stormOn.length ? stormOn.join(', ') : 'off' } : { v: '' },
-          lldp ? { v: LLDP_WORDS[lldp.admin] || lldp.admin || '' } : { v: '' },
-          eee ? { v: eee.admin ? (eee.oper ? 'running' : 'on') : 'off' } : { v: '' },
+            v: poe.admin ? sentenceCase((POE_WORDS[poe.detection] || poe.detection || 'on') + (poe.powerMw ? ', ' + watts(poe.powerMw) : '')) : 'Off' } : { v: '' },
+          sec ? { pill: sec.locked ? 'warn' : true, v: sec.locked ? 'Locked' : 'Off' } : { v: '' },
+          storm ? { v: stormOn.length ? stormOn.join(', ') : 'Off' } : { v: '' },
+          lldp ? { v: sentenceCase(LLDP_WORDS[lldp.admin] || lldp.admin || '') } : { v: '' },
+          eee ? { v: eee.admin ? (eee.oper ? 'Saving now' : 'On') : 'Off' } : { v: '' },
           { cellNode: actGroup([actBtn('Change', () => openTabbedPopout(s, portNameOf(s, ifx) + ' · features', [portFeaturesTab(s, ifx)], []))]), sig: 'chg' }]
       };
     }));
@@ -15720,17 +15774,6 @@
   const secPorts = (s, list) => (list && list.length ? list.map((n) => portNameOf(s, n)).join(', ') : '');
   const closePopoutOf = (pane) => () => { const pop = pane.closest && pane.closest('.port-detail-back'); if (pop) pop.remove(); };
 
-  // A switch-wide on/off row: the setting, its state and a Turn on/off button.
-  function secToggleRow(s, key, label, on, url, field, failWord, danger) {
-    const btn = on == null ? { v: '' } : {
-      cellNode: actGroup([on
-        ? (danger ? actBtnConfirm : actBtn)('Turn off', (e) => panelWrite('security', e.currentTarget, s, url, { [field]: false }, 'Turn off ' + failWord), danger ? 'danger' : undefined)
-        : actBtn('Turn on', (e) => panelWrite('security', e.currentTarget, s, url, { [field]: true }, 'Turn on ' + failWord))]),
-      sig: on ? 'off' : 'on'
-    };
-    return { key, cells: [{ v: label }, onOffCell(on), btn] };
-  }
-
   // ---- the multicast VLAN popout ----
 
   function buildSnoopVlan(s, vlan, pane) {
@@ -15851,124 +15894,90 @@
     return { label: 'Security', fill: (pane) => panelLoaded(s, 'security', pane, () => buildSecPort(s, ifx, pane)) };
   }
 
-  // ---- the panel ----
+  // ---- the panels ----
+
+  // The security reader's data, or null after saying why there is none yet.
+  // Shared by the DHCP snooping and ARP inspection panel and Multicast
+  // snooping, which both draw from s._secSet.
+  function secReady(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    if (!s.target) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Connect with SNMP to see the switching security settings.')); return null; }
+    s._secSet = s._secSet || {};
+    if (!s._ktReconcile) panelEnsure(s, 'security');
+    const d = s._secSet.data;
+    const shape = !d ? 'wait' : (d.error ? 'error' : 'ready');
+    if (s._ktReconcile && p._secShape !== shape) { s._ktStructural = true; return null; }
+    p._secShape = shape;
+    if (shape === 'wait') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Waiting for data…')); return null; }
+    if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', 'Could not read the switching security settings: ' + d.error)); return null; }
+    return d;
+  }
+
+  // A switch-wide setting with its switch: turning it on or off writes
+  // `field` to `url` at once (B8: a danger setting asks twice to turn off).
+  function secSwitchRow(s, key, title, desc, on, url, field, word, danger) {
+    return settingRow(key, title, desc, toggleCell(on, (btn) => panelWrite('security', btn, s, url, { [field]: !on }, (on ? 'Turn off ' : 'Turn on ') + word),
+      { danger, label: title }));
+  }
+
+  // A sub-heading, built on a full paint only.
+  const secSub = (s, body, title, note, actions) => { if (!s._ktReconcile) body.appendChild(subHead(title, note, actions).node); };
 
   function paintSecurityPanel(s, body, p) {
-    if (!s._ktReconcile) clear(body);
-    if (!s.target) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Connect with SNMP to see the switching security settings.')); return; }
-    s._secSet = s._secSet || {};
-    const st = s._secSet;
-    if (!s._ktReconcile) panelEnsure(s, 'security');
-    const d = st.data;
-    const shape = !d ? 'wait' : (d.error ? 'error' : 'ready');
-    if (s._ktReconcile && p._secShape !== shape) { s._ktStructural = true; return; }
-    p._secShape = shape;
-    if (shape === 'wait') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Waiting for data…')); return; }
-    if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', 'Could not read the switching security settings: ' + d.error)); return; }
-
-    const igmp = d.igmp || {}, mld = d.mld || {}, dhcp = d.dhcp || {}, arp = d.arp || {};
+    const d = secReady(s, body, p);
+    if (!d) return;
+    const dhcp = d.dhcp || {}, arp = d.arp || {};
     const vlans = d.vlanIds || [];
+    const trusted = Array.from(new Set((dhcp.trusted || []).concat(arp.trusted || []))).sort((x, y) => x - y);
 
-    // ---- multicast ----
-    if (!s._ktReconcile) {
-      body.appendChild(el('div', 'section-title', 'Multicast snooping'));
-      body.appendChild(el('div', 'card-sub', 'Snooping sends multicast, such as video streams, only to the ports that asked for it. ' +
-        'It works on a VLAN when it is on for the switch and for that VLAN.'));
-    }
-    mountInto(body, s, p, 'sec:mcast', ['Setting', 'Now', ''], [
-      secToggleRow(s, 'g:igmp', 'IGMP snooping (IPv4)', igmp.enabled, '/api/security/multicast', 'enabled', 'IGMP snooping'),
-      secToggleRow(s, 'g:querier', 'IGMP snooping querier', igmp.querier, '/api/security/multicast', 'querier', 'the querier'),
-      secToggleRow(s, 'g:mld', 'MLD snooping (IPv6)', mld.enabled, '/api/security/multicast', 'mld', 'MLD snooping')
-    ]);
-    const v4By = new Map((igmp.vlans || []).map((r) => [r.vlan, r]));
-    const v6By = new Map((mld.vlans || []).map((r) => [r.vlan, r]));
-    const qBy = new Map((igmp.queriers || []).map((r) => [r.vlan, r]));
-    mountInto(body, s, p, 'sec:mvlans', ['VLAN', 'IGMP snooping', 'Immediate leave', 'Querier', 'MLD snooping', 'Router ports', ''], vlans
-      .filter((v) => v4By.has(v) || v6By.has(v) || qBy.has(v))
-      .map((v) => {
-        const a = v4By.get(v) || {}, b = v6By.get(v) || {}, q = qBy.get(v);
-        const qText = !q ? '' : (q.enabled ? (q.active ? 'sending, ' + secQuerierAddr(q.activeAddress) : 'on, not sending') : 'off');
-        return {
-          key: 'v:' + v,
-          cells: [{ v: String(v) }, onOffCell(a.enabled), { v: onOffWord(a.immediateLeave) },
-            { pill: q && q.enabled ? 'good' : true, v: qText }, onOffCell(b.enabled),
-            { v: secPorts(s, (a.routerPorts || []).concat(b.routerPorts || []).filter((x, i, l) => l.indexOf(x) === i)) },
-            { cellNode: actGroup([actBtn('Change', () => openTabbedPopout(s, 'VLAN ' + v + ' · multicast', [secVlanTab(s, v)], []))]), sig: 'chg' }]
-        };
-      }));
-    const groups = (igmp.groups || []).concat(mld.groups || []);
-    if (groups.length) {
-      if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Groups the switch has heard reports for:'));
-      mountInto(body, s, p, 'sec:groups', ['VLAN', 'Group', 'Source', 'Ports'], groups.map((g) => ({
-        key: 'g:' + g.vlan + ':' + g.group + ':' + g.source,
-        cells: [{ v: String(g.vlan) }, { v: g.group }, { v: /^(0\.0\.0\.0|::)$/.test(g.source) ? 'any' : g.source }, { v: secPorts(s, g.ports) }]
-      })));
-    }
+    // The trusted ports, in the header: the one thing to get right first.
+    const tp = el('span');
+    tp.appendChild(document.createTextNode(trusted.length === 1 ? 'Trusted port: ' : 'Trusted ports: '));
+    tp.appendChild(el('span', 'mono', trusted.length ? trusted.map((x) => portNameOf(s, x)).join(', ') : 'none'));
+    setHeadActions(p, tp);
 
-    // ---- DHCP snooping ----
-    if (!s._ktReconcile) {
-      body.appendChild(el('div', 'section-title', 'DHCP snooping'));
-      body.appendChild(el('div', 'card-sub', 'Stops a rogue DHCP server: on a snooped VLAN, only trusted ports may answer DHCP requests. ' +
-        'Mark the port toward your DHCP server as trusted first, on that port\'s Security tab.'));
-    }
-    mountInto(body, s, p, 'sec:dhcp', ['Setting', 'Now', ''], [
-      secToggleRow(s, 'd:on', 'DHCP snooping', dhcp.enabled, '/api/security/dhcp', 'enabled', 'DHCP snooping', true),
-      secToggleRow(s, 'd:mac', 'Check the client MAC address', dhcp.verifyMac, '/api/security/dhcp', 'verifyMac', 'the MAC check'),
-      secToggleRow(s, 'd:file', 'Keep bindings in a file on flash', dhcp.file, '/api/security/dhcp', 'file', 'the bindings file')
+    mountSettings(body, s, p, 'sec:sw', [
+      secSwitchRow(s, 'd:on', 'DHCP snooping', 'Only trusted ports may answer DHCP requests, which stops a rogue DHCP server.',
+        dhcp.enabled, '/api/security/dhcp', 'enabled', 'DHCP snooping', true),
+      secSwitchRow(s, 'd:mac', 'Check the client MAC address', 'Drops a DHCP request whose client address does not match the sender.',
+        dhcp.verifyMac, '/api/security/dhcp', 'verifyMac', 'the MAC check'),
+      secSwitchRow(s, 'd:file', 'Keep bindings in a file on flash', 'The addresses handed out survive a restart.',
+        dhcp.file, '/api/security/dhcp', 'file', 'the bindings file'),
+      secSwitchRow(s, 'a:on', 'ARP inspection', 'Drops ARP that claims an address the device wasn’t given.',
+        arp.enabled, '/api/security/arp', 'enabled', 'ARP inspection', true),
+      secSwitchRow(s, 'a:val', 'Check MAC and IP in each packet', 'Also drops ARP whose addresses don’t match the packet around it.',
+        arp.validation, '/api/security/arp', 'validation', 'the packet check'),
+      settingRow('a:log', 'Seconds between log messages', 'How often the switch logs the ARP packets it drops.',
+        { v: arp.logInterval == null ? 'Not reported' : String(arp.logInterval) })
     ]);
+
+    // ---- by VLAN ----
+    secSub(s, body, 'By VLAN', 'the switch-wide settings above only act on VLANs turned on here');
     const dOn = new Set(dhcp.vlans || []);
     const aBy = new Map((arp.vlans || []).map((r) => [r.vlan, r]));
-    mountInto(body, s, p, 'sec:dvlans', ['VLAN', 'DHCP snooping', 'ARP inspection', 'ARP list', ''], vlans.map((v) => {
+    mountInto(body, s, p, 'sec:dvlans', ['VLAN', 'DHCP snooping', 'ARP inspection', 'Fixed-address list', 'Dropped', ''], vlans.map((v) => {
       const a = aBy.get(v);
       return {
         key: 'v:' + v,
-        cells: [{ v: String(v) }, onOffCell(dOn.has(v)), onOffCell(!!a), { v: a && a.list ? a.list : '' },
-          { cellNode: actGroup([
-            dOn.has(v)
-              ? actBtnConfirm('DHCP off', (e) => panelWrite('security', e.currentTarget, s, '/api/security/dhcp-vlan', { vlan: v, on: false }, 'DHCP off'), 'danger')
-              : actBtnConfirm('DHCP on', (e) => panelWrite('security', e.currentTarget, s, '/api/security/dhcp-vlan', { vlan: v, on: true }, 'DHCP on')),
-            a
-              ? actBtnConfirm('ARP off', (e) => panelWrite('security', e.currentTarget, s, '/api/security/arp-vlan', { vlan: v, on: false }, 'ARP off'), 'danger')
-              : actBtnConfirm('ARP on', (e) => panelWrite('security', e.currentTarget, s, '/api/security/arp-vlan', { vlan: v, on: true }, 'ARP on')),
-            a ? actBtn('List', () => openTabbedPopout(s, 'VLAN ' + v + ' · ARP list', [secArpListTab(s, v)], [])) : null
-          ]), sig: (dOn.has(v) ? 'd1' : 'd0') + (a ? 'a1' : 'a0') }]
+        cells: [{ v: vlanLabel(s, v) }, onOffCell(dOn.has(v)), onOffCell(!!a), { v: a && a.list ? a.list : 'None' },
+          { v: !a ? 'Not checked' : (a.dropped == null ? 'Not reported' : String(a.dropped)) },
+          { cellNode: actGroup([actBtn('Change', () => openTabbedPopout(s, 'VLAN ' + v + ' · snooping', [secDvlanTab(s, v)], []))]), sig: 'chg' }]
       };
     }));
-    const trusted = Array.from(new Set((dhcp.trusted || []).concat(arp.trusted || []))).sort((x, y) => x - y);
-    if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', trusted.length ? 'Trusted ports:' : 'No port is trusted yet.'));
+
+    // ---- trusted ports ----
+    secSub(s, body, 'Trusted ports', trusted.length ? 'the ports toward your DHCP server and your other switches'
+      : 'none yet: trust the port toward your DHCP server on that port’s Security tab');
     if (trusted.length) {
       mountInto(body, s, p, 'sec:trusted', ['Port', 'DHCP snooping', 'ARP inspection', ''], trusted.map((ifx) => ({
         key: 't:' + ifx,
-        cells: [{ v: portNameOf(s, ifx) }, { v: (dhcp.trusted || []).includes(ifx) ? 'trusted' : '' }, { v: (arp.trusted || []).includes(ifx) ? 'trusted' : '' },
+        cells: [{ v: portNameOf(s, ifx) }, { v: (dhcp.trusted || []).includes(ifx) ? 'Trusted' : 'Not trusted' }, { v: (arp.trusted || []).includes(ifx) ? 'Trusted' : 'Not trusted' },
           { cellNode: actGroup([actBtn('Change', () => openTabbedPopout(s, portNameOf(s, ifx) + ' · security', [secPortTab(s, ifx)], []))]), sig: 'chg' }]
       })));
     }
-    if ((dhcp.bindings || []).length) {
-      if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Addresses the switch has seen handed out:'));
-      mountInto(body, s, p, 'sec:bind', ['VLAN', 'MAC address', 'IP address', 'Port', 'Kind', 'Lease'], dhcp.bindings.map((b) => ({
-        key: 'b:' + b.vlan + ':' + b.mac,
-        cells: [{ v: String(b.vlan) }, { v: b.mac }, { v: b.ip || '' }, { v: b.ifIndex ? portNameOf(s, b.ifIndex) : '' }, { v: b.type },
-          { v: b.lease == null || b.lease === 4294967295 ? 'never ends' : durWords(b.lease) }]
-      })));
-    }
 
-    // ---- ARP inspection ----
-    if (!s._ktReconcile) {
-      body.appendChild(el('div', 'section-title', 'ARP inspection'));
-      body.appendChild(el('div', 'card-sub', 'Drops ARP packets that claim an address the device was not given, which stops ARP spoofing. ' +
-        'It checks against the DHCP snooping bindings and, for devices with a fixed address, an ARP list.'));
-    }
-    mountInto(body, s, p, 'sec:arp', ['Setting', 'Now', ''], [
-      secToggleRow(s, 'a:on', 'ARP inspection', arp.enabled, '/api/security/arp', 'enabled', 'ARP inspection', true),
-      secToggleRow(s, 'a:val', 'Check MAC and IP in each packet', arp.validation, '/api/security/arp', 'validation', 'the packet check'),
-      { key: 'a:log', cells: [{ v: 'Seconds between log messages' }, { v: arp.logInterval == null ? 'not reported' : String(arp.logInterval) }, { v: '' }] }
-    ]);
-    if ((arp.vlans || []).length) {
-      mountInto(body, s, p, 'sec:acount', ['VLAN', 'Forwarded', 'Dropped', 'Wrong MAC or IP'], arp.vlans.map((a) => ({
-        key: 'c:' + a.vlan, cells: [{ v: String(a.vlan) }, { v: a.forwarded == null ? '' : a.forwarded }, { v: a.dropped == null ? '' : a.dropped }, { v: a.mismatched == null ? '' : a.mismatched }]
-      })));
-    }
-    if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', (arp.lists || []).length ? 'ARP lists:' : 'No ARP list yet.'));
+    // ---- fixed-address (ARP) lists ----
+    secSub(s, body, 'Fixed-address lists', 'devices with a fixed address that pass ARP inspection without a DHCP binding');
     if ((arp.lists || []).length) {
       mountInto(body, s, p, 'sec:alists', ['List', 'IP address', 'MAC address', ''], arp.lists.map((r) => ({
         key: 'l:' + r.name + ':' + r.ip,
@@ -15992,25 +16001,93 @@
       row.appendChild(add);
       body.appendChild(row);
     }
+
+    // ---- what the switch has seen ----
+    if ((dhcp.bindings || []).length) {
+      secSub(s, body, 'Addresses handed out', 'the DHCP snooping bindings');
+      mountInto(body, s, p, 'sec:bind', ['VLAN', 'MAC address', 'IP address', 'Port', 'Kind', 'Lease'], dhcp.bindings.map((b) => ({
+        key: 'b:' + b.vlan + ':' + b.mac,
+        cells: [{ v: String(b.vlan) }, { v: b.mac }, { v: b.ip || '' }, { v: b.ifIndex ? portNameOf(s, b.ifIndex) : '' }, { v: b.type },
+          { v: b.lease == null || b.lease === 4294967295 ? 'Never ends' : durWords(b.lease) }]
+      })));
+    }
+    if ((arp.vlans || []).length) {
+      secSub(s, body, 'ARP packets', 'counted on each VLAN with ARP inspection on');
+      mountInto(body, s, p, 'sec:acount', ['VLAN', 'Forwarded', 'Dropped', 'Wrong MAC or IP'], arp.vlans.map((a) => ({
+        key: 'c:' + a.vlan, cells: [{ v: vlanLabel(s, a.vlan) }, { v: a.forwarded == null ? '' : a.forwarded }, { v: a.dropped == null ? '' : a.dropped }, { v: a.mismatched == null ? '' : a.mismatched }]
+      })));
+    }
   }
 
-  // ---- the VLAN's ARP list popout ----
+  // Multicast snooping, in the VLANs section: the switch-wide settings, each
+  // VLAN's, and the groups the switch has heard.
+  function paintMulticastPanel(s, body, p) {
+    const d = secReady(s, body, p);
+    if (!d) return;
+    const igmp = d.igmp || {}, mld = d.mld || {};
+    const vlans = d.vlanIds || [];
+    const mrow = (key, title, desc, on, field, word) => settingRow(key, title, desc,
+      toggleCell(on, (btn) => panelWrite('security', btn, s, '/api/security/multicast', { [field]: !on }, (on ? 'Turn off ' : 'Turn on ') + word), { label: title }));
+    mountSettings(body, s, p, 'mc:sw', [
+      mrow('g:igmp', 'IGMP snooping (IPv4)', 'Sends multicast, such as video streams, only to the ports that asked for it.', igmp.enabled, 'enabled', 'IGMP snooping'),
+      mrow('g:querier', 'IGMP snooping querier', 'Asks who wants multicast when no router on the VLAN does.', igmp.querier, 'querier', 'the querier'),
+      mrow('g:mld', 'MLD snooping (IPv6)', 'The same as IGMP snooping, for IPv6 multicast.', mld.enabled, 'mld', 'MLD snooping')
+    ]);
+    const v4By = new Map((igmp.vlans || []).map((r) => [r.vlan, r]));
+    const v6By = new Map((mld.vlans || []).map((r) => [r.vlan, r]));
+    const qBy = new Map((igmp.queriers || []).map((r) => [r.vlan, r]));
+    secSub(s, body, 'By VLAN', 'snooping works on a VLAN when it is on for the switch and for that VLAN');
+    mountInto(body, s, p, 'sec:mvlans', ['VLAN', 'IGMP snooping', 'Immediate leave', 'Querier', 'MLD snooping', 'Router ports', ''], vlans
+      .filter((v) => v4By.has(v) || v6By.has(v) || qBy.has(v))
+      .map((v) => {
+        const a = v4By.get(v) || {}, b = v6By.get(v) || {}, q = qBy.get(v);
+        const qText = !q ? '' : (q.enabled ? (q.active ? 'Sending, ' + secQuerierAddr(q.activeAddress) : 'On, not sending') : 'Off');
+        return {
+          key: 'v:' + v,
+          cells: [{ v: vlanLabel(s, v) }, onOffCell(a.enabled), { v: onOffWord(a.immediateLeave) },
+            { pill: q && q.enabled ? 'good' : true, v: qText }, onOffCell(b.enabled),
+            { v: secPorts(s, (a.routerPorts || []).concat(b.routerPorts || []).filter((x, i, l) => l.indexOf(x) === i)) || 'None' },
+            { cellNode: actGroup([actBtn('Change', () => openTabbedPopout(s, 'VLAN ' + v + ' · multicast', [secVlanTab(s, v)], []))]), sig: 'chg' }]
+        };
+      }));
+    const groups = (igmp.groups || []).concat(mld.groups || []);
+    if (groups.length) {
+      secSub(s, body, 'Groups', 'the multicast groups the switch has heard reports for');
+      mountInto(body, s, p, 'sec:groups', ['VLAN', 'Group', 'Source', 'Ports'], groups.map((g) => ({
+        key: 'g:' + g.vlan + ':' + g.group + ':' + g.source,
+        cells: [{ v: vlanLabel(s, g.vlan) }, { v: g.group }, { v: /^(0\.0\.0\.0|::)$/.test(g.source) ? 'Any' : g.source }, { v: secPorts(s, g.ports) }]
+      })));
+    }
+  }
 
-  function secArpListTab(s, vlan) {
-    return { label: 'ARP list', fill: (pane) => panelLoaded(s, 'security', pane, () => {
+  // ---- a VLAN's DHCP snooping, ARP inspection and fixed-address list ----
+
+  function secDvlanTab(s, vlan) {
+    return { label: 'Snooping', fill: (pane) => panelLoaded(s, 'security', pane, () => {
       const d = s._secSet.data;
+      const dOn = ((d.dhcp && d.dhcp.vlans) || []).includes(vlan);
       const a = ((d.arp && d.arp.vlans) || []).find((x) => x.vlan === vlan);
       const names = Array.from(new Set(((d.arp && d.arp.lists) || []).map((r) => r.name)));
-      const sec = formSection('ARP list for VLAN ' + vlan);
-      const sel = selectInput([{ label: 'none', value: '' }].concat(names.map((n) => ({ label: n, value: n }))), (a && a.list) || '');
-      sec.body.appendChild(field('List', sel));
-      sec.body.appendChild(el('div', 'card-sub', 'Devices in the list pass ARP inspection on this VLAN without a DHCP snooping binding. ' +
-        'Make a list below the ARP inspection table first.'));
+      const sec = formSection('VLAN ' + vlanLabel(s, vlan));
+      const dSel = onOffSelect(dOn);
+      const aSel = onOffSelect(!!a);
+      const lSel = selectInput([{ label: 'None', value: '' }].concat(names.map((n) => ({ label: n, value: n }))), (a && a.list) || '');
+      sec.body.appendChild(field('DHCP snooping', dSel));
+      sec.body.appendChild(field('ARP inspection', aSel));
+      sec.body.appendChild(field('Fixed-address list', lSel));
+      sec.body.appendChild(el('div', 'card-sub', 'Devices in the fixed-address list pass ARP inspection on this VLAN without a DHCP snooping binding. ' +
+        'Make a list under Fixed-address lists first.'));
       const { actions, apply } = applyActions('Apply');
-      apply.addEventListener('click', (e) => {
-        if (sel.value === ((a && a.list) || '')) { toast('Nothing changed.', 'ok'); return; }
-        panelWrite('security', e.currentTarget, s, '/api/security/arp-vlan', { vlan, list: sel.value }, 'Apply', closePopoutOf(pane));
-      });
+      const turningOff = () => (dOn && dSel.value === '0') || (!!a && aSel.value === '0');
+      withConfirm(apply, (e) => {
+        const steps = [];
+        const wantD = dSel.value === '1', wantA = aSel.value === '1';
+        if (wantD !== dOn) steps.push(['/api/security/dhcp-vlan', { vlan, on: wantD }]);
+        if (wantA !== !!a) steps.push(['/api/security/arp-vlan', { vlan, on: wantA }]);
+        if (wantA && lSel.value !== ((a && a.list) || '')) steps.push(['/api/security/arp-vlan', { vlan, list: lSel.value }]);
+        if (!steps.length) { toast('Nothing changed.', 'ok'); return; }
+        panelWriteAll('security', e.currentTarget, s, steps, 'Apply', closePopoutOf(pane));
+      }, { when: turningOff, danger: true, confirmText: 'Tap again to turn off' });
       sec.body.appendChild(actions);
       pane.appendChild(sec.sec);
     }) };
@@ -16889,4 +16966,135 @@
     strip.appendChild(acts);
     return strip;
   }
+
+  // =================================================================
+  // 34-settings.js: the pieces every Configuration section is built from
+  // (design v3, MODULE-STANDARD A5): setting rows with an on/off switch,
+  // sub-headings inside a card, and actions in a card's header.
+  // =================================================================
+
+  /**
+   * An on/off switch for a setting that takes effect at once. It is a button
+   * (role "switch") whose text is "On" or "Off"; the track is drawn by CSS
+   * from aria-checked, so runButtonAction can spin and flash it like any
+   * other button. `run(btn)` makes the change and returns its promise
+   * (usually panelWrite). opts.danger asks for a second tap before turning
+   * the setting off (B8), opts.confirmText names what that tap does, and
+   * opts.disabled shows the state without letting it change.
+   */
+  function toggleSwitch(on, run, opts) {
+    opts = opts || {};
+    const b = el('button', 'sw-toggle', on ? 'On' : 'Off');
+    b.type = 'button';
+    b.setAttribute('role', 'switch');
+    b.setAttribute('aria-checked', on ? 'true' : 'false');
+    b.dataset.restLabel = on ? 'On' : 'Off';
+    if (opts.label) b.setAttribute('aria-label', opts.label);
+    if (opts.title) b.title = opts.title;
+    if (opts.disabled) { b.disabled = true; return b; }
+    const go = (e) => { if (e) e.stopPropagation(); run(b); };
+    if (on && opts.danger) withConfirm(b, go, { label: 'On', danger: true, confirmText: opts.confirmText || 'Tap again to turn off' });
+    else b.addEventListener('click', go);
+    return b;
+  }
+
+  /** A keyed-table cell holding a toggleSwitch, rebuilt only when its state changes. */
+  function toggleCell(on, run, opts) {
+    if (on == null) return { v: 'Not reported' };
+    return { cellNode: toggleSwitch(!!on, run, opts), sig: 'sw:' + (on ? 1 : 0) + (opts && opts.disabled ? 'd' : '') };
+  }
+
+  /**
+   * One setting row: its name and a line on what it does on the left, the
+   * control on the right. `control` is a cell spec: toggleCell, a value
+   * ({ v }), or { cellNode, sig } for a select with its Set button.
+   */
+  function settingRow(key, title, desc, control) {
+    return { key, cells: [{ setting: { title, desc } }, control || { v: '' }] };
+  }
+
+  /**
+   * Mount a list of setting rows (a keyed table with no header, B2), so a
+   * write or a refresh reconciles them in place.
+   */
+  function mountSettings(container, s, p, id, rows) {
+    return mountInto(container, s, p, id, ['', ''], rows, { cls: 'set-table' });
+  }
+
+  /**
+   * A heading inside a card: a name, a short muted note beside it and, at the
+   * right, an action ("+ Add server"). Built on a full paint only; returns
+   * { node, note } so the caller can refresh the note in place.
+   */
+  function subHead(title, note, actions) {
+    const node = el('div', 'sub-head');
+    const t = el('div', 'sub-title');
+    t.appendChild(el('strong', null, title));
+    const n = el('span', 'sub-note', note || '');
+    t.appendChild(n);
+    node.appendChild(t);
+    const list = (Array.isArray(actions) ? actions : [actions]).filter(Boolean);
+    if (list.length) {
+      const a = el('div', 'sub-acts');
+      for (const x of list) a.appendChild(x);
+      node.appendChild(a);
+    }
+    return { node, note: n };
+  }
+
+  /** A quiet header or sub-heading button: "+ Add server", "Change". */
+  function headBtn(label, onClick, title) {
+    const b = el('button', 'btn head-btn', label);
+    b.type = 'button';
+    if (title) b.title = title;
+    b.addEventListener('click', (e) => { e.stopPropagation(); onClick(e); });
+    return b;
+  }
+
+  /**
+   * Put buttons (or a short text) in a panel's header, before its refresh
+   * and fold buttons. Replaces what this panel put there before, so a full
+   * paint can call it every time.
+   */
+  function setHeadActions(p, nodes) {
+    const head = p && p._box && p._box.querySelector('.panel-head');
+    if (!head) return;
+    let slot = head.querySelector('.head-acts');
+    if (!slot) {
+      slot = el('span', 'head-acts');
+      head.insertBefore(slot, head.querySelector('.head-tag') || head.querySelector('.panel-act'));
+    }
+    clear(slot);
+    for (const n of (Array.isArray(nodes) ? nodes : [nodes]).filter(Boolean)) slot.appendChild(n);
+  }
+
+  /** A VLAN as the tables show it: its number and, when it has one, its name. */
+  function vlanLabel(s, vid) {
+    const v = ((s.health && s.health.vlans) || []).find((x) => String(x.index) === String(vid));
+    const name = v && v.name != null ? String(cellValue(v.name)).trim() : '';
+    return name && name !== String(vid) && !/^VLAN0*\d+$|^\(?unnamed\)?$/i.test(name) ? vid + '  ' + name : String(vid);
+  }
+
+  /**
+   * A select and its Set button, for a setting row whose value is chosen
+   * from a list. Set stays off until the choice differs from `current`;
+   * `apply(value, btn)` makes the change.
+   */
+  function selectSet(options, current, apply, label) {
+    const wrap = el('span', 'set-ctl');
+    const sel = selectInput(options, String(current));
+    if (label) sel.setAttribute('aria-label', label);
+    const btn = el('button', 'btn head-btn', 'Set');
+    btn.type = 'button';
+    btn.dataset.restLabel = 'Set';
+    btn.disabled = true;
+    sel.addEventListener('change', () => { btn.disabled = sel.value === String(current); });
+    btn.addEventListener('click', () => { if (sel.value !== String(current)) apply(sel.value, btn); });
+    wrap.appendChild(sel);
+    wrap.appendChild(btn);
+    return wrap;
+  }
+
+  /** A phrase with its first letter in capitals ("delivering power" -> "Delivering power"). */
+  function sentenceCase(t) { t = String(t == null ? '' : t); return t ? t.charAt(0).toUpperCase() + t.slice(1) : t; }
 })();

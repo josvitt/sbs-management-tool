@@ -313,6 +313,7 @@
     if (key === 'portfeatures') { paintPortFeaturesPanel(s, body, p); return; }
     if (key === 'stpsettings') { paintStpSettingsPanel(s, body, p); return; }
     if (key === 'security') { paintSecurityPanel(s, body, p); return; }
+    if (key === 'multicast') { paintMulticastPanel(s, body, p); return; }
     if (key === 'qos') { paintQosPanel(s, body, p); return; }
     const h = s.health;
     if (!h) { body.appendChild(el('div', 'card-sub', 'No SNMP data yet.')); return; }
@@ -961,14 +962,8 @@
       // repaints the panel) and the RADIUS and TACACS+ servers (keyed
       // tables, reconciled in place).
       case 'aaa': {
-        const section = (title, note) => {
-          if (s._ktReconcile) return;
-          const st = el('div', 'section-title', title);
-          if (note) st.appendChild(el('span', 'st-note', note));
-          body.appendChild(st);
-        };
-        if (!s._ktReconcile) buildDot1xGlobal(s, body, h, section);
-        buildAaaServers(s, body, h, section, p);
+        buildDot1xGlobal(s, body, h, p);
+        buildAaaServers(s, body, h, p);
         if (!s._ktReconcile && !body.children.length) {
           body.appendChild(el('div', 'empty-state', 'The switch reported no 802.1X or AAA server settings.'));
         }
