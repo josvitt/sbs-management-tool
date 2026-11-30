@@ -82,11 +82,7 @@ main{min-width:0;padding:0 max(16px,env(safe-area-inset-right,0px)) 48px 28px}
 .plate .right{margin-left:auto;display:flex;gap:10px;align-items:center}
 
 /* the pulse: the 30-second checks, always in view */
-.pulse{display:grid;grid-template-columns:auto repeat(6,minmax(0,1fr));align-items:stretch;background:var(--sheet);border:1px solid var(--rule);border-radius:var(--r-m);overflow:hidden}
-.pulse .clock{display:flex;align-items:center;gap:12px;padding:12px 16px;border-right:1px solid var(--rule);min-width:180px}
-.pulse .clock svg{flex:none}
-.pulse .clock b{display:block;font-weight:600}
-.pulse .clock small{color:var(--ink-3);font-size:12px}
+.pulse{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));margin-top:16px;align-items:stretch;background:var(--sheet);border:1px solid var(--rule);border-radius:var(--r-m);overflow:hidden}
 .reading{padding:10px 14px;border-right:1px solid var(--rule);min-width:0;cursor:pointer;background:none;border-top:0;border-bottom:0;border-left:0;text-align:left;position:relative}
 .reading:last-child{border-right:0}
 .reading:hover{background:var(--sheet-2)}
@@ -187,10 +183,13 @@ input[type=text],select{border:1px solid var(--rule);background:var(--sheet);bor
 .ranges button{border:0;background:none;padding:2px 8px;border-radius:var(--r-s);cursor:pointer;color:var(--ink-2);font-size:13px}
 .ranges button[aria-pressed="true"]{background:var(--sheet-2);color:var(--ink);font-weight:600}
 
-/* inspector sheet */
-.sheet{position:fixed;top:0;right:0;bottom:0;width:min(460px,100%);background:var(--sheet);border-left:1px solid var(--rule);box-shadow:-12px 0 40px color-mix(in srgb,var(--ink) 14%,transparent);transform:translateX(102%);transition:transform .22s ease;z-index:20;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0px);padding-right:env(safe-area-inset-right,0px)}
-.sheet.open{transform:none}
-@media (prefers-reduced-motion:reduce){.sheet{transition:none}}
+/* popout: a dialog in the middle of the screen */
+.scrim{position:fixed;inset:0;background:color-mix(in srgb,var(--ink) 38%,transparent);z-index:20;display:none;align-items:center;justify-content:center;padding:max(16px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) max(16px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+.scrim.open{display:flex}
+.sheet{width:min(760px,100%);max-height:min(860px,92vh);background:var(--sheet);border:1px solid var(--rule);border-radius:var(--r-m);box-shadow:0 24px 70px color-mix(in srgb,var(--ink) 30%,transparent);display:flex;flex-direction:column;animation:pop .16s ease-out}
+.sheet.wide{width:min(1060px,100%)}
+@keyframes pop{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.sheet{animation:none}}
 .sheet header{padding:18px 20px 0;display:flex;gap:12px;align-items:flex-start}
 .sheet h3{margin:0;font:700 24px var(--font-display);font-stretch:85%}
 .sheet header small{display:block;color:var(--ink-2)}
@@ -199,7 +198,26 @@ input[type=text],select{border:1px solid var(--rule);background:var(--sheet);bor
 .tabs button{border:0;background:none;padding:8px 10px;cursor:pointer;color:var(--ink-2);border-bottom:2px solid transparent;white-space:nowrap}
 .tabs button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--cobalt);font-weight:600}
 .sheet .scroll{overflow:auto;padding:14px 20px 20px;flex:1}
-.sheet .foot{border-top:1px solid var(--rule);padding:12px 20px calc(12px + env(safe-area-inset-bottom,0px));display:flex;gap:8px;flex-wrap:wrap}
+.sheet .foot{border-top:1px solid var(--rule);padding:12px 20px;display:flex;gap:8px;flex-wrap:wrap}
+/* graph explorer */
+.gx-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}
+.gx-bar .grow{flex:1}
+.gx-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:14px}
+.gx-stats div{background:var(--sheet-2);border-radius:var(--r-s);padding:8px 12px}
+.gx-stats span{display:block;font-size:12px;color:var(--ink-3)}
+.gx-stats b{font:700 20px var(--font-display);font-stretch:85%;font-variant-numeric:tabular-nums}
+.gx-wrap{position:relative;user-select:none;touch-action:pan-y}
+.gx{width:100%;display:block;cursor:crosshair}
+.gx text{fill:var(--ink-3);font:11px var(--font-ui);font-variant-numeric:tabular-nums}
+.gx-tip{position:absolute;top:6px;pointer-events:none;background:var(--ink);color:var(--sheet);border-radius:var(--r-s);padding:4px 8px;font-size:12px;white-space:nowrap;transform:translateX(-50%)}
+.gx-help{font-size:12px;color:var(--ink-3);margin-top:8px}
+.ibtn{border:1px solid var(--rule);background:var(--sheet);border-radius:var(--r-s);width:30px;height:30px;display:inline-grid;place-items:center;cursor:pointer;color:var(--ink-2)}
+.ibtn:hover{color:var(--ink);border-color:var(--ink-3)}
+.ibtn:disabled{opacity:.4;cursor:default}
+.plate .name{display:flex;align-items:center;gap:10px}
+.plate .name .ibtn{border-color:transparent;background:none}
+.plate .name .ibtn:hover{border-color:var(--rule);background:var(--sheet)}
+.rail button.sub{padding-left:26px;font-size:13px}
 
 /* palette */
 .palette{position:fixed;inset:0;background:color-mix(in srgb,var(--ink) 30%,transparent);display:none;align-items:flex-start;justify-content:center;padding:12vh 16px 16px;z-index:30}
@@ -222,9 +240,8 @@ input[type=text],select{border:1px solid var(--rule);background:var(--sheet);bor
 
 @media (max-width:1100px){
   .pulse{grid-template-columns:repeat(3,minmax(0,1fr))}
-  .pulse .clock{grid-column:1/-1;border-right:0;border-bottom:1px solid var(--rule)}
-  .reading:nth-child(4){border-right:0}
-  .reading:nth-child(n+2):nth-child(-n+4){border-bottom:1px solid var(--rule)}
+  .reading:nth-child(3){border-right:0}
+  .reading:nth-child(-n+3){border-bottom:1px solid var(--rule)}
   .card.half,.card.third,.card.two3{grid-column:span 12}
   .checks{grid-template-columns:1fr}
 }
@@ -240,6 +257,7 @@ input[type=text],select{border:1px solid var(--rule);background:var(--sheet);bor
   .find{min-width:0}
   .find .lbl,.find kbd{display:none}
   .bar{flex-wrap:wrap}
+  .gx-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 </style>
 
@@ -262,12 +280,12 @@ input[type=text],select{border:1px solid var(--rule);background:var(--sheet);bor
   <main id="main"></main>
 </div>
 
-<aside class="sheet" id="sheet" aria-label="Inspector" aria-hidden="true">
+<div class="scrim" id="scrim"><section class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sh-title">
   <header><div><h3 id="sh-title"></h3><small id="sh-sub"></small></div><button class="btn x" id="sh-close">Close</button></header>
   <div class="tabs" role="tablist" id="sh-tabs"></div>
   <div class="scroll" id="sh-body"></div>
   <div class="foot" id="sh-foot"></div>
-</aside>
+</section></div>
 
 <div class="palette" id="palette" role="dialog" aria-label="Find">
   <div class="box"><input id="pq" placeholder="Type a setting, a port like gi1/0/3, or a VLAN" autocomplete="off"><ul id="pl"></ul></div>
@@ -284,7 +302,7 @@ const ports = [];
 for (let i = 1; i <= 24; i++) ports.push({ id: 'gi1/0/' + i, n: String(i), up: [1,2,3,7,12,24].includes(i), poe: [1,2].includes(i) ? (i===1?3.2:2.1) : 0, fault: i === 3, uplink: [1,2,24].includes(i), vlan: i === 24 ? 'Trunk 998 + 3' : (i===3?'Access 10':'Access 1'), speed: '1 Gb/s', faces: {1:'AP-Lobby',2:'AP-Floor2',24:'Warehouse',7:'Printer-02',12:'Desk 12 phone'}[i] || '' });
 for (let i = 1; i <= 4; i++) ports.push({ id: 'te1/0/' + i, n: 'X' + i, up: false, poe: 0, vlan: 'Trunk all', speed: '10 Gb/s', faces: '' });
 
-const state = { sw: '253', section: 'home', range: '24h', probeAt: Date.now(), next: 30, cpu: [], poe: [], pps: [], picked: null };
+const state = { sw: '253', section: 'home', next: 30, cpu: [], poe: [], pps: [], picked: null };
 for (let i = 0; i < 48; i++) { state.cpu.push(5 + Math.round(Math.random()*5)); state.poe.push(12 + Math.random()*2); state.pps.push(Math.round(Math.random()*3)); }
 
 const SECTIONS = [
@@ -293,14 +311,14 @@ const SECTIONS = [
     { key: 'activity', title: 'Events and logs' },
   ]},
   { group: 'Configure', items: [
-    { key: 'ports', title: 'Ports' },
-    { key: 'vlans', title: 'VLANs' },
-    { key: 'voice', title: 'Voice VLAN' },
-    { key: 'stp', title: 'Spanning tree' },
-    { key: 'security', title: 'Security' },
-    { key: 'ip', title: 'IP and routing' },
-    { key: 'qos', title: 'QoS' },
     { key: 'system', title: 'System' },
+    { key: 'ports', title: 'Ports' },
+    { key: 'stp', title: 'Spanning tree' },
+    { key: 'vlans', title: 'VLANs' },
+    { key: 'voice', title: 'Voice VLAN', sub: true },
+    { key: 'ip', title: 'IP and routing' },
+    { key: 'security', title: 'Security' },
+    { key: 'qos', title: 'QoS' },
   ]},
   { group: 'Maintain', items: [
     { key: 'config', title: 'Saved configuration', count: 'Unsaved', sev: 'warn' },
@@ -319,10 +337,6 @@ function spark(svg, data, color, w, hgt) {
   const pts = data.map((v, i) => [i * (w - 4) / (data.length - 1) + 2, hgt - 3 - (v - min) / (max - min || 1) * (hgt - 6)]);
   svg.setAttribute('viewBox', `0 0 ${w} ${hgt}`);
   svg.innerHTML = `<path d="M${pts.map(p => p.join(',')).join('L')}" fill="none" stroke="${color}" stroke-width="1.5"/><circle cx="${pts.at(-1)[0]}" cy="${pts.at(-1)[1]}" r="2.2" fill="${color}"/>`;
-}
-function ring(sec) {
-  const r = 15, c = 2 * Math.PI * r, f = sec / 30;
-  return `<svg width="38" height="38" viewBox="0 0 38 38" aria-hidden="true"><circle cx="19" cy="19" r="${r}" fill="none" stroke="var(--rule)" stroke-width="3"/><circle cx="19" cy="19" r="${r}" fill="none" stroke="var(--cobalt)" stroke-width="3" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - f)}" transform="rotate(-90 19 19)"/><text x="19" y="23" text-anchor="middle" style="font:600 11px var(--font-ui);fill:var(--ink)">${sec}</text></svg>`;
 }
 function armed(btn, label, after) {
   btn.addEventListener('click', () => {
@@ -354,7 +368,7 @@ function paintRail() {
   }
   for (const g of SECTIONS) {
     rail.append(h('div', {}, h('h2', {}, g.group), h('nav', {}, ...g.items.map(it =>
-      h('button', { 'aria-current': String(state.section === it.key), onclick: () => go(it.key) }, it.title, it.count ? h('span', { class: 'count ' + (it.sev || '') }, it.count) : null)))));
+      h('button', { class: it.sub ? 'sub' : null, 'aria-current': String(state.section === it.key), onclick: () => go(it.key) }, it.title, it.count ? h('span', { class: 'count ' + (it.sev || '') }, it.count) : null)))));
   }
   rail.append(h('div', {}, h('nav', {}, h('button', { onclick: () => go('map') }, 'Where everything lives'))));
 }
@@ -362,13 +376,11 @@ function paintRail() {
 /* ---------- the switch plate + pulse ---------- */
 function plate() {
   const wrap = h('div');
-  wrap.append(html(`<div class="plate"><div class="who"><h1>Core-Office</h1>
+  wrap.append(html(`<div class="plate"><div class="who"><div class="name"><h1>Core-Office</h1><button class="ibtn" id="editId" aria-label="Edit name, location and contact" title="Edit name, location and contact"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M11.5 2.5l2 2L5 13H3v-2z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M10 4l2 2" stroke="currentColor" stroke-width="1.5"/></svg></button></div>
     <dl class="facts"><div><dt>Model</dt><dd>C1300-24MGP-4X</dd></div><div><dt>Address</dt><dd class="code">10.0.0.253</dd></div><div><dt>Firmware</dt><dd>4.1.9.92</dd></div><div><dt>Up for</dt><dd id="uptime">27 days 16 h</dd></div><div><dt>Location</dt><dd>Server room, rack 2</dd></div></dl></div>
-    <div class="right"><button class="btn" id="editId">Edit name and location</button><button class="btn" id="refresh">Read everything now</button></div></div>`));
-  const p = h('div', { class: 'pulse', id: 'pulse', role: 'group', 'aria-label': 'Checks every 30 seconds' });
-  wrap.append(p);
+    <div class="right"><button class="btn" id="refresh">Read everything now</button></div></div>`));
+  wrap.querySelector('#editId').onclick = editIdentity;
   if (state.section !== 'config') wrap.append(unsavedBar());
-  setTimeout(paintPulse);
   return wrap;
 }
 function unsavedBar() {
@@ -380,9 +392,7 @@ function unsavedBar() {
 function paintPulse() {
   const p = $('#pulse'); if (!p) return;
   const cpu = state.cpu.at(-1), poe = state.poe.at(-1), pps = state.pps.at(-1);
-  const ago = Math.max(0, 30 - state.next);
   p.innerHTML = `
-  <div class="clock">${ring(state.next)}<div><b>Checked ${ago}s ago</b><small>Every 30 seconds. Full read every 5 min, last at 22:55</small></div></div>
   <button class="reading" data-check="reach"><div class="k"><span class="led" style="width:7px;height:7px;box-shadow:none"></span>Answering</div><div class="v">38<small>ms</small></div><div class="s">Responds to SNMP</div></button>
   <button class="reading" data-check="cpu"><div class="k">CPU</div><div class="v">${cpu}<small>%</small><svg class="spark" id="sp-cpu" width="60" height="22"></svg></div><div class="s">1 min average</div></button>
   <button class="reading crit" data-check="poe"><div class="k">PoE power</div><div class="v">${poe.toFixed(0)}<small>W</small><svg class="spark" id="sp-poe" width="60" height="22"></svg></div><div class="s">of 375 W, fault on port 3</div></button>
@@ -413,7 +423,9 @@ function faceplate() {
 
 VIEWS.home = () => {
   const d = h('div');
-  d.append(head('Health', 'What the switch reports right now. The strip above repeats the six quick checks on every page.'));
+  d.append(head('Health', 'What the switch reports right now. The six readings below are checked every 30 seconds; pick one to see it over time.'));
+  d.append(h('div', { class: 'pulse', id: 'pulse', role: 'group', 'aria-label': 'Checks every 30 seconds' }));
+  setTimeout(paintPulse);
   const g = h('div', { class: 'grid' });
   g.append(card('Front panel', { id: 'fp' }, faceplate()));
   const checks = html(`<div>
@@ -441,11 +453,7 @@ VIEWS.home = () => {
       <div class="check"><span class="m"></span><div><b>Port errors</b><div class="d">Error counters not growing</div></div><span class="r">None growing</span></div>
       <div class="check warn"><span class="m"></span><div><b>Clock</b><div class="d">Time synchronized</div></div><span class="r">SNTP not synced yet</span></div>
     </div></div>`);
-  g.append(card('Checks', { size: 'two3', id: 'checks', meta: '2 need a look', acts: [btn('Read everything now')] }, checks));
-  const gr = h('div');
-  const ranges = h('div', { class: 'ranges' }, ['1h', '6h', '24h', '7d', 'All'].map(r => h('button', { 'aria-pressed': String(r === state.range), onclick: (e) => { state.range = r; e.target.parentNode.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === e.target))); } }, r)));
-  gr.append(graphBlock('CPU', '%', state.cpu, 'var(--cobalt)'), graphBlock('PoE power', 'W', state.poe, 'var(--warn)'), graphBlock('CPU input rate', 'pps', state.pps, 'var(--ink-2)'));
-  g.append(card('Over time', { size: 'third', id: 'graphs', acts: [ranges, btn('Save CSV', 'small')] }, gr));
+  g.append(card('Checks', { id: 'checks', meta: '2 need a look', acts: [btn('Read everything now')] }, checks));
   g.append(card('Hardware', { size: 'half', id: 'hw' }, table(['Part', 'State', 'Reading'], [
     ['Power supply 1', pill('Normal', 'ok'), '375 W PoE budget'], ['Fan 1', pill('Normal', 'ok'), '5,200 rpm'], ['Fan 2', pill('Normal', 'ok'), '5,150 rpm'],
     ['Board sensor', pill('Normal', 'ok'), '51 °C'], ['Stack unit 1', pill('Active', 'ok'), 'Serial FOC2412X0AB']])));
@@ -595,20 +603,20 @@ VIEWS.map = () => {
     ['Topology', 'All switches, the first chip.'],
     ['MIB Explorer, Updates, App log', 'Right of the switch strip.'],
     ['Overview / Configuration / CLI / Connection sub-tabs', 'Gone. One list of sections down the left, grouped Watch, Configure, Maintain.'],
-    ['Health checks every 30 s (answering, restart, CPU, PoE, CPU input rate, saved config)', 'The pulse strip under the switch name, on every page, with a countdown to the next check.'],
+    ['Health checks every 30 s (answering, restart, CPU, PoE, CPU input rate, saved config)', 'Health, the six readings at the top. Pick one for its graph.'],
     ['Full-collection findings (LED, temperature, PSU, fans, flash, PoE faults and budget, 802.1X, spanning tree, port errors, clock)', 'Health, the Checks list. Every check shows its rule and its reading, passing or not.'],
-    ['Key metrics graphs, ranges, CSV', 'Health, Over time.'],
-    ['Details: name, location, contact', 'System, Name and location (also the Edit button by the name).'],
+    ['Key metrics graphs, ranges, CSV', 'A reading on Health opens its graph in the middle of the screen: ranges, earlier and later, drag to zoom, point to read, Save CSV.'],
+    ['Details: name, location, contact', 'System, Name and location, and the pencil by the switch name.'],
     ['Details: tech-support, download running and startup', 'Saved configuration, Download and tech-support.'],
     ['Unsaved-changes bar, compare, save, config history', 'The bar on every page, and Saved configuration.'],
     ['Front panel', 'Health, at the top.'],
     ['Interfaces panel, Shut / No shut, Bounce PoE', 'Ports, Every port (bulk) and the port sheet (one port).'],
     ['Every port bulk edit', 'Ports, Every port: tick several, then Change selected.'],
-    ['Port popup: Settings, Switchport and voice VLAN, 802.1X, Features, QoS, Counters, static MACs', 'The port sheet, same tabs.'],
+    ['Port popup: Settings, Switchport and voice VLAN, 802.1X, Features, QoS, Counters, static MACs', 'The port popout in the middle of the screen, same tabs.'],
     ['Connected devices (CDP, LLDP, MAC table)', 'Ports, What is plugged in.'],
     ['Port channels, switch-wide port defaults, errdisable recovery', 'Ports.'],
     ['VLANs, multicast snooping', 'VLANs.'],
-    ['Voice VLAN', 'Its own section.'],
+    ['Voice VLAN', 'Its own section, listed under VLANs.'],
     ['Spanning tree status and settings', 'One Spanning tree section, Right now and Settings.'],
     ["Who's logged in, 802.1X, RADIUS / TACACS+, DHCP snooping, ARP inspection, ACLs", 'Security.'],
     ['IPv4, IPv6, routes, DNS', 'IP and routing.'],
@@ -631,17 +639,18 @@ VIEWS.map = () => {
 };
 
 /* ---------- inspector ---------- */
-function openSheet(title, sub, tabs, foot) {
+function openSheet(title, sub, tabs, foot, opts = {}) {
   $('#sh-title').textContent = title; $('#sh-sub').textContent = sub;
   const tl = $('#sh-tabs'); tl.innerHTML = '';
   const show = (i) => { tl.querySelectorAll('button').forEach((b, j) => b.setAttribute('aria-selected', String(i === j))); const body = $('#sh-body'); body.innerHTML = ''; body.append(tabs[i].fill()); };
   tabs.forEach((t, i) => tl.append(h('button', { role: 'tab', onclick: () => show(i) }, t.label)));
   tl.hidden = tabs.length < 2;
-  show(0);
+  show(opts.start || 0);
+  $('#sheet').classList.toggle('wide', !!opts.wide);
   const f = $('#sh-foot'); f.innerHTML = ''; (foot || []).forEach(x => f.append(x)); f.hidden = !(foot && foot.length);
-  $('#sheet').classList.add('open'); $('#sheet').setAttribute('aria-hidden', 'false');
+  $('#scrim').classList.add('open'); setTimeout(() => $('#sh-close').focus());
 }
-function closeSheet() { $('#sheet').classList.remove('open'); $('#sheet').setAttribute('aria-hidden', 'true'); document.querySelectorAll('.port[aria-pressed]').forEach(p => p.removeAttribute('aria-pressed')); }
+function closeSheet() { $('#scrim').classList.remove('open'); document.querySelectorAll('.port[aria-pressed]').forEach(p => p.removeAttribute('aria-pressed')); }
 function openPort(p) {
   document.querySelectorAll('.port').forEach(x => x.toggleAttribute('aria-pressed', x.title === p.id) && x.setAttribute('aria-pressed', 'true'));
   const status = p.fault ? 'PoE fault: the switch cut power (short)' : p.up ? `Up at ${p.speed}` + (p.faces ? `, faces ${p.faces}` : '') : 'No link';
@@ -656,12 +665,104 @@ function openPort(p) {
   ], [btn('Apply', 'primary'), armed(btn('Shut down', 'danger'), p.uplink ? 'Tap again: may cut you off' : 'Tap again to shut down', 'Shut down'), armed(btn('Restart power'), 'Tap again to restart power', 'Power restarted')]);
 }
 function openSimple(title, sub, parts) { openSheet(title, sub, parts.map(l => ({ label: l, fill: () => h('p', { class: 'lead' }, l + ' for ' + title + ' are edited here, with Apply below.') })), [btn('Apply', 'primary')]); }
+const METRICS = {
+  reach: { name: 'Response time', unit: 'ms', base: 38, wobble: 14, color: 'var(--ink-2)' },
+  cpu: { name: 'CPU', unit: '%', base: 7, wobble: 5, color: 'var(--cobalt)', max: 100 },
+  poe: { name: 'PoE power', unit: 'W', base: 13, wobble: 2, color: 'var(--warn)', limit: 375 },
+  pps: { name: 'CPU input rate', unit: 'pps', base: 1, wobble: 4, color: 'var(--cobalt)' },
+};
+const RANGES = { '1 hour': 3600e3, '6 hours': 6 * 3600e3, '24 hours': 864e5, '7 days': 7 * 864e5, 'All': 8 * 864e5 };
+const NOW = Date.now();
+function series(k) {           // 8 days at 30 s would be 23,040 points; the example keeps one per 5 minutes past a day
+  const m = METRICS[k], out = [];
+  let seed = k.length * 9301;
+  const rnd = () => { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; };
+  for (let t = NOW - 8 * 864e5; t <= NOW; t += (t > NOW - 864e5 ? 30e3 : 300e3)) {
+    const hour = new Date(t).getHours(), day = hour > 7 && hour < 18 ? 1.6 : .8;
+    let v = Math.max(0, m.base * day + (rnd() - .5) * m.wobble * 2);
+    if (k === 'pps') v = Math.round(v);
+    if (k === 'cpu' && rnd() > .995) v += 30;
+    out.push({ t, v: Math.round(v * 10) / 10 });
+  }
+  return out;
+}
+const fmtTime = (t, span) => { const d = new Date(t); return span > 2 * 864e5 ? d.toLocaleDateString([], { weekday: 'short', day: 'numeric' }) + ' ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); };
+
 function openCheck(k) {
-  const m = { reach: ['Answering', 'Checked every 30 seconds'], cpu: ['CPU', 'Checked every 30 seconds'], poe: ['PoE power', 'Checked every 30 seconds'], pps: ['CPU input rate', 'Checked every 30 seconds'], saved: ['Configuration', 'Checked every 30 seconds'], uptime: ['Restarts', 'Checked every 30 seconds'] }[k];
   if (k === 'saved') return go('config');
-  const data = k === 'poe' ? state.poe : k === 'pps' ? state.pps : state.cpu;
-  openSheet(m[0], m[1], [{ label: 'Over time', fill: () => h('div', {}, graphBlock(m[0], k === 'poe' ? 'W' : k === 'pps' ? 'pps' : '%', data, 'var(--cobalt)'), k === 'poe' ? h('p', { class: 'lead' }, 'gi1/0/3 reports a short. Nothing is plugged in that asked for power; check the cable or the device.') : null) }],
-    k === 'poe' ? [btn('Open gi1/0/3', 'primary', () => openPort(ports[2]))] : [btn('Save CSV')]);
+  if (k === 'uptime') return openSheet('Restarts', 'Checked every 30 seconds: the up-time counter going backwards means the switch restarted', [{ label: 'Restarts', fill: () => table(['When', 'Seen as'], [['Nov 3, 06:12', 'Up-time reset; firmware 4.1.9.92 loaded'], ['Oct 18, 22:40', 'Up-time reset after a reboot from this app']]) }]);
+  const keys = ['reach', 'cpu', 'poe', 'pps'];
+  const view = { k, range: '24 hours', end: NOW, span: RANGES['24 hours'] };
+  openSheet(METRICS[k].name, 'Checked every 30 seconds', keys.map(x => ({ label: METRICS[x].name, key: x, fill: () => { view.k = x; $('#sh-title').textContent = METRICS[x].name; return explorer(view); } })), [btn('Save CSV'), k === 'poe' ? btn('Open gi1/0/3', 'primary', () => openPort(ports[2])) : null].filter(Boolean), { wide: true, start: keys.indexOf(k) });
+}
+
+function explorer(view) {
+  const m = METRICS[view.k], all = series(view.k);
+  const root = h('div');
+  const stats = h('div', { class: 'gx-stats' });
+  const rangeSeg = h('div', { class: 'ranges', role: 'group', 'aria-label': 'Time range' }, Object.keys(RANGES).map(r => h('button', { 'aria-pressed': String(r === view.range), onclick: () => { view.range = r; view.span = RANGES[r]; view.end = NOW; paint(); } }, r)));
+  const back = h('button', { class: 'ibtn', 'aria-label': 'Earlier', title: 'Earlier', onclick: () => { view.end = Math.max(all[0].t + view.span, view.end - view.span / 2); paint(); } }, '‹');
+  const fwd = h('button', { class: 'ibtn', 'aria-label': 'Later', title: 'Later', onclick: () => { view.end = Math.min(NOW, view.end + view.span / 2); paint(); } }, '›');
+  const nowBtn = h('button', { class: 'btn small', onclick: () => { view.end = NOW; view.span = RANGES[view.range]; paint(); } }, 'Back to now');
+  const label = h('span', { class: 'grow', style: 'color:var(--ink-2);font-size:13px' });
+  root.append(h('div', { class: 'gx-bar' }, rangeSeg, label, back, fwd, nowBtn), stats);
+  const wrap = h('div', { class: 'gx-wrap' }); root.append(wrap, h('div', { class: 'gx-help' }, 'The line is the average; the shaded band runs from the lowest to the highest reading. Point to read a value, drag across the graph to zoom in, and use ‹ and › to move earlier or later.'));
+  let W = 960, H = 320; const L = 44, R = 12, T = 14, B = 26;
+  function paint() {
+    W = wrap.clientWidth || 960; H = W < 600 ? 240 : 320;
+    const start = view.end - view.span;
+    const pts = all.filter(p => p.t >= start && p.t <= view.end);
+    const vals = pts.map(p => p.v);
+    const top = m.max && Math.max(...vals) > m.max * .6 ? m.max : niceMax(Math.max(...vals, 1));
+    const x = t => L + (t - start) / view.span * (W - L - R), y = v => T + (1 - v / top) * (H - T - B);
+    rangeSeg.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.textContent === view.range && view.span === RANGES[view.range])));
+    back.disabled = start <= all[0].t; fwd.disabled = view.end >= NOW; nowBtn.hidden = view.end >= NOW && view.span === RANGES[view.range];
+    label.textContent = fmtTime(start, view.span) + ' to ' + (view.end >= NOW ? 'now' : fmtTime(view.end, view.span));
+    const avg = vals.reduce((a, b) => a + b, 0) / (vals.length || 1);
+    stats.innerHTML = [['Now', vals.at(-1)], ['Average', avg], ['Peak', Math.max(...vals)], ['Low', Math.min(...vals)]].map(([a, v]) => `<div><span>${a}</span><b>${Math.round(v * 10) / 10}</b> <small style="color:var(--ink-3)">${m.unit}</small></div>`).join('');
+    let g = '';
+    for (let i = 0; i <= 4; i++) { const v = top * i / 4; g += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--rule)" ${i ? 'stroke-dasharray="2 4"' : ''}/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${Math.round(v * 10) / 10}</text>`; }
+    const nt = W < 600 ? 2 : 6;
+    for (let i = 0; i <= nt; i++) { const t = start + view.span * i / nt; g += `<text x="${x(t)}" y="${H - 6}" text-anchor="${i === 0 ? 'start' : i === nt ? 'end' : 'middle'}">${fmtTime(t, view.span)}</text>`; }
+    // One mark per 3 px: each bucket keeps its average, low and high, so a busy day reads as a band, not a scribble.
+    const nb = Math.max(20, Math.floor((W - L - R) / 3)), bw = view.span / nb, buckets = [];
+    for (const p of pts) { const i = Math.min(nb - 1, Math.floor((p.t - start) / bw)); const b = buckets[i] || (buckets[i] = { t: start + (i + .5) * bw, n: 0, sum: 0, lo: Infinity, hi: -Infinity }); b.n++; b.sum += p.v; b.lo = Math.min(b.lo, p.v); b.hi = Math.max(b.hi, p.v); }
+    const bs = buckets.filter(Boolean).map(b => ({ t: b.n === 1 ? b.t : b.t, v: Math.round(b.sum / b.n * 10) / 10, lo: b.lo, hi: b.hi, n: b.n }));
+    const line = bs.map(p => `${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`).join('L');
+    const band = bs.some(b => b.n > 1) ? `<path d="M${bs.map(b => `${x(b.t).toFixed(1)},${y(b.hi).toFixed(1)}`).join('L')}L${bs.slice().reverse().map(b => `${x(b.t).toFixed(1)},${y(b.lo).toFixed(1)}`).join('L')}Z" fill="${m.color}" opacity=".16"/>` : `<path d="M${x(bs[0].t)},${y(0)}L${line}L${x(bs.at(-1).t)},${y(0)}Z" fill="${m.color}" opacity=".12"/>`;
+    const lim = m.limit && m.limit <= top ? `<line x1="${L}" x2="${W - R}" y1="${y(m.limit)}" y2="${y(m.limit)}" stroke="var(--crit)" stroke-dasharray="5 4"/>` : '';
+    wrap.innerHTML = `<svg class="gx" viewBox="0 0 ${W} ${H}" style="height:${H}px" role="img" aria-label="${m.name}, ${label.textContent}">${g}${lim}
+      ${band}
+      <path d="M${line}" fill="none" stroke="${m.color}" stroke-width="1.8" stroke-linejoin="round"/>
+      <line id="gx-x" y1="${T}" y2="${H - B}" stroke="var(--ink-3)" visibility="hidden"/><circle id="gx-d" r="4" fill="${m.color}" stroke="var(--sheet)" stroke-width="2" visibility="hidden"/>
+      <rect id="gx-sel" y="${T}" height="${H - T - B}" fill="var(--cobalt)" opacity=".14" visibility="hidden"/></svg><div class="gx-tip" hidden></div>`;
+    const svg = wrap.querySelector('svg'), tip = wrap.querySelector('.gx-tip'), cx = svg.querySelector('#gx-x'), dot = svg.querySelector('#gx-d'), selr = svg.querySelector('#gx-sel');
+    const toT = e => { const r = svg.getBoundingClientRect(); const px = (e.clientX - r.left) / r.width * W; return { px: Math.max(L, Math.min(W - R, px)), t: start + (Math.max(L, Math.min(W - R, px)) - L) / (W - L - R) * view.span, cssX: e.clientX - r.left }; };
+    let drag = null;
+    svg.addEventListener('pointermove', e => {
+      const { px, t, cssX } = toT(e);
+      const p = bs.reduce((a, b) => Math.abs(b.t - t) < Math.abs(a.t - t) ? b : a);
+      cx.setAttribute('x1', x(p.t)); cx.setAttribute('x2', x(p.t)); cx.setAttribute('visibility', 'visible');
+      dot.setAttribute('cx', x(p.t)); dot.setAttribute('cy', y(p.v)); dot.setAttribute('visibility', 'visible');
+      tip.hidden = false; tip.style.left = Math.max(60, Math.min(svg.clientWidth - 60, cssX)) + 'px'; tip.textContent = p.n > 1 ? `${fmtTime(p.t, view.span)}: average ${p.v} ${m.unit}, ${p.lo} to ${p.hi}` : `${p.v} ${m.unit} at ${fmtTime(p.t, view.span)}`;
+      if (drag) { selr.setAttribute('x', Math.min(drag, px)); selr.setAttribute('width', Math.abs(px - drag)); selr.setAttribute('visibility', 'visible'); }
+    });
+    svg.addEventListener('pointerleave', () => { tip.hidden = true; cx.setAttribute('visibility', 'hidden'); dot.setAttribute('visibility', 'hidden'); });
+    svg.addEventListener('pointerdown', e => { drag = toT(e).px; svg.setPointerCapture(e.pointerId); });
+    svg.addEventListener('pointerup', e => {
+      const a = drag; drag = null; if (a == null) return; const b = toT(e).px; selr.setAttribute('visibility', 'hidden');
+      if (Math.abs(b - a) < 12) return;
+      const t0 = start + (Math.min(a, b) - L) / (W - L - R) * view.span, t1 = start + (Math.max(a, b) - L) / (W - L - R) * view.span;
+      view.span = Math.max(10 * 60e3, t1 - t0); view.end = Math.min(NOW, t0 + view.span); paint();
+    });
+  }
+  requestAnimationFrame(paint);
+  return root;
+}
+function niceMax(v) { const p = Math.pow(10, Math.floor(Math.log10(v))); for (const f of [1, 2, 2.5, 5, 10]) if (f * p >= v * 1.1) return f * p; return 10 * p; }
+
+function editIdentity() {
+  openSheet('Name and location', 'Shown on the switch and in this app', [{ label: 'Identity', fill: () => h('div', {}, field('Name', inp('Core-Office')), field('Location', inp('Server room, rack 2')), field('Contact', inp('it@example.org'))) }], [btn('Save', 'primary', closeSheet), btn('Cancel', '', closeSheet)]);
 }
 
 /* ---------- navigation ---------- */
@@ -685,6 +786,7 @@ $('#chip-all').onclick = () => go('topo');
 $('#chip-253').onclick = () => { state.sw = '253'; go(state.section === 'topo' || ['mib','updates','applog','map'].includes(state.section) ? 'home' : state.section); };
 $('#chip-254').onclick = () => { state.sw = '253'; go('home'); };
 $('#sh-close').onclick = closeSheet;
+$('#scrim').onclick = e => { if (e.target.id === 'scrim') closeSheet(); };
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeSheet(); closePal(); } if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openPal(); } });
 $('#theme').onclick = () => { const r = document.documentElement; const dark = r.dataset.theme ? r.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; r.dataset.theme = dark ? 'light' : 'dark'; };
 
@@ -720,8 +822,6 @@ setInterval(() => {
     state.pps.push(Math.round(Math.random() * 3)); state.pps.shift();
     paintPulse(); $('#pulse')?.classList.add('tick'); setTimeout(() => $('#pulse')?.classList.remove('tick'), 900);
     spark('#chipspark', state.cpu.slice(-16), 'var(--warn)', 54, 22);
-  } else {
-    const c = $('#pulse .clock'); if (c) { c.querySelector('svg').outerHTML = ring(state.next); c.querySelector('b').textContent = `Checked ${30 - state.next}s ago`; }
   }
 }, 1000);
 
