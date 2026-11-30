@@ -253,7 +253,7 @@
     kv('Error-disabled ports recover after', ed.intervalSec == null ? 'Not reported' : ed.intervalSec + ' s' + (ed.causes.length && back < ed.causes.length ? ' (' + back + ' of ' + ed.causes.length + ' causes)' : ''));
 
     if (ed.ports.length) {
-      sub('Shut-down ports', 'ports the switch turned off because something went wrong');
+      sub('Shut-down ports', 'Ports the switch turned off because of a problem.');
       mountInto(body, s, p, 'ports:errdis', ['Port', 'Reason', 'Comes back'], ed.ports.map((x) => ({
         key: 'ed:' + x.ifIndex,
         cells: [{ v: portNameOf(s, x.ifIndex), mono: true }, { pill: 'crit', v: CAUSE_WORDS[x.reason] || x.reason || '' },
@@ -262,7 +262,7 @@
     }
     if (!open) return;
 
-    sub('Discovery and energy saving', 'for every port; a port\u2019s own LLDP and energy saving are on its Features tab');
+    sub('Discovery and energy saving', 'For every port. One port\u2019s own LLDP and energy saving are on its Features tab.');
     mountSettings(body, s, p, 'ports:global', [
       settingRow('global:lldp', 'LLDP', 'Tells the devices on each port what this switch is, and learns what they are.',
         pfSwitch(d.lldp && d.lldp.enabled, 'LLDP', '/api/ports/global', { feature: 'lldp' }, true)),
@@ -271,7 +271,7 @@
       settingRow('global:eee', 'Energy saving (EEE)', 'Copper ports sleep between packets. Turn it off if a device drops its link.',
         pfSwitch(d.eee && d.eee.enabled, 'energy saving', '/api/ports/global', { feature: 'eee' }))
     ]);
-    sub('Automatic recovery', 'which causes a shut-down port recovers from by itself');
+    sub('Automatic recovery', 'The problems a shut-down port recovers from by itself.');
     if (!s._ktReconcile) {
       p._edInt = el('input'); p._edInt.type = 'number'; p._edInt.min = '30'; p._edInt.max = '86400';
       p._edInt.value = ed.intervalSec == null ? '' : String(ed.intervalSec);

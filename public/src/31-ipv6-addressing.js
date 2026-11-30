@@ -118,7 +118,7 @@
         turnOn.appendChild(sel); turnOn.appendChild(go);
       }
     }
-    sub('IPv6 interfaces', 'the switch answers on IPv6 only where it is on; ' + (d.forwarding ? 'it routes IPv6 between them' : 'it does not route IPv6 between them'), turnOn);
+    sub('IPv6 interfaces', 'The switch answers on IPv6 only where it is turned on. ' + (d.forwarding ? 'It routes IPv6 between them.' : 'It does not route IPv6 between them.'), turnOn);
     const addrRows = [];
     mountInto(body, s, p, 'v6:ifs', ['Interface', 'IPv6', 'Link-local address', 'Global addresses', 'Autoconfig', 'DHCPv6', ''], summary.map((r) => ({
       key: 'i:' + r.ifIndex,
@@ -129,7 +129,7 @@
     })));
     for (const r of summary) for (const g of r.global) addrRows.push(Object.assign({ ifIndex: r.ifIndex }, g));
     if (addrRows.length) {
-      sub('IPv6 addresses', 'the switch\u2019s global addresses');
+      sub('IPv6 addresses', 'The switch\u2019s own global addresses.');
       mountInto(body, s, p, 'v6:addrs', ['Interface', 'Address', 'From', ''], addrRows.map((a) => {
         const locked = mgmt && a.address === mgmt;
         return {

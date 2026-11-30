@@ -105,7 +105,7 @@
     ]);
     if (s._ktReconcile) return true;
 
-    body.appendChild(subHead('More 802.1X settings', 'MAC authentication and the traps the switch sends').node);
+    body.appendChild(subHead('More 802.1X settings', 'MAC authentication, and the traps the switch sends.').node);
     const wrap = el('div', 'd1xg');
     const field = (grid, label, node, narrow) => { const f = el('div', 'd1xg-field' + (narrow ? ' narrow' : '')); f.appendChild(el('label', '', label)); f.appendChild(node); grid.appendChild(f); return node; };
 

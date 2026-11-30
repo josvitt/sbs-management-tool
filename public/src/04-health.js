@@ -68,6 +68,9 @@
       needs: (s) => s.health && s.health.vlans.length },
     // On or off, mode, bridge priority and the per-port settings (29-stp-settings.js).
     { key: 'stpsettings', title: 'Spanning tree', page: 'config', group: 'stp', span: 12, h: 0, needs: () => true },
+    // Voice VLAN: read with the VLAN tables (08-vlans.js), its own card.
+    { key: 'voice', title: 'Voice VLAN', page: 'config', group: 'vlans', span: 12, h: 0,
+      needs: (s) => s.health && s.health.scalars && s.health.scalars.vlanVoiceAdminState },
     // Multicast snooping (IGMP, MLD, the querier) per VLAN, from the same
     // reader as the security panel (30-switch-security.js).
     { key: 'multicast', title: 'Multicast snooping', page: 'config', group: 'vlans', span: 12, h: 0, needs: () => true },
@@ -83,13 +86,15 @@
     // (paintParts). The key stays 'routing'.
     { key: 'routing', title: 'IP addressing', page: 'config', group: 'ip', span: 12, h: 0, needs: () => true },
     // System: clock, SNTP, local users and management access (27-system.js).
-    { key: 'system', title: 'System', page: 'config', group: 'admin', span: 12, h: 0, needs: () => true },
+    { key: 'system', title: 'Time, users and access', page: 'config', group: 'admin', span: 12, h: 0, needs: () => true },
     // SNMP configuration: communities, users, groups, views, recipients.
     { key: 'snmpcfg', title: 'SNMP configuration', page: 'config', group: 'admin', span: 12, h: 0, needs: () => true },
-    // Files and firmware: the images, the next boot image, installing an
-    // image and rebooting (26-maint.js), and the files on flash
-    // (16-flash-capture.js), one panel (paintParts). The key stays 'maint'.
-    { key: 'maint', title: 'Files and firmware', page: 'config', group: 'files', span: 12, h: 0, needs: () => true },
+    // Maintenance: the images and installing one (26-maint.js, key 'maint'),
+    // the files on flash (16-flash-capture.js) and rebooting, each its own card.
+    { key: 'maint', title: 'Firmware', page: 'config', group: 'files', span: 12, h: 0, needs: () => true },
+    { key: 'flash', title: 'Files on flash', page: 'config', group: 'files', span: 12, h: 0, needs: () => true },
+    // Reboot is read with the firmware (the maint reader) but is its own card.
+    { key: 'reboot', title: 'Reboot', page: 'config', group: 'files', span: 12, h: 0, needs: () => true },
     // Packet capture: driven by writes rather than the health poll.
     // Port mirroring, read with the port defaults (28-port-features.js).
     { key: 'mirror', title: 'Port mirroring', page: 'config', group: 'diag', span: 12, h: 0, needs: () => true },
@@ -113,8 +118,8 @@
       desc: 'How traffic is prioritised: the QoS mode, trust, rate limits and queue maps.' },
     { key: 'admin', title: 'Administration', sub: 'Time, users, access, SNMP',
       desc: 'The switch\'s clock, local users, how it can be managed, and its SNMP settings.' },
-    { key: 'files', title: 'Config and firmware', sub: 'Save, files, firmware, reboot',
-      desc: 'The configuration files, the firmware images and restarting the switch.' },
+    { key: 'files', title: 'Maintenance', sub: 'Firmware, flash files, reboot',
+      desc: 'The firmware images, the files on the switch\'s flash, and restarting the switch.' },
     { key: 'diag', title: 'Diagnostics', sub: 'Mirroring, capture',
       desc: 'Copy a port\'s traffic to another port, or capture traffic on the switch, to see what is going over a port.' }
   ];
@@ -140,7 +145,8 @@
     stp: ['stpPorts', 'stpExtPorts', 'mstpPorts', 'mstpInstances',
           'pvstPorts', 'pvstVlans', 'pvstInconsistencies', 'stpxInconsistencies'],
     // The panel's Refresh re-reads its own on-demand tables, not the whole switch.
-    acl: ['aclNames', 'aclAces', 'aclTuples']
+    acl: ['aclNames', 'aclAces', 'aclTuples'],
+    voice: ['voiceOUI', 'voiceLocalSrc', 'scalars']
   };
   // Open on the panels that answer "how is this switch" and what is plugged
   // into it, and leave the rest folded. Everything is one click away, and a
@@ -1232,7 +1238,8 @@
   // visually jolting) unrelated panels on every small update.
   const PANEL_TABLE_DEPS = {
     interfaces: ['interfaces', 'poe', 'lagAgg', 'lagMembers', 'lagCreation', 'lagPortKey', 'bridgePorts', 'dot1xPortCfg', 'dot1xPortMethod', 'dot1xHostMode', 'vlans', 'vlansCurrent', 'portModes', 'portL2L3', 'portAccessVlan', 'portNativeVlan', 'sviAddrs'],
-    vlans: ['vlans', 'vlansCurrent', 'interfaces', 'sviAddrs', 'portModes', 'portL2L3', 'voiceOUI', 'voiceLocalSrc', 'scalars'],
+    vlans: ['vlans', 'vlansCurrent', 'interfaces', 'sviAddrs', 'portModes', 'portL2L3'],
+    voice: ['voiceOUI', 'voiceLocalSrc', 'scalars'],
     everyport: ['interfaces', 'poe', 'vlans', 'vlansCurrent', 'portModes', 'portL2L3', 'portAccessVlan', 'portNativeVlan', 'dot1xPortCfg', 'dot1xPortMethod', 'dot1xHostMode', 'lagPortKey'],
     portchannels: ['interfaces', 'lagAgg', 'lagMembers', 'lagCreation', 'lagPortKey', 'portModes', 'portAccessVlan', 'portNativeVlan', 'scalars'],
     summary: ['vlans', 'interfaces', 'sviAddrs', 'scalars', 'poe'],
@@ -1249,9 +1256,11 @@
     // them, so a table refresh never repaints them.
     snmpcfg: [],
     capture: [],
-    // Files and firmware has its own loaders too; the saved-state scalar
+    // Firmware has its own loaders too; the saved-state scalar
     // drives its "unsaved changes" warning, so a scalar refresh reconciles it.
-    maint: ['scalars'],
+    maint: [],
+    flash: [],
+    reboot: ['scalars'],
     // System has its own loader (27-system.js); no health table feeds it.
     system: [],
     // Port features has its own loader (28-port-features.js); its port names

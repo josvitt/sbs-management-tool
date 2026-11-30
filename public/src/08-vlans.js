@@ -1,5 +1,5 @@
   // =================================================================
-  // 08-vlans.js: VLANs: create, delete, edit, Voice VLAN and the VLAN panel.
+  // 08-vlans.js: VLANs: create, delete, edit, the VLANs card and the Voice VLAN card.
   // =================================================================
 
   // Create a VLAN via the standard Q-BRIDGE dot1qVlanStaticTable (the same
@@ -280,8 +280,7 @@
 
 
   // The VLANs card (design v3): the VLAN list with "+ New VLAN" in the
-  // header, then Voice VLAN as setting rows, the phones' sources, and in
-  // OUI mode the telephony OUIs.
+  // header. Voice VLAN is its own card (paintVoicePanel).
   function paintVlanPanel(s, body, p) {
     if (!s._ktReconcile) clear(body);
     const h = s.health;
@@ -355,7 +354,23 @@
     });
     mountInto(body, s, p, 'vlans', cols, krows);
 
-    // ===== Voice VLAN (CISCOSB-vlanvoice.mib) =====
+  }
+
+  /**
+   * The Voice VLAN card: the mode, VLAN and priorities as setting rows, the
+   * settings phones are being sent, and in OUI mode the phone makers. Read
+   * with the VLAN tables; a card of its own, like Multicast snooping.
+   */
+  function paintVoicePanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const h = s.health;
+    if (!h || !h.scalars || !h.scalars.vlanVoiceAdminState) {
+      if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch reports no voice VLAN settings.'));
+      return;
+    }
+    const dv = (c, fb) => (c == null ? (fb !== undefined ? fb : '') : (c.display !== undefined && c.display !== null ? c.display : (c.value !== undefined ? c.value : c)));
+    const sub = (title, note, acts) => { if (!s._ktReconcile) body.appendChild(subHead(title, note, acts).node); };
+    // Voice VLAN (CISCOSB-vlanvoice.mib)
     const num = (c) => { const v = c && (c.value !== undefined ? c.value : c.display); const n = parseInt(v, 10); return Number.isFinite(n) ? n : null; };
     const sc = h.scalars || {};
     const scn = (name) => num(sc[name]);
@@ -401,10 +416,10 @@
     const adm = scn('vlanVoiceAdminState'), op = scn('vlanVoiceOperState');
     const vid = scn('vlanVoiceAdminVid'), opvid = scn('vlanVoiceOperVid');
     const ocos = scn('vlanVoiceAutoOperVpt'), odscp = scn('vlanVoiceAutoOperDscp');
-    const running = op == null ? '' : 'running: ' + (VOICE_MODE[op] || 'unknown').toLowerCase() +
+    const running = op == null ? '' : 'now running ' + (VOICE_MODE[op] || 'unknown').toLowerCase() +
       (opvid != null ? ', VLAN ' + opvid : '') + (ocos != null ? ', CoS ' + ocos : '') + (odscp != null ? ', DSCP ' + odscp : '');
-    if (!s._ktReconcile) { const sh = subHead('Voice VLAN', ''); body.appendChild(sh.node); p._voiceNote = sh.note; }
-    if (p._voiceNote) p._voiceNote.textContent = running;
+    if (!s._ktReconcile) { p._voiceNote = el('div', 'card-sub voice-now', ''); body.appendChild(p._voiceNote); }
+    if (p._voiceNote) { p._voiceNote.textContent = running ? sentenceCase(running) + '.' : ''; p._voiceNote.hidden = !running; }
     const vRows = [
       settingRow('mode', 'Mode', 'How phones find the voice VLAN: told by the switch (automatic) or known by their maker (OUI).',
         s.target ? { cellNode: selectSet([0, 1, 2, 3].map((v) => ({ label: VOICE_MODE[v], value: String(v) })), adm == null ? '' : String(adm),
@@ -421,7 +436,7 @@
     // ---- where the voice VLAN settings come from (read-only) ----
     const locals = (h.voiceLocalSrc || []);
     if (locals.length) {
-      sub('Where the settings come from', 'the one marked In use is what phones are told');
+      sub('Settings sent to phones', '');
       const lrows = locals.map((r) => ({ key: 'vsrc:' + r.index, cells: [
         { v: UC_TYPE[num(r.vlanVoiceUcDeviceType)] || sentenceCase(dv(r.vlanVoiceUcDeviceType)) },
         { v: dv(r.vlanVoiceUcDeviceVid) }, { v: dv(r.vlanVoiceUcDeviceVpt) }, { v: dv(r.vlanVoiceUcDeviceDscp) },
@@ -438,7 +453,7 @@
     p._voiceOuiShown = ouiMode;
     if (!ouiMode) return;
     const ouis = (h.voiceOUI || []);
-    sub('Phone makers (OUI)', 'a device whose address starts with one of these goes on the voice VLAN',
+    sub('Phone makers (OUI)', 'A phone whose MAC address starts with one of these goes on the voice VLAN.',
       s.target ? headBtn('+ Add OUI', () => openVoiceOuiForm(s)) : null);
     if (ouis.length) {
       const orows = ouis.map((r) => {

@@ -61,7 +61,10 @@
     const node = el('div', 'sub-head');
     const t = el('div', 'sub-title');
     t.appendChild(el('strong', null, title));
-    const n = el('span', 'sub-note', note || '');
+    // A short note (a count, "unencrypted") sits beside the title; anything
+    // that explains reads as a sentence on its own line under it.
+    const explains = typeof note === 'string' && note.length > 24;
+    const n = el('span', 'sub-note', explains ? '' : (note || ''));
     t.appendChild(n);
     node.appendChild(t);
     const list = (Array.isArray(actions) ? actions : [actions]).filter(Boolean);
@@ -70,7 +73,16 @@
       for (const x of list) a.appendChild(x);
       node.appendChild(a);
     }
+    if (explains) node.appendChild(el('p', 'sub-desc', asSentence(note)));
     return { node, note: n };
+  }
+
+  /** "the servers the switch asks" -> "The servers the switch asks." */
+  function asSentence(text) {
+    const t = String(text || '').trim();
+    if (!t) return '';
+    const first = t.charAt(0).toUpperCase() + t.slice(1);
+    return /[.!?)]$/.test(first) ? first : first + '.';
   }
 
   /** A quiet header or sub-heading button: "+ Add server", "Change". */

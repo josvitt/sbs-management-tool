@@ -440,7 +440,7 @@
     // that interface's editor (static or DHCP); Delete removes the address or
     // turns its DHCP client off. The management interface is locked (§B6).
     const addrs = ipv4Addresses(s);
-    section('IPv4 addresses', 'the switch\u2019s own address on each VLAN or routed port', 'Add address', () => openIpv4AddForm(s));
+    section('IPv4 addresses', 'The switch\u2019s own address on each VLAN or routed port.', 'Add address', () => openIpv4AddForm(s));
     if (addrs.length) {
       const arows = addrs.map((a) => {
         const iface = l3Iface(s, a.ifIndex);
@@ -473,7 +473,7 @@
 
     // ---- Routing table (read-only, paginated) ----
     const routes = (h.routeTable || []);
-    section('Routes in use', 'what the switch routes by now, from every source');
+    section('Routes in use', 'The routes the switch is using now, from every source.');
     if (routes.length) {
       const rrows = routes.map((r) => {
         const dest = dv(r.ipCidrRouteDest), mask = dv(r.ipCidrRouteMask), nh = dv(r.ipCidrRouteNextHop);
@@ -488,7 +488,7 @@
 
     // ---- Static routes (editable) ----
     const statics = (h.staticRoutes || []);
-    section('Static routes', 'routes set by hand', 'Add route', () => openStaticRouteForm(s));
+    section('Static routes', 'Routes added by hand.', 'Add route', () => openStaticRouteForm(s));
     if (statics.length) {
       const srows = statics.map((r) => {
         const dest = dv(r.rlIpStaticRouteDest), mask = dv(r.rlIpStaticRouteMask), nh = dv(r.rlIpStaticRouteNextHop);
@@ -552,7 +552,7 @@
     // switch accepts. Everything is in the row index (address, source 1=static /
     // 3=dhcpv6 / 4=dhcpv4, preference); only RowStatus is a readable value.
     const serversV2 = (h.dnsServersV2 || []);
-    section('DNS servers', 'the servers the switch asks', 'Add server', () => openNameserverForm(s));
+    section('DNS servers', 'The servers the switch asks to look up names.', 'Add server', () => openNameserverForm(s));
     if (serversV2.length) {
       const nrows = [];
       serversV2.forEach((r, i) => {

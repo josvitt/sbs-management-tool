@@ -36,7 +36,7 @@ test('every built-in panel is on Overview or Configuration, and every Configurat
     ['frontpanel', 'summary', 'metrics', 'interfaces', 'events', 'hardware', 'connected', 'stp', 'auth']);
   // Configuration's sections, in the order of the list down its left.
   assert.deepEqual(JSON.parse(JSON.stringify(GROUPS.map((g) => g.title))),
-    ['Ports', 'VLANs', 'Spanning tree', 'Security', 'IP and routing', 'QoS', 'Administration', 'Config and firmware', 'Diagnostics']);
+    ['Ports', 'VLANs', 'Spanning tree', 'Security', 'IP and routing', 'QoS', 'Administration', 'Maintenance', 'Diagnostics']);
   // Every section has a panel to show.
   for (const g of GROUPS) assert.ok(BUILTIN.some((b) => b.group === g.key), g.key + ' is empty');
 });
@@ -68,15 +68,16 @@ test('the Front panel opens a port exactly as its Interfaces row does', () => {
   assert.match(bodies, /case 'frontpanel': paintFrontPanel\(s, body\); return;/);
 });
 
-test('the merged panels are gone as panels and live on as parts', () => {
+test('IPv6 lives on as a part of IP addressing; Files on flash and Reboot are their own cards', () => {
   const { BUILTIN } = builtins();
   const keys = BUILTIN.map((b) => b.key);
-  for (const gone of ['flash', 'ipv6']) assert.ok(!keys.includes(gone), gone);
+  assert.ok(!keys.includes('ipv6'));
+  for (const own of ['flash', 'reboot', 'voice']) assert.ok(keys.includes(own), own);
   const fc = read('16-flash-capture.js');
-  assert.match(fc, /const PART_OF = \{ ipv6: 'routing', flash: 'maint' \}/);
+  assert.match(fc, /const PART_OF = \{ ipv6: 'routing' \}/);
   const bodies = read('11-panel-bodies.js');
   assert.match(bodies, /key === 'routing'\) \{ paintParts\(s, body, p, \[\['IPv4', paintRoutingPanel\], \['IPv6', paintIpv6Panel\]\]\)/);
-  assert.doesNotMatch(read('06-panels.js'), /KEYED_PANELS = new Set\(\[[^\]]*'(flash|ipv6)'/);
+  assert.doesNotMatch(read('06-panels.js'), /KEYED_PANELS = new Set\(\[[^\]]*'ipv6'/);
 });
 
 test('sessions are on Overview and the authentication settings are their own Configuration panel', () => {

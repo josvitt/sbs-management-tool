@@ -192,7 +192,7 @@
     ]);
 
     // ---- by VLAN ----
-    secSub(s, body, 'By VLAN', 'the switch-wide settings above only act on VLANs turned on here');
+    secSub(s, body, 'By VLAN', 'The settings above only apply to the VLANs turned on here.');
     const dOn = new Set(dhcp.vlans || []);
     const aBy = new Map((arp.vlans || []).map((r) => [r.vlan, r]));
     mountInto(body, s, p, 'sec:dvlans', ['VLAN', 'DHCP snooping', 'ARP inspection', 'Fixed-address list', 'Dropped', ''], vlans.map((v) => {
@@ -217,7 +217,7 @@
     }
 
     // ---- fixed-address (ARP) lists ----
-    secSub(s, body, 'Fixed-address lists', 'devices with a fixed address that pass ARP inspection without a DHCP binding');
+    secSub(s, body, 'Fixed-address lists', 'Devices with a fixed address that pass ARP inspection without a DHCP binding.');
     if ((arp.lists || []).length) {
       mountInto(body, s, p, 'sec:alists', ['List', 'IP address', 'MAC address', ''], arp.lists.map((r) => ({
         key: 'l:' + r.name + ':' + r.ip,
@@ -244,7 +244,7 @@
 
     // ---- what the switch has seen ----
     if ((dhcp.bindings || []).length) {
-      secSub(s, body, 'Addresses handed out', 'the DHCP snooping bindings');
+      secSub(s, body, 'Addresses handed out', 'The DHCP snooping bindings.');
       mountInto(body, s, p, 'sec:bind', ['VLAN', 'MAC address', 'IP address', 'Port', 'Kind', 'Lease'], dhcp.bindings.map((b) => ({
         key: 'b:' + b.vlan + ':' + b.mac,
         cells: [{ v: String(b.vlan) }, { v: b.mac }, { v: b.ip || '' }, { v: b.ifIndex ? portNameOf(s, b.ifIndex) : '' }, { v: b.type },
@@ -252,7 +252,7 @@
       })));
     }
     if ((arp.vlans || []).length) {
-      secSub(s, body, 'ARP packets', 'counted on each VLAN with ARP inspection on');
+      secSub(s, body, 'ARP packets', 'Counted on each VLAN with ARP inspection on.');
       mountInto(body, s, p, 'sec:acount', ['VLAN', 'Forwarded', 'Dropped', 'Wrong MAC or IP'], arp.vlans.map((a) => ({
         key: 'c:' + a.vlan, cells: [{ v: vlanLabel(s, a.vlan) }, { v: a.forwarded == null ? '' : a.forwarded }, { v: a.dropped == null ? '' : a.dropped }, { v: a.mismatched == null ? '' : a.mismatched }]
       })));
@@ -276,7 +276,7 @@
     const v4By = new Map((igmp.vlans || []).map((r) => [r.vlan, r]));
     const v6By = new Map((mld.vlans || []).map((r) => [r.vlan, r]));
     const qBy = new Map((igmp.queriers || []).map((r) => [r.vlan, r]));
-    secSub(s, body, 'By VLAN', 'snooping works on a VLAN when it is on for the switch and for that VLAN');
+    secSub(s, body, 'By VLAN', 'Snooping works on a VLAN when it is on for both the switch and that VLAN.');
     mountInto(body, s, p, 'sec:mvlans', ['VLAN', 'IGMP snooping', 'Immediate leave', 'Querier', 'MLD snooping', 'Router ports', ''], vlans
       .filter((v) => v4By.has(v) || v6By.has(v) || qBy.has(v))
       .map((v) => {
@@ -292,7 +292,7 @@
       }));
     const groups = (igmp.groups || []).concat(mld.groups || []);
     if (groups.length) {
-      secSub(s, body, 'Groups', 'the multicast groups the switch has heard reports for');
+      secSub(s, body, 'Groups', 'The multicast groups the switch has heard reports for.');
       mountInto(body, s, p, 'sec:groups', ['VLAN', 'Group', 'Source', 'Ports'], groups.map((g) => ({
         key: 'g:' + g.vlan + ':' + g.group + ':' + g.source,
         cells: [{ v: vlanLabel(s, g.vlan) }, { v: g.group }, { v: /^(0\.0\.0\.0|::)$/.test(g.source) ? 'Any' : g.source }, { v: secPorts(s, g.ports) }]

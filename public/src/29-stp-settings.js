@@ -120,7 +120,7 @@
     }
 
     // ---- per port ----
-    sub('Ports', 'PortFast, BPDU guard and on or off for many ports at once are in Ports > Every port');
+    sub('Ports', 'To change PortFast, BPDU guard or on and off for many ports at once, use Ports > Every port.');
     const ports = d.ports || [];
     mountInto(body, s, p, 'stp:ports', ['Port', 'Spanning tree', 'Priority', 'Cost', 'PortFast', 'BPDU guard', ''], ports.map((r) => {
       const name = r.ifIndex == null ? 'port ' + r.port : portNameOf(s, r.ifIndex);

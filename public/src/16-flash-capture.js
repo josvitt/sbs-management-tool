@@ -23,11 +23,11 @@
   // Modules painted as a part of another panel (paintParts): module key ->
   // the panel that shows it. Their loaders reconcile that panel, and its
   // Refresh re-runs their loaders too (refreshPanel).
-  const PART_OF = { ipv6: 'routing', flash: 'maint' };
+  const PART_OF = { ipv6: 'routing' };
   // Panels that draw from another panel's reader: panel key -> the reader's
   // keys. Multicast snooping sits with VLANs but is read with security;
   // Every port shows a column or two from each per-port reader.
-  const SHARES_READER = { multicast: ['security'], everyport: ['portfeatures', 'stpsettings', 'security', 'qos'], mirror: ['portfeatures'] };
+  const SHARES_READER = { multicast: ['security'], reboot: ['maint'], everyport: ['portfeatures', 'stpsettings', 'security', 'qos'], mirror: ['portfeatures'] };
 
   // Reconcile a b2 panel after its loader or a write, or repaint it when the
   // pass is structural. Does nothing when the panel is closed or collapsed.
@@ -191,9 +191,8 @@
 
     const files = d.files || [];
     if (!s._ktReconcile) {
-      const sh = subHead('Files on flash', '');
-      p._flashNote = sh.note;
-      body.appendChild(sh.node);
+      p._flashNote = el('div', 'card-sub flash-free', '');
+      body.appendChild(p._flashNote);
     }
     p._flashNote.textContent = (d.flash && d.flash.free != null ? fmtFlashSize(d.flash.free) + ' free of ' + fmtFlashSize(d.flash.total) : '');
     if (shape === 'empty') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No files found.')); return; }
@@ -296,7 +295,7 @@
           // Still being written (a capture larger than the server waits for):
           // show it in Flash files so it can be fetched once it finishes.
           if (b.flashFileName) flashLoad(s, b.flashFileName);
-          return 'still writing to flash - it will appear under Files and firmware shortly; download it from there once it finishes';
+          return 'still writing to flash - it will appear under Maintenance, Files on flash, shortly; download it from there once it finishes';
         }
         return (b && b.error) || 'unknown error';
       },

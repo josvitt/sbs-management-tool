@@ -111,12 +111,12 @@
         { cellNode: p._sysZone, sig: 'zone' }),
       settingRow('dst', 'Summer time', 'Set on the switch’s web page.', { v: sentenceCase(dstWords(t.dst)) }),
       settingRow('sntp', 'SNTP', 'Keeps the clock right from the time servers below.' +
-        (sntp.sinceSyncSec == null ? '' : ' Last synchronized ' + agoWords(sntp.sinceSyncSec) + '.') + (sntp.auth ? ' Authentication is on.' : ''),
+        (!sntp.sinceSyncSec ? '' : ' Last synchronized ' + agoWords(sntp.sinceSyncSec) + '.') + (sntp.auth ? ' Authentication is on.' : ''),
         sntp.unicast == null ? { v: 'Not reported' } : toggleCell(!!sntp.unicast, (btn) => panelWrite('system', btn, s, '/api/system/sntp', { on: !sntp.unicast },
           sntp.unicast ? 'Turn SNTP off' : 'Turn SNTP on'), { label: 'SNTP' }))
     ]);
 
-    sub('Time servers', 'the switch does not take new ones over SNMP: add them on its web page under Administration > Time Settings');
+    sub('Time servers', 'To add a time server, use the switch\u2019s web page (Administration > Time Settings). The switch does not accept new ones over SNMP.');
     const servers = t.servers || [];
     if (servers.length) {
       mountInto(body, s, p, 'system:sntp', ['Server', 'Asked', 'Stratum', 'Status'], servers.map((x) => ({
@@ -128,7 +128,7 @@
     } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No time server is set.'));
 
     // ---- Users ----
-    sub('Local users', 'add a user or change a password on the switch’s web page; it does not take them over SNMP');
+    sub('Local users', 'To add a user or change a password, use the switch\u2019s web page. The switch does not accept them over SNMP.');
     if (users.length) {
       const admins = users.filter((u) => u.privilege === 15).length;
       mountInto(body, s, p, 'system:users', ['User', 'Privilege', 'Failed sign-ins', 'Status', ''], users.map((u) => {
@@ -148,7 +148,7 @@
     } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch did not list any local users.'));
 
     // ---- Management access (setting rows with switches) ----
-    sub('Management access', 'this app uses SNMP, so turning these off does not disconnect it');
+    sub('Management access', 'This app uses SNMP, so turning these off does not disconnect it.');
     const svcOn = { ssh: a.ssh, telnet: a.telnet, https: a.https, http: a.http };
     const onCount = Object.values(svcOn).filter(Boolean).length;
     const svcCell = (svc, label) => {

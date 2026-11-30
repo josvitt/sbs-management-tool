@@ -64,7 +64,7 @@
   /**
    * The unsaved-changes bar: running differs from startup. One place on
    * every page that says so, with the same compare and the same save as the
-   * Details panel and Files and firmware (openConfigDiff, syncConfigs).
+   * Details panel and Maintenance (openConfigDiff, syncConfigs).
    */
   function paintUnsavedBar(s) {
     if (!s.unsavedBar) return;
@@ -427,7 +427,7 @@
 
   /**
    * What the six Health tiles say, from the last collection: PoE power,
-   * Temperature, CPU, Spanning tree, Flash free and Clock. Each is the
+   * Temperature, CPU, CPU input rate, Flash free and Clock. Each is the
    * headline, one line under it, and a level (good, warn or crit). A tile
    * with nothing to read from is left out rather than drawn empty.
    */
@@ -481,29 +481,26 @@
 
     const cpu = n('rlCpuUtilDuringLastMinute') ?? n('rlCpuUtilDuringLast5Minutes');
     if (cpu !== null) {
-      const pps = sm.cpuInputPps;
-      const busy = pps != null && pps >= 5000;
       out.cpu = { pct: cpu,
         note: n('rlCpuUtilDuringLastMinute') !== null ? '1 min average' : '5 min average',
-        level: cpu >= 80 || (pps != null && pps >= 20000) ? 'crit' : (cpu >= 60 || busy ? 'warn' : 'good') };
-      if (busy) out.cpu.note += ', ' + groupNum(pps) + ' packets a second';
+        level: cpu >= 80 ? 'crit' : (cpu >= 60 ? 'warn' : 'good') };
     }
 
-    if (sm.stpIsRoot !== null && sm.stpIsRoot !== undefined) {
-      const since = n('dot1dStpTimeSinceTopologyChange');
-      const changes = n('dot1dStpTopChanges');
-      const recent = since !== null && changes ? since / 100 < 300 : false;
-      const settled = recent ? 'changed ' + durWords(Math.round(since / 100)) + ' ago' : 'stable';
-      let via = '';
-      if (!sm.stpIsRoot) {
-        const rp = h.scalars.dot1dStpRootPort;
-        const name = rp ? String(rp.display || rp.value || '') : '';
-        if (name && !/^0$|none/i.test(name)) via = 'Root via ' + (lagOfName(h, name) || name) + ', ';
+    // Packets a second the CPU is handling: bursts are what hurt a control
+    // plane, so the peak over the last 5 minutes sits under the rate now.
+    if (sm.cpuInputPps != null) {
+      const latest = latestOf(s.history, 'cpuPps');
+      const now = latest === null ? Number(sm.cpuInputPps) || 0 : latest;
+      const since = Date.now() - 5 * 60 * 1000;
+      let peak = null;
+      for (const x of s.history || []) {
+        if (x.t >= since && Number.isFinite(x.cpuPps) && (peak === null || x.cpuPps > peak)) peak = x.cpuPps;
       }
-      out.stp = { word: sm.stpIsRoot ? 'Root' : 'Not root',
-        note: via + settled,
-        level: recent ? 'warn' : 'good' };
-      if (!via) out.stp.note = settled.charAt(0).toUpperCase() + settled.slice(1);
+      const off = sm.cpuInputEnabled === false;
+      out.pps = { now,
+        note: off ? 'Rate counting is off on the switch'
+          : (peak !== null && peak > now ? 'Peak ' + groupNum(peak) + ' over 5 min' : 'Packets a second'),
+        level: off ? 'good' : (now >= 20000 ? 'crit' : (now >= 5000 ? 'warn' : 'good')) };
     }
 
     if (sm.flashFreePct != null) {
@@ -523,7 +520,7 @@
       const sntpOn = n('rlSntpUnicastAdminState') === 1;
       const ago = n('rlSntpTimeSinceLastSync');
       let note;
-      if (clock === 3) note = 'SNTP' + (ago !== null ? ', ' + agoWords(ago) : '');
+      if (clock === 3) note = 'SNTP' + (ago ? ', ' + agoWords(ago) : '');
       else if (sntpOn) note = 'SNTP is on, not synchronized yet';
       else note = 'SNTP is off';
       out.clock = { word: CLOCK_TILE_WORDS[clock] || 'Unknown', note,
@@ -532,11 +529,6 @@
     return out;
   }
 
-  /** "Po1" when the interface name or number is a port channel's, else null. */
-  function lagOfName(h, name) {
-    const m = /^(?:po|port-?channel)\s*(\d+)$/i.exec(String(name).trim());
-    return m ? 'Po' + m[1] : null;
-  }
 
   /**
    * The ports on the box, in the blocks they sit in: named unit/slot/port

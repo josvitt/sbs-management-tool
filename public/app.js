@@ -1357,6 +1357,9 @@
       needs: (s) => s.health && s.health.vlans.length },
     // On or off, mode, bridge priority and the per-port settings (29-stp-settings.js).
     { key: 'stpsettings', title: 'Spanning tree', page: 'config', group: 'stp', span: 12, h: 0, needs: () => true },
+    // Voice VLAN: read with the VLAN tables (08-vlans.js), its own card.
+    { key: 'voice', title: 'Voice VLAN', page: 'config', group: 'vlans', span: 12, h: 0,
+      needs: (s) => s.health && s.health.scalars && s.health.scalars.vlanVoiceAdminState },
     // Multicast snooping (IGMP, MLD, the querier) per VLAN, from the same
     // reader as the security panel (30-switch-security.js).
     { key: 'multicast', title: 'Multicast snooping', page: 'config', group: 'vlans', span: 12, h: 0, needs: () => true },
@@ -1372,13 +1375,15 @@
     // (paintParts). The key stays 'routing'.
     { key: 'routing', title: 'IP addressing', page: 'config', group: 'ip', span: 12, h: 0, needs: () => true },
     // System: clock, SNTP, local users and management access (27-system.js).
-    { key: 'system', title: 'System', page: 'config', group: 'admin', span: 12, h: 0, needs: () => true },
+    { key: 'system', title: 'Time, users and access', page: 'config', group: 'admin', span: 12, h: 0, needs: () => true },
     // SNMP configuration: communities, users, groups, views, recipients.
     { key: 'snmpcfg', title: 'SNMP configuration', page: 'config', group: 'admin', span: 12, h: 0, needs: () => true },
-    // Files and firmware: the images, the next boot image, installing an
-    // image and rebooting (26-maint.js), and the files on flash
-    // (16-flash-capture.js), one panel (paintParts). The key stays 'maint'.
-    { key: 'maint', title: 'Files and firmware', page: 'config', group: 'files', span: 12, h: 0, needs: () => true },
+    // Maintenance: the images and installing one (26-maint.js, key 'maint'),
+    // the files on flash (16-flash-capture.js) and rebooting, each its own card.
+    { key: 'maint', title: 'Firmware', page: 'config', group: 'files', span: 12, h: 0, needs: () => true },
+    { key: 'flash', title: 'Files on flash', page: 'config', group: 'files', span: 12, h: 0, needs: () => true },
+    // Reboot is read with the firmware (the maint reader) but is its own card.
+    { key: 'reboot', title: 'Reboot', page: 'config', group: 'files', span: 12, h: 0, needs: () => true },
     // Packet capture: driven by writes rather than the health poll.
     // Port mirroring, read with the port defaults (28-port-features.js).
     { key: 'mirror', title: 'Port mirroring', page: 'config', group: 'diag', span: 12, h: 0, needs: () => true },
@@ -1402,8 +1407,8 @@
       desc: 'How traffic is prioritised: the QoS mode, trust, rate limits and queue maps.' },
     { key: 'admin', title: 'Administration', sub: 'Time, users, access, SNMP',
       desc: 'The switch\'s clock, local users, how it can be managed, and its SNMP settings.' },
-    { key: 'files', title: 'Config and firmware', sub: 'Save, files, firmware, reboot',
-      desc: 'The configuration files, the firmware images and restarting the switch.' },
+    { key: 'files', title: 'Maintenance', sub: 'Firmware, flash files, reboot',
+      desc: 'The firmware images, the files on the switch\'s flash, and restarting the switch.' },
     { key: 'diag', title: 'Diagnostics', sub: 'Mirroring, capture',
       desc: 'Copy a port\'s traffic to another port, or capture traffic on the switch, to see what is going over a port.' }
   ];
@@ -1429,7 +1434,8 @@
     stp: ['stpPorts', 'stpExtPorts', 'mstpPorts', 'mstpInstances',
           'pvstPorts', 'pvstVlans', 'pvstInconsistencies', 'stpxInconsistencies'],
     // The panel's Refresh re-reads its own on-demand tables, not the whole switch.
-    acl: ['aclNames', 'aclAces', 'aclTuples']
+    acl: ['aclNames', 'aclAces', 'aclTuples'],
+    voice: ['voiceOUI', 'voiceLocalSrc', 'scalars']
   };
   // Open on the panels that answer "how is this switch" and what is plugged
   // into it, and leave the rest folded. Everything is one click away, and a
@@ -2521,7 +2527,8 @@
   // visually jolting) unrelated panels on every small update.
   const PANEL_TABLE_DEPS = {
     interfaces: ['interfaces', 'poe', 'lagAgg', 'lagMembers', 'lagCreation', 'lagPortKey', 'bridgePorts', 'dot1xPortCfg', 'dot1xPortMethod', 'dot1xHostMode', 'vlans', 'vlansCurrent', 'portModes', 'portL2L3', 'portAccessVlan', 'portNativeVlan', 'sviAddrs'],
-    vlans: ['vlans', 'vlansCurrent', 'interfaces', 'sviAddrs', 'portModes', 'portL2L3', 'voiceOUI', 'voiceLocalSrc', 'scalars'],
+    vlans: ['vlans', 'vlansCurrent', 'interfaces', 'sviAddrs', 'portModes', 'portL2L3'],
+    voice: ['voiceOUI', 'voiceLocalSrc', 'scalars'],
     everyport: ['interfaces', 'poe', 'vlans', 'vlansCurrent', 'portModes', 'portL2L3', 'portAccessVlan', 'portNativeVlan', 'dot1xPortCfg', 'dot1xPortMethod', 'dot1xHostMode', 'lagPortKey'],
     portchannels: ['interfaces', 'lagAgg', 'lagMembers', 'lagCreation', 'lagPortKey', 'portModes', 'portAccessVlan', 'portNativeVlan', 'scalars'],
     summary: ['vlans', 'interfaces', 'sviAddrs', 'scalars', 'poe'],
@@ -2538,9 +2545,11 @@
     // them, so a table refresh never repaints them.
     snmpcfg: [],
     capture: [],
-    // Files and firmware has its own loaders too; the saved-state scalar
+    // Firmware has its own loaders too; the saved-state scalar
     // drives its "unsaved changes" warning, so a scalar refresh reconciles it.
-    maint: ['scalars'],
+    maint: [],
+    flash: [],
+    reboot: ['scalars'],
     // System has its own loader (27-system.js); no health table feeds it.
     system: [],
     // Port features has its own loader (28-port-features.js); its port names
@@ -3303,7 +3312,7 @@
   // has no mounted keyed tables yet (caller should fall back to a full repaint).
   // panelIsConverted lists the keys that use keyed tables for every table they
   // render; a converted panel is safe to reconcile without a full repaint.
-  const KEYED_PANELS = new Set(['interfaces', 'hardware', 'auth', 'aaa', 'vlans', 'connected', 'routing', 'acl', 'snmpcfg', 'stp', 'capture', 'maint', 'system', 'portfeatures', 'stpsettings', 'security', 'multicast', 'qos', 'everyport', 'mirror', 'portchannels']);
+  const KEYED_PANELS = new Set(['interfaces', 'hardware', 'auth', 'aaa', 'vlans', 'connected', 'routing', 'acl', 'snmpcfg', 'stp', 'capture', 'maint', 'system', 'portfeatures', 'stpsettings', 'security', 'multicast', 'qos', 'everyport', 'mirror', 'portchannels', 'flash', 'reboot', 'voice']);
   // A converted panel may still have sections built on a full paint only (auth's
   // 802.1X editor). When a refresh changes a table those read, full-repaint
   // instead of reconciling.
@@ -5005,7 +5014,7 @@
   }
 
   // =================================================================
-  // 08-vlans.js: VLANs: create, delete, edit, Voice VLAN and the VLAN panel.
+  // 08-vlans.js: VLANs: create, delete, edit, the VLANs card and the Voice VLAN card.
   // =================================================================
 
   // Create a VLAN via the standard Q-BRIDGE dot1qVlanStaticTable (the same
@@ -5286,8 +5295,7 @@
 
 
   // The VLANs card (design v3): the VLAN list with "+ New VLAN" in the
-  // header, then Voice VLAN as setting rows, the phones' sources, and in
-  // OUI mode the telephony OUIs.
+  // header. Voice VLAN is its own card (paintVoicePanel).
   function paintVlanPanel(s, body, p) {
     if (!s._ktReconcile) clear(body);
     const h = s.health;
@@ -5361,7 +5369,23 @@
     });
     mountInto(body, s, p, 'vlans', cols, krows);
 
-    // ===== Voice VLAN (CISCOSB-vlanvoice.mib) =====
+  }
+
+  /**
+   * The Voice VLAN card: the mode, VLAN and priorities as setting rows, the
+   * settings phones are being sent, and in OUI mode the phone makers. Read
+   * with the VLAN tables; a card of its own, like Multicast snooping.
+   */
+  function paintVoicePanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const h = s.health;
+    if (!h || !h.scalars || !h.scalars.vlanVoiceAdminState) {
+      if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch reports no voice VLAN settings.'));
+      return;
+    }
+    const dv = (c, fb) => (c == null ? (fb !== undefined ? fb : '') : (c.display !== undefined && c.display !== null ? c.display : (c.value !== undefined ? c.value : c)));
+    const sub = (title, note, acts) => { if (!s._ktReconcile) body.appendChild(subHead(title, note, acts).node); };
+    // Voice VLAN (CISCOSB-vlanvoice.mib)
     const num = (c) => { const v = c && (c.value !== undefined ? c.value : c.display); const n = parseInt(v, 10); return Number.isFinite(n) ? n : null; };
     const sc = h.scalars || {};
     const scn = (name) => num(sc[name]);
@@ -5407,10 +5431,10 @@
     const adm = scn('vlanVoiceAdminState'), op = scn('vlanVoiceOperState');
     const vid = scn('vlanVoiceAdminVid'), opvid = scn('vlanVoiceOperVid');
     const ocos = scn('vlanVoiceAutoOperVpt'), odscp = scn('vlanVoiceAutoOperDscp');
-    const running = op == null ? '' : 'running: ' + (VOICE_MODE[op] || 'unknown').toLowerCase() +
+    const running = op == null ? '' : 'now running ' + (VOICE_MODE[op] || 'unknown').toLowerCase() +
       (opvid != null ? ', VLAN ' + opvid : '') + (ocos != null ? ', CoS ' + ocos : '') + (odscp != null ? ', DSCP ' + odscp : '');
-    if (!s._ktReconcile) { const sh = subHead('Voice VLAN', ''); body.appendChild(sh.node); p._voiceNote = sh.note; }
-    if (p._voiceNote) p._voiceNote.textContent = running;
+    if (!s._ktReconcile) { p._voiceNote = el('div', 'card-sub voice-now', ''); body.appendChild(p._voiceNote); }
+    if (p._voiceNote) { p._voiceNote.textContent = running ? sentenceCase(running) + '.' : ''; p._voiceNote.hidden = !running; }
     const vRows = [
       settingRow('mode', 'Mode', 'How phones find the voice VLAN: told by the switch (automatic) or known by their maker (OUI).',
         s.target ? { cellNode: selectSet([0, 1, 2, 3].map((v) => ({ label: VOICE_MODE[v], value: String(v) })), adm == null ? '' : String(adm),
@@ -5427,7 +5451,7 @@
     // ---- where the voice VLAN settings come from (read-only) ----
     const locals = (h.voiceLocalSrc || []);
     if (locals.length) {
-      sub('Where the settings come from', 'the one marked In use is what phones are told');
+      sub('Settings sent to phones', '');
       const lrows = locals.map((r) => ({ key: 'vsrc:' + r.index, cells: [
         { v: UC_TYPE[num(r.vlanVoiceUcDeviceType)] || sentenceCase(dv(r.vlanVoiceUcDeviceType)) },
         { v: dv(r.vlanVoiceUcDeviceVid) }, { v: dv(r.vlanVoiceUcDeviceVpt) }, { v: dv(r.vlanVoiceUcDeviceDscp) },
@@ -5444,7 +5468,7 @@
     p._voiceOuiShown = ouiMode;
     if (!ouiMode) return;
     const ouis = (h.voiceOUI || []);
-    sub('Phone makers (OUI)', 'a device whose address starts with one of these goes on the voice VLAN',
+    sub('Phone makers (OUI)', 'A phone whose MAC address starts with one of these goes on the voice VLAN.',
       s.target ? headBtn('+ Add OUI', () => openVoiceOuiForm(s)) : null);
     if (ouis.length) {
       const orows = ouis.map((r) => {
@@ -5579,7 +5603,7 @@
     ]);
     if (s._ktReconcile) return true;
 
-    body.appendChild(subHead('More 802.1X settings', 'MAC authentication and the traps the switch sends').node);
+    body.appendChild(subHead('More 802.1X settings', 'MAC authentication, and the traps the switch sends.').node);
     const wrap = el('div', 'd1xg');
     const field = (grid, label, node, narrow) => { const f = el('div', 'd1xg-field' + (narrow ? ' narrow' : '')); f.appendChild(el('label', '', label)); f.appendChild(node); grid.appendChild(f); return node; };
 
@@ -6741,8 +6765,11 @@
     if (key === 'acl') { paintAclPanel(s, body, p); return; }
     if (key === 'routing') { paintParts(s, body, p, [['IPv4', paintRoutingPanel], ['IPv6', paintIpv6Panel]]); return; }
     if (key === 'vlans') { paintVlanPanel(s, body, p); return; }
+    if (key === 'voice') { paintVoicePanel(s, body, p); return; }
     if (key === 'capture') { paintCapturePanel(s, body, p); return; }
-    if (key === 'maint') { paintParts(s, body, p, [['Firmware and reboot', paintMaintPanel], ['Files on flash', paintFlashPanel]]); return; }
+    if (key === 'maint') { paintMaintPanel(s, body, p); return; }
+    if (key === 'flash') { paintFlashPanel(s, body, p); return; }
+    if (key === 'reboot') { paintRebootPanel(s, body, p); return; }
     if (key === 'system') { paintSystemPanel(s, body, p); return; }
     if (key === 'portfeatures') { paintPortFeaturesPanel(s, body, p); return; }
     if (key === 'stpsettings') { paintStpSettingsPanel(s, body, p); return; }
@@ -6921,7 +6948,7 @@
         }
         if (t.temp) tile('Temperature', t.temp.c + ' °C', t.temp.level, t.temp.ok ? t.temp.note : bad(t.temp.note));
         if (t.cpu) tile('CPU', t.cpu.pct + '%', t.cpu.level, t.cpu.note, 'cpu');
-        if (t.stp) tile('Spanning tree', t.stp.word, t.stp.level, t.stp.note);
+        if (t.pps) tile('CPU input rate', groupNum(t.pps.now) + ' pps', t.pps.level, t.pps.note, 'cpuPps');
         if (t.flash) tile('Flash free', t.flash.pct + '%', t.flash.level, t.flash.note);
         if (t.clock) tile('Clock', t.clock.word, t.clock.level, t.clock.note);
         body.appendChild(grid);
@@ -10511,7 +10538,7 @@
     // that interface's editor (static or DHCP); Delete removes the address or
     // turns its DHCP client off. The management interface is locked (§B6).
     const addrs = ipv4Addresses(s);
-    section('IPv4 addresses', 'the switch\u2019s own address on each VLAN or routed port', 'Add address', () => openIpv4AddForm(s));
+    section('IPv4 addresses', 'The switch\u2019s own address on each VLAN or routed port.', 'Add address', () => openIpv4AddForm(s));
     if (addrs.length) {
       const arows = addrs.map((a) => {
         const iface = l3Iface(s, a.ifIndex);
@@ -10544,7 +10571,7 @@
 
     // ---- Routing table (read-only, paginated) ----
     const routes = (h.routeTable || []);
-    section('Routes in use', 'what the switch routes by now, from every source');
+    section('Routes in use', 'The routes the switch is using now, from every source.');
     if (routes.length) {
       const rrows = routes.map((r) => {
         const dest = dv(r.ipCidrRouteDest), mask = dv(r.ipCidrRouteMask), nh = dv(r.ipCidrRouteNextHop);
@@ -10559,7 +10586,7 @@
 
     // ---- Static routes (editable) ----
     const statics = (h.staticRoutes || []);
-    section('Static routes', 'routes set by hand', 'Add route', () => openStaticRouteForm(s));
+    section('Static routes', 'Routes added by hand.', 'Add route', () => openStaticRouteForm(s));
     if (statics.length) {
       const srows = statics.map((r) => {
         const dest = dv(r.rlIpStaticRouteDest), mask = dv(r.rlIpStaticRouteMask), nh = dv(r.rlIpStaticRouteNextHop);
@@ -10623,7 +10650,7 @@
     // switch accepts. Everything is in the row index (address, source 1=static /
     // 3=dhcpv6 / 4=dhcpv4, preference); only RowStatus is a readable value.
     const serversV2 = (h.dnsServersV2 || []);
-    section('DNS servers', 'the servers the switch asks', 'Add server', () => openNameserverForm(s));
+    section('DNS servers', 'The servers the switch asks to look up names.', 'Add server', () => openNameserverForm(s));
     if (serversV2.length) {
       const nrows = [];
       serversV2.forEach((r, i) => {
@@ -10924,11 +10951,11 @@
   // Modules painted as a part of another panel (paintParts): module key ->
   // the panel that shows it. Their loaders reconcile that panel, and its
   // Refresh re-runs their loaders too (refreshPanel).
-  const PART_OF = { ipv6: 'routing', flash: 'maint' };
+  const PART_OF = { ipv6: 'routing' };
   // Panels that draw from another panel's reader: panel key -> the reader's
   // keys. Multicast snooping sits with VLANs but is read with security;
   // Every port shows a column or two from each per-port reader.
-  const SHARES_READER = { multicast: ['security'], everyport: ['portfeatures', 'stpsettings', 'security', 'qos'], mirror: ['portfeatures'] };
+  const SHARES_READER = { multicast: ['security'], reboot: ['maint'], everyport: ['portfeatures', 'stpsettings', 'security', 'qos'], mirror: ['portfeatures'] };
 
   // Reconcile a b2 panel after its loader or a write, or repaint it when the
   // pass is structural. Does nothing when the panel is closed or collapsed.
@@ -11092,9 +11119,8 @@
 
     const files = d.files || [];
     if (!s._ktReconcile) {
-      const sh = subHead('Files on flash', '');
-      p._flashNote = sh.note;
-      body.appendChild(sh.node);
+      p._flashNote = el('div', 'card-sub flash-free', '');
+      body.appendChild(p._flashNote);
     }
     p._flashNote.textContent = (d.flash && d.flash.free != null ? fmtFlashSize(d.flash.free) + ' free of ' + fmtFlashSize(d.flash.total) : '');
     if (shape === 'empty') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No files found.')); return; }
@@ -11197,7 +11223,7 @@
           // Still being written (a capture larger than the server waits for):
           // show it in Flash files so it can be fetched once it finishes.
           if (b.flashFileName) flashLoad(s, b.flashFileName);
-          return 'still writing to flash - it will appear under Files and firmware shortly; download it from there once it finishes';
+          return 'still writing to flash - it will appear under Maintenance, Files on flash, shortly; download it from there once it finishes';
         }
         return (b && b.error) || 'unknown error';
       },
@@ -14555,7 +14581,7 @@
   setInterval(() => { if (!updateDialogEl.classList.contains('open')) refreshUpdates(); }, 60 * 60 * 1000);
 
   // =================================================================
-  // 26-maint.js: The Reboot and firmware panel.
+  // 26-maint.js: The Firmware and Reboot cards.
   // =================================================================
 
   // A keyed panel with a server-side reader (standard B1 family b2), like
@@ -14630,7 +14656,7 @@
 
   function paintMaintPanel(s, body, p) {
     if (!s._ktReconcile) clear(body);
-    if (!s.target) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Connect with SNMP to see firmware and reboot.')); return; }
+    if (!s.target) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Connect with SNMP to see the firmware.')); return; }
     s._maint = s._maint || {};
     const st = s._maint;
     if (!s._ktReconcile) panelEnsure(s, 'maint');
@@ -14644,16 +14670,15 @@
 
     // ---- Firmware (design v3: sub-heading, then the install as a setting row) ----
     if (!s._ktReconcile) {
-      const sh = subHead('Firmware', '');
-      p._maintFwNote = sh.note;
-      body.appendChild(sh.node);
+      p._maintFwNote = el('div', 'card-sub fw-now', '');
+      body.appendChild(p._maintFwNote);
     }
     const multi = units.length > 1;
     const u1 = units[0] || {};
     const slotWord = (x) => (x === 'image1' ? 'image 1' : (x === 'image2' ? 'image 2' : (x || 'unknown')));
     p._maintFwNote.textContent = units.length
-      ? (multi ? units.length + ' units' : 'running ' + slotWord(u1.active) + ', starts ' + slotWord(u1.nextBoot) + ' after the next reboot')
-      : 'the switch did not report its images';
+      ? (multi ? units.length + ' units.' : 'Running ' + slotWord(u1.active) + '. ' + sentenceCase(slotWord(u1.nextBoot)) + ' starts after the next reboot.')
+      : 'The switch did not report its images.';
     const rows = [];
     for (const u of units) {
       for (const img of u.images) {
@@ -14705,10 +14730,25 @@
     mountSettings(body, s, p, 'maint:install', [settingRow('install', 'Install firmware',
       'The switch copies the file from this computer over TFTP into the image it is not running, and starts it after the next reboot. The running image stays as a fallback.',
       { cellNode: p._maintInstall, sig: 'install' })]);
+  }
 
-    // ---- Reboot (setting rows) ----
+  /**
+   * The Reboot card: reboot now, later, and the reboot the switch has
+   * scheduled. Read with the firmware (the maint reader); it has a card of
+   * its own because restarting the switch is not a file or firmware task.
+   */
+  function paintRebootPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    if (!s.target) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Connect with SNMP to reboot the switch.')); return; }
+    s._maint = s._maint || {};
+    if (!s._ktReconcile) panelEnsure(s, 'maint');
+    const d = s._maint.data;
+    const shape = !d ? 'wait' : (d.error ? 'error' : 'ready');
+    if (s._ktReconcile && p._rbShape !== shape) { s._ktStructural = true; return; }
+    p._rbShape = shape;
+    if (shape === 'wait') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Waiting for data…')); return; }
+    if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', 'Could not read the reboot schedule: ' + d.error)); return; }
     if (!s._ktReconcile) {
-      body.appendChild(subHead('Reboot', '').node);
       p._maintUnsaved = el('div', 'sw-warn', '');
       body.appendChild(p._maintUnsaved);
       const now = el('button', 'btn head-btn btn-danger', 'Reboot now');
@@ -14863,12 +14903,12 @@
         { cellNode: p._sysZone, sig: 'zone' }),
       settingRow('dst', 'Summer time', 'Set on the switch’s web page.', { v: sentenceCase(dstWords(t.dst)) }),
       settingRow('sntp', 'SNTP', 'Keeps the clock right from the time servers below.' +
-        (sntp.sinceSyncSec == null ? '' : ' Last synchronized ' + agoWords(sntp.sinceSyncSec) + '.') + (sntp.auth ? ' Authentication is on.' : ''),
+        (!sntp.sinceSyncSec ? '' : ' Last synchronized ' + agoWords(sntp.sinceSyncSec) + '.') + (sntp.auth ? ' Authentication is on.' : ''),
         sntp.unicast == null ? { v: 'Not reported' } : toggleCell(!!sntp.unicast, (btn) => panelWrite('system', btn, s, '/api/system/sntp', { on: !sntp.unicast },
           sntp.unicast ? 'Turn SNTP off' : 'Turn SNTP on'), { label: 'SNTP' }))
     ]);
 
-    sub('Time servers', 'the switch does not take new ones over SNMP: add them on its web page under Administration > Time Settings');
+    sub('Time servers', 'To add a time server, use the switch\u2019s web page (Administration > Time Settings). The switch does not accept new ones over SNMP.');
     const servers = t.servers || [];
     if (servers.length) {
       mountInto(body, s, p, 'system:sntp', ['Server', 'Asked', 'Stratum', 'Status'], servers.map((x) => ({
@@ -14880,7 +14920,7 @@
     } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No time server is set.'));
 
     // ---- Users ----
-    sub('Local users', 'add a user or change a password on the switch’s web page; it does not take them over SNMP');
+    sub('Local users', 'To add a user or change a password, use the switch\u2019s web page. The switch does not accept them over SNMP.');
     if (users.length) {
       const admins = users.filter((u) => u.privilege === 15).length;
       mountInto(body, s, p, 'system:users', ['User', 'Privilege', 'Failed sign-ins', 'Status', ''], users.map((u) => {
@@ -14900,7 +14940,7 @@
     } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch did not list any local users.'));
 
     // ---- Management access (setting rows with switches) ----
-    sub('Management access', 'this app uses SNMP, so turning these off does not disconnect it');
+    sub('Management access', 'This app uses SNMP, so turning these off does not disconnect it.');
     const svcOn = { ssh: a.ssh, telnet: a.telnet, https: a.https, http: a.http };
     const onCount = Object.values(svcOn).filter(Boolean).length;
     const svcCell = (svc, label) => {
@@ -15176,7 +15216,7 @@
     kv('Error-disabled ports recover after', ed.intervalSec == null ? 'Not reported' : ed.intervalSec + ' s' + (ed.causes.length && back < ed.causes.length ? ' (' + back + ' of ' + ed.causes.length + ' causes)' : ''));
 
     if (ed.ports.length) {
-      sub('Shut-down ports', 'ports the switch turned off because something went wrong');
+      sub('Shut-down ports', 'Ports the switch turned off because of a problem.');
       mountInto(body, s, p, 'ports:errdis', ['Port', 'Reason', 'Comes back'], ed.ports.map((x) => ({
         key: 'ed:' + x.ifIndex,
         cells: [{ v: portNameOf(s, x.ifIndex), mono: true }, { pill: 'crit', v: CAUSE_WORDS[x.reason] || x.reason || '' },
@@ -15185,7 +15225,7 @@
     }
     if (!open) return;
 
-    sub('Discovery and energy saving', 'for every port; a port\u2019s own LLDP and energy saving are on its Features tab');
+    sub('Discovery and energy saving', 'For every port. One port\u2019s own LLDP and energy saving are on its Features tab.');
     mountSettings(body, s, p, 'ports:global', [
       settingRow('global:lldp', 'LLDP', 'Tells the devices on each port what this switch is, and learns what they are.',
         pfSwitch(d.lldp && d.lldp.enabled, 'LLDP', '/api/ports/global', { feature: 'lldp' }, true)),
@@ -15194,7 +15234,7 @@
       settingRow('global:eee', 'Energy saving (EEE)', 'Copper ports sleep between packets. Turn it off if a device drops its link.',
         pfSwitch(d.eee && d.eee.enabled, 'energy saving', '/api/ports/global', { feature: 'eee' }))
     ]);
-    sub('Automatic recovery', 'which causes a shut-down port recovers from by itself');
+    sub('Automatic recovery', 'The problems a shut-down port recovers from by itself.');
     if (!s._ktReconcile) {
       p._edInt = el('input'); p._edInt.type = 'number'; p._edInt.min = '30'; p._edInt.max = '86400';
       p._edInt.value = ed.intervalSec == null ? '' : String(ed.intervalSec);
@@ -15416,7 +15456,7 @@
     }
 
     // ---- per port ----
-    sub('Ports', 'PortFast, BPDU guard and on or off for many ports at once are in Ports > Every port');
+    sub('Ports', 'To change PortFast, BPDU guard or on and off for many ports at once, use Ports > Every port.');
     const ports = d.ports || [];
     mountInto(body, s, p, 'stp:ports', ['Port', 'Spanning tree', 'Priority', 'Cost', 'PortFast', 'BPDU guard', ''], ports.map((r) => {
       const name = r.ifIndex == null ? 'port ' + r.port : portNameOf(s, r.ifIndex);
@@ -15625,7 +15665,7 @@
     ]);
 
     // ---- by VLAN ----
-    secSub(s, body, 'By VLAN', 'the switch-wide settings above only act on VLANs turned on here');
+    secSub(s, body, 'By VLAN', 'The settings above only apply to the VLANs turned on here.');
     const dOn = new Set(dhcp.vlans || []);
     const aBy = new Map((arp.vlans || []).map((r) => [r.vlan, r]));
     mountInto(body, s, p, 'sec:dvlans', ['VLAN', 'DHCP snooping', 'ARP inspection', 'Fixed-address list', 'Dropped', ''], vlans.map((v) => {
@@ -15650,7 +15690,7 @@
     }
 
     // ---- fixed-address (ARP) lists ----
-    secSub(s, body, 'Fixed-address lists', 'devices with a fixed address that pass ARP inspection without a DHCP binding');
+    secSub(s, body, 'Fixed-address lists', 'Devices with a fixed address that pass ARP inspection without a DHCP binding.');
     if ((arp.lists || []).length) {
       mountInto(body, s, p, 'sec:alists', ['List', 'IP address', 'MAC address', ''], arp.lists.map((r) => ({
         key: 'l:' + r.name + ':' + r.ip,
@@ -15677,7 +15717,7 @@
 
     // ---- what the switch has seen ----
     if ((dhcp.bindings || []).length) {
-      secSub(s, body, 'Addresses handed out', 'the DHCP snooping bindings');
+      secSub(s, body, 'Addresses handed out', 'The DHCP snooping bindings.');
       mountInto(body, s, p, 'sec:bind', ['VLAN', 'MAC address', 'IP address', 'Port', 'Kind', 'Lease'], dhcp.bindings.map((b) => ({
         key: 'b:' + b.vlan + ':' + b.mac,
         cells: [{ v: String(b.vlan) }, { v: b.mac }, { v: b.ip || '' }, { v: b.ifIndex ? portNameOf(s, b.ifIndex) : '' }, { v: b.type },
@@ -15685,7 +15725,7 @@
       })));
     }
     if ((arp.vlans || []).length) {
-      secSub(s, body, 'ARP packets', 'counted on each VLAN with ARP inspection on');
+      secSub(s, body, 'ARP packets', 'Counted on each VLAN with ARP inspection on.');
       mountInto(body, s, p, 'sec:acount', ['VLAN', 'Forwarded', 'Dropped', 'Wrong MAC or IP'], arp.vlans.map((a) => ({
         key: 'c:' + a.vlan, cells: [{ v: vlanLabel(s, a.vlan) }, { v: a.forwarded == null ? '' : a.forwarded }, { v: a.dropped == null ? '' : a.dropped }, { v: a.mismatched == null ? '' : a.mismatched }]
       })));
@@ -15709,7 +15749,7 @@
     const v4By = new Map((igmp.vlans || []).map((r) => [r.vlan, r]));
     const v6By = new Map((mld.vlans || []).map((r) => [r.vlan, r]));
     const qBy = new Map((igmp.queriers || []).map((r) => [r.vlan, r]));
-    secSub(s, body, 'By VLAN', 'snooping works on a VLAN when it is on for the switch and for that VLAN');
+    secSub(s, body, 'By VLAN', 'Snooping works on a VLAN when it is on for both the switch and that VLAN.');
     mountInto(body, s, p, 'sec:mvlans', ['VLAN', 'IGMP snooping', 'Immediate leave', 'Querier', 'MLD snooping', 'Router ports', ''], vlans
       .filter((v) => v4By.has(v) || v6By.has(v) || qBy.has(v))
       .map((v) => {
@@ -15725,7 +15765,7 @@
       }));
     const groups = (igmp.groups || []).concat(mld.groups || []);
     if (groups.length) {
-      secSub(s, body, 'Groups', 'the multicast groups the switch has heard reports for');
+      secSub(s, body, 'Groups', 'The multicast groups the switch has heard reports for.');
       mountInto(body, s, p, 'sec:groups', ['VLAN', 'Group', 'Source', 'Ports'], groups.map((g) => ({
         key: 'g:' + g.vlan + ':' + g.group + ':' + g.source,
         cells: [{ v: vlanLabel(s, g.vlan) }, { v: g.group }, { v: /^(0\.0\.0\.0|::)$/.test(g.source) ? 'Any' : g.source }, { v: secPorts(s, g.ports) }]
@@ -15886,7 +15926,7 @@
         turnOn.appendChild(sel); turnOn.appendChild(go);
       }
     }
-    sub('IPv6 interfaces', 'the switch answers on IPv6 only where it is on; ' + (d.forwarding ? 'it routes IPv6 between them' : 'it does not route IPv6 between them'), turnOn);
+    sub('IPv6 interfaces', 'The switch answers on IPv6 only where it is turned on. ' + (d.forwarding ? 'It routes IPv6 between them.' : 'It does not route IPv6 between them.'), turnOn);
     const addrRows = [];
     mountInto(body, s, p, 'v6:ifs', ['Interface', 'IPv6', 'Link-local address', 'Global addresses', 'Autoconfig', 'DHCPv6', ''], summary.map((r) => ({
       key: 'i:' + r.ifIndex,
@@ -15897,7 +15937,7 @@
     })));
     for (const r of summary) for (const g of r.global) addrRows.push(Object.assign({ ifIndex: r.ifIndex }, g));
     if (addrRows.length) {
-      sub('IPv6 addresses', 'the switch\u2019s global addresses');
+      sub('IPv6 addresses', 'The switch\u2019s own global addresses.');
       mountInto(body, s, p, 'v6:addrs', ['Interface', 'Address', 'From', ''], addrRows.map((a) => {
         const locked = mgmt && a.address === mgmt;
         return {
@@ -16113,7 +16153,7 @@
     }
 
     // ---- ports ----
-    sub('Ports', 'trust and rate limits for many ports at once are in Ports > Every port');
+    sub('Ports', 'To change trust and rate limits for many ports at once, use Ports > Every port.');
     const ports = d.ports || [];
     mountInto(body, s, p, 'qos:ports', ['Port', 'Trust', 'Rate limit in', 'Shaper out', 'Queue shapers', ''], ports.map((r) => {
       const qs = (r.queueShaper && r.queueShaper.queues) || [];
@@ -16130,7 +16170,7 @@
 
     // ---- CoS map ----
     const cos = d.cosMap || [];
-    sub('CoS to queue', 'which queue a frame goes to by its 802.1p priority, 0 to 7; a changed one is marked');
+    sub('CoS to queue', 'Which queue a frame goes to by its 802.1p priority, 0 to 7. A changed one is marked.');
     mountInto(body, s, p, 'qos:cos', ['CoS', 'Queue', 'Default'], cos.map((m) => ({
       key: 'c:' + m.cos,
       cells: [{ v: String(m.cos) }, (m.queue !== m.default ? { pill: 'warn', v: String(m.queue) } : { v: String(m.queue) }), { v: m.default == null ? '' : String(m.default) }]
@@ -16218,7 +16258,7 @@
   /**
    * The unsaved-changes bar: running differs from startup. One place on
    * every page that says so, with the same compare and the same save as the
-   * Details panel and Files and firmware (openConfigDiff, syncConfigs).
+   * Details panel and Maintenance (openConfigDiff, syncConfigs).
    */
   function paintUnsavedBar(s) {
     if (!s.unsavedBar) return;
@@ -16581,7 +16621,7 @@
 
   /**
    * What the six Health tiles say, from the last collection: PoE power,
-   * Temperature, CPU, Spanning tree, Flash free and Clock. Each is the
+   * Temperature, CPU, CPU input rate, Flash free and Clock. Each is the
    * headline, one line under it, and a level (good, warn or crit). A tile
    * with nothing to read from is left out rather than drawn empty.
    */
@@ -16635,29 +16675,26 @@
 
     const cpu = n('rlCpuUtilDuringLastMinute') ?? n('rlCpuUtilDuringLast5Minutes');
     if (cpu !== null) {
-      const pps = sm.cpuInputPps;
-      const busy = pps != null && pps >= 5000;
       out.cpu = { pct: cpu,
         note: n('rlCpuUtilDuringLastMinute') !== null ? '1 min average' : '5 min average',
-        level: cpu >= 80 || (pps != null && pps >= 20000) ? 'crit' : (cpu >= 60 || busy ? 'warn' : 'good') };
-      if (busy) out.cpu.note += ', ' + groupNum(pps) + ' packets a second';
+        level: cpu >= 80 ? 'crit' : (cpu >= 60 ? 'warn' : 'good') };
     }
 
-    if (sm.stpIsRoot !== null && sm.stpIsRoot !== undefined) {
-      const since = n('dot1dStpTimeSinceTopologyChange');
-      const changes = n('dot1dStpTopChanges');
-      const recent = since !== null && changes ? since / 100 < 300 : false;
-      const settled = recent ? 'changed ' + durWords(Math.round(since / 100)) + ' ago' : 'stable';
-      let via = '';
-      if (!sm.stpIsRoot) {
-        const rp = h.scalars.dot1dStpRootPort;
-        const name = rp ? String(rp.display || rp.value || '') : '';
-        if (name && !/^0$|none/i.test(name)) via = 'Root via ' + (lagOfName(h, name) || name) + ', ';
+    // Packets a second the CPU is handling: bursts are what hurt a control
+    // plane, so the peak over the last 5 minutes sits under the rate now.
+    if (sm.cpuInputPps != null) {
+      const latest = latestOf(s.history, 'cpuPps');
+      const now = latest === null ? Number(sm.cpuInputPps) || 0 : latest;
+      const since = Date.now() - 5 * 60 * 1000;
+      let peak = null;
+      for (const x of s.history || []) {
+        if (x.t >= since && Number.isFinite(x.cpuPps) && (peak === null || x.cpuPps > peak)) peak = x.cpuPps;
       }
-      out.stp = { word: sm.stpIsRoot ? 'Root' : 'Not root',
-        note: via + settled,
-        level: recent ? 'warn' : 'good' };
-      if (!via) out.stp.note = settled.charAt(0).toUpperCase() + settled.slice(1);
+      const off = sm.cpuInputEnabled === false;
+      out.pps = { now,
+        note: off ? 'Rate counting is off on the switch'
+          : (peak !== null && peak > now ? 'Peak ' + groupNum(peak) + ' over 5 min' : 'Packets a second'),
+        level: off ? 'good' : (now >= 20000 ? 'crit' : (now >= 5000 ? 'warn' : 'good')) };
     }
 
     if (sm.flashFreePct != null) {
@@ -16677,7 +16714,7 @@
       const sntpOn = n('rlSntpUnicastAdminState') === 1;
       const ago = n('rlSntpTimeSinceLastSync');
       let note;
-      if (clock === 3) note = 'SNTP' + (ago !== null ? ', ' + agoWords(ago) : '');
+      if (clock === 3) note = 'SNTP' + (ago ? ', ' + agoWords(ago) : '');
       else if (sntpOn) note = 'SNTP is on, not synchronized yet';
       else note = 'SNTP is off';
       out.clock = { word: CLOCK_TILE_WORDS[clock] || 'Unknown', note,
@@ -16686,11 +16723,6 @@
     return out;
   }
 
-  /** "Po1" when the interface name or number is a port channel's, else null. */
-  function lagOfName(h, name) {
-    const m = /^(?:po|port-?channel)\s*(\d+)$/i.exec(String(name).trim());
-    return m ? 'Po' + m[1] : null;
-  }
 
   /**
    * The ports on the box, in the blocks they sit in: named unit/slot/port
@@ -16905,7 +16937,10 @@
     const node = el('div', 'sub-head');
     const t = el('div', 'sub-title');
     t.appendChild(el('strong', null, title));
-    const n = el('span', 'sub-note', note || '');
+    // A short note (a count, "unencrypted") sits beside the title; anything
+    // that explains reads as a sentence on its own line under it.
+    const explains = typeof note === 'string' && note.length > 24;
+    const n = el('span', 'sub-note', explains ? '' : (note || ''));
     t.appendChild(n);
     node.appendChild(t);
     const list = (Array.isArray(actions) ? actions : [actions]).filter(Boolean);
@@ -16914,7 +16949,16 @@
       for (const x of list) a.appendChild(x);
       node.appendChild(a);
     }
+    if (explains) node.appendChild(el('p', 'sub-desc', asSentence(note)));
     return { node, note: n };
+  }
+
+  /** "the servers the switch asks" -> "The servers the switch asks." */
+  function asSentence(text) {
+    const t = String(text || '').trim();
+    if (!t) return '';
+    const first = t.charAt(0).toUpperCase() + t.slice(1);
+    return /[.!?)]$/.test(first) ? first : first + '.';
   }
 
   /** A quiet header or sub-heading button: "+ Add server", "Change". */
