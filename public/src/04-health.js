@@ -50,9 +50,17 @@
     // sessions and the 802.1X hosts. Its settings are the Authentication panel.
     { key: 'auth', title: "Who's logged in", page: 'overview', span: 12, h: 300, needs: () => true },
 
-    // Port features: switch-wide LLDP/CDP/EEE, errdisable recovery, port
-    // mirroring and the per-port overview (28-port-features.js).
-    { key: 'portfeatures', title: 'Port features', page: 'config', group: 'ports', span: 12, h: 0, needs: () => true },
+    // Every port, seen one view at a time, with a picker drawn like the
+    // front panel for changing several ports at once (35-every-port.js).
+    { key: 'everyport', title: 'Every port', page: 'config', group: 'ports', span: 12, h: 0,
+      needs: (s) => s.health && s.health.interfaces.length },
+    // Port channels: the configured channels, with + New port channel
+    // in the header (10-port-channels.js).
+    { key: 'portchannels', title: 'Port channels', page: 'config', group: 'ports', span: 12, h: 0,
+      needs: (s) => s.health && s.health.interfaces.length },
+    // Switch-wide port defaults: LLDP/CDP/EEE and errdisable recovery, as
+    // one line with Change (28-port-features.js). The key stays.
+    { key: 'portfeatures', title: 'Switch-wide port defaults', page: 'config', group: 'ports', span: 12, h: 0, needs: () => true },
     // QoS: the mode and trust, trust, rate limit and shapers per port, and
     // the CoS and DSCP queue maps (32-qos.js).
     { key: 'qos', title: 'QoS', page: 'config', group: 'qos', span: 12, h: 0, needs: () => true },
@@ -83,14 +91,16 @@
     // (16-flash-capture.js), one panel (paintParts). The key stays 'maint'.
     { key: 'maint', title: 'Files and firmware', page: 'config', group: 'files', span: 12, h: 0, needs: () => true },
     // Packet capture: driven by writes rather than the health poll.
+    // Port mirroring, read with the port defaults (28-port-features.js).
+    { key: 'mirror', title: 'Port mirroring', page: 'config', group: 'diag', span: 12, h: 0, needs: () => true },
     { key: 'capture', title: 'Packet capture', page: 'config', group: 'diag', span: 12, h: 0, needs: () => true }
   ];
 
   // The Configuration page's headings, in order. A panel's `group` names one.
   // Configuration shows one section at a time, from the list down its left.
   const CONFIG_GROUPS = [
-    { key: 'ports', title: 'Ports', sub: 'Port features, mirroring, errdisable',
-      desc: 'Switch-wide port settings. A port\'s own settings open when you click it on the Overview page, in the Front panel or Ports.' },
+    { key: 'ports', title: 'Ports', sub: 'Every port, port channels',
+      desc: 'Every port\'s settings, one view at a time; pick several ports to change them together. Click a port\'s name for all of its settings.' },
     { key: 'vlans', title: 'VLANs', sub: 'VLANs, voice, multicast',
       desc: 'The VLANs on the switch and which ports carry them.' },
     { key: 'stp', title: 'Spanning tree', sub: 'Mode, root bridge',
@@ -105,8 +115,8 @@
       desc: 'The switch\'s clock, local users, how it can be managed, and its SNMP settings.' },
     { key: 'files', title: 'Config and firmware', sub: 'Save, files, firmware, reboot',
       desc: 'The configuration files, the firmware images and restarting the switch.' },
-    { key: 'diag', title: 'Diagnostics', sub: 'Packet capture',
-      desc: 'Capture traffic on the switch to see what is going over a port.' }
+    { key: 'diag', title: 'Diagnostics', sub: 'Mirroring, capture',
+      desc: 'Copy a port\'s traffic to another port, or capture traffic on the switch, to see what is going over a port.' }
   ];
 
   // The page a panel sits on. Custom OID panels are Overview's.
@@ -121,6 +131,8 @@
     hardware: ['psus', 'fans', 'sensors', 'stack', 'inventory'],
     interfaces: ['interfaces', 'poe', 'poePorts', 'vlans', 'vlansCurrent', 'portModes', 'portL2L3', 'dot1xPortCfg', 'dot1xHostMode', 'dot1xPortMethod',
       'lagCreation', 'lagAgg', 'lagMembers', 'lagPortKey'],
+    everyport: ['interfaces', 'poe', 'vlans', 'vlansCurrent', 'portModes', 'portL2L3', 'portAccessVlan', 'portNativeVlan', 'dot1xPortCfg', 'dot1xHostMode'],
+    portchannels: ['interfaces', 'lagCreation', 'lagAgg', 'lagMembers', 'lagPortKey', 'portModes'],
     connected: ['cdp', 'lldp', 'bridgePorts', 'macTable'],
     auth: ['mgmtSessions', 'sshSessions', 'telnetSessions', 'dot1xHosts', 'dot1xLocked',
       'dot1xHostStats', 'dot1xHostDiag', 'dot1xHostSession', 'vlans'],
@@ -1190,13 +1202,13 @@
       .then((body) => {
         if (!body || body.error) return 0;
         for (const key of body.keys || []) if (s.health) s.health[key] = body[key];
-        const ip = s.panels.find((p) => p.kind === 'builtin' && p.key === 'interfaces');
+        const ip = s.panels.find((p) => p.kind === 'builtin' && p.key === 'portchannels');
         // Preserve the page scroll position across the repaint so a channel
         // change does not jump the user to the top of the panel.
         const restoreLag = scrollKeeper(s);
         // Reconcile in place (keyed) so a channel change patches only the rows
         // that changed - no teardown, no scroll jump; fall back to full repaint.
-        if (ip && ip._body) { if (!reconcilePanelInPlace(s, ip)) repaintPanel(s, 'interfaces'); }
+        if (ip && ip._body) { if (!reconcilePanelInPlace(s, ip)) repaintPanel(s, 'portchannels'); }
         restoreLag();
         // Count CONFIGURED members across all channels: ports whose actor admin
         // key points at a real aggregator (not their own ifIndex / 0). This
@@ -1221,6 +1233,8 @@
   const PANEL_TABLE_DEPS = {
     interfaces: ['interfaces', 'poe', 'lagAgg', 'lagMembers', 'lagCreation', 'lagPortKey', 'bridgePorts', 'dot1xPortCfg', 'dot1xPortMethod', 'dot1xHostMode', 'vlans', 'vlansCurrent', 'portModes', 'portL2L3', 'portAccessVlan', 'portNativeVlan', 'sviAddrs'],
     vlans: ['vlans', 'vlansCurrent', 'interfaces', 'sviAddrs', 'portModes', 'portL2L3', 'voiceOUI', 'voiceLocalSrc', 'scalars'],
+    everyport: ['interfaces', 'poe', 'vlans', 'vlansCurrent', 'portModes', 'portL2L3', 'portAccessVlan', 'portNativeVlan', 'dot1xPortCfg', 'dot1xPortMethod', 'dot1xHostMode', 'lagPortKey'],
+    portchannels: ['interfaces', 'lagAgg', 'lagMembers', 'lagCreation', 'lagPortKey', 'portModes', 'portAccessVlan', 'portNativeVlan', 'scalars'],
     summary: ['vlans', 'interfaces', 'sviAddrs', 'scalars', 'poe'],
     auth: ['mgmtSessions', 'sshSessions', 'telnetSessions', 'dot1xHosts', 'dot1xLocked'],
     aaa: ['radius', 'tacacs', 'radiusServers', 'radiusStats', 'tacacsServers', 'scalars'],
@@ -1545,9 +1559,11 @@
       if (host !== p.key) continue;
       if (SERVER_PANELS[part]) panelLoad(s, part); else if (part === 'flash') flashLoad(s);
     }
-    const readerKey = SHARES_READER[p.key] || p.key;
+    // A panel that shares readers re-reads each of them (only those its
+    // view shows, for Every port).
+    const readerKeys = p.key === 'everyport' ? epView(s).readers : (SHARES_READER[p.key] || [p.key]);
     const ownLoader = { snmpcfg: snmpLoad, flash: flashLoad, capture: captureLoad }[p.key] ||
-      (SERVER_PANELS[readerKey] ? (x) => panelLoad(x, readerKey) : null);
+      (readerKeys.length && readerKeys.every((k) => SERVER_PANELS[k]) ? (x) => Promise.all(readerKeys.map((k) => panelLoad(x, k))) : null);
     if (ownLoader) {
       if (btn) { btn.disabled = true; btn.classList.add('spin'); }
       ownLoader(s).catch(() => {}).then(() => { if (btn) { btn.disabled = false; btn.classList.remove('spin'); } });

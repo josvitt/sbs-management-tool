@@ -98,6 +98,7 @@
     if (c && c.click) {
       const td = el('td', 'col-value');
       td.appendChild(el('span', 'port-link', c.v === undefined || c.v === null ? '' : c.v));
+      if (c.tag) td.appendChild(el('span', 'pill idle cell-tag', c.tag));
       return td;
     }
     const pillText = c && c.pill ? String(c.v === undefined || c.v === null ? '' : c.v).trim() : '';
@@ -116,6 +117,8 @@
     if (typeof text === 'object') return el('td', 'col-value', '');
     const td = el('td', 'col-value' + (c && c.mono ? ' mono' : ''), enumWord(text));
     if (enumCode(text) !== null) td.title = text;
+    // A short tag after the value: "In Po1".
+    if (c && c.tag) td.appendChild(el('span', 'pill idle cell-tag', c.tag));
     return td;
   }
 
@@ -135,7 +138,7 @@
     }
     const kind = c.pill ? 'p' : (c.click ? 'c' : (c.mono ? 'm' : 'v'));
     const val = c.v === undefined || c.v === null ? '' : c.v;
-    return kind + ':' + val;
+    return kind + ':' + val + (c.tag ? '\u0000' + c.tag : '');
   }
 
   // Whether a row is clickable, and wiring its handler - matches table()'s rule.
@@ -181,7 +184,11 @@
     const wrap = el('div', 'table-scroll');
     const t = el('table', 'data-table' + (opts.cls ? ' ' + opts.cls : ''));
     const thead = el('thead'); const htr = document.createElement('tr');
-    for (const x of cols) htr.appendChild(el('th', (x === '' ? 'tbl-act-h' : ''), x));
+    for (const x of cols) {
+      // A header may be a node (the Every port table's select-all box).
+      if (x instanceof Node) { const th = el('th', 'tbl-check-h'); th.appendChild(x); htr.appendChild(th); }
+      else htr.appendChild(el('th', (x === '' ? 'tbl-act-h' : ''), x));
+    }
     thead.appendChild(htr); t.appendChild(thead);
     const tb = el('tbody'); t.appendChild(tb);
     const controls = el('div', 'kt-controls');   // pager / show-all live here

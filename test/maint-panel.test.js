@@ -81,7 +81,7 @@ test('the panel is registered: built in, keyed, painted, refreshed by its loader
   const health = read('04-health.js');
   assert.match(health, /\{ key: 'maint', title: 'Files and firmware', page: 'config', group: 'files'/);
   assert.match(health, /maint: \['scalars'\]/);
-  assert.match(health, /SERVER_PANELS\[readerKey\] \? \(x\) => panelLoad\(x, readerKey\)/);
+  assert.match(health, /readerKeys\.every\(\(k\) => SERVER_PANELS\[k\]\) \? \(x\) => Promise\.all\(readerKeys\.map\(\(k\) => panelLoad\(x, k\)\)\)/);
   assert.match(health, /for \(const def of Object\.values\(SERVER_PANELS\)\)/);
   assert.match(read('16-flash-capture.js'), /maint: \{ state: '_maint', url: '\/api\/maint\/status', collected: 'maint'/);
   assert.match(read('06-panels.js'), /KEYED_PANELS = new Set\(\[[^\]]*'maint'/);

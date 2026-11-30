@@ -320,6 +320,39 @@
   }
 
   /**
+   * The ports on the box, in the blocks they sit in: named unit/slot/port
+   * (gi1/0/12, te1/0/1). The interface list also holds loopbacks, tunnels
+   * and the out-of-band port, which have no place on the face. Copper
+   * families that reuse numbers keep their own blocks; the fibre cages are
+   * the last block. Used by the Front panel and the port picker.
+   */
+  function facePorts(D) {
+    const dv = cellValue;
+    const ON_FACE = /^[a-z]+\d+\/\d+\/\d+$/i;
+    const onFace = D.ports.filter((r) => ON_FACE.test(String(dv(r.rlifPresentName) || '')));
+    const ports = onFace.length ? onFace : D.ports;
+    const nameOf = (r) => String(dv(r.rlifPresentName) || r.index);
+    const byNum = (a, b) => portNumber(nameOf(a)) - portNumber(nameOf(b));
+    const copper = ports.filter((r) => !isFibre(nameOf(r))).sort(byNum);
+    const fibre = ports.filter((r) => isFibre(nameOf(r))).sort(byNum);
+    const nums = copper.map((r) => portNumber(nameOf(r)));
+    const blocks = new Set(nums).size === nums.length ? [copper] :
+      [...new Set(copper.map((r) => portFamily(nameOf(r))))].map((f) => copper.filter((r) => portFamily(nameOf(r)) === f));
+    if (fibre.length) blocks.push(fibre);
+    return { ports: [].concat(...blocks), blocks };
+  }
+  /** Where a port's button sits in its block: copper odd numbers on top; fibre X1, X2 on top, X3, X4 below. */
+  function placeOnFace(b, name, list, r) {
+    if (isFibre(name)) {
+      const i = list.indexOf(r), half = Math.ceil(list.length / 2);
+      b.style.gridRow = i < half ? '1' : '2';
+      b.style.gridColumn = String((i % half) + 1);
+    } else {
+      b.style.gridRow = portNumber(name) % 2 ? '1' : '2';
+    }
+  }
+
+  /**
    * Every port drawn as it sits on the switch: odd numbers on the top row,
    * even below, the copper ports in one run and the fibre cages (X1...) in
    * another. A click shows what is on the port in a strip under it, with a
@@ -331,22 +364,8 @@
     const h = s.health;
     clear(body);
     const D = derivePorts(s, h);
-    // Only the ports on the box: named unit/slot/port (gi1/0/12, te1/0/1).
-    // The interface list also holds loopbacks, tunnels and the out-of-band
-    // port, which have no place on the face.
-    const ON_FACE = /^[a-z]+\d+\/\d+\/\d+$/i;
-    const onFace = D.ports.filter((r) => ON_FACE.test(String(dv(r.rlifPresentName) || '')));
-    const ports = onFace.length ? onFace : D.ports;
+    const { ports, blocks } = facePorts(D);
     const nameOf = (r) => String(dv(r.rlifPresentName) || r.index);
-    const byNum = (a, b) => portNumber(nameOf(a)) - portNumber(nameOf(b));
-    const copper = ports.filter((r) => !isFibre(nameOf(r))).sort(byNum);
-    const fibre = ports.filter((r) => isFibre(nameOf(r))).sort(byNum);
-    // Copper families that reuse numbers (gi1-24 and a second gi unit) keep
-    // their own blocks; otherwise they read as one run, as on the box.
-    const nums = copper.map((r) => portNumber(nameOf(r)));
-    const blocks = new Set(nums).size === nums.length ? [copper] :
-      [...new Set(copper.map((r) => portFamily(nameOf(r))))].map((f) => copper.filter((r) => portFamily(nameOf(r)) === f));
-    if (fibre.length) blocks.push(fibre);
 
     let upCount = 0, faults = 0;
     const picked = { r: null, poe: null, st: null };
@@ -368,14 +387,7 @@
         const tip = [name, st.word].concat(st.fault ? ['PoE fault'] : []).concat(uplink ? ['Faces ' + uplink] : []);
         b.title = tip.join(', ');
         b.setAttribute('aria-label', tip.join(', '));
-        // Copper: odd numbers on top. Fibre cages: X1, X2 on top, X3, X4 below.
-        if (isFibre(name)) {
-          const i = list.indexOf(r), half = Math.ceil(list.length / 2);
-          b.style.gridRow = i < half ? '1' : '2';
-          b.style.gridColumn = String((i % half) + 1);
-        } else {
-          b.style.gridRow = portNumber(name) % 2 ? '1' : '2';
-        }
+        placeOnFace(b, name, list, r);
         b.addEventListener('click', (e) => {
           e.stopPropagation();
           s.fpPick = isPick ? null : r.index;

@@ -261,6 +261,16 @@ here), never as inline styles on a one-off node.
 - **Card header actions**: `setHeadActions(p, nodes)` puts a card's main action
   ("+ New access list") or a short fact ("Trusted port: gi1/0/4") in its header;
   `setHeadTag(p, text, cls)` puts a state tag there ("On").
+- **Port picker and views** (`.ep-face` / `.ep-chips` / `.ep-bar`, 35-every-port.js):
+  a table of every port shows one view at a time (chips, `role=tab`). Ports are
+  picked on a face drawn like the front panel or by ticking rows; both share one
+  set. The bar names the picked ports and opens one change for all of them, sent
+  port by port (`bulkRun`): a refused port is named and the rest still go. Each
+  field starts at "Leave as it is". What can cut a link asks twice.
+- **Summary line** (`dl.facts`): a card whose settings are rarely changed shows
+  them as one line of name and value, with **Change** in its header to open the
+  setting rows below (Switch-wide port defaults).
+- **Cell tag**: a cell `{ v, tag }` adds a small tag after the value ("In Po1").
 - **Section title**: `el('div','section-title', title)` with an optional
   `el('span','st-note', note)`. Kept for panels not yet rebuilt; new work uses a
   sub-heading.

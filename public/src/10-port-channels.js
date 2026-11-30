@@ -86,7 +86,7 @@
     return { name: chName, ifIndex: chIfx, fields, sw, dot1x: null };
   }
 
-  function buildPortChannels(s, body, h, section, p) {
+  function buildPortChannels(s, body, h, p) {
     const dv2 = (c) => (c && (c.display !== undefined && c.display !== null && c.display !== '') ? c.display : (c && c.value !== undefined ? c.value : ''));
     const dv = dv2;   // local alias (the interfaces-case dv is out of scope here)
     const truthy = (c) => /true|1|yes|enabled/i.test(String(dv2(c)));
@@ -163,12 +163,9 @@
     for (const r of (h.interfaces || [])) nameByIdx.set(String(r.index), dv(r.rlifPresentName) || String(r.index));
 
     const sc = (k) => (h.scalars && h.scalars[k]);
-    const maxTrunks = sc('rlDot3adAggNumOfTrunks') ? dv2(sc('rlDot3adAggNumOfTrunks')) : lagCreate.length;
     const maxPorts = sc('rlDot3adAggMaxPortsInTrunks') ? dv2(sc('rlDot3adAggMaxPortsInTrunks')) : '';
 
-    section('Port channels', lagCreate.length + ' available' + (maxPorts ? ' \u00b7 up to ' + maxPorts + ' ports each' : ''));
 
-    const editable = (s._snmp && s._snmp.editable) || s._aaaEditable || true;   // writes allowed; switch enforces access
     const OIDS = {
       createTrunk: '1.3.6.1.4.1.9.6.1.101.65.6.1.1',
       createLacp: '1.3.6.1.4.1.9.6.1.101.65.6.1.2',
@@ -192,9 +189,11 @@
       { oid: OIDS.portActorKey + '.' + pIdx, type: 'Integer', value: 0 }
     ];
 
-    // Build the channel table rows.
-    const cols = ['Channel', 'Mode', 'Members', 'Key', 'Aggregating', 'Status'].concat(editable ? [''] : []);
-    const rows = lagCreate.map((c) => {
+    // The channel table (design v3): only channels with members, as
+    // Channel, Members, Mode, Status and Open / Shut down / Clear. An empty
+    // channel is reached through "+ New port channel" in the card header.
+    const ifRowOf = (idx) => (h.interfaces || []).find((x) => String(x.index) === String(idx)) || null;
+    const chans = lagCreate.map((c) => {
       const aggIdx = String(c.index);
       const agg = aggByIdx.get(aggIdx);
       const mem = memByIdx.get(aggIdx);
@@ -214,68 +213,62 @@
       const memStates = members.map((p) => String(portState.get(String(p)) || '').replace(/0x|\s|\(hex\)|"/gi, ''));
       const anyLacp = memStates.some((st) => st && !/^0*$/.test(st));
       const mode = !members.length ? '\u2014' : (anyLacp ? 'LACP' : 'static');
-      const isTrunk = members.length > 0;
-      const isLacp = anyLacp;
       const memNames = members.map((p) => nameByIdx.get(String(p)) || ('if' + p)).join(', ') || '\u2014';
-      const key = agg ? dv2(agg.dot3adAggActorOperKey) || dv2(agg.dot3adAggActorAdminKey) : '';
-      const aggregating = agg ? dv2(agg.dot3adAggAggregateOrIndividual) : '';
       const chName = c._name || nameByIdx.get(aggIdx) || ('Po/' + aggIdx);
       const memberKeyInfo = members.map((p) => (nameByIdx.get(String(p)) || ('if' + p)) + ' key=' + (portKey.get(String(p)) || '?')).join(', ') || '\u2014';
-      const detail = () => openDetailDialog(s, 'Port channel ' + chName, [
-        ['Channel', chName], ['Aggregator ifIndex', aggIdx], ['Mode', mode],
-        ['Members', memNames], ['Member keys', memberKeyInfo],
-        ['Actor key (admin)', agg ? dv2(agg.dot3adAggActorAdminKey) : ''],
-        ['Actor key (oper)', agg ? dv2(agg.dot3adAggActorOperKey) : ''],
-        ['Aggregating', aggregating], ['System ID', agg ? dv2(agg.dot3adAggActorSystemID) : '']
-      ]);
-      // Row-click opens the full interface detail (a port channel IS an
-      // interface - its aggregator ifIndex), with the same tabs a physical port
-      // has (Port settings, Switchport, 802.1X, ACL, Counters) PLUS a leading
-      // Membership tab (the channel's mode + member ports). Read-only detail is
-      // shown when not editable.
       const chIfxNum = parseInt(aggIdx, 10);
+      // Row-click and Open show the channel as the interface it is (its
+      // aggregator ifIndex), with a leading Membership tab.
       const openIt = () => {
-        if (!editable) { detail(); return; }
         if (!Number.isFinite(chIfxNum)) { openTabbedPopout(s, 'Port channel ' + chName, [{ label: 'Membership', fill: (pane, close) => editChannel(c, agg, members, pane, close) }], []); return; }
         const chDetail = buildChannelDetail(s, h, chIfxNum, chName, { mode, memNames, memberKeyInfo });
         const membershipTab = { label: 'Membership', fill: (pane, close) => { editChannel(c, agg, members, pane, close); } };
         openPortDetail(s, chDetail, { title: 'Port channel ' + chName, leadingTabs: [membershipTab] });
       };
-      const row = [
-        { click: { open: openIt }, v: chName },
-        { v: mode }, { v: memNames }, { v: key }, { v: aggregating },
-        { pill: true, v: (isTrunk || isLacp) ? 'configured' : 'empty' }
-      ];
-      if (editable) {
-        const acts = [];
-        // Shut / No-shut: a port channel is an interface (its aggregator
-        // ifIndex), so ifAdminStatus applies exactly as it does to a physical
-        // port. Read the channel's current admin state to label the action.
-        const chIfx = parseInt(aggIdx, 10);
-        if (Number.isFinite(chIfx)) {
-          const chRow = (s.health && s.health.interfaces || []).find((x) => String(x.index) === String(chIfx));
-          const adminUp = chRow ? !/down|disabled/i.test(String(dv(chRow.rlifPresentAdminStatus) || '')) : true;
-          acts.push(actBtnConfirm(adminUp ? 'Shut' : 'No shut', (e) => {
-            runButtonAction(e.currentTarget, {
-              failLabel: adminUp ? 'Shut' : 'No shut',
-              run: () => apiPost('/api/port/admin', { target: s.target, ifIndex: chIfx, action: adminUp ? 'down' : 'up' }),
-              onApplied: () => markConfigDirty(s),
-              settle: () => refreshTables(s, ['interfaces', 'lagAgg', 'lagMembers', 'lagCreation', 'lagPortKey'])
-            });
-          }, adminUp ? 'danger' : '', (adminUp ? 'Administratively disable ' : 'Re-enable ') + chName));
-        }
-        if (members.length) acts.push(actBtnConfirm('Clear', (e) => clearChannel(e.currentTarget, members), 'danger', 'Remove all members from ' + chName));
-        // sig captures what the action buttons depend on: the channel's admin
-        // state (Shut/No-shut label) and whether it has members (Clear present).
-        const chRow2 = (s.health && s.health.interfaces || []).find((x) => String(x.index) === aggIdx);
-        const admUp = chRow2 ? !/down|disabled/i.test(String(dv(chRow2.rlifPresentAdminStatus) || '')) : true;
-        row.push({ cellNode: actGroup(acts), sig: (admUp ? 'up' : 'down') + '|' + members.length });
-      }
-      row._key = 'ch:' + aggIdx;
-      return row;
+      return { c, aggIdx, agg, members, bitMembers, anyLacp, mode, memNames, chName, chIfxNum, openIt };
     });
-    mountInto(body, s, p, 'channels', cols,
-      rows.map((cells) => ({ key: cells._key, cells: cells })));
+    const used = chans.filter((x) => x.members.length);
+    const free = chans.find((x) => !x.members.length);
+    if (p) setHeadActions(p, s.target && free ? headBtn('+ New port channel', () => free.openIt(),
+      'Make ' + free.chName + ' a port channel' + (maxPorts ? ', of up to ' + maxPorts + ' ports' : '')) : null);
+    const shape = used.length ? 'list' : 'none';
+    if (s._ktReconcile && p && p._pcShape !== shape) { s._ktStructural = true; return; }
+    if (p) p._pcShape = shape;
+    if (!used.length) {
+      if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No port channel is set up. A port channel joins two or more links to the same switch into one, for more speed and a spare if one link fails.'));
+      return;
+    }
+    const rows = used.map((x) => {
+      const chRow = ifRowOf(x.chIfxNum);
+      const adminUp = chRow ? !/down|disabled/i.test(String(dv(chRow.rlifPresentAdminStatus) || '')) : true;
+      const operUp = chRow ? /^up|^1$/i.test(String(dv(chRow.rlifPresentOperStatus) || '')) : false;
+      const active = x.bitMembers.filter((m) => x.members.includes(m)).length;
+      const swMode = Number.isFinite(x.chIfxNum) ? buildChannelDetail(s, h, x.chIfxNum, x.chName).sw.mode : '';
+      const status = !adminUp ? { pill: 'idle', v: 'Shut down' }
+        : (operUp ? { pill: active < x.members.length ? 'warn' : 'good', v: 'Up, ' + active + ' of ' + x.members.length + ' active' }
+          : { pill: 'crit', v: 'Down, 0 of ' + x.members.length + ' active' });
+      const acts = [actBtn('Open', () => x.openIt(), '', 'Members, mode and the channel\u2019s port settings')];
+      if (Number.isFinite(x.chIfxNum)) {
+        acts.push(actBtnConfirm(adminUp ? 'Shut down' : 'Turn on', (e) => {
+          runButtonAction(e.currentTarget, {
+            failLabel: adminUp ? 'Shut down' : 'Turn on',
+            run: () => apiPost('/api/port/admin', { target: s.target, ifIndex: x.chIfxNum, action: adminUp ? 'down' : 'up' }),
+            onApplied: () => markConfigDirty(s),
+            settle: () => refreshTables(s, ['interfaces', 'lagAgg', 'lagMembers', 'lagCreation', 'lagPortKey'])
+          });
+        }, adminUp ? 'danger' : '', (adminUp ? 'Shut down ' : 'Turn on ') + x.chName));
+      }
+      acts.push(actBtnConfirm('Clear', (e) => clearChannel(e.currentTarget, x.members), 'danger', 'Take every port out of ' + x.chName));
+      return {
+        key: 'ch:' + x.aggIdx,
+        cells: [{ click: { open: x.openIt }, v: x.chName },
+          { v: x.memNames, mono: true },
+          { v: (x.anyLacp ? 'LACP' : 'Static') + (swMode ? ', ' + swMode : '') },
+          status,
+          { cellNode: actGroup(acts), sig: (adminUp ? 'up' : 'down') + '|' + x.members.length }]
+      };
+    });
+    mountInto(body, s, p, 'channels', ['Channel', 'Members', 'Mode', 'Status', ''], rows);
     // The Membership editor: a tab in the channel's pop-out (A5).
     function editChannel(c, agg, currentMembers, host, popClose) {
       const aggIdx = String(c.index);

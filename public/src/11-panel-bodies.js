@@ -288,6 +288,9 @@
   /** The Ports panel's "Show" choice, in its header: the ports that need a look, or all. */
   function portsFilterControl(s, body) {
     const head = body.parentNode && body.parentNode.querySelector('.panel-head');
+    // The title says which ports are listed (design v3).
+    const title = head && head.querySelector('.panel-title');
+    if (title) title.textContent = s.portsShowAll ? 'All ports' : 'Ports that need a look, and active ports';
     if (!head || head.querySelector('.ports-filter')) return;
     const wrap = el('label', 'head-extra ports-filter');
     wrap.appendChild(el('span', null, 'Show'));
@@ -313,6 +316,14 @@
     if (key === 'portfeatures') { paintPortFeaturesPanel(s, body, p); return; }
     if (key === 'stpsettings') { paintStpSettingsPanel(s, body, p); return; }
     if (key === 'security') { paintSecurityPanel(s, body, p); return; }
+    if (key === 'everyport') { paintEveryPortPanel(s, body, p); return; }
+    if (key === 'mirror') { paintMirrorPanel(s, body, p); return; }
+    if (key === 'portchannels') {
+      if (!s._ktReconcile) clear(body);
+      if (!s.health) return;
+      buildPortChannels(s, body, s.health, p);
+      return;
+    }
     if (key === 'multicast') { paintMulticastPanel(s, body, p); return; }
     if (key === 'qos') { paintQosPanel(s, body, p); return; }
     const h = s.health;
@@ -654,55 +665,19 @@
             h.interfacesNotPresent + ' interface(s) reporting notPresent(6) are not shown.'));
         }
 
-        // Power budget first: it applies to the whole table below it.
-        if (h.poe.length && !s._ktReconcile) {
-          // A measured 0 W is valid; only treat a genuinely absent reading as
-          // unknown. Never print "null W".
-          const used = Number.isFinite(h.summary.poeUsedW) ? h.summary.poeUsedW : 0;
-          const budget = Number.isFinite(h.summary.poeBudgetW) ? h.summary.poeBudgetW : 0;
-          const pct = budget ? (used / budget) * 100 : 0;
-          const head = el('div', 'poe-head');
-          const big = el('div', 'poe-figure');
-          big.appendChild(el('span', 'poe-used' + (pct >= 90 ? ' crit' : (pct >= 75 ? ' warn' : '')),
-            used + ' W'));
-          big.appendChild(el('span', 'poe-of', ' drawn of ' + budget + ' W PoE budget'));
-          head.appendChild(big);
-          const meter = el('div', 'meter');
-          const bar = el('i', pct >= 90 ? 'crit' : (pct >= 75 ? 'warn' : ''));
-          bar.style.width = Math.max(0, Math.min(100, pct)) + '%';
-          meter.appendChild(bar);
-          head.appendChild(meter);
-          const on = h.poePorts.filter((r) => /deliveringPower/i.test(
-            (r.pethPsePortDetectionStatus && r.pethPsePortDetectionStatus.display) || '')).length;
-          head.appendChild(el('div', 'card-sub',
-            [pct.toFixed(0) + '% used', (budget - used) + ' W free', on + ' port(s) delivering']
-              .join('  \u00b7  ')));
-          body.appendChild(head);
-          if (h.poeIgnored && h.poeIgnored.length) {
-            const note = el('div', 'panel-note', h.poeIgnored.length + ' phantom PSE row(s) ignored');
-            note.title = h.poeIgnored.map((x) => 'PSE ' + x.index +
-              (x.budget != null ? ' (' + x.budget + 'W)' : '')).join(', ');
-            body.appendChild(note);
-          }
-        }
-
         const D = derivePorts(s, h);
-        const { poeByPort, hasPoe, portVlans, hasVlans, sviByVlan, ports, uplinks, modeByIf, hasModes, accessVlanByIf, nativeVlanByIf, l2l3ByIf, hasL2L3, ipByIf, dot1xByIf, hostModeByIf, methodByIf, hasDot1x, allVlans } = D;
+        const { poeByPort, uplinks, l2l3ByIf, hasL2L3 } = D;
+        // The ports on the switch's face; VLAN interfaces and loopbacks are
+        // under IP and routing.
+        const ports = facePorts(D).ports;
+        const lag = lagOfPorts(h);
+        const pf = (s._ports && s._ports.data && !s._ports.data.error) ? s._ports.data : null;
 
-        // Counters (errors, discards, packet breakdowns, octets) no longer live
-        // in the main table — they are fetched on demand into a per-port popout
-        // when a row is clicked. The table keeps only identity and state.
-        const headers = ['Port', 'Admin', 'Oper', 'Speed']
-          .concat(hasL2L3 ? ['L2/L3'] : [])
-          .concat(hasModes ? ['Mode'] : [])
-          .concat(hasDot1x ? ['802.1X'] : [])
-          .concat(hasPoe ? ['PoE'] : [])
-          .concat(hasVlans ? ['Untagged', 'Tagged'] : [])
-          .concat(['']);
+        // Design v3: Port, Link, Speed, VLAN, Power, Plugged in, and the
+        // port's actions. The PoE budget is on the Health card; counters open
+        // on demand when a port's name is clicked.
+        const headers = ['Port', 'Link', 'Speed', 'VLAN', 'Power', 'Plugged in', ''];
 
-
-        // A PoE-capable switch can have ports the interface table does not
-        // list; they still belong in the table rather than nowhere.
         // By default the table lists the ports that need a look and the ones
         // in use: up, shut down by an admin, or with a PoE fault. "All ports"
         // lists every one (the choice sits in the panel's header).
@@ -717,97 +692,69 @@
         // A port left out by the filter is still a port: its PoE row must not
         // turn up below as a PoE-only row.
         for (const r of ports) if (shownPorts.indexOf(r) < 0) poeByPort.delete(String(dv(r.rlifPresentName)));
-        const rows = shownPorts.map((r) => {
-          const name = dv(r.rlifPresentName);
-          const poe = poeByPort.get(String(name));
-          if (poe) poeByPort.delete(String(name));
-          const d1x = dot1xByIf.get(String(r.index));
-          const hm = hostModeByIf.get(String(r.index));
-          const detail = portDetail(D, r, poe);
-          const base = [
-            { click: detail, v: dv(r.rlifPresentName) },
-            { pill: true, v: dv(r.rlifPresentAdminStatus) },
-            { pill: true, v: dv(r.rlifPresentOperStatus) },
-            { v: dv(r.rlifPresentHighSpeed) }
-          ];
-          const withL2 = hasL2L3 ? base.concat([{ v: l2l3ByIf.get(String(r.index)) || '' }]) : base;
-          // A routed (L3) port has no switchport mode; say so rather than show
-          // the leftover vlanPortModeState value the switch still reports.
-          const modeText = l2l3ByIf.get(String(r.index)) === 'L3' ? 'routed' : (modeByIf.get(String(r.index)) || '');
-          const withMode = hasModes ? withL2.concat([{ v: modeText }]) : withL2;
-          // 802.1X cell: "control · status", e.g. "auto · authorized".
-          let d1xText = '';
-          if (d1x || hm) {
-            const parts = [];
-            if (d1x && d1x.control) parts.push(d1x.control);
-            if (d1x && d1x.status) parts.push(d1x.status);
-            d1xText = parts.join(' \u00b7 ') || (hm ? hm.mode : '');
+        // The power a port gives, in words: its draw when the port defaults
+        // reader has it, else whether it is giving power at all.
+        const powerCell = (poe, ifx) => {
+          if (!poe) return { v: '\u2014' };
+          const det = String(dv(poe.pethPsePortDetectionStatus) || '');
+          const admin = String(dv(poe.pethPsePortAdminEnable) || '');
+          if (/false|disabled|^2$/i.test(admin)) return { pill: 'idle', v: 'Off' };
+          if (POE_FAULT.test(det)) return { pill: 'crit', v: 'Fault' };
+          if (POE_ON.test(det)) {
+            const row = pf && (pf.poe || []).find((x) => x.port === Number(ifx));
+            return { pill: 'good', v: row && row.powerMw ? watts(row.powerMw) : 'On' };
           }
-          const withDot1x = hasDot1x ? withMode.concat([{ v: d1xText }]) : withMode;
-          const withPoe = hasPoe ? withDot1x.concat([
-            { pill: true, v: poe ? dv(poe.pethPsePortDetectionStatus) : '' }
-          ]) : withDot1x;
-          const vl = portVlans.get(String(r.index)) || { untagged: [], tagged: [] };
-          const routed = l2l3ByIf.get(String(r.index)) === 'L3';
-          const withVlans = hasVlans ? withPoe.concat(routed ? [
-            { v: ipByIf.get(String(r.index)) || '' },
-            { v: '' }
-          ] : [
-            { v: vl.untagged.join(', ') },
-            { v: rangeOf(vl.tagged) }
-          ]) : withPoe;
-          const adminUp = !/down|disabled/i.test(String(dv(r.rlifPresentAdminStatus) || ''));
+          return { v: '\u2014' };
+        };
+        const rowOf = (r) => {
+          const name = String(dv(r.rlifPresentName) || r.index);
+          const poe = poeByPort.get(name);
+          if (poe) poeByPort.delete(name);
+          const st = frontPortState(r, poe);
+          const detail = portDetail(D, r, poe);
+          const uplink = uplinks.get(name) || uplinks.get(String(r.index)) || null;
+          const x = { r, name, poe, st, detail, uplink };
+          const adminUp = st.cls !== 'shut';
           const poePort = poe ? dv(poe.portIndex, poe.index) : null;
-          const uplink = uplinks.get(String(name)) || uplinks.get(String(r.index)) || null;
-          const cells = withVlans.concat([{ actions: {
-            name: String(name || r.index),
-            ifIndex: r.index,
-            poePort: poePort,
-            adminUp: adminUp,
-            uplink: uplink,
-            l2l3: l2l3ByIf.get(String(r.index)) || '', hasL2L3Data: hasL2L3
-          // The action buttons depend on admin state (Shut/No-shut label), PoE
-          // capability and uplink flag; sig changes exactly when they do.
-          }, sig: [adminUp ? 'up' : 'down', poePort == null ? '' : poePort, uplink ? 'u' : ''].join('|') }]);
-          cells._key = 'if:' + r.index;
-          return cells;
-        });
+          return {
+            key: 'if:' + r.index,
+            order: st.fault ? 0 : 1,
+            cells: [
+              { click: detail, v: name },
+              { pill: st.up ? 'good' : (st.fault ? 'crit' : 'idle'), v: st.cls === 'shut' ? 'Shut' : (st.up ? 'Up' : 'Down') },
+              { v: st.up ? speedWords(r.rlifPresentHighSpeed) : '\u2014', mono: true },
+              { v: vlanWords(x) },
+              poe ? powerCell(poe, r.index) : { v: '\u2014' },
+              { v: pluggedWords(x), tag: lag.get(String(r.index)) ? 'In ' + lag.get(String(r.index)) : undefined },
+              { actions: {
+                name, ifIndex: r.index, poePort, adminUp, uplink, fault: !!st.fault, detail,
+                l2l3: l2l3ByIf.get(String(r.index)) || '', hasL2L3Data: hasL2L3
+              // The action buttons depend on admin state, PoE capability, a
+              // fault and the uplink flag; sig changes exactly when they do.
+              }, sig: [adminUp ? 'up' : 'down', poePort == null ? '' : poePort, uplink ? 'u' : '', st.fault ? 'f' : ''].join('|') }]
+          };
+        };
+        // Faults first, then the ports in their order on the switch.
+        const rows = shownPorts.map(rowOf).map((x, i) => Object.assign(x, { i }))
+          .sort((a, b) => a.order - b.order || a.i - b.i);
+        // A PoE-capable switch can have ports the interface table does not
+        // list; they still belong in the table rather than nowhere.
         for (const poe of poeByPort.values()) {
+          const det = String(dv(poe.pethPsePortDetectionStatus) || '');
           const detail = {
             name: String(dv(poe.port)), ifIndex: null, fields: {},
-            poe: {
-              Status: dv(poe.pethPsePortDetectionStatus),
-              Class: dv(poe.pethPsePortPowerClassifications),
-              'Denied count': dv(poe.pethPsePortPowerDeniedCounter)
-            }
+            poe: { Status: det, Class: dv(poe.pethPsePortPowerClassifications), 'Denied count': dv(poe.pethPsePortPowerDeniedCounter) }
           };
-          const row = [{ click: detail, v: dv(poe.port) }, { v: '' }, { v: '' }, { v: '' }]
-            .concat(hasL2L3 ? [{ v: '' }] : [])
-            .concat(hasModes ? [{ v: '' }] : [])
-            .concat(hasPoe ? [{ pill: true, v: dv(poe.pethPsePortDetectionStatus) }] : []);
-          const peCells = (hasVlans ? row.concat([{ v: '' }, { v: '' }]) : row).concat([{ actions: {
-            name: String(dv(poe.port)), ifIndex: null,
-            poePort: dv(poe.portIndex, poe.index), adminUp: true, uplink: null,
-            l2l3: '', hasL2L3Data: hasL2L3
-          }, sig: 'poe:' + dv(poe.portIndex, poe.index) }]);
-          peCells._key = 'poe:' + String(dv(poe.port));
-          rows.push(peCells);
+          rows.push({ key: 'poe:' + String(dv(poe.port)), cells: [{ click: detail, v: dv(poe.port) }, { v: '\u2014' }, { v: '\u2014' }, { v: '\u2014' },
+            powerCell(poe, null), { v: POE_FAULT.test(det) ? 'PoE fault: the switch cut power' : '\u2014' },
+            { actions: { name: String(dv(poe.port)), ifIndex: null, poePort: dv(poe.portIndex, poe.index), adminUp: true, uplink: null, l2l3: '', hasL2L3Data: hasL2L3 },
+              sig: 'poe:' + dv(poe.portIndex, poe.index) }] });
         }
 
         // Keyed table: reconciles in place on refresh so a single row's change
-        // (e.g. a port channel shut) patches only that cell - no teardown, no
-        // reflow, no scroll jump.
-        mountInto(body, s, p, 'ports', headers,
-          rows.map((cells) => ({ key: cells._key || ('row:' + rows.indexOf(cells)), cells: cells })));
+        // patches only that cell - no teardown, no reflow, no scroll jump.
+        mountInto(body, s, p, 'ports', headers, rows.map((x) => ({ key: x.key, cells: x.cells })), { cls: 'ports-table' });
 
-        // Port channels (LAGs): all available aggregators, their members and
-        // mode, with create/edit/clear.
-        buildPortChannels(s, body, h, (title, note) => {
-          if (s._ktReconcile) return;   // titles already present on reconcile
-          const stt = el('div', 'section-title', title);
-          if (note) stt.appendChild(el('span', 'st-note', note));
-          body.appendChild(stt);
-        }, p);
 
         return;
       }
