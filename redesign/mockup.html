@@ -218,6 +218,17 @@ input[type=text],select{border:1px solid var(--rule);background:var(--sheet);bor
 .plate .name .ibtn{border-color:transparent;background:none}
 .plate .name .ibtn:hover{border-color:var(--rule);background:var(--sheet)}
 .rail button.sub{padding-left:26px;font-size:13px}
+.rail button.open{color:var(--ink);font-weight:600}
+.strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));background:var(--sheet);border:1px solid var(--rule);border-radius:var(--r-m);overflow:hidden;margin-top:16px}
+.strip>div{padding:12px 16px;border-right:1px solid var(--rule);min-width:0}
+.strip>div:last-child{border-right:0}
+.strip span{display:block;font-size:12px;color:var(--ink-3)}
+.strip b{display:block;font-weight:600;margin-top:2px;overflow-wrap:anywhere}
+.strip small{display:block;color:var(--ink-2);font-size:12px;margin-top:2px}
+.strip .ctl{display:flex;align-items:center;gap:8px;margin-top:4px}
+.lock{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--ink-3)}
+.rowacts{display:flex;gap:6px;justify-content:flex-end}
+td.right{text-align:right}
 
 /* palette */
 .palette{position:fixed;inset:0;background:color-mix(in srgb,var(--ink) 30%,transparent);display:none;align-items:flex-start;justify-content:center;padding:12vh 16px 16px;z-index:30}
@@ -258,6 +269,8 @@ input[type=text],select{border:1px solid var(--rule);background:var(--sheet);bor
   .find .lbl,.find kbd{display:none}
   .bar{flex-wrap:wrap}
   .gx-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .strip>div{border-right:0;border-bottom:1px solid var(--rule)}
+  .strip>div:last-child{border-bottom:0}
 }
 </style>
 
@@ -316,7 +329,10 @@ const SECTIONS = [
     { key: 'stp', title: 'Spanning tree' },
     { key: 'vlans', title: 'VLANs' },
     { key: 'voice', title: 'Voice VLAN', sub: true },
-    { key: 'ip', title: 'IP and routing' },
+    { key: 'ipv4', title: 'IP and routing', kids: ['ipv4', 'ipv6', 'dns'] },
+    { key: 'ipv4', title: 'IPv4', sub: true },
+    { key: 'ipv6', title: 'IPv6', sub: true },
+    { key: 'dns', title: 'DNS', sub: true },
     { key: 'security', title: 'Security' },
     { key: 'qos', title: 'QoS' },
   ]},
@@ -368,7 +384,7 @@ function paintRail() {
   }
   for (const g of SECTIONS) {
     rail.append(h('div', {}, h('h2', {}, g.group), h('nav', {}, ...g.items.map(it =>
-      h('button', { class: it.sub ? 'sub' : null, 'aria-current': String(state.section === it.key), onclick: () => go(it.key) }, it.title, it.count ? h('span', { class: 'count ' + (it.sev || '') }, it.count) : null)))));
+      h('button', { class: it.sub ? 'sub' : (it.kids && it.kids.includes(state.section) ? 'open' : null), 'aria-current': String(!it.kids && state.section === it.key), onclick: () => go(it.key) }, it.title, it.count ? h('span', { class: 'count ' + (it.sev || '') }, it.count) : null)))));
   }
   rail.append(h('div', {}, h('nav', {}, h('button', { onclick: () => go('map') }, 'Where everything lives'))));
 }
@@ -524,12 +540,67 @@ VIEWS.security = () => h('div', {}, head('Security', 'Who may connect and what t
     card('DHCP snooping and ARP inspection', { id: 'dhcp', size: 'half' }, field('DHCP snooping', seg(['On', 'Off'], 'Off')), field('ARP inspection', seg(['On', 'Off'], 'Off')), field('IP source guard', seg(['On', 'Off'], 'Off'))),
     card('Access lists', { id: 'acl', size: 'half', acts: [btn('+ New list', 'small')] }, table(['List', 'Type', 'Rules', 'Bound to'], [['Guest-block', 'IPv4', '4', 'VLAN 998']], () => openSimple('Guest-block', 'Access list', ['Rules', 'Where it applies'])))));
 
-VIEWS.ip = () => h('div', {}, head('IP and routing', 'The switch\'s own addresses, routes and name servers.', [['v4', 'IPv4'], ['v6', 'IPv6'], ['routes', 'Routes'], ['dns', 'DNS']]),
-  h('div', { class: 'grid' },
-    card('IPv4', { id: 'v4', size: 'half', acts: [btn('+ Address', 'small')] }, table(['Interface', 'Address', 'Source'], [['VLAN 1', h('span', { class: 'code' }, '10.0.0.253/24'), 'Static']])),
-    card('IPv6', { id: 'v6', size: 'half', acts: [btn('+ Address', 'small')] }, table(['Interface', 'Address', 'Source'], [['VLAN 1', h('span', { class: 'code' }, 'fe80::1:253/64'), 'Link-local']])),
-    card('Routes', { id: 'routes', size: 'half', acts: [btn('+ Static route', 'small')] }, table(['Destination', 'Next hop', 'Kind'], [[h('span', { class: 'code' }, '0.0.0.0/0'), h('span', { class: 'code' }, '10.0.0.1'), 'Static']])),
-    card('DNS', { id: 'dns', size: 'half', acts: [btn('+ Name server', 'small'), btn('+ Domain', 'small'), btn('+ Host', 'small')] }, field('DNS client', seg(['On', 'Off'], 'On')), field('Name servers', h('span', { class: 'code' }, '10.0.0.1')))));
+/* IP and routing: three pages under one heading in the nav. Each opens with a strip of the facts that
+   matter most (how this app reaches the switch), then one full-width table per job, each with its own add. */
+const code = (t) => h('span', { class: 'code' }, t);
+const lock = () => h('span', { class: 'lock', title: 'This address carries this app\'s connection to the switch. Changing it could cut this PC off, so it is locked.' }, html('<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="5" width="8" height="6" rx="1" fill="none" stroke="currentColor"/><path d="M4 5V3.5a2 2 0 014 0V5" fill="none" stroke="currentColor"/></svg>'), 'Carries this connection');
+const acts = (...b) => h('div', { class: 'rowacts' }, ...b);
+const strip = (...cells) => h('div', { class: 'strip' }, ...cells.map(([k, v, small, ctl]) => h('div', {}, h('span', {}, k), v ? h('b', {}, v) : null, ctl ? h('div', { class: 'ctl' }, ctl) : null, small ? h('small', {}, small) : null)));
+
+VIEWS.ipv4 = () => {
+  const d = h('div');
+  d.append(head('IPv4', 'The switch\'s own IPv4 addresses and the routes it uses.', [['v4addr', 'Addresses'], ['v4routes', 'Routes']]));
+  d.append(strip(
+    ['This app connects to', '10.0.0.253 on VLAN 1', 'Set by hand'],
+    ['Default gateway', '10.0.0.1', 'Static route, reached on VLAN 1'],
+    ['IP routing', null, 'Passes traffic between VLANs and routed ports', seg(['On', 'Off'], 'Off')]));
+  const g = h('div', { class: 'grid' });
+  g.append(card('Addresses', { id: 'v4addr', lead: 'One row per VLAN or routed port that has an address.', acts: [btn('+ Add address', 'small primary', () => ipForm('Add IPv4 address', [['Interface', sel(['VLAN 10 Phones', 'VLAN 998 Mgmt', 'gi1/0/20 (routed)'], 'VLAN 10 Phones')], ['Get the address', seg(['Set by hand', 'From DHCP'], 'Set by hand')], ['Address', inp('10.0.10.2')], ['Prefix length', inp('24', '60px')]]))] },
+    table(['Interface', 'Address', 'Mask', 'Source', ''], [
+      ['VLAN 1 default', code('10.0.0.253/24'), code('255.255.255.0'), 'Set by hand', acts(lock())],
+      ['VLAN 998 Mgmt', code('—'), '', 'DHCP, no lease yet', acts(btn('Edit', 'small'), armed(btn('Turn off DHCP', 'small danger'), 'Tap again', 'Turned off'))]])));
+  const routes = h('div');
+  const show = (which) => { routes.innerHTML = ''; routes.append(which === 'Added by hand'
+    ? table(['Destination', 'Next hop', 'Metric', ''], [[code('0.0.0.0/0'), code('10.0.0.1'), '1', acts(btn('Edit', 'small'), armed(btn('Delete', 'small danger'), 'Tap again: this is the default route', 'Deleted'))]])
+    : table(['Destination', 'Next hop', 'Interface', 'Learned from', 'Metric'], [[code('0.0.0.0/0'), code('10.0.0.1'), 'VLAN 1', 'Set by hand', '1'], [code('10.0.0.0/24'), 'Direct', 'VLAN 1', 'Connected', '0']])); };
+  const view = h('div', { class: 'seg' }, ['In use', 'Added by hand'].map((t, i) => h('button', { 'aria-pressed': String(i === 0), onclick: (e) => { view.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b === e.target))); show(t); } }, t)));
+  show('In use');
+  g.append(card('Routes', { id: 'v4routes', lead: 'In use lists every route the switch follows now, from any source. Added by hand lists the static routes you can change.', acts: [view, btn('+ Add static route', 'small', () => ipForm('Add static route', [['Destination', inp('192.168.50.0')], ['Prefix length', inp('24', '60px')], ['Next hop', inp('10.0.0.1')], ['Metric', inp('1', '60px')]]))] }, routes));
+  d.append(g); return d;
+};
+
+VIEWS.ipv6 = () => {
+  const d = h('div');
+  d.append(head('IPv6', 'Where the switch answers on IPv6, its addresses, and its IPv6 routes.', [['v6if', 'Interfaces and addresses'], ['v6routes', 'Routes']]));
+  d.append(strip(
+    ['IPv6 on', '1 of 3 interfaces', 'VLAN 1'],
+    ['Link-local on VLAN 1', 'fe80::2a6f:7fff:fe11:253', 'Made by the switch'],
+    ['IPv6 routing', null, 'Passes IPv6 between interfaces', seg(['On', 'Off'], 'Off')]));
+  const g = h('div', { class: 'grid' });
+  g.append(card('Interfaces and addresses', { id: 'v6if', lead: 'Turn IPv6 on for an interface, then add its global addresses. The switch makes the link-local address itself.' },
+    table(['Interface', 'IPv6', 'Addresses', ''], [
+      ['VLAN 1 default', pill('On', 'ok'), h('div', {}, code('fe80::2a6f:7fff:fe11:253'), h('div', { style: 'color:var(--ink-3);font-size:12px' }, 'Link-local'), code('2001:db8:10::253/64'), h('div', { style: 'color:var(--ink-3);font-size:12px' }, 'Global, set by hand')), acts(btn('+ Address', 'small', () => ipForm('Add IPv6 address on VLAN 1', [['Address', inp('2001:db8:10::254')], ['Prefix length', inp('64', '60px')], ['Use EUI-64', seg(['Yes', 'No'], 'No')]])), armed(btn('Turn off', 'small danger'), 'Tap again: may cut this connection', 'Turned off'))],
+      ['VLAN 10 Phones', pill('Off'), h('span', { style: 'color:var(--ink-3)' }, 'None'), acts(btn('Turn on IPv6', 'small'))],
+      ['VLAN 998 Mgmt', pill('Off'), h('span', { style: 'color:var(--ink-3)' }, 'None'), acts(btn('Turn on IPv6', 'small'))]])));
+  g.append(card('Routes', { id: 'v6routes', lead: 'Routes added by hand. A route is used once its next hop answers.', acts: [btn('+ Add static route', 'small', () => ipForm('Add IPv6 static route', [['Destination', inp('::')], ['Prefix length', inp('0', '60px')], ['Next hop', inp('fe80::1')], ['Interface', sel(['VLAN 1', 'VLAN 10'], 'VLAN 1')]]))] },
+    table(['Destination', 'Next hop', 'Interface', 'State', ''], [[code('::/0'), code('fe80::1'), 'VLAN 1', pill('In use', 'ok'), acts(btn('Edit', 'small'), armed(btn('Delete', 'small danger'), 'Tap again to delete', 'Deleted'))]])));
+  d.append(g); return d;
+};
+
+VIEWS.dns = () => {
+  const d = h('div');
+  d.append(head('DNS', 'How the switch looks up names, for example in ping or for a time server given by name.', [['dnssrv', 'Name servers'], ['dnsdom', 'Search domains'], ['dnshost', 'Host names']]));
+  d.append(strip(['DNS client', null, 'Lets the switch look up names', seg(['On', 'Off'], 'On')], ['Asks first', '10.0.0.1', 'IPv4 name server'], ['Search domain', 'office.example.org', 'Added to short names']));
+  const g = h('div', { class: 'grid' });
+  g.append(card('Name servers', { id: 'dnssrv', lead: 'IPv4 and IPv6 servers in one list, asked in this order.', acts: [btn('+ Add name server', 'small primary', () => ipForm('Add name server', [['Address', inp('1.1.1.1')], ['Asked', sel(['After the others', 'First'], 'After the others')]]))] },
+    table(['Order', 'Server', 'Family', ''], [['1', code('10.0.0.1'), 'IPv4', acts(armed(btn('Remove', 'small danger'), 'Tap again', 'Removed'))], ['2', code('2001:db8:10::1'), 'IPv6', acts(armed(btn('Remove', 'small danger'), 'Tap again', 'Removed'))]])));
+  g.append(card('Search domains', { id: 'dnsdom', size: 'half', acts: [btn('+ Add domain', 'small', () => ipForm('Add search domain', [['Domain', inp('office.example.org')]]))] },
+    table(['Domain', ''], [['office.example.org', acts(armed(btn('Remove', 'small danger'), 'Tap again', 'Removed'))]])));
+  g.append(card('Host names', { id: 'dnshost', size: 'half', lead: 'Names the switch knows without asking a server.', acts: [btn('+ Add host name', 'small', () => ipForm('Add host name', [['Name', inp('nas')], ['Address', inp('10.0.0.40')]]))] },
+    table(['Name', 'Address', ''], [['nas', code('10.0.0.40'), acts(armed(btn('Remove', 'small danger'), 'Tap again', 'Removed'))]])));
+  d.append(g); return d;
+};
+function ipForm(title, fields) { openSheet(title, 'Core-Office', [{ label: title, fill: () => h('div', {}, ...fields.map(([l, c]) => field(l, c))) }], [btn('Add', 'primary', closeSheet), btn('Cancel', '', closeSheet)]); }
 
 VIEWS.qos = () => h('div', {}, head('QoS', 'How the switch queues traffic. A port\'s trust and default priority are on that port.'),
   h('div', { class: 'grid' }, card('Mode', { size: 'half' }, field('QoS', seg(['Off', 'Basic', 'Advanced'], 'Basic')), field('Trust', sel(['CoS', 'DSCP', 'CoS and DSCP'], 'DSCP'))),
@@ -619,7 +690,9 @@ VIEWS.map = () => {
     ['Voice VLAN', 'Its own section, listed under VLANs.'],
     ['Spanning tree status and settings', 'One Spanning tree section, Right now and Settings.'],
     ["Who's logged in, 802.1X, RADIUS / TACACS+, DHCP snooping, ARP inspection, ACLs", 'Security.'],
-    ['IPv4, IPv6, routes, DNS', 'IP and routing.'],
+    ['IPv4 addresses, IP routing, routes in use, static routes', 'IP and routing, IPv4.'],
+    ['IPv6 interfaces, addresses, static routes', 'IP and routing, IPv6.'],
+    ['DNS client, servers (IPv4 and IPv6), search domains, host names', 'IP and routing, DNS.'],
     ['QoS', 'QoS.'],
     ['Time, users, access, SNMP configuration', 'System.'],
     ['Firmware, files on flash', 'Firmware and files.'],
@@ -793,7 +866,7 @@ $('#theme').onclick = () => { const r = document.documentElement; const dark = r
 /* ---------- find ---------- */
 const INDEX = [];
 SECTIONS.forEach(g => g.items.forEach(it => INDEX.push({ t: it.title, where: g.group, run: () => go(it.key) })));
-[['Port mirroring','Diagnostics','diag'],['Packet capture','Diagnostics','diag'],['SNTP and time zone','System','system'],['SNMP communities and v3 users','System','system'],['Users and passwords','System','system'],['RADIUS and TACACS+ servers','Security','security'],['Access lists','Security','security'],['DHCP snooping','Security','security'],['Port channels','Ports','ports'],['Jumbo frames','Ports','ports'],['Errdisable recovery','Ports','ports'],['Multicast snooping','VLANs','vlans'],['Static routes','IP and routing','ip'],['DNS servers','IP and routing','ip'],['Bridge priority','Spanning tree','stp'],['Syslog destinations','Events and logs','activity'],['Download running config','Saved configuration','config'],['show tech-support','Saved configuration','config'],['Poll interval','Connection','connection'],['Forget this switch','Connection','connection'],['All switches map','App','topo'],['MIB Explorer','App','mib'],['Where everything lives','App','map']].forEach(([t, w, k]) => INDEX.push({ t, where: w, run: () => go(k) }));
+[['Port mirroring','Diagnostics','diag'],['Packet capture','Diagnostics','diag'],['SNTP and time zone','System','system'],['SNMP communities and v3 users','System','system'],['Users and passwords','System','system'],['RADIUS and TACACS+ servers','Security','security'],['Access lists','Security','security'],['DHCP snooping','Security','security'],['Port channels','Ports','ports'],['Jumbo frames','Ports','ports'],['Errdisable recovery','Ports','ports'],['Multicast snooping','VLANs','vlans'],['IPv4 static routes','IP and routing, IPv4','ipv4'],['IPv6 static routes','IP and routing, IPv6','ipv6'],['IPv4 addresses','IP and routing, IPv4','ipv4'],['IP routing','IP and routing, IPv4','ipv4'],['DNS servers','IP and routing, DNS','dns'],['Search domains','IP and routing, DNS','dns'],['Host names','IP and routing, DNS','dns'],['Bridge priority','Spanning tree','stp'],['Syslog destinations','Events and logs','activity'],['Download running config','Saved configuration','config'],['show tech-support','Saved configuration','config'],['Poll interval','Connection','connection'],['Forget this switch','Connection','connection'],['All switches map','App','topo'],['MIB Explorer','App','mib'],['Where everything lives','App','map']].forEach(([t, w, k]) => INDEX.push({ t, where: w, run: () => go(k) }));
 ports.forEach(p => INDEX.push({ t: p.id, where: 'Port' + (p.faces ? ', ' + p.faces : ''), run: () => { go('ports'); openPort(p); } }));
 let palSel = 0, palHits = [];
 function openPal() { $('#palette').classList.add('open'); $('#pq').value = ''; paintPal(); $('#pq').focus(); }
