@@ -247,8 +247,8 @@ note it here), never as inline styles on a one-off node.
   plate, for a state that affects everything below it. They are painted by
   `paintShell(s)` only. The unsaved bar hides on the Configuration page, which
   is where it leads.
-- **Page head** (`.sec-head`, `buildPageHead`): the page's title and one
-  sentence (`PAGES`), its jump links when it has more than two cards, and its
+- **Page head** (`.sec-head`, `buildPageHead`): the page's title (`PAGES`)
+  and no description under it, its jump links when it has more than two cards, and its
   fact strip (`.strip`, `pageStrip`): three or four facts, a warning one tinted.
   Only a page that watches something has a strip (What is plugged in,
   Spanning tree, Who is signed in, Versions, Files on flash), and only with

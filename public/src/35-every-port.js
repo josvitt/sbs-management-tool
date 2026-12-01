@@ -9,18 +9,12 @@
   // The views. `readers` are the settings readers (SERVER_PANELS) a view
   // needs; Status and VLANs come from the collection itself.
   const EP_VIEWS = [
-    { key: 'status', label: 'Status', change: 'Turn on or off', readers: [],
-      desc: 'Whether each port is up, how fast it runs and what is plugged in.' },
-    { key: 'vlans', label: 'VLANs', change: 'Change VLANs', readers: [],
-      desc: 'An access port carries one VLAN, untagged. A trunk carries several, tagged, toward another switch or a router.' },
-    { key: 'poe', label: 'PoE', change: 'Change PoE', readers: ['portfeatures'],
-      desc: 'Power over the cable for phones, cameras and access points. A port with a fault drew more than it may, so the switch cut it.' },
-    { key: 'security', label: 'Security', change: 'Change security', readers: ['portfeatures', 'security'],
-      desc: '802.1X asks a device to sign in. A locked port drops devices it has not learned. Trusted ports may answer DHCP and ARP.' },
-    { key: 'stp', label: 'Spanning tree', change: 'Change spanning tree', readers: ['stpsettings'],
-      desc: 'PortFast lets a port to a computer or phone start at once. BPDU guard shuts that port if someone plugs in a switch. Leave both off on links to other switches.' },
-    { key: 'qos', label: 'QoS', change: 'Change QoS', readers: ['qos'],
-      desc: 'Trust lets a port use the priority marked in each frame. A rate limit drops what comes in above it.' }
+    { key: 'status', label: 'Status', change: 'Turn on or off', readers: [] },
+    { key: 'vlans', label: 'VLANs', change: 'Change VLANs', readers: [] },
+    { key: 'poe', label: 'PoE', change: 'Change PoE', readers: ['portfeatures'] },
+    { key: 'security', label: 'Security', change: 'Change security', readers: ['portfeatures', 'security'] },
+    { key: 'stp', label: 'Spanning tree', change: 'Change spanning tree', readers: ['stpsettings'] },
+    { key: 'qos', label: 'QoS', change: 'Change QoS', readers: ['qos'] }
   ];
   const epView = (s) => EP_VIEWS.find((v) => v.key === s.epView) || EP_VIEWS[0];
 
@@ -247,7 +241,6 @@
         chips.appendChild(c);
       }
       body.appendChild(chips);
-      body.appendChild(el('div', 'card-sub ep-desc', view.desc));
 
       // The picked ports and what can be done to them.
       p._epBar = el('div', 'ep-bar');
