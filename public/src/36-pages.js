@@ -81,6 +81,12 @@
 
   // ---------- the section list ----------
 
+  // What the section list shows besides the page names: the state count on
+  // Health and "Unsaved" on Configuration (paintShell compares it).
+  function railSig(s) {
+    return stateWords(s).text + '|' + (!!s.health && switchSaysUnsaved(s));
+  }
+
   /** Draw the section list for the open page: groups, entries, and the open entry's pages. */
   function paintRail(s) {
     const rail = s.rail;
@@ -88,6 +94,7 @@
     const page = pageKey(s);
     const keep = rail.scrollTop;
     clear(rail);
+    s._railSig = railSig(s);
     const st = stateWords(s);
     const unsaved = !!s.health && switchSaysUnsaved(s);
     const item = (key, title, cls, count) => {

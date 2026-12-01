@@ -5,10 +5,11 @@
  *
  * recordingSession(real) wraps a net-snmp session so every varbind the switch
  * answers with is kept (`store`), with a count of each kind of request.
- * fakeSession(recording) is a net-snmp session that answers GET, GETNEXT and
- * GETBULK from such a recording, in the order a real agent would, and
- * refuses every SET. With snmp-core's setSessionFactory, the app's own
- * collection runs against it unchanged (test/live-agent.test.js).
+ * recordedAgent(recording) serves such a recording as a switch: its
+ * session() answers GET, GETNEXT and GETBULK in the order a real agent
+ * would, and refuses every SET unless the agent is made writable. With
+ * snmp-core's setSessionFactory, the app's own collection runs against it
+ * unchanged (test/live-agent.test.js).
  *
  * In the recording file a Buffer is { "$buf": "<hex>" } and a 64-bit counter
  * is { "$bigint": "<n>" }, as in the other live fixtures.
@@ -49,49 +50,125 @@ function serialise(rec) {
   return Array.from(rec.store.values()).sort((a, b) => oidCompare(a[0], b[0]));
 }
 
-function fakeSession(varbinds, counter) {
-  const store = new Map();
-  for (const [oid, type, value] of varbinds) store.set(oid, { oid, type, value: dec(value) });
-  const sorted = Array.from(store.keys()).sort(oidCompare);
-  const count = (m) => { if (counter) counter[m] = (counter[m] || 0) + 1; };
-  const after = (oid) => {
-    // first recorded OID greater than oid (binary search)
+/**
+ * A recorded switch as an agent: one store of varbinds that every session
+ * made from it shares. session(counter) is a net-snmp session over it.
+ *
+ * Read-only by default: every SET is refused, as a recording is. With
+ * { writable: true } a SET is carried out on the store the way an agent
+ * would, so what the app writes it reads back (the browser tests,
+ * test/e2e): a RowStatus of createAndGo or createAndWait stores the row as
+ * active or notInService, destroy removes every column of that row, and an
+ * object the MIB says is read-only is refused with NotWritable. Two hooks
+ * stand in for what the switch decides itself: refuse(varbinds, agent)
+ * returns an error to refuse a SET with (null to carry it out), and
+ * afterSet(varbinds, agent) runs after each SET that was carried out (a
+ * configuration save setting the saved flag). reset() puts the recording
+ * back.
+ */
+function recordedAgent(varbinds, opts) {
+  const o = opts || {};
+  let store, sorted;
+  const sets = [];
+  const pos = (oid) => {
+    // index of the first OID greater than oid (binary search)
     let lo = 0, hi = sorted.length;
     while (lo < hi) { const mid = (lo + hi) >> 1; if (oidCompare(sorted[mid], oid) <= 0) lo = mid + 1; else hi = mid; }
-    return lo < sorted.length ? store.get(sorted[lo]) : { oid, type: snmp.ObjectType.EndOfMibView, value: null };
+    return lo;
   };
-  const listeners = {};
-  const session = {
-    on(ev, fn) { listeners[ev] = fn; return session; },
-    close() {},
-    get(oids, cb) {
-      count('get');
-      setImmediate(() => cb(null, oids.map((oid) => store.get(oid) || { oid, type: snmp.ObjectType.NoSuchInstance, value: null })));
-    },
-    getNext(oids, cb) {
-      count('getNext');
-      setImmediate(() => cb(null, oids.map((oid) => after(oid))));
-    },
-    getBulk(oids, nonRepeaters, maxRepetitions, cb) {
-      count('getBulk');
-      const out = [];
-      for (let i = 0; i < nonRepeaters && i < oids.length; i++) out.push(after(oids[i]));
-      for (let i = nonRepeaters; i < oids.length; i++) {
-        const col = [];
-        let cur = oids[i];
-        for (let r = 0; r < maxRepetitions; r++) {
-          const vb = after(cur);
-          col.push(vb);
-          if (vb.type === snmp.ObjectType.EndOfMibView) break;
-          cur = vb.oid;
-        }
-        out.push(col);
+  const put = (oid, type, value) => {
+    if (!store.has(oid)) sorted.splice(pos(oid), 0, oid);
+    store.set(oid, { oid, type, value });
+  };
+  const remove = (oid) => {
+    if (!store.delete(oid)) return;
+    const i = pos(oid) - 1;
+    if (sorted[i] === oid) sorted.splice(i, 1);
+  };
+  const reset = () => {
+    store = new Map();
+    for (const [oid, type, value] of varbinds) store.set(oid, { oid, type, value: dec(value) });
+    sorted = Array.from(store.keys()).sort(oidCompare);
+    sets.length = 0;
+  };
+  reset();
+  const after = (oid) => {
+    const i = pos(oid);
+    return i < sorted.length ? store.get(sorted[i]) : { oid, type: snmp.ObjectType.EndOfMibView, value: null };
+  };
+
+  // One SET on the store; throws as the switch's error status would.
+  const write = (vbs) => {
+    const mib = require('../../mibdb');
+    const plan = vbs.map((vb) => ({ vb, at: mib.entryForOid(vb.oid) }));
+    const ro = plan.find((x) => x.at && x.at.entry.access && !/w|c/.test(x.at.entry.access));
+    if (ro) throw new Error('NotWritable: ' + ro.vb.oid);
+    for (const { vb, at } of plan) {
+      const isRowStatus = at && at.entry.syntax === 'RowStatus';
+      if (isRowStatus && vb.value === 6) {
+        const entry = at.entry.oid.replace(/\.\d+$/, '');
+        const tail = '.' + at.index;
+        for (const oid of sorted.filter((x) => x.startsWith(entry + '.') && x.endsWith(tail) &&
+          x.slice(entry.length + 1, x.length - tail.length).indexOf('.') < 0)) remove(oid);
+      } else if (isRowStatus && (vb.value === 4 || vb.value === 5)) {
+        put(vb.oid, vb.type, vb.value === 4 ? 1 : 2);
+      } else {
+        put(vb.oid, vb.type, vb.value);
       }
-      setImmediate(() => cb(null, out));
-    },
-    set(vbs, cb) { setImmediate(() => cb(new Error('The recorded switch is read-only.'))); }
+    }
   };
-  return session;
+
+  const agent = {
+    sets,
+    reset,
+    get: (oid) => store.get(oid),
+    put,
+    session(counter) {
+      const count = (m) => { if (counter) counter[m] = (counter[m] || 0) + 1; };
+      const listeners = {};
+      const session = {
+        on(ev, fn) { listeners[ev] = fn; return session; },
+        close() {},
+        get(oids, cb) {
+          count('get');
+          setImmediate(() => cb(null, oids.map((oid) => store.get(oid) || { oid, type: snmp.ObjectType.NoSuchInstance, value: null })));
+        },
+        getNext(oids, cb) {
+          count('getNext');
+          setImmediate(() => cb(null, oids.map((oid) => after(oid))));
+        },
+        getBulk(oids, nonRepeaters, maxRepetitions, cb) {
+          count('getBulk');
+          const out = [];
+          for (let i = 0; i < nonRepeaters && i < oids.length; i++) out.push(after(oids[i]));
+          for (let i = nonRepeaters; i < oids.length; i++) {
+            const col = [];
+            let cur = oids[i];
+            for (let r = 0; r < maxRepetitions; r++) {
+              const vb = after(cur);
+              col.push(vb);
+              if (vb.type === snmp.ObjectType.EndOfMibView) break;
+              cur = vb.oid;
+            }
+            out.push(col);
+          }
+          setImmediate(() => cb(null, out));
+        },
+        set(vbs, cb) {
+          count('set');
+          if (!o.writable) return setImmediate(() => cb(new Error('The recorded switch is read-only.')));
+          sets.push(vbs.map((vb) => ({ oid: vb.oid, type: vb.type, value: vb.value })));
+          const refused = o.refuse && o.refuse(vbs, agent);
+          if (refused) return setImmediate(() => cb(new Error(refused)));
+          try { write(vbs); } catch (e) { return setImmediate(() => cb(e)); }
+          if (o.afterSet) o.afterSet(vbs, agent);
+          setImmediate(() => cb(null, vbs));
+        }
+      };
+      return session;
+    }
+  };
+  return agent;
 }
 
-module.exports = { recordingSession, serialise, fakeSession, enc, dec };
+module.exports = { recordingSession, serialise, recordedAgent, enc, dec };

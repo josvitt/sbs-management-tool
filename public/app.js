@@ -16167,6 +16167,10 @@
     paintSwitchHeader(s);
     paintUnsavedBar(s);
     paintStaleBar(s);
+    // The section list says the same two things (the state count on Health,
+    // "Unsaved" on Configuration). Rebuilt only when they change, not on
+    // every reading, so an item in it keeps keyboard focus.
+    if (s._railSig !== railSig(s)) paintRail(s);
   }
 
   function initShell(s) {
@@ -17295,6 +17299,12 @@
 
   // ---------- the section list ----------
 
+  // What the section list shows besides the page names: the state count on
+  // Health and "Unsaved" on Configuration (paintShell compares it).
+  function railSig(s) {
+    return stateWords(s).text + '|' + (!!s.health && switchSaysUnsaved(s));
+  }
+
   /** Draw the section list for the open page: groups, entries, and the open entry's pages. */
   function paintRail(s) {
     const rail = s.rail;
@@ -17302,6 +17312,7 @@
     const page = pageKey(s);
     const keep = rail.scrollTop;
     clear(rail);
+    s._railSig = railSig(s);
     const st = stateWords(s);
     const unsaved = !!s.health && switchSaysUnsaved(s);
     const item = (key, title, cls, count) => {

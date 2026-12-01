@@ -627,6 +627,21 @@ with `npm test` (node:test, no extra dependency). A new control gets a test
 that is red when the control is removed, paired with a test that the
 legitimate request still passes.
 
+**Browser tests** (`test/e2e/`, `npm run test:e2e`, Playwright, the only dev
+dependency) click through the real pages. `test/e2e/support/serve.js` runs
+the real server from a copy of the app folder (the app writes its vault,
+history and logs next to itself) and answers SNMP from a recording in
+`test/fixtures/live/` through `recordedAgent(varbinds, { writable: true })`
+(scripts/lib/snmp-recording.js): one store every session shares, where a SET
+is carried out as an agent would (RowStatus create and destroy, NotWritable on
+a read-only object), so a write reads back. Two hooks stand in for the switch's
+own behaviour: a save of running to startup sets the saved flag, and a copy
+over TFTP is refused at once (the recording sends no files). Every test starts
+from the recording again (`POST /reset` on the app's port + 1), optionally with
+values on top (`test.use({ onSwitch: { varbinds } })`), so no test depends on
+another. A new page or flow gets a test there; a write it makes should read
+back, not just return.
+
 ## 12. Self-update from GitHub releases
 
 The app updates itself from the repository's releases (every merge to main

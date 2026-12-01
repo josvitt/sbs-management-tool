@@ -322,10 +322,11 @@ test('a burst of link traps for many ports reads the table once instead', async 
 
 test('one port\'s row reads from a recorded switch, and an unknown port is left out', async (t) => {
   const { setSessionFactory } = require('../snmp-core');
-  const { fakeSession } = require('../scripts/lib/snmp-recording');
+  const { recordedAgent } = require('../scripts/lib/snmp-recording');
   const { readPortRows } = require('../collection');
   const rec = require('./fixtures/live/switch-253-agent.json');
-  setSessionFactory(() => fakeSession(rec.varbinds));
+  const agent = recordedAgent(rec.varbinds);
+  setSessionFactory(() => agent.session());
   t.after(() => setSessionFactory(null));
   const rows = await readPortRows({ host: '192.0.2.87', version: '2c', community: 'public' }, [1, 99999]);
   assert.deepEqual(Object.keys(rows), ['1']);
@@ -447,10 +448,11 @@ test('a port name the switch does not have reads the port tables whole', async (
 
 test('rows read for single ports match the rows a full collection reads (recorded switch)', async (t) => {
   const { setSessionFactory } = require('../snmp-core');
-  const { fakeSession } = require('../scripts/lib/snmp-recording');
+  const { recordedAgent } = require('../scripts/lib/snmp-recording');
   const { collectHealthFor } = require('../collection');
   const rec = require('./fixtures/live/switch-253-agent.json');
-  setSessionFactory(() => fakeSession(rec.varbinds));
+  const agent = recordedAgent(rec.varbinds);
+  setSessionFactory(() => agent.session());
   t.after(() => setSessionFactory(null));
   const target = { host: '192.0.2.91', version: '2c', community: 'public' };
   const all = await collectHealthFor(target, {});
