@@ -23,6 +23,9 @@
  * scheduled 20 minutes out as a safety net (it is cancelled straight after),
  * so a lock-out would undo itself.
  *
+ * --only=...,restore also runs the config-restore test (writes startup, then
+ * puts it back; Joe approved one run on 1 Dec 2026).
+ *
  * Community from SBS_COMM; it is never printed. Last line: CLEAN or NOT CLEAN.
  */
 
@@ -39,6 +42,8 @@ const args = process.argv.slice(2);
 const host = args.find((a) => !a.startsWith('--'));
 const onlyArg = (args.find((a) => a.startsWith('--only=')) || '').slice(7);
 const only = onlyArg ? onlyArg.split(',') : ['dst', 'mng', 'pvst'];
+// 'restore' writes the startup configuration and runs only when named:
+// --only=dst,mng,pvst,restore (Joe's OK of 1 Dec 2026 for one test).
 const community = process.env.SBS_COMM;
 if (!host || !community) { console.error('Usage: SBS_COMM=<community> node scripts/probe-half-built.js <address> [--only=dst,mng,pvst]'); process.exit(2); }
 const target = { host, port: 161, version: '2c', community, timeout: 5000, retries: 1 };
@@ -140,6 +145,7 @@ function areaLines(text, re) {
   return keep;
 }
 const AREA = {
+  restore: /^$/,
   dst: /^clock /,
   mng: /^(management |\s*(permit|deny)\b)/,
   pvst: /spanning-tree vlan/
@@ -511,6 +517,92 @@ async function probePvst(before) {
   say('  running: ' + JSON.stringify(now));
 }
 
+
+// ============================================================================
+// Config restore: copy startup's own text back into startup over TFTP and
+// show exactly which lines the switch drops (secrets masked), then put
+// startup back. Running is never touched.
+const maint = require(path.join(root, 'switch-maint'));
+const SAVED = V + '.1.13.0';
+function mask(l) {
+  return l.replace(/\b(password|secret|key|community|key-string|encrypted|hash)\b(\s+)(\S+)/gi, '$1$2<masked>')
+    .replace(/(snmp-server (community|host)\s+\S+(\s+\S+)*?\s)(\S+)(\s*)$/i, '$1<masked>$5');
+}
+function lineDiff(aText, bText) {
+  const norm = (t) => String(t).replace(/\r\n?/g, '\n').replace(/\n+$/, '').split('\n').map((l) => l.replace(/\s+$/, ''));
+  const a = norm(aText), b = norm(bText);
+  const n = a.length, m = b.length;
+  const L = Array.from({ length: n + 1 }, () => new Int32Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = a[i] === b[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+  const d = [];
+  let i = 0, j = 0;
+  while (i < n || j < m) {
+    if (i < n && j < m && a[i] === b[j]) { i++; j++; }
+    else if (j < m && (i >= n || L[i][j + 1] >= L[i + 1][j])) { d.push('+ ' + (j + 1) + ': ' + mask(b[j])); j++; }
+    else { d.push('- ' + (i + 1) + ': ' + mask(a[i]) + '   (context: ' + mask(a[i - 1] || '') + ' / ' + mask(a[i + 1] || '') + ')'); i++; }
+  }
+  return d;
+}
+async function readCfg(kind) {
+  const r = await configFetch.fetchConfig(session, { host, kind, tftpPort });
+  return r.text;
+}
+async function pushStartup(text, label) {
+  const r = await maint.pushFile(session, { host, dest: 'startup', buffer: Buffer.from(text, 'utf8'), tftpPort });
+  say('  ' + label + ': copied (' + r.shape + ', ' + r.via + ')');
+  await wait(3000);
+  // Reading startup straight after a copy can stall; retry once.
+  try { return await readCfg('startup'); } catch (e) { say('  read-back stalled (' + e.message + '); retrying'); await wait(5000); return readCfg('startup'); }
+}
+async function probeRestore() {
+  say('== Config restore to startup ==');
+  const savedBefore = Number((await get([SAVED]))[0].value) === 1;
+  const A = await readCfg('startup');
+  const R = await readCfg('running');
+  const crlf = /\r\n/.test(A);
+  say('  startup ' + A.split('\n').length + ' lines (' + (crlf ? 'CRLF' : 'LF') + ' line ends), running ' + R.split('\n').length + ' lines, running saved: ' + savedBefore);
+  say('  startup vs running differences: ' + lineDiff(A, R).length);
+  for (const l of lineDiff(A, R)) say('    ' + l);
+
+  const B = await pushStartup(A, 'startup text as read');
+  const d1 = lineDiff(A, B);
+  verdict('startup copied back into itself reads the same', d1.length === 0, d1.length + ' line(s) differ');
+  for (const l of d1) say('    ' + l);
+  if (d1.length) {
+    // Is the switch's own output stable? Copy B back in.
+    const C = await pushStartup(B, 'the switch-rewritten text');
+    const d2 = lineDiff(B, C);
+    verdict('the switch-rewritten startup is stable', d2.length === 0, d2.length + ' line(s) differ');
+    for (const l of d2) say('    ' + l);
+    // Same text with the other line ends.
+    const alt = crlf ? A.replace(/\r\n/g, '\n') : A.replace(/\r?\n/g, '\r\n');
+    const D = await pushStartup(alt, 'startup text with ' + (crlf ? 'LF' : 'CRLF') + ' line ends');
+    const d3 = lineDiff(A, D);
+    verdict('line ends change what is dropped', JSON.stringify(d3) !== JSON.stringify(d1), d3.length + ' line(s) differ');
+    for (const l of d3) say('    ' + l);
+  }
+  // A restore of the running text: what a stored running version would lose.
+  const E = await pushStartup(R, 'running text into startup (as a restore of a stored running version)');
+  const d4 = lineDiff(R, E);
+  verdict('a running configuration restored to startup reads the same', d4.length === 0, d4.length + ' line(s) differ');
+  for (const l of d4) say('    ' + l);
+
+  say('-- put startup back');
+  let back;
+  if (savedBefore) {
+    await configFetch.copyConfig(session, { host, from: 'running', to: 'startup' });
+    back = await readCfg('startup');
+    say('  saved running to startup (startup was equal to running before)');
+  } else {
+    back = await pushStartup(A, 'original startup text');
+  }
+  const d5 = lineDiff(A, back);
+  verdict('startup put back', d5.length === 0, d5.length ? d5.length + ' line(s) still differ' : 'same as at the start');
+  for (const l of d5) say('    ' + l);
+  restoreLeft = d5;
+}
+let restoreLeft = [];
+
 // ============================================================================
 async function main() {
   const http = require('http');
@@ -528,13 +620,14 @@ async function main() {
   say('Switch answers; probing ' + only.join(', '));
   const before = await running();
   say('running configuration read: ' + before.split('\n').length + ' lines');
-  const steps = { dst: probeDst, mng: probeMng, pvst: probePvst };
+  const steps = { dst: probeDst, mng: probeMng, pvst: probePvst, restore: probeRestore };
   for (const k of only) {
     try { await steps[k](before); } catch (e) { say('ERROR in ' + k + ': ' + (e.stack || e.message)); }
   }
   const after = await running();
   const diffs = [];
-  for (const k of only) {
+  if (restoreLeft.length) diffs.push('restore: startup differs from the start by ' + restoreLeft.length + ' line(s)');
+  for (const k of only.filter((x) => x !== 'restore')) {
     const a = JSON.stringify(areaLines(before, AREA[k]).filter((l) => !/sbsp/i.test(l) || true));
     const b = JSON.stringify(areaLines(after, AREA[k]));
     if (a !== b) diffs.push(k + ': before ' + a + ' after ' + b);
