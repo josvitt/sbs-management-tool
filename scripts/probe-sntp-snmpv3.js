@@ -305,6 +305,38 @@ function userForms() {
   return forms;
 }
 
+// Clone-from (RFC 3414): the new row takes the clone-from user's protocols
+// and keys. Round 2 tried it over v2c only (WrongValue, InconsistentName,
+// InconsistentValue). These run it over v3 with a DefaultSuper login, in the
+// RFC's order and with Cisco's password columns. A clone without passwords
+// signs in with the clone-from user's own passwords (the v3 login's).
+function cloneForms() {
+  if (!refUser) return [];
+  const pw = (n) => [S(xcol(1, n), AUTH), S(xcol(2, n), PRIV)];
+  const map = (n) => [S(s2gCol(3, n), group || PROBE_GROUP), I(s2gCol(4, n), 3), I(s2gCol(5, n), ROW.createAndGo)];
+  const from = (n, col = 3) => O(ucol(4, n), USM + '.' + col + '.' + refUser);
+  const own = target.v3 ? { a: String(target.v3.authKey || ''), p: String(target.v3.privKey || '') } : null;
+  const ap = (target.v3 && target.v3.authProtocol) || 'sha256';
+  return [
+    ['sbsprobeR', 'RFC order: createAndWait, then cloneFrom, then active', 'authPriv', ap,
+      (n) => [map(n), [I(ucol(13, n), ROW.createAndWait)], [from(n)], [I(ucol(13, n), ROW.active)]], own],
+    ['sbsprobeS', 'createAndWait + cloneFrom in one PDU, then active', 'authPriv', ap,
+      (n) => [map(n), [from(n), I(ucol(13, n), ROW.createAndWait)], [I(ucol(13, n), ROW.active)]], own],
+    ['sbsprobeT', 'cloneFrom + createAndGo in one PDU', 'authPriv', ap,
+      (n) => [map(n), [from(n), I(ucol(13, n), ROW.createAndGo)]], own],
+    ['sbsprobeU', 'cloneFrom + storage + createAndGo in one PDU', 'authPriv', ap,
+      (n) => [map(n), [from(n), I(ucol(12, n), 3), I(ucol(13, n), ROW.createAndGo)]], own],
+    ['sbsprobeV', 'cloneFrom pointing at the row status column + createAndGo', 'authPriv', ap,
+      (n) => [map(n), [from(n, 13), I(ucol(13, n), ROW.createAndGo)]], own],
+    ['sbsprobeW', 'cloneFrom + Cisco passwords + createAndGo in one PDU', 'authPriv', ap,
+      (n) => [map(n), [from(n), ...pw(n), I(ucol(13, n), ROW.createAndGo)]]],
+    ['sbsprobeX', 'createAndWait, cloneFrom, Cisco passwords, then active', 'authPriv', ap,
+      (n) => [map(n), [I(ucol(13, n), ROW.createAndWait)], [from(n)], pw(n), [I(ucol(13, n), ROW.active)]]],
+    ['sbsprobeY', 'cloneFrom + createAndGo, then Cisco passwords in a second PDU', 'authPriv', ap,
+      (n) => [map(n), [from(n), I(ucol(13, n), ROW.createAndGo)], pw(n)]]
+  ];
+}
+
 async function removeUser(n) {
   const out = [];
   if (!missing((await get([s2gCol(5, n)]))[0])) out.push('mapping ' + await set([I(s2gCol(5, n), ROW.destroy)]));
@@ -343,7 +375,7 @@ async function probeUsers() {
   log('A switch-made v3 group:', existingGroup || 'none');
   await pickGroup();
   let wrongChecked = false;
-  for (const [n, name, level, authProto, build] of userForms()) {
+  for (const [n, name, level, authProto, build, keys] of (process.argv.includes('--clone') ? cloneForms() : userForms())) {
     if (!missing((await get([ucol(13, n)]))[0])) { log(`[skip] ${n} already exists on the switch, left alone`); continue; }
     const answer = await runSteps(build(n));
     await sleep(800);
@@ -352,7 +384,7 @@ async function probeUsers() {
     let login = '-';
     if (there) {
       if (group && missing((await get([s2gCol(5, n)]))[0])) await set([S(s2gCol(3, n), group), I(s2gCol(4, n), 3), I(s2gCol(5, n), ROW.createAndGo)]);
-      login = await signIn(n, level, authProto, AUTH, PRIV);
+      login = await signIn(n, level, authProto, keys ? keys.a : AUTH, keys ? keys.p : PRIV);
       if (!wrongChecked && level === 'authPriv' && /^signed in/.test(login)) {
         wrongChecked = true;
         const bad = await signIn(n, level, authProto, AUTH, password());
