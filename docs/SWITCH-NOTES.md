@@ -121,15 +121,22 @@ Read from a C1300 (25 Nov 2026, firmware 4.1.9.92):
   `rlClockStatus` reads manuallySet), SNTP on and off
   (`rlSntpUnicastAdminState`), Telnet on and off, and a user's privilege
   (column 3) and deletion (column 4 destroy).
-- **No form of adding an SNTP server was taken.** In
-  `rlSntpConfigServerInetTable` a new row is refused with InconsistentValue
-  as createAndGo with or without `polled`, and as createAndWait; so is a
-  createAndGo in the older IPv4 table (101.92.2.2.12). It is not a limit:
-  with one of the five servers removed, adding is still refused, and so is
-  adding the removed server back. Destroying a row works. Not yet tried:
-  createAndGo with `polled` and `rlSntpServerInetKeyIdentifier` (0) together.
-  The app keeps the server list read-only, since a removal could not be
-  undone.
+- **Adding an SNTP server takes one form: `polled`, the key and createAndGo
+  in one PDU** (probe of 1 Dec 2026, 4.1.9.92, `scripts/probe-sntp-snmpv3.js`,
+  every row read back and removed). In `rlSntpConfigServerInetTable` the row
+  is taken with column 3 polled (1, or 2 for not polled), column 9
+  `rlSntpServerInetKeyIdentifier` as Unsigned32 0 and column 10 createAndGo,
+  whatever their order in the PDU, for an IPv4 address (type 1, length 4)
+  and a host name (type 16). It then reads active and shows in
+  `rlSntpAllServerInetTable` (index source static 1, ifIndex 1, preference 0,
+  then the address). Refused: createAndGo alone and createAndWait then
+  active (InconsistentValue), the columns with createAndWait
+  (ResourceUnavailable), the key as an Integer (WrongType) and an IPv4 index
+  without its length byte (NoCreation). So the earlier "no form was taken"
+  was the missing key column. A createAndGo in the older IPv4 table (12)
+  is also taken and shows in table 17 as well. Destroy removes a row.
+  `addSntpServer` sends the one form and reads the row back; IPv6 servers
+  (type 2) are not offered until a switch-made one is seen.
 - **Users are added and passwords changed over SNMP, but the switch answers
   CommitFailed when it has done it** (probe of 1 Dec 2026, 4.1.9.92, a strong
   random password, a sign-in over SSH as the check). A createAndGo of
@@ -281,6 +288,52 @@ Read from a C1300 (25 Nov 2026, firmware 4.1.9.92):
   `/api/snmp/v3-options` serves the list the server can actually use.
 - **The security level comes from the auth and privacy choices**
   (`v3SecurityOf`). Privacy without authentication is refused.
+- **Creating an SNMPv3 user over SNMP: no form taken yet** (two probe
+  rounds of 1 Dec 2026, 4.1.9.92, `scripts/probe-sntp-snmpv3.js`, every
+  attempt read back and the switch left as it was). In `usmUserTable`,
+  indexed by the local engine ID and the name, with the passwords in
+  Cisco's `rlUsmUserExtTable` (101.98.1.8.1, .1 auth, .2 privacy, which
+  reads "" for the switch-made user): createAndGo and createAndWait, with
+  and without the storage type, passwords in the same or a later PDU,
+  noAuthNoPriv, authNoPriv, SHA and SHA-256, with the user mapped to a group
+  first or in the same PDU, all answer InconsistentValue (on the first
+  varbind, or on a password column when no protocol column is sent).
+  Clone-from the switch-made user answers WrongValue (createAndWait) or
+  InconsistentName (createAndGo). Making a group (`vacmAccessTable`, three
+  levels) and mapping a name to it (`vacmSecurityToGroupTable`) are taken.
+  Over v2c the switch-made user's `vacmSecurityToGroupTable` row did not
+  show (the view hid it; see below). A user made on the switch's web page (recorded with
+  `scripts/watch-snmpv3-user.js`) adds only its `usmUserTable` row (SHA-256
+  10.1.1.5 although the page says SHA, AES, cloneFrom 0.0, nonVolatile,
+  active), its two `rlUsmUserExtTable` columns (reading "") and a
+  `vacmSecurityToGroupTable` row to "G_<group>": the switch names groups
+  with a G_ prefix. A third round matched that exactly (a G_ group mapped
+  first, or the switch-made G_TestGroup; SHA-256 or SHA; one PDU or split;
+  createAndGo or createAndWait): still InconsistentValue on
+  `usmUserAuthProtocol`. The MIB supports this; the switch refuses it over
+  SNMPv2c. **Over SNMPv3 too** (a user whose group has DefaultSuper as
+  read and write view): the group and the mappings are taken, every user
+  row is refused the same way. So it is not the SNMP version, the access
+  or the group. Clone-from over SNMPv3 with DefaultSuper (round 5, `--clone`:
+  the RFC 3414 order createAndWait then cloneFrom then active, cloneFrom
+  with createAndGo, with the storage type, with Cisco's password columns
+  in the same or a later PDU) is refused on `usmUserStatus` itself
+  (InconsistentValue; WrongValue for createAndWait sent with cloneFrom), and
+  a cloneFrom pointing at the row status column is InconsistentName. The
+  MIB supports creating a user (every column read-create, and Cisco's
+  password columns exist for it); 4.1.9.92 refuses creating a
+  `usmUserTable` row in all 40 forms tried; cause unknown. The app lists and deletes SNMPv3 users
+  and says to add them on the switch's web page.
+- **Over SNMPv3 with DefaultSuper, `rlUsmUserExtTable` returns every
+  SNMPv3 user's passwords in clear text** (columns 1 and 2; over v2c they
+  read ""). The app never reads that table, recordings are made over v2c,
+  and the probe and the watcher print only the length. Keep DefaultSuper
+  for admins only.
+- **The view decides what SNMP shows of users and groups.** Over v2c the
+  community's view hid the switch-made user's `vacmSecurityToGroupTable`
+  row, which reads "G_TestGroup" over v3 with DefaultSuper; the Default
+  view hides USM and VACM altogether, so a v3 user with it can sign in but
+  reads none of them and every write there is NoAccess.
 
 ## CLI and console (`routes/terminal.js`, `serial.js`, `public/tech-parse.js`)
 

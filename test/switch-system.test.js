@@ -251,3 +251,67 @@ test('add user: WrongValue on the password reads as the switch turning the passw
   await assert.rejects(sys.addUser(wrong, 'tech', 'Gx7-pLm2qR', 1), /turned down this password/);
   assert.ok(s);
 });
+
+// SNTP servers: the switch takes a new row only as polled, key 0 (Unsigned32)
+// and createAndGo in one PDU (probe of 1 Dec 2026, docs/SWITCH-NOTES.md).
+const sntpIdx = (a) => sys.sntpServerIndex(a);
+const sntpSwitch = (rows, hooks) => {
+  const values = {};
+  for (const a of rows) values[sys.SNTP_SERVERS + '.10.' + sntpIdx(a)] = int(1);
+  return fakeSession(values, Object.assign({
+    afterSet: (vbs, v) => {
+      for (const vb of vbs) {
+        if (!vb.oid.startsWith(sys.SNTP_SERVERS + '.10.')) continue;
+        if (vb.value === 4) v[vb.oid] = int(1);
+        if (vb.value === 6) delete v[vb.oid];
+      }
+    }
+  }, hooks));
+};
+
+test('time servers: indexed by address type, length and address, as the switch-made rows are', () => {
+  assert.equal(sntpIdx('pool.ntp.org'), '16.12.112.111.111.108.46.110.116.112.46.111.114.103');
+  assert.equal(sntpIdx('192.0.2.11'), '1.4.192.0.2.11');
+  assert.equal(sntpIdx('2001:db8::1'), '2.16.32.1.13.184.0.0.0.0.0.0.0.0.0.0.0.1');
+});
+
+test('add time server: polled, key 0 as Unsigned32 and createAndGo in one PDU, taken when the row reads active', async () => {
+  const s = sntpSwitch(['pool.ntp.org']);
+  const r = await sys.addSntpServer(s, ' 192.0.2.11 ');
+  assert.deepEqual(r, { server: '192.0.2.11', via: 'polled, key 0 and createAndGo' });
+  const o = (c) => sys.SNTP_SERVERS + '.' + c + '.1.4.192.0.2.11';
+  assert.deepEqual(s.sets, [[
+    { oid: o(3), type: T.Integer, value: 1 },
+    { oid: o(9), type: T.Gauge, value: 0 },
+    { oid: o(10), type: T.Integer, value: 4 }]]);
+  await sys.addSntpServer(s, 'time.example.net');
+  assert.equal(s.sets[1][2].oid, sys.SNTP_SERVERS + '.10.' + sntpIdx('time.example.net'));
+});
+
+test('add time server: a refusal or a row that does not read active is undone and reported', async () => {
+  const refused = sntpSwitch([], { refuse: () => 'InconsistentValue' });
+  await assert.rejects(sys.addSntpServer(refused, '192.0.2.11'), /did not add 192.0.2.11.*InconsistentValue/);
+  const half = sntpSwitch([], { afterSet: (vbs, v) => { for (const vb of vbs) if (vb.oid.includes('.10.') && vb.value === 4) v[vb.oid] = int(2); else if (vb.value === 6) delete v[vb.oid]; } });
+  await assert.rejects(sys.addSntpServer(half, '192.0.2.11'), /did not add/);
+  assert.deepEqual(half.sets[1], [{ oid: sys.SNTP_SERVERS + '.10.1.4.192.0.2.11', type: T.Integer, value: 6 }]);
+});
+
+test('add time server: a duplicate, IPv6 and a bad address are stopped before any write', async () => {
+  const s = sntpSwitch(['pool.ntp.org']);
+  await assert.rejects(sys.addSntpServer(s, 'pool.ntp.org'), /already a time server/);
+  await assert.rejects(sys.addSntpServer(s, '2001:db8::1'), /IPv6 time servers are not supported/);
+  await assert.rejects(sys.addSntpServer(s, '10.1.2'), /not a valid IPv4/);
+  await assert.rejects(sys.addSntpServer(s, '239.1.1.1'), /not a valid time server/);
+  await assert.rejects(sys.addSntpServer(s, 'bad_name'), /not a valid host name/);
+  await assert.rejects(sys.addSntpServer(s, ''), /Enter a time server/);
+  assert.equal(s.sets.length, 0);
+});
+
+test('remove time server: destroy, taken when the row is gone', async () => {
+  const s = sntpSwitch(['pool.ntp.org']);
+  assert.deepEqual(await sys.removeSntpServer(s, 'pool.ntp.org'), { removed: 'pool.ntp.org' });
+  assert.deepEqual(s.sets, [[{ oid: sys.SNTP_SERVERS + '.10.' + sntpIdx('pool.ntp.org'), type: T.Integer, value: 6 }]]);
+  await assert.rejects(sys.removeSntpServer(s, 'pool.ntp.org'), /is not a time server/);
+  const stuck = sntpSwitch(['pool.ntp.org'], { afterSet: () => {} });
+  await assert.rejects(sys.removeSntpServer(stuck, 'pool.ntp.org'), /still lists/);
+});
