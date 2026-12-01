@@ -290,7 +290,6 @@ td.right{text-align:right}
 </style>
 
 <header class="fleet" aria-label="Switches">
-  <div class="brand"><i aria-hidden="true"></i>SBS</div>
   <button class="sw-chip" id="chip-all" data-switch="all"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="3" cy="8" r="2" fill="currentColor"/><circle cx="13" cy="3" r="2" fill="currentColor"/><circle cx="13" cy="13" r="2" fill="currentColor"/><path d="M3 8L13 3M3 8l10 5" stroke="currentColor"/></svg><b>All switches</b><small>Map of how they connect</small></button>
   <button class="sw-chip" id="chip-253" data-switch="253" aria-current="true"><span class="led warn"></span><b>Core-Office</b><svg width="54" height="22" id="chipspark" aria-hidden="true"></svg><small>1 fault, 1 warning</small></button>
   <button class="sw-chip" id="chip-254" data-switch="254"><span class="led"></span><b>Warehouse</b><svg width="54" height="22" id="chipspark2" aria-hidden="true"></svg><small>OK</small></button>
@@ -842,7 +841,7 @@ const diffPre = () => html(`<pre class="code" style="margin:0;padding:12px;backg
 <span style="color:var(--ok)">+  description "Desk 3"</span></pre>`);
 
 VIEWS.config = () => page('Unsaved changes', 'What runs now but is lost at the next restart. Save it to startup to keep it.', null,
-  [['Running and startup', 'Differ by 3 lines', 'Changed at 22:40 by admin over SSH'], ['Startup last saved', 'Yesterday 09:12', 'Kept as a version here'], ['Next restart loads', 'Startup', 'Unless you save first']],
+  [['Running and startup', 'Differ by 3 lines', 'Changed at 22:40 by admin over SSH'], ['Startup last saved', 'Yesterday 09:12', 'Kept as a version here']],
   [card('Running compared with startup', { acts: [seg(['Changes only', 'Whole file'], 'Changes only'), armed(btn('Save to startup', 'small primary'), 'Tap again to overwrite startup', 'Saved')] }, diffPre())]);
 
 VIEWS.cfghist = () => page('Versions', 'Every configuration this app has read from the switch, so you can see what changed and when.', null,
