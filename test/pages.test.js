@@ -72,7 +72,8 @@ test('Health keeps the 30-second checks, with no countdown, and the full read on
     assert.ok(CHECKS.some((c) => c.label === name && c.place === 'full'), name);
   }
   assert.equal(typeof places, 'function'); assert.equal(label('reach'), 'Answering');
-  assert.match(pages, /healthChecks\.filter\(\(x\) => x\.place === 'fast'\)/);
+  assert.match(pages, /for \(const place of \['fast', 'full'\]\)/);
+  assert.match(pages, /healthChecks\.filter\(\(x\) => x\.place === place\)/);
   assert.match(pages, /function openEditChecks\(s\)/);
   assert.doesNotMatch(pages, /countdown|next check in/i);
 });

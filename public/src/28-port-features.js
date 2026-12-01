@@ -51,7 +51,7 @@
     const poe = rowFor(d.poe, 'port', ifx);
     if (poe) {
       const sec = formSection('Power over Ethernet');
-      sec.body.appendChild(el('div', 'card-sub', (POE_WORDS[poe.detection] || poe.detection || 'unknown') +
+      sec.body.appendChild(el('div', 'card-sub', sentenceCase(poeStatusWords(poe.detection, portLinkUp(s, ifx))) +
         (poe.powerMw ? ', drawing ' + watts(poe.powerMw) : '') + (poe.powerClass != null ? ', class ' + poe.powerClass : '') +
         (poe.operLimitMw ? ', allowed ' + watts(poe.operLimitMw) : '')));
       const adm = onOffSelect(poe.admin, 'on', 'off');

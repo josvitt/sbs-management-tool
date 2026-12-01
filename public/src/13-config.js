@@ -23,6 +23,15 @@
       return;
     }
 
+    // Versions is its own page: the stored versions and nothing else. The
+    // fetch, the chips and a fetch error belong to Unsaved changes.
+    if (pageKey(s) === 'cfghist') {
+      const out = el('div', 'cfg-out');
+      body.appendChild(out);
+      renderConfigHistory(out, s);
+      return;
+    }
+
     // --- actions ---
     const bar = el('div', 'cfg-bar');
     const mk = (label, cls, fn, disabled, title) => {
@@ -67,18 +76,6 @@
       chip.addEventListener('click', () => view('diff'));
       chips.appendChild(chip);
     }
-    // Stored versions live on the server (config-history.js), so this chip is
-    // there before anything has been fetched in this browser.
-    {
-      const h = s.cfgHist;
-      const chip = el('button', 'cfg-chip' + (s.cfgView === 'history' ? ' active' : ''), 'History');
-      chip.type = 'button';
-      chip.title = 'Earlier running configurations of this switch, kept each time it changed';
-      if (h && h.versions) chip.appendChild(el('span', 'chip-meta', h.versions.length + ' stored'));
-      chip.addEventListener('click', () => { s.cfgView = 'history'; loadConfigHistory(s); });
-      chips.appendChild(chip);
-      any = true;
-    }
     if (any) {
       body.appendChild(chips);
     }
@@ -106,7 +103,6 @@
     }
 
     if (s.cfgView === 'diff' && s.cfgDiff) { renderDiff(out, s.cfgDiff, s); return; }
-    if (s.cfgView === 'history') { renderConfigHistory(out, s); return; }
 
     const doc = s.docs[s.cfgView];
     if (doc && doc.text) {

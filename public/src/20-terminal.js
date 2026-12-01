@@ -20,6 +20,9 @@
   function openCli(s) {
     if (hasConsole(s)) { openConsole(s, s.consoleTarget.path, s.consoleTarget.baudRate); return; }
     if (hasSsh(s)) { openTerminal(s); return; }
+    // On the Command line page, the page itself says what is missing and
+    // offers the way to set it up (paintOwnPage, 36-pages.js).
+    if (s.page === 'cli' && s.subMode === 'ready') return;
     /**
      * Nothing is set up yet, so credentials come first -- but the request
      * was for a terminal and it should survive the detour. Without this

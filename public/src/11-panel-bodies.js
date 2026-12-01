@@ -484,10 +484,8 @@
         // lists every one (the choice sits in the panel's header).
         portsFilterControl(s, body);
         const needsLook = (r) => {
-          const poeRow = poeByPort.get(String(dv(r.rlifPresentName)));
-          return /^up/i.test(String(dv(r.rlifPresentOperStatus) || '')) ||
-            /down|disabled/i.test(String(dv(r.rlifPresentAdminStatus) || '')) ||
-            (poeRow && /fault|denied|otherFault/i.test(String(dv(poeRow.pethPsePortDetectionStatus) || '')));
+          const st = frontPortState(r, poeByPort.get(String(dv(r.rlifPresentName))));
+          return st.up || st.cls === 'shut' || !!st.fault;
         };
         const shownPorts = s.portsShowAll ? ports : ports.filter(needsLook);
         // A port left out by the filter is still a port: its PoE row must not
@@ -495,12 +493,12 @@
         for (const r of ports) if (shownPorts.indexOf(r) < 0) poeByPort.delete(String(dv(r.rlifPresentName)));
         // The power a port gives, in words: its draw when the port defaults
         // reader has it, else whether it is giving power at all.
-        const powerCell = (poe, ifx) => {
+        const powerCell = (poe, ifx, linkUp) => {
           if (!poe) return { v: '\u2014' };
           const det = String(dv(poe.pethPsePortDetectionStatus) || '');
           const admin = String(dv(poe.pethPsePortAdminEnable) || '');
           if (/false|disabled|^2$/i.test(admin)) return { pill: 'idle', v: 'Off' };
-          if (POE_FAULT.test(det)) return { pill: 'crit', v: 'Fault' };
+          if (poeFaultAt(det, linkUp)) return { pill: 'crit', v: 'Fault' };
           if (POE_ON.test(det)) {
             const row = pf && (pf.poe || []).find((x) => x.port === Number(ifx));
             return { pill: 'good', v: row && row.powerMw ? watts(row.powerMw) : 'On' };
@@ -525,7 +523,7 @@
               { pill: st.up ? 'good' : (st.fault ? 'crit' : 'idle'), v: st.cls === 'shut' ? 'Shut' : (st.up ? 'Up' : 'Down') },
               { v: st.up ? speedWords(r.rlifPresentHighSpeed) : '\u2014', mono: true },
               { v: vlanWords(x) },
-              poe ? powerCell(poe, r.index) : { v: '\u2014' },
+              poe ? powerCell(poe, r.index, st.up) : { v: '\u2014' },
               { v: pluggedWords(x), tag: lag.get(String(r.index)) ? 'In ' + lag.get(String(r.index)) : undefined },
               { actions: {
                 name, ifIndex: r.index, poePort, adminUp, uplink, fault: !!st.fault, detail,
@@ -982,7 +980,7 @@
           }
           const facts = el('div', 'stp-facts');
           const pairs = [
-            ['Mode', (MODE_LABEL[mode] || mode) + (detect.disagrees && detect.reportedVersion
+            ['Mode', stpModeWords(s, MODE_LABEL[mode] || mode) + (detect.disagrees && detect.reportedVersion
               ? '  ·  the switch reports "' + detect.reportedVersion + '"' : '')],
             ['This bridge', (sc('dot1dStpPriority') ? sc('dot1dStpPriority') + '  ' : '') + (sc('dot1dBaseBridgeAddress') || '')]
           ];

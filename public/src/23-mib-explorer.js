@@ -204,7 +204,7 @@
     const op = shape === 'scalar' ? 'get' : 'walk';
     const oid = shape === 'scalar' ? e.name + '.0' : e.name;
 
-    const add = el('button', 'btn', 'Add as panel' + (active && active.host ? ' to ' + active.host : ''));
+    const add = el('button', 'btn', 'Add as a reading' + (active && active.host ? ' on ' + active.host : ''));
     add.type = 'button';
     add.disabled = !(active && active.target);
     add.title = add.disabled ? 'Set a switch target on the Health tab first' : '';

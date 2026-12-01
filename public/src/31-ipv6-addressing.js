@@ -137,7 +137,7 @@
           cells: [{ v: v6Name(s, a.ifIndex) }, { v: a.address + (a.prefixLength == null ? '' : '/' + a.prefixLength), mono: true },
             { v: a.origin === 'manual' ? 'Set by hand' : 'Autoconfig' },
             a.origin !== 'manual' ? { v: '' } : locked ? { pill: 'idle', v: 'In use by this app' } : {
-              cellNode: actGroup([actBtnConfirm('Remove', (e) => panelWrite('ipv6', e.currentTarget, s, '/api/ipv6/address/remove', { address: a.address }, 'Remove'), 'danger')]), sig: 'rm'
+              cellNode: actGroup([actBtnConfirm('Delete', (e) => panelWrite('ipv6', e.currentTarget, s, '/api/ipv6/address/remove', { address: a.address }, 'Delete'), 'danger')]), sig: 'rm'
             }]
         };
       }));
@@ -151,7 +151,7 @@
         cells: [{ v: r.dest === '::/0' ? '::/0 (default route)' : r.dest, mono: true }, { v: v6NoZone(r.nextHop), mono: true }, { v: v6Name(s, r.ifIndex) },
           { v: r.cost == null ? '\u2014' : String(r.cost), mono: true }, r.active ? { pill: 'good', v: 'In use' } : { pill: 'idle', v: 'Not in use' },
           mgmt && r.dest === '::/0' ? { pill: 'idle', v: 'In use by this app' } : {
-            cellNode: actGroup([actBtnConfirm('Remove', (e) => panelWrite('ipv6', e.currentTarget, s, '/api/ipv6/route/remove', { index: r.index }, 'Remove'), 'danger')]), sig: 'rm'
+            cellNode: actGroup([actBtnConfirm('Delete', (e) => panelWrite('ipv6', e.currentTarget, s, '/api/ipv6/route/remove', { index: r.index }, 'Delete'), 'danger')]), sig: 'rm'
           }]
       })));
     }
@@ -190,7 +190,7 @@
         key: 'd:' + r.index,
         cells: [{ v: r.address, mono: true }, { v: r.source === 'static' ? 'Set by hand' : (r.source === 'dhcpv6' ? 'DHCPv6' : String(r.source || '')) },
           r.source !== 'static' ? { v: '' } : {
-            cellNode: actGroup([actBtnConfirm('Remove', (e) => panelWrite('ipv6', e.currentTarget, s, '/api/ipv6/dns/remove', { index: r.index }, 'Remove'), 'danger')]), sig: 'rm'
+            cellNode: actGroup([actBtnConfirm('Delete', (e) => panelWrite('ipv6', e.currentTarget, s, '/api/ipv6/dns/remove', { index: r.index }, 'Delete'), 'danger')]), sig: 'rm'
           }]
       })));
     }

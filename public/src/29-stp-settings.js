@@ -13,6 +13,15 @@
   // s._stpSet = { data, fetchedAt, loading, liveAt, collected }
 
   const STP_MODE_WORDS = { stp: 'STP (802.1D)', rstp: 'RSTP (802.1w)', mstp: 'MSTP (802.1s)', pvst: 'PVST+', 'rapid-pvst': 'Rapid PVST+' };
+  /**
+   * The spanning-tree mode in words, the same on every card: the configured
+   * mode once the settings reader has it (the Mode select shows that), else
+   * `fallback`, the family the collection detected (health.js stpFamily).
+   */
+  function stpModeWords(s, fallback) {
+    const d = s._stpSet && s._stpSet.data;
+    return d && !d.error && d.mode ? (STP_MODE_WORDS[d.mode] || d.mode) : fallback;
+  }
   const STP_ROLE_WORDS = { root: 'root', designated: 'designated', alternate: 'alternate', backup: 'backup', disabled: 'disabled', master: 'master' };
   const bridgePriorityOptions = () => Array.from({ length: 16 }, (_, k) => ({ label: String(k * 4096), value: String(k * 4096) }));
   const portPriorityOptions = () => Array.from({ length: 16 }, (_, k) => ({ label: String(k * 16), value: String(k * 16) }));

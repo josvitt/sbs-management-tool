@@ -108,10 +108,10 @@
 
   <div id="panel-dialog">
     <div class="dialog-card">
-      <div class="eyebrow f-dlg-title">Add panel</div>
+      <h3 class="f-dlg-title">Add a reading</h3>
 
       <div class="field">
-        <label>Panel type</label>
+        <label>What to read</label>
         <select class="f-dlg-kind">
           <option value="oid">Custom OID</option>
         </select>
@@ -128,10 +128,10 @@
         </div>
         <div class="row-split">
           <div class="field">
-            <label>Operation</label>
+            <label>Read</label>
             <select class="f-dlg-op">
-              <option value="get">GET (single value)</option>
-              <option value="walk">WALK (table)</option>
+              <option value="get">One value</option>
+              <option value="walk">A whole table</option>
             </select>
           </div>
           <div class="field">
@@ -142,8 +142,8 @@
       </div>
 
       <div class="row-split">
-        <button type="button" class="btn f-dlg-ok">Add</button>
-        <button type="button" class="btn btn-blue f-dlg-cancel">Cancel</button>
+        <button type="button" class="btn primary f-dlg-ok">Add</button>
+        <button type="button" class="btn f-dlg-cancel">Cancel</button>
       </div>
       <div class="form-error f-dlg-error"></div>
     </div>

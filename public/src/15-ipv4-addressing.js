@@ -551,8 +551,10 @@
     // the CLI "ip name-server" uses and the only one whose RowStatus delete the
     // switch accepts. Everything is in the row index (address, source 1=static /
     // 3=dhcpv6 / 4=dhcpv4, preference); only RowStatus is a readable value.
-    const serversV2 = (h.dnsServersV2 || []);
-    section('DNS servers', 'The servers the switch asks to look up names.', 'Add server', () => openNameserverForm(s));
+    // The table holds IPv6 servers too; those are listed (and removed) once,
+    // under IPv6 DNS servers, which writes them the way IPv6 needs.
+    const serversV2 = (h.dnsServersV2 || []).filter((r) => { const i = dnsV2ServerIndex(r.index); return !(i && i.v6); });
+    section('IPv4 DNS servers', 'The servers the switch asks to look up names.', 'Add server', () => openNameserverForm(s));
     if (serversV2.length) {
       const nrows = [];
       serversV2.forEach((r, i) => {

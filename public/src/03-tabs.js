@@ -434,7 +434,7 @@
     if (page === 'cli') { openCli(s); }
     if (!changed && !force) return;
     s.renderedIds = null;
-    if (page === 'config') loadConfigPage(s);
+    if (page === 'config' || page === 'cfghist') loadConfigPage(s);
     renderSwitch(s);
     if (s.mainCol) s.mainCol.scrollTop = 0;
   }

@@ -215,57 +215,17 @@
     const sm = h.summary || {};
     const sc = (k) => (h.scalars && h.scalars[k] ? h.scalars[k] : null);
     const num = (k) => { const c = sc(k); const n = c ? Number(c.value) : NaN; return Number.isFinite(n) ? n : null; };
-    const onOff = (n) => (n === 1 ? 'On' : (n === 2 || n === 0 ? 'Off' : null));
-    const sys = s._system && s._system.data && !s._system.data.error ? s._system.data : null;
+    // Only pages that watch something keep a strip. A settings page shows
+    // each setting in its card, so a strip there only said it twice (and
+    // could disagree with the card under it); the unsaved state and the
+    // up-time are in the bar and the plate on every page.
     switch (page) {
-      case 'system': {
-        const t = (sys && sys.time) || {};
-        return [['Switch time', t.now || null, sentenceCase(CLOCK_WORDS[t.clock] || '')],
-          ['Time zone', t.zoneOffset ? (/^[+-]/.test(t.zoneOffset) ? '' : '+') + t.zoneOffset + (t.zoneCode ? ' ' + t.zoneCode : '') : null, sentenceCase(dstWords(t.dst) || '')],
-          ['SNTP', t.sntp && t.sntp.unicast != null ? (t.sntp.unicast ? 'On' : 'Off') : null, 'Keeps the clock right']];
-      }
-      case 'users': {
-        const a = (sys && sys.access) || {};
-        const web = [a.https ? 'HTTPS on' : (a.https === false ? 'HTTPS off' : null), a.http ? 'HTTP on' : (a.http === false ? 'HTTP off' : null)].filter(Boolean).join(', ');
-        return [['SSH', a.ssh == null ? null : (a.ssh ? 'On' : 'Off'), a.ssh && a.sshPort ? 'Port ' + a.sshPort : 'The command line, encrypted'],
-          ['Telnet', a.telnet == null ? null : (a.telnet ? 'On' : 'Off'), 'Unencrypted'],
-          ['Web page', web || null, a.https && a.httpsPort ? 'Port ' + a.httpsPort : null],
-          ['Local users', sys && sys.users ? String(((sys.users.list) || []).length) : null, 'Added on the switch’s web page']];
-      }
-      case 'snmp': {
-        const t = s.target || {};
-        return [['This app reads with', t.version === '3' ? 'SNMPv3' : 'SNMP v' + (t.version || '2c'), t.version === '3' ? (t.username || '') : 'A community string'],
-          ['Answering', s.reachable === false ? 'No' : 'Yes', s.probeMs != null ? s.probeMs + ' ms' : null]];
-      }
-      case 'ports': return [['Ports up', sm.interfacesTotal ? sm.interfacesUp + ' of ' + sm.interfacesTotal : null, 'Counting every interface'],
-        ['Shut down by an admin', sm.interfacesAdminDown != null ? String(sm.interfacesAdminDown) : null, null],
-        ['PoE in use', sm.poeBudgetW ? Math.round(sm.poeUsedW || 0) + ' W of ' + sm.poeBudgetW + ' W' : null, null]];
       case 'neighbors': return [['Neighbors', String(sm.neighbourCount || 0), [sm.cdpCount ? sm.cdpCount + ' by CDP' : '', sm.lldpCount ? sm.lldpCount + ' by LLDP' : ''].filter(Boolean).join(', ') || 'By CDP and LLDP'],
         ['MAC addresses learned', String(sm.macCount || 0), 'In the forwarding table']];
-      case 'stp': return [['Mode', sm.stpMode ? String(sm.stpMode).toUpperCase() : null, sm.stpIsRoot ? 'This switch is the root' : (sm.stpIsRoot === false ? 'Another switch is the root' : null)],
-        ['Ports forwarding', sm.stpPorts ? (sm.stpForwarding || 0) + ' of ' + sm.stpPorts : null, sm.stpBlocked ? sm.stpBlocked + ' blocked' : 'None blocked'],
+      case 'stp': return [['Ports forwarding', sm.stpPorts ? (sm.stpForwarding || 0) + ' of ' + sm.stpPorts : null, sm.stpBlocked ? sm.stpBlocked + ' blocked' : 'None blocked'],
         ['Topology changes', sm.stpTopologyChanges != null ? groupNum(sm.stpTopologyChanges) + ' since boot' : null, null]];
-      case 'vlans': {
-        const ids = (h.vlans || []).map((v) => Number(v.index)).filter(Number.isFinite).sort((a, b) => a - b);
-        return [['VLANs', String(ids.length), rangeOf(ids)], ['This app connects to', s.host, null]];
-      }
-      case 'voice': {
-        const v = num('vlanVoiceAdminState');
-        return [['Mode', { 1: 'Off', 2: 'Automatic', 3: 'By maker (OUI)' }[v] || null, 'How phones find the voice VLAN'],
-          ['Voice VLAN', num('vlanVoiceAdminVid') != null ? String(num('vlanVoiceAdminVid')) : null, null]];
-      }
-      case 'ipv4': {
-        const fwd = num('ipForwarding');
-        const def = (h.routeTable || []).find((r) => cellValue(r.ipCidrRouteDest) === '0.0.0.0' && cellValue(r.ipCidrRouteMask) === '0.0.0.0');
-        return [['This app connects to', s.host, null],
-          ['Default gateway', def ? cellValue(def.ipCidrRouteNextHop) : 'None', def ? null : 'No default route'],
-          ['IP routing', fwd === 1 ? 'On' : (fwd === 2 ? 'Off' : null), 'Passes traffic between VLANs and routed ports']];
-      }
-      case 'dns': return [['DNS client', onOff(num('rlDnsClEnable')), 'Lets the switch look up names'],
-        ['Name servers', String((h.dnsServersV2 || []).length), null], ['Search domains', String((h.dnsDomains || []).length), null]];
       case 'who': return [['Signed in to the switch', String(sm.mgmtSessionCount || 0), 'SSH, Telnet and web'],
         ['802.1X devices', String(sm.dot1xHostCount || 0), sm.dot1xLockedCount ? sm.dot1xLockedCount + ' locked out' : 'None locked out']];
-      case 'config': return [['Running and startup', switchSaysUnsaved(s) ? 'Differ' : 'The same', switchSaysUnsaved(s) ? 'Save to startup to keep the changes' : 'Nothing to save', switchSaysUnsaved(s) ? 'warn' : '']];
       case 'cfghist': {
         const v = (s.cfgHist && s.cfgHist.versions) || null;
         return [['Versions kept', v ? String(v.length) : null, 'A version is kept when the configuration changes'],
@@ -274,10 +234,6 @@
       case 'flash': {
         const free = num('rlFileFreeSizeOfFlash'), total = num('rlFileTotalSizeOfFlash');
         return [['Flash free', sm.flashFreePct != null ? Math.round(sm.flashFreePct) + '%' : null, total ? fmtBytes(free) + ' of ' + fmtBytes(total) : null]];
-      }
-      case 'reboot': case 'firmware': {
-        const up = upWords(uptimeTicks(s));
-        return [['Up for', up, null], ['Configuration', switchSaysUnsaved(s) ? 'Unsaved changes' : 'Saved', switchSaysUnsaved(s) ? 'A restart loses them' : 'A restart keeps everything', switchSaysUnsaved(s) ? 'warn' : '']];
       }
     }
     return [];
@@ -345,10 +301,17 @@
       head.appendChild(el('h3', 'panel-title', 'Terminal'));
       card.appendChild(head);
       const body = el('div', 'panel-body');
-      body.appendChild(el('p', 'lead', 'The terminal opens over this page. Close it to come back here; the session stays open until you disconnect.'));
-      const go = el('button', 'btn primary', 'Open the command line');
+      const ready = hasSsh(s) || hasConsole(s);
+      body.appendChild(el('p', 'lead', ready
+        ? 'The terminal opens over this page. Close it to come back here; the session stays open until you disconnect.'
+        : 'The command line needs an SSH sign-in or a console cable, and this switch has neither set up yet. Add one on the Connection page and the terminal opens as soon as you save it.'));
+      const go = el('button', 'btn primary', ready ? 'Open the command line' : 'Set up SSH or the console');
       go.type = 'button';
-      go.addEventListener('click', () => openCli(s));
+      go.addEventListener('click', () => {
+        if (ready) { openCli(s); return; }
+        showPage(s, 'connection');
+        openCli(s);   // now off the Command line page: keeps the request and points at the two cards
+      });
       body.appendChild(go);
       card.appendChild(body);
       cards.appendChild(card);
@@ -392,8 +355,10 @@
     const out = [];
     // A number taken out of both presets is not read (checks.js).
     const off = (id) => checkPlace(id) === 'off';
-    out.push({ key: 'reach', label: 'Answering', value: s.reachable === false ? 'No' : (s.probeMs != null ? String(s.probeMs) : 'Yes'),
-      unit: s.reachable !== false && s.probeMs != null ? 'ms' : '', line: s.reachable === false ? 'Not answering SNMP' : 'Responds to SNMP',
+    // Always Yes or No, so the tile does not flip between a word and a
+    // number from one read to the next; the time it took is the line under it.
+    out.push({ key: 'reach', label: 'Answering', value: s.reachable === false ? 'No' : 'Yes',
+      unit: '', line: s.reachable === false ? 'Not answering SNMP' : (s.probeMs != null ? 'Responds to SNMP in ' + s.probeMs + ' ms' : 'Responds to SNMP'),
       level: s.reachable === false ? 'crit' : '' });
     if (off('cpu')) out.push({ key: 'cpu', label: 'CPU', value: '—', line: 'Not checked' });
     else if (t.cpu) out.push({ key: 'cpu', label: 'CPU', value: String(latestOf(s.history, 'cpu') ?? t.cpu.pct), unit: '%', line: t.cpu.note,
@@ -479,6 +444,8 @@
     if (!Array.isArray(list)) return;
     healthChecks = list;
     for (const s of switches.values()) {
+      // The state word in the tab, header and section list counts the checks.
+      paintSwitchHeader(s); paintRail(s);
       for (const p of s.panels || []) {
         if (p.kind === 'builtin' && p._body && (p.key === 'checks' || p.key === 'metrics')) repaintPanel(s, p.key);
       }
@@ -501,40 +468,21 @@
     return 'every ' + (min >= 1 ? nOf(min, 'minute') : sec + ' seconds');
   }
 
-  function paintChecks(s, body, p) {
-    clear(body);
-    if (!healthChecks) {
-      body.appendChild(el('div', 'card-sub', 'Reading the checks…'));
-      loadHealthChecks();
-      return;
-    }
+  /**
+   * Every check as the Health page judges it now: { id, label, rule, value,
+   * level, place }, in the order the card lists them, then anything the
+   * switch flagged that no check owns. One list, so the Checks card, its
+   * "need a look" count and the switch's state word in the tab and header
+   * (stateWords, 33-shell.js) always count the same things. Null before the
+   * list of checks is read.
+   */
+  function checkRows(s) {
+    if (!healthChecks) return null;
     const h = s.health;
     const t = h ? healthTiles(s, h) : {};
     const sm = (h && h.summary) || {};
     const alerts = liveAlerts(s).filter((a) => a.severity !== 'ok');
     const lvl = (sev) => (sev === 'critical' ? 'crit' : (sev === 'warning' || sev === 'info' ? 'warn' : ''));
-    const row = (list, label, rule, reading, level) => {
-      const r = el('div', 'check' + (level ? ' ' + level : ''));
-      r.appendChild(el('span', 'm'));
-      const mid = el('div');
-      mid.appendChild(el('b', null, label));
-      mid.appendChild(el('div', 'd', rule));
-      r.appendChild(mid);
-      r.appendChild(el('span', 'r', reading == null ? '—' : String(reading)));
-      list.appendChild(r);
-      return level ? 1 : 0;
-    };
-    let need = 0;
-    const cadence = (title, note) => {
-      const c = el('div', 'cadence');
-      c.appendChild(el('h4', null, title));
-      c.appendChild(el('span', null, note));
-      body.appendChild(c);
-      const list = el('div', 'checks');
-      body.appendChild(list);
-      return list;
-    };
-
     // What each check reads now: the probe's numbers as the readings show
     // them, a finding check's worst finding or what it found when it passes.
     const R = {};
@@ -558,8 +506,7 @@
         case 'reach': return [withUnit(R.reach), R.reach.level];
         case 'restart': return [R.uptime.line.replace(/^Up /, ''), R.uptime.level];
         case 'cpu': return [withUnit(R.cpu), R.cpu.level];
-        case 'poe': return [t.poe ? Math.round(t.poe.used) + ' W of ' + t.poe.budget + ' W' : 'No PoE',
-          R.poe.level === 'crit' && t.poe && !t.poe.faults.length ? 'crit' : (R.poe.level === 'warn' ? 'warn' : '')];
+        case 'poe': return [t.poe ? Math.round(t.poe.used) + ' W of ' + t.poe.budget + ' W' : 'No PoE', R.poe.level];
         case 'pps': return [withUnit(R.pps), R.pps.level];
         case 'saved': return [R.saved.value, R.saved.level];
         case 'clock': return t.clock ? [t.clock.word + (t.clock.note ? ', ' + t.clock.note : ''), t.clock.level === 'good' ? '' : t.clock.level] : ['Not reported', ''];
@@ -570,29 +517,94 @@
         }
       }
     };
-    const rule = (c) => (c.id === 'cpu' && t.cpu ? t.cpu.note : c.rule);
-
-    const quick = cadence('Every 30 seconds', 'One small SNMP read. It also decides whether the switch is answering and whether it restarted.');
-    for (const c of healthChecks.filter((x) => x.place === 'fast')) {
-      const [v, l] = reading(c);
-      need += row(quick, c.label, rule(c), v, l);
-    }
-    const full = cadence(sentenceCase(fullReadWords(s)), 'The full read. Change how often on the Connection page.');
-    for (const c of healthChecks.filter((x) => x.place === 'full')) {
-      const [v, l] = reading(c);
-      need += row(full, c.label, rule(c), v, l);
+    const out = [];
+    for (const place of ['fast', 'full']) {
+      for (const c of healthChecks.filter((x) => x.place === place)) {
+        const [value, level] = reading(c);
+        out.push({ id: c.id, label: c.label, rule: c.id === 'cpu' && t.cpu ? t.cpu.note : c.rule, value, level, place });
+      }
     }
     // Anything the switch flagged that no check owns still shows.
     for (const a of alerts) {
       if (a.check || String(a.area).toLowerCase() === 'config') continue;
-      need += row(full, a.area, 'Reported by the full read', a.message.replace(/\.$/, ''), lvl(a.severity));
+      out.push({ id: null, label: a.area, rule: 'Reported by the full read', value: a.message.replace(/\.$/, ''), level: lvl(a.severity), place: 'full' });
     }
+    return out;
+  }
+
+  // The checks the six readings at the top of Health already show: the card
+  // lists them only when one needs a look, so a healthy reading is said once.
+  const READING_CHECKS = { reach: 1, restart: 1, cpu: 1, poe: 1, pps: 1, saved: 1 };
+
+  function paintChecks(s, body, p) {
+    clear(body);
+    const rows = checkRows(s);
+    if (!rows) {
+      body.appendChild(el('div', 'card-sub', 'Reading the checks…'));
+      loadHealthChecks();
+      return;
+    }
+    const need = rows.filter((r) => r.level).length;
+    // "Need a look" filters the card to the rows that do; it is the default
+    // view when anything does, so the reason for a warning is the first thing
+    // in the card.
+    if (s.checksShowAll == null) s.checksShowAll = false;
+    const showAll = s.checksShowAll || !need;
+    const row = (list, r) => {
+      const d = el('div', 'check' + (r.level ? ' ' + r.level : ''));
+      d.appendChild(el('span', 'm'));
+      const mid = el('div');
+      mid.appendChild(el('b', null, r.label));
+      // The rule says what passing looks like; beside a reading that fails
+      // it, it says so, rather than reading like the state.
+      mid.appendChild(el('div', 'd', r.level ? 'Expected: ' + r.rule.charAt(0).toLowerCase() + r.rule.slice(1) : r.rule));
+      d.appendChild(mid);
+      d.appendChild(el('span', 'r', r.value == null ? '—' : String(r.value)));
+      const fix = checkFixPage(r);
+      if (fix && r.level) {
+        const go = el('button', 'link-btn check-go', 'Open ' + PAGES[fix].title);
+        go.type = 'button';
+        go.addEventListener('click', () => showPage(s, fix));
+        mid.appendChild(go);
+      }
+      list.appendChild(d);
+    };
+    const section = (title, note, mine) => {
+      if (!mine.length) return;
+      const c = el('div', 'cadence');
+      c.appendChild(el('h4', null, title));
+      c.appendChild(el('span', null, note));
+      body.appendChild(c);
+      const list = el('div', 'checks');
+      body.appendChild(list);
+      for (const r of mine) row(list, r);
+    };
+    const shown = (r) => (showAll ? (r.level || !READING_CHECKS[r.id]) : !!r.level);
+    section('Every 30 seconds', 'One small SNMP read. It also decides whether the switch is answering and whether it restarted.',
+      rows.filter((r) => r.place === 'fast' && shown(r)));
+    if (showAll) {
+      const quiet = rows.filter((r) => r.place === 'fast' && READING_CHECKS[r.id] && !r.level);
+      if (quiet.length) body.appendChild(el('div', 'card-sub', quiet.map((r) => r.label).join(', ') + ' pass: they are the readings at the top of this page.'));
+    }
+    section(sentenceCase(fullReadWords(s)), 'The full read. Change how often on the Connection page.',
+      rows.filter((r) => r.place === 'full' && shown(r)));
     const off = healthChecks.filter((x) => x.place === 'off');
     if (off.length) body.appendChild(el('div', 'card-sub', 'Not checked: ' + off.map((c) => c.label).join(', ') + '.'));
     if (p) {
-      const meta = need ? nOf(need, 'needs a look', 'need a look') : 'All passing';
-      setHeadActions(p, [el('span', 'head-meta' + (need ? ' warn' : ''), meta), headBtn('Edit checks', () => openEditChecks(s))]);
+      const acts = [];
+      if (need) {
+        acts.push(el('span', 'head-meta warn', nOf(need, 'needs a look', 'need a look')));
+        acts.push(headBtn(showAll ? 'Show only those' : 'Show every check', () => { s.checksShowAll = !showAll; paintChecks(s, body, p); }));
+      } else acts.push(el('span', 'head-meta', 'All passing'));
+      acts.push(headBtn('Edit checks', () => openEditChecks(s)));
+      setHeadActions(p, acts);
     }
+  }
+
+  /** The page where what a check found is changed, or null. */
+  function checkFixPage(r) {
+    return ({ saved: 'config', clock: 'system', poeFaults: 'ports', poeBudget: 'ports', stp: 'stp', dot1x: 'who',
+      portErrors: 'ports', flash: 'flash', restart: 'reboot' })[r.id] || null;
   }
 
   /**
