@@ -89,6 +89,7 @@ function freshState() {
     alertSigs: new Map(),      // sig -> alert, the alerts standing as of last full poll
     lastFullAt: 0,             // when the full collection last ran
     lastData: null,            // last full-collection data, kept for the snapshot between full polls
+    moduleRaw: {},             // what the switch answered for each module's last read (readBack replays it)
     settingsGen: 1,            // bumped by anything that may have changed the switch's settings
     settingsReadGen: 0,        // the settingsGen the settings tables were last read at
     lastSettingsAt: 0,         // when the settings tables were last read
@@ -193,13 +194,13 @@ async function maybeConfigDiff(host, target, st, rebooted) {
 // carried from the previous one, so the snapshot always holds every panel.
 // onSettings modules follow the settings tables' rule (read when those are
 // re-read); everyCycle modules are read on every full collection.
-async function addModules(target, data, previous, settingsRead) {
+async function addModules(target, data, previous, settingsRead, raw) {
   const m = deps && deps.modules;
   if (!m || !deps.collectModules) return;
   const read = (m.everyCycle || []).concat(settingsRead ? (m.onSettings || []) : []);
   const carry = settingsRead ? [] : (m.onSettings || []);
   let got = {};
-  try { got = await deps.collectModules(target, read); }
+  try { got = await deps.collectModules(target, read, raw); }
   catch (e) { deps.log && deps.log.warn('collector', 'Module read failed', { host: target.host, message: e.message }); }
   for (const k of read) {
     if (got[k] !== undefined) data[k] = got[k];
@@ -209,7 +210,7 @@ async function addModules(target, data, previous, settingsRead) {
     if (previous && previous[k] !== undefined) data[k] = previous[k];
     else {
       // Never read yet (an older snapshot): read it now.
-      try { const one = await deps.collectModules(target, [k]); if (one[k] !== undefined) data[k] = one[k]; } catch (e) { /* next cycle */ }
+      try { const one = await deps.collectModules(target, [k], raw); if (one[k] !== undefined) data[k] = one[k]; } catch (e) { /* next cycle */ }
     }
   }
 }
@@ -305,7 +306,7 @@ async function pollOnce(entry, opts) {
     try { data = await deps.collect(target, reuse ? { reuse } : {}); }
     catch (e) { deps.log && deps.log.warn('collector', 'Collection failed after reachable probe', { host, message: e.message }); }
     if (data) {
-      await addModules(target, data, st.lastData, settingsDue);
+      await addModules(target, data, st.lastData, settingsDue, st.moduleRaw);
       st.lastData = data;
       st.lastFullAt = now;
       if (!reuse) { st.settingsReadGen = gen; st.lastSettingsAt = now; }
@@ -514,6 +515,8 @@ function stop() {
     for (const w of t.waiters) w(null);
   }
   targeted.clear();
+  for (const rb of readbacks.values()) if (rb.timer) clearTimeout(rb.timer);
+  readbacks.clear();
 }
 
 // A saved-switch change (add/remove/interval edit): reconcile the schedule now
@@ -779,7 +782,8 @@ async function readPartsInto(key, target, tables, modules, ports, portTables) {
     }
   }
   if (modules.length) {
-    const got = (await deps.collectModules(target, modules)) || {};
+    const held = state.get(key);
+    const got = (await deps.collectModules(target, modules, held && held.moduleRaw)) || {};
     for (const k of modules) {
       const v = got[k];
       if (v === undefined) continue;
@@ -830,6 +834,73 @@ function mergeRows(rows, fresh) {
     if (i >= 0) out[i] = r; else out.push(r);
   }
   return out;
+}
+
+// ---- read back after a write ----------------------------------------------
+//
+// A write from the app changes what the snapshot should show, and a page
+// opened after it (a reload, another window) shows the snapshot. So each
+// successful SET is read back at once, and only what it wrote: one GET of the
+// written OIDs a moment after the last SET of a burst (one change is several
+// SETs in a row), patched into the health tables that hold those values and
+// into the modules that hold them, which are worked out again from their last
+// read with the new values (deps.readBack, module-collection.js). A module
+// that cannot be worked out that way is read again (refresh). The settings
+// are still flagged for the next full collection, which stays the authority.
+
+const READBACK_DELAY_MS = Number(process.env.WRITE_READBACK_DELAY_MS) || 1000;
+const readbacks = new Map();   // host -> { varbinds, timer }
+
+function afterWrite(host, varbinds) {
+  flagSettingsChange(host);
+  if (!running || !deps || !deps.readBack || !host || !Array.isArray(varbinds) || !varbinds.length) return;
+  let rb = readbacks.get(host);
+  if (!rb) { rb = { varbinds: [], timer: null }; readbacks.set(host, rb); }
+  rb.varbinds.push(...varbinds);
+  if (rb.timer) clearTimeout(rb.timer);
+  rb.timer = setTimeout(() => { runReadBack(host).catch(() => {}); }, READBACK_DELAY_MS);
+}
+
+// A value as the health tables keep it (health.js cell()).
+const healthCell = (c) => (c.display !== undefined && c.display !== String(c.value) ? { value: c.value, display: c.display } : { value: c.value });
+
+async function runReadBack(host) {
+  const rb = readbacks.get(host);
+  if (!rb) return;
+  readbacks.delete(host);
+  const entry = entryForHost(host);
+  if (!entry || !running) return;
+  const key = keyOf(entry.target);
+  const st = state.get(key);
+  let r;
+  try { r = await deps.readBack(entry.target, rb.varbinds, st ? st.moduleRaw : {}); }
+  catch (e) {
+    deps.log && deps.log.warn('collector', 'Read back after a write failed', { host, message: e.message });
+    return;
+  }
+  const snap = snapshots.get(key);
+  for (const data of new Set([st && st.lastData, snap && snap.data])) {
+    if (!data) continue;
+    Object.assign(data, r.modules);
+    for (const c of r.cells || []) {
+      if (!c.column) continue;
+      if (c.index === '0' && data.scalars && data.scalars[c.column]) {
+        data.scalars[c.column] = Object.assign(healthCell(c), { oid: c.oid });
+        continue;
+      }
+      for (const rows of Object.values(data)) {
+        if (!Array.isArray(rows)) continue;
+        const row = rows.find((x) => x && String(x.index) === String(c.index) && x[c.column] !== undefined);
+        if (row) row[c.column] = healthCell(c);
+      }
+    }
+  }
+  if (st) Object.assign(st.moduleRaw, r.raw);
+  deps.log && deps.log.info('collector', 'Read back after a write', {
+    host, oids: new Set(rb.varbinds.map((vb) => vb.oid)).size,
+    modules: Object.keys(r.modules).join(','), reread: (r.stale || []).join(',')
+  });
+  if (r.stale && r.stale.length) await refresh(host, { modules: r.stale });
 }
 
 // ---- write hold ----------------------------------------------------------
@@ -891,7 +962,7 @@ function status() {
 }
 
 module.exports = {
-  start, stop, reload, nudge, refresh, refreshModules, flagConfigChange, flagSettingsChange, holdForWrite,
+  start, stop, reload, nudge, refresh, refreshModules, flagConfigChange, flagSettingsChange, afterWrite, holdForWrite,
   snapshotFor, snapshotByKey, snapshotByHost, status,
   _internals: { alertSig, fanStateCode, colDisp, keyOf, intervalMsFor, pollOnce, heldForWrite, inflight, writeHolds, mergeRows, placeAlerts, state }   // for offline tests
 };

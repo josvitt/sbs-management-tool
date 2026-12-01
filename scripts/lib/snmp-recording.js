@@ -23,6 +23,10 @@ const enc = (v) => (Buffer.isBuffer(v) ? { $buf: v.toString('hex') }
 const dec = (v) => (v && typeof v === 'object' && typeof v.$buf === 'string' ? Buffer.from(v.$buf, 'hex')
   : (v && typeof v === 'object' && typeof v.$bigint === 'string' ? BigInt(v.$bigint) : v));
 
+// One request as a key: the method and everything it asked, bar the
+// callback. The same key gets the same answer from the same switch state.
+const requestKey = (method, args) => method + ' ' + JSON.stringify(args.slice(0, -1));
+
 function recordingSession(real, rec) {
   rec.store = rec.store || new Map();
   rec.requests = rec.requests || { get: 0, getNext: 0, getBulk: 0 };
@@ -37,6 +41,7 @@ function recordingSession(real, rec) {
     const original = real[m].bind(real);
     real[m] = (...args) => {
       rec.requests[m]++;
+      if (rec.asked) rec.asked.add(requestKey(m, args));
       const cb = args[args.length - 1];
       args[args.length - 1] = (err, vbs) => { if (!err) keep(vbs); cb(err, vbs); };
       return original(...args);
@@ -63,8 +68,9 @@ function serialise(rec) {
  * stand in for what the switch decides itself: refuse(varbinds, agent)
  * returns an error to refuse a SET with (null to carry it out), and
  * afterSet(varbinds, agent) runs after each SET that was carried out (a
- * configuration save setting the saved flag). reset() puts the recording
- * back.
+ * configuration save setting the saved flag). onRequest(key) hears every
+ * read (requestKey). reset() puts the recording back, and varbinds() gives
+ * the store as it is now, in the recording's form.
  */
 function recordedAgent(varbinds, opts) {
   const o = opts || {};
@@ -121,6 +127,7 @@ function recordedAgent(varbinds, opts) {
   const agent = {
     sets,
     reset,
+    varbinds: () => sorted.map((oid) => { const v = store.get(oid); return [oid, v.type, enc(v.value)]; }),
     get: (oid) => store.get(oid),
     put,
     session(counter) {
@@ -131,14 +138,17 @@ function recordedAgent(varbinds, opts) {
         close() {},
         get(oids, cb) {
           count('get');
+          if (o.onRequest) o.onRequest(requestKey('get', [oids, cb]));
           setImmediate(() => cb(null, oids.map((oid) => store.get(oid) || { oid, type: snmp.ObjectType.NoSuchInstance, value: null })));
         },
         getNext(oids, cb) {
           count('getNext');
+          if (o.onRequest) o.onRequest(requestKey('getNext', [oids, cb]));
           setImmediate(() => cb(null, oids.map((oid) => after(oid))));
         },
         getBulk(oids, nonRepeaters, maxRepetitions, cb) {
           count('getBulk');
+          if (o.onRequest) o.onRequest(requestKey('getBulk', [oids, nonRepeaters, maxRepetitions, cb]));
           const out = [];
           for (let i = 0; i < nonRepeaters && i < oids.length; i++) out.push(after(oids[i]));
           for (let i = nonRepeaters; i < oids.length; i++) {
@@ -171,4 +181,4 @@ function recordedAgent(varbinds, opts) {
   return agent;
 }
 
-module.exports = { recordingSession, serialise, recordedAgent, enc, dec };
+module.exports = { recordingSession, serialise, recordedAgent, requestKey, enc, dec };

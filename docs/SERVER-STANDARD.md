@@ -311,6 +311,34 @@ it needs. Its usual presets are the behaviour before 2.2.0.
   judge but never written to the data: the page keeps its own rule for that
   flag after a write.
 
+### 3f. A write is read back, and only what it wrote (`collector.afterWrite`, `module-collection.readBack`)
+
+A page shows the snapshot when it opens, and a write changes what the
+snapshot should show. Flagging the settings for the next full collection
+alone left a reload, or another window, showing the value from before the
+write for up to the switch's interval. So every successful SET is read back
+at once, as cheaply as the switch allows:
+
+- `onSwitchWrite(fn(host, varbinds))` hands the collector the varbinds sent.
+  `afterWrite` flags the settings as before and gathers the OIDs; one second
+  (`WRITE_READBACK_DELAY_MS`) after the last SET of a burst it calls
+  `readBack`.
+- `readBack` makes **one GET of the written OIDs** and nothing else. Its
+  answers patch the health tables and scalars holding those columns and
+  indexes, in the shape `health.collect` keeps them.
+- A module's data is not raw varbinds, so the module is **worked out again by
+  its own reader**, replayed against what the switch answered for its last
+  read (`collectModulesFor` keeps it per module in `st.moduleRaw`: the
+  varbinds, and every request asked) with the write and the GET's answers put
+  in (`recordedAgent`, writable). The replay asks the switch nothing. If the
+  reader asks for anything its last read did not (rows added or removed move
+  a walk's requests, a mode change sends it to other tables), the replay
+  cannot answer for the switch and the module is read again through
+  `refresh(host, { modules })` instead. A changed value costs one GET; an
+  added or removed row costs that module's read.
+- The next full collection still re-reads the settings and stays the
+  authority. `test/write-readback.test.js` counts the switch's requests.
+
 ## 4. The event log — `events.js`
 
 An **event** records what changed and when — distinct from `app.log` (what the

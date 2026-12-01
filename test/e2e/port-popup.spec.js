@@ -1,6 +1,6 @@
 'use strict';
 
-const { test, expect } = require('./fixtures');
+const { test, expect, openSection } = require('./fixtures');
 
 test.describe('Port popup', () => {
   test('a front panel port opens its popup, and every tab shows that port', async ({ page }) => {
@@ -60,17 +60,27 @@ test.describe('Port popup', () => {
     }).toPass({ timeout: 10000 });
   });
 
-  // Known problem, found by this test: a page opened after a write shows the
-  // server's last full read, taken before the write, until the next one (up
-  // to the switch's interval, 5 minutes). The write marks the settings to be
-  // read again (collector.flagSettingsChange) but does not read them, and a
-  // page that opens with a snapshot there does not ask for a new read
-  // (syncView). Marked as failing so it shows up the day it is fixed.
-  test.fail('a page opened after a write shows the new value', async ({ page }) => {
+  // The server reads back what a write changed (collector.afterWrite), so a
+  // page opened after it, a reload or another window, shows the new value
+  // too, not the last full read from before the write.
+  test('a page opened after a write shows the new value', async ({ page }) => {
     const popup = await setPriority(page, 'high');
-    await page.reload();
-    await page.getByRole('button', { name: 'gi1/0/3, Up' }).click();
-    await popup.getByRole('button', { name: 'PoE', exact: true }).click();
-    await expect(priorityOf(popup)).toHaveValue('high', { timeout: 5000 });
+    await expect(async () => {
+      await page.reload();
+      await page.getByRole('button', { name: 'gi1/0/3, Up' }).click();
+      await popup.getByRole('button', { name: 'PoE', exact: true }).click();
+      await expect(priorityOf(popup)).toHaveValue('high', { timeout: 1000 });
+    }).toPass({ timeout: 10000 });
+  });
+
+  test('a page opened after a write on Every port shows it in the table', async ({ page }) => {
+    await setPriority(page, 'critical');
+    await expect(async () => {
+      await page.reload();
+      await openSection(page, 'Ports', 'Every port');
+      await page.getByRole('tab', { name: 'PoE' }).click();
+      await expect(page.getByRole('row', { name: /^Pick gi1\/0\/3 / }).getByRole('cell', { name: 'Critical', exact: true }))
+        .toBeVisible({ timeout: 1000 });
+    }).toPass({ timeout: 10000 });
   });
 });
