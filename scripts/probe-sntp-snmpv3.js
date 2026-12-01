@@ -48,6 +48,14 @@ if (appDir) {
     if (sw) { target = sw.target; source = 'saved switch in ' + appDir; }
   } catch (e) { console.log('Could not read the saved switches in ' + appDir + ': ' + e.message); }
 }
+// An SNMPv3 login in SBS_V3_USER / SBS_V3_AUTHKEY / SBS_V3_PRIVKEY (methods in
+// SBS_V3_AUTH, default sha256, and SBS_V3_PRIV, default aes128) wins: the
+// switch may change USM only for a v3 request.
+if (process.env.SBS_V3_USER) {
+  target = { host, version: '3', v3: { username: process.env.SBS_V3_USER, authProtocol: process.env.SBS_V3_AUTH || 'sha256',
+    authKey: process.env.SBS_V3_AUTHKEY, privProtocol: process.env.SBS_V3_PRIV || 'aes128', privKey: process.env.SBS_V3_PRIVKEY } };
+  source = 'SBS_V3_USER (' + process.env.SBS_V3_USER + ')';
+}
 if (!target && process.env.SBS_COMM) { target = { host, version: '2c', community: process.env.SBS_COMM }; source = 'SBS_COMM'; }
 if (!target) {
   console.log('No saved switch for ' + host + (appDir ? ' in ' + appDir : ' (no installed app folder with saved switches found)') + ' and no SBS_COMM. Stopping.');
