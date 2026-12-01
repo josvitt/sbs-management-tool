@@ -1,0 +1,551 @@
+'use strict';
+
+/**
+ * Probe: how a Cisco C1200/C1300 encodes summer time, the management access
+ * list and per-VLAN spanning tree, and which SNMP forms write them.
+ *
+ *   node scripts/probe-half-built.js <switch address> [--only=dst,mng,pvst]
+ *
+ * For each area it first has the switch make a reference setting itself (a
+ * few configuration lines merged into the RUNNING configuration over TFTP,
+ * the same as typing them at the CLI), decodes the rows the switch made byte
+ * for byte, then tries the SNMP forms that should make the same setting and
+ * reads each back, and puts everything back. Never saves the configuration
+ * (no copy to startup), so a reload would also undo anything left.
+ *
+ * Touched, then removed:
+ *   summer time (put back to what it was), management access lists
+ *   sbsp-cli, sbsp-snmp, sbsp-all (TEST-NET addresses only), the
+ *   spanning-tree priority of VLAN 1 (set to its current value, then +4096
+ *   for a moment) and the per-VLAN cost and priority of gi1/0/4.
+ * The management access list sbsp-all permits everything; it is made the
+ * active list for a few seconds to prove activation. Before that a reboot is
+ * scheduled 20 minutes out as a safety net (it is cancelled straight after),
+ * so a lock-out would undo itself.
+ *
+ * Community from SBS_COMM; it is never printed. Last line: CLEAN or NOT CLEAN.
+ */
+
+process.env.SNMP_MAX_RPS = process.env.SNMP_MAX_RPS || '20';
+const path = require('path');
+const crypto = require('crypto');
+const root = path.resolve(__dirname, '..');
+const snmp = require(path.join(root, 'node_modules', 'net-snmp'));
+const core = require(path.join(root, 'snmp-core'));
+const tftp = require(path.join(root, 'tftp'));
+const configFetch = require(path.join(root, 'config-fetch'));
+
+const args = process.argv.slice(2);
+const host = args.find((a) => !a.startsWith('--'));
+const onlyArg = (args.find((a) => a.startsWith('--only=')) || '').slice(7);
+const only = onlyArg ? onlyArg.split(',') : ['dst', 'mng', 'pvst'];
+const community = process.env.SBS_COMM;
+if (!host || !community) { console.error('Usage: SBS_COMM=<community> node scripts/probe-half-built.js <address> [--only=dst,mng,pvst]'); process.exit(2); }
+const target = { host, port: 161, version: '2c', community, timeout: 5000, retries: 1 };
+const session = () => core.buildSnmpSession(target);
+const sess = session();
+const tftpPort = Number(process.env.TFTP_PORT) || undefined;
+
+const OT = snmp.ObjectType;
+const V = '1.3.6.1.4.1.9.6.1.101';
+const TIME = V + '.92.1';
+const DST = { mode: TIME + '.8.0', start: TIME + '.9.0', end: TIME + '.10.0', offset: TIME + '.11.0', code: TIME + '.12.0',
+  zone: TIME + '.6.0', zoneCode: TIME + '.7.0', total: TIME + '.13.0', name: TIME + '.14.0' };
+const TZ_TABLE = TIME + '.15.1';
+const MNG = V + '.89';
+const MNG_S = { enable: MNG + '.2.0', active: MNG + '.3.0', audit: MNG + '.5.0', dflt: MNG + '.7.0' };
+const MNG_INET = MNG + '.6.1';
+const MNG_V4 = MNG + '.4.1';
+const PVST_VLAN = V + '.57.9.1.1';
+const PVST_PORT = V + '.57.9.3.1';
+const PVST_OPER = V + '.57.9.2.1';
+const STP_VLAN_PORT = V + '.57.2.7.1';
+const REBOOT_DELAY = V + '.1.10.0';
+const NO_REBOOT = 4294967295;
+const SYS_NAME = '1.3.6.1.2.1.1.5.0';
+const COPY = V + '.87.2.1';
+const RS = { active: 1, createAndGo: 4, createAndWait: 5, destroy: 6 };
+
+const out = [];
+function say(m) { const l = '[' + new Date().toISOString().slice(11, 19) + '] ' + m; out.push(l); console.log(l); }
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const TYPE_NAME = Object.fromEntries(Object.entries(OT).map(([k, v]) => [v, k]));
+function show(vb) {
+  if (!vb) return '(none)';
+  if (snmp.isVarbindError(vb)) return snmp.varbindError(vb);
+  const v = vb.value;
+  const t = TYPE_NAME[vb.type] || vb.type;
+  if (Buffer.isBuffer(v)) {
+    const printable = v.length && /^[\x20-\x7e]*$/.test(v.toString('latin1'));
+    return t + ' ' + (v.length ? v.toString('hex') : '(empty)') + ' [' + v.length + ' bytes]' + (printable ? ' "' + v.toString('latin1') + '"' : '');
+  }
+  return t + ' ' + v;
+}
+const idxStr = (s) => s.length + '.' + Array.from(Buffer.from(s)).join('.');
+
+function get(oids) {
+  return new Promise((resolve) => sess.get(oids, (e, vbs) => resolve(e ? oids.map((o) => ({ oid: o, type: OT.NoSuchObject, error: e.message })) : vbs)));
+}
+async function getMap(obj) {
+  const keys = Object.keys(obj);
+  const vbs = await get(keys.map((k) => obj[k]));
+  const m = {};
+  keys.forEach((k, i) => { m[k] = vbs[i]; });
+  return m;
+}
+function set(vbs) {
+  return new Promise((resolve) => sess.set(vbs, (e, res) => {
+    if (e) return resolve({ ok: false, err: e.message });
+    const bad = (res || []).find((vb) => snmp.isVarbindError(vb));
+    resolve(bad ? { ok: false, err: snmp.varbindError(bad) } : { ok: true });
+  }));
+}
+function walk(base, max) {
+  return new Promise((resolve) => {
+    const rows = [];
+    sess.subtree(base, 20, (vbs) => {
+      for (const vb of vbs) { if (!snmp.isVarbindError(vb)) rows.push(vb); }
+      if (rows.length >= (max || 500)) return true;
+    }, (e) => resolve({ rows, err: e ? e.message : null }));
+  });
+}
+const I = (oid, value) => ({ oid, type: OT.Integer, value });
+const G = (oid, value) => ({ oid, type: OT.Gauge, value });
+const S = (oid, value) => ({ oid, type: OT.OctetString, value: Buffer.isBuffer(value) ? value : Buffer.from(String(value), 'latin1') });
+const IP = (oid, value) => ({ oid, type: OT.IpAddress, value });
+
+async function tryForm(label, steps) {
+  for (let i = 0; i < steps.length; i++) {
+    const r = await set(steps[i]);
+    if (!r.ok) { say('  form "' + label + '": step ' + (i + 1) + ' refused: ' + r.err); return false; }
+  }
+  say('  form "' + label + '": accepted');
+  return true;
+}
+
+// ---- configuration text ----------------------------------------------------
+async function running() {
+  const r = await configFetch.fetchConfig(session, { host, kind: 'running', tftpPort });
+  return r.text.replace(/\r\n?/g, '\n');
+}
+/** Lines of a configuration that belong to the areas probed, as text. */
+function areaLines(text, re) {
+  const lines = text.split('\n');
+  const keep = [];
+  let block = null;
+  for (const l of lines) {
+    if (/^\S/.test(l)) block = l;
+    if (re.test(l)) keep.push((block && block !== l && /^\s/.test(l) ? block.trim() + ' > ' : '') + l.trim());
+  }
+  return keep;
+}
+const AREA = {
+  dst: /^clock /,
+  mng: /^(management |\s*(permit|deny)\b)/,
+  pvst: /spanning-tree vlan/
+};
+
+/** Merge configuration lines into the running configuration over TFTP. */
+async function merge(text) {
+  const port = await tftp.start(tftpPort);
+  const localIp = await configFetch.localAddressFor(host);
+  const fileName = 'probe-' + Date.now().toString(36) + '-' + crypto.randomBytes(6).toString('hex') + '.cfg';
+  tftp.offer(fileName, Buffer.from(text.replace(/\n/g, '\r\n') + '\r\n', 'utf8'), 180000);
+  const C = configFetch.COPY_COL;
+  try {
+    for (const srcType of [1, 2]) {
+      const index = Math.floor(Math.random() * 900) + 100;
+      const cols = [
+        I(COPY + '.' + C.sourceLocation + '.' + index, 3),
+        IP(COPY + '.' + C.sourceIp + '.' + index, localIp),
+        S(COPY + '.' + C.sourceFileName + '.' + index, fileName),
+        I(COPY + '.' + C.sourceFileType + '.' + index, srcType),
+        I(COPY + '.' + C.destLocation + '.' + index, 1),
+        I(COPY + '.' + C.destUnit + '.' + index, 1),
+        I(COPY + '.' + C.destFileType + '.' + index, 2),
+        I(COPY + '.' + C.rowStatus + '.' + index, RS.createAndGo)
+      ];
+      const r = await set(cols);
+      if (!r.ok) { say('  merge: copy row (source type ' + srcType + ') refused: ' + r.err); continue; }
+      const done = await configFetch.awaitCopyCompletion({ session: sess, index, rowGoneMeansDone: true, ceilingMs: 60000, pollMs: 1000 });
+      await set([I(COPY + '.' + C.rowStatus + '.' + index, RS.destroy)]);
+      const served = tftp.wasServed(fileName);
+      say('  merge: ' + (done.finished ? 'finished' : 'not finished') + ' (state ' + (done.state || '?') + ', file ' + (served ? 'read' : 'NOT read') + ')');
+      await wait(1500);
+      return done.finished && served;
+    }
+    return false;
+  } finally { tftp.withdraw(fileName); void port; }
+}
+
+// ---- rows ------------------------------------------------------------------
+async function dumpRows(base, filter, label) {
+  const w = await walk(base, 2000);
+  const hits = w.rows.filter((vb) => !filter || filter(vb.oid.slice(base.length + 1)));
+  say('  ' + label + ': ' + hits.length + ' value(s)' + (w.err ? ' (walk stopped: ' + w.err + ')' : ''));
+  for (const vb of hits) say('    ' + vb.oid.slice(base.length + 1) + ' = ' + show(vb));
+  return hits;
+}
+
+const verdicts = [];
+function verdict(area, ok, what) { verdicts.push({ area, ok, what }); say((ok ? 'YES ' : 'NO  ') + area + ': ' + what); }
+
+// ============================================================================
+async function probeDst(before) {
+  say('== Summer time ==');
+  const orig = await getMap(DST);
+  for (const k of Object.keys(orig)) say('  ' + k + ' = ' + show(orig[k]));
+  const t = await walk(TZ_TABLE, 100);
+  say('  rlTimeZoneTable: ' + t.rows.length + ' value(s)');
+  for (const vb of t.rows) say('    ' + vb.oid.slice(TZ_TABLE.length + 1) + ' = ' + show(vb));
+  say('  running: ' + JSON.stringify(areaLines(before, AREA.dst)));
+
+  const refs = {};
+  const cases = [
+    ['eu', 'clock summer-time SBSP recurring eu'],
+    ['usa', 'clock summer-time SBSP recurring usa'],
+    ['custom', 'clock summer-time SBSP recurring 2 sun mar 02:15 last sat oct 03:45 offset 45'],
+    ['custom2', 'clock summer-time SBSP recurring first mon apr 01:00 4 fri sep 23:30 offset 120'],
+    ['date', 'clock summer-time SBSP date 14 mar 2027 02:15 7 nov 2027 03:45 offset 30'],
+    ['date2', 'clock summer-time SBSP date 1 apr 2028 00:00 31 oct 2028 23:59 offset 60']
+  ];
+  for (const [key, line] of cases) {
+    say('-- switch-made: ' + line);
+    if (!(await merge(line))) { say('  could not merge'); continue; }
+    const r = await getMap(DST);
+    for (const k of ['mode', 'start', 'end', 'offset', 'code', 'total']) say('  ' + k + ' = ' + show(r[k]));
+    const cfg = areaLines(await running(), AREA.dst);
+    say('  running: ' + JSON.stringify(cfg));
+    refs[key] = { r, cfg };
+  }
+
+  // Back to off over SNMP, then write each reference over SNMP and compare.
+  const off = async () => {
+    for (const [label, pdus] of [['mode none(3)', [[I(DST.mode, 3)]]]]) {
+      if (await tryForm(label, pdus)) break;
+    }
+    const m = await getMap({ mode: DST.mode });
+    say('  mode now ' + show(m.mode) + '; running: ' + JSON.stringify(areaLines(await running(), AREA.dst)));
+  };
+  say('-- SNMP: summer time off');
+  await off();
+  for (const key of Object.keys(refs)) {
+    const { r, cfg } = refs[key];
+    if (!r.mode || snmp.isVarbindError(r.mode)) continue;
+    const want = { mode: Number(r.mode.value), start: r.start.value, end: r.end.value, offset: Number(r.offset.value), code: r.code.value };
+    say('-- SNMP: write the "' + key + '" reference');
+    const pdus = [
+      ['one PDU, mode first', [[I(DST.mode, want.mode), S(DST.start, want.start), S(DST.end, want.end), I(DST.offset, want.offset), S(DST.code, want.code)]]],
+      ['one PDU, mode last', [[S(DST.start, want.start), S(DST.end, want.end), I(DST.offset, want.offset), S(DST.code, want.code), I(DST.mode, want.mode)]]],
+      ['one value per PDU, mode first', [[I(DST.mode, want.mode)], [S(DST.start, want.start)], [S(DST.end, want.end)], [I(DST.offset, want.offset)], [S(DST.code, want.code)]]],
+      ['one value per PDU, mode last', [[S(DST.start, want.start)], [S(DST.end, want.end)], [I(DST.offset, want.offset)], [S(DST.code, want.code)], [I(DST.mode, want.mode)]]]
+    ];
+    let took = null;
+    for (const [label, steps] of pdus) {
+      const accepted = await tryForm(label, steps);
+      const now = await getMap(DST);
+      const same = ['start', 'end'].every((k) => Buffer.isBuffer(now[k].value) && now[k].value.equals(want[k])) &&
+        Number(now.mode.value) === want.mode && Number(now.offset.value) === want.offset;
+      const c = areaLines(await running(), AREA.dst);
+      const cfgSame = JSON.stringify(c) === JSON.stringify(cfg);
+      say('    reads back ' + (same ? 'the same' : 'DIFFERENT (start ' + show(now.start) + ', end ' + show(now.end) + ', mode ' + show(now.mode) + ', offset ' + show(now.offset) + ')') +
+        '; running ' + (cfgSame ? 'matches the switch-made line' : 'is ' + JSON.stringify(c)));
+      if (accepted && same && cfgSame) { took = label; break; }
+      await off();
+    }
+    verdict('summer time ' + key, !!took, took ? 'written over SNMP via "' + took + '"' : 'no form matched');
+    await off();
+  }
+
+  // Put back what was there.
+  say('-- put summer time back');
+  const o = orig;
+  if (o.mode && !snmp.isVarbindError(o.mode) && Number(o.mode.value) !== 3) {
+    await tryForm('original values', [[I(DST.mode, Number(o.mode.value)), S(DST.start, o.start.value), S(DST.end, o.end.value), I(DST.offset, Number(o.offset.value)), S(DST.code, o.code.value)]]);
+  } else {
+    await tryForm('mode none(3)', [[I(DST.mode, 3)]]);
+  }
+  const back = areaLines(await running(), AREA.dst);
+  if (JSON.stringify(back) !== JSON.stringify(areaLines(before, AREA.dst))) {
+    say('  running differs from the start: ' + JSON.stringify(back) + '; merging the original lines');
+    const lines = areaLines(before, AREA.dst).filter((l) => /^clock summer-time/.test(l));
+    await merge(lines.length ? lines.join('\n') : 'no clock summer-time');
+  }
+}
+
+// ============================================================================
+async function probeMng(before) {
+  say('== Management access list ==');
+  const orig = await getMap(MNG_S);
+  for (const k of Object.keys(orig)) say('  ' + k + ' = ' + show(orig[k]));
+  say('  running: ' + JSON.stringify(areaLines(before, AREA.mng)));
+  await dumpRows(MNG_INET, null, 'rlMngInfListInetTable (all lists)');
+  await dumpRows(MNG_V4, null, 'rlMngInfListTable (all lists)');
+
+  say('-- switch-made list sbsp-cli');
+  const ok = await merge([
+    'management access-list sbsp-cli',
+    'permit ip-source 192.0.2.0 mask 255.255.255.0 service snmp',
+    'deny ip-source 198.51.100.7 service telnet',
+    'permit ip-source 2001:db8::/32 service ssh',
+    'permit gi1/0/4 service http',
+    'deny ip-source 203.0.113.9 gi1/0/4 service https',
+    'permit service any',
+    'exit'].join('\n'));
+  const pre = idxStr('sbsp-cli') + '.';
+  const ref = await dumpRows(MNG_INET, (t) => t.split('.').slice(1).join('.').startsWith(pre), 'sbsp-cli rows (Inet table)');
+  await dumpRows(MNG_V4, (t) => t.split('.').slice(1).join('.').startsWith(pre), 'sbsp-cli rows (IPv4 table)');
+  say('  running: ' + JSON.stringify(areaLines(await running(), AREA.mng)));
+  verdict('management list made from CLI lines', ok && ref.length > 0, ref.length + ' values');
+
+  // Rebuild the same rows under another name over SNMP.
+  const rows = {};
+  for (const vb of ref) {
+    const t = vb.oid.slice(MNG_INET.length + 1).split('.');
+    const col = Number(t[0]);
+    const pri = t[t.length - 1];
+    (rows[pri] = rows[pri] || {})[col] = vb;
+  }
+  say('-- SNMP: make list sbsp-snmp with the same rules');
+  const name = 'sbsp-snmp';
+  const made = [];
+  for (const pri of Object.keys(rows).sort((a, b) => a - b)) {
+    const r = rows[pri];
+    const o = (c) => MNG_INET + '.' + c + '.' + idxStr(name) + '.' + pri;
+    const colVb = (c) => (r[c] ? { oid: o(c), type: r[c].type, value: r[c].value } : null);
+    const cols = [3, 4, 5, 6, 7, 8, 10, 11].map(colVb).filter(Boolean);
+    const forms = [
+      ['columns + createAndGo, one PDU', [cols.concat([I(o(9), RS.createAndGo)])]],
+      ['createAndWait, columns, active', [[I(o(9), RS.createAndWait)], cols, [I(o(9), RS.active)]]],
+      ['createAndGo alone, then columns', [[I(o(9), RS.createAndGo)], cols]],
+      ['columns without 10/11 + createAndGo', [cols.filter((v) => !/\.(10|11)\.\d+(\.\d+)*$/.test(v.oid.slice(MNG_INET.length))).concat([I(o(9), RS.createAndGo)])]]
+    ];
+    let took = null;
+    for (const [label, steps] of forms) {
+      if (await tryForm('priority ' + pri + ': ' + label, steps)) {
+        const back = await get(cols.map((v) => v.oid).concat([o(9)]));
+        const same = cols.every((v, i) => String(back[i].value) === String(v.value) || (Buffer.isBuffer(v.value) && Buffer.isBuffer(back[i].value) && v.value.equals(back[i].value)));
+        say('    reads back ' + (same ? 'the same' : 'DIFFERENT: ' + back.map(show).join(' | ')));
+        if (same) { took = label; break; }
+      }
+      await set([I(o(9), RS.destroy)]);
+    }
+    if (took) made.push(pri);
+    verdict('management rule priority ' + pri + ' over SNMP', !!took, took || 'every form refused');
+  }
+  const mine = areaLines(await running(), AREA.mng);
+  say('  running: ' + JSON.stringify(mine));
+
+  // Activation with a permit-everything list, behind a scheduled reboot.
+  say('-- activate a permit-everything list');
+  const all = 'sbsp-all';
+  const oa = (c) => MNG_INET + '.' + c + '.' + idxStr(all) + '.1';
+  let allMade = await tryForm('sbsp-all: permit any, one PDU', [[G(oa(3), 0), I(oa(4), 1), S(oa(5), Buffer.from([0, 0, 0, 0])), IP(oa(6), '0.0.0.0'),
+    I(oa(7), 0), I(oa(8), 0), G(oa(11), 0), I(oa(9), RS.createAndGo)]]);
+  if (!allMade) allMade = await merge('management access-list sbsp-all\npermit\nexit');
+  const allRows = await dumpRows(MNG_INET, (t) => t.split('.').slice(1).join('.').startsWith(idxStr(all) + '.'), 'sbsp-all rows');
+  // Activate only a list whose every rule permits (action 0) any service
+  // (0) from anywhere: a list that could deny the probe is never activated.
+  const col = (c) => allRows.filter((vb) => vb.oid.slice(MNG_INET.length + 1).split('.')[0] === String(c));
+  const safe = allRows.length > 0 && col(8).length > 0 && col(8).every((vb) => Number(vb.value) === 0) &&
+    col(7).every((vb) => Number(vb.value) === 0) && col(5).every((vb) => !Buffer.isBuffer(vb.value) || vb.value.every((b) => b === 0)) &&
+    col(3).every((vb) => Number(vb.value) === 0) && col(11).every((vb) => Number(vb.value) === 0);
+  say('  sbsp-all permits everything: ' + safe);
+  if (allMade && safe) {
+    const sched = await set([{ oid: REBOOT_DELAY, type: OT.TimeTicks, value: 120000 }]);
+    say('  safety reboot in 20 minutes: ' + (sched.ok ? 'scheduled' : 'NOT scheduled (' + sched.err + '); skipping activation'));
+    if (sched.ok) {
+      const forms = [
+        ['active name, then enable', [[S(MNG_S.active, all)], [I(MNG_S.enable, 1)]]],
+        ['active name only', [[S(MNG_S.active, all)]]],
+        ['name and enable in one PDU', [[S(MNG_S.active, all), I(MNG_S.enable, 1)]]]
+      ];
+      let took = null;
+      for (const [label, steps] of forms) {
+        const acc = await tryForm(label, steps);
+        const m = await getMap(Object.assign({ sys: SYS_NAME }, MNG_S));
+        say('    enable ' + show(m.enable) + ', active ' + show(m.active) + ', still reachable: ' + !snmp.isVarbindError(m.sys));
+        const cfg = areaLines(await running(), /^management access-class/);
+        say('    running: ' + JSON.stringify(cfg));
+        if (acc && cfg.some((l) => l.includes(all))) { took = label; break; }
+      }
+      verdict('activate a management list over SNMP', !!took, took || 'no form made it active');
+      say('-- deactivate');
+      const offForms = [
+        ['empty active name', [[S(MNG_S.active, '')]]],
+        ['enable false(2)', [[I(MNG_S.enable, 2)]]],
+        ['empty name and enable false', [[S(MNG_S.active, ''), I(MNG_S.enable, 2)]]]
+      ];
+      let offTook = null;
+      for (const [label, steps] of offForms) {
+        const acc = await tryForm(label, steps);
+        const cfg = areaLines(await running(), /^management access-class/);
+        const m = await getMap(MNG_S);
+        say('    enable ' + show(m.enable) + ', active ' + show(m.active) + '; running: ' + JSON.stringify(cfg));
+        if (acc && !cfg.length) { offTook = label; break; }
+      }
+      verdict('deactivate over SNMP', !!offTook, offTook || 'still active');
+      // Put the two scalars back as they were.
+      await set([S(MNG_S.active, orig.active.value || '')]);
+      await set([I(MNG_S.enable, Number(orig.enable.value) || 2)]);
+      const c = await set([{ oid: REBOOT_DELAY, type: OT.TimeTicks, value: NO_REBOOT }]);
+      const d = await get([REBOOT_DELAY]);
+      say('  safety reboot cancelled: ' + (c.ok ? 'yes' : 'NO (' + c.err + ')') + ', reads ' + show(d[0]));
+    }
+  }
+
+  // Delete the lists over SNMP.
+  say('-- delete the probe lists over SNMP');
+  for (const n of ['sbsp-snmp', 'sbsp-cli', 'sbsp-all']) {
+    const w = await walk(MNG_INET + '.9', 500);
+    const pris = w.rows.map((vb) => vb.oid.slice((MNG_INET + '.9.').length)).filter((t) => t.startsWith(idxStr(n) + '.')).map((t) => t.split('.').pop());
+    for (const p of pris) {
+      const r = await set([I(MNG_INET + '.9.' + idxStr(n) + '.' + p, RS.destroy)]);
+      if (!r.ok) say('  ' + n + ' priority ' + p + ': destroy refused: ' + r.err);
+    }
+    say('  ' + n + ': ' + pris.length + ' row(s) destroyed');
+  }
+  let left = areaLines(await running(), AREA.mng).filter((l) => /sbsp-/.test(l));
+  verdict('delete management lists over SNMP', !left.length, left.length ? 'left: ' + JSON.stringify(left) : 'all gone');
+  if (left.length) { await merge('no management access-list sbsp-snmp\nno management access-list sbsp-cli\nno management access-list sbsp-all'); }
+}
+
+// ============================================================================
+async function probePvst(before) {
+  say('== Per-VLAN spanning tree (VLAN 1, gi1/0/4) ==');
+  say('  running: ' + JSON.stringify(areaLines(before, AREA.pvst)));
+  await dumpRows(PVST_VLAN, null, 'rlBrgPvstVlanTable');
+  await dumpRows(PVST_PORT, null, 'rlBrgPvstPortTable');
+  const oper = await get([PVST_OPER + '.14.1', PVST_OPER + '.2.1']);
+  say('  VLAN 1 oper priority ' + show(oper[0]) + ', enabled ' + show(oper[1]));
+  const cur = Number(oper[0].value) || 32768;
+  const vp = await get([STP_VLAN_PORT + '.3.1.4', STP_VLAN_PORT + '.6.1.4', STP_VLAN_PORT + '.5.1.4']);
+  say('  rldot1dStpVlanPortTable 1.4: priority ' + show(vp[0]) + ', cost ' + show(vp[1]) + ', enable ' + show(vp[2]));
+
+  say('-- switch-made rows');
+  await merge('spanning-tree vlan 1 priority ' + cur + '\ninterface gi1/0/4\nspanning-tree vlan 1 cost 4\nspanning-tree vlan 1 port-priority 128\nexit');
+  let vrows = await dumpRows(PVST_VLAN, null, 'rlBrgPvstVlanTable');
+  await dumpRows(PVST_PORT, null, 'rlBrgPvstPortTable');
+  say('  running: ' + JSON.stringify(areaLines(await running(), AREA.pvst)));
+  if (!vrows.length) {
+    say('  no VLAN row for the current value; trying ' + (cur + 4096) + ' for a moment');
+    await merge('spanning-tree vlan 1 priority ' + (cur + 4096));
+    vrows = await dumpRows(PVST_VLAN, null, 'rlBrgPvstVlanTable');
+    say('  running: ' + JSON.stringify(areaLines(await running(), AREA.pvst)));
+  }
+
+  const vo = (c) => PVST_VLAN + '.' + c + '.1';
+  const po = (c) => PVST_PORT + '.' + c + '.1.4';
+  const readV = async () => { const r = await get([vo(5), vo(6), PVST_OPER + '.14.1']); return { pri: r[0], rs: r[1], oper: r[2] }; };
+  const readP = async () => { const r = await get([po(3), po(4), po(5), V + '.57.9.4.1.4.1.4', V + '.57.9.4.1.5.1.4']); return { cost: r[0], pri: r[1], rs: r[2], operCost: r[3], operPri: r[4] }; };
+  const fmt = (o) => Object.entries(o).map(([k, v]) => k + ' ' + show(v)).join(', ');
+
+  say('-- SNMP: change the switch-made rows');
+  const tgt = cur === 61440 ? cur - 4096 : cur + 4096;
+  for (const [label, vbs] of [['priority Integer', [I(vo(5), tgt)]], ['priority Gauge', [G(vo(5), tgt)]], ['priority + rs active', [I(vo(5), tgt), I(vo(6), RS.active)]]]) {
+    const acc = await tryForm('VLAN 1 ' + label, [vbs]);
+    const r = await readV();
+    say('    ' + fmt(r));
+    if (acc && Number(r.pri.value) === tgt) { verdict('per-VLAN priority on an existing row', true, label); break; }
+  }
+  for (const [label, vbs] of [['cost Integer', [I(po(3), 8)]], ['cost Gauge', [G(po(3), 8)]], ['priority 64', [I(po(4), 64)]]]) {
+    const acc = await tryForm('gi1/0/4 VLAN 1 ' + label, [vbs]);
+    say('    ' + fmt(await readP()));
+    void acc;
+  }
+  say('  running: ' + JSON.stringify(areaLines(await running(), AREA.pvst)));
+
+  say('-- SNMP: destroy the rows');
+  for (const [label, vbs] of [['port row destroy', [I(po(5), RS.destroy)]], ['VLAN row destroy', [I(vo(6), RS.destroy)]]]) {
+    await tryForm(label, [vbs]);
+  }
+  say('    VLAN ' + fmt(await readV()) + ' / port ' + fmt(await readP()));
+  say('  running: ' + JSON.stringify(areaLines(await running(), AREA.pvst)));
+
+  say('-- SNMP: create the rows from nothing');
+  const vForms = [
+    ['priority + createAndGo', [[I(vo(5), tgt), I(vo(6), RS.createAndGo)]]],
+    ['all columns + createAndGo', [[I(vo(2), 2), I(vo(3), 15), I(vo(4), 20), I(vo(5), tgt), I(vo(6), RS.createAndGo)]]],
+    ['createAndGo alone, then priority', [[I(vo(6), RS.createAndGo)], [I(vo(5), tgt)]]],
+    ['createAndWait, priority, active', [[I(vo(6), RS.createAndWait)], [I(vo(5), tgt)], [I(vo(6), RS.active)]]],
+    ['createAndWait with all columns, active', [[I(vo(2), 2), I(vo(3), 15), I(vo(4), 20), I(vo(5), tgt), I(vo(6), RS.createAndWait)], [I(vo(6), RS.active)]]],
+    ['priority alone', [[I(vo(5), tgt)]]]
+  ];
+  let vTook = null;
+  for (const [label, steps] of vForms) {
+    const acc = await tryForm('VLAN 1 ' + label, steps);
+    const r = await readV();
+    say('    ' + fmt(r));
+    if (acc && Number(r.pri.value) === tgt) { vTook = label; break; }
+    await set([I(vo(6), RS.destroy)]);
+  }
+  verdict('per-VLAN priority from nothing', !!vTook, vTook || 'every form refused');
+  const pForms = [
+    ['cost + priority + createAndGo', [[I(po(3), 8), I(po(4), 64), I(po(5), RS.createAndGo)]]],
+    ['cost + createAndGo', [[I(po(3), 8), I(po(5), RS.createAndGo)]]],
+    ['createAndGo alone, then cost', [[I(po(5), RS.createAndGo)], [I(po(3), 8)]]],
+    ['createAndWait, cost, active', [[I(po(5), RS.createAndWait)], [I(po(3), 8)], [I(po(5), RS.active)]]],
+    ['cost alone', [[I(po(3), 8)]]],
+    ['rldot1dStpVlanPortTable cost', [[I(STP_VLAN_PORT + '.6.1.4', 8)]]]
+  ];
+  let pTook = null;
+  for (const [label, steps] of pForms) {
+    const acc = await tryForm('gi1/0/4 VLAN 1 ' + label, steps);
+    const r = await readP();
+    say('    ' + fmt(r));
+    if (acc && (Number(r.cost.value) === 8 || Number(r.operCost.value) === 8)) { pTook = label; break; }
+    await set([I(po(5), RS.destroy)]);
+  }
+  verdict('per-VLAN port cost from nothing', !!pTook, pTook || 'every form refused');
+  say('  running: ' + JSON.stringify(areaLines(await running(), AREA.pvst)));
+
+  say('-- put back');
+  await set([I(po(5), RS.destroy)]);
+  await set([I(vo(6), RS.destroy)]);
+  let now = areaLines(await running(), AREA.pvst);
+  if (JSON.stringify(now) !== JSON.stringify(areaLines(before, AREA.pvst))) {
+    say('  running still has ' + JSON.stringify(now) + '; merging "no" lines');
+    await merge('no spanning-tree vlan 1 priority\ninterface gi1/0/4\nno spanning-tree vlan 1 cost\nno spanning-tree vlan 1 port-priority\nexit');
+    now = areaLines(await running(), AREA.pvst);
+  }
+  say('  running: ' + JSON.stringify(now));
+}
+
+// ============================================================================
+async function main() {
+  const http = require('http');
+  const up = await new Promise((r) => {
+    const req = http.get({ host: '127.0.0.1', port: 3000, path: '/', timeout: 1500 }, (res) => { res.resume(); r(true); });
+    req.on('error', () => r(false));
+    req.on('timeout', () => { req.destroy(); r(false); });
+  });
+  if (up && !process.env.SBS_SERVICE_RUNNING_OK) {
+    console.error('The SBS Management Tool is running on this PC (port 3000). Stop it first (it holds the TFTP port), then run this again.');
+    process.exit(3);
+  }
+  const sys = await get([SYS_NAME]);
+  if (snmp.isVarbindError(sys[0]) || sys[0].error) { say('Switch not answering: ' + (sys[0].error || show(sys[0]))); process.exit(4); }
+  say('Switch answers; probing ' + only.join(', '));
+  const before = await running();
+  say('running configuration read: ' + before.split('\n').length + ' lines');
+  const steps = { dst: probeDst, mng: probeMng, pvst: probePvst };
+  for (const k of only) {
+    try { await steps[k](before); } catch (e) { say('ERROR in ' + k + ': ' + (e.stack || e.message)); }
+  }
+  const after = await running();
+  const diffs = [];
+  for (const k of only) {
+    const a = JSON.stringify(areaLines(before, AREA[k]).filter((l) => !/sbsp/i.test(l) || true));
+    const b = JSON.stringify(areaLines(after, AREA[k]));
+    if (a !== b) diffs.push(k + ': before ' + a + ' after ' + b);
+  }
+  const reboot = await get([REBOOT_DELAY]);
+  if (Number(reboot[0].value) !== NO_REBOOT) diffs.push('a reboot is still scheduled: ' + show(reboot[0]));
+  say('== Summary ==');
+  for (const v of verdicts) say((v.ok ? 'YES ' : 'NO  ') + v.area + ': ' + v.what);
+  say(diffs.length ? 'NOT CLEAN: ' + diffs.join(' | ') : 'CLEAN: the probed areas read as they did before; nothing saved to startup');
+  try { sess.close(); } catch (e) {}
+  setTimeout(() => process.exit(0), 300);
+}
+
+main().catch((e) => { console.error(e); process.exit(1); });
