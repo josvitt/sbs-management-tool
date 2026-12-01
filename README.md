@@ -180,7 +180,9 @@ All of these are in the app folder. None of them are replaced by an update.
   the pull request, bump `version` in `package.json` and add
   `release-notes/v<version>.md` in plain language. If you merge without them,
   the release gets the next patch number and notes generated from the pull
-  request titles.
+  request titles; the release workflow tags a commit that sets
+  `package.json` to that number, because the updater refuses a download
+  whose version doesn't match.
 
 ## Other documents
 
