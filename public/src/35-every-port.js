@@ -142,10 +142,10 @@
         if (!x.pf) return [wait, wait, wait, wait];
         const p = x.pf.poe;
         if (!p) return [{ v: 'No PoE' }, none, none, none];
-        const fault = /fault/i.test(p.detection || '');
+        const fault = poeFaultAt(p.detection, x.st.up);
         return [
           { pill: !p.admin ? 'idle' : (fault ? 'crit' : (p.detection === 'deliveringPower' ? 'good' : 'idle')),
-            v: !p.admin ? 'Off' : sentenceCase(POE_WORDS[p.detection] || p.detection || 'On') },
+            v: !p.admin ? 'Off' : sentenceCase(poeStatusWords(p.detection, x.st.up)) },
           { v: p.powerMw ? watts(p.powerMw) : '\u2014' },
           { v: sentenceCase(p.priority || '') || '\u2014' },
           { v: p.limitMw ? watts(p.limitMw) : 'By class' }];
@@ -218,11 +218,10 @@
         const block = el('div', 'fp-block');
         for (const r of list) {
           const x = E.list.find((y) => y.r === r);
-          // The picker shows each port's state by its outline only; the fill
-          // is kept for "picked".
-          const b = el('button', 'fp-port ep-pick' + (x.st.fault ? ' st-fault' : (x.st.cls === 'shut' ? ' st-shut' : (x.st.up ? ' st-up' : ''))), faceLabel(x.name));
+          // Drawn as on Health (faceClass); a picked port is filled blue over that.
+          const b = el('button', faceClass(x.st, x.uplink) + ' ep-pick', faceLabel(x.name));
           b.type = 'button';
-          b.title = x.name + ', ' + x.st.word;
+          b.title = [x.name, x.st.word].concat(x.st.fault ? ['PoE fault'] : []).concat(x.uplink ? ['Faces ' + x.uplink] : []).join(', ');
           b.setAttribute('aria-label', 'Pick ' + x.name);
           placeOnFace(b, x.name, list, r);
           b.addEventListener('click', () => { epToggle(s, p, String(x.ifx)); });
@@ -232,7 +231,9 @@
         face.appendChild(block);
       }
       body.appendChild(face);
-      body.appendChild(el('div', 'card-sub ep-hint', 'Click ports here or tick them in the table. Both pick the same ports.'));
+      const hint = el('div', 'card-sub ep-hint', 'Click ports here or tick them in the table. Both pick the same ports.');
+      body.appendChild(hint);
+      body.appendChild(faceLegend());
 
       // The views.
       const chips = el('div', 'ep-chips');

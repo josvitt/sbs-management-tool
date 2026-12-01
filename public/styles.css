@@ -1956,9 +1956,6 @@ td.mono, .data-table td.mono { font-family: var(--mono); font-size: 13px; color:
 .ep-find:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .ep-face { padding: 0; overflow-x: auto; }
 .ep-face .fp-block { padding: 0; background: transparent; border: 0; }
-.fp-port.ep-pick.st-up { border-color: var(--port-up-line); }
-.fp-port.ep-pick.st-fault { border-color: var(--port-fault-line); }
-.fp-port.ep-pick.st-shut { border-style: dashed; }
 .fp-port.ep-pick.sel { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
 .fp-port.ep-pick:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 .ep-hint { margin: 8px 0 16px; }
@@ -2171,6 +2168,9 @@ input, select, textarea { color: var(--ink); }
 .btn.quiet { background: none; border-color: transparent; }
 .btn.is-arming-danger, .tbl-act-btn.is-arming-danger { background: var(--crit) !important; border-color: var(--crit) !important; color: var(--sheet) !important; }
 .btn.is-arming, .tbl-act-btn.is-arming { background: var(--warn-soft) !important; border-color: var(--warn-c) !important; color: var(--ink) !important; }
+/* What an armed button will do, in words, under the row of actions (withConfirm's explain). */
+.confirm-explain { margin-top: 8px; padding: 8px 12px; border-radius: var(--r-s); background: var(--warn-soft); color: var(--ink); font-size: 13px; line-height: 1.45; max-width: 60ch; }
+.confirm-explain.danger { background: var(--crit-soft); }
 .tbl-act-btn { border: 1px solid var(--rule-2); background: var(--sheet); color: var(--ink); border-radius: var(--r-s); font: 13px var(--font-ui); padding: 3px 9px; }
 .tbl-act-btn:hover { border-color: var(--cobalt); color: var(--cobalt); background: var(--sheet); }
 .tbl-act-btn.danger { color: var(--crit); }
@@ -2281,6 +2281,7 @@ button.reading:hover { background: var(--sheet-2); }
 .checks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 28px; }
 .check { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; gap: 10px; align-items: baseline; padding: 8px 0; border-bottom: 1px solid var(--rule); }
 .check .m { width: 9px; height: 9px; border-radius: 50%; background: var(--ok); transform: translateY(-1px); }
+.check .check-go { display: block; margin-top: 2px; font-size: 13px; }
 .check.warn .m { background: var(--warn-c); } .check.crit .m { background: var(--crit); }
 .check b { font-weight: 500; } .check .d { color: var(--ink-2); font-size: 13px; }
 .check .r { font-size: 13px; color: var(--ink-2); text-align: right; font-variant-numeric: tabular-nums; max-width: 40ch; }
@@ -2347,7 +2348,8 @@ button.reading:hover { background: var(--sheet-2); }
 /* The dialogs and overlays that sat over the whole app, on the new look. */
 #panel-dialog, #update-dialog { background: var(--scrim); }
 .dialog-card { background: var(--sheet); border: 1px solid var(--rule); border-radius: var(--r-m); box-shadow: var(--shadow); }
-.dialog-card .eyebrow, .card-form .eyebrow { font: 700 20px var(--font-display); font-stretch: 85%; color: var(--ink); }
+.dialog-card .eyebrow, .dialog-card .f-dlg-title, .card-form .eyebrow { font: 700 20px var(--font-display); font-stretch: 85%; color: var(--ink); }
+.dialog-card .f-dlg-title { margin: 0 0 12px; }
 .card-form { background: var(--sheet); border: 1px solid var(--rule); border-radius: var(--r-m); }
 .form-view.v-creds { justify-content: flex-start; flex-wrap: wrap; gap: 16px; padding: 16px 0; overflow: visible; }
 .switch-pane[data-mode="setup"] .form-view.v-creds { justify-content: center; }

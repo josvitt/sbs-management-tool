@@ -250,6 +250,11 @@ note it here), never as inline styles on a one-off node.
 - **Page head** (`.sec-head`, `buildPageHead`): the page's title and one
   sentence (`PAGES`), its jump links when it has more than two cards, and its
   fact strip (`.strip`, `pageStrip`): three or four facts, a warning one tinted.
+  Only a page that watches something has a strip (What is plugged in,
+  Spanning tree, Who is signed in, Versions, Files on flash), and only with
+  facts no card on the page shows. A settings page has none: a strip that
+  repeats the card under it says a thing twice, and the two copies can
+  disagree. The unsaved state and the up-time are the bar's and the plate's.
 - **Card** (`section.panel.card`, `buildPanel`): a titled card on the page's
   12-column grid, full width or `size: 'half'`. `bare` drops the card chrome
   (the readings on Health). A built-in can show on more than one page with
@@ -793,14 +798,18 @@ on the periodic timer is a cost decision, not just a correctness one.
 | Row action group / confirm button | `actGroup([...])`, `actBtnConfirm(...)` |
 | Status pill | `el('span','pill '+variant, label)` |
 | Modal form | `openTabbedPopout(s, title, tabs, [])`, `formSection`, `field` |
-| Two-tap confirm only when the click is drastic | `withConfirm(btn, run, { when, confirmText })`: `when()` false runs on the first tap; `confirmText` may be a function naming what goes |
+| Two-tap confirm only when the click is drastic | `withConfirm(btn, run, { when, confirmText, explain })`: `when()` false runs on the first tap; `confirmText` may be a function naming what goes; `explain` is the consequence in words, shown under the armed button and announced (never only in a `title`, which touch and keyboard users never see). `actBtnConfirm(label, fn, variant, title, { confirmText, explain })` passes them on. Shutting down a port that faces another switch uses it |
 | Which clicks take two taps | Every delete; a write that replaces something in place (overwrite startup, change an existing address, rebuild a channel's members, configure the switch's logging); a port setting that can drop the link (speed/duplex, switchport mode, 802.1X port control); a key sent without SNMPv3 privacy. Add, create, rename and other saves take one tap. A two-tap button arms in place (`withConfirm`); never a separate Yes/Cancel row |
 | IPv4 address of an L3 interface (VLAN SVI or routed port) | `buildSviEditor(s, iface, ifIndex, pane, done)` in `15-ipv4-addressing.js`, `iface` = `vlanIface(vlan)` or `l3Iface(s, ifIndex)`; one editor, one management lock. Every interface address is set in the IP addressing panel only (`openIpv4Editor`, `openIpv4AddForm`), never in a VLAN or port popout |
 | Remove one interface's address / DHCP client (reports failure) | `removeIfAddress(s, ifIndex, cur, dhcpOn)`; `teardownSvi(s, ifIndex)` is the best-effort teardown before a VLAN delete or a switch back to switchport |
 | The switch's ports from a collection (port list, PoE, VLANs, mode, L2/L3, 802.1X, uplinks) / one port's popout detail | `derivePorts(s, h)` / `portDetail(D, r, poe)` (11-panel-bodies.js). Interfaces and the Front panel both use them. A port faces another switch (`D.uplinks`) only for a CDP/LLDP neighbour whose `kind` is switch or router (health.js `lldpKind`/`cdpKind`, from its capabilities), or the spanning-tree root port |
 | A collected cell's text (`display`, else `value`) | `cellValue(c, fallback)` |
 | The switch page's frame: header, unsaved bar, not-answering bar | `paintShell(s)` (33-shell.js), called from `applyHealthState` and `paintReachability` |
-| The state in words ("OK", "1 fault", "Not answering") | `stateWords(s)` |
+| The state in words ("OK", "1 fault", "Not answering") | `stateWords(s)`: it counts `checkRows(s)`, so the tab, the header and "N need a look" agree |
+| Every Health check as judged now (`{ id, label, rule, value, level, place }`) / the page that fixes one | `checkRows(s)` / `checkFixPage(row)` (36-pages.js). The six readings at the top of Health (`READING_CHECKS`) are listed in the Checks card only when they need a look |
+| Whether a PoE status is a fault / it in words | `poeFaultAt(status, linkUp)` / `poeStatusWords(detection, linkUp)` (33-shell.js): a "fault" counts only with no link, as health.js judges it, so the front panel, the PoE reading, Every port and the server agree. `portLinkUp(s, ifIndex)` for a port's link |
+| A front-panel port's look / its key | `faceClass(st, uplink)` / `faceLegend()` (33-shell.js): Health and Ports draw the face with them |
+| The spanning-tree mode in words | `stpModeWords(s, fallback)` (29-stp-settings.js): the configured mode the Mode select shows, else the detected family |
 | Open a page / the section list / a page's head and fact strip | `showPage(s, page)` (03-tabs.js), `paintRail(s)`, `buildPageHead(s, page)` / `pageStrip(s, page)` (36-pages.js) |
 | A tag in a panel's header | `setHeadTag(p, text, cls)` |
 | A category's Ports card / the front-panel picker | `paintFeatureCard(s, body, p)` / `openPortPicker(s, cfg, pre)` (36-pages.js) |

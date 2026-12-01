@@ -103,7 +103,7 @@ syslog.start(Number(process.env.SYSLOG_PORT) || undefined).then((r) => {
 
 // A build marker so the running build can be confirmed (the last captures were
 // taken against a stale process/cache). Bumped when polling behaviour changes.
-const BUILD_MARKER = 'sbs-14 (Health checks run in the preset the user picks: checks.js, /api/checks; the collector judges 30-second checks every tick)';
+const BUILD_MARKER = 'sbs-15 (Design review fixes: one judgement per fact (poeFaultAt, checkRows), the uplink shutdown explained, no fact strip on settings pages)';
 
 // The collector runs collection THROUGH collectHealthFor (the one path) for
 // every saved switch, on a wall-clock cadence, whether or not a browser is

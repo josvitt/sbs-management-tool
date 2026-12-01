@@ -335,10 +335,17 @@
   // confirm at all: when it returns false the action runs on the first tap
   // (an editor whose Apply only sometimes does something drastic). confirmText
   // may be a function, so the armed label can name what the click will do.
+  // opts.explain (optional, string or function returning one or '') is the
+  // consequence, said in words beside the armed button and announced to a
+  // screen reader: a title tooltip is never seen on touch or keyboard, so a
+  // risk that matters (shutting the port this PC reaches the switch through)
+  // must be visible text. An explained confirm stays armed longer, so there is
+  // time to read it.
   function withConfirm(btn, run, opts) {
     opts = opts || {};
     const label = opts.label || btn.textContent;
     const textOf = () => (typeof opts.confirmText === 'function' ? opts.confirmText() : opts.confirmText) || 'Confirm?';
+    const explainOf = () => (typeof opts.explain === 'function' ? opts.explain() : opts.explain) || '';
     const danger = opts.danger;
     btn._armed = false;
     const disarm = () => {
@@ -346,6 +353,7 @@
       clearTimeout(btn._armTimer);
       btn.classList.remove('is-arming', 'is-arming-danger');
       btn.textContent = label;
+      if (btn._explainEl) { btn._explainEl.remove(); btn._explainEl = null; }
     };
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -354,8 +362,16 @@
         btn._armed = true;
         btn.classList.add(danger ? 'is-arming-danger' : 'is-arming');
         btn.textContent = textOf();
+        const why = explainOf();
+        if (why && btn.parentNode) {
+          btn._explainEl = el('div', 'confirm-explain' + (danger ? ' danger' : ''), why);
+          btn._explainEl.setAttribute('role', 'alert');
+          // After the group of buttons, so the row of actions does not reflow.
+          const host = btn.closest('.tbl-acts') || btn;
+          host.parentNode.insertBefore(btn._explainEl, host.nextSibling);
+        }
         clearTimeout(btn._armTimer);
-        btn._armTimer = setTimeout(disarm, 3500);
+        btn._armTimer = setTimeout(disarm, why ? 9000 : 3500);
         return;
       }
       disarm();
@@ -373,11 +389,12 @@
   }
   // A table action button that requires a second tap to confirm (for deletes
   // and other destructive actions). First tap -> "Confirm?"; second runs it.
-  function actBtnConfirm(label, onClick, variant, title) {
+  // confirm (optional) is passed on to withConfirm: { confirmText, explain }.
+  function actBtnConfirm(label, onClick, variant, title, confirm) {
     const b = el('button', 'tbl-act-btn' + (variant ? ' ' + variant : ''), label);
     b.type = 'button';
     if (title) b.title = title;
-    withConfirm(b, (e) => onClick(e), { label, danger: variant === 'danger' });
+    withConfirm(b, (e) => onClick(e), Object.assign({ label, danger: variant === 'danger' }, confirm || {}));
     return b;
   }
   // A right-aligned group of row-action buttons, as a DOM node for a table cell.
@@ -1153,7 +1170,7 @@
     if (page === 'cli') { openCli(s); }
     if (!changed && !force) return;
     s.renderedIds = null;
-    if (page === 'config') loadConfigPage(s);
+    if (page === 'config' || page === 'cfghist') loadConfigPage(s);
     renderSwitch(s);
     if (s.mainCol) s.mainCol.scrollTop = 0;
   }
@@ -1360,7 +1377,7 @@
       pages: {
         ipv4: { title: 'Addresses and routes', parts: { IPv4: ['', 'IPv4 addresses', 'Routes in use', 'Static routes'] }, hideRows: ['dns'] },
         ipv6: { title: 'Interfaces, addresses and routes', parts: { IPv6: ['', 'IPv6 interfaces', 'IPv6 addresses', 'IPv6 static routes'] } },
-        dns: { title: 'Name servers and names', parts: { IPv4: ['', 'DNS servers', 'Search domains', 'Host names'], IPv6: ['IPv6 DNS servers'] }, hideRows: ['routing'] } } },
+        dns: { title: 'Name servers and names', parts: { IPv4: ['', 'IPv4 DNS servers', 'Search domains', 'Host names'], IPv6: ['IPv6 DNS servers'] }, hideRows: ['routing'] } } },
 
     // ---- Configure: Security ----
     { key: 'aaa', title: '802.1X and sign-in servers', page: 'dot1x', needs: () => true },
@@ -3599,7 +3616,8 @@
     document.addEventListener('keydown', esc);
     const head = el('div', 'port-detail-head');
     const names = el('div', 'pd-names');
-    names.appendChild(el('h3', '', title));
+    const h = names.appendChild(el('h3', '', title));
+    if (opts.tag) { h.appendChild(document.createTextNode(' ')); h.appendChild(el('span', 'tag ' + opts.tag.cls, opts.tag.text)); }
     if (opts.sub) names.appendChild(el('small', '', opts.sub));
     head.appendChild(names);
     const x = el('button', 'btn port-detail-x', 'Close'); x.type = 'button';
@@ -3639,6 +3657,9 @@
     const tabs = [];
     // Extra leading tabs (e.g. a port channel's Membership tab) go first.
     for (const t of (opts.leadingTabs || [])) tabs.push(t);
+    // A front-panel port (not a VLAN or port channel) has the Features and QoS tabs.
+    const front = hasIf && Number(detail.ifIndex) < 1000;
+    const info = portActionInfo(s, detail);
 
     // ---- Port tab: identity fields + PoE ----
     // ---- Port tab: identity fields + PoE, then physical settings below ----
@@ -3646,7 +3667,9 @@
       const defs = el('dl', 'port-detail-grid');
       const addField = (k, v) => { if (v === undefined || v === null || v === '') return; defs.appendChild(el('dt', '', k)); defs.appendChild(el('dd', '', enumWord(String(v)))); };
       for (const k in (detail.fields || {})) addField(k, detail.fields[k]);
-      if (detail.poe) { for (const k in detail.poe) addField('PoE ' + k, detail.poe[k]); }
+      // PoE is read and set on the Features tab; it is listed here only for a
+      // port that has no Features tab, so it is said in one place.
+      if (detail.poe && !front) { for (const k in detail.poe) addField('PoE ' + k, detail.poe[k]); }
       if (defs.children.length) pane.appendChild(defs);
       // Physical interface settings (on-demand) stacked under the identity grid.
       if (hasIf) {
@@ -3660,7 +3683,9 @@
       if (!defs.children.length && !hasIf) pane.appendChild(el('div', 'card-sub', 'No port details available.'));
       // The port's own actions: restart the power it gives, shut it down or
       // turn it on (portActionsCell, 07-ports.js).
-      const act = portActionInfo(s, detail);
+      // Inside the popup the port is already open, so its actions leave out
+      // "Open port" (detail: null) and offer Shut down even on a faulted port.
+      const act = info && Object.assign({}, info, { detail: null });
       if (act) {
         pane.appendChild(el('div', 'port-detail-sub', 'Actions'));
         const t = el('table', 'pd-acts');
@@ -3703,7 +3728,6 @@
     // ---- Features tab: PoE, port security, storm control, discovery, cable
     // test (28-port-features.js), then trusted for DHCP snooping and ARP
     // inspection (30-switch-security.js). Front-panel ports only. ----
-    const front = hasIf && Number(detail.ifIndex) < 1000;
     if (front) tabs.push(stackedTab('Features', [portFeaturesTab(s, Number(detail.ifIndex)), secPortTab(s, Number(detail.ifIndex))]));
     // ---- Spanning tree tab: cost, priority, PortFast, BPDU guard (29-stp-settings.js). ----
     if (hasIf) tabs.push(stpPortTab(s, Number(detail.ifIndex)));
@@ -3744,8 +3768,11 @@
       } });
     }
 
-    const info = portActionInfo(s, detail);
-    openTabbedPopout(s, (opts.title || detail.name), tabs, popTimers, { sub: info ? info.words : (opts.title ? '' : 'Interface') });
+    openTabbedPopout(s, (opts.title || detail.name), tabs, popTimers, {
+      sub: info ? info.words : (opts.title ? '' : 'Interface'),
+      // The uplink says so in a tag beside its name, before any action is near.
+      tag: info && info.uplink ? { cls: 'warn', text: 'Uplink' } : null
+    });
   }
 
   /** What the port popout's actions need about a port, from the same reading as Every port. */
@@ -4807,16 +4834,20 @@
           'Turn the power on ' + info.name + ' off and on, to restart whatever it powers' + (info.uplink ? ' (it faces ' + info.uplink + ')' : ''));
         group.push(b);
       }
-      // A port with a fault offers its settings and a power restart; shutting
-      // it down would not help.
-      if (info.ifIndex && showControls && !info.fault) {
+      // In a table a port with a fault offers its settings and a power
+      // restart; inside its own popup (no detail) it offers Shut down too.
+      if (info.ifIndex && showControls && !(info.fault && info.detail)) {
         const down = info.adminUp;
+        const risky = down && info.uplink;
         const b = actBtnConfirm(down ? 'Shut down' : 'Turn on',
           (e) => post('/api/port/admin', { ifIndex: info.ifIndex, action: down ? 'down' : 'up' },
             (out) => 'admin ' + (out.admin === 1 ? 'up' : 'down'), e.currentTarget),
           down ? 'danger' : '',
-          (down ? 'Shut down ' : 'Turn on ') + info.name +
-            (down && info.uplink ? ': it faces ' + info.uplink + ', and shutting it down may cut this PC off the switch' : ''));
+          (down ? 'Shut down ' : 'Turn on ') + info.name,
+          risky ? {
+            confirmText: 'Shut down the uplink',
+            explain: info.name + ' faces ' + info.uplink + '. If this PC reaches the switch through it, the app loses the switch, and only the console or someone at the switch can turn the port back on.'
+          } : null);
         group.push(b);
       }
       if (group.length) td.appendChild(actGroup(group));
@@ -6768,10 +6799,8 @@
         // lists every one (the choice sits in the panel's header).
         portsFilterControl(s, body);
         const needsLook = (r) => {
-          const poeRow = poeByPort.get(String(dv(r.rlifPresentName)));
-          return /^up/i.test(String(dv(r.rlifPresentOperStatus) || '')) ||
-            /down|disabled/i.test(String(dv(r.rlifPresentAdminStatus) || '')) ||
-            (poeRow && /fault|denied|otherFault/i.test(String(dv(poeRow.pethPsePortDetectionStatus) || '')));
+          const st = frontPortState(r, poeByPort.get(String(dv(r.rlifPresentName))));
+          return st.up || st.cls === 'shut' || !!st.fault;
         };
         const shownPorts = s.portsShowAll ? ports : ports.filter(needsLook);
         // A port left out by the filter is still a port: its PoE row must not
@@ -6779,12 +6808,12 @@
         for (const r of ports) if (shownPorts.indexOf(r) < 0) poeByPort.delete(String(dv(r.rlifPresentName)));
         // The power a port gives, in words: its draw when the port defaults
         // reader has it, else whether it is giving power at all.
-        const powerCell = (poe, ifx) => {
+        const powerCell = (poe, ifx, linkUp) => {
           if (!poe) return { v: '\u2014' };
           const det = String(dv(poe.pethPsePortDetectionStatus) || '');
           const admin = String(dv(poe.pethPsePortAdminEnable) || '');
           if (/false|disabled|^2$/i.test(admin)) return { pill: 'idle', v: 'Off' };
-          if (POE_FAULT.test(det)) return { pill: 'crit', v: 'Fault' };
+          if (poeFaultAt(det, linkUp)) return { pill: 'crit', v: 'Fault' };
           if (POE_ON.test(det)) {
             const row = pf && (pf.poe || []).find((x) => x.port === Number(ifx));
             return { pill: 'good', v: row && row.powerMw ? watts(row.powerMw) : 'On' };
@@ -6809,7 +6838,7 @@
               { pill: st.up ? 'good' : (st.fault ? 'crit' : 'idle'), v: st.cls === 'shut' ? 'Shut' : (st.up ? 'Up' : 'Down') },
               { v: st.up ? speedWords(r.rlifPresentHighSpeed) : '\u2014', mono: true },
               { v: vlanWords(x) },
-              poe ? powerCell(poe, r.index) : { v: '\u2014' },
+              poe ? powerCell(poe, r.index, st.up) : { v: '\u2014' },
               { v: pluggedWords(x), tag: lag.get(String(r.index)) ? 'In ' + lag.get(String(r.index)) : undefined },
               { actions: {
                 name, ifIndex: r.index, poePort, adminUp, uplink, fault: !!st.fault, detail,
@@ -7266,7 +7295,7 @@
           }
           const facts = el('div', 'stp-facts');
           const pairs = [
-            ['Mode', (MODE_LABEL[mode] || mode) + (detect.disagrees && detect.reportedVersion
+            ['Mode', stpModeWords(s, MODE_LABEL[mode] || mode) + (detect.disagrees && detect.reportedVersion
               ? '  ·  the switch reports "' + detect.reportedVersion + '"' : '')],
             ['This bridge', (sc('dot1dStpPriority') ? sc('dot1dStpPriority') + '  ' : '') + (sc('dot1dBaseBridgeAddress') || '')]
           ];
@@ -7954,6 +7983,15 @@
       return;
     }
 
+    // Versions is its own page: the stored versions and nothing else. The
+    // fetch, the chips and a fetch error belong to Unsaved changes.
+    if (pageKey(s) === 'cfghist') {
+      const out = el('div', 'cfg-out');
+      body.appendChild(out);
+      renderConfigHistory(out, s);
+      return;
+    }
+
     // --- actions ---
     const bar = el('div', 'cfg-bar');
     const mk = (label, cls, fn, disabled, title) => {
@@ -7998,18 +8036,6 @@
       chip.addEventListener('click', () => view('diff'));
       chips.appendChild(chip);
     }
-    // Stored versions live on the server (config-history.js), so this chip is
-    // there before anything has been fetched in this browser.
-    {
-      const h = s.cfgHist;
-      const chip = el('button', 'cfg-chip' + (s.cfgView === 'history' ? ' active' : ''), 'History');
-      chip.type = 'button';
-      chip.title = 'Earlier running configurations of this switch, kept each time it changed';
-      if (h && h.versions) chip.appendChild(el('span', 'chip-meta', h.versions.length + ' stored'));
-      chip.addEventListener('click', () => { s.cfgView = 'history'; loadConfigHistory(s); });
-      chips.appendChild(chip);
-      any = true;
-    }
     if (any) {
       body.appendChild(chips);
     }
@@ -8037,7 +8063,6 @@
     }
 
     if (s.cfgView === 'diff' && s.cfgDiff) { renderDiff(out, s.cfgDiff, s); return; }
-    if (s.cfgView === 'history') { renderConfigHistory(out, s); return; }
 
     const doc = s.docs[s.cfgView];
     if (doc && doc.text) {
@@ -10351,8 +10376,10 @@
     // the CLI "ip name-server" uses and the only one whose RowStatus delete the
     // switch accepts. Everything is in the row index (address, source 1=static /
     // 3=dhcpv6 / 4=dhcpv4, preference); only RowStatus is a readable value.
-    const serversV2 = (h.dnsServersV2 || []);
-    section('DNS servers', 'The servers the switch asks to look up names.', 'Add server', () => openNameserverForm(s));
+    // The table holds IPv6 servers too; those are listed (and removed) once,
+    // under IPv6 DNS servers, which writes them the way IPv6 needs.
+    const serversV2 = (h.dnsServersV2 || []).filter((r) => { const i = dnsV2ServerIndex(r.index); return !(i && i.v6); });
+    section('IPv4 DNS servers', 'The servers the switch asks to look up names.', 'Add server', () => openNameserverForm(s));
     if (serversV2.length) {
       const nrows = [];
       serversV2.forEach((r, i) => {
@@ -11949,6 +11976,8 @@
   let dlgState = null;
 
   dlg.querySelector('.f-dlg-cancel').addEventListener('click', () => dlg.classList.remove('open'));
+  // Esc closes it, like every other dialog (A5).
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && dlg.classList.contains('open')) dlg.classList.remove('open'); });
   dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.classList.remove('open'); });
   dlgKind.addEventListener('change', () => {
     dlgOidFields.style.display = dlgKind.value === 'oid' ? '' : 'none';
@@ -11958,19 +11987,19 @@
     loadMib().then(() => { for (const sw of switches.values()) updateMibStatus(sw); });
     dlgState = { s, editing: editing || null };
     showErr(dlgErr, '');
-    dlgTitle.textContent = editing ? 'Edit panel' : 'Add panel';
+    dlgTitle.textContent = editing ? 'Edit reading' : 'Add a reading';
 
     // Offer any built-in that is not already on the page, plus a custom OID.
     clear(dlgKind);
     const custom = document.createElement('option');
-    custom.value = 'oid'; custom.textContent = 'Custom OID';
+    custom.value = 'oid'; custom.textContent = 'Any value by its OID or MIB name';
     dlgKind.appendChild(custom);
     if (!editing) {
       for (const b of BUILTIN) {
         if (s.panels.some((p) => p.kind === 'builtin' && p.key === b.key)) continue;
         const o = document.createElement('option');
         o.value = 'builtin:' + b.key;
-        o.textContent = 'Built-in \u2014 ' + b.title;
+        o.textContent = b.title;
         dlgKind.appendChild(o);
       }
     }
@@ -12118,6 +12147,9 @@
   function openCli(s) {
     if (hasConsole(s)) { openConsole(s, s.consoleTarget.path, s.consoleTarget.baudRate); return; }
     if (hasSsh(s)) { openTerminal(s); return; }
+    // On the Command line page, the page itself says what is missing and
+    // offers the way to set it up (paintOwnPage, 36-pages.js).
+    if (s.page === 'cli' && s.subMode === 'ready') return;
     /**
      * Nothing is set up yet, so credentials come first -- but the request
      * was for a terminal and it should survive the detour. Without this
@@ -14024,7 +14056,7 @@
     const op = shape === 'scalar' ? 'get' : 'walk';
     const oid = shape === 'scalar' ? e.name + '.0' : e.name;
 
-    const add = el('button', 'btn', 'Add as panel' + (active && active.host ? ' to ' + active.host : ''));
+    const add = el('button', 'btn', 'Add as a reading' + (active && active.host ? ' on ' + active.host : ''));
     add.type = 'button';
     add.disabled = !(active && active.target);
     add.title = add.disabled ? 'Set a switch target on the Health tab first' : '';
@@ -14710,7 +14742,7 @@
     const poe = rowFor(d.poe, 'port', ifx);
     if (poe) {
       const sec = formSection('Power over Ethernet');
-      sec.body.appendChild(el('div', 'card-sub', (POE_WORDS[poe.detection] || poe.detection || 'unknown') +
+      sec.body.appendChild(el('div', 'card-sub', sentenceCase(poeStatusWords(poe.detection, portLinkUp(s, ifx))) +
         (poe.powerMw ? ', drawing ' + watts(poe.powerMw) : '') + (poe.powerClass != null ? ', class ' + poe.powerClass : '') +
         (poe.operLimitMw ? ', allowed ' + watts(poe.operLimitMw) : '')));
       const adm = onOffSelect(poe.admin, 'on', 'off');
@@ -15045,6 +15077,15 @@
   // s._stpSet = { data, fetchedAt, loading, liveAt, collected }
 
   const STP_MODE_WORDS = { stp: 'STP (802.1D)', rstp: 'RSTP (802.1w)', mstp: 'MSTP (802.1s)', pvst: 'PVST+', 'rapid-pvst': 'Rapid PVST+' };
+  /**
+   * The spanning-tree mode in words, the same on every card: the configured
+   * mode once the settings reader has it (the Mode select shows that), else
+   * `fallback`, the family the collection detected (health.js stpFamily).
+   */
+  function stpModeWords(s, fallback) {
+    const d = s._stpSet && s._stpSet.data;
+    return d && !d.error && d.mode ? (STP_MODE_WORDS[d.mode] || d.mode) : fallback;
+  }
   const STP_ROLE_WORDS = { root: 'root', designated: 'designated', alternate: 'alternate', backup: 'backup', disabled: 'disabled', master: 'master' };
   const bridgePriorityOptions = () => Array.from({ length: 16 }, (_, k) => ({ label: String(k * 4096), value: String(k * 4096) }));
   const portPriorityOptions = () => Array.from({ length: 16 }, (_, k) => ({ label: String(k * 16), value: String(k * 16) }));
@@ -15391,7 +15432,7 @@
       mountInto(body, s, p, 'sec:alists', ['List', 'IP address', 'MAC address', ''], arp.lists.map((r) => ({
         key: 'l:' + r.name + ':' + r.ip,
         cells: [{ v: r.name }, { v: r.ip }, { v: r.mac || '' },
-          { cellNode: actGroup([actBtnConfirm('Remove', (e) => panelWrite('security', e.currentTarget, s, '/api/security/arp-list/remove', { name: r.name, ip: r.ip }, 'Remove'), 'danger')]), sig: 'rm' }]
+          { cellNode: actGroup([actBtnConfirm('Delete', (e) => panelWrite('security', e.currentTarget, s, '/api/security/arp-list/remove', { name: r.name, ip: r.ip }, 'Delete'), 'danger')]), sig: 'rm' }]
       })));
     }
     if (!s._ktReconcile) {
@@ -15641,7 +15682,7 @@
           cells: [{ v: v6Name(s, a.ifIndex) }, { v: a.address + (a.prefixLength == null ? '' : '/' + a.prefixLength), mono: true },
             { v: a.origin === 'manual' ? 'Set by hand' : 'Autoconfig' },
             a.origin !== 'manual' ? { v: '' } : locked ? { pill: 'idle', v: 'In use by this app' } : {
-              cellNode: actGroup([actBtnConfirm('Remove', (e) => panelWrite('ipv6', e.currentTarget, s, '/api/ipv6/address/remove', { address: a.address }, 'Remove'), 'danger')]), sig: 'rm'
+              cellNode: actGroup([actBtnConfirm('Delete', (e) => panelWrite('ipv6', e.currentTarget, s, '/api/ipv6/address/remove', { address: a.address }, 'Delete'), 'danger')]), sig: 'rm'
             }]
         };
       }));
@@ -15655,7 +15696,7 @@
         cells: [{ v: r.dest === '::/0' ? '::/0 (default route)' : r.dest, mono: true }, { v: v6NoZone(r.nextHop), mono: true }, { v: v6Name(s, r.ifIndex) },
           { v: r.cost == null ? '\u2014' : String(r.cost), mono: true }, r.active ? { pill: 'good', v: 'In use' } : { pill: 'idle', v: 'Not in use' },
           mgmt && r.dest === '::/0' ? { pill: 'idle', v: 'In use by this app' } : {
-            cellNode: actGroup([actBtnConfirm('Remove', (e) => panelWrite('ipv6', e.currentTarget, s, '/api/ipv6/route/remove', { index: r.index }, 'Remove'), 'danger')]), sig: 'rm'
+            cellNode: actGroup([actBtnConfirm('Delete', (e) => panelWrite('ipv6', e.currentTarget, s, '/api/ipv6/route/remove', { index: r.index }, 'Delete'), 'danger')]), sig: 'rm'
           }]
       })));
     }
@@ -15694,7 +15735,7 @@
         key: 'd:' + r.index,
         cells: [{ v: r.address, mono: true }, { v: r.source === 'static' ? 'Set by hand' : (r.source === 'dhcpv6' ? 'DHCPv6' : String(r.source || '')) },
           r.source !== 'static' ? { v: '' } : {
-            cellNode: actGroup([actBtnConfirm('Remove', (e) => panelWrite('ipv6', e.currentTarget, s, '/api/ipv6/dns/remove', { index: r.index }, 'Remove'), 'danger')]), sig: 'rm'
+            cellNode: actGroup([actBtnConfirm('Delete', (e) => panelWrite('ipv6', e.currentTarget, s, '/api/ipv6/dns/remove', { index: r.index }, 'Delete'), 'danger')]), sig: 'rm'
           }]
       })));
     }
@@ -15907,10 +15948,15 @@
   function stateWords(s) {
     if (s.reachable === false) return { sev: 'critical', text: 'Not answering' };
     if (!s.health) return { sev: '', text: '' };
-    const real = liveAlerts(s).filter((x) => x.severity !== 'ok' && x.severity !== 'info');
-    const crit = real.filter((x) => x.severity === 'critical').length;
+    // The same judgement as the Health page's Checks card (checkRows), so the
+    // tab, the header and "N need a look" always count the same things. Until
+    // the list of checks is read, the switch's own findings stand in.
+    const rows = checkRows(s);
+    const levels = rows ? rows.map((r) => r.level).filter(Boolean)
+      : liveAlerts(s).filter((x) => x.severity !== 'ok' && x.severity !== 'info').map((x) => (x.severity === 'critical' ? 'crit' : 'warn'));
+    const crit = levels.filter((l) => l === 'crit').length;
     if (crit) return { sev: 'critical', text: crit + (crit === 1 ? ' fault' : ' faults') };
-    if (real.length) return { sev: 'warning', text: real.length + (real.length === 1 ? ' warning' : ' warnings') };
+    if (levels.length) return { sev: 'warning', text: levels.length + (levels.length === 1 ? ' warning' : ' warnings') };
     return { sev: 'ok', text: 'OK' };
   }
 
@@ -16061,6 +16107,23 @@
   const POE_FAULT = /fault|denied|otherFault|test/i;
 
   /** One port's look on the front panel, from the same reading the Interfaces table uses. */
+  /** Whether a PoE detection status is a real fault: only on a port with no link (see frontPortState). */
+  function poeFaultAt(poeStatus, linkUp) {
+    return !linkUp && !!poeStatus && POE_FAULT.test(String(poeStatus));
+  }
+
+  /** A port's PoE state in words, by the same rule: a "fault" with a link is a device that takes no power. */
+  function poeStatusWords(detection, linkUp) {
+    if (detection && POE_FAULT.test(String(detection)) && linkUp) return 'no power drawn: the device on it takes none';
+    return POE_WORDS[detection] || detection || 'unknown';
+  }
+
+  /** Whether the port with this ifIndex has a link, from the last collection. */
+  function portLinkUp(s, ifx) {
+    const r = ((s.health && s.health.interfaces) || []).find((i) => String(i.index) === String(ifx));
+    return !!r && /^up/i.test(String(cellValue(r.rlifPresentOperStatus) || ''));
+  }
+
   function frontPortState(r, poe) {
     const dv = cellValue;
     const admin = String(dv(r.rlifPresentAdminStatus) || '');
@@ -16068,7 +16131,12 @@
     const poeStatus = poe ? String(dv(poe.pethPsePortDetectionStatus) || '') : '';
     const up = /^up/i.test(oper);
     if (/down|disabled/i.test(admin)) return { cls: 'shut', word: 'Shut down', up: false, poeStatus };
-    if (poeStatus && POE_FAULT.test(poeStatus)) return { cls: 'fault', word: up ? 'Up' : 'No link', fault: true, up, poeStatus };
+    // A PoE "fault" counts only on a port with no link: a device that takes no
+    // power (a PC, a printer) linked up on a PoE port reads as fault too.
+    // That is the server's rule (health.js buildAlerts, from gi1/0/3 on the
+    // C1300-24MGP-4X), so the front panel, the PoE reading and the PoE port
+    // faults check all agree.
+    if (poeFaultAt(poeStatus, up)) return { cls: 'fault', word: 'No link', fault: true, up, poeStatus };
     if (up) return { cls: 'up' + (POE_ON.test(poeStatus) ? ' poe' : ''), word: 'Up', up: true, poeStatus };
     return { cls: '', word: 'No link', up: false, poeStatus };
   }
@@ -16215,6 +16283,25 @@
   }
 
   /**
+   * A front-panel port button's classes, the same on Health and on Ports, so
+   * a port looks the same wherever the face is drawn (faceLegend explains them).
+   */
+  function faceClass(st, uplink) {
+    return 'fp-port ' + st.cls + (uplink ? ' uplink' : '');
+  }
+  /** The key to faceClass, for every place the face is drawn. */
+  function faceLegend() {
+    const legend = el('span', 'fp-legend');
+    for (const [cls, word] of [['up', 'Link up'], ['', 'No link'], ['up poe', 'Powering a device'], ['fault', 'Fault'], ['shut', 'Shut down'], ['uplink', 'Faces another switch']]) {
+      const item = el('span', 'leg');
+      item.appendChild(el('span', 'fp-port ' + cls));
+      item.appendChild(el('span', null, word));
+      legend.appendChild(item);
+    }
+    return legend;
+  }
+
+  /**
    * Every port drawn as it sits on the switch: odd numbers on the top row,
    * even below, the copper ports in one run and the fibre cages (X1...) in
    * another. A click shows what is on the port in a strip under it, with a
@@ -16243,7 +16330,7 @@
         const uplink = D.uplinks.get(name) || D.uplinks.get(String(r.index)) || null;
         const isPick = String(s.fpPick) === String(r.index);
         if (isPick) Object.assign(picked, { r, poe, st, uplink });
-        const b = el('button', 'fp-port ' + st.cls + (uplink ? ' uplink' : ''), faceLabel(name));
+        const b = el('button', faceClass(st, uplink), faceLabel(name));
         b.type = 'button';
         b.setAttribute('aria-pressed', isPick ? 'true' : 'false');
         const tip = [name, st.word].concat(st.fault ? ['PoE fault'] : []).concat(uplink ? ['Faces ' + uplink] : []);
@@ -16272,14 +16359,7 @@
       if (old) old.remove();
       const extra = el('span', 'head-extra');
       extra.appendChild(el('span', 'fp-count', upCount + ' of ' + ports.length + ' ports up'));
-      const legend = el('span', 'fp-legend');
-      for (const [cls, word] of [['up', 'Link up'], ['', 'No link'], ['up poe', 'Powering a device'], ['fault', 'Fault'], ['shut', 'Shut down'], ['uplink', 'Faces another switch']]) {
-        const item = el('span', 'leg');
-        item.appendChild(el('span', 'fp-port ' + cls));
-        item.appendChild(el('span', null, word));
-        legend.appendChild(item);
-      }
-      extra.appendChild(legend);
+      extra.appendChild(faceLegend());
       head.insertBefore(extra, head.querySelector('.panel-act'));
     }
   }
@@ -16632,10 +16712,10 @@
         if (!x.pf) return [wait, wait, wait, wait];
         const p = x.pf.poe;
         if (!p) return [{ v: 'No PoE' }, none, none, none];
-        const fault = /fault/i.test(p.detection || '');
+        const fault = poeFaultAt(p.detection, x.st.up);
         return [
           { pill: !p.admin ? 'idle' : (fault ? 'crit' : (p.detection === 'deliveringPower' ? 'good' : 'idle')),
-            v: !p.admin ? 'Off' : sentenceCase(POE_WORDS[p.detection] || p.detection || 'On') },
+            v: !p.admin ? 'Off' : sentenceCase(poeStatusWords(p.detection, x.st.up)) },
           { v: p.powerMw ? watts(p.powerMw) : '\u2014' },
           { v: sentenceCase(p.priority || '') || '\u2014' },
           { v: p.limitMw ? watts(p.limitMw) : 'By class' }];
@@ -16708,11 +16788,10 @@
         const block = el('div', 'fp-block');
         for (const r of list) {
           const x = E.list.find((y) => y.r === r);
-          // The picker shows each port's state by its outline only; the fill
-          // is kept for "picked".
-          const b = el('button', 'fp-port ep-pick' + (x.st.fault ? ' st-fault' : (x.st.cls === 'shut' ? ' st-shut' : (x.st.up ? ' st-up' : ''))), faceLabel(x.name));
+          // Drawn as on Health (faceClass); a picked port is filled blue over that.
+          const b = el('button', faceClass(x.st, x.uplink) + ' ep-pick', faceLabel(x.name));
           b.type = 'button';
-          b.title = x.name + ', ' + x.st.word;
+          b.title = [x.name, x.st.word].concat(x.st.fault ? ['PoE fault'] : []).concat(x.uplink ? ['Faces ' + x.uplink] : []).join(', ');
           b.setAttribute('aria-label', 'Pick ' + x.name);
           placeOnFace(b, x.name, list, r);
           b.addEventListener('click', () => { epToggle(s, p, String(x.ifx)); });
@@ -16722,7 +16801,9 @@
         face.appendChild(block);
       }
       body.appendChild(face);
-      body.appendChild(el('div', 'card-sub ep-hint', 'Click ports here or tick them in the table. Both pick the same ports.'));
+      const hint = el('div', 'card-sub ep-hint', 'Click ports here or tick them in the table. Both pick the same ports.');
+      body.appendChild(hint);
+      body.appendChild(faceLegend());
 
       // The views.
       const chips = el('div', 'ep-chips');
@@ -17260,57 +17341,17 @@
     const sm = h.summary || {};
     const sc = (k) => (h.scalars && h.scalars[k] ? h.scalars[k] : null);
     const num = (k) => { const c = sc(k); const n = c ? Number(c.value) : NaN; return Number.isFinite(n) ? n : null; };
-    const onOff = (n) => (n === 1 ? 'On' : (n === 2 || n === 0 ? 'Off' : null));
-    const sys = s._system && s._system.data && !s._system.data.error ? s._system.data : null;
+    // Only pages that watch something keep a strip. A settings page shows
+    // each setting in its card, so a strip there only said it twice (and
+    // could disagree with the card under it); the unsaved state and the
+    // up-time are in the bar and the plate on every page.
     switch (page) {
-      case 'system': {
-        const t = (sys && sys.time) || {};
-        return [['Switch time', t.now || null, sentenceCase(CLOCK_WORDS[t.clock] || '')],
-          ['Time zone', t.zoneOffset ? (/^[+-]/.test(t.zoneOffset) ? '' : '+') + t.zoneOffset + (t.zoneCode ? ' ' + t.zoneCode : '') : null, sentenceCase(dstWords(t.dst) || '')],
-          ['SNTP', t.sntp && t.sntp.unicast != null ? (t.sntp.unicast ? 'On' : 'Off') : null, 'Keeps the clock right']];
-      }
-      case 'users': {
-        const a = (sys && sys.access) || {};
-        const web = [a.https ? 'HTTPS on' : (a.https === false ? 'HTTPS off' : null), a.http ? 'HTTP on' : (a.http === false ? 'HTTP off' : null)].filter(Boolean).join(', ');
-        return [['SSH', a.ssh == null ? null : (a.ssh ? 'On' : 'Off'), a.ssh && a.sshPort ? 'Port ' + a.sshPort : 'The command line, encrypted'],
-          ['Telnet', a.telnet == null ? null : (a.telnet ? 'On' : 'Off'), 'Unencrypted'],
-          ['Web page', web || null, a.https && a.httpsPort ? 'Port ' + a.httpsPort : null],
-          ['Local users', sys && sys.users ? String(((sys.users.list) || []).length) : null, 'Added on the switch’s web page']];
-      }
-      case 'snmp': {
-        const t = s.target || {};
-        return [['This app reads with', t.version === '3' ? 'SNMPv3' : 'SNMP v' + (t.version || '2c'), t.version === '3' ? (t.username || '') : 'A community string'],
-          ['Answering', s.reachable === false ? 'No' : 'Yes', s.probeMs != null ? s.probeMs + ' ms' : null]];
-      }
-      case 'ports': return [['Ports up', sm.interfacesTotal ? sm.interfacesUp + ' of ' + sm.interfacesTotal : null, 'Counting every interface'],
-        ['Shut down by an admin', sm.interfacesAdminDown != null ? String(sm.interfacesAdminDown) : null, null],
-        ['PoE in use', sm.poeBudgetW ? Math.round(sm.poeUsedW || 0) + ' W of ' + sm.poeBudgetW + ' W' : null, null]];
       case 'neighbors': return [['Neighbors', String(sm.neighbourCount || 0), [sm.cdpCount ? sm.cdpCount + ' by CDP' : '', sm.lldpCount ? sm.lldpCount + ' by LLDP' : ''].filter(Boolean).join(', ') || 'By CDP and LLDP'],
         ['MAC addresses learned', String(sm.macCount || 0), 'In the forwarding table']];
-      case 'stp': return [['Mode', sm.stpMode ? String(sm.stpMode).toUpperCase() : null, sm.stpIsRoot ? 'This switch is the root' : (sm.stpIsRoot === false ? 'Another switch is the root' : null)],
-        ['Ports forwarding', sm.stpPorts ? (sm.stpForwarding || 0) + ' of ' + sm.stpPorts : null, sm.stpBlocked ? sm.stpBlocked + ' blocked' : 'None blocked'],
+      case 'stp': return [['Ports forwarding', sm.stpPorts ? (sm.stpForwarding || 0) + ' of ' + sm.stpPorts : null, sm.stpBlocked ? sm.stpBlocked + ' blocked' : 'None blocked'],
         ['Topology changes', sm.stpTopologyChanges != null ? groupNum(sm.stpTopologyChanges) + ' since boot' : null, null]];
-      case 'vlans': {
-        const ids = (h.vlans || []).map((v) => Number(v.index)).filter(Number.isFinite).sort((a, b) => a - b);
-        return [['VLANs', String(ids.length), rangeOf(ids)], ['This app connects to', s.host, null]];
-      }
-      case 'voice': {
-        const v = num('vlanVoiceAdminState');
-        return [['Mode', { 1: 'Off', 2: 'Automatic', 3: 'By maker (OUI)' }[v] || null, 'How phones find the voice VLAN'],
-          ['Voice VLAN', num('vlanVoiceAdminVid') != null ? String(num('vlanVoiceAdminVid')) : null, null]];
-      }
-      case 'ipv4': {
-        const fwd = num('ipForwarding');
-        const def = (h.routeTable || []).find((r) => cellValue(r.ipCidrRouteDest) === '0.0.0.0' && cellValue(r.ipCidrRouteMask) === '0.0.0.0');
-        return [['This app connects to', s.host, null],
-          ['Default gateway', def ? cellValue(def.ipCidrRouteNextHop) : 'None', def ? null : 'No default route'],
-          ['IP routing', fwd === 1 ? 'On' : (fwd === 2 ? 'Off' : null), 'Passes traffic between VLANs and routed ports']];
-      }
-      case 'dns': return [['DNS client', onOff(num('rlDnsClEnable')), 'Lets the switch look up names'],
-        ['Name servers', String((h.dnsServersV2 || []).length), null], ['Search domains', String((h.dnsDomains || []).length), null]];
       case 'who': return [['Signed in to the switch', String(sm.mgmtSessionCount || 0), 'SSH, Telnet and web'],
         ['802.1X devices', String(sm.dot1xHostCount || 0), sm.dot1xLockedCount ? sm.dot1xLockedCount + ' locked out' : 'None locked out']];
-      case 'config': return [['Running and startup', switchSaysUnsaved(s) ? 'Differ' : 'The same', switchSaysUnsaved(s) ? 'Save to startup to keep the changes' : 'Nothing to save', switchSaysUnsaved(s) ? 'warn' : '']];
       case 'cfghist': {
         const v = (s.cfgHist && s.cfgHist.versions) || null;
         return [['Versions kept', v ? String(v.length) : null, 'A version is kept when the configuration changes'],
@@ -17319,10 +17360,6 @@
       case 'flash': {
         const free = num('rlFileFreeSizeOfFlash'), total = num('rlFileTotalSizeOfFlash');
         return [['Flash free', sm.flashFreePct != null ? Math.round(sm.flashFreePct) + '%' : null, total ? fmtBytes(free) + ' of ' + fmtBytes(total) : null]];
-      }
-      case 'reboot': case 'firmware': {
-        const up = upWords(uptimeTicks(s));
-        return [['Up for', up, null], ['Configuration', switchSaysUnsaved(s) ? 'Unsaved changes' : 'Saved', switchSaysUnsaved(s) ? 'A restart loses them' : 'A restart keeps everything', switchSaysUnsaved(s) ? 'warn' : '']];
       }
     }
     return [];
@@ -17390,10 +17427,17 @@
       head.appendChild(el('h3', 'panel-title', 'Terminal'));
       card.appendChild(head);
       const body = el('div', 'panel-body');
-      body.appendChild(el('p', 'lead', 'The terminal opens over this page. Close it to come back here; the session stays open until you disconnect.'));
-      const go = el('button', 'btn primary', 'Open the command line');
+      const ready = hasSsh(s) || hasConsole(s);
+      body.appendChild(el('p', 'lead', ready
+        ? 'The terminal opens over this page. Close it to come back here; the session stays open until you disconnect.'
+        : 'The command line needs an SSH sign-in or a console cable, and this switch has neither set up yet. Add one on the Connection page and the terminal opens as soon as you save it.'));
+      const go = el('button', 'btn primary', ready ? 'Open the command line' : 'Set up SSH or the console');
       go.type = 'button';
-      go.addEventListener('click', () => openCli(s));
+      go.addEventListener('click', () => {
+        if (ready) { openCli(s); return; }
+        showPage(s, 'connection');
+        openCli(s);   // now off the Command line page: keeps the request and points at the two cards
+      });
       body.appendChild(go);
       card.appendChild(body);
       cards.appendChild(card);
@@ -17437,8 +17481,10 @@
     const out = [];
     // A number taken out of both presets is not read (checks.js).
     const off = (id) => checkPlace(id) === 'off';
-    out.push({ key: 'reach', label: 'Answering', value: s.reachable === false ? 'No' : (s.probeMs != null ? String(s.probeMs) : 'Yes'),
-      unit: s.reachable !== false && s.probeMs != null ? 'ms' : '', line: s.reachable === false ? 'Not answering SNMP' : 'Responds to SNMP',
+    // Always Yes or No, so the tile does not flip between a word and a
+    // number from one read to the next; the time it took is the line under it.
+    out.push({ key: 'reach', label: 'Answering', value: s.reachable === false ? 'No' : 'Yes',
+      unit: '', line: s.reachable === false ? 'Not answering SNMP' : (s.probeMs != null ? 'Responds to SNMP in ' + s.probeMs + ' ms' : 'Responds to SNMP'),
       level: s.reachable === false ? 'crit' : '' });
     if (off('cpu')) out.push({ key: 'cpu', label: 'CPU', value: '—', line: 'Not checked' });
     else if (t.cpu) out.push({ key: 'cpu', label: 'CPU', value: String(latestOf(s.history, 'cpu') ?? t.cpu.pct), unit: '%', line: t.cpu.note,
@@ -17524,6 +17570,8 @@
     if (!Array.isArray(list)) return;
     healthChecks = list;
     for (const s of switches.values()) {
+      // The state word in the tab, header and section list counts the checks.
+      paintSwitchHeader(s); paintRail(s);
       for (const p of s.panels || []) {
         if (p.kind === 'builtin' && p._body && (p.key === 'checks' || p.key === 'metrics')) repaintPanel(s, p.key);
       }
@@ -17546,40 +17594,21 @@
     return 'every ' + (min >= 1 ? nOf(min, 'minute') : sec + ' seconds');
   }
 
-  function paintChecks(s, body, p) {
-    clear(body);
-    if (!healthChecks) {
-      body.appendChild(el('div', 'card-sub', 'Reading the checks…'));
-      loadHealthChecks();
-      return;
-    }
+  /**
+   * Every check as the Health page judges it now: { id, label, rule, value,
+   * level, place }, in the order the card lists them, then anything the
+   * switch flagged that no check owns. One list, so the Checks card, its
+   * "need a look" count and the switch's state word in the tab and header
+   * (stateWords, 33-shell.js) always count the same things. Null before the
+   * list of checks is read.
+   */
+  function checkRows(s) {
+    if (!healthChecks) return null;
     const h = s.health;
     const t = h ? healthTiles(s, h) : {};
     const sm = (h && h.summary) || {};
     const alerts = liveAlerts(s).filter((a) => a.severity !== 'ok');
     const lvl = (sev) => (sev === 'critical' ? 'crit' : (sev === 'warning' || sev === 'info' ? 'warn' : ''));
-    const row = (list, label, rule, reading, level) => {
-      const r = el('div', 'check' + (level ? ' ' + level : ''));
-      r.appendChild(el('span', 'm'));
-      const mid = el('div');
-      mid.appendChild(el('b', null, label));
-      mid.appendChild(el('div', 'd', rule));
-      r.appendChild(mid);
-      r.appendChild(el('span', 'r', reading == null ? '—' : String(reading)));
-      list.appendChild(r);
-      return level ? 1 : 0;
-    };
-    let need = 0;
-    const cadence = (title, note) => {
-      const c = el('div', 'cadence');
-      c.appendChild(el('h4', null, title));
-      c.appendChild(el('span', null, note));
-      body.appendChild(c);
-      const list = el('div', 'checks');
-      body.appendChild(list);
-      return list;
-    };
-
     // What each check reads now: the probe's numbers as the readings show
     // them, a finding check's worst finding or what it found when it passes.
     const R = {};
@@ -17603,8 +17632,7 @@
         case 'reach': return [withUnit(R.reach), R.reach.level];
         case 'restart': return [R.uptime.line.replace(/^Up /, ''), R.uptime.level];
         case 'cpu': return [withUnit(R.cpu), R.cpu.level];
-        case 'poe': return [t.poe ? Math.round(t.poe.used) + ' W of ' + t.poe.budget + ' W' : 'No PoE',
-          R.poe.level === 'crit' && t.poe && !t.poe.faults.length ? 'crit' : (R.poe.level === 'warn' ? 'warn' : '')];
+        case 'poe': return [t.poe ? Math.round(t.poe.used) + ' W of ' + t.poe.budget + ' W' : 'No PoE', R.poe.level];
         case 'pps': return [withUnit(R.pps), R.pps.level];
         case 'saved': return [R.saved.value, R.saved.level];
         case 'clock': return t.clock ? [t.clock.word + (t.clock.note ? ', ' + t.clock.note : ''), t.clock.level === 'good' ? '' : t.clock.level] : ['Not reported', ''];
@@ -17615,29 +17643,94 @@
         }
       }
     };
-    const rule = (c) => (c.id === 'cpu' && t.cpu ? t.cpu.note : c.rule);
-
-    const quick = cadence('Every 30 seconds', 'One small SNMP read. It also decides whether the switch is answering and whether it restarted.');
-    for (const c of healthChecks.filter((x) => x.place === 'fast')) {
-      const [v, l] = reading(c);
-      need += row(quick, c.label, rule(c), v, l);
-    }
-    const full = cadence(sentenceCase(fullReadWords(s)), 'The full read. Change how often on the Connection page.');
-    for (const c of healthChecks.filter((x) => x.place === 'full')) {
-      const [v, l] = reading(c);
-      need += row(full, c.label, rule(c), v, l);
+    const out = [];
+    for (const place of ['fast', 'full']) {
+      for (const c of healthChecks.filter((x) => x.place === place)) {
+        const [value, level] = reading(c);
+        out.push({ id: c.id, label: c.label, rule: c.id === 'cpu' && t.cpu ? t.cpu.note : c.rule, value, level, place });
+      }
     }
     // Anything the switch flagged that no check owns still shows.
     for (const a of alerts) {
       if (a.check || String(a.area).toLowerCase() === 'config') continue;
-      need += row(full, a.area, 'Reported by the full read', a.message.replace(/\.$/, ''), lvl(a.severity));
+      out.push({ id: null, label: a.area, rule: 'Reported by the full read', value: a.message.replace(/\.$/, ''), level: lvl(a.severity), place: 'full' });
     }
+    return out;
+  }
+
+  // The checks the six readings at the top of Health already show: the card
+  // lists them only when one needs a look, so a healthy reading is said once.
+  const READING_CHECKS = { reach: 1, restart: 1, cpu: 1, poe: 1, pps: 1, saved: 1 };
+
+  function paintChecks(s, body, p) {
+    clear(body);
+    const rows = checkRows(s);
+    if (!rows) {
+      body.appendChild(el('div', 'card-sub', 'Reading the checks…'));
+      loadHealthChecks();
+      return;
+    }
+    const need = rows.filter((r) => r.level).length;
+    // "Need a look" filters the card to the rows that do; it is the default
+    // view when anything does, so the reason for a warning is the first thing
+    // in the card.
+    if (s.checksShowAll == null) s.checksShowAll = false;
+    const showAll = s.checksShowAll || !need;
+    const row = (list, r) => {
+      const d = el('div', 'check' + (r.level ? ' ' + r.level : ''));
+      d.appendChild(el('span', 'm'));
+      const mid = el('div');
+      mid.appendChild(el('b', null, r.label));
+      // The rule says what passing looks like; beside a reading that fails
+      // it, it says so, rather than reading like the state.
+      mid.appendChild(el('div', 'd', r.level ? 'Expected: ' + r.rule.charAt(0).toLowerCase() + r.rule.slice(1) : r.rule));
+      d.appendChild(mid);
+      d.appendChild(el('span', 'r', r.value == null ? '—' : String(r.value)));
+      const fix = checkFixPage(r);
+      if (fix && r.level) {
+        const go = el('button', 'link-btn check-go', 'Open ' + PAGES[fix].title);
+        go.type = 'button';
+        go.addEventListener('click', () => showPage(s, fix));
+        mid.appendChild(go);
+      }
+      list.appendChild(d);
+    };
+    const section = (title, note, mine) => {
+      if (!mine.length) return;
+      const c = el('div', 'cadence');
+      c.appendChild(el('h4', null, title));
+      c.appendChild(el('span', null, note));
+      body.appendChild(c);
+      const list = el('div', 'checks');
+      body.appendChild(list);
+      for (const r of mine) row(list, r);
+    };
+    const shown = (r) => (showAll ? (r.level || !READING_CHECKS[r.id]) : !!r.level);
+    section('Every 30 seconds', 'One small SNMP read. It also decides whether the switch is answering and whether it restarted.',
+      rows.filter((r) => r.place === 'fast' && shown(r)));
+    if (showAll) {
+      const quiet = rows.filter((r) => r.place === 'fast' && READING_CHECKS[r.id] && !r.level);
+      if (quiet.length) body.appendChild(el('div', 'card-sub', quiet.map((r) => r.label).join(', ') + ' pass: they are the readings at the top of this page.'));
+    }
+    section(sentenceCase(fullReadWords(s)), 'The full read. Change how often on the Connection page.',
+      rows.filter((r) => r.place === 'full' && shown(r)));
     const off = healthChecks.filter((x) => x.place === 'off');
     if (off.length) body.appendChild(el('div', 'card-sub', 'Not checked: ' + off.map((c) => c.label).join(', ') + '.'));
     if (p) {
-      const meta = need ? nOf(need, 'needs a look', 'need a look') : 'All passing';
-      setHeadActions(p, [el('span', 'head-meta' + (need ? ' warn' : ''), meta), headBtn('Edit checks', () => openEditChecks(s))]);
+      const acts = [];
+      if (need) {
+        acts.push(el('span', 'head-meta warn', nOf(need, 'needs a look', 'need a look')));
+        acts.push(headBtn(showAll ? 'Show only those' : 'Show every check', () => { s.checksShowAll = !showAll; paintChecks(s, body, p); }));
+      } else acts.push(el('span', 'head-meta', 'All passing'));
+      acts.push(headBtn('Edit checks', () => openEditChecks(s)));
+      setHeadActions(p, acts);
     }
+  }
+
+  /** The page where what a check found is changed, or null. */
+  function checkFixPage(r) {
+    return ({ saved: 'config', clock: 'system', poeFaults: 'ports', poeBudget: 'ports', stp: 'stp', dot1x: 'who',
+      portErrors: 'ports', flash: 'flash', restart: 'reboot' })[r.id] || null;
   }
 
   /**

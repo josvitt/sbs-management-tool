@@ -133,6 +133,8 @@
   let dlgState = null;
 
   dlg.querySelector('.f-dlg-cancel').addEventListener('click', () => dlg.classList.remove('open'));
+  // Esc closes it, like every other dialog (A5).
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && dlg.classList.contains('open')) dlg.classList.remove('open'); });
   dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.classList.remove('open'); });
   dlgKind.addEventListener('change', () => {
     dlgOidFields.style.display = dlgKind.value === 'oid' ? '' : 'none';
@@ -142,19 +144,19 @@
     loadMib().then(() => { for (const sw of switches.values()) updateMibStatus(sw); });
     dlgState = { s, editing: editing || null };
     showErr(dlgErr, '');
-    dlgTitle.textContent = editing ? 'Edit panel' : 'Add panel';
+    dlgTitle.textContent = editing ? 'Edit reading' : 'Add a reading';
 
     // Offer any built-in that is not already on the page, plus a custom OID.
     clear(dlgKind);
     const custom = document.createElement('option');
-    custom.value = 'oid'; custom.textContent = 'Custom OID';
+    custom.value = 'oid'; custom.textContent = 'Any value by its OID or MIB name';
     dlgKind.appendChild(custom);
     if (!editing) {
       for (const b of BUILTIN) {
         if (s.panels.some((p) => p.kind === 'builtin' && p.key === b.key)) continue;
         const o = document.createElement('option');
         o.value = 'builtin:' + b.key;
-        o.textContent = 'Built-in \u2014 ' + b.title;
+        o.textContent = b.title;
         dlgKind.appendChild(o);
       }
     }

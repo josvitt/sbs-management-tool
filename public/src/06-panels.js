@@ -319,7 +319,8 @@
     document.addEventListener('keydown', esc);
     const head = el('div', 'port-detail-head');
     const names = el('div', 'pd-names');
-    names.appendChild(el('h3', '', title));
+    const h = names.appendChild(el('h3', '', title));
+    if (opts.tag) { h.appendChild(document.createTextNode(' ')); h.appendChild(el('span', 'tag ' + opts.tag.cls, opts.tag.text)); }
     if (opts.sub) names.appendChild(el('small', '', opts.sub));
     head.appendChild(names);
     const x = el('button', 'btn port-detail-x', 'Close'); x.type = 'button';
@@ -359,6 +360,9 @@
     const tabs = [];
     // Extra leading tabs (e.g. a port channel's Membership tab) go first.
     for (const t of (opts.leadingTabs || [])) tabs.push(t);
+    // A front-panel port (not a VLAN or port channel) has the Features and QoS tabs.
+    const front = hasIf && Number(detail.ifIndex) < 1000;
+    const info = portActionInfo(s, detail);
 
     // ---- Port tab: identity fields + PoE ----
     // ---- Port tab: identity fields + PoE, then physical settings below ----
@@ -366,7 +370,9 @@
       const defs = el('dl', 'port-detail-grid');
       const addField = (k, v) => { if (v === undefined || v === null || v === '') return; defs.appendChild(el('dt', '', k)); defs.appendChild(el('dd', '', enumWord(String(v)))); };
       for (const k in (detail.fields || {})) addField(k, detail.fields[k]);
-      if (detail.poe) { for (const k in detail.poe) addField('PoE ' + k, detail.poe[k]); }
+      // PoE is read and set on the Features tab; it is listed here only for a
+      // port that has no Features tab, so it is said in one place.
+      if (detail.poe && !front) { for (const k in detail.poe) addField('PoE ' + k, detail.poe[k]); }
       if (defs.children.length) pane.appendChild(defs);
       // Physical interface settings (on-demand) stacked under the identity grid.
       if (hasIf) {
@@ -380,7 +386,9 @@
       if (!defs.children.length && !hasIf) pane.appendChild(el('div', 'card-sub', 'No port details available.'));
       // The port's own actions: restart the power it gives, shut it down or
       // turn it on (portActionsCell, 07-ports.js).
-      const act = portActionInfo(s, detail);
+      // Inside the popup the port is already open, so its actions leave out
+      // "Open port" (detail: null) and offer Shut down even on a faulted port.
+      const act = info && Object.assign({}, info, { detail: null });
       if (act) {
         pane.appendChild(el('div', 'port-detail-sub', 'Actions'));
         const t = el('table', 'pd-acts');
@@ -423,7 +431,6 @@
     // ---- Features tab: PoE, port security, storm control, discovery, cable
     // test (28-port-features.js), then trusted for DHCP snooping and ARP
     // inspection (30-switch-security.js). Front-panel ports only. ----
-    const front = hasIf && Number(detail.ifIndex) < 1000;
     if (front) tabs.push(stackedTab('Features', [portFeaturesTab(s, Number(detail.ifIndex)), secPortTab(s, Number(detail.ifIndex))]));
     // ---- Spanning tree tab: cost, priority, PortFast, BPDU guard (29-stp-settings.js). ----
     if (hasIf) tabs.push(stpPortTab(s, Number(detail.ifIndex)));
@@ -464,8 +471,11 @@
       } });
     }
 
-    const info = portActionInfo(s, detail);
-    openTabbedPopout(s, (opts.title || detail.name), tabs, popTimers, { sub: info ? info.words : (opts.title ? '' : 'Interface') });
+    openTabbedPopout(s, (opts.title || detail.name), tabs, popTimers, {
+      sub: info ? info.words : (opts.title ? '' : 'Interface'),
+      // The uplink says so in a tag beside its name, before any action is near.
+      tag: info && info.uplink ? { cls: 'warn', text: 'Uplink' } : null
+    });
   }
 
   /** What the port popout's actions need about a port, from the same reading as Every port. */

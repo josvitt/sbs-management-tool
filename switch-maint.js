@@ -233,7 +233,7 @@ async function pushFile(buildSession, opts) {
       log.info('maint', 'File copied to the switch', { host: opts.host, dest, shape: shape.name, via: done.via });
       return { finished: true, shape: shape.name, state: done.state, served, via: done.via };
     }
-    throw new Error('The switch refused the copy request. ' + refused.join('; ') +
+    throw new Error('The switch refused the copy request. ' + refused.join('; ').replace(/\.+$/, '') +
       '. This usually means the SNMP credentials are read-only.');
   } finally {
     tftp.withdraw(fileName);

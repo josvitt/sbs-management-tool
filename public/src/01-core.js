@@ -323,10 +323,17 @@
   // confirm at all: when it returns false the action runs on the first tap
   // (an editor whose Apply only sometimes does something drastic). confirmText
   // may be a function, so the armed label can name what the click will do.
+  // opts.explain (optional, string or function returning one or '') is the
+  // consequence, said in words beside the armed button and announced to a
+  // screen reader: a title tooltip is never seen on touch or keyboard, so a
+  // risk that matters (shutting the port this PC reaches the switch through)
+  // must be visible text. An explained confirm stays armed longer, so there is
+  // time to read it.
   function withConfirm(btn, run, opts) {
     opts = opts || {};
     const label = opts.label || btn.textContent;
     const textOf = () => (typeof opts.confirmText === 'function' ? opts.confirmText() : opts.confirmText) || 'Confirm?';
+    const explainOf = () => (typeof opts.explain === 'function' ? opts.explain() : opts.explain) || '';
     const danger = opts.danger;
     btn._armed = false;
     const disarm = () => {
@@ -334,6 +341,7 @@
       clearTimeout(btn._armTimer);
       btn.classList.remove('is-arming', 'is-arming-danger');
       btn.textContent = label;
+      if (btn._explainEl) { btn._explainEl.remove(); btn._explainEl = null; }
     };
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -342,8 +350,16 @@
         btn._armed = true;
         btn.classList.add(danger ? 'is-arming-danger' : 'is-arming');
         btn.textContent = textOf();
+        const why = explainOf();
+        if (why && btn.parentNode) {
+          btn._explainEl = el('div', 'confirm-explain' + (danger ? ' danger' : ''), why);
+          btn._explainEl.setAttribute('role', 'alert');
+          // After the group of buttons, so the row of actions does not reflow.
+          const host = btn.closest('.tbl-acts') || btn;
+          host.parentNode.insertBefore(btn._explainEl, host.nextSibling);
+        }
         clearTimeout(btn._armTimer);
-        btn._armTimer = setTimeout(disarm, 3500);
+        btn._armTimer = setTimeout(disarm, why ? 9000 : 3500);
         return;
       }
       disarm();
@@ -361,11 +377,12 @@
   }
   // A table action button that requires a second tap to confirm (for deletes
   // and other destructive actions). First tap -> "Confirm?"; second runs it.
-  function actBtnConfirm(label, onClick, variant, title) {
+  // confirm (optional) is passed on to withConfirm: { confirmText, explain }.
+  function actBtnConfirm(label, onClick, variant, title, confirm) {
     const b = el('button', 'tbl-act-btn' + (variant ? ' ' + variant : ''), label);
     b.type = 'button';
     if (title) b.title = title;
-    withConfirm(b, (e) => onClick(e), { label, danger: variant === 'danger' });
+    withConfirm(b, (e) => onClick(e), Object.assign({ label, danger: variant === 'danger' }, confirm || {}));
     return b;
   }
   // A right-aligned group of row-action buttons, as a DOM node for a table cell.

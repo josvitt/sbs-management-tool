@@ -17,10 +17,15 @@
   function stateWords(s) {
     if (s.reachable === false) return { sev: 'critical', text: 'Not answering' };
     if (!s.health) return { sev: '', text: '' };
-    const real = liveAlerts(s).filter((x) => x.severity !== 'ok' && x.severity !== 'info');
-    const crit = real.filter((x) => x.severity === 'critical').length;
+    // The same judgement as the Health page's Checks card (checkRows), so the
+    // tab, the header and "N need a look" always count the same things. Until
+    // the list of checks is read, the switch's own findings stand in.
+    const rows = checkRows(s);
+    const levels = rows ? rows.map((r) => r.level).filter(Boolean)
+      : liveAlerts(s).filter((x) => x.severity !== 'ok' && x.severity !== 'info').map((x) => (x.severity === 'critical' ? 'crit' : 'warn'));
+    const crit = levels.filter((l) => l === 'crit').length;
     if (crit) return { sev: 'critical', text: crit + (crit === 1 ? ' fault' : ' faults') };
-    if (real.length) return { sev: 'warning', text: real.length + (real.length === 1 ? ' warning' : ' warnings') };
+    if (levels.length) return { sev: 'warning', text: levels.length + (levels.length === 1 ? ' warning' : ' warnings') };
     return { sev: 'ok', text: 'OK' };
   }
 
@@ -171,6 +176,23 @@
   const POE_FAULT = /fault|denied|otherFault|test/i;
 
   /** One port's look on the front panel, from the same reading the Interfaces table uses. */
+  /** Whether a PoE detection status is a real fault: only on a port with no link (see frontPortState). */
+  function poeFaultAt(poeStatus, linkUp) {
+    return !linkUp && !!poeStatus && POE_FAULT.test(String(poeStatus));
+  }
+
+  /** A port's PoE state in words, by the same rule: a "fault" with a link is a device that takes no power. */
+  function poeStatusWords(detection, linkUp) {
+    if (detection && POE_FAULT.test(String(detection)) && linkUp) return 'no power drawn: the device on it takes none';
+    return POE_WORDS[detection] || detection || 'unknown';
+  }
+
+  /** Whether the port with this ifIndex has a link, from the last collection. */
+  function portLinkUp(s, ifx) {
+    const r = ((s.health && s.health.interfaces) || []).find((i) => String(i.index) === String(ifx));
+    return !!r && /^up/i.test(String(cellValue(r.rlifPresentOperStatus) || ''));
+  }
+
   function frontPortState(r, poe) {
     const dv = cellValue;
     const admin = String(dv(r.rlifPresentAdminStatus) || '');
@@ -178,7 +200,12 @@
     const poeStatus = poe ? String(dv(poe.pethPsePortDetectionStatus) || '') : '';
     const up = /^up/i.test(oper);
     if (/down|disabled/i.test(admin)) return { cls: 'shut', word: 'Shut down', up: false, poeStatus };
-    if (poeStatus && POE_FAULT.test(poeStatus)) return { cls: 'fault', word: up ? 'Up' : 'No link', fault: true, up, poeStatus };
+    // A PoE "fault" counts only on a port with no link: a device that takes no
+    // power (a PC, a printer) linked up on a PoE port reads as fault too.
+    // That is the server's rule (health.js buildAlerts, from gi1/0/3 on the
+    // C1300-24MGP-4X), so the front panel, the PoE reading and the PoE port
+    // faults check all agree.
+    if (poeFaultAt(poeStatus, up)) return { cls: 'fault', word: 'No link', fault: true, up, poeStatus };
     if (up) return { cls: 'up' + (POE_ON.test(poeStatus) ? ' poe' : ''), word: 'Up', up: true, poeStatus };
     return { cls: '', word: 'No link', up: false, poeStatus };
   }
@@ -325,6 +352,25 @@
   }
 
   /**
+   * A front-panel port button's classes, the same on Health and on Ports, so
+   * a port looks the same wherever the face is drawn (faceLegend explains them).
+   */
+  function faceClass(st, uplink) {
+    return 'fp-port ' + st.cls + (uplink ? ' uplink' : '');
+  }
+  /** The key to faceClass, for every place the face is drawn. */
+  function faceLegend() {
+    const legend = el('span', 'fp-legend');
+    for (const [cls, word] of [['up', 'Link up'], ['', 'No link'], ['up poe', 'Powering a device'], ['fault', 'Fault'], ['shut', 'Shut down'], ['uplink', 'Faces another switch']]) {
+      const item = el('span', 'leg');
+      item.appendChild(el('span', 'fp-port ' + cls));
+      item.appendChild(el('span', null, word));
+      legend.appendChild(item);
+    }
+    return legend;
+  }
+
+  /**
    * Every port drawn as it sits on the switch: odd numbers on the top row,
    * even below, the copper ports in one run and the fibre cages (X1...) in
    * another. A click shows what is on the port in a strip under it, with a
@@ -353,7 +399,7 @@
         const uplink = D.uplinks.get(name) || D.uplinks.get(String(r.index)) || null;
         const isPick = String(s.fpPick) === String(r.index);
         if (isPick) Object.assign(picked, { r, poe, st, uplink });
-        const b = el('button', 'fp-port ' + st.cls + (uplink ? ' uplink' : ''), faceLabel(name));
+        const b = el('button', faceClass(st, uplink), faceLabel(name));
         b.type = 'button';
         b.setAttribute('aria-pressed', isPick ? 'true' : 'false');
         const tip = [name, st.word].concat(st.fault ? ['PoE fault'] : []).concat(uplink ? ['Faces ' + uplink] : []);
@@ -382,14 +428,7 @@
       if (old) old.remove();
       const extra = el('span', 'head-extra');
       extra.appendChild(el('span', 'fp-count', upCount + ' of ' + ports.length + ' ports up'));
-      const legend = el('span', 'fp-legend');
-      for (const [cls, word] of [['up', 'Link up'], ['', 'No link'], ['up poe', 'Powering a device'], ['fault', 'Fault'], ['shut', 'Shut down'], ['uplink', 'Faces another switch']]) {
-        const item = el('span', 'leg');
-        item.appendChild(el('span', 'fp-port ' + cls));
-        item.appendChild(el('span', null, word));
-        legend.appendChild(item);
-      }
-      extra.appendChild(legend);
+      extra.appendChild(faceLegend());
       head.insertBefore(extra, head.querySelector('.panel-act'));
     }
   }

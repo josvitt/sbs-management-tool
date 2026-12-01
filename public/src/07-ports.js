@@ -1042,16 +1042,20 @@
           'Turn the power on ' + info.name + ' off and on, to restart whatever it powers' + (info.uplink ? ' (it faces ' + info.uplink + ')' : ''));
         group.push(b);
       }
-      // A port with a fault offers its settings and a power restart; shutting
-      // it down would not help.
-      if (info.ifIndex && showControls && !info.fault) {
+      // In a table a port with a fault offers its settings and a power
+      // restart; inside its own popup (no detail) it offers Shut down too.
+      if (info.ifIndex && showControls && !(info.fault && info.detail)) {
         const down = info.adminUp;
+        const risky = down && info.uplink;
         const b = actBtnConfirm(down ? 'Shut down' : 'Turn on',
           (e) => post('/api/port/admin', { ifIndex: info.ifIndex, action: down ? 'down' : 'up' },
             (out) => 'admin ' + (out.admin === 1 ? 'up' : 'down'), e.currentTarget),
           down ? 'danger' : '',
-          (down ? 'Shut down ' : 'Turn on ') + info.name +
-            (down && info.uplink ? ': it faces ' + info.uplink + ', and shutting it down may cut this PC off the switch' : ''));
+          (down ? 'Shut down ' : 'Turn on ') + info.name,
+          risky ? {
+            confirmText: 'Shut down the uplink',
+            explain: info.name + ' faces ' + info.uplink + '. If this PC reaches the switch through it, the app loses the switch, and only the console or someone at the switch can turn the port back on.'
+          } : null);
         group.push(b);
       }
       if (group.length) td.appendChild(actGroup(group));

@@ -267,8 +267,10 @@ async function fetchConfig(buildSession, opts) {
       }
     }
     if (!created) {
-      throw new Error('The switch refused to create a copy request. Last error: ' + (lastErr && lastErr.message) +
-        '. This usually means the SNMP credentials are read-only.');
+      // The last error may end in its own full stop; say it once.
+      const why = String((lastErr && lastErr.message) || 'none').replace(/\.+$/, '');
+      throw new Error('The switch refused to create a copy request (' + why +
+        '). This usually means the SNMP credentials are read-only.');
     }
 
     const timeoutMs = opts.timeoutMs || 90000;
