@@ -271,11 +271,12 @@ the server holds its own collection too:
 
 ### 3e. The Health checks' presets (`checks.js`, `checks.json`)
 
-The Checks card on Health lists every check the app makes, in two presets
-that are the collector's two cadences: **every 30 seconds** (`fast`, each
+Every check the app makes runs in one of two presets that are the
+collector's two cadences: **every 30 seconds** (`fast`, each
 tick) and **with the full read** (`full`, the switch's interval). The user
-moves checks between them, or takes one out of both (`off`), from the card's
-Edit checks; the choice is app-wide and kept in `checks.json` (only what
+moves checks between them, or takes one out of both (`off`), from Edit checks
+on Health's Checks card (the card itself lists the checks the six readings
+above it do not show, with no preset headings); the choice is app-wide and kept in `checks.json` (only what
 differs from the usual preset), written through `writeFileAtomic`.
 `checks.js` is the ONE list: each check's label, rule, usual preset, and what
 it needs. Its usual presets are the behaviour before 2.2.0.

@@ -163,7 +163,9 @@
     box.id = 'card-' + String(p.id).replace(/[^\w-]/g, '_');
 
     if (!(def && def.bare)) {
-      const head = el('div', 'panel-head');
+      const per = def && def.pages && def.pages[pageKey(s)];
+      const untitled = !!(def && (def.untitled || (per && per.untitled)));
+      const head = el('div', 'panel-head' + (untitled ? ' untitled' : ''));
       head.appendChild(el('h3', 'panel-title', cardTitle(s, p)));
       // Refresh just this card. For most built-ins that means re-walking
       // only the tables it shows; for the whole-switch panels there is
