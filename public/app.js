@@ -16580,18 +16580,12 @@
   // The views. `readers` are the settings readers (SERVER_PANELS) a view
   // needs; Status and VLANs come from the collection itself.
   const EP_VIEWS = [
-    { key: 'status', label: 'Status', change: 'Turn on or off', readers: [],
-      desc: 'Whether each port is up, how fast it runs and what is plugged in.' },
-    { key: 'vlans', label: 'VLANs', change: 'Change VLANs', readers: [],
-      desc: 'An access port carries one VLAN, untagged. A trunk carries several, tagged, toward another switch or a router.' },
-    { key: 'poe', label: 'PoE', change: 'Change PoE', readers: ['portfeatures'],
-      desc: 'Power over the cable for phones, cameras and access points. A port with a fault drew more than it may, so the switch cut it.' },
-    { key: 'security', label: 'Security', change: 'Change security', readers: ['portfeatures', 'security'],
-      desc: '802.1X asks a device to sign in. A locked port drops devices it has not learned. Trusted ports may answer DHCP and ARP.' },
-    { key: 'stp', label: 'Spanning tree', change: 'Change spanning tree', readers: ['stpsettings'],
-      desc: 'PortFast lets a port to a computer or phone start at once. BPDU guard shuts that port if someone plugs in a switch. Leave both off on links to other switches.' },
-    { key: 'qos', label: 'QoS', change: 'Change QoS', readers: ['qos'],
-      desc: 'Trust lets a port use the priority marked in each frame. A rate limit drops what comes in above it.' }
+    { key: 'status', label: 'Status', change: 'Turn on or off', readers: [] },
+    { key: 'vlans', label: 'VLANs', change: 'Change VLANs', readers: [] },
+    { key: 'poe', label: 'PoE', change: 'Change PoE', readers: ['portfeatures'] },
+    { key: 'security', label: 'Security', change: 'Change security', readers: ['portfeatures', 'security'] },
+    { key: 'stp', label: 'Spanning tree', change: 'Change spanning tree', readers: ['stpsettings'] },
+    { key: 'qos', label: 'QoS', change: 'Change QoS', readers: ['qos'] }
   ];
   const epView = (s) => EP_VIEWS.find((v) => v.key === s.epView) || EP_VIEWS[0];
 
@@ -16818,7 +16812,6 @@
         chips.appendChild(c);
       }
       body.appendChild(chips);
-      body.appendChild(el('div', 'card-sub ep-desc', view.desc));
 
       // The picked ports and what can be done to them.
       p._epBar = el('div', 'ep-bar');
@@ -17159,38 +17152,38 @@
   // Each page's heading and the sentence under it. `own` pages are not
   // cards in the grid: the command line and the sign-in form.
   const PAGES = {
-    home: { title: 'Health', desc: 'What the switch reports right now. The six readings below are checked every 30 seconds; pick one to see it over time.' },
-    activity: { title: 'Events and logs', desc: 'Everything the switch told this app: its own event log, syslog it sent, and SNMP traps.' },
-    system: { title: 'Name and time', desc: 'How the switch keeps its clock. Its name, location and contact are the pencil by its name.' },
-    users: { title: 'Users and access', desc: 'Who may sign in to the switch, and over what.' },
-    snmp: { title: 'SNMP', desc: 'Who may read or change the switch over SNMP, and where it sends notifications.' },
-    ports: { title: 'Every port', desc: 'Every port, one view at a time. Pick several to change them together, or pick a port’s name for all of its settings.' },
-    neighbors: { title: 'What is plugged in', desc: 'Devices the switch has found on its ports.' },
-    lag: { title: 'Port channels', desc: 'Several ports joined into one link to another switch.' },
-    portset: { title: 'Discovery and recovery', desc: 'Settings for every port at once. One port’s own LLDP and energy saving are on its Features tab.' },
-    stp: { title: 'Spanning tree', desc: 'How the switch avoids loops, and what the tree looks like right now.' },
-    vlans: { title: 'All VLANs', desc: 'The VLANs on the switch and which ports carry them.' },
-    voice: { title: 'Voice VLAN', desc: 'Puts phones on their own VLAN.' },
-    mcast: { title: 'Multicast snooping', desc: 'Sends multicast only to the ports that asked for it, instead of every port.' },
-    ipv4: { title: 'IPv4', desc: 'The switch’s own IPv4 addresses and the routes it uses.' },
-    ipv6: { title: 'IPv6', desc: 'Where the switch answers on IPv6, its addresses, and its IPv6 routes.' },
-    dns: { title: 'DNS', desc: 'The name servers the switch asks, and the names it knows by itself.' },
-    dot1x: { title: '802.1X and sign-in servers', desc: 'Devices sign in before a port lets them through, on the ports you pick below.' },
-    dhcp: { title: 'DHCP and ARP protection', desc: 'Stops rogue DHCP servers and spoofed addresses on the VLANs you turn it on for.' },
-    acl: { title: 'Access lists', desc: 'Rules that permit or deny traffic, bound to a port or a VLAN. Rules run in order; the first match wins.' },
-    who: { title: 'Who is signed in', desc: 'Everyone using the switch now: this app, management sessions and devices signed in by 802.1X.' },
-    qos: { title: 'QoS', desc: 'How the switch sorts traffic into queues on the way out.' },
-    config: { title: 'Unsaved changes', desc: 'What runs now but is lost at the next restart. Save it to startup to keep it.' },
-    cfghist: { title: 'Versions', desc: 'Every configuration this app has read from the switch, so you can see what changed and when.' },
-    cfgdl: { title: 'Backup and tech-support', desc: 'Copies of the configuration to keep, and the report Cisco support asks for.' },
-    firmware: { title: 'Firmware', desc: 'The software the switch runs. It holds two images and starts from one of them.' },
-    flash: { title: 'Files on flash', desc: 'The files stored on the switch: configurations, captures and logs.' },
-    reboot: { title: 'Reboot', desc: 'Restart the switch now or at a quieter time. Every port drops for a few minutes while it starts again.' },
-    capture: { title: 'Packet capture', desc: 'The switch records the traffic on a port to a file you can open in Wireshark.' },
-    mirror: { title: 'Port mirroring', desc: 'Copies a port’s traffic to another port, where a computer can record it.' },
-    ping: { title: 'SNMP check', desc: 'Checks whether an address answers SNMP (not an ICMP ping), from this app’s computer, with this switch’s sign-in.' },
-    cli: { title: 'Command line', desc: 'A terminal on the switch, over SSH or the console cable.', own: true },
-    connection: { title: 'Connection', desc: 'How this app signs in to the switch and how often it reads it.', own: true }
+    home: { title: 'Health' },
+    activity: { title: 'Events and logs' },
+    system: { title: 'Name and time' },
+    users: { title: 'Users and access' },
+    snmp: { title: 'SNMP' },
+    ports: { title: 'Every port' },
+    neighbors: { title: 'What is plugged in' },
+    lag: { title: 'Port channels' },
+    portset: { title: 'Discovery and recovery' },
+    stp: { title: 'Spanning tree' },
+    vlans: { title: 'All VLANs' },
+    voice: { title: 'Voice VLAN' },
+    mcast: { title: 'Multicast snooping' },
+    ipv4: { title: 'IPv4' },
+    ipv6: { title: 'IPv6' },
+    dns: { title: 'DNS' },
+    dot1x: { title: '802.1X and sign-in servers' },
+    dhcp: { title: 'DHCP and ARP protection' },
+    acl: { title: 'Access lists' },
+    who: { title: 'Who is signed in' },
+    qos: { title: 'QoS' },
+    config: { title: 'Unsaved changes' },
+    cfghist: { title: 'Versions' },
+    cfgdl: { title: 'Backup and tech-support' },
+    firmware: { title: 'Firmware' },
+    flash: { title: 'Files on flash' },
+    reboot: { title: 'Reboot' },
+    capture: { title: 'Packet capture' },
+    mirror: { title: 'Port mirroring' },
+    ping: { title: 'SNMP check' },
+    cli: { title: 'Command line', own: true },
+    connection: { title: 'Connection', own: true }
   };
 
   /** The page open on a switch: its own, or Health. */
@@ -17253,13 +17246,12 @@
 
   // ---------- each page's heading, jump links and fact strip ----------
 
-  /** The heading of a page: its name, what it is for, and Health's own actions. */
+  /** The heading of a page: its name and Health's own actions. */
   function buildPageHead(s, page) {
     const P = PAGES[page] || PAGES.home;
     const wrap = el('div', 'page-head');
     const head = el('div', 'sec-head');
     head.appendChild(el('h2', null, P.title));
-    if (P.desc) head.appendChild(el('p', null, P.desc));
     if (page === 'home') {
       const acts = el('div', 'sec-acts');
       acts.appendChild(headBtn('+ Add a reading', () => openPanelDialog(s), 'Read any SNMP value with the full read and show it on this page'));
@@ -17621,6 +17613,7 @@
     const t = h ? healthTiles(s, h) : {};
     const sm = (h && h.summary) || {};
     const alerts = liveAlerts(s).filter((a) => a.severity !== 'ok');
+    const up = uptimeTicks(s);
     const lvl = (sev) => (sev === 'critical' ? 'crit' : (sev === 'warning' || sev === 'info' ? 'warn' : ''));
     // What each check reads now: the probe's numbers as the readings show
     // them, a finding check's worst finding or what it found when it passes.
@@ -17643,7 +17636,7 @@
     const reading = (c) => {
       switch (c.id) {
         case 'reach': return [withUnit(R.reach), R.reach.level];
-        case 'restart': return [R.uptime.line.replace(/^Up /, ''), R.uptime.level];
+        case 'restart': return [up == null ? 'Not reported' : upWords(up), R.uptime.level];
         case 'cpu': return [withUnit(R.cpu), R.cpu.level];
         case 'poe': return [t.poe ? Math.round(t.poe.used) + ' W of ' + t.poe.budget + ' W' : 'No PoE', R.poe.level];
         case 'pps': return [withUnit(R.pps), R.pps.level];
@@ -17660,7 +17653,9 @@
     for (const place of ['fast', 'full']) {
       for (const c of healthChecks.filter((x) => x.place === place)) {
         const [value, level] = reading(c);
-        out.push({ id: c.id, label: c.label, rule: c.id === 'cpu' && t.cpu ? t.cpu.note : c.rule, value, level, place });
+        // Uptime under a day says when the switch restarted, not a rule it broke.
+        const note = c.id === 'restart' && level && up != null ? 'The switch restarted ' + upWords(up) + ' ago' : null;
+        out.push({ id: c.id, label: c.label, rule: c.id === 'cpu' && t.cpu ? t.cpu.note : c.rule, note, value, level, place });
       }
     }
     // Anything the switch flagged that no check owns still shows.
@@ -17696,7 +17691,7 @@
       mid.appendChild(el('b', null, r.label));
       // The rule says what passing looks like; beside a reading that fails
       // it, it says so, rather than reading like the state.
-      mid.appendChild(el('div', 'd', r.level ? 'Expected: ' + r.rule.charAt(0).toLowerCase() + r.rule.slice(1) : r.rule));
+      mid.appendChild(el('div', 'd', r.note || (r.level ? 'Expected: ' + r.rule.charAt(0).toLowerCase() + r.rule.slice(1) : r.rule)));
       d.appendChild(mid);
       d.appendChild(el('span', 'r', r.value == null ? '—' : String(r.value)));
       const fix = checkFixPage(r);
@@ -17743,7 +17738,7 @@
   /** The page where what a check found is changed, or null. */
   function checkFixPage(r) {
     return ({ saved: 'config', clock: 'system', poeFaults: 'ports', poeBudget: 'ports', stp: 'stp', dot1x: 'who',
-      portErrors: 'ports', flash: 'flash', restart: 'reboot' })[r.id] || null;
+      portErrors: 'ports', flash: 'flash' })[r.id] || null;
   }
 
   /**

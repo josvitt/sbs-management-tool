@@ -145,3 +145,14 @@ test('the port popout offers every per-port setting, in fewer tabs', () => {
     assert.match(read(f), new RegExp('function ' + fn + '\\(s, ifx\\) \\{\\n    return \\{ label: \'[^\']+\', fill: \\(pane\\) => panelLoaded\\('), f);
   }
 });
+
+test('pages have no description under their title, and Uptime does not send anyone to Reboot', () => {
+  const pages = read('36-pages.js');
+  const table = slice(pages, 'const PAGES = {', '\n  };\n');
+  assert.doesNotMatch(table, /desc:/);
+  assert.doesNotMatch(pages, /P\.desc/);
+  assert.doesNotMatch(read('35-every-port.js'), /view\.desc|desc: '/);
+  const fix = slice(pages, '  function checkFixPage(r) {', '\n  }\n');
+  assert.doesNotMatch(fix, /restart/);
+  assert.match(pages, /'The switch restarted ' \+ upWords\(up\) \+ ' ago'/);
+});
