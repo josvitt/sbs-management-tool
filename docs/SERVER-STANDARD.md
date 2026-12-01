@@ -86,10 +86,14 @@ costs a walk of the whole ifIndex space every cycle.
 
 ## 2. The reachability probe — `probeSwitch` (collection.js)
 
-`probeSwitch(target)` is a single-PDU GET of sysUpTime, CPU, PoE, the
+`probeSwitch(target, plan?)` is a single-PDU GET of sysUpTime, CPU, PoE, the
 config-saved flag, and cpu-pps. It never rejects; it resolves
-`{ reachable, uptime, cpu, poeW, cpuPps, configSaved, ms, error? }`. It is shared
-by `POST /api/ping` and the collector.
+`{ reachable, uptime, cpu, poeW, cpuPps, configSaved, ms, error?, scalars? }`. It is shared
+by `POST /api/ping` and the collector. The collector passes the Health checks'
+plan (§3e): `plan.probe` leaves out a number whose check is not in the
+30-second preset (it comes back null), and `plan.scalars` are read in a second
+GET over the same session, only once sysUpTime has answered, so a scalar a
+model lacks never makes the switch look unreachable.
 
 **Why a probe gates every collection.** `health.collect` returns a partial even
 against a dead host, so "collect failed" is *not* a reachability signal. The
@@ -265,6 +269,47 @@ the server holds its own collection too:
 - A manual Refresh (`nudge`) during a hold waits for the hold to end, then reads.
 - A new write route takes `writeHold()` too. `test/write-hold.test.js` covers it.
 
+### 3e. The Health checks' presets (`checks.js`, `checks.json`)
+
+The Checks card on Health lists every check the app makes, in two presets
+that are the collector's two cadences: **every 30 seconds** (`fast`, each
+tick) and **with the full read** (`full`, the switch's interval). The user
+moves checks between them, or takes one out of both (`off`), from the card's
+Edit checks; the choice is app-wide and kept in `checks.json` (only what
+differs from the usual preset), written through `writeFileAtomic`.
+`checks.js` is the ONE list: each check's label, rule, usual preset, and what
+it needs. Its usual presets are the behaviour before 2.2.0.
+
+- **Probe checks** (CPU, PoE power, CPU input rate, Configuration saved) are
+  numbers the probe reads. In `fast` the probe reads them; in `full` they are
+  sampled into the metric history from the full read (`rlCpuUtilDuringLast5Minutes`,
+  `summary.poeUsedW`, `rlSctCpuRate`, and the saved flag feeds the config gate
+  from there, §5); `off` reads nothing. Answering and Restart are `fixed`
+  (sysUpTime is the probe); Configuration saved is `required` (the config
+  gate and the unsaved bar depend on it), so it can move but not go off.
+- **Finding checks** own the findings `buildAlerts` makes (`owns`; the page no
+  longer matches findings itself). In `fast`, each tick between full reads
+  runs `fastChecks`: the probe reads their scalars (`plan.scalars`) and one
+  partial read through `collectHealthFor({ only })` brings their tables
+  (`plan.tables`; skipped while a write holds the switch, §3d); both go on the
+  data the snapshot carries, and `buildAlerts` judges it again. Port errors in
+  `fast` keep their own baseline (`state.errBase`) so the rate is per tick.
+- **Placing the findings** is `checks.placeFindings(fullAlerts, fresh, plan)`,
+  used by the collector and `POST /api/health`: a `full` check keeps the full
+  read's findings, a `fast` one this tick's, an `off` one none; each is tagged
+  `check: <id>`, and a finding no check owns stays with the full read. The
+  event log (§4) is diffed on the placed list, so a `fast` check's finding is
+  raised or cleared within a tick and an `off` check raises nothing.
+- **The page** reads `GET /api/checks` and changes presets with
+  `POST /api/checks { places: { id: place }, reset? }` (a fixed or required
+  check refused with 400). Between full reads the snapshot carries the
+  latest 30-second judgement as `snap.checks = { at, alerts, scalars, tables }`;
+  `GET /api/collector/snapshot` adds it to the short `unchanged` answer when
+  the page's `checks` (its `at`) is older, so the card follows every tick
+  without downloading the whole collection. The probe's saved flag is used to
+  judge but never written to the data: the page keeps its own rule for that
+  flag after a write.
+
 ## 4. The event log — `events.js`
 
 An **event** records what changed and when — distinct from `app.log` (what the
@@ -339,7 +384,7 @@ gate above and inherits its blind spot.
 
 - **`rotate.writeFileAtomic(file, data, { mode })`** — the ONE way a
   whole-file store reaches disk (`state.enc`, `history.json`,
-  `layouts.json`): temp file, fsync, rename, so a crash mid-write can never
+  `layouts.json`, `checks.json`): temp file, fsync, rename, so a crash mid-write can never
   leave a truncated file. Unlike `appendLine` it throws; callers report the
   failure in their own words. A new whole-file store uses it, never a bare
   `fs.writeFileSync`.
@@ -591,8 +636,8 @@ loaded, and Windows will not rename a folder holding a loaded file.
 - **`updater.js` (while running)** checks `releases/latest` once a day
   (`settings.json` `autoCheck`, never an install) and on a click prepares the
   release under `updates/staging/<version>/`: download the source tarball
-  (the API redirects to codeload.github.com; a token, if set, goes only to
-  api.github.com), `extractTarGz`, check its `package.json` version, `npm ci
+  (the API redirects to codeload.github.com; no token is sent, the
+  repository is public), `extractTarGz`, check its `package.json` version, `npm ci
   --omit=dev` (cache in `updates/npm-cache`, since the service account may have
   no usable home and systemd allows writes only to the app folder), carry
   `node-windows` over when installed (the Windows service runs its
@@ -614,7 +659,7 @@ loaded, and Windows will not rename a folder holding a loaded file.
   The user can also go back by hand until the next update; only one backup
   is kept.
 - **Never touched (`PROTECTED`)**: `state.enc`, `state.enc.*`, `.state-key`,
-  `logs/`, `history.json`, `layouts.json`, `known-hosts.json`,
+  `logs/`, `history.json`, `layouts.json`, `checks.json`, `known-hosts.json`,
   `config-history/`, `daemon/` (node-windows' service wrapper), `updates/`.
   A store must live at one of these names in the install folder, never
   inside a code folder such as `routes/` (§6). A new store adds its name
@@ -622,17 +667,12 @@ loaded, and Windows will not rename a folder holding a loaded file.
 - **Restart.** Exit code 75 is restarted by node-windows' wrapper (any exit)
   and systemd (`Restart=on-failure`); `start.bat` runs `scripts/run.js`, which
   restarts on 75 only.
-- **Token (optional).** The repository is public, so checks and downloads
-  need no token. One only lifts GitHub's limit of 60 unauthenticated API
-  calls an hour per address. When set (a fine-grained token with public
-  repositories read-only access) it lives in `updates/token.enc`, encrypted
-  with the vault's `encrypt`; it comes in through `POST /api/update/token`
-  and goes out nowhere: the status says only whether one is set, where it
-  came from, and `refused` when GitHub answered 401 to it. A refused token
-  never blocks an update: that call is made again without it (old installs
-  still hold a token saved while the repository was private, and those
-  expire). `SBS_UPDATE_TOKEN` overrides the saved one; `SBS_UPDATE_REPO`
-  names another repository.
+- **No token.** The repository is public, so checks and downloads go
+  without one; GitHub's limit of 60 unauthenticated calls an hour per address
+  is far above one check a day. Versions before 2.2.0 could keep an optional
+  token in `updates/token.enc` (`POST /api/update/token`, `SBS_UPDATE_TOKEN`);
+  both are gone, and `updater.start()` removes that file. `SBS_UPDATE_REPO`
+  still names another repository.
 - **Routes** (`routes/update.js`): `GET /api/update/status`,
-  `POST /api/update/check | install | rollback | token | settings`, all behind
+  `POST /api/update/check | install | rollback | settings`, all behind
   the request guard like every route.

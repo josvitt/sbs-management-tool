@@ -27,13 +27,13 @@ const { buildSnmpSession, resolveOids, boundedWalk, describeVarbind, redactTarge
  * Still one PDU, four varbinds: cheap enough to run every 30 seconds
  * whether or not auto-refresh is on.
  */
-const PROBE_OIDS = [
-  '1.3.6.1.2.1.1.3.0',                       // sysUpTime
-  '1.3.6.1.4.1.9.6.1.101.1.9.0',             // CPU, 5 minute average
-  '1.3.6.1.2.1.105.1.3.1.1.4.1',             // PoE watts drawn
-  '1.3.6.1.4.1.9.6.1.101.1.13.0',            // running == startup
-  '1.3.6.1.4.1.9.6.1.101.203.2.0'            // packets per second to the CPU
-];
+const PROBE_UPTIME = '1.3.6.1.2.1.1.3.0';         // sysUpTime: always read, it decides reachability
+const PROBE_FIELDS = {
+  cpu: '1.3.6.1.4.1.9.6.1.101.1.9.0',              // CPU, 5 minute average
+  poeW: '1.3.6.1.2.1.105.1.3.1.1.4.1',             // PoE watts drawn
+  configSaved: '1.3.6.1.4.1.9.6.1.101.1.13.0',     // running == startup
+  cpuPps: '1.3.6.1.4.1.9.6.1.101.203.2.0'          // packets per second to the CPU
+};
 
 // A fast, single-PDU reachability + quick-metrics probe (sysUpTime, CPU, PoE,
 // config-saved flag, cpu pps). Shared by the HTTP ping and the collector: the
@@ -42,7 +42,20 @@ const PROBE_OIDS = [
 // MODULE-STANDARD §B5a). `collect` returns a resilient partial even when a host
 // is unreachable, so this probe - not a collect failure - is the reachability
 // signal. Never rejects; resolves { reachable, ... }.
-function probeSwitch(target) {
+//
+// `plan` (checks.js plan(), from the collector) narrows it to the Health
+// checks set to run every 30 seconds: `plan.probe` says which of the four
+// numbers to read (a number not read comes back null), and `plan.scalars`
+// names scalars the 30-second finding checks need. Those are read in a
+// second GET over the same session once the switch has answered, so a
+// scalar this model lacks (SNMPv1 fails the whole PDU for one) can never
+// make the switch look unreachable; they come back as `scalars`, keyed the
+// way a collection keys its scalars. Without a plan it reads all four
+// numbers and no scalars, as before.
+function probeSwitch(target, plan) {
+  const want = plan && plan.probe;
+  const fields = Object.keys(PROBE_FIELDS).filter((k) => !want || want[k]);
+  const extra = (plan && Array.isArray(plan.scalars)) ? plan.scalars : [];
   return new Promise((resolve) => {
     const started = Date.now();
     let session;
@@ -51,9 +64,9 @@ function probeSwitch(target) {
     } catch (e) {
       return resolve({ reachable: false, error: e.message, ms: 0 });
     }
-    session.get(PROBE_OIDS, (error, varbinds) => {
-      try { session.close(); } catch (e) {}
-      if (error) return resolve({ reachable: false, error: error.message, ms: Date.now() - started });
+    const close = () => { try { session.close(); } catch (e) { /* already closed */ } };
+    session.get([PROBE_UPTIME].concat(fields.map((k) => PROBE_FIELDS[k])), (error, varbinds) => {
+      if (error) { close(); return resolve({ reachable: false, error: error.message, ms: Date.now() - started }); }
       const num = (i) => {
         const vb = varbinds && varbinds[i];
         if (!vb || snmp.isVarbindError(vb)) return null;
@@ -62,12 +75,24 @@ function probeSwitch(target) {
       };
       const uptime = num(0);
       if (uptime === null) {
+        close();
         return resolve({ reachable: false, error: 'no answer', ms: Date.now() - started });
       }
-      resolve({
-        reachable: true, ms: Date.now() - started,
-        uptime, cpu: num(1), poeW: num(2), configSaved: num(3) === 1, cpuPps: num(4)
+      const out = { reachable: true, ms: Date.now() - started, uptime, cpu: null, poeW: null, configSaved: null, cpuPps: null };
+      fields.forEach((k, i) => {
+        const n = num(i + 1);
+        out[k] = k === 'configSaved' ? (n === null ? null : n === 1) : n;
       });
+      if (!extra.length) { close(); return resolve(out); }
+      let oids;
+      try { oids = resolveOids(extra); } catch (e) { close(); return resolve(out); }
+      snmpGetPromise(session, oids).then((rows) => {
+        out.scalars = {};
+        for (const r of rows) {
+          if (r.error) continue;
+          out.scalars[String(r.column || r.name || r.oid).replace(/\.0$/, '')] = { value: r.value, display: r.display, oid: r.oid };
+        }
+      }, () => { /* the numbers above still stand */ }).then(() => { close(); resolve(out); });
     });
   });
 }
@@ -202,9 +227,9 @@ async function readPortRows(target, ifIndexes) {
 }
 
 module.exports = {
+  PROBE_FIELDS,
   PORT_COLS,
   readPortRows,
-  PROBE_OIDS,
   probeSwitch,
   snmpGetPromise,
   boundedWalkPromise,

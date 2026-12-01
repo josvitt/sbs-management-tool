@@ -3,12 +3,7 @@
 /**
  * Self-update: the Updates window's routes. The work is in updater.js
  * (check, download, prepare) and update-boot.js (the swap and rollback).
- *
- * The GitHub token goes in through POST /api/update/token and never comes
- * back out: the status carries only whether one is set.
  */
-
-const log = require('../logger');
 
 module.exports = function register(app, updater) {
   app.get('/api/update/status', (req, res) => {
@@ -38,17 +33,6 @@ module.exports = function register(app, updater) {
       res.json(updater.requestRollback());
     } catch (e) {
       res.status(409).json({ error: e.message });
-    }
-  });
-
-  app.post('/api/update/token', (req, res) => {
-    const body = req.body || {};
-    try {
-      updater.saveToken(body.token);
-      log.info('update', body.token ? 'GitHub token saved' : 'GitHub token removed');
-      res.json(updater.status());
-    } catch (e) {
-      res.status(400).json({ error: e.message });
     }
   });
 

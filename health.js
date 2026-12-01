@@ -1245,6 +1245,29 @@ function buildAlerts(h) {
  * supplied by the server so this module stays transport-agnostic.
  */
 /**
+ * Drop PSE rows whose budget is too small to be a real power source.
+ * Keeping them would understate the budget and produce nonsense
+ * utilisation figures (a 6W draw against a 2W "budget" reads as 300%).
+ * A full collection and a partial read of `poe` (a PoE budget check run
+ * every 30 seconds) both go through here, so they judge the same rows.
+ */
+function dropSmallPse(health) {
+  health.poeIgnored = [];
+  health.poe = health.poe.filter((row) => {
+    const budget = Number(val(row, 'pethMainPsePower'));
+    if (!Number.isFinite(budget) || budget < MIN_REAL_PSE_WATTS) {
+      health.poeIgnored.push({
+        index: row.index,
+        budget: Number.isFinite(budget) ? budget : null,
+        reason: 'budget below ' + MIN_REAL_PSE_WATTS + 'W, the smallest any C1300 PoE model provides'
+      });
+      return false;
+    }
+    return true;
+  });
+}
+
+/**
  * Tables that have to come along for a partial collection to make sense:
  * the discovery tables index themselves by ifIndex and bridge port, and
  * without these the rows would show numbers where names belong.
@@ -1536,6 +1559,7 @@ async function collect({ get, walk, only, onlyPorts, known, previous, reuse }) {
     }
   }
   decorateDiscovered(health);
+    if (wanted.has('poe')) dropSmallPse(health);
     health.partial = true;
     health.keys = jobs.map(([key]) => key).concat(wanted.has('scalars') ? ['scalars'] : []);
     return health;
@@ -1735,22 +1759,7 @@ async function collect({ get, walk, only, onlyPorts, known, previous, reuse }) {
     ? { line: prod.line, label: prod.label, features: prod.features || {}, detected: true }
     : { line: null, label: null, features: {}, detected: false };
 
-  // Drop PSE rows whose budget is too small to be a real power source.
-  // Keeping them would understate the budget and produce nonsense
-  // utilisation figures (a 6W draw against a 2W "budget" reads as 300%).
-  health.poeIgnored = [];
-  health.poe = health.poe.filter((row) => {
-    const budget = Number(val(row, 'pethMainPsePower'));
-    if (!Number.isFinite(budget) || budget < MIN_REAL_PSE_WATTS) {
-      health.poeIgnored.push({
-        index: row.index,
-        budget: Number.isFinite(budget) ? budget : null,
-        reason: 'budget below ' + MIN_REAL_PSE_WATTS + 'W, the smallest any C1300 PoE model provides'
-      });
-      return false;
-    }
-    return true;
-  });
+  dropSmallPse(health);
 
   // Trim the interface table to the columns that matter for health.
   health.interfaces = health.interfaces.map((row) => {

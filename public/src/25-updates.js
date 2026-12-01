@@ -1,7 +1,7 @@
   // =================================================================
   // 25-updates.js: The Updates window: the installed version, the newest
-  // GitHub release and its notes, Install and Go back, and an optional
-  // GitHub token (the repository is public, so none is needed).
+  // GitHub release and its notes, Install and Go back. The repository is
+  // public, so the app checks and downloads without a token.
   // =================================================================
   // The server does the work (updater.js, update-boot.js). This window only
   // shows its status and asks it to act; nothing installs without a click.
@@ -128,47 +128,6 @@
       const row = el('div', 'row-split update-actions'); row.appendChild(backBtn);
       updateBodyEl.appendChild(row);
     }
-
-    // ---- GitHub access ----
-    // The repository is public, so updates need no token. One only lifts
-    // GitHub's hourly limit, for many PCs behind one shared address.
-    updateBodyEl.appendChild(el('div', 'section-title', 'GitHub access (optional)'));
-    const tokenNote = st.token.source === 'environment'
-      ? 'Using the token in SBS_UPDATE_TOKEN.'
-      : (st.token.set ? 'A token is saved (encrypted with the vault key). Paste a new one to replace it.' : 'No token needed: updates come from the public repository ' + st.repo + '.');
-    updateBodyEl.appendChild(el('div', 'update-line', tokenNote));
-    if (st.token.refused) {
-      updateBodyEl.appendChild(el('div', 'update-msg', 'GitHub refused this token (it may have expired), so the app checked without it. ' +
-        (st.token.source === 'saved' ? 'You can remove it.' : 'You can remove SBS_UPDATE_TOKEN.')));
-    }
-    const tokenInput = el('input'); tokenInput.type = 'password'; tokenInput.autocomplete = 'off'; tokenInput.spellcheck = false;
-    tokenInput.placeholder = 'github_pat_…';
-    const tokenField = field('Token (optional)', tokenInput, 'field');
-    updateBodyEl.appendChild(tokenField);
-    updateBodyEl.appendChild(el('div', 'card-sub',
-      'Only needed if checks say GitHub\'s hourly limit is used up, for example when many PCs share one internet address. ' +
-      'Make one on GitHub: Settings → Developer settings → Fine-grained tokens → Generate, with Public repositories (read-only) access and no permissions. It is sent only to api.github.com.'));
-    const tokRow = el('div', 'row-split update-actions');
-    const saveTok = el('button', 'btn', 'Save token'); saveTok.type = 'button';
-    saveTok.addEventListener('click', () => runButtonAction(saveTok, {
-      failLabel: 'Save token',
-      run: () => tokenInput.value.trim()
-        ? apiPost('/api/update/token', { token: tokenInput.value })
-        : { ok: false, body: { error: 'paste a token first' } },
-      // Check straight away, so a wrong token shows up now, not tomorrow.
-      settle: () => apiPost('/api/update/check').then((res) => renderUpdates(res.body))
-    }));
-    tokRow.appendChild(saveTok);
-    if (st.token.source === 'saved') {
-      const delTok = el('button', 'btn btn-danger', 'Remove token'); delTok.type = 'button';
-      withConfirm(delTok, (e) => runButtonAction(e.currentTarget, {
-        failLabel: 'Remove token',
-        run: () => apiPost('/api/update/token', { token: '' }),
-        settle: (res) => renderUpdates(res.body)
-      }), { danger: true });
-      tokRow.appendChild(delTok);
-    }
-    updateBodyEl.appendChild(tokRow);
 
     // ---- setting ----
     const auto = el('label', 'check-label update-auto');

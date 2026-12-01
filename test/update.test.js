@@ -227,16 +227,10 @@ function fakeResponse(status, body, headers) {
     arrayBuffer: async () => buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.length)
   };
 }
-// Reversible stand-in for the vault, so no real key file is created.
-const fakeVault = {
-  encrypt: (t) => Buffer.from(t, 'utf8').reverse(),
-  decrypt: (b) => Buffer.from(b).reverse().toString('utf8')
-};
-
 function makeUpdater(app, routes, extra) {
   const calls = [];
   const u = updaterMod.create(Object.assign({
-    appDir: app, vault: fakeVault, log: { info() {}, warn() {}, error() {} },
+    appDir: app, log: { info() {}, warn() {}, error() {} },
     fetch: async (url, opts) => {
       calls.push({ url, auth: opts && opts.headers && opts.headers.Authorization });
       for (const [re, fn] of routes) if (re.test(url)) return fn(url, opts);
@@ -258,51 +252,34 @@ test('the public repository is checked with no token at all', async () => {
   const st = await u.check();
   assert.equal(st.checkError, null);
   assert.equal(st.available, true);
-  assert.deepEqual(st.token, { set: false, source: null, refused: false });
-  assert.equal(calls[0].auth, undefined, 'no Authorization header without a token');
+  assert.equal(st.token, undefined, 'the status says nothing about a token');
+  assert.equal(calls[0].auth, undefined, 'no Authorization header');
 });
 
 test('a missing release and a used-up rate limit get plain explanations', async () => {
   const { app } = installedApp();
   assert.match((await makeUpdater(app, []).u.check()).checkError, /could not find a release/);
   const limited = makeUpdater(app, [[/releases\/latest$/, () => fakeResponse(403, {}, { 'x-ratelimit-remaining': '0' })]]).u;
-  assert.match((await limited.check()).checkError, /hourly limit.*optional token/);
+  assert.match((await limited.check()).checkError, /hourly limit/);
 });
 
-test('a token GitHub refuses does not stop updates: it checks again without it', async () => {
+test('no token is kept: an old saved one is removed at start, and no call carries one', async () => {
   const { app } = installedApp();
-  const { u, calls } = makeUpdater(app, [[/\/releases\/latest$/, (url, opts) => (opts.headers.Authorization
-    ? fakeResponse(401, {})
-    : releaseRoute('1.2.0')[1]())]]);
-  u.saveToken('github_pat_' + 'C'.repeat(40));
-  const st = await u.check();
-  assert.equal(st.checkError, null);
-  assert.equal(st.available, true);
-  assert.equal(st.token.refused, true);
-  assert.deepEqual(calls.map((c) => !!c.auth), [true, false]);
-  u.saveToken('');
-  assert.deepEqual(u.status().token, { set: false, source: null, refused: false });
-});
-
-test('an optional token is used for GitHub but never shown', async () => {
-  const { app } = installedApp();
+  fs.mkdirSync(path.join(app, 'updates'), { recursive: true });
+  fs.writeFileSync(path.join(app, 'updates', 'token.enc'), 'old encrypted token');
   const { u, calls } = makeUpdater(app, [releaseRoute('1.2.0')]);
-  u.saveToken('github_pat_' + 'A'.repeat(40));
-  const raw = fs.readFileSync(path.join(app, 'updates', 'token.enc'));
-  assert.equal(raw.includes(Buffer.from('github_pat_')), false, 'the token is stored encrypted');
+  assert.equal(typeof u.saveToken, 'undefined');
+  u.start(); u.stop();
+  assert.equal(fs.existsSync(path.join(app, 'updates', 'token.enc')), false);
   const st = await u.check();
   assert.equal(st.available, true);
-  assert.equal(st.latest.version, '1.2.0');
   assert.equal(st.latest.notes, 'Notes for 1.2.0');
-  assert.deepEqual(st.token, { set: true, source: 'saved', refused: false });
-  assert.doesNotMatch(JSON.stringify(st), /github_pat_/);
-  assert.equal(calls[0].auth, 'Bearer github_pat_' + 'A'.repeat(40));
+  assert.equal(calls[0].auth, undefined);
   // A later failed check keeps showing the release it already found.
   const offline = makeUpdater(app, [[/releases\/latest$/, () => fakeResponse(500, {})]]).u;
   const again = await offline.check();
   assert.match(again.checkError, /HTTP 500/);
   assert.equal(again.available, true);
-  assert.throws(() => u.saveToken('not a token!'), /does not look like/);
 });
 
 test('the same or an older release is not offered', async () => {
@@ -324,13 +301,11 @@ test('install downloads, prepares and checks the release, then asks for a restar
     [/\/tarball\/v1\.2\.0$/, () => fakeResponse(302, '', { location: 'https://codeload.github.com/x/y/legacy.tar.gz/v1.2.0?token=t' })],
     [/^https:\/\/codeload\.github\.com\//, () => fakeResponse(200, archive)]
   ]);
-  u.saveToken('github_pat_' + 'B'.repeat(40));
   await u.check();
   await u.install();
   await new Promise((r) => setTimeout(r, 400));
   assert.ok(calls.some((c) => c.restart), 'restart requested');
-  // The token goes to the API, never to the download host.
-  assert.equal(calls.find((c) => /codeload/.test(c.url)).auth, undefined);
+  assert.ok(calls.every((c) => c.auth === undefined), 'no call carries a token');
   const pending = boot.readJson(path.join(app, 'updates', 'pending.json'));
   assert.equal(pending.version, '1.2.0'); assert.equal(pending.from, '1.0.0');
   assert.equal(read(path.join(app, 'updates', pending.staged, 'server.js')), '// v1.2.0');
@@ -404,12 +379,12 @@ test('the new version is marked good only after it has stayed up', async () => {
 
 // ---- routes ----
 
-test('the update routes are behind the request guard and never return the token', async () => {
+test('the update routes are behind the request guard, and there is no token route', async () => {
   const app = require('../web');
   const stub = {
-    status: () => ({ token: { set: true, source: 'saved' } }),
+    status: () => ({ current: '1.0.0' }),
     install: async () => { throw new Error('must not be reached'); },
-    check: async () => ({}), requestRollback: () => ({}), saveToken: () => {}, saveSettings: () => {}
+    check: async () => ({}), requestRollback: () => ({}), saveSettings: () => {}
   };
   require('../routes/update')(app, stub);
   const server = app.listen(0, '127.0.0.1');
@@ -425,7 +400,8 @@ test('the update routes are behind the request guard and never return the token'
     assert.equal((await call('/api/update/install', 'POST', { Origin: 'http://evil.example' })).status, 403);
     const st = await call('/api/update/status', 'GET', {});
     assert.equal(st.status, 200);
-    assert.deepEqual(JSON.parse(st.body).token, { set: true, source: 'saved' });
+    assert.deepEqual(JSON.parse(st.body), { current: '1.0.0' });
+    assert.equal((await call('/api/update/token', 'POST', {})).status, 404);
   } finally {
     server.closeAllConnections();
     await new Promise((r) => server.close(r));

@@ -5,6 +5,7 @@ state.enc.*
 .state-key
 history.json
 layouts.json
+checks.json
 known-hosts.json
 config-history/
 updates/

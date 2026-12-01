@@ -10,7 +10,8 @@ What it does:
 - **A page per job, for each switch.** Each switch gets a chip in the strip
   across the top. Down the left, **Watch** has Health (the six readings
   checked every 30 seconds, the front panel, every check the app makes,
-  hardware and recent events) and Events and logs. **Configure** holds every
+  hardware and recent events; **Edit checks** chooses which checks run every
+  30 seconds and which with the full read) and Events and logs. **Configure** holds every
   setting, one category at a time: System, Ports, Spanning tree, VLANs (with
   Voice VLAN), IP and routing (IPv4, IPv6, DNS), Security and QoS. Each
   category that is set per port has a Ports card that can add any port
@@ -86,15 +87,8 @@ newest release with its notes. The app checks once a day and shows a green
 click **Install**.
 
 Updates come from this public repository, so **no GitHub account or token
-is needed**.
-
-GitHub allows about 60 update checks an hour from one internet address
-without a token. That is plenty for one PC. If many PCs share one address
-and the Updates window says the hourly limit is used up, you can paste an
-optional token into the Updates window: on GitHub, go to Settings →
-Developer settings → Fine-grained tokens → Generate new token, and choose
-*Public repositories (read-only)* with no permissions. It is stored
-encrypted and only ever sent to GitHub.
+is needed**. GitHub allows about 60 update checks an hour from one internet
+address, which is plenty: the app checks once a day.
 
 **Install** downloads and checks the new version first, then restarts the
 app. Your saved switches, logs, history and layouts are kept. If the new
@@ -156,7 +150,6 @@ You don't need to change any of these. Set them as environment variables.
 | `SNMP_MAX_RPS` | 100 | Most SNMP requests per second sent to one switch |
 | `SESSION_IDLE_MS` | 300000 | Close an idle SSH or console session after this long |
 | `SBS_CONFIG_HISTORY_KEEP` | 50 | Config versions kept per switch |
-| `SBS_UPDATE_TOKEN` | | Optional GitHub token, used instead of one saved in the Updates window |
 
 Collection timing and other tuning settings are described in
 [docs/SERVER-STANDARD.md](docs/SERVER-STANDARD.md).
@@ -171,9 +164,10 @@ All of these are in the app folder. None of them are replaced by an update.
 | `config-history/` | Past running configs (encrypted) |
 | `history.json` | Metric history for the graphs |
 | `layouts.json` | Dashboard layout per switch |
+| `checks.json` | Which Health checks run every 30 seconds and which with the full read |
 | `known-hosts.json` | Trusted SSH host keys |
 | `logs/` | The app log (connections and errors only, never session content), the event log, and received syslog and traps |
-| `updates/` | Update settings, downloads, the previous version and the optional token |
+| `updates/` | Update settings, downloads and the previous version |
 
 ## Development
 

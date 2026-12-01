@@ -1422,9 +1422,10 @@
     const req = nudge
       ? fetch('/api/collect/now', { method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ target: s.target }) })
-          .then((r) => r.json().then((b) => ({ at: b && b.at, data: b && b.data, error: b && b.error })))
+          .then((r) => r.json().then((b) => ({ at: b && b.at, data: b && b.data, error: b && b.error, checks: b && b.checks })))
       : fetch('/api/collector/snapshot?host=' + encodeURIComponent(s.host) +
-          (s.health && s.health.collectedAt ? '&have=' + encodeURIComponent(s.health.collectedAt) : ''))
+          (s.health && s.health.collectedAt ? '&have=' + encodeURIComponent(s.health.collectedAt) : '') +
+          (s._checksAt ? '&checks=' + encodeURIComponent(s._checksAt) : ''))
           .then((r) => (r.status === 404 ? { none: true } : r.json()));
     return req.then((res) => {
       if (nudge && s.refreshBtn) { showSpinner(s, false); s.refreshBtn.disabled = false; }
@@ -1441,6 +1442,7 @@
         s.reachable = true;
         if (wasDown) paintReachability(s);
         s.snapshotAt = res.at || Date.now();
+        if (res.checks) applyChecks(s, res.checks);
         loadHistory(s, s.graphRange);
         return;
       }
@@ -1452,6 +1454,7 @@
       }
       if (res.data) {
         s.reachable = true;
+        s._checksAt = res.checks ? res.checks.at : null;
         applyFullHealth(s, res.data);
         s.snapshotAt = res.at || Date.now();
         loadHistory(s, s.graphRange);
@@ -1460,6 +1463,27 @@
       if (nudge && s.refreshBtn) { showSpinner(s, false); s.refreshBtn.disabled = false; }
       appLog('error', 'View sync failed', { host: s.host, message: e.message });
     });
+  }
+
+  // The server judged the checks set to run every 30 seconds again since the
+  // full read this page shows (collector fastChecks): take the findings, and
+  // the scalars and tables those checks read, and repaint what shows them.
+  function applyChecks(s, c) {
+    s._checksAt = c.at;
+    if (!s.health) return;
+    const changed = ['alerts'];
+    if (Array.isArray(c.alerts)) s.health.alerts = c.alerts;
+    if (c.scalars && Object.keys(c.scalars).length) {
+      s.health.scalars = Object.assign({}, s.health.scalars, c.scalars);
+      changed.push('scalars');
+    }
+    for (const [k, rows] of Object.entries(c.tables || {})) {
+      if (!Array.isArray(rows)) continue;
+      s.health[k] = rows;
+      changed.push(k);
+    }
+    applyPartialHealth(s, changed);
+    applyHealthState(s, overallSeverity(s));
   }
 
   function loadHealth(s, quiet) {

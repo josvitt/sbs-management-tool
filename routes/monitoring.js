@@ -77,9 +77,16 @@ module.exports = function register(app) {
     // collectedAt). The full collection changes every few minutes while the
     // view re-reads every 30 s, so most reads find the same data: answer
     // those with a few bytes and let the page skip the download and repaint.
+    //
+    // Between full reads the checks set to run every 30 seconds are judged
+    // again each tick (collector fastChecks). The page says which judgement
+    // it shows (`checks`, its `at`); a newer one rides the short answer:
+    // the findings, and the scalars and tables those checks read.
     const have = req.query.have;
     if (have && !snap.error && snap.data && snap.data.collectedAt === have) {
-      return res.json({ unchanged: true, at: snap.at, collectedAt: have });
+      const out = { unchanged: true, at: snap.at, collectedAt: have };
+      if (snap.checks && snap.checks.at !== req.query.checks) out.checks = snap.checks;
+      return res.json(out);
     }
     res.json(publicSnapshot(snap));
   });

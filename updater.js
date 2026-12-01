@@ -8,8 +8,7 @@
  * updates/staging/<version>/:
  *
  *   1. download the release's source archive (the repository is public, so
- *      no token is needed; an optional one, kept encrypted with the vault
- *      key, only raises GitHub's rate limit);
+ *      no token is used);
  *   2. unpack it (targz.js) and check its package.json says that version;
  *   3. `npm ci --omit=dev` in it, so its own dependencies are ready;
  *   4. `node scripts/self-check.js` in it: every module of the new version
@@ -38,9 +37,9 @@ const MAX_DOWNLOAD = 100 * 1024 * 1024;
 const NPM_TIMEOUT_MS = 15 * 60 * 1000;
 
 /**
- * deps: { appDir, fetch, log, vault, run (child-process runner), restart }.
- * Everything that touches the network, the vault or a child process is
- * injected so the tests can run it offline.
+ * deps: { appDir, fetch, log, run (child-process runner), restart }.
+ * Everything that touches the network or a child process is injected so the
+ * tests can run it offline.
  */
 function create(deps) {
   deps = deps || {};
@@ -48,19 +47,16 @@ function create(deps) {
   const p = boot.paths(appDir);
   const files = {
     settings: path.join(p.dir, 'settings.json'),
-    latest: path.join(p.dir, 'latest.json'),
-    token: path.join(p.dir, 'token.enc')
+    latest: path.join(p.dir, 'latest.json')
   };
   const doFetch = deps.fetch || ((...a) => fetch(...a));
   const log = deps.log || { info() {}, warn() {}, error() {} };
-  const vault = deps.vault || require('./vault');
   const run = deps.run || runChild;
   const restart = deps.restart || (() => process.exit(boot.RESTART));
 
   let phase = 'idle';       // idle | checking | downloading | preparing | restarting
   let phaseError = null;
   let timer = null;
-  let tokenRefused = false;  // the last call with the token was refused
 
   // ---- versions ----
   function currentVersion() {
@@ -78,7 +74,7 @@ function create(deps) {
     return false;
   }
 
-  // ---- settings and token ----
+  // ---- settings ----
   function settings() {
     return Object.assign({ autoCheck: true }, boot.readJson(files.settings) || {});
   }
@@ -89,55 +85,20 @@ function create(deps) {
     schedule();
     return next;
   }
-  function token() {
-    if (process.env.SBS_UPDATE_TOKEN) return { value: process.env.SBS_UPDATE_TOKEN, source: 'environment' };
-    try {
-      if (fs.existsSync(files.token)) return { value: vault.decrypt(fs.readFileSync(files.token)), source: 'saved' };
-    } catch (e) {
-      log.warn('update', 'The saved GitHub token could not be read', { message: e.message });
-    }
-    return { value: null, source: null };
-  }
-  function saveToken(value) {
-    value = String(value || '').trim();
-    tokenRefused = false;
-    if (!value) { boot.remove(files.token); return; }
-    if (!/^[A-Za-z0-9_]{20,255}$/.test(value)) throw new Error('That does not look like a GitHub token.');
-    fs.mkdirSync(p.dir, { recursive: true });
-    require('./rotate').writeFileAtomic(files.token, vault.encrypt(value), { mode: 0o600 });
-  }
-
   // ---- GitHub ----
-  // The repository is public: every call works without a token. A token,
-  // when one is set, only lifts GitHub's limit of 60 unauthenticated API
-  // calls an hour per address (it matters on a shared office connection).
-  function headers(withToken) {
-    const h = { 'Accept': 'application/vnd.github+json', 'User-Agent': 'sbs-management-tool-updater', 'X-GitHub-Api-Version': '2022-11-28' };
-    const t = withToken ? token().value : null;
-    if (t) h.Authorization = 'Bearer ' + t;
-    return h;
-  }
-  // One API call. A token GitHub refuses (expired or revoked, typically one
-  // saved while the repository was private) must not stop updates: ask
-  // again without it, and say so in the status.
-  async function api(url, opts) {
-    const hasToken = !!token().value;
-    let r = await doFetch(url, Object.assign({}, opts, { headers: headers(true) }));
-    if (r.status === 401 && hasToken) {
-      if (!tokenRefused) log.warn('update', 'GitHub refused the saved token; continuing without it');
-      tokenRefused = true;
-      r = await doFetch(url, Object.assign({}, opts, { headers: headers(false) }));
-    } else if (hasToken && r.ok) {
-      tokenRefused = false;
-    }
-    return r;
+  // The repository is public: every call is made without a token. (Versions
+  // before 2.2.0 could keep an optional one in updates/token.enc; start()
+  // removes that file.)
+  const HEADERS = { 'Accept': 'application/vnd.github+json', 'User-Agent': 'sbs-management-tool-updater', 'X-GitHub-Api-Version': '2022-11-28' };
+  function api(url, opts) {
+    return doFetch(url, Object.assign({}, opts, { headers: HEADERS }));
   }
   function explain(r) {
     const status = r.status;
     const limited = r.headers && r.headers.get && r.headers.get('x-ratelimit-remaining') === '0';
     if (status === 401) return 'GitHub refused the request.';
     if (status === 403 || status === 429) return limited || status === 429
-      ? 'GitHub\'s hourly limit for update checks from this address is used up. Try again in an hour, or add an optional token under GitHub access.'
+      ? 'GitHub\'s hourly limit for update checks from this address is used up. Try again in an hour.'
       : 'GitHub refused the request (HTTP ' + status + ').';
     if (status === 404) return 'GitHub could not find a release in ' + REPO + '.';
     return 'GitHub answered HTTP ' + status + '.';
@@ -173,8 +134,7 @@ function create(deps) {
   }
 
   async function download(tag) {
-    // The API answers with a redirect to codeload.github.com; a token, when
-    // one is set, goes to api.github.com only.
+    // The API answers with a redirect to codeload.github.com.
     const r = await api(API + '/repos/' + REPO + '/tarball/' + encodeURIComponent(tag),
       { redirect: 'manual', signal: AbortSignal.timeout(60000) });
     let res = r;
@@ -287,17 +247,20 @@ function create(deps) {
     timer = setTimeout(() => { check().catch(() => {}).finally(schedule); }, wait);
     if (timer.unref) timer.unref();
   }
-  function start() { confirmWhenHealthy(); schedule(); }
+  function start() {
+    // A token saved by an earlier version is no longer used: remove it.
+    boot.remove(path.join(p.dir, 'token.enc'));
+    confirmWhenHealthy();
+    schedule();
+  }
   function stop() { if (timer) clearTimeout(timer); timer = null; }
 
   function status() {
     const rec = boot.readJson(files.latest) || {};
     const applied = boot.readJson(p.applied);
     const current = currentVersion();
-    const t = token();
     return {
       current, repo: REPO,
-      token: { set: !!t.value, source: t.source, refused: !!(t.value && tokenRefused) },
       settings: settings(),
       checkedAt: rec.checkedAt || null,
       checkError: rec.error || null,
@@ -310,7 +273,7 @@ function create(deps) {
     };
   }
 
-  return { check, install, requestRollback, status, saveSettings, saveToken, start, stop, confirmWhenHealthy, isNewer, currentVersion };
+  return { check, install, requestRollback, status, saveSettings, start, stop, confirmWhenHealthy, isNewer, currentVersion };
 }
 
 // npm ships beside node: <node dir>/node_modules/npm on Windows,

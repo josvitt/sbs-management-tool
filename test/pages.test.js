@@ -63,8 +63,17 @@ test('Health keeps the 30-second checks, with no countdown, and the full read on
   assert.match(health, /s\.probeTimer = setInterval\(\(\) => probeOnce\(s\), PROBE_MS\);/);
   const pages = read('36-pages.js');
   assert.match(pages, /Every 30 seconds/);
-  for (const label of ['Answering', 'Restart', 'CPU', 'PoE power', 'CPU input rate', 'Configuration saved']) assert.ok(pages.includes("'" + label + "'"), label);
-  for (const label of ['Status light', 'PoE port faults', 'PoE budget', 'Temperature', 'Power supplies', 'Fans', 'Flash free', 'Spanning tree', '802.1X lockouts', 'Port errors']) assert.ok(pages.includes("label: '" + label + "'"), label);
+  // The checks and their presets are the server's (checks.js); the page shows them by preset.
+  const { places, CHECKS } = require('../checks');
+  const label = (id) => CHECKS.find((c) => c.id === id).label;
+  assert.deepEqual(['Answering', 'Restart', 'CPU', 'PoE power', 'CPU input rate', 'Configuration saved'],
+    CHECKS.filter((c) => c.place === 'fast').map((c) => c.label));
+  for (const name of ['Status light', 'PoE port faults', 'PoE budget', 'Temperature', 'Power supplies', 'Fans', 'Flash free', 'Spanning tree', '802.1X lockouts', 'Port errors']) {
+    assert.ok(CHECKS.some((c) => c.label === name && c.place === 'full'), name);
+  }
+  assert.equal(typeof places, 'function'); assert.equal(label('reach'), 'Answering');
+  assert.match(pages, /healthChecks\.filter\(\(x\) => x\.place === 'fast'\)/);
+  assert.match(pages, /function openEditChecks\(s\)/);
   assert.doesNotMatch(pages, /countdown|next check in/i);
 });
 
