@@ -500,17 +500,22 @@ function moduleKeys() {
   return (m.everyCycle || []).concat(m.onSettings || []);
 }
 
-const emptyWant = () => ({ tables: new Set(), modules: new Set(), ports: new Set(), full: false });
+const emptyWant = () => ({ tables: new Set(), modules: new Set(), ports: new Set(), portNames: new Set(), portTables: new Set(), full: false });
+// Whether a read of `had` already holds everything `want` asks for.
 const covers = (had, want) => had.full ||
   (!want.full && want.tables.every((k) => had.tables.has(k)) && want.modules.every((k) => had.modules.has(k)) &&
-    want.ports.every((p) => had.ports.has(p) || had.tables.has('interfaces')));
+    want.portTables.every((k) => had.tables.has(k) ||
+      (had.portTables.has(k) && want.ports.every((p) => had.ports.has(p)) && want.portNames.every((n) => had.portNames.has(n)))));
 
 /**
  * Re-read part of the saved switch at `host` now. `parts` is
- * { tables: [...], modules: [...], ports: [ifIndex...], full: bool }; `ports`
- * reads just those rows of the interfaces table. Resolves
- * { at, host, full, keys, tables: { key: rows }, modules: { key: data },
- *   ports: { ifIndex: { column: cell } }, scalars }
+ * { tables, modules, ports, portNames, portTables, full } (trap-refresh.js):
+ * `portTables` are read only for the ports named, by ifIndex (`ports`) or by
+ * name (`portNames`, e.g. "gi1/0/2", looked up in the interfaces held);
+ * 'interfaces' among them is the port's status and speed. Resolves
+ * { at, host, full, keys, tables: { key: rows }, rows: { key: rows of the
+ *   ports read }, modules: { key: data }, ports: { ifIndex: { column: cell } },
+ *   scalars }
  * once the read lands (a full read resolves the fresh snapshot's data under
  * `data` instead), or null when the host is not a saved switch, nothing known
  * was named, or the collector is not running.
@@ -525,10 +530,16 @@ function refresh(host, parts) {
     modules: deps.collectModules ? Array.from(new Set((parts.modules || []).map(String)
       .filter((k) => known.has(k) || (/^[A-Za-z]+\.[A-Za-z]+$/.test(k) && known.has(k.split('.')[0]))))) : [],
     ports: Array.from(new Set((parts.ports || []).map(Number).filter((n) => Number.isInteger(n) && n > 0))),
+    portNames: Array.from(new Set((parts.portNames || []).map((n) => String(n).toLowerCase()).filter((n) => /^[a-z]+[\d/]+$/.test(n)))),
+    portTables: Array.from(new Set((parts.portTables || []).map(String).filter((k) => /^[A-Za-z][A-Za-z0-9]*$/.test(k)))),
     full: !!parts.full
   };
-  if (!deps.readPorts && want.ports.length) { want.ports = []; if (!want.tables.includes('interfaces')) want.tables.push('interfaces'); }
-  if (!want.full && !want.tables.length && !want.modules.length && !want.ports.length) return Promise.resolve(null);
+  // Ports with no tables named: their interface rows.
+  if ((want.ports.length || want.portNames.length) && !want.portTables.length) want.portTables = ['interfaces'];
+  if (!want.ports.length && !want.portNames.length && want.portTables.length) {
+    want.tables = Array.from(new Set(want.tables.concat(want.portTables))); want.portTables = [];
+  }
+  if (!want.full && !want.tables.length && !want.modules.length && !want.portTables.length) return Promise.resolve(null);
   const entry = entryForHost(host);
   if (!entry) return Promise.resolve(null);
   const key = keyOf(entry.target);
@@ -546,6 +557,8 @@ function refresh(host, parts) {
   for (const k of want.tables) t.want.tables.add(k);
   for (const k of want.modules) t.want.modules.add(k);
   for (const k of want.ports) t.want.ports.add(k);
+  for (const k of want.portNames) t.want.portNames.add(k);
+  for (const k of want.portTables) t.want.portTables.add(k);
   if (want.full) t.want.full = true;
   const promise = new Promise((resolve) => t.waiters.push(resolve));
   if (!t.timer) {
@@ -583,10 +596,8 @@ async function runTargeted(key) {
           try { await inflight.get(key); } catch (e) { /* that poll's failure is logged by its owner */ }
         }
         if (running) {
-          // Many ports at once, or the whole table asked for anyway: read the table.
-          if (want.ports.size > TARGETED_PORTS_MAX) want.tables.add('interfaces');
-          const ports = want.tables.has('interfaces') ? [] : Array.from(want.ports);
-          const run = readPartsInto(key, entry.target, Array.from(want.tables), Array.from(want.modules), ports);
+          const ports = resolvePorts(key, want);
+          const run = readPartsInto(key, entry.target, Array.from(want.tables), Array.from(want.modules), ports, Array.from(want.portTables));
           inflight.set(key, run);
           try { result = await run; } finally { inflight.delete(key); }
         }
@@ -605,16 +616,56 @@ async function runTargeted(key) {
 // The data the switch's next full collection carries forward.
 const st0data = (key) => { const st = state.get(key); return st && st.lastData; };
 
+// The ifIndexes of the ports a refresh names, by number or by name (looked up
+// in the interfaces held). When none can be found, or more than
+// TARGETED_PORTS_MAX (a reload's burst of linkUps), the port tables are read
+// whole instead: `want.portTables` move into `want.tables`.
+function resolvePorts(key, want) {
+  const ports = new Set(want.ports);
+  if (want.portNames.size) {
+    const rows = (st0data(key) || {}).interfaces || [];
+    for (const r of rows) {
+      const n = colDisp(r, 'rlifPresentName').trim().toLowerCase();
+      if (n && want.portNames.has(n)) ports.add(Number(r.index));
+    }
+  }
+  const list = Array.from(ports).filter((n) => Number.isInteger(n) && n > 0);
+  if (want.portTables.size && (!list.length || list.length > TARGETED_PORTS_MAX)) {
+    for (const k of want.portTables) want.tables.add(k);
+    want.portTables = new Set();
+    return [];
+  }
+  for (const k of want.tables) want.portTables.delete(k);   // read whole anyway
+  return list;
+}
+
 // Read the tables and modules and put what came back on the switch's
 // snapshot (and the data the next full collection carries forward). A module
 // that failed keeps its previous data on the snapshot; the caller still hears
 // of the failure. Derived figures (the summary, the alerts) wait for the next
 // full collection: a partial read cannot compute them.
-async function readPartsInto(key, target, tables, modules, ports) {
-  const out = { at: new Date().toISOString(), host: target.host, full: false, keys: [], tables: {}, modules: {}, ports: {}, scalars: {} };
-  if (ports && ports.length) out.ports = (await deps.readPorts(target, ports)) || {};
+async function readPartsInto(key, target, tables, modules, ports, portTables) {
+  const out = { at: new Date().toISOString(), host: target.host, full: false, keys: [], tables: {}, rows: {}, modules: {}, ports: {}, scalars: {} };
   const good = {};
   const patch = {};
+  const rowPatch = {};
+  if (ports && ports.length && portTables && portTables.length) {
+    // The port's status and speed.
+    if (portTables.includes('interfaces')) {
+      if (deps.readPorts) out.ports = (await deps.readPorts(target, ports)) || {};
+      else tables = tables.concat(['interfaces']);
+    }
+    // Its rows of the other per-port tables.
+    const others = portTables.filter((k) => k !== 'interfaces');
+    if (others.length) {
+      const body = await deps.collect(target, { only: others, onlyPorts: ports, known: st0data(key) || undefined });
+      for (const k of (body && body.keys) || []) {
+        if (k === 'scalars' || !Array.isArray(body[k])) continue;
+        out.rows[k] = body[k];
+        rowPatch[k] = body[k];
+      }
+    }
+  }
   if (tables.length) {
     const body = await deps.collect(target, { only: tables });
     for (const k of (body && body.keys) || []) {
@@ -657,11 +708,25 @@ async function readPartsInto(key, target, tables, modules, ports) {
       const row = Array.isArray(data.interfaces) && data.interfaces.find((r) => String(r.index) === String(ix));
       if (row) Object.assign(row, cols);
     }
+    for (const [k, rows] of Object.entries(rowPatch)) data[k] = mergeRows(data[k], rows);
     if (Object.keys(out.scalars).length) data.scalars = Object.assign({}, data.scalars, out.scalars);
   }
   deps.log && deps.log.info('collector', 'Re-read after a trap', {
-    host: target.host, tables: tables.join(','), modules: modules.join(','), ports: (ports || []).join(',')
+    host: target.host, tables: tables.join(','), modules: modules.join(','),
+    ports: (ports || []).join(','), portTables: (portTables || []).join(',')
   });
+  return out;
+}
+
+// A table with some of its rows read again: each new row replaces the row of
+// the same index, or is added. (A row that went away is caught by the next
+// full collection.)
+function mergeRows(rows, fresh) {
+  const out = Array.isArray(rows) ? rows.slice() : [];
+  for (const r of fresh || []) {
+    const i = out.findIndex((x) => String(x.index) === String(r.index));
+    if (i >= 0) out[i] = r; else out.push(r);
+  }
   return out;
 }
 
@@ -726,5 +791,5 @@ function status() {
 module.exports = {
   start, stop, reload, nudge, refresh, refreshModules, flagConfigChange, flagSettingsChange, holdForWrite,
   snapshotFor, snapshotByKey, snapshotByHost, status,
-  _internals: { alertSig, fanStateCode, colDisp, keyOf, intervalMsFor, pollOnce, heldForWrite, inflight, writeHolds }   // for offline tests
+  _internals: { alertSig, fanStateCode, colDisp, keyOf, intervalMsFor, pollOnce, heldForWrite, inflight, writeHolds, mergeRows }   // for offline tests
 };

@@ -15,8 +15,11 @@
  * A rule names any of:
  *   tables  - health tables (health.js TABLE_WALKS keys), read as a partial
  *             collection;
- *   perPort - when the trap names its port, read just that port's row
- *             (`ports`, collection.js readPortRows) instead of `tables`;
+ *   portTables - tables with a row per port. When the trap names its port
+ *             (an ifIndex varbind, or "gi1/0/2" in its rndErrorDesc text),
+ *             only that port's rows are read; otherwise the whole tables.
+ *             'interfaces' here is the port's status and speed
+ *             (collection.js readPortRows);
  *   modules - server-side panels (module-collection.js keys), or one part
  *             of one ("system.time", module-collection.js PART_READERS);
  *   full    - a full collection now, settings included (a restart, a stack
@@ -33,7 +36,8 @@
  * client sessions, CDP mismatch reports and IPv6 first-hop security bindings.
  */
 
-const STP_TABLES = ['stpPorts', 'stpExtPorts', 'pvstInconsistencies', 'stpxInconsistencies', 'interfaces'];
+const STP_PORT_TABLES = ['interfaces', 'stpPorts', 'stpExtPorts'];
+const STP_TABLES = ['pvstInconsistencies', 'stpxInconsistencies'];
 const SESSION_TABLES = ['mgmtSessions', 'sshSessions', 'telnetSessions'];
 const DOT1X_TABLES = ['dot1xHosts', 'dot1xLocked'];
 
@@ -80,10 +84,9 @@ const RULES = [
     names: ['linkUp', 'linkDown', 'mainLinkUp', 'rlPortSuspended', 'loopbackDetectionPortSuspended',
       'sfpPortPresent', 'sfpPortNotPresent', 'sfpPortLoss', 'sfpPortNotLoss', 'sfpPortNonCompliant'],
     oids: ['1.3.6.1.6.3.1.1.5.3', '1.3.6.1.6.3.1.1.5.4'],
-    // When the trap names its port (linkUp and linkDown bind ifIndex,
-    // ifAdminStatus and ifOperStatus), only that port's row is read.
-    perPort: true,
-    tables: ['interfaces']
+    // linkUp and linkDown bind ifIndex, ifAdminStatus and ifOperStatus; the
+    // vendor ones name the port in their text.
+    portTables: ['interfaces']
   },
   {
     // Spanning tree: a new root, a topology change, a port that started or
@@ -94,6 +97,11 @@ const RULES = [
       'stpLoopbackDetection', 'stpLoopbackDetectionResolved', 'bpduGuardPortSuspended',
       'rlBrgPvstInconsistencyEnterStateTrap', 'rlBrgPvstInconsistencyExitStateTrap'],
     oids: ['1.3.6.1.2.1.17.0.1', '1.3.6.1.2.1.17.0.2', '1.3.6.1.6.3.1.2.1.1', '1.3.6.1.6.3.1.2.1.2'],
+    // A port's state ("%STP-W-PORTSTATUS: gi1/0/3 of vlan 10: STP status
+    // Forwarding", with rldot1dStpTrapVrblifIndex) reads that port's rows;
+    // a new root or topology change names no port and reads the tables.
+    // (Per-VLAN and per-instance port state is read by a full collection.)
+    portTables: STP_PORT_TABLES,
     tables: STP_TABLES
   },
   {
@@ -117,13 +125,17 @@ const RULES = [
       'rldot1xSupplicantPortAuthenticatedUnauthorizedTrap', 'rldot1xCredentialTrap',
       'rlCoADisconnectSession', 'rlCoADisconnectMultiSession', 'rlCoAReauthenticateSession', 'rlCoABouncePort',
       'rlCoADisablePort'],
-    tables: DOT1X_TABLES
+    // The sessions are not kept per port, so they are read whole; the port's
+    // authorized status is read for the port the text names ("... on port
+    // gi1/0/2", "Port gi1/0/2 is Authorized").
+    tables: DOT1X_TABLES,
+    portTables: ['dot1xPortCfg']
   },
   {
     // A port's 802.1X control mode is no longer auto.
     what: '802.1x-port',
     names: ['rldot1xPortControlModeNotAutoTrap'],
-    tables: ['dot1xPortCfg', 'dot1xHostMode', 'dot1xPortMethod']
+    portTables: ['dot1xPortCfg', 'dot1xHostMode', 'dot1xPortMethod']
   },
   {
     // Management sign-ins: SSH and HTTPS sessions opened or closed, a user
@@ -184,42 +196,59 @@ for (const rule of RULES) {
   for (const o of rule.oids || []) BY_OID.set(o, rule);
 }
 
-// The port a trap is about: the ifIndex it binds (IF-MIB ifIndex, or the
-// instance of ifAdminStatus / ifOperStatus / ifDescr). null when it names none.
+// The ports a trap is about. ifIndexes from its varbinds: IF-MIB ifIndex (or
+// the instance of ifAdminStatus / ifOperStatus / ifDescr) and the vendor
+// rldot1dStpTrapVrblifIndex. Port names from the text of rndErrorDesc
+// ("%SEC-I-PORTAUTHORIZED: Port gi1/0/2 is Authorized"); the collector turns
+// a name into its ifIndex from the interfaces it holds.
 const IF_ENTRY = '1.3.6.1.2.1.2.2.1.';
-function trapIfIndex(message) {
+const STP_TRAP_IFINDEX = '1.3.6.1.4.1.9.6.1.101.57.2.';   // rldot1dStpTrapVariable...
+const PORT_NAME = /\b((?:gi|te|fa|tw|fo|hu|xe)\d+\/\d+\/\d+|po\d+)\b/gi;
+
+function trapPorts(message) {
+  const ifIndexes = new Set();
+  const names = new Set();
   for (const vb of (message && message.varbinds) || []) {
     const oid = String(vb.oid || '');
-    if (!oid.startsWith(IF_ENTRY)) continue;
-    const [col, ix] = oid.slice(IF_ENTRY.length).split('.');
-    if (col === '1') {
+    const name = String(vb.name || '');
+    if (oid.startsWith(IF_ENTRY)) {
+      const [col, ix] = oid.slice(IF_ENTRY.length).split('.');
       const v = parseInt(vb.value, 10);
-      if (Number.isInteger(v) && v > 0) return v;
+      if (col === '1' && Number.isInteger(v) && v > 0) ifIndexes.add(v);
+      else if (['1', '2', '7', '8'].includes(col) && /^\d+$/.test(ix || '')) ifIndexes.add(Number(ix));
+    } else if (/^rldot1dStpTrapVrblifIndex\b/.test(name) || (oid.startsWith(STP_TRAP_IFINDEX) && /ifIndex/i.test(name))) {
+      const v = parseInt(vb.value, 10);
+      if (Number.isInteger(v) && v > 0) ifIndexes.add(v);
+    } else if (/^rndErrorDesc\b/.test(name) || oid === '1.3.6.1.4.1.9.6.1.101.2.3.1.0') {
+      for (const m of String(vb.value || '').matchAll(PORT_NAME)) names.add(m[1].toLowerCase());
     }
-    if (['1', '2', '7', '8'].includes(col) && /^\d+$/.test(ix || '')) return Number(ix);
   }
-  return null;
+  return { ifIndexes: Array.from(ifIndexes), names: Array.from(names) };
 }
 
 /**
  * What a trap makes stale, or null when it concerns nothing the app shows.
- * Resolves { what, tables, modules, ports, full } (empty lists where none);
- * `ports` (ifIndexes) stands in for the interfaces table when the trap names
- * its port.
+ * Resolves { what, tables, modules, full, ports, portNames, portTables }:
+ * when the trap names its port, `portTables` are read for `ports` (ifIndexes)
+ * and `portNames` only; otherwise they are folded into `tables`.
  */
 function refreshFor(message) {
   if (!message) return null;
   const name = String(message.name || '').replace(/\.\d+$/, '').toLowerCase();
   const rule = BY_OID.get(String(message.oid || '')) || BY_NAME.get(name);
   if (!rule) return null;
-  const port = rule.perPort ? trapIfIndex(message) : null;
+  const portTables = (rule.portTables || []).slice();
+  const found = portTables.length ? trapPorts(message) : { ifIndexes: [], names: [] };
+  const named = found.ifIndexes.length > 0 || found.names.length > 0;
   return {
     what: rule.what,
-    tables: port != null ? [] : (rule.tables || []).slice(),
+    tables: (rule.tables || []).concat(named ? [] : portTables),
     modules: (rule.modules || []).slice(),
-    ports: port != null ? [port] : [],
+    ports: named ? found.ifIndexes : [],
+    portNames: named ? found.names : [],
+    portTables: named ? portTables : [],
     full: !!rule.full
   };
 }
 
-module.exports = { refreshFor, trapIfIndex, RULES };
+module.exports = { refreshFor, trapPorts, RULES };

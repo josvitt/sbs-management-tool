@@ -163,9 +163,13 @@ is the one list of trap -> the part of the switch it changes: health tables
 (read as a partial collection), server-side modules (`module-collection.js`
 keys) or one part of one (`PART_READERS`: "system.time" for the clock traps,
 "ports.security" for a port lock; the collector puts it into the module as last
-read and answers with the whole module), single ports (`ports`: a link trap that names its ifIndex reads that
-port's status and speed with one GET, `collection.js` readPortRows; more than
-8 ports at once read the interfaces table instead), or `full`. Every notification in the C1200/C1300 MIBs is either listed
+read and answers with the whole module), single ports (a trap that names its port, by an ifIndex varbind or by name in
+its rndErrorDesc text, e.g. "gi1/0/2", reads only that port's rows of its
+`portTables`: its status and speed with one GET, `collection.js` readPortRows,
+and its rows of per-port tables through `health.collect({ only, onlyPorts,
+known })`, labelled from the last collection and merged by index; a name the
+switch does not have, or more than 8 ports at once, reads the tables whole),
+or `full`. Every notification in the C1200/C1300 MIBs is either listed
 or named there as changing nothing the app shows. `traps.start({ annotate })`
 puts the answer on the message as `refresh`, so the live trap stream carries it
 to the page. The server's trap handler (routes/streams.js) calls

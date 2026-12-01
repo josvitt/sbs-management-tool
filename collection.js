@@ -116,7 +116,7 @@ const lastCollection = new Map();
 // "4,812 since boot" says nothing on a switch up 160 days, but "up 43 in the
 // last two minutes" is a fault.
 async function collectHealthFor(target, opts) {
-  const { mode, only, reuse } = opts || {};
+  const { mode, only, onlyPorts, known, reuse } = opts || {};
   const session = buildSnmpSession(target);
   session.on('error', (err) => {
     log.error('health', 'SNMP session error', { message: err.message });
@@ -135,6 +135,8 @@ async function collectHealthFor(target, opts) {
     }
     const data = await health.collect({
       only,
+      onlyPorts,
+      known,
       reuse,
       previous: lastCollection.get(key),
       get: (oids) => snmpGetPromise(session, resolveOids(oids)),

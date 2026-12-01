@@ -19,7 +19,7 @@ const CLOCKSRC = '1.3.6.1.4.1.9.6.1.101.0.289';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 test('the clock traps name Clock and time servers, by OID or by name; unlisted traps name nothing', () => {
-  const clock = { what: 'clock', tables: [], modules: ['system.time'], ports: [], full: false };
+  const clock = { what: 'clock', tables: [], modules: ['system.time'], ports: [], portNames: [], portTables: [], full: false };
   assert.deepEqual(trapRefresh.refreshFor({ oid: CLOCKSRC, name: CLOCKSRC }), clock);
   assert.deepEqual(trapRefresh.refreshFor({ oid: '9.9', name: 'rlSystemClockOperationalSourceChanged' }), clock);
   // A time server added or removed, and the time zone.
@@ -41,7 +41,7 @@ test('every trap the app shows the state of names the part it changes', () => {
   assert.ok(r('topologyChange', '1.3.6.1.2.1.17.0.2').tables.includes('stpPorts'));
   assert.ok(r('rldot1dStpPortStateNotForwarding').tables.includes('stpPorts'));
   assert.deepEqual(r('pethPsePortOnOffNotification').tables, ['poe', 'poePorts']);
-  assert.deepEqual(r('rldot1xPortStatusAuthorizedTrap').tables, ['dot1xHosts', 'dot1xLocked']);
+  assert.deepEqual(r('rldot1xPortStatusAuthorizedTrap').tables, ['dot1xHosts', 'dot1xLocked', 'dot1xPortCfg']);
   assert.ok(r('rlSshConnectionTerminated').tables.includes('sshSessions'));
   assert.deepEqual(r('swIfTablePortLock').modules, ['ports.security']);
   assert.ok(r('rlTrunkPortAddedTrap').tables.includes('lagMembers'));
@@ -267,8 +267,8 @@ test('a link trap that names its port re-reads only that port; one that does not
   const bare = trapRefresh.refreshFor({ name: 'linkUp', varbinds: [] });
   assert.deepEqual(bare.ports, []);
   assert.deepEqual(bare.tables, ['interfaces']);
-  // Only link rules read single ports.
-  assert.deepEqual(trapRefresh.refreshFor({ name: 'topologyChange', varbinds: [vb('1.3.6.1.2.1.2.2.1.1.5', '5')] }).ports, []);
+  // A rule with no per-port tables ignores a port it names.
+  assert.deepEqual(trapRefresh.refreshFor({ name: 'pethPsePortOnOffNotification', varbinds: [vb('1.3.6.1.2.1.2.2.1.1.5', '5')] }).ports, []);
 });
 
 function portCollector(host, readPortsLog, collects) {
@@ -364,4 +364,101 @@ test('a clock trap reads only the time part and the page still gets all of Clock
   const snap = collector.snapshotByHost('192.0.2.88').data.system;
   assert.equal(snap.time.clock, 'synchronizedBySntp');
   assert.deepEqual(snap.users.list, ['admin']);
+});
+
+// Traps as a C1300 sent them (Joe's trap log, 2026-11-25).
+const DESC = '1.3.6.1.4.1.9.6.1.101.2.3.1.0';
+const real = (name, oid, desc, extra) => ({ name, oid, varbinds: [{ oid: DESC, name: 'rndErrorDesc.0', value: desc + '\r\n' },
+  { oid: '1.3.6.1.4.1.9.6.1.101.2.3.2.0', name: 'rndErrorSeverity.0', value: 'warning (1)' }].concat(extra || []) });
+
+test('real switch traps: the port in the text, or the STP ifIndex varbind, narrows the read', () => {
+  const unauth = trapRefresh.refreshFor(real('rldot1xSupplicantMacUnauthorizedTrap', '1.3.6.1.4.1.9.6.1.101.0.204',
+    '%SEC-W-SUPPLICANTUNAUTHORIZED: username DP-9841-SEP0CD5D39E9C4E with MAC 0c:d5:d3:9e:9c:4e was rejected on port gi1/0/2 because Radius server does not respond'));
+  assert.deepEqual(unauth.portNames, ['gi1/0/2']);
+  assert.deepEqual(unauth.portTables, ['dot1xPortCfg']);
+  assert.deepEqual(unauth.tables, ['dot1xHosts', 'dot1xLocked']);
+  assert.deepEqual(trapRefresh.refreshFor(real('rldot1xPortStatusAuthorizedTrap', '1.3.6.1.4.1.9.6.1.101.0.184',
+    '%SEC-I-PORTAUTHORIZED: Port gi1/0/2 is Authorized')).portNames, ['gi1/0/2']);
+  const stp = trapRefresh.refreshFor(real('rldot1dStpPortStateForwarding', '1.3.6.1.4.1.9.6.1.101.0.151',
+    '%STP-W-PORTSTATUS: gi1/0/3 of vlan 10: STP status Forwarding',
+    [{ oid: '1.3.6.1.4.1.9.6.1.101.57.2.24.1.0', name: 'rldot1dStpTrapVrblifIndex.0', value: '3' },
+      { oid: '1.3.6.1.4.1.9.6.1.101.57.2.24.2.0', name: 'rldot1dStpTrapVrblVID.0', value: '10' }]));
+  assert.deepEqual(stp.ports, [3]);
+  assert.deepEqual(stp.portTables, ['interfaces', 'stpPorts', 'stpExtPorts']);
+  // A CoA re-authentication names a host, not a port: the 802.1X tables.
+  const coa = trapRefresh.refreshFor(real('rlCoAReauthenticateSession', '1.3.6.1.4.1.9.6.1.101.0.325',
+    '%SEC-W-COAREAUTHSESSN: 802.1x re-authentication initiated for host 0c:d5:d3:9e:9c:4e by CoA Request "reauthenticate"'));
+  assert.deepEqual(coa.portNames, []);
+  assert.ok(coa.tables.includes('dot1xPortCfg'));
+  // The clock-source trap also arrives carrying a time zone update.
+  assert.deepEqual(trapRefresh.refreshFor(real('rlSystemClockOperationalSourceChanged', CLOCKSRC,
+    '%TIMEMANAGE-N-TZONEUPDATE: Time zone updated: previous: acronym UTC offset 00:00; new: acronym TST offset 01:30')).modules, ['system.time']);
+  // Copy traps: nothing.
+  assert.equal(trapRefresh.refreshFor(real('rlCopyFinished', '1.3.6.1.4.1.9.6.1.101.0.180', '%COPY-N-TRAP: The copy operation was completed successfully')), null);
+});
+
+test('a port named in the text is found in the interfaces held, and only its rows are read and merged', async (t) => {
+  const collects = [];
+  collector.start({
+    probe: async () => ({ reachable: true, uptime: 100 }),
+    collect: async (target, opts) => {
+      collects.push(opts && opts.only ? opts.only.join(',') + (opts.onlyPorts ? ' @' + opts.onlyPorts.join(',') : '') : 'full');
+      if (opts && opts.onlyPorts) return { partial: true, keys: ['dot1xPortCfg'], dot1xPortCfg: [{ index: '2', status: 'authorized' }] };
+      if (opts && opts.only) return { partial: true, keys: opts.only, dot1xHosts: [], dot1xLocked: [] };
+      return { collectedAt: '1', alerts: [], summary: {}, scalars: {},
+        interfaces: [{ index: '1', rlifPresentName: { value: 'gi1/0/1' } }, { index: '2', rlifPresentName: { value: 'gi1/0/2' } }],
+        dot1xPortCfg: [{ index: '1', status: 'authorized' }, { index: '2', status: 'unauthorized' }] };
+    },
+    modules: { everyCycle: [], onSettings: [] },
+    loadSwitches: () => [{ target: { host: '192.0.2.89', port: 161 } }],
+    settingsTables: [],
+    events: { record: () => {} },
+    history: { append: () => {} }
+  }, { schedule: false });
+  t.after(() => collector.stop());
+  await collector._internals.pollOnce({ target: { host: '192.0.2.89', port: 161 } }, {});
+  const part = trapRefresh.refreshFor(real('rldot1xPortStatusAuthorizedTrap', '1.3.6.1.4.1.9.6.1.101.0.184', '%SEC-I-PORTAUTHORIZED: Port gi1/0/2 is Authorized'));
+  const r = await collector.refresh('192.0.2.89', part);
+  assert.deepEqual(collects, ['full', 'dot1xPortCfg @2', 'dot1xHosts,dot1xLocked']);
+  assert.deepEqual(r.rows.dot1xPortCfg, [{ index: '2', status: 'authorized' }]);
+  const cfg = collector.snapshotByHost('192.0.2.89').data.dot1xPortCfg;
+  assert.deepEqual(cfg.map((x) => x.status), ['authorized', 'authorized'], 'port 2 replaced, port 1 kept');
+});
+
+test('a port name the switch does not have reads the port tables whole', async (t) => {
+  const collects = [];
+  collector.start({
+    probe: async () => ({ reachable: true, uptime: 100 }),
+    collect: async (target, opts) => {
+      collects.push(opts && opts.only ? opts.only.join(',') + (opts.onlyPorts ? ' @' : '') : 'full');
+      return opts && opts.only ? { partial: true, keys: opts.only } : { collectedAt: '1', alerts: [], summary: {}, scalars: {}, interfaces: [] };
+    },
+    modules: { everyCycle: [], onSettings: [] },
+    loadSwitches: () => [{ target: { host: '192.0.2.90', port: 161 } }],
+    settingsTables: [],
+    events: { record: () => {} },
+    history: { append: () => {} }
+  }, { schedule: false });
+  t.after(() => collector.stop());
+  await collector._internals.pollOnce({ target: { host: '192.0.2.90', port: 161 } }, {});
+  await collector.refresh('192.0.2.90', { portNames: ['gi9/0/9'], portTables: ['dot1xPortCfg'], tables: ['dot1xHosts'] });
+  assert.deepEqual(collects, ['full', 'dot1xHosts,dot1xPortCfg']);
+});
+
+test('rows read for single ports match the rows a full collection reads (recorded switch)', async (t) => {
+  const { setSessionFactory } = require('../snmp-core');
+  const { fakeSession } = require('../scripts/lib/snmp-recording');
+  const { collectHealthFor } = require('../collection');
+  const rec = require('./fixtures/live/switch-253-agent.json');
+  setSessionFactory(() => fakeSession(rec.varbinds));
+  t.after(() => setSessionFactory(null));
+  const target = { host: '192.0.2.91', version: '2c', community: 'public' };
+  const all = await collectHealthFor(target, {});
+  const only = ['stpPorts', 'stpExtPorts', 'dot1xPortCfg', 'dot1xHostMode', 'dot1xPortMethod'];
+  const one = await collectHealthFor(target, { only, onlyPorts: [2, 3], known: all });
+  assert.deepEqual(one.keys.slice().sort(), only.slice().sort(), 'the interfaces were not read again');
+  for (const k of only) {
+    assert.equal(one[k].length, 2, k);
+    for (const r of one[k]) assert.deepEqual(r, all[k].find((x) => String(x.index) === String(r.index)), k + ' ' + r.index);
+  }
 });

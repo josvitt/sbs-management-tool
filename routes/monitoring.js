@@ -103,13 +103,17 @@ module.exports = function register(app) {
   // Re-read part of one switch now, because a trap the page saw said it
   // changed (trap-refresh.js names the part). Joins the read the server's own
   // trap handler started for the same trap, so the switch is read once:
-  // { target, tables?, modules?, ports?, full? } -> collector.refresh's result.
+  // { target, tables?, modules?, ports?, portNames?, portTables?, full? } ->
+  // collector.refresh's result.
   app.post('/api/collect/refresh', async (req, res) => {
-    const { target, tables, modules, ports, full } = req.body || {};
+    const { target, tables, modules, ports, portNames, portTables, full } = req.body || {};
     if (!target || !target.host) return res.status(400).json({ error: 'target.host is required.' });
     const list = (v) => (Array.isArray(v) ? v.map(String) : []);
     try {
-      const r = await collector.refresh(target.host, { tables: list(tables), modules: list(modules), ports: Array.isArray(ports) ? ports.map(Number) : [], full: !!full });
+      const r = await collector.refresh(target.host, {
+        tables: list(tables), modules: list(modules), ports: Array.isArray(ports) ? ports.map(Number) : [],
+        portNames: list(portNames), portTables: list(portTables), full: !!full
+      });
       if (!r) return res.status(404).json({ error: 'Nothing to re-read for ' + target.host + '.' });
       res.json(r);
     } catch (e) {
