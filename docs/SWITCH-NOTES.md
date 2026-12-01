@@ -301,9 +301,8 @@ Read from a C1300 (25 Nov 2026, firmware 4.1.9.92):
   Clone-from the switch-made user answers WrongValue (createAndWait) or
   InconsistentName (createAndGo). Making a group (`vacmAccessTable`, three
   levels) and mapping a name to it (`vacmSecurityToGroupTable`) are taken.
-  The switch-made user (SHA-256, AES-128, nonVolatile) has **no row in
-  `vacmSecurityToGroupTable`**, so the switch keeps a user's group somewhere
-  else. A user made on the switch's web page (recorded with
+  Over v2c the switch-made user's `vacmSecurityToGroupTable` row did not
+  show (the view hid it; see below). A user made on the switch's web page (recorded with
   `scripts/watch-snmpv3-user.js`) adds only its `usmUserTable` row (SHA-256
   10.1.1.5 although the page says SHA, AES, cloneFrom 0.0, nonVolatile,
   active), its two `rlUsmUserExtTable` columns (reading "") and a
