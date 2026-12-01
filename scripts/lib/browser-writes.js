@@ -96,4 +96,29 @@ function loadAclWrites(opts) {
     deleteQosAcl, readIfAclBinding, QOS_IFPOL, IFTYPE_PORT })`, ctx);
 }
 
-module.exports = { loadBrowserWrites, loadAclWrites };
+/**
+ * The VLAN create and delete the VLANs card sends (public/src/08-vlans.js),
+ * with the bitmap helpers they use. A test VLAN never has an SVI, so the
+ * management-VLAN guard and the SVI teardown are stand-ins that refuse.
+ */
+function loadVlanWrites(opts) {
+  const ctx = { console, setTimeout, appLog: () => {}, fetch: opts.fetch };
+  vm.createContext(ctx);
+  const core = read('01-core.js');
+  const vlans = read('08-vlans.js');
+  const pc = read('10-port-channels.js');
+  const code = [
+    between(core, '  // One place that knows how to POST JSON', '  // Interpret a snmpSetResult', '01-core.js'),
+    pickFunction(core, 'snmpGet', '01-core.js'),
+    pickFunction(pc, 'portBitSet', '10-port-channels.js'),
+    pickFunction(pc, 'setPortBit', '10-port-channels.js'),
+    pickFunction(pc, 'decodePortList', '10-port-channels.js'),
+    between(vlans, '  const VLAN_LIST_OIDS = [', '  // Edit a VLAN: rename', '08-vlans.js'),
+    'function isManagementIf() { return true; }',
+    'async function teardownSvi() { throw new Error(\'not in a test\'); }'
+  ].join('\n');
+  return vm.runInContext(code + `\n;({ apiPost, snmpSet, snmpSetResult, rowStatusDelete, snmpGet, portBitSet, setPortBit,
+    decodePortList, normalizeHex, createVlan, deleteVlan, vlanSviIfIndex, VLAN_LIST_OIDS })`, ctx);
+}
+
+module.exports = { loadBrowserWrites, loadAclWrites, loadVlanWrites };
