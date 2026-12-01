@@ -94,6 +94,21 @@
     return true;
   }
 
+  // Add a time server: an IPv4 address or a host name.
+  function addServerRow(s) {
+    const row = el('div', 'maint-row');
+    const addr = textInput('', 'time.example.com'); addr.size = 24; addr.autocomplete = 'off';
+    const add = el('button', 'btn', 'Add server'); add.type = 'button';
+    add.addEventListener('click', (e) => {
+      if (!addr.value.trim()) { toast('Enter a time server address or host name.', 'error'); return; }
+      panelWrite('system', e.currentTarget, s, '/api/system/sntp/server/add', { address: addr.value.trim() }, 'Add time server',
+        () => { addr.value = ''; });
+    });
+    row.appendChild(field('Time server', addr));
+    row.appendChild(add);
+    return row;
+  }
+
   // Add a local user: name, password twice, privilege.
   function addUserRow(s) {
     const wrap = el('div');
@@ -203,16 +218,19 @@
           sntp.unicast ? 'Turn SNTP off' : 'Turn SNTP on'), { label: 'SNTP' }))
     ]);
 
-    sub('Time servers', 'To add a time server, use the switch\u2019s web page (Administration > Time Settings). The switch does not accept new ones over SNMP.');
+    sub('Time servers', 'An IPv4 address or a host name. The switch asks each one it polls.');
     const servers = t.servers || [];
     if (servers.length) {
-      mountInto(body, s, p, 'system:sntp', ['Server', 'Asked', 'Stratum', 'Status'], servers.map((x) => ({
+      mountInto(body, s, p, 'system:sntp', ['Server', 'Asked', 'Stratum', 'Status', ''], servers.map((x) => ({
         key: 'sntp:' + x.address,
         cells: [{ v: x.address, mono: true }, { v: x.polled == null ? '—' : (x.polled ? 'Yes' : 'No') },
           { v: x.stratum == null ? '—' : String(x.stratum), mono: true },
-          { pill: SERVER_PILL[x.status] || 'idle', v: { up: 'Answering', down: 'Not answering', inProcess: 'Asking' }[x.status] || sentenceCase(x.status || 'unknown') }]
+          { pill: SERVER_PILL[x.status] || 'idle', v: { up: 'Answering', down: 'Not answering', inProcess: 'Asking' }[x.status] || sentenceCase(x.status || 'unknown') },
+          { cellNode: actGroup([actBtnConfirm('Remove', (e) => panelWrite('system', e.currentTarget, s,
+            '/api/system/sntp/server/delete', { address: x.address }, 'Remove time server'), 'danger', 'Stop using this time server')]), sig: 'del' }]
       })));
     } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No time server is set.'));
+    if (!s._ktReconcile) body.appendChild(addServerRow(s));
 
     // ---- Users ----
     sub('Local users', passwordRulesWords(d.users && d.users.rules));

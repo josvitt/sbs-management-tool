@@ -6,9 +6,9 @@
  * The writes are encoded from the rows the switch itself made, recorded
  * from a C1300 on 4.1.9.92 (MODULE-STANDARD rule 5, docs/SWITCH-NOTES.md).
  * Read-only for now (docs/SWITCH-NOTES.md): summer time, whose 14-byte
- * start and end encoding is not yet known; SNTP servers, since the switch
- * refused every form of adding one over SNMP (so removing one could not be
- * undone).
+ * start and end encoding is not yet known.
+ * SNTP servers are added as polled, key 0 and createAndGo in one PDU, the
+ * only form the switch takes (probe of 1 Dec 2026), and removed by destroy.
  * Local users are added and their passwords changed over SNMP. The switch
  * answers CommitFailed to both although both take (probe of 1 Dec 2026,
  * docs/SWITCH-NOTES.md), so each is decided by reading the row back.
@@ -20,7 +20,8 @@
  *     .13 rlTZDSTOffset (s), .14 rlTimeZoneName, .16 rlClockStatus
  *   rlSntpConfig 92.2.2: .2 rlSntpUnicastAdminState, .5 rlSntpUnicastPollState,
  *     .8 rlSntpAuthenticationState, .14 rlSntpPort, .20 rlSntpTimeSinceLastSync,
- *     .17 rlSntpConfigServerInetTable (index: address type, length, address)
+ *     .17 rlSntpConfigServerInetTable (index: address type, length, address):
+ *       .3 polled, .9 key id (Unsigned32, 0 none), .10 row status
  *   rlAAALocalUserTable 79.17.1: .1 name, .2 password, .3 privilege,
  *     .4 row status, .5 locked(0)/usable(1), .6 failed logins. The password
  *     is written as "$" and the clear text; the switch stores a salted
@@ -46,7 +47,7 @@
 
 const snmp = require('net-snmp');
 const { getChunk, getScalars, walkSubtree, num, truth, text } = require('./switch-read');
-const { setVarbinds, tryForms, getInt, getBytes, I, ROW } = require('./snmp-write');
+const { setVarbinds, tryForms, getInt, getBytes, I, G, ROW } = require('./snmp-write');
 
 const V = '1.3.6.1.4.1.9.6.1.101';
 const TIME = V + '.92.1';
@@ -388,6 +389,72 @@ async function setSntp(session, on) {
   return { unicast: !!on };
 }
 
+// ---- SNTP servers ----
+//
+// Proven on a C1300 (4.1.9.92, probe of 1 Dec 2026, docs/SWITCH-NOTES.md):
+// a new row is taken only as polled, key 0 (Unsigned32) and createAndGo in
+// one PDU. createAndGo alone and every createAndWait are refused; the key as
+// an Integer is WrongType; the index needs its length byte.
+
+const net = require('net');
+
+/** The rlSntpConfigServerInetTable index for an address or host name. */
+function sntpServerIndex(address) {
+  const a = String(address || '').trim();
+  if (net.isIPv4(a)) return '1.4.' + a.split('.').map(Number).join('.');
+  if (net.isIPv6(a)) {
+    const [head, tail] = a.includes('::') ? a.split('::') : [a, null];
+    const parts = (x) => (x ? x.split(':') : []);
+    const h = parts(head), t = parts(tail);
+    const groups = tail === null ? h : [...h, ...Array(8 - h.length - t.length).fill('0'), ...t];
+    const bytes = [];
+    for (const g of groups) { const n = parseInt(g, 16); bytes.push(n >> 8, n & 255); }
+    return '2.16.' + bytes.join('.');
+  }
+  return '16.' + stringIndex(a);
+}
+
+/** An IPv4 address or a host name the switch can look up; IPv6 is not proven yet. */
+function checkSntpServer(address) {
+  const a = String(address || '').trim();
+  if (!a) throw new Error('Enter a time server address or host name.');
+  if (net.isIPv6(a)) throw new Error('IPv6 time servers are not supported here yet. Use an IPv4 address or a host name.');
+  if (net.isIPv4(a)) {
+    const first = Number(a.split('.')[0]);
+    if (first === 0 || first >= 224 || a === '255.255.255.255') throw new Error(a + ' is not a valid time server address.');
+    return a;
+  }
+  if (/^[\d.]+$/.test(a)) throw new Error(a + ' is not a valid IPv4 address.');
+  if (a.length > 158 || !/^(?=.{1,158}$)([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*\.?$/.test(a)) {
+    throw new Error(a + ' is not a valid host name.');
+  }
+  return a.replace(/\.$/, '');
+}
+
+const sntpOid = (col, address) => SNTP_SERVERS + '.' + col + '.' + sntpServerIndex(address);
+
+/** Add a time server the switch polls. Taken when its row reads active. */
+async function addSntpServer(session, address) {
+  const a = checkSntpServer(address);
+  if ((await getInt(session, sntpOid(10, a))) != null) throw new Error(a + ' is already a time server.');
+  const r = await tryForms(session, [
+    ['polled, key 0 and createAndGo', [[I(sntpOid(3, a), 1), G(sntpOid(9, a), 0), I(sntpOid(10, a), ROW.createAndGo)]]]
+  ], async () => (await getInt(session, sntpOid(10, a))) === ROW.active,
+  async () => { if ((await getInt(session, sntpOid(10, a))) != null) await setVarbinds(session, [I(sntpOid(10, a), ROW.destroy)]); })
+    .catch((e) => { throw new Error('The switch did not add ' + a + '. ' + e.message); });
+  return { server: a, via: r.via };
+}
+
+/** Remove a time server. Taken when its row is gone. */
+async function removeSntpServer(session, address) {
+  const a = String(address || '').trim();
+  if (!a) throw new Error('Enter a time server address or host name.');
+  if ((await getInt(session, sntpOid(10, a))) == null) throw new Error(a + ' is not a time server on this switch.');
+  await setVarbinds(session, [I(sntpOid(10, a), ROW.destroy)]);
+  if ((await getInt(session, sntpOid(10, a))) != null) throw new Error('The switch still lists ' + a + ' after removing it.');
+  return { removed: a };
+}
+
 /** Set the clock. `local` is the switch's local time as "YYYY-MM-DD hh:mm:ss". */
 async function setClock(session, local) {
   const m = /^20(\d\d)-(\d\d)-(\d\d)[ T](\d\d):(\d\d)(?::(\d\d))?$/.exec(String(local || '').trim());
@@ -585,5 +652,5 @@ async function setService(session, service, on) {
   return { service, on: !!on };
 }
 
-module.exports = { readSystem, readTime, clockScalars, setTimeZone, setSntp, setClock,
+module.exports = { readSystem, readTime, clockScalars, setTimeZone, setSntp, setClock, addSntpServer, removeSntpServer, sntpServerIndex, checkSntpServer,
   setUserPrivilege, deleteUser, addUser, setUserPassword, checkPassword, setService, normaliseOffset, stringIndex, switchDateTime, takeInet, inetText, SCALARS, SNTP_SERVERS, USERS, PASSWORDS, MNG_RULES };

@@ -10,7 +10,7 @@ const sys = require('../switch-system');
 const R = require('./lib/settings-route');
 
 // The refusals switch-system.js words as the operator's mistake (a 400).
-const USER_ERROR = /must|cannot|already|only admin|would leave|not a valid|not supported|Enter a|no user called|turned down/;
+const USER_ERROR = /must|cannot|already|only admin|would leave|not a valid|not supported|Enter a|no user called|turned down|is not a time server/;
 const writeRoute = (app, path, what, fn) => R.writeRoute(app, 'system', path, what, fn, USER_ERROR);
 
 module.exports = function register(app) {
@@ -20,6 +20,9 @@ module.exports = function register(app) {
   writeRoute(app, '/api/system/timezone', 'Time zone set', (s, b) => sys.setTimeZone(s, b.offset, b.code));
   // { on: true }
   writeRoute(app, '/api/system/sntp', 'SNTP turned on or off', (s, b) => sys.setSntp(s, !!b.on));
+  // { address: '192.0.2.1' | 'pool.ntp.org' }
+  writeRoute(app, '/api/system/sntp/server/add', 'Time server added', (s, b) => sys.addSntpServer(s, b.address));
+  writeRoute(app, '/api/system/sntp/server/delete', 'Time server removed', (s, b) => sys.removeSntpServer(s, b.address));
   // { local: 'YYYY-MM-DD hh:mm:ss' }
   writeRoute(app, '/api/system/clock', 'Clock set', (s, b) => sys.setClock(s, b.local));
   // { name, privilege }
