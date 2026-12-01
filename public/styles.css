@@ -86,7 +86,6 @@ body { display: flex; flex-direction: column; }
   display: none; background: var(--red); color: #1A0B08;
   border-radius: 8px; padding: 0 5px; margin-left: 5px; font-weight: 700;
 }
-.icon-btn.has-errors .badge { display: inline; }
 /* The Updates button's badge: green, because a release is a thing to do (A2). */
 .icon-btn .badge-update { background: var(--green); color: var(--accent-ink); }
 .icon-btn.has-update .badge-update { display: inline; }
@@ -521,32 +520,6 @@ th.sticky-col { z-index: 3; }
 .sev-Warning { color: var(--warn); }
 .sev-Notice, .sev-Info { color: var(--blue); }
 .sev-Debug { color: var(--muted); }
-
-/* ---------- log panel ---------- */
-#log-panel {
-  position: absolute; top: 0; right: 0; bottom: 0; width: min(420px, 100%);
-  background: var(--panel); border-left: 1px solid var(--panel-border);
-  display: none; flex-direction: column; min-height: 0; z-index: 80;
-  box-shadow: -10px 0 26px rgba(0,0,0,0.45);
-}
-#log-panel.open { display: flex; }
-.log-header {
-  flex-shrink: 0; padding: 11px 13px; border-bottom: 1px solid var(--panel-border);
-  display: flex; align-items: center; gap: 8px;
-}
-.log-header span {
-  font-size: 12px;
-  color: var(--amber); flex: 1;
-}
-#log-list { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 12px; font-size: 12px; line-height: 1.55; }
-.log-entry { padding: 5px 0; border-bottom: 1px solid var(--line-soft); }
-.log-entry .ts { color: var(--muted); margin-right: 7px; }
-.log-entry .lvl { margin-right: 5px; }
-.log-entry.info .lvl { color: var(--blue); }
-.log-entry.warn .lvl { color: var(--warn); }
-.log-entry.error .lvl { color: var(--red); }
-.log-entry .msg { color: var(--text); word-break: break-word; }
-.log-entry .meta { color: var(--muted); display: block; margin-top: 2px; word-break: break-word; }
 
 @media (max-width: 620px) {
   .tab { max-width: 150px; }
@@ -1873,8 +1846,6 @@ html, body { overflow-x: clip; }
 .fp-block + .fp-block { padding-left: 24px; border-left: 1px solid var(--panel-border); border-radius: 0; }
 .fp-port { width: 36px; height: 32px; }
 .fp-port[aria-pressed="true"] { outline: 2px solid var(--text); outline-offset: 2px; }
-.fp-notes { margin-left: auto; display: flex; flex-direction: column; gap: 8px; font-size: 12px; color: var(--muted); }
-.fp-notes .mono { color: var(--text-2); font-family: var(--mono); }
 .fp-count { color: var(--muted); }
 .panel-head .fp-legend { display: inline-flex; flex-wrap: wrap; gap: 8px 16px; margin: 0; }
 .fp-hint { margin-top: 12px; }
@@ -1904,7 +1875,6 @@ html, body { overflow-x: clip; }
   .panel-head { padding: 14px 16px; }
   .panel-body { padding: 14px 16px; }
   .rail-sub { display: none; }
-  .fp-notes { margin-left: 0; }
   .panel-head .panel-act { opacity: 1; }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -2367,6 +2337,7 @@ button.reading:hover { background: var(--sheet-2); }
 .pd-foot { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--rule); display: flex; gap: 8px; }
 .arrange-row { display: flex; align-items: center; gap: 6px; padding: 6px 0; border-bottom: 1px solid var(--rule); }
 .arrange-row .check-label { flex: 1; display: flex; align-items: center; gap: 8px; }
+.arrange-row .arrange-name { flex: 1; }
 .act-row { display: flex; gap: 12px 20px; align-items: center; flex-wrap: wrap; padding: 10px 0; border-bottom: 1px solid var(--rule); }
 .act-row:last-child { border-bottom: 0; }
 .act-row .act-text { flex: 1 1 320px; } .act-row .d { color: var(--ink-2); font-size: 13px; }
@@ -2402,8 +2373,7 @@ button.reading:hover { background: var(--sheet-2); }
 .graph-stats span { background: var(--sheet-2); border-radius: var(--r-s); }
 .graph-grid { stroke: var(--rule); } .graph-axis { stroke: var(--rule-2); } .graph-tick { fill: var(--ink-3); }
 .graph-readout { background: var(--ink); color: var(--sheet); border: 0; }
-#mib-panel, #topo-panel, #log-panel { background: var(--chassis); }
-#log-panel { background: var(--sheet); border-left: 1px solid var(--rule); box-shadow: var(--shadow); }
+#mib-panel, #topo-panel { background: var(--chassis); }
 
 /* Find */
 .palette { position: fixed; inset: 0; background: var(--scrim); display: none; align-items: flex-start; justify-content: center; padding: 12vh 16px 16px; z-index: 90; }
@@ -2454,9 +2424,6 @@ button.reading:hover { background: var(--sheet-2); }
   .sbar { flex-wrap: wrap; }
   .check { grid-template-columns: 16px minmax(0, 1fr); } .check .r { grid-column: 2; text-align: left; }
 }
-
-/* Front panel: the "faces" notes wrap instead of running off the card. */
-.fp-notes { min-width: 0; flex: 0 1 260px; overflow-wrap: anywhere; }
 
 /* Sub-headings and setting rows line up with the card's own padding. */
 .sub-head { padding-left: 0; padding-right: 0; }

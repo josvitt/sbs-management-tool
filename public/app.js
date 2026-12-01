@@ -17,27 +17,12 @@
   // =================================================================
   // Logging
   // =================================================================
-  const logListEl = document.getElementById('log-list');
-  const logPanelEl = document.getElementById('log-panel');
-  const logToggleEl = document.getElementById('log-toggle');
-
+  // The page has no log view: each line goes to the browser console and to
+  // the server's app.log (POST /api/log, logger.js), which keeps it on disk.
   function appLog(level, message, meta) {
     const ts = new Date().toISOString();
     const fn = level === 'error' ? console.error : (level === 'warn' ? console.warn : console.log);
     fn('[' + ts + ']', message, meta || '');
-
-    const entry = document.createElement('div');
-    entry.className = 'log-entry ' + level;
-    const metaStr = meta ? (typeof meta === 'string' ? meta : safeStringify(meta)) : '';
-    entry.innerHTML =
-      '<span class="ts">' + ts.split('T')[1].replace('Z', '') + '</span>' +
-      '<span class="lvl">' + level.toUpperCase() + '</span>' +
-      '<span class="msg"></span>' + (metaStr ? '<span class="meta"></span>' : '');
-    entry.querySelector('.msg').textContent = message;
-    if (metaStr) entry.querySelector('.meta').textContent = metaStr;
-    logListEl.appendChild(entry);
-    logListEl.scrollTop = logListEl.scrollHeight;
-    if (level === 'error') logToggleEl.classList.add('has-errors');
 
     try {
       fetch('/api/log', {
@@ -46,7 +31,6 @@
       }).catch(() => {});
     } catch (e) { /* ignore */ }
   }
-  function safeStringify(o) { try { return JSON.stringify(o); } catch (e) { return String(o); } }
   function sanitizeMeta(meta) {
     if (!meta || typeof meta !== 'object') return meta;
     const c = {};
@@ -58,12 +42,6 @@
     { source: e.filename, line: e.lineno, col: e.colno, stack: e.error && e.error.stack }));
   window.addEventListener('unhandledrejection', (e) => appLog('error', 'Unhandled promise rejection',
     { reason: e.reason && e.reason.message ? e.reason.message : String(e.reason) }));
-
-  logToggleEl.addEventListener('click', () => logPanelEl.classList.toggle('open'));
-  document.getElementById('log-close').addEventListener('click', () => logPanelEl.classList.remove('open'));
-  document.getElementById('log-clear').addEventListener('click', () => {
-    logListEl.innerHTML = ''; logToggleEl.classList.remove('has-errors');
-  });
 
   const librariesLoaded = () =>
     typeof window.Terminal === 'function' && typeof window.FitAddon === 'object';
@@ -2718,9 +2696,10 @@
     const req = nudge
       ? fetch('/api/collect/now', { method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ target: s.target }) })
-          .then((r) => r.json().then((b) => ({ at: b && b.at, data: b && b.data, error: b && b.error })))
+          .then((r) => r.json().then((b) => ({ at: b && b.at, data: b && b.data, error: b && b.error, checks: b && b.checks })))
       : fetch('/api/collector/snapshot?host=' + encodeURIComponent(s.host) +
-          (s.health && s.health.collectedAt ? '&have=' + encodeURIComponent(s.health.collectedAt) : ''))
+          (s.health && s.health.collectedAt ? '&have=' + encodeURIComponent(s.health.collectedAt) : '') +
+          (s._checksAt ? '&checks=' + encodeURIComponent(s._checksAt) : ''))
           .then((r) => (r.status === 404 ? { none: true } : r.json()));
     return req.then((res) => {
       if (nudge && s.refreshBtn) { showSpinner(s, false); s.refreshBtn.disabled = false; }
@@ -2737,6 +2716,7 @@
         s.reachable = true;
         if (wasDown) paintReachability(s);
         s.snapshotAt = res.at || Date.now();
+        if (res.checks) applyChecks(s, res.checks);
         loadHistory(s, s.graphRange);
         return;
       }
@@ -2748,6 +2728,7 @@
       }
       if (res.data) {
         s.reachable = true;
+        s._checksAt = res.checks ? res.checks.at : null;
         applyFullHealth(s, res.data);
         s.snapshotAt = res.at || Date.now();
         loadHistory(s, s.graphRange);
@@ -2756,6 +2737,27 @@
       if (nudge && s.refreshBtn) { showSpinner(s, false); s.refreshBtn.disabled = false; }
       appLog('error', 'View sync failed', { host: s.host, message: e.message });
     });
+  }
+
+  // The server judged the checks set to run every 30 seconds again since the
+  // full read this page shows (collector fastChecks): take the findings, and
+  // the scalars and tables those checks read, and repaint what shows them.
+  function applyChecks(s, c) {
+    s._checksAt = c.at;
+    if (!s.health) return;
+    const changed = ['alerts'];
+    if (Array.isArray(c.alerts)) s.health.alerts = c.alerts;
+    if (c.scalars && Object.keys(c.scalars).length) {
+      s.health.scalars = Object.assign({}, s.health.scalars, c.scalars);
+      changed.push('scalars');
+    }
+    for (const [k, rows] of Object.entries(c.tables || {})) {
+      if (!Array.isArray(rows)) continue;
+      s.health[k] = rows;
+      changed.push(k);
+    }
+    applyPartialHealth(s, changed);
+    applyHealthState(s, overallSeverity(s));
   }
 
   function loadHealth(s, quiet) {
@@ -6388,19 +6390,30 @@
      * Which ports look like uplinks. Shutting one of these is how you
      * lose contact with the switch you are administering, so they are
      * called out in the confirmation rather than treated like any
-     * other port: a neighbour that announced itself over CDP or LLDP,
-     * or the port the spanning tree is using to reach the root.
+     * other port: a switch or router that announced itself over CDP or
+     * LLDP, or the port the spanning tree is using to reach the root.
+     *
+     * Only a neighbour whose capabilities say switch or router counts
+     * (health.js lldpKind / cdpKind: `kind`). Phones and access points
+     * bridge too and announce themselves the same way, and every one of
+     * them used to count, so a port with a phone read as facing another
+     * switch. One that does not say what it is does not count. A port with
+     * several such neighbours (behind a switch that does not speak LLDP)
+     * names the first and how many more.
      */
     const uplinks = new Map();
-    for (const r of h.cdp) {
-      const n = dv(r.localPort, r.index);
-      if (n) uplinks.set(String(n), dv(r.cdpCacheDeviceId) || 'a CDP neighbour');
-    }
-    for (const r of h.lldp) {
-      const n = dv(r.localPort, r.index);
-      if (n && !uplinks.has(String(n))) {
-        uplinks.set(String(n), dv(r.lldpRemSysName) || 'an LLDP neighbour');
-      }
+    const found = new Map();   // port name -> neighbour names, CDP first
+    const isSwitch = (r) => /^(switch|router)$/.test(String(dv(r.kind) || ''));
+    const note = (port, name) => {
+      if (!port) return;
+      const list = found.get(String(port)) || [];
+      if (!list.includes(name)) list.push(name);
+      found.set(String(port), list);
+    };
+    for (const r of h.cdp) if (isSwitch(r)) note(dv(r.localPort, r.index), dv(r.cdpCacheDeviceId) || 'a CDP neighbour');
+    for (const r of h.lldp) if (isSwitch(r)) note(dv(r.localPort, r.index), dv(r.lldpRemSysName) || 'an LLDP neighbour');
+    for (const [port, names] of found) {
+      uplinks.set(port, names[0] + (names.length > 1 ? ' and ' + (names.length - 1) + ' more' : ''));
     }
     const rootPort = h.scalars.dot1dStpRootPort && h.scalars.dot1dStpRootPort.display;
     if (rootPort && !/none/i.test(String(rootPort))) {
@@ -14101,8 +14114,8 @@
 
   // =================================================================
   // 25-updates.js: The Updates window: the installed version, the newest
-  // GitHub release and its notes, Install and Go back, and an optional
-  // GitHub token (the repository is public, so none is needed).
+  // GitHub release and its notes, Install and Go back. The repository is
+  // public, so the app checks and downloads without a token.
   // =================================================================
   // The server does the work (updater.js, update-boot.js). This window only
   // shows its status and asks it to act; nothing installs without a click.
@@ -14229,47 +14242,6 @@
       const row = el('div', 'row-split update-actions'); row.appendChild(backBtn);
       updateBodyEl.appendChild(row);
     }
-
-    // ---- GitHub access ----
-    // The repository is public, so updates need no token. One only lifts
-    // GitHub's hourly limit, for many PCs behind one shared address.
-    updateBodyEl.appendChild(el('div', 'section-title', 'GitHub access (optional)'));
-    const tokenNote = st.token.source === 'environment'
-      ? 'Using the token in SBS_UPDATE_TOKEN.'
-      : (st.token.set ? 'A token is saved (encrypted with the vault key). Paste a new one to replace it.' : 'No token needed: updates come from the public repository ' + st.repo + '.');
-    updateBodyEl.appendChild(el('div', 'update-line', tokenNote));
-    if (st.token.refused) {
-      updateBodyEl.appendChild(el('div', 'update-msg', 'GitHub refused this token (it may have expired), so the app checked without it. ' +
-        (st.token.source === 'saved' ? 'You can remove it.' : 'You can remove SBS_UPDATE_TOKEN.')));
-    }
-    const tokenInput = el('input'); tokenInput.type = 'password'; tokenInput.autocomplete = 'off'; tokenInput.spellcheck = false;
-    tokenInput.placeholder = 'github_pat_…';
-    const tokenField = field('Token (optional)', tokenInput, 'field');
-    updateBodyEl.appendChild(tokenField);
-    updateBodyEl.appendChild(el('div', 'card-sub',
-      'Only needed if checks say GitHub\'s hourly limit is used up, for example when many PCs share one internet address. ' +
-      'Make one on GitHub: Settings → Developer settings → Fine-grained tokens → Generate, with Public repositories (read-only) access and no permissions. It is sent only to api.github.com.'));
-    const tokRow = el('div', 'row-split update-actions');
-    const saveTok = el('button', 'btn', 'Save token'); saveTok.type = 'button';
-    saveTok.addEventListener('click', () => runButtonAction(saveTok, {
-      failLabel: 'Save token',
-      run: () => tokenInput.value.trim()
-        ? apiPost('/api/update/token', { token: tokenInput.value })
-        : { ok: false, body: { error: 'paste a token first' } },
-      // Check straight away, so a wrong token shows up now, not tomorrow.
-      settle: () => apiPost('/api/update/check').then((res) => renderUpdates(res.body))
-    }));
-    tokRow.appendChild(saveTok);
-    if (st.token.source === 'saved') {
-      const delTok = el('button', 'btn btn-danger', 'Remove token'); delTok.type = 'button';
-      withConfirm(delTok, (e) => runButtonAction(e.currentTarget, {
-        failLabel: 'Remove token',
-        run: () => apiPost('/api/update/token', { token: '' }),
-        settle: (res) => renderUpdates(res.body)
-      }), { danger: true });
-      tokRow.appendChild(delTok);
-    }
-    updateBodyEl.appendChild(tokRow);
 
     // ---- setting ----
     const auto = el('label', 'check-label update-auto');
@@ -16287,17 +16259,6 @@
       }
       face.appendChild(block);
     }
-    // What the ports that face other switches face, beside the face.
-    const notes = el('div', 'fp-notes');
-    for (const r of ports) {
-      const up = D.uplinks.get(nameOf(r)) || D.uplinks.get(String(r.index));
-      if (!up || notes.children.length >= 3) continue;
-      const line = el('span');
-      line.appendChild(el('span', 'mono', faceLabel(nameOf(r))));
-      line.appendChild(document.createTextNode(' faces ' + up));
-      notes.appendChild(line);
-    }
-    if (notes.children.length) face.appendChild(notes);
     body.appendChild(face);
 
     if (picked.r) body.appendChild(frontPick(s, D, picked, body));
@@ -17474,17 +17435,22 @@
     const unsaved = !!h && switchSaysUnsaved(s);
     const up = uptimeTicks(s);
     const out = [];
+    // A number taken out of both presets is not read (checks.js).
+    const off = (id) => checkPlace(id) === 'off';
     out.push({ key: 'reach', label: 'Answering', value: s.reachable === false ? 'No' : (s.probeMs != null ? String(s.probeMs) : 'Yes'),
       unit: s.reachable !== false && s.probeMs != null ? 'ms' : '', line: s.reachable === false ? 'Not answering SNMP' : 'Responds to SNMP',
       level: s.reachable === false ? 'crit' : '' });
-    if (t.cpu) out.push({ key: 'cpu', label: 'CPU', value: String(latestOf(s.history, 'cpu') ?? t.cpu.pct), unit: '%', line: t.cpu.note,
+    if (off('cpu')) out.push({ key: 'cpu', label: 'CPU', value: '—', line: 'Not checked' });
+    else if (t.cpu) out.push({ key: 'cpu', label: 'CPU', value: String(latestOf(s.history, 'cpu') ?? t.cpu.pct), unit: '%', line: t.cpu.note,
       level: t.cpu.level === 'good' ? '' : t.cpu.level, graph: 'cpu', spark: last('cpu') });
     else out.push({ key: 'cpu', label: 'CPU', value: '—', line: 'Not reported' });
-    if (t.poe) out.push({ key: 'poe', label: 'PoE power', value: String(Math.round(t.poe.used)), unit: 'W',
+    if (off('poe')) out.push({ key: 'poe', label: 'PoE power', value: '—', line: 'Not checked' });
+    else if (t.poe) out.push({ key: 'poe', label: 'PoE power', value: String(Math.round(t.poe.used)), unit: 'W',
       line: 'of ' + t.poe.budget + ' W' + (t.poe.faults.length ? ', fault on port ' + t.poe.faults.join(', ') : ''),
       level: t.poe.level === 'good' ? '' : t.poe.level, graph: 'poeW', spark: last('poeW') });
     else out.push({ key: 'poe', label: 'PoE power', value: 'None', line: 'This switch gives no power' });
-    if (t.pps) out.push({ key: 'pps', label: 'CPU input rate', value: groupNum(t.pps.now), unit: 'pps', line: t.pps.note,
+    if (off('pps')) out.push({ key: 'pps', label: 'CPU input rate', value: '—', line: 'Not checked' });
+    else if (t.pps) out.push({ key: 'pps', label: 'CPU input rate', value: groupNum(t.pps.now), unit: 'pps', line: t.pps.note,
       level: t.pps.level === 'good' ? '' : t.pps.level, graph: 'cpuPps', spark: last('cpuPps') });
     else out.push({ key: 'pps', label: 'CPU input rate', value: '—', line: 'Not reported' });
     out.push({ key: 'saved', label: 'Configuration', value: h ? (unsaved ? 'Unsaved' : 'Saved') : '—',
@@ -17532,23 +17498,61 @@
 
   // ---------- Health: every check, with its rule and its reading ----------
 
-  /** The checks the full read makes: which findings (buildAlerts) each one owns. */
-  const FULL_CHECKS = [
-    { label: 'Status light', rule: 'Front-panel LED not amber', match: (a) => a.area === 'System' && /LED/i.test(a.message) },
-    { label: 'PoE port faults', rule: 'No powered device cut off', match: (a) => a.area === 'PoE' && /^Port /.test(a.message) },
-    { label: 'PoE budget', rule: 'Each power source under 90%', match: (a) => a.area === 'PoE' && /^PSE /.test(a.message) },
-    { label: 'CPU, 5 minutes', rule: 'Under 80%', match: (a) => a.area === 'CPU' },
-    { label: 'Temperature', rule: 'Every sensor under its limit', match: (a) => a.area === 'Temperature' },
-    { label: 'Power supplies', rule: 'Each one normal', match: (a) => a.area === 'Power' },
-    { label: 'Fans', rule: 'Each one normal', match: (a) => a.area === 'Cooling' },
-    { label: 'Flash free', rule: 'More than 10% left', match: (a) => a.area === 'Flash' },
-    { label: 'Spanning tree', rule: 'No churn, nothing stuck or inconsistent', match: (a) => a.area === 'Spanning tree' },
-    { label: '802.1X lockouts', rule: 'No client locked out', match: (a) => /^802\.1x$/i.test(a.area) },
-    { label: 'Port errors', rule: 'Error counters not growing', match: (a) => a.area === 'Interfaces' }
-  ];
+  /**
+   * The checks and the preset each runs in: every 30 seconds ('fast'), with
+   * the full read ('full') or not at all ('off'). The server owns the list
+   * and the choice (checks.js, /api/checks) and its collector runs them that
+   * way; the page reads them once at start and after every change, and tags
+   * nothing itself: a finding arrives with its check (`alert.check`).
+   */
+  // `var`, not `let`: start-up (24-init.js, an earlier file) can paint
+  // Health before this file's top level has run, and a `let` is not readable
+  // until then. They start undefined (not read yet), and carry no
+  // initialiser, so that top level does not undo a read start-up began.
+  var healthChecks;
+  var healthChecksLoading;
+  function loadHealthChecks() {
+    if (healthChecksLoading) return healthChecksLoading;
+    healthChecksLoading = getJson('/api/checks')
+      .then((b) => setHealthChecks(b.checks))
+      .catch((e) => appLog('warn', 'Could not read the Health checks', { message: e.message }))
+      .finally(() => { healthChecksLoading = null; });
+    return healthChecksLoading;
+  }
+  /** Take the server's list and repaint what shows it, on every open switch. */
+  function setHealthChecks(list) {
+    if (!Array.isArray(list)) return;
+    healthChecks = list;
+    for (const s of switches.values()) {
+      for (const p of s.panels || []) {
+        if (p.kind === 'builtin' && p._body && (p.key === 'checks' || p.key === 'metrics')) repaintPanel(s, p.key);
+      }
+    }
+  }
+  // Read at start, so the readings know a number taken out of both presets
+  // even when the Checks card is hidden.
+  loadHealthChecks();
+
+  /** The preset check `id` runs in, or null before the list is read. */
+  function checkPlace(id) {
+    const c = healthChecks && healthChecks.find((x) => x.id === id);
+    return c ? c.place : null;
+  }
+
+  /** The full read's cadence in words: "every 5 minutes". */
+  function fullReadWords(s) {
+    const sec = s.interval || DEFAULT_INTERVAL;
+    const min = Math.round(sec / 60);
+    return 'every ' + (min >= 1 ? nOf(min, 'minute') : sec + ' seconds');
+  }
 
   function paintChecks(s, body, p) {
     clear(body);
+    if (!healthChecks) {
+      body.appendChild(el('div', 'card-sub', 'Reading the checks…'));
+      loadHealthChecks();
+      return;
+    }
     const h = s.health;
     const t = h ? healthTiles(s, h) : {};
     const sm = (h && h.summary) || {};
@@ -17576,51 +17580,116 @@
       return list;
     };
 
-    // The probe's six, every 30 seconds.
-    const quick = cadence('Every 30 seconds', 'One small SNMP read. It also decides whether the switch is answering and whether it restarted.');
+    // What each check reads now: the probe's numbers as the readings show
+    // them, a finding check's worst finding or what it found when it passes.
     const R = {};
     for (const r of pulseReadings(s)) R[r.key] = r;
-    need += row(quick, 'Answering', 'Responds to SNMP', R.reach.value + (R.reach.unit ? ' ' + R.reach.unit : ''), R.reach.level);
-    need += row(quick, 'Restart', 'Up-time keeps counting up', R.uptime.line.replace(/^Up /, ''), R.uptime.level);
-    need += row(quick, 'CPU', t.cpu ? t.cpu.note : '1-minute average', R.cpu.value + (R.cpu.unit || ''), R.cpu.level);
-    need += row(quick, 'PoE power', 'Power drawn by devices', t.poe ? Math.round(t.poe.used) + ' W of ' + t.poe.budget + ' W' : 'No PoE', R.poe.level === 'crit' && t.poe && !t.poe.faults.length ? 'crit' : (R.poe.level === 'warn' ? 'warn' : ''));
-    need += row(quick, 'CPU input rate', 'Packets sent to the CPU', R.pps.value + (R.pps.unit ? ' ' + R.pps.unit : ''), R.pps.level);
-    need += row(quick, 'Configuration saved', 'Running matches startup', R.saved.value, R.saved.level);
-
-    // The full read's checks: each passes unless a finding of its kind is open.
-    const every = Math.round((s.interval || DEFAULT_INTERVAL) / 60);
-    const full = cadence('Every ' + (every >= 1 ? nOf(every, 'minute') : (s.interval || DEFAULT_INTERVAL) + ' seconds'),
-      'The full read. Change how often on the Connection page.');
+    const withUnit = (r) => r.value + (r.unit ? (r.key === 'cpu' ? '' : ' ') + r.unit : '');
     const passing = {
-      'Status light': String(cellValue(h && h.scalars && h.scalars.rlEnvSystemLed) || '').replace(/\(\d+\)/, '') || 'Not amber',
-      'PoE port faults': t.poe ? 'None' : 'No PoE',
-      'PoE budget': sm.poeBudgetW ? Math.round(((sm.poeUsedW || 0) / sm.poeBudgetW) * 100) + '%' : 'No PoE',
-      'CPU, 5 minutes': h && h.scalars && h.scalars.rlCpuUtilDuringLast5Minutes ? cellValue(h.scalars.rlCpuUtilDuringLast5Minutes) + '%' : 'OK',
-      'Temperature': sm.maxTempC != null ? sm.maxTempC + ' °C' : 'Not reported',
-      'Power supplies': h ? nOf((h.psus || []).length, 'supply', 'supplies') + ' normal' : null,
-      'Fans': h ? nOf((h.fans || []).length, 'fan') + ' normal' : null,
-      'Flash free': sm.flashFreePct != null ? Math.round(sm.flashFreePct) + '%' : 'Not reported',
-      'Spanning tree': sm.stpPorts ? 'Stable' : 'Not running',
-      '802.1X lockouts': 'None',
-      'Port errors': 'None growing'
+      led: String(cellValue(h && h.scalars && h.scalars.rlEnvSystemLed) || '').replace(/\(\d+\)/, '') || 'Not amber',
+      poeFaults: t.poe ? 'None' : 'No PoE',
+      poeBudget: sm.poeBudgetW ? Math.round(((sm.poeUsedW || 0) / sm.poeBudgetW) * 100) + '%' : 'No PoE',
+      cpu5: h && h.scalars && h.scalars.rlCpuUtilDuringLast5Minutes ? cellValue(h.scalars.rlCpuUtilDuringLast5Minutes) + '%' : 'OK',
+      temp: sm.maxTempC != null ? sm.maxTempC + ' °C' : 'Not reported',
+      psu: h ? nOf((h.psus || []).length, 'supply', 'supplies') + ' normal' : null,
+      fans: h ? nOf((h.fans || []).length, 'fan') + ' normal' : null,
+      flash: sm.flashFreePct != null ? Math.round(sm.flashFreePct) + '%' : 'Not reported',
+      stp: sm.stpPorts ? 'Stable' : 'Not running',
+      dot1x: 'None',
+      portErrors: 'None growing'
     };
-    const used = new Set();
-    for (const c of FULL_CHECKS) {
-      const mine = alerts.filter((a) => c.match(a));
-      mine.forEach((a) => used.add(a));
-      const worst = mine.find((a) => a.severity === 'critical') || mine[0];
-      need += row(full, c.label, c.rule, worst ? worst.message.replace(/\.$/, '') : passing[c.label], worst ? lvl(worst.severity) : '');
+    const reading = (c) => {
+      switch (c.id) {
+        case 'reach': return [withUnit(R.reach), R.reach.level];
+        case 'restart': return [R.uptime.line.replace(/^Up /, ''), R.uptime.level];
+        case 'cpu': return [withUnit(R.cpu), R.cpu.level];
+        case 'poe': return [t.poe ? Math.round(t.poe.used) + ' W of ' + t.poe.budget + ' W' : 'No PoE',
+          R.poe.level === 'crit' && t.poe && !t.poe.faults.length ? 'crit' : (R.poe.level === 'warn' ? 'warn' : '')];
+        case 'pps': return [withUnit(R.pps), R.pps.level];
+        case 'saved': return [R.saved.value, R.saved.level];
+        case 'clock': return t.clock ? [t.clock.word + (t.clock.note ? ', ' + t.clock.note : ''), t.clock.level === 'good' ? '' : t.clock.level] : ['Not reported', ''];
+        default: {
+          const mine = alerts.filter((a) => a.check === c.id);
+          const worst = mine.find((a) => a.severity === 'critical') || mine[0];
+          return worst ? [worst.message.replace(/\.$/, ''), lvl(worst.severity)] : [passing[c.id], ''];
+        }
+      }
+    };
+    const rule = (c) => (c.id === 'cpu' && t.cpu ? t.cpu.note : c.rule);
+
+    const quick = cadence('Every 30 seconds', 'One small SNMP read. It also decides whether the switch is answering and whether it restarted.');
+    for (const c of healthChecks.filter((x) => x.place === 'fast')) {
+      const [v, l] = reading(c);
+      need += row(quick, c.label, rule(c), v, l);
     }
-    if (t.clock) need += row(full, 'Clock', 'Time synchronized', t.clock.word + (t.clock.note ? ', ' + t.clock.note : ''), t.clock.level === 'good' ? '' : t.clock.level);
-    // Anything the switch flagged that no check above owns still shows.
+    const full = cadence(sentenceCase(fullReadWords(s)), 'The full read. Change how often on the Connection page.');
+    for (const c of healthChecks.filter((x) => x.place === 'full')) {
+      const [v, l] = reading(c);
+      need += row(full, c.label, rule(c), v, l);
+    }
+    // Anything the switch flagged that no check owns still shows.
     for (const a of alerts) {
-      if (used.has(a) || String(a.area).toLowerCase() === 'config') continue;
+      if (a.check || String(a.area).toLowerCase() === 'config') continue;
       need += row(full, a.area, 'Reported by the full read', a.message.replace(/\.$/, ''), lvl(a.severity));
     }
+    const off = healthChecks.filter((x) => x.place === 'off');
+    if (off.length) body.appendChild(el('div', 'card-sub', 'Not checked: ' + off.map((c) => c.label).join(', ') + '.'));
     if (p) {
-      const meta = need ? nOf(need, 'needs a look', 'need a look').replace(/^(\d+) needs? a look$/, (m0) => m0) : 'All passing';
-      setHeadActions(p, [el('span', 'head-meta' + (need ? ' warn' : ''), meta)]);
+      const meta = need ? nOf(need, 'needs a look', 'need a look') : 'All passing';
+      setHeadActions(p, [el('span', 'head-meta' + (need ? ' warn' : ''), meta), headBtn('Edit checks', () => openEditChecks(s))]);
     }
+  }
+
+  /**
+   * Add and remove the checks in each preset. A change is saved on the
+   * server at once (POST /api/checks) and applies to every switch from its
+   * next 30-second tick.
+   */
+  function openEditChecks(s) {
+    openTabbedPopout(s, 'Edit checks', [{ label: 'Checks', fill: (pane) => {
+      pane.appendChild(el('p', 'lead', 'Choose which checks run every 30 seconds and which with the full read. ' +
+        'A check you remove from both is not read and raises nothing. This applies to every switch.'));
+      const list = el('div', 'arrange');
+      pane.appendChild(list);
+      const save = (btn, payload, failLabel) => runButtonAction(btn, {
+        failLabel,
+        run: () => apiPost('/api/checks', payload),
+        settle: (res) => { setHealthChecks(res.body.checks); paint(); }
+      });
+      const move = (c, place, label) => {
+        const b = actBtn(label, () => save(b, { places: { [c.id]: place } }, label + ': ' + c.label));
+        return b;
+      };
+      const where = { fast: 'Every 30 seconds', full: 'With the full read, ' + fullReadWords(s), off: 'Not checked' };
+      const paint = () => {
+        clear(list);
+        for (const place of ['fast', 'full', 'off']) {
+          const mine = (healthChecks || []).filter((c) => c.place === place);
+          if (place === 'off' && !mine.length) continue;
+          list.appendChild(subHead(where[place], nOf(mine.length, 'check')).node);
+          for (const c of mine) {
+            const r = el('div', 'arrange-row');
+            r.appendChild(el('div', 'arrange-name', c.label));
+            const acts = [];
+            if (c.fixed) acts.push(el('span', 'pill idle', 'Always'));
+            if (!c.fixed && place !== 'fast') acts.push(move(c, 'fast', place === 'off' ? 'Add to 30 seconds' : 'Move to 30 seconds'));
+            if (!c.fixed && place !== 'full') acts.push(move(c, 'full', place === 'off' ? 'Add to full read' : 'Move to full read'));
+            if (!c.fixed && !c.required && place !== 'off') acts.push(move(c, 'off', 'Remove'));
+            r.appendChild(actGroup(acts));
+            list.appendChild(r);
+          }
+        }
+      };
+      paint();
+      if (!healthChecks) loadHealthChecks().then(paint);
+      const reset = el('button', 'btn danger', 'Put back the usual checks');
+      reset.type = 'button';
+      withConfirm(reset, (e) => save(e.currentTarget, { reset: true }, 'Put back the usual checks'),
+        { danger: true, confirmText: 'Tap again: every check goes back to its usual preset' });
+      const foot = el('div', 'pd-foot');
+      foot.appendChild(reset);
+      pane.appendChild(foot);
+    } }], []);
   }
 
   // ---------- Health: Arrange this page ----------

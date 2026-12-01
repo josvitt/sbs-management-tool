@@ -232,7 +232,8 @@ note it here), never as inline styles on a one-off node.
 
 - **Switch strip** (`header.fleet`, 03-tabs.js): "All switches" (the map), a chip
   per switch with its state, "+ Add switch", Find (Ctrl K), MIB Explorer,
-  Updates, App log and the theme button.
+  Updates and the theme button. There is no log view in the page: `appLog`
+  writes to the browser console and to the server's `app.log`.
 - **Section list** (`nav.rail`, `paintRail` in 36-pages.js): `NAV` lists the
   sections and their pages. A section with pages opens to show them while one is
   open. Health shows its warning count and Configuration "Unsaved". A new module
@@ -299,6 +300,11 @@ note it here), never as inline styles on a one-off node.
   the button. The graph explorer (`openGraph`) is a centred popout too.
 - **Readings** (`.pulse` / `.reading`, Health): the six 30-second readings, each
   a value with a small graph that opens the graph explorer.
+- **Checks** (`.cadence` + `.checks` / `.check`, Health): every check in the
+  preset it runs in, from the server's list (`healthChecks`, `/api/checks`,
+  SERVER-STANDARD §3e). Edit checks (`openEditChecks`) moves a check between
+  the presets or out of both, one tap each, and puts them back with a two-tap
+  reset, like Arrange this page.
 - **Front panel port** (`.fp-port` + `up|poe|shut|fault|uplink`): one port as on
   the switch. Used by the Front panel, Every port and the picker.
 - **Change flash**: `flashValue(node)` adds `.value-changed` so that a value that
@@ -779,6 +785,8 @@ on the periodic timer is a cost decision, not just a correctness one.
 | Read-only GET of an app API (throws on error) | `getJson(url)` |
 | App-level window (not per switch) | a `.dialog-card` in its own overlay, like `#panel-dialog` and `#update-dialog` (25-updates.js) |
 | Flash a changed value | `flashValue(node)` / `flashValues(nodes)` |
+| The Health checks and their presets / the preset one check runs in | `loadHealthChecks()`, `setHealthChecks(list)` / `checkPlace(id)` (36-pages.js) |
+| The 30-second judgement the snapshot carries between full reads | `applyChecks(s, checks)` (04-health.js) |
 | Mark running-config dirty | `markConfigDirty(s)` |
 | Section title + optional add-control | the module's `section()` (per §B2) |
 | Add-control button | `addControl(label, onClick)` |
@@ -789,7 +797,7 @@ on the periodic timer is a cost decision, not just a correctness one.
 | Which clicks take two taps | Every delete; a write that replaces something in place (overwrite startup, change an existing address, rebuild a channel's members, configure the switch's logging); a port setting that can drop the link (speed/duplex, switchport mode, 802.1X port control); a key sent without SNMPv3 privacy. Add, create, rename and other saves take one tap. A two-tap button arms in place (`withConfirm`); never a separate Yes/Cancel row |
 | IPv4 address of an L3 interface (VLAN SVI or routed port) | `buildSviEditor(s, iface, ifIndex, pane, done)` in `15-ipv4-addressing.js`, `iface` = `vlanIface(vlan)` or `l3Iface(s, ifIndex)`; one editor, one management lock. Every interface address is set in the IP addressing panel only (`openIpv4Editor`, `openIpv4AddForm`), never in a VLAN or port popout |
 | Remove one interface's address / DHCP client (reports failure) | `removeIfAddress(s, ifIndex, cur, dhcpOn)`; `teardownSvi(s, ifIndex)` is the best-effort teardown before a VLAN delete or a switch back to switchport |
-| The switch's ports from a collection (port list, PoE, VLANs, mode, L2/L3, 802.1X, uplinks) / one port's popout detail | `derivePorts(s, h)` / `portDetail(D, r, poe)` (11-panel-bodies.js). Interfaces and the Front panel both use them |
+| The switch's ports from a collection (port list, PoE, VLANs, mode, L2/L3, 802.1X, uplinks) / one port's popout detail | `derivePorts(s, h)` / `portDetail(D, r, poe)` (11-panel-bodies.js). Interfaces and the Front panel both use them. A port faces another switch (`D.uplinks`) only for a CDP/LLDP neighbour whose `kind` is switch or router (health.js `lldpKind`/`cdpKind`, from its capabilities), or the spanning-tree root port |
 | A collected cell's text (`display`, else `value`) | `cellValue(c, fallback)` |
 | The switch page's frame: header, unsaved bar, not-answering bar | `paintShell(s)` (33-shell.js), called from `applyHealthState` and `paintReachability` |
 | The state in words ("OK", "1 fault", "Not answering") | `stateWords(s)` |

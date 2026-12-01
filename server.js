@@ -45,7 +45,8 @@ const configHistory = require('./config-history');
 const collector = require('./collector');
 const guard = require('./request-guard');
 const { buildSnmpSession, onSwitchWrite } = require('./snmp-core');
-const { SETTINGS_TABLES } = require('./health');
+const { SETTINGS_TABLES, buildAlerts } = require('./health');
+const checks = require('./checks');
 const { collectModulesFor, scalarsFromModules } = require('./module-collection');
 const { probeSwitch, collectHealthFor, readPortRows } = require('./collection');
 
@@ -80,6 +81,7 @@ require('./routes/state')(app);
 require('./routes/streams')(app);
 require('./routes/ports')(app);
 require('./routes/layouts')(app);
+require('./routes/checks')(app);
 require('./routes/health')(app);
 
 const updater = require('./updater').create({ log, restart: () => shutdown('update', updateBoot.RESTART) });
@@ -101,14 +103,17 @@ syslog.start(Number(process.env.SYSLOG_PORT) || undefined).then((r) => {
 
 // A build marker so the running build can be confirmed (the last captures were
 // taken against a stale process/cache). Bumped when polling behaviour changes.
-const BUILD_MARKER = 'sbs-13 (traps re-read the part of the switch they concern, on the server: trap-refresh.js -> collector.refresh, joined by the page via /api/collect/refresh; settings re-read when a switch answers again)';
+const BUILD_MARKER = 'sbs-14 (Health checks run in the preset the user picks: checks.js, /api/checks; the collector judges 30-second checks every tick)';
 
 // The collector runs collection THROUGH collectHealthFor (the one path) for
 // every saved switch, on a wall-clock cadence, whether or not a browser is
 // open. SNMP/vault/TFTP wiring is injected so collector.js stays free of it.
 function startCollector() {
   collector.start({
-    probe: (target) => probeSwitch(target),
+    probe: (target, plan) => probeSwitch(target, plan),
+    // Which Health checks run every 30 seconds and which with the full read
+    // (checks.json), and the judge for the 30-second ones.
+    checks, buildAlerts,
     collect: (target, opts) => collectHealthFor(target, opts),
     // One port's interface row, after a link trap that names the port.
     readPorts: (target, ifIndexes) => readPortRows(target, ifIndexes),

@@ -7,6 +7,7 @@
 const log = require('../logger');
 const { redactTarget } = require('../snmp-core');
 const { collectHealthFor } = require('../collection');
+const checks = require('../checks');
 
 module.exports = function register(app) {
   app.post('/api/health', async (req, res) => {
@@ -17,6 +18,9 @@ module.exports = function register(app) {
     log.info('health', 'Health collection requested', { target: redactTarget(target) });
     try {
       const data = await collectHealthFor(target, { mode, only });
+      // The findings as the Health checks are set, tagged with their check,
+      // the same as the collector's snapshot carries them.
+      if (!data.partial && Array.isArray(data.alerts)) data.alerts = checks.placeFindings(data.alerts, null);
       log.info('health', data.partial ? 'Partial collection complete' : 'Health collection complete', {
         target: redactTarget(target),
         tables: data.partial ? data.keys.join(',') : undefined,

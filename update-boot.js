@@ -24,8 +24,8 @@
  *     MAX_UNCONFIRMED_BOOTS starts it is rolled back automatically.
  *
  * What it never touches: PROTECTED below - the vault (state.enc, .state-key),
- * logs, metric and config history, layouts, known SSH host keys, the Windows
- * service wrapper (daemon/) and updates/ itself. Only names that a release
+ * logs, metric and config history, layouts, the Health checks' presets, known
+ * SSH host keys, the Windows service wrapper (daemon/) and updates/ itself. Only names that a release
  * ships (plus node_modules) are ever moved.
  *
  * Only fs/path here, and nothing that could fail to load: a broken release
@@ -41,7 +41,7 @@ const MAX_UNCONFIRMED_BOOTS = 3;
 // Machine-local data and things outside the app's own files. Matched against
 // top-level names in the install folder and in a release alike.
 const PROTECTED = new Set([
-  'state.enc', '.state-key', 'logs', 'history.json', 'layouts.json',
+  'state.enc', '.state-key', 'logs', 'history.json', 'layouts.json', 'checks.json',
   'known-hosts.json', 'config-history', 'updates', 'daemon', '.npm', '.git'
 ]);
 function isProtected(name) {

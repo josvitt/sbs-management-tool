@@ -91,7 +91,11 @@ function freshState() {
     lastData: null,            // last full-collection data, kept for the snapshot between full polls
     settingsGen: 1,            // bumped by anything that may have changed the switch's settings
     settingsReadGen: 0,        // the settingsGen the settings tables were last read at
-    lastSettingsAt: 0          // when the settings tables were last read
+    lastSettingsAt: 0,         // when the settings tables were last read
+    fullAlerts: [],            // the findings of the last full read, as it made them
+    errBase: null,             // { at, map }: error counters at the last read of interfaces (30-second port errors)
+    checks: null,              // { at, sig, alerts, scalars, tables }: the latest 30-second judgement, for the page
+    checksSig: ''              // what the page was last told
   };
 }
 
@@ -235,8 +239,10 @@ async function pollOnce(entry, opts) {
   if (pendingConfigHosts.has(host)) { st.configTripPending = true; pendingConfigHosts.delete(host); }
 
   // --- cheap probe (every tick) ---
+  // Which Health checks run this tick, and so what the probe reads (checks.js).
+  const plan = deps.checks ? deps.checks.plan() : null;
   let p;
-  try { p = await deps.probe(target); } catch (e) { p = { reachable: false, error: e.message }; }
+  try { p = await deps.probe(target, plan); } catch (e) { p = { reachable: false, error: e.message }; }
 
   if (!p || !p.reachable) {
     if (st.reachable !== false) {
@@ -273,13 +279,10 @@ async function pollOnce(entry, opts) {
   }
   if (upNow != null) st.sysUpTime = upNow;
 
-  // config saved/unsaved flag flip (either direction) trips the config gate
-  const configEqual = (p.configSaved === true || p.configSaved === false) ? p.configSaved : null;
-  if (st.lastConfigEqual !== null && configEqual !== null && configEqual !== st.lastConfigEqual) {
-    st.configTripPending = true;
-    st.settingsGen++;
-  }
-  if (configEqual !== null) st.lastConfigEqual = configEqual;
+  // config saved/unsaved flag flip (either direction) trips the config gate.
+  // With "Configuration saved" in the full-read preset the probe does not
+  // read the flag, and the full read's copy of it is used instead (below).
+  noteConfigFlag(st, p.configSaved);
 
   // the fast metric point (cpu/poe/pps), built from the probe every tick
   const sample = { t: Date.now() };
@@ -306,6 +309,21 @@ async function pollOnce(entry, opts) {
       st.lastData = data;
       st.lastFullAt = now;
       if (!reuse) { st.settingsReadGen = gen; st.lastSettingsAt = now; }
+      st.fullAlerts = Array.isArray(data.alerts) ? data.alerts : [];
+      noteErrorBase(st, data.interfaces);
+      // A number whose check is in the full-read preset comes from here.
+      if (plan) {
+        const sc = data.scalars || {};
+        const n = (c) => (c && Number.isFinite(Number(c.value)) ? Number(c.value) : null);
+        if (plan.full.has('cpu') && n(sc.rlCpuUtilDuringLast5Minutes) != null) sample.cpu = n(sc.rlCpuUtilDuringLast5Minutes);
+        if (plan.full.has('pps') && n(sc.rlSctCpuRate) != null) sample.cpuPps = n(sc.rlSctCpuRate);
+        if (plan.full.has('poe') && data.summary && Number.isFinite(data.summary.poeUsedW)) sample.poeW = data.summary.poeUsedW;
+        if (plan.full.has('saved') && sc.rlRunningCDBequalToStartupCDB) noteConfigFlag(st, n(sc.rlRunningCDBequalToStartupCDB) === 1);
+      }
+      data.alerts = placeAlerts(st, plan, null);
+      // The page takes this whole collection; the 30-second judgement starts again from it.
+      st.checks = { at: new Date().toISOString(), alerts: data.alerts, scalars: {}, tables: {} };
+      st.checksSig = '';
       snapshots.set(key, { at: Date.now(), host, target, data, probe: p });
       diffAlerts(host, st, data);
       // add the slow-moving environment readings to this tick's point
@@ -319,12 +337,96 @@ async function pollOnce(entry, opts) {
       snapshots.set(key, { at: Date.now(), host, target, probe: p, data: st.lastData || undefined });
     }
   } else {
-    // fast tick only: refresh the snapshot's freshness, keep last full data
+    // fast tick: the 30-second checks, then refresh the snapshot's freshness
+    if (plan && st.lastData) {
+      try { await fastChecks(host, target, st, plan, p, now); }
+      catch (e) { deps.log && deps.log.warn('collector', '30-second checks failed', { host, message: e.message }); }
+    }
     snapshots.set(key, { at: Date.now(), host, target, data: st.lastData || undefined, probe: p });
   }
+  const snap = snapshots.get(key);
+  if (snap && st.checks) snap.checks = st.checks;
 
   if (Object.keys(sample).length > 1) deps.history.append(host, [sample]);
   return snapshots.get(key);
+}
+
+// The saved/unsaved flag, from the probe or the full read: a flip in either
+// direction trips the config gate and marks the settings as possibly changed.
+function noteConfigFlag(st, saved) {
+  const configEqual = (saved === true || saved === false) ? saved : null;
+  if (st.lastConfigEqual !== null && configEqual !== null && configEqual !== st.lastConfigEqual) {
+    st.configTripPending = true;
+    st.settingsGen++;
+  }
+  if (configEqual !== null) st.lastConfigEqual = configEqual;
+}
+
+// Error counters per interface at this read, the baseline the next 30-second
+// port-errors check turns into a rate (buildAlerts' previousErrors).
+function noteErrorBase(st, interfaces) {
+  if (!Array.isArray(interfaces)) return;
+  const map = new Map();
+  for (const r of interfaces) {
+    const n = (c) => (r[c] ? Number(r[c].value) || 0 : 0);
+    map.set(String(r.index), n('rlifPresentInErrors') + n('rlifPresentOutErrors'));
+  }
+  st.errBase = { at: Date.now(), map };
+}
+
+// The findings as the Health checks are set: checks.placeFindings. With no
+// checks module, the full read's findings are passed through as they are.
+function placeAlerts(st, plan, fresh) {
+  if (!plan || !deps.checks) return st.fullAlerts;
+  return deps.checks.placeFindings(st.fullAlerts, fresh, plan);
+}
+
+/**
+ * A tick between full reads: judge the checks in the 30-second preset. The
+ * probe already read their scalars (plan.scalars); their tables come from one
+ * partial read through the one collection path (deps.collect `only`), which
+ * waits while a change is being written (§3d) - the judgement then uses the
+ * tables as last read. What was read goes on the data the snapshot carries;
+ * the findings are judged by buildAlerts over that data, and only the
+ * 30-second checks' findings are taken from it.
+ */
+async function fastChecks(host, target, st, plan, p, now) {
+  const data = st.lastData;
+  const tables = {};
+  if (plan.tables.length && !heldForWrite(host, now)) {
+    const body = await deps.collect(target, { only: plan.tables });
+    for (const k of (body && body.keys) || []) {
+      if (k !== 'scalars' && Array.isArray(body[k])) tables[k] = body[k];
+    }
+  }
+  const scalars = Object.assign({}, p.scalars || {});
+  Object.assign(data, tables);
+  if (Object.keys(scalars).length) data.scalars = Object.assign({}, data.scalars, scalars);
+
+  // Judge over the data as it now stands. The probe's saved/unsaved flag
+  // stands in for the scalar; it is not written to the data, because the
+  // page keeps its own rule for that flag after a write.
+  const judged = Object.assign({}, data);
+  if (p.configSaved === true || p.configSaved === false) {
+    judged.scalars = Object.assign({}, data.scalars, {
+      rlRunningCDBequalToStartupCDB: { value: p.configSaved ? 1 : 2, display: p.configSaved ? 'true' : 'false' }
+    });
+  }
+  if (tables.interfaces) {
+    if (st.errBase) { judged.previousErrors = st.errBase.map; judged.previousElapsedMs = Date.now() - st.errBase.at; }
+    noteErrorBase(st, tables.interfaces);
+  }
+  const fresh = deps.buildAlerts ? deps.buildAlerts(judged) : [];
+  data.alerts = placeAlerts(st, plan, fresh);
+  diffAlerts(host, st, data);
+
+  // What the page needs to show this judgement without downloading the
+  // whole collection again (GET /api/collector/snapshot's `checks`).
+  const sig = JSON.stringify([data.alerts, scalars, tables]);
+  if (!st.checks || sig !== st.checksSig) {
+    st.checksSig = sig;
+    st.checks = { at: new Date().toISOString(), alerts: data.alerts, scalars, tables };
+  }
 }
 
 // Drop snapshot/state for switches no longer saved, so a removed switch stops
@@ -791,5 +893,5 @@ function status() {
 module.exports = {
   start, stop, reload, nudge, refresh, refreshModules, flagConfigChange, flagSettingsChange, holdForWrite,
   snapshotFor, snapshotByKey, snapshotByHost, status,
-  _internals: { alertSig, fanStateCode, colDisp, keyOf, intervalMsFor, pollOnce, heldForWrite, inflight, writeHolds, mergeRows }   // for offline tests
+  _internals: { alertSig, fanStateCode, colDisp, keyOf, intervalMsFor, pollOnce, heldForWrite, inflight, writeHolds, mergeRows, placeAlerts, state }   // for offline tests
 };

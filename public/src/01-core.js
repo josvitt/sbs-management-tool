@@ -5,27 +5,12 @@
   // =================================================================
   // Logging
   // =================================================================
-  const logListEl = document.getElementById('log-list');
-  const logPanelEl = document.getElementById('log-panel');
-  const logToggleEl = document.getElementById('log-toggle');
-
+  // The page has no log view: each line goes to the browser console and to
+  // the server's app.log (POST /api/log, logger.js), which keeps it on disk.
   function appLog(level, message, meta) {
     const ts = new Date().toISOString();
     const fn = level === 'error' ? console.error : (level === 'warn' ? console.warn : console.log);
     fn('[' + ts + ']', message, meta || '');
-
-    const entry = document.createElement('div');
-    entry.className = 'log-entry ' + level;
-    const metaStr = meta ? (typeof meta === 'string' ? meta : safeStringify(meta)) : '';
-    entry.innerHTML =
-      '<span class="ts">' + ts.split('T')[1].replace('Z', '') + '</span>' +
-      '<span class="lvl">' + level.toUpperCase() + '</span>' +
-      '<span class="msg"></span>' + (metaStr ? '<span class="meta"></span>' : '');
-    entry.querySelector('.msg').textContent = message;
-    if (metaStr) entry.querySelector('.meta').textContent = metaStr;
-    logListEl.appendChild(entry);
-    logListEl.scrollTop = logListEl.scrollHeight;
-    if (level === 'error') logToggleEl.classList.add('has-errors');
 
     try {
       fetch('/api/log', {
@@ -34,7 +19,6 @@
       }).catch(() => {});
     } catch (e) { /* ignore */ }
   }
-  function safeStringify(o) { try { return JSON.stringify(o); } catch (e) { return String(o); } }
   function sanitizeMeta(meta) {
     if (!meta || typeof meta !== 'object') return meta;
     const c = {};
@@ -46,12 +30,6 @@
     { source: e.filename, line: e.lineno, col: e.colno, stack: e.error && e.error.stack }));
   window.addEventListener('unhandledrejection', (e) => appLog('error', 'Unhandled promise rejection',
     { reason: e.reason && e.reason.message ? e.reason.message : String(e.reason) }));
-
-  logToggleEl.addEventListener('click', () => logPanelEl.classList.toggle('open'));
-  document.getElementById('log-close').addEventListener('click', () => logPanelEl.classList.remove('open'));
-  document.getElementById('log-clear').addEventListener('click', () => {
-    logListEl.innerHTML = ''; logToggleEl.classList.remove('has-errors');
-  });
 
   const librariesLoaded = () =>
     typeof window.Terminal === 'function' && typeof window.FitAddon === 'object';
