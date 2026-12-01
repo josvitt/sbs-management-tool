@@ -2,7 +2,12 @@
 #
 # The version is package.json's "version" when no release has that tag yet.
 # A merge that did not bump it (a Dependabot update, say) still gets a
-# release: the next patch number after the newest release tag.
+# release: the next patch number after the newest release tag. That release
+# is tagged on a commit made here that sets package.json and
+# package-lock.json to the new number, because the in-app updater refuses a
+# download whose package.json disagrees with the release (v2.7.3 shipped
+# without it and every update to it failed). The commit is reachable only
+# from the tag; main keeps its number until the next pull request bumps it.
 # The notes are release-notes/v<version>.md when the merge added one;
 # otherwise GitHub writes them from the merged pull requests' titles.
 name: Release
@@ -25,7 +30,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          persist-credentials: false
+          # Kept so the step below can push a version tag; it pushes nothing else.
+          persist-credentials: true
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -41,11 +47,29 @@ jobs:
             IFS=. read -r major minor patch <<< "${latest#v}"
             tag="v$major.$minor.$((patch + 1))"
             echo "::notice::package.json still says $version; releasing as $tag"
+            new="${tag#v}"
+            jq --arg v "$new" '.version = $v' package.json > package.json.tmp
+            mv package.json.tmp package.json
+            jq --arg v "$new" '.version = $v | .packages[""].version = $v' package-lock.json > package-lock.json.tmp
+            mv package-lock.json.tmp package-lock.json
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -q -m "Release $tag" package.json package-lock.json
+            git tag "$tag"
+            git push origin "refs/tags/$tag"
+            target=$(git rev-parse HEAD)
+          else
+            target="$SHA"
+          fi
+          # The tarball the updater installs must say the version it is released as.
+          if [ "v$(git show "$target:package.json" | jq -r .version)" != "$tag" ]; then
+            echo "::error::package.json at $target does not say ${tag#v}; not releasing"
+            exit 1
           fi
           notes="release-notes/$tag.md"
           if [ -f "$notes" ]; then
-            gh release create "$tag" --repo "$REPO" --target "$SHA" --title "$tag" --notes-file "$notes"
+            gh release create "$tag" --repo "$REPO" --target "$target" --title "$tag" --notes-file "$notes"
           else
-            gh release create "$tag" --repo "$REPO" --target "$SHA" --title "$tag" --generate-notes
+            gh release create "$tag" --repo "$REPO" --target "$target" --title "$tag" --generate-notes
           fi
           echo "Published $tag"
