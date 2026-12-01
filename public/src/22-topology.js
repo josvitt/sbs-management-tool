@@ -405,7 +405,7 @@
 
     const t1 = TV.el('text', {
       x: -w / 2 + 15, y: n.polled ? -9 : -6, 'class': 'nodelabel',
-      fill: '#eaf2f7', 'font-size': n.polled ? 13 : 12
+      fill: 'var(--t-ink)', 'font-size': n.polled ? 13 : 12
     });
     t1.textContent = TV.trunc(n.label, n.polled ? 17 : 16);
     g.appendChild(t1);
@@ -443,7 +443,7 @@
   function topoDrawEndpoint(g, n, selected) {
     const colour = TV.KIND_COLOR[n.kind] || 'var(--t-dim)';
     const ring = TV.el('circle', {
-      r: selected ? 17 : 14, fill: '#11161f',
+      r: selected ? 17 : 14, fill: 'var(--t-node)',
       stroke: selected ? 'var(--t-cyan)' : colour, 'stroke-width': selected ? 2.4 : 1.6
     });
     ring.style.filter = selected ? 'drop-shadow(0 0 10px rgba(56,224,207,.5))' : '';
@@ -812,7 +812,7 @@
     const style = document.createElementNS('http://www.w3.org/2000/svg', 'style');
     style.textContent = 'svg{' + vars + 'background:' +
       getComputedStyle(document.body).backgroundColor + ';}' +
-      '.nodelabel,.nodesub{font-family:ui-monospace,Menlo,Consolas,monospace;}';
+      '.nodelabel{font-family:system-ui,"Segoe UI",sans-serif;}.nodesub{font-family:ui-monospace,Menlo,Consolas,monospace;}';
     clone.insertBefore(style, clone.firstChild);
 
     const svgText = new XMLSerializer().serializeToString(clone);

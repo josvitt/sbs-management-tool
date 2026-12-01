@@ -96,7 +96,7 @@
     };
     stat('Now', groupNum(values[values.length - 1]) + ' ' + (meta.unit || ''));
     stat('Peak', groupNum(max) + ' ' + (meta.unit || '') +
-      '  at ' + new Date(peak.t).toLocaleString());
+      '  at ' + dateTimeOf(peak.t));
     stat('Average', groupNum(Math.round(avg * 10) / 10) + ' ' + (meta.unit || ''));
     stat('Lowest', groupNum(min) + ' ' + (meta.unit || ''));
     host.appendChild(stats);
@@ -148,8 +148,8 @@
       const t = t0 + (tspan * i) / 4;
       const d = new Date(t);
       text(x(t), H - B + 16,
-        spansDays ? (d.getDate() + '/' + (d.getMonth() + 1))
-          : d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        spansDays ? d.toLocaleDateString([], { day: 'numeric', month: 'short' })
+          : timeOf(d),
         i === 0 ? 'start' : (i === 4 ? 'end' : 'middle'));
     }
 
@@ -232,7 +232,7 @@
       ring.setAttribute('cx', cx); ring.setAttribute('cy', cy);
       marker.setAttribute('visibility', 'visible');
       readout.textContent = groupNum(point[key]) + ' ' + (meta.unit || '') + '   \u00b7   ' +
-        new Date(point.t).toLocaleString();
+        dateTimeOf(point.t);
       readout.style.visibility = 'visible';
       // Beside the cursor rather than parked at the bottom: a reading you
       // have to go and look for is a reading you read less often.
@@ -254,6 +254,6 @@
     });
 
     host.appendChild(svg);
-    s.graphStatus.textContent = pts.length.toLocaleString() + ' reading(s) \u00b7 ' +
-      new Date(t0).toLocaleString() + ' to ' + new Date(t1).toLocaleString();
+    s.graphStatus.textContent = nOf(pts.length.toLocaleString(), 'reading') + ' \u00b7 ' +
+      dateTimeOf(t0) + ' to ' + dateTimeOf(t1);
   }

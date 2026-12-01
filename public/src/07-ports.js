@@ -766,8 +766,10 @@
   const SWIF_HOSTMODE_OID = '1.3.6.1.4.1.9.6.1.101.43.1.1.30'; // swIfHostMode
   const GUEST_VLAN_PORTS_OID = '1.3.6.1.4.1.9.6.1.101.95.5';   // rldot1xGuestVlanPorts (PortList scalar)
   const PORT_METHOD_OID = '1.3.6.1.4.1.9.6.1.101.95.10.1.1';   // rldot1xAuthenticationPortMethod (per-port)
-  const CONTROL_OPTS = [{ label: 'force-unauthorized', value: 1 }, { label: 'auto', value: 2 }, { label: 'force-authorized', value: 3 }];
-  const HOSTMODE_OPTS = [{ label: 'single', value: 1 }, { label: 'multiple', value: 2 }, { label: 'multiple-auth', value: 3 }];
+  // In words, as Every port's 802.1X view says them (D1X_CONTROL_WORDS); the
+  // switch's own names stay in the title for anyone matching the CLI.
+  const CONTROL_OPTS = [{ label: 'Never allow (force-unauthorized)', value: 1 }, { label: 'Ask: devices sign in (auto)', value: 2 }, { label: 'Off: let everything through (force-authorized)', value: 3 }];
+  const HOSTMODE_OPTS = [{ label: 'One device (single)', value: 1 }, { label: 'Several, once one signs in (multiple)', value: 2 }, { label: 'Several, each signs in (multiple-auth)', value: 3 }];
 
   function buildDot1xEditor(s, detail) {
     const box = el('div', 'port-detail-dot1x');
@@ -775,9 +777,8 @@
     // Current state, always shown.
     const dl = el('dl', 'port-detail-grid');
     const row = (k, v) => { if (v) { dl.appendChild(el('dt', '', k)); dl.appendChild(el('dd', '', enumWord(v))); } };
-    row('Port-control', d.control || '(not set)');
-    row('Status', d.status || '(unknown)');
-    row('Host-mode', d.hostMode || '(not set)');
+    // Port control and host mode are the two selects below; only the state is said here.
+    row('Status', camelWords(enumWord(d.status || 'unknown')));
     box.appendChild(dl);
 
     // The editor is always shown (like the switchport editor in this same
@@ -787,10 +788,10 @@
     const grid = el('div', 'snmp-form-grid');
     const ctlSel = el('select');
     for (const o of CONTROL_OPTS) { const op = el('option', '', o.label); op.value = String(o.value); if (o.value === d.controlCode) op.selected = true; ctlSel.appendChild(op); }
-    grid.appendChild(field('Port-control', ctlSel));
+    grid.appendChild(field('Port control', ctlSel));
     const hmSel = el('select');
     for (const o of HOSTMODE_OPTS) { const op = el('option', '', o.label); op.value = String(o.value); if (o.value === d.hostModeCode) op.selected = true; hmSel.appendChild(op); }
-    grid.appendChild(field('Host-mode', hmSel));
+    grid.appendChild(field('Devices on the port', hmSel));
 
     // Authentication methods on this port (802.1X / MAC / Web). MAC = MAB (MAC
     // Authentication Bypass). The switch stores this as one enum encoding the
@@ -847,11 +848,8 @@
             if (oidStr.indexOf('1.0.8802') >= 0) { d.controlCode = n; d.control = CTL[n] || d.control; }
             else { d.hostModeCode = n; d.hostMode = HM[n] || d.hostMode; }
           }
-          // Reflect the re-read values in the dropdowns and the display grid.
+          // Reflect the re-read values in the dropdowns.
           ctlSel.value = String(d.controlCode); hmSel.value = String(d.hostModeCode);
-          const dds = dl.querySelectorAll('dd');
-          if (dds[0]) dds[0].textContent = d.control || '(not set)';
-          if (dds[2]) dds[2].textContent = d.hostMode || '(not set)';
         }
       } catch (e) { /* non-fatal: the table refresh still runs */ }
     };
@@ -983,7 +981,7 @@
     }
     if (dlg.children.length) {
       wrap.appendChild(dlg);
-      wrap.appendChild(el('div', 'card-sub', 'Read live at ' + new Date().toLocaleTimeString() + '.'));
+      wrap.appendChild(el('div', 'card-sub', 'Read live at ' + timeOf(Date.now(), true) + '.'));
     } else {
       wrap.appendChild(el('div', 'card-sub',
         anyError ? ('Could not read counters: ' + anyError) : 'No counter values returned.'));

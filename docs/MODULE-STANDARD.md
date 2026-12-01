@@ -817,6 +817,9 @@ on the periodic timer is a cost decision, not just a correctness one.
 | A choice from a list with its Set button | `selectSet(options, current, apply, label)` |
 | A heading inside a card, a header button, actions in a card's header | `subHead(title, note, actions)`, `headBtn(label, fn, title)`, `setHeadActions(p, nodes)` |
 | A VLAN as tables show it ("999  guest") / a phrase in sentence case | `vlanLabel(s, vid)` / `sentenceCase(t)` |
+| A count with its noun ("1 port", "3 ports"; never "port(s)") | `nOf(n, one, many)` (01-core.js); `n` may be a formatted number |
+| A time / a date and time, 24-hour ("16:30", "1 Dec 2026, 16:30") | `timeOf(t, secs)` / `dateTimeOf(t)` (01-core.js). Never `toLocaleString` or `toLocaleTimeString` directly: they follow the browser's 12- or 24-hour habit, so two screens disagree |
+| A camelCase value from the switch in words ("internalRedundant" as "Internal redundant") | `camelWords(v)` (01-core.js); `cellsOf(..., { words })` applies it to a column |
 | A panel drawn from another panel's reader (Multicast snooping from security) | `SHARES_READER` (16-flash-capture.js): the reader's load repaints both |
 | A value in the fixed-width face in a keyed table | `{ v, mono: true }` |
 | The user IPv4 addresses (static/dhcp rows of rsIpAddrTable) | `ipv4Addresses(s)` |

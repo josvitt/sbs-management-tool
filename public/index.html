@@ -17,7 +17,7 @@
     <button class="find-btn" id="find-open" type="button" aria-label="Find a setting or port"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M11 11l4 4" stroke="currentColor" stroke-width="1.6"/></svg><span class="lbl">Find a setting or port</span><kbd>Ctrl K</kbd></button>
     <button class="icon-btn" id="mib-toggle" type="button">MIB Explorer</button>
     <button class="icon-btn" id="update-toggle" type="button">Updates <span class="badge badge-update">New</span></button>
-    <button class="icon-btn theme-btn" id="theme-toggle" type="button" aria-label="Switch between light and dark">&#9680;</button>
+    <button class="icon-btn theme-btn" id="theme-toggle" type="button" aria-label="Switch between light and dark" title="Switch between light and dark"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 1.8a6.2 6.2 0 0 1 0 12.4z" fill="currentColor"/></svg></button>
   </div>
 </header>
 
@@ -27,11 +27,11 @@
     <div class="overlay-head">
       <span class="overlay-title">Topology</span>
       <span class="topo-stats">
-        <span>SWITCHES <b id="topo-n-sw">0</b></span>
-        <span>LINKS <b id="topo-n-link">0</b></span>
-        <span>ENDPOINTS <b id="topo-n-ep">0</b></span>
-        <span id="topo-n-warn-wrap">NOTES <b id="topo-n-warn">0</b></span>
-        <span id="topo-stale" style="display:none;color:var(--warn);">SNAPSHOT</span>
+        <span>Switches <b id="topo-n-sw">0</b></span>
+        <span>Links <b id="topo-n-link">0</b></span>
+        <span>Endpoints <b id="topo-n-ep">0</b></span>
+        <span id="topo-n-warn-wrap">Notes <b id="topo-n-warn">0</b></span>
+        <span id="topo-stale" style="display:none;color:var(--warn);">Snapshot</span>
       </span>
       <span class="spacer"></span>
     </div>
@@ -56,10 +56,10 @@
         </div>
       </aside>
       <div class="topo-canvas">
-        <svg id="topo-svg"><g id="topo-viewport">
+        <svg id="topo-svg" role="img" aria-label="Map of the switches and how they connect"><g id="topo-viewport">
           <g id="topo-edges"></g><g id="topo-edgelabels"></g><g id="topo-nodes"></g>
         </g></svg>
-        <div class="topo-hint" id="topo-hint">Drag to arrange &middot; scroll to zoom &middot; click for detail</div>
+        <div class="topo-hint" id="topo-hint">Drag to arrange, scroll to zoom, click for detail</div>
         <div class="topo-tools">
           <button class="ct" id="topo-zin" type="button" title="Zoom in">+</button>
           <button class="ct" id="topo-zout" type="button" title="Zoom out">&minus;</button>
@@ -154,7 +154,7 @@
       <div class="eyebrow">Updates</div>
       <div class="update-body"></div>
       <div class="row-split update-actions">
-        <button type="button" class="btn btn-blue update-close">Close</button>
+        <button type="button" class="btn update-close">Close</button>
       </div>
     </div>
   </div>

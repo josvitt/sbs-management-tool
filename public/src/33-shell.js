@@ -11,7 +11,7 @@
   };
 
   /** A time as the operator's clock shows it, hours and minutes. */
-  const clockTime = (t) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const clockTime = (t) => timeOf(t);
 
   /** The state word a tab and the header both show: "OK", "1 fault", "2 warnings". */
   function stateWords(s) {
