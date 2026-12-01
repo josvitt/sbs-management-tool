@@ -17,7 +17,8 @@
  *             collection;
  *   perPort - when the trap names its port, read just that port's row
  *             (`ports`, collection.js readPortRows) instead of `tables`;
- *   modules - server-side panels (module-collection.js keys);
+ *   modules - server-side panels (module-collection.js keys), or one part
+ *             of one ("system.time", module-collection.js PART_READERS);
  *   full    - a full collection now, settings included (a restart, a stack
  *             change: everything on screen may be different).
  * It matches the trap's resolved name; `oids` covers a trap whose name the MIB
@@ -68,7 +69,8 @@ const RULES = [
     names: ['rlSystemClockUpdate', 'rlSystemClockOperationalSourceChanged', 'rlSystemClockSummerTimeUpdate',
       'rlSystemClockTimeZoneUpdate', 'rlSystemClockSourceListUpdate'],
     oids: ['288', '289', '290', '291', '292'].map((n) => '1.3.6.1.4.1.9.6.1.101.0.' + n),
-    modules: ['system']
+    // Only the time part: local users and access rules are not read.
+    modules: ['system.time']
   },
   {
     // A link went up or down, a port was suspended (errdisable), or an SFP
@@ -137,7 +139,8 @@ const RULES = [
     // Port security locked or unlocked a port: Port features shows the lock.
     what: 'port-security',
     names: ['rlLockPortTrap', 'swIfTablePortLock', 'swIfTablePortUnLock'],
-    modules: ['ports']
+    // Only the lock settings, not the rest of Port features.
+    modules: ['ports.security']
   },
   {
     // A port joined or left a port channel.

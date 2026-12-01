@@ -18,8 +18,8 @@ const snmpConfig = require('./snmp-config');
 const { listFlash } = require('./routes/flash');
 const { listCaptures } = require('./routes/opc');
 const { readMaint } = require('./switch-maint');
-const { readSystem, clockScalars } = require('./switch-system');
-const { readPorts } = require('./switch-ports');
+const { readSystem, readTime, clockScalars } = require('./switch-system');
+const { readPorts, presentPorts, readPortSecurity } = require('./switch-ports');
 const { readStp } = require('./switch-stp');
 const { readSecurity } = require('./switch-security');
 const { readIpv6 } = require('./switch-ipv6');
@@ -42,15 +42,27 @@ const READERS = {
 
 const MODULE_KEYS = Object.keys(READERS);
 
+// One part of a module, read on its own when a trap concerns only that part
+// ("module.part": the collector puts the result at data[module][part]). Never
+// read by a full collection, which reads the whole module.
+const PART_READERS = {
+  // The clock traps: the clock and time servers, not users and access.
+  'system.time': (session) => readTime(session),
+  // Port security locked or unlocked a port: the lock settings, not PoE,
+  // storm control, LLDP and the rest of Port features.
+  'ports.security': async (session) => readPortSecurity(session, await presentPorts(session))
+};
+
 async function collectModulesFor(target, keys) {
   const out = {};
-  const want = (keys || MODULE_KEYS).filter((k) => READERS[k]);
+  const reader = (k) => READERS[k] || PART_READERS[k];
+  const want = (keys || MODULE_KEYS).filter((k) => reader(k));
   if (!want.length) return out;
   const session = buildSnmpSession(target);
   session.on('error', () => { /* a reply that fails to parse; the read reports it */ });
   try {
     for (const key of want) {
-      try { out[key] = await READERS[key](session, target); }
+      try { out[key] = await reader(key)(session, target); }
       catch (e) { out[key] = { ok: false, error: e.message }; }
     }
   } finally {
@@ -65,8 +77,8 @@ async function collectModulesFor(target, keys) {
  * reads the Overview's clock scalars too. { name: { value, display, oid } }.
  */
 function scalarsFromModules(got) {
-  const sys = got && got.system;
+  const sys = got && (got.system || (got['system.time'] && { time: got['system.time'] }));
   return sys && sys.ok !== false && !sys.error ? clockScalars(sys) : {};
 }
 
-module.exports = { collectModulesFor, scalarsFromModules, MODULE_KEYS };
+module.exports = { collectModulesFor, scalarsFromModules, MODULE_KEYS, PART_KEYS: Object.keys(PART_READERS) };

@@ -19,12 +19,12 @@ const CLOCKSRC = '1.3.6.1.4.1.9.6.1.101.0.289';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 test('the clock traps name Clock and time servers, by OID or by name; unlisted traps name nothing', () => {
-  const clock = { what: 'clock', tables: [], modules: ['system'], ports: [], full: false };
+  const clock = { what: 'clock', tables: [], modules: ['system.time'], ports: [], full: false };
   assert.deepEqual(trapRefresh.refreshFor({ oid: CLOCKSRC, name: CLOCKSRC }), clock);
   assert.deepEqual(trapRefresh.refreshFor({ oid: '9.9', name: 'rlSystemClockOperationalSourceChanged' }), clock);
   // A time server added or removed, and the time zone.
-  assert.deepEqual(trapRefresh.refreshFor({ oid: '1.3.6.1.4.1.9.6.1.101.0.292', name: 'x' }).modules, ['system']);
-  assert.deepEqual(trapRefresh.refreshFor({ oid: '1.3.6.1.4.1.9.6.1.101.0.291', name: 'x' }).modules, ['system']);
+  assert.deepEqual(trapRefresh.refreshFor({ oid: '1.3.6.1.4.1.9.6.1.101.0.292', name: 'x' }).modules, ['system.time']);
+  assert.deepEqual(trapRefresh.refreshFor({ oid: '1.3.6.1.4.1.9.6.1.101.0.291', name: 'x' }).modules, ['system.time']);
   // Copy traps fire on the app's own config pulls: deliberately nothing.
   assert.equal(trapRefresh.refreshFor({ oid: '1.3.6.1.4.1.9.6.1.101.0.180', name: 'rlCopyFinished' }), null);
   assert.equal(trapRefresh.refreshFor({ oid: '1.2.3', name: 'rlStormControlOccursTrap' }), null);
@@ -43,18 +43,18 @@ test('every trap the app shows the state of names the part it changes', () => {
   assert.deepEqual(r('pethPsePortOnOffNotification').tables, ['poe', 'poePorts']);
   assert.deepEqual(r('rldot1xPortStatusAuthorizedTrap').tables, ['dot1xHosts', 'dot1xLocked']);
   assert.ok(r('rlSshConnectionTerminated').tables.includes('sshSessions'));
-  assert.deepEqual(r('swIfTablePortLock').modules, ['ports']);
+  assert.deepEqual(r('swIfTablePortLock').modules, ['ports.security']);
   assert.ok(r('rlTrunkPortAddedTrap').tables.includes('lagMembers'));
   assert.deepEqual(r('vlanDynVlanAdded').tables, ['vlans', 'vlansCurrent']);
   assert.deepEqual(r('lldpRemTablesChange').tables, ['lldp']);
   assert.deepEqual(r('rlCopySWFinished').modules, ['maint', 'flash']);
   // A name with an instance suffix, or in another case, still matches.
-  assert.deepEqual(r('rlsystemclockupdate.0').modules, ['system']);
+  assert.deepEqual(r('rlsystemclockupdate.0').modules, ['system.time']);
 });
 
 test('every rule names real traps, real health tables and real server-side panels', () => {
   const health = require('../health');
-  const { MODULE_KEYS } = require('../module-collection');
+  const { MODULE_KEYS, PART_KEYS } = require('../module-collection');
   const db = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'public', 'mib', 'oid-db.json'), 'utf8'));
   // newRoot and topologyChange (BRIDGE-MIB) are named by traps.js itself.
   const names = new Set(db.entries.map((e) => e[0]).concat(['newRoot', 'topologyChange']));
@@ -62,7 +62,7 @@ test('every rule names real traps, real health tables and real server-side panel
   for (const rule of trapRefresh.RULES) {
     for (const n of rule.names) assert.ok(names.has(n), rule.what + ': no trap called ' + n);
     for (const t of rule.tables || []) assert.ok(tables.has(t), rule.what + ': no health table ' + t);
-    for (const m of rule.modules || []) assert.ok(MODULE_KEYS.includes(m), rule.what + ': no module ' + m);
+    for (const m of rule.modules || []) assert.ok(MODULE_KEYS.includes(m) || PART_KEYS.includes(m), rule.what + ': no module ' + m);
   }
 });
 
@@ -331,4 +331,37 @@ test('one port\'s row reads from a recorded switch, and an unknown port is left 
   assert.deepEqual(Object.keys(rows), ['1']);
   assert.equal(rows['1'].rlifPresentOperStatus.value, 1);
   assert.ok(rows['1'].rlifPresentHighSpeed);
+});
+
+test('a clock trap reads only the time part and the page still gets all of Clock and time servers', async (t) => {
+  const asked = [];
+  collector.start({
+    probe: async () => ({ reachable: true, uptime: 100 }),
+    collect: async () => ({ collectedAt: '1', alerts: [], summary: {}, scalars: {} }),
+    collectModules: async (target, keys) => {
+      asked.push(keys.join(','));
+      const out = {};
+      for (const k of keys) {
+        if (k === 'system') out.system = { time: { clock: 'setByRtc', servers: [{ address: '192.0.2.1', status: 'unknown' }] }, users: { list: ['admin'] } };
+        if (k === 'system.time') out[k] = { clock: 'synchronizedBySntp', sntp: { unicast: true }, servers: [{ address: '192.0.2.1', status: 'up' }] };
+      }
+      return out;
+    },
+    scalarsFromModules,
+    modules: { everyCycle: [], onSettings: ['system'] },
+    loadSwitches: () => [{ target: { host: '192.0.2.88', port: 161 } }],
+    settingsTables: [],
+    events: { record: () => {} },
+    history: { append: () => {} }
+  }, { schedule: false });
+  t.after(() => collector.stop());
+  await collector._internals.pollOnce({ target: { host: '192.0.2.88', port: 161 } }, {});
+  const r = await collector.refresh('192.0.2.88', trapRefresh.refreshFor({ oid: CLOCKSRC, name: 'rlSystemClockOperationalSourceChanged' }));
+  assert.deepEqual(asked, ['system', 'system.time'], 'users and access were not read again');
+  assert.equal(r.modules.system.time.servers[0].status, 'up');
+  assert.deepEqual(r.modules.system.users.list, ['admin'], 'the rest of the panel kept');
+  assert.equal(r.scalars.rlClockStatus.value, 3);
+  const snap = collector.snapshotByHost('192.0.2.88').data.system;
+  assert.equal(snap.time.clock, 'synchronizedBySntp');
+  assert.deepEqual(snap.users.list, ['admin']);
 });

@@ -161,7 +161,9 @@ authority stays on the server.
 **Trap-driven targeted refresh = `refresh(host, parts)`.** `trap-refresh.js`
 is the one list of trap -> the part of the switch it changes: health tables
 (read as a partial collection), server-side modules (`module-collection.js`
-keys), single ports (`ports`: a link trap that names its ifIndex reads that
+keys) or one part of one (`PART_READERS`: "system.time" for the clock traps,
+"ports.security" for a port lock; the collector puts it into the module as last
+read and answers with the whole module), single ports (`ports`: a link trap that names its ifIndex reads that
 port's status and speed with one GET, `collection.js` readPortRows; more than
 8 ports at once read the interfaces table instead), or `full`. Every notification in the C1200/C1300 MIBs is either listed
 or named there as changing nothing the app shows. `traps.start({ annotate })`

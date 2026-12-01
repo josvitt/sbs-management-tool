@@ -520,7 +520,10 @@ function refresh(host, parts) {
   const known = new Set(moduleKeys());
   const want = {
     tables: Array.from(new Set((parts.tables || []).map(String).filter((k) => /^[A-Za-z][A-Za-z0-9]*$/.test(k)))),
-    modules: deps.collectModules ? Array.from(new Set((parts.modules || []).map(String).filter((k) => known.has(k)))) : [],
+    // A module, or one part of one ("system.time"; module-collection.js
+    // PART_READERS decides which parts exist).
+    modules: deps.collectModules ? Array.from(new Set((parts.modules || []).map(String)
+      .filter((k) => known.has(k) || (/^[A-Za-z]+\.[A-Za-z]+$/.test(k) && known.has(k.split('.')[0]))))) : [],
     ports: Array.from(new Set((parts.ports || []).map(Number).filter((n) => Number.isInteger(n) && n > 0))),
     full: !!parts.full
   };
@@ -599,6 +602,9 @@ async function runTargeted(key) {
   for (const w of waiters) w(result);
 }
 
+// The data the switch's next full collection carries forward.
+const st0data = (key) => { const st = state.get(key); return st && st.lastData; };
+
 // Read the tables and modules and put what came back on the switch's
 // snapshot (and the data the next full collection carries forward). A module
 // that failed keeps its previous data on the snapshot; the caller still hears
@@ -624,13 +630,23 @@ async function readPartsInto(key, target, tables, modules, ports) {
     for (const k of modules) {
       const v = got[k];
       if (v === undefined) continue;
-      out.modules[k] = v;
-      if (!(v && (v.ok === false || v.error))) good[k] = v;
+      if (k.indexOf('.') < 0) { out.modules[k] = v; if (!(v && (v.ok === false || v.error))) good[k] = v; continue; }
+      // One part of a module: put it into the module as last read, and
+      // answer with the whole module so the page shows it as it always does.
+      const [mod, part] = k.split('.');
+      if (v && (v.ok === false || v.error)) { out.modules[mod] = v; continue; }
+      good[k] = v;
+      const base = (st0data(key) || {})[mod];
+      if (base && !(base.ok === false || base.error)) {
+        const merged = Object.assign({}, base, { [part]: v });
+        out.modules[mod] = merged;
+        patch[mod] = merged;
+      }
     }
     if (deps.scalarsFromModules) {
       try { Object.assign(out.scalars, deps.scalarsFromModules(good) || {}); } catch (e) { /* the module data still stands */ }
     }
-    Object.assign(patch, good);
+    for (const [k, v] of Object.entries(good)) if (k.indexOf('.') < 0) patch[k] = v;
   }
   const st = state.get(key);
   const snap = snapshots.get(key);
