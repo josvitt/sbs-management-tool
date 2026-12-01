@@ -546,25 +546,29 @@
     return out;
   }
 
-  // The checks the six readings at the top of Health already show: the card
-  // lists them only when one needs a look, so a healthy reading is said once.
+  // The checks the six readings at the top of Health already show, with
+  // their state and a click through to the page that fixes them. The card
+  // leaves them out, so each one is said once on the page.
   const READING_CHECKS = { reach: 1, restart: 1, cpu: 1, poe: 1, pps: 1, saved: 1 };
 
   function paintChecks(s, body, p) {
     clear(body);
-    const rows = checkRows(s);
-    if (!rows) {
+    const all = checkRows(s);
+    if (!all) {
       body.appendChild(el('div', 'card-sub', 'Reading the checks…'));
       loadHealthChecks();
       return;
     }
+    const rows = all.filter((r) => !READING_CHECKS[r.id]);
     const need = rows.filter((r) => r.level).length;
     // "Need a look" filters the card to the rows that do; it is the default
     // view when anything does, so the reason for a warning is the first thing
     // in the card.
     if (s.checksShowAll == null) s.checksShowAll = false;
     const showAll = s.checksShowAll || !need;
-    const row = (list, r) => {
+    const list = el('div', 'checks');
+    for (const r of rows) {
+      if (!showAll && !r.level) continue;
       const d = el('div', 'check' + (r.level ? ' ' + r.level : ''));
       d.appendChild(el('span', 'm'));
       const mid = el('div');
@@ -582,26 +586,8 @@
         mid.appendChild(go);
       }
       list.appendChild(d);
-    };
-    const section = (title, note, mine) => {
-      if (!mine.length) return;
-      const c = el('div', 'cadence');
-      c.appendChild(el('h4', null, title));
-      c.appendChild(el('span', null, note));
-      body.appendChild(c);
-      const list = el('div', 'checks');
-      body.appendChild(list);
-      for (const r of mine) row(list, r);
-    };
-    const shown = (r) => (showAll ? (r.level || !READING_CHECKS[r.id]) : !!r.level);
-    section('Every 30 seconds', 'One small SNMP read. It also decides whether the switch is answering and whether it restarted.',
-      rows.filter((r) => r.place === 'fast' && shown(r)));
-    if (showAll) {
-      const quiet = rows.filter((r) => r.place === 'fast' && READING_CHECKS[r.id] && !r.level);
-      if (quiet.length) body.appendChild(el('div', 'card-sub', quiet.map((r) => r.label).join(', ') + ' pass: they are the readings at the top of this page.'));
     }
-    section(sentenceCase(fullReadWords(s)), 'The full read. Change how often on the Connection page.',
-      rows.filter((r) => r.place === 'full' && shown(r)));
+    if (list.childNodes.length) body.appendChild(list);
     const off = healthChecks.filter((x) => x.place === 'off');
     if (off.length) body.appendChild(el('div', 'card-sub', 'Not checked: ' + off.map((c) => c.label).join(', ') + '.'));
     if (p) {
@@ -871,19 +857,14 @@
 
   // ---------- Maintain: the configuration files ----------
 
-  /** Unsaved changes and Versions: the configuration compare (13-config.js) in a card. */
+  /**
+   * Unsaved changes and Versions: the configuration compare (13-config.js) in
+   * a card. The one Save is "Save running to startup" in the compare's own
+   * notice, so the card's header carries no second one.
+   */
   function paintCfgFiles(s, body, p) {
     if (s.cfgBody && s.cfgBody.parentNode !== body) { clear(body); body.appendChild(s.cfgBody); }
-    const page = pageKey(s);
-    const acts = [];
-    if (page === 'config' && s.target) {
-      const save = el('button', 'btn head-btn primary', 'Save to startup');
-      save.type = 'button';
-      save.disabled = !switchSaysUnsaved(s) || s.reachable === false;
-      withConfirm(save, () => syncConfigs(s), { danger: true, confirmText: 'Tap again to overwrite startup' });
-      acts.push(save);
-    }
-    setHeadActions(p, acts);
+    setHeadActions(p, []);
   }
 
   /** Opening Unsaved changes or Versions: show the right view, and fetch what it needs. */

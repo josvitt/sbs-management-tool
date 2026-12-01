@@ -2259,10 +2259,12 @@ button.reading:hover { background: var(--sheet-2); }
 .check b { font-weight: 500; } .check .d { color: var(--ink-2); font-size: 13px; }
 .check .r { font-size: 13px; color: var(--ink-2); text-align: right; font-variant-numeric: tabular-nums; max-width: 40ch; }
 .check.warn .r { color: var(--warn-c); } .check.crit .r { color: var(--crit); }
-.cadence { display: flex; gap: 10px; align-items: baseline; margin: 6px 0 2px; flex-wrap: wrap; }
-.cadence + .checks + .cadence { margin-top: 18px; }
-.cadence h4 { margin: 0; font-size: 14px; font-weight: 600; }
-.cadence span { color: var(--ink-3); font-size: 12px; }
+/* A card whose header shows no title (Checks): the title is kept for
+   screen readers, and the header's own actions take its place. */
+.panel-head.untitled > .panel-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.panel-head.untitled > .head-acts { margin-left: 0; margin-right: auto; }
+/* With nothing to show (Unsaved changes), the header is not drawn at all. */
+.panel-head.untitled:not(:has(.head-acts > *)) { display: none; }
 .ev { display: grid; grid-template-columns: auto auto 1fr; gap: 10px; align-items: baseline; padding: 6px 0; border-bottom: 1px solid var(--rule); font-size: 13.5px; }
 .ev:last-child { border-bottom: 0; }
 .ev-time { color: var(--ink-3); font-variant-numeric: tabular-nums; }

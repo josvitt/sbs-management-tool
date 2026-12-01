@@ -33,8 +33,10 @@
     // Every port as it sits on the switch, coloured by state (33-shell.js).
     { key: 'frontpanel', title: 'Front panel', page: 'home',
       needs: (s) => s.health && s.health.interfaces.length },
-    // Every check the app makes, with its rule and its reading (36-pages.js).
-    { key: 'checks', title: 'Checks', page: 'home', needs: () => true },
+    // Every check the readings above it do not already show, with its rule
+    // and its reading (36-pages.js). It shows no title: its header holds only
+    // its state and Edit checks; the title stays for screen readers.
+    { key: 'checks', title: 'Checks', page: 'home', untitled: true, needs: () => true },
     { key: 'hardware', title: 'Hardware', page: 'home', size: 'half',
       needs: (s) => s.health && (s.health.psus.length || s.health.fans.length ||
         s.health.sensors.length || s.health.stack.length || s.health.inventory.length) },
@@ -108,8 +110,9 @@
 
     // ---- Maintain ----
     // The configuration files: compare, versions and backup (13-config.js).
+    // On Unsaved changes the card shows no title: the page title says it.
     { key: 'cfgfiles', title: 'Running compared with startup', page: 'config', needs: () => true,
-      pages: { config: {}, cfghist: { title: 'Versions' } } },
+      pages: { config: { untitled: true }, cfghist: { title: 'Versions' } } },
     { key: 'backup', title: 'Download and tech-support', page: 'cfgdl', needs: () => true },
     // Firmware: the images and installing one (26-maint.js, key 'maint').
     { key: 'maint', title: 'Firmware', page: 'firmware', needs: () => true },

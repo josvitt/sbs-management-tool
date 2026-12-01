@@ -88,10 +88,15 @@ test('settings pages have no fact strip; watching pages keep theirs', () => {
 test('the tab, the header and the Checks card count the same things', () => {
   const pages = read('36-pages.js');
   assert.match(pages, /function checkRows\(s\)/);
-  assert.match(fnSrc(pages, 'paintChecks'), /const rows = checkRows\(s\)/);
+  assert.match(fnSrc(pages, 'paintChecks'), /const all = checkRows\(s\)/);
   assert.match(fnSrc(read('33-shell.js'), 'stateWords'), /checkRows\(s\)/);
-  // A healthy reading at the top of Health is not listed again below it.
+  // A reading at the top of Health is not listed again below it, healthy or not.
   assert.match(pages, /const READING_CHECKS = \{ reach: 1, restart: 1, cpu: 1, poe: 1, pps: 1, saved: 1 \}/);
+  // No headings in the card: no "Every 30 seconds", no full-read interval.
+  assert.doesNotMatch(fnSrc(pages, 'paintChecks'), /Every 30 seconds|fullReadWords|cadence/);
+  assert.match(fnSrc(pages, 'paintChecks'), /openEditChecks\(s\)/);
+  assert.match(read('04-health.js'), /key: 'checks', title: 'Checks', page: 'home', untitled: true/);
+  assert.match(fnSrc(pages, 'paintChecks'), /const rows = all\.filter\(\(r\) => !READING_CHECKS\[r\.id\]\)/);
 });
 
 test('Versions shows the stored versions only, and opening it loads them', () => {

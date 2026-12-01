@@ -257,9 +257,12 @@ note it here), never as inline styles on a one-off node.
   disagree. The unsaved state and the up-time are the bar's and the plate's.
 - **Card** (`section.panel.card`, `buildPanel`): a titled card on the page's
   12-column grid, full width or `size: 'half'`. `bare` drops the card chrome
-  (the readings on Health). A built-in can show on more than one page with
-  `pages: { page: { title, sections | parts | hide | hideRows } }`, which
-  `applyPageFilter` applies after every paint.
+  (the readings on Health). `untitled` (on the built-in, or on one of its
+  `pages`) keeps the title for screen readers only: the header shows just
+  the card's own actions, and is not drawn when it has none (Checks on
+  Health; the compare on Unsaved changes). A built-in can show on more than
+  one page with `pages: { page: { title, untitled, sections | parts | hide |
+  hideRows } }`, which `applyPageFilter` applies after every paint.
 - **Feature ports card** (`FEATURE_CARDS`, `paintFeatureCard`): each category's
   Ports card lists the ports using that feature, with "In use / All ports" and
   "+ Add ports" (or "+ Change ports"). That and a row's Edit open the
@@ -806,7 +809,7 @@ on the periodic timer is a cost decision, not just a correctness one.
 | A collected cell's text (`display`, else `value`) | `cellValue(c, fallback)` |
 | The switch page's frame: header, unsaved bar, not-answering bar | `paintShell(s)` (33-shell.js), called from `applyHealthState` and `paintReachability` |
 | The state in words ("OK", "1 fault", "Not answering") | `stateWords(s)`: it counts `checkRows(s)`, so the tab, the header and "N need a look" agree |
-| Every Health check as judged now (`{ id, label, rule, value, level, place }`) / the page that fixes one | `checkRows(s)` / `checkFixPage(row)` (36-pages.js). The six readings at the top of Health (`READING_CHECKS`) are listed in the Checks card only when they need a look |
+| Every Health check as judged now (`{ id, label, rule, value, level, place }`) / the page that fixes one | `checkRows(s)` / `checkFixPage(row)` (36-pages.js). The six readings at the top of Health (`READING_CHECKS`) are never listed in the Checks card: the readings show their own state |
 | Whether a PoE status is a fault / it in words | `poeFaultAt(status, linkUp)` / `poeStatusWords(detection, linkUp)` (33-shell.js): a "fault" counts only with no link, as health.js judges it, so the front panel, the PoE reading, Every port and the server agree. `portLinkUp(s, ifIndex)` for a port's link |
 | A front-panel port's look / its key | `faceClass(st, uplink)` / `faceLegend()` (33-shell.js): Health and Ports draw the face with them |
 | The spanning-tree mode in words | `stpModeWords(s, fallback)` (29-stp-settings.js): the configured mode the Mode select shows, else the detected family |

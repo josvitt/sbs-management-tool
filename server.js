@@ -103,7 +103,7 @@ syslog.start(Number(process.env.SYSLOG_PORT) || undefined).then((r) => {
 
 // A build marker so the running build can be confirmed (the last captures were
 // taken against a stale process/cache). Bumped when polling behaviour changes.
-const BUILD_MARKER = 'sbs-20 (Password rules: runs and look-alike cisco)';
+const BUILD_MARKER = 'sbs-21 (Checks said once, one Save on Unsaved changes)';
 
 // The collector runs collection THROUGH collectHealthFor (the one path) for
 // every saved switch, on a wall-clock cadence, whether or not a browser is

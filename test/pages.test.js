@@ -62,7 +62,8 @@ test('Health keeps the 30-second checks, with no countdown, and the full read on
   assert.match(health, /const PROBE_MS = 30000;/);
   assert.match(health, /s\.probeTimer = setInterval\(\(\) => probeOnce\(s\), PROBE_MS\);/);
   const pages = read('36-pages.js');
-  assert.match(pages, /Every 30 seconds/);
+  // Edit checks still sorts them by preset (the Checks card does not repeat them).
+  assert.match(pages, /fast: 'Every 30 seconds'/);
   // The checks and their presets are the server's (checks.js); the page shows them by preset.
   const { places, CHECKS } = require('../checks');
   const label = (id) => CHECKS.find((c) => c.id === id).label;
