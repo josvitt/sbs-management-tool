@@ -42,7 +42,7 @@ const PLACES = ['fast', 'full', 'off'];
  */
 const CHECKS = [
   { id: 'reach', label: 'Answering', rule: 'Responds to SNMP', place: 'fast', fixed: true },
-  { id: 'restart', label: 'Restart', rule: 'Up-time keeps counting up', place: 'fast', fixed: true },
+  { id: 'restart', label: 'Uptime', rule: 'Up-time keeps counting up', place: 'fast', fixed: true },
   { id: 'cpu', label: 'CPU', rule: 'Load on the switch’s processor', place: 'fast', probe: 'cpu' },
   { id: 'poe', label: 'PoE power', rule: 'Power drawn by devices', place: 'fast', probe: 'poeW' },
   { id: 'pps', label: 'CPU input rate', rule: 'Packets sent to the CPU', place: 'fast', probe: 'cpuPps' },

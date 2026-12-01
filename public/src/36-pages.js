@@ -197,6 +197,15 @@
     if (h) return h + ' h ' + m + ' min';
     return m + ' min';
   }
+  /** Up-time as [number, unit] in its largest whole unit: ['12', 'days'], ['5', 'h'], ['40', 'min']. */
+  function uptimeNumber(ticks) {
+    const sec = Math.floor(Number(ticks) / 100);
+    if (ticks == null || !Number.isFinite(sec) || sec < 0) return null;
+    const d = Math.floor(sec / 86400), h = Math.floor(sec / 3600);
+    if (d) return [String(d), d === 1 ? 'day' : 'days'];
+    if (h) return [String(h), 'h'];
+    return [String(Math.floor(sec / 60)), 'min'];
+  }
   function uptimeTicks(s) {
     const c = s.health && s.health.scalars && s.health.scalars.sysUpTime;
     const fromCollect = c ? Number(c.value) : NaN;
@@ -374,9 +383,13 @@
     else out.push({ key: 'pps', label: 'CPU input rate', value: '—', line: 'Not reported' });
     out.push({ key: 'saved', label: 'Configuration', value: h ? (unsaved ? 'Unsaved' : 'Saved') : '—',
       line: unsaved ? 'Running differs from startup' : 'Running matches startup', level: unsaved ? 'warn' : '', go: 'config' });
+    // How long the switch has been up, in its largest whole unit; a restart
+    // in the last day is flagged. Information only, so it opens nothing.
     const fresh = up != null && up < 24 * 3600 * 100;
-    out.push({ key: 'uptime', label: 'Restarts', value: up == null ? '—' : (fresh ? 'Today' : 'None'),
-      line: up == null ? 'Up-time not reported' : 'Up ' + upWords(up), level: fresh ? 'warn' : '', go: 'reboot' });
+    const upNum = uptimeNumber(up);
+    out.push({ key: 'uptime', label: 'Uptime', value: upNum ? upNum[0] : '—', unit: upNum ? upNum[1] : '',
+      line: up == null ? 'Up-time not reported' : (fresh ? 'Restarted ' + upWords(up) + ' ago' : 'Up ' + upWords(up)),
+      level: fresh ? 'warn' : '' });
     return out;
   }
 

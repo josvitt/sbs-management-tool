@@ -3683,14 +3683,13 @@
     const front = hasIf && Number(detail.ifIndex) < 1000;
     const info = portActionInfo(s, detail);
 
-    // ---- Port tab: identity fields + PoE ----
-    // ---- Port tab: identity fields + PoE, then physical settings below ----
+    // ---- Port tab: identity fields, then physical settings below ----
     tabs.push({ label: 'Port', fill: (pane) => {
       const defs = el('dl', 'port-detail-grid');
       const addField = (k, v) => { if (v === undefined || v === null || v === '') return; defs.appendChild(el('dt', '', k)); defs.appendChild(el('dd', '', enumWord(String(v)))); };
       for (const k in (detail.fields || {})) addField(k, detail.fields[k]);
-      // PoE is read and set on the Features tab; it is listed here only for a
-      // port that has no Features tab, so it is said in one place.
+      // PoE is read and set on the PoE tab; it is listed here only for a
+      // port that has no PoE tab, so it is said in one place.
       if (detail.poe && !front) { for (const k in detail.poe) addField('PoE ' + k, detail.poe[k]); }
       if (defs.children.length) pane.appendChild(defs);
       // Physical interface settings (on-demand) stacked under the identity grid.
@@ -3718,6 +3717,10 @@
       }
     } });
 
+
+    // ---- PoE tab: power, priority and limit (28-port-features.js), for a
+    // front-panel port that can give power. ----
+    if (front && detail.poe) tabs.push(portPoeTab(s, Number(detail.ifIndex)));
 
     // ---- Switchport tab, with the port's Voice VLAN settings under it ----
     // A routed port's address is set in the IP addressing panel, not here.
@@ -3747,7 +3750,7 @@
       tabs.push({ label: '802.1X', fill: (pane) => { pane.appendChild(buildDot1xEditor(s, detail)); } });
     }
 
-    // ---- Features tab: PoE, port security, storm control, discovery, cable
+    // ---- Features tab: port security, storm control, discovery, cable
     // test (28-port-features.js), then trusted for DHCP snooping and ARP
     // inspection (30-switch-security.js). Front-panel ports only. ----
     if (front) tabs.push(stackedTab('Features', [portFeaturesTab(s, Number(detail.ifIndex)), secPortTab(s, Number(detail.ifIndex))]));
@@ -14722,8 +14725,8 @@
 
   // =================================================================
   // 28-port-features.js: The Port features panel and the port popout's
-  // Features tab (PoE, port security, storm control, LLDP/CDP/EEE, cable
-  // test), plus port mirroring and errdisable recovery.
+  // PoE tab and Features tab (port security, storm control, LLDP/CDP/EEE,
+  // cable test), plus port mirroring and errdisable recovery.
   // =================================================================
 
   // A keyed panel with a server-side reader (standard B1 family b2), like
@@ -14762,11 +14765,10 @@
     return String(r.result);
   }
 
-  // ---- the port popout's Features tab ----
+  // ---- the port popout's PoE tab ----
 
-  function buildPortFeatures(s, ifx, pane) {
+  function buildPortPoe(s, ifx, pane) {
     const d = (s._ports && s._ports.data) || {};
-    const msg = el('div', 'port-detail-msg');
     const done = () => { const pop = pane.closest && pane.closest('.port-detail-back'); if (pop) pop.remove(); };
 
     // PoE (pethPsePortTable is indexed group.port, where port is the ifIndex).
@@ -14791,7 +14793,15 @@
       });
       sec.body.appendChild(actions);
       pane.appendChild(sec.sec);
-    }
+    } else pane.appendChild(el('div', 'card-sub', 'This port gives no power.'));
+  }
+
+  // ---- the port popout's Features tab ----
+
+  function buildPortFeatures(s, ifx, pane) {
+    const d = (s._ports && s._ports.data) || {};
+    const msg = el('div', 'port-detail-msg');
+    const done = () => { const pop = pane.closest && pane.closest('.port-detail-back'); if (pop) pop.remove(); };
 
     // Port security (swIfLock).
     const sec0 = rowFor(d.security, 'ifIndex', ifx);
@@ -14920,6 +14930,10 @@
   // The Features tab, for openPortDetail. Loads the data first when needed.
   function portFeaturesTab(s, ifx) {
     return { label: 'Features', fill: (pane) => panelLoaded(s, 'portfeatures', pane, () => buildPortFeatures(s, ifx, pane)) };
+  }
+  // The PoE tab, for openPortDetail: power, priority and limit on their own.
+  function portPoeTab(s, ifx) {
+    return { label: 'PoE', fill: (pane) => panelLoaded(s, 'portfeatures', pane, () => buildPortPoe(s, ifx, pane)) };
   }
 
   // ---- the panel ----
@@ -16335,9 +16349,8 @@
   /**
    * Every port drawn as it sits on the switch: odd numbers on the top row,
    * even below, the copper ports in one run and the fibre cages (X1...) in
-   * another. A click shows what is on the port in a strip under it, with a
-   * way into its settings. It uses only what the collection already read,
-   * so it costs no SNMP.
+   * another. A click opens the port's popout straight away. It uses only
+   * what the collection already read, so it costs no SNMP.
    */
   function paintFrontPanel(s, body) {
     const dv = cellValue;
@@ -16348,7 +16361,6 @@
     const nameOf = (r) => String(dv(r.rlifPresentName) || r.index);
 
     let upCount = 0, faults = 0;
-    const picked = { r: null, poe: null, st: null };
     const face = el('div', 'fp-face');
     for (const list of blocks) {
       const block = el('div', 'fp-block');
@@ -16359,19 +16371,16 @@
         if (st.up) upCount += 1;
         if (st.fault) faults += 1;
         const uplink = D.uplinks.get(name) || D.uplinks.get(String(r.index)) || null;
-        const isPick = String(s.fpPick) === String(r.index);
-        if (isPick) Object.assign(picked, { r, poe, st, uplink });
         const b = el('button', faceClass(st, uplink), faceLabel(name));
         b.type = 'button';
-        b.setAttribute('aria-pressed', isPick ? 'true' : 'false');
+        b.setAttribute('aria-haspopup', 'dialog');
         const tip = [name, st.word].concat(st.fault ? ['PoE fault'] : []).concat(uplink ? ['Faces ' + uplink] : []);
         b.title = tip.join(', ');
         b.setAttribute('aria-label', tip.join(', '));
         placeOnFace(b, name, list, r);
         b.addEventListener('click', (e) => {
           e.stopPropagation();
-          s.fpPick = isPick ? null : r.index;
-          paintFrontPanel(s, body);
+          openPortDetail(s, portDetail(D, r, poe));
         });
         block.appendChild(b);
       }
@@ -16379,56 +16388,17 @@
     }
     body.appendChild(face);
 
-    if (picked.r) body.appendChild(frontPick(s, D, picked, body));
-    else body.appendChild(el('div', 'card-sub fp-hint', 'Select a port to see what is plugged in and open its settings.' +
-      (faults ? ' ' + faults + (faults === 1 ? ' port has' : ' ports have') + ' a PoE fault.' : '')));
-
     // The count and the legend sit in the card's header, as drawn.
     const head = body.parentNode && body.parentNode.querySelector('.panel-head');
     if (head) {
       const old = head.querySelector('.head-extra');
       if (old) old.remove();
       const extra = el('span', 'head-extra');
-      extra.appendChild(el('span', 'fp-count', upCount + ' of ' + ports.length + ' ports up'));
+      extra.appendChild(el('span', 'fp-count', upCount + ' of ' + ports.length + ' ports up' +
+        (faults ? ', ' + faults + ' with a PoE fault' : '')));
       extra.appendChild(faceLegend());
       head.insertBefore(extra, head.querySelector('.panel-act'));
     }
-  }
-
-  /** The strip under the face for the selected port: what is on it, and a way in. */
-  function frontPick(s, D, picked, body) {
-    const dv = cellValue;
-    const r = picked.r;
-    const detail = portDetail(D, r, picked.poe);
-    const strip = el('div', 'fp-pick');
-    const what = el('div', 'fp-pick-what');
-    what.appendChild(el('strong', 'mono', String(dv(r.rlifPresentName) || r.index)));
-    const plugged = [dv(r.rlifPresentAlias), dv(r.rlifPresentDescr)].find((x) => x && String(x).trim()) ||
-      (picked.uplink ? 'Faces ' + picked.uplink : (picked.st.up ? 'Something is plugged in' : 'Nothing plugged in'));
-    what.appendChild(el('span', null, String(plugged) +
-      (picked.st.fault ? ': the switch cut power to this port' : '')));
-    strip.appendChild(what);
-    const tags = el('div', 'fp-pick-tags');
-    tags.appendChild(el('span', 'tag ' + (picked.st.up ? 'ok' : 'off'), picked.st.word));
-    const sw = detail.sw || {};
-    if (sw.l2l3 === 'L3') tags.appendChild(el('span', 'tag off', 'Routed'));
-    else if (sw.mode === 'access' && sw.untagged && sw.untagged.length) tags.appendChild(el('span', 'tag off', 'Access ' + sw.untagged[0]));
-    else if (sw.mode === 'trunk') tags.appendChild(el('span', 'tag off', 'Trunk'));
-    if (picked.st.fault) tags.appendChild(el('span', 'tag crit', 'PoE fault'));
-    else if (POE_ON.test(picked.st.poeStatus)) tags.appendChild(el('span', 'tag ok', 'PoE on'));
-    strip.appendChild(tags);
-    const acts = el('div', 'fp-pick-acts');
-    const open = el('button', 'btn', 'Open its settings');
-    open.type = 'button';
-    open.addEventListener('click', (e) => { e.stopPropagation(); openPortDetail(s, detail); });
-    const close = el('button', 'btn', 'Close');
-    close.type = 'button';
-    close.setAttribute('aria-label', 'Close port details');
-    close.addEventListener('click', (e) => { e.stopPropagation(); s.fpPick = null; paintFrontPanel(s, body); });
-    acts.appendChild(open);
-    acts.appendChild(close);
-    strip.appendChild(acts);
-    return strip;
   }
 
   // =================================================================
@@ -17354,6 +17324,15 @@
     if (h) return h + ' h ' + m + ' min';
     return m + ' min';
   }
+  /** Up-time as [number, unit] in its largest whole unit: ['12', 'days'], ['5', 'h'], ['40', 'min']. */
+  function uptimeNumber(ticks) {
+    const sec = Math.floor(Number(ticks) / 100);
+    if (ticks == null || !Number.isFinite(sec) || sec < 0) return null;
+    const d = Math.floor(sec / 86400), h = Math.floor(sec / 3600);
+    if (d) return [String(d), d === 1 ? 'day' : 'days'];
+    if (h) return [String(h), 'h'];
+    return [String(Math.floor(sec / 60)), 'min'];
+  }
   function uptimeTicks(s) {
     const c = s.health && s.health.scalars && s.health.scalars.sysUpTime;
     const fromCollect = c ? Number(c.value) : NaN;
@@ -17531,9 +17510,13 @@
     else out.push({ key: 'pps', label: 'CPU input rate', value: '—', line: 'Not reported' });
     out.push({ key: 'saved', label: 'Configuration', value: h ? (unsaved ? 'Unsaved' : 'Saved') : '—',
       line: unsaved ? 'Running differs from startup' : 'Running matches startup', level: unsaved ? 'warn' : '', go: 'config' });
+    // How long the switch has been up, in its largest whole unit; a restart
+    // in the last day is flagged. Information only, so it opens nothing.
     const fresh = up != null && up < 24 * 3600 * 100;
-    out.push({ key: 'uptime', label: 'Restarts', value: up == null ? '—' : (fresh ? 'Today' : 'None'),
-      line: up == null ? 'Up-time not reported' : 'Up ' + upWords(up), level: fresh ? 'warn' : '', go: 'reboot' });
+    const upNum = uptimeNumber(up);
+    out.push({ key: 'uptime', label: 'Uptime', value: upNum ? upNum[0] : '—', unit: upNum ? upNum[1] : '',
+      line: up == null ? 'Up-time not reported' : (fresh ? 'Restarted ' + upWords(up) + ' ago' : 'Up ' + upWords(up)),
+      level: fresh ? 'warn' : '' });
     return out;
   }
 
