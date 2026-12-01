@@ -32,7 +32,9 @@
  *   rlAAALocalUserEnabled 79.5; rlAAAMinPasswordLength 79.42;
  *     rlAAAPasswordComplexity: .61 enabled, .62 minimum character classes,
  *     .64 most repeats of one character, .65 not the user name,
- *     .66 not the manufacturer's name
+ *     .66 not the manufacturer's name, .88 no keyboard or counting runs;
+ *     rlAAAPasswordComplexityExcludeKeywordTable 79.71.1 (index: the word),
+ *     .2 row status: words a password must not contain
  *   rlTelnetEnable 58.7; rlSshServerPort 78.2.101, rlSshServerEnable 78.2.102,
  *     rlSshServerEnablePublicKeyAuthentication 78.2.103,
  *     rlSshServerEnablePasswordAuthentication 78.2.108;
@@ -52,6 +54,7 @@ const SNTP = V + '.92.2.2';
 const SNTP_SERVERS = SNTP + '.17.1';
 const USERS = V + '.79.17.1';
 const PASSWORDS = V + '.79.68.1';
+const EXCLUDED_WORDS = V + '.79.71.1';
 const MNG_ACL = V + '.89';
 const MNG_RULES = MNG_ACL + '.6.1';
 
@@ -80,6 +83,7 @@ const SCALARS = {
   pwRepeat: V + '.79.64.0',
   pwNotName: V + '.79.65.0',
   pwNotMaker: V + '.79.66.0',
+  pwNotSequence: V + '.79.88.0',
   telnet: V + '.58.7.0',
   sshPort: V + '.78.2.101.0',
   ssh: V + '.78.2.102.0',
@@ -270,7 +274,7 @@ async function readTime(session) {
  * The switch's password rules, from its scalars. complexity is null when the
  * switch did not say; the other limits then do not apply.
  */
-function passwordRules(s) {
+function passwordRules(s, excluded) {
   const complexity = s.pwComplexity == null ? null : truth(s.pwComplexity);
   return {
     minLength: num(s.pwMinLength),
@@ -278,8 +282,21 @@ function passwordRules(s) {
     minClasses: complexity ? num(s.pwMinClasses) : null,
     maxRepeat: complexity ? num(s.pwRepeat) : null,
     notUserName: complexity ? truth(s.pwNotName) : null,
-    notMaker: complexity ? truth(s.pwNotMaker) : null
+    notMaker: complexity ? truth(s.pwNotMaker) : null,
+    notSequence: complexity ? truth(s.pwNotSequence) : null,
+    excluded: complexity ? (excluded || []) : []
   };
+}
+
+// The words a password must not contain (the exclude-keyword table), from
+// the index of its row status column.
+async function readExcludedWords(session) {
+  const out = [];
+  for (const vb of await walkSubtree(session, EXCLUDED_WORDS + '.2')) {
+    const w = takeString(vb.oid.slice(EXCLUDED_WORDS.length + 3).split('.').map(Number));
+    if (w && w.value) out.push(w.value);
+  }
+  return out.sort();
 }
 
 /**
@@ -289,14 +306,15 @@ function passwordRules(s) {
  */
 async function readSystem(session) {
   const s = await getScalars(session, SCALARS, 15);
-  const [servers, users, rules] = await Promise.all([
+  const [servers, users, rules, excluded] = await Promise.all([
     readServers(session).catch(() => []),
     readUsers(session).catch(() => []),
-    readAclRules(session).catch(() => [])
+    readAclRules(session).catch(() => []),
+    readExcludedWords(session).catch(() => [])
   ]);
   return {
     time: timeFrom(s, servers),
-    users: { localEnabled: truth(s.localUsers), list: users, rules: passwordRules(s) },
+    users: { localEnabled: truth(s.localUsers), list: users, rules: passwordRules(s, excluded) },
     access: {
       telnet: truth(s.telnet),
       ssh: enabled(s.ssh), sshPort: port(s.sshPort),
@@ -412,7 +430,25 @@ async function setUserPrivilege(session, name, privilege) {
 }
 
 const PASSWORD_SCALARS = {};
-for (const k of ['pwMinLength', 'pwComplexity', 'pwMinClasses', 'pwRepeat', 'pwNotName', 'pwNotMaker']) PASSWORD_SCALARS[k] = SCALARS[k];
+for (const k of ['pwMinLength', 'pwComplexity', 'pwMinClasses', 'pwRepeat', 'pwNotName', 'pwNotMaker', 'pwNotSequence']) PASSWORD_SCALARS[k] = SCALARS[k];
+
+// Cisco's look-alike swaps for the manufacturer's-name rule: 1, | or ! for
+// i, 0 for o, $ for s.
+const unswap = (t) => t.toLowerCase().replace(/[1|!]/g, 'i').replace(/0/g, 'o').replace(/\$/g, 's');
+
+// The longest run of 4 or more characters that follow each other in
+// counting order or along a keyboard row, either way round ('0123',
+// 'dcba', 'qwer'); '' when there is none.
+const SEQUENCES = ['abcdefghijklmnopqrstuvwxyz', '01234567890', 'qwertyuiop', 'asdfghjkl', 'zxcvbnm'];
+function sequenceIn(pw) {
+  const low = pw.toLowerCase();
+  for (let i = 0; i + 4 <= low.length; i++) {
+    const four = low.slice(i, i + 4);
+    const rev = four.split('').reverse().join('');
+    if (SEQUENCES.some((q) => q.includes(four) || q.includes(rev))) return four;
+  }
+  return '';
+}
 
 /**
  * Check a new password against the switch's own rules, so a password it
@@ -436,17 +472,29 @@ function checkPassword(password, name, rules) {
     const run = new RegExp('(.)\\1{' + r.maxRepeat + '}');
     if (run.test(pw)) throw new Error('A password cannot have the same character more than ' + r.maxRepeat + ' times in a row.');
   }
-  // The switch refuses a password that is the user name or the
-  // manufacturer's name, as written or reversed.
+  // The switch refuses a password that is the user name, or holds the
+  // manufacturer's name even with look-alike characters (C!sc0), either way
+  // round; a run such as 0123 or qwer; or a word from its excluded list.
   const low = pw.toLowerCase();
   const same = (word) => low === word || low === word.split('').reverse().join('');
   if (r.notUserName && name && same(String(name).toLowerCase())) throw new Error('A password cannot be the user name.');
-  if (r.notMaker && same('cisco')) throw new Error('A password cannot be cisco.');
+  if (r.notMaker && /cisco|ocsic/.test(unswap(pw))) throw new Error('A password cannot contain cisco, even written with look-alike characters such as C!sc0.');
+  const run = r.notSequence ? sequenceIn(pw) : '';
+  if (run) throw new Error('A password cannot have 4 characters in a row in counting or keyboard order, such as ' + pw.substr(low.indexOf(run), 4) + '.');
+  const word = (r.excluded || []).find((w) => low.includes(String(w).toLowerCase()));
+  if (word) throw new Error('A password cannot contain ' + word + ', a word excluded on this switch.');
   return pw;
 }
 
 async function readPasswordRules(session) {
-  return passwordRules(await getScalars(session, PASSWORD_SCALARS, 15));
+  const [s, excluded] = await Promise.all([getScalars(session, PASSWORD_SCALARS, 15), readExcludedWords(session).catch(() => [])]);
+  return passwordRules(s, excluded);
+}
+
+// WrongValue on the password means the switch turned the password itself
+// down (a rule the app does not know), not the write.
+function passwordRefusal() {
+  return new Error('The switch turned down this password: it breaks one of the switch\u2019s password rules. Try another.');
 }
 
 // One user's stored password (its hash) as hex, '' when it has none, null
@@ -473,6 +521,7 @@ async function addUser(session, name, password, privilege) {
   ], async () => (await getInt(session, userOid(3, n))) === pr && !!(await storedPassword(session, n)),
   async () => { if ((await getInt(session, userOid(3, n))) != null) await setVarbinds(session, [I(userOid(4, n), ROW.destroy)]); },
   { readBackAfterRefusal: true }).catch((e) => {
+    if (/WrongValue/.test(e.message)) throw passwordRefusal(e);
     throw new Error('The switch did not add ' + n + '. ' + e.message);
   });
   return { user: n, privilege: pr, via: r.via };
@@ -495,6 +544,7 @@ async function setUserPassword(session, name, password) {
     ['the user table', [[OS(userOid(2, n), '$' + pw)]]]
   ], async () => { const now = await storedPassword(session, n); return !!now && now !== before; }, null,
   { readBackAfterRefusal: true }).catch((e) => {
+    if (/WrongValue/.test(e.message)) throw passwordRefusal(e);
     throw new Error('The switch did not change the password of ' + n + '. ' + e.message);
   });
   return { user: n, via: r.via };

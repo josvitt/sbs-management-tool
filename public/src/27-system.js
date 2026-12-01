@@ -62,6 +62,9 @@
     if (r.complexity && r.minClasses > 1) t += ' from ' + r.minClasses + ' of: lowercase, capitals, digits and symbols';
     t += '.';
     if (r.complexity && r.maxRepeat) t += ' No character more than ' + r.maxRepeat + ' times in a row.';
+    if (r.complexity && r.notSequence) t += ' No runs such as 1234 or qwer.';
+    if (r.complexity && r.notMaker) t += ' Not containing cisco, even as C!sc0.';
+    if (r.complexity && r.excluded && r.excluded.length) t += ' Not containing ' + r.excluded.join(', ') + '.';
     return t;
   }
 

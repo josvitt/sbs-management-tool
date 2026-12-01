@@ -150,8 +150,14 @@ Read from a C1300 (25 Nov 2026, firmware 4.1.9.92):
 - **The password rules:** `rlAAAMinPasswordLength` (79.42, 8 here) and
   `rlAAAPasswordComplexity*` (79.61 on, 79.62 three classes, 79.64 no
   character more than 3 times, 79.65 not the user name, 79.66 not the maker's
-  name). The app checks a new password against them before writing, since a
-  password they turn down reads as the same CommitFailed.
+  name). The app checks a new password against them before writing.
+- **Two more rules, found when the switch answered WrongValue on the
+  password** (1 Dec 2026): `rlAAAPasswordComplexityNotSequentialQwerty`
+  (79.88) refuses a run such as 0123 (`Tqmr0123!` was refused), and the
+  manufacturer's-name rule counts look-alike characters (`C!sc0482` was
+  refused). There is also an excluded-words table (79.71, index the word).
+  The app checks all three, and reads a WrongValue on the password column as
+  "the switch turned this password down", not as a failed write.
 - **Summer time start and end are 14-byte strings** whose layout the parsed
   MIB description does not give in full, so the app shows summer time but
   does not set it yet.
