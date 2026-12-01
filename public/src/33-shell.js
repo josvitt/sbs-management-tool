@@ -369,17 +369,6 @@
       }
       face.appendChild(block);
     }
-    // What the ports that face other switches face, beside the face.
-    const notes = el('div', 'fp-notes');
-    for (const r of ports) {
-      const up = D.uplinks.get(nameOf(r)) || D.uplinks.get(String(r.index));
-      if (!up || notes.children.length >= 3) continue;
-      const line = el('span');
-      line.appendChild(el('span', 'mono', faceLabel(nameOf(r))));
-      line.appendChild(document.createTextNode(' faces ' + up));
-      notes.appendChild(line);
-    }
-    if (notes.children.length) face.appendChild(notes);
     body.appendChild(face);
 
     if (picked.r) body.appendChild(frontPick(s, D, picked, body));

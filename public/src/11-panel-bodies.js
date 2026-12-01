@@ -106,19 +106,30 @@
      * Which ports look like uplinks. Shutting one of these is how you
      * lose contact with the switch you are administering, so they are
      * called out in the confirmation rather than treated like any
-     * other port: a neighbour that announced itself over CDP or LLDP,
-     * or the port the spanning tree is using to reach the root.
+     * other port: a switch or router that announced itself over CDP or
+     * LLDP, or the port the spanning tree is using to reach the root.
+     *
+     * Only a neighbour whose capabilities say switch or router counts
+     * (health.js lldpKind / cdpKind: `kind`). Phones and access points
+     * bridge too and announce themselves the same way, and every one of
+     * them used to count, so a port with a phone read as facing another
+     * switch. One that does not say what it is does not count. A port with
+     * several such neighbours (behind a switch that does not speak LLDP)
+     * names the first and how many more.
      */
     const uplinks = new Map();
-    for (const r of h.cdp) {
-      const n = dv(r.localPort, r.index);
-      if (n) uplinks.set(String(n), dv(r.cdpCacheDeviceId) || 'a CDP neighbour');
-    }
-    for (const r of h.lldp) {
-      const n = dv(r.localPort, r.index);
-      if (n && !uplinks.has(String(n))) {
-        uplinks.set(String(n), dv(r.lldpRemSysName) || 'an LLDP neighbour');
-      }
+    const found = new Map();   // port name -> neighbour names, CDP first
+    const isSwitch = (r) => /^(switch|router)$/.test(String(dv(r.kind) || ''));
+    const note = (port, name) => {
+      if (!port) return;
+      const list = found.get(String(port)) || [];
+      if (!list.includes(name)) list.push(name);
+      found.set(String(port), list);
+    };
+    for (const r of h.cdp) if (isSwitch(r)) note(dv(r.localPort, r.index), dv(r.cdpCacheDeviceId) || 'a CDP neighbour');
+    for (const r of h.lldp) if (isSwitch(r)) note(dv(r.localPort, r.index), dv(r.lldpRemSysName) || 'an LLDP neighbour');
+    for (const [port, names] of found) {
+      uplinks.set(port, names[0] + (names.length > 1 ? ' and ' + (names.length - 1) + ' more' : ''));
     }
     const rootPort = h.scalars.dot1dStpRootPort && h.scalars.dot1dStpRootPort.display;
     if (rootPort && !/none/i.test(String(rootPort))) {

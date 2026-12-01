@@ -157,9 +157,10 @@ const TABLE_WALKS = {
     'vlanVoiceUcDeviceType', 'vlanVoiceUcDeviceMacAddress', 'vlanVoiceUcDeviceInterface',
     'vlanVoiceUcDeviceVid', 'vlanVoiceUcDeviceVpt', 'vlanVoiceUcDeviceDscp', 'vlanVoiceUcDeviceIsBest'] },
   cdp:        { oid: 'cdpCacheTable', maxRows: 1000, columns: [
-    'cdpCacheAddress', 'cdpCacheDeviceId', 'cdpCacheDevicePort', 'cdpCachePlatform'] },
+    'cdpCacheAddress', 'cdpCacheDeviceId', 'cdpCacheDevicePort', 'cdpCachePlatform', 'cdpCacheCapabilities'] },
   lldp:       { oid: 'lldpRemTable', maxRows: 1000, columns: [
-    'lldpRemChassisId', 'lldpRemPortId', 'lldpRemPortDesc', 'lldpRemSysName'] },
+    'lldpRemChassisId', 'lldpRemPortId', 'lldpRemPortDesc', 'lldpRemSysName',
+    'lldpRemSysCapSupported', 'lldpRemSysCapEnabled'] },
   // The MAC forwarding database rides every full collection since v1.6.0: the
   // per-switch request gate (snmp-core) keeps even a large one inside the pps
   // budget, and the Connected panel then opens from the snapshot like the rest.
@@ -666,12 +667,14 @@ function decorateDiscovered(h) {
   for (const row of h.cdp) {
     const local = String(row.index).split('.')[0];
     row.localPort = cell(local, portLabel(local));
+    row.kind = cell(cdpKind(row.cdpCacheCapabilities));
   }
   // LLDP is indexed timeMark.localPortNum.index
   for (const row of h.lldp) {
     const parts = String(row.index).split('.');
     const local = parts.length >= 2 ? parts[1] : parts[0];
     row.localPort = cell(local, portLabel(local));
+    row.kind = cell(lldpKind(row.lldpRemSysCapEnabled, row.lldpRemSysCapSupported));
   }
   // FDB is indexed vlan.mac, and its port column is a bridge port number
   for (const row of h.macTable) {
@@ -1038,6 +1041,57 @@ function decorateDiscovered(h) {
     };
     h.pvstInconsistencies.push(entry);
   }
+}
+
+/**
+ * The bytes of a capabilities bitmap as a collection carries it: formatVarbind
+ * shows bytes that are not text as "28 00" (hex), and bytes that happen to be
+ * printable as that text ("(" for 0x28).
+ */
+function capBytes(c) {
+  const v = c && c.value !== undefined ? c.value : c;
+  if (v === undefined || v === null || v === '') return null;
+  const t = String(v);
+  if (/^[0-9a-f]{2}( [0-9a-f]{2})*$/i.test(t)) return t.split(' ').map((x) => parseInt(x, 16));
+  return Array.from(Buffer.from(t, 'latin1'));
+}
+
+/**
+ * What an LLDP neighbour is, from the capabilities it has turned on (else
+ * those it supports): LldpSystemCapabilitiesMap, first byte, bit 0 the
+ * high bit: other, repeater, bridge, wlanAccessPoint, router, telephone,
+ * docsisCableDevice, stationOnly. A phone and an access point bridge too
+ * (the phone's PC port, the AP's radios), so they are named for what they
+ * are; only a bridge or router that is neither is "switch" (or "router").
+ * '' when the neighbour does not say.
+ */
+function lldpKind(enabled, supported) {
+  const b = capBytes(enabled) || capBytes(supported);
+  const x = b && b.length ? b[0] : 0;
+  if (!x) return '';
+  if (x & 0x04) return 'phone';
+  if (x & 0x10) return 'access point';
+  if (x & 0x20) return 'switch';
+  if (x & 0x08) return 'router';
+  if (x & 0x01) return 'station';
+  return 'other';
+}
+
+/**
+ * The same for a CDP neighbour: cdpCacheCapabilities, a 32-bit big-endian
+ * bitmap (CDP spec): 0x01 router, 0x02 transparent bridge, 0x04 source-route
+ * bridge, 0x08 switch, 0x10 host, 0x40 repeater, 0x80 phone.
+ */
+function cdpKind(c) {
+  const b = capBytes(c);
+  if (!b || !b.length) return '';
+  const x = b.reduce((a, y) => ((a << 8) | y) >>> 0, 0);
+  if (!x) return '';
+  if (x & 0x80) return 'phone';
+  if (x & (0x08 | 0x02 | 0x04)) return 'switch';
+  if (x & 0x01) return 'router';
+  if (x & 0x10) return 'station';
+  return 'other';
 }
 
 /** 4812 -> "4,812" */
@@ -1923,5 +1977,5 @@ function summarise(h) {
 
 module.exports = {
   collect, SYSTEM_OIDS, HEALTH_SCALARS, TABLE_WALKS, THRESHOLDS, DECORATION_DEPS, SETTINGS_TABLES,
-  MODEL_POE, MIN_REAL_PSE_WATTS, detectModel, buildAlerts
+  MODEL_POE, MIN_REAL_PSE_WATTS, detectModel, buildAlerts, lldpKind, cdpKind
 };
