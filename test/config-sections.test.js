@@ -116,11 +116,11 @@ test('Security holds 802.1X and sign-in servers, DHCP snooping and ARP inspectio
   const src = read('04-health.js');
   const order = ['aaa', 'security', 'acl'].map((k) => src.indexOf("{ key: '" + k + "'"));
   assert.ok(order[0] < order[1] && order[1] < order[2]);
-  assert.match(src, /\{ key: 'aaa', title: '802\.1X and sign-in servers', page: 'config', group: 'security'/);
-  assert.match(src, /\{ key: 'security', title: 'DHCP snooping and ARP inspection', page: 'config', group: 'security'/);
-  assert.match(src, /\{ key: 'multicast', title: 'Multicast snooping', page: 'config', group: 'vlans'/);
-  // Configuration follows BUILTIN's order, since its cards cannot be dragged.
-  assert.match(read('06-panels.js'), /\.sort\(\(a, b\) => at\(a\) - at\(b\)\);/);
+  assert.match(src, /\{ key: 'aaa', title: '802\.1X and sign-in servers', page: 'dot1x'/);
+  assert.match(src, /\{ key: 'security', title: 'DHCP snooping and ARP inspection', page: 'dhcp'/);
+  assert.match(src, /\{ key: 'multicast', title: 'Multicast snooping', page: 'mcast'/);
+  // A page shows its cards in BUILTIN's order; only Health can be arranged.
+  assert.match(read('06-panels.js'), /if \(page !== 'home'\) visible = visible\.sort\(\(a, b\) => at\(a\) - at\(b\)\);/);
 });
 
 test('Multicast snooping draws from the security reader, and a write there repaints both', () => {
@@ -163,11 +163,11 @@ test('Access lists are a list with Open, and "+ New access list" sits in the car
   assert.match(acl, /s\.aclOpen = s\.aclOpen \|\| new Set\(\);/);
 });
 
-test('Configuration cards open by default, and an older saved layout opens them once', () => {
+test('every card is open, and an older saved layout opens its folded cards', () => {
   const h = read('04-health.js');
-  assert.match(h, /const foldsByDefault = \(b\) => b\.page === 'overview' && !OPEN_BY_DEFAULT\.has\(b\.key\);/);
-  assert.match(h, /const LAYOUT_V = 4;/);
-  assert.match(h, /if \(v < 4\) \{\n\s+for \(const pn of s\.panels\) if \(pn\.kind === 'builtin' && panelPage\(pn\) === 'config'\) pn\.collapsed = false;/);
+  assert.match(h, /const LAYOUT_V = 5;/);
+  assert.match(h, /for \(const pn of s\.panels\) pn\.collapsed = false;/);
+  assert.doesNotMatch(h, /foldsByDefault/);
 });
 
 // ---- v1.21: Ports (design v3) ----
@@ -178,17 +178,15 @@ function everyPortCtx() {
   return ctx;
 }
 
-test('Ports holds Every port, then Port channels, then the switch-wide defaults; mirroring is under Diagnostics', () => {
+test('Ports holds Every port, what is plugged in, Port channels and the switch-wide defaults; mirroring is under Diagnostics', () => {
   const h = read('04-health.js');
   const at = (k) => h.indexOf("{ key: '" + k + "'");
-  assert.ok(at('everyport') < at('portchannels') && at('portchannels') < at('portfeatures'));
-  assert.match(h, /\{ key: 'portfeatures', title: 'Switch-wide port defaults', page: 'config', group: 'ports'/);
-  assert.match(h, /\{ key: 'mirror', title: 'Port mirroring', page: 'config', group: 'diag'/);
-  assert.match(h, /sub: 'Every port, port channels'/);
+  assert.ok(at('everyport') < at('connected') && at('connected') < at('portchannels') && at('portchannels') < at('portfeatures'));
+  assert.match(h, /\{ key: 'portfeatures', title: 'Every port at once', page: 'portset'/);
+  assert.match(h, /\{ key: 'mirror', title: 'Sessions', page: 'mirror'/);
   const pb = read('11-panel-bodies.js');
   assert.match(pb, /if \(key === 'everyport'\) \{ paintEveryPortPanel\(s, body, p\); return; \}/);
   assert.match(pb, /if \(key === 'mirror'\) \{ paintMirrorPanel\(s, body, p\); return; \}/);
-  // Port channels left the Overview Ports table.
   assert.doesNotMatch(pb, /buildPortChannels\(s, body, h, \(title/);
 });
 
@@ -403,25 +401,22 @@ test('the Clock scalars are read but never count as a failed read', () => {
   assert.match(src, /if \(!OPTIONAL_SCALARS\.has\(key\)\) health\.failed\.push/);
 });
 
-// ---- v1.26: jump links under the open Configuration section ----
+// ---- v2.0: a page with more than two cards lists them as jump links ----
 
-test('the open Configuration section lists its cards and their sub-headings as jump links', () => {
-  const sh = read('33-shell.js');
-  assert.match(sh, /s\._railJumps = el\('div', 'rail-jumps'\);/);
-  assert.match(sh, /panel\.querySelectorAll\('\.panel-body \.sub-head \.sub-title strong, \.panel-body \.section-title'\)/);
-  assert.match(sh, /node\.scrollIntoView\(\{ behavior: calm \? 'auto' : 'smooth', block: 'start' \}\);/);
-  assert.match(sh, /s\._railWatch\.observe\(s\.grid, \{ childList: true, subtree: true \}\);/);
-  const css = fs.readFileSync(path.join(__dirname, '..', 'public', 'styles.css'), 'utf8');
-  assert.match(css, /\.rail-jump:focus-visible \{/);
+test('a page with more than two cards lists them as jump links under its heading', () => {
+  const pg = read('36-pages.js');
+  assert.match(pg, /function paintPageHead\(s, page\)/);
+  assert.match(pg, /cards\.length > 2/);
 });
 
 // ---- v1.27: Voice VLAN and Reboot as their own cards; headings explain in sentences ----
 
-test('Voice VLAN, Files on flash and Reboot are cards of their own', () => {
+test('Voice VLAN, Files on flash and Reboot are pages of their own', () => {
   const health = read('04-health.js');
-  assert.match(health, /\{ key: 'voice', title: 'Voice VLAN', page: 'config', group: 'vlans'/);
+  assert.match(health, /\{ key: 'voice', title: 'Voice VLAN', page: 'voice'/);
   assert.match(health, /voice: \['voiceOUI', 'voiceLocalSrc', 'scalars'\]/);
-  assert.match(health, /\{ key: 'files', title: 'Maintenance', sub: 'Firmware, flash files, reboot'/);
+  assert.match(health, /\{ key: 'flash', title: 'Files on flash', page: 'flash'/);
+  assert.match(health, /\{ key: 'reboot', title: 'Reboot', page: 'reboot'/);
   const bodies = read('11-panel-bodies.js');
   assert.match(bodies, /if \(key === 'voice'\) \{ paintVoicePanel\(s, body, p\); return; \}/);
   const vl = read('08-vlans.js');

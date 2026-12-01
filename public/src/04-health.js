@@ -22,110 +22,115 @@
 
   // Built-in panels. `needs` decides whether a panel has anything to show:
   // a switch with no capture should not display an empty VLAN panel.
-  // Every built-in panel, in its default order, on one of the switch's two
-  // pages (Overview and Configuration sub-tabs; renderSwitch shows one page
-  // at a time). Overview is the at-a-glance page: status, plus the quick
-  // edits and actions that live in it (the identity edit on Details, Bounce
-  // PoE and Shut / No shut on Interfaces). Configuration holds everything
-  // that is changed, under CONFIG_GROUPS headings. Keys stay as they were
-  // (routing, maint, ...) so saved layouts keep their place.
+  // Design v4: every built-in panel is a card on one page of the section
+  // list (NAV, 36-pages.js), or on several when `pages` names them; there a
+  // page shows only the parts and sub-headings it lists (pageFilter). Keys
+  // stay as they were (routing, maint, ...) so saved layouts keep their place.
   const BUILTIN = [
+    // ---- Watch: Health ----
+    // The six 30-second readings: drawn bare at the top of Health (36-pages.js).
+    { key: 'metrics', title: 'Readings', page: 'home', bare: true, needs: () => true },
     // Every port as it sits on the switch, coloured by state (33-shell.js).
-    { key: 'frontpanel', title: 'Front panel', page: 'overview', span: 12, h: 0,
+    { key: 'frontpanel', title: 'Front panel', page: 'home',
       needs: (s) => s.health && s.health.interfaces.length },
-    { key: 'summary', title: 'Details', page: 'overview', span: 12, h: 0, needs: () => true },
-    { key: 'metrics', title: 'Health', page: 'overview', span: 12, h: 0, needs: () => true },
-    { key: 'interfaces', title: 'Ports', page: 'overview', span: 12, h: 320,
-      needs: (s) => s.health && (s.health.interfaces.length || s.health.poePorts.length) },
-    { key: 'events', title: 'Events', page: 'overview', span: 12, h: 400, needs: () => true },
-    { key: 'hardware', title: 'Hardware', page: 'overview', span: 12, h: 0,
+    // Every check the app makes, with its rule and its reading (36-pages.js).
+    { key: 'checks', title: 'Checks', page: 'home', needs: () => true },
+    { key: 'hardware', title: 'Hardware', page: 'home', size: 'half',
       needs: (s) => s.health && (s.health.psus.length || s.health.fans.length ||
         s.health.sensors.length || s.health.stack.length || s.health.inventory.length) },
-    { key: 'connected', title: 'Connected devices', page: 'overview', span: 12, h: 320,
-      needs: (s) => s.health && (s.health.cdp.length || s.health.lldp.length || s.health.macTable.length) },
-    // The running tree; its settings are the Configuration page's panel.
-    { key: 'stp', title: 'Spanning tree status', page: 'overview', span: 12, h: 420,
-      needs: (s) => s.health && (s.health.stpPorts.length || s.health.stpMode !== 'unknown') },
-    // Who is on the switch now: this app's sessions, the switch's management
-    // sessions and the 802.1X hosts. Its settings are the Authentication panel.
-    { key: 'auth', title: "Who's logged in", page: 'overview', span: 12, h: 300, needs: () => true },
+    { key: 'recent', title: 'Recent events', page: 'home', size: 'half', needs: () => true },
+    // ---- Watch: Events and logs ----
+    { key: 'events', title: 'Events', page: 'activity', needs: () => true },
 
+    // ---- Configure: System ----
+    // Clock and SNTP on Name and time; local users and management access
+    // on Users and access (27-system.js, one reader).
+    { key: 'system', title: 'Clock and time servers', page: 'system', needs: () => true,
+      pages: { system: { title: 'Clock and time servers', sections: ['Clock', 'Time servers'] },
+        users: { title: 'Users and access', sections: ['Management access', 'Local users'] } } },
+    { key: 'snmpcfg', title: 'SNMP', page: 'snmp', needs: () => true },
+
+    // ---- Configure: Ports ----
     // Every port, seen one view at a time, with a picker drawn like the
     // front panel for changing several ports at once (35-every-port.js).
-    { key: 'everyport', title: 'Every port', page: 'config', group: 'ports', span: 12, h: 0,
+    { key: 'everyport', title: 'Ports', page: 'ports',
       needs: (s) => s.health && s.health.interfaces.length },
-    // Port channels: the configured channels, with + New port channel
-    // in the header (10-port-channels.js).
-    { key: 'portchannels', title: 'Port channels', page: 'config', group: 'ports', span: 12, h: 0,
+    // Who the switch sees on its ports: CDP, LLDP and the MAC table.
+    { key: 'connected', title: 'Devices on the ports', page: 'neighbors',
+      needs: (s) => s.health && (s.health.cdp.length || s.health.lldp.length || s.health.macTable.length) },
+    { key: 'portchannels', title: 'Channels', page: 'lag',
       needs: (s) => s.health && s.health.interfaces.length },
-    // Switch-wide port defaults: LLDP/CDP/EEE and errdisable recovery, as
-    // one line with Change (28-port-features.js). The key stays.
-    { key: 'portfeatures', title: 'Switch-wide port defaults', page: 'config', group: 'ports', span: 12, h: 0, needs: () => true },
-    // QoS: the mode and trust, trust, rate limit and shapers per port, and
-    // the CoS and DSCP queue maps (32-qos.js).
-    { key: 'qos', title: 'QoS', page: 'config', group: 'qos', span: 12, h: 0, needs: () => true },
-    { key: 'vlans', title: 'VLANs', page: 'config', group: 'vlans', span: 12, h: 0,
-      needs: (s) => s.health && s.health.vlans.length },
-    // On or off, mode, bridge priority and the per-port settings (29-stp-settings.js).
-    { key: 'stpsettings', title: 'Spanning tree', page: 'config', group: 'stp', span: 12, h: 0, needs: () => true },
-    // Voice VLAN: read with the VLAN tables (08-vlans.js), its own card.
-    { key: 'voice', title: 'Voice VLAN', page: 'config', group: 'vlans', span: 12, h: 0,
-      needs: (s) => s.health && s.health.scalars && s.health.scalars.vlanVoiceAdminState },
-    // Multicast snooping (IGMP, MLD, the querier) per VLAN, from the same
-    // reader as the security panel (30-switch-security.js).
-    { key: 'multicast', title: 'Multicast snooping', page: 'config', group: 'vlans', span: 12, h: 0, needs: () => true },
-    // 802.1X global settings and the sign-in (RADIUS and TACACS+) servers (09-aaa.js).
-    { key: 'aaa', title: '802.1X and sign-in servers', page: 'config', group: 'security', span: 12, h: 0, needs: () => true },
-    // DHCP snooping and ARP inspection (30-switch-security.js).
-    { key: 'security', title: 'DHCP snooping and ARP inspection', page: 'config', group: 'security', span: 12, h: 0, needs: () => true },
-    // IP access lists (the QoS ACL tables), loaded with the collection (14-acl.js).
-    { key: 'acl', title: 'Access lists', page: 'config', group: 'security', span: 12, h: 0, needs: () => true },
-    // IP addressing: the IPv4 part (15-ipv4-addressing.js: every interface
-    // address, static or DHCP, global L3 status, the forwarding table, static
-    // routes, DNS) and the IPv6 part (31-ipv6-addressing.js), one panel
-    // (paintParts). The key stays 'routing'.
-    { key: 'routing', title: 'IP addressing', page: 'config', group: 'ip', span: 12, h: 0, needs: () => true },
-    // System: clock, SNTP, local users and management access (27-system.js).
-    { key: 'system', title: 'Time, users and access', page: 'config', group: 'admin', span: 12, h: 0, needs: () => true },
-    // SNMP configuration: communities, users, groups, views, recipients.
-    { key: 'snmpcfg', title: 'SNMP configuration', page: 'config', group: 'admin', span: 12, h: 0, needs: () => true },
-    // Maintenance: the images and installing one (26-maint.js, key 'maint'),
-    // the files on flash (16-flash-capture.js) and rebooting, each its own card.
-    { key: 'maint', title: 'Firmware', page: 'config', group: 'files', span: 12, h: 0, needs: () => true },
-    { key: 'flash', title: 'Files on flash', page: 'config', group: 'files', span: 12, h: 0, needs: () => true },
-    // Reboot is read with the firmware (the maint reader) but is its own card.
-    { key: 'reboot', title: 'Reboot', page: 'config', group: 'files', span: 12, h: 0, needs: () => true },
-    // Packet capture: driven by writes rather than the health poll.
-    // Port mirroring, read with the port defaults (28-port-features.js).
-    { key: 'mirror', title: 'Port mirroring', page: 'config', group: 'diag', span: 12, h: 0, needs: () => true },
-    { key: 'capture', title: 'Packet capture', page: 'config', group: 'diag', span: 12, h: 0, needs: () => true }
-  ];
+    // LLDP/CDP/EEE, shut-down ports and errdisable recovery (28-port-features.js).
+    { key: 'portfeatures', title: 'Every port at once', page: 'portset', needs: () => true },
 
-  // The Configuration page's headings, in order. A panel's `group` names one.
-  // Configuration shows one section at a time, from the list down its left.
-  const CONFIG_GROUPS = [
-    { key: 'ports', title: 'Ports', sub: 'Every port, port channels',
-      desc: 'Every port\'s settings, one view at a time; pick several ports to change them together. Click a port\'s name for all of its settings.' },
-    { key: 'vlans', title: 'VLANs', sub: 'VLANs, voice, multicast',
-      desc: 'The VLANs on the switch and which ports carry them.' },
-    { key: 'stp', title: 'Spanning tree', sub: 'Mode, root bridge',
-      desc: 'Whether spanning tree runs, in which mode, and this switch\'s bridge priority.' },
-    { key: 'security', title: 'Security', sub: '802.1X, snooping, ACLs',
-      desc: 'Who may connect and what traffic is allowed, for the whole switch. Each port\'s own 802.1X mode and trust are on that port\'s Security tab.' },
-    { key: 'ip', title: 'IP and routing', sub: 'IPv4, IPv6, routes, DNS',
-      desc: 'The switch\'s own addresses, its routes and the DNS servers it uses.' },
-    { key: 'qos', title: 'QoS', sub: 'Mode, queue maps',
-      desc: 'How traffic is prioritised: the QoS mode, trust, rate limits and queue maps.' },
-    { key: 'admin', title: 'Administration', sub: 'Time, users, access, SNMP',
-      desc: 'The switch\'s clock, local users, how it can be managed, and its SNMP settings.' },
-    { key: 'files', title: 'Maintenance', sub: 'Firmware, flash files, reboot',
-      desc: 'The firmware images, the files on the switch\'s flash, and restarting the switch.' },
-    { key: 'diag', title: 'Diagnostics', sub: 'Mirroring, capture',
-      desc: 'Copy a port\'s traffic to another port, or capture traffic on the switch, to see what is going over a port.' }
+    // ---- Configure: Spanning tree ----
+    { key: 'stpsettings', title: 'Settings', page: 'stp', needs: () => true,
+      pages: { stp: { hide: ['Ports'] } } },
+    { key: 'stpports', title: 'Ports', page: 'stp', feature: true,
+      needs: (s) => s.health && s.health.interfaces.length },
+    // The running tree, as each switch and port sees it now.
+    { key: 'stp', title: 'The tree right now', page: 'stp',
+      needs: (s) => s.health && (s.health.stpPorts.length || s.health.stpMode !== 'unknown') },
+
+    // ---- Configure: VLANs ----
+    { key: 'vlans', title: 'VLANs', page: 'vlans',
+      needs: (s) => s.health && s.health.vlans.length },
+    { key: 'voice', title: 'Voice VLAN', page: 'voice',
+      needs: (s) => s.health && s.health.scalars && s.health.scalars.vlanVoiceAdminState },
+    { key: 'multicast', title: 'Multicast snooping', page: 'mcast', needs: () => true },
+
+    // ---- Configure: IP and routing ----
+    // One panel, two parts (IPv4 from 15-ipv4-addressing.js, IPv6 from
+    // 31-ipv6-addressing.js); each page shows its own sub-headings.
+    { key: 'routing', title: 'IPv4', page: 'ipv4', needs: () => true,
+      pages: {
+        ipv4: { title: 'Addresses and routes', parts: { IPv4: ['', 'IPv4 addresses', 'Routes in use', 'Static routes'] }, hideRows: ['dns'] },
+        ipv6: { title: 'Interfaces, addresses and routes', parts: { IPv6: ['', 'IPv6 interfaces', 'IPv6 addresses', 'IPv6 static routes'] } },
+        dns: { title: 'Name servers and names', parts: { IPv4: ['', 'DNS servers', 'Search domains', 'Host names'], IPv6: ['IPv6 DNS servers'] }, hideRows: ['routing'] } } },
+
+    // ---- Configure: Security ----
+    { key: 'aaa', title: '802.1X and sign-in servers', page: 'dot1x', needs: () => true },
+    { key: 'dot1xports', title: 'Ports that ask devices to sign in', page: 'dot1x', feature: true,
+      needs: (s) => s.health && s.health.interfaces.length },
+    { key: 'security', title: 'DHCP snooping and ARP inspection', page: 'dhcp', pages: { dhcp: { title: 'DHCP snooping and ARP inspection', hide: ['Trusted ports'] } }, needs: () => true },
+    { key: 'trustports', title: 'Trusted ports', page: 'dhcp', feature: true,
+      needs: (s) => s.health && s.health.interfaces.length },
+    { key: 'acl', title: 'Access lists', page: 'acl', needs: () => true },
+    // Who is on the switch now: this app's sessions, the switch's management
+    // sessions and the 802.1X hosts.
+    { key: 'auth', title: 'Signed in now', page: 'who', needs: () => true },
+
+    // ---- Configure: QoS ----
+    { key: 'qos', title: 'Settings and queues', page: 'qos', needs: () => true,
+      pages: { qos: { hide: ['Ports'] } } },
+    { key: 'qosports', title: 'Ports', page: 'qos', feature: true,
+      needs: (s) => s.health && s.health.interfaces.length },
+
+    // ---- Maintain ----
+    // The configuration files: compare, versions and backup (13-config.js).
+    { key: 'cfgfiles', title: 'Running compared with startup', page: 'config', needs: () => true,
+      pages: { config: {}, cfghist: { title: 'Versions' } } },
+    { key: 'backup', title: 'Download and tech-support', page: 'cfgdl', needs: () => true },
+    // Firmware: the images and installing one (26-maint.js, key 'maint').
+    { key: 'maint', title: 'Firmware', page: 'firmware', needs: () => true },
+    { key: 'flash', title: 'Files on flash', page: 'flash', needs: () => true },
+    // Reboot is read with the firmware (the maint reader) but is its own page.
+    { key: 'reboot', title: 'Reboot', page: 'reboot', needs: () => true },
+    // Packet capture: driven by writes rather than the health poll.
+    { key: 'capture', title: 'Captures', page: 'capture', needs: () => true },
+    // Port mirroring, read with the port defaults (28-port-features.js).
+    { key: 'mirror', title: 'Sessions', page: 'mirror', needs: () => true },
+    { key: 'ping', title: 'Ping', page: 'ping', needs: () => true }
   ];
 
   // The page a panel sits on. Custom OID panels are Overview's.
-  const panelPage = (p) => { const d = p.kind === 'builtin' ? builtinDef(p.key) : null; return (d && d.page) || 'overview'; };
+  const panelPage = (p) => { const d = p.kind === 'builtin' ? builtinDef(p.key) : null; return (d && d.page) || 'home'; };
+  /** Whether a panel is a card on a page: its own page, or one its `pages` names. */
+  const panelOnPage = (p, page) => {
+    const d = p.kind === 'builtin' ? builtinDef(p.key) : null;
+    if (!d) return page === 'home';
+    return d.pages ? Object.prototype.hasOwnProperty.call(d.pages, page) : d.page === page;
+  };
 
   const builtinDef = (key) => BUILTIN.find((b) => b.key === key);
 
@@ -148,22 +153,28 @@
     acl: ['aclNames', 'aclAces', 'aclTuples'],
     voice: ['voiceOUI', 'voiceLocalSrc', 'scalars']
   };
-  // Open on the panels that answer "how is this switch" and what is plugged
-  // into it, and leave the rest folded. Everything is one click away, and a
-  // page that opens with eight tables is a page nobody reads.
-  const OPEN_BY_DEFAULT = new Set(['frontpanel', 'metrics', 'interfaces']);
-  // Configuration shows one section at a time, so its cards open by default.
-  const foldsByDefault = (b) => b.page === 'overview' && !OPEN_BY_DEFAULT.has(b.key);
-  // The layout generation a saved layout was made under (restoreLayout):
-  // 3 is the v3 Overview (v1.19), 4 the rebuilt Configuration (v1.20).
-  const LAYOUT_V = 4;
+  // Design v4 draws every card open; only Health can hide a card (Arrange
+  // this page). The layout generation a saved layout was made under
+  // (restoreLayout): 3 is the v3 Overview (v1.19), 4 the rebuilt
+  // Configuration (v1.20), 5 the section list (v2.0).
+  const LAYOUT_V = 5;
 
   function defaultPanels() {
     return BUILTIN.map((b) => ({
       id: 'b:' + b.key, kind: 'builtin', key: b.key,
       title: b.title, span: b.span, h: b.h,
-      collapsed: foldsByDefault(b)
+      collapsed: false
     }));
+  }
+
+  /** Health's cards back in their first order, none hidden, readings added by hand removed (Arrange this page). */
+  function resetLayout(s) {
+    if (!s.host) return;
+    s.panels = defaultPanels();
+    s.renderedIds = null;
+    fetch('/api/layout/' + encodeURIComponent(s.host), { method: 'DELETE' }).catch(() => {});
+    appLog('info', 'Dashboard layout reset', { host: s.host });
+    renderSwitch(s);
   }
 
   function initHealth(s) {
@@ -177,17 +188,6 @@
     updateVersionFields(s);
     s.targetForm.addEventListener('submit', (e) => { e.preventDefault(); startHealth(s); });
     s.refreshBtn.addEventListener('click', () => refreshAll(s));
-    s.addPanelBtn.addEventListener('click', () => openPanelDialog(s));
-    s.resetLayoutBtn.addEventListener('click', () => {
-      if (!s.host) return;
-      s.panels = defaultPanels();
-      s.renderedIds = null;
-      s.interval = DEFAULT_INTERVAL;
-      if (s.intervalInput) s.intervalInput.value = DEFAULT_INTERVAL;
-      fetch('/api/layout/' + encodeURIComponent(s.host), { method: 'DELETE' }).catch(() => {});
-      appLog('info', 'Dashboard layout reset', { host: s.host });
-      renderSwitch(s);
-    });
 
     // The auto-refresh checkbox and interval input were removed from the UI;
     // their listeners are wired only when the elements exist, so the dashboard
@@ -630,7 +630,7 @@
     if (!s.host) return;
     const panels = s.panels.map((p) => ({
       id: p.id, kind: p.kind, key: p.key, title: p.title,
-      oid: p.oid, op: p.op, span: p.span, h: p.h, collapsed: !!p.collapsed,
+      oid: p.oid, op: p.op, span: p.span, h: p.h, collapsed: false, hidden: !!p.hidden,
       // Saved under the v3 layout (v1.19): see restoreLayout.
       v: LAYOUT_V
     }));
@@ -666,20 +666,9 @@
         // A built-in's title is the app's, not the layout's: a renamed panel
         // shows its new name.
         for (const pn of s.panels) if (pn.kind === 'builtin') pn.title = builtinDef(pn.key).title;
-        // A layout saved before the v3 Overview (v1.19) opens the panels
-        // the new layout opens and folds the rest into "More about this
-        // switch", once; the order and anything added by hand are kept.
-        const v = s.panels.reduce((m, pn) => Math.max(m, pn.v || 0), 0);
-        if (v < 3) {
-          for (const pn of s.panels) {
-            if (pn.kind === 'builtin' && panelPage(pn) === 'overview') pn.collapsed = !OPEN_BY_DEFAULT.has(pn.key);
-          }
-        }
-        // A layout saved before the rebuilt Configuration (v1.20) opens every
-        // Configuration card once, as the new sections are drawn open.
-        if (v < 4) {
-          for (const pn of s.panels) if (pn.kind === 'builtin' && panelPage(pn) === 'config') pn.collapsed = false;
-        }
+        // Design v4 (v2.0) has no folded cards: a layout from before it
+        // opens every card, keeping its order and anything added by hand.
+        for (const pn of s.panels) pn.collapsed = false;
         // A layout saved before a panel existed would otherwise hide it
         // forever. Anything missing is inserted where it belongs in the
         // default order rather than dumped at the end.
@@ -687,7 +676,7 @@
         BUILTIN.forEach((b, i) => {
           if (have.has(b.key)) return;
           const fresh = { id: 'b:' + b.key, kind: 'builtin', key: b.key, title: b.title,
-            span: b.span, h: b.h, collapsed: foldsByDefault(b) };
+            span: b.span, h: b.h, collapsed: false };
           // Sit it after the last default-order panel that precedes it.
           let at = s.panels.length;
           for (let j = 0; j < s.panels.length; j++) {
@@ -842,6 +831,10 @@
         if (!row) { paintReachability(s); return; }
         const was = s.reachable;
         s.reachable = !!row.reachable;
+        s.probeMs = row.probeMs != null ? row.probeMs : s.probeMs;
+        s.probeUptime = row.uptime != null ? row.uptime : s.probeUptime;
+        s.probeAt = row.at || Date.now();
+        repaintPanel(s, 'metrics');
         if (was === false && s.reachable) {
           appLog('info', 'Switch is answering again', { host: s.host });
           syncView(s);   // repaint from the now-fresh snapshot

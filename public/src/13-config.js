@@ -453,6 +453,8 @@
 
   /** Open the configuration overlay, fetching and diffing if needed. */
   function openConfigDiff(s) {
+    // Design v4: the compare is Maintain > Configuration > Unsaved changes.
+    if (s.subMode === 'ready') { showPage(s, 'config', true); return; }
     openOverlay(s, 'cfgOverlay');
     repaintConfig(s);
     const have = s.docs && s.docs.running && s.docs.startup;

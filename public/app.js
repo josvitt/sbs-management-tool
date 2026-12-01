@@ -767,17 +767,18 @@
    * It appears once there is a switch to draw and stays for as long as any
    * switch exists, open or merely put away.
    */
+  // Design v4: the first chip in the switch strip, "All switches".
   const topoTab = el('div', 'tab topo-tab');
-  topoTab.appendChild(el('span', 'tab-dot'));
-  topoTab.appendChild(el('span', 'tab-label', 'Topology'));
+  topoTab.innerHTML = '<svg class="tab-icon" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="3" cy="8" r="2" fill="currentColor"/><circle cx="13" cy="3" r="2" fill="currentColor"/><circle cx="13" cy="13" r="2" fill="currentColor"/><path d="M3 8L13 3M3 8l10 5" stroke="currentColor"/></svg>';
+  topoTab.appendChild(el('span', 'tab-label', 'All switches'));
+  topoTab.appendChild(el('span', 'tab-state', 'Map of how they connect'));
   topoTab.title = 'Every switch you have added, and everything they can see';
+  topoTab.setAttribute('role', 'button');
+  topoTab.tabIndex = 0;
   topoTab.style.display = 'none';
-  // Design v3 draws it with the tools at the right of the top bar; it is
-  // still selected and left exactly as a tab is.
-  topoTab.classList.add('icon-btn');
-  const toolBar = document.getElementById('tab-bar-actions');
-  toolBar.insertBefore(topoTab, toolBar.firstChild);
+  tabStrip.insertBefore(topoTab, tabStrip.firstChild);
   topoTab.addEventListener('click', () => selectTopology());
+  topoTab.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectTopology(); } });
 
   let topoTabActive = false;
 
@@ -864,6 +865,9 @@
    */
   function buildTab(id, text) {
     const tab = el('div', 'tab');
+    tab.setAttribute('role', 'button');
+    tab.tabIndex = 0;
+    tab.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === tab) { e.preventDefault(); tab.click(); } });
     tab.appendChild(el('span', 'tab-dot'));
     const label = el('span', 'tab-label', text || 'New switch');
     tab.appendChild(label);
@@ -882,7 +886,7 @@
       // even if the last thing you did was stare at a terminal.
       const sw = switches.get(id);
       selectSwitch(id);
-      if (sw) showView(sw, sw.subMode === 'ready' ? 'overview' : 'creds');
+      if (sw) { if (sw.subMode === 'ready') showPage(sw, sw.page === 'connection' ? 'home' : (sw.page || 'home')); else showView(sw, 'creds'); }
     });
     close.addEventListener('click', (e) => { e.stopPropagation(); closeSwitch(id); });
     return { tab, label, close };
@@ -918,10 +922,9 @@
       shName: q('.f-sh-name'), shState: q('.f-sh-state'), shFacts: q('.f-sh-facts'), shEdit: q('.f-sh-edit'),
       unsavedBar: q('.f-unsaved'), unsavedReview: q('.f-unsaved-review'), unsavedSave: q('.f-unsaved-save'),
       staleBar: q('.f-stale'), staleText: q('.f-stale-text'), staleRetry: q('.f-stale-retry'),
-      cfgRail: q('.f-cfg-rail'),
+      rail: q('.f-rail'), mainCol: q('.main-col'), page: 'home',
       autoInput: q('.f-auto'), autoLabelEl: q('.f-auto-label'), autoLeft: null,
       intervalInput: q('.f-interval'), refreshBtn: q('.f-refresh-btn'),
-      addPanelBtn: q('.f-add-panel'), resetLayoutBtn: q('.f-reset-layout'),
       grid: q('.f-grid'), panels: [], interval: 30,
 
       mibStatus: q('.f-mib-status'), targetError: q('.f-target-form .form-error'),
@@ -982,6 +985,7 @@
     initProductCard(s);
     initTech(s);
     initShell(s);
+    initPages(s);
     selectSwitch(id);
     tab.scrollIntoView({ inline: 'end', block: 'nearest' });
     // The MIB database is 2 MB of JSON, and nothing on the dashboard needs
@@ -1097,11 +1101,10 @@
    */
   function setSubtabMode(s, mode) {
     s.subMode = mode;
+    // Once a switch is up the section list down the left takes over from
+    // the tabs (design v4); while one is being added they pick the sign-in.
     const spec = mode === 'ready'
-      ? [{ view: 'overview', page: 'overview', label: 'Overview' },
-         { view: 'overview', page: 'config', label: 'Configuration' },
-         { view: 'overview', label: 'CLI', action: 'cli' },
-         { view: 'creds', label: 'Connection' }]
+      ? []
       : [{ view: 'creds', label: 'SNMP', card: 'snmp' }, { view: 'creds', label: 'SSH', card: 'ssh' },
          { view: 'creds', label: 'Console', card: 'console' }];
     // The strip holds however many the mode needs: two once a switch is
@@ -1135,7 +1138,7 @@
       // Only meaningful once there is a switch to have saved.
       if (s.storageCard) s.storageCard.style.display = '';
       if (s.productCard) s.productCard.style.display = '';
-      showView(s, 'overview');
+      showPage(s, s.page || 'home', true);
     } else {
       selectCredCard(s, 'snmp');
       showView(s, 'creds');
@@ -1158,20 +1161,23 @@
   }
 
   /**
-   * The dashboard has two pages, one grid: Overview (at a glance, plus quick
-   * edits and actions) and Configuration (everything that is changed). Each
-   * built-in panel names its page (BUILTIN); renderSwitch shows one page.
+   * Open one page of the section list (NAV, 36-pages.js). Most pages are
+   * cards in the one grid (renderSwitch); Connection is the sign-in form and
+   * Command line the terminal, each in the same frame.
    */
-  function showPage(s, page) {
-    const changed = (s.page || 'overview') !== page;
+  function showPage(s, page, force) {
+    if (!PAGES[page]) page = 'home';
+    const changed = s.page !== page;
     s.page = page;
     s.pane.dataset.page = page;
-    showView(s, 'overview');
-    if (!changed) return;
+    showView(s, page === 'connection' ? 'creds' : 'overview');
+    paintRail(s);
+    if (page === 'cli') { openCli(s); }
+    if (!changed && !force) return;
     s.renderedIds = null;
+    if (page === 'config') loadConfigPage(s);
     renderSwitch(s);
-    const box = s.grid && s.grid.closest ? s.grid.closest('.scroll-body') : null;
-    if (box) box.scrollTop = 0;
+    if (s.mainCol) s.mainCol.scrollTop = 0;
   }
 
   function selectCredCard(s, which) {
@@ -1188,6 +1194,8 @@
     // An overlay always sits over the dashboard. Entering credentials is a
     // detour on the way to one of these, and closing it should put you
     // back on the switch rather than on the form you passed through.
+    if (which === 'termOverlay' && s.subMode === 'ready' && s.page !== 'cli') { s.page = 'cli'; s.pane.dataset.page = 'cli'; s.renderedIds = null; renderSwitch(s); paintRail(s); }
+    if (which === 'cfgOverlay' && s.subMode === 'ready') { showPage(s, 'config'); return; }
     if (s.subMode === 'ready' && s.view !== 'overview') showView(s, 'overview');
     for (const key of ['techOverlay', 'cfgOverlay', 'termOverlay', 'graphOverlay']) {
       if (s[key]) s[key].classList.toggle('open', key === which);
@@ -1204,7 +1212,7 @@
   function showView(s, view) {
     s.view = view;
     s.pane.dataset.view = view;
-    s.pane.dataset.page = s.page || 'overview';
+    s.pane.dataset.page = s.page || 'home';
     s.pane.dataset.mode = s.subMode || 'setup';
     closeOverlays(s);
     for (const st of s.subtabs) {
@@ -1212,7 +1220,6 @@
       // An action tab (e.g. CLI) triggers something and owns no view, so it
       // never shows as the selected tab.
       st.classList.toggle('active', !hidden && !st.dataset.action && st.dataset.view === view &&
-        (!st.dataset.page || st.dataset.page === (s.page || 'overview')) &&
         (s.subMode === 'ready' || (st.dataset.card || 'snmp') === (s.credCard || 'snmp')));
     }
     for (const k in s.views) s.views[k].classList.toggle('active', k === view);
@@ -1311,110 +1318,115 @@
 
   // Built-in panels. `needs` decides whether a panel has anything to show:
   // a switch with no capture should not display an empty VLAN panel.
-  // Every built-in panel, in its default order, on one of the switch's two
-  // pages (Overview and Configuration sub-tabs; renderSwitch shows one page
-  // at a time). Overview is the at-a-glance page: status, plus the quick
-  // edits and actions that live in it (the identity edit on Details, Bounce
-  // PoE and Shut / No shut on Interfaces). Configuration holds everything
-  // that is changed, under CONFIG_GROUPS headings. Keys stay as they were
-  // (routing, maint, ...) so saved layouts keep their place.
+  // Design v4: every built-in panel is a card on one page of the section
+  // list (NAV, 36-pages.js), or on several when `pages` names them; there a
+  // page shows only the parts and sub-headings it lists (pageFilter). Keys
+  // stay as they were (routing, maint, ...) so saved layouts keep their place.
   const BUILTIN = [
+    // ---- Watch: Health ----
+    // The six 30-second readings: drawn bare at the top of Health (36-pages.js).
+    { key: 'metrics', title: 'Readings', page: 'home', bare: true, needs: () => true },
     // Every port as it sits on the switch, coloured by state (33-shell.js).
-    { key: 'frontpanel', title: 'Front panel', page: 'overview', span: 12, h: 0,
+    { key: 'frontpanel', title: 'Front panel', page: 'home',
       needs: (s) => s.health && s.health.interfaces.length },
-    { key: 'summary', title: 'Details', page: 'overview', span: 12, h: 0, needs: () => true },
-    { key: 'metrics', title: 'Health', page: 'overview', span: 12, h: 0, needs: () => true },
-    { key: 'interfaces', title: 'Ports', page: 'overview', span: 12, h: 320,
-      needs: (s) => s.health && (s.health.interfaces.length || s.health.poePorts.length) },
-    { key: 'events', title: 'Events', page: 'overview', span: 12, h: 400, needs: () => true },
-    { key: 'hardware', title: 'Hardware', page: 'overview', span: 12, h: 0,
+    // Every check the app makes, with its rule and its reading (36-pages.js).
+    { key: 'checks', title: 'Checks', page: 'home', needs: () => true },
+    { key: 'hardware', title: 'Hardware', page: 'home', size: 'half',
       needs: (s) => s.health && (s.health.psus.length || s.health.fans.length ||
         s.health.sensors.length || s.health.stack.length || s.health.inventory.length) },
-    { key: 'connected', title: 'Connected devices', page: 'overview', span: 12, h: 320,
-      needs: (s) => s.health && (s.health.cdp.length || s.health.lldp.length || s.health.macTable.length) },
-    // The running tree; its settings are the Configuration page's panel.
-    { key: 'stp', title: 'Spanning tree status', page: 'overview', span: 12, h: 420,
-      needs: (s) => s.health && (s.health.stpPorts.length || s.health.stpMode !== 'unknown') },
-    // Who is on the switch now: this app's sessions, the switch's management
-    // sessions and the 802.1X hosts. Its settings are the Authentication panel.
-    { key: 'auth', title: "Who's logged in", page: 'overview', span: 12, h: 300, needs: () => true },
+    { key: 'recent', title: 'Recent events', page: 'home', size: 'half', needs: () => true },
+    // ---- Watch: Events and logs ----
+    { key: 'events', title: 'Events', page: 'activity', needs: () => true },
 
+    // ---- Configure: System ----
+    // Clock and SNTP on Name and time; local users and management access
+    // on Users and access (27-system.js, one reader).
+    { key: 'system', title: 'Clock and time servers', page: 'system', needs: () => true,
+      pages: { system: { title: 'Clock and time servers', sections: ['Clock', 'Time servers'] },
+        users: { title: 'Users and access', sections: ['Management access', 'Local users'] } } },
+    { key: 'snmpcfg', title: 'SNMP', page: 'snmp', needs: () => true },
+
+    // ---- Configure: Ports ----
     // Every port, seen one view at a time, with a picker drawn like the
     // front panel for changing several ports at once (35-every-port.js).
-    { key: 'everyport', title: 'Every port', page: 'config', group: 'ports', span: 12, h: 0,
+    { key: 'everyport', title: 'Ports', page: 'ports',
       needs: (s) => s.health && s.health.interfaces.length },
-    // Port channels: the configured channels, with + New port channel
-    // in the header (10-port-channels.js).
-    { key: 'portchannels', title: 'Port channels', page: 'config', group: 'ports', span: 12, h: 0,
+    // Who the switch sees on its ports: CDP, LLDP and the MAC table.
+    { key: 'connected', title: 'Devices on the ports', page: 'neighbors',
+      needs: (s) => s.health && (s.health.cdp.length || s.health.lldp.length || s.health.macTable.length) },
+    { key: 'portchannels', title: 'Channels', page: 'lag',
       needs: (s) => s.health && s.health.interfaces.length },
-    // Switch-wide port defaults: LLDP/CDP/EEE and errdisable recovery, as
-    // one line with Change (28-port-features.js). The key stays.
-    { key: 'portfeatures', title: 'Switch-wide port defaults', page: 'config', group: 'ports', span: 12, h: 0, needs: () => true },
-    // QoS: the mode and trust, trust, rate limit and shapers per port, and
-    // the CoS and DSCP queue maps (32-qos.js).
-    { key: 'qos', title: 'QoS', page: 'config', group: 'qos', span: 12, h: 0, needs: () => true },
-    { key: 'vlans', title: 'VLANs', page: 'config', group: 'vlans', span: 12, h: 0,
-      needs: (s) => s.health && s.health.vlans.length },
-    // On or off, mode, bridge priority and the per-port settings (29-stp-settings.js).
-    { key: 'stpsettings', title: 'Spanning tree', page: 'config', group: 'stp', span: 12, h: 0, needs: () => true },
-    // Voice VLAN: read with the VLAN tables (08-vlans.js), its own card.
-    { key: 'voice', title: 'Voice VLAN', page: 'config', group: 'vlans', span: 12, h: 0,
-      needs: (s) => s.health && s.health.scalars && s.health.scalars.vlanVoiceAdminState },
-    // Multicast snooping (IGMP, MLD, the querier) per VLAN, from the same
-    // reader as the security panel (30-switch-security.js).
-    { key: 'multicast', title: 'Multicast snooping', page: 'config', group: 'vlans', span: 12, h: 0, needs: () => true },
-    // 802.1X global settings and the sign-in (RADIUS and TACACS+) servers (09-aaa.js).
-    { key: 'aaa', title: '802.1X and sign-in servers', page: 'config', group: 'security', span: 12, h: 0, needs: () => true },
-    // DHCP snooping and ARP inspection (30-switch-security.js).
-    { key: 'security', title: 'DHCP snooping and ARP inspection', page: 'config', group: 'security', span: 12, h: 0, needs: () => true },
-    // IP access lists (the QoS ACL tables), loaded with the collection (14-acl.js).
-    { key: 'acl', title: 'Access lists', page: 'config', group: 'security', span: 12, h: 0, needs: () => true },
-    // IP addressing: the IPv4 part (15-ipv4-addressing.js: every interface
-    // address, static or DHCP, global L3 status, the forwarding table, static
-    // routes, DNS) and the IPv6 part (31-ipv6-addressing.js), one panel
-    // (paintParts). The key stays 'routing'.
-    { key: 'routing', title: 'IP addressing', page: 'config', group: 'ip', span: 12, h: 0, needs: () => true },
-    // System: clock, SNTP, local users and management access (27-system.js).
-    { key: 'system', title: 'Time, users and access', page: 'config', group: 'admin', span: 12, h: 0, needs: () => true },
-    // SNMP configuration: communities, users, groups, views, recipients.
-    { key: 'snmpcfg', title: 'SNMP configuration', page: 'config', group: 'admin', span: 12, h: 0, needs: () => true },
-    // Maintenance: the images and installing one (26-maint.js, key 'maint'),
-    // the files on flash (16-flash-capture.js) and rebooting, each its own card.
-    { key: 'maint', title: 'Firmware', page: 'config', group: 'files', span: 12, h: 0, needs: () => true },
-    { key: 'flash', title: 'Files on flash', page: 'config', group: 'files', span: 12, h: 0, needs: () => true },
-    // Reboot is read with the firmware (the maint reader) but is its own card.
-    { key: 'reboot', title: 'Reboot', page: 'config', group: 'files', span: 12, h: 0, needs: () => true },
-    // Packet capture: driven by writes rather than the health poll.
-    // Port mirroring, read with the port defaults (28-port-features.js).
-    { key: 'mirror', title: 'Port mirroring', page: 'config', group: 'diag', span: 12, h: 0, needs: () => true },
-    { key: 'capture', title: 'Packet capture', page: 'config', group: 'diag', span: 12, h: 0, needs: () => true }
-  ];
+    // LLDP/CDP/EEE, shut-down ports and errdisable recovery (28-port-features.js).
+    { key: 'portfeatures', title: 'Every port at once', page: 'portset', needs: () => true },
 
-  // The Configuration page's headings, in order. A panel's `group` names one.
-  // Configuration shows one section at a time, from the list down its left.
-  const CONFIG_GROUPS = [
-    { key: 'ports', title: 'Ports', sub: 'Every port, port channels',
-      desc: 'Every port\'s settings, one view at a time; pick several ports to change them together. Click a port\'s name for all of its settings.' },
-    { key: 'vlans', title: 'VLANs', sub: 'VLANs, voice, multicast',
-      desc: 'The VLANs on the switch and which ports carry them.' },
-    { key: 'stp', title: 'Spanning tree', sub: 'Mode, root bridge',
-      desc: 'Whether spanning tree runs, in which mode, and this switch\'s bridge priority.' },
-    { key: 'security', title: 'Security', sub: '802.1X, snooping, ACLs',
-      desc: 'Who may connect and what traffic is allowed, for the whole switch. Each port\'s own 802.1X mode and trust are on that port\'s Security tab.' },
-    { key: 'ip', title: 'IP and routing', sub: 'IPv4, IPv6, routes, DNS',
-      desc: 'The switch\'s own addresses, its routes and the DNS servers it uses.' },
-    { key: 'qos', title: 'QoS', sub: 'Mode, queue maps',
-      desc: 'How traffic is prioritised: the QoS mode, trust, rate limits and queue maps.' },
-    { key: 'admin', title: 'Administration', sub: 'Time, users, access, SNMP',
-      desc: 'The switch\'s clock, local users, how it can be managed, and its SNMP settings.' },
-    { key: 'files', title: 'Maintenance', sub: 'Firmware, flash files, reboot',
-      desc: 'The firmware images, the files on the switch\'s flash, and restarting the switch.' },
-    { key: 'diag', title: 'Diagnostics', sub: 'Mirroring, capture',
-      desc: 'Copy a port\'s traffic to another port, or capture traffic on the switch, to see what is going over a port.' }
+    // ---- Configure: Spanning tree ----
+    { key: 'stpsettings', title: 'Settings', page: 'stp', needs: () => true,
+      pages: { stp: { hide: ['Ports'] } } },
+    { key: 'stpports', title: 'Ports', page: 'stp', feature: true,
+      needs: (s) => s.health && s.health.interfaces.length },
+    // The running tree, as each switch and port sees it now.
+    { key: 'stp', title: 'The tree right now', page: 'stp',
+      needs: (s) => s.health && (s.health.stpPorts.length || s.health.stpMode !== 'unknown') },
+
+    // ---- Configure: VLANs ----
+    { key: 'vlans', title: 'VLANs', page: 'vlans',
+      needs: (s) => s.health && s.health.vlans.length },
+    { key: 'voice', title: 'Voice VLAN', page: 'voice',
+      needs: (s) => s.health && s.health.scalars && s.health.scalars.vlanVoiceAdminState },
+    { key: 'multicast', title: 'Multicast snooping', page: 'mcast', needs: () => true },
+
+    // ---- Configure: IP and routing ----
+    // One panel, two parts (IPv4 from 15-ipv4-addressing.js, IPv6 from
+    // 31-ipv6-addressing.js); each page shows its own sub-headings.
+    { key: 'routing', title: 'IPv4', page: 'ipv4', needs: () => true,
+      pages: {
+        ipv4: { title: 'Addresses and routes', parts: { IPv4: ['', 'IPv4 addresses', 'Routes in use', 'Static routes'] }, hideRows: ['dns'] },
+        ipv6: { title: 'Interfaces, addresses and routes', parts: { IPv6: ['', 'IPv6 interfaces', 'IPv6 addresses', 'IPv6 static routes'] } },
+        dns: { title: 'Name servers and names', parts: { IPv4: ['', 'DNS servers', 'Search domains', 'Host names'], IPv6: ['IPv6 DNS servers'] }, hideRows: ['routing'] } } },
+
+    // ---- Configure: Security ----
+    { key: 'aaa', title: '802.1X and sign-in servers', page: 'dot1x', needs: () => true },
+    { key: 'dot1xports', title: 'Ports that ask devices to sign in', page: 'dot1x', feature: true,
+      needs: (s) => s.health && s.health.interfaces.length },
+    { key: 'security', title: 'DHCP snooping and ARP inspection', page: 'dhcp', pages: { dhcp: { title: 'DHCP snooping and ARP inspection', hide: ['Trusted ports'] } }, needs: () => true },
+    { key: 'trustports', title: 'Trusted ports', page: 'dhcp', feature: true,
+      needs: (s) => s.health && s.health.interfaces.length },
+    { key: 'acl', title: 'Access lists', page: 'acl', needs: () => true },
+    // Who is on the switch now: this app's sessions, the switch's management
+    // sessions and the 802.1X hosts.
+    { key: 'auth', title: 'Signed in now', page: 'who', needs: () => true },
+
+    // ---- Configure: QoS ----
+    { key: 'qos', title: 'Settings and queues', page: 'qos', needs: () => true,
+      pages: { qos: { hide: ['Ports'] } } },
+    { key: 'qosports', title: 'Ports', page: 'qos', feature: true,
+      needs: (s) => s.health && s.health.interfaces.length },
+
+    // ---- Maintain ----
+    // The configuration files: compare, versions and backup (13-config.js).
+    { key: 'cfgfiles', title: 'Running compared with startup', page: 'config', needs: () => true,
+      pages: { config: {}, cfghist: { title: 'Versions' } } },
+    { key: 'backup', title: 'Download and tech-support', page: 'cfgdl', needs: () => true },
+    // Firmware: the images and installing one (26-maint.js, key 'maint').
+    { key: 'maint', title: 'Firmware', page: 'firmware', needs: () => true },
+    { key: 'flash', title: 'Files on flash', page: 'flash', needs: () => true },
+    // Reboot is read with the firmware (the maint reader) but is its own page.
+    { key: 'reboot', title: 'Reboot', page: 'reboot', needs: () => true },
+    // Packet capture: driven by writes rather than the health poll.
+    { key: 'capture', title: 'Captures', page: 'capture', needs: () => true },
+    // Port mirroring, read with the port defaults (28-port-features.js).
+    { key: 'mirror', title: 'Sessions', page: 'mirror', needs: () => true },
+    { key: 'ping', title: 'Ping', page: 'ping', needs: () => true }
   ];
 
   // The page a panel sits on. Custom OID panels are Overview's.
-  const panelPage = (p) => { const d = p.kind === 'builtin' ? builtinDef(p.key) : null; return (d && d.page) || 'overview'; };
+  const panelPage = (p) => { const d = p.kind === 'builtin' ? builtinDef(p.key) : null; return (d && d.page) || 'home'; };
+  /** Whether a panel is a card on a page: its own page, or one its `pages` names. */
+  const panelOnPage = (p, page) => {
+    const d = p.kind === 'builtin' ? builtinDef(p.key) : null;
+    if (!d) return page === 'home';
+    return d.pages ? Object.prototype.hasOwnProperty.call(d.pages, page) : d.page === page;
+  };
 
   const builtinDef = (key) => BUILTIN.find((b) => b.key === key);
 
@@ -1437,22 +1449,28 @@
     acl: ['aclNames', 'aclAces', 'aclTuples'],
     voice: ['voiceOUI', 'voiceLocalSrc', 'scalars']
   };
-  // Open on the panels that answer "how is this switch" and what is plugged
-  // into it, and leave the rest folded. Everything is one click away, and a
-  // page that opens with eight tables is a page nobody reads.
-  const OPEN_BY_DEFAULT = new Set(['frontpanel', 'metrics', 'interfaces']);
-  // Configuration shows one section at a time, so its cards open by default.
-  const foldsByDefault = (b) => b.page === 'overview' && !OPEN_BY_DEFAULT.has(b.key);
-  // The layout generation a saved layout was made under (restoreLayout):
-  // 3 is the v3 Overview (v1.19), 4 the rebuilt Configuration (v1.20).
-  const LAYOUT_V = 4;
+  // Design v4 draws every card open; only Health can hide a card (Arrange
+  // this page). The layout generation a saved layout was made under
+  // (restoreLayout): 3 is the v3 Overview (v1.19), 4 the rebuilt
+  // Configuration (v1.20), 5 the section list (v2.0).
+  const LAYOUT_V = 5;
 
   function defaultPanels() {
     return BUILTIN.map((b) => ({
       id: 'b:' + b.key, kind: 'builtin', key: b.key,
       title: b.title, span: b.span, h: b.h,
-      collapsed: foldsByDefault(b)
+      collapsed: false
     }));
+  }
+
+  /** Health's cards back in their first order, none hidden, readings added by hand removed (Arrange this page). */
+  function resetLayout(s) {
+    if (!s.host) return;
+    s.panels = defaultPanels();
+    s.renderedIds = null;
+    fetch('/api/layout/' + encodeURIComponent(s.host), { method: 'DELETE' }).catch(() => {});
+    appLog('info', 'Dashboard layout reset', { host: s.host });
+    renderSwitch(s);
   }
 
   function initHealth(s) {
@@ -1466,17 +1484,6 @@
     updateVersionFields(s);
     s.targetForm.addEventListener('submit', (e) => { e.preventDefault(); startHealth(s); });
     s.refreshBtn.addEventListener('click', () => refreshAll(s));
-    s.addPanelBtn.addEventListener('click', () => openPanelDialog(s));
-    s.resetLayoutBtn.addEventListener('click', () => {
-      if (!s.host) return;
-      s.panels = defaultPanels();
-      s.renderedIds = null;
-      s.interval = DEFAULT_INTERVAL;
-      if (s.intervalInput) s.intervalInput.value = DEFAULT_INTERVAL;
-      fetch('/api/layout/' + encodeURIComponent(s.host), { method: 'DELETE' }).catch(() => {});
-      appLog('info', 'Dashboard layout reset', { host: s.host });
-      renderSwitch(s);
-    });
 
     // The auto-refresh checkbox and interval input were removed from the UI;
     // their listeners are wired only when the elements exist, so the dashboard
@@ -1919,7 +1926,7 @@
     if (!s.host) return;
     const panels = s.panels.map((p) => ({
       id: p.id, kind: p.kind, key: p.key, title: p.title,
-      oid: p.oid, op: p.op, span: p.span, h: p.h, collapsed: !!p.collapsed,
+      oid: p.oid, op: p.op, span: p.span, h: p.h, collapsed: false, hidden: !!p.hidden,
       // Saved under the v3 layout (v1.19): see restoreLayout.
       v: LAYOUT_V
     }));
@@ -1955,20 +1962,9 @@
         // A built-in's title is the app's, not the layout's: a renamed panel
         // shows its new name.
         for (const pn of s.panels) if (pn.kind === 'builtin') pn.title = builtinDef(pn.key).title;
-        // A layout saved before the v3 Overview (v1.19) opens the panels
-        // the new layout opens and folds the rest into "More about this
-        // switch", once; the order and anything added by hand are kept.
-        const v = s.panels.reduce((m, pn) => Math.max(m, pn.v || 0), 0);
-        if (v < 3) {
-          for (const pn of s.panels) {
-            if (pn.kind === 'builtin' && panelPage(pn) === 'overview') pn.collapsed = !OPEN_BY_DEFAULT.has(pn.key);
-          }
-        }
-        // A layout saved before the rebuilt Configuration (v1.20) opens every
-        // Configuration card once, as the new sections are drawn open.
-        if (v < 4) {
-          for (const pn of s.panels) if (pn.kind === 'builtin' && panelPage(pn) === 'config') pn.collapsed = false;
-        }
+        // Design v4 (v2.0) has no folded cards: a layout from before it
+        // opens every card, keeping its order and anything added by hand.
+        for (const pn of s.panels) pn.collapsed = false;
         // A layout saved before a panel existed would otherwise hide it
         // forever. Anything missing is inserted where it belongs in the
         // default order rather than dumped at the end.
@@ -1976,7 +1972,7 @@
         BUILTIN.forEach((b, i) => {
           if (have.has(b.key)) return;
           const fresh = { id: 'b:' + b.key, kind: 'builtin', key: b.key, title: b.title,
-            span: b.span, h: b.h, collapsed: foldsByDefault(b) };
+            span: b.span, h: b.h, collapsed: false };
           // Sit it after the last default-order panel that precedes it.
           let at = s.panels.length;
           for (let j = 0; j < s.panels.length; j++) {
@@ -2131,6 +2127,10 @@
         if (!row) { paintReachability(s); return; }
         const was = s.reachable;
         s.reachable = !!row.reachable;
+        s.probeMs = row.probeMs != null ? row.probeMs : s.probeMs;
+        s.probeUptime = row.uptime != null ? row.uptime : s.probeUptime;
+        s.probeAt = row.at || Date.now();
+        repaintPanel(s, 'metrics');
         if (was === false && s.reachable) {
           appLog('info', 'Switch is answering again', { host: s.host });
           syncView(s);   // repaint from the now-fresh snapshot
@@ -3329,7 +3329,7 @@
     s._ktSeen = new Set();
     s._ktStructural = false;
     let ok = true;
-    try { paintBuiltin(s, p.key, p._body, p); }
+    try { paintBuiltin(s, p.key, p._body, p); applyPageFilter(s, p); }
     catch (e) { ok = false; appLog('error', 'Panel reconcile failed', { panel: p.title, message: e.message }); }
     // A table mounted before but not produced this pass has disappeared - also
     // structural.
@@ -3373,90 +3373,55 @@
   }
 
   /**
-   * A panel whose contents do not fit gets given its full height and moved
-   * to the end of the grid, so the page scrolls once instead of the page
-   * scrolling past a box that scrolls too. Scrolling inside a scroll is
-   * the worst way to read a table.
-   *
-   * A panel the user has sized by hand is left exactly as they set it.
+   * Design v4 cards take the height of what they hold and the page scrolls
+   * once (.main-col), so there is nothing to reflow. Kept as a no-op for the
+   * keyed-table pager, which calls it after it shows more rows.
    */
-  function reflowTallPanels(s, opts) {
-    if (!s.grid || s.reflowing) return;
-    // A panel whose contents overflow gets its full height (auto-grow) so you
-    // don't scroll inside a scroll. It is NEVER moved: panels stay exactly
-    // where they are and only change position when the user drags/reorders
-    // them. (Earlier this function relocated overflowing panels to the bottom,
-    // which made modules like Events "bounce" down on a refresh.)
-    s.reflowing = true;
-    for (const p of s.panels) {
-      const box = p._box;
-      if (!box || !box.isConnected || p.collapsed || p.userSized) continue;
-      const body = p._body;
-      if (!body) continue;
-      const overflows = body.scrollHeight > body.clientHeight + 4;
-      if (overflows && !p.autoGrow) {
-        p.autoGrow = true;
-      } else if (!overflows && p.autoGrow && !p.h) {
-        p.autoGrow = false;
-      }
-      box.classList.toggle('auto-grow', !!p.autoGrow);
-      if (p.autoGrow) box.style.height = '';
-    }
-    s.reflowing = false;
-  }
+  function reflowTallPanels() {}
 
+  /**
+   * The page picked in the section list (NAV, 36-pages.js): its heading, the
+   * jump links and the fact strip, then a card for each panel on it, full
+   * width or half as BUILTIN sizes it.
+   */
   function renderSwitch(s) {
     if (!s.health) return;
-    // A refresh landing mid-drag would rebuild the grid under the pointer
-    // and throw away the resize in progress. Defer until the drag ends.
-    if (s.grid && s.grid.querySelector('.panel.resizing')) {
-      s.renderPending = true;
-      return;
-    }
     const sev = overallSeverity(s);
     setTab(s, sev, s.host || 'switch');
     applyHealthState(s, sev);
 
-    const every = Math.round((s.interval || DEFAULT_INTERVAL) / 60);
-    s.healthStatus.textContent = 'Read from the switch ' + clockTime(s.health.collectedAt) +
-      (every >= 1 ? ', every ' + every + ' min' : '') +
-      (s.health.failed.length ? '. ' + s.health.failed.length + ' OID(s) unavailable' : '');
-    s.healthStatus.title = 'SNMP last checked ' + new Date(s.health.collectedAt).toLocaleString();
+    s.healthStatus.textContent = 'Read ' + clockTime(s.health.collectedAt) +
+      (s.health.failed.length ? ', ' + s.health.failed.length + ' OID(s) unavailable' : '');
+    s.healthStatus.title = 'SNMP last read in full ' + new Date(s.health.collectedAt).toLocaleString();
 
-    // On a refresh the panels themselves have not changed, only their
-    // contents. Rebuilding every shell threw away scroll positions inside
-    // tables and churned the whole grid every 30 seconds, so repaint the
-    // bodies in place when the set of visible panels is the same.
-    const page = s.page || 'overview';
+    const page = pageKey(s);
+    paintRail(s);
+    // Pages with no cards of their own: the command line and the connection.
+    if (PAGES[page] && PAGES[page].own) { paintOwnPage(s, page); return; }
+    const at = (p) => BUILTIN.findIndex((b) => b.key === p.key);
     let visible = s.panels.filter((p) => {
       const def = p.kind === 'builtin' ? builtinDef(p.key) : null;
-      if (panelPage(p) !== page) return false;                 // the other page's
+      if (!panelOnPage(p, page)) return false;
+      if (page === 'home' && p.hidden) return false;           // hidden by Arrange this page
       if (def && def.needs && !def.needs(s)) return false;     // runtime: no data
       if (def && !productSupports(s, def)) return false;       // MIB: product lacks the feature
       return true;
     });
-    // Configuration shows one section at a time (33-shell.js): that
-    // section's panels, in the order the design gives them (BUILTIN), under
-    // its heading. Cards there cannot be dragged, so a saved order is not used.
-    let section = null;
-    if (page === 'config') {
-      section = configSection(s, visible);
-      const at = (p) => BUILTIN.findIndex((b) => b.key === p.key);
-      visible = visible.filter((p) => { const d = builtinDef(p.key); return section && d && d.group === section.key; })
-        .sort((a, b) => at(a) - at(b));
-    }
-    // Folding a panel changes the Overview's layout (it moves to the side
-    // list), so the folded state is part of what makes a layout the same.
-    const ids = [page, section ? section.key : ''].concat(visible.map((p) => p.id + (p.collapsed ? '~' : '')));
+    // Settings pages keep the design's order; Health keeps the one arranged.
+    if (page !== 'home') visible = visible.sort((a, b) => at(a) - at(b));
+
+    // On a refresh the cards themselves have not changed, only their
+    // contents. Rebuilding every card threw away scroll positions inside
+    // tables and churned the page every 30 seconds, so repaint the bodies
+    // in place when the set of cards is the same.
+    const ids = [page].concat(visible.map((p) => p.id));
     const sameSet = s.renderedIds &&
       s.renderedIds.length === ids.length &&
       ids.every((id, i) => s.renderedIds[i] === id);
 
     if (sameSet) {
-      // Preserve the dashboard scroll container's position too: repainting a
-      // panel body briefly changes its height, which otherwise jolts the view on
-      // every background refresh. (The window does not scroll here - .scroll-body
-      // does - so scrollKeeper restores the right element.)
+      // Keep the page's own scroll too: repainting a card body briefly
+      // changes its height, which otherwise jolts the view on every refresh.
       const restoreRs = scrollKeeper(s);
       for (const p of visible) {
         if (p.kind === 'oid') continue;     // owns its own refresh cycle
@@ -3464,233 +3429,78 @@
         paintPanelBody(s, p);
         if (p._body) p._body.scrollTop = keepScroll;
       }
-      reflowTallPanels(s);
-      if (page === 'overview') paintOverviewSide(s, visible);
+      paintPageHead(s, page);
       restoreRs();
       return;
     }
 
     clear(s.grid);
-    s.grid.classList.toggle('ov', page === 'overview');
-    if (page === 'overview') {
-      layoutOverview(s, visible);
-      s.renderedIds = ids;
-      reflowTallPanels(s);
-      return;
-    }
-    if (section) {
-      const head = el('div', 'section-head');
-      const top = el('div', 'section-head-top');
-      top.appendChild(el('h2', null, section.title));
-      top.appendChild(el('span', 'sh-fresh', 'Read from the switch ' + clockTime(s.health.collectedAt)));
-      head.appendChild(top);
-      if (section.desc) head.appendChild(el('p', 'section-desc', section.desc));
-      s.grid.appendChild(head);
-    }
-    for (const p of visible) s.grid.appendChild(buildPanel(s, p));
+    s.grid.appendChild(buildPageHead(s, page));
+    const cards = el('div', 'cards');
+    for (const p of visible) cards.appendChild(buildPanel(s, p));
+    s.grid.appendChild(cards);
     s.renderedIds = ids;
-    reflowTallPanels(s);
-    if (!s.grid.children.length) {
-      s.grid.appendChild(el('div', 'empty-state',
-        'Every panel has been removed. Use "+ Add panel" to bring one back.'));
+    paintPageHead(s, page);
+    if (!visible.length) {
+      cards.appendChild(el('div', 'empty-state', page === 'home'
+        ? 'Every card on this page is hidden. Use Arrange this page to bring them back.'
+        : 'The switch has not reported anything for this page yet.'));
     }
+  }
+
+  /** The title a panel's card shows on a page: the page's own name for it, else the panel's. */
+  function cardTitle(s, p) {
+    const def = p.kind === 'builtin' ? builtinDef(p.key) : null;
+    const per = def && def.pages && def.pages[pageKey(s)];
+    return (per && per.title) || p.title;
   }
 
   /**
-   * A collapsed panel keeps its header and gives up its height, so the
-   * grid closes over it instead of leaving a hole. The pixel height is
-   * remembered so expanding restores what it was.
+   * One card: its title, the panel's own actions (setHeadActions) and a
+   * refresh at the right, then the body. A reading added by hand also has
+   * Edit and Remove. The six readings at the top of Health have no header.
    */
-  function applyCollapsed(box, p) {
-    box.classList.toggle('collapsed', !!p.collapsed);
-    if (p.collapsed) {
-      box.style.height = '';
-    } else if (p.h) {
-      box.style.height = p.h + 'px';
-    }
-  }
-
   function buildPanel(s, p) {
-    const box = el('div', 'panel');
-    box.style.gridColumn = 'span ' + Math.max(2, Math.min(GRID_COLS, p.span || 12));
-    if (p.h) { box.style.height = p.h + 'px'; }
+    const def = p.kind === 'builtin' ? builtinDef(p.key) : null;
+    const box = el('section', 'panel card' + (def && def.size ? ' ' + def.size : '') + (def && def.bare ? ' bare' : ''));
     box.dataset.id = p.id;
+    box.id = 'card-' + String(p.id).replace(/[^\w-]/g, '_');
 
-    const head = el('div', 'panel-head');
-    // Only the grip starts a drag. With the whole header draggable, a
-    // press on the title was the beginning of a drag gesture as far as the
-    // browser was concerned, and it suppressed the click that followed --
-    // which is why folding a panel often took two attempts.
-    const grip = el('span', 'grip', '\u2630');
-    grip.draggable = true;
-    grip.title = 'Drag to reorder';
-    head.appendChild(grip);
-    // The title is the obvious thing to click to fold a panel, and a
-    // bigger target than the caret.
-    const titleEl = el('span', 'panel-title clickable', p.title);
-    titleEl.title = 'Show or hide this panel';
-    head.appendChild(titleEl);
-
-    // Refresh just this panel. For most built-ins that means re-walking
-    // only the tables it shows; for the whole-switch panels there is
-    // nothing smaller to ask for, so it is a full collection.
-    const rb = el('button', 'panel-act', '\u27F3');
-    rb.type = 'button';
-    rb.title = 'Refresh this panel';
-    rb.addEventListener('click', (e) => { e.stopPropagation(); refreshPanel(s, p, rb); });
-    head.appendChild(rb);
-
-    if (p.kind === 'oid') {
-      const ed = el('button', 'panel-act', '\u270E');
-      ed.type = 'button'; ed.title = 'Edit panel';
-      ed.addEventListener('click', (e) => { e.stopPropagation(); openPanelDialog(s, p); });
-      head.appendChild(ed);
-    }
-
-    // Collapse to just the header. Sits between refresh and close because
-    // that is where the eye already is, and it is remembered with the rest
-    // of the layout so a folded panel stays folded.
-    const min = el('button', 'panel-act', p.collapsed ? '\u25B8' : '\u25BE');
-    min.type = 'button';
-    min.title = p.collapsed ? 'Expand panel' : 'Minimise panel';
-    const toggle = (e) => {
-      e.stopPropagation();
-      p.collapsed = !p.collapsed;
-      // On Overview a folded panel moves to the side list, so lay it out again.
-      if (panelPage(p) === 'overview') { s.renderedIds = null; saveLayout(s); renderSwitch(s); return; }
-      applyCollapsed(box, p);
-      min.textContent = p.collapsed ? '\u25B8' : '\u25BE';
-      min.title = p.collapsed ? 'Expand panel' : 'Minimise panel';
-      // A collapsed panel is not painted -- there is nothing to see and
-      // building a thousand table rows for a folded box is waste. So an
-      // expanding panel has to be filled now, or it opens empty.
-      if (!p.collapsed) {
-        paintPanelBody(s, p);
-        reflowTallPanels(s, { keepOrder: true });
+    if (!(def && def.bare)) {
+      const head = el('div', 'panel-head');
+      head.appendChild(el('h3', 'panel-title', cardTitle(s, p)));
+      // Refresh just this card. For most built-ins that means re-walking
+      // only the tables it shows; for the whole-switch panels there is
+      // nothing smaller to ask for, so it is a full collection.
+      const rb = el('button', 'panel-act', '\u27F3');
+      rb.type = 'button';
+      rb.title = 'Read this again';
+      rb.setAttribute('aria-label', 'Read ' + cardTitle(s, p) + ' again');
+      rb.addEventListener('click', (e) => { e.stopPropagation(); refreshPanel(s, p, rb); });
+      head.appendChild(rb);
+      if (p.kind === 'oid') {
+        const ed = el('button', 'panel-act', 'Edit');
+        ed.type = 'button'; ed.title = 'Change this reading';
+        ed.addEventListener('click', (e) => { e.stopPropagation(); openPanelDialog(s, p); });
+        head.appendChild(ed);
+        const rm = el('button', 'panel-act panel-remove', 'Remove');
+        rm.type = 'button'; rm.title = 'Stop reading this';
+        withConfirm(rm, () => {
+          s.panels = s.panels.filter((x) => x.id !== p.id);
+          s.renderedIds = null;
+          saveLayout(s);
+          renderSwitch(s);
+        }, { danger: true, confirmText: 'Tap again to remove' });
+        head.appendChild(rm);
       }
-      saveLayout(s);
-    };
-    min.addEventListener('click', toggle);
-    // The whole header folds the panel, not just the text of the title.
-    // The title is a line of text a few pixels tall inside a header three
-    // times that; clicking the obvious target and having nothing happen is
-    // the app's fault, not the operator's.
-    head.addEventListener('click', (e) => {
-      // The buttons and the grip do their own jobs.
-      if (e.target.closest('.panel-act') || e.target.closest('.grip')) return;
-      toggle(e);
-    });
-    head.appendChild(min);
-
-    const rm = el('button', 'panel-act panel-remove', '\u2715');
-    rm.type = 'button'; rm.title = 'Remove panel';
-    rm.addEventListener('click', (e) => {
-      e.stopPropagation();
-      s.panels = s.panels.filter((x) => x.id !== p.id);
-      s.renderedIds = null;
-      saveLayout(s);
-      renderSwitch(s);
-    });
-    head.appendChild(rm);
-    box.appendChild(head);
+      box.appendChild(head);
+    }
 
     const body = el('div', 'panel-body');
     box.appendChild(body);
     p._box = box;
-    applyCollapsed(box, p);
     p._body = body;
     paintPanelBody(s, p);
-
-    // ---- drag to reorder ----
-    grip.addEventListener('dragstart', (e) => {
-      e.dataTransfer.setData('text/plain', p.id);
-      e.dataTransfer.effectAllowed = 'move';
-      box.classList.add('dragging');
-    });
-    grip.addEventListener('dragend', () => box.classList.remove('dragging'));
-    box.addEventListener('dragover', (e) => { e.preventDefault(); box.classList.add('drag-over'); });
-    box.addEventListener('dragleave', () => box.classList.remove('drag-over'));
-    box.addEventListener('drop', (e) => {
-      e.preventDefault();
-      box.classList.remove('drag-over');
-      const from = e.dataTransfer.getData('text/plain');
-      if (!from || from === p.id) return;
-      const fi = s.panels.findIndex((x) => x.id === from);
-      const ti = s.panels.findIndex((x) => x.id === p.id);
-      if (fi < 0 || ti < 0) return;
-      const [moved] = s.panels.splice(fi, 1);
-      s.panels.splice(ti, 0, moved);
-      s.renderedIds = null;
-      saveLayout(s);
-      renderSwitch(s);
-    });
-
-    // ---- resize ----
-    // Three grab areas rather than one corner: the right edge for width,
-    // the bottom edge for height, the corner for both. A 16px corner is
-    // hard to find and, since most panels start full width, dragging it
-    // right does nothing -- which reads as "resize is broken".
-    const startResize = (e, mode) => {
-      e.preventDefault(); e.stopPropagation();
-      const handle = e.currentTarget;
-      try { handle.setPointerCapture(e.pointerId); } catch (err) { /* older engines */ }
-      const gridW = s.grid.getBoundingClientRect().width;
-      const colW = gridW / GRID_COLS;
-      const startX = e.clientX, startY = e.clientY;
-      const startSpan = p.span || GRID_COLS;
-      const startH = p.h || box.getBoundingClientRect().height;
-
-      box.classList.add('resizing');
-      const badge = el('div', 'resize-badge', '');
-      box.appendChild(badge);
-      const paint = () => {
-        badge.textContent = (p.span || GRID_COLS) + '/' + GRID_COLS + ' wide  \u00b7  ' +
-          Math.round(p.h || box.getBoundingClientRect().height) + 'px tall';
-      };
-      paint();
-
-      const move = (ev) => {
-        p.userSized = true;
-        p.autoGrow = false;
-        box.classList.remove('auto-grow');
-        if (mode !== 'height') {
-          const span = Math.max(2, Math.min(GRID_COLS, startSpan + Math.round((ev.clientX - startX) / colW)));
-          box.style.gridColumn = 'span ' + span;
-          p.span = span;
-        }
-        if (mode !== 'width') {
-          const h = Math.max(120, startH + (ev.clientY - startY));
-          box.style.height = h + 'px';
-          p.h = Math.round(h);
-        }
-        paint();
-      };
-      const up = () => {
-        handle.removeEventListener('pointermove', move);
-        handle.removeEventListener('pointerup', up);
-        window.removeEventListener('pointerup', up);
-        box.classList.remove('resizing');
-        badge.remove();
-        saveLayout(s);
-        // Apply anything that arrived while the pointer was down.
-        if (s.renderPending) { s.renderPending = false; renderSwitch(s); }
-      };
-      handle.addEventListener('pointermove', move);
-      handle.addEventListener('pointerup', up);
-      window.addEventListener('pointerup', up);
-    };
-
-    for (const [cls, mode, tip] of [
-      ['panel-resize-x', 'width', 'Drag to change width'],
-      ['panel-resize-y', 'height', 'Drag to change height'],
-      ['panel-resize', 'both', 'Drag to resize']
-    ]) {
-      const handle = el('div', cls, '');
-      handle.title = tip;
-      handle.addEventListener('pointerdown', (e) => startResize(e, mode));
-      box.appendChild(handle);
-    }
-
     return box;
   }
 
@@ -3789,20 +3599,34 @@
     }) };
   }
 
-  function openTabbedPopout(s, title, tabs, popTimers) {
+  // opts.sub: a line under the title (the switch, a port's state);
+  // opts.wide: the wider dialog, for the front-panel picker.
+  function openTabbedPopout(s, title, tabs, popTimers, opts) {
+    opts = opts || {};
     const prev = document.querySelector('.port-detail-back');
     if (prev) prev.remove();
     const back = el('div', 'port-detail-back');
-    const pop = el('div', 'port-detail');
+    const pop = el('div', 'port-detail' + (opts.wide ? ' wide' : ''));
+    pop.setAttribute('role', 'dialog');
+    pop.setAttribute('aria-modal', 'true');
+    pop.setAttribute('aria-label', title);
     // Esc closes it (A5). The listener goes with the pop-out however it closes,
     // so a later Esc cannot close the next one opened.
     const esc = (e) => { if (e.key === 'Escape') close(); };
-    const close = () => { for (const t of (popTimers || [])) clearInterval(t); back.remove(); document.removeEventListener('keydown', esc); };
+    const opener = document.activeElement;
+    const close = () => {
+      for (const t of (popTimers || [])) clearInterval(t);
+      back.remove(); document.removeEventListener('keydown', esc);
+      if (opener && opener.isConnected && opener.focus) opener.focus();
+    };
     back.addEventListener('click', (e) => { if (e.target === back) close(); });
     document.addEventListener('keydown', esc);
     const head = el('div', 'port-detail-head');
-    head.appendChild(el('h3', '', title));
-    const x = el('button', 'port-detail-x', '\u00d7'); x.type = 'button';
+    const names = el('div', 'pd-names');
+    names.appendChild(el('h3', '', title));
+    if (opts.sub) names.appendChild(el('small', '', opts.sub));
+    head.appendChild(names);
+    const x = el('button', 'btn port-detail-x', 'Close'); x.type = 'button';
     x.addEventListener('click', close); head.appendChild(x);
     pop.appendChild(head);
 
@@ -3819,6 +3643,7 @@
       b.addEventListener('click', () => show(i));
       strip.appendChild(b); btns.push(b);
     });
+    if (tabs.length < 2) strip.hidden = true;
     pop.appendChild(strip);
     tabs.forEach((t, i) => {
       const pane = el('div', 'pd-pane'); if (i !== 0) pane.style.display = 'none';
@@ -3827,6 +3652,7 @@
     });
     back.appendChild(pop);
     document.body.appendChild(back);
+    setTimeout(() => { if (x.isConnected) x.focus(); }, 0);
     return { close, showTab: show, panes };
   }
 
@@ -3856,6 +3682,17 @@
           .catch((e) => { clear(setWrap); setWrap.appendChild(el('div', 'sw-err', 'Could not read settings: ' + e.message)); });
       }
       if (!defs.children.length && !hasIf) pane.appendChild(el('div', 'card-sub', 'No port details available.'));
+      // The port's own actions: restart the power it gives, shut it down or
+      // turn it on (portActionsCell, 07-ports.js).
+      const act = portActionInfo(s, detail);
+      if (act) {
+        pane.appendChild(el('div', 'port-detail-sub', 'Actions'));
+        const t = el('table', 'pd-acts');
+        const tr = el('tr');
+        tr.appendChild(portActionsCell(s, act));
+        t.appendChild(tr);
+        pane.appendChild(t);
+      }
     } });
 
 
@@ -3931,7 +3768,23 @@
       } });
     }
 
-    openTabbedPopout(s, (opts.title || ('Interface ' + detail.name)), tabs, popTimers);
+    const info = portActionInfo(s, detail);
+    openTabbedPopout(s, (opts.title || detail.name), tabs, popTimers, { sub: info ? info.words : (opts.title ? '' : 'Interface') });
+  }
+
+  /** What the port popout's actions need about a port, from the same reading as Every port. */
+  function portActionInfo(s, detail) {
+    if (!s.health || detail.ifIndex === null || detail.ifIndex === undefined) return null;
+    let x = null;
+    try { x = epPorts(s).list.find((y) => String(y.ifx) === String(detail.ifIndex)); } catch (e) { x = null; }
+    if (!x) return null;
+    const l2l3 = (x.detail.sw || {}).l2l3 || '';
+    return {
+      name: x.name, ifIndex: x.r.index, poePort: x.poe ? cellValue(x.poe.portIndex, x.poe.index) : null,
+      adminUp: x.st.cls !== 'shut', uplink: x.uplink, fault: !!x.st.fault, detail: x.detail,
+      l2l3, hasL2L3Data: !!((s.health.portL2L3 || []).length),
+      words: sentenceCase(x.st.word || '') + (x.uplink ? ', faces ' + x.uplink : '')
+    };
   }
 
   // =================================================================
@@ -6465,6 +6318,7 @@
     if (p.kind === 'oid') { paintOidPanel(s, p, body); return; }
     try {
       paintBuiltin(s, p.key, body, p);
+      applyPageFilter(s, p);
     } catch (e) {
       body.appendChild(el('div', 'panel-err', 'Could not render this panel: ' + e.message));
       appLog('error', 'Panel render failed', { panel: p.title, message: e.message });
@@ -6761,6 +6615,7 @@
   function paintBuiltin(s, key, body, p) {
     // SNMP configuration does not depend on a health collection, so it is
     // handled before the "no data yet" gate the health panels sit behind.
+    if (paintPagePart(s, key, body, p)) return;
     if (key === 'snmpcfg') { paintSnmpPanel(s, body, p); return; }
     if (key === 'acl') { paintAclPanel(s, body, p); return; }
     if (key === 'routing') { paintParts(s, body, p, [['IPv4', paintRoutingPanel], ['IPv6', paintIpv6Panel]]); return; }
@@ -6813,148 +6668,6 @@
 
     switch (key) {
       case 'frontpanel': paintFrontPanel(s, body); return;
-      case 'summary': {
-        const sev = overallSeverity(s);
-        const hero = el('div', 'hero sev-' + (sev === 'info' ? 'ok' : sev));
-        hero.style.margin = '0';
-        const main = el('div', 'hero-main');
-        const nameRow = el('div', 'hero-name-row');
-        nameRow.appendChild(el('div', 'hero-name', sc('sysName') || s.host));
-        if (s.target) {
-          const pen = el('button', 'hero-edit-btn', '\u270E');
-          pen.title = 'Edit name, location and contact';
-          pen.type = 'button';
-          pen.addEventListener('click', (e) => { e.stopPropagation(); editSysIdentity(s); });
-          nameRow.appendChild(pen);
-        }
-        main.appendChild(nameRow);
-        const bits = [];
-        if (sc('sysDescr')) bits.push(sc('sysDescr'));
-        const ident = [];
-        if (h.summary.model) ident.push(h.summary.model);
-        const chassis = h.inventory.find((r) => /chassis/i.test((r.entPhysicalClass && r.entPhysicalClass.display) || ''));
-        if (chassis) {
-          const cell = (c) => (c ? (c.display !== undefined ? c.display : c.value) : null);
-          const sn = cell(chassis.entPhysicalSerialNum);
-          const sw = cell(chassis.entPhysicalSoftwareRev);
-          if (sn) ident.push('S/N ' + sn);
-          if (sw) ident.push('Firmware ' + sw);
-        }
-        if (ident.length) bits.push(ident.join('  \u00b7  '));
-        if (sc('sysUpTime')) bits.push('Uptime: ' + sc('sysUpTime'));
-        const place = [sc('sysLocation'), sc('sysContact')].filter((x) => x && x !== '(empty)');
-        if (place.length) bits.push(place.join('  \u00b7  '));
-        main.appendChild(el('div', 'hero-sub', bits.join('\n')));
-        hero.appendChild(main);
-        hero.appendChild(el('div', 'hero-badge sev-' + (sev === 'info' ? 'info' : sev),
-          sev === 'ok' ? 'Healthy' : (sev === 'critical' ? 'Critical' : (sev === 'warning' ? 'Attention' : 'Info'))));
-        body.appendChild(hero);
-
-        // Findings belong with the verdict they produced, not in a panel
-        // of their own: the badge above says how the switch is, and these
-        // say why.
-        // Use the shared live-alert set so the findings shown here are exactly
-        // what the Attention badge counts (see liveAlerts).
-        const list = liveAlerts(s);
-        const real = list.filter((x) => x.severity !== 'ok');
-        const shown = real.length ? real : list;
-        if (shown.length) {
-          const wrap = el('div', 'hero-findings');
-          for (const f of shown.sort((a, x) => (SEV_ORDER[a.severity] ?? 9) - (SEV_ORDER[x.severity] ?? 9))) {
-            const row = el('div', 'alert-row sev-' + f.severity);
-            row.appendChild(el('div', 'alert-area', f.area));
-            row.appendChild(el('div', 'alert-msg', f.message));
-            wrap.appendChild(row);
-          }
-          body.appendChild(wrap);
-        }
-
-        // --- quick actions ---
-        // The things you come to a switch to *do*, next to the summary of
-        // what it is. Each opens its result rather than a settings page.
-        const qa = el('div', 'quick-actions');
-        const act = (label, cls, fn, busy, title) => {
-          const b = el('button', 'btn ' + (cls || ''), busy || label);
-          b.type = 'button';
-          if (title) b.title = title;
-          if (busy) b.disabled = true; else b.addEventListener('click', fn);
-          qa.appendChild(b);
-          return b;
-        };
-        act(s.tech ? 'Recollect tech-support' : 'Collect tech-support', '',
-          () => startTechCollect(s), s.techBusy, 'Runs show tech-support over SSH');
-        if (s.tech) {
-          act('View tech-support', '', () => openOverlay(s, 'techOverlay'));
-        }
-        // When the two configurations are identical there is only one
-        // thing to back up, and offering a choice between two copies of
-        // the same file is a decision with no consequence.
-        const savedCell = h.scalars && h.scalars['rlRunningCDBequalToStartupCDB'];
-        const identical = !!savedCell && (
-          (savedCell.value !== undefined && savedCell.value !== null)
-            ? (Number(savedCell.value) === 1 || /true|yes|equal/i.test(String(savedCell.value)))
-            : /true|yes|equal/i.test(String(savedCell.display)));
-        if (identical) {
-          act('Download config', 'btn-blue', () => backupConfig(s, 'running'), s.cfgBusy,
-            'Running and startup are identical; fetches it over TFTP and saves it');
-        } else {
-          act('Download running-config', 'btn-blue', () => backupConfig(s, 'running'),
-            s.cfgBusy, 'Fetches it over TFTP and saves it');
-          act('Download startup-config', 'btn-blue', () => backupConfig(s, 'startup'), s.cfgBusy);
-        }
-        // CLI access moved to its own tab in the task bar (between Overview and
-        // Settings), so it is not a Quick Action anymore.
-        body.appendChild(qa);
-        return;
-      }
-
-      case 'metrics': {
-        // Design v3: six tiles, two across. Each is a word or number and one
-        // line under it. A tile that needs a look is tinted; the rest stay
-        // quiet. CPU and PoE open their history when clicked.
-        const grid = el('div', 'card-grid health-tiles');
-        grid.style.margin = '0';
-        const tile = (label, value, level, sub, graph) => {
-          if (value === null || value === undefined || value === '') return null;
-          const c = el('div', 'card' + (level === 'crit' || level === 'warn' ? ' lvl-' + level : ''));
-          c.appendChild(el('div', 'card-label', label));
-          c.appendChild(el('div', 'card-value', String(value)));
-          if (sub) {
-            const line = el('div', 'card-sub');
-            for (const part of [].concat(sub)) {
-              line.appendChild(typeof part === 'string' ? document.createTextNode(part) : part);
-            }
-            c.appendChild(line);
-          }
-          if (graph) {
-            c.classList.add('clickable');
-            c.tabIndex = 0;
-            c.setAttribute('role', 'button');
-            c.title = 'Open the history of ' + label.toLowerCase();
-            const go = () => openGraph(s, graph);
-            c.addEventListener('click', go);
-            c.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
-          }
-          grid.appendChild(c);
-          return c;
-        };
-        const bad = (text) => el('span', 'sub-bad', text);
-        const t = healthTiles(s, h);
-
-        if (t.poe) {
-          const sub = ['of ' + t.poe.budget + ' W'];
-          if (t.poe.faults.length) sub.push(', ', bad('fault on port ' + t.poe.faults.join(', ')));
-          tile('PoE power', t.poe.used + ' W', t.poe.level, sub, 'poeW');
-        }
-        if (t.temp) tile('Temperature', t.temp.c + ' °C', t.temp.level, t.temp.ok ? t.temp.note : bad(t.temp.note));
-        if (t.cpu) tile('CPU', t.cpu.pct + '%', t.cpu.level, t.cpu.note, 'cpu');
-        if (t.pps) tile('CPU input rate', groupNum(t.pps.now) + ' pps', t.pps.level, t.pps.note, 'cpuPps');
-        if (t.flash) tile('Flash free', t.flash.pct + '%', t.flash.level, t.flash.note);
-        if (t.clock) tile('Clock', t.clock.word, t.clock.level, t.clock.note);
-        body.appendChild(grid);
-        return;
-      }
-
       // One panel for the physical box: supplies, fans, sensors, the stack
       // and the identifiable hardware. They are all answers to "what is in
       // this switch and is it healthy", and as five panels they were five
@@ -8684,6 +8397,8 @@
 
   /** Open the configuration overlay, fetching and diffing if needed. */
   function openConfigDiff(s) {
+    // Design v4: the compare is Maintain > Configuration > Unsaved changes.
+    if (s.subMode === 'ready') { showPage(s, 'config', true); return; }
     openOverlay(s, 'cfgOverlay');
     repaintConfig(s);
     const have = s.docs && s.docs.running && s.docs.startup;
@@ -16262,7 +15977,8 @@
    */
   function paintUnsavedBar(s) {
     if (!s.unsavedBar) return;
-    const show = !!s.health && switchSaysUnsaved(s) && s.reachable !== false;
+    // Not on Unsaved changes itself: that page is the review and has its own Save.
+    const show = !!s.health && switchSaysUnsaved(s) && s.reachable !== false && pageKey(s) !== 'config';
     s.unsavedBar.classList.toggle('open', show);
   }
 
@@ -16288,194 +16004,12 @@
   }
 
   function initShell(s) {
-    if (s.unsavedReview) s.unsavedReview.addEventListener('click', () => openConfigDiff(s));
+    if (s.unsavedReview) s.unsavedReview.addEventListener('click', () => showPage(s, 'config'));
     if (s.unsavedSave) {
       withConfirm(s.unsavedSave, () => syncConfigs(s), { danger: true, confirmText: 'Tap again to overwrite startup' });
     }
     if (s.staleRetry) s.staleRetry.addEventListener('click', () => refreshAll(s));
     if (s.shEdit) s.shEdit.addEventListener('click', () => editSysIdentity(s));
-  }
-
-  /**
-   * Configuration shows one section at a time, picked from the list down
-   * its left. The list names only the sections with a panel to show.
-   */
-  function configSection(s, visible) {
-    const groupOf = (p) => { const d = builtinDef(p.key); return d && d.group; };
-    const present = CONFIG_GROUPS.filter((g) => visible.some((p) => groupOf(p) === g.key));
-    if (!present.some((g) => g.key === s.cfgSection)) s.cfgSection = present.length ? present[0].key : null;
-    paintConfigRail(s, present);
-    return CONFIG_GROUPS.find((g) => g.key === s.cfgSection) || null;
-  }
-
-  function paintConfigRail(s, present) {
-    if (!s.cfgRail) return;
-    clear(s.cfgRail);
-    for (const g of present) {
-      const b = el('button', 'rail-item' + (g.key === s.cfgSection ? ' on' : ''));
-      b.appendChild(el('span', 'rail-title', g.title));
-      if (g.sub) b.appendChild(el('span', 'rail-sub', g.sub));
-      b.type = 'button';
-      if (g.key === s.cfgSection) b.setAttribute('aria-current', 'true');
-      b.addEventListener('click', () => {
-        if (s.cfgSection === g.key) return;
-        s.cfgSection = g.key;
-        s.renderedIds = null;
-        renderSwitch(s);
-        const box = s.grid && s.grid.closest ? s.grid.closest('.scroll-body') : null;
-        if (box) box.scrollTop = 0;
-      });
-      s.cfgRail.appendChild(b);
-      // Under the open section: a link to each card and each part inside
-      // one, so a long section is one click from any of its settings.
-      if (g.key === s.cfgSection) {
-        s._railJumps = el('div', 'rail-jumps');
-        s._railJumps.setAttribute('aria-label', 'Jump to');
-        s._railSig = null;
-        s.cfgRail.appendChild(s._railJumps);
-      }
-    }
-    watchRailJumps(s);
-  }
-
-  /** The cards in the open section and the sub-headings inside them, in page order. */
-  function railTargets(s) {
-    const out = [];
-    if (!s.grid) return out;
-    for (const panel of s.grid.querySelectorAll('.panel')) {
-      if (panel.parentElement && panel.parentElement.closest('.panel')) continue;
-      const t = panel.querySelector('.panel-title');
-      const label = t ? t.textContent.trim() : '';
-      if (!label) continue;
-      out.push({ node: panel, label, depth: 0 });
-      for (const h of panel.querySelectorAll('.panel-body .sub-head .sub-title strong, .panel-body .section-title')) {
-        const text = (h.classList.contains('section-title') ? (h.firstChild && h.firstChild.textContent) : h.textContent) || '';
-        if (!text.trim()) continue;
-        out.push({ node: h.closest('.sub-head') || h, label: text.trim(), depth: 1 });
-      }
-    }
-    return out;
-  }
-
-  function paintRailJumps(s) {
-    const box = s._railJumps;
-    if (!box || !box.isConnected) return;
-    const targets = railTargets(s);
-    const sig = targets.map((x) => x.depth + x.label).join('|');
-    s._railTargets = targets;
-    if (sig === s._railSig) { spyRailJumps(s); return; }
-    s._railSig = sig;
-    clear(box);
-    // One card with nothing inside it to jump to needs no list.
-    box.hidden = targets.length < 2;
-    targets.forEach((x, i) => {
-      const a = el('button', 'rail-jump d' + x.depth, x.label);
-      a.type = 'button';
-      a.dataset.i = String(i);
-      a.addEventListener('click', () => {
-        const still = s._railTargets && s._railTargets[i];
-        const node = still && still.label === x.label ? still.node : x.node;
-        if (!node || !node.isConnected) return;
-        const calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        node.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' });
-        s._railPinned = i;
-        markRailJump(s, i);
-      });
-      box.appendChild(a);
-    });
-    spyRailJumps(s);
-  }
-
-  function markRailJump(s, i) {
-    if (!s._railJumps) return;
-    for (const a of s._railJumps.children) {
-      const on = Number(a.dataset.i) === i;
-      a.classList.toggle('on', on);
-      if (on) a.setAttribute('aria-current', 'location'); else a.removeAttribute('aria-current');
-    }
-  }
-
-  /** Light the link for the part at the top of the page as it scrolls. */
-  function spyRailJumps(s) {
-    const targets = s._railTargets || [];
-    const box = s.grid && s.grid.closest ? s.grid.closest('.scroll-body') : null;
-    if (!targets.length || !box) return;
-    const top = box.getBoundingClientRect().top + 48;
-    let at = 0;
-    targets.forEach((x, i) => { if (x.node.isConnected && x.node.getBoundingClientRect().top <= top) at = i; });
-    // At the very bottom the last parts can never reach the top: keep the clicked one.
-    if (box.scrollTop + box.clientHeight >= box.scrollHeight - 2 && s._railPinned != null) at = s._railPinned;
-    markRailJump(s, at);
-  }
-
-  /** Repaint the jump list when the section's cards paint, and follow the scroll. Set up once per switch. */
-  function watchRailJumps(s) {
-    if (s._railWatch || !s.grid || typeof MutationObserver === 'undefined') { paintRailJumps(s); return; }
-    let queued = false;
-    const later = () => {
-      if (queued) return;
-      queued = true;
-      requestAnimationFrame(() => { queued = false; paintRailJumps(s); });
-    };
-    s._railWatch = new MutationObserver(later);
-    s._railWatch.observe(s.grid, { childList: true, subtree: true });
-    const box = s.grid.closest ? s.grid.closest('.scroll-body') : null;
-    if (box) {
-      let spying = false;
-      box.addEventListener('scroll', () => {
-        if (spying) return;
-        spying = true;
-        requestAnimationFrame(() => { spying = false; spyRailJumps(s); });
-      }, { passive: true });
-      box.addEventListener('wheel', () => { s._railPinned = null; }, { passive: true });
-    }
-    later();
-  }
-
-  // ---------- Overview layout ----------
-
-  // The Overview's right-hand column. Everything else that is open sits in
-  // the main column; a folded panel is a row in "More about this switch".
-  const OV_SIDE = new Set(['metrics']);
-
-  /**
-   * Overview as the design draws it: the Front panel across the top, then
-   * two columns. The main column holds the open panels (Ports first); the
-   * side holds Health, Recent events and a list of the folded panels, each
-   * with a one-line summary, that opens it when clicked.
-   */
-  function layoutOverview(s, visible) {
-    const open = visible.filter((p) => !p.collapsed);
-    const fp = open.find((p) => p.key === 'frontpanel');
-    if (fp) s.grid.appendChild(buildPanel(s, fp));
-    const cols = el('div', 'ov-cols');
-    const main = el('div', 'ov-main');
-    const side = el('div', 'ov-side');
-    for (const p of open) {
-      if (p === fp) continue;
-      (OV_SIDE.has(p.key) ? side : main).appendChild(buildPanel(s, p));
-    }
-    s._recentCard = open.some((p) => p.key === 'events') ? null : recentEventsCard(s);
-    if (s._recentCard) side.appendChild(s._recentCard);
-    s._moreCard = el('section', 'panel side-card more-card');
-    side.appendChild(s._moreCard);
-    cols.appendChild(main);
-    cols.appendChild(side);
-    s.grid.appendChild(cols);
-    paintOverviewSide(s, visible);
-  }
-
-  /** The parts of the side column that follow the data: tags, events, the list. */
-  function paintOverviewSide(s, visible) {
-    const health = s.panels.find((p) => p.key === 'metrics' && p._box && p._box.isConnected);
-    if (health) {
-      const st = stateWords(s);
-      const first = liveAlerts(s).find((x) => x.severity === st.sev);
-      setHeadTag(health, st.text + (first && st.sev !== 'ok' ? ': ' + first.area : ''),
-        st.sev === 'critical' ? 'crit' : (st.sev === 'warning' ? 'warn' : 'ok'));
-    }
-    if (s._recentCard && s._recentCard.isConnected) paintRecentEvents(s);
-    if (s._moreCard && s._moreCard.isConnected) paintMoreAbout(s, visible.filter((p) => p.collapsed));
   }
 
   /** A tag at the right of a panel's header (Health's verdict, say). */
@@ -16492,40 +16026,18 @@
     tag.style.display = text ? '' : 'none';
   }
 
-  /** Open a folded panel from the side list, in the main column. */
-  function openFoldedPanel(s, p) {
-    p.collapsed = false;
-    s.renderedIds = null;
-    saveLayout(s);
-    renderSwitch(s);
-  }
-
-  function sideHead(title, extra) {
-    const head = el('div', 'panel-head side-head');
-    head.appendChild(el('h2', 'panel-title', title));
-    if (extra) head.appendChild(extra);
-    return head;
-  }
-
   // Severity words a syslog message carries, as tag colours.
   const EV_TAG = { emerg: 'crit', alert: 'crit', crit: 'crit', critical: 'crit', err: 'crit', error: 'crit', warning: 'warn', warn: 'warn' };
 
-  /** The last few messages the switch logged, from this app's receiver (no SNMP). */
-  function recentEventsCard(s) {
-    const card = el('section', 'panel side-card');
-    const all = el('button', 'link-btn', 'All events');
-    all.type = 'button';
-    all.addEventListener('click', () => {
-      const ev = s.panels.find((x) => x.key === 'events');
-      if (ev) openFoldedPanel(s, ev);
-    });
-    card.appendChild(sideHead('Recent events', all));
-    card.appendChild(el('div', 'side-body'));
-    return card;
-  }
-
-  function paintRecentEvents(s) {
-    const body = s._recentCard.querySelector('.side-body');
+  /** The last few messages the switch logged, from this app's receiver (no SNMP): Health's Recent events card. */
+  function paintRecentEvents(s, body, p) {
+    if (p) {
+      s._recentBody = body;
+      const all = headBtn('All events', () => showPage(s, 'activity'));
+      setHeadActions(p, all);
+    }
+    body = body || s._recentBody;
+    if (!body || !body.isConnected) return;
     const fresh = s._recent && Date.now() - s._recent.at < 30000;
     if (!fresh && !s._recentLoading && s.host) {
       s._recentLoading = true;
@@ -16534,7 +16046,7 @@
         body: JSON.stringify({ host: s.host, limit: 5 })
       }).then((r) => r.json()).then((b) => { s._recent = { at: Date.now(), list: (b && b.messages) || [] }; })
         .catch(() => { s._recent = { at: Date.now(), list: [], error: true }; })
-        .then(() => { s._recentLoading = false; if (s._recentCard && s._recentCard.isConnected) paintRecentEvents(s); });
+        .then(() => { s._recentLoading = false; paintRecentEvents(s); });
     }
     clear(body);
     if (!s._recent) { body.appendChild(el('div', 'card-sub side-empty', 'Reading events…')); return; }
@@ -16551,42 +16063,6 @@
       row.appendChild(el('span', 'tag ' + (EV_TAG[sev.toLowerCase()] || 'off'), sev.charAt(0).toUpperCase() + sev.slice(1)));
       row.appendChild(el('span', 'ev-text', m.message || m.mnemonic || ''));
       body.appendChild(row);
-    }
-  }
-
-  /** What a folded panel holds, in a few words, for the side list. */
-  function foldedSummary(s, p) {
-    const h = s.health || {};
-    const n = (a) => (Array.isArray(a) ? a.length : 0);
-    switch (p.key) {
-      case 'summary': return 'Name, findings, tech-support, config files';
-      case 'metrics': return 'CPU, temperature, PoE, flash';
-      case 'interfaces': return n(h.interfaces) + ' interfaces';
-      case 'events': return 'Syslog and traps';
-      case 'hardware': return [n(h.psus) && n(h.psus) + ' PSUs', n(h.fans) && n(h.fans) + ' fans', n(h.sensors) && n(h.sensors) + ' sensors'].filter(Boolean).join(', ') || 'Power, fans, sensors';
-      case 'connected': return (n(h.cdp) + n(h.lldp)) + ' neighbours, ' + n(h.macTable) + ' MACs';
-      case 'stp': return (h.summary && h.summary.stpIsRoot ? 'Root bridge' : 'Not root') + ', ' + String((h.summary && h.summary.stpMode) || 'mode not reported').toUpperCase();
-      case 'auth': return 'Sessions and 802.1X hosts';
-      case 'frontpanel': return 'Every port as on the switch';
-      default: return p.oid || '';
-    }
-  }
-
-  function paintMoreAbout(s, folded) {
-    const card = s._moreCard;
-    clear(card);
-    card.appendChild(sideHead('More about this switch'));
-    if (!folded.length) {
-      card.appendChild(el('div', 'card-sub side-empty', 'Everything is open on the page.'));
-      return;
-    }
-    for (const p of folded) {
-      const row = el('button', 'more-row');
-      row.type = 'button';
-      row.appendChild(el('span', 'more-name', p.key === 'connected' ? 'Neighbours and MAC table' : p.title));
-      row.appendChild(el('span', 'more-sum', foldedSummary(s, p)));
-      row.addEventListener('click', () => openFoldedPanel(s, p));
-      card.appendChild(row);
     }
   }
 
@@ -17483,7 +16959,7 @@
     }
 
     if (key === 'poe') {
-      const adm = leaveSelect([{ label: 'On', value: '1' }, { label: 'Off', value: '0' }]);
+      const adm = leaveSelect([{ label: 'On', value: '1' }, { label: 'Off', value: '0' }, { label: 'Restart: off, then on', value: 'bounce' }]);
       const pri = leaveSelect([{ label: 'Critical', value: 'critical' }, { label: 'High', value: 'high' }, { label: 'Low', value: 'low' }]);
       sec.body.appendChild(field('Power', adm));
       sec.body.appendChild(field('Priority', pri));
@@ -17495,25 +16971,35 @@
         bulkRun(s, e.currentTarget, 'Change PoE', ports, (x) => {
           const row = x.pf && x.pf.poe;
           if (!row) return Promise.resolve({ skip: true });
+          if (adm.value === 'bounce') {
+            // A power restart is its own write; the priority, if picked, follows it.
+            s._ifWriteUntil = Date.now() + 12000;
+            return apiPost('/api/port/poe', { target: s.target, group: row.group, port: row.port, action: 'bounce' }).then(bulkOk)
+              .then((r) => (r.ok && pri.value ? sidePost('/api/ports/poe', { target: s.target, group: row.group, port: row.port, priority: pri.value }).then(bulkOk) : r));
+          }
           const b = { target: s.target, group: row.group, port: row.port };
           if (adm.value) b.admin = adm.value === '1';
           if (pri.value) b.priority = pri.value;
           return sidePost('/api/ports/poe', b).then(bulkOk);
         }, () => panelLoad(s, 'portfeatures'), done);
-      }, { when: () => adm.value === '0', danger: true, confirmText: 'Tap again to cut their power' });
+      }, { when: () => adm.value === '0' || adm.value === 'bounce', danger: true, confirmText: () => (adm.value === 'bounce' ? 'Tap again to restart their power' : 'Tap again to cut their power') });
       return finish();
     }
 
-    if (key === 'security') {
+    // Security, or just its 802.1X or its trust part (the Ports cards on
+    // Security's pages, 36-pages.js).
+    if (key === 'security' || key === 'dot1x' || key === 'trust') {
       const ctl = leaveSelect([{ label: 'Ask: devices sign in (auto)', value: '2' }, { label: 'Off: let every device in', value: '3' }, { label: 'Never allow', value: '1' }]);
       const lock = leaveSelect([{ label: 'Locked', value: '1' }, { label: 'Not locked', value: '0' }]);
       const dhcp = leaveSelect([{ label: 'Trusted', value: '1' }, { label: 'Not trusted', value: '0' }]);
       const arp = leaveSelect([{ label: 'Trusted', value: '1' }, { label: 'Not trusted', value: '0' }]);
-      sec.body.appendChild(field('802.1X', ctl));
-      sec.body.appendChild(field('Port lock', lock));
-      sec.body.appendChild(field('DHCP snooping', dhcp));
-      sec.body.appendChild(field('ARP inspection', arp));
-      note('Trust the ports toward your DHCP server and your other switches. Don\u2019t lock, or ask 802.1X on, the port this PC reaches the switch through.');
+      if (key !== 'trust') sec.body.appendChild(field('802.1X', ctl));
+      if (key === 'security') sec.body.appendChild(field('Port lock', lock));
+      if (key !== 'dot1x') sec.body.appendChild(field('DHCP snooping', dhcp));
+      if (key !== 'dot1x') sec.body.appendChild(field('ARP inspection', arp));
+      note(key === 'trust' ? 'Trust the ports toward your DHCP server and your other switches.'
+        : (key === 'dot1x' ? 'Don\u2019t ask 802.1X on the port this PC reaches the switch through. A port\u2019s host mode is on its 802.1X tab.'
+          : 'Trust the ports toward your DHCP server and your other switches. Don\u2019t lock, or ask 802.1X on, the port this PC reaches the switch through.'));
       withConfirm(apply, (e) => {
         if (!ctl.value && !lock.value && !dhcp.value && !arp.value) { nothing(); return; }
         bulkRun(s, e.currentTarget, 'Change security', ports, async (x) => {
@@ -17586,4 +17072,985 @@
       return finish();
     }
   }
+
+  // =================================================================
+  // 36-pages.js: design v4's frame. The section list down the left (NAV)
+  // and its pages (PAGES); each page's heading, jump links and fact strip;
+  // the six 30-second readings and the Checks card on Health; a Ports card
+  // in each category with "+ Change ports" and the front-panel picker;
+  // Find (Ctrl K); the light and dark themes.
+  // =================================================================
+
+  // The section list: Watch, Configure, Maintain. An entry with kids opens
+  // to show its pages while one of them is open (an accordion).
+  const NAV = [
+    { group: 'Watch', items: [
+      { key: 'home', title: 'Health' },
+      { key: 'activity', title: 'Events and logs' }] },
+    { group: 'Configure', items: [
+      { title: 'System', kids: [['system', 'Name and time'], ['users', 'Users and access'], ['snmp', 'SNMP']] },
+      { title: 'Ports', kids: [['ports', 'Every port'], ['neighbors', 'What is plugged in'], ['lag', 'Port channels'], ['portset', 'Discovery and recovery']] },
+      { key: 'stp', title: 'Spanning tree' },
+      { title: 'VLANs', kids: [['vlans', 'All VLANs'], ['voice', 'Voice VLAN'], ['mcast', 'Multicast snooping']] },
+      { title: 'IP and routing', kids: [['ipv4', 'IPv4'], ['ipv6', 'IPv6'], ['dns', 'DNS']] },
+      { title: 'Security', kids: [['dot1x', '802.1X and servers'], ['dhcp', 'DHCP and ARP protection'], ['acl', 'Access lists'], ['who', 'Who is signed in']] },
+      { key: 'qos', title: 'QoS' }] },
+    { group: 'Maintain', items: [
+      { title: 'Configuration', kids: [['config', 'Unsaved changes'], ['cfghist', 'Versions'], ['cfgdl', 'Backup and tech-support']] },
+      { title: 'Firmware and files', kids: [['firmware', 'Firmware'], ['flash', 'Files on flash']] },
+      { key: 'reboot', title: 'Reboot' },
+      { title: 'Diagnostics', kids: [['capture', 'Packet capture'], ['mirror', 'Port mirroring'], ['ping', 'Ping']] },
+      { key: 'cli', title: 'Command line' },
+      { key: 'connection', title: 'Connection' }] }
+  ];
+
+  // Each page's heading and the sentence under it. `own` pages are not
+  // cards in the grid: the command line and the sign-in form.
+  const PAGES = {
+    home: { title: 'Health', desc: 'What the switch reports right now. The six readings below are checked every 30 seconds; pick one to see it over time.' },
+    activity: { title: 'Events and logs', desc: 'Everything the switch told this app: its own event log, syslog it sent, and SNMP traps.' },
+    system: { title: 'Name and time', desc: 'How the switch keeps its clock. Its name, location and contact are the pencil by its name.' },
+    users: { title: 'Users and access', desc: 'Who may sign in to the switch, and over what.' },
+    snmp: { title: 'SNMP', desc: 'Who may read or change the switch over SNMP, and where it sends notifications.' },
+    ports: { title: 'Every port', desc: 'Every port, one view at a time. Pick several to change them together, or pick a port’s name for all of its settings.' },
+    neighbors: { title: 'What is plugged in', desc: 'Devices the switch has found on its ports.' },
+    lag: { title: 'Port channels', desc: 'Several ports joined into one link to another switch.' },
+    portset: { title: 'Discovery and recovery', desc: 'Settings for every port at once. One port’s own LLDP and energy saving are on its Features tab.' },
+    stp: { title: 'Spanning tree', desc: 'How the switch avoids loops, and what the tree looks like right now.' },
+    vlans: { title: 'All VLANs', desc: 'The VLANs on the switch and which ports carry them.' },
+    voice: { title: 'Voice VLAN', desc: 'Puts phones on their own VLAN.' },
+    mcast: { title: 'Multicast snooping', desc: 'Sends multicast only to the ports that asked for it, instead of every port.' },
+    ipv4: { title: 'IPv4', desc: 'The switch’s own IPv4 addresses and the routes it uses.' },
+    ipv6: { title: 'IPv6', desc: 'Where the switch answers on IPv6, its addresses, and its IPv6 routes.' },
+    dns: { title: 'DNS', desc: 'The name servers the switch asks, and the names it knows by itself.' },
+    dot1x: { title: '802.1X and sign-in servers', desc: 'Devices sign in before a port lets them through, on the ports you pick below.' },
+    dhcp: { title: 'DHCP and ARP protection', desc: 'Stops rogue DHCP servers and spoofed addresses on the VLANs you turn it on for.' },
+    acl: { title: 'Access lists', desc: 'Rules that permit or deny traffic, bound to a port or a VLAN. Rules run in order; the first match wins.' },
+    who: { title: 'Who is signed in', desc: 'Everyone using the switch now: this app, management sessions and devices signed in by 802.1X.' },
+    qos: { title: 'QoS', desc: 'How the switch sorts traffic into queues on the way out.' },
+    config: { title: 'Unsaved changes', desc: 'What runs now but is lost at the next restart. Save it to startup to keep it.' },
+    cfghist: { title: 'Versions', desc: 'Every configuration this app has read from the switch, so you can see what changed and when.' },
+    cfgdl: { title: 'Backup and tech-support', desc: 'Copies of the configuration to keep, and the report Cisco support asks for.' },
+    firmware: { title: 'Firmware', desc: 'The software the switch runs. It holds two images and starts from one of them.' },
+    flash: { title: 'Files on flash', desc: 'The files stored on the switch: configurations, captures and logs.' },
+    reboot: { title: 'Reboot', desc: 'Restart the switch now or at a quieter time. Every port drops for a few minutes while it starts again.' },
+    capture: { title: 'Packet capture', desc: 'The switch records the traffic on a port to a file you can open in Wireshark.' },
+    mirror: { title: 'Port mirroring', desc: 'Copies a port’s traffic to another port, where a computer can record it.' },
+    ping: { title: 'Ping', desc: 'Checks whether an address answers SNMP, from this app’s computer, with this switch’s sign-in.' },
+    cli: { title: 'Command line', desc: 'A terminal on the switch, over SSH or the console cable.', own: true },
+    connection: { title: 'Connection', desc: 'How this app signs in to the switch and how often it reads it.', own: true }
+  };
+
+  /** The page open on a switch: its own, or Health. */
+  function pageKey(s) { return s && PAGES[s.page] ? s.page : 'home'; }
+
+  /** The NAV entry (and its group) a page sits under. */
+  function navOf(page) {
+    for (const g of NAV) for (const it of g.items) {
+      if (it.key === page) return { group: g.group, item: it, label: it.title };
+      const kid = (it.kids || []).find((k) => k[0] === page);
+      if (kid) return { group: g.group, item: it, label: it.title + ', ' + kid[1] };
+    }
+    return null;
+  }
+
+  // ---------- the section list ----------
+
+  /** Draw the section list for the open page: groups, entries, and the open entry's pages. */
+  function paintRail(s) {
+    const rail = s.rail;
+    if (!rail) return;
+    const page = pageKey(s);
+    const keep = rail.scrollTop;
+    clear(rail);
+    const st = stateWords(s);
+    const unsaved = !!s.health && switchSaysUnsaved(s);
+    const item = (key, title, cls, count) => {
+      const b = el('button', 'rail-item' + (cls ? ' ' + cls : ''));
+      b.type = 'button';
+      b.dataset.page = key;
+      b.appendChild(el('span', 'rail-title', title));
+      if (count) b.appendChild(el('span', 'count ' + (count.cls || ''), count.text));
+      if (key === page) b.setAttribute('aria-current', 'true');
+      b.addEventListener('click', () => showPage(s, key));
+      return b;
+    };
+    for (const g of NAV) {
+      const sec = el('div', 'rail-group');
+      sec.appendChild(el('h2', null, g.group));
+      const nav = el('div', 'rail-list');
+      for (const it of g.items) {
+        let count = null;
+        if (it.key === 'home' && st.sev && st.sev !== 'ok') count = { text: st.text.replace(/ (faults?|warnings?)$/, ''), cls: st.sev === 'critical' ? 'crit' : 'warn' };
+        if (it.title === 'Configuration' && unsaved) count = { text: 'Unsaved', cls: 'warn' };
+        if (!it.kids) { nav.appendChild(item(it.key, it.title, null, count)); continue; }
+        const open = it.kids.some((k) => k[0] === page);
+        const parent = item(it.kids[0][0], it.title, open ? 'open' : '', count);
+        parent.setAttribute('aria-expanded', open ? 'true' : 'false');
+        parent.dataset.pages = it.kids.map((k) => k[0]).join(' ');
+        delete parent.dataset.page;
+        if (parent.getAttribute('aria-current')) parent.removeAttribute('aria-current');
+        nav.appendChild(parent);
+        if (open) for (const [k, t] of it.kids) nav.appendChild(item(k, t, 'sub'));
+      }
+      sec.appendChild(nav);
+      rail.appendChild(sec);
+    }
+    rail.scrollTop = keep;
+  }
+
+  // ---------- each page's heading, jump links and fact strip ----------
+
+  /** The heading of a page: its name, what it is for, and Health's own actions. */
+  function buildPageHead(s, page) {
+    const P = PAGES[page] || PAGES.home;
+    const wrap = el('div', 'page-head');
+    const head = el('div', 'sec-head');
+    head.appendChild(el('h2', null, P.title));
+    if (P.desc) head.appendChild(el('p', null, P.desc));
+    if (page === 'home') {
+      const acts = el('div', 'sec-acts');
+      acts.appendChild(headBtn('+ Add a reading', () => openPanelDialog(s), 'Read any SNMP value with the full read and show it on this page'));
+      acts.appendChild(headBtn('Arrange this page', () => openArrange(s)));
+      head.appendChild(acts);
+    }
+    wrap.appendChild(head);
+    s._jump = el('nav', 'jump');
+    s._jump.setAttribute('aria-label', 'On this page');
+    wrap.appendChild(s._jump);
+    s._strip = el('div', 'strip');
+    wrap.appendChild(s._strip);
+    return wrap;
+  }
+
+  /** Fill the jump links and the fact strip from what the page holds now. */
+  function paintPageHead(s, page) {
+    if (s._jump && s._jump.isConnected) {
+      const cards = Array.from(s.grid.querySelectorAll('.cards > .card:not(.bare)'));
+      const sig = cards.map((c) => c.id).join('|');
+      if (sig !== s._jumpSig) {
+        s._jumpSig = sig;
+        clear(s._jump);
+        if (cards.length > 2) {
+          for (const c of cards) {
+            const t = c.querySelector('.panel-title');
+            const a = el('a', null, t ? t.textContent : '');
+            a.href = '#' + c.id;
+            a.addEventListener('click', (e) => {
+              e.preventDefault();
+              const calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+              c.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' });
+            });
+            s._jump.appendChild(a);
+          }
+        }
+        s._jump.hidden = cards.length <= 2;
+      }
+    }
+    if (s._strip && s._strip.isConnected) {
+      let cells = [];
+      try { cells = pageStrip(s, page).filter((c) => c && c[1] != null && c[1] !== ''); } catch (e) { cells = []; }
+      clear(s._strip);
+      for (const [k, v, small, cls] of cells) {
+        const d = el('div', cls || null);
+        d.appendChild(el('span', null, k));
+        d.appendChild(el('b', null, String(v)));
+        if (small) d.appendChild(el('small', null, small));
+        s._strip.appendChild(d);
+      }
+      s._strip.hidden = !cells.length;
+    }
+  }
+
+  /** A count and what it counts: "3 VLANs", "1 port". */
+  const nOf = (n, one, many) => n + ' ' + (n === 1 ? one : (many || one + 's'));
+  /** Up-time from sysUpTime's hundredths of a second, as "27 days 16 h". */
+  function upWords(ticks) {
+    const sec = Math.floor(Number(ticks) / 100);
+    if (!Number.isFinite(sec) || sec < 0) return null;
+    const d = Math.floor(sec / 86400), h = Math.floor((sec % 86400) / 3600), m = Math.floor((sec % 3600) / 60);
+    if (d) return d + (d === 1 ? ' day ' : ' days ') + h + ' h';
+    if (h) return h + ' h ' + m + ' min';
+    return m + ' min';
+  }
+  function uptimeTicks(s) {
+    const c = s.health && s.health.scalars && s.health.scalars.sysUpTime;
+    const fromCollect = c ? Number(c.value) : NaN;
+    return Number.isFinite(s.probeUptime) ? s.probeUptime : (Number.isFinite(fromCollect) ? fromCollect : null);
+  }
+
+  /**
+   * The facts at the top of a page: three short readings that say how the
+   * thing stands before you read the cards. Read-only: every setting is in
+   * its card. A fact the switch has not reported is left out.
+   */
+  function pageStrip(s, page) {
+    const h = s.health;
+    if (!h) return [];
+    const sm = h.summary || {};
+    const sc = (k) => (h.scalars && h.scalars[k] ? h.scalars[k] : null);
+    const num = (k) => { const c = sc(k); const n = c ? Number(c.value) : NaN; return Number.isFinite(n) ? n : null; };
+    const onOff = (n) => (n === 1 ? 'On' : (n === 2 || n === 0 ? 'Off' : null));
+    const sys = s._system && s._system.data && !s._system.data.error ? s._system.data : null;
+    switch (page) {
+      case 'system': {
+        const t = (sys && sys.time) || {};
+        return [['Switch time', t.now || null, sentenceCase(CLOCK_WORDS[t.clock] || '')],
+          ['Time zone', t.zoneOffset ? (/^[+-]/.test(t.zoneOffset) ? '' : '+') + t.zoneOffset + (t.zoneCode ? ' ' + t.zoneCode : '') : null, sentenceCase(dstWords(t.dst) || '')],
+          ['SNTP', t.sntp && t.sntp.unicast != null ? (t.sntp.unicast ? 'On' : 'Off') : null, 'Keeps the clock right']];
+      }
+      case 'users': {
+        const a = (sys && sys.access) || {};
+        const web = [a.https ? 'HTTPS on' : (a.https === false ? 'HTTPS off' : null), a.http ? 'HTTP on' : (a.http === false ? 'HTTP off' : null)].filter(Boolean).join(', ');
+        return [['SSH', a.ssh == null ? null : (a.ssh ? 'On' : 'Off'), a.ssh && a.sshPort ? 'Port ' + a.sshPort : 'The command line, encrypted'],
+          ['Telnet', a.telnet == null ? null : (a.telnet ? 'On' : 'Off'), 'Unencrypted'],
+          ['Web page', web || null, a.https && a.httpsPort ? 'Port ' + a.httpsPort : null],
+          ['Local users', sys && sys.users ? String(((sys.users.list) || []).length) : null, 'Added on the switch’s web page']];
+      }
+      case 'snmp': {
+        const t = s.target || {};
+        return [['This app reads with', t.version === '3' ? 'SNMPv3' : 'SNMP v' + (t.version || '2c'), t.version === '3' ? (t.username || '') : 'A community string'],
+          ['Answering', s.reachable === false ? 'No' : 'Yes', s.probeMs != null ? s.probeMs + ' ms' : null]];
+      }
+      case 'ports': return [['Ports up', sm.interfacesTotal ? sm.interfacesUp + ' of ' + sm.interfacesTotal : null, 'Counting every interface'],
+        ['Shut down by an admin', sm.interfacesAdminDown != null ? String(sm.interfacesAdminDown) : null, null],
+        ['PoE in use', sm.poeBudgetW ? Math.round(sm.poeUsedW || 0) + ' W of ' + sm.poeBudgetW + ' W' : null, null]];
+      case 'neighbors': return [['Neighbors', String(sm.neighbourCount || 0), [sm.cdpCount ? sm.cdpCount + ' by CDP' : '', sm.lldpCount ? sm.lldpCount + ' by LLDP' : ''].filter(Boolean).join(', ') || 'By CDP and LLDP'],
+        ['MAC addresses learned', String(sm.macCount || 0), 'In the forwarding table']];
+      case 'stp': return [['Mode', sm.stpMode ? String(sm.stpMode).toUpperCase() : null, sm.stpIsRoot ? 'This switch is the root' : (sm.stpIsRoot === false ? 'Another switch is the root' : null)],
+        ['Ports forwarding', sm.stpPorts ? (sm.stpForwarding || 0) + ' of ' + sm.stpPorts : null, sm.stpBlocked ? sm.stpBlocked + ' blocked' : 'None blocked'],
+        ['Topology changes', sm.stpTopologyChanges != null ? groupNum(sm.stpTopologyChanges) + ' since boot' : null, null]];
+      case 'vlans': {
+        const ids = (h.vlans || []).map((v) => Number(v.index)).filter(Number.isFinite).sort((a, b) => a - b);
+        return [['VLANs', String(ids.length), rangeOf(ids)], ['This app connects to', s.host, null]];
+      }
+      case 'voice': {
+        const v = num('vlanVoiceAdminState');
+        return [['Mode', { 1: 'Off', 2: 'Automatic', 3: 'By maker (OUI)' }[v] || null, 'How phones find the voice VLAN'],
+          ['Voice VLAN', num('vlanVoiceAdminVid') != null ? String(num('vlanVoiceAdminVid')) : null, null]];
+      }
+      case 'ipv4': {
+        const fwd = num('ipForwarding');
+        const def = (h.routeTable || []).find((r) => cellValue(r.ipCidrRouteDest) === '0.0.0.0' && cellValue(r.ipCidrRouteMask) === '0.0.0.0');
+        return [['This app connects to', s.host, null],
+          ['Default gateway', def ? cellValue(def.ipCidrRouteNextHop) : 'None', def ? null : 'No default route'],
+          ['IP routing', fwd === 1 ? 'On' : (fwd === 2 ? 'Off' : null), 'Passes traffic between VLANs and routed ports']];
+      }
+      case 'dns': return [['DNS client', onOff(num('rlDnsClEnable')), 'Lets the switch look up names'],
+        ['Name servers', String((h.dnsServersV2 || []).length), null], ['Search domains', String((h.dnsDomains || []).length), null]];
+      case 'who': return [['Signed in to the switch', String(sm.mgmtSessionCount || 0), 'SSH, Telnet and web'],
+        ['802.1X devices', String(sm.dot1xHostCount || 0), sm.dot1xLockedCount ? sm.dot1xLockedCount + ' locked out' : 'None locked out']];
+      case 'config': return [['Running and startup', switchSaysUnsaved(s) ? 'Differ' : 'The same', switchSaysUnsaved(s) ? 'Save to startup to keep the changes' : 'Nothing to save', switchSaysUnsaved(s) ? 'warn' : '']];
+      case 'cfghist': {
+        const v = (s.cfgHist && s.cfgHist.versions) || null;
+        return [['Versions kept', v ? String(v.length) : null, 'A version is kept when the configuration changes'],
+          ['Newest', v && v.length ? new Date(v[0].at).toLocaleString() : null, null]];
+      }
+      case 'flash': {
+        const free = num('rlFileFreeSizeOfFlash'), total = num('rlFileTotalSizeOfFlash');
+        return [['Flash free', sm.flashFreePct != null ? Math.round(sm.flashFreePct) + '%' : null, total ? fmtBytes(free) + ' of ' + fmtBytes(total) : null]];
+      }
+      case 'reboot': case 'firmware': {
+        const up = upWords(uptimeTicks(s));
+        return [['Up for', up, null], ['Configuration', switchSaysUnsaved(s) ? 'Unsaved changes' : 'Saved', switchSaysUnsaved(s) ? 'A restart loses them' : 'A restart keeps everything', switchSaysUnsaved(s) ? 'warn' : '']];
+      }
+    }
+    return [];
+  }
+
+  /**
+   * A panel that sits on several pages shows on each only what that page
+   * is for (BUILTIN `pages`): its parts (paintParts) and the sub-headings
+   * inside them, and none of the setting rows it names in hideRows.
+   * Run after every paint and reconcile, so a refresh never brings back
+   * what the page leaves out.
+   */
+  function applyPageFilter(s, p) {
+    const def = p && p.kind === 'builtin' ? builtinDef(p.key) : null;
+    const spec = def && def.pages && def.pages[pageKey(s)];
+    if (!spec || !p._body) return;
+    const titleOf = (node) => { const t = node.querySelector('.sub-title strong'); return t ? t.textContent.trim() : ''; };
+    const filterSections = (box, keep) => {
+      let cur = '';
+      for (const c of Array.from(box.children)) {
+        if (c.classList.contains('sub-head')) cur = titleOf(c);
+        const show = keep === true ? !(spec.hide || []).includes(cur) : keep.includes(cur);
+        c.hidden = !show;
+      }
+    };
+    if (spec.parts) {
+      let cur = null;
+      for (const c of Array.from(p._body.children)) {
+        if (c.classList.contains('part-title')) { cur = c.textContent.trim(); c.hidden = true; continue; }
+        const keep = spec.parts[cur];
+        c.hidden = !keep;
+        if (keep) filterSections(c, keep);
+      }
+    } else if (spec.sections) filterSections(p._body, spec.sections);
+    else if (spec.hide) filterSections(p._body, true);
+    if (spec.hideRows) for (const tr of p._body.querySelectorAll('tr')) { if (spec.hideRows.includes(String(tr._ktKey))) tr.hidden = true; }
+  }
+
+  // ---------- the pages' own cards ----------
+
+  /** Built-in cards drawn here rather than in paintBuiltin's switch. */
+  function paintPagePart(s, key, body, p) {
+    switch (key) {
+      case 'metrics': paintPulse(s, body); return true;
+      case 'checks': paintChecks(s, body, p); return true;
+      case 'recent': paintRecentEvents(s, body, p); return true;
+      case 'stpports': case 'qosports': case 'trustports': case 'dot1xports': paintFeatureCard(s, body, p); return true;
+      case 'cfgfiles': paintCfgFiles(s, body, p); return true;
+      case 'backup': paintBackup(s, body, p); return true;
+      case 'ping': paintPing(s, body, p); return true;
+    }
+    return false;
+  }
+
+  /** The pages that are not cards in the grid: the command line and the connection. */
+  function paintOwnPage(s, page) {
+    if (s.renderedIds && s.renderedIds[0] === page) return;
+    s.renderedIds = [page];
+    clear(s.grid);
+    s.grid.appendChild(buildPageHead(s, page));
+    if (page === 'cli') {
+      const cards = el('div', 'cards');
+      const card = el('section', 'panel card');
+      const head = el('div', 'panel-head');
+      head.appendChild(el('h3', 'panel-title', 'Terminal'));
+      card.appendChild(head);
+      const body = el('div', 'panel-body');
+      body.appendChild(el('p', 'lead', 'The terminal opens over this page. Close it to come back here; the session stays open until you disconnect.'));
+      const go = el('button', 'btn primary', 'Open the command line');
+      go.type = 'button';
+      go.addEventListener('click', () => openCli(s));
+      body.appendChild(go);
+      card.appendChild(body);
+      cards.appendChild(card);
+      s.grid.appendChild(cards);
+    }
+    paintPageHead(s, page);
+  }
+
+  // ---------- Health: the six 30-second readings ----------
+
+  /** A little line of the last readings, for a reading's corner. */
+  function sparkSvg(values, w, hgt) {
+    const svgNs = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(svgNs, 'svg');
+    svg.setAttribute('width', w); svg.setAttribute('height', hgt);
+    svg.setAttribute('viewBox', '0 0 ' + w + ' ' + hgt);
+    svg.setAttribute('class', 'spark');
+    svg.setAttribute('aria-hidden', 'true');
+    const v = values.filter(Number.isFinite);
+    if (v.length < 2) return svg;
+    const max = Math.max.apply(null, v.concat([1])), min = Math.min.apply(null, v.concat([0]));
+    const pts = v.map((x, i) => [(i * (w - 4) / (v.length - 1) + 2).toFixed(1), (hgt - 3 - (x - min) / ((max - min) || 1) * (hgt - 6)).toFixed(1)]);
+    const path = document.createElementNS(svgNs, 'path');
+    path.setAttribute('d', 'M' + pts.map((q) => q.join(',')).join('L'));
+    path.setAttribute('fill', 'none'); path.setAttribute('stroke', 'currentColor'); path.setAttribute('stroke-width', '1.5');
+    svg.appendChild(path);
+    const dot = document.createElementNS(svgNs, 'circle');
+    dot.setAttribute('cx', pts[pts.length - 1][0]); dot.setAttribute('cy', pts[pts.length - 1][1]);
+    dot.setAttribute('r', '2.2'); dot.setAttribute('fill', 'currentColor');
+    svg.appendChild(dot);
+    return svg;
+  }
+
+  /** What the six readings say now: [key, label, value, unit, line, level, graph]. */
+  function pulseReadings(s) {
+    const h = s.health;
+    const t = h ? healthTiles(s, h) : {};
+    const last = (k) => (s.history || []).slice(-20).map((x) => x[k]);
+    const unsaved = !!h && switchSaysUnsaved(s);
+    const up = uptimeTicks(s);
+    const out = [];
+    out.push({ key: 'reach', label: 'Answering', value: s.reachable === false ? 'No' : (s.probeMs != null ? String(s.probeMs) : 'Yes'),
+      unit: s.reachable !== false && s.probeMs != null ? 'ms' : '', line: s.reachable === false ? 'Not answering SNMP' : 'Responds to SNMP',
+      level: s.reachable === false ? 'crit' : '' });
+    if (t.cpu) out.push({ key: 'cpu', label: 'CPU', value: String(latestOf(s.history, 'cpu') ?? t.cpu.pct), unit: '%', line: t.cpu.note,
+      level: t.cpu.level === 'good' ? '' : t.cpu.level, graph: 'cpu', spark: last('cpu') });
+    else out.push({ key: 'cpu', label: 'CPU', value: '—', line: 'Not reported' });
+    if (t.poe) out.push({ key: 'poe', label: 'PoE power', value: String(Math.round(t.poe.used)), unit: 'W',
+      line: 'of ' + t.poe.budget + ' W' + (t.poe.faults.length ? ', fault on port ' + t.poe.faults.join(', ') : ''),
+      level: t.poe.level === 'good' ? '' : t.poe.level, graph: 'poeW', spark: last('poeW') });
+    else out.push({ key: 'poe', label: 'PoE power', value: 'None', line: 'This switch gives no power' });
+    if (t.pps) out.push({ key: 'pps', label: 'CPU input rate', value: groupNum(t.pps.now), unit: 'pps', line: t.pps.note,
+      level: t.pps.level === 'good' ? '' : t.pps.level, graph: 'cpuPps', spark: last('cpuPps') });
+    else out.push({ key: 'pps', label: 'CPU input rate', value: '—', line: 'Not reported' });
+    out.push({ key: 'saved', label: 'Configuration', value: h ? (unsaved ? 'Unsaved' : 'Saved') : '—',
+      line: unsaved ? 'Running differs from startup' : 'Running matches startup', level: unsaved ? 'warn' : '', go: 'config' });
+    const fresh = up != null && up < 24 * 3600 * 100;
+    out.push({ key: 'uptime', label: 'Restarts', value: up == null ? '—' : (fresh ? 'Today' : 'None'),
+      line: up == null ? 'Up-time not reported' : 'Up ' + upWords(up), level: fresh ? 'warn' : '', go: 'reboot' });
+    return out;
+  }
+
+  function paintPulse(s, body) {
+    if (!body) return;
+    const readings = pulseReadings(s);
+    const sig = JSON.stringify(readings.map((r) => [r.value, r.unit, r.line, r.level, (r.spark || []).join(',')]));
+    if (body._pulseSig === sig && body.firstChild) return;
+    const changed = body._pulseSig ? JSON.parse(body._pulseSig) : null;
+    body._pulseSig = sig;
+    clear(body);
+    const wrap = el('div', 'pulse');
+    wrap.setAttribute('role', 'group');
+    wrap.setAttribute('aria-label', 'Checked every 30 seconds');
+    readings.forEach((r, i) => {
+      const clickable = !!(r.graph || r.go);
+      const b = el(clickable ? 'button' : 'div', 'reading' + (r.level ? ' ' + r.level : ''));
+      if (clickable) {
+        b.type = 'button';
+        b.title = r.graph ? 'Open ' + r.label.toLowerCase() + ' over time' : 'Open ' + PAGES[r.go].title;
+        b.addEventListener('click', () => (r.graph ? openGraph(s, r.graph) : showPage(s, r.go)));
+      }
+      const k = el('div', 'k');
+      if (r.key === 'reach') k.appendChild(el('span', 'led' + (r.level ? ' ' + r.level : '')));
+      k.appendChild(document.createTextNode(r.label));
+      b.appendChild(k);
+      const v = el('div', 'v', r.value);
+      if (r.unit) v.appendChild(el('small', null, r.unit));
+      if (r.spark) v.appendChild(sparkSvg(r.spark, 60, 22));
+      b.appendChild(v);
+      b.appendChild(el('div', 's', r.line));
+      // A reading that changed since the last paint flashes once.
+      if (changed && changed[i] && changed[i][0] !== r.value) b.classList.add('tick');
+      wrap.appendChild(b);
+    });
+    body.appendChild(wrap);
+  }
+
+  // ---------- Health: every check, with its rule and its reading ----------
+
+  /** The checks the full read makes: which findings (buildAlerts) each one owns. */
+  const FULL_CHECKS = [
+    { label: 'Status light', rule: 'Front-panel LED not amber', match: (a) => a.area === 'System' && /LED/i.test(a.message) },
+    { label: 'PoE port faults', rule: 'No powered device cut off', match: (a) => a.area === 'PoE' && /^Port /.test(a.message) },
+    { label: 'PoE budget', rule: 'Each power source under 90%', match: (a) => a.area === 'PoE' && /^PSE /.test(a.message) },
+    { label: 'CPU, 5 minutes', rule: 'Under 80%', match: (a) => a.area === 'CPU' },
+    { label: 'Temperature', rule: 'Every sensor under its limit', match: (a) => a.area === 'Temperature' },
+    { label: 'Power supplies', rule: 'Each one normal', match: (a) => a.area === 'Power' },
+    { label: 'Fans', rule: 'Each one normal', match: (a) => a.area === 'Cooling' },
+    { label: 'Flash free', rule: 'More than 10% left', match: (a) => a.area === 'Flash' },
+    { label: 'Spanning tree', rule: 'No churn, nothing stuck or inconsistent', match: (a) => a.area === 'Spanning tree' },
+    { label: '802.1X lockouts', rule: 'No client locked out', match: (a) => /^802\.1x$/i.test(a.area) },
+    { label: 'Port errors', rule: 'Error counters not growing', match: (a) => a.area === 'Interfaces' }
+  ];
+
+  function paintChecks(s, body, p) {
+    clear(body);
+    const h = s.health;
+    const t = h ? healthTiles(s, h) : {};
+    const sm = (h && h.summary) || {};
+    const alerts = liveAlerts(s).filter((a) => a.severity !== 'ok');
+    const lvl = (sev) => (sev === 'critical' ? 'crit' : (sev === 'warning' || sev === 'info' ? 'warn' : ''));
+    const row = (list, label, rule, reading, level) => {
+      const r = el('div', 'check' + (level ? ' ' + level : ''));
+      r.appendChild(el('span', 'm'));
+      const mid = el('div');
+      mid.appendChild(el('b', null, label));
+      mid.appendChild(el('div', 'd', rule));
+      r.appendChild(mid);
+      r.appendChild(el('span', 'r', reading == null ? '—' : String(reading)));
+      list.appendChild(r);
+      return level ? 1 : 0;
+    };
+    let need = 0;
+    const cadence = (title, note) => {
+      const c = el('div', 'cadence');
+      c.appendChild(el('h4', null, title));
+      c.appendChild(el('span', null, note));
+      body.appendChild(c);
+      const list = el('div', 'checks');
+      body.appendChild(list);
+      return list;
+    };
+
+    // The probe's six, every 30 seconds.
+    const quick = cadence('Every 30 seconds', 'One small SNMP read. It also decides whether the switch is answering and whether it restarted.');
+    const R = {};
+    for (const r of pulseReadings(s)) R[r.key] = r;
+    need += row(quick, 'Answering', 'Responds to SNMP', R.reach.value + (R.reach.unit ? ' ' + R.reach.unit : ''), R.reach.level);
+    need += row(quick, 'Restart', 'Up-time keeps counting up', R.uptime.line.replace(/^Up /, ''), R.uptime.level);
+    need += row(quick, 'CPU', t.cpu ? t.cpu.note : '1-minute average', R.cpu.value + (R.cpu.unit || ''), R.cpu.level);
+    need += row(quick, 'PoE power', 'Power drawn by devices', t.poe ? Math.round(t.poe.used) + ' W of ' + t.poe.budget + ' W' : 'No PoE', R.poe.level === 'crit' && t.poe && !t.poe.faults.length ? 'crit' : (R.poe.level === 'warn' ? 'warn' : ''));
+    need += row(quick, 'CPU input rate', 'Packets sent to the CPU', R.pps.value + (R.pps.unit ? ' ' + R.pps.unit : ''), R.pps.level);
+    need += row(quick, 'Configuration saved', 'Running matches startup', R.saved.value, R.saved.level);
+
+    // The full read's checks: each passes unless a finding of its kind is open.
+    const every = Math.round((s.interval || DEFAULT_INTERVAL) / 60);
+    const full = cadence('Every ' + (every >= 1 ? nOf(every, 'minute') : (s.interval || DEFAULT_INTERVAL) + ' seconds'),
+      'The full read. Change how often on the Connection page.');
+    const passing = {
+      'Status light': String(cellValue(h && h.scalars && h.scalars.rlEnvSystemLed) || '').replace(/\(\d+\)/, '') || 'Not amber',
+      'PoE port faults': t.poe ? 'None' : 'No PoE',
+      'PoE budget': sm.poeBudgetW ? Math.round(((sm.poeUsedW || 0) / sm.poeBudgetW) * 100) + '%' : 'No PoE',
+      'CPU, 5 minutes': h && h.scalars && h.scalars.rlCpuUtilDuringLast5Minutes ? cellValue(h.scalars.rlCpuUtilDuringLast5Minutes) + '%' : 'OK',
+      'Temperature': sm.maxTempC != null ? sm.maxTempC + ' °C' : 'Not reported',
+      'Power supplies': h ? nOf((h.psus || []).length, 'supply', 'supplies') + ' normal' : null,
+      'Fans': h ? nOf((h.fans || []).length, 'fan') + ' normal' : null,
+      'Flash free': sm.flashFreePct != null ? Math.round(sm.flashFreePct) + '%' : 'Not reported',
+      'Spanning tree': sm.stpPorts ? 'Stable' : 'Not running',
+      '802.1X lockouts': 'None',
+      'Port errors': 'None growing'
+    };
+    const used = new Set();
+    for (const c of FULL_CHECKS) {
+      const mine = alerts.filter((a) => c.match(a));
+      mine.forEach((a) => used.add(a));
+      const worst = mine.find((a) => a.severity === 'critical') || mine[0];
+      need += row(full, c.label, c.rule, worst ? worst.message.replace(/\.$/, '') : passing[c.label], worst ? lvl(worst.severity) : '');
+    }
+    if (t.clock) need += row(full, 'Clock', 'Time synchronized', t.clock.word + (t.clock.note ? ', ' + t.clock.note : ''), t.clock.level === 'good' ? '' : t.clock.level);
+    // Anything the switch flagged that no check above owns still shows.
+    for (const a of alerts) {
+      if (used.has(a) || String(a.area).toLowerCase() === 'config') continue;
+      need += row(full, a.area, 'Reported by the full read', a.message.replace(/\.$/, ''), lvl(a.severity));
+    }
+    if (p) {
+      const meta = need ? nOf(need, 'needs a look', 'need a look').replace(/^(\d+) needs? a look$/, (m0) => m0) : 'All passing';
+      setHeadActions(p, [el('span', 'head-meta' + (need ? ' warn' : ''), meta)]);
+    }
+  }
+
+  // ---------- Health: Arrange this page ----------
+
+  /** Reorder and hide Health's cards, or put them back as they were. */
+  function openArrange(s) {
+    const pop = openTabbedPopout(s, 'Arrange this page', [{ label: 'Cards', fill: (pane) => {
+      const list = el('div', 'arrange');
+      pane.appendChild(el('p', 'lead', 'Show or hide each card on Health, and move it up or down. Settings pages keep a fixed order.'));
+      pane.appendChild(list);
+      const mine = () => s.panels.filter((p) => panelOnPage(p, 'home') && !(builtinDef(p.key) || {}).bare);
+      const changed = () => { s.renderedIds = null; saveLayout(s); renderSwitch(s); paint(); };
+      const move = (p, by) => {
+        const cards = mine();
+        const i = cards.indexOf(p), j = i + by;
+        if (j < 0 || j >= cards.length) return;
+        const a = s.panels.indexOf(cards[i]), b = s.panels.indexOf(cards[j]);
+        s.panels[a] = cards[j]; s.panels[b] = cards[i];
+        changed();
+      };
+      const paint = () => {
+        clear(list);
+        const cards = mine();
+        cards.forEach((p, i) => {
+          const r = el('div', 'arrange-row');
+          const lab = el('label', 'check-label');
+          const box = el('input'); box.type = 'checkbox'; box.checked = !p.hidden;
+          box.addEventListener('change', () => { p.hidden = !box.checked; changed(); });
+          lab.appendChild(box);
+          lab.appendChild(el('span', null, p.title + (p.kind === 'oid' ? ' (added by you)' : '')));
+          r.appendChild(lab);
+          const up = el('button', 'ibtn', '↑'); up.type = 'button'; up.disabled = i === 0;
+          up.setAttribute('aria-label', 'Move ' + p.title + ' up'); up.addEventListener('click', () => move(p, -1));
+          const dn = el('button', 'ibtn', '↓'); dn.type = 'button'; dn.disabled = i === cards.length - 1;
+          dn.setAttribute('aria-label', 'Move ' + p.title + ' down'); dn.addEventListener('click', () => move(p, 1));
+          r.appendChild(up); r.appendChild(dn);
+          list.appendChild(r);
+        });
+      };
+      paint();
+      const reset = el('button', 'btn danger', 'Reset this page');
+      reset.type = 'button';
+      withConfirm(reset, () => { resetLayout(s); if (pop) pop.close(); }, { danger: true, confirmText: 'Tap again: readings you added are removed' });
+      const foot = el('div', 'pd-foot');
+      foot.appendChild(reset);
+      pane.appendChild(foot);
+    } }], []);
+  }
+
+  // ---------- Ports cards in each category ----------
+
+  // A category's Ports card: the ports using the feature (or all of them),
+  // and "+ Change ports", which opens the front panel to pick any port and
+  // the same change form as Ports > Every port (buildBulkForm).
+  const FEATURE_CARDS = {
+    stpports: { view: 'stp', form: 'stp', has: 'With a link', inUse: (x) => x.st.up, add: 'Change ports', verb: 'Change',
+      title: 'Change spanning tree on ports', lead: 'The tree as each port sees it. Change PortFast or BPDU guard, or turn spanning tree off, on any port.',
+      risky: 'faces another switch. Turning spanning tree off or BPDU guard on there can cut this app off.' },
+    qosports: { view: 'qos', form: 'qos', has: 'Changed from default', inUse: (x) => !!(x.qos && (x.qos.trust === false || x.qos.rateLimit || (x.qos.shaper && x.qos.shaper.on))),
+      add: 'Change ports', verb: 'Change', title: 'Change QoS on ports', lead: 'Ports whose trust or rate limits differ from the switch default. Every port trusts the marks unless it is turned off here.' },
+    trustports: { view: 'security', form: 'trust', has: 'Trusted', inUse: (x) => !!(x.trust && (x.trust.dhcp || x.trust.arp)), add: 'Trust ports', verb: 'Change',
+      title: 'Trust ports for DHCP and ARP', lead: 'Trust the ports toward your DHCP server and your other switches. Untrusted ports have their DHCP and ARP checked.',
+      cols: ['DHCP', 'ARP', 'Plugged in'],
+      cells: (s, x) => [!x.trust ? { v: 'Reading…' } : { v: x.trust.dhcp ? 'Trusted' : 'Not trusted' }, !x.trust ? { v: 'Reading…' } : { v: x.trust.arp ? 'Trusted' : 'Not trusted' }, { v: pluggedWords(x) }] },
+    dot1xports: { view: 'security', form: 'dot1x', has: 'Asking', inUse: (x) => /^auto$/i.test(String((x.detail.dot1x || {}).control || '')), add: 'Add ports', verb: 'Change',
+      title: 'Make ports ask devices to sign in', lead: 'Only these ports check devices with 802.1X. Every other port lets devices straight in.',
+      cols: ['802.1X', 'Plugged in'],
+      cells: (s, x) => { const d1 = x.detail.dot1x || {}; return [{ v: (d1.control ? (D1X_CONTROL_WORDS[d1.control] || sentenceCase(d1.control)) : '—') + (d1.status ? ', ' + String(d1.status).toLowerCase() : '') }, { v: pluggedWords(x) }]; },
+      risky: 'faces another switch. If it cannot sign in, that link stops, and with it this app’s connection.' }
+  };
+
+  function paintFeatureCard(s, body, p) {
+    const cfg = FEATURE_CARDS[p.key];
+    if (!s._ktReconcile) clear(body);
+    const h = s.health;
+    if (!cfg || !h || !(h.interfaces || []).length) return;
+    const view = EP_VIEWS.find((v) => v.key === cfg.view) || EP_VIEWS[0];
+    if (!s._ktReconcile && s.target) for (const k of view.readers) panelEnsure(s, k);
+    const E = epPorts(s);
+    const ready = view.readers.every((k) => E.ready[k]);
+    s._fcAll = s._fcAll || {};
+    const all = !!s._fcAll[p.key];
+    const using = ready ? E.list.filter(cfg.inUse) : [];
+    const rows = all ? E.list : using;
+    const shape = [ready ? 1 : 0, all ? 1 : 0, using.length, rows.length ? 1 : 0].join(':');
+    if (s._ktReconcile && p._fcShape !== shape) { s._ktStructural = true; return; }
+    p._fcShape = shape;
+    if (!s._ktReconcile) {
+      const seg = el('div', 'seg');
+      [cfg.has + (ready ? ' (' + using.length + ')' : ''), 'All ports'].forEach((t, i) => {
+        const b = el('button', null, t);
+        b.type = 'button';
+        b.setAttribute('aria-pressed', String(all === (i === 1)));
+        b.addEventListener('click', () => { if (s._fcAll[p.key] !== (i === 1)) { s._fcAll[p.key] = i === 1; repaintPanel(s, p.key); } });
+        seg.appendChild(b);
+      });
+      const add = headBtn('+ ' + cfg.add, () => openPortPicker(s, cfg));
+      add.classList.add('primary');
+      add.disabled = !s.target;
+      setHeadActions(p, [seg, add]);
+      if (cfg.lead) body.appendChild(el('p', 'lead', cfg.lead));
+    }
+    if (!ready) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Reading the ports’ settings…')); return; }
+    if (!rows.length) {
+      if (!s._ktReconcile) {
+        const e = el('div', 'empty');
+        e.appendChild(document.createTextNode('No port is ' + cfg.has.toLowerCase() + ' yet. '));
+        const b = el('button', 'btn small primary', '+ ' + cfg.add);
+        b.type = 'button';
+        b.disabled = !s.target;
+        b.addEventListener('click', () => openPortPicker(s, cfg));
+        e.appendChild(b);
+        body.appendChild(e);
+      }
+      return;
+    }
+    const cols = cfg.cols || epColumns(cfg.view);
+    mountInto(body, s, p, 'fc:' + p.key, ['Port'].concat(cols, s.target ? [''] : []), rows.map((x) => {
+      const cells = [{ v: x.name, click: x.detail, tag: x.lag ? 'In ' + x.lag : undefined }]
+        .concat(cfg.cells ? cfg.cells(s, x) : epCells(s, cfg.view, x));
+      if (s.target) cells.push({ cellNode: actGroup([actBtn(cfg.inUse(x) ? 'Edit' : cfg.verb, () => openPortPicker(s, cfg, [x.ifx]), '', cfg.title + ': ' + x.name)]), sig: cfg.inUse(x) ? 'e' : 'a' });
+      return { key: 'p:' + x.ifx, cells };
+    }));
+  }
+
+  /**
+   * The front-panel picker: every port drawn as it sits on the switch,
+   * outlined when it already uses the feature. Pick any ports, then set
+   * them with the change form below, which follows the picked ports.
+   */
+  function openPortPicker(s, cfg, pre) {
+    const view = EP_VIEWS.find((v) => v.key === cfg.view) || EP_VIEWS[0];
+    if (s.target) for (const k of view.readers) panelEnsure(s, k);
+    const picked = new Set((pre || []).map(String));
+    openTabbedPopout(s, cfg.title, [{ label: cfg.title, fill: (pane, close) => {
+      const E = epPorts(s);
+      pane.appendChild(el('div', 'step', '1. Pick the ports'));
+      const legend = el('div', 'pick-legend');
+      for (const [cls, t] of [['has', cfg.has], ['on', 'Picked'], ['up', 'Link up']]) {
+        const sp = el('span');
+        sp.appendChild(el('i', 'lg-' + cls));
+        sp.appendChild(document.createTextNode(t));
+        legend.appendChild(sp);
+      }
+      pane.appendChild(legend);
+      const face = el('div', 'fp-face ep-face pickgrid');
+      const btns = new Map();
+      for (const list of E.face.blocks) {
+        const block = el('div', 'fp-block');
+        for (const r of list) {
+          const x = E.list.find((y) => y.r === r);
+          if (!x) continue;
+          const has = cfg.inUse(x);
+          const b = el('button', 'fp-port ep-pick' + (x.st.fault ? ' st-fault' : (x.st.cls === 'shut' ? ' st-shut' : (x.st.up ? ' st-up' : ''))) + (has ? ' has' : ''), faceLabel(x.name));
+          b.type = 'button';
+          b.title = x.name + ', ' + x.st.word + (has ? ', ' + cfg.has.toLowerCase() : '');
+          b.setAttribute('aria-label', x.name);
+          placeOnFace(b, x.name, list, r);
+          b.addEventListener('click', () => { const k = String(x.ifx); if (picked.has(k)) picked.delete(k); else picked.add(k); paint(); });
+          btns.set(String(x.ifx), b);
+          block.appendChild(b);
+        }
+        face.appendChild(block);
+      }
+      pane.appendChild(face);
+      const tools = el('div', 'pick-tools');
+      const summary = el('span', 'grow');
+      tools.appendChild(summary);
+      const quick = (label, test) => { const b = el('button', 'btn small', label); b.type = 'button'; b.addEventListener('click', () => { E.list.filter(test).forEach((x) => picked.add(String(x.ifx))); paint(); }); tools.appendChild(b); };
+      quick('Ports with a link', (x) => x.st.up);
+      if (!/^with a link$/i.test(cfg.has)) quick(cfg.has, cfg.inUse);
+      quick('Copper ports', (x) => !/^te|^xe/i.test(x.name));
+      const clr = el('button', 'btn small', 'Clear'); clr.type = 'button';
+      clr.addEventListener('click', () => { picked.clear(); paint(); });
+      tools.appendChild(clr);
+      pane.appendChild(tools);
+      const warn = el('div', 'warnline');
+      pane.appendChild(warn);
+      pane.appendChild(el('div', 'step', '2. Set them'));
+      const form = el('div', 'pick-form');
+      pane.appendChild(form);
+      const paint = () => {
+        for (const [k, b] of btns) b.setAttribute('aria-pressed', picked.has(k) ? 'true' : 'false');
+        const list = E.list.filter((x) => picked.has(String(x.ifx)));
+        summary.textContent = list.length
+          ? nOf(list.length, 'port') + ': ' + (list.length > 6 ? list.slice(0, 6).map((x) => x.name).join(', ') + ' and ' + (list.length - 6) + ' more' : list.map((x) => x.name).join(', '))
+          : 'No ports picked yet. Click ports above.';
+        const risky = cfg.risky ? list.filter((x) => x.uplink) : [];
+        warn.hidden = !risky.length;
+        warn.textContent = risky.length ? risky.map((x) => x.name).join(', ') + ' ' + cfg.risky : '';
+        clear(form);
+        if (!list.length) { form.appendChild(el('div', 'card-sub', 'Pick at least one port above.')); return; }
+        buildBulkForm(s, cfg.form, list, form, close);
+      };
+      paint();
+    } }], [], { wide: true, sub: s.sysName || s.host });
+  }
+
+  // ---------- Maintain: the configuration files ----------
+
+  /** Unsaved changes and Versions: the configuration compare (13-config.js) in a card. */
+  function paintCfgFiles(s, body, p) {
+    if (s.cfgBody && s.cfgBody.parentNode !== body) { clear(body); body.appendChild(s.cfgBody); }
+    const page = pageKey(s);
+    const acts = [];
+    if (page === 'config' && s.target) {
+      const save = el('button', 'btn head-btn primary', 'Save to startup');
+      save.type = 'button';
+      save.disabled = !switchSaysUnsaved(s) || s.reachable === false;
+      withConfirm(save, () => syncConfigs(s), { danger: true, confirmText: 'Tap again to overwrite startup' });
+      acts.push(save);
+    }
+    setHeadActions(p, acts);
+  }
+
+  /** Opening Unsaved changes or Versions: show the right view, and fetch what it needs. */
+  function loadConfigPage(s) {
+    if (!s.target) return;
+    if (s.page === 'cfghist') {
+      s.cfgView = 'history';
+      loadConfigHistory(s);
+      return;
+    }
+    if (s.page !== 'config') return;
+    if (s.cfgView === 'history') s.cfgView = s.cfgDiff ? 'diff' : 'running';
+    const have = s.docs && s.docs.running && s.docs.startup;
+    if (!s.cfgBusy && !s.cfgSaving && (!have || s.cfgStale || switchSaysUnsaved(s))) {
+      s.cfgPendingFromTool = false;
+      fetchConfigs(s, true).then(() => { if (s.cfgDiff) { s.cfgView = 'diff'; repaintConfig(s); } });
+    } else repaintConfig(s);
+  }
+
+  /** Backup and tech-support: download running or startup, collect and read show tech-support. */
+  function paintBackup(s, body) {
+    clear(body);
+    const h = s.health;
+    const row = (title, desc, btns) => {
+      const r = el('div', 'act-row');
+      const t = el('div', 'act-text');
+      t.appendChild(el('b', null, title));
+      t.appendChild(el('div', 'd', desc));
+      r.appendChild(t);
+      const a = el('div', 'act-btns');
+      for (const b of btns) if (b) a.appendChild(b);
+      r.appendChild(a);
+      body.appendChild(r);
+    };
+    const mk = (label, fn, cls, busy, title) => {
+      const b = el('button', 'btn ' + (cls || ''), busy || label);
+      b.type = 'button';
+      if (title) b.title = title;
+      if (busy || !s.target) b.disabled = true; else b.addEventListener('click', fn);
+      return b;
+    };
+    const unsaved = !!h && switchSaysUnsaved(s);
+    row('Download the configuration', unsaved
+      ? 'Reads the file from the switch over TFTP and saves it on this computer. Running and startup differ, so there are two.'
+      : 'Reads the file from the switch over TFTP and saves it on this computer. Running and startup are the same.', unsaved
+      ? [mk('Download running-config', () => backupConfig(s, 'running'), 'primary', s.cfgBusy), mk('Download startup-config', () => backupConfig(s, 'startup'), '', s.cfgBusy)]
+      : [mk('Download config', () => backupConfig(s, 'running'), 'primary', s.cfgBusy)]);
+    row('show tech-support', 'Everything the switch can report about itself, in one long text, read over SSH. Opens in a viewer you can search.',
+      [mk(s.tech ? 'Read again' : 'Read and open', () => startTechCollect(s), s.tech ? '' : 'primary', s.techBusy, 'Runs show tech-support over SSH'),
+        s.tech ? mk('Open', () => openOverlay(s, 'techOverlay'), 'primary') : null]);
+  }
+
+  // ---------- Diagnostics: Ping ----------
+
+  function paintPing(s, body) {
+    if (body.firstChild) return;
+    const box = el('div', 'set-ctl');
+    const addr = textInput((s._ping && s._ping.addr) || '', '10.0.0.1');
+    addr.setAttribute('aria-label', 'Address');
+    const go = el('button', 'btn primary', 'Ping');
+    go.type = 'button';
+    box.appendChild(addr);
+    box.appendChild(go);
+    body.appendChild(field('Address', box));
+    const out = el('div', 'ping-out');
+    body.appendChild(out);
+    const run = async () => {
+      const a = addr.value.trim();
+      if (!a || !s.target) return;
+      s._ping = { addr: a };
+      clear(out);
+      const t = el('table', 'data-table');
+      t.innerHTML = '<thead><tr><th>Try</th><th>Answer</th><th>Time</th></tr></thead>';
+      const tb = el('tbody');
+      t.appendChild(tb);
+      out.appendChild(t);
+      go.disabled = true;
+      for (let i = 1; i <= 3; i++) {
+        let r;
+        try { r = await apiPost('/api/ping', { target: Object.assign({}, s.target, { host: a }) }); } catch (e) { r = { ok: false, body: { error: e.message } }; }
+        const b = (r && r.body) || {};
+        const tr = el('tr');
+        tr.appendChild(el('td', null, String(i)));
+        tr.appendChild(el('td', null, b.reachable ? 'Answered' : 'No answer' + (b.error ? ': ' + b.error : '')));
+        tr.appendChild(el('td', 'mono', b.ms != null ? b.ms + ' ms' : '—'));
+        tb.appendChild(tr);
+      }
+      go.disabled = false;
+    };
+    go.addEventListener('click', run);
+    addr.addEventListener('keydown', (e) => { if (e.key === 'Enter') run(); });
+  }
+
+  // ---------- Connection: how often the full read runs ----------
+
+  function initPages(s) {
+    const sel = s.pane.querySelector('.f-reading');
+    if (!sel) return;
+    s.readingSelect = sel;
+    for (const [v, t] of [[60, 'Every minute'], [300, 'Every 5 minutes'], [900, 'Every 15 minutes'], [1800, 'Every 30 minutes'], [3600, 'Every hour']]) {
+      const o = el('option', null, t); o.value = String(v); sel.appendChild(o);
+    }
+    sel.value = String(s.interval || DEFAULT_INTERVAL);
+    sel.addEventListener('change', () => {
+      s.interval = Number(sel.value) || DEFAULT_INTERVAL;
+      saveLayout(s);
+      saveState();
+      toast('The switch is now read in full ' + sel.options[sel.selectedIndex].text.toLowerCase() + '.', 'ok');
+    });
+  }
+
+  // ---------- Find (Ctrl K) ----------
+
+  /** Everything Find can go to on the open switch: pages, cards, ports and VLANs. */
+  function findIndex(s) {
+    const out = [];
+    for (const g of NAV) for (const it of g.items) {
+      const pages = it.kids ? it.kids : [[it.key, it.title]];
+      for (const [k, t] of pages) {
+        out.push({ label: t, where: g.group + (it.kids ? ', ' + it.title : ''), go: () => showPage(s, k) });
+      }
+    }
+    for (const b of BUILTIN) {
+      const pages = b.pages ? Object.keys(b.pages) : [b.page];
+      for (const pg of pages) {
+        const t = (b.pages && b.pages[pg] && b.pages[pg].title) || b.title;
+        if (!PAGES[pg] || t === PAGES[pg].title) continue;
+        out.push({ label: t, where: (navOf(pg) || {}).label || PAGES[pg].title, go: () => { showPage(s, pg); setTimeout(() => { const c = document.getElementById('card-b_' + b.key); if (c) c.scrollIntoView({ block: 'start' }); }, 50); } });
+      }
+    }
+    const extra = [['Save to startup', 'config'], ['Download the configuration', 'cfgdl'], ['show tech-support', 'cfgdl'], ['Install firmware', 'firmware'],
+      ['Time zone', 'system'], ['SNTP', 'system'], ['Local users', 'users'], ['SSH and Telnet', 'users'], ['Communities', 'snmp'], ['Notification recipients', 'snmp'],
+      ['RADIUS', 'dot1x'], ['TACACS+', 'dot1x'], ['PortFast', 'stp'], ['BPDU guard', 'stp'], ['Static routes', 'ipv4'], ['Default gateway', 'ipv4'],
+      ['Name servers', 'dns'], ['LLDP', 'portset'], ['CDP', 'portset'], ['Energy saving (EEE)', 'portset'], ['Error recovery', 'portset'], ['MAC address table', 'neighbors'],
+      ['IGMP snooping', 'mcast'], ['MLD snooping', 'mcast'], ['Phone makers (OUI)', 'voice'], ['Trusted ports', 'dhcp'], ['ARP inspection', 'dhcp'], ['DHCP snooping', 'dhcp'],
+      ['CoS to queue', 'qos'], ['DSCP to queue', 'qos'], ['Rate limit', 'qos'], ['Reboot later', 'reboot'], ['Wireshark capture', 'capture'], ['SSH', 'connection'], ['Console cable', 'connection'],
+      ['SNMP sign-in', 'connection'], ['How often the switch is read', 'connection'], ['PoE', 'ports'], ['Shut down a port', 'ports']];
+    for (const [t, pg] of extra) {
+      const where = (navOf(pg) || {}).label || PAGES[pg].title;
+      if (!out.some((o) => o.label === t && o.where === where)) out.push({ label: t, where, go: () => showPage(s, pg) });
+    }
+    if (s.health && (s.health.interfaces || []).length) {
+      try {
+        for (const x of epPorts(s).list) {
+          const said = String(cellValue(x.r.rlifPresentAlias) || '').trim();
+          out.push({ label: x.name + (said ? '  ' + said : ''), where: 'Port, ' + x.st.word, go: () => openPortDetail(s, x.detail) });
+        }
+      } catch (e) { /* no ports yet */ }
+      for (const v of s.health.vlans || []) out.push({ label: 'VLAN ' + vlanLabel(s, v.index), where: 'VLANs, All VLANs', go: () => showPage(s, 'vlans') });
+    }
+    return out;
+  }
+
+  const findEl = (() => {
+    const back = el('div', 'palette');
+    back.setAttribute('role', 'dialog');
+    back.setAttribute('aria-label', 'Find');
+    const box = el('div', 'box');
+    const input = el('input');
+    input.type = 'text';
+    input.placeholder = 'Type a setting, a port like gi1/0/3, or a VLAN';
+    input.setAttribute('autocomplete', 'off');
+    input.setAttribute('aria-label', 'Find');
+    const list = el('ul');
+    list.setAttribute('role', 'listbox');
+    box.appendChild(input);
+    box.appendChild(list);
+    back.appendChild(box);
+    document.body.appendChild(back);
+    return { back, input, list };
+  })();
+
+  function openFind() {
+    const s = activeId && switches.get(activeId);
+    const all = s && s.subMode === 'ready' ? findIndex(s) : [];
+    let shown = [], at = 0;
+    const paint = () => {
+      const q = findEl.input.value.trim().toLowerCase();
+      shown = (q ? all.filter((x) => (x.label + ' ' + x.where).toLowerCase().includes(q)) : all.filter((x) => !/^Port,/.test(x.where))).slice(0, 40);
+      at = Math.min(at, Math.max(0, shown.length - 1));
+      clear(findEl.list);
+      if (!shown.length) { findEl.list.appendChild(el('li', 'none', all.length ? 'Nothing matches.' : 'Add a switch first.')); return; }
+      shown.forEach((x, i) => {
+        const li = el('li', i === at ? 'on' : null);
+        li.setAttribute('role', 'option');
+        li.appendChild(el('b', null, x.label));
+        li.appendChild(el('span', null, x.where));
+        li.addEventListener('click', () => pick(i));
+        findEl.list.appendChild(li);
+      });
+    };
+    const close = () => { findEl.back.classList.remove('open'); document.removeEventListener('keydown', key, true); };
+    const pick = (i) => { const x = shown[i]; close(); if (x) x.go(); };
+    const key = (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); close(); return; }
+      if (e.key === 'ArrowDown') { e.preventDefault(); at = Math.min(shown.length - 1, at + 1); paint(); return; }
+      if (e.key === 'ArrowUp') { e.preventDefault(); at = Math.max(0, at - 1); paint(); return; }
+      if (e.key === 'Enter') { e.preventDefault(); pick(at); }
+    };
+    findEl.input.value = '';
+    findEl.input.oninput = () => { at = 0; paint(); };
+    findEl.back.onclick = (e) => { if (e.target === findEl.back) close(); };
+    document.addEventListener('keydown', key, true);
+    findEl.back.classList.add('open');
+    paint();
+    setTimeout(() => findEl.input.focus(), 0);
+  }
+  document.getElementById('find-open').addEventListener('click', openFind);
+  document.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && String(e.key).toLowerCase() === 'k') { e.preventDefault(); openFind(); }
+  });
+
+  // ---------- light and dark ----------
+
+  // The page follows the computer's light or dark setting until someone
+  // picks one; the pick is remembered in this browser only.
+  (() => {
+    const root = document.documentElement;
+    let saved = null;
+    try { saved = localStorage.getItem('sbs-theme'); } catch (e) { saved = null; }
+    if (saved === 'light' || saved === 'dark') root.dataset.theme = saved;
+    document.getElementById('theme-toggle').addEventListener('click', () => {
+      const dark = root.dataset.theme ? root.dataset.theme === 'dark' : !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+      root.dataset.theme = dark ? 'light' : 'dark';
+      try { localStorage.setItem('sbs-theme', root.dataset.theme); } catch (e) { /* this browser keeps nothing */ }
+      if (typeof topoRebuild === 'function' && topoTabActive) topoRebuild(false);
+    });
+  })();
 })();

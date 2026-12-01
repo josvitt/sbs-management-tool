@@ -141,79 +141,75 @@ an earlier file, or an earlier line of its own, declares.
 
 # PART A — VISUAL DESIGN
 
-Design v3 (v1.18). This replaces the green-on-black monospace console of v1.17.
-The old token names stay as aliases, so a module written against them keeps
-working, but new code uses the names below.
+Design v4 (v2.0). It replaces the dark console of v3 with a light and a dark
+theme, a section list down the left and one page at a time. The v3 token names
+stay as aliases of the v4 ones, so a module written against them keeps working,
+but new code uses the names below.
 
 ## A1. Philosophy
 
-A calm instrument for reading switch state and acting on it without mistakes. It
-has a cool dark ground, one teal accent for "this is where you act or are", and
-status in green, yellow and red only. Inter is the interface face. IBM Plex Mono is
-used only where the content is code, data or an OID.
+A calm instrument for reading switch state and acting on it without mistakes.
+Light by default and dark when the computer asks for it (or the ◐ button in the
+top bar picks one). One blue accent says "act here or you are here"; status is
+green, amber and red only. IBM Plex Sans is the interface face, Archivo the
+display face for page and switch names, and IBM Plex Mono is used only where the
+content is code, data or an OID.
 
-The look follows the structure. The switch page is a header (name, state, facts,
-when it was read, the page tabs), then the bars that say something is off, then
-the page. A panel is a rounded card a step above the page, data is a table, a
-status is a tag, and an action is a button. Because every module is built from the
-same behavioral parts (§B), it inherits the same visual parts for free.
+The look follows the structure: the switch strip across the top, the section
+list down the left (Watch, Configure, Maintain), and on the right the switch's
+plate (name with its pencil, state, facts, Read everything now), the bars that
+say something is off, then one page. A page is a heading with one sentence, an
+optional strip of facts, and cards. Because every module is built from the same
+behavioral parts (§B), it inherits the same visual parts for free.
 
 ## A2. Tokens (the only colors/dimensions a module may use)
 
-All of them are defined on `:root` in `styles.css`. A module **never** hard-codes a hex value
-or a pixel dimension that a token covers. It uses the token, so a global change
-propagates.
+All of them are defined on `:root` in `styles.css`, once for light and again for
+dark (under `prefers-color-scheme: dark` unless `data-theme="light"`, and under
+`data-theme="dark"`). A module **never** hard-codes a hex value or a pixel
+dimension that a token covers.
 
-Surfaces (depth reads in one direction: page → card → nested):
-- `--bg: #0E1113`: the page.
-- `--bar: #111518`: the top bar, the switch header and the Configuration section list.
-- `--panel: #15191C`: a card (panel, form card).
-- `--panel-2: #1B2024`: controls and content nested in a card.
-- `--panel-3: #232A2F`: hover on a control, meter tracks.
-- `--well: #0F1315`: inputs and the front panel's face.
-- `--panel-border: #242A2F`, `--line-head: #20262A`, `--line-soft: #1E2428`: borders, head rules, row rules.
-- `--ctl-border: #5B656D`: the border of a button or input.
+Surfaces and lines:
+- `--chassis`: the page behind the cards, the section list.
+- `--sheet`: a card, the top bar, a popout.
+- `--sheet-2`: controls, wells and content nested in a card.
+- `--rule`, `--rule-2`: row rules and borders; the border of a button or input.
 
-Text: `--text: #E6EAED` (primary), `--text-2: #D5DCE1` (values), `--muted: #A3ADB5`
-(labels, notes), `--dim: #8F9AA2` (glyphs only).
+Text: `--ink` (primary), `--ink-2` (values, descriptions), `--ink-3` (labels, notes).
 
 Accent and status. **Each color carries one meaning. Do not use a color against its meaning.**
-- `--accent: #35C2B0` (teal), with `--accent-hover`, `--accent-ink` (text on teal),
-  `--accent-text: #5FD4C3` (teal text), `--accent-wash` and `--accent-line` (the
-  selected tab, section and switch). Teal means **act here or you are here**: the
-  primary button, the selected tab, focus rings. It is never a status.
-  `--amber` is an alias of `--accent-text` for older modules.
-- `--green: #5BDB8E` (with `--green-bg`, `--green-line`): **healthy, on, up**.
-- `--warn: #F3C15A` (with `--warn-bg`, `--warn-line`, `--warn-ink`): **warning**,
-  including the unsaved-changes bar.
-- `--red: #FF8A7A` (with `--red-bg`, `--red-line`, `--red-ink`): **danger and
-  critical**, including destructive buttons and the not-answering bar.
-- `--blue`, `--violet`: data categories only (charts, topology, log levels). Never a button.
-- Ports on the front panel: `--port-up*`, `--port-fault*`, `--poe`, `--stripe`
-  (the shut-down hatching).
+- `--cobalt` (with `--cobalt-soft`, `--on-cobalt`): **act here or you are here**:
+  the primary button, the open page in the section list, the picked port, focus
+  rings. It is never a status.
+- `--ok` (with `--ok-soft`): **healthy, on, up**.
+- `--warn-c` (with `--warn-soft`): **warning**, including the unsaved-changes bar.
+- `--crit` (with `--crit-soft`): **danger and critical**, including destructive
+  buttons and the not-answering bar.
+- `--port-off`: a port with no link.
+- The v3 names (`--bg`, `--panel`, `--text`, `--accent`, `--green`, `--red`,
+  `--warn`, `--port-*` …) map onto these and must not be given values of their own.
 - The parallel `--t-*` palette stays scoped to the topology view.
 
-Type, motion and chrome:
-- `--ui: "Inter", …` is the interface face. `--mono: "IBM Plex Mono", …` is for code,
-  data and OIDs only. Both are self-hosted in `public/vendor/fonts` because the
-  CSP allows only same-origin fonts.
-- `--dur-micro: 120ms` (feedback), `--dur-short: 200ms` (state changes),
-  `--ease-out: cubic-bezier(0.16, 1, 0.3, 1)`.
-- `--tabbar-h: 56px`.
+Type, shape and chrome:
+- `--font-ui` (IBM Plex Sans), `--font-display` (Archivo), `--font-code` (IBM
+  Plex Mono). All three are self-hosted in `public/vendor/fonts`, because the CSP
+  allows only same-origin fonts.
+- `--r-s: 4px` (buttons, inputs, ports), `--r-m: 8px` (cards, popouts, strips).
+- `--rail-w`: the width of the section list.
+- `--scrim`, `--shadow`: behind and under a popout.
 
 ## A3. Typography scale (use these sizes; do not introduce new ones)
 
 - **12px**: the smallest size. Labels, table headers, tags, notes and counts.
-- **13px**: table cells, buttons, form inputs, bars, facts.
-- **14px**: body base, page tabs, section list.
-- **15px**: panel and form-card titles.
-- **18–20px**: the section heading on Configuration and the switch name.
-- Larger is reserved for headline figures (e.g. `poe-used`, metric cards).
+- **13px**: table cells, small buttons, facts.
+- **14px**: body base, the section list, buttons, inputs.
+- **15–16px**: sub-headings and card titles.
+- **24–28px** Archivo: the page heading. **34px** Archivo: the switch name.
+- Larger is reserved for headline figures (the readings on Health).
 
 Nothing is smaller than 12px. All text is **sentence case and untracked**: no
-uppercase transforms and no letter-spacing, for labels, headers and tags alike.
-Weight is 400 for text, 500 for controls and labels that act, and 600–650 for titles.
-Numbers use tabular figures (set once on `body`).
+uppercase transforms and no letter-spacing. Weight is 400 for text, 500 for
+controls, 600 for titles; Archivo headings are 800 and condensed.
 
 **Values are words, not SNMP codes.** A displayed enum reads `up`, `true`, `green`,
 `celsius`, never `up (1)`. `enumWord(cell)` (01-core.js) drops the code. The code
@@ -221,30 +217,49 @@ stays in the cell's tooltip and in the MIB Explorer.
 
 ## A4. Spacing & shape
 
-- **Spacing** is on a 4px scale (4, 8, 12, 16, 20, 24).
-- **Radius scale**: `999px` (tags), `5–6px` (ports, row actions), `8px` (buttons,
-  inputs, tabs, alert rows, metric cards), `10px` (panels, form cards). There are no other radii.
-- **Controls** are at least 32px tall in bars and toolbars and 36px in forms.
-- **Panel padding**: `.panel-body` owns its padding (14px 16px). A module does not
-  add its own outer padding.
-- **Section rhythm**: `.section-title` is 13px, weight 600, with a `--line-head`
-  rule under it.
+- **Spacing** is on a 4px scale (4, 8, 12, 16, 20, 24, 28).
+- **Radius**: `999px` (tags and jump links), `--r-s` and `--r-m`. There are no other radii.
+- **Controls** are at least 32px tall, 36px in forms.
+- **Card padding**: the card head and `.panel-body` own it (20px at the sides).
+  A module does not add its own outer padding, and sub-headings and setting rows
+  line up with it rather than bleeding to the card's edge.
 
 ## A5. Component vocabulary (build modules from these — do not invent new markup)
 
-Each one maps to a CSS class that already exists. A module composes these. If a needed
-component does not exist, add it to `styles.css` as a reusable class (and note it
-here), never as inline styles on a one-off node.
+Each one maps to a CSS class that already exists. A module composes these. If a
+needed component does not exist, add it to `styles.css` as a reusable class (and
+note it here), never as inline styles on a one-off node.
 
-- **Switch header** (`.shead`, 33-shell.js): the name, the state tag, the facts
-  (`<dl class="facts">`: Model, Address, Firmware, Up for, Location), "Read from
-  the switch at …", Refresh, and the page tabs (`.subtab`). A module never adds to it.
+- **Switch strip** (`header.fleet`, 03-tabs.js): "All switches" (the map), a chip
+  per switch with its state, "+ Add switch", Find (Ctrl K), MIB Explorer,
+  Updates, App log and the theme button.
+- **Section list** (`nav.rail`, `paintRail` in 36-pages.js): `NAV` lists the
+  sections and their pages. A section with pages opens to show them while one is
+  open. Health shows its warning count and Configuration "Unsaved". A new module
+  goes on an existing page (`page` in `BUILTIN`), and only adds a page to `NAV`
+  and `PAGES` for a reason.
+- **Plate** (`.shead.plate`, 33-shell.js): the switch name with a pencil
+  (`.ibtn`) for name, location and contact, the state tag, the facts (`dl.facts`:
+  Model, Address, Firmware, Up for, Location), when it was read and "Read
+  everything now". A module never adds to it.
 - **Bars** (`.sbar.unsaved`, `.sbar.stale`): one line across the page under the
-  header, for a state that affects everything below it. They are painted by
-  `paintShell(s)` only.
-- **Section list** (`.cfg-rail` / `.rail-item`): Configuration's sections
-  (`CONFIG_GROUPS`). A new Configuration panel names a `group`; it does not add a
-  section without a reason.
+  plate, for a state that affects everything below it. They are painted by
+  `paintShell(s)` only. The unsaved bar hides on the Configuration page, which
+  is where it leads.
+- **Page head** (`.sec-head`, `buildPageHead`): the page's title and one
+  sentence (`PAGES`), its jump links when it has more than two cards, and its
+  fact strip (`.strip`, `pageStrip`): three or four facts, a warning one tinted.
+- **Card** (`section.panel.card`, `buildPanel`): a titled card on the page's
+  12-column grid, full width or `size: 'half'`. `bare` drops the card chrome
+  (the readings on Health). A built-in can show on more than one page with
+  `pages: { page: { title, sections | parts | hide | hideRows } }`, which
+  `applyPageFilter` applies after every paint.
+- **Feature ports card** (`FEATURE_CARDS`, `paintFeatureCard`): each category's
+  Ports card lists the ports using that feature, with "In use / All ports" and
+  "+ Add ports" (or "+ Change ports"). That and a row's Edit open the
+  front-panel picker (`openPortPicker`): pick ports on a face drawn like the
+  switch, then one change for all of them, sent through `buildBulkForm` and
+  `bulkRun`. A port that faces another switch gets a warning line.
 - **Setting row** (`.set-table`, 34-settings.js): a switch-wide setting is a row
   with its name and one line on what it does on the left, and its control on the
   right: `settingRow(key, title, desc, control)` mounted with
@@ -255,57 +270,46 @@ here), never as inline styles on a one-off node.
   `selectSet(options, current, apply)`, whose Set stays off until the choice
   differs. Never a "Setting | Now | Turn on/off" table.
 - **Sub-heading** (`.sub-head`): a part of a card, `subHead(title, note, actions)`:
-  the name, a short muted note beside it ("By VLAN  the switch-wide settings above
-  only act on VLANs turned on here") and, at the right, its actions
-  (`headBtn('+ Add server', fn)`). It replaces the old section title inside cards.
+  the name, an explanation as a sentence on its own line (or a short count
+  beside it) and, at the right, its actions (`headBtn('+ Add server', fn)`).
 - **Card header actions**: `setHeadActions(p, nodes)` puts a card's main action
-  ("+ New access list") or a short fact ("Trusted port: gi1/0/4") in its header;
-  `setHeadTag(p, text, cls)` puts a state tag there ("On").
-- **Port picker and views** (`.ep-face` / `.ep-chips` / `.ep-bar`, 35-every-port.js):
-  a table of every port shows one view at a time (chips, `role=tab`). Ports are
-  picked on a face drawn like the front panel or by ticking rows; both share one
-  set. The bar names the picked ports and opens one change for all of them, sent
-  port by port (`bulkRun`): a refused port is named and the rest still go. Each
-  field starts at "Leave as it is". What can cut a link asks twice.
-- **Summary line** (`dl.facts`): a card whose settings are rarely changed shows
-  them as one line of name and value, with **Change** in its header to open the
-  setting rows below (Switch-wide port defaults).
+  or a short fact in its header; `setHeadTag(p, text, cls)` puts a state tag there.
+- **Every port** (`.ep-face` / `.ep-chips` / `.ep-bar`, 35-every-port.js): one
+  view at a time (chips, `role=tab`). Ports are picked on the face or by ticking
+  rows; both share one set. What can cut a link asks twice.
 - **Cell tag**: a cell `{ v, tag }` adds a small tag after the value ("In Po1").
-- **Section title**: `el('div','section-title', title)` with an optional
-  `el('span','st-note', note)`. Kept for panels not yet rebuilt; new work uses a
-  sub-heading.
-- **Part title**: `el('div','part-title', title)`, one level above a section
-  title. It marks a part of a panel that holds two modules (`paintParts`).
+- **Part title**: `el('div','part-title', title)`, one level above a sub-heading.
+  It marks a part of a panel that holds two modules (`paintParts`).
 - **Status tag**: `el('span','pill '+variant, label)` where variant is
-  `good|warn|crit|idle` (drawn as a tag). `.tag.ok|warn|crit` is the same look for
-  the frame. The color is the meaning (A2).
-- **Note / subtext**: `el('div','card-sub', text)`, muted 12px, for empty states and
+  `good|warn|crit|idle`. `.tag.ok|warn|crit` is the same look for the frame. The
+  color is the meaning (A2).
+- **Note / subtext**: `el('div','card-sub', text)`, muted, for empty states and
   secondary info.
-- **Data table**: always via `mountKeyedTable` (§B3). It renders `.data-table` with
-  muted 12px headers and 13px cells. Never hand-build a `<table>`.
+- **Data table**: always via `mountKeyedTable` (§B3). Never hand-build a `<table>`.
 - **Add control**: `addControl(label, onClick)`, a `.tbl-add-btn` in a `.tbl-add` row.
 - **Row action**: `actGroup([...])` + `actBtnConfirm(label, fn, variant, title)`.
-- **Buttons**: `.btn` is neutral (raised, bordered). `.btn.primary` (teal) is the
-  one action a form or bar exists for. `.btn-danger` is destructive, and `.btn.quiet` is a
-  low-weight tool (Reset layout). `.btn-blue` is kept as an alias of primary. A
-  button is as wide as its label, except the submit button of a form card.
-- **Form**: a modal via `openTabbedPopout(s, title, tabs, [])`. Inside it, group fields with
-  `formSection(title)` and lay them out with `field(label, control)`. `openTabbedPopout` is the
-  only pop-out. A form has no Cancel button; **Esc** closes it. Errors go on a red
-  `.sw-err` line under the button.
-- **Alert row** (`.alert-row.sev-*`): a tinted, bordered row. There are no side stripes.
-- **Front panel port** (`.fp-port` + `up|poe|shut|fault|uplink`): one port as on the
-  switch. It is used by the Front panel only.
-- **Change flash**: `flashValue(node)` adds `.value-changed` (a 1.7s settle
-  animation) so that a value that just changed is felt.
+- **Buttons**: `.btn` is neutral. `.btn.primary` (cobalt) is the one action a
+  form or bar exists for. `.btn-danger` is destructive and `.btn.quiet` a
+  low-weight tool. A button is as wide as its label.
+- **Popout**: `openTabbedPopout(s, title, tabs, timers, { sub, wide })` is the
+  only popout. It opens in the middle of the screen over a scrim, with a Close
+  button that takes focus, and **Esc** closes it. Its tab strip shows only with
+  two or more tabs. Inside it, group fields with `formSection(title)` and lay
+  them out with `field(label, control)`. Errors go on a red `.sw-err` line under
+  the button. The graph explorer (`openGraph`) is a centred popout too.
+- **Readings** (`.pulse` / `.reading`, Health): the six 30-second readings, each
+  a value with a small graph that opens the graph explorer.
+- **Front panel port** (`.fp-port` + `up|poe|shut|fault|uplink`): one port as on
+  the switch. Used by the Front panel, Every port and the picker.
+- **Change flash**: `flashValue(node)` adds `.value-changed` so that a value that
+  just changed is felt.
 
 ## A6. Motion & feedback
 
 Motion exists only to confirm change, never to decorate:
-- Controls change color over `--dur-micro` on `--ease-out`, and buttons and ports press to
-  `scale(0.97)`. Only color, opacity and transform are animated. Nothing animates
-  width, height, top or left, and nothing uses `transition: all`.
-- A bar arrives with a fade and a 4px rise over `--dur-short`.
+- Controls change color over `--dur-micro` on `--ease-out`. Only color, opacity
+  and transform are animated. Nothing animates width, height, top or left, and
+  nothing uses `transition: all`.
 - A value that changed flashes once (`value-settle`, 1.7s).
 - A button action spins, shows ✓ Done briefly, then reverts. `runButtonAction`
   (§B6) owns this entirely.
@@ -315,28 +319,28 @@ Motion exists only to confirm change, never to decorate:
 ## A6a. Keyboard focus
 
 Every control shows the same focus ring when reached by keyboard:
-`:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px }` (teal),
-set once in `styles.css`. A module never sets `outline: none` without that ring
-taking its place. Mouse clicks show no ring.
+`outline: 2px solid var(--cobalt); outline-offset: 2px`, set once in
+`styles.css`. A module never sets `outline: none` without that ring taking its
+place. Mouse clicks show no ring. Find (Ctrl K or ⌘ K) reaches any page, setting
+or port from the keyboard.
 
 ## A7. Layout & scroll
 
-- Overview (v1.19) is laid out by `layoutOverview` (33-shell.js): the Front panel
-  across the top, then a main column with the open panels and a side column with
-  Health (`OV_SIDE`), Recent events and "More about this switch". A folded panel is
-  a row in that list, with a one-line `foldedSummary`, and opens in the main column.
-  Cards on Overview size to their content; they are not dragged or resized.
-- Configuration's panels sit on the 12-column grid.
-- Overview was one grid of panels before v1.19. Configuration is the section list on the left and
-  one section's panels on the right. On a phone the list becomes a row that scrolls
-  sideways above the panels.
-- The page scrolls in `.scroll-body`, and a panel body scrolls in `.panel-body`.
-  **Scroll position is sacred**: any repaint preserves it (§B5). A module never
-  calls `scrollIntoView`, never sets `scrollTop` to a computed value, and never
-  calls `reflowTallPanels` from a refresh.
-- Wide content (tables, the front panel) scrolls within its own container. The page
-  never scrolls sideways (`overflow-x: clip` on `html` and `body`), down to 390px wide.
-- The page is dark-only (`color-scheme: dark`). Never introduce a light-mode value.
+- The switch page is a grid: the section list (`--rail-w`) and the page column
+  (`.main-col`). One page shows at a time (`showPage`); `renderSwitch` builds its
+  cards in `BUILTIN` order, except Health, whose cards can be reordered and
+  hidden with "Arrange this page".
+- The Command line and Connection pages are not cards: Command line opens the
+  terminal, Connection shows the sign-in form and how often the switch is read.
+- The page scrolls in `.main-col`. **Scroll position is sacred**: any repaint
+  preserves it (§B5). Only opening a page scrolls it to the top. A module never
+  calls `scrollIntoView` except for a jump link, and never sets `scrollTop`.
+- Wide content (tables, the front panel) scrolls within its own container. The
+  page never scrolls sideways, down to 390px wide. Below 760px the section list
+  becomes a row that scrolls sideways above the page, and half-width cards go
+  full width.
+- Every color works in both themes because it is a token. Never write a value
+  that only suits one of them.
 
 ---
 
@@ -352,17 +356,16 @@ There are three, by how their data is sourced. All of them obey the same VISUAL 
 the data/refresh mechanism (§B4–§B5). §B2–§B3 (keyed paint + `mountKeyedTable`)
 apply fully to every family: no panel rebuilds itself.
 
-**Where a panel sits: two pages.** A switch's dashboard has two sub-tabs over one
-grid: **Overview**, the at-a-glance page (status, plus the quick edits and actions
-that belong with it: the identity edit on Details, Bounce PoE and Shut / No shut on
-Interfaces), and **Configuration**, everything that is changed, under the
-`CONFIG_GROUPS` headings (Ports, Switching, IP, Management, Maintenance). Every
-`BUILTIN` entry names its `page` (`'overview'` or `'config'`) and a Configuration
-panel its `group`; `renderSwitch` draws one page (`s.page`, set by `showPage`). A new
-panel that changes the switch goes on Configuration; a new panel goes on Overview
-only when it is read at a glance. A status view and the settings behind it are two
-panels, one on each page (Spanning tree status / Spanning tree, Who's logged in /
-Authentication), never one panel on both.
+**Where a panel sits: one page of the section list.** A switch has one page per
+entry in `NAV` (36-pages.js): Health and Events and logs under Watch; the
+categories under Configure (System, Ports, Spanning tree, VLANs, IP and routing,
+Security, QoS), most with pages of their own; and Configuration, Firmware and
+files, Reboot, Diagnostics, Command line and Connection under Maintain. Every
+`BUILTIN` entry names its `page`, and may show on more pages with `pages`;
+`renderSwitch` draws one page (`s.page`, set by `showPage`). A status view and the
+settings behind it sit on the same page as separate cards (The tree right now /
+Settings), and a category whose feature is set per port has a Ports card
+(`FEATURE_CARDS`) that can add any port.
 
 **One panel, two modules: `paintParts`.** When two modules describe one subject (IPv4
 and IPv6 addressing; firmware and the files on flash), they are one panel whose body
@@ -790,9 +793,9 @@ on the periodic timer is a cost decision, not just a correctness one.
 | A collected cell's text (`display`, else `value`) | `cellValue(c, fallback)` |
 | The switch page's frame: header, unsaved bar, not-answering bar | `paintShell(s)` (33-shell.js), called from `applyHealthState` and `paintReachability` |
 | The state in words ("OK", "1 fault", "Not answering") | `stateWords(s)` |
-| The Overview's layout, its side column, a tag in a panel's header | `layoutOverview(s, visible)`, `paintOverviewSide(s, visible)`, `setHeadTag(p, text, cls)` |
-| Open a folded Overview panel | `openFoldedPanel(s, p)` |
-| Which Configuration section is shown / the section list | `configSection(s, visible)`, `paintConfigRail(s, present)` |
+| Open a page / the section list / a page's head and fact strip | `showPage(s, page)` (03-tabs.js), `paintRail(s)`, `buildPageHead(s, page)` / `pageStrip(s, page)` (36-pages.js) |
+| A tag in a panel's header | `setHeadTag(p, text, cls)` |
+| A category's Ports card / the front-panel picker | `paintFeatureCard(s, body, p)` / `openPortPicker(s, cfg, pre)` (36-pages.js) |
 | A setting row, its switch, a list of them | `settingRow(key, title, desc, control)`, `toggleCell(on, run, opts)` / `toggleSwitch(on, run, opts)`, `mountSettings(container, s, p, id, rows)` |
 | A choice from a list with its Set button | `selectSet(options, current, apply, label)` |
 | A heading inside a card, a header button, actions in a card's header | `subHead(title, note, actions)`, `headBtn(label, fn, title)`, `setHeadActions(p, nodes)` |

@@ -10,6 +10,7 @@
     if (p.kind === 'oid') { paintOidPanel(s, p, body); return; }
     try {
       paintBuiltin(s, p.key, body, p);
+      applyPageFilter(s, p);
     } catch (e) {
       body.appendChild(el('div', 'panel-err', 'Could not render this panel: ' + e.message));
       appLog('error', 'Panel render failed', { panel: p.title, message: e.message });
@@ -306,6 +307,7 @@
   function paintBuiltin(s, key, body, p) {
     // SNMP configuration does not depend on a health collection, so it is
     // handled before the "no data yet" gate the health panels sit behind.
+    if (paintPagePart(s, key, body, p)) return;
     if (key === 'snmpcfg') { paintSnmpPanel(s, body, p); return; }
     if (key === 'acl') { paintAclPanel(s, body, p); return; }
     if (key === 'routing') { paintParts(s, body, p, [['IPv4', paintRoutingPanel], ['IPv6', paintIpv6Panel]]); return; }
@@ -358,148 +360,6 @@
 
     switch (key) {
       case 'frontpanel': paintFrontPanel(s, body); return;
-      case 'summary': {
-        const sev = overallSeverity(s);
-        const hero = el('div', 'hero sev-' + (sev === 'info' ? 'ok' : sev));
-        hero.style.margin = '0';
-        const main = el('div', 'hero-main');
-        const nameRow = el('div', 'hero-name-row');
-        nameRow.appendChild(el('div', 'hero-name', sc('sysName') || s.host));
-        if (s.target) {
-          const pen = el('button', 'hero-edit-btn', '\u270E');
-          pen.title = 'Edit name, location and contact';
-          pen.type = 'button';
-          pen.addEventListener('click', (e) => { e.stopPropagation(); editSysIdentity(s); });
-          nameRow.appendChild(pen);
-        }
-        main.appendChild(nameRow);
-        const bits = [];
-        if (sc('sysDescr')) bits.push(sc('sysDescr'));
-        const ident = [];
-        if (h.summary.model) ident.push(h.summary.model);
-        const chassis = h.inventory.find((r) => /chassis/i.test((r.entPhysicalClass && r.entPhysicalClass.display) || ''));
-        if (chassis) {
-          const cell = (c) => (c ? (c.display !== undefined ? c.display : c.value) : null);
-          const sn = cell(chassis.entPhysicalSerialNum);
-          const sw = cell(chassis.entPhysicalSoftwareRev);
-          if (sn) ident.push('S/N ' + sn);
-          if (sw) ident.push('Firmware ' + sw);
-        }
-        if (ident.length) bits.push(ident.join('  \u00b7  '));
-        if (sc('sysUpTime')) bits.push('Uptime: ' + sc('sysUpTime'));
-        const place = [sc('sysLocation'), sc('sysContact')].filter((x) => x && x !== '(empty)');
-        if (place.length) bits.push(place.join('  \u00b7  '));
-        main.appendChild(el('div', 'hero-sub', bits.join('\n')));
-        hero.appendChild(main);
-        hero.appendChild(el('div', 'hero-badge sev-' + (sev === 'info' ? 'info' : sev),
-          sev === 'ok' ? 'Healthy' : (sev === 'critical' ? 'Critical' : (sev === 'warning' ? 'Attention' : 'Info'))));
-        body.appendChild(hero);
-
-        // Findings belong with the verdict they produced, not in a panel
-        // of their own: the badge above says how the switch is, and these
-        // say why.
-        // Use the shared live-alert set so the findings shown here are exactly
-        // what the Attention badge counts (see liveAlerts).
-        const list = liveAlerts(s);
-        const real = list.filter((x) => x.severity !== 'ok');
-        const shown = real.length ? real : list;
-        if (shown.length) {
-          const wrap = el('div', 'hero-findings');
-          for (const f of shown.sort((a, x) => (SEV_ORDER[a.severity] ?? 9) - (SEV_ORDER[x.severity] ?? 9))) {
-            const row = el('div', 'alert-row sev-' + f.severity);
-            row.appendChild(el('div', 'alert-area', f.area));
-            row.appendChild(el('div', 'alert-msg', f.message));
-            wrap.appendChild(row);
-          }
-          body.appendChild(wrap);
-        }
-
-        // --- quick actions ---
-        // The things you come to a switch to *do*, next to the summary of
-        // what it is. Each opens its result rather than a settings page.
-        const qa = el('div', 'quick-actions');
-        const act = (label, cls, fn, busy, title) => {
-          const b = el('button', 'btn ' + (cls || ''), busy || label);
-          b.type = 'button';
-          if (title) b.title = title;
-          if (busy) b.disabled = true; else b.addEventListener('click', fn);
-          qa.appendChild(b);
-          return b;
-        };
-        act(s.tech ? 'Recollect tech-support' : 'Collect tech-support', '',
-          () => startTechCollect(s), s.techBusy, 'Runs show tech-support over SSH');
-        if (s.tech) {
-          act('View tech-support', '', () => openOverlay(s, 'techOverlay'));
-        }
-        // When the two configurations are identical there is only one
-        // thing to back up, and offering a choice between two copies of
-        // the same file is a decision with no consequence.
-        const savedCell = h.scalars && h.scalars['rlRunningCDBequalToStartupCDB'];
-        const identical = !!savedCell && (
-          (savedCell.value !== undefined && savedCell.value !== null)
-            ? (Number(savedCell.value) === 1 || /true|yes|equal/i.test(String(savedCell.value)))
-            : /true|yes|equal/i.test(String(savedCell.display)));
-        if (identical) {
-          act('Download config', 'btn-blue', () => backupConfig(s, 'running'), s.cfgBusy,
-            'Running and startup are identical; fetches it over TFTP and saves it');
-        } else {
-          act('Download running-config', 'btn-blue', () => backupConfig(s, 'running'),
-            s.cfgBusy, 'Fetches it over TFTP and saves it');
-          act('Download startup-config', 'btn-blue', () => backupConfig(s, 'startup'), s.cfgBusy);
-        }
-        // CLI access moved to its own tab in the task bar (between Overview and
-        // Settings), so it is not a Quick Action anymore.
-        body.appendChild(qa);
-        return;
-      }
-
-      case 'metrics': {
-        // Design v3: six tiles, two across. Each is a word or number and one
-        // line under it. A tile that needs a look is tinted; the rest stay
-        // quiet. CPU and PoE open their history when clicked.
-        const grid = el('div', 'card-grid health-tiles');
-        grid.style.margin = '0';
-        const tile = (label, value, level, sub, graph) => {
-          if (value === null || value === undefined || value === '') return null;
-          const c = el('div', 'card' + (level === 'crit' || level === 'warn' ? ' lvl-' + level : ''));
-          c.appendChild(el('div', 'card-label', label));
-          c.appendChild(el('div', 'card-value', String(value)));
-          if (sub) {
-            const line = el('div', 'card-sub');
-            for (const part of [].concat(sub)) {
-              line.appendChild(typeof part === 'string' ? document.createTextNode(part) : part);
-            }
-            c.appendChild(line);
-          }
-          if (graph) {
-            c.classList.add('clickable');
-            c.tabIndex = 0;
-            c.setAttribute('role', 'button');
-            c.title = 'Open the history of ' + label.toLowerCase();
-            const go = () => openGraph(s, graph);
-            c.addEventListener('click', go);
-            c.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
-          }
-          grid.appendChild(c);
-          return c;
-        };
-        const bad = (text) => el('span', 'sub-bad', text);
-        const t = healthTiles(s, h);
-
-        if (t.poe) {
-          const sub = ['of ' + t.poe.budget + ' W'];
-          if (t.poe.faults.length) sub.push(', ', bad('fault on port ' + t.poe.faults.join(', ')));
-          tile('PoE power', t.poe.used + ' W', t.poe.level, sub, 'poeW');
-        }
-        if (t.temp) tile('Temperature', t.temp.c + ' °C', t.temp.level, t.temp.ok ? t.temp.note : bad(t.temp.note));
-        if (t.cpu) tile('CPU', t.cpu.pct + '%', t.cpu.level, t.cpu.note, 'cpu');
-        if (t.pps) tile('CPU input rate', groupNum(t.pps.now) + ' pps', t.pps.level, t.pps.note, 'cpuPps');
-        if (t.flash) tile('Flash free', t.flash.pct + '%', t.flash.level, t.flash.note);
-        if (t.clock) tile('Clock', t.clock.word, t.clock.level, t.clock.note);
-        body.appendChild(grid);
-        return;
-      }
-
       // One panel for the physical box: supplies, fans, sensors, the stack
       // and the identifiable hardware. They are all answers to "what is in
       // this switch and is it healthy", and as five panels they were five

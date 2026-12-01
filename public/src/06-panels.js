@@ -25,7 +25,7 @@
     s._ktSeen = new Set();
     s._ktStructural = false;
     let ok = true;
-    try { paintBuiltin(s, p.key, p._body, p); }
+    try { paintBuiltin(s, p.key, p._body, p); applyPageFilter(s, p); }
     catch (e) { ok = false; appLog('error', 'Panel reconcile failed', { panel: p.title, message: e.message }); }
     // A table mounted before but not produced this pass has disappeared - also
     // structural.
@@ -69,90 +69,55 @@
   }
 
   /**
-   * A panel whose contents do not fit gets given its full height and moved
-   * to the end of the grid, so the page scrolls once instead of the page
-   * scrolling past a box that scrolls too. Scrolling inside a scroll is
-   * the worst way to read a table.
-   *
-   * A panel the user has sized by hand is left exactly as they set it.
+   * Design v4 cards take the height of what they hold and the page scrolls
+   * once (.main-col), so there is nothing to reflow. Kept as a no-op for the
+   * keyed-table pager, which calls it after it shows more rows.
    */
-  function reflowTallPanels(s, opts) {
-    if (!s.grid || s.reflowing) return;
-    // A panel whose contents overflow gets its full height (auto-grow) so you
-    // don't scroll inside a scroll. It is NEVER moved: panels stay exactly
-    // where they are and only change position when the user drags/reorders
-    // them. (Earlier this function relocated overflowing panels to the bottom,
-    // which made modules like Events "bounce" down on a refresh.)
-    s.reflowing = true;
-    for (const p of s.panels) {
-      const box = p._box;
-      if (!box || !box.isConnected || p.collapsed || p.userSized) continue;
-      const body = p._body;
-      if (!body) continue;
-      const overflows = body.scrollHeight > body.clientHeight + 4;
-      if (overflows && !p.autoGrow) {
-        p.autoGrow = true;
-      } else if (!overflows && p.autoGrow && !p.h) {
-        p.autoGrow = false;
-      }
-      box.classList.toggle('auto-grow', !!p.autoGrow);
-      if (p.autoGrow) box.style.height = '';
-    }
-    s.reflowing = false;
-  }
+  function reflowTallPanels() {}
 
+  /**
+   * The page picked in the section list (NAV, 36-pages.js): its heading, the
+   * jump links and the fact strip, then a card for each panel on it, full
+   * width or half as BUILTIN sizes it.
+   */
   function renderSwitch(s) {
     if (!s.health) return;
-    // A refresh landing mid-drag would rebuild the grid under the pointer
-    // and throw away the resize in progress. Defer until the drag ends.
-    if (s.grid && s.grid.querySelector('.panel.resizing')) {
-      s.renderPending = true;
-      return;
-    }
     const sev = overallSeverity(s);
     setTab(s, sev, s.host || 'switch');
     applyHealthState(s, sev);
 
-    const every = Math.round((s.interval || DEFAULT_INTERVAL) / 60);
-    s.healthStatus.textContent = 'Read from the switch ' + clockTime(s.health.collectedAt) +
-      (every >= 1 ? ', every ' + every + ' min' : '') +
-      (s.health.failed.length ? '. ' + s.health.failed.length + ' OID(s) unavailable' : '');
-    s.healthStatus.title = 'SNMP last checked ' + new Date(s.health.collectedAt).toLocaleString();
+    s.healthStatus.textContent = 'Read ' + clockTime(s.health.collectedAt) +
+      (s.health.failed.length ? ', ' + s.health.failed.length + ' OID(s) unavailable' : '');
+    s.healthStatus.title = 'SNMP last read in full ' + new Date(s.health.collectedAt).toLocaleString();
 
-    // On a refresh the panels themselves have not changed, only their
-    // contents. Rebuilding every shell threw away scroll positions inside
-    // tables and churned the whole grid every 30 seconds, so repaint the
-    // bodies in place when the set of visible panels is the same.
-    const page = s.page || 'overview';
+    const page = pageKey(s);
+    paintRail(s);
+    // Pages with no cards of their own: the command line and the connection.
+    if (PAGES[page] && PAGES[page].own) { paintOwnPage(s, page); return; }
+    const at = (p) => BUILTIN.findIndex((b) => b.key === p.key);
     let visible = s.panels.filter((p) => {
       const def = p.kind === 'builtin' ? builtinDef(p.key) : null;
-      if (panelPage(p) !== page) return false;                 // the other page's
+      if (!panelOnPage(p, page)) return false;
+      if (page === 'home' && p.hidden) return false;           // hidden by Arrange this page
       if (def && def.needs && !def.needs(s)) return false;     // runtime: no data
       if (def && !productSupports(s, def)) return false;       // MIB: product lacks the feature
       return true;
     });
-    // Configuration shows one section at a time (33-shell.js): that
-    // section's panels, in the order the design gives them (BUILTIN), under
-    // its heading. Cards there cannot be dragged, so a saved order is not used.
-    let section = null;
-    if (page === 'config') {
-      section = configSection(s, visible);
-      const at = (p) => BUILTIN.findIndex((b) => b.key === p.key);
-      visible = visible.filter((p) => { const d = builtinDef(p.key); return section && d && d.group === section.key; })
-        .sort((a, b) => at(a) - at(b));
-    }
-    // Folding a panel changes the Overview's layout (it moves to the side
-    // list), so the folded state is part of what makes a layout the same.
-    const ids = [page, section ? section.key : ''].concat(visible.map((p) => p.id + (p.collapsed ? '~' : '')));
+    // Settings pages keep the design's order; Health keeps the one arranged.
+    if (page !== 'home') visible = visible.sort((a, b) => at(a) - at(b));
+
+    // On a refresh the cards themselves have not changed, only their
+    // contents. Rebuilding every card threw away scroll positions inside
+    // tables and churned the page every 30 seconds, so repaint the bodies
+    // in place when the set of cards is the same.
+    const ids = [page].concat(visible.map((p) => p.id));
     const sameSet = s.renderedIds &&
       s.renderedIds.length === ids.length &&
       ids.every((id, i) => s.renderedIds[i] === id);
 
     if (sameSet) {
-      // Preserve the dashboard scroll container's position too: repainting a
-      // panel body briefly changes its height, which otherwise jolts the view on
-      // every background refresh. (The window does not scroll here - .scroll-body
-      // does - so scrollKeeper restores the right element.)
+      // Keep the page's own scroll too: repainting a card body briefly
+      // changes its height, which otherwise jolts the view on every refresh.
       const restoreRs = scrollKeeper(s);
       for (const p of visible) {
         if (p.kind === 'oid') continue;     // owns its own refresh cycle
@@ -160,233 +125,78 @@
         paintPanelBody(s, p);
         if (p._body) p._body.scrollTop = keepScroll;
       }
-      reflowTallPanels(s);
-      if (page === 'overview') paintOverviewSide(s, visible);
+      paintPageHead(s, page);
       restoreRs();
       return;
     }
 
     clear(s.grid);
-    s.grid.classList.toggle('ov', page === 'overview');
-    if (page === 'overview') {
-      layoutOverview(s, visible);
-      s.renderedIds = ids;
-      reflowTallPanels(s);
-      return;
-    }
-    if (section) {
-      const head = el('div', 'section-head');
-      const top = el('div', 'section-head-top');
-      top.appendChild(el('h2', null, section.title));
-      top.appendChild(el('span', 'sh-fresh', 'Read from the switch ' + clockTime(s.health.collectedAt)));
-      head.appendChild(top);
-      if (section.desc) head.appendChild(el('p', 'section-desc', section.desc));
-      s.grid.appendChild(head);
-    }
-    for (const p of visible) s.grid.appendChild(buildPanel(s, p));
+    s.grid.appendChild(buildPageHead(s, page));
+    const cards = el('div', 'cards');
+    for (const p of visible) cards.appendChild(buildPanel(s, p));
+    s.grid.appendChild(cards);
     s.renderedIds = ids;
-    reflowTallPanels(s);
-    if (!s.grid.children.length) {
-      s.grid.appendChild(el('div', 'empty-state',
-        'Every panel has been removed. Use "+ Add panel" to bring one back.'));
+    paintPageHead(s, page);
+    if (!visible.length) {
+      cards.appendChild(el('div', 'empty-state', page === 'home'
+        ? 'Every card on this page is hidden. Use Arrange this page to bring them back.'
+        : 'The switch has not reported anything for this page yet.'));
     }
+  }
+
+  /** The title a panel's card shows on a page: the page's own name for it, else the panel's. */
+  function cardTitle(s, p) {
+    const def = p.kind === 'builtin' ? builtinDef(p.key) : null;
+    const per = def && def.pages && def.pages[pageKey(s)];
+    return (per && per.title) || p.title;
   }
 
   /**
-   * A collapsed panel keeps its header and gives up its height, so the
-   * grid closes over it instead of leaving a hole. The pixel height is
-   * remembered so expanding restores what it was.
+   * One card: its title, the panel's own actions (setHeadActions) and a
+   * refresh at the right, then the body. A reading added by hand also has
+   * Edit and Remove. The six readings at the top of Health have no header.
    */
-  function applyCollapsed(box, p) {
-    box.classList.toggle('collapsed', !!p.collapsed);
-    if (p.collapsed) {
-      box.style.height = '';
-    } else if (p.h) {
-      box.style.height = p.h + 'px';
-    }
-  }
-
   function buildPanel(s, p) {
-    const box = el('div', 'panel');
-    box.style.gridColumn = 'span ' + Math.max(2, Math.min(GRID_COLS, p.span || 12));
-    if (p.h) { box.style.height = p.h + 'px'; }
+    const def = p.kind === 'builtin' ? builtinDef(p.key) : null;
+    const box = el('section', 'panel card' + (def && def.size ? ' ' + def.size : '') + (def && def.bare ? ' bare' : ''));
     box.dataset.id = p.id;
+    box.id = 'card-' + String(p.id).replace(/[^\w-]/g, '_');
 
-    const head = el('div', 'panel-head');
-    // Only the grip starts a drag. With the whole header draggable, a
-    // press on the title was the beginning of a drag gesture as far as the
-    // browser was concerned, and it suppressed the click that followed --
-    // which is why folding a panel often took two attempts.
-    const grip = el('span', 'grip', '\u2630');
-    grip.draggable = true;
-    grip.title = 'Drag to reorder';
-    head.appendChild(grip);
-    // The title is the obvious thing to click to fold a panel, and a
-    // bigger target than the caret.
-    const titleEl = el('span', 'panel-title clickable', p.title);
-    titleEl.title = 'Show or hide this panel';
-    head.appendChild(titleEl);
-
-    // Refresh just this panel. For most built-ins that means re-walking
-    // only the tables it shows; for the whole-switch panels there is
-    // nothing smaller to ask for, so it is a full collection.
-    const rb = el('button', 'panel-act', '\u27F3');
-    rb.type = 'button';
-    rb.title = 'Refresh this panel';
-    rb.addEventListener('click', (e) => { e.stopPropagation(); refreshPanel(s, p, rb); });
-    head.appendChild(rb);
-
-    if (p.kind === 'oid') {
-      const ed = el('button', 'panel-act', '\u270E');
-      ed.type = 'button'; ed.title = 'Edit panel';
-      ed.addEventListener('click', (e) => { e.stopPropagation(); openPanelDialog(s, p); });
-      head.appendChild(ed);
-    }
-
-    // Collapse to just the header. Sits between refresh and close because
-    // that is where the eye already is, and it is remembered with the rest
-    // of the layout so a folded panel stays folded.
-    const min = el('button', 'panel-act', p.collapsed ? '\u25B8' : '\u25BE');
-    min.type = 'button';
-    min.title = p.collapsed ? 'Expand panel' : 'Minimise panel';
-    const toggle = (e) => {
-      e.stopPropagation();
-      p.collapsed = !p.collapsed;
-      // On Overview a folded panel moves to the side list, so lay it out again.
-      if (panelPage(p) === 'overview') { s.renderedIds = null; saveLayout(s); renderSwitch(s); return; }
-      applyCollapsed(box, p);
-      min.textContent = p.collapsed ? '\u25B8' : '\u25BE';
-      min.title = p.collapsed ? 'Expand panel' : 'Minimise panel';
-      // A collapsed panel is not painted -- there is nothing to see and
-      // building a thousand table rows for a folded box is waste. So an
-      // expanding panel has to be filled now, or it opens empty.
-      if (!p.collapsed) {
-        paintPanelBody(s, p);
-        reflowTallPanels(s, { keepOrder: true });
+    if (!(def && def.bare)) {
+      const head = el('div', 'panel-head');
+      head.appendChild(el('h3', 'panel-title', cardTitle(s, p)));
+      // Refresh just this card. For most built-ins that means re-walking
+      // only the tables it shows; for the whole-switch panels there is
+      // nothing smaller to ask for, so it is a full collection.
+      const rb = el('button', 'panel-act', '\u27F3');
+      rb.type = 'button';
+      rb.title = 'Read this again';
+      rb.setAttribute('aria-label', 'Read ' + cardTitle(s, p) + ' again');
+      rb.addEventListener('click', (e) => { e.stopPropagation(); refreshPanel(s, p, rb); });
+      head.appendChild(rb);
+      if (p.kind === 'oid') {
+        const ed = el('button', 'panel-act', 'Edit');
+        ed.type = 'button'; ed.title = 'Change this reading';
+        ed.addEventListener('click', (e) => { e.stopPropagation(); openPanelDialog(s, p); });
+        head.appendChild(ed);
+        const rm = el('button', 'panel-act panel-remove', 'Remove');
+        rm.type = 'button'; rm.title = 'Stop reading this';
+        withConfirm(rm, () => {
+          s.panels = s.panels.filter((x) => x.id !== p.id);
+          s.renderedIds = null;
+          saveLayout(s);
+          renderSwitch(s);
+        }, { danger: true, confirmText: 'Tap again to remove' });
+        head.appendChild(rm);
       }
-      saveLayout(s);
-    };
-    min.addEventListener('click', toggle);
-    // The whole header folds the panel, not just the text of the title.
-    // The title is a line of text a few pixels tall inside a header three
-    // times that; clicking the obvious target and having nothing happen is
-    // the app's fault, not the operator's.
-    head.addEventListener('click', (e) => {
-      // The buttons and the grip do their own jobs.
-      if (e.target.closest('.panel-act') || e.target.closest('.grip')) return;
-      toggle(e);
-    });
-    head.appendChild(min);
-
-    const rm = el('button', 'panel-act panel-remove', '\u2715');
-    rm.type = 'button'; rm.title = 'Remove panel';
-    rm.addEventListener('click', (e) => {
-      e.stopPropagation();
-      s.panels = s.panels.filter((x) => x.id !== p.id);
-      s.renderedIds = null;
-      saveLayout(s);
-      renderSwitch(s);
-    });
-    head.appendChild(rm);
-    box.appendChild(head);
+      box.appendChild(head);
+    }
 
     const body = el('div', 'panel-body');
     box.appendChild(body);
     p._box = box;
-    applyCollapsed(box, p);
     p._body = body;
     paintPanelBody(s, p);
-
-    // ---- drag to reorder ----
-    grip.addEventListener('dragstart', (e) => {
-      e.dataTransfer.setData('text/plain', p.id);
-      e.dataTransfer.effectAllowed = 'move';
-      box.classList.add('dragging');
-    });
-    grip.addEventListener('dragend', () => box.classList.remove('dragging'));
-    box.addEventListener('dragover', (e) => { e.preventDefault(); box.classList.add('drag-over'); });
-    box.addEventListener('dragleave', () => box.classList.remove('drag-over'));
-    box.addEventListener('drop', (e) => {
-      e.preventDefault();
-      box.classList.remove('drag-over');
-      const from = e.dataTransfer.getData('text/plain');
-      if (!from || from === p.id) return;
-      const fi = s.panels.findIndex((x) => x.id === from);
-      const ti = s.panels.findIndex((x) => x.id === p.id);
-      if (fi < 0 || ti < 0) return;
-      const [moved] = s.panels.splice(fi, 1);
-      s.panels.splice(ti, 0, moved);
-      s.renderedIds = null;
-      saveLayout(s);
-      renderSwitch(s);
-    });
-
-    // ---- resize ----
-    // Three grab areas rather than one corner: the right edge for width,
-    // the bottom edge for height, the corner for both. A 16px corner is
-    // hard to find and, since most panels start full width, dragging it
-    // right does nothing -- which reads as "resize is broken".
-    const startResize = (e, mode) => {
-      e.preventDefault(); e.stopPropagation();
-      const handle = e.currentTarget;
-      try { handle.setPointerCapture(e.pointerId); } catch (err) { /* older engines */ }
-      const gridW = s.grid.getBoundingClientRect().width;
-      const colW = gridW / GRID_COLS;
-      const startX = e.clientX, startY = e.clientY;
-      const startSpan = p.span || GRID_COLS;
-      const startH = p.h || box.getBoundingClientRect().height;
-
-      box.classList.add('resizing');
-      const badge = el('div', 'resize-badge', '');
-      box.appendChild(badge);
-      const paint = () => {
-        badge.textContent = (p.span || GRID_COLS) + '/' + GRID_COLS + ' wide  \u00b7  ' +
-          Math.round(p.h || box.getBoundingClientRect().height) + 'px tall';
-      };
-      paint();
-
-      const move = (ev) => {
-        p.userSized = true;
-        p.autoGrow = false;
-        box.classList.remove('auto-grow');
-        if (mode !== 'height') {
-          const span = Math.max(2, Math.min(GRID_COLS, startSpan + Math.round((ev.clientX - startX) / colW)));
-          box.style.gridColumn = 'span ' + span;
-          p.span = span;
-        }
-        if (mode !== 'width') {
-          const h = Math.max(120, startH + (ev.clientY - startY));
-          box.style.height = h + 'px';
-          p.h = Math.round(h);
-        }
-        paint();
-      };
-      const up = () => {
-        handle.removeEventListener('pointermove', move);
-        handle.removeEventListener('pointerup', up);
-        window.removeEventListener('pointerup', up);
-        box.classList.remove('resizing');
-        badge.remove();
-        saveLayout(s);
-        // Apply anything that arrived while the pointer was down.
-        if (s.renderPending) { s.renderPending = false; renderSwitch(s); }
-      };
-      handle.addEventListener('pointermove', move);
-      handle.addEventListener('pointerup', up);
-      window.addEventListener('pointerup', up);
-    };
-
-    for (const [cls, mode, tip] of [
-      ['panel-resize-x', 'width', 'Drag to change width'],
-      ['panel-resize-y', 'height', 'Drag to change height'],
-      ['panel-resize', 'both', 'Drag to resize']
-    ]) {
-      const handle = el('div', cls, '');
-      handle.title = tip;
-      handle.addEventListener('pointerdown', (e) => startResize(e, mode));
-      box.appendChild(handle);
-    }
-
     return box;
   }
 
@@ -485,20 +295,34 @@
     }) };
   }
 
-  function openTabbedPopout(s, title, tabs, popTimers) {
+  // opts.sub: a line under the title (the switch, a port's state);
+  // opts.wide: the wider dialog, for the front-panel picker.
+  function openTabbedPopout(s, title, tabs, popTimers, opts) {
+    opts = opts || {};
     const prev = document.querySelector('.port-detail-back');
     if (prev) prev.remove();
     const back = el('div', 'port-detail-back');
-    const pop = el('div', 'port-detail');
+    const pop = el('div', 'port-detail' + (opts.wide ? ' wide' : ''));
+    pop.setAttribute('role', 'dialog');
+    pop.setAttribute('aria-modal', 'true');
+    pop.setAttribute('aria-label', title);
     // Esc closes it (A5). The listener goes with the pop-out however it closes,
     // so a later Esc cannot close the next one opened.
     const esc = (e) => { if (e.key === 'Escape') close(); };
-    const close = () => { for (const t of (popTimers || [])) clearInterval(t); back.remove(); document.removeEventListener('keydown', esc); };
+    const opener = document.activeElement;
+    const close = () => {
+      for (const t of (popTimers || [])) clearInterval(t);
+      back.remove(); document.removeEventListener('keydown', esc);
+      if (opener && opener.isConnected && opener.focus) opener.focus();
+    };
     back.addEventListener('click', (e) => { if (e.target === back) close(); });
     document.addEventListener('keydown', esc);
     const head = el('div', 'port-detail-head');
-    head.appendChild(el('h3', '', title));
-    const x = el('button', 'port-detail-x', '\u00d7'); x.type = 'button';
+    const names = el('div', 'pd-names');
+    names.appendChild(el('h3', '', title));
+    if (opts.sub) names.appendChild(el('small', '', opts.sub));
+    head.appendChild(names);
+    const x = el('button', 'btn port-detail-x', 'Close'); x.type = 'button';
     x.addEventListener('click', close); head.appendChild(x);
     pop.appendChild(head);
 
@@ -515,6 +339,7 @@
       b.addEventListener('click', () => show(i));
       strip.appendChild(b); btns.push(b);
     });
+    if (tabs.length < 2) strip.hidden = true;
     pop.appendChild(strip);
     tabs.forEach((t, i) => {
       const pane = el('div', 'pd-pane'); if (i !== 0) pane.style.display = 'none';
@@ -523,6 +348,7 @@
     });
     back.appendChild(pop);
     document.body.appendChild(back);
+    setTimeout(() => { if (x.isConnected) x.focus(); }, 0);
     return { close, showTab: show, panes };
   }
 
@@ -552,6 +378,17 @@
           .catch((e) => { clear(setWrap); setWrap.appendChild(el('div', 'sw-err', 'Could not read settings: ' + e.message)); });
       }
       if (!defs.children.length && !hasIf) pane.appendChild(el('div', 'card-sub', 'No port details available.'));
+      // The port's own actions: restart the power it gives, shut it down or
+      // turn it on (portActionsCell, 07-ports.js).
+      const act = portActionInfo(s, detail);
+      if (act) {
+        pane.appendChild(el('div', 'port-detail-sub', 'Actions'));
+        const t = el('table', 'pd-acts');
+        const tr = el('tr');
+        tr.appendChild(portActionsCell(s, act));
+        t.appendChild(tr);
+        pane.appendChild(t);
+      }
     } });
 
 
@@ -627,5 +464,21 @@
       } });
     }
 
-    openTabbedPopout(s, (opts.title || ('Interface ' + detail.name)), tabs, popTimers);
+    const info = portActionInfo(s, detail);
+    openTabbedPopout(s, (opts.title || detail.name), tabs, popTimers, { sub: info ? info.words : (opts.title ? '' : 'Interface') });
+  }
+
+  /** What the port popout's actions need about a port, from the same reading as Every port. */
+  function portActionInfo(s, detail) {
+    if (!s.health || detail.ifIndex === null || detail.ifIndex === undefined) return null;
+    let x = null;
+    try { x = epPorts(s).list.find((y) => String(y.ifx) === String(detail.ifIndex)); } catch (e) { x = null; }
+    if (!x) return null;
+    const l2l3 = (x.detail.sw || {}).l2l3 || '';
+    return {
+      name: x.name, ifIndex: x.r.index, poePort: x.poe ? cellValue(x.poe.portIndex, x.poe.index) : null,
+      adminUp: x.st.cls !== 'shut', uplink: x.uplink, fault: !!x.st.fault, detail: x.detail,
+      l2l3, hasL2L3Data: !!((s.health.portL2L3 || []).length),
+      words: sentenceCase(x.st.word || '') + (x.uplink ? ', faces ' + x.uplink : '')
+    };
   }
