@@ -13,7 +13,11 @@
  * comes back as { ok: false, error } and does not stop the others.
  */
 
-const { buildSnmpSession, snmpConfigBundle } = require('./snmp-core');
+const snmp = require('net-snmp');
+const mib = require('./mibdb');
+const { buildSnmpSession, snmpConfigBundle, describeVarbind } = require('./snmp-core');
+const { getChunk } = require('./switch-read');
+const { recordingSession, serialise, recordedAgent } = require('./scripts/lib/snmp-recording');
 const snmpConfig = require('./snmp-config');
 const { listFlash } = require('./routes/flash');
 const { listCaptures } = require('./routes/opc');
@@ -53,17 +57,29 @@ const PART_READERS = {
   'ports.security': async (session) => readPortSecurity(session, await presentPorts(session))
 };
 
-async function collectModulesFor(target, keys) {
+/**
+ * Read modules (or parts) over one session. `raw`, when given, is filled
+ * with what the switch answered for each whole module that read cleanly:
+ * raw[key] = { varbinds, asked } (scripts/lib/snmp-recording.js), the
+ * material readBack() replays after a write.
+ */
+async function collectModulesFor(target, keys, raw) {
   const out = {};
   const reader = (k) => READERS[k] || PART_READERS[k];
   const want = (keys || MODULE_KEYS).filter((k) => reader(k));
   if (!want.length) return out;
   const session = buildSnmpSession(target);
   session.on('error', () => { /* a reply that fails to parse; the read reports it */ });
+  const rec = raw ? { store: new Map(), asked: new Set() } : null;
+  if (rec) recordingSession(session, rec);
   try {
     for (const key of want) {
+      if (rec) { rec.store = new Map(); rec.asked = new Set(); }
       try { out[key] = await reader(key)(session, target); }
       catch (e) { out[key] = { ok: false, error: e.message }; }
+      if (rec && READERS[key] && !(out[key] && (out[key].ok === false || out[key].error))) {
+        raw[key] = { varbinds: serialise(rec), asked: rec.asked };
+      }
     }
   } finally {
     try { session.close(); } catch (e) { /* already closed */ }
@@ -81,4 +97,62 @@ function scalarsFromModules(got) {
   return sys && sys.ok !== false && !sys.error ? clockScalars(sys) : {};
 }
 
-module.exports = { collectModulesFor, scalarsFromModules, MODULE_KEYS, PART_KEYS: Object.keys(PART_READERS) };
+// The column (or scalar) an OID is an instance of, by the MIB; null when the
+// MIB does not know it.
+function columnOf(oid) {
+  const at = mib.entryForOid(oid);
+  return at ? at.entry.oid : null;
+}
+
+/**
+ * After a write: read back exactly what was written, nothing else, and work
+ * out what the panels show from it.
+ *
+ * One GET of the written OIDs. Its answers are returned as `cells` (the
+ * shape describeVarbind gives, for the health tables). Each module whose
+ * last read holds those columns (`raw`, from collectModulesFor) is then
+ * computed again by its own reader, against that read with the write and
+ * the switch's answers put in (recordedAgent: a created row is added, a
+ * destroyed one removed). That replay asks the switch nothing. When the
+ * reader asks for anything its last read did not (a mode change that sends
+ * it to other tables, rows that moved), the replay cannot answer it: the
+ * module is listed in `stale` for a real read instead.
+ *
+ * Resolves { cells, modules, raw, stale }: modules[key] the module's data,
+ * raw[key] its read with the write put in, stale the keys to read again.
+ */
+async function readBack(target, written, raw) {
+  const vbs = [];
+  const seen = new Set();
+  for (const vb of written || []) if (vb && vb.oid && !seen.has(vb.oid)) { seen.add(vb.oid); vbs.push(vb); }
+  const out = { cells: [], modules: {}, raw: {}, stale: [] };
+  if (!vbs.length) return out;
+  const session = buildSnmpSession(target);
+  session.on('error', () => { /* a reply that fails to parse; the GET reports it */ });
+  let got;
+  try { got = await getChunk(session, vbs.map((vb) => vb.oid)); }
+  finally { try { session.close(); } catch (e) { /* already closed */ } }
+  const answered = got.filter((vb) => vb && !snmp.isVarbindError(vb));
+  out.cells = answered.map(describeVarbind);
+
+  const columns = new Set(vbs.map((vb) => columnOf(vb.oid)).filter(Boolean));
+  for (const [key, r] of Object.entries(raw || {})) {
+    if (!READERS[key] || !r || !Array.isArray(r.varbinds)) continue;
+    if (!r.varbinds.some(([oid]) => columns.has(columnOf(oid)))) continue;
+    let missed = false;
+    const agent = recordedAgent(r.varbinds, { writable: true, onRequest: (k) => { if (!r.asked.has(k)) missed = true; } });
+    try {
+      await new Promise((resolve, reject) => agent.session().set(vbs, (e) => (e ? reject(e) : resolve())));
+      for (const vb of answered) agent.put(vb.oid, vb.type, vb.value);
+      const data = await READERS[key](agent.session(), target);
+      if (missed || (data && (data.ok === false || data.error))) { out.stale.push(key); continue; }
+      out.modules[key] = data;
+      out.raw[key] = { varbinds: agent.varbinds(), asked: r.asked };
+    } catch (e) {
+      out.stale.push(key);
+    }
+  }
+  return out;
+}
+
+module.exports = { collectModulesFor, readBack, scalarsFromModules, MODULE_KEYS, PART_KEYS: Object.keys(PART_READERS) };

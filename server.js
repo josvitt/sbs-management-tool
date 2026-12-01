@@ -47,7 +47,7 @@ const guard = require('./request-guard');
 const { buildSnmpSession, onSwitchWrite } = require('./snmp-core');
 const { SETTINGS_TABLES, buildAlerts } = require('./health');
 const checks = require('./checks');
-const { collectModulesFor, scalarsFromModules } = require('./module-collection');
+const { collectModulesFor, readBack, scalarsFromModules } = require('./module-collection');
 const { probeSwitch, collectHealthFor, readPortRows } = require('./collection');
 
 // Catch anything that would otherwise silently kill the process.
@@ -103,7 +103,7 @@ syslog.start(Number(process.env.SYSLOG_PORT) || undefined).then((r) => {
 
 // A build marker so the running build can be confirmed (the last captures were
 // taken against a stale process/cache). Bumped when polling behaviour changes.
-const BUILD_MARKER = 'sbs-21 (Checks said once, one Save on Unsaved changes)';
+const BUILD_MARKER = 'sbs-22 (Writes read back; side menu says Saved at once; browser tests)';
 
 // The collector runs collection THROUGH collectHealthFor (the one path) for
 // every saved switch, on a wall-clock cadence, whether or not a browser is
@@ -137,15 +137,19 @@ function startCollector() {
     // and firmware follow the settings rule (after a change, a reboot, a
     // Refresh, or hourly).
     modules: { everyCycle: ['captures'], onSettings: ['snmpConfig', 'flash', 'maint', 'system', 'ports', 'stp', 'security', 'ipv6', 'qos'] },
-    collectModules: (target, keys) => collectModulesFor(target, keys),
+    collectModules: (target, keys, raw) => collectModulesFor(target, keys, raw),
+    // After a write: one GET of what was written, and the modules worked
+    // out again from it (module-collection.js readBack).
+    readBack: (target, written, raw) => readBack(target, written, raw),
     // A module re-read on its own (a trap, refreshModules) carries health
     // scalars it also read, so the Overview follows it.
     scalarsFromModules: (got) => scalarsFromModules(got),
     history, events, log, configHistory
   });
-  // Any successful SNMP write from the app marks that switch's settings for a
-  // fresh read on its next full collection.
-  onSwitchWrite((host) => collector.flagSettingsChange(host));
+  // Any successful SNMP write from the app is read back at once, just the
+  // values written, and marks that switch's settings for a fresh read on its
+  // next full collection.
+  onSwitchWrite((host, varbinds) => collector.afterWrite(host, varbinds));
 }
 
 // Only this PC can open the dashboard: the web server listens on the

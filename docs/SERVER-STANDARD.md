@@ -311,6 +311,34 @@ it needs. Its usual presets are the behaviour before 2.2.0.
   judge but never written to the data: the page keeps its own rule for that
   flag after a write.
 
+### 3f. A write is read back, and only what it wrote (`collector.afterWrite`, `module-collection.readBack`)
+
+A page shows the snapshot when it opens, and a write changes what the
+snapshot should show. Flagging the settings for the next full collection
+alone left a reload, or another window, showing the value from before the
+write for up to the switch's interval. So every successful SET is read back
+at once, as cheaply as the switch allows:
+
+- `onSwitchWrite(fn(host, varbinds))` hands the collector the varbinds sent.
+  `afterWrite` flags the settings as before and gathers the OIDs; one second
+  (`WRITE_READBACK_DELAY_MS`) after the last SET of a burst it calls
+  `readBack`.
+- `readBack` makes **one GET of the written OIDs** and nothing else. Its
+  answers patch the health tables and scalars holding those columns and
+  indexes, in the shape `health.collect` keeps them.
+- A module's data is not raw varbinds, so the module is **worked out again by
+  its own reader**, replayed against what the switch answered for its last
+  read (`collectModulesFor` keeps it per module in `st.moduleRaw`: the
+  varbinds, and every request asked) with the write and the GET's answers put
+  in (`recordedAgent`, writable). The replay asks the switch nothing. If the
+  reader asks for anything its last read did not (rows added or removed move
+  a walk's requests, a mode change sends it to other tables), the replay
+  cannot answer for the switch and the module is read again through
+  `refresh(host, { modules })` instead. A changed value costs one GET; an
+  added or removed row costs that module's read.
+- The next full collection still re-reads the settings and stays the
+  authority. `test/write-readback.test.js` counts the switch's requests.
+
 ## 4. The event log — `events.js`
 
 An **event** records what changed and when — distinct from `app.log` (what the
@@ -626,6 +654,21 @@ Offline tests for these and the persistence helpers live in `test/` and run
 with `npm test` (node:test, no extra dependency). A new control gets a test
 that is red when the control is removed, paired with a test that the
 legitimate request still passes.
+
+**Browser tests** (`test/e2e/`, `npm run test:e2e`, Playwright, the only dev
+dependency) click through the real pages. `test/e2e/support/serve.js` runs
+the real server from a copy of the app folder (the app writes its vault,
+history and logs next to itself) and answers SNMP from a recording in
+`test/fixtures/live/` through `recordedAgent(varbinds, { writable: true })`
+(scripts/lib/snmp-recording.js): one store every session shares, where a SET
+is carried out as an agent would (RowStatus create and destroy, NotWritable on
+a read-only object), so a write reads back. Two hooks stand in for the switch's
+own behaviour: a save of running to startup sets the saved flag, and a copy
+over TFTP is refused at once (the recording sends no files). Every test starts
+from the recording again (`POST /reset` on the app's port + 1), optionally with
+values on top (`test.use({ onSwitch: { varbinds } })`), so no test depends on
+another. A new page or flow gets a test there; a write it makes should read
+back, not just return.
 
 ## 12. Self-update from GitHub releases
 

@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Run the app's own collection against a recorded switch (fakeSession), and
+ * Run the app's own collection against a recorded switch (recordedAgent), and
  * digest what it produced, table by table. Used by scripts/record-switch.js
  * to write the expected digest and by test/live-agent.test.js to check it.
  */
@@ -10,14 +10,15 @@ const crypto = require('crypto');
 const { setSessionFactory } = require('../../snmp-core');
 const { collectHealthFor } = require('../../collection');
 const { collectModulesFor } = require('../../module-collection');
-const { fakeSession } = require('./snmp-recording');
+const { recordedAgent } = require('./snmp-recording');
 
 // label: the fixture's name. It becomes the stand-in address, so each
 // recording keeps its own previous-collection state (rates) in one process.
 async function replayAgent(varbinds, label) {
   const target = { host: 'recorded-' + (label || 'switch'), port: 161, version: '2c', community: 'recorded' };
   const counter = {};
-  setSessionFactory(() => fakeSession(varbinds, counter));
+  const agent = recordedAgent(varbinds);
+  setSessionFactory(() => agent.session(counter));
   try {
     const health = await collectHealthFor(target, {});
     const healthRequests = Object.assign({}, counter);

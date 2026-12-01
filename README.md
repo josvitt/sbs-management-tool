@@ -176,6 +176,11 @@ All of these are in the app folder. None of them are replaced by an update.
 - `npm test` runs the tests. They include a replay of a real
   C1300-24MGP-4X with private details removed (`test/fixtures/live/`).
   GitHub runs them on every push and pull request.
+- `npm run test:e2e` runs the browser tests (`test/e2e/`, Playwright): the
+  real app in Chromium against the same recorded switch, which takes writes
+  there, so a flow is clicked through to its end (port popup, Every port,
+  Users and access, Edit checks, Save to startup, Find). The first time, run
+  `npx playwright install chromium`. GitHub runs them too.
 - **Releases:** every merge to `main` is published as a GitHub release. In
   the pull request, bump `version` in `package.json` and add
   `release-notes/v<version>.md` in plain language. If you merge without them,

@@ -13,10 +13,11 @@
 
 const path = require('path');
 const { setSessionFactory } = require('../snmp-core');
-const { fakeSession } = require('./lib/snmp-recording');
+const { recordedAgent } = require('./lib/snmp-recording');
 
 const name = process.argv[2] || 'switch-253';
 const rec = require(path.join(__dirname, '..', 'test', 'fixtures', 'live', name + '-agent.json'));
-setSessionFactory(() => fakeSession(rec.varbinds));
+const agent = recordedAgent(rec.varbinds);
+setSessionFactory(() => agent.session());
 console.log('Answering SNMP from the ' + name + ' recording.');
 require('../server');

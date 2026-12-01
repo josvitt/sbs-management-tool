@@ -53,10 +53,11 @@ function v3SecurityOf(v3) {
 // mix of walks, GETs and SETs can exceed SNMP_MAX_RPS requests a second.
 const MAX_REQUESTS_PER_SEC = Number(process.env.SNMP_MAX_RPS) || 100;
 const nextSendAt = new Map();          // host:port -> earliest time the next request may go
-const writeListeners = [];             // fn(host), told after every successful SET
+const writeListeners = [];             // fn(host, varbinds), told after every successful SET
 
-// Register a listener for successful SNMP writes. The collector uses it to
-// re-read its settings tables after the app changes the switch.
+// Register a listener for successful SNMP writes: fn(host, varbinds), the
+// varbinds as they were sent. The collector uses it to read back what was
+// written and to re-read its settings tables on the next full collection.
 function onSwitchWrite(fn) { if (typeof fn === 'function') writeListeners.push(fn); }
 
 function limitRequests(session, host, port) {
@@ -69,8 +70,9 @@ function limitRequests(session, host, port) {
       const last = args.length - 1;
       if (method === 'set' && typeof args[last] === 'function') {
         const cb = args[last];
+        const sent = Array.isArray(args[0]) ? args[0] : [];
         args[last] = (error, varbinds) => {
-          if (!error) for (const fn of writeListeners) { try { fn(host); } catch (e) { /* a listener never breaks a write */ } }
+          if (!error) for (const fn of writeListeners) { try { fn(host, sent); } catch (e) { /* a listener never breaks a write */ } }
           cb(error, varbinds);
         };
       }
