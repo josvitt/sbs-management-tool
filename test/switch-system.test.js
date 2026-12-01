@@ -133,11 +133,13 @@ test('a management service can be turned off only while another stays on', async
 // refuses with CommitFailed and still carries the write out. A password
 // write leaves a hash in column 2, never the "$" clear text.
 const ROWS = { createAndGo: 4, destroy: 6 };
+const V79 = '1.3.6.1.4.1.9.6.1.101.79';
 function userSwitch(users, opts) {
   opts = opts || {};
   const values = Object.assign(userValues(users), {
     [S.pwMinLength]: int(8), [S.pwComplexity]: int(1), [S.pwMinClasses]: int(3),
-    [S.pwRepeat]: int(3), [S.pwNotName]: int(1), [S.pwNotMaker]: int(1)
+    [S.pwRepeat]: int(3), [S.pwNotName]: int(1), [S.pwNotMaker]: int(1), [S.pwNotSequence]: int(1),
+    [V79 + '.71.1.2.' + idx('acme')]: int(1)
   });
   for (const [name] of users) values[sys.USERS + '.2.' + idx(name)] = str('#OLDHASH');
   let n = 0;
@@ -226,5 +228,26 @@ test('change password: falls back to the user table, and fails when nothing chan
 
 test('readSystem reports the password rules', async () => {
   const r = await sys.readSystem(userSwitch([['admin', 15]]));
-  assert.deepEqual(r.users.rules, { minLength: 8, complexity: true, minClasses: 3, maxRepeat: 3, notUserName: true, notMaker: true });
+  assert.deepEqual(r.users.rules, { minLength: 8, complexity: true, minClasses: 3, maxRepeat: 3, notUserName: true, notMaker: true,
+    notSequence: true, excluded: ['acme'] });
+});
+
+test('checkPassword: look-alike cisco, counting and keyboard runs, excluded words (the C!sc0123 refusal)', () => {
+  const rules = { minLength: 8, complexity: true, minClasses: 3, maxRepeat: 3, notUserName: true, notMaker: true, notSequence: true, excluded: ['acme'] };
+  assert.throws(() => sys.checkPassword('C!sc0123', 'example', rules), /cisco/);
+  assert.throws(() => sys.checkPassword('C!sc0482', 'example', rules), /cisco/);
+  assert.throws(() => sys.checkPassword('X0c$!c-9Q', 'example', rules), /cisco/);
+  assert.throws(() => sys.checkPassword('Tqmr0123!', 'example', rules), /4 characters in a row.*0123/);
+  assert.throws(() => sys.checkPassword('Pq7!dcba', 'example', rules), /dcba/);
+  assert.throws(() => sys.checkPassword('7!QwErTz', 'example', rules), /QwEr/);
+  assert.throws(() => sys.checkPassword('My-Acme-9x', 'example', rules), /acme/);
+  assert.equal(sys.checkPassword('Gx7-pLm2qR', 'example', rules), 'Gx7-pLm2qR');
+  assert.equal(sys.checkPassword('Tqmr0124!', 'example', rules), 'Tqmr0124!');
+});
+
+test('add user: WrongValue on the password reads as the switch turning the password down', async () => {
+  const s = userSwitch([['admin', 15]]);
+  const wrong = fakeSession({ [sys.USERS + '.3.' + idx('admin')]: int(15) }, { refuse: () => 'WrongValue: ' + sys.USERS + '.2' });
+  await assert.rejects(sys.addUser(wrong, 'tech', 'Gx7-pLm2qR', 1), /turned down this password/);
+  assert.ok(s);
 });

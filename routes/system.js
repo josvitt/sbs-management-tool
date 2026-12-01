@@ -10,7 +10,7 @@ const sys = require('../switch-system');
 const R = require('./lib/settings-route');
 
 // The refusals switch-system.js words as the operator's mistake (a 400).
-const USER_ERROR = /must|cannot|already|only admin|would leave|not a valid|not supported|Enter a|no user called/;
+const USER_ERROR = /must|cannot|already|only admin|would leave|not a valid|not supported|Enter a|no user called|turned down/;
 const writeRoute = (app, path, what, fn) => R.writeRoute(app, 'system', path, what, fn, USER_ERROR);
 
 module.exports = function register(app) {
