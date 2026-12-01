@@ -130,15 +130,28 @@ Read from a C1300 (25 Nov 2026, firmware 4.1.9.92):
   createAndGo with `polled` and `rlSntpServerInetKeyIdentifier` (0) together.
   The app keeps the server list read-only, since a removal could not be
   undone.
-- **No form of creating a user or setting a password was taken.** Privilege
-  and createAndGo without a password: InconsistentValue. With the password
-  in the same PDU as plain text (with or without hash method SHA-512):
-  WrongValue on the password. With "$" and the clear text (the MIB's
-  form a): CommitFailed, and the row is created anyway, without a usable
-  password, so it must be removed. Changing a password on an existing row
-  the same ways: CommitFailed. Not yet tried: the "#" encrypted form and
-  `rlAAALocalUserPasswordVerificationAndSettingTable` (101.79.68).
-  The app does not add users or set passwords.
+- **Users are added and passwords changed over SNMP, but the switch answers
+  CommitFailed when it has done it** (probe of 1 Dec 2026, 4.1.9.92, a strong
+  random password, a sign-in over SSH as the check). A createAndGo of
+  `rlAAALocalUserTable` with the password as "$" and the clear text, the
+  privilege and the row status in one PDU answers CommitFailed, and the user
+  is there and signs in with that password. Same for a password change
+  through `rlAAALocalUserPasswordVerificationAndSettingTable` (101.79.68:
+  name, old, new, confirm). So `addUser` and `setUserPassword` decide by
+  reading back (`tryForms` with `readBackAfterRefusal`): the row with its
+  privilege, and a stored password (column 2, one GET for that user) that is
+  there, or that differs from before for a change (each write gets a new salt).
+  The earlier "refused in every form" was this misreported success, likely
+  with a password the complexity rules turned down.
+- **What the switch stores:** column 2 reads as "#" and base64 of a 64-byte
+  hash, column 10 a 12-byte salt, column 11 SHA512(2). Writing that "#" form
+  back is refused (WrongValue), as is "#" and 32 hex digits (MD5) or 40
+  (SHA-1). createAndWait is refused (InconsistentValue).
+- **The password rules:** `rlAAAMinPasswordLength` (79.42, 8 here) and
+  `rlAAAPasswordComplexity*` (79.61 on, 79.62 three classes, 79.64 no
+  character more than 3 times, 79.65 not the user name, 79.66 not the maker's
+  name). The app checks a new password against them before writing, since a
+  password they turn down reads as the same CommitFailed.
 - **Summer time start and end are 14-byte strings** whose layout the parsed
   MIB description does not give in full, so the app shows summer time but
   does not set it yet.

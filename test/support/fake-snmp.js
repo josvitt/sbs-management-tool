@@ -16,8 +16,16 @@ function fakeSession(values, hooks) {
     set(varbinds, cb) {
       sets.push(varbinds.map((v) => ({ oid: v.oid, type: v.type, value: Buffer.isBuffer(v.value) ? v.value.toString() : v.value })));
       const refuse = hooks && hooks.refuse && hooks.refuse(varbinds);
-      if (refuse) return setImmediate(() => cb(new Error(refuse)));
+      // hooks.carriedOut: the switch refuses the SET yet carries it out (the
+      // local user table's CommitFailed).
+      if (refuse && !(hooks.carriedOut && hooks.carriedOut(varbinds))) return setImmediate(() => cb(new Error(refuse)));
+      if (refuse) {
+        for (const v of varbinds) values[v.oid] = [v.type, v.value];
+        if (hooks.afterSet) hooks.afterSet(varbinds, values);
+        return setImmediate(() => cb(new Error(refuse)));
+      }
       for (const v of varbinds) values[v.oid] = [v.type, v.value];
+      if (hooks && hooks.afterSet) hooks.afterSet(varbinds, values);
       setImmediate(() => cb(null, varbinds));
     },
     get(oids, cb) {

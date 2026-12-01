@@ -8,7 +8,10 @@
  * Read-only for now (docs/SWITCH-NOTES.md): summer time, whose 14-byte
  * start and end encoding is not yet known; SNTP servers, since the switch
  * refused every form of adding one over SNMP (so removing one could not be
- * undone); and adding users or setting passwords, refused in every form.
+ * undone).
+ * Local users are added and their passwords changed over SNMP. The switch
+ * answers CommitFailed to both although both take (probe of 1 Dec 2026,
+ * docs/SWITCH-NOTES.md), so each is decided by reading the row back.
  *
  * Objects (CISCOSB MIBs, vendor root 1.3.6.1.4.1.9.6.1.101):
  *   rlTimeSyncMethodMode 92.1: .4 rndTimeSyncManagedDateTime (ddmmyyhhmmss),
@@ -18,10 +21,18 @@
  *   rlSntpConfig 92.2.2: .2 rlSntpUnicastAdminState, .5 rlSntpUnicastPollState,
  *     .8 rlSntpAuthenticationState, .14 rlSntpPort, .20 rlSntpTimeSinceLastSync,
  *     .17 rlSntpConfigServerInetTable (index: address type, length, address)
- *   rlAAALocalUserTable 79.17.1: .1 name, .3 privilege, .5 locked(0)/usable(1),
- *     .6 failed logins. The password (.2), salt (.10) and hash method (.11)
- *     columns are never asked for (see readUsers).
- *   rlAAALocalUserEnabled 79.5
+ *   rlAAALocalUserTable 79.17.1: .1 name, .2 password, .3 privilege,
+ *     .4 row status, .5 locked(0)/usable(1), .6 failed logins. The password
+ *     is written as "$" and the clear text; the switch stores a salted
+ *     SHA-512 hash in its place. The password (.2), salt (.10) and hash
+ *     method (.11) columns are never read in bulk (see readUsers); a write
+ *     reads one user's .2 with a GET only to see that it changed.
+ *   rlAAALocalUserPasswordVerificationAndSettingTable 79.68.1 (index: name):
+ *     .1 name, .2 old password, .3 new password, .4 confirm, in clear text
+ *   rlAAALocalUserEnabled 79.5; rlAAAMinPasswordLength 79.42;
+ *     rlAAAPasswordComplexity: .61 enabled, .62 minimum character classes,
+ *     .64 most repeats of one character, .65 not the user name,
+ *     .66 not the manufacturer's name
  *   rlTelnetEnable 58.7; rlSshServerPort 78.2.101, rlSshServerEnable 78.2.102,
  *     rlSshServerEnablePublicKeyAuthentication 78.2.103,
  *     rlSshServerEnablePasswordAuthentication 78.2.108;
@@ -33,13 +44,14 @@
 
 const snmp = require('net-snmp');
 const { getChunk, getScalars, walkSubtree, num, truth, text } = require('./switch-read');
-const { setVarbinds, I } = require('./snmp-write');
+const { setVarbinds, tryForms, getInt, getBytes, I, ROW } = require('./snmp-write');
 
 const V = '1.3.6.1.4.1.9.6.1.101';
 const TIME = V + '.92.1';
 const SNTP = V + '.92.2.2';
 const SNTP_SERVERS = SNTP + '.17.1';
 const USERS = V + '.79.17.1';
+const PASSWORDS = V + '.79.68.1';
 const MNG_ACL = V + '.89';
 const MNG_RULES = MNG_ACL + '.6.1';
 
@@ -62,6 +74,12 @@ const SCALARS = {
   sntpPort: SNTP + '.14.0',
   sntpSinceSync: SNTP + '.20.0',
   localUsers: V + '.79.5.0',
+  pwMinLength: V + '.79.42.0',
+  pwComplexity: V + '.79.61.0',
+  pwMinClasses: V + '.79.62.0',
+  pwRepeat: V + '.79.64.0',
+  pwNotName: V + '.79.65.0',
+  pwNotMaker: V + '.79.66.0',
   telnet: V + '.58.7.0',
   sshPort: V + '.78.2.101.0',
   ssh: V + '.78.2.102.0',
@@ -249,6 +267,22 @@ async function readTime(session) {
 }
 
 /**
+ * The switch's password rules, from its scalars. complexity is null when the
+ * switch did not say; the other limits then do not apply.
+ */
+function passwordRules(s) {
+  const complexity = s.pwComplexity == null ? null : truth(s.pwComplexity);
+  return {
+    minLength: num(s.pwMinLength),
+    complexity,
+    minClasses: complexity ? num(s.pwMinClasses) : null,
+    maxRepeat: complexity ? num(s.pwRepeat) : null,
+    notUserName: complexity ? truth(s.pwNotName) : null,
+    notMaker: complexity ? truth(s.pwNotMaker) : null
+  };
+}
+
+/**
  * Everything the System panel shows.
  * Resolves { time, users, access }. A part the switch does not answer is
  * null or empty, never an error for the whole read.
@@ -262,7 +296,7 @@ async function readSystem(session) {
   ]);
   return {
     time: timeFrom(s, servers),
-    users: { localEnabled: truth(s.localUsers), list: users },
+    users: { localEnabled: truth(s.localUsers), list: users, rules: passwordRules(s) },
     access: {
       telnet: truth(s.telnet),
       ssh: enabled(s.ssh), sshPort: port(s.sshPort),
@@ -277,7 +311,7 @@ async function readSystem(session) {
 // ---- writes ----------------------------------------------------------------
 
 const OS = (oid, value) => ({ oid, type: snmp.ObjectType.OctetString, value: Buffer.from(String(value), 'utf8') });
-const ROW = { destroy: 6 };
+
 
 /** Arcs for a length-prefixed string index. */
 function stringIndex(str) {
@@ -377,6 +411,95 @@ async function setUserPrivilege(session, name, privilege) {
   return { user: n, privilege: pr };
 }
 
+const PASSWORD_SCALARS = {};
+for (const k of ['pwMinLength', 'pwComplexity', 'pwMinClasses', 'pwRepeat', 'pwNotName', 'pwNotMaker']) PASSWORD_SCALARS[k] = SCALARS[k];
+
+/**
+ * Check a new password against the switch's own rules, so a password it
+ * would not take is refused here with the reason, not by a silent no-op.
+ * Printable ASCII without spaces, at most 64 characters.
+ */
+function checkPassword(password, name, rules) {
+  const pw = String(password == null ? '' : password);
+  const r = rules || {};
+  if (!pw) throw new Error('Enter a password.');
+  if (!/^[\x21-\x7e]+$/.test(pw)) throw new Error('A password must be letters, digits and symbols, without spaces.');
+  if (pw.length > 64) throw new Error('A password must be at most 64 characters.');
+  const min = Math.max(1, Number(r.minLength) || 0);
+  if (pw.length < min) throw new Error('A password must be at least ' + min + ' characters on this switch.');
+  if (!r.complexity) return pw;
+  const classes = [/[a-z]/, /[A-Z]/, /[0-9]/, /[^A-Za-z0-9]/].filter((re) => re.test(pw)).length;
+  if (r.minClasses && classes < r.minClasses) {
+    throw new Error('A password must mix at least ' + r.minClasses + ' of: lowercase letters, capitals, digits and symbols.');
+  }
+  if (r.maxRepeat) {
+    const run = new RegExp('(.)\\1{' + r.maxRepeat + '}');
+    if (run.test(pw)) throw new Error('A password cannot have the same character more than ' + r.maxRepeat + ' times in a row.');
+  }
+  // The switch refuses a password that is the user name or the
+  // manufacturer's name, as written or reversed.
+  const low = pw.toLowerCase();
+  const same = (word) => low === word || low === word.split('').reverse().join('');
+  if (r.notUserName && name && same(String(name).toLowerCase())) throw new Error('A password cannot be the user name.');
+  if (r.notMaker && same('cisco')) throw new Error('A password cannot be cisco.');
+  return pw;
+}
+
+async function readPasswordRules(session) {
+  return passwordRules(await getScalars(session, PASSWORD_SCALARS, 15));
+}
+
+// One user's stored password (its hash) as hex, '' when it has none, null
+// when the user is not there. Only ever compared, never returned or logged.
+async function storedPassword(session, name) {
+  const b = await getBytes(session, userOid(2, name));
+  if (b) return b.toString('hex');
+  return (await getInt(session, userOid(3, name))) == null ? null : '';
+}
+
+/**
+ * Add a local user with a password and a privilege. One createAndGo with
+ * "$" and the clear text, as the MIB's form a. The switch answers
+ * CommitFailed and still creates the user with that password, so the user
+ * is read back: there, with the privilege and a stored password. A row left
+ * without a password is removed.
+ */
+async function addUser(session, name, password, privilege) {
+  const n = checkUserName(name), pr = checkPrivilege(privilege);
+  if ((await getInt(session, userOid(3, n))) != null) throw new Error('A user called ' + n + ' already exists.');
+  const pw = checkPassword(password, n, await readPasswordRules(session));
+  const r = await tryForms(session, [
+    ['createAndGo with the password', [[OS(userOid(2, n), '$' + pw), I(userOid(3, n), pr), I(userOid(4, n), ROW.createAndGo)]]]
+  ], async () => (await getInt(session, userOid(3, n))) === pr && !!(await storedPassword(session, n)),
+  async () => { if ((await getInt(session, userOid(3, n))) != null) await setVarbinds(session, [I(userOid(4, n), ROW.destroy)]); },
+  { readBackAfterRefusal: true }).catch((e) => {
+    throw new Error('The switch did not add ' + n + '. ' + e.message);
+  });
+  return { user: n, privilege: pr, via: r.via };
+}
+
+/**
+ * Change a user's password. First through the password table (name, new,
+ * confirm), then by writing "$" and the clear text into the user table.
+ * Either is taken only when the stored password then differs: the switch
+ * salts each hash, so even the same password reads back changed.
+ */
+async function setUserPassword(session, name, password) {
+  const n = checkUserName(name);
+  const before = await storedPassword(session, n);
+  if (before == null) throw new Error('There is no user called ' + n + '.');
+  const pw = checkPassword(password, n, await readPasswordRules(session));
+  const pwOid = (col) => PASSWORDS + '.' + col + '.' + stringIndex(n);
+  const r = await tryForms(session, [
+    ['the password table', [[OS(pwOid(1), n), OS(pwOid(3), pw), OS(pwOid(4), pw)]]],
+    ['the user table', [[OS(userOid(2, n), '$' + pw)]]]
+  ], async () => { const now = await storedPassword(session, n); return !!now && now !== before; }, null,
+  { readBackAfterRefusal: true }).catch((e) => {
+    throw new Error('The switch did not change the password of ' + n + '. ' + e.message);
+  });
+  return { user: n, via: r.via };
+}
+
 async function deleteUser(session, name) {
   const n = checkUserName(name);
   await guardLastAdmin(session, n);
@@ -413,4 +536,4 @@ async function setService(session, service, on) {
 }
 
 module.exports = { readSystem, readTime, clockScalars, setTimeZone, setSntp, setClock,
-  setUserPrivilege, deleteUser, setService, normaliseOffset, stringIndex, switchDateTime, takeInet, inetText, SCALARS, SNTP_SERVERS, USERS, MNG_RULES };
+  setUserPrivilege, deleteUser, addUser, setUserPassword, checkPassword, setService, normaliseOffset, stringIndex, switchDateTime, takeInet, inetText, SCALARS, SNTP_SERVERS, USERS, PASSWORDS, MNG_RULES };
