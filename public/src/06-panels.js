@@ -87,8 +87,8 @@
     applyHealthState(s, sev);
 
     s.healthStatus.textContent = 'Read ' + clockTime(s.health.collectedAt) +
-      (s.health.failed.length ? ', ' + s.health.failed.length + ' OID(s) unavailable' : '');
-    s.healthStatus.title = 'SNMP last read in full ' + new Date(s.health.collectedAt).toLocaleString();
+      (s.health.failed.length ? ', ' + nOf(s.health.failed.length, 'OID') + ' unavailable' : '');
+    s.healthStatus.title = 'SNMP last read in full ' + dateTimeOf(s.health.collectedAt);
 
     const page = pageKey(s);
     paintRail(s);

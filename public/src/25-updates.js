@@ -14,7 +14,7 @@
   function updateFmtTime(iso) {
     if (!iso) return '';
     const d = new Date(iso);
-    return isNaN(d) ? '' : d.toLocaleString();
+    return isNaN(d) ? '' : dateTimeOf(d);
   }
 
   // The last thing an update did, in words (update-boot.js writes it).
@@ -83,7 +83,7 @@
     if (st.phaseError) updateBodyEl.appendChild(el('div', 'update-msg crit', 'Update failed, nothing was changed: ' + st.phaseError));
 
     const actions = el('div', 'row-split update-actions');
-    const checkBtn = el('button', 'btn btn-blue', 'Check now'); checkBtn.type = 'button';
+    const checkBtn = el('button', 'btn', 'Check now'); checkBtn.type = 'button';
     checkBtn.addEventListener('click', () => runButtonAction(checkBtn, {
       failLabel: 'Check for updates',
       run: () => apiPost('/api/update/check'),

@@ -589,6 +589,27 @@
     const m = /^([A-Za-z][\w-]*) \((-?\d+)\)$/.exec(v.trim());
     return m ? m[1] : v;
   }
+  // Times and dates, the same everywhere: 24-hour, and the day written out so
+  // no one has to know which order the numbers come in ("1 Dec 2026, 16:30").
+  // The Date argument may be a Date, a time in ms or an ISO string.
+  function timeOf(t, secs) {
+    const d = new Date(t);
+    return isNaN(d) ? '' : d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: secs ? '2-digit' : undefined, hourCycle: 'h23' });
+  }
+  function dateTimeOf(t) {
+    const d = new Date(t);
+    return isNaN(d) ? '' : d.toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }) + ', ' + timeOf(d);
+  }
+  /** A count with its noun: nOf(1, 'port') "1 port", nOf(3, 'port') "3 ports"; n may be a formatted number. */
+  function nOf(n, one, many) {
+    return n + ' ' + (Number(String(n).replace(/[^\d.-]/g, '')) === 1 ? one : (many || one + 's'));
+  }
+  /** A camelCase SNMP value in words, first letter capital: "internalRedundant" -> "Internal redundant". */
+  function camelWords(v) {
+    const t = String(v == null ? '' : v).replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
+    if (t === 'ok') return 'OK';
+    return t ? t.charAt(0).toUpperCase() + t.slice(1) : t;
+  }
   function enumCode(v) {
     const m = typeof v === 'string' ? /^([A-Za-z][\w-]*) \((-?\d+)\)$/.exec(v.trim()) : null;
     return m ? m[2] : null;

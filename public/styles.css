@@ -203,7 +203,7 @@ main { flex: 1; min-height: 0; position: relative; display: flex; }
   font-family: inherit; font-size: 13px; padding: 8px 9px;
   border-radius: 3px;
 }
-.field input:focus, .field select:focus { border-color: var(--amber); }
+.field input:focus, .field select:focus { border-color: var(--cobalt); outline: 2px solid var(--cobalt); outline-offset: 0; }
 .row-split { display: flex; gap: 8px; min-width: 0; }
 .row-split .field { flex: 1; min-width: 0; }
 .row-split .field.port { flex: 0 0 84px; }
@@ -406,14 +406,14 @@ th.sticky-col { z-index: 3; }
   color: var(--text); font-family: var(--mono); font-size: 13px;
   padding: 8px 9px; border-radius: 3px;
 }
-.oid-wrap input:focus { border-color: var(--blue); }
+.oid-wrap input:focus { border-color: var(--cobalt); outline: 2px solid var(--cobalt); outline-offset: 0; }
 .oid-row .btn { width: auto; padding: 8px 13px; font-size: 12px; }
 
 .suggest {
   display: none; position: absolute; top: calc(100% + 3px); left: 0; right: 0;
   max-height: 260px; overflow-y: auto; background: var(--well);
   border: 1px solid var(--panel-border); border-radius: 4px; z-index: 60;
-  box-shadow: 0 8px 22px rgba(0,0,0,0.55);
+  box-shadow: var(--shadow);
 }
 .suggest.open { display: block; }
 .suggest-item { padding: 6px 9px; cursor: pointer; border-bottom: 1px solid var(--line-soft); }
@@ -503,13 +503,13 @@ th.sticky-col { z-index: 3; }
   margin: 0; font-family: var(--mono); font-size: 13px;
   line-height: 1.5; color: var(--text); white-space: pre;
 }
-.tech-pane mark { background: rgba(53,194,176,0.35); color: var(--text); }
+.tech-pane mark { background: var(--warn-soft); color: var(--ink); box-shadow: 0 0 0 1px var(--warn-c); }
 .search-input {
   background: var(--panel-2); border: 1px solid var(--panel-border); color: var(--text);
   font-family: inherit; font-size: 13px; padding: 6px 9px;
   border-radius: 3px; min-width: 140px; flex: 0 1 230px;
 }
-.search-input:focus { border-color: var(--amber); }
+.search-input:focus { border-color: var(--cobalt); outline: 2px solid var(--cobalt); outline-offset: 0; }
 
 .sev-tag {
   display: inline-block; min-width: 62px; text-align: center; padding: 0 5px;
@@ -543,7 +543,7 @@ th.sticky-col { z-index: 3; }
   color: var(--text); font-family: inherit; font-size: 13px;
   padding: 5px 6px; border-radius: 3px;
 }
-.interval-input:focus { border-color: var(--amber); }
+.interval-input:focus { border-color: var(--cobalt); outline: 2px solid var(--cobalt); outline-offset: 0; }
 .unit-label { font-size: 12px; color: var(--muted); margin-left: -4px; }
 
 .panel-grid {
@@ -998,7 +998,7 @@ input:-webkit-autofill, input:-webkit-autofill:focus {
   position: fixed; z-index: 120; pointer-events: none; opacity: 0;
   background: var(--panel); border: 1px solid var(--t-line2); border-radius: 5px;
   padding: 7px 9px; font-size: 12px; max-width: 300px;
-  box-shadow: 0 8px 24px rgba(0,0,0,.5); transition: opacity .1s;
+  box-shadow: var(--shadow); transition: opacity .1s;
 }
 .topo-tip .h { color: var(--text); font-family: var(--mono); margin-bottom: 3px; }
 .topo-tip .l { color: var(--muted); font-size: 12px; }
@@ -1071,8 +1071,8 @@ input:-webkit-autofill, input:-webkit-autofill:focus {
 .btn-small { width: auto; display: inline-block; padding: 4px 12px; font-size: 12px; }
 .snmp-access-banner { display: flex; align-items: flex-start; gap: 8px; padding: 9px 12px;
   border-radius: 8px; font-size: 13px; line-height: 1.4; }
-.snmp-access-banner.warn { background: rgba(230,207,74,0.08); border: 1px solid var(--warn); color: var(--text); }
-.snmp-access-banner.info { background: rgba(95,179,232,0.10); border: 1px solid var(--blue); color: var(--text); }
+.snmp-access-banner.warn { background: var(--warn-soft); border: 1px solid var(--warn-c); color: var(--ink); }
+.snmp-access-banner.info { background: var(--cobalt-soft); border: 1px solid var(--cobalt); color: var(--ink); }
 .snmp-access-icon { font-size: 15px; line-height: 1.2; }
 
 /* ---- Details identity edit ---- */
@@ -1160,7 +1160,7 @@ input:-webkit-autofill, input:-webkit-autofill:focus {
 .sw-err pre { margin-top: 6px; max-height: 160px; overflow: auto; }
 
 .sw-warn { color: var(--warn); font-size: 13px; margin: 8px 0; padding: 6px 8px;
-  background: rgba(230, 207, 74, 0.08); border: 1px solid rgba(230, 207, 74, 0.3); border-radius: 8px; }
+  background: var(--warn-soft); border: 1px solid var(--warn-c); border-radius: var(--r-m); }
 
 /* ---- Add-VLAN control above the VLAN table ---- */
 .vlan-create { margin: 6px 0 12px; padding: 10px; background: var(--panel-2);
@@ -1271,7 +1271,7 @@ input:-webkit-autofill, input:-webkit-autofill:focus {
   border: 1px solid var(--panel-border); border-radius: 5px; font-size: 13px; width: 100%;
 }
 .d1xg-field select:hover, .d1xg-field input:hover { border-color: var(--amber); }
-.d1xg-field select:focus, .d1xg-field input:focus { border-color: var(--amber); }
+.d1xg-field select:focus, .d1xg-field input:focus { border-color: var(--cobalt); outline: 2px solid var(--cobalt); outline-offset: 0; }
 /* A narrower field for small numeric values like the guest-VLAN timeout. */
 .d1xg-field.narrow { width: 150px; }
 /* More breathing room before each subsection heading inside this block, and a
@@ -1298,14 +1298,14 @@ input:-webkit-autofill, input:-webkit-autofill:focus {
    tint, then settles back; a value that changed gets a soft highlight that
    fades, so the change is felt rather than announced in words. */
 .btn.is-ok, .tbl-act-btn.is-ok {
-  background: var(--ok-bg, rgba(56, 180, 120, 0.18)) !important;
-  border-color: var(--ok-border, rgba(56, 180, 120, 0.55)) !important;
-  color: var(--ok-fg, #2faa6b) !important;
+  background: var(--ok-soft) !important;
+  border-color: var(--ok) !important;
+  color: var(--ok) !important;
   transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
 }
 .btn.is-ok .ok-check, .tbl-act-btn.is-ok .ok-check {
   display: inline-block;
-  animation: ok-pop 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.3);
+  animation: ok-pop 0.28s cubic-bezier(0.16, 1, 0.3, 1);
   margin-right: 4px;
 }
 @keyframes ok-pop {
@@ -1316,8 +1316,8 @@ input:-webkit-autofill, input:-webkit-autofill:focus {
    on a display cell (dd/span) and on a form control (input/select): the control
    keeps its own background while an amber ring and tint fade out around it. */
 @keyframes value-settle {
-  0%   { background-color: rgba(53, 194, 176, 0.30); box-shadow: 0 0 0 2px rgba(53, 194, 176, 0.55); }
-  100% { background-color: transparent; box-shadow: 0 0 0 2px rgba(53, 194, 176, 0); }
+  0%   { background-color: var(--cobalt-soft); box-shadow: 0 0 0 2px var(--cobalt); }
+  100% { background-color: transparent; box-shadow: 0 0 0 2px transparent; }
 }
 .value-changed {
   animation: value-settle 1.7s ease-out;
@@ -1332,16 +1332,6 @@ input.value-changed, select.value-changed, textarea.value-changed {
 /* ---- Two-tap confirmation ----
    An armed button shows "Confirm?" with a warning tint; a second click within
    a few seconds commits, otherwise it reverts. */
-.btn.is-arming, .tbl-act-btn.is-arming {
-  background: rgba(230, 207, 74, 0.16) !important;
-  border-color: rgba(230, 207, 74, 0.6) !important;
-  color: var(--warn) !important;
-}
-.btn.is-arming-danger, .tbl-act-btn.is-arming-danger {
-  background: rgba(214, 90, 90, 0.2) !important;
-  border-color: rgba(214, 90, 90, 0.65) !important;
-  color: #e06666 !important;
-}
 .btn.is-arming, .btn.is-arming-danger,
 .tbl-act-btn.is-arming, .tbl-act-btn.is-arming-danger {
   transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
@@ -1361,8 +1351,6 @@ input.value-changed, select.value-changed, textarea.value-changed {
   opacity: 0; transform: translateY(8px); transition: opacity 0.2s ease, transform 0.2s ease;
 }
 .toast.toast-in { opacity: 1; transform: translateY(0); }
-.toast-error { background: #3a1f1f; border-color: rgba(214,90,90,0.6); color: #f0c0c0; }
-.toast-ok { background: #1f3a2a; border-color: rgba(56,180,120,0.55); color: #bfe9cf; }
 .toast-icon { font-size: 14px; flex-shrink: 0; }
 .toast-msg { word-break: break-word; }
 
@@ -1424,8 +1412,8 @@ input.value-changed, select.value-changed, textarea.value-changed {
 .tbl-pager .btn:disabled { opacity: 0.4; cursor: not-allowed; }
 
 /* ---- Keyboard focus (MODULE-STANDARD A6a): one ring for every control ---- */
-:focus-visible { outline: 2px solid var(--green); outline-offset: 1px; }
-input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--green); outline-offset: 0; }
+:focus-visible { outline: 2px solid var(--cobalt); outline-offset: 1px; }
+input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--cobalt); outline-offset: 0; }
 
 /* ---- Reduced motion (A6): no flash, no spin, no hover fades ---- */
 @media (prefers-reduced-motion: reduce) {
@@ -1673,7 +1661,7 @@ form .btn, .card-form > .btn { width: 100%; }
 /* ---------- forms ---------- */
 .card-form { background: var(--panel); border-radius: 10px; padding: 24px; }
 .field input, .field select { background: var(--well); border-color: var(--ctl-border); border-radius: 8px; padding: 8px 10px; min-height: 36px; }
-.field input:focus, .field select:focus { border-color: var(--accent); }
+.field input:focus, .field select:focus { border-color: var(--cobalt); outline: 2px solid var(--cobalt); outline-offset: 0; }
 input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
 .check-label:hover { color: var(--text); }
 
@@ -2018,11 +2006,11 @@ td.tbl-act:has(> input[type=checkbox]) { text-align: left; width: 40px; }
 :root {
   color-scheme: light;
   --chassis: #E6EAEE; --sheet: #FFFFFF; --sheet-2: #F4F6F8;
-  --ink: #13202B; --ink-2: #4A5966; --ink-3: #5F6C78; --rule: #D3DAE0; --rule-2: #B9C3CC;
+  --ink: #13202B; --ink-2: #4A5966; --ink-3: #56626D; --rule: #D3DAE0; --rule-2: #B9C3CC;
   --cobalt: #2B56C9; --cobalt-soft: #E3EAFB; --on-cobalt: #FFFFFF;
-  --ok: #1E8C4E; --ok-soft: #DFF3E7;
-  --warn-c: #B87700; --warn-soft: #FCF0D6;
-  --crit: #C9302A; --crit-soft: #FBE3E1;
+  --ok: #17703E; --ok-soft: #DFF3E7;
+  --warn-c: #8F5C00; --warn-soft: #FCF0D6;
+  --crit: #B02A24; --crit-soft: #FBE3E1;
   --port-off: #C7CFD6;
   --scrim: rgba(19, 32, 43, 0.38);
   --shadow: 0 24px 70px rgba(19, 32, 43, 0.28);
@@ -2034,13 +2022,13 @@ td.tbl-act:has(> input[type=checkbox]) { text-align: left; width: 40px; }
 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
   color-scheme: dark;
-  --chassis: #0F151B; --sheet: #172029; --sheet-2: #1C2731; --ink: #E5ECF2; --ink-2: #A7B4C0; --ink-3: #8796A3; --rule: #2A3742; --rule-2: #3A4855;
+  --chassis: #0F151B; --sheet: #172029; --sheet-2: #1C2731; --ink: #E5ECF2; --ink-2: #A7B4C0; --ink-3: #97A5B2; --rule: #2A3742; --rule-2: #3A4855;
   --cobalt: #7EA2FF; --cobalt-soft: #1E2C4D; --on-cobalt: #0B1220; --ok: #3FC07A; --ok-soft: #163626; --warn-c: #E9A93A; --warn-soft: #3A2E14;
   --crit: #F0625B; --crit-soft: #41201E; --port-off: #33414D; --scrim: rgba(0, 0, 0, 0.6); --shadow: 0 24px 70px rgba(0, 0, 0, 0.55);
 } }
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --chassis: #0F151B; --sheet: #172029; --sheet-2: #1C2731; --ink: #E5ECF2; --ink-2: #A7B4C0; --ink-3: #8796A3; --rule: #2A3742; --rule-2: #3A4855;
+  --chassis: #0F151B; --sheet: #172029; --sheet-2: #1C2731; --ink: #E5ECF2; --ink-2: #A7B4C0; --ink-3: #97A5B2; --rule: #2A3742; --rule-2: #3A4855;
   --cobalt: #7EA2FF; --cobalt-soft: #1E2C4D; --on-cobalt: #0B1220; --ok: #3FC07A; --ok-soft: #163626; --warn-c: #E9A93A; --warn-soft: #3A2E14;
   --crit: #F0625B; --crit-soft: #41201E; --port-off: #33414D; --scrim: rgba(0, 0, 0, 0.6); --shadow: 0 24px 70px rgba(0, 0, 0, 0.55);
 }
@@ -2159,7 +2147,7 @@ input, select, textarea { color: var(--ink); }
   background: var(--sheet); color: var(--ink); font: 500 14px var(--font-ui);
 }
 .btn:hover { background: var(--sheet-2); border-color: var(--ink-3); color: var(--ink); }
-.btn:disabled, .btn.primary:disabled { opacity: .5; background: var(--sheet); color: var(--ink-3); border-color: var(--rule); }
+.btn:disabled, .btn.primary:disabled { opacity: 1; background: var(--sheet-2); color: var(--ink-3); border-color: var(--rule); cursor: not-allowed; }
 .btn.primary, .btn-blue, .btn.head-btn.primary { background: var(--cobalt); border-color: var(--cobalt); color: var(--on-cobalt); }
 .btn.primary:hover, .btn-blue:hover { background: var(--cobalt); color: var(--on-cobalt); filter: brightness(1.08); }
 .btn.danger, .btn-danger { background: var(--sheet); color: var(--crit); border-color: var(--crit); }
@@ -2440,3 +2428,34 @@ button.reading:hover { background: var(--sheet-2); }
   .set-table td { padding: 12px 6px; }
 }
 .fp-port.fault { color: var(--crit); }
+
+/* Targets: every checkbox and the card refresh button are at least 24 px to hit (WCAG 2.5.8). */
+input[type="checkbox"], input[type="radio"] { width: 18px; height: 18px; margin: 3px; accent-color: var(--cobalt); }
+.panel-act { min-width: 28px; min-height: 28px; }
+
+/* A file input's button looks like every other button. */
+input[type="file"] { font: inherit; font-size: 13px; color: var(--ink-2); }
+input[type="file"]::file-selector-button {
+  font: inherit; margin-right: 10px; padding: 6px 12px; border: 1px solid var(--rule-2); border-radius: var(--r-s);
+  background: var(--sheet); color: var(--ink); cursor: pointer;
+}
+input[type="file"]::file-selector-button:hover { background: var(--sheet-2); border-color: var(--ink-3); }
+
+/* ---------- topology on the v4 tokens ----------
+   The map sat on a dark palette of its own in both themes. Its neutrals
+   now follow the sheet, and its hues are darkened in the light theme so
+   labels drawn in them stay readable on white. */
+#topo-panel {
+  --t-line: var(--rule); --t-line2: var(--rule-2); --t-ink: var(--ink);
+  --t-dim: var(--ink-3); --t-faint: var(--ink-3); --t-node: var(--sheet); --t-node2: var(--sheet-2);
+  --t-cyan: #0E7C70; --t-blue: var(--cobalt); --t-violet: #6E4BB8;
+  --t-amber: var(--warn-c); --t-green: var(--ok); --t-red: var(--crit);
+  background: var(--chassis);
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) #topo-panel {
+  --t-cyan: #38E0CF; --t-violet: #B08BF0;
+} }
+:root[data-theme="dark"] #topo-panel { --t-cyan: #38E0CF; --t-violet: #B08BF0; }
+.nodelabel { font-family: var(--font-ui); }
+.topo-tip { box-shadow: var(--shadow); border-color: var(--rule); border-radius: var(--r-m); }
+.topo-tip .h { font-family: var(--font-ui); font-weight: 600; }

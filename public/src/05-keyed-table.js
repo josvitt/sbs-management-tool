@@ -13,7 +13,8 @@
   const STATE_CRIT = /critical|shutdown|notFunctioning|faulty|fault|fail|error|^red$|^bad$|unauthorized|errDisabled|err-disabled/i;
   const STATE_WARN = /^(warning|degraded|testing|yellow|amber|overload|otherFault|lowerLayerDown|dormant|unknown|inconsistent|broken|denied|stale)$/i;
   const stateClass = (v) => {
-    const w = String(enumWord(String(v == null ? '' : v))).trim();
+    // Spaces out, so a value already put in words ("Not functioning") reads as its code.
+    const w = String(enumWord(String(v == null ? '' : v))).trim().replace(/\s+/g, '');
     if (STATE_GOOD.test(w)) return 'good';
     if (STATE_CRIT.test(w)) return 'crit';
     if (STATE_WARN.test(w)) return 'warn';

@@ -63,7 +63,7 @@
       any = true;
       const chip = el('button', 'cfg-chip' + (s.cfgView === d.key ? ' active' : ''), d.label);
       chip.type = 'button';
-      chip.title = doc.lines.toLocaleString() + ' lines \u00b7 fetched ' + doc.at.toLocaleTimeString();
+      chip.title = doc.lines.toLocaleString() + ' lines \u00b7 fetched ' + timeOf(doc.at, true);
       chip.appendChild(el('span', 'chip-meta', doc.lines.toLocaleString() + ' lines'));
       chip.addEventListener('click', () => view(d.key));
       chips.appendChild(chip);
@@ -108,7 +108,7 @@
     if (doc && doc.text) {
       const meta = el('div', 'card-sub',
         doc.label + ' \u00b7 ' + doc.lines.toLocaleString() + ' lines \u00b7 ' +
-        doc.bytes.toLocaleString() + ' bytes \u00b7 ' + doc.via + ' at ' + doc.at.toLocaleTimeString());
+        doc.bytes.toLocaleString() + ' bytes \u00b7 ' + doc.via + ' at ' + timeOf(doc.at, true));
       out.appendChild(meta);
       const pre = document.createElement('pre');
       pre.textContent = doc.text;
@@ -143,7 +143,7 @@
   /** Open one stored version, as text ('view') or against a baseline ('compare'). */
   async function showConfigVersion(s, v, mode) {
     const h = s.cfgHist;
-    h.busy = 'Opening the version from ' + new Date(v.at).toLocaleString() + '\u2026';
+    h.busy = 'Opening the version from ' + dateTimeOf(v.at) + '\u2026';
     h.error = null;
     repaintConfig(s);
     try {
@@ -153,11 +153,11 @@
       if (mode === 'compare') {
         const running = s.docs && s.docs.running;
         if (running && running.text) {
-          against = { label: 'the running configuration fetched at ' + running.at.toLocaleTimeString(), text: running.text };
+          against = { label: 'the running configuration fetched at ' + timeOf(running.at, true), text: running.text };
         } else {
           const newest = h.versions[0];
           const n = await getJson(url(newest.id));
-          against = { label: 'the newest stored version (' + new Date(newest.at).toLocaleString() + ')', text: n.text };
+          against = { label: 'the newest stored version (' + dateTimeOf(newest.at) + ')', text: n.text };
         }
       }
       h.shown = { version: picked, mode, against, diff: against ? diffLines(picked.text, against.text) : null };
@@ -185,11 +185,11 @@
       return;
     }
     const canCompareNewest = !!(s.docs && s.docs.running && s.docs.running.text);
-    host.appendChild(el('div', 'card-sub', versions.length + ' stored version(s), newest first. ' +
+    host.appendChild(el('div', 'card-sub', nOf(versions.length, 'stored version') + ', newest first. ' +
       'Compare shows what changed from that version to ' +
       (canCompareNewest ? 'the running configuration fetched here.' : 'the newest stored version.')));
     const rows = versions.map((v, i) => [
-      new Date(v.at).toLocaleString() + (i === 0 ? ' (newest)' : ''),
+      dateTimeOf(v.at) + (i === 0 ? ' (newest)' : ''),
       v.hash,
       actGroup([
         actBtn('View', () => showConfigVersion(s, v, 'view'), null, 'Show this version'),
@@ -203,7 +203,7 @@
 
     const shown = h.shown;
     if (!shown) return;
-    const when = new Date(shown.version.at).toLocaleString();
+    const when = dateTimeOf(shown.version.at);
     if (shown.mode === 'view') {
       host.appendChild(el('div', 'card-sub', 'Stored version from ' + when + ' \u00b7 ' +
         shown.version.text.split('\n').length.toLocaleString() + ' lines'));
@@ -214,7 +214,7 @@
     }
     const changed = shown.diff.filter((d) => d.t !== ' ').length;
     host.appendChild(el('div', 'card-sub', changed
-      ? changed + ' differing line(s) from the version of ' + when + ' to ' + shown.against.label +
+      ? nOf(changed, 'differing line') + ' from the version of ' + when + ' to ' + shown.against.label +
         '. "+" was added since; "\u2212" was there then and is gone now.'
       : 'The version of ' + when + ' is identical to ' + shown.against.label + '.'));
     if (changed) host.appendChild(diffPre(shown.diff));
@@ -371,7 +371,7 @@
           repaintConfigBadge(s);
         }
         s.cfgError = 'The switch reported the copy finished, but the two configurations ' +
-          'still differ by ' + left + ' line(s). Check the differences below.';
+          'still differ by ' + nOf(left, 'line') + '. Check the differences below.';
         s.writeBusy = false; s.cfgSaving = false; s.cfgBusy = null;
         openConfigDiff(s);   // re-open so the user sees what did not take
         repaintConfig(s);
@@ -558,7 +558,7 @@
       // one being changed: a "+" is something you added and have not
       // saved, a "-" is something you removed that a reload would bring
       // back.
-      ? changed + ' differing line(s). "+" was added to the running configuration; ' +
+      ? nOf(changed, 'differing line') + '. "+" was added to the running configuration; ' +
         '"\u2212" was removed from it and is still in startup.'
       : 'running-config and startup-config are identical.'));
 
@@ -585,7 +585,7 @@
       const bar = el('div', 'cfg-sync');
       bar.appendChild(el('div', 'card-sub', changed
         ? 'The running configuration has not been saved. A reload would revert these ' +
-          changed + ' line(s) to the startup configuration.'
+          nOf(changed, 'line') + ' to the startup configuration.'
         : 'The switch reports unsaved changes. Saving clears that.'));
       const go = el('button', 'btn', 'Save running to startup');
       go.type = 'button'; go.style.width = 'auto';
@@ -612,11 +612,11 @@
     for (let k = 0; k < diff.length; k++) {
       const d = diff[k];
       if (!show.has(k)) { run++; continue; }
-      if (run) { pre.appendChild(el('span', 'diff-skip', '  \u22ef ' + run + ' unchanged line(s)\n')); run = 0; }
+      if (run) { pre.appendChild(el('span', 'diff-skip', '  \u22ef ' + nOf(run, 'unchanged line') + '\n')); run = 0; }
       pre.appendChild(el('span', d.t === '+' ? 'diff-add' : (d.t === '-' ? 'diff-del' : 'diff-same'),
         (d.t === ' ' ? '  ' : d.t + ' ') + d.text + '\n'));
     }
-    if (run) pre.appendChild(el('span', 'diff-skip', '  \u22ef ' + run + ' unchanged line(s)\n'));
+    if (run) pre.appendChild(el('span', 'diff-skip', '  \u22ef ' + nOf(run, 'unchanged line') + '\n'));
     return pre;
   }
 

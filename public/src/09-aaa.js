@@ -107,7 +107,8 @@
 
     body.appendChild(subHead('More 802.1X settings', 'MAC authentication, and the traps the switch sends.').node);
     const wrap = el('div', 'd1xg');
-    const field = (grid, label, node, narrow) => { const f = el('div', 'd1xg-field' + (narrow ? ' narrow' : '')); f.appendChild(el('label', '', label)); f.appendChild(node); grid.appendChild(f); return node; };
+    // The label names its control (aria-label), so a screen reader says which setting this is.
+    const field = (grid, label, node, narrow) => { const f = el('div', 'd1xg-field' + (narrow ? ' narrow' : '')); f.appendChild(el('label', '', label)); node.setAttribute('aria-label', label); f.appendChild(node); grid.appendChild(f); return node; };
 
     // MAB (MAC Authentication Bypass) global settings: the format of the
     // username the switch builds from a client's MAC when doing MAC auth.
@@ -177,6 +178,7 @@
       for (const [m] of methods) {
         const cell = el('td', 'd1xg-trap-cell');
         const cb = el('input'); cb.type = 'checkbox'; cb.checked = set.has(m);
+        cb.setAttribute('aria-label', 'Trap on ' + rowLabel.toLowerCase() + ' by ' + methods.find((x) => x[0] === m)[1]);
         methodCbs[which][m] = cb;
         cell.appendChild(cb);
         tr.appendChild(cell);

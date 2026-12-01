@@ -79,7 +79,7 @@
 
   function syslogRow(m) {
     const tr = document.createElement('tr');
-    tr.appendChild(el('td', 'col-value', new Date(m.at).toLocaleTimeString()));
+    tr.appendChild(el('td', 'col-value', timeOf(m.at, true)));
     const sc = document.createElement('td');
     sc.appendChild(el('span', 'pill ' + (SEV_CLASS[m.severityName] || 'idle'), m.severityName));
     tr.appendChild(sc);
@@ -91,9 +91,8 @@
   /** Update just the counter and the live badge, without a repaint. */
   function paintSyslogLiveState(s) {
     if (s.syslogCountEl && s.syslogCountEl.isConnected && s.syslog) {
-      s.syslogCountEl.textContent = (s.syslog.total || 0).toLocaleString() +
-        ' message(s) from ' + s.host +
-        (s.syslog.lastAt ? '  \u00b7  last ' + new Date(s.syslog.lastAt).toLocaleTimeString() : '');
+      s.syslogCountEl.textContent = nOf((s.syslog.total || 0).toLocaleString(), 'message') + ' from ' + s.host +
+        (s.syslog.lastAt ? '  \u00b7  last ' + timeOf(s.syslog.lastAt, true) : '');
     }
 
   }
@@ -232,7 +231,7 @@
     const bar = el('div', 'syslog-bar');
     const counts = [];
     if (s.syslog && s.syslog.total) counts.push(s.syslog.total.toLocaleString() + ' syslog');
-    if (s.traps && s.traps.total) counts.push(s.traps.total.toLocaleString() + ' trap(s)');
+    if (s.traps && s.traps.total) counts.push(nOf(s.traps.total.toLocaleString(), 'trap'));
     bar.appendChild(el('span', 'card-sub', counts.length
       ? counts.join('  \u00b7  ') + '  from ' + s.host : ''));
     body.appendChild(bar);
@@ -323,7 +322,7 @@
     const tr = document.createElement('tr');
     const time = document.createElement('td');
     time.className = 'col-value';
-    time.textContent = new Date(r.at).toLocaleTimeString();
+    time.textContent = timeOf(r.at, true);
     tr.appendChild(time);
 
     const via = document.createElement('td');
@@ -354,7 +353,7 @@
       'This switch is not sending syslog here. ' + cfg.ourAddress +
       ' is not listed among its collectors' +
       (cfg.collectors && cfg.collectors.length
-        ? ' (it has ' + cfg.collectors.length + ' other collector(s) configured).'
+        ? ' (it has ' + nOf(cfg.collectors.length, 'other collector') + ' configured).'
         : ' (it has none configured).')));
 
     const row = el('div', 'cfg-confirm');

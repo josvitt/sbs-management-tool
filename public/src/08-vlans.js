@@ -403,7 +403,7 @@
         const walk = await apiPost('/api/snmp/walk', { target: s.target, oid: VOICE.portEnable, mode: 'getbulk' }).catch(() => null);
         const rows = (walk && walk.body && walk.body.results) || [];
         const enabled = rows.filter((r) => { const v = r.value && (r.value.value !== undefined ? r.value.value : r.value); return parseInt(v, 10) === 1; }).length;
-        if (enabled > 0) return { ok: false, body: { error: 'take ' + enabled + ' port(s) off the voice VLAN first (each port’s VLANs tab), then change the mode' } };
+        if (enabled > 0) return { ok: false, body: { error: 'take ' + nOf(enabled, 'port') + ' off the voice VLAN first (each port’s VLANs tab), then change the mode' } };
       }
       if (curMode !== 0 && mode !== 0) {
         const r0 = await snmpSetResult(s, { oid: VOICE.adminState + '.0', type: 'Integer', value: 0 });

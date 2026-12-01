@@ -601,6 +601,27 @@
     const m = /^([A-Za-z][\w-]*) \((-?\d+)\)$/.exec(v.trim());
     return m ? m[1] : v;
   }
+  // Times and dates, the same everywhere: 24-hour, and the day written out so
+  // no one has to know which order the numbers come in ("1 Dec 2026, 16:30").
+  // The Date argument may be a Date, a time in ms or an ISO string.
+  function timeOf(t, secs) {
+    const d = new Date(t);
+    return isNaN(d) ? '' : d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: secs ? '2-digit' : undefined, hourCycle: 'h23' });
+  }
+  function dateTimeOf(t) {
+    const d = new Date(t);
+    return isNaN(d) ? '' : d.toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }) + ', ' + timeOf(d);
+  }
+  /** A count with its noun: nOf(1, 'port') "1 port", nOf(3, 'port') "3 ports"; n may be a formatted number. */
+  function nOf(n, one, many) {
+    return n + ' ' + (Number(String(n).replace(/[^\d.-]/g, '')) === 1 ? one : (many || one + 's'));
+  }
+  /** A camelCase SNMP value in words, first letter capital: "internalRedundant" -> "Internal redundant". */
+  function camelWords(v) {
+    const t = String(v == null ? '' : v).replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
+    if (t === 'ok') return 'OK';
+    return t ? t.charAt(0).toUpperCase() + t.slice(1) : t;
+  }
   function enumCode(v) {
     const m = typeof v === 'string' ? /^([A-Za-z][\w-]*) \((-?\d+)\)$/.exec(v.trim()) : null;
     return m ? m[2] : null;
@@ -2934,7 +2955,8 @@
   const STATE_CRIT = /critical|shutdown|notFunctioning|faulty|fault|fail|error|^red$|^bad$|unauthorized|errDisabled|err-disabled/i;
   const STATE_WARN = /^(warning|degraded|testing|yellow|amber|overload|otherFault|lowerLayerDown|dormant|unknown|inconsistent|broken|denied|stale)$/i;
   const stateClass = (v) => {
-    const w = String(enumWord(String(v == null ? '' : v))).trim();
+    // Spaces out, so a value already put in words ("Not functioning") reads as its code.
+    const w = String(enumWord(String(v == null ? '' : v))).trim().replace(/\s+/g, '');
     if (STATE_GOOD.test(w)) return 'good';
     if (STATE_CRIT.test(w)) return 'crit';
     if (STATE_WARN.test(w)) return 'warn';
@@ -3384,8 +3406,8 @@
     applyHealthState(s, sev);
 
     s.healthStatus.textContent = 'Read ' + clockTime(s.health.collectedAt) +
-      (s.health.failed.length ? ', ' + s.health.failed.length + ' OID(s) unavailable' : '');
-    s.healthStatus.title = 'SNMP last read in full ' + new Date(s.health.collectedAt).toLocaleString();
+      (s.health.failed.length ? ', ' + nOf(s.health.failed.length, 'OID') + ' unavailable' : '');
+    s.healthStatus.title = 'SNMP last read in full ' + dateTimeOf(s.health.collectedAt);
 
     const page = pageKey(s);
     paintRail(s);
@@ -4558,8 +4580,10 @@
   const SWIF_HOSTMODE_OID = '1.3.6.1.4.1.9.6.1.101.43.1.1.30'; // swIfHostMode
   const GUEST_VLAN_PORTS_OID = '1.3.6.1.4.1.9.6.1.101.95.5';   // rldot1xGuestVlanPorts (PortList scalar)
   const PORT_METHOD_OID = '1.3.6.1.4.1.9.6.1.101.95.10.1.1';   // rldot1xAuthenticationPortMethod (per-port)
-  const CONTROL_OPTS = [{ label: 'force-unauthorized', value: 1 }, { label: 'auto', value: 2 }, { label: 'force-authorized', value: 3 }];
-  const HOSTMODE_OPTS = [{ label: 'single', value: 1 }, { label: 'multiple', value: 2 }, { label: 'multiple-auth', value: 3 }];
+  // In words, as Every port's 802.1X view says them (D1X_CONTROL_WORDS); the
+  // switch's own names stay in the title for anyone matching the CLI.
+  const CONTROL_OPTS = [{ label: 'Never allow (force-unauthorized)', value: 1 }, { label: 'Ask: devices sign in (auto)', value: 2 }, { label: 'Off: let everything through (force-authorized)', value: 3 }];
+  const HOSTMODE_OPTS = [{ label: 'One device (single)', value: 1 }, { label: 'Several, once one signs in (multiple)', value: 2 }, { label: 'Several, each signs in (multiple-auth)', value: 3 }];
 
   function buildDot1xEditor(s, detail) {
     const box = el('div', 'port-detail-dot1x');
@@ -4567,9 +4591,8 @@
     // Current state, always shown.
     const dl = el('dl', 'port-detail-grid');
     const row = (k, v) => { if (v) { dl.appendChild(el('dt', '', k)); dl.appendChild(el('dd', '', enumWord(v))); } };
-    row('Port-control', d.control || '(not set)');
-    row('Status', d.status || '(unknown)');
-    row('Host-mode', d.hostMode || '(not set)');
+    // Port control and host mode are the two selects below; only the state is said here.
+    row('Status', camelWords(enumWord(d.status || 'unknown')));
     box.appendChild(dl);
 
     // The editor is always shown (like the switchport editor in this same
@@ -4579,10 +4602,10 @@
     const grid = el('div', 'snmp-form-grid');
     const ctlSel = el('select');
     for (const o of CONTROL_OPTS) { const op = el('option', '', o.label); op.value = String(o.value); if (o.value === d.controlCode) op.selected = true; ctlSel.appendChild(op); }
-    grid.appendChild(field('Port-control', ctlSel));
+    grid.appendChild(field('Port control', ctlSel));
     const hmSel = el('select');
     for (const o of HOSTMODE_OPTS) { const op = el('option', '', o.label); op.value = String(o.value); if (o.value === d.hostModeCode) op.selected = true; hmSel.appendChild(op); }
-    grid.appendChild(field('Host-mode', hmSel));
+    grid.appendChild(field('Devices on the port', hmSel));
 
     // Authentication methods on this port (802.1X / MAC / Web). MAC = MAB (MAC
     // Authentication Bypass). The switch stores this as one enum encoding the
@@ -4639,11 +4662,8 @@
             if (oidStr.indexOf('1.0.8802') >= 0) { d.controlCode = n; d.control = CTL[n] || d.control; }
             else { d.hostModeCode = n; d.hostMode = HM[n] || d.hostMode; }
           }
-          // Reflect the re-read values in the dropdowns and the display grid.
+          // Reflect the re-read values in the dropdowns.
           ctlSel.value = String(d.controlCode); hmSel.value = String(d.hostModeCode);
-          const dds = dl.querySelectorAll('dd');
-          if (dds[0]) dds[0].textContent = d.control || '(not set)';
-          if (dds[2]) dds[2].textContent = d.hostMode || '(not set)';
         }
       } catch (e) { /* non-fatal: the table refresh still runs */ }
     };
@@ -4775,7 +4795,7 @@
     }
     if (dlg.children.length) {
       wrap.appendChild(dlg);
-      wrap.appendChild(el('div', 'card-sub', 'Read live at ' + new Date().toLocaleTimeString() + '.'));
+      wrap.appendChild(el('div', 'card-sub', 'Read live at ' + timeOf(Date.now(), true) + '.'));
     } else {
       wrap.appendChild(el('div', 'card-sub',
         anyError ? ('Could not read counters: ' + anyError) : 'No counter values returned.'));
@@ -5278,7 +5298,7 @@
         const walk = await apiPost('/api/snmp/walk', { target: s.target, oid: VOICE.portEnable, mode: 'getbulk' }).catch(() => null);
         const rows = (walk && walk.body && walk.body.results) || [];
         const enabled = rows.filter((r) => { const v = r.value && (r.value.value !== undefined ? r.value.value : r.value); return parseInt(v, 10) === 1; }).length;
-        if (enabled > 0) return { ok: false, body: { error: 'take ' + enabled + ' port(s) off the voice VLAN first (each port’s VLANs tab), then change the mode' } };
+        if (enabled > 0) return { ok: false, body: { error: 'take ' + nOf(enabled, 'port') + ' off the voice VLAN first (each port’s VLANs tab), then change the mode' } };
       }
       if (curMode !== 0 && mode !== 0) {
         const r0 = await snmpSetResult(s, { oid: VOICE.adminState + '.0', type: 'Integer', value: 0 });
@@ -5465,7 +5485,8 @@
 
     body.appendChild(subHead('More 802.1X settings', 'MAC authentication, and the traps the switch sends.').node);
     const wrap = el('div', 'd1xg');
-    const field = (grid, label, node, narrow) => { const f = el('div', 'd1xg-field' + (narrow ? ' narrow' : '')); f.appendChild(el('label', '', label)); f.appendChild(node); grid.appendChild(f); return node; };
+    // The label names its control (aria-label), so a screen reader says which setting this is.
+    const field = (grid, label, node, narrow) => { const f = el('div', 'd1xg-field' + (narrow ? ' narrow' : '')); f.appendChild(el('label', '', label)); node.setAttribute('aria-label', label); f.appendChild(node); grid.appendChild(f); return node; };
 
     // MAB (MAC Authentication Bypass) global settings: the format of the
     // username the switch builds from a client's MAC when doing MAC auth.
@@ -5535,6 +5556,7 @@
       for (const [m] of methods) {
         const cell = el('td', 'd1xg-trap-cell');
         const cb = el('input'); cb.type = 'checkbox'; cb.checked = set.has(m);
+        cb.setAttribute('aria-label', 'Trap on ' + rowLabel.toLowerCase() + ' by ' + methods.find((x) => x[0] === m)[1]);
         methodCbs[which][m] = cb;
         cell.appendChild(cb);
         tr.appendChild(cell);
@@ -6561,7 +6583,9 @@
       fields: {
         Description: dv(r.rlifPresentDescr), Alias: dv(r.rlifPresentAlias),
         'MAC address': dv(r.rlifPresentPhysAddress), MTU: dv(r.rlifPresentMtu),
-        Speed: dv(r.rlifPresentHighSpeed), Type: dv(r.rlifPresentType),
+        // The speed as Every port writes it, and only with a link: a port
+        // with no link reports the speed it would run at, which read as a fact.
+        Speed: /^up/i.test(String(dv(r.rlifPresentOperStatus) || '')) ? speedWords(r.rlifPresentHighSpeed) : undefined, Type: dv(r.rlifPresentType),
         'Last change': dv(r.rlifPresentLastChange)
       },
       poe: poe ? {
@@ -6679,8 +6703,10 @@
       if (typeof raw === 'object') return raw.display !== undefined ? raw.display : raw.value;
       return raw;
     };
+    // c.words: a camelCase SNMP value in words ("notPresent" -> "Not present").
     const cellsOf = (rows, cols) => rows.map((r) => cols.map((c) => {
-      const v = cellText(c.key === 'index' ? r.index : r[c.key]);
+      let v = cellText(c.key === 'index' ? r.index : r[c.key]);
+      if (c.words || c.state) v = camelWords(enumWord(String(v == null ? '' : v)));
       return c.state ? { pill: true, v } : { v };
     }));
 
@@ -6737,7 +6763,7 @@
           mountInto(body, s, p, 'psus', ['Supply', 'State', 'Source'],
             keyedRowsFrom(cellsOf(h.psus, [
               { key: 'rlEnvMonSupplyStatusDescr' }, { key: 'rlEnvMonSupplyState', state: true },
-              { key: 'rlEnvMonSupplySource' }]), h.psus, (r) => r.index));
+              { key: 'rlEnvMonSupplySource', words: true }]), h.psus, (r) => r.index));
         }
         if (h.fans.length) {
           section('Fans');
@@ -6747,10 +6773,16 @@
         }
         if (h.sensors.length) {
           section('Sensors');
-          mountInto(body, s, p, 'sensors', ['Sensor', 'Type', 'Reading', 'Status'],
-            keyedRowsFrom(cellsOf(h.sensors, [
-              { key: 'index' }, { key: 'entPhySensorType' }, { key: 'entPhySensorValue' },
-              { key: 'entPhySensorOperStatus', state: true }]), h.sensors, (r) => r.index));
+          // The sensor's index is an entPhysicalIndex, not a name: number
+          // them in order, and put the unit on the reading.
+          const UNIT = { celsius: ' \u00b0C', watts: ' W', rpm: ' rpm', voltsDC: ' V', voltsAC: ' V', amperes: ' A' };
+          mountInto(body, s, p, 'sensors', ['Sensor', 'Reading', 'Status'],
+            keyedRowsFrom(h.sensors.map((r, i) => {
+              const type = enumWord(String(cellText(r.entPhySensorType) || ''));
+              return [{ v: (type === 'celsius' ? 'Temperature ' : 'Sensor ') + (i + 1) },
+                { v: String(cellText(r.entPhySensorValue)) + (UNIT[type] || '') },
+                { pill: true, v: camelWords(enumWord(String(cellText(r.entPhySensorOperStatus) || ''))) }];
+            }), h.sensors, (r) => r.index));
         }
         // A single unit is not a stack, and saying so tells nobody
         // anything they cannot see from the model number.
@@ -6778,7 +6810,7 @@
         // appendChild of fixed chrome is therefore guarded with !s._ktReconcile.
         if (h.interfacesNotPresent && !s._ktReconcile) {
           body.appendChild(el('div', 'panel-note',
-            h.interfacesNotPresent + ' interface(s) reporting notPresent(6) are not shown.'));
+            nOf(h.interfacesNotPresent, 'interface') + ' that report not present are not shown.'));
         }
 
         const D = derivePorts(s, h);
@@ -6903,7 +6935,7 @@
 
         // --- the switch's own ---
         if (h.mgmtSessions.length) {
-          section('Logged in to the switch', h.mgmtSessions.length + ' session(s)');
+          section('Logged in to the switch', nOf(h.mgmtSessions.length, 'session'));
           mountInto(body, s, p, 'mgmtSessions', ['Session', 'User', 'Level', 'Channel'],
             keyedRowsFrom(cellsOf(h.mgmtSessions, [
               { key: 'index' }, { key: 'rlSecSdMngSessionUserName' },
@@ -6966,7 +6998,7 @@
               ]
             });
           };
-          section('802.1x authenticated hosts', hosts.length + ' host(s)');
+          section('802.1x authenticated hosts', nOf(hosts.length, 'host'));
           // Map a host's port NAME to its ifIndex so re-auth can target the
           // right port. Re-auth is per-port on this firmware
           // (dot1xPaePortReauthenticate, a write-true trigger), so the button
@@ -6992,7 +7024,7 @@
                   // No table to settle - re-auth has no visible row change; the
                   // Done confirmation on the button is the feedback.
                 });
-              }, '', 'Reauthenticate the supplicant(s) on this port');
+              }, '', 'Ask the devices on this port to sign in again');
               return [
                 { click: { open: () => hostDetail(r) }, v: dv(r.port) },
                 { v: dv(r.rldot1xAuthMultiSessionUserName) },
@@ -7113,7 +7145,7 @@
         if (neighbours.size) {
           if (!s._ktReconcile) {
             const st = el('div', 'section-title', 'Neighbours');
-            st.appendChild(el('span', 'st-note', neighbours.size + ' device(s)'));
+            st.appendChild(el('span', 'st-note', nOf(neighbours.size, 'device')));
             body.appendChild(st);
           }
           const nbr = Array.from(neighbours.values());
@@ -7315,14 +7347,14 @@
           if (detect.disagrees) {
             // Worth stating plainly: the mode shown was worked out from the
             // tables the switch populates, not from what it says it runs.
-            pairs.push(['Detected from', (detect.pvstVlanRows ? detect.pvstVlanRows + ' per-VLAN row(s)' : '') +
-              (detect.mstpInstanceRows ? (detect.pvstVlanRows ? ', ' : '') + detect.mstpInstanceRows + ' MST instance row(s)' : '') +
+            pairs.push(['Detected from', (detect.pvstVlanRows ? nOf(detect.pvstVlanRows, 'per-VLAN row') : '') +
+              (detect.mstpInstanceRows ? (detect.pvstVlanRows ? ', ' : '') + nOf(detect.mstpInstanceRows, 'MST instance row') : '') +
               ' returned by the switch']);
           }
           if (perInstance) {
             const rooted = instances.filter((r) => String(dv(r.isRoot)) === 'yes').length;
-            pairs.push(['Instances', instances.length + (pv ? ' VLAN(s)' : ' MST instance(s)') +
-              (rooted ? '  ·  root for ' + rooted : '')]);
+            pairs.push(['Instances', nOf(instances.length, pv ? 'VLAN' : 'MST instance') +
+              (rooted ? ', root for ' + rooted : '')]);
           }
           kvRows(facts, pairs);
           head.appendChild(facts);
@@ -7371,7 +7403,7 @@
                   { v: dv(pv ? r.rlBrgPvstOperPortBpduSent : r.rldot1sMStpInstancePortBpduSent) }] })));
               live(k + ':note', wrap, 'panel-note', (n) => {
                 if (all.length > active.length || phantom) {
-                  n.textContent = (all.length - active.length) + ' disabled port(s) not shown' +
+                  n.textContent = nOf((all.length - active.length), 'disabled port') + ' not shown' +
                     (phantom ? ', and ' + phantom + ' entr(y/ies) for interfaces this switch does not have' : '') + '.';
                 }
               });
@@ -7431,7 +7463,7 @@
             { v: dv(r.dot1dStpPortForwardTransitions) }] })));
           if (commonHidden) {
             live('hidden', body, 'panel-note', (n) => {
-              n.appendChild(document.createTextNode((h.stpPorts.length - commonActive.length) + ' disabled port(s) hidden.  '));
+              n.appendChild(document.createTextNode(nOf((h.stpPorts.length - commonActive.length), 'disabled port') + ' hidden.  '));
               const show = el('button', 'raw-toggle', 'Show disabled ports');
               show.type = 'button';
               show.addEventListener('click', () => { s._stpShowDisabled = true; repaintPanel(s, 'stp'); });
@@ -7446,7 +7478,7 @@
 
         if (omitted) {
           live('omitted', body, 'panel-note', (n) => {
-            n.textContent = omitted.toLocaleString() + ' row(s) hidden: the switch answers for every slot in its ' +
+            n.textContent = nOf(omitted.toLocaleString(), 'row') + ' hidden: the switch answers for every slot in its ' +
               'ifIndex space, including stack members that are not fitted and port-channels that do ' +
               'not exist. Only interfaces present in rlifPresentTable are shown.';
           });
@@ -7627,7 +7659,7 @@
 
   function syslogRow(m) {
     const tr = document.createElement('tr');
-    tr.appendChild(el('td', 'col-value', new Date(m.at).toLocaleTimeString()));
+    tr.appendChild(el('td', 'col-value', timeOf(m.at, true)));
     const sc = document.createElement('td');
     sc.appendChild(el('span', 'pill ' + (SEV_CLASS[m.severityName] || 'idle'), m.severityName));
     tr.appendChild(sc);
@@ -7639,9 +7671,8 @@
   /** Update just the counter and the live badge, without a repaint. */
   function paintSyslogLiveState(s) {
     if (s.syslogCountEl && s.syslogCountEl.isConnected && s.syslog) {
-      s.syslogCountEl.textContent = (s.syslog.total || 0).toLocaleString() +
-        ' message(s) from ' + s.host +
-        (s.syslog.lastAt ? '  \u00b7  last ' + new Date(s.syslog.lastAt).toLocaleTimeString() : '');
+      s.syslogCountEl.textContent = nOf((s.syslog.total || 0).toLocaleString(), 'message') + ' from ' + s.host +
+        (s.syslog.lastAt ? '  \u00b7  last ' + timeOf(s.syslog.lastAt, true) : '');
     }
 
   }
@@ -7780,7 +7811,7 @@
     const bar = el('div', 'syslog-bar');
     const counts = [];
     if (s.syslog && s.syslog.total) counts.push(s.syslog.total.toLocaleString() + ' syslog');
-    if (s.traps && s.traps.total) counts.push(s.traps.total.toLocaleString() + ' trap(s)');
+    if (s.traps && s.traps.total) counts.push(nOf(s.traps.total.toLocaleString(), 'trap'));
     bar.appendChild(el('span', 'card-sub', counts.length
       ? counts.join('  \u00b7  ') + '  from ' + s.host : ''));
     body.appendChild(bar);
@@ -7871,7 +7902,7 @@
     const tr = document.createElement('tr');
     const time = document.createElement('td');
     time.className = 'col-value';
-    time.textContent = new Date(r.at).toLocaleTimeString();
+    time.textContent = timeOf(r.at, true);
     tr.appendChild(time);
 
     const via = document.createElement('td');
@@ -7902,7 +7933,7 @@
       'This switch is not sending syslog here. ' + cfg.ourAddress +
       ' is not listed among its collectors' +
       (cfg.collectors && cfg.collectors.length
-        ? ' (it has ' + cfg.collectors.length + ' other collector(s) configured).'
+        ? ' (it has ' + nOf(cfg.collectors.length, 'other collector') + ' configured).'
         : ' (it has none configured).')));
 
     const row = el('div', 'cfg-confirm');
@@ -8023,7 +8054,7 @@
       any = true;
       const chip = el('button', 'cfg-chip' + (s.cfgView === d.key ? ' active' : ''), d.label);
       chip.type = 'button';
-      chip.title = doc.lines.toLocaleString() + ' lines \u00b7 fetched ' + doc.at.toLocaleTimeString();
+      chip.title = doc.lines.toLocaleString() + ' lines \u00b7 fetched ' + timeOf(doc.at, true);
       chip.appendChild(el('span', 'chip-meta', doc.lines.toLocaleString() + ' lines'));
       chip.addEventListener('click', () => view(d.key));
       chips.appendChild(chip);
@@ -8068,7 +8099,7 @@
     if (doc && doc.text) {
       const meta = el('div', 'card-sub',
         doc.label + ' \u00b7 ' + doc.lines.toLocaleString() + ' lines \u00b7 ' +
-        doc.bytes.toLocaleString() + ' bytes \u00b7 ' + doc.via + ' at ' + doc.at.toLocaleTimeString());
+        doc.bytes.toLocaleString() + ' bytes \u00b7 ' + doc.via + ' at ' + timeOf(doc.at, true));
       out.appendChild(meta);
       const pre = document.createElement('pre');
       pre.textContent = doc.text;
@@ -8103,7 +8134,7 @@
   /** Open one stored version, as text ('view') or against a baseline ('compare'). */
   async function showConfigVersion(s, v, mode) {
     const h = s.cfgHist;
-    h.busy = 'Opening the version from ' + new Date(v.at).toLocaleString() + '\u2026';
+    h.busy = 'Opening the version from ' + dateTimeOf(v.at) + '\u2026';
     h.error = null;
     repaintConfig(s);
     try {
@@ -8113,11 +8144,11 @@
       if (mode === 'compare') {
         const running = s.docs && s.docs.running;
         if (running && running.text) {
-          against = { label: 'the running configuration fetched at ' + running.at.toLocaleTimeString(), text: running.text };
+          against = { label: 'the running configuration fetched at ' + timeOf(running.at, true), text: running.text };
         } else {
           const newest = h.versions[0];
           const n = await getJson(url(newest.id));
-          against = { label: 'the newest stored version (' + new Date(newest.at).toLocaleString() + ')', text: n.text };
+          against = { label: 'the newest stored version (' + dateTimeOf(newest.at) + ')', text: n.text };
         }
       }
       h.shown = { version: picked, mode, against, diff: against ? diffLines(picked.text, against.text) : null };
@@ -8145,11 +8176,11 @@
       return;
     }
     const canCompareNewest = !!(s.docs && s.docs.running && s.docs.running.text);
-    host.appendChild(el('div', 'card-sub', versions.length + ' stored version(s), newest first. ' +
+    host.appendChild(el('div', 'card-sub', nOf(versions.length, 'stored version') + ', newest first. ' +
       'Compare shows what changed from that version to ' +
       (canCompareNewest ? 'the running configuration fetched here.' : 'the newest stored version.')));
     const rows = versions.map((v, i) => [
-      new Date(v.at).toLocaleString() + (i === 0 ? ' (newest)' : ''),
+      dateTimeOf(v.at) + (i === 0 ? ' (newest)' : ''),
       v.hash,
       actGroup([
         actBtn('View', () => showConfigVersion(s, v, 'view'), null, 'Show this version'),
@@ -8163,7 +8194,7 @@
 
     const shown = h.shown;
     if (!shown) return;
-    const when = new Date(shown.version.at).toLocaleString();
+    const when = dateTimeOf(shown.version.at);
     if (shown.mode === 'view') {
       host.appendChild(el('div', 'card-sub', 'Stored version from ' + when + ' \u00b7 ' +
         shown.version.text.split('\n').length.toLocaleString() + ' lines'));
@@ -8174,7 +8205,7 @@
     }
     const changed = shown.diff.filter((d) => d.t !== ' ').length;
     host.appendChild(el('div', 'card-sub', changed
-      ? changed + ' differing line(s) from the version of ' + when + ' to ' + shown.against.label +
+      ? nOf(changed, 'differing line') + ' from the version of ' + when + ' to ' + shown.against.label +
         '. "+" was added since; "\u2212" was there then and is gone now.'
       : 'The version of ' + when + ' is identical to ' + shown.against.label + '.'));
     if (changed) host.appendChild(diffPre(shown.diff));
@@ -8331,7 +8362,7 @@
           repaintConfigBadge(s);
         }
         s.cfgError = 'The switch reported the copy finished, but the two configurations ' +
-          'still differ by ' + left + ' line(s). Check the differences below.';
+          'still differ by ' + nOf(left, 'line') + '. Check the differences below.';
         s.writeBusy = false; s.cfgSaving = false; s.cfgBusy = null;
         openConfigDiff(s);   // re-open so the user sees what did not take
         repaintConfig(s);
@@ -8518,7 +8549,7 @@
       // one being changed: a "+" is something you added and have not
       // saved, a "-" is something you removed that a reload would bring
       // back.
-      ? changed + ' differing line(s). "+" was added to the running configuration; ' +
+      ? nOf(changed, 'differing line') + '. "+" was added to the running configuration; ' +
         '"\u2212" was removed from it and is still in startup.'
       : 'running-config and startup-config are identical.'));
 
@@ -8545,7 +8576,7 @@
       const bar = el('div', 'cfg-sync');
       bar.appendChild(el('div', 'card-sub', changed
         ? 'The running configuration has not been saved. A reload would revert these ' +
-          changed + ' line(s) to the startup configuration.'
+          nOf(changed, 'line') + ' to the startup configuration.'
         : 'The switch reports unsaved changes. Saving clears that.'));
       const go = el('button', 'btn', 'Save running to startup');
       go.type = 'button'; go.style.width = 'auto';
@@ -8572,11 +8603,11 @@
     for (let k = 0; k < diff.length; k++) {
       const d = diff[k];
       if (!show.has(k)) { run++; continue; }
-      if (run) { pre.appendChild(el('span', 'diff-skip', '  \u22ef ' + run + ' unchanged line(s)\n')); run = 0; }
+      if (run) { pre.appendChild(el('span', 'diff-skip', '  \u22ef ' + nOf(run, 'unchanged line') + '\n')); run = 0; }
       pre.appendChild(el('span', d.t === '+' ? 'diff-add' : (d.t === '-' ? 'diff-del' : 'diff-same'),
         (d.t === ' ' ? '  ' : d.t + ' ') + d.text + '\n'));
     }
-    if (run) pre.appendChild(el('span', 'diff-skip', '  \u22ef ' + run + ' unchanged line(s)\n'));
+    if (run) pre.appendChild(el('span', 'diff-skip', '  \u22ef ' + nOf(run, 'unchanged line') + '\n'));
     return pre;
   }
 
@@ -11679,7 +11710,7 @@
     };
     stat('Now', groupNum(values[values.length - 1]) + ' ' + (meta.unit || ''));
     stat('Peak', groupNum(max) + ' ' + (meta.unit || '') +
-      '  at ' + new Date(peak.t).toLocaleString());
+      '  at ' + dateTimeOf(peak.t));
     stat('Average', groupNum(Math.round(avg * 10) / 10) + ' ' + (meta.unit || ''));
     stat('Lowest', groupNum(min) + ' ' + (meta.unit || ''));
     host.appendChild(stats);
@@ -11731,8 +11762,8 @@
       const t = t0 + (tspan * i) / 4;
       const d = new Date(t);
       text(x(t), H - B + 16,
-        spansDays ? (d.getDate() + '/' + (d.getMonth() + 1))
-          : d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        spansDays ? d.toLocaleDateString([], { day: 'numeric', month: 'short' })
+          : timeOf(d),
         i === 0 ? 'start' : (i === 4 ? 'end' : 'middle'));
     }
 
@@ -11815,7 +11846,7 @@
       ring.setAttribute('cx', cx); ring.setAttribute('cy', cy);
       marker.setAttribute('visibility', 'visible');
       readout.textContent = groupNum(point[key]) + ' ' + (meta.unit || '') + '   \u00b7   ' +
-        new Date(point.t).toLocaleString();
+        dateTimeOf(point.t);
       readout.style.visibility = 'visible';
       // Beside the cursor rather than parked at the bottom: a reading you
       // have to go and look for is a reading you read less often.
@@ -11837,8 +11868,8 @@
     });
 
     host.appendChild(svg);
-    s.graphStatus.textContent = pts.length.toLocaleString() + ' reading(s) \u00b7 ' +
-      new Date(t0).toLocaleString() + ' to ' + new Date(t1).toLocaleString();
+    s.graphStatus.textContent = nOf(pts.length.toLocaleString(), 'reading') + ' \u00b7 ' +
+      dateTimeOf(t0) + ' to ' + dateTimeOf(t1);
   }
 
   // =================================================================
@@ -11859,7 +11890,7 @@
     }
     renderResultsInto(body, p.results);
     body.appendChild(el('div', 'panel-note',
-      p.op.toUpperCase() + ' ' + p.oid + (p.at ? '  \u00b7  ' + p.at.toLocaleTimeString() : '') +
+      p.op.toUpperCase() + ' ' + p.oid + (p.at ? '  \u00b7  ' + timeOf(p.at, true) : '') +
       '  \u00b7  ' + p.results.length + ' value' + (p.results.length === 1 ? '' : 's')));
   }
 
@@ -12234,7 +12265,7 @@
         } else if (!info.ports.length) {
           s.serialStatus.textContent = 'No serial ports found. Plug in the console cable and reload.';
         } else {
-          s.serialStatus.textContent = info.ports.length + ' port(s) found.';
+          s.serialStatus.textContent = nOf(info.ports.length, 'port') + ' found.';
         }
         s.comPort.appendChild(new Option(info.ports.length ? 'select a port\u2026' : 'none found', ''));
         for (const port of info.ports) {
@@ -13419,7 +13450,7 @@
 
     const t1 = TV.el('text', {
       x: -w / 2 + 15, y: n.polled ? -9 : -6, 'class': 'nodelabel',
-      fill: '#eaf2f7', 'font-size': n.polled ? 13 : 12
+      fill: 'var(--t-ink)', 'font-size': n.polled ? 13 : 12
     });
     t1.textContent = TV.trunc(n.label, n.polled ? 17 : 16);
     g.appendChild(t1);
@@ -13457,7 +13488,7 @@
   function topoDrawEndpoint(g, n, selected) {
     const colour = TV.KIND_COLOR[n.kind] || 'var(--t-dim)';
     const ring = TV.el('circle', {
-      r: selected ? 17 : 14, fill: '#11161f',
+      r: selected ? 17 : 14, fill: 'var(--t-node)',
       stroke: selected ? 'var(--t-cyan)' : colour, 'stroke-width': selected ? 2.4 : 1.6
     });
     ring.style.filter = selected ? 'drop-shadow(0 0 10px rgba(56,224,207,.5))' : '';
@@ -13826,7 +13857,7 @@
     const style = document.createElementNS('http://www.w3.org/2000/svg', 'style');
     style.textContent = 'svg{' + vars + 'background:' +
       getComputedStyle(document.body).backgroundColor + ';}' +
-      '.nodelabel,.nodesub{font-family:ui-monospace,Menlo,Consolas,monospace;}';
+      '.nodelabel{font-family:system-ui,"Segoe UI",sans-serif;}.nodesub{font-family:ui-monospace,Menlo,Consolas,monospace;}';
     clone.insertBefore(style, clone.firstChild);
 
     const svgText = new XMLSerializer().serializeToString(clone);
@@ -14160,7 +14191,7 @@
   function updateFmtTime(iso) {
     if (!iso) return '';
     const d = new Date(iso);
-    return isNaN(d) ? '' : d.toLocaleString();
+    return isNaN(d) ? '' : dateTimeOf(d);
   }
 
   // The last thing an update did, in words (update-boot.js writes it).
@@ -14229,7 +14260,7 @@
     if (st.phaseError) updateBodyEl.appendChild(el('div', 'update-msg crit', 'Update failed, nothing was changed: ' + st.phaseError));
 
     const actions = el('div', 'row-split update-actions');
-    const checkBtn = el('button', 'btn btn-blue', 'Check now'); checkBtn.type = 'button';
+    const checkBtn = el('button', 'btn', 'Check now'); checkBtn.type = 'button';
     checkBtn.addEventListener('click', () => runButtonAction(checkBtn, {
       failLabel: 'Check for updates',
       run: () => apiPost('/api/update/check'),
@@ -15942,7 +15973,7 @@
   };
 
   /** A time as the operator's clock shows it, hours and minutes. */
-  const clockTime = (t) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const clockTime = (t) => timeOf(t);
 
   /** The state word a tab and the header both show: "OK", "1 fault", "2 warnings". */
   function stateWords(s) {
@@ -17150,7 +17181,7 @@
       { title: 'Configuration', kids: [['config', 'Unsaved changes'], ['cfghist', 'Versions'], ['cfgdl', 'Backup and tech-support']] },
       { title: 'Firmware and files', kids: [['firmware', 'Firmware'], ['flash', 'Files on flash']] },
       { key: 'reboot', title: 'Reboot' },
-      { title: 'Diagnostics', kids: [['capture', 'Packet capture'], ['mirror', 'Port mirroring'], ['ping', 'Ping']] },
+      { title: 'Diagnostics', kids: [['capture', 'Packet capture'], ['mirror', 'Port mirroring'], ['ping', 'SNMP check']] },
       { key: 'cli', title: 'Command line' },
       { key: 'connection', title: 'Connection' }] }
   ];
@@ -17187,7 +17218,7 @@
     reboot: { title: 'Reboot', desc: 'Restart the switch now or at a quieter time. Every port drops for a few minutes while it starts again.' },
     capture: { title: 'Packet capture', desc: 'The switch records the traffic on a port to a file you can open in Wireshark.' },
     mirror: { title: 'Port mirroring', desc: 'Copies a port’s traffic to another port, where a computer can record it.' },
-    ping: { title: 'Ping', desc: 'Checks whether an address answers SNMP, from this app’s computer, with this switch’s sign-in.' },
+    ping: { title: 'SNMP check', desc: 'Checks whether an address answers SNMP (not an ICMP ping), from this app’s computer, with this switch’s sign-in.' },
     cli: { title: 'Command line', desc: 'A terminal on the switch, over SSH or the console cable.', own: true },
     connection: { title: 'Connection', desc: 'How this app signs in to the switch and how often it reads it.', own: true }
   };
@@ -17314,7 +17345,6 @@
   }
 
   /** A count and what it counts: "3 VLANs", "1 port". */
-  const nOf = (n, one, many) => n + ' ' + (n === 1 ? one : (many || one + 's'));
   /** Up-time from sysUpTime's hundredths of a second, as "27 days 16 h". */
   function upWords(ticks) {
     const sec = Math.floor(Number(ticks) / 100);
@@ -17355,7 +17385,7 @@
       case 'cfghist': {
         const v = (s.cfgHist && s.cfgHist.versions) || null;
         return [['Versions kept', v ? String(v.length) : null, 'A version is kept when the configuration changes'],
-          ['Newest', v && v.length ? new Date(v[0].at).toLocaleString() : null, null]];
+          ['Newest', v && v.length ? dateTimeOf(v[0].at) : null, null]];
       }
       case 'flash': {
         const free = num('rlFileFreeSizeOfFlash'), total = num('rlFileTotalSizeOfFlash');
@@ -18055,7 +18085,7 @@
     const box = el('div', 'set-ctl');
     const addr = textInput((s._ping && s._ping.addr) || '', '10.0.0.1');
     addr.setAttribute('aria-label', 'Address');
-    const go = el('button', 'btn primary', 'Ping');
+    const go = el('button', 'btn primary', 'Check');
     go.type = 'button';
     box.appendChild(addr);
     box.appendChild(go);

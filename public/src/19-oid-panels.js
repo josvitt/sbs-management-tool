@@ -16,7 +16,7 @@
     }
     renderResultsInto(body, p.results);
     body.appendChild(el('div', 'panel-note',
-      p.op.toUpperCase() + ' ' + p.oid + (p.at ? '  \u00b7  ' + p.at.toLocaleTimeString() : '') +
+      p.op.toUpperCase() + ' ' + p.oid + (p.at ? '  \u00b7  ' + timeOf(p.at, true) : '') +
       '  \u00b7  ' + p.results.length + ' value' + (p.results.length === 1 ? '' : 's')));
   }
 

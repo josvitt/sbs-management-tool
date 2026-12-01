@@ -246,7 +246,9 @@
       fields: {
         Description: dv(r.rlifPresentDescr), Alias: dv(r.rlifPresentAlias),
         'MAC address': dv(r.rlifPresentPhysAddress), MTU: dv(r.rlifPresentMtu),
-        Speed: dv(r.rlifPresentHighSpeed), Type: dv(r.rlifPresentType),
+        // The speed as Every port writes it, and only with a link: a port
+        // with no link reports the speed it would run at, which read as a fact.
+        Speed: /^up/i.test(String(dv(r.rlifPresentOperStatus) || '')) ? speedWords(r.rlifPresentHighSpeed) : undefined, Type: dv(r.rlifPresentType),
         'Last change': dv(r.rlifPresentLastChange)
       },
       poe: poe ? {
@@ -364,8 +366,10 @@
       if (typeof raw === 'object') return raw.display !== undefined ? raw.display : raw.value;
       return raw;
     };
+    // c.words: a camelCase SNMP value in words ("notPresent" -> "Not present").
     const cellsOf = (rows, cols) => rows.map((r) => cols.map((c) => {
-      const v = cellText(c.key === 'index' ? r.index : r[c.key]);
+      let v = cellText(c.key === 'index' ? r.index : r[c.key]);
+      if (c.words || c.state) v = camelWords(enumWord(String(v == null ? '' : v)));
       return c.state ? { pill: true, v } : { v };
     }));
 
@@ -422,7 +426,7 @@
           mountInto(body, s, p, 'psus', ['Supply', 'State', 'Source'],
             keyedRowsFrom(cellsOf(h.psus, [
               { key: 'rlEnvMonSupplyStatusDescr' }, { key: 'rlEnvMonSupplyState', state: true },
-              { key: 'rlEnvMonSupplySource' }]), h.psus, (r) => r.index));
+              { key: 'rlEnvMonSupplySource', words: true }]), h.psus, (r) => r.index));
         }
         if (h.fans.length) {
           section('Fans');
@@ -432,10 +436,16 @@
         }
         if (h.sensors.length) {
           section('Sensors');
-          mountInto(body, s, p, 'sensors', ['Sensor', 'Type', 'Reading', 'Status'],
-            keyedRowsFrom(cellsOf(h.sensors, [
-              { key: 'index' }, { key: 'entPhySensorType' }, { key: 'entPhySensorValue' },
-              { key: 'entPhySensorOperStatus', state: true }]), h.sensors, (r) => r.index));
+          // The sensor's index is an entPhysicalIndex, not a name: number
+          // them in order, and put the unit on the reading.
+          const UNIT = { celsius: ' \u00b0C', watts: ' W', rpm: ' rpm', voltsDC: ' V', voltsAC: ' V', amperes: ' A' };
+          mountInto(body, s, p, 'sensors', ['Sensor', 'Reading', 'Status'],
+            keyedRowsFrom(h.sensors.map((r, i) => {
+              const type = enumWord(String(cellText(r.entPhySensorType) || ''));
+              return [{ v: (type === 'celsius' ? 'Temperature ' : 'Sensor ') + (i + 1) },
+                { v: String(cellText(r.entPhySensorValue)) + (UNIT[type] || '') },
+                { pill: true, v: camelWords(enumWord(String(cellText(r.entPhySensorOperStatus) || ''))) }];
+            }), h.sensors, (r) => r.index));
         }
         // A single unit is not a stack, and saying so tells nobody
         // anything they cannot see from the model number.
@@ -463,7 +473,7 @@
         // appendChild of fixed chrome is therefore guarded with !s._ktReconcile.
         if (h.interfacesNotPresent && !s._ktReconcile) {
           body.appendChild(el('div', 'panel-note',
-            h.interfacesNotPresent + ' interface(s) reporting notPresent(6) are not shown.'));
+            nOf(h.interfacesNotPresent, 'interface') + ' that report not present are not shown.'));
         }
 
         const D = derivePorts(s, h);
@@ -588,7 +598,7 @@
 
         // --- the switch's own ---
         if (h.mgmtSessions.length) {
-          section('Logged in to the switch', h.mgmtSessions.length + ' session(s)');
+          section('Logged in to the switch', nOf(h.mgmtSessions.length, 'session'));
           mountInto(body, s, p, 'mgmtSessions', ['Session', 'User', 'Level', 'Channel'],
             keyedRowsFrom(cellsOf(h.mgmtSessions, [
               { key: 'index' }, { key: 'rlSecSdMngSessionUserName' },
@@ -651,7 +661,7 @@
               ]
             });
           };
-          section('802.1x authenticated hosts', hosts.length + ' host(s)');
+          section('802.1x authenticated hosts', nOf(hosts.length, 'host'));
           // Map a host's port NAME to its ifIndex so re-auth can target the
           // right port. Re-auth is per-port on this firmware
           // (dot1xPaePortReauthenticate, a write-true trigger), so the button
@@ -677,7 +687,7 @@
                   // No table to settle - re-auth has no visible row change; the
                   // Done confirmation on the button is the feedback.
                 });
-              }, '', 'Reauthenticate the supplicant(s) on this port');
+              }, '', 'Ask the devices on this port to sign in again');
               return [
                 { click: { open: () => hostDetail(r) }, v: dv(r.port) },
                 { v: dv(r.rldot1xAuthMultiSessionUserName) },
@@ -798,7 +808,7 @@
         if (neighbours.size) {
           if (!s._ktReconcile) {
             const st = el('div', 'section-title', 'Neighbours');
-            st.appendChild(el('span', 'st-note', neighbours.size + ' device(s)'));
+            st.appendChild(el('span', 'st-note', nOf(neighbours.size, 'device')));
             body.appendChild(st);
           }
           const nbr = Array.from(neighbours.values());
@@ -1000,14 +1010,14 @@
           if (detect.disagrees) {
             // Worth stating plainly: the mode shown was worked out from the
             // tables the switch populates, not from what it says it runs.
-            pairs.push(['Detected from', (detect.pvstVlanRows ? detect.pvstVlanRows + ' per-VLAN row(s)' : '') +
-              (detect.mstpInstanceRows ? (detect.pvstVlanRows ? ', ' : '') + detect.mstpInstanceRows + ' MST instance row(s)' : '') +
+            pairs.push(['Detected from', (detect.pvstVlanRows ? nOf(detect.pvstVlanRows, 'per-VLAN row') : '') +
+              (detect.mstpInstanceRows ? (detect.pvstVlanRows ? ', ' : '') + nOf(detect.mstpInstanceRows, 'MST instance row') : '') +
               ' returned by the switch']);
           }
           if (perInstance) {
             const rooted = instances.filter((r) => String(dv(r.isRoot)) === 'yes').length;
-            pairs.push(['Instances', instances.length + (pv ? ' VLAN(s)' : ' MST instance(s)') +
-              (rooted ? '  ·  root for ' + rooted : '')]);
+            pairs.push(['Instances', nOf(instances.length, pv ? 'VLAN' : 'MST instance') +
+              (rooted ? ', root for ' + rooted : '')]);
           }
           kvRows(facts, pairs);
           head.appendChild(facts);
@@ -1056,7 +1066,7 @@
                   { v: dv(pv ? r.rlBrgPvstOperPortBpduSent : r.rldot1sMStpInstancePortBpduSent) }] })));
               live(k + ':note', wrap, 'panel-note', (n) => {
                 if (all.length > active.length || phantom) {
-                  n.textContent = (all.length - active.length) + ' disabled port(s) not shown' +
+                  n.textContent = nOf((all.length - active.length), 'disabled port') + ' not shown' +
                     (phantom ? ', and ' + phantom + ' entr(y/ies) for interfaces this switch does not have' : '') + '.';
                 }
               });
@@ -1116,7 +1126,7 @@
             { v: dv(r.dot1dStpPortForwardTransitions) }] })));
           if (commonHidden) {
             live('hidden', body, 'panel-note', (n) => {
-              n.appendChild(document.createTextNode((h.stpPorts.length - commonActive.length) + ' disabled port(s) hidden.  '));
+              n.appendChild(document.createTextNode(nOf((h.stpPorts.length - commonActive.length), 'disabled port') + ' hidden.  '));
               const show = el('button', 'raw-toggle', 'Show disabled ports');
               show.type = 'button';
               show.addEventListener('click', () => { s._stpShowDisabled = true; repaintPanel(s, 'stp'); });
@@ -1131,7 +1141,7 @@
 
         if (omitted) {
           live('omitted', body, 'panel-note', (n) => {
-            n.textContent = omitted.toLocaleString() + ' row(s) hidden: the switch answers for every slot in its ' +
+            n.textContent = nOf(omitted.toLocaleString(), 'row') + ' hidden: the switch answers for every slot in its ' +
               'ifIndex space, including stack members that are not fitted and port-channels that do ' +
               'not exist. Only interfaces present in rlifPresentTable are shown.';
           });

@@ -107,7 +107,7 @@
         } else if (!info.ports.length) {
           s.serialStatus.textContent = 'No serial ports found. Plug in the console cable and reload.';
         } else {
-          s.serialStatus.textContent = info.ports.length + ' port(s) found.';
+          s.serialStatus.textContent = nOf(info.ports.length, 'port') + ' found.';
         }
         s.comPort.appendChild(new Option(info.ports.length ? 'select a port\u2026' : 'none found', ''));
         for (const port of info.ports) {

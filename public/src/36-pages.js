@@ -24,7 +24,7 @@
       { title: 'Configuration', kids: [['config', 'Unsaved changes'], ['cfghist', 'Versions'], ['cfgdl', 'Backup and tech-support']] },
       { title: 'Firmware and files', kids: [['firmware', 'Firmware'], ['flash', 'Files on flash']] },
       { key: 'reboot', title: 'Reboot' },
-      { title: 'Diagnostics', kids: [['capture', 'Packet capture'], ['mirror', 'Port mirroring'], ['ping', 'Ping']] },
+      { title: 'Diagnostics', kids: [['capture', 'Packet capture'], ['mirror', 'Port mirroring'], ['ping', 'SNMP check']] },
       { key: 'cli', title: 'Command line' },
       { key: 'connection', title: 'Connection' }] }
   ];
@@ -61,7 +61,7 @@
     reboot: { title: 'Reboot', desc: 'Restart the switch now or at a quieter time. Every port drops for a few minutes while it starts again.' },
     capture: { title: 'Packet capture', desc: 'The switch records the traffic on a port to a file you can open in Wireshark.' },
     mirror: { title: 'Port mirroring', desc: 'Copies a port’s traffic to another port, where a computer can record it.' },
-    ping: { title: 'Ping', desc: 'Checks whether an address answers SNMP, from this app’s computer, with this switch’s sign-in.' },
+    ping: { title: 'SNMP check', desc: 'Checks whether an address answers SNMP (not an ICMP ping), from this app’s computer, with this switch’s sign-in.' },
     cli: { title: 'Command line', desc: 'A terminal on the switch, over SSH or the console cable.', own: true },
     connection: { title: 'Connection', desc: 'How this app signs in to the switch and how often it reads it.', own: true }
   };
@@ -188,7 +188,6 @@
   }
 
   /** A count and what it counts: "3 VLANs", "1 port". */
-  const nOf = (n, one, many) => n + ' ' + (n === 1 ? one : (many || one + 's'));
   /** Up-time from sysUpTime's hundredths of a second, as "27 days 16 h". */
   function upWords(ticks) {
     const sec = Math.floor(Number(ticks) / 100);
@@ -229,7 +228,7 @@
       case 'cfghist': {
         const v = (s.cfgHist && s.cfgHist.versions) || null;
         return [['Versions kept', v ? String(v.length) : null, 'A version is kept when the configuration changes'],
-          ['Newest', v && v.length ? new Date(v[0].at).toLocaleString() : null, null]];
+          ['Newest', v && v.length ? dateTimeOf(v[0].at) : null, null]];
       }
       case 'flash': {
         const free = num('rlFileFreeSizeOfFlash'), total = num('rlFileTotalSizeOfFlash');
@@ -929,7 +928,7 @@
     const box = el('div', 'set-ctl');
     const addr = textInput((s._ping && s._ping.addr) || '', '10.0.0.1');
     addr.setAttribute('aria-label', 'Address');
-    const go = el('button', 'btn primary', 'Ping');
+    const go = el('button', 'btn primary', 'Check');
     go.type = 'button';
     box.appendChild(addr);
     box.appendChild(go);
