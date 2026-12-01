@@ -26,7 +26,8 @@ const crypto = require('crypto');
 
 const fs = require('fs');
 
-const host = process.argv[2];
+const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
+const host = args[0];
 if (!host) {
   console.error('Usage: node scripts/probe-sntp-snmpv3.js <switch address> [installed app folder]');
   process.exit(2);
@@ -36,7 +37,7 @@ const snmp = require(path.join(root, 'node_modules', 'net-snmp'));
 
 // Credentials: the switch as saved in the installed app (its encrypted state),
 // else SBS_COMM. Nothing from either is printed.
-const appDirs = [process.argv[3], process.env.SBS_APP_DIR, 'C:\\sbs-management-tool',
+const appDirs = [args[1], process.env.SBS_APP_DIR, 'C:\\sbs-management-tool',
   path.join(process.env.ProgramData || 'C:\\ProgramData', 'sbs-management-tool'), root].filter(Boolean);
 const appDir = appDirs.find((d) => fs.existsSync(path.join(d, 'state.enc')));
 let target = null; let source = '';
@@ -239,10 +240,15 @@ async function pickGroup() {
   const views = (await walkNext(VIEWS + '.6', 200)).map((vb) => { const p = vb.oid.slice(VIEWS.length + 3).split('.').map(Number); return Buffer.from(p.slice(1, 1 + p[0])).toString('latin1'); });
   if (views.length && !views.includes(view)) view = views[0];
   log('Views:', [...new Set(views)].join(', ') || 'none', '- probe group reads', view);
-  const g = 'sbsprobeG'; const a = (c) => ACC + '.' + c + '.' + strIdx(g) + '.0.3.1';
-  const r = await set([I(a(4), 1), S(a(5), view), S(a(7), view), I(a(8), 3), I(a(9), ROW.createAndGo)]);
-  const [st] = await get([a(9)]);
-  if (!missing(st)) { group = g; madeGroup = true; log('Probe group sbsprobeG (noAuthNoPriv and up, read', view + '):', r + ', status reads', st); return; }
+  const g = 'sbsprobeG'; let r = ''; let st = '';
+  for (const lvl of [1, 2, 3]) {
+    const a = (c) => ACC + '.' + c + '.' + strIdx(g) + '.0.3.' + lvl;
+    r = await set([I(a(4), 1), S(a(5), view), S(a(7), view), I(a(8), 3), I(a(9), ROW.createAndGo)]);
+    [st] = await get([a(9)]);
+    log('Probe group sbsprobeG, level', lvl, 'read', view + ':', r + ', status reads', st);
+    if (!missing(st)) { group = g; madeGroup = true; }
+  }
+  if (madeGroup) return;
   log('Probe group could not be made:', r);
   for (const vb of await walkNext(ACC + '.9', 200)) {
     const p = vb.oid.slice(ACC.length + 3).split('.').map(Number);
@@ -252,29 +258,43 @@ async function pickGroup() {
   log('Using existing group', group || '(none found: sign-in checks will only show whether the user is known)');
 }
 
+// Round 1 (1 Dec 2026, 4.1.9.92): nine plain creates (createAndGo or
+// createAndWait, with or without storage, passwords in the same or a later
+// PDU, noAuth, SHA-256) were all refused with InconsistentValue on the first
+// varbind. Round 2 tries what those had in common: no group mapping yet, and
+// no clone-from user.
+let refUser = null;   // index of a switch-made user, for clone-from
 function userForms() {
-  const cols = (n, auth, priv, extra = []) => [O(ucol(5, n), auth), O(ucol(8, n), priv), ...extra];
+  const cols = (n, auth, priv) => [O(ucol(5, n), auth), O(ucol(8, n), priv)];
   const pw = (n, a = true, p = true) => [...(a ? [S(xcol(1, n), AUTH)] : []), ...(p ? [S(xcol(2, n), PRIV)] : [])];
-  return [
-    ['sbsprobe1', 'authPriv SHA/AES: protocols, passwords, storage, createAndGo in one PDU', 'authPriv', 'sha',
-      (n) => [[...cols(n, P.sha, X.aes), ...pw(n), I(ucol(12, n), 3), I(ucol(13, n), ROW.createAndGo)]]],
-    ['sbsprobe2', 'authPriv SHA/AES: createAndGo first, then the rest, one PDU', 'authPriv', 'sha',
-      (n) => [[I(ucol(13, n), ROW.createAndGo), ...cols(n, P.sha, X.aes), ...pw(n), I(ucol(12, n), 3)]]],
-    ['sbsprobe3', 'authPriv SHA/AES: one PDU without the storage type', 'authPriv', 'sha',
-      (n) => [[...cols(n, P.sha, X.aes), ...pw(n), I(ucol(13, n), ROW.createAndGo)]]],
-    ['sbsprobe4', 'authPriv SHA/AES: createAndGo with protocols, then passwords in a second PDU', 'authPriv', 'sha',
-      (n) => [[...cols(n, P.sha, X.aes), I(ucol(12, n), 3), I(ucol(13, n), ROW.createAndGo)], pw(n)]],
-    ['sbsprobe5', 'authPriv SHA/AES: createAndWait, then protocols + passwords, then active', 'authPriv', 'sha',
-      (n) => [[I(ucol(13, n), ROW.createAndWait)], [...cols(n, P.sha, X.aes), ...pw(n), I(ucol(12, n), 3)], [I(ucol(13, n), ROW.active)]]],
-    ['sbsprobe6', 'authPriv SHA/AES: protocols + passwords + createAndWait in one PDU, then active', 'authPriv', 'sha',
-      (n) => [[...cols(n, P.sha, X.aes), ...pw(n), I(ucol(12, n), 3), I(ucol(13, n), ROW.createAndWait)], [I(ucol(13, n), ROW.active)]]],
-    ['sbsprobe7', 'authNoPriv SHA: protocol, password, storage, createAndGo in one PDU', 'authNoPriv', 'sha',
-      (n) => [[...cols(n, P.sha, X.none), ...pw(n, true, false), I(ucol(12, n), 3), I(ucol(13, n), ROW.createAndGo)]]],
-    ['sbsprobe8', 'noAuthNoPriv: protocols none, storage, createAndGo', 'noAuthNoPriv', 'none',
-      (n) => [[...cols(n, P.none, X.none), I(ucol(12, n), 3), I(ucol(13, n), ROW.createAndGo)]]],
-    ['sbsprobe9', 'authPriv SHA-256/AES: one PDU like the first', 'authPriv', 'sha256',
-      (n) => [[...cols(n, P.sha256, X.aes), ...pw(n), I(ucol(12, n), 3), I(ucol(13, n), ROW.createAndGo)]]]
+  const map = (n) => [S(s2gCol(3, n), group || 'sbsprobeG'), I(s2gCol(4, n), 3), I(s2gCol(5, n), ROW.createAndGo)];
+  const clone = (n) => O(ucol(4, n), USM + '.3.' + refUser);
+  const forms = [
+    ['sbsprobeA', 'group mapping first, then authPriv SHA/AES protocols + passwords + storage + createAndGo', 'authPriv', 'sha',
+      (n) => [map(n), [...cols(n, P.sha, X.aes), ...pw(n), I(ucol(12, n), 3), I(ucol(13, n), ROW.createAndGo)]]],
+    ['sbsprobeB', 'group mapping and the authPriv user in one PDU', 'authPriv', 'sha',
+      (n) => [[...map(n), ...cols(n, P.sha, X.aes), ...pw(n), I(ucol(12, n), 3), I(ucol(13, n), ROW.createAndGo)]]],
+    ['sbsprobeC', 'group mapping first, then noAuthNoPriv user createAndGo + storage', 'noAuthNoPriv', 'none',
+      (n) => [map(n), [...cols(n, P.none, X.none), I(ucol(12, n), 3), I(ucol(13, n), ROW.createAndGo)]]],
+    ['sbsprobeD', 'group mapping first, then createAndGo alone, then protocols + passwords', 'authPriv', 'sha',
+      (n) => [map(n), [I(ucol(13, n), ROW.createAndGo)], [...cols(n, P.sha, X.aes), ...pw(n)]]],
+    ['sbsprobeE', 'group mapping first, then passwords + createAndGo, no protocol columns', 'authPriv', 'sha',
+      (n) => [map(n), [...pw(n), I(ucol(12, n), 3), I(ucol(13, n), ROW.createAndGo)]]],
+    ['sbsprobeF', 'group mapping first, then authPriv user with the status in the middle of the PDU', 'authPriv', 'sha',
+      (n) => [map(n), [...pw(n), I(ucol(13, n), ROW.createAndGo), ...cols(n, P.sha, X.aes), I(ucol(12, n), 3)]]],
+    ['sbsprobeG1', 'group mapping first, then authNoPriv SHA user createAndGo', 'authNoPriv', 'sha',
+      (n) => [map(n), [...cols(n, P.sha, X.none), ...pw(n, true, false), I(ucol(12, n), 3), I(ucol(13, n), ROW.createAndGo)]]]
   ];
+  if (refUser) {
+    forms.push(
+      ['sbsprobeH', 'group mapping first, then clone-from the existing user: createAndWait + cloneFrom, then protocols + passwords, then active', 'authPriv', 'sha',
+        (n) => [map(n), [clone(n), I(ucol(13, n), ROW.createAndWait)], [...cols(n, P.sha, X.aes), ...pw(n)], [I(ucol(13, n), ROW.active)]]],
+      ['sbsprobeI', 'group mapping first, then clone-from + protocols + passwords + createAndGo in one PDU', 'authPriv', 'sha',
+        (n) => [map(n), [clone(n), ...cols(n, P.sha, X.aes), ...pw(n), I(ucol(12, n), 3), I(ucol(13, n), ROW.createAndGo)]]],
+      ['sbsprobeJ', 'no mapping, clone-from + createAndGo, then protocols + passwords', 'authPriv', 'sha',
+        (n) => [[clone(n), I(ucol(13, n), ROW.createAndGo)], [...cols(n, P.sha, X.aes), ...pw(n)]]]);
+  }
+  return forms;
 }
 
 async function removeUser(n) {
@@ -296,6 +316,17 @@ async function probeUsers() {
   // Is the extension table there at all? Read it for the first user.
   const ext = await walkNext(USM_EXT, 4);
   log('rlUsmUserExtTable reads:', ext.length ? ext.map((vb) => vb.oid.slice(USM_EXT.length) + '=' + show(vb)).join(', ') : 'nothing (empty or write-only)');
+  // The switch-made user, column by column (keys read empty), and its group.
+  for (const vb of await walkNext(USM + '.13', 4)) {
+    refUser = vb.oid.slice(USM.length + 4);
+    const cols = await get([3, 4, 5, 8, 11, 12, 13].map((c) => USM + '.' + c + '.' + refUser));
+    const ix = refUser.split('.').map(Number); const rest = ix.slice(1 + ix[0]);
+    const nb = Buffer.from(rest.slice(1));
+    log('Switch-made user', nb.toString('latin1') + ':', 'securityName', cols[0], 'cloneFrom', cols[1], 'auth', cols[2], 'priv', cols[3], 'usmUserPublic', cols[4], 'storage', cols[5], 'status', cols[6]);
+    const [grp, gst, gsto] = await get([3, 5, 4].map((c) => S2G + '.' + c + '.3.' + bytesIdx(nb)));
+    log('   its group mapping: group', grp, 'status', gst, 'storage', gsto);
+    break;
+  }
   await pickGroup();
   let wrongChecked = false;
   for (const [n, name, level, authProto, build] of userForms()) {
@@ -306,7 +337,7 @@ async function probeUsers() {
     const there = !missing(st);
     let login = '-';
     if (there) {
-      if (group) await set([S(s2gCol(3, n), group), I(s2gCol(4, n), 3), I(s2gCol(5, n), ROW.createAndGo)]);
+      if (group && missing((await get([s2gCol(5, n)]))[0])) await set([S(s2gCol(3, n), group), I(s2gCol(4, n), 3), I(s2gCol(5, n), ROW.createAndGo)]);
       login = await signIn(n, level, authProto, AUTH, PRIV);
       if (!wrongChecked && level === 'authPriv' && /^signed in/.test(login)) {
         wrongChecked = true;
@@ -315,14 +346,17 @@ async function probeUsers() {
       }
     }
     log(`[${there && st === '1' && /^signed in/.test(login) ? 'WORKS' : there ? 'MADE' : 'no'}] ${n} ${name}: answered ${answer}; reads status ${st}, auth ${ap}, priv ${pp}; sign-in: ${login}`);
-    if (there) log('   removed:', await removeUser(n));
+    if (there || !missing((await get([s2gCol(5, n)]))[0])) log('   removed:', await removeUser(n));
   }
   if (madeGroup) {
-    const a = (c) => ACC + '.' + c + '.' + strIdx('sbsprobeG') + '.0.3.1';
-    const r = await set([I(a(9), ROW.destroy)]);
-    const [st] = await get([a(9)]);
-    log('Probe group removed:', r + ', then status reads', st);
-    if (!missing(st)) return false;
+    for (const lvl of [1, 2, 3]) {
+      const a = (c) => ACC + '.' + c + '.' + strIdx('sbsprobeG') + '.0.3.' + lvl;
+      if (missing((await get([a(9)]))[0])) continue;
+      const r = await set([I(a(9), ROW.destroy)]);
+      const [st] = await get([a(9)]);
+      log('Probe group level', lvl, 'removed:', r + ', then status reads', st);
+      if (!missing(st)) return false;
+    }
   }
   const after = await userNames();
   const same = JSON.stringify(after) === JSON.stringify(before);
@@ -336,7 +370,7 @@ async function probeUsers() {
   if (missing(descr)) { log('The switch did not answer with those credentials:', descr); process.exit(1); }
   log('Switch:', descr.slice(0, 80), '| name', name, '| probe', new Date().toISOString());
   let clean = true;
-  try { clean = (await probeSntp()) && clean; } catch (e) { clean = false; log('SNTP part stopped:', e.message); }
+  if (!process.argv.includes('--only-v3')) try { clean = (await probeSntp()) && clean; } catch (e) { clean = false; log('SNTP part stopped:', e.message); }
   try { clean = (await probeUsers()) && clean; } catch (e) { clean = false; log('SNMPv3 part stopped:', e.message); }
   log(clean ? 'CLEAN: the switch reads as it did before. Nothing was saved.' : 'NOT CLEAN: see the lines above. Nothing was saved, so a reload also undoes it.');
   session.close();
