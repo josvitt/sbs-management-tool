@@ -9,8 +9,10 @@
  *
  *   node scripts/probe-sntp-snmpv3.js <switch address>
  *
- * SNMP write community in SBS_COMM (v2c). Nothing secret is printed: the
- * community never, the throwaway SNMPv3 passwords as <A>/<P>.
+ * Credentials: the switch as saved in the installed app (state.enc in the
+ * folder given, SBS_APP_DIR, C:\\sbs-management-tool or ProgramData), else a v2c
+ * write community in SBS_COMM. Nothing secret is printed: the saved or typed
+ * credentials never, the throwaway SNMPv3 passwords as <A>/<P>.
  *
  * Touched, then removed:
  *   SNTP servers 192.0.2.11 to 192.0.2.19 (TEST-NET, never answers),
@@ -22,13 +24,35 @@
 const path = require('path');
 const crypto = require('crypto');
 
+const fs = require('fs');
+
 const host = process.argv[2];
-const community = process.env.SBS_COMM;
-if (!host || !community) {
-  console.error('Usage: set SBS_COMM, then node scripts/probe-sntp-snmpv3.js <switch address>');
+if (!host) {
+  console.error('Usage: node scripts/probe-sntp-snmpv3.js <switch address> [installed app folder]');
   process.exit(2);
 }
-const snmp = require(path.join(__dirname, '..', 'node_modules', 'net-snmp'));
+const root = path.resolve(__dirname, '..');
+const snmp = require(path.join(root, 'node_modules', 'net-snmp'));
+
+// Credentials: the switch as saved in the installed app (its encrypted state),
+// else SBS_COMM. Nothing from either is printed.
+const appDirs = [process.argv[3], process.env.SBS_APP_DIR, 'C:\\sbs-management-tool',
+  path.join(process.env.ProgramData || 'C:\\ProgramData', 'sbs-management-tool'), root].filter(Boolean);
+const appDir = appDirs.find((d) => fs.existsSync(path.join(d, 'state.enc')));
+let target = null; let source = '';
+if (appDir) {
+  try {
+    const state = require(path.join(fs.existsSync(path.join(appDir, 'vault.js')) ? appDir : root, 'vault.js')).load();
+    const sw = ((state && state.switches) || []).find((x) => x && x.target && String(x.target.host).trim() === host);
+    if (sw) { target = sw.target; source = 'saved switch in ' + appDir; }
+  } catch (e) { console.log('Could not read the saved switches in ' + appDir + ': ' + e.message); }
+}
+if (!target && process.env.SBS_COMM) { target = { host, version: '2c', community: process.env.SBS_COMM }; source = 'SBS_COMM'; }
+if (!target) {
+  console.log('No saved switch for ' + host + (appDir ? ' in ' + appDir : ' (no installed app folder with saved switches found)') + ' and no SBS_COMM. Stopping.');
+  process.exit(3);
+}
+const community = String(target.community || '');
 const OT = snmp.ObjectType;
 
 const V = '1.3.6.1.4.1.9.6.1.101';
@@ -73,7 +97,8 @@ const O = (oid, v) => ({ oid, type: OT.OID, value: v });
 const bytesIdx = (b) => b.length + '.' + Array.from(b).join('.');
 const strIdx = (s) => bytesIdx(Buffer.from(s));
 
-const session = snmp.createSession(host, community, { version: snmp.Version2c, timeout: 5000, retries: 1 });
+const session = require(path.join(root, 'snmp-core.js')).buildSnmpSession(Object.assign({}, target, { timeout: 5000, retries: 1 }));
+if (target.v3) for (const k of ['authKey', 'privKey']) if (target.v3[k]) secrets.push([String(target.v3[k]), '<saved>']);
 
 function show(vb) {
   if (snmp.isVarbindError(vb)) return snmp.varbindError(vb).replace(/:.*$/, '');
@@ -307,7 +332,8 @@ async function probeUsers() {
 
 (async () => {
   const [descr, name] = await get(['1.3.6.1.2.1.1.1.0', SYS_NAME]);
-  if (missing(descr)) { log('The switch did not answer on SNMP v2c with that community:', descr); process.exit(1); }
+  log('Credentials from', source + ', SNMP version', String(target.version || '2c'));
+  if (missing(descr)) { log('The switch did not answer with those credentials:', descr); process.exit(1); }
   log('Switch:', descr.slice(0, 80), '| name', name, '| probe', new Date().toISOString());
   let clean = true;
   try { clean = (await probeSntp()) && clean; } catch (e) { clean = false; log('SNTP part stopped:', e.message); }
