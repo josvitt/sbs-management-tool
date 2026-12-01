@@ -32,14 +32,25 @@ const ROW = { active: 1, createAndGo: 4, createAndWait: 5, destroy: 6 };
  * undo is one PDU, or a function for an undo that takes more than one.
  * Resolves { via, refused }; when every form fails, the error names each one
  * and what the switch said.
+ *
+ * opts.readBackAfterRefusal: the switch is known to refuse a SET it has in
+ * fact carried out (the local user table answers CommitFailed to a create
+ * and a password change that both take, docs/SWITCH-NOTES.md). The read-back
+ * then decides, not the answer: a refused form that reads back is taken, and
+ * `answered` carries what the switch said.
  */
-async function tryForms(session, forms, readsBack, undo) {
+async function tryForms(session, forms, readsBack, undo, opts) {
   const refused = [];
+  const trustReadBack = !!(opts && opts.readBackAfterRefusal);
   for (const [name, steps] of forms) {
     try {
-      for (const step of steps) await setVarbinds(session, step);
-      if (!(await readsBack())) throw new Error('the change does not read back');
-      return { via: name, refused };
+      let answered = null;
+      for (const step of steps) {
+        try { await setVarbinds(session, step); }
+        catch (e) { if (!trustReadBack) throw e; answered = e.message; break; }
+      }
+      if (!(await readsBack())) throw new Error(answered || 'the change does not read back');
+      return answered ? { via: name, refused, answered } : { via: name, refused };
     } catch (e) {
       refused.push(name + ': ' + e.message);
       if (typeof undo === 'function') await Promise.resolve().then(undo).catch(() => {});

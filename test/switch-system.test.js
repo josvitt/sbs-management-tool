@@ -50,7 +50,8 @@ test('readSystem reads the clock, SNTP servers, users and management access', as
   assert.deepEqual(r.time.sntp, { unicast: true, poll: true, auth: false, port: 123, sinceSyncSec: null });
   assert.deepEqual(r.time.servers.map((x) => [x.address, x.kind, x.status]).sort(),
     [['192.0.2.1', 'ipv4', 'down'], ['time.example', 'name', 'up']]);
-  assert.deepEqual(r.users, { localEnabled: true, list: [{ name: 'admin', privilege: 15, locked: false, failedLogins: 0 }] });
+  assert.deepEqual(r.users.list, [{ name: 'admin', privilege: 15, locked: false, failedLogins: 0 }]);
+  assert.equal(r.users.localEnabled, true);
   assert.equal(r.access.telnet, false);
   assert.equal(r.access.ssh, true);
   assert.equal(r.access.sshPort, 22);
@@ -126,4 +127,104 @@ test('a management service can be turned off only while another stays on', async
   await sys.setService(s, 'ssh', false);
   assert.deepEqual(s.sets[1], [{ oid: S.ssh, type: T.Integer, value: 2 }]);
   await assert.rejects(sys.setService(s, 'ftp', true), /service must be/);
+});
+
+// The switch's answer to every write of the user table (1 Dec 2026): it
+// refuses with CommitFailed and still carries the write out. A password
+// write leaves a hash in column 2, never the "$" clear text.
+const ROWS = { createAndGo: 4, destroy: 6 };
+function userSwitch(users, opts) {
+  opts = opts || {};
+  const values = Object.assign(userValues(users), {
+    [S.pwMinLength]: int(8), [S.pwComplexity]: int(1), [S.pwMinClasses]: int(3),
+    [S.pwRepeat]: int(3), [S.pwNotName]: int(1), [S.pwNotMaker]: int(1)
+  });
+  for (const [name] of users) values[sys.USERS + '.2.' + idx(name)] = str('#OLDHASH');
+  let n = 0;
+  const s = fakeSession(values, {
+    refuse: () => 'CommitFailed',
+    carriedOut: (vbs) => !(opts.ignore && opts.ignore(vbs)),
+    afterSet: (vbs, v) => {
+      for (const vb of vbs) {
+        const tail = vb.oid.slice(sys.USERS.length + 1);
+        if (vb.oid.startsWith(sys.USERS + '.4.') && vb.value === ROWS.destroy) {
+          for (const k of Object.keys(v)) if (k.startsWith(sys.USERS) && k.endsWith(tail.slice(1))) delete v[k];
+        }
+        if (vb.oid.startsWith(sys.USERS + '.2.')) {
+          v[vb.oid] = opts.noPassword ? str('') : str('#HASH' + (++n));
+        }
+        if (vb.oid.startsWith(sys.PASSWORDS + '.3.') && !opts.tableIgnored) {
+          v[sys.USERS + '.2.' + vb.oid.slice(sys.PASSWORDS.length + 3)] = str('#HASH' + (++n));
+        }
+      }
+    }
+  });
+  return s;
+}
+
+test('add user: one createAndGo with "$" and the password, taken although the switch says CommitFailed', async () => {
+  const s = userSwitch([['admin', 15]]);
+  const r = await sys.addUser(s, 'tech', 'Gx7-pLm2qR', 7);
+  assert.deepEqual(r, { user: 'tech', privilege: 7, via: 'createAndGo with the password' });
+  assert.deepEqual(s.sets[0], [
+    { oid: sys.USERS + '.2.' + idx('tech'), type: T.OctetString, value: '$Gx7-pLm2qR' },
+    { oid: sys.USERS + '.3.' + idx('tech'), type: T.Integer, value: 7 },
+    { oid: sys.USERS + '.4.' + idx('tech'), type: T.Integer, value: 4 }]);
+  assert.equal(s.sets.length, 1);
+  // The password never appears in what the route logs.
+  assert.equal(JSON.stringify(r).includes('Gx7'), false);
+});
+
+test('add user: a row left without a password is removed, and the add is reported as failed', async () => {
+  const s = userSwitch([['admin', 15]], { noPassword: true });
+  await assert.rejects(sys.addUser(s, 'tech', 'Gx7-pLm2qR', 1), /did not add tech/);
+  assert.deepEqual(s.sets[1], [{ oid: sys.USERS + '.4.' + idx('tech'), type: T.Integer, value: 6 }]);
+  assert.equal(await (async () => { const v = await new Promise((r) => s.get([sys.USERS + '.3.' + idx('tech')], (e, vb) => r(vb[0]))); return snmp.isVarbindError(v); })(), true);
+});
+
+test('add user: an existing name and a password the switch would refuse are stopped before any write', async () => {
+  const s = userSwitch([['admin', 15]]);
+  await assert.rejects(sys.addUser(s, 'admin', 'Gx7-pLm2qR', 1), /already exists/);
+  await assert.rejects(sys.addUser(s, 'tech', 'Ab1', 1), /at least 8/);
+  await assert.rejects(sys.addUser(s, 'tech', 'abcdefgh1', 1), /at least 3 of/);
+  await assert.rejects(sys.addUser(s, 'tech', 'Aaaaa1-bcd', 1), /more than 3 times/);
+  await assert.rejects(sys.addUser(s, 'tech', 'has space1A', 1), /without spaces/);
+  await assert.rejects(sys.addUser(s, 'tech', '', 1), /Enter a password/);
+  await assert.rejects(sys.addUser(s, 'bad name', 'Gx7-pLm2qR', 1), /user name/);
+  await assert.rejects(sys.addUser(s, 'tech', 'Gx7-pLm2qR', 3), /privilege/);
+  assert.equal(s.sets.length, 0);
+});
+
+test('checkPassword follows the switch rules it reads', () => {
+  const rules = { minLength: 8, complexity: true, minClasses: 3, maxRepeat: 3, notUserName: true, notMaker: true };
+  assert.equal(sys.checkPassword('Gx7-pLm2qR', 'tech', rules), 'Gx7-pLm2qR');
+  assert.throws(() => sys.checkPassword('Techuser1', 'techuser1', rules), /user name/);
+  assert.throws(() => sys.checkPassword('Ocsic', 'x', Object.assign({}, rules, { minLength: 1, minClasses: 1 })), /cisco/);
+  // Complexity off: only the length counts.
+  assert.equal(sys.checkPassword('aaaaaaaa', 'x', { minLength: 8, complexity: false }), 'aaaaaaaa');
+});
+
+test('change password: the password table first, taken when the stored hash changes', async () => {
+  const s = userSwitch([['admin', 15], ['tech', 1]]);
+  const r = await sys.setUserPassword(s, 'tech', 'Nw5+kTr8zQ');
+  assert.deepEqual(r, { user: 'tech', via: 'the password table' });
+  assert.deepEqual(s.sets[0], [
+    { oid: sys.PASSWORDS + '.1.' + idx('tech'), type: T.OctetString, value: 'tech' },
+    { oid: sys.PASSWORDS + '.3.' + idx('tech'), type: T.OctetString, value: 'Nw5+kTr8zQ' },
+    { oid: sys.PASSWORDS + '.4.' + idx('tech'), type: T.OctetString, value: 'Nw5+kTr8zQ' }]);
+  assert.equal(s.sets.length, 1);
+});
+
+test('change password: falls back to the user table, and fails when nothing changes', async () => {
+  const s = userSwitch([['admin', 15], ['tech', 1]], { tableIgnored: true });
+  assert.deepEqual(await sys.setUserPassword(s, 'tech', 'Nw5+kTr8zQ'), { user: 'tech', via: 'the user table' });
+  assert.deepEqual(s.sets[1], [{ oid: sys.USERS + '.2.' + idx('tech'), type: T.OctetString, value: '$Nw5+kTr8zQ' }]);
+  const none = userSwitch([['admin', 15], ['tech', 1]], { ignore: () => true });
+  await assert.rejects(sys.setUserPassword(none, 'tech', 'Nw5+kTr8zQ'), /did not change the password of tech/);
+  await assert.rejects(sys.setUserPassword(none, 'ghost', 'Nw5+kTr8zQ'), /no user called ghost/);
+});
+
+test('readSystem reports the password rules', async () => {
+  const r = await sys.readSystem(userSwitch([['admin', 15]]));
+  assert.deepEqual(r.users.rules, { minLength: 8, complexity: true, minClasses: 3, maxRepeat: 3, notUserName: true, notMaker: true });
 });

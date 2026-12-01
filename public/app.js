@@ -14609,6 +14609,90 @@
     { label: '1: read-only', value: '1' }
   ];
 
+  // The switch's password rules as one sentence, for the Local users note.
+  function passwordRulesWords(r) {
+    if (!r || !r.minLength) return 'Passwords follow the switch’s own rules.';
+    let t = 'Passwords need at least ' + r.minLength + ' characters';
+    if (r.complexity && r.minClasses > 1) t += ' from ' + r.minClasses + ' of: lowercase, capitals, digits and symbols';
+    t += '.';
+    if (r.complexity && r.maxRepeat) t += ' No character more than ' + r.maxRepeat + ' times in a row.';
+    return t;
+  }
+
+  // A password box with a Show button; returns { row, input }.
+  function passwordBox(placeholder) {
+    const input = el('input'); input.type = 'password'; input.autocomplete = 'new-password';
+    if (placeholder) input.placeholder = placeholder;
+    const row = el('div', 'key-row');
+    const show = el('button', 'btn btn-small', 'Show'); show.type = 'button';
+    show.addEventListener('click', () => { const shown = input.type === 'text'; input.type = shown ? 'password' : 'text'; show.textContent = shown ? 'Show' : 'Hide'; });
+    row.appendChild(input); row.appendChild(show);
+    return { row, input };
+  }
+
+  // Over SNMPv1/v2c, and v3 without privacy, the password crosses the
+  // network as plain text (as the AAA shared key does, 09-aaa.js).
+  function cleartextWarning(s) {
+    const t = s.target || {};
+    const priv = String(t.version) === '3' && !!t.v3 && String(t.v3.level) === 'authPriv';
+    return priv ? null : el('div', 'sw-warn', 'This connection is not SNMPv3 with privacy, so the password crosses the network as plain text.');
+  }
+
+  // Both boxes filled and the same, else a toast saying which.
+  function passwordsMatch(a, b) {
+    if (!a.value) { toast('Enter a password.', 'error'); return false; }
+    if (a.value !== b.value) { toast('The two passwords are not the same.', 'error'); return false; }
+    return true;
+  }
+
+  // Add a local user: name, password twice, privilege.
+  function addUserRow(s) {
+    const wrap = el('div');
+    const warn = cleartextWarning(s);
+    if (warn) wrap.appendChild(warn);
+    const row = el('div', 'maint-row');
+    const name = textInput('', 'user name'); name.size = 14; name.autocomplete = 'off';
+    const pw = passwordBox('password');
+    const again = passwordBox('again');
+    const priv = selectInput(PRIVILEGES, '1');
+    const add = el('button', 'btn', 'Add user'); add.type = 'button';
+    add.addEventListener('click', (e) => {
+      if (!name.value.trim()) { toast('Enter a user name.', 'error'); return; }
+      if (!passwordsMatch(pw.input, again.input)) return;
+      panelWrite('system', e.currentTarget, s, '/api/system/user/add',
+        { name: name.value.trim(), password: pw.input.value, privilege: Number(priv.value) }, 'Add user',
+        () => { name.value = ''; pw.input.value = ''; again.input.value = ''; });
+    });
+    row.appendChild(field('User name', name));
+    row.appendChild(field('Password', pw.row));
+    row.appendChild(field('Password again', again.row));
+    row.appendChild(field('Privilege', priv));
+    row.appendChild(add);
+    wrap.appendChild(row);
+    return wrap;
+  }
+
+  // The popout tab that sets a new password for one user.
+  function userPasswordTab(s, name) {
+    return { label: 'Password', fill: (pane) => {
+      const warn = cleartextWarning(s);
+      if (warn) pane.appendChild(warn);
+      const sec = formSection('New password for ' + name);
+      const pw = passwordBox();
+      const again = passwordBox();
+      sec.body.appendChild(field('New password', pw.row));
+      sec.body.appendChild(field('Again', again.row));
+      const { actions, apply } = applyActions('Change password');
+      apply.addEventListener('click', (e) => {
+        if (!passwordsMatch(pw.input, again.input)) return;
+        panelWrite('system', e.currentTarget, s, '/api/system/user/password', { name, password: pw.input.value }, 'Change password', closePopoutOf(pane));
+      });
+      sec.body.appendChild(actions);
+      pane.appendChild(sec.sec);
+      pane.appendChild(el('div', 'card-sub', passwordRulesWords(((s._system.data || {}).users || {}).rules)));
+    } };
+  }
+
   function paintSystemPanel(s, body, p) {
     if (!s._ktReconcile) clear(body);
     if (!s.target) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Connect with SNMP to see the system settings.')); return; }
@@ -14682,7 +14766,7 @@
     } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No time server is set.'));
 
     // ---- Users ----
-    sub('Local users', 'To add a user or change a password, use the switch\u2019s web page. The switch does not accept them over SNMP.');
+    sub('Local users', passwordRulesWords(d.users && d.users.rules));
     if (users.length) {
       const admins = users.filter((u) => u.privilege === 15).length;
       mountInto(body, s, p, 'system:users', ['User', 'Privilege', 'Failed sign-ins', 'Status', ''], users.map((u) => {
@@ -14695,11 +14779,13 @@
                 { name: u.name, privilege: Number(v) }, 'Change the privilege'), 'Privilege of ' + u.name), sig: 'pv:' + u.privilege + ':' + admins },
             { v: u.failedLogins == null ? '—' : String(u.failedLogins), mono: true },
             { pill: u.locked ? 'crit' : 'good', v: u.locked ? 'Locked' : 'Can sign in' },
-            { cellNode: actGroup([last ? null : actBtnConfirm('Delete', (e) => panelWrite('system', e.currentTarget, s,
+            { cellNode: actGroup([actBtn('Password', () => openTabbedPopout(s, u.name + ' · password', [userPasswordTab(s, u.name)], []), null, 'Change this account’s password'),
+              last ? null : actBtnConfirm('Delete', (e) => panelWrite('system', e.currentTarget, s,
               '/api/system/user/delete', { name: u.name }, 'Delete user'), 'danger', 'Delete this account')]), sig: last ? 'last' : 'del' }]
         };
       }));
     } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch did not list any local users.'));
+    if (!s._ktReconcile) body.appendChild(addUserRow(s));
 
     // ---- Management access (setting rows with switches) ----
     sub('Management access', 'This app uses SNMP, so turning these off does not disconnect it.');

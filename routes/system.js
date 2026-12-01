@@ -10,7 +10,7 @@ const sys = require('../switch-system');
 const R = require('./lib/settings-route');
 
 // The refusals switch-system.js words as the operator's mistake (a 400).
-const USER_ERROR = /must|cannot|already|only admin|would leave|not a valid|not supported|Enter a/;
+const USER_ERROR = /must|cannot|already|only admin|would leave|not a valid|not supported|Enter a|no user called/;
 const writeRoute = (app, path, what, fn) => R.writeRoute(app, 'system', path, what, fn, USER_ERROR);
 
 module.exports = function register(app) {
@@ -25,6 +25,11 @@ module.exports = function register(app) {
   // { name, privilege }
   writeRoute(app, '/api/system/user/privilege', 'Local user privilege changed', (s, b) => sys.setUserPrivilege(s, b.name, b.privilege));
   writeRoute(app, '/api/system/user/delete', 'Local user deleted', (s, b) => sys.deleteUser(s, b.name));
+  // { name, password, privilege }. The password is never logged: the log
+  // line carries only what these return.
+  writeRoute(app, '/api/system/user/add', 'Local user added', (s, b) => sys.addUser(s, b.name, b.password, b.privilege));
+  // { name, password }
+  writeRoute(app, '/api/system/user/password', 'Local user password changed', (s, b) => sys.setUserPassword(s, b.name, b.password));
   // { service: 'ssh' | 'telnet' | 'https' | 'http', on }
   writeRoute(app, '/api/system/service', 'Management service turned on or off', (s, b) => sys.setService(s, b.service, !!b.on));
 };
