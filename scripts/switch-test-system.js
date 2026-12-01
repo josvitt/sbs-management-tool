@@ -8,7 +8,8 @@
  *
  *   1. Reads the clock, SNTP, users and management access.
  *   2. Sets the time zone to +01:30 "TST", checks, and puts it back.
- *   3. Turns SNTP off and on again (or on and off, if it was off).
+ *   3. Turns SNTP off and on again (or on and off, if it was off), then adds
+ *      time server 192.0.2.11 (TEST-NET, never answers) and removes it.
  *   4. Sets the clock to this computer's time in the switch's time zone and
  *      checks it reads back within a minute.
  *   5. Checks that the only admin can be neither deleted nor demoted.
@@ -106,6 +107,23 @@ async function main() {
     const back = await post('/api/system/sntp', { on: was });
     const s2 = await status();
     check('turn SNTP ' + (was ? 'on' : 'off') + ' again', back.httpOk && s2.time.sntp.unicast === was, back.error || ('reads ' + s2.time.sntp.unicast));
+  }
+
+  // ---- 3b. a time server added and removed ----------------------------------
+  {
+    const addr = '192.0.2.11';   // TEST-NET: never answers
+    const list = (x) => (x.time.servers || []).map((v) => v.address);
+    if (list(st0).includes(addr)) say('SKIP adding a time server: ' + addr + ' is already one');
+    else {
+      const r = await post('/api/system/sntp/server/add', { address: addr });
+      const s = await status();
+      const row = (s.time.servers || []).find((v) => v.address === addr);
+      check('add time server ' + addr + (r.via ? ' (via ' + r.via + ')' : ''), r.httpOk && !!row && row.polled === true, r.error || 'it does not read back');
+      const back = await post('/api/system/sntp/server/delete', { address: addr });
+      const s2 = await status();
+      check('remove time server ' + addr, back.httpOk && !list(s2).includes(addr), back.error || 'it still reads back');
+      check('the time servers are as they were', JSON.stringify(list(s2)) === JSON.stringify(list(st0)), list(s2).join(', '));
+    }
   }
 
   // ---- 4. clock ---------------------------------------------------------------

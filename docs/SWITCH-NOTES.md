@@ -121,15 +121,22 @@ Read from a C1300 (25 Nov 2026, firmware 4.1.9.92):
   `rlClockStatus` reads manuallySet), SNTP on and off
   (`rlSntpUnicastAdminState`), Telnet on and off, and a user's privilege
   (column 3) and deletion (column 4 destroy).
-- **No form of adding an SNTP server was taken.** In
-  `rlSntpConfigServerInetTable` a new row is refused with InconsistentValue
-  as createAndGo with or without `polled`, and as createAndWait; so is a
-  createAndGo in the older IPv4 table (101.92.2.2.12). It is not a limit:
-  with one of the five servers removed, adding is still refused, and so is
-  adding the removed server back. Destroying a row works. Not yet tried:
-  createAndGo with `polled` and `rlSntpServerInetKeyIdentifier` (0) together.
-  The app keeps the server list read-only, since a removal could not be
-  undone.
+- **Adding an SNTP server takes one form: `polled`, the key and createAndGo
+  in one PDU** (probe of 1 Dec 2026, 4.1.9.92, `scripts/probe-sntp-snmpv3.js`,
+  every row read back and removed). In `rlSntpConfigServerInetTable` the row
+  is taken with column 3 polled (1, or 2 for not polled), column 9
+  `rlSntpServerInetKeyIdentifier` as Unsigned32 0 and column 10 createAndGo,
+  whatever their order in the PDU, for an IPv4 address (type 1, length 4)
+  and a host name (type 16). It then reads active and shows in
+  `rlSntpAllServerInetTable` (index source static 1, ifIndex 1, preference 0,
+  then the address). Refused: createAndGo alone and createAndWait then
+  active (InconsistentValue), the columns with createAndWait
+  (ResourceUnavailable), the key as an Integer (WrongType) and an IPv4 index
+  without its length byte (NoCreation). So the earlier "no form was taken"
+  was the missing key column. A createAndGo in the older IPv4 table (12)
+  is also taken and shows in table 17 as well. Destroy removes a row.
+  `addSntpServer` sends the one form and reads the row back; IPv6 servers
+  (type 2) are not offered until a switch-made one is seen.
 - **Users are added and passwords changed over SNMP, but the switch answers
   CommitFailed when it has done it** (probe of 1 Dec 2026, 4.1.9.92, a strong
   random password, a sign-in over SSH as the check). A createAndGo of
