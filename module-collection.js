@@ -18,7 +18,7 @@ const snmpConfig = require('./snmp-config');
 const { listFlash } = require('./routes/flash');
 const { listCaptures } = require('./routes/opc');
 const { readMaint } = require('./switch-maint');
-const { readSystem } = require('./switch-system');
+const { readSystem, clockScalars } = require('./switch-system');
 const { readPorts } = require('./switch-ports');
 const { readStp } = require('./switch-stp');
 const { readSecurity } = require('./switch-security');
@@ -59,4 +59,14 @@ async function collectModulesFor(target, keys) {
   return out;
 }
 
-module.exports = { collectModulesFor, MODULE_KEYS };
+/**
+ * Health scalars a module read also holds, to keep the two in step when only
+ * the module was re-read (collector.refreshModules): Clock and time servers
+ * reads the Overview's clock scalars too. { name: { value, display, oid } }.
+ */
+function scalarsFromModules(got) {
+  const sys = got && got.system;
+  return sys && sys.ok !== false && !sys.error ? clockScalars(sys) : {};
+}
+
+module.exports = { collectModulesFor, scalarsFromModules, MODULE_KEYS };

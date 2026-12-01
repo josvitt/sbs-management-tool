@@ -10,6 +10,7 @@ const mib = require('../mibdb');
 const syslog = require('../syslog');
 const syslogConfig = require('../syslog-config');
 const traps = require('../traps');
+const trapRefresh = require('../trap-refresh');
 const collector = require('../collector');
 const rotate = require('../rotate');
 const { buildSnmpSession, redactTarget } = require('../snmp-core');
@@ -25,6 +26,12 @@ module.exports = function register(app) {
    */
   traps.start({
     port: Number(process.env.TRAP_PORT) || 162,
+    // The part of the switch the trap says changed (trap-refresh.js), carried
+    // on the message so the page asks for the same targeted re-read.
+    annotate: (message) => {
+      const r = trapRefresh.refreshFor(message);
+      if (r) message.refresh = r;
+    },
     // The MIB database turns an OID into a name, and where the object has
     // an enumeration, a value into the label a person would recognise:
     // "linkDown" and "down (2)" rather than two numbers.
@@ -93,6 +100,20 @@ module.exports = function register(app) {
         collector.flagConfigChange(message.source);
       }
     } catch (e) { /* persistence must never disturb trap handling */ }
+    // A trap that names a part of the switch (trap-refresh.js) re-reads that
+    // part now, with or without a browser open: the clock-source trap
+    // re-reads Clock and time servers, a link trap the interfaces, and so on,
+    // instead of waiting for the next full collection or the hourly settings
+    // read.
+    try {
+      const r = message.source && message.refresh;
+      if (r) {
+        log.info('traps', 'Trap re-reads part of the switch', {
+          source: message.source, trap: message.name, part: r.what
+        });
+        collector.refresh(message.source, r).catch(() => { /* logged by the collector */ });
+      }
+    } catch (e) { /* a refresh must never disturb trap handling */ }
   });
   syslog.subscribe((entry) => {
     try { persistStreamLine('syslog', entry.from, entry); } catch (e) { /* best effort */ }

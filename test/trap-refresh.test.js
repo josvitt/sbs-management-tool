@@ -1,0 +1,257 @@
+'use strict';
+// A clock trap (rlSystemClockOperationalSourceChanged, "%TIMEMANAGE-N-
+// CLOCKSRCUPDATE: Operational clock source changed from RTC to SNTP") re-reads
+// Clock and time servers at once: trap-refresh.js names the module, the
+// collector reads it once for everyone who asks and puts it on the snapshot,
+// and the browser shows that read.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+
+const trapRefresh = require('../trap-refresh');
+const collector = require('../collector');
+const { clockScalars } = require('../switch-system');
+const { scalarsFromModules } = require('../module-collection');
+
+const CLOCKSRC = '1.3.6.1.4.1.9.6.1.101.0.289';
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+test('the clock traps name Clock and time servers, by OID or by name; unlisted traps name nothing', () => {
+  const clock = { what: 'clock', tables: [], modules: ['system'], full: false };
+  assert.deepEqual(trapRefresh.refreshFor({ oid: CLOCKSRC, name: CLOCKSRC }), clock);
+  assert.deepEqual(trapRefresh.refreshFor({ oid: '9.9', name: 'rlSystemClockOperationalSourceChanged' }), clock);
+  // A time server added or removed, and the time zone.
+  assert.deepEqual(trapRefresh.refreshFor({ oid: '1.3.6.1.4.1.9.6.1.101.0.292', name: 'x' }).modules, ['system']);
+  assert.deepEqual(trapRefresh.refreshFor({ oid: '1.3.6.1.4.1.9.6.1.101.0.291', name: 'x' }).modules, ['system']);
+  // Copy traps fire on the app's own config pulls: deliberately nothing.
+  assert.equal(trapRefresh.refreshFor({ oid: '1.3.6.1.4.1.9.6.1.101.0.180', name: 'rlCopyFinished' }), null);
+  assert.equal(trapRefresh.refreshFor({ oid: '1.2.3', name: 'rlStormControlOccursTrap' }), null);
+  assert.equal(trapRefresh.refreshFor(null), null);
+});
+
+test('every trap the app shows the state of names the part it changes', () => {
+  const r = (name, oid) => trapRefresh.refreshFor({ name, oid: oid || '' });
+  assert.deepEqual(r('linkDown', '1.3.6.1.6.3.1.1.5.3').tables, ['interfaces']);
+  assert.deepEqual(r('linkUp').tables, ['interfaces']);
+  assert.equal(r('coldStart', '1.3.6.1.6.3.1.1.5.1').full, true);
+  assert.equal(r('rlEnvMonFanStateChange').full, true);
+  assert.equal(r('rlStackUnitRemoved').full, true);
+  assert.ok(r('topologyChange', '1.3.6.1.2.1.17.0.2').tables.includes('stpPorts'));
+  assert.ok(r('rldot1dStpPortStateNotForwarding').tables.includes('stpPorts'));
+  assert.deepEqual(r('pethPsePortOnOffNotification').tables, ['poe', 'poePorts']);
+  assert.deepEqual(r('rldot1xPortStatusAuthorizedTrap').tables, ['dot1xHosts', 'dot1xLocked']);
+  assert.ok(r('rlSshConnectionTerminated').tables.includes('sshSessions'));
+  assert.deepEqual(r('swIfTablePortLock').modules, ['ports']);
+  assert.ok(r('rlTrunkPortAddedTrap').tables.includes('lagMembers'));
+  assert.deepEqual(r('vlanDynVlanAdded').tables, ['vlans', 'vlansCurrent']);
+  assert.deepEqual(r('lldpRemTablesChange').tables, ['lldp']);
+  assert.deepEqual(r('rlCopySWFinished').modules, ['maint', 'flash']);
+  // A name with an instance suffix, or in another case, still matches.
+  assert.deepEqual(r('rlsystemclockupdate.0').modules, ['system']);
+});
+
+test('every rule names real traps, real health tables and real server-side panels', () => {
+  const health = require('../health');
+  const { MODULE_KEYS } = require('../module-collection');
+  const db = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'public', 'mib', 'oid-db.json'), 'utf8'));
+  // newRoot and topologyChange (BRIDGE-MIB) are named by traps.js itself.
+  const names = new Set(db.entries.map((e) => e[0]).concat(['newRoot', 'topologyChange']));
+  const tables = new Set(Object.keys(health.TABLE_WALKS).concat(['pvstInconsistencies', 'stpxInconsistencies']));
+  for (const rule of trapRefresh.RULES) {
+    for (const n of rule.names) assert.ok(names.has(n), rule.what + ': no trap called ' + n);
+    for (const t of rule.tables || []) assert.ok(tables.has(t), rule.what + ': no health table ' + t);
+    for (const m of rule.modules || []) assert.ok(MODULE_KEYS.includes(m), rule.what + ': no module ' + m);
+  }
+});
+
+test('the Overview clock scalars come from a Clock and time servers read', () => {
+  const sys = { time: { clock: 'synchronizedBySntp', sntp: { unicast: true, sinceSyncSec: 12 } } };
+  const sc = clockScalars(sys);
+  assert.equal(sc.rlClockStatus.value, 3);
+  assert.equal(sc.rlSntpUnicastAdminState.value, 1);
+  assert.equal(sc.rlSntpTimeSinceLastSync.value, 12);
+  assert.deepEqual(clockScalars({ time: { clock: null, sntp: {} } }), {});
+  assert.deepEqual(scalarsFromModules({ system: { ok: false, error: 'timeout' } }), {});
+  assert.equal(scalarsFromModules({ system: sys }).rlClockStatus.value, 3);
+});
+
+// The collector with a fake switch: one saved switch, reads counted.
+function startCollector(opts) {
+  const reads = [];
+  const o = opts || {};
+  const host = o.host || '192.0.2.80';
+  let n = 0;
+  collector.start({
+    probe: o.probe || (async () => ({ reachable: true, uptime: 100 })),
+    collect: async () => ({ collectedAt: String(++n), alerts: [], summary: {}, scalars: { rlClockStatus: { value: 4 } } }),
+    collectModules: async (target, keys) => {
+      reads.push(keys.slice().sort().join(','));
+      if (o.slowRead) await sleep(o.slowRead);
+      const out = {};
+      for (const k of keys) {
+        out[k] = k === 'system'
+          ? { time: { clock: 'synchronizedBySntp', sntp: { unicast: true, sinceSyncSec: 5 }, servers: [{ address: '192.0.2.1', status: 'up' }] }, read: reads.length }
+          : { ok: true, read: reads.length };
+      }
+      return out;
+    },
+    scalarsFromModules,
+    modules: { everyCycle: ['captures'], onSettings: ['system', 'flash'] },
+    loadSwitches: () => [{ target: { host, port: 161 } }],
+    settingsTables: [],
+    events: { record: () => {} },
+    history: { append: () => {} }
+  }, { schedule: false });
+  return reads;
+}
+
+test('a clock trap re-reads Clock and time servers once, onto the snapshot, for every asker', async (t) => {
+  process.env.TRAP_REFRESH_DELAY_MS = '';   // defaults: 1.5 s delay
+  const reads = startCollector();
+  t.after(() => collector.stop());
+  const entry = { target: { host: '192.0.2.80', port: 161 } };
+  const first = await collector._internals.pollOnce(entry, {});
+  assert.equal(first.data.system.read, 1);
+  reads.length = 0;
+
+  // The server's trap handler and an open browser ask about the same trap.
+  const fromTrap = collector.refreshModules('192.0.2.80', ['system']);
+  const fromBrowser = collector.refreshModules('192.0.2.80', ['system', 'not-a-module']);
+  const [a, b] = await Promise.all([fromTrap, fromBrowser]);
+  assert.deepEqual(reads, ['system'], 'one read of the switch');
+  assert.equal(a, b);
+  assert.equal(a.modules.system.time.servers[0].status, 'up');
+  assert.equal(a.scalars.rlClockStatus.value, 3);
+
+  // On the snapshot, and what the next full collection carries.
+  const snap = collector.snapshotByHost('192.0.2.80');
+  assert.equal(snap.data.system, a.modules.system);
+  assert.equal(snap.data.scalars.rlClockStatus.value, 3, 'the Overview clock follows');
+
+  // Asked again moments later: answered from that read.
+  const again = await collector.refreshModules('192.0.2.80', ['system']);
+  assert.equal(again, a);
+  assert.equal(reads.length, 1);
+});
+
+test('nothing is read for an unknown switch or an unknown module', async (t) => {
+  const reads = startCollector();
+  t.after(() => collector.stop());
+  assert.equal(await collector.refreshModules('192.0.2.99', ['system']), null);
+  assert.equal(await collector.refreshModules('192.0.2.80', ['nope']), null);
+  assert.equal(await collector.refreshModules('192.0.2.80', []), null);
+  assert.deepEqual(reads, []);
+});
+
+test('the trap read waits for a poll of that switch that is running', async (t) => {
+  const reads = startCollector({ slowRead: 300, host: '192.0.2.81' });
+  t.after(() => collector.stop());
+  const entry = { target: { host: '192.0.2.81', port: 161 } };
+  const key = '192.0.2.81:161';
+  const poll = collector._internals.pollOnce(entry, {});
+  collector._internals.inflight.set(key, poll);
+  const refreshed = collector.refreshModules('192.0.2.81', ['system']);
+  await poll;
+  collector._internals.inflight.delete(key);
+  const r = await refreshed;
+  assert.ok(r);
+  // The full collection's module read finished before the trap read began.
+  assert.deepEqual(reads, ['captures,flash,system', 'system']);
+});
+
+test('after the switch stops answering (SNMP turned off) and comes back, its settings are read afresh', async (t) => {
+  let up = true;
+  const reads = startCollector({ host: '192.0.2.82', probe: async () => (up ? { reachable: true, uptime: 100 } : { reachable: false, error: 'timeout' }) });
+  t.after(() => collector.stop());
+  const realNow = Date.now;
+  let skew = 0;
+  Date.now = () => realNow() + skew;
+  t.after(() => { Date.now = realNow; });
+  const entry = { target: { host: '192.0.2.82', port: 161 } };
+  const poll = collector._internals.pollOnce;
+  await poll(entry, {});
+  up = false; skew += 6 * 60 * 1000; await poll(entry, {});
+  up = true; skew += 6 * 60 * 1000; await poll(entry, {});
+  // First read, then (no full read while down) the read on its return
+  // includes the settings modules, though the hour is not up.
+  assert.deepEqual(reads, ['captures,flash,system', 'captures,flash,system']);
+});
+
+// ---- the browser side --------------------------------------------------
+
+const SRC = path.join(__dirname, '..', 'public', 'src');
+const read = (f) => fs.readFileSync(path.join(SRC, f), 'utf8');
+
+test('the browser shows the server\'s re-read and updates the Overview clock', async () => {
+  const calls = [];
+  const repaints = [];
+  const reply = {
+    at: 'now', host: '10.0.0.2',
+    modules: { system: { time: { clock: 'synchronizedBySntp', servers: [{ address: '192.0.2.1', status: 'up' }] } } },
+    scalars: { rlClockStatus: { value: 3 } }
+  };
+  const ctx = {
+    console, Date, Promise, setInterval: () => 1, clearInterval: () => {},
+    document: { body: { contains: () => true } },
+    apiPost: async (url, payload) => { calls.push([url, payload]); return { ok: true, body: reply }; },
+    reconcilePanelInPlace: (s, p) => { repaints.push(p.key); return true; },
+    repaintPanel: (s, key) => { repaints.push('full:' + key); }
+  };
+  vm.createContext(ctx);
+  const api = vm.runInContext(read('16-flash-capture.js') + '\n;({ modulesApply })', ctx);
+  const s = {
+    target: { host: '10.0.0.2' },
+    health: { scalars: { rlClockStatus: { value: 4 }, sysName: { value: 'sw' } } },
+    _system: { data: { time: { servers: [{ address: '192.0.2.1', status: 'unknown' }] } } },
+    panels: [{ kind: 'builtin', key: 'system', _body: {} }, { kind: 'builtin', key: 'checks', _body: {} }]
+  };
+  api.modulesApply(s, reply.modules, reply.scalars);
+  assert.equal(s._system.data.time.servers[0].status, 'up');
+  assert.ok(s._system.liveAt, 'a later snapshot of the same collection does not undo it');
+  assert.equal(s.health.scalars.rlClockStatus.value, 3);
+  assert.equal(s.health.scalars.sysName.value, 'sw', 'other scalars kept');
+  assert.ok(repaints.includes('system'));
+  assert.ok(repaints.includes('full:checks'));
+});
+
+test('a link trap re-reads the interfaces as a partial collection, and a request during that read joins it', async (t) => {
+  const collects = [];
+  collector.start({
+    probe: async () => ({ reachable: true, uptime: 100 }),
+    collect: async (target, opts) => {
+      collects.push(opts && opts.only ? opts.only.join(',') : 'full');
+      if (opts && opts.only) {
+        await sleep(200);
+        return { partial: true, keys: ['interfaces', 'scalars'], interfaces: [{ index: 1, up: true }], scalars: { x: { value: 1 } } };
+      }
+      return { collectedAt: '1', alerts: [], summary: {}, interfaces: [{ index: 1, up: false }], scalars: {} };
+    },
+    modules: { everyCycle: [], onSettings: [] },
+    loadSwitches: () => [{ target: { host: '192.0.2.83', port: 161 } }],
+    settingsTables: [],
+    events: { record: () => {} },
+    history: { append: () => {} }
+  }, { schedule: false });
+  t.after(() => collector.stop());
+  await collector._internals.pollOnce({ target: { host: '192.0.2.83', port: 161 } }, {});
+  const first = collector.refresh('192.0.2.83', { tables: ['interfaces'] });
+  await sleep(1600);   // the server's read has started
+  const second = collector.refresh('192.0.2.83', { tables: ['interfaces'] });
+  const [a, b] = await Promise.all([first, second]);
+  assert.equal(a, b, 'joined the running read');
+  assert.deepEqual(collects, ['full', 'interfaces']);
+  assert.deepEqual(a.keys, ['interfaces']);
+  assert.equal(collector.snapshotByHost('192.0.2.83').data.interfaces[0].up, true, 'on the snapshot');
+});
+
+test('a restart trap runs a full collection, settings included', async (t) => {
+  const reads = startCollector({ host: '192.0.2.84' });
+  t.after(() => collector.stop());
+  await collector._internals.pollOnce({ target: { host: '192.0.2.84', port: 161 } }, {});
+  const r = await collector.refresh('192.0.2.84', { full: true });
+  assert.equal(r.full, true);
+  assert.ok(r.data.collectedAt);
+  assert.deepEqual(reads, ['captures,flash,system', 'captures,flash,system']);
+});

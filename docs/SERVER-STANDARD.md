@@ -145,7 +145,9 @@ passes the last copy of the settings tables as `reuse` unless something may
 have changed them: a reboot, a saved/unsaved flag flip, a config trap
 (`flagConfigChange`), a successful SNMP write from the app
 (`flagSettingsChange`, wired from snmp-core's `onSwitchWrite`), a manual
-Refresh, or an age of `SETTINGS_MAX_AGE_MS` (default 1 hour). Each of those
+Refresh, the switch answering again after it stopped (SNMP turned off and on,
+or the link down: traps sent meanwhile were lost), or an age of
+`SETTINGS_MAX_AGE_MS` (default 1 hour). Each of those
 bumps a per-switch generation; a full read records the generation it started
 at, so a change during a collection is not lost.
 
@@ -155,6 +157,24 @@ already running, it waits for it: a full collection that lands is returned as
 is; after a probe-only tick it runs the full poll. The browser's "Refresh" nudges the
 server to poll now; it does not walk the switch directly — the single polling
 authority stays on the server.
+
+**Trap-driven targeted refresh = `refresh(host, parts)`.** `trap-refresh.js`
+is the one list of trap -> the part of the switch it changes: health tables
+(read as a partial collection), server-side modules (`module-collection.js`
+keys), or `full`. Every notification in the C1200/C1300 MIBs is either listed
+or named there as changing nothing the app shows. `traps.start({ annotate })`
+puts the answer on the message as `refresh`, so the live trap stream carries it
+to the page. The server's trap handler (routes/streams.js) calls
+`collector.refresh` at once, with or without a browser open, and the read lands
+on the snapshot (summary and alerts wait for the next full collection; that is
+why environment and stack traps are `full`). The page asks for the same part
+(`POST /api/collect/refresh`) and is given that read: requests while it waits
+or runs join it, a request covered by a read in the last `TRAP_REFRESH_FLOOR_MS`
+(10 s) is answered from it, so the switch is read once per change however many
+pages are open. The read waits for a write hold and a running poll and sits in
+`inflight` itself. A module read that also holds health scalars returns them
+too (`scalarsFromModules`: Clock and time servers carries the Overview's clock
+scalars).
 
 ### 3b. The client is a viewer (Stage 2 cutover)
 
@@ -173,7 +193,10 @@ The browser no longer walks the switch on a timer. The contract:
 - **The 30s probe** reads reachability from `GET /api/collector/status` and
   refreshes the metric graph from `GET /api/history`. It does not ping the
   switch, and the browser no longer POSTs history (the collector persists it).
-- **Writes, on-demand module loads, and trap-driven reactive refreshes stay
+- **Trap-driven refreshes go through the server** (`trapRefresh` ->
+  `POST /api/collect/refresh`, §3), joining the read the server makes for the
+  same trap.
+- **Writes and on-demand module loads stay
   live** (`snmpSet`, `refreshTables`, `loadHealth`) — they are user/event
   initiated and must reflect at once (MODULE-STANDARD §B6); they are small,
   bounded bursts, not a periodic loop. The one-shot credential check at connect

@@ -46,7 +46,7 @@ const collector = require('./collector');
 const guard = require('./request-guard');
 const { buildSnmpSession, onSwitchWrite } = require('./snmp-core');
 const { SETTINGS_TABLES } = require('./health');
-const { collectModulesFor } = require('./module-collection');
+const { collectModulesFor, scalarsFromModules } = require('./module-collection');
 const { probeSwitch, collectHealthFor } = require('./collection');
 
 // Catch anything that would otherwise silently kill the process.
@@ -101,7 +101,7 @@ syslog.start(Number(process.env.SYSLOG_PORT) || undefined).then((r) => {
 
 // A build marker so the running build can be confirmed (the last captures were
 // taken against a stale process/cache). Bumped when polling behaviour changes.
-const BUILD_MARKER = 'sbs-12 (reopen = display the server\'s last poll, no SNMP: restore/connect now read the cached snapshot instead of forcing a fresh poll. A fresh SNMP poll happens only on the server\'s own schedule, on a manual Refresh, or the one-off auto-poll when a switch has no snapshot yet. Plus sbs-11 C1300X counter fallback.)';
+const BUILD_MARKER = 'sbs-13 (traps re-read the part of the switch they concern, on the server: trap-refresh.js -> collector.refresh, joined by the page via /api/collect/refresh; settings re-read when a switch answers again)';
 
 // The collector runs collection THROUGH collectHealthFor (the one path) for
 // every saved switch, on a wall-clock cadence, whether or not a browser is
@@ -131,6 +131,9 @@ function startCollector() {
     // Refresh, or hourly).
     modules: { everyCycle: ['captures'], onSettings: ['snmpConfig', 'flash', 'maint', 'system', 'ports', 'stp', 'security', 'ipv6', 'qos'] },
     collectModules: (target, keys) => collectModulesFor(target, keys),
+    // A module re-read on its own (a trap, refreshModules) carries health
+    // scalars it also read, so the Overview follows it.
+    scalarsFromModules: (got) => scalarsFromModules(got),
     history, events, log, configHistory
   });
   // Any successful SNMP write from the app marks that switch's settings for a

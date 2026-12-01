@@ -288,6 +288,27 @@ async function setTimeZone(session, offset, code) {
   return { zoneOffset: off, zoneCode: code == null ? undefined : String(code).trim() };
 }
 
+/**
+ * The Overview's clock scalars (health.js CLOCK_SCALARS) as a full collection
+ * would hold them, from a readSystem result. readSystem reads the same three
+ * objects, so after it re-reads Clock and time servers (a clock trap) the
+ * Health page's Clock check can follow without another request. Only what was
+ * reported is returned.
+ */
+function clockScalars(system) {
+  const t = system && system.time;
+  if (!t) return {};
+  const out = {};
+  const code = Object.keys(CLOCK).find((k) => CLOCK[k] === t.clock);
+  if (code) out.rlClockStatus = { value: Number(code), display: t.clock, oid: SCALARS.clockStatus };
+  const sntp = t.sntp || {};
+  if (sntp.unicast != null) {
+    out.rlSntpUnicastAdminState = { value: sntp.unicast ? 1 : 2, display: sntp.unicast ? 'enabled' : 'disabled', oid: SCALARS.sntpUnicast };
+  }
+  if (sntp.sinceSyncSec != null) out.rlSntpTimeSinceLastSync = { value: sntp.sinceSyncSec, display: String(sntp.sinceSyncSec), oid: SCALARS.sntpSinceSync };
+  return out;
+}
+
 /** Turn SNTP (unicast) on or off. */
 async function setSntp(session, on) {
   await setVarbinds(session, [I(SCALARS.sntpUnicast, on ? 1 : 2)]);
@@ -370,5 +391,5 @@ async function setService(session, service, on) {
   return { service, on: !!on };
 }
 
-module.exports = { readSystem, setTimeZone, setSntp, setClock,
+module.exports = { readSystem, clockScalars, setTimeZone, setSntp, setClock,
   setUserPrivilege, deleteUser, setService, normaliseOffset, stringIndex, switchDateTime, takeInet, inetText, SCALARS, SNTP_SERVERS, USERS, MNG_RULES };
