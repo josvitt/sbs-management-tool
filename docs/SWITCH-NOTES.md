@@ -314,8 +314,15 @@ Read from a C1300 (25 Nov 2026, firmware 4.1.9.92):
   SNMPv2c. **Over SNMPv3 too** (a user whose group has DefaultSuper as
   read and write view): the group and the mappings are taken, every user
   row is refused the same way. So it is not the SNMP version, the access
-  or the group. The MIB supports creating a user; the switch refuses it in
-  every form tried; cause unknown. The app lists and deletes SNMPv3 users
+  or the group. Clone-from over SNMPv3 with DefaultSuper (round 5, `--clone`:
+  the RFC 3414 order createAndWait then cloneFrom then active, cloneFrom
+  with createAndGo, with the storage type, with Cisco's password columns
+  in the same or a later PDU) is refused on `usmUserStatus` itself
+  (InconsistentValue; WrongValue for createAndWait sent with cloneFrom), and
+  a cloneFrom pointing at the row status column is InconsistentName. The
+  MIB supports creating a user (every column read-create, and Cisco's
+  password columns exist for it); 4.1.9.92 refuses creating a
+  `usmUserTable` row in all 40 forms tried; cause unknown. The app lists and deletes SNMPv3 users
   and says to add them on the switch's web page.
 - **Over SNMPv3 with DefaultSuper, `rlUsmUserExtTable` returns every
   SNMPv3 user's passwords in clear text** (columns 1 and 2; over v2c they
