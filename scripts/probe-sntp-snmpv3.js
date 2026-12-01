@@ -234,18 +234,21 @@ async function signIn(name, level, authProto, authKey, privKey) {
   return 'did not sign in (' + last.slice(0, 90) + ')';
 }
 
+// The switch's own groups are named G_<name> (a user made on its web page is
+// mapped to "G_TestGroup"), so the probe group follows that form.
+const PROBE_GROUP = 'G_sbsprobe';
 let group = null; let madeGroup = false;
 async function pickGroup() {
   let view = 'Default';
   const views = (await walkNext(VIEWS + '.6', 200)).map((vb) => { const p = vb.oid.slice(VIEWS.length + 3).split('.').map(Number); return Buffer.from(p.slice(1, 1 + p[0])).toString('latin1'); });
   if (views.length && !views.includes(view)) view = views[0];
   log('Views:', [...new Set(views)].join(', ') || 'none', '- probe group reads', view);
-  const g = 'sbsprobeG'; let r = ''; let st = '';
+  const g = PROBE_GROUP; let r = ''; let st = '';
   for (const lvl of [1, 2, 3]) {
     const a = (c) => ACC + '.' + c + '.' + strIdx(g) + '.0.3.' + lvl;
     r = await set([I(a(4), 1), S(a(5), view), S(a(7), view), I(a(8), 3), I(a(9), ROW.createAndGo)]);
     [st] = await get([a(9)]);
-    log('Probe group sbsprobeG, level', lvl, 'read', view + ':', r + ', status reads', st);
+    log('Probe group ' + PROBE_GROUP + ', level', lvl, 'read', view + ':', r + ', status reads', st);
     if (!missing(st)) { group = g; madeGroup = true; }
   }
   if (madeGroup) return;
@@ -263,36 +266,33 @@ async function pickGroup() {
 // PDU, noAuth, SHA-256) were all refused with InconsistentValue on the first
 // varbind. Round 2 tries what those had in common: no group mapping yet, and
 // no clone-from user.
-let refUser = null;   // index of a switch-made user, for clone-from
+let refUser = null; let existingGroup = null;   // index of a switch-made user, for clone-from
+// Round 2: the same with a group mapping first (to "sbsprobeG") and
+// clone-from: InconsistentValue, WrongValue or InconsistentName.
+// A user made on the switch's web page (1 Dec 2026) is SHA-256 (10.1.1.5),
+// AES, nonVolatile, and mapped to a G_-prefixed group. Round 3 maps to a
+// G_ group first and uses SHA-256.
 function userForms() {
   const cols = (n, auth, priv) => [O(ucol(5, n), auth), O(ucol(8, n), priv)];
   const pw = (n, a = true, p = true) => [...(a ? [S(xcol(1, n), AUTH)] : []), ...(p ? [S(xcol(2, n), PRIV)] : [])];
-  const map = (n) => [S(s2gCol(3, n), group || 'sbsprobeG'), I(s2gCol(4, n), 3), I(s2gCol(5, n), ROW.createAndGo)];
-  const clone = (n) => O(ucol(4, n), USM + '.3.' + refUser);
+  const map = (n, g) => [S(s2gCol(3, n), g || group || PROBE_GROUP), I(s2gCol(4, n), 3), I(s2gCol(5, n), ROW.createAndGo)];
   const forms = [
-    ['sbsprobeA', 'group mapping first, then authPriv SHA/AES protocols + passwords + storage + createAndGo', 'authPriv', 'sha',
+    ['sbsprobeK', 'G_ group mapped first, then SHA-256/AES protocols + passwords + storage + createAndGo', 'authPriv', 'sha256',
+      (n) => [map(n), [...cols(n, P.sha256, X.aes), ...pw(n), I(ucol(12, n), 3), I(ucol(13, n), ROW.createAndGo)]]],
+    ['sbsprobeL', 'G_ group mapped first, then SHA/AES protocols + passwords + storage + createAndGo', 'authPriv', 'sha',
       (n) => [map(n), [...cols(n, P.sha, X.aes), ...pw(n), I(ucol(12, n), 3), I(ucol(13, n), ROW.createAndGo)]]],
-    ['sbsprobeB', 'group mapping and the authPriv user in one PDU', 'authPriv', 'sha',
-      (n) => [[...map(n), ...cols(n, P.sha, X.aes), ...pw(n), I(ucol(12, n), 3), I(ucol(13, n), ROW.createAndGo)]]],
-    ['sbsprobeC', 'group mapping first, then noAuthNoPriv user createAndGo + storage', 'noAuthNoPriv', 'none',
+    ['sbsprobeM', 'G_ group mapped first, then SHA-256/AES + storage + createAndGo, passwords in a second PDU', 'authPriv', 'sha256',
+      (n) => [map(n), [...cols(n, P.sha256, X.aes), I(ucol(12, n), 3), I(ucol(13, n), ROW.createAndGo)], pw(n)]],
+    ['sbsprobeN', 'G_ group mapping and the SHA-256/AES user in one PDU', 'authPriv', 'sha256',
+      (n) => [[...map(n), ...cols(n, P.sha256, X.aes), ...pw(n), I(ucol(12, n), 3), I(ucol(13, n), ROW.createAndGo)]]],
+    ['sbsprobeO', 'G_ group mapped first, then noAuthNoPriv + storage + createAndGo', 'noAuthNoPriv', 'none',
       (n) => [map(n), [...cols(n, P.none, X.none), I(ucol(12, n), 3), I(ucol(13, n), ROW.createAndGo)]]],
-    ['sbsprobeD', 'group mapping first, then createAndGo alone, then protocols + passwords', 'authPriv', 'sha',
-      (n) => [map(n), [I(ucol(13, n), ROW.createAndGo)], [...cols(n, P.sha, X.aes), ...pw(n)]]],
-    ['sbsprobeE', 'group mapping first, then passwords + createAndGo, no protocol columns', 'authPriv', 'sha',
-      (n) => [map(n), [...pw(n), I(ucol(12, n), 3), I(ucol(13, n), ROW.createAndGo)]]],
-    ['sbsprobeF', 'group mapping first, then authPriv user with the status in the middle of the PDU', 'authPriv', 'sha',
-      (n) => [map(n), [...pw(n), I(ucol(13, n), ROW.createAndGo), ...cols(n, P.sha, X.aes), I(ucol(12, n), 3)]]],
-    ['sbsprobeG1', 'group mapping first, then authNoPriv SHA user createAndGo', 'authNoPriv', 'sha',
-      (n) => [map(n), [...cols(n, P.sha, X.none), ...pw(n, true, false), I(ucol(12, n), 3), I(ucol(13, n), ROW.createAndGo)]]]
+    ['sbsprobeP', 'G_ group mapped first, then SHA-256/AES + passwords + createAndWait, then active', 'authPriv', 'sha256',
+      (n) => [map(n), [...cols(n, P.sha256, X.aes), ...pw(n), I(ucol(12, n), 3), I(ucol(13, n), ROW.createAndWait)], [I(ucol(13, n), ROW.active)]]]
   ];
-  if (refUser) {
-    forms.push(
-      ['sbsprobeH', 'group mapping first, then clone-from the existing user: createAndWait + cloneFrom, then protocols + passwords, then active', 'authPriv', 'sha',
-        (n) => [map(n), [clone(n), I(ucol(13, n), ROW.createAndWait)], [...cols(n, P.sha, X.aes), ...pw(n)], [I(ucol(13, n), ROW.active)]]],
-      ['sbsprobeI', 'group mapping first, then clone-from + protocols + passwords + createAndGo in one PDU', 'authPriv', 'sha',
-        (n) => [map(n), [clone(n), ...cols(n, P.sha, X.aes), ...pw(n), I(ucol(12, n), 3), I(ucol(13, n), ROW.createAndGo)]]],
-      ['sbsprobeJ', 'no mapping, clone-from + createAndGo, then protocols + passwords', 'authPriv', 'sha',
-        (n) => [[clone(n), I(ucol(13, n), ROW.createAndGo)], [...cols(n, P.sha, X.aes), ...pw(n)]]]);
+  if (existingGroup) {
+    forms.push(['sbsprobeQ', 'mapped first to the switch-made group ' + existingGroup + ', then SHA-256/AES + passwords + storage + createAndGo', 'authPriv', 'sha256',
+      (n) => [map(n, existingGroup), [...cols(n, P.sha256, X.aes), ...pw(n), I(ucol(12, n), 3), I(ucol(13, n), ROW.createAndGo)]]]);
   }
   return forms;
 }
@@ -327,6 +327,12 @@ async function probeUsers() {
     log('   its group mapping: group', grp, 'status', gst, 'storage', gsto);
     break;
   }
+  for (const vb of await walkNext(ACC + '.9', 200)) {
+    const p2 = vb.oid.slice(ACC.length + 3).split('.').map(Number);
+    const gname = Buffer.from(p2.slice(1, 1 + p2[0])).toString('latin1');
+    if (p2[p2.length - 2] === 3 && /^G_/.test(gname) && gname !== PROBE_GROUP) { existingGroup = gname; break; }
+  }
+  log('A switch-made v3 group:', existingGroup || 'none');
   await pickGroup();
   let wrongChecked = false;
   for (const [n, name, level, authProto, build] of userForms()) {
@@ -350,7 +356,7 @@ async function probeUsers() {
   }
   if (madeGroup) {
     for (const lvl of [1, 2, 3]) {
-      const a = (c) => ACC + '.' + c + '.' + strIdx('sbsprobeG') + '.0.3.' + lvl;
+      const a = (c) => ACC + '.' + c + '.' + strIdx(PROBE_GROUP) + '.0.3.' + lvl;
       if (missing((await get([a(9)]))[0])) continue;
       const r = await set([I(a(9), ROW.destroy)]);
       const [st] = await get([a(9)]);
