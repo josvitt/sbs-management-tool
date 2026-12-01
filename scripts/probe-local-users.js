@@ -8,7 +8,8 @@
  *   node probe-local-users.js <switch address> [app folder]
  *
  * Credentials: from the app's saved state (vault) in [app folder], else
- * C:\sbs-management-tool, else this folder; or SBS_COMM for SNMP v2c.
+ * C:\sbs-management-tool, else this folder; or SBS_COMM for SNMP v2c and
+ * SBS_SSH_USER / SBS_SSH_PASS for an admin SSH login.
  * The SSH login is used only to test whether a created user can sign in, and
  * to make one reference user the normal way so its stored hash can be read.
  *
@@ -23,10 +24,11 @@ const crypto = require('crypto');
 const host = process.argv[2];
 if (!host) { console.error('Usage: node probe-local-users.js <switch address> [app folder]'); process.exit(2); }
 const candidates = [process.argv[3], 'C:\\sbs-management-tool', __dirname].filter(Boolean);
-const appDir = candidates.find((d) => fs.existsSync(path.join(d, 'state.enc'))) || __dirname;
-const req = (m) => require(path.join(appDir, m));
-const snmp = require(path.join(__dirname, 'node_modules', 'net-snmp'));
-const { Client } = require(path.join(__dirname, 'node_modules', 'ssh2'));
+const root = fs.existsSync(path.join(__dirname, 'snmp-core.js')) ? __dirname : path.resolve(__dirname, '..');
+const appDir = candidates.find((d) => fs.existsSync(path.join(d, 'state.enc'))) || root;
+const req = (m) => require(path.join(fs.existsSync(path.join(appDir, m)) ? appDir : root, m));
+const snmp = require(path.join(root, 'node_modules', 'net-snmp'));
+const { Client } = require(path.join(root, 'node_modules', 'ssh2'));
 
 const V = '1.3.6.1.4.1.9.6.1.101';
 const AAA = V + '.79';
@@ -167,7 +169,9 @@ function guessHash(pass, saltVal, hashVal) {
 // ---- main -------------------------------------------------------------------
 async function main() {
   let state = null, sw = null;
-  try { state = req('vault.js').load(); } catch (e) { log('Could not read saved state in ' + appDir + ': ' + e.message); }
+  if (fs.existsSync(path.join(appDir, 'state.enc'))) {
+    try { state = req('vault.js').load(); } catch (e) { log('Could not read saved state in ' + appDir + ': ' + e.message); }
+  }
   const list = (state && state.switches) || [];
   sw = list.find((s) => s.target && String(s.target.host).trim() === host) || null;
   let target = sw ? sw.target : null;
@@ -175,7 +179,8 @@ async function main() {
   if (!target) { log('No saved switch for ' + host + ' in ' + appDir + ' and no SBS_COMM. Stopping.'); process.exit(3); }
   target = Object.assign({}, target, { timeout: 10000, retries: 0 });
   session = req('snmp-core.js').buildSnmpSession(target);
-  const ssh = sw && sw.ssh && sw.ssh.password ? sw.ssh : null;
+  const ssh = sw && sw.ssh && sw.ssh.password ? sw.ssh
+    : (process.env.SBS_SSH_USER && process.env.SBS_SSH_PASS ? { username: process.env.SBS_SSH_USER, password: process.env.SBS_SSH_PASS } : null);
   log('App folder: ' + appDir + '. SNMP version ' + (target.version || '2c') + (target.version === '3' ? ' (' + JSON.stringify(req('snmp-core.js').v3SecurityOf(target.v3)) + ')' : '') + '. SSH admin saved: ' + (ssh ? 'yes' : 'no'));
 
   P = strongPassword(); P2 = strongPassword();
