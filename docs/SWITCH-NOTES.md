@@ -288,6 +288,24 @@ Read from a C1300 (25 Nov 2026, firmware 4.1.9.92):
   `/api/snmp/v3-options` serves the list the server can actually use.
 - **The security level comes from the auth and privacy choices**
   (`v3SecurityOf`). Privacy without authentication is refused.
+- **Creating an SNMPv3 user over SNMP: no form taken yet** (two probe
+  rounds of 1 Dec 2026, 4.1.9.92, `scripts/probe-sntp-snmpv3.js`, every
+  attempt read back and the switch left as it was). In `usmUserTable`,
+  indexed by the local engine ID and the name, with the passwords in
+  Cisco's `rlUsmUserExtTable` (101.98.1.8.1, .1 auth, .2 privacy, which
+  reads "" for the switch-made user): createAndGo and createAndWait, with
+  and without the storage type, passwords in the same or a later PDU,
+  noAuthNoPriv, authNoPriv, SHA and SHA-256, with the user mapped to a group
+  first or in the same PDU, all answer InconsistentValue (on the first
+  varbind, or on a password column when no protocol column is sent).
+  Clone-from the switch-made user answers WrongValue (createAndWait) or
+  InconsistentName (createAndGo). Making a group (`vacmAccessTable`, three
+  levels) and mapping a name to it (`vacmSecurityToGroupTable`) are taken.
+  The switch-made user (SHA-256, AES-128, nonVolatile) has **no row in
+  `vacmSecurityToGroupTable`**, so the switch keeps a user's group somewhere
+  else. The MIB supports this; the switch refuses it; cause unknown. Next
+  step: record which objects change when a user is made on the switch's
+  web page. Deleting a user (destroy) is offered and works.
 
 ## CLI and console (`routes/terminal.js`, `serial.js`, `public/tech-parse.js`)
 
