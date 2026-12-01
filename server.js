@@ -47,7 +47,7 @@ const guard = require('./request-guard');
 const { buildSnmpSession, onSwitchWrite } = require('./snmp-core');
 const { SETTINGS_TABLES } = require('./health');
 const { collectModulesFor, scalarsFromModules } = require('./module-collection');
-const { probeSwitch, collectHealthFor } = require('./collection');
+const { probeSwitch, collectHealthFor, readPortRows } = require('./collection');
 
 // Catch anything that would otherwise silently kill the process.
 process.on('uncaughtException', (err) => {
@@ -110,6 +110,8 @@ function startCollector() {
   collector.start({
     probe: (target) => probeSwitch(target),
     collect: (target, opts) => collectHealthFor(target, opts),
+    // One port's interface row, after a link trap that names the port.
+    readPorts: (target, ifIndexes) => readPortRows(target, ifIndexes),
     loadSwitches: () => {
       const st = vault.load();
       return (st && !st.unreadable && Array.isArray(st.switches)) ? st.switches : [];

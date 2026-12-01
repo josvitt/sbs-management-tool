@@ -15,6 +15,8 @@
  * A rule names any of:
  *   tables  - health tables (health.js TABLE_WALKS keys), read as a partial
  *             collection;
+ *   perPort - when the trap names its port, read just that port's row
+ *             (`ports`, collection.js readPortRows) instead of `tables`;
  *   modules - server-side panels (module-collection.js keys);
  *   full    - a full collection now, settings included (a restart, a stack
  *             change: everything on screen may be different).
@@ -76,6 +78,9 @@ const RULES = [
     names: ['linkUp', 'linkDown', 'mainLinkUp', 'rlPortSuspended', 'loopbackDetectionPortSuspended',
       'sfpPortPresent', 'sfpPortNotPresent', 'sfpPortLoss', 'sfpPortNotLoss', 'sfpPortNonCompliant'],
     oids: ['1.3.6.1.6.3.1.1.5.3', '1.3.6.1.6.3.1.1.5.4'],
+    // When the trap names its port (linkUp and linkDown bind ifIndex,
+    // ifAdminStatus and ifOperStatus), only that port's row is read.
+    perPort: true,
     tables: ['interfaces']
   },
   {
@@ -176,21 +181,42 @@ for (const rule of RULES) {
   for (const o of rule.oids || []) BY_OID.set(o, rule);
 }
 
+// The port a trap is about: the ifIndex it binds (IF-MIB ifIndex, or the
+// instance of ifAdminStatus / ifOperStatus / ifDescr). null when it names none.
+const IF_ENTRY = '1.3.6.1.2.1.2.2.1.';
+function trapIfIndex(message) {
+  for (const vb of (message && message.varbinds) || []) {
+    const oid = String(vb.oid || '');
+    if (!oid.startsWith(IF_ENTRY)) continue;
+    const [col, ix] = oid.slice(IF_ENTRY.length).split('.');
+    if (col === '1') {
+      const v = parseInt(vb.value, 10);
+      if (Number.isInteger(v) && v > 0) return v;
+    }
+    if (['1', '2', '7', '8'].includes(col) && /^\d+$/.test(ix || '')) return Number(ix);
+  }
+  return null;
+}
+
 /**
  * What a trap makes stale, or null when it concerns nothing the app shows.
- * Resolves { what, tables, modules, full } (empty lists where none).
+ * Resolves { what, tables, modules, ports, full } (empty lists where none);
+ * `ports` (ifIndexes) stands in for the interfaces table when the trap names
+ * its port.
  */
 function refreshFor(message) {
   if (!message) return null;
   const name = String(message.name || '').replace(/\.\d+$/, '').toLowerCase();
   const rule = BY_OID.get(String(message.oid || '')) || BY_NAME.get(name);
   if (!rule) return null;
+  const port = rule.perPort ? trapIfIndex(message) : null;
   return {
     what: rule.what,
-    tables: (rule.tables || []).slice(),
+    tables: port != null ? [] : (rule.tables || []).slice(),
     modules: (rule.modules || []).slice(),
+    ports: port != null ? [port] : [],
     full: !!rule.full
   };
 }
 
-module.exports = { refreshFor, RULES };
+module.exports = { refreshFor, trapIfIndex, RULES };

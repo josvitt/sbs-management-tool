@@ -158,8 +158,50 @@ async function collectHealthFor(target, opts) {
   }
 }
 
+// The interface columns a link change moves, read for single ports
+// (collector.refresh `ports`, after a link trap that names its port): admin
+// and oper status, and the operating speed. A few GETs instead of a walk of
+// every port.
+const PORT_COLS = {
+  rlifPresentAdminStatus: '1.3.6.1.4.1.9.6.1.101.54.43.1.7',
+  rlifPresentOperStatus: '1.3.6.1.4.1.9.6.1.101.54.43.1.8',
+  rlifPresentHighSpeed: '1.3.6.1.4.1.9.6.1.101.54.43.1.37'
+};
+
+/**
+ * Those columns for each ifIndex, in one GET over one session.
+ * Resolves { [ifIndex]: { column: { value, display? } } }; a port the switch
+ * does not know is left out.
+ */
+async function readPortRows(target, ifIndexes) {
+  const ports = Array.from(new Set((ifIndexes || []).map(Number).filter((n) => Number.isInteger(n) && n > 0)));
+  if (!ports.length) return {};
+  const byCol = new Map(Object.entries(PORT_COLS).map(([name, oid]) => [oid, name]));
+  const oids = [];
+  for (const ix of ports) for (const oid of Object.values(PORT_COLS)) oids.push(oid + '.' + ix);
+  const session = buildSnmpSession(target);
+  session.on('error', () => { /* a reply that fails to parse; the read reports it */ });
+  try {
+    const out = {};
+    for (const r of await snmpGetPromise(session, oids)) {
+      if (!r || r.error) continue;
+      const oid = String(r.oid);
+      const col = oid.slice(0, oid.lastIndexOf('.'));
+      const ix = oid.slice(oid.lastIndexOf('.') + 1);
+      const name = byCol.get(col);
+      if (!name) continue;
+      (out[ix] = out[ix] || {})[name] = (r.display !== undefined && r.display !== null && r.display !== String(r.value))
+        ? { value: r.value, display: r.display } : { value: r.value };
+    }
+    return out;
+  } finally {
+    try { session.close(); } catch (e) { /* already closed */ }
+  }
+}
 
 module.exports = {
+  PORT_COLS,
+  readPortRows,
   PROBE_OIDS,
   probeSwitch,
   snmpGetPromise,

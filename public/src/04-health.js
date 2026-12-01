@@ -940,15 +940,15 @@
   function onTrap(s, m) {
     const r = m && m.refresh;
     if (!r || !s.target) return;
-    const tables = r.tables || [], modules = r.modules || [];
+    const tables = r.tables || [], modules = r.modules || [], ports = r.ports || [];
     // When the app just made an interface change itself, the resulting port
     // bounce (and its link / 802.1X / spanning-tree traps) is expected and the
     // editor does its own targeted re-read. Don't add a reactive one on top.
-    if (!r.full && tables.length && s._ifWriteUntil && Date.now() < s._ifWriteUntil) return;
+    if (!r.full && (tables.length || ports.length) && s._ifWriteUntil && Date.now() < s._ifWriteUntil) return;
     if (r.full) {
       appLog('info', 'Trap reports a change to the whole switch; re-reading everything', { host: s.host, trap: m.name });
     }
-    scheduleTrapRefresh(s, { full: !!r.full, tables, modules });
+    scheduleTrapRefresh(s, { full: !!r.full, tables, modules, ports });
   }
 
   // A flapping link must not turn into a collection per flap. The server
@@ -958,20 +958,22 @@
   const TRAP_REFRESH_DELAY_MS = 2500;
 
   function scheduleTrapRefresh(s, part) {
-    const p = s.trapPending = s.trapPending || { full: false, tables: new Set(), modules: new Set() };
+    const p = s.trapPending = s.trapPending || { full: false, tables: new Set(), modules: new Set(), ports: new Set() };
     if (part.full) p.full = true;
     for (const t of part.tables || []) p.tables.add(t);
     for (const k of part.modules || []) p.modules.add(k);
+    for (const k of part.ports || []) p.ports.add(k);
     if (s.trapRefreshTimer) return;
     const since = Date.now() - (s.lastTrapRefresh || 0);
     const wait = Math.max(TRAP_REFRESH_DELAY_MS, TRAP_REFRESH_FLOOR_MS - since);
     s.trapRefreshTimer = setTimeout(() => {
       s.trapRefreshTimer = null;
       s.lastTrapRefresh = Date.now();
-      const full = p.full, tables = Array.from(p.tables), modules = Array.from(p.modules);
+      const full = p.full, tables = Array.from(p.tables), modules = Array.from(p.modules), ports = Array.from(p.ports);
       s.trapPending = null;
-      appLog('info', 'Refreshed after a trap', { host: s.host, scope: full ? 'everything' : tables.concat(modules).join(', ') });
-      trapRefresh(s, full ? { full: true } : { tables, modules });
+      appLog('info', 'Refreshed after a trap', { host: s.host,
+        scope: full ? 'everything' : tables.concat(modules, ports.map((x) => 'port ' + x)).join(', ') });
+      trapRefresh(s, full ? { full: true } : { tables, modules, ports });
     }, wait);
   }
 
@@ -984,10 +986,17 @@
         if (!b || b.error) return;
         if (b.full) { if (b.data) applyFullHealth(s, b.data); return; }
         const keys = (b.keys || []).slice();
-        if (keys.length && s.health) {
-          for (const k of keys) s.health[k] = b.tables[k];
-          applyPartialHealth(s, keys);
+        if (s.health) for (const k of keys) s.health[k] = b.tables[k];
+        // Single ports (a link trap that named its port): patch those rows.
+        let portsChanged = false;
+        if (s.health && Array.isArray(s.health.interfaces) && keys.indexOf('interfaces') < 0) {
+          for (const [ix, cols] of Object.entries(b.ports || {})) {
+            const row = s.health.interfaces.find((x) => String(x.index) === String(ix));
+            if (row) { Object.assign(row, cols); portsChanged = true; }
+          }
         }
+        if (portsChanged) keys.push('interfaces');
+        if (keys.length && s.health) applyPartialHealth(s, keys);
         if (b.modules && Object.keys(b.modules).length) modulesApply(s, b.modules, b.scalars);
       })
       .catch(() => {});

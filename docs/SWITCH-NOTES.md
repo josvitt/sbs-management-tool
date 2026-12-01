@@ -221,7 +221,9 @@ Read from a C1300 (25 Nov 2026, firmware 4.1.9.92):
 - **Each trap re-reads only what it changed** (`trap-refresh.js`). For
   example `rlSystemClockOperationalSourceChanged` (%TIMEMANAGE-N-CLOCKSRCUPDATE,
   "Operational clock source changed from RTC to SNTP") re-reads Clock and time
-  servers, so the time servers' status follows within seconds. A restart, a
+  servers, so the time servers' status follows within seconds. A link trap
+  that names its port (linkUp and linkDown carry its ifIndex) reads only that
+  port's status and speed; a burst for more than 8 ports reads the table. A restart, a
   stack change and fan, power or temperature traps re-read everything.
 - **Copy traps are deliberately ignored** (`rlCopyFinished`/`rlCopyFailed`):
   they fire on the app's own config pulls too.

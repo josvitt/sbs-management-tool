@@ -19,7 +19,7 @@ const CLOCKSRC = '1.3.6.1.4.1.9.6.1.101.0.289';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 test('the clock traps name Clock and time servers, by OID or by name; unlisted traps name nothing', () => {
-  const clock = { what: 'clock', tables: [], modules: ['system'], full: false };
+  const clock = { what: 'clock', tables: [], modules: ['system'], ports: [], full: false };
   assert.deepEqual(trapRefresh.refreshFor({ oid: CLOCKSRC, name: CLOCKSRC }), clock);
   assert.deepEqual(trapRefresh.refreshFor({ oid: '9.9', name: 'rlSystemClockOperationalSourceChanged' }), clock);
   // A time server added or removed, and the time zone.
@@ -254,4 +254,81 @@ test('a restart trap runs a full collection, settings included', async (t) => {
   assert.equal(r.full, true);
   assert.ok(r.data.collectedAt);
   assert.deepEqual(reads, ['captures,flash,system', 'captures,flash,system']);
+});
+
+test('a link trap that names its port re-reads only that port; one that does not, the table', () => {
+  const vb = (oid, value) => ({ oid, name: oid, value });
+  const down = trapRefresh.refreshFor({ name: 'linkDown', oid: '1.3.6.1.6.3.1.1.5.3',
+    varbinds: [vb('1.3.6.1.2.1.2.2.1.1.5', '5'), vb('1.3.6.1.2.1.2.2.1.7.5', 'up (1)'), vb('1.3.6.1.2.1.2.2.1.8.5', 'down (2)')] });
+  assert.deepEqual(down.ports, [5]);
+  assert.deepEqual(down.tables, []);
+  // Only the instance of ifOperStatus, no ifIndex varbind.
+  assert.deepEqual(trapRefresh.refreshFor({ name: 'linkUp', varbinds: [vb('1.3.6.1.2.1.2.2.1.8.49', '1')] }).ports, [49]);
+  const bare = trapRefresh.refreshFor({ name: 'linkUp', varbinds: [] });
+  assert.deepEqual(bare.ports, []);
+  assert.deepEqual(bare.tables, ['interfaces']);
+  // Only link rules read single ports.
+  assert.deepEqual(trapRefresh.refreshFor({ name: 'topologyChange', varbinds: [vb('1.3.6.1.2.1.2.2.1.1.5', '5')] }).ports, []);
+});
+
+function portCollector(host, readPortsLog, collects) {
+  collector.start({
+    probe: async () => ({ reachable: true, uptime: 100 }),
+    collect: async (target, opts) => {
+      collects.push(opts && opts.only ? opts.only.join(',') : 'full');
+      if (opts && opts.only) return { partial: true, keys: ['interfaces'], interfaces: [{ index: 5 }, { index: 6 }] };
+      return { collectedAt: '1', alerts: [], summary: {}, scalars: {},
+        interfaces: [{ index: 5, rlifPresentOperStatus: { value: 1 } }, { index: 6, rlifPresentOperStatus: { value: 1 } }] };
+    },
+    readPorts: async (target, ixs) => {
+      readPortsLog.push(ixs.slice().sort((a, b) => a - b).join(','));
+      const out = {};
+      for (const ix of ixs) out[ix] = { rlifPresentOperStatus: { value: 2, display: 'down' } };
+      return out;
+    },
+    modules: { everyCycle: [], onSettings: [] },
+    loadSwitches: () => [{ target: { host, port: 161 } }],
+    settingsTables: [],
+    events: { record: () => {} },
+    history: { append: () => {} }
+  }, { schedule: false });
+}
+
+test('the collector reads just the named port and patches its row on the snapshot', async (t) => {
+  const reads = [], collects = [];
+  portCollector('192.0.2.85', reads, collects);
+  t.after(() => collector.stop());
+  await collector._internals.pollOnce({ target: { host: '192.0.2.85', port: 161 } }, {});
+  const r = await collector.refresh('192.0.2.85', { ports: [5] });
+  assert.deepEqual(reads, ['5']);
+  assert.deepEqual(collects, ['full'], 'no table walk');
+  assert.equal(r.ports['5'].rlifPresentOperStatus.value, 2);
+  const rows = collector.snapshotByHost('192.0.2.85').data.interfaces;
+  assert.equal(rows[0].rlifPresentOperStatus.value, 2);
+  assert.equal(rows[1].rlifPresentOperStatus.value, 1, 'other ports untouched');
+});
+
+test('a burst of link traps for many ports reads the table once instead', async (t) => {
+  const reads = [], collects = [];
+  portCollector('192.0.2.86', reads, collects);
+  t.after(() => collector.stop());
+  await collector._internals.pollOnce({ target: { host: '192.0.2.86', port: 161 } }, {});
+  const asks = [];
+  for (let ix = 1; ix <= 12; ix++) asks.push(collector.refresh('192.0.2.86', { ports: [ix] }));
+  await Promise.all(asks);
+  assert.deepEqual(reads, []);
+  assert.deepEqual(collects, ['full', 'interfaces']);
+});
+
+test('one port\'s row reads from a recorded switch, and an unknown port is left out', async (t) => {
+  const { setSessionFactory } = require('../snmp-core');
+  const { fakeSession } = require('../scripts/lib/snmp-recording');
+  const { readPortRows } = require('../collection');
+  const rec = require('./fixtures/live/switch-253-agent.json');
+  setSessionFactory(() => fakeSession(rec.varbinds));
+  t.after(() => setSessionFactory(null));
+  const rows = await readPortRows({ host: '192.0.2.87', version: '2c', community: 'public' }, [1, 99999]);
+  assert.deepEqual(Object.keys(rows), ['1']);
+  assert.equal(rows['1'].rlifPresentOperStatus.value, 1);
+  assert.ok(rows['1'].rlifPresentHighSpeed);
 });
