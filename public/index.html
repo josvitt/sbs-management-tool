@@ -9,17 +9,18 @@
 </head>
 <body>
 
-<div id="tab-bar">
-  <div class="brand" aria-label="SBS Management Tool"><span class="brand-mark" aria-hidden="true"></span><span class="brand-name">SBS</span></div>
+<header id="tab-bar" class="fleet" aria-label="Switches">
   <div id="tab-strip">
     <button class="new-btn" id="new-switch" type="button" title="Add a switch">+ Add switch</button>
   </div>
   <div id="tab-bar-actions">
+    <button class="find-btn" id="find-open" type="button" aria-label="Find a setting or port"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M11 11l4 4" stroke="currentColor" stroke-width="1.6"/></svg><span class="lbl">Find a setting or port</span><kbd>Ctrl K</kbd></button>
     <button class="icon-btn" id="mib-toggle" type="button">MIB Explorer</button>
     <button class="icon-btn" id="update-toggle" type="button">Updates <span class="badge badge-update">New</span></button>
     <button class="icon-btn" id="log-toggle" type="button">App log <span class="badge">!</span></button>
+    <button class="icon-btn theme-btn" id="theme-toggle" type="button" aria-label="Switch between light and dark">&#9680;</button>
   </div>
-</div>
+</header>
 
 <main>
   <div id="switches"></div>
@@ -173,16 +174,26 @@
 <template id="switch-template">
   <div class="switch-pane">
 
-    <!-- The switch header: its name, its state, the facts about it, when it
-         was last read, and the page tabs. -->
-    <header class="shead">
+    <!-- Design v4: the section list down the left (Watch, Configure,
+         Maintain) and one scrolling column: the switch's plate, the bars and
+         the page. -->
+    <div class="frame">
+    <nav class="rail f-rail" aria-label="Sections"></nav>
+    <div class="scroll-body main-col">
+
+    <!-- The plate: the switch's name with its pencil, its state, its facts,
+         when it was last read and Read everything now. While a switch is
+         being added, the tabs pick which sign-in to give. -->
+    <header class="shead plate">
       <div class="shead-top">
-        <h1 class="sh-name f-sh-name">New switch</h1>
-        <button type="button" class="btn small f-sh-edit" title="Edit name, location and contact" style="display:none;">Edit</button>
-        <span class="tag f-sh-state" style="display:none;"></span>
+        <div class="name">
+          <h1 class="sh-name f-sh-name">New switch</h1>
+          <button type="button" class="ibtn f-sh-edit" title="Edit name, location and contact" aria-label="Edit name, location and contact" style="display:none;"><svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path d="M11.5 2.5l2 2L6 12l-2.6.6L4 10z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>
+          <span class="tag f-sh-state" style="display:none;"></span>
+        </div>
         <span class="spacer"></span>
         <span class="sh-fresh f-sh-fresh">Not read yet</span>
-        <button type="button" class="btn f-refresh-btn">Refresh</button>
+        <button type="button" class="btn f-refresh-btn">Read everything now</button>
       </div>
       <dl class="facts f-sh-facts"></dl>
       <div class="subtabs">
@@ -209,6 +220,7 @@
 
     <!-- ---------- CREDENTIALS (setup, and later Settings) ---------- -->
     <div class="subview" data-view="creds">
+      <div class="sec-head creds-head"><h2>Connection</h2><p>How this app signs in to the switch and how often it reads it.</p></div>
       <div class="form-view v-creds">
         <div class="card-form f-snmp-card">
           <div class="eyebrow">SNMP credentials</div>
@@ -313,6 +325,15 @@
           </div>
         </div>
 
+        <div class="card-form f-reading-card">
+          <div class="eyebrow">Reading</div>
+          <div class="form-hint">The six readings on Health are checked every 30 seconds. Everything else is read in full on this schedule, and at once after a change made here.</div>
+          <div class="field">
+            <label>Read everything</label>
+            <select class="f-reading"></select>
+          </div>
+        </div>
+
         <div class="card-form f-storage-card">
           <div class="eyebrow">Saved session</div>
           <div class="form-hint"><span class="f-storage-note"></span></div>
@@ -321,17 +342,9 @@
       </div>
     </div>
 
-    <!-- ---------- OVERVIEW (the dashboard) ---------- -->
+    <!-- ---------- THE PAGE picked in the section list ---------- -->
     <div class="subview" data-view="overview">
-      <div class="toolbar page-tools">
-        <span class="spacer"></span>
-        <button type="button" class="btn quiet f-add-panel" style="display:none;">+ Add panel</button>
-        <button type="button" class="btn quiet f-reset-layout">Reset layout</button>
-      </div>
-      <div class="page-body">
-        <nav class="cfg-rail f-cfg-rail" aria-label="Configuration sections"></nav>
-        <div class="scroll-body"><div class="panel-grid f-grid"></div></div>
-      </div>
+      <div class="panel-grid f-grid"></div>
     </div>
 
     <!-- ---------- NO SNMP YET, after connecting ---------- -->
@@ -347,6 +360,9 @@
         </div>
       </div>
     </div>
+
+    </div><!-- .main-col -->
+    </div><!-- .frame -->
 
     <!-- ---------- OVERLAYS ---------- -->
     <!-- Not tabs: each is opened from the thing that produces it, and
@@ -394,7 +410,7 @@
 
     <div class="sw-overlay f-term-overlay">
       <div class="overlay-head">
-        <span class="overlay-title">CLI</span>
+        <span class="overlay-title">Command line</span>
         <span class="transport-switch">
           <button type="button" class="tr f-tr-console" data-tr="console">Console</button>
           <button type="button" class="tr f-tr-ssh" data-tr="ssh">SSH</button>

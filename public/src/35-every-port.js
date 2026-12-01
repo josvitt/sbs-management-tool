@@ -439,7 +439,7 @@
     }
 
     if (key === 'poe') {
-      const adm = leaveSelect([{ label: 'On', value: '1' }, { label: 'Off', value: '0' }]);
+      const adm = leaveSelect([{ label: 'On', value: '1' }, { label: 'Off', value: '0' }, { label: 'Restart: off, then on', value: 'bounce' }]);
       const pri = leaveSelect([{ label: 'Critical', value: 'critical' }, { label: 'High', value: 'high' }, { label: 'Low', value: 'low' }]);
       sec.body.appendChild(field('Power', adm));
       sec.body.appendChild(field('Priority', pri));
@@ -451,25 +451,35 @@
         bulkRun(s, e.currentTarget, 'Change PoE', ports, (x) => {
           const row = x.pf && x.pf.poe;
           if (!row) return Promise.resolve({ skip: true });
+          if (adm.value === 'bounce') {
+            // A power restart is its own write; the priority, if picked, follows it.
+            s._ifWriteUntil = Date.now() + 12000;
+            return apiPost('/api/port/poe', { target: s.target, group: row.group, port: row.port, action: 'bounce' }).then(bulkOk)
+              .then((r) => (r.ok && pri.value ? sidePost('/api/ports/poe', { target: s.target, group: row.group, port: row.port, priority: pri.value }).then(bulkOk) : r));
+          }
           const b = { target: s.target, group: row.group, port: row.port };
           if (adm.value) b.admin = adm.value === '1';
           if (pri.value) b.priority = pri.value;
           return sidePost('/api/ports/poe', b).then(bulkOk);
         }, () => panelLoad(s, 'portfeatures'), done);
-      }, { when: () => adm.value === '0', danger: true, confirmText: 'Tap again to cut their power' });
+      }, { when: () => adm.value === '0' || adm.value === 'bounce', danger: true, confirmText: () => (adm.value === 'bounce' ? 'Tap again to restart their power' : 'Tap again to cut their power') });
       return finish();
     }
 
-    if (key === 'security') {
+    // Security, or just its 802.1X or its trust part (the Ports cards on
+    // Security's pages, 36-pages.js).
+    if (key === 'security' || key === 'dot1x' || key === 'trust') {
       const ctl = leaveSelect([{ label: 'Ask: devices sign in (auto)', value: '2' }, { label: 'Off: let every device in', value: '3' }, { label: 'Never allow', value: '1' }]);
       const lock = leaveSelect([{ label: 'Locked', value: '1' }, { label: 'Not locked', value: '0' }]);
       const dhcp = leaveSelect([{ label: 'Trusted', value: '1' }, { label: 'Not trusted', value: '0' }]);
       const arp = leaveSelect([{ label: 'Trusted', value: '1' }, { label: 'Not trusted', value: '0' }]);
-      sec.body.appendChild(field('802.1X', ctl));
-      sec.body.appendChild(field('Port lock', lock));
-      sec.body.appendChild(field('DHCP snooping', dhcp));
-      sec.body.appendChild(field('ARP inspection', arp));
-      note('Trust the ports toward your DHCP server and your other switches. Don\u2019t lock, or ask 802.1X on, the port this PC reaches the switch through.');
+      if (key !== 'trust') sec.body.appendChild(field('802.1X', ctl));
+      if (key === 'security') sec.body.appendChild(field('Port lock', lock));
+      if (key !== 'dot1x') sec.body.appendChild(field('DHCP snooping', dhcp));
+      if (key !== 'dot1x') sec.body.appendChild(field('ARP inspection', arp));
+      note(key === 'trust' ? 'Trust the ports toward your DHCP server and your other switches.'
+        : (key === 'dot1x' ? 'Don\u2019t ask 802.1X on the port this PC reaches the switch through. A port\u2019s host mode is on its 802.1X tab.'
+          : 'Trust the ports toward your DHCP server and your other switches. Don\u2019t lock, or ask 802.1X on, the port this PC reaches the switch through.'));
       withConfirm(apply, (e) => {
         if (!ctl.value && !lock.value && !dhcp.value && !arp.value) { nothing(); return; }
         bulkRun(s, e.currentTarget, 'Change security', ports, async (x) => {

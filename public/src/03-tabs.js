@@ -26,17 +26,18 @@
    * It appears once there is a switch to draw and stays for as long as any
    * switch exists, open or merely put away.
    */
+  // Design v4: the first chip in the switch strip, "All switches".
   const topoTab = el('div', 'tab topo-tab');
-  topoTab.appendChild(el('span', 'tab-dot'));
-  topoTab.appendChild(el('span', 'tab-label', 'Topology'));
+  topoTab.innerHTML = '<svg class="tab-icon" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="3" cy="8" r="2" fill="currentColor"/><circle cx="13" cy="3" r="2" fill="currentColor"/><circle cx="13" cy="13" r="2" fill="currentColor"/><path d="M3 8L13 3M3 8l10 5" stroke="currentColor"/></svg>';
+  topoTab.appendChild(el('span', 'tab-label', 'All switches'));
+  topoTab.appendChild(el('span', 'tab-state', 'Map of how they connect'));
   topoTab.title = 'Every switch you have added, and everything they can see';
+  topoTab.setAttribute('role', 'button');
+  topoTab.tabIndex = 0;
   topoTab.style.display = 'none';
-  // Design v3 draws it with the tools at the right of the top bar; it is
-  // still selected and left exactly as a tab is.
-  topoTab.classList.add('icon-btn');
-  const toolBar = document.getElementById('tab-bar-actions');
-  toolBar.insertBefore(topoTab, toolBar.firstChild);
+  tabStrip.insertBefore(topoTab, tabStrip.firstChild);
   topoTab.addEventListener('click', () => selectTopology());
+  topoTab.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectTopology(); } });
 
   let topoTabActive = false;
 
@@ -123,6 +124,9 @@
    */
   function buildTab(id, text) {
     const tab = el('div', 'tab');
+    tab.setAttribute('role', 'button');
+    tab.tabIndex = 0;
+    tab.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === tab) { e.preventDefault(); tab.click(); } });
     tab.appendChild(el('span', 'tab-dot'));
     const label = el('span', 'tab-label', text || 'New switch');
     tab.appendChild(label);
@@ -141,7 +145,7 @@
       // even if the last thing you did was stare at a terminal.
       const sw = switches.get(id);
       selectSwitch(id);
-      if (sw) showView(sw, sw.subMode === 'ready' ? 'overview' : 'creds');
+      if (sw) { if (sw.subMode === 'ready') showPage(sw, sw.page === 'connection' ? 'home' : (sw.page || 'home')); else showView(sw, 'creds'); }
     });
     close.addEventListener('click', (e) => { e.stopPropagation(); closeSwitch(id); });
     return { tab, label, close };
@@ -177,10 +181,9 @@
       shName: q('.f-sh-name'), shState: q('.f-sh-state'), shFacts: q('.f-sh-facts'), shEdit: q('.f-sh-edit'),
       unsavedBar: q('.f-unsaved'), unsavedReview: q('.f-unsaved-review'), unsavedSave: q('.f-unsaved-save'),
       staleBar: q('.f-stale'), staleText: q('.f-stale-text'), staleRetry: q('.f-stale-retry'),
-      cfgRail: q('.f-cfg-rail'),
+      rail: q('.f-rail'), mainCol: q('.main-col'), page: 'home',
       autoInput: q('.f-auto'), autoLabelEl: q('.f-auto-label'), autoLeft: null,
       intervalInput: q('.f-interval'), refreshBtn: q('.f-refresh-btn'),
-      addPanelBtn: q('.f-add-panel'), resetLayoutBtn: q('.f-reset-layout'),
       grid: q('.f-grid'), panels: [], interval: 30,
 
       mibStatus: q('.f-mib-status'), targetError: q('.f-target-form .form-error'),
@@ -241,6 +244,7 @@
     initProductCard(s);
     initTech(s);
     initShell(s);
+    initPages(s);
     selectSwitch(id);
     tab.scrollIntoView({ inline: 'end', block: 'nearest' });
     // The MIB database is 2 MB of JSON, and nothing on the dashboard needs
@@ -356,11 +360,10 @@
    */
   function setSubtabMode(s, mode) {
     s.subMode = mode;
+    // Once a switch is up the section list down the left takes over from
+    // the tabs (design v4); while one is being added they pick the sign-in.
     const spec = mode === 'ready'
-      ? [{ view: 'overview', page: 'overview', label: 'Overview' },
-         { view: 'overview', page: 'config', label: 'Configuration' },
-         { view: 'overview', label: 'CLI', action: 'cli' },
-         { view: 'creds', label: 'Connection' }]
+      ? []
       : [{ view: 'creds', label: 'SNMP', card: 'snmp' }, { view: 'creds', label: 'SSH', card: 'ssh' },
          { view: 'creds', label: 'Console', card: 'console' }];
     // The strip holds however many the mode needs: two once a switch is
@@ -394,7 +397,7 @@
       // Only meaningful once there is a switch to have saved.
       if (s.storageCard) s.storageCard.style.display = '';
       if (s.productCard) s.productCard.style.display = '';
-      showView(s, 'overview');
+      showPage(s, s.page || 'home', true);
     } else {
       selectCredCard(s, 'snmp');
       showView(s, 'creds');
@@ -417,20 +420,23 @@
   }
 
   /**
-   * The dashboard has two pages, one grid: Overview (at a glance, plus quick
-   * edits and actions) and Configuration (everything that is changed). Each
-   * built-in panel names its page (BUILTIN); renderSwitch shows one page.
+   * Open one page of the section list (NAV, 36-pages.js). Most pages are
+   * cards in the one grid (renderSwitch); Connection is the sign-in form and
+   * Command line the terminal, each in the same frame.
    */
-  function showPage(s, page) {
-    const changed = (s.page || 'overview') !== page;
+  function showPage(s, page, force) {
+    if (!PAGES[page]) page = 'home';
+    const changed = s.page !== page;
     s.page = page;
     s.pane.dataset.page = page;
-    showView(s, 'overview');
-    if (!changed) return;
+    showView(s, page === 'connection' ? 'creds' : 'overview');
+    paintRail(s);
+    if (page === 'cli') { openCli(s); }
+    if (!changed && !force) return;
     s.renderedIds = null;
+    if (page === 'config') loadConfigPage(s);
     renderSwitch(s);
-    const box = s.grid && s.grid.closest ? s.grid.closest('.scroll-body') : null;
-    if (box) box.scrollTop = 0;
+    if (s.mainCol) s.mainCol.scrollTop = 0;
   }
 
   function selectCredCard(s, which) {
@@ -447,6 +453,8 @@
     // An overlay always sits over the dashboard. Entering credentials is a
     // detour on the way to one of these, and closing it should put you
     // back on the switch rather than on the form you passed through.
+    if (which === 'termOverlay' && s.subMode === 'ready' && s.page !== 'cli') { s.page = 'cli'; s.pane.dataset.page = 'cli'; s.renderedIds = null; renderSwitch(s); paintRail(s); }
+    if (which === 'cfgOverlay' && s.subMode === 'ready') { showPage(s, 'config'); return; }
     if (s.subMode === 'ready' && s.view !== 'overview') showView(s, 'overview');
     for (const key of ['techOverlay', 'cfgOverlay', 'termOverlay', 'graphOverlay']) {
       if (s[key]) s[key].classList.toggle('open', key === which);
@@ -463,7 +471,7 @@
   function showView(s, view) {
     s.view = view;
     s.pane.dataset.view = view;
-    s.pane.dataset.page = s.page || 'overview';
+    s.pane.dataset.page = s.page || 'home';
     s.pane.dataset.mode = s.subMode || 'setup';
     closeOverlays(s);
     for (const st of s.subtabs) {
@@ -471,7 +479,6 @@
       // An action tab (e.g. CLI) triggers something and owns no view, so it
       // never shows as the selected tab.
       st.classList.toggle('active', !hidden && !st.dataset.action && st.dataset.view === view &&
-        (!st.dataset.page || st.dataset.page === (s.page || 'overview')) &&
         (s.subMode === 'ready' || (st.dataset.card || 'snmp') === (s.credCard || 'snmp')));
     }
     for (const k in s.views) s.views[k].classList.toggle('active', k === view);

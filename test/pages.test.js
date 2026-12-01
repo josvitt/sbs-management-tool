@@ -1,7 +1,7 @@
 'use strict';
-// The switch page's two pages (Overview and Configuration): every built-in
-// panel sits on one, Configuration's under a known group, and the panels that
-// became parts of another are no longer panels of their own.
+// Design v4's frame: the section list down the left, every built-in card on
+// one of its pages, the 30-second checks on Health, and a Ports card in each
+// category that can add any port.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
@@ -19,43 +19,70 @@ function slice(src, start, endMark) {
 function builtins() {
   const src = read('04-health.js');
   const ctx = vm.createContext({});
-  vm.runInContext(slice(src, '  const BUILTIN = [', '\n  ];\n').replace('const BUILTIN', 'var BUILTIN') +
-    slice(src, '  const CONFIG_GROUPS = [', '\n  ];\n').replace('const CONFIG_GROUPS', 'var CONFIG_GROUPS'), ctx);
-  return { BUILTIN: ctx.BUILTIN, GROUPS: ctx.CONFIG_GROUPS };
+  vm.runInContext(slice(src, '  const BUILTIN = [', '\n  ];\n').replace('const BUILTIN', 'var BUILTIN'), ctx);
+  return ctx.BUILTIN;
 }
 
-test('every built-in panel is on Overview or Configuration, and every Configuration panel has a group', () => {
-  const { BUILTIN, GROUPS } = builtins();
-  const groups = new Set(GROUPS.map((g) => g.key));
-  for (const b of BUILTIN) {
-    assert.ok(b.page === 'overview' || b.page === 'config', b.key + ' has no page');
-    if (b.page === 'config') assert.ok(groups.has(b.group), b.key + ' has no known group');
-    else assert.equal(b.group, undefined, b.key);
-  }
-  assert.deepEqual(JSON.parse(JSON.stringify(BUILTIN.filter((b) => b.page === 'overview').map((b) => b.key))),
-    ['frontpanel', 'summary', 'metrics', 'interfaces', 'events', 'hardware', 'connected', 'stp', 'auth']);
-  // Configuration's sections, in the order of the list down its left.
-  assert.deepEqual(JSON.parse(JSON.stringify(GROUPS.map((g) => g.title))),
-    ['Ports', 'VLANs', 'Spanning tree', 'Security', 'IP and routing', 'QoS', 'Administration', 'Maintenance', 'Diagnostics']);
-  // Every section has a panel to show.
-  for (const g of GROUPS) assert.ok(BUILTIN.some((b) => b.group === g.key), g.key + ' is empty');
+function nav() {
+  const src = read('36-pages.js');
+  const ctx = vm.createContext({});
+  vm.runInContext(slice(src, '  const NAV = [', '\n  ];\n').replace('const NAV', 'var NAV'), ctx);
+  return JSON.parse(JSON.stringify(ctx.NAV));
+}
+
+// Every page key the section list can open.
+const navPages = () => nav().flatMap((g) => g.items.flatMap((it) => (it.kids ? it.kids.map((k) => k[0]) : [it.key])));
+
+test('the section list is Watch, Configure and Maintain, with Configure in the agreed order', () => {
+  const n = nav();
+  assert.deepEqual(n.map((g) => g.group), ['Watch', 'Configure', 'Maintain']);
+  assert.deepEqual(n[0].items.map((i) => i.title), ['Health', 'Events and logs']);
+  assert.deepEqual(n[1].items.map((i) => i.title), ['System', 'Ports', 'Spanning tree', 'VLANs', 'IP and routing', 'Security', 'QoS']);
+  assert.deepEqual(n[2].items.map((i) => i.title), ['Configuration', 'Firmware and files', 'Reboot', 'Diagnostics', 'Command line', 'Connection']);
+  const kids = (t) => n[1].items.find((i) => i.title === t).kids.map((k) => k[1]);
+  assert.ok(kids('VLANs').includes('Voice VLAN'));
+  assert.deepEqual(kids('IP and routing'), ['IPv4', 'IPv6', 'DNS']);
 });
 
-test('Configuration shows one section at a time, picked from its list', () => {
-  const panels = read('06-panels.js');
-  assert.match(panels, /section = configSection\(s, visible\);/);
-  assert.match(panels, /visible = visible\.filter\(\(p\) => \{ const d = builtinDef\(p\.key\); return section && d && d\.group === section\.key; \}\)\s*\.sort\(\(a, b\) => at\(a\) - at\(b\)\);/);
-  const shell = read('33-shell.js');
-  assert.match(shell, /function paintConfigRail\(s, present\)/);
+test('every built-in card sits on a page of the section list, and every page has something to show', () => {
+  const BUILTIN = builtins();
+  const pages = new Set(navPages());
+  for (const b of BUILTIN) {
+    assert.ok(pages.has(b.page), b.key + ' is on ' + b.page + ', which the section list does not open');
+    for (const extra of Object.keys(b.pages || {})) assert.ok(pages.has(extra), b.key + ' also shows on ' + extra);
+  }
+  const shown = new Set(BUILTIN.flatMap((b) => [b.page, ...Object.keys(b.pages || {})]));
+  for (const pg of pages) assert.ok(shown.has(pg) || ['cli', 'connection'].includes(pg), pg + ' is empty');
+  // The panels folded into others are gone for good.
+  for (const gone of ['summary', 'interfaces']) assert.ok(!BUILTIN.some((b) => b.key === gone), gone);
+});
+
+test('Health keeps the 30-second checks, with no countdown, and the full read on its own interval', () => {
+  const health = read('04-health.js');
+  assert.match(health, /const PROBE_MS = 30000;/);
+  assert.match(health, /s\.probeTimer = setInterval\(\(\) => probeOnce\(s\), PROBE_MS\);/);
+  const pages = read('36-pages.js');
+  assert.match(pages, /Every 30 seconds/);
+  for (const label of ['Answering', 'Restart', 'CPU', 'PoE power', 'CPU input rate', 'Configuration saved']) assert.ok(pages.includes("'" + label + "'"), label);
+  for (const label of ['Status light', 'PoE port faults', 'PoE budget', 'Temperature', 'Power supplies', 'Fans', 'Flash free', 'Spanning tree', '802.1X lockouts', 'Port errors']) assert.ok(pages.includes("label: '" + label + "'"), label);
+  assert.doesNotMatch(pages, /countdown|next check in/i);
+});
+
+test('each category\'s Ports card lists the ports using it and adds any port through the picker', () => {
+  const pages = read('36-pages.js');
+  for (const k of ['stpports', 'qosports', 'trustports', 'dot1xports']) assert.match(pages, new RegExp(k + ': \\{ view: '), k);
+  assert.match(pages, /function openPortPicker\(s, cfg, pre\)/);
+  assert.match(pages, /buildBulkForm\(/);
 });
 
 test('the header bar saves and compares through the one save path', () => {
   const shell = read('33-shell.js');
   const init = slice(shell, '  function initShell(s) {', '\n  }\n');
-  assert.match(init, /addEventListener\('click', \(\) => openConfigDiff\(s\)\)/);
+  // Review changes opens the Configuration page, which compares running with startup.
+  assert.match(init, /s\.unsavedReview\.addEventListener\('click', \(\) => showPage\(s, 'config'\)\)/);
   assert.match(init, /withConfirm\(s\.unsavedSave, \(\) => syncConfigs\(s\), \{ danger: true, confirmText: 'Tap again to overwrite startup' \}\)/);
-  // Settings is now Connection.
-  assert.match(read('03-tabs.js'), /\{ view: 'creds', label: 'Connection' \}/);
+  // Connection is the last page of Maintain, and shows the sign-in form.
+  assert.match(read('03-tabs.js'), /page === 'connection'/);
 });
 
 test('the Front panel opens a port exactly as its Interfaces row does', () => {
@@ -69,7 +96,7 @@ test('the Front panel opens a port exactly as its Interfaces row does', () => {
 });
 
 test('IPv6 lives on as a part of IP addressing; Files on flash and Reboot are their own cards', () => {
-  const { BUILTIN } = builtins();
+  const BUILTIN = builtins();
   const keys = BUILTIN.map((b) => b.key);
   assert.ok(!keys.includes('ipv6'));
   for (const own of ['flash', 'reboot', 'voice']) assert.ok(keys.includes(own), own);
@@ -80,7 +107,7 @@ test('IPv6 lives on as a part of IP addressing; Files on flash and Reboot are th
   assert.doesNotMatch(read('06-panels.js'), /KEYED_PANELS = new Set\(\[[^\]]*'ipv6'/);
 });
 
-test('sessions are on Overview and the authentication settings are their own Configuration panel', () => {
+test('who is signed in and the 802.1X settings are separate cards', () => {
   const bodies = read('11-panel-bodies.js');
   const auth = slice(bodies, "case 'auth': {", "\n      }\n");
   assert.doesNotMatch(auth, /buildDot1xGlobal|buildAaaServers/);
@@ -88,12 +115,6 @@ test('sessions are on Overview and the authentication settings are their own Con
   assert.match(aaa, /buildDot1xGlobal\(s, body, h, p\)/);
   assert.match(aaa, /buildAaaServers\(s, body, h, p\)/);
   assert.doesNotMatch(read('09-aaa.js'), /repaintPanel\(s, 'auth'\)/);
-});
-
-test('the Configuration sub-tab shows that page, and a saved layout takes the app\'s panel titles', () => {
-  assert.match(read('03-tabs.js'), /\{ view: 'overview', page: 'config', label: 'Configuration' \}/);
-  assert.match(read('06-panels.js'), /if \(panelPage\(p\) !== page\) return false;/);
-  assert.match(read('04-health.js'), /for \(const pn of s\.panels\) if \(pn\.kind === 'builtin'\) pn\.title = builtinDef\(pn\.key\)\.title;/);
 });
 
 test('the port popout offers every per-port setting, in fewer tabs', () => {
@@ -107,13 +128,4 @@ test('the port popout offers every per-port setting, in fewer tabs', () => {
   for (const [f, fn] of [['28-port-features.js', 'portFeaturesTab'], ['29-stp-settings.js', 'stpPortTab'], ['32-qos.js', 'qosPortTab']]) {
     assert.match(read(f), new RegExp('function ' + fn + '\\(s, ifx\\) \\{\\n    return \\{ label: \'[^\']+\', fill: \\(pane\\) => panelLoaded\\('), f);
   }
-});
-
-test('Overview is laid out as drawn: Front panel, main column, and Health with the folded panels beside it', () => {
-  const shell = read('33-shell.js');
-  assert.match(shell, /const OV_SIDE = new Set\(\['metrics'\]\);/);
-  assert.match(shell, /function paintMoreAbout\(s, folded\)/);
-  assert.match(read('06-panels.js'), /if \(page === 'overview'\) \{\n      layoutOverview\(s, visible\);/);
-  // A layout saved before v1.19 takes the new open and folded panels once.
-  assert.match(read('04-health.js'), /if \(v < 3\) \{/);
 });

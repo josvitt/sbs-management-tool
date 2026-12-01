@@ -68,7 +68,8 @@
    */
   function paintUnsavedBar(s) {
     if (!s.unsavedBar) return;
-    const show = !!s.health && switchSaysUnsaved(s) && s.reachable !== false;
+    // Not on Unsaved changes itself: that page is the review and has its own Save.
+    const show = !!s.health && switchSaysUnsaved(s) && s.reachable !== false && pageKey(s) !== 'config';
     s.unsavedBar.classList.toggle('open', show);
   }
 
@@ -94,194 +95,12 @@
   }
 
   function initShell(s) {
-    if (s.unsavedReview) s.unsavedReview.addEventListener('click', () => openConfigDiff(s));
+    if (s.unsavedReview) s.unsavedReview.addEventListener('click', () => showPage(s, 'config'));
     if (s.unsavedSave) {
       withConfirm(s.unsavedSave, () => syncConfigs(s), { danger: true, confirmText: 'Tap again to overwrite startup' });
     }
     if (s.staleRetry) s.staleRetry.addEventListener('click', () => refreshAll(s));
     if (s.shEdit) s.shEdit.addEventListener('click', () => editSysIdentity(s));
-  }
-
-  /**
-   * Configuration shows one section at a time, picked from the list down
-   * its left. The list names only the sections with a panel to show.
-   */
-  function configSection(s, visible) {
-    const groupOf = (p) => { const d = builtinDef(p.key); return d && d.group; };
-    const present = CONFIG_GROUPS.filter((g) => visible.some((p) => groupOf(p) === g.key));
-    if (!present.some((g) => g.key === s.cfgSection)) s.cfgSection = present.length ? present[0].key : null;
-    paintConfigRail(s, present);
-    return CONFIG_GROUPS.find((g) => g.key === s.cfgSection) || null;
-  }
-
-  function paintConfigRail(s, present) {
-    if (!s.cfgRail) return;
-    clear(s.cfgRail);
-    for (const g of present) {
-      const b = el('button', 'rail-item' + (g.key === s.cfgSection ? ' on' : ''));
-      b.appendChild(el('span', 'rail-title', g.title));
-      if (g.sub) b.appendChild(el('span', 'rail-sub', g.sub));
-      b.type = 'button';
-      if (g.key === s.cfgSection) b.setAttribute('aria-current', 'true');
-      b.addEventListener('click', () => {
-        if (s.cfgSection === g.key) return;
-        s.cfgSection = g.key;
-        s.renderedIds = null;
-        renderSwitch(s);
-        const box = s.grid && s.grid.closest ? s.grid.closest('.scroll-body') : null;
-        if (box) box.scrollTop = 0;
-      });
-      s.cfgRail.appendChild(b);
-      // Under the open section: a link to each card and each part inside
-      // one, so a long section is one click from any of its settings.
-      if (g.key === s.cfgSection) {
-        s._railJumps = el('div', 'rail-jumps');
-        s._railJumps.setAttribute('aria-label', 'Jump to');
-        s._railSig = null;
-        s.cfgRail.appendChild(s._railJumps);
-      }
-    }
-    watchRailJumps(s);
-  }
-
-  /** The cards in the open section and the sub-headings inside them, in page order. */
-  function railTargets(s) {
-    const out = [];
-    if (!s.grid) return out;
-    for (const panel of s.grid.querySelectorAll('.panel')) {
-      if (panel.parentElement && panel.parentElement.closest('.panel')) continue;
-      const t = panel.querySelector('.panel-title');
-      const label = t ? t.textContent.trim() : '';
-      if (!label) continue;
-      out.push({ node: panel, label, depth: 0 });
-      for (const h of panel.querySelectorAll('.panel-body .sub-head .sub-title strong, .panel-body .section-title')) {
-        const text = (h.classList.contains('section-title') ? (h.firstChild && h.firstChild.textContent) : h.textContent) || '';
-        if (!text.trim()) continue;
-        out.push({ node: h.closest('.sub-head') || h, label: text.trim(), depth: 1 });
-      }
-    }
-    return out;
-  }
-
-  function paintRailJumps(s) {
-    const box = s._railJumps;
-    if (!box || !box.isConnected) return;
-    const targets = railTargets(s);
-    const sig = targets.map((x) => x.depth + x.label).join('|');
-    s._railTargets = targets;
-    if (sig === s._railSig) { spyRailJumps(s); return; }
-    s._railSig = sig;
-    clear(box);
-    // One card with nothing inside it to jump to needs no list.
-    box.hidden = targets.length < 2;
-    targets.forEach((x, i) => {
-      const a = el('button', 'rail-jump d' + x.depth, x.label);
-      a.type = 'button';
-      a.dataset.i = String(i);
-      a.addEventListener('click', () => {
-        const still = s._railTargets && s._railTargets[i];
-        const node = still && still.label === x.label ? still.node : x.node;
-        if (!node || !node.isConnected) return;
-        const calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        node.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' });
-        s._railPinned = i;
-        markRailJump(s, i);
-      });
-      box.appendChild(a);
-    });
-    spyRailJumps(s);
-  }
-
-  function markRailJump(s, i) {
-    if (!s._railJumps) return;
-    for (const a of s._railJumps.children) {
-      const on = Number(a.dataset.i) === i;
-      a.classList.toggle('on', on);
-      if (on) a.setAttribute('aria-current', 'location'); else a.removeAttribute('aria-current');
-    }
-  }
-
-  /** Light the link for the part at the top of the page as it scrolls. */
-  function spyRailJumps(s) {
-    const targets = s._railTargets || [];
-    const box = s.grid && s.grid.closest ? s.grid.closest('.scroll-body') : null;
-    if (!targets.length || !box) return;
-    const top = box.getBoundingClientRect().top + 48;
-    let at = 0;
-    targets.forEach((x, i) => { if (x.node.isConnected && x.node.getBoundingClientRect().top <= top) at = i; });
-    // At the very bottom the last parts can never reach the top: keep the clicked one.
-    if (box.scrollTop + box.clientHeight >= box.scrollHeight - 2 && s._railPinned != null) at = s._railPinned;
-    markRailJump(s, at);
-  }
-
-  /** Repaint the jump list when the section's cards paint, and follow the scroll. Set up once per switch. */
-  function watchRailJumps(s) {
-    if (s._railWatch || !s.grid || typeof MutationObserver === 'undefined') { paintRailJumps(s); return; }
-    let queued = false;
-    const later = () => {
-      if (queued) return;
-      queued = true;
-      requestAnimationFrame(() => { queued = false; paintRailJumps(s); });
-    };
-    s._railWatch = new MutationObserver(later);
-    s._railWatch.observe(s.grid, { childList: true, subtree: true });
-    const box = s.grid.closest ? s.grid.closest('.scroll-body') : null;
-    if (box) {
-      let spying = false;
-      box.addEventListener('scroll', () => {
-        if (spying) return;
-        spying = true;
-        requestAnimationFrame(() => { spying = false; spyRailJumps(s); });
-      }, { passive: true });
-      box.addEventListener('wheel', () => { s._railPinned = null; }, { passive: true });
-    }
-    later();
-  }
-
-  // ---------- Overview layout ----------
-
-  // The Overview's right-hand column. Everything else that is open sits in
-  // the main column; a folded panel is a row in "More about this switch".
-  const OV_SIDE = new Set(['metrics']);
-
-  /**
-   * Overview as the design draws it: the Front panel across the top, then
-   * two columns. The main column holds the open panels (Ports first); the
-   * side holds Health, Recent events and a list of the folded panels, each
-   * with a one-line summary, that opens it when clicked.
-   */
-  function layoutOverview(s, visible) {
-    const open = visible.filter((p) => !p.collapsed);
-    const fp = open.find((p) => p.key === 'frontpanel');
-    if (fp) s.grid.appendChild(buildPanel(s, fp));
-    const cols = el('div', 'ov-cols');
-    const main = el('div', 'ov-main');
-    const side = el('div', 'ov-side');
-    for (const p of open) {
-      if (p === fp) continue;
-      (OV_SIDE.has(p.key) ? side : main).appendChild(buildPanel(s, p));
-    }
-    s._recentCard = open.some((p) => p.key === 'events') ? null : recentEventsCard(s);
-    if (s._recentCard) side.appendChild(s._recentCard);
-    s._moreCard = el('section', 'panel side-card more-card');
-    side.appendChild(s._moreCard);
-    cols.appendChild(main);
-    cols.appendChild(side);
-    s.grid.appendChild(cols);
-    paintOverviewSide(s, visible);
-  }
-
-  /** The parts of the side column that follow the data: tags, events, the list. */
-  function paintOverviewSide(s, visible) {
-    const health = s.panels.find((p) => p.key === 'metrics' && p._box && p._box.isConnected);
-    if (health) {
-      const st = stateWords(s);
-      const first = liveAlerts(s).find((x) => x.severity === st.sev);
-      setHeadTag(health, st.text + (first && st.sev !== 'ok' ? ': ' + first.area : ''),
-        st.sev === 'critical' ? 'crit' : (st.sev === 'warning' ? 'warn' : 'ok'));
-    }
-    if (s._recentCard && s._recentCard.isConnected) paintRecentEvents(s);
-    if (s._moreCard && s._moreCard.isConnected) paintMoreAbout(s, visible.filter((p) => p.collapsed));
   }
 
   /** A tag at the right of a panel's header (Health's verdict, say). */
@@ -298,40 +117,18 @@
     tag.style.display = text ? '' : 'none';
   }
 
-  /** Open a folded panel from the side list, in the main column. */
-  function openFoldedPanel(s, p) {
-    p.collapsed = false;
-    s.renderedIds = null;
-    saveLayout(s);
-    renderSwitch(s);
-  }
-
-  function sideHead(title, extra) {
-    const head = el('div', 'panel-head side-head');
-    head.appendChild(el('h2', 'panel-title', title));
-    if (extra) head.appendChild(extra);
-    return head;
-  }
-
   // Severity words a syslog message carries, as tag colours.
   const EV_TAG = { emerg: 'crit', alert: 'crit', crit: 'crit', critical: 'crit', err: 'crit', error: 'crit', warning: 'warn', warn: 'warn' };
 
-  /** The last few messages the switch logged, from this app's receiver (no SNMP). */
-  function recentEventsCard(s) {
-    const card = el('section', 'panel side-card');
-    const all = el('button', 'link-btn', 'All events');
-    all.type = 'button';
-    all.addEventListener('click', () => {
-      const ev = s.panels.find((x) => x.key === 'events');
-      if (ev) openFoldedPanel(s, ev);
-    });
-    card.appendChild(sideHead('Recent events', all));
-    card.appendChild(el('div', 'side-body'));
-    return card;
-  }
-
-  function paintRecentEvents(s) {
-    const body = s._recentCard.querySelector('.side-body');
+  /** The last few messages the switch logged, from this app's receiver (no SNMP): Health's Recent events card. */
+  function paintRecentEvents(s, body, p) {
+    if (p) {
+      s._recentBody = body;
+      const all = headBtn('All events', () => showPage(s, 'activity'));
+      setHeadActions(p, all);
+    }
+    body = body || s._recentBody;
+    if (!body || !body.isConnected) return;
     const fresh = s._recent && Date.now() - s._recent.at < 30000;
     if (!fresh && !s._recentLoading && s.host) {
       s._recentLoading = true;
@@ -340,7 +137,7 @@
         body: JSON.stringify({ host: s.host, limit: 5 })
       }).then((r) => r.json()).then((b) => { s._recent = { at: Date.now(), list: (b && b.messages) || [] }; })
         .catch(() => { s._recent = { at: Date.now(), list: [], error: true }; })
-        .then(() => { s._recentLoading = false; if (s._recentCard && s._recentCard.isConnected) paintRecentEvents(s); });
+        .then(() => { s._recentLoading = false; paintRecentEvents(s); });
     }
     clear(body);
     if (!s._recent) { body.appendChild(el('div', 'card-sub side-empty', 'Reading events…')); return; }
@@ -357,42 +154,6 @@
       row.appendChild(el('span', 'tag ' + (EV_TAG[sev.toLowerCase()] || 'off'), sev.charAt(0).toUpperCase() + sev.slice(1)));
       row.appendChild(el('span', 'ev-text', m.message || m.mnemonic || ''));
       body.appendChild(row);
-    }
-  }
-
-  /** What a folded panel holds, in a few words, for the side list. */
-  function foldedSummary(s, p) {
-    const h = s.health || {};
-    const n = (a) => (Array.isArray(a) ? a.length : 0);
-    switch (p.key) {
-      case 'summary': return 'Name, findings, tech-support, config files';
-      case 'metrics': return 'CPU, temperature, PoE, flash';
-      case 'interfaces': return n(h.interfaces) + ' interfaces';
-      case 'events': return 'Syslog and traps';
-      case 'hardware': return [n(h.psus) && n(h.psus) + ' PSUs', n(h.fans) && n(h.fans) + ' fans', n(h.sensors) && n(h.sensors) + ' sensors'].filter(Boolean).join(', ') || 'Power, fans, sensors';
-      case 'connected': return (n(h.cdp) + n(h.lldp)) + ' neighbours, ' + n(h.macTable) + ' MACs';
-      case 'stp': return (h.summary && h.summary.stpIsRoot ? 'Root bridge' : 'Not root') + ', ' + String((h.summary && h.summary.stpMode) || 'mode not reported').toUpperCase();
-      case 'auth': return 'Sessions and 802.1X hosts';
-      case 'frontpanel': return 'Every port as on the switch';
-      default: return p.oid || '';
-    }
-  }
-
-  function paintMoreAbout(s, folded) {
-    const card = s._moreCard;
-    clear(card);
-    card.appendChild(sideHead('More about this switch'));
-    if (!folded.length) {
-      card.appendChild(el('div', 'card-sub side-empty', 'Everything is open on the page.'));
-      return;
-    }
-    for (const p of folded) {
-      const row = el('button', 'more-row');
-      row.type = 'button';
-      row.appendChild(el('span', 'more-name', p.key === 'connected' ? 'Neighbours and MAC table' : p.title));
-      row.appendChild(el('span', 'more-sum', foldedSummary(s, p)));
-      row.addEventListener('click', () => openFoldedPanel(s, p));
-      card.appendChild(row);
     }
   }
 

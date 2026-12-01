@@ -509,7 +509,11 @@ function status() {
     reachable: !s.error,
     error: s.error || null,
     worst: s.data && s.data.summary ? s.data.summary.worstSeverity : null,
-    alerts: s.data && s.data.alerts ? s.data.alerts.length : null
+    alerts: s.data && s.data.alerts ? s.data.alerts.length : null,
+    // The last 30-second probe: how long the switch took to answer and its
+    // up-time in hundredths of a second (Health's Answering and Restarts).
+    probeMs: s.probe && Number.isFinite(s.probe.ms) ? s.probe.ms : null,
+    uptime: s.probe && Number.isFinite(s.probe.uptime) ? s.probe.uptime : null
   }));
 }
 

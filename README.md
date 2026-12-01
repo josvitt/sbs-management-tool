@@ -7,15 +7,18 @@ serial console.
 
 What it does:
 
-- **A dashboard per switch, in two pages.** Each switch gets a tab. Its
-  **Overview** shows the switch at a glance: details, key metrics with history
-  graphs, interfaces with PoE, events, hardware, connected devices, spanning
-  tree status and who is logged in, plus quick edits such as the switch's name
-  and contact, Bounce PoE and Shut / No shut. Its **Configuration** page holds
-  every setting, grouped: ports (port features, QoS), switching (VLANs,
-  spanning tree, multicast and snooping), IP (addressing, access lists),
-  management (system, authentication, SNMP) and maintenance (files and
-  firmware, packet capture). You can add your own panels for any MIB object.
+- **A page per job, for each switch.** Each switch gets a chip in the strip
+  across the top. Down the left, **Watch** has Health (the six readings
+  checked every 30 seconds, the front panel, every check the app makes,
+  hardware and recent events) and Events and logs. **Configure** holds every
+  setting, one category at a time: System, Ports, Spanning tree, VLANs (with
+  Voice VLAN), IP and routing (IPv4, IPv6, DNS), Security and QoS. Each
+  category that is set per port has a Ports card that can add any port
+  from a picker drawn like the front panel. **Maintain** has the
+  configuration files, firmware and flash, reboot, diagnostics, the command
+  line and the connection. Find (Ctrl K) jumps to any page, setting or port.
+  Light and dark themes follow the computer, or the ◐ button. You can add
+  your own readings for any MIB object.
 - **Changes from the dashboard.** You can edit ports, VLANs, IP addresses,
   port channels, AAA servers, ACLs and the SNMP setup. You can also bounce PoE
   and shut or enable ports. Every write asks you to confirm when it is hard to
