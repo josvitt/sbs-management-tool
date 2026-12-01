@@ -218,6 +218,34 @@ Read from a C1300 (25 Nov 2026, firmware 4.1.9.92):
   send them, so a count kept from traps drifts. A trap triggers a re-read
   instead. Refreshes are combined and kept at least 10 seconds apart, so a
   flapping link can't cause a collection per flap.
+- **Each trap re-reads only what it changed** (`trap-refresh.js`). For
+  example `rlSystemClockOperationalSourceChanged` (%TIMEMANAGE-N-CLOCKSRCUPDATE,
+  "Operational clock source changed from RTC to SNTP") re-reads Clock and time
+  servers, so the time servers' status follows within seconds. A link trap
+  that names its port (linkUp and linkDown carry its ifIndex) reads only that
+  port's status and speed; a burst for more than 8 ports reads the table. A restart, a
+  stack change and fan, power or temperature traps re-read everything.
+- **Most vendor traps say which port only in their text.** On a C1300 the
+  CISCOSB traps bind `rndErrorDesc` and `rndErrorSeverity`, and the port is in
+  the text: `%SEC-I-PORTAUTHORIZED: Port gi1/0/2 is Authorized`,
+  `... was rejected on port gi1/0/2 ...`, `%STP-W-PORTSTATUS: gi1/0/3 of vlan
+  10: STP status Forwarding` (this one also binds `rldot1dStpTrapVrblifIndex`).
+  `trap-refresh.js` reads the port name from the text and the collector finds
+  its ifIndex in the interfaces it holds. linkUp and linkDown bind `ifIndex`.
+- **The clock-source trap can carry a time zone change**:
+  `rlSystemClockOperationalSourceChanged` was seen with
+  `%TIMEMANAGE-N-TZONEUPDATE` as well as `%TIMEMANAGE-N-CLOCKSRCUPDATE`.
+- **A RADIUS server that does not answer makes a trap a minute**:
+  `rldot1xSupplicantMacUnauthorizedTrap` for the same phone every ~70 s.
+  Each one reads the 802.1X sessions and that one port's status.
+- **Copy traps are deliberately ignored** (`rlCopyFinished`/`rlCopyFailed`):
+  they fire on the app's own config pulls too.
+- **A trap sent while SNMP was turned off on the switch is never heard.** When
+  the switch answers again, the next full collection re-reads its settings
+  rather than carrying the copy from before the gap. The app's receiver needs
+  nothing set up again: it listens all the time. If traps stop after SNMP is
+  turned back on, check the switch still lists this computer under
+  Notification recipients.
 
 ## SNMPv3 (`snmp-crypto.js`)
 

@@ -1265,7 +1265,7 @@ const DECORATION_DEPS = {
  * A partial collection skips the scalars and the findings, because both
  * describe the whole switch and would be wrong if derived from a slice.
  */
-async function collect({ get, walk, only, previous, reuse }) {
+async function collect({ get, walk, only, onlyPorts, known, previous, reuse }) {
   const health = {
     collectedAt: new Date().toISOString(),
     scalars: {},
@@ -1377,9 +1377,13 @@ async function collect({ get, walk, only, previous, reuse }) {
 
   const partial = Array.isArray(only) && only.length > 0;
   if (partial) {
-    // Pull in whatever the requested tables need to be readable.
+    // Pull in whatever the requested tables need to be readable. With
+    // `onlyPorts` (ifIndexes: a trap named its port) only those ports' rows
+    // of the per-port tables are read, and the caller merges them into the
+    // tables it holds, so the interface table is not read again for them.
+    const portsOnly = Array.isArray(onlyPorts) && onlyPorts.length > 0;
     const wanted = new Set(only);
-    for (const key of only) for (const dep of DECORATION_DEPS[key] || []) wanted.add(dep);
+    if (!portsOnly) for (const key of only) for (const dep of DECORATION_DEPS[key] || []) wanted.add(dep);
     // Mode-specific tables are not in TABLE_WALKS, so include them when a
     // panel asks for them by name.
     const catalogue = Object.assign({}, TABLE_WALKS, MODE_WALKS.mstp, MODE_WALKS.pvst);
@@ -1388,7 +1392,21 @@ async function collect({ get, walk, only, previous, reuse }) {
     // from this refresh when it reads interfaces (read first), otherwise from
     // the last full collection, otherwise one cheap column walk for the list.
     const needsPorts = jobs.some(([, spec]) => spec.perPort);
-    if (needsPorts) {
+    if (portsOnly) {
+      present = onlyPorts.map(String);
+      health.onlyPorts = present.slice();
+      // Name the rows as a full collection would: the tables they are
+      // labelled from (DECORATION_DEPS) come from the caller's copy (`known`,
+      // the last collection), not read again. They are not in `keys`.
+      for (const key of only) {
+        for (const dep of DECORATION_DEPS[key] || []) {
+          if (!wanted.has(dep) && known && Array.isArray(known[dep])) health[dep] = known[dep];
+        }
+      }
+      for (const dep of ['stpExtPorts']) {
+        if (wanted.has('stpPorts') && !wanted.has(dep) && known && Array.isArray(known[dep])) health[dep] = known[dep];
+      }
+    } else if (needsPorts) {
       if (wanted.has('interfaces')) {
         try { health.interfaces = await fetchTable(TABLE_WALKS.interfaces); }
         catch (e) { health.failed.push({ what: TABLE_WALKS.interfaces.oid, error: e.message }); }

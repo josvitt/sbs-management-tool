@@ -531,5 +531,6 @@ module.exports = {
   readPorts, presentPorts, setPoe, setPortSecurity, setStorm, setErrdisableInterval, setErrdisableCause, setGlobal,
   setLldpPort, setCdpPort, setEeePort, addMirror, removeMirror, addMirrorSource, removeMirrorSource, cableTest, walkColumns, getRows, SCALARS, PRESENT_TYPE, TRAFFIC,
   PETH, RL_PETH, SWIF, STORM, ERRDIS, LLDP_PORTS, CDP_IF, EEE_PORTS, SPAN_DEST, SPAN_SRC, PHY_GET,
-  CAUSES, LOCK_MODE, LLDP_ADMIN, POE_PRIORITY
+  CAUSES, LOCK_MODE, LLDP_ADMIN, POE_PRIORITY,
+  readPortSecurity: readSecurity   // port security alone, for a lock trap (module-collection.js)
 };

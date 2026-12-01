@@ -2223,126 +2223,94 @@
    * out the refresh interval, and the interval itself can be long because
    * anything urgent announces itself.
    *
+   * Which part a trap concerns is decided once, on the server
+   * (trap-refresh.js), and arrives on the trap as `refresh`: health tables,
+   * server-side panels, or everything. The server re-reads that part for the
+   * same trap; the page asks for that read (/api/collect/refresh), so the
+   * switch is read once however many pages are open, and the snapshot is
+   * current for the next one to open.
+   *
    * Refreshes are coalesced: a switch reloading sends a burst of linkUps
    * and re-reading the interface table once at the end is enough.
    */
-  const TRAP_SUBJECTS = [
-    // A link up/down affects the interface table (and the "X of Y up" figure
-    // derived from it), so re-read ONLY the interfaces panel - not the whole
-    // switch. A port flapping during a speed/auto-neg change would otherwise
-    // trigger a full re-walk of every table per flap, hammering the CPU.
-    { match: /link(up|down)/, panel: 'interfaces' },
-    // 802.1X port-status traps (fired when a port re-authenticates - e.g. after
-    // a speed/auto-neg bounce) must NOT re-walk the whole auth panel, which now
-    // includes the RADIUS/TACACS server tables and the heavy per-host dot1x
-    // counter tables. Re-read only the light dot1x session/lock tables.
-    { match: /dot1xportstatus|portstatusauthorized|portstatusunauthorized/, tables: ['dot1xHosts', 'dot1xLocked'] },
-    // A spanning-tree topology change mainly affects port roles/states and the
-    // forwarding table - it does NOT need a whole-switch walk. Refresh the
-    // interface panel only; the (on-demand) MAC table refreshes itself when the
-    // Connected panel is open. A burst of these during a port-channel change
-    // would otherwise each trigger a full poll.
-    { match: /topologychange|newroot/, panel: 'interfaces' },
-    // PoE and environment traps change derived totals across the picture, and a
-    // restart invalidates everything - these genuinely warrant a full re-read.
-    { match: /pethpse|poe|coldstart|warmstart|envmon|fan|temperature|power/, full: true },
-    // Other authentication traps re-read the auth panel's session tables only.
-    { match: /authentication|dot1x|locked/, tables: ['mgmtSessions', 'sshSessions', 'telnetSessions', 'dot1xHosts', 'dot1xLocked'] }
-  ];
-
-  // A flapping link must not turn into a collection per flap.
-  const TRAP_REFRESH_FLOOR_MS = 10000;
-
-  // Pull the affected interface's ifIndex out of a trap's varbinds. linkUp and
-  // linkDown bind the standard ifIndex object (1.3.6.1.2.1.2.2.1.1.<N>); its
-  // value, or the trailing N in the OID, is the port. Returns null if absent.
-  function trapIfIndex(m) {
-    for (const vb of (m && m.varbinds) || []) {
-      const oid = String(vb.oid || vb.name || '');
-      if (/1\.3\.6\.1\.2\.1\.2\.2\.1\.1\b/.test(oid) || /ifIndex/i.test(String(vb.name || ''))) {
-        const v = parseInt(vb.value, 10);
-        if (Number.isFinite(v)) return v;
-        const m2 = oid.match(/\.(\d+)$/);
-        if (m2) return parseInt(m2[1], 10);
-      }
-    }
-    return null;
-  }
-
   function onTrap(s, m) {
-    const name = String(m && m.name || '').toLowerCase();
-    if (!name || !s.target) return;
-
-    // A restart invalidates everything on screen, not one panel.
-    if (/coldstart|warmstart/.test(name)) {
-      appLog('info', 'Trap reports the switch restarted; re-reading everything', {
-        host: s.host, trap: m.name
-      });
-      scheduleTrapRefresh(s, null);
-      return;
+    const r = m && m.refresh;
+    if (!r || !s.target) return;
+    const tables = r.tables || [], modules = r.modules || [], ports = r.ports || [];
+    const portNames = r.portNames || [], portTables = r.portTables || [];
+    // When the app just made an interface change itself, the resulting port
+    // bounce (and its link / 802.1X / spanning-tree traps) is expected and the
+    // editor does its own targeted re-read. Don't add a reactive one on top.
+    if (!r.full && (tables.length || portTables.length) && s._ifWriteUntil && Date.now() < s._ifWriteUntil) return;
+    if (r.full) {
+      appLog('info', 'Trap reports a change to the whole switch; re-reading everything', { host: s.host, trap: m.name });
     }
-
-    // A link up/down trap carries the affected port's ifIndex in its varbinds
-    // (the standard ifIndex object, 1.3.6.1.2.1.2.2.1.1.N). When we can read it,
-    // refresh JUST that port's row - the lightest possible reaction - instead of
-    // re-walking the interface panel. This is the switch telling us exactly what
-    // changed; we act on only that.
-    if (/link(up|down)/.test(name)) {
-      if (s._ifWriteUntil && Date.now() < s._ifWriteUntil) return;   // our own bounce
-      const ifx = trapIfIndex(m);
-      if (ifx != null) {
-        appLog('info', 'Link trap: refreshing one port', { host: s.host, ifIndex: ifx, trap: m.name });
-        // Debounce lightly per-port so a flapping link doesn't spam reads.
-        s._linkTrapSeen = s._linkTrapSeen || new Map();
-        const last = s._linkTrapSeen.get(ifx) || 0;
-        if (Date.now() - last > 2000) { s._linkTrapSeen.set(ifx, Date.now()); setTimeout(() => refreshOnePort(s, ifx, true), 800); }
-        return;
-      }
-      // No ifIndex in the trap: fall through to the panel-level refresh below.
-    }
-
-    for (const subject of TRAP_SUBJECTS) {
-      if (subject.match.test(name)) {
-        // When the app just made an interface change itself, the resulting port
-        // bounce (and its link / 802.1X re-auth traps) is expected and the
-        // editor does its own targeted re-read. Ignore the reactive refresh for
-        // a few seconds so a self-induced bounce does not trigger table walks.
-        if ((subject.panel === 'interfaces' || subject.tables) && s._ifWriteUntil && Date.now() < s._ifWriteUntil) {
-          return;
-        }
-        if (subject.full) scheduleTrapRefresh(s, '*');
-        else if (subject.tables) scheduleTrapRefresh(s, { tables: subject.tables });
-        else scheduleTrapRefresh(s, subject.panel);
-        return;
-      }
-    }
+    scheduleTrapRefresh(s, { full: !!r.full, tables, modules, ports, portNames, portTables });
   }
 
-  function scheduleTrapRefresh(s, key) {
-    s.trapPending = s.trapPending || new Set();
-    s.trapPendingTables = s.trapPendingTables || new Set();
-    if (key === null || key === '*') s.trapPending.add('*');
-    else if (key && key.tables) { for (const t of key.tables) s.trapPendingTables.add(t); }
-    else s.trapPending.add(key);
+  // A flapping link must not turn into a collection per flap. The server
+  // keeps the same floor; asking a little after it starts its own read means
+  // the page joins that read rather than queueing another.
+  const TRAP_REFRESH_FLOOR_MS = 10000;
+  const TRAP_REFRESH_DELAY_MS = 2500;
+
+  function scheduleTrapRefresh(s, part) {
+    const p = s.trapPending = s.trapPending ||
+      { full: false, tables: new Set(), modules: new Set(), ports: new Set(), portNames: new Set(), portTables: new Set() };
+    if (part.full) p.full = true;
+    for (const k of ['tables', 'modules', 'ports', 'portNames', 'portTables']) for (const v of part[k] || []) p[k].add(v);
     if (s.trapRefreshTimer) return;
     const since = Date.now() - (s.lastTrapRefresh || 0);
-    const wait = Math.max(1500, TRAP_REFRESH_FLOOR_MS - since);
+    const wait = Math.max(TRAP_REFRESH_DELAY_MS, TRAP_REFRESH_FLOOR_MS - since);
     s.trapRefreshTimer = setTimeout(() => {
       s.trapRefreshTimer = null;
       s.lastTrapRefresh = Date.now();
-      const keys = Array.from(s.trapPending);
-      const tables = Array.from(s.trapPendingTables);
-      s.trapPending.clear(); s.trapPendingTables.clear();
-      appLog('info', 'Refreshed after a trap', { host: s.host, scope: keys.concat(tables).join(', ') });
-      if (keys.indexOf('*') >= 0) { loadHealth(s, true); return; }
-      // Specific-table refresh: walk only those tables and repaint the panels
-      // that use them (cheaper than a whole-panel refresh).
-      if (tables.length) { refreshTables(s, tables); }
-      for (const key of keys) {
-        const panel = s.panels.find((p) => p.kind === 'builtin' && p.key === key);
-        if (panel) refreshPanel(s, panel);
-      }
+      const part = { tables: Array.from(p.tables), modules: Array.from(p.modules), ports: Array.from(p.ports),
+        portNames: Array.from(p.portNames), portTables: Array.from(p.portTables) };
+      const full = p.full;
+      s.trapPending = null;
+      appLog('info', 'Refreshed after a trap', { host: s.host,
+        scope: full ? 'everything' : part.tables.concat(part.modules, part.portTables.map((t) => t + ' for ' +
+          part.ports.concat(part.portNames).join('/'))).join(', ') });
+      trapRefresh(s, full ? { full: true } : part);
     }, wait);
+  }
+
+  // Ask the server for its re-read of the part a trap named and show it.
+  function trapRefresh(s, part) {
+    return fetch('/api/collect/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(Object.assign({ target: s.target }, part)) })
+      .then((r) => r.json())
+      .then((b) => {
+        if (!b || b.error) return;
+        if (b.full) { if (b.data) applyFullHealth(s, b.data); return; }
+        const keys = (b.keys || []).slice();
+        if (s.health) for (const k of keys) s.health[k] = b.tables[k];
+        // Single ports (a link trap that named its port): patch those rows.
+        let portsChanged = false;
+        if (s.health && Array.isArray(s.health.interfaces) && keys.indexOf('interfaces') < 0) {
+          for (const [ix, cols] of Object.entries(b.ports || {})) {
+            const row = s.health.interfaces.find((x) => String(x.index) === String(ix));
+            if (row) { Object.assign(row, cols); portsChanged = true; }
+          }
+        }
+        if (portsChanged) keys.push('interfaces');
+        // Rows of per-port tables read for the named ports: replace those rows.
+        if (s.health) {
+          for (const [k, rows] of Object.entries(b.rows || {})) {
+            const held = Array.isArray(s.health[k]) ? s.health[k].slice() : [];
+            for (const r of rows) {
+              const i = held.findIndex((x) => String(x.index) === String(r.index));
+              if (i >= 0) held[i] = r; else held.push(r);
+            }
+            s.health[k] = held;
+            if (keys.indexOf(k) < 0) keys.push(k);
+          }
+        }
+        if (keys.length && s.health) applyPartialHealth(s, keys);
+        if (b.modules && Object.keys(b.modules).length) modulesApply(s, b.modules, b.scalars);
+      })
+      .catch(() => {});
   }
 
   // Re-read just ONE interface's row (admin/oper status and operational speed)
@@ -2641,22 +2609,28 @@
             s.health[key] = body[key];
           }
         }
-        // Repaint panels whose data changed. A converted panel reconciles its
-        // keyed tables in place (no teardown, no reflow, no scroll move); an
-        // unconverted one does a full repaint, so we still preserve the page
-        // scroll position for those as a fallback.
-        const restoreRt = scrollKeeper(s);
-        for (const p of s.panels) {
-          if (p.kind !== 'builtin' || !p._body || !panelDependsOn(p.key, changed)) continue;
-          const forceFull = (PANEL_FULL_REPAINT_TABLES[p.key] || []).some((t) => changed.indexOf(t) !== -1);
-          if (forceFull || !reconcilePanelInPlace(s, p)) repaintPanel(s, p.key);
-        }
-        restoreRt();
-        // Reconcile non-panel views (overlays, badges) whose data just changed,
-        // so their state-driven messages reflect the new values.
-        reconcileViews(s, changed);
+        applyPartialHealth(s, changed);
       })
       .catch(() => {});
+  }
+
+  // Repaint what a partial read changed (`changed`: the health keys it
+  // replaced), from a table refresh or the server's re-read after a trap.
+  function applyPartialHealth(s, changed) {
+    // Repaint panels whose data changed. A converted panel reconciles its
+    // keyed tables in place (no teardown, no reflow, no scroll move); an
+    // unconverted one does a full repaint, so we still preserve the page
+    // scroll position for those as a fallback.
+    const restoreRt = scrollKeeper(s);
+    for (const p of s.panels) {
+      if (p.kind !== 'builtin' || !p._body || !panelDependsOn(p.key, changed)) continue;
+      const forceFull = (PANEL_FULL_REPAINT_TABLES[p.key] || []).some((t) => changed.indexOf(t) !== -1);
+      if (forceFull || !reconcilePanelInPlace(s, p)) repaintPanel(s, p.key);
+    }
+    restoreRt();
+    // Reconcile non-panel views (overlays, badges) whose data just changed,
+    // so their state-driven messages reflect the new values.
+    reconcileViews(s, changed);
   }
 
   /** The sessions this app is holding, for the authentication panel. */
@@ -10719,6 +10693,41 @@
       .then((b) => { st.data = (b && !b.error) ? b : { error: (b && b.error) || 'no answer' }; })
       .finally(() => { st.loading = null; sideRepaint(s, key); });
     return st.loading;
+  }
+
+  // Show the server's re-read of server-side panels after a trap said they
+  // changed (trapRefresh, 04-health.js): `modules` by their collected key
+  // (e.g. { system: ... }), and the health scalars that read also covered
+  // (the Overview's Clock check).
+  function modulesApply(s, modules, scalars) {
+    for (const [key, def] of Object.entries(SERVER_PANELS)) {
+      const d = modules && modules[def.collected];
+      if (d === undefined) continue;
+      const st = s[def.state] = s[def.state] || {};
+      if (st.loading) continue;   // a live read of its own is about to land
+      if (d && (d.ok === false || d.error)) continue;   // keep what is shown
+      st.data = d;
+      st.fetchedAt = Date.now();
+      st.liveAt = Date.now();   // a later copy of the same collection does not undo it
+      if (s.health) s.health[def.collected] = d;
+      sideRepaint(s, key);
+    }
+    // Flash files keep their own state (flashLoad).
+    const fl = modules && modules.flash;
+    if (fl && !fl.error && fl.ok !== false) {
+      const st = s._flash = s._flash || {};
+      if (!st.loading) {
+        st.data = fl; st.fetchedAt = Date.now(); st.liveAt = Date.now();
+        if (s.health) s.health.flash = fl;
+        sideRepaint(s, 'flash');
+      }
+    }
+    if (s.health && scalars && Object.keys(scalars).length) {
+      s.health.scalars = Object.assign({}, s.health.scalars, scalars);
+      for (const p of s.panels || []) {
+        if (p.kind === 'builtin' && p._body && p.key === 'checks') repaintPanel(s, p.key);
+      }
+    }
   }
 
   // Writes from one Apply, one after another, through runButtonAction: steps

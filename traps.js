@@ -127,6 +127,10 @@ function record(message) {
 function start(options) {
   const port = Number(options && options.port) || 162;
   const describe = options && options.describe;
+  // annotate(message) may add to a message before anyone hears of it (the
+  // server adds the part of the switch the trap makes stale, trap-refresh.js,
+  // so the live stream carries it to the page).
+  const annotate = options && options.annotate;
   const communities = (options && options.communities) || ['public'];
 
   if (receiver) return state;
@@ -146,6 +150,9 @@ function start(options) {
         const pdu = data && data.pdu;
         if (!pdu) return;
         const message = shape(pdu, source, describe);
+        if (annotate) {
+          try { annotate(message); } catch (e) { /* the trap still counts */ }
+        }
         log.info('traps', 'Trap received', {
           source, trap: message.name, varbinds: message.varbinds.length
         });

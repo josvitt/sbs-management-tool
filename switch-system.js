@@ -203,6 +203,51 @@ async function readAclRules(session) {
   return out.sort((a, b) => a.list.localeCompare(b.list) || a.priority - b.priority);
 }
 
+// The scalars Clock and time servers' time part reads (readTime).
+const TIME_SCALARS = {};
+for (const k of ['dateTime', 'method', 'zoneOffset', 'zoneCode', 'dstMode', 'dstStart', 'dstEnd', 'dstOffset', 'dstCode',
+  'totalOffset', 'zoneName', 'clockStatus', 'sntpUnicast', 'sntpPoll', 'sntpAuth', 'sntpPort', 'sntpSinceSync']) TIME_SCALARS[k] = SCALARS[k];
+
+const port = (v) => (v == null ? null : Number(v));
+
+// The `time` part of readSystem from its scalars and the time servers.
+function timeFrom(s, servers) {
+  return {
+    now: switchDateTime(text(s.dateTime)),
+    method: METHOD[Number(s.method)] || null,
+    clock: CLOCK[Number(s.clockStatus)] || null,
+    zoneOffset: s.zoneOffset == null ? null : text(s.zoneOffset),
+    zoneCode: s.zoneCode == null ? null : text(s.zoneCode),
+    zoneName: s.zoneName == null ? null : text(s.zoneName),
+    totalOffsetSec: num(s.totalOffset),
+    dst: {
+      mode: DST_MODE[Number(s.dstMode)] || null,
+      start: s.dstStart == null ? null : text(s.dstStart),
+      end: s.dstEnd == null ? null : text(s.dstEnd),
+      offsetMin: num(s.dstOffset),
+      code: s.dstCode == null ? null : text(s.dstCode)
+    },
+    sntp: {
+      unicast: enabled(s.sntpUnicast),
+      poll: truth(s.sntpPoll),
+      auth: enabled(s.sntpAuth),
+      port: port(s.sntpPort),
+      sinceSyncSec: num(s.sntpSinceSync)
+    },
+    servers
+  };
+}
+
+/**
+ * Only the clock and the time servers (readSystem's `time`), for a clock
+ * trap: local users and management access are not read.
+ */
+async function readTime(session) {
+  const s = await getScalars(session, TIME_SCALARS, 15);
+  const servers = await readServers(session).catch(() => []);
+  return timeFrom(s, servers);
+}
+
 /**
  * Everything the System panel shows.
  * Resolves { time, users, access }. A part the switch does not answer is
@@ -215,32 +260,8 @@ async function readSystem(session) {
     readUsers(session).catch(() => []),
     readAclRules(session).catch(() => [])
   ]);
-  const port = (v) => (v == null ? null : Number(v));
   return {
-    time: {
-      now: switchDateTime(text(s.dateTime)),
-      method: METHOD[Number(s.method)] || null,
-      clock: CLOCK[Number(s.clockStatus)] || null,
-      zoneOffset: s.zoneOffset == null ? null : text(s.zoneOffset),
-      zoneCode: s.zoneCode == null ? null : text(s.zoneCode),
-      zoneName: s.zoneName == null ? null : text(s.zoneName),
-      totalOffsetSec: num(s.totalOffset),
-      dst: {
-        mode: DST_MODE[Number(s.dstMode)] || null,
-        start: s.dstStart == null ? null : text(s.dstStart),
-        end: s.dstEnd == null ? null : text(s.dstEnd),
-        offsetMin: num(s.dstOffset),
-        code: s.dstCode == null ? null : text(s.dstCode)
-      },
-      sntp: {
-        unicast: enabled(s.sntpUnicast),
-        poll: truth(s.sntpPoll),
-        auth: enabled(s.sntpAuth),
-        port: port(s.sntpPort),
-        sinceSyncSec: num(s.sntpSinceSync)
-      },
-      servers
-    },
+    time: timeFrom(s, servers),
     users: { localEnabled: truth(s.localUsers), list: users },
     access: {
       telnet: truth(s.telnet),
@@ -286,6 +307,27 @@ async function setTimeZone(session, offset, code) {
   }
   await setVarbinds(session, vbs);
   return { zoneOffset: off, zoneCode: code == null ? undefined : String(code).trim() };
+}
+
+/**
+ * The Overview's clock scalars (health.js CLOCK_SCALARS) as a full collection
+ * would hold them, from a readSystem result. readSystem reads the same three
+ * objects, so after it re-reads Clock and time servers (a clock trap) the
+ * Health page's Clock check can follow without another request. Only what was
+ * reported is returned.
+ */
+function clockScalars(system) {
+  const t = system && system.time;
+  if (!t) return {};
+  const out = {};
+  const code = Object.keys(CLOCK).find((k) => CLOCK[k] === t.clock);
+  if (code) out.rlClockStatus = { value: Number(code), display: t.clock, oid: SCALARS.clockStatus };
+  const sntp = t.sntp || {};
+  if (sntp.unicast != null) {
+    out.rlSntpUnicastAdminState = { value: sntp.unicast ? 1 : 2, display: sntp.unicast ? 'enabled' : 'disabled', oid: SCALARS.sntpUnicast };
+  }
+  if (sntp.sinceSyncSec != null) out.rlSntpTimeSinceLastSync = { value: sntp.sinceSyncSec, display: String(sntp.sinceSyncSec), oid: SCALARS.sntpSinceSync };
+  return out;
 }
 
 /** Turn SNTP (unicast) on or off. */
@@ -370,5 +412,5 @@ async function setService(session, service, on) {
   return { service, on: !!on };
 }
 
-module.exports = { readSystem, setTimeZone, setSntp, setClock,
+module.exports = { readSystem, readTime, clockScalars, setTimeZone, setSntp, setClock,
   setUserPrivilege, deleteUser, setService, normaliseOffset, stringIndex, switchDateTime, takeInet, inetText, SCALARS, SNTP_SERVERS, USERS, MNG_RULES };

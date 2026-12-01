@@ -78,6 +78,41 @@
     return st.loading;
   }
 
+  // Show the server's re-read of server-side panels after a trap said they
+  // changed (trapRefresh, 04-health.js): `modules` by their collected key
+  // (e.g. { system: ... }), and the health scalars that read also covered
+  // (the Overview's Clock check).
+  function modulesApply(s, modules, scalars) {
+    for (const [key, def] of Object.entries(SERVER_PANELS)) {
+      const d = modules && modules[def.collected];
+      if (d === undefined) continue;
+      const st = s[def.state] = s[def.state] || {};
+      if (st.loading) continue;   // a live read of its own is about to land
+      if (d && (d.ok === false || d.error)) continue;   // keep what is shown
+      st.data = d;
+      st.fetchedAt = Date.now();
+      st.liveAt = Date.now();   // a later copy of the same collection does not undo it
+      if (s.health) s.health[def.collected] = d;
+      sideRepaint(s, key);
+    }
+    // Flash files keep their own state (flashLoad).
+    const fl = modules && modules.flash;
+    if (fl && !fl.error && fl.ok !== false) {
+      const st = s._flash = s._flash || {};
+      if (!st.loading) {
+        st.data = fl; st.fetchedAt = Date.now(); st.liveAt = Date.now();
+        if (s.health) s.health.flash = fl;
+        sideRepaint(s, 'flash');
+      }
+    }
+    if (s.health && scalars && Object.keys(scalars).length) {
+      s.health.scalars = Object.assign({}, s.health.scalars, scalars);
+      for (const p of s.panels || []) {
+        if (p.kind === 'builtin' && p._body && p.key === 'checks') repaintPanel(s, p.key);
+      }
+    }
+  }
+
   // Writes from one Apply, one after another, through runButtonAction: steps
   // is [[url, payload], ...] and the first refusal stops them. When they land
   // the config is marked unsaved (except for a panel marked `clean`) and the
