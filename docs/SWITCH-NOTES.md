@@ -312,9 +312,22 @@ Read from a C1300 (25 Nov 2026, firmware 4.1.9.92):
   first, or the switch-made G_TestGroup; SHA-256 or SHA; one PDU or split;
   createAndGo or createAndWait): still InconsistentValue on
   `usmUserAuthProtocol`. The MIB supports this; the switch refuses it over
-  SNMPv2c; cause unknown. Not yet tried: the same writes sent over SNMPv3
-  by a user with write access, in case the switch changes USM only for a
-  v3 request. Deleting a user (destroy) is offered and works.
+  SNMPv2c. **Over SNMPv3 too** (a user whose group has DefaultSuper as
+  read and write view): the group and the mappings are taken, every user
+  row is refused the same way. So it is not the SNMP version, the access
+  or the group. The MIB supports creating a user; the switch refuses it in
+  every form tried; cause unknown. The app lists and deletes SNMPv3 users
+  and says to add them on the switch's web page.
+- **Over SNMPv3 with DefaultSuper, `rlUsmUserExtTable` returns every
+  SNMPv3 user's passwords in clear text** (columns 1 and 2; over v2c they
+  read ""). The app never reads that table, recordings are made over v2c,
+  and the probe and the watcher print only the length. Keep DefaultSuper
+  for admins only.
+- **The view decides what SNMP shows of users and groups.** Over v2c the
+  community's view hid the switch-made user's `vacmSecurityToGroupTable`
+  row, which reads "G_TestGroup" over v3 with DefaultSuper; the Default
+  view hides USM and VACM altogether, so a v3 user with it can sign in but
+  reads none of them and every write there is NoAccess.
 
 ## CLI and console (`routes/terminal.js`, `serial.js`, `public/tech-parse.js`)
 

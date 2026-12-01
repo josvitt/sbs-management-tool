@@ -323,7 +323,7 @@ async function probeUsers() {
   log('Users now:', before.join(', ') || 'none');
   // Is the extension table there at all? Read it for the first user.
   const ext = await walkNext(USM_EXT, 4);
-  log('rlUsmUserExtTable reads:', ext.length ? ext.map((vb) => vb.oid.slice(USM_EXT.length) + '=' + show(vb)).join(', ') : 'nothing (empty or write-only)');
+  log('rlUsmUserExtTable reads:', ext.length ? ext.map((vb) => vb.oid.slice(USM_EXT.length) + '=' + (Buffer.isBuffer(vb.value) ? vb.value.length + ' bytes (not shown: over v3 this holds the clear-text password)' : show(vb))).join(', ') : 'nothing (empty or write-only)');
   // The switch-made user, column by column (keys read empty), and its group.
   for (const vb of await walkNext(USM + '.13', 4)) {
     refUser = vb.oid.slice(USM.length + 4);

@@ -52,7 +52,10 @@ async function walk(base, max = 4000) {
   for (let i = 0; i < max; i++) {
     const vb = await new Promise((r) => session.getNext([oid], (e, v) => r(e ? null : v[0])));
     if (!vb || snmp.isVarbindError(vb) || !vb.oid.startsWith(base + '.')) break;
-    out.set(vb.oid, show(vb)); oid = vb.oid;
+    // rlUsmUserExtTable holds each user's passwords in clear text for a v3
+    // reader with DefaultSuper: only their length is kept.
+    const secret = vb.oid.startsWith('1.3.6.1.4.1.9.6.1.101.98.1.8.1.') && Buffer.isBuffer(vb.value);
+    out.set(vb.oid, secret ? '(' + vb.value.length + ' bytes, not shown)' : show(vb)); oid = vb.oid;
   }
   return out;
 }
