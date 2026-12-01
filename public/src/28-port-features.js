@@ -1,7 +1,7 @@
   // =================================================================
   // 28-port-features.js: The Port features panel and the port popout's
-  // Features tab (PoE, port security, storm control, LLDP/CDP/EEE, cable
-  // test), plus port mirroring and errdisable recovery.
+  // PoE tab and Features tab (port security, storm control, LLDP/CDP/EEE,
+  // cable test), plus port mirroring and errdisable recovery.
   // =================================================================
 
   // A keyed panel with a server-side reader (standard B1 family b2), like
@@ -40,11 +40,10 @@
     return String(r.result);
   }
 
-  // ---- the port popout's Features tab ----
+  // ---- the port popout's PoE tab ----
 
-  function buildPortFeatures(s, ifx, pane) {
+  function buildPortPoe(s, ifx, pane) {
     const d = (s._ports && s._ports.data) || {};
-    const msg = el('div', 'port-detail-msg');
     const done = () => { const pop = pane.closest && pane.closest('.port-detail-back'); if (pop) pop.remove(); };
 
     // PoE (pethPsePortTable is indexed group.port, where port is the ifIndex).
@@ -69,7 +68,15 @@
       });
       sec.body.appendChild(actions);
       pane.appendChild(sec.sec);
-    }
+    } else pane.appendChild(el('div', 'card-sub', 'This port gives no power.'));
+  }
+
+  // ---- the port popout's Features tab ----
+
+  function buildPortFeatures(s, ifx, pane) {
+    const d = (s._ports && s._ports.data) || {};
+    const msg = el('div', 'port-detail-msg');
+    const done = () => { const pop = pane.closest && pane.closest('.port-detail-back'); if (pop) pop.remove(); };
 
     // Port security (swIfLock).
     const sec0 = rowFor(d.security, 'ifIndex', ifx);
@@ -198,6 +205,10 @@
   // The Features tab, for openPortDetail. Loads the data first when needed.
   function portFeaturesTab(s, ifx) {
     return { label: 'Features', fill: (pane) => panelLoaded(s, 'portfeatures', pane, () => buildPortFeatures(s, ifx, pane)) };
+  }
+  // The PoE tab, for openPortDetail: power, priority and limit on their own.
+  function portPoeTab(s, ifx) {
+    return { label: 'PoE', fill: (pane) => panelLoaded(s, 'portfeatures', pane, () => buildPortPoe(s, ifx, pane)) };
   }
 
   // ---- the panel ----

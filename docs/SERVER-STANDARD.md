@@ -284,7 +284,7 @@ it needs. Its usual presets are the behaviour before 2.2.0.
   numbers the probe reads. In `fast` the probe reads them; in `full` they are
   sampled into the metric history from the full read (`rlCpuUtilDuringLast5Minutes`,
   `summary.poeUsedW`, `rlSctCpuRate`, and the saved flag feeds the config gate
-  from there, §5); `off` reads nothing. Answering and Restart are `fixed`
+  from there, §5); `off` reads nothing. Answering and Uptime are `fixed`
   (sysUpTime is the probe); Configuration saved is `required` (the config
   gate and the unsaved bar depend on it), so it can move but not go off.
 - **Finding checks** own the findings `buildAlerts` makes (`owns`; the page no

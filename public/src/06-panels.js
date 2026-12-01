@@ -364,14 +364,13 @@
     const front = hasIf && Number(detail.ifIndex) < 1000;
     const info = portActionInfo(s, detail);
 
-    // ---- Port tab: identity fields + PoE ----
-    // ---- Port tab: identity fields + PoE, then physical settings below ----
+    // ---- Port tab: identity fields, then physical settings below ----
     tabs.push({ label: 'Port', fill: (pane) => {
       const defs = el('dl', 'port-detail-grid');
       const addField = (k, v) => { if (v === undefined || v === null || v === '') return; defs.appendChild(el('dt', '', k)); defs.appendChild(el('dd', '', enumWord(String(v)))); };
       for (const k in (detail.fields || {})) addField(k, detail.fields[k]);
-      // PoE is read and set on the Features tab; it is listed here only for a
-      // port that has no Features tab, so it is said in one place.
+      // PoE is read and set on the PoE tab; it is listed here only for a
+      // port that has no PoE tab, so it is said in one place.
       if (detail.poe && !front) { for (const k in detail.poe) addField('PoE ' + k, detail.poe[k]); }
       if (defs.children.length) pane.appendChild(defs);
       // Physical interface settings (on-demand) stacked under the identity grid.
@@ -399,6 +398,10 @@
       }
     } });
 
+
+    // ---- PoE tab: power, priority and limit (28-port-features.js), for a
+    // front-panel port that can give power. ----
+    if (front && detail.poe) tabs.push(portPoeTab(s, Number(detail.ifIndex)));
 
     // ---- Switchport tab, with the port's Voice VLAN settings under it ----
     // A routed port's address is set in the IP addressing panel, not here.
@@ -428,7 +431,7 @@
       tabs.push({ label: '802.1X', fill: (pane) => { pane.appendChild(buildDot1xEditor(s, detail)); } });
     }
 
-    // ---- Features tab: PoE, port security, storm control, discovery, cable
+    // ---- Features tab: port security, storm control, discovery, cable
     // test (28-port-features.js), then trusted for DHCP snooping and ARP
     // inspection (30-switch-security.js). Front-panel ports only. ----
     if (front) tabs.push(stackedTab('Features', [portFeaturesTab(s, Number(detail.ifIndex)), secPortTab(s, Number(detail.ifIndex))]));

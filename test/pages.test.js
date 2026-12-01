@@ -66,12 +66,16 @@ test('Health keeps the 30-second checks, with no countdown, and the full read on
   // The checks and their presets are the server's (checks.js); the page shows them by preset.
   const { places, CHECKS } = require('../checks');
   const label = (id) => CHECKS.find((c) => c.id === id).label;
-  assert.deepEqual(['Answering', 'Restart', 'CPU', 'PoE power', 'CPU input rate', 'Configuration saved'],
+  assert.deepEqual(['Answering', 'Uptime', 'CPU', 'PoE power', 'CPU input rate', 'Configuration saved'],
     CHECKS.filter((c) => c.place === 'fast').map((c) => c.label));
   for (const name of ['Status light', 'PoE port faults', 'PoE budget', 'Temperature', 'Power supplies', 'Fans', 'Flash free', 'Spanning tree', '802.1X lockouts', 'Port errors']) {
     assert.ok(CHECKS.some((c) => c.label === name && c.place === 'full'), name);
   }
   assert.equal(typeof places, 'function'); assert.equal(label('reach'), 'Answering');
+  // Uptime shows how long the switch has been up, and is not a way into Reboot.
+  const uptime = pages.slice(pages.indexOf("key: 'uptime'"), pages.indexOf('return out;', pages.indexOf("key: 'uptime'")));
+  assert.match(uptime, /label: 'Uptime'/);
+  assert.doesNotMatch(uptime, /go:/);
   assert.match(pages, /for \(const place of \['fast', 'full'\]\)/);
   assert.match(pages, /healthChecks\.filter\(\(x\) => x\.place === place\)/);
   assert.match(pages, /function openEditChecks\(s\)/);
@@ -97,9 +101,10 @@ test('the header bar saves and compares through the one save path', () => {
 
 test('the Front panel opens a port exactly as its Interfaces row does', () => {
   const shell = read('33-shell.js');
-  // The strip under the face opens the same detail the Ports row does.
-  assert.match(shell, /const detail = portDetail\(D, r, picked\.poe\);/);
-  assert.match(shell, /openPortDetail\(s, detail\)/);
+  // A click on a port opens the same detail the Ports row does, straight away:
+  // no strip under the face, no second click.
+  assert.match(shell, /openPortDetail\(s, portDetail\(D, r, poe\)\)/);
+  assert.doesNotMatch(shell, /fpPick|frontPick|fp-pick/);
   const bodies = read('11-panel-bodies.js');
   assert.match(bodies, /const detail = portDetail\(D, r, poe\);/);
   assert.match(bodies, /case 'frontpanel': paintFrontPanel\(s, body\); return;/);
@@ -130,12 +135,13 @@ test('who is signed in and the 802.1X settings are separate cards', () => {
 test('the port popout offers every per-port setting, in fewer tabs', () => {
   const src = read('06-panels.js');
   const pop = slice(src, '  function openPortDetail(s, detail, opts) {', '\n  }\n');
+  assert.match(pop, /if \(front && detail\.poe\) tabs\.push\(portPoeTab\(s, Number\(detail\.ifIndex\)\)\)/);
   assert.match(pop, /stackedTab\('Features', \[portFeaturesTab\(s, Number\(detail\.ifIndex\)\), secPortTab\(s, Number\(detail\.ifIndex\)\)\]\)/);
   assert.match(pop, /tabs\.push\(qosPortTab\(s, Number\(detail\.ifIndex\)\)\)/);
   assert.doesNotMatch(pop, /tabs\.push\(secPortTab/);
   // Voice VLAN sits under Switchport, and has a tab only where there is no Switchport tab.
   assert.match(pop, /if \(voiceOuiMode\) \{ pane\.appendChild\(el\('div', 'port-detail-sub', 'Voice VLAN'\)\); voiceFill\(pane\); \}/);
-  for (const [f, fn] of [['28-port-features.js', 'portFeaturesTab'], ['29-stp-settings.js', 'stpPortTab'], ['32-qos.js', 'qosPortTab']]) {
+  for (const [f, fn] of [['28-port-features.js', 'portFeaturesTab'], ['28-port-features.js', 'portPoeTab'], ['29-stp-settings.js', 'stpPortTab'], ['32-qos.js', 'qosPortTab']]) {
     assert.match(read(f), new RegExp('function ' + fn + '\\(s, ifx\\) \\{\\n    return \\{ label: \'[^\']+\', fill: \\(pane\\) => panelLoaded\\('), f);
   }
 });
