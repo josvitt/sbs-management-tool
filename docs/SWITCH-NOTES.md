@@ -303,9 +303,18 @@ Read from a C1300 (25 Nov 2026, firmware 4.1.9.92):
   levels) and mapping a name to it (`vacmSecurityToGroupTable`) are taken.
   The switch-made user (SHA-256, AES-128, nonVolatile) has **no row in
   `vacmSecurityToGroupTable`**, so the switch keeps a user's group somewhere
-  else. The MIB supports this; the switch refuses it; cause unknown. Next
-  step: record which objects change when a user is made on the switch's
-  web page. Deleting a user (destroy) is offered and works.
+  else. A user made on the switch's web page (recorded with
+  `scripts/watch-snmpv3-user.js`) adds only its `usmUserTable` row (SHA-256
+  10.1.1.5 although the page says SHA, AES, cloneFrom 0.0, nonVolatile,
+  active), its two `rlUsmUserExtTable` columns (reading "") and a
+  `vacmSecurityToGroupTable` row to "G_<group>": the switch names groups
+  with a G_ prefix. A third round matched that exactly (a G_ group mapped
+  first, or the switch-made G_TestGroup; SHA-256 or SHA; one PDU or split;
+  createAndGo or createAndWait): still InconsistentValue on
+  `usmUserAuthProtocol`. The MIB supports this; the switch refuses it over
+  SNMPv2c; cause unknown. Not yet tried: the same writes sent over SNMPv3
+  by a user with write access, in case the switch changes USM only for a
+  v3 request. Deleting a user (destroy) is offered and works.
 
 ## CLI and console (`routes/terminal.js`, `serial.js`, `public/tech-parse.js`)
 
