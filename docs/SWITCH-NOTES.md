@@ -507,18 +507,29 @@ Proven on a C1300-24MGP-4X (4.1.9.92) running Rapid PVST+, with
   `rldot1dStpPortAutoEdgePort` (on by default) and
   `rldot1dStpPortBpduGuardEnable`. Each is sent as its own SET, so a refusal
   names its column.
-- **Per VLAN: the MIB supports this; the switch refuses it; cause
-  unknown** (C1300-24MGP-4X, 4.1.9.92, probes of 1 and 2 Dec 2026).
-  `rlBrgPvstVlanTable` and `rlBrgPvstPortTable` are empty until a VLAN is
-  configured, and the `rldot1sMstp` tables are empty under PVST. For VLAN 1
-  and gi1/0/4 the switch refused every form: the priority or cost column
-  on the row as it is (NotWritable), createAndGo with the columns
-  (NotWritable on the row status), createAndWait then active (WrongValue
-  on the row status) and other value types (WrongType). Per-VLAN priority
-  and cost lines merged into the running configuration by TFTP were read
-  by the switch but changed nothing, so there was no switch-made row to
-  encode from. The app shows per-VLAN values read-only and says to set
-  them on the switch's web page.
+- **Per VLAN: VLAN 1's rows mirror the switch's own settings and are
+  read-only; every other VLAN's rows are written as the switch takes
+  them** (probes of 1 and 2 Dec 2026, `scripts/probe-half-built.js
+  --only=pvst2,pvst3`). `rlBrgPvstVlanTable` (VLAN; .2 hello, .3 forward
+  delay, .4 max age, .5 priority, .6 row status) and `rlBrgPvstPortTable`
+  (VLAN, bridge port = ifIndex; .3 cost, .4 priority, .5 row status) are
+  empty until something is set. Set on the switch's web page, VLAN 1's
+  priority and gi1/0/4's cost in VLAN 1 went into the configuration as the
+  whole-switch `spanning-tree priority 36864` and the port's own
+  `spanning-tree cost 4`, and appeared as VLAN 1 rows that refuse every
+  write (NotWritable on the columns, WrongValue on notInService, WrongType
+  for Gauge, NotWritable on destroy). So VLAN 1 is set with
+  `dot1dStpPriority` and the port's own cost and priority. For VLAN 10:
+  the priority and createAndGo in one PDU makes the row (read as
+  `spanning-tree vlan 10 priority 36864`; the timers may be sent too, as
+  the switch fills them); the priority column alone changes it; destroy
+  removes it. A port: cost, priority and createAndGo in one PDU (read as
+  `spanning-tree vlan 10 cost 8` and `... port-priority 64` under the
+  interface); the cost alone changes in place; destroy removes it.
+  **Destroy leaves the port's priority running in that VLAN at the removed
+  value** (64 read on until a reload), while the cost goes back; so the app
+  sets the priority back to 128 before it destroys the row. Sending the
+  VLAN index column (.1) with createAndGo is refused (NotWritable).
 - **MSTP instances:** not tried (.253 runs PVST, so there was no switch-made
   `rldot1sMstpInstanceTable` row to encode from).
 

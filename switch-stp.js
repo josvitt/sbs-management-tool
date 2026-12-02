@@ -2,8 +2,9 @@
 
 /**
  * Spanning tree settings over SNMP: the mode, the bridge priority (for the
- * whole switch, per VLAN under PVST, per instance under MSTP) and, per port,
- * the cost, priority, edge (PortFast) and BPDU guard.
+ * whole switch and per VLAN under PVST; per MSTP instance it is only read)
+ * and, per port, the cost, priority, edge (PortFast) and BPDU guard, and
+ * under PVST a port's own cost and priority in one VLAN.
  *
  * The health reader (health.js) already shows the running tree; this module
  * reads the settings behind it and writes them.
@@ -62,6 +63,7 @@ const SCALARS = {
 };
 
 const MODE = { 0: 'stp', 2: 'rstp', 3: 'mstp', 6: 'pvst', 8: 'rapid-pvst' };
+const ROW = { createAndGo: 4, destroy: 6 };
 const ROLE = { 1: 'disabled', 2: 'alternate', 3: 'backup', 4: 'root', 5: 'designated', 6: 'master' };
 const P2P = { 0: 'on', 1: 'off', 2: 'auto' };
 
@@ -207,18 +209,95 @@ async function setMode(session, mode) {
 
 /**
  * The bridge priority for the whole switch (STP, RSTP, and the common
- * instance under MSTP or PVST).
- *
- * Per VLAN (PVST) it is not written: on a C1300 on 4.1.9.92 the switch
- * refused every form tried (NotWritable, WrongValue, WrongType) on rlBrgPvstVlanTable and
- * rlBrgPvstPortTable (the columns on the row as it is, createAndGo with
- * the columns, createAndWait then active), and it keeps no row there for a
- * VLAN until one is configured. See docs/SWITCH-NOTES.md, "Spanning tree".
+ * instance under MSTP or PVST). Under PVST this is also VLAN 1's priority:
+ * the switch shows it as VLAN 1's row in rlBrgPvstVlanTable, which is
+ * read-only (probe of 2 Dec 2026, docs/SWITCH-NOTES.md, "Spanning tree").
  */
 async function setBridgePriority(session, priority) {
   const n = checkBridgePriority(priority);
   await setVarbinds(session, [I(SCALARS.priority, n)]);
   return { priority: n };
+}
+
+function checkVlan(vlan) {
+  const n = Number(vlan);
+  if (!Number.isInteger(n) || n < 1 || n > 4094) throw new Error('vlan must be 1 to 4094.');
+  return n;
+}
+
+/**
+ * One VLAN's own bridge priority under PVST, or null to go back to the
+ * switch's priority. Written as the switch takes it (probes of 2 Dec 2026,
+ * docs/SWITCH-NOTES.md): a VLAN with no row gets one made with the
+ * priority and createAndGo in one PDU; a VLAN with a row has its priority
+ * column set; destroy removes the row. VLAN 1 has no row of its own to
+ * write: its priority is the switch's (setBridgePriority).
+ */
+async function setVlanPriority(session, vlan, priority) {
+  const v = checkVlan(vlan);
+  const n = priority == null ? null : checkBridgePriority(priority);
+  if (v === 1) {
+    if (n == null) throw new Error('VLAN 1 uses the switch\'s bridge priority; set that instead.');
+    await setBridgePriority(session, n);
+    return { vlan: 1, priority: n, viaSwitch: true };
+  }
+  const col = (c) => PVST_VLAN + '.' + c + '.' + v;
+  const has = num((await getScalars(session, { status: col(6) })).status) != null;
+  if (n == null) {
+    if (has) await setVarbinds(session, [I(col(6), ROW.destroy)]);
+    if (num((await getScalars(session, { status: col(6) })).status) != null) throw new Error('The switch kept VLAN ' + v + '\'s own priority.');
+    return { vlan: v, priority: null };
+  }
+  await setVarbinds(session, has ? [I(col(5), n)] : [I(col(5), n), I(col(6), ROW.createAndGo)]);
+  const got = num((await getScalars(session, { priority: col(5) })).priority);
+  if (got !== n) throw new Error('The switch did not keep VLAN ' + v + '\'s priority (it reads ' + got + ').');
+  return { vlan: v, priority: n };
+}
+
+/**
+ * One port's own cost and priority in one VLAN under PVST, by bridge port
+ * (its ifIndex on a C1300), or null to go back to the port's settings.
+ * Written as the switch takes it (probe of 2 Dec 2026): a new row is the
+ * cost, the priority and createAndGo in one PDU; a row's columns are set in
+ * place; destroy removes it. Destroy leaves the port's priority in that
+ * VLAN running at the removed value until a reload, so the priority is set
+ * back to 128 first. VLAN 1 has no row of its own to write: there the
+ * port's own cost and priority apply (setPort).
+ */
+async function setVlanPort(session, vlan, port, p) {
+  const v = checkVlan(vlan);
+  const n = checkPort(port);
+  if (v === 1) throw new Error('In VLAN 1 a port uses its own cost and priority; change those instead.');
+  const col = (c) => PVST_PORT + '.' + c + '.' + v + '.' + n;
+  const read = async () => getScalars(session, { cost: col(3), priority: col(4), status: col(5) });
+  const was = await read();
+  const has = num(was.status) != null;
+  if (p == null) {
+    if (has) {
+      if (num(was.priority) !== 128) await setVarbinds(session, [I(col(4), 128)]);
+      await setVarbinds(session, [I(col(5), ROW.destroy)]);
+    }
+    if (num((await read()).status) != null) throw new Error('The switch kept the port\'s own settings in VLAN ' + v + '.');
+    return { vlan: v, port: n, cleared: true };
+  }
+  const cost = p.cost == null ? null : checkCost(p.cost);
+  const pri = p.priority == null ? null : checkPortPriority(p.priority);
+  if (cost == null && pri == null) throw new Error('Nothing to change.');
+  if (!has) {
+    if (cost == null || pri == null) throw new Error('A port\'s first setting in a VLAN needs both the cost and the priority.');
+    if (cost === 0) throw new Error('The cost in one VLAN is 1 to 200000000.');
+    await setVarbinds(session, [I(col(3), cost), I(col(4), pri), I(col(5), ROW.createAndGo)]);
+  } else {
+    if (cost === 0) throw new Error('The cost in one VLAN is 1 to 200000000.');
+    // One SET each, so a refused column names itself.
+    if (cost != null && cost !== num(was.cost)) await setVarbinds(session, [I(col(3), cost)]);
+    if (pri != null && pri !== num(was.priority)) await setVarbinds(session, [I(col(4), pri)]);
+  }
+  const got = await read();
+  if ((cost != null && num(got.cost) !== cost) || (pri != null && num(got.priority) !== pri)) {
+    throw new Error('The switch did not keep the port\'s settings in VLAN ' + v + ' (cost ' + num(got.cost) + ', priority ' + num(got.priority) + ').');
+  }
+  return { vlan: v, port: n, cost: num(got.cost), priority: num(got.priority) };
 }
 
 /**
@@ -245,6 +324,6 @@ async function setPort(session, port, p) {
 }
 
 module.exports = {
-  readStp, setEnabled, setMode, setBridgePriority, setPort, SCALARS, MODE, DOT1D, STP_PORT, STP_EXT, BASE_PORT, RL_STP, RL_PORT, BPDU_GUARD,
+  readStp, setEnabled, setMode, setBridgePriority, setVlanPriority, setVlanPort, setPort, SCALARS, MODE, DOT1D, STP_PORT, STP_EXT, BASE_PORT, RL_STP, RL_PORT, BPDU_GUARD,
   PVST_VLAN, PVST_PORT, MSTP_INST, MSTP_PORT
 };

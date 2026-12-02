@@ -1,8 +1,9 @@
   // =================================================================
   // 29-stp-settings.js: The Spanning tree settings panel and the port
   // popout's Spanning tree tab: on or off, the mode, the bridge priority
-  // (switch, VLAN or MSTP instance) and per port the cost, priority,
-  // PortFast and BPDU guard. The Spanning tree panel (11-panel-bodies.js)
+  // (switch, and per VLAN under PVST) and per port the cost, priority,
+  // PortFast and BPDU guard, and under PVST a port's own cost and priority
+  // in one VLAN. The Spanning tree panel (11-panel-bodies.js)
   // shows the running tree; this one changes it.
   // =================================================================
 
@@ -67,9 +68,51 @@
     sec.body.appendChild(actions);
     pane.appendChild(sec.sec);
 
-    if (stpPerVlan(d.mode) || d.mode === 'mstp') pane.appendChild(el('div', 'card-sub', 'These settings apply in every ' +
-      (d.mode === 'mstp' ? 'instance' : 'VLAN') + '. A cost or priority for one ' + (d.mode === 'mstp' ? 'instance' : 'VLAN') +
-      ' is set on the switch\'s own web page: the switch does not take it over SNMP.'));
+    if (d.mode === 'mstp') pane.appendChild(el('div', 'card-sub', 'These settings apply in every instance. ' +
+      'A cost or priority for one instance is set on the switch\'s own web page for now.'));
+    if (stpPerVlan(d.mode)) pane.appendChild(stpPortVlans(s, d, r, done));
+  }
+
+  // Under PVST a port can have its own cost and priority in one VLAN
+  // (switch-stp.js, setVlanPort). VLAN 1 uses the port's settings above.
+  function stpPortVlans(s, d, r, done) {
+    const sec = formSection('In one VLAN');
+    sec.body.appendChild(el('div', 'card-sub', 'The settings above apply in every VLAN, and always in VLAN 1. ' +
+      'Here the port can have its own cost and priority in another VLAN.'));
+    const own = [];
+    for (const v of d.vlans || []) for (const x of v.ports || []) if (x.port === r.port) own.push({ vlan: v.vlan, cost: x.cost, priority: x.priority });
+    if (own.length) {
+      sec.body.appendChild(plainTable(s, ['VLAN', 'Cost', 'Priority', ''], own.map((x) => [
+        { v: 'VLAN ' + x.vlan, mono: true }, { v: x.cost == null ? '\u2014' : String(x.cost), mono: true }, { v: x.priority == null ? '\u2014' : String(x.priority), mono: true },
+        { cellNode: actGroup([actBtnConfirm('Remove', (e) => panelWrite('stpsettings', e.currentTarget, s, '/api/stp/vlan-port',
+          { vlan: x.vlan, port: r.port, clear: true }, 'Remove', done), 'danger', 'Use the port\'s settings above in this VLAN')]) }
+      ])));
+    }
+    const vlans = ((s.health && s.health.vlans) || []).map((v) => Number(v.index)).filter((n) => Number.isInteger(n) && n > 1).sort((a, b) => a - b);
+    if (!vlans.length) { sec.body.appendChild(el('div', 'card-sub', 'There is no VLAN other than VLAN 1.')); return sec.sec; }
+    const vSel = selectInput(vlans.map((n) => ({ label: 'VLAN ' + n, value: String(n) })), String(vlans[0]));
+    const pri = selectInput(portPriorityOptions(), String(r.priority == null ? 128 : r.priority));
+    const cost = textInput(r.cost == null ? '' : String(r.cost), 'e.g. 20000'); cost.size = 10;
+    const fill = () => {
+      const x = own.find((o) => o.vlan === Number(vSel.value));
+      if (x) { cost.value = String(x.cost == null ? '' : x.cost); pri.value = String(x.priority == null ? 128 : x.priority); }
+    };
+    vSel.setAttribute('aria-label', 'VLAN');
+    cost.setAttribute('aria-label', 'Cost in this VLAN');
+    pri.setAttribute('aria-label', 'Port priority in this VLAN');
+    vSel.addEventListener('change', fill);
+    fill();
+    sec.body.appendChild(field('VLAN', vSel));
+    sec.body.appendChild(field('Cost', cost));
+    sec.body.appendChild(field('Port priority', pri));
+    const { actions, apply } = applyActions('Set for this VLAN');
+    apply.addEventListener('click', (e) => {
+      const c = Number(cost.value);
+      if (!Number.isInteger(c) || c < 1) { toast('The cost is a whole number, 1 or more.', 'error'); return; }
+      panelWrite('stpsettings', e.currentTarget, s, '/api/stp/vlan-port', { vlan: Number(vSel.value), port: r.port, cost: c, priority: Number(pri.value) }, 'Set for this VLAN', done);
+    });
+    sec.body.appendChild(actions);
+    return sec.sec;
   }
 
   function stpPortTab(s, ifx) {
@@ -112,20 +155,37 @@
           (d.enabled ? 'Turn off' : 'Turn on') + ' spanning tree'), { danger: true, label: 'Spanning tree' })),
       settingRow('mode', 'Mode', 'Changing it makes every switch rebuild its tree, which stops traffic for a few seconds.',
         { cellNode: modeCtl, sig: 'm:' + d.mode }),
-      settingRow('pri', per === 'none' ? 'Bridge priority' : 'Bridge priority (every ' + (per === 'vlan' ? 'VLAN' : 'instance') + ')',
-        'The switch with the lowest priority becomes the root bridge. 32768 is the default.',
+      settingRow('pri', per === 'none' ? 'Bridge priority' : (per === 'vlan' ? 'Bridge priority (the switch)' : 'Bridge priority (every instance)'),
+        'The switch with the lowest priority becomes the root bridge. 32768 is the default.' + (per === 'vlan' ? ' VLAN 1, and every VLAN without its own priority below, uses it.' : ''),
         { cellNode: selectSet(bridgePriorityOptions(), String(d.priority == null ? '' : d.priority),
           (v, btn) => panelWrite('stpsettings', btn, s, '/api/stp/priority', { priority: Number(v) }, 'Set the priority'), 'Bridge priority'), sig: 'p:' + d.priority })
     ]);
 
     // ---- per VLAN or per instance ----
-    // Not written: a C1300 answers NotWritable to every form of the PVST
-    // tables (switch-stp.js, setBridgePriority). Their running values are on
-    // the Spanning tree panel.
-    if (per !== 'none' && !s._ktReconcile) {
-      body.appendChild(el('div', 'card-sub set-foot', 'Under ' + (STP_MODE_WORDS[d.mode] || d.mode) + ' each ' + (per === 'vlan' ? 'VLAN' : 'instance') +
-        ' can have its own bridge priority. Over SNMP the MIB supports this; the switch refuses it; cause unknown. Set it on the switch\'s own web page; ' +
-        'the Spanning tree panel shows what each one is running with.'));
+    // Per VLAN (PVST): a VLAN's own priority is a row of its own, made and
+    // removed over SNMP (switch-stp.js, setVlanPriority). VLAN 1 has none:
+    // its priority is the switch's, above. Per MSTP instance it is not
+    // written: there was no switch-made row to encode from.
+    if (per === 'vlan') {
+      sub('Priority per VLAN', 'A VLAN set to "Same as the switch" uses the bridge priority above. VLAN 1 always does.');
+      const own = new Map((d.vlans || []).filter((v) => v.priority != null).map((v) => [Number(v.vlan), v.priority]));
+      const ids = Array.from(new Set([...((s.health && s.health.vlans) || []).map((v) => Number(v.index)), ...own.keys()]))
+        .filter((n) => Number.isInteger(n) && n >= 1).sort((a, b) => a - b);
+      const sw = d.priority == null ? '' : ' (' + d.priority + ')';
+      mountInto(body, s, p, 'stp:vlans', ['VLAN', 'Bridge priority'], ids.map((id) => {
+        if (id === 1) return { key: 'v:1', cells: [{ v: 'VLAN 1', mono: true }, { v: 'Same as the switch' + sw }] };
+        const cur = own.has(id) ? String(own.get(id)) : '';
+        return {
+          key: 'v:' + id,
+          cells: [{ v: 'VLAN ' + id, mono: true },
+            { cellNode: selectSet([{ label: 'Same as the switch' + sw, value: '' }].concat(bridgePriorityOptions()), cur,
+              (v, btn) => panelWrite('stpsettings', btn, s, '/api/stp/vlan-priority', { vlan: id, priority: v === '' ? null : Number(v) }, 'Set the priority'),
+              'VLAN ' + id + ' bridge priority'), sig: 'vp:' + cur + ':' + d.priority }]
+        };
+      }));
+    } else if (per === 'instance' && !s._ktReconcile) {
+      body.appendChild(el('div', 'card-sub set-foot', 'Under MSTP each instance can have its own bridge priority. The app does not set it yet; ' +
+        'set it on the switch\'s own web page. The Spanning tree panel shows what each one is running with.'));
     }
 
     // ---- per port ----
