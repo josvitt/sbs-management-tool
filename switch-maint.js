@@ -251,7 +251,64 @@ function sameConfig(a, b) {
   return norm(a) === norm(b);
 }
 
+/**
+ * Where a configuration read back from the switch differs from the one
+ * sent, ignoring the "!" separator lines the switch drops from any file
+ * copied in (and line ends). Lines are compared as a sequence, so a line
+ * that moved counts once each way. Resolves { dropped, added } of trimmed
+ * lines, in order.
+ */
+function configChanges(sent, got) {
+  const norm = (t) => String(t || '').replace(/\r\n?/g, '\n').split('\n').map((l) => l.replace(/\s+$/, ''))
+    .filter((l) => l.trim() !== '' && l.trim() !== '!');
+  const a = norm(sent), b = norm(got);
+  const n = a.length, m = b.length;
+  const L = Array.from({ length: n + 1 }, () => new Int32Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = a[i] === b[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+  const dropped = [], added = [];
+  let i = 0, j = 0;
+  while (i < n || j < m) {
+    if (i < n && j < m && a[i] === b[j]) { i++; j++; }
+    else if (j < m && (i >= n || L[i][j + 1] >= L[i + 1][j])) added.push(b[j++].trim());
+    else dropped.push(a[i++].trim());
+  }
+  return { dropped, added };
+}
+
+/**
+ * Restore a stored configuration to startup: the switch copies `text` from
+ * this app over TFTP into its startup configuration, then startup is read
+ * back and compared. Running is not touched; the restored version takes
+ * effect at the next reboot.
+ *
+ * On a C1300 (4.1.9.92, test of 2 Dec 2026, docs/SWITCH-NOTES.md) a file
+ * copied into startup keeps every setting line but loses its "!" separator
+ * lines and an empty "aaa server radius dynamic-author" block, the same way
+ * every time. So the check ignores separators and reports every other line
+ * that did not arrive as sent, for the person to judge.
+ */
+async function restoreStartup(buildSession, opts) {
+  const text = String(opts.text || '');
+  if (!/\S/.test(text)) throw new Error('That version is empty.');
+  if (Buffer.byteLength(text, 'utf8') > 4 * 1024 * 1024) throw new Error('That version is too large to be a switch configuration.');
+  const pushed = await pushFile(buildSession, { host: opts.host, dest: 'startup', buffer: Buffer.from(text, 'utf8'),
+    tftpPort: opts.tftpPort, waitForFinish: opts.waitForFinish });
+  // Reading startup straight after a copy into it can stall (SWITCH-NOTES):
+  // give it a moment, and try a second time.
+  await new Promise((r) => setTimeout(r, opts.settleMs == null ? 3000 : opts.settleMs));
+  let back;
+  try { back = await configFetch.fetchConfig(buildSession, { host: opts.host, kind: 'startup', tftpPort: opts.tftpPort, timeoutMs: 45000 }); }
+  catch (e) {
+    await new Promise((r) => setTimeout(r, opts.settleMs == null ? 5000 : opts.settleMs));
+    back = await configFetch.fetchConfig(buildSession, { host: opts.host, kind: 'startup', tftpPort: opts.tftpPort });
+  }
+  const changes = configChanges(text, back.text);
+  return { restored: true, shape: pushed.shape, lines: back.lines, dropped: changes.dropped, added: changes.added,
+    same: !changes.dropped.length && !changes.added.length };
+}
+
 module.exports = {
+  restoreStartup, configChanges,
   readMaint, scheduleReboot, cancelReboot, setNextBoot, pushFile, pushShapes, sameConfig,
   REBOOT_DELAY, RND_ACTION, ACTIVE_T, IMAGE_T, NO_REBOOT, FILE_TYPE, LOCATION
 };
