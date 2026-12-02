@@ -110,6 +110,17 @@ async function main() {
 
   // ---- 1. read ----------------------------------------------------------------
   say('Switch ' + host + ', port ifIndex ' + ifx + '. Reading the current state.');
+  // The management-VLAN guard reads the address table, as the page has it.
+  s.health = { sviAddrs: (await walk(w.SVI_IP.ifIndex)).map((r) => ({ index: r.oid.slice(w.SVI_IP.ifIndex.length + 1), rsIpAdEntIfIndex: { value: String(r.value) } })) };
+
+  // VLANs an earlier run left behind (named sbs-...), removed through the card's own delete.
+  for (const r of await walk(VLAN_NAME)) {
+    const v = Number(r.oid.split('.').pop()), nm = Buffer.isBuffer(r.value) ? r.value.toString('latin1') : '';
+    if (!/^sbs-/.test(nm)) continue;
+    const d = await w.deleteVlan(s, v);
+    const gone = (await text(VLAN_NAME + '.' + v)) == null;
+    check('remove VLAN ' + v + ' (' + nm + ') left by an earlier run', d.ok && gone, d.error || (gone ? '' : 'it still reads back'));
+  }
   const before = await snapshot(SPEC);
   const resolved = (name) => require('../snmp-core').resolveOids([name])[0];
   const portSwOids = PORT_SW.map((n) => resolved(n + '.' + ifx));
@@ -142,9 +153,17 @@ async function main() {
       check('VLAN ' + v + ': no other VLAN in that block changed', h1 === want, h1 === want ? '' : 'bitmap differs beyond VLAN ' + v);
       if (!r.ok) continue;
       let err = '';
-      try { await w.snmpSet(s, { oid: 'dot1qVlanStaticName.' + v, type: 'OctetString', value: 'sbs-renamed' }); } catch (e) { err = e.message; }
+      try { await w.snmpSet(s, { oid: 'dot1qVlanStaticName.' + v, type: 'OctetString', value: 'sbs-renamed-' + v }); } catch (e) { err = e.message; }
       const nm2 = await text(VLAN_NAME + '.' + v);
-      check('rename VLAN ' + v, !err && nm2 === 'sbs-renamed', err || ('reads ' + JSON.stringify(nm2)));
+      check('rename VLAN ' + v, !err && nm2 === 'sbs-renamed-' + v, err || ('reads ' + JSON.stringify(nm2)));
+    }
+    // Two VLANs with one name: the first run's rename of the second VLAN to
+    // the first one's name was refused (WrongValue).
+    if (created.length === 2) {
+      let err = '';
+      try { await w.snmpSet(s, { oid: 'dot1qVlanStaticName.' + created[1], type: 'OctetString', value: 'sbs-renamed-' + created[0] }); } catch (e) { err = e.message; }
+      const nm3 = await text(VLAN_NAME + '.' + created[1]);
+      check('a name another VLAN already has is refused', !!err && nm3 === 'sbs-renamed-' + created[1], err ? 'refused: ' + err : 'accepted, reads ' + JSON.stringify(nm3));
     }
   });
 
@@ -291,15 +310,23 @@ async function main() {
     now = await rd();
     check('put the description back', !e && now.alias === st.alias, e || ('reads ' + JSON.stringify(now.alias)));
 
-    for (const [k, label, opts] of [['flow', 'flow control', [2, 3, 1]], ['mdix', 'MDI/MDIX', [2, 3, 1]]]) {
+    // Every value the editor offers. The first run's flow control 2 -> 3
+    // (auto-negotiation) was refused with WrongValue, so what each port of
+    // the switch holds is listed too.
+    const flowAll = await walk(IFSET.flow);
+    const counts = {}; for (const r of flowAll) counts[r.value] = (counts[r.value] || 0) + 1;
+    say('  flow control on the switch\'s ports: ' + Object.entries(counts).map(([v, n]) => n + ' x ' + v).join(', '));
+    for (const [k, label, opts] of [['flow', 'flow control', [1, 3, 2]], ['mdix', 'MDI/MDIX', [2, 1, 3]]]) {
       if (st[k] == null) { say('SKIP ' + label + ': not reported'); continue; }
-      const to = opts.find((v) => v !== st[k]);
-      e = await one(k, 'Integer', to);
-      now = await rd();
-      check(label + ' ' + st[k] + ' -> ' + to, !e && now[k] === to, e || ('reads ' + now[k]));
-      e = await one(k, 'Integer', st[k]);
-      now = await rd();
-      check(label + ' back to ' + st[k], !e && now[k] === st[k], e || ('reads ' + now[k]));
+      for (const to of opts.filter((v) => v !== st[k])) {
+        e = await one(k, 'Integer', to);
+        now = await rd();
+        check(label + ' ' + st[k] + ' -> ' + to, !e && now[k] === to, e || ('reads ' + now[k]));
+        if (now[k] === st[k]) continue;
+        e = await one(k, 'Integer', st[k]);
+        now = await rd();
+        check(label + ' back to ' + st[k], !e && now[k] === st[k], e || ('reads ' + now[k]));
+      }
     }
 
     // A fixed speed: the editor sets auto-negotiation off first, then speed, then duplex.

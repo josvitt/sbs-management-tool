@@ -322,7 +322,8 @@ async function main() {
       let rerr = '';
       try { await syslogConfig.removeCollector(build, target.index, target.table); } catch (e) { rerr = e.message; }
       const info2 = await syslogConfig.readCollectors(build, {});
-      check('remove it', !rerr && !info2.collectors.some((c) => c.address === LOG_IP), rerr || 'it still reads back');
+      const left = info2.collectors.some((c) => c.address === LOG_IP);
+      check('remove it', !rerr && !left, rerr || (left ? 'it still reads back' : ''));
     }
     if (added && added.enabledNow) {
       const refused = await putBack(before, ['1.3.6.1.4.1.9.6.1.101.82.2.1.0']);
