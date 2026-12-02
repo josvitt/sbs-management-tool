@@ -228,6 +228,16 @@ requests a second), so no mix of loads can exceed the ~100 pps budget. The pacin
 any one switch's load. Since v1.6.0 the loop collects **every** panel's data
 (§3c); nothing is left for a panel to load when it opens.
 
+### 3a-i. Every full read reports its cost
+
+Each full read is timed by the collector, with the number of requests the
+switch saw (`snmp-core.requestsSent`, counted at the per-switch gate, so the
+server-side panels are included). It is logged as `Full read done`
+(`{ host, ms, requests, settings }`) and put on the collection as
+`readStats`; the Connection page shows the last one under the read schedule.
+A slow switch is then something you can read off the page or the log, not
+something to guess at.
+
 ### 3c. Server-side panels in the collection (`module-collection.js`)
 
 SNMP configuration, Flash files, Packet capture and the settings panels are

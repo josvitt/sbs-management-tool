@@ -33,8 +33,31 @@
 
   const librariesLoaded = () =>
     typeof window.Terminal === 'function' && typeof window.FitAddon === 'object';
-  if (!librariesLoaded()) {
-    appLog('error', 'Terminal library failed to load from vendor/xterm/. SSH cannot start.');
+
+  // The terminal library (xterm, about 280 KB) is loaded the first time an
+  // SSH or console session starts, not with every page: most visits never
+  // open the command line. One load serves every tab; a failed load is
+  // forgotten so the next Connect tries again.
+  let terminalLoading = null;
+  function loadTerminalLibrary() {
+    if (librariesLoaded()) return Promise.resolve();
+    if (terminalLoading) return terminalLoading;
+    const script = (src) => new Promise((resolve, reject) => {
+      const tag = document.createElement('script');
+      tag.src = src;
+      tag.onload = () => resolve();
+      tag.onerror = () => reject(new Error('Could not load ' + src));
+      document.head.appendChild(tag);
+    });
+    terminalLoading = script('vendor/xterm/xterm.js')
+      .then(() => script('vendor/xterm/xterm-addon-fit.js'))
+      .then(() => { if (!librariesLoaded()) throw new Error('The terminal library loaded but did not start.'); })
+      .catch((e) => {
+        terminalLoading = null;
+        appLog('error', 'Terminal library failed to load from vendor/xterm/. SSH cannot start.', { message: e.message });
+        throw e;
+      });
+    return terminalLoading;
   }
 
   // =================================================================

@@ -46,11 +46,22 @@ app.use((req, res, next) => {
  * on every page load and gzips to about 315 KB, so this is the single
  * biggest saving available. The files never change while the server runs,
  * so each compressed body is built once and reused.
+ *
+ * Brotli where the browser takes it (every current browser does): about a
+ * fifth smaller than gzip on app.js (293 KB -> 230 KB) and the MIB database.
+ * Its best setting takes a second or more on the big files, so the first
+ * request for a file is answered with gzip at once while the Brotli body is
+ * built in the background (zlib's thread pool, not the event loop); later
+ * requests get Brotli.
  */
-const gzipCache = new Map();
+const assetCache = new Map();   // filePath -> { type, etag, gzip, br, brBuilding }
+const BROTLI_OPTS = { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11 } };
 app.use((req, res, next) => {
   if (!/\.(json|js|css|html|svg|map)$/i.test(req.path)) return next();
-  if (!/\bgzip\b/.test(req.headers['accept-encoding'] || '')) return next();
+  const accepts = req.headers['accept-encoding'] || '';
+  const takesBr = /\bbr\b/.test(accepts);
+  const takesGzip = /\bgzip\b/.test(accepts);
+  if (!takesBr && !takesGzip) return next();
 
   const filePath = path.join(__dirname, 'public', path.normalize(req.path).replace(/^([.][.][/\\])+/, ''));
   if (!filePath.startsWith(path.join(__dirname, 'public'))) return next();   // no path escapes
@@ -62,36 +73,52 @@ app.use((req, res, next) => {
    * second load is a handful of 304s.
    */
   const serve = (entry) => {
+    const useBr = !!(takesBr && entry.br);
+    // Brotli not ready yet, and the browser does not take gzip: plain file.
+    if (!useBr && !takesGzip) return next();
+    // Each encoding has its own validator, so a browser holding the gzip
+    // copy is sent the Brotli one once it exists instead of a 304.
+    const etag = useBr ? entry.etag.replace(/"$/, '-br"') : entry.etag;
     res.set({
-      'Content-Encoding': 'gzip',
+      'Content-Encoding': useBr ? 'br' : 'gzip',
       'Content-Type': entry.type,
       Vary: 'Accept-Encoding',
-      ETag: entry.etag,
+      ETag: etag,
       // Must-revalidate rather than a long max-age: these files change
       // when the app is updated, and a stale UI is worse than a request.
       'Cache-Control': 'no-cache'
     });
-    if (req.headers['if-none-match'] === entry.etag) return res.status(304).end();
-    return res.end(entry.body);
+    if (req.headers['if-none-match'] === etag) return res.status(304).end();
+    return res.end(useBr ? entry.br : entry.gzip);
+  };
+  const buildBrotli = (entry, raw) => {
+    if (entry.br || entry.brBuilding) return;
+    entry.brBuilding = true;
+    zlib.brotliCompress(raw, BROTLI_OPTS, (err, body) => {
+      entry.brBuilding = false;
+      if (err) { log.warn('http', 'Brotli compression failed; serving gzip', { path: req.path, message: err.message }); return; }
+      entry.br = body;
+    });
   };
 
-  const cached = gzipCache.get(filePath);
+  const cached = assetCache.get(filePath);
   if (cached) return serve(cached);
 
   fs.readFile(filePath, (err, raw) => {
     if (err) return next();                        // not ours; let express.static answer
-    zlib.gzip(raw, { level: 6 }, (gzErr, body) => {
+    zlib.gzip(raw, { level: 6 }, (gzErr, gzip) => {
       if (gzErr) return next();
       const type = express.static.mime.lookup(filePath) || 'application/octet-stream';
-      const entry = {
-        body, type,
+      const entry = assetCache.get(filePath) || {
+        gzip, type, br: null, brBuilding: false,
         etag: '"' + crypto.createHash('sha1').update(raw).digest('base64').slice(0, 22) + '"'
       };
-      gzipCache.set(filePath, entry);
+      assetCache.set(filePath, entry);
       log.info('http', 'Compressed asset', {
-        path: req.path, from: raw.length, to: body.length,
-        saved: Math.round(100 - (100 * body.length) / raw.length) + '%'
+        path: req.path, from: raw.length, to: gzip.length,
+        saved: Math.round(100 - (100 * gzip.length) / raw.length) + '%'
       });
+      buildBrotli(entry, raw);
       serve(entry);
     });
   });

@@ -33,7 +33,7 @@
 const snmp = require('net-snmp');
 const { getChunk, getScalars, num, truth } = require('./switch-read');
 const { setVarbinds, I, checkVlan } = require('./snmp-write');
-const { walkColumns, getRows, PRESENT_TYPE } = require('./switch-ports');
+const { walkColumns, getRows, presentTypes } = require('./switch-ports');
 
 const V = '1.3.6.1.4.1.9.6.1.101';
 const DOT1D = '1.3.6.1.2.1.17.2';
@@ -75,8 +75,7 @@ const named = (map, v) => (v == null ? null : (map[Number(v)] || String(v)));
  * management port (an Ethernet row at 1800 on a C1300) is not bridged.
  */
 async function presentBridgePorts(session) {
-  return (await walkColumns(session, PRESENT_TYPE.replace(/\.3$/, ''), [3]))
-    .map((r) => ({ ifIndex: r.index[0], type: Number(r.cols[3]) }))
+  return (await presentTypes(session))
     .filter((p) => (p.type === 6 && p.ifIndex < 1000) || p.type === 161)
     .map((p) => p.ifIndex)
     .sort((a, b) => a - b);

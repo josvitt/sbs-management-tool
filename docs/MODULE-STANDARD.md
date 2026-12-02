@@ -639,7 +639,20 @@ on the periodic timer is a cost decision, not just a correctness one.
 - **Enforced per switch.** Every session from `buildSnmpSession` sends through
   one spacing gate per switch (`SNMP_MAX_RPS`, default 100 requests a second),
   shared by walks, GETs, SETs and the probe. The estimates below decide what is
-  worth sending; the gate guarantees the ceiling whatever is sent.
+  worth sending; the gate guarantees the ceiling whatever is sent. Since v2.12.0
+  the gate alone sets the pace: the old 20 ms pause between a walk's requests
+  (`SNMP_PACE_MS`) defaults to 0, because with the gate in place it only kept
+  each walk below the budget. Set it for a switch that needs gentler traffic.
+- **Every read's cost is tested.** `test/request-budget.test.js` replays each
+  recorded switch (`test/fixtures/live/*-agent.json`) and fails when a full
+  collection or the settings read sends more requests than its ceiling. A
+  feature that genuinely needs more raises the ceiling in the same change and
+  says why in its release notes.
+- **Module readers walk named columns together.** `walkColumns`
+  (switch-ports.js) carries every column in one GETBULK stream, like
+  `health.js`; a reader never walks its columns one at a time. The list of
+  present interfaces is read once per session (`presentTypes`) and shared by
+  every reader that needs it.
 - **Averaged vs burst.** Averaged over the refresh interval (default 300s) almost
   anything is cheap. The constraint is the **burst**: a load fires all its PDUs in a
   ~1–2s window, and that spike is what approaches the budget. Estimate a load as

@@ -1388,6 +1388,9 @@
         if ((!body[k] || !body[k].length) && Array.isArray(s.health[k]) && (s.health[k].length || !Array.isArray(body[k]))) body[k] = s.health[k];
       }
     }
+    // A read the server's collector did not time (a direct live walk) keeps
+    // the last timed read's figures for Connection.
+    if (!body.readStats && s.health && s.health.readStats) body.readStats = s.health.readStats;
     s.health = body;
     adoptCollectedModules(s, body);
     // The server-detected product line (C1200 / C1300 / C1300X) drives the MIB
@@ -1401,6 +1404,7 @@
       : '';
     renderSwitch(s);
     reconcileViews(s, null);   // a full collection refreshed everything
+    paintLastRead(s);
     loadSessions(s);
   }
 

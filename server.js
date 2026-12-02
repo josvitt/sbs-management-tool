@@ -44,7 +44,7 @@ const events = require('./events');
 const configHistory = require('./config-history');
 const collector = require('./collector');
 const guard = require('./request-guard');
-const { buildSnmpSession, onSwitchWrite } = require('./snmp-core');
+const { buildSnmpSession, onSwitchWrite, requestsSent } = require('./snmp-core');
 const { SETTINGS_TABLES, buildAlerts } = require('./health');
 const checks = require('./checks');
 const { collectModulesFor, readBack, scalarsFromModules } = require('./module-collection');
@@ -118,6 +118,8 @@ function startCollector() {
     // (checks.json), and the judge for the 30-second ones.
     checks, buildAlerts,
     collect: (target, opts) => collectHealthFor(target, opts),
+    // Requests sent to a switch so far, for each full read's cost ("Full read done").
+    requestsSent: (host, port) => requestsSent(host, port),
     // One port's interface row, after a link trap that names the port.
     readPorts: (target, ifIndexes) => readPortRows(target, ifIndexes),
     loadSwitches: () => {

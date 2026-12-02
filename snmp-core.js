@@ -53,6 +53,12 @@ function v3SecurityOf(v3) {
 // mix of walks, GETs and SETs can exceed SNMP_MAX_RPS requests a second.
 const MAX_REQUESTS_PER_SEC = Number(process.env.SNMP_MAX_RPS) || 100;
 const nextSendAt = new Map();          // host:port -> earliest time the next request may go
+const sentCount = new Map();           // host:port -> requests sent through the gate since start
+
+// Requests sent to one switch since the app started, by every session
+// (collection, panels, writes, the probe). The collector takes the difference
+// across a full read to say what that read cost.
+function requestsSent(host, port) { return sentCount.get(host + ':' + (port || 161)) || 0; }
 const writeListeners = [];             // fn(host, varbinds), told after every successful SET
 
 // Register a listener for successful SNMP writes: fn(host, varbinds), the
@@ -89,6 +95,7 @@ function limitRequests(session, host, port) {
           cb(error, varbinds);
         };
       }
+      sentCount.set(key, (sentCount.get(key) || 0) + 1);
       const now = Date.now();
       const at = Math.max(now, nextSendAt.get(key) || 0);
       nextSendAt.set(key, at + gap);
@@ -210,14 +217,15 @@ const WALK_DEFAULTS = {
   maxRows: 10000,       // stop runaway walks
   maxOidLength: 128,    // sub-identifier sanity guard
   // Milliseconds to wait between consecutive GETBULK/GETNEXT requests in a
-  // single walk. Without this, requests fire as fast as the switch answers, so
-  // a full collection becomes a brief high-pps burst that loads the switch CPU.
-  // A small gap turns each walk into gentle, steady traffic. Tunable via env.
-  // 20ms between requests per stream = up to ~50 req/s per stream; with the
-  // default 2 concurrent walks that is a ~100 pps ceiling - the agreed maximum
-  // CPU input rate for the switch, while giving faster collections than a
-  // gentler pace would. Raise paceMs (or lower concurrency) to go gentler.
-  paceMs: Number(process.env.SNMP_PACE_MS) || 20,
+  // single walk. Before the per-switch gate (limitRequests, MODULE-STANDARD
+  // §B5a) this 20 ms pause was what kept a collection near ~100 pps. The gate
+  // now enforces SNMP_MAX_RPS for every request to a switch, whatever sends
+  // it, so the pause only slowed each walk below the budget: a walk went at
+  // the switch's reply time PLUS 20 ms, and the settings read (one walk after
+  // another over one session) ran at well under half the budget. Default 0:
+  // the gate alone sets the pace. SNMP_PACE_MS still adds a pause for a
+  // switch that needs gentler traffic than the gate allows.
+  paceMs: Number(process.env.SNMP_PACE_MS) > 0 ? Number(process.env.SNMP_PACE_MS) : 0,
   // A safety net per request, the same one snmpResponder gives GET and SET:
   // net-snmp normally answers or times out on its own, but a reply that fails
   // to parse can leave a callback pending forever. Without this a stuck walk
@@ -755,6 +763,7 @@ module.exports = {
   buildSnmpSession,
   setSessionFactory,
   limitRequests,
+  requestsSent,
   onSwitchWrite,
   startsATest,
   MAX_REQUESTS_PER_SEC,

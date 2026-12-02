@@ -52,6 +52,14 @@ built on the shared kit, `scripts/lib/switch-test-kit.js`.
   `vlan.mac` with a *bridge port* number. All are resolved to interface
   names. A MAC in an index is read from its last six sub-identifiers, so it
   works whether or not the agent puts a length prefix first.
+- **A C1300X may not answer `rlifPresentTable` at all** (the recorded
+  C1300X 24GE+4SFP28 returned nothing for it). The interface list is then
+  rebuilt from IF-MIB, which lists the whole stack's ifIndex space (451
+  entries, 416 of them notPresent with one unit fitted). Since v2.12.0 that
+  list is built *before* the per-port tables, from ifName and ifOperStatus
+  walked together, and the other columns are read by GET for the ports that
+  exist. Before, every per-port table was walked across all 424 slots: about
+  1,000 requests a read instead of about 325.
 - **C1300X firmware may not fill the vendor per-port counters** its MIB
   defines. The reader tries the vendor columns first and falls back to the
   standard `ifXTable`/`ifTable` ones (`SERVER-STANDARD.md` §10).

@@ -11,7 +11,7 @@
   // nothing, or nothing readable.
   restoreState().then((restored) => {
     if (!restored) createSwitch();
-    appLog('info', 'Page loaded', {
-      librariesLoaded: librariesLoaded(), restored: !!restored
-    });
+    // The terminal library loads with the first session (01-core.js), so it
+    // is not reported here.
+    appLog('info', 'Page loaded', { restored: !!restored });
   });

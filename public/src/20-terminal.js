@@ -421,6 +421,27 @@
     const button = serialOpts ? s.consoleConnect : s.sshConnect;
     if (!host) { showErr(errBox, serialOpts ? 'Choose a serial port.' : 'Host is required.'); return; }
     showErr(errBox, '');
+    // The terminal library loads with the first session (01-core.js).
+    // Several requests while it loads (Connect, then Reconnect) connect
+    // once, with the last one.
+    if (!librariesLoaded()) {
+      if (button) button.disabled = true;
+      const first = !s._termPending;
+      s._termPending = { serialOpts, button };
+      if (!first) return;
+      loadTerminalLibrary().then(() => {
+        const want = s._termPending; s._termPending = null;
+        if (button) button.disabled = false;
+        if (want.button) want.button.disabled = false;
+        sshConnect(s, want.serialOpts);
+      }, () => {
+        const want = s._termPending; s._termPending = null;
+        if (button) button.disabled = false;
+        if (want && want.button) want.button.disabled = false;
+        showErr(errBox, 'The terminal library did not load. Reload the page and try again.');
+      });
+      return;
+    }
 
     // Connecting while something is already open replaces it rather than
     // stacking a second session behind the first.

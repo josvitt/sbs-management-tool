@@ -1489,6 +1489,95 @@ async function collect({ get, walk, only, onlyPorts, known, previous, reuse }) {
   };
   const indexesOf = (rows) => (rows || []).map((r) => String(r.index)).filter((i) => i !== '');
 
+  // No vendor interface table (a C1300X answers nothing for rlifPresentTable)?
+  // Rebuild the equivalent from IF-MIB, so port names and the "does this port
+  // exist" test still work. It runs as soon as the interface table comes back
+  // empty, BEFORE the per-port tables: without the list of ports that exist,
+  // every per-port table would be walked across the whole stack's ifIndex
+  // space (424 slots on a C1300X with one unit fitted), about 750 requests a
+  // collection for rows that are thrown away.
+  //
+  // A stackable advertises the whole stack's ifIndex space in IF-MIB -- eight
+  // units of 48 ports on a C1300X, even when one 24-port unit is fitted. So:
+  // names (ifName, or ifDescr where an agent leaves it blank) and oper status
+  // are walked together for every ifIndex (the two signals that say what
+  // exists: notPresent(6), and the unit in the name against the stack table),
+  // then the other columns are read by GET for the ports that exist only.
+  let stackRead = null;   // the stack table, when read early for this
+  const IF_MIB_LIST = ['rlifPresentName', 'rlifPresentDescr', 'rlifPresentOperStatus'];
+  const ifMibColumn = (oid) => Object.keys(IF_MIB_FALLBACK).find((c) => String(oid).startsWith(IF_MIB_FALLBACK[c] + '.'));
+  let ifMibTried = false;
+  const interfacesFromIfMib = async () => {
+    if (health.interfaces.length || ifMibTried) return;
+    ifMibTried = true;
+    const rebuilt = new Map();
+    const put = (r) => {
+      const column = r && !r.error && r.index !== undefined && r.oid ? ifMibColumn(r.oid) : null;
+      if (!column) return;
+      const idx = String(r.index);
+      if (!rebuilt.has(idx)) rebuilt.set(idx, { index: idx });
+      const row = rebuilt.get(idx);
+      // ifName is preferred, but some agents leave it blank.
+      if (column === 'rlifPresentName' && (r.value === '' || r.value === null)) return;
+      row[column] = r.display !== undefined && r.display !== String(r.value)
+        ? { value: r.value, display: r.display } : { value: r.value };
+    };
+    try {
+      for (const r of await walk(IF_MIB_LIST.map((c) => IF_MIB_FALLBACK[c]), { maxRows: 4000 })) put(r);
+    } catch (e) { /* no IF-MIB either: nothing to rebuild */ }
+    if (!rebuilt.size) return;
+
+    // The stack table: as already read, or read now (and then not again by
+    // the jobs below). A failed read is left to the jobs, which record it.
+    let stackRows = health.stack && health.stack.length ? health.stack : null;
+    if (!stackRows) {
+      try { stackRead = await fetchTable(TABLE_WALKS.stack); stackRows = stackRead; } catch (e) { stackRows = []; }
+    }
+    const fittedUnits = new Set();
+    for (const row of stackRows) {
+      const unit = val(row, 'rlPhdStackUnit');
+      if (unit !== undefined) fittedUnits.add(String(unit));
+      else fittedUnits.add(String(row.index));
+    }
+    const before = rebuilt.size;
+    let dropped = 0;
+    const kept = [];
+    for (const row of rebuilt.values()) {
+      const status = row.rlifPresentOperStatus;
+      const statusText = status ? String(status.display || status.value) : '';
+      if (/notPresent|\(6\)/i.test(statusText)) { dropped++; continue; }
+      // Names carry the unit: gi2/0/1 is on unit 2.
+      const named = row.rlifPresentName || row.rlifPresentDescr;
+      const name = named ? String(named.display || named.value) : '';
+      const unitMatch = name.match(/^[a-z]+(\d+)\/\d+\/\d+$/i);
+      if (unitMatch && fittedUnits.size && !fittedUnits.has(unitMatch[1])) { dropped++; continue; }
+      kept.push(row);
+    }
+    const rows = kept.length ? kept : Array.from(rebuilt.values());
+
+    // The other columns, for those ports only.
+    const rest = Object.keys(IF_MIB_FALLBACK).filter((c) => !IF_MIB_LIST.includes(c));
+    const oids = [];
+    for (const c of rest) for (const row of rows) oids.push(IF_MIB_FALLBACK[c] + '.' + row.index);
+    for (let i = 0; i < oids.length; i += GET_BATCH) {
+      try { for (const r of await get(oids.slice(i, i + GET_BATCH))) put(r); } catch (e) { /* one lost batch must not lose the rest */ }
+    }
+    for (const row of rows) {
+      if (!row.rlifPresentName && row.rlifPresentDescr) row.rlifPresentName = row.rlifPresentDescr;
+    }
+
+    health.interfaces = rows;
+    if (dropped && kept.length) {
+      health.interfacesDropped = dropped;
+      health.interfacesNote = dropped + ' of ' + before + ' IF-MIB entries ignored: not physically ' +
+        'present, or on a stack unit that is not fitted';
+    }
+    // health.js has no logger of its own by design -- it is pure data
+    // shaping -- so the fact is recorded on the payload instead, where the
+    // panel can show it.
+    health.interfacesFrom = 'IF-MIB (rlifPresentTable was empty)';
+  };
+
   const partial = Array.isArray(only) && only.length > 0;
   if (partial) {
     // Pull in whatever the requested tables need to be readable. With
@@ -1524,6 +1613,7 @@ async function collect({ get, walk, only, onlyPorts, known, previous, reuse }) {
       if (wanted.has('interfaces')) {
         try { health.interfaces = await fetchTable(TABLE_WALKS.interfaces); }
         catch (e) { health.failed.push({ what: TABLE_WALKS.interfaces.oid, error: e.message }); }
+        await interfacesFromIfMib();
         present = indexesOf(health.interfaces);
       } else if (previous && Array.isArray(previous.interfaces) && previous.interfaces.length) {
         present = indexesOf(previous.interfaces);
@@ -1537,6 +1627,7 @@ async function collect({ get, walk, only, onlyPorts, known, previous, reuse }) {
     for (const [key, spec] of jobs) {
       if (needsPorts && key === 'interfaces') continue;                    // read above
       if (key === 'bridgePorts' && bridgeList) continue;                   // read above
+      if (key === 'stack' && stackRead) { health.stack = stackRead; continue; }   // read for the IF-MIB fallback
       try {
         // Use fetchTable so column-specified tables walk only their named
         // columns. Walking the whole table OID with a row cap (the old
@@ -1549,74 +1640,8 @@ async function collect({ get, walk, only, onlyPorts, known, previous, reuse }) {
         health[key] = [];
       }
     }
-    // No vendor interface table? Rebuild the equivalent from IF-MIB. This only
-    // runs when the caller ASKED for interfaces (it is in `only`) and the
-    // vendor rlifPresentTable came back empty - NOT on every partial refresh
-    // that simply didn't request interfaces. Walking the full standard IF-MIB
-    // is expensive (it includes every ifIndex in the stack, fitted or not), so
-    // firing it on unrelated partial refreshes was hammering the CPU each poll.
-  if (wanted.has('interfaces') && !health.interfaces.length) {
-    const rebuilt = new Map();
-    for (const [column, oid] of Object.entries(IF_MIB_FALLBACK)) {
-      let results;
-      try {
-        results = await walk(oid, { oid, maxRows: 4000 });
-      } catch (e) { continue; }
-      for (const r of results || []) {
-        if (r.error || r.index === undefined) continue;
-        const idx = String(r.index);
-        if (!rebuilt.has(idx)) rebuilt.set(idx, { index: idx });
-        const row = rebuilt.get(idx);
-        // ifName is preferred, but some agents leave it blank.
-        if (column === 'rlifPresentName' && (r.value === '' || r.value === null)) continue;
-        row[column] = r.display !== undefined && r.display !== String(r.value)
-          ? { value: r.value, display: r.display } : { value: r.value };
-      }
-    }
-    for (const row of rebuilt.values()) {
-      if (!row.rlifPresentName && row.rlifPresentDescr) row.rlifPresentName = row.rlifPresentDescr;
-    }
-
-    // A stackable advertises the whole stack's ifIndex space in IF-MIB --
-    // eight units of 48 ports on a C1300X, even when one 24-port unit is
-    // fitted. rlifPresentTable would have listed only what exists, so with
-    // it missing the fitted units have to be worked out instead. Two
-    // signals, both cheap: the standard "this interface is not physically
-    // there" status, and the stack table.
-    const fittedUnits = new Set();
-    for (const row of health.stack) {
-      const unit = val(row, 'rlPhdStackUnit');
-      if (unit !== undefined) fittedUnits.add(String(unit));
-      else fittedUnits.add(String(row.index));
-    }
-    const before = rebuilt.size;
-    let dropped = 0;
-    const kept = [];
-    for (const row of rebuilt.values()) {
-      const status = row.rlifPresentOperStatus;
-      const statusText = status ? String(status.display || status.value) : '';
-      if (/notPresent|\(6\)/i.test(statusText)) { dropped++; continue; }
-      // Names carry the unit: gi2/0/1 is on unit 2.
-      const name = row.rlifPresentName
-        ? String(row.rlifPresentName.display || row.rlifPresentName.value) : '';
-      const unitMatch = name.match(/^[a-z]+(\d+)\/\d+\/\d+$/i);
-      if (unitMatch && fittedUnits.size && !fittedUnits.has(unitMatch[1])) { dropped++; continue; }
-      kept.push(row);
-    }
-    health.interfaces = kept.length ? kept : Array.from(rebuilt.values());
-    if (dropped && kept.length) {
-      health.interfacesDropped = dropped;
-      health.interfacesNote = dropped + ' of ' + before + ' IF-MIB entries ignored: not physically ' +
-        'present, or on a stack unit that is not fitted';
-    }
-    if (health.interfaces.length) {
-      health.interfacesFrom = 'IF-MIB (rlifPresentTable was empty)';
-      // health.js has no logger of its own by design -- it is pure data
-      // shaping -- so the fact is recorded on the payload instead, where
-      // the panel can show it.
-    }
-  }
-
+    // Asked for interfaces without per-port tables: the same fallback.
+    if (wanted.has('interfaces')) await interfacesFromIfMib();
   // Now that dot1dStpVersion has been read, fetch only the spanning-tree
   // detail that applies to the mode actually in use.
   const mode = stpFamily(health);
@@ -1680,9 +1705,9 @@ async function collect({ get, walk, only, onlyPorts, known, previous, reuse }) {
   // deliberately low: a switch CPU that is already busy is exactly the one
   // you are trying to measure, and flooding it would distort the reading.
   // Fewer parallel table walks means fewer concurrent request streams and a
-  // lower peak request rate on the switch. Combined with per-request pacing in
-  // the walk itself, this keeps a full collection to gentle, steady traffic
-  // rather than a brief high-pps burst. Tunable via env.
+  // lower peak request rate on the switch. The per-switch gate (snmp-core,
+  // SNMP_MAX_RPS) holds the total to the budget, so a full collection is
+  // steady traffic rather than a brief high-pps burst. Tunable via env.
   const CONCURRENCY = Number(process.env.SNMP_CONCURRENCY) || 2;
   // A table marked onDemand is NOT walked on a full collection, only by a
   // targeted refresh. No table uses it since v1.6.0 (every panel renders from
@@ -1694,13 +1719,15 @@ async function collect({ get, walk, only, onlyPorts, known, previous, reuse }) {
   // bridge-port mapping is settled once before the spanning-tree tables need it.
   try { health.interfaces = await fetchTable(TABLE_WALKS.interfaces); }
   catch (e) { health.failed.push({ what: TABLE_WALKS.interfaces.oid, error: e.message }); health.interfaces = []; }
+  await interfacesFromIfMib();
+  if (stackRead) health.stack = stackRead;
   present = indexesOf(health.interfaces);
   if (present.length) {
     try { bridgeList = await resolveBridgePorts(present); }
     catch (e) { health.failed.push({ what: TABLE_WALKS.bridgePorts.oid, error: e.message }); bridgeList = []; }
   }
   const jobs = Object.entries(TABLE_WALKS).filter(([key, spec]) => !spec.onDemand &&
-    key !== 'interfaces' && !(key === 'bridgePorts' && bridgeList));
+    key !== 'interfaces' && !(key === 'bridgePorts' && bridgeList) && !(key === 'stack' && stackRead));
   let next = 0;
   const worker = async () => {
     while (next < jobs.length) {
@@ -1716,70 +1743,6 @@ async function collect({ get, walk, only, onlyPorts, known, previous, reuse }) {
     }
   };
   await Promise.all(Array.from({ length: Math.min(CONCURRENCY, jobs.length) }, worker));
-
-  // No vendor interface table? Rebuild the equivalent from IF-MIB, so port
-  // names and the "does this port exist" test still work.
-  if (!health.interfaces.length) {
-    const rebuilt = new Map();
-    for (const [column, oid] of Object.entries(IF_MIB_FALLBACK)) {
-      let results;
-      try {
-        results = await walk(oid, { oid, maxRows: 4000 });
-      } catch (e) { continue; }
-      for (const r of results || []) {
-        if (r.error || r.index === undefined) continue;
-        const idx = String(r.index);
-        if (!rebuilt.has(idx)) rebuilt.set(idx, { index: idx });
-        const row = rebuilt.get(idx);
-        // ifName is preferred, but some agents leave it blank.
-        if (column === 'rlifPresentName' && (r.value === '' || r.value === null)) continue;
-        row[column] = r.display !== undefined && r.display !== String(r.value)
-          ? { value: r.value, display: r.display } : { value: r.value };
-      }
-    }
-    for (const row of rebuilt.values()) {
-      if (!row.rlifPresentName && row.rlifPresentDescr) row.rlifPresentName = row.rlifPresentDescr;
-    }
-
-    // A stackable advertises the whole stack's ifIndex space in IF-MIB --
-    // eight units of 48 ports on a C1300X, even when one 24-port unit is
-    // fitted. rlifPresentTable would have listed only what exists, so with
-    // it missing the fitted units have to be worked out instead. Two
-    // signals, both cheap: the standard "this interface is not physically
-    // there" status, and the stack table.
-    const fittedUnits = new Set();
-    for (const row of health.stack) {
-      const unit = val(row, 'rlPhdStackUnit');
-      if (unit !== undefined) fittedUnits.add(String(unit));
-      else fittedUnits.add(String(row.index));
-    }
-    const before = rebuilt.size;
-    let dropped = 0;
-    const kept = [];
-    for (const row of rebuilt.values()) {
-      const status = row.rlifPresentOperStatus;
-      const statusText = status ? String(status.display || status.value) : '';
-      if (/notPresent|\(6\)/i.test(statusText)) { dropped++; continue; }
-      // Names carry the unit: gi2/0/1 is on unit 2.
-      const name = row.rlifPresentName
-        ? String(row.rlifPresentName.display || row.rlifPresentName.value) : '';
-      const unitMatch = name.match(/^[a-z]+(\d+)\/\d+\/\d+$/i);
-      if (unitMatch && fittedUnits.size && !fittedUnits.has(unitMatch[1])) { dropped++; continue; }
-      kept.push(row);
-    }
-    health.interfaces = kept.length ? kept : Array.from(rebuilt.values());
-    if (dropped && kept.length) {
-      health.interfacesDropped = dropped;
-      health.interfacesNote = dropped + ' of ' + before + ' IF-MIB entries ignored: not physically ' +
-        'present, or on a stack unit that is not fitted';
-    }
-    if (health.interfaces.length) {
-      health.interfacesFrom = 'IF-MIB (rlifPresentTable was empty)';
-      // health.js has no logger of its own by design -- it is pure data
-      // shaping -- so the fact is recorded on the payload instead, where
-      // the panel can show it.
-    }
-  }
 
   // Now that dot1dStpVersion has been read, fetch only the spanning-tree
   // detail that applies to the mode actually in use.

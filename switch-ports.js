@@ -107,23 +107,61 @@ async function walk(session, base) {
 }
 
 /**
- * Some columns of a table, one walk per column (a whole-table walk of a
- * wide table like swIfTable would run to thousands of rows). Resolves
+ * Some columns of a table, walked together: one GETBULK stream carries every
+ * column still open (snmp-core walks each to its own boundary, and falls back
+ * to one column at a time if the switch rejects the combined request). Only
+ * the named columns, never the whole row: a whole-table walk of a wide table
+ * like swIfTable would run to thousands of rows. Resolves
  * [{ index: [arcs], key: 'a.b', cols: { n: value } }] in index order.
  */
 async function walkColumns(session, table, cols) {
-  const rows = new Map();
-  for (const c of cols) {
-    const base = table + '.' + c;
-    let vbs = [];
-    try { vbs = await walk(session, base); } catch (e) { continue; }
-    for (const vb of vbs) {
-      const key = vb.oid.slice(base.length + 1);
-      if (!rows.has(key)) rows.set(key, { index: key.split('.').map(Number), key, cols: {} });
-      rows.get(key).cols[c] = vb.value;
+  const bases = cols.map((c) => table + '.' + c);
+  const { boundedWalkPromise } = require('./collection');
+  let vbs = [];
+  try { vbs = await boundedWalkPromise(session, bases.length === 1 ? bases[0] : bases, 'getbulk', { maxRows: 600 }); } catch (e) {
+    // Nothing came back at all (a timeout, say, which the combined walk does
+    // not retry column by column): walk the columns one at a time, as before,
+    // so one column the switch chokes on cannot empty the whole table.
+    vbs = [];
+    if (bases.length > 1) {
+      for (const base of bases) {
+        try { for (const vb of await walk(session, base)) vbs.push(vb); } catch (err) { /* that column only */ }
+      }
     }
   }
-  return Array.from(rows.values());
+  const rows = new Map();
+  for (const vb of vbs) {
+    if (!vb || snmp.isVarbindError(vb)) continue;
+    const at = bases.findIndex((b) => String(vb.oid).indexOf(b + '.') === 0);
+    if (at < 0) continue;
+    const key = vb.oid.slice(bases[at].length + 1);
+    if (!rows.has(key)) rows.set(key, { index: key.split('.').map(Number), key, cols: {} });
+    rows.get(key).cols[cols[at]] = vb.value;
+  }
+  // Index order, as one walk per column gave when the first column held
+  // every row.
+  const cmp = (a, b) => { for (let i = 0; i < Math.max(a.length, b.length); i++) { const x = a[i] === undefined ? -1 : a[i], y = b[i] === undefined ? -1 : b[i]; if (x !== y) return x - y; } return 0; };
+  return Array.from(rows.values()).sort((a, b) => cmp(a.index, b.index));
+}
+
+/**
+ * Every present interface's ifIndex and rlifPresentType, read once per
+ * session: the Port features, Spanning tree and QoS readers all need the list,
+ * and the server's module collection runs them over one session, so they
+ * share one walk instead of each making its own. A new session (the next
+ * collection, or a read after a write) reads it afresh.
+ */
+const presentCache = new WeakMap();
+function presentTypes(session) {
+  if (session && presentCache.has(session)) return presentCache.get(session);
+  const p = walk(session, PRESENT_TYPE)
+    .then((vbs) => vbs.map((vb) => ({ ifIndex: Number(vb.oid.slice(PRESENT_TYPE.length + 1)), type: Number(vb.value) })));
+  // A failed read is not kept: the next reader tries again.
+  if (session && typeof session === 'object') {
+    presentCache.set(session, p);
+    p.catch(() => presentCache.delete(session));
+  }
+  return p;
 }
 
 /**
@@ -133,8 +171,7 @@ async function walkColumns(session, table, cols) {
  * features.
  */
 async function presentPorts(session) {
-  return (await walk(session, PRESENT_TYPE))
-    .map((vb) => ({ ifIndex: Number(vb.oid.slice(PRESENT_TYPE.length + 1)), type: Number(vb.value) }))
+  return (await presentTypes(session))
     .filter((p) => p.type === 6 && p.ifIndex < 1000)
     .map((p) => p.ifIndex)
     .sort((a, b) => a - b);
@@ -590,7 +627,7 @@ async function readPorts(session) {
 
 module.exports = {
   setLoopback, setLoopbackPort, setJumbo,
-  readPorts, presentPorts, setPoe, setPortSecurity, setStorm, setErrdisableInterval, setErrdisableCause, setGlobal,
+  readPorts, presentPorts, presentTypes, setPoe, setPortSecurity, setStorm, setErrdisableInterval, setErrdisableCause, setGlobal,
   setLldpPort, setCdpPort, setEeePort, addMirror, removeMirror, addMirrorSource, removeMirrorSource, cableTest, walkColumns, getRows, SCALARS, PRESENT_TYPE, TRAFFIC,
   PETH, RL_PETH, SWIF, STORM, ERRDIS, LLDP_PORTS, CDP_IF, EEE_PORTS, SPAN_DEST, SPAN_SRC, PHY_GET, LBD, LBD_PORTS, JUMBO,
   CAUSES, LOCK_MODE, LLDP_ADMIN, POE_PRIORITY,
