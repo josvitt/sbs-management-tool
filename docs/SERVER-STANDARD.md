@@ -235,10 +235,9 @@ server-side views, not health tables. `collectModulesFor(target, keys)` reads
 them over one session, one after another, with the same functions their routes
 use (`snmpConfig.readAll`, `listFlash`, `listCaptures`, `readMaint`,
 `readSystem`, `readPorts`, `readStp`, `readSecurity`, `readIpv6`, `readQos`,
-`readDhcp`),
-and the collector attaches them to the full collection as `snmpConfig`,
-`flash`, `captures`, `maint`, `system`, `ports`, `stp`, `security`, `ipv6`,
-`qos` and `dhcp` (`deps.modules`): `captures` on every full collection, the rest under the
+`readDhcp`, `readMonitor`), and the collector attaches them to the full
+collection as `snmpConfig`, `flash`, `captures`, `maint`, `system`, `ports`,
+`stp`, `security`, `ipv6`, `qos`, `dhcp` and `monitor` (`deps.modules`): `captures` on every full collection, the rest under the
 settings rule (§3), otherwise carried from the previous collection.
 
 The switch modules behind them share their SNMP plumbing: writes go through

@@ -27,7 +27,7 @@
   // Panels that draw from another panel's reader: panel key -> the reader's
   // keys. Multicast snooping sits with VLANs but is read with security;
   // Every port shows a column or two from each per-port reader.
-  const SHARES_READER = { multicast: ['security'], dos: ['security'], reboot: ['maint'], everyport: ['portfeatures', 'stpsettings', 'security', 'qos'], mirror: ['portfeatures'] };
+  const SHARES_READER = { multicast: ['security'], dos: ['security'], reboot: ['maint'], everyport: ['portfeatures', 'stpsettings', 'security', 'qos'], mirror: ['portfeatures'], rmon: ['monitor'], sflow: ['monitor'] };
 
   // Reconcile a b2 panel after its loader or a write, or repaint it when the
   // pass is structural. Does nothing when the panel is closed or collapsed.
@@ -62,7 +62,9 @@
     security: { state: '_secSet', url: '/api/security/status', collected: 'security', words: 'switching security settings' },
     ipv6: { state: '_v6Set', url: '/api/ipv6/status', collected: 'ipv6', words: 'IPv6 settings' },
     qos: { state: '_qosSet', url: '/api/qos/status', collected: 'qos', words: 'QoS settings' },
-    dhcp: { state: '_dhcpSet', url: '/api/dhcp/status', collected: 'dhcp', words: 'DHCP settings' }
+    dhcp: { state: '_dhcpSet', url: '/api/dhcp/status', collected: 'dhcp', words: 'DHCP settings' },
+    // No panel of its own: RMON and sFlow both draw from it (SHARES_READER).
+    monitor: { state: '_mon', url: '/api/monitor/status', collected: 'monitor', words: 'RMON and sFlow settings' }
   };
 
   // Read a settings panel's status from the server, then reconcile the panel.

@@ -62,7 +62,8 @@
       needs: (s) => s.health && (s.health.cdp.length || s.health.lldp.length || s.health.macTable.length) },
     { key: 'portchannels', title: 'Channels', page: 'lag',
       needs: (s) => s.health && s.health.interfaces.length },
-    // LLDP/CDP/EEE, shut-down ports and errdisable recovery (28-port-features.js).
+    // LLDP/CDP/EEE, loopback detection, jumbo frames, shut-down ports and
+    // errdisable recovery (28-port-features.js).
     { key: 'portfeatures', title: 'Every port at once', page: 'portset', needs: () => true },
 
     // ---- Configure: Spanning tree ----
@@ -127,6 +128,9 @@
     { key: 'capture', title: 'Captures', page: 'capture', needs: () => true },
     // Port mirroring, read with the port defaults (28-port-features.js).
     { key: 'mirror', title: 'Sessions', page: 'mirror', needs: () => true },
+    // RMON and sFlow, one reader (37-monitor.js, switch-monitor.js).
+    { key: 'rmon', title: 'RMON alarms and history', page: 'monitor', needs: () => true },
+    { key: 'sflow', title: 'sFlow', page: 'monitor', needs: () => true },
     { key: 'ping', title: 'Ping', page: 'ping', needs: () => true }
   ];
 
@@ -1238,7 +1242,9 @@
     security: ['interfaces'],
     qos: ['interfaces'],
     dhcp: ['vlans'],
-    dos: ['interfaces']
+    dos: ['interfaces'],
+    rmon: ['interfaces'],
+    sflow: ['interfaces']
   };
   function panelDependsOn(key, changedTables) {
     const deps = PANEL_TABLE_DEPS[key];

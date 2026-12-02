@@ -2,7 +2,7 @@
 
 /**
  * The panels whose data is a server-side view rather than health tables --
- * SNMP configuration, Flash files, Packet capture, Reboot and firmware -- read for the server
+ * SNMP configuration, Flash files, Packet capture, Reboot and firmware, RMON and sFlow -- read for the server
  * collector (SERVER-STANDARD §3c), so they ride the snapshot like every other
  * panel instead of loading when opened.
  *
@@ -29,6 +29,7 @@ const { readSecurity } = require('./switch-security');
 const { readIpv6 } = require('./switch-ipv6');
 const { readQos } = require('./switch-qos');
 const { readDhcp } = require('./switch-dhcp');
+const { readMonitor } = require('./switch-monitor');
 
 const READERS = {
   snmpConfig: (session, target) => snmpConfig.readAll(snmpConfigBundle(session), {
@@ -43,7 +44,8 @@ const READERS = {
   security: (session) => readSecurity(session),
   ipv6: (session) => readIpv6(session),
   qos: (session) => readQos(session),
-  dhcp: (session) => readDhcp(session)
+  dhcp: (session) => readDhcp(session),
+  monitor: (session) => readMonitor(session)
 };
 
 const MODULE_KEYS = Object.keys(READERS);

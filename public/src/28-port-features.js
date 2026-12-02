@@ -40,6 +40,14 @@
     return String(r.result);
   }
 
+  // Jumbo frames now, and after the next restart when that differs.
+  function jumboWords(j) {
+    if (!j || j.now == null) return 'Not reported';
+    const now = j.now ? 'On' : 'Off';
+    return j.afterRestart != null && j.afterRestart !== j.now ? now + ', ' + (j.afterRestart ? 'on' : 'off') + ' after a restart' : now;
+  }
+  const LBD_WORDS = { inactive: 'not checking', active: 'checking, no loop', loopDetected: 'loop found' };
+
   // ---- the port popout's PoE tab ----
 
   function buildPortPoe(s, ifx, pane) {
@@ -158,6 +166,24 @@
       pane.appendChild(sec.sec);
     }
 
+    // Loopback detection on this port.
+    const lbd = rowFor(d.loopback && d.loopback.ports, 'ifIndex', ifx);
+    if (lbd) {
+      const sec = formSection('Loopback detection');
+      const on = d.loopback.enabled;
+      sec.body.appendChild(el('div', 'card-sub', on ? sentenceCase(LBD_WORDS[lbd.state] || lbd.state || '') + '.' :
+        'Loopback detection is off for the whole switch, so this setting waits until it is turned on (Ports, Discovery and recovery).'));
+      const sel = onOffSelect(lbd.on, 'on', 'off');
+      sec.body.appendChild(field('On this port', sel));
+      const { actions, apply } = applyActions('Apply loopback detection');
+      apply.addEventListener('click', (e) => {
+        if ((sel.value === '1') === !!lbd.on) { toast('Nothing changed.', 'ok'); return; }
+        panelWrite('portfeatures', e.currentTarget, s, '/api/ports/loopback/port', { ifIndex: ifx, on: sel.value === '1' }, 'Apply loopback detection', done);
+      });
+      sec.body.appendChild(actions);
+      pane.appendChild(sec.sec);
+    }
+
     // Cable test.
     if (d.ports && d.ports.indexOf(ifx) >= 0) {
       const sec = formSection('Cable test');
@@ -250,7 +276,7 @@
 
     if (!s._ktReconcile) {
       setHeadActions(p, headBtn(open ? 'Done' : 'Change', () => { s.pfOpen = !open; repaintPanel(s, 'portfeatures'); },
-        open ? 'Hide the settings' : 'Change LLDP, CDP, energy saving and recovery'));
+        open ? 'Hide the settings' : 'Change LLDP, CDP, energy saving, loops, jumbo frames and recovery'));
       p._pfLine = el('dl', 'facts pf-facts');
       body.appendChild(p._pfLine);
     }
@@ -261,6 +287,9 @@
     kv('CDP', onOffWord(d.cdp && d.cdp.enabled));
     kv('Energy saving (EEE)', onOffWord(d.eee && d.eee.enabled));
     const back = ed.causes.filter((c) => c.recover).length;
+    const lb = d.loopback || { ports: [] };
+    kv('Loopback detection', lb.enabled == null ? 'Not reported' : (lb.enabled ? 'On' + (lb.intervalSec ? ', every ' + lb.intervalSec + ' s' : '') : 'Off'));
+    kv('Jumbo frames', jumboWords(d.jumbo));
     kv('Error-disabled ports recover after', ed.intervalSec == null ? 'Not reported' : ed.intervalSec + ' s' + (ed.causes.length && back < ed.causes.length ? ' (' + back + ' of ' + ed.causes.length + ' causes)' : ''));
 
     if (ed.ports.length) {
@@ -281,6 +310,21 @@
         pfSwitch(d.cdp && d.cdp.enabled, 'CDP', '/api/ports/global', { feature: 'cdp' }, true)),
       settingRow('global:eee', 'Energy saving (EEE)', 'Copper ports sleep between packets. Turn it off if a device drops its link.',
         pfSwitch(d.eee && d.eee.enabled, 'energy saving', '/api/ports/global', { feature: 'eee' }))
+    ]);
+    sub('Loops and large frames', 'For every port. One port\u2019s own loopback detection is on its Features tab.');
+    const j = d.jumbo || {};
+    const lbdSteps = [5, 10, 15, 20, 30, 45, 60];
+    if (lb.intervalSec != null && lbdSteps.indexOf(lb.intervalSec) < 0) lbdSteps.push(lb.intervalSec);
+    mountSettings(body, s, p, 'ports:loops', [
+      settingRow('lbd', 'Loopback detection', 'Each port sends a test frame now and then. A port that gets its own frame back is in a loop, and the switch shuts it down.',
+        pfSwitch(lb.enabled, 'loopback detection', '/api/ports/loopback', {}, true)),
+      settingRow('lbd:int', 'Check every', 'How often each port sends its test frame.',
+        lb.intervalSec == null ? { v: 'Not reported' } : { cellNode: selectSet(lbdSteps.sort((a, b) => a - b).map((n) => ({ label: n + ' s', value: String(n) })), lb.intervalSec,
+          (v, btn) => panelWrite('portfeatures', btn, s, '/api/ports/loopback', { intervalSec: Number(v) }, 'Set the loopback check'), 'Loopback check interval'), sig: 'lbdint:' + lb.intervalSec }),
+      settingRow('jumbo', 'Jumbo frames', 'Lets every port carry frames of up to about 10,000 bytes. Takes effect when the switch restarts' +
+        (j.afterRestart != null && j.now != null && j.afterRestart !== j.now ? '; it will be ' + (j.afterRestart ? 'on' : 'off') + ' after the next restart.' : '.'),
+        toggleCell(j.afterRestart, (btn) => panelWrite('portfeatures', btn, s, '/api/ports/jumbo', { on: !j.afterRestart },
+          (j.afterRestart ? 'Turn off' : 'Turn on') + ' jumbo frames'), { label: 'Jumbo frames after restart' }))
     ]);
     sub('Automatic recovery', 'The problems a shut-down port recovers from by itself.');
     if (!s._ktReconcile) {

@@ -77,6 +77,7 @@ require('./routes/security-settings')(app);
 require('./routes/ipv6-settings')(app);
 require('./routes/qos-settings')(app);
 require('./routes/dhcp-settings')(app);
+require('./routes/traffic-monitor')(app);
 require('./routes/monitoring')(app);
 require('./routes/state')(app);
 require('./routes/streams')(app);
@@ -137,7 +138,7 @@ function startCollector() {
     // with every full collection; SNMP configuration, Flash files and Reboot
     // and firmware follow the settings rule (after a change, a reboot, a
     // Refresh, or hourly).
-    modules: { everyCycle: ['captures'], onSettings: ['snmpConfig', 'flash', 'maint', 'system', 'ports', 'stp', 'security', 'ipv6', 'qos', 'dhcp'] },
+    modules: { everyCycle: ['captures'], onSettings: ['snmpConfig', 'flash', 'maint', 'system', 'ports', 'stp', 'security', 'ipv6', 'qos', 'dhcp', 'monitor'] },
     collectModules: (target, keys, raw) => collectModulesFor(target, keys, raw),
     // After a write: one GET of what was written, and the modules worked
     // out again from it (module-collection.js readBack).
