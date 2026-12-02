@@ -15526,7 +15526,8 @@
     sec.body.appendChild(el('div', 'card-sub', 'The settings above apply in every VLAN, and always in VLAN 1. ' +
       'Here the port can have its own cost and priority in another VLAN.'));
     const own = [];
-    for (const v of d.vlans || []) for (const x of v.ports || []) if (x.port === r.port) own.push({ vlan: v.vlan, cost: x.cost, priority: x.priority });
+    // VLAN 1's rows mirror the port's own settings above, so they are left out.
+    for (const v of d.vlans || []) if (Number(v.vlan) !== 1) for (const x of v.ports || []) if (x.port === r.port) own.push({ vlan: v.vlan, cost: x.cost, priority: x.priority });
     if (own.length) {
       sec.body.appendChild(plainTable(s, ['VLAN', 'Cost', 'Priority', ''], own.map((x) => [
         { v: 'VLAN ' + x.vlan, mono: true }, { v: x.cost == null ? '\u2014' : String(x.cost), mono: true }, { v: x.priority == null ? '\u2014' : String(x.priority), mono: true },

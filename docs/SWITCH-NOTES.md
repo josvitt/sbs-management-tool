@@ -530,6 +530,11 @@ Proven on a C1300-24MGP-4X (4.1.9.92) running Rapid PVST+, with
   value** (64 read on until a reload), while the cost goes back; so the app
   sets the priority back to 128 before it destroys the row. Sending the
   VLAN index column (.1) with createAndGo is refused (NotWritable).
+  Proven through the app's routes with `scripts/switch-test-stp.js
+  --vlan-only` (2 Dec 2026, all 13 checks): VLAN 10's priority made,
+  changed and cleared; gi1/0/4's cost and priority in VLAN 10 made, each
+  changed in place, and cleared, after which its priority running in
+  VLAN 10 read 128 again (it read 64, left by the probe, at the start).
 - **MSTP instances:** not tried (.253 runs PVST, so there was no switch-made
   `rldot1sMstpInstanceTable` row to encode from).
 
