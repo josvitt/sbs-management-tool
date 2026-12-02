@@ -1,0 +1,43 @@
+'use strict';
+
+const { test, expect, openSection } = require('./fixtures');
+
+test.describe('Management access rules', () => {
+  test.beforeEach(async ({ page }) => {
+    await openSection(page, 'System', 'Users and access');
+    await expect(page.getByText('Management access rules', { exact: true })).toBeVisible();
+  });
+
+  test('adds a rule to a new list, which then shows, and removes it', async ({ page }) => {
+    await page.getByRole('textbox', { name: 'list name' }).fill('e2e-mgmt');
+    await page.getByRole('textbox', { name: '192.0.2.0/24 or blank for any' }).fill('192.0.2.0/24');
+    await page.getByRole('button', { name: 'Add rule' }).click();
+    const row = page.getByRole('row', { name: /^e2e-mgmt 1 Permit Any 192\.0\.2\.0\/24 Any/ });
+    await expect(row).toBeVisible();
+    await row.getByRole('button', { name: 'Remove' }).click();
+    await row.getByRole('button', { name: /Remove|Tap again|Confirm/ }).click();
+    await expect(page.getByRole('row', { name: /^e2e-mgmt / })).toHaveCount(0);
+  });
+
+  test('a bad address is named and nothing is added', async ({ page }) => {
+    await page.getByRole('textbox', { name: 'list name' }).fill('e2e-mgmt');
+    await page.getByRole('textbox', { name: '192.0.2.0/24 or blank for any' }).fill('192.0.2.300');
+    await page.getByRole('button', { name: 'Add rule' }).click();
+    await expect(page.getByText(/192\.0\.2\.300 is not a valid IPv4 or IPv6 address/)).toBeVisible();
+    await expect(page.getByRole('row', { name: /^e2e-mgmt / })).toHaveCount(0);
+  });
+});
+
+test.describe('Summer time', () => {
+  test('sets the EU rule, and the clock settings say so', async ({ page }) => {
+    await openSection(page, 'System', 'Name and time');
+    const row = page.getByRole('row', { name: /^Summer time/ });
+    await expect(row).toContainText('Off');
+    await row.getByRole('button', { name: 'Change' }).click();
+    const popup = page.getByRole('dialog').filter({ hasText: 'Set summer time' });
+    await popup.getByRole('combobox').first().selectOption('eu');
+    await popup.getByRole('button', { name: 'Set summer time' }).click();
+    await expect(popup).toBeHidden();
+    await expect(page.getByRole('row', { name: /^Summer time/ })).toContainText('On, EU rule, 60 min');
+  });
+});

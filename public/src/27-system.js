@@ -171,33 +171,36 @@
     return { label: 'Summer time', fill: (pane) => {
       const d = ((s._system.data || {}).time || {}).dst || {};
       const rule = d.rule || null;
-      const sec = formSection('Summer time');
-      const mode = selectInput([{ label: 'Off', value: 'off' }, { label: 'EU rule (last Sunday of March to last Sunday of October)', value: 'eu' },
-        { label: 'US rule (second Sunday of March to first Sunday of November)', value: 'usa' }, { label: 'My own rule', value: 'custom' }],
+      const ruleSec = formSection('Rule');
+      const mode = selectInput([{ label: 'Off', value: 'off' }, { label: 'EU: last Sunday of March to last Sunday of October', value: 'eu' },
+        { label: 'US: second Sunday of March to first Sunday of November', value: 'usa' }, { label: 'My own rule', value: 'custom' }],
       d.mode === 'none' ? 'off' : (rule ? rule.preset : 'off'));
-      sec.body.appendChild(field('Rule', mode));
-      const point = (label, at) => {
-        const box = el('div', 'maint-row');
-        const w = selectInput(DST_WEEKS, String((at && at.week) || 2));
-        const dd = selectInput(DST_DAYS, String((at && at.day) || 1));
-        const mm = selectInput(DST_MONTHS, String((at && at.month) || 3));
-        const t = textInput((at && at.time) || '02:00', '02:00'); t.size = 5;
-        box.appendChild(field(label + ' week', w)); box.appendChild(field('Day', dd)); box.appendChild(field('Month', mm)); box.appendChild(field('Time', t));
-        return { box, value: () => ({ week: Number(w.value), day: Number(dd.value), month: Number(mm.value), time: t.value.trim() }) };
+      ruleSec.body.appendChild(field('Summer time', mode));
+      pane.appendChild(ruleSec.sec);
+      // One section each for the start and the end, as a grid of fields.
+      const point = (title, at, dflt) => {
+        const sec = formSection(title);
+        const p = at || dflt;
+        const w = selectInput(DST_WEEKS, String(p.week));
+        const dd = selectInput(DST_DAYS, String(p.day));
+        const mm = selectInput(DST_MONTHS, String(p.month));
+        const t = textInput(p.time, '02:00'); t.size = 5;
+        sec.body.appendChild(field('Week', w)); sec.body.appendChild(field('Day', dd));
+        sec.body.appendChild(field('Month', mm)); sec.body.appendChild(field('Time', t));
+        pane.appendChild(sec.sec);
+        return { sec: sec.sec, value: () => ({ week: Number(w.value), day: Number(dd.value), month: Number(mm.value), time: t.value.trim() }) };
       };
-      const start = point('Starts', rule && rule.start);
-      const end = point('Ends', rule && rule.end);
-      sec.body.appendChild(start.box);
-      sec.body.appendChild(end.box);
+      const start = point('Starts', rule && rule.start, { week: 2, day: 1, month: 3, time: '02:00' });
+      const end = point('Ends', rule && rule.end, { week: 1, day: 1, month: 11, time: '02:00' });
+      const extra = formSection('While it is on');
       const off = textInput(String(d.offsetMin || 60), '60'); off.size = 4;
       const code = textInput(d.code || '', 'MDT'); code.size = 5;
-      const extra = el('div', 'maint-row');
-      extra.appendChild(field('Clock moves forward by (minutes)', off));
-      extra.appendChild(field('Name in summer', code));
-      sec.body.appendChild(extra);
+      extra.body.appendChild(field('Clock moves forward (minutes)', off));
+      extra.body.appendChild(field('Short name', code));
+      pane.appendChild(extra.sec);
       const sync = () => {
-        start.box.hidden = end.box.hidden = mode.value !== 'custom';
-        extra.hidden = mode.value === 'off';
+        start.sec.hidden = end.sec.hidden = mode.value !== 'custom';
+        extra.sec.hidden = mode.value === 'off';
       };
       mode.addEventListener('change', sync); sync();
       const { actions, apply } = applyActions('Set summer time');
@@ -207,8 +210,7 @@
           mode.value === 'custom' ? { start: start.value(), end: end.value() } : { preset: mode.value });
         panelWrite('system', e.currentTarget, s, '/api/system/summer-time', body, 'Set summer time', closePopoutOf(pane));
       });
-      sec.body.appendChild(actions);
-      pane.appendChild(sec.sec);
+      pane.appendChild(actions);
       pane.appendChild(el('div', 'card-sub', 'Times are the switch’s local time. A rule that changes on set dates instead of every year is not offered here yet.'));
     } };
   }
@@ -349,8 +351,9 @@
             { v: r.service === 'any' ? 'Any' : r.service.toUpperCase() },
             { v: mgmtFrom(r), mono: !!r.address },
             { v: r.portIfIndex ? portNameOf(s, r.portIfIndex) : 'Any', mono: !!r.portIfIndex },
-            { cellNode: actGroup([actBtnConfirm('Remove', (e) => panelWrite('system', e.currentTarget, s,
-              '/api/system/mgmt-acl/rule/delete', { list: r.list, priority: r.priority }, 'Remove management access rule'), 'danger', 'Remove this rule')]), sig: 'del' }]
+            r.list === 'console-only' ? { v: 'The switch’s own list' }
+              : { cellNode: actGroup([actBtnConfirm('Remove', (e) => panelWrite('system', e.currentTarget, s,
+                '/api/system/mgmt-acl/rule/delete', { list: r.list, priority: r.priority }, 'Remove management access rule'), 'danger', 'Remove this rule')]), sig: 'del' }]
         };
       }));
       if (!s._ktReconcile) {
