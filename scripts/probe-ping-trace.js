@@ -37,7 +37,8 @@ const core = require(path.join(root, 'snmp-core'));
 const args = process.argv.slice(2);
 const host = args.find((a) => !a.startsWith('--'));
 const write = args.includes('--write');
-const traceTo = ((args.find((a) => a.startsWith('--trace=')) || '').slice(8)) || '8.8.8.8';
+const traceTo = (((args.find((a) => a.startsWith('--trace=')) || '').slice(8)) || '8.8.8.8').split(',');
+const traceOnly = args.includes('--trace-only');
 const community = process.env.SBS_COMM;
 if (!host || !community) { console.error('Usage: SBS_COMM=<community> node scripts/probe-ping-trace.js <address> [--write] [--trace=<address>]'); process.exit(2); }
 const target = { host, port: 161, version: '2c', community, timeout: 5000, retries: 1 };
@@ -203,10 +204,33 @@ async function trace(ip) {
     for (const sub of ['1.2.1', '1.3.1', '1.4.1', '1.5.1']) {
       const base = T.trace + '.' + sub;
       const w = await walk(base);
-      const mine = w.rows.filter((vb) => vb.oid.slice(base.length).split('.').slice(2).join('.').startsWith(idx));
-      say('  ' + sub + ': ' + mine.length + ' varbinds');
-      mine.forEach((vb) => say('    ' + vb.oid.slice(base.length) + ' = ' + show(vb)));
+      say('  walk ' + sub + ': ' + w.rows.length + ' varbinds' + (w.err ? ' (' + w.err + ')' : ''));
+      w.rows.slice(0, 80).forEach((vb) => say('    ' + vb.oid.slice(base.length) + ' = ' + show(vb)));
     }
+    // The walks of 2 Dec 2026 came back empty while the row was there, so
+    // read the rows by GET too: one GETNEXT from the row's own index, the
+    // control and result columns, the hops table (traceRouteHopsTable,
+    // index owner.name.hop) and the probe history (owner.name.history.hop.probe).
+    const nx = await new Promise((resolve) => sess.getNext([c(2)], (e, v) => resolve(e ? e.message : v)));
+    say('  getNext from the row: ' + (Array.isArray(nx) ? nx.map((vb) => vb.oid + ' = ' + show(vb)).join('; ') : nx));
+    const ctl = await get(Array.from({ length: 27 }, (_, i) => c(i + 1)));
+    say('  control: ' + ctl.map((vb, i) => (i + 1) + '=' + show(vb)).join(' | '));
+    const resAll = await get(Array.from({ length: 8 }, (_, i) => res(i + 1)));
+    say('  results: ' + resAll.map((vb, i) => (i + 1) + '=' + show(vb)).join(' | '));
+    for (let hop = 1; hop <= 9; hop++) {
+      const hv = await get(Array.from({ length: 9 }, (_, i) => T.trace + '.1.5.1.' + (i + 2) + '.' + idx + '.' + hop));
+      say('  hop ' + hop + ': ' + hv.map((vb, i) => (i + 2) + '=' + show(vb)).join(' | '));
+    }
+    for (const hist of [0, 1]) {
+      for (let hop = 1; hop <= 3; hop++) {
+        const pv = await get(Array.from({ length: 6 }, (_, i) => T.trace + '.1.4.1.' + (i + 4) + '.' + idx + '.' + hist + '.' + hop + '.1'));
+        say('  history ' + hist + ' hop ' + hop + ' probe 1: ' + pv.map((vb, i) => (i + 4) + '=' + show(vb)).join(' | '));
+      }
+    }
+    const hn = await new Promise((resolve) => sess.getNext([T.trace + '.1.5.1.2.' + idx], (e, v) => resolve(e ? e.message : v)));
+    say('  getNext into the hops: ' + (Array.isArray(hn) ? hn.map((vb) => vb.oid + ' = ' + show(vb)).join('; ') : hn));
+    const pn = await new Promise((resolve) => sess.getNext([T.trace + '.1.4.1.4.' + idx], (e, v) => resolve(e ? e.message : v)));
+    say('  getNext into the history: ' + (Array.isArray(pn) ? pn.map((vb) => vb.oid + ' = ' + show(vb)).join('; ') : pn));
     const d = await set([I(c(27), RS.destroy)]);
     say('  destroy: ' + (d.ok ? 'ok' : d.err));
     const gone = await get([c(27)]);
@@ -238,10 +262,12 @@ async function trace(ip) {
     const SAVED = V + '.1.13.0';   // rlRunningCDBequalToStartupCDB: 1 running equals startup
     say('saved flag before: ' + show((await get([SAVED]))[0]));
     const me = host;
-    await pingInet(me, 'the switch itself');
-    await pingInet('192.0.2.1', 'TEST-NET, never answers');
-    await pingV4(me, 'the switch itself');
-    await trace(traceTo);
+    if (!traceOnly) {
+      await pingInet(me, 'the switch itself');
+      await pingInet('192.0.2.1', 'TEST-NET, never answers');
+      await pingV4(me, 'the switch itself');
+    }
+    for (const t of traceTo) await trace(t);
     say('saved flag after: ' + show((await get([SAVED]))[0]));
   }
 
