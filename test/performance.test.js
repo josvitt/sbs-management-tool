@@ -296,3 +296,17 @@ test('the collector reads the capture list every cycle and the settings-like pan
     assert.notEqual(b.data.captures.n, a.data.captures.n, 'the capture list is fresh');
   } finally { Date.now = realNow; collector.stop(); }
 });
+
+test('a SET that only starts a ping, traceroute or cable test tells no write listener', async () => {
+  const told = [];
+  core.onSwitchWrite((host) => told.push(host));
+  const s = core.limitRequests({ set: (vbs, cb) => setImmediate(() => cb(null, vbs)) }, '192.0.2.53', 161);
+  const send = (vbs) => new Promise((res) => s.set(vbs, res));
+  await send([{ oid: '1.3.6.1.4.1.9.6.1.101.35.4.2.1.15.1.4.192.0.2.1', type: 2, value: 4 }]);
+  await send([{ oid: '1.3.6.1.2.1.81.1.2.1.27.3.115.98.115.1.49', type: 2, value: 6 }]);
+  await send([{ oid: '1.3.6.1.4.1.9.6.1.101.90.1.1.1.1.4', type: 2, value: 2 }]);
+  assert.deepEqual(told, []);
+  // A setting in the same PDU is a write like any other.
+  await send([{ oid: '1.3.6.1.2.1.81.1.2.1.27.3.115.98.115.1.49', type: 2, value: 6 }, { oid: '1.3.6.1.2.1.1.5.0', type: 4, value: 'x' }]);
+  assert.deepEqual(told, ['192.0.2.53']);
+});

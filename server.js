@@ -78,6 +78,7 @@ require('./routes/ipv6-settings')(app);
 require('./routes/qos-settings')(app);
 require('./routes/dhcp-settings')(app);
 require('./routes/traffic-monitor')(app);
+require('./routes/diag')(app);
 require('./routes/monitoring')(app);
 require('./routes/state')(app);
 require('./routes/streams')(app);

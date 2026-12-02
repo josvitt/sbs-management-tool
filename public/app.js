@@ -1404,6 +1404,8 @@
         dns: { title: 'Name servers and names', parts: { IPv4: ['', 'IPv4 DNS servers', 'Search domains', 'Host names'], IPv6: ['IPv6 DNS servers'] }, hideRows: ['routing'] } } },
     // DHCP relay, read by the server-side `dhcp` reader (37-dhcp-dos.js).
     { key: 'dhcp', title: 'DHCP relay', page: 'dhcpsrv', needs: () => true },
+    // Which MAC answers for each IPv4 address, and on which port (37-diagnostics.js).
+    { key: 'arp', title: 'Addresses and the devices that answer', page: 'arp', needs: () => true },
 
     // ---- Configure: Security ----
     { key: 'aaa', title: '802.1X and sign-in servers', page: 'dot1x', needs: () => true },
@@ -1443,7 +1445,11 @@
     // RMON and sFlow, one reader (37-monitor.js, switch-monitor.js).
     { key: 'rmon', title: 'RMON alarms and history', page: 'monitor', needs: () => true },
     { key: 'sflow', title: 'sFlow', page: 'monitor', needs: () => true },
-    { key: 'ping', title: 'Ping', page: 'ping', needs: () => true }
+    // Ping run by the switch itself (37-diagnostics.js), and the SNMP check
+    // run from this app's PC (36-pages.js).
+    { key: 'swping', title: 'Ping from the switch', page: 'ping', needs: () => true },
+    { key: 'traceroute', title: 'Traceroute from the switch', page: 'ping', needs: () => true },
+    { key: 'ping', title: 'SNMP check from this PC', page: 'ping', needs: () => true }
   ];
 
   // The page a panel sits on. Custom OID panels are Overview's.
@@ -1467,6 +1473,7 @@
     everyport: ['interfaces', 'poe', 'vlans', 'vlansCurrent', 'portModes', 'portL2L3', 'portAccessVlan', 'portNativeVlan', 'dot1xPortCfg', 'dot1xHostMode'],
     portchannels: ['interfaces', 'lagCreation', 'lagAgg', 'lagMembers', 'lagPortKey', 'portModes'],
     connected: ['cdp', 'lldp', 'bridgePorts', 'macTable'],
+    arp: ['arpTable', 'macTable', 'interfaces', 'bridgePorts', 'vlans'],
     auth: ['mgmtSessions', 'sshSessions', 'telnetSessions', 'dot1xHosts', 'dot1xLocked',
       'dot1xHostStats', 'dot1xHostDiag', 'dot1xHostSession', 'vlans'],
     aaa: ['radiusServers', 'radiusStats', 'tacacsServers'],
@@ -2530,6 +2537,7 @@
     auth: ['mgmtSessions', 'sshSessions', 'telnetSessions', 'dot1xHosts', 'dot1xLocked'],
     aaa: ['radius', 'tacacs', 'radiusServers', 'radiusStats', 'tacacsServers', 'scalars'],
     connected: ['macTable', 'interfaces', 'bridgePorts', 'dot1xHosts'],
+    arp: ['arpTable', 'macTable', 'interfaces', 'vlans'],
     stp: ['stpPorts', 'stpExtPorts', 'interfaces', 'bridgePorts', 'mstpPorts', 'mstpInstances',
           'pvstPorts', 'pvstVlans', 'pvstInconsistencies', 'stpxInconsistencies'],
     // IPv4 tables, and the interfaces the IPv6 part names.
@@ -3342,7 +3350,7 @@
   // has no mounted keyed tables yet (caller should fall back to a full repaint).
   // panelIsConverted lists the keys that use keyed tables for every table they
   // render; a converted panel is safe to reconcile without a full repaint.
-  const KEYED_PANELS = new Set(['interfaces', 'hardware', 'auth', 'aaa', 'vlans', 'connected', 'routing', 'acl', 'snmpcfg', 'stp', 'capture', 'maint', 'system', 'portfeatures', 'stpsettings', 'security', 'multicast', 'qos', 'everyport', 'mirror', 'portchannels', 'flash', 'reboot', 'voice', 'dhcp', 'dos', 'rmon', 'sflow']);
+  const KEYED_PANELS = new Set(['interfaces', 'hardware', 'auth', 'aaa', 'vlans', 'connected', 'routing', 'acl', 'snmpcfg', 'stp', 'capture', 'maint', 'system', 'portfeatures', 'stpsettings', 'security', 'multicast', 'qos', 'everyport', 'mirror', 'portchannels', 'flash', 'reboot', 'voice', 'dhcp', 'dos', 'rmon', 'sflow', 'arp']);
   // A converted panel may still have sections built on a full paint only (auth's
   // 802.1X editor). When a refresh changes a table those read, full-repaint
   // instead of reconciling.
@@ -6708,6 +6716,7 @@
     if (paintPagePart(s, key, body, p)) return;
     if (key === 'snmpcfg') { paintSnmpPanel(s, body, p); return; }
     if (key === 'acl') { paintAclPanel(s, body, p); return; }
+    if (key === 'arp') { paintArpPanel(s, body, p); return; }
     if (key === 'routing') { paintParts(s, body, p, [['IPv4', paintRoutingPanel], ['IPv6', paintIpv6Panel]]); return; }
     if (key === 'vlans') { paintVlanPanel(s, body, p); return; }
     if (key === 'voice') { paintVoicePanel(s, body, p); return; }
@@ -17627,14 +17636,14 @@
       { title: 'Ports', kids: [['ports', 'Every port'], ['neighbors', 'What is plugged in'], ['lag', 'Port channels'], ['portset', 'Discovery and recovery']] },
       { key: 'stp', title: 'Spanning tree' },
       { title: 'VLANs', kids: [['vlans', 'All VLANs'], ['voice', 'Voice VLAN'], ['mcast', 'Multicast snooping']] },
-      { title: 'IP and routing', kids: [['ipv4', 'IPv4'], ['ipv6', 'IPv6'], ['dns', 'DNS'], ['dhcpsrv', 'DHCP relay']] },
+      { title: 'IP and routing', kids: [['ipv4', 'IPv4'], ['ipv6', 'IPv6'], ['dns', 'DNS'], ['arp', 'ARP table'], ['dhcpsrv', 'DHCP relay']] },
       { title: 'Security', kids: [['dot1x', '802.1X and servers'], ['dhcp', 'DHCP and ARP protection'], ['dos', 'DoS protection'], ['acl', 'Access lists'], ['who', 'Who is signed in']] },
       { key: 'qos', title: 'QoS' }] },
     { group: 'Maintain', items: [
       { title: 'Configuration', kids: [['config', 'Unsaved changes'], ['cfghist', 'Versions'], ['cfgdl', 'Backup and tech-support']] },
       { title: 'Firmware and files', kids: [['firmware', 'Firmware'], ['flash', 'Files on flash']] },
       { key: 'reboot', title: 'Reboot' },
-      { title: 'Diagnostics', kids: [['capture', 'Packet capture'], ['mirror', 'Port mirroring'], ['monitor', 'RMON and sFlow'], ['ping', 'SNMP check']] },
+      { title: 'Diagnostics', kids: [['capture', 'Packet capture'], ['mirror', 'Port mirroring'], ['monitor', 'RMON and sFlow'], ['ping', 'Ping and traceroute']] },
       { key: 'cli', title: 'Command line' },
       { key: 'connection', title: 'Connection' }] }
   ];
@@ -17658,6 +17667,7 @@
     ipv4: { title: 'IPv4' },
     ipv6: { title: 'IPv6' },
     dns: { title: 'DNS' },
+    arp: { title: 'ARP table' },
     dhcpsrv: { title: 'DHCP relay' },
     dot1x: { title: '802.1X and sign-in servers' },
     dhcp: { title: 'DHCP and ARP protection' },
@@ -17674,7 +17684,7 @@
     capture: { title: 'Packet capture' },
     mirror: { title: 'Port mirroring' },
     monitor: { title: 'RMON and sFlow' },
-    ping: { title: 'SNMP check' },
+    ping: { title: 'Ping and traceroute' },
     cli: { title: 'Command line', own: true },
     connection: { title: 'Connection', own: true }
   };
@@ -17911,6 +17921,8 @@
       case 'cfgfiles': paintCfgFiles(s, body, p); return true;
       case 'backup': paintBackup(s, body, p); return true;
       case 'ping': paintPing(s, body, p); return true;
+      case 'swping': paintSwitchPing(s, body); return true;
+      case 'traceroute': paintTraceroute(s, body); return true;
     }
     return false;
   }
@@ -18537,45 +18549,30 @@
         s.tech ? mk('Open', () => openOverlay(s, 'techOverlay'), 'primary') : null]);
   }
 
-  // ---------- Diagnostics: Ping ----------
+  // ---------- Diagnostics: SNMP check from this PC ----------
 
+  /** Asks an address for SNMP three times from this app's PC, with this switch's credentials (diagForm, 37-diagnostics.js). */
   function paintPing(s, body) {
     if (body.firstChild) return;
-    const box = el('div', 'set-ctl');
-    const addr = textInput((s._ping && s._ping.addr) || '', '10.0.0.1');
-    addr.setAttribute('aria-label', 'Address');
-    const go = el('button', 'btn primary', 'Check');
-    go.type = 'button';
-    box.appendChild(addr);
-    box.appendChild(go);
-    body.appendChild(field('Address', box));
-    const out = el('div', 'ping-out');
-    body.appendChild(out);
-    const run = async () => {
-      const a = addr.value.trim();
-      if (!a || !s.target) return;
+    body.appendChild(el('div', 'card-sub', 'This PC asks the address for SNMP three times, with this switch’s sign-in. Use it to see whether this app could reach another switch.'));
+    diagForm(s, body, 'Check', '192.0.2.1', s._ping && s._ping.addr, (go, a, out) => {
       s._ping = { addr: a };
-      clear(out);
-      const t = el('table', 'data-table');
-      t.innerHTML = '<thead><tr><th>Try</th><th>Answer</th><th>Time</th></tr></thead>';
-      const tb = el('tbody');
-      t.appendChild(tb);
-      out.appendChild(t);
-      go.disabled = true;
-      for (let i = 1; i <= 3; i++) {
-        let r;
-        try { r = await apiPost('/api/ping', { target: Object.assign({}, s.target, { host: a }) }); } catch (e) { r = { ok: false, body: { error: e.message } }; }
-        const b = (r && r.body) || {};
-        const tr = el('tr');
-        tr.appendChild(el('td', null, String(i)));
-        tr.appendChild(el('td', null, b.reachable ? 'Answered' : 'No answer' + (b.error ? ': ' + b.error : '')));
-        tr.appendChild(el('td', 'mono', b.ms != null ? b.ms + ' ms' : '—'));
-        tb.appendChild(tr);
-      }
-      go.disabled = false;
-    };
-    go.addEventListener('click', run);
-    addr.addEventListener('keydown', (e) => { if (e.key === 'Enter') run(); });
+      runButtonAction(go, {
+        failLabel: 'SNMP check', spinLabel: 'Checking…', minSpinMs: 0,
+        run: async () => {
+          const tries = [];
+          for (let i = 1; i <= 3; i++) {
+            let r;
+            try { r = await apiPost('/api/ping', { target: Object.assign({}, s.target, { host: a }) }); } catch (e) { r = { ok: false, body: { error: e.message } }; }
+            const b = (r && r.body) || {};
+            tries.push([{ v: String(i) }, { v: b.reachable ? 'Answered' : 'No answer' + (b.error ? ': ' + b.error : '') }, { v: b.ms != null ? b.ms + ' ms' : '—', mono: true }]);
+            clear(out);
+            out.appendChild(plainTable(s, ['Try', 'Answer', 'Time'], tries));
+          }
+          return { ok: true };
+        }
+      });
+    });
   }
 
   // ---------- Connection: how often the full read runs ----------
@@ -18877,6 +18874,187 @@
       sub('Per-port rules', 'Set on the switch for single ports. They apply while the mode includes per-port rules.');
       mountInto(body, s, p, 'dos:rules', ['Port', 'Drops', 'To', 'TCP port'], rules.concat(rates));
     }
+  }
+
+  // =================================================================
+  // 37-diagnostics.js: the ARP table (IP and routing > ARP table), and
+  // ping and traceroute run from the switch itself (Diagnostics > Ping and
+  // traceroute).
+  // =================================================================
+
+  // ---------- ARP table ----------
+
+  // ipNetToMediaType in words: what made the entry.
+  const ARP_TYPE_WORDS = { 1: 'Other', 2: 'Invalid', 3: 'Learned', 4: 'Static' };
+
+  /** An IPv4 address as a number, for sorting. */
+  const ipNumber = (ip) => String(ip).split('.').reduce((n, x) => n * 256 + (Number(x) || 0), 0);
+
+  /**
+   * The ARP table: which MAC answers for each IPv4 address on the switch's
+   * own IP interfaces, with the port the MAC was learned on (health.js joins
+   * it to the MAC table). Read with every full collection, so it is a keyed
+   * health panel (MODULE-STANDARD §B1a).
+   */
+  function paintArpPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const h = s.health;
+    const rows = h && h.arpTable;
+    const shape = !rows ? 'wait' : rows.length ? 'rows' : 'none';
+    if (s._ktReconcile && p._arpShape !== shape) { s._ktStructural = true; return; }
+    p._arpShape = shape;
+    if (!rows) {
+      if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Waiting for the next full read of the switch…'));
+      return;
+    }
+    if (!s._ktReconcile) { p._arpNote = el('div', 'card-sub'); body.appendChild(p._arpNote); }
+    if (p._arpNote) {
+      p._arpNote.textContent = rows.length
+        ? nOf(rows.length, 'address', 'addresses') + ' the switch has talked to on its own IP interfaces. The port comes from the MAC table.'
+        : 'The switch has no ARP entries. It learns one when it talks to a device on one of its own IP interfaces.';
+    }
+    if (!rows.length) return;
+    const sorted = rows.slice().sort((a, b) => ipNumber(cellValue(a.ip)) - ipNumber(cellValue(b.ip)));
+    mountInto(body, s, p, 'arp', ['IP address', 'MAC address', 'VLAN', 'Port', 'Type'], sorted.map((r) => {
+      const type = Number(r.ipNetToMediaType && r.ipNetToMediaType.value);
+      return { key: 'arp:' + r.index, cells: [
+        { v: cellValue(r.ip), mono: true },
+        { v: cellValue(r.mac, '—'), mono: true },
+        { v: r.vlan ? vlanLabel(s, cellValue(r.vlan)) : cellValue(r.iface, '—') },
+        { v: r.port ? cellValue(r.port) : '—' },
+        { v: ARP_TYPE_WORDS[type] || cellValue(r.ipNetToMediaType, '—') }] };
+    }), { pageSize: 50 });
+  }
+
+  // ---------- Ping from the switch ----------
+
+  // rsPingInetCompletionStatus in words (switch-diag.js COMPLETION).
+  const PING_RESULT_WORDS = {
+    ok: 'Every ping was answered.', timeout: 'Some pings got no answer in time.', 'net-unreachable': 'The switch has no route to that network.',
+    'host-unreachable': 'A router said it cannot reach that address.', 'protocol-unreachable': 'The address refused the ping.',
+    'time-to-live-exceeded': 'The ping ran out of hops on the way.', 'reassembly-time-exceeded': 'A reply came back in pieces that never arrived.',
+    'unable-to-send': 'The switch could not send the ping.', 'bad-reply-data': 'A reply came back damaged.'
+  };
+
+  /** One address box, its button and the result area: the shape both test cards share. */
+  function diagForm(s, body, label, placeholder, remembered, onRun) {
+    const box = el('div', 'set-ctl');
+    const addr = textInput(remembered || '', placeholder);
+    addr.setAttribute('aria-label', 'Address');
+    addr.inputMode = 'decimal';
+    const go = el('button', 'btn primary', label);
+    go.type = 'button';
+    go.disabled = !s.target;
+    box.appendChild(addr);
+    box.appendChild(go);
+    body.appendChild(field('Address', box));
+    const out = el('div', 'diag-out');
+    body.appendChild(out);
+    const run = () => { if (!go.disabled && addr.value.trim()) onRun(go, addr.value.trim(), out); };
+    go.addEventListener('click', run);
+    addr.addEventListener('keydown', (e) => { if (e.key === 'Enter') run(); });
+    return out;
+  }
+
+  /** A result as a two-column list of facts. */
+  function diagFacts(out, rows, note) {
+    clear(out);
+    const dl = el('dl', 'port-detail-grid');
+    for (const [k, v] of rows) { dl.appendChild(el('dt', '', k)); dl.appendChild(el('dd', '', v)); }
+    out.appendChild(dl);
+    if (note) out.appendChild(el('div', 'card-sub', note));
+  }
+
+  function showSwitchPing(out, r) {
+    const times = r.received ? r.minMs + ' ms fastest, ' + r.avgMs + ' ms on average, ' + r.maxMs + ' ms slowest' : '—';
+    diagFacts(out, [
+      ['Address', r.address],
+      ['Answered', r.received + ' of ' + nOf(r.sent, 'ping')],
+      ['Time', times]
+    ], (r.result === 'timeout' && !r.received ? 'Nothing answered in time.' : PING_RESULT_WORDS[r.result] || sentenceCase(camelWords(String(r.result || '')))) + ' Sent from the switch at ' + timeOf(r.at) + '.');
+  }
+
+  /**
+   * Ping from the switch: the switch sends the echoes (switch-diag.js), so
+   * this answers "can the switch reach it", which the SNMP check below (from
+   * this app's PC) does not.
+   */
+  function paintSwitchPing(s, body) {
+    if (body.firstChild) return;
+    body.appendChild(el('div', 'card-sub', 'The switch sends four pings and reports how many came back. Use it to see whether the switch can reach a device or a gateway.'));
+    const out = diagForm(s, body, 'Ping', '192.0.2.1', s._swPing && s._swPing.address, (go, address, area) => {
+      runButtonAction(go, {
+        failLabel: 'Ping', spinLabel: 'Pinging…', minSpinMs: 0,
+        run: () => sidePost('/api/diag/ping', { target: s.target, address, count: 4 }),
+        ok: (r) => r && r.ok, error: (r) => (r && r.error) || 'unknown error',
+        onApplied: (r) => { s._swPing = Object.assign({ at: Date.now() }, r); showSwitchPing(area, s._swPing); }
+      });
+    });
+    if (s._swPing) showSwitchPing(out, s._swPing);
+  }
+
+  // ---------- Traceroute from the switch ----------
+
+  const TRACE_MAX_HOPS = 15;
+
+  function showTrace(s, out, t) {
+    clear(out);
+    if (t.hops.length) {
+      // Each probe's time, as traceroute prints them; * for one that got no answer.
+      out.appendChild(plainTable(s, ['Hop', 'Address', 'Times'], t.hops.map((h) => [
+        { v: String(h.hop) },
+        { v: h.answered ? (h.address || '—') : 'No answer', mono: !!h.answered },
+        { v: (h.times || []).map((ms) => (ms == null ? '*' : ms + ' ms')).join('  '), mono: true }])));
+    }
+    const words = !t.done ? 'Tracing… the switch reports each hop as it gets there.'
+      : t.error ? 'The trace stopped: ' + t.error
+      : t.reached ? 'Reached ' + t.address + ' in ' + nOf(t.hops.length, 'hop') + '.'
+      : 'Did not reach ' + t.address + ' within ' + nOf(t.maxHops, 'hop') + '.';
+    out.appendChild(el('div', 'card-sub', words + (t.done && t.at ? ' Traced from the switch at ' + timeOf(t.at) + '.' : '')));
+  }
+
+  /**
+   * Traceroute from the switch (switch-diag.js): started, then read every
+   * 2 s so each hop shows as it comes in, then removed from the switch. The
+   * server removes a trace the page leaves behind (routes/diag.js).
+   */
+  function paintTraceroute(s, body) {
+    if (body.firstChild) return;
+    body.appendChild(el('div', 'card-sub', 'The switch sends three probes to each router on the way, up to ' + TRACE_MAX_HOPS + ' hops. Use it to see where the path from the switch stops.'));
+    const out = diagForm(s, body, 'Trace', '192.0.2.1', s._swTrace && s._swTrace.address, (go, address, area) => {
+      runButtonAction(go, {
+        failLabel: 'Traceroute', spinLabel: 'Tracing…', minSpinMs: 0,
+        run: async () => {
+          const r = await sidePost('/api/diag/traceroute/start', { target: s.target, address, maxHops: TRACE_MAX_HOPS });
+          if (!r || !r.ok) return r;
+          const t = { address: r.address, maxHops: r.maxHops, hops: [], done: false };
+          s._swTrace = t;
+          showTrace(s, area, t);
+          const until = Date.now() + 150000;
+          try {
+            while (!t.done) {
+              await new Promise((res) => setTimeout(res, 2000));
+              const now = await sidePost('/api/diag/traceroute/read', { target: s.target, test: r.test });
+              if (now && now.error) { t.done = true; t.error = now.error; break; }
+              t.hops = now.hops || [];
+              t.reached = now.reached;
+              t.done = !!now.done;
+              if (!t.done && Date.now() > until) { t.done = true; t.error = 'the switch did not finish it in time.'; }
+              if (t.done) t.at = Date.now();
+              showTrace(s, area, t);
+            }
+          } finally {
+            await sidePost('/api/diag/traceroute/stop', { target: s.target, test: r.test });
+          }
+          t.done = true;
+          if (!t.at) t.at = Date.now();
+          showTrace(s, area, t);
+          return { ok: true };
+        },
+        ok: (r) => r && r.ok, error: (r) => (r && r.error) || 'unknown error'
+      });
+    });
+    if (s._swTrace && s._swTrace.done) showTrace(s, out, s._swTrace);
   }
 
   // =================================================================

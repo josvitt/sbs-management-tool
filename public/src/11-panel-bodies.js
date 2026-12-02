@@ -323,6 +323,7 @@
     if (paintPagePart(s, key, body, p)) return;
     if (key === 'snmpcfg') { paintSnmpPanel(s, body, p); return; }
     if (key === 'acl') { paintAclPanel(s, body, p); return; }
+    if (key === 'arp') { paintArpPanel(s, body, p); return; }
     if (key === 'routing') { paintParts(s, body, p, [['IPv4', paintRoutingPanel], ['IPv6', paintIpv6Panel]]); return; }
     if (key === 'vlans') { paintVlanPanel(s, body, p); return; }
     if (key === 'voice') { paintVoicePanel(s, body, p); return; }

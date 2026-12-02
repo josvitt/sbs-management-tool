@@ -41,8 +41,9 @@ test('the section list is Watch, Configure and Maintain, with Configure in the a
   assert.deepEqual(n[2].items.map((i) => i.title), ['Configuration', 'Firmware and files', 'Reboot', 'Diagnostics', 'Command line', 'Connection']);
   const kids = (t) => n[1].items.find((i) => i.title === t).kids.map((k) => k[1]);
   assert.ok(kids('VLANs').includes('Voice VLAN'));
-  assert.deepEqual(kids('IP and routing'), ['IPv4', 'IPv6', 'DNS', 'DHCP relay']);
+  assert.deepEqual(kids('IP and routing'), ['IPv4', 'IPv6', 'DNS', 'ARP table', 'DHCP relay']);
   assert.deepEqual(kids('Security'), ['802.1X and servers', 'DHCP and ARP protection', 'DoS protection', 'Access lists', 'Who is signed in']);
+  assert.deepEqual(n[2].items.find((i) => i.title === 'Diagnostics').kids.map((k) => k[1]), ['Packet capture', 'Port mirroring', 'RMON and sFlow', 'Ping and traceroute']);
 });
 
 test('every built-in card sits on a page of the section list, and every page has something to show', () => {

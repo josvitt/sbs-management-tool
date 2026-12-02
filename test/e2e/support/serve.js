@@ -95,9 +95,35 @@ function relayAfterSet(vb, agent) {
     }
   }
 }
+// A ping from the switch (switch-diag.js): .253 filled the rsPingInetTable
+// row as it went and ended with completion ok (1). The recording finishes it
+// at once, every echo answered in 1 to 3 ms.
+const PING = '1.3.6.1.4.1.9.6.1.101.35.4.2.1';
 function afterSet(vbs, agent) {
   for (const vb of vbs) {
     relayAfterSet(vb, agent);
+    const p = vb.oid.match(/^1\.3\.6\.1\.4\.1\.9\.6\.1\.101\.35\.4\.2\.1\.15\.(.+)$/);
+    // A traceroute (switch-diag.js): finished at once, as .253 reported one
+    // to its gateway: one hop, three probes answered.
+    const t = vb.oid.match(/^1\.3\.6\.1\.2\.1\.81\.1\.2\.1\.27\.(.+)$/);
+    if (t && vb.value === 4) {
+      const TR = '1.3.6.1.2.1.81.1';
+      const target = agent.get(TR + '.2.1.4.' + t[1]);
+      agent.put(TR + '.3.1.1.' + t[1], 2, 2);
+      agent.put(TR + '.3.1.2.' + t[1], 66, 1);
+      agent.put(TR + '.3.1.7.' + t[1], 66, 3);
+      [10, 90, 30].forEach((ms, i) => {
+        const k = '.' + t[1] + '.' + (i + 1) + '.1.' + (i + 1);
+        agent.put(TR + '.4.1.4' + k, 2, 1);
+        agent.put(TR + '.4.1.5' + k, 4, target ? target.value : Buffer.from([192, 0, 2, 254]));
+        agent.put(TR + '.4.1.6' + k, 66, ms);
+        agent.put(TR + '.4.1.7' + k, 2, 1);
+      });
+    }
+    if (p && vb.value === 4) {
+      const n = Number((agent.get(PING + '.3.' + p[1]) || {}).value) || 1;
+      for (const [c, t, v] of [[8, 65, n], [9, 65, n], [10, 2, 1], [11, 2, 2], [12, 2, 3], [13, 2, 1]]) agent.put(PING + '.' + c + '.' + p[1], t, v);
+    }
     const m = vb.oid.match(/^1\.3\.6\.1\.4\.1\.9\.6\.1\.101\.87\.2\.1\.17\.(\d+)$/);
     if (!m || !(vb.value === 4 || vb.value === 1)) continue;
     const col = (c) => { const v = agent.get(COPY + '.' + c + '.' + m[1]); return v ? Number(v.value) : null; };
@@ -123,6 +149,7 @@ const api = (method, p, body) => fetch('http://127.0.0.1:' + PORT + p, {
 const target = { host: HOST, port: 161, version: '2c', community: COMMUNITY };
 async function reset(varbinds) {
   agent.reset();
+  // A value may carry bytes as { $buf: hex }, as the recordings do.
   for (const [oid, type, value] of varbinds || []) agent.put(oid, type, dec(value));
   checks.update({}, true);
   await api('PUT', '/api/state', { switches: [{ host: HOST, target, interval: 300 }], activeId: null });
