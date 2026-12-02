@@ -26,8 +26,10 @@ const BUDGET = {
   'switch-253': { health: 245, settings: 210 },
   // C1300X: no vendor interface table, so the list of ports comes from
   // IF-MIB, which lists the whole stack's ifIndex space. Was 1,017 requests
-  // before v2.12.0 read the port list first.
-  'switch-254': { health: 360, settings: 120 }
+  // before v2.12.0 read the port list first. Settings rose from 106 to 140
+  // in v2.12.2, when its readers found the C1300X's ports at all (the port
+  // list from IF-MIB, then each port's settings).
+  'switch-254': { health: 360, settings: 155 }
 };
 
 const count = (counter) => Object.values(counter).reduce((a, b) => a + b, 0);
