@@ -128,12 +128,16 @@ Proven on a C1300 (25 Nov 2026, firmware 4.1.9.92, `scripts/switch-test-maint.js
   tftp(3) with the app's address and a file name, source type other(1),
   destination local(1) on unit 1 with the file type, `createAndGo` in one PDU.
   The row is gone when the copy ends.
-- **A configuration copied into startup this way is not stored as sent.** A
-  143-line startup copied back into itself came back as 138 lines: two stray
-  `!` comment lines and a block of an `aaa ...` line, `!` and `exit` were
-  dropped. Doing it again gives the same result. So restoring a stored
-  version to startup is held back until it is known which lines the switch
-  drops and why.
+- **A configuration copied into startup this way loses its `!` separator
+  lines and an empty `aaa server radius dynamic-author` block, and nothing
+  else** (test of 2 Dec 2026, `scripts/probe-half-built.js --only=restore`,
+  Joe's OK). Startup copied back into itself, the same text with CRLF line
+  ends, and a running configuration copied into startup all lost exactly
+  those lines; copying the result in again lost nothing more. Every setting
+  line arrived as sent. The app's restore (v2.9.0) reads startup back after
+  the copy, ignores separators and names any other line that differs. The
+  test left .253's startup without that empty block (running still has it;
+  a save puts it back, since a save is a copy inside the switch).
 - **The images are listed in `rndImageInfoTable`, one row per unit,** with a
   name, version and build date and time column for each slot. The name is a
   full path such as `flash://system/images/<file>.bin`.
@@ -212,6 +216,24 @@ Read from a C1300 (25 Nov 2026, firmware 4.1.9.92):
   refused). There is also an excluded-words table (79.71, index the word).
   The app checks all three, and reads a WrongValue on the password column as
   "the switch turned this password down", not as a failed write.
+- **The management access list (`rlMngInfListInetTable`, 89.6.1) is written
+  as the switch writes it** (probe of 2 Dec 2026). Rows made from
+  configuration lines, decoded: index list name (length first) and
+  priority (the switch numbered them 1, 2, 3 ...); .3 IfIndex Unsigned32 0;
+  .4 address type 1 or 2; .5 the address bytes (all zero for any address);
+  .6 the IPv4 mask, 255.255.255.255 when there is none and for IPv6; .7
+  service 0 any, 1 telnet, 2 snmp, 3 http, 4 https, 5 ssh; .8 action 0
+  permit, 1 deny; .10 prefix length, 32 when there is none (also for
+  IPv4: `mask 255.255.255.0` reads 24); .11 the port's IfIndex, 0 for any.
+  Rebuilding all five kinds (IPv4 with a mask, a single IPv4 address, IPv6
+  with a prefix, a port, a port and an address) under another name with
+  every column and createAndGo in one PDU worked first time and read back
+  identically; destroy removes a rule and a list is gone with its last
+  rule. A permit-any row sent with mask 0.0.0.0 is refused (WrongValue on
+  .6): the switch's own form is 255.255.255.255 and prefix 32. IPv4 rules
+  are mirrored into the older `rlMngInfListTable` (89.4). The switch has a
+  list of its own, `console-only` (deny everything), which the app does
+  not offer to delete.
 - **Summer time start and end are 14-byte strings** whose layout the parsed
   MIB description does not give in full, so the app shows summer time but
   does not set it yet.
