@@ -48,6 +48,7 @@
 const snmp = require('net-snmp');
 const { getChunk, getScalars, walkSubtree, num, truth, text } = require('./switch-read');
 const { setVarbinds, tryForms, getInt, getBytes, I, G, ROW } = require('./snmp-write');
+const mgmtAcl = require('./switch-mgmt-acl');
 
 const V = '1.3.6.1.4.1.9.6.1.101';
 const TIME = V + '.92.1';
@@ -102,7 +103,6 @@ const METHOD = { 1: 'none', 2: 'sntp', 3: 'ntp' };
 const DST_MODE = { 1: 'recurring', 2: 'date', 3: 'none' };
 const CLOCK = { 1: 'invalid', 2: 'manuallySet', 3: 'synchronizedBySntp', 4: 'setByRtc', 5: 'setByPnP' };
 const SERVER_STATUS = { 1: 'unknown', 2: 'inProcess', 3: 'up', 4: 'down' };
-const SERVICE = { 0: 'any', 1: 'telnet', 2: 'snmp', 3: 'http', 4: 'https', 5: 'ssh' };
 
 const enabled = (v) => (v == null ? null : Number(v) === 1);   // enabled(1) | disabled(2)
 
@@ -205,27 +205,6 @@ async function readUsers(session) {
   return out.sort((a, b) => a.name.localeCompare(b.name));
 }
 
-async function readAclRules(session) {
-  const out = [];
-  for (const r of columns(await walkSubtree(session, MNG_RULES), MNG_RULES)) {
-    const n = takeString(r.index);
-    if (!n) continue;
-    const c = r.cols;
-    const addr = inetValue(Number(c[4]), c[5]);
-    out.push({
-      list: n.value,
-      priority: n.rest[0],
-      service: SERVICE[Number(c[7])] || (c[7] == null ? '' : String(c[7])),
-      action: Number(c[8]) === 1 ? 'deny' : 'permit',
-      address: addr && addr !== '0.0.0.0' ? addr : '',
-      mask: text(c[6]) || '',
-      ifIndex: num(c[3]) || 0,
-      portIfIndex: num(c[11]) || 0
-    });
-  }
-  return out.sort((a, b) => a.list.localeCompare(b.list) || a.priority - b.priority);
-}
-
 // The scalars Clock and time servers' time part reads (readTime).
 const TIME_SCALARS = {};
 for (const k of ['dateTime', 'method', 'zoneOffset', 'zoneCode', 'dstMode', 'dstStart', 'dstEnd', 'dstOffset', 'dstCode',
@@ -310,7 +289,7 @@ async function readSystem(session) {
   const [servers, users, rules, excluded] = await Promise.all([
     readServers(session).catch(() => []),
     readUsers(session).catch(() => []),
-    readAclRules(session).catch(() => []),
+    mgmtAcl.readRules(session).catch(() => []),
     readExcludedWords(session).catch(() => [])
   ]);
   return {

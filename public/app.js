@@ -1361,7 +1361,7 @@
     // on Users and access (27-system.js, one reader).
     { key: 'system', title: 'Clock and time servers', page: 'system', needs: () => true,
       pages: { system: { title: 'Clock and time servers', sections: ['Clock', 'Time servers'] },
-        users: { title: 'Users and access', sections: ['Management access', 'Local users'] } } },
+        users: { title: 'Users and access', sections: ['Management access', 'Management access rules', 'Local users'] } } },
     { key: 'snmpcfg', title: 'SNMP', page: 'snmp', needs: () => true },
 
     // ---- Configure: Ports ----
@@ -14858,9 +14858,80 @@
       settingRow('telnet', 'Telnet', 'The command line, unencrypted: passwords cross the network as plain text.', svcCell('telnet', 'Telnet')),
       settingRow('https', 'HTTPS', 'The switch’s web page, encrypted.' + portNote(a.https, a.httpsPort), svcCell('https', 'HTTPS')),
       settingRow('http', 'HTTP', 'The web page, unencrypted: passwords cross the network as plain text.' + portNote(a.http, a.httpPort), svcCell('http', 'HTTP')),
-      settingRow('acl', 'Management access list', 'Limits which addresses may manage the switch. Set on its web page.',
+      settingRow('acl', 'Management access list', 'Limits which addresses may manage the switch. The rules are below.',
         acl.enabled == null ? { v: 'Not reported' } : { pill: acl.enabled ? 'good' : 'idle', v: acl.enabled ? 'On' + (acl.active ? ': ' + acl.active : '') : 'Off' })
     ]);
+
+    // ---- Management access list rules ----
+    sub('Management access rules', 'Checked in order, top first; the first rule that matches decides, and anything no rule permits is refused. ' +
+      'The app will not make a change that would stop it reaching the switch.');
+    const rules = acl.rules || [];
+    const lists = Array.from(new Set(rules.map((r) => r.list)));
+    if (rules.length) {
+      mountInto(body, s, p, 'system:mgmtacl', ['List', 'Order', 'Action', 'Service', 'From', 'Port', ''], rules.map((r) => {
+        const inUse = acl.enabled && acl.active === r.list;
+        return {
+          key: 'mng:' + r.list + ':' + r.priority,
+          cells: [{ v: r.list + (inUse ? ' (in use)' : ''), mono: true }, { v: String(r.priority), mono: true },
+            { pill: r.action === 'deny' ? 'crit' : 'good', v: sentenceCase(r.action) },
+            { v: r.service === 'any' ? 'Any' : r.service.toUpperCase() },
+            { v: mgmtFrom(r), mono: !!r.address },
+            { v: r.portIfIndex ? portNameOf(s, r.portIfIndex) : 'Any', mono: !!r.portIfIndex },
+            { cellNode: actGroup([actBtnConfirm('Remove', (e) => panelWrite('system', e.currentTarget, s,
+              '/api/system/mgmt-acl/rule/delete', { list: r.list, priority: r.priority }, 'Remove management access rule'), 'danger', 'Remove this rule')]), sig: 'del' }]
+        };
+      }));
+      if (!s._ktReconcile) {
+        // console-only is the switch's own list (deny everything except the console).
+        const spare = lists.filter((n) => n !== 'console-only' && !(acl.enabled && acl.active === n));
+        if (spare.length) {
+          const row = el('div', 'maint-row');
+          const pick = selectInput(spare.map((n) => ({ label: n, value: n })), spare[0]);
+          row.appendChild(field('List', pick));
+          row.appendChild(actBtnConfirm('Delete list', (e) => panelWrite('system', e.currentTarget, s, '/api/system/mgmt-acl/list/delete',
+            { list: pick.value }, 'Delete management access list'), 'danger', 'Delete every rule of this list'));
+          body.appendChild(row);
+        }
+      }
+    } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No management access list is set up.'));
+    if (!s._ktReconcile) body.appendChild(addMgmtRuleRow(s, lists));
+  }
+
+  // Where a management access rule applies from, in words.
+  function mgmtFrom(r) {
+    if (!r.address) return 'Any address';
+    const max = r.family === 'ipv6' ? 128 : 32;
+    return r.address + (r.prefix != null && r.prefix !== max ? '/' + r.prefix : '');
+  }
+
+  // The physical ports, for a rule tied to one port.
+  function mgmtPortOptions(s) {
+    const ports = ((s.health && s.health.interfaces) || []).map((x) => Number(x.index)).filter((i) => i > 0 && i < 1000).sort((x, y) => x - y);
+    return [{ label: 'Any port', value: '0' }].concat(ports.map((i) => ({ label: portNameOf(s, i), value: String(i) })));
+  }
+
+  // Add a management access rule: list, action, service, address, port.
+  function addMgmtRuleRow(s, lists) {
+    const row = el('div', 'maint-row');
+    const list = textInput(lists[0] || '', 'list name'); list.size = 12; list.autocomplete = 'off';
+    const action = selectInput([{ label: 'Permit', value: 'permit' }, { label: 'Deny', value: 'deny' }], 'permit');
+    const service = selectInput(['any', 'ssh', 'https', 'snmp', 'http', 'telnet'].map((v) => ({ label: v === 'any' ? 'Any' : v.toUpperCase(), value: v })), 'any');
+    const addr = textInput('', '192.0.2.0/24 or blank for any'); addr.size = 22; addr.autocomplete = 'off';
+    const port = selectInput(mgmtPortOptions(s), '0');
+    const add = el('button', 'btn', 'Add rule'); add.type = 'button';
+    add.addEventListener('click', (e) => {
+      if (!list.value.trim()) { toast('Enter a list name.', 'error'); return; }
+      panelWrite('system', e.currentTarget, s, '/api/system/mgmt-acl/rule/add',
+        { list: list.value.trim(), rule: { action: action.value, service: service.value, address: addr.value.trim(), portIfIndex: Number(port.value) } },
+        'Add management access rule', () => { addr.value = ''; });
+    });
+    row.appendChild(field('List', list));
+    row.appendChild(field('Action', action));
+    row.appendChild(field('Service', service));
+    row.appendChild(field('From address', addr));
+    row.appendChild(field('Port', port));
+    row.appendChild(add);
+    return row;
   }
 
   // =================================================================

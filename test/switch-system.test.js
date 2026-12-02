@@ -57,7 +57,7 @@ test('readSystem reads the clock, SNTP servers, users and management access', as
   assert.equal(r.access.sshPort, 22);
   assert.equal(r.access.https, true);
   assert.deepEqual(r.access.mgmtAcl.rules, [{ list: 'mgmt', priority: 10, service: 'ssh', action: 'permit',
-    address: '192.0.2.0', mask: '255.255.255.0', ifIndex: 0, portIfIndex: 0 }]);
+    family: 'ipv4', address: '192.0.2.0', prefix: 24, mask: '255.255.255.0', ifIndex: 0, portIfIndex: 0 }]);
   // The password, salt and hash columns are never requested, and the user
   // table is never read in bulk (a GETBULK would run on into them).
   for (const col of [2, 10, 11]) assert.equal(s.asked.some((o) => o.replace(/^\w+:/, '').startsWith(sys.USERS + '.' + col)), false);

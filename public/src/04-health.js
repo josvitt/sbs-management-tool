@@ -49,7 +49,7 @@
     // on Users and access (27-system.js, one reader).
     { key: 'system', title: 'Clock and time servers', page: 'system', needs: () => true,
       pages: { system: { title: 'Clock and time servers', sections: ['Clock', 'Time servers'] },
-        users: { title: 'Users and access', sections: ['Management access', 'Local users'] } } },
+        users: { title: 'Users and access', sections: ['Management access', 'Management access rules', 'Local users'] } } },
     { key: 'snmpcfg', title: 'SNMP', page: 'snmp', needs: () => true },
 
     // ---- Configure: Ports ----
