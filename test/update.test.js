@@ -303,6 +303,7 @@ test('install downloads, prepares and checks the release, then asks for a restar
   ]);
   await u.check();
   await u.install();
+  await u.settled();
   await new Promise((r) => setTimeout(r, 400));
   assert.ok(calls.some((c) => c.restart), 'restart requested');
   assert.ok(calls.every((c) => c.auth === undefined), 'no call carries a token');
@@ -328,7 +329,9 @@ test('a failed preparation leaves nothing behind and nothing pending', async () 
   ];
   const { u } = makeUpdater(app, routes);
   await u.check();
-  await assert.rejects(u.install(), /says version 9\.9\.9/);
+  await u.install();
+  await u.settled();
+  assert.match(u.status().progress.error, /says version 9\.9\.9/);
   assert.equal(fs.existsSync(path.join(app, 'updates', 'pending.json')), false);
   assert.equal(fs.existsSync(path.join(app, 'updates', 'staging')), false);
   assert.equal(u.status().phase, 'idle');
@@ -339,7 +342,9 @@ test('a failed preparation leaves nothing behind and nothing pending', async () 
   routes[2] = [/^https:\/\/codeload/, () => fakeResponse(200, good)];
   const failing = makeUpdater(app, routes, { run: async () => { throw new Error('self-check failed: web.js: boom'); } }).u;
   await failing.check();
-  await assert.rejects(failing.install(), /boom/);
+  await failing.install();
+  await failing.settled();
+  assert.match(failing.status().phaseError, /boom/);
   assert.equal(fs.existsSync(path.join(app, 'updates', 'pending.json')), false);
 });
 
@@ -350,7 +355,9 @@ test('a download redirected off GitHub is refused', async () => {
     [/\/tarball\//, () => fakeResponse(302, '', { location: 'https://evil.example/x.tar.gz' })]
   ]);
   await u.check();
-  await assert.rejects(u.install(), /somewhere unexpected/);
+  await u.install();
+  await u.settled();
+  assert.match(u.status().phaseError, /somewhere unexpected/);
 });
 
 test('install with nothing newer is refused', async () => {
@@ -414,4 +421,160 @@ test('a release download is abandoned once it passes the size limit, length give
   assert.equal((await readLimited(stream([10, 20]), 100)).length, 30);
   await assert.rejects(readLimited(stream([60, 60]), 100), /larger than expected/);
   await assert.rejects(readLimited({ arrayBuffer: async () => new ArrayBuffer(200) }, 100), /larger than expected/);
+});
+
+// ---- progress: steps, estimate, log ----
+
+const progressMod = require('../update-progress');
+
+test('install answers at once and reports each step, the bytes, the packages and a log', async () => {
+  const { app } = installedApp();
+  const lock = { packages: { '': {}, 'node_modules/a': {}, 'node_modules/b': {}, 'node_modules/c': {}, 'node_modules/dev': { dev: true } } };
+  const archive = releaseArchive('1.2.0', [{ name: 'josvitt-sbs-management-tool-abc1234/package-lock.json', data: JSON.stringify(lock) }]);
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  const seen = [];
+  const { u, calls } = makeUpdater(app, [
+    releaseRoute('1.2.0'),
+    [/\/tarball\//, () => fakeResponse(302, '', { location: 'https://codeload.github.com/x/y/legacy.tar.gz/v1.2.0' })],
+    [/^https:\/\/codeload/, async () => { await gate; return fakeResponse(200, archive); }]
+  ], {
+    run: async (cmd, args, opts) => {
+      if (args.join(' ').includes('self-check')) return 'self-check ok (40 modules)';
+      for (const n of ['a', 'b', 'c']) {
+        opts.onOutput('npm http fetch GET 200 https://registry.npmjs.org/' + n + '/-/' + n + '-1.0.0.tgz 5ms (cache hit)');
+        seen.push(u.status().progress.steps.find((s) => s.id === 'dependencies').detail);
+      }
+      opts.onOutput('added 3 packages in 1s');
+      return '';
+    }
+  });
+  await u.check();
+  const first = await u.install();
+  // Answered before the download finished, with the steps laid out.
+  assert.equal(first.phase, 'downloading');
+  assert.deepEqual(first.progress.steps.map((s) => s.id), ['download', 'unpack', 'verify', 'dependencies', 'selfcheck', 'restart']);
+  assert.equal(first.progress.steps[0].state, 'running');
+  assert.equal(first.progress.basis, 'guess', 'no update has been timed here yet');
+  assert.ok(first.progress.estimate.remainingMs > 0);
+  await assert.rejects(u.install(), /already in progress/);
+  release();
+  await u.settled();
+
+  const st = u.status();
+  assert.equal(st.phase, 'restarting');
+  const pr = st.progress;
+  assert.equal(pr.state, 'restarting');
+  assert.deepEqual(pr.steps.map((s) => s.state), ['done', 'done', 'done', 'done', 'done', 'running']);
+  assert.equal(pr.steps[0].detail.bytes, archive.length);
+  assert.deepEqual(seen, [{ done: 1, total: 3 }, { done: 2, total: 3 }, { done: 3, total: 3 }], 'counted against the non-dev packages');
+  assert.ok(pr.log.some((l) => /added 3 packages/.test(l.text)), 'npm output is in the log');
+  assert.ok(pr.log.some((l) => /self-check ok/.test(l.text)));
+  // Kept on disk for the version that starts next, with this run's timings.
+  assert.equal(boot.readJson(path.join(app, 'updates', 'last-run.json')).state, 'restarting');
+  const timings = boot.readJson(path.join(app, 'updates', 'timings.json'));
+  assert.equal(timings.bytes, archive.length);
+  assert.ok(timings.steps.download >= 0 && timings.steps.dependencies >= 0);
+  await new Promise((r) => setTimeout(r, 400));
+  assert.ok(calls.some((c) => c.restart));
+
+  // The new version starts: the restart step is finished and timed.
+  assert.equal(boot.run({ appDir: app, log: quiet }), boot.RESTART);
+  const next = makeUpdater(app, []).u;
+  next.start(); next.stop();
+  const after = next.status().progress;
+  assert.equal(after.state, 'done');
+  assert.equal(after.steps[5].state, 'done');
+  assert.equal(after.estimate.fraction, 1);
+  assert.ok(boot.readJson(path.join(app, 'updates', 'timings.json')).steps.restart >= 0);
+  // And the next run estimates from these timings.
+  const again = progressMod.createRun({ version: '1.3.0', from: '1.2.0', timings: boot.readJson(path.join(app, 'updates', 'timings.json')) });
+  assert.equal(again.run.basis, 'last');
+});
+
+test('a failed install marks the step it stopped at, keeps the log, and changes nothing', async () => {
+  const { app } = installedApp();
+  const { u } = makeUpdater(app, [
+    releaseRoute('1.2.0'),
+    [/\/tarball\//, () => fakeResponse(302, '', { location: 'https://codeload.github.com/x' })],
+    [/^https:\/\/codeload/, () => fakeResponse(200, releaseArchive('1.2.0'))]
+  ], { run: async (cmd, args, opts) => { opts.onOutput('npm ERR! network ETIMEDOUT'); throw new Error('npm failed: ETIMEDOUT'); } });
+  await u.check();
+  await u.install();
+  await u.settled();
+  const st = u.status();
+  assert.equal(st.phase, 'idle');
+  assert.equal(st.progress.state, 'failed');
+  assert.deepEqual(st.progress.steps.map((s) => s.state), ['done', 'done', 'done', 'failed', 'pending', 'pending']);
+  assert.match(st.progress.error, /ETIMEDOUT/);
+  assert.ok(st.progress.log.some((l) => /npm ERR!/.test(l.text)));
+  assert.equal(st.progress.estimate.remainingMs, null);
+  assert.equal(boot.readJson(path.join(app, 'updates', 'last-run.json')).state, 'failed');
+  assert.equal(fs.existsSync(path.join(app, 'updates', 'pending.json')), false);
+  assert.equal(read(path.join(app, 'server.js')), '// v1.0.0');
+});
+
+test('a restart that comes back as another version marks the run failed', () => {
+  const { app } = installedApp();
+  const t = progressMod.createRun({ version: '2.0.0', from: '1.0.0' });
+  for (const id of ['download', 'unpack', 'verify', 'dependencies', 'selfcheck']) { t.begin(id); t.end(id); }
+  t.begin('restart');
+  boot.writeJson(path.join(app, 'updates', 'last-run.json'), t.run);
+  boot.writeJson(path.join(app, 'updates', 'status.json'), { kind: 'install-failed', message: 'the prepared copy of 2.0.0 is missing' });
+  const u = makeUpdater(app, []).u;
+  u.start(); u.stop();
+  const pr = u.status().progress;
+  assert.equal(pr.state, 'failed');
+  assert.equal(pr.steps[5].state, 'failed');
+  assert.match(pr.error, /missing/);
+});
+
+test('the estimate follows the timings, a step\'s own fraction, and says when a step runs long', () => {
+  let now = 0;
+  const clock = () => now;
+  const timings = { steps: { download: 10000, unpack: 1000, verify: 1000, dependencies: 20000, selfcheck: 3000, restart: 5000 } };
+  const t = progressMod.createRun({ version: '2.0.0', from: '1.0.0', timings, now: clock });
+  let e = progressMod.estimate(t.run, now);
+  assert.equal(e.remainingMs, 40000);
+  assert.equal(e.fraction, 0);
+  t.begin('download');
+  now = 4000;
+  t.progress('download', 0.8, { bytes: 800, total: 1000 });
+  e = progressMod.estimate(t.run, now);
+  // 80% in 4 s: 1 s more for the download, then the other steps' 30 s.
+  assert.equal(e.remainingMs, 31000);
+  assert.equal(e.elapsedMs, 4000);
+  t.end('download'); t.begin('unpack'); t.end('unpack'); t.begin('verify'); t.end('verify');
+  t.begin('dependencies');
+  now = 4000 + 40000;   // twice its 20 s, with no fraction reported
+  e = progressMod.estimate(t.run, now);
+  assert.equal(e.slow, true);
+  assert.ok(e.fraction < 1);
+  t.fail('stopped');
+  e = progressMod.estimate(t.run, now);
+  assert.equal(e.remainingMs, null);
+});
+
+test('the log keeps the newest lines only', () => {
+  const t = progressMod.createRun({ version: '2.0.0', from: '1.0.0' });
+  for (let i = 0; i < 1000; i++) t.line('line ' + i);
+  assert.equal(t.run.log.length, 400);
+  assert.equal(t.run.log[399].text, 'line 999');
+});
+
+test('a child\'s output reaches the log a whole line at a time', async () => {
+  const { runChild } = require('../updater');
+  const lines = [];
+  const script = "process.stdout.write('one\\ntw'); setTimeout(() => { process.stdout.write('o\\nthree'); process.stderr.write('err line\\n'); }, 50);";
+  const out = await runChild(process.execPath, ['-e', script], { onOutput: (l) => lines.push(l) }, 'failed');
+  assert.equal(out, 'one\ntwo\nthree');
+  assert.deepEqual(lines.sort(), ['err line', 'one', 'three', 'two']);
+});
+
+test('the download reports its bytes as they arrive', async () => {
+  const { readLimited } = require('../updater');
+  const got = [];
+  const res = { body: new ReadableStream({ start(c) { c.enqueue(new Uint8Array(10)); c.enqueue(new Uint8Array(15)); c.close(); } }) };
+  await readLimited(res, 100, (n) => got.push(n));
+  assert.deepEqual(got, [10, 25]);
 });

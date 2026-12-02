@@ -736,6 +736,23 @@ loaded, and Windows will not rename a folder holding a loaded file.
   token in `updates/token.enc` (`POST /api/update/token`, `SBS_UPDATE_TOKEN`);
   both are gone, and `updater.start()` removes that file. `SBS_UPDATE_REPO`
   still names another repository.
+- **Progress (`update-progress.js`).** `POST /api/update/install` answers at
+  once; the preparation runs in the background (`updater.settled()` resolves
+  when it ends). Each step (`download`, `unpack`, `verify`, `dependencies`,
+  `selfcheck`, `restart`) is begun and ended on one run, which carries a
+  fraction and detail where the step can tell (bytes downloaded through
+  `readLimited`'s `onProgress`; packages installed, counted from npm's
+  `--loglevel=http` tarball lines against the lockfile's non-dev packages)
+  and a log of the newest 400 lines (npm's output arrives a whole line at a
+  time through `runChild`'s `onOutput`). `status()` serves it as `progress`
+  with `estimate` (`{ elapsedMs, remainingMs, fraction, slow }`) and the
+  server's `now`. The estimate uses each step's duration from the last
+  update on this machine (`updates/timings.json`, with the download's size)
+  or `DEFAULT_MS` before the first. The run is written to
+  `updates/last-run.json` at each step boundary; the version that starts
+  after the restart finishes its `restart` step (`finishRestart`), done when
+  it is the version installed, failed otherwise, and times it.
 - **Routes** (`routes/update.js`): `GET /api/update/status`,
   `POST /api/update/check | install | rollback | settings`, all behind
-  the request guard like every route.
+  the request guard like every route. Install refuses with 409 when there is
+  nothing newer or an update is already running.
