@@ -234,9 +234,27 @@ Read from a C1300 (25 Nov 2026, firmware 4.1.9.92):
   are mirrored into the older `rlMngInfListTable` (89.4). The switch has a
   list of its own, `console-only` (deny everything), which the app does
   not offer to delete.
-- **Summer time start and end are 14-byte strings** whose layout the parsed
-  MIB description does not give in full, so the app shows summer time but
-  does not set it yet.
+- **Putting a management access list in use is two SETs** (probe and
+  switch test of 2 Dec 2026): the list's name in `rlMngInfListInetName`
+  (89.3.0), then `rlMngInfEnable` (89.2.0) 1. Taking it out of use is an
+  empty name, then enable 2; the switch may leave enable at 1, which with
+  no name does nothing. The app refuses any change to the list in use that
+  would stop its own address reaching the switch over SNMP (first match
+  wins, no match denies, a rule bound to a port does not count), and the
+  switch test schedules a safety reboot before putting a list in use.
+- **Summer time is `rlDaylightSavingTime{Mode,Start,End,Offset,Code}`
+  (92.1.8-.12), each written in its own SET, mode first** (probe and switch
+  test of 2 Dec 2026). The start and end are the text "WW DD MM hh:mm":
+  week 1-4 or 6 for the last, day 1-7 with Sunday 1, month 1-12. Mode 1 is
+  a recurring rule (the EU and US rules are recurring rules with their own
+  dates: last Sunday of March to last Sunday of October at 01:00, and
+  second Sunday of March to first Sunday of November at 02:00), 2 set
+  dates, 3 off. Sent in one PDU the switch refuses the lot. The own rule written as "02 01 04
+  01:30" to "06 07 09 23:15", offset 45, read back in the switch's own
+  configuration as `clock summer-time TST recurring 2 sun apr 01:30 last
+  sat sep 23:15 45`. A one-off date rule is not offered: the switch did
+  not take it from a configuration line either, so there is no row of its
+  own to encode from.
 - **The SSH server's switches are enable(1)/disable(2), not TruthValue;**
   Telnet, HTTP and HTTPS are TruthValue.
 
@@ -489,13 +507,18 @@ Proven on a C1300-24MGP-4X (4.1.9.92) running Rapid PVST+, with
   `rldot1dStpPortAutoEdgePort` (on by default) and
   `rldot1dStpPortBpduGuardEnable`. Each is sent as its own SET, so a refusal
   names its column.
-- **Per VLAN, not taken over SNMP.** `rlBrgPvstVlanTable` and
-  `rlBrgPvstPortTable` are empty until a VLAN is configured. For VLAN 1 and
-  port 4 the switch refused every form: the priority or cost column on the
-  row as it is (NotWritable), createAndGo with the columns (NotWritable on
-  the row status) and createAndWait then active (WrongValue on the row
-  status). The app does not offer per-VLAN priority or cost; the panel says
-  to set them on the switch's web page.
+- **Per VLAN: the MIB supports this; the switch refuses it; cause
+  unknown** (C1300-24MGP-4X, 4.1.9.92, probes of 1 and 2 Dec 2026).
+  `rlBrgPvstVlanTable` and `rlBrgPvstPortTable` are empty until a VLAN is
+  configured, and the `rldot1sMstp` tables are empty under PVST. For VLAN 1
+  and gi1/0/4 the switch refused every form: the priority or cost column
+  on the row as it is (NotWritable), createAndGo with the columns
+  (NotWritable on the row status), createAndWait then active (WrongValue
+  on the row status) and other value types (WrongType). Per-VLAN priority
+  and cost lines merged into the running configuration by TFTP were read
+  by the switch but changed nothing, so there was no switch-made row to
+  encode from. The app shows per-VLAN values read-only and says to set
+  them on the switch's web page.
 - **MSTP instances:** not tried (.253 runs PVST, so there was no switch-made
   `rldot1sMstpInstanceTable` row to encode from).
 

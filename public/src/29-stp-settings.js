@@ -124,7 +124,7 @@
     // the Spanning tree panel.
     if (per !== 'none' && !s._ktReconcile) {
       body.appendChild(el('div', 'card-sub set-foot', 'Under ' + (STP_MODE_WORDS[d.mode] || d.mode) + ' each ' + (per === 'vlan' ? 'VLAN' : 'instance') +
-        ' can have its own bridge priority. The switch does not take that over SNMP, so set it on the switch\'s own web page; ' +
+        ' can have its own bridge priority. Over SNMP the MIB supports this; the switch refuses it; cause unknown. Set it on the switch\'s own web page; ' +
         'the Spanning tree panel shows what each one is running with.'));
     }
 

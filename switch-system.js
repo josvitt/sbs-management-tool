@@ -5,8 +5,8 @@
  * servers; local user accounts; and which management services are on.
  * The writes are encoded from the rows the switch itself made, recorded
  * from a C1300 on 4.1.9.92 (MODULE-STANDARD rule 5, docs/SWITCH-NOTES.md).
- * Read-only for now (docs/SWITCH-NOTES.md): summer time, whose 14-byte
- * start and end encoding is not yet known.
+ * Summer time is written one value per SET, mode first, the start and
+ * end as "WW DD MM hh:mm" (probe and switch test of 2 Dec 2026).
  * SNTP servers are added as polled, key 0 and createAndGo in one PDU, the
  * only form the switch takes (probe of 1 Dec 2026), and removed by destroy.
  * Local users are added and their passwords changed over SNMP. The switch

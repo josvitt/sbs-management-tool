@@ -210,7 +210,7 @@ async function setMode(session, mode) {
  * instance under MSTP or PVST).
  *
  * Per VLAN (PVST) it is not written: on a C1300 on 4.1.9.92 the switch
- * answered NotWritable to every form tried on rlBrgPvstVlanTable and
+ * refused every form tried (NotWritable, WrongValue, WrongType) on rlBrgPvstVlanTable and
  * rlBrgPvstPortTable (the columns on the row as it is, createAndGo with
  * the columns, createAndWait then active), and it keeps no row there for a
  * VLAN until one is configured. See docs/SWITCH-NOTES.md, "Spanning tree".
