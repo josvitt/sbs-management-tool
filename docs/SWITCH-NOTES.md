@@ -48,6 +48,53 @@ How the server and the panels are built is in `SERVER-STANDARD.md` and
   defines. The reader tries the vendor columns first and falls back to the
   standard `ifXTable`/`ifTable` ones (`SERVER-STANDARD.md` §10).
 
+## VLANs, voice VLAN, port channels and port settings (`08-vlans.js`, `10-port-channels.js`, `07-ports.js`)
+
+Proven on a C1300-24MGP-4X (4.1.9.92), gi1/0/4, 2 Dec 2026, with
+`scripts/switch-test-vlans.js`:
+
+- **A VLAN is created and deleted through its bit in the static VLAN list**
+  (`rldot1qVlanStaticList*`, written back at the full 128 bytes), in the
+  first and the last 1024-block alike. Its name is `dot1qVlanStaticName`.
+- **Two VLANs cannot share a name.** Renaming one to another's name is
+  refused with WrongValue, so the app checks the names first and says so.
+- **Creating a VLAN makes its interface,** named after the VLAN id, even
+  with no address. A delete finds it, so the management-VLAN lock and the
+  SVI teardown run before the bit is cleared.
+- **Voice VLAN:** CoS, DSCP, the VLAN, the phone-maker CoS, rewrite and
+  aging are plain scalars. The mode changes through Off between two
+  active modes. A phone maker is one PDU (description and createAndGo). A
+  port's own voice VLAN is one PDU: VlanIndex as Gauge, secure off, QoS
+  mode, then Enable.
+- **Port channel:** a port joins with its actor state and key in one SET
+  (state 00 static, a2 LACP, key = the channel's ifIndex), and leaves with
+  state 22 and key 0. Joining and leaving leaves its VLAN settings alone.
+- **Port settings:** the description (`ifAlias`), MDI/MDIX, and a fixed
+  speed (100 and 1000) with full duplex once auto-negotiation is off are
+  all accepted and read back. **Flow control takes on (1) and off (2), and
+  refuses auto-negotiation (3) with WrongValue,** although the MIB defines
+  it. Cause unknown; every port on the test switch reads off. The editor
+  offers auto-negotiation only on a port that already holds it.
+
+## RADIUS, TACACS+, 802.1X, SNMP communities and syslog (`aaa.js`, `09-aaa.js`, `07-ports.js`, `snmp-config.js`, `syslog-config.js`)
+
+Proven on the same switch, 2 Dec 2026, with `scripts/switch-test-aaa.js`
+(all 37 checks, restored exactly):
+
+- **RADIUS and TACACS+ servers** are created with createAndGo, edited with
+  active, and removed with destroy, with their own key or the global one.
+  The TACACS+ port is a column, not part of the index.
+- **802.1X for the switch:** the guest VLAN (Gauge), its timeout, and the
+  trap and MAC-authentication settings as one SET of nine varbinds.
+- **802.1X on a port:** port control, devices on the port (set through
+  force-authorized), the sign-in methods, and the port's bit in the
+  guest-VLAN port list.
+- **SNMP community:** the five-step add makes a community that reads and
+  cannot write (a SET with it gets no answer, a timeout); read-write lets it
+  write; the delete leaves every SNMP table exactly as before.
+- **Syslog:** the collector is taken by `snmpSyslogCollectorTable` in one
+  PDU (createAndGo, UDP port as Unsigned32).
+
 ## Routed ports, addresses and routes (`07-ports.js`, `15-ipv4-addressing.js`)
 
 Proven on a C1300 (gi1/0/4, 25 Nov 2026, `scripts/switch-test.js`):
