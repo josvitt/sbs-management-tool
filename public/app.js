@@ -15916,6 +15916,9 @@
 
     // ---- IP source guard ----
     const gPorts = ipsg.ports || [];
+    // The heading names the ports and is drawn on a full paint only.
+    if (s._ktReconcile && p._ipsgPorts !== gPorts.join()) s._ktStructural = true;
+    p._ipsgPorts = gPorts.join();
     secSub(s, body, 'IP source guard ports', gPorts.length ? secPorts(s, gPorts)
       : 'none: turn it on for a port on that port’s Security tab');
     if ((ipsg.bindings || []).length) {
@@ -18705,6 +18708,11 @@
     if (!d) return;
     const relay = d.relay || {};
     const sub = (title, note, acts) => { if (!s._ktReconcile) body.appendChild(subHead(title, note, acts).node); };
+    // The sub-headings carry counts and are drawn on a full paint only, so a
+    // change in what they say repaints the panel.
+    const shape = [relay.supported, (relay.servers || []).length, relay.nonIpVlans, relay.maxNonIpVlans].join();
+    if (s._ktReconcile && p._dhcpShape !== shape) { s._ktStructural = true; return; }
+    p._dhcpShape = shape;
     if (relay.supported === false) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'This switch says it cannot relay DHCP.')); return; }
 
     mountSettings(body, s, p, 'dhcp:sw', [
@@ -18761,6 +18769,9 @@
     const sub = (title, note, acts) => { if (!s._ktReconcile) body.appendChild(subHead(title, note, acts).node); };
     const set = (payload, label) => (btn) => panelWrite('security', btn, s, '/api/security/dos', payload, label);
     const off = dos.mode === 'off';
+    // The "off" note is drawn on a full paint only, so a change of mode repaints.
+    if (s._ktReconcile && p._dosOff !== off) { s._ktStructural = true; return; }
+    p._dosOff = off;
 
     mountSettings(body, s, p, 'dos:sw', [
       settingRow('mode', 'DoS prevention', 'Which rules the switch applies. The settings below only take effect while this is not Off.',
@@ -18779,6 +18790,9 @@
     if (!s._ktReconcile && off) body.appendChild(el('div', 'card-sub', 'DoS prevention is off, so none of these rules are applied now.'));
 
     // ---- known attacks ----
+    const shape = [(dos.known || []).length > 0, (dos.denyRules || []).length + (dos.synRates || []).length > 0].join();
+    if (s._ktReconcile && p._dosShape !== shape) { s._ktStructural = true; return; }
+    p._dosShape = shape;
     if ((dos.known || []).length) {
       sub('Known attacks', 'Blocks the ports these attack tools use.');
       mountSettings(body, s, p, 'dos:known', dos.known.map((a) => settingRow('k:' + a.id, a.name, '',

@@ -56,7 +56,7 @@ Object.assign(process.env, {
 
 const req = (m) => require(path.join(dir, m));
 const { setSessionFactory } = req('snmp-core');
-const { recordedAgent } = req('scripts/lib/snmp-recording');
+const { recordedAgent, dec } = req('scripts/lib/snmp-recording');
 
 // The switch's own answer to a save of running to startup: a copy row of
 // running (2) to startup (3) set going marks the configuration saved, and
@@ -70,8 +70,34 @@ function refuse(vbs) {
   const tftp = vbs.some((vb) => /^1\.3\.6\.1\.4\.1\.9\.6\.1\.101\.87\.2\.1\.(3|8)\.\d+$/.test(vb.oid) && vb.value === 3);
   return tftp ? 'InconsistentValue: the recorded switch sends no files over TFTP' : null;
 }
+// DHCP relay on a VLAN, as .253 did it: setting a VLAN's bit in the relay
+// list makes the VLAN interface's relay row (ifIndex 100000 + VLAN - 1), and
+// destroying that row clears the bit (switch-dhcp.js).
+const RELAY_IF = '1.3.6.1.4.1.9.6.1.101.38.28.1';
+const RELAY_LIST = '1.3.6.1.4.1.9.6.1.101.38.29.1';
+function relayAfterSet(vb, agent) {
+  const list = vb.oid.match(/^1\.3\.6\.1\.4\.1\.9\.6\.1\.101\.38\.29\.1\.([3-6])\.1$/);
+  if (list && Buffer.isBuffer(vb.value)) {
+    const part = Number(list[1]) - 3;
+    for (let i = 0; i < vb.value.length; i++) for (let b = 0; b < 8; b++) {
+      if (vb.value[i] & (0x80 >> b)) agent.put(RELAY_IF + '.3.' + (100000 + part * 1024 + i * 8 + b), 2, 1);
+    }
+  }
+  const row = vb.oid.match(/^1\.3\.6\.1\.4\.1\.9\.6\.1\.101\.38\.28\.1\.3\.(\d+)$/);
+  if (row && vb.value === 6) {
+    const off = Number(row[1]) - 100000;
+    const oid = RELAY_LIST + '.' + (3 + Math.floor(off / 1024)) + '.1';
+    const cur = agent.get(oid);
+    if (cur && Buffer.isBuffer(cur.value)) {
+      const buf = Buffer.from(cur.value);
+      buf[Math.floor((off % 1024) / 8)] &= ~(0x80 >> (off % 8));
+      agent.put(oid, 4, buf);
+    }
+  }
+}
 function afterSet(vbs, agent) {
   for (const vb of vbs) {
+    relayAfterSet(vb, agent);
     const m = vb.oid.match(/^1\.3\.6\.1\.4\.1\.9\.6\.1\.101\.87\.2\.1\.17\.(\d+)$/);
     if (!m || !(vb.value === 4 || vb.value === 1)) continue;
     const col = (c) => { const v = agent.get(COPY + '.' + c + '.' + m[1]); return v ? Number(v.value) : null; };
@@ -97,7 +123,7 @@ const api = (method, p, body) => fetch('http://127.0.0.1:' + PORT + p, {
 const target = { host: HOST, port: 161, version: '2c', community: COMMUNITY };
 async function reset(varbinds) {
   agent.reset();
-  for (const [oid, type, value] of varbinds || []) agent.put(oid, type, value);
+  for (const [oid, type, value] of varbinds || []) agent.put(oid, type, dec(value));
   checks.update({}, true);
   await api('PUT', '/api/state', { switches: [{ host: HOST, target, interval: 300 }], activeId: null });
   collector.flagSettingsChange(HOST);

@@ -254,6 +254,9 @@
 
     // ---- IP source guard ----
     const gPorts = ipsg.ports || [];
+    // The heading names the ports and is drawn on a full paint only.
+    if (s._ktReconcile && p._ipsgPorts !== gPorts.join()) s._ktStructural = true;
+    p._ipsgPorts = gPorts.join();
     secSub(s, body, 'IP source guard ports', gPorts.length ? secPorts(s, gPorts)
       : 'none: turn it on for a port on that port’s Security tab');
     if ((ipsg.bindings || []).length) {
