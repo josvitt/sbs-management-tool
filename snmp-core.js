@@ -60,6 +60,19 @@ const writeListeners = [];             // fn(host, varbinds), told after every s
 // written and to re-read its settings tables on the next full collection.
 function onSwitchWrite(fn) { if (typeof fn === 'function') writeListeners.push(fn); }
 
+// Tables a SET starts a test in rather than changes a setting: a ping, a
+// traceroute or a cable test run from the switch. Their rows are not
+// configuration, so a SET made only of them tells no write listener: the
+// collector neither re-reads the settings nor reads the test rows back.
+const TEST_TABLES = [
+  '1.3.6.1.4.1.9.6.1.101.35.4.',      // rsPingMIB (rsPingTable, rsPingInetTable)
+  '1.3.6.1.2.1.80.1.',                // DISMAN-PING-MIB
+  '1.3.6.1.2.1.81.1.',                // DISMAN-TRACEROUTE-MIB
+  '1.3.6.1.4.1.9.6.1.101.90.1.1.1.1.' // rlPhyTestSetType (cable test)
+];
+const startsATest = (varbinds) => varbinds.length > 0
+  && varbinds.every((vb) => vb && TEST_TABLES.some((t) => String(vb.oid).startsWith(t)));
+
 function limitRequests(session, host, port) {
   const key = host + ':' + (port || 161);
   const gap = 1000 / MAX_REQUESTS_PER_SEC;
@@ -72,7 +85,7 @@ function limitRequests(session, host, port) {
         const cb = args[last];
         const sent = Array.isArray(args[0]) ? args[0] : [];
         args[last] = (error, varbinds) => {
-          if (!error) for (const fn of writeListeners) { try { fn(host, sent); } catch (e) { /* a listener never breaks a write */ } }
+          if (!error && !startsATest(sent)) for (const fn of writeListeners) { try { fn(host, sent); } catch (e) { /* a listener never breaks a write */ } }
           cb(error, varbinds);
         };
       }
@@ -734,6 +747,7 @@ module.exports = {
   setSessionFactory,
   limitRequests,
   onSwitchWrite,
+  startsATest,
   MAX_REQUESTS_PER_SEC,
   resolveOids,
   annotate,
