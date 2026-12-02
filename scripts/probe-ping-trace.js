@@ -96,7 +96,7 @@ const I = (oid, value) => ({ oid, type: OT.Integer, value });
 const U = (oid, value) => ({ oid, type: OT.Gauge, value });
 const S = (oid, value) => ({ oid, type: OT.OctetString, value: Buffer.isBuffer(value) ? value : Buffer.from(String(value), 'latin1') });
 const ipBytes = (ip) => Buffer.from(ip.split('.').map(Number));
-const idxStr = (s) => s.length + '.' + Array.from(Buffer.from(s)).join('.');
+const idxStr = (s) => (s.length ? s.length + '.' + Array.from(Buffer.from(s)).join('.') : '0');
 
 async function dump(label, base, max, limit) {
   const r = await walk(base, max);
@@ -177,8 +177,10 @@ async function trace(ip) {
     ['t3', 'createAndWait, then target and options, then active, then enabled', (c) => [[I(c(27), RS.createAndWait)],
       [I(c(3), 1), S(c(4), ipBytes(ip)), U(c(7), 2), U(c(8), 1), U(c(10), 8)], [I(c(27), RS.active)], [I(c(21), 1)]]]
   ];
-  for (const [name, words, build] of forms) {
-    const idx = idxStr(owner) + '.' + idxStr(name);
+  forms.push(['1', 'web-style index (empty owner, numeric test name), target and createAndGo, then enabled', (c) => [[
+    I(c(3), 1), S(c(4), ipBytes(ip)), U(c(10), 8), I(c(27), RS.createAndGo)], [I(c(21), 1)]], '']);
+  for (const [name, words, build, own] of forms) {
+    const idx = idxStr(own === undefined ? owner : own) + '.' + idxStr(name);
     const c = (n) => T.trace + '.1.2.1.' + n + '.' + idx;
     say('traceRouteCtlTable: traceroute to ' + ip + ', test "' + name + '": ' + words);
     let ok = true;
@@ -233,11 +235,14 @@ async function trace(ip) {
   const b4 = await dump('DISMAN-TRACEROUTE-MIB', T.trace, 2000);
 
   if (write) {
+    const SAVED = V + '.1.13.0';   // rlRunningCDBequalToStartupCDB: 1 running equals startup
+    say('saved flag before: ' + show((await get([SAVED]))[0]));
     const me = host;
     await pingInet(me, 'the switch itself');
     await pingInet('192.0.2.1', 'TEST-NET, never answers');
     await pingV4(me, 'the switch itself');
     await trace(traceTo);
+    say('saved flag after: ' + show((await get([SAVED]))[0]));
   }
 
   const a1 = await walk(T.ping); const a2 = await walk(T.pingInet); const a3 = await walk(T.pingStd); const a4 = await walk(T.trace);
