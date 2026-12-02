@@ -7,39 +7,39 @@ serial console.
 
 What it does:
 
-- **A page per job, for each switch.** Each switch gets a chip in the strip
-  across the top. Down the left, **Watch** has Health (the six readings
-  checked every 30 seconds, the front panel, every check the app makes,
-  hardware and recent events; **Edit checks** chooses which checks run every
-  30 seconds and which with the full read) and Events and logs. **Configure** holds every
-  setting, one category at a time: System, Ports, Spanning tree, VLANs (with
-  Voice VLAN), IP and routing (IPv4, IPv6, DNS, DHCP relay), Security (with
-  DoS protection and IP source guard) and QoS. Each
-  category that is set per port has a Ports card that can add any port
-  from a picker drawn like the front panel. **Maintain** has the
-  configuration files, firmware and flash, reboot, diagnostics, the command
-  line and the connection. Find (Ctrl K) jumps to any page, setting or port.
-  Light and dark themes follow the computer, or the ◐ button. You can add
-  your own readings for any MIB object.
-- **Changes from the dashboard.** You can edit ports, VLANs, IP addresses,
-  port channels, spanning tree (per VLAN too), QoS, AAA servers, ACLs and the
-  SNMP setup; local users and passwords, management access rules, time servers
-  and summer time; DHCP relay, IP source guard and DoS protection; loopback
-  detection and jumbo frames; RMON alarms, port history and sFlow. You can
-  also bounce PoE and shut or enable ports. Every write asks you to confirm
-  when it is hard to undo.
-- **Diagnostics from the switch.** Ping and traceroute run from the switch
-  itself, and the ARP table shows who it has talked to.
-- **Configuration.** It fetches the running and startup configs, shows the
-  differences, saves running to startup, and keeps a history of past
-  versions that you can restore to startup.
+- **One page per job, for each switch.** Each switch gets a chip in the
+  strip across the top, and the menu down the left has three parts:
+  - **Watch:** Health (six readings checked every 30 seconds, the front
+    panel, every check the app makes, hardware and recent events) and
+    Events and logs. **Edit checks** chooses which checks run every
+    30 seconds and which wait for the full read.
+  - **Configure:** System (name and time, users and access, SNMP), Ports,
+    Spanning tree, VLANs (with Voice VLAN and multicast snooping), IP and
+    routing (IPv4, IPv6, DNS, ARP table, DHCP relay), Security (802.1X,
+    DHCP and ARP protection, IP source guard, DoS protection, access lists)
+    and QoS. A setting made per port can be added to any port from a picker
+    drawn like the front panel.
+  - **Maintain:** configuration files and versions, firmware and flash,
+    reboot, diagnostics (packet capture, port mirroring, RMON and sFlow,
+    ping and traceroute), the command line and the connection.
+- **Changes from the dashboard.** Ports, VLANs, IP addresses, port
+  channels, spanning tree (per VLAN too), QoS, AAA servers, ACLs, SNMP,
+  local users, management access rules, time servers and summer time, DHCP
+  relay, IP source guard, DoS protection, loopback detection, jumbo frames,
+  RMON alarms, port history and sFlow. You can also bounce PoE and shut or
+  enable ports. A change that is hard to undo asks you to confirm, and a
+  change that would cut the app off from the switch is locked, with the
+  reason shown.
+- **Configuration files.** It fetches the running and startup configs,
+  shows the differences, saves running to startup, and keeps past versions
+  that you can restore to startup.
 - **Events.** It receives syslog and SNMP traps from the switches and shows
   them live.
-- **Topology.** It draws a diagram of how the switches and devices connect.
-- **A terminal.** You get SSH or console (serial) access, and a viewer for
-  `show tech-support` output.
-- **A MIB Explorer.** You can search the full Catalyst MIB set by name,
-  number or description.
+- **Tools.** Find (Ctrl K) jumps to any page, setting or port. There is a
+  topology map, an SSH or serial console, a `show tech-support` viewer, and
+  a MIB Explorer that searches the Catalyst MIBs by name, number or
+  description. You can add your own readings for any MIB object.
+- Light and dark themes follow the computer, or the ◐ button.
 
 Collection runs on the server, so closing the browser does not stop it.
 
@@ -89,8 +89,9 @@ it. Saved switches belong to the account that saved them.
 
 The **Updates** button (top right) shows the installed version and the
 newest release with its notes. The app checks once a day and shows a green
-**NEW** badge when a release is out. It never installs on its own. You
-click **Install**.
+**NEW** badge when a release is out. A version is only released after its
+tests pass, and the app never installs one on its own: you click
+**Install**.
 
 Updates come from this public repository, so **no GitHub account or token
 is needed**. GitHub allows about 60 update checks an hour from one internet
@@ -129,6 +130,8 @@ On Linux, ports below 1024 need the systemd unit's permission or root.
 - **There is no sign-in and no HTTPS.** If you open the dashboard to other
   PCs with `SBS_BIND=0.0.0.0`, anyone who can reach port 3000 can use it,
   see the saved switches and change their configuration.
+- **Saved credentials only go to the switch they were saved for.** If you
+  change a saved switch's address, type its community or keys again.
 - **Saved credentials are encrypted** in `state.enc`. The key is kept in
   `.state-key` in the same folder. This protects a copied or backed-up folder,
   but not someone who can already log in to this PC. For stronger protection,
@@ -154,6 +157,7 @@ You don't need to change any of these. Set them as environment variables.
 | `SBS_PASSPHRASE` | | Derive the vault key from a passphrase instead of `.state-key` (`SWITCH_CONSOLE_PASSPHRASE` also works) |
 | `TFTP_PORT`, `SYSLOG_PORT`, `TRAP_PORT` | 69, 514, 162 | Receiver ports |
 | `SNMP_MAX_RPS` | 100 | Most SNMP requests per second sent to one switch |
+| `SNMP_PACE_MS` | 0 | Pause between requests when reading a table, for a switch that needs gentler traffic |
 | `SESSION_IDLE_MS` | 300000 | Close an idle SSH or console session after this long |
 | `SBS_CONFIG_HISTORY_KEEP` | 50 | Config versions kept per switch |
 
@@ -182,27 +186,20 @@ All of these are in the app folder. None of them are replaced by an update.
 - `npm test` runs the tests. They include a replay of a real
   C1300-24MGP-4X with private details removed (`test/fixtures/live/`).
   GitHub runs them on every push and pull request.
-- `npm run test:e2e` runs the browser tests (`test/e2e/`, Playwright): the
-  real app in Chromium against the same recorded switch, which takes writes
-  there, so a flow is clicked through to its end (port popup, Every port,
-  Users and access, Edit checks, Save to startup, Find). The first time, run
+- `npm run test:e2e` runs the browser tests (`test/e2e/`, Playwright):
+  the real app in Chromium against the same recorded switch, with each flow
+  clicked through to its end. The first time, run
   `npx playwright install chromium`. GitHub runs them too.
-- `scripts/switch-test-*.js` are supervised tests against a real switch:
-  each one records the switch's state, makes its writes through the app's
+- `scripts/switch-test-*.js` are supervised tests against a real switch.
+  Each one records the switch's state, makes its writes through the app's
   own code, reads them back and puts everything back. They never save the
-  configuration. `docs/SWITCH-NOTES.md` says what each one proved. They are
-  all built on `scripts/lib/switch-test-kit.js` (the log and PASS/FAIL
-  lines, the app's routes on 127.0.0.1, raw reads and exact put-backs, the
-  results file); a new one starts from it, and
-  `test/switch-test-kit.test.js` stops copies of it.
-- **Releases:** every merge to `main` is published as a GitHub release once
-  CI has passed on it (a merge that fails its tests is not released). In
-  the pull request, bump `version` in `package.json` and add
-  `release-notes/v<version>.md` in plain language. If you merge without them,
-  the release gets the next patch number and notes generated from the pull
-  request titles; the release workflow tags a commit that sets
-  `package.json` to that number, because the updater refuses a download
-  whose version doesn't match.
+  configuration. They share `scripts/lib/switch-test-kit.js`, and
+  `docs/SWITCH-NOTES.md` says what each one proved.
+- **Releases:** every merge to `main` is published as a GitHub release,
+  but only once its tests pass. In the pull request, bump `version` in
+  `package.json` and add `release-notes/v<version>.md` in plain language.
+  Without them, the release takes the next patch number and builds its
+  notes from the pull request titles.
 
 ## Other documents
 
