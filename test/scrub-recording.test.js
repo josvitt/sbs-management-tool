@@ -118,3 +118,15 @@ test('a bare number in a name column (a VLAN interface\'s description) is left a
   ], []);
   assert.deepEqual(varbinds.map((v) => Buffer.from(v[2].$buf, 'hex').toString()), ['999', '999']);
 });
+
+test('a file\'s date is not a name, so the same date in the switch log survives', () => {
+  const F = '1.3.6.1.4.1.9.6.1.101.96.2.1';
+  const { varbinds } = scrub([
+    [F + '.1.1', OCT, hex('startup-config')],                          // rlFileName
+    [F + '.4.1', OCT, hex('02-Dec-2026')],                             // rlFileModificationDate
+    ['1.3.6.1.4.1.9.6.1.101.82.2.8.1.2.2147324076', OCT, hex('02-Dec-2026 18:00:02 ')]   // rlSyslogLogDateTime
+  ], []);
+  const text = varbinds.map((v) => Buffer.from(v[2].$buf, 'hex').toString());
+  assert.notEqual(text[0], 'startup-config');
+  assert.deepEqual(text.slice(1), ['02-Dec-2026', '02-Dec-2026 18:00:02 ']);
+});

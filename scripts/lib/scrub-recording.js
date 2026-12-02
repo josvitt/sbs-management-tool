@@ -32,7 +32,7 @@
 const snmp = require('net-snmp');
 const mib = require('../../mibdb');
 
-const SENSITIVE = /sysName|sysLocation|sysContact|Community|SecurityName|UserName|usmUser|Key|Password|Secret|Alias|lldpRemSys|lldpRemPortDesc|lldpLocSys(Name|Desc)|cdpCache(DeviceId|Platform|Version|DevicePort)|cdpGlobalDeviceId|HostName|Hostname|DomainName|DnsCl.*Name|Description|Descr$|FileName|ContactInfo|Location|rlFile|lldpXMedRem(SerialNum|AssetID)/i;
+const SENSITIVE = /sysName|sysLocation|sysContact|Community|SecurityName|UserName|usmUser|Key|Password|Secret|Alias|lldpRemSys|lldpRemPortDesc|lldpLocSys(Name|Desc)|cdpCache(DeviceId|Platform|Version|DevicePort)|cdpGlobalDeviceId|HostName|Hostname|DomainName|DnsCl.*Name|Description|Descr$|FileName|ContactInfo|Location|rlFile\w*Name|lldpXMedRem(SerialNum|AssetID)/i;
 // The 802.3bt port status words ("Port is on - valid PD detected") name nothing.
 const NOT_SENSITIVE = /^(sysDescr|entPhysical|ifDescr|rlifPresentName|rlPhdUnitGenParam|rlCopy|rlPethPseBtPort)/;
 // Firmware and boot versions are dotted numbers ("4.1.9.92") that look like
