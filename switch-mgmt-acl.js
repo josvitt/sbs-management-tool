@@ -30,7 +30,7 @@
 
 const net = require('net');
 const { walkSubtree, num, truth, text } = require('./switch-read');
-const { setVarbinds, tryForms, getInt, I, G, OCT, ROW } = require('./snmp-write');
+const { setVarbinds, tryForms, getInt, nameIndex, I, G, OCT, ROW } = require('./snmp-write');
 const snmp = require('net-snmp');
 
 const V = '1.3.6.1.4.1.9.6.1.101';
@@ -42,11 +42,7 @@ const RULES = MNG + '.6.1';
 const SERVICE = { 0: 'any', 1: 'telnet', 2: 'snmp', 3: 'http', 4: 'https', 5: 'ssh' };
 const SERVICE_CODE = { any: 0, telnet: 1, snmp: 2, http: 3, https: 4, ssh: 5 };
 
-function stringIndex(str) {
-  const b = Buffer.from(String(str), 'utf8');
-  return b.length + '.' + Array.from(b).join('.');
-}
-const ruleOid = (col, list, priority) => RULES + '.' + col + '.' + stringIndex(list) + '.' + priority;
+const ruleOid = (col, list, priority) => RULES + '.' + col + '.' + nameIndex(list) + '.' + priority;
 
 /** Address bytes (a Buffer, or the walk's spaced hex) as text. */
 function addressText(type, v) {

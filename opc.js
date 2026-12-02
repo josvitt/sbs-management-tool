@@ -54,12 +54,8 @@ const ACTION = { start: 1, stop: 2, export: 3, clear: 4 };
 const ROW = { active: 1, createAndGo: 4, createAndWait: 5, destroy: 6 };
 const CONTROL_PLANE_IFINDEX = 2147483646;
 
-// A single variable-length string table index: length byte then the ASCII of
-// each character, dot-joined (e.g. "cap" -> "3.99.97.112").
-function nameIndex(name) {
-  const bytes = Buffer.from(String(name), 'latin1');
-  return [bytes.length].concat(Array.from(bytes)).join('.');
-}
+// A single variable-length string table index (snmp-write nameIndex).
+const { nameIndex } = require('./snmp-write');
 // The interface table is indexed by (name, ifIndex): the length-prefixed name
 // followed by the ifIndex as a single sub-identifier.
 function ifIndex(name, ifIdx) {

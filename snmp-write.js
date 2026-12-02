@@ -27,6 +27,16 @@ const OCT = (oid, value) => ({ oid, type: OT.OctetString, value });
 const ROW = { active: 1, createAndGo: 4, createAndWait: 5, destroy: 6 };
 
 /**
+ * A string as a table index that is not IMPLIED: its length, then each
+ * byte ("cap" -> "3.99.97.112"). The capture points, the management access
+ * lists and the traceroute owner and test name are indexed this way.
+ */
+function nameIndex(str) {
+  const b = Buffer.from(String(str), 'utf8');
+  return [b.length].concat(Array.from(b)).join('.');
+}
+
+/**
  * Try the ways of making a change in turn until one reads back: forms is
  * [[name, [pdu, ...]], ...]. A form that fails is undone before the next:
  * undo is one PDU, or a function for an undo that takes more than one.
@@ -77,4 +87,4 @@ async function rowStatusIs(session, oid, want) {
   return (await getInt(session, oid)) === want;
 }
 
-module.exports = { setVarbinds, tryForms, getInt, getBytes, rowStatusIs, I, G, OCT, ROW, OT };
+module.exports = { setVarbinds, tryForms, getInt, getBytes, rowStatusIs, nameIndex, I, G, OCT, ROW, OT };
