@@ -26,6 +26,9 @@
  * --only=pvst2 works on per-VLAN rows the switch made itself (set on its web
  * page first): changes them, makes and removes a row, and puts them back.
  *
+ * --only=pvst3 makes, changes and removes per-VLAN rows for VLAN 10 and
+ * gi1/0/4 in VLAN 10.
+ *
  * --only=...,restore also runs the config-restore test (writes startup, then
  * puts it back; Joe approved one run on 1 Dec 2026).
  *
@@ -154,7 +157,8 @@ const AREA = {
   dst: /^clock /,
   mng: /^(management |\s*(permit|deny)\b)/,
   pvst: /spanning-tree/,
-  pvst2: /spanning-tree/
+  pvst2: /spanning-tree/,
+  pvst3: /spanning-tree/
 };
 
 /** Merge configuration lines into the running configuration over TFTP. */
@@ -670,6 +674,87 @@ async function probePvst2(before) {
 
 
 // ============================================================================
+// --only=pvst3: per-VLAN settings for a VLAN other than 1. pvst2 (2 Dec 2026)
+// showed VLAN 1's rows mirror the whole-switch priority and a port's own
+// cost (the web page wrote "spanning-tree priority" and "spanning-tree
+// cost"), and are read-only; a new VLAN 10 row took all columns but the
+// index with createAndGo, and destroy removed it. This checks how that reads
+// in the configuration, how a value is changed, and the port table for
+// gi1/0/4 in VLAN 10. Every row it makes is removed.
+async function probePvst3(before) {
+  say('== Per-VLAN spanning tree, VLAN 10 and gi1/0/4 in VLAN 10 ==');
+  say('  running: ' + JSON.stringify(areaLines(before, AREA.pvst)));
+  const VL = 10;
+  const vo = (c) => PVST_VLAN + '.' + c + '.' + VL;
+  const po = (c) => PVST_PORT + '.' + c + '.' + VL + '.4';
+  const num = (vb) => (vb && !snmp.isVarbindError(vb) && vb.value != null ? Number(vb.value) : null);
+  const readV = async () => { const r = await get([vo(2), vo(3), vo(4), vo(5), vo(6), PVST_OPER + '.14.' + VL]); return { hello: r[0], fwd: r[1], age: r[2], pri: r[3], rs: r[4], oper: r[5] }; };
+  const readP = async () => { const r = await get([po(3), po(4), po(5), V + '.57.9.4.1.4.' + VL + '.4', V + '.57.9.4.1.5.' + VL + '.4']); return { cost: r[0], pri: r[1], rs: r[2], operCost: r[3], operPri: r[4] }; };
+  const fmt = (o) => Object.entries(o).map(([k, v]) => k + ' ' + show(v)).join(', ');
+  const v0 = await readV(), p0 = await readP();
+  say('  VLAN 10: ' + fmt(v0) + ' / gi1/0/4 in VLAN 10: ' + fmt(p0));
+  if (num(v0.rs) != null || num(p0.rs) != null) { verdict('VLAN 10 has no per-VLAN rows to start', false, 'rows already there; nothing tried'); return; }
+  const make = (pri) => [[I(vo(2), 2), I(vo(3), 15), I(vo(4), 20), I(vo(5), pri), I(vo(6), RS.createAndGo)]];
+
+  say('-- VLAN 10 priority 36864');
+  if (await tryForm('VLAN 10 create', make(36864))) {
+    say('    ' + fmt(await readV()));
+    say('  running: ' + JSON.stringify(areaLines(await running(), AREA.pvst)));
+    say('-- change it to 40960');
+    let how = null;
+    for (const [label, steps] of [['priority alone', [[I(vo(5), 40960)]]], ['priority with active', [[I(vo(5), 40960), I(vo(6), RS.active)]]],
+      ['destroy, then createAndGo', [[I(vo(6), RS.destroy)], ...make(40960)]]]) {
+      const acc = await tryForm('VLAN 10 ' + label, steps);
+      const r = await readV();
+      say('    ' + fmt(r));
+      if (acc && num(r.pri) === 40960 && num(r.oper) === 40960) { how = label; break; }
+    }
+    verdict('per-VLAN priority changed', !!how, how || 'every form refused');
+    say('  running: ' + JSON.stringify(areaLines(await running(), AREA.pvst)));
+    say('-- only the priority column with createAndGo, timers left out');
+    await set([I(vo(6), RS.destroy)]);
+    const short = await tryForm('VLAN 10 priority + createAndGo', [[I(vo(5), 36864), I(vo(6), RS.createAndGo)]]);
+    say('    ' + fmt(await readV()));
+    verdict('per-VLAN priority with only the priority column', short, short ? 'accepted' : 'refused');
+    await set([I(vo(6), RS.destroy)]);
+    const r = await readV();
+    say('    after destroy: ' + fmt(r));
+  } else verdict('per-VLAN priority on VLAN 10', false, 'the pvst2 form was refused this time');
+
+  say('-- gi1/0/4 in VLAN 10: cost 8, port priority 64');
+  let made = null;
+  for (const [label, steps] of [
+    ['cost + priority + createAndGo', [[I(po(3), 8), I(po(4), 64), I(po(5), RS.createAndGo)]]],
+    ['cost + createAndGo', [[I(po(3), 8), I(po(5), RS.createAndGo)]]],
+    ['all columns + createAndGo', [[I(po(1), VL), I(po(2), 4), I(po(3), 8), I(po(4), 64), I(po(5), RS.createAndGo)]]],
+    ['createAndWait, columns, active', [[I(po(5), RS.createAndWait)], [I(po(3), 8), I(po(4), 64)], [I(po(5), RS.active)]]]
+  ]) {
+    const acc = await tryForm('gi1/0/4 VLAN 10 ' + label, steps);
+    const r = await readP();
+    say('    ' + fmt(r));
+    if (acc && num(r.cost) === 8) { made = label; break; }
+    await set([I(po(5), RS.destroy)]);
+  }
+  verdict('per-VLAN port cost on VLAN 10', !!made, made || 'every form refused');
+  if (made) {
+    say('  running: ' + JSON.stringify(areaLines(await running(), AREA.pvst)));
+    const ch = await tryForm('gi1/0/4 VLAN 10 cost alone', [[I(po(3), 12)]]);
+    say('    ' + fmt(await readP()));
+    verdict('per-VLAN port cost changed in place', ch, ch ? 'accepted' : 'refused');
+    const d = await tryForm('gi1/0/4 VLAN 10 destroy', [[I(po(5), RS.destroy)]]);
+    const r = await readP();
+    say('    after destroy: ' + fmt(r));
+    verdict('per-VLAN port row removed by destroy', d && num(r.rs) == null, 'oper cost now ' + show(r.operCost));
+  }
+
+  say('-- put back');
+  await set([I(po(5), RS.destroy)]);
+  await set([I(vo(6), RS.destroy)]);
+  say('  VLAN 10: ' + fmt(await readV()) + ' / gi1/0/4 in VLAN 10: ' + fmt(await readP()));
+}
+
+
+// ============================================================================
 // Config restore: copy startup's own text back into startup over TFTP and
 // show exactly which lines the switch drops (secrets masked), then put
 // startup back. Running is never touched.
@@ -771,7 +856,7 @@ async function main() {
   say('Switch answers; probing ' + only.join(', '));
   const before = await running();
   say('running configuration read: ' + before.split('\n').length + ' lines');
-  const steps = { dst: probeDst, mng: probeMng, pvst: probePvst, pvst2: probePvst2, restore: probeRestore };
+  const steps = { dst: probeDst, mng: probeMng, pvst: probePvst, pvst2: probePvst2, pvst3: probePvst3, restore: probeRestore };
   for (const k of only) {
     try { await steps[k](before); } catch (e) { say('ERROR in ' + k + ': ' + (e.stack || e.message)); }
   }
