@@ -147,7 +147,7 @@ function areaLines(text, re) {
   let block = null;
   for (const l of text.split('\n')) {
     if (/^\S/.test(l)) block = l;
-    if (re.test(l)) keep.push((block && block !== l && /^\s/.test(l) ? block.trim() + ' > ' : '') + l.trim());
+    if (re.test(l) || (re.blocks && block && re.blocks.test(block) && l.trim() && !/^(exit|!)$/.test(l.trim()))) keep.push((block && block !== l && /^\s/.test(l) ? block.trim() + ' > ' : '') + l.trim());
   }
   return keep;
 }
@@ -194,6 +194,16 @@ async function snapshot(bases) {
     const w = await walk(b, 2000);
     if (w.err) say('  walk of ' + nameOf(b) + ' stopped: ' + w.err);
     for (const vb of w.rows) m.set(vb.oid, vb);
+    // The pool table showed only its name column on a walk (run 1): ask
+    // for every column of each row it has.
+    if (b === D + '.46') {
+      const idx = w.rows.filter((vb) => vb.oid.startsWith(b + '.1.1.')).map((vb) => vb.oid.slice((b + '.1.1.').length));
+      for (const i of idx) {
+        const oids = []; for (let c = 2; c <= 16; c++) oids.push(b + '.1.' + c + '.' + i);
+        const r = await get(oids);
+        r.forEach((vb) => { if (!vb.error && !snmp.isVarbindError(vb)) m.set(vb.oid, vb); else say('  ' + nameOf(vb.oid) + ': ' + show(vb)); });
+      }
+    }
   }
   return m;
 }
@@ -246,7 +256,7 @@ async function makeRow(r, order) {
   const cols = r.vbs.filter((v) => writable(v.col) && !isRowStatus(v.col)).map((v) => ({ oid: v.oid, type: v.type, value: v.value }));
   const readBack = async () => {
     const back = await get(r.vbs.map((v) => v.oid));
-    const diffs = r.vbs.filter((v, i) => !same(v, back[i])).map((v) => nameOf(v.oid) + ' ' + show(back[r.vbs.indexOf(v)]) + ' (switch-made ' + show(v) + ')');
+    const diffs = r.vbs.filter((v, i) => !same(v, back[i]) && !COUNTERS.test(nameOf(v.oid))).map((v) => nameOf(v.oid) + ' ' + show(back[r.vbs.indexOf(v)]) + ' (switch-made ' + show(v) + ')');
     return diffs;
   };
   // Made already by an earlier write (one setting fills two tables)?
@@ -265,8 +275,15 @@ async function makeRow(r, order) {
     return ok && !d.length ? 'columns' : null;
   }
   const rs = rsCol.oid;
+  // A column that repeats the index (a pool or parameter set's name) may be
+  // refused (WrongValue on .253 for rlDhcpSrvConfParamsName).
+  const noIdx = cols.filter((c) => !INDEX_COLS.test(nameOf(c.oid).split('.')[0]));
   const forms = [
     ['columns + createAndGo, one PDU', [cols.concat([I(rs, RS.createAndGo)])]],
+    ...(noIdx.length !== cols.length ? [
+      ['columns but the name + createAndGo, one PDU', [noIdx.concat([I(rs, RS.createAndGo)])]],
+      ['createAndGo alone, then columns but the name', [[I(rs, RS.createAndGo)]].concat(noIdx.length ? [noIdx] : [])],
+      ['createAndGo alone, then one column per PDU but the name', [[I(rs, RS.createAndGo)]].concat(noIdx.map((c) => [c]))]] : []),
     ['createAndGo + columns, one PDU', [[I(rs, RS.createAndGo)].concat(cols)]],
     ['createAndWait, columns, active', [[I(rs, RS.createAndWait)], cols.length ? cols : [], [I(rs, RS.active)]].filter((s) => s.length)],
     ['createAndWait, one column per PDU, active', [[I(rs, RS.createAndWait)]].concat(cols.map((c) => [c])).concat([[I(rs, RS.active)]])],
@@ -343,6 +360,71 @@ async function unreplay(area, d, made, before) {
   return printDiff('after the SNMP removal, against the start', diff(before, now), COUNTERS);
 }
 
+/** Set a number to a value and back over SNMP. */
+async function nudge(area, oid, v) {
+  const orig = (await get([oid]))[0];
+  if (orig.error || snmp.isVarbindError(orig)) { verdict(area + ': set ' + nameOf(oid), false, 'not readable: ' + show(orig)); return; }
+  const a = await tryForm('set ' + nameOf(oid) + ' ' + orig.value + ' -> ' + v, [[{ oid, type: orig.type, value: v }]]);
+  const mid = (await get([oid]))[0];
+  const b = await tryForm('put back ' + nameOf(oid), [[{ oid, type: orig.type, value: orig.value }]]);
+  const end = (await get([oid]))[0];
+  verdict(area + ': set ' + nameOf(oid), a && b && Number(mid.value) === v && Number(end.value) === Number(orig.value),
+    'read ' + show(mid) + ' in between, ' + show(end) + ' after');
+}
+
+/** Every writable switch-wide value that differs from the start goes back. */
+async function putBackScalars(before) {
+  for (const [oid, vb] of before) {
+    if (!/\.0$/.test(oid) || !writable(objectOf(oid))) continue;
+    const now = (await get([oid]))[0];
+    if (same(now, vb)) continue;
+    const ok = await tryForm('put back ' + nameOf(oid) + ' to ' + show(vb), [[{ oid, type: vb.type, value: vb.value }]]);
+    if (!ok) say('  could not put back ' + nameOf(oid));
+  }
+}
+
+/**
+ * The DHCP server switch with pools present (run 1: refused WrongValue
+ * with none). If still refused, once more with the relay off for that
+ * moment, in case the two cannot run together; the relay goes back on.
+ */
+async function serverEnableTest() {
+  const SRV = D + '.30.0', RELAY = D + '.25.0';
+  const relay = Number((await get([RELAY]))[0].value);
+  const tryOn = async (label) => {
+    const ok = await tryForm(label, [[I(SRV, 1)]]);
+    const v = (await get([SRV]))[0];
+    say('    server switch reads ' + show(v));
+    if (Number(v.value) === 1) {
+      say('    running: ' + JSON.stringify(areaLines(await running(), /^ip dhcp (server|relay enable)/)));
+      await tryForm('server off again', [[I(SRV, 2)]]);
+    }
+    return ok && Number(v.value) === 1;
+  };
+  let on = await tryOn('DHCP server on, pools present');
+  if (!on && relay === 1) {
+    await tryForm('relay off for a moment', [[I(RELAY, 2)]]);
+    on = await tryOn('DHCP server on, relay off');
+    const back = await tryForm('relay back on', [[I(RELAY, 1)]]);
+    say('    relay reads ' + show((await get([RELAY]))[0]) + (back ? '' : ' (PUT BACK FAILED)'));
+    verdict('server: DHCP server on with the relay off', on, on ? 'accepted: relay and server cannot be on together' : 'refused as well');
+  } else verdict('server: DHCP server on with pools present', on, on ? 'accepted' : 'refused');
+}
+
+/** Run 1 left SYN-FIN deny off; it was on (1) before run 1. */
+async function fixSynFin() {
+  say('== fix ==');
+  const oid = V + '.120.9.0';
+  const v = (await get([oid]))[0];
+  say('  rlSecuritySuiteDenySynFinTcp reads ' + show(v));
+  if (Number(v.value) !== 1) await tryForm('SYN-FIN deny back on', [[I(oid, 1)]]);
+  const after = (await get([oid]))[0];
+  const cfg = areaLines(await running(), /syn-fin/);
+  const ok = Number(after.value) === 1 && !cfg.some((l) => /^no /.test(l));
+  verdict('fix: SYN-FIN deny back on as before run 1', ok, show(after) + '; running ' + JSON.stringify(cfg));
+  return ok;
+}
+
 /** Turn a switch-wide setting over and back over SNMP. */
 async function flip(area, oid, onV, offV) {
   const orig = (await get([oid]))[0];
@@ -364,15 +446,18 @@ const SUBTREES = {
   server: [D + '.30.0', D + '.31.0', D + '.32.0', D + '.33.0', D + '.34.0', D + '.36.0', D + '.37.0', D + '.38.0', D + '.39.0',
     D + '.45', D + '.46', D + '.47', D + '.57', D + '.48.0', D + '.49.0', D + '.50.0', D + '.51.0', D + '.52.0'],
   ipsg: [V + '.112.2', V + '.112.1.10'],
-  dos: [V + '.120']
+  dos: [V + '.120'],
+  fix: []
 };
 // Values that move by themselves (counters, ages, free counts): not compared.
+const INDEX_COLS = /^(rlDhcpSrvConfParamsName|rlDhcpSrvDynamicPoolName|rlDhcpSrvOptionParamsName)$/;
 const COUNTERS = /AgeTime|NumOf|Free|Available|Counter|LastTimeAttack|PortMode|NumOfArp/;
 const AREA_RE = {
   relay: /dhcp relay/,
-  server: /^ip dhcp (server|excluded-address|pool|ping)|^\s+(address |default-router|dns-server|domain-name|lease |netbios|next-server|bootfile|option |client-name|time-server)/,
+  server: Object.assign(/^ip dhcp (server|excluded-address|pool|ping)/, { blocks: /^ip dhcp pool/ }),
   ipsg: /source-guard/,
-  dos: /security-suite/
+  dos: /security-suite/,
+  fix: /syn-fin/
 };
 let vlan999Made = false;
 const REF = {
@@ -383,7 +468,7 @@ const REF = {
   server: {
     make: ['ip dhcp excluded-address 203.0.113.200 203.0.113.210',
       'ip dhcp pool network sbsp-net',
-      'address low 203.0.113.100 high 203.0.113.150 255.255.255.0',
+      'address 203.0.113.0 255.255.255.0',
       'default-router 203.0.113.1',
       'dns-server 203.0.113.53',
       'domain-name sbsp.example',
@@ -391,35 +476,39 @@ const REF = {
       'exit',
       'ip dhcp pool host sbsp-host',
       'address 203.0.113.60 255.255.255.0 hardware-address 02:00:5e:10:00:01',
+      'exit',
+      'ip dhcp pool network sbsp-net2',
+      'address low 198.51.100.100 high 198.51.100.150 255.255.255.0',
       'exit'].join('\n'),
-    undo: 'no ip dhcp pool host sbsp-host\nno ip dhcp pool network sbsp-net\nno ip dhcp excluded-address 203.0.113.200 203.0.113.210'
+    undo: 'no ip dhcp pool host sbsp-host\nno ip dhcp pool network sbsp-net\nno ip dhcp pool network sbsp-net2\nno ip dhcp excluded-address 203.0.113.200 203.0.113.210'
   },
   ipsg: {
     make: 'ip source-guard\ninterface gi1/0/4\nip source-guard\nexit',
     undo: 'interface gi1/0/4\nno ip source-guard\nexit\nno ip source-guard'
   },
   dos: {
-    make: ['security-suite enable global-rules-only',
-      'security-suite dos protect add stacheldraht',
+    // Run 1 used global-rules-only and the interface lines made nothing;
+    // this time all rule types, and the interface rules in the
+    // address/prefix form. Switch-wide values are put back over SNMP from
+    // the start state (run 1's "no security-suite deny syn-fin" turned a
+    // default-on setting off).
+    make: ['security-suite enable',
+      'security-suite dos protect add back-orifice-trojan',
       'security-suite deny martian-addresses add 203.0.113.0 255.255.255.0',
-      'security-suite deny syn-fin',
-      'security-suite syn protection mode block',
-      'security-suite syn protection threshold 80',
-      'security-suite syn protection recovery 120',
       'interface gi1/0/4',
-      'security-suite deny icmp-echo-request 203.0.113.9 255.255.255.255',
-      'security-suite dos syn-attack 199 203.0.113.0 255.255.255.0',
+      'security-suite deny icmp 203.0.113.9/32',
+      'security-suite deny fragmented 203.0.113.9/32',
+      'security-suite deny syn 203.0.113.9/32 8080',
+      'security-suite dos syn-attack 199 203.0.113.0/24',
       'exit'].join('\n'),
     undo: ['interface gi1/0/4',
-      'no security-suite deny icmp-echo-request 203.0.113.9 255.255.255.255',
-      'no security-suite dos syn-attack 203.0.113.0 255.255.255.0',
+      'no security-suite deny icmp 203.0.113.9/32',
+      'no security-suite deny fragmented 203.0.113.9/32',
+      'no security-suite deny syn 203.0.113.9/32 8080',
+      'no security-suite dos syn-attack 203.0.113.0/24',
       'exit',
-      'security-suite dos protect remove stacheldraht',
+      'security-suite dos protect remove back-orifice-trojan',
       'security-suite deny martian-addresses remove 203.0.113.0 255.255.255.0',
-      'no security-suite deny syn-fin',
-      'no security-suite syn protection mode',
-      'no security-suite syn protection threshold',
-      'no security-suite syn protection recovery',
       'no security-suite enable'].join('\n')
   }
 };
@@ -432,7 +521,12 @@ const FLIPS = {
   relay: [[D + '.25.0', 1, 2]],
   server: [[D + '.30.0', 1, 2]],
   ipsg: [[V + '.112.2.2.0', 1, 2]],
-  dos: []
+  dos: [[V + '.120.9.0', 1, 2], [V + '.120.4.0', 1, 2], [V + '.120.10.0', 2, 3]],
+  fix: []
+};
+// Values set and put back over SNMP (a number, not an on/off).
+const NUDGES = {
+  dos: [[V + '.120.11.0', 90], [V + '.120.12.0', 90]]
 };
 
 async function probeArea(area, cfgStart) {
@@ -451,6 +545,7 @@ async function probeArea(area, cfgStart) {
   const cfgRef = areaLines(await running(), AREA_RE[area]);
   say('  running with the reference: ' + JSON.stringify(cfgRef));
   verdict(area + ': reference made from CLI lines', !dRef.none, dRef.added.length + ' added, ' + dRef.changed.length + ' changed');
+  if (area === 'server') await serverEnableTest();
 
   say('-- take the reference out with the CLI');
   await merge(REF[area].undo);
@@ -465,7 +560,11 @@ async function probeArea(area, cfgStart) {
     await unreplay(area, d, made, before);
   }
 
-  for (const [oid, on, off] of FLIPS[area]) await flip(area, oid, on, off);
+  for (const [oid, on, off] of FLIPS[area] || []) await flip(area, oid, on, off);
+  for (const [oid, v] of NUDGES[area] || []) await nudge(area, oid, v);
+
+  // Switch-wide values go back to the start over SNMP.
+  await putBackScalars(before);
 
   // Whatever is left goes with the CLI lines; the start state decides.
   let end = await snapshot(SUBTREES[area]);
@@ -498,6 +597,12 @@ async function main() {
   const vlanIf = ifNames.rows.filter((vb) => /^vlan/i.test(String(vb.value))).map((vb) => String(vb.value) + '=' + vb.oid.split('.').pop());
   say('VLAN interfaces: ' + vlanIf.join(', '));
 
+  // The run-1 repair goes first, so the start state below is the one to
+  // come back to.
+  const results = {};
+  if (only.includes('fix') && !readOnly) {
+    try { results.fix = await fixSynFin(); } catch (e) { say('ERROR in fix: ' + (e.stack || e.message)); results.fix = false; }
+  }
   const cfgStart = readOnly ? '' : await running();
   if (!readOnly) say('running configuration read: ' + cfgStart.split('\n').length + ' lines');
   const v999 = (await get([VLAN_STATUS + '.999']))[0];
@@ -506,15 +611,15 @@ async function main() {
     await merge('vlan database\nvlan 999\nexit');
     vlan999Made = true;
   }
-  const results = {};
-  for (const a of only) {
+  for (const a of only.filter((x) => x !== 'fix')) {
     try { results[a] = await probeArea(a, cfgStart); } catch (e) { say('ERROR in ' + a + ': ' + (e.stack || e.message)); results[a] = false; }
   }
   const diffs = [];
   if (!readOnly) {
     if (vlan999Made) { await merge('vlan database\nno vlan 999\nexit'); }
     const cfgEnd = await running();
-    for (const a of only) {
+    if (results.fix === false) diffs.push('fix: SYN-FIN deny is not back on');
+    for (const a of only.filter((x) => x !== 'fix')) {
       const x = JSON.stringify(areaLines(cfgStart, AREA_RE[a]));
       const y = JSON.stringify(areaLines(cfgEnd, AREA_RE[a]));
       if (x !== y) diffs.push(a + ' running lines: before ' + x + ' after ' + y);
