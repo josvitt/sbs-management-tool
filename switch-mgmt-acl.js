@@ -29,7 +29,7 @@
  */
 
 const net = require('net');
-const { walkSubtree, num, truth, text } = require('./switch-read');
+const { walkSubtree, num, text } = require('./switch-read');
 const { setVarbinds, tryForms, getInt, nameIndex, I, G, OCT, ROW } = require('./snmp-write');
 const snmp = require('net-snmp');
 
@@ -102,19 +102,6 @@ async function readRules(session) {
     });
   }
   return out.sort((a, b) => a.list.localeCompare(b.list) || a.priority - b.priority);
-}
-
-/** { enabled, active, lists: [{ name, rules }] } */
-async function readMgmtAcl(session, scalars) {
-  const rules = await readRules(session);
-  const lists = [];
-  for (const r of rules) {
-    let l = lists.find((x) => x.name === r.list);
-    if (!l) lists.push(l = { name: r.list, rules: [] });
-    l.rules.push(r);
-  }
-  const s = scalars || {};
-  return { enabled: truth(s.enable), active: s.active == null ? null : text(s.active), rules, lists };
 }
 
 // ---- checks ----------------------------------------------------------------
@@ -305,6 +292,6 @@ async function setActiveList(session, list, appAddress) {
 
 module.exports = {
   setActiveList,
-  readRules, readMgmtAcl, addRule, deleteRule, deleteList, checkRule, checkListName, permitsApp, addressMatches,
+  readRules, addRule, deleteRule, deleteList, checkRule, checkListName, permitsApp, addressMatches,
   addressText, maskToPrefix, prefixToMask, ENABLE, ACTIVE, RULES, SERVICE, SERVICE_CODE
 };

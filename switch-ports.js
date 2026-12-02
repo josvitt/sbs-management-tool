@@ -44,7 +44,8 @@
 
 const snmp = require('net-snmp');
 const { getChunk, getScalars, num, truth, text } = require('./switch-read');
-const { setVarbinds, I } = require('./snmp-write');
+const { setVarbinds, I, checkIfIndex } = require('./snmp-write');
+const checkFront = (i) => checkIfIndex(i, { frontPanel: true });
 
 const V = '1.3.6.1.4.1.9.6.1.101';
 const PETH = '1.3.6.1.2.1.105.1.1.1';
@@ -255,11 +256,6 @@ async function readCableTests(session) {
 const TV = (on) => (on ? 1 : 2);
 const ROW = { active: 1, createAndGo: 4, createAndWait: 5, destroy: 6 };
 
-function checkIf(ifIndex) {
-  const n = Number(ifIndex);
-  if (!Number.isInteger(n) || n < 1 || n >= 1000) throw new Error('ifIndex must be a front-panel port.');
-  return n;
-}
 
 /**
  * PoE on one port. `p` has any of admin (bool), priority ('critical',
@@ -292,7 +288,7 @@ async function setPoe(session, group, port, p) {
  * and maxMacs.
  */
 async function setPortSecurity(session, ifIndex, p) {
-  const ifx = checkIf(ifIndex);
+  const ifx = checkFront(ifIndex);
   const vbs = [];
   if (p.mode != null) {
     const v = Number(Object.keys(LOCK_MODE).find((k) => LOCK_MODE[k] === p.mode));
@@ -320,7 +316,7 @@ async function setPortSecurity(session, ifIndex, p) {
  * switch's web page shows a rate of 10000 there as "10000 kbits/sec".
  */
 async function setStorm(session, ifIndex, traffic, rate) {
-  const ifx = checkIf(ifIndex);
+  const ifx = checkFront(ifIndex);
   const t = Number(Object.keys(TRAFFIC).find((k) => TRAFFIC[k] === traffic));
   if (!t || [1, 4, 5, 6].indexOf(t) < 0) throw new Error('traffic must be broadcast, multicastAll, unknownUnicast or all.');
   const n = Number(rate);
@@ -353,7 +349,7 @@ async function setGlobal(session, feature, on) {
 
 /** LLDP on one port: 'txAndRx', 'txOnly', 'rxOnly' or 'disabled'. */
 async function setLldpPort(session, ifIndex, admin) {
-  const ifx = checkIf(ifIndex);
+  const ifx = checkFront(ifIndex);
   const v = Number(Object.keys(LLDP_ADMIN).find((k) => LLDP_ADMIN[k] === admin));
   if (!v) throw new Error('LLDP must be txAndRx, txOnly, rxOnly or disabled.');
   await setVarbinds(session, [I(LLDP_PORTS + '.2.' + ifx, v)]);
@@ -361,13 +357,13 @@ async function setLldpPort(session, ifIndex, admin) {
 }
 
 async function setCdpPort(session, ifIndex, on) {
-  const ifx = checkIf(ifIndex);
+  const ifx = checkFront(ifIndex);
   await setVarbinds(session, [I(CDP_IF + '.2.' + ifx, TV(on))]);
   return { ifIndex: ifx, cdp: !!on };
 }
 
 async function setEeePort(session, ifIndex, on) {
-  const ifx = checkIf(ifIndex);
+  const ifx = checkFront(ifIndex);
   await setVarbinds(session, [I(EEE_PORTS + '.1.' + ifx, TV(on))]);
   return { ifIndex: ifx, eee: !!on };
 }
@@ -396,7 +392,7 @@ async function setLoopback(session, p) {
 
 /** Loopback detection on one port (rlLbdPortAdminStatus: enabled 1, disabled 2). */
 async function setLoopbackPort(session, ifIndex, on) {
-  const ifx = checkIf(ifIndex);
+  const ifx = checkFront(ifIndex);
   await setVarbinds(session, [I(LBD_PORTS + '.1.' + ifx, on ? 1 : 2)]);
   return { ifIndex: ifx, on: !!on };
 }
@@ -425,10 +421,10 @@ const MAX_SESSIONS = 4;
 async function addMirror(session, sessionId, dest, sources) {
   const id = Number(sessionId);
   if (!Number.isInteger(id) || id < 1 || id > MAX_SESSIONS) throw new Error('The session is 1 to ' + MAX_SESSIONS + '.');
-  const d = checkIf(dest);
+  const d = checkFront(dest);
   if (!Array.isArray(sources) || !sources.length) throw new Error('Choose at least one port to copy.');
   const src = sources.map((x) => {
-    const ifx = checkIf(x.ifIndex);
+    const ifx = checkFront(x.ifIndex);
     if (ifx === d) throw new Error('A port cannot be copied to itself.');
     const dir = Number(Object.keys(DIRECTION).find((k) => DIRECTION[k] === (x.direction || 'both')));
     if (!dir) throw new Error('direction must be rx, tx or both.');
@@ -483,7 +479,7 @@ async function addMirror(session, sessionId, dest, sources) {
 
 /** Add one port to an existing session's sources. */
 async function addMirrorSource(session, sessionId, ifIndex, direction) {
-  const id = Number(sessionId), ifx = checkIf(ifIndex);
+  const id = Number(sessionId), ifx = checkFront(ifIndex);
   const dir = Number(Object.keys(DIRECTION).find((k) => DIRECTION[k] === (direction || 'both')));
   if (!dir) throw new Error('direction must be rx, tx or both.');
   const now = await readMirror(session);
@@ -498,7 +494,7 @@ async function addMirrorSource(session, sessionId, ifIndex, direction) {
 
 /** Take one port out of a session's sources. */
 async function removeMirrorSource(session, sessionId, ifIndex) {
-  const id = Number(sessionId), ifx = checkIf(ifIndex);
+  const id = Number(sessionId), ifx = checkFront(ifIndex);
   const now = await readMirror(session);
   if (!now.sources.some((x) => x.session === id && x.type === 'port' && x.index === ifx)) throw new Error('That port is not in session ' + id + '.');
   if (now.sources.filter((x) => x.session === id).length === 1) throw new Error('It is the only port in the session; remove the session instead.');
@@ -530,7 +526,7 @@ async function removeMirror(session, sessionId) {
  * takes the link down for a few seconds while it measures each pair.
  */
 async function cableTest(session, ifIndex, kind, opts) {
-  const ifx = checkIf(ifIndex);
+  const ifx = checkFront(ifIndex);
   const type = { full: 2, length: 4 }[kind || 'full'];
   if (!type) throw new Error('The test is full or length.');
   const waitMs = (opts && opts.waitMs) || 20000;

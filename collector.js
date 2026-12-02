@@ -940,8 +940,6 @@ async function holdForWrite(host) {
   }
 }
 
-function snapshotByKey(key) { return snapshots.get(key) || null; }
-function snapshotFor(target) { return target ? (snapshots.get(keyOf(target)) || null) : null; }
 function snapshotByHost(host) {
   for (const snap of snapshots.values()) if (snap.host === host) return snap;
   return null;
@@ -963,6 +961,6 @@ function status() {
 
 module.exports = {
   start, stop, reload, nudge, refresh, refreshModules, flagConfigChange, flagSettingsChange, afterWrite, holdForWrite,
-  snapshotFor, snapshotByKey, snapshotByHost, status,
+  snapshotByHost, status,
   _internals: { alertSig, fanStateCode, colDisp, keyOf, intervalMsFor, pollOnce, heldForWrite, inflight, writeHolds, mergeRows, placeAlerts, state }   // for offline tests
 };

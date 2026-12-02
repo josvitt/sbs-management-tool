@@ -32,7 +32,8 @@
  */
 
 const { walkColumns, getRows, presentPorts, setStorm, STORM } = require('./switch-ports');
-const { setVarbinds, tryForms, getInt, I, ROW } = require('./snmp-write');
+const { setVarbinds, tryForms, getInt, I, ROW, checkIfIndex } = require('./snmp-write');
+const checkFront = (i) => checkIfIndex(i, { frontPanel: true });
 
 const V = '1.3.6.1.4.1.9.6.1.101';
 const T = {
@@ -120,11 +121,6 @@ async function readQos(session) {
 
 // ---- writes ----------------------------------------------------------------
 
-function checkIf(ifIndex) {
-  const n = Number(ifIndex);
-  if (!Number.isInteger(n) || n < 1 || n >= 1000) throw new Error('ifIndex must be a front-panel port.');
-  return n;
-}
 function checkInt(v, lo, hi, what) {
   const n = Number(v);
   if (!Number.isInteger(n) || n < lo || n > hi) throw new Error(what + ' must be ' + lo + ' to ' + hi + '.');
@@ -166,7 +162,7 @@ async function setTrust(session, trust) {
 
 /** Trust on or off for one port (basic mode). */
 async function setPortTrust(session, ifIndex, on) {
-  const ifx = checkIf(ifIndex), want = on ? ON : OFF;
+  const ifx = checkFront(ifIndex), want = on ? ON : OFF;
   await setVarbinds(session, [I(pol(5, ifx), want)]);
   if ((await getInt(session, pol(5, ifx))) !== want) throw new Error('The port trust did not change.');
   return { ifIndex: ifx, trust: !!on };
@@ -174,7 +170,7 @@ async function setPortTrust(session, ifIndex, on) {
 
 /** The egress shaper of one port: CIR in kb/s (0 turns it off), burst in bytes. */
 async function setPortShaper(session, ifIndex, cir, cbs) {
-  const ifx = checkIf(ifIndex), rate = checkRate(cir, 'The shaper rate');
+  const ifx = checkFront(ifIndex), rate = checkRate(cir, 'The shaper rate');
   if (rate === 0) {
     await setVarbinds(session, [I(pol(6, ifx), OFF)]);
     if ((await getInt(session, pol(6, ifx))) !== OFF) throw new Error('The shaper did not turn off.');
@@ -193,7 +189,7 @@ async function setPortShaper(session, ifIndex, cir, cbs) {
 
 /** The ingress rate limit of one port in kb/s; 0 turns it off. */
 async function setRateLimit(session, ifIndex, rate) {
-  const ifx = checkIf(ifIndex), n = checkRate(rate, 'The rate limit');
+  const ifx = checkFront(ifIndex), n = checkRate(rate, 'The rate limit');
   await setStorm(session, ifx, 'all', n);
   if ((await getInt(session, STORM + '.2.' + ifx + '.6')) !== n) throw new Error('The rate limit did not change.');
   return { ifIndex: ifx, rate: n };
@@ -208,7 +204,7 @@ async function setRateLimit(session, ifIndex, rate) {
  * removed.
  */
 async function setQueueShaper(session, ifIndex, queue, cir, cbs) {
-  const ifx = checkIf(ifIndex), q = checkQueue(queue), rate = checkRate(cir, 'The queue shaper rate');
+  const ifx = checkFront(ifIndex), q = checkQueue(queue), rate = checkRate(cir, 'The queue shaper rate');
   const burst = checkCbs(cbs);
   const sp = (col, idx) => T.shapeProfile + '.' + col + '.' + idx;
   const cirCol = 2 * q, cbsCol = 2 * q + 1;

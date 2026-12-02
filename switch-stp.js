@@ -32,7 +32,7 @@
 
 const snmp = require('net-snmp');
 const { getChunk, getScalars, num, truth } = require('./switch-read');
-const { setVarbinds, I } = require('./snmp-write');
+const { setVarbinds, I, checkVlan } = require('./snmp-write');
 const { walkColumns, getRows, PRESENT_TYPE } = require('./switch-ports');
 
 const V = '1.3.6.1.4.1.9.6.1.101';
@@ -219,11 +219,6 @@ async function setBridgePriority(session, priority) {
   return { priority: n };
 }
 
-function checkVlan(vlan) {
-  const n = Number(vlan);
-  if (!Number.isInteger(n) || n < 1 || n > 4094) throw new Error('vlan must be 1 to 4094.');
-  return n;
-}
 
 /**
  * One VLAN's own bridge priority under PVST, or null to go back to the

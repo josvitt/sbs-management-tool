@@ -43,7 +43,7 @@
 
 const snmp = require('net-snmp');
 const { getChunk, getScalars, num, truth, text } = require('./switch-read');
-const { setVarbinds, I, G, OCT } = require('./snmp-write');
+const { setVarbinds, I, G, OCT, checkVlan, checkIfIndex } = require('./snmp-write');
 const { walkColumns, getRows } = require('./switch-ports');
 
 const V = '1.3.6.1.4.1.9.6.1.101';
@@ -271,16 +271,6 @@ const IP = (oid, value) => ({ oid, type: snmp.ObjectType.IpAddress, value });
 const TV = (on) => (on ? 1 : 2);
 const ROW = { createAndGo: 4, destroy: 6 };
 
-function checkVlan(vlan) {
-  const n = Number(vlan);
-  if (!Number.isInteger(n) || n < 1 || n > 4094) throw new Error('vlan must be 1 to 4094.');
-  return n;
-}
-function checkIf(ifIndex) {
-  const n = Number(ifIndex);
-  if (!Number.isInteger(n) || n < 1 || n > 100000) throw new Error('ifIndex must be a port number.');
-  return n;
-}
 function checkIp(ip) {
   const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(String(ip || '').trim());
   if (!m || m.slice(1).some((x) => Number(x) > 255)) throw new Error('The address must be an IPv4 address like 192.0.2.10.');
@@ -369,7 +359,7 @@ async function setDhcpVlan(session, vlan, on) {
 
 /** A port trusted for DHCP snooping, or not. */
 async function setDhcpTrust(session, ifIndex, on) {
-  const n = checkIf(ifIndex);
+  const n = checkIfIndex(ifIndex);
   await setRow(session, DHCP_TRUST + '.2.' + n, on);
   return { ifIndex: n, on: !!on };
 }
@@ -418,7 +408,7 @@ async function setArpVlan(session, vlan, p) {
 
 /** A port trusted for ARP inspection, or not. */
 async function setArpTrust(session, ifIndex, on) {
-  const n = checkIf(ifIndex);
+  const n = checkIfIndex(ifIndex);
   await setRow(session, ARP_TRUST + '.2.' + n, on);
   return { ifIndex: n, on: !!on };
 }
@@ -449,7 +439,7 @@ async function setIpsg(session, on) {
 
 /** IP source guard on one port: a row in rlIpSourceGuardPortTable. */
 async function setIpsgPort(session, ifIndex, on) {
-  const n = checkIf(ifIndex);
+  const n = checkIfIndex(ifIndex);
   await setRow(session, IPSG_PORT + '.2.' + n, on);
   return { ifIndex: n, on: !!on };
 }
