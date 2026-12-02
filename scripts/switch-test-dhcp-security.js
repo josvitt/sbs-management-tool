@@ -19,7 +19,7 @@
  *      (about two seconds; only when it was on).
  *   3. IP source guard: on for the port and off again; the switch-wide
  *      setting flipped and put back.
- *   4. DoS prevention: the mode, the SYN-FIN check,
+ *   4. DoS prevention: the mode, the SYN-FIN and reserved-address checks,
  *      SYN protection's mode, threshold and recovery time, and one known
  *      attack, each changed and put back; a dropped range 203.0.113.0/24
  *      added and removed.
@@ -170,6 +170,16 @@ async function main() {
     await flip('synMode', 'block', 'report', 'SYN protection');
     await flip('synThreshold', 80, 90, 'SYN threshold');
     await flip('synRecovery', 60, 90, 'recovery time');
+    // Known attacks, new dropped ranges and the reserved-address check are
+    // taken only while DoS prevention is on; with it off the app says so and
+    // sends nothing. With it off, it is turned on (switch-wide) for these
+    // steps and back off after.
+    if (d.mode === 'off') {
+      const r = await post('/api/security/dos-attack', { attack: 3, on: true });
+      check('a known attack is refused while DoS prevention is off, before anything is sent', !r.httpOk && /Turn DoS prevention on first/.test(r.error || ''), r.error || 'it was sent');
+      await step('DoS prevention switch-wide for the next steps', '/api/security/dos', { mode: 'switch-wide' }, (...x) => dos(...x).mode === 'switch-wide');
+    }
+    await flip('reservedMartian', true, false, 'reserved-address check');
     const k = (d.known || []).find((x) => x.id === 3);
     if (k) {
       await step('Back Orifice blocking ' + (k.on ? 'off' : 'on'), '/api/security/dos-attack', { attack: 3, on: !k.on }, (...x) => dos(...x).known.find((y) => y.id === 3).on === !k.on);
@@ -181,6 +191,7 @@ async function main() {
       await step('dropped range ' + RANGE.ip + '/24 added', '/api/security/martian/add', RANGE, (...x) => has(...x));
       await step('dropped range ' + RANGE.ip + '/24 removed', '/api/security/martian/remove', RANGE, (...x) => !has(...x));
     }
+    if (d.mode === 'off') await step('DoS prevention back to off', '/api/security/dos', { mode: 'off' }, (...x) => dos(...x).mode === 'off');
   }
 
   // ---- 5. the end state ------------------------------------------------------------

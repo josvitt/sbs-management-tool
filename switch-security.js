@@ -479,8 +479,10 @@ async function setDos(session, p) {
     if (!DOS_MODE_CODE[p.mode]) throw new Error('mode must be off, switch-wide, per-port or all.');
     vbs.push(I(SCALARS.dosMode, DOS_MODE_CODE[p.mode]));
   }
-  // .253 answers GeneralError to the reserved-address check both ways (probe run 2).
-  if (p.reservedMartian != null) throw new Error('The switch does not take the reserved-address check over SNMP. Use the command line: security-suite deny martian-addresses reserved add.');
+  if (p.reservedMartian != null) {
+    await needDosOn(session, p.mode);
+    vbs.push(I(SCALARS.dosReservedMartian, TV(p.reservedMartian)));
+  }
   if (p.synFin != null) vbs.push(I(SCALARS.dosSynFin, p.synFin ? 1 : 2));
   if (p.synMode != null) {
     if (!SYN_MODE_CODE[p.synMode]) throw new Error('synMode must be off, report or block.');
@@ -492,10 +494,22 @@ async function setDos(session, p) {
   return { set: p };
 }
 
+/**
+ * .253 answers GeneralError to a known attack, a new dropped range and the
+ * reserved-address check while DoS prevention is off (the write test, 2 Dec
+ * 2026); with it on they are taken (probe run 2). So say so before trying.
+ */
+async function needDosOn(session, mode) {
+  if (mode != null && mode !== 'off') return;
+  if (mode == null && num((await getScalars(session, { m: SCALARS.dosMode })).m) !== 3) return;
+  throw new Error('Turn DoS prevention on first: the switch only takes this while it is on.');
+}
+
 /** One of the known attacks (1 Stacheldraht, 2 Invasor, 3 Back Orifice) blocked or not. */
 async function setKnownAttack(session, id, on) {
   const n = Number(id);
   if (!KNOWN_ATTACKS[n]) throw new Error('attack must be 1, 2 or 3.');
+  await needDosOn(session);
   await setVarbinds(session, [I(DOS_KNOWN + '.2.' + n, TV(on))]);
   return { attack: n, on: !!on };
 }
@@ -516,6 +530,7 @@ async function addMartian(session, ip, mask, own) {
   const a = checkIp(ip), m = checkMask(mask);
   const mine = (own || []).find((x) => rangeHolds(a, m, x));
   if (mine) throw new Error('That range holds ' + mine + ', this app’s own address, so the switch would drop the app’s packets. Not added.');
+  await needDosOn(session);
   await setVarbinds(session, [I(DOS_MARTIAN + '.1.' + a + '.' + m, ROW.createAndGo)]);
   return { ip: a, mask: m };
 }

@@ -172,11 +172,12 @@ test('readSecurity reads IP source guard and DoS prevention', async () => {
 });
 
 test('the source guard and DoS writes send the columns the switch made', async () => {
-  const s = fakeSession(guarded());
+  const v = guarded();
+  v[sec.SCALARS.dosMode] = int(1);   // the switch takes attacks and ranges only while DoS prevention is on
+  const s = fakeSession(v);
   await sec.setIpsg(s, false);
   await sec.setIpsgPort(s, 5, true);
   await sec.setDos(s, { mode: 'switch-wide', synFin: false, synMode: 'report', synThreshold: 90, synRecovery: 90 });
-  await assert.rejects(sec.setDos(s, { reservedMartian: true }), /does not take the reserved-address check/);
   await sec.setKnownAttack(s, 3, false);
   await sec.addMartian(s, '198.51.100.0', '255.255.255.0', ['192.0.2.50']);
   await sec.removeMartian(s, '203.0.113.0', '255.255.255.0');
@@ -184,6 +185,18 @@ test('the source guard and DoS writes send the columns the switch made', async (
   assert.deepEqual(plan.slice(0, 2), [['V.112.2.2.0=2'], ['V.112.2.5.1.2.5=4']]);
   assert.deepEqual(plan.slice(2, 7).flat().sort(), ['V.120.1.0=1', 'V.120.10.0=2', 'V.120.11.0=90', 'V.120.12.0=90', 'V.120.9.0=2']);
   assert.deepEqual(plan.slice(-3), [['V.120.2.1.2.3=2'], ['V.120.6.1.1.198.51.100.0.255.255.255.0=4'], ['V.120.6.1.1.203.0.113.0.255.255.255.0=6']]);
+});
+
+test('attacks, new ranges and the reserved-address check wait for DoS prevention to be on', async () => {
+  const s = fakeSession(guarded());   // mode off, as .253 had it
+  await assert.rejects(sec.setKnownAttack(s, 3, true), /Turn DoS prevention on first/);
+  await assert.rejects(sec.addMartian(s, '198.51.100.0', '255.255.255.0', []), /Turn DoS prevention on first/);
+  await assert.rejects(sec.setDos(s, { reservedMartian: true }), /Turn DoS prevention on first/);
+  assert.equal(s.sets.length, 0);
+  await sec.removeMartian(s, '203.0.113.0', '255.255.255.0');   // removing is taken while off
+  await sec.setDos(s, { mode: 'all', reservedMartian: true });
+  assert.deepEqual(s.sets.map((vbs) => vbs.map((x) => x.oid.replace(V, 'V') + '=' + x.value)),
+    [['V.120.6.1.1.203.0.113.0.255.255.255.0=6'], ['V.120.1.0=2'], ['V.120.4.0=1']]);
 });
 
 test('a dropped source range that holds this app\'s own address is locked', async () => {

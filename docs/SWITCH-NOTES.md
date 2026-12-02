@@ -679,8 +679,11 @@ rsDHCP is V.38 (V = 1.3.6.1.4.1.9.6.1.101).
   itself. A dropped source range is a row in .6.1 indexed IP and mask,
   createAndGo and destroy; the switch fills the "all martians" table itself.
   The app refuses a range that holds one of the PC's own addresses.
-- **ReservedMartianAddresses (.4) answers GeneralError** both ways over SNMP,
-  so the app shows it read-only.
+- **Some DoS writes need DoS prevention on.** With GlobalEnable at 3 (off),
+  ReservedMartianAddresses (.4), a known attack's Enable and a new martian
+  row all answer GeneralError (probe run 2 and the write test, 2 Dec 2026);
+  removing a martian row is taken. With it on they are taken. The app says
+  so before trying, and the page locks those controls while it is off.
 - **"no security-suite deny syn-fin" in a merged file turns the check off**
   rather than putting it back to the default (run 1 left it at 2; run 2 set it
   back to 1 over SNMP). Undo switch-wide DoS values over SNMP, not with CLI
