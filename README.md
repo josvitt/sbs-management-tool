@@ -22,12 +22,17 @@ What it does:
   Light and dark themes follow the computer, or the ◐ button. You can add
   your own readings for any MIB object.
 - **Changes from the dashboard.** You can edit ports, VLANs, IP addresses,
-  port channels, AAA servers, ACLs and the SNMP setup. You can also bounce PoE
-  and shut or enable ports. Every write asks you to confirm when it is hard to
-  undo.
+  port channels, spanning tree (per VLAN too), QoS, AAA servers, ACLs and the
+  SNMP setup; local users and passwords, management access rules, time servers
+  and summer time; DHCP relay, IP source guard and DoS protection; loopback
+  detection and jumbo frames; RMON alarms, port history and sFlow. You can
+  also bounce PoE and shut or enable ports. Every write asks you to confirm
+  when it is hard to undo.
+- **Diagnostics from the switch.** Ping and traceroute run from the switch
+  itself, and the ARP table shows who it has talked to.
 - **Configuration.** It fetches the running and startup configs, shows the
   differences, saves running to startup, and keeps a history of past
-  versions.
+  versions that you can restore to startup.
 - **Events.** It receives syslog and SNMP traps from the switches and shows
   them live.
 - **Topology.** It draws a diagram of how the switches and devices connect.
@@ -182,6 +187,10 @@ All of these are in the app folder. None of them are replaced by an update.
   there, so a flow is clicked through to its end (port popup, Every port,
   Users and access, Edit checks, Save to startup, Find). The first time, run
   `npx playwright install chromium`. GitHub runs them too.
+- `scripts/switch-test-*.js` are supervised tests against a real switch:
+  each one records the switch's state, makes its writes through the app's
+  own code, reads them back and puts everything back. They never save the
+  configuration. `docs/SWITCH-NOTES.md` says what each one proved.
 - **Releases:** every merge to `main` is published as a GitHub release. In
   the pull request, bump `version` in `package.json` and add
   `release-notes/v<version>.md` in plain language. If you merge without them,

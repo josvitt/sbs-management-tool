@@ -2,7 +2,8 @@
 
 // RMON and sFlow (switch-monitor.js), and loopback detection and jumbo
 // frames (switch-ports.js), against a fake session seeded with the rows a
-// C1300 made itself in the probe of 2 Dec 2026 (scripts/probe-monitoring.js).
+// C1300 made itself in the probe of 2 Dec 2026 (scripts/probe-monitoring.js,
+// in the v2.10.0 tag).
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const snmp = require('net-snmp');

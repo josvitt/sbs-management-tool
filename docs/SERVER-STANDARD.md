@@ -241,7 +241,8 @@ collection as `snmpConfig`, `flash`, `captures`, `maint`, `system`, `ports`,
 settings rule (§3), otherwise carried from the previous collection.
 
 The switch modules behind them share their SNMP plumbing: writes go through
-`snmp-write.js` (`setVarbinds`, the varbind builders, `tryForms`), reads
+`snmp-write.js` (`setVarbinds`, the varbind builders, `tryForms`, and the
+`checkVlan` / `checkIfIndex` input checks), reads
 through `switch-read.js` (`getChunk`, `getScalars`, `walkSubtree` and the value
 converters), and their routes through `routes/lib/settings-route.js`
 (`readRoute`, `writeRoute` with the write hold). A module does not keep its own

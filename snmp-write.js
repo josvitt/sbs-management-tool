@@ -4,8 +4,8 @@
  * Write helpers shared by the switch modules that encode SNMP row writes
  * (switch-ipv6.js, switch-qos.js): a SET that rejects on any varbind error,
  * single-value GETs, and tryForms, which tries the ways of making a change
- * in turn (docs/MODULE-STANDARD.md rule 6). Nothing here saves the
- * configuration.
+ * in turn (docs/MODULE-STANDARD.md rule 6), and the checks of a VLAN id or
+ * ifIndex from the browser. Nothing here saves the configuration.
  */
 
 const snmp = require('net-snmp');
@@ -87,4 +87,25 @@ async function rowStatusIs(session, oid, want) {
   return (await getInt(session, oid)) === want;
 }
 
-module.exports = { setVarbinds, tryForms, getInt, getBytes, rowStatusIs, nameIndex, I, G, OCT, ROW, OT };
+/** A VLAN id from the browser: a whole number 1 to 4094. */
+function checkVlan(vlan) {
+  const n = Number(vlan);
+  if (!Number.isInteger(n) || n < 1 || n > 4094) throw new Error('vlan must be 1 to 4094.');
+  return n;
+}
+
+/**
+ * An ifIndex from the browser. `frontPanel` limits it to the switch's
+ * front-panel ports (below 1000: port channels and VLANs sit above).
+ */
+function checkIfIndex(ifIndex, { frontPanel = false } = {}) {
+  const n = Number(ifIndex);
+  if (frontPanel) {
+    if (!Number.isInteger(n) || n < 1 || n >= 1000) throw new Error('ifIndex must be a front-panel port.');
+  } else if (!Number.isInteger(n) || n < 1) {
+    throw new Error('ifIndex must be an interface number.');
+  }
+  return n;
+}
+
+module.exports = { setVarbinds, tryForms, getInt, getBytes, rowStatusIs, nameIndex, checkVlan, checkIfIndex, I, G, OCT, ROW, OT };

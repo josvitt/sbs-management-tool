@@ -33,7 +33,7 @@
 const snmp = require('net-snmp');
 const { walkColumns } = require('./switch-ports');
 const { getScalars } = require('./switch-read');
-const { setVarbinds, tryForms, getInt, getBytes, rowStatusIs, I, G, OCT, ROW } = require('./snmp-write');
+const { setVarbinds, tryForms, getInt, getBytes, rowStatusIs, I, G, OCT, ROW, checkIfIndex } = require('./snmp-write');
 
 const V = '1.3.6.1.4.1.9.6.1.101';
 const MIB2_IP = '1.3.6.1.2.1.4';
@@ -232,11 +232,6 @@ function checkLen(len, what) {
   if (!Number.isInteger(n) || n < 0 || n > 128) throw new Error('The ' + what + ' prefix length must be 0 to 128.');
   return n;
 }
-function checkIf(ifIndex) {
-  const n = Number(ifIndex);
-  if (!Number.isInteger(n) || n < 1) throw new Error('ifIndex must be an interface number.');
-  return n;
-}
 const isLinkLocal = (b) => b[0] === 0xfe && (b[1] & 0xc0) === 0x80;
 const isMulticast = (b) => b[0] === 0xff;
 const inetIdx = (b) => '2.16.' + b.join('.');
@@ -250,7 +245,7 @@ const addrIndex = (b) => inetIdx(b) + '.2.0';
  * with the interface, the prefix length and unicast(1).
  */
 async function addAddress(session, ifIndex, address, prefixLength) {
-  const ifx = checkIf(ifIndex);
+  const ifx = checkIfIndex(ifIndex);
   const b = checkV6(address, 'address');
   if (isLinkLocal(b) || isMulticast(b)) throw new Error('The address must be a global address, not link-local or multicast.');
   const len = checkLen(prefixLength == null ? 64 : prefixLength, 'address');
@@ -281,7 +276,7 @@ async function removeAddress(session, address) {
  * from fe80:: and the interface identifier, or destroyed.
  */
 async function setEnabled(session, ifIndex, on) {
-  const ifx = checkIf(ifIndex);
+  const ifx = checkIfIndex(ifIndex);
   const lls = async () => (await walkColumns(session, T.rlAddr, [5])).filter((r) => r.index[0] === 4 && num(r.cols[5]) === ifx);
   const forms = [['ipv6InterfaceEnableStatus ' + (on ? 'up' : 'down'), [[I(T.iface + '.5.' + ifx, on ? 1 : 2)]]]];
   let undo = [I(T.iface + '.5.' + ifx, on ? 2 : 1)];
@@ -321,7 +316,7 @@ function linkLocalIndex(id, ifx) {
 }
 /** Stateless autoconfig on or off for an interface (rlipv6InterfaceAutoconfigEnable 1 / 2). */
 async function setAutoconfig(session, ifIndex, on) {
-  const ifx = checkIf(ifIndex);
+  const ifx = checkIfIndex(ifIndex);
   await setVarbinds(session, [I(T.rlIface + '.2.' + ifx, on ? 1 : 2)]);
   return { ifIndex: ifx, on: !!on };
 }
@@ -341,7 +336,7 @@ async function addRoute(session, dest, prefixLength, nextHop, ifIndex, cost) {
   const d = checkV6(dest, 'destination');
   const len = checkLen(prefixLength, 'destination');
   const nh = checkV6(nextHop, 'next hop');
-  const ifx = checkIf(ifIndex);
+  const ifx = checkIfIndex(ifIndex);
   const c = cost == null || cost === '' ? 1 : Number(cost);
   if (!Number.isInteger(c) || c < 1 || c > 255) throw new Error('The metric is 1 to 255.');
   const k = routeIndex(d, len, nh, ifx);

@@ -7,6 +7,13 @@ file that handles it, so you can check it before you change that code.
 How the server and the panels are built is in `SERVER-STANDARD.md` and
 `MODULE-STANDARD.md`. This document covers only switch behaviour.
 
+The one-off probe scripts cited below (`scripts/probe-*.js`,
+`scripts/watch-snmpv3-user.js`) found these facts and were then removed from
+the repository in v2.10.1. They are kept in the
+[v2.10.0 tag](https://github.com/josvitt/sbs-management-tool/tree/v2.10.0/scripts).
+The `scripts/switch-test-*.js` scripts are still here: they are the supervised
+regression tests to run on a real switch.
+
 ## SNMP walks
 
 - **Walks are bounded in our own code** (`boundedWalk`, `snmp-core.js`).

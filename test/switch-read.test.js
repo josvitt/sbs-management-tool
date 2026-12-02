@@ -36,6 +36,7 @@ test('no module keeps its own copy of the shared SNMP helpers', () => {
   for (const f of files) {
     const src = fs.readFileSync(path.join(root, f), 'utf8');
     assert.doesNotMatch(src, /^function setVarbinds\(/m, f + ' copies setVarbinds');
+    assert.doesNotMatch(src, /^function (checkVlan|checkIf|checkIfIndex)\(/m, f + ' copies a VLAN or ifIndex check');
     assert.doesNotMatch(src, /^function getChunk\(|^async function getScalars\(|^async function walkSubtree\(/m, f + ' copies a read helper');
   }
   for (const f of fs.readdirSync(path.join(root, 'routes')).filter((x) => x.endsWith('.js'))) {

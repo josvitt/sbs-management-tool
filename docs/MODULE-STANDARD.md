@@ -739,7 +739,7 @@ on the periodic timer is a cost decision, not just a correctness one.
   - `InetAddress` index → `ipv4IndexV4(ip)` / `nameserverIndex(ip)`;
     decode with `inetIndexToIp(idx)`
   - `DnsNameAsIndex` (Cisco DNS tables) → `dnsNameIndex(name)` /
-    `dnsNameIndexToStr(idx)` — DNS wire format (`<total-len>.<label-len><label>…0`),
+    `dnsNameIndexParse(idx)` — DNS wire format (`<total-len>.<label-len><label>…0`),
     NOT flat ASCII. Verified against switch-created rows; a flat-ASCII encoding is
     rejected with NotWritable/NoCreation. Prefer the row's own `r.index` for a
     delete (authoritative) over re-encoding.
@@ -781,6 +781,7 @@ on the periodic timer is a cost decision, not just a correctness one.
 | One panel made of two modules | `paintParts(s, body, p, [[title, paint], ...])` + `PART_OF` |
 | One popout tab made of several modules' tabs | `stackedTab(label, [tab, ...])` |
 | Server: a SET that rejects on any varbind error, varbind builders, a string index | `snmp-write.js`: `setVarbinds`, `I` `G` `OCT`, `nameIndex(str)` (length-prefixed, for a string index that is not IMPLIED: capture points, management access lists, traceroute tests), `tryForms` (`readBackAfterRefusal` for a table that refuses a SET it carried out, such as the local users) |
+| Server: a VLAN id or ifIndex from the browser | `snmp-write.js`: `checkVlan(vlan)` (1 to 4094), `checkIfIndex(ifIndex, { frontPanel })` (`frontPanel`: below 1000, no port channels or VLANs) |
 | Server: GET, named scalars, a bounded subtree walk, value converters | `switch-read.js`: `getChunk`, `getScalars(session, map, chunk)`, `walkSubtree(session, base, { mode, maxRows })`, `num` `truth` `text` |
 | Server: a settings route (target check, one session, write hold, 400 vs 502) | `routes/lib/settings-route.js`: `readRoute`, `writeRoute(app, tag, path, what, fn, userError)` |
 | A text input / a select from `[{label, value}]` | `textInput(value, placeholder)`, `selectInput(options, value)` |
@@ -829,7 +830,7 @@ on the periodic timer is a cost decision, not just a correctness one.
 | The user IPv4 addresses (static/dhcp rows of rsIpAddrTable) | `ipv4Addresses(s)` |
 | IpAddress index ↔ | `ipToOidIndex` |
 | InetAddress index ↔ | `ipv4IndexV4` / `nameserverIndex` / `inetIndexToIp` |
-| DnsName/string index ↔ | `strToOidIndex` / `oidIndexToStr` |
+| DnsName index ↔ | `dnsNameIndex` / `dnsNameIndexParse` |
 | InetAddress value ↔ | `ipv4ToHex` / `hexToIpv4` |
 
 When a change needs something not in this table, add the helper and add its row here

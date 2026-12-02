@@ -1,8 +1,8 @@
-# Run a probe or switch test with the SNMP write community saved once by
+# Run a switch test with the SNMP write community saved once by
 # Windows DPAPI (see the one-time setup), without it ever being shown or
 # written anywhere else. Windows PowerShell 5 compatible.
 #
-#   powershell -ExecutionPolicy Bypass -File scripts\run-with-saved-community.ps1 192.168.98.253 scripts\probe-sntp-snmpv3.js
+#   powershell -ExecutionPolicy Bypass -File scripts\run-with-saved-community.ps1 192.168.98.253 scripts\switch-test-system.js
 param(
   [Parameter(Mandatory = $true)][string]$SwitchHost,
   [Parameter(Mandatory = $true)][string]$Script,

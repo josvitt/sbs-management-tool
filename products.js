@@ -35,8 +35,6 @@ function load() {
 }
 
 function list() { return load().products.slice(); }
-function byLine(line) { return load().products.find((p) => p.line === line) || null; }
-function defaultLine() { return load().default; }
 
 /**
  * Identify the product line from any model-bearing string (the switch's
@@ -60,4 +58,4 @@ function detect(strings) {
   return best;
 }
 
-module.exports = { load, list, byLine, defaultLine, detect };
+module.exports = { load, list, detect };

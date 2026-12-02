@@ -20,7 +20,7 @@
  */
 
 const { getScalars, num, truth } = require('./switch-read');
-const { setVarbinds, tryForms, rowStatusIs, I, G, OCT, getBytes, getInt } = require('./snmp-write');
+const { setVarbinds, tryForms, rowStatusIs, I, G, OCT, getBytes, getInt, checkVlan } = require('./snmp-write');
 const { walkColumns } = require('./switch-ports');
 
 const V = '1.3.6.1.4.1.9.6.1.101';
@@ -101,11 +101,6 @@ function checkIp(ip) {
   const a = m.slice(1).map(Number);
   if (a[0] === 0 || a[0] >= 224 || a.every((x) => x === 255)) throw new Error('The server address must be a single host address.');
   return a.join('.');
-}
-function checkVlan(vlan) {
-  const n = Number(vlan);
-  if (!Number.isInteger(n) || n < 1 || n > 4094) throw new Error('vlan must be 1 to 4094.');
-  return n;
 }
 
 /** DHCP relay on or off for the whole switch. */
