@@ -130,7 +130,9 @@ async function tryForm(label, steps) {
 
 // ---- configuration text ----------------------------------------------------
 async function running() {
-  const r = await configFetch.fetchConfig(session, { host, kind: 'running', tftpPort });
+  let r;
+  try { r = await configFetch.fetchConfig(session, { host, kind: 'running', tftpPort, timeoutMs: 30000 }); }
+  catch (e) { say('  reading running stalled (' + e.message.slice(0, 60) + '); once more'); await wait(3000); r = await configFetch.fetchConfig(session, { host, kind: 'running', tftpPort }); }
   return r.text.replace(/\r\n?/g, '\n');
 }
 /** Lines of a configuration that belong to the areas probed, as text. */
@@ -148,7 +150,7 @@ const AREA = {
   restore: /^$/,
   dst: /^clock /,
   mng: /^(management |\s*(permit|deny)\b)/,
-  pvst: /spanning-tree vlan/
+  pvst: /spanning-tree/
 };
 
 /** Merge configuration lines into the running configuration over TFTP. */
@@ -173,12 +175,16 @@ async function merge(text) {
       ];
       const r = await set(cols);
       if (!r.ok) { say('  merge: copy row (source type ' + srcType + ') refused: ' + r.err); continue; }
-      const done = await configFetch.awaitCopyCompletion({ session: sess, index, rowGoneMeansDone: true, ceilingMs: 60000, pollMs: 1000 });
+      // A few lines merge so fast the copy row is gone before the first
+      // poll, so the file having been read decides; then the switch is given
+      // a moment to apply it.
+      const done = await configFetch.awaitCopyCompletion({ session: sess, index, donePredicate: () => tftp.wasServed(fileName), ceilingMs: 30000, pollMs: 500 });
+      await wait(3000);
+      const st = await get([COPY + '.' + C.operationState + '.' + index]);
       await set([I(COPY + '.' + C.rowStatus + '.' + index, RS.destroy)]);
       const served = tftp.wasServed(fileName);
-      say('  merge: ' + (done.finished ? 'finished' : 'not finished') + ' (state ' + (done.state || '?') + ', file ' + (served ? 'read' : 'NOT read') + ')');
-      await wait(1500);
-      return done.finished && served;
+      say('  merge: file ' + (served ? 'read' : 'NOT read') + ' (' + done.via + ', row state now ' + show(st[0]) + ')');
+      return served;
     }
     return false;
   } finally { tftp.withdraw(fileName); void port; }
@@ -217,12 +223,12 @@ async function probeDst(before) {
   ];
   for (const [key, line] of cases) {
     say('-- switch-made: ' + line);
-    if (!(await merge(line))) { say('  could not merge'); continue; }
+    if (!(await merge(line))) say('  the switch did not read the file');
     const r = await getMap(DST);
     for (const k of ['mode', 'start', 'end', 'offset', 'code', 'total']) say('  ' + k + ' = ' + show(r[k]));
     const cfg = areaLines(await running(), AREA.dst);
     say('  running: ' + JSON.stringify(cfg));
-    refs[key] = { r, cfg };
+    if (Number(r.mode && r.mode.value) !== 3) refs[key] = { r, cfg };
   }
 
   // Back to off over SNMP, then write each reference over SNMP and compare.
@@ -346,7 +352,7 @@ async function probeMng(before) {
   say('-- activate a permit-everything list');
   const all = 'sbsp-all';
   const oa = (c) => MNG_INET + '.' + c + '.' + idxStr(all) + '.1';
-  let allMade = await tryForm('sbsp-all: permit any, one PDU', [[G(oa(3), 0), I(oa(4), 1), S(oa(5), Buffer.from([0, 0, 0, 0])), IP(oa(6), '0.0.0.0'),
+  let allMade = await tryForm('sbsp-all: permit any, one PDU', [[G(oa(3), 0), I(oa(4), 1), S(oa(5), Buffer.from([0, 0, 0, 0])), IP(oa(6), '255.255.255.255'), I(oa(10), 32),
     I(oa(7), 0), I(oa(8), 0), G(oa(11), 0), I(oa(9), RS.createAndGo)]]);
   if (!allMade) allMade = await merge('management access-list sbsp-all\npermit\nexit');
   const allRows = await dumpRows(MNG_INET, (t) => t.split('.').slice(1).join('.').startsWith(idxStr(all) + '.'), 'sbsp-all rows');
@@ -434,10 +440,18 @@ async function probePvst(before) {
   await dumpRows(PVST_PORT, null, 'rlBrgPvstPortTable');
   say('  running: ' + JSON.stringify(areaLines(await running(), AREA.pvst)));
   if (!vrows.length) {
-    say('  no VLAN row for the current value; trying ' + (cur + 4096) + ' for a moment');
-    await merge('spanning-tree vlan 1 priority ' + (cur + 4096));
+    for (const line of ['spanning-tree vlan 1 priority ' + (cur + 4096), 'spanning-tree vlan 1 hello-time 3',
+      'spanning-tree vlan 1 forward-time 16', 'spanning-tree vlan 1 max-age 21',
+      'interface gi1/0/4\nspanning-tree vlan 1 cost 4\nexit', 'interface GigabitEthernet1/0/4\nspanning-tree vlan 1 port-priority 64\nexit']) {
+      say('  merge: ' + JSON.stringify(line));
+      await merge(line);
+      const o = await get([PVST_OPER + '.14.1', PVST_OPER + '.12.1', PVST_OPER + '.13.1', PVST_OPER + '.11.1', V + '.57.9.4.1.4.1.4', V + '.57.9.4.1.5.1.4']);
+      say('    oper: priority ' + show(o[0]) + ', hello ' + show(o[1]) + ', forward ' + show(o[2]) + ', max age ' + show(o[3]) + '; gi1/0/4 cost ' + show(o[4]) + ', priority ' + show(o[5]));
+      await dumpRows(PVST_VLAN, null, 'rlBrgPvstVlanTable');
+      await dumpRows(PVST_PORT, null, 'rlBrgPvstPortTable');
+      say('    running: ' + JSON.stringify(areaLines(await running(), AREA.pvst)));
+    }
     vrows = await dumpRows(PVST_VLAN, null, 'rlBrgPvstVlanTable');
-    say('  running: ' + JSON.stringify(areaLines(await running(), AREA.pvst)));
   }
 
   const vo = (c) => PVST_VLAN + '.' + c + '.1';
@@ -511,7 +525,7 @@ async function probePvst(before) {
   let now = areaLines(await running(), AREA.pvst);
   if (JSON.stringify(now) !== JSON.stringify(areaLines(before, AREA.pvst))) {
     say('  running still has ' + JSON.stringify(now) + '; merging "no" lines');
-    await merge('no spanning-tree vlan 1 priority\ninterface gi1/0/4\nno spanning-tree vlan 1 cost\nno spanning-tree vlan 1 port-priority\nexit');
+    await merge('no spanning-tree vlan 1 priority\nno spanning-tree vlan 1 hello-time\nno spanning-tree vlan 1 forward-time\nno spanning-tree vlan 1 max-age\ninterface gi1/0/4\nno spanning-tree vlan 1 cost\nno spanning-tree vlan 1 port-priority\nexit');
     now = areaLines(await running(), AREA.pvst);
   }
   say('  running: ' + JSON.stringify(now));
