@@ -763,17 +763,28 @@ everything back.
 - **Events:** a CLI-made event reads community "Default Community". An SNMP
   event with no community shows `community ""` in running. The app does not
   send a community (its events only log).
-- **History index:** the history row made by SNMP showed in running as
-  `rmon collection stats owner sbsp-snmp buckets 10 interval 60`, with no
-  index. The live test checks how it shows rows the app makes.
+- **History index:** a history row made over SNMP shows in running under its
+  interface without its number, for example `rmon collection stats owner
+  sbs-management-tool buckets 5 interval 30` (probe, and the live test on
+  2 Dec 2026). The row still has its index over SNMP, reads its samples and
+  is removed by that index; only the CLI listing leaves it out.
 - **sFlow receivers** (sFlowRcvrTable, 8 rows): a free row reads owner '',
   timeout 0, max datagram 1400, address type 1, address 0.0.0.0, port 6343,
   version 5. A CLI-made receiver reads owner "local" and timeout 2147483647.
   Setting owner and timeout, then the rest, works.
 - **Freeing a receiver:** setting the owner to '' is refused (WrongValue).
   The app tries, in order: timeout 0; owner '' with timeout 0; address 0.0.0.0
-  then owner ''; owner ''. It reads back an empty owner. Which one the switch
-  takes is recorded by the live test below.
+  then owner ''; owner ''. It reads back an empty owner. In the live test
+  (`scripts/switch-test-monitor.js`, 2 Dec 2026) timeout 0 alone was refused
+  (WrongValue), and owner '' with timeout 0 in one PDU freed the row.
+- **Live test, 2 Dec 2026:** alarm, event and history rows were made with
+  createRequest, columns, valid. Collector 8 was set with owner and timeout
+  first, then the rest. Sampling gi1/0/4 at 4096 with counters every 30 s
+  showed in running, and stopping and removing cleared it.
+- **ResourceUnavailable:** during that run the switch answered
+  ResourceUnavailable to two loopback detection writes that work at other
+  times, while another program on the PC held the TFTP port. A busy copy is
+  the likely cause; it was not proven.
 - **Samplers and pollers** (sFlowFsTable, sFlowCpTable) have rows for 416
   ifIndexes. The index is the data source OID with its length first, then the
   instance, for example `11.1.3.6.1.2.1.2.2.1.1.4.1` for gi1/0/4. The default
