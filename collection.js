@@ -200,15 +200,33 @@ const PORT_COLS = {
  * Resolves { [ifIndex]: { column: { value, display? } } }; a port the switch
  * does not know is left out.
  */
+// The same columns in IF-MIB, for a switch with no rlifPresentTable (a
+// C1300X): health.js rebuilds its interface table from these, under the same
+// names, so a link trap's re-read must too.
+const PORT_COLS_IF_MIB = {
+  rlifPresentAdminStatus: '1.3.6.1.2.1.2.2.1.7',
+  rlifPresentOperStatus: '1.3.6.1.2.1.2.2.1.8',
+  rlifPresentHighSpeed: '1.3.6.1.2.1.31.1.1.1.15'
+};
+
 async function readPortRows(target, ifIndexes) {
   const ports = Array.from(new Set((ifIndexes || []).map(Number).filter((n) => Number.isInteger(n) && n > 0)));
   if (!ports.length) return {};
-  const byCol = new Map(Object.entries(PORT_COLS).map(([name, oid]) => [oid, name]));
-  const oids = [];
-  for (const ix of ports) for (const oid of Object.values(PORT_COLS)) oids.push(oid + '.' + ix);
   const session = buildSnmpSession(target);
   session.on('error', () => { /* a reply that fails to parse; the read reports it */ });
   try {
+    const out = await readPortCols(session, ports, PORT_COLS);
+    return Object.keys(out).length ? out : await readPortCols(session, ports, PORT_COLS_IF_MIB);
+  } finally {
+    try { session.close(); } catch (e) { /* already closed */ }
+  }
+}
+
+async function readPortCols(session, ports, cols) {
+  const byCol = new Map(Object.entries(cols).map(([name, oid]) => [oid, name]));
+  const oids = [];
+  for (const ix of ports) for (const oid of Object.values(cols)) oids.push(oid + '.' + ix);
+  {
     const out = {};
     for (const r of await snmpGetPromise(session, oids)) {
       if (!r || r.error) continue;
@@ -221,8 +239,6 @@ async function readPortRows(target, ifIndexes) {
         ? { value: r.value, display: r.display } : { value: r.value };
     }
     return out;
-  } finally {
-    try { session.close(); } catch (e) { /* already closed */ }
   }
 }
 

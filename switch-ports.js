@@ -53,6 +53,7 @@ const RL_PETH = V + '.108.1.1';
 const SWIF = V + '.43.1.1';
 const STORM = V + '.77.12.1';
 const PRESENT_TYPE = V + '.54.43.1.3';
+const IF_ENTRY = '1.3.6.1.2.1.2.2.1';   // IF-MIB ifEntry: .3 ifType, .8 ifOperStatus
 const ERRDIS = V + '.128';
 const LLDP_PORTS = '1.0.8802.1.1.2.1.1.6.1';
 const CDP_IF = '1.3.6.1.4.1.9.9.23.1.1.1.1';
@@ -154,14 +155,31 @@ async function walkColumns(session, table, cols) {
 const presentCache = new WeakMap();
 function presentTypes(session) {
   if (session && presentCache.has(session)) return presentCache.get(session);
-  const p = walk(session, PRESENT_TYPE)
-    .then((vbs) => vbs.map((vb) => ({ ifIndex: Number(vb.oid.slice(PRESENT_TYPE.length + 1)), type: Number(vb.value) })));
+  const p = walk(session, PRESENT_TYPE).catch(() => [])
+    .then((vbs) => vbs.map((vb) => ({ ifIndex: Number(vb.oid.slice(PRESENT_TYPE.length + 1)), type: Number(vb.value) })))
+    .then((list) => (list.length ? list : presentFromIfMib(session)));
   // A failed read is not kept: the next reader tries again.
   if (session && typeof session === 'object') {
     presentCache.set(session, p);
     p.catch(() => presentCache.delete(session));
   }
   return p;
+}
+
+/**
+ * The same list from IF-MIB, for a switch that has no rlifPresentTable (a
+ * C1300X answers nothing for it; SWITCH-NOTES "Interfaces and VLANs").
+ * ifType uses the same numbers as rlifPresentType (6 Ethernet, 161 port
+ * channel). IF-MIB lists the whole stack's ifIndex space, so interfaces whose
+ * ifOperStatus is notPresent(6) are left out, as rlifPresentTable would.
+ * Without this, every reader that starts from the list of ports (Port
+ * features, Spanning tree, QoS) found no ports on a C1300X.
+ */
+async function presentFromIfMib(session) {
+  const rows = await walkColumns(session, IF_ENTRY, [3, 8]);
+  return rows
+    .filter((r) => r.cols[3] != null && Number(r.cols[8]) !== 6)
+    .map((r) => ({ ifIndex: r.index[0], type: Number(r.cols[3]) }));
 }
 
 /**

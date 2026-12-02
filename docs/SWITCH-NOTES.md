@@ -60,6 +60,10 @@ built on the shared kit, `scripts/lib/switch-test-kit.js`.
   walked together, and the other columns are read by GET for the ports that
   exist. Before, every per-port table was walked across all 424 slots: about
   1,000 requests a read instead of about 325.
+  The settings readers (Port features, Spanning tree, QoS) take their port
+  list from IF-MIB too since v2.12.2 (`ifType`, with notPresent left out),
+  and so does the re-read after a link trap. Before, they found no ports on a
+  C1300X and every port's popup said the switch reported nothing.
 - **C1300X firmware may not fill the vendor per-port counters** its MIB
   defines. The reader tries the vendor columns first and falls back to the
   standard `ifXTable`/`ifTable` ones (`SERVER-STANDARD.md` §10).
