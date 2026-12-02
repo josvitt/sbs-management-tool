@@ -738,6 +738,34 @@ recording.
   bounce, the app saves it again afterwards. If it was already unsaved, the
   app leaves it alone.
 
+## ARP, ping and traceroute (`health.js` arpTable, `switch-diag.js`, `37-diagnostics.js`)
+
+Read and tried on .253 (C1300-24MGP-4X, firmware 4.1.9.92) on 2 Dec 2026
+(`scripts/probe-ping-trace.js`).
+
+- **ARP is ipNetToMediaTable**, indexed ifIndex.a.b.c.d, the MAC as 6 raw
+  bytes, type dynamic(3). ipNetToPhysicalTable is empty on this firmware.
+  A VLAN interface's ifIndex is 100000 + VLAN - 1 and its rlifPresentName
+  is the VLAN number; the port comes from the MAC table (VLAN + MAC).
+- **Ping is rsPingInetTable** (CISCOSB-application), indexed
+  InetAddressType.length.address (`1.4.a.b.c.d`). Count, size, timeout (ms)
+  and createAndGo in one PDU start it; rsPingTable (IpAddress index) takes
+  the same form. rsPingInetCompletionStatus reads incomplete(10) while the
+  echoes go out (about one a second), then ok(1), or timeout(2) when any
+  went unanswered; min/avg/max are milliseconds. The row stays until it is
+  destroyed. The standard DISMAN-PING-MIB (mib-2 80) answers nothing.
+- **Traceroute is the standard traceRouteCtlTable** (DISMAN-TRACEROUTE-MIB,
+  mib-2 81; traceRouteMaxConcurrentRequests reads 10). Target, timeout,
+  probes per hop, max TTL, adminStatus enabled and createAndGo in one PDU
+  start it, indexed owner.testName (each length-prefixed). The results row's
+  operStatus goes from 1 to 2 when it is done.
+- **A walk of the traceroute tables showed no rows** while a test was
+  there (its row read back by GET); a walk of rsPingInetTable did show its
+  row. The traceroute rows are read by GET.
+- **None of it is configuration.** The saved flag (rlRunningCDBequalToStartupCDB)
+  did not change over the test, and `snmp-core` tells no write listener
+  about a SET made only of these rows (`TEST_TABLES`).
+
 ## MIB databases
 
 `public/mib/oid-db.json` (C1200/C1300) and `oid-db-c1300x.json` (C1300X) are

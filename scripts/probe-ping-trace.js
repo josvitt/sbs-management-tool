@@ -172,7 +172,7 @@ async function trace(ip) {
   const results = [];
   const forms = [
     ['t1', 'target, hops, probes, timeout, enabled, createAndGo in one PDU', (c) => [[
-      I(c(3), 1), S(c(4), ipBytes(ip)), U(c(7), 2), U(c(8), 1), U(c(10), 8), I(c(21), 1), I(c(27), RS.createAndGo)]]],
+      I(c(3), 1), S(c(4), ipBytes(ip)), U(c(7), 2), U(c(8), 3), U(c(10), 8), I(c(21), 1), I(c(27), RS.createAndGo)]]],
     ['t2', 'target and createAndGo in one PDU, then enabled', (c) => [[
       I(c(3), 1), S(c(4), ipBytes(ip)), I(c(27), RS.createAndGo)], [I(c(21), 1)]]],
     ['t3', 'createAndWait, then target and options, then active, then enabled', (c) => [[I(c(27), RS.createAndWait)],
