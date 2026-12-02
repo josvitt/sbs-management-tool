@@ -1401,6 +1401,8 @@
         ipv4: { title: 'Addresses and routes', parts: { IPv4: ['', 'IPv4 addresses', 'Routes in use', 'Static routes'] }, hideRows: ['dns'] },
         ipv6: { title: 'Interfaces, addresses and routes', parts: { IPv6: ['', 'IPv6 interfaces', 'IPv6 addresses', 'IPv6 static routes'] } },
         dns: { title: 'Name servers and names', parts: { IPv4: ['', 'IPv4 DNS servers', 'Search domains', 'Host names'], IPv6: ['IPv6 DNS servers'] }, hideRows: ['routing'] } } },
+    // DHCP relay, read by the server-side `dhcp` reader (37-dhcp-dos.js).
+    { key: 'dhcp', title: 'DHCP relay', page: 'dhcpsrv', needs: () => true },
 
     // ---- Configure: Security ----
     { key: 'aaa', title: '802.1X and sign-in servers', page: 'dot1x', needs: () => true },
@@ -1409,6 +1411,8 @@
     { key: 'security', title: 'DHCP snooping and ARP inspection', page: 'dhcp', pages: { dhcp: { title: 'DHCP snooping and ARP inspection', hide: ['Trusted ports'] } }, needs: () => true },
     { key: 'trustports', title: 'Trusted ports', page: 'dhcp', feature: true,
       needs: (s) => s.health && s.health.interfaces.length },
+    // DoS prevention, drawn from the security reader (37-dhcp-dos.js).
+    { key: 'dos', title: 'DoS protection', page: 'dos', needs: () => true },
     { key: 'acl', title: 'Access lists', page: 'acl', needs: () => true },
     // Who is on the switch now: this app's sessions, the switch's management
     // sessions and the 802.1X hosts.
@@ -2544,7 +2548,9 @@
     portfeatures: ['interfaces'],
     stpsettings: ['interfaces'],
     security: ['interfaces'],
-    qos: ['interfaces']
+    qos: ['interfaces'],
+    dhcp: ['vlans'],
+    dos: ['interfaces']
   };
   function panelDependsOn(key, changedTables) {
     const deps = PANEL_TABLE_DEPS[key];
@@ -3330,7 +3336,7 @@
   // has no mounted keyed tables yet (caller should fall back to a full repaint).
   // panelIsConverted lists the keys that use keyed tables for every table they
   // render; a converted panel is safe to reconcile without a full repaint.
-  const KEYED_PANELS = new Set(['interfaces', 'hardware', 'auth', 'aaa', 'vlans', 'connected', 'routing', 'acl', 'snmpcfg', 'stp', 'capture', 'maint', 'system', 'portfeatures', 'stpsettings', 'security', 'multicast', 'qos', 'everyport', 'mirror', 'portchannels', 'flash', 'reboot', 'voice']);
+  const KEYED_PANELS = new Set(['interfaces', 'hardware', 'auth', 'aaa', 'vlans', 'connected', 'routing', 'acl', 'snmpcfg', 'stp', 'capture', 'maint', 'system', 'portfeatures', 'stpsettings', 'security', 'multicast', 'qos', 'everyport', 'mirror', 'portchannels', 'flash', 'reboot', 'voice', 'dhcp', 'dos']);
   // A converted panel may still have sections built on a full paint only (auth's
   // 802.1X editor). When a refresh changes a table those read, full-repaint
   // instead of reconciling.
@@ -6717,6 +6723,8 @@
     }
     if (key === 'multicast') { paintMulticastPanel(s, body, p); return; }
     if (key === 'qos') { paintQosPanel(s, body, p); return; }
+    if (key === 'dhcp') { paintDhcpPanel(s, body, p); return; }
+    if (key === 'dos') { paintDosPanel(s, body, p); return; }
     const h = s.health;
     if (!h) { body.appendChild(el('div', 'card-sub', 'No SNMP data yet.')); return; }
     const sc = (k) => (h.scalars[k] ? h.scalars[k].display : null);
@@ -10801,7 +10809,7 @@
   // Panels that draw from another panel's reader: panel key -> the reader's
   // keys. Multicast snooping sits with VLANs but is read with security;
   // Every port shows a column or two from each per-port reader.
-  const SHARES_READER = { multicast: ['security'], reboot: ['maint'], everyport: ['portfeatures', 'stpsettings', 'security', 'qos'], mirror: ['portfeatures'] };
+  const SHARES_READER = { multicast: ['security'], dos: ['security'], reboot: ['maint'], everyport: ['portfeatures', 'stpsettings', 'security', 'qos'], mirror: ['portfeatures'] };
 
   // Reconcile a b2 panel after its loader or a write, or repaint it when the
   // pass is structural. Does nothing when the panel is closed or collapsed.
@@ -10835,7 +10843,8 @@
     stpsettings: { state: '_stpSet', url: '/api/stp/status', collected: 'stp', words: 'spanning tree settings' },
     security: { state: '_secSet', url: '/api/security/status', collected: 'security', words: 'switching security settings' },
     ipv6: { state: '_v6Set', url: '/api/ipv6/status', collected: 'ipv6', words: 'IPv6 settings' },
-    qos: { state: '_qosSet', url: '/api/qos/status', collected: 'qos', words: 'QoS settings' }
+    qos: { state: '_qosSet', url: '/api/qos/status', collected: 'qos', words: 'QoS settings' },
+    dhcp: { state: '_dhcpSet', url: '/api/dhcp/status', collected: 'dhcp', words: 'DHCP settings' }
   };
 
   // Read a settings panel's status from the server, then reconcile the panel.
@@ -15760,22 +15769,30 @@
     const sec = formSection('Trusted port');
     const dhcp = selectInput([{ label: 'trusted', value: '1' }, { label: 'not trusted', value: '0' }], dhcpT ? '1' : '0');
     const arp = selectInput([{ label: 'trusted', value: '1' }, { label: 'not trusted', value: '0' }], arpT ? '1' : '0');
+    const ipsgOn = ((d.ipsg && d.ipsg.ports) || []).includes(ifx);
+    const ipsg = onOffSelect(ipsgOn);
+    // Locked on a port that faces another switch or router: its traffic is
+    // not from DHCP clients, and it likely carries this app's connection.
+    const uplink = s.health ? (() => { const u = derivePorts(s, s.health).uplinks; return u.get(portNameOf(s, ifx)) || u.get(String(ifx)) || null; })() : null;
+    if (uplink && !ipsgOn) ipsg.disabled = true;
     sec.body.appendChild(field('DHCP snooping', dhcp));
     sec.body.appendChild(field('ARP inspection', arp));
+    sec.body.appendChild(field('IP source guard', ipsg));
     sec.body.appendChild(el('div', 'card-sub', 'Trust the ports toward your DHCP server and your other switches. ' +
-      'On a port that is not trusted, the switch drops DHCP server replies and checks ARP packets.'));
+      'On a port that is not trusted, the switch drops DHCP server replies and checks ARP packets. ' +
+      'IP source guard drops traffic from an address that DHCP snooping did not hand to the device on this port.'));
+    if (uplink && !ipsgOn) sec.body.appendChild(el('div', 'card-sub', 'IP source guard is locked here: this port faces ' + uplink + ', so it likely carries this app’s connection to the switch.'));
     const { actions, apply } = applyActions('Apply');
-    apply.addEventListener('click', async (e) => {
-      const btn = e.currentTarget;
-      const wantD = dhcp.value === '1', wantA = arp.value === '1';
-      if (wantD === dhcpT && wantA === arpT) { toast('Nothing changed.', 'ok'); return; }
-      if (wantD !== dhcpT && wantA !== arpT) {
-        const r = await sidePost('/api/security/dhcp-trust', { target: s.target, ifIndex: ifx, on: wantD });
-        if (!r || !r.ok) { toast('DHCP snooping trust failed: ' + ((r && r.error) || 'unknown error'), 'error'); return; }
-      }
-      if (wantA !== arpT) panelWrite('security', btn, s, '/api/security/arp-trust', { ifIndex: ifx, on: wantA }, 'Apply', closePopoutOf(pane));
-      else panelWrite('security', btn, s, '/api/security/dhcp-trust', { ifIndex: ifx, on: wantD }, 'Apply', closePopoutOf(pane));
-    });
+    withConfirm(apply, (e) => {
+      const steps = [];
+      const wantD = dhcp.value === '1', wantA = arp.value === '1', wantI = ipsg.value === '1';
+      if (wantD !== dhcpT) steps.push(['/api/security/dhcp-trust', { ifIndex: ifx, on: wantD }]);
+      if (wantA !== arpT) steps.push(['/api/security/arp-trust', { ifIndex: ifx, on: wantA }]);
+      if (wantI !== ipsgOn) steps.push(['/api/security/ipsg-port', { ifIndex: ifx, on: wantI }]);
+      if (!steps.length) { toast('Nothing changed.', 'ok'); return; }
+      panelWriteAll('security', e.currentTarget, s, steps, 'Apply', closePopoutOf(pane));
+    }, { when: () => !ipsgOn && ipsg.value === '1', danger: true,
+      confirmText: 'Tap again: devices here with a fixed address lose their connection' });
     sec.body.appendChild(actions);
     pane.appendChild(sec.sec);
     if (d.dhcp && !d.dhcp.enabled && d.arp && !d.arp.enabled) {
@@ -15819,7 +15836,7 @@
   function paintSecurityPanel(s, body, p) {
     const d = secReady(s, body, p);
     if (!d) return;
-    const dhcp = d.dhcp || {}, arp = d.arp || {};
+    const dhcp = d.dhcp || {}, arp = d.arp || {}, ipsg = d.ipsg || {};
     const vlans = d.vlanIds || [];
     const trusted = Array.from(new Set((dhcp.trusted || []).concat(arp.trusted || []))).sort((x, y) => x - y);
 
@@ -15841,7 +15858,9 @@
       secSwitchRow(s, 'a:val', 'Check MAC and IP in each packet', 'Also drops ARP whose addresses don’t match the packet around it.',
         arp.validation, '/api/security/arp', 'validation', 'the packet check'),
       settingRow('a:log', 'Seconds between log messages', 'How often the switch logs the ARP packets it drops.',
-        { v: arp.logInterval == null ? 'Not reported' : String(arp.logInterval) })
+        { v: arp.logInterval == null ? 'Not reported' : String(arp.logInterval) }),
+      secSwitchRow(s, 'i:on', 'IP source guard', 'Drops traffic from an address DHCP snooping did not hand out, on the ports where it is on.',
+        ipsg.enabled, '/api/security/ipsg', 'enabled', 'IP source guard', true)
     ]);
 
     // ---- by VLAN ----
@@ -15893,6 +15912,18 @@
       row.appendChild(field('MAC address', mac));
       row.appendChild(add);
       body.appendChild(row);
+    }
+
+    // ---- IP source guard ----
+    const gPorts = ipsg.ports || [];
+    secSub(s, body, 'IP source guard ports', gPorts.length ? secPorts(s, gPorts)
+      : 'none: turn it on for a port on that port’s Security tab');
+    if ((ipsg.bindings || []).length) {
+      mountInto(body, s, p, 'sec:ipsg', ['Port', 'IP address', 'VLAN', 'MAC address', 'Kind', 'Passing'], ipsg.bindings.map((b) => ({
+        key: 'i:' + b.ifIndex + ':' + b.ip + ':' + b.vlan,
+        cells: [{ v: portNameOf(s, b.ifIndex) }, { v: b.ip, mono: true }, { v: vlanLabel(s, b.vlan) }, { v: b.mac || '' }, { v: b.type },
+          b.active ? { pill: 'good', v: 'Yes' } : { pill: true, v: b.reason ? 'No: ' + b.reason : 'No' }]
+      })));
     }
 
     // ---- what the switch has seen ----
@@ -17539,8 +17570,8 @@
       { title: 'Ports', kids: [['ports', 'Every port'], ['neighbors', 'What is plugged in'], ['lag', 'Port channels'], ['portset', 'Discovery and recovery']] },
       { key: 'stp', title: 'Spanning tree' },
       { title: 'VLANs', kids: [['vlans', 'All VLANs'], ['voice', 'Voice VLAN'], ['mcast', 'Multicast snooping']] },
-      { title: 'IP and routing', kids: [['ipv4', 'IPv4'], ['ipv6', 'IPv6'], ['dns', 'DNS']] },
-      { title: 'Security', kids: [['dot1x', '802.1X and servers'], ['dhcp', 'DHCP and ARP protection'], ['acl', 'Access lists'], ['who', 'Who is signed in']] },
+      { title: 'IP and routing', kids: [['ipv4', 'IPv4'], ['ipv6', 'IPv6'], ['dns', 'DNS'], ['dhcpsrv', 'DHCP relay']] },
+      { title: 'Security', kids: [['dot1x', '802.1X and servers'], ['dhcp', 'DHCP and ARP protection'], ['dos', 'DoS protection'], ['acl', 'Access lists'], ['who', 'Who is signed in']] },
       { key: 'qos', title: 'QoS' }] },
     { group: 'Maintain', items: [
       { title: 'Configuration', kids: [['config', 'Unsaved changes'], ['cfghist', 'Versions'], ['cfgdl', 'Backup and tech-support']] },
@@ -17570,8 +17601,10 @@
     ipv4: { title: 'IPv4' },
     ipv6: { title: 'IPv6' },
     dns: { title: 'DNS' },
+    dhcpsrv: { title: 'DHCP relay' },
     dot1x: { title: '802.1X and sign-in servers' },
     dhcp: { title: 'DHCP and ARP protection' },
+    dos: { title: 'DoS protection' },
     acl: { title: 'Access lists' },
     who: { title: 'Who is signed in' },
     qos: { title: 'QoS' },
@@ -18528,7 +18561,7 @@
       ['Time zone', 'system'], ['Summer time', 'system'], ['SNTP', 'system'], ['Local users', 'users'], ['Management access list', 'users'], ['Restore a configuration', 'cfghist'], ['SSH and Telnet', 'users'], ['Communities', 'snmp'], ['Notification recipients', 'snmp'],
       ['RADIUS', 'dot1x'], ['TACACS+', 'dot1x'], ['PortFast', 'stp'], ['BPDU guard', 'stp'], ['Static routes', 'ipv4'], ['Default gateway', 'ipv4'],
       ['Name servers', 'dns'], ['LLDP', 'portset'], ['CDP', 'portset'], ['Energy saving (EEE)', 'portset'], ['Error recovery', 'portset'], ['MAC address table', 'neighbors'],
-      ['IGMP snooping', 'mcast'], ['MLD snooping', 'mcast'], ['Phone makers (OUI)', 'voice'], ['Trusted ports', 'dhcp'], ['ARP inspection', 'dhcp'], ['DHCP snooping', 'dhcp'],
+      ['IGMP snooping', 'mcast'], ['MLD snooping', 'mcast'], ['Phone makers (OUI)', 'voice'], ['Trusted ports', 'dhcp'], ['ARP inspection', 'dhcp'], ['DHCP snooping', 'dhcp'], ['IP source guard', 'dhcp'], ['DHCP relay', 'dhcpsrv'], ['DHCP servers', 'dhcpsrv'], ['SYN flood', 'dos'], ['Martian addresses', 'dos'],
       ['CoS to queue', 'qos'], ['DSCP to queue', 'qos'], ['Rate limit', 'qos'], ['Reboot later', 'reboot'], ['Wireshark capture', 'capture'], ['SSH', 'connection'], ['Console cable', 'connection'],
       ['SNMP sign-in', 'connection'], ['How often the switch is read', 'connection'], ['PoE', 'ports'], ['Shut down a port', 'ports']];
     for (const [t, pg] of extra) {
@@ -18622,4 +18655,158 @@
       if (typeof topoRebuild === 'function' && topoTabActive) topoRebuild(false);
     });
   })();
+
+  // =================================================================
+  // 37-dhcp-dos.js: DHCP relay (switch-dhcp.js, the `dhcp` reader) and DoS
+  // prevention (switch-security.js, read with the `security` reader).
+  // =================================================================
+
+  // Both are keyed panels with a server-side reader (standard B1 family
+  // b2). s._dhcpSet = { data, fetchedAt, loading, liveAt, collected }; DoS
+  // prevention draws from s._secSet (SHARES_READER).
+
+  // The reader's data for `key`, or null after saying why there is none yet.
+  function serverPanelReady(s, body, p, key, words) {
+    if (!s._ktReconcile) clear(body);
+    if (!s.target) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Connect with SNMP to see the ' + words + '.')); return null; }
+    const def = SERVER_PANELS[key];
+    const st = s[def.state] = s[def.state] || {};
+    if (!s._ktReconcile) panelEnsure(s, key);
+    const d = st.data;
+    const shape = !d ? 'wait' : (d.error ? 'error' : 'ready');
+    if (s._ktReconcile && p._srvShape !== shape) { s._ktStructural = true; return null; }
+    p._srvShape = shape;
+    if (shape === 'wait') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Waiting for data…')); return null; }
+    if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', 'Could not read the ' + words + ': ' + d.error)); return null; }
+    return d;
+  }
+
+  // An add row under a list: labelled boxes and one button. Full paint only.
+  function addRow(s, body, fields, label, onAdd) {
+    if (s._ktReconcile) return;
+    const row = el('div', 'maint-row');
+    const boxes = fields.map(([title, placeholder, size]) => {
+      const b = textInput('', placeholder); b.size = size || 16;
+      row.appendChild(field(title, b));
+      return b;
+    });
+    const btn = el('button', 'btn', label); btn.type = 'button';
+    btn.addEventListener('click', (e) => onAdd(e.currentTarget, boxes.map((b) => b.value.trim())));
+    row.appendChild(btn);
+    body.appendChild(row);
+  }
+
+  const isIpv4 = (a) => /^\d{1,3}(\.\d{1,3}){3}$/.test(a) && a.split('.').every((x) => Number(x) <= 255);
+
+  // ---- DHCP relay ----
+
+  function paintDhcpPanel(s, body, p) {
+    const d = serverPanelReady(s, body, p, 'dhcp', 'DHCP settings');
+    if (!d) return;
+    const relay = d.relay || {};
+    const sub = (title, note, acts) => { if (!s._ktReconcile) body.appendChild(subHead(title, note, acts).node); };
+    if (relay.supported === false) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'This switch says it cannot relay DHCP.')); return; }
+
+    mountSettings(body, s, p, 'dhcp:sw', [
+      settingRow('r:on', 'DHCP relay', 'Passes DHCP requests from the VLANs below to your DHCP servers, so devices there get an address from a server on another network.',
+        toggleCell(relay.enabled, (btn) => panelWrite('dhcp', btn, s, '/api/dhcp/relay', { enabled: !relay.enabled }, (relay.enabled ? 'Turn off' : 'Turn on') + ' DHCP relay'),
+          { danger: true, label: 'DHCP relay', confirmText: 'Tap again: devices on relayed VLANs stop getting addresses' }))
+    ]);
+
+    // ---- servers ----
+    const servers = relay.servers || [];
+    sub('DHCP servers', servers.length ? nOf(servers.length, 'server', 'servers')
+      : 'none yet: add the address of the server that should answer');
+    mountInto(body, s, p, 'dhcp:servers', ['Server', ''], servers.map((ip) => ({
+      key: 's:' + ip,
+      cells: [{ v: ip, mono: true },
+        { cellNode: actGroup([actBtnConfirm('Remove', (e) => panelWrite('dhcp', e.currentTarget, s, '/api/dhcp/relay-server/remove', { ip }, 'Remove'), 'danger', null,
+          { confirmText: 'Tap again to remove', explain: 'The switch stops passing requests to ' + ip + '.' })]), sig: 'rm' }]
+    })));
+    addRow(s, body, [['Server address', '192.0.2.67', 16]], 'Add server', (btn, [ip]) => {
+      if (!isIpv4(ip)) { toast('Give the server as an IPv4 address like 192.0.2.67.', 'error'); return; }
+      panelWrite('dhcp', btn, s, '/api/dhcp/relay-server/add', { ip }, 'Add server');
+    });
+
+    // ---- VLANs ----
+    const on = new Set(relay.vlans || []);
+    const ids = Array.from(new Set([...((s.health && s.health.vlans) || []).map((v) => Number(v.index)), ...on]))
+      .filter((n) => Number.isInteger(n) && n >= 1).sort((a, b) => a - b);
+    const limit = relay.maxNonIpVlans != null && relay.nonIpVlans != null
+      ? ' A VLAN without an IP address on the switch can relay too; ' + relay.nonIpVlans + ' of ' + relay.maxNonIpVlans + ' such VLANs are in use.' : '';
+    sub('VLANs that relay', 'Requests are relayed from the VLANs turned on here.' + limit);
+    mountInto(body, s, p, 'dhcp:vlans', ['VLAN', 'Relay'], ids.map((v) => ({
+      key: 'v:' + v,
+      cells: [{ v: vlanLabel(s, v) },
+        toggleCell(on.has(v), (btn) => panelWrite('dhcp', btn, s, '/api/dhcp/relay-vlan', { vlan: v, on: !on.has(v) }, (on.has(v) ? 'Turn off' : 'Turn on') + ' relay'),
+          { danger: true, label: 'Relay on VLAN ' + v, confirmText: 'Tap again to stop relaying' })]
+    })));
+  }
+
+  // ---- DoS prevention ----
+
+  const DOS_MODE_OPTS = [
+    { label: 'Off', value: 'off' },
+    { label: 'Switch-wide rules only', value: 'switch-wide' },
+    { label: 'Per-port rules only', value: 'per-port' },
+    { label: 'All rules', value: 'all' }
+  ];
+  const SYN_MODE_OPTS = [{ label: 'Off', value: 'off' }, { label: 'Report only', value: 'report' }, { label: 'Block the port', value: 'block' }];
+  const DENY_WORDS = { syn: 'TCP SYN', icmp: 'Ping (ICMP)', fragmented: 'Fragments' };
+
+  function paintDosPanel(s, body, p) {
+    const d = secReady(s, body, p);
+    if (!d) return;
+    const dos = d.dos || {};
+    const sub = (title, note, acts) => { if (!s._ktReconcile) body.appendChild(subHead(title, note, acts).node); };
+    const set = (payload, label) => (btn) => panelWrite('security', btn, s, '/api/security/dos', payload, label);
+    const off = dos.mode === 'off';
+
+    mountSettings(body, s, p, 'dos:sw', [
+      settingRow('mode', 'DoS prevention', 'Which rules the switch applies. The settings below only take effect while this is not Off.',
+        dos.mode == null ? { v: 'Not reported' } : { cellNode: selectSet(DOS_MODE_OPTS, dos.mode, (v, btn) => set({ mode: v }, 'Set')(btn), 'DoS prevention'), sig: 'm:' + dos.mode }),
+      settingRow('synfin', 'Drop TCP packets with SYN and FIN set', 'No normal connection sends both; scanners do.',
+        toggleCell(dos.synFin, set({ synFin: !dos.synFin }, (dos.synFin ? 'Turn off' : 'Turn on') + ' the SYN-FIN check'), { label: 'Drop SYN and FIN' })),
+      settingRow('martian', 'Drop reserved source addresses', 'Packets from addresses no real device uses, such as 0.0.0.0/8 and 127.0.0.0/8.',
+        toggleCell(dos.reservedMartian, set({ reservedMartian: !dos.reservedMartian }, (dos.reservedMartian ? 'Turn off' : 'Turn on') + ' the reserved-address check'), { label: 'Drop reserved addresses' })),
+      settingRow('synmode', 'SYN flood protection', 'What the switch does when a port sends it more TCP SYN packets a second than the limit below.',
+        dos.synMode == null ? { v: 'Not reported' } : { cellNode: selectSet(SYN_MODE_OPTS, dos.synMode, (v, btn) => set({ synMode: v }, 'Set')(btn), 'SYN flood protection'), sig: 'sm:' + dos.synMode }),
+      settingRow('synthr', 'SYN packets a second', 'Above this, a port counts as under attack.',
+        dos.synThreshold == null ? { v: 'Not reported' } : { cellNode: numberSet(dos.synThreshold, 1, 65535, (n, btn) => set({ synThreshold: n }, 'Set')(btn), 'SYN packets a second'), sig: 't:' + dos.synThreshold }),
+      settingRow('synrec', 'Seconds before a blocked port opens again', 'Used when protection blocks the port.',
+        dos.synRecovery == null ? { v: 'Not reported' } : { cellNode: numberSet(dos.synRecovery, 1, 65535, (n, btn) => set({ synRecovery: n }, 'Set')(btn), 'Recovery seconds', 's'), sig: 'r:' + dos.synRecovery })
+    ]);
+    if (!s._ktReconcile && off) body.appendChild(el('div', 'card-sub', 'DoS prevention is off, so none of these rules are applied now.'));
+
+    // ---- known attacks ----
+    if ((dos.known || []).length) {
+      sub('Known attacks', 'Blocks the ports these attack tools use.');
+      mountSettings(body, s, p, 'dos:known', dos.known.map((a) => settingRow('k:' + a.id, a.name, '',
+        toggleCell(a.on, (btn) => panelWrite('security', btn, s, '/api/security/dos-attack', { attack: a.id, on: !a.on }, (a.on ? 'Turn off ' : 'Turn on ') + a.name), { label: a.name }))));
+    }
+
+    // ---- dropped source ranges ----
+    const mars = dos.martians || [];
+    sub('Dropped source ranges', 'Packets from these source addresses are dropped, as well as the reserved ones.');
+    mountInto(body, s, p, 'dos:martians', ['Address', 'Mask', ''], mars.map((m) => ({
+      key: 'm:' + m.ip + '/' + m.mask,
+      cells: [{ v: m.ip, mono: true }, { v: m.mask, mono: true },
+        { cellNode: actGroup([actBtnConfirm('Remove', (e) => panelWrite('security', e.currentTarget, s, '/api/security/martian/remove', { ip: m.ip, mask: m.mask }, 'Remove'), 'danger', null,
+          { confirmText: 'Tap again to remove' })]), sig: 'rm' }]
+    })));
+    addRow(s, body, [['Address', '203.0.113.0', 16], ['Mask', '255.255.255.0', 16]], 'Add range', (btn, [ip, mask]) => {
+      if (!isIpv4(ip) || !isIpv4(mask)) { toast('Give the range as an address and a mask, like 203.0.113.0 and 255.255.255.0.', 'error'); return; }
+      panelWrite('security', btn, s, '/api/security/martian/add', { ip, mask }, 'Add range');
+    });
+
+    // ---- per-port rules, as the switch has them ----
+    const rules = (dos.denyRules || []).map((r) => ({ key: 'd:' + [r.ifIndex, r.type, r.ip, r.mask, r.port].join(':'),
+      cells: [{ v: portNameOf(s, r.ifIndex) }, { v: DENY_WORDS[r.type] || r.type }, { v: r.ip === '0.0.0.0' ? 'Any' : r.ip + ' / ' + r.mask, mono: true }, { v: r.port ? String(r.port) : 'Any' }] }));
+    const rates = (dos.synRates || []).map((r) => ({ key: 'r:' + [r.ifIndex, r.ip, r.mask].join(':'),
+      cells: [{ v: portNameOf(s, r.ifIndex) }, { v: 'SYN limit ' + r.rate + ' a second' }, { v: r.ip === '0.0.0.0' ? 'Any' : r.ip + ' / ' + r.mask, mono: true }, { v: '' }] }));
+    if (rules.length || rates.length) {
+      sub('Per-port rules', 'Set on the switch for single ports. They apply while the mode includes per-port rules.');
+      mountInto(body, s, p, 'dos:rules', ['Port', 'Drops', 'To', 'TCP port'], rules.concat(rates));
+    }
+  }
 })();

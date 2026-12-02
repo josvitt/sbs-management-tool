@@ -28,6 +28,7 @@ const { readStp } = require('./switch-stp');
 const { readSecurity } = require('./switch-security');
 const { readIpv6 } = require('./switch-ipv6');
 const { readQos } = require('./switch-qos');
+const { readDhcp } = require('./switch-dhcp');
 
 const READERS = {
   snmpConfig: (session, target) => snmpConfig.readAll(snmpConfigBundle(session), {
@@ -41,7 +42,8 @@ const READERS = {
   stp: (session) => readStp(session),
   security: (session) => readSecurity(session),
   ipv6: (session) => readIpv6(session),
-  qos: (session) => readQos(session)
+  qos: (session) => readQos(session),
+  dhcp: (session) => readDhcp(session)
 };
 
 const MODULE_KEYS = Object.keys(READERS);

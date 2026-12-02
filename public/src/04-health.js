@@ -89,6 +89,8 @@
         ipv4: { title: 'Addresses and routes', parts: { IPv4: ['', 'IPv4 addresses', 'Routes in use', 'Static routes'] }, hideRows: ['dns'] },
         ipv6: { title: 'Interfaces, addresses and routes', parts: { IPv6: ['', 'IPv6 interfaces', 'IPv6 addresses', 'IPv6 static routes'] } },
         dns: { title: 'Name servers and names', parts: { IPv4: ['', 'IPv4 DNS servers', 'Search domains', 'Host names'], IPv6: ['IPv6 DNS servers'] }, hideRows: ['routing'] } } },
+    // DHCP relay, read by the server-side `dhcp` reader (37-dhcp-dos.js).
+    { key: 'dhcp', title: 'DHCP relay', page: 'dhcpsrv', needs: () => true },
 
     // ---- Configure: Security ----
     { key: 'aaa', title: '802.1X and sign-in servers', page: 'dot1x', needs: () => true },
@@ -97,6 +99,8 @@
     { key: 'security', title: 'DHCP snooping and ARP inspection', page: 'dhcp', pages: { dhcp: { title: 'DHCP snooping and ARP inspection', hide: ['Trusted ports'] } }, needs: () => true },
     { key: 'trustports', title: 'Trusted ports', page: 'dhcp', feature: true,
       needs: (s) => s.health && s.health.interfaces.length },
+    // DoS prevention, drawn from the security reader (37-dhcp-dos.js).
+    { key: 'dos', title: 'DoS protection', page: 'dos', needs: () => true },
     { key: 'acl', title: 'Access lists', page: 'acl', needs: () => true },
     // Who is on the switch now: this app's sessions, the switch's management
     // sessions and the 802.1X hosts.
@@ -1232,7 +1236,9 @@
     portfeatures: ['interfaces'],
     stpsettings: ['interfaces'],
     security: ['interfaces'],
-    qos: ['interfaces']
+    qos: ['interfaces'],
+    dhcp: ['vlans'],
+    dos: ['interfaces']
   };
   function panelDependsOn(key, changedTables) {
     const deps = PANEL_TABLE_DEPS[key];
