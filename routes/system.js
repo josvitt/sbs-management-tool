@@ -7,10 +7,17 @@
  */
 
 const sys = require('../switch-system');
+const mgmtAcl = require('../switch-mgmt-acl');
+const { localAddressFor } = require('../config-fetch');
 const R = require('./lib/settings-route');
 
 // The refusals switch-system.js words as the operator's mistake (a 400).
-const USER_ERROR = /must|cannot|already|only admin|would leave|not a valid|not supported|Enter a|no user called|turned down|is not a time server/;
+const USER_ERROR = /must|cannot|already|only admin|would leave|not a valid|not supported|Enter a|no user called|turned down|is not a time server|stop this app|is the list in use|has no rule|no list called|could not work out its own address/;
+
+// This app's own address towards the switch, for the management list's
+// lock-out guard. Null when it cannot be worked out (the guard then refuses
+// to change the list in use).
+const appAddress = (b) => localAddressFor(b.target && b.target.host).catch(() => null);
 const writeRoute = (app, path, what, fn) => R.writeRoute(app, 'system', path, what, fn, USER_ERROR);
 
 module.exports = function register(app) {
@@ -18,6 +25,9 @@ module.exports = function register(app) {
 
   // { offset: '+01:00', code: 'CET' }
   writeRoute(app, '/api/system/timezone', 'Time zone set', (s, b) => sys.setTimeZone(s, b.offset, b.code));
+  // { on, preset: 'eu' | 'usa' } or { on, start, end, offsetMin, code }
+  writeRoute(app, '/api/system/summer-time', 'Summer time set', (s, b) =>
+    sys.setSummerTime(s, { on: !!b.on, preset: b.preset, start: b.start, end: b.end, offsetMin: b.offsetMin, code: b.code }));
   // { on: true }
   writeRoute(app, '/api/system/sntp', 'SNTP turned on or off', (s, b) => sys.setSntp(s, !!b.on));
   // { address: '192.0.2.1' | 'pool.ntp.org' }
@@ -35,4 +45,15 @@ module.exports = function register(app) {
   writeRoute(app, '/api/system/user/password', 'Local user password changed', (s, b) => sys.setUserPassword(s, b.name, b.password));
   // { service: 'ssh' | 'telnet' | 'https' | 'http', on }
   writeRoute(app, '/api/system/service', 'Management service turned on or off', (s, b) => sys.setService(s, b.service, !!b.on));
+  // Management access list. { list, rule: { action, service, address ('192.0.2.0/24'), portIfIndex, priority? } }
+  writeRoute(app, '/api/system/mgmt-acl/rule/add', 'Management access rule added',
+    async (s, b) => mgmtAcl.addRule(s, b.list, b.rule, await appAddress(b)));
+  // { list, priority }
+  writeRoute(app, '/api/system/mgmt-acl/rule/delete', 'Management access rule removed',
+    async (s, b) => mgmtAcl.deleteRule(s, b.list, b.priority, await appAddress(b)));
+  // { list } ('' for none)
+  writeRoute(app, '/api/system/mgmt-acl/active', 'Management access list put in use or out of use',
+    async (s, b) => mgmtAcl.setActiveList(s, b.list, await appAddress(b)));
+  // { list }
+  writeRoute(app, '/api/system/mgmt-acl/list/delete', 'Management access list deleted', (s, b) => mgmtAcl.deleteList(s, b.list));
 };

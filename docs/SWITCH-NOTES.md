@@ -128,12 +128,16 @@ Proven on a C1300 (25 Nov 2026, firmware 4.1.9.92, `scripts/switch-test-maint.js
   tftp(3) with the app's address and a file name, source type other(1),
   destination local(1) on unit 1 with the file type, `createAndGo` in one PDU.
   The row is gone when the copy ends.
-- **A configuration copied into startup this way is not stored as sent.** A
-  143-line startup copied back into itself came back as 138 lines: two stray
-  `!` comment lines and a block of an `aaa ...` line, `!` and `exit` were
-  dropped. Doing it again gives the same result. So restoring a stored
-  version to startup is held back until it is known which lines the switch
-  drops and why.
+- **A configuration copied into startup this way loses its `!` separator
+  lines and an empty `aaa server radius dynamic-author` block, and nothing
+  else** (test of 2 Dec 2026, `scripts/probe-half-built.js --only=restore`,
+  Joe's OK). Startup copied back into itself, the same text with CRLF line
+  ends, and a running configuration copied into startup all lost exactly
+  those lines; copying the result in again lost nothing more. Every setting
+  line arrived as sent. The app's restore (v2.9.0) reads startup back after
+  the copy, ignores separators and names any other line that differs. The
+  test left .253's startup without that empty block (running still has it;
+  a save puts it back, since a save is a copy inside the switch).
 - **The images are listed in `rndImageInfoTable`, one row per unit,** with a
   name, version and build date and time column for each slot. The name is a
   full path such as `flash://system/images/<file>.bin`.
@@ -212,9 +216,45 @@ Read from a C1300 (25 Nov 2026, firmware 4.1.9.92):
   refused). There is also an excluded-words table (79.71, index the word).
   The app checks all three, and reads a WrongValue on the password column as
   "the switch turned this password down", not as a failed write.
-- **Summer time start and end are 14-byte strings** whose layout the parsed
-  MIB description does not give in full, so the app shows summer time but
-  does not set it yet.
+- **The management access list (`rlMngInfListInetTable`, 89.6.1) is written
+  as the switch writes it** (probe of 2 Dec 2026). Rows made from
+  configuration lines, decoded: index list name (length first) and
+  priority (the switch numbered them 1, 2, 3 ...); .3 IfIndex Unsigned32 0;
+  .4 address type 1 or 2; .5 the address bytes (all zero for any address);
+  .6 the IPv4 mask, 255.255.255.255 when there is none and for IPv6; .7
+  service 0 any, 1 telnet, 2 snmp, 3 http, 4 https, 5 ssh; .8 action 0
+  permit, 1 deny; .10 prefix length, 32 when there is none (also for
+  IPv4: `mask 255.255.255.0` reads 24); .11 the port's IfIndex, 0 for any.
+  Rebuilding all five kinds (IPv4 with a mask, a single IPv4 address, IPv6
+  with a prefix, a port, a port and an address) under another name with
+  every column and createAndGo in one PDU worked first time and read back
+  identically; destroy removes a rule and a list is gone with its last
+  rule. A permit-any row sent with mask 0.0.0.0 is refused (WrongValue on
+  .6): the switch's own form is 255.255.255.255 and prefix 32. IPv4 rules
+  are mirrored into the older `rlMngInfListTable` (89.4). The switch has a
+  list of its own, `console-only` (deny everything), which the app does
+  not offer to delete.
+- **Putting a management access list in use is two SETs** (probe and
+  switch test of 2 Dec 2026): the list's name in `rlMngInfListInetName`
+  (89.3.0), then `rlMngInfEnable` (89.2.0) 1. Taking it out of use is an
+  empty name, then enable 2; the switch may leave enable at 1, which with
+  no name does nothing. The app refuses any change to the list in use that
+  would stop its own address reaching the switch over SNMP (first match
+  wins, no match denies, a rule bound to a port does not count), and the
+  switch test schedules a safety reboot before putting a list in use.
+- **Summer time is `rlDaylightSavingTime{Mode,Start,End,Offset,Code}`
+  (92.1.8-.12), each written in its own SET, mode first** (probe and switch
+  test of 2 Dec 2026). The start and end are the text "WW DD MM hh:mm":
+  week 1-4 or 6 for the last, day 1-7 with Sunday 1, month 1-12. Mode 1 is
+  a recurring rule (the EU and US rules are recurring rules with their own
+  dates: last Sunday of March to last Sunday of October at 01:00, and
+  second Sunday of March to first Sunday of November at 02:00), 2 set
+  dates, 3 off. Sent in one PDU the switch refuses the lot. The own rule written as "02 01 04
+  01:30" to "06 07 09 23:15", offset 45, read back in the switch's own
+  configuration as `clock summer-time TST recurring 2 sun apr 01:30 last
+  sat sep 23:15 45`. A one-off date rule is not offered: the switch did
+  not take it from a configuration line either, so there is no row of its
+  own to encode from.
 - **The SSH server's switches are enable(1)/disable(2), not TruthValue;**
   Telnet, HTTP and HTTPS are TruthValue.
 
@@ -467,13 +507,34 @@ Proven on a C1300-24MGP-4X (4.1.9.92) running Rapid PVST+, with
   `rldot1dStpPortAutoEdgePort` (on by default) and
   `rldot1dStpPortBpduGuardEnable`. Each is sent as its own SET, so a refusal
   names its column.
-- **Per VLAN, not taken over SNMP.** `rlBrgPvstVlanTable` and
-  `rlBrgPvstPortTable` are empty until a VLAN is configured. For VLAN 1 and
-  port 4 the switch refused every form: the priority or cost column on the
-  row as it is (NotWritable), createAndGo with the columns (NotWritable on
-  the row status) and createAndWait then active (WrongValue on the row
-  status). The app does not offer per-VLAN priority or cost; the panel says
-  to set them on the switch's web page.
+- **Per VLAN: VLAN 1's rows mirror the switch's own settings and are
+  read-only; every other VLAN's rows are written as the switch takes
+  them** (probes of 1 and 2 Dec 2026, `scripts/probe-half-built.js
+  --only=pvst2,pvst3`). `rlBrgPvstVlanTable` (VLAN; .2 hello, .3 forward
+  delay, .4 max age, .5 priority, .6 row status) and `rlBrgPvstPortTable`
+  (VLAN, bridge port = ifIndex; .3 cost, .4 priority, .5 row status) are
+  empty until something is set. Set on the switch's web page, VLAN 1's
+  priority and gi1/0/4's cost in VLAN 1 went into the configuration as the
+  whole-switch `spanning-tree priority 36864` and the port's own
+  `spanning-tree cost 4`, and appeared as VLAN 1 rows that refuse every
+  write (NotWritable on the columns, WrongValue on notInService, WrongType
+  for Gauge, NotWritable on destroy). So VLAN 1 is set with
+  `dot1dStpPriority` and the port's own cost and priority. For VLAN 10:
+  the priority and createAndGo in one PDU makes the row (read as
+  `spanning-tree vlan 10 priority 36864`; the timers may be sent too, as
+  the switch fills them); the priority column alone changes it; destroy
+  removes it. A port: cost, priority and createAndGo in one PDU (read as
+  `spanning-tree vlan 10 cost 8` and `... port-priority 64` under the
+  interface); the cost alone changes in place; destroy removes it.
+  **Destroy leaves the port's priority running in that VLAN at the removed
+  value** (64 read on until a reload), while the cost goes back; so the app
+  sets the priority back to 128 before it destroys the row. Sending the
+  VLAN index column (.1) with createAndGo is refused (NotWritable).
+  Proven through the app's routes with `scripts/switch-test-stp.js
+  --vlan-only` (2 Dec 2026, all 13 checks): VLAN 10's priority made,
+  changed and cleared; gi1/0/4's cost and priority in VLAN 10 made, each
+  changed in place, and cleared, after which its priority running in
+  VLAN 10 read 128 again (it read 64, left by the probe, at the start).
 - **MSTP instances:** not tried (.253 runs PVST, so there was no switch-made
   `rldot1sMstpInstanceTable` row to encode from).
 

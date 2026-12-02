@@ -213,3 +213,20 @@ test('pushFile keeps an image\'s uploaded name, but never a configuration\'s', a
   assert.equal(names[0], 'image_Cat1200_1300_4.1.9.92_official.bin');
   assert.match(names[1], /^restore-[0-9a-z]+-[0-9a-f]{12}\.cfg$/);
 });
+
+test('configChanges ignores "!" separators and names the lines the switch did not keep', () => {
+
+  // As on .253 (2 Dec 2026): separators and an empty dynamic-author block dropped.
+  const sent = 'hostname sw\n!\nip name-server 192.0.2.1\naaa server radius dynamic-author\n!\nexit\naaa accounting commands 1 15 tacacs\n';
+  const got = 'hostname sw\r\nip name-server 192.0.2.1\r\naaa accounting commands 1 15 tacacs\r\n';
+  assert.deepEqual(maint.configChanges(sent, got), { dropped: ['aaa server radius dynamic-author', 'exit'], added: [] });
+  assert.deepEqual(maint.configChanges('a\n!\nb\n', 'a\nb'), { dropped: [], added: [] });
+  assert.deepEqual(maint.configChanges('a\nb\n', 'a\nc\n'), { dropped: ['b'], added: ['c'] });
+});
+
+test('restoreStartup refuses an empty version before anything is sent', async () => {
+
+  let built = 0;
+  await assert.rejects(maint.restoreStartup(() => { built++; return {}; }, { host: '192.0.2.1', text: ' \n' }), /empty/);
+  assert.equal(built, 0);
+});

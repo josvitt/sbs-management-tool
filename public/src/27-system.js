@@ -24,7 +24,7 @@
   function dstWords(d) {
     if (!d || !d.mode) return 'not reported';
     if (d.mode === 'none') return 'off';
-    const how = d.mode === 'recurring' ? 'every year' : 'on set dates';
+    const how = d.mode === 'recurring' ? (d.rule && d.rule.preset === 'eu' ? 'EU rule' : (d.rule && d.rule.preset === 'usa' ? 'US rule' : 'every year')) : 'on set dates';
     return 'on, ' + how + (d.offsetMin ? ', ' + d.offsetMin + ' min' : '') + (d.code ? ' (' + d.code + ')' : '');
   }
 
@@ -157,6 +157,64 @@
     } };
   }
 
+  // Summer time: off, the EU or US rule, or a rule of its own, every year.
+  const DST_WEEKS = [{ label: 'First', value: '1' }, { label: 'Second', value: '2' }, { label: 'Third', value: '3' },
+    { label: 'Fourth', value: '4' }, { label: 'Last', value: '6' }];
+  const DST_DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].map((d, i) => ({ label: d, value: String(i + 1) }));
+  const DST_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+    .map((m, i) => ({ label: m, value: String(i + 1) }));
+  function dstPointWords(p) {
+    return (DST_WEEKS.find((w) => w.value === String(p.week)) || { label: 'Week ' + p.week }).label + ' ' +
+      (DST_DAYS[p.day - 1] || { label: '?' }).label + ' of ' + (DST_MONTHS[p.month - 1] || { label: '?' }).label + ', ' + p.time;
+  }
+  function summerTimeTab(s) {
+    return { label: 'Summer time', fill: (pane) => {
+      const d = ((s._system.data || {}).time || {}).dst || {};
+      const rule = d.rule || null;
+      const ruleSec = formSection('Rule');
+      const mode = selectInput([{ label: 'Off', value: 'off' }, { label: 'EU: last Sunday of March to last Sunday of October', value: 'eu' },
+        { label: 'US: second Sunday of March to first Sunday of November', value: 'usa' }, { label: 'My own rule', value: 'custom' }],
+      d.mode === 'none' ? 'off' : (rule ? rule.preset : 'off'));
+      ruleSec.body.appendChild(field('Summer time', mode));
+      pane.appendChild(ruleSec.sec);
+      // One section each for the start and the end, as a grid of fields.
+      const point = (title, at, dflt) => {
+        const sec = formSection(title);
+        const p = at || dflt;
+        const w = selectInput(DST_WEEKS, String(p.week));
+        const dd = selectInput(DST_DAYS, String(p.day));
+        const mm = selectInput(DST_MONTHS, String(p.month));
+        const t = textInput(p.time, '02:00'); t.size = 5;
+        sec.body.appendChild(field('Week', w)); sec.body.appendChild(field('Day', dd));
+        sec.body.appendChild(field('Month', mm)); sec.body.appendChild(field('Time', t));
+        pane.appendChild(sec.sec);
+        return { sec: sec.sec, value: () => ({ week: Number(w.value), day: Number(dd.value), month: Number(mm.value), time: t.value.trim() }) };
+      };
+      const start = point('Starts', rule && rule.start, { week: 2, day: 1, month: 3, time: '02:00' });
+      const end = point('Ends', rule && rule.end, { week: 1, day: 1, month: 11, time: '02:00' });
+      const extra = formSection('While it is on');
+      const off = textInput(String(d.offsetMin || 60), '60'); off.size = 4;
+      const code = textInput(d.code || '', 'MDT'); code.size = 5;
+      extra.body.appendChild(field('Clock moves forward (minutes)', off));
+      extra.body.appendChild(field('Short name', code));
+      pane.appendChild(extra.sec);
+      const sync = () => {
+        start.sec.hidden = end.sec.hidden = mode.value !== 'custom';
+        extra.sec.hidden = mode.value === 'off';
+      };
+      mode.addEventListener('change', sync); sync();
+      const { actions, apply } = applyActions('Set summer time');
+      apply.addEventListener('click', (e) => {
+        const on = mode.value !== 'off';
+        const body = !on ? { on: false } : Object.assign({ on: true, offsetMin: Number(off.value), code: code.value.trim() },
+          mode.value === 'custom' ? { start: start.value(), end: end.value() } : { preset: mode.value });
+        panelWrite('system', e.currentTarget, s, '/api/system/summer-time', body, 'Set summer time', closePopoutOf(pane));
+      });
+      pane.appendChild(actions);
+      pane.appendChild(el('div', 'card-sub', 'Times are the switch’s local time. A rule that changes on set dates instead of every year is not offered here yet.'));
+    } };
+  }
+
   function paintSystemPanel(s, body, p) {
     if (!s._ktReconcile) clear(body);
     if (!s.target) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Connect with SNMP to see the system settings.')); return; }
@@ -211,7 +269,10 @@
         { cellNode: p._sysClock, sig: 'clock' }),
       settingRow('zone', 'Time zone', 'Now ' + utcOffsetWords(t) + '. The offset from UTC and a short name, such as -07:00 and MST.',
         { cellNode: p._sysZone, sig: 'zone' }),
-      settingRow('dst', 'Summer time', 'Set on the switch’s web page.', { v: sentenceCase(dstWords(t.dst)) }),
+      settingRow('dst', 'Summer time', sentenceCase(dstWords(t.dst)) + '.' +
+        (t.dst && t.dst.rule && t.dst.rule.preset === 'custom' ? ' From ' + dstPointWords(t.dst.rule.start) + ' to ' + dstPointWords(t.dst.rule.end) + '.' : ''),
+        { cellNode: actGroup([actBtn('Change', () => openTabbedPopout(s, 'Summer time', [summerTimeTab(s)], []), null, 'Change summer time')]),
+          sig: 'dst:' + JSON.stringify(t.dst || {}) }),
       settingRow('sntp', 'SNTP', 'Keeps the clock right from the time servers below.' +
         (!sntp.sinceSyncSec ? '' : ' Last synchronized ' + agoWords(sntp.sinceSyncSec) + '.') + (sntp.auth ? ' Authentication is on.' : ''),
         sntp.unicast == null ? { v: 'Not reported' } : toggleCell(!!sntp.unicast, (btn) => panelWrite('system', btn, s, '/api/system/sntp', { on: !sntp.unicast },
@@ -271,7 +332,93 @@
       settingRow('telnet', 'Telnet', 'The command line, unencrypted: passwords cross the network as plain text.', svcCell('telnet', 'Telnet')),
       settingRow('https', 'HTTPS', 'The switch’s web page, encrypted.' + portNote(a.https, a.httpsPort), svcCell('https', 'HTTPS')),
       settingRow('http', 'HTTP', 'The web page, unencrypted: passwords cross the network as plain text.' + portNote(a.http, a.httpPort), svcCell('http', 'HTTP')),
-      settingRow('acl', 'Management access list', 'Limits which addresses may manage the switch. Set on its web page.',
-        acl.enabled == null ? { v: 'Not reported' } : { pill: acl.enabled ? 'good' : 'idle', v: acl.enabled ? 'On' + (acl.active ? ': ' + acl.active : '') : 'Off' })
+      settingRow('acl', 'Management access list', 'Limits which addresses may manage the switch. The rules are below; ' +
+        'a list that would shut this app out cannot be put in use.', mgmtListCell(s, acl))
     ]);
+
+    // ---- Management access list rules ----
+    sub('Management access rules', 'Checked in order, top first; the first rule that matches decides, and anything no rule permits is refused. ' +
+      'The app will not make a change that would stop it reaching the switch.');
+    const rules = acl.rules || [];
+    const lists = Array.from(new Set(rules.map((r) => r.list)));
+    if (rules.length) {
+      mountInto(body, s, p, 'system:mgmtacl', ['List', 'Order', 'Action', 'Service', 'From', 'Port', ''], rules.map((r) => {
+        const inUse = !!acl.enabled && acl.active === r.list;
+        return {
+          key: 'mng:' + r.list + ':' + r.priority,
+          cells: [{ v: r.list + (inUse ? ' (in use)' : ''), mono: true }, { v: String(r.priority), mono: true },
+            { pill: r.action === 'deny' ? 'crit' : 'good', v: sentenceCase(r.action) },
+            { v: r.service === 'any' ? 'Any' : r.service.toUpperCase() },
+            { v: mgmtFrom(r), mono: !!r.address },
+            { v: r.portIfIndex ? portNameOf(s, r.portIfIndex) : 'Any', mono: !!r.portIfIndex },
+            r.list === 'console-only' ? { v: 'The switch’s own list' }
+              : { cellNode: actGroup([actBtnConfirm('Remove', (e) => panelWrite('system', e.currentTarget, s,
+                '/api/system/mgmt-acl/rule/delete', { list: r.list, priority: r.priority }, 'Remove management access rule'), 'danger', 'Remove this rule')]), sig: 'del' }]
+        };
+      }));
+      if (!s._ktReconcile) {
+        // console-only is the switch's own list (deny everything except the console).
+        const spare = lists.filter((n) => n !== 'console-only' && !(acl.enabled && acl.active === n));
+        if (spare.length) {
+          const row = el('div', 'maint-row');
+          const pick = selectInput(spare.map((n) => ({ label: n, value: n })), spare[0]);
+          row.appendChild(field('List', pick));
+          row.appendChild(actBtnConfirm('Delete list', (e) => panelWrite('system', e.currentTarget, s, '/api/system/mgmt-acl/list/delete',
+            { list: pick.value }, 'Delete management access list'), 'danger', 'Delete every rule of this list'));
+          body.appendChild(row);
+        }
+      }
+    } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No management access list is set up.'));
+    if (!s._ktReconcile) body.appendChild(addMgmtRuleRow(s, lists));
+  }
+
+  // The list in use, with a picker to change it. "In use" is the switch's
+  // enable flag and an active name together: clearing the name takes a list
+  // out of use even while the flag reads on.
+  function mgmtListCell(s, acl) {
+    if (acl.enabled == null) return { v: 'Not reported' };
+    const current = acl.enabled && acl.active ? acl.active : '';
+    const names = Array.from(new Set((acl.rules || []).map((r) => r.list))).filter((n) => n !== 'console-only');
+    if (current && !names.includes(current)) names.unshift(current);
+    if (!names.length) return { v: 'Off', pill: 'idle' };
+    const opts = [{ label: 'None (off)', value: '' }].concat(names.map((n) => ({ label: n, value: n })));
+    return { cellNode: selectSet(opts, current, (v, btn) => panelWrite('system', btn, s, '/api/system/mgmt-acl/active', { list: v },
+      v ? 'Put ' + v + ' in use' : 'Turn the management access list off'), 'Management access list in use'), sig: 'acl:' + current + ':' + names.join(',') };
+  }
+
+  // Where a management access rule applies from, in words.
+  function mgmtFrom(r) {
+    if (!r.address) return 'Any address';
+    const max = r.family === 'ipv6' ? 128 : 32;
+    return r.address + (r.prefix != null && r.prefix !== max ? '/' + r.prefix : '');
+  }
+
+  // The physical ports, for a rule tied to one port.
+  function mgmtPortOptions(s) {
+    const ports = ((s.health && s.health.interfaces) || []).map((x) => Number(x.index)).filter((i) => i > 0 && i < 1000).sort((x, y) => x - y);
+    return [{ label: 'Any port', value: '0' }].concat(ports.map((i) => ({ label: portNameOf(s, i), value: String(i) })));
+  }
+
+  // Add a management access rule: list, action, service, address, port.
+  function addMgmtRuleRow(s, lists) {
+    const row = el('div', 'maint-row');
+    const list = textInput(lists[0] || '', 'list name'); list.size = 12; list.autocomplete = 'off';
+    const action = selectInput([{ label: 'Permit', value: 'permit' }, { label: 'Deny', value: 'deny' }], 'permit');
+    const service = selectInput(['any', 'ssh', 'https', 'snmp', 'http', 'telnet'].map((v) => ({ label: v === 'any' ? 'Any' : v.toUpperCase(), value: v })), 'any');
+    const addr = textInput('', '192.0.2.0/24 or blank for any'); addr.size = 22; addr.autocomplete = 'off';
+    const port = selectInput(mgmtPortOptions(s), '0');
+    const add = el('button', 'btn', 'Add rule'); add.type = 'button';
+    add.addEventListener('click', (e) => {
+      if (!list.value.trim()) { toast('Enter a list name.', 'error'); return; }
+      panelWrite('system', e.currentTarget, s, '/api/system/mgmt-acl/rule/add',
+        { list: list.value.trim(), rule: { action: action.value, service: service.value, address: addr.value.trim(), portIfIndex: Number(port.value) } },
+        'Add management access rule', () => { addr.value = ''; });
+    });
+    row.appendChild(field('List', list));
+    row.appendChild(field('Action', action));
+    row.appendChild(field('Service', service));
+    row.appendChild(field('From address', addr));
+    row.appendChild(field('Port', port));
+    row.appendChild(add);
+    return row;
   }

@@ -1,12 +1,13 @@
 'use strict';
 
 /**
- * Reboot and firmware (switch-maint.js).
+ * Reboot, firmware and config restore (switch-maint.js).
  *
- * Restoring a stored configuration to startup is held back: on a C1300
- * (4.1.9.92) a configuration copied into startup over TFTP loses an `aaa`
- * line, so a restore would quietly drop settings. See SWITCH-NOTES.md and
- * the commit "Reboot, firmware and config restore over SNMP" for the code.
+ * Restore writes a stored running-config version (config-history.js) to
+ * startup and reads startup back: the reply lists every line that did not
+ * arrive as sent, beyond the "!" separators the switch always drops
+ * (SWITCH-NOTES.md). Only a stored version can be restored, never text
+ * from the request.
  *
  * Every route that changes the switch passes writeHold(), so the collector
  * is not reading the switch while it copies a file or goes down.
@@ -17,6 +18,7 @@ const express = require('express');
 const { writeHold } = require('../write-hold');
 const log = require('../logger');
 const maint = require('../switch-maint');
+const configHistory = require('../config-history');
 const { buildSnmpSession, copyFinishedWaiter, redactTarget } = require('../snmp-core');
 const { needTarget, withSession, readRoute } = require('./lib/settings-route');
 
@@ -62,6 +64,24 @@ module.exports = function register(app) {
       res.json(Object.assign({ ok: true }, r));
     } catch (e) {
       log.error('maint', 'Cancelling the reboot failed', { target: redactTarget(target), message: e.message });
+      res.status(502).json({ error: e.message });
+    }
+  });
+
+  // Restore a stored version to startup. Body: { target, id }
+  app.post('/api/config/restore', writeHold(), async (req, res) => {
+    const target = needTarget(req, res); if (!target) return;
+    const v = configHistory.get(target.host, String(req.body.id || ''));
+    if (!v) return res.status(404).json({ error: 'That stored version is not there any more.' });
+    try {
+      const r = await maint.restoreStartup(() => buildSnmpSession(target), {
+        host: target.host, text: v.text, tftpPort: tftpPort(), waitForFinish: copyFinishedWaiter(target.host)
+      });
+      log.warn('maint', 'Stored configuration restored to startup', { host: target.host, id: v.id,
+        shape: r.shape, dropped: r.dropped.length, added: r.added.length });
+      res.json(Object.assign({ ok: true, id: v.id, at: v.at }, r));
+    } catch (e) {
+      log.error('maint', 'Config restore failed', { target: redactTarget(target), id: v.id, message: e.message });
       res.status(502).json({ error: e.message });
     }
   });

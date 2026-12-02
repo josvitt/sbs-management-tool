@@ -1361,7 +1361,7 @@
     // on Users and access (27-system.js, one reader).
     { key: 'system', title: 'Clock and time servers', page: 'system', needs: () => true,
       pages: { system: { title: 'Clock and time servers', sections: ['Clock', 'Time servers'] },
-        users: { title: 'Users and access', sections: ['Management access', 'Local users'] } } },
+        users: { title: 'Users and access', sections: ['Management access', 'Management access rules', 'Local users'] } } },
     { key: 'snmpcfg', title: 'SNMP', page: 'snmp', needs: () => true },
 
     // ---- Configure: Ports ----
@@ -8223,10 +8223,12 @@
         // The newest compared with itself says nothing unless running is held.
         (i > 0 || canCompareNewest)
           ? actBtn('Compare', () => showConfigVersion(s, v, 'compare'), null, 'What changed since this version')
-          : null
+          : null,
+        s.target ? restoreButton(s, v) : null
       ])
     ]);
     host.appendChild(plainTable(s, ['Stored', 'Fingerprint', ''], rows));
+    if (h.restored) host.appendChild(restoredNote(s, h.restored));
 
     const shown = h.shown;
     if (!shown) return;
@@ -8245,6 +8247,54 @@
         '. "+" was added since; "\u2212" was there then and is gone now.'
       : 'The version of ' + when + ' is identical to ' + shown.against.label + '.'));
     if (changed) host.appendChild(diffPre(shown.diff));
+  }
+
+  // Restore one stored version to startup. The switch reads it over TFTP;
+  // running is not touched, so it takes effect at the next reboot.
+  function restoreButton(s, v) {
+    const btn = el('button', 'btn btn-sm', 'Restore to startup'); btn.type = 'button';
+    btn.title = 'Make this version the configuration the switch starts with';
+    withConfirm(btn, (e) => runButtonAction(e.currentTarget, {
+      failLabel: 'Restore to startup',
+      spinLabel: 'Restoring…',
+      run: async () => {
+        s.writeBusy = true;
+        try { return await sidePost('/api/config/restore', { target: s.target, id: v.id }); }
+        finally { s.writeBusy = false; }
+      },
+      ok: (r) => r && r.ok,
+      error: (r) => (r && r.error) || 'unknown error',
+      onApplied: (r) => {
+        appLog('warn', 'Stored configuration restored to startup', { host: s.host, id: v.id, dropped: r.dropped.length, added: r.added.length });
+        markConfigDirty(s);
+        s.cfgHist.restored = Object.assign({ when: dateTimeOf(v.at) }, r);
+        repaintConfig(s);
+      }
+    }), { danger: true, confirmText: 'Tap again to overwrite startup',
+      explain: 'Replaces the startup configuration with the version of ' + dateTimeOf(v.at) + '. The running configuration stays as it is until the switch restarts.' });
+    return btn;
+  }
+
+  // What a restore left: the version is in startup, and any line the switch
+  // did not take as sent (beyond its "!" separators) is named.
+  function restoredNote(s, r) {
+    const box = el('div', 'card-sub');
+    const odd = r.dropped.length + r.added.length;
+    box.appendChild(el('div', '', 'Startup now holds the version of ' + r.when + '. It takes effect when the switch restarts.' +
+      (odd ? '' : ' Startup was read back and holds every line of it.')));
+    if (odd) {
+      box.appendChild(el('div', '', 'Read back, startup differs from the version in ' + nOf(odd, 'line') + '. The switch leaves out an empty ' +
+        '"aaa server radius dynamic-author" block from any file copied in; check anything else before restarting.'));
+      const pre = document.createElement('pre');
+      pre.textContent = r.dropped.map((l) => '\u2212 ' + l).concat(r.added.map((l) => '+ ' + l)).join('\n');
+      box.appendChild(pre);
+    }
+    const actions = el('div', 'maint-row');
+    const now = el('button', 'btn', 'Restart the switch now'); now.type = 'button';
+    withConfirm(now, (e) => rebootAction(e.currentTarget, s, 0), { danger: true, confirmText: () => 'Tap again to restart ' + switchLabel(s) });
+    actions.appendChild(now);
+    box.appendChild(actions);
+    return box;
   }
 
   function storeDoc(s, key, text, via) {
@@ -14611,7 +14661,7 @@
   function dstWords(d) {
     if (!d || !d.mode) return 'not reported';
     if (d.mode === 'none') return 'off';
-    const how = d.mode === 'recurring' ? 'every year' : 'on set dates';
+    const how = d.mode === 'recurring' ? (d.rule && d.rule.preset === 'eu' ? 'EU rule' : (d.rule && d.rule.preset === 'usa' ? 'US rule' : 'every year')) : 'on set dates';
     return 'on, ' + how + (d.offsetMin ? ', ' + d.offsetMin + ' min' : '') + (d.code ? ' (' + d.code + ')' : '');
   }
 
@@ -14744,6 +14794,64 @@
     } };
   }
 
+  // Summer time: off, the EU or US rule, or a rule of its own, every year.
+  const DST_WEEKS = [{ label: 'First', value: '1' }, { label: 'Second', value: '2' }, { label: 'Third', value: '3' },
+    { label: 'Fourth', value: '4' }, { label: 'Last', value: '6' }];
+  const DST_DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].map((d, i) => ({ label: d, value: String(i + 1) }));
+  const DST_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+    .map((m, i) => ({ label: m, value: String(i + 1) }));
+  function dstPointWords(p) {
+    return (DST_WEEKS.find((w) => w.value === String(p.week)) || { label: 'Week ' + p.week }).label + ' ' +
+      (DST_DAYS[p.day - 1] || { label: '?' }).label + ' of ' + (DST_MONTHS[p.month - 1] || { label: '?' }).label + ', ' + p.time;
+  }
+  function summerTimeTab(s) {
+    return { label: 'Summer time', fill: (pane) => {
+      const d = ((s._system.data || {}).time || {}).dst || {};
+      const rule = d.rule || null;
+      const ruleSec = formSection('Rule');
+      const mode = selectInput([{ label: 'Off', value: 'off' }, { label: 'EU: last Sunday of March to last Sunday of October', value: 'eu' },
+        { label: 'US: second Sunday of March to first Sunday of November', value: 'usa' }, { label: 'My own rule', value: 'custom' }],
+      d.mode === 'none' ? 'off' : (rule ? rule.preset : 'off'));
+      ruleSec.body.appendChild(field('Summer time', mode));
+      pane.appendChild(ruleSec.sec);
+      // One section each for the start and the end, as a grid of fields.
+      const point = (title, at, dflt) => {
+        const sec = formSection(title);
+        const p = at || dflt;
+        const w = selectInput(DST_WEEKS, String(p.week));
+        const dd = selectInput(DST_DAYS, String(p.day));
+        const mm = selectInput(DST_MONTHS, String(p.month));
+        const t = textInput(p.time, '02:00'); t.size = 5;
+        sec.body.appendChild(field('Week', w)); sec.body.appendChild(field('Day', dd));
+        sec.body.appendChild(field('Month', mm)); sec.body.appendChild(field('Time', t));
+        pane.appendChild(sec.sec);
+        return { sec: sec.sec, value: () => ({ week: Number(w.value), day: Number(dd.value), month: Number(mm.value), time: t.value.trim() }) };
+      };
+      const start = point('Starts', rule && rule.start, { week: 2, day: 1, month: 3, time: '02:00' });
+      const end = point('Ends', rule && rule.end, { week: 1, day: 1, month: 11, time: '02:00' });
+      const extra = formSection('While it is on');
+      const off = textInput(String(d.offsetMin || 60), '60'); off.size = 4;
+      const code = textInput(d.code || '', 'MDT'); code.size = 5;
+      extra.body.appendChild(field('Clock moves forward (minutes)', off));
+      extra.body.appendChild(field('Short name', code));
+      pane.appendChild(extra.sec);
+      const sync = () => {
+        start.sec.hidden = end.sec.hidden = mode.value !== 'custom';
+        extra.sec.hidden = mode.value === 'off';
+      };
+      mode.addEventListener('change', sync); sync();
+      const { actions, apply } = applyActions('Set summer time');
+      apply.addEventListener('click', (e) => {
+        const on = mode.value !== 'off';
+        const body = !on ? { on: false } : Object.assign({ on: true, offsetMin: Number(off.value), code: code.value.trim() },
+          mode.value === 'custom' ? { start: start.value(), end: end.value() } : { preset: mode.value });
+        panelWrite('system', e.currentTarget, s, '/api/system/summer-time', body, 'Set summer time', closePopoutOf(pane));
+      });
+      pane.appendChild(actions);
+      pane.appendChild(el('div', 'card-sub', 'Times are the switch’s local time. A rule that changes on set dates instead of every year is not offered here yet.'));
+    } };
+  }
+
   function paintSystemPanel(s, body, p) {
     if (!s._ktReconcile) clear(body);
     if (!s.target) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Connect with SNMP to see the system settings.')); return; }
@@ -14798,7 +14906,10 @@
         { cellNode: p._sysClock, sig: 'clock' }),
       settingRow('zone', 'Time zone', 'Now ' + utcOffsetWords(t) + '. The offset from UTC and a short name, such as -07:00 and MST.',
         { cellNode: p._sysZone, sig: 'zone' }),
-      settingRow('dst', 'Summer time', 'Set on the switch’s web page.', { v: sentenceCase(dstWords(t.dst)) }),
+      settingRow('dst', 'Summer time', sentenceCase(dstWords(t.dst)) + '.' +
+        (t.dst && t.dst.rule && t.dst.rule.preset === 'custom' ? ' From ' + dstPointWords(t.dst.rule.start) + ' to ' + dstPointWords(t.dst.rule.end) + '.' : ''),
+        { cellNode: actGroup([actBtn('Change', () => openTabbedPopout(s, 'Summer time', [summerTimeTab(s)], []), null, 'Change summer time')]),
+          sig: 'dst:' + JSON.stringify(t.dst || {}) }),
       settingRow('sntp', 'SNTP', 'Keeps the clock right from the time servers below.' +
         (!sntp.sinceSyncSec ? '' : ' Last synchronized ' + agoWords(sntp.sinceSyncSec) + '.') + (sntp.auth ? ' Authentication is on.' : ''),
         sntp.unicast == null ? { v: 'Not reported' } : toggleCell(!!sntp.unicast, (btn) => panelWrite('system', btn, s, '/api/system/sntp', { on: !sntp.unicast },
@@ -14858,9 +14969,95 @@
       settingRow('telnet', 'Telnet', 'The command line, unencrypted: passwords cross the network as plain text.', svcCell('telnet', 'Telnet')),
       settingRow('https', 'HTTPS', 'The switch’s web page, encrypted.' + portNote(a.https, a.httpsPort), svcCell('https', 'HTTPS')),
       settingRow('http', 'HTTP', 'The web page, unencrypted: passwords cross the network as plain text.' + portNote(a.http, a.httpPort), svcCell('http', 'HTTP')),
-      settingRow('acl', 'Management access list', 'Limits which addresses may manage the switch. Set on its web page.',
-        acl.enabled == null ? { v: 'Not reported' } : { pill: acl.enabled ? 'good' : 'idle', v: acl.enabled ? 'On' + (acl.active ? ': ' + acl.active : '') : 'Off' })
+      settingRow('acl', 'Management access list', 'Limits which addresses may manage the switch. The rules are below; ' +
+        'a list that would shut this app out cannot be put in use.', mgmtListCell(s, acl))
     ]);
+
+    // ---- Management access list rules ----
+    sub('Management access rules', 'Checked in order, top first; the first rule that matches decides, and anything no rule permits is refused. ' +
+      'The app will not make a change that would stop it reaching the switch.');
+    const rules = acl.rules || [];
+    const lists = Array.from(new Set(rules.map((r) => r.list)));
+    if (rules.length) {
+      mountInto(body, s, p, 'system:mgmtacl', ['List', 'Order', 'Action', 'Service', 'From', 'Port', ''], rules.map((r) => {
+        const inUse = !!acl.enabled && acl.active === r.list;
+        return {
+          key: 'mng:' + r.list + ':' + r.priority,
+          cells: [{ v: r.list + (inUse ? ' (in use)' : ''), mono: true }, { v: String(r.priority), mono: true },
+            { pill: r.action === 'deny' ? 'crit' : 'good', v: sentenceCase(r.action) },
+            { v: r.service === 'any' ? 'Any' : r.service.toUpperCase() },
+            { v: mgmtFrom(r), mono: !!r.address },
+            { v: r.portIfIndex ? portNameOf(s, r.portIfIndex) : 'Any', mono: !!r.portIfIndex },
+            r.list === 'console-only' ? { v: 'The switch’s own list' }
+              : { cellNode: actGroup([actBtnConfirm('Remove', (e) => panelWrite('system', e.currentTarget, s,
+                '/api/system/mgmt-acl/rule/delete', { list: r.list, priority: r.priority }, 'Remove management access rule'), 'danger', 'Remove this rule')]), sig: 'del' }]
+        };
+      }));
+      if (!s._ktReconcile) {
+        // console-only is the switch's own list (deny everything except the console).
+        const spare = lists.filter((n) => n !== 'console-only' && !(acl.enabled && acl.active === n));
+        if (spare.length) {
+          const row = el('div', 'maint-row');
+          const pick = selectInput(spare.map((n) => ({ label: n, value: n })), spare[0]);
+          row.appendChild(field('List', pick));
+          row.appendChild(actBtnConfirm('Delete list', (e) => panelWrite('system', e.currentTarget, s, '/api/system/mgmt-acl/list/delete',
+            { list: pick.value }, 'Delete management access list'), 'danger', 'Delete every rule of this list'));
+          body.appendChild(row);
+        }
+      }
+    } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No management access list is set up.'));
+    if (!s._ktReconcile) body.appendChild(addMgmtRuleRow(s, lists));
+  }
+
+  // The list in use, with a picker to change it. "In use" is the switch's
+  // enable flag and an active name together: clearing the name takes a list
+  // out of use even while the flag reads on.
+  function mgmtListCell(s, acl) {
+    if (acl.enabled == null) return { v: 'Not reported' };
+    const current = acl.enabled && acl.active ? acl.active : '';
+    const names = Array.from(new Set((acl.rules || []).map((r) => r.list))).filter((n) => n !== 'console-only');
+    if (current && !names.includes(current)) names.unshift(current);
+    if (!names.length) return { v: 'Off', pill: 'idle' };
+    const opts = [{ label: 'None (off)', value: '' }].concat(names.map((n) => ({ label: n, value: n })));
+    return { cellNode: selectSet(opts, current, (v, btn) => panelWrite('system', btn, s, '/api/system/mgmt-acl/active', { list: v },
+      v ? 'Put ' + v + ' in use' : 'Turn the management access list off'), 'Management access list in use'), sig: 'acl:' + current + ':' + names.join(',') };
+  }
+
+  // Where a management access rule applies from, in words.
+  function mgmtFrom(r) {
+    if (!r.address) return 'Any address';
+    const max = r.family === 'ipv6' ? 128 : 32;
+    return r.address + (r.prefix != null && r.prefix !== max ? '/' + r.prefix : '');
+  }
+
+  // The physical ports, for a rule tied to one port.
+  function mgmtPortOptions(s) {
+    const ports = ((s.health && s.health.interfaces) || []).map((x) => Number(x.index)).filter((i) => i > 0 && i < 1000).sort((x, y) => x - y);
+    return [{ label: 'Any port', value: '0' }].concat(ports.map((i) => ({ label: portNameOf(s, i), value: String(i) })));
+  }
+
+  // Add a management access rule: list, action, service, address, port.
+  function addMgmtRuleRow(s, lists) {
+    const row = el('div', 'maint-row');
+    const list = textInput(lists[0] || '', 'list name'); list.size = 12; list.autocomplete = 'off';
+    const action = selectInput([{ label: 'Permit', value: 'permit' }, { label: 'Deny', value: 'deny' }], 'permit');
+    const service = selectInput(['any', 'ssh', 'https', 'snmp', 'http', 'telnet'].map((v) => ({ label: v === 'any' ? 'Any' : v.toUpperCase(), value: v })), 'any');
+    const addr = textInput('', '192.0.2.0/24 or blank for any'); addr.size = 22; addr.autocomplete = 'off';
+    const port = selectInput(mgmtPortOptions(s), '0');
+    const add = el('button', 'btn', 'Add rule'); add.type = 'button';
+    add.addEventListener('click', (e) => {
+      if (!list.value.trim()) { toast('Enter a list name.', 'error'); return; }
+      panelWrite('system', e.currentTarget, s, '/api/system/mgmt-acl/rule/add',
+        { list: list.value.trim(), rule: { action: action.value, service: service.value, address: addr.value.trim(), portIfIndex: Number(port.value) } },
+        'Add management access rule', () => { addr.value = ''; });
+    });
+    row.appendChild(field('List', list));
+    row.appendChild(field('Action', action));
+    row.appendChild(field('Service', service));
+    row.appendChild(field('From address', addr));
+    row.appendChild(field('Port', port));
+    row.appendChild(add);
+    return row;
   }
 
   // =================================================================
@@ -15250,8 +15447,9 @@
   // =================================================================
   // 29-stp-settings.js: The Spanning tree settings panel and the port
   // popout's Spanning tree tab: on or off, the mode, the bridge priority
-  // (switch, VLAN or MSTP instance) and per port the cost, priority,
-  // PortFast and BPDU guard. The Spanning tree panel (11-panel-bodies.js)
+  // (switch, and per VLAN under PVST) and per port the cost, priority,
+  // PortFast and BPDU guard, and under PVST a port's own cost and priority
+  // in one VLAN. The Spanning tree panel (11-panel-bodies.js)
   // shows the running tree; this one changes it.
   // =================================================================
 
@@ -15316,9 +15514,52 @@
     sec.body.appendChild(actions);
     pane.appendChild(sec.sec);
 
-    if (stpPerVlan(d.mode) || d.mode === 'mstp') pane.appendChild(el('div', 'card-sub', 'These settings apply in every ' +
-      (d.mode === 'mstp' ? 'instance' : 'VLAN') + '. A cost or priority for one ' + (d.mode === 'mstp' ? 'instance' : 'VLAN') +
-      ' is set on the switch\'s own web page: the switch does not take it over SNMP.'));
+    if (d.mode === 'mstp') pane.appendChild(el('div', 'card-sub', 'These settings apply in every instance. ' +
+      'A cost or priority for one instance is set on the switch\'s own web page for now.'));
+    if (stpPerVlan(d.mode)) pane.appendChild(stpPortVlans(s, d, r, done));
+  }
+
+  // Under PVST a port can have its own cost and priority in one VLAN
+  // (switch-stp.js, setVlanPort). VLAN 1 uses the port's settings above.
+  function stpPortVlans(s, d, r, done) {
+    const sec = formSection('In one VLAN');
+    sec.body.appendChild(el('div', 'card-sub', 'The settings above apply in every VLAN, and always in VLAN 1. ' +
+      'Here the port can have its own cost and priority in another VLAN.'));
+    const own = [];
+    // VLAN 1's rows mirror the port's own settings above, so they are left out.
+    for (const v of d.vlans || []) if (Number(v.vlan) !== 1) for (const x of v.ports || []) if (x.port === r.port) own.push({ vlan: v.vlan, cost: x.cost, priority: x.priority });
+    if (own.length) {
+      sec.body.appendChild(plainTable(s, ['VLAN', 'Cost', 'Priority', ''], own.map((x) => [
+        { v: 'VLAN ' + x.vlan, mono: true }, { v: x.cost == null ? '\u2014' : String(x.cost), mono: true }, { v: x.priority == null ? '\u2014' : String(x.priority), mono: true },
+        { cellNode: actGroup([actBtnConfirm('Remove', (e) => panelWrite('stpsettings', e.currentTarget, s, '/api/stp/vlan-port',
+          { vlan: x.vlan, port: r.port, clear: true }, 'Remove', done), 'danger', 'Use the port\'s settings above in this VLAN')]) }
+      ])));
+    }
+    const vlans = ((s.health && s.health.vlans) || []).map((v) => Number(v.index)).filter((n) => Number.isInteger(n) && n > 1).sort((a, b) => a - b);
+    if (!vlans.length) { sec.body.appendChild(el('div', 'card-sub', 'There is no VLAN other than VLAN 1.')); return sec.sec; }
+    const vSel = selectInput(vlans.map((n) => ({ label: 'VLAN ' + n, value: String(n) })), String(vlans[0]));
+    const pri = selectInput(portPriorityOptions(), String(r.priority == null ? 128 : r.priority));
+    const cost = textInput(r.cost == null ? '' : String(r.cost), 'e.g. 20000'); cost.size = 10;
+    const fill = () => {
+      const x = own.find((o) => o.vlan === Number(vSel.value));
+      if (x) { cost.value = String(x.cost == null ? '' : x.cost); pri.value = String(x.priority == null ? 128 : x.priority); }
+    };
+    vSel.setAttribute('aria-label', 'VLAN');
+    cost.setAttribute('aria-label', 'Cost in this VLAN');
+    pri.setAttribute('aria-label', 'Port priority in this VLAN');
+    vSel.addEventListener('change', fill);
+    fill();
+    sec.body.appendChild(field('VLAN', vSel));
+    sec.body.appendChild(field('Cost', cost));
+    sec.body.appendChild(field('Port priority', pri));
+    const { actions, apply } = applyActions('Set for this VLAN');
+    apply.addEventListener('click', (e) => {
+      const c = Number(cost.value);
+      if (!Number.isInteger(c) || c < 1) { toast('The cost is a whole number, 1 or more.', 'error'); return; }
+      panelWrite('stpsettings', e.currentTarget, s, '/api/stp/vlan-port', { vlan: Number(vSel.value), port: r.port, cost: c, priority: Number(pri.value) }, 'Set for this VLAN', done);
+    });
+    sec.body.appendChild(actions);
+    return sec.sec;
   }
 
   function stpPortTab(s, ifx) {
@@ -15361,20 +15602,37 @@
           (d.enabled ? 'Turn off' : 'Turn on') + ' spanning tree'), { danger: true, label: 'Spanning tree' })),
       settingRow('mode', 'Mode', 'Changing it makes every switch rebuild its tree, which stops traffic for a few seconds.',
         { cellNode: modeCtl, sig: 'm:' + d.mode }),
-      settingRow('pri', per === 'none' ? 'Bridge priority' : 'Bridge priority (every ' + (per === 'vlan' ? 'VLAN' : 'instance') + ')',
-        'The switch with the lowest priority becomes the root bridge. 32768 is the default.',
+      settingRow('pri', per === 'none' ? 'Bridge priority' : (per === 'vlan' ? 'Bridge priority (the switch)' : 'Bridge priority (every instance)'),
+        'The switch with the lowest priority becomes the root bridge. 32768 is the default.' + (per === 'vlan' ? ' VLAN 1, and every VLAN without its own priority below, uses it.' : ''),
         { cellNode: selectSet(bridgePriorityOptions(), String(d.priority == null ? '' : d.priority),
           (v, btn) => panelWrite('stpsettings', btn, s, '/api/stp/priority', { priority: Number(v) }, 'Set the priority'), 'Bridge priority'), sig: 'p:' + d.priority })
     ]);
 
     // ---- per VLAN or per instance ----
-    // Not written: a C1300 answers NotWritable to every form of the PVST
-    // tables (switch-stp.js, setBridgePriority). Their running values are on
-    // the Spanning tree panel.
-    if (per !== 'none' && !s._ktReconcile) {
-      body.appendChild(el('div', 'card-sub set-foot', 'Under ' + (STP_MODE_WORDS[d.mode] || d.mode) + ' each ' + (per === 'vlan' ? 'VLAN' : 'instance') +
-        ' can have its own bridge priority. The switch does not take that over SNMP, so set it on the switch\'s own web page; ' +
-        'the Spanning tree panel shows what each one is running with.'));
+    // Per VLAN (PVST): a VLAN's own priority is a row of its own, made and
+    // removed over SNMP (switch-stp.js, setVlanPriority). VLAN 1 has none:
+    // its priority is the switch's, above. Per MSTP instance it is not
+    // written: there was no switch-made row to encode from.
+    if (per === 'vlan') {
+      sub('Priority per VLAN', 'A VLAN set to "Same as the switch" uses the bridge priority above. VLAN 1 always does.');
+      const own = new Map((d.vlans || []).filter((v) => v.priority != null).map((v) => [Number(v.vlan), v.priority]));
+      const ids = Array.from(new Set([...((s.health && s.health.vlans) || []).map((v) => Number(v.index)), ...own.keys()]))
+        .filter((n) => Number.isInteger(n) && n >= 1).sort((a, b) => a - b);
+      const sw = d.priority == null ? '' : ' (' + d.priority + ')';
+      mountInto(body, s, p, 'stp:vlans', ['VLAN', 'Bridge priority'], ids.map((id) => {
+        if (id === 1) return { key: 'v:1', cells: [{ v: 'VLAN 1', mono: true }, { v: 'Same as the switch' + sw }] };
+        const cur = own.has(id) ? String(own.get(id)) : '';
+        return {
+          key: 'v:' + id,
+          cells: [{ v: 'VLAN ' + id, mono: true },
+            { cellNode: selectSet([{ label: 'Same as the switch' + sw, value: '' }].concat(bridgePriorityOptions()), cur,
+              (v, btn) => panelWrite('stpsettings', btn, s, '/api/stp/vlan-priority', { vlan: id, priority: v === '' ? null : Number(v) }, 'Set the priority'),
+              'VLAN ' + id + ' bridge priority'), sig: 'vp:' + cur + ':' + d.priority }]
+        };
+      }));
+    } else if (per === 'instance' && !s._ktReconcile) {
+      body.appendChild(el('div', 'card-sub set-foot', 'Under MSTP each instance can have its own bridge priority. The app does not set it yet; ' +
+        'set it on the switch\'s own web page. The Spanning tree panel shows what each one is running with.'));
     }
 
     // ---- per port ----
@@ -18267,7 +18525,7 @@
       }
     }
     const extra = [['Save to startup', 'config'], ['Download the configuration', 'cfgdl'], ['show tech-support', 'cfgdl'], ['Install firmware', 'firmware'],
-      ['Time zone', 'system'], ['SNTP', 'system'], ['Local users', 'users'], ['SSH and Telnet', 'users'], ['Communities', 'snmp'], ['Notification recipients', 'snmp'],
+      ['Time zone', 'system'], ['Summer time', 'system'], ['SNTP', 'system'], ['Local users', 'users'], ['Management access list', 'users'], ['Restore a configuration', 'cfghist'], ['SSH and Telnet', 'users'], ['Communities', 'snmp'], ['Notification recipients', 'snmp'],
       ['RADIUS', 'dot1x'], ['TACACS+', 'dot1x'], ['PortFast', 'stp'], ['BPDU guard', 'stp'], ['Static routes', 'ipv4'], ['Default gateway', 'ipv4'],
       ['Name servers', 'dns'], ['LLDP', 'portset'], ['CDP', 'portset'], ['Energy saving (EEE)', 'portset'], ['Error recovery', 'portset'], ['MAC address table', 'neighbors'],
       ['IGMP snooping', 'mcast'], ['MLD snooping', 'mcast'], ['Phone makers (OUI)', 'voice'], ['Trusted ports', 'dhcp'], ['ARP inspection', 'dhcp'], ['DHCP snooping', 'dhcp'],

@@ -21,6 +21,11 @@ module.exports = function register(app) {
   writeRoute(app, '/api/stp/mode', 'Spanning tree mode changed', (s, b) => stp.setMode(s, b.mode));
   // { priority }
   writeRoute(app, '/api/stp/priority', 'Bridge priority changed', (s, b) => stp.setBridgePriority(s, b.priority));
+  // { vlan, priority } (priority null: back to the switch's)
+  writeRoute(app, '/api/stp/vlan-priority', 'VLAN bridge priority changed', (s, b) => stp.setVlanPriority(s, b.vlan, b.priority == null || b.priority === '' ? null : b.priority));
+  // { vlan, port, cost?, priority? } or { vlan, port, clear: true }
+  writeRoute(app, '/api/stp/vlan-port', 'Port spanning tree settings in a VLAN changed', (s, b) =>
+    stp.setVlanPort(s, b.vlan, b.port, b.clear ? null : { cost: b.cost, priority: b.priority }));
   // { port, enabled?, priority?, cost?, edge?, autoEdge?, bpduGuard? }
   writeRoute(app, '/api/stp/port', 'Spanning tree port settings changed', (s, b) =>
     stp.setPort(s, b.port, { enabled: b.enabled, priority: b.priority, cost: b.cost, edge: b.edge, autoEdge: b.autoEdge, bpduGuard: b.bpduGuard }));

@@ -57,7 +57,7 @@ test('readSystem reads the clock, SNTP servers, users and management access', as
   assert.equal(r.access.sshPort, 22);
   assert.equal(r.access.https, true);
   assert.deepEqual(r.access.mgmtAcl.rules, [{ list: 'mgmt', priority: 10, service: 'ssh', action: 'permit',
-    address: '192.0.2.0', mask: '255.255.255.0', ifIndex: 0, portIfIndex: 0 }]);
+    family: 'ipv4', address: '192.0.2.0', prefix: 24, mask: '255.255.255.0', ifIndex: 0, portIfIndex: 0 }]);
   // The password, salt and hash columns are never requested, and the user
   // table is never read in bulk (a GETBULK would run on into them).
   for (const col of [2, 10, 11]) assert.equal(s.asked.some((o) => o.replace(/^\w+:/, '').startsWith(sys.USERS + '.' + col)), false);
@@ -314,4 +314,49 @@ test('remove time server: destroy, taken when the row is gone', async () => {
   await assert.rejects(sys.removeSntpServer(s, 'pool.ntp.org'), /is not a time server/);
   const stuck = sntpSwitch(['pool.ntp.org'], { afterSet: () => {} });
   await assert.rejects(sys.removeSntpServer(stuck, 'pool.ntp.org'), /still lists/);
+});
+
+// Summer time, encoded from what .253 stored for "recurring eu" and "usa"
+// (probe of 2 Dec 2026). The fake keeps OCTET STRINGs as text; the real
+// session returns Buffers, which String() turns back into the same text.
+function dstValues() {
+  return { [S.dstMode]: int(3), [S.dstStart]: str('\0'.repeat(14)), [S.dstEnd]: str('\0'.repeat(14)), [S.dstOffset]: int(60), [S.dstCode]: str('') };
+}
+
+test('summer time: the switch-made EU and USA rows decode to their presets', () => {
+  assert.deepEqual(sys.dstRule(1, '06 01 03 01:00', '06 01 10 01:00').preset, 'eu');
+  assert.deepEqual(sys.dstRule(1, '02 01 03 02:00', '01 01 11 02:00').preset, 'usa');
+  assert.deepEqual(sys.dstRule(1, '01 02 04 01:00', '04 06 09 23:30'),
+    { preset: 'custom', start: { week: 1, day: 2, month: 4, time: '01:00' }, end: { week: 4, day: 6, month: 9, time: '23:30' } });
+  assert.equal(sys.dstRule(3, '', ''), null);
+});
+
+test('summer time: each value in its own SET, mode first, read back', async () => {
+  const values = dstValues();
+  const s = fakeSession(values);
+  const r = await sys.setSummerTime(s, { on: true, preset: 'eu', code: 'CEST' });
+  assert.equal(r.via, 'one value per SET, mode first');
+  assert.deepEqual(s.sets.map((p) => p.map((v) => [v.oid, v.value])), [
+    [[S.dstMode, 1]], [[S.dstStart, '06 01 03 01:00']], [[S.dstEnd, '06 01 10 01:00']], [[S.dstOffset, 60]], [[S.dstCode, 'CEST']]]);
+});
+
+test('summer time: a custom rule is encoded WW DD MM hh:mm; off is mode none(3)', async () => {
+  const values = dstValues();
+  const s = fakeSession(values);
+  await sys.setSummerTime(s, { on: true, start: { week: 2, day: 1, month: 3, time: '2:15' }, end: { week: 6, day: 7, month: 10, time: '03:45' }, offsetMin: 45 });
+  assert.equal(String(values[S.dstStart][1]), '02 01 03 02:15');
+  assert.equal(String(values[S.dstEnd][1]), '06 07 10 03:45');
+  await sys.setSummerTime(s, { on: false });
+  assert.equal(values[S.dstMode][1], 3);
+});
+
+test('summer time: a refused value is undone and bad input is stopped before any write', async () => {
+  const values = dstValues();
+  const s = fakeSession(values, { refuse: (vbs) => (vbs[0].oid === S.dstEnd ? 'WrongValue' : null) });
+  await assert.rejects(sys.setSummerTime(s, { on: true, preset: 'usa' }), /did not take the summer time rule.*WrongValue/);
+  assert.equal(values[S.dstMode][1], 3);
+  const t = fakeSession(dstValues());
+  await assert.rejects(sys.setSummerTime(t, { on: true, start: { week: 5, day: 1, month: 3, time: '02:00' }, end: { week: 1, day: 1, month: 11, time: '02:00' } }), /week must be/);
+  await assert.rejects(sys.setSummerTime(t, { on: true, preset: 'eu', offsetMin: 0 }), /1 to 1440/);
+  assert.equal(t.sets.length, 0);
 });

@@ -196,10 +196,12 @@
         // The newest compared with itself says nothing unless running is held.
         (i > 0 || canCompareNewest)
           ? actBtn('Compare', () => showConfigVersion(s, v, 'compare'), null, 'What changed since this version')
-          : null
+          : null,
+        s.target ? restoreButton(s, v) : null
       ])
     ]);
     host.appendChild(plainTable(s, ['Stored', 'Fingerprint', ''], rows));
+    if (h.restored) host.appendChild(restoredNote(s, h.restored));
 
     const shown = h.shown;
     if (!shown) return;
@@ -218,6 +220,54 @@
         '. "+" was added since; "\u2212" was there then and is gone now.'
       : 'The version of ' + when + ' is identical to ' + shown.against.label + '.'));
     if (changed) host.appendChild(diffPre(shown.diff));
+  }
+
+  // Restore one stored version to startup. The switch reads it over TFTP;
+  // running is not touched, so it takes effect at the next reboot.
+  function restoreButton(s, v) {
+    const btn = el('button', 'btn btn-sm', 'Restore to startup'); btn.type = 'button';
+    btn.title = 'Make this version the configuration the switch starts with';
+    withConfirm(btn, (e) => runButtonAction(e.currentTarget, {
+      failLabel: 'Restore to startup',
+      spinLabel: 'Restoring…',
+      run: async () => {
+        s.writeBusy = true;
+        try { return await sidePost('/api/config/restore', { target: s.target, id: v.id }); }
+        finally { s.writeBusy = false; }
+      },
+      ok: (r) => r && r.ok,
+      error: (r) => (r && r.error) || 'unknown error',
+      onApplied: (r) => {
+        appLog('warn', 'Stored configuration restored to startup', { host: s.host, id: v.id, dropped: r.dropped.length, added: r.added.length });
+        markConfigDirty(s);
+        s.cfgHist.restored = Object.assign({ when: dateTimeOf(v.at) }, r);
+        repaintConfig(s);
+      }
+    }), { danger: true, confirmText: 'Tap again to overwrite startup',
+      explain: 'Replaces the startup configuration with the version of ' + dateTimeOf(v.at) + '. The running configuration stays as it is until the switch restarts.' });
+    return btn;
+  }
+
+  // What a restore left: the version is in startup, and any line the switch
+  // did not take as sent (beyond its "!" separators) is named.
+  function restoredNote(s, r) {
+    const box = el('div', 'card-sub');
+    const odd = r.dropped.length + r.added.length;
+    box.appendChild(el('div', '', 'Startup now holds the version of ' + r.when + '. It takes effect when the switch restarts.' +
+      (odd ? '' : ' Startup was read back and holds every line of it.')));
+    if (odd) {
+      box.appendChild(el('div', '', 'Read back, startup differs from the version in ' + nOf(odd, 'line') + '. The switch leaves out an empty ' +
+        '"aaa server radius dynamic-author" block from any file copied in; check anything else before restarting.'));
+      const pre = document.createElement('pre');
+      pre.textContent = r.dropped.map((l) => '\u2212 ' + l).concat(r.added.map((l) => '+ ' + l)).join('\n');
+      box.appendChild(pre);
+    }
+    const actions = el('div', 'maint-row');
+    const now = el('button', 'btn', 'Restart the switch now'); now.type = 'button';
+    withConfirm(now, (e) => rebootAction(e.currentTarget, s, 0), { danger: true, confirmText: () => 'Tap again to restart ' + switchLabel(s) });
+    actions.appendChild(now);
+    box.appendChild(actions);
+    return box;
   }
 
   function storeDoc(s, key, text, via) {

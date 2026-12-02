@@ -92,6 +92,9 @@ test('the panel is registered: built in, keyed, painted, refreshed by its loader
   assert.match(read('26-maint.js'), /mountInto\(body, s, p, 'maint:images'/);
 });
 
-test('config history offers no Restore while the switch drops lines from a copied config', () => {
-  assert.doesNotMatch(read('13-config.js'), /\/api\/config\/restore|'restore'/);
+test('config history restores a stored version by id, confirmed, and shows what startup did not take', () => {
+  const src = read('13-config.js');
+  assert.match(src, /sidePost\('\/api\/config\/restore', \{ target: s\.target, id: v\.id \}\)/);
+  assert.match(src, /withConfirm\(btn,[\s\S]*?confirmText: 'Tap again to overwrite startup'/);
+  assert.match(src, /r\.dropped\.map/);
 });
