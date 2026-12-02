@@ -175,13 +175,14 @@ test('the source guard and DoS writes send the columns the switch made', async (
   const s = fakeSession(guarded());
   await sec.setIpsg(s, false);
   await sec.setIpsgPort(s, 5, true);
-  await sec.setDos(s, { mode: 'switch-wide', synFin: false, reservedMartian: true, synMode: 'report', synThreshold: 90, synRecovery: 90 });
+  await sec.setDos(s, { mode: 'switch-wide', synFin: false, synMode: 'report', synThreshold: 90, synRecovery: 90 });
+  await assert.rejects(sec.setDos(s, { reservedMartian: true }), /does not take the reserved-address check/);
   await sec.setKnownAttack(s, 3, false);
   await sec.addMartian(s, '198.51.100.0', '255.255.255.0', ['192.0.2.50']);
   await sec.removeMartian(s, '203.0.113.0', '255.255.255.0');
   const plan = s.sets.map((vbs) => vbs.map((v) => v.oid.replace(V, 'V') + '=' + v.value));
   assert.deepEqual(plan.slice(0, 2), [['V.112.2.2.0=2'], ['V.112.2.5.1.2.5=4']]);
-  assert.deepEqual(plan.slice(2, 8).flat().sort(), ['V.120.1.0=1', 'V.120.10.0=2', 'V.120.11.0=90', 'V.120.12.0=90', 'V.120.4.0=1', 'V.120.9.0=2']);
+  assert.deepEqual(plan.slice(2, 7).flat().sort(), ['V.120.1.0=1', 'V.120.10.0=2', 'V.120.11.0=90', 'V.120.12.0=90', 'V.120.9.0=2']);
   assert.deepEqual(plan.slice(-3), [['V.120.2.1.2.3=2'], ['V.120.6.1.1.198.51.100.0.255.255.255.0=4'], ['V.120.6.1.1.203.0.113.0.255.255.255.0=6']]);
 });
 

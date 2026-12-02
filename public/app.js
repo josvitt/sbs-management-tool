@@ -18779,7 +18779,8 @@
       settingRow('synfin', 'Drop TCP packets with SYN and FIN set', 'No normal connection sends both; scanners do.',
         toggleCell(dos.synFin, set({ synFin: !dos.synFin }, (dos.synFin ? 'Turn off' : 'Turn on') + ' the SYN-FIN check'), { label: 'Drop SYN and FIN' })),
       settingRow('martian', 'Drop reserved source addresses', 'Packets from addresses no real device uses, such as 0.0.0.0/8 and 127.0.0.0/8.',
-        toggleCell(dos.reservedMartian, set({ reservedMartian: !dos.reservedMartian }, (dos.reservedMartian ? 'Turn off' : 'Turn on') + ' the reserved-address check'), { label: 'Drop reserved addresses' })),
+        // Read only: the switch refuses this one over SNMP (GeneralError, both ways).
+        { v: dos.reservedMartian == null ? 'Not reported' : (dos.reservedMartian ? 'On' : 'Off') + ' (change on the command line)' }),
       settingRow('synmode', 'SYN flood protection', 'What the switch does when a port sends it more TCP SYN packets a second than the limit below.',
         dos.synMode == null ? { v: 'Not reported' } : { cellNode: selectSet(SYN_MODE_OPTS, dos.synMode, (v, btn) => set({ synMode: v }, 'Set')(btn), 'SYN flood protection'), sig: 'sm:' + dos.synMode }),
       settingRow('synthr', 'SYN packets a second', 'Above this, a port counts as under attack.',

@@ -17,7 +17,7 @@
  *      (about two seconds; only when it was on).
  *   3. IP source guard: on for the port and off again; the switch-wide
  *      setting flipped and put back.
- *   4. DoS prevention: the mode, the SYN-FIN and reserved-address checks,
+ *   4. DoS prevention: the mode, the SYN-FIN check,
  *      SYN protection's mode, threshold and recovery time, and one known
  *      attack, each changed and put back; a dropped range 203.0.113.0/24
  *      added and removed.
@@ -150,7 +150,6 @@ async function main() {
     };
     await flip('mode', 'off', 'switch-wide', 'DoS prevention');
     await flip('synFin', true, false, 'SYN-FIN check');
-    await flip('reservedMartian', true, false, 'reserved-address check');
     await flip('synMode', 'block', 'report', 'SYN protection');
     await flip('synThreshold', 80, 90, 'SYN threshold');
     await flip('synRecovery', 60, 90, 'recovery time');

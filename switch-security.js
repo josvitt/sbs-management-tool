@@ -479,7 +479,8 @@ async function setDos(session, p) {
     if (!DOS_MODE_CODE[p.mode]) throw new Error('mode must be off, switch-wide, per-port or all.');
     vbs.push(I(SCALARS.dosMode, DOS_MODE_CODE[p.mode]));
   }
-  if (p.reservedMartian != null) vbs.push(I(SCALARS.dosReservedMartian, TV(p.reservedMartian)));
+  // .253 answers GeneralError to the reserved-address check both ways (probe run 2).
+  if (p.reservedMartian != null) throw new Error('The switch does not take the reserved-address check over SNMP. Use the command line: security-suite deny martian-addresses reserved add.');
   if (p.synFin != null) vbs.push(I(SCALARS.dosSynFin, p.synFin ? 1 : 2));
   if (p.synMode != null) {
     if (!SYN_MODE_CODE[p.synMode]) throw new Error('synMode must be off, report or block.');
