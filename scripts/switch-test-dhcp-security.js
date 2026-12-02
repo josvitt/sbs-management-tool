@@ -15,6 +15,8 @@
  *   2. DHCP relay: a server 192.0.2.67 added and removed; relay on for the
  *      test VLAN and off again; relay for the whole switch off and back on
  *      (about two seconds; only when it was on).
+ *   2b. DHCP server: a fixed address 192.0.2.60 added and removed; turning
+ *      the server on while relay is on is refused before anything is sent.
  *   3. IP source guard: on for the port and off again; the switch-wide
  *      setting flipped and put back.
  *   4. DoS prevention: the mode, the SYN-FIN check,
@@ -75,6 +77,7 @@ async function startApp() {
 function view(dh, sec) {
   const r = dh.relay || {}, g = sec.ipsg || {}, d = sec.dos || {};
   return JSON.stringify({
+    server: (dh.server || {}).enabled, hosts: ((dh.server || {}).hosts || []).map((h) => h.ip).sort(),
     relay: r.enabled, servers: (r.servers || []).slice().sort(), vlans: (r.vlans || []).slice().sort((a, b) => a - b),
     ipsg: g.enabled, ipsgPort: (g.ports || []).includes(ifx),
     dos: [d.mode, d.synFin, d.reservedMartian, d.synMode, d.synThreshold, d.synRecovery],
@@ -125,6 +128,23 @@ async function main() {
       await step('relay off for the switch', '/api/dhcp/relay', { enabled: false }, (dh) => relay(dh).enabled === false);
       await step('relay on again for the switch', '/api/dhcp/relay', { enabled: true }, (dh) => relay(dh).enabled === true);
     } else say('SKIP relay for the switch: it is off');
+  }
+
+  // ---- 2b. DHCP server ----------------------------------------------------------
+  {
+    const sv = s0.dh.server || {};
+    const HOST = { name: 'sbs-test-host', ip: '192.0.2.60', mask: '255.255.255.0', mac: '02:00:5e:10:00:60' };
+    const has = (dh) => ((dh.server || {}).hosts || []).some((h) => h.ip === HOST.ip && h.mac === HOST.mac && h.name === HOST.name);
+    if (has(s0.dh)) say('SKIP the fixed address: ' + HOST.ip + ' is already there');
+    else {
+      await step('fixed address ' + HOST.ip + ' added', '/api/dhcp/host/add', HOST, (dh) => has(dh));
+      await step('fixed address ' + HOST.ip + ' removed', '/api/dhcp/host/remove', { ip: HOST.ip }, (dh) => !((dh.server || {}).hosts || []).some((h) => h.ip === HOST.ip));
+    }
+    if (relay(s0.dh).enabled && !sv.enabled) {
+      const r = await post('/api/dhcp/server', { enabled: true });
+      const after = await post('/api/dhcp/status');
+      check('the server is refused while relay is on, before anything is sent', !r.httpOk && /relay off first/.test(r.error || '') && !after.server.enabled && relay(after).enabled === true, r.error || '');
+    } else say('SKIP the server lock: relay is off or the server is on');
   }
 
   // ---- 3. IP source guard --------------------------------------------------------

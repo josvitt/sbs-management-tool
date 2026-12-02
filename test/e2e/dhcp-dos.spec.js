@@ -26,7 +26,7 @@ test.describe('DHCP relay', () => {
   test.use({ onSwitch: { varbinds: RELAY } });
 
   test('shows the relay, adds a server and turns relay on for a VLAN', async ({ page }) => {
-    await openSection(page, 'IP and routing', 'DHCP relay');
+    await openSection(page, 'IP and routing', 'DHCP relay and server');
     await expect(page.getByRole('row', { name: /^192\.0\.2\.3/ })).toBeVisible();
     await page.getByRole('textbox', { name: '192.0.2.67' }).fill('192.0.2.67');
     await page.getByRole('button', { name: 'Add server' }).click();
@@ -38,7 +38,7 @@ test.describe('DHCP relay', () => {
   });
 
   test('a bad server address is named and nothing is sent', async ({ page }) => {
-    await openSection(page, 'IP and routing', 'DHCP relay');
+    await openSection(page, 'IP and routing', 'DHCP relay and server');
     await page.getByRole('textbox', { name: '192.0.2.67' }).fill('192.0.2.300');
     await page.getByRole('button', { name: 'Add server' }).click();
     await expect(page.getByText('Give the server as an IPv4 address like 192.0.2.67.')).toBeVisible();
@@ -59,5 +59,24 @@ test.describe('DoS protection', () => {
     await page.getByRole('textbox', { name: '255.255.255.0' }).fill('255.255.255.0');
     await page.getByRole('button', { name: 'Add range' }).click();
     await expect(page.getByRole('row', { name: /^203\.0\.113\.0 255\.255\.255\.0/ })).toBeVisible();
+  });
+});
+
+test.describe('DHCP server', () => {
+  test.use({ onSwitch: { varbinds: RELAY } });
+
+  test('is locked while relay is on, and adds and removes a fixed address', async ({ page }) => {
+    await openSection(page, 'IP and routing', 'DHCP relay and server');
+    await expect(page.getByRole('switch', { name: 'DHCP server' })).toBeDisabled();
+    await expect(page.getByText(/Locked while DHCP relay is on/)).toBeVisible();
+    await page.getByRole('textbox', { name: 'printer-1' }).fill('printer-1');
+    await page.getByRole('textbox', { name: '192.0.2.60' }).fill('192.0.2.60');
+    await page.getByRole('textbox', { name: '02:00:5e:10:00:01' }).fill('02:00:5e:10:00:01');
+    await page.getByRole('button', { name: 'Add fixed address' }).click();
+    const row = page.getByRole('row', { name: /^printer-1 192\.0\.2\.60/ });
+    await expect(row).toBeVisible();
+    await row.getByRole('button', { name: 'Remove' }).click();
+    await row.getByRole('button', { name: /Remove|Tap again|Confirm/ }).click();
+    await expect(page.getByRole('row', { name: /^printer-1 / })).toHaveCount(0);
   });
 });

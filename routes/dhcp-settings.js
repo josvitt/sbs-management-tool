@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * DHCP relay settings (switch-dhcp.js). Every route that changes the switch
+ * DHCP relay and DHCP server settings (switch-dhcp.js). Every route that changes the switch
  * passes writeHold(), so the collector is not reading while it writes.
  */
 
@@ -21,4 +21,10 @@ module.exports = function register(app) {
   writeRoute(app, '/api/dhcp/relay-server/remove', 'DHCP relay server removed', (s, b) => dhcp.removeRelayServer(s, b.ip));
   // { vlan, on }
   writeRoute(app, '/api/dhcp/relay-vlan', 'DHCP relay on a VLAN changed', (s, b) => dhcp.setRelayVlan(s, b.vlan, !!b.on));
+  // { enabled }
+  writeRoute(app, '/api/dhcp/server', 'DHCP server turned on or off', (s, b) => dhcp.setServer(s, !!b.enabled));
+  // { name, ip, mask, mac }
+  writeRoute(app, '/api/dhcp/host/add', 'DHCP fixed address added', (s, b) => dhcp.addHost(s, b));
+  // { ip }
+  writeRoute(app, '/api/dhcp/host/remove', 'DHCP fixed address removed', (s, b) => dhcp.removeHost(s, b.ip));
 };
