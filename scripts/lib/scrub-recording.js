@@ -19,7 +19,10 @@
  *    security and user names, keys, descriptions and aliases, neighbour and
  *    host names, domain names, file names) are replaced by a token of the
  *    same length, everywhere they appear: values, other strings, and OID
- *    indexes (where a name is a run of character-code arcs).
+ *    indexes (where a name is a run of character-code arcs). The failed
+ *    sign-in table's index (user name and address, each length-prefixed) is
+ *    parsed so both are mapped. LLDP-MED serial numbers and asset IDs count
+ *    as names.
  *
  * `secrets` are strings the caller knows must not survive (the community it
  * connected with, the switch's address). scrub() throws if any remain, or if

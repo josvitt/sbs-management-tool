@@ -930,6 +930,38 @@ Read and tried on .253 (C1300-24MGP-4X, firmware 4.1.9.92) on 2 Dec 2026
   did not change over the test, and `snmp-core` tells no write listener
   about a SET made only of these rows (`TEST_TABLES`).
 
+## Switch log, LLDP-MED, PoE 802.3bt and port errors (`switch-logs.js`, `switch-ports.js`, `38-switch-log.js`)
+
+Read on .253 (C1300-24MGP-4X, 4.1.9.92), 2 Dec 2026, with GET and GETNEXT only.
+
+- **Log levels** are rlSyslogMinLogTo{Console,File,Cache}Severity
+  (V.82.2.2.0, .3.0, .4.0): emergency 0 to debug 7, and 8 (notActive) keeps
+  nothing there. .253 keeps info (6) in memory and on the console and error
+  (3) in flash. The app sets memory and flash only, both in one PDU, and reads
+  them back.
+- **The log** is rlSyslogLogTable (V.82.2.8.1). Its index is a running number
+  that falls as messages arrive, so ascending index is newest first. On this
+  firmware the whole message is in Text1 (column 6), ending in CR LF, and
+  Text2 to Text7 are empty. .253 held 73 messages.
+- **Counts per severity** are one row of rlSyslogCountersPerSeverityTable
+  (V.82.2.21.1, index 1, columns 2 to 9), counted since the switch started:
+  974 info and 19 notice.
+- **Failed sign-ins** are rlAAALoginFailedAttemptsUserTable (V.79.86.1). The
+  index is insertion number, user name as length and characters, address type,
+  address as length and bytes, service (3 SSH, 4 HTTPS). Columns 6 (last
+  failure) and 7 (attempts). The address in the index means the recording
+  scrubber parses this index (NAME_IP_INDEXED).
+- **LLDP-MED inventory** (lldpXMedRemInventoryTable) answered for the phones on
+  ports 9 and 10 (a CP-8845 and a DP-9841): hardware, firmware, software,
+  serial, maker and model. Serial and asset ID are scrubbed from recordings.
+- **PoE 802.3bt** is rlPethPseBtPortTable (V.151.1.1), one row per PoE port
+  (24 on .253): pair set A from column 2, pair set B from column 11, the
+  method in column 19, status text in columns 20 and 21.
+- **Port errors** are dot3StatsTable (1.3.6.1.2.1.10.7.2.1), answered as
+  Counter64, all zero on .253. Column 2 (alignment errors) does not answer.
+- **Queue statistics** are V.233.2.1, indexed ifIndex.queue(1 to 8).1, Counter64
+  columns 4 to 7. All drops were zero on .253.
+
 ## MIB databases
 
 `public/mib/oid-db.json` (C1200/C1300) and `oid-db-c1300x.json` (C1300X) are
