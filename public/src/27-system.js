@@ -271,8 +271,8 @@
       settingRow('telnet', 'Telnet', 'The command line, unencrypted: passwords cross the network as plain text.', svcCell('telnet', 'Telnet')),
       settingRow('https', 'HTTPS', 'The switch’s web page, encrypted.' + portNote(a.https, a.httpsPort), svcCell('https', 'HTTPS')),
       settingRow('http', 'HTTP', 'The web page, unencrypted: passwords cross the network as plain text.' + portNote(a.http, a.httpPort), svcCell('http', 'HTTP')),
-      settingRow('acl', 'Management access list', 'Limits which addresses may manage the switch. The rules are below.',
-        acl.enabled == null ? { v: 'Not reported' } : { pill: acl.enabled ? 'good' : 'idle', v: acl.enabled ? 'On' + (acl.active ? ': ' + acl.active : '') : 'Off' })
+      settingRow('acl', 'Management access list', 'Limits which addresses may manage the switch. The rules are below; ' +
+        'a list that would shut this app out cannot be put in use.', mgmtListCell(s, acl))
     ]);
 
     // ---- Management access list rules ----
@@ -282,7 +282,7 @@
     const lists = Array.from(new Set(rules.map((r) => r.list)));
     if (rules.length) {
       mountInto(body, s, p, 'system:mgmtacl', ['List', 'Order', 'Action', 'Service', 'From', 'Port', ''], rules.map((r) => {
-        const inUse = acl.enabled && acl.active === r.list;
+        const inUse = !!acl.enabled && acl.active === r.list;
         return {
           key: 'mng:' + r.list + ':' + r.priority,
           cells: [{ v: r.list + (inUse ? ' (in use)' : ''), mono: true }, { v: String(r.priority), mono: true },
@@ -308,6 +308,20 @@
       }
     } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No management access list is set up.'));
     if (!s._ktReconcile) body.appendChild(addMgmtRuleRow(s, lists));
+  }
+
+  // The list in use, with a picker to change it. "In use" is the switch's
+  // enable flag and an active name together: clearing the name takes a list
+  // out of use even while the flag reads on.
+  function mgmtListCell(s, acl) {
+    if (acl.enabled == null) return { v: 'Not reported' };
+    const current = acl.enabled && acl.active ? acl.active : '';
+    const names = Array.from(new Set((acl.rules || []).map((r) => r.list))).filter((n) => n !== 'console-only');
+    if (current && !names.includes(current)) names.unshift(current);
+    if (!names.length) return { v: 'Off', pill: 'idle' };
+    const opts = [{ label: 'None (off)', value: '' }].concat(names.map((n) => ({ label: n, value: n })));
+    return { cellNode: selectSet(opts, current, (v, btn) => panelWrite('system', btn, s, '/api/system/mgmt-acl/active', { list: v },
+      v ? 'Put ' + v + ' in use' : 'Turn the management access list off'), 'Management access list in use'), sig: 'acl:' + current + ':' + names.join(',') };
   }
 
   // Where a management access rule applies from, in words.

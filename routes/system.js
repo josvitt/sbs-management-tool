@@ -12,7 +12,7 @@ const { localAddressFor } = require('../config-fetch');
 const R = require('./lib/settings-route');
 
 // The refusals switch-system.js words as the operator's mistake (a 400).
-const USER_ERROR = /must|cannot|already|only admin|would leave|not a valid|not supported|Enter a|no user called|turned down|is not a time server|stop this app|is the list in use|has no rule|no list called/;
+const USER_ERROR = /must|cannot|already|only admin|would leave|not a valid|not supported|Enter a|no user called|turned down|is not a time server|stop this app|is the list in use|has no rule|no list called|could not work out its own address/;
 
 // This app's own address towards the switch, for the management list's
 // lock-out guard. Null when it cannot be worked out (the guard then refuses
@@ -48,6 +48,9 @@ module.exports = function register(app) {
   // { list, priority }
   writeRoute(app, '/api/system/mgmt-acl/rule/delete', 'Management access rule removed',
     async (s, b) => mgmtAcl.deleteRule(s, b.list, b.priority, await appAddress(b)));
+  // { list } ('' for none)
+  writeRoute(app, '/api/system/mgmt-acl/active', 'Management access list put in use or out of use',
+    async (s, b) => mgmtAcl.setActiveList(s, b.list, await appAddress(b)));
   // { list }
   writeRoute(app, '/api/system/mgmt-acl/list/delete', 'Management access list deleted', (s, b) => mgmtAcl.deleteList(s, b.list));
 };

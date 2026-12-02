@@ -136,3 +136,17 @@ test('checkRule refuses a bad address, prefix or service before anything is sent
   assert.throws(() => acl.checkRule({ action: 'permit', service: 'ftp' }), /service must be/);
   assert.throws(() => acl.checkRule({ action: 'allow' }), /permit or deny/);
 });
+
+test('setActiveList: the name, then enable, each its own PDU; refused if it would deny this app', async () => {
+  const values = { [acl.ENABLE]: [T.Integer, 2], [acl.ACTIVE]: [T.OctetString, Buffer.from('')] };
+  switchRow(values, 'mgmt', 1, { type: 1, addr: [192, 0, 2, 0], mask: '255.255.255.0', service: 2, action: 0, prefix: 24 });
+  switchRow(values, 'tight', 1, { type: 1, addr: [198, 51, 100, 0], mask: '255.255.255.0', service: 0, action: 0, prefix: 24 });
+  const s = fakeSession(values, rowStatusHooks(values));
+  await assert.rejects(acl.setActiveList(s, 'tight', '192.0.2.10'), /stop this app/);
+  await assert.rejects(acl.setActiveList(s, 'nope', '192.0.2.10'), /no list called/);
+  assert.equal(s.sets.length, 0);
+  assert.deepEqual(await acl.setActiveList(s, 'mgmt', '192.0.2.10'), { active: 'mgmt', enabled: true });
+  assert.deepEqual(s.sets.map((p) => p.map((v) => [v.oid, v.value])), [[[acl.ACTIVE, 'mgmt']], [[acl.ENABLE, 1]]]);
+  await acl.setActiveList(s, '', '192.0.2.10');
+  assert.deepEqual(s.sets.slice(2).map((p) => p.map((v) => [v.oid, v.value])), [[[acl.ACTIVE, '']], [[acl.ENABLE, 2]]]);
+});

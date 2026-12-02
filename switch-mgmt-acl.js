@@ -273,7 +273,42 @@ async function deleteList(session, list) {
   return { deleted: name, rules: mine.length };
 }
 
+/**
+ * Put a list in use, or none (list ''). Proven on .253 (probe of 2 Dec
+ * 2026): the active name first, then rlMngInfEnable true, each in its own
+ * PDU; switched off by an empty active name. A list that would deny SNMP
+ * from this app is refused before anything is sent.
+ */
+async function setActiveList(session, list, appAddress) {
+  const name = list ? checkListName(list) : '';
+  if (name) {
+    const mine = (await readRules(session)).filter((x) => x.list === name);
+    if (!mine.length) throw new Error('There is no list called ' + name + '.');
+    if (!appAddress) throw new Error('This app could not work out its own address, so it will not put a list in use.');
+    if (!permitsApp(mine, appAddress)) {
+      throw new Error('That would stop this app reaching the switch: ' + name + ' does not permit SNMP from ' + appAddress + '. Add a rule that does first.');
+    }
+    const before = { active: await getString(session, ACTIVE), enabled: await getInt(session, ENABLE) };
+    await tryForms(session, [['active name, then enable', [[OCT(ACTIVE, Buffer.from(name))], [I(ENABLE, 1)]]]],
+      async () => (await getString(session, ACTIVE)) === name && (await getInt(session, ENABLE)) === 1,
+      async () => {
+        await setVarbinds(session, [OCT(ACTIVE, Buffer.from(before.active || ''))]).catch(() => {});
+        if (before.enabled != null) await setVarbinds(session, [I(ENABLE, before.enabled)]).catch(() => {});
+      }).catch((e) => { throw new Error('The switch did not put ' + name + ' in use. ' + e.message); });
+    return { active: name, enabled: true };
+  }
+  await setVarbinds(session, [OCT(ACTIVE, Buffer.from(''))]);
+  // The switch leaves rlMngInfEnable on after the name is cleared; turn it
+  // off too so the two agree, but the empty name is what takes the list
+  // out of use.
+  await setVarbinds(session, [I(ENABLE, 2)]).catch(() => {});
+  const now = await getString(session, ACTIVE);
+  if (now) throw new Error('The switch still has ' + now + ' in use.');
+  return { active: '', enabled: (await getInt(session, ENABLE)) === 1 };
+}
+
 module.exports = {
+  setActiveList,
   readRules, readMgmtAcl, addRule, deleteRule, deleteList, checkRule, checkListName, permitsApp, addressMatches,
   addressText, maskToPrefix, prefixToMask, ENABLE, ACTIVE, RULES, SERVICE, SERVICE_CODE
 };
