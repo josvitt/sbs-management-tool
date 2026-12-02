@@ -43,6 +43,8 @@
     { key: 'recent', title: 'Recent events', page: 'home', size: 'half', needs: () => true },
     // ---- Watch: Events and logs ----
     { key: 'events', title: 'Events', page: 'activity', needs: () => true },
+    // The switch's own log, read with every full collection (38-switch-log.js).
+    { key: 'swlog', title: 'Switch log', page: 'activity', needs: () => true },
 
     // ---- Configure: System ----
     // Clock and SNTP on Name and time; local users and management access
@@ -108,6 +110,8 @@
     // Who is on the switch now: this app's sessions, the switch's management
     // sessions and the 802.1X hosts.
     { key: 'auth', title: 'Signed in now', page: 'who', needs: () => true },
+    // The sign-ins the switch refused, from the switch log's reader (38-switch-log.js).
+    { key: 'signins', title: 'Failed sign-ins', page: 'who', needs: () => true },
 
     // ---- Configure: QoS ----
     { key: 'qos', title: 'Settings and queues', page: 'qos', needs: () => true,
@@ -160,7 +164,7 @@
       'lagCreation', 'lagAgg', 'lagMembers', 'lagPortKey'],
     everyport: ['interfaces', 'poe', 'vlans', 'vlansCurrent', 'portModes', 'portL2L3', 'portAccessVlan', 'portNativeVlan', 'dot1xPortCfg', 'dot1xHostMode'],
     portchannels: ['interfaces', 'lagCreation', 'lagAgg', 'lagMembers', 'lagPortKey', 'portModes'],
-    connected: ['cdp', 'lldp', 'bridgePorts', 'macTable'],
+    connected: ['cdp', 'lldp', 'lldpMed', 'bridgePorts', 'macTable'],
     arp: ['arpTable', 'macTable', 'interfaces', 'bridgePorts', 'vlans'],
     auth: ['mgmtSessions', 'sshSessions', 'telnetSessions', 'dot1xHosts', 'dot1xLocked',
       'dot1xHostStats', 'dot1xHostDiag', 'dot1xHostSession', 'vlans'],
@@ -1252,7 +1256,9 @@
     dhcp: ['vlans'],
     dos: ['interfaces'],
     rmon: ['interfaces'],
-    sflow: ['interfaces']
+    sflow: ['interfaces'],
+    swlog: [],
+    signins: []
   };
   function panelDependsOn(key, changedTables) {
     const deps = PANEL_TABLE_DEPS[key];

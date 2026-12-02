@@ -16,6 +16,8 @@ const writeRoute = (app, path, what, fn) => R.writeRoute(app, 'ports', path, wha
 
 module.exports = function register(app) {
   R.readRoute(app, '/api/ports/status', (s) => ports.readPorts(s));
+  // { ifIndex }: one port's error detail and queues, read live
+  R.readRoute(app, '/api/ports/errors', (s, b) => ports.readPortErrors(s, b.ifIndex));
 
   // { group, port, admin?, priority?, limitMw? }
   writeRoute(app, '/api/ports/poe', 'PoE settings changed', (s, b) =>

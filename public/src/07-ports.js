@@ -991,6 +991,42 @@
     }
   }
 
+  // One port's error detail (EtherLike-MIB) and its egress queues, read live
+  // by the server (/api/ports/errors, switch-ports.js readPortErrors), for
+  // the Counters tab under the interface counters.
+  const PORT_ERROR_ROWS = [
+    ['fcs', 'CRC (FCS) errors'], ['alignment', 'Alignment errors'], ['symbol', 'Symbol errors'],
+    ['tooLong', 'Frames too long'], ['lateCollision', 'Late collisions'], ['excessiveCollision', 'Excessive collisions'],
+    ['singleCollision', 'Single collisions'], ['multipleCollision', 'Multiple collisions'], ['deferred', 'Deferred sends'],
+    ['carrierSense', 'Carrier sense errors'], ['macReceive', 'Internal receive errors'], ['macTransmit', 'Internal send errors']
+  ];
+  async function fetchPortErrors(s, ifIndex, wrap) {
+    if (!s.target) return;
+    let r;
+    try { r = await apiPost('/api/ports/errors', { target: s.target, ifIndex: Number(ifIndex) }); } catch (e) { r = { ok: false, body: { error: e.message } }; }
+    clear(wrap);
+    const b = r && r.body;
+    if (!r || !r.ok || !b || b.error) { wrap.appendChild(el('div', 'card-sub', 'Could not read the error detail: ' + ((b && b.error) || 'no answer'))); return; }
+    const errs = b.errors || {};
+    const got = PORT_ERROR_ROWS.filter(([k]) => errs[k] != null);
+    if (got.length) {
+      wrap.appendChild(el('div', 'port-detail-sub', 'Errors in detail'));
+      const dl = el('dl', 'port-detail-grid');
+      for (const [k, label] of got) { dl.appendChild(el('dt', '', label)); dl.appendChild(el('dd', '', Number(errs[k]).toLocaleString('en-US'))); }
+      wrap.appendChild(dl);
+    }
+    const qs = b.queues || [];
+    if (qs.length) {
+      const drops = qs.reduce((n, q) => n + (q.droppedPackets || 0), 0);
+      wrap.appendChild(el('div', 'port-detail-sub', 'Queues'));
+      wrap.appendChild(el('div', 'card-sub', drops ? Number(drops).toLocaleString('en-US') + ' packets dropped because a queue was full.' : 'No packets dropped for a full queue.'));
+      wrap.appendChild(plainTable(s, ['Queue', 'Packets sent', 'Bytes sent', 'Packets dropped'], qs.map((q) => [
+        { v: String(q.queue) }, { v: Number(q.txPackets || 0).toLocaleString('en-US'), mono: true },
+        { v: Number(q.txBytes || 0).toLocaleString('en-US'), mono: true },
+        q.droppedPackets ? { pill: 'warn', v: Number(q.droppedPackets).toLocaleString('en-US') } : { v: '0', mono: true }])));
+    }
+  }
+
   function portActionsCell(s, info) {
     const td = document.createElement('td');
     td.className = 'tbl-act';

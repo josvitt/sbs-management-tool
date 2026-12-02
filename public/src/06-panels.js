@@ -8,7 +8,7 @@
   // has no mounted keyed tables yet (caller should fall back to a full repaint).
   // panelIsConverted lists the keys that use keyed tables for every table they
   // render; a converted panel is safe to reconcile without a full repaint.
-  const KEYED_PANELS = new Set(['interfaces', 'hardware', 'auth', 'aaa', 'vlans', 'connected', 'routing', 'acl', 'snmpcfg', 'stp', 'capture', 'maint', 'system', 'portfeatures', 'stpsettings', 'security', 'multicast', 'qos', 'everyport', 'mirror', 'portchannels', 'flash', 'reboot', 'voice', 'dhcp', 'dos', 'rmon', 'sflow', 'arp']);
+  const KEYED_PANELS = new Set(['interfaces', 'hardware', 'auth', 'aaa', 'vlans', 'connected', 'routing', 'acl', 'snmpcfg', 'stp', 'capture', 'maint', 'system', 'portfeatures', 'stpsettings', 'security', 'multicast', 'qos', 'everyport', 'mirror', 'portchannels', 'flash', 'reboot', 'voice', 'dhcp', 'dos', 'rmon', 'sflow', 'arp', 'swlog', 'signins']);
   // A converted panel may still have sections built on a full paint only (auth's
   // 802.1X editor). When a refresh changes a table those read, full-repaint
   // instead of reconciling.
@@ -454,9 +454,15 @@
         ctrWrap.appendChild(el('div', 'card-sub', 'Loading live counters\u2026'));
         fetchPortCounters(s, detail.ifIndex, ctrWrap);
         pane.appendChild(ctrWrap);
+        // A front-panel port's error detail and queues (07-ports.js).
+        const errWrap = front ? el('div', 'port-detail-counters') : null;
+        if (errWrap) fetchPortErrors(s, detail.ifIndex, errWrap);
         const ctrTimer = setInterval(() => {
           if (!document.body.contains(ctrWrap)) { clearInterval(ctrTimer); return; }
-          if (pane.style.display !== 'none') fetchPortCounters(s, detail.ifIndex, ctrWrap, true);
+          if (pane.style.display !== 'none') {
+            fetchPortCounters(s, detail.ifIndex, ctrWrap, true);
+            if (errWrap) fetchPortErrors(s, detail.ifIndex, errWrap);
+          }
         }, 10000);
         popTimers.push(ctrTimer);
         const cActions = el('div', 'snmp-form-actions'); cActions.style.marginTop = '8px';
@@ -473,6 +479,7 @@
           });
         });
         cActions.appendChild(clearBtn); pane.appendChild(cActions); pane.appendChild(cMsg);
+        if (errWrap) pane.appendChild(errWrap);
       } });
     }
 

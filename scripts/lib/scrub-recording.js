@@ -29,8 +29,9 @@
 const snmp = require('net-snmp');
 const mib = require('../../mibdb');
 
-const SENSITIVE = /sysName|sysLocation|sysContact|Community|SecurityName|UserName|usmUser|Key|Password|Secret|Alias|lldpRemSys|lldpRemPortDesc|lldpLocSys(Name|Desc)|cdpCache(DeviceId|Platform|Version|DevicePort)|cdpGlobalDeviceId|HostName|Hostname|DomainName|DnsCl.*Name|Description|Descr$|FileName|ContactInfo|Location|rlFile/i;
-const NOT_SENSITIVE = /^(sysDescr|entPhysical|ifDescr|rlifPresentName|rlPhdUnitGenParam|rlCopy)/;
+const SENSITIVE = /sysName|sysLocation|sysContact|Community|SecurityName|UserName|usmUser|Key|Password|Secret|Alias|lldpRemSys|lldpRemPortDesc|lldpLocSys(Name|Desc)|cdpCache(DeviceId|Platform|Version|DevicePort)|cdpGlobalDeviceId|HostName|Hostname|DomainName|DnsCl.*Name|Description|Descr$|FileName|ContactInfo|Location|rlFile|lldpXMedRem(SerialNum|AssetID)/i;
+// The 802.3bt port status words ("Port is on - valid PD detected") name nothing.
+const NOT_SENSITIVE = /^(sysDescr|entPhysical|ifDescr|rlifPresentName|rlPhdUnitGenParam|rlCopy|rlPethPseBtPort)/;
 // Firmware and boot versions are dotted numbers ("4.1.9.92") that look like
 // addresses, and image file names are the vendor's; neither identifies a
 // network, and mapping them would make the fixture lie.
@@ -71,6 +72,19 @@ const IP_INDEXED = [
   ['1.3.6.1.4.1.9.6.1.101.92.2.2.17.1', (a) => (a[0] === '1' && a[1] === '4' ? [2] : [])], // SNTP server: type.len.ip
   ['1.3.6.1.2.1.32.2.1.1.4.1', () => [0]],                  // dnsResConfigSbeltEntry: ip.subtree.class
   ['1.0.8802.1.1.2.1.4.2.1', (a) => (a[3] === '1' && a[4] === '4' ? [5] : [])]   // lldpRemManAddrEntry: time.port.rem.type.len.ip
+];
+// Tables whose index holds a user name and an address:
+// [entry OID, parse(arcs after the column) -> { names, ips }].
+// rlAAALoginFailedAttemptsUserEntry: insertion.nameLen.name.addrType.addrLen.addr.service
+const NAME_IP_INDEXED = [
+  ['1.3.6.1.4.1.9.6.1.101.79.86.1', (a) => {
+    const n = Number(a[1]);
+    if (!(n >= 0) || a.length < 2 + n + 2) return { names: [], ips: [] };
+    const name = Buffer.from(a.slice(2, 2 + n).map(Number)).toString('latin1');
+    const t = a[2 + n], len = Number(a[3 + n]);
+    const ips = t === '1' && len === 4 && a.length >= 8 + n ? [a.slice(4 + n, 8 + n).join('.')] : [];
+    return { names: n ? [name] : [], ips };
+  }]
 ];
 // Switch-internal names that embed an IPv4 address as 4 raw bytes after a
 // prefix ("TR-" + 4 bytes, snmp-config.js), in values and in indexes.
@@ -152,6 +166,12 @@ function scrub(varbinds, secrets) {
       if (!oid.startsWith(prefix + '.')) continue;
       const arcs = oid.slice(prefix.length + 1).split('.').slice(1);   // drop the column number
       for (const i of starts(arcs)) if (i >= 0 && i + 4 <= arcs.length) mapIp(arcs.slice(i, i + 4).join('.'));
+    }
+    for (const [prefix, parse] of NAME_IP_INDEXED) {
+      if (!oid.startsWith(prefix + '.')) continue;
+      const { names: ns, ips: is } = parse(oid.slice(prefix.length + 1).split('.').slice(1));
+      for (const nm of ns) mapName(nm);
+      for (const ip of is) mapIp(ip);
     }
     if (buf && !isPrintable(buf)) for (const m of linkLocalMacs(Array.from(buf))) mapMac(m);
     // An interface identifier on its own (ipv6InterfaceIdentifier): 8 bytes, EUI-64.

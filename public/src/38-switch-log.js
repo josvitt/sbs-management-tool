@@ -1,0 +1,109 @@
+  // =================================================================
+  // 38-switch-log.js: the switch's own log (Events and logs) and the
+  // failed sign-ins it counts (Who is signed in). Two cards on one
+  // reader.
+  // =================================================================
+
+  // A keyed panel pair with a server-side reader (standard B1 family b2).
+  // The reader is SERVER_PANELS.logs (no panel of its own); both cards draw
+  // from it (SHARES_READER). The data rides every full server collection as
+  // `logs` (module-collection.js, switch-logs.js).
+  //
+  // s._logs = { data, fetchedAt, loading, liveAt, collected }
+  // data = { levels: { buffer, flash, console }, file: { logged, ignored },
+  //   counts: { emergency .. debug } | null, entries: [{ index, time, app,
+  //   severity, mnemonic, text }], failedSignins: [{ user, address, service,
+  //   attempts, last }] }
+
+  // The severities, most severe first, and what keeping each one means.
+  const LOG_LEVELS = [
+    ['emergency', 'Emergencies only'], ['alert', 'Alerts and worse'], ['critical', 'Critical and worse'],
+    ['error', 'Errors and worse'], ['warning', 'Warnings and worse'], ['notice', 'Notices and worse'],
+    ['info', 'Information and worse'], ['debug', 'Everything, with debug'], ['off', 'Nothing']
+  ];
+  const LOG_LEVEL_WORDS = Object.fromEntries(LOG_LEVELS);
+  const SEVERITY_WORDS = { emergency: 'Emergency', alert: 'Alert', critical: 'Critical', error: 'Error', warning: 'Warning', notice: 'Notice', info: 'Info', debug: 'Debug' };
+  const SEVERITY_PILL = { emergency: 'crit', alert: 'crit', critical: 'crit', error: 'crit', warning: 'warn', notice: 'idle', info: 'idle', debug: 'idle' };
+
+  // The reader's data for a card built on it, or null after showing why
+  // there is none yet (no SNMP, waiting, an error).
+  function logsReady(s, body, p, what) {
+    if (!s.target) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Connect with SNMP to see ' + what + '.')); return null; }
+    s._logs = s._logs || {};
+    if (!s._ktReconcile) panelEnsure(s, 'logs');
+    const d = s._logs.data;
+    const shape = !d ? 'wait' : (d.error ? 'error' : 'ready');
+    if (s._ktReconcile && p._logsShape !== shape) { s._ktStructural = true; return null; }
+    p._logsShape = shape;
+    if (shape === 'wait') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Waiting for data…')); return null; }
+    if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', 'Could not read ' + what + ': ' + d.error)); return null; }
+    return d;
+  }
+
+  // ---- The switch's own log ----
+
+  function paintSwitchLogPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = logsReady(s, body, p, 'the switch’s log');
+    if (!d) return;
+    const entries = d.entries || [];
+    const shape = entries.length ? 'e' : '';
+    if (s._ktReconcile && p._slShape !== shape) { s._ktStructural = true; return; }
+    p._slShape = shape;
+    const sub = (title, note) => { if (!s._ktReconcile) body.appendChild(subHead(title, note).node); };
+
+    // How many of each severity, since the switch started: one line of facts.
+    if (!s._ktReconcile) { p._slCounts = el('dl', 'facts pf-facts'); body.appendChild(p._slCounts); }
+    clear(p._slCounts);
+    const c = d.counts;
+    if (c) {
+      const kv = (k, v) => { const it = el('div'); it.appendChild(el('dt', null, k)); it.appendChild(el('dd', null, v)); p._slCounts.appendChild(it); };
+      const worse = ['emergency', 'alert', 'critical'].reduce((n, k) => n + (c[k] || 0), 0);
+      kv('Critical or worse', grouped(worse));
+      kv('Errors', grouped(c.error || 0));
+      kv('Warnings', grouped(c.warning || 0));
+      kv('Notices', grouped(c.notice || 0));
+      kv('Information', grouped(c.info || 0));
+    }
+
+    sub('What the switch keeps', 'The lowest severity it writes to each place. Changing it changes the running configuration.');
+    const lv = d.levels || {};
+    const opts = LOG_LEVELS.map(([value, label]) => ({ label, value }));
+    const levelCell = (key, what) => (lv[key] == null ? { v: 'Not reported' } : {
+      cellNode: selectSet(opts, lv[key], (v, btn) => panelWrite('logs', btn, s, '/api/logs/levels', { [key]: v }, 'Set what the ' + what + ' keeps'), 'Severities kept in the ' + what),
+      sig: 'lvl:' + key + ':' + lv[key]
+    });
+    mountSettings(body, s, p, 'logs:levels', [
+      settingRow('lvl:buffer', 'Memory', 'The messages listed below. Cleared when the switch restarts.', levelCell('buffer', 'memory log')),
+      settingRow('lvl:flash', 'Flash', 'A log file that survives a restart' + (d.file && d.file.logged != null ? '; ' + grouped(d.file.logged) + ' messages written so far' : '') + '.', levelCell('flash', 'flash log')),
+      settingRow('lvl:console', 'Console', 'The serial console. Set from the command line.', { v: LOG_LEVEL_WORDS[lv.console] || 'Not reported' })
+    ]);
+
+    sub('Messages', entries.length ? nOf(entries.length, 'message', 'messages') + ', newest first. Times are the switch’s clock.' : '');
+    if (entries.length) {
+      mountInto(body, s, p, 'logs:entries', ['When', 'Severity', 'From', 'Message'], entries.map((e) => ({
+        key: 'log:' + e.index,
+        cells: [{ v: e.time, mono: true }, { pill: SEVERITY_PILL[e.severity] || 'idle', v: SEVERITY_WORDS[e.severity] || e.severity || '' },
+          { v: [e.app, e.mnemonic].filter(Boolean).join(' ') }, { v: e.text.replace(/^%[A-Z0-9_]+-[A-Z]-[A-Za-z0-9_]+:\s*/, '') }]
+      })), { pageSize: 50 });
+    } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch has no messages in memory.'));
+  }
+
+  // ---- Failed sign-ins ----
+
+  function paintSigninsPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = logsReady(s, body, p, 'failed sign-ins');
+    if (!d) return;
+    const rows = d.failedSignins || [];
+    const shape = rows.length ? 'r' : '';
+    if (s._ktReconcile && p._fsShape !== shape) { s._ktStructural = true; return; }
+    p._fsShape = shape;
+    if (!rows.length) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch has counted no failed sign-ins since it started.')); return; }
+    if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Sign-ins the switch refused, per user, address and way in, counted since it started. Times are the switch’s clock.'));
+    mountInto(body, s, p, 'logs:failed', ['User', 'From', 'How', 'Attempts', 'Last'], rows.map((r) => ({
+      key: 'fs:' + r.user + '|' + r.address + '|' + r.service,
+      cells: [{ v: r.user || '(none)', mono: true }, { v: r.address, mono: true }, { v: r.service || '' },
+        { v: grouped(r.attempts), mono: true }, { v: r.last, mono: true }]
+    })));
+  }

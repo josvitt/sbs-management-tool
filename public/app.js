@@ -1398,6 +1398,8 @@
     { key: 'recent', title: 'Recent events', page: 'home', size: 'half', needs: () => true },
     // ---- Watch: Events and logs ----
     { key: 'events', title: 'Events', page: 'activity', needs: () => true },
+    // The switch's own log, read with every full collection (38-switch-log.js).
+    { key: 'swlog', title: 'Switch log', page: 'activity', needs: () => true },
 
     // ---- Configure: System ----
     // Clock and SNTP on Name and time; local users and management access
@@ -1463,6 +1465,8 @@
     // Who is on the switch now: this app's sessions, the switch's management
     // sessions and the 802.1X hosts.
     { key: 'auth', title: 'Signed in now', page: 'who', needs: () => true },
+    // The sign-ins the switch refused, from the switch log's reader (38-switch-log.js).
+    { key: 'signins', title: 'Failed sign-ins', page: 'who', needs: () => true },
 
     // ---- Configure: QoS ----
     { key: 'qos', title: 'Settings and queues', page: 'qos', needs: () => true,
@@ -1515,7 +1519,7 @@
       'lagCreation', 'lagAgg', 'lagMembers', 'lagPortKey'],
     everyport: ['interfaces', 'poe', 'vlans', 'vlansCurrent', 'portModes', 'portL2L3', 'portAccessVlan', 'portNativeVlan', 'dot1xPortCfg', 'dot1xHostMode'],
     portchannels: ['interfaces', 'lagCreation', 'lagAgg', 'lagMembers', 'lagPortKey', 'portModes'],
-    connected: ['cdp', 'lldp', 'bridgePorts', 'macTable'],
+    connected: ['cdp', 'lldp', 'lldpMed', 'bridgePorts', 'macTable'],
     arp: ['arpTable', 'macTable', 'interfaces', 'bridgePorts', 'vlans'],
     auth: ['mgmtSessions', 'sshSessions', 'telnetSessions', 'dot1xHosts', 'dot1xLocked',
       'dot1xHostStats', 'dot1xHostDiag', 'dot1xHostSession', 'vlans'],
@@ -2607,7 +2611,9 @@
     dhcp: ['vlans'],
     dos: ['interfaces'],
     rmon: ['interfaces'],
-    sflow: ['interfaces']
+    sflow: ['interfaces'],
+    swlog: [],
+    signins: []
   };
   function panelDependsOn(key, changedTables) {
     const deps = PANEL_TABLE_DEPS[key];
@@ -3397,7 +3403,7 @@
   // has no mounted keyed tables yet (caller should fall back to a full repaint).
   // panelIsConverted lists the keys that use keyed tables for every table they
   // render; a converted panel is safe to reconcile without a full repaint.
-  const KEYED_PANELS = new Set(['interfaces', 'hardware', 'auth', 'aaa', 'vlans', 'connected', 'routing', 'acl', 'snmpcfg', 'stp', 'capture', 'maint', 'system', 'portfeatures', 'stpsettings', 'security', 'multicast', 'qos', 'everyport', 'mirror', 'portchannels', 'flash', 'reboot', 'voice', 'dhcp', 'dos', 'rmon', 'sflow', 'arp']);
+  const KEYED_PANELS = new Set(['interfaces', 'hardware', 'auth', 'aaa', 'vlans', 'connected', 'routing', 'acl', 'snmpcfg', 'stp', 'capture', 'maint', 'system', 'portfeatures', 'stpsettings', 'security', 'multicast', 'qos', 'everyport', 'mirror', 'portchannels', 'flash', 'reboot', 'voice', 'dhcp', 'dos', 'rmon', 'sflow', 'arp', 'swlog', 'signins']);
   // A converted panel may still have sections built on a full paint only (auth's
   // 802.1X editor). When a refresh changes a table those read, full-repaint
   // instead of reconciling.
@@ -3843,9 +3849,15 @@
         ctrWrap.appendChild(el('div', 'card-sub', 'Loading live counters\u2026'));
         fetchPortCounters(s, detail.ifIndex, ctrWrap);
         pane.appendChild(ctrWrap);
+        // A front-panel port's error detail and queues (07-ports.js).
+        const errWrap = front ? el('div', 'port-detail-counters') : null;
+        if (errWrap) fetchPortErrors(s, detail.ifIndex, errWrap);
         const ctrTimer = setInterval(() => {
           if (!document.body.contains(ctrWrap)) { clearInterval(ctrTimer); return; }
-          if (pane.style.display !== 'none') fetchPortCounters(s, detail.ifIndex, ctrWrap, true);
+          if (pane.style.display !== 'none') {
+            fetchPortCounters(s, detail.ifIndex, ctrWrap, true);
+            if (errWrap) fetchPortErrors(s, detail.ifIndex, errWrap);
+          }
         }, 10000);
         popTimers.push(ctrTimer);
         const cActions = el('div', 'snmp-form-actions'); cActions.style.marginTop = '8px';
@@ -3862,6 +3874,7 @@
           });
         });
         cActions.appendChild(clearBtn); pane.appendChild(cActions); pane.appendChild(cMsg);
+        if (errWrap) pane.appendChild(errWrap);
       } });
     }
 
@@ -4877,6 +4890,42 @@
     } else {
       wrap.appendChild(el('div', 'card-sub',
         anyError ? ('Could not read counters: ' + anyError) : 'No counter values returned.'));
+    }
+  }
+
+  // One port's error detail (EtherLike-MIB) and its egress queues, read live
+  // by the server (/api/ports/errors, switch-ports.js readPortErrors), for
+  // the Counters tab under the interface counters.
+  const PORT_ERROR_ROWS = [
+    ['fcs', 'CRC (FCS) errors'], ['alignment', 'Alignment errors'], ['symbol', 'Symbol errors'],
+    ['tooLong', 'Frames too long'], ['lateCollision', 'Late collisions'], ['excessiveCollision', 'Excessive collisions'],
+    ['singleCollision', 'Single collisions'], ['multipleCollision', 'Multiple collisions'], ['deferred', 'Deferred sends'],
+    ['carrierSense', 'Carrier sense errors'], ['macReceive', 'Internal receive errors'], ['macTransmit', 'Internal send errors']
+  ];
+  async function fetchPortErrors(s, ifIndex, wrap) {
+    if (!s.target) return;
+    let r;
+    try { r = await apiPost('/api/ports/errors', { target: s.target, ifIndex: Number(ifIndex) }); } catch (e) { r = { ok: false, body: { error: e.message } }; }
+    clear(wrap);
+    const b = r && r.body;
+    if (!r || !r.ok || !b || b.error) { wrap.appendChild(el('div', 'card-sub', 'Could not read the error detail: ' + ((b && b.error) || 'no answer'))); return; }
+    const errs = b.errors || {};
+    const got = PORT_ERROR_ROWS.filter(([k]) => errs[k] != null);
+    if (got.length) {
+      wrap.appendChild(el('div', 'port-detail-sub', 'Errors in detail'));
+      const dl = el('dl', 'port-detail-grid');
+      for (const [k, label] of got) { dl.appendChild(el('dt', '', label)); dl.appendChild(el('dd', '', Number(errs[k]).toLocaleString('en-US'))); }
+      wrap.appendChild(dl);
+    }
+    const qs = b.queues || [];
+    if (qs.length) {
+      const drops = qs.reduce((n, q) => n + (q.droppedPackets || 0), 0);
+      wrap.appendChild(el('div', 'port-detail-sub', 'Queues'));
+      wrap.appendChild(el('div', 'card-sub', drops ? Number(drops).toLocaleString('en-US') + ' packets dropped because a queue was full.' : 'No packets dropped for a full queue.'));
+      wrap.appendChild(plainTable(s, ['Queue', 'Packets sent', 'Bytes sent', 'Packets dropped'], qs.map((q) => [
+        { v: String(q.queue) }, { v: Number(q.txPackets || 0).toLocaleString('en-US'), mono: true },
+        { v: Number(q.txBytes || 0).toLocaleString('en-US'), mono: true },
+        q.droppedPackets ? { pill: 'warn', v: Number(q.droppedPackets).toLocaleString('en-US') } : { v: '0', mono: true }])));
     }
   }
 
@@ -6479,6 +6528,20 @@
   }
 
   /**
+   * What an LLDP-MED device (a phone, an access point) says it is: maker and
+   * model, serial and software, from the inventory columns health.js copies
+   * onto its LLDP row. '' when it sent none.
+   */
+  function lldpMedWords(r) {
+    const t = (k) => String(cellValue(r[k]) || '').trim();
+    const what = [t('lldpXMedRemMfgName').replace(/,? (Inc|Ltd|LLC|Corp)\.?$/i, ''), t('lldpXMedRemModelName')].filter(Boolean).join(' ');
+    const parts = [what,
+      t('lldpXMedRemSerialNum') ? 'serial ' + t('lldpXMedRemSerialNum') : '',
+      t('lldpXMedRemSoftwareRev') ? 'software ' + t('lldpXMedRemSoftwareRev') : ''];
+    return parts.filter(Boolean).join(', ');
+  }
+
+  /**
    * The switch's ports, read once from a collection: the port list (VLAN
    * interfaces and port channels left out) and, per port, its PoE row,
    * VLANs, switchport mode, L2/L3, 802.1X state and whether it faces another
@@ -6786,6 +6849,8 @@
     if (key === 'dos') { paintDosPanel(s, body, p); return; }
     if (key === 'rmon') { paintRmonPanel(s, body, p); return; }
     if (key === 'sflow') { paintSflowPanel(s, body, p); return; }
+    if (key === 'swlog') { paintSwitchLogPanel(s, body, p); return; }
+    if (key === 'signins') { paintSigninsPanel(s, body, p); return; }
     const h = s.health;
     if (!h) { body.appendChild(el('div', 'card-sub', 'No SNMP data yet.')); return; }
     const sc = (k) => (h.scalars[k] ? h.scalars[k].display : null);
@@ -7242,7 +7307,7 @@
         for (const r of h.lldp) {
           addNeighbour(dv(r.localPort, r.index), dv(r.lldpRemSysName) || dv(r.lldpRemChassisId), 'LLDP', {
             remotePort: dv(r.lldpRemPortId),
-            descr: dv(r.lldpRemPortDesc),
+            descr: lldpMedWords(r) || dv(r.lldpRemPortDesc),
             address: dv(r.lldpRemChassisId)
           });
         }
@@ -10885,7 +10950,7 @@
   // Panels that draw from another panel's reader: panel key -> the reader's
   // keys. Multicast snooping sits with VLANs but is read with security;
   // Every port shows a column or two from each per-port reader.
-  const SHARES_READER = { multicast: ['security'], dos: ['security'], reboot: ['maint'], everyport: ['portfeatures', 'stpsettings', 'security', 'qos'], mirror: ['portfeatures'], rmon: ['monitor'], sflow: ['monitor'] };
+  const SHARES_READER = { multicast: ['security'], dos: ['security'], reboot: ['maint'], everyport: ['portfeatures', 'stpsettings', 'security', 'qos'], mirror: ['portfeatures'], rmon: ['monitor'], sflow: ['monitor'], swlog: ['logs'], signins: ['logs'] };
 
   // Reconcile a b2 panel after its loader or a write, or repaint it when the
   // pass is structural. Does nothing when the panel is closed or collapsed.
@@ -10922,7 +10987,9 @@
     qos: { state: '_qosSet', url: '/api/qos/status', collected: 'qos', words: 'QoS settings' },
     dhcp: { state: '_dhcpSet', url: '/api/dhcp/status', collected: 'dhcp', words: 'DHCP settings' },
     // No panel of its own: RMON and sFlow both draw from it (SHARES_READER).
-    monitor: { state: '_mon', url: '/api/monitor/status', collected: 'monitor', words: 'RMON and sFlow settings' }
+    monitor: { state: '_mon', url: '/api/monitor/status', collected: 'monitor', words: 'RMON and sFlow settings' },
+    // No panel of its own: Switch log and Failed sign-ins draw from it.
+    logs: { state: '_logs', url: '/api/logs/status', collected: 'logs', words: 'the switch\u2019s log' }
   };
 
   // Read a settings panel's status from the server, then reconcile the panel.
@@ -15414,6 +15481,34 @@
 
   // ---- the port popout's PoE tab ----
 
+  // The 802.3bt detail (switch-ports.js readPoeBt): each pair set in use,
+  // its class and the power the switch set aside, and any faults counted.
+  // Pair set B shows only when it carries power: a one-signature device
+  // draws on A, and B then reads as a fault with no meaning.
+  function poeBtFacts(bt) {
+    const dl = el('dl', 'port-detail-grid');
+    const add = (k, v) => { if (!v) return; dl.appendChild(el('dt', '', k)); dl.appendChild(el('dd', '', v)); };
+    const pairWords = (x) => {
+      const cls = x.assignedClass && x.assignedClass !== 'none' ? 'class ' + x.assignedClass +
+        (x.measuredClass && x.measuredClass !== x.assignedClass && x.measuredClass !== 'none' ? ' (measured ' + x.measuredClass + ')' : '') : '';
+      return [POE_WORDS[x.detection] || x.detection, cls, x.allocMw ? watts(x.allocMw) + ' set aside' : ''].filter(Boolean).join(', ');
+    };
+    const inUse = (x) => x && (x.detection === 'deliveringPower' || x.allocMw > 0);
+    add('Pair set A', bt.a ? pairWords(bt.a) : '');
+    if (inUse(bt.b)) add('Pair set B', pairWords(bt.b));
+    if (bt.method === 'autoclass') add('Class found by', 'Autoclass');
+    const faults = [];
+    for (const x of [bt.a, inUse(bt.b) ? bt.b : null]) {
+      if (!x) continue;
+      if (x.overload) faults.push(x.overload + ' overload');
+      if (x.denied) faults.push(x.denied + ' power denied');
+      if (x.invalidSignature) faults.push(x.invalidSignature + ' invalid signature');
+      if (x.mpsAbsent) faults.push(x.mpsAbsent + ' device gone');
+    }
+    add('Faults since start', faults.length ? faults.join(', ') : 'None');
+    return dl;
+  }
+
   function buildPortPoe(s, ifx, pane) {
     const d = (s._ports && s._ports.data) || {};
     const done = () => { const pop = pane.closest && pane.closest('.port-detail-back'); if (pop) pop.remove(); };
@@ -15425,6 +15520,7 @@
       sec.body.appendChild(el('div', 'card-sub', sentenceCase(poeStatusWords(poe.detection, portLinkUp(s, ifx))) +
         (poe.powerMw ? ', drawing ' + watts(poe.powerMw) : '') + (poe.powerClass != null ? ', class ' + poe.powerClass : '') +
         (poe.operLimitMw ? ', allowed ' + watts(poe.operLimitMw) : '')));
+      if (poe.bt) sec.body.appendChild(poeBtFacts(poe.bt));
       const adm = onOffSelect(poe.admin, 'on', 'off');
       const pri = selectInput([{ label: 'critical', value: 'critical' }, { label: 'high', value: 'high' }, { label: 'low', value: 'low' }], poe.priority || 'low');
       const lim = textInput(poe.limitMw == null ? '' : String(poe.limitMw / 1000), '30'); lim.size = 6;
@@ -18949,7 +19045,8 @@
       ['Name servers', 'dns'], ['LLDP', 'portset'], ['CDP', 'portset'], ['Energy saving (EEE)', 'portset'], ['Error recovery', 'portset'], ['Loopback detection', 'portset'], ['Jumbo frames', 'portset'], ['MAC address table', 'neighbors'],
       ['IGMP snooping', 'mcast'], ['MLD snooping', 'mcast'], ['Phone makers (OUI)', 'voice'], ['Trusted ports', 'dhcp'], ['ARP inspection', 'dhcp'], ['DHCP snooping', 'dhcp'], ['IP source guard', 'dhcp'], ['DHCP relay', 'dhcpsrv'], ['DHCP servers', 'dhcpsrv'], ['SYN flood', 'dos'], ['Martian addresses', 'dos'],
       ['CoS to queue', 'qos'], ['DSCP to queue', 'qos'], ['Rate limit', 'qos'], ['Reboot later', 'reboot'], ['Wireshark capture', 'capture'], ['RMON alarms', 'monitor'], ['Port history', 'monitor'], ['sFlow', 'monitor'], ['SSH', 'connection'], ['Console cable', 'connection'],
-      ['SNMP sign-in', 'connection'], ['How often the switch is read', 'connection'], ['PoE', 'ports'], ['Shut down a port', 'ports']];
+      ['SNMP sign-in', 'connection'], ['How often the switch is read', 'connection'], ['PoE', 'ports'], ['Shut down a port', 'ports'],
+      ['Logging levels', 'activity'], ['Log buffer', 'activity'], ['Failed sign-ins', 'who']];
     for (const [t, pg] of extra) {
       const where = (navOf(pg) || {}).label || PAGES[pg].title;
       if (!out.some((o) => o.label === t && o.where === where)) out.push({ label: t, where, go: () => showPage(s, pg) });
@@ -19692,5 +19789,115 @@
     });
     pane.appendChild(actions);
     pane.appendChild(msg);
+  }
+
+  // =================================================================
+  // 38-switch-log.js: the switch's own log (Events and logs) and the
+  // failed sign-ins it counts (Who is signed in). Two cards on one
+  // reader.
+  // =================================================================
+
+  // A keyed panel pair with a server-side reader (standard B1 family b2).
+  // The reader is SERVER_PANELS.logs (no panel of its own); both cards draw
+  // from it (SHARES_READER). The data rides every full server collection as
+  // `logs` (module-collection.js, switch-logs.js).
+  //
+  // s._logs = { data, fetchedAt, loading, liveAt, collected }
+  // data = { levels: { buffer, flash, console }, file: { logged, ignored },
+  //   counts: { emergency .. debug } | null, entries: [{ index, time, app,
+  //   severity, mnemonic, text }], failedSignins: [{ user, address, service,
+  //   attempts, last }] }
+
+  // The severities, most severe first, and what keeping each one means.
+  const LOG_LEVELS = [
+    ['emergency', 'Emergencies only'], ['alert', 'Alerts and worse'], ['critical', 'Critical and worse'],
+    ['error', 'Errors and worse'], ['warning', 'Warnings and worse'], ['notice', 'Notices and worse'],
+    ['info', 'Information and worse'], ['debug', 'Everything, with debug'], ['off', 'Nothing']
+  ];
+  const LOG_LEVEL_WORDS = Object.fromEntries(LOG_LEVELS);
+  const SEVERITY_WORDS = { emergency: 'Emergency', alert: 'Alert', critical: 'Critical', error: 'Error', warning: 'Warning', notice: 'Notice', info: 'Info', debug: 'Debug' };
+  const SEVERITY_PILL = { emergency: 'crit', alert: 'crit', critical: 'crit', error: 'crit', warning: 'warn', notice: 'idle', info: 'idle', debug: 'idle' };
+
+  // The reader's data for a card built on it, or null after showing why
+  // there is none yet (no SNMP, waiting, an error).
+  function logsReady(s, body, p, what) {
+    if (!s.target) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Connect with SNMP to see ' + what + '.')); return null; }
+    s._logs = s._logs || {};
+    if (!s._ktReconcile) panelEnsure(s, 'logs');
+    const d = s._logs.data;
+    const shape = !d ? 'wait' : (d.error ? 'error' : 'ready');
+    if (s._ktReconcile && p._logsShape !== shape) { s._ktStructural = true; return null; }
+    p._logsShape = shape;
+    if (shape === 'wait') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Waiting for data…')); return null; }
+    if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', 'Could not read ' + what + ': ' + d.error)); return null; }
+    return d;
+  }
+
+  // ---- The switch's own log ----
+
+  function paintSwitchLogPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = logsReady(s, body, p, 'the switch’s log');
+    if (!d) return;
+    const entries = d.entries || [];
+    const shape = entries.length ? 'e' : '';
+    if (s._ktReconcile && p._slShape !== shape) { s._ktStructural = true; return; }
+    p._slShape = shape;
+    const sub = (title, note) => { if (!s._ktReconcile) body.appendChild(subHead(title, note).node); };
+
+    // How many of each severity, since the switch started: one line of facts.
+    if (!s._ktReconcile) { p._slCounts = el('dl', 'facts pf-facts'); body.appendChild(p._slCounts); }
+    clear(p._slCounts);
+    const c = d.counts;
+    if (c) {
+      const kv = (k, v) => { const it = el('div'); it.appendChild(el('dt', null, k)); it.appendChild(el('dd', null, v)); p._slCounts.appendChild(it); };
+      const worse = ['emergency', 'alert', 'critical'].reduce((n, k) => n + (c[k] || 0), 0);
+      kv('Critical or worse', grouped(worse));
+      kv('Errors', grouped(c.error || 0));
+      kv('Warnings', grouped(c.warning || 0));
+      kv('Notices', grouped(c.notice || 0));
+      kv('Information', grouped(c.info || 0));
+    }
+
+    sub('What the switch keeps', 'The lowest severity it writes to each place. Changing it changes the running configuration.');
+    const lv = d.levels || {};
+    const opts = LOG_LEVELS.map(([value, label]) => ({ label, value }));
+    const levelCell = (key, what) => (lv[key] == null ? { v: 'Not reported' } : {
+      cellNode: selectSet(opts, lv[key], (v, btn) => panelWrite('logs', btn, s, '/api/logs/levels', { [key]: v }, 'Set what the ' + what + ' keeps'), 'Severities kept in the ' + what),
+      sig: 'lvl:' + key + ':' + lv[key]
+    });
+    mountSettings(body, s, p, 'logs:levels', [
+      settingRow('lvl:buffer', 'Memory', 'The messages listed below. Cleared when the switch restarts.', levelCell('buffer', 'memory log')),
+      settingRow('lvl:flash', 'Flash', 'A log file that survives a restart' + (d.file && d.file.logged != null ? '; ' + grouped(d.file.logged) + ' messages written so far' : '') + '.', levelCell('flash', 'flash log')),
+      settingRow('lvl:console', 'Console', 'The serial console. Set from the command line.', { v: LOG_LEVEL_WORDS[lv.console] || 'Not reported' })
+    ]);
+
+    sub('Messages', entries.length ? nOf(entries.length, 'message', 'messages') + ', newest first. Times are the switch’s clock.' : '');
+    if (entries.length) {
+      mountInto(body, s, p, 'logs:entries', ['When', 'Severity', 'From', 'Message'], entries.map((e) => ({
+        key: 'log:' + e.index,
+        cells: [{ v: e.time, mono: true }, { pill: SEVERITY_PILL[e.severity] || 'idle', v: SEVERITY_WORDS[e.severity] || e.severity || '' },
+          { v: [e.app, e.mnemonic].filter(Boolean).join(' ') }, { v: e.text.replace(/^%[A-Z0-9_]+-[A-Z]-[A-Za-z0-9_]+:\s*/, '') }]
+      })), { pageSize: 50 });
+    } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch has no messages in memory.'));
+  }
+
+  // ---- Failed sign-ins ----
+
+  function paintSigninsPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = logsReady(s, body, p, 'failed sign-ins');
+    if (!d) return;
+    const rows = d.failedSignins || [];
+    const shape = rows.length ? 'r' : '';
+    if (s._ktReconcile && p._fsShape !== shape) { s._ktStructural = true; return; }
+    p._fsShape = shape;
+    if (!rows.length) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch has counted no failed sign-ins since it started.')); return; }
+    if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Sign-ins the switch refused, per user, address and way in, counted since it started. Times are the switch’s clock.'));
+    mountInto(body, s, p, 'logs:failed', ['User', 'From', 'How', 'Attempts', 'Last'], rows.map((r) => ({
+      key: 'fs:' + r.user + '|' + r.address + '|' + r.service,
+      cells: [{ v: r.user || '(none)', mono: true }, { v: r.address, mono: true }, { v: r.service || '' },
+        { v: grouped(r.attempts), mono: true }, { v: r.last, mono: true }]
+    })));
   }
 })();

@@ -1,0 +1,100 @@
+'use strict';
+// The switch log reader and the log-level write (switch-logs.js) against a
+// fake SNMP session seeded with what 192.168.98.253 (C1300-24MGP-4X,
+// 4.1.9.92) answered on 2 Dec 2026, user name and address scrubbed.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const snmp = require('net-snmp');
+const logs = require('../switch-logs');
+const { fakeSession } = require('./support/fake-snmp');
+
+const T = snmp.ObjectType;
+const int = (n) => [T.Integer, n];
+const u32 = (n) => [T.Gauge, n];
+const c32 = (n) => [T.Counter, n];
+const str = (s) => [T.OctetString, Buffer.from(s)];
+
+// A failed sign-in row's index as the switch makes it:
+// insertion.len.name.type.len.address.service
+const failedKey = (ins, user, ip, service) => [ins, user.length].concat(Array.from(Buffer.from(user)), [1, 4], ip.split('.').map(Number), [service]).join('.');
+
+function sample() {
+  const v = {};
+  const S = logs.SCALARS;
+  v[S.console] = int(6);
+  v[S.flash] = int(3);
+  v[S.buffer] = int(6);
+  v[S.fileIgnored] = c32(15862);
+  v[S.fileLogged] = c32(116);
+  // Two messages: the newest has the lower index.
+  const L = logs.LOG;
+  for (const [ix, ctr, time, app, sev, mn, txt] of [
+    [2147324076, 4294807724, '02-Dec-2026 18:00:02 ', 'TFTP', 1, 'TftpRxERROR', '%TFTP-A-TftpRxERROR: An error message was received: 5 <Unknown transfer>\r\n'],
+    [2147324084, 4294807732, '02-Dec-2026 17:59:23 ', 'TFTP', 1, 'TftpRxERROR', '%TFTP-A-TftpRxERROR: An error message was received: 5 <Unknown transfer>\r\n']]) {
+    v[L + '.1.' + ix] = u32(ctr);
+    v[L + '.2.' + ix] = str(time);
+    v[L + '.3.' + ix] = str(app);
+    v[L + '.4.' + ix] = int(sev);
+    v[L + '.5.' + ix] = str(mn);
+    v[L + '.6.' + ix] = str(txt);
+    for (let c = 7; c <= 12; c++) v[L + '.' + c + '.' + ix] = str('');
+  }
+  // Counted since the switch started: 19 notice, 974 info.
+  [0, 0, 0, 0, 0, 19, 974, 0].forEach((n, i) => { v[logs.SEV_COUNTS + '.' + (i + 2) + '.1'] = c32(n); });
+  const F = logs.FAILED;
+  for (const [ins, user, when, n] of [[2147483624, 'Rcxxxxx', '01-Dec-2026 18:52:10', 3], [2147483627, 'Rdxxxxxx', '01-Dec-2026 18:35:24', 21]]) {
+    const k = failedKey(ins, user, '203.0.113.101', 3);
+    v[F + '.1.' + k] = u32(ins);
+    v[F + '.6.' + k] = str(when);
+    v[F + '.7.' + k] = u32(n);
+  }
+  return v;
+}
+
+test('readLogs reads the levels, the counts, the messages newest first and the failed sign-ins', async () => {
+  const r = await logs.readLogs(fakeSession(sample()));
+  assert.deepEqual(r.levels, { buffer: 'info', flash: 'error', console: 'info' });
+  assert.deepEqual(r.file, { logged: 116, ignored: 15862 });
+  assert.deepEqual(r.counts, { emergency: 0, alert: 0, critical: 0, error: 0, warning: 0, notice: 19, info: 974, debug: 0 });
+  assert.deepEqual(r.entries.map((e) => [e.time, e.severity, e.app, e.mnemonic]), [
+    ['02-Dec-2026 18:00:02', 'alert', 'TFTP', 'TftpRxERROR'], ['02-Dec-2026 17:59:23', 'alert', 'TFTP', 'TftpRxERROR']]);
+  assert.equal(r.entries[0].text, '%TFTP-A-TftpRxERROR: An error message was received: 5 <Unknown transfer>');
+  assert.deepEqual(r.failedSignins, [
+    { user: 'Rcxxxxx', address: '203.0.113.101', service: 'SSH', attempts: 3, last: '01-Dec-2026 18:52:10' },
+    { user: 'Rdxxxxxx', address: '203.0.113.101', service: 'SSH', attempts: 21, last: '01-Dec-2026 18:35:24' }]);
+});
+
+test('readLogs returns empty parts when the switch has none of it', async () => {
+  const r = await logs.readLogs(fakeSession({}));
+  assert.deepEqual(r.levels, { buffer: null, flash: null, console: null });
+  assert.equal(r.counts, null);
+  assert.deepEqual(r.entries, []);
+  assert.deepEqual(r.failedSignins, []);
+});
+
+test('a failed sign-in index with an IPv6 address decodes', () => {
+  const a = [7, 2, 97, 98, 2, 16, 32, 1, 13, 184, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 4];
+  assert.deepEqual(logs.failedIndex(a), { user: 'ab', address: '2001:db8::1', service: 'HTTPS' });
+});
+
+test('setLevels sends both levels in one PDU and reads them back', async () => {
+  const s = fakeSession(sample());
+  const r = await logs.setLevels(s, { buffer: 'warning', flash: 'off' });
+  assert.deepEqual(s.sets, [[
+    { oid: logs.SCALARS.buffer, type: T.Integer, value: 4 },
+    { oid: logs.SCALARS.flash, type: T.Integer, value: 8 }]]);
+  assert.deepEqual(r, { levels: { buffer: 'warning', flash: 'off' } });
+});
+
+test('setLevels refuses an unknown level and an empty change before sending anything', async () => {
+  const s = fakeSession(sample());
+  await assert.rejects(logs.setLevels(s, { buffer: 'loud' }), /must be one of/);
+  await assert.rejects(logs.setLevels(s, {}), /Nothing to change/);
+  assert.equal(s.sets.length, 0);
+});
+
+test('setLevels says so when the switch answers but the level does not read back', async () => {
+  const v = sample();
+  const s = fakeSession(v, { afterSet: (vbs, vals) => { vals[logs.SCALARS.buffer] = int(6); } });
+  await assert.rejects(logs.setLevels(s, { buffer: 'debug' }), /reads back as info/);
+});
