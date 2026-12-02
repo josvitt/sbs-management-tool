@@ -100,6 +100,11 @@ address, which is plenty: the app checks once a day.
 **Install** downloads and checks the new version first, then restarts the
 app. Your saved switches, logs, history and layouts are kept. If the new
 version doesn't start properly, the app goes back to the old one by itself.
+While it works, the Updates window shows each step (download, unpack,
+check, install dependencies, check the new version loads, restart), how far
+the download and the dependencies have got, the time so far and roughly how
+long is left, and a log you can open. You can close the window and come back;
+after the restart the page reloads and shows the result.
 After an update you can also choose **Go back** until the next update. The
 PC needs to reach `api.github.com`, `codeload.github.com` and
 `registry.npmjs.org`.

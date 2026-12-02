@@ -315,6 +315,12 @@ note it here), never as inline styles on a one-off node.
   reset, like Arrange this page.
 - **Front panel port** (`.fp-port` + `up|poe|shut|fault|uplink`): one port as on
   the switch. Used by the Front panel, Every port and the picker.
+- **Update progress** (`.update-bar` / `.update-steps` / `.update-log`,
+  25-updates.js): a run's steps with a mark each (✓, spinner, ✕, ○), a note
+  on the right (how far, or how long it took), a bar that fills by
+  `transform`, the time so far and left, and the log in a `<details>`.
+  Built once (`buildUpdateProgress`) and painted in place every second
+  (`paintUpdateProgress`), so an open log keeps its scroll.
 - **Change flash**: `flashValue(node)` adds `.value-changed` so that a value that
   just changed is felt.
 

@@ -641,6 +641,26 @@ th.sticky-col { z-index: 3; }
   white-space: pre-wrap; word-break: break-word;
 }
 .update-auto { margin-top: 14px; font-size: 13px; white-space: normal; }
+/* An update in progress (25-updates.js): a bar, its steps, and the log.
+   The bar fills by transform only (A6). */
+.update-bar { height: 6px; margin-top: 4px; background: var(--panel-3); border-radius: 3px; overflow: hidden; }
+.update-bar-fill {
+  height: 100%; width: 100%; background: var(--accent); transform-origin: left center;
+  transform: scaleX(0); transition: transform var(--dur-short) var(--ease-out);
+}
+.update-bar.crit .update-bar-fill { background: var(--red); }
+.update-steps { list-style: none; margin: 10px 0 0; padding: 0; }
+.update-step { display: flex; align-items: baseline; gap: 8px; font-size: 13px; line-height: 1.7; color: var(--muted); }
+.update-step.running, .update-step.done { color: var(--text); }
+.update-step.failed { color: var(--red); }
+.update-step-mark { flex: 0 0 16px; text-align: center; }
+.update-step.done .update-step-mark { color: var(--green); }
+.update-step-mark .spinner.inline { margin-right: 0; }
+.update-step-label { flex: 1 1 auto; min-width: 0; }
+.update-step-note { flex: 0 1 auto; color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; }
+.update-log, .update-last { margin-top: 10px; font-size: 13px; }
+.update-log summary, .update-last summary { cursor: pointer; color: var(--accent-text); }
+.update-log-text { margin-top: 6px; max-height: 220px; font-family: var(--mono); font-size: 12px; white-space: pre; overflow: auto; word-break: normal; }
 
 /* ---------- MIB explorer ---------- */
 #mib-panel {

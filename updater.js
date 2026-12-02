@@ -15,6 +15,9 @@
  *      must load before anything is swapped.
  *
  * Only then does it write updates/pending.json and ask server.js to restart.
+ * Install answers at once; the work goes on in the background and reports
+ * each step, the bytes downloaded, the packages installed and a log through
+ * status().progress (update-progress.js), which the Updates window polls.
  * The swap itself, the rollback, and the list of files an update never
  * touches are in update-boot.js, which runs before anything else loads. A
  * failure at any step above leaves the running app exactly as it was.
@@ -27,6 +30,7 @@ const path = require('path');
 const { execFile } = require('child_process');
 const boot = require('./update-boot');
 const { extractTarGz } = require('./targz');
+const progress = require('./update-progress');
 
 const REPO = process.env.SBS_UPDATE_REPO || 'josvitt/sbs-management-tool';
 const API = 'https://api.github.com';
@@ -47,7 +51,9 @@ function create(deps) {
   const p = boot.paths(appDir);
   const files = {
     settings: path.join(p.dir, 'settings.json'),
-    latest: path.join(p.dir, 'latest.json')
+    latest: path.join(p.dir, 'latest.json'),
+    lastRun: path.join(p.dir, 'last-run.json'),
+    timings: path.join(p.dir, 'timings.json')
   };
   const doFetch = deps.fetch || ((...a) => fetch(...a));
   const log = deps.log || { info() {}, warn() {}, error() {} };
@@ -57,6 +63,9 @@ function create(deps) {
   let phase = 'idle';       // idle | checking | downloading | preparing | restarting
   let phaseError = null;
   let timer = null;
+  let tracker = null;       // the run in progress (update-progress.js)
+  let job = null;           // its promise, for settled()
+  const saveRun = () => { try { if (tracker) boot.writeJson(files.lastRun, tracker.run); } catch (e) { /* the run is still in memory */ } };
 
   // ---- versions ----
   function currentVersion() {
@@ -133,7 +142,7 @@ function create(deps) {
     return status();
   }
 
-  async function download(tag) {
+  async function download(tag, onProgress) {
     // The API answers with a redirect to codeload.github.com.
     const r = await api(API + '/repos/' + REPO + '/tarball/' + encodeURIComponent(tag),
       { redirect: 'manual', signal: AbortSignal.timeout(60000) });
@@ -148,66 +157,142 @@ function create(deps) {
     if (!res.ok) throw new Error('Download failed: ' + explain(res));
     const len = Number(res.headers.get('content-length') || 0);
     if (len > MAX_DOWNLOAD) throw new Error('The release archive is larger than expected.');
-    return readLimited(res, MAX_DOWNLOAD);
+    if (onProgress) onProgress(0, len || null);
+    return readLimited(res, MAX_DOWNLOAD, (n) => onProgress && onProgress(n, len || null));
   }
 
   /**
-   * Prepare the newest release and restart into it. Resolves once the
-   * restart is requested; any failure rejects and leaves the app as it was.
+   * Start preparing the newest release. Answers at once with the status (its
+   * `progress` shows the steps); the work goes on in the background, and a
+   * failure there leaves the app as it was and shows in progress and
+   * phaseError. Refuses (throws) only when there is nothing to install or an
+   * update is already running.
    */
-  async function install() {
-    if (phase !== 'idle') throw new Error('An update is already in progress.');
+  function install() {
+    if (phase !== 'idle') return Promise.reject(new Error('An update is already in progress.'));
     const latest = (boot.readJson(files.latest) || {}).latest;
     const from = currentVersion();
-    if (!latest || !isNewer(latest.version, from)) throw new Error('There is no newer version to install. Check for updates first.');
-    const dir = path.join(p.staging, latest.version);
+    if (!latest || !isNewer(latest.version, from)) return Promise.reject(new Error('There is no newer version to install. Check for updates first.'));
     phaseError = null;
+    phase = 'downloading';
+    const timings = boot.readJson(files.timings);
+    tracker = progress.createRun({ version: latest.version, from, timings, now: deps.now });
+    tracker.line('Updating from ' + from + ' to ' + latest.version);
+    job = prepare(latest, from, timings).catch(() => { /* recorded in progress and phaseError */ });
+    return Promise.resolve(status());
+  }
+
+  /** Resolves once a running install has finished or failed (tests, shutdown). */
+  function settled() { return job || Promise.resolve(); }
+
+  async function prepare(latest, from, timings) {
+    const dir = path.join(p.staging, latest.version);
+    const t = tracker;
     try {
-      phase = 'downloading';
       log.info('update', 'Downloading update', { version: latest.version });
-      const gz = await download(latest.tag);
+      t.begin('download', 'Downloading ' + latest.tag + ' from GitHub');
+      saveRun();
+      const expected = timings && timings.bytes;
+      const gz = await download(latest.tag, (n, total) => {
+        const of = total || expected || null;
+        t.progress('download', of ? Math.min(0.99, n / of) : null, { bytes: n, total: of, approx: !total && !!of });
+      });
+      t.progress('download', 1, { bytes: gz.length, total: gz.length, approx: false });
+      t.end('download', 'Downloaded ' + gz.length + ' bytes');
 
       phase = 'preparing';
+      t.begin('unpack', 'Unpacking into updates/staging/' + latest.version);
+      saveRun();
       boot.remove(p.staging);
-      extractTarGz(gz, dir, { strip: 1 });
+      const out = extractTarGz(gz, dir, { strip: 1 });
+      t.end('unpack', 'Unpacked' + (out && out.files != null ? ' ' + out.files + ' files' : ''));
+
+      t.begin('verify', 'Checking the release says version ' + latest.version);
       const pkg = boot.readJson(path.join(dir, 'package.json'));
       if (!pkg || pkg.version !== latest.version) {
         throw new Error('The downloaded release says version ' + (pkg && pkg.version) + ', not ' + latest.version + '.');
       }
       for (const n of fs.readdirSync(dir)) if (boot.isProtected(n)) boot.remove(path.join(dir, n));
+      t.end('verify', 'It is version ' + pkg.version);
+
+      // npm logs one line per package tarball at --loglevel=http; counted
+      // against the lockfile's packages, that is how far the install is.
+      t.begin('dependencies', 'Running npm ci (installing the new version\'s dependencies)');
+      saveRun();
+      const lock = boot.readJson(path.join(dir, 'package-lock.json'));
+      const total = lock && lock.packages ? Object.entries(lock.packages).filter(([k, v]) => k && !(v && v.dev)).length : 0;
+      let done = 0;
+      const npmOut = (text) => {
+        for (const ln of String(text).split(/\r?\n/)) {
+          if (!ln.trim()) continue;
+          if (/^npm http (fetch|cache) .*\.tgz/.test(ln)) {
+            done++;
+            if (total) t.progress('dependencies', Math.min(0.98, done / total), { done: Math.min(done, total), total });
+          }
+          t.line(ln);
+        }
+      };
       // Its own cache under updates/: the service account may have no usable
       // home folder, and ProtectSystem=strict allows writes only to the app.
       const npmEnv = Object.assign({}, process.env, { npm_config_cache: path.join(p.dir, 'npm-cache'), npm_config_update_notifier: 'false' });
-      await run(process.execPath, [npmCli(), 'ci', '--omit=dev', '--no-audit', '--no-fund'], {
+      await run(process.execPath, [npmCli(), 'ci', '--omit=dev', '--no-audit', '--no-fund', '--loglevel=http'], {
         cwd: dir, timeout: NPM_TIMEOUT_MS,
-        env: npmEnv
+        env: npmEnv, onOutput: npmOut
       }, 'Installing the new version\'s dependencies failed');
       // The Windows service starts node_modules/node-windows/lib/wrapper.js,
       // which install-service.bat added outside package.json. Without it in
       // the new node_modules the service could not start again.
       const nw = boot.readJson(path.join(appDir, 'node_modules', 'node-windows', 'package.json'));
       if (nw && nw.version) {
+        t.line('Carrying the Windows service helper (node-windows ' + nw.version + ') over');
         await run(process.execPath, [npmCli(), 'install', '--no-save', '--no-audit', '--no-fund', 'node-windows@' + nw.version], {
           cwd: dir, timeout: NPM_TIMEOUT_MS,
-          env: npmEnv
+          env: npmEnv, onOutput: (x) => t.line(x)
         }, 'Carrying the Windows service helper (node-windows) over failed');
       }
-      const out = await run(process.execPath, [path.join('scripts', 'self-check.js')], { cwd: dir, timeout: 60000 },
+      t.end('dependencies', 'Dependencies installed');
+
+      t.begin('selfcheck', 'Loading every module of the new version (scripts/self-check.js)');
+      saveRun();
+      const check = await run(process.execPath, [path.join('scripts', 'self-check.js')], { cwd: dir, timeout: 60000 },
         'The new version failed its start-up check');
-      if (!/self-check ok/.test(out)) throw new Error('The new version failed its start-up check.');
+      if (!/self-check ok/.test(check)) throw new Error('The new version failed its start-up check.');
+      t.end('selfcheck', check.trim());
 
       boot.writeJson(p.pending, { action: 'install', version: latest.version, from, staged: path.relative(p.dir, dir), at: new Date().toISOString() });
+      try { boot.writeJson(files.timings, progress.timingsOf(t.run, timings)); } catch (e) { /* only the next estimate */ }
       log.info('update', 'Update prepared; restarting into it', { version: latest.version, from });
+      t.begin('restart', 'Restarting: the app swaps the new version in as it starts, then starts again');
+      saveRun();
       phase = 'restarting';
       setTimeout(restart, 300);
-      return status();
     } catch (e) {
       phase = 'idle';
       phaseError = e.message;
+      t.fail(e.message);
+      saveRun();
       boot.remove(p.staging);
       log.error('update', 'Update failed; nothing was changed', { version: latest.version, message: e.message });
       throw e;
     }
+  }
+
+  // At start-up: a run that ended in a restart is finished here, as done when
+  // this is the version it installed (and its restart time is kept for the
+  // next estimate), or as failed when the app came back as another version.
+  function finishRestart() {
+    const last = boot.readJson(files.lastRun);
+    if (!last || last.state !== 'restarting') return;
+    const t = progress.track(last, deps.now);
+    const outcome = boot.readJson(p.status);
+    if (currentVersion() === last.version) {
+      t.end('restart', 'Running ' + last.version);
+      const timings = boot.readJson(files.timings);
+      try { boot.writeJson(files.timings, progress.timingsOf(last, timings)); } catch (e) { /* only the next estimate */ }
+    } else {
+      t.fail((outcome && outcome.message) || ('The app started again as ' + currentVersion() + ', not ' + last.version + '.'));
+    }
+    try { boot.writeJson(files.lastRun, last); } catch (e) { /* best effort */ }
   }
 
   function requestRollback() {
@@ -248,10 +333,16 @@ function create(deps) {
   function start() {
     // A token saved by an earlier version is no longer used: remove it.
     boot.remove(path.join(p.dir, 'token.enc'));
+    finishRestart();
     confirmWhenHealthy();
     schedule();
   }
   function stop() { if (timer) clearTimeout(timer); timer = null; }
+
+  const now = () => (deps.now ? deps.now() : Date.now());
+  function withEstimate(r) {
+    return r ? Object.assign({}, r, { estimate: progress.estimate(r, now()) }) : null;
+  }
 
   function status() {
     const rec = boot.readJson(files.latest) || {};
@@ -265,22 +356,26 @@ function create(deps) {
       latest: rec.latest || null,
       available: !!(rec.latest && isNewer(rec.latest.version, current)),
       phase, phaseError,
+      // The run in progress, else the last one (kept across the restart).
+      progress: withEstimate((tracker && tracker.run) || boot.readJson(files.lastRun)),
+      now: now(),
       lastOutcome: boot.readJson(p.status),
       previous: applied && applied.backup && fs.existsSync(path.join(p.dir, applied.backup))
         ? { version: applied.from, confirmed: !!applied.confirmed } : null
     };
   }
 
-  return { check, install, requestRollback, status, saveSettings, start, stop, confirmWhenHealthy, isNewer, currentVersion };
+  return { check, install, settled, requestRollback, status, saveSettings, start, stop, confirmWhenHealthy, isNewer, currentVersion };
 }
 
 // The body, read a chunk at a time and abandoned past `limit`: a reply that
 // gives no length is not read whole into memory first.
-async function readLimited(res, limit) {
+async function readLimited(res, limit, onProgress) {
   const tooBig = () => new Error('The release archive is larger than expected.');
   if (!res.body || typeof res.body.getReader !== 'function') {
     const buf = Buffer.from(await res.arrayBuffer());
     if (buf.length > limit) throw tooBig();
+    if (onProgress) onProgress(buf.length);
     return buf;
   }
   const reader = res.body.getReader();
@@ -292,6 +387,7 @@ async function readLimited(res, limit) {
     total += value.length;
     if (total > limit) { try { await reader.cancel(); } catch (e) { /* gone already */ } throw tooBig(); }
     chunks.push(Buffer.from(value));
+    if (onProgress) onProgress(total);
   }
   return Buffer.concat(chunks, total);
 }
@@ -308,16 +404,32 @@ function npmCli() {
   return found;
 }
 
+// opts.onOutput, when given, is handed the child's output (stdout and
+// stderr) a line at a time as it arrives, for the update's log.
 function runChild(cmd, args, opts, failMessage) {
+  const { onOutput, ...execOpts } = opts || {};
   return new Promise((resolve, reject) => {
-    execFile(cmd, args, Object.assign({ maxBuffer: 16 * 1024 * 1024, windowsHide: true }, opts), (err, stdout, stderr) => {
+    const child = execFile(cmd, args, Object.assign({ maxBuffer: 16 * 1024 * 1024, windowsHide: true }, execOpts), (err, stdout, stderr) => {
       if (err) {
         const tail = String(stderr || stdout || err.message).trim().split(/\r?\n/).slice(-3).join(' ');
         return reject(new Error(failMessage + ': ' + tail));
       }
       resolve(String(stdout || ''));
     });
+    if (onOutput) {
+      // Whole lines only: a chunk can end part-way through one.
+      for (const stream of [child.stdout, child.stderr]) {
+        if (!stream) continue;
+        let rest = '';
+        stream.on('data', (d) => {
+          const parts = (rest + String(d)).split(/\r?\n/);
+          rest = parts.pop();
+          for (const ln of parts) if (ln.trim()) onOutput(ln);
+        });
+        stream.on('end', () => { if (rest.trim()) onOutput(rest); rest = ''; });
+      }
+    }
   });
 }
 
-module.exports = { create, REPO, readLimited };
+module.exports = { create, REPO, readLimited, runChild };

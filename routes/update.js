@@ -18,13 +18,14 @@ module.exports = function register(app, updater) {
     }
   });
 
-  // Answers once the new version is downloaded, installed beside the app and
-  // checked; the app then restarts into it a moment later.
+  // Answers at once with the status: the download, preparation and restart
+  // go on in the background and show in GET /api/update/status (progress).
+  // A refusal (nothing newer, an update already running) is a 409.
   app.post('/api/update/install', async (req, res) => {
     try {
       res.json(await updater.install());
     } catch (e) {
-      res.status(500).json({ error: e.message });
+      res.status(409).json({ error: e.message });
     }
   });
 
