@@ -225,6 +225,26 @@
   // ---- shared building blocks (used by every module) ----
   // A labelled form field: <div class="FIELDCLASS"><label>..</label><control></div>.
   // The default class suits the form grids; pass another for a different layout.
+  /**
+   * Does this switch's SNMP session encrypt what it sends (SNMPv3 with a
+   * privacy method)? The browser's target names the methods
+   * (authProtocol/privProtocol); an older saved one may carry only `level`.
+   * The same rule as the server's v3SecurityOf (snmp-core.js).
+   */
+  function sessionHasPrivacy(s) {
+    const t = (s && s.target) || {};
+    if (String(t.version) !== '3' || !t.v3) return false;
+    const priv = t.v3.privProtocol;
+    return priv !== undefined ? !!priv && priv !== 'none' : String(t.v3.level) === 'authPriv';
+  }
+
+  // The warning shown where a secret is typed (a password, a community, a
+  // shared key) when the session would carry it as plain text; null otherwise.
+  function cleartextWarning(s, what) {
+    if (sessionHasPrivacy(s)) return null;
+    return el('div', 'sw-warn', 'This connection is not SNMPv3 with privacy, so ' + (what || 'the password') + ' crosses the network as plain text.');
+  }
+
   function field(labelText, control, cls) {
     const f = el('div', cls || 'snmp-field');
     f.appendChild(el('label', '', labelText));
@@ -5755,10 +5775,7 @@
     return !!known;
   }
   // The session negotiates privacy, so a shared key typed here is encrypted.
-  function aaaIsV3Priv(s) {
-    const t = s.target || {};
-    return String(t.version) === '3' && !!t.v3 && String(t.v3.level) === 'authPriv';
-  }
+  const aaaIsV3Priv = (s) => sessionHasPrivacy(s);
   function aaaRefresh(s) { return refreshTables(s, AAA_TABLES); }
   // One add/edit/delete. A 409 carries the server's warning that the shared key
   // would cross the network in cleartext; the caller asks before resending.
@@ -10197,6 +10214,21 @@
   }
   // True if the given SVI ifIndex is the management interface.
   function isManagementIf(s, ifIndex) { const m = managementIfIndex(s); return m != null && ifIndex != null && parseInt(ifIndex, 10) === m; }
+  // The VLAN whose interface holds the management address, or null.
+  function managementVlan(s) {
+    const m = managementIfIndex(s);
+    if (m == null || !s.health) return null;
+    for (const [vlan, r] of derivePorts(s, s.health).sviByVlan) if (parseInt(r.index, 10) === m) return Number(vlan);
+    return null;
+  }
+  // What a port faces when it looks like an uplink (derivePorts), or null.
+  // The app's own connection most likely runs through such a port, so a
+  // write that could stop it passing that traffic is locked there (§B6).
+  function uplinkOf(s, ifIndex) {
+    if (!s.health) return null;
+    const u = derivePorts(s, s.health).uplinks;
+    return u.get(portNameOf(s, ifIndex)) || u.get(String(ifIndex)) || null;
+  }
 
   // After an SVI/IPv4 change the switch needs a moment to create the L3
   // interface row (and, for DHCP, to obtain a lease). Refresh the VLAN + SVI
@@ -11607,6 +11639,9 @@
       const views = snmpView(s);
       const sec = formSection('Community');
       const name = textInput(c ? c.community : '', 'community string');
+      // A new community string is a secret sent to the switch.
+      const warn = c ? null : cleartextWarning(s, 'the community string');
+      if (warn) sec.body.appendChild(warn);
       sec.body.appendChild(field('Community string', name));
       if (c) {
         name.disabled = true;
@@ -14744,14 +14779,6 @@
     return { row, input };
   }
 
-  // Over SNMPv1/v2c, and v3 without privacy, the password crosses the
-  // network as plain text (as the AAA shared key does, 09-aaa.js).
-  function cleartextWarning(s) {
-    const t = s.target || {};
-    const priv = String(t.version) === '3' && !!t.v3 && String(t.v3.level) === 'authPriv';
-    return priv ? null : el('div', 'sw-warn', 'This connection is not SNMPv3 with privacy, so the password crosses the network as plain text.');
-  }
-
   // Both boxes filled and the same, else a toast saying which.
   function passwordsMatch(a, b) {
     if (!a.value) { toast('Enter a password.', 'error'); return false; }
@@ -15188,8 +15215,13 @@
       sec.body.appendChild(field('Lock', lock));
       sec.body.appendChild(field('Learning', mode));
       sec.body.appendChild(field('Address limit', max));
+      // Locking an uplink would drop traffic from every device beyond it the
+      // port has not learned, this app's own connection among them (§B6).
+      const uplink = uplinkOf(s, ifx);
+      if (uplink && !sec0.locked) lock.disabled = true;
       sec.body.appendChild(el('div', 'card-sub', 'A locked port drops traffic from any device it has not learned. ' +
         'Do not lock the port this computer reaches the switch through.'));
+      if (uplink && !sec0.locked) sec.body.appendChild(el('div', 'sw-warn', 'Locking is not offered here: this port faces ' + uplink + ', so it likely carries this app’s connection to the switch.'));
       const { actions, apply } = applyActions('Apply port security');
       apply.addEventListener('click', (e) => panelWrite('portfeatures', e.currentTarget, s, '/api/ports/security',
         { ifIndex: ifx, locked: lock.value === '1', mode: mode.value, maxMacs: Number(max.value) }, 'Apply port security', done));
@@ -15823,6 +15855,25 @@
     return { label: 'Multicast', fill: (pane) => panelLoaded(s, 'security', pane, () => buildSnoopVlan(s, vlan, pane)) };
   }
 
+  // ---- lock-out guards (MODULE-STANDARD §B6) ----
+
+  // Does ARP inspection (on, or about to be) check the management VLAN?
+  function arpInspectsManagement(s, d, opts) {
+    const arp = (d && d.arp) || {};
+    const mv = managementVlan(s);
+    if (mv == null) return false;
+    const enabled = opts && opts.enabled != null ? opts.enabled : !!arp.enabled;
+    const inVlan = opts && opts.vlanOn != null ? opts.vlanOn : (arp.vlans || []).some((x) => x.vlan === mv);
+    return enabled && inVlan;
+  }
+  // Is some uplink port trusted for ARP inspection?
+  const arpTrustsAnUplink = (s, d) => ((d && d.arp && d.arp.trusted) || []).some((ifx) => !!uplinkOf(s, ifx));
+  // Why turning ARP inspection on (globally, or on `vlan`) is locked, or null.
+  function arpLockReason(s, d, change) {
+    if (!arpInspectsManagement(s, d, change) || arpTrustsAnUplink(s, d)) return null;
+    return 'ARP inspection would check the management VLAN with no uplink port trusted, which could cut this app off from the switch. Trust the uplink port for ARP inspection first.';
+  }
+
   // ---- the port popout's Security tab: trusted for DHCP snooping and ARP inspection ----
 
   function buildSecPort(s, ifx, pane) {
@@ -15836,8 +15887,12 @@
     const ipsg = onOffSelect(ipsgOn);
     // Locked on a port that faces another switch or router: its traffic is
     // not from DHCP clients, and it likely carries this app's connection.
-    const uplink = s.health ? (() => { const u = derivePorts(s, s.health).uplinks; return u.get(portNameOf(s, ifx)) || u.get(String(ifx)) || null; })() : null;
+    const uplink = uplinkOf(s, ifx);
     if (uplink && !ipsgOn) ipsg.disabled = true;
+    // Untrusting an uplink for ARP while ARP inspection checks the
+    // management VLAN would drop the ARP this app's connection needs.
+    const arpLocked = uplink && arpT && arpInspectsManagement(s, d);
+    if (arpLocked) arp.disabled = true;
     sec.body.appendChild(field('DHCP snooping', dhcp));
     sec.body.appendChild(field('ARP inspection', arp));
     sec.body.appendChild(field('IP source guard', ipsg));
@@ -15845,6 +15900,7 @@
       'On a port that is not trusted, the switch drops DHCP server replies and checks ARP packets. ' +
       'IP source guard drops traffic from an address that DHCP snooping did not hand to the device on this port.'));
     if (uplink && !ipsgOn) sec.body.appendChild(el('div', 'card-sub', 'IP source guard is locked here: this port faces ' + uplink + ', so it likely carries this app’s connection to the switch.'));
+    if (arpLocked) sec.body.appendChild(el('div', 'sw-warn', 'ARP trust is locked here: this port faces ' + uplink + ' and ARP inspection checks the management VLAN, so untrusting it could cut this app off from the switch.'));
     const { actions, apply } = applyActions('Apply');
     withConfirm(apply, (e) => {
       const steps = [];
@@ -15916,8 +15972,13 @@
         dhcp.verifyMac, '/api/security/dhcp', 'verifyMac', 'the MAC check'),
       secSwitchRow(s, 'd:file', 'Keep bindings in a file on flash', 'The addresses handed out survive a restart.',
         dhcp.file, '/api/security/dhcp', 'file', 'the bindings file'),
-      secSwitchRow(s, 'a:on', 'ARP inspection', 'Drops ARP that claims an address the device wasn’t given.',
-        arp.enabled, '/api/security/arp', 'enabled', 'ARP inspection', true),
+      (() => {
+        const why = !arp.enabled ? arpLockReason(s, d, { enabled: true }) : null;
+        if (!why) return secSwitchRow(s, 'a:on', 'ARP inspection', 'Drops ARP that claims an address the device wasn’t given.',
+          arp.enabled, '/api/security/arp', 'enabled', 'ARP inspection', true);
+        return settingRow('a:on', 'ARP inspection', 'Drops ARP that claims an address the device wasn’t given. ' + why,
+          toggleCell(arp.enabled, () => {}, { disabled: true, title: why, label: 'ARP inspection' }));
+      })(),
       secSwitchRow(s, 'a:val', 'Check MAC and IP in each packet', 'Also drops ARP whose addresses don’t match the packet around it.',
         arp.validation, '/api/security/arp', 'validation', 'the packet check'),
       settingRow('a:log', 'Seconds between log messages', 'How often the switch logs the ARP packets it drops.',
@@ -16065,6 +16126,11 @@
       sec.body.appendChild(field('DHCP snooping', dSel));
       sec.body.appendChild(field('ARP inspection', aSel));
       sec.body.appendChild(field('Fixed-address list', lSel));
+      const arpWhy = !a && vlan === managementVlan(s) ? arpLockReason(s, d, { vlanOn: true }) : null;
+      if (arpWhy) {
+        aSel.disabled = true;
+        sec.body.appendChild(el('div', 'sw-warn', arpWhy));
+      }
       sec.body.appendChild(el('div', 'card-sub', 'Devices in the fixed-address list pass ARP inspection on this VLAN without a DHCP snooping binding. ' +
         'Make a list under Fixed-address lists first.'));
       const { actions, apply } = applyActions('Apply');

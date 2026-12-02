@@ -69,3 +69,43 @@ test('a hold on one switch leaves the others alone', async () => {
     assert.equal(fulls, 1);
   } finally { collector.stop(); }
 });
+
+test('a write route holds the switch until it answers, however long it works', async () => {
+  let fulls = 0;
+  startWith(async () => { fulls++; return { alerts: [], summary: {} }; });
+  try {
+    const end = collector.writeStarted('10.0.0.5');
+    // Well past the quiet period, the route is still working: still held.
+    await sleep(500);
+    assert.equal(collector._internals.heldForWrite('10.0.0.5'), true);
+    await collector._internals.pollOnce({ target: { host: '10.0.0.5', port: 161 } }, {});
+    assert.equal(fulls, 0, 'no full collection while the route is working');
+    end(); end();   // finish and close both call it
+    assert.equal(collector._internals.heldForWrite('10.0.0.5'), true, 'the quiet period follows the end');
+    await sleep(350);
+    assert.equal(collector._internals.heldForWrite('10.0.0.5'), false);
+  } finally { collector.stop(); }
+});
+
+test('the writeHold middleware keeps the hold until the response ends', async () => {
+  const { EventEmitter } = require('events');
+  const { writeHold } = require('../write-hold');
+  startWith(async () => ({ alerts: [], summary: {} }));
+  try {
+    const res = new EventEmitter();
+    await new Promise((resolve) => writeHold()({ body: { target: { host: '10.0.0.6' } } }, res, resolve));
+    await sleep(500);
+    assert.equal(collector._internals.heldForWrite('10.0.0.6'), true, 'held while the route works');
+    res.emit('finish'); res.emit('close');
+    await sleep(350);
+    assert.equal(collector._internals.heldForWrite('10.0.0.6'), false);
+  } finally { collector.stop(); }
+});
+
+test('the config and pcap fetch routes take the write hold', () => {
+  const fs = require('fs');
+  const path = require('path');
+  const read = (f) => fs.readFileSync(path.join(__dirname, '..', 'routes', f), 'utf8');
+  assert.match(read('config.js'), /'\/api\/config\/fetch', writeHold\(\)/);
+  assert.match(read('opc.js'), /'\/api\/opc\/fetch-flash', writeHold\(\)/);
+});

@@ -42,7 +42,9 @@ module.exports = function register(app) {
     res.json(v);
   });
 
-  app.post('/api/config/fetch', async (req, res) => {
+  // The switch copies its config to us through rlCopyTable, a SET, so the
+  // fetch holds the collection like every other write.
+  app.post('/api/config/fetch', writeHold(), async (req, res) => {
     const { target, kind, tftpPort } = req.body || {};
     if (!target || !target.host) {
       return res.status(400).json({ error: 'target.host is required.' });

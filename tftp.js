@@ -10,6 +10,11 @@
  * read (offer()), under a random name that expires; any other name is
  * refused, so the service never hands out anything it was not asked to.
  *
+ * A write is accepted only under a name the app is waiting for (expect()),
+ * so a device that sends a file nobody asked for is refused at once and
+ * nothing of it is kept. A file the app was waiting for is held only until
+ * it is handed over (and COMPLETED_TTL_MS at most).
+ *
  * Received files are held in memory and handed to whoever asked for them.
  * Nothing touches the disk: a running-config contains credentials and
  * SNMP communities, and writing it out by default would be a poor trade
@@ -41,7 +46,8 @@ const offers = new Map();      // filename -> { buffer, timer, served: [resolve]
 // again, and gives up after READ_RETRIES silent tries.
 const READ_RESEND_MS = 2000;
 const READ_RETRIES = 6;
-const completed = new Map();   // filename -> { buffer, from, at }
+const completed = new Map();   // filename -> { buffer, from, at, timer }
+const COMPLETED_TTL_MS = 2 * 60000;
 const waiters = new Map();     // filename -> [resolve, ...]
 
 function cstr(buf, offset) {
@@ -83,7 +89,11 @@ function sendAck(rinfo, block) {
 function finish(key, xfer) {
   clearTimeout(xfer.timer);
   const buffer = Buffer.concat(xfer.chunks);
-  completed.set(xfer.name, { buffer, from: xfer.from, at: new Date() });
+  const prior = completed.get(xfer.name);
+  if (prior) clearTimeout(prior.timer);
+  const timer = setTimeout(() => { if (completed.get(xfer.name) && completed.get(xfer.name).timer === timer) completed.delete(xfer.name); }, COMPLETED_TTL_MS);
+  if (timer.unref) timer.unref();
+  completed.set(xfer.name, { buffer, from: xfer.from, at: new Date(), timer });
   log.info('tftp', 'Received file', { name: xfer.name, bytes: buffer.length, from: xfer.from });
   const list = waiters.get(xfer.name);
   if (list) {
@@ -141,6 +151,14 @@ function onMessage(msg, rinfo) {
       // response and keep the data already received (never reset).
       if (existing.oack) sendOack(rinfo, existing.oack);
       else sendAck(rinfo, 0);
+      return;
+    }
+
+    // Only a file the app is waiting for (expect()) may be written.
+    const wanted = name.value.replace(/^.*[\\/]/, '');
+    if (!waiters.has(wanted)) {
+      log.warn('tftp', 'Write request refused: not a file this app asked for', { name: wanted, from: rinfo.address });
+      sendError(rinfo, 2, 'Access violation');
       return;
     }
 
@@ -401,7 +419,11 @@ function expect(name, timeoutMs) {
   });
 }
 
+/** Drop a received file, and stop waiting for one that will not come. */
 function forget(name) {
+  waiters.delete(name);
+  const done = completed.get(name);
+  if (done) clearTimeout(done.timer);
   completed.delete(name);
 }
 

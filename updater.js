@@ -148,9 +148,7 @@ function create(deps) {
     if (!res.ok) throw new Error('Download failed: ' + explain(res));
     const len = Number(res.headers.get('content-length') || 0);
     if (len > MAX_DOWNLOAD) throw new Error('The release archive is larger than expected.');
-    const buf = Buffer.from(await res.arrayBuffer());
-    if (buf.length > MAX_DOWNLOAD) throw new Error('The release archive is larger than expected.');
-    return buf;
+    return readLimited(res, MAX_DOWNLOAD);
   }
 
   /**
@@ -276,6 +274,28 @@ function create(deps) {
   return { check, install, requestRollback, status, saveSettings, start, stop, confirmWhenHealthy, isNewer, currentVersion };
 }
 
+// The body, read a chunk at a time and abandoned past `limit`: a reply that
+// gives no length is not read whole into memory first.
+async function readLimited(res, limit) {
+  const tooBig = () => new Error('The release archive is larger than expected.');
+  if (!res.body || typeof res.body.getReader !== 'function') {
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (buf.length > limit) throw tooBig();
+    return buf;
+  }
+  const reader = res.body.getReader();
+  const chunks = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.length;
+    if (total > limit) { try { await reader.cancel(); } catch (e) { /* gone already */ } throw tooBig(); }
+    chunks.push(Buffer.from(value));
+  }
+  return Buffer.concat(chunks, total);
+}
+
 // npm ships beside node: <node dir>/node_modules/npm on Windows,
 // <prefix>/lib/node_modules/npm on Linux. SBS_NPM_CLI overrides.
 function npmCli() {
@@ -300,4 +320,4 @@ function runChild(cmd, args, opts, failMessage) {
   });
 }
 
-module.exports = { create, REPO };
+module.exports = { create, REPO, readLimited };

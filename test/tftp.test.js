@@ -48,9 +48,35 @@ test('an upload within the limit arrives whole (plain RFC 1350 transfer)', async
   c.close();
 });
 
+test('a file nobody asked for is refused at once and nothing of it is kept', async () => {
+  const port = await tftp.start(0);
+  const c = client(port);
+  const before = tftp.status();
+  const r = await c.send(wrq('unasked.bin'));
+  assert.equal(r.readUInt16BE(0), 5, 'ERROR, not an ACK');
+  assert.equal(r.readUInt16BE(2), 2, 'access violation');
+  const d = await c.send(data(1, Buffer.alloc(10, 0x43)));
+  assert.equal(d.readUInt16BE(0), 5, 'its data is refused too');
+  assert.equal(tftp.status().held, before.held);
+  assert.equal(tftp.status().inFlight, before.inFlight, 'no transfer was started');
+  c.close();
+});
+
+test('a name the app stopped waiting for is refused', async () => {
+  const port = await tftp.start(0);
+  const c = client(port);
+  const got = tftp.expect('late.cfg', 5000).catch(() => null);
+  tftp.forget('late.cfg');
+  const r = await c.send(wrq('late.cfg'));
+  assert.equal(r.readUInt16BE(0), 5);
+  c.close();
+  await Promise.race([got, new Promise((res) => setTimeout(res, 10))]);
+});
+
 test('an upload over TFTP_MAX_BYTES is refused with a TFTP error and never delivered', async () => {
   const port = await tftp.start(0);
   const c = client(port);
+  const got = tftp.expect('big.cfg', 300);
   await c.send(wrq('big.cfg'));
   let r;
   for (let block = 1; block <= 5; block++) {
@@ -59,7 +85,7 @@ test('an upload over TFTP_MAX_BYTES is refused with a TFTP error and never deliv
   }
   assert.equal(r.readUInt16BE(0), 5);
   assert.match(r.toString('ascii', 4), /too large/i);
-  await assert.rejects(tftp.expect('big.cfg', 300), /No file arrived/);
+  await assert.rejects(got, /No file arrived/);
   c.close();
 });
 

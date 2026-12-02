@@ -32,7 +32,12 @@ app.use((req, res, next) => {
   const b = req.body;
   if (b && typeof b === 'object' && b.target && typeof b.target === 'object') {
     const state = vault.load();
-    b.target = credentials.resolveTarget(b.target, state && !state.unreadable ? state : null);
+    try {
+      b.target = credentials.resolveTarget(b.target, state && !state.unreadable ? state : null);
+    } catch (e) {
+      // A saved secret is never sent to another address (credentials.js).
+      return res.status(400).json({ error: e.message });
+    }
   }
   next();
 });

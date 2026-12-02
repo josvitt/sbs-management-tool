@@ -102,103 +102,9 @@ function planAction(name, action) {
   return [I(OID.actAction + '.' + i, ACTION[action])];
 }
 
-// BASELINE (combined): destination + filename + export action in ONE PDU, no
-// RowStatus. The switch acks this noError and writes a valid pcap, but it
-// crashes the control plane. Kept as a comparison point.
-function planExport(name, fileName) {
-  const i = nameIndex(name);
-  return [
-    I(OID.actExportDest + '.' + i, EXPORT_DEST.flash),
-    S(OID.actExportFileName + '.' + i, fileName),
-    I(OID.actAction + '.' + i, ACTION.export)
-  ];
-}
-
-// Same three varbinds, reordered within the single PDU. SMIv2 says order is not
-// significant, and since v2c and v3 crash identically the crash is downstream
-// of PDU processing - so this is a long shot - but it is the one untried SNMP
-// variable: whether the firmware's commit handler is order-sensitive.
-function planExportActionFirst(name, fileName) {
-  const i = nameIndex(name);
-  return [
-    I(OID.actAction + '.' + i, ACTION.export),
-    I(OID.actExportDest + '.' + i, EXPORT_DEST.flash),
-    S(OID.actExportFileName + '.' + i, fileName)
-  ];
-}
-function planExportFilenameFirst(name, fileName) {
-  const i = nameIndex(name);
-  return [
-    S(OID.actExportFileName + '.' + i, fileName),
-    I(OID.actExportDest + '.' + i, EXPORT_DEST.flash),
-    I(OID.actAction + '.' + i, ACTION.export)
-  ];
-}
-
-// Create the action row with the INDEX column (rlOpcActionCaptureName, col 1)
-// EXPLICITLY included. RFC 2579's InconsistentValue on create means either the
-// row exists (it doesn't - readback was null) or "insufficient information".
-// The one column never supplied before is the name/index column, which this
-// firmware marks read-write. These include it. No export is triggered - safe.
-function planActionCreateGoWithName(name, fileName) {
-  const i = nameIndex(name);
-  return [
-    S(OID.actName + '.' + i, name),
-    I(OID.actExportDest + '.' + i, EXPORT_DEST.flash),
-    S(OID.actExportFileName + '.' + i, fileName),
-    I(OID.actRowStatus + '.' + i, ROW.createAndGo)
-  ];
-}
-function planActionCreateWaitWithName(name) {
-  const i = nameIndex(name);
-  return [
-    S(OID.actName + '.' + i, name),
-    I(OID.actRowStatus + '.' + i, ROW.createAndWait)
-  ];
-}
-
-// --- createAndWait lifecycle (RFC 2579), the standards-correct way to manage
-// a RowStatus row. The earlier createAndGo attempt returned inconsistentValue,
-// which per the RFC means either a required column was missing or the row
-// already existed; createAndWait negotiates creation in steps instead. ---
-
-// Step 1: create the row empty (notReady/notInService). RowStatus alone.
-function planCwCreate(name) {
-  const i = nameIndex(name);
-  return [I(OID.actRowStatus + '.' + i, ROW.createAndWait)];
-}
-// Step 2: populate the row's columns on the now-existing row.
-function planCwPopulate(name, fileName) {
-  const i = nameIndex(name);
-  return [
-    I(OID.actExportDest + '.' + i, EXPORT_DEST.flash),
-    S(OID.actExportFileName + '.' + i, fileName)
-  ];
-}
-// Step 3: activate the row.
-function planCwActivate(name) {
-  const i = nameIndex(name);
-  return [I(OID.actRowStatus + '.' + i, ROW.active)];
-}
-// Step 4: trigger the export on the active, managed row.
-function planCwTrigger(name) {
-  const i = nameIndex(name);
-  return [I(OID.actAction + '.' + i, ACTION.export)];
-}
-// Step 5: destroy the row (clean teardown).
-function planCwDestroy(name) {
-  const i = nameIndex(name);
-  return [I(OID.actRowStatus + '.' + i, ROW.destroy)];
-}
-// Read back the action row's columns, to report its state between steps.
-function actionRowOids(name) {
-  const i = nameIndex(name);
-  return {
-    dest: OID.actExportDest + '.' + i,
-    fileName: OID.actExportFileName + '.' + i,
-    rowStatus: OID.actRowStatus + '.' + i
-  };
-}
+// The OPC export action (rlOpcAction = export) crashed the switch's control
+// plane in every form tried, so this module offers no export plan: a capture
+// is exported to flash through rlCopyTable (config-fetch copyCaptureToFlash).
 
 // Tear down the capture point and its companion rows.
 function planDeleteCapture(name) {
@@ -275,11 +181,8 @@ module.exports = {
   OID, BUFFER_TYPE, FILTER_TYPE, DIRECTION, EXPORT_DEST, ACTION, ROW,
   CONTROL_PLANE_IFINDEX, nameIndex, ifIndex, decodeNameIndex, parseCaptureList,
   planCreateCapture, planBindControlPlane, planAction,
-  planExport, planExportActionFirst, planExportFilenameFirst,
-  planActionCreateGoWithName, planActionCreateWaitWithName,
-  planCwCreate, planCwPopulate, planCwActivate, planCwTrigger, planCwDestroy, actionRowOids,
   planDeleteCapture, statusOids,
-  // Table roots, for the diagnostic walk.
+  // Table roots.
   WALK: {
     capturePoint: CP + '.1',
     iface: CP + '.2',

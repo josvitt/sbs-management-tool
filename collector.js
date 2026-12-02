@@ -59,6 +59,11 @@ const SETTINGS_MAX_AGE_MS = Number(process.env.SETTINGS_MAX_AGE_MS) || 3600000;
 // is already running. The cheap probe still runs, so reachability holds.
 const WRITE_QUIET_MS = Number(process.env.WRITE_QUIET_MS) || 15000;
 const WRITE_WAIT_MAX_MS = Number(process.env.WRITE_WAIT_MAX_MS) || 30000;
+// A write route can run for minutes (a firmware push, a config restore, a
+// capture export, a ping): the hold stands for as long as the route is still
+// working (writeStarted), and WRITE_QUIET_MS after it ends. This cap only
+// stops a route that never answers from holding the switch for good.
+const WRITE_ACTIVE_MAX_MS = Number(process.env.WRITE_ACTIVE_MAX_MS) || 30 * 60000;
 
 let deps = null;         // { probe, collect, loadSwitches, fetchConfig, history, events, log }
 let running = false;
@@ -74,6 +79,8 @@ const state = new Map();
 const pendingConfigHosts = new Set();
 // host -> time until which full collections of that switch are held (writes)
 const writeHolds = new Map();
+// host -> Set of { at } for write routes still working on that switch
+const activeWrites = new Map();
 
 const keyOf = (target) => `${target.host}:${target.port || 161}`;
 const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
@@ -905,7 +912,17 @@ async function runReadBack(host) {
 
 // ---- write hold ----------------------------------------------------------
 
+function writing(host, now) {
+  const set = activeWrites.get(host);
+  if (!set) return false;
+  const t = now || Date.now();
+  for (const w of set) if (t - w.at > WRITE_ACTIVE_MAX_MS) set.delete(w);
+  if (!set.size) { activeWrites.delete(host); return false; }
+  return true;
+}
+
 function heldForWrite(host, now) {
+  if (writing(host, now)) return true;
   const until = writeHolds.get(host);
   if (until == null) return false;
   if (until > (now || Date.now())) return true;
@@ -918,6 +935,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // Wait until no write hold stands on this host (bounded, so a stuck hold can
 // never stall a Refresh for good).
 async function waitForHold(host) {
+  // A write still running holds a Refresh until it ends (bounded by
+  // WRITE_ACTIVE_MAX_MS in writing()); then the quiet period, bounded too.
+  while (writing(host)) await sleep(250);
   const stopAt = Date.now() + WRITE_QUIET_MS + WRITE_WAIT_MAX_MS;
   while (heldForWrite(host) && Date.now() < stopAt) {
     await sleep(Math.min(500, Math.max(10, (writeHolds.get(host) || 0) - Date.now())));
@@ -940,6 +960,26 @@ async function holdForWrite(host) {
   }
 }
 
+// Called by write-hold.js once a write route goes ahead: the switch stays
+// held until the returned end() is called (the response finished or the
+// connection closed), then for WRITE_QUIET_MS more. end() is safe to call
+// more than once.
+function writeStarted(host) {
+  if (!host) return () => {};
+  const w = { at: Date.now() };
+  if (!activeWrites.has(host)) activeWrites.set(host, new Set());
+  activeWrites.get(host).add(w);
+  let ended = false;
+  return function end() {
+    if (ended) return;
+    ended = true;
+    const set = activeWrites.get(host);
+    if (set) { set.delete(w); if (!set.size) activeWrites.delete(host); }
+    const until = Date.now() + WRITE_QUIET_MS;
+    if ((writeHolds.get(host) || 0) < until) writeHolds.set(host, until);
+  };
+}
+
 function snapshotByHost(host) {
   for (const snap of snapshots.values()) if (snap.host === host) return snap;
   return null;
@@ -960,7 +1000,7 @@ function status() {
 }
 
 module.exports = {
-  start, stop, reload, nudge, refresh, refreshModules, flagConfigChange, flagSettingsChange, afterWrite, holdForWrite,
+  start, stop, reload, nudge, refresh, refreshModules, flagConfigChange, flagSettingsChange, afterWrite, holdForWrite, writeStarted,
   snapshotByHost, status,
-  _internals: { alertSig, fanStateCode, colDisp, keyOf, intervalMsFor, pollOnce, heldForWrite, inflight, writeHolds, mergeRows, placeAlerts, state }   // for offline tests
+  _internals: { alertSig, fanStateCode, colDisp, keyOf, intervalMsFor, pollOnce, heldForWrite, inflight, writeHolds, activeWrites, mergeRows, placeAlerts, state }   // for offline tests
 };

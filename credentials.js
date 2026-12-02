@@ -18,7 +18,8 @@
  *   else by SNMP host:port.
  * - resolveTarget(target, state)    an SNMP target from the browser with a
  *   secret missing gets it from the saved switch it names (target.ref, the
- *   switch id), else from the saved switch with the same host:port.
+ *   switch id), else from the saved switch with the same host:port. A saved
+ *   secret is only ever sent to the host:port it was saved for.
  * - resolveSsh(conn, state)          the same for the SSH password.
  */
 
@@ -86,7 +87,26 @@ function fillTarget(into, from) {
   return out;
 }
 
-/** The state to store: incoming switches, with stored secrets kept where none was sent. */
+// Is a secret of `into` missing that `from` holds?
+function missingSecret(into, from) {
+  if (!into || !from) return false;
+  if (!present(into.community) && present(from.community)) return true;
+  if (into.v3 && from.v3) {
+    if (!present(into.v3.authKey) && present(from.v3.authKey)) return true;
+    if (!present(into.v3.privKey) && present(from.v3.privKey)) return true;
+  }
+  return false;
+}
+
+const sshKey = (ssh, target) => String((ssh && ssh.host) || (target && target.host) || '').trim().toLowerCase() +
+  ':' + ((ssh && Number(ssh.port)) || 22) + ':' + String((ssh && ssh.username) || '');
+
+/**
+ * The state to store: incoming switches, with stored secrets kept where none
+ * was sent. A secret stays with the address it was saved for: a switch saved
+ * again under another SNMP host:port keeps no stored SNMP secret, and its SSH
+ * password only while SSH host, port and username are unchanged.
+ */
 function mergeForSave(incoming, stored) {
   return incoming.map((sw) => {
     if (!sw || typeof sw !== 'object') return sw;
@@ -96,20 +116,33 @@ function mergeForSave(incoming, stored) {
     if (out.target) {
       out.target = { ...out.target };
       delete out.target.ref;
-      if (prior && prior.target) out.target = fillTarget(out.target, prior.target);
+      if (prior && prior.target && snmpKey(prior.target) === snmpKey(out.target)) out.target = fillTarget(out.target, prior.target);
     }
     if (out.ssh && prior && prior.ssh && !present(out.ssh.password) && present(prior.ssh.password) &&
-        String(out.ssh.username || '') === String(prior.ssh.username || '')) {
+        sshKey(out.ssh, out.target) === sshKey(prior.ssh, prior.target)) {
       out.ssh = { ...out.ssh, password: prior.ssh.password };
     }
     return out;
   });
 }
 
-/** An SNMP target with any missing secret filled from the saved switch it names. */
+/**
+ * An SNMP target with any missing secret filled from the saved switch it
+ * names. Only ever for that switch's own host:port: a request that names a
+ * saved switch (ref) but another address, with a secret left out, is refused
+ * (err.userFacing) rather than sending the saved secret somewhere else.
+ */
 function resolveTarget(target, state) {
   if (!target || typeof target !== 'object') return target;
-  const prior = findSaved(state, { id: target.ref, key: snmpKey(target) });
+  const key = snmpKey(target);
+  const byRef = target.ref ? findSaved(state, { id: target.ref }) : null;
+  if (byRef && byRef.target && snmpKey(byRef.target) !== key && missingSecret(target, byRef.target)) {
+    const err = new Error('The saved credentials belong to ' + byRef.target.host + ', not ' + target.host +
+      '. Type the community or keys for the new address.');
+    err.userFacing = true;
+    throw err;
+  }
+  const prior = byRef && byRef.target && snmpKey(byRef.target) === key ? byRef : findSaved(state, { key });
   const out = prior && prior.target ? fillTarget(target, prior.target) : { ...target };
   delete out.ref;
   return out;

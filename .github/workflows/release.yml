@@ -10,10 +10,17 @@
 # from the tag; main keeps its number until the next pull request bumps it.
 # The notes are release-notes/v<version>.md when the merge added one;
 # otherwise GitHub writes them from the merged pull requests' titles.
+#
+# It runs only after CI has passed on that push to main (workflow_run), so a
+# merge whose tests, browser tests or audit fail is never released, and the
+# in-app updater never offers it. The release is made from the exact commit
+# CI tested (head_sha), not whatever main holds by then.
 name: Release
 
 on:
-  push:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
     branches: [main]
 
 permissions:
@@ -25,18 +32,20 @@ concurrency:
 
 jobs:
   release:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.workflow_run.head_sha }}
           # Kept so the step below can push a version tag; it pushes nothing else.
           persist-credentials: true
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          SHA: ${{ github.sha }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
           set -euo pipefail
           version=$(jq -r .version package.json)

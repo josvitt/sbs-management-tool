@@ -321,10 +321,7 @@
     return !!known;
   }
   // The session negotiates privacy, so a shared key typed here is encrypted.
-  function aaaIsV3Priv(s) {
-    const t = s.target || {};
-    return String(t.version) === '3' && !!t.v3 && String(t.v3.level) === 'authPriv';
-  }
+  const aaaIsV3Priv = (s) => sessionHasPrivacy(s);
   function aaaRefresh(s) { return refreshTables(s, AAA_TABLES); }
   // One add/edit/delete. A 409 carries the server's warning that the shared key
   // would cross the network in cleartext; the caller asks before resending.

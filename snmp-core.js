@@ -117,14 +117,23 @@ function buildSnmpSession(target) {
   return limitRequests(raw, target.host, target.port);
 }
 
+function clampInt(v, lo, hi, dflt) {
+  const n = Number(v);
+  if (v === undefined || v === null || v === '' || !Number.isFinite(n)) return dflt;
+  return Math.min(hi, Math.max(lo, Math.round(n)));
+}
+
 function buildRawSession(target) {
   const { host, port, version, community, v3 } = target;
   const commonOptions = {
     port: port || 161,
     // A caller that knows it wants a quick answer (the reachability
     // probe) can say so rather than waiting on the collection defaults.
-    retries: target.retries === undefined ? 1 : target.retries,
-    timeout: target.timeout === undefined ? 3000 : target.timeout
+    // Both can arrive from the browser, so they are kept in a sane range:
+    // a huge timeout or retry count would hold a request (and the switch's
+    // request budget) for minutes.
+    retries: clampInt(target.retries, 0, 5, 1),
+    timeout: clampInt(target.timeout, 100, 30000, 3000)
   };
 
   if (version === '3') {

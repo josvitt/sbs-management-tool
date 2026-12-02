@@ -98,8 +98,13 @@
       sec.body.appendChild(field('Lock', lock));
       sec.body.appendChild(field('Learning', mode));
       sec.body.appendChild(field('Address limit', max));
+      // Locking an uplink would drop traffic from every device beyond it the
+      // port has not learned, this app's own connection among them (§B6).
+      const uplink = uplinkOf(s, ifx);
+      if (uplink && !sec0.locked) lock.disabled = true;
       sec.body.appendChild(el('div', 'card-sub', 'A locked port drops traffic from any device it has not learned. ' +
         'Do not lock the port this computer reaches the switch through.'));
+      if (uplink && !sec0.locked) sec.body.appendChild(el('div', 'sw-warn', 'Locking is not offered here: this port faces ' + uplink + ', so it likely carries this app’s connection to the switch.'));
       const { actions, apply } = applyActions('Apply port security');
       apply.addEventListener('click', (e) => panelWrite('portfeatures', e.currentTarget, s, '/api/ports/security',
         { ifIndex: ifx, locked: lock.value === '1', mode: mode.value, maxMacs: Number(max.value) }, 'Apply port security', done));
