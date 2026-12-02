@@ -114,3 +114,67 @@
     });
     if (s._swPing) showSwitchPing(out, s._swPing);
   }
+
+  // ---------- Traceroute from the switch ----------
+
+  const TRACE_MAX_HOPS = 15;
+
+  function showTrace(s, out, t) {
+    clear(out);
+    if (t.hops.length) {
+      // Each probe's time, as traceroute prints them; * for one that got no answer.
+      out.appendChild(plainTable(s, ['Hop', 'Address', 'Times'], t.hops.map((h) => [
+        { v: String(h.hop) },
+        { v: h.answered ? (h.address || '—') : 'No answer', mono: !!h.answered },
+        { v: (h.times || []).map((ms) => (ms == null ? '*' : ms + ' ms')).join('  '), mono: true }])));
+    }
+    const words = !t.done ? 'Tracing… the switch reports each hop as it gets there.'
+      : t.error ? 'The trace stopped: ' + t.error
+      : t.reached ? 'Reached ' + t.address + ' in ' + nOf(t.hops.length, 'hop') + '.'
+      : 'Did not reach ' + t.address + ' within ' + nOf(t.maxHops, 'hop') + '.';
+    out.appendChild(el('div', 'card-sub', words + (t.done && t.at ? ' Traced from the switch at ' + timeOf(t.at) + '.' : '')));
+  }
+
+  /**
+   * Traceroute from the switch (switch-diag.js): started, then read every
+   * 2 s so each hop shows as it comes in, then removed from the switch. The
+   * server removes a trace the page leaves behind (routes/diag.js).
+   */
+  function paintTraceroute(s, body) {
+    if (body.firstChild) return;
+    body.appendChild(el('div', 'card-sub', 'The switch sends three probes to each router on the way, up to ' + TRACE_MAX_HOPS + ' hops. Use it to see where the path from the switch stops.'));
+    const out = diagForm(s, body, 'Trace', '192.0.2.1', s._swTrace && s._swTrace.address, (go, address, area) => {
+      runButtonAction(go, {
+        failLabel: 'Traceroute', spinLabel: 'Tracing…', minSpinMs: 0,
+        run: async () => {
+          const r = await sidePost('/api/diag/traceroute/start', { target: s.target, address, maxHops: TRACE_MAX_HOPS });
+          if (!r || !r.ok) return r;
+          const t = { address: r.address, maxHops: r.maxHops, hops: [], done: false };
+          s._swTrace = t;
+          showTrace(s, area, t);
+          const until = Date.now() + 150000;
+          try {
+            while (!t.done) {
+              await new Promise((res) => setTimeout(res, 2000));
+              const now = await sidePost('/api/diag/traceroute/read', { target: s.target, test: r.test });
+              if (now && now.error) { t.done = true; t.error = now.error; break; }
+              t.hops = now.hops || [];
+              t.reached = now.reached;
+              t.done = !!now.done;
+              if (!t.done && Date.now() > until) { t.done = true; t.error = 'the switch did not finish it in time.'; }
+              if (t.done) t.at = Date.now();
+              showTrace(s, area, t);
+            }
+          } finally {
+            await sidePost('/api/diag/traceroute/stop', { target: s.target, test: r.test });
+          }
+          t.done = true;
+          if (!t.at) t.at = Date.now();
+          showTrace(s, area, t);
+          return { ok: true };
+        },
+        ok: (r) => r && r.ok, error: (r) => (r && r.error) || 'unknown error'
+      });
+    });
+    if (s._swTrace && s._swTrace.done) showTrace(s, out, s._swTrace);
+  }

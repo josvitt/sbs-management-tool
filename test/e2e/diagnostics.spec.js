@@ -41,3 +41,14 @@ test.describe('Ping from the switch', () => {
     await expect(page.getByText(/must be an IPv4 address/)).toBeVisible();
   });
 });
+
+test.describe('Traceroute from the switch', () => {
+  test('lists each hop with its probe times and says the address was reached', async ({ page }) => {
+    await openSection(page, 'Diagnostics', 'Ping and traceroute');
+    const card = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Traceroute from the switch' }) });
+    await card.getByRole('textbox', { name: 'Address' }).fill('192.0.2.254');
+    await card.getByRole('button', { name: 'Trace', exact: true }).click();
+    await expect(card.getByRole('row', { name: /^1 192\.0\.2\.254 10 ms\s+90 ms\s+30 ms$/ })).toBeVisible();
+    await expect(card.getByText(/^Reached 192\.0\.2\.254 in 1 hop\./)).toBeVisible();
+  });
+});

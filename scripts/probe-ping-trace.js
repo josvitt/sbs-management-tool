@@ -106,6 +106,13 @@ async function dump(label, base, max, limit) {
   if (r.rows.length > (limit || 400)) say('  ... ' + (r.rows.length - (limit || 400)) + ' more not shown');
   return r.rows;
 }
+// The switch stores a traceroute under an owner of its own, 32 bytes that
+// may be the request's community (2 Dec 2026): never print it.
+const hideOwner = (tail) => tail.replace(/^(\.\d+)\.(\d+)((\.\d+)+)/, (m, col, len, rest) => {
+  const arcs = rest.slice(1).split('.');
+  const n = Number(len);
+  return arcs.length > n ? col + '.<OWNER>.' + arcs.slice(n).join('.') : m;
+});
 const keyOf = (rows) => rows.map((vb) => vb.oid).sort().join('\n');
 
 // ---- ping --------------------------------------------------------------------
@@ -205,14 +212,12 @@ async function trace(ip) {
       const base = T.trace + '.' + sub;
       const w = await walk(base);
       say('  walk ' + sub + ': ' + w.rows.length + ' varbinds' + (w.err ? ' (' + w.err + ')' : ''));
-      w.rows.slice(0, 80).forEach((vb) => say('    ' + vb.oid.slice(base.length) + ' = ' + show(vb)));
+      w.rows.slice(0, 80).forEach((vb) => say('    ' + hideOwner(vb.oid.slice(base.length)) + ' = ' + show(vb)));
     }
     // The walks of 2 Dec 2026 came back empty while the row was there, so
     // read the rows by GET too: one GETNEXT from the row's own index, the
     // control and result columns, the hops table (traceRouteHopsTable,
     // index owner.name.hop) and the probe history (owner.name.history.hop.probe).
-    const nx = await new Promise((resolve) => sess.getNext([c(2)], (e, v) => resolve(e ? e.message : v)));
-    say('  getNext from the row: ' + (Array.isArray(nx) ? nx.map((vb) => vb.oid + ' = ' + show(vb)).join('; ') : nx));
     const ctl = await get(Array.from({ length: 27 }, (_, i) => c(i + 1)));
     say('  control: ' + ctl.map((vb, i) => (i + 1) + '=' + show(vb)).join(' | '));
     const resAll = await get(Array.from({ length: 8 }, (_, i) => res(i + 1)));
@@ -227,10 +232,6 @@ async function trace(ip) {
         say('  history ' + hist + ' hop ' + hop + ' probe 1: ' + pv.map((vb, i) => (i + 4) + '=' + show(vb)).join(' | '));
       }
     }
-    const hn = await new Promise((resolve) => sess.getNext([T.trace + '.1.5.1.2.' + idx], (e, v) => resolve(e ? e.message : v)));
-    say('  getNext into the hops: ' + (Array.isArray(hn) ? hn.map((vb) => vb.oid + ' = ' + show(vb)).join('; ') : hn));
-    const pn = await new Promise((resolve) => sess.getNext([T.trace + '.1.4.1.4.' + idx], (e, v) => resolve(e ? e.message : v)));
-    say('  getNext into the history: ' + (Array.isArray(pn) ? pn.map((vb) => vb.oid + ' = ' + show(vb)).join('; ') : pn));
     const d = await set([I(c(27), RS.destroy)]);
     say('  destroy: ' + (d.ok ? 'ok' : d.err));
     const gone = await get([c(27)]);

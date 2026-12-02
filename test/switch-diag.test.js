@@ -72,3 +72,65 @@ test('a ping refuses a bad address or count before sending anything, and a targe
   await assert.rejects(diag.ping(s, '192.0.2.10', {}), /already running/);
   assert.equal(s.sets.length, 0);
 });
+
+// Traceroute, as .253 ran one on 2 Dec 2026: the control row read back by
+// the index sent, the results row operStatus 2 when done, and one probe
+// history row a probe, history counting every probe of the run.
+const TR = diag.TRACE;
+const idx = (test) => diag.testIndex(test);
+
+function tracingSwitch(target, hops) {
+  const values = {};
+  const s = fakeSession(values, {
+    afterSet(vbs, v) {
+      for (const vb of vbs) {
+        const m = vb.oid.match(/^1\.3\.6\.1\.2\.1\.81\.1\.2\.1\.27\.(.+)$/);
+        if (!m) continue;
+        const i = m[1];
+        if (vb.value === 6) { for (const k of Object.keys(v)) if (k.startsWith('1.3.6.1.2.1.81.1.') && k.includes('.' + i)) delete v[k]; continue; }
+        v[TR + '.2.1.27.' + i] = [T.Integer, 1];
+        v[TR + '.3.1.1.' + i] = [T.Integer, 2];
+        v[TR + '.3.1.2.' + i] = [T.Gauge, hops.length];
+        v[TR + '.3.1.7.' + i] = [T.Gauge, hops[hops.length - 1][0] === target ? 3 : 0];
+        hops.forEach(([addr, times], h) => times.forEach((ms, p) => {
+          const k = '.' + i + '.' + (h * 3 + p + 1) + '.' + (h + 1) + '.' + (p + 1);
+          v[TR + '.4.1.4' + k] = [T.Integer, ms == null ? 0 : 1];
+          v[TR + '.4.1.5' + k] = [T.OctetString, ms == null ? Buffer.alloc(0) : Buffer.from(addr.split('.').map(Number))];
+          v[TR + '.4.1.6' + k] = [T.Gauge, ms == null ? 2000 : ms];
+          v[TR + '.4.1.7' + k] = [T.Integer, ms == null ? 4 : 1];
+        }));
+      }
+    }
+  });
+  return { s, values };
+}
+
+test('a traceroute starts in one PDU, reads each probe by GET, and its row is removed', async () => {
+  const { s, values } = tracingSwitch('192.0.2.99', [['192.0.2.254', [10, 90, 30]], [null, [null, null, null]], ['192.0.2.99', [10, 10, 30]]]);
+  const r = await diag.startTrace(s, '192.0.2.99', { maxHops: 8 });
+  assert.match(r.test, /^sbs-[0-9a-z]+$/);
+  const c = (n) => TR + '.2.1.' + n + '.' + idx(r.test);
+  assert.deepEqual(s.sets[0].map((vb) => [vb.oid, vb.type, vb.value]), [
+    [c(3), T.Integer, 1], [c(4), T.OctetString, Buffer.from([192, 0, 2, 99]).toString()], [c(7), T.Gauge, 2], [c(8), T.Gauge, 3],
+    [c(10), T.Gauge, 8], [c(21), T.Integer, 1], [c(27), T.Integer, 4]]);
+  values[c(10)] = [T.Gauge, 8]; values[c(8)] = [T.Gauge, 3]; values[c(4)] = [T.OctetString, Buffer.from([192, 0, 2, 99])];
+  const t = await diag.readTrace(s, r.test);
+  assert.equal(t.done, true);
+  assert.equal(t.reached, true);
+  assert.deepEqual(t.hops, [
+    { hop: 1, address: '192.0.2.254', sent: 3, answered: 3, times: [10, 90, 30] },
+    { hop: 2, address: null, sent: 3, answered: 0, times: [null, null, null] },
+    { hop: 3, address: '192.0.2.99', sent: 3, answered: 3, times: [10, 10, 30] }]);
+  assert.ok(!s.asked.some((o) => String(o).startsWith('next:')), 'read by GET, never walked');
+  await diag.stopTrace(s, r.test);
+  assert.deepEqual(s.sets[s.sets.length - 1].map((vb) => [vb.oid, vb.value]), [[c(27), 6]]);
+  await assert.rejects(diag.readTrace(s, r.test), /no longer on the switch/);
+});
+
+test('traceroute refuses a test this app did not start and a bad hop count', async () => {
+  const { s } = tracingSwitch('192.0.2.99', [['192.0.2.99', [1, 1, 1]]]);
+  await assert.rejects(diag.readTrace(s, '../x'), /one this app started/);
+  await assert.rejects(diag.stopTrace(s, 'other'), /one this app started/);
+  await assert.rejects(diag.startTrace(s, '192.0.2.99', { maxHops: 99 }), /is 1 to 30/);
+  assert.equal(s.sets.length, 0);
+});

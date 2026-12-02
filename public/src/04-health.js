@@ -128,6 +128,7 @@
     // Ping run by the switch itself (37-diagnostics.js), and the SNMP check
     // run from this app's PC (36-pages.js).
     { key: 'swping', title: 'Ping from the switch', page: 'ping', needs: () => true },
+    { key: 'traceroute', title: 'Traceroute from the switch', page: 'ping', needs: () => true },
     { key: 'ping', title: 'SNMP check from this PC', page: 'ping', needs: () => true }
   ];
 
