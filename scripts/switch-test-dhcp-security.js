@@ -8,15 +8,15 @@
  *
  *   SBS_COMM=<community> node scripts/switch-test-dhcp-security.js <address> [port ifIndex] [--vlan=999] [results folder]
  *
- * It works on a test VLAN (default 999) that must already exist, a port
- * (default 4) with nothing plugged in, and TEST-NET addresses only.
+ * It works on a test VLAN (default 999), a port (default 4) with nothing
+ * plugged in, and TEST-NET addresses only. When the test VLAN is missing it
+ * is made (named sbs-test-<id>) with the VLANs card's own write and deleted
+ * again at the end.
  *
  *   1. Reads both panels.
  *   2. DHCP relay: a server 192.0.2.67 added and removed; relay on for the
  *      test VLAN and off again; relay for the whole switch off and back on
  *      (about two seconds; only when it was on).
- *   2b. DHCP server: a fixed address 192.0.2.60 added and removed; turning
- *      the server on while relay is on is refused before anything is sent.
  *   3. IP source guard: on for the port and off again; the switch-wide
  *      setting flipped and put back.
  *   4. DoS prevention: the mode, the SYN-FIN check,
@@ -68,6 +68,7 @@ async function startApp() {
   const app = require('../web');
   require('../routes/dhcp-settings')(app);
   require('../routes/security-settings')(app);
+  require('../routes/snmp')(app);
   const server = http.createServer(app);
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   return server;
@@ -77,7 +78,6 @@ async function startApp() {
 function view(dh, sec) {
   const r = dh.relay || {}, g = sec.ipsg || {}, d = sec.dos || {};
   return JSON.stringify({
-    server: (dh.server || {}).enabled, hosts: ((dh.server || {}).hosts || []).map((h) => h.ip).sort(),
     relay: r.enabled, servers: (r.servers || []).slice().sort(), vlans: (r.vlans || []).slice().sort((a, b) => a - b),
     ipsg: g.enabled, ipsgPort: (g.ports || []).includes(ifx),
     dos: [d.mode, d.synFin, d.reservedMartian, d.synMode, d.synThreshold, d.synRecovery],
@@ -95,12 +95,26 @@ async function main() {
     return Object.assign({ httpOk: r.ok }, b);
   };
   const both = async () => ({ dh: await post('/api/dhcp/status'), sec: await post('/api/security/status') });
+  const { loadVlanWrites } = require('./lib/browser-writes');
+  const w = loadVlanWrites({ fetch: (p, init) => fetch(base + p, init) });
+  const vs = { target, host, health: { sviAddrs: [] } };
 
   // ---- 1. read ----------------------------------------------------------------
   const s0 = await both();
   if (!check('read the DHCP settings', s0.dh.httpOk && s0.dh.relay, s0.dh.error || '')) return finish(server);
   if (!check('read the security settings', s0.sec.httpOk && s0.sec.dos && s0.sec.ipsg, s0.sec.error || '')) return finish(server);
-  if (!check('VLAN ' + VLAN + ' is on the switch', (s0.sec.vlanIds || []).includes(VLAN), 'VLANs: ' + (s0.sec.vlanIds || []).join(','))) return finish(server);
+  let made = false;
+  if (!(s0.sec.vlanIds || []).includes(VLAN)) {
+    const r = await w.createVlan(vs, VLAN, 'sbs-test-' + VLAN);
+    const after = await post('/api/security/status');
+    made = !!(r && r.ok);
+    if (!check('VLAN ' + VLAN + ' made for the test (it was missing)', made && (after.vlanIds || []).includes(VLAN), (r && r.error) || 'VLANs: ' + (after.vlanIds || []).join(','))) return finish(server);
+  } else say('  VLAN ' + VLAN + ' is on the switch');
+  server._dropVlan = made ? async () => {
+    const r = await w.deleteVlan(vs, VLAN);
+    const after = await post('/api/security/status');
+    check('VLAN ' + VLAN + ' deleted again', r && r.ok && !(after.vlanIds || []).includes(VLAN), (r && r.error) || '');
+  } : null;
   const before = view(s0.dh, s0.sec);
   say('  before: ' + before);
 
@@ -128,23 +142,6 @@ async function main() {
       await step('relay off for the switch', '/api/dhcp/relay', { enabled: false }, (dh) => relay(dh).enabled === false);
       await step('relay on again for the switch', '/api/dhcp/relay', { enabled: true }, (dh) => relay(dh).enabled === true);
     } else say('SKIP relay for the switch: it is off');
-  }
-
-  // ---- 2b. DHCP server ----------------------------------------------------------
-  {
-    const sv = s0.dh.server || {};
-    const HOST = { name: 'sbs-test-host', ip: '192.0.2.60', mask: '255.255.255.0', mac: '02:00:5e:10:00:60' };
-    const has = (dh) => ((dh.server || {}).hosts || []).some((h) => h.ip === HOST.ip && h.mac === HOST.mac && h.name === HOST.name);
-    if (has(s0.dh)) say('SKIP the fixed address: ' + HOST.ip + ' is already there');
-    else {
-      await step('fixed address ' + HOST.ip + ' added', '/api/dhcp/host/add', HOST, (dh) => has(dh));
-      await step('fixed address ' + HOST.ip + ' removed', '/api/dhcp/host/remove', { ip: HOST.ip }, (dh) => !((dh.server || {}).hosts || []).some((h) => h.ip === HOST.ip));
-    }
-    if (relay(s0.dh).enabled && !sv.enabled) {
-      const r = await post('/api/dhcp/server', { enabled: true });
-      const after = await post('/api/dhcp/status');
-      check('the server is refused while relay is on, before anything is sent', !r.httpOk && /relay off first/.test(r.error || '') && !after.server.enabled && relay(after).enabled === true, r.error || '');
-    } else say('SKIP the server lock: relay is off or the server is on');
   }
 
   // ---- 3. IP source guard --------------------------------------------------------
@@ -192,6 +189,7 @@ async function main() {
     const now = view(s.dh, s.sec);
     check('relay, port ' + ifx + ' and DoS prevention are as they were', now === before, now === before ? '' : now + ' vs ' + before);
   }
+  if (server._dropVlan) await server._dropVlan();
   return finish(server);
 }
 

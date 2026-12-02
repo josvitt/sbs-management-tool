@@ -40,7 +40,7 @@
 
   const isIpv4 = (a) => /^\d{1,3}(\.\d{1,3}){3}$/.test(a) && a.split('.').every((x) => Number(x) <= 255);
 
-  // ---- DHCP relay and server ----
+  // ---- DHCP relay ----
 
   function paintDhcpPanel(s, body, p) {
     const d = serverPanelReady(s, body, p, 'dhcp', 'DHCP settings');
@@ -49,18 +49,10 @@
     const sub = (title, note, acts) => { if (!s._ktReconcile) body.appendChild(subHead(title, note, acts).node); };
     // The sub-headings carry counts and are drawn on a full paint only, so a
     // change in what they say repaints the panel.
-    const srv = d.server || {};
-    const shape = [relay.supported, (relay.servers || []).length, relay.nonIpVlans, relay.maxNonIpVlans, relay.enabled,
-      srv.supported, (srv.hosts || []).length, (srv.pools || []).length, (srv.ranges || []).length].join();
+    const shape = [relay.supported, (relay.servers || []).length, relay.nonIpVlans, relay.maxNonIpVlans].join();
     if (s._ktReconcile && p._dhcpShape !== shape) { s._ktStructural = true; return; }
     p._dhcpShape = shape;
-    if (relay.supported === false) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'This switch says it cannot relay DHCP.')); }
-    else paintRelay(s, body, p, relay, sub);
-    if (srv.supported !== false) paintServer(s, body, p, srv, relay, sub);
-  }
-
-  function paintRelay(s, body, p, relay, sub) {
-    sub('DHCP relay', 'Passes requests on to DHCP servers elsewhere.');
+    if (relay.supported === false) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'This switch says it cannot relay DHCP.')); return; }
 
     mountSettings(body, s, p, 'dhcp:sw', [
       settingRow('r:on', 'DHCP relay', 'Passes DHCP requests from the VLANs below to your DHCP servers, so devices there get an address from a server on another network.',
@@ -170,47 +162,4 @@
       sub('Per-port rules', 'Set on the switch for single ports. They apply while the mode includes per-port rules.');
       mountInto(body, s, p, 'dos:rules', ['Port', 'Drops', 'To', 'TCP port'], rules.concat(rates));
     }
-  }
-
-  // ---- DHCP server ----
-  // The switch never relays and serves at once, so the server's switch is
-  // locked while relay is on. Fixed addresses are made over SNMP; pools and
-  // excluded ranges only show, as the switch refuses them over SNMP.
-  function paintServer(s, body, p, srv, relay, sub) {
-    sub('DHCP server', 'The switch can hand out addresses itself instead of relaying.');
-    const locked = !!relay.enabled && !srv.enabled;
-    mountSettings(body, s, p, 'dhcp:srv', [
-      settingRow('s:on', 'DHCP server', locked ? 'Locked while DHCP relay is on: the switch cannot do both. Turn relay off first.'
-        : 'Answers DHCP requests from the switch’s own address pools.' + (srv.active != null ? ' ' + nOf(srv.active, 'address', 'addresses') + ' handed out now.' : ''),
-        toggleCell(srv.enabled, (btn) => panelWrite('dhcp', btn, s, '/api/dhcp/server', { enabled: !srv.enabled }, (srv.enabled ? 'Turn off' : 'Turn on') + ' the DHCP server'),
-          { danger: true, label: 'DHCP server', disabled: locked, confirmText: 'Tap again: devices stop getting addresses from the switch' }))
-    ]);
-
-    const hosts = srv.hosts || [];
-    sub('Fixed addresses', hosts.length ? nOf(hosts.length, 'device', 'devices') : 'none: give a device the same address every time');
-    mountInto(body, s, p, 'dhcp:hosts', ['Name', 'Address', 'Mask', 'MAC address', 'State', ''], hosts.map((h) => ({
-      key: 'h:' + h.ip,
-      cells: [{ v: h.name }, { v: h.ip, mono: true }, { v: h.mask || '', mono: true }, { v: h.mac || '', mono: true }, { v: h.state },
-        { cellNode: actGroup([actBtnConfirm('Remove', (e) => panelWrite('dhcp', e.currentTarget, s, '/api/dhcp/host/remove', { ip: h.ip }, 'Remove'), 'danger', null,
-          { confirmText: 'Tap again to remove' })]), sig: 'rm' }]
-    })));
-    addRow(s, body, [['Name', 'printer-1', 14], ['Address', '192.0.2.60', 14], ['Mask', '255.255.255.0', 14], ['MAC address', '02:00:5e:10:00:01', 18]], 'Add fixed address', (btn, [name, ip, mask, mac]) => {
-      mask = mask || '255.255.255.0';
-      if (!name || !isIpv4(ip) || !isIpv4(mask) || !mac) { toast('Give a name, an address and a MAC address (the mask is 255.255.255.0 unless you give one).', 'error'); return; }
-      panelWrite('dhcp', btn, s, '/api/dhcp/host/add', { name, ip, mask, mac }, 'Add fixed address');
-    });
-
-    const pools = srv.pools || [], ranges = srv.ranges || [];
-    sub('Address pools', 'Made on the command line (ip dhcp pool network); the switch does not take them over SNMP.');
-    if (pools.length) {
-      mountInto(body, s, p, 'dhcp:pools', ['Pool', 'Default router', 'DNS servers', 'Domain'], pools.map((x) => ({
-        key: 'p:' + x.name, cells: [{ v: x.name }, { v: x.routers || '', mono: true }, { v: x.dns || '', mono: true }, { v: x.domain || '' }]
-      })));
-    }
-    if (ranges.length) {
-      mountInto(body, s, p, 'dhcp:ranges', ['Range', 'From', 'To', 'Free'], ranges.map((x) => ({
-        key: 'r:' + x.name, cells: [{ v: x.name }, { v: x.from || '', mono: true }, { v: x.to || '', mono: true }, { v: x.free == null ? '' : String(x.free) }]
-      })));
-    }
-    if (!pools.length && !ranges.length && !s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No pools yet.'));
   }

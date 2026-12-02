@@ -41,7 +41,7 @@ test('the section list is Watch, Configure and Maintain, with Configure in the a
   assert.deepEqual(n[2].items.map((i) => i.title), ['Configuration', 'Firmware and files', 'Reboot', 'Diagnostics', 'Command line', 'Connection']);
   const kids = (t) => n[1].items.find((i) => i.title === t).kids.map((k) => k[1]);
   assert.ok(kids('VLANs').includes('Voice VLAN'));
-  assert.deepEqual(kids('IP and routing'), ['IPv4', 'IPv6', 'DNS', 'DHCP relay and server']);
+  assert.deepEqual(kids('IP and routing'), ['IPv4', 'IPv6', 'DNS', 'DHCP relay']);
   assert.deepEqual(kids('Security'), ['802.1X and servers', 'DHCP and ARP protection', 'DoS protection', 'Access lists', 'Who is signed in']);
 });
 

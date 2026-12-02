@@ -3,7 +3,7 @@
 /**
  * DHCP relay over SNMP (CISCOSB-dhcp, rsDHCP = V.38). Each write is encoded
  * from the rows the switch made itself from the CLI on .253 (probe run 1,
- * 2 Dec 2026; docs/SWITCH-NOTES.md, "DHCP relay and server"). Nothing here
+ * 2 Dec 2026; docs/SWITCH-NOTES.md, "DHCP relay and server"; the app has no DHCP server). Nothing here
  * saves the configuration.
  *
  * Objects (V = 1.3.6.1.4.1.9.6.1.101, D = V.38):
@@ -17,23 +17,9 @@
  *   D.29.1.3..6 at index 1: the relaying VLANs as four 1024-bit lists (bit
  *     0 of byte 0 is VLAN 1). Setting a VLAN's bit makes its interface row;
  *     destroying the row clears the bit (both seen on .253).
- *
- * DHCP server (probe run 2):
- *   D.30 rlDhcpSrvEnable (TruthValue): WrongValue while relay is on; with
- *     relay off, 1 turns the server on. Relay and server never run together.
- *   D.45.1 fixed addresses, one per host pool (index the IP; .1 IP, .2 mask,
- *     .3 MAC, .4 IdentifierType 1 physAddr, .5 client name, .6 Mechanism 1
- *     manual, .8 pool name, .9 / .13 parameter set names, .10 RowStatus,
- *     .12 State): every writable column and createAndGo in one PDU works.
- *   D.46.1 address ranges (index the name as length + bytes; .2 from, .3 to,
- *     .4 mask, .7 total, .8 free) and D.47.1 pool parameters (index the
- *     name; .5 routers, .7 DNS, .8 domain): read only. The switch refused
- *     every SNMP form for both, so network pools and excluded ranges are made
- *     on the command line.
  */
 
-const snmp = require('net-snmp');
-const { getScalars, num, truth, text } = require('./switch-read');
+const { getScalars, num, truth } = require('./switch-read');
 const { setVarbinds, tryForms, rowStatusIs, I, G, OCT, getBytes, getInt } = require('./snmp-write');
 const { walkColumns } = require('./switch-ports');
 
@@ -42,11 +28,7 @@ const D = V + '.38';
 const RELAY_SERVER = D + '.27.1';
 const RELAY_IF = D + '.28.1';
 const RELAY_LIST = D + '.29.1';
-const SRV_HOST = D + '.45.1';
-const SRV_RANGE = D + '.46.1';
-const SRV_PARAMS = D + '.47.1';
 const ROW = { createAndGo: 4, destroy: 6 };
-const HOST_STATE = { 1: 'reserved', 2: 'in use', 3: 'expired', 4: 'declined' };
 
 const SCALARS = {
   relayEnable: D + '.25.0',
@@ -54,9 +36,7 @@ const SCALARS = {
   relayMaxNonIp: D + '.23.0',
   relayNonIp: D + '.24.0',
   serverEnable: D + '.30.0',
-  serverExists: D + '.31.0',
-  serverMaxClients: D + '.33.0',
-  serverActive: D + '.34.0'
+  serverExists: D + '.31.0'
 };
 
 /** A VLAN's interface ifIndex on a C1300 (VLAN 11 is 100010). */
@@ -85,13 +65,6 @@ function vlansOf(lists) {
   return out;
 }
 
-const macOf = (v) => {
-  const b = Buffer.isBuffer(v) ? v : (typeof v === 'string' && /^[0-9a-f]{2}([ :-]?[0-9a-f]{2}){5}$/i.test(v.trim()) ? Buffer.from(v.trim().replace(/[ :-]/g, ''), 'hex') : null);
-  return b && b.length === 6 ? Array.from(b).map((x) => x.toString(16).padStart(2, '0')).join(':') : null;
-};
-/** A name index (length + bytes) as text. */
-const nameAt = (arcs) => Buffer.from(arcs.slice(1, 1 + arcs[0])).toString('utf8');
-const nameIndex = (name) => { const b = Buffer.from(name, 'utf8'); return b.length + '.' + Array.from(b).join('.'); };
 const ipOf = (v) => (Buffer.isBuffer(v) && v.length === 4 ? Array.from(v).join('.') : (v == null ? null : String(v)));
 
 /** Everything the DHCP panel shows. A table the switch does not answer comes back empty. */
@@ -106,15 +79,6 @@ async function readDhcp(session) {
     try { b = await getBytes(session, RELAY_LIST + '.' + c + '.1'); } catch (e) { b = null; }
     lists.push(b);
   }
-  const hosts = (await safe(() => walkColumns(session, SRV_HOST, [2, 3, 8, 10, 12]))).filter((r) => r.index.length === 4).map((r) => ({
-    ip: r.index.join('.'), mask: ipOf(r.cols[2]), mac: macOf(r.cols[3]), name: text(r.cols[8]), state: HOST_STATE[num(r.cols[12])] || ''
-  }));
-  const ranges = (await safe(() => walkColumns(session, SRV_RANGE, [2, 3, 4, 7, 8]))).map((r) => ({
-    name: nameAt(r.index), from: ipOf(r.cols[2]), to: ipOf(r.cols[3]), mask: ipOf(r.cols[4]), total: num(r.cols[7]), free: num(r.cols[8])
-  }));
-  const pools = (await safe(() => walkColumns(session, SRV_PARAMS, [5, 7, 8]))).map((r) => ({
-    name: nameAt(r.index), routers: text(r.cols[5]), dns: text(r.cols[7]), domain: text(r.cols[8])
-  }));
   return {
     relay: {
       enabled: truth(s.relayEnable),
@@ -126,10 +90,7 @@ async function readDhcp(session) {
     },
     server: {
       enabled: truth(s.serverEnable),
-      supported: s.serverExists == null ? null : truth(s.serverExists),
-      maxClients: num(s.serverMaxClients),
-      active: num(s.serverActive),
-      pools, ranges, hosts
+      supported: s.serverExists == null ? null : truth(s.serverExists)
     }
   };
 }
@@ -193,61 +154,7 @@ async function setRelayVlan(session, vlan, on) {
   return { vlan: v, on: true, via: r.via };
 }
 
-/**
- * The DHCP server on or off. The switch refuses it while relay is on
- * (WrongValue), so that is said first rather than tried.
- */
-async function setServer(session, on) {
-  if (on && truth((await getScalars(session, { r: SCALARS.relayEnable })).r)) {
-    throw new Error('Turn DHCP relay off first: the switch cannot relay DHCP and be a DHCP server at once.');
-  }
-  await setVarbinds(session, [I(SCALARS.serverEnable, on ? 1 : 2)]);
-  return { enabled: !!on };
-}
-
-function checkName(name) {
-  const n = String(name || '').trim();
-  if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$/.test(n)) throw new Error('The name must be 1 to 32 letters, digits, dots, dashes or underscores.');
-  return n;
-}
-function checkMac(mac) {
-  const h = String(mac || '').trim().replace(/[:.-]/g, '');
-  if (!/^[0-9a-f]{12}$/i.test(h)) throw new Error('The MAC address must be like 02:00:5e:10:00:01.');
-  if (parseInt(h.slice(0, 2), 16) & 1) throw new Error('The MAC address must be a single device\'s, not a group address.');
-  return Buffer.from(h, 'hex');
-}
-function checkMask(mask) {
-  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(String(mask || '').trim());
-  const bits = m ? m.slice(1).map(Number).reduce((a, x) => (x > 255 ? NaN : a * 256 + x), 0) : NaN;
-  const inv = (~bits) >>> 0;
-  if (!Number.isFinite(bits) || bits === 0 || (inv & (inv + 1)) !== 0) throw new Error('The mask must be a network mask like 255.255.255.0.');
-  return m.slice(1).map(Number).join('.');
-}
-
-/**
- * A fixed address: a host pool named `name` that always gives `ip` (with
- * `mask`) to the device with `mac`. The switch's own row shape, one PDU.
- */
-async function addHost(session, p) {
-  const name = checkName(p.name), ip = checkIp(p.ip), mask = checkMask(p.mask || '255.255.255.0'), mac = checkMac(p.mac);
-  const c = (n) => SRV_HOST + '.' + n + '.' + ip;
-  const IP = (oid, v) => ({ oid, type: snmp.ObjectType.IpAddress, value: v });
-  const cols = [IP(c(1), ip), IP(c(2), mask), OCT(c(3), mac), I(c(4), 1), OCT(c(5), ''), I(c(6), 1),
-    OCT(c(8), name), OCT(c(9), ''), OCT(c(13), ''), I(c(10), ROW.createAndGo)];
-  const r = await tryForms(session, [['every column and createAndGo, one PDU', [cols]]],
-    () => rowStatusIs(session, c(10), 1), [I(c(10), ROW.destroy)]);
-  return { name, ip, mask, via: r.via };
-}
-
-async function removeHost(session, ip) {
-  const a = checkIp(ip);
-  await setVarbinds(session, [I(SRV_HOST + '.10.' + a, ROW.destroy)]);
-  if ((await getInt(session, SRV_HOST + '.10.' + a)) != null) throw new Error('The switch still has a fixed address ' + a + '.');
-  return { ip: a };
-}
-
 module.exports = {
-  readDhcp, setRelay, addRelayServer, removeRelayServer, setRelayVlan, setServer, addHost, removeHost, nameIndex,
-  SRV_HOST, SRV_RANGE, SRV_PARAMS,
+  readDhcp, setRelay, addRelayServer, removeRelayServer, setRelayVlan,
   vlanBit, vlansOf, vlanIfIndex, checkIp, SCALARS, D, RELAY_SERVER, RELAY_IF, RELAY_LIST
 };

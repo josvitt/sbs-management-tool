@@ -13,7 +13,7 @@ What it does:
   hardware and recent events; **Edit checks** chooses which checks run every
   30 seconds and which with the full read) and Events and logs. **Configure** holds every
   setting, one category at a time: System, Ports, Spanning tree, VLANs (with
-  Voice VLAN), IP and routing (IPv4, IPv6, DNS, DHCP relay and server), Security (with
+  Voice VLAN), IP and routing (IPv4, IPv6, DNS, DHCP relay), Security (with
   DoS protection and IP source guard) and QoS. Each
   category that is set per port has a Ports card that can add any port
   from a picker drawn like the front panel. **Maintain** has the

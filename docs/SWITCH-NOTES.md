@@ -646,7 +646,8 @@ rsDHCP is V.38 (V = 1.3.6.1.4.1.9.6.1.101).
   write back) and checks both, and destroys the row to turn relay off.
 - **The server and relay never run together.** rlDhcpSrvEnable (38.30) = 1
   answers WrongValue while relay is on, with or without pools; with relay off it
-  is taken. The app locks the server's switch while relay is on.
+  is taken. The app leaves the DHCP server out (Joe's choice, v2.10.0): with
+  pools refused over SNMP it could only half work.
 - **Fixed addresses (host pools) work over SNMP.** rlDhcpSrvIpAddrTable
   (38.45.1, indexed by the address): IpAddr, NetMask, Identifier (the MAC),
   IdentifierType 1 (physAddr), ClnHostName '', Mechanism 1 (manual),
@@ -659,7 +660,7 @@ rsDHCP is V.38 (V = 1.3.6.1.4.1.9.6.1.101).
   row whose router, DNS and domain columns then answer WrongValue.
   rlDhcpSrvDynamicTable (38.46.1, the excluded range "from-to" as its name)
   refuses ProbeEnable with WrongValue and every RowStatus form with
-  InconsistentValue. The app shows both read-only; make them on the CLI.
+  InconsistentValue. Make them on the CLI.
   The network pool's own address and mask are in neither table.
 
 ## IP source guard and DoS prevention (`switch-security.js`, `37-dhcp-dos.js`)
