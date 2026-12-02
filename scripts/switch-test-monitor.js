@@ -58,12 +58,23 @@ const core = require('../snmp-core');
 const configFetch = require('../config-fetch');
 const tftp = require('../tftp');
 const running = async () => {
-  for (let i = 0; i < 3; i++) {
+  // A copy that stalls (the TFTP port taken, say) keeps the switch busy for a
+  // while, and it answers ResourceUnavailable to writes until it gives up, so
+  // wait between tries and never go on with a running read that failed.
+  let last;
+  for (let i = 0; i < 4; i++) {
     try { return (await configFetch.fetchConfig(() => core.buildSnmpSession(kit.target), { host, kind: 'running', timeoutMs: 30000 })).text.replace(/\r\n?/g, '\n'); }
-    catch (e) { say('  reading running stalled; once more'); await wait(3000); }
+    catch (e) { last = e; say('  reading running stalled (' + e.message + '); again in 15 s'); await wait(15000); }
   }
-  return '';
+  throw new Error('could not read the running configuration: ' + (last && last.message));
 };
+
+/** The TFTP port must be free before anything is written, or no check of running can be made. */
+const tftpPortFree = () => new Promise((resolve) => {
+  const sock = require('dgram').createSocket('udp4');
+  sock.once('error', (e) => resolve(e.code === 'EADDRINUSE' ? false : true));
+  sock.bind(69, () => sock.close(() => resolve(true)));
+});
 const AREA = /loopback-detection|jumbo|^\s*rmon\b|sflow/;
 const areaLines = (text) => {
   const out = [];
@@ -117,8 +128,16 @@ async function main() {
       SF + '.5.1.3.' + KEY, SF + '.5.1.4.' + KEY, SF + '.5.1.5.' + KEY, SF + '.6.1.3.' + KEY, SF + '.6.1.4.' + KEY],
     tables: [HC, AL, EV, RCVR]
   };
+  if (!(await tftpPortFree())) {
+    console.error('Another program on this PC holds UDP port 69 (TFTP). Close it, then run this again. Nothing was changed.');
+    return kit.finish(server);
+  }
   const before = await kit.snapshot(spec);
-  const run0 = await running();
+  let run0;
+  try { run0 = await running(); } catch (e) {
+    console.error('Stopped before any change: ' + e.message + '. Nothing was changed.');
+    return kit.finish(server);
+  }
   const area0 = areaLines(run0);
   say('running, these areas: ' + JSON.stringify(area0));
 
@@ -255,6 +274,8 @@ async function main() {
   // time sent, a collector's remaining time.
   const moving = [AL + '.5.', EV + '.5.', RCVR + '.3.'];
   const final = kit.differences(before, await kit.snapshot(spec)).filter((d) => !moving.some((m) => d.startsWith(m)));
+  // The single values were set back after area1 was read, so read running again.
+  if (putBack.length) area1 = areaLines(await running());
   const areaSame = JSON.stringify(area1) === JSON.stringify(area0);
   check('every value read as it did before', !final.length, final.join(' | '));
   check('the running configuration of these areas is as before', areaSame, JSON.stringify(area1));
