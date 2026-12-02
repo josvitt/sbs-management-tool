@@ -210,7 +210,9 @@ async function main() {
     say('  index ' + r1.index + ' via ' + r1.via);
     const lines = areaLines(await running()).filter((l) => /rmon collection/.test(l));
     say('  running: ' + JSON.stringify(lines));
-    check('running lists the history by its number', lines.some((l) => new RegExp('rmon collection stats ' + r1.index + ' ').test(l)), JSON.stringify(lines));
+    // The switch lists a history row made over SNMP under its interface
+    // without its number (SWITCH-NOTES, RMON); the row is found by its owner.
+    check('running lists the history under gi1/0/' + P, lines.some((l) => l.startsWith('interface GigabitEthernet1/0/' + P + ' > rmon collection stats') && l.includes('owner sbs-management-tool')), JSON.stringify(lines));
     say('  waiting 35 s for a sample');
     await wait(35000);
     const smp = await post('/api/monitor/history/samples', { index: r1.index });
