@@ -21,9 +21,7 @@
  */
 
 process.env.SNMP_MAX_RPS = process.env.SNMP_MAX_RPS || '20';
-const fs = require('fs');
-const path = require('path');
-const http = require('http');
+const { createKit } = require('./lib/switch-test-kit');
 
 const args = process.argv.slice(2);
 const host = args.find((a) => !a.startsWith('--'));
@@ -35,44 +33,20 @@ if (!host || !community) {
   process.exit(2);
 }
 
-const lines = [];
-function say(msg) { const l = '[' + new Date().toISOString().slice(11, 19) + '] ' + String(msg).split(community).join('<C>'); lines.push(l); console.log(l); }
-const results = [];
-function check(name, ok, detail) {
-  results.push({ name, ok: !!ok, detail: detail || '' });
-  say((ok ? 'PASS ' : 'FAIL ') + name + (detail ? ': ' + detail : ''));
-  return !!ok;
-}
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-
-async function startApp() {
-  const out = console.log;
-  console.log = (...a) => { if (typeof a[0] === 'string' && /^\[[0-9T:.\-Z]+\] \[INFO\]/.test(a[0])) return; out(...a); };
-  const app = require('../web');
-  require('../routes/health')(app);
-  require('../routes/diag')(app);
-  const server = http.createServer(app);
-  await new Promise((r) => server.listen(0, '127.0.0.1', r));
-  return server;
-}
+const kit = createKit({ name: 'diag', host, community, outDir, timeout: 10000, retries: 0 });
+const { say, check, wait, post } = kit;
+const finish = (server, restored) => kit.finish(server, { closing: restored ? 'RESTORED OK' : 'NOT RESTORED', note: 'Nothing was saved to startup.' });
 
 async function main() {
-  const server = await startApp();
-  const base = 'http://127.0.0.1:' + server.address().port;
-  const target = { host, port: 161, version: '2c', community, timeout: 10000, retries: 0 };
-  const post = async (p, body) => {
-    const r = await fetch(base + p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ target }, body || {})) });
-    const b = await r.json().catch(() => ({ error: 'HTTP ' + r.status }));
-    return Object.assign({ httpOk: r.ok, httpStatus: r.status }, b);
-  };
-  const core = require('../snmp-core');
+  const server = await kit.startApp((app) => { require('../routes/health')(app); require('../routes/diag')(app); });
   const diag = require('../switch-diag');
   const { getInt } = require('../snmp-write');
-  const sess = core.buildSnmpSession(target);
+  const sess = kit.session();
   const SAVED = '1.3.6.1.4.1.9.6.1.101.1.13.0';
   const saved0 = await getInt(sess, SAVED);
   say('saved flag before: ' + saved0);
   const traces = [];
+  let restored = false;
   const pinged = [host, '192.0.2.1'];
 
   try {
@@ -91,7 +65,7 @@ async function main() {
     const p2 = await post('/api/diag/ping', { address: '192.0.2.1', count: 2 });
     check('ping 192.0.2.1: nothing answers, result timeout', p2.httpOk && p2.received === 0 && p2.result === 'timeout' && p2.avgMs === null, p2.error || JSON.stringify({ sent: p2.sent, received: p2.received, result: p2.result }));
     const p3 = await post('/api/diag/ping', { address: 'gateway.example' });
-    check('a host name is refused with 400', p3.httpStatus === 400, p3.error);
+    check('a host name is refused with 400', p3.status === 400, p3.error);
 
     // ---- 3. traceroute -------------------------------------------------------
     const trace = async (address, maxHops) => {
@@ -132,28 +106,12 @@ async function main() {
     check('no ping row is left', !leftPings.length, leftPings.join(', '));
     const saved1 = await getInt(sess, SAVED);
     check('the saved flag did not change', saved1 === saved0, saved0 + ' then ' + saved1);
-    say(!leftTraces.length && !leftPings.length ? 'RESTORED OK' : 'NOT RESTORED');
+    restored = !leftTraces.length && !leftPings.length;
     try { sess.close(); } catch (e) { /* closing */ }
   }
-  finish(server);
+  finish(server, restored);
 }
 
 function nOf(n) { return n + (n === 1 ? ' row' : ' rows'); }
-
-function finish(server) {
-  const failed = results.filter((r) => !r.ok).length;
-  const verdict = failed ? failed + ' CHECK(S) FAILED' : 'ALL ' + results.length + ' CHECKS PASSED';
-  console.log(verdict);
-  lines.push(verdict);
-  console.log('Nothing was saved to startup.');
-  if (outDir) {
-    fs.mkdirSync(outDir, { recursive: true });
-    const file = path.join(outDir, 'switch-test-diag-' + host.replace(/[^0-9a-z.]/gi, '_') + '.txt');
-    fs.writeFileSync(file, lines.join('\n') + '\n\n' + JSON.stringify(results, null, 2) + '\n');
-    console.log('Wrote ' + file);
-  }
-  server.close();
-  setTimeout(() => process.exit(failed ? 1 : 0), 200);
-}
 
 main().catch((e) => { console.error(e); process.exit(1); });

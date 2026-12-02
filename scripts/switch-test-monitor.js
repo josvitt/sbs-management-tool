@@ -28,7 +28,6 @@
  */
 
 process.env.SNMP_MAX_RPS = process.env.SNMP_MAX_RPS || '20';
-const http = require('http');
 const crypto = require('crypto');
 const snmp = require('net-snmp');
 const { createKit } = require('./lib/switch-test-kit');
@@ -43,7 +42,7 @@ if (!host || !community) {
 }
 const P = 4;   // gi1/0/4
 const kit = createKit({ name: 'monitor', host, community, outDir });
-const { say, check, wait, post, num } = kit;
+const { say, check, wait, post } = kit;
 
 const V = '1.3.6.1.4.1.9.6.1.101';
 const LBD = V + '.127';
@@ -54,7 +53,6 @@ const SF = '1.3.6.1.4.1.14706.1.1';
 const RCVR = SF + '.4.1';
 const KEY = '11.1.3.6.1.2.1.2.2.1.1.' + P + '.1';
 
-const core = require('../snmp-core');
 const configFetch = require('../config-fetch');
 const tftp = require('../tftp');
 const running = async () => {
@@ -63,7 +61,7 @@ const running = async () => {
   // wait between tries and never go on with a running read that failed.
   let last;
   for (let i = 0; i < 4; i++) {
-    try { return (await configFetch.fetchConfig(() => core.buildSnmpSession(kit.target), { host, kind: 'running', timeoutMs: 30000 })).text.replace(/\r\n?/g, '\n'); }
+    try { return (await configFetch.fetchConfig(kit.session, { host, kind: 'running', timeoutMs: 30000 })).text.replace(/\r\n?/g, '\n'); }
     catch (e) { last = e; say('  reading running stalled (' + e.message + '); again in 15 s'); await wait(15000); }
   }
   throw new Error('could not read the running configuration: ' + (last && last.message));
@@ -98,7 +96,7 @@ async function merge(text) {
   const index = Math.floor(Math.random() * 900) + 100;
   const at = (c) => COPY + '.' + c + '.' + index;
   const OT = snmp.ObjectType;
-  const s = core.buildSnmpSession(kit.target);
+  const s = kit.session();
   try {
     await new Promise((resolve) => s.set([
       { oid: at(C.sourceLocation), type: OT.Integer, value: 3 }, { oid: at(C.sourceIp), type: OT.IpAddress, value: localIp },
@@ -113,15 +111,7 @@ async function merge(text) {
 }
 
 async function main() {
-  const up = await new Promise((r) => {
-    const req = http.get({ host: '127.0.0.1', port: 3000, path: '/', timeout: 1500 }, (res) => { res.resume(); r(true); });
-    req.on('error', () => r(false));
-    req.on('timeout', () => { req.destroy(); r(false); });
-  });
-  if (up && !process.env.SBS_SERVICE_RUNNING_OK) {
-    console.error('The SBS Management Tool is running on this PC (port 3000). Stop it first (it holds the TFTP port), then run this again.');
-    process.exit(3);
-  }
+  await kit.refuseIfAppRunning('it holds the TFTP port');
   const server = await kit.startApp((app) => { require('../routes/port-features')(app); require('../routes/traffic-monitor')(app); });
   const spec = {
     objects: [LBD + '.1.0', LBD + '.2.0', LBD + '.3.0', LBD + '.4.1.1.' + P, JUMBO + '.2.0',

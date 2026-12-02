@@ -45,7 +45,7 @@
 process.env.SNMP_MAX_RPS = process.env.SNMP_MAX_RPS || '20';
 const fs = require('fs');
 const path = require('path');
-const http = require('http');
+const { createKit } = require('./lib/switch-test-kit');
 
 const args = process.argv.slice(2);
 const host = args[0];
@@ -62,15 +62,10 @@ if (!host || !community || (imageAt > 0 && !imagePath)) {
   process.exit(2);
 }
 
-const lines = [];
-function say(msg) { const l = '[' + new Date().toISOString().slice(11, 19) + '] ' + msg; lines.push(l); console.log(l); }
-const results = [];
-function check(name, ok, detail) {
-  results.push({ name, ok: !!ok, detail: detail || '' });
-  say((ok ? 'PASS ' : 'FAIL ') + name + (detail ? ': ' + detail : ''));
-  return !!ok;
-}
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const kit = createKit({ name: 'maint', host, community, outDir });
+const { say, check, wait, post } = kit;
+// --roundtrip and --save-first write startup on purpose, so no "nothing was saved" note.
+const finish = (server, closing, ok) => kit.finish(server, { closing, ok, note: null });
 
 // Where two configurations differ, without printing their contents: line
 // numbers, + or -, and each line's first word. The file header lines the
@@ -93,58 +88,22 @@ function diffSummary(aText, bText) {
   return out;
 }
 
-async function startApp() {
-  const out = console.log;
-  console.log = (...a) => { if (typeof a[0] === 'string' && /^\[[0-9T:.\-Z]+\] \[INFO\]/.test(a[0])) return; out(...a); };
-  const app = require('../web');
-  require('../routes/config')(app);
-  require('../routes/maint')(app);
-  const server = http.createServer(app);
-  await new Promise((r) => server.listen(0, '127.0.0.1', r));
-  return server;
-}
-
 async function main() {
-  if (!process.env.SBS_SERVICE_RUNNING_OK) {
-    const up = await new Promise((r) => {
-      const req = http.get({ host: '127.0.0.1', port: 3000, path: '/', timeout: 1500 }, (res) => { res.resume(); r(true); });
-      req.on('error', () => r(false));
-      req.on('timeout', () => { req.destroy(); r(false); });
-    });
-    if (up) {
-      console.error('The SBS Management Tool is running on this PC (port 3000). Stop it first (it also holds the TFTP port), then run this again.');
-      process.exit(3);
-    }
-  }
+  await kit.refuseIfAppRunning('it also holds the TFTP port');
   let image = null;
   if (imagePath) {
     image = fs.readFileSync(imagePath);
     if (image.length < 1024 * 1024) { console.error(imagePath + ' is too small to be a firmware image.'); process.exit(2); }
   }
 
-  const server = await startApp();
-  const base = 'http://127.0.0.1:' + server.address().port;
-  const target = { host, port: 161, version: '2c', community, timeout: 5000, retries: 1 };
-  const post = async (p, body) => {
-    const r = await fetch(base + p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    const b = await r.json().catch(() => ({ error: 'HTTP ' + r.status }));
-    return Object.assign({ httpOk: r.ok }, b);
-  };
-  const snmp = require('net-snmp');
-  const core = require('../snmp-core');
+  const server = await kit.startApp((app) => { require('../routes/config')(app); require('../routes/maint')(app); });
+  const target = kit.target;
   const maint = require('../switch-maint');
   const configFetch = require('../config-fetch');
   const tftpPort = Number(process.env.TFTP_PORT) || undefined;
-  const session = () => core.buildSnmpSession(target);
-  const get = (oids) => new Promise((resolve) => {
-    const sess = session();
-    sess.on('error', () => {});
-    sess.get(oids, (err, vbs) => {
-      sess.close();
-      if (err) return resolve(oids.map(() => null));
-      resolve(vbs.map((vb) => (snmp.isVarbindError(vb) ? null : vb.value)));
-    });
-  });
+  const session = kit.session;
+  // Values only, null where the switch has no answer (it is down during a reboot).
+  const get = async (oids) => { try { return (await kit.get(oids)).map((r) => (r.error ? null : r.value)); } catch (e) { return oids.map(() => null); } };
   const SYS_DESCR = '1.3.6.1.2.1.1.1.0', SYS_UPTIME = '1.3.6.1.2.1.1.3.0', SAVED = '1.3.6.1.4.1.9.6.1.101.1.13.0';
   const isSaved = async () => { const [v] = await get([SAVED]); return v == null ? null : Number(v) === 1; };
   const describe = (st) => (st.units || []).map((u) => 'unit ' + u.unit + ': running ' + u.active + ', boots ' + u.nextBoot + ' next; ' +
@@ -153,12 +112,12 @@ async function main() {
   // ---- 1. read -------------------------------------------------------------
   const [descr] = await get([SYS_DESCR]);
   say('Switch ' + host + ': ' + String(descr || '(no answer)').split('\n')[0]);
-  if (!descr) { say('STOPPED: the switch does not answer.'); return finish(server, 'NOT STARTED'); }
+  if (!descr) { say('STOPPED: the switch does not answer.'); return finish(server, 'NOT STARTED', false); }
   const st0 = await post('/api/maint/status', { target });
-  if (!check('read the images and the reboot schedule', st0.httpOk && Array.isArray(st0.units), st0.error)) return finish(server, 'NOT STARTED');
+  if (!check('read the images and the reboot schedule', st0.httpOk && Array.isArray(st0.units), st0.error)) return finish(server, 'NOT STARTED', false);
   say('  ' + describe(st0));
   say('  reboot: ' + (st0.reboot.readable ? (st0.reboot.scheduled ? 'scheduled in ' + st0.reboot.inSeconds + ' s' : 'none scheduled') : 'not readable'));
-  if (st0.reboot.scheduled) { say('STOPPED: a reboot is already scheduled on this switch; cancel or wait for it first.'); return finish(server, 'NOT STARTED'); }
+  if (st0.reboot.scheduled) { say('STOPPED: a reboot is already scheduled on this switch; cancel or wait for it first.'); return finish(server, 'NOT STARTED', false); }
   const saved0 = await isSaved();
   say('  running configuration saved: ' + saved0);
   const unit0 = st0.units[0] || {};
@@ -244,7 +203,7 @@ async function main() {
   // ---- 5. firmware install (opt-in) ----------------------------------------
   let expectBoot = null;
   if (image) {
-    const r = await fetch(base + '/api/firmware/stage?name=' + encodeURIComponent(path.basename(imagePath)), {
+    const r = await fetch(kit.base + '/api/firmware/stage?name=' + encodeURIComponent(path.basename(imagePath)), {
       method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: image
     });
     const staged = await r.json();
@@ -300,21 +259,7 @@ async function main() {
     }
   }
 
-  const failed = results.filter((r) => !r.ok).length;
-  finish(server, failed ? failed + ' CHECK(S) FAILED' : 'ALL ' + results.length + ' CHECKS PASSED');
-}
-
-function finish(server, verdict) {
-  console.log(verdict);
-  lines.push(verdict);
-  if (outDir) {
-    fs.mkdirSync(outDir, { recursive: true });
-    const file = path.join(outDir, 'switch-test-maint-' + host.replace(/[^0-9a-z.]/gi, '_') + '.txt');
-    fs.writeFileSync(file, lines.join('\n') + '\n\n' + JSON.stringify(results, null, 2) + '\n');
-    console.log('Wrote ' + file);
-  }
-  server.close();
-  setTimeout(() => process.exit(/PASSED/.test(verdict) ? 0 : 1), 200);
+  finish(server);
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });

@@ -24,9 +24,7 @@
  */
 
 process.env.SNMP_MAX_RPS = process.env.SNMP_MAX_RPS || '20';
-const fs = require('fs');
-const path = require('path');
-const http = require('http');
+const { createKit } = require('./lib/switch-test-kit');
 
 const args = process.argv.slice(2);
 const host = args[0];
@@ -37,51 +35,18 @@ if (!host || !community) {
   process.exit(2);
 }
 
-const lines = [];
-function say(msg) { const l = '[' + new Date().toISOString().slice(11, 19) + '] ' + msg; lines.push(l); console.log(l); }
-const results = [];
-function check(name, ok, detail) {
-  results.push({ name, ok: !!ok, detail: detail || '' });
-  say((ok ? 'PASS ' : 'FAIL ') + name + (detail ? ': ' + detail : ''));
-  return !!ok;
-}
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-
-async function startApp() {
-  const out = console.log;
-  console.log = (...a) => { if (typeof a[0] === 'string' && /^\[[0-9T:.\-Z]+\] \[(INFO|WARN)\]/.test(a[0])) return; out(...a); };
-  const app = require('../web');
-  require('../routes/system')(app);
-  require('../routes/maint')(app);
-  const server = http.createServer(app);
-  await new Promise((r) => server.listen(0, '127.0.0.1', r));
-  return server;
-}
+const kit = createKit({ name: 'halfbuilt', host, community, outDir });
+const { say, check, wait, post } = kit;
+const finish = (server, restored) => kit.finish(server, { closing: restored ? 'RESTORED OK' : 'NOT RESTORED', ok: restored });
 
 async function main() {
-  const up = await new Promise((r) => {
-    const req = http.get({ host: '127.0.0.1', port: 3000, path: '/', timeout: 1500 }, (res) => { res.resume(); r(true); });
-    req.on('error', () => r(false));
-    req.on('timeout', () => { req.destroy(); r(false); });
-  });
-  if (up && !process.env.SBS_SERVICE_RUNNING_OK) {
-    console.error('The SBS Management Tool is running on this PC (port 3000). Stop it first (it holds the TFTP port), then run this again.');
-    process.exit(3);
-  }
-  const server = await startApp();
-  const base = 'http://127.0.0.1:' + server.address().port;
-  const target = { host, port: 161, version: '2c', community, timeout: 5000, retries: 1 };
-  const post = async (p, body) => {
-    const r = await fetch(base + p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ target }, body || {})) });
-    const b = await r.json().catch(() => ({ error: 'HTTP ' + r.status }));
-    return Object.assign({ httpOk: r.ok, status: r.status }, b);
-  };
+  await kit.refuseIfAppRunning('it holds the TFTP port');
+  const server = await kit.startApp((app) => { require('../routes/system')(app); require('../routes/maint')(app); }, { hideWarnings: true });
   const status = () => post('/api/system/status');
-  const core = require('../snmp-core');
   const configFetch = require('../config-fetch');
   const running = async () => {
     for (let i = 0; i < 2; i++) {
-      try { return (await configFetch.fetchConfig(() => core.buildSnmpSession(target), { host, kind: 'running', timeoutMs: 30000 })).text.replace(/\r\n?/g, '\n'); }
+      try { return (await configFetch.fetchConfig(kit.session, { host, kind: 'running', timeoutMs: 30000 })).text.replace(/\r\n?/g, '\n'); }
       catch (e) { say('  reading running stalled; once more'); await wait(3000); }
     }
     return '';
@@ -102,7 +67,7 @@ async function main() {
   // its rows show here byte for byte, to encode the SNMP write from.
   {
     const snmp = require('net-snmp');
-    const sess = core.buildSnmpSession(target);
+    const sess = kit.session();
     for (const [name, base] of [['rlBrgPvstVlanTable', '1.3.6.1.4.1.9.6.1.101.57.9.1'], ['rlBrgPvstPortTable', '1.3.6.1.4.1.9.6.1.101.57.9.3'],
       ['rldot1sMstpInstanceTable', '1.3.6.1.4.1.9.6.1.101.57.6.1']]) {
       const rows = await new Promise((resolve) => {
@@ -203,21 +168,6 @@ async function main() {
   if (!same(MNG)) say('  management lines before ' + JSON.stringify(linesOf(run0, MNG)) + ', after ' + JSON.stringify(linesOf(run1, MNG)));
   if (scheduled) say('  A REBOOT IS STILL SCHEDULED: cancel it in the app or let it undo the list.');
   finish(server, restored);
-}
-
-function finish(server, restored) {
-  const failed = results.filter((r) => !r.ok).length;
-  const verdict = (failed ? failed + ' CHECK(S) FAILED' : 'ALL ' + results.length + ' CHECKS PASSED') + '. ' + (restored ? 'RESTORED OK' : 'NOT RESTORED');
-  console.log(verdict);
-  lines.push(verdict);
-  if (outDir) {
-    fs.mkdirSync(outDir, { recursive: true });
-    const file = path.join(outDir, 'switch-test-halfbuilt-' + host.replace(/[^0-9a-z.]/gi, '_') + '.txt');
-    fs.writeFileSync(file, lines.join('\n') + '\n\n' + JSON.stringify(results, null, 2) + '\n');
-    console.log('Wrote ' + file);
-  }
-  server.close();
-  setTimeout(() => process.exit(failed ? 1 : 0), 200);
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });
