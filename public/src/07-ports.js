@@ -272,7 +272,10 @@
     };
     autoSel.addEventListener('change', syncAuto); syncAuto();
 
-    const flowSel = sel(FLOW_OPTS, st.flow);
+    // Flow control "auto-negotiation" (3) is in the MIB, but the switch
+    // refuses it with WrongValue (C1300 4.1.9.92, scripts/switch-test-vlans.js;
+    // on and off both work). Offered only on a port that already holds it.
+    const flowSel = sel(FLOW_OPTS.filter((o) => o.value !== 3 || st.flow === 3), st.flow);
     grid.appendChild(field('Flow control', flowSel));
     const mdixSel = sel(MDIX_OPTS, st.mdix);
     grid.appendChild(field('MDI/MDIX', mdixSel));

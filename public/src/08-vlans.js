@@ -28,6 +28,8 @@
   async function createVlan(s, vlanId, name) {
     if (!s.target) return { ok: false, error: 'Not connected.' };
     if (!Number.isFinite(vlanId) || vlanId < 2 || vlanId > 4094) return { ok: false, error: 'VLAN id must be 2-4094.' };
+    const clash = vlanNameTaken(s, name, vlanId);
+    if (clash) return { ok: false, error: clash };
     const ownsBusy = !s.writeBusy;
     if (ownsBusy) s.writeBusy = true;
     let out;
@@ -97,6 +99,29 @@
     return out;
   }
 
+  // Two VLANs cannot share a name: the switch refuses the second with
+  // WrongValue (C1300 4.1.9.92, scripts/switch-test-vlans.js). Say so before
+  // sending anything. Returns the message, or '' when the name is free.
+  function vlanNameTaken(s, name, vlanId) {
+    const want = String(name || '').trim();
+    if (!want) return '';
+    const dv = (c) => (c == null ? '' : String(c.display !== undefined && c.display !== null ? c.display : (c.value !== undefined ? c.value : c)));
+    const other = ((s.health && s.health.vlans) || []).find((v) => Number(v.index) !== Number(vlanId) && dv(v.name).trim() === want);
+    return other ? 'VLAN ' + other.index + ' already has the name \u201c' + want + '\u201d. Two VLANs can\u2019t share a name, so pick another one.' : '';
+  }
+
+  // Rename a VLAN (dot1qVlanStaticName). Returns { ok, error }.
+  async function renameVlan(s, vlanId, name) {
+    const clash = vlanNameTaken(s, name, vlanId);
+    if (clash) return { ok: false, error: clash };
+    try {
+      await snmpSet(s, { oid: 'dot1qVlanStaticName.' + vlanId, type: 'OctetString', value: String(name || '').trim() });
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, error: /WrongValue/i.test(e.message) ? 'the switch refused that name. Another VLAN may already have it.' : e.message };
+    }
+  }
+
   // Look up a VLAN's SVI (L3) ifIndex. On this platform the SVI appears in the
   // interface table (rlifPresentTable) as a row whose NAME is the VLAN id, and
   // that row's index IS the real ifIndex (e.g. 100997) that rsIpAddrTable keys
@@ -140,7 +165,7 @@
         clear(msg);
         runButtonAction(ev.currentTarget, {
           failLabel: 'Rename VLAN',
-          run: () => snmpSet(s, { oid: 'dot1qVlanStaticName.' + vlan.id, type: 'OctetString', value: (nameIn.value || '').trim() }).then(() => ({ ok: true }), (e) => ({ ok: false, error: e.message })),
+          run: () => renameVlan(s, vlan.id, nameIn.value),
           ok: (r) => r && r.ok,
           error: (r) => { msg.appendChild(el('div', 'sw-err', 'Could not rename \u2014 ' + ((r && r.error) || 'failed'))); return (r && r.error) || 'failed'; },
           onApplied: () => { markConfigDirty(s, nameIn); s._vlanFlash = vlan.id; },

@@ -103,7 +103,7 @@ function loadVlans(listHex) {
   const api = vm.runInContext(
     slice(pc, '  function setPortBit', '  // Decode a PortList bitmap') +
     slice(v, '  const VLAN_LIST_OIDS', '  // Refresh the panels that show VLANs') +
-    '\n;({ createVlan, deleteVlan })', ctx);
+    '\n;({ createVlan, deleteVlan, renameVlan })', ctx);
   return { api, sets };
 }
 
@@ -123,6 +123,20 @@ test('deleting VLAN 1027 clears its bit in the second block', async () => {
   assert.equal(r.ok, true);
   assert.equal(sets[0].oid, '1.3.6.1.4.1.9.6.1.101.48.69.1.3.0');
   assert.equal(sets[0].valueHex, '0'.repeat(256));
+});
+
+test('a VLAN name another VLAN has is refused before anything is sent (the switch answers WrongValue)', async () => {
+  const s = { target: {}, host: 'sw', health: { vlans: [{ index: '20', name: { value: 'staff' } }] } };
+  const { api, sets } = loadVlans('80');
+  const c = await api.createVlan(s, 10, 'staff');
+  assert.equal(c.ok, false);
+  assert.match(c.error, /VLAN 20 already has the name/);
+  const r = await api.renameVlan(s, 30, ' staff ');
+  assert.equal(r.ok, false);
+  assert.equal(sets.length, 0);
+  const own = await api.renameVlan(s, 20, 'staff');   // its own name again is fine
+  assert.equal(own.ok, true);
+  assert.deepEqual(plain(sets[0]), { oid: 'dot1qVlanStaticName.20', type: 'OctetString', value: 'staff' });
 });
 
 test('VLAN 1 cannot be deleted', async () => {

@@ -96,4 +96,33 @@ function loadAclWrites(opts) {
     deleteQosAcl, readIfAclBinding, QOS_IFPOL, IFTYPE_PORT })`, ctx);
 }
 
-module.exports = { loadBrowserWrites, loadAclWrites };
+/**
+ * The VLAN create and delete the VLANs card sends (public/src/08-vlans.js),
+ * with the bitmap helpers they use, the SVI teardown a delete runs first and
+ * the management-VLAN guard (15-ipv4-addressing.js). The guard reads
+ * s.health.sviAddrs, as the page has it loaded.
+ */
+function loadVlanWrites(opts) {
+  const ctx = { console, setTimeout, appLog: () => {}, fetch: opts.fetch };
+  vm.createContext(ctx);
+  const core = read('01-core.js');
+  const vlans = read('08-vlans.js');
+  const pc = read('10-port-channels.js');
+  const ipv4 = read('15-ipv4-addressing.js');
+  const code = [
+    between(core, '  // One place that knows how to POST JSON', '  // Interpret a snmpSetResult', '01-core.js'),
+    pickFunction(core, 'snmpGet', '01-core.js'),
+    pickFunction(pc, 'portBitSet', '10-port-channels.js'),
+    pickFunction(pc, 'setPortBit', '10-port-channels.js'),
+    pickFunction(pc, 'decodePortList', '10-port-channels.js'),
+    between(vlans, '  const VLAN_LIST_OIDS = [', '  // Edit a VLAN: rename', '08-vlans.js'),
+    between(ipv4, '  const SVI_IP = {', '  // A routable unicast IPv4', '15-ipv4-addressing.js'),
+    pickFunction(ipv4, 'teardownSvi', '15-ipv4-addressing.js'),
+    pickFunction(ipv4, 'managementIfIndex', '15-ipv4-addressing.js'),
+    pickFunction(ipv4, 'isManagementIf', '15-ipv4-addressing.js')
+  ].join('\n');
+  return vm.runInContext(code + `\n;({ apiPost, snmpSet, snmpSetResult, rowStatusDelete, snmpGet, portBitSet, setPortBit,
+    decodePortList, normalizeHex, createVlan, deleteVlan, vlanSviIfIndex, VLAN_LIST_OIDS, SVI_IP, isManagementIf })`, ctx);
+}
+
+module.exports = { loadBrowserWrites, loadAclWrites, loadVlanWrites };
