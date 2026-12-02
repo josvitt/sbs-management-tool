@@ -25,6 +25,17 @@
  *     .5 Dropped, .6 Mismatched); .7.1 trusted ports (ifIndex; .2 RowStatus);
  *     .5.1 lists (name as length + bytes, IP; .3 MAC, .4 RowStatus)
  *
+ *   rlIpSourceGuard V.112.2: .2 Enable (enable 1 / disable 2); .5.1 ports
+ *     (ifIndex; .2 RowStatus); .6.1 bindings in use (ifIndex, IP, VLAN;
+ *     .3 MAC, .4 Type, .5 Status, .6 FailReason)
+ *   rlSecuritySuite V.120 (DoS prevention): .1 GlobalEnable, .4
+ *     ReservedMartianAddresses, .9 DenySynFinTcp, .10 SynProtectionMode,
+ *     .11 SynProtectionTreshold, .12 SynProtectionRecoveryTimeout; .2.1
+ *     known attacks (attack; .2 Enable); .6.1 martian ranges (IP, mask;
+ *     .1 Status); .7.1 SYN rate limits (ifIndex, IP, mask; .4 SynRate,
+ *     .6 Status); .8.1 per-port deny rules (ifIndex, type, IP, mask, port;
+ *     .6 Status)
+ *
  * The querier and snooping VLAN tables hold a row for every VLAN number,
  * 1 to 4094, so they are read by GET for the VLANs the switch has
  * (dot1qVlanStaticRowStatus), never walked.
@@ -50,6 +61,14 @@ const ARP_LIST = ARP + '.5.1';
 const ARP_VLAN = ARP + '.6.1';
 const ARP_TRUST = ARP + '.7.1';
 const VLAN_STATUS = '1.3.6.1.2.1.17.7.1.4.3.1.5';   // dot1qVlanStaticRowStatus
+const IPSG = V + '.112.2';
+const IPSG_PORT = IPSG + '.5.1';
+const IPSG_BIND = IPSG + '.6.1';
+const DOS = V + '.120';
+const DOS_KNOWN = DOS + '.2.1';
+const DOS_MARTIAN = DOS + '.6.1';
+const DOS_SYNRATE = DOS + '.7.1';
+const DOS_DENY = DOS + '.8.1';
 
 const SCALARS = {
   igmpEnable: IGMP + '.2.0',
@@ -63,8 +82,24 @@ const SCALARS = {
   dhcpEntries: DHCP + '.7.0',
   arpEnable: ARP + '.2.0',
   arpLogInterval: ARP + '.3.0',
-  arpValidation: ARP + '.4.0'
+  arpValidation: ARP + '.4.0',
+  ipsgEnable: IPSG + '.2.0',
+  dosMode: DOS + '.1.0',
+  dosReservedMartian: DOS + '.4.0',
+  dosSynFin: DOS + '.9.0',
+  dosSynMode: DOS + '.10.0',
+  dosSynThreshold: DOS + '.11.0',
+  dosSynRecovery: DOS + '.12.0'
 };
+
+// rlSecuritySuiteGlobalEnable, in the order the panel offers them.
+const DOS_MODES = { 3: 'off', 1: 'switch-wide', 4: 'per-port', 2: 'all' };
+const DOS_MODE_CODE = { off: 3, 'switch-wide': 1, 'per-port': 4, all: 2 };
+const SYN_MODES = { 1: 'off', 2: 'report', 3: 'block' };
+const SYN_MODE_CODE = { off: 1, report: 2, block: 3 };
+const KNOWN_ATTACKS = { 1: 'Stacheldraht', 2: 'Invasor Trojan', 3: 'Back Orifice Trojan' };
+const DENY_TYPES = { 1: 'syn', 2: 'icmp', 3: 'fragmented' };
+const IPSG_REASON = { 1: '', 2: 'no room in the rule table', 3: 'DHCP snooping is off on the VLAN', 4: 'trusted port' };
 
 const FAMILY = { ipv4: 1, ipv6: 2 };
 const BINDING_TYPE = { 1: 'learned', 2: 'expired', 3: 'static' };
@@ -172,8 +207,40 @@ async function readSecurity(session) {
     };
   });
 
+  const ipsgPorts = (await safe(() => walkColumns(session, IPSG_PORT, [2]))).map((r) => r.index[0]);
+  // Index: ifIndex, IP address (4), VLAN; as read on .253.
+  const ipsgBindings = (await safe(() => walkColumns(session, IPSG_BIND, [3, 4, 5, 6]))).filter((r) => r.index.length === 6).map((r) => ({
+    ifIndex: r.index[0], ip: r.index.slice(1, 5).join('.'), vlan: r.index[5], mac: macOf(r.cols[3]),
+    type: num(r.cols[4]) === 2 ? 'static' : 'dynamic', active: num(r.cols[5]) === 1, reason: IPSG_REASON[num(r.cols[6])] || ''
+  }));
+
+  const known = (await safe(() => walkColumns(session, DOS_KNOWN, [2]))).map((r) => ({
+    id: r.index[0], name: KNOWN_ATTACKS[r.index[0]] || 'Attack ' + r.index[0], on: truth(r.cols[2])
+  }));
+  const martians = (await safe(() => walkColumns(session, DOS_MARTIAN, [1]))).filter((r) => r.index.length === 8).map((r) => ({
+    ip: r.index.slice(0, 4).join('.'), mask: r.index.slice(4, 8).join('.')
+  }));
+  const synRates = (await safe(() => walkColumns(session, DOS_SYNRATE, [4]))).filter((r) => r.index.length === 9).map((r) => ({
+    ifIndex: r.index[0], ip: r.index.slice(1, 5).join('.'), mask: r.index.slice(5, 9).join('.'), rate: num(r.cols[4])
+  }));
+  const denyRules = (await safe(() => walkColumns(session, DOS_DENY, [6]))).filter((r) => r.index.length === 11).map((r) => ({
+    ifIndex: r.index[0], type: DENY_TYPES[r.index[1]] || String(r.index[1]), ip: r.index.slice(2, 6).join('.'),
+    mask: r.index.slice(6, 10).join('.'), port: r.index[10]
+  }));
+  const code = (v, map) => (v == null ? null : (map[Number(v)] || String(v)));
+
   return {
     vlanIds,
+    ipsg: { enabled: s.ipsgEnable == null ? null : Number(s.ipsgEnable) === 1, ports: ipsgPorts, bindings: ipsgBindings },
+    dos: {
+      mode: code(s.dosMode, DOS_MODES),
+      reservedMartian: truth(s.dosReservedMartian),
+      synFin: s.dosSynFin == null ? null : Number(s.dosSynFin) === 1,
+      synMode: code(s.dosSynMode, SYN_MODES),
+      synThreshold: num(s.dosSynThreshold),
+      synRecovery: num(s.dosSynRecovery),
+      known, martians, synRates, denyRules
+    },
     igmp: { enabled: truth(s.igmpEnable), querier: truth(s.igmpQuerierEnable), hostAging: num(s.igmpHostAging),
       routerAging: num(s.igmpRouterAging), vlans: igmpVlans, queriers, groups: groups.filter((g) => g.family === 'ipv4') },
     mld: { enabled: truth(s.mldEnable), vlans: mldVlans, groups: groups.filter((g) => g.family === 'ipv6') },
@@ -374,7 +441,108 @@ async function removeArpListEntry(session, name, ip) {
   return { name: n, ip: a };
 }
 
+/** IP source guard for the whole switch. */
+async function setIpsg(session, on) {
+  await setVarbinds(session, [I(SCALARS.ipsgEnable, on ? 1 : 2)]);
+  return { enabled: !!on };
+}
+
+/** IP source guard on one port: a row in rlIpSourceGuardPortTable. */
+async function setIpsgPort(session, ifIndex, on) {
+  const n = checkIf(ifIndex);
+  await setRow(session, IPSG_PORT + '.2.' + n, on);
+  return { ifIndex: n, on: !!on };
+}
+
+function checkMask(mask) {
+  const m = checkIp(mask);
+  const bits = m.split('.').map(Number).reduce((a, x) => a * 256 + x, 0);
+  const inv = (~bits) >>> 0;
+  if ((inv & (inv + 1)) !== 0) throw new Error('The mask must be a network mask like 255.255.255.0.');
+  return m;
+}
+function intIn(v, lo, hi, what) {
+  const n = Number(v);
+  if (!Number.isInteger(n) || n < lo || n > hi) throw new Error(what + ' is ' + lo + ' to ' + hi + '.');
+  return n;
+}
+
+/**
+ * DoS prevention, switch-wide: any of mode ('off', 'switch-wide',
+ * 'per-port', 'all'), reservedMartian, synFin (drop SYN+FIN packets),
+ * synMode ('off', 'report', 'block'), synThreshold (packets a second),
+ * synRecovery (seconds).
+ */
+async function setDos(session, p) {
+  const vbs = [];
+  if (p.mode != null) {
+    if (!DOS_MODE_CODE[p.mode]) throw new Error('mode must be off, switch-wide, per-port or all.');
+    vbs.push(I(SCALARS.dosMode, DOS_MODE_CODE[p.mode]));
+  }
+  if (p.reservedMartian != null) {
+    await needDosOn(session, p.mode);
+    vbs.push(I(SCALARS.dosReservedMartian, TV(p.reservedMartian)));
+  }
+  if (p.synFin != null) vbs.push(I(SCALARS.dosSynFin, p.synFin ? 1 : 2));
+  if (p.synMode != null) {
+    if (!SYN_MODE_CODE[p.synMode]) throw new Error('synMode must be off, report or block.');
+    vbs.push(I(SCALARS.dosSynMode, SYN_MODE_CODE[p.synMode]));
+  }
+  if (p.synThreshold != null) vbs.push(I(SCALARS.dosSynThreshold, intIn(p.synThreshold, 1, 65535, 'The SYN threshold')));
+  if (p.synRecovery != null) vbs.push(I(SCALARS.dosSynRecovery, intIn(p.synRecovery, 1, 65535, 'The recovery time')));
+  await setEach(session, vbs);
+  return { set: p };
+}
+
+/**
+ * .253 answers GeneralError to a known attack, a new dropped range and the
+ * reserved-address check while DoS prevention is off (the write test, 2 Dec
+ * 2026); with it on they are taken (probe run 2). So say so before trying.
+ */
+async function needDosOn(session, mode) {
+  if (mode != null && mode !== 'off') return;
+  if (mode == null && num((await getScalars(session, { m: SCALARS.dosMode })).m) !== 3) return;
+  throw new Error('Turn DoS prevention on first: the switch only takes this while it is on.');
+}
+
+/** One of the known attacks (1 Stacheldraht, 2 Invasor, 3 Back Orifice) blocked or not. */
+async function setKnownAttack(session, id, on) {
+  const n = Number(id);
+  if (!KNOWN_ATTACKS[n]) throw new Error('attack must be 1, 2 or 3.');
+  await needDosOn(session);
+  await setVarbinds(session, [I(DOS_KNOWN + '.2.' + n, TV(on))]);
+  return { attack: n, on: !!on };
+}
+
+const ipNum = (a) => a.split('.').map(Number).reduce((x, y) => x * 256 + y, 0);
+/** Whether the range ip/mask holds the address a. */
+function rangeHolds(ip, mask, a) {
+  const m = ipNum(mask);
+  return ((ipNum(ip) & m) >>> 0) === ((ipNum(a) & m) >>> 0);
+}
+
+/**
+ * A source range the switch drops (a martian address): IP and mask, as the
+ * switch made it. Locked: a range holding one of `own` (this app's own
+ * addresses) would drop the app's own packets, so it is refused.
+ */
+async function addMartian(session, ip, mask, own) {
+  const a = checkIp(ip), m = checkMask(mask);
+  const mine = (own || []).find((x) => rangeHolds(a, m, x));
+  if (mine) throw new Error('That range holds ' + mine + ', this app’s own address, so the switch would drop the app’s packets. Not added.');
+  await needDosOn(session);
+  await setVarbinds(session, [I(DOS_MARTIAN + '.1.' + a + '.' + m, ROW.createAndGo)]);
+  return { ip: a, mask: m };
+}
+async function removeMartian(session, ip, mask) {
+  const a = checkIp(ip), m = checkMask(mask);
+  await setVarbinds(session, [I(DOS_MARTIAN + '.1.' + a + '.' + m, ROW.destroy)]);
+  return { ip: a, mask: m };
+}
+
 module.exports = {
+  setIpsg, setIpsgPort, setDos, setKnownAttack, addMartian, removeMartian, checkMask, rangeHolds,
+  DOS_MODES, SYN_MODES, KNOWN_ATTACKS, IPSG, IPSG_PORT, IPSG_BIND, DOS, DOS_KNOWN, DOS_MARTIAN, DOS_SYNRATE, DOS_DENY,
   setMulticast, setSnoopVlan, setQuerier, setDhcp, setDhcpVlan, setDhcpTrust, setArp, setArpVlan, setArpTrust,
   addArpListEntry, removeArpListEntry, listIndex,
   readSecurity, switchVlans, inetAt, portList, bytesOf, macOf, SCALARS, FAMILY, IGMP, MLD, DHCP, ARP,

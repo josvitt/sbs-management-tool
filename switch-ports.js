@@ -34,6 +34,12 @@
  *     type, index; .4 direction rx 1, tx 2, both 3, .5 row status)
  *   rlPhyTestGetTable V.90.1.2.1 (ifIndex, test type): .2 Status, .3 Result,
  *     .4 Units, .6 TimeStamp
+ *   rlLbd V.127 (loopback detection): .1 Enable (TruthValue), .2
+ *     DetectionInterval (5..60 s), .3 Mode; rlLbdPortTable .4.1 (ifIndex):
+ *     .1 AdminStatus (enabled 1, disabled 2), .2 OperStatus (inactive 1,
+ *     active 2, loopDetected 3)
+ *   rlJumboFrames V.91: .1 CurrentStatus, .2 StatusAfterReset (enable 1,
+ *     disable 2); the change takes effect when the switch restarts
  */
 
 const snmp = require('net-snmp');
@@ -53,12 +59,20 @@ const EEE_PORTS = V + '.149.2.1';
 const SPAN_DEST = V + '.219.2.1';
 const SPAN_SRC = V + '.219.3.1';
 const PHY_GET = V + '.90.1.2.1';
+const LBD = V + '.127';
+const LBD_PORTS = LBD + '.4.1';
+const JUMBO = V + '.91';
 
 const SCALARS = {
   errdisInterval: ERRDIS + '.1.0',
   lldp: V + '.110.1.1.1.0',
   cdp: '1.3.6.1.4.1.9.9.23.1.3.1.0',
-  eee: V + '.149.1.0'
+  eee: V + '.149.1.0',
+  lbd: LBD + '.1.0',
+  lbdInterval: LBD + '.2.0',
+  lbdMode: LBD + '.3.0',
+  jumboNow: JUMBO + '.1.0',
+  jumboAfterRestart: JUMBO + '.2.0'
 };
 
 const POE_PRIORITY = { 1: 'critical', 2: 'high', 3: 'low' };
@@ -79,6 +93,8 @@ const PHY_TYPE = { 2: 'cableStatus', 3: 'cableFault', 4: 'cableLength',
   21: 'skew1', 22: 'skew2', 23: 'skew3', 24: 'skew4' };
 const PHY_SET = V + '.90.1.1.1.1';   // rlPhyTestSetType, index ifIndex
 const TRAFFIC = { 1: 'broadcast', 2: 'multicastRegistered', 3: 'multicastUnregistered', 4: 'multicastAll', 5: 'unknownUnicast', 6: 'all' };
+const LBD_MODE = { 1: 'source-mac-addr', 2: 'base-mac-addr', 3: 'broadcast-mac-addr', 4: 'predefined-multicast-mac-addr', 5: 'user-defined-mac-addr' };
+const LBD_OPER = { 1: 'inactive', 2: 'active', 3: 'loopDetected' };
 const PHY_STATUS = { 1: 'none', 2: 'success', 3: 'inProgress', 4: 'notSupported', 5: 'unableToRun', 6: 'aborted', 7: 'failed' };
 
 const named = (map, v) => (v == null ? null : (map[Number(v)] || String(v)));
@@ -356,6 +372,46 @@ async function setEeePort(session, ifIndex, on) {
   return { ifIndex: ifx, eee: !!on };
 }
 
+// ---- loopback detection and jumbo frames ----
+
+/**
+ * Loopback detection for the whole switch: `p` has on (bool) and/or
+ * intervalSec (5 to 60). Each value is read back.
+ */
+async function setLoopback(session, p) {
+  const vbs = [];
+  if (p.intervalSec != null) {
+    const n = Number(p.intervalSec);
+    if (!Number.isInteger(n) || n < 5 || n > 60) throw new Error('The loopback check interval is 5 to 60 seconds.');
+    vbs.push(I(SCALARS.lbdInterval, n));
+  }
+  if (p.on != null) vbs.push(I(SCALARS.lbd, TV(p.on)));
+  if (!vbs.length) throw new Error('Nothing to change.');
+  await setVarbinds(session, vbs);
+  const back = await getScalars(session, { lbd: SCALARS.lbd, lbdInterval: SCALARS.lbdInterval });
+  if (p.on != null && truth(back.lbd) !== !!p.on) throw new Error('The switch took the change but loopback detection reads ' + (truth(back.lbd) ? 'on' : 'off') + '.');
+  if (p.intervalSec != null && num(back.lbdInterval) !== Number(p.intervalSec)) throw new Error('The switch took the change but the interval reads ' + num(back.lbdInterval) + ' s.');
+  return { on: truth(back.lbd), intervalSec: num(back.lbdInterval) };
+}
+
+/** Loopback detection on one port (rlLbdPortAdminStatus: enabled 1, disabled 2). */
+async function setLoopbackPort(session, ifIndex, on) {
+  const ifx = checkIf(ifIndex);
+  await setVarbinds(session, [I(LBD_PORTS + '.1.' + ifx, on ? 1 : 2)]);
+  return { ifIndex: ifx, on: !!on };
+}
+
+/**
+ * Jumbo frames after the next restart (rlJumboFramesStatusAfterReset:
+ * enable 1, disable 2). Nothing changes until the switch restarts, and this
+ * never restarts it.
+ */
+async function setJumbo(session, on) {
+  await setVarbinds(session, [I(SCALARS.jumboAfterRestart, on ? 1 : 2)]);
+  const back = await getScalars(session, { now: SCALARS.jumboNow, after: SCALARS.jumboAfterRestart });
+  return { afterRestart: Number(back.after) === 1, now: back.now == null ? null : Number(back.now) === 1, restartNeeded: Number(back.after) !== Number(back.now) };
+}
+
 // ---- port mirroring ----
 
 const MAX_SESSIONS = 4;
@@ -515,6 +571,8 @@ async function readPorts(session) {
   const eeePorts = await safe(getRows(session, EEE_PORTS, [1, 3, 4], ifs), []);
   const mirror = await safe(readMirror(session), { destinations: [], sources: [] });
   const cableTests = await safe(readCableTests(session), []);
+  const lbdPorts = await safe(getRows(session, LBD_PORTS, [1, 2], ifs), []);
+  const enable12 = (v) => (v == null ? null : Number(v) === 1);
   return {
     ports: ifs, poe, security, storm, errdisable,
     lldp: { enabled: truth(s.lldp), ports: lldpPorts.map((r) => ({ port: r.index[0], admin: named(LLDP_ADMIN, r.cols[2]) })) },
@@ -523,14 +581,22 @@ async function readPorts(session) {
       enabled: truth(s.eee),
       ports: eeePorts.map((r) => ({ ifIndex: r.index[0], admin: truth(r.cols[1]), remote: truth(r.cols[3]), oper: truth(r.cols[4]) }))
     },
-    mirror, cableTests
+    mirror, cableTests,
+    loopback: {
+      enabled: truth(s.lbd),
+      intervalSec: num(s.lbdInterval),
+      mode: named(LBD_MODE, s.lbdMode),
+      ports: lbdPorts.map((r) => ({ ifIndex: r.index[0], on: enable12(r.cols[1]), state: named(LBD_OPER, r.cols[2]) }))
+    },
+    jumbo: { now: enable12(s.jumboNow), afterRestart: enable12(s.jumboAfterRestart) }
   };
 }
 
 module.exports = {
+  setLoopback, setLoopbackPort, setJumbo,
   readPorts, presentPorts, setPoe, setPortSecurity, setStorm, setErrdisableInterval, setErrdisableCause, setGlobal,
   setLldpPort, setCdpPort, setEeePort, addMirror, removeMirror, addMirrorSource, removeMirrorSource, cableTest, walkColumns, getRows, SCALARS, PRESENT_TYPE, TRAFFIC,
-  PETH, RL_PETH, SWIF, STORM, ERRDIS, LLDP_PORTS, CDP_IF, EEE_PORTS, SPAN_DEST, SPAN_SRC, PHY_GET,
+  PETH, RL_PETH, SWIF, STORM, ERRDIS, LLDP_PORTS, CDP_IF, EEE_PORTS, SPAN_DEST, SPAN_SRC, PHY_GET, LBD, LBD_PORTS, JUMBO,
   CAUSES, LOCK_MODE, LLDP_ADMIN, POE_PRIORITY,
   readPortSecurity: readSecurity   // port security alone, for a lock trap (module-collection.js)
 };

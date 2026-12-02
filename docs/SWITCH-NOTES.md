@@ -487,6 +487,20 @@ on an empty port, each change put back.
   the refusals before it. Adding a port to an existing session (createAndGo
   on the source row with its direction) and taking it out (destroy) are
   proven, as is removing a session (sources, then the destination).
+- **Loopback detection** (probed 2 Dec 2026 on .253, 4.1.9.92,
+  `scripts/probe-monitoring.js`) is rlLbd (V.127): enable (.1, 1 on / 2 off),
+  interval (.2, seconds, the CLI takes 5 to 60) and mode (.3, read 3,
+  broadcast MAC address; 1 and 2 were taken, 4 refused with WrongValue, so
+  the app shows it and never writes it). The port table (V.127.4.1) has a row
+  for all 424 ifIndexes; column 1 is admin (1 on / 2 off), column 2 the state.
+  Each plain SET shows in running at once: `loopback-detection interval 45`,
+  `loopback-detection enable`, and `loopback-detection enable` under the
+  interface.
+- **Jumbo frames** are rlJumboFrames (V.91): current (.1) and after reset
+  (.2), both 1 on / 2 off. Setting after reset to 1 puts `port jumbo-frame`
+  in running at once, while current stays 2 and ifMtu stays 1500 until the
+  switch restarts. The app writes only after reset and says a restart is
+  needed; it never restarts for this.
 
 ## Spanning tree (`switch-stp.js`, `29-stp-settings.js`)
 
@@ -627,6 +641,74 @@ sbs-ref-arp, port gi1/0/4 trusted for both), read from the recording.
   entries added and removed, and DHCP snooping and ARP inspection turned off
   and on for the switch.
 
+## DHCP relay and server (`switch-dhcp.js`, `37-dhcp-dos.js`)
+
+Encoded from two probe runs on .253 (`scripts/probe-dhcp-security.js`, 2 Dec
+2026): CLI lines merged into running over TFTP, the SNMP tables snapshotted
+before and after, then the same values written over SNMP and compared.
+rsDHCP is V.38 (V = 1.3.6.1.4.1.9.6.1.101).
+
+- **Relay:** rlDhcpRelayEnable (38.25, TruthValue) flips both ways. Servers
+  are rlDhcpRelayNextServerTable (38.27.1, indexed by the server's address):
+  SecThreshold (Unsigned32 0) and RowStatus createAndGo in one PDU makes one;
+  destroy removes it.
+- **Relay per VLAN** is a row in rlDhcpRelayInterfaceTable (38.28.1) indexed
+  by the VLAN interface's ifIndex, 100000 + VLAN - 1 on a C1300 (VLAN 11 is
+  100010). The switch also keeps four 1024-bit VLAN lists at 38.29.1.3 to .6,
+  index 1 (MSB of byte 0 is VLAN 1). Setting a VLAN's bit makes its interface
+  row; destroying the row clears the bit. The app sets the bit (read, modify,
+  write back) and checks both, and destroys the row to turn relay off.
+- **The server and relay never run together.** rlDhcpSrvEnable (38.30) = 1
+  answers WrongValue while relay is on, with or without pools; with relay off it
+  is taken. The app leaves the DHCP server out (Joe's choice, v2.10.0): with
+  pools refused over SNMP it could only half work.
+- **Fixed addresses (host pools) work over SNMP.** rlDhcpSrvIpAddrTable
+  (38.45.1, indexed by the address): IpAddr, NetMask, Identifier (the MAC),
+  IdentifierType 1 (physAddr), ClnHostName '', Mechanism 1 (manual),
+  PoolName, ConfParamsName '', OptionParamsName '' and RowStatus createAndGo,
+  in one PDU, reads back the same as the CLI-made row except AgeTime (a
+  counter). Destroy removes it.
+- **Network pools and excluded ranges do not.** rlDhcpSrvConfParamsTable
+  (38.47.1, indexed by the pool name) refuses every form: the Name column
+  gives WrongValue, createAndWait CommitFailed, and createAndGo alone makes a
+  row whose router, DNS and domain columns then answer WrongValue.
+  rlDhcpSrvDynamicTable (38.46.1, the excluded range "from-to" as its name)
+  refuses ProbeEnable with WrongValue and every RowStatus form with
+  InconsistentValue. Make them on the CLI.
+  The network pool's own address and mask are in neither table.
+
+## IP source guard and DoS prevention (`switch-security.js`, `37-dhcp-dos.js`)
+
+- **IP source guard** (rlIpSourceGuard, V.112.2): Enable .2.0 (1 / 2) flips
+  both ways. A port is a row in .5.1 (ifIndex; RowStatus .2) made with
+  createAndGo and removed with destroy. Bindings in use are .6.1, indexed
+  ifIndex, IP (4 arcs), VLAN, with MAC .3, Type .4, Status .5 and FailReason
+  .6. The app locks turning it on for a port that faces another switch or a
+  router.
+- **DoS prevention** (rlSecuritySuite, V.120): GlobalEnable .1 (3 off,
+  1 switch-wide rules, 4 per-port rules, 2 all), DenySynFinTcp .9 (1 deny),
+  SynProtectionMode .10 (1 off, 2 report, 3 block), threshold .11 and recovery
+  .12 all set and read back. A known attack is .2.1.2.{1,2,3} (Stacheldraht,
+  Invasor, Back Orifice); turning one on fills its row in the details table
+  itself. A dropped source range is a row in .6.1 indexed IP and mask,
+  createAndGo and destroy; the switch fills the "all martians" table itself.
+  The app refuses a range that holds one of the PC's own addresses.
+- **Some DoS writes need DoS prevention on.** With GlobalEnable at 3 (off),
+  ReservedMartianAddresses (.4), a known attack's Enable and a new martian
+  row all answer GeneralError (probe run 2 and the write test, 2 Dec 2026);
+  removing a martian row is taken. With it on they are taken. The app says
+  so before trying, and the page locks those controls while it is off.
+- **Write test** (`scripts/switch-test-dhcp-security.js`, 2 Dec 2026): all 34
+  checks passed on .253 and it ended as it started; nothing saved to startup.
+- **"no security-suite deny syn-fin" in a merged file turns the check off**
+  rather than putting it back to the default (run 1 left it at 2; run 2 set it
+  back to 1 over SNMP). Undo switch-wide DoS values over SNMP, not with CLI
+  "no" lines.
+- **Per-port rules** made from the CLI in "switch-wide rules only" mode
+  created nothing. The per-port tables (.7.1 SYN rate limits, .8.1 deny rules)
+  are read and shown, not written. The per-port SYN protection state table
+  (.13) has a row for ifIndex 1 to 416 and 1000 to 1007; the app never walks it.
+
 ## IPv6 addressing (`switch-ipv6.js`, `31-ipv6-addressing.js`)
 
 Encoded from the settings made from the CLI on .253 for VLAN 999 (ifIndex
@@ -729,6 +811,59 @@ recording.
   and DSCP 10 moved and put back (CoS with "Put back the defaults"), and
   the end state matched the start. Every write took its first form.
 
+## RMON and sFlow (`switch-monitor.js`, `37-monitor.js`)
+
+Probed 2 Dec 2026 on .253 (C1300, 4.1.9.92) with
+`scripts/probe-monitoring.js`, which first made each kind of row from the CLI
+so the encoding follows a switch-made row, then tried the SNMP forms and put
+everything back.
+
+- **RMON tables** (RFC 2819): etherStats has a row for all 424 ifIndexes.
+  history control, alarm, event and log start empty. The rlRmon quota is 50
+  buckets (300 at most), and the log keeps 300 entries at most.
+- **Creating a row:** createRequest(2), then the columns, then valid(1),
+  as three SETs, works for event, alarm and history control. `createEntry`
+  tries that first, then createRequest with the columns and valid, then
+  columns with valid. Deleting is invalid(4), for rows made either way.
+- **Editing a valid alarm is refused** (InconsistentValue on the column).
+  Setting underCreation(3), then the column, then valid works. The app
+  removes and re-adds instead of editing.
+- **Events:** a CLI-made event reads community "Default Community". An SNMP
+  event with no community shows `community ""` in running. The app does not
+  send a community (its events only log).
+- **History index:** a history row made over SNMP shows in running under its
+  interface without its number, for example `rmon collection stats owner
+  sbs-management-tool buckets 5 interval 30` (probe, and the live test on
+  2 Dec 2026). The row still has its index over SNMP, reads its samples and
+  is removed by that index; only the CLI listing leaves it out.
+- **sFlow receivers** (sFlowRcvrTable, 8 rows): a free row reads owner '',
+  timeout 0, max datagram 1400, address type 1, address 0.0.0.0, port 6343,
+  version 5. A CLI-made receiver reads owner "local" and timeout 2147483647.
+  Setting owner and timeout, then the rest, works.
+- **Freeing a receiver:** setting the owner to '' is refused (WrongValue).
+  The app tries, in order: timeout 0; owner '' with timeout 0; address 0.0.0.0
+  then owner ''; owner ''. It reads back an empty owner. In the live test
+  (`scripts/switch-test-monitor.js`, 2 Dec 2026) timeout 0 alone was refused
+  (WrongValue), and owner '' with timeout 0 in one PDU freed the row.
+- **Live test, 2 Dec 2026:** alarm, event and history rows were made with
+  createRequest, columns, valid. Collector 8 was set with owner and timeout
+  first, then the rest. Sampling gi1/0/4 at 4096 with counters every 30 s
+  showed in running, and stopping and removing cleared it.
+- **ResourceUnavailable:** during that run the switch answered
+  ResourceUnavailable to two loopback detection writes that work at other
+  times, while another program on the PC held the TFTP port. A busy copy is
+  the likely cause; it was not proven.
+- **Samplers and pollers** (sFlowFsTable, sFlowCpTable) have rows for 416
+  ifIndexes. The index is the data source OID with its length first, then the
+  instance, for example `11.1.3.6.1.2.1.2.2.1.1.4.1` for gi1/0/4. The default
+  header size is 128. Setting the receiver and rate (FS), or the receiver and
+  interval (CP), in one PDU works and shows as `sflow flow-sampling N R` and
+  `sflow counters-sampling N R`. Receiver 0 stops them.
+- **sFlow statistics** are rlsFlowStatisticsTable (V.147.1.1), column 1 the
+  data source, the same length-prefixed index.
+- **A walk returns an OctetString as text,** hex with spaces when it isn't
+  printable, so the receiver address is read by GET for the exact bytes.
+
 ## Port actions (`routes/ports.js`)
 
 - **A PoE bounce makes the config "unsaved".** The bounce is two writes to
@@ -737,6 +872,43 @@ recording.
   shut down by a hardware fault. So if the config was saved before the
   bounce, the app saves it again afterwards. If it was already unsaved, the
   app leaves it alone.
+
+## ARP, ping and traceroute (`health.js` arpTable, `switch-diag.js`, `37-diagnostics.js`)
+
+Read and tried on .253 (C1300-24MGP-4X, firmware 4.1.9.92) on 2 Dec 2026
+(`scripts/probe-ping-trace.js`).
+
+- **ARP is ipNetToMediaTable**, indexed ifIndex.a.b.c.d, the MAC as 6 raw
+  bytes, type dynamic(3). ipNetToPhysicalTable is empty on this firmware.
+  A VLAN interface's ifIndex is 100000 + VLAN - 1 and its rlifPresentName
+  is the VLAN number; the port comes from the MAC table (VLAN + MAC).
+- **Ping is rsPingInetTable** (CISCOSB-application), indexed
+  InetAddressType.length.address (`1.4.a.b.c.d`). Count, size, timeout (ms)
+  and createAndGo in one PDU start it; rsPingTable (IpAddress index) takes
+  the same form. rsPingInetCompletionStatus reads incomplete(10) while the
+  echoes go out (about one a second), then ok(1), or timeout(2) when any
+  went unanswered; min/avg/max are milliseconds. The row stays until it is
+  destroyed. The standard DISMAN-PING-MIB (mib-2 80) answers nothing.
+- **Traceroute is the standard traceRouteCtlTable** (DISMAN-TRACEROUTE-MIB,
+  mib-2 81; traceRouteMaxConcurrentRequests reads 10). Target, timeout (s),
+  probes a hop, max TTL, adminStatus enabled and createAndGo in one PDU
+  start it, indexed owner.testName (each length-prefixed). The results
+  row's operStatus goes from 1 to 2 when it is done; a trace to the gateway
+  took 2 s, 8 hops toward 8.8.8.8 with one hop silent took 18 s.
+- **The switch files the test under an owner of its own:** 32 bytes, 11
+  printable characters then NULs, whatever owner was sent; it may be the
+  community the request used. A walk shows the rows under that owner; a GET
+  by the index the app sent still answers. So the app reads every row by
+  GET and never walks these tables or shows their index.
+- **There is no traceRouteHopsTable**; GETNEXT into it lands in mib-2 105.
+  Each probe is a row of traceRouteProbeHistoryTable, index
+  owner.test.history.hop.probe, history counting every probe of the run
+  from 1 ((hop - 1) x probes + probe). Columns: 4 address type (0 when no
+  reply), 5 address, 6 round trip in ms (the timeout when no reply),
+  7 status (1 responseReceived), 8 last return code, 9 time.
+- **None of it is configuration.** The saved flag (rlRunningCDBequalToStartupCDB)
+  did not change over the test, and `snmp-core` tells no write listener
+  about a SET made only of these rows (`TEST_TABLES`).
 
 ## MIB databases
 

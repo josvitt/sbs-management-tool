@@ -170,6 +170,14 @@ const TABLE_WALKS = {
   // same data. maxRows is raised so a big forwarding database isn't truncated.
   macTable:   { oid: 'dot1qTpFdbTable', maxRows: 8000, maxRepetitions: 40, columns: [
     'dot1qTpFdbPort', 'dot1qTpFdbStatus'] },
+  // The ARP table (RFC 1213 ipNetToMediaTable): which IPv4 address answers
+  // from which MAC, on which IP interface. Indexed ifIndex.a.b.c.d; the
+  // address and interface columns repeat the index, so only the MAC and the
+  // type are walked (read on .253, 2 Dec 2026: the switch fills this table;
+  // ipNetToPhysicalTable it leaves empty). Changes as devices come and go, so
+  // it rides every full collection like the MAC table.
+  arpTable:   { oid: 'ipNetToMediaTable', maxRows: 4000, maxRepetitions: 40, columns: [
+    'ipNetToMediaPhysAddress', 'ipNetToMediaType'] },
   // Standard IP ACL rules (rlIpStdAclTable, indexed by ACL name + ACE index).
   // On-demand: only walked when the ACL panel asks for it.
   // SVI / IP interface addresses (rsIpAddrTable). Small table, so it rides the
@@ -693,6 +701,34 @@ function decorateDiscovered(h) {
       row.port = cell(bp, ifx ? portLabel(ifx) : ('bridge port ' + bp));
     }
   }
+  // ARP is indexed ifIndex.a.b.c.d. A VLAN interface is named by its VLAN
+  // number, which with the MAC finds the port in the forwarding database.
+  const macPorts = new Map();   // 'vlan|MAC' and 'MAC' -> port cell (a MAC on two ports: none)
+  for (const row of h.macTable) {
+    if (!row.mac || !row.port) continue;
+    const m = String(row.mac.value);
+    macPorts.set(row.vlan.value + '|' + m, row.port);
+    const seen = macPorts.get(m);
+    macPorts.set(m, macPorts.has(m) && !(seen && String(seen.value) === String(row.port.value)) ? null : row.port);
+  }
+  for (const row of h.arpTable || []) {
+    const parts = String(row.index).split('.');
+    if (parts.length !== 5) continue;
+    const ifx = parts[0];
+    const ip = parts.slice(1).join('.');
+    row.ip = cell(ip, ip);
+    row.iface = cell(ifx, portLabel(ifx));
+    const name = ifName.get(ifx);
+    const vlan = Number(ifx) >= 100000 && /^\d+$/.test(name || '') ? name : null;
+    if (vlan) row.vlan = cell(vlan, vlan);
+    const mac = String(val(row, 'ipNetToMediaPhysAddress') || '').toUpperCase();
+    if (/^([0-9A-F]{2}:){5}[0-9A-F]{2}$/.test(mac)) {
+      row.mac = cell(mac, mac);
+      const port = (vlan && macPorts.get(vlan + '|' + mac)) || macPorts.get(mac);
+      if (port) row.port = port;
+    }
+  }
+
   // ---- VLANs ----
   // Membership comes from dot1qVlanCurrentTable, which is the operational
   // view and is populated even when the static table is not. The static
@@ -1332,6 +1368,7 @@ const DECORATION_DEPS = {
   vlans: ['interfaces', 'vlansCurrent'],
   vlansCurrent: ['interfaces', 'vlans'],
   macTable: ['interfaces', 'bridgePorts'],
+  arpTable: ['interfaces', 'bridgePorts', 'macTable'],
   stpPorts: ['interfaces', 'bridgePorts', 'stpExtPorts'],
   mstpPorts: ['interfaces', 'bridgePorts'],
   pvstPorts: ['interfaces', 'bridgePorts']
@@ -1349,7 +1386,7 @@ async function collect({ get, walk, only, onlyPorts, known, previous, reuse }) {
     failed: [],
     psus: [], fans: [], fanData: [], sensors: [], stack: [], poe: [], poePorts: [],
     interfaces: [], inventory: [], vlans: [], vlansCurrent: [], cdp: [], lldp: [],
-    macTable: [], bridgePorts: [], stpPorts: [], stpExtPorts: [],
+    macTable: [], arpTable: [], bridgePorts: [], stpPorts: [], stpExtPorts: [],
     mgmtSessions: [], sshSessions: [], telnetSessions: [],
     dot1xHosts: [], dot1xLocked: [],
     stpPortsOmitted: 0, mstpPortsOmitted: 0, pvstPortsOmitted: 0,

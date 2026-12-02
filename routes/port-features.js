@@ -11,7 +11,7 @@ const ports = require('../switch-ports');
 const R = require('./lib/settings-route');
 
 // The refusals switch-ports.js words as the operator's mistake (a 400).
-const USER_ERROR = /must|cannot|already|is required|is in use|Nothing to change|Unknown|Choose|is not in session|only port in the session|already in the session|is 0 to|is 1 to|is 30 to|There is no|in milliwatts|The test is/;
+const USER_ERROR = /must|cannot|already|is required|is in use|Nothing to change|Unknown|Choose|is not in session|only port in the session|already in the session|is 0 to|is 1 to|is 30 to|There is no|in milliwatts|The test is|loopback check interval/;
 const writeRoute = (app, path, what, fn) => R.writeRoute(app, 'ports', path, what, fn, USER_ERROR);
 
 module.exports = function register(app) {
@@ -47,6 +47,12 @@ module.exports = function register(app) {
   writeRoute(app, '/api/ports/mirror/source/remove', 'Port taken out of a mirroring session', (s, b) => ports.removeMirrorSource(s, b.session, b.ifIndex));
   // { session }
   writeRoute(app, '/api/ports/mirror/remove', 'Mirroring session removed', (s, b) => ports.removeMirror(s, b.session));
+  // { on?, intervalSec? }
+  writeRoute(app, '/api/ports/loopback', 'Loopback detection changed', (s, b) => ports.setLoopback(s, { on: b.on, intervalSec: b.intervalSec }));
+  // { ifIndex, on }
+  writeRoute(app, '/api/ports/loopback/port', 'Port loopback detection changed', (s, b) => ports.setLoopbackPort(s, b.ifIndex, !!b.on));
+  // { on }: after the next restart
+  writeRoute(app, '/api/ports/jumbo', 'Jumbo frames set for the next restart', (s, b) => ports.setJumbo(s, !!b.on));
   // { ifIndex, kind: 'full' | 'length' }
   writeRoute(app, '/api/ports/cable-test', 'Cable test run', (s, b) => ports.cableTest(s, b.ifIndex, b.kind));
 };

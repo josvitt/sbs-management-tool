@@ -17,14 +17,14 @@
       { title: 'Ports', kids: [['ports', 'Every port'], ['neighbors', 'What is plugged in'], ['lag', 'Port channels'], ['portset', 'Discovery and recovery']] },
       { key: 'stp', title: 'Spanning tree' },
       { title: 'VLANs', kids: [['vlans', 'All VLANs'], ['voice', 'Voice VLAN'], ['mcast', 'Multicast snooping']] },
-      { title: 'IP and routing', kids: [['ipv4', 'IPv4'], ['ipv6', 'IPv6'], ['dns', 'DNS']] },
-      { title: 'Security', kids: [['dot1x', '802.1X and servers'], ['dhcp', 'DHCP and ARP protection'], ['acl', 'Access lists'], ['who', 'Who is signed in']] },
+      { title: 'IP and routing', kids: [['ipv4', 'IPv4'], ['ipv6', 'IPv6'], ['dns', 'DNS'], ['arp', 'ARP table'], ['dhcpsrv', 'DHCP relay']] },
+      { title: 'Security', kids: [['dot1x', '802.1X and servers'], ['dhcp', 'DHCP and ARP protection'], ['dos', 'DoS protection'], ['acl', 'Access lists'], ['who', 'Who is signed in']] },
       { key: 'qos', title: 'QoS' }] },
     { group: 'Maintain', items: [
       { title: 'Configuration', kids: [['config', 'Unsaved changes'], ['cfghist', 'Versions'], ['cfgdl', 'Backup and tech-support']] },
       { title: 'Firmware and files', kids: [['firmware', 'Firmware'], ['flash', 'Files on flash']] },
       { key: 'reboot', title: 'Reboot' },
-      { title: 'Diagnostics', kids: [['capture', 'Packet capture'], ['mirror', 'Port mirroring'], ['ping', 'SNMP check']] },
+      { title: 'Diagnostics', kids: [['capture', 'Packet capture'], ['mirror', 'Port mirroring'], ['monitor', 'RMON and sFlow'], ['ping', 'Ping and traceroute']] },
       { key: 'cli', title: 'Command line' },
       { key: 'connection', title: 'Connection' }] }
   ];
@@ -48,8 +48,11 @@
     ipv4: { title: 'IPv4' },
     ipv6: { title: 'IPv6' },
     dns: { title: 'DNS' },
+    arp: { title: 'ARP table' },
+    dhcpsrv: { title: 'DHCP relay' },
     dot1x: { title: '802.1X and sign-in servers' },
     dhcp: { title: 'DHCP and ARP protection' },
+    dos: { title: 'DoS protection' },
     acl: { title: 'Access lists' },
     who: { title: 'Who is signed in' },
     qos: { title: 'QoS' },
@@ -61,7 +64,8 @@
     reboot: { title: 'Reboot' },
     capture: { title: 'Packet capture' },
     mirror: { title: 'Port mirroring' },
-    ping: { title: 'SNMP check' },
+    monitor: { title: 'RMON and sFlow' },
+    ping: { title: 'Ping and traceroute' },
     cli: { title: 'Command line', own: true },
     connection: { title: 'Connection', own: true }
   };
@@ -298,6 +302,8 @@
       case 'cfgfiles': paintCfgFiles(s, body, p); return true;
       case 'backup': paintBackup(s, body, p); return true;
       case 'ping': paintPing(s, body, p); return true;
+      case 'swping': paintSwitchPing(s, body); return true;
+      case 'traceroute': paintTraceroute(s, body); return true;
     }
     return false;
   }
@@ -924,45 +930,30 @@
         s.tech ? mk('Open', () => openOverlay(s, 'techOverlay'), 'primary') : null]);
   }
 
-  // ---------- Diagnostics: Ping ----------
+  // ---------- Diagnostics: SNMP check from this PC ----------
 
+  /** Asks an address for SNMP three times from this app's PC, with this switch's credentials (diagForm, 37-diagnostics.js). */
   function paintPing(s, body) {
     if (body.firstChild) return;
-    const box = el('div', 'set-ctl');
-    const addr = textInput((s._ping && s._ping.addr) || '', '10.0.0.1');
-    addr.setAttribute('aria-label', 'Address');
-    const go = el('button', 'btn primary', 'Check');
-    go.type = 'button';
-    box.appendChild(addr);
-    box.appendChild(go);
-    body.appendChild(field('Address', box));
-    const out = el('div', 'ping-out');
-    body.appendChild(out);
-    const run = async () => {
-      const a = addr.value.trim();
-      if (!a || !s.target) return;
+    body.appendChild(el('div', 'card-sub', 'This PC asks the address for SNMP three times, with this switch’s sign-in. Use it to see whether this app could reach another switch.'));
+    diagForm(s, body, 'Check', '192.0.2.1', s._ping && s._ping.addr, (go, a, out) => {
       s._ping = { addr: a };
-      clear(out);
-      const t = el('table', 'data-table');
-      t.innerHTML = '<thead><tr><th>Try</th><th>Answer</th><th>Time</th></tr></thead>';
-      const tb = el('tbody');
-      t.appendChild(tb);
-      out.appendChild(t);
-      go.disabled = true;
-      for (let i = 1; i <= 3; i++) {
-        let r;
-        try { r = await apiPost('/api/ping', { target: Object.assign({}, s.target, { host: a }) }); } catch (e) { r = { ok: false, body: { error: e.message } }; }
-        const b = (r && r.body) || {};
-        const tr = el('tr');
-        tr.appendChild(el('td', null, String(i)));
-        tr.appendChild(el('td', null, b.reachable ? 'Answered' : 'No answer' + (b.error ? ': ' + b.error : '')));
-        tr.appendChild(el('td', 'mono', b.ms != null ? b.ms + ' ms' : '—'));
-        tb.appendChild(tr);
-      }
-      go.disabled = false;
-    };
-    go.addEventListener('click', run);
-    addr.addEventListener('keydown', (e) => { if (e.key === 'Enter') run(); });
+      runButtonAction(go, {
+        failLabel: 'SNMP check', spinLabel: 'Checking…', minSpinMs: 0,
+        run: async () => {
+          const tries = [];
+          for (let i = 1; i <= 3; i++) {
+            let r;
+            try { r = await apiPost('/api/ping', { target: Object.assign({}, s.target, { host: a }) }); } catch (e) { r = { ok: false, body: { error: e.message } }; }
+            const b = (r && r.body) || {};
+            tries.push([{ v: String(i) }, { v: b.reachable ? 'Answered' : 'No answer' + (b.error ? ': ' + b.error : '') }, { v: b.ms != null ? b.ms + ' ms' : '—', mono: true }]);
+            clear(out);
+            out.appendChild(plainTable(s, ['Try', 'Answer', 'Time'], tries));
+          }
+          return { ok: true };
+        }
+      });
+    });
   }
 
   // ---------- Connection: how often the full read runs ----------
@@ -1005,9 +996,9 @@
     const extra = [['Save to startup', 'config'], ['Download the configuration', 'cfgdl'], ['show tech-support', 'cfgdl'], ['Install firmware', 'firmware'],
       ['Time zone', 'system'], ['Summer time', 'system'], ['SNTP', 'system'], ['Local users', 'users'], ['Management access list', 'users'], ['Restore a configuration', 'cfghist'], ['SSH and Telnet', 'users'], ['Communities', 'snmp'], ['Notification recipients', 'snmp'],
       ['RADIUS', 'dot1x'], ['TACACS+', 'dot1x'], ['PortFast', 'stp'], ['BPDU guard', 'stp'], ['Static routes', 'ipv4'], ['Default gateway', 'ipv4'],
-      ['Name servers', 'dns'], ['LLDP', 'portset'], ['CDP', 'portset'], ['Energy saving (EEE)', 'portset'], ['Error recovery', 'portset'], ['MAC address table', 'neighbors'],
-      ['IGMP snooping', 'mcast'], ['MLD snooping', 'mcast'], ['Phone makers (OUI)', 'voice'], ['Trusted ports', 'dhcp'], ['ARP inspection', 'dhcp'], ['DHCP snooping', 'dhcp'],
-      ['CoS to queue', 'qos'], ['DSCP to queue', 'qos'], ['Rate limit', 'qos'], ['Reboot later', 'reboot'], ['Wireshark capture', 'capture'], ['SSH', 'connection'], ['Console cable', 'connection'],
+      ['Name servers', 'dns'], ['LLDP', 'portset'], ['CDP', 'portset'], ['Energy saving (EEE)', 'portset'], ['Error recovery', 'portset'], ['Loopback detection', 'portset'], ['Jumbo frames', 'portset'], ['MAC address table', 'neighbors'],
+      ['IGMP snooping', 'mcast'], ['MLD snooping', 'mcast'], ['Phone makers (OUI)', 'voice'], ['Trusted ports', 'dhcp'], ['ARP inspection', 'dhcp'], ['DHCP snooping', 'dhcp'], ['IP source guard', 'dhcp'], ['DHCP relay', 'dhcpsrv'], ['DHCP servers', 'dhcpsrv'], ['SYN flood', 'dos'], ['Martian addresses', 'dos'],
+      ['CoS to queue', 'qos'], ['DSCP to queue', 'qos'], ['Rate limit', 'qos'], ['Reboot later', 'reboot'], ['Wireshark capture', 'capture'], ['RMON alarms', 'monitor'], ['Port history', 'monitor'], ['sFlow', 'monitor'], ['SSH', 'connection'], ['Console cable', 'connection'],
       ['SNMP sign-in', 'connection'], ['How often the switch is read', 'connection'], ['PoE', 'ports'], ['Shut down a port', 'ports']];
     for (const [t, pg] of extra) {
       const where = (navOf(pg) || {}).label || PAGES[pg].title;

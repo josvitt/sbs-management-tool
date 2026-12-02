@@ -62,7 +62,8 @@
       needs: (s) => s.health && (s.health.cdp.length || s.health.lldp.length || s.health.macTable.length) },
     { key: 'portchannels', title: 'Channels', page: 'lag',
       needs: (s) => s.health && s.health.interfaces.length },
-    // LLDP/CDP/EEE, shut-down ports and errdisable recovery (28-port-features.js).
+    // LLDP/CDP/EEE, loopback detection, jumbo frames, shut-down ports and
+    // errdisable recovery (28-port-features.js).
     { key: 'portfeatures', title: 'Every port at once', page: 'portset', needs: () => true },
 
     // ---- Configure: Spanning tree ----
@@ -89,6 +90,10 @@
         ipv4: { title: 'Addresses and routes', parts: { IPv4: ['', 'IPv4 addresses', 'Routes in use', 'Static routes'] }, hideRows: ['dns'] },
         ipv6: { title: 'Interfaces, addresses and routes', parts: { IPv6: ['', 'IPv6 interfaces', 'IPv6 addresses', 'IPv6 static routes'] } },
         dns: { title: 'Name servers and names', parts: { IPv4: ['', 'IPv4 DNS servers', 'Search domains', 'Host names'], IPv6: ['IPv6 DNS servers'] }, hideRows: ['routing'] } } },
+    // DHCP relay, read by the server-side `dhcp` reader (37-dhcp-dos.js).
+    { key: 'dhcp', title: 'DHCP relay', page: 'dhcpsrv', needs: () => true },
+    // Which MAC answers for each IPv4 address, and on which port (37-diagnostics.js).
+    { key: 'arp', title: 'Addresses and the devices that answer', page: 'arp', needs: () => true },
 
     // ---- Configure: Security ----
     { key: 'aaa', title: '802.1X and sign-in servers', page: 'dot1x', needs: () => true },
@@ -97,6 +102,8 @@
     { key: 'security', title: 'DHCP snooping and ARP inspection', page: 'dhcp', pages: { dhcp: { title: 'DHCP snooping and ARP inspection', hide: ['Trusted ports'] } }, needs: () => true },
     { key: 'trustports', title: 'Trusted ports', page: 'dhcp', feature: true,
       needs: (s) => s.health && s.health.interfaces.length },
+    // DoS prevention, drawn from the security reader (37-dhcp-dos.js).
+    { key: 'dos', title: 'DoS protection', page: 'dos', needs: () => true },
     { key: 'acl', title: 'Access lists', page: 'acl', needs: () => true },
     // Who is on the switch now: this app's sessions, the switch's management
     // sessions and the 802.1X hosts.
@@ -123,7 +130,14 @@
     { key: 'capture', title: 'Captures', page: 'capture', needs: () => true },
     // Port mirroring, read with the port defaults (28-port-features.js).
     { key: 'mirror', title: 'Sessions', page: 'mirror', needs: () => true },
-    { key: 'ping', title: 'Ping', page: 'ping', needs: () => true }
+    // RMON and sFlow, one reader (37-monitor.js, switch-monitor.js).
+    { key: 'rmon', title: 'RMON alarms and history', page: 'monitor', needs: () => true },
+    { key: 'sflow', title: 'sFlow', page: 'monitor', needs: () => true },
+    // Ping run by the switch itself (37-diagnostics.js), and the SNMP check
+    // run from this app's PC (36-pages.js).
+    { key: 'swping', title: 'Ping from the switch', page: 'ping', needs: () => true },
+    { key: 'traceroute', title: 'Traceroute from the switch', page: 'ping', needs: () => true },
+    { key: 'ping', title: 'SNMP check from this PC', page: 'ping', needs: () => true }
   ];
 
   // The page a panel sits on. Custom OID panels are Overview's.
@@ -147,6 +161,7 @@
     everyport: ['interfaces', 'poe', 'vlans', 'vlansCurrent', 'portModes', 'portL2L3', 'portAccessVlan', 'portNativeVlan', 'dot1xPortCfg', 'dot1xHostMode'],
     portchannels: ['interfaces', 'lagCreation', 'lagAgg', 'lagMembers', 'lagPortKey', 'portModes'],
     connected: ['cdp', 'lldp', 'bridgePorts', 'macTable'],
+    arp: ['arpTable', 'macTable', 'interfaces', 'bridgePorts', 'vlans'],
     auth: ['mgmtSessions', 'sshSessions', 'telnetSessions', 'dot1xHosts', 'dot1xLocked',
       'dot1xHostStats', 'dot1xHostDiag', 'dot1xHostSession', 'vlans'],
     aaa: ['radiusServers', 'radiusStats', 'tacacsServers'],
@@ -1210,6 +1225,7 @@
     auth: ['mgmtSessions', 'sshSessions', 'telnetSessions', 'dot1xHosts', 'dot1xLocked'],
     aaa: ['radius', 'tacacs', 'radiusServers', 'radiusStats', 'tacacsServers', 'scalars'],
     connected: ['macTable', 'interfaces', 'bridgePorts', 'dot1xHosts'],
+    arp: ['arpTable', 'macTable', 'interfaces', 'vlans'],
     stp: ['stpPorts', 'stpExtPorts', 'interfaces', 'bridgePorts', 'mstpPorts', 'mstpInstances',
           'pvstPorts', 'pvstVlans', 'pvstInconsistencies', 'stpxInconsistencies'],
     // IPv4 tables, and the interfaces the IPv6 part names.
@@ -1232,7 +1248,11 @@
     portfeatures: ['interfaces'],
     stpsettings: ['interfaces'],
     security: ['interfaces'],
-    qos: ['interfaces']
+    qos: ['interfaces'],
+    dhcp: ['vlans'],
+    dos: ['interfaces'],
+    rmon: ['interfaces'],
+    sflow: ['interfaces']
   };
   function panelDependsOn(key, changedTables) {
     const deps = PANEL_TABLE_DEPS[key];

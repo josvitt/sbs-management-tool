@@ -2,12 +2,18 @@
 
 /**
  * Switching security settings (switch-security.js): IGMP and MLD snooping,
- * the IGMP snooping querier, DHCP snooping and ARP inspection. Every route
+ * the IGMP snooping querier, DHCP snooping, ARP inspection, IP source guard
+ * and DoS prevention. Every route
  * that changes the switch passes writeHold(), so the collector is not
  * reading while it writes.
  */
 
+const os = require('os');
 const sec = require('../switch-security');
+
+// This PC's own IPv4 addresses: a dropped source range must not hold one.
+const ownAddresses = () => Object.values(os.networkInterfaces()).flat()
+  .filter((a) => a && (a.family === 'IPv4' || a.family === 4) && !a.internal).map((a) => a.address);
 const R = require('./lib/settings-route');
 const pick = R.pick;
 const writeRoute = (app, path, what, fn) => R.writeRoute(app, 'security', path, what, fn);
@@ -42,6 +48,18 @@ module.exports = function register(app) {
   writeRoute(app, '/api/security/arp-trust', 'ARP inspection trusted port changed', (s, b) => sec.setArpTrust(s, b.ifIndex, !!b.on));
   // { name, ip, mac }
   writeRoute(app, '/api/security/arp-list/add', 'ARP inspection list entry added', (s, b) => sec.addArpListEntry(s, b.name, b.ip, b.mac));
+  // { enabled }
+  writeRoute(app, '/api/security/ipsg', 'IP source guard turned on or off', (s, b) => sec.setIpsg(s, !!b.enabled));
+  // { ifIndex, on }
+  writeRoute(app, '/api/security/ipsg-port', 'IP source guard on a port changed', (s, b) => sec.setIpsgPort(s, b.ifIndex, !!b.on));
+  // { mode?, reservedMartian?, synFin?, synMode?, synThreshold?, synRecovery? }
+  writeRoute(app, '/api/security/dos', 'DoS prevention changed', (s, b) =>
+    sec.setDos(s, pick(b, ['mode', 'reservedMartian', 'synFin', 'synMode', 'synThreshold', 'synRecovery'])));
+  // { attack, on }
+  writeRoute(app, '/api/security/dos-attack', 'DoS known attack changed', (s, b) => sec.setKnownAttack(s, b.attack, !!b.on));
+  // { ip, mask }
+  writeRoute(app, '/api/security/martian/add', 'Dropped source range added', (s, b) => sec.addMartian(s, b.ip, b.mask, ownAddresses()));
+  writeRoute(app, '/api/security/martian/remove', 'Dropped source range removed', (s, b) => sec.removeMartian(s, b.ip, b.mask));
   // { name, ip }
   writeRoute(app, '/api/security/arp-list/remove', 'ARP inspection list entry removed', (s, b) => sec.removeArpListEntry(s, b.name, b.ip));
 };

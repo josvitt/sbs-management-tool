@@ -134,3 +134,78 @@ test('a refused setting names itself and what was already set', async () => {
   const s = fakeSession(sample(), { refuse: (vbs) => (vbs[0].oid === sec.SCALARS.mldEnable ? 'NotWritable' : null) });
   await assert.rejects(sec.setMulticast(s, { enabled: true, mld: true }), /NotWritable \(1\.3\.6\.1\.4\.1\.9\.6\.1\.101\.55\.5\.1\.0; already set: 1\.3\.6\.1\.4\.1\.9\.6\.1\.101\.55\.2\.2\.0\)/);
 });
+
+// IP source guard and DoS prevention as .253 had them (probe run 1):
+// source guard on port 4 with one binding, DoS defaults plus one martian
+// range, one SYN rate limit and one deny rule on port 4.
+function guarded() {
+  const v = sample();
+  const S = sec.SCALARS;
+  v[S.ipsgEnable] = int(1);
+  v[sec.IPSG_PORT + '.2.4'] = int(1);
+  const b = '.4.192.0.2.20.999';
+  v[sec.IPSG_BIND + '.3' + b] = oct('02005e100002'); v[sec.IPSG_BIND + '.4' + b] = int(1);
+  v[sec.IPSG_BIND + '.5' + b] = int(2); v[sec.IPSG_BIND + '.6' + b] = int(3);
+  v[S.dosMode] = int(3); v[S.dosReservedMartian] = int(2); v[S.dosSynFin] = int(1);
+  v[S.dosSynMode] = int(3); v[S.dosSynThreshold] = [T.Gauge, 80]; v[S.dosSynRecovery] = [T.Gauge, 60];
+  for (const a of [1, 2, 3]) v[sec.DOS_KNOWN + '.2.' + a] = int(a === 3 ? 1 : 2);
+  v[sec.DOS_MARTIAN + '.1.203.0.113.0.255.255.255.0'] = int(1);
+  v[sec.DOS_SYNRATE + '.4.4.203.0.113.0.255.255.255.0'] = [T.Gauge, 199];
+  v[sec.DOS_DENY + '.6.4.2.203.0.113.9.255.255.255.255.0'] = int(1);
+  return v;
+}
+
+test('readSecurity reads IP source guard and DoS prevention', async () => {
+  const r = await sec.readSecurity(fakeSession(guarded()));
+  assert.deepEqual(r.ipsg, { enabled: true, ports: [4],
+    bindings: [{ ifIndex: 4, ip: '192.0.2.20', vlan: 999, mac: '02:00:5e:10:00:02', type: 'dynamic', active: false, reason: 'DHCP snooping is off on the VLAN' }] });
+  assert.equal(r.dos.mode, 'off');
+  assert.equal(r.dos.reservedMartian, false);
+  assert.equal(r.dos.synFin, true);
+  assert.equal(r.dos.synMode, 'block');
+  assert.equal(r.dos.synThreshold, 80);
+  assert.equal(r.dos.synRecovery, 60);
+  assert.deepEqual(r.dos.known.map((k) => [k.id, k.on]), [[1, false], [2, false], [3, true]]);
+  assert.deepEqual(r.dos.martians, [{ ip: '203.0.113.0', mask: '255.255.255.0' }]);
+  assert.deepEqual(r.dos.synRates, [{ ifIndex: 4, ip: '203.0.113.0', mask: '255.255.255.0', rate: 199 }]);
+  assert.deepEqual(r.dos.denyRules.map((d) => [d.ifIndex, d.type, d.ip, d.mask, d.port]), [[4, 'icmp', '203.0.113.9', '255.255.255.255', 0]]);
+});
+
+test('the source guard and DoS writes send the columns the switch made', async () => {
+  const v = guarded();
+  v[sec.SCALARS.dosMode] = int(1);   // the switch takes attacks and ranges only while DoS prevention is on
+  const s = fakeSession(v);
+  await sec.setIpsg(s, false);
+  await sec.setIpsgPort(s, 5, true);
+  await sec.setDos(s, { mode: 'switch-wide', synFin: false, synMode: 'report', synThreshold: 90, synRecovery: 90 });
+  await sec.setKnownAttack(s, 3, false);
+  await sec.addMartian(s, '198.51.100.0', '255.255.255.0', ['192.0.2.50']);
+  await sec.removeMartian(s, '203.0.113.0', '255.255.255.0');
+  const plan = s.sets.map((vbs) => vbs.map((v) => v.oid.replace(V, 'V') + '=' + v.value));
+  assert.deepEqual(plan.slice(0, 2), [['V.112.2.2.0=2'], ['V.112.2.5.1.2.5=4']]);
+  assert.deepEqual(plan.slice(2, 7).flat().sort(), ['V.120.1.0=1', 'V.120.10.0=2', 'V.120.11.0=90', 'V.120.12.0=90', 'V.120.9.0=2']);
+  assert.deepEqual(plan.slice(-3), [['V.120.2.1.2.3=2'], ['V.120.6.1.1.198.51.100.0.255.255.255.0=4'], ['V.120.6.1.1.203.0.113.0.255.255.255.0=6']]);
+});
+
+test('attacks, new ranges and the reserved-address check wait for DoS prevention to be on', async () => {
+  const s = fakeSession(guarded());   // mode off, as .253 had it
+  await assert.rejects(sec.setKnownAttack(s, 3, true), /Turn DoS prevention on first/);
+  await assert.rejects(sec.addMartian(s, '198.51.100.0', '255.255.255.0', []), /Turn DoS prevention on first/);
+  await assert.rejects(sec.setDos(s, { reservedMartian: true }), /Turn DoS prevention on first/);
+  assert.equal(s.sets.length, 0);
+  await sec.removeMartian(s, '203.0.113.0', '255.255.255.0');   // removing is taken while off
+  await sec.setDos(s, { mode: 'all', reservedMartian: true });
+  assert.deepEqual(s.sets.map((vbs) => vbs.map((x) => x.oid.replace(V, 'V') + '=' + x.value)),
+    [['V.120.6.1.1.203.0.113.0.255.255.255.0=6'], ['V.120.1.0=2'], ['V.120.4.0=1']]);
+});
+
+test('a dropped source range that holds this app\'s own address is locked', async () => {
+  const s = fakeSession(guarded());
+  await assert.rejects(sec.addMartian(s, '192.0.2.0', '255.255.255.0', ['192.0.2.50']), /this app’s own address/);
+  await assert.rejects(sec.addMartian(s, '192.0.2.0', '255.0.255.0'), /network mask/);
+  await assert.rejects(sec.setDos(s, { mode: 'some' }), /mode must be/);
+  await assert.rejects(sec.setDos(s, { synThreshold: 0 }), /1 to 65535/);
+  await assert.rejects(sec.setKnownAttack(s, 4, true), /attack must be/);
+  assert.equal(s.sets.length, 0);
+  assert.equal(sec.rangeHolds('0.0.0.0', '0.0.0.0', '192.0.2.50'), true);
+});

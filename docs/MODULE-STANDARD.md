@@ -407,7 +407,8 @@ pattern for any NEW interactive module, and §B2–§B6 describe it in full.
 
 **(b2) Keyed panels with a server-side reader** — **snmpcfg, flash, capture**, and the
 settings panels in `SERVER_PANELS` (**maint, system, portfeatures, stpsettings,
-security, ipv6, qos**). The settings panels qualify under test 1 below for their
+security, ipv6, qos, dhcp**, and **rmon** and **sflow**, which share the `monitor`
+reader through `SHARES_READER`). The settings panels qualify under test 1 below for their
 writes rather than their reads: each write is server logic over several PDUs (the
 forms `tryForms` tries in turn, an undo when a step is refused, a TFTP copy), which
 the browser's single `snmpSet` cannot do. They share one loader, one write path and
@@ -779,7 +780,7 @@ on the periodic timer is a cost decision, not just a correctness one.
 | A setting that may not be reported: words, pill cell, select | `onOffWord(v)`, `onOffCell(v)`, `onOffSelect(on, yes, no)` |
 | One panel made of two modules | `paintParts(s, body, p, [[title, paint], ...])` + `PART_OF` |
 | One popout tab made of several modules' tabs | `stackedTab(label, [tab, ...])` |
-| Server: a SET that rejects on any varbind error, varbind builders | `snmp-write.js`: `setVarbinds`, `I` `G` `OCT`, `tryForms` (`readBackAfterRefusal` for a table that refuses a SET it carried out, such as the local users) |
+| Server: a SET that rejects on any varbind error, varbind builders, a string index | `snmp-write.js`: `setVarbinds`, `I` `G` `OCT`, `nameIndex(str)` (length-prefixed, for a string index that is not IMPLIED: capture points, management access lists, traceroute tests), `tryForms` (`readBackAfterRefusal` for a table that refuses a SET it carried out, such as the local users) |
 | Server: GET, named scalars, a bounded subtree walk, value converters | `switch-read.js`: `getChunk`, `getScalars(session, map, chunk)`, `walkSubtree(session, base, { mode, maxRows })`, `num` `truth` `text` |
 | Server: a settings route (target check, one session, write hold, 400 vs 502) | `routes/lib/settings-route.js`: `readRoute`, `writeRoute(app, tag, path, what, fn, userError)` |
 | A text input / a select from `[{label, value}]` | `textInput(value, placeholder)`, `selectInput(options, value)` |

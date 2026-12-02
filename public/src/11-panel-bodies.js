@@ -323,6 +323,7 @@
     if (paintPagePart(s, key, body, p)) return;
     if (key === 'snmpcfg') { paintSnmpPanel(s, body, p); return; }
     if (key === 'acl') { paintAclPanel(s, body, p); return; }
+    if (key === 'arp') { paintArpPanel(s, body, p); return; }
     if (key === 'routing') { paintParts(s, body, p, [['IPv4', paintRoutingPanel], ['IPv6', paintIpv6Panel]]); return; }
     if (key === 'vlans') { paintVlanPanel(s, body, p); return; }
     if (key === 'voice') { paintVoicePanel(s, body, p); return; }
@@ -344,6 +345,10 @@
     }
     if (key === 'multicast') { paintMulticastPanel(s, body, p); return; }
     if (key === 'qos') { paintQosPanel(s, body, p); return; }
+    if (key === 'dhcp') { paintDhcpPanel(s, body, p); return; }
+    if (key === 'dos') { paintDosPanel(s, body, p); return; }
+    if (key === 'rmon') { paintRmonPanel(s, body, p); return; }
+    if (key === 'sflow') { paintSflowPanel(s, body, p); return; }
     const h = s.health;
     if (!h) { body.appendChild(el('div', 'card-sub', 'No SNMP data yet.')); return; }
     const sc = (k) => (h.scalars[k] ? h.scalars[k].display : null);

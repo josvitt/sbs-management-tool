@@ -1374,7 +1374,8 @@
       needs: (s) => s.health && (s.health.cdp.length || s.health.lldp.length || s.health.macTable.length) },
     { key: 'portchannels', title: 'Channels', page: 'lag',
       needs: (s) => s.health && s.health.interfaces.length },
-    // LLDP/CDP/EEE, shut-down ports and errdisable recovery (28-port-features.js).
+    // LLDP/CDP/EEE, loopback detection, jumbo frames, shut-down ports and
+    // errdisable recovery (28-port-features.js).
     { key: 'portfeatures', title: 'Every port at once', page: 'portset', needs: () => true },
 
     // ---- Configure: Spanning tree ----
@@ -1401,6 +1402,10 @@
         ipv4: { title: 'Addresses and routes', parts: { IPv4: ['', 'IPv4 addresses', 'Routes in use', 'Static routes'] }, hideRows: ['dns'] },
         ipv6: { title: 'Interfaces, addresses and routes', parts: { IPv6: ['', 'IPv6 interfaces', 'IPv6 addresses', 'IPv6 static routes'] } },
         dns: { title: 'Name servers and names', parts: { IPv4: ['', 'IPv4 DNS servers', 'Search domains', 'Host names'], IPv6: ['IPv6 DNS servers'] }, hideRows: ['routing'] } } },
+    // DHCP relay, read by the server-side `dhcp` reader (37-dhcp-dos.js).
+    { key: 'dhcp', title: 'DHCP relay', page: 'dhcpsrv', needs: () => true },
+    // Which MAC answers for each IPv4 address, and on which port (37-diagnostics.js).
+    { key: 'arp', title: 'Addresses and the devices that answer', page: 'arp', needs: () => true },
 
     // ---- Configure: Security ----
     { key: 'aaa', title: '802.1X and sign-in servers', page: 'dot1x', needs: () => true },
@@ -1409,6 +1414,8 @@
     { key: 'security', title: 'DHCP snooping and ARP inspection', page: 'dhcp', pages: { dhcp: { title: 'DHCP snooping and ARP inspection', hide: ['Trusted ports'] } }, needs: () => true },
     { key: 'trustports', title: 'Trusted ports', page: 'dhcp', feature: true,
       needs: (s) => s.health && s.health.interfaces.length },
+    // DoS prevention, drawn from the security reader (37-dhcp-dos.js).
+    { key: 'dos', title: 'DoS protection', page: 'dos', needs: () => true },
     { key: 'acl', title: 'Access lists', page: 'acl', needs: () => true },
     // Who is on the switch now: this app's sessions, the switch's management
     // sessions and the 802.1X hosts.
@@ -1435,7 +1442,14 @@
     { key: 'capture', title: 'Captures', page: 'capture', needs: () => true },
     // Port mirroring, read with the port defaults (28-port-features.js).
     { key: 'mirror', title: 'Sessions', page: 'mirror', needs: () => true },
-    { key: 'ping', title: 'Ping', page: 'ping', needs: () => true }
+    // RMON and sFlow, one reader (37-monitor.js, switch-monitor.js).
+    { key: 'rmon', title: 'RMON alarms and history', page: 'monitor', needs: () => true },
+    { key: 'sflow', title: 'sFlow', page: 'monitor', needs: () => true },
+    // Ping run by the switch itself (37-diagnostics.js), and the SNMP check
+    // run from this app's PC (36-pages.js).
+    { key: 'swping', title: 'Ping from the switch', page: 'ping', needs: () => true },
+    { key: 'traceroute', title: 'Traceroute from the switch', page: 'ping', needs: () => true },
+    { key: 'ping', title: 'SNMP check from this PC', page: 'ping', needs: () => true }
   ];
 
   // The page a panel sits on. Custom OID panels are Overview's.
@@ -1459,6 +1473,7 @@
     everyport: ['interfaces', 'poe', 'vlans', 'vlansCurrent', 'portModes', 'portL2L3', 'portAccessVlan', 'portNativeVlan', 'dot1xPortCfg', 'dot1xHostMode'],
     portchannels: ['interfaces', 'lagCreation', 'lagAgg', 'lagMembers', 'lagPortKey', 'portModes'],
     connected: ['cdp', 'lldp', 'bridgePorts', 'macTable'],
+    arp: ['arpTable', 'macTable', 'interfaces', 'bridgePorts', 'vlans'],
     auth: ['mgmtSessions', 'sshSessions', 'telnetSessions', 'dot1xHosts', 'dot1xLocked',
       'dot1xHostStats', 'dot1xHostDiag', 'dot1xHostSession', 'vlans'],
     aaa: ['radiusServers', 'radiusStats', 'tacacsServers'],
@@ -2522,6 +2537,7 @@
     auth: ['mgmtSessions', 'sshSessions', 'telnetSessions', 'dot1xHosts', 'dot1xLocked'],
     aaa: ['radius', 'tacacs', 'radiusServers', 'radiusStats', 'tacacsServers', 'scalars'],
     connected: ['macTable', 'interfaces', 'bridgePorts', 'dot1xHosts'],
+    arp: ['arpTable', 'macTable', 'interfaces', 'vlans'],
     stp: ['stpPorts', 'stpExtPorts', 'interfaces', 'bridgePorts', 'mstpPorts', 'mstpInstances',
           'pvstPorts', 'pvstVlans', 'pvstInconsistencies', 'stpxInconsistencies'],
     // IPv4 tables, and the interfaces the IPv6 part names.
@@ -2544,7 +2560,11 @@
     portfeatures: ['interfaces'],
     stpsettings: ['interfaces'],
     security: ['interfaces'],
-    qos: ['interfaces']
+    qos: ['interfaces'],
+    dhcp: ['vlans'],
+    dos: ['interfaces'],
+    rmon: ['interfaces'],
+    sflow: ['interfaces']
   };
   function panelDependsOn(key, changedTables) {
     const deps = PANEL_TABLE_DEPS[key];
@@ -3330,7 +3350,7 @@
   // has no mounted keyed tables yet (caller should fall back to a full repaint).
   // panelIsConverted lists the keys that use keyed tables for every table they
   // render; a converted panel is safe to reconcile without a full repaint.
-  const KEYED_PANELS = new Set(['interfaces', 'hardware', 'auth', 'aaa', 'vlans', 'connected', 'routing', 'acl', 'snmpcfg', 'stp', 'capture', 'maint', 'system', 'portfeatures', 'stpsettings', 'security', 'multicast', 'qos', 'everyport', 'mirror', 'portchannels', 'flash', 'reboot', 'voice']);
+  const KEYED_PANELS = new Set(['interfaces', 'hardware', 'auth', 'aaa', 'vlans', 'connected', 'routing', 'acl', 'snmpcfg', 'stp', 'capture', 'maint', 'system', 'portfeatures', 'stpsettings', 'security', 'multicast', 'qos', 'everyport', 'mirror', 'portchannels', 'flash', 'reboot', 'voice', 'dhcp', 'dos', 'rmon', 'sflow', 'arp']);
   // A converted panel may still have sections built on a full paint only (auth's
   // 802.1X editor). When a refresh changes a table those read, full-repaint
   // instead of reconciling.
@@ -6696,6 +6716,7 @@
     if (paintPagePart(s, key, body, p)) return;
     if (key === 'snmpcfg') { paintSnmpPanel(s, body, p); return; }
     if (key === 'acl') { paintAclPanel(s, body, p); return; }
+    if (key === 'arp') { paintArpPanel(s, body, p); return; }
     if (key === 'routing') { paintParts(s, body, p, [['IPv4', paintRoutingPanel], ['IPv6', paintIpv6Panel]]); return; }
     if (key === 'vlans') { paintVlanPanel(s, body, p); return; }
     if (key === 'voice') { paintVoicePanel(s, body, p); return; }
@@ -6717,6 +6738,10 @@
     }
     if (key === 'multicast') { paintMulticastPanel(s, body, p); return; }
     if (key === 'qos') { paintQosPanel(s, body, p); return; }
+    if (key === 'dhcp') { paintDhcpPanel(s, body, p); return; }
+    if (key === 'dos') { paintDosPanel(s, body, p); return; }
+    if (key === 'rmon') { paintRmonPanel(s, body, p); return; }
+    if (key === 'sflow') { paintSflowPanel(s, body, p); return; }
     const h = s.health;
     if (!h) { body.appendChild(el('div', 'card-sub', 'No SNMP data yet.')); return; }
     const sc = (k) => (h.scalars[k] ? h.scalars[k].display : null);
@@ -10801,7 +10826,7 @@
   // Panels that draw from another panel's reader: panel key -> the reader's
   // keys. Multicast snooping sits with VLANs but is read with security;
   // Every port shows a column or two from each per-port reader.
-  const SHARES_READER = { multicast: ['security'], reboot: ['maint'], everyport: ['portfeatures', 'stpsettings', 'security', 'qos'], mirror: ['portfeatures'] };
+  const SHARES_READER = { multicast: ['security'], dos: ['security'], reboot: ['maint'], everyport: ['portfeatures', 'stpsettings', 'security', 'qos'], mirror: ['portfeatures'], rmon: ['monitor'], sflow: ['monitor'] };
 
   // Reconcile a b2 panel after its loader or a write, or repaint it when the
   // pass is structural. Does nothing when the panel is closed or collapsed.
@@ -10835,7 +10860,10 @@
     stpsettings: { state: '_stpSet', url: '/api/stp/status', collected: 'stp', words: 'spanning tree settings' },
     security: { state: '_secSet', url: '/api/security/status', collected: 'security', words: 'switching security settings' },
     ipv6: { state: '_v6Set', url: '/api/ipv6/status', collected: 'ipv6', words: 'IPv6 settings' },
-    qos: { state: '_qosSet', url: '/api/qos/status', collected: 'qos', words: 'QoS settings' }
+    qos: { state: '_qosSet', url: '/api/qos/status', collected: 'qos', words: 'QoS settings' },
+    dhcp: { state: '_dhcpSet', url: '/api/dhcp/status', collected: 'dhcp', words: 'DHCP settings' },
+    // No panel of its own: RMON and sFlow both draw from it (SHARES_READER).
+    monitor: { state: '_mon', url: '/api/monitor/status', collected: 'monitor', words: 'RMON and sFlow settings' }
   };
 
   // Read a settings panel's status from the server, then reconcile the panel.
@@ -15102,6 +15130,14 @@
     return String(r.result);
   }
 
+  // Jumbo frames now, and after the next restart when that differs.
+  function jumboWords(j) {
+    if (!j || j.now == null) return 'Not reported';
+    const now = j.now ? 'On' : 'Off';
+    return j.afterRestart != null && j.afterRestart !== j.now ? now + ', ' + (j.afterRestart ? 'on' : 'off') + ' after a restart' : now;
+  }
+  const LBD_WORDS = { inactive: 'not checking', active: 'checking, no loop', loopDetected: 'loop found' };
+
   // ---- the port popout's PoE tab ----
 
   function buildPortPoe(s, ifx, pane) {
@@ -15220,6 +15256,24 @@
       pane.appendChild(sec.sec);
     }
 
+    // Loopback detection on this port.
+    const lbd = rowFor(d.loopback && d.loopback.ports, 'ifIndex', ifx);
+    if (lbd) {
+      const sec = formSection('Loopback detection');
+      const on = d.loopback.enabled;
+      sec.body.appendChild(el('div', 'card-sub', on ? sentenceCase(LBD_WORDS[lbd.state] || lbd.state || '') + '.' :
+        'Loopback detection is off for the whole switch, so this setting waits until it is turned on (Ports, Discovery and recovery).'));
+      const sel = onOffSelect(lbd.on, 'on', 'off');
+      sec.body.appendChild(field('On this port', sel));
+      const { actions, apply } = applyActions('Apply loopback detection');
+      apply.addEventListener('click', (e) => {
+        if ((sel.value === '1') === !!lbd.on) { toast('Nothing changed.', 'ok'); return; }
+        panelWrite('portfeatures', e.currentTarget, s, '/api/ports/loopback/port', { ifIndex: ifx, on: sel.value === '1' }, 'Apply loopback detection', done);
+      });
+      sec.body.appendChild(actions);
+      pane.appendChild(sec.sec);
+    }
+
     // Cable test.
     if (d.ports && d.ports.indexOf(ifx) >= 0) {
       const sec = formSection('Cable test');
@@ -15312,7 +15366,7 @@
 
     if (!s._ktReconcile) {
       setHeadActions(p, headBtn(open ? 'Done' : 'Change', () => { s.pfOpen = !open; repaintPanel(s, 'portfeatures'); },
-        open ? 'Hide the settings' : 'Change LLDP, CDP, energy saving and recovery'));
+        open ? 'Hide the settings' : 'Change LLDP, CDP, energy saving, loops, jumbo frames and recovery'));
       p._pfLine = el('dl', 'facts pf-facts');
       body.appendChild(p._pfLine);
     }
@@ -15323,6 +15377,9 @@
     kv('CDP', onOffWord(d.cdp && d.cdp.enabled));
     kv('Energy saving (EEE)', onOffWord(d.eee && d.eee.enabled));
     const back = ed.causes.filter((c) => c.recover).length;
+    const lb = d.loopback || { ports: [] };
+    kv('Loopback detection', lb.enabled == null ? 'Not reported' : (lb.enabled ? 'On' + (lb.intervalSec ? ', every ' + lb.intervalSec + ' s' : '') : 'Off'));
+    kv('Jumbo frames', jumboWords(d.jumbo));
     kv('Error-disabled ports recover after', ed.intervalSec == null ? 'Not reported' : ed.intervalSec + ' s' + (ed.causes.length && back < ed.causes.length ? ' (' + back + ' of ' + ed.causes.length + ' causes)' : ''));
 
     if (ed.ports.length) {
@@ -15343,6 +15400,21 @@
         pfSwitch(d.cdp && d.cdp.enabled, 'CDP', '/api/ports/global', { feature: 'cdp' }, true)),
       settingRow('global:eee', 'Energy saving (EEE)', 'Copper ports sleep between packets. Turn it off if a device drops its link.',
         pfSwitch(d.eee && d.eee.enabled, 'energy saving', '/api/ports/global', { feature: 'eee' }))
+    ]);
+    sub('Loops and large frames', 'For every port. One port\u2019s own loopback detection is on its Features tab.');
+    const j = d.jumbo || {};
+    const lbdSteps = [5, 10, 15, 20, 30, 45, 60];
+    if (lb.intervalSec != null && lbdSteps.indexOf(lb.intervalSec) < 0) lbdSteps.push(lb.intervalSec);
+    mountSettings(body, s, p, 'ports:loops', [
+      settingRow('lbd', 'Loopback detection', 'Each port sends a test frame now and then. A port that gets its own frame back is in a loop, and the switch shuts it down.',
+        pfSwitch(lb.enabled, 'loopback detection', '/api/ports/loopback', {}, true)),
+      settingRow('lbd:int', 'Check every', 'How often each port sends its test frame.',
+        lb.intervalSec == null ? { v: 'Not reported' } : { cellNode: selectSet(lbdSteps.sort((a, b) => a - b).map((n) => ({ label: n + ' s', value: String(n) })), lb.intervalSec,
+          (v, btn) => panelWrite('portfeatures', btn, s, '/api/ports/loopback', { intervalSec: Number(v) }, 'Set the loopback check'), 'Loopback check interval'), sig: 'lbdint:' + lb.intervalSec }),
+      settingRow('jumbo', 'Jumbo frames', 'Lets every port carry frames of up to about 10,000 bytes. Takes effect when the switch restarts' +
+        (j.afterRestart != null && j.now != null && j.afterRestart !== j.now ? '; it will be ' + (j.afterRestart ? 'on' : 'off') + ' after the next restart.' : '.'),
+        toggleCell(j.afterRestart, (btn) => panelWrite('portfeatures', btn, s, '/api/ports/jumbo', { on: !j.afterRestart },
+          (j.afterRestart ? 'Turn off' : 'Turn on') + ' jumbo frames'), { label: 'Jumbo frames after restart' }))
     ]);
     sub('Automatic recovery', 'The problems a shut-down port recovers from by itself.');
     if (!s._ktReconcile) {
@@ -15760,22 +15832,30 @@
     const sec = formSection('Trusted port');
     const dhcp = selectInput([{ label: 'trusted', value: '1' }, { label: 'not trusted', value: '0' }], dhcpT ? '1' : '0');
     const arp = selectInput([{ label: 'trusted', value: '1' }, { label: 'not trusted', value: '0' }], arpT ? '1' : '0');
+    const ipsgOn = ((d.ipsg && d.ipsg.ports) || []).includes(ifx);
+    const ipsg = onOffSelect(ipsgOn);
+    // Locked on a port that faces another switch or router: its traffic is
+    // not from DHCP clients, and it likely carries this app's connection.
+    const uplink = s.health ? (() => { const u = derivePorts(s, s.health).uplinks; return u.get(portNameOf(s, ifx)) || u.get(String(ifx)) || null; })() : null;
+    if (uplink && !ipsgOn) ipsg.disabled = true;
     sec.body.appendChild(field('DHCP snooping', dhcp));
     sec.body.appendChild(field('ARP inspection', arp));
+    sec.body.appendChild(field('IP source guard', ipsg));
     sec.body.appendChild(el('div', 'card-sub', 'Trust the ports toward your DHCP server and your other switches. ' +
-      'On a port that is not trusted, the switch drops DHCP server replies and checks ARP packets.'));
+      'On a port that is not trusted, the switch drops DHCP server replies and checks ARP packets. ' +
+      'IP source guard drops traffic from an address that DHCP snooping did not hand to the device on this port.'));
+    if (uplink && !ipsgOn) sec.body.appendChild(el('div', 'card-sub', 'IP source guard is locked here: this port faces ' + uplink + ', so it likely carries this app’s connection to the switch.'));
     const { actions, apply } = applyActions('Apply');
-    apply.addEventListener('click', async (e) => {
-      const btn = e.currentTarget;
-      const wantD = dhcp.value === '1', wantA = arp.value === '1';
-      if (wantD === dhcpT && wantA === arpT) { toast('Nothing changed.', 'ok'); return; }
-      if (wantD !== dhcpT && wantA !== arpT) {
-        const r = await sidePost('/api/security/dhcp-trust', { target: s.target, ifIndex: ifx, on: wantD });
-        if (!r || !r.ok) { toast('DHCP snooping trust failed: ' + ((r && r.error) || 'unknown error'), 'error'); return; }
-      }
-      if (wantA !== arpT) panelWrite('security', btn, s, '/api/security/arp-trust', { ifIndex: ifx, on: wantA }, 'Apply', closePopoutOf(pane));
-      else panelWrite('security', btn, s, '/api/security/dhcp-trust', { ifIndex: ifx, on: wantD }, 'Apply', closePopoutOf(pane));
-    });
+    withConfirm(apply, (e) => {
+      const steps = [];
+      const wantD = dhcp.value === '1', wantA = arp.value === '1', wantI = ipsg.value === '1';
+      if (wantD !== dhcpT) steps.push(['/api/security/dhcp-trust', { ifIndex: ifx, on: wantD }]);
+      if (wantA !== arpT) steps.push(['/api/security/arp-trust', { ifIndex: ifx, on: wantA }]);
+      if (wantI !== ipsgOn) steps.push(['/api/security/ipsg-port', { ifIndex: ifx, on: wantI }]);
+      if (!steps.length) { toast('Nothing changed.', 'ok'); return; }
+      panelWriteAll('security', e.currentTarget, s, steps, 'Apply', closePopoutOf(pane));
+    }, { when: () => !ipsgOn && ipsg.value === '1', danger: true,
+      confirmText: 'Tap again: devices here with a fixed address lose their connection' });
     sec.body.appendChild(actions);
     pane.appendChild(sec.sec);
     if (d.dhcp && !d.dhcp.enabled && d.arp && !d.arp.enabled) {
@@ -15819,7 +15899,7 @@
   function paintSecurityPanel(s, body, p) {
     const d = secReady(s, body, p);
     if (!d) return;
-    const dhcp = d.dhcp || {}, arp = d.arp || {};
+    const dhcp = d.dhcp || {}, arp = d.arp || {}, ipsg = d.ipsg || {};
     const vlans = d.vlanIds || [];
     const trusted = Array.from(new Set((dhcp.trusted || []).concat(arp.trusted || []))).sort((x, y) => x - y);
 
@@ -15841,7 +15921,9 @@
       secSwitchRow(s, 'a:val', 'Check MAC and IP in each packet', 'Also drops ARP whose addresses don’t match the packet around it.',
         arp.validation, '/api/security/arp', 'validation', 'the packet check'),
       settingRow('a:log', 'Seconds between log messages', 'How often the switch logs the ARP packets it drops.',
-        { v: arp.logInterval == null ? 'Not reported' : String(arp.logInterval) })
+        { v: arp.logInterval == null ? 'Not reported' : String(arp.logInterval) }),
+      secSwitchRow(s, 'i:on', 'IP source guard', 'Drops traffic from an address DHCP snooping did not hand out, on the ports where it is on.',
+        ipsg.enabled, '/api/security/ipsg', 'enabled', 'IP source guard', true)
     ]);
 
     // ---- by VLAN ----
@@ -15893,6 +15975,21 @@
       row.appendChild(field('MAC address', mac));
       row.appendChild(add);
       body.appendChild(row);
+    }
+
+    // ---- IP source guard ----
+    const gPorts = ipsg.ports || [];
+    // The heading names the ports and is drawn on a full paint only.
+    if (s._ktReconcile && p._ipsgPorts !== gPorts.join()) s._ktStructural = true;
+    p._ipsgPorts = gPorts.join();
+    secSub(s, body, 'IP source guard ports', gPorts.length ? secPorts(s, gPorts)
+      : 'none: turn it on for a port on that port’s Security tab');
+    if ((ipsg.bindings || []).length) {
+      mountInto(body, s, p, 'sec:ipsg', ['Port', 'IP address', 'VLAN', 'MAC address', 'Kind', 'Passing'], ipsg.bindings.map((b) => ({
+        key: 'i:' + b.ifIndex + ':' + b.ip + ':' + b.vlan,
+        cells: [{ v: portNameOf(s, b.ifIndex) }, { v: b.ip, mono: true }, { v: vlanLabel(s, b.vlan) }, { v: b.mac || '' }, { v: b.type },
+          b.active ? { pill: 'good', v: 'Yes' } : { pill: true, v: b.reason ? 'No: ' + b.reason : 'No' }]
+      })));
     }
 
     // ---- what the switch has seen ----
@@ -17539,14 +17636,14 @@
       { title: 'Ports', kids: [['ports', 'Every port'], ['neighbors', 'What is plugged in'], ['lag', 'Port channels'], ['portset', 'Discovery and recovery']] },
       { key: 'stp', title: 'Spanning tree' },
       { title: 'VLANs', kids: [['vlans', 'All VLANs'], ['voice', 'Voice VLAN'], ['mcast', 'Multicast snooping']] },
-      { title: 'IP and routing', kids: [['ipv4', 'IPv4'], ['ipv6', 'IPv6'], ['dns', 'DNS']] },
-      { title: 'Security', kids: [['dot1x', '802.1X and servers'], ['dhcp', 'DHCP and ARP protection'], ['acl', 'Access lists'], ['who', 'Who is signed in']] },
+      { title: 'IP and routing', kids: [['ipv4', 'IPv4'], ['ipv6', 'IPv6'], ['dns', 'DNS'], ['arp', 'ARP table'], ['dhcpsrv', 'DHCP relay']] },
+      { title: 'Security', kids: [['dot1x', '802.1X and servers'], ['dhcp', 'DHCP and ARP protection'], ['dos', 'DoS protection'], ['acl', 'Access lists'], ['who', 'Who is signed in']] },
       { key: 'qos', title: 'QoS' }] },
     { group: 'Maintain', items: [
       { title: 'Configuration', kids: [['config', 'Unsaved changes'], ['cfghist', 'Versions'], ['cfgdl', 'Backup and tech-support']] },
       { title: 'Firmware and files', kids: [['firmware', 'Firmware'], ['flash', 'Files on flash']] },
       { key: 'reboot', title: 'Reboot' },
-      { title: 'Diagnostics', kids: [['capture', 'Packet capture'], ['mirror', 'Port mirroring'], ['ping', 'SNMP check']] },
+      { title: 'Diagnostics', kids: [['capture', 'Packet capture'], ['mirror', 'Port mirroring'], ['monitor', 'RMON and sFlow'], ['ping', 'Ping and traceroute']] },
       { key: 'cli', title: 'Command line' },
       { key: 'connection', title: 'Connection' }] }
   ];
@@ -17570,8 +17667,11 @@
     ipv4: { title: 'IPv4' },
     ipv6: { title: 'IPv6' },
     dns: { title: 'DNS' },
+    arp: { title: 'ARP table' },
+    dhcpsrv: { title: 'DHCP relay' },
     dot1x: { title: '802.1X and sign-in servers' },
     dhcp: { title: 'DHCP and ARP protection' },
+    dos: { title: 'DoS protection' },
     acl: { title: 'Access lists' },
     who: { title: 'Who is signed in' },
     qos: { title: 'QoS' },
@@ -17583,7 +17683,8 @@
     reboot: { title: 'Reboot' },
     capture: { title: 'Packet capture' },
     mirror: { title: 'Port mirroring' },
-    ping: { title: 'SNMP check' },
+    monitor: { title: 'RMON and sFlow' },
+    ping: { title: 'Ping and traceroute' },
     cli: { title: 'Command line', own: true },
     connection: { title: 'Connection', own: true }
   };
@@ -17820,6 +17921,8 @@
       case 'cfgfiles': paintCfgFiles(s, body, p); return true;
       case 'backup': paintBackup(s, body, p); return true;
       case 'ping': paintPing(s, body, p); return true;
+      case 'swping': paintSwitchPing(s, body); return true;
+      case 'traceroute': paintTraceroute(s, body); return true;
     }
     return false;
   }
@@ -18446,45 +18549,30 @@
         s.tech ? mk('Open', () => openOverlay(s, 'techOverlay'), 'primary') : null]);
   }
 
-  // ---------- Diagnostics: Ping ----------
+  // ---------- Diagnostics: SNMP check from this PC ----------
 
+  /** Asks an address for SNMP three times from this app's PC, with this switch's credentials (diagForm, 37-diagnostics.js). */
   function paintPing(s, body) {
     if (body.firstChild) return;
-    const box = el('div', 'set-ctl');
-    const addr = textInput((s._ping && s._ping.addr) || '', '10.0.0.1');
-    addr.setAttribute('aria-label', 'Address');
-    const go = el('button', 'btn primary', 'Check');
-    go.type = 'button';
-    box.appendChild(addr);
-    box.appendChild(go);
-    body.appendChild(field('Address', box));
-    const out = el('div', 'ping-out');
-    body.appendChild(out);
-    const run = async () => {
-      const a = addr.value.trim();
-      if (!a || !s.target) return;
+    body.appendChild(el('div', 'card-sub', 'This PC asks the address for SNMP three times, with this switch’s sign-in. Use it to see whether this app could reach another switch.'));
+    diagForm(s, body, 'Check', '192.0.2.1', s._ping && s._ping.addr, (go, a, out) => {
       s._ping = { addr: a };
-      clear(out);
-      const t = el('table', 'data-table');
-      t.innerHTML = '<thead><tr><th>Try</th><th>Answer</th><th>Time</th></tr></thead>';
-      const tb = el('tbody');
-      t.appendChild(tb);
-      out.appendChild(t);
-      go.disabled = true;
-      for (let i = 1; i <= 3; i++) {
-        let r;
-        try { r = await apiPost('/api/ping', { target: Object.assign({}, s.target, { host: a }) }); } catch (e) { r = { ok: false, body: { error: e.message } }; }
-        const b = (r && r.body) || {};
-        const tr = el('tr');
-        tr.appendChild(el('td', null, String(i)));
-        tr.appendChild(el('td', null, b.reachable ? 'Answered' : 'No answer' + (b.error ? ': ' + b.error : '')));
-        tr.appendChild(el('td', 'mono', b.ms != null ? b.ms + ' ms' : '—'));
-        tb.appendChild(tr);
-      }
-      go.disabled = false;
-    };
-    go.addEventListener('click', run);
-    addr.addEventListener('keydown', (e) => { if (e.key === 'Enter') run(); });
+      runButtonAction(go, {
+        failLabel: 'SNMP check', spinLabel: 'Checking…', minSpinMs: 0,
+        run: async () => {
+          const tries = [];
+          for (let i = 1; i <= 3; i++) {
+            let r;
+            try { r = await apiPost('/api/ping', { target: Object.assign({}, s.target, { host: a }) }); } catch (e) { r = { ok: false, body: { error: e.message } }; }
+            const b = (r && r.body) || {};
+            tries.push([{ v: String(i) }, { v: b.reachable ? 'Answered' : 'No answer' + (b.error ? ': ' + b.error : '') }, { v: b.ms != null ? b.ms + ' ms' : '—', mono: true }]);
+            clear(out);
+            out.appendChild(plainTable(s, ['Try', 'Answer', 'Time'], tries));
+          }
+          return { ok: true };
+        }
+      });
+    });
   }
 
   // ---------- Connection: how often the full read runs ----------
@@ -18527,9 +18615,9 @@
     const extra = [['Save to startup', 'config'], ['Download the configuration', 'cfgdl'], ['show tech-support', 'cfgdl'], ['Install firmware', 'firmware'],
       ['Time zone', 'system'], ['Summer time', 'system'], ['SNTP', 'system'], ['Local users', 'users'], ['Management access list', 'users'], ['Restore a configuration', 'cfghist'], ['SSH and Telnet', 'users'], ['Communities', 'snmp'], ['Notification recipients', 'snmp'],
       ['RADIUS', 'dot1x'], ['TACACS+', 'dot1x'], ['PortFast', 'stp'], ['BPDU guard', 'stp'], ['Static routes', 'ipv4'], ['Default gateway', 'ipv4'],
-      ['Name servers', 'dns'], ['LLDP', 'portset'], ['CDP', 'portset'], ['Energy saving (EEE)', 'portset'], ['Error recovery', 'portset'], ['MAC address table', 'neighbors'],
-      ['IGMP snooping', 'mcast'], ['MLD snooping', 'mcast'], ['Phone makers (OUI)', 'voice'], ['Trusted ports', 'dhcp'], ['ARP inspection', 'dhcp'], ['DHCP snooping', 'dhcp'],
-      ['CoS to queue', 'qos'], ['DSCP to queue', 'qos'], ['Rate limit', 'qos'], ['Reboot later', 'reboot'], ['Wireshark capture', 'capture'], ['SSH', 'connection'], ['Console cable', 'connection'],
+      ['Name servers', 'dns'], ['LLDP', 'portset'], ['CDP', 'portset'], ['Energy saving (EEE)', 'portset'], ['Error recovery', 'portset'], ['Loopback detection', 'portset'], ['Jumbo frames', 'portset'], ['MAC address table', 'neighbors'],
+      ['IGMP snooping', 'mcast'], ['MLD snooping', 'mcast'], ['Phone makers (OUI)', 'voice'], ['Trusted ports', 'dhcp'], ['ARP inspection', 'dhcp'], ['DHCP snooping', 'dhcp'], ['IP source guard', 'dhcp'], ['DHCP relay', 'dhcpsrv'], ['DHCP servers', 'dhcpsrv'], ['SYN flood', 'dos'], ['Martian addresses', 'dos'],
+      ['CoS to queue', 'qos'], ['DSCP to queue', 'qos'], ['Rate limit', 'qos'], ['Reboot later', 'reboot'], ['Wireshark capture', 'capture'], ['RMON alarms', 'monitor'], ['Port history', 'monitor'], ['sFlow', 'monitor'], ['SSH', 'connection'], ['Console cable', 'connection'],
       ['SNMP sign-in', 'connection'], ['How often the switch is read', 'connection'], ['PoE', 'ports'], ['Shut down a port', 'ports']];
     for (const [t, pg] of extra) {
       const where = (navOf(pg) || {}).label || PAGES[pg].title;
@@ -18622,4 +18710,656 @@
       if (typeof topoRebuild === 'function' && topoTabActive) topoRebuild(false);
     });
   })();
+
+  // =================================================================
+  // 37-dhcp-dos.js: DHCP relay (switch-dhcp.js, the `dhcp` reader) and DoS
+  // prevention (switch-security.js, read with the `security` reader).
+  // =================================================================
+
+  // Both are keyed panels with a server-side reader (standard B1 family
+  // b2). s._dhcpSet = { data, fetchedAt, loading, liveAt, collected }; DoS
+  // prevention draws from s._secSet (SHARES_READER).
+
+  // The reader's data for `key`, or null after saying why there is none yet.
+  function serverPanelReady(s, body, p, key, words) {
+    if (!s._ktReconcile) clear(body);
+    if (!s.target) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Connect with SNMP to see the ' + words + '.')); return null; }
+    const def = SERVER_PANELS[key];
+    const st = s[def.state] = s[def.state] || {};
+    if (!s._ktReconcile) panelEnsure(s, key);
+    const d = st.data;
+    const shape = !d ? 'wait' : (d.error ? 'error' : 'ready');
+    if (s._ktReconcile && p._srvShape !== shape) { s._ktStructural = true; return null; }
+    p._srvShape = shape;
+    if (shape === 'wait') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Waiting for data…')); return null; }
+    if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', 'Could not read the ' + words + ': ' + d.error)); return null; }
+    return d;
+  }
+
+  // An add row under a list: labelled boxes and one button. Full paint only.
+  function addRow(s, body, fields, label, onAdd) {
+    if (s._ktReconcile) return;
+    const row = el('div', 'maint-row');
+    const boxes = fields.map(([title, placeholder, size]) => {
+      const b = textInput('', placeholder); b.size = size || 16;
+      row.appendChild(field(title, b));
+      return b;
+    });
+    const btn = el('button', 'btn', label); btn.type = 'button';
+    btn.addEventListener('click', (e) => onAdd(e.currentTarget, boxes.map((b) => b.value.trim())));
+    row.appendChild(btn);
+    body.appendChild(row);
+  }
+
+  const isIpv4 = (a) => /^\d{1,3}(\.\d{1,3}){3}$/.test(a) && a.split('.').every((x) => Number(x) <= 255);
+
+  // ---- DHCP relay ----
+
+  function paintDhcpPanel(s, body, p) {
+    const d = serverPanelReady(s, body, p, 'dhcp', 'DHCP settings');
+    if (!d) return;
+    const relay = d.relay || {};
+    const sub = (title, note, acts) => { if (!s._ktReconcile) body.appendChild(subHead(title, note, acts).node); };
+    // The sub-headings carry counts and are drawn on a full paint only, so a
+    // change in what they say repaints the panel.
+    const shape = [relay.supported, (relay.servers || []).length, relay.nonIpVlans, relay.maxNonIpVlans].join();
+    if (s._ktReconcile && p._dhcpShape !== shape) { s._ktStructural = true; return; }
+    p._dhcpShape = shape;
+    if (relay.supported === false) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'This switch says it cannot relay DHCP.')); return; }
+
+    mountSettings(body, s, p, 'dhcp:sw', [
+      settingRow('r:on', 'DHCP relay', 'Passes DHCP requests from the VLANs below to your DHCP servers, so devices there get an address from a server on another network.',
+        toggleCell(relay.enabled, (btn) => panelWrite('dhcp', btn, s, '/api/dhcp/relay', { enabled: !relay.enabled }, (relay.enabled ? 'Turn off' : 'Turn on') + ' DHCP relay'),
+          { danger: true, label: 'DHCP relay', confirmText: 'Tap again: devices on relayed VLANs stop getting addresses' }))
+    ]);
+
+    // ---- servers ----
+    const servers = relay.servers || [];
+    sub('DHCP servers', servers.length ? nOf(servers.length, 'server', 'servers')
+      : 'none yet: add the address of the server that should answer');
+    mountInto(body, s, p, 'dhcp:servers', ['Server', ''], servers.map((ip) => ({
+      key: 's:' + ip,
+      cells: [{ v: ip, mono: true },
+        { cellNode: actGroup([actBtnConfirm('Remove', (e) => panelWrite('dhcp', e.currentTarget, s, '/api/dhcp/relay-server/remove', { ip }, 'Remove'), 'danger', null,
+          { confirmText: 'Tap again to remove', explain: 'The switch stops passing requests to ' + ip + '.' })]), sig: 'rm' }]
+    })));
+    addRow(s, body, [['Server address', '192.0.2.67', 16]], 'Add server', (btn, [ip]) => {
+      if (!isIpv4(ip)) { toast('Give the server as an IPv4 address like 192.0.2.67.', 'error'); return; }
+      panelWrite('dhcp', btn, s, '/api/dhcp/relay-server/add', { ip }, 'Add server');
+    });
+
+    // ---- VLANs ----
+    const on = new Set(relay.vlans || []);
+    const ids = Array.from(new Set([...((s.health && s.health.vlans) || []).map((v) => Number(v.index)), ...on]))
+      .filter((n) => Number.isInteger(n) && n >= 1).sort((a, b) => a - b);
+    const limit = relay.maxNonIpVlans != null && relay.nonIpVlans != null
+      ? ' A VLAN without an IP address on the switch can relay too; ' + relay.nonIpVlans + ' of ' + relay.maxNonIpVlans + ' such VLANs are in use.' : '';
+    sub('VLANs that relay', 'Requests are relayed from the VLANs turned on here.' + limit);
+    mountInto(body, s, p, 'dhcp:vlans', ['VLAN', 'Relay'], ids.map((v) => ({
+      key: 'v:' + v,
+      cells: [{ v: vlanLabel(s, v) },
+        toggleCell(on.has(v), (btn) => panelWrite('dhcp', btn, s, '/api/dhcp/relay-vlan', { vlan: v, on: !on.has(v) }, (on.has(v) ? 'Turn off' : 'Turn on') + ' relay'),
+          { danger: true, label: 'Relay on VLAN ' + v, confirmText: 'Tap again to stop relaying' })]
+    })));
+  }
+
+  // ---- DoS prevention ----
+
+  const DOS_MODE_OPTS = [
+    { label: 'Off', value: 'off' },
+    { label: 'Switch-wide rules only', value: 'switch-wide' },
+    { label: 'Per-port rules only', value: 'per-port' },
+    { label: 'All rules', value: 'all' }
+  ];
+  const SYN_MODE_OPTS = [{ label: 'Off', value: 'off' }, { label: 'Report only', value: 'report' }, { label: 'Block the port', value: 'block' }];
+  const DENY_WORDS = { syn: 'TCP SYN', icmp: 'Ping (ICMP)', fragmented: 'Fragments' };
+
+  function paintDosPanel(s, body, p) {
+    const d = secReady(s, body, p);
+    if (!d) return;
+    const dos = d.dos || {};
+    const sub = (title, note, acts) => { if (!s._ktReconcile) body.appendChild(subHead(title, note, acts).node); };
+    const set = (payload, label) => (btn) => panelWrite('security', btn, s, '/api/security/dos', payload, label);
+    const off = dos.mode === 'off';
+    // The "off" note is drawn on a full paint only, so a change of mode repaints.
+    if (s._ktReconcile && p._dosOff !== off) { s._ktStructural = true; return; }
+    p._dosOff = off;
+
+    mountSettings(body, s, p, 'dos:sw', [
+      settingRow('mode', 'DoS prevention', 'Which rules the switch applies. The settings below only take effect while this is not Off.',
+        dos.mode == null ? { v: 'Not reported' } : { cellNode: selectSet(DOS_MODE_OPTS, dos.mode, (v, btn) => set({ mode: v }, 'Set')(btn), 'DoS prevention'), sig: 'm:' + dos.mode }),
+      settingRow('synfin', 'Drop TCP packets with SYN and FIN set', 'No normal connection sends both; scanners do.',
+        toggleCell(dos.synFin, set({ synFin: !dos.synFin }, (dos.synFin ? 'Turn off' : 'Turn on') + ' the SYN-FIN check'), { label: 'Drop SYN and FIN' })),
+      settingRow('martian', 'Drop reserved source addresses', 'Packets from addresses no real device uses, such as 0.0.0.0/8 and 127.0.0.0/8.',
+        toggleCell(dos.reservedMartian, set({ reservedMartian: !dos.reservedMartian }, (dos.reservedMartian ? 'Turn off' : 'Turn on') + ' the reserved-address check'), { label: 'Drop reserved addresses', disabled: off })),
+      settingRow('synmode', 'SYN flood protection', 'What the switch does when a port sends it more TCP SYN packets a second than the limit below.',
+        dos.synMode == null ? { v: 'Not reported' } : { cellNode: selectSet(SYN_MODE_OPTS, dos.synMode, (v, btn) => set({ synMode: v }, 'Set')(btn), 'SYN flood protection'), sig: 'sm:' + dos.synMode }),
+      settingRow('synthr', 'SYN packets a second', 'Above this, a port counts as under attack.',
+        dos.synThreshold == null ? { v: 'Not reported' } : { cellNode: numberSet(dos.synThreshold, 1, 65535, (n, btn) => set({ synThreshold: n }, 'Set')(btn), 'SYN packets a second'), sig: 't:' + dos.synThreshold }),
+      settingRow('synrec', 'Seconds before a blocked port opens again', 'Used when protection blocks the port.',
+        dos.synRecovery == null ? { v: 'Not reported' } : { cellNode: numberSet(dos.synRecovery, 1, 65535, (n, btn) => set({ synRecovery: n }, 'Set')(btn), 'Recovery seconds', 's'), sig: 'r:' + dos.synRecovery })
+    ]);
+    if (!s._ktReconcile && off) body.appendChild(el('div', 'card-sub', 'DoS prevention is off, so none of these rules are applied now. The switch only takes the reserved addresses, known attacks and new dropped ranges while it is on.'));
+
+    // ---- known attacks ----
+    const shape = [(dos.known || []).length > 0, (dos.denyRules || []).length + (dos.synRates || []).length > 0].join();
+    if (s._ktReconcile && p._dosShape !== shape) { s._ktStructural = true; return; }
+    p._dosShape = shape;
+    if ((dos.known || []).length) {
+      sub('Known attacks', 'Blocks the ports these attack tools use.');
+      mountSettings(body, s, p, 'dos:known', dos.known.map((a) => settingRow('k:' + a.id, a.name, '',
+        toggleCell(a.on, (btn) => panelWrite('security', btn, s, '/api/security/dos-attack', { attack: a.id, on: !a.on }, (a.on ? 'Turn off ' : 'Turn on ') + a.name), { label: a.name, disabled: off }))));
+    }
+
+    // ---- dropped source ranges ----
+    const mars = dos.martians || [];
+    sub('Dropped source ranges', 'Packets from these source addresses are dropped, as well as the reserved ones.');
+    mountInto(body, s, p, 'dos:martians', ['Address', 'Mask', ''], mars.map((m) => ({
+      key: 'm:' + m.ip + '/' + m.mask,
+      cells: [{ v: m.ip, mono: true }, { v: m.mask, mono: true },
+        { cellNode: actGroup([actBtnConfirm('Remove', (e) => panelWrite('security', e.currentTarget, s, '/api/security/martian/remove', { ip: m.ip, mask: m.mask }, 'Remove'), 'danger', null,
+          { confirmText: 'Tap again to remove' })]), sig: 'rm' }]
+    })));
+    if (!off) addRow(s, body, [['Address', '203.0.113.0', 16], ['Mask', '255.255.255.0', 16]], 'Add range', (btn, [ip, mask]) => {
+      if (!isIpv4(ip) || !isIpv4(mask)) { toast('Give the range as an address and a mask, like 203.0.113.0 and 255.255.255.0.', 'error'); return; }
+      panelWrite('security', btn, s, '/api/security/martian/add', { ip, mask }, 'Add range');
+    });
+
+    // ---- per-port rules, as the switch has them ----
+    const rules = (dos.denyRules || []).map((r) => ({ key: 'd:' + [r.ifIndex, r.type, r.ip, r.mask, r.port].join(':'),
+      cells: [{ v: portNameOf(s, r.ifIndex) }, { v: DENY_WORDS[r.type] || r.type }, { v: r.ip === '0.0.0.0' ? 'Any' : r.ip + ' / ' + r.mask, mono: true }, { v: r.port ? String(r.port) : 'Any' }] }));
+    const rates = (dos.synRates || []).map((r) => ({ key: 'r:' + [r.ifIndex, r.ip, r.mask].join(':'),
+      cells: [{ v: portNameOf(s, r.ifIndex) }, { v: 'SYN limit ' + r.rate + ' a second' }, { v: r.ip === '0.0.0.0' ? 'Any' : r.ip + ' / ' + r.mask, mono: true }, { v: '' }] }));
+    if (rules.length || rates.length) {
+      sub('Per-port rules', 'Set on the switch for single ports. They apply while the mode includes per-port rules.');
+      mountInto(body, s, p, 'dos:rules', ['Port', 'Drops', 'To', 'TCP port'], rules.concat(rates));
+    }
+  }
+
+  // =================================================================
+  // 37-diagnostics.js: the ARP table (IP and routing > ARP table), and
+  // ping and traceroute run from the switch itself (Diagnostics > Ping and
+  // traceroute).
+  // =================================================================
+
+  // ---------- ARP table ----------
+
+  // ipNetToMediaType in words: what made the entry.
+  const ARP_TYPE_WORDS = { 1: 'Other', 2: 'Invalid', 3: 'Learned', 4: 'Static' };
+
+  /** An IPv4 address as a number, for sorting. */
+  const ipNumber = (ip) => String(ip).split('.').reduce((n, x) => n * 256 + (Number(x) || 0), 0);
+
+  /**
+   * The ARP table: which MAC answers for each IPv4 address on the switch's
+   * own IP interfaces, with the port the MAC was learned on (health.js joins
+   * it to the MAC table). Read with every full collection, so it is a keyed
+   * health panel (MODULE-STANDARD §B1a).
+   */
+  function paintArpPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const h = s.health;
+    const rows = h && h.arpTable;
+    const shape = !rows ? 'wait' : rows.length ? 'rows' : 'none';
+    if (s._ktReconcile && p._arpShape !== shape) { s._ktStructural = true; return; }
+    p._arpShape = shape;
+    if (!rows) {
+      if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Waiting for the next full read of the switch…'));
+      return;
+    }
+    if (!s._ktReconcile) { p._arpNote = el('div', 'card-sub'); body.appendChild(p._arpNote); }
+    if (p._arpNote) {
+      p._arpNote.textContent = rows.length
+        ? nOf(rows.length, 'address', 'addresses') + ' the switch has talked to on its own IP interfaces. The port comes from the MAC table.'
+        : 'The switch has no ARP entries. It learns one when it talks to a device on one of its own IP interfaces.';
+    }
+    if (!rows.length) return;
+    const sorted = rows.slice().sort((a, b) => ipNumber(cellValue(a.ip)) - ipNumber(cellValue(b.ip)));
+    mountInto(body, s, p, 'arp', ['IP address', 'MAC address', 'VLAN', 'Port', 'Type'], sorted.map((r) => {
+      const type = Number(r.ipNetToMediaType && r.ipNetToMediaType.value);
+      return { key: 'arp:' + r.index, cells: [
+        { v: cellValue(r.ip), mono: true },
+        { v: cellValue(r.mac, '—'), mono: true },
+        { v: r.vlan ? vlanLabel(s, cellValue(r.vlan)) : cellValue(r.iface, '—') },
+        { v: r.port ? cellValue(r.port) : '—' },
+        { v: ARP_TYPE_WORDS[type] || cellValue(r.ipNetToMediaType, '—') }] };
+    }), { pageSize: 50 });
+  }
+
+  // ---------- Ping from the switch ----------
+
+  // rsPingInetCompletionStatus in words (switch-diag.js COMPLETION).
+  const PING_RESULT_WORDS = {
+    ok: 'Every ping was answered.', timeout: 'Some pings got no answer in time.', 'net-unreachable': 'The switch has no route to that network.',
+    'host-unreachable': 'A router said it cannot reach that address.', 'protocol-unreachable': 'The address refused the ping.',
+    'time-to-live-exceeded': 'The ping ran out of hops on the way.', 'reassembly-time-exceeded': 'A reply came back in pieces that never arrived.',
+    'unable-to-send': 'The switch could not send the ping.', 'bad-reply-data': 'A reply came back damaged.'
+  };
+
+  /** One address box, its button and the result area: the shape both test cards share. */
+  function diagForm(s, body, label, placeholder, remembered, onRun) {
+    const box = el('div', 'set-ctl');
+    const addr = textInput(remembered || '', placeholder);
+    addr.setAttribute('aria-label', 'Address');
+    addr.inputMode = 'decimal';
+    const go = el('button', 'btn primary', label);
+    go.type = 'button';
+    go.disabled = !s.target;
+    box.appendChild(addr);
+    box.appendChild(go);
+    body.appendChild(field('Address', box));
+    const out = el('div', 'diag-out');
+    body.appendChild(out);
+    const run = () => { if (!go.disabled && addr.value.trim()) onRun(go, addr.value.trim(), out); };
+    go.addEventListener('click', run);
+    addr.addEventListener('keydown', (e) => { if (e.key === 'Enter') run(); });
+    return out;
+  }
+
+  /** A result as a two-column list of facts. */
+  function diagFacts(out, rows, note) {
+    clear(out);
+    const dl = el('dl', 'port-detail-grid');
+    for (const [k, v] of rows) { dl.appendChild(el('dt', '', k)); dl.appendChild(el('dd', '', v)); }
+    out.appendChild(dl);
+    if (note) out.appendChild(el('div', 'card-sub', note));
+  }
+
+  function showSwitchPing(out, r) {
+    const times = r.received ? r.minMs + ' ms fastest, ' + r.avgMs + ' ms on average, ' + r.maxMs + ' ms slowest' : '—';
+    diagFacts(out, [
+      ['Address', r.address],
+      ['Answered', r.received + ' of ' + nOf(r.sent, 'ping')],
+      ['Time', times]
+    ], (r.result === 'timeout' && !r.received ? 'Nothing answered in time.' : PING_RESULT_WORDS[r.result] || sentenceCase(camelWords(String(r.result || '')))) + ' Sent from the switch at ' + timeOf(r.at) + '.');
+  }
+
+  /**
+   * Ping from the switch: the switch sends the echoes (switch-diag.js), so
+   * this answers "can the switch reach it", which the SNMP check below (from
+   * this app's PC) does not.
+   */
+  function paintSwitchPing(s, body) {
+    if (body.firstChild) return;
+    body.appendChild(el('div', 'card-sub', 'The switch sends four pings and reports how many came back. Use it to see whether the switch can reach a device or a gateway.'));
+    const out = diagForm(s, body, 'Ping', '192.0.2.1', s._swPing && s._swPing.address, (go, address, area) => {
+      runButtonAction(go, {
+        failLabel: 'Ping', spinLabel: 'Pinging…', minSpinMs: 0,
+        run: () => sidePost('/api/diag/ping', { target: s.target, address, count: 4 }),
+        ok: (r) => r && r.ok, error: (r) => (r && r.error) || 'unknown error',
+        onApplied: (r) => { s._swPing = Object.assign({ at: Date.now() }, r); showSwitchPing(area, s._swPing); }
+      });
+    });
+    if (s._swPing) showSwitchPing(out, s._swPing);
+  }
+
+  // ---------- Traceroute from the switch ----------
+
+  const TRACE_MAX_HOPS = 15;
+
+  function showTrace(s, out, t) {
+    clear(out);
+    if (t.hops.length) {
+      // Each probe's time, as traceroute prints them; * for one that got no answer.
+      out.appendChild(plainTable(s, ['Hop', 'Address', 'Times'], t.hops.map((h) => [
+        { v: String(h.hop) },
+        { v: h.answered ? (h.address || '—') : 'No answer', mono: !!h.answered },
+        { v: (h.times || []).map((ms) => (ms == null ? '*' : ms + ' ms')).join('  '), mono: true }])));
+    }
+    const words = !t.done ? 'Tracing… the switch reports each hop as it gets there.'
+      : t.error ? 'The trace stopped: ' + t.error
+      : t.reached ? 'Reached ' + t.address + ' in ' + nOf(t.hops.length, 'hop') + '.'
+      : 'Did not reach ' + t.address + ' within ' + nOf(t.maxHops, 'hop') + '.';
+    out.appendChild(el('div', 'card-sub', words + (t.done && t.at ? ' Traced from the switch at ' + timeOf(t.at) + '.' : '')));
+  }
+
+  /**
+   * Traceroute from the switch (switch-diag.js): started, then read every
+   * 2 s so each hop shows as it comes in, then removed from the switch. The
+   * server removes a trace the page leaves behind (routes/diag.js).
+   */
+  function paintTraceroute(s, body) {
+    if (body.firstChild) return;
+    body.appendChild(el('div', 'card-sub', 'The switch sends three probes to each router on the way, up to ' + TRACE_MAX_HOPS + ' hops. Use it to see where the path from the switch stops.'));
+    const out = diagForm(s, body, 'Trace', '192.0.2.1', s._swTrace && s._swTrace.address, (go, address, area) => {
+      runButtonAction(go, {
+        failLabel: 'Traceroute', spinLabel: 'Tracing…', minSpinMs: 0,
+        run: async () => {
+          const r = await sidePost('/api/diag/traceroute/start', { target: s.target, address, maxHops: TRACE_MAX_HOPS });
+          if (!r || !r.ok) return r;
+          const t = { address: r.address, maxHops: r.maxHops, hops: [], done: false };
+          s._swTrace = t;
+          showTrace(s, area, t);
+          const until = Date.now() + 150000;
+          try {
+            while (!t.done) {
+              await new Promise((res) => setTimeout(res, 2000));
+              const now = await sidePost('/api/diag/traceroute/read', { target: s.target, test: r.test });
+              if (now && now.error) { t.done = true; t.error = now.error; break; }
+              t.hops = now.hops || [];
+              t.reached = now.reached;
+              t.done = !!now.done;
+              if (!t.done && Date.now() > until) { t.done = true; t.error = 'the switch did not finish it in time.'; }
+              if (t.done) t.at = Date.now();
+              showTrace(s, area, t);
+            }
+          } finally {
+            await sidePost('/api/diag/traceroute/stop', { target: s.target, test: r.test });
+          }
+          t.done = true;
+          if (!t.at) t.at = Date.now();
+          showTrace(s, area, t);
+          return { ok: true };
+        },
+        ok: (r) => r && r.ok, error: (r) => (r && r.error) || 'unknown error'
+      });
+    });
+    if (s._swTrace && s._swTrace.done) showTrace(s, out, s._swTrace);
+  }
+
+  // =================================================================
+  // 37-monitor.js: RMON and sFlow, under Diagnostics (design v4). Two
+  // cards on one reader: RMON alarms and port history, and sFlow.
+  // =================================================================
+
+  // A keyed panel pair with a server-side reader (standard B1 family b2).
+  // The reader is SERVER_PANELS.monitor (no panel of its own); both cards
+  // draw from it (SHARES_READER) and write through it. The data rides the
+  // server collection as `monitor` (module-collection.js, switch-monitor.js).
+  //
+  // s._mon = { data, fetchedAt, loading, liveAt, collected }
+  // data = { rmon: { events, alarms, history, log }, sflow: { version,
+  //   agent, receivers, samplers, pollers, stats } }
+
+  // The counters an alarm is usually set on, per port (32-bit: an RMON
+  // alarm samples an INTEGER, so the 64-bit counters cannot be watched).
+  const ALARM_WATCH = [
+    ['ifInOctets', 'Bytes received'], ['ifOutOctets', 'Bytes sent'],
+    ['ifInErrors', 'Receive errors'], ['ifOutErrors', 'Send errors'],
+    ['ifInDiscards', 'Received packets dropped'], ['ifOutDiscards', 'Sent packets dropped'],
+    ['ifInUcastPkts', 'Unicast packets received'], ['ifInNUcastPkts', 'Broadcast and multicast packets received']
+  ];
+  const ALARM_WORDS = Object.fromEntries(ALARM_WATCH);
+  const EVENT_ACTION = { log: 'Log it', trap: 'Send a trap', logAndTrap: 'Log it and send a trap', none: 'Nothing' };
+
+  // The reader's data for a card built on it, or null after showing why
+  // there is none yet (no SNMP, waiting, an error).
+  function monReady(s, body, p, what) {
+    if (!s.target) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Connect with SNMP to see ' + what + '.')); return null; }
+    s._mon = s._mon || {};
+    if (!s._ktReconcile) panelEnsure(s, 'monitor');
+    const d = s._mon.data;
+    const shape = !d ? 'wait' : (d.error ? 'error' : 'ready');
+    if (s._ktReconcile && p._monShape !== shape) { s._ktStructural = true; return null; }
+    p._monShape = shape;
+    if (shape === 'wait') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Waiting for data…')); return null; }
+    if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', 'Could not read ' + what + ': ' + d.error)); return null; }
+    return d;
+  }
+
+  // The front-panel ports, for a form's port picker.
+  function monPortOptions(s) {
+    const ports = ((s.health && s.health.interfaces) || []).map((x) => Number(x.index)).filter((i) => i > 0 && i < 1000).sort((x, y) => x - y);
+    return ports.map((i) => ({ label: portNameOf(s, i), value: String(i) }));
+  }
+
+  // What an alarm watches, in words: "Bytes received on gi1/0/4", or the
+  // MIB name and instance for anything else.
+  function alarmWatchWords(s, a) {
+    const ifx = /^\d+$/.test(a.variableInstance || '') ? Number(a.variableInstance) : null;
+    if (ALARM_WORDS[a.variableName] && ifx != null) return { what: ALARM_WORDS[a.variableName], port: portNameOf(s, ifx) };
+    return { what: a.variableName ? a.variableName + (a.variableInstance ? '.' + a.variableInstance : '') : (a.variable || ''), port: '' };
+  }
+
+  // A number with thousands separators.
+  const grouped = (n) => (n == null ? '' : Number(n).toLocaleString('en-US'));
+
+  // ---- RMON ----
+
+  function paintRmonPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = monReady(s, body, p, 'RMON');
+    if (!d) return;
+    const r = d.rmon || { events: [], alarms: [], history: [], log: [] };
+    const alarms = r.alarms.filter((a) => a.status === 'valid');
+    const history = r.history.filter((h) => h.status === 'valid');
+    const evBy = new Map(r.events.map((e) => [e.index, e]));
+    const shape = [alarms.length ? 'a' : '', history.length ? 'h' : '', r.log.length ? 'l' : ''].join('');
+    if (s._ktReconcile && p._rmShape !== shape) { s._ktStructural = true; return; }
+    p._rmShape = shape;
+    const sub = (title, note, acts) => { if (!s._ktReconcile) body.appendChild(subHead(title, note, acts).node); };
+
+    sub('Alarms', alarms.length ? nOf(alarms.length, 'alarm', 'alarms') : '',
+      headBtn('+ Add alarm', () => openTabbedPopout(s, 'Add an alarm', [{ label: 'Alarm', fill: (pane, close) => buildAlarmForm(s, pane, close) }], []),
+        'Watch a counter and log or send a trap when it crosses a threshold'));
+    if (alarms.length) {
+      mountInto(body, s, p, 'rmon:alarms', ['Watches', 'Port', 'Every', 'Raised above', 'Cleared below', 'Then', 'Last sample', ''], alarms.map((a) => {
+        const w = alarmWatchWords(s, a);
+        const ev = evBy.get(a.risingEvent) || evBy.get(a.fallingEvent);
+        return {
+          key: 'al:' + a.index,
+          cells: [{ v: w.what + (a.sampleType === 'delta' ? ', change' : '') }, { v: w.port || '—', mono: !!w.port },
+            { v: a.intervalSec == null ? '' : a.intervalSec + ' s' }, { v: grouped(a.rising), mono: true }, { v: grouped(a.falling), mono: true },
+            { v: ev ? (EVENT_ACTION[ev.type] || ev.type) : 'Nothing' }, { v: grouped(a.value), mono: true },
+            { cellNode: actGroup([actBtnConfirm('Remove', (e) => panelWrite('monitor', e.currentTarget, s, '/api/monitor/alarm/remove',
+              { index: a.index }, 'Remove alarm'), 'danger', 'Remove this alarm')]), sig: 'rm' }]
+        };
+      }));
+    } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No alarm is set. An alarm checks a counter every so often and logs it, or sends a trap, when the counter passes a threshold.'));
+
+    sub('Port history', history.length ? nOf(history.length, 'port', 'ports') : '',
+      headBtn('+ Keep history', () => openTabbedPopout(s, 'Keep a port’s history', [{ label: 'History', fill: (pane, close) => buildHistoryForm(s, pane, close) }], []),
+        'Have the switch keep a port’s traffic and errors for each interval'));
+    if (history.length) {
+      mountInto(body, s, p, 'rmon:history', ['Port', 'Every', 'Samples kept', ''], history.map((h) => ({
+        key: 'hc:' + h.index,
+        cells: [{ v: h.ifIndex != null ? portNameOf(s, h.ifIndex) : (h.source || ''), mono: true }, { v: h.intervalSec == null ? '' : h.intervalSec + ' s' },
+          { v: h.bucketsGranted == null ? '' : String(h.bucketsGranted) + (h.bucketsRequested != null && h.bucketsRequested !== h.bucketsGranted ? ' of ' + h.bucketsRequested + ' asked' : '') },
+          { cellNode: actGroup([actBtn('Show', () => openHistorySamples(s, h), '', 'Show the samples the switch has kept'),
+            actBtnConfirm('Remove', (e) => panelWrite('monitor', e.currentTarget, s, '/api/monitor/history/remove', { index: h.index }, 'Stop keeping history'), 'danger', 'Stop keeping this history')]), sig: 'rm' }]
+      })));
+    } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No port history is kept. The switch can keep a port’s traffic, errors and load for each interval, for looking back at.'));
+
+    if (r.log.length) {
+      sub('Log', 'What the alarms logged, newest first. Times are from when the switch last started.');
+      const up = uptimeTicks(s);
+      const rows = r.log.slice().sort((a, b) => (b.time || 0) - (a.time || 0)).slice(0, 25);
+      mountInto(body, s, p, 'rmon:log', ['When', 'What'], rows.map((x) => ({
+        key: 'log:' + x.event + '.' + x.index,
+        cells: [{ v: up != null && x.time != null && up >= x.time ? upWords(up - x.time) + ' ago' : (x.time != null ? upWords(x.time) + ' after start' : '') },
+          { v: x.description }]
+      })));
+    }
+  }
+
+  function buildAlarmForm(s, pane, close) {
+    const sec = formSection('Watch');
+    pane.appendChild(sec.sec);
+    const watch = selectInput(ALARM_WATCH.map(([v, label]) => ({ label, value: v })).concat([{ label: 'Another object (MIB name or OID)', value: '' }]), 'ifInErrors');
+    const port = selectInput(monPortOptions(s), (monPortOptions(s)[0] || {}).value);
+    const other = textInput('', 'e.g. rlCpuUtilDuringLastMinute.0'); other.size = 30;
+    const otherField = field('Object', other);
+    const sample = selectInput([{ label: 'How much it changed since the last check', value: 'delta' }, { label: 'Its value', value: 'absolute' }], 'delta');
+    const every = textInput('60', '60'); every.size = 6;
+    const rising = textInput('', 'e.g. 100'); rising.size = 12;
+    const falling = textInput('', 'e.g. 10'); falling.size = 12;
+    const action = selectInput(['log', 'trap', 'logAndTrap'].map((v) => ({ label: EVENT_ACTION[v], value: v })), 'log');
+    const desc = textInput('', 'what to say when it fires'); desc.size = 30;
+    const portField = field('Port', port);
+    const sync = () => { const custom = !watch.value; otherField.hidden = !custom; portField.hidden = custom; };
+    watch.addEventListener('change', sync);
+    sec.body.appendChild(field('Counter', watch));
+    sec.body.appendChild(portField);
+    sec.body.appendChild(otherField);
+    sec.body.appendChild(field('Compare', sample));
+    sec.body.appendChild(field('Check every (seconds)', every));
+    const th = formSection('When');
+    pane.appendChild(th.sec);
+    th.body.appendChild(field('Raise when above', rising));
+    th.body.appendChild(field('Clear when below', falling));
+    th.body.appendChild(field('Then', action));
+    th.body.appendChild(field('Message', desc));
+    th.body.appendChild(el('div', 'card-sub', 'A trap goes to the notification recipients set under SNMP. The alarm raises once when the counter goes above the first number, and again only after it has dropped below the second.'));
+    sync();
+    const { actions, apply, msg } = applyActions('Add alarm');
+    apply.addEventListener('click', (e) => {
+      const n = (x) => Number(String(x.value).trim());
+      if (!Number.isInteger(n(every)) || n(every) < 1) { toast('Check every is a whole number of seconds.', 'error'); return; }
+      if (!Number.isInteger(n(rising)) || !Number.isInteger(n(falling)) || String(rising.value).trim() === '' || String(falling.value).trim() === '') { toast('Enter both thresholds as whole numbers.', 'error'); return; }
+      if (n(falling) >= n(rising)) { toast('The clear number must be below the raise number.', 'error'); return; }
+      const variable = watch.value ? watch.value + '.' + port.value : other.value.trim();
+      if (!variable) { toast('Enter the object to watch.', 'error'); return; }
+      const what = watch.value ? ALARM_WORDS[watch.value] + ' on ' + portNameOf(s, Number(port.value)) : variable;
+      panelWrite('monitor', e.currentTarget, s, '/api/monitor/alarm/add', {
+        variable, intervalSec: n(every), sampleType: sample.value, rising: n(rising), falling: n(falling), action: action.value,
+        description: desc.value.trim() || what
+      }, 'Add alarm', () => { if (close) close(); });
+    });
+    pane.appendChild(actions);
+    pane.appendChild(msg);
+  }
+
+  function buildHistoryForm(s, pane, close) {
+    const sec = formSection('Keep history');
+    pane.appendChild(sec.sec);
+    const port = selectInput(monPortOptions(s), (monPortOptions(s)[0] || {}).value);
+    const every = selectInput([['30', '30 seconds'], ['300', '5 minutes'], ['900', '15 minutes'], ['1800', '30 minutes'], ['3600', '1 hour']].map(([v, l]) => ({ label: l, value: v })), '1800');
+    const buckets = textInput('50', '50'); buckets.size = 5;
+    sec.body.appendChild(field('Port', port));
+    sec.body.appendChild(field('One sample every', every));
+    sec.body.appendChild(field('Samples to keep', buckets));
+    sec.body.appendChild(el('div', 'card-sub', 'The switch keeps the newest samples and drops the oldest. It may keep fewer than asked when its memory for history is full.'));
+    const { actions, apply, msg } = applyActions('Keep history');
+    apply.addEventListener('click', (e) => {
+      const b = Number(buckets.value);
+      if (!Number.isInteger(b) || b < 1 || b > 65535) { toast('Samples to keep is a whole number from 1.', 'error'); return; }
+      panelWrite('monitor', e.currentTarget, s, '/api/monitor/history/add', { ifIndex: Number(port.value), intervalSec: Number(every.value), buckets: b },
+        'Keep history', () => { if (close) close(); });
+    });
+    pane.appendChild(actions);
+    pane.appendChild(msg);
+  }
+
+  // A history row's samples, read when asked (one walk of that row's samples).
+  function openHistorySamples(s, h) {
+    const title = 'History of ' + (h.ifIndex != null ? portNameOf(s, h.ifIndex) : 'index ' + h.index);
+    openTabbedPopout(s, title, [{ label: 'Samples', fill: (pane) => {
+      pane.appendChild(el('div', 'card-sub', 'Reading the samples…'));
+      sidePost('/api/monitor/history/samples', { target: s.target, index: h.index }).then((b) => {
+        clear(pane);
+        if (!b || b.error) { pane.appendChild(el('div', 'sw-err', 'Could not read the samples: ' + ((b && b.error) || 'no answer'))); return; }
+        if (!b.samples.length) { pane.appendChild(el('div', 'card-sub', 'No sample yet. The first one comes after one interval.')); return; }
+        const up = uptimeTicks(s);
+        pane.appendChild(plainTable(s, ['Ended', 'Packets', 'Bytes', 'Load', 'Errors', 'Dropped'], b.samples.slice(0, 100).map((x) => [
+          up != null && x.start != null && up >= x.start ? upWords(up - x.start) + ' ago' : '',
+          grouped(x.packets), grouped(x.octets), x.utilization == null ? '' : (x.utilization / 100).toFixed(2) + ' %',
+          grouped((x.crc || 0) + (x.undersize || 0) + (x.oversize || 0) + (x.fragments || 0) + (x.jabbers || 0)), grouped(x.drops)
+        ])));
+        pane.appendChild(el('div', 'card-sub', 'Each row is one interval of ' + h.intervalSec + ' s, newest first. Load is how full the link was.'));
+      });
+    } }], [], { sub: 'Every ' + h.intervalSec + ' s, ' + nOf(h.bucketsGranted || 0, 'sample', 'samples') + ' kept' });
+  }
+
+  // ---- sFlow ----
+
+  function paintSflowPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = monReady(s, body, p, 'sFlow');
+    if (!d) return;
+    const f = d.sflow || { receivers: [], samplers: [], pollers: [], stats: [] };
+    // A receiver row is in use while it has an owner; a free row reads an
+    // empty owner and the address 0.0.0.0.
+    const used = f.receivers.filter((r) => r.owner);
+    const free = f.receivers.filter((r) => !r.owner);
+    // A port samples when its packet or counter sampler names a receiver.
+    const ports = new Map();
+    for (const x of f.samplers) if (x.ifIndex != null && x.receiver && x.rate) ports.set(x.ifIndex, Object.assign(ports.get(x.ifIndex) || { ifIndex: x.ifIndex }, { fs: x }));
+    for (const x of f.pollers) if (x.ifIndex != null && x.receiver && x.intervalSec) ports.set(x.ifIndex, Object.assign(ports.get(x.ifIndex) || { ifIndex: x.ifIndex }, { cp: x }));
+    const sampling = Array.from(ports.values()).sort((a, b) => a.ifIndex - b.ifIndex);
+    const shape = [used.length ? 'r' : '', sampling.length ? 's' : '', f.receivers.length ? 'x' : ''].join('');
+    if (s._ktReconcile && p._sfShape !== shape) { s._ktStructural = true; return; }
+    p._sfShape = shape;
+    const sub = (title, note, acts) => { if (!s._ktReconcile) body.appendChild(subHead(title, note, acts).node); };
+    if (!f.receivers.length) {
+      if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'This switch reports no sFlow receivers, so it cannot send sFlow.'));
+      return;
+    }
+
+    sub('Collectors', used.length ? nOf(used.length, 'collector', 'collectors') : '',
+      free.length ? headBtn('+ Add collector', () => openTabbedPopout(s, 'Add an sFlow collector', [{ label: 'Collector', fill: (pane, close) => buildSflowReceiverForm(s, free, pane, close) }], []),
+        'Send sFlow to a collector') : null);
+    if (used.length) {
+      mountInto(body, s, p, 'sflow:rcvr', ['Number', 'Sends to', 'Largest datagram', ''], used.map((r) => ({
+        key: 'rc:' + r.index,
+        cells: [{ v: String(r.index), mono: true }, { v: r.address + (r.port ? ' port ' + r.port : ''), mono: true },
+          { v: r.maxDatagram == null ? '' : r.maxDatagram + ' bytes' },
+          { cellNode: actGroup([actBtnConfirm('Remove', (e) => panelWrite('monitor', e.currentTarget, s, '/api/monitor/sflow/receiver/remove',
+            { index: r.index }, 'Remove collector'), 'danger', 'Stop sending to this collector; its ports stop sampling')]), sig: 'rm' }]
+      })));
+    } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No collector is set. sFlow sends samples of each port’s traffic and its counters to a collector program, which shows who talks to whom.'));
+
+    sub('Ports that sample', sampling.length ? nOf(sampling.length, 'port', 'ports') : '',
+      used.length ? headBtn('+ Sample ports', () => openTabbedPopout(s, 'Sample ports', [{ label: 'Sampling', fill: (pane, close) => buildSflowPortForm(s, used, pane, close) }], []),
+        'Choose ports to sample and the collector to send to') : null);
+    if (sampling.length) {
+      const st = new Map((f.stats || []).map((x) => [x.ifIndex, x]));
+      mountInto(body, s, p, 'sflow:ports', ['Port', 'Packets', 'Counters', 'Collector', 'Sampled so far', ''], sampling.map((x) => {
+        const rc = (x.fs && x.fs.receiver) || (x.cp && x.cp.receiver);
+        const n = st.get(x.ifIndex);
+        return {
+          key: 'sp:' + x.ifIndex,
+          cells: [{ v: portNameOf(s, x.ifIndex), mono: true }, { v: x.fs ? '1 in ' + grouped(x.fs.rate) : 'Off' },
+            { v: x.cp ? 'Every ' + x.cp.intervalSec + ' s' : 'Off' }, { v: String(rc || ''), mono: true },
+            { v: n && n.samples != null ? grouped(n.samples) + ' packets' : '' },
+            { cellNode: actGroup([actBtnConfirm('Stop', (e) => panelWrite('monitor', e.currentTarget, s, '/api/monitor/sflow/port/stop',
+              { ifIndex: x.ifIndex }, 'Stop sampling'), 'danger', 'Stop sampling this port')]), sig: 'rm' }]
+        };
+      }));
+    } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', used.length ? 'No port is sampled yet.' : 'Add a collector first, then choose the ports to sample.'));
+    if (!s._ktReconcile && f.agent) body.appendChild(el('div', 'card-sub set-foot', 'The samples come from ' + f.agent + '.'));
+  }
+
+  function buildSflowReceiverForm(s, free, pane, close) {
+    const sec = formSection('Collector');
+    pane.appendChild(sec.sec);
+    const addr = textInput('', '192.0.2.10'); addr.size = 22; addr.autocomplete = 'off';
+    const port = textInput('6343', '6343'); port.size = 6;
+    const max = textInput('1400', '1400'); max.size = 6;
+    sec.body.appendChild(field('Address', addr));
+    sec.body.appendChild(field('UDP port', port));
+    sec.body.appendChild(field('Largest datagram (bytes)', max));
+    sec.body.appendChild(el('div', 'card-sub', 'The collector is a program such as sFlowTrend, ntopng or Elastic that listens for sFlow, usually on UDP port 6343.'));
+    const { actions, apply, msg } = applyActions('Add collector');
+    apply.addEventListener('click', (e) => {
+      if (!addr.value.trim()) { toast('Enter the collector’s address.', 'error'); return; }
+      panelWrite('monitor', e.currentTarget, s, '/api/monitor/sflow/receiver', { index: free[0].index, address: addr.value.trim(),
+        port: Number(port.value), maxDatagram: Number(max.value) }, 'Add collector', () => { if (close) close(); });
+    });
+    pane.appendChild(actions);
+    pane.appendChild(msg);
+  }
+
+  function buildSflowPortForm(s, receivers, pane, close) {
+    const sec = formSection('Sampling');
+    pane.appendChild(sec.sec);
+    const pick = el('select'); pick.multiple = true; pick.size = 8;
+    for (const o of monPortOptions(s)) { const a = el('option', '', o.label); a.value = o.value; pick.appendChild(a); }
+    const rc = selectInput(receivers.map((r) => ({ label: r.index + '  ' + r.address, value: String(r.index) })), String(receivers[0].index));
+    const rate = textInput('4096', '4096'); rate.size = 8;
+    const every = textInput('30', '30'); every.size = 6;
+    sec.body.appendChild(field('Ports', pick));
+    sec.body.appendChild(field('Collector', rc));
+    sec.body.appendChild(field('Sample 1 packet in', rate));
+    sec.body.appendChild(field('Send counters every (seconds, 0 = never)', every));
+    sec.body.appendChild(el('div', 'card-sub', 'One in a few thousand suits a busy port; a quiet port can sample more often. Sampling costs the switch little.'));
+    const { actions, apply, msg } = applyActions('Sample ports');
+    apply.addEventListener('click', (e) => {
+      const list = Array.from(pick.selectedOptions).map((o) => Number(o.value));
+      if (!list.length) { toast('Choose at least one port.', 'error'); return; }
+      panelWrite('monitor', e.currentTarget, s, '/api/monitor/sflow/port', { ifIndexes: list, receiver: Number(rc.value),
+        rate: Number(rate.value), intervalSec: Number(every.value) }, 'Sample ports', () => { if (close) close(); });
+    });
+    pane.appendChild(actions);
+    pane.appendChild(msg);
+  }
 })();

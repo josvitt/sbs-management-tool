@@ -107,22 +107,30 @@
     const sec = formSection('Trusted port');
     const dhcp = selectInput([{ label: 'trusted', value: '1' }, { label: 'not trusted', value: '0' }], dhcpT ? '1' : '0');
     const arp = selectInput([{ label: 'trusted', value: '1' }, { label: 'not trusted', value: '0' }], arpT ? '1' : '0');
+    const ipsgOn = ((d.ipsg && d.ipsg.ports) || []).includes(ifx);
+    const ipsg = onOffSelect(ipsgOn);
+    // Locked on a port that faces another switch or router: its traffic is
+    // not from DHCP clients, and it likely carries this app's connection.
+    const uplink = s.health ? (() => { const u = derivePorts(s, s.health).uplinks; return u.get(portNameOf(s, ifx)) || u.get(String(ifx)) || null; })() : null;
+    if (uplink && !ipsgOn) ipsg.disabled = true;
     sec.body.appendChild(field('DHCP snooping', dhcp));
     sec.body.appendChild(field('ARP inspection', arp));
+    sec.body.appendChild(field('IP source guard', ipsg));
     sec.body.appendChild(el('div', 'card-sub', 'Trust the ports toward your DHCP server and your other switches. ' +
-      'On a port that is not trusted, the switch drops DHCP server replies and checks ARP packets.'));
+      'On a port that is not trusted, the switch drops DHCP server replies and checks ARP packets. ' +
+      'IP source guard drops traffic from an address that DHCP snooping did not hand to the device on this port.'));
+    if (uplink && !ipsgOn) sec.body.appendChild(el('div', 'card-sub', 'IP source guard is locked here: this port faces ' + uplink + ', so it likely carries this app’s connection to the switch.'));
     const { actions, apply } = applyActions('Apply');
-    apply.addEventListener('click', async (e) => {
-      const btn = e.currentTarget;
-      const wantD = dhcp.value === '1', wantA = arp.value === '1';
-      if (wantD === dhcpT && wantA === arpT) { toast('Nothing changed.', 'ok'); return; }
-      if (wantD !== dhcpT && wantA !== arpT) {
-        const r = await sidePost('/api/security/dhcp-trust', { target: s.target, ifIndex: ifx, on: wantD });
-        if (!r || !r.ok) { toast('DHCP snooping trust failed: ' + ((r && r.error) || 'unknown error'), 'error'); return; }
-      }
-      if (wantA !== arpT) panelWrite('security', btn, s, '/api/security/arp-trust', { ifIndex: ifx, on: wantA }, 'Apply', closePopoutOf(pane));
-      else panelWrite('security', btn, s, '/api/security/dhcp-trust', { ifIndex: ifx, on: wantD }, 'Apply', closePopoutOf(pane));
-    });
+    withConfirm(apply, (e) => {
+      const steps = [];
+      const wantD = dhcp.value === '1', wantA = arp.value === '1', wantI = ipsg.value === '1';
+      if (wantD !== dhcpT) steps.push(['/api/security/dhcp-trust', { ifIndex: ifx, on: wantD }]);
+      if (wantA !== arpT) steps.push(['/api/security/arp-trust', { ifIndex: ifx, on: wantA }]);
+      if (wantI !== ipsgOn) steps.push(['/api/security/ipsg-port', { ifIndex: ifx, on: wantI }]);
+      if (!steps.length) { toast('Nothing changed.', 'ok'); return; }
+      panelWriteAll('security', e.currentTarget, s, steps, 'Apply', closePopoutOf(pane));
+    }, { when: () => !ipsgOn && ipsg.value === '1', danger: true,
+      confirmText: 'Tap again: devices here with a fixed address lose their connection' });
     sec.body.appendChild(actions);
     pane.appendChild(sec.sec);
     if (d.dhcp && !d.dhcp.enabled && d.arp && !d.arp.enabled) {
@@ -166,7 +174,7 @@
   function paintSecurityPanel(s, body, p) {
     const d = secReady(s, body, p);
     if (!d) return;
-    const dhcp = d.dhcp || {}, arp = d.arp || {};
+    const dhcp = d.dhcp || {}, arp = d.arp || {}, ipsg = d.ipsg || {};
     const vlans = d.vlanIds || [];
     const trusted = Array.from(new Set((dhcp.trusted || []).concat(arp.trusted || []))).sort((x, y) => x - y);
 
@@ -188,7 +196,9 @@
       secSwitchRow(s, 'a:val', 'Check MAC and IP in each packet', 'Also drops ARP whose addresses don’t match the packet around it.',
         arp.validation, '/api/security/arp', 'validation', 'the packet check'),
       settingRow('a:log', 'Seconds between log messages', 'How often the switch logs the ARP packets it drops.',
-        { v: arp.logInterval == null ? 'Not reported' : String(arp.logInterval) })
+        { v: arp.logInterval == null ? 'Not reported' : String(arp.logInterval) }),
+      secSwitchRow(s, 'i:on', 'IP source guard', 'Drops traffic from an address DHCP snooping did not hand out, on the ports where it is on.',
+        ipsg.enabled, '/api/security/ipsg', 'enabled', 'IP source guard', true)
     ]);
 
     // ---- by VLAN ----
@@ -240,6 +250,21 @@
       row.appendChild(field('MAC address', mac));
       row.appendChild(add);
       body.appendChild(row);
+    }
+
+    // ---- IP source guard ----
+    const gPorts = ipsg.ports || [];
+    // The heading names the ports and is drawn on a full paint only.
+    if (s._ktReconcile && p._ipsgPorts !== gPorts.join()) s._ktStructural = true;
+    p._ipsgPorts = gPorts.join();
+    secSub(s, body, 'IP source guard ports', gPorts.length ? secPorts(s, gPorts)
+      : 'none: turn it on for a port on that port’s Security tab');
+    if ((ipsg.bindings || []).length) {
+      mountInto(body, s, p, 'sec:ipsg', ['Port', 'IP address', 'VLAN', 'MAC address', 'Kind', 'Passing'], ipsg.bindings.map((b) => ({
+        key: 'i:' + b.ifIndex + ':' + b.ip + ':' + b.vlan,
+        cells: [{ v: portNameOf(s, b.ifIndex) }, { v: b.ip, mono: true }, { v: vlanLabel(s, b.vlan) }, { v: b.mac || '' }, { v: b.type },
+          b.active ? { pill: 'good', v: 'Yes' } : { pill: true, v: b.reason ? 'No: ' + b.reason : 'No' }]
+      })));
     }
 
     // ---- what the switch has seen ----

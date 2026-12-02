@@ -56,7 +56,7 @@ Object.assign(process.env, {
 
 const req = (m) => require(path.join(dir, m));
 const { setSessionFactory } = req('snmp-core');
-const { recordedAgent } = req('scripts/lib/snmp-recording');
+const { recordedAgent, dec } = req('scripts/lib/snmp-recording');
 
 // The switch's own answer to a save of running to startup: a copy row of
 // running (2) to startup (3) set going marks the configuration saved, and
@@ -70,8 +70,60 @@ function refuse(vbs) {
   const tftp = vbs.some((vb) => /^1\.3\.6\.1\.4\.1\.9\.6\.1\.101\.87\.2\.1\.(3|8)\.\d+$/.test(vb.oid) && vb.value === 3);
   return tftp ? 'InconsistentValue: the recorded switch sends no files over TFTP' : null;
 }
+// DHCP relay on a VLAN, as .253 did it: setting a VLAN's bit in the relay
+// list makes the VLAN interface's relay row (ifIndex 100000 + VLAN - 1), and
+// destroying that row clears the bit (switch-dhcp.js).
+const RELAY_IF = '1.3.6.1.4.1.9.6.1.101.38.28.1';
+const RELAY_LIST = '1.3.6.1.4.1.9.6.1.101.38.29.1';
+function relayAfterSet(vb, agent) {
+  const list = vb.oid.match(/^1\.3\.6\.1\.4\.1\.9\.6\.1\.101\.38\.29\.1\.([3-6])\.1$/);
+  if (list && Buffer.isBuffer(vb.value)) {
+    const part = Number(list[1]) - 3;
+    for (let i = 0; i < vb.value.length; i++) for (let b = 0; b < 8; b++) {
+      if (vb.value[i] & (0x80 >> b)) agent.put(RELAY_IF + '.3.' + (100000 + part * 1024 + i * 8 + b), 2, 1);
+    }
+  }
+  const row = vb.oid.match(/^1\.3\.6\.1\.4\.1\.9\.6\.1\.101\.38\.28\.1\.3\.(\d+)$/);
+  if (row && vb.value === 6) {
+    const off = Number(row[1]) - 100000;
+    const oid = RELAY_LIST + '.' + (3 + Math.floor(off / 1024)) + '.1';
+    const cur = agent.get(oid);
+    if (cur && Buffer.isBuffer(cur.value)) {
+      const buf = Buffer.from(cur.value);
+      buf[Math.floor((off % 1024) / 8)] &= ~(0x80 >> (off % 8));
+      agent.put(oid, 4, buf);
+    }
+  }
+}
+// A ping from the switch (switch-diag.js): .253 filled the rsPingInetTable
+// row as it went and ended with completion ok (1). The recording finishes it
+// at once, every echo answered in 1 to 3 ms.
+const PING = '1.3.6.1.4.1.9.6.1.101.35.4.2.1';
 function afterSet(vbs, agent) {
   for (const vb of vbs) {
+    relayAfterSet(vb, agent);
+    const p = vb.oid.match(/^1\.3\.6\.1\.4\.1\.9\.6\.1\.101\.35\.4\.2\.1\.15\.(.+)$/);
+    // A traceroute (switch-diag.js): finished at once, as .253 reported one
+    // to its gateway: one hop, three probes answered.
+    const t = vb.oid.match(/^1\.3\.6\.1\.2\.1\.81\.1\.2\.1\.27\.(.+)$/);
+    if (t && vb.value === 4) {
+      const TR = '1.3.6.1.2.1.81.1';
+      const target = agent.get(TR + '.2.1.4.' + t[1]);
+      agent.put(TR + '.3.1.1.' + t[1], 2, 2);
+      agent.put(TR + '.3.1.2.' + t[1], 66, 1);
+      agent.put(TR + '.3.1.7.' + t[1], 66, 3);
+      [10, 90, 30].forEach((ms, i) => {
+        const k = '.' + t[1] + '.' + (i + 1) + '.1.' + (i + 1);
+        agent.put(TR + '.4.1.4' + k, 2, 1);
+        agent.put(TR + '.4.1.5' + k, 4, target ? target.value : Buffer.from([192, 0, 2, 254]));
+        agent.put(TR + '.4.1.6' + k, 66, ms);
+        agent.put(TR + '.4.1.7' + k, 2, 1);
+      });
+    }
+    if (p && vb.value === 4) {
+      const n = Number((agent.get(PING + '.3.' + p[1]) || {}).value) || 1;
+      for (const [c, t, v] of [[8, 65, n], [9, 65, n], [10, 2, 1], [11, 2, 2], [12, 2, 3], [13, 2, 1]]) agent.put(PING + '.' + c + '.' + p[1], t, v);
+    }
     const m = vb.oid.match(/^1\.3\.6\.1\.4\.1\.9\.6\.1\.101\.87\.2\.1\.17\.(\d+)$/);
     if (!m || !(vb.value === 4 || vb.value === 1)) continue;
     const col = (c) => { const v = agent.get(COPY + '.' + c + '.' + m[1]); return v ? Number(v.value) : null; };
@@ -97,7 +149,8 @@ const api = (method, p, body) => fetch('http://127.0.0.1:' + PORT + p, {
 const target = { host: HOST, port: 161, version: '2c', community: COMMUNITY };
 async function reset(varbinds) {
   agent.reset();
-  for (const [oid, type, value] of varbinds || []) agent.put(oid, type, value);
+  // A value may carry bytes as { $buf: hex }, as the recordings do.
+  for (const [oid, type, value] of varbinds || []) agent.put(oid, type, dec(value));
   checks.update({}, true);
   await api('PUT', '/api/state', { switches: [{ host: HOST, target, interval: 300 }], activeId: null });
   collector.flagSettingsChange(HOST);
