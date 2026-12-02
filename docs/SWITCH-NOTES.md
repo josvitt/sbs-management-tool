@@ -684,6 +684,8 @@ rsDHCP is V.38 (V = 1.3.6.1.4.1.9.6.1.101).
   row all answer GeneralError (probe run 2 and the write test, 2 Dec 2026);
   removing a martian row is taken. With it on they are taken. The app says
   so before trying, and the page locks those controls while it is off.
+- **Write test** (`scripts/switch-test-dhcp-security.js`, 2 Dec 2026): all 34
+  checks passed on .253 and it ended as it started; nothing saved to startup.
 - **"no security-suite deny syn-fin" in a merged file turns the check off**
   rather than putting it back to the default (run 1 left it at 2; run 2 set it
   back to 1 over SNMP). Undo switch-wide DoS values over SNMP, not with CLI
