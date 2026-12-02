@@ -267,6 +267,13 @@ the server holds its own collection too:
   after the latest write, and waits (at most `WRITE_WAIT_MAX_MS`, 30 s) for a
   poll of that switch that is already running. The cheap 30 s probe still runs,
   so reachability and the metric graph keep going.
+- The hold stands for as long as the route is still working
+  (`collector.writeStarted`, ended when the response finishes or the
+  connection closes, capped at `WRITE_ACTIVE_MAX_MS`, 30 min), and
+  `WRITE_QUIET_MS` after it. A firmware push, a config restore or a capture
+  export takes minutes; a hold timed only from the start ran out 15 s in.
+- A route that has the switch copy a file (config fetch, pcap fetch) is a
+  write too: the copy is a SET on rlCopyTable.
 - A manual Refresh (`nudge`) during a hold waits for the hold to end, then reads.
 - A new write route takes `writeHold()` too. `test/write-hold.test.js` covers it.
 
@@ -674,7 +681,8 @@ back, not just return.
 ## 12. Self-update from GitHub releases
 
 The app updates itself from the repository's releases (every merge to main
-publishes one, `.github/workflows/release.yml`). It is split in two because
+publishes one, `.github/workflows/release.yml`, once CI has passed on that
+commit, so a merge that fails its tests is never offered to an install). It is split in two because
 of one fact: while the app runs, the native add-ons under `node_modules` are
 loaded, and Windows will not rename a folder holding a loaded file.
 

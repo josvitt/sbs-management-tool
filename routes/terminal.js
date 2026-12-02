@@ -391,8 +391,10 @@ module.exports = function register(app, wss) {
             break;
           }
 
-          const idleMs = Math.max(1000, Number(msg.idleMs) || 4000);
-          const maxMs = Math.max(10000, Number(msg.maxMs) || 600000);
+          // From the browser, so bounded both ways: show tech-support takes
+          // minutes, never an hour.
+          const idleMs = Math.min(60000, Math.max(1000, Number(msg.idleMs) || 4000));
+          const maxMs = Math.min(30 * 60000, Math.max(10000, Number(msg.maxMs) || 600000));
 
           log.info('exec', `Starting capture [#${connId}]`, { host: targetHost, command, idleMs, maxMs });
           if (liveSessions.has(connId)) liveSessions.get(connId).capturing = true;

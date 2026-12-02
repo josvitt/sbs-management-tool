@@ -7,8 +7,9 @@
  * config-touching SET. The browser used to guard against that by pausing its
  * own polling, but collection now runs on the server, so the guard lives
  * here: before the route sends anything, the collector holds that switch's
- * full collection (collector.holdForWrite) and waits for a poll already in
- * progress to finish. See SERVER-STANDARD.md §3d.
+ * full collection (collector.holdForWrite), waits for a poll already in
+ * progress to finish, and keeps holding it until the route has answered
+ * (collector.writeStarted), however long that takes. See SERVER-STANDARD.md §3d.
  *
  * `when` (optional) decides per request whether it writes, for a route that
  * serves reads and writes alike (snmp-config's `*-apply` actions).
@@ -23,6 +24,11 @@ function writeHold(when) {
     if (!target || !target.host || (when && !when(req))) return next();
     try { await collector.holdForWrite(target.host); }
     catch (e) { log.warn('collector', 'Write hold failed; writing anyway', { host: target.host, message: e.message }); }
+    // The hold stands until the route has answered, however long it works
+    // (a firmware push takes minutes), then for the quiet period after.
+    const end = collector.writeStarted(target.host);
+    res.once('finish', end);
+    res.once('close', end);
     next();
   };
 }

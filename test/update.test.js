@@ -407,3 +407,11 @@ test('the update routes are behind the request guard, and there is no token rout
     await new Promise((r) => server.close(r));
   }
 });
+
+test('a release download is abandoned once it passes the size limit, length given or not', async () => {
+  const { readLimited } = require('../updater');
+  const stream = (sizes) => ({ body: new ReadableStream({ start(c) { for (const n of sizes) c.enqueue(new Uint8Array(n)); c.close(); } }) });
+  assert.equal((await readLimited(stream([10, 20]), 100)).length, 30);
+  await assert.rejects(readLimited(stream([60, 60]), 100), /larger than expected/);
+  await assert.rejects(readLimited({ arrayBuffer: async () => new ArrayBuffer(200) }, 100), /larger than expected/);
+});

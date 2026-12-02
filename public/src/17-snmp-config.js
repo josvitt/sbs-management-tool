@@ -347,6 +347,9 @@
       const views = snmpView(s);
       const sec = formSection('Community');
       const name = textInput(c ? c.community : '', 'community string');
+      // A new community string is a secret sent to the switch.
+      const warn = c ? null : cleartextWarning(s, 'the community string');
+      if (warn) sec.body.appendChild(warn);
       sec.body.appendChild(field('Community string', name));
       if (c) {
         name.disabled = true;

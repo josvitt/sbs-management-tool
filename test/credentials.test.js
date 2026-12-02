@@ -75,3 +75,28 @@ test('resolveSsh fills the password only for a matching host, port and username'
   assert.equal(c.resolveSsh({ type: 'connect', host: '10.0.0.1', port: 2222, username: 'admin' }, stored).password, undefined);
   assert.equal(c.resolveSsh({ type: 'connect', host: '10.0.0.1', username: 'admin', password: 'typed' }, stored).password, 'typed');
 });
+
+test('a saved secret is never filled in for another address', () => {
+  // The switch named by ref, but a different host: refused, not redirected.
+  assert.throws(() => c.resolveTarget({ ref: 'aa11', host: '203.0.113.9', version: '2c' }, stored),
+    (e) => e.userFacing && /belong to 10\.0\.0\.1/.test(e.message));
+  assert.throws(() => c.resolveTarget({ ref: 'bb22', host: '203.0.113.9', version: '3', v3: { username: 'u' } }, stored));
+  // Another port on the same host is another address too.
+  assert.throws(() => c.resolveTarget({ ref: 'aa11', host: '10.0.0.1', port: 1161, version: '2c' }, stored));
+  // A secret typed for the new address goes through as typed.
+  assert.equal(c.resolveTarget({ ref: 'aa11', host: '203.0.113.9', version: '2c', community: 'typed' }, stored).community, 'typed');
+  // An address no saved switch has gets nothing filled in.
+  assert.equal(c.resolveTarget({ host: '203.0.113.9', version: '2c' }, stored).community, undefined);
+});
+
+test('saving a switch under a new address does not carry its secrets there', () => {
+  const merged = c.mergeForSave([{ id: 'aa11', target: { host: '203.0.113.9', version: '2c' },
+    ssh: { host: '203.0.113.9', port: 22, username: 'admin' } }], stored);
+  assert.equal(merged[0].target.community, undefined);
+  assert.equal(merged[0].ssh.password, undefined);
+  // The same address keeps them (the usual save).
+  const same = c.mergeForSave([{ id: 'aa11', target: { host: '10.0.0.1', port: 161, version: '2c' },
+    ssh: { host: '10.0.0.1', port: 22, username: 'admin' } }], stored);
+  assert.equal(same[0].target.community, 'c-one');
+  assert.equal(same[0].ssh.password, 'pw-one');
+});

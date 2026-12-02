@@ -34,8 +34,10 @@ function keep() {
 }
 
 // Same rule as events.js: the host as the operator knows it, made file-safe.
+// A name of only dots ("." or "..") would be this folder or its parent.
 function dirFor(host) {
-  return path.join(DIR, String(host || 'unknown').replace(/[^A-Za-z0-9._-]/g, '_'));
+  const safe = String(host || 'unknown').replace(/[^A-Za-z0-9._-]/g, '_');
+  return path.join(DIR, /^\.+$/.test(safe) ? safe.replace(/\./g, '_') : safe);
 }
 
 function stamp(d) {

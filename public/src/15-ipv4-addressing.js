@@ -230,6 +230,21 @@
   }
   // True if the given SVI ifIndex is the management interface.
   function isManagementIf(s, ifIndex) { const m = managementIfIndex(s); return m != null && ifIndex != null && parseInt(ifIndex, 10) === m; }
+  // The VLAN whose interface holds the management address, or null.
+  function managementVlan(s) {
+    const m = managementIfIndex(s);
+    if (m == null || !s.health) return null;
+    for (const [vlan, r] of derivePorts(s, s.health).sviByVlan) if (parseInt(r.index, 10) === m) return Number(vlan);
+    return null;
+  }
+  // What a port faces when it looks like an uplink (derivePorts), or null.
+  // The app's own connection most likely runs through such a port, so a
+  // write that could stop it passing that traffic is locked there (§B6).
+  function uplinkOf(s, ifIndex) {
+    if (!s.health) return null;
+    const u = derivePorts(s, s.health).uplinks;
+    return u.get(portNameOf(s, ifIndex)) || u.get(String(ifIndex)) || null;
+  }
 
   // After an SVI/IPv4 change the switch needs a moment to create the L3
   // interface row (and, for DHCP, to obtain a lease). Refresh the VLAN + SVI

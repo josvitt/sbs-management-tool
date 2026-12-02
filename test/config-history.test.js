@@ -103,3 +103,14 @@ test('history routes list versions and return one; unknown ids are 404', async (
   })();
   assert.deepEqual(result, { n: 1, text: 'hostname r\n', miss: 404, noHost: 400 });
 });
+
+test('a host of only dots stays inside the config history folder', () => {
+  const { dir, result } = run(`
+    const h = require('./config-history.js');
+    const a = h.record('..', 'hostname dots\\n');
+    console.log(JSON.stringify({ id: a && a.id }));
+  `);
+  assert.ok(result.id);
+  assert.deepEqual(fs.readdirSync(dir).filter((f) => f.endsWith('.enc')), [], 'nothing written beside the app');
+  assert.ok(fs.readdirSync(path.join(dir, 'config-history')).includes('__'));
+});

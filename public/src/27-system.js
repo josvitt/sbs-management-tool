@@ -79,14 +79,6 @@
     return { row, input };
   }
 
-  // Over SNMPv1/v2c, and v3 without privacy, the password crosses the
-  // network as plain text (as the AAA shared key does, 09-aaa.js).
-  function cleartextWarning(s) {
-    const t = s.target || {};
-    const priv = String(t.version) === '3' && !!t.v3 && String(t.v3.level) === 'authPriv';
-    return priv ? null : el('div', 'sw-warn', 'This connection is not SNMPv3 with privacy, so the password crosses the network as plain text.');
-  }
-
   // Both boxes filled and the same, else a toast saying which.
   function passwordsMatch(a, b) {
     if (!a.value) { toast('Enter a password.', 'error'); return false; }

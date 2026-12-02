@@ -195,7 +195,8 @@ All of these are in the app folder. None of them are replaced by an update.
   lines, the app's routes on 127.0.0.1, raw reads and exact put-backs, the
   results file); a new one starts from it, and
   `test/switch-test-kit.test.js` stops copies of it.
-- **Releases:** every merge to `main` is published as a GitHub release. In
+- **Releases:** every merge to `main` is published as a GitHub release once
+  CI has passed on it (a merge that fails its tests is not released). In
   the pull request, bump `version` in `package.json` and add
   `release-notes/v<version>.md` in plain language. If you merge without them,
   the release gets the next patch number and notes generated from the pull

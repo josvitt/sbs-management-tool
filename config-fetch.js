@@ -254,6 +254,15 @@ async function fetchConfig(buildSession, opts) {
         await setVarbinds(session, [rowStatus(ROW.active)]);
       } }
     ];
+    // Wait on the file rather than only on the state column: some firmware
+    // clears the row as soon as it finishes, and polling a destroyed row
+    // would look like a failure even though the transfer worked. Registered
+    // before the copy starts: the receiver refuses a name nobody is waiting
+    // for (tftp.js).
+    const timeoutMs = opts.timeoutMs || 90000;
+    const filePromise = tftp.expect(fileName, timeoutMs).then(
+      (buf) => ({ buf }), (err) => ({ err }));
+
     let created = false, lastErr = null;
     for (const attempt of attempts) {
       try {
@@ -267,21 +276,15 @@ async function fetchConfig(buildSession, opts) {
       }
     }
     if (!created) {
+      tftp.forget(fileName);
       // The last error may end in its own full stop; say it once.
       const why = String((lastErr && lastErr.message) || 'none').replace(/\.+$/, '');
       throw new Error('The switch refused to create a copy request (' + why +
         '). This usually means the SNMP credentials are read-only.');
     }
 
-    const timeoutMs = opts.timeoutMs || 90000;
     const deadline = Date.now() + timeoutMs;
     let lastState = null;
-
-    // Wait on the file rather than only on the state column: some firmware
-    // clears the row as soon as it finishes, and polling a destroyed row
-    // would look like a failure even though the transfer worked.
-    const filePromise = tftp.expect(fileName, timeoutMs).then(
-      (buf) => ({ buf }), (err) => ({ err }));
 
     while (Date.now() < deadline) {
       await sleep(1500);
@@ -492,11 +495,11 @@ async function fetchPcap(buildSession, opts) {
       (opts.tftpPort || 69) + ': ' + e.message);
   }
   const localIp = await localAddressFor(opts.host);
-  // Use the source file's own (bare) name as the TFTP transfer name, so the
-  // switch's "flash://x.pcap -> tftp://.../x.pcap" log reads naturally rather
-  // than showing a confusing generated name. The receiver keys transfers by
-  // sender address, so this does not need to be globally unique.
-  const destName = String(opts.flashFileName).replace(/^flash:\/\//i, '').replace(/^flash:/i, '') || ('capture-' + Date.now().toString(36) + '.pcap');
+  // The flash file's own name, made unguessable: the receiver takes a file
+  // only under a name it is waiting for, and a predictable one could be
+  // raced by another device on the network (tftp.js).
+  const bare = String(opts.flashFileName).replace(/^flash:\/\//i, '').replace(/^flash:/i, '').replace(/[^A-Za-z0-9._-]/g, '_') || 'capture.pcap';
+  const destName = bare.replace(/(\.pcap)?$/i, '') + '-' + crypto.randomBytes(6).toString('hex') + '.pcap';
   const index = opts.index || (Math.floor(Math.random() * 900) + 100);
 
   log.info('opc', 'Requesting pcap over TFTP', {
@@ -561,17 +564,22 @@ async function fetchPcap(buildSession, opts) {
         await setVarbinds(session, [rowStatus(ROW.active)]);
       } }
     ];
+    // Wait for the file before the copy starts: the receiver refuses a
+    // name nobody is waiting for (tftp.js).
+    const timeoutMs = opts.timeoutMs || 120000;
+    const filePromise = tftp.expect(destName, timeoutMs).then((buf) => ({ buf }), (err) => ({ err }));
     let created = false, lastErr = null;
     for (const attempt of attempts) {
       try { await attempt.run(); created = true; break; }
       catch (e) { lastErr = e; }
     }
-    if (!created) throw new Error('The switch refused to create the pcap copy request. Last error: ' + (lastErr && lastErr.message));
+    if (!created) {
+      tftp.forget(destName);
+      throw new Error('The switch refused to create the pcap copy request. Last error: ' + (lastErr && lastErr.message));
+    }
 
-    const timeoutMs = opts.timeoutMs || 120000;
     const deadline = Date.now() + timeoutMs;
     let lastState = null;
-    const filePromise = tftp.expect(destName, timeoutMs).then((buf) => ({ buf }), (err) => ({ err }));
 
     while (Date.now() < deadline) {
       await sleep(1500);

@@ -98,6 +98,25 @@
     return { label: 'Multicast', fill: (pane) => panelLoaded(s, 'security', pane, () => buildSnoopVlan(s, vlan, pane)) };
   }
 
+  // ---- lock-out guards (MODULE-STANDARD §B6) ----
+
+  // Does ARP inspection (on, or about to be) check the management VLAN?
+  function arpInspectsManagement(s, d, opts) {
+    const arp = (d && d.arp) || {};
+    const mv = managementVlan(s);
+    if (mv == null) return false;
+    const enabled = opts && opts.enabled != null ? opts.enabled : !!arp.enabled;
+    const inVlan = opts && opts.vlanOn != null ? opts.vlanOn : (arp.vlans || []).some((x) => x.vlan === mv);
+    return enabled && inVlan;
+  }
+  // Is some uplink port trusted for ARP inspection?
+  const arpTrustsAnUplink = (s, d) => ((d && d.arp && d.arp.trusted) || []).some((ifx) => !!uplinkOf(s, ifx));
+  // Why turning ARP inspection on (globally, or on `vlan`) is locked, or null.
+  function arpLockReason(s, d, change) {
+    if (!arpInspectsManagement(s, d, change) || arpTrustsAnUplink(s, d)) return null;
+    return 'ARP inspection would check the management VLAN with no uplink port trusted, which could cut this app off from the switch. Trust the uplink port for ARP inspection first.';
+  }
+
   // ---- the port popout's Security tab: trusted for DHCP snooping and ARP inspection ----
 
   function buildSecPort(s, ifx, pane) {
@@ -111,8 +130,12 @@
     const ipsg = onOffSelect(ipsgOn);
     // Locked on a port that faces another switch or router: its traffic is
     // not from DHCP clients, and it likely carries this app's connection.
-    const uplink = s.health ? (() => { const u = derivePorts(s, s.health).uplinks; return u.get(portNameOf(s, ifx)) || u.get(String(ifx)) || null; })() : null;
+    const uplink = uplinkOf(s, ifx);
     if (uplink && !ipsgOn) ipsg.disabled = true;
+    // Untrusting an uplink for ARP while ARP inspection checks the
+    // management VLAN would drop the ARP this app's connection needs.
+    const arpLocked = uplink && arpT && arpInspectsManagement(s, d);
+    if (arpLocked) arp.disabled = true;
     sec.body.appendChild(field('DHCP snooping', dhcp));
     sec.body.appendChild(field('ARP inspection', arp));
     sec.body.appendChild(field('IP source guard', ipsg));
@@ -120,6 +143,7 @@
       'On a port that is not trusted, the switch drops DHCP server replies and checks ARP packets. ' +
       'IP source guard drops traffic from an address that DHCP snooping did not hand to the device on this port.'));
     if (uplink && !ipsgOn) sec.body.appendChild(el('div', 'card-sub', 'IP source guard is locked here: this port faces ' + uplink + ', so it likely carries this app’s connection to the switch.'));
+    if (arpLocked) sec.body.appendChild(el('div', 'sw-warn', 'ARP trust is locked here: this port faces ' + uplink + ' and ARP inspection checks the management VLAN, so untrusting it could cut this app off from the switch.'));
     const { actions, apply } = applyActions('Apply');
     withConfirm(apply, (e) => {
       const steps = [];
@@ -191,8 +215,13 @@
         dhcp.verifyMac, '/api/security/dhcp', 'verifyMac', 'the MAC check'),
       secSwitchRow(s, 'd:file', 'Keep bindings in a file on flash', 'The addresses handed out survive a restart.',
         dhcp.file, '/api/security/dhcp', 'file', 'the bindings file'),
-      secSwitchRow(s, 'a:on', 'ARP inspection', 'Drops ARP that claims an address the device wasn’t given.',
-        arp.enabled, '/api/security/arp', 'enabled', 'ARP inspection', true),
+      (() => {
+        const why = !arp.enabled ? arpLockReason(s, d, { enabled: true }) : null;
+        if (!why) return secSwitchRow(s, 'a:on', 'ARP inspection', 'Drops ARP that claims an address the device wasn’t given.',
+          arp.enabled, '/api/security/arp', 'enabled', 'ARP inspection', true);
+        return settingRow('a:on', 'ARP inspection', 'Drops ARP that claims an address the device wasn’t given. ' + why,
+          toggleCell(arp.enabled, () => {}, { disabled: true, title: why, label: 'ARP inspection' }));
+      })(),
       secSwitchRow(s, 'a:val', 'Check MAC and IP in each packet', 'Also drops ARP whose addresses don’t match the packet around it.',
         arp.validation, '/api/security/arp', 'validation', 'the packet check'),
       settingRow('a:log', 'Seconds between log messages', 'How often the switch logs the ARP packets it drops.',
@@ -340,6 +369,11 @@
       sec.body.appendChild(field('DHCP snooping', dSel));
       sec.body.appendChild(field('ARP inspection', aSel));
       sec.body.appendChild(field('Fixed-address list', lSel));
+      const arpWhy = !a && vlan === managementVlan(s) ? arpLockReason(s, d, { vlanOn: true }) : null;
+      if (arpWhy) {
+        aSel.disabled = true;
+        sec.body.appendChild(el('div', 'sw-warn', arpWhy));
+      }
       sec.body.appendChild(el('div', 'card-sub', 'Devices in the fixed-address list pass ARP inspection on this VLAN without a DHCP snooping binding. ' +
         'Make a list under Fixed-address lists first.'));
       const { actions, apply } = applyActions('Apply');

@@ -25,7 +25,8 @@ const KEEP = 10;
 // stable without inventing an opaque id the operator can't recognise.
 function fileFor(host) {
   const safe = String(host || 'unknown').replace(/[^A-Za-z0-9._-]/g, '_');
-  return path.join(DIR, safe + '.log');
+  // Leading dots could make a hidden file, or with ".." climb a level.
+  return path.join(DIR, safe.replace(/^\.+/, (d) => d.replace(/\./g, '_')) + '.log');
 }
 
 /**

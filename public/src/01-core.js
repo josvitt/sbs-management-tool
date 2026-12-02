@@ -213,6 +213,26 @@
   // ---- shared building blocks (used by every module) ----
   // A labelled form field: <div class="FIELDCLASS"><label>..</label><control></div>.
   // The default class suits the form grids; pass another for a different layout.
+  /**
+   * Does this switch's SNMP session encrypt what it sends (SNMPv3 with a
+   * privacy method)? The browser's target names the methods
+   * (authProtocol/privProtocol); an older saved one may carry only `level`.
+   * The same rule as the server's v3SecurityOf (snmp-core.js).
+   */
+  function sessionHasPrivacy(s) {
+    const t = (s && s.target) || {};
+    if (String(t.version) !== '3' || !t.v3) return false;
+    const priv = t.v3.privProtocol;
+    return priv !== undefined ? !!priv && priv !== 'none' : String(t.v3.level) === 'authPriv';
+  }
+
+  // The warning shown where a secret is typed (a password, a community, a
+  // shared key) when the session would carry it as plain text; null otherwise.
+  function cleartextWarning(s, what) {
+    if (sessionHasPrivacy(s)) return null;
+    return el('div', 'sw-warn', 'This connection is not SNMPv3 with privacy, so ' + (what || 'the password') + ' crosses the network as plain text.');
+  }
+
   function field(labelText, control, cls) {
     const f = el('div', cls || 'snmp-field');
     f.appendChild(el('label', '', labelText));

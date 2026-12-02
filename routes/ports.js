@@ -5,7 +5,7 @@
  */
 
 const { writeHold } = require('../write-hold');
-const snmp = require('net-snmp');
+const { setVarbinds, getInt, checkIfIndex, I } = require('../snmp-write');
 const log = require('../logger');
 const configFetch = require('../config-fetch');
 const { copyFinishedWaiter, buildSnmpSession } = require('../snmp-core');
@@ -31,26 +31,12 @@ module.exports = function register(app) {
   const IF_OPER = '1.3.6.1.2.1.2.2.1.8';
   const CONFIG_EQUAL_OID = '1.3.6.1.4.1.9.6.1.101.1.13.0';
 
-  function snmpSet(session, varbinds) {
-    return new Promise((resolve, reject) => {
-      session.set(varbinds, (error, result) => {
-        if (error) return reject(error);
-        const bad = (result || []).find((vb) => snmp.isVarbindError(vb));
-        if (bad) return reject(new Error(snmp.varbindError(bad)));
-        resolve(result);
-      });
-    });
-  }
-
-  function snmpGetOne(session, oid) {
-    return new Promise((resolve, reject) => {
-      session.get([oid], (error, vbs) => {
-        if (error) return reject(error);
-        const vb = vbs && vbs[0];
-        if (!vb || snmp.isVarbindError(vb)) return reject(new Error('no value for ' + oid));
-        resolve(Number(vb.value));
-      });
-    });
+  // A value the route cannot go on without: the shared getInt (snmp-write.js),
+  // refusing rather than carrying on with null.
+  async function mustInt(session, oid) {
+    const v = await getInt(session, oid);
+    if (v == null) throw new Error('no value for ' + oid);
+    return v;
   }
 
   app.post('/api/port/poe', writeHold(), async (req, res) => {
@@ -60,7 +46,7 @@ module.exports = function register(app) {
     }
     const oid = PETH_ADMIN + '.' + (Number(group) || 1) + '.' + Number(port);
     const session = buildSnmpSession(target);
-    const set = (v) => snmpSet(session, [{ oid, type: snmp.ObjectType.Integer, value: v }]);
+    const set = (v) => setVarbinds(session, [I(oid, v)]);
     try {
       log.info('port', 'PoE action', { host: target.host, port, action });
 
@@ -76,7 +62,7 @@ module.exports = function register(app) {
        * dirty, saving would commit somebody else's pending changes, which is
        * not ours to do.
        */
-      const wasSaved = await snmpGetOne(session, CONFIG_EQUAL_OID).then((v) => v === 1).catch(() => null);
+      const wasSaved = await getInt(session, CONFIG_EQUAL_OID).then((v) => (v == null ? null : v === 1));
 
       if (action === 'off') {
         await set(2);
@@ -89,11 +75,14 @@ module.exports = function register(app) {
         await new Promise((r) => setTimeout(r, 3000));
         await set(1);
       }
-      const now = await snmpGetOne(session, oid);
+      const now = await mustInt(session, oid);
       session.close();
 
+      // Only a bounce ends where it started. Turning the power off or on is
+      // a real change, left unsaved like any other change from the app.
+      const bounce = action !== 'off' && action !== 'on';
       let restored = null;
-      if (wasSaved === true) {
+      if (bounce && wasSaved === true) {
         try {
           await configFetch.copyConfig(() => buildSnmpSession(target), {
             host: target.host, from: 'running', to: 'startup', timeoutMs: 20000,
@@ -125,24 +114,25 @@ module.exports = function register(app) {
     if (!target || !target.host || ifIndex === undefined) {
       return res.status(400).json({ error: 'target.host and ifIndex are required.' });
     }
-    const oid = IF_ADMIN + '.' + Number(ifIndex);
+    if (action !== 'up' && action !== 'down') return res.status(400).json({ error: 'action must be up or down.' });
+    let ifx;
+    try { ifx = checkIfIndex(ifIndex); } catch (e) { return res.status(400).json({ error: e.message }); }
+    const oid = IF_ADMIN + '.' + ifx;
     const session = buildSnmpSession(target);
     try {
-      log.info('port', 'Admin state change', { host: target.host, ifIndex, action });
-      await snmpSet(session, [{
-        oid, type: snmp.ObjectType.Integer, value: action === 'down' ? 2 : 1
-      }]);
+      log.info('port', 'Admin state change', { host: target.host, ifIndex: ifx, action });
+      await setVarbinds(session, [I(oid, action === 'down' ? 2 : 1)]);
       // Give the port a moment to settle before reporting where it landed.
       await new Promise((r) => setTimeout(r, 1200));
-      const admin = await snmpGetOne(session, oid).catch(() => null);
-      const oper = await snmpGetOne(session, IF_OPER + '.' + Number(ifIndex)).catch(() => null);
+      const admin = await getInt(session, oid);
+      const oper = await getInt(session, IF_OPER + '.' + ifx);
       session.close();
-      log.info('port', 'Admin state changed', { host: target.host, ifIndex, admin, oper });
-      res.json({ ifIndex, action, admin, oper });
+      log.info('port', 'Admin state changed', { host: target.host, ifIndex: ifx, admin, oper });
+      res.json({ ifIndex: ifx, action, admin, oper });
     } catch (e) {
       try { session.close(); } catch (x) {}
       log.error('port', 'Admin state change failed', {
-        host: target.host, ifIndex, action, message: e.message
+        host: target.host, ifIndex: ifx, action, message: e.message
       });
       res.status(502).json({ error: e.message });
     }
