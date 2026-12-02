@@ -25,6 +25,9 @@ module.exports = function register(app) {
 
   // { offset: '+01:00', code: 'CET' }
   writeRoute(app, '/api/system/timezone', 'Time zone set', (s, b) => sys.setTimeZone(s, b.offset, b.code));
+  // { on, preset: 'eu' | 'usa' } or { on, start, end, offsetMin, code }
+  writeRoute(app, '/api/system/summer-time', 'Summer time set', (s, b) =>
+    sys.setSummerTime(s, { on: !!b.on, preset: b.preset, start: b.start, end: b.end, offsetMin: b.offsetMin, code: b.code }));
   // { on: true }
   writeRoute(app, '/api/system/sntp', 'SNTP turned on or off', (s, b) => sys.setSntp(s, !!b.on));
   // { address: '192.0.2.1' | 'pool.ntp.org' }

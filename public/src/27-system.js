@@ -24,7 +24,7 @@
   function dstWords(d) {
     if (!d || !d.mode) return 'not reported';
     if (d.mode === 'none') return 'off';
-    const how = d.mode === 'recurring' ? 'every year' : 'on set dates';
+    const how = d.mode === 'recurring' ? (d.rule && d.rule.preset === 'eu' ? 'EU rule' : (d.rule && d.rule.preset === 'usa' ? 'US rule' : 'every year')) : 'on set dates';
     return 'on, ' + how + (d.offsetMin ? ', ' + d.offsetMin + ' min' : '') + (d.code ? ' (' + d.code + ')' : '');
   }
 
@@ -157,6 +157,62 @@
     } };
   }
 
+  // Summer time: off, the EU or US rule, or a rule of its own, every year.
+  const DST_WEEKS = [{ label: 'First', value: '1' }, { label: 'Second', value: '2' }, { label: 'Third', value: '3' },
+    { label: 'Fourth', value: '4' }, { label: 'Last', value: '6' }];
+  const DST_DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].map((d, i) => ({ label: d, value: String(i + 1) }));
+  const DST_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+    .map((m, i) => ({ label: m, value: String(i + 1) }));
+  function dstPointWords(p) {
+    return (DST_WEEKS.find((w) => w.value === String(p.week)) || { label: 'Week ' + p.week }).label + ' ' +
+      (DST_DAYS[p.day - 1] || { label: '?' }).label + ' of ' + (DST_MONTHS[p.month - 1] || { label: '?' }).label + ', ' + p.time;
+  }
+  function summerTimeTab(s) {
+    return { label: 'Summer time', fill: (pane) => {
+      const d = ((s._system.data || {}).time || {}).dst || {};
+      const rule = d.rule || null;
+      const sec = formSection('Summer time');
+      const mode = selectInput([{ label: 'Off', value: 'off' }, { label: 'EU rule (last Sunday of March to last Sunday of October)', value: 'eu' },
+        { label: 'US rule (second Sunday of March to first Sunday of November)', value: 'usa' }, { label: 'My own rule', value: 'custom' }],
+      d.mode === 'none' ? 'off' : (rule ? rule.preset : 'off'));
+      sec.body.appendChild(field('Rule', mode));
+      const point = (label, at) => {
+        const box = el('div', 'maint-row');
+        const w = selectInput(DST_WEEKS, String((at && at.week) || 2));
+        const dd = selectInput(DST_DAYS, String((at && at.day) || 1));
+        const mm = selectInput(DST_MONTHS, String((at && at.month) || 3));
+        const t = textInput((at && at.time) || '02:00', '02:00'); t.size = 5;
+        box.appendChild(field(label + ' week', w)); box.appendChild(field('Day', dd)); box.appendChild(field('Month', mm)); box.appendChild(field('Time', t));
+        return { box, value: () => ({ week: Number(w.value), day: Number(dd.value), month: Number(mm.value), time: t.value.trim() }) };
+      };
+      const start = point('Starts', rule && rule.start);
+      const end = point('Ends', rule && rule.end);
+      sec.body.appendChild(start.box);
+      sec.body.appendChild(end.box);
+      const off = textInput(String(d.offsetMin || 60), '60'); off.size = 4;
+      const code = textInput(d.code || '', 'MDT'); code.size = 5;
+      const extra = el('div', 'maint-row');
+      extra.appendChild(field('Clock moves forward by (minutes)', off));
+      extra.appendChild(field('Name in summer', code));
+      sec.body.appendChild(extra);
+      const sync = () => {
+        start.box.hidden = end.box.hidden = mode.value !== 'custom';
+        extra.hidden = mode.value === 'off';
+      };
+      mode.addEventListener('change', sync); sync();
+      const { actions, apply } = applyActions('Set summer time');
+      apply.addEventListener('click', (e) => {
+        const on = mode.value !== 'off';
+        const body = !on ? { on: false } : Object.assign({ on: true, offsetMin: Number(off.value), code: code.value.trim() },
+          mode.value === 'custom' ? { start: start.value(), end: end.value() } : { preset: mode.value });
+        panelWrite('system', e.currentTarget, s, '/api/system/summer-time', body, 'Set summer time', closePopoutOf(pane));
+      });
+      sec.body.appendChild(actions);
+      pane.appendChild(sec.sec);
+      pane.appendChild(el('div', 'card-sub', 'Times are the switch’s local time. A rule that changes on set dates instead of every year is not offered here yet.'));
+    } };
+  }
+
   function paintSystemPanel(s, body, p) {
     if (!s._ktReconcile) clear(body);
     if (!s.target) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Connect with SNMP to see the system settings.')); return; }
@@ -211,7 +267,10 @@
         { cellNode: p._sysClock, sig: 'clock' }),
       settingRow('zone', 'Time zone', 'Now ' + utcOffsetWords(t) + '. The offset from UTC and a short name, such as -07:00 and MST.',
         { cellNode: p._sysZone, sig: 'zone' }),
-      settingRow('dst', 'Summer time', 'Set on the switch’s web page.', { v: sentenceCase(dstWords(t.dst)) }),
+      settingRow('dst', 'Summer time', sentenceCase(dstWords(t.dst)) + '.' +
+        (t.dst && t.dst.rule && t.dst.rule.preset === 'custom' ? ' From ' + dstPointWords(t.dst.rule.start) + ' to ' + dstPointWords(t.dst.rule.end) + '.' : ''),
+        { cellNode: actGroup([actBtn('Change', () => openTabbedPopout(s, 'Summer time', [summerTimeTab(s)], []), null, 'Change summer time')]),
+          sig: 'dst:' + JSON.stringify(t.dst || {}) }),
       settingRow('sntp', 'SNTP', 'Keeps the clock right from the time servers below.' +
         (!sntp.sinceSyncSec ? '' : ' Last synchronized ' + agoWords(sntp.sinceSyncSec) + '.') + (sntp.auth ? ' Authentication is on.' : ''),
         sntp.unicast == null ? { v: 'Not reported' } : toggleCell(!!sntp.unicast, (btn) => panelWrite('system', btn, s, '/api/system/sntp', { on: !sntp.unicast },

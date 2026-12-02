@@ -226,6 +226,7 @@ function timeFrom(s, servers) {
       mode: DST_MODE[Number(s.dstMode)] || null,
       start: s.dstStart == null ? null : text(s.dstStart),
       end: s.dstEnd == null ? null : text(s.dstEnd),
+      rule: dstRule(Number(s.dstMode), s.dstStart == null ? '' : text(s.dstStart), s.dstEnd == null ? '' : text(s.dstEnd)),
       offsetMin: num(s.dstOffset),
       code: s.dstCode == null ? null : text(s.dstCode)
     },
@@ -339,6 +340,95 @@ async function setTimeZone(session, offset, code) {
   }
   await setVarbinds(session, vbs);
   return { zoneOffset: off, zoneCode: code == null ? undefined : String(code).trim() };
+}
+
+// ---- summer time ----
+//
+// Encoded from what the switch stored for "clock summer-time ... recurring
+// eu" and "... usa" (probe of 2 Dec 2026, docs/SWITCH-NOTES.md): in
+// recurring mode start and end are 14 characters, "WW DD MM hh:mm": the
+// week of the month (1 first ... 4 fourth, 6 last), the weekday (1 Sunday
+// ... 7 Saturday) and the month (1 to 12). EU reads "06 01 03 01:00" to
+// "06 01 10 01:00"; USA "02 01 03 02:00" to "01 01 11 02:00". Each value is
+// written in its own SET, mode first: the switch refuses start in the same
+// PDU as the mode (NotWritable), and took the single-value SETs for every
+// rule it was given. Summer time on set dates (mode 2) is not offered: no
+// date-mode row was seen to encode from.
+
+const DST_PRESETS = {
+  eu: { start: { week: 6, day: 1, month: 3, time: '01:00' }, end: { week: 6, day: 1, month: 10, time: '01:00' } },
+  usa: { start: { week: 2, day: 1, month: 3, time: '02:00' }, end: { week: 1, day: 1, month: 11, time: '02:00' } }
+};
+
+/** "WW DD MM hh:mm" as { week, day, month, time }, or null. */
+function dstPoint(str) {
+  const m = /^(\d\d) (\d\d) (\d\d) (\d\d:\d\d)$/.exec(String(str || ''));
+  if (!m) return null;
+  const p = { week: Number(m[1]), day: Number(m[2]), month: Number(m[3]), time: m[4] };
+  return p.month >= 1 && p.month <= 12 && p.day >= 1 && p.day <= 7 ? p : null;
+}
+function dstText(p) {
+  const two = (n) => String(n).padStart(2, '0');
+  return two(p.week) + ' ' + two(p.day) + ' ' + two(p.month) + ' ' + p.time;
+}
+/** The recurring rule as { preset: 'eu' | 'usa' | 'custom', start, end }, or null. */
+function dstRule(mode, start, end) {
+  if (mode !== 1) return null;
+  const a = dstPoint(start), b = dstPoint(end);
+  if (!a || !b) return null;
+  const preset = Object.keys(DST_PRESETS).find((k) => dstText(DST_PRESETS[k].start) === dstText(a) && dstText(DST_PRESETS[k].end) === dstText(b));
+  return { preset: preset || 'custom', start: a, end: b };
+}
+
+function checkDstPoint(p, which) {
+  const x = p || {};
+  const week = Number(x.week), day = Number(x.day), month = Number(x.month);
+  const time = String(x.time || '').trim();
+  if (![1, 2, 3, 4, 6].includes(week)) throw new Error('The ' + which + ' week must be first, second, third, fourth or last.');
+  if (!(day >= 1 && day <= 7)) throw new Error('The ' + which + ' day must be Sunday to Saturday.');
+  if (!(month >= 1 && month <= 12)) throw new Error('The ' + which + ' month must be January to December.');
+  const t = /^(\d{1,2}):(\d\d)$/.exec(time);
+  if (!t || Number(t[1]) > 23 || Number(t[2]) > 59) throw new Error('The ' + which + ' time must look like 02:00.');
+  return { week, day, month, time: t[1].padStart(2, '0') + ':' + t[2] };
+}
+
+/**
+ * Summer time: { on: false } turns it off; { on: true, preset: 'eu' | 'usa' }
+ * or { on: true, start, end } (each { week, day, month, time }) sets a rule
+ * that repeats every year, with offsetMin (default 60) and an optional code.
+ */
+async function setSummerTime(session, opts) {
+  const o = opts || {};
+  if (!o.on) {
+    await setVarbinds(session, [I(SCALARS.dstMode, 3)]);
+    if ((await getInt(session, SCALARS.dstMode)) !== 3) throw new Error('The switch still has summer time on.');
+    return { mode: 'none' };
+  }
+  const rule = o.preset ? DST_PRESETS[o.preset] : { start: checkDstPoint(o.start, 'start'), end: checkDstPoint(o.end, 'end') };
+  if (!rule) throw new Error('The summer time rule must be eu, usa or a start and end.');
+  const offset = o.offsetMin == null || o.offsetMin === '' ? 60 : Number(o.offsetMin);
+  if (!Number.isInteger(offset) || offset < 1 || offset > 1440) throw new Error('The summer time offset must be 1 to 1440 minutes.');
+  const code = o.code == null ? '' : String(o.code).trim();
+  if (code && !/^[A-Za-z]{1,4}$/.test(code)) throw new Error('The summer time name must be 1 to 4 letters, such as MDT.');
+  const start = dstText(rule.start), end = dstText(rule.end);
+
+  const was = {
+    mode: await getInt(session, SCALARS.dstMode), start: await getBytes(session, SCALARS.dstStart),
+    end: await getBytes(session, SCALARS.dstEnd), offset: await getInt(session, SCALARS.dstOffset), code: await getBytes(session, SCALARS.dstCode)
+  };
+  const steps = [[I(SCALARS.dstMode, 1)], [OS(SCALARS.dstStart, start)], [OS(SCALARS.dstEnd, end)], [I(SCALARS.dstOffset, offset)], [OS(SCALARS.dstCode, code)]];
+  const readsBack = async () => (await getInt(session, SCALARS.dstMode)) === 1 &&
+    String(await getBytes(session, SCALARS.dstStart)) === start && String(await getBytes(session, SCALARS.dstEnd)) === end &&
+    (await getInt(session, SCALARS.dstOffset)) === offset && String((await getBytes(session, SCALARS.dstCode)) || '') === code;
+  const undo = async () => {
+    if (was.mode === 1 && was.start && was.end) {
+      for (const pdu of [[I(SCALARS.dstMode, 1)], [{ oid: SCALARS.dstStart, type: snmp.ObjectType.OctetString, value: was.start }],
+        [{ oid: SCALARS.dstEnd, type: snmp.ObjectType.OctetString, value: was.end }], [I(SCALARS.dstOffset, was.offset || 60)]]) await setVarbinds(session, pdu).catch(() => {});
+    } else if (was.mode != null) await setVarbinds(session, [I(SCALARS.dstMode, was.mode)]).catch(() => {});
+  };
+  const r = await tryForms(session, [['one value per SET, mode first', steps]], readsBack, undo)
+    .catch((e) => { throw new Error('The switch did not take the summer time rule. ' + e.message); });
+  return { mode: 'recurring', start, end, offsetMin: offset, code, via: r.via };
 }
 
 /**
@@ -631,5 +721,5 @@ async function setService(session, service, on) {
   return { service, on: !!on };
 }
 
-module.exports = { readSystem, readTime, clockScalars, setTimeZone, setSntp, setClock, addSntpServer, removeSntpServer, sntpServerIndex, checkSntpServer,
+module.exports = { readSystem, readTime, clockScalars, setTimeZone, setSummerTime, dstRule, dstText, DST_PRESETS, setSntp, setClock, addSntpServer, removeSntpServer, sntpServerIndex, checkSntpServer,
   setUserPrivilege, deleteUser, addUser, setUserPassword, checkPassword, setService, normaliseOffset, stringIndex, switchDateTime, takeInet, inetText, SCALARS, SNTP_SERVERS, USERS, PASSWORDS, MNG_RULES };
