@@ -70,8 +70,17 @@ function refuse(vbs) {
   const tftp = vbs.some((vb) => /^1\.3\.6\.1\.4\.1\.9\.6\.1\.101\.87\.2\.1\.(3|8)\.\d+$/.test(vb.oid) && vb.value === 3);
   return tftp ? 'InconsistentValue: the recorded switch sends no files over TFTP' : null;
 }
+// A ping from the switch (switch-diag.js): .253 filled the rsPingInetTable
+// row as it went and ended with completion ok (1). The recording finishes it
+// at once, every echo answered in 1 to 3 ms.
+const PING = '1.3.6.1.4.1.9.6.1.101.35.4.2.1';
 function afterSet(vbs, agent) {
   for (const vb of vbs) {
+    const p = vb.oid.match(/^1\.3\.6\.1\.4\.1\.9\.6\.1\.101\.35\.4\.2\.1\.15\.(.+)$/);
+    if (p && vb.value === 4) {
+      const n = Number((agent.get(PING + '.3.' + p[1]) || {}).value) || 1;
+      for (const [c, t, v] of [[8, 65, n], [9, 65, n], [10, 2, 1], [11, 2, 2], [12, 2, 3], [13, 2, 1]]) agent.put(PING + '.' + c + '.' + p[1], t, v);
+    }
     const m = vb.oid.match(/^1\.3\.6\.1\.4\.1\.9\.6\.1\.101\.87\.2\.1\.17\.(\d+)$/);
     if (!m || !(vb.value === 4 || vb.value === 1)) continue;
     const col = (c) => { const v = agent.get(COPY + '.' + c + '.' + m[1]); return v ? Number(v.value) : null; };
@@ -97,7 +106,8 @@ const api = (method, p, body) => fetch('http://127.0.0.1:' + PORT + p, {
 const target = { host: HOST, port: 161, version: '2c', community: COMMUNITY };
 async function reset(varbinds) {
   agent.reset();
-  for (const [oid, type, value] of varbinds || []) agent.put(oid, type, value);
+  // A value may carry bytes as { $buf: hex }, as the recordings do.
+  for (const [oid, type, value] of varbinds || []) agent.put(oid, type, value && value.$buf !== undefined ? Buffer.from(value.$buf, 'hex') : value);
   checks.update({}, true);
   await api('PUT', '/api/state', { switches: [{ host: HOST, target, interval: 300 }], activeId: null });
   collector.flagSettingsChange(HOST);

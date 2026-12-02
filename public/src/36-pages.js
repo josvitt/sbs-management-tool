@@ -17,14 +17,14 @@
       { title: 'Ports', kids: [['ports', 'Every port'], ['neighbors', 'What is plugged in'], ['lag', 'Port channels'], ['portset', 'Discovery and recovery']] },
       { key: 'stp', title: 'Spanning tree' },
       { title: 'VLANs', kids: [['vlans', 'All VLANs'], ['voice', 'Voice VLAN'], ['mcast', 'Multicast snooping']] },
-      { title: 'IP and routing', kids: [['ipv4', 'IPv4'], ['ipv6', 'IPv6'], ['dns', 'DNS']] },
+      { title: 'IP and routing', kids: [['ipv4', 'IPv4'], ['ipv6', 'IPv6'], ['dns', 'DNS'], ['arp', 'ARP table']] },
       { title: 'Security', kids: [['dot1x', '802.1X and servers'], ['dhcp', 'DHCP and ARP protection'], ['acl', 'Access lists'], ['who', 'Who is signed in']] },
       { key: 'qos', title: 'QoS' }] },
     { group: 'Maintain', items: [
       { title: 'Configuration', kids: [['config', 'Unsaved changes'], ['cfghist', 'Versions'], ['cfgdl', 'Backup and tech-support']] },
       { title: 'Firmware and files', kids: [['firmware', 'Firmware'], ['flash', 'Files on flash']] },
       { key: 'reboot', title: 'Reboot' },
-      { title: 'Diagnostics', kids: [['capture', 'Packet capture'], ['mirror', 'Port mirroring'], ['ping', 'SNMP check']] },
+      { title: 'Diagnostics', kids: [['capture', 'Packet capture'], ['mirror', 'Port mirroring'], ['ping', 'Ping and traceroute']] },
       { key: 'cli', title: 'Command line' },
       { key: 'connection', title: 'Connection' }] }
   ];
@@ -48,6 +48,7 @@
     ipv4: { title: 'IPv4' },
     ipv6: { title: 'IPv6' },
     dns: { title: 'DNS' },
+    arp: { title: 'ARP table' },
     dot1x: { title: '802.1X and sign-in servers' },
     dhcp: { title: 'DHCP and ARP protection' },
     acl: { title: 'Access lists' },
@@ -61,7 +62,7 @@
     reboot: { title: 'Reboot' },
     capture: { title: 'Packet capture' },
     mirror: { title: 'Port mirroring' },
-    ping: { title: 'SNMP check' },
+    ping: { title: 'Ping and traceroute' },
     cli: { title: 'Command line', own: true },
     connection: { title: 'Connection', own: true }
   };
@@ -298,6 +299,7 @@
       case 'cfgfiles': paintCfgFiles(s, body, p); return true;
       case 'backup': paintBackup(s, body, p); return true;
       case 'ping': paintPing(s, body, p); return true;
+      case 'swping': paintSwitchPing(s, body); return true;
     }
     return false;
   }
@@ -924,45 +926,30 @@
         s.tech ? mk('Open', () => openOverlay(s, 'techOverlay'), 'primary') : null]);
   }
 
-  // ---------- Diagnostics: Ping ----------
+  // ---------- Diagnostics: SNMP check from this PC ----------
 
+  /** Asks an address for SNMP three times from this app's PC, with this switch's credentials (diagForm, 37-diagnostics.js). */
   function paintPing(s, body) {
     if (body.firstChild) return;
-    const box = el('div', 'set-ctl');
-    const addr = textInput((s._ping && s._ping.addr) || '', '10.0.0.1');
-    addr.setAttribute('aria-label', 'Address');
-    const go = el('button', 'btn primary', 'Check');
-    go.type = 'button';
-    box.appendChild(addr);
-    box.appendChild(go);
-    body.appendChild(field('Address', box));
-    const out = el('div', 'ping-out');
-    body.appendChild(out);
-    const run = async () => {
-      const a = addr.value.trim();
-      if (!a || !s.target) return;
+    body.appendChild(el('div', 'card-sub', 'This PC asks the address for SNMP three times, with this switch’s sign-in. Use it to see whether this app could reach another switch.'));
+    diagForm(s, body, 'Check', '192.0.2.1', s._ping && s._ping.addr, (go, a, out) => {
       s._ping = { addr: a };
-      clear(out);
-      const t = el('table', 'data-table');
-      t.innerHTML = '<thead><tr><th>Try</th><th>Answer</th><th>Time</th></tr></thead>';
-      const tb = el('tbody');
-      t.appendChild(tb);
-      out.appendChild(t);
-      go.disabled = true;
-      for (let i = 1; i <= 3; i++) {
-        let r;
-        try { r = await apiPost('/api/ping', { target: Object.assign({}, s.target, { host: a }) }); } catch (e) { r = { ok: false, body: { error: e.message } }; }
-        const b = (r && r.body) || {};
-        const tr = el('tr');
-        tr.appendChild(el('td', null, String(i)));
-        tr.appendChild(el('td', null, b.reachable ? 'Answered' : 'No answer' + (b.error ? ': ' + b.error : '')));
-        tr.appendChild(el('td', 'mono', b.ms != null ? b.ms + ' ms' : '—'));
-        tb.appendChild(tr);
-      }
-      go.disabled = false;
-    };
-    go.addEventListener('click', run);
-    addr.addEventListener('keydown', (e) => { if (e.key === 'Enter') run(); });
+      runButtonAction(go, {
+        failLabel: 'SNMP check', spinLabel: 'Checking…', minSpinMs: 0,
+        run: async () => {
+          const tries = [];
+          for (let i = 1; i <= 3; i++) {
+            let r;
+            try { r = await apiPost('/api/ping', { target: Object.assign({}, s.target, { host: a }) }); } catch (e) { r = { ok: false, body: { error: e.message } }; }
+            const b = (r && r.body) || {};
+            tries.push([{ v: String(i) }, { v: b.reachable ? 'Answered' : 'No answer' + (b.error ? ': ' + b.error : '') }, { v: b.ms != null ? b.ms + ' ms' : '—', mono: true }]);
+            clear(out);
+            out.appendChild(plainTable(s, ['Try', 'Answer', 'Time'], tries));
+          }
+          return { ok: true };
+        }
+      });
+    });
   }
 
   // ---------- Connection: how often the full read runs ----------

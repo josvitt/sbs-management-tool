@@ -2320,7 +2320,7 @@ button.reading:hover { background: var(--sheet-2); }
 .act-row:last-child { border-bottom: 0; }
 .act-row .act-text { flex: 1 1 320px; } .act-row .d { color: var(--ink-2); font-size: 13px; }
 .act-btns { display: flex; gap: 8px; flex-wrap: wrap; }
-.ping-out { margin-top: 12px; }
+.diag-out { margin-top: 12px; }
 
 /* The dialogs and overlays that sat over the whole app, on the new look. */
 #panel-dialog, #update-dialog { background: var(--scrim); }
