@@ -20,9 +20,7 @@
  */
 
 process.env.SNMP_MAX_RPS = process.env.SNMP_MAX_RPS || '20';
-const fs = require('fs');
-const path = require('path');
-const http = require('http');
+const { createKit } = require('./lib/switch-test-kit');
 const crypto = require('crypto');
 const { Client } = require('ssh2');
 
@@ -36,18 +34,9 @@ if (!host || !community) {
 }
 
 const NAME = 'sbstest';
-const lines = [];
-function say(msg) {
-  const l = '[' + new Date().toISOString().slice(11, 19) + '] ' + msg;
-  lines.push(l);
-  console.log(l);
-}
-const results = [];
-function check(name, ok, detail) {
-  results.push({ name, ok: !!ok, detail: detail || '' });
-  say((ok ? 'PASS ' : 'FAIL ') + name + (detail ? ': ' + detail : ''));
-  return !!ok;
-}
+const kit = createKit({ name: 'users', host, community, outDir, timeout: 10000, retries: 0 });
+const { say, check, post } = kit;
+const finish = (server) => kit.finish(server, { note: 'Nothing was saved to startup.' });
 
 // 16 characters from all four classes, no character next to itself or to
 // its neighbour in the alphabet, so any complexity setting takes it.
@@ -97,25 +86,8 @@ function signsIn(user, pass) {
   });
 }
 
-async function startApp() {
-  const out = console.log;
-  console.log = (...a) => { if (typeof a[0] === 'string' && /^\[[0-9T:.\-Z]+\] \[INFO\]/.test(a[0])) return; out(...a); };
-  const app = require('../web');
-  require('../routes/system')(app);
-  const server = http.createServer(app);
-  await new Promise((r) => server.listen(0, '127.0.0.1', r));
-  return server;
-}
-
 async function main() {
-  const server = await startApp();
-  const base = 'http://127.0.0.1:' + server.address().port;
-  const target = { host, port: 161, version: '2c', community, timeout: 10000, retries: 0 };
-  const post = async (p, body) => {
-    const r = await fetch(base + p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ target }, body || {})) });
-    const b = await r.json().catch(() => ({ error: 'HTTP ' + r.status }));
-    return Object.assign({ httpOk: r.ok }, b);
-  };
+  const server = await kit.startApp((app) => require('../routes/system')(app));
   const status = () => post('/api/system/status');
   const find = async () => ((await status()).users.list || []).find((u) => u.name === NAME);
 
@@ -158,22 +130,6 @@ async function main() {
     check('the test user is gone', !left.length, left.length ? 'remove it with: no username ' + NAME : '');
   }
   finish(server);
-}
-
-function finish(server) {
-  const failed = results.filter((r) => !r.ok).length;
-  const verdict = failed ? failed + ' CHECK(S) FAILED' : 'ALL ' + results.length + ' CHECKS PASSED';
-  console.log(verdict);
-  lines.push(verdict);
-  console.log('Nothing was saved to startup.');
-  if (outDir) {
-    fs.mkdirSync(outDir, { recursive: true });
-    const file = path.join(outDir, 'switch-test-users-' + host.replace(/[^0-9a-z.]/gi, '_') + '.txt');
-    fs.writeFileSync(file, lines.join('\n') + '\n\n' + JSON.stringify(results, null, 2) + '\n');
-    console.log('Wrote ' + file);
-  }
-  server.close();
-  setTimeout(() => process.exit(failed ? 1 : 0), 200);
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });

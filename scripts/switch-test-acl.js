@@ -21,9 +21,7 @@
  */
 
 process.env.SNMP_MAX_RPS = process.env.SNMP_MAX_RPS || '20';
-const fs = require('fs');
-const path = require('path');
-const http = require('http');
+const { createKit } = require('./lib/switch-test-kit');
 const { loadAclWrites } = require('./lib/browser-writes');
 
 const flags = process.argv.slice(2).filter((a) => a.startsWith('--'));
@@ -40,37 +38,17 @@ if (!host || !community) {
 }
 const LISTS = ['sbs-test-ip', 'sbs-test-v6', 'sbs-test-mac'];
 
-const lines = [];
-function say(msg) {
-  const l = '[' + new Date().toISOString().slice(11, 19) + '] ' + msg;
-  lines.push(l);
-  console.log(l);
-}
-const results = [];
-function check(name, ok, detail) {
-  results.push({ name, ok: !!ok, detail: detail || '' });
-  say((ok ? 'PASS ' : 'FAIL ') + name + (detail ? ': ' + detail : ''));
-  return !!ok;
-}
-
-async function startApp() {
-  const out = console.log;
-  console.log = (...a) => { if (typeof a[0] === 'string' && /^\[[0-9T:.\-Z]+\] \[INFO\]/.test(a[0])) return; out(...a); };
-  const app = require('../web');
-  require('../routes/snmp')(app);
-  require('../routes/health')(app);
-  const server = http.createServer(app);
-  await new Promise((r) => server.listen(0, '127.0.0.1', r));
-  return server;
-}
+const kit = createKit({ name: 'acl', host, community, outDir, timeout: 8000 });
+const { say, check } = kit;
+const finish = (server) => kit.finish(server, { note: 'Nothing was saved to startup.' });
 
 // What a rule reads back as, in one line.
 const ruleText = (v) => [v.action, v.proto, 'from', v.src, 'to', v.dst].concat(v.extra).join(' ');
 
 async function main() {
-  const server = await startApp();
-  const base = 'http://127.0.0.1:' + server.address().port;
-  const s = { target: { host, port: 161, version: '2c', community, timeout: 8000, retries: 1 }, host, health: {} };
+  const server = await kit.startApp((app) => { require('../routes/snmp')(app); require('../routes/health')(app); });
+  const base = kit.base;
+  const s = { target: kit.target, host, health: {} };
   const refreshTables = async (sess, tables) => {
     const r = await fetch(base + '/api/health', { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ target: sess.target, only: tables }) });
@@ -219,22 +197,6 @@ async function main() {
   check('the lists are as they were', after.names === before.names, after.names);
   check('no tuples left behind', after.tuples === before.tuples, after.tuples + ' tuples, ' + before.tuples + ' before');
   return finish(server);
-}
-
-function finish(server) {
-  const failed = results.filter((r) => !r.ok).length;
-  const verdict = failed ? failed + ' CHECK(S) FAILED' : 'ALL ' + results.length + ' CHECKS PASSED';
-  console.log(verdict);
-  lines.push(verdict);
-  console.log('Nothing was saved to startup.');
-  if (outDir) {
-    fs.mkdirSync(outDir, { recursive: true });
-    const file = path.join(outDir, 'switch-test-acl-' + host.replace(/[^0-9a-z.]/gi, '_') + '.txt');
-    fs.writeFileSync(file, lines.join('\n') + '\n\n' + JSON.stringify(results, null, 2) + '\n');
-    console.log('Wrote ' + file);
-  }
-  server.close();
-  setTimeout(() => process.exit(failed ? 1 : 0), 200);
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });

@@ -36,9 +36,7 @@
  */
 
 process.env.SNMP_MAX_RPS = process.env.SNMP_MAX_RPS || '20';
-const fs = require('fs');
-const path = require('path');
-const http = require('http');
+const { createKit } = require('./lib/switch-test-kit');
 
 const flags = process.argv.slice(2).filter((a) => a.startsWith('--'));
 const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
@@ -55,28 +53,9 @@ if (!host || !community || !(P > 0 && P < 1000) || !(P2 > 0 && P2 < 1000) || P =
 }
 const RATE = 500000;
 
-const lines = [];
-function say(msg) {
-  const l = '[' + new Date().toISOString().slice(11, 19) + '] ' + msg;
-  lines.push(l);
-  console.log(l);
-}
-const results = [];
-function check(name, ok, detail) {
-  results.push({ name, ok: !!ok, detail: detail || '' });
-  say((ok ? 'PASS ' : 'FAIL ') + name + (detail ? ': ' + detail : ''));
-  return !!ok;
-}
-
-async function startApp() {
-  const out = console.log;
-  console.log = (...a) => { if (typeof a[0] === 'string' && /^\[[0-9T:.\-Z]+\] \[INFO\]/.test(a[0])) return; out(...a); };
-  const app = require('../web');
-  require('../routes/qos-settings')(app);
-  const server = http.createServer(app);
-  await new Promise((r) => server.listen(0, '127.0.0.1', r));
-  return server;
-}
+const kit = createKit({ name: 'qos', host, community, outDir, timeout: 8000 });
+const { say, check, post } = kit;
+const finish = (server) => kit.finish(server, { note: 'Nothing was saved to startup. If the switch now says it has unsaved changes, that is from these ' + (cleanup ? 'removals.' : 'put-backs.') });
 
 const port = (d, ifx) => (d.ports || []).find((x) => x.ifIndex === ifx);
 const qShaped = (d, ifx, q) => { const x = port(d, ifx); return ((x && x.queueShaper && x.queueShaper.queues) || []).find((y) => y.queue === q); };
@@ -97,14 +76,7 @@ function view(d) {
 const forms = (r) => (r && r.via ? ' (' + r.via + (r.refused && r.refused.length ? '; refused first: ' + r.refused.join('; ') : '') + ')' : '');
 
 async function main() {
-  const server = await startApp();
-  const base = 'http://127.0.0.1:' + server.address().port;
-  const target = { host, port: 161, version: '2c', community, timeout: 8000, retries: 1 };
-  const post = async (p, body) => {
-    const r = await fetch(base + p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ target }, body || {})) });
-    const b = await r.json().catch(() => ({ error: 'HTTP ' + r.status }));
-    return Object.assign({ httpOk: r.ok }, b);
-  };
+  const server = await kit.startApp((app) => require('../routes/qos-settings')(app));
   const status = () => post('/api/qos/status');
   const step = async (label, url, body, test) => {
     const r = await post(url, body);
@@ -213,22 +185,6 @@ async function main() {
     check('the mode, ports ' + P + ' and ' + P2 + ' and the maps are as they were', view(d) === view(d0), view(d) + ' vs ' + view(d0));
   }
   return finish(server);
-}
-
-function finish(server) {
-  const failed = results.filter((r) => !r.ok).length;
-  const verdict = failed ? failed + ' CHECK(S) FAILED' : 'ALL ' + results.length + ' CHECKS PASSED';
-  console.log(verdict);
-  lines.push(verdict);
-  console.log('Nothing was saved to startup. If the switch now says it has unsaved changes, that is from these ' + (cleanup ? 'removals.' : 'put-backs.'));
-  if (outDir) {
-    fs.mkdirSync(outDir, { recursive: true });
-    const file = path.join(outDir, 'switch-test-qos-' + host.replace(/[^0-9a-z.]/gi, '_') + '.txt');
-    fs.writeFileSync(file, lines.join('\n') + '\n\n' + JSON.stringify(results, null, 2) + '\n');
-    console.log('Wrote ' + file);
-  }
-  server.close();
-  setTimeout(() => process.exit(failed ? 1 : 0), 200);
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });

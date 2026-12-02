@@ -9,6 +9,12 @@
  *
  *   const kit = createKit({ name: 'vlans', host, community, outDir });
  *   const server = await kit.startApp((app) => require('../routes/snmp')(app));
+ *   ...
+ *   kit.finish(server);                                  // exit 1 if a check failed
+ *   kit.finish(server, { closing: 'RESTORED OK', ok: restored });
+ *
+ * Options: timeout and retries for the SNMP target (default 5000 ms, 1).
+ * An empty name writes the results to switch-test-<address>.txt.
  */
 
 const fs = require('fs');
@@ -19,12 +25,13 @@ const core = require('../../snmp-core');
 
 function createKit(opts) {
   const { name, host, community, outDir } = opts;
-  const target = { host, port: 161, version: '2c', community, timeout: 5000, retries: 1 };
+  const target = { host, port: 161, version: '2c', community, timeout: opts.timeout || 5000, retries: opts.retries != null ? opts.retries : 1 };
   const lines = [];
   const results = [];
 
+  // The community never reaches the screen or the results file, even inside an error.
   function say(msg) {
-    const l = '[' + new Date().toISOString().slice(11, 19) + '] ' + msg;
+    const l = '[' + new Date().toISOString().slice(11, 19) + '] ' + (community ? String(msg).split(community).join('<C>') : msg);
     lines.push(l);
     console.log(l);
   }
@@ -35,10 +42,28 @@ function createKit(opts) {
   }
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-  // The app's routes in this process. Its own INFO lines stay in logs/app.log.
-  async function startApp(register) {
+  // The dashboard service on this PC polls the switch too, and an older one
+  // does not hold its reads during a write. Stop (exit 3) while it answers
+  // on port 3000, unless SBS_SERVICE_RUNNING_OK is set.
+  async function refuseIfAppRunning(extra) {
+    if (process.env.SBS_SERVICE_RUNNING_OK) return;
+    const up = await new Promise((r) => {
+      const req = http.get({ host: '127.0.0.1', port: 3000, path: '/', timeout: 1500 }, (res) => { res.resume(); r(true); });
+      req.on('error', () => r(false));
+      req.on('timeout', () => { req.destroy(); r(false); });
+    });
+    if (up) {
+      console.error('The SBS Management Tool is running on this PC (port 3000). Stop it first' + (extra ? ' (' + extra + ')' : '') + ', then run this again.');
+      process.exit(3);
+    }
+  }
+
+  // The app's routes in this process. Its own INFO lines (and WARN lines,
+  // with { hideWarnings: true }) stay in logs/app.log, off the screen.
+  async function startApp(register, o) {
     const out = console.log;
-    console.log = (...a) => { if (typeof a[0] === 'string' && /^\[[0-9T:.\-Z]+\] \[INFO\]/.test(a[0])) return; out(...a); };
+    const quiet = o && o.hideWarnings ? /^\[[0-9T:.\-Z]+\] \[(INFO|WARN)\]/ : /^\[[0-9T:.\-Z]+\] \[INFO\]/;
+    console.log = (...a) => { if (typeof a[0] === 'string' && quiet.test(a[0])) return; out(...a); };
     const app = require('../../web');
     register(app);
     const server = http.createServer(app);
@@ -56,6 +81,7 @@ function createKit(opts) {
   }
 
   // ---- raw reads ----
+  // A session on the target; its socket errors are reported by the request that hit them.
   const session = () => { const s = core.buildSnmpSession(target); s.on('error', () => {}); return s; };
   // [{ oid, type, value }] with value a Buffer or a number; a missing object has error set.
   const get = (oids) => new Promise((resolve, reject) => {
@@ -118,19 +144,25 @@ function createKit(opts) {
     return refused;
   }
 
-  function finish(server) {
+  // The verdict, an optional closing line (RESTORED OK, NOT RESTORED, NOT
+  // STARTED, ...), the note about startup, and the results file. The run
+  // fails (exit 1) when a check failed or when opts.ok is false.
+  const PUT_BACKS = 'Nothing was saved to startup. If the switch now says it has unsaved changes, that is from these put-backs.';
+  function finish(server, opts) {
+    const o = opts || {};
     const failed = results.filter((r) => !r.ok).length;
     const verdict = failed ? failed + ' CHECK(S) FAILED' : 'ALL ' + results.length + ' CHECKS PASSED';
     say(verdict);
-    say('Nothing was saved to startup. If the switch now says it has unsaved changes, that is from these put-backs.');
+    if (o.closing) say(o.closing);
+    if (o.note !== null) say(o.note || PUT_BACKS);
     if (outDir) {
       fs.mkdirSync(outDir, { recursive: true });
-      const file = path.join(outDir, 'switch-test-' + name + '-' + host.replace(/[^0-9a-z.]/gi, '_') + '.txt');
+      const file = path.join(outDir, 'switch-test-' + (name ? name + '-' : '') + host.replace(/[^0-9a-z.]/gi, '_') + '.txt');
       fs.writeFileSync(file, lines.join('\n') + '\n\n' + JSON.stringify(results, null, 2) + '\n');
       console.log('Wrote ' + file);
     }
     if (server) server.close();
-    setTimeout(() => process.exit(failed ? 1 : 0), 200);
+    setTimeout(() => process.exit(failed || o.ok === false ? 1 : 0), 200);
   }
 
   // Run one section; an exception is a FAIL of that section, never the end of the run.
@@ -139,7 +171,7 @@ function createKit(opts) {
     try { await fn(); } catch (e) { check(title + ' ran to the end', false, e.message); }
   }
 
-  const kit = { target, say, check, wait, startApp, post, get, walk, num, hex, text, enc, snapshot, differences, putBack, finish, section, results, lines };
+  const kit = { target, say, check, wait, refuseIfAppRunning, startApp, post, session, get, walk, num, hex, text, enc, snapshot, differences, putBack, finish, section, results, lines };
   return kit;
 }
 

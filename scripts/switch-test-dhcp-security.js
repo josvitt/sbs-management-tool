@@ -30,9 +30,7 @@
  */
 
 process.env.SNMP_MAX_RPS = process.env.SNMP_MAX_RPS || '20';
-const fs = require('fs');
-const path = require('path');
-const http = require('http');
+const { createKit } = require('./lib/switch-test-kit');
 
 const flags = process.argv.slice(2).filter((a) => a.startsWith('--'));
 const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
@@ -49,30 +47,9 @@ if (!host || !community || !(VLAN >= 2 && VLAN <= 4094)) {
 const SERVER = '192.0.2.67';
 const RANGE = { ip: '203.0.113.0', mask: '255.255.255.0' };
 
-const lines = [];
-function say(msg) {
-  const l = '[' + new Date().toISOString().slice(11, 19) + '] ' + msg;
-  lines.push(l);
-  console.log(l);
-}
-const results = [];
-function check(name, ok, detail) {
-  results.push({ name, ok: !!ok, detail: detail || '' });
-  say((ok ? 'PASS ' : 'FAIL ') + name + (detail ? ': ' + detail : ''));
-  return !!ok;
-}
-
-async function startApp() {
-  const out = console.log;
-  console.log = (...a) => { if (typeof a[0] === 'string' && /^\[[0-9T:.\-Z]+\] \[INFO\]/.test(a[0])) return; out(...a); };
-  const app = require('../web');
-  require('../routes/dhcp-settings')(app);
-  require('../routes/security-settings')(app);
-  require('../routes/snmp')(app);
-  const server = http.createServer(app);
-  await new Promise((r) => server.listen(0, '127.0.0.1', r));
-  return server;
-}
+const kit = createKit({ name: 'dhcp-security', host, community, outDir, timeout: 8000 });
+const { say, check, post } = kit;
+const finish = (server) => kit.finish(server);
 
 // The relay, the test port's source guard and DoS prevention, as one comparable line.
 function view(dh, sec) {
@@ -86,17 +63,15 @@ function view(dh, sec) {
 }
 
 async function main() {
-  const server = await startApp();
-  const base = 'http://127.0.0.1:' + server.address().port;
-  const target = { host, port: 161, version: '2c', community, timeout: 8000, retries: 1 };
-  const post = async (p, body) => {
-    const r = await fetch(base + p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ target }, body || {})) });
-    const b = await r.json().catch(() => ({ error: 'HTTP ' + r.status }));
-    return Object.assign({ httpOk: r.ok }, b);
-  };
+  const server = await kit.startApp((app) => {
+    require('../routes/dhcp-settings')(app);
+    require('../routes/security-settings')(app);
+    require('../routes/snmp')(app);
+  });
+  const target = kit.target;
   const both = async () => ({ dh: await post('/api/dhcp/status'), sec: await post('/api/security/status') });
   const { loadVlanWrites } = require('./lib/browser-writes');
-  const w = loadVlanWrites({ fetch: (p, init) => fetch(base + p, init) });
+  const w = loadVlanWrites({ fetch: (p, init) => fetch(kit.base + p, init) });
   const vs = { target, host, health: { sviAddrs: [] } };
 
   // ---- 1. read ----------------------------------------------------------------
@@ -110,7 +85,7 @@ async function main() {
     made = !!(r && r.ok);
     if (!check('VLAN ' + VLAN + ' made for the test (it was missing)', made && (after.vlanIds || []).includes(VLAN), (r && r.error) || 'VLANs: ' + (after.vlanIds || []).join(','))) return finish(server);
   } else say('  VLAN ' + VLAN + ' is on the switch');
-  server._dropVlan = made ? async () => {
+  const dropVlan = made ? async () => {
     const r = await w.deleteVlan(vs, VLAN);
     const after = await post('/api/security/status');
     check('VLAN ' + VLAN + ' deleted again', r && r.ok && !(after.vlanIds || []).includes(VLAN), (r && r.error) || '');
@@ -200,24 +175,8 @@ async function main() {
     const now = view(s.dh, s.sec);
     check('relay, port ' + ifx + ' and DoS prevention are as they were', now === before, now === before ? '' : now + ' vs ' + before);
   }
-  if (server._dropVlan) await server._dropVlan();
+  if (dropVlan) await dropVlan();
   return finish(server);
-}
-
-function finish(server) {
-  const failed = results.filter((r) => !r.ok).length;
-  const verdict = failed ? failed + ' CHECK(S) FAILED' : 'ALL ' + results.length + ' CHECKS PASSED';
-  console.log(verdict);
-  lines.push(verdict);
-  console.log('Nothing was saved to startup. If the switch now says it has unsaved changes, that is from these put-backs.');
-  if (outDir) {
-    fs.mkdirSync(outDir, { recursive: true });
-    const file = path.join(outDir, 'switch-test-dhcp-security-' + host.replace(/[^0-9a-z.]/gi, '_') + '.txt');
-    fs.writeFileSync(file, lines.join('\n') + '\n\n' + JSON.stringify(results, null, 2) + '\n');
-    console.log('Wrote ' + file);
-  }
-  server.close();
-  setTimeout(() => process.exit(failed ? 1 : 0), 200);
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });

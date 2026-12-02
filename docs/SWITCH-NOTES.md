@@ -12,7 +12,8 @@ The one-off probe scripts cited below (`scripts/probe-*.js`,
 the repository in v2.10.1. They are kept in the
 [v2.10.0 tag](https://github.com/josvitt/sbs-management-tool/tree/v2.10.0/scripts).
 The `scripts/switch-test-*.js` scripts are still here: they are the supervised
-regression tests to run on a real switch.
+regression tests to run on a real switch. Since v2.10.2 every one of them is
+built on the shared kit, `scripts/lib/switch-test-kit.js`.
 
 ## SNMP walks
 

@@ -25,9 +25,7 @@
  */
 
 process.env.SNMP_MAX_RPS = process.env.SNMP_MAX_RPS || '20';
-const fs = require('fs');
-const path = require('path');
-const http = require('http');
+const { createKit } = require('./lib/switch-test-kit');
 const { loadBrowserWrites } = require('./lib/browser-writes');
 
 const host = process.argv[2];
@@ -53,80 +51,31 @@ const T = {
   hostAddr: '192.0.2.10'
 };
 
-const lines = [];
-function say(msg) { const l = '[' + new Date().toISOString().slice(11, 19) + '] ' + msg; lines.push(l); console.log(l); }
-const results = [];
-function check(name, ok, detail) {
-  results.push({ name, ok: !!ok, detail: detail || '' });
-  say((ok ? 'PASS ' : 'FAIL ') + name + (detail ? ': ' + detail : ''));
-  return !!ok;
-}
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-
-// ---- the app's SNMP routes, in this process --------------------------------
-async function startApp() {
-  // The app's own request log still goes to logs/app.log; on screen, only
-  // its warnings and errors, so the test's lines stay readable.
-  const out = console.log;
-  console.log = (...a) => { if (typeof a[0] === 'string' && /^\[[0-9T:.\-Z]+\] \[INFO\]/.test(a[0])) return; out(...a); };
-  const app = require('../web');
-  require('../routes/snmp')(app);
-  const server = http.createServer(app);
-  await new Promise((r) => server.listen(0, '127.0.0.1', r));
-  return server;
-}
+// Results go to switch-test-<address>.txt, as before the kit.
+const kit = createKit({ name: '', host, community, outDir });
+const { say, check, wait } = kit;
 
 async function main() {
   // The dashboard service polls the switch with the previous version, which
   // does not hold its reads during a write. Two writers is also two sets of
   // readings. Ask for it to be stopped first.
-  if (!process.env.SBS_SERVICE_RUNNING_OK) {
-    const up = await new Promise((r) => {
-      const req = http.get({ host: '127.0.0.1', port: 3000, path: '/', timeout: 1500 }, (res) => { res.resume(); r(true); });
-      req.on('error', () => r(false));
-      req.on('timeout', () => { req.destroy(); r(false); });
-    });
-    if (up) {
-      console.error('The SBS Management Tool is running on this PC (port 3000). Stop it first, then run this again.');
-      process.exit(3);
-    }
-  }
-
-  const server = await startApp();
-  const base = 'http://127.0.0.1:' + server.address().port;
+  await kit.refuseIfAppRunning();
+  const server = await kit.startApp((app) => require('../routes/snmp')(app));
   let forced = null;   // { match(vbs) -> bool, error } refuses one SET once
   const w = loadBrowserWrites({
-    fetch: (p, init) => fetch(base + p, init),
+    fetch: (p, init) => fetch(kit.base + p, init),
     onSet: (vbs) => {
       if (forced && forced.match(vbs)) { const e = forced.error; forced = null; say('  (refused here, not sent: ' + vbs[0].oid + ')'); return e; }
       return null;
     }
   });
-  const s = { target: { host, port: 161, version: '2c', community, timeout: 5000, retries: 1 }, host };
+  const s = { target: kit.target, host };
 
   // Reads go straight to the switch as raw varbinds (exact bytes, so the
   // before/after compare and the put-back are exact). Writes go through the app.
-  const snmp = require('net-snmp');
-  const core = require('../snmp-core');
   const enc = (v) => (Buffer.isBuffer(v) ? 'hex:' + v.toString('hex') : String(v));
-  const get = (oids) => new Promise((resolve, reject) => {
-    const sess = core.buildSnmpSession(s.target);
-    sess.on('error', () => {});
-    sess.get(core.resolveOids(oids), (err, vbs) => {
-      sess.close();
-      if (err) return reject(new Error('GET failed: ' + err.message));
-      resolve(vbs.map((vb) => (snmp.isVarbindError(vb) ? { oid: vb.oid, value: null, error: snmp.varbindError(vb) } : { oid: vb.oid, value: enc(vb.value) })));
-    });
-  });
-  const walk = (oid) => new Promise((resolve, reject) => {
-    const sess = core.buildSnmpSession(s.target);
-    sess.on('error', () => {});
-    core.boundedWalk(sess, core.resolveOids([oid])[0], { raw: true, maxRows: 4000 }, (err, rows) => {
-      sess.close();
-      if (err) return reject(new Error('walk ' + oid + ' failed: ' + err.message));
-      resolve(rows.map((vb) => ({ oid: vb.oid, value: enc(vb.value) })));
-    });
-  });
+  const get = async (oids) => (await kit.get(oids)).map((r) => (r.error ? { oid: r.oid, value: null, error: r.error } : { oid: r.oid, value: enc(r.value) }));
+  const walk = async (oid) => (await kit.walk(oid)).map((r) => ({ oid: r.oid, value: enc(r.value) }));
   const val = (r) => (r == null ? null : r.value);
   const idxOf = (base, oid) => (oid.startsWith(base + '.') ? oid.slice(base.length + 1) : null);
 
@@ -180,7 +129,7 @@ async function main() {
   const vlansOnSwitch = Object.keys(before.tables.vlanEgress).map((i) => parseInt(i.split('.').pop(), 10)).filter(Number.isFinite).sort((a, b) => a - b);
 
   // Stop before writing anything unless every safety condition holds.
-  const stop = (why) => { say('STOPPED before any write: ' + why); finish(server, 'NOT STARTED'); };
+  const stop = (why) => { say('STOPPED before any write: ' + why); finish(server, 'NOT STARTED', false); };
   if (!/(^|[^0-9])1\/0\/4$|gi1\/0\/4/i.test(portName) && !process.env.SBS_TEST_ANY_PORT) return stop('ifIndex ' + ifIndex + ' is "' + portName + '", not gi1/0/4.');
   if (cat !== 1) return stop('the port is not a switchport now (category ' + cat + ').');
   if (mode !== 11 && mode !== 12) return stop('the port is in mode ' + mode + ', not access or trunk.');
@@ -340,9 +289,7 @@ async function main() {
     check('app steps left the switch as it was', true);
   }
   if (diff.length) { say('Still different after putting back:'); diff.forEach((d) => say('   ' + d)); }
-  const failed = results.filter((r) => !r.ok).length;
-  say(results.length + ' checks, ' + failed + ' failed. The configuration was not saved.');
-  finish(server, diff.length ? 'NOT RESTORED' : 'RESTORED OK');
+  finish(server, diff.length ? 'NOT RESTORED' : 'RESTORED OK', !diff.length);
 
   // Raw put-back: the port's recorded columns, then any row the test added.
   async function putBack(wr, sess, b, a) {
@@ -376,17 +323,8 @@ async function main() {
   }
 }
 
-function finish(server, verdict) {
-  console.log(verdict);
-  lines.push(verdict);
-  if (outDir) {
-    fs.mkdirSync(outDir, { recursive: true });
-    const file = path.join(outDir, 'switch-test-' + host.replace(/[^0-9a-z.]/gi, '_') + '.txt');
-    fs.writeFileSync(file, lines.join('\n') + '\n\n' + JSON.stringify(results, null, 2) + '\n');
-    console.log('Wrote ' + file);
-  }
-  server.close();
-  setTimeout(() => process.exit(verdict === 'RESTORED OK' ? 0 : 1), 200);
+function finish(server, closing, ok) {
+  kit.finish(server, { closing, ok, note: 'The configuration was not saved.' });
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });

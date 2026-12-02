@@ -190,7 +190,11 @@ All of these are in the app folder. None of them are replaced by an update.
 - `scripts/switch-test-*.js` are supervised tests against a real switch:
   each one records the switch's state, makes its writes through the app's
   own code, reads them back and puts everything back. They never save the
-  configuration. `docs/SWITCH-NOTES.md` says what each one proved.
+  configuration. `docs/SWITCH-NOTES.md` says what each one proved. They are
+  all built on `scripts/lib/switch-test-kit.js` (the log and PASS/FAIL
+  lines, the app's routes on 127.0.0.1, raw reads and exact put-backs, the
+  results file); a new one starts from it, and
+  `test/switch-test-kit.test.js` stops copies of it.
 - **Releases:** every merge to `main` is published as a GitHub release. In
   the pull request, bump `version` in `package.json` and add
   `release-notes/v<version>.md` in plain language. If you merge without them,

@@ -50,7 +50,7 @@ if (!host || !community || WANT_VLANS.some((v) => !(v >= 2 && v <= 4094))) {
 }
 
 const kit = createKit({ name: 'vlans', host, community, outDir });
-const { say, check, wait, get, walk, num, hex, text, snapshot, differences, putBack } = kit;
+const { say, check, wait, get, walk, num, hex, text, snapshot, putBack } = kit;
 
 const VLAN_NAME = '1.3.6.1.2.1.17.7.1.4.3.1.1';             // dot1qVlanStaticName
 const VOICE = {

@@ -30,9 +30,7 @@
  */
 
 process.env.SNMP_MAX_RPS = process.env.SNMP_MAX_RPS || '20';
-const fs = require('fs');
-const path = require('path');
-const http = require('http');
+const { createKit } = require('./lib/switch-test-kit');
 
 const flags = process.argv.slice(2).filter((a) => a.startsWith('--'));
 const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
@@ -49,41 +47,14 @@ if (!host || !community) {
   process.exit(2);
 }
 
-const lines = [];
-function say(msg) {
-  const l = '[' + new Date().toISOString().slice(11, 19) + '] ' + msg;
-  lines.push(l);
-  console.log(l);
-}
-const results = [];
-function check(name, ok, detail) {
-  results.push({ name, ok: !!ok, detail: detail || '' });
-  say((ok ? 'PASS ' : 'FAIL ') + name + (detail ? ': ' + detail : ''));
-  return !!ok;
-}
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-
-async function startApp() {
-  const out = console.log;
-  console.log = (...a) => { if (typeof a[0] === 'string' && /^\[[0-9T:.\-Z]+\] \[INFO\]/.test(a[0])) return; out(...a); };
-  const app = require('../web');
-  require('../routes/stp-settings')(app);
-  const server = http.createServer(app);
-  await new Promise((r) => server.listen(0, '127.0.0.1', r));
-  return server;
-}
+const kit = createKit({ name: 'stp', host, community, outDir, timeout: 8000 });
+const { say, check, wait, post } = kit;
+const finish = (server) => kit.finish(server);
 
 const portView = (x) => x && JSON.stringify({ on: x.enabled, pri: x.priority, cost: x.adminCost, edge: x.edge, auto: x.autoEdge, guard: x.bpduGuard });
 
 async function main() {
-  const server = await startApp();
-  const base = 'http://127.0.0.1:' + server.address().port;
-  const target = { host, port: 161, version: '2c', community, timeout: 8000, retries: 1 };
-  const post = async (p, body) => {
-    const r = await fetch(base + p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ target }, body || {})) });
-    const b = await r.json().catch(() => ({ error: 'HTTP ' + r.status }));
-    return Object.assign({ httpOk: r.ok }, b);
-  };
+  const server = await kit.startApp((app) => require('../routes/stp-settings')(app));
   const status = () => post('/api/stp/status');
 
   // ---- 1. read ----------------------------------------------------------------
@@ -139,10 +110,9 @@ async function main() {
   // ---- 3b. per VLAN (PVST) -----------------------------------------------------------
   if (d0.mode === 'pvst' || d0.mode === 'rapid-pvst') {
     const N = testVlan;
-    const core = require('../snmp-core');
     const { getScalars, num } = require('../switch-read');
     const operPri = async () => {
-      const sess = core.buildSnmpSession(target);
+      const sess = kit.session();
       try { return num((await getScalars(sess, { p: '1.3.6.1.4.1.9.6.1.101.57.9.4.1.5.' + N + '.' + bp })).p); } finally { try { sess.close(); } catch (e) {} }
     };
     const vRow = (d) => (d.vlans || []).find((v) => v.vlan === N);
@@ -199,22 +169,6 @@ async function main() {
     check('the per-VLAN settings are as they were', vl(d) === vl(d0), vl(d) + ' vs ' + vl(d0));
   }
   return finish(server);
-}
-
-function finish(server) {
-  const failed = results.filter((r) => !r.ok).length;
-  const verdict = failed ? failed + ' CHECK(S) FAILED' : 'ALL ' + results.length + ' CHECKS PASSED';
-  console.log(verdict);
-  lines.push(verdict);
-  console.log('Nothing was saved to startup. If the switch now says it has unsaved changes, that is from these put-backs.');
-  if (outDir) {
-    fs.mkdirSync(outDir, { recursive: true });
-    const file = path.join(outDir, 'switch-test-stp-' + host.replace(/[^0-9a-z.]/gi, '_') + '.txt');
-    fs.writeFileSync(file, lines.join('\n') + '\n\n' + JSON.stringify(results, null, 2) + '\n');
-    console.log('Wrote ' + file);
-  }
-  server.close();
-  setTimeout(() => process.exit(failed ? 1 : 0), 200);
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });

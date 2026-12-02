@@ -306,7 +306,7 @@ async function main() {
 
   // ---- 6. syslog collector --------------------------------------------------------
   await kit.section('Syslog collector', async () => {
-    const build = () => core.buildSnmpSession(kit.target);
+    const build = kit.session;
     const info0 = await syslogConfig.readCollectors(build, {});
     say('  ' + info0.collectors.length + ' collector(s): ' + (info0.tablesSeen.join(', ') || 'none') + '; logging ' + (info0.globalEnabled === null ? 'not reported' : info0.globalEnabled ? 'on' : 'off'));
     if (info0.collectors.some((c) => c.address === LOG_IP)) { say('SKIP: ' + LOG_IP + ' is already a collector'); return; }
