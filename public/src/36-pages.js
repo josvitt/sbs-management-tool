@@ -24,7 +24,7 @@
       { title: 'Configuration', kids: [['config', 'Unsaved changes'], ['cfghist', 'Versions'], ['cfgdl', 'Backup and tech-support']] },
       { title: 'Firmware and files', kids: [['firmware', 'Firmware'], ['flash', 'Files on flash']] },
       { key: 'reboot', title: 'Reboot' },
-      { title: 'Diagnostics', kids: [['capture', 'Packet capture'], ['mirror', 'Port mirroring'], ['ping', 'SNMP check']] },
+      { title: 'Diagnostics', kids: [['capture', 'Packet capture'], ['mirror', 'Port mirroring'], ['monitor', 'RMON and sFlow'], ['ping', 'SNMP check']] },
       { key: 'cli', title: 'Command line' },
       { key: 'connection', title: 'Connection' }] }
   ];
@@ -61,6 +61,7 @@
     reboot: { title: 'Reboot' },
     capture: { title: 'Packet capture' },
     mirror: { title: 'Port mirroring' },
+    monitor: { title: 'RMON and sFlow' },
     ping: { title: 'SNMP check' },
     cli: { title: 'Command line', own: true },
     connection: { title: 'Connection', own: true }
@@ -1005,9 +1006,9 @@
     const extra = [['Save to startup', 'config'], ['Download the configuration', 'cfgdl'], ['show tech-support', 'cfgdl'], ['Install firmware', 'firmware'],
       ['Time zone', 'system'], ['Summer time', 'system'], ['SNTP', 'system'], ['Local users', 'users'], ['Management access list', 'users'], ['Restore a configuration', 'cfghist'], ['SSH and Telnet', 'users'], ['Communities', 'snmp'], ['Notification recipients', 'snmp'],
       ['RADIUS', 'dot1x'], ['TACACS+', 'dot1x'], ['PortFast', 'stp'], ['BPDU guard', 'stp'], ['Static routes', 'ipv4'], ['Default gateway', 'ipv4'],
-      ['Name servers', 'dns'], ['LLDP', 'portset'], ['CDP', 'portset'], ['Energy saving (EEE)', 'portset'], ['Error recovery', 'portset'], ['MAC address table', 'neighbors'],
+      ['Name servers', 'dns'], ['LLDP', 'portset'], ['CDP', 'portset'], ['Energy saving (EEE)', 'portset'], ['Error recovery', 'portset'], ['Loopback detection', 'portset'], ['Jumbo frames', 'portset'], ['MAC address table', 'neighbors'],
       ['IGMP snooping', 'mcast'], ['MLD snooping', 'mcast'], ['Phone makers (OUI)', 'voice'], ['Trusted ports', 'dhcp'], ['ARP inspection', 'dhcp'], ['DHCP snooping', 'dhcp'],
-      ['CoS to queue', 'qos'], ['DSCP to queue', 'qos'], ['Rate limit', 'qos'], ['Reboot later', 'reboot'], ['Wireshark capture', 'capture'], ['SSH', 'connection'], ['Console cable', 'connection'],
+      ['CoS to queue', 'qos'], ['DSCP to queue', 'qos'], ['Rate limit', 'qos'], ['Reboot later', 'reboot'], ['Wireshark capture', 'capture'], ['RMON alarms', 'monitor'], ['Port history', 'monitor'], ['sFlow', 'monitor'], ['SSH', 'connection'], ['Console cable', 'connection'],
       ['SNMP sign-in', 'connection'], ['How often the switch is read', 'connection'], ['PoE', 'ports'], ['Shut down a port', 'ports']];
     for (const [t, pg] of extra) {
       const where = (navOf(pg) || {}).label || PAGES[pg].title;
