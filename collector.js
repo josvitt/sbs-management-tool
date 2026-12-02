@@ -310,10 +310,20 @@ async function pollOnce(entry, opts) {
     const settingsDue = !!(opts && opts.full) || !st.lastData || st.settingsReadGen !== gen ||
       (now - st.lastSettingsAt) >= SETTINGS_MAX_AGE_MS;
     const reuse = settingsDue ? null : settingsFrom(st.lastData);
+    // What this read costs: its time, and the requests the switch saw
+    // (snmp-core's per-switch count, so it includes the server-side panels).
+    const startedAt = Date.now();
+    const sentBefore = deps.requestsSent ? deps.requestsSent(target.host, target.port) : null;
     try { data = await deps.collect(target, reuse ? { reuse } : {}); }
-    catch (e) { deps.log && deps.log.warn('collector', 'Collection failed after reachable probe', { host, message: e.message }); }
+    catch (e) { deps.log && deps.log.warn('collector', 'Collection failed after reachable probe', { host, message: e.message, ms: Date.now() - startedAt }); }
     if (data) {
       await addModules(target, data, st.lastData, settingsDue, st.moduleRaw);
+      data.readStats = {
+        ms: Date.now() - startedAt,
+        requests: sentBefore === null ? null : deps.requestsSent(target.host, target.port) - sentBefore,
+        settings: !reuse
+      };
+      deps.log && deps.log.info('collector', 'Full read done', Object.assign({ host }, data.readStats));
       st.lastData = data;
       st.lastFullAt = now;
       if (!reuse) { st.settingsReadGen = gen; st.lastSettingsAt = now; }

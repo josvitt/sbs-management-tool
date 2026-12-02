@@ -1,0 +1,76 @@
+'use strict';
+
+// What one read of each recorded switch costs the switch, in SNMP requests.
+// Every feature added to the collection spends from the ~100 requests a
+// second budget (MODULE-STANDARD §B5a) and adds to how long a read takes, so
+// the cost of each recorded switch has a ceiling here: a change that makes a
+// read quietly dearer fails `npm test` instead of slowing every poll.
+//
+// The ceilings are what v2.12.0 measured plus about 10%. When a new feature
+// genuinely needs more, raise the number in the same change and say why in
+// the release notes.
+process.env.SNMP_MAX_RPS = '100000';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const path = require('path');
+const { setSessionFactory } = require('../snmp-core');
+const { collectHealthFor } = require('../collection');
+const { collectModulesFor } = require('../module-collection');
+const { recordedAgent } = require('../scripts/lib/snmp-recording');
+
+// The server's own module lists (server.js: everyCycle + onSettings).
+const MODULES = ['captures', 'snmpConfig', 'flash', 'maint', 'system', 'ports', 'stp', 'security', 'ipv6', 'qos', 'dhcp', 'monitor'];
+
+const BUDGET = {
+  // C1300, 24 ports: the vendor interface table lists what exists.
+  'switch-253': { health: 245, settings: 210 },
+  // C1300X: no vendor interface table, so the list of ports comes from
+  // IF-MIB, which lists the whole stack's ifIndex space. Was 1,017 requests
+  // before v2.12.0 read the port list first.
+  'switch-254': { health: 360, settings: 120 }
+};
+
+const count = (counter) => Object.values(counter).reduce((a, b) => a + b, 0);
+
+async function measure(name, fn) {
+  const fx = require(path.join(__dirname, 'fixtures', 'live', name + '-agent.json'));
+  const agent = recordedAgent(fx.varbinds);
+  const counter = {};
+  setSessionFactory(() => agent.session(counter));
+  try { return { out: await fn({ host: 'budget-' + name, port: 161, version: '2c', community: 'recorded' }), requests: count(counter) }; }
+  finally { setSessionFactory(null); }
+}
+
+for (const [name, budget] of Object.entries(BUDGET)) {
+  test(name + ': a full health collection stays within ' + budget.health + ' requests', async () => {
+    const { out, requests } = await measure(name, (t) => collectHealthFor(t, {}));
+    console.log(`# ${name}: health ${requests} requests`);
+    assert.ok(out.interfaces.length > 0, 'the collection found the ports');
+    assert.ok(requests <= budget.health, `${requests} requests, budget ${budget.health}`);
+  });
+
+  test(name + ': the settings read stays within ' + budget.settings + ' requests', async () => {
+    const { out, requests } = await measure(name, (t) => collectModulesFor(t, MODULES));
+    console.log(`# ${name}: settings ${requests} requests`);
+    for (const k of MODULES) assert.ok(out[k] !== undefined, 'module ' + k + ' was read');
+    assert.ok(requests <= budget.settings, `${requests} requests, budget ${budget.settings}`);
+  });
+}
+
+test('C1300X: the per-port tables are read for the ports that exist, not the whole ifIndex space', async () => {
+  const { out } = await measure('switch-254', (t) => collectHealthFor(t, {}));
+  assert.match(String(out.interfacesFrom), /IF-MIB/);
+  // Before v2.12.0 each per-port table came back with all 424 slots; now
+  // with the interfaces IF-MIB says exist (front-panel ports, port channels,
+  // VLAN interfaces), about 60.
+  for (const k of ['portModes', 'portAccessVlan', 'portNativeVlan', 'portL2L3', 'lagPortKey']) {
+    assert.ok(out[k].length > 0 && out[k].length < 100, k + ': ' + out[k].length + ' rows');
+  }
+  assert.ok(out.interfaces.length < 100, 'not-present stack slots are dropped: ' + out.interfaces.length);
+});
+
+test('C1300X: a refresh of interfaces and a per-port table reads ports by GET too', async () => {
+  const { out, requests } = await measure('switch-254', (t) => collectHealthFor(t, { only: ['interfaces', 'portModes'] }));
+  assert.ok(out.portModes.length > 0 && out.portModes.length < 100, 'portModes: ' + out.portModes.length + ' rows');
+  assert.ok(requests < 60, `${requests} requests`);
+});

@@ -974,6 +974,24 @@
     });
   }
 
+  /**
+   * What the last full read cost, under the schedule on Connection: "The last
+   * full read took 2.2 seconds and sent 220 requests to the switch." The
+   * server times each read (collector readStats); a slow switch shows here
+   * instead of being guessed at.
+   */
+  function paintLastRead(s) {
+    const hint = s.pane && s.pane.querySelector('.f-last-read');
+    const r = s.health && s.health.readStats;
+    if (!hint) return;
+    if (!r || !Number.isFinite(r.ms)) { hint.hidden = true; return; }
+    const secs = r.ms < 10000 ? (r.ms / 1000).toFixed(1) : String(Math.round(r.ms / 1000));
+    hint.textContent = 'The last full read took ' + secs + ' seconds' +
+      (Number.isFinite(r.requests) ? ' and sent ' + r.requests.toLocaleString() + ' requests to the switch' : '') +
+      (r.settings ? ', settings included.' : '.');
+    hint.hidden = false;
+  }
+
   // ---------- Find (Ctrl K) ----------
 
   /** Everything Find can go to on the open switch: pages, cards, ports and VLANs. */

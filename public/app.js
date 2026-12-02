@@ -45,8 +45,31 @@
 
   const librariesLoaded = () =>
     typeof window.Terminal === 'function' && typeof window.FitAddon === 'object';
-  if (!librariesLoaded()) {
-    appLog('error', 'Terminal library failed to load from vendor/xterm/. SSH cannot start.');
+
+  // The terminal library (xterm, about 280 KB) is loaded the first time an
+  // SSH or console session starts, not with every page: most visits never
+  // open the command line. One load serves every tab; a failed load is
+  // forgotten so the next Connect tries again.
+  let terminalLoading = null;
+  function loadTerminalLibrary() {
+    if (librariesLoaded()) return Promise.resolve();
+    if (terminalLoading) return terminalLoading;
+    const script = (src) => new Promise((resolve, reject) => {
+      const tag = document.createElement('script');
+      tag.src = src;
+      tag.onload = () => resolve();
+      tag.onerror = () => reject(new Error('Could not load ' + src));
+      document.head.appendChild(tag);
+    });
+    terminalLoading = script('vendor/xterm/xterm.js')
+      .then(() => script('vendor/xterm/xterm-addon-fit.js'))
+      .then(() => { if (!librariesLoaded()) throw new Error('The terminal library loaded but did not start.'); })
+      .catch((e) => {
+        terminalLoading = null;
+        appLog('error', 'Terminal library failed to load from vendor/xterm/. SSH cannot start.', { message: e.message });
+        throw e;
+      });
+    return terminalLoading;
   }
 
   // =================================================================
@@ -2720,6 +2743,9 @@
         if ((!body[k] || !body[k].length) && Array.isArray(s.health[k]) && (s.health[k].length || !Array.isArray(body[k]))) body[k] = s.health[k];
       }
     }
+    // A read the server's collector did not time (a direct live walk) keeps
+    // the last timed read's figures for Connection.
+    if (!body.readStats && s.health && s.health.readStats) body.readStats = s.health.readStats;
     s.health = body;
     adoptCollectedModules(s, body);
     // The server-detected product line (C1200 / C1300 / C1300X) drives the MIB
@@ -2733,6 +2759,7 @@
       : '';
     renderSwitch(s);
     reconcileViews(s, null);   // a full collection refreshed everything
+    paintLastRead(s);
     loadSessions(s);
   }
 
@@ -12728,6 +12755,27 @@
     const button = serialOpts ? s.consoleConnect : s.sshConnect;
     if (!host) { showErr(errBox, serialOpts ? 'Choose a serial port.' : 'Host is required.'); return; }
     showErr(errBox, '');
+    // The terminal library loads with the first session (01-core.js).
+    // Several requests while it loads (Connect, then Reconnect) connect
+    // once, with the last one.
+    if (!librariesLoaded()) {
+      if (button) button.disabled = true;
+      const first = !s._termPending;
+      s._termPending = { serialOpts, button };
+      if (!first) return;
+      loadTerminalLibrary().then(() => {
+        const want = s._termPending; s._termPending = null;
+        if (button) button.disabled = false;
+        if (want.button) want.button.disabled = false;
+        sshConnect(s, want.serialOpts);
+      }, () => {
+        const want = s._termPending; s._termPending = null;
+        if (button) button.disabled = false;
+        if (want && want.button) want.button.disabled = false;
+        showErr(errBox, 'The terminal library did not load. Reload the page and try again.');
+      });
+      return;
+    }
 
     // Connecting while something is already open replaces it rather than
     // stacking a second session behind the first.
@@ -14319,9 +14367,9 @@
   // nothing, or nothing readable.
   restoreState().then((restored) => {
     if (!restored) createSwitch();
-    appLog('info', 'Page loaded', {
-      librariesLoaded: librariesLoaded(), restored: !!restored
-    });
+    // The terminal library loads with the first session (01-core.js), so it
+    // is not reported here.
+    appLog('info', 'Page loaded', { restored: !!restored });
   });
 
   // =================================================================
@@ -18657,6 +18705,24 @@
       saveState();
       toast('The switch is now read in full ' + sel.options[sel.selectedIndex].text.toLowerCase() + '.', 'ok');
     });
+  }
+
+  /**
+   * What the last full read cost, under the schedule on Connection: "The last
+   * full read took 2.2 seconds and sent 220 requests to the switch." The
+   * server times each read (collector readStats); a slow switch shows here
+   * instead of being guessed at.
+   */
+  function paintLastRead(s) {
+    const hint = s.pane && s.pane.querySelector('.f-last-read');
+    const r = s.health && s.health.readStats;
+    if (!hint) return;
+    if (!r || !Number.isFinite(r.ms)) { hint.hidden = true; return; }
+    const secs = r.ms < 10000 ? (r.ms / 1000).toFixed(1) : String(Math.round(r.ms / 1000));
+    hint.textContent = 'The last full read took ' + secs + ' seconds' +
+      (Number.isFinite(r.requests) ? ' and sent ' + r.requests.toLocaleString() + ' requests to the switch' : '') +
+      (r.settings ? ', settings included.' : '.');
+    hint.hidden = false;
   }
 
   // ---------- Find (Ctrl K) ----------

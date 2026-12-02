@@ -46,12 +46,15 @@ function fakeSession(values, hooks) {
       asked.push(...oids.map((o) => 'bulk:' + o));
       asked.push(...oids);
       const all = Object.keys(values).sort(cmp);
-      const out = [];
-      for (const start of oids) {
+      // As net-snmp answers (nonRepeaters 0): one array of varbinds per
+      // requested OID, so several columns walked together stay apart.
+      const out = oids.map((start) => {
+        const col = [];
         const next = all.filter((o) => cmp(o, start) > 0).slice(0, reps);
-        for (const oid of next) out.push({ oid, type: values[oid][0], value: values[oid][1] });
-        if (next.length < reps) out.push({ oid: start, type: T.EndOfMibView, value: null });
-      }
+        for (const oid of next) col.push({ oid, type: values[oid][0], value: values[oid][1] });
+        if (next.length < reps) col.push({ oid: start, type: T.EndOfMibView, value: null });
+        return col;
+      });
       setImmediate(() => cb(null, out));
     }
   };
