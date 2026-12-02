@@ -755,13 +755,22 @@ Read and tried on .253 (C1300-24MGP-4X, firmware 4.1.9.92) on 2 Dec 2026
   went unanswered; min/avg/max are milliseconds. The row stays until it is
   destroyed. The standard DISMAN-PING-MIB (mib-2 80) answers nothing.
 - **Traceroute is the standard traceRouteCtlTable** (DISMAN-TRACEROUTE-MIB,
-  mib-2 81; traceRouteMaxConcurrentRequests reads 10). Target, timeout,
-  probes per hop, max TTL, adminStatus enabled and createAndGo in one PDU
-  start it, indexed owner.testName (each length-prefixed). The results row's
-  operStatus goes from 1 to 2 when it is done.
-- **A walk of the traceroute tables showed no rows** while a test was
-  there (its row read back by GET); a walk of rsPingInetTable did show its
-  row. The traceroute rows are read by GET.
+  mib-2 81; traceRouteMaxConcurrentRequests reads 10). Target, timeout (s),
+  probes a hop, max TTL, adminStatus enabled and createAndGo in one PDU
+  start it, indexed owner.testName (each length-prefixed). The results
+  row's operStatus goes from 1 to 2 when it is done; a trace to the gateway
+  took 2 s, 8 hops toward 8.8.8.8 with one hop silent took 18 s.
+- **The switch files the test under an owner of its own:** 32 bytes, 11
+  printable characters then NULs, whatever owner was sent; it may be the
+  community the request used. A walk shows the rows under that owner; a GET
+  by the index the app sent still answers. So the app reads every row by
+  GET and never walks these tables or shows their index.
+- **There is no traceRouteHopsTable**; GETNEXT into it lands in mib-2 105.
+  Each probe is a row of traceRouteProbeHistoryTable, index
+  owner.test.history.hop.probe, history counting every probe of the run
+  from 1 ((hop - 1) x probes + probe). Columns: 4 address type (0 when no
+  reply), 5 address, 6 round trip in ms (the timeout when no reply),
+  7 status (1 responseReceived), 8 last return code, 9 time.
 - **None of it is configuration.** The saved flag (rlRunningCDBequalToStartupCDB)
   did not change over the test, and `snmp-core` tells no write listener
   about a SET made only of these rows (`TEST_TABLES`).
