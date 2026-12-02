@@ -627,6 +627,68 @@ sbs-ref-arp, port gi1/0/4 trusted for both), read from the recording.
   entries added and removed, and DHCP snooping and ARP inspection turned off
   and on for the switch.
 
+## DHCP relay and server (`switch-dhcp.js`, `37-dhcp-dos.js`)
+
+Encoded from two probe runs on .253 (`scripts/probe-dhcp-security.js`, 2 Dec
+2026): CLI lines merged into running over TFTP, the SNMP tables snapshotted
+before and after, then the same values written over SNMP and compared.
+rsDHCP is V.38 (V = 1.3.6.1.4.1.9.6.1.101).
+
+- **Relay:** rlDhcpRelayEnable (38.25, TruthValue) flips both ways. Servers
+  are rlDhcpRelayNextServerTable (38.27.1, indexed by the server's address):
+  SecThreshold (Unsigned32 0) and RowStatus createAndGo in one PDU makes one;
+  destroy removes it.
+- **Relay per VLAN** is a row in rlDhcpRelayInterfaceTable (38.28.1) indexed
+  by the VLAN interface's ifIndex, 100000 + VLAN - 1 on a C1300 (VLAN 11 is
+  100010). The switch also keeps four 1024-bit VLAN lists at 38.29.1.3 to .6,
+  index 1 (MSB of byte 0 is VLAN 1). Setting a VLAN's bit makes its interface
+  row; destroying the row clears the bit. The app sets the bit (read, modify,
+  write back) and checks both, and destroys the row to turn relay off.
+- **The server and relay never run together.** rlDhcpSrvEnable (38.30) = 1
+  answers WrongValue while relay is on, with or without pools; with relay off it
+  is taken. The app locks the server's switch while relay is on.
+- **Fixed addresses (host pools) work over SNMP.** rlDhcpSrvIpAddrTable
+  (38.45.1, indexed by the address): IpAddr, NetMask, Identifier (the MAC),
+  IdentifierType 1 (physAddr), ClnHostName '', Mechanism 1 (manual),
+  PoolName, ConfParamsName '', OptionParamsName '' and RowStatus createAndGo,
+  in one PDU, reads back the same as the CLI-made row except AgeTime (a
+  counter). Destroy removes it.
+- **Network pools and excluded ranges do not.** rlDhcpSrvConfParamsTable
+  (38.47.1, indexed by the pool name) refuses every form: the Name column
+  gives WrongValue, createAndWait CommitFailed, and createAndGo alone makes a
+  row whose router, DNS and domain columns then answer WrongValue.
+  rlDhcpSrvDynamicTable (38.46.1, the excluded range "from-to" as its name)
+  refuses ProbeEnable with WrongValue and every RowStatus form with
+  InconsistentValue. The app shows both read-only; make them on the CLI.
+  The network pool's own address and mask are in neither table.
+
+## IP source guard and DoS prevention (`switch-security.js`, `37-dhcp-dos.js`)
+
+- **IP source guard** (rlIpSourceGuard, V.112.2): Enable .2.0 (1 / 2) flips
+  both ways. A port is a row in .5.1 (ifIndex; RowStatus .2) made with
+  createAndGo and removed with destroy. Bindings in use are .6.1, indexed
+  ifIndex, IP (4 arcs), VLAN, with MAC .3, Type .4, Status .5 and FailReason
+  .6. The app locks turning it on for a port that faces another switch or a
+  router.
+- **DoS prevention** (rlSecuritySuite, V.120): GlobalEnable .1 (3 off,
+  1 switch-wide rules, 4 per-port rules, 2 all), DenySynFinTcp .9 (1 deny),
+  SynProtectionMode .10 (1 off, 2 report, 3 block), threshold .11 and recovery
+  .12 all set and read back. A known attack is .2.1.2.{1,2,3} (Stacheldraht,
+  Invasor, Back Orifice); turning one on fills its row in the details table
+  itself. A dropped source range is a row in .6.1 indexed IP and mask,
+  createAndGo and destroy; the switch fills the "all martians" table itself.
+  The app refuses a range that holds one of the PC's own addresses.
+- **ReservedMartianAddresses (.4) answers GeneralError** both ways over SNMP,
+  so the app shows it read-only.
+- **"no security-suite deny syn-fin" in a merged file turns the check off**
+  rather than putting it back to the default (run 1 left it at 2; run 2 set it
+  back to 1 over SNMP). Undo switch-wide DoS values over SNMP, not with CLI
+  "no" lines.
+- **Per-port rules** made from the CLI in "switch-wide rules only" mode
+  created nothing. The per-port tables (.7.1 SYN rate limits, .8.1 deny rules)
+  are read and shown, not written. The per-port SYN protection state table
+  (.13) has a row for ifIndex 1 to 416 and 1000 to 1007; the app never walks it.
+
 ## IPv6 addressing (`switch-ipv6.js`, `31-ipv6-addressing.js`)
 
 Encoded from the settings made from the CLI on .253 for VLAN 999 (ifIndex
