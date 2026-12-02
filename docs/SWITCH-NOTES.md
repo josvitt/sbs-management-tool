@@ -487,6 +487,20 @@ on an empty port, each change put back.
   the refusals before it. Adding a port to an existing session (createAndGo
   on the source row with its direction) and taking it out (destroy) are
   proven, as is removing a session (sources, then the destination).
+- **Loopback detection** (probed 2 Dec 2026 on .253, 4.1.9.92,
+  `scripts/probe-monitoring.js`) is rlLbd (V.127): enable (.1, 1 on / 2 off),
+  interval (.2, seconds, the CLI takes 5 to 60) and mode (.3, read 3,
+  broadcast MAC address; 1 and 2 were taken, 4 refused with WrongValue, so
+  the app shows it and never writes it). The port table (V.127.4.1) has a row
+  for all 424 ifIndexes; column 1 is admin (1 on / 2 off), column 2 the state.
+  Each plain SET shows in running at once: `loopback-detection interval 45`,
+  `loopback-detection enable`, and `loopback-detection enable` under the
+  interface.
+- **Jumbo frames** are rlJumboFrames (V.91): current (.1) and after reset
+  (.2), both 1 on / 2 off. Setting after reset to 1 puts `port jumbo-frame`
+  in running at once, while current stays 2 and ifMtu stays 1500 until the
+  switch restarts. The app writes only after reset and says a restart is
+  needed; it never restarts for this.
 
 ## Spanning tree (`switch-stp.js`, `29-stp-settings.js`)
 
@@ -728,6 +742,48 @@ recording.
   back, a new shape profile made for queue 5 on gi1/0/5 and removed, CoS 5
   and DSCP 10 moved and put back (CoS with "Put back the defaults"), and
   the end state matched the start. Every write took its first form.
+
+## RMON and sFlow (`switch-monitor.js`, `37-monitor.js`)
+
+Probed 2 Dec 2026 on .253 (C1300, 4.1.9.92) with
+`scripts/probe-monitoring.js`, which first made each kind of row from the CLI
+so the encoding follows a switch-made row, then tried the SNMP forms and put
+everything back.
+
+- **RMON tables** (RFC 2819): etherStats has a row for all 424 ifIndexes.
+  history control, alarm, event and log start empty. The rlRmon quota is 50
+  buckets (300 at most), and the log keeps 300 entries at most.
+- **Creating a row:** createRequest(2), then the columns, then valid(1),
+  as three SETs, works for event, alarm and history control. `createEntry`
+  tries that first, then createRequest with the columns and valid, then
+  columns with valid. Deleting is invalid(4), for rows made either way.
+- **Editing a valid alarm is refused** (InconsistentValue on the column).
+  Setting underCreation(3), then the column, then valid works. The app
+  removes and re-adds instead of editing.
+- **Events:** a CLI-made event reads community "Default Community". An SNMP
+  event with no community shows `community ""` in running. The app does not
+  send a community (its events only log).
+- **History index:** the history row made by SNMP showed in running as
+  `rmon collection stats owner sbsp-snmp buckets 10 interval 60`, with no
+  index. The live test checks how it shows rows the app makes.
+- **sFlow receivers** (sFlowRcvrTable, 8 rows): a free row reads owner '',
+  timeout 0, max datagram 1400, address type 1, address 0.0.0.0, port 6343,
+  version 5. A CLI-made receiver reads owner "local" and timeout 2147483647.
+  Setting owner and timeout, then the rest, works.
+- **Freeing a receiver:** setting the owner to '' is refused (WrongValue).
+  The app tries, in order: timeout 0; owner '' with timeout 0; address 0.0.0.0
+  then owner ''; owner ''. It reads back an empty owner. Which one the switch
+  takes is recorded by the live test below.
+- **Samplers and pollers** (sFlowFsTable, sFlowCpTable) have rows for 416
+  ifIndexes. The index is the data source OID with its length first, then the
+  instance, for example `11.1.3.6.1.2.1.2.2.1.1.4.1` for gi1/0/4. The default
+  header size is 128. Setting the receiver and rate (FS), or the receiver and
+  interval (CP), in one PDU works and shows as `sflow flow-sampling N R` and
+  `sflow counters-sampling N R`. Receiver 0 stops them.
+- **sFlow statistics** are rlsFlowStatisticsTable (V.147.1.1), column 1 the
+  data source, the same length-prefixed index.
+- **A walk returns an OctetString as text,** hex with spaces when it isn't
+  printable, so the receiver address is read by GET for the exact bytes.
 
 ## Port actions (`routes/ports.js`)
 

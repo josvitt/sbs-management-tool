@@ -407,7 +407,8 @@ pattern for any NEW interactive module, and §B2–§B6 describe it in full.
 
 **(b2) Keyed panels with a server-side reader** — **snmpcfg, flash, capture**, and the
 settings panels in `SERVER_PANELS` (**maint, system, portfeatures, stpsettings,
-security, ipv6, qos**). The settings panels qualify under test 1 below for their
+security, ipv6, qos**, and **rmon** and **sflow**, which share the `monitor`
+reader through `SHARES_READER`). The settings panels qualify under test 1 below for their
 writes rather than their reads: each write is server logic over several PDUs (the
 forms `tryForms` tries in turn, an undo when a step is refused, a TFTP copy), which
 the browser's single `snmpSet` cannot do. They share one loader, one write path and
