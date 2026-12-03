@@ -44,7 +44,7 @@
   // result. Go back uses the same watch with no steps.
   let updateWatch = null;
   const UPDATE_REOPEN_KEY = 'sbs-update-reopen';
-  // A service installed before 2.16.3 waits longer after each restart until
+  // A service installed before 2.17.1 waits longer after each restart until
   // its next start (service-location.js), so this allows for one long wait.
   const UPDATE_WAIT_MAX_MS = 10 * 60 * 1000;
 

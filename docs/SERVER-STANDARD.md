@@ -740,7 +740,7 @@ loaded, and Windows will not rename a folder holding a loaded file.
   on 75 only. The wrapper waits `--wait` seconds and multiplies that wait by
   `1 + --grow` after every exit, and never sets it back while it runs (its
   reset branch is unreachable): with the 2 s / 0.5 that installs before
-  2.16.3 used, the wait passed 4 minutes by the 12th exit since the service
+  2.17.1 used, the wait passed 4 minutes by the 12th exit since the service
   started (measured on node-windows 1.0.0-beta.8: 2, 3, 4.5, 6.75, 10.1,
   15.2, 22.6 s ...). So the service uses a fixed wait, `RESTART_WAIT_S` (5 s)
   with `RESTART_GROW` 0 (`service-location.js`), which also keeps a crash

@@ -1400,6 +1400,13 @@ input.value-changed, select.value-changed, textarea.value-changed {
   font-family: inherit; width: 100%; box-sizing: border-box;
 }
 .acl-fsec-body .card-sub { grid-column: 1 / -1; margin: 0 0 2px; }
+/* A field across the whole section: a login banner's text (40-access.js). */
+.acl-fsec-body .snmp-field.field-wide { grid-column: 1 / -1; }
+.acl-fsec-body .snmp-field textarea {
+  padding: 7px 10px; background: var(--panel); color: var(--text);
+  border: 1px solid var(--panel-border); border-radius: 8px; font-size: 13px;
+  font-family: var(--mono); width: 100%; box-sizing: border-box; min-height: 140px; resize: vertical;
+}
 /* Address group: "Any" toggle, then an IP / prefix line that dims when Any is on. */
 .acl-addr { display: flex; flex-direction: column; gap: 7px; }
 .acl-any { display: flex; align-items: center; gap: 7px; font-size: 13px; color: var(--text); cursor: pointer; }

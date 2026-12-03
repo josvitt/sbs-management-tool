@@ -111,7 +111,7 @@ function restartWaitXml(xml) {
 
 /**
  * Set the installed service's restart wait (restartWaitXml) in its
- * definition, for services installed before 2.16.3. The service reads it when
+ * definition, for services installed before 2.17.1. The service reads it when
  * it starts, so it applies from the next service start or reboot. Returns the
  * files changed; never throws (a file it cannot write stays as it was).
  */

@@ -37,12 +37,16 @@ function readRoute(app, path, fn) {
   });
 }
 
-/** POST path: a write under the write hold, logged under tag. */
-function writeRoute(app, tag, path, what, fn, userError) {
+/**
+ * POST path: a write under the write hold, logged under tag. `session`
+ * ({ timeout, retries }) overrides the target's for a write the switch takes
+ * long to answer and must not be sent twice (a new HTTPS key).
+ */
+function writeRoute(app, tag, path, what, fn, userError, session) {
   app.post(path, writeHold(), async (req, res) => {
     const target = needTarget(req, res); if (!target) return;
     try {
-      const r = await withSession(target, (s) => fn(s, req.body || {}));
+      const r = await withSession(session ? Object.assign({}, target, session) : target, (s) => fn(s, req.body || {}));
       log.info(tag, what, Object.assign({ host: target.host }, r));
       res.json(Object.assign({ ok: true }, r));
     } catch (e) {
