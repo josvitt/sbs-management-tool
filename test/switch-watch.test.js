@@ -51,6 +51,17 @@ function sample() {
   for (const [t, cols] of [[1, [8, 8, 896, 896]], [2, [0, 0, 224, 896]]]) {
     cols.forEach((n, i) => { v[watch.RESOURCE + '.' + (i + 2) + '.' + t] = u32(n); });
   }
+  // The component list as .253 answered with an SFP-10G-SR in te1/0/1: a
+  // flash chip (type 4) beside it, the module's fields padded with spaces,
+  // its product number raw bytes. te1/0/2 has a module with no readings.
+  v[watch.COMPONENTS + '.4.1.4.1'] = str('Macronix');
+  v[watch.COMPONENTS + '.5.1.4.1'] = str('MX30LF4G28AD 512MB');
+  v[watch.COMPONENTS + '.4.1.5.49'] = str('CISCO-AVAGO     ');
+  v[watch.COMPONENTS + '.5.1.5.49'] = str('10G BASE-SR');
+  v[watch.COMPONENTS + '.10.1.5.49'] = str('AVA1727A59E     ');
+  v[watch.COMPONENTS + '.4.1.5.50'] = str('CISCO-AVAGO     ');
+  v[watch.COMPONENTS + '.5.1.5.50'] = str('10G BASE-SR');
+  v[watch.COMPONENTS + '.10.1.5.50'] = [T.OctetString, Buffer.from([0x66, 0xb4, 0x0c])];
   return v;
 }
 
@@ -63,12 +74,17 @@ test('readWatch reads queues, storm drops, SFP readings, TCAM pools and routes',
   assert.deepEqual(r.storm.filter((x) => x.droppedBytes), [{ ifIndex: 49, traffic: 'broadcast', droppedBytes: 64000, lastDrop: '03-12-2026 10:45:12' }]);
   assert.deepEqual(r.sfp, [{
     ifIndex: 49,
+    module: { vendor: 'CISCO-AVAGO', kind: '10G BASE-SR', serial: 'AVA1727A59E' },
     temperature: { value: 41, unit: 'degree', alarm: null },
     supply: { value: 3300000, unit: 'microVolt', alarm: null },
     txBias: { value: 6200, unit: 'microAmper', alarm: null },
     txPower: { value: 560, unit: 'microWatt', alarm: null },
     rxPower: { value: 12, unit: 'microWatt', alarm: 'lowAlarm' }
-  }], 'the cable-test row is not an SFP reading');
+  }, {
+    ifIndex: 50,
+    module: { vendor: 'CISCO-AVAGO', kind: '10G BASE-SR', serial: null },
+    temperature: null, supply: null, txBias: null, txPower: null, rxPower: null
+  }], 'the cable-test row is not an SFP reading; a module with no light is listed without readings; raw bytes are not a serial');
   assert.deepEqual(r.tcam, [
     { profile: 'tcam0', pool: 'misc', minimum: 0, fixed: 36, inUse: 122, size: 938 },
     { profile: 'tcam1', pool: 'router', minimum: 36, fixed: 0, inUse: 8, size: 132 }]);

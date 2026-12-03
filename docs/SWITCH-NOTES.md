@@ -1068,9 +1068,25 @@ what the reader asks).
   so no drop time has been seen yet.
 - **SFP readings** are rlPhyTestGetTable (V.90.1.2.1) rows of test types 5 to
   9 (temperature, supply, bias current, light sent, light received), with
-  units in column 4 and the module's own alarm in column 5. .253 has no SFP
-  module in and answered only cable-test rows (types 4 and 13 to 24 on ports
-  1 to 3), so the readings are built from the MIB and not yet seen on a module.
+  units in column 4 and the module's own alarm in column 5. Readings are
+  still built from the MIB and not yet seen on a module: .253 answered only
+  cable-test rows (types 4 and 13 to 24 on ports 1 to 3).
+- **SFP modules plugged in** are rlComponentMapperTable (V.243.1.1), the
+  switch's own parts list, indexed unit.type.index. An SFP is type 5 with the
+  port's ifIndex as the index, and has a row only while one is in. On 3 Dec
+  2026 .253 had a Cisco SFP-10G-SR in te1/0/1 with no cable (`show
+  inventory`: PID SFP-10G-SR, VID V03, SN AVA1727A59E). Over SNMP that
+  module was row 1.5.49: column 4 VendorID "CISCO-AVAGO", column 5 DeviceID
+  "10G BASE-SR", column 10 SerialNumber "AVA1727A59E", each padded with
+  spaces. Column 9 (ProductNumber) was 7 raw bytes and column 11 (PartNumber)
+  4 raw bytes, neither of them text, and the PID and VID that `show inventory`
+  prints are nowhere over SNMP. The other sources say nothing about the
+  module. ENTITY-MIB's te1/0/1 port row (class 10) is empty beyond its name,
+  with no entity for the module. swIfTransceiverType (V.43.1.1.7) is 2 on
+  all four te ports, filled or not. MAU-MIB has no rows for them.
+  rlPhyTestGetTable has no rows for ifIndex 49 to 52 (`show fiber-ports
+  optical-transceiver` printed N/A for each). ifOperStatus is down(2), the
+  same as an empty port.
 - **Hardware tables** are rlSysmngTcamAllocationsTable (V.204.1.1.1), indexed
   by the profile name (length-prefixed) and the pool (router 1, iscsi 2,
   voip 3, misc 4): tcam0/misc 122 in use of 938 (36 set by configuration),
