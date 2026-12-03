@@ -94,16 +94,17 @@ test('the voice mode is set and read back', async () => {
 
 test('a policy is made with every column and createAndGo in one PDU, then deleted', async () => {
   const v = sample();
+  v[pp.MED_VOICE_MODE] = int(0);
   const s = fakeSession(v, agent(v));
-  const r = await pp.addPolicy(s, { number: 30000, app: 'voice', vlan: 11, priority: 5, dscp: 46, tagged: true, ports: [4] });
+  const r = await pp.addPolicy(s, { number: 32, app: 'voice', vlan: 11, priority: 5, dscp: 46, tagged: true, ports: [4] });
   assert.equal(r.via, 'createAndGo with every column');
   const P = pp.MED_POLICY;
-  assert.deepEqual(s.sets[0].map((x) => x.oid), [2, 3, 4, 5, 7, 8, 9].map((c) => P + '.' + c + '.30000'));
+  assert.deepEqual(s.sets[0].map((x) => x.oid), [2, 3, 4, 5, 7, 8, 9].map((c) => P + '.' + c + '.32'));
   assert.equal(s.sets[0][6].value, 4);
   const got = (await pp.readPolicies(s))[0];
-  assert.deepEqual(got, { number: 30000, app: 'voice', vlan: 11, priority: 5, dscp: 46, unknown: null, tagged: true, active: true, ports: [4] });
-  await assert.rejects(pp.addPolicy(s, { number: 30000, app: 'voice' }), /already exists/);
-  assert.deepEqual(await pp.deletePolicy(s, 30000), { number: 30000, deleted: true });
+  assert.deepEqual(got, { number: 32, app: 'voice', vlan: 11, priority: 5, dscp: 46, unknown: null, tagged: true, active: true, ports: [4] });
+  await assert.rejects(pp.addPolicy(s, { number: 32, app: 'voice' }), /already exists/);
+  assert.deepEqual(await pp.deletePolicy(s, 32), { number: 32, deleted: true });
   assert.deepEqual(await pp.readPolicies(s), []);
 });
 
@@ -119,6 +120,7 @@ test('a switch that refuses createAndGo with columns gets createAndWait, the col
 test('a policy changes in place and is checked before any SET', async () => {
   const v = sample();
   const s = fakeSession(v, agent(v));
+  v[pp.MED_VOICE_MODE] = int(0);
   await pp.addPolicy(s, { number: 3, app: 'voice', vlan: 11, priority: 5, dscp: 46, tagged: true, ports: [23, 24] });
   const r = await pp.changePolicy(s, { number: 3, app: 'voice', vlan: 12, priority: 5, dscp: 46, tagged: true, ports: [23] });
   assert.equal(r.via, 'one PDU');
@@ -130,4 +132,14 @@ test('a policy changes in place and is checked before any SET', async () => {
   await assert.rejects(pp.addPolicy(s, { number: 5, app: 'fax' }), /app must be one of/);
   await assert.rejects(pp.addPolicy(s, { number: 5, app: 'voice', vlan: 4095 }), /The VLAN is 0 to 4094/);
   assert.equal(s.sets.length, n);
+});
+
+test('a policy number past 32, or a voice policy while voice follows the voice VLAN, is refused before any SET', async () => {
+  const v = sample();
+  const s = fakeSession(v, agent(v));
+  await assert.rejects(pp.addPolicy(s, { number: 33, app: 'streamingVideo' }), /The policy number is 1 to 32/);
+  await assert.rejects(pp.addPolicy(s, { number: 1, app: 'voice', vlan: 11 }), /voice policy from the voice VLAN turned off/);
+  assert.equal(s.sets.length, 0);
+  const r = await pp.addPolicy(s, { number: 1, app: 'voiceSignaling', vlan: 11, priority: 5, dscp: 24, tagged: true, ports: [23] });
+  assert.equal(r.via, 'createAndGo with every column');
 });

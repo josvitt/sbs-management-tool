@@ -20504,9 +20504,12 @@
   // The policy form: app, VLAN, priority, DSCP, tagged and the ports.
   function policyTab(s, pol, number) {
     return { label: 'Policy', fill: (pane) => {
-      const x = pol || { app: 'voice', vlan: 0, priority: 5, dscp: 46, tagged: true, ports: [] };
+      // While the voice policy follows the voice VLAN, the switch takes no voice policy made by hand.
+      const auto = !!((s._phonepower || {}).data || {}).voiceAuto;
+      const apps = MED_APPS.filter(([a]) => !(auto && a === 'voice' && !(pol && pol.app === 'voice')));
+      const x = pol || { app: apps[0][0], vlan: 0, priority: 5, dscp: 46, tagged: true, ports: [] };
       const sec = formSection(pol ? 'Policy ' + pol.number : 'New policy ' + number);
-      const app = selectInput(MED_APPS.map(([value, label]) => ({ value, label })), x.app);
+      const app = selectInput(apps.map(([value, label]) => ({ value, label })), x.app);
       app.setAttribute('aria-label', 'Application');
       const vlan = numberBox(x.vlan, 0, 4094, 'VLAN');
       const pri = numberBox(x.priority, 0, 7, 'Priority');
@@ -20536,6 +20539,7 @@
           tagged: tagged.checked, ports: boxes.filter((b) => b.checked).map((b) => Number(b.value)) },
         pol ? 'Change policy ' + pol.number : 'Make a network policy', closePopoutOf(pane)));
       pane.appendChild(actions);
+      if (auto) pane.appendChild(el('div', 'card-sub', 'Voice is not offered while the voice policy comes from the voice VLAN. Turn that off first to make one here.'));
       pane.appendChild(el('div', 'card-sub', 'A phone that hears this policy over LLDP-MED puts that kind of traffic on the VLAN with that priority. ' +
         'Untagged: the phone ignores the VLAN and priority and uses only the DSCP value.'));
     } };
@@ -20583,7 +20587,7 @@
         d.voiceAuto ? 'Stop the automatic voice policy' : 'Start the automatic voice policy'), { label: 'Voice policy from the voice VLAN' }))]);
     if (!s._ktReconcile) {
       body.appendChild(subHead('Policies made here', '',
-        s.target ? [headBtn('+ Add policy', () => openTabbedPopout(s, 'Network policy', [policyTab(s, null, next)], []))] : []).node);
+        s.target && next <= 32 ? [headBtn('+ Add policy', () => openTabbedPopout(s, 'Network policy', [policyTab(s, null, next)], []))] : []).node);
     }
     // The table stays mounted when empty, and the note beside it updates in
     // place, so a write that adds the first policy or deletes the last one

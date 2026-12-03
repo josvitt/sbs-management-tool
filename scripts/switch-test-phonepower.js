@@ -15,8 +15,10 @@
  *      their power: the budget is far from used.
  *   3. The voice mode flipped, then back. While it is manual for a second,
  *      phones may hear no voice policy.
- *   4. A network policy made on the highest free number with the test port
- *      only (gi1/0/4 by default), read back; its VLAN changed; then deleted.
+ *   4. A network policy for video conferencing made on the highest free
+ *      number (the switch takes 1 to 32) with the test port only (gi1/0/4
+ *      by default), read back; its VLAN changed; then deleted. Not voice:
+ *      the switch takes no voice policy by hand while voice is automatic.
  *
  * No community is written to the results. Last line: RESTORED OK or
  * NOT RESTORED.
@@ -90,10 +92,10 @@ async function main() {
 
   // ---- 4. a network policy -------------------------------------------------------
   const used = new Set(r0.policies.map((x) => x.number));
-  let number = 32768;
+  let number = pp.MAX_POLICY;
   while (used.has(number)) number--;
   await kit.section('network policy ' + number + ' on port ' + PORT, async () => {
-    const pol = { number, app: 'voice', vlan: 0, priority: 5, dscp: 46, tagged: false, ports: [PORT] };
+    const pol = { number, app: 'videoconferencing', vlan: 0, priority: 4, dscp: 34, tagged: false, ports: [PORT] };
     const a = await post('/api/phonepower/policy', pol);
     check('policy made', a.httpOk, a.error || JSON.stringify(a));
     say('  taken as: ' + (a.via || '?') + (a.refused && a.refused.length ? '; refused before: ' + a.refused.join('; ') : ''));

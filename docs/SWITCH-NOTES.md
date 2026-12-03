@@ -1101,6 +1101,24 @@ LLDP-EXT-MED-MIB.
   createAndWait, the columns and active. The PortList is MSB-first, octet 0
   bit 0x80 = port 1, only as long as the highest port needs.
 
+Live-tested on .253 (4.1.9.92), 3 Dec 2026, first run of
+`scripts/switch-test-phonepower.js` (RESTORED OK, 2 checks failed):
+
+- The usage threshold (95 to 90 and back), legacy detection (off and back)
+  and the power management mode (class limit to port limit and back) each
+  took **one PDU** and read back. The voice update mode went manual and
+  back to auto by one SET each.
+- **Policy 32768 was refused in every form**: createAndGo with every
+  column (wrongValue on the app type column), createAndWait alone
+  (inconsistentValue on RowStatus) and createAndGo alone (the same). Cisco's
+  CLI gives the policy number as 1 to 32 (`lldp med network-policy`), so
+  the index, not the encoding, is the likely cause; the MIB's 1..32768 is
+  what the files define, not what the switch takes. Cisco's LLDP-MED notes
+  also say a voice policy cannot be made by hand while the voice policy is
+  automatic, and that run asked for a voice policy with it automatic. The
+  app now allows 1 to 32 and refuses a hand-made voice policy while voice
+  is automatic, both before any SET. Second run: see below.
+
 ## MIB databases
 
 `public/mib/oid-db.json` (C1200/C1300) and `oid-db-c1300x.json` (C1300X) are

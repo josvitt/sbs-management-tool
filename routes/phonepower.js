@@ -10,7 +10,7 @@ const pp = require('../switch-phonepower');
 const R = require('./lib/settings-route');
 
 // The refusals switch-phonepower.js words as the operator's mistake (a 400).
-const USER_ERROR = /must be|is \d+ to \d+|already exists|does not exist|Nothing to change/;
+const USER_ERROR = /must be|turned off|is \d+ to \d+|already exists|does not exist|Nothing to change/;
 const writeRoute = (app, path, what, fn) => R.writeRoute(app, 'phonepower', path, what, fn, USER_ERROR);
 const POLICY = ['number', 'app', 'vlan', 'priority', 'dscp', 'tagged', 'ports'];
 

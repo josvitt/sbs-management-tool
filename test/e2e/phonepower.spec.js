@@ -42,7 +42,7 @@ test.describe('Network policies for phones', () => {
     await expect(c.getByRole('row', { name: /23/ })).toContainText('46');
   });
 
-  test('makes a policy on a port, then deletes it', async ({ page }) => {
+  test('makes a policy on a port, then deletes it (voice itself is not offered while it comes from the voice VLAN)', async ({ page }) => {
     const c = card(page, 'Network policies for phones');
     await c.getByRole('button', { name: '+ Add policy' }).click();
     const pop = page.getByRole('dialog', { name: 'Network policy' });
@@ -50,7 +50,7 @@ test.describe('Network policies for phones', () => {
     await pop.getByRole('checkbox', { name: 'gi1/0/4' }).check();
     await pop.getByRole('button', { name: 'Make policy' }).click();
     await expect(pop).toBeHidden();
-    const row = c.getByRole('row', { name: /^1 Voice/ });
+    const row = c.getByRole('row', { name: /^1 Voice signaling/ });
     await expect(row).toContainText('gi1/0/4');
     await row.getByRole('button', { name: 'Delete' }).click();
     await row.getByRole('button', { name: 'Confirm?' }).click();

@@ -18,7 +18,7 @@
  *     a notice when use passes it)
  *   CISCOSB-LLDP-MIB:
  *     rlLldpXMedLocMediaPolicyContainerTable V.110.1.2.1.1 (index: policy
- *       number 1..32768): .2 AppType, .3 VlanID (0..4095), .4 Priority
+ *       number; the MIB says 1..32768, the switch takes 1..32): .2 AppType, .3 VlanID (0..4095), .4 Priority
  *       (0..7), .5 Dscp (0..63), .6 Unknown, .7 Tagged (TruthValue), .8
  *       Ports (PortList), .9 RowStatus
  *     rlLldpXMedNetPolVoiceUpdateMode V.110.1.2.2.0 (manual 0, auto 1: the
@@ -33,6 +33,11 @@
  * disconnect, legacy and inrush test enabled, 49 °C; groups 2 to 8 nonPoe.
  * Voice update mode auto; the container table empty; ports 23 and 24
  * advertise voice on VLAN 11, priority 5, DSCP 46, tagged.
+ *
+ * Live on .253 the same day: policy 32768 was refused in every form (the
+ * CLI's range is 1 to 32), and Cisco's notes say a voice policy cannot be
+ * made by hand while the voice update mode is auto. Both are checked here
+ * before any SET.
  */
 
 const snmp = require('net-snmp');
@@ -57,6 +62,8 @@ const APPS = { voice: 1, voiceSignaling: 2, guestVoice: 3, guestVoiceSignaling: 
   videoconferencing: 6, streamingVideo: 7, videoSignaling: 8 };
 const APP_OF = Object.fromEntries(Object.entries(APPS).map(([k, v]) => [v, k]));
 const MAX_PORT = 4096;
+// The CLI's range (lldp med network-policy 1-32); the MIB's PolicyNumber says 1..32768.
+const MAX_POLICY = 32;
 
 const nameOf = (map, v) => (v == null ? null : (map[Number(v)] || null));
 const keyOf = (map, name) => {
@@ -216,7 +223,7 @@ async function setVoiceAuto(session, auto) {
 
 function checkPolicy(p) {
   const o = p || {};
-  const number = wholeIn(o.number, 1, 32768, 'The policy number');
+  const number = wholeIn(o.number, 1, MAX_POLICY, 'The policy number');
   if (!(o.app in APPS)) throw new Error('app must be one of ' + Object.keys(APPS).join(', ') + '.');
   return {
     number,
@@ -227,6 +234,13 @@ function checkPolicy(p) {
     tagged: !!o.tagged,
     ports: Array.from(new Set((o.ports || []).map(Number))).sort((a, b) => a - b)
   };
+}
+// A voice policy made by hand is refused while the voice policy follows the
+// voice VLAN (Cisco: "you cannot manually configure a voice network policy").
+async function checkVoiceManual(session, x) {
+  if (x.app !== 'voice') return;
+  const s = await getScalars(session, { voiceMode: MED_VOICE_MODE }).catch(() => ({}));
+  if (Number(s.voiceMode) === 1) throw new Error('A voice policy must be made with the voice policy from the voice VLAN turned off.');
 }
 const TV = (b) => (b ? 1 : 2);
 function policyColumns(x) {
@@ -246,6 +260,7 @@ const samePolicy = (now, x) => !!now && now.app === x.app && now.vlan === x.vlan
  */
 async function addPolicy(session, p) {
   const x = checkPolicy(p);
+  await checkVoiceManual(session, x);
   const rs = (v) => I(MED_POLICY + '.9.' + x.number, v);
   const existing = (await readPolicies(session)).find((q) => q.number === x.number);
   if (existing) throw new Error('Policy ' + x.number + ' already exists.');
@@ -261,6 +276,7 @@ async function addPolicy(session, p) {
 /** Change a policy's values or ports in place. The read-back decides. */
 async function changePolicy(session, p) {
   const x = checkPolicy(p);
+  await checkVoiceManual(session, x);
   const before = (await readPolicies(session)).find((q) => q.number === x.number);
   if (!before) throw new Error('Policy ' + x.number + ' does not exist.');
   const cols = policyColumns(x);
@@ -276,7 +292,7 @@ async function changePolicy(session, p) {
 
 /** Delete a policy. */
 async function deletePolicy(session, number) {
-  const n = wholeIn(number, 1, 32768, 'The policy number');
+  const n = wholeIn(number, 1, MAX_POLICY, 'The policy number');
   await setVarbinds(session, [I(MED_POLICY + '.9.' + n, ROW.destroy)]);
   if ((await readPolicies(session)).some((q) => q.number === n)) throw new Error('Policy ' + n + ' still reads back after deleting it.');
   return { number: n, deleted: true };
@@ -284,5 +300,5 @@ async function deletePolicy(session, number) {
 
 module.exports = {
   readPhonePower, readPoeMain, readPolicies, readAdvertised, setPoeMain, setVoiceAuto, addPolicy, changePolicy, deletePolicy,
-  encodePortList, decodePortList, appsOfBits, RL_PSE, PSE, MED_POLICY, MED_VOICE_MODE, MED_ADVERTISED, APPS
+  encodePortList, decodePortList, appsOfBits, MAX_POLICY, RL_PSE, PSE, MED_POLICY, MED_VOICE_MODE, MED_ADVERTISED, APPS
 };
