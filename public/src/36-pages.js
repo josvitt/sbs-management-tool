@@ -11,7 +11,8 @@
   const NAV = [
     { group: 'Watch', items: [
       { key: 'home', title: 'Health' },
-      { key: 'activity', title: 'Events and logs' }] },
+      { key: 'activity', title: 'Events and logs' },
+      { key: 'drops', title: 'Drops and hardware' }] },
     { group: 'Configure', items: [
       { title: 'System', kids: [['system', 'Name and time'], ['users', 'Users and access'], ['snmp', 'SNMP']] },
       { title: 'Ports', kids: [['ports', 'Every port'], ['neighbors', 'What is plugged in'], ['lag', 'Port channels'], ['portset', 'Discovery and recovery']] },
@@ -34,6 +35,7 @@
   const PAGES = {
     home: { title: 'Health' },
     activity: { title: 'Events and logs' },
+    drops: { title: 'Drops and hardware' },
     system: { title: 'Name and time' },
     users: { title: 'Users and access' },
     snmp: { title: 'SNMP' },
@@ -1018,7 +1020,8 @@
       ['IGMP snooping', 'mcast'], ['MLD snooping', 'mcast'], ['Phone makers (OUI)', 'voice'], ['Trusted ports', 'dhcp'], ['ARP inspection', 'dhcp'], ['DHCP snooping', 'dhcp'], ['IP source guard', 'dhcp'], ['DHCP relay', 'dhcpsrv'], ['DHCP servers', 'dhcpsrv'], ['SYN flood', 'dos'], ['Martian addresses', 'dos'],
       ['CoS to queue', 'qos'], ['DSCP to queue', 'qos'], ['Rate limit', 'qos'], ['Reboot later', 'reboot'], ['Wireshark capture', 'capture'], ['RMON alarms', 'monitor'], ['Port history', 'monitor'], ['sFlow', 'monitor'], ['SSH', 'connection'], ['Console cable', 'connection'],
       ['SNMP sign-in', 'connection'], ['How often the switch is read', 'connection'], ['PoE', 'ports'], ['Shut down a port', 'ports'],
-      ['Logging levels', 'activity'], ['Log buffer', 'activity'], ['Failed sign-ins', 'who'], ['UDLD', 'portset'], ['Green Ethernet', 'portset'], ['Protected ports', 'portset']];
+      ['Logging levels', 'activity'], ['Log buffer', 'activity'], ['Failed sign-ins', 'who'], ['UDLD', 'portset'], ['Green Ethernet', 'portset'], ['Protected ports', 'portset'],
+      ['TCAM', 'drops'], ['Dropped packets', 'drops'], ['SFP light levels', 'drops'], ['Transceiver temperature', 'drops'], ['PoE faults', 'drops'], ['Routes in hardware', 'drops']];
     for (const [t, pg] of extra) {
       const where = (navOf(pg) || {}).label || PAGES[pg].title;
       if (!out.some((o) => o.label === t && o.where === where)) out.push({ label: t, where, go: () => showPage(s, pg) });

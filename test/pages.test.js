@@ -36,7 +36,7 @@ const navPages = () => nav().flatMap((g) => g.items.flatMap((it) => (it.kids ? i
 test('the section list is Watch, Configure and Maintain, with Configure in the agreed order', () => {
   const n = nav();
   assert.deepEqual(n.map((g) => g.group), ['Watch', 'Configure', 'Maintain']);
-  assert.deepEqual(n[0].items.map((i) => i.title), ['Health', 'Events and logs']);
+  assert.deepEqual(n[0].items.map((i) => i.title), ['Health', 'Events and logs', 'Drops and hardware']);
   assert.deepEqual(n[1].items.map((i) => i.title), ['System', 'Ports', 'Spanning tree', 'VLANs', 'IP and routing', 'Security', 'QoS']);
   assert.deepEqual(n[2].items.map((i) => i.title), ['Configuration', 'Firmware and files', 'Reboot', 'Diagnostics', 'Command line', 'Connection']);
   const kids = (t) => n[1].items.find((i) => i.title === t).kids.map((k) => k[1]);

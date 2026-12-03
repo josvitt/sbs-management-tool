@@ -68,7 +68,7 @@ function sample() {
 
 test('readPorts reads PoE, security, storm control, errdisable, discovery, EEE, mirroring and cable tests', async () => {
   const r = await ports.readPorts(fakeSession(sample()));
-  assert.deepEqual(r.poe, [{ group: 1, port: 5, admin: true, detection: 'deliveringPower', priority: 'high', powerClass: 4,
+  assert.deepEqual(r.poe, [{ group: 1, port: 5, admin: true, detection: 'deliveringPower', priority: 'high', powerClass: 3,
     powerMw: 7500, limitMw: 30000, operLimitMw: 30000, poeType: 'poeplus', bt: null }]);
   assert.deepEqual(r.security, [{ ifIndex: 5, locked: true, operLocked: true, mode: 'dynamic', maxMacs: 10, macCount: 3 }]);
   assert.deepEqual(r.ports, [5]);

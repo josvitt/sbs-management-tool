@@ -8,7 +8,7 @@
  * Objects (vendor root V = 1.3.6.1.4.1.9.6.1.101 unless noted):
  *   pethPsePortTable 1.3.6.1.2.1.105.1.1.1 (index group.port):
  *     .3 AdminEnable (1/2), .6 DetectionStatus, .7 PowerPriority (critical 1,
- *     high 2, low 3), .10 PowerClassifications
+ *     high 2, low 3), .10 PowerClassifications (class0 1 .. class4 5)
  *   rlPethPsePortTable V.108.1.1 (same index): .5 OutputPower (mW),
  *     .6 PowerLimit (mW, rw), .9 OperPowerLimit (mW), .13 SupportPoeType
  *   rlPethPseBtPortTable V.151.1.1 (same index), 802.3bt per pair set:
@@ -295,7 +295,8 @@ async function readPoe(session) {
       admin: truth(r.cols[3]),
       detection: named(POE_DETECT, r.cols[6]),
       priority: named(POE_PRIORITY, r.cols[7]),
-      powerClass: num(r.cols[10]),
+      // pethPsePortPowerClassifications is class0(1) .. class4(5): the class is one less.
+      powerClass: r.cols[10] == null ? null : num(r.cols[10]) - 1,
       powerMw: num(x[5]), limitMw: num(x[6]), operLimitMw: num(x[9]),
       poeType: named(POE_TYPE, x[13])
     };
@@ -888,7 +889,7 @@ module.exports = {
   setLoopback, setLoopbackPort, setJumbo, setProtectedPort, setUdld, setUdldPort, setGreen, setGreenPort,
   PROTECTED, UDLD_PORTS, GREEN_PORTS, UDLD_TIMES,
   readPorts, readPortErrors, presentPorts, presentTypes, setPoe, setPortSecurity, setStorm, setErrdisableInterval, setErrdisableCause, setGlobal,
-  setLldpPort, setCdpPort, setEeePort, addMirror, removeMirror, addMirrorSource, removeMirrorSource, cableTest, walkColumns, getRows, SCALARS, PRESENT_TYPE, TRAFFIC,
+  setLldpPort, setCdpPort, setEeePort, addMirror, removeMirror, addMirrorSource, removeMirrorSource, cableTest, walkColumns, getRows, counterValue, SCALARS, PRESENT_TYPE, TRAFFIC,
   PETH, RL_PETH, BT_PORTS, DOT3, QUEUE_STATS, SWIF, STORM, ERRDIS, LLDP_PORTS, CDP_IF, EEE_PORTS, SPAN_DEST, SPAN_SRC, PHY_GET, LBD, LBD_PORTS, JUMBO,
   CAUSES, LOCK_MODE, LLDP_ADMIN, POE_PRIORITY,
   readPortSecurity: readSecurity   // port security alone, for a lock trap (module-collection.js)

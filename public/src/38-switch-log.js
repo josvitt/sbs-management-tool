@@ -25,26 +25,11 @@
   const SEVERITY_WORDS = { emergency: 'Emergency', alert: 'Alert', critical: 'Critical', error: 'Error', warning: 'Warning', notice: 'Notice', info: 'Info', debug: 'Debug' };
   const SEVERITY_PILL = { emergency: 'crit', alert: 'crit', critical: 'crit', error: 'crit', warning: 'warn', notice: 'idle', info: 'idle', debug: 'idle' };
 
-  // The reader's data for a card built on it, or null after showing why
-  // there is none yet (no SNMP, waiting, an error).
-  function logsReady(s, body, p, what) {
-    if (!s.target) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Connect with SNMP to see ' + what + '.')); return null; }
-    s._logs = s._logs || {};
-    if (!s._ktReconcile) panelEnsure(s, 'logs');
-    const d = s._logs.data;
-    const shape = !d ? 'wait' : (d.error ? 'error' : 'ready');
-    if (s._ktReconcile && p._logsShape !== shape) { s._ktStructural = true; return null; }
-    p._logsShape = shape;
-    if (shape === 'wait') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Waiting for data…')); return null; }
-    if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', 'Could not read ' + what + ': ' + d.error)); return null; }
-    return d;
-  }
-
   // ---- The switch's own log ----
 
   function paintSwitchLogPanel(s, body, p) {
     if (!s._ktReconcile) clear(body);
-    const d = logsReady(s, body, p, 'the switch’s log');
+    const d = readerReady(s, body, p, 'logs', 'the switch’s log');
     if (!d) return;
     const entries = d.entries || [];
     const shape = entries.length ? 'e' : '';
@@ -99,7 +84,7 @@
 
   function paintSigninsPanel(s, body, p) {
     if (!s._ktReconcile) clear(body);
-    const d = logsReady(s, body, p, 'failed sign-ins');
+    const d = readerReady(s, body, p, 'logs', 'failed sign-ins');
     if (!d) return;
     const rows = d.failedSignins || [];
     const shape = rows.length ? 'r' : '';

@@ -63,27 +63,34 @@
   // The 802.3bt detail (switch-ports.js readPoeBt): each pair set in use,
   // its class and the power the switch set aside, and any faults counted.
   // Pair set B shows only when it carries power: a one-signature device
-  // draws on A, and B then reads as a fault with no meaning.
-  function poeBtFacts(bt) {
-    const dl = el('dl', 'port-detail-grid');
-    const add = (k, v) => { if (!v) return; dl.appendChild(el('dt', '', k)); dl.appendChild(el('dd', '', v)); };
-    const pairWords = (x) => {
-      const cls = x.assignedClass && x.assignedClass !== 'none' ? 'class ' + x.assignedClass +
-        (x.measuredClass && x.measuredClass !== x.assignedClass && x.measuredClass !== 'none' ? ' (measured ' + x.measuredClass + ')' : '') : '';
-      return [POE_WORDS[x.detection] || x.detection, cls, x.allocMw ? watts(x.allocMw) + ' set aside' : ''].filter(Boolean).join(', ');
-    };
-    const inUse = (x) => x && (x.detection === 'deliveringPower' || x.allocMw > 0);
-    add('Pair set A', bt.a ? pairWords(bt.a) : '');
-    if (inUse(bt.b)) add('Pair set B', pairWords(bt.b));
-    if (bt.method === 'autoclass') add('Class found by', 'Autoclass');
+  // draws on A, and B then reads as a fault with no meaning. The port
+  // popout's PoE tab and the PoE card on Drops and hardware both use these.
+  const poeBtInUse = (x) => !!x && (x.detection === 'deliveringPower' || x.allocMw > 0);
+  /** One pair set in words: "Delivering power, class 4, 25.5 W set aside". */
+  function poeBtPairWords(x) {
+    const cls = x.assignedClass && x.assignedClass !== 'none' ? 'class ' + x.assignedClass +
+      (x.measuredClass && x.measuredClass !== x.assignedClass && x.measuredClass !== 'none' ? ' (measured ' + x.measuredClass + ')' : '') : '';
+    return [POE_WORDS[x.detection] || x.detection, cls, x.allocMw ? watts(x.allocMw) + ' set aside' : ''].filter(Boolean).join(', ');
+  }
+  /** The faults counted on the pair sets in use: ["2 overload", ...], empty when none. */
+  function poeBtFaults(bt) {
     const faults = [];
-    for (const x of [bt.a, inUse(bt.b) ? bt.b : null]) {
+    for (const x of [bt.a, poeBtInUse(bt.b) ? bt.b : null]) {
       if (!x) continue;
       if (x.overload) faults.push(x.overload + ' overload');
       if (x.denied) faults.push(x.denied + ' power denied');
       if (x.invalidSignature) faults.push(x.invalidSignature + ' invalid signature');
       if (x.mpsAbsent) faults.push(x.mpsAbsent + ' device gone');
     }
+    return faults;
+  }
+  function poeBtFacts(bt) {
+    const dl = el('dl', 'port-detail-grid');
+    const add = (k, v) => { if (!v) return; dl.appendChild(el('dt', '', k)); dl.appendChild(el('dd', '', v)); };
+    add('Pair set A', bt.a ? poeBtPairWords(bt.a) : '');
+    if (poeBtInUse(bt.b)) add('Pair set B', poeBtPairWords(bt.b));
+    if (bt.method === 'autoclass') add('Class found by', 'Autoclass');
+    const faults = poeBtFaults(bt);
     add('Faults since start', faults.length ? faults.join(', ') : 'None');
     return dl;
   }

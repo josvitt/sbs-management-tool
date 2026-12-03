@@ -1400,6 +1400,12 @@
     { key: 'events', title: 'Events', page: 'activity', needs: () => true },
     // The switch's own log, read with every full collection (38-switch-log.js).
     { key: 'swlog', title: 'Switch log', page: 'activity', needs: () => true },
+    // ---- Watch: Drops and hardware (39-drops.js) ----
+    { key: 'qdrops', title: 'Queue drops', page: 'drops', needs: () => true },
+    { key: 'stormdrops', title: 'Storm control drops', page: 'drops', size: 'half', needs: () => true },
+    { key: 'tcam', title: 'Hardware tables', page: 'drops', size: 'half', needs: () => true },
+    { key: 'poedetail', title: 'PoE on every port', page: 'drops', needs: (s) => !!(s.health && (s.health.poePorts || []).length) },
+    { key: 'sfp', title: 'SFP modules', page: 'drops', needs: () => true },
 
     // ---- Configure: System ----
     // Clock and SNTP on Name and time; local users and management access
@@ -2613,7 +2619,12 @@
     rmon: ['interfaces'],
     sflow: ['interfaces'],
     swlog: [],
-    signins: []
+    signins: [],
+    qdrops: [],
+    stormdrops: [],
+    tcam: [],
+    poedetail: [],
+    sfp: []
   };
   function panelDependsOn(key, changedTables) {
     const deps = PANEL_TABLE_DEPS[key];
@@ -3403,7 +3414,7 @@
   // has no mounted keyed tables yet (caller should fall back to a full repaint).
   // panelIsConverted lists the keys that use keyed tables for every table they
   // render; a converted panel is safe to reconcile without a full repaint.
-  const KEYED_PANELS = new Set(['interfaces', 'hardware', 'auth', 'aaa', 'vlans', 'connected', 'routing', 'acl', 'snmpcfg', 'stp', 'capture', 'maint', 'system', 'portfeatures', 'stpsettings', 'security', 'multicast', 'qos', 'everyport', 'mirror', 'portchannels', 'flash', 'reboot', 'voice', 'dhcp', 'dos', 'rmon', 'sflow', 'arp', 'swlog', 'signins']);
+  const KEYED_PANELS = new Set(['interfaces', 'hardware', 'auth', 'aaa', 'vlans', 'connected', 'routing', 'acl', 'snmpcfg', 'stp', 'capture', 'maint', 'system', 'portfeatures', 'stpsettings', 'security', 'multicast', 'qos', 'everyport', 'mirror', 'portchannels', 'flash', 'reboot', 'voice', 'dhcp', 'dos', 'rmon', 'sflow', 'arp', 'swlog', 'signins', 'qdrops', 'stormdrops', 'tcam', 'poedetail', 'sfp']);
   // A converted panel may still have sections built on a full paint only (auth's
   // 802.1X editor). When a refresh changes a table those read, full-repaint
   // instead of reconciling.
@@ -6851,6 +6862,11 @@
     if (key === 'sflow') { paintSflowPanel(s, body, p); return; }
     if (key === 'swlog') { paintSwitchLogPanel(s, body, p); return; }
     if (key === 'signins') { paintSigninsPanel(s, body, p); return; }
+    if (key === 'qdrops') { paintQueueDropsPanel(s, body, p); return; }
+    if (key === 'stormdrops') { paintStormDropsPanel(s, body, p); return; }
+    if (key === 'tcam') { paintTcamPanel(s, body, p); return; }
+    if (key === 'poedetail') { paintPoeDetailPanel(s, body, p); return; }
+    if (key === 'sfp') { paintSfpPanel(s, body, p); return; }
     const h = s.health;
     if (!h) { body.appendChild(el('div', 'card-sub', 'No SNMP data yet.')); return; }
     const sc = (k) => (h.scalars[k] ? h.scalars[k].display : null);
@@ -10950,7 +10966,7 @@
   // Panels that draw from another panel's reader: panel key -> the reader's
   // keys. Multicast snooping sits with VLANs but is read with security;
   // Every port shows a column or two from each per-port reader.
-  const SHARES_READER = { multicast: ['security'], dos: ['security'], reboot: ['maint'], everyport: ['portfeatures', 'stpsettings', 'security', 'qos'], mirror: ['portfeatures'], rmon: ['monitor'], sflow: ['monitor'], swlog: ['logs'], signins: ['logs'] };
+  const SHARES_READER = { multicast: ['security'], dos: ['security'], reboot: ['maint'], everyport: ['portfeatures', 'stpsettings', 'security', 'qos'], mirror: ['portfeatures'], rmon: ['monitor'], sflow: ['monitor'], swlog: ['logs'], signins: ['logs'], qdrops: ['watch'], stormdrops: ['watch'], tcam: ['watch'], sfp: ['watch'], poedetail: ['portfeatures'] };
 
   // Reconcile a b2 panel after its loader or a write, or repaint it when the
   // pass is structural. Does nothing when the panel is closed or collapsed.
@@ -10989,8 +11005,27 @@
     // No panel of its own: RMON and sFlow both draw from it (SHARES_READER).
     monitor: { state: '_mon', url: '/api/monitor/status', collected: 'monitor', words: 'RMON and sFlow settings' },
     // No panel of its own: Switch log and Failed sign-ins draw from it.
-    logs: { state: '_logs', url: '/api/logs/status', collected: 'logs', words: 'the switch\u2019s log' }
+    logs: { state: '_logs', url: '/api/logs/status', collected: 'logs', words: 'the switch\u2019s log' },
+    // No panel of its own: the Drops and hardware cards draw from it.
+    watch: { state: '_watch', url: '/api/watch/status', collected: 'watch', words: 'drops and hardware use' }
   };
+
+  // A settings reader's data for a card drawn from it (SHARES_READER), or
+  // null after showing why there is none yet: no SNMP, waiting, an error.
+  // The switch log, failed sign-ins and the Drops and hardware cards use it.
+  function readerReady(s, body, p, key, what) {
+    if (!s.target) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Connect with SNMP to see ' + what + '.')); return null; }
+    const def = SERVER_PANELS[key];
+    s[def.state] = s[def.state] || {};
+    if (!s._ktReconcile) panelEnsure(s, key);
+    const d = s[def.state].data;
+    const shape = !d ? 'wait' : (d.error ? 'error' : 'ready');
+    if (s._ktReconcile && p._rdShape !== shape) { s._ktStructural = true; return null; }
+    p._rdShape = shape;
+    if (shape === 'wait') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Waiting for data…')); return null; }
+    if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', 'Could not read ' + what + ': ' + d.error)); return null; }
+    return d;
+  }
 
   // Read a settings panel's status from the server, then reconcile the panel.
   // One read at a time per panel; resolves when it lands.
@@ -15494,27 +15529,34 @@
   // The 802.3bt detail (switch-ports.js readPoeBt): each pair set in use,
   // its class and the power the switch set aside, and any faults counted.
   // Pair set B shows only when it carries power: a one-signature device
-  // draws on A, and B then reads as a fault with no meaning.
-  function poeBtFacts(bt) {
-    const dl = el('dl', 'port-detail-grid');
-    const add = (k, v) => { if (!v) return; dl.appendChild(el('dt', '', k)); dl.appendChild(el('dd', '', v)); };
-    const pairWords = (x) => {
-      const cls = x.assignedClass && x.assignedClass !== 'none' ? 'class ' + x.assignedClass +
-        (x.measuredClass && x.measuredClass !== x.assignedClass && x.measuredClass !== 'none' ? ' (measured ' + x.measuredClass + ')' : '') : '';
-      return [POE_WORDS[x.detection] || x.detection, cls, x.allocMw ? watts(x.allocMw) + ' set aside' : ''].filter(Boolean).join(', ');
-    };
-    const inUse = (x) => x && (x.detection === 'deliveringPower' || x.allocMw > 0);
-    add('Pair set A', bt.a ? pairWords(bt.a) : '');
-    if (inUse(bt.b)) add('Pair set B', pairWords(bt.b));
-    if (bt.method === 'autoclass') add('Class found by', 'Autoclass');
+  // draws on A, and B then reads as a fault with no meaning. The port
+  // popout's PoE tab and the PoE card on Drops and hardware both use these.
+  const poeBtInUse = (x) => !!x && (x.detection === 'deliveringPower' || x.allocMw > 0);
+  /** One pair set in words: "Delivering power, class 4, 25.5 W set aside". */
+  function poeBtPairWords(x) {
+    const cls = x.assignedClass && x.assignedClass !== 'none' ? 'class ' + x.assignedClass +
+      (x.measuredClass && x.measuredClass !== x.assignedClass && x.measuredClass !== 'none' ? ' (measured ' + x.measuredClass + ')' : '') : '';
+    return [POE_WORDS[x.detection] || x.detection, cls, x.allocMw ? watts(x.allocMw) + ' set aside' : ''].filter(Boolean).join(', ');
+  }
+  /** The faults counted on the pair sets in use: ["2 overload", ...], empty when none. */
+  function poeBtFaults(bt) {
     const faults = [];
-    for (const x of [bt.a, inUse(bt.b) ? bt.b : null]) {
+    for (const x of [bt.a, poeBtInUse(bt.b) ? bt.b : null]) {
       if (!x) continue;
       if (x.overload) faults.push(x.overload + ' overload');
       if (x.denied) faults.push(x.denied + ' power denied');
       if (x.invalidSignature) faults.push(x.invalidSignature + ' invalid signature');
       if (x.mpsAbsent) faults.push(x.mpsAbsent + ' device gone');
     }
+    return faults;
+  }
+  function poeBtFacts(bt) {
+    const dl = el('dl', 'port-detail-grid');
+    const add = (k, v) => { if (!v) return; dl.appendChild(el('dt', '', k)); dl.appendChild(el('dd', '', v)); };
+    add('Pair set A', bt.a ? poeBtPairWords(bt.a) : '');
+    if (poeBtInUse(bt.b)) add('Pair set B', poeBtPairWords(bt.b));
+    if (bt.method === 'autoclass') add('Class found by', 'Autoclass');
+    const faults = poeBtFaults(bt);
     add('Faults since start', faults.length ? faults.join(', ') : 'None');
     return dl;
   }
@@ -18156,7 +18198,8 @@
   const NAV = [
     { group: 'Watch', items: [
       { key: 'home', title: 'Health' },
-      { key: 'activity', title: 'Events and logs' }] },
+      { key: 'activity', title: 'Events and logs' },
+      { key: 'drops', title: 'Drops and hardware' }] },
     { group: 'Configure', items: [
       { title: 'System', kids: [['system', 'Name and time'], ['users', 'Users and access'], ['snmp', 'SNMP']] },
       { title: 'Ports', kids: [['ports', 'Every port'], ['neighbors', 'What is plugged in'], ['lag', 'Port channels'], ['portset', 'Discovery and recovery']] },
@@ -18179,6 +18222,7 @@
   const PAGES = {
     home: { title: 'Health' },
     activity: { title: 'Events and logs' },
+    drops: { title: 'Drops and hardware' },
     system: { title: 'Name and time' },
     users: { title: 'Users and access' },
     snmp: { title: 'SNMP' },
@@ -19163,7 +19207,8 @@
       ['IGMP snooping', 'mcast'], ['MLD snooping', 'mcast'], ['Phone makers (OUI)', 'voice'], ['Trusted ports', 'dhcp'], ['ARP inspection', 'dhcp'], ['DHCP snooping', 'dhcp'], ['IP source guard', 'dhcp'], ['DHCP relay', 'dhcpsrv'], ['DHCP servers', 'dhcpsrv'], ['SYN flood', 'dos'], ['Martian addresses', 'dos'],
       ['CoS to queue', 'qos'], ['DSCP to queue', 'qos'], ['Rate limit', 'qos'], ['Reboot later', 'reboot'], ['Wireshark capture', 'capture'], ['RMON alarms', 'monitor'], ['Port history', 'monitor'], ['sFlow', 'monitor'], ['SSH', 'connection'], ['Console cable', 'connection'],
       ['SNMP sign-in', 'connection'], ['How often the switch is read', 'connection'], ['PoE', 'ports'], ['Shut down a port', 'ports'],
-      ['Logging levels', 'activity'], ['Log buffer', 'activity'], ['Failed sign-ins', 'who'], ['UDLD', 'portset'], ['Green Ethernet', 'portset'], ['Protected ports', 'portset']];
+      ['Logging levels', 'activity'], ['Log buffer', 'activity'], ['Failed sign-ins', 'who'], ['UDLD', 'portset'], ['Green Ethernet', 'portset'], ['Protected ports', 'portset'],
+      ['TCAM', 'drops'], ['Dropped packets', 'drops'], ['SFP light levels', 'drops'], ['Transceiver temperature', 'drops'], ['PoE faults', 'drops'], ['Routes in hardware', 'drops']];
     for (const [t, pg] of extra) {
       const where = (navOf(pg) || {}).label || PAGES[pg].title;
       if (!out.some((o) => o.label === t && o.where === where)) out.push({ label: t, where, go: () => showPage(s, pg) });
@@ -19935,26 +19980,11 @@
   const SEVERITY_WORDS = { emergency: 'Emergency', alert: 'Alert', critical: 'Critical', error: 'Error', warning: 'Warning', notice: 'Notice', info: 'Info', debug: 'Debug' };
   const SEVERITY_PILL = { emergency: 'crit', alert: 'crit', critical: 'crit', error: 'crit', warning: 'warn', notice: 'idle', info: 'idle', debug: 'idle' };
 
-  // The reader's data for a card built on it, or null after showing why
-  // there is none yet (no SNMP, waiting, an error).
-  function logsReady(s, body, p, what) {
-    if (!s.target) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Connect with SNMP to see ' + what + '.')); return null; }
-    s._logs = s._logs || {};
-    if (!s._ktReconcile) panelEnsure(s, 'logs');
-    const d = s._logs.data;
-    const shape = !d ? 'wait' : (d.error ? 'error' : 'ready');
-    if (s._ktReconcile && p._logsShape !== shape) { s._ktStructural = true; return null; }
-    p._logsShape = shape;
-    if (shape === 'wait') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Waiting for data…')); return null; }
-    if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', 'Could not read ' + what + ': ' + d.error)); return null; }
-    return d;
-  }
-
   // ---- The switch's own log ----
 
   function paintSwitchLogPanel(s, body, p) {
     if (!s._ktReconcile) clear(body);
-    const d = logsReady(s, body, p, 'the switch’s log');
+    const d = readerReady(s, body, p, 'logs', 'the switch’s log');
     if (!d) return;
     const entries = d.entries || [];
     const shape = entries.length ? 'e' : '';
@@ -20009,7 +20039,7 @@
 
   function paintSigninsPanel(s, body, p) {
     if (!s._ktReconcile) clear(body);
-    const d = logsReady(s, body, p, 'failed sign-ins');
+    const d = readerReady(s, body, p, 'logs', 'failed sign-ins');
     if (!d) return;
     const rows = d.failedSignins || [];
     const shape = rows.length ? 'r' : '';
@@ -20022,5 +20052,212 @@
       cells: [{ v: r.user || '(none)', mono: true }, { v: r.address, mono: true }, { v: r.service || '' },
         { v: grouped(r.attempts), mono: true }, { v: r.last, mono: true }]
     })));
+  }
+
+  // =================================================================
+  // 39-drops.js: Watch > Drops and hardware. Read-only views of what the
+  // switch dropped and how full its hardware is: drops in each port's
+  // queues, storm control drops, PoE on every port, SFP module readings
+  // and the hardware tables.
+  // =================================================================
+
+  // Keyed panels with a server-side reader (standard B1 family b2). Queue
+  // drops, Storm control drops, SFP modules and Hardware tables draw from
+  // SERVER_PANELS.watch (switch-watch.js), read with every full collection
+  // because its counters move. PoE on every port draws from the Port
+  // features reader (switch-ports.js readPoe), which already carries the
+  // 802.3bt detail, so it costs the switch nothing more.
+  //
+  // s._watch = { data, fetchedAt, loading, liveAt, collected }
+  // data = { queues: [{ ifIndex, queues: [{ queue, txPackets, droppedPackets }] }],
+  //   storm: [{ ifIndex, traffic, droppedBytes, lastDrop }],
+  //   sfp: [{ ifIndex, temperature, supply, txBias, txPower, rxPower }],
+  //     each reading { value, unit, alarm } or null,
+  //   tcam: [{ profile, pool, minimum, fixed, inUse, size }] (minimum not shown),
+  //   routes: [{ type, inUse, max, inUseHw, maxHw }] }
+
+  // A card whose layout is one note or one table: a change between the two
+  // is structural (B2), the rows themselves reconcile in place.
+  function noteOrTable(s, body, p, rows, empty, lead, mount) {
+    const shape = rows.length ? 't' : '';
+    if (s._ktReconcile && p._ntShape !== shape) { s._ktStructural = true; return; }
+    p._ntShape = shape;
+    if (!rows.length) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', empty)); return; }
+    if (lead && !s._ktReconcile) body.appendChild(el('div', 'card-sub', lead));
+    mount();
+  }
+
+  // Ports in the switch's order, by ifIndex.
+  const byIfIndex = (a, b) => a.ifIndex - b.ifIndex;
+
+  // ---- Queue drops ----
+
+  // Every port that sent or dropped anything, with the packets each queue
+  // dropped since the switch started. A port that dropped is listed first.
+  function paintQueueDropsPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = readerReady(s, body, p, 'watch', 'queue drops');
+    if (!d) return;
+    const rows = (d.queues || []).map((r) => {
+      const dropped = r.queues.reduce((n, q) => n + (q.droppedPackets || 0), 0);
+      const sent = r.queues.reduce((n, q) => n + (q.txPackets || 0), 0);
+      return Object.assign({ dropped, sent }, r);
+    }).filter((r) => r.sent || r.dropped)
+      .sort((a, b) => (b.dropped > 0) - (a.dropped > 0) || a.ifIndex - b.ifIndex);
+    noteOrTable(s, body, p, rows, 'No port has sent anything since the switch started.',
+      'Packets each port sent and dropped on the way out, counted since the switch started. A drop means a queue was full: more traffic was headed out of the port than it could send. Queue 8 is the highest priority.',
+      () => mountInto(body, s, p, 'watch:queues', ['Port', 'Sent', 'Dropped', 'Share dropped', 'Queues that dropped'], rows.map((r) => {
+        const share = r.sent + r.dropped ? r.dropped / (r.sent + r.dropped) : 0;
+        const which = r.queues.filter((q) => q.droppedPackets > 0).map((q) => 'Q' + q.queue + ' ' + grouped(q.droppedPackets));
+        return {
+          key: 'q:' + r.ifIndex,
+          cells: [{ v: portNameOf(s, r.ifIndex) }, { v: grouped(r.sent), mono: true },
+            r.dropped ? { pill: share >= 0.01 ? 'warn' : 'idle', v: grouped(r.dropped) } : { v: '0', mono: true },
+            { v: r.dropped ? dropShare(share) : '\u2014', mono: true },
+            { v: which.length ? which.join(', ') : 'None' }]
+        };
+      }), { pageSize: 30 }));
+  }
+
+  /** A share of packets as a percentage a person reads: "0.02%", "3.1%", "<0.01%". */
+  function dropShare(f) {
+    if (!f) return '0%';
+    const pct = f * 100;
+    if (pct < 0.01) return '<0.01%';
+    return (pct < 1 ? pct.toFixed(2) : pct.toFixed(1)) + '%';
+  }
+
+  // ---- Storm control drops ----
+
+  // TRAFFIC kinds as storm control names them (switch-ports.js TRAFFIC).
+  const STORM_TRAFFIC_WORDS = { broadcast: 'Broadcast', multicastRegistered: 'Known multicast', multicastUnregistered: 'Unknown multicast',
+    multicastAll: 'All multicast', unknownUnicast: 'Unknown unicast', all: 'All traffic' };
+
+  function paintStormDropsPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = readerReady(s, body, p, 'watch', 'storm control drops');
+    if (!d) return;
+    const rows = (d.storm || []).filter((r) => r.droppedBytes > 0 || r.lastDrop).sort(byIfIndex);
+    noteOrTable(s, body, p, rows, 'Storm control has dropped nothing since the switch started.',
+      'Traffic storm control held back on each port because it came in faster than the limit set for it, counted since the switch started. The limits are set per port in its Features tab.',
+      () => mountInto(body, s, p, 'watch:storm', ['Port', 'Traffic', 'Dropped', 'Last drop'], rows.map((r) => ({
+        key: 'st:' + r.ifIndex + ':' + r.traffic,
+        cells: [{ v: portNameOf(s, r.ifIndex) }, { v: STORM_TRAFFIC_WORDS[r.traffic] || sentenceCase(r.traffic || '') },
+          { pill: 'warn', v: fmtBytes(r.droppedBytes) }, { v: r.lastDrop || '\u2014', mono: true }]
+      }))));
+  }
+
+  // ---- PoE on every port ----
+
+  // From the Port features reader: what each PoE port draws, its class on
+  // each pair set (802.3bt) and the faults it has counted. Only ports that
+  // draw power or have counted a fault are listed.
+  function paintPoeDetailPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = readerReady(s, body, p, 'portfeatures', 'PoE');
+    if (!d) return;
+    const rows = (d.poe || []).filter((x) => x.powerMw > 0 || (x.bt && poeBtFaults(x.bt).length) || poeFaultAt(x.detection, portLinkUp(s, x.port)))
+      .sort((a, b) => a.port - b.port);
+    const anyBt = rows.some((x) => x.bt);
+    noteOrTable(s, body, p, rows, (d.poe || []).length ? 'No port is drawing PoE power, and none has counted a fault.' : 'This switch reports no PoE ports.',
+      'Ports drawing power or with a fault, with the power the switch set aside for each. Faults are counted since the switch started.',
+      () => mountInto(body, s, p, 'watch:poe', ['Port', 'State', 'Drawing', 'Class', anyBt ? 'Pair sets' : 'Limit', 'Faults'], rows.map((x) => {
+        const fault = poeFaultAt(x.detection, portLinkUp(s, x.port));
+        const faults = x.bt ? poeBtFaults(x.bt) : [];
+        const pairs = x.bt ? [x.bt.a && 'A: ' + poeBtPairWords(x.bt.a), poeBtInUse(x.bt.b) && 'B: ' + poeBtPairWords(x.bt.b)].filter(Boolean).join('; ') : '';
+        return {
+          key: 'poe:' + x.group + '.' + x.port,
+          cells: [{ v: portNameOf(s, x.port) },
+            { pill: fault ? 'crit' : (x.detection === 'deliveringPower' ? 'good' : 'idle'), v: sentenceCase(poeStatusWords(x.detection, portLinkUp(s, x.port))) },
+            { v: x.powerMw ? watts(x.powerMw) : '\u2014', mono: true },
+            { v: x.powerClass != null ? String(x.powerClass) : '\u2014', mono: true },
+            anyBt ? { v: pairs || '\u2014' } : { v: x.limitMw ? watts(x.limitMw) : 'By class' },
+            faults.length ? { pill: 'warn', v: faults.join(', ') } : { v: 'None' }]
+        };
+      })));
+  }
+
+  // ---- SFP modules ----
+
+  // Each reading in words with its unit (rlPhyTestGetUnits), and whether
+  // the module says it is past a warning or alarm threshold.
+  const SFP_READINGS = [['temperature', 'Temperature'], ['supply', 'Supply'], ['txBias', 'Laser current'], ['txPower', 'Light sent'], ['rxPower', 'Light received']];
+  const SFP_ALARM_WORDS = { lowWarning: 'low (warning)', highWarning: 'high (warning)', lowAlarm: 'too low', highAlarm: 'too high' };
+  function sfpReadingCell(x) {
+    if (!x || x.value == null) return { v: '\u2014' };
+    const v = sfpValueWords(x);
+    const bad = SFP_ALARM_WORDS[x.alarm];
+    if (!bad) return { v, mono: true };
+    return { pill: /alarm/i.test(x.alarm) ? 'crit' : 'warn', v: v + ', ' + bad };
+  }
+  /** A reading in the unit a person expects: °C, V, mA, dBm. */
+  function sfpValueWords(x) {
+    const n = Number(x.value);
+    switch (x.unit) {
+      case 'degree': return n + ' °C';
+      case 'microVolt': return (n / 1e6).toFixed(2) + ' V';
+      case 'microAmper': return (n / 1000).toFixed(1) + ' mA';
+      case 'microWatt': return n > 0 ? (10 * Math.log10(n / 1000)).toFixed(1) + ' dBm' : 'No light';
+      case 'dbm': return n + ' dBm';
+      case 'decidbm': return (n / 10).toFixed(1) + ' dBm';
+      case 'milidbm': return (n / 1000).toFixed(2) + ' dBm';
+      default: return String(n);
+    }
+  }
+
+  function paintSfpPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = readerReady(s, body, p, 'watch', 'SFP modules');
+    if (!d) return;
+    const rows = (d.sfp || []).slice().sort(byIfIndex);
+    noteOrTable(s, body, p, rows, 'No port reports an SFP module with readings. Copper ports and modules without diagnostics have none.',
+      'What each module reports about itself. A warning or alarm is the module’s own threshold.',
+      () => mountInto(body, s, p, 'watch:sfp', ['Port'].concat(SFP_READINGS.map(([, t]) => t)), rows.map((r) => ({
+        key: 'sfp:' + r.ifIndex,
+        cells: [{ v: portNameOf(s, r.ifIndex) }].concat(SFP_READINGS.map(([k]) => sfpReadingCell(r[k])))
+      }))));
+  }
+
+  // ---- Hardware tables ----
+
+  const TCAM_POOL_WORDS = { router: 'Routing', iscsi: 'iSCSI', voip: 'Voice', misc: 'Access lists, QoS and the rest' };
+  const ROUTE_TYPE_WORDS = { ipv4: 'IPv4 routes', ipv6: 'IPv6 routes', ipmv4: 'IPv4 multicast routes', ipmv6: 'IPv6 multicast routes',
+    nonIp: 'Non-IP entries', ipv4Policy: 'IPv4 policy routes', ipv6Policy: 'IPv6 policy routes', vlanMapping: 'VLAN mapping', totalCount: 'All of them' };
+
+  /** A use of a fixed space: "122 of 938" with its share, warn from 80%, crit from 95%. */
+  function useCell(used, size) {
+    if (used == null) return { v: '\u2014' };
+    if (!size) return { v: grouped(used), mono: true };
+    const f = used / size;
+    const v = grouped(used) + ' of ' + grouped(size) + ' (' + Math.round(f * 100) + '%)';
+    return f >= 0.95 ? { pill: 'crit', v } : (f >= 0.8 ? { pill: 'warn', v } : { v });
+  }
+
+  function paintTcamPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = readerReady(s, body, p, 'watch', 'the hardware tables');
+    if (!d) return;
+    const pools = d.tcam || [];
+    const routes = (d.routes || []).filter((r) => r.type !== 'totalCount' && (r.max || r.inUse || r.maxHw || r.inUseHw));
+    const shape = (pools.length ? 'p' : '') + (routes.length ? 'r' : '');
+    if (s._ktReconcile && p._hwShape !== shape) { s._ktStructural = true; return; }
+    p._hwShape = shape;
+    if (!pools.length && !routes.length) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch reports no hardware table use.')); return; }
+    const sub = (title, note) => { if (!s._ktReconcile) body.appendChild(subHead(title, note).node); };
+    if (pools.length) {
+      sub('Rule space (TCAM)', 'Access lists, QoS rules and routes are held in a fixed amount of fast memory. When a pool is full, the switch refuses a new rule.');
+      mountInto(body, s, p, 'watch:tcam', ['Used for', 'In use', 'Set by configuration'], pools.map((r) => ({
+        key: 'tc:' + r.profile + ':' + r.pool,
+        cells: [{ v: TCAM_POOL_WORDS[r.pool] || sentenceCase(r.pool || '') }, useCell(r.inUse, r.size),
+          { v: r.fixed != null ? grouped(r.fixed) : '\u2014' }]
+      })));
+    }
+    if (routes.length) {
+      sub('Routes', 'How many routes of each kind the switch holds, and the most it can.');
+      mountInto(body, s, p, 'watch:routes', ['Kind', 'In use', 'In hardware'], routes.map((r) => ({
+        key: 'rt:' + r.type,
+        cells: [{ v: ROUTE_TYPE_WORDS[r.type] || sentenceCase(r.type || '') }, useCell(r.inUse, r.max), useCell(r.inUseHw, r.maxHw)]
+      })));
+    }
   }
 })();
