@@ -994,6 +994,15 @@ Read on .253 (C1300-24MGP-4X, 4.1.9.92), 2 Dec 2026, with GET and GETNEXT only.
   MIB's, not one the switch made; an empty table can mean no crash or no
   support, which only a crash would tell apart. Read again on 3 Dec 2026:
   no rows, and the flag did not answer.
+- **A crash on .253 left that list empty and wrote `flash://fatal_txt`.**
+  On 3 Dec 2026 (4.1.9.92) the SNMP task's fatal error (see SSH user keys)
+  restarted the switch; afterwards rlSyslogUnexpectedRestartTable still had
+  no rows, and a 716-byte file fatal_txt was on flash with the fatal error
+  text. So the Unexpected restarts card also looks for a file whose name
+  starts with "fatal" in the flash listing it already has, and reads it on
+  request with the same TFTP copy as the Flash files Download
+  (`fetchFlashFile`). That download checked every file as a pcap until
+  v2.19.2, so fatal_txt failed with "not a valid pcap (header 4f535453)".
 
 ## Protected ports, UDLD and Green Ethernet (`switch-ports.js`, `28-port-features.js`)
 

@@ -69,7 +69,7 @@ test.describe('Unexpected restarts', () => {
   test('says when the switch last started and that it recorded none', async ({ page }) => {
     await openSection(page, 'Events and logs');
     await expect(page.getByRole('heading', { name: 'Unexpected restarts', level: 3 })).toBeVisible();
-    await expect(page.getByText(/^Last started .+ ago\. The switch has recorded no unexpected restarts\.$/)).toBeVisible();
+    await expect(page.getByText(/^Last started .+ ago\. The switch.s list of unexpected restarts is empty\. Some crashes leave it empty/)).toBeVisible();
   });
 
   test.describe('with one recorded', () => {
@@ -77,9 +77,28 @@ test.describe('Unexpected restarts', () => {
     test('lists it with what the switch logged', async ({ page }) => {
       await openSection(page, 'Events and logs');
       const card = page.locator('.panel').filter({ has: page.getByRole('heading', { name: 'Unexpected restarts', level: 3 }) });
-      await expect(card.getByText(/1 restart the switch did not expect/)).toBeVisible();
+      await expect(card.getByText(/1 restart the switch lists as unexpected/)).toBeVisible();
       await expect(card.getByRole('row', { name: /28-Nov-2026 03:12:40/ })).toContainText('Watchdog expired');
       await expect(card.getByRole('row', { name: /28-Nov-2026 03:12:40/ })).toContainText('Emergency');
     });
+  });
+});
+
+// .253 after its crash on 3 Dec 2026: an empty restart list, and the crash
+// report fatal_txt (716 bytes) on flash.
+const F = '1.3.6.1.4.1.9.6.1.101.96.2.1';
+const fx = Array.from(Buffer.from('fatal_txt')).join('.');
+const FATAL = [[F + '.2.' + fx, 4, { $buf: '03' }], [F + '.3.' + fx, 2, 716], [F + '.4.' + fx, ...s('03-Dec-2026')],
+  [F + '.5.' + fx, ...s('14:44:10')], [F + '.6.' + fx, 2, 1], [F + '.7.' + fx, 2, 716], [F + '.8.' + fx, ...s('flash://fatal_txt')]];
+
+test.describe('Unexpected restarts with a crash report on flash', () => {
+  test.use({ onSwitch: { varbinds: FATAL } });
+  test('says the list is empty but a report was saved, and offers it', async ({ page }) => {
+    await openSection(page, 'Events and logs');
+    const card = page.locator('.panel').filter({ has: page.getByRole('heading', { name: 'Unexpected restarts', level: 3 }) });
+    await expect(card.getByText(/list of unexpected restarts is empty, but it saved a crash report\./)).toBeVisible();
+    await expect(card.getByText('Crash report on flash')).toBeVisible();
+    await expect(card.getByText(/The switch wrote fatal_txt on 03-Dec-2026 14:44:10/)).toBeVisible();
+    await expect(card.getByRole('button', { name: 'Show report' })).toBeVisible();
   });
 });

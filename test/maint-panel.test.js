@@ -83,7 +83,8 @@ test('the panel is registered: built in, keyed, painted, refreshed by its loader
   assert.match(health, /\{ key: 'reboot', title: 'Reboot', page: 'reboot'/);
   assert.match(health, /reboot: \['scalars'\]/);
   assert.match(read('16-flash-capture.js'), /reboot: \['maint'\]/);
-  assert.match(health, /readerKeys\.every\(\(k\) => SERVER_PANELS\[k\]\) \? \(x\) => Promise\.all\(readerKeys\.map\(\(k\) => panelLoad\(x, k\)\)\)/);
+  assert.match(health, /readerKeys\.every\(\(k\) => SERVER_PANELS\[k\] \|\| k === 'flash'\) \? \(x\) => Promise\.all\(readerKeys\.map\(\(k\) => loadReader\(x, k\)\)\)/);
+  assert.match(health, /const loadReader = \(x, k\) => \(SERVER_PANELS\[k\] \? panelLoad\(x, k\) : flashLoad\(x\)\);/);
   assert.match(health, /for \(const def of Object\.values\(SERVER_PANELS\)\)/);
   assert.match(read('16-flash-capture.js'), /maint: \{ state: '_maint', url: '\/api\/maint\/status', collected: 'maint'/);
   assert.match(read('06-panels.js'), /KEYED_PANELS = new Set\(\[[^\]]*'maint'/);

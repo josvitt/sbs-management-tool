@@ -1618,8 +1618,11 @@
     // A panel that shares readers re-reads each of them (only those its
     // view shows, for Every port).
     const readerKeys = p.key === 'everyport' ? epView(s).readers : (SHARES_READER[p.key] || [p.key]);
+    // A shared reader is a settings reader, or the flash listing (the crash
+    // report on Unexpected restarts).
+    const loadReader = (x, k) => (SERVER_PANELS[k] ? panelLoad(x, k) : flashLoad(x));
     const ownLoader = { snmpcfg: snmpLoad, flash: flashLoad, capture: captureLoad }[p.key] ||
-      (readerKeys.length && readerKeys.every((k) => SERVER_PANELS[k]) ? (x) => Promise.all(readerKeys.map((k) => panelLoad(x, k))) : null);
+      (readerKeys.length && readerKeys.every((k) => SERVER_PANELS[k] || k === 'flash') ? (x) => Promise.all(readerKeys.map((k) => loadReader(x, k))) : null);
     if (ownLoader) {
       if (btn) { btn.disabled = true; btn.classList.add('spin'); }
       ownLoader(s).catch(() => {}).then(() => { if (btn) { btn.disabled = false; btn.classList.remove('spin'); } });

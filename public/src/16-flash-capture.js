@@ -27,7 +27,7 @@
   // Panels that draw from another panel's reader: panel key -> the reader's
   // keys. Multicast snooping sits with VLANs but is read with security;
   // Every port shows a column or two from each per-port reader.
-  const SHARES_READER = { multicast: ['security'], dos: ['security'], reboot: ['maint'], everyport: ['portfeatures', 'stpsettings', 'security', 'qos'], mirror: ['portfeatures'], rmon: ['monitor'], sflow: ['monitor'], swlog: ['logs'], restarts: ['logs'], signins: ['logs'], qdrops: ['watch'], stormdrops: ['watch'], tcam: ['watch'], sfp: ['watch'], poedetail: ['portfeatures'], poemain: ['phonepower'], medpolicy: ['phonepower'] };
+  const SHARES_READER = { multicast: ['security'], dos: ['security'], reboot: ['maint'], everyport: ['portfeatures', 'stpsettings', 'security', 'qos'], mirror: ['portfeatures'], rmon: ['monitor'], sflow: ['monitor'], swlog: ['logs'], restarts: ['logs', 'flash'], signins: ['logs'], qdrops: ['watch'], stormdrops: ['watch'], tcam: ['watch'], sfp: ['watch'], poedetail: ['portfeatures'], poemain: ['phonepower'], medpolicy: ['phonepower'] };
 
   // Reconcile a b2 panel after its loader or a write, or repaint it when the
   // pass is structural. Does nothing when the panel is closed or collapsed.
@@ -221,21 +221,29 @@
     return st.loading;
   }
 
-  // Copy a flash file to the browser. Resolves { ok, error }.
-  async function flashDownload(s, fileName) {
+  // Copy a file on flash to this app (/api/opc/fetch-flash, a TFTP copy).
+  // Resolves { ok, bytes (Uint8Array), error }.
+  async function flashFetch(s, fileName) {
     s.writeBusy = true;
     try {
       const b = await sidePost('/api/opc/fetch-flash', { target: s.target, flashFileName: fileName });
-      if (!(b && b.ok && b.pcapBase64)) return { ok: false, error: (b && b.error) || 'unknown error' };
-      const bytes = atob(b.pcapBase64);
-      const arr = new Uint8Array(bytes.length);
-      for (let i = 0; i < bytes.length; i++) arr[i] = bytes.charCodeAt(i);
-      const url = URL.createObjectURL(new Blob([arr], { type: 'application/octet-stream' }));
-      const a = document.createElement('a');
-      a.href = url; a.download = bareFlashName(fileName);
-      document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
-      return { ok: true };
+      if (!(b && b.ok && typeof b.fileBase64 === 'string')) return { ok: false, error: (b && b.error) || 'unknown error' };
+      const raw = atob(b.fileBase64);
+      const bytes = new Uint8Array(raw.length);
+      for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+      return { ok: true, bytes };
     } finally { s.writeBusy = false; }
+  }
+
+  // Copy a flash file to the browser as a download. Resolves { ok, error }.
+  async function flashDownload(s, fileName) {
+    const r = await flashFetch(s, fileName);
+    if (!r.ok) return r;
+    const url = URL.createObjectURL(new Blob([r.bytes], { type: 'application/octet-stream' }));
+    const a = document.createElement('a');
+    a.href = url; a.download = bareFlashName(fileName);
+    document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
+    return { ok: true };
   }
 
   function paintFlashPanel(s, body, p) {

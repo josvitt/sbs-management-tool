@@ -745,6 +745,12 @@ th.sticky-col { z-index: 3; }
   line-height: 1.5; color: var(--text); white-space: pre;
 }
 .cfg-out pre.diff { white-space: pre-wrap; word-break: break-word; }
+/* The switch's crash report (fatal_txt), on Unexpected restarts. */
+pre.fatal-report {
+  margin: 8px 0 0; padding: 8px 10px; font-family: var(--mono); font-size: 12px; line-height: 1.5;
+  color: var(--text); white-space: pre-wrap; word-break: break-word; max-height: 360px; overflow: auto;
+  border: 1px solid var(--panel-border); border-radius: 8px;
+}
 .diff-add { color: var(--green); display: block; }
 .diff-del { color: var(--red); display: block; }
 .diff-same { color: var(--muted); display: block; }

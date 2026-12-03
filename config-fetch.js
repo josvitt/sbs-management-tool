@@ -478,14 +478,18 @@ async function copyConfig(buildSession, opts) {
 }
 
 /**
- * Copy a named .pcap file already on the switch's flash to this app's
+ * Copy a named file already on the switch's flash (a .pcap export, the crash
+ * report fatal_txt, anything the Flash files list shows) to this app's
  * embedded TFTP receiver, and return its raw bytes. Same rlCopyTable
- * machinery as fetchConfig, but the source is a specific flash file of type
- * pcap(15) rather than a configuration type, and the result is binary.
+ * machinery as fetchConfig, with a plain file as the source. A name ending
+ * in .pcap or .pcapng must start with a capture's magic number, which
+ * catches a transfer that dropped a block; any other file is returned as it
+ * came (until v2.19.1 every file was checked as a capture, so fatal_txt was
+ * refused).
  * @param buildSession () => net-snmp session (needs write access)
  * @param opts { host, flashFileName, tftpPort, index, timeoutMs }
  */
-async function fetchPcap(buildSession, opts) {
+async function fetchFlashFile(buildSession, opts) {
   if (!opts.flashFileName) throw new Error('flashFileName is required.');
   let port;
   try {
@@ -498,11 +502,13 @@ async function fetchPcap(buildSession, opts) {
   // The flash file's own name, made unguessable: the receiver takes a file
   // only under a name it is waiting for, and a predictable one could be
   // raced by another device on the network (tftp.js).
-  const bare = String(opts.flashFileName).replace(/^flash:\/\//i, '').replace(/^flash:/i, '').replace(/[^A-Za-z0-9._-]/g, '_') || 'capture.pcap';
-  const destName = bare.replace(/(\.pcap)?$/i, '') + '-' + crypto.randomBytes(6).toString('hex') + '.pcap';
+  const bare = String(opts.flashFileName).replace(/^flash:\/\//i, '').replace(/^flash:/i, '').replace(/[^A-Za-z0-9._-]/g, '_') || 'file';
+  const isCapture = /\.pcap(ng)?$/i.test(bare);
+  const ext = (/\.[A-Za-z0-9]{1,8}$/.exec(bare) || [''])[0];
+  const destName = bare.slice(0, bare.length - ext.length) + '-' + crypto.randomBytes(6).toString('hex') + ext;
   const index = opts.index || (Math.floor(Math.random() * 900) + 100);
 
-  log.info('opc', 'Requesting pcap over TFTP', {
+  log.info('opc', 'Requesting a flash file over TFTP', {
     host: opts.host, flashFileName: opts.flashFileName, destName, tftpServer: localIp + ':' + port, copyIndex: index
   });
 
@@ -575,7 +581,7 @@ async function fetchPcap(buildSession, opts) {
     }
     if (!created) {
       tftp.forget(destName);
-      throw new Error('The switch refused to create the pcap copy request. Last error: ' + (lastErr && lastErr.message));
+      throw new Error('The switch refused to create the copy request for ' + bare + '. Last error: ' + (lastErr && lastErr.message));
     }
 
     const deadline = Date.now() + timeoutMs;
@@ -589,7 +595,7 @@ async function fetchPcap(buildSession, opts) {
       if (state === 3 || state === 4) {
         session.close(); await cleanup();
         throw new Error('The switch reported ' + (STATE[state] || state) +
-          ' copying the pcap. Check the file exists on flash and that the switch can reach ' + localIp + ':' + port + '.');
+          ' copying ' + bare + '. Check the file exists on flash and that the switch can reach ' + localIp + ':' + port + '.');
       }
       const raced = await Promise.race([filePromise, sleep(0).then(() => null)]);
       if (raced && (raced.buf || raced.err)) break;
@@ -602,17 +608,18 @@ async function fetchPcap(buildSession, opts) {
         '. The switch must be able to reach this machine on UDP ' + port + '.');
     }
     tftp.forget(destName);
-    // Integrity check: a valid pcap starts with a known magic number. If the
-    // transfer dropped a block (e.g. the header), this catches it rather than
-    // handing back a corrupt file that Wireshark silently rejects.
+    // Integrity check for a capture: a valid pcap starts with a known magic
+    // number. If the transfer dropped a block (e.g. the header), this catches
+    // it rather than handing back a corrupt file that Wireshark silently
+    // rejects. Other files have no header to check.
     const buf = outcome.buf;
     const magics = ['d4c3b2a1', 'a1b2c3d4', '4d3cb2a1', 'a1b23c4d', '0a0d0d0a']; // pcap LE/BE, ns, pcapng
     const head = buf.slice(0, 4).toString('hex');
-    if (buf.length < 24 || magics.indexOf(head) < 0) {
+    if (isCapture && (buf.length < 24 || magics.indexOf(head) < 0)) {
       throw new Error('The downloaded capture is not a valid pcap (header ' + head + ', ' + buf.length +
         ' bytes) - the transfer was incomplete. Please try the export again.');
     }
-    log.info('opc', 'pcap received', { host: opts.host, bytes: buf.length });
+    log.info('opc', 'flash file received', { host: opts.host, file: bare, bytes: buf.length });
     return { buf, bytes: buf.length, via: { tftpServer: localIp, tftpPort: port, destName }, state: lastState };
   } catch (e) {
     try { session.close(); } catch (x) {}
@@ -690,4 +697,4 @@ async function copyCaptureToFlash(buildSession, opts) {
   }
 }
 
-module.exports = { fetchConfig, copyConfig, fetchPcap, copyCaptureToFlash, awaitCopyCompletion, localAddressFor, KINDS, COPY_COL: COL };
+module.exports = { fetchConfig, copyConfig, fetchFlashFile, copyCaptureToFlash, awaitCopyCompletion, localAddressFor, KINDS, COPY_COL: COL };
