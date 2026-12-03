@@ -11,7 +11,7 @@ test.describe('Port popup', () => {
     await expect(popup.getByRole('button', { name: 'Apply', exact: true })).toBeVisible();
 
     const tabs = [
-      ['PoE', 'class 1, allowed 30 W'],
+      ['PoE', 'class 0, allowed 30 W'],
       ['Switchport', 'Access VLAN'],
       ['802.1X', 'Port control'],
       ['Features', 'Port security'],

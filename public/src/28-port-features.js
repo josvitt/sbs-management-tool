@@ -64,7 +64,7 @@
   // its class and the power the switch set aside, and any faults counted.
   // Pair set B shows only when it carries power: a one-signature device
   // draws on A, and B then reads as a fault with no meaning. The port
-  // popout's PoE tab and a list of PoE ports can share them.
+  // popout's PoE tab and the PoE card on Drops and hardware both use these.
   const poeBtInUse = (x) => !!x && (x.detection === 'deliveringPower' || x.allocMw > 0);
   /** One pair set in words: "Delivering power, class 4, 25.5 W set aside". */
   function poeBtPairWords(x) {

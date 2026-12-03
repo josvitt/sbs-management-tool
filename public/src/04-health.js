@@ -45,6 +45,12 @@
     { key: 'events', title: 'Events', page: 'activity', needs: () => true },
     // The switch's own log, read with every full collection (38-switch-log.js).
     { key: 'swlog', title: 'Switch log', page: 'activity', needs: () => true },
+    // ---- Watch: Drops and hardware (39-drops.js) ----
+    { key: 'qdrops', title: 'Queue drops', page: 'drops', needs: () => true },
+    { key: 'stormdrops', title: 'Storm control drops', page: 'drops', size: 'half', needs: () => true },
+    { key: 'tcam', title: 'Hardware tables', page: 'drops', size: 'half', needs: () => true },
+    { key: 'poedetail', title: 'PoE on every port', page: 'drops', needs: (s) => !!(s.health && (s.health.poePorts || []).length) },
+    { key: 'sfp', title: 'SFP modules', page: 'drops', needs: () => true },
 
     // ---- Configure: System ----
     // Clock and SNTP on Name and time; local users and management access
@@ -1258,7 +1264,12 @@
     rmon: ['interfaces'],
     sflow: ['interfaces'],
     swlog: [],
-    signins: []
+    signins: [],
+    qdrops: [],
+    stormdrops: [],
+    tcam: [],
+    poedetail: [],
+    sfp: []
   };
   function panelDependsOn(key, changedTables) {
     const deps = PANEL_TABLE_DEPS[key];

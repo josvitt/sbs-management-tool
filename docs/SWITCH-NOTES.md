@@ -1048,3 +1048,34 @@ The parser handles two traps in the MIB files:
 
 The MIB says what the *files* define, not what a switch implements. An
 unimplemented object comes back as `noSuchObject` or `noSuchInstance`.
+
+## Drops and hardware (`switch-watch.js`, `39-drops.js`)
+
+Read on .253 (C1300-24MGP-4X, 4.1.9.92), 3 Dec 2026, with GET, GETNEXT and
+GETBULK only (`dump-tables-r3.js`, then `record-watch-r3.js` for exactly
+what the reader asks).
+
+- **Queue statistics** (V.233.2.1) have rows for the 28 present ports only
+  (ifIndex 1 to 24 and 49 to 52), 8 queues each, drop precedence 1. So
+  columns 4 (TxPackets) and 6 (DroppedPackets) are walked together: 224
+  rows. Every drop read 0. V.233.1.0 read 0.
+- **Storm control drops** are rlStormCtrlRateLimOperTable (V.77.13.1), indexed
+  ifIndex.traffic (1 to 6, as the configuration table V.77.12.1). Like the
+  configuration table it has a row for every one of the 416 ifIndex slots
+  (a whole walk passes 4,000 rows), so the reader GETs column 2 (DropCnt,
+  bytes, Counter64) for the present ports, and column 3 (LastDropTime,
+  "ddmmyyyyhhmmss" by the MIB) only for a row that dropped. Every count read 0,
+  so no drop time has been seen yet.
+- **SFP readings** are rlPhyTestGetTable (V.90.1.2.1) rows of test types 5 to
+  9 (temperature, supply, bias current, light sent, light received), with
+  units in column 4 and the module's own alarm in column 5. .253 has no SFP
+  module in and answered only cable-test rows (types 4 and 13 to 24 on ports
+  1 to 3), so the readings are built from the MIB and not yet seen on a module.
+- **Hardware tables** are rlSysmngTcamAllocationsTable (V.204.1.1.1), indexed
+  by the profile name (length-prefixed) and the pool (router 1, iscsi 2,
+  voip 3, misc 4): tcam0/misc 122 in use of 938 (36 set by configuration),
+  tcam1/router 8 of 132 (36 kept at least). rlSysmngResourceTable
+  (V.204.2.1.1, by route type 1 to 9): IPv4 8 of 896 routes, IPv6 0 of 224,
+  non-IP 36 of 938. Columns 8 to 11 are next hops (991 at most, 2 in use) and
+  are not shown. rlSysmngResourcePerUnitTable (V.204.5) repeats the same per
+  unit and is not read.

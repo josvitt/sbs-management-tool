@@ -377,7 +377,7 @@ the data/refresh mechanism (§B4–§B5). §B2–§B3 (keyed paint + `mountKeyed
 apply fully to every family: no panel rebuilds itself.
 
 **Where a panel sits: one page of the section list.** A switch has one page per
-entry in `NAV` (36-pages.js): Health and Events and logs under Watch; the
+entry in `NAV` (36-pages.js): Health, Events and logs, and Drops and hardware under Watch; the
 categories under Configure (System, Ports, Spanning tree, VLANs, IP and routing,
 Security, QoS), most with pages of their own; and Configuration, Firmware and
 files, Reboot, Diagnostics, Command line and Connection under Maintain. Every
@@ -414,7 +414,8 @@ pattern for any NEW interactive module, and §B2–§B6 describe it in full.
 **(b2) Keyed panels with a server-side reader** — **snmpcfg, flash, capture**, and the
 settings panels in `SERVER_PANELS` (**maint, system, portfeatures, stpsettings,
 security, ipv6, qos, dhcp**, and **rmon** and **sflow**, which share the `monitor`
-reader through `SHARES_READER`). The settings panels qualify under test 1 below for their
+reader through `SHARES_READER`; the switch log and failed sign-ins share `logs`, and
+the Drops and hardware cards share `watch`). The settings panels qualify under test 1 below for their
 writes rather than their reads: each write is server logic over several PDUs (the
 forms `tryForms` tries in turn, an undo when a step is refused, a TFTP copy), which
 the browser's single `snmpSet` cannot do. They share one loader, one write path and
@@ -795,6 +796,8 @@ on the periodic timer is a cost decision, not just a correctness one.
 | Load a settings panel once on a full paint | `panelEnsure(s, key)` |
 | Write from a settings panel (button lifecycle, unsaved mark, re-read) | `panelWrite(key, btn, s, url, payload, failLabel, onApplied)`, several in a row `panelWriteAll(key, btn, s, [[url, payload], ...], ...)` |
 | Build a popout tab from a settings panel's data | `panelLoaded(s, key, pane, build)` |
+| A read-only card drawn from a settings reader: its data, or a note on why there is none yet (no SNMP, waiting, an error), with the shape change made structural | `readerReady(s, body, p, key, what)` (16-flash-capture.js). The switch log, failed sign-ins and the Drops and hardware cards use it |
+| One port's 802.3bt pair set in words / its counted faults / whether pair set B is in use | `poeBtPairWords(x)` / `poeBtFaults(bt)` / `poeBtInUse(x)` (28-port-features.js): the popout's PoE tab and PoE on every port agree |
 | POST to this app's server (never throws) / reconcile a b2 panel | `sidePost(url, payload)` / `sideRepaint(s, key)` |
 | A setting that may not be reported: words, pill cell, select | `onOffWord(v)`, `onOffCell(v)`, `onOffSelect(on, yes, no)` |
 | One panel made of two modules | `paintParts(s, body, p, [[title, paint], ...])` + `PART_OF` |

@@ -889,7 +889,7 @@ module.exports = {
   setLoopback, setLoopbackPort, setJumbo, setProtectedPort, setUdld, setUdldPort, setGreen, setGreenPort,
   PROTECTED, UDLD_PORTS, GREEN_PORTS, UDLD_TIMES,
   readPorts, readPortErrors, presentPorts, presentTypes, setPoe, setPortSecurity, setStorm, setErrdisableInterval, setErrdisableCause, setGlobal,
-  setLldpPort, setCdpPort, setEeePort, addMirror, removeMirror, addMirrorSource, removeMirrorSource, cableTest, walkColumns, getRows, SCALARS, PRESENT_TYPE, TRAFFIC,
+  setLldpPort, setCdpPort, setEeePort, addMirror, removeMirror, addMirrorSource, removeMirrorSource, cableTest, walkColumns, getRows, counterValue, SCALARS, PRESENT_TYPE, TRAFFIC,
   PETH, RL_PETH, BT_PORTS, DOT3, QUEUE_STATS, SWIF, STORM, ERRDIS, LLDP_PORTS, CDP_IF, EEE_PORTS, SPAN_DEST, SPAN_SRC, PHY_GET, LBD, LBD_PORTS, JUMBO,
   CAUSES, LOCK_MODE, LLDP_ADMIN, POE_PRIORITY,
   readPortSecurity: readSecurity   // port security alone, for a lock trap (module-collection.js)

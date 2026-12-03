@@ -1,0 +1,45 @@
+'use strict';
+
+const { test, expect, openSection } = require('./fixtures');
+
+// The recording of .253 made on 3 Dec 2026: every queue and storm control
+// drop count was 0, no SFP module was in, tcam0 held 122 of 938 entries.
+// The drops and the module below are put on top of it.
+const V = '1.3.6.1.4.1.9.6.1.101';
+const c64 = (n) => [70, { $buf: n.toString(16).padStart(n.toString(16).length + (n.toString(16).length % 2), '0') }];
+const str = (s) => [4, { $buf: Buffer.from(s).toString('hex') }];
+const ON_TOP = [
+  [V + '.233.2.1.6.1.7.1', ...c64(5000)],      // gi1/0/1, queue 7
+  [V + '.77.13.1.2.5.1', ...c64(65536)],       // gi1/0/5, broadcast
+  [V + '.77.13.1.3.5.1', ...str('03122026104512')]
+].concat([[5, 41, 7, 2], [6, 3300000, 8, 2], [7, 6200, 10, 2], [8, 560, 11, 2], [9, 12, 11, 5]]
+  .flatMap(([t, v, unit, alarm]) => [[V + '.90.1.2.1.3.49.' + t, 2, v], [V + '.90.1.2.1.4.49.' + t, 2, unit], [V + '.90.1.2.1.5.49.' + t, 2, alarm]]));
+
+test.describe('Drops and hardware', () => {
+  test('as recorded: no drops, the hardware tables, PoE on every port', async ({ page }) => {
+    await openSection(page, 'Drops and hardware');
+    await expect(page.getByRole('heading', { name: 'Drops and hardware', level: 2 })).toBeVisible();
+    await expect(page.getByText('Storm control has dropped nothing since the switch started.')).toBeVisible();
+    await expect(page.getByText(/No port reports an SFP module/)).toBeVisible();
+    await expect(page.getByRole('row', { name: /Access lists, QoS and the rest.*122 of 938 \(13%\)/ })).toBeVisible();
+    await expect(page.getByRole('row', { name: /IPv4 routes.*8 of 896/ })).toBeVisible();
+    await expect(page.getByRole('row', { name: /^gi1\/0\/1 .*Delivering power/i })).toBeVisible();
+  });
+
+  test.describe('with drops and an SFP module', () => {
+    test.use({ onSwitch: { varbinds: ON_TOP } });
+
+    test('lists the port that dropped first, storm drops and the module readings', async ({ page }) => {
+      await openSection(page, 'Drops and hardware');
+      const queues = page.locator('#card-b_qdrops');
+      await expect(queues.getByRole('row').nth(1)).toContainText('gi1/0/1');
+      await expect(queues.getByRole('row').nth(1)).toContainText('Q7 5,000');
+      await expect(page.getByRole('row', { name: /gi1\/0\/5.*Broadcast.*64 KB.*03-12-2026 10:45:12/ })).toBeVisible();
+      const sfp = page.getByRole('row', { name: /te1\/0\/1/ });
+      await expect(sfp).toContainText('41 °C');
+      await expect(sfp).toContainText('3.30 V');
+      await expect(sfp).toContainText('-2.5 dBm');
+      await expect(sfp).toContainText('too low');
+    });
+  });
+});

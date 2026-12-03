@@ -19,7 +19,7 @@ const { collectModulesFor } = require('../module-collection');
 const { recordedAgent } = require('../scripts/lib/snmp-recording');
 
 // The server's own module lists (server.js: everyCycle + onSettings).
-const MODULES = ['captures', 'snmpConfig', 'flash', 'maint', 'system', 'ports', 'stp', 'security', 'ipv6', 'qos', 'dhcp', 'monitor', 'logs'];
+const MODULES = ['captures', 'snmpConfig', 'flash', 'maint', 'system', 'ports', 'stp', 'security', 'ipv6', 'qos', 'dhcp', 'monitor', 'logs', 'watch'];
 
 const BUDGET = {
   // C1300, 24 ports: the vendor interface table lists what exists. Settings
@@ -27,13 +27,18 @@ const BUDGET = {
   // every cycle (28) and PoE 802.3bt adds 10. The recording keeps .253's
   // state from before RMON and sFlow rows were made; a fresh read of the
   // switch on 2 Dec 2026 with them cost 313, mostly the monitoring read.
-  'switch-253': { health: 245, settings: 255 },
+  // v2.16.0: the Drops and hardware read (queues, storm control drops,
+  // SFP readings, hardware tables) runs every full read and costs 24 more,
+  // measured at 267.
+  'switch-253': { health: 245, settings: 295 },
   // C1300X: no vendor interface table, so the list of ports comes from
   // IF-MIB, which lists the whole stack's ifIndex space. Was 1,017 requests
   // before v2.12.0 read the port list first. Settings rose from 106 to 140
   // in v2.12.2, when its readers found the C1300X's ports at all (the port
   // list from IF-MIB, then each port's settings).
-  'switch-254': { health: 360, settings: 155 }
+  // v2.16.0: the Drops and hardware read costs 6 more (149 to 155); the
+  // C1300X recording holds none of its tables, so each walk ends at once.
+  'switch-254': { health: 360, settings: 170 }
 };
 
 const count = (counter) => Object.values(counter).reduce((a, b) => a + b, 0);

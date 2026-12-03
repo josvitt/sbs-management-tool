@@ -23,7 +23,7 @@ const { listFlash } = require('./routes/flash');
 const { listCaptures } = require('./routes/opc');
 const { readMaint } = require('./switch-maint');
 const { readSystem, readTime, clockScalars } = require('./switch-system');
-const { readPorts, presentPorts, readPortSecurity } = require('./switch-ports');
+const { readPorts, presentPorts, presentTypes, readPortSecurity } = require('./switch-ports');
 const { readStp } = require('./switch-stp');
 const { readSecurity } = require('./switch-security');
 const { readIpv6 } = require('./switch-ipv6');
@@ -31,6 +31,7 @@ const { readQos } = require('./switch-qos');
 const { readDhcp } = require('./switch-dhcp');
 const { readMonitor } = require('./switch-monitor');
 const { readLogs } = require('./switch-logs');
+const { readWatch } = require('./switch-watch');
 
 const READERS = {
   snmpConfig: (session, target) => snmpConfig.readAll(snmpConfigBundle(session), {
@@ -47,7 +48,8 @@ const READERS = {
   qos: (session) => readQos(session),
   dhcp: (session) => readDhcp(session),
   monitor: (session) => readMonitor(session),
-  logs: (session) => readLogs(session)
+  logs: (session) => readLogs(session),
+  watch: (session) => readWatch(session)
 };
 
 const MODULE_KEYS = Object.keys(READERS);
@@ -78,9 +80,19 @@ async function collectModulesFor(target, keys, raw) {
   session.on('error', () => { /* a reply that fails to parse; the read reports it */ });
   const rec = raw ? { store: new Map(), asked: new Set() } : null;
   if (rec) recordingSession(session, rec);
+  // The list of present interfaces is read once per session and shared by
+  // every reader that needs it (presentTypes). Read it first, so each
+  // module's recording holds those answers: otherwise only the first reader
+  // to ask has them, and a later one's read-back after a write asks for
+  // something its recording lacks and is re-read in full.
+  let shared = null;
+  if (rec) {
+    try { await presentTypes(session); } catch (e) { /* each reader copes without it */ }
+    shared = { store: rec.store, asked: rec.asked };
+  }
   try {
     for (const key of want) {
-      if (rec) { rec.store = new Map(); rec.asked = new Set(); }
+      if (rec) { rec.store = new Map(shared.store); rec.asked = new Set(shared.asked); }
       try { out[key] = await reader(key)(session, target); }
       catch (e) { out[key] = { ok: false, error: e.message }; }
       if (rec && READERS[key] && !(out[key] && (out[key].ok === false || out[key].error))) {
