@@ -20071,7 +20071,7 @@
   // s._watch = { data, fetchedAt, loading, liveAt, collected }
   // data = { queues: [{ ifIndex, queues: [{ queue, txPackets, droppedPackets }] }],
   //   storm: [{ ifIndex, traffic, droppedBytes, lastDrop }],
-  //   sfp: [{ ifIndex, temperature, supply, txBias, txPower, rxPower }],
+  //   sfp: [{ ifIndex, module: { vendor, kind, serial } | null, temperature, supply, txBias, txPower, rxPower }],
   //     each reading { value, unit, alarm } or null,
   //   tcam: [{ profile, pool, minimum, fixed, inUse, size }] (minimum not shown),
   //   routes: [{ type, inUse, max, inUseHw, maxHw }] }
@@ -20205,16 +20205,24 @@
     }
   }
 
+  /** The module as the switch names it: "10G BASE-SR, CISCO-AVAGO, serial AVA1727A59E". */
+  function sfpModuleWords(m) {
+    if (!m) return '\u2014';
+    const parts = [m.kind, m.vendor].filter(Boolean);
+    if (m.serial) parts.push('serial ' + m.serial);
+    return parts.length ? parts.join(', ') : 'Plugged in';
+  }
+
   function paintSfpPanel(s, body, p) {
     if (!s._ktReconcile) clear(body);
     const d = readerReady(s, body, p, 'watch', 'SFP modules');
     if (!d) return;
     const rows = (d.sfp || []).slice().sort(byIfIndex);
-    noteOrTable(s, body, p, rows, 'No port reports an SFP module with readings. Copper ports and modules without diagnostics have none.',
-      'What each module reports about itself. A warning or alarm is the module’s own threshold.',
-      () => mountInto(body, s, p, 'watch:sfp', ['Port'].concat(SFP_READINGS.map(([, t]) => t)), rows.map((r) => ({
+    noteOrTable(s, body, p, rows, 'No port has an SFP module plugged in.',
+      'Each module the switch detects and what it reports about itself. A module with no link, or without diagnostics, reports no readings. A warning or alarm is the module’s own threshold.',
+      () => mountInto(body, s, p, 'watch:sfp', ['Port', 'Module'].concat(SFP_READINGS.map(([, t]) => t)), rows.map((r) => ({
         key: 'sfp:' + r.ifIndex,
-        cells: [{ v: portNameOf(s, r.ifIndex) }].concat(SFP_READINGS.map(([k]) => sfpReadingCell(r[k])))
+        cells: [{ v: portNameOf(s, r.ifIndex) }, { v: sfpModuleWords(r.module) }].concat(SFP_READINGS.map(([k]) => sfpReadingCell(r[k])))
       }))));
   }
 

@@ -2,9 +2,10 @@
 
 /**
  * Drops and hardware use over SNMP, read-only: what each port's queues
- * dropped, what storm control dropped, the readings SFP modules report about
- * themselves, and how full the switch's hardware tables are. Read with every
- * full collection (module-collection.js `watch`), since the counters move.
+ * dropped, what storm control dropped, which SFP modules are plugged in and
+ * the readings they report about themselves, and how full the switch's
+ * hardware tables are. Read with every full collection (module-collection.js
+ * `watch`), since the counters move.
  *
  * Objects (vendor root V = 1.3.6.1.4.1.9.6.1.101). Every shape below was
  * read on .253 (C1300-24MGP-4X, 4.1.9.92) on 3 Dec 2026; see SWITCH-NOTES
@@ -28,6 +29,14 @@
  *     tcam1/router 8 of 132.
  *   rlSysmngResourceTable V.204.2.1.1 (route type 1..9): .2 CurrentUse,
  *     .3 CurrentUseHw, .4 CurrentMax, .5 CurrentMaxHw.
+ *   rlComponentMapperTable V.243.1.1 (unit, component type, index): the
+ *     switch's parts, an SFP module (type 5) among them, indexed by the
+ *     port's ifIndex and listed only while one is plugged in: .4 VendorID,
+ *     .5 DeviceID (the kind, "10G BASE-SR"), .10 SerialNumber, each padded
+ *     with spaces. .9 ProductNumber and .11 PartNumber came back as a few raw
+ *     bytes, not text, so they are not read. .253 with a Cisco SFP-10G-SR in
+ *     te1/0/1 and no cable, 3 Dec 2026: the module listed here, no rows for it
+ *     in rlPhyTestGetTable, and nothing in ENTITY-MIB or MAU-MIB.
  */
 
 const snmp = require('net-snmp');
@@ -38,6 +47,8 @@ const V = '1.3.6.1.4.1.9.6.1.101';
 const STORM_OPER = V + '.77.13.1';
 const TCAM = V + '.204.1.1.1';
 const RESOURCE = V + '.204.2.1.1';
+const COMPONENTS = V + '.243.1.1';
+const COMPONENT_SFP = 5;
 
 const POOL = { 1: 'router', 2: 'iscsi', 3: 'voip', 4: 'misc' };
 const ROUTE_TYPE = { 1: 'ipv4', 2: 'ipv6', 3: 'ipmv4', 4: 'ipmv6', 5: 'nonIp', 6: 'ipv4Policy', 7: 'ipv6Policy', 8: 'vlanMapping', 9: 'totalCount' };
@@ -88,17 +99,47 @@ async function readStormDrops(session, ifs) {
   return rows.map(({ key, ...r }) => r);
 }
 
-/** What each SFP module reports: [{ ifIndex, temperature, supply, txBias, txPower, rxPower }], each { value, unit, alarm }. */
+/**
+ * Printable text with the padding trimmed; null for nothing or for raw bytes,
+ * which the walk hands over as hex ("66 b4 0c").
+ */
+function moduleText(v) {
+  if (v == null) return null;
+  const t = (Buffer.isBuffer(v) ? v.toString('latin1') : text(v)).trim();
+  return t && /^[\x20-\x7e]+$/.test(t) && !/^[0-9a-f]{2}( [0-9a-f]{2})+$/i.test(t) ? t : null;
+}
+
+/** The SFP modules the switch lists among its parts: [{ ifIndex, vendor, kind, serial }]. */
+async function readModules(session) {
+  const out = [];
+  for (const r of await walkColumns(session, COMPONENTS, [4, 5, 10])) {
+    const [, type, ifIndex] = r.index;
+    if (type !== COMPONENT_SFP || !ifIndex) continue;
+    out.push({ ifIndex, vendor: moduleText(r.cols[4]), kind: moduleText(r.cols[5]), serial: moduleText(r.cols[10]) });
+  }
+  return out;
+}
+
+/**
+ * Each SFP module, plugged in or reporting readings: [{ ifIndex, module,
+ * temperature, supply, txBias, txPower, rxPower }]. module is { vendor,
+ * kind, serial } or null; each reading { value, unit, alarm } or null (a
+ * module with no link, or without diagnostics, reports none).
+ */
 async function readSfp(session) {
   const by = new Map();
+  const blank = (ifIndex) => ({ ifIndex, module: null, temperature: null, supply: null, txBias: null, txPower: null, rxPower: null });
+  for (const m of await readModules(session).catch(() => [])) {
+    by.set(m.ifIndex, Object.assign(blank(m.ifIndex), { module: { vendor: m.vendor, kind: m.kind, serial: m.serial } }));
+  }
   for (const r of await walkColumns(session, PHY_GET, [3, 4, 5])) {
     const [ifIndex, type] = r.index;
     const what = SFP_TYPE[type];
     if (!what || r.cols[3] == null) continue;
-    if (!by.has(ifIndex)) by.set(ifIndex, { ifIndex, temperature: null, supply: null, txBias: null, txPower: null, rxPower: null });
+    if (!by.has(ifIndex)) by.set(ifIndex, blank(ifIndex));
     by.get(ifIndex)[what] = { value: num(r.cols[3]), unit: named(PHY_UNITS, r.cols[4]), alarm: PHY_ALARM[Number(r.cols[5])] || null };
   }
-  return Array.from(by.values());
+  return Array.from(by.values()).sort((a, b) => a.ifIndex - b.ifIndex);
 }
 
 /** The TCAM pools: [{ profile, pool, minimum, fixed, inUse, size }]. */
@@ -132,4 +173,4 @@ async function readWatch(session) {
   };
 }
 
-module.exports = { readWatch, stringIndex, dropTime, STORM_OPER, TCAM, RESOURCE };
+module.exports = { readWatch, stringIndex, dropTime, STORM_OPER, TCAM, RESOURCE, COMPONENTS };
