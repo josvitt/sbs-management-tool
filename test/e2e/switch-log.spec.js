@@ -9,6 +9,9 @@ test.describe('Switch log', () => {
     await openSection(page, 'Events and logs');
     await expect(page.getByRole('heading', { name: 'Switch log', level: 3 })).toBeVisible();
     await expect(page.getByText('73 messages, newest first.', { exact: false })).toBeVisible();
+    // 71 alert or emergency messages in memory, which the switch's own counters leave out
+    await expect(page.getByRole('definition').filter({ hasText: /^71$/ })).toBeVisible();
+    await expect(page.getByText('The switch’s own counters since it started: 19 notices, 974 information.', { exact: false })).toBeVisible();
     await expect(page.getByRole('combobox', { name: 'Severities kept in the memory log' })).toHaveValue('info');
     await expect(page.getByRole('combobox', { name: 'Severities kept in the flash log' })).toHaveValue('error');
   });

@@ -52,19 +52,25 @@
     p._slShape = shape;
     const sub = (title, note) => { if (!s._ktReconcile) body.appendChild(subHead(title, note).node); };
 
-    // How many of each severity, since the switch started: one line of facts.
-    if (!s._ktReconcile) { p._slCounts = el('dl', 'facts pf-facts'); body.appendChild(p._slCounts); }
+    // How many of each severity among the messages in memory: one line of
+    // facts. The switch's own counters (rlSyslogCountersPerSeverity) leave
+    // out messages it lists, such as its TFTP alerts (SWITCH-NOTES), so they
+    // follow on a line of their own instead of standing in for the list.
+    if (!s._ktReconcile) { p._slCounts = el('dl', 'facts pf-facts'); body.appendChild(p._slCounts); p._slSwitch = el('div', 'card-sub'); body.appendChild(p._slSwitch); }
     clear(p._slCounts);
+    const inMemory = {};
+    for (const e of entries) inMemory[e.severity] = (inMemory[e.severity] || 0) + 1;
+    const kv = (k, v) => { const it = el('div'); it.appendChild(el('dt', null, k)); it.appendChild(el('dd', null, v)); p._slCounts.appendChild(it); };
+    const worse = (c) => ['emergency', 'alert', 'critical'].reduce((n, k) => n + (c[k] || 0), 0);
+    kv('Critical or worse', grouped(worse(inMemory)));
+    kv('Errors', grouped(inMemory.error || 0));
+    kv('Warnings', grouped(inMemory.warning || 0));
+    kv('Notices', grouped(inMemory.notice || 0));
+    kv('Information', grouped((inMemory.info || 0) + (inMemory.debug || 0)));
     const c = d.counts;
-    if (c) {
-      const kv = (k, v) => { const it = el('div'); it.appendChild(el('dt', null, k)); it.appendChild(el('dd', null, v)); p._slCounts.appendChild(it); };
-      const worse = ['emergency', 'alert', 'critical'].reduce((n, k) => n + (c[k] || 0), 0);
-      kv('Critical or worse', grouped(worse));
-      kv('Errors', grouped(c.error || 0));
-      kv('Warnings', grouped(c.warning || 0));
-      kv('Notices', grouped(c.notice || 0));
-      kv('Information', grouped(c.info || 0));
-    }
+    const counted = c ? [[worse(c), 'critical or worse'], [c.error, 'errors'], [c.warning, 'warnings'], [c.notice, 'notices'], [c.info, 'information']]
+      .filter(([n]) => n).map(([n, w]) => grouped(n) + ' ' + w) : [];
+    p._slSwitch.textContent = 'In memory now.' + (counted.length ? ' The switch\u2019s own counters since it started: ' + counted.join(', ') + '.' : '');
 
     sub('What the switch keeps', 'The lowest severity it writes to each place. Changing it changes the running configuration.');
     const lv = d.levels || {};

@@ -938,14 +938,20 @@ Read on .253 (C1300-24MGP-4X, 4.1.9.92), 2 Dec 2026, with GET and GETNEXT only.
   (V.82.2.2.0, .3.0, .4.0): emergency 0 to debug 7, and 8 (notActive) keeps
   nothing there. .253 keeps info (6) in memory and on the console and error
   (3) in flash. The app sets memory and flash only, both in one PDU, and reads
-  them back.
+  them back. Live test (`scripts/switch-test-logs.js`, 2 Dec 2026): memory
+  and flash set to warning in one PDU, read back, put back to info and
+  error, an unknown level refused by the route; all 9 checks passed, RESTORED OK.
 - **The log** is rlSyslogLogTable (V.82.2.8.1). Its index is a running number
   that falls as messages arrive, so ascending index is newest first. On this
   firmware the whole message is in Text1 (column 6), ending in CR LF, and
   Text2 to Text7 are empty. .253 held 73 messages.
 - **Counts per severity** are one row of rlSyslogCountersPerSeverityTable
   (V.82.2.21.1, index 1, columns 2 to 9), counted since the switch started:
-  974 info and 19 notice.
+  974 info and 19 notice. These counters leave out messages the log lists:
+  .253 held 64 alert and 7 emergency messages (mostly TFTP, "%TFTP-A-TftpRxERROR",
+  severity 1 in the row and A in the text) while counting none of either.
+  Cause unknown. The app counts the listed messages itself and shows the
+  switch's counters on a line of their own.
 - **Failed sign-ins** are rlAAALoginFailedAttemptsUserTable (V.79.86.1). The
   index is insertion number, user name as length and characters, address type,
   address as length and bytes, service (3 SSH, 4 HTTPS). Columns 6 (last
