@@ -45,3 +45,53 @@ test.describe('Sign-in and HTTPS', () => {
     await expect(pop.getByText(/A new key replaces certificate 2.s for good\./)).toBeVisible();
   });
 });
+
+// SSH keys: .253 had none on 2 Dec 2026. The recorded switch lists a
+// fingerprint once the fragments the app writes join into a key
+// (test/e2e/support/serve.js), as the MIB says the switch does.
+const crypto = require('crypto');
+function rsaLine() {
+  const j = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 }).publicKey.export({ format: 'jwk' });
+  const part = (b) => { const l = Buffer.alloc(4); l.writeUInt32BE(b.length); return Buffer.concat([l, b]); };
+  const mp = (s) => { let b = Buffer.from(s, 'base64url'); if (b[0] & 0x80) b = Buffer.concat([Buffer.from([0]), b]); return b; };
+  const blob = Buffer.concat([part(Buffer.from('ssh-rsa')), part(mp(j.e)), part(mp(j.n))]);
+  return { line: 'ssh-rsa ' + blob.toString('base64') + ' joe@pc', md5: crypto.createHash('md5').update(blob).digest('hex').match(/../g).join(':') };
+}
+
+test.describe('SSH keys', () => {
+  test.beforeEach(async ({ page }) => {
+    await openSection(page, 'System', 'Users and access');
+    await expect(card(page).getByText('SSH keys', { exact: true })).toBeVisible();
+  });
+
+  test('says no user has a key', async ({ page }) => {
+    await expect(card(page).getByText('No user has a key on the switch.')).toBeVisible();
+  });
+
+  test('adds a key, shows its fingerprint, and deletes it after two taps', async ({ page }) => {
+    const c = card(page);
+    const k = rsaLine();
+    await c.getByRole('button', { name: '+ Add key' }).click();
+    const pop = page.getByRole('dialog', { name: 'SSH key' });
+    await pop.getByRole('textbox', { name: 'user name' }).fill('joe');
+    await pop.getByRole('textbox', { name: 'Public key' }).fill(k.line);
+    await pop.getByRole('button', { name: 'Add key' }).click();
+    await expect(pop).toBeHidden();
+    const row = c.getByRole('row', { name: /^joe/ });
+    await expect(row).toContainText(k.md5);
+    await expect(row).toContainText('RSA');
+    await row.getByRole('button', { name: 'Delete' }).click();
+    await expect(c.getByText('joe will need a password to sign in over SSH.')).toBeVisible();
+    await row.getByRole('button', { name: 'Confirm?' }).click();
+    await expect(c.getByText('No user has a key on the switch.')).toBeVisible();
+  });
+
+  test('refuses a private key before sending anything', async ({ page }) => {
+    await card(page).getByRole('button', { name: '+ Add key' }).click();
+    const pop = page.getByRole('dialog', { name: 'SSH key' });
+    await pop.getByRole('textbox', { name: 'user name' }).fill('joe');
+    await pop.getByRole('textbox', { name: 'Public key' }).fill('-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaA==\n-----END OPENSSH PRIVATE KEY-----');
+    await pop.getByRole('button', { name: 'Add key' }).click();
+    await expect(page.getByText(/That is a private key/)).toBeVisible();
+  });
+});

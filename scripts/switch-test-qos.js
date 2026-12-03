@@ -4,7 +4,7 @@
  * Supervised write test for QoS (switch-qos.js, routes/qos-settings.js) on
  * a test switch. Every change is put back, and nothing is saved to startup.
  *
- *   SBS_COMM=<community> node scripts/switch-test-qos.js <address> [--port=4] [--port2=5] [--cleanup] [results folder]
+ *   SBS_COMM=<community> node scripts/switch-test-qos.js <address> [--port=4] [--port2=5] [--cleanup] [--trust-only] [results folder]
  *
  * --port is the port with the CLI samples (gi1/0/4, ifIndex 4, on .253);
  * --port2 is a port with no queue shaper, for making a shape profile. The
@@ -27,6 +27,13 @@
  * Each change says which way of writing it the switch took, and the ways it
  * refused first (MODULE-STANDARD rule 6).
  *
+ * With --trust-only it does steps 1, 3 and 7 alone: the port's trust off
+ * and on (or on and off), with the port's QoS row status read straight from
+ * the switch before and after (rlQosIfPolicyMapStatus, .13). For a port in
+ * a port channel (gi1/0/5 on .253, a member of Po1, whose row read
+ * createAndGo (4) on 2 Dec 2026):
+ *   ... switch-test-qos.js 192.168.98.253 --port=5 --port2=6 --trust-only
+ *
  * With --cleanup it instead removes the CLI samples on --port: the rate
  * limit, the port shaper and the queue shapers, and puts the CoS and DSCP
  * maps back to the defaults.
@@ -46,6 +53,8 @@ const flag = (name) => { const f = flags.find((x) => x.startsWith('--' + name + 
 const P = flag('port') ? Number(flag('port')) : 4;
 const P2 = flag('port2') ? Number(flag('port2')) : 5;
 const cleanup = flags.includes('--cleanup');
+const trustOnly = flags.includes('--trust-only');
+const ROW_STATUS = (ifx) => '1.3.6.1.4.1.9.6.1.101.88.13.1.13.' + ifx + '.2';
 const community = process.env.SBS_COMM;
 if (!host || !community || !(P > 0 && P < 1000) || !(P2 > 0 && P2 < 1000) || P === P2) {
   console.error('Usage: SBS_COMM=<community> node scripts/switch-test-qos.js <address> [--port=4] [--port2=5] [--cleanup] [results folder]');
@@ -107,8 +116,13 @@ async function main() {
     return finish(server);
   }
 
+  const rowStatus = async () => { const r = await kit.snapshot({ objects: [ROW_STATUS(P)] }); return JSON.stringify(r[ROW_STATUS(P)] || null); };
+  if (trustOnly) say('  port ' + P + ' QoS row status before: ' + await rowStatus());
+
   // ---- 2. trust mode and QoS mode ------------------------------------------------
-  if (d0.mode === 'basic' || d0.mode === 'advanced') {
+  if (trustOnly) {
+    // steps 3 and 7 only
+  } else if (d0.mode === 'basic' || d0.mode === 'advanced') {
     const key = d0.mode === 'advanced' ? 'advancedTrust' : 'basicTrust';
     const other = d0[key] === 'cos' ? 'dscp' : 'cos';
     await step('trust set to ' + other, '/api/qos/trust', { trust: other }, (d) => d[key] === other);
@@ -125,6 +139,9 @@ async function main() {
   const t0 = port(d0, P).trust;
   await step('trust ' + (t0 ? 'off' : 'on') + ' on port ' + P, '/api/qos/port-trust', { ifIndex: P, on: !t0 }, (d) => port(d, P).trust === !t0);
   await step('trust put back on port ' + P, '/api/qos/port-trust', { ifIndex: P, on: t0 }, (d) => port(d, P).trust === t0);
+  if (trustOnly) say('  port ' + P + ' QoS row status after: ' + await rowStatus());
+
+  if (!trustOnly) {
 
   // ---- 4. rate limit, shaper, queue shaper on the port --------------------------------
   {
@@ -163,6 +180,8 @@ async function main() {
     }
     await step('DSCP 10 to queue ' + dTo, '/api/qos/dscp-map', { dscp: 10, queue: dTo }, (d) => dscpQ(d, 10) === dTo);
     await step('DSCP 10 put back to queue ' + d10, '/api/qos/dscp-map', { dscp: 10, queue: d10 }, (d) => dscpQ(d, 10) === d10);
+  }
+
   }
 
   // ---- 7. put back anything that changed, and compare --------------------------------------

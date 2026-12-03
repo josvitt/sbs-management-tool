@@ -10,7 +10,7 @@
  *   SBS_COMM=<community> node scripts/switch-test-logs.js <address> [results folder]
  *
  *   1. Read the log through the app's own route: levels, counts, messages,
- *      failed sign-ins.
+ *      failed sign-ins, unexpected restarts.
  *   2. Memory and flash levels set to other values in one PDU, read back
  *      through the route and straight from the switch, then put back.
  *   3. gi1/0/4's error detail and queues read through the route (read only).
@@ -54,6 +54,9 @@ async function main() {
   if (r0.entries[0]) say('  newest: ' + r0.entries[0].time + ' ' + r0.entries[0].severity + ' ' + r0.entries[0].app + ' ' + r0.entries[0].mnemonic);
   check('the messages are newest first', r0.entries.length < 2 || logs.logTime(r0.entries[0].time) >= logs.logTime(r0.entries[r0.entries.length - 1].time));
   check('every message has a time, a severity and text', r0.entries.every((e) => e.time && e.severity && e.text));
+  check('the unexpected restarts are read', r0.restarts && Array.isArray(r0.restarts.entries), JSON.stringify(r0.restarts));
+  say('  unexpected restarts: pending ' + (r0.restarts && r0.restarts.pending) + ', ' + ((r0.restarts && r0.restarts.entries) || []).length + ' row(s)' +
+    (((r0.restarts && r0.restarts.entries) || [])[0] ? '; newest ' + r0.restarts.entries[0].time + ' ' + r0.restarts.entries[0].text : ''));
 
   // ---- 2. levels ----------------------------------------------------------------
   await kit.section('memory and flash levels', async () => {

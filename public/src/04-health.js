@@ -45,6 +45,8 @@
     { key: 'events', title: 'Events', page: 'activity', needs: () => true },
     // The switch's own log, read with every full collection (38-switch-log.js).
     { key: 'swlog', title: 'Switch log', page: 'activity', needs: () => true },
+    // Why and when it last restarted on its own, from the same reader.
+    { key: 'restarts', title: 'Unexpected restarts', page: 'activity', needs: () => true },
     // ---- Watch: Drops and hardware (39-drops.js) ----
     { key: 'qdrops', title: 'Queue drops', page: 'drops', needs: () => true },
     { key: 'stormdrops', title: 'Storm control drops', page: 'drops', size: 'half', needs: () => true },
@@ -1270,6 +1272,7 @@
     rmon: ['interfaces'],
     sflow: ['interfaces'],
     swlog: [],
+    restarts: [],
     signins: [],
     qdrops: [],
     stormdrops: [],

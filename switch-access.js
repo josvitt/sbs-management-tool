@@ -35,6 +35,20 @@
  *       .7 unit, .8 common name, .9 valid days, .10 RSA key bits, .11
  *       passphrase (never read here), .12 action
  *       (generateRsaKeyAndSelfSignedCertificate 1, generateSelfSignedCertificate 2)
+ *   CISCOSB-SSH-MIB, rlSsh V.78.2:
+ *     rlSshServerAuthorizedUsersPublicKeyTable .3.1 (index: user name as
+ *       length + characters, fragment id): .3 FragmentText (a part of the
+ *       key's readable text), .4 FragmentStatus (RowStatus; "a user is
+ *       deleted if it has no remaining fragments")
+ *     rlSshServerAuthorizedUsersPublicKeyFingerprintTable .5.1 (index: user
+ *       name as length + characters, digest format hex 0 / bubbleBabble 1):
+ *       .2 algorithm (rsa1 0, rsa 1, dsa 2, ec 3, none 999), .4 fingerprint.
+ *       The switch fills it from a key it has parsed.
+ *     rlSshServerEnablePublicKeyAuthentication .103 (enable 1, disable 2):
+ *       SSH tries a user's key before the password.
+ *     rlSshServerEnablePublicKeyAuthAutoLogin .107 (enable 1, disable 2): a
+ *       user whose key matched and who is in the local user list is signed
+ *       in without a password.
  *   CISCOSB-EMBWEB, V.66: .12 HTTPS port, .13 HTTPS on, .26 the certificate
  *     HTTPS uses (rlEmWebHttpsActiveCertificateId)
  *
@@ -48,7 +62,7 @@
 const snmp = require('net-snmp');
 const { getChunk, getScalars, num, truth, text } = require('./switch-read');
 const { walkColumns } = require('./switch-ports');
-const { setVarbinds, tryForms, I, OCT } = require('./snmp-write');
+const { setVarbinds, tryForms, nameIndex, I, OCT } = require('./snmp-write');
 const { boundedWalkRaw } = require('./snmp-core');
 
 const V = '1.3.6.1.4.1.9.6.1.101';
@@ -59,6 +73,8 @@ const BANNER_CLEAR = BANNER + '.3.0';
 const QUIET = V + '.79.85.1';
 const CERTS = V + '.100.16.1';
 const CERT_GEN = V + '.100.1.1';
+const SSH_KEYS = V + '.78.2.3.1';
+const SSH_PRINTS = V + '.78.2.5.1';
 
 const SCALARS = {
   quietAcl: V + '.79.81.0',
@@ -66,7 +82,9 @@ const SCALARS = {
   quietRemain: V + '.79.83.0',
   httpsPort: V + '.66.12.0',
   https: V + '.66.13.0',
-  httpsCert: V + '.66.26.0'
+  httpsCert: V + '.66.26.0',
+  sshKeyAuth: V + '.78.2.103.0',
+  sshKeyAlone: V + '.78.2.107.0'
 };
 const QUIET_END = V + '.79.84.0';
 
@@ -179,8 +197,158 @@ async function readAccess(session) {
     banners: await safe(readBanners(session), null),
     lockout: await safe(readLockout(session, s), null),
     https: { on: truth(s.https), port: num(s.httpsPort), certificate: num(s.httpsCert) },
-    certificates: await safe(readCertificates(session), [])
+    certificates: await safe(readCertificates(session), []),
+    ssh: { keyAuth: enabled(s.sshKeyAuth), keyAlone: enabled(s.sshKeyAlone), keys: await safe(readSshKeys(session), []) }
   };
+}
+
+// ---- SSH keys ----
+
+// The SSH server's switches are enable(1)/disable(2), not TruthValue.
+const enabled = (v) => (v == null ? null : Number(v) === 1);
+// .253 reports an Ed25519 key as ec (3).
+const KEY_ALGORITHM = { 0: 'RSA1', 1: 'RSA', 2: 'DSA', 3: 'EC', 999: null };
+const KEY_FRAGMENT = 160;
+const USER_MAX = 48;
+
+/**
+ * A row index that starts with a user name as length + characters:
+ * { user, rest } (rest: the index parts after the name).
+ */
+function userIndex(a) {
+  const n = a[0];
+  return { user: Buffer.from(a.slice(1, 1 + n)).toString('utf8'), rest: a.slice(1 + n) };
+}
+
+/** The fragment rows the switch holds, by user: { user: [{ id, text, status }] }. */
+async function readKeyFragments(session) {
+  const rows = await walkColumns(session, SSH_KEYS, [3, 4]);
+  const out = {};
+  for (const r of rows) {
+    const { user, rest } = userIndex(r.index);
+    (out[user] = out[user] || []).push({ id: rest[0], text: Buffer.isBuffer(r.cols[3]) ? r.cols[3].toString('utf8') : String(r.cols[3] == null ? '' : r.cols[3]), status: num(r.cols[4]) });
+  }
+  for (const list of Object.values(out)) list.sort((a, b) => a.id - b.id);
+  return out;
+}
+
+/**
+ * The users with a key, by name: the key's type as the switch reports it,
+ * its fingerprints (hex as OpenSSH's MD5 form, and bubble-babble), and the
+ * key text the fragments join into. A user appears from either table.
+ */
+async function readSshKeys(session) {
+  const frags = await readKeyFragments(session);
+  const prints = await walkColumns(session, SSH_PRINTS, [2, 4]).catch(() => []);
+  const users = {};
+  const user = (name) => (users[name] = users[name] || { user: name, algorithm: null, fingerprint: '', bubble: '', fragments: 0, type: null });
+  for (const [name, list] of Object.entries(frags)) {
+    const u = user(name);
+    const keyText = list.map((f) => f.text).join('');
+    u.fragments = list.length;
+    u.type = (/^(ssh-[a-z0-9]+|ecdsa-sha2-[a-z0-9]+)\s/.exec(keyText) || [])[1] || null;
+  }
+  for (const r of prints) {
+    const { user: name, rest } = userIndex(r.index);
+    const u = user(name);
+    if (u.algorithm == null) u.algorithm = KEY_ALGORITHM[num(r.cols[2])] || null;
+    if (rest[0] === 0) u.fingerprint = text(r.cols[4]);
+    if (rest[0] === 1) u.bubble = text(r.cols[4]);
+  }
+  return Object.values(users).sort((a, b) => a.user.localeCompare(b.user));
+}
+
+/** A user name for a key: 1 to 48 characters, no spaces. */
+function checkKeyUser(name) {
+  const u = String(name == null ? '' : name).trim();
+  if (!u || u.length > USER_MAX || /[\s\x00-\x1f]/.test(u)) throw new Error('Enter a user name of 1 to ' + USER_MAX + ' characters, no spaces.');
+  return u;
+}
+
+const KEY_TYPES = /^(ssh-rsa|ssh-dss|ecdsa-sha2-nistp256|ecdsa-sha2-nistp384|ecdsa-sha2-nistp521|ssh-ed25519)$/;
+/**
+ * An OpenSSH public key line ("ssh-rsa AAAA... comment"): { type, b64 }.
+ * The blob must decode and name the same type it is labelled with, so a
+ * pasted private key, a fingerprint or a cut-off key is caught here.
+ */
+function parsePublicKey(str) {
+  const t = String(str == null ? '' : str).trim().replace(/\s+/g, ' ');
+  if (/PRIVATE KEY/.test(t)) throw new Error('That is a private key. Paste the public key: the one line in the .pub file.');
+  const m = /^(\S+) ([A-Za-z0-9+/]+={0,2})(?: .*)?$/.exec(t);
+  if (!m || !KEY_TYPES.test(m[1])) throw new Error('Paste the public key: one line that starts with ssh-rsa or ssh-ed25519.');
+  const blob = Buffer.from(m[2], 'base64');
+  const n = blob.length >= 4 ? blob.readUInt32BE(0) : -1;
+  if (n < 1 || blob.length < 4 + n || blob.slice(4, 4 + n).toString('latin1') !== m[1]) throw new Error('The key looks cut off or changed: its contents do not match its type.');
+  return { type: m[1], b64: m[2] };
+}
+
+/** A string in fragments of at most `size` characters. */
+function keyFragments(str, size) {
+  const out = [];
+  for (let i = 0; i < str.length; i += size) out.push(str.slice(i, i + size));
+  return out;
+}
+
+/** Remove every fragment of a user's key, best effort (a failed form's undo). */
+async function removeKeyFragments(session, user) {
+  const list = (await readKeyFragments(session).catch(() => ({})))[user] || [];
+  for (const f of list) await setVarbinds(session, [I(SSH_KEYS + '.4.' + nameIndex(user) + '.' + f.id, 6)]).catch(() => {});
+}
+
+/**
+ * Give a user an SSH public key. The key's text ("ssh-rsa AAAA...", the
+ * comment left off) goes in fragments of at most 160 characters numbered
+ * from 0, each a row made with createAndGo, all in one PDU: the form .253
+ * took on 3 Dec 2026 (4.1.9.92), for RSA 2048 (3 fragments) and Ed25519.
+ * The same text from fragment 1, and the base64 alone, made rows the switch
+ * never fingerprinted. The read-back decides: the switch lists a
+ * fingerprint for the user only once it has parsed the key.
+ *
+ * ECDSA keys are refused before anything is sent: on .253 a P-256 key left
+ * the switch answering no SNMP request for about four minutes, in every
+ * form tried (docs/SWITCH-NOTES.md).
+ */
+async function addSshKey(session, name, keyText) {
+  const user = checkKeyUser(name);
+  const key = parsePublicKey(keyText);
+  if (/^ecdsa-/.test(key.type)) throw new Error('ECDSA keys stall this switch, so the app does not send them. Use an RSA or Ed25519 key.');
+  const had = await readSshKeys(session);
+  if (had.some((k) => k.user === user)) throw new Error(user + ' already has a key. Delete it first.');
+  const ix = nameIndex(user);
+  const rows = keyFragments(key.type + ' ' + key.b64, KEY_FRAGMENT).map((t, i) =>
+    [OCT(SSH_KEYS + '.3.' + ix + '.' + i, Buffer.from(t, 'utf8')), I(SSH_KEYS + '.4.' + ix + '.' + i, 4)]);
+  const r = await tryForms(session, [
+    ['one PDU', [rows.reduce((a, x) => a.concat(x), [])]],
+    ['a fragment per SET', rows]
+  ], async () => (await readSshKeys(session)).some((k) => k.user === user && (k.fingerprint || k.bubble)),
+  () => removeKeyFragments(session, user));
+  const now = (await readSshKeys(session)).find((k) => k.user === user) || null;
+  return Object.assign({ user, type: key.type, key: now }, r);
+}
+
+/** Delete a user's SSH key: every fragment. The read-back decides. */
+async function deleteSshKey(session, name) {
+  const user = checkKeyUser(name);
+  const list = (await readKeyFragments(session))[user] || [];
+  if (!list.length) throw new Error(user + ' has no key on the switch.');
+  const ix = nameIndex(user);
+  const destroy = list.map((f) => I(SSH_KEYS + '.4.' + ix + '.' + f.id, 6));
+  const r = await tryForms(session, [
+    ['every fragment in one PDU', [destroy]],
+    ['a fragment per SET', destroy.map((vb) => [vb])]
+  ], async () => !(await readSshKeys(session)).some((k) => k.user === user));
+  return Object.assign({ user }, r);
+}
+
+const KEY_OPTIONS = { keyAuth: 'sshKeyAuth', keyAlone: 'sshKeyAlone' };
+/** Turn SSH key sign-in (keyAuth) or signing in on the key alone (keyAlone) on or off. */
+async function setSshKeyOption(session, option, on) {
+  if (!(option in KEY_OPTIONS)) throw new Error('option must be one of ' + Object.keys(KEY_OPTIONS).join(', ') + '.');
+  const oid = SCALARS[KEY_OPTIONS[option]];
+  await setVarbinds(session, [I(oid, on ? 1 : 2)]);
+  const back = await getScalars(session, { v: oid });
+  if (enabled(back.v) !== !!on) throw new Error('The switch took the change but it reads back as ' + (enabled(back.v) ? 'on' : 'off') + '.');
+  return { option, on: !!on };
 }
 
 // ---- Banners ----
@@ -325,6 +493,6 @@ async function generateCertificate(session, opts) {
 }
 
 module.exports = {
-  readAccess, readBanners, readLockout, readCertificates, setBannerText, setBannerShown, setLockout, endBlock, generateCertificate,
-  bannerSections, certTime, certName, BANNER_TEXT, BANNER_SHOW, BANNER_CLEAR, QUIET, QUIET_END, CERTS, CERT_GEN, SCALARS, BANNERS, WAYS
+  readAccess, readBanners, readLockout, readCertificates, readSshKeys, addSshKey, deleteSshKey, setSshKeyOption, parsePublicKey, setBannerText, setBannerShown, setLockout, endBlock, generateCertificate,
+  bannerSections, certTime, certName, BANNER_TEXT, BANNER_SHOW, BANNER_CLEAR, QUIET, QUIET_END, CERTS, CERT_GEN, SSH_KEYS, SSH_PRINTS, SCALARS, BANNERS, WAYS
 };

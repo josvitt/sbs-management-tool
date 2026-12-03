@@ -10,7 +10,7 @@ const access = require('../switch-access');
 const R = require('./lib/settings-route');
 
 // The refusals switch-access.js words as the operator's mistake (a 400).
-const USER_ERROR = /must be|is \d+ to \d+|Enter a|two letters|at most|is the one HTTPS uses/;
+const USER_ERROR = /must be|is \d+ to \d+|Enter a|two letters|at most|is the one HTTPS uses|Paste the public key|private key|cut off|already has a key|has no key|ECDSA keys/;
 const writeRoute = (app, path, what, fn, session) => R.writeRoute(app, 'access', path, what, fn, USER_ERROR, session);
 
 module.exports = function register(app) {
@@ -29,4 +29,11 @@ module.exports = function register(app) {
   // never asked twice.
   writeRoute(app, '/api/access/certificate', 'HTTPS certificate made', (s, b) => access.generateCertificate(s, R.pick(b,
     ['id', 'commonName', 'organization', 'unit', 'locality', 'state', 'country', 'days', 'keyBits', 'inUse'])), { timeout: 30000, retries: 0 });
+
+  // { user, key }: an OpenSSH public key line
+  writeRoute(app, '/api/access/ssh-key', 'SSH key added', (s, b) => access.addSshKey(s, b.user, b.key));
+  // { user }
+  writeRoute(app, '/api/access/ssh-key/delete', 'SSH key deleted', (s, b) => access.deleteSshKey(s, b.user));
+  // { option: 'keyAuth' | 'keyAlone', on }
+  writeRoute(app, '/api/access/ssh-key/option', 'SSH key sign-in set', (s, b) => access.setSshKeyOption(s, b.option, !!b.on));
 };
