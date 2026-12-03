@@ -8,7 +8,7 @@
  * Objects (vendor root V = 1.3.6.1.4.1.9.6.1.101 unless noted):
  *   pethPsePortTable 1.3.6.1.2.1.105.1.1.1 (index group.port):
  *     .3 AdminEnable (1/2), .6 DetectionStatus, .7 PowerPriority (critical 1,
- *     high 2, low 3), .10 PowerClassifications
+ *     high 2, low 3), .10 PowerClassifications (class0 1 .. class4 5)
  *   rlPethPsePortTable V.108.1.1 (same index): .5 OutputPower (mW),
  *     .6 PowerLimit (mW, rw), .9 OperPowerLimit (mW), .13 SupportPoeType
  *   rlPethPseBtPortTable V.151.1.1 (same index), 802.3bt per pair set:
@@ -295,7 +295,8 @@ async function readPoe(session) {
       admin: truth(r.cols[3]),
       detection: named(POE_DETECT, r.cols[6]),
       priority: named(POE_PRIORITY, r.cols[7]),
-      powerClass: num(r.cols[10]),
+      // pethPsePortPowerClassifications is class0(1) .. class4(5): the class is one less.
+      powerClass: r.cols[10] == null ? null : num(r.cols[10]) - 1,
       powerMw: num(x[5]), limitMw: num(x[6]), operLimitMw: num(x[9]),
       poeType: named(POE_TYPE, x[13])
     };
