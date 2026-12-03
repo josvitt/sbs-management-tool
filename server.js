@@ -177,7 +177,7 @@ server.listen(PORT, BIND, () => {
   }
   // Also print plainly so it's obvious in the console which build is live.
   console.log('BUILD:', BUILD_MARKER);
-  // A Windows service installed before 2.16.3 waits longer after every
+  // A Windows service installed before 2.17.1 waits longer after every
   // restart; set it to a fixed wait, from its next start (service-location.js).
   if (process.platform === 'win32') {
     const serviceLocation = require('./service-location');

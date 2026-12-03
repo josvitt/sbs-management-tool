@@ -53,7 +53,7 @@ test('daemonErrorTail returns the end of the newest daemon err log', () => {
 });
 
 // The definition node-windows 1.0.0-beta.8 writes for this service (winsw.js
-// generateXml with service-install.js's settings before 2.16.3).
+// generateXml with service-install.js's settings before 2.17.1).
 const SERVICE_XML = [
   '<service>',
   '\t<id>sbsmanagementtool.exe</id>',
