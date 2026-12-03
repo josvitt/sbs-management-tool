@@ -27,11 +27,15 @@
  */
 
 // First, before anything else loads: finish (or undo) a self-update. When it
-// changed the app's files this process is the old version, so it exits and
-// the service, or scripts/run.js, starts the new one (update-boot.js).
+// changed the app's files, the server.js now on disk is started in this same
+// process (update-boot.js startAgain), since only update-boot.js is loaded;
+// exiting instead would wait for the service to start the app again.
 const updateBoot = require('./update-boot');
 const bootResult = updateBoot.run();
-if (bootResult === updateBoot.RESTART) process.exit(bootResult);
+if (bootResult === updateBoot.RESTART) {
+  if (updateBoot.startAgain(__filename)) return;
+  process.exit(bootResult);
+}
 
 const http = require('http');
 const { WebSocketServer } = require('ws');
@@ -173,6 +177,16 @@ server.listen(PORT, BIND, () => {
   }
   // Also print plainly so it's obvious in the console which build is live.
   console.log('BUILD:', BUILD_MARKER);
+  // A Windows service installed before 2.17.1 waits longer after every
+  // restart; set it to a fixed wait, from its next start (service-location.js).
+  if (process.platform === 'win32') {
+    const serviceLocation = require('./service-location');
+    const fixed = serviceLocation.fixServiceRestartWait(__dirname);
+    if (fixed.length) {
+      log.info('server', 'Set the Windows service to start the app again ' + serviceLocation.RESTART_WAIT_S +
+        ' s after it exits, every time; this applies from the next service start or reboot', { files: fixed });
+    }
+  }
   startCollector();
   // Daily update check (it never installs on its own), and, after an update,
   // marking the new version good once it has stayed up for a minute.

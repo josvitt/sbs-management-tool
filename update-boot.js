@@ -8,8 +8,10 @@
  * folder holding a loaded file. Before server.js requires anything, nothing
  * is loaded, so the swap is a handful of renames inside one folder. server.js
  * calls run() on its first line; when run() changed the files it returns
- * RESTART and server.js exits with that code, so the service (or
- * scripts/run.js) starts the new version cleanly.
+ * RESTART and server.js hands over to the server.js now on disk in the same
+ * process (startAgain): nothing but this file is loaded yet, so the new
+ * version starts as cleanly as in a new process, without waiting for the
+ * service to start one. Exit code RESTART is the fallback.
  *
  * What it does, all under updates/ (see updater.js for how a release is
  * downloaded and prepared into updates/staging/<version>/):
@@ -245,4 +247,25 @@ function run(opts) {
   return 0;
 }
 
-module.exports = { run, paths, readJson, writeJson, remove, isProtected, PROTECTED, RESTART, MAX_UNCONFIRMED_BOOTS };
+/**
+ * Start the main script again in this process, as it now is on disk: forget
+ * every module loaded so far (only this file and the main script, at the
+ * point server.js calls it) and require the script afresh. Returns false
+ * after MAX_START_AGAIN hand-overs in one process, so a release that keeps
+ * asking cannot loop here; the caller then exits with RESTART instead.
+ *
+ * Why not exit: every exit waits for the service to start the app again,
+ * and node-windows' wrapper lengthens that wait by half on each restart
+ * until Windows or the service restarts (seen climbing past minutes).
+ */
+const MAX_START_AGAIN = 3;
+function startAgain(mainFile) {
+  const hops = (globalThis.__sbsStartAgain || 0) + 1;
+  if (hops > MAX_START_AGAIN) return false;
+  globalThis.__sbsStartAgain = hops;
+  for (const k of Object.keys(require.cache)) delete require.cache[k];
+  require(mainFile);
+  return true;
+}
+
+module.exports = { run, startAgain, MAX_START_AGAIN, paths, readJson, writeJson, remove, isProtected, PROTECTED, RESTART, MAX_UNCONFIRMED_BOOTS };
