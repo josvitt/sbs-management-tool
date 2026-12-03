@@ -27,7 +27,7 @@
   // Panels that draw from another panel's reader: panel key -> the reader's
   // keys. Multicast snooping sits with VLANs but is read with security;
   // Every port shows a column or two from each per-port reader.
-  const SHARES_READER = { multicast: ['security'], dos: ['security'], reboot: ['maint'], everyport: ['portfeatures', 'stpsettings', 'security', 'qos'], mirror: ['portfeatures'], rmon: ['monitor'], sflow: ['monitor'], swlog: ['logs'], signins: ['logs'], qdrops: ['watch'], stormdrops: ['watch'], tcam: ['watch'], sfp: ['watch'], poedetail: ['portfeatures'] };
+  const SHARES_READER = { multicast: ['security'], dos: ['security'], reboot: ['maint'], everyport: ['portfeatures', 'stpsettings', 'security', 'qos'], mirror: ['portfeatures'], rmon: ['monitor'], sflow: ['monitor'], swlog: ['logs'], signins: ['logs'], qdrops: ['watch'], stormdrops: ['watch'], tcam: ['watch'], sfp: ['watch'], poedetail: ['portfeatures'], poemain: ['phonepower'], medpolicy: ['phonepower'] };
 
   // Reconcile a b2 panel after its loader or a write, or repaint it when the
   // pass is structural. Does nothing when the panel is closed or collapsed.
@@ -69,7 +69,9 @@
     logs: { state: '_logs', url: '/api/logs/status', collected: 'logs', words: 'the switch\u2019s log' },
     // No panel of its own: the Drops and hardware cards draw from it.
     watch: { state: '_watch', url: '/api/watch/status', collected: 'watch', words: 'drops and hardware use' },
-    access: { state: '_access', url: '/api/access/status', collected: 'access', words: 'the sign-in settings' }
+    access: { state: '_access', url: '/api/access/status', collected: 'access', words: 'the sign-in settings' },
+    // No panel of its own: PoE settings and Network policies for phones draw from it.
+    phonepower: { state: '_phonepower', url: '/api/phonepower/status', collected: 'phonepower', words: 'the PoE and phone settings' }
   };
 
   // A settings reader's data for a card drawn from it (SHARES_READER), or

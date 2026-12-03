@@ -370,6 +370,8 @@
     if (key === 'stormdrops') { paintStormDropsPanel(s, body, p); return; }
     if (key === 'tcam') { paintTcamPanel(s, body, p); return; }
     if (key === 'poedetail') { paintPoeDetailPanel(s, body, p); return; }
+    if (key === 'poemain') { paintPoeMainPanel(s, body, p); return; }
+    if (key === 'medpolicy') { paintMedPolicyPanel(s, body, p); return; }
     if (key === 'sfp') { paintSfpPanel(s, body, p); return; }
     const h = s.health;
     if (!h) { body.appendChild(el('div', 'card-sub', 'No SNMP data yet.')); return; }

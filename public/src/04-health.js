@@ -51,6 +51,8 @@
     { key: 'tcam', title: 'Hardware tables', page: 'drops', size: 'half', needs: () => true },
     { key: 'poedetail', title: 'PoE on every port', page: 'drops', needs: (s) => !!(s.health && (s.health.poePorts || []).length) },
     { key: 'sfp', title: 'SFP modules', page: 'drops', needs: () => true },
+    // The switch-wide PoE settings (41-phonepower.js).
+    { key: 'poemain', title: 'PoE settings', page: 'drops', needs: (s) => !!(s.health && (s.health.poePorts || []).length) },
 
     // ---- Configure: System ----
     // Clock and SNTP on Name and time; local users and management access
@@ -90,6 +92,8 @@
       needs: (s) => s.health && s.health.vlans.length },
     { key: 'voice', title: 'Voice VLAN', page: 'voice',
       needs: (s) => s.health && s.health.scalars && s.health.scalars.vlanVoiceAdminState },
+    // LLDP-MED network policies (41-phonepower.js).
+    { key: 'medpolicy', title: 'Network policies for phones', page: 'voice', needs: () => true },
     { key: 'multicast', title: 'Multicast snooping', page: 'mcast', needs: () => true },
 
     // ---- Configure: IP and routing ----
@@ -1271,6 +1275,8 @@
     stormdrops: [],
     tcam: [],
     poedetail: [],
+    poemain: [],
+    medpolicy: [],
     sfp: [],
     access: []
   };

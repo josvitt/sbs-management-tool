@@ -1072,6 +1072,79 @@ Live-tested on .253 (4.1.9.92), 3 Dec 2026, with `scripts/switch-test-access.js`
   switch's clock, 2048-bit. HTTPS stayed on certificate 1. Slot 2's old key
   is gone, as expected.
 
+## PoE settings and LLDP-MED network policies (`switch-phonepower.js`, `41-phonepower.js`)
+
+Walked read-only on .253 (C1300-24MGP-4X, 4.1.9.92), 3 Dec 2026. MIB text
+from CISCOSB-POE-MIB, POWER-ETHERNET-MIB, CISCOSB-LLDP-MIB and
+LLDP-EXT-MED-MIB.
+
+- **PoE**: rlPethMainPseTable (V.108.2.1, index PSE group) has a row for
+  groups 1 to 8; only group 1 has PoE (HwType 7, poeBT), the rest are
+  nonPoe (4) and the app leaves them out. Group 1: guard band 2 W, power
+  management mode 5 (classlimit; the enum is portlimit 0, classlimit 5,
+  maxlimit 6), disconnect 1 (nextport), 49 °C, inrush test and legacy
+  detection 0 (both "enabled 0, disabled 1": legacy on). pethMainPseTable
+  (1.3.6.1.2.1.105.1.3.1.1) gives 375 W, on, 13 W used and the usage
+  threshold 95 % (read-write, 1 to 99).
+- **Network policies**: the container table rlLldpXMedLocMediaPolicyContainerTable
+  (V.110.1.2.1.1, index policy number 1 to 32768; app type, VLAN, priority,
+  DSCP, unknown, tagged, a PortList of ports, RowStatus) was empty.
+  rlLldpXMedNetPolVoiceUpdateMode (V.110.1.2.2.0) was 1, auto: the voice
+  policy follows the voice VLAN. What ports send now is the standard
+  lldpXMedLocMediaPolicyTable (1.0.8802.1.1.2.1.5.1.1.2.1.1, index port,
+  then the app type as a 2-octet BITS string: voice is 0x40 0x00). Ports 23
+  and 24 sent voice on VLAN 11, priority 5, DSCP 46, tagged (unknown 2).
+  lldpXMedPortConfigTable answers for 416 port numbers, so the app does not
+  walk it.
+- There is no switch-made policy row to copy, so a new one is written from
+  the MIB: every column and createAndGo in one PDU first, then
+  createAndWait, the columns and active. The PortList is MSB-first, octet 0
+  bit 0x80 = port 1, only as long as the highest port needs.
+
+Live-tested on .253 (4.1.9.92), 3 Dec 2026, first run of
+`scripts/switch-test-phonepower.js` (RESTORED OK, 2 checks failed):
+
+- The usage threshold (95 to 90 and back), legacy detection (off and back)
+  and the power management mode (class limit to port limit and back) each
+  took **one PDU** and read back. The voice update mode went manual and
+  back to auto by one SET each.
+- **Policy 32768 was refused in every form**: createAndGo with every
+  column (wrongValue on the app type column), createAndWait alone
+  (inconsistentValue on RowStatus) and createAndGo alone (the same). Cisco's
+  CLI gives the policy number as 1 to 32 (`lldp med network-policy`), so
+  the index, not the encoding, is the likely cause; the MIB's 1..32768 is
+  what the files define, not what the switch takes. Cisco's LLDP-MED notes
+  also say a voice policy cannot be made by hand while the voice policy is
+  automatic, and that run asked for a voice policy with it automatic. The
+  app now allows 1 to 32 and refuses a hand-made voice policy while voice
+  is automatic, both before any SET.
+
+Second run, the same day (NOT RESTORED: policy 32 left on gi1/0/4):
+
+- PoE and the voice mode as before, each in one PDU.
+- Policy 32 (video conferencing, VLAN 0, priority 4, DSCP 34, untagged,
+  gi1/0/4) was taken by **createAndGo with every column in one PDU** and
+  read back exactly, ports 0x10.
+- Changing it was refused with **genErr** in one PDU (error index on the
+  Ports column) and column by column (on AppType, set to the value it
+  already had). A plain **destroy was refused with genErr** too. The row
+  had a port; the app now tries, in turn, the plain form, the ports taken
+  off first, and notInService first, and logs which one the switch took.
+
+Third run, the same day: **15 of 15 checks, RESTORED OK**, nothing saved to
+startup.
+
+- Policy 32 left by the second run was deleted by **ports off (an empty
+  PortList), then destroy**; a plain destroy was refused with genErr first.
+- A new policy 32 was made by createAndGo with every column in one PDU.
+- Its change (VLAN 4000, tagged) was refused with genErr in one PDU and
+  with notInService first (error index on Ports both times), and taken as
+  **ports off, the values, then the ports**.
+- Its delete again took **ports off, then destroy**.
+- So on this firmware a policy on a port is changed or deleted only with
+  its ports taken off first. The app now tries that form first for a
+  policy that has ports, and keeps the others as fallbacks.
+
 ## MIB databases
 
 `public/mib/oid-db.json` (C1200/C1300) and `oid-db-c1300x.json` (C1300X) are
