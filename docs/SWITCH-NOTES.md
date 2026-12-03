@@ -1059,6 +1059,19 @@ are the MIB's; the C1300 MIB set in `public/mib/oid-db.json` has the OIDs).
   passphrase: the app never reads that row. The export and key tables
   (V.100.2, V.100.8) are never walked either.
 
+Live-tested on .253 (4.1.9.92), 3 Dec 2026, with `scripts/switch-test-access.js`
+(13 checks, RESTORED OK, nothing saved to startup):
+
+- A 235-character login banner over two sections was taken in **one PDU**
+  after the clear and read back the same, with CR LF line ends. Hiding it on
+  Telnet and showing it again worked; clearing alone put it back to empty.
+- The lockout went on (50 failures in 10 s, 10 s block) in **one PDU** with
+  SamplingEnable last, read back on, and went off with **all off in one PDU**.
+- A new certificate in slot 2 (the spare) took **one PDU** with the action
+  last and about 7 s: a new serial, valid 9 Jan 2163 to 8 Jan 2165 by the
+  switch's clock, 2048-bit. HTTPS stayed on certificate 1. Slot 2's old key
+  is gone, as expected.
+
 ## MIB databases
 
 `public/mib/oid-db.json` (C1200/C1300) and `oid-db-c1300x.json` (C1300X) are
