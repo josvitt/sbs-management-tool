@@ -602,7 +602,14 @@ async function setGreenPort(session, ifIndex, kind, on) {
   const k = Number(Object.keys(GREEN_KIND).find((x) => GREEN_KIND[x] === kind));
   if (!k) throw new Error('The kind must be energyDetect or shortReach.');
   const oid = GREEN_PORTS + '.2.' + ifx + '.' + k;
-  await setVarbinds(session, [I(oid, TV(on))]);
+  try {
+    await setVarbinds(session, [I(oid, TV(on))]);
+  } catch (e) {
+    // The lab switch refused short reach on a port that was shut down, even
+    // with short reach on switch-wide (SWITCH-NOTES); the cause is unknown.
+    if (k === 2 && on) throw new Error('The switch refused short reach on this port (' + e.message + '). The cause is unknown; the lab switch refused it on a port that was shut down.');
+    throw e;
+  }
   const [vb] = await getChunk(session, [oid]);
   const back = vb && !snmp.isVarbindError(vb) ? truth(vb.value) : null;
   if (back !== !!on) throw new Error('The switch took the change but the port reads ' + (back ? 'on' : 'off') + '.');

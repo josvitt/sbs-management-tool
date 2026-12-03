@@ -1003,8 +1003,12 @@ INTEGER columns.
 - **Short reach on gi1/0/4 was refused**: setting rlGreenEthPortAdminState
   .2.4.2 to true answered GeneralError, while short reach was off
   switch-wide and the port was admin down; setting it to false was taken.
-  The MIB says the column is read-write, and ports 17 to 24 hold true. Cause
-  unknown; the test now also tries it with short reach on switch-wide.
+  The MIB says the column is read-write, and ports 17 to 24 hold true. A
+  second run the same day (17:48 local) turned short reach on switch-wide
+  first (taken) and tried the port again: the same GeneralError on .2.4.2.
+  So the MIB supports this; the switch refuses it on gi1/0/4; cause unknown.
+  Not yet tried on a port that is up. The app keeps the control and, on this
+  refusal, says so in plain words instead of showing only the error.
 - **EEE** (V.149) walks to more than 4,000 rows; the app reads only the
   columns it uses.
 

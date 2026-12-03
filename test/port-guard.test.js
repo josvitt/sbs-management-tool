@@ -86,6 +86,8 @@ test('a write the switch takes but does not keep is an error', async () => {
   await assert.rejects(ports.setProtectedPort(s, 4, true), /reads not protected/);
   await assert.rejects(ports.setUdldPort(s, 4, 'normal'), /reads default/);
   await assert.rejects(ports.setGreenPort(s, 4, 'energyDetect', true), /reads off/);
+  const r = fakeSession(sample(), { refuse: () => 'GeneralError' });
+  await assert.rejects(ports.setGreenPort(r, 4, 'shortReach', true), /refused short reach on this port \(GeneralError\)\. The cause is unknown/);
   await assert.rejects(ports.setUdld(s, { mode: 'normal' }), /UDLD reads disabled/);
 });
 
