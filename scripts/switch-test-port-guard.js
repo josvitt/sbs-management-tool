@@ -106,6 +106,20 @@ async function main() {
     check('Green Ethernet put back', d.httpOk && d.energyDetect === r0.green.energyDetect && d.shortReach === r0.green.shortReach, d.error || JSON.stringify(d));
   });
 
+  // ---- 5b. short reach on the port with short reach on switch-wide ---------------
+  // On 2 Dec 2026 the switch answered GeneralError to short reach on
+  // gi1/0/4 while short reach was off switch-wide (and the port admin down).
+  // Try it once more with it on switch-wide, to tell the two apart.
+  await kit.section('gi1/0/' + P + ' short reach with short reach on switch-wide', async () => {
+    const a = await post('/api/ports/green', { shortReach: true });
+    check('short reach on switch-wide', a.httpOk && a.shortReach === true, a.error || JSON.stringify(a));
+    const b = await post('/api/ports/green/port', { ifIndex: P, kind: 'shortReach', on: !green0.shortReach.admin });
+    say('  port short reach to ' + !green0.shortReach.admin + ': ' + (b.httpOk ? 'taken' : 'refused: ' + b.error));
+    if (b.httpOk) await post('/api/ports/green/port', { ifIndex: P, kind: 'shortReach', on: green0.shortReach.admin });
+    const c = await post('/api/ports/green', { shortReach: r0.green.shortReach });
+    check('short reach put back switch-wide', c.httpOk && c.shortReach === r0.green.shortReach, c.error || JSON.stringify(c));
+  });
+
   // ---- 6. refusal ------------------------------------------------------------------
   const bad = await post('/api/ports/udld', { mode: 'loud' });
   check('an unknown UDLD mode is refused with 400', bad.status === 400, bad.error || '');

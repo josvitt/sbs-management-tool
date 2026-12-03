@@ -993,6 +993,18 @@ INTEGER columns.
   row; 7 link down on short reach for 4 to 24, 2 not copper on 49 to 52),
   5 cable length. Short reach read admin on for ports 17 to 24 although it is
   off switch-wide, and running on port 24 (cable under 50 m).
+- **Live test, 2 Dec 2026** (`scripts/switch-test-port-guard.js`, gi1/0/4,
+  which was admin down before the test): protected on and off, port UDLD
+  normal then aggressive then back to default, port energy detect on and
+  off, switch-wide UDLD normal with a 30 s message time, and switch-wide
+  energy detect and short reach on, were all taken, read back and put back;
+  RESTORED OK. With UDLD aggressive the port's state read shutdown (6),
+  with no neighbour, and went back to idle with the default.
+- **Short reach on gi1/0/4 was refused**: setting rlGreenEthPortAdminState
+  .2.4.2 to true answered GeneralError, while short reach was off
+  switch-wide and the port was admin down; setting it to false was taken.
+  The MIB says the column is read-write, and ports 17 to 24 hold true. Cause
+  unknown; the test now also tries it with short reach on switch-wide.
 - **EEE** (V.149) walks to more than 4,000 rows; the app reads only the
   columns it uses.
 
