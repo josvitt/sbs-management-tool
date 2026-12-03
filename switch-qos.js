@@ -18,7 +18,11 @@
  *   rlQosIfPolicyTable V.88.13.1, index ifIndex.2: .5 TrustActive and
  *     .6 PortShaperStatus (disable 1 / enable 2), .7 CirPortShaper (kb/s),
  *     .8 CbsPortShaper (bytes), .10 QueueProfilePointer (name),
- *     .11 QueueShapeProfilePointer (0 = none). Its .17-.19 rate limit
+ *     .11 QueueShapeProfilePointer (0 = none), .13 RowStatus. A row an
+ *     earlier change touched can read createAndGo (4) instead of active (1),
+ *     and the switch then refuses every write to it with WrongValue until
+ *     the row is made active in the same PDU, so each port write has a form
+ *     that adds RowStatus active (portForms). Its .17-.19 rate limit
  *     columns stay disabled on .253 when "rate-limit" is set: the CLI puts
  *     the rate in rlStormCtrlRateLimCfgTable traffic 'all' instead
  *     (switch-ports.js setStorm).
@@ -136,6 +140,18 @@ const checkQueue = (v) => checkInt(v, 1, QUEUES, 'The queue');
 const pol = (col, ifx) => T.ifPolicy + '.' + col + '.' + ifx + '.2';
 const cfg = (col) => T.modeCfg + '.' + col + '.1';
 
+// Each form followed by the same form with the port's rlQosIfPolicyTable row
+// made active (.13 = 1) in every PDU that writes that row. The plain form
+// goes first, so a port whose row is active is written exactly as before.
+const touchesPort = (pdu) => pdu.some((vb) => vb.oid.startsWith(T.ifPolicy + '.'));
+const withActive = (ifx, pdus) => pdus.map((pdu) => (touchesPort(pdu) ? pdu.concat([I(pol(13, ifx), ROW.active)]) : pdu));
+const portForms = (ifx, forms) => forms.reduce((out, [name, pdus]) =>
+  out.concat([[name, pdus], [name + ' with the row made active', withActive(ifx, pdus)]]), []);
+// One PDU to the port's row, made active in the same PDU if the plain one is refused.
+async function setPortRow(session, ifx, vbs) {
+  try { await setVarbinds(session, vbs); } catch (e) { await setVarbinds(session, withActive(ifx, [vbs])[0]); }
+}
+
 /** The QoS mode: 'disable', 'basic' or 'advanced'. */
 async function setMode(session, mode) {
   const n = keyOf(mode, MODE);
@@ -160,29 +176,31 @@ async function setTrust(session, trust) {
   return Object.assign({ trust, mode: col === 4 ? 'advanced' : 'basic' }, r);
 }
 
-/** Trust on or off for one port (basic mode). */
+/** Trust on or off for one port (basic mode). A port that already has it is not written. */
 async function setPortTrust(session, ifIndex, on) {
   const ifx = checkFront(ifIndex), want = on ? ON : OFF;
-  await setVarbinds(session, [I(pol(5, ifx), want)]);
-  if ((await getInt(session, pol(5, ifx))) !== want) throw new Error('The port trust did not change.');
-  return { ifIndex: ifx, trust: !!on };
+  const reads = async () => (await getInt(session, pol(5, ifx))) === want;
+  if (await reads()) return { ifIndex: ifx, trust: !!on, via: 'already set', refused: [] };
+  const r = await tryForms(session, portForms(ifx, [['TrustActive', [[I(pol(5, ifx), want)]]]]), reads, null);
+  return Object.assign({ ifIndex: ifx, trust: !!on }, r);
 }
 
 /** The egress shaper of one port: CIR in kb/s (0 turns it off), burst in bytes. */
 async function setPortShaper(session, ifIndex, cir, cbs) {
   const ifx = checkFront(ifIndex), rate = checkRate(cir, 'The shaper rate');
   if (rate === 0) {
-    await setVarbinds(session, [I(pol(6, ifx), OFF)]);
-    if ((await getInt(session, pol(6, ifx))) !== OFF) throw new Error('The shaper did not turn off.');
-    return { ifIndex: ifx, cir: 0, via: 'PortShaperStatus disable', refused: [] };
+    const off = async () => (await getInt(session, pol(6, ifx))) === OFF;
+    if (await off()) return { ifIndex: ifx, cir: 0, via: 'already off', refused: [] };
+    const r = await tryForms(session, portForms(ifx, [['PortShaperStatus disable', [[I(pol(6, ifx), OFF)]]]]), off, null);
+    return Object.assign({ ifIndex: ifx, cir: 0 }, r);
   }
   const burst = checkCbs(cbs);
   const wasOn = (await getInt(session, pol(6, ifx))) === ON;
   const cols = [I(pol(7, ifx), rate), I(pol(8, ifx), burst)];
-  const r = await tryForms(session, [
+  const r = await tryForms(session, portForms(ifx, [
     ['status, rate and burst together', [[I(pol(6, ifx), ON)].concat(cols)]],
     ['rate and burst, then status', [cols, [I(pol(6, ifx), ON)]]]
-  ], async () => (await getInt(session, pol(6, ifx))) === ON && (await getInt(session, pol(7, ifx))) === rate,
+  ]), async () => (await getInt(session, pol(6, ifx))) === ON && (await getInt(session, pol(7, ifx))) === rate,
   wasOn ? null : [I(pol(6, ifx), OFF)]);
   return Object.assign({ ifIndex: ifx, cir: rate, cbs: burst }, r);
 }
@@ -221,7 +239,7 @@ async function setQueueShaper(session, ifIndex, queue, cir, cbs) {
     if (rate === 0) {
       const left = (await getRows(session, T.shapeProfile, [2, 4, 6, 8, 10, 12, 14, 16], [String(ptr)]))[0];
       if (!left || Object.values(left.cols).every((v) => !num(v))) {
-        await setVarbinds(session, [I(pol(11, ifx), 0)]).catch(() => {});
+        await setPortRow(session, ifx, [I(pol(11, ifx), 0)]).catch(() => {});
         removed = (await getInt(session, pol(11, ifx))) === 0;
         if (removed) await setVarbinds(session, [I(sp(18, ptr), ROW.destroy)]).catch(() => {});
       }
@@ -237,13 +255,13 @@ async function setQueueShaper(session, ifIndex, queue, cir, cbs) {
     all.push(I(sp(2 * k, idx), k === q ? rate : 0), I(sp(2 * k + 1, idx), k === q ? burst : DEFAULT_CBS));
   }
   const point = [I(pol(11, ifx), idx)];
-  const r = await tryForms(session, [
+  const r = await tryForms(session, portForms(ifx, [
     ['createAndGo with every queue, then the port pointer', [[I(sp(18, idx), ROW.createAndGo)].concat(all), point]],
     ['createAndGo with the shaped queue, then the port pointer', [[I(sp(18, idx), ROW.createAndGo), all[2 * q - 2], all[2 * q - 1]], point]],
     ['createAndWait, columns, active, then the port pointer', [[I(sp(18, idx), ROW.createAndWait)], all, [I(sp(18, idx), ROW.active)], point]]
-  ], async () => (await getInt(session, pol(11, ifx))) === idx && (await getInt(session, sp(cirCol, idx))) === rate,
+  ]), async () => (await getInt(session, pol(11, ifx))) === idx && (await getInt(session, sp(cirCol, idx))) === rate,
   async () => {
-    await setVarbinds(session, [I(pol(11, ifx), 0)]).catch(() => {});
+    await setPortRow(session, ifx, [I(pol(11, ifx), 0)]).catch(() => {});
     await setVarbinds(session, [I(sp(18, idx), ROW.destroy)]).catch(() => {});
   });
   return Object.assign({ ifIndex: ifx, queue: q, cir: rate, cbs: burst, profile: idx, profileRemoved: false }, r);

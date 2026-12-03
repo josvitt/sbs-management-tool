@@ -824,6 +824,18 @@ recording.
   (with the row made active, or the rate before the status); a new queue
   shaper tries createAndGo with every queue, createAndGo with the shaped
   queue only, then createAndWait.
+- **A port's row can be left half-made, and then refuses every write.**
+  On .253 (C1300-24MGP-4X, 4.1.9.92), 2 Dec 2026, rlQosIfPolicyMapStatus
+  (.13) read createAndGo (4) for gi1/0/4 and gi1/0/5, the two ports earlier
+  shaper tests had changed; every other row read active (1). On gi1/0/4
+  TrustActive 2 (its value already) and 1 were both refused with
+  WrongValue, while gi1/0/3 (active) took 2. TrustActive with RowStatus
+  active (1) in the same PDU was accepted, the row then read active, and a
+  plain write worked again. QoS was basic, no policy or ACL was bound and
+  the port was in no channel. The cause of the 4 is unknown. Every write to
+  this table now has a second form with RowStatus active, and port trust is
+  not written when it already has the value. gi1/0/5 (a member of Po1) still
+  reads 4; whether a channel member takes the active form is not proven.
 - **Proven** by `scripts/switch-test-qos.js` on .253, 21 of 21: the trust
   mode changed and back, advanced mode and back, port trust off and on, the
   rate limit, port shaper and queue 3 shaper on gi1/0/4 changed and put
