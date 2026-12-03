@@ -69,7 +69,7 @@ function sample() {
 test('readPorts reads PoE, security, storm control, errdisable, discovery, EEE, mirroring and cable tests', async () => {
   const r = await ports.readPorts(fakeSession(sample()));
   assert.deepEqual(r.poe, [{ group: 1, port: 5, admin: true, detection: 'deliveringPower', priority: 'high', powerClass: 4,
-    powerMw: 7500, limitMw: 30000, operLimitMw: 30000, poeType: 'poeplus' }]);
+    powerMw: 7500, limitMw: 30000, operLimitMw: 30000, poeType: 'poeplus', bt: null }]);
   assert.deepEqual(r.security, [{ ifIndex: 5, locked: true, operLocked: true, mode: 'dynamic', maxMacs: 10, macCount: 3 }]);
   assert.deepEqual(r.ports, [5]);
   assert.deepEqual(r.storm, [{ ifIndex: 5, traffic: { broadcast: { rate: 10000, unit: 2, action: 1 } } }]);
@@ -150,4 +150,44 @@ test('addMirror removes what it made when the switch refuses a source', async ()
   await assert.rejects(ports.addMirror(s, 2, 12, [{ ifIndex: 3 }, { ifIndex: 4 }]), /removed again/);
   const last = s.sets.slice(-2).map((x) => x.map((y) => y.oid + '=' + y.value));
   assert.deepEqual(last, [[ports.SPAN_SRC + '.5.2.1.3=6'], [ports.SPAN_DEST + '.6.2=6']]);
+});
+
+// 802.3bt detail as .253 (C1300-24MGP-4X) answered for port 1.1 on 2 Dec
+// 2026: pair set A delivering, class 2, 6 W set aside; B unused.
+test('readPorts adds the 802.3bt detail per pair set when the switch has it', async () => {
+  const v = sample();
+  const B = ports.BT_PORTS;
+  const cols = { 1: 1, 2: 3, 3: 3, 4: 3, 5: 6000, 6: 0, 7: 0, 8: 2, 9: 0, 10: 255, 11: 4, 12: 1, 13: 1, 14: 0, 15: 0, 16: 0, 17: 0, 18: 0, 19: 1, 22: 2 };
+  for (const [c, n] of Object.entries(cols)) v[B + '.' + c + '.1.5'] = [snmp.ObjectType.Integer, n];
+  v[B + '.20.1.5'] = str('Port is on - valid PD');
+  v[B + '.21.1.5'] = str('');
+  const r = await ports.readPorts(fakeSession(v));
+  assert.deepEqual(r.poe[0].bt, {
+    method: 'regular',
+    a: { detection: 'deliveringPower', measuredClass: '2', assignedClass: '2', allocMw: 6000, invalidSignature: 0, denied: 0, overload: 2, mpsAbsent: 0, status: 'Port is on - valid PD' },
+    b: { detection: 'fault', measuredClass: 'none', assignedClass: 'none', allocMw: 0, invalidSignature: 0, denied: 0, overload: 0, mpsAbsent: 0, status: '' }
+  });
+});
+
+// Error detail and queues as .253 answers them: Counter64, which net-snmp
+// hands over as bytes; queues indexed ifIndex.queue.1.
+test('readPortErrors reads one port\'s error counters and queues, 64-bit counters included', async () => {
+  const v = {};
+  const c64 = (n) => { const h = n.toString(16); return [snmp.ObjectType.Counter64, Buffer.from(h.length % 2 ? '0' + h : h, 'hex')]; };
+  v[ports.DOT3 + '.3.4'] = c64(12);
+  v[ports.DOT3 + '.8.4'] = c64(0);
+  v[ports.DOT3 + '.13.4'] = c64(300);
+  v[ports.QUEUE_STATS + '.4.4.1.1'] = c64(25359);
+  v[ports.QUEUE_STATS + '.5.4.1.1'] = c64(5000000000);
+  v[ports.QUEUE_STATS + '.6.4.1.1'] = c64(0);
+  v[ports.QUEUE_STATS + '.7.4.1.1'] = c64(0);
+  v[ports.QUEUE_STATS + '.4.4.2.1'] = c64(0);
+  v[ports.QUEUE_STATS + '.6.4.2.1'] = c64(7);
+  const s = fakeSession(v);
+  const r = await ports.readPortErrors(s, 4);
+  assert.deepEqual(r, { ifIndex: 4, errors: { fcs: 12, lateCollision: 0, tooLong: 300 }, queues: [
+    { queue: 1, txPackets: 25359, txBytes: 5000000000, droppedPackets: 0, droppedBytes: 0 },
+    { queue: 2, txPackets: 0, txBytes: null, droppedPackets: 7, droppedBytes: null }] });
+  assert.equal(s.sets.length, 0);
+  await assert.rejects(ports.readPortErrors(s, 'x'), /interface number/);
 });

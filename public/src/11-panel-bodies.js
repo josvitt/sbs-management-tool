@@ -42,6 +42,20 @@
   }
 
   /**
+   * What an LLDP-MED device (a phone, an access point) says it is: maker and
+   * model, serial and software, from the inventory columns health.js copies
+   * onto its LLDP row. '' when it sent none.
+   */
+  function lldpMedWords(r) {
+    const t = (k) => String(cellValue(r[k]) || '').trim();
+    const what = [t('lldpXMedRemMfgName').replace(/,? (Inc|Ltd|LLC|Corp)\.?$/i, ''), t('lldpXMedRemModelName')].filter(Boolean).join(' ');
+    const parts = [what,
+      t('lldpXMedRemSerialNum') ? 'serial ' + t('lldpXMedRemSerialNum') : '',
+      t('lldpXMedRemSoftwareRev') ? 'software ' + t('lldpXMedRemSoftwareRev') : ''];
+    return parts.filter(Boolean).join(', ');
+  }
+
+  /**
    * The switch's ports, read once from a collection: the port list (VLAN
    * interfaces and port channels left out) and, per port, its PoE row,
    * VLANs, switchport mode, L2/L3, 802.1X state and whether it faces another
@@ -349,6 +363,8 @@
     if (key === 'dos') { paintDosPanel(s, body, p); return; }
     if (key === 'rmon') { paintRmonPanel(s, body, p); return; }
     if (key === 'sflow') { paintSflowPanel(s, body, p); return; }
+    if (key === 'swlog') { paintSwitchLogPanel(s, body, p); return; }
+    if (key === 'signins') { paintSigninsPanel(s, body, p); return; }
     const h = s.health;
     if (!h) { body.appendChild(el('div', 'card-sub', 'No SNMP data yet.')); return; }
     const sc = (k) => (h.scalars[k] ? h.scalars[k].display : null);
@@ -805,7 +821,7 @@
         for (const r of h.lldp) {
           addNeighbour(dv(r.localPort, r.index), dv(r.lldpRemSysName) || dv(r.lldpRemChassisId), 'LLDP', {
             remotePort: dv(r.lldpRemPortId),
-            descr: dv(r.lldpRemPortDesc),
+            descr: lldpMedWords(r) || dv(r.lldpRemPortDesc),
             address: dv(r.lldpRemChassisId)
           });
         }

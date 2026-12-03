@@ -161,6 +161,13 @@ const TABLE_WALKS = {
   lldp:       { oid: 'lldpRemTable', maxRows: 1000, columns: [
     'lldpRemChassisId', 'lldpRemPortId', 'lldpRemPortDesc', 'lldpRemSysName',
     'lldpRemSysCapSupported', 'lldpRemSysCapEnabled'] },
+  // What an LLDP-MED device says about itself (phones, access points): maker,
+  // model, serial and versions. Same index as lldpRemTable; the decoration
+  // below copies each row onto its LLDP neighbour. Read on .253, 2 Dec 2026:
+  // a CP-8845 and a DP-9841 answer every column but the asset ID.
+  lldpMed:    { oid: 'lldpXMedRemInventoryTable', maxRows: 1000, columns: [
+    'lldpXMedRemHardwareRev', 'lldpXMedRemFirmwareRev', 'lldpXMedRemSoftwareRev',
+    'lldpXMedRemSerialNum', 'lldpXMedRemMfgName', 'lldpXMedRemModelName'] },
   // The MAC forwarding database rides every full collection since v1.6.0: the
   // per-switch request gate (snmp-core) keeps even a large one inside the pps
   // budget, and the Connected panel then opens from the snapshot like the rest.
@@ -677,8 +684,12 @@ function decorateDiscovered(h) {
     row.localPort = cell(local, portLabel(local));
     row.kind = cell(cdpKind(row.cdpCacheCapabilities));
   }
-  // LLDP is indexed timeMark.localPortNum.index
+  // LLDP is indexed timeMark.localPortNum.index; an LLDP-MED inventory row
+  // with the same index belongs to the same neighbour.
+  const medByIndex = new Map((h.lldpMed || []).map((r) => [String(r.index), r]));
   for (const row of h.lldp) {
+    const med = medByIndex.get(String(row.index));
+    if (med) for (const k of Object.keys(med)) if (k.indexOf('lldpXMedRem') === 0) row[k] = med[k];
     const parts = String(row.index).split('.');
     const local = parts.length >= 2 ? parts[1] : parts[0];
     row.localPort = cell(local, portLabel(local));
@@ -1364,7 +1375,7 @@ function dropSmallPse(health) {
  */
 const DECORATION_DEPS = {
   cdp: ['interfaces'],
-  lldp: ['interfaces'],
+  lldp: ['interfaces', 'lldpMed'],
   vlans: ['interfaces', 'vlansCurrent'],
   vlansCurrent: ['interfaces', 'vlans'],
   macTable: ['interfaces', 'bridgePorts'],
@@ -1385,7 +1396,7 @@ async function collect({ get, walk, only, onlyPorts, known, previous, reuse }) {
     scalars: {},
     failed: [],
     psus: [], fans: [], fanData: [], sensors: [], stack: [], poe: [], poePorts: [],
-    interfaces: [], inventory: [], vlans: [], vlansCurrent: [], cdp: [], lldp: [],
+    interfaces: [], inventory: [], vlans: [], vlansCurrent: [], cdp: [], lldp: [], lldpMed: [],
     macTable: [], arpTable: [], bridgePorts: [], stpPorts: [], stpExtPorts: [],
     mgmtSessions: [], sshSessions: [], telnetSessions: [],
     dot1xHosts: [], dot1xLocked: [],

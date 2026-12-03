@@ -118,3 +118,25 @@ test('a bare number in a name column (a VLAN interface\'s description) is left a
   ], []);
   assert.deepEqual(varbinds.map((v) => Buffer.from(v[2].$buf, 'hex').toString()), ['999', '999']);
 });
+
+test('a file\'s date is not a name, so the same date in the switch log survives', () => {
+  const F = '1.3.6.1.4.1.9.6.1.101.96.2.1';
+  const { varbinds } = scrub([
+    [F + '.1.1', OCT, hex('startup-config')],                          // rlFileName
+    [F + '.4.1', OCT, hex('02-Dec-2026')],                             // rlFileModificationDate
+    ['1.3.6.1.4.1.9.6.1.101.82.2.8.1.2.2147324076', OCT, hex('02-Dec-2026 18:00:02 ')]   // rlSyslogLogDateTime
+  ], []);
+  const text = varbinds.map((v) => Buffer.from(v[2].$buf, 'hex').toString());
+  assert.notEqual(text[0], 'startup-config');
+  assert.deepEqual(text.slice(1), ['02-Dec-2026', '02-Dec-2026 18:00:02 ']);
+});
+
+test('a phone\'s MAC in its LLDP port ID, written as bare hex, is mapped like its chassis ID', () => {
+  const { varbinds } = scrub([
+    ['1.0.8802.1.1.2.1.4.1.1.5.0.1.9', OCT, { $buf: '009e1eac3be7' }],   // lldpRemChassisId
+    ['1.0.8802.1.1.2.1.4.1.1.7.0.1.9', OCT, hex('009E1EAC3BE7:P1')]       // lldpRemPortId
+  ], []);
+  const to = varbinds[0][2].$buf;
+  assert.match(to, /^00005e0053/);
+  assert.equal(Buffer.from(varbinds[1][2].$buf, 'hex').toString(), to.toUpperCase() + ':P1');
+});

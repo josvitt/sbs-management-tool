@@ -11,6 +11,12 @@
  *     high 2, low 3), .10 PowerClassifications
  *   rlPethPsePortTable V.108.1.1 (same index): .5 OutputPower (mW),
  *     .6 PowerLimit (mW, rw), .9 OperPowerLimit (mW), .13 SupportPoeType
+ *   rlPethPseBtPortTable V.151.1.1 (same index), 802.3bt per pair set:
+ *     pair set A .2 Detection, .3 MeasuredClass, .4 AssignedClass,
+ *     .5 AllocPower (mW), .6 InvalidSignature, .7 PowerDenied, .8 Overload,
+ *     .9 MPSAbsent counters; pair set B .11 to .18 the same; .19 class
+ *     method (regular 1, autoclass 2); .20/.21 status words, A and B.
+ *     Class is noClass 1, class1 2 .. class8 9.
  *   swIfTable V.43.1.1 (ifIndex): .8 LockAdminStatus (locked 1, unlocked 2),
  *     .9 LockOperStatus, .37 LockLimitationMode (disabled 1, dynamic 2,
  *     secure-permanent 3, secure-delete-on-reset 4), .38 LockMaxMacAddresses,
@@ -38,6 +44,9 @@
  *     DetectionInterval (5..60 s), .3 Mode; rlLbdPortTable .4.1 (ifIndex):
  *     .1 AdminStatus (enabled 1, disabled 2), .2 OperStatus (inactive 1,
  *     active 2, loopDetected 3)
+ *   dot3StatsTable 1.3.6.1.2.1.10.7.2.1 and rlInterfaceQueueStatisticsTable
+ *     V.233.2.1: one port's error detail and queues, read when its popout's
+ *     Counters tab opens (readPortErrors)
  *   rlJumboFrames V.91: .1 CurrentStatus, .2 StatusAfterReset (enable 1,
  *     disable 2); the change takes effect when the switch restarts
  */
@@ -45,11 +54,13 @@
 const snmp = require('net-snmp');
 const { getChunk, getScalars, num, truth, text } = require('./switch-read');
 const { setVarbinds, I, checkIfIndex } = require('./snmp-write');
+const { bufferToBigInt } = require('./snmp-core');
 const checkFront = (i) => checkIfIndex(i, { frontPanel: true });
 
 const V = '1.3.6.1.4.1.9.6.1.101';
 const PETH = '1.3.6.1.2.1.105.1.1.1';
 const RL_PETH = V + '.108.1.1';
+const BT_PORTS = V + '.151.1.1';
 const SWIF = V + '.43.1.1';
 const STORM = V + '.77.12.1';
 const PRESENT_TYPE = V + '.54.43.1.3';
@@ -78,6 +89,10 @@ const SCALARS = {
 };
 
 const POE_PRIORITY = { 1: 'critical', 2: 'high', 3: 'low' };
+// rlPethPseBtPortTable (CISCOSB-poebt): detection and class per pair set.
+const BT_DETECT = { 1: 'disabled', 2: 'searching', 3: 'deliveringPower', 4: 'fault' };
+const BT_CLASS = { 1: 'none', 2: '1', 3: '2', 4: '3', 5: '4', 6: '5', 7: '6', 8: '7', 9: '8' };
+const BT_METHOD = { 1: 'regular', 2: 'autoclass' };
 const POE_DETECT = { 1: 'disabled', 2: 'searching', 3: 'deliveringPower', 4: 'fault', 5: 'test', 6: 'otherFault' };
 const POE_TYPE = { 1: 'none', 2: 'poe', 3: 'poeplus', 4: 'poe60w', 5: 'poeBTtype3', 6: 'poeBTtype4', 7: 'poeBTtype32pair' };
 const LOCK_MODE = { 1: 'disabled', 2: 'dynamic', 3: 'secure-permanent', 4: 'secure-delete-on-reset' };
@@ -218,12 +233,43 @@ async function getRows(session, table, cols, keys) {
     .map((k) => ({ index: k.split('.').map(Number), key: k, cols: got.get(k) }));
 }
 
+/**
+ * The 802.3bt detail of each port that has it, by the PoE row key
+ * (group.port): each pair set's state, measured and assigned class,
+ * allocated power and fault counters. Empty on a switch without the table
+ * (a C1300X answers nothing; .253, a C1300-24MGP-4X, answers all 24 ports).
+ */
+async function readPoeBt(session) {
+  const rows = await walkColumns(session, BT_PORTS, [2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21]);
+  // Pair sets A (from .2) and B (from .11) have the same eight columns.
+  const pair = (c, at) => ({
+    detection: named(BT_DETECT, c[at]),
+    measuredClass: named(BT_CLASS, c[at + 1]),
+    assignedClass: named(BT_CLASS, c[at + 2]),
+    allocMw: num(c[at + 3]),
+    invalidSignature: num(c[at + 4]),
+    denied: num(c[at + 5]),
+    overload: num(c[at + 6]),
+    mpsAbsent: num(c[at + 7])
+  });
+  return new Map(rows.map((r) => {
+    const c = r.cols;
+    return [r.key, {
+      method: named(BT_METHOD, c[19]),
+      a: Object.assign(pair(c, 2), { status: text(c[20]) }),
+      b: Object.assign(pair(c, 11), { status: text(c[21]) })
+    }];
+  }));
+}
+
 async function readPoe(session) {
   const std = await walkColumns(session, PETH, [3, 6, 7, 10]);
   const rl = new Map((await walkColumns(session, RL_PETH, [5, 6, 9, 13])).map((r) => [r.key, r.cols]));
+  const bt = await readPoeBt(session).catch(() => new Map());
   return std.map((r) => {
     const x = rl.get(r.key) || {};
     return {
+      bt: bt.get(r.key) || null,
       group: r.index[0], port: r.index[1],
       admin: truth(r.cols[3]),
       detection: named(POE_DETECT, r.cols[6]),
@@ -604,6 +650,55 @@ async function cableTest(session, ifIndex, kind, opts) {
   return { ifIndex: ifx, kind: kind || 'full', results };
 }
 
+// ---- one port's error detail and queues (the popout's Counters tab) ----
+
+// EtherLike-MIB dot3StatsTable 1.3.6.1.2.1.10.7.2.1 (ifIndex). On .253
+// (C1300-24MGP-4X, 2 Dec 2026) these answer as Counter64 and the table
+// has a row for every ifIndex slot; AlignmentErrors (.2) gives no answer.
+const DOT3 = '1.3.6.1.2.1.10.7.2.1';
+const DOT3_COLS = {
+  2: 'alignment', 3: 'fcs', 4: 'singleCollision', 5: 'multipleCollision', 7: 'deferred',
+  8: 'lateCollision', 9: 'excessiveCollision', 10: 'macTransmit', 11: 'carrierSense',
+  13: 'tooLong', 16: 'macReceive', 18: 'symbol'
+};
+// rlInterfaceQueueStatisticsTable V.233.2.1 (ifIndex, queue 1..8, drop
+// precedence: green 1): .4 TxPackets, .5 TxBytes, .6 DroppedPackets,
+// .7 DroppedBytes, all Counter64. On .253 every port has queues 1 to 8,
+// each with drop precedence 1 only.
+const QUEUE_STATS = V + '.233.2.1';
+
+/** A counter the switch may send as Counter32 (a number) or Counter64 (bytes), as a Number. */
+function counterValue(v) {
+  if (v == null) return null;
+  if (Buffer.isBuffer(v)) return Number(bufferToBigInt(v));
+  return Number(v);
+}
+
+/**
+ * One port's error counters and its egress queues, read live: one GET of
+ * the error columns, and one GET per eight queues. Resolves
+ * { ifIndex, errors: { name: count }, queues: [{ queue, txPackets,
+ * txBytes, droppedPackets, droppedBytes }] }; a part the switch does not
+ * answer is empty.
+ */
+async function readPortErrors(session, ifIndex) {
+  const ifx = checkIfIndex(ifIndex);
+  const errors = {};
+  const vbs = await getChunk(session, Object.keys(DOT3_COLS).map((c) => DOT3 + '.' + c + '.' + ifx)).catch(() => []);
+  for (const vb of vbs) {
+    if (!vb || snmp.isVarbindError(vb) || vb.value == null) continue;
+    const c = Number(vb.oid.slice(DOT3.length + 1).split('.')[0]);
+    errors[DOT3_COLS[c]] = counterValue(vb.value);
+  }
+  const keys = [1, 2, 3, 4, 5, 6, 7, 8].map((q) => ifx + '.' + q + '.1');
+  const queues = (await getRows(session, QUEUE_STATS, [4, 5, 6, 7], keys).catch(() => [])).map((r) => ({
+    queue: r.index[1],
+    txPackets: counterValue(r.cols[4]), txBytes: counterValue(r.cols[5]),
+    droppedPackets: counterValue(r.cols[6]), droppedBytes: counterValue(r.cols[7])
+  }));
+  return { ifIndex: ifx, errors, queues };
+}
+
 /**
  * Everything the port popout's feature tabs and the Port mirroring panel
  * show. A part the switch does not answer is null or empty, never an error
@@ -645,9 +740,9 @@ async function readPorts(session) {
 
 module.exports = {
   setLoopback, setLoopbackPort, setJumbo,
-  readPorts, presentPorts, presentTypes, setPoe, setPortSecurity, setStorm, setErrdisableInterval, setErrdisableCause, setGlobal,
+  readPorts, readPortErrors, presentPorts, presentTypes, setPoe, setPortSecurity, setStorm, setErrdisableInterval, setErrdisableCause, setGlobal,
   setLldpPort, setCdpPort, setEeePort, addMirror, removeMirror, addMirrorSource, removeMirrorSource, cableTest, walkColumns, getRows, SCALARS, PRESENT_TYPE, TRAFFIC,
-  PETH, RL_PETH, SWIF, STORM, ERRDIS, LLDP_PORTS, CDP_IF, EEE_PORTS, SPAN_DEST, SPAN_SRC, PHY_GET, LBD, LBD_PORTS, JUMBO,
+  PETH, RL_PETH, BT_PORTS, DOT3, QUEUE_STATS, SWIF, STORM, ERRDIS, LLDP_PORTS, CDP_IF, EEE_PORTS, SPAN_DEST, SPAN_SRC, PHY_GET, LBD, LBD_PORTS, JUMBO,
   CAUSES, LOCK_MODE, LLDP_ADMIN, POE_PRIORITY,
   readPortSecurity: readSecurity   // port security alone, for a lock trap (module-collection.js)
 };
