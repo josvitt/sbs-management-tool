@@ -104,7 +104,7 @@ test('a policy is made with every column and createAndGo in one PDU, then delete
   const got = (await pp.readPolicies(s))[0];
   assert.deepEqual(got, { number: 32, app: 'voice', vlan: 11, priority: 5, dscp: 46, unknown: null, tagged: true, active: true, ports: [4] });
   await assert.rejects(pp.addPolicy(s, { number: 32, app: 'voice' }), /already exists/);
-  assert.deepEqual(await pp.deletePolicy(s, 32), { number: 32, deleted: true });
+  assert.deepEqual(await pp.deletePolicy(s, 32), { number: 32, deleted: true, via: 'destroy', refused: [] });
   assert.deepEqual(await pp.readPolicies(s), []);
 });
 
@@ -142,4 +142,38 @@ test('a policy number past 32, or a voice policy while voice follows the voice V
   assert.equal(s.sets.length, 0);
   const r = await pp.addPolicy(s, { number: 1, app: 'voiceSignaling', vlan: 11, priority: 5, dscp: 24, tagged: true, ports: [23] });
   assert.equal(r.via, 'createAndGo with every column');
+});
+
+// .253 answered genErr to any change of a policy attached to a port, and to
+// a destroy of one. Modelled here as: only taking the ports off, alone, is
+// taken while the row has ports.
+function attachedAgent(v) {
+  const P = pp.MED_POLICY;
+  const a = agent(v, (vbs) => {
+    for (const vb of vbs) {
+      const m = /\.(\d+)\.(\d+)$/.exec(vb.oid.slice(P.length));
+      if (!vb.oid.startsWith(P + '.') || !m) continue;
+      const n = m[2], ports = v[P + '.8.' + n];
+      const attached = ports && Buffer.isBuffer(ports[1]) && ports[1].some((b) => b);
+      const portsOff = vbs.length === 1 && m[1] === '8' && Buffer.isBuffer(vb.value) && !vb.value.some((b) => b);
+      if (attached && v[P + '.9.' + n] && !portsOff) return 'genErr';
+    }
+    return null;
+  });
+  return a;
+}
+
+test('a policy on a port is changed and deleted with its ports taken off first', async () => {
+  const v = sample();
+  const s = fakeSession(v, agent(v));
+  await pp.addPolicy(s, { number: 32, app: 'videoconferencing', vlan: 0, priority: 4, dscp: 34, tagged: false, ports: [4] });
+  const s2 = fakeSession(v, attachedAgent(v));
+  const c = await pp.changePolicy(s2, { number: 32, app: 'videoconferencing', vlan: 4000, priority: 4, dscp: 34, tagged: true, ports: [4] });
+  assert.equal(c.via, 'ports off, the values, then the ports');
+  const got = (await pp.readPolicies(s2))[0];
+  assert.equal(got.vlan, 4000);
+  assert.deepEqual(got.ports, [4]);
+  const d = await pp.deletePolicy(s2, 32);
+  assert.equal(d.via, 'ports off, then destroy');
+  assert.deepEqual(await pp.readPolicies(s2), []);
 });

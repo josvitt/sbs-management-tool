@@ -1117,7 +1117,20 @@ Live-tested on .253 (4.1.9.92), 3 Dec 2026, first run of
   also say a voice policy cannot be made by hand while the voice policy is
   automatic, and that run asked for a voice policy with it automatic. The
   app now allows 1 to 32 and refuses a hand-made voice policy while voice
-  is automatic, both before any SET. Second run: see below.
+  is automatic, both before any SET.
+
+Second run, the same day (NOT RESTORED: policy 32 left on gi1/0/4):
+
+- PoE and the voice mode as before, each in one PDU.
+- Policy 32 (video conferencing, VLAN 0, priority 4, DSCP 34, untagged,
+  gi1/0/4) was taken by **createAndGo with every column in one PDU** and
+  read back exactly, ports 0x10.
+- Changing it was refused with **genErr** in one PDU (error index on the
+  Ports column) and column by column (on AppType, set to the value it
+  already had). A plain **destroy was refused with genErr** too. The row
+  had a port; the app now tries, in turn, the plain form, the ports taken
+  off first, and notInService first, and logs which one the switch took.
+  Third run: see below.
 
 ## MIB databases
 

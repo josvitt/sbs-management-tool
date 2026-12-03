@@ -24,7 +24,7 @@ const OT = snmp.ObjectType;
 const I = (oid, value) => ({ oid, type: OT.Integer, value });
 const G = (oid, value) => ({ oid, type: OT.Gauge, value });
 const OCT = (oid, value) => ({ oid, type: OT.OctetString, value });
-const ROW = { active: 1, createAndGo: 4, createAndWait: 5, destroy: 6 };
+const ROW = { active: 1, notInService: 2, createAndGo: 4, createAndWait: 5, destroy: 6 };
 
 /**
  * A string as a table index that is not IMPLIED: its length, then each

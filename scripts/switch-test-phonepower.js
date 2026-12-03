@@ -22,6 +22,10 @@
  *
  * No community is written to the results. Last line: RESTORED OK or
  * NOT RESTORED.
+ *
+ * Before the snapshot, a policy that an earlier run made and could not
+ * delete (video conferencing, priority 4, DSCP 34, the test's own values,
+ * on the test port alone) is deleted.
  */
 
 process.env.SNMP_MAX_RPS = process.env.SNMP_MAX_RPS || '20';
@@ -48,6 +52,15 @@ async function main() {
     objects: [pp.MED_VOICE_MODE].concat([6, 7, 9, 10].map((c) => pp.RL_PSE + '.' + c + '.1'), [pp.PSE + '.5.1']),
     tables: [pp.MED_POLICY]
   };
+  // A policy an earlier run of this test made and could not delete (the
+  // test's own values on the test port alone) is deleted first, and said so.
+  const st0 = await post('/api/phonepower/status');
+  for (const x of (st0.policies || []).filter((q) => q.app === 'videoconferencing' && q.priority === 4 && q.dscp === 34 &&
+    q.ports.length === 1 && q.ports[0] === PORT)) {
+    const d = await post('/api/phonepower/policy/delete', { number: x.number });
+    check('policy ' + x.number + ' left by an earlier run deleted', d.httpOk, d.error || JSON.stringify(d));
+    say('  taken as: ' + (d.via || '?') + (d.refused && d.refused.length ? '; refused before: ' + d.refused.join('; ') : ''));
+  }
   const before = await kit.snapshot(spec);
 
   // ---- 1. read ----------------------------------------------------------------
@@ -110,6 +123,7 @@ async function main() {
     }
     const d = await post('/api/phonepower/policy/delete', { number });
     check('policy deleted', d.httpOk, d.error || JSON.stringify(d));
+    say('  taken as: ' + (d.via || '?') + (d.refused && d.refused.length ? '; refused before: ' + d.refused.join('; ') : ''));
   });
 
   // ---- put back -------------------------------------------------------------------
