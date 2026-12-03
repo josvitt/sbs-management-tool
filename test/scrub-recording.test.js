@@ -130,3 +130,13 @@ test('a file\'s date is not a name, so the same date in the switch log survives'
   assert.notEqual(text[0], 'startup-config');
   assert.deepEqual(text.slice(1), ['02-Dec-2026', '02-Dec-2026 18:00:02 ']);
 });
+
+test('a phone\'s MAC in its LLDP port ID, written as bare hex, is mapped like its chassis ID', () => {
+  const { varbinds } = scrub([
+    ['1.0.8802.1.1.2.1.4.1.1.5.0.1.9', OCT, { $buf: '009e1eac3be7' }],   // lldpRemChassisId
+    ['1.0.8802.1.1.2.1.4.1.1.7.0.1.9', OCT, hex('009E1EAC3BE7:P1')]       // lldpRemPortId
+  ], []);
+  const to = varbinds[0][2].$buf;
+  assert.match(to, /^00005e0053/);
+  assert.equal(Buffer.from(varbinds[1][2].$buf, 'hex').toString(), to.toUpperCase() + ':P1');
+});

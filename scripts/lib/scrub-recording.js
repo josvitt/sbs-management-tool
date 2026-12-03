@@ -206,6 +206,8 @@ function scrub(varbinds, secrets) {
     for (const [from, to] of macs) {
       const colon = from.match(/../g).join(':');
       out = out.split(colon).join(to.match(/../g).join(':')).split(colon.toUpperCase()).join(to.match(/../g).join(':').toUpperCase());
+      // bare hex, as a phone's LLDP port ID gives it ("009E1EAC3BE7:P1")
+      out = out.split(from).join(to).split(from.toUpperCase()).join(to.toUpperCase());
     }
     return out;
   };
