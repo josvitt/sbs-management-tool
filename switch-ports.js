@@ -75,6 +75,11 @@ const PHY_GET = V + '.90.1.2.1';
 const LBD = V + '.127';
 const LBD_PORTS = LBD + '.4.1';
 const JUMBO = V + '.91';
+const PROTECTED = V + '.132.1.1';   // rlProtectedPortsTable: .1 type (not-protected 1, protected 2), index ifIndex
+const UDLD = V + '.218';
+const UDLD_PORTS = UDLD + '.1.1';    // rlUdldPortTable: .2 admin, .3 oper, .5 state, .6 neighbours, index ifIndex
+const GREEN = V + '.134';
+const GREEN_PORTS = GREEN + '.8.1';  // rlGreenEthPortTable: index ifIndex.type (energyDetect 1, shortReach 2)
 
 const SCALARS = {
   errdisInterval: ERRDIS + '.1.0',
@@ -85,7 +90,14 @@ const SCALARS = {
   lbdInterval: LBD + '.2.0',
   lbdMode: LBD + '.3.0',
   jumboNow: JUMBO + '.1.0',
-  jumboAfterRestart: JUMBO + '.2.0'
+  jumboAfterRestart: JUMBO + '.2.0',
+  udldMode: UDLD + '.3.0',
+  udldMessageTime: UDLD + '.4.0',
+  greenEnergyDetect: GREEN + '.1.0',
+  greenShortReach: GREEN + '.2.0',
+  greenPowerNowMw: GREEN + '.3.0',
+  greenPowerWithoutMw: GREEN + '.4.0',
+  greenSavedWh: GREEN + '.5.0'
 };
 
 const POE_PRIORITY = { 1: 'critical', 2: 'high', 3: 'low' };
@@ -112,6 +124,15 @@ const PHY_SET = V + '.90.1.1.1.1';   // rlPhyTestSetType, index ifIndex
 const TRAFFIC = { 1: 'broadcast', 2: 'multicastRegistered', 3: 'multicastUnregistered', 4: 'multicastAll', 5: 'unknownUnicast', 6: 'all' };
 const LBD_MODE = { 1: 'source-mac-addr', 2: 'base-mac-addr', 3: 'broadcast-mac-addr', 4: 'predefined-multicast-mac-addr', 5: 'user-defined-mac-addr' };
 const LBD_OPER = { 1: 'inactive', 2: 'active', 3: 'loopDetected' };
+// UDLD (CISCOSB-udld): the switch-wide mode, a port's mode and what it found.
+const UDLD_GLOBAL = { 1: 'normal', 2: 'aggressive', 3: 'disabled' };
+const UDLD_PORT = { 1: 'normal', 2: 'aggressive', 3: 'disabled', 4: 'default' };
+const UDLD_STATE = { 1: 'shutdown', 2: 'idle', 3: 'detection', 4: 'undetermined', 5: 'bidirectional' };
+// Green Ethernet (CISCOSB-greeneth): a port's two kinds of saving, and why
+// one is not running (NonOperReasonType).
+const GREEN_KIND = { 1: 'energyDetect', 2: 'shortReach' };
+const GREEN_REASON = { 1: 'np', 2: 'lt', 3: 'lu', 4: 'ls', 5: 'll', 6: 'er', 7: 'ld', 8: 'unknown' };
+const CABLE_LENGTH = { 0: null, 1: 'under50m', 2: '50to80m', 3: '80to110m', 4: '110to140m', 5: 'over140m' };
 const PHY_STATUS = { 1: 'none', 2: 'success', 3: 'inProgress', 4: 'notSupported', 5: 'unableToRun', 6: 'aborted', 7: 'failed' };
 
 const named = (map, v) => (v == null ? null : (map[Number(v)] || String(v)));
@@ -509,6 +530,92 @@ async function setJumbo(session, on) {
   return { afterRestart: Number(back.after) === 1, now: back.now == null ? null : Number(back.now) === 1, restartNeeded: Number(back.after) !== Number(back.now) };
 }
 
+// ---- protected ports, UDLD and Green Ethernet ----
+
+/**
+ * A protected port (rlProtectedPortType: not-protected 1, protected 2)
+ * forwards nothing to other protected ports, only to the ones that are not.
+ */
+async function setProtectedPort(session, ifIndex, on) {
+  const ifx = checkFront(ifIndex);
+  await setVarbinds(session, [I(PROTECTED + '.1.' + ifx, on ? 2 : 1)]);
+  const [vb] = await getChunk(session, [PROTECTED + '.1.' + ifx]);
+  const back = vb && !snmp.isVarbindError(vb) ? Number(vb.value) === 2 : null;
+  if (back !== !!on) throw new Error('The switch took the change but the port reads ' + (back ? 'protected' : 'not protected') + '.');
+  return { ifIndex: ifx, protected: back };
+}
+
+const UDLD_TIMES = [7, 15, 30, 60];
+/**
+ * UDLD for the whole switch: `p` has mode ('normal', 'aggressive',
+ * 'disabled') and/or messageTimeSec (one of UDLD_TIMES). Both are read back.
+ */
+async function setUdld(session, p) {
+  const vbs = [];
+  if (p.mode != null) {
+    const v = Number(Object.keys(UDLD_GLOBAL).find((k) => UDLD_GLOBAL[k] === p.mode));
+    if (!v) throw new Error('UDLD must be normal, aggressive or disabled.');
+    vbs.push(I(SCALARS.udldMode, v));
+  }
+  if (p.messageTimeSec != null) {
+    const n = Number(p.messageTimeSec);
+    if (UDLD_TIMES.indexOf(n) < 0) throw new Error('The UDLD message time must be one of ' + UDLD_TIMES.join(', ') + ' seconds.');
+    vbs.push(I(SCALARS.udldMessageTime, n));
+  }
+  if (!vbs.length) throw new Error('Nothing to change.');
+  await setVarbinds(session, vbs);
+  const back = await getScalars(session, { mode: SCALARS.udldMode, time: SCALARS.udldMessageTime });
+  const mode = named(UDLD_GLOBAL, back.mode);
+  if (p.mode != null && mode !== p.mode) throw new Error('The switch took the change but UDLD reads ' + mode + '.');
+  if (p.messageTimeSec != null && num(back.time) !== Number(p.messageTimeSec)) throw new Error('The switch took the change but the message time reads ' + num(back.time) + ' s.');
+  return { mode, messageTimeSec: num(back.time) };
+}
+
+/** UDLD on one port: 'normal', 'aggressive', 'disabled' or 'default' (the switch-wide mode). */
+async function setUdldPort(session, ifIndex, mode) {
+  const ifx = checkFront(ifIndex);
+  const v = Number(Object.keys(UDLD_PORT).find((k) => UDLD_PORT[k] === mode));
+  if (!v) throw new Error('A port\u2019s UDLD must be normal, aggressive, disabled or default.');
+  await setVarbinds(session, [I(UDLD_PORTS + '.2.' + ifx, v)]);
+  const [vb] = await getChunk(session, [UDLD_PORTS + '.2.' + ifx]);
+  const back = vb && !snmp.isVarbindError(vb) ? named(UDLD_PORT, vb.value) : null;
+  if (back !== mode) throw new Error('The switch took the change but the port\u2019s UDLD reads ' + back + '.');
+  return { ifIndex: ifx, udld: back };
+}
+
+/** Green Ethernet for the whole switch: energyDetect and/or shortReach (bool), read back. */
+async function setGreen(session, p) {
+  const vbs = [];
+  if (p.energyDetect != null) vbs.push(I(SCALARS.greenEnergyDetect, TV(p.energyDetect)));
+  if (p.shortReach != null) vbs.push(I(SCALARS.greenShortReach, TV(p.shortReach)));
+  if (!vbs.length) throw new Error('Nothing to change.');
+  await setVarbinds(session, vbs);
+  const back = await getScalars(session, { ed: SCALARS.greenEnergyDetect, sr: SCALARS.greenShortReach });
+  if (p.energyDetect != null && truth(back.ed) !== !!p.energyDetect) throw new Error('The switch took the change but energy detect reads ' + (truth(back.ed) ? 'on' : 'off') + '.');
+  if (p.shortReach != null && truth(back.sr) !== !!p.shortReach) throw new Error('The switch took the change but short reach reads ' + (truth(back.sr) ? 'on' : 'off') + '.');
+  return { energyDetect: truth(back.ed), shortReach: truth(back.sr) };
+}
+
+/** One kind of Green Ethernet saving on one port ('energyDetect' or 'shortReach'), read back. */
+async function setGreenPort(session, ifIndex, kind, on) {
+  const ifx = checkFront(ifIndex);
+  const k = Number(Object.keys(GREEN_KIND).find((x) => GREEN_KIND[x] === kind));
+  if (!k) throw new Error('The kind must be energyDetect or shortReach.');
+  const oid = GREEN_PORTS + '.2.' + ifx + '.' + k;
+  try {
+    await setVarbinds(session, [I(oid, TV(on))]);
+  } catch (e) {
+    // The lab switch refused short reach on a port that was shut down, even
+    // with short reach on switch-wide (SWITCH-NOTES); the cause is unknown.
+    if (k === 2 && on) throw new Error('The switch refused short reach on this port (' + e.message + '). The cause is unknown; the lab switch refused it on a port that was shut down.');
+    throw e;
+  }
+  const [vb] = await getChunk(session, [oid]);
+  const back = vb && !snmp.isVarbindError(vb) ? truth(vb.value) : null;
+  if (back !== !!on) throw new Error('The switch took the change but the port reads ' + (back ? 'on' : 'off') + '.');
+  return { ifIndex: ifx, kind, on: back };
+}
+
 // ---- port mirroring ----
 
 const MAX_SESSIONS = 4;
@@ -700,6 +807,33 @@ async function readPortErrors(session, ifIndex) {
 }
 
 /**
+ * Green Ethernet: the two switch-wide kinds of saving, the power figures,
+ * and each port's two kinds as { ifIndex, energyDetect, shortReach }, each
+ * { admin, oper, reason } (the reason a kind is not running), plus the
+ * cable length short reach measured.
+ */
+function greenOf(s, rows) {
+  const ports = new Map();
+  for (const r of rows) {
+    const [ifIndex, k] = r.index;
+    const kind = GREEN_KIND[k];
+    if (!kind) continue;
+    if (!ports.has(ifIndex)) ports.set(ifIndex, { ifIndex, energyDetect: null, shortReach: null, cable: null });
+    const p = ports.get(ifIndex);
+    p[kind] = { admin: truth(r.cols[2]), oper: truth(r.cols[3]), reason: Number(r.cols[3]) === 1 ? null : named(GREEN_REASON, r.cols[4]) };
+    if (kind === 'shortReach' && r.cols[5] != null) p.cable = CABLE_LENGTH[Number(r.cols[5])] || null;
+  }
+  return {
+    energyDetect: truth(s.greenEnergyDetect),
+    shortReach: truth(s.greenShortReach),
+    powerNowMw: num(s.greenPowerNowMw),
+    powerWithoutMw: num(s.greenPowerWithoutMw),
+    savedWh: num(s.greenSavedWh),
+    ports: Array.from(ports.values())
+  };
+}
+
+/**
  * Everything the port popout's feature tabs and the Port mirroring panel
  * show. A part the switch does not answer is null or empty, never an error
  * for the whole read.
@@ -718,6 +852,10 @@ async function readPorts(session) {
   const mirror = await safe(readMirror(session), { destinations: [], sources: [] });
   const cableTests = await safe(readCableTests(session), []);
   const lbdPorts = await safe(getRows(session, LBD_PORTS, [1, 2], ifs), []);
+  const front = ifs.filter((i) => i < 1000);
+  const protectedPorts = await safe(getRows(session, PROTECTED, [1], front), []);
+  const udldPorts = await safe(getRows(session, UDLD_PORTS, [2, 3, 5, 6], front), []);
+  const greenPorts = await safe(walkColumns(session, GREEN_PORTS, [2, 3, 4, 5]), []);
   const enable12 = (v) => (v == null ? null : Number(v) === 1);
   return {
     ports: ifs, poe, security, storm, errdisable,
@@ -734,12 +872,21 @@ async function readPorts(session) {
       mode: named(LBD_MODE, s.lbdMode),
       ports: lbdPorts.map((r) => ({ ifIndex: r.index[0], on: enable12(r.cols[1]), state: named(LBD_OPER, r.cols[2]) }))
     },
-    jumbo: { now: enable12(s.jumboNow), afterRestart: enable12(s.jumboAfterRestart) }
+    jumbo: { now: enable12(s.jumboNow), afterRestart: enable12(s.jumboAfterRestart) },
+    protected: protectedPorts.map((r) => ({ ifIndex: r.index[0], on: Number(r.cols[1]) === 2 })),
+    udld: {
+      mode: named(UDLD_GLOBAL, s.udldMode),
+      messageTimeSec: num(s.udldMessageTime),
+      ports: udldPorts.map((r) => ({ ifIndex: r.index[0], admin: named(UDLD_PORT, r.cols[2]), oper: named(UDLD_PORT, r.cols[3]),
+        state: named(UDLD_STATE, r.cols[5]), neighbours: num(r.cols[6]) }))
+    },
+    green: greenOf(s, greenPorts)
   };
 }
 
 module.exports = {
-  setLoopback, setLoopbackPort, setJumbo,
+  setLoopback, setLoopbackPort, setJumbo, setProtectedPort, setUdld, setUdldPort, setGreen, setGreenPort,
+  PROTECTED, UDLD_PORTS, GREEN_PORTS, UDLD_TIMES,
   readPorts, readPortErrors, presentPorts, presentTypes, setPoe, setPortSecurity, setStorm, setErrdisableInterval, setErrdisableCause, setGlobal,
   setLldpPort, setCdpPort, setEeePort, addMirror, removeMirror, addMirrorSource, removeMirrorSource, cableTest, walkColumns, getRows, SCALARS, PRESENT_TYPE, TRAFFIC,
   PETH, RL_PETH, BT_PORTS, DOT3, QUEUE_STATS, SWIF, STORM, ERRDIS, LLDP_PORTS, CDP_IF, EEE_PORTS, SPAN_DEST, SPAN_SRC, PHY_GET, LBD, LBD_PORTS, JUMBO,

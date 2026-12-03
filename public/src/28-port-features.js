@@ -1,7 +1,8 @@
   // =================================================================
   // 28-port-features.js: The Port features panel and the port popout's
   // PoE tab and Features tab (port security, storm control, LLDP/CDP/EEE,
-  // cable test), plus port mirroring and errdisable recovery.
+  // protected port, UDLD, Green Ethernet, cable test), plus port mirroring
+  // and errdisable recovery.
   // =================================================================
 
   // A keyed panel with a server-side reader (standard B1 family b2), like
@@ -27,6 +28,15 @@
     'acl-deny': 'ACL deny', 'stp-bpdu-guard': 'STP BPDU guard', 'stp-loopback-guard': 'STP loop guard', 'pcb-overheat': 'Board overheat',
     udld: 'UDLD', 'storm-control': 'Storm control', 'link-flapping': 'Link flapping', 'link-state-group': 'Link state group'
   };
+  // UDLD: a port's mode ('default' follows the switch-wide one) and what it found.
+  const UDLD_WORDS = { normal: 'Normal', aggressive: 'Aggressive', disabled: 'Off', default: 'As the switch' };
+  const UDLD_STATE_WORDS = { shutdown: 'shut down: the link was found to work one way only', idle: 'idle', detection: 'checking the link',
+    undetermined: 'could not tell whether the link works both ways', bidirectional: 'the link works both ways' };
+  // Why a kind of Green Ethernet saving is not running on a port (the
+  // switch's own legend; 'unknown' says nothing, so it is not shown).
+  const GREEN_REASON_WORDS = { np: 'the port is not present', lt: 'not a copper port', lu: 'the link is up, and energy detect only works on a port with nothing plugged in',
+    ld: 'the link is down, and short reach only works on a link that is up', ll: 'the cable is too long', ls: 'the link speed does not allow it', er: 'the switch reports an error' };
+  const CABLE_WORDS = { under50m: 'under 50 m', '50to80m': '50 to 80 m', '80to110m': '80 to 110 m', '110to140m': '110 to 140 m', over140m: 'over 140 m' };
   const watts = (mw) => (mw == null ? '' : (Math.round(mw / 100) / 10) + ' W');
   const rowFor = (list, key, v) => (list || []).find((x) => x[key] === v);
 
@@ -218,6 +228,85 @@
       pane.appendChild(sec.sec);
     }
 
+    // Protected port: forwards nothing to other protected ports.
+    const prot = rowFor(d.protected, 'ifIndex', ifx);
+    if (prot) {
+      const sec = formSection('Protected port');
+      sec.body.appendChild(el('div', 'card-sub', 'A protected port sends nothing to other protected ports, only to ports that are not protected, such as the uplink. ' +
+        'Use it to keep guest or camera ports from reaching each other.'));
+      const sel = onOffSelect(prot.on, 'protected', 'not protected');
+      // Protecting the port this app reaches the switch through could cut
+      // that path, if this computer sits on another protected port (§B6).
+      const uplink = uplinkOf(s, ifx);
+      if (uplink && !prot.on) sel.disabled = true;
+      sec.body.appendChild(field('This port', sel));
+      if (uplink && !prot.on) sec.body.appendChild(el('div', 'sw-warn', 'Not offered here: this port faces ' + uplink + ', so it likely carries this app\u2019s connection to the switch.'));
+      const { actions, apply } = applyActions('Apply protected port');
+      apply.addEventListener('click', (e) => {
+        if ((sel.value === '1') === !!prot.on) { toast('Nothing changed.', 'ok'); return; }
+        panelWrite('portfeatures', e.currentTarget, s, '/api/ports/protected', { ifIndex: ifx, on: sel.value === '1' }, 'Apply protected port', done);
+      });
+      sec.body.appendChild(actions);
+      pane.appendChild(sec.sec);
+    }
+
+    // UDLD: checks that a link works in both directions.
+    const udld = rowFor(d.udld && d.udld.ports, 'ifIndex', ifx);
+    if (udld) {
+      const sec = formSection('UDLD');
+      const gm = d.udld.mode;
+      sec.body.appendChild(el('div', 'card-sub', 'Checks that the link works in both directions, so a fibre that only carries traffic one way is caught. ' +
+        'The other end must run UDLD too.' + (udld.state ? ' On this port now: ' + (UDLD_STATE_WORDS[udld.state] || udld.state) + '.' : '')));
+      const opts = ['default', 'normal', 'aggressive', 'disabled'].map((k) => ({ label: k === 'default' ? 'As the switch (' + (UDLD_WORDS[gm] || 'not reported').toLowerCase() + ')' : UDLD_WORDS[k], value: k }));
+      const sel = selectInput(opts, udld.admin || 'default');
+      sec.body.appendChild(field('On this port', sel));
+      sec.body.appendChild(el('div', 'card-sub', 'Aggressive shuts the port down when the other end stops answering; normal only reports it.'));
+      const { actions, apply } = applyActions('Apply UDLD');
+      apply.addEventListener('click', (e) => {
+        if (sel.value === udld.admin) { toast('Nothing changed.', 'ok'); return; }
+        panelWrite('portfeatures', e.currentTarget, s, '/api/ports/udld/port', { ifIndex: ifx, mode: sel.value }, 'Apply UDLD', done);
+      });
+      sec.body.appendChild(actions);
+      pane.appendChild(sec.sec);
+    }
+
+    // Green Ethernet: energy detect and short reach.
+    const green = rowFor(d.green && d.green.ports, 'ifIndex', ifx);
+    if (green && (green.energyDetect || green.shortReach)) {
+      const sec = formSection('Green Ethernet');
+      const g = d.green;
+      const kinds = [['energyDetect', 'Energy detect', 'Powers the port down while nothing is plugged in.'],
+        ['shortReach', 'Short reach', 'Uses less power on a short cable.']].filter(([k]) => green[k]);
+      const sels = {};
+      for (const [k, label, what] of kinds) {
+        const x = green[k];
+        sels[k] = onOffSelect(x.admin);
+        sec.body.appendChild(field(label, sels[k]));
+        const why = g[k] === false ? 'off for the whole switch, so this waits until it is turned on there' :
+          (x.oper ? 'running' + (k === 'shortReach' && green.cable ? ', cable ' + CABLE_WORDS[green.cable] : '') : (GREEN_REASON_WORDS[x.reason] ? 'not running: ' + GREEN_REASON_WORDS[x.reason] : 'not running'));
+        sec.body.appendChild(el('div', 'card-sub', what + ' ' + sentenceCase(why) + '.'));
+      }
+      const { actions, apply } = applyActions('Apply Green Ethernet');
+      apply.addEventListener('click', (e) => {
+        const changed = kinds.map(([k]) => k).filter((k) => (sels[k].value === '1') !== !!green[k].admin);
+        if (!changed.length) { toast('Nothing changed.', 'ok'); return; }
+        runButtonAction(e.currentTarget, {
+          failLabel: 'Apply Green Ethernet',
+          run: async () => {
+            for (const k of changed) {
+              const r = await sidePost('/api/ports/green/port', { target: s.target, ifIndex: ifx, kind: k, on: sels[k].value === '1' });
+              if (!r || !r.ok) return r;
+            }
+            return { ok: true };
+          },
+          ok: (r) => r && r.ok, error: (r) => (r && r.error) || 'unknown error',
+          onApplied: () => { markConfigDirty(s); done(); }, settle: () => panelLoad(s, 'portfeatures')
+        });
+      });
+      sec.body.appendChild(actions);
+      pane.appendChild(sec.sec);
+    }
+
     // Cable test.
     if (d.ports && d.ports.indexOf(ifx) >= 0) {
       const sec = formSection('Cable test');
@@ -304,13 +393,14 @@
     if (s._ktReconcile && p._pfOpen !== open) { s._ktStructural = true; return; }
     p._pfOpen = open;
     const ed = d.errdisable || { causes: [], ports: [] };
-    const pfSwitch = (on, label, url, payload, danger) => toggleCell(on, (btn) => panelWrite('portfeatures', btn, s, url,
-      Object.assign({}, payload, { on: !on }), (on ? 'Turn off ' : 'Turn on ') + label), { label, danger });
+    // key: the payload field that carries the new value ('on' unless given).
+    const pfSwitch = (on, label, url, payload, danger, key) => toggleCell(on, (btn) => panelWrite('portfeatures', btn, s, url,
+      Object.assign({}, payload, { [key || 'on']: !on }), (on ? 'Turn off ' : 'Turn on ') + label), { label, danger });
     const sub = (title, note, acts) => { if (!s._ktReconcile) body.appendChild(subHead(title, note, acts).node); };
 
     if (!s._ktReconcile) {
       setHeadActions(p, headBtn(open ? 'Done' : 'Change', () => { s.pfOpen = !open; repaintPanel(s, 'portfeatures'); },
-        open ? 'Hide the settings' : 'Change LLDP, CDP, energy saving, loops, jumbo frames and recovery'));
+        open ? 'Hide the settings' : 'Change LLDP, CDP, energy saving, UDLD, loops, jumbo frames and recovery'));
       p._pfLine = el('dl', 'facts pf-facts');
       body.appendChild(p._pfLine);
     }
@@ -324,6 +414,12 @@
     const lb = d.loopback || { ports: [] };
     kv('Loopback detection', lb.enabled == null ? 'Not reported' : (lb.enabled ? 'On' + (lb.intervalSec ? ', every ' + lb.intervalSec + ' s' : '') : 'Off'));
     kv('Jumbo frames', jumboWords(d.jumbo));
+    const prot = (d.protected || []).filter((x) => x.on).length;
+    if (d.protected && d.protected.length) kv('Protected ports', prot ? String(prot) : 'None');
+    const ud = d.udld || {};
+    kv('UDLD', ud.mode == null ? 'Not reported' : (UDLD_WORDS[ud.mode] || ud.mode) + (ud.mode !== 'disabled' && ud.messageTimeSec ? ', every ' + ud.messageTimeSec + ' s' : ''));
+    const gr = d.green || {};
+    if (gr.energyDetect != null || gr.shortReach != null) kv('Green Ethernet', [gr.energyDetect && 'energy detect', gr.shortReach && 'short reach'].filter(Boolean).join(' and ') || 'Off');
     kv('Error-disabled ports recover after', ed.intervalSec == null ? 'Not reported' : ed.intervalSec + ' s' + (ed.causes.length && back < ed.causes.length ? ' (' + back + ' of ' + ed.causes.length + ' causes)' : ''));
 
     if (ed.ports.length) {
@@ -345,6 +441,27 @@
       settingRow('global:eee', 'Energy saving (EEE)', 'Copper ports sleep between packets. Turn it off if a device drops its link.',
         pfSwitch(d.eee && d.eee.enabled, 'energy saving', '/api/ports/global', { feature: 'eee' }))
     ]);
+    const udSteps = [7, 15, 30, 60];
+    if (ud.messageTimeSec != null && udSteps.indexOf(ud.messageTimeSec) < 0) udSteps.push(ud.messageTimeSec);
+    sub('Link checks and Green Ethernet', 'For every port. One port\u2019s own UDLD, Green Ethernet and protection are on its Features tab.');
+    mountSettings(body, s, p, 'ports:green', [
+      settingRow('udld', 'UDLD', 'Checks that each fibre link works in both directions. Normal reports a one-way link; aggressive also shuts the port down. Copper ports follow their own setting.',
+        ud.mode == null ? { v: 'Not reported' } : { cellNode: selectSet(['normal', 'aggressive', 'disabled'].map((k) => ({ label: UDLD_WORDS[k], value: k })), ud.mode,
+          (v, btn) => panelWrite('portfeatures', btn, s, '/api/ports/udld', { mode: v }, 'Set UDLD'), 'UDLD for the whole switch'), sig: 'udld:' + ud.mode }),
+      settingRow('udld:time', 'UDLD message every', 'How often each port sends its UDLD probe.',
+        ud.messageTimeSec == null ? { v: 'Not reported' } : { cellNode: selectSet(udSteps.sort((a, b) => a - b).map((n) => ({ label: n + ' s', value: String(n) })), ud.messageTimeSec,
+          (v, btn) => panelWrite('portfeatures', btn, s, '/api/ports/udld', { messageTimeSec: Number(v) }, 'Set the UDLD message time'), 'UDLD message time'), sig: 'udldt:' + ud.messageTimeSec }),
+      settingRow('green:ed', 'Energy detect', 'Ports with nothing plugged in power down.',
+        pfSwitch(gr.energyDetect, 'energy detect', '/api/ports/green', {}, false, 'energyDetect')),
+      settingRow('green:sr', 'Short reach', 'Ports on a short cable use less power. Each port\u2019s own setting decides where it applies.',
+        pfSwitch(gr.shortReach, 'short reach', '/api/ports/green', {}, false, 'shortReach'))
+    ]);
+    // rlGreenEthCurrentMaxEnergyConsumption is the most the ports could use
+    // without Green Ethernet, not a measurement, so no saving is worked out
+    // from the two; the switch's own meter says what was saved.
+    if (!s._ktReconcile && gr.powerNowMw != null) body.appendChild(el('div', 'card-sub', 'The ports use ' + watts(gr.powerNowMw) + ' now' +
+      (gr.powerWithoutMw ? '; the switch puts the most they could use without Green Ethernet at ' + watts(gr.powerWithoutMw) : '') +
+      (gr.savedWh != null ? '. Saved by Green Ethernet so far: ' + grouped(gr.savedWh) + ' Wh' : '') + '.'));
     sub('Loops and large frames', 'For every port. One port\u2019s own loopback detection is on its Features tab.');
     const j = d.jumbo || {};
     const lbdSteps = [5, 10, 15, 20, 30, 45, 60];
