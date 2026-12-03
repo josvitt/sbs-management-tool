@@ -1130,7 +1130,20 @@ Second run, the same day (NOT RESTORED: policy 32 left on gi1/0/4):
   already had). A plain **destroy was refused with genErr** too. The row
   had a port; the app now tries, in turn, the plain form, the ports taken
   off first, and notInService first, and logs which one the switch took.
-  Third run: see below.
+
+Third run, the same day: **15 of 15 checks, RESTORED OK**, nothing saved to
+startup.
+
+- Policy 32 left by the second run was deleted by **ports off (an empty
+  PortList), then destroy**; a plain destroy was refused with genErr first.
+- A new policy 32 was made by createAndGo with every column in one PDU.
+- Its change (VLAN 4000, tagged) was refused with genErr in one PDU and
+  with notInService first (error index on Ports both times), and taken as
+  **ports off, the values, then the ports**.
+- Its delete again took **ports off, then destroy**.
+- So on this firmware a policy on a port is changed or deleted only with
+  its ports taken off first. The app now tries that form first for a
+  policy that has ports, and keeps the others as fallbacks.
 
 ## MIB databases
 

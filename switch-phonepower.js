@@ -274,10 +274,10 @@ async function addPolicy(session, p) {
 }
 
 /**
- * Change a policy's values or ports. Live on .253 an active row attached to
- * a port refused a SET of its columns, even to the same values
- * (genErr), so after the plain forms come the RowStatus way (notInService,
- * the columns, active) and the ports taken off first. The read-back decides.
+ * Change a policy's values or ports. Live on .253 an active row on a port
+ * refused a SET of its columns, even to the same values, in one PDU and
+ * with notInService first (genErr), and took it with its ports taken off
+ * first: so for a policy on a port that form goes first. The read-back decides.
  */
 async function changePolicy(session, p) {
   const x = checkPolicy(p);
@@ -289,12 +289,15 @@ async function changePolicy(session, p) {
   const cols = policyColumns(x);
   const values = cols.slice(0, -1), ports = cols[cols.length - 1];
   const undo = policyColumns(Object.assign({}, x, before, { tagged: !!before.tagged }));
-  const r = await tryForms(session, [
+  const forms = [
     ['one PDU', [cols]],
     ['notInService, the columns, then active', [[rs(ROW.notInService)], cols, [rs(ROW.active)]]],
     ['ports off, the values, then the ports', [[noPorts], values, [ports]]],
     ['ports off and notInService, the values, active, then the ports', [[noPorts], [rs(ROW.notInService)], values, [rs(ROW.active)], [ports]]]
-  ], async () => samePolicy((await readPolicies(session)).find((q) => q.number === x.number), x), async () => {
+  ];
+  // .253 took only "ports off" for a policy on a port: try that first then.
+  if (before.ports.length) forms.unshift(forms.splice(2, 1)[0]);
+  const r = await tryForms(session, forms, async () => samePolicy((await readPolicies(session)).find((q) => q.number === x.number), x), async () => {
     for (const vb of undo) await setVarbinds(session, [vb]).catch(() => {});
     await setVarbinds(session, [rs(ROW.active)]).catch(() => {});
   });
@@ -302,9 +305,9 @@ async function changePolicy(session, p) {
 }
 
 /**
- * Delete a policy: destroy, or, as .253 refused a plain destroy of a row
- * attached to a port (genErr), take its ports off first or set it
- * notInService. The read-back decides.
+ * Delete a policy. .253 refused a plain destroy of a policy on a port
+ * (genErr) and took it with its ports taken off first, so for a policy on a
+ * port that form goes first. The read-back decides.
  */
 async function deletePolicy(session, number) {
   const n = wholeIn(number, 1, MAX_POLICY, 'The policy number');
@@ -312,12 +315,14 @@ async function deletePolicy(session, number) {
   const noPorts = OCT(MED_POLICY + '.8.' + n, Buffer.alloc(0));
   const before = (await readPolicies(session)).find((q) => q.number === n);
   if (!before) return { number: n, deleted: true, via: 'not there', refused: [] };
-  const r = await tryForms(session, [
+  const forms = [
     ['destroy', [[rs(ROW.destroy)]]],
     ['ports off, then destroy', [[noPorts], [rs(ROW.destroy)]]],
     ['notInService, then destroy', [[rs(ROW.notInService)], [rs(ROW.destroy)]]],
     ['ports off, notInService, then destroy', [[noPorts], [rs(ROW.notInService)], [rs(ROW.destroy)]]]
-  ], async () => !(await readPolicies(session)).some((q) => q.number === n), async () => {
+  ];
+  if (before.ports.length) forms.unshift(forms.splice(1, 1)[0]);
+  const r = await tryForms(session, forms, async () => !(await readPolicies(session)).some((q) => q.number === n), async () => {
     await setVarbinds(session, [rs(ROW.active)]).catch(() => {});
     await setVarbinds(session, [OCT(MED_POLICY + '.8.' + n, encodePortList(before.ports))]).catch(() => {});
   });
