@@ -17,7 +17,7 @@ test.describe('Sign-in and HTTPS', () => {
     const c = card(page);
     await expect(c.getByText('Off.', { exact: true })).toBeVisible();
     await expect(c.getByRole('row', { name: /^Before sign-in/ })).toContainText('None');
-    await expect(c.getByRole('row', { name: /^1 \(in use\)/ })).toContainText('2162-10-23 17:00:37');
+    await expect(c.getByRole('row', { name: /^1 \(in use\)/ })).toContainText('2162-10-23 (later)');
     await expect(c.getByRole('row', { name: /^2 / })).toContainText('2048-bit RSA');
   });
 
