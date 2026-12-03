@@ -19,7 +19,7 @@ const { collectModulesFor } = require('../module-collection');
 const { recordedAgent } = require('../scripts/lib/snmp-recording');
 
 // The server's own module lists (server.js: everyCycle + onSettings).
-const MODULES = ['captures', 'snmpConfig', 'flash', 'maint', 'system', 'ports', 'stp', 'security', 'ipv6', 'qos', 'dhcp', 'monitor', 'logs', 'watch'];
+const MODULES = ['captures', 'snmpConfig', 'flash', 'maint', 'system', 'ports', 'stp', 'security', 'ipv6', 'qos', 'dhcp', 'monitor', 'logs', 'watch', 'access'];
 
 const BUDGET = {
   // C1300, 24 ports: the vendor interface table lists what exists. Settings
