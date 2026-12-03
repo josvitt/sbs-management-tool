@@ -968,6 +968,50 @@ Read on .253 (C1300-24MGP-4X, 4.1.9.92), 2 Dec 2026, with GET and GETNEXT only.
 - **Queue statistics** are V.233.2.1, indexed ifIndex.queue(1 to 8).1, Counter64
   columns 4 to 7. All drops were zero on .253.
 
+## Protected ports, UDLD and Green Ethernet (`switch-ports.js`, `28-port-features.js`)
+
+Walked read-only on .253 (C1300-24MGP-4X, 4.1.9.92), 2 Dec 2026. Every row
+below is one the switch made itself (defaults); the writes set the same
+INTEGER columns.
+
+- **Protected ports** are rlProtectedPortsTable (V.132.1.1, index ifIndex,
+  424 rows): column 1 is not-protected 1 or protected 2, column 2 the
+  community (0 on every row). Every port read not protected.
+  rlProtectedPortsStatusTable (V.132.2.1) gives each port's egress PortList.
+- **UDLD** is rlUdldPortTable (V.218.1.1, index ifIndex, 416 rows; there is
+  no column 1 to read): column 2 admin (normal 1, aggressive 2, disabled 3,
+  default 4), 3 oper, 4 default configuration, 5 state (idle 2 everywhere),
+  6 neighbours (0). The switch-wide mode V.218.3.0 read disabled (3) and the
+  message time V.218.4.0 15 s. The neighbour table (V.218.2) was empty.
+- **Green Ethernet** scalars: energy detect V.134.1.0 and short reach
+  V.134.2.0 both off (2); the ports use V.134.3.0 = 12,373 mW, and V.134.4.0
+  = 32,033 mW is the most they could use without Green Ethernet (not a
+  measured saving); V.134.5.0 is the saving meter in Wh (0). The port table
+  V.134.8.1 is indexed ifIndex.kind (energy detect 1, short reach 2) and has
+  rows for the copper ports 1 to 24 and the 10G ports 49 to 52 only: column
+  2 admin, 3 oper, 4 why it is not running (8 unknown on every energy detect
+  row; 7 link down on short reach for 4 to 24, 2 not copper on 49 to 52),
+  5 cable length. Short reach read admin on for ports 17 to 24 although it is
+  off switch-wide, and running on port 24 (cable under 50 m).
+- **Live test, 2 Dec 2026** (`scripts/switch-test-port-guard.js`, gi1/0/4,
+  which was admin down before the test): protected on and off, port UDLD
+  normal then aggressive then back to default, port energy detect on and
+  off, switch-wide UDLD normal with a 30 s message time, and switch-wide
+  energy detect and short reach on, were all taken, read back and put back;
+  RESTORED OK. With UDLD aggressive the port's state read shutdown (6),
+  with no neighbour, and went back to idle with the default.
+- **Short reach on gi1/0/4 was refused**: setting rlGreenEthPortAdminState
+  .2.4.2 to true answered GeneralError, while short reach was off
+  switch-wide and the port was admin down; setting it to false was taken.
+  The MIB says the column is read-write, and ports 17 to 24 hold true. A
+  second run the same day (17:48 local) turned short reach on switch-wide
+  first (taken) and tried the port again: the same GeneralError on .2.4.2.
+  So the MIB supports this; the switch refuses it on gi1/0/4; cause unknown.
+  Not yet tried on a port that is up. The app keeps the control and, on this
+  refusal, says so in plain words instead of showing only the error.
+- **EEE** (V.149) walks to more than 4,000 rows; the app reads only the
+  columns it uses.
+
 ## MIB databases
 
 `public/mib/oid-db.json` (C1200/C1300) and `oid-db-c1300x.json` (C1300X) are

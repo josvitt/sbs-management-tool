@@ -2,9 +2,10 @@
 
 /**
  * Port features (switch-ports.js): PoE settings, port security, storm
- * control, errdisable recovery, LLDP, CDP, EEE, port mirroring and the
- * cable test. Every route that changes the switch passes writeHold(), so
- * the collector is not reading while it writes.
+ * control, errdisable recovery, LLDP, CDP, EEE, protected ports, UDLD,
+ * Green Ethernet, port mirroring and the cable test. Every route that
+ * changes the switch passes writeHold(), so the collector is not reading
+ * while it writes.
  */
 
 const ports = require('../switch-ports');
@@ -55,6 +56,16 @@ module.exports = function register(app) {
   writeRoute(app, '/api/ports/loopback/port', 'Port loopback detection changed', (s, b) => ports.setLoopbackPort(s, b.ifIndex, !!b.on));
   // { on }: after the next restart
   writeRoute(app, '/api/ports/jumbo', 'Jumbo frames set for the next restart', (s, b) => ports.setJumbo(s, !!b.on));
+  // { ifIndex, on }
+  writeRoute(app, '/api/ports/protected', 'Protected port changed', (s, b) => ports.setProtectedPort(s, b.ifIndex, !!b.on));
+  // { mode?, messageTimeSec? }
+  writeRoute(app, '/api/ports/udld', 'UDLD changed', (s, b) => ports.setUdld(s, { mode: b.mode, messageTimeSec: b.messageTimeSec }));
+  // { ifIndex, mode: 'normal' | 'aggressive' | 'disabled' | 'default' }
+  writeRoute(app, '/api/ports/udld/port', 'Port UDLD changed', (s, b) => ports.setUdldPort(s, b.ifIndex, b.mode));
+  // { energyDetect?, shortReach? }
+  writeRoute(app, '/api/ports/green', 'Green Ethernet changed', (s, b) => ports.setGreen(s, { energyDetect: b.energyDetect, shortReach: b.shortReach }));
+  // { ifIndex, kind: 'energyDetect' | 'shortReach', on }
+  writeRoute(app, '/api/ports/green/port', 'Port Green Ethernet changed', (s, b) => ports.setGreenPort(s, b.ifIndex, b.kind, !!b.on));
   // { ifIndex, kind: 'full' | 'length' }
   writeRoute(app, '/api/ports/cable-test', 'Cable test run', (s, b) => ports.cableTest(s, b.ifIndex, b.kind));
 };
