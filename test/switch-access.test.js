@@ -186,3 +186,123 @@ test('a certificate whose serial does not change is not taken as made', async ()
   const s = fakeSession(sample());
   await assert.rejects(access.generateCertificate(s, { id: 2, commonName: 'x', days: 730, keyBits: 2048 }), /refused every form/);
 });
+
+// ---- SSH keys ----
+// .253 had no user keys on 2 Dec 2026, so the fake switch below acts as the
+// MIB describes: fragment rows made with createAndGo, and a fingerprint row
+// once the joined fragments are a key it can read.
+
+const crypto = require('node:crypto');
+/** An OpenSSH "ssh-rsa AAAA..." line for a fresh 2048-bit key. */
+function rsaPublicLine() {
+  const { publicKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const jwk = publicKey.export({ format: 'jwk' });
+  const mp = (b64u) => { let b = Buffer.from(b64u, 'base64url'); if (b[0] & 0x80) b = Buffer.concat([Buffer.from([0]), b]); return b; };
+  const part = (b) => { const l = Buffer.alloc(4); l.writeUInt32BE(b.length); return Buffer.concat([l, b]); };
+  const blob = Buffer.concat([part(Buffer.from('ssh-rsa')), part(mp(jwk.e)), part(mp(jwk.n))]);
+  return 'ssh-rsa ' + blob.toString('base64') + ' joe@pc';
+}
+const userIx = (u) => [u.length].concat(Array.from(Buffer.from(u))).join('.');
+
+// A switch that parses the key once its fragments join into `wants(text)`.
+function keySwitch(v, wants) {
+  return (vbs, vals) => {
+    for (const vb of vbs) {
+      if (!vb.oid.startsWith(access.SSH_KEYS + '.4.')) continue;
+      const ix = vb.oid.slice(access.SSH_KEYS.length + 3);
+      if (vb.value === 6) { delete vals[access.SSH_KEYS + '.3.' + ix]; delete vals[vb.oid]; } else vals[vb.oid] = int(1);
+    }
+    // Rebuild the fingerprints from the fragments left.
+    for (const k of Object.keys(vals)) if (k.startsWith(access.SSH_PRINTS + '.')) delete vals[k];
+    const users = {};
+    for (const k of Object.keys(vals)) {
+      if (!k.startsWith(access.SSH_KEYS + '.3.')) continue;
+      const a = k.slice(access.SSH_KEYS.length + 3).split('.').map(Number);
+      const name = Buffer.from(a.slice(1, 1 + a[0])).toString();
+      (users[name] = users[name] || []).push([a[1 + a[0]], vals[k][1].toString()]);
+    }
+    for (const [name, list] of Object.entries(users)) {
+      const t = list.sort((x, y) => x[0] - y[0]).map((x) => x[1]).join('');
+      if (!wants(t)) continue;
+      vals[access.SSH_PRINTS + '.2.' + userIx(name) + '.0'] = int(1);
+      vals[access.SSH_PRINTS + '.4.' + userIx(name) + '.0'] = str('aa:bb:cc');
+      vals[access.SSH_PRINTS + '.2.' + userIx(name) + '.1'] = int(1);
+      vals[access.SSH_PRINTS + '.4.' + userIx(name) + '.1'] = str('xabab-cdcd');
+    }
+  };
+}
+
+test('a public key is checked before anything is sent', () => {
+  assert.throws(() => access.parsePublicKey('-----BEGIN OPENSSH PRIVATE KEY-----'), /private key/);
+  assert.throws(() => access.parsePublicKey('hello'), /Paste the public key/);
+  // Labelled RSA, but the blob says otherwise.
+  assert.throws(() => access.parsePublicKey('ssh-rsa ' + Buffer.from('\0\0\0\x0bssh-ed25519xxxx').toString('base64')), /cut off/);
+  const line = rsaPublicLine();
+  assert.equal(access.parsePublicKey('  ' + line + '\n').type, 'ssh-rsa');
+});
+
+test('a key goes in 160-character fragments, made with createAndGo in one PDU, and the fingerprint decides', async () => {
+  const v = sample();
+  const line = rsaPublicLine();
+  const want = line.split(' ').slice(0, 2).join(' ');
+  const s = fakeSession(v, { afterSet: keySwitch(v, (t) => t === want) });
+  const r = await access.addSshKey(s, 'joe', line);
+  assert.equal(r.via, 'the key line, one PDU');
+  assert.equal(s.sets.length, 1);
+  const pdu = s.sets[0];
+  assert.equal(pdu.length, 2 * Math.ceil(want.length / 160));
+  assert.equal(pdu[0].oid, access.SSH_KEYS + '.3.3.106.111.101.1');
+  assert.equal(pdu[0].value, want.slice(0, 160));
+  assert.deepEqual(pdu[1], { oid: access.SSH_KEYS + '.4.3.106.111.101.1', type: T.Integer, value: 4 });
+  assert.deepEqual(r.key, { user: 'joe', algorithm: 'RSA', fingerprint: 'aa:bb:cc', bubble: 'xabab-cdcd', fragments: pdu.length / 2, type: 'ssh-rsa' });
+  const read = await access.readAccess(s);
+  assert.deepEqual(read.ssh.keys.map((k) => k.user), ['joe']);
+});
+
+test('a form the switch does not parse is undone before the next is tried', async () => {
+  const v = sample();
+  const line = rsaPublicLine();
+  const b64 = line.split(' ')[1];
+  const s = fakeSession(v, { afterSet: keySwitch(v, (t) => t === b64) });
+  const r = await access.addSshKey(s, 'joe', line);
+  assert.equal(r.via, 'the base64 alone, one PDU');
+  assert.equal(r.refused.length, 2);
+  // Nothing of the line forms is left: only the base64 fragments remain.
+  const frags = Object.keys(v).filter((k) => k.startsWith(access.SSH_KEYS + '.3.'));
+  assert.equal(frags.map((k) => v[k][1].toString()).join(''), b64);
+});
+
+test('a user who already has a key is refused; delete removes every fragment', async () => {
+  const v = sample();
+  const line = rsaPublicLine();
+  const want = line.split(' ').slice(0, 2).join(' ');
+  const s = fakeSession(v, { afterSet: keySwitch(v, (t) => t === want) });
+  await access.addSshKey(s, 'joe', line);
+  await assert.rejects(access.addSshKey(s, 'joe', line), /already has a key/);
+  const sent = s.sets.length;
+  const r = await access.deleteSshKey(s, 'joe');
+  assert.equal(r.via, 'every fragment in one PDU');
+  assert.ok(s.sets[sent].every((vb) => vb.value === 6));
+  assert.deepEqual((await access.readSshKeys(s)), []);
+  await assert.rejects(access.deleteSshKey(s, 'joe'), /has no key/);
+});
+
+test('when the switch reads none of the forms, nothing is left behind', async () => {
+  const v = sample();
+  const s = fakeSession(v, { afterSet: keySwitch(v, () => false) });
+  await assert.rejects(access.addSshKey(s, 'joe', rsaPublicLine()), /refused every form/);
+  assert.deepEqual(Object.keys(v).filter((k) => k.startsWith(access.SSH_KEYS + '.')), []);
+});
+
+test('key sign-in and no password after a key are enable(1)/disable(2) and read back', async () => {
+  const v = sample();
+  v[access.SCALARS.sshKeyAuth] = int(2);
+  const s = fakeSession(v);
+  assert.deepEqual(await access.setSshKeyOption(s, 'keyAuth', true), { option: 'keyAuth', on: true });
+  assert.deepEqual(s.sets[0], [{ oid: access.SCALARS.sshKeyAuth, type: T.Integer, value: 1 }]);
+  await access.setSshKeyOption(s, 'keyAlone', false);
+  assert.deepEqual(s.sets[1], [{ oid: access.SCALARS.sshKeyAlone, type: T.Integer, value: 2 }]);
+  await assert.rejects(access.setSshKeyOption(s, 'other', true), /must be one of/);
+  const r = await access.readAccess(s);
+  assert.deepEqual([r.ssh.keyAuth, r.ssh.keyAlone], [true, false]);
+});

@@ -979,6 +979,15 @@ Read on .253 (C1300-24MGP-4X, 4.1.9.92), 2 Dec 2026, with GET and GETNEXT only.
   Counter64, all zero on .253. Column 2 (alignment errors) does not answer.
 - **Queue statistics** are V.233.2.1, indexed ifIndex.queue(1 to 8).1, Counter64
   columns 4 to 7. All drops were zero on .253.
+- **Unexpected restarts** are rlSyslogUnexpectedRestartTable (V.82.2.26.1),
+  with the same columns as the log table (1 counter, 2 time, 3 app, 4
+  severity, 5 mnemonic, 6 to 12 text), so `readEntries` reads either table.
+  rlSyslogUnexpectedRestartOccured (V.82.2.27.0, TruthValue) says one
+  happened and has not been cleared; rlSyslogUnexpectedRestartClear
+  (V.82.2.28.0) would delete the rows, and the app does not set it. The table
+  was empty on .253 on 2 Dec 2026, so the row layout in the tests is the
+  MIB's, not one the switch made; an empty table can mean no crash or no
+  support, which only a crash would tell apart.
 
 ## Protected ports, UDLD and Green Ethernet (`switch-ports.js`, `28-port-features.js`)
 
@@ -1071,6 +1080,32 @@ Live-tested on .253 (4.1.9.92), 3 Dec 2026, with `scripts/switch-test-access.js`
   last and about 7 s: a new serial, valid 9 Jan 2163 to 8 Jan 2165 by the
   switch's clock, 2048-bit. HTTPS stayed on certificate 1. Slot 2's old key
   is gone, as expected.
+
+### SSH user keys (`switch-access.js`, `40-access.js`)
+
+From CISCOSB-SSH-MIB (rlSsh, V.78.2). Read-only walk of .253 on 2 Dec 2026:
+both tables empty (no keys installed), so no switch-made row exists to copy.
+
+- **Keys** are rlSshServerAuthorizedUsersPublicKeyTable (V.78.2.3.1, index
+  user name as length + characters, then fragment id): 3 FragmentText ("a
+  part of the readable text entry for the user's public key"), 4
+  FragmentStatus (RowStatus; "a user is deleted if it has no remaining
+  fragments"). The user name is DisplayString 1 to 48.
+- **Fingerprints** are rlSshServerAuthorizedUsersPublicKeyFingerprintTable
+  (V.78.2.5.1, index user name as length + characters, then digest format
+  hex 0 / bubble-babble 1): 2 algorithm (rsa1 0, rsa 1, dsa 2, ec 3, none
+  999), 4 the fingerprint. The switch fills it; the app takes a fingerprint
+  row as the proof the switch read the key. The MIB's algorithm list has no
+  Ed25519.
+- **Switches**: rlSshServerEnablePublicKeyAuthentication (V.78.2.103.0) and
+  rlSshServerEnablePublicKeyAuthAutoLogin (V.78.2.107.0, a user whose key
+  matched and who is in the local user list is signed in without a
+  password), both enable 1 / disable 2.
+- **Not yet proven:** which text the fragments hold (the whole "ssh-rsa
+  AAAA…" line or the base64 alone), whether fragment ids start at 0 or 1,
+  and whether the switch takes them in one PDU. `addSshKey` tries those
+  forms in turn and records which one the switch took (`via`);
+  `scripts/switch-test-access.js --only=ssh` is the live test.
 
 ## PoE settings and LLDP-MED network policies (`switch-phonepower.js`, `41-phonepower.js`)
 

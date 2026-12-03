@@ -56,3 +56,30 @@ test.describe('Port popup', () => {
     await expect(popup.getByText('5 packets dropped because a queue was full.')).toBeVisible();
   });
 });
+
+// .253 had no unexpected restarts on 2 Dec 2026; one is added here, laid
+// out as the MIB gives it (the log table's columns).
+const RS = '1.3.6.1.4.1.9.6.1.101.82.2.26.1';
+const s = (t) => [4, { $buf: Buffer.from(t).toString('hex') }];
+const RESTART = [[RS + '.1.2147483646', 66, 1], [RS + '.2.2147483646', ...s('28-Nov-2026 03:12:40')], [RS + '.3.2147483646', ...s('SYSLOG')],
+  [RS + '.4.2147483646', 2, 0], [RS + '.5.2147483646', ...s('OSFATAL')], [RS + '.6.2147483646', ...s('%SYSLOG-F-OSFATAL: Watchdog expired\r\n')],
+  ['1.3.6.1.4.1.9.6.1.101.82.2.27.0', 2, 1]];
+
+test.describe('Unexpected restarts', () => {
+  test('says when the switch last started and that it recorded none', async ({ page }) => {
+    await openSection(page, 'Events and logs');
+    await expect(page.getByRole('heading', { name: 'Unexpected restarts', level: 3 })).toBeVisible();
+    await expect(page.getByText(/^Last started .+ ago\. The switch has recorded no unexpected restarts\.$/)).toBeVisible();
+  });
+
+  test.describe('with one recorded', () => {
+    test.use({ onSwitch: { varbinds: RESTART } });
+    test('lists it with what the switch logged', async ({ page }) => {
+      await openSection(page, 'Events and logs');
+      const card = page.locator('.panel').filter({ has: page.getByRole('heading', { name: 'Unexpected restarts', level: 3 }) });
+      await expect(card.getByText(/1 restart the switch did not expect/)).toBeVisible();
+      await expect(card.getByRole('row', { name: /28-Nov-2026 03:12:40/ })).toContainText('Watchdog expired');
+      await expect(card.getByRole('row', { name: /28-Nov-2026 03:12:40/ })).toContainText('Emergency');
+    });
+  });
+});

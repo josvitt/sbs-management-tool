@@ -12,7 +12,9 @@
   //   lockout: { on, attempts, withinSec, blockSec, blocking, blockLeftSec,
   //   accessList, failuresNow } | null, https: { on, port, certificate },
   //   certificates: [{ id, subject, issuer, selfSigned, validFrom, validTo,
-  //   valid, whyNot, keyBits, signature, serial, fingerprint }] }
+  //   valid, whyNot, keyBits, signature, serial, fingerprint }],
+  //   ssh: { keyAuth, keyAlone, keys: [{ user, algorithm, type, fingerprint,
+  //   bubble, fragments }] } }
 
   const BANNER_KINDS = [
     ['login', 'Before sign-in', 'Shown before the user name prompt.'],
@@ -103,6 +105,25 @@
     } };
   }
 
+  // A user's SSH public key: the user name and the one line from the .pub file.
+  function sshKeyTab(s) {
+    return { label: 'Key', fill: (pane) => {
+      const sec = formSection('Sign in over SSH with a key');
+      const user = textInput('', 'user name'); user.autocomplete = 'off'; user.maxLength = 48;
+      const box = el('textarea'); box.rows = 5; box.spellcheck = false; box.placeholder = 'ssh-rsa AAAA… you@pc';
+      box.setAttribute('aria-label', 'Public key');
+      sec.body.appendChild(field('User name', user));
+      sec.body.appendChild(field('Public key, the one line in the .pub file', box, 'snmp-field field-wide'));
+      pane.appendChild(sec.sec);
+      const { actions, apply } = applyActions('Add key');
+      apply.addEventListener('click', (e) => panelWrite('access', e.currentTarget, s, '/api/access/ssh-key',
+        { user: user.value.trim(), key: box.value.trim() }, 'Add the SSH key', closePopoutOf(pane)));
+      pane.appendChild(actions);
+      pane.appendChild(el('div', 'card-sub', 'Only the public key goes to the switch; the private key stays on your computer. ' +
+        'The user name must match the name you sign in with. The switch checks the key, so a key it can’t read is refused.'));
+    } };
+  }
+
   // "2162-10-23 17:00:37" as its day.
   const day = (t) => String(t || '').slice(0, 10);
 
@@ -177,4 +198,29 @@
         };
       }));
     } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch did not list any certificates.'));
+  
+    // ---- SSH keys ----
+    const ssh = d.ssh || {};
+    const keys = ssh.keys || [];
+    const keyShape = keys.length ? 'k' : '';
+    if (s._ktReconcile && p._skShape !== keyShape) { s._ktStructural = true; return; }
+    p._skShape = keyShape;
+    sub('SSH keys', 'Sign in to the switch’s command line with a key instead of typing a password.',
+      s.target ? [headBtn('+ Add key', () => openTabbedPopout(s, 'SSH key', [sshKeyTab(s)], []), 'Give a user an SSH public key')] : null);
+    const keyOpt = (option, on, label) => toggleCell(on, (btn) => panelWrite('access', btn, s, '/api/access/ssh-key/option', { option, on: !on },
+      (on ? 'Turn off ' : 'Turn on ') + label), { label });
+    mountSettings(body, s, p, 'access:sshopts', [
+      settingRow('keyAuth', 'Key sign-in', 'SSH tries the user’s key first, then asks for the password.', keyOpt('keyAuth', ssh.keyAuth, 'key sign-in')),
+      settingRow('keyAlone', 'No password after a key', 'A user whose key matches and who is a local user is signed in without the password.', keyOpt('keyAlone', ssh.keyAlone, 'signing in on the key alone'))
+    ]);
+    if (keys.length) {
+      mountInto(body, s, p, 'access:sshkeys', ['User', 'Key', 'Fingerprint', ''], keys.map((k) => ({
+        key: 'sshkey:' + k.user,
+        cells: [{ v: k.user, mono: true },
+          k.fingerprint || k.bubble ? { v: k.algorithm || k.type || '' } : { v: 'Not read by the switch', pill: 'warn' },
+          { v: k.fingerprint || k.bubble || '', mono: true },
+          { cellNode: actGroup([actBtnConfirm('Delete', (e) => panelWrite('access', e.currentTarget, s, '/api/access/ssh-key/delete', { user: k.user }, 'Delete the SSH key'),
+            'danger', 'Remove this user’s key', { explain: k.user + ' will need a password to sign in over SSH.' })]), sig: 'del' }]
+      })));
+    } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No user has a key on the switch.'));
   }

@@ -70,7 +70,8 @@ function serialise(rec) {
  * afterSet(varbinds, agent) runs after each SET that was carried out (a
  * configuration save setting the saved flag). onRequest(key) hears every
  * read (requestKey). reset() puts the recording back, and varbinds() gives
- * the store as it is now, in the recording's form.
+ * the store as it is now, in the recording's form. get, put and remove
+ * read and change one object, for a hook.
  */
 function recordedAgent(varbinds, opts) {
   const o = opts || {};
@@ -130,6 +131,7 @@ function recordedAgent(varbinds, opts) {
     varbinds: () => sorted.map((oid) => { const v = store.get(oid); return [oid, v.type, enc(v.value)]; }),
     get: (oid) => store.get(oid),
     put,
+    remove,
     session(counter) {
       const count = (m) => { if (counter) counter[m] = (counter[m] || 0) + 1; };
       const listeners = {};

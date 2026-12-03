@@ -95,11 +95,37 @@ function relayAfterSet(vb, agent) {
     }
   }
 }
+// SSH user keys (switch-access.js): the switch lists a fingerprint for a
+// user once the user's key fragments, joined, are a key it can read. The
+// fingerprint table is made again from the fragments after every SET there.
+const SSH_KEYS = '1.3.6.1.4.1.9.6.1.101.78.2.3.1';
+const SSH_PRINTS = '1.3.6.1.4.1.9.6.1.101.78.2.5.1';
+const KEY_ALGORITHM = { 'ssh-rsa': 1, 'ssh-dss': 2, 'ecdsa-sha2-nistp256': 3, 'ecdsa-sha2-nistp384': 3, 'ecdsa-sha2-nistp521': 3 };
+function sshKeysAfterSet(vbs, agent) {
+  if (!vbs.some((vb) => vb.oid.startsWith(SSH_KEYS + '.'))) return;
+  const all = agent.varbinds().map(([oid]) => oid);
+  for (const oid of all) if (oid.startsWith(SSH_PRINTS + '.')) agent.remove(oid);
+  const users = {};
+  for (const oid of all) {
+    if (!oid.startsWith(SSH_KEYS + '.3.')) continue;
+    const a = oid.slice(SSH_KEYS.length + 3).split('.').map(Number);
+    const ix = a.slice(0, 1 + a[0]).join('.');
+    (users[ix] = users[ix] || []).push([a[1 + a[0]], String(agent.get(oid).value)]);
+  }
+  for (const [ix, list] of Object.entries(users)) {
+    const m = /^(\S+) ([A-Za-z0-9+/]+=*)$/.exec(list.sort((x, y) => x[0] - y[0]).map((x) => x[1]).join(''));
+    if (!m || !(m[1] in KEY_ALGORITHM)) continue;
+    const md5 = require('crypto').createHash('md5').update(Buffer.from(m[2], 'base64')).digest('hex').match(/../g).join(':');
+    agent.put(SSH_PRINTS + '.2.' + ix + '.0', 2, KEY_ALGORITHM[m[1]]);
+    agent.put(SSH_PRINTS + '.4.' + ix + '.0', 4, Buffer.from(md5));
+  }
+}
 // A ping from the switch (switch-diag.js): .253 filled the rsPingInetTable
 // row as it went and ended with completion ok (1). The recording finishes it
 // at once, every echo answered in 1 to 3 ms.
 const PING = '1.3.6.1.4.1.9.6.1.101.35.4.2.1';
 function afterSet(vbs, agent) {
+  sshKeysAfterSet(vbs, agent);
   for (const vb of vbs) {
     relayAfterSet(vb, agent);
     const p = vb.oid.match(/^1\.3\.6\.1\.4\.1\.9\.6\.1\.101\.35\.4\.2\.1\.15\.(.+)$/);
