@@ -69,6 +69,23 @@
     logs: { state: '_logs', url: '/api/logs/status', collected: 'logs', words: 'the switch\u2019s log' }
   };
 
+  // A settings reader's data for a card drawn from it (SHARES_READER), or
+  // null after showing why there is none yet: no SNMP, waiting, an error.
+  // The switch log and failed sign-ins use it.
+  function readerReady(s, body, p, key, what) {
+    if (!s.target) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Connect with SNMP to see ' + what + '.')); return null; }
+    const def = SERVER_PANELS[key];
+    s[def.state] = s[def.state] || {};
+    if (!s._ktReconcile) panelEnsure(s, key);
+    const d = s[def.state].data;
+    const shape = !d ? 'wait' : (d.error ? 'error' : 'ready');
+    if (s._ktReconcile && p._rdShape !== shape) { s._ktStructural = true; return null; }
+    p._rdShape = shape;
+    if (shape === 'wait') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Waiting for data…')); return null; }
+    if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', 'Could not read ' + what + ': ' + d.error)); return null; }
+    return d;
+  }
+
   // Read a settings panel's status from the server, then reconcile the panel.
   // One read at a time per panel; resolves when it lands.
   function panelLoad(s, key) {

@@ -10992,6 +10992,23 @@
     logs: { state: '_logs', url: '/api/logs/status', collected: 'logs', words: 'the switch\u2019s log' }
   };
 
+  // A settings reader's data for a card drawn from it (SHARES_READER), or
+  // null after showing why there is none yet: no SNMP, waiting, an error.
+  // The switch log and failed sign-ins use it.
+  function readerReady(s, body, p, key, what) {
+    if (!s.target) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Connect with SNMP to see ' + what + '.')); return null; }
+    const def = SERVER_PANELS[key];
+    s[def.state] = s[def.state] || {};
+    if (!s._ktReconcile) panelEnsure(s, key);
+    const d = s[def.state].data;
+    const shape = !d ? 'wait' : (d.error ? 'error' : 'ready');
+    if (s._ktReconcile && p._rdShape !== shape) { s._ktStructural = true; return null; }
+    p._rdShape = shape;
+    if (shape === 'wait') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Waiting for data…')); return null; }
+    if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', 'Could not read ' + what + ': ' + d.error)); return null; }
+    return d;
+  }
+
   // Read a settings panel's status from the server, then reconcile the panel.
   // One read at a time per panel; resolves when it lands.
   function panelLoad(s, key) {
@@ -15494,27 +15511,34 @@
   // The 802.3bt detail (switch-ports.js readPoeBt): each pair set in use,
   // its class and the power the switch set aside, and any faults counted.
   // Pair set B shows only when it carries power: a one-signature device
-  // draws on A, and B then reads as a fault with no meaning.
-  function poeBtFacts(bt) {
-    const dl = el('dl', 'port-detail-grid');
-    const add = (k, v) => { if (!v) return; dl.appendChild(el('dt', '', k)); dl.appendChild(el('dd', '', v)); };
-    const pairWords = (x) => {
-      const cls = x.assignedClass && x.assignedClass !== 'none' ? 'class ' + x.assignedClass +
-        (x.measuredClass && x.measuredClass !== x.assignedClass && x.measuredClass !== 'none' ? ' (measured ' + x.measuredClass + ')' : '') : '';
-      return [POE_WORDS[x.detection] || x.detection, cls, x.allocMw ? watts(x.allocMw) + ' set aside' : ''].filter(Boolean).join(', ');
-    };
-    const inUse = (x) => x && (x.detection === 'deliveringPower' || x.allocMw > 0);
-    add('Pair set A', bt.a ? pairWords(bt.a) : '');
-    if (inUse(bt.b)) add('Pair set B', pairWords(bt.b));
-    if (bt.method === 'autoclass') add('Class found by', 'Autoclass');
+  // draws on A, and B then reads as a fault with no meaning. The port
+  // popout's PoE tab and a list of PoE ports can share them.
+  const poeBtInUse = (x) => !!x && (x.detection === 'deliveringPower' || x.allocMw > 0);
+  /** One pair set in words: "Delivering power, class 4, 25.5 W set aside". */
+  function poeBtPairWords(x) {
+    const cls = x.assignedClass && x.assignedClass !== 'none' ? 'class ' + x.assignedClass +
+      (x.measuredClass && x.measuredClass !== x.assignedClass && x.measuredClass !== 'none' ? ' (measured ' + x.measuredClass + ')' : '') : '';
+    return [POE_WORDS[x.detection] || x.detection, cls, x.allocMw ? watts(x.allocMw) + ' set aside' : ''].filter(Boolean).join(', ');
+  }
+  /** The faults counted on the pair sets in use: ["2 overload", ...], empty when none. */
+  function poeBtFaults(bt) {
     const faults = [];
-    for (const x of [bt.a, inUse(bt.b) ? bt.b : null]) {
+    for (const x of [bt.a, poeBtInUse(bt.b) ? bt.b : null]) {
       if (!x) continue;
       if (x.overload) faults.push(x.overload + ' overload');
       if (x.denied) faults.push(x.denied + ' power denied');
       if (x.invalidSignature) faults.push(x.invalidSignature + ' invalid signature');
       if (x.mpsAbsent) faults.push(x.mpsAbsent + ' device gone');
     }
+    return faults;
+  }
+  function poeBtFacts(bt) {
+    const dl = el('dl', 'port-detail-grid');
+    const add = (k, v) => { if (!v) return; dl.appendChild(el('dt', '', k)); dl.appendChild(el('dd', '', v)); };
+    add('Pair set A', bt.a ? poeBtPairWords(bt.a) : '');
+    if (poeBtInUse(bt.b)) add('Pair set B', poeBtPairWords(bt.b));
+    if (bt.method === 'autoclass') add('Class found by', 'Autoclass');
+    const faults = poeBtFaults(bt);
     add('Faults since start', faults.length ? faults.join(', ') : 'None');
     return dl;
   }
@@ -19935,26 +19959,11 @@
   const SEVERITY_WORDS = { emergency: 'Emergency', alert: 'Alert', critical: 'Critical', error: 'Error', warning: 'Warning', notice: 'Notice', info: 'Info', debug: 'Debug' };
   const SEVERITY_PILL = { emergency: 'crit', alert: 'crit', critical: 'crit', error: 'crit', warning: 'warn', notice: 'idle', info: 'idle', debug: 'idle' };
 
-  // The reader's data for a card built on it, or null after showing why
-  // there is none yet (no SNMP, waiting, an error).
-  function logsReady(s, body, p, what) {
-    if (!s.target) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Connect with SNMP to see ' + what + '.')); return null; }
-    s._logs = s._logs || {};
-    if (!s._ktReconcile) panelEnsure(s, 'logs');
-    const d = s._logs.data;
-    const shape = !d ? 'wait' : (d.error ? 'error' : 'ready');
-    if (s._ktReconcile && p._logsShape !== shape) { s._ktStructural = true; return null; }
-    p._logsShape = shape;
-    if (shape === 'wait') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Waiting for data…')); return null; }
-    if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', 'Could not read ' + what + ': ' + d.error)); return null; }
-    return d;
-  }
-
   // ---- The switch's own log ----
 
   function paintSwitchLogPanel(s, body, p) {
     if (!s._ktReconcile) clear(body);
-    const d = logsReady(s, body, p, 'the switch’s log');
+    const d = readerReady(s, body, p, 'logs', 'the switch’s log');
     if (!d) return;
     const entries = d.entries || [];
     const shape = entries.length ? 'e' : '';
@@ -20009,7 +20018,7 @@
 
   function paintSigninsPanel(s, body, p) {
     if (!s._ktReconcile) clear(body);
-    const d = logsReady(s, body, p, 'failed sign-ins');
+    const d = readerReady(s, body, p, 'logs', 'failed sign-ins');
     if (!d) return;
     const rows = d.failedSignins || [];
     const shape = rows.length ? 'r' : '';
