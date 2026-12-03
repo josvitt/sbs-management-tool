@@ -715,9 +715,14 @@ loaded, and Windows will not rename a folder holding a loaded file.
   the previous release shipped (`manifest.json`), move to
   `updates/backup/<old>/`; the staged names move in. Each rename is journaled
   first (`journal.json`), so a crash mid-swap is undone at the next start, and
-  any failed rename undoes the ones before it. Then it exits 75 again so the
-  new code starts clean. It depends on nothing but fs/path, so a broken
-  release cannot break the rollback.
+  any failed rename undoes the ones before it. Then server.js starts the
+  `server.js` now on disk in the same process (`startAgain`: it clears
+  `require.cache`, where only `update-boot.js` and `server.js` are, and
+  requires it afresh), so the new code starts as clean as in a new process
+  without a second exit and a second wait for the service. After
+  `MAX_START_AGAIN` (3) hand-overs in one process it exits 75 instead. It
+  depends on nothing but fs/path, so a broken release cannot break the
+  rollback.
 - **Rollback.** `applied.json` counts starts until `updater.confirmWhenHealthy`
   marks the version good (listening for a minute). After
   `MAX_UNCONFIRMED_BOOTS` (3) starts without that, it swaps the backup back.
@@ -729,9 +734,26 @@ loaded, and Windows will not rename a folder holding a loaded file.
   A store must live at one of these names in the install folder, never
   inside a code folder such as `routes/` (§6). A new store adds its name
   here.
-- **Restart.** Exit code 75 is restarted by node-windows' wrapper (any exit)
-  and systemd (`Restart=on-failure`); `start.bat` runs `scripts/run.js`, which
-  restarts on 75 only.
+- **Restart.** An update exits once, with 75, when it is prepared. Exit
+  code 75 is restarted by node-windows' wrapper (any exit) and systemd
+  (`Restart=on-failure`); `start.bat` runs `scripts/run.js`, which restarts
+  on 75 only. The wrapper waits `--wait` seconds and multiplies that wait by
+  `1 + --grow` after every exit, and never sets it back while it runs (its
+  reset branch is unreachable): with the 2 s / 0.5 that installs before
+  2.17.1 used, the wait passed 4 minutes by the 12th exit since the service
+  started (measured on node-windows 1.0.0-beta.8: 2, 3, 4.5, 6.75, 10.1,
+  15.2, 22.6 s ...). So the service uses a fixed wait, `RESTART_WAIT_S` (5 s)
+  with `RESTART_GROW` 0 (`service-location.js`), which also keeps a crash
+  loop under the wrapper's 20 starts a minute; `service-install.js` installs
+  with it, and at start-up on Windows `fixServiceRestartWait` sets it in an
+  existing `daemon\*.xml` (from the next service start).
+- **The Updates window during the restart.** The self-check ends within a
+  second, often between two of the window's one-second polls, so the last
+  answer before the app goes away can still show `selfcheck` running. While
+  the app does not answer, the window shows the run as restarting
+  (`restartingView` in `25-updates.js`): any step still running is shown
+  done and the wait is counted on `restart`. It waits up to 10 minutes for
+  the app to come back.
 - **No token.** The repository is public, so checks and downloads go
   without one; GitHub's limit of 60 unauthenticated calls an hour per address
   is far above one check a day. Versions before 2.2.0 could keep an optional

@@ -578,3 +578,51 @@ test('the download reports its bytes as they arrive', async () => {
   await readLimited(res, 100, (n) => got.push(n));
   assert.deepEqual(got, [10, 25]);
 });
+
+// The boot block of server.js, as a main script of a given version: after a
+// swap it starts the main script now on disk in the same process.
+const mainScript = (label) => [
+  "'use strict';",
+  "const updateBoot = require('./update-boot');",
+  'const bootResult = updateBoot.run({ log: () => {} });',
+  'if (bootResult === updateBoot.RESTART) {',
+  '  if (updateBoot.startAgain(__filename)) return;',
+  '  process.exit(bootResult);',
+  '}',
+  "console.log('running " + label + " pid ' + process.pid + ' handovers ' + (globalThis.__sbsStartAgain || 0));"
+].join('\n');
+
+test('after the swap the new version starts in the same process, with no second exit', () => {
+  const { execFileSync } = require('child_process');
+  const app = tmpDir();
+  const bootSrc = read(path.join(__dirname, '..', 'update-boot.js'));
+  write(path.join(app, 'package.json'), JSON.stringify({ version: '1.0.0' }));
+  write(path.join(app, 'update-boot.js'), bootSrc);
+  write(path.join(app, 'server.js'), mainScript('1.0.0'));
+  const staged = path.join(app, 'updates', 'staging', '2.0.0');
+  write(path.join(staged, 'package.json'), JSON.stringify({ version: '2.0.0' }));
+  write(path.join(staged, 'update-boot.js'), bootSrc);
+  write(path.join(staged, 'server.js'), mainScript('2.0.0'));
+  boot.writeJson(boot.paths(app).pending, { action: 'install', version: '2.0.0', from: '1.0.0', staged: 'staging/2.0.0' });
+
+  const out = execFileSync(process.execPath, [path.join(app, 'server.js')], { cwd: app, encoding: 'utf8' });
+  assert.match(out, /^running 2\.0\.0 pid \d+ handovers 1\n$/);
+  assert.equal(JSON.parse(read(path.join(app, 'package.json'))).version, '2.0.0');
+  assert.equal(boot.readJson(boot.paths(app).applied).boots, 1, 'the new version counted its start');
+});
+
+test('startAgain gives up after a few hand-overs in one process, so the caller exits instead', () => {
+  const dir = tmpDir();
+  const file = path.join(dir, 'main.js');
+  write(file, 'globalThis.__sbsMainLoads = (globalThis.__sbsMainLoads || 0) + 1;');
+  const before = globalThis.__sbsStartAgain;
+  try {
+    globalThis.__sbsStartAgain = 0;
+    for (let i = 0; i < boot.MAX_START_AGAIN; i++) assert.equal(boot.startAgain(file), true);
+    assert.equal(boot.startAgain(file), false);
+    assert.equal(globalThis.__sbsMainLoads, boot.MAX_START_AGAIN);
+  } finally {
+    globalThis.__sbsStartAgain = before;
+    delete globalThis.__sbsMainLoads;
+  }
+});
