@@ -76,6 +76,33 @@ test('an install shows its steps, the download, a log, and the new version after
   await expect(page.getByText(/The update to 9\.1\.0 took/)).toBeVisible();
 });
 
+test('a restart the page did not see begin is shown on the restart step, not on the check before it', async ({ page }) => {
+  // The check before the restart ends within a second, so the last answer
+  // before the app goes away can still show it running.
+  const t = progress.createRun({ version: TO, from: FROM });
+  for (const id of ['download', 'unpack', 'verify', 'dependencies']) { t.begin(id); t.end(id); }
+  t.begin('selfcheck', 'Loading every module of the new version (scripts/self-check.js)');
+  // Before Install: nothing running. After it: the app is already away.
+  let away = false;
+  await page.route('**/api/update/status', (route) => (away
+    ? route.abort('connectionrefused')
+    : route.fulfill({ json: statusOf() })));
+  await page.route('**/api/update/install', (route) => {
+    away = true;
+    return route.fulfill({ json: statusOf({ phase: 'preparing', progress: withEstimate(t.run) }) });
+  });
+
+  await page.getByRole('button', { name: /^Updates/ }).click();
+  await page.getByRole('button', { name: 'Install ' + TO + ' and restart' }).click();
+  await page.getByRole('button', { name: 'Confirm?' }).click();
+
+  const steps = page.locator('.update-steps');
+  const restart = steps.locator('.update-step', { hasText: 'Restart into the new version' });
+  await expect(restart.getByText(/The app is restarting · \d+ s/)).toBeVisible();
+  await expect(restart).toHaveClass(/running/);
+  await expect(steps.locator('.update-step', { hasText: 'Check the new version loads' })).toHaveClass(/done/);
+});
+
 test('an install that fails shows where it stopped and that nothing changed', async ({ page }) => {
   const t = progress.createRun({ version: TO, from: FROM });
   t.begin('download'); t.end('download');

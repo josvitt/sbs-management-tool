@@ -31,7 +31,7 @@
 const path = require('path');
 const http = require('http');
 const { execFileSync } = require('child_process');
-const { userProfileFolder, daemonErrorTail } = require('./service-location');
+const { userProfileFolder, daemonErrorTail, RESTART_WAIT_S, RESTART_GROW } = require('./service-location');
 
 const PORT = process.env.PORT || '3000';
 const KEEP_LOCAL_SYSTEM = /^localsystem$/i.test(process.env.SBS_SERVICE_ACCOUNT || '');
@@ -69,9 +69,11 @@ const svc = new Service({
     'Collects switch health, alerts, traps and syslog on its own, with no browser open.',
   script: path.join(__dirname, 'server.js'),
   workingDirectory: __dirname,
-  // Restart on crash, backing off a little, but never give up for good.
-  wait: 2,
-  grow: 0.5,
+  // Start it again RESTART_WAIT_S seconds after any exit (an update's restart
+  // or a crash), the same wait every time: with growth the wait never comes
+  // back down while the service runs (service-location.js).
+  wait: RESTART_WAIT_S,
+  grow: RESTART_GROW,
   maxRestarts: 20,
   // Port / receiver ports can be overridden here if the defaults clash.
   // Windows has no privileged ports, so the receivers (traps 162, syslog

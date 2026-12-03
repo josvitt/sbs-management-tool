@@ -14520,7 +14520,9 @@
   // result. Go back uses the same watch with no steps.
   let updateWatch = null;
   const UPDATE_REOPEN_KEY = 'sbs-update-reopen';
-  const UPDATE_WAIT_MAX_MS = 5 * 60 * 1000;
+  // A service installed before 2.16.3 waits longer after each restart until
+  // its next start (service-location.js), so this allows for one long wait.
+  const UPDATE_WAIT_MAX_MS = 10 * 60 * 1000;
 
   // "8 s", "1 min 05 s", "1 h 02 min".
   function updateDur(ms) {
@@ -14629,6 +14631,19 @@
     if (atBottom) pre.scrollTop = pre.scrollHeight;
   }
 
+  // The run as it is while the app does not answer: it is restarting. The
+  // check before the restart ends within a second, often between two polls,
+  // so the last answer can still show it running; shown as it was, its timer
+  // would count the whole restart. `at` is the server's time at that answer.
+  function restartingView(prog, at) {
+    const steps = (prog.steps || []).map((s) => Object.assign({}, s));
+    const restart = steps.find((s) => s.id === 'restart');
+    if (!restart || restart.state === 'done' || restart.state === 'failed') return prog;
+    for (const s of steps) if (s !== restart && s.state === 'running') { s.state = 'done'; s.endedAt = at; s.fraction = 1; }
+    if (restart.state !== 'running') { restart.state = 'running'; restart.startedAt = at; }
+    return Object.assign({}, prog, { state: 'restarting', steps });
+  }
+
   function stopUpdateWatch() {
     if (updateWatch) clearTimeout(updateWatch.timer);
     updateWatch = null;
@@ -14656,7 +14671,8 @@
       if (w.st.phase === 'restarting' || w.away) {
         waiting = w.away ? 'The app is restarting · ' + updateDur(Date.now() - w.away) : 'Stopping the running version…';
       }
-      if (w.box) paintUpdateProgress(w.box, w.st.progress, { age, serverNow: w.st.now, waiting });
+      const prog = w.box && w.away ? restartingView(w.st.progress, w.st.now) : w.st.progress;
+      if (w.box) paintUpdateProgress(w.box, prog, { age, serverNow: w.st.now, waiting });
       else if (waiting) w.msg.textContent = 'Going back: ' + waiting.charAt(0).toLowerCase() + waiting.slice(1);
     };
     const next = () => { if (updateWatch === w) w.timer = setTimeout(tick, 1000); };
