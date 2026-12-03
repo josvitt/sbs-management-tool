@@ -120,7 +120,7 @@
         { user: user.value.trim(), key: box.value.trim() }, 'Add the SSH key', closePopoutOf(pane)));
       pane.appendChild(actions);
       pane.appendChild(el('div', 'card-sub', 'Only the public key goes to the switch; the private key stays on your computer. ' +
-        'The user name must match the name you sign in with. RSA and Ed25519 keys work; ECDSA keys stall this switch, so they are refused.'));
+        'The user name must match the name you sign in with. RSA and Ed25519 keys work; ECDSA keys are refused, since one crashed the lab switch.'));
     } };
   }
 
@@ -217,7 +217,7 @@
       mountInto(body, s, p, 'access:sshkeys', ['User', 'Key', 'Fingerprint', ''], keys.map((k) => ({
         key: 'sshkey:' + k.user,
         cells: [{ v: k.user, mono: true },
-          k.fingerprint || k.bubble ? { v: k.algorithm || k.type || '' } : { v: 'Not read by the switch', pill: 'warn' },
+          k.fingerprint || k.bubble ? { v: k.algorithm || k.type || 'Unknown' } : { v: 'Not read by the switch', pill: 'warn' },
           { v: k.fingerprint || k.bubble || '', mono: true },
           { cellNode: actGroup([actBtnConfirm('Delete', (e) => panelWrite('access', e.currentTarget, s, '/api/access/ssh-key/delete', { user: k.user }, 'Delete the SSH key'),
             'danger', 'Remove this user’s key', { explain: k.user + ' will need a password to sign in over SSH.' })]), sig: 'del' }]

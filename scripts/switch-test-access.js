@@ -25,8 +25,9 @@
  *      fingerprint compared with the key's own; adding it again is refused
  *      with 400; it is deleted and reads back gone. Then an ECDSA P-256 and
  *      an Ed25519 key the same way. ECDSA is refused by the app before
- *      anything is sent (it stalled .253 on 3 Dec 2026), and that refusal
- *      is checked. Key sign-in and "no password after a key" are turned the
+ *      anything is sent (reading its fingerprint algorithm crashed .253 on
+ *      3 Dec 2026), and that refusal is checked. Nothing here reads the
+ *      fingerprint table's algorithm column (.2). Key sign-in and "no password after a key" are turned the
  *      other way and put back. No private key leaves this process.
  *
  * No community is written to the results. Last line: RESTORED OK or
@@ -84,7 +85,7 @@ async function main() {
   const certOf = (id) => [6, 7, 8, 9, 10, 11, 16, 17].map((c) => access.CERTS + '.' + c + '.' + id + '.0');
   const spec = {
     objects: [S.quietAcl, S.httpsCert, S.https, S.httpsPort, S.sshKeyAuth, S.sshKeyAlone].concat([2, 3, 4, 7].map((c) => access.QUIET + '.' + c + '.1'), certOf(1)),
-    tables: ['1.3.6.1.4.1.9.6.1.101.133.1', '1.3.6.1.4.1.9.6.1.101.133.2', access.SSH_KEYS, access.SSH_PRINTS]
+    tables: ['1.3.6.1.4.1.9.6.1.101.133.1', '1.3.6.1.4.1.9.6.1.101.133.2', access.SSH_KEYS, access.SSH_PRINTS + '.4']
   };
   const before = await kit.snapshot(spec);
 
@@ -176,7 +177,7 @@ async function main() {
           else check(kind + ' key is added', a.httpOk && a.key, a.error || JSON.stringify(a));
           const rows = await kit.walk(access.SSH_KEYS);
           for (const r of rows) say('  fragment row ' + r.oid.slice(access.SSH_KEYS.length + 1) + ' = ' + shown(r.value).slice(0, 80) + (shown(r.value).length > 80 ? '…' : ''));
-          for (const r of await kit.walk(access.SSH_PRINTS)) say('  fingerprint row ' + r.oid.slice(access.SSH_PRINTS.length + 1) + ' = ' + shown(r.value));
+          for (const r of await kit.walk(access.SSH_PRINTS + '.4')) say('  fingerprint row ' + r.oid.slice(access.SSH_PRINTS.length + 1) + ' = ' + shown(r.value));
           if (!a.httpOk) return;
           say('  switch: ' + JSON.stringify(a.key) + '; key\u2019s own MD5 ' + k.md5);
           check(kind + ': the switch\u2019s fingerprint is the key\u2019s MD5', a.key && String(a.key.fingerprint).toLowerCase().replace(/^md5:/, '').replace(/[^0-9a-f]/g, '') === k.md5.replace(/:/g, ''), a.key && a.key.fingerprint);

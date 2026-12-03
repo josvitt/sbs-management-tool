@@ -1119,10 +1119,18 @@ both tables empty (no keys installed), so no switch-made row exists to copy.
   "xosib-…"; Ed25519 is reported as algorithm ec (3), though the MIB lists
   no Ed25519. Deleting destroyed every fragment in one PDU and removed the
   fingerprint. Key sign-in and auto-login each turned on and back off.
-- **An ECDSA P-256 key stalled the switch's SNMP agent.** In every form
-  tried, the switch answered nothing (each request timed out after 12 s)
-  for about four minutes, then recovered; the Ed25519 key right after
-  worked. Cause unknown. The app refuses ECDSA keys before sending anything.
+- **Reading the fingerprint algorithm of an ECDSA key crashes the switch.**
+  With a P-256 key's fragments in place, the app's read-back walked the
+  fingerprint table, and the switch logged "SNMP Package: SnmpCen Routine:
+  24 Location: 10 Error: Bad value returned by application: Range error:
+  variable = 1953, field = rlSshServerAuthorizedUserPublicKeyFingerprintAlgorithm,
+  value = 880428628 ***** FATAL ERROR ****** Reporting Task: SNMP" and
+  restarted; SNMP was silent for about four minutes. So the app never reads
+  column 2 of the fingerprint table (the key's type comes from its own
+  text), and the live test walks column 4 only. A walk of that table from
+  the MIB explorer would still crash a switch holding an ECDSA key. ECDSA
+  keys stay refused: whether the switch takes one when column 2 is left
+  alone is not tested.
 
 ## PoE settings and LLDP-MED network policies (`switch-phonepower.js`, `41-phonepower.js`)
 
