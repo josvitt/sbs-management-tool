@@ -20190,17 +20190,18 @@
     if (!bad) return { v, mono: true };
     return { pill: /alarm/i.test(x.alarm) ? 'crit' : 'warn', v: v + ', ' + bad };
   }
-  /** A reading in the unit a person expects: °C, V, mA, dBm. */
+  /** A reading in the unit a person expects: °C, V, mA, and light in dBm with the mW the CLI shows. */
   function sfpValueWords(x) {
     const n = Number(x.value);
+    const light = (dbm) => dbm.toFixed(1) + '\u00a0dBm (' + Math.pow(10, dbm / 10).toFixed(2) + '\u00a0mW)';
     switch (x.unit) {
-      case 'degree': return n + ' °C';
-      case 'microVolt': return (n / 1e6).toFixed(2) + ' V';
-      case 'microAmper': return (n / 1000).toFixed(1) + ' mA';
-      case 'microWatt': return n > 0 ? (10 * Math.log10(n / 1000)).toFixed(1) + ' dBm' : 'No light';
-      case 'dbm': return n + ' dBm';
-      case 'decidbm': return (n / 10).toFixed(1) + ' dBm';
-      case 'milidbm': return (n / 1000).toFixed(2) + ' dBm';
+      case 'degree': return n + '\u00a0°C';
+      case 'microVolt': return (n / 1e6).toFixed(2) + '\u00a0V';
+      case 'microAmper': return (n / 1000).toFixed(2) + '\u00a0mA';
+      case 'microWatt': return n > 0 ? light(10 * Math.log10(n / 1000)) : 'No light';
+      case 'dbm': return light(n);
+      case 'decidbm': return light(n / 10);
+      case 'milidbm': return light(n / 1000);
       default: return String(n);
     }
   }

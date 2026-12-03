@@ -93,6 +93,40 @@ test('readWatch reads queues, storm drops, SFP readings, TCAM pools and routes',
     { type: 'ipv6', inUse: 0, inUseHw: 0, max: 224, maxHw: 896 }]);
 });
 
+// .253 with a cabled module in te1/0/1, 3 Dec 2026: a walk of
+// rlPhyTestGetTable gave only copper cable-test rows, but a GET of 49.5 to
+// 49.9 answered the module's readings, as the CLI showed them.
+test('readWatch asks a module for its readings by GET when a walk leaves them out', async () => {
+  const v = {};
+  v[PRESENT_TYPE + '.49'] = int(6);
+  v[PHY_GET + '.3.1.4'] = int(1);
+  v[PHY_GET + '.4.1.4'] = int(13);
+  v[PHY_GET + '.5.1.4'] = int(1);
+  const hidden = {};
+  for (const [t, val, unit] of [[5, 37, 7], [6, 3298500, 8], [7, 3326, 10], [8, -2315, 17], [9, -9868, 17]]) {
+    hidden[PHY_GET + '.3.49.' + t] = int(val);
+    hidden[PHY_GET + '.4.49.' + t] = int(unit);
+    hidden[PHY_GET + '.5.49.' + t] = int(2);
+  }
+  v[watch.COMPONENTS + '.4.1.5.49'] = str('CISCO-AVAGO     ');
+  v[watch.COMPONENTS + '.5.1.5.49'] = str('10G BASE-SR');
+  v[watch.COMPONENTS + '.10.1.5.49'] = str('AVA1727A59E     ');
+  const s = fakeSession(v);
+  const get = s.get.bind(s);
+  s.get = (oids, cb) => get(oids, (e, vbs) => cb(e, vbs && vbs.map((vb, i) => (oids[i] in hidden
+    ? { oid: oids[i], type: hidden[oids[i]][0], value: hidden[oids[i]][1] } : vb))));
+  const r = await watch.readWatch(s);
+  assert.deepEqual(r.sfp, [{
+    ifIndex: 49,
+    module: { vendor: 'CISCO-AVAGO', kind: '10G BASE-SR', serial: 'AVA1727A59E' },
+    temperature: { value: 37, unit: 'degree', alarm: null },
+    supply: { value: 3298500, unit: 'microVolt', alarm: null },
+    txBias: { value: 3326, unit: 'microAmper', alarm: null },
+    txPower: { value: -2315, unit: 'milidbm', alarm: null },
+    rxPower: { value: -9868, unit: 'milidbm', alarm: null }
+  }]);
+});
+
 test('readWatch asks for the last drop time only where storm control dropped something', async () => {
   const s = fakeSession(sample());
   await watch.readWatch(s);

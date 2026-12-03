@@ -1068,9 +1068,18 @@ what the reader asks).
   so no drop time has been seen yet.
 - **SFP readings** are rlPhyTestGetTable (V.90.1.2.1) rows of test types 5 to
   9 (temperature, supply, bias current, light sent, light received), with
-  units in column 4 and the module's own alarm in column 5. Readings are
-  still built from the MIB and not yet seen on a module: .253 answered only
-  cable-test rows (types 4 and 13 to 24 on ports 1 to 3).
+  units in column 4 and the module's own alarm in column 5. A walk of the
+  table does not list a module's rows, but a GET of them answers. On 3 Dec
+  2026 .253 had a cabled SFP-10G-SR in te1/0/1. A walk of V.90 gave only the
+  copper cable-test rows of ports 1 to 3. A GET of 49.5 to 49.9 answered 37
+  (degree, 7), 3298500 (microVolt, 8), 3326 (microAmper, 10), -2315 and
+  -9868 (milidbm, 17), each with alarm 2, matching `show fiber-ports
+  optical-transceiver` (37 C, 3.25 V, 3.32 mA, 0.58 and 0.10 mW). A GETNEXT
+  from .3.48 also lands on .3.49.5. Types 10, 11, 12 and 25 answered 1, 0, 0
+  and 2 (units 2, alarm 1). The CLI said LOS No, but which value means what
+  is not yet known, so they are not read. te1/0/2, with no module, answered
+  noSuchInstance. The reader therefore GETs types 5 to 9 for each module the
+  parts list below names whenever the walk gave it no readings.
 - **SFP modules plugged in** are rlComponentMapperTable (V.243.1.1), the
   switch's own parts list, indexed unit.type.index. An SFP is type 5 with the
   port's ifIndex as the index, and has a row only while one is in. On 3 Dec
