@@ -1400,6 +1400,8 @@
     { key: 'events', title: 'Events', page: 'activity', needs: () => true },
     // The switch's own log, read with every full collection (38-switch-log.js).
     { key: 'swlog', title: 'Switch log', page: 'activity', needs: () => true },
+    // Why and when it last restarted on its own, from the same reader.
+    { key: 'restarts', title: 'Unexpected restarts', page: 'activity', needs: () => true },
     // ---- Watch: Drops and hardware (39-drops.js) ----
     { key: 'qdrops', title: 'Queue drops', page: 'drops', needs: () => true },
     { key: 'stormdrops', title: 'Storm control drops', page: 'drops', size: 'half', needs: () => true },
@@ -2625,6 +2627,7 @@
     rmon: ['interfaces'],
     sflow: ['interfaces'],
     swlog: [],
+    restarts: [],
     signins: [],
     qdrops: [],
     stormdrops: [],
@@ -3423,7 +3426,7 @@
   // has no mounted keyed tables yet (caller should fall back to a full repaint).
   // panelIsConverted lists the keys that use keyed tables for every table they
   // render; a converted panel is safe to reconcile without a full repaint.
-  const KEYED_PANELS = new Set(['interfaces', 'hardware', 'auth', 'aaa', 'vlans', 'connected', 'routing', 'acl', 'snmpcfg', 'stp', 'capture', 'maint', 'system', 'portfeatures', 'stpsettings', 'security', 'multicast', 'qos', 'everyport', 'mirror', 'portchannels', 'flash', 'reboot', 'voice', 'dhcp', 'dos', 'rmon', 'sflow', 'arp', 'swlog', 'signins', 'qdrops', 'stormdrops', 'tcam', 'poedetail', 'sfp', 'access', 'poemain', 'medpolicy']);
+  const KEYED_PANELS = new Set(['interfaces', 'hardware', 'auth', 'aaa', 'vlans', 'connected', 'routing', 'acl', 'snmpcfg', 'stp', 'capture', 'maint', 'system', 'portfeatures', 'stpsettings', 'security', 'multicast', 'qos', 'everyport', 'mirror', 'portchannels', 'flash', 'reboot', 'voice', 'dhcp', 'dos', 'rmon', 'sflow', 'arp', 'swlog', 'restarts', 'signins', 'qdrops', 'stormdrops', 'tcam', 'poedetail', 'sfp', 'access', 'poemain', 'medpolicy']);
   // A converted panel may still have sections built on a full paint only (auth's
   // 802.1X editor). When a refresh changes a table those read, full-repaint
   // instead of reconciling.
@@ -6870,6 +6873,7 @@
     if (key === 'rmon') { paintRmonPanel(s, body, p); return; }
     if (key === 'sflow') { paintSflowPanel(s, body, p); return; }
     if (key === 'swlog') { paintSwitchLogPanel(s, body, p); return; }
+    if (key === 'restarts') { paintRestartsPanel(s, body, p); return; }
     if (key === 'signins') { paintSigninsPanel(s, body, p); return; }
     if (key === 'access') { paintAccessPanel(s, body, p); return; }
     if (key === 'qdrops') { paintQueueDropsPanel(s, body, p); return; }
@@ -10978,7 +10982,7 @@
   // Panels that draw from another panel's reader: panel key -> the reader's
   // keys. Multicast snooping sits with VLANs but is read with security;
   // Every port shows a column or two from each per-port reader.
-  const SHARES_READER = { multicast: ['security'], dos: ['security'], reboot: ['maint'], everyport: ['portfeatures', 'stpsettings', 'security', 'qos'], mirror: ['portfeatures'], rmon: ['monitor'], sflow: ['monitor'], swlog: ['logs'], signins: ['logs'], qdrops: ['watch'], stormdrops: ['watch'], tcam: ['watch'], sfp: ['watch'], poedetail: ['portfeatures'], poemain: ['phonepower'], medpolicy: ['phonepower'] };
+  const SHARES_READER = { multicast: ['security'], dos: ['security'], reboot: ['maint'], everyport: ['portfeatures', 'stpsettings', 'security', 'qos'], mirror: ['portfeatures'], rmon: ['monitor'], sflow: ['monitor'], swlog: ['logs'], restarts: ['logs'], signins: ['logs'], qdrops: ['watch'], stormdrops: ['watch'], tcam: ['watch'], sfp: ['watch'], poedetail: ['portfeatures'], poemain: ['phonepower'], medpolicy: ['phonepower'] };
 
   // Reconcile a b2 panel after its loader or a write, or repaint it when the
   // pass is structural. Does nothing when the panel is closed or collapsed.
@@ -19986,9 +19990,9 @@
   }
 
   // =================================================================
-  // 38-switch-log.js: the switch's own log (Events and logs) and the
-  // failed sign-ins it counts (Who is signed in). Two cards on one
-  // reader.
+  // 38-switch-log.js: the switch's own log and its unexpected restarts
+  // (Events and logs) and the failed sign-ins it counts (Who is signed
+  // in). Three cards on one reader.
   // =================================================================
 
   // A keyed panel pair with a server-side reader (standard B1 family b2).
@@ -19999,7 +20003,8 @@
   // s._logs = { data, fetchedAt, loading, liveAt, collected }
   // data = { levels: { buffer, flash, console }, file: { logged, ignored },
   //   counts: { emergency .. debug } | null, entries: [{ index, time, app,
-  //   severity, mnemonic, text }], failedSignins: [{ user, address, service,
+  //   severity, mnemonic, text }], restarts: { pending, entries: [same
+  //   shape as entries] }, failedSignins: [{ user, address, service,
   //   attempts, last }] }
 
   // The severities, most severe first, and what keeping each one means.
@@ -20011,6 +20016,17 @@
   const LOG_LEVEL_WORDS = Object.fromEntries(LOG_LEVELS);
   const SEVERITY_WORDS = { emergency: 'Emergency', alert: 'Alert', critical: 'Critical', error: 'Error', warning: 'Warning', notice: 'Notice', info: 'Info', debug: 'Debug' };
   const SEVERITY_PILL = { emergency: 'crit', alert: 'crit', critical: 'crit', error: 'crit', warning: 'warn', notice: 'idle', info: 'idle', debug: 'idle' };
+
+  // A message from the log or the unexpected-restart list as a keyed row:
+  // the "%APP-S-MNEMONIC:" prefix is dropped, since its own columns say it.
+  const LOG_COLS = ['When', 'Severity', 'From', 'Message'];
+  function logRows(entries, prefix) {
+    return entries.map((e) => ({
+      key: prefix + e.index,
+      cells: [{ v: e.time, mono: true }, { pill: SEVERITY_PILL[e.severity] || 'idle', v: SEVERITY_WORDS[e.severity] || e.severity || '' },
+        { v: [e.app, e.mnemonic].filter(Boolean).join(' ') }, { v: e.text.replace(/^%[A-Z0-9_]+-[A-Z]-[A-Za-z0-9_]+:\s*/, '') }]
+    }));
+  }
 
   // ---- The switch's own log ----
 
@@ -20059,11 +20075,7 @@
 
     sub('Messages', entries.length ? nOf(entries.length, 'message', 'messages') + ', newest first. Times are the switch’s clock.' : '');
     if (entries.length) {
-      mountInto(body, s, p, 'logs:entries', ['When', 'Severity', 'From', 'Message'], entries.map((e) => ({
-        key: 'log:' + e.index,
-        cells: [{ v: e.time, mono: true }, { pill: SEVERITY_PILL[e.severity] || 'idle', v: SEVERITY_WORDS[e.severity] || e.severity || '' },
-          { v: [e.app, e.mnemonic].filter(Boolean).join(' ') }, { v: e.text.replace(/^%[A-Z0-9_]+-[A-Z]-[A-Za-z0-9_]+:\s*/, '') }]
-      })), { pageSize: 50 });
+      mountInto(body, s, p, 'logs:entries', LOG_COLS, logRows(entries, 'log:'), { pageSize: 50 });
     } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch has no messages in memory.'));
   }
 
@@ -20084,6 +20096,29 @@
       cells: [{ v: r.user || '(none)', mono: true }, { v: r.address, mono: true }, { v: r.service || '' },
         { v: grouped(r.attempts), mono: true }, { v: r.last, mono: true }]
     })));
+  }
+
+  // ---- Unexpected restarts ----
+
+  // When the switch last started (its up-time), and the message it logged
+  // each time it restarted on its own: a crash or a watchdog
+  // (rlSyslogUnexpectedRestartTable). Read only: clearing the list is left
+  // to the switch's own command line.
+  function paintRestartsPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = readerReady(s, body, p, 'logs', 'the restart history');
+    if (!d) return;
+    const r = d.restarts || {};
+    const rows = r.entries || [];
+    const shape = rows.length ? 'r' : '';
+    if (s._ktReconcile && p._rsShape !== shape) { s._ktStructural = true; return; }
+    p._rsShape = shape;
+    if (!s._ktReconcile) { p._rsNote = el('div', 'card-sub'); body.appendChild(p._rsNote); }
+    const up = uptimeTicks(s);
+    p._rsNote.textContent = (up == null ? 'Up-time not reported.' : 'Last started ' + upWords(up) + ' ago.') + ' ' + (rows.length
+      ? nOf(rows.length, 'restart', 'restarts') + ' the switch did not expect, newest first, with what it logged as it went down. Times are the switch\u2019s clock.'
+      : (r.pending ? 'The switch says it restarted unexpectedly but kept no message about it.' : 'The switch has recorded no unexpected restarts.'));
+    if (rows.length) mountInto(body, s, p, 'logs:restarts', LOG_COLS, logRows(rows, 'rs:'));
   }
 
   // =================================================================

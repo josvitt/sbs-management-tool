@@ -19,6 +19,13 @@
  *     Text1, ending in CR LF, and the rest are empty)
  *   rlSyslogCountersPerSeverityTable .21.1 (one row, index 1): .2 emergency
  *     .. .9 debug, counted since the switch started
+ *   rlSyslogUnexpectedRestartTable .26.1 (index: a running number, like the
+ *     log's): the same columns as rlSyslogLogTable, .1 Counter, .2 DateTime,
+ *     .3 AppMnemonic, .4 Severity, .5 MessageMnemonic, .6 to .12 Text1..7.
+ *     The message the switch logged when it restarted on its own (a crash,
+ *     a watchdog). rlSyslogUnexpectedRestartOccured .27.0 (TruthValue): an
+ *     unexpected restart happened and has not been cleared. Read only here;
+ *     rlSyslogUnexpectedRestartClear .28.0 would delete the rows.
  *   rlAAALoginFailedAttemptsUserTable V.79.86.1 (index: insertion number,
  *     user name as length + characters, address type, address as length +
  *     bytes, service): .6 DateTime of the last failure, .7 AttemptsCounter
@@ -28,13 +35,14 @@
  * from error, console from info; two failed sign-in rows (SSH).
  */
 
-const { getScalars, num, text } = require('./switch-read');
+const { getScalars, num, text, truth } = require('./switch-read');
 const { walkColumns } = require('./switch-ports');
 const { setVarbinds, I } = require('./snmp-write');
 
 const V = '1.3.6.1.4.1.9.6.1.101';
 const SYSLOG = V + '.82.2';
 const LOG = SYSLOG + '.8.1';
+const RESTARTS = SYSLOG + '.26.1';
 const SEV_COUNTS = SYSLOG + '.21.1';
 const FAILED = V + '.79.86.1';
 
@@ -43,7 +51,8 @@ const SCALARS = {
   flash: SYSLOG + '.3.0',
   buffer: SYSLOG + '.4.0',
   fileIgnored: SYSLOG + '.11.0',
-  fileLogged: SYSLOG + '.12.0'
+  fileLogged: SYSLOG + '.12.0',
+  restarted: SYSLOG + '.27.0'
 };
 
 const SEVERITIES = ['emergency', 'alert', 'critical', 'error', 'warning', 'notice', 'info', 'debug'];
@@ -54,9 +63,12 @@ const LEVEL_OF = Object.assign({ off: 8 }, Object.fromEntries(SEVERITIES.map((w,
 
 const named = (map, v) => (v == null ? null : (map[Number(v)] || String(v)));
 
-/** The log messages, newest first. */
-async function readEntries(session) {
-  const rows = await walkColumns(session, LOG, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+/**
+ * The messages in a table laid out like rlSyslogLogTable (the log, and the
+ * unexpected restarts), newest first.
+ */
+async function readEntries(session, table) {
+  const rows = await walkColumns(session, table || LOG, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
   return rows.map((r) => {
     let msg = '';
     for (let c = 6; c <= 12; c++) msg += text(r.cols[c]);
@@ -129,7 +141,8 @@ async function readLogs(session) {
     levels: { buffer: named(SEVERITY, s.buffer), flash: named(SEVERITY, s.flash), console: named(SEVERITY, s.console) },
     file: { logged: num(s.fileLogged), ignored: num(s.fileIgnored) },
     counts: await safe(readCounts(session), null),
-    entries: await safe(readEntries(session), []),
+    entries: await safe(readEntries(session, LOG), []),
+    restarts: { pending: truth(s.restarted), entries: await safe(readEntries(session, RESTARTS), []) },
     failedSignins: await safe(readFailedSignins(session), [])
   };
 }
@@ -155,4 +168,4 @@ async function setLevels(session, levels) {
   return { levels: { buffer: named(SEVERITY, back.buffer), flash: named(SEVERITY, back.flash) } };
 }
 
-module.exports = { readLogs, setLevels, failedIndex, logTime, SCALARS, LOG, SEV_COUNTS, FAILED, SEVERITIES };
+module.exports = { readLogs, setLevels, failedIndex, logTime, SCALARS, LOG, RESTARTS, SEV_COUNTS, FAILED, SEVERITIES };

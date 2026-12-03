@@ -70,6 +70,32 @@ test('readLogs returns empty parts when the switch has none of it', async () => 
   assert.equal(r.counts, null);
   assert.deepEqual(r.entries, []);
   assert.deepEqual(r.failedSignins, []);
+  assert.deepEqual(r.restarts, { pending: null, entries: [] });
+});
+
+// .253 had no unexpected-restart rows on 2 Dec 2026, so this row is laid out
+// as the MIB gives it: the same columns as the log table.
+test('readLogs reads the unexpected restarts newest first, and whether one is not yet cleared', async () => {
+  const v = sample();
+  const R = logs.RESTARTS;
+  for (const [ix, time, txt] of [[2147483646, '28-Nov-2026 03:12:40', '%SYSLOG-F-OSFATAL: Watchdog expired\r\n'], [2147483647, '02-Oct-2026 11:02:09', '%SYSLOG-F-OSFATAL: Exception in task\r\n']]) {
+    v[R + '.1.' + ix] = u32(4294967295 - ix);
+    v[R + '.2.' + ix] = str(time);
+    v[R + '.3.' + ix] = str('SYSLOG');
+    v[R + '.4.' + ix] = int(0);
+    v[R + '.5.' + ix] = str('OSFATAL');
+    v[R + '.6.' + ix] = str(txt);
+    for (let c = 7; c <= 12; c++) v[R + '.' + c + '.' + ix] = str('');
+  }
+  v[logs.SCALARS.restarted] = int(1);
+  const r = await logs.readLogs(fakeSession(v));
+  assert.equal(r.restarts.pending, true);
+  assert.deepEqual(r.restarts.entries.map((e) => [e.time, e.severity, e.app, e.text]), [
+    ['28-Nov-2026 03:12:40', 'emergency', 'SYSLOG', '%SYSLOG-F-OSFATAL: Watchdog expired'],
+    ['02-Oct-2026 11:02:09', 'emergency', 'SYSLOG', '%SYSLOG-F-OSFATAL: Exception in task']]);
+  // The log's own messages stay apart from the restarts.
+  assert.equal(r.entries.length, 2);
+  assert.ok(r.entries.every((e) => e.app === 'TFTP'));
 });
 
 test('a failed sign-in index with an IPv6 address decodes', () => {
