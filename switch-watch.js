@@ -20,9 +20,12 @@
  *     GET, and the last drop time only for a row that dropped.
  *   rlPhyTestGetTable V.90.1.2.1 (ifIndex, test type): types 5 to 9 are the
  *     transceiver's temperature, supply voltage, laser bias current, light
- *     sent and light received; .3 Result, .4 Units, .5 Alarm. .253 has no
- *     SFP module in, and answered only its copper cable-test rows, so this
- *     part is built from the MIB and not yet seen with a module.
+ *     sent and light received; .3 Result, .4 Units, .5 Alarm. .253 with a
+ *     cabled SFP-10G-SR in te1/0/1: a walk gave only the copper cable-test
+ *     rows, but a GET of 49.5 to 49.9 answered 37 (degree), 3298500
+ *     (microVolt), 3326 (microAmper), -2315 and -9868 (milidbm), alarm 2
+ *     (none), as `show fiber-ports optical-transceiver` printed. So the rows
+ *     of each plugged-in module are also asked for by GET.
  *   rlSysmngTcamAllocationsTable V.204.1.1.1 (profile name, length-prefixed;
  *     pool: router 1, iscsi 2, voip 3, misc 4): .3 MinRequired, .4
  *     StaticConfig, .5 InUse, .6 PoolSize. .253: tcam0/misc 122 of 938,
@@ -129,15 +132,25 @@ async function readModules(session) {
 async function readSfp(session) {
   const by = new Map();
   const blank = (ifIndex) => ({ ifIndex, module: null, temperature: null, supply: null, txBias: null, txPower: null, rxPower: null });
-  for (const m of await readModules(session).catch(() => [])) {
+  const put = (ifIndex, type, cols) => {
+    const what = SFP_TYPE[type];
+    if (!what || cols[3] == null) return;
+    if (!by.has(ifIndex)) by.set(ifIndex, blank(ifIndex));
+    by.get(ifIndex)[what] = { value: num(cols[3]), unit: named(PHY_UNITS, cols[4]), alarm: PHY_ALARM[Number(cols[5])] || null };
+  };
+  const modules = await readModules(session).catch(() => []);
+  for (const m of modules) {
     by.set(m.ifIndex, Object.assign(blank(m.ifIndex), { module: { vendor: m.vendor, kind: m.kind, serial: m.serial } }));
   }
-  for (const r of await walkColumns(session, PHY_GET, [3, 4, 5])) {
-    const [ifIndex, type] = r.index;
-    const what = SFP_TYPE[type];
-    if (!what || r.cols[3] == null) continue;
-    if (!by.has(ifIndex)) by.set(ifIndex, blank(ifIndex));
-    by.get(ifIndex)[what] = { value: num(r.cols[3]), unit: named(PHY_UNITS, r.cols[4]), alarm: PHY_ALARM[Number(r.cols[5])] || null };
+  for (const r of await walkColumns(session, PHY_GET, [3, 4, 5]).catch(() => [])) put(r.index[0], r.index[1], r.cols);
+  // A module's readings are not in a walk of the table on .253 but answer a
+  // GET of their own rows, so each plugged-in module the walk left without
+  // readings is asked for them directly. No such row: no readings.
+  const ask = modules.filter((m) => !Object.keys(SFP_TYPE).some((t) => by.get(m.ifIndex)[SFP_TYPE[t]]));
+  const keys = [];
+  for (const m of ask) for (const t of Object.keys(SFP_TYPE)) keys.push(m.ifIndex + '.' + t);
+  if (keys.length) {
+    for (const r of await getRows(session, PHY_GET, [3, 4, 5], keys).catch(() => [])) put(r.index[0], r.index[1], r.cols);
   }
   return Array.from(by.values()).sort((a, b) => a.ifIndex - b.ifIndex);
 }
