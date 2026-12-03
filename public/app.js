@@ -1406,6 +1406,8 @@
     { key: 'tcam', title: 'Hardware tables', page: 'drops', size: 'half', needs: () => true },
     { key: 'poedetail', title: 'PoE on every port', page: 'drops', needs: (s) => !!(s.health && (s.health.poePorts || []).length) },
     { key: 'sfp', title: 'SFP modules', page: 'drops', needs: () => true },
+    // The switch-wide PoE settings (41-phonepower.js).
+    { key: 'poemain', title: 'PoE settings', page: 'drops', needs: (s) => !!(s.health && (s.health.poePorts || []).length) },
 
     // ---- Configure: System ----
     // Clock and SNTP on Name and time; local users and management access
@@ -1445,6 +1447,8 @@
       needs: (s) => s.health && s.health.vlans.length },
     { key: 'voice', title: 'Voice VLAN', page: 'voice',
       needs: (s) => s.health && s.health.scalars && s.health.scalars.vlanVoiceAdminState },
+    // LLDP-MED network policies (41-phonepower.js).
+    { key: 'medpolicy', title: 'Network policies for phones', page: 'voice', needs: () => true },
     { key: 'multicast', title: 'Multicast snooping', page: 'mcast', needs: () => true },
 
     // ---- Configure: IP and routing ----
@@ -2626,6 +2630,8 @@
     stormdrops: [],
     tcam: [],
     poedetail: [],
+    poemain: [],
+    medpolicy: [],
     sfp: [],
     access: []
   };
@@ -3417,7 +3423,7 @@
   // has no mounted keyed tables yet (caller should fall back to a full repaint).
   // panelIsConverted lists the keys that use keyed tables for every table they
   // render; a converted panel is safe to reconcile without a full repaint.
-  const KEYED_PANELS = new Set(['interfaces', 'hardware', 'auth', 'aaa', 'vlans', 'connected', 'routing', 'acl', 'snmpcfg', 'stp', 'capture', 'maint', 'system', 'portfeatures', 'stpsettings', 'security', 'multicast', 'qos', 'everyport', 'mirror', 'portchannels', 'flash', 'reboot', 'voice', 'dhcp', 'dos', 'rmon', 'sflow', 'arp', 'swlog', 'signins', 'qdrops', 'stormdrops', 'tcam', 'poedetail', 'sfp', 'access']);
+  const KEYED_PANELS = new Set(['interfaces', 'hardware', 'auth', 'aaa', 'vlans', 'connected', 'routing', 'acl', 'snmpcfg', 'stp', 'capture', 'maint', 'system', 'portfeatures', 'stpsettings', 'security', 'multicast', 'qos', 'everyport', 'mirror', 'portchannels', 'flash', 'reboot', 'voice', 'dhcp', 'dos', 'rmon', 'sflow', 'arp', 'swlog', 'signins', 'qdrops', 'stormdrops', 'tcam', 'poedetail', 'sfp', 'access', 'poemain', 'medpolicy']);
   // A converted panel may still have sections built on a full paint only (auth's
   // 802.1X editor). When a refresh changes a table those read, full-repaint
   // instead of reconciling.
@@ -6870,6 +6876,8 @@
     if (key === 'stormdrops') { paintStormDropsPanel(s, body, p); return; }
     if (key === 'tcam') { paintTcamPanel(s, body, p); return; }
     if (key === 'poedetail') { paintPoeDetailPanel(s, body, p); return; }
+    if (key === 'poemain') { paintPoeMainPanel(s, body, p); return; }
+    if (key === 'medpolicy') { paintMedPolicyPanel(s, body, p); return; }
     if (key === 'sfp') { paintSfpPanel(s, body, p); return; }
     const h = s.health;
     if (!h) { body.appendChild(el('div', 'card-sub', 'No SNMP data yet.')); return; }
@@ -10970,7 +10978,7 @@
   // Panels that draw from another panel's reader: panel key -> the reader's
   // keys. Multicast snooping sits with VLANs but is read with security;
   // Every port shows a column or two from each per-port reader.
-  const SHARES_READER = { multicast: ['security'], dos: ['security'], reboot: ['maint'], everyport: ['portfeatures', 'stpsettings', 'security', 'qos'], mirror: ['portfeatures'], rmon: ['monitor'], sflow: ['monitor'], swlog: ['logs'], signins: ['logs'], qdrops: ['watch'], stormdrops: ['watch'], tcam: ['watch'], sfp: ['watch'], poedetail: ['portfeatures'] };
+  const SHARES_READER = { multicast: ['security'], dos: ['security'], reboot: ['maint'], everyport: ['portfeatures', 'stpsettings', 'security', 'qos'], mirror: ['portfeatures'], rmon: ['monitor'], sflow: ['monitor'], swlog: ['logs'], signins: ['logs'], qdrops: ['watch'], stormdrops: ['watch'], tcam: ['watch'], sfp: ['watch'], poedetail: ['portfeatures'], poemain: ['phonepower'], medpolicy: ['phonepower'] };
 
   // Reconcile a b2 panel after its loader or a write, or repaint it when the
   // pass is structural. Does nothing when the panel is closed or collapsed.
@@ -11012,7 +11020,9 @@
     logs: { state: '_logs', url: '/api/logs/status', collected: 'logs', words: 'the switch\u2019s log' },
     // No panel of its own: the Drops and hardware cards draw from it.
     watch: { state: '_watch', url: '/api/watch/status', collected: 'watch', words: 'drops and hardware use' },
-    access: { state: '_access', url: '/api/access/status', collected: 'access', words: 'the sign-in settings' }
+    access: { state: '_access', url: '/api/access/status', collected: 'access', words: 'the sign-in settings' },
+    // No panel of its own: PoE settings and Network policies for phones draw from it.
+    phonepower: { state: '_phonepower', url: '/api/phonepower/status', collected: 'phonepower', words: 'the PoE and phone settings' }
   };
 
   // A settings reader's data for a card drawn from it (SHARES_READER), or
@@ -19213,7 +19223,8 @@
       ['CoS to queue', 'qos'], ['DSCP to queue', 'qos'], ['Rate limit', 'qos'], ['Reboot later', 'reboot'], ['Wireshark capture', 'capture'], ['RMON alarms', 'monitor'], ['Port history', 'monitor'], ['sFlow', 'monitor'], ['SSH', 'connection'], ['Console cable', 'connection'],
       ['SNMP sign-in', 'connection'], ['How often the switch is read', 'connection'], ['PoE', 'ports'], ['Shut down a port', 'ports'],
       ['Logging levels', 'activity'], ['Log buffer', 'activity'], ['Failed sign-ins', 'who'], ['UDLD', 'portset'], ['Green Ethernet', 'portset'], ['Protected ports', 'portset'],
-      ['TCAM', 'drops'], ['Dropped packets', 'drops'], ['SFP light levels', 'drops'], ['Transceiver temperature', 'drops'], ['PoE faults', 'drops'], ['Routes in hardware', 'drops']];
+      ['TCAM', 'drops'], ['Dropped packets', 'drops'], ['SFP light levels', 'drops'], ['Transceiver temperature', 'drops'], ['PoE faults', 'drops'], ['Routes in hardware', 'drops'],
+      ['PoE power limit', 'drops'], ['LLDP-MED network policies', 'voice'], ['Login banners', 'users'], ['Sign-in lockout', 'users'], ['HTTPS certificate', 'users']];
     for (const [t, pg] of extra) {
       const where = (navOf(pg) || {}).label || PAGES[pg].title;
       if (!out.some((o) => o.label === t && o.where === where)) out.push({ label: t, where, go: () => showPage(s, pg) });
@@ -20454,5 +20465,155 @@
         };
       }));
     } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch did not list any certificates.'));
+  }
+
+  // =================================================================
+  // 41-phonepower.js: PoE settings (Drops and hardware) and Network
+  // policies for phones (Voice VLAN): two cards drawn from one reader.
+  // =================================================================
+
+  // A server-side reader with no panel of its own (SERVER_PANELS
+  // `phonepower`, SHARES_READER). The data rides every settings read as
+  // `phonepower` (module-collection.js, switch-phonepower.js).
+  //
+  // s._phonepower = { data, fetchedAt, loading, liveAt, collected }
+  // data = { poe: [{ group, mode: 'port'|'class'|'max', disconnect, legacy,
+  //   inrushTest, guardBandW, temperatureC, powerW, status, usedW,
+  //   thresholdPct }], voiceAuto, policies: [{ number, app, vlan, priority,
+  //   dscp, unknown, tagged, active, ports: [ifIndex] }], advertised:
+  //   [{ port, app, vlan, priority, dscp, unknown, tagged }] }
+
+  const POE_MODES = [
+    ['port', 'Port limit', 'Each port may draw up to its own limit.'],
+    ['class', 'Class limit', 'Each port may draw what its device’s class allows.'],
+    ['max', 'Maximum', 'Each port may draw the most its PoE type allows.']
+  ];
+  const MED_APPS = [['voice', 'Voice'], ['voiceSignaling', 'Voice signaling'], ['guestVoice', 'Guest voice'],
+    ['guestVoiceSignaling', 'Guest voice signaling'], ['softPhoneVoice', 'Softphone voice'], ['videoconferencing', 'Video conferencing'],
+    ['streamingVideo', 'Streaming video'], ['videoSignaling', 'Video signaling']];
+  const medApp = (a) => (MED_APPS.find((x) => x[0] === a) || [a, a || 'Unknown'])[1];
+
+  // The front ports, by ifIndex, with their names.
+  function frontPorts(s) {
+    return ((s.health && s.health.interfaces) || [])
+      .map((r) => Number(r.index)).filter((i) => i > 0 && i < 1000)
+      .sort((a, b) => a - b).map((i) => ({ ifx: i, name: portNameOf(s, i) }));
+  }
+  const portWords = (s, list) => (list && list.length ? list.map((i) => portNameOf(s, i)).join(', ') : 'None');
+
+  // The policy form: app, VLAN, priority, DSCP, tagged and the ports.
+  function policyTab(s, pol, number) {
+    return { label: 'Policy', fill: (pane) => {
+      const x = pol || { app: 'voice', vlan: 0, priority: 5, dscp: 46, tagged: true, ports: [] };
+      const sec = formSection(pol ? 'Policy ' + pol.number : 'New policy ' + number);
+      const app = selectInput(MED_APPS.map(([value, label]) => ({ value, label })), x.app);
+      app.setAttribute('aria-label', 'Application');
+      const vlan = numberBox(x.vlan, 0, 4094, 'VLAN');
+      const pri = numberBox(x.priority, 0, 7, 'Priority');
+      const dscp = numberBox(x.dscp, 0, 63, 'DSCP');
+      const tagged = el('input'); tagged.type = 'checkbox'; tagged.checked = !!x.tagged; tagged.setAttribute('aria-label', 'Tagged');
+      sec.body.appendChild(field('Application', app));
+      sec.body.appendChild(field('VLAN (0 for the port’s own)', vlan));
+      sec.body.appendChild(field('Priority (CoS, 0 to 7)', pri));
+      sec.body.appendChild(field('DSCP (0 to 63)', dscp));
+      sec.body.appendChild(field('Tagged', tagged));
+      pane.appendChild(sec.sec);
+      const ps = formSection('Ports that advertise it');
+      const grid = el('div', 'med-ports');
+      const boxes = frontPorts(s).map((fp) => {
+        const lab = el('label', 'med-port');
+        const cb = el('input'); cb.type = 'checkbox'; cb.value = String(fp.ifx); cb.checked = (x.ports || []).includes(fp.ifx);
+        lab.appendChild(cb); lab.appendChild(document.createTextNode(' ' + fp.name));
+        grid.appendChild(lab);
+        return cb;
+      });
+      ps.body.appendChild(grid);
+      pane.appendChild(ps.sec);
+      const { actions, apply } = applyActions(pol ? 'Change policy' : 'Make policy');
+      apply.addEventListener('click', (e) => panelWrite('phonepower', e.currentTarget, s,
+        pol ? '/api/phonepower/policy/change' : '/api/phonepower/policy',
+        { number: pol ? pol.number : number, app: app.value, vlan: Number(vlan.value), priority: Number(pri.value), dscp: Number(dscp.value),
+          tagged: tagged.checked, ports: boxes.filter((b) => b.checked).map((b) => Number(b.value)) },
+        pol ? 'Change policy ' + pol.number : 'Make a network policy', closePopoutOf(pane)));
+      pane.appendChild(actions);
+      pane.appendChild(el('div', 'card-sub', 'A phone that hears this policy over LLDP-MED puts that kind of traffic on the VLAN with that priority. ' +
+        'Untagged: the phone ignores the VLAN and priority and uses only the DSCP value.'));
+    } };
+  }
+
+  function paintPoeMainPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = readerReady(s, body, p, 'phonepower', 'the PoE settings');
+    if (!d) return;
+    const groups = d.poe || [];
+    if (!groups.length) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch did not report its PoE settings.')); return; }
+    groups.forEach((g) => {
+      const many = groups.length > 1;
+      if (!s._ktReconcile) {
+        body.appendChild(subHead(many ? 'PoE unit ' + g.group : 'Power budget',
+          (g.usedW != null && g.powerW ? g.usedW + ' W of ' + g.powerW + ' W in use' : '') + (g.temperatureC != null ? ', ' + g.temperatureC + ' °C' : '')).node);
+      }
+      const write = (body2, label) => (btn) => panelWrite('phonepower', btn, s, '/api/phonepower/poe', Object.assign({ group: g.group }, body2), label);
+      const rows = [
+        settingRow('mode', 'Power limit', (POE_MODES.find((m) => m[0] === g.mode) || [0, 0, 'How the switch decides how much power a port may draw.'])[2],
+          g.mode == null ? { v: 'Not reported' } : { cellNode: selectSet(POE_MODES.map(([value, label]) => ({ value, label })), g.mode,
+            (v, btn) => write({ mode: v }, 'Set the PoE power limit')(btn), 'PoE power limit'), sig: 'mode:' + g.mode }),
+        settingRow('legacy', 'Older devices', 'Power devices made before the PoE standard. Off powers only standard devices.',
+          toggleCell(g.legacy, write({ legacy: !g.legacy }, (g.legacy ? 'Stop' : 'Start') + ' powering older devices'), { label: 'Older devices' })),
+        settingRow('threshold', 'Warn at', 'The share of the power budget in use, 1 to 99 %, at which the switch logs a warning.',
+          g.thresholdPct == null ? { v: 'Not reported' } : { cellNode: numberSet(g.thresholdPct, 1, 99, (n, btn) => write({ thresholdPct: n }, 'Set the PoE warning')(btn), 'Warn at percent', '%'), sig: 'th:' + g.thresholdPct })
+      ];
+      mountSettings(body, s, p, 'poemain:' + g.group, rows);
+      if (!s._ktReconcile) {
+        body.appendChild(el('div', 'card-sub', 'When the budget runs out, the switch ' + (g.disconnect === 'lowest-priority' ? 'cuts the lowest-priority port' : 'refuses power to the next port that asks') +
+          (g.guardBandW ? '; it keeps ' + g.guardBandW + ' W in reserve' : '') + '.'));
+      }
+    });
+  }
+
+  function paintMedPolicyPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = readerReady(s, body, p, 'phonepower', 'the phone network policies');
+    if (!d) return;
+    const pols = d.policies || [];
+    const next = (() => { let n = 1; const have = new Set(pols.map((x) => x.number)); while (have.has(n)) n++; return n; })();
+    mountSettings(body, s, p, 'med:auto', [settingRow('auto', 'Voice policy from the voice VLAN',
+      'On: the switch tells phones the voice VLAN’s settings by itself. Off: phones hear only the voice policies made below.',
+      toggleCell(d.voiceAuto, (btn) => panelWrite('phonepower', btn, s, '/api/phonepower/voice-auto', { auto: !d.voiceAuto },
+        d.voiceAuto ? 'Stop the automatic voice policy' : 'Start the automatic voice policy'), { label: 'Voice policy from the voice VLAN' }))]);
+    if (!s._ktReconcile) {
+      body.appendChild(subHead('Policies made here', '',
+        s.target ? [headBtn('+ Add policy', () => openTabbedPopout(s, 'Network policy', [policyTab(s, null, next)], []))] : []).node);
+    }
+    // The table stays mounted when empty, and the note beside it updates in
+    // place, so a write that adds the first policy or deletes the last one
+    // reconciles without a full repaint.
+    {
+      mountInto(body, s, p, 'med:policies', ['Policy', 'Application', 'VLAN', 'Priority', 'DSCP', 'Tagged', 'Ports', ''], pols.map((x) => ({
+        key: 'pol:' + x.number,
+        cells: [{ v: String(x.number) }, { v: medApp(x.app) }, { v: x.vlan ? String(x.vlan) : 'Port’s own', mono: !!x.vlan },
+          { v: String(x.priority) }, { v: String(x.dscp) }, { v: x.tagged ? 'Yes' : 'No' }, { v: portWords(s, x.ports) },
+          { cellNode: actGroup([
+            actBtn('Edit', () => openTabbedPopout(s, 'Network policy ' + x.number, [policyTab(s, x)], []), null, 'Change this policy'),
+            actBtnConfirm('Delete', (e) => panelWrite('phonepower', e.currentTarget, s, '/api/phonepower/policy/delete', { number: x.number }, 'Delete policy ' + x.number), 'danger',
+              'Delete this policy', { explain: 'Phones on its ports stop hearing it.' })]), sig: 'pol:' + JSON.stringify(x) }]
+      })));
+    }
+    if (!s._ktReconcile) { p._medNone = el('div', 'card-sub', ''); body.appendChild(p._medNone); }
+    if (p._medNone) {
+      p._medNone.textContent = 'None. ' + (d.voiceAuto ? 'The voice policy comes from the voice VLAN.' : 'Phones hear no voice policy.');
+      p._medNone.hidden = pols.length > 0;
+    }
+
+    const adv = d.advertised || [];
+    if (!s._ktReconcile) body.appendChild(subHead('What ports tell phones now', adv.length ? nOf(adv.length, 'port', 'ports') : 'nothing').node);
+    if (adv.length) {
+      mountInto(body, s, p, 'med:advertised', ['Port', 'Application', 'VLAN', 'Priority', 'DSCP', 'Tagged'], adv.map((a) => ({
+        key: 'adv:' + a.port + ':' + a.app,
+        cells: [{ v: portNameOf(s, a.port), mono: true }, { v: medApp(a.app) },
+          { v: a.unknown ? 'Unknown' : (a.vlan ? String(a.vlan) : 'Port’s own'), mono: !!a.vlan && !a.unknown },
+          { v: a.unknown ? '' : String(a.priority) }, { v: a.unknown ? '' : String(a.dscp) }, { v: a.tagged ? 'Yes' : 'No' }]
+      })));
+    } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No port sends a network policy. A port sends one once LLDP-MED hears a phone there.'));
   }
 })();

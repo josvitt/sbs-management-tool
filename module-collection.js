@@ -33,6 +33,7 @@ const { readMonitor } = require('./switch-monitor');
 const { readLogs } = require('./switch-logs');
 const { readWatch } = require('./switch-watch');
 const { readAccess } = require('./switch-access');
+const { readPhonePower } = require('./switch-phonepower');
 
 const READERS = {
   snmpConfig: (session, target) => snmpConfig.readAll(snmpConfigBundle(session), {
@@ -51,7 +52,8 @@ const READERS = {
   monitor: (session) => readMonitor(session),
   logs: (session) => readLogs(session),
   watch: (session) => readWatch(session),
-  access: (session) => readAccess(session)
+  access: (session) => readAccess(session),
+  phonepower: (session) => readPhonePower(session)
 };
 
 const MODULE_KEYS = Object.keys(READERS);

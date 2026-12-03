@@ -81,6 +81,7 @@ require('./routes/traffic-monitor')(app);
 require('./routes/switch-logs')(app);
 require('./routes/watch')(app);
 require('./routes/access')(app);
+require('./routes/phonepower')(app);
 require('./routes/diag')(app);
 require('./routes/monitoring')(app);
 require('./routes/state')(app);
@@ -144,7 +145,7 @@ function startCollector() {
     // the switch's own log are read with every full collection; SNMP configuration, Flash files and Reboot
     // and firmware follow the settings rule (after a change, a reboot, a
     // Refresh, or hourly).
-    modules: { everyCycle: ['captures', 'logs', 'watch'], onSettings: ['snmpConfig', 'flash', 'maint', 'system', 'ports', 'stp', 'security', 'ipv6', 'qos', 'dhcp', 'monitor', 'access'] },
+    modules: { everyCycle: ['captures', 'logs', 'watch'], onSettings: ['snmpConfig', 'flash', 'maint', 'system', 'ports', 'stp', 'security', 'ipv6', 'qos', 'dhcp', 'monitor', 'access', 'phonepower'] },
     collectModules: (target, keys, raw) => collectModulesFor(target, keys, raw),
     // After a write: one GET of what was written, and the modules worked
     // out again from it (module-collection.js readBack).

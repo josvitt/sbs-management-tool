@@ -2475,3 +2475,7 @@ input[type="file"]::file-selector-button:hover { background: var(--sheet-2); bor
 .nodelabel { font-family: var(--font-ui); }
 .topo-tip { box-shadow: var(--shadow); border-color: var(--rule); border-radius: var(--r-m); }
 .topo-tip .h { font-family: var(--font-ui); font-weight: 600; }
+
+/* Network policy form: the ports to advertise it on (41-phonepower.js). */
+.med-ports { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 4px 12px; max-height: 240px; overflow-y: auto; }
+.med-port { display: flex; align-items: center; gap: 6px; font-size: 13px; white-space: nowrap; }

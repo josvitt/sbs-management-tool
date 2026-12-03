@@ -1072,6 +1072,35 @@ Live-tested on .253 (4.1.9.92), 3 Dec 2026, with `scripts/switch-test-access.js`
   switch's clock, 2048-bit. HTTPS stayed on certificate 1. Slot 2's old key
   is gone, as expected.
 
+## PoE settings and LLDP-MED network policies (`switch-phonepower.js`, `41-phonepower.js`)
+
+Walked read-only on .253 (C1300-24MGP-4X, 4.1.9.92), 3 Dec 2026. MIB text
+from CISCOSB-POE-MIB, POWER-ETHERNET-MIB, CISCOSB-LLDP-MIB and
+LLDP-EXT-MED-MIB.
+
+- **PoE**: rlPethMainPseTable (V.108.2.1, index PSE group) has a row for
+  groups 1 to 8; only group 1 has PoE (HwType 7, poeBT), the rest are
+  nonPoe (4) and the app leaves them out. Group 1: guard band 2 W, power
+  management mode 5 (classlimit; the enum is portlimit 0, classlimit 5,
+  maxlimit 6), disconnect 1 (nextport), 49 °C, inrush test and legacy
+  detection 0 (both "enabled 0, disabled 1": legacy on). pethMainPseTable
+  (1.3.6.1.2.1.105.1.3.1.1) gives 375 W, on, 13 W used and the usage
+  threshold 95 % (read-write, 1 to 99).
+- **Network policies**: the container table rlLldpXMedLocMediaPolicyContainerTable
+  (V.110.1.2.1.1, index policy number 1 to 32768; app type, VLAN, priority,
+  DSCP, unknown, tagged, a PortList of ports, RowStatus) was empty.
+  rlLldpXMedNetPolVoiceUpdateMode (V.110.1.2.2.0) was 1, auto: the voice
+  policy follows the voice VLAN. What ports send now is the standard
+  lldpXMedLocMediaPolicyTable (1.0.8802.1.1.2.1.5.1.1.2.1.1, index port,
+  then the app type as a 2-octet BITS string: voice is 0x40 0x00). Ports 23
+  and 24 sent voice on VLAN 11, priority 5, DSCP 46, tagged (unknown 2).
+  lldpXMedPortConfigTable answers for 416 port numbers, so the app does not
+  walk it.
+- There is no switch-made policy row to copy, so a new one is written from
+  the MIB: every column and createAndGo in one PDU first, then
+  createAndWait, the columns and active. The PortList is MSB-first, octet 0
+  bit 0x80 = port 1, only as long as the highest port needs.
+
 ## MIB databases
 
 `public/mib/oid-db.json` (C1200/C1300) and `oid-db-c1300x.json` (C1300X) are
