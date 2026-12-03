@@ -1,0 +1,330 @@
+'use strict';
+
+/**
+ * Sign-in and access over SNMP: the login banners, the sign-in lockout
+ * (the switch's "quiet mode": after N failed sign-ins within a window, it
+ * refuses sign-ins for a while) and the HTTPS certificates.
+ *
+ * Objects (vendor root V = 1.3.6.1.4.1.9.6.1.101):
+ *   CISCOSB-BANNER-MIB, rlBanner V.133:
+ *     rlBannerMessageTable .1.1 (index: type, section 1..13): .3 text, up to
+ *       160 octets a section, 2000 in all. "Overwriting is not supported":
+ *       a banner is cleared (rlBannerMessageClear) and written again.
+ *     rlBannerManageTable .2.1 (index: type): .1 SSH, .2 Telnet, .3 console
+ *       (EnabledStatus: 1 shown, 2 hidden)
+ *     rlBannerMessageClear .3 (BannerMessageType: setting it clears that banner)
+ *     BannerMessageType: rlBannerMOTD(1), rlBannerLogin(2), rlBannerExec(3)
+ *   CISCOSB-AAA, V.79:
+ *     rlAAALoginFailedAttemptsQuietTable .85.1 (one row, index 1):
+ *       .2 SamplingPeriod (0..3600 s, the window), .3 SamplingNumber (0..100,
+ *       the failures), .4 QuietPeriod (0..65535 s, how long sign-ins are
+ *       refused), .5 SamplingRemainPeriod (ro), .6 SamplingCurrentNumber (ro),
+ *       .7 SamplingEnable (TruthValue)
+ *     .81 QuietActiveAccessClassName (the management access list the switch
+ *       applies while it refuses sign-ins), .82 QuietActiveMode (1 active,
+ *       2 inactive, ro), .83 QuietActiveRemainTime (ro), .84
+ *       QuietActiveTerminateAction (TruthValue: true ends it now)
+ *   CISCOSB-SSL, V.100:
+ *     rlSslCertificateChainDisplayTable .16.1 (index: certificate id,
+ *       chain index 0): .6 serial, .7 issuer, .8 subject, .9 not before,
+ *       .10 not after ("DDMMYYYYHHmmSS"), .11 valid, .12 why not valid,
+ *       .13 signature algorithm, .15 fingerprint algorithm, .16 fingerprint,
+ *       .17 key size
+ *     rlSslCertificateGenerationTable .1.1 (index 1, always): .2 id (which
+ *       certificate), .3 country (2 letters), .4 state, .5 locality, .6 org,
+ *       .7 unit, .8 common name, .9 valid days, .10 RSA key bits, .11
+ *       passphrase (never read here), .12 action
+ *       (generateRsaKeyAndSelfSignedCertificate 1, generateSelfSignedCertificate 2)
+ *   CISCOSB-EMBWEB, V.66: .12 HTTPS port, .13 HTTPS on, .26 the certificate
+ *     HTTPS uses (rlEmWebHttpsActiveCertificateId)
+ *
+ * Read on 192.168.98.253 (C1300-24MGP-4X, 4.1.9.92), 3 Dec 2026: no banner
+ * text, every banner shown on SSH, Telnet and console; lockout off (all 0,
+ * enable false), access list during a block 'console-only'; certificates 1
+ * and 2, both self-signed RSA 2048, HTTPS on certificate 1. The per-user
+ * lockout scalar rlAAAMaxNumLogAttmpts (V.79.50) did not answer.
+ */
+
+const snmp = require('net-snmp');
+const { getChunk, getScalars, num, truth, text } = require('./switch-read');
+const { walkColumns } = require('./switch-ports');
+const { setVarbinds, tryForms, I, OCT } = require('./snmp-write');
+const { boundedWalkRaw } = require('./snmp-core');
+
+const V = '1.3.6.1.4.1.9.6.1.101';
+const BANNER = V + '.133';
+const BANNER_TEXT = BANNER + '.1.1';
+const BANNER_SHOW = BANNER + '.2.1';
+const BANNER_CLEAR = BANNER + '.3.0';
+const QUIET = V + '.79.85.1';
+const CERTS = V + '.100.16.1';
+const CERT_GEN = V + '.100.1.1';
+
+const SCALARS = {
+  quietAcl: V + '.79.81.0',
+  quietMode: V + '.79.82.0',
+  quietRemain: V + '.79.83.0',
+  httpsPort: V + '.66.12.0',
+  https: V + '.66.13.0',
+  httpsCert: V + '.66.26.0'
+};
+const QUIET_END = V + '.79.84.0';
+
+// The banners, by BannerMessageType, and where each is shown.
+const BANNERS = { motd: 1, login: 2, exec: 3 };
+const BANNER_OF = { 1: 'motd', 2: 'login', 3: 'exec' };
+const WAYS = { ssh: 1, telnet: 2, console: 3 };
+const SECTION = 160;
+const SECTIONS = 13;
+const BANNER_MAX = 2000;
+
+const CERT_INVALID = { 0: null, 1: 'starts later', 2: 'expired', 3: 'revoked', 4: 'clock not set', 5: 'unknown' };
+
+/** One banner's text from its sections, in order. */
+function bannerText(sections) {
+  return sections.sort((a, b) => a.n - b.n).map((x) => x.text).join('');
+}
+
+/** Every banner's text and where it is shown: { motd: { text, ssh, telnet, console }, ... }. */
+async function readBanners(session) {
+  const out = {};
+  for (const [name] of Object.entries(BANNERS)) out[name] = { text: '', ssh: null, telnet: null, console: null };
+  // Walked raw: the text keeps its line ends, which the shared walk's
+  // printable-text check would turn into hex.
+  const texts = await boundedWalkRaw(session, BANNER_TEXT + '.3').catch(() => []);
+  const parts = {};
+  for (const vb of texts) {
+    if (snmp.isVarbindError(vb) || !String(vb.oid).startsWith(BANNER_TEXT + '.3.')) continue;
+    const [type, n] = vb.oid.slice(BANNER_TEXT.length + 3).split('.').map(Number);
+    const name = BANNER_OF[type];
+    if (!name) continue;
+    (parts[name] = parts[name] || []).push({ n, text: Buffer.isBuffer(vb.value) ? vb.value.toString('utf8') : String(vb.value || '') });
+  }
+  for (const [name, list] of Object.entries(parts)) out[name].text = bannerText(list);
+  const show = await walkColumns(session, BANNER_SHOW, [1, 2, 3]).catch(() => []);
+  for (const r of show) {
+    const name = BANNER_OF[r.index[0]];
+    if (!name) continue;
+    const on = (v) => (v == null ? null : Number(v) === 1);
+    Object.assign(out[name], { ssh: on(r.cols[1]), telnet: on(r.cols[2]), console: on(r.cols[3]) });
+  }
+  return out;
+}
+
+/** The lockout row and its state now. */
+async function readLockout(session, s) {
+  const [period, attempts, quiet, remain, current, enable] = await getChunk(session, [2, 3, 4, 5, 6, 7].map((c) => QUIET + '.' + c + '.1'));
+  const v = (vb) => (!vb || snmp.isVarbindError(vb) ? null : vb.value);
+  const on = truth(v(enable));
+  return {
+    on: on == null ? null : on && Number(v(attempts)) > 0 && Number(v(quiet)) > 0,
+    attempts: num(v(attempts)),
+    withinSec: num(v(period)),
+    blockSec: num(v(quiet)),
+    windowLeftSec: num(v(remain)),
+    failuresNow: num(v(current)),
+    blocking: s.quietMode == null ? null : Number(s.quietMode) === 1,
+    blockLeftSec: num(s.quietRemain),
+    accessList: s.quietAcl == null ? null : text(s.quietAcl)
+  };
+}
+
+/** "DDMMYYYYHHmmSS" as "YYYY-MM-DD hh:mm:ss", or the text as it came. */
+function certTime(t) {
+  const m = /^(\d{2})(\d{2})(\d{4})(\d{2})(\d{2})(\d{2})$/.exec(String(t || '').trim());
+  return m ? m[3] + '-' + m[2] + '-' + m[1] + ' ' + m[4] + ':' + m[5] + ':' + m[6] : String(t || '').trim();
+}
+
+/** "C=  , ST= , L= , CN=x, O= , OU= " -> { C, ST, L, CN, O, OU }, blanks dropped. */
+function certName(t) {
+  const out = {};
+  for (const part of String(t || '').split(/,\s*/)) {
+    const m = /^([A-Za-z]+)=(.*)$/.exec(part.trim());
+    if (m && m[2].trim()) out[m[1]] = m[2].trim();
+  }
+  return out;
+}
+
+// Bytes as "89:84:fb"; a walk hands them over already as "89 84 fb".
+const hex = (v) => (Buffer.isBuffer(v) ? Array.from(v).map((b) => b.toString(16).padStart(2, '0')).join(':')
+  : (v == null ? '' : String(v).trim().replace(/\s+/g, ':')));
+
+/** The certificates the switch holds, by id. */
+async function readCertificates(session) {
+  const rows = await walkColumns(session, CERTS, [6, 7, 8, 9, 10, 11, 12, 13, 15, 16, 17]);
+  return rows.filter((r) => r.index[1] === 0 || r.index.length === 1).map((r) => ({
+    id: r.index[0],
+    subject: certName(text(r.cols[8])),
+    issuer: certName(text(r.cols[7])),
+    selfSigned: text(r.cols[7]) === text(r.cols[8]),
+    validFrom: certTime(text(r.cols[9])),
+    validTo: certTime(text(r.cols[10])),
+    valid: truth(r.cols[11]),
+    whyNot: CERT_INVALID[num(r.cols[12])] || null,
+    signature: text(r.cols[13]),
+    keyBits: num(r.cols[17]),
+    serial: hex(r.cols[6]),
+    fingerprint: (text(r.cols[15]) ? text(r.cols[15]) + ' ' : '') + hex(r.cols[16])
+  }));
+}
+
+/**
+ * Everything the Sign-in and certificates card shows. A part the switch does
+ * not answer is null or empty, never an error for the whole read.
+ */
+async function readAccess(session) {
+  const s = await getScalars(session, SCALARS).catch(() => ({}));
+  const safe = (p, empty) => p.catch(() => empty);
+  return {
+    banners: await safe(readBanners(session), null),
+    lockout: await safe(readLockout(session, s), null),
+    https: { on: truth(s.https), port: num(s.httpsPort), certificate: num(s.httpsCert) },
+    certificates: await safe(readCertificates(session), [])
+  };
+}
+
+// ---- Banners ----
+
+function checkBanner(name) {
+  if (!(name in BANNERS)) throw new Error('banner must be one of ' + Object.keys(BANNERS).join(', ') + '.');
+  return BANNERS[name];
+}
+
+/**
+ * A banner's text in sections of at most 160 octets, cut between characters.
+ * Line ends become CR LF, as a terminal shows them.
+ */
+function bannerSections(str) {
+  const t = String(str == null ? '' : str).replace(/\r\n?/g, '\n').replace(/\n/g, '\r\n');
+  if (Buffer.byteLength(t, 'utf8') > BANNER_MAX) throw new Error('A banner must be at most ' + BANNER_MAX + ' characters.');
+  const out = [];
+  let cur = '';
+  for (const ch of t) {
+    if (Buffer.byteLength(cur + ch, 'utf8') > SECTION) { out.push(cur); cur = ''; }
+    cur += ch;
+  }
+  if (cur) out.push(cur);
+  if (out.length > SECTIONS) throw new Error('A banner must be at most ' + BANNER_MAX + ' characters.');
+  return out;
+}
+// Compared without regard to how lines end.
+const sameText = (a, b) => String(a).replace(/\r\n?/g, '\n').replace(/\s+$/, '') === String(b).replace(/\r\n?/g, '\n').replace(/\s+$/, '');
+
+/**
+ * Replace a banner's text: clear it, then write its sections in order.
+ * An empty text only clears it. The read-back decides.
+ */
+async function setBannerText(session, name, str) {
+  const type = checkBanner(name);
+  const sections = bannerSections(str);
+  const readsBack = async () => sameText(((await readBanners(session))[name] || {}).text || '', sections.join(''));
+  await setVarbinds(session, [I(BANNER_CLEAR, type)]);
+  if (!sections.length) {
+    if (!(await readsBack())) throw new Error('The banner still reads back after clearing it.');
+    return { banner: name, chars: 0, via: 'clear' };
+  }
+  const vb = (n, t) => OCT(BANNER_TEXT + '.3.' + type + '.' + n, Buffer.from(t, 'utf8'));
+  const r = await tryForms(session, [
+    ['one PDU', [sections.map((t, i) => vb(i + 1, t))]],
+    ['a section per SET', sections.map((t, i) => [vb(i + 1, t)])]
+  ], readsBack, [I(BANNER_CLEAR, type)]);
+  return Object.assign({ banner: name, chars: sections.join('').length }, r);
+}
+
+/** Show or hide a banner on one way in: ssh, telnet or console. */
+async function setBannerShown(session, name, way, on) {
+  const type = checkBanner(name);
+  if (!(way in WAYS)) throw new Error('way must be one of ' + Object.keys(WAYS).join(', ') + '.');
+  await setVarbinds(session, [I(BANNER_SHOW + '.' + WAYS[way] + '.' + type, on ? 1 : 2)]);
+  return { banner: name, way, on: !!on };
+}
+
+// ---- Sign-in lockout ----
+
+function wholeIn(v, lo, hi, what) {
+  const n = Number(v);
+  if (!Number.isInteger(n) || n < lo || n > hi) throw new Error(what + ' is ' + lo + ' to ' + hi + '.');
+  return n;
+}
+
+/**
+ * Turn the lockout on: after `attempts` failures within `withinSec`, refuse
+ * sign-ins for `blockSec`. Or off (all three back to 0). The read-back decides.
+ */
+async function setLockout(session, p) {
+  const col = (c, v) => I(QUIET + '.' + c + '.1', v);
+  const now = async () => readLockout(session, {});
+  if (!p.on) {
+    const r = await tryForms(session, [
+      ['all off in one PDU', [[col(7, 2), col(2, 0), col(3, 0), col(4, 0)]]],
+      ['values, then the switch', [[col(2, 0), col(3, 0), col(4, 0)], [col(7, 2)]]],
+      ['the switch only', [[col(7, 2)]]]
+    ], async () => (await now()).on === false);
+    return Object.assign({ on: false }, r);
+  }
+  const attempts = wholeIn(p.attempts, 1, 100, 'Failed sign-ins');
+  const withinSec = wholeIn(p.withinSec, 1, 3600, 'The window');
+  const blockSec = wholeIn(p.blockSec, 1, 65535, 'The block');
+  const values = [col(2, withinSec), col(3, attempts), col(4, blockSec)];
+  const r = await tryForms(session, [
+    ['one PDU', [values.concat([col(7, 1)])]],
+    ['values, then the switch', [values, [col(7, 1)]]]
+  ], async () => {
+    const x = await now();
+    return x.on === true && x.attempts === attempts && x.withinSec === withinSec && x.blockSec === blockSec;
+  });
+  return Object.assign({ on: true, attempts, withinSec, blockSec }, r);
+}
+
+/** End a block that is running now. */
+async function endBlock(session) {
+  await setVarbinds(session, [I(QUIET_END, 1)]);
+  const s = await getScalars(session, { quietMode: SCALARS.quietMode });
+  return { blocking: s.quietMode == null ? null : Number(s.quietMode) === 1 };
+}
+
+// ---- HTTPS certificate ----
+
+const CERT_FIELDS = { country: [3, 2, 2], state: [4, 1, 64], locality: [5, 1, 64], organization: [6, 1, 64], unit: [7, 1, 64], commonName: [8, 1, 64] };
+
+/**
+ * Make a new self-signed certificate (and a new RSA key) in slot `id`.
+ * opts: { id, commonName, organization?, unit?, locality?, state?, country?,
+ * days, keyBits }. The certificate HTTPS uses is refused unless
+ * opts.inUse is set, since HTTPS sessions switch to it at once. The
+ * read-back decides: the slot's serial number must change.
+ */
+async function generateCertificate(session, opts) {
+  const o = opts || {};
+  const id = wholeIn(o.id, 1, 2, 'The certificate');
+  const days = wholeIn(o.days, 30, 3650, 'Days valid');
+  const keyBits = Number(o.keyBits);
+  if (![2048, 3072].includes(keyBits)) throw new Error('The key must be 2048 or 3072 bits.');
+  if (!o.commonName || !String(o.commonName).trim()) throw new Error('Enter a common name: the switch’s address or host name.');
+  const s = await getScalars(session, { httpsCert: SCALARS.httpsCert });
+  if (Number(s.httpsCert) === id && !o.inUse) throw new Error('Certificate ' + id + ' is the one HTTPS uses. Confirm to replace it.');
+  const before = (await readCertificates(session)).find((c) => c.id === id);
+  const g = (c, v) => (typeof v === 'number' ? I(CERT_GEN + '.' + c + '.1', v) : OCT(CERT_GEN + '.' + c + '.1', Buffer.from(v, 'utf8')));
+  const fields = [g(2, id), g(9, days), g(10, keyBits)];
+  for (const [k, [c, lo, hi]] of Object.entries(CERT_FIELDS)) {
+    const v = String(o[k] == null ? '' : o[k]).trim();
+    if (!v) continue;
+    if (v.length < lo || v.length > hi) throw new Error(k === 'country' ? 'The country is two letters, such as US.' : 'Each name field is at most 64 characters.');
+    fields.push(g(c, k === 'country' ? v.toUpperCase() : v));
+  }
+  const action = g(12, 1);
+  const r = await tryForms(session, [
+    ['one PDU', [fields.concat([action])]],
+    ['fields, then the action', [fields, [action]]]
+  ], async () => {
+    const now = (await readCertificates(session)).find((c) => c.id === id);
+    return !!now && (!before || now.serial !== before.serial);
+  });
+  const now = (await readCertificates(session)).find((c) => c.id === id) || null;
+  return Object.assign({ id, certificate: now }, r);
+}
+
+module.exports = {
+  readAccess, readBanners, readLockout, readCertificates, setBannerText, setBannerShown, setLockout, endBlock, generateCertificate,
+  bannerSections, certTime, certName, BANNER_TEXT, BANNER_SHOW, BANNER_CLEAR, QUIET, QUIET_END, CERTS, CERT_GEN, SCALARS, BANNERS, WAYS
+};

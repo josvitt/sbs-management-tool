@@ -1413,6 +1413,8 @@
     { key: 'system', title: 'Clock and time servers', page: 'system', needs: () => true,
       pages: { system: { title: 'Clock and time servers', sections: ['Clock', 'Time servers'] },
         users: { title: 'Users and access', sections: ['Management access', 'Management access rules', 'Local users'] } } },
+    // Sign-in lockout, login banners and the HTTPS certificates (40-access.js).
+    { key: 'access', title: 'Sign-in and HTTPS', page: 'users', needs: () => true },
     { key: 'snmpcfg', title: 'SNMP', page: 'snmp', needs: () => true },
 
     // ---- Configure: Ports ----
@@ -2624,7 +2626,8 @@
     stormdrops: [],
     tcam: [],
     poedetail: [],
-    sfp: []
+    sfp: [],
+    access: []
   };
   function panelDependsOn(key, changedTables) {
     const deps = PANEL_TABLE_DEPS[key];
@@ -3414,7 +3417,7 @@
   // has no mounted keyed tables yet (caller should fall back to a full repaint).
   // panelIsConverted lists the keys that use keyed tables for every table they
   // render; a converted panel is safe to reconcile without a full repaint.
-  const KEYED_PANELS = new Set(['interfaces', 'hardware', 'auth', 'aaa', 'vlans', 'connected', 'routing', 'acl', 'snmpcfg', 'stp', 'capture', 'maint', 'system', 'portfeatures', 'stpsettings', 'security', 'multicast', 'qos', 'everyport', 'mirror', 'portchannels', 'flash', 'reboot', 'voice', 'dhcp', 'dos', 'rmon', 'sflow', 'arp', 'swlog', 'signins', 'qdrops', 'stormdrops', 'tcam', 'poedetail', 'sfp']);
+  const KEYED_PANELS = new Set(['interfaces', 'hardware', 'auth', 'aaa', 'vlans', 'connected', 'routing', 'acl', 'snmpcfg', 'stp', 'capture', 'maint', 'system', 'portfeatures', 'stpsettings', 'security', 'multicast', 'qos', 'everyport', 'mirror', 'portchannels', 'flash', 'reboot', 'voice', 'dhcp', 'dos', 'rmon', 'sflow', 'arp', 'swlog', 'signins', 'qdrops', 'stormdrops', 'tcam', 'poedetail', 'sfp', 'access']);
   // A converted panel may still have sections built on a full paint only (auth's
   // 802.1X editor). When a refresh changes a table those read, full-repaint
   // instead of reconciling.
@@ -6862,6 +6865,7 @@
     if (key === 'sflow') { paintSflowPanel(s, body, p); return; }
     if (key === 'swlog') { paintSwitchLogPanel(s, body, p); return; }
     if (key === 'signins') { paintSigninsPanel(s, body, p); return; }
+    if (key === 'access') { paintAccessPanel(s, body, p); return; }
     if (key === 'qdrops') { paintQueueDropsPanel(s, body, p); return; }
     if (key === 'stormdrops') { paintStormDropsPanel(s, body, p); return; }
     if (key === 'tcam') { paintTcamPanel(s, body, p); return; }
@@ -11007,7 +11011,8 @@
     // No panel of its own: Switch log and Failed sign-ins draw from it.
     logs: { state: '_logs', url: '/api/logs/status', collected: 'logs', words: 'the switch\u2019s log' },
     // No panel of its own: the Drops and hardware cards draw from it.
-    watch: { state: '_watch', url: '/api/watch/status', collected: 'watch', words: 'drops and hardware use' }
+    watch: { state: '_watch', url: '/api/watch/status', collected: 'watch', words: 'drops and hardware use' },
+    access: { state: '_access', url: '/api/access/status', collected: 'access', words: 'the sign-in settings' }
   };
 
   // A settings reader's data for a card drawn from it (SHARES_READER), or
@@ -20268,5 +20273,186 @@
         cells: [{ v: ROUTE_TYPE_WORDS[r.type] || sentenceCase(r.type || '') }, useCell(r.inUse, r.max), useCell(r.inUseHw, r.maxHw)]
       })));
     }
+  }
+
+  // =================================================================
+  // 40-access.js: Sign-in and HTTPS (Users and access): the sign-in
+  // lockout, the login banners and the switch's HTTPS certificates.
+  // =================================================================
+
+  // A keyed panel with a server-side reader (standard B1 family b2). The
+  // data rides every settings read of the server collection as `access`
+  // (module-collection.js, switch-access.js).
+  //
+  // s._access = { data, fetchedAt, loading, liveAt, collected }
+  // data = { banners: { motd|login|exec: { text, ssh, telnet, console } } | null,
+  //   lockout: { on, attempts, withinSec, blockSec, blocking, blockLeftSec,
+  //   accessList, failuresNow } | null, https: { on, port, certificate },
+  //   certificates: [{ id, subject, issuer, selfSigned, validFrom, validTo,
+  //   valid, whyNot, keyBits, signature, serial, fingerprint }] }
+
+  const BANNER_KINDS = [
+    ['login', 'Before sign-in', 'Shown before the user name prompt.'],
+    ['motd', 'Message of the day', 'Shown as soon as someone connects, before the sign-in banner.'],
+    ['exec', 'After sign-in', 'Shown once someone has signed in.']
+  ];
+  const BANNER_WAYS = [['ssh', 'SSH'], ['telnet', 'Telnet'], ['console', 'Console']];
+
+  // A whole number box for a form, with its limits.
+  function numberBox(value, min, max, label) {
+    const i = el('input'); i.type = 'number'; i.min = String(min); i.max = String(max);
+    if (label) i.setAttribute('aria-label', label);
+    i.value = value == null ? '' : String(value);
+    return i;
+  }
+
+  // The lockout's settings: failures, window and block, then Turn on.
+  function lockoutTab(s) {
+    return { label: 'Lockout', fill: (pane) => {
+      const lo = ((s._access.data || {}).lockout) || {};
+      const sec = formSection('Block sign-ins after failures');
+      const attempts = numberBox(lo.on ? lo.attempts : 5, 1, 100, 'Failed sign-ins');
+      const within = numberBox(lo.on ? lo.withinSec : 60, 1, 3600, 'Within, in seconds');
+      const block = numberBox(lo.on ? lo.blockSec : 300, 1, 65535, 'Refuse sign-ins for, in seconds');
+      sec.body.appendChild(field('Failed sign-ins', attempts));
+      sec.body.appendChild(field('Within (seconds)', within));
+      sec.body.appendChild(field('Then refuse sign-ins for (seconds)', block));
+      pane.appendChild(sec.sec);
+      const { actions, apply } = applyActions(lo.on ? 'Change lockout' : 'Turn lockout on');
+      apply.addEventListener('click', (e) => panelWrite('access', e.currentTarget, s, '/api/access/lockout',
+        { on: true, attempts: Number(attempts.value), withinSec: Number(within.value), blockSec: Number(block.value) },
+        'Set the sign-in lockout', closePopoutOf(pane)));
+      pane.appendChild(actions);
+      pane.appendChild(el('div', 'card-sub', 'Counts failures from every user and address together. While it blocks, the switch lets in only what ' +
+        (lo.accessList ? 'the access list \u201c' + lo.accessList + '\u201d' : 'its access list') + ' allows' + (lo.accessList === 'console-only' ? ', which is the console port alone' : '') + '.'));
+    } };
+  }
+
+  // One banner's text, with Set and Clear.
+  function bannerTab(s, kind, title, desc) {
+    return { label: 'Text', fill: (pane) => {
+      const b = (((s._access.data || {}).banners) || {})[kind] || {};
+      const sec = formSection(title + ': ' + desc.charAt(0).toLowerCase() + desc.slice(1, -1));
+      const box = el('textarea'); box.rows = 8; box.value = b.text || ''; box.spellcheck = false;
+      box.maxLength = 2000; box.setAttribute('aria-label', title + ' text');
+      const f = field('Text, up to 2,000 characters', box, 'snmp-field field-wide');
+      sec.body.appendChild(f);
+      pane.appendChild(sec.sec);
+      const clearBtn = el('button', 'btn btn-small', 'Clear'); clearBtn.type = 'button';
+      withConfirm(clearBtn, (e) => panelWrite('access', e.currentTarget, s, '/api/access/banner', { banner: kind, text: '' }, 'Clear the banner', closePopoutOf(pane)),
+        { label: 'Clear', danger: true, confirmText: 'Clear it?', explain: 'Removes this banner’s text from the switch.' });
+      const { actions, apply } = applyActions('Set banner', { extra: [b.text ? clearBtn : null] });
+      apply.addEventListener('click', (e) => panelWrite('access', e.currentTarget, s, '/api/access/banner', { banner: kind, text: box.value },
+        'Set the banner', closePopoutOf(pane)));
+      pane.appendChild(actions);
+      pane.appendChild(el('div', 'card-sub', 'Shown as typed, line by line. The switch replaces the whole text each time.'));
+    } };
+  }
+
+  // A new self-signed certificate in one slot.
+  function certificateTab(s, id, inUse) {
+    return { label: 'New certificate', fill: (pane) => {
+      const d = s._access.data || {};
+      const cur = (d.certificates || []).find((c) => c.id === id) || {};
+      const sec = formSection('Certificate ' + id);
+      const cn = textInput(cur.subject && cur.subject.CN && cur.subject.CN !== '0.0.0.0' ? cur.subject.CN : (s.target && s.target.host) || '', 'switch address or name');
+      const org = textInput((cur.subject && cur.subject.O) || '', 'optional');
+      const country = textInput((cur.subject && cur.subject.C) || '', 'US'); country.size = 3; country.maxLength = 2;
+      const days = numberBox(730, 30, 3650, 'Days valid');
+      const bits = selectInput([{ label: '2048 bits', value: '2048' }, { label: '3072 bits', value: '3072' }], String(cur.keyBits === 3072 ? 3072 : 2048));
+      sec.body.appendChild(field('Common name', cn));
+      sec.body.appendChild(field('Organization', org));
+      sec.body.appendChild(field('Country (two letters)', country));
+      sec.body.appendChild(field('Days valid', days));
+      sec.body.appendChild(field('Key size', bits));
+      pane.appendChild(sec.sec);
+      const { actions, apply } = applyActions('Make certificate');
+      const run = (e) => panelWrite('access', e.currentTarget, s, '/api/access/certificate', {
+        id, commonName: cn.value.trim(), organization: org.value.trim(), country: country.value.trim(),
+        days: Number(days.value), keyBits: Number(bits.value), inUse
+      }, 'Make the certificate', closePopoutOf(pane));
+      // Always two taps: the old key cannot be got back.
+      withConfirm(apply, run, { label: 'Make certificate', danger: true, confirmText: 'Replace it?',
+        explain: 'A new key replaces certificate ' + id + '’s for good.' + (inUse ? ' HTTPS uses this one, so browsers will warn about the new certificate.' : '') });
+      pane.appendChild(actions);
+      pane.appendChild(el('div', 'card-sub', 'The switch makes a new RSA key and signs the certificate itself, which takes it a few seconds. ' +
+        'The validity starts from the switch’s clock, so set the clock first.'));
+    } };
+  }
+
+  // "2162-10-23 17:00:37" as its day.
+  const day = (t) => String(t || '').slice(0, 10);
+
+  function paintAccessPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = readerReady(s, body, p, 'access', 'the sign-in settings');
+    if (!d) return;
+    const sub = (title, note, acts) => { if (!s._ktReconcile) body.appendChild(subHead(title, note, acts).node); };
+
+    // ---- Sign-in lockout ----
+    const lo = d.lockout || {};
+    sub('Sign-in lockout', 'After too many failed sign-ins in a short time, the switch refuses every sign-in for a while. SNMP is not a sign-in, so this app keeps working.');
+    const loWords = lo.on == null ? 'Not reported' : (lo.on
+      ? 'On: ' + nOf(lo.attempts, 'failure', 'failures') + ' within ' + durWords(lo.withinSec) + ' blocks sign-ins for ' + durWords(lo.blockSec) + '.'
+      : 'Off.');
+    const loCtl = lo.on == null ? { v: 'Not reported' } : {
+      cellNode: actGroup([
+        actBtn(lo.on ? 'Change' : 'Turn on', () => openTabbedPopout(s, 'Sign-in lockout', [lockoutTab(s)], []), null, 'Set the sign-in lockout'),
+        lo.on ? actBtnConfirm('Turn off', (e) => panelWrite('access', e.currentTarget, s, '/api/access/lockout', { on: false }, 'Turn the lockout off'), null, 'Stop blocking sign-ins after failures') : null]),
+      sig: 'lo:' + JSON.stringify([lo.on, lo.attempts, lo.withinSec, lo.blockSec])
+    };
+    const rows = [settingRow('lockout', 'Lockout', loWords, loCtl)];
+    if (lo.blocking) {
+      rows.push(settingRow('blocking', 'Blocking now', 'Sign-ins are refused' + (lo.blockLeftSec ? ' for ' + durWords(lo.blockLeftSec) + ' more' : '') + '.',
+        { cellNode: actGroup([actBtnConfirm('End the block', (e) => panelWrite('access', e.currentTarget, s, '/api/access/lockout/end', {}, 'End the block'), 'danger',
+          'Let sign-ins in again now', { explain: 'Lets anyone try to sign in again at once.' })]), sig: 'blocking:' + lo.blockLeftSec }));
+    }
+    mountSettings(body, s, p, 'access:lockout', rows);
+
+    // ---- Login banners ----
+    sub('Login banners', 'Text the switch shows on its command line. Each one can be shown or hidden on SSH, Telnet and the console port.');
+    const banners = d.banners;
+    if (banners) {
+      mountInto(body, s, p, 'access:banners', ['Banner', 'Text', 'SSH', 'Telnet', 'Console', ''], BANNER_KINDS.map(([kind, title, desc]) => {
+        const b = banners[kind] || {};
+        const first = (b.text || '').split(/\r?\n/).find((l) => l.trim()) || '';
+        return {
+          key: 'banner:' + kind,
+          cells: [{ v: title },
+            { v: b.text ? first.slice(0, 60) + (first.length > 60 || b.text.trim() !== first.trim() ? '…' : '') : 'None', mono: !!b.text }]
+            .concat(BANNER_WAYS.map(([way, label]) => toggleCell(b[way], (btn) => panelWrite('access', btn, s, '/api/access/banner/show',
+              { banner: kind, way, on: !b[way] }, (b[way] ? 'Hide ' : 'Show ') + title.toLowerCase() + ' on ' + label), { label: title + ' on ' + label })))
+            .concat([{ cellNode: actGroup([actBtn(b.text ? 'Edit' : 'Add', () => openTabbedPopout(s, title + ' banner', [bannerTab(s, kind, title, desc)], []), null, 'Set this banner’s text')]),
+              sig: 'edit:' + (b.text ? 1 : 0) }])
+        };
+      }));
+    } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch did not report its banners.'));
+
+    // ---- HTTPS certificates ----
+    const h = d.https || {};
+    const certs = d.certificates || [];
+    sub('HTTPS certificates', 'The switch’s web page uses ' + (h.certificate ? 'certificate ' + h.certificate : 'one of these') +
+      (h.on === false ? ', but HTTPS is off' : (h.port && h.port !== 443 ? ', on port ' + h.port : '')) + '.' +
+      (certs.length && certs.every((c) => c.selfSigned) ? ' ' + (certs.length > 1 ? 'Both are' : 'It is') + ' self-signed, so browsers warn about ' + (certs.length > 1 ? 'them' : 'it') + '.' : '') +
+      (certs.some((c) => Date.parse(String(c.validFrom).replace(' ', 'T') + 'Z') > Date.now()) ? ' A start date after today means the switch\u2019s clock was wrong when it was made.' : ''));
+    if (certs.length) {
+      mountInto(body, s, p, 'access:certs', ['Certificate', 'Name', 'Valid from', 'Valid until', 'Key', 'Fingerprint', ''], certs.map((c) => {
+        const inUse = h.certificate === c.id;
+        const name = (c.subject && c.subject.CN) || '';
+        // A start after today: the switch's clock was wrong when it was made.
+        const later = Date.parse(String(c.validFrom).replace(' ', 'T') + 'Z') > Date.now();
+        return {
+          key: 'cert:' + c.id,
+          cells: [{ v: String(c.id) + (inUse ? ' (in use)' : ''), pill: inUse ? 'good' : 'idle' },
+            { v: name, mono: !!name },
+            later ? { v: day(c.validFrom) + ' (later)', pill: 'warn' } : { v: day(c.validFrom), mono: true },
+            c.whyNot ? { v: day(c.validTo) + ' (' + c.whyNot + ')', pill: 'warn' } : { v: day(c.validTo), mono: true },
+            { v: (c.keyBits ? c.keyBits + '-bit ' : '') + (/rsa/i.test(c.signature) ? 'RSA' : (c.signature || '')) },
+            { v: c.fingerprint, mono: true },
+            { cellNode: actGroup([actBtn('New', () => openTabbedPopout(s, 'Certificate ' + c.id, [certificateTab(s, c.id, inUse)], []), null,
+              'Make a new self-signed certificate in this slot')]), sig: 'new:' + inUse }]
+        };
+      }));
+    } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch did not list any certificates.'));
   }
 })();

@@ -805,7 +805,7 @@ on the periodic timer is a cost decision, not just a correctness one.
 | Server: a SET that rejects on any varbind error, varbind builders, a string index | `snmp-write.js`: `setVarbinds`, `I` `G` `OCT`, `nameIndex(str)` (length-prefixed, for a string index that is not IMPLIED: capture points, management access lists, traceroute tests), `tryForms` (`readBackAfterRefusal` for a table that refuses a SET it carried out, such as the local users) |
 | Server: a VLAN id or ifIndex from the browser | `snmp-write.js`: `checkVlan(vlan)` (1 to 4094), `checkIfIndex(ifIndex, { frontPanel })` (`frontPanel`: below 1000, no port channels or VLANs) |
 | Server: GET, named scalars, a bounded subtree walk, value converters | `switch-read.js`: `getChunk`, `getScalars(session, map, chunk)`, `walkSubtree(session, base, { mode, maxRows })`, `num` `truth` `text` |
-| Server: a settings route (target check, one session, write hold, 400 vs 502) | `routes/lib/settings-route.js`: `readRoute`, `writeRoute(app, tag, path, what, fn, userError)` |
+| Server: a settings route (target check, one session, write hold, 400 vs 502) | `routes/lib/settings-route.js`: `readRoute`, `writeRoute(app, tag, path, what, fn, userError, session)`; `session` (`{ timeout, retries }`) is for a write the switch is slow to answer and must not get twice (a new HTTPS key: 30 s, no retry) |
 | A text input / a select from `[{label, value}]` | `textInput(value, placeholder)`, `selectInput(options, value)` |
 | ~~Old button lifecycle — REMOVED~~ | `beginApply` / `resetApply` deleted (no callers); `flashButtonOk` is now internal to `runButtonAction` only → always use `runButtonAction` |
 | Wrap existing cell arrays as keyed rows | `keyedRowsFrom(cells, rows, keyFn)` |

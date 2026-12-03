@@ -58,6 +58,8 @@
     { key: 'system', title: 'Clock and time servers', page: 'system', needs: () => true,
       pages: { system: { title: 'Clock and time servers', sections: ['Clock', 'Time servers'] },
         users: { title: 'Users and access', sections: ['Management access', 'Management access rules', 'Local users'] } } },
+    // Sign-in lockout, login banners and the HTTPS certificates (40-access.js).
+    { key: 'access', title: 'Sign-in and HTTPS', page: 'users', needs: () => true },
     { key: 'snmpcfg', title: 'SNMP', page: 'snmp', needs: () => true },
 
     // ---- Configure: Ports ----
@@ -1269,7 +1271,8 @@
     stormdrops: [],
     tcam: [],
     poedetail: [],
-    sfp: []
+    sfp: [],
+    access: []
   };
   function panelDependsOn(key, changedTables) {
     const deps = PANEL_TABLE_DEPS[key];

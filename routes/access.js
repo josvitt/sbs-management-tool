@@ -1,0 +1,32 @@
+'use strict';
+
+/**
+ * Sign-in and access (switch-access.js): login banners, the sign-in
+ * lockout and the HTTPS certificates. Every route that changes the switch
+ * passes writeHold(), so the collector is not reading while it writes.
+ */
+
+const access = require('../switch-access');
+const R = require('./lib/settings-route');
+
+// The refusals switch-access.js words as the operator's mistake (a 400).
+const USER_ERROR = /must be|is \d+ to \d+|Enter a|two letters|at most|is the one HTTPS uses/;
+const writeRoute = (app, path, what, fn, session) => R.writeRoute(app, 'access', path, what, fn, USER_ERROR, session);
+
+module.exports = function register(app) {
+  R.readRoute(app, '/api/access/status', (s) => access.readAccess(s));
+
+  // { banner: 'motd' | 'login' | 'exec', text } ('' clears it)
+  writeRoute(app, '/api/access/banner', 'Banner set', (s, b) => access.setBannerText(s, b.banner, b.text));
+  // { banner, way: 'ssh' | 'telnet' | 'console', on }
+  writeRoute(app, '/api/access/banner/show', 'Banner shown or hidden', (s, b) => access.setBannerShown(s, b.banner, b.way, !!b.on));
+  // { on, attempts?, withinSec?, blockSec? }
+  writeRoute(app, '/api/access/lockout', 'Sign-in lockout set', (s, b) =>
+    access.setLockout(s, { on: !!b.on, attempts: b.attempts, withinSec: b.withinSec, blockSec: b.blockSec }));
+  writeRoute(app, '/api/access/lockout/end', 'Sign-in block ended', (s) => access.endBlock(s));
+  // { id, commonName, organization?, unit?, locality?, state?, country?, days, keyBits, inUse? }.
+  // Making a key takes the switch seconds: one try, a long wait, so it is
+  // never asked twice.
+  writeRoute(app, '/api/access/certificate', 'HTTPS certificate made', (s, b) => access.generateCertificate(s, R.pick(b,
+    ['id', 'commonName', 'organization', 'unit', 'locality', 'state', 'country', 'days', 'keyBits', 'inUse'])), { timeout: 30000, retries: 0 });
+};

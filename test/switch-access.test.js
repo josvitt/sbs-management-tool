@@ -1,0 +1,188 @@
+'use strict';
+
+// Sign-in and access (switch-access.js) against a fake SNMP session, seeded
+// with what .253 (C1300-24MGP-4X, 4.1.9.92) answered on 3 Dec 2026: no
+// banner text, every banner shown on SSH, Telnet and the console; the
+// lockout off (window, failures and block all 0, enable false), the access
+// list during a block 'console-only'; two self-signed RSA 2048 certificates,
+// HTTPS on port 443 with certificate 1.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const snmp = require('net-snmp');
+const access = require('../switch-access');
+const { fakeSession } = require('./support/fake-snmp');
+
+const T = snmp.ObjectType;
+const int = (n) => [T.Integer, n];
+const str = (t) => [T.OctetString, Buffer.from(t, 'latin1')];
+const hexb = (h) => [T.OctetString, Buffer.from(h, 'hex')];
+
+function sample() {
+  const v = {};
+  for (const type of [1, 2, 3]) for (const way of [1, 2, 3]) v[access.BANNER_SHOW + '.' + way + '.' + type] = int(1);
+  v[access.BANNER_CLEAR] = int(1);
+  const Q = access.QUIET;
+  v[Q + '.1.1'] = int(1);
+  for (const c of [2, 3, 4, 5, 6]) v[Q + '.' + c + '.1'] = int(0);
+  v[Q + '.7.1'] = int(2);
+  const S = access.SCALARS;
+  v[S.quietAcl] = str('console-only');
+  v[S.quietMode] = int(2);
+  v[S.quietRemain] = int(0);
+  v[S.httpsPort] = int(443);
+  v[S.https] = int(1);
+  v[S.httpsCert] = int(1);
+  const C = access.CERTS;
+  const cert = (id, serial, from, to, fp) => {
+    const name = 'C=  , ST= , L= , CN=192.0.2.253, O= , OU= ';
+    v[C + '.6.' + id + '.0'] = hexb(serial);
+    v[C + '.7.' + id + '.0'] = str(name);
+    v[C + '.8.' + id + '.0'] = str(name);
+    v[C + '.9.' + id + '.0'] = str(from);
+    v[C + '.10.' + id + '.0'] = str(to);
+    v[C + '.11.' + id + '.0'] = int(1);
+    v[C + '.12.' + id + '.0'] = int(0);
+    v[C + '.13.' + id + '.0'] = str('sha256WithRSAEncryption');
+    v[C + '.15.' + id + '.0'] = str('SHA1');
+    v[C + '.16.' + id + '.0'] = hexb(fp);
+    v[C + '.17.' + id + '.0'] = int(2048);
+  };
+  cert(1, '50ab749ebcc1a8cf95fc8649bbefa636', '23102162170037', '22102164170037', '8984fb020f664c7021cae0aa5f00c22d33029083');
+  cert(2, '4dabc21f8d456b16a2ba15986b8959b6', '23102162170041', '22102164170041', '2c521487a488beaf41210543a2f308e627415ea7');
+  return v;
+}
+
+// The switch as an agent: clearing a banner removes its sections, and
+// asking for a certificate makes a new serial in that slot.
+function agent(v) {
+  return {
+    afterSet(vbs, values) {
+      for (const vb of vbs) {
+        if (vb.oid === access.BANNER_CLEAR) {
+          for (const k of Object.keys(values)) if (k.startsWith(access.BANNER_TEXT + '.3.' + vb.value + '.')) delete values[k];
+        }
+        if (vb.oid === access.CERT_GEN + '.12.1') {
+          const id = Number((values[access.CERT_GEN + '.2.1'] || [0, 1])[1]);
+          values[access.CERTS + '.6.' + id + '.0'] = hexb('0123456789abcdef');
+          values[access.CERTS + '.9.' + id + '.0'] = str('03122026200000');
+        }
+      }
+    }
+  };
+}
+
+test('readAccess reads banners, lockout and certificates as .253 answered them', async () => {
+  const r = await access.readAccess(fakeSession(sample()));
+  assert.deepEqual(r.banners.login, { text: '', ssh: true, telnet: true, console: true });
+  assert.deepEqual(r.lockout, { on: false, attempts: 0, withinSec: 0, blockSec: 0, windowLeftSec: 0, failuresNow: 0,
+    blocking: false, blockLeftSec: 0, accessList: 'console-only' });
+  assert.deepEqual(r.https, { on: true, port: 443, certificate: 1 });
+  assert.equal(r.certificates.length, 2);
+  const c = r.certificates[0];
+  assert.equal(c.id, 1);
+  assert.deepEqual(c.subject, { CN: '192.0.2.253' });
+  assert.equal(c.selfSigned, true);
+  assert.equal(c.validFrom, '2162-10-23 17:00:37');
+  assert.equal(c.validTo, '2164-10-22 17:00:37');
+  assert.equal(c.keyBits, 2048);
+  assert.match(c.fingerprint, /^SHA1 89:84:fb/);
+});
+
+test('readAccess never reads the generation row, which holds the key passphrase', async () => {
+  const s = fakeSession(sample());
+  await access.readAccess(s);
+  assert.ok(!s.asked.some((o) => o.replace(/^(next|bulk):/, '').startsWith(access.CERT_GEN)), 'asked for ' + s.asked.find((o) => o.includes(access.CERT_GEN)));
+});
+
+test('a banner is cleared, then written in 160-octet sections in one PDU', async () => {
+  const v = sample();
+  const s = fakeSession(v, agent(v));
+  const text = 'Authorised use only.\n' + 'x'.repeat(200);
+  const r = await access.setBannerText(s, 'login', text);
+  assert.equal(r.via, 'one PDU');
+  assert.deepEqual(s.sets[0], [{ oid: access.BANNER_CLEAR, type: T.Integer, value: 2 }]);
+  assert.deepEqual(s.sets[1].map((x) => x.oid), [access.BANNER_TEXT + '.3.2.1', access.BANNER_TEXT + '.3.2.2']);
+  assert.equal(s.sets[1][0].value.length, 160);
+  assert.equal(s.sets[1][0].value.slice(0, 22), 'Authorised use only.\r\n');
+  const back = await access.readBanners(s);
+  assert.equal(back.login.text.replace(/\r\n/g, '\n'), text);
+});
+
+test('a banner the switch takes only one section a SET at a time is written that way', async () => {
+  const v = sample();
+  const s = fakeSession(v, Object.assign(agent(v), { refuse: (vbs) => (vbs.length > 1 ? 'wrongLength' : null) }));
+  const r = await access.setBannerText(s, 'motd', 'y'.repeat(300));
+  assert.equal(r.via, 'a section per SET');
+  assert.equal(r.refused.length, 1);
+  assert.equal((await access.readBanners(s)).motd.text.length, 300);
+});
+
+test('an empty banner only clears it; a long one is refused before any SET', async () => {
+  const v = sample();
+  v[access.BANNER_TEXT + '.3.3.1'] = str('old');
+  const s = fakeSession(v, agent(v));
+  const r = await access.setBannerText(s, 'exec', '');
+  assert.equal(r.via, 'clear');
+  assert.equal((await access.readBanners(s)).exec.text, '');
+  await assert.rejects(access.setBannerText(s, 'exec', 'z'.repeat(2001)), /at most 2000/);
+  await assert.rejects(access.setBannerText(s, 'nope', 'x'), /banner must be one of/);
+  assert.equal(s.sets.length, 1);
+});
+
+test('a banner is shown or hidden on one way in', async () => {
+  const s = fakeSession(sample());
+  await access.setBannerShown(s, 'login', 'telnet', false);
+  assert.deepEqual(s.sets[0], [{ oid: access.BANNER_SHOW + '.2.2', type: T.Integer, value: 2 }]);
+  assert.equal((await access.readBanners(s)).login.telnet, false);
+});
+
+test('the lockout is turned on in one PDU and read back, then off', async () => {
+  const s = fakeSession(sample());
+  const r = await access.setLockout(s, { on: true, attempts: 5, withinSec: 60, blockSec: 300 });
+  assert.equal(r.via, 'one PDU');
+  const Q = access.QUIET;
+  assert.deepEqual(s.sets[0].map((x) => [x.oid, x.value]), [[Q + '.2.1', 60], [Q + '.3.1', 5], [Q + '.4.1', 300], [Q + '.7.1', 1]]);
+  const lo = await access.readLockout(s, {});
+  assert.equal(lo.on, true);
+  const off = await access.setLockout(s, { on: false });
+  assert.equal(off.via, 'all off in one PDU');
+  assert.equal((await access.readLockout(s, {})).on, false);
+});
+
+test('lockout values out of range are refused before any SET', async () => {
+  const s = fakeSession(sample());
+  await assert.rejects(access.setLockout(s, { on: true, attempts: 0, withinSec: 60, blockSec: 300 }), /Failed sign-ins is 1 to 100/);
+  await assert.rejects(access.setLockout(s, { on: true, attempts: 3, withinSec: 4000, blockSec: 300 }), /The window is 1 to 3600/);
+  assert.equal(s.sets.length, 0);
+});
+
+test('a new certificate goes in the spare slot, and the read-back sees a new serial', async () => {
+  const v = sample();
+  const s = fakeSession(v, agent(v));
+  const r = await access.generateCertificate(s, { id: 2, commonName: 'sw253.lab', organization: 'Lab', country: 'us', days: 730, keyBits: 2048 });
+  assert.equal(r.via, 'one PDU');
+  const G = access.CERT_GEN;
+  const set = Object.fromEntries(s.sets[0].map((x) => [x.oid, x.value]));
+  assert.equal(set[G + '.2.1'], 2);
+  assert.equal(set[G + '.9.1'], 730);
+  assert.equal(set[G + '.10.1'], 2048);
+  assert.equal(set[G + '.8.1'], 'sw253.lab');
+  assert.equal(set[G + '.3.1'], 'US');
+  assert.equal(s.sets[0][s.sets[0].length - 1].oid, G + '.12.1');
+  assert.ok(!(G + '.11.1' in set), 'the passphrase is never set');
+  assert.equal(r.certificate.serial, '01:23:45:67:89:ab:cd:ef');
+});
+
+test('the certificate HTTPS uses is replaced only when confirmed', async () => {
+  const v = sample();
+  const s = fakeSession(v, agent(v));
+  await assert.rejects(access.generateCertificate(s, { id: 1, commonName: 'x', days: 730, keyBits: 2048 }), /is the one HTTPS uses/);
+  assert.equal(s.sets.length, 0);
+  const r = await access.generateCertificate(s, { id: 1, commonName: 'x', days: 730, keyBits: 2048, inUse: true });
+  assert.equal(r.id, 1);
+});
+
+test('a certificate whose serial does not change is not taken as made', async () => {
+  const s = fakeSession(sample());
+  await assert.rejects(access.generateCertificate(s, { id: 2, commonName: 'x', days: 730, keyBits: 2048 }), /refused every form/);
+});

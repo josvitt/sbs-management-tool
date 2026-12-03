@@ -68,7 +68,8 @@
     // No panel of its own: Switch log and Failed sign-ins draw from it.
     logs: { state: '_logs', url: '/api/logs/status', collected: 'logs', words: 'the switch\u2019s log' },
     // No panel of its own: the Drops and hardware cards draw from it.
-    watch: { state: '_watch', url: '/api/watch/status', collected: 'watch', words: 'drops and hardware use' }
+    watch: { state: '_watch', url: '/api/watch/status', collected: 'watch', words: 'drops and hardware use' },
+    access: { state: '_access', url: '/api/access/status', collected: 'access', words: 'the sign-in settings' }
   };
 
   // A settings reader's data for a card drawn from it (SHARES_READER), or

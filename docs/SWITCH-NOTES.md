@@ -1024,6 +1024,41 @@ INTEGER columns.
 - **EEE** (V.149) walks to more than 4,000 rows; the app reads only the
   columns it uses.
 
+## Banners, sign-in lockout and HTTPS certificates (`switch-access.js`, `40-access.js`)
+
+Walked read-only on .253 (C1300-24MGP-4X, 4.1.9.92), 3 Dec 2026. MIB text
+from CISCOSB-BANNER-MIB, CISCOSB-AAA and CISCOSB-SSL (the indexes below
+are the MIB's; the C1300 MIB set in `public/mib/oid-db.json` has the OIDs).
+
+- **Banners** are rlBannerMessageTable (V.133.1.1, index type.section, type
+  MOTD 1, login 2, exec 3; section 1 to 13 of up to 160 octets, 2,000 in
+  all) and rlBannerManageTable (V.133.2.1, index type: SSH 1, Telnet 2,
+  console 3, EnabledStatus). The MIB says a section cannot be overwritten:
+  a banner is cleared with rlBannerMessageClear (V.133.3.0 = the type) and
+  written again. On .253 the message table was empty and every banner was
+  shown on all three ways in. The text is read with a raw walk: the shared
+  walk shows text with anything but printable ASCII and CR LF as hex.
+- **Sign-in lockout** is the switch's quiet mode (`login block-for`):
+  rlAAALoginFailedAttemptsQuietTable (V.79.85.1, one row, index 1): 2 the
+  window (0 to 3600 s), 3 the failures (0 to 100), 4 the block (0 to
+  65535 s), 5 and 6 what is left of the window and the failures in it (read
+  only), 7 on (TruthValue). .253 read 0, 0, 0 and false. V.79.81.0 names the
+  management access list the switch applies during a block ('console-only'),
+  V.79.82.0 says whether it is blocking (2, no) and V.79.84.0 = true ends a
+  block. The per-user lockout, rlAAAMaxNumLogAttmpts (V.79.50.0), did not
+  answer at all, so the app does not offer it.
+- **HTTPS certificates**: rlSslCertificateChainDisplayTable (V.100.16.1,
+  index id.0) listed certificates 1 and 2, both self-signed RSA 2048 with
+  the same subject, valid from 23 Oct 2162 to 22 Oct 2164 (the switch writes
+  the dates DDMMYYYYHHmmSS; its clock was evidently wrong when it made
+  them). HTTPS uses certificate 1 (rlEmWebHttpsActiveCertificateId,
+  V.66.26.0). A new certificate is made through
+  rlSslCertificateGenerationTable (V.100.1.1, index 1 always): 2 which
+  certificate, 3 to 8 the subject, 9 days, 10 RSA bits, 12 the action
+  (1 = new RSA key and self-signed certificate). Its column 11 is the key's
+  passphrase: the app never reads that row. The export and key tables
+  (V.100.2, V.100.8) are never walked either.
+
 ## MIB databases
 
 `public/mib/oid-db.json` (C1200/C1300) and `oid-db-c1300x.json` (C1300X) are
