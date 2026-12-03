@@ -100,7 +100,8 @@ function relayAfterSet(vb, agent) {
 // fingerprint table is made again from the fragments after every SET there.
 const SSH_KEYS = '1.3.6.1.4.1.9.6.1.101.78.2.3.1';
 const SSH_PRINTS = '1.3.6.1.4.1.9.6.1.101.78.2.5.1';
-const KEY_ALGORITHM = { 'ssh-rsa': 1, 'ssh-dss': 2, 'ecdsa-sha2-nistp256': 3, 'ecdsa-sha2-nistp384': 3, 'ecdsa-sha2-nistp521': 3 };
+// As .253 did on 3 Dec 2026: Ed25519 reported as ec (3), the hex form "MD5:aa:bb:...".
+const KEY_ALGORITHM = { 'ssh-rsa': 1, 'ssh-dss': 2, 'ssh-ed25519': 3 };
 function sshKeysAfterSet(vbs, agent) {
   if (!vbs.some((vb) => vb.oid.startsWith(SSH_KEYS + '.'))) return;
   const all = agent.varbinds().map(([oid]) => oid);
@@ -117,7 +118,7 @@ function sshKeysAfterSet(vbs, agent) {
     if (!m || !(m[1] in KEY_ALGORITHM)) continue;
     const md5 = require('crypto').createHash('md5').update(Buffer.from(m[2], 'base64')).digest('hex').match(/../g).join(':');
     agent.put(SSH_PRINTS + '.2.' + ix + '.0', 2, KEY_ALGORITHM[m[1]]);
-    agent.put(SSH_PRINTS + '.4.' + ix + '.0', 4, Buffer.from(md5));
+    agent.put(SSH_PRINTS + '.4.' + ix + '.0', 4, Buffer.from('MD5:' + md5));
   }
 }
 // A ping from the switch (switch-diag.js): .253 filled the rsPingInetTable

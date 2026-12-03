@@ -120,7 +120,7 @@
         { user: user.value.trim(), key: box.value.trim() }, 'Add the SSH key', closePopoutOf(pane)));
       pane.appendChild(actions);
       pane.appendChild(el('div', 'card-sub', 'Only the public key goes to the switch; the private key stays on your computer. ' +
-        'The user name must match the name you sign in with. The switch checks the key, so a key it can’t read is refused.'));
+        'The user name must match the name you sign in with. RSA and Ed25519 keys work; ECDSA keys stall this switch, so they are refused.'));
     } };
   }
 

@@ -834,8 +834,12 @@ recording.
   plain write worked again. QoS was basic, no policy or ACL was bound and
   the port was in no channel. The cause of the 4 is unknown. Every write to
   this table now has a second form with RowStatus active, and port trust is
-  not written when it already has the value. gi1/0/5 (a member of Po1) still
-  reads 4; whether a channel member takes the active form is not proven.
+  not written when it already has the value. gi1/0/5 (a member of Po1) read
+  4 too. Live test (`switch-test-qos.js --port=5 --port2=6 --trust-only`,
+  3 Dec 2026): plain TrustActive was refused with WrongValue, the form with
+  RowStatus active was taken, the row then read active (1), the put-back
+  took the plain form, and everything matched the start. So a channel member
+  takes the active form like any other port.
 - **Proven** by `scripts/switch-test-qos.js` on .253, 21 of 21: the trust
   mode changed and back, advanced mode and back, port trust off and on, the
   rate limit, port shaper and queue 3 shaper on gi1/0/4 changed and put
@@ -953,6 +957,7 @@ Read on .253 (C1300-24MGP-4X, 4.1.9.92), 2 Dec 2026, with GET and GETNEXT only.
   them back. Live test (`scripts/switch-test-logs.js`, 2 Dec 2026): memory
   and flash set to warning in one PDU, read back, put back to info and
   error, an unknown level refused by the route; all 9 checks passed, RESTORED OK.
+  Run again on 3 Dec 2026 with the restart read added: 10 of 10, RESTORED OK.
 - **The log** is rlSyslogLogTable (V.82.2.8.1). Its index is a running number
   that falls as messages arrive, so ascending index is newest first. On this
   firmware the whole message is in Text1 (column 6), ending in CR LF, and
@@ -987,7 +992,8 @@ Read on .253 (C1300-24MGP-4X, 4.1.9.92), 2 Dec 2026, with GET and GETNEXT only.
   (V.82.2.28.0) would delete the rows, and the app does not set it. The table
   was empty on .253 on 2 Dec 2026, so the row layout in the tests is the
   MIB's, not one the switch made; an empty table can mean no crash or no
-  support, which only a crash would tell apart.
+  support, which only a crash would tell apart. Read again on 3 Dec 2026:
+  no rows, and the flag did not answer.
 
 ## Protected ports, UDLD and Green Ethernet (`switch-ports.js`, `28-port-features.js`)
 
@@ -1101,11 +1107,22 @@ both tables empty (no keys installed), so no switch-made row exists to copy.
   rlSshServerEnablePublicKeyAuthAutoLogin (V.78.2.107.0, a user whose key
   matched and who is in the local user list is signed in without a
   password), both enable 1 / disable 2.
-- **Not yet proven:** which text the fragments hold (the whole "ssh-rsa
-  AAAA…" line or the base64 alone), whether fragment ids start at 0 or 1,
-  and whether the switch takes them in one PDU. `addSshKey` tries those
-  forms in turn and records which one the switch took (`via`);
-  `scripts/switch-test-access.js --only=ssh` is the live test.
+- **Live test** (`scripts/switch-test-access.js --only=ssh`, .253,
+  4.1.9.92, 3 Dec 2026): the switch reads a key whose fragments hold the
+  key line ("ssh-rsa AAAA…", comment left off) in up to 160 characters,
+  **numbered from 0**, made with createAndGo **in one PDU**. A 2048-bit RSA
+  key took 3 fragments, an Ed25519 key 1. The same text numbered from 1,
+  one per SET or in one PDU, and the base64 alone, all made rows the switch
+  kept but never fingerprinted. A walk of the table shows column 1 (the
+  user name) and 2 (the fragment id) as well. The fingerprint reads
+  "MD5:48:ce:…" (the key's own MD5, with the prefix) and bubble-babble
+  "xosib-…"; Ed25519 is reported as algorithm ec (3), though the MIB lists
+  no Ed25519. Deleting destroyed every fragment in one PDU and removed the
+  fingerprint. Key sign-in and auto-login each turned on and back off.
+- **An ECDSA P-256 key stalled the switch's SNMP agent.** In every form
+  tried, the switch answered nothing (each request timed out after 12 s)
+  for about four minutes, then recovered; the Ed25519 key right after
+  worked. Cause unknown. The app refuses ECDSA keys before sending anything.
 
 ## PoE settings and LLDP-MED network policies (`switch-phonepower.js`, `41-phonepower.js`)
 

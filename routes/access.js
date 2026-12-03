@@ -10,7 +10,7 @@ const access = require('../switch-access');
 const R = require('./lib/settings-route');
 
 // The refusals switch-access.js words as the operator's mistake (a 400).
-const USER_ERROR = /must be|is \d+ to \d+|Enter a|two letters|at most|is the one HTTPS uses|Paste the public key|private key|cut off|already has a key|has no key/;
+const USER_ERROR = /must be|is \d+ to \d+|Enter a|two letters|at most|is the one HTTPS uses|Paste the public key|private key|cut off|already has a key|has no key|ECDSA keys/;
 const writeRoute = (app, path, what, fn, session) => R.writeRoute(app, 'access', path, what, fn, USER_ERROR, session);
 
 module.exports = function register(app) {

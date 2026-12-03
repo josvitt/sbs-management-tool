@@ -188,9 +188,9 @@ test('a certificate whose serial does not change is not taken as made', async ()
 });
 
 // ---- SSH keys ----
-// .253 had no user keys on 2 Dec 2026, so the fake switch below acts as the
-// MIB describes: fragment rows made with createAndGo, and a fingerprint row
-// once the joined fragments are a key it can read.
+// The fake switch acts as .253 did on 3 Dec 2026: fragment rows made with
+// createAndGo, numbered from 0, and a fingerprint row once the joined
+// fragments are the key line.
 
 const crypto = require('node:crypto');
 /** An OpenSSH "ssh-rsa AAAA..." line for a fresh 2048-bit key. */
@@ -247,29 +247,37 @@ test('a key goes in 160-character fragments, made with createAndGo in one PDU, a
   const want = line.split(' ').slice(0, 2).join(' ');
   const s = fakeSession(v, { afterSet: keySwitch(v, (t) => t === want) });
   const r = await access.addSshKey(s, 'joe', line);
-  assert.equal(r.via, 'the key line, one PDU');
+  assert.equal(r.via, 'one PDU');
   assert.equal(s.sets.length, 1);
   const pdu = s.sets[0];
   assert.equal(pdu.length, 2 * Math.ceil(want.length / 160));
-  assert.equal(pdu[0].oid, access.SSH_KEYS + '.3.3.106.111.101.1');
+  assert.equal(pdu[0].oid, access.SSH_KEYS + '.3.3.106.111.101.0');
   assert.equal(pdu[0].value, want.slice(0, 160));
-  assert.deepEqual(pdu[1], { oid: access.SSH_KEYS + '.4.3.106.111.101.1', type: T.Integer, value: 4 });
+  assert.deepEqual(pdu[1], { oid: access.SSH_KEYS + '.4.3.106.111.101.0', type: T.Integer, value: 4 });
   assert.deepEqual(r.key, { user: 'joe', algorithm: 'RSA', fingerprint: 'aa:bb:cc', bubble: 'xabab-cdcd', fragments: pdu.length / 2, type: 'ssh-rsa' });
   const read = await access.readAccess(s);
   assert.deepEqual(read.ssh.keys.map((k) => k.user), ['joe']);
 });
 
-test('a form the switch does not parse is undone before the next is tried', async () => {
+test('when one PDU is refused, the fragments go one SET each, after the first try is undone', async () => {
   const v = sample();
   const line = rsaPublicLine();
-  const b64 = line.split(' ')[1];
-  const s = fakeSession(v, { afterSet: keySwitch(v, (t) => t === b64) });
+  const want = line.split(' ').slice(0, 2).join(' ');
+  const s = fakeSession(v, { afterSet: keySwitch(v, (t) => t === want), refuse: (vbs) => (vbs.length > 2 ? 'GeneralError' : null) });
   const r = await access.addSshKey(s, 'joe', line);
-  assert.equal(r.via, 'the base64 alone, one PDU');
-  assert.equal(r.refused.length, 2);
-  // Nothing of the line forms is left: only the base64 fragments remain.
-  const frags = Object.keys(v).filter((k) => k.startsWith(access.SSH_KEYS + '.3.'));
-  assert.equal(frags.map((k) => v[k][1].toString()).join(''), b64);
+  assert.equal(r.via, 'a fragment per SET');
+  assert.equal(r.refused.length, 1);
+  const frags = Object.keys(v).filter((k) => k.startsWith(access.SSH_KEYS + '.3.')).sort((a, b) => Number(a.split('.').pop()) - Number(b.split('.').pop()));
+  assert.equal(frags.map((k) => v[k][1].toString()).join(''), want);
+});
+
+test('an ECDSA key is refused before anything is sent: it stalled .253', async () => {
+  const s = fakeSession(sample());
+  const j = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' }).publicKey.export({ format: 'jwk' });
+  const part = (b) => { const l = Buffer.alloc(4); l.writeUInt32BE(b.length); return Buffer.concat([l, b]); };
+  const blob = Buffer.concat([part(Buffer.from('ecdsa-sha2-nistp256')), part(Buffer.from('nistp256')), part(Buffer.concat([Buffer.from([4]), Buffer.from(j.x, 'base64url'), Buffer.from(j.y, 'base64url')]))]);
+  await assert.rejects(access.addSshKey(s, 'joe', 'ecdsa-sha2-nistp256 ' + blob.toString('base64')), /ECDSA keys stall/);
+  assert.equal(s.sets.length, 0);
 });
 
 test('a user who already has a key is refused; delete removes every fragment', async () => {

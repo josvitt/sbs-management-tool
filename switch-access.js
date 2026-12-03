@@ -206,6 +206,7 @@ async function readAccess(session) {
 
 // The SSH server's switches are enable(1)/disable(2), not TruthValue.
 const enabled = (v) => (v == null ? null : Number(v) === 1);
+// .253 reports an Ed25519 key as ec (3).
 const KEY_ALGORITHM = { 0: 'RSA1', 1: 'RSA', 2: 'DSA', 3: 'EC', 999: null };
 const KEY_FRAGMENT = 160;
 const USER_MAX = 48;
@@ -274,7 +275,7 @@ function parsePublicKey(str) {
   const t = String(str == null ? '' : str).trim().replace(/\s+/g, ' ');
   if (/PRIVATE KEY/.test(t)) throw new Error('That is a private key. Paste the public key: the one line in the .pub file.');
   const m = /^(\S+) ([A-Za-z0-9+/]+={0,2})(?: .*)?$/.exec(t);
-  if (!m || !KEY_TYPES.test(m[1])) throw new Error('Paste the public key: one line that starts with ssh-rsa, ecdsa-sha2-nistp256 or ssh-ed25519.');
+  if (!m || !KEY_TYPES.test(m[1])) throw new Error('Paste the public key: one line that starts with ssh-rsa or ssh-ed25519.');
   const blob = Buffer.from(m[2], 'base64');
   const n = blob.length >= 4 ? blob.readUInt32BE(0) : -1;
   if (n < 1 || blob.length < 4 + n || blob.slice(4, 4 + n).toString('latin1') !== m[1]) throw new Error('The key looks cut off or changed: its contents do not match its type.');
@@ -295,32 +296,32 @@ async function removeKeyFragments(session, user) {
 }
 
 /**
- * Give a user an SSH public key. The key's text goes in fragments of at
- * most 160 characters, each a row made with createAndGo. No switch-made row
- * was there to copy (none on .253, 2 Dec 2026), so the forms cover what the
- * MIB leaves open: the whole line or the base64 alone, fragments from 1 or
- * from 0, in one PDU or one each. The read-back decides: the switch lists
- * a fingerprint for the user only once it has parsed the key.
+ * Give a user an SSH public key. The key's text ("ssh-rsa AAAA...", the
+ * comment left off) goes in fragments of at most 160 characters numbered
+ * from 0, each a row made with createAndGo, all in one PDU: the form .253
+ * took on 3 Dec 2026 (4.1.9.92), for RSA 2048 (3 fragments) and Ed25519.
+ * The same text from fragment 1, and the base64 alone, made rows the switch
+ * never fingerprinted. The read-back decides: the switch lists a
+ * fingerprint for the user only once it has parsed the key.
+ *
+ * ECDSA keys are refused before anything is sent: on .253 a P-256 key left
+ * the switch answering no SNMP request for about four minutes, in every
+ * form tried (docs/SWITCH-NOTES.md).
  */
 async function addSshKey(session, name, keyText) {
   const user = checkKeyUser(name);
   const key = parsePublicKey(keyText);
+  if (/^ecdsa-/.test(key.type)) throw new Error('ECDSA keys stall this switch, so the app does not send them. Use an RSA or Ed25519 key.');
   const had = await readSshKeys(session);
   if (had.some((k) => k.user === user)) throw new Error(user + ' already has a key. Delete it first.');
   const ix = nameIndex(user);
-  const rows = (str, from) => keyFragments(str, KEY_FRAGMENT).map((t, i) => [OCT(SSH_KEYS + '.3.' + ix + '.' + (from + i), Buffer.from(t, 'utf8')), I(SSH_KEYS + '.4.' + ix + '.' + (from + i), 4)]);
-  const line = key.type + ' ' + key.b64;
-  const flat = (r) => r.reduce((a, x) => a.concat(x), []);
+  const rows = keyFragments(key.type + ' ' + key.b64, KEY_FRAGMENT).map((t, i) =>
+    [OCT(SSH_KEYS + '.3.' + ix + '.' + i, Buffer.from(t, 'utf8')), I(SSH_KEYS + '.4.' + ix + '.' + i, 4)]);
   const r = await tryForms(session, [
-    ['the key line, one PDU', [flat(rows(line, 1))]],
-    ['the key line, a fragment per SET', rows(line, 1)],
-    ['the base64 alone, one PDU', [flat(rows(key.b64, 1))]],
-    ['the key line from fragment 0, one PDU', [flat(rows(line, 0))]]
+    ['one PDU', [rows.reduce((a, x) => a.concat(x), [])]],
+    ['a fragment per SET', rows]
   ], async () => (await readSshKeys(session)).some((k) => k.user === user && (k.fingerprint || k.bubble)),
-  () => removeKeyFragments(session, user)).catch((e) => {
-    if (key.type === 'ssh-ed25519') e.message += ' The MIB lists RSA, DSA and EC keys only.';
-    throw e;
-  });
+  () => removeKeyFragments(session, user));
   const now = (await readSshKeys(session)).find((k) => k.user === user) || null;
   return Object.assign({ user, type: key.type, key: now }, r);
 }

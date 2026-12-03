@@ -24,8 +24,9 @@
  *      the switch holds are printed (public key text only) and its MD5
  *      fingerprint compared with the key's own; adding it again is refused
  *      with 400; it is deleted and reads back gone. Then an ECDSA P-256 and
- *      an Ed25519 key the same way, to learn which types this firmware
- *      takes. Key sign-in and "no password after a key" are turned the
+ *      an Ed25519 key the same way. ECDSA is refused by the app before
+ *      anything is sent (it stalled .253 on 3 Dec 2026), and that refusal
+ *      is checked. Key sign-in and "no password after a key" are turned the
  *      other way and put back. No private key leaves this process.
  *
  * No community is written to the results. Last line: RESTORED OK or
@@ -171,13 +172,14 @@ async function main() {
           const a = await post('/api/access/ssh-key', { user: KEY_USER, key: k.line });
           say('  ' + (a.httpOk ? 'taken as: ' + (a.via || '?') : 'not taken: ' + (a.error || a.status)) + (a.refused && a.refused.length ? '; refused before: ' + a.refused.join('; ') : ''));
           if (kind === 'rsa') check('an RSA key is added', a.httpOk && a.key, a.error || JSON.stringify(a));
-          else say('  ' + kind + ' ' + (a.httpOk ? 'TAKEN' : 'NOT TAKEN'));
+          else if (kind === 'ecdsa') { check('an ECDSA key is refused with 400 before any SET', a.status === 400, a.error || JSON.stringify(a)); return; }
+          else check(kind + ' key is added', a.httpOk && a.key, a.error || JSON.stringify(a));
           const rows = await kit.walk(access.SSH_KEYS);
           for (const r of rows) say('  fragment row ' + r.oid.slice(access.SSH_KEYS.length + 1) + ' = ' + shown(r.value).slice(0, 80) + (shown(r.value).length > 80 ? '…' : ''));
           for (const r of await kit.walk(access.SSH_PRINTS)) say('  fingerprint row ' + r.oid.slice(access.SSH_PRINTS.length + 1) + ' = ' + shown(r.value));
           if (!a.httpOk) return;
           say('  switch: ' + JSON.stringify(a.key) + '; key\u2019s own MD5 ' + k.md5);
-          check(kind + ': the switch\u2019s fingerprint is the key\u2019s MD5', a.key && String(a.key.fingerprint).toLowerCase().replace(/[^0-9a-f]/g, '') === k.md5.replace(/:/g, ''), a.key && a.key.fingerprint);
+          check(kind + ': the switch\u2019s fingerprint is the key\u2019s MD5', a.key && String(a.key.fingerprint).toLowerCase().replace(/^md5:/, '').replace(/[^0-9a-f]/g, '') === k.md5.replace(/:/g, ''), a.key && a.key.fingerprint);
           if (kind === 'rsa') {
             const again = await post('/api/access/ssh-key', { user: KEY_USER, key: k.line });
             check('adding a second key for the user is refused with 400', again.status === 400, again.error || '');
