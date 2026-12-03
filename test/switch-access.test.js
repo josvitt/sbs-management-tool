@@ -271,12 +271,12 @@ test('when one PDU is refused, the fragments go one SET each, after the first tr
   assert.equal(frags.map((k) => v[k][1].toString()).join(''), want);
 });
 
-test('an ECDSA key is refused before anything is sent: it stalled .253', async () => {
+test('an ECDSA key is refused before anything is sent: it crashed .253', async () => {
   const s = fakeSession(sample());
   const j = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' }).publicKey.export({ format: 'jwk' });
   const part = (b) => { const l = Buffer.alloc(4); l.writeUInt32BE(b.length); return Buffer.concat([l, b]); };
   const blob = Buffer.concat([part(Buffer.from('ecdsa-sha2-nistp256')), part(Buffer.from('nistp256')), part(Buffer.concat([Buffer.from([4]), Buffer.from(j.x, 'base64url'), Buffer.from(j.y, 'base64url')]))]);
-  await assert.rejects(access.addSshKey(s, 'joe', 'ecdsa-sha2-nistp256 ' + blob.toString('base64')), /ECDSA keys stall/);
+  await assert.rejects(access.addSshKey(s, 'joe', 'ecdsa-sha2-nistp256 ' + blob.toString('base64')), /ECDSA key crashed/);
   assert.equal(s.sets.length, 0);
 });
 
@@ -313,4 +313,18 @@ test('key sign-in and no password after a key are enable(1)/disable(2) and read 
   await assert.rejects(access.setSshKeyOption(s, 'other', true), /must be one of/);
   const r = await access.readAccess(s);
   assert.deepEqual([r.ssh.keyAuth, r.ssh.keyAlone], [true, false]);
+});
+
+test('the key list never reads the fingerprint algorithm: reading it for an ECDSA key crashed .253', async () => {
+  const v = sample();
+  const line = rsaPublicLine();
+  const want = line.split(' ').slice(0, 2).join(' ');
+  const s = fakeSession(v, { afterSet: keySwitch(v, (t) => t === want) });
+  await access.addSshKey(s, 'joe', line);
+  s.asked.length = 0;
+  const keys = await access.readSshKeys(s);
+  assert.equal(keys[0].algorithm, 'RSA');
+  assert.ok(!s.asked.some((o) => String(o).replace(/^(bulk|next):/, '').startsWith(access.SSH_PRINTS + '.2')), 'asked for the algorithm column');
+  await access.readAccess(s);
+  assert.ok(!s.asked.some((o) => String(o).replace(/^(bulk|next):/, '').startsWith(access.SSH_PRINTS + '.2')));
 });

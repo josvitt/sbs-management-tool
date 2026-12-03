@@ -206,8 +206,8 @@ async function readAccess(session) {
 
 // The SSH server's switches are enable(1)/disable(2), not TruthValue.
 const enabled = (v) => (v == null ? null : Number(v) === 1);
-// .253 reports an Ed25519 key as ec (3).
-const KEY_ALGORITHM = { 0: 'RSA1', 1: 'RSA', 2: 'DSA', 3: 'EC', 999: null };
+// A key's type in words, from the key's own text.
+const KEY_NAME = { 'ssh-rsa': 'RSA', 'ssh-dss': 'DSA', 'ssh-ed25519': 'Ed25519', 'ecdsa-sha2-nistp256': 'ECDSA', 'ecdsa-sha2-nistp384': 'ECDSA', 'ecdsa-sha2-nistp521': 'ECDSA' };
 const KEY_FRAGMENT = 160;
 const USER_MAX = 48;
 
@@ -233,13 +233,19 @@ async function readKeyFragments(session) {
 }
 
 /**
- * The users with a key, by name: the key's type as the switch reports it,
- * its fingerprints (hex as OpenSSH's MD5 form, and bubble-babble), and the
- * key text the fragments join into. A user appears from either table.
+ * The users with a key, by name: the key's type from its own text, its
+ * fingerprints (OpenSSH's MD5 form, "MD5:aa:bb:...", and bubble-babble),
+ * and how many fragments it is in. A user appears from either table.
+ *
+ * Only the fingerprint column (.4) of the fingerprint table is read, never
+ * the algorithm (.2): on .253 (4.1.9.92), 3 Dec 2026, reading the algorithm
+ * of an ECDSA key crashed the switch ("Range error ... field =
+ * rlSshServerAuthorizedUserPublicKeyFingerprintAlgorithm, value =
+ * 880428628", a fatal error in the SNMP task, and a restart).
  */
 async function readSshKeys(session) {
   const frags = await readKeyFragments(session);
-  const prints = await walkColumns(session, SSH_PRINTS, [2, 4]).catch(() => []);
+  const prints = await walkColumns(session, SSH_PRINTS, [4]).catch(() => []);
   const users = {};
   const user = (name) => (users[name] = users[name] || { user: name, algorithm: null, fingerprint: '', bubble: '', fragments: 0, type: null });
   for (const [name, list] of Object.entries(frags)) {
@@ -247,11 +253,11 @@ async function readSshKeys(session) {
     const keyText = list.map((f) => f.text).join('');
     u.fragments = list.length;
     u.type = (/^(ssh-[a-z0-9]+|ecdsa-sha2-[a-z0-9]+)\s/.exec(keyText) || [])[1] || null;
+    u.algorithm = KEY_NAME[u.type] || null;
   }
   for (const r of prints) {
     const { user: name, rest } = userIndex(r.index);
     const u = user(name);
-    if (u.algorithm == null) u.algorithm = KEY_ALGORITHM[num(r.cols[2])] || null;
     if (rest[0] === 0) u.fingerprint = text(r.cols[4]);
     if (rest[0] === 1) u.bubble = text(r.cols[4]);
   }
@@ -304,14 +310,15 @@ async function removeKeyFragments(session, user) {
  * never fingerprinted. The read-back decides: the switch lists a
  * fingerprint for the user only once it has parsed the key.
  *
- * ECDSA keys are refused before anything is sent: on .253 a P-256 key left
- * the switch answering no SNMP request for about four minutes, in every
- * form tried (docs/SWITCH-NOTES.md).
+ * ECDSA keys are refused before anything is sent: on .253 the app's
+ * read-back of a P-256 key's algorithm crashed the switch. Whether the
+ * switch takes one when that column is left alone is not yet tested
+ * (docs/SWITCH-NOTES.md).
  */
 async function addSshKey(session, name, keyText) {
   const user = checkKeyUser(name);
   const key = parsePublicKey(keyText);
-  if (/^ecdsa-/.test(key.type)) throw new Error('ECDSA keys stall this switch, so the app does not send them. Use an RSA or Ed25519 key.');
+  if (/^ecdsa-/.test(key.type)) throw new Error('An ECDSA key crashed the lab switch, so the app does not send them yet. Use an RSA or Ed25519 key.');
   const had = await readSshKeys(session);
   if (had.some((k) => k.user === user)) throw new Error(user + ' already has a key. Delete it first.');
   const ix = nameIndex(user);
