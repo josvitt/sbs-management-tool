@@ -228,6 +228,28 @@ requests a second), so no mix of loads can exceed the ~100 pps budget. The pacin
 any one switch's load. Since v1.6.0 the loop collects **every** panel's data
 (§3c); nothing is left for a panel to load when it opens.
 
+### 3a-ii. Objects no request reads (`NEVER_READ`, snmp-core.js)
+
+The same gate keeps every request away from the objects whose reading has
+crashed a switch, so the app's own reads, a write's read-back and the MIB
+explorer are all covered without each knowing the list:
+
+- A **GET** that names one is refused before it is sent.
+- A **GETNEXT or GETBULK** that starts between an entry's `skipFrom` and
+  `resumeAt` starts at `resumeAt`: the rows in between, the dangerous column
+  among them, are never asked for.
+- A **GETBULK** that starts under the entry's `near` and before `skipFrom`
+  asks for one row a column. A GETBULK makes the switch work out the rows
+  after the last one it names, and the app throwing those rows away does
+  not stop the switch reading them: a bulk walk of a short table ran on into
+  the next table's columns.
+
+The one entry today is rlSshServerAuthorizedUserPublicKeyFingerprintAlgorithm
+(V.78.2.5.1.2; see SWITCH-NOTES "SSH user keys"). A new object found to crash
+a switch gets an entry and a case in `test/never-read.test.js`; a reader near
+one also reads in a way that cannot reach it on its own (switch-access.js
+`readKeyFragments` walks one column by GETNEXT).
+
 ### 3a-i. Every full read reports its cost
 
 Each full read is timed by the collector, with the number of requests the

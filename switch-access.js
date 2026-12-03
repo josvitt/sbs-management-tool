@@ -220,13 +220,27 @@ function userIndex(a) {
   return { user: Buffer.from(a.slice(1, 1 + n)).toString('utf8'), rest: a.slice(1 + n) };
 }
 
-/** The fragment rows the switch holds, by user: { user: [{ id, text, status }] }. */
+/**
+ * The fragment rows the switch holds, by user: { user: [{ id, text }] }.
+ *
+ * Only the text column (.3) is read, one row a request (GETNEXT). The
+ * fingerprint table's algorithm column, whose read crashed .253, comes two
+ * columns after this one in the switch's order (.3.1.4, the fingerprint
+ * table's user name .5.1.1, then .5.1.2). A GETBULK asks the switch for the
+ * rows after the last one it is given, so a bulk walk of a short key table
+ * asked for the algorithm too, even though the app threw those rows away.
+ * The last GETNEXT here lands on the status column (.3.1.4) of the first
+ * row. snmp-core's NEVER_READ guard keeps every other request out as well.
+ */
 async function readKeyFragments(session) {
-  const rows = await walkColumns(session, SSH_KEYS, [3, 4]);
+  const { boundedWalkPromise } = require('./collection');
+  const base = SSH_KEYS + '.3';
+  const vbs = await boundedWalkPromise(session, base, 'next', { maxRows: 600, raw: true });
   const out = {};
-  for (const r of rows) {
-    const { user, rest } = userIndex(r.index);
-    (out[user] = out[user] || []).push({ id: rest[0], text: Buffer.isBuffer(r.cols[3]) ? r.cols[3].toString('utf8') : String(r.cols[3] == null ? '' : r.cols[3]), status: num(r.cols[4]) });
+  for (const vb of vbs) {
+    if (!vb || snmp.isVarbindError(vb) || !String(vb.oid).startsWith(base + '.')) continue;
+    const { user, rest } = userIndex(vb.oid.slice(base.length + 1).split('.').map(Number));
+    (out[user] = out[user] || []).push({ id: rest[0], text: Buffer.isBuffer(vb.value) ? vb.value.toString('utf8') : String(vb.value == null ? '' : vb.value) });
   }
   for (const list of Object.values(out)) list.sort((a, b) => a.id - b.id);
   return out;
@@ -350,7 +364,7 @@ async function deleteSshKey(session, name) {
 const KEY_OPTIONS = { keyAuth: 'sshKeyAuth', keyAlone: 'sshKeyAlone' };
 /** Turn SSH key sign-in (keyAuth) or signing in on the key alone (keyAlone) on or off. */
 async function setSshKeyOption(session, option, on) {
-  if (!(option in KEY_OPTIONS)) throw new Error('option must be one of ' + Object.keys(KEY_OPTIONS).join(', ') + '.');
+  if (!Object.hasOwn(KEY_OPTIONS, option)) throw new Error('option must be one of ' + Object.keys(KEY_OPTIONS).join(', ') + '.');
   const oid = SCALARS[KEY_OPTIONS[option]];
   await setVarbinds(session, [I(oid, on ? 1 : 2)]);
   const back = await getScalars(session, { v: oid });
@@ -361,7 +375,7 @@ async function setSshKeyOption(session, option, on) {
 // ---- Banners ----
 
 function checkBanner(name) {
-  if (!(name in BANNERS)) throw new Error('banner must be one of ' + Object.keys(BANNERS).join(', ') + '.');
+  if (!Object.hasOwn(BANNERS, name)) throw new Error('banner must be one of ' + Object.keys(BANNERS).join(', ') + '.');
   return BANNERS[name];
 }
 
@@ -409,7 +423,7 @@ async function setBannerText(session, name, str) {
 /** Show or hide a banner on one way in: ssh, telnet or console. */
 async function setBannerShown(session, name, way, on) {
   const type = checkBanner(name);
-  if (!(way in WAYS)) throw new Error('way must be one of ' + Object.keys(WAYS).join(', ') + '.');
+  if (!Object.hasOwn(WAYS, way)) throw new Error('way must be one of ' + Object.keys(WAYS).join(', ') + '.');
   await setVarbinds(session, [I(BANNER_SHOW + '.' + WAYS[way] + '.' + type, on ? 1 : 2)]);
   return { banner: name, way, on: !!on };
 }
