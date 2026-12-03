@@ -125,7 +125,7 @@ test('Security holds 802.1X and sign-in servers, DHCP snooping and ARP inspectio
 
 test('Multicast snooping draws from the security reader, and a write there repaints both', () => {
   const fc = read('16-flash-capture.js');
-  assert.match(fc, /const SHARES_READER = \{ multicast: \['security'\], dos: \['security'\], reboot: \['maint'\], everyport: \['portfeatures', 'stpsettings', 'security', 'qos'\], mirror: \['portfeatures'\], rmon: \['monitor'\], sflow: \['monitor'\], swlog: \['logs'\], restarts: \['logs'\], signins: \['logs'\], qdrops: \['watch'\], stormdrops: \['watch'\], tcam: \['watch'\], sfp: \['watch'\], poedetail: \['portfeatures'\], poemain: \['phonepower'\], medpolicy: \['phonepower'\] \};/);
+  assert.match(fc, /const SHARES_READER = \{ multicast: \['security'\], dos: \['security'\], reboot: \['maint'\], everyport: \['portfeatures', 'stpsettings', 'security', 'qos'\], mirror: \['portfeatures'\], rmon: \['monitor'\], sflow: \['monitor'\], swlog: \['logs'\], restarts: \['logs', 'flash'\], signins: \['logs'\], qdrops: \['watch'\], stormdrops: \['watch'\], tcam: \['watch'\], sfp: \['watch'\], poedetail: \['portfeatures'\], poemain: \['phonepower'\], medpolicy: \['phonepower'\] \};/);
   assert.match(fc, /for \(const \[other, readers\] of Object\.entries\(SHARES_READER\)\) if \(readers\.includes\(key\)\) sideRepaintOne\(s, other\);/);
   assert.match(read('04-health.js'), /const readerKeys = p\.key === 'everyport' \? epView\(s\)\.readers : \(SHARES_READER\[p\.key\] \|\| \[p\.key\]\);/);
   assert.match(read('11-panel-bodies.js'), /if \(key === 'multicast'\) \{ paintMulticastPanel\(s, body, p\); return; \}/);

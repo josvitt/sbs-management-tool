@@ -2973,8 +2973,11 @@
     // A panel that shares readers re-reads each of them (only those its
     // view shows, for Every port).
     const readerKeys = p.key === 'everyport' ? epView(s).readers : (SHARES_READER[p.key] || [p.key]);
+    // A shared reader is a settings reader, or the flash listing (the crash
+    // report on Unexpected restarts).
+    const loadReader = (x, k) => (SERVER_PANELS[k] ? panelLoad(x, k) : flashLoad(x));
     const ownLoader = { snmpcfg: snmpLoad, flash: flashLoad, capture: captureLoad }[p.key] ||
-      (readerKeys.length && readerKeys.every((k) => SERVER_PANELS[k]) ? (x) => Promise.all(readerKeys.map((k) => panelLoad(x, k))) : null);
+      (readerKeys.length && readerKeys.every((k) => SERVER_PANELS[k] || k === 'flash') ? (x) => Promise.all(readerKeys.map((k) => loadReader(x, k))) : null);
     if (ownLoader) {
       if (btn) { btn.disabled = true; btn.classList.add('spin'); }
       ownLoader(s).catch(() => {}).then(() => { if (btn) { btn.disabled = false; btn.classList.remove('spin'); } });
@@ -10982,7 +10985,7 @@
   // Panels that draw from another panel's reader: panel key -> the reader's
   // keys. Multicast snooping sits with VLANs but is read with security;
   // Every port shows a column or two from each per-port reader.
-  const SHARES_READER = { multicast: ['security'], dos: ['security'], reboot: ['maint'], everyport: ['portfeatures', 'stpsettings', 'security', 'qos'], mirror: ['portfeatures'], rmon: ['monitor'], sflow: ['monitor'], swlog: ['logs'], restarts: ['logs'], signins: ['logs'], qdrops: ['watch'], stormdrops: ['watch'], tcam: ['watch'], sfp: ['watch'], poedetail: ['portfeatures'], poemain: ['phonepower'], medpolicy: ['phonepower'] };
+  const SHARES_READER = { multicast: ['security'], dos: ['security'], reboot: ['maint'], everyport: ['portfeatures', 'stpsettings', 'security', 'qos'], mirror: ['portfeatures'], rmon: ['monitor'], sflow: ['monitor'], swlog: ['logs'], restarts: ['logs', 'flash'], signins: ['logs'], qdrops: ['watch'], stormdrops: ['watch'], tcam: ['watch'], sfp: ['watch'], poedetail: ['portfeatures'], poemain: ['phonepower'], medpolicy: ['phonepower'] };
 
   // Reconcile a b2 panel after its loader or a write, or repaint it when the
   // pass is structural. Does nothing when the panel is closed or collapsed.
@@ -11176,21 +11179,29 @@
     return st.loading;
   }
 
-  // Copy a flash file to the browser. Resolves { ok, error }.
-  async function flashDownload(s, fileName) {
+  // Copy a file on flash to this app (/api/opc/fetch-flash, a TFTP copy).
+  // Resolves { ok, bytes (Uint8Array), error }.
+  async function flashFetch(s, fileName) {
     s.writeBusy = true;
     try {
       const b = await sidePost('/api/opc/fetch-flash', { target: s.target, flashFileName: fileName });
-      if (!(b && b.ok && b.pcapBase64)) return { ok: false, error: (b && b.error) || 'unknown error' };
-      const bytes = atob(b.pcapBase64);
-      const arr = new Uint8Array(bytes.length);
-      for (let i = 0; i < bytes.length; i++) arr[i] = bytes.charCodeAt(i);
-      const url = URL.createObjectURL(new Blob([arr], { type: 'application/octet-stream' }));
-      const a = document.createElement('a');
-      a.href = url; a.download = bareFlashName(fileName);
-      document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
-      return { ok: true };
+      if (!(b && b.ok && typeof b.fileBase64 === 'string')) return { ok: false, error: (b && b.error) || 'unknown error' };
+      const raw = atob(b.fileBase64);
+      const bytes = new Uint8Array(raw.length);
+      for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+      return { ok: true, bytes };
     } finally { s.writeBusy = false; }
+  }
+
+  // Copy a flash file to the browser as a download. Resolves { ok, error }.
+  async function flashDownload(s, fileName) {
+    const r = await flashFetch(s, fileName);
+    if (!r.ok) return r;
+    const url = URL.createObjectURL(new Blob([r.bytes], { type: 'application/octet-stream' }));
+    const a = document.createElement('a');
+    a.href = url; a.download = bareFlashName(fileName);
+    document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
+    return { ok: true };
   }
 
   function paintFlashPanel(s, body, p) {
@@ -20101,25 +20112,56 @@
 
   // ---- Unexpected restarts ----
 
-  // When the switch last started (its up-time), and the message it logged
-  // each time it restarted on its own: a crash or a watchdog
-  // (rlSyslogUnexpectedRestartTable). Read only: clearing the list is left
-  // to the switch's own command line.
+  // When the switch last started (its up-time), the restarts the switch
+  // lists as unexpected (rlSyslogUnexpectedRestartTable), and the crash
+  // report it writes to flash as fatal_txt, from the flash listing. On .253
+  // (4.1.9.92) a crash on 3 Dec 2026 wrote fatal_txt and left the list
+  // empty, so the list alone is not the whole story (SWITCH-NOTES). The
+  // report is read only on request: reading a file takes a TFTP copy.
+  // s._fatal = { name, text, error }
+  const fatalFile = (s) => (((s._flash && s._flash.data && s._flash.data.files) || [])
+    .find((f) => !f.isDir && /^fatal/i.test(String(f.name || '').replace(/^flash:(\/\/)?/i, ''))) || null);
+
   function paintRestartsPanel(s, body, p) {
     if (!s._ktReconcile) clear(body);
     const d = readerReady(s, body, p, 'logs', 'the restart history');
     if (!d) return;
     const r = d.restarts || {};
     const rows = r.entries || [];
-    const shape = rows.length ? 'r' : '';
+    const f = fatalFile(s);
+    const shown = s._fatal && f && s._fatal.name === f.name ? s._fatal : null;
+    const shape = (rows.length ? 'r' : '') + (f ? 'f' : '') + (shown ? (shown.error ? 'e' : 't') : '');
     if (s._ktReconcile && p._rsShape !== shape) { s._ktStructural = true; return; }
     p._rsShape = shape;
     if (!s._ktReconcile) { p._rsNote = el('div', 'card-sub'); body.appendChild(p._rsNote); }
     const up = uptimeTicks(s);
     p._rsNote.textContent = (up == null ? 'Up-time not reported.' : 'Last started ' + upWords(up) + ' ago.') + ' ' + (rows.length
-      ? nOf(rows.length, 'restart', 'restarts') + ' the switch did not expect, newest first, with what it logged as it went down. Times are the switch\u2019s clock.'
-      : (r.pending ? 'The switch says it restarted unexpectedly but kept no message about it.' : 'The switch has recorded no unexpected restarts.'));
+      ? nOf(rows.length, 'restart', 'restarts') + ' the switch lists as unexpected, newest first, with what it logged as it went down. Times are the switch\u2019s clock.'
+      : (r.pending ? 'The switch says it restarted unexpectedly but kept no message about it.' : 'The switch\u2019s list of unexpected restarts is empty' +
+        (f ? ', but it saved a crash report.' : '. Some crashes leave it empty; the switch then saves a crash report on flash, and none is there now.')));
     if (rows.length) mountInto(body, s, p, 'logs:restarts', LOG_COLS, logRows(rows, 'rs:'));
+    if (!f) return;
+    if (!s._ktReconcile) {
+      const when = [f.date, f.time].filter(Boolean).join(' ');
+      const show = actBtn(shown ? 'Read again' : 'Show report', (e) => runButtonAction(e.currentTarget, {
+        failLabel: 'Show report', spinLabel: 'Reading\u2026',
+        run: () => flashFetch(s, f.name),
+        ok: (x) => x && x.ok,
+        onApplied: (x) => { s._fatal = { name: f.name, text: new TextDecoder().decode(x.bytes) }; },
+        error: (x) => (x && x.error) || 'unknown error',
+        settle: () => { repaintPanel(s, 'restarts'); return Promise.resolve(); }
+      }), 'primary', 'Copy the crash report off flash and show it');
+      const dl = actBtn('Download', (e) => runButtonAction(e.currentTarget, {
+        failLabel: 'Download', spinLabel: 'Fetching\u2026',
+        run: () => flashDownload(s, f.name),
+        ok: (x) => x && x.ok,
+        error: (x) => (x && x.error) || 'unknown error'
+      }), null, 'Save the crash report');
+      body.appendChild(subHead('Crash report on flash', '', [show, dl]).node);
+      body.appendChild(el('div', 'card-sub', 'The switch wrote ' + bareFlashName(f.name) + (when ? ' on ' + when : '') +
+        (f.size != null ? ' (' + fmtFlashSize(Number(f.size)) + ')' : '') + '. It stays on flash until it is deleted in Firmware and files.'));
+      if (shown && shown.text != null) { const pre = el('pre', 'fatal-report', shown.text.replace(/\r\n?/g, '\n')); body.appendChild(pre); }
+    }
   }
 
   // =================================================================

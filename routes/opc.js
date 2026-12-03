@@ -147,18 +147,19 @@ module.exports = function register(app) {
     }
   });
 
-  // Copy a flash .pcap to this app over TFTP and return it, after the export
-  // to flash below has finished. Body: { target, flashFileName, tftpPort }
+  // Copy a file on flash (a .pcap after the export below, the crash report
+  // fatal_txt, any file in the Flash files list) to this app over TFTP and
+  // return it. Body: { target, flashFileName, tftpPort }
   app.post('/api/opc/fetch-flash', writeHold(), async (req, res) => {
     const b = req.body || {};
     if (!b.target || !b.target.host) return res.status(400).json({ error: 'target.host is required.' });
     if (!b.flashFileName) return res.status(400).json({ error: 'flashFileName is required.' });
     try {
-      const result = await configFetch.fetchPcap(() => buildSnmpSession(b.target), {
+      const result = await configFetch.fetchFlashFile(() => buildSnmpSession(b.target), {
         host: b.target.host, flashFileName: b.flashFileName,
         tftpPort: b.tftpPort || Number(process.env.TFTP_PORT) || undefined
       });
-      res.json({ ok: true, flashFileName: b.flashFileName, bytes: result.bytes, pcapBase64: result.buf.toString('base64') });
+      res.json({ ok: true, flashFileName: b.flashFileName, bytes: result.bytes, fileBase64: result.buf.toString('base64') });
     } catch (e) {
       log.error('opc', 'fetch-flash failed', { target: redactTarget(b.target), message: e.message });
       res.status(502).json({ error: e.message });
