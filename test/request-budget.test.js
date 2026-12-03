@@ -23,10 +23,11 @@ const MODULES = ['captures', 'snmpConfig', 'flash', 'maint', 'system', 'ports', 
 
 const BUDGET = {
   // C1300, 24 ports: the vendor interface table lists what exists. Settings
-  // rose from 210 to 355 in v2.14.0, measured at 313: the re-recording of
-  // 2 Dec 2026 is the first with RMON and sFlow rows (monitor 11 -> 95),
-  // the switch log is read every cycle (28), and PoE 802.3bt adds 10.
-  'switch-253': { health: 245, settings: 355 },
+  // rose from 210 to 255 in v2.14.0, measured at 232: the switch log is read
+  // every cycle (28) and PoE 802.3bt adds 10. The recording keeps .253's
+  // state from before RMON and sFlow rows were made; a fresh read of the
+  // switch on 2 Dec 2026 with them cost 313, mostly the monitoring read.
+  'switch-253': { health: 245, settings: 255 },
   // C1300X: no vendor interface table, so the list of ports comes from
   // IF-MIB, which lists the whole stack's ifIndex space. Was 1,017 requests
   // before v2.12.0 read the port list first. Settings rose from 106 to 140

@@ -952,7 +952,7 @@ Read on .253 (C1300-24MGP-4X, 4.1.9.92), 2 Dec 2026, with GET and GETNEXT only.
   failure) and 7 (attempts). The address in the index means the recording
   scrubber parses this index (NAME_IP_INDEXED).
 - **LLDP-MED inventory** (lldpXMedRemInventoryTable) answered for the phones on
-  ports 9 and 10 (a CP-8845 and a DP-9841): hardware, firmware, software,
+  ports 1 and 2 (a CP-8845 and a DP-9841): hardware, firmware, software,
   serial, maker and model. Serial and asset ID are scrubbed from recordings.
 - **PoE 802.3bt** is rlPethPseBtPortTable (V.151.1.1), one row per PoE port
   (24 on .253): pair set A from column 2, pair set B from column 11, the
