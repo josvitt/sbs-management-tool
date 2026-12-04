@@ -11,6 +11,7 @@ const credentials = require('../credentials');
 const knownHosts = require('../known-hosts');
 const serial = require('../serial');
 const { Client } = require('ssh2');
+const { APP_SSH_ALGORITHMS } = require('../ssh-algorithms');
 
 module.exports = function register(app, wss) {
   // "Trust the new key": the explicit step that replaces a remembered SSH host
@@ -35,42 +36,8 @@ module.exports = function register(app, wss) {
     res.json(Object.assign({ baudRates: serial.BAUD_RATES }, info));
   });
 
-  // Strongest first; every algorithm the list offered before is still offered.
-  // SSH picks the client's FIRST choice the switch also supports, so a switch
-  // that only speaks the old suites still connects, and one that speaks modern
-  // suites is no longer talked down to SHA-1 / CBC / ssh-rsa. The
-  // legacy entries stay because older Cisco firmware may offer nothing else
-  // (modern ssh2 drops them by default).
-  const LEGACY_ALGORITHMS = {
-    kex: [
-      'curve25519-sha256', 'curve25519-sha256@libssh.org',
-      'ecdh-sha2-nistp256', 'ecdh-sha2-nistp384', 'ecdh-sha2-nistp521',
-      'diffie-hellman-group-exchange-sha256',
-      'diffie-hellman-group14-sha256',
-      // legacy
-      'diffie-hellman-group14-sha1',
-      'diffie-hellman-group-exchange-sha1',
-      'diffie-hellman-group1-sha1'
-    ],
-    cipher: [
-      'aes128-gcm@openssh.com', 'aes256-gcm@openssh.com', 'chacha20-poly1305@openssh.com',
-      'aes128-ctr', 'aes192-ctr', 'aes256-ctr',
-      // legacy
-      'aes128-cbc', 'aes192-cbc', 'aes256-cbc',
-      '3des-cbc'
-    ],
-    serverHostKey: [
-      'ssh-ed25519', 'ecdsa-sha2-nistp256', 'rsa-sha2-512', 'rsa-sha2-256',
-      // legacy
-      'ssh-rsa', 'ssh-dss'
-    ],
-    hmac: [
-      'hmac-sha2-256-etm@openssh.com', 'hmac-sha2-512-etm@openssh.com',
-      'hmac-sha2-256', 'hmac-sha2-512',
-      // legacy
-      'hmac-sha1', 'hmac-md5'
-    ]
-  };
+  // What the terminal offers a switch: ssh-algorithms.js.
+  const LEGACY_ALGORITHMS = APP_SSH_ALGORITHMS;
 
   // Terminal output is full of ANSI/VT100 control sequences -- erase-line,
   // cursor movement, colour. The live terminal needs them raw, but captured

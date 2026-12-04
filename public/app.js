@@ -20867,6 +20867,45 @@
     } };
   }
 
+  // The SSH server's algorithm kinds, with every algorithm the switch knows
+  // (switch-access.js SSH_ALGORITHMS), strongest first.
+  const SSH_KINDS = [
+    ['enc', 'Encryption', ['aes256-gcm@openssh.com', 'aes128-gcm@openssh.com', 'chacha20-poly1305@openssh.com', 'aes256-ctr', 'aes192-ctr', 'aes128-ctr']],
+    ['mac', 'Integrity (MAC)', ['hmac-sha2-512', 'hmac-sha2-256', 'hmac-sha1']],
+    ['kex', 'Key exchange', ['diffie-hellman-group16-sha512', 'diffie-hellman-group14-sha1']],
+    ['hostkey', 'Host key signature', ['rsa-sha2-512', 'rsa-sha2-256', 'ssh-rsa', 'ssh-dss']]
+  ];
+  const SSH_SHORT = (n) => String(n).replace('@openssh.com', '');
+
+  // Which algorithms of one kind the switch offers: a box each. Ones kept
+  // stay in the switch's order; ones added go after them.
+  function sshAlgorithmsTab(s, kind, label, now, old) {
+    return { label, fill: (pane) => {
+      const all = (SSH_KINDS.find(([k]) => k === kind) || [])[2] || [];
+      const sec = formSection(label + ' the switch offers');
+      const boxes = {};
+      const row = el('div', 'dot1x-method-row');
+      for (const n of now.concat(all.filter((x) => !now.includes(x)))) {
+        const lab = el('label', 'check-label');
+        const cb = el('input'); cb.type = 'checkbox'; cb.checked = now.includes(n);
+        cb.setAttribute('aria-label', SSH_SHORT(n));
+        boxes[n] = cb;
+        lab.appendChild(cb); lab.appendChild(el('span', '', SSH_SHORT(n) + (old.includes(n) ? ' (old)' : '')));
+        row.appendChild(lab);
+      }
+      sec.body.appendChild(field('Offered', row, 'snmp-field field-wide'));
+      pane.appendChild(sec.sec);
+      const { actions, apply } = applyActions('Apply');
+      apply.addEventListener('click', (e) => {
+        const list = Object.keys(boxes).filter((n) => boxes[n].checked);
+        if (list.join() === now.join()) { toast('Nothing changed.', 'ok'); return; }
+        panelWrite('access', e.currentTarget, s, '/api/access/ssh-algorithms', { kind, list }, 'Set the SSH ' + label.toLowerCase() + ' algorithms', closePopoutOf(pane));
+      });
+      pane.appendChild(actions);
+      pane.appendChild(el('div', 'card-sub', 'A client connects only if it shares at least one algorithm of each kind with the switch. Keep at least one; the app’s own terminal speaks all of these.'));
+    } };
+  }
+
   // A user's SSH public key: the user name and the one line from the .pub file.
   function sshKeyTab(s) {
     return { label: 'Key', fill: (pane) => {
@@ -21018,6 +21057,39 @@
             'danger', 'Remove this user’s key', { explain: k.user + ' will need a password to sign in over SSH.' })]), sig: 'del' }]
       })));
     } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No user has a key on the switch.'));
+
+    // ---- SSH server algorithms (v2.28) ----
+    const srv = ssh.server || {};
+    const algs = srv.algorithms || {};
+    const algShape = SSH_KINDS.some(([k]) => algs[k]) ? 'a' : '';
+    if (s._ktReconcile && p._saShape !== algShape) { s._ktStructural = true; return; }
+    p._saShape = algShape;
+    if (algShape) {
+      const old = srv.old || [];
+      const anyOld = SSH_KINDS.some(([k]) => (algs[k] || []).some((n) => old.includes(n)));
+      const tighten = anyOld && s.target ? headBtn('Turn off old algorithms', () => {}, 'Stop offering SHA-1 and DSA') : null;
+      if (tighten) {
+        withConfirm(tighten, (e) => {
+          const steps = SSH_KINDS.filter(([k]) => (algs[k] || []).some((n) => old.includes(n)))
+            .map(([k]) => ['/api/access/ssh-algorithms', { kind: k, list: algs[k].filter((n) => !old.includes(n)) }]);
+          panelWriteAll('access', e.currentTarget, s, steps, 'Turn off old SSH algorithms');
+        }, { label: 'Turn off old algorithms', confirmText: 'Turn them off?',
+          explain: 'SSH clients too old for SHA-2 (some from before 2016) will no longer connect. The app’s own terminal keeps working.' });
+      }
+      sub('SSH server', 'What the switch’s SSH server offers' + (srv.on === false ? ' (SSH is off)' : srv.port && srv.port !== 22 ? ' on port ' + srv.port : '') +
+        ', strongest first. ' + (anyOld ? 'Old ones, which current OpenSSH no longer uses, are marked.' : 'None of the old SHA-1 or DSA ones are offered.') +
+        (srv.defaultKeys && srv.defaultKeys !== 'none' ? ' The host keys are the ones the switch made itself.' : ''), tighten ? [tighten] : null);
+      mountInto(body, s, p, 'access:sshalgs', ['Kind', 'Offered', ''], SSH_KINDS.map(([k, label]) => {
+        const list = algs[k] || [];
+        return {
+          key: 'sshalg:' + k,
+          cells: [{ v: label },
+            { v: list.map((n) => SSH_SHORT(n) + (old.includes(n) ? ' (old)' : '')).join(', '), mono: true },
+            { cellNode: actGroup([actBtn('Change', () => openTabbedPopout(s, 'SSH ' + label.toLowerCase(), [sshAlgorithmsTab(s, k, label, list, old)], []), null,
+              'Choose which ' + label.toLowerCase() + ' algorithms the switch offers')]), sig: list.join() }]
+        };
+      }));
+    }
   }
 
   // =================================================================

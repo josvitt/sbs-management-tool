@@ -508,3 +508,59 @@ test('an import the switch does not keep is cleaned out of the import table', as
   const left = Object.keys(v).filter((k) => k.startsWith(access.CERT_IMPORT + '.5.2.1.') && Number(v[k][1]) !== 6);
   assert.deepEqual(left, [], 'every fragment row it made is destroyed');
 });
+
+// ---- SSH server algorithms (v2.28), as .253 answered on 4 Dec 2026 ----
+
+function sshSample() {
+  const v = sample();
+  const S = access.SCALARS;
+  v[S.sshPort] = [T.Gauge32, 22];
+  v[S.sshOn] = int(1);
+  v[S.sshDefaultKeys] = int(99);
+  v[S.sshPassword] = int(1);
+  v[S.sshLogging] = int(2);
+  v[S.sshMac] = hexb('020301');
+  v[S.sshEnc] = hexb('010203040506');
+  v[S.sshKex] = hexb('0102');
+  v[S.sshHostkey] = hexb('04030201');
+  return v;
+}
+
+test('readAccess names the SSH server algorithms in the switch’s order', async () => {
+  const r = await access.readAccess(fakeSession(sshSample()));
+  assert.deepEqual(r.ssh.server.algorithms, {
+    mac: ['hmac-sha2-256', 'hmac-sha2-512', 'hmac-sha1'],
+    enc: ['aes128-ctr', 'aes192-ctr', 'aes256-ctr', 'chacha20-poly1305@openssh.com', 'aes128-gcm@openssh.com', 'aes256-gcm@openssh.com'],
+    kex: ['diffie-hellman-group16-sha512', 'diffie-hellman-group14-sha1'],
+    hostkey: ['rsa-sha2-512', 'rsa-sha2-256', 'ssh-rsa', 'ssh-dss']
+  });
+  assert.equal(r.ssh.server.on, true);
+  assert.equal(r.ssh.server.port, 22);
+  assert.equal(r.ssh.server.defaultKeys, 'all');
+  assert.equal(r.ssh.server.logging, false);
+});
+
+test('an SSH algorithm list is one SET of octets, and the read-back decides', async () => {
+  const s = fakeSession(sshSample());
+  const r = await access.setSshAlgorithms(s, 'kex', ['diffie-hellman-group16-sha512']);
+  assert.equal(r.via, 'one SET');
+  assert.deepEqual(s.sets[0].map((x) => x.oid), [access.SCALARS.sshKex]);
+  assert.deepEqual(Array.from(s.sets[0][0].value, (c) => c.charCodeAt(0)), [1]);
+  assert.deepEqual((await access.readAccess(s)).ssh.server.algorithms.kex, ['diffie-hellman-group16-sha512']);
+  await access.setSshAlgorithms(s, 'hostkey', ['rsa-sha2-512', 'rsa-sha2-256']);
+  assert.deepEqual((await access.readAccess(s)).ssh.server.algorithms.hostkey, ['rsa-sha2-512', 'rsa-sha2-256']);
+});
+
+test('an SSH algorithm list that is empty, unknown or repeated is refused before any SET, and the app speaks every one', async () => {
+  const s = fakeSession(sshSample());
+  await assert.rejects(access.setSshAlgorithms(s, 'kex', []), /at least one/);
+  await assert.rejects(access.setSshAlgorithms(s, 'enc', ['aes128-cbc']), /Unknown SSH algorithm/);
+  await assert.rejects(access.setSshAlgorithms(s, 'mac', ['hmac-sha1', 'hmac-sha1']), /listed once/);
+  await assert.rejects(access.setSshAlgorithms(s, 'cipher', ['aes128-ctr']), /kind must be/);
+  const { APP_SSH_ALGORITHMS } = require('../ssh-algorithms');
+  for (const kind of Object.keys(access.SSH_ALGORITHMS)) {
+    const app = APP_SSH_ALGORITHMS[access.SSH_ALGORITHMS[kind].app];
+    for (const n of Object.values(access.SSH_ALGORITHMS[kind].names)) assert.ok(app.includes(n), 'the terminal speaks ' + n);
+  }
+  assert.equal(s.sets.length, 0);
+});

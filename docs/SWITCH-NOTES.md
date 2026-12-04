@@ -1460,6 +1460,41 @@ Tested on .253, 4 Dec 2026, spare certificate 2 only:
   per SET, then format and Save2" and read back byte for byte. 11 checks
   passed, RESTORED OK.
 
+## SSH server security (v2.28)
+
+Read on .253 (4.1.9.92), 4 Dec 2026, `scripts/switch-probe-ssh-server.js`
+(one GET per scalar, V.78.2.101 to .113; nothing under the key tables):
+port 22, SSH on (1), public key sign-in off (2), RegenerateHostKey and
+DeleteSelfKey read 999 (no action), DefaultKeyFlag 99 (all keys are the
+switch's own default ones), public key auto-login off (2), password sign-in
+on (1), SSH logging off (2). The algorithm lists are octet strings, one
+octet per algorithm in order of preference: MAC 02 03 01, encryption
+01 02 03 04 05 06, key exchange 01 02, host key 04 03 02 01. The octet values
+are textual conventions in CISCOSB-ssh.mib (MIBs_Cat1200_1300_4.1.9.85; the
+compacted oid-db.json does not keep them):
+- RlSshAlgorithmMac: hmac-sha1 1, hmac-sha2-256 2, hmac-sha2-512 3
+- RlSshAlgorithmEnc: aes128-ctr 1, aes192-ctr 2, aes256-ctr 3,
+  chacha20-poly1305 4, aes128-gcm 5, aes256-gcm 6 (the last three are the
+  @openssh.com names)
+- RlSshAlgorithmKex: diffie-hellman-group16-sha512 1,
+  diffie-hellman-group14-sha1 2
+- RlSshAlgorithmHostkey: ssh-dss 1, ssh-rsa 2, rsa-sha2-256 3, rsa-sha2-512 4
+- RlSshPublicKeyAlgorithm (RegenerateHostKey, DeleteSelfKey): rsa1 0, rsa 1,
+  dsa 2, ec 3, none 999
+
+So .253 offers MAC hmac-sha2-256, hmac-sha2-512, hmac-sha1; every cipher in
+number order; key exchange group16-sha512 then group14-sha1; host key
+signatures rsa-sha2-512, rsa-sha2-256, ssh-rsa, ssh-dss.
+
+Writing a list (v2.28, `setSshAlgorithms`): one SET of the octet string to
+the kind's scalar (.110 MAC, .111 encryption, .112 key exchange, .113 host
+key), read back by GET. The app refuses an empty list, unknown names, a name
+twice, and a list with nothing its own terminal (`ssh-algorithms.js`) speaks,
+so turning off old algorithms can never lock the app's terminal out.
+`scripts/switch-test-ssh-algorithms.js` drops hmac-sha1 and ssh-dss and puts
+them back. Host key regeneration (.104) is not offered: it cannot be undone
+and changes the key the app's terminal has pinned (known-hosts.js).
+
 ## MIB databases
 
 `public/mib/oid-db.json` (C1200/C1300) and `oid-db-c1300x.json` (C1300X) are

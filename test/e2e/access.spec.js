@@ -141,3 +141,37 @@ test.describe('SSH keys', () => {
     await expect(page.getByText(/That is a private key/)).toBeVisible();
   });
 });
+
+// SSH server algorithms: .253 offered every one the switch knows on 4 Dec
+// 2026, the old SHA-1 and DSA ones among them.
+test.describe('SSH server', () => {
+  test.beforeEach(async ({ page }) => {
+    await openSection(page, 'System', 'Users and access');
+    await expect(card(page).getByText('SSH server', { exact: true })).toBeVisible();
+  });
+
+  test('lists what the switch offers and turns the old ones off after two taps', async ({ page }) => {
+    const c = card(page);
+    const kex = c.getByRole('row', { name: /^Key exchange / });
+    await expect(kex).toContainText('diffie-hellman-group14-sha1 (old)');
+    await c.getByRole('button', { name: 'Turn off old algorithms' }).click();
+    await expect(page.getByText(/SSH clients too old for SHA-2/)).toBeVisible();
+    await c.getByRole('button', { name: 'Turn them off?' }).click();
+    await expect(kex).not.toContainText('(old)');
+    await expect(c.getByRole('row', { name: /^Host key signature / })).toHaveText(/rsa-sha2-512, rsa-sha2-256\s*Change/);
+  });
+
+  test('changes one kind in its popup, and refuses an empty list', async ({ page }) => {
+    const c = card(page);
+    await c.getByRole('row', { name: /^Integrity/ }).getByRole('button', { name: 'Change' }).click();
+    const pop = page.getByRole('dialog', { name: /SSH integrity/ });
+    for (const n of ['hmac-sha2-256', 'hmac-sha2-512', 'hmac-sha1']) await pop.getByRole('checkbox', { name: n }).uncheck();
+    await pop.getByRole('button', { name: 'Apply' }).click();
+    await expect(page.getByText(/Keep at least one algorithm/).first()).toBeVisible();
+    await pop.getByRole('checkbox', { name: 'hmac-sha2-512' }).check();
+    await pop.getByRole('button', { name: 'Apply' }).click();
+    await expect(pop).toBeHidden();
+    await expect(c.getByRole('row', { name: /^Integrity/ })).toContainText('hmac-sha2-512');
+    await expect(c.getByRole('row', { name: /^Integrity/ })).not.toContainText('hmac-sha1');
+  });
+});
