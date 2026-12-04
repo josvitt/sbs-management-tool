@@ -1314,10 +1314,19 @@ after a failed sign-in 0 (V.79.79, and .80 the delay in force).
 
 The app sets each with one SET of its own type (Gauge for the V.74 three,
 Integer for the rest) and reads it back. It refuses an idle time under a
-minute and a web session limit under five minutes, though the MIB allows
-them: a session that signs out that fast locks the operator out of fixing
-it. Not yet set on a switch: `scripts/switch-test-signin.js` is the
-supervised test.
+minute, though the MIB allows it: a session that signs out that fast locks
+the operator out of fixing it.
+
+Set on .253 (4.1.9.92), 4 Dec 2026, `scripts/switch-test-signin.js`: the
+console, SSH, Telnet and both web idle times, password expiry (365 days)
+and the sign-in delay (2 s) each took one SET, read back and were put back.
+The web session limits did not: every SET of `rlEmWebMaxHardTimeout`
+(V.66.31) and `rlEmWebMaxHttpsHardTimeout` (V.66.32) answered commitFailed,
+"Committing variable ... failed", for 1, 24, 3600 and 86400, alone; with the
+idle time in the same PDU it answered undoFailed on the idle time and
+nothing changed (`scripts/switch-probe-web-limit.js`). The MIB supports
+the write; the switch refuses it; cause unknown. The app shows both limits
+read only.
 
 Sign-in methods, read only. `rlAAALineTable` (V.79.16.1) has one row per
 way in, index port type (network 1, console 2), ifIndex 0, service (telnet 1,

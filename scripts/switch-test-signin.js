@@ -5,7 +5,8 @@
  * test switch: the idle timeouts, web session limits, password expiry and
  * the delay after a failed sign-in. Each is set to a test value through the
  * app's own route, read back, and put back as it was. Nothing is saved to
- * startup and nothing restarts.
+ * startup and nothing restarts. The web session limits are left out: .253
+ * refused every value (scripts/switch-probe-web-limit.js).
  *
  *   SBS_COMM=<community> node scripts/switch-test-signin.js <address> [results folder]
  *
@@ -41,7 +42,7 @@ const { say, check, post } = kit;
 // for the moment it is on.
 const TRY = {
   consoleIdleSec: 1800, sshIdleSec: 1200, telnetIdleSec: 1200, webIdleSec: 1200, webHttpsIdleSec: 1200,
-  webMaxSec: 86400, webHttpsMaxSec: 86400, passwordDays: 365, delaySec: 2
+  passwordDays: 365, delaySec: 2
 };
 
 async function main() {

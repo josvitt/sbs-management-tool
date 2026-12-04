@@ -487,7 +487,11 @@ async function endBlock(session) {
 
 // ---- Sign-in settings: idle timeouts, password expiry, delay ----
 
-// key: [oid, SNMP type, lowest non-zero value, highest]. 0 turns each off.
+// key: [oid, SNMP type, lowest non-zero value, highest, refused]. 0 turns
+// each off. 'refused': read only here. The web session limits (V.66.31,
+// .32) answered commitFailed on .253 (4.1.9.92), 4 Dec 2026, to every value
+// tried (1, 24, 3600, 86400, and 86400 with the idle time in the same PDU):
+// the MIB supports the write, the switch refuses it, cause unknown.
 // The lowest is the app's floor, not the switch's: a CLI or web session
 // that signs out within a minute locks the operator out of fixing it.
 const SIGNIN = {
@@ -496,8 +500,8 @@ const SIGNIN = {
   telnetIdleSec: [V + '.74.7.0', 'G', 60, 3932159],
   webIdleSec: [V + '.66.7.0', 'I', 60, 3932159],
   webHttpsIdleSec: [V + '.66.29.0', 'I', 60, 3932159],
-  webMaxSec: [V + '.66.31.0', 'I', 300, 604800],
-  webHttpsMaxSec: [V + '.66.32.0', 'I', 300, 604800],
+  webMaxSec: [V + '.66.31.0', 'I', 300, 604800, 'refused'],
+  webHttpsMaxSec: [V + '.66.32.0', 'I', 300, 604800, 'refused'],
   passwordDays: [V + '.79.67.0', 'I', 1, 365],
   delaySec: [V + '.79.79.0', 'I', 1, 10]
 };
@@ -591,7 +595,8 @@ async function readSignInMethods(session) {
 async function setSignInSetting(session, key, value) {
   const spec = SIGNIN[key];
   if (!spec) throw new Error('setting must be one of ' + Object.keys(SIGNIN).join(', ') + '.');
-  const [oid, type, lo, hi] = spec;
+  const [oid, type, lo, hi, refused] = spec;
+  if (refused) throw new Error(SIGNIN_WORDS[key] + ' is shown only: the switch refuses every value the app tried.');
   const n = Number(value);
   if (!Number.isInteger(n) || (n !== 0 && (n < lo || n > hi))) throw new Error(SIGNIN_WORDS[key] + ' is 0 (off) or ' + lo + ' to ' + hi + '.');
   const vb = (type === 'G' ? G : I)(oid, n);

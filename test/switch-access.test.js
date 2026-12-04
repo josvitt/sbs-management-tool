@@ -396,7 +396,7 @@ test('a sign-in setting is one SET of its own type, read back', async () => {
 test('a sign-in setting out of range, or one that could lock you out, is refused before any SET', async () => {
   const s = fakeSession({});
   await assert.rejects(access.setSignInSetting(s, 'sshIdleSec', 30), /0 \(off\) or 60 to/);
-  await assert.rejects(access.setSignInSetting(s, 'webMaxSec', 60), /0 \(off\) or 300 to 604800/);
+  await assert.rejects(access.setSignInSetting(s, 'webMaxSec', 3600), /shown only: the switch refuses/);
   await assert.rejects(access.setSignInSetting(s, 'delaySec', 11), /0 \(off\) or 1 to 10/);
   await assert.rejects(access.setSignInSetting(s, 'passwordDays', 1.5), /Password expiry/);
   await assert.rejects(access.setSignInSetting(s, 'linePassword', 1), /setting must be/);
