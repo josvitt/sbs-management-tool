@@ -52,7 +52,13 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       # The real app in Chromium against a recorded switch (test/e2e).
+      # Every /api answer it gives is kept and then checked against the API
+      # contract (api/openapi.json).
       - run: npm run test:e2e
+        env:
+          SBS_API_SAMPLES: ${{ runner.temp }}/api-samples.jsonl
+      - name: Check every answer against the API contract
+        run: node scripts/api-contract.js check "$RUNNER_TEMP/api-samples.jsonl"
       - name: Keep the report when a test fails
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

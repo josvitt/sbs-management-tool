@@ -67,42 +67,11 @@ process.on('unhandledRejection', (reason) => {
 
 const app = require('./web');
 
-require('./routes/snmp')(app);
-require('./routes/snmp-config')(app);
-require('./routes/config')(app);
-require('./routes/opc')(app);
-require('./routes/aaa')(app);
-require('./routes/flash')(app);
-require('./routes/maint')(app);
-require('./routes/system')(app);
-require('./routes/port-features')(app);
-require('./routes/stp-settings')(app);
-require('./routes/security-settings')(app);
-require('./routes/ipv6-settings')(app);
-require('./routes/qos-settings')(app);
-require('./routes/dhcp-settings')(app);
-require('./routes/traffic-monitor')(app);
-require('./routes/switch-logs')(app);
-require('./routes/watch')(app);
-require('./routes/access')(app);
-require('./routes/phonepower')(app);
-require('./routes/neighbours')(app);
-require('./routes/clear')(app);
-require('./routes/diag')(app);
-require('./routes/monitoring')(app);
-require('./routes/state')(app);
-require('./routes/streams')(app);
-require('./routes/ports')(app);
-require('./routes/layouts')(app);
-require('./routes/checks')(app);
-require('./routes/health')(app);
-
 const updater = require('./updater').create({ log, restart: () => shutdown('update', updateBoot.RESTART) });
-require('./routes/update')(app, updater);
-
 const server = http.createServer(app);
 const wss = new WebSocketServer({ server, verifyClient: guard.verifyClient(log) });
-require('./routes/terminal')(app, wss);
+// Every route, in one list (routes/index.js; the API contract test reads it too).
+require('./routes')(app, { updater, wss });
 
 const PORT = process.env.PORT || 3000;
 // Start the syslog receiver alongside the web server. A failure to bind

@@ -166,6 +166,16 @@ function recordedAgent(varbinds, opts) {
           }
           setImmediate(() => cb(null, out));
         },
+        // net-snmp's subtree(oid, [maxRepetitions], feed, done): every
+        // object under oid, handed to feed in one batch.
+        subtree(oid, maxRepetitions, feed, done) {
+          if (typeof maxRepetitions === 'function') { done = feed; feed = maxRepetitions; }
+          count('getBulk');
+          const out = [];
+          let cur = after(oid);
+          while (cur.type !== snmp.ObjectType.EndOfMibView && cur.oid.startsWith(oid + '.')) { out.push(cur); cur = after(cur.oid); }
+          setImmediate(() => { if (out.length) feed(out); done(null); });
+        },
         set(vbs, cb) {
           count('set');
           if (!o.writable) return setImmediate(() => cb(new Error('The recorded switch is read-only.')));

@@ -844,3 +844,39 @@ loaded, and Windows will not rename a folder holding a loaded file.
   `POST /api/update/check | install | rollback | settings`, all behind
   the request guard like every route. Install refuses with 409 when there is
   nothing newer or an update is already running.
+
+## 13. The API contract (`api/`)
+
+The HTTP API and the terminal's WebSocket are written down as data, so any
+server (this one, or one written later in another language) can be checked
+against the same files. `api/README.md` says what each file promises.
+
+- **`api/openapi.json`** (OpenAPI 3.1): an operation for **every route the app
+  registers** (`routes/index.js` is the one list; `server.js` calls it), with
+  `x-writes-switch` (the route passes `writeHold()`), the request's schema,
+  the answer's schema, and one example request. It is drafted from real
+  answers, not written by hand: `npm run api:samples` runs the browser tests
+  and a sweep of every read route and every write in `api/examples.json`
+  against the recorded switch (test/e2e/support/serve.js), keeping each
+  answer (`test/support/api-samples.js`); `npm run api:draft` redrafts the
+  file from them. A drafted schema promises the JSON types and the keys every
+  sample had; it never forbids an extra key, so **adding a field is not a
+  contract change, and removing or retyping one is**. Secrets never reach a
+  sample: a target's are dropped, any other is `<redacted>`.
+- **`api/examples.json`**: example bodies for the writes no browser test
+  makes, and the setup an example needs (requests to make first, values the
+  recorded switch holds).
+- **`api/websocket.json`** (JSON Schema): every frame the page sends and the
+  server sends, written by hand from `routes/terminal.js`.
+- **The checks.** `test/api-contract.test.js` fails when a route has no
+  operation or an operation has no route, when a route that writes is not
+  marked so, when a frame type in terminal.js is missing from
+  websocket.json, and when any example, replayed against the real server on
+  the recorded switch, answers differently or outside its schema; it also
+  checks real WebSocket frames. CI's browser-test job checks every answer the
+  browser tests get against the contract (`scripts/api-contract.js check`).
+- **A new route, or a changed answer:** add a browser test or an entry in
+  `api/examples.json` that calls it, run `npm run api:samples` and
+  `npm run api:draft`, and commit the redrafted `api/openapi.json` with the
+  change. An operation with `"x-verified": false` has no described answer
+  yet; `api/README.md` lists them.
