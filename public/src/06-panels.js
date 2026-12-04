@@ -389,7 +389,7 @@
       // turn it on (portActionsCell, 07-ports.js).
       // Inside the popup the port is already open, so its actions leave out
       // "Open port" (detail: null) and offer Shut down even on a faulted port.
-      const act = info && Object.assign({}, info, { detail: null });
+      const act = info && Object.assign({}, info, { detail: null, inPopup: true });
       if (act) {
         pane.appendChild(el('div', 'port-detail-sub', 'Actions'));
         const t = el('table', 'pd-acts');

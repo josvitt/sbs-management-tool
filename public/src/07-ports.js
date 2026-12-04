@@ -1094,6 +1094,18 @@
             explain: info.name + ' faces ' + info.uplink + '. If this PC reaches the switch through it, the app loses the switch, and only the console or someone at the switch can turn the port back on.'
           } : null);
         group.push(b);
+        // Forget the addresses this port learned (rlIfClearPortMacAddresses),
+        // after moving a device. No setting changes, so nothing is unsaved.
+        if (info.inPopup && info.l2l3 !== 'L3') {
+          group.push(actBtnConfirm('Forget MACs', (e) => runButtonAction(e.currentTarget, {
+            failLabel: info.name, spinLabel: 'Clearing\u2026',
+            run: () => apiPost('/api/clear/macs', { target: s.target, ifIndex: info.ifIndex }),
+            ok: (res) => res && res.ok && !(res.body && res.body.error),
+            error: (res) => (res && res.body && res.body.error) || 'unknown',
+            onApplied: () => appLog('info', 'MAC addresses cleared', { host: s.host, port: info.name })
+          }).catch(() => {}), '', 'Forget the MAC addresses ' + info.name + ' learned, so the switch learns them again',
+          { explain: 'Traffic to those devices floods every port in their VLAN until the switch hears from them again, usually within a second.' }));
+        }
       }
       if (group.length) td.appendChild(actGroup(group));
       else td.appendChild(el('span', 'card-sub', '\u2014'));

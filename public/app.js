@@ -3819,7 +3819,7 @@
       // turn it on (portActionsCell, 07-ports.js).
       // Inside the popup the port is already open, so its actions leave out
       // "Open port" (detail: null) and offer Shut down even on a faulted port.
-      const act = info && Object.assign({}, info, { detail: null });
+      const act = info && Object.assign({}, info, { detail: null, inPopup: true });
       if (act) {
         pane.appendChild(el('div', 'port-detail-sub', 'Actions'));
         const t = el('table', 'pd-acts');
@@ -5031,6 +5031,18 @@
             explain: info.name + ' faces ' + info.uplink + '. If this PC reaches the switch through it, the app loses the switch, and only the console or someone at the switch can turn the port back on.'
           } : null);
         group.push(b);
+        // Forget the addresses this port learned (rlIfClearPortMacAddresses),
+        // after moving a device. No setting changes, so nothing is unsaved.
+        if (info.inPopup && info.l2l3 !== 'L3') {
+          group.push(actBtnConfirm('Forget MACs', (e) => runButtonAction(e.currentTarget, {
+            failLabel: info.name, spinLabel: 'Clearing\u2026',
+            run: () => apiPost('/api/clear/macs', { target: s.target, ifIndex: info.ifIndex }),
+            ok: (res) => res && res.ok && !(res.body && res.body.error),
+            error: (res) => (res && res.body && res.body.error) || 'unknown',
+            onApplied: () => appLog('info', 'MAC addresses cleared', { host: s.host, port: info.name })
+          }).catch(() => {}), '', 'Forget the MAC addresses ' + info.name + ' learned, so the switch learns them again',
+          { explain: 'Traffic to those devices floods every port in their VLAN until the switch hears from them again, usually within a second.' }));
+        }
       }
       if (group.length) td.appendChild(actGroup(group));
       else td.appendChild(el('span', 'card-sub', '\u2014'));
@@ -20282,13 +20294,27 @@
 
   // A card whose layout is one note or one table: a change between the two
   // is structural (B2), the rows themselves reconcile in place.
-  function noteOrTable(s, body, p, rows, empty, lead, mount) {
+  function noteOrTable(s, body, p, rows, empty, lead, mount, reset) {
     const shape = rows.length ? 't' : '';
     if (s._ktReconcile && p._ntShape !== shape) { s._ktStructural = true; return; }
     p._ntShape = shape;
     if (!rows.length) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', empty)); return; }
     if (lead && !s._ktReconcile) body.appendChild(el('div', 'card-sub', lead));
+    if (reset && s.target && !s._ktReconcile) body.appendChild(subHead('Counters', '', [reset()]).node);
     mount();
+  }
+
+  // A "Reset to zero" button: one SET of the switch's clear object
+  // (switch-clear.js, /api/clear/*), then the card's reader again. Clearing
+  // changes no setting, so the configuration is not marked unsaved.
+  function resetBtn(s, key, payload, what, url) {
+    return actBtnConfirm('Reset to zero', (e) => runButtonAction(e.currentTarget, {
+      failLabel: 'Reset ' + what, spinLabel: 'Resetting\u2026',
+      run: () => sidePost(url || '/api/clear/counters', Object.assign({ target: s.target }, payload)),
+      ok: (r) => r && r.ok,
+      error: (r) => (r && r.error) || 'unknown error',
+      settle: () => panelLoad(s, key)
+    }), null, 'Set ' + what + ' back to zero', { explain: 'The switch counts ' + what + ' again from zero. The old numbers are gone.' });
   }
 
   // Ports in the switch's order, by ifIndex.
@@ -20320,7 +20346,7 @@
             { v: r.dropped ? dropShare(share) : '\u2014', mono: true },
             { v: which.length ? which.join(', ') : 'None' }]
         };
-      }), { pageSize: 30 }));
+      }), { pageSize: 30 }), () => resetBtn(s, 'watch', { what: 'queues', ifIndex: 0 }, 'queue drops'));
   }
 
   /** A share of packets as a percentage a person reads: "0.02%", "3.1%", "<0.01%". */
@@ -20348,7 +20374,7 @@
         key: 'st:' + r.ifIndex + ':' + r.traffic,
         cells: [{ v: portNameOf(s, r.ifIndex) }, { v: STORM_TRAFFIC_WORDS[r.traffic] || sentenceCase(r.traffic || '') },
           { pill: 'warn', v: fmtBytes(r.droppedBytes) }, { v: r.lastDrop || '\u2014', mono: true }]
-      }))));
+      }))), () => resetBtn(s, 'watch', { what: 'storm', ports: Array.from(new Set(rows.map((r) => r.ifIndex))) }, 'storm control drops'));
   }
 
   // ---- PoE on every port ----
@@ -20378,7 +20404,7 @@
             anyBt ? { v: pairs || '\u2014' } : { v: x.limitMw ? watts(x.limitMw) : 'By class' },
             faults.length ? { pill: 'warn', v: faults.join(', ') } : { v: 'None' }]
         };
-      })));
+      })), rows.some((x) => x.bt && poeBtFaults(x.bt).length) ? () => resetBtn(s, 'portfeatures', { what: 'poe', ifIndex: 0 }, 'PoE fault counters') : null);
   }
 
   // ---- SFP modules ----
@@ -20491,7 +20517,7 @@
       () => mountInto(body, s, p, 'watch:acldeny', ['Port', 'Denied'], rows.map((r) => ({
         key: 'ad:' + r.ifIndex,
         cells: [{ v: portNameOf(s, r.ifIndex) }, { pill: 'warn', v: grouped(r.denied) }]
-      }))));
+      }))), () => resetBtn(s, 'watch', { what: 'aclDenies', ifIndex: 0 }, 'access list denies'));
   }
 
   // =================================================================
@@ -21017,7 +21043,11 @@
     }
 
     // ---- Counters ----
-    sub('LLDP and pause frames', counted.length ? 'Per port, since the switch started. Ports with nothing counted are left out.' : '');
+    if (!s._ktReconcile) {
+      const lldpPorts = counted.filter((x) => x.lldp && (x.lldp.sent || x.lldp.received)).map((x) => x.port);
+      body.appendChild(subHead('LLDP and pause frames', counted.length ? 'Per port, since the switch started or the LLDP counters were reset. Ports with nothing counted are left out.' : '',
+        s.target && lldpPorts.length ? [resetBtn(s, 'neighbours', { what: 'lldp', ports: lldpPorts }, 'the LLDP counters')] : []).node);
+    }
     if (counted.length) {
       mountInto(body, s, p, 'nb:counts', ['Port', 'LLDP sent', 'LLDP received', 'Bad or dropped', 'Neighbours timed out', 'Flow control', 'Pause frames in / out'], counted.map((x) => {
         const l = x.lldp || {}, pz = x.pause || {};

@@ -43,6 +43,15 @@ test.describe('Drops and hardware', () => {
   test.describe('with drops and an SFP module', () => {
     test.use({ onSwitch: { varbinds: ON_TOP } });
 
+    test('Reset to zero on storm control drops asks once more, then clears', async ({ page }) => {
+      await openSection(page, 'Drops and hardware');
+      const storm = page.locator('#card-b_stormdrops');
+      await storm.getByRole('button', { name: 'Reset to zero' }).click();
+      await storm.getByRole('button', { name: 'Confirm?' }).click();
+      await expect(storm.getByRole('button', { name: 'Reset to zero' })).toBeVisible();
+      await expect(page.getByText(/Reset storm control drops failed/)).toHaveCount(0);
+    });
+
     test('lists the port that dropped first, storm drops, the modules and their readings', async ({ page }) => {
       await openSection(page, 'Drops and hardware');
       const queues = page.locator('#card-b_qdrops');
