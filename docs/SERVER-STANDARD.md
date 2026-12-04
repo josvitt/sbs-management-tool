@@ -454,6 +454,10 @@ gate above and inherits its blind spot.
 
 ## 6. Persistence helpers
 
+Every file the server keeps, and its exact format, is in `docs/STORAGE.md`
+(held to the code by `test/storage-spec.test.js`). A new store, or a change
+to what one holds, changes that page in the same pull request.
+
 - **`rotate.writeFileAtomic(file, data, { mode })`** — the ONE way a
   whole-file store reaches disk (`state.enc`, `history.json`,
   `layouts.json`, `checks.json`): temp file, fsync, rename, so a crash mid-write can never
@@ -724,6 +728,11 @@ back, not just return.
 
 ## 12. Self-update from GitHub releases
 
+The protocol itself (what a release must contain, every file under
+`updates/`, the start-up order, and what the first release of a server in
+another language must still do) is `docs/UPDATE-PROTOCOL.md`. This section
+says why it is built this way.
+
 The app updates itself from the repository's releases (every merge to main
 publishes one, `.github/workflows/release.yml`, once CI has passed on that
 commit, so a merge that fails its tests is never offered to an install). It is split in two because
@@ -800,7 +809,7 @@ loaded, and Windows will not rename a folder holding a loaded file.
   `config-history/`, `daemon/` (node-windows' service wrapper), `updates/`.
   A store must live at one of these names in the install folder, never
   inside a code folder such as `routes/` (§6). A new store adds its name
-  here.
+  here, in `docs/UPDATE-PROTOCOL.md` §5 and in `docs/STORAGE.md`.
 - **Restart.** An update exits once, with 75, when it is prepared. Exit
   code 75 is restarted by node-windows' wrapper (any exit) and systemd
   (`Restart=on-failure`); `start.bat` runs `scripts/run.js`, which restarts
