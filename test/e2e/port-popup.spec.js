@@ -44,6 +44,45 @@ test.describe('Port popup', () => {
     await expect(page.getByText('Apply what LLDP sends failed')).toHaveCount(0);
   });
 
+  // .253 has no phone location set. A street address and an ELIN go as
+  // one write each, and the popup opened again shows them.
+  test('the Features tab sets a phone location', async ({ page }) => {
+    await page.getByRole('button', { name: 'gi1/0/3, Up' }).click();
+    const popup = page.getByRole('dialog', { name: 'gi1/0/3' });
+    await popup.getByRole('button', { name: 'Features', exact: true }).click();
+    await expect(popup.getByText('tick Location under What LLDP sends')).toBeVisible();
+    await popup.getByRole('textbox', { name: 'Country code' }).fill('us');
+    await popup.getByRole('textbox', { name: 'City' }).fill('Austin');
+    await popup.getByRole('textbox', { name: 'Floor' }).fill('2');
+    await popup.getByRole('textbox', { name: 'Emergency number (ELIN)' }).fill('5125550100');
+    await popup.getByRole('button', { name: 'Apply phone location' }).click();
+    await expect(popup).toBeHidden();
+    await expect(page.getByText('Apply phone location failed')).toHaveCount(0);
+
+    // The page reads the port's settings again after the write.
+    await expect(async () => {
+      await page.getByRole('button', { name: 'gi1/0/3, Up' }).click();
+      await popup.getByRole('button', { name: 'Features', exact: true }).click();
+      try {
+        await expect(popup.getByRole('textbox', { name: 'Country code' })).toHaveValue('US', { timeout: 500 });
+        await expect(popup.getByRole('textbox', { name: 'City' })).toHaveValue('Austin', { timeout: 500 });
+        await expect(popup.getByRole('textbox', { name: 'Emergency number (ELIN)' })).toHaveValue('5125550100', { timeout: 500 });
+      } finally {
+        await popup.getByRole('button', { name: 'Close' }).click();
+      }
+    }).toPass({ timeout: 10000 });
+  });
+
+  test('a short emergency number is refused with the reason', async ({ page }) => {
+    await page.getByRole('button', { name: 'gi1/0/3, Up' }).click();
+    const popup = page.getByRole('dialog', { name: 'gi1/0/3' });
+    await popup.getByRole('button', { name: 'Features', exact: true }).click();
+    await popup.getByRole('textbox', { name: 'Emergency number (ELIN)' }).fill('911');
+    await popup.getByRole('button', { name: 'Apply phone location' }).click();
+    await expect(page.getByText(/10 to 25 digits/).first()).toBeVisible();
+    await expect(popup).toBeVisible();
+  });
+
   // The PoE tab's Priority box: the one that offers "critical".
   const priorityOf = (popup) => popup.getByRole('combobox').filter({ has: popup.page().getByRole('option', { name: 'critical' }) });
 

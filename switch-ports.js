@@ -44,6 +44,11 @@
  *       extendedPD, inventory).
  *     .253 (4.1.9.92), 3 Dec 2026, every port: 802.3 0x40 (power only), MED
  *       supported 0xf4, sent 0xc0 (capabilities and network policy).
+ *   lldpXMedLocLocationTable 1.0.8802.1.1.2.1.5.1.1.2.9.1 (v2.26), index
+ *     port number . LocationSubtype (coordinateBased 2, civicAddress 3,
+ *     elin 4): .2 Info, OCTET STRING 0..256. Empty on .253 until set. A civic
+ *     address is LCI length, what, country, then type/length/value parts
+ *     (RFC 4776); an ELIN is ASCII digits; a coordinate is the 16-byte LCI.
  *   cdpGlobalRun 1.3.6.1.4.1.9.9.23.1.3.1; cdpInterfaceEnable
  *     1.3.6.1.4.1.9.9.23.1.1.1.1.2 (ifIndex)
  *   rlEee V.149: .1 Enable; .2.1 per-port (.1 Admin, .3 Remote, .4 Oper)
@@ -88,6 +93,15 @@ const LLDP_TLVS = {
   med: ['capabilities', 'networkPolicy', 'location', 'extendedPSE', 'extendedPD', 'inventory']
 };
 const CDP_IF = '1.3.6.1.4.1.9.9.23.1.1.1.1';
+// lldpXMedLocLocationTable: index port number (the ifIndex) . subtype, .2 Info.
+const LLDP_MED_LOCATION = '1.0.8802.1.1.2.1.5.1.1.2.9.1';
+const LOCATION_KIND = { coordinate: 2, civic: 3, elin: 4 };
+// RFC 4776 civic address types the panel names. Others read back as `other`.
+const CIVIC_TYPES = {
+  state: 1, county: 2, city: 3, district: 4, street: 6, streetSuffix: 18, number: 19,
+  numberSuffix: 20, landmark: 21, extra: 22, name: 23, postcode: 24, building: 25,
+  unit: 26, floor: 27, room: 28
+};
 const EEE_PORTS = V + '.149.2.1';
 const SPAN_DEST = V + '.219.2.1';
 const SPAN_SRC = V + '.219.3.1';
@@ -542,6 +556,88 @@ async function setLldpTlvs(session, ifIndex, want) {
   return Object.assign({ ifIndex: ifx }, r);
 }
 
+/**
+ * A civic address as LLDP-MED sends it (ANSI/TIA-1057 10.2.4.3.2, RFC 4776):
+ * LCI length, what (2: the client), the 2-letter country code, then each
+ * part as type, length, text. { country, state?, city?, ... } (CIVIC_TYPES).
+ */
+function civicBytes(addr) {
+  const a = addr || {};
+  const cc = String(a.country || '').trim().toUpperCase();
+  if (!/^[A-Z]{2}$/.test(cc)) throw new Error('The country must be a 2-letter code, such as US or DE.');
+  const parts = [Buffer.from([2]), Buffer.from(cc, 'ascii')];
+  for (const k of Object.keys(a)) {
+    if (k === 'country' || a[k] == null || String(a[k]).trim() === '') continue;
+    const t = CIVIC_TYPES[k];
+    if (!t) throw new Error('Unknown address part: ' + k + '.');
+    const v = Buffer.from(String(a[k]).trim(), 'utf8');
+    if (v.length > 255) throw new Error('The ' + k + ' is too long.');
+    parts.push(Buffer.from([t, v.length]), v);
+  }
+  const body = Buffer.concat(parts);
+  if (body.length + 1 > 256) throw new Error('The address is too long (256 bytes at most).');
+  return Buffer.concat([Buffer.from([body.length]), body]);
+}
+/** The address back from civicBytes. A value it cannot parse gives null. */
+function civicOf(b) {
+  if (!Buffer.isBuffer(b) || !b.length) return null;
+  let i = b[0] === b.length - 1 ? 1 : 0;   // the LCI length byte, when it is there
+  if (b.length - i < 3) return null;
+  const out = { country: b.slice(i + 1, i + 3).toString('ascii') };
+  i += 3;
+  const names = Object.keys(CIVIC_TYPES);
+  while (i < b.length) {
+    if (i + 2 > b.length || i + 2 + b[i + 1] > b.length) return null;
+    const t = b[i], v = b.slice(i + 2, i + 2 + b[i + 1]).toString('utf8');
+    const n = names.find((k) => CIVIC_TYPES[k] === t);
+    if (n) out[n] = v; else (out.other = out.other || []).push({ type: t, value: v });
+    i += 2 + b[i + 1];
+  }
+  return out;
+}
+/** Location bytes for one kind from what the panel sends. */
+function locationBytes(kind, value) {
+  if (kind === 'civic') return civicBytes(value);
+  if (kind === 'elin') {
+    const d = String(value == null ? '' : value).trim();
+    if (!/^[0-9]{10,25}$/.test(d)) throw new Error('An emergency number (ELIN) is 10 to 25 digits.');
+    return Buffer.from(d, 'ascii');
+  }
+  if (kind === 'coordinate') {
+    const h = String(value == null ? '' : value).replace(/[\s:.-]/g, '');
+    if (!/^[0-9a-fA-F]{32}$/.test(h)) throw new Error('A coordinate location is 16 bytes, written as 32 hex digits.');
+    return Buffer.from(h, 'hex');
+  }
+  throw new Error('The location kind must be civic, elin or coordinate.');
+}
+function locationOf(kind, b) {
+  if (!Buffer.isBuffer(b) || !b.length) return null;
+  if (kind === 'civic') return civicOf(b) || { raw: b.toString('hex') };
+  if (kind === 'elin') return b.toString('ascii');
+  return b.toString('hex');
+}
+
+/**
+ * The location LLDP-MED sends on one port, for phones that place emergency
+ * calls: kind civic ({ country, city, ... }), elin (digits) or coordinate
+ * (32 hex digits). A null or empty value clears that kind. The read-back
+ * decides; a refused write puts the old value back.
+ */
+async function setLldpLocation(session, ifIndex, kind, value) {
+  const ifx = checkFront(ifIndex);
+  const sub = LOCATION_KIND[kind];
+  if (!sub) throw new Error('The location kind must be civic, elin or coordinate.');
+  const empty = value == null || value === '' || (kind === 'civic' && typeof value === 'object' && !Object.keys(value).some((k) => String(value[k] == null ? '' : value[k]).trim()));
+  const want = empty ? Buffer.alloc(0) : locationBytes(kind, value);
+  const oid = LLDP_MED_LOCATION + '.2.' + ifx + '.' + sub;
+  const old = await getBytes(session, oid);
+  const r = await tryForms(session, [['one SET', [[OCT(oid, want)]]]], async () => {
+    const now = await getBytes(session, oid);
+    return want.length ? !!now && now.equals(want) : !now || !now.length;
+  }, old ? [OCT(oid, old)] : null);
+  return Object.assign({ ifIndex: ifx, kind, location: locationOf(kind, want) }, r);
+}
+
 async function setLldpPort(session, ifIndex, admin) {
   const ifx = checkFront(ifIndex);
   const v = Number(Object.keys(LLDP_ADMIN).find((k) => LLDP_ADMIN[k] === admin));
@@ -922,6 +1018,18 @@ async function readPorts(session) {
   const front0 = ifs.filter((i) => i < 1000);
   const dot3Tlvs = new Map((await safe(getRows(session, LLDP_DOT3_PORTS, [1], front0), [])).map((r) => [r.index[0], r.cols[1]]));
   const medTlvs = new Map((await safe(getRows(session, LLDP_MED_PORTS, [1, 2], front0), [])).map((r) => [r.index[0], r.cols]));
+  const locations = new Map();
+  // Raw bytes: a civic address is binary, which the described walk would turn to text.
+  const { boundedWalkPromise } = require('./collection');
+  const locBase = LLDP_MED_LOCATION + '.2';
+  for (const vb of await safe(boundedWalkPromise(session, locBase, 'getbulk', { maxRows: 600, raw: true }), [])) {
+    const [port, sub] = String(vb.oid).slice(locBase.length + 1).split('.').map(Number);
+    const kind = Object.keys(LOCATION_KIND).find((k) => LOCATION_KIND[k] === sub);
+    const v = kind && locationOf(kind, vb.value);
+    if (v == null) continue;
+    if (!locations.has(port)) locations.set(port, {});
+    locations.get(port)[kind] = v;
+  }
   const cdpPorts = await safe(getRows(session, CDP_IF, [2], ifs), []);
   const eeePorts = await safe(getRows(session, EEE_PORTS, [1, 3, 4], ifs), []);
   const mirror = await safe(readMirror(session), { destinations: [], sources: [] });
@@ -944,7 +1052,8 @@ async function readPorts(session) {
           dot3: bitNames(dot3Tlvs.get(p), LLDP_TLVS.dot3),
           med: bitNames(med[2], LLDP_TLVS.med),
           medSupported: bitNames(med[1], LLDP_TLVS.med)
-        }
+        },
+        location: Object.assign({ civic: null, elin: null, coordinate: null }, locations.get(p))
       };
     }) },
     cdp: { enabled: truth(s.cdp), ports: cdpPorts.map((r) => ({ ifIndex: r.index[0], on: truth(r.cols[2]) })) },
@@ -975,7 +1084,7 @@ module.exports = {
   setLoopback, setLoopbackPort, setJumbo, setProtectedPort, setUdld, setUdldPort, setGreen, setGreenPort,
   PROTECTED, UDLD_PORTS, GREEN_PORTS, UDLD_TIMES,
   readPorts, readPortErrors, presentPorts, presentTypes, setPoe, setPortSecurity, setStorm, setErrdisableInterval, setErrdisableCause, setGlobal,
-  setLldpPort, setLldpTlvs, bitNames, bitsOf, LLDP_TLVS, LLDP_DOT3_PORTS, LLDP_MED_PORTS, setCdpPort, setEeePort, addMirror, removeMirror, addMirrorSource, removeMirrorSource, cableTest, walkColumns, getRows, counterValue, SCALARS, PRESENT_TYPE, TRAFFIC,
+  setLldpPort, setLldpTlvs, setLldpLocation, civicBytes, civicOf, LLDP_MED_LOCATION, CIVIC_TYPES, bitNames, bitsOf, LLDP_TLVS, LLDP_DOT3_PORTS, LLDP_MED_PORTS, setCdpPort, setEeePort, addMirror, removeMirror, addMirrorSource, removeMirrorSource, cableTest, walkColumns, getRows, counterValue, SCALARS, PRESENT_TYPE, TRAFFIC,
   PETH, RL_PETH, BT_PORTS, DOT3, QUEUE_STATS, SWIF, STORM, ERRDIS, LLDP_PORTS, CDP_IF, EEE_PORTS, SPAN_DEST, SPAN_SRC, PHY_GET, LBD, LBD_PORTS, JUMBO,
   CAUSES, LOCK_MODE, LLDP_ADMIN, POE_PRIORITY,
   readPortSecurity: readSecurity   // port security alone, for a lock trap (module-collection.js)

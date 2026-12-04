@@ -1402,6 +1402,23 @@ adding system description, 802.3 to MAC/PHY, power and max frame size, and
 LLDP-MED adding location, each in one PDU, read back and put back (12
 checks passed, RESTORED OK).
 
+## Phone location (`switch-ports.js`, v2.26)
+
+`lldpXMedLocLocationTable` (1.0.8802.1.1.2.1.5.1.1.2.9.1), index port number
+(the ifIndex) then LocationSubtype (coordinateBased 2, civicAddress 3, elin
+4); column 2 `lldpXMedLocLocationInfo`, read-write OCTET STRING 0..256, no
+RowStatus. Empty on .253 (4.1.9.92) on 4 Dec 2026: nothing set, so there was
+no switch-made row to copy. The bytes follow ANSI/TIA-1057 and RFC 4776: a
+civic address is LCI length, what (2, the client), the 2-letter country code,
+then type/length/value parts; an ELIN is the digits as ASCII; a coordinate is
+the 16-byte RFC 3825 LCI. The app reads the column with a raw walk (a described
+walk would turn the binary civic bytes to text), clears a kind with an empty
+string, and puts the old value back if a write does not read back.
+Set on .253, 4 Dec 2026, `scripts/switch-test-lldp-location.js` on gi1/0/4:
+a civic address, an ELIN and a coordinate LCI each took one SET and read back
+byte for byte; an empty string cleared each, and a cleared kind has no row
+at all (a GET answers noSuchInstance). 12 checks passed, RESTORED OK.
+
 ## MIB databases
 
 `public/mib/oid-db.json` (C1200/C1300) and `oid-db-c1300x.json` (C1300X) are
