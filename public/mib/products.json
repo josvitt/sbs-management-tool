@@ -1,27 +1,108 @@
 {
-  "_comment": "Product registry - the single source of truth for which switch lines the app knows, which MIB database each uses, how to recognise one from its model string, and which features the MIB proves it has. Read by the browser (MIB Explorer, product picker) and by the server (products.js: detection + gating). C1200 and C1300 share one MIB set (they are byte-identical); C1300X has its own, which adds OSPF/OSPFv3 and PTP and renumbers the 802.3bt PoE table. 'match' prefixes are tested most-specific-first, so C1300X wins over C1300.",
+  "_comment": "Product registry - the single source of truth for which switch lines the app knows, which MIB database each uses, how to recognise one from its model string, and which features the MIB proves it has. Read by the browser (MIB Explorer, product picker) and by the server (products.js: detection + gating). C1200 and C1300 share one MIB set (they are byte-identical); C1300X has its own, which adds OSPF/OSPFv3 and PTP and renumbers the 802.3bt PoE table. 'match' prefixes are tested most-specific-first, so C1300X wins over C1300. 'models' lists each PoE model's power budget and PoE port count from Cisco's datasheet (health.js: the budget a switch is held to when it does not report one, and the floor below which a power source is a placeholder).",
   "default": "C1300",
   "products": [
     {
       "line": "C1300X",
       "label": "Catalyst 1300X",
       "db": "mib/oid-db-c1300x.json",
-      "match": ["C1300X"],
-      "features": { "ospf": true, "ptp": true }
+      "match": [
+        "C1300X"
+      ],
+      "features": {
+        "ospf": true,
+        "ptp": true
+      }
     },
     {
       "line": "C1300",
       "label": "Catalyst 1300",
       "db": "mib/oid-db.json",
-      "match": ["C1300"],
-      "features": { "ospf": false, "ptp": false }
+      "match": [
+        "C1300"
+      ],
+      "features": {
+        "ospf": false,
+        "ptp": false
+      },
+      "models": {
+        "C1300-8P-E-2G": {
+          "poeWatts": 67,
+          "poePorts": 8
+        },
+        "C1300-8FP-2G": {
+          "poeWatts": 120,
+          "poePorts": 8
+        },
+        "C1300-16P-2G": {
+          "poeWatts": 120,
+          "poePorts": 16
+        },
+        "C1300-16FP-2G": {
+          "poeWatts": 240,
+          "poePorts": 16
+        },
+        "C1300-24P-4G": {
+          "poeWatts": 195,
+          "poePorts": 24
+        },
+        "C1300-24FP-4G": {
+          "poeWatts": 375,
+          "poePorts": 24
+        },
+        "C1300-48P-4G": {
+          "poeWatts": 375,
+          "poePorts": 48
+        },
+        "C1300-48FP-4G": {
+          "poeWatts": 740,
+          "poePorts": 48
+        },
+        "C1300-16P-4X": {
+          "poeWatts": 120,
+          "poePorts": 16
+        },
+        "C1300-24P-4X": {
+          "poeWatts": 195,
+          "poePorts": 24
+        },
+        "C1300-24FP-4X": {
+          "poeWatts": 375,
+          "poePorts": 24
+        },
+        "C1300-48P-4X": {
+          "poeWatts": 375,
+          "poePorts": 48
+        },
+        "C1300-48FP-4X": {
+          "poeWatts": 740,
+          "poePorts": 48
+        },
+        "C1300-8MGP-2X": {
+          "poeWatts": 120,
+          "poePorts": 8
+        },
+        "C1300-24MGP-4X": {
+          "poeWatts": 375,
+          "poePorts": 24
+        },
+        "C1300-48MGP-4X": {
+          "poeWatts": 740,
+          "poePorts": 48
+        }
+      }
     },
     {
       "line": "C1200",
       "label": "Catalyst 1200",
       "db": "mib/oid-db.json",
-      "match": ["C1200"],
-      "features": { "ospf": false, "ptp": false }
+      "match": [
+        "C1200"
+      ],
+      "features": {
+        "ospf": false,
+        "ptp": false
+      }
     }
   ]
 }

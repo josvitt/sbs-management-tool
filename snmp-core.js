@@ -95,18 +95,9 @@ const startsATest = (varbinds) => varbinds.length > 0
 //     however few rows the table has, and an empty table lets them run on
 //     into the dangerous column. One row at a time, a walk meets skipFrom
 //     first and is moved past.
-// rlSshServerAuthorizedUserPublicKeyFingerprintAlgorithm: on .253
-// (4.1.9.92), 3 Dec 2026, reading it for an ECDSA key crashed the switch
-// (a fatal Range error in its SNMP task, then a restart). It follows the
-// key table (V.78.2.3.1, last column .4) and the fingerprint table's user
-// name (.5.1.1); the app reads the fingerprint (.5.1.4) and nothing between.
-const NEVER_READ = [{
-  name: 'rlSshServerAuthorizedUserPublicKeyFingerprintAlgorithm',
-  column: '1.3.6.1.4.1.9.6.1.101.78.2.5.1.2',
-  skipFrom: '1.3.6.1.4.1.9.6.1.101.78.2.3.1.4',
-  resumeAt: '1.3.6.1.4.1.9.6.1.101.78.2.5.1.4',
-  near: '1.3.6.1.4.1.9.6.1.101.78'
-}];
+// The rules, and why each object is on the list, are data:
+// rules/never-read.json (rules/README.md says what each field means).
+const NEVER_READ = require('./rules/never-read.json').rules;
 const under = (oid, base) => oid === base || oid.startsWith(base + '.');
 
 /** The NEVER_READ entry a GET of these OIDs would read, or null. */

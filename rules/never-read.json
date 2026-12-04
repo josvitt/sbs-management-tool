@@ -1,0 +1,14 @@
+{
+ "_about": "Objects the app never reads, because reading them has crashed a switch. snmp-core.js applies these rules to every request that goes to a switch (rules/README.md). A GET that names `column` is refused. A GETNEXT or GETBULK that would start in [skipFrom, resumeAt) starts at resumeAt instead. A GETBULK that starts under `near` and before skipFrom asks for one row at a time.",
+ "rules": [
+  {
+   "name": "rlSshServerAuthorizedUserPublicKeyFingerprintAlgorithm",
+   "column": "1.3.6.1.4.1.9.6.1.101.78.2.5.1.2",
+   "skipFrom": "1.3.6.1.4.1.9.6.1.101.78.2.3.1.4",
+   "resumeAt": "1.3.6.1.4.1.9.6.1.101.78.2.5.1.4",
+   "near": "1.3.6.1.4.1.9.6.1.101.78",
+   "seen": { "switch": "C1300-24MGP-4X", "firmware": "4.1.9.92", "date": "2026-12-03" },
+   "why": "Reading it for an ECDSA key crashed the switch: a fatal Range error in its SNMP task, then a restart. It follows the SSH key table (V.78.2.3.1, last column .4) and the fingerprint table's user name (.5.1.1); the app reads the fingerprint (.5.1.4) and nothing in between."
+  }
+ ]
+}
