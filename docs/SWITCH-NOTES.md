@@ -1419,6 +1419,47 @@ a civic address, an ELIN and a coordinate LCI each took one SET and read back
 byte for byte; an empty string cleared each, and a cleared kind has no row
 at all (a GET answers noSuchInstance). 12 checks passed, RESTORED OK.
 
+## Installing a CA-signed certificate (`switch-access.js`, v2.27)
+
+Read on .253 (4.1.9.92), 4 Dec 2026, `scripts/switch-probe-cert-export.js`
+(GETs only): rlSslCertificateExportTable (V.100.2.1, index id . type .
+fragment) keeps each slot's certificate (type 2) as the PEM text itself,
+BEGIN and END lines included, 64-character lines with LF, cut every 160
+characters into fragments numbered **from 0** (certificate 1: 8 fragments,
+1164 characters). No signing request (type 1) existed. The import table
+(rlSslCertificateImportTable, V.100.6.1, index id . format . fragment) held
+one row, 1.1.0. rlSslCertificateSave (V.100.3.0) read 1,
+rlSslCertificateSaveFormat (V.100.4.0) 1 (x509) and rlSslCertificateSave2
+(V.100.9.0) 2. Type 4 (certificate and private key) is never asked for and
+the export table is never walked.
+
+The app writes an import the same way: the PEM in 160-character fragments
+from 0, text and createAndGo **one fragment per SET** (all of them in one PDU
+answered tooBig, and so did a GET of eight export fragments, so certificates
+are read one fragment a GET). Then SaveFormat 1 and the slot's save object.
+A signing request is generation action 4 (generateCertificateRequest) with
+the slot and the subject, read back from type 1; certificate 2 was unchanged
+by it. A certificate for another key than the slot holds is refused before
+anything is sent.
+
+Tested on .253, 4 Dec 2026, spare certificate 2 only:
+- `scripts/switch-test-cert-import.js` (first run): the request worked
+  (993 characters), generation action 2 signed a fresh certificate for the
+  same key, the fragments went in, but **rlSslCertificateSave = 2 answered
+  commitFailed** ("Committing variable ...100.3 failed").
+- `scripts/switch-probe-cert-save.js`: with a certificate for slot 2's key
+  signed by a throwaway CA, Save = 2 again answered commitFailed, and
+  **SaveFormat 1 then rlSslCertificateSave2 (V.100.9.0) = 2 installed it**.
+  The self-signed certificate that was there went back the same way. So
+  Save2 is slot 2's save; the app uses Save for slot 1 (it read 1 where
+  Save2 read 2) with Save2 as the fallback. Slot 1 is not tested, since
+  HTTPS uses it.
+- `scripts/switch-test-cert-import.js` (second run, the app's own routes):
+  request, a fresh certificate for the same key, then the one before it
+  installed back through `/api/access/certificate/import` via "a fragment
+  per SET, then format and Save2" and read back byte for byte. 11 checks
+  passed, RESTORED OK.
+
 ## MIB databases
 
 `public/mib/oid-db.json` (C1200/C1300) and `oid-db-c1300x.json` (C1300X) are
