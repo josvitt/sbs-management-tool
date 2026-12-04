@@ -6,6 +6,8 @@
 // lockout off (window, failures and block all 0, enable false), the access
 // list during a block 'console-only'; two self-signed RSA 2048 certificates,
 // HTTPS on port 443 with certificate 1.
+// The host-key tests trust keys: keep them out of the app's known-hosts.json.
+process.env.SBS_KNOWN_HOSTS_FILE = require('path').join(require('os').tmpdir(), 'sbs-access-test-known-hosts-' + process.pid + '.json');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const snmp = require('net-snmp');
@@ -563,4 +565,80 @@ test('an SSH algorithm list that is empty, unknown or repeated is refused before
     for (const n of Object.values(access.SSH_ALGORITHMS[kind].names)) assert.ok(app.includes(n), 'the terminal speaks ' + n);
   }
   assert.equal(s.sets.length, 0);
+});
+
+// ---- The SSH server's RSA host key (v2.29) ----
+
+const sshHostKey = require('../ssh-hostkey');
+const knownHosts = require('../known-hosts');
+const { EventEmitter } = require('node:events');
+
+// A stand-in for the switch's SSH server: presents keys[current] to each
+// connection, and replaceAfterSet makes the next key current after the SET.
+function fakeSsh(keys) {
+  const sw = { current: 0, connects: 0 };
+  sshHostKey.setConnector(() => {
+    const c = new EventEmitter();
+    c.connect = (opts) => { sw.connects++; sw.lastOpts = opts; setImmediate(() => opts.hostVerifier(Buffer.from(keys[sw.current]))); };
+    c.end = () => {};
+    return c;
+  });
+  return sw;
+}
+const fp = (k) => knownHosts.fingerprint(Buffer.from(k));
+
+test('a new SSH host key is one SET, the new key is read without signing in, and trusted', async () => {
+  access.setHostKeyWait({ everyMs: 1, forMs: 200 });
+  const ssh = fakeSsh(['old-key-a', 'new-key-a']);
+  const v = sshSample();
+  const s = fakeSession(v, { afterSet: () => { ssh.current = 1; v[access.SCALARS.sshDefaultKeys] = int(100); } });
+  knownHosts.trust('10.0.0.5', 22, fp('old-key-a'));
+  const r = await access.replaceSshHostKey(s, { action: 'new', host: '10.0.0.5' });
+  assert.deepEqual(s.sets.map((p) => p.map((x) => [x.oid, x.value])), [[[access.SSH_REGENERATE, 1]]]);
+  assert.equal(r.before, fp('old-key-a'));
+  assert.equal(r.after, fp('new-key-a'));
+  assert.equal(r.defaultKeys, 'none');
+  assert.equal(knownHosts.remembered('10.0.0.5', 22), fp('new-key-a'));
+  assert.equal(ssh.lastOpts.password, undefined, 'no password is sent');
+  assert.equal(ssh.lastOpts.port, 22);
+});
+
+test('going back to the default key is rlSshServerDeleteSelfKey, and refused when RSA is already default', async () => {
+  access.setHostKeyWait({ everyMs: 1, forMs: 200 });
+  const ssh = fakeSsh(['made-key', 'default-key']);
+  const v = sshSample();
+  v[access.SCALARS.sshDefaultKeys] = int(100);
+  const s = fakeSession(v, { afterSet: () => { ssh.current = 1; v[access.SCALARS.sshDefaultKeys] = int(99); } });
+  knownHosts.trust('10.0.0.6', 22, fp('made-key'));
+  const r = await access.replaceSshHostKey(s, { action: 'default', host: '10.0.0.6' });
+  assert.deepEqual(s.sets.map((p) => p.map((x) => [x.oid, x.value])), [[[access.SSH_DELETE_SELF, 1]]]);
+  assert.equal(r.defaultKeys, 'all');
+  await assert.rejects(access.replaceSshHostKey(s, { action: 'default', host: '10.0.0.6' }), /already the switch's own/);
+  assert.equal(s.sets.length, 1);
+});
+
+test('a host key change is refused before any SET when SSH is off or the key is not the trusted one', async () => {
+  access.setHostKeyWait({ everyMs: 1, forMs: 50 });
+  fakeSsh(['someone-else']);
+  const off = sshSample();
+  off[access.SCALARS.sshOn] = int(2);
+  const s1 = fakeSession(off);
+  await assert.rejects(access.replaceSshHostKey(s1, { action: 'new', host: '10.0.0.7' }), /Turn SSH on first/);
+  const s2 = fakeSession(sshSample());
+  knownHosts.trust('10.0.0.7', 22, fp('the-real-key'));
+  await assert.rejects(access.replaceSshHostKey(s2, { action: 'new', host: '10.0.0.7' }), /different key from the one the app trusts/);
+  await assert.rejects(access.replaceSshHostKey(s2, { action: 'rotate', host: '10.0.0.7' }), /action must be/);
+  assert.equal(s1.sets.length + s2.sets.length, 0);
+  assert.equal(knownHosts.remembered('10.0.0.7', 22), fp('the-real-key'));
+});
+
+test('a key that never changes is reported, and the old key stays trusted', async () => {
+  access.setHostKeyWait({ everyMs: 1, forMs: 30 });
+  fakeSsh(['stuck-key']);
+  const s = fakeSession(sshSample());
+  knownHosts.trust('10.0.0.8', 22, fp('stuck-key'));
+  await assert.rejects(access.replaceSshHostKey(s, { action: 'new', host: '10.0.0.8' }), /still presented the old key/);
+  assert.equal(s.sets.length, 1);
+  assert.equal(knownHosts.remembered('10.0.0.8', 22), fp('stuck-key'));
+  sshHostKey.setConnector(null);
 });

@@ -174,4 +174,16 @@ test.describe('SSH server', () => {
     await expect(c.getByRole('row', { name: /^Integrity/ })).toContainText('hmac-sha2-512');
     await expect(c.getByRole('row', { name: /^Integrity/ })).not.toContainText('hmac-sha1');
   });
+
+  // The host key itself is changed only on the switch (switch-test-ssh-host-key.js):
+  // here, the row and the two-tap warning before anything is sent.
+  test('the RSA host key row warns twice before a new key is made', async ({ page }) => {
+    const c = card(page);
+    const row = c.getByRole('row', { name: /^RSA host key / });
+    await expect(row).toContainText('The switch’s own, made automatically');
+    await expect(row.getByRole('button', { name: 'Use the switch’s own' })).toHaveCount(0);
+    await row.getByRole('button', { name: 'Make new' }).click();
+    await expect(page.getByText(/The old key cannot be brought back/)).toBeVisible();
+    await expect(row.getByRole('button', { name: 'Replace the key?' })).toBeVisible();
+  });
 });

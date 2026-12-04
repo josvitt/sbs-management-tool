@@ -11,7 +11,7 @@ const access = require('../switch-access');
 const R = require('./lib/settings-route');
 
 // The refusals switch-access.js words as the operator's mistake (a 400).
-const USER_ERROR = /must be|is \d+ to \d+|\(off\) or \d+ to \d+|is shown only|Enter a|two letters|at most|is the one HTTPS uses|Paste the public key|private key|cut off|already has a key|has no key|ECDSA keys|Paste the certificate|not a certificate the app|different key|Nothing to change|Keep at least one|Unknown SSH algorithm|listed once|kind must be/;
+const USER_ERROR = /must be|is \d+ to \d+|\(off\) or \d+ to \d+|is shown only|Enter a|two letters|at most|is the one HTTPS uses|Paste the public key|private key|cut off|already has a key|has no key|ECDSA keys|Paste the certificate|not a certificate the app|different key|Nothing to change|Keep at least one|Unknown SSH algorithm|listed once|kind must be|Turn SSH on first|already the switch's own|presents a different key/;
 const writeRoute = (app, path, what, fn, session) => R.writeRoute(app, 'access', path, what, fn, USER_ERROR, session);
 
 module.exports = function register(app) {
@@ -43,6 +43,12 @@ module.exports = function register(app) {
 
   // { kind: 'mac' | 'enc' | 'kex' | 'hostkey', list: [names, in order] }
   writeRoute(app, '/api/access/ssh-algorithms', 'SSH server algorithms set', (s, b) => access.setSshAlgorithms(s, b.kind, b.list));
+
+  // { action: 'new' | 'default' }: a new RSA host key, or back to the
+  // switch's own. The app then reads the presented key over SSH (no sign-in)
+  // and trusts it. Making a key takes the switch seconds: one try, long wait.
+  writeRoute(app, '/api/access/ssh-host-key', 'SSH host key replaced', (s, b) =>
+    access.replaceSshHostKey(s, { action: b.action, host: b.target && b.target.host }), { timeout: 30000, retries: 0 });
 
   // { user, key }: an OpenSSH public key line
   writeRoute(app, '/api/access/ssh-key', 'SSH key added', (s, b) => access.addSshKey(s, b.user, b.key));

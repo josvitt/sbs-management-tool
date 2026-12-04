@@ -275,6 +275,29 @@
     } };
   }
 
+  // The RSA host key: the switch's own (made automatically) or one made on
+  // request (v2.29). Making a new one, or going back to the switch's own,
+  // cannot be undone, so each asks twice; the app then reads the new key over
+  // SSH without signing in and trusts it, so its terminal keeps working.
+  const RSA_DEFAULT = ['rsa', 'rsa and dsa', 'all'];
+  function sshHostKeyRow(s, srv) {
+    const own = RSA_DEFAULT.includes(srv.defaultKeys);
+    const done = (r) => { if (r && r.after) toast('The switch now presents ' + r.after + '. The app trusts it; other SSH clients will warn once.', 'ok'); };
+    const run = (action, label) => (e) => panelWrite('access', e.currentTarget, s, '/api/access/ssh-host-key', { action }, label, done);
+    const warn = ' The old key cannot be brought back. PuTTY and other SSH clients will warn that the key changed the next time they connect; the app’s own terminal is updated for you. Save the switch’s config to keep it after a restart.';
+    const off = srv.on === false;
+    return {
+      key: 'sshhostkey',
+      cells: [{ v: 'RSA host key' }, { v: own ? 'The switch’s own, made automatically' : 'Made on request' },
+        { cellNode: actGroup(off ? [] : [
+          actBtnConfirm('Make new', run('new', 'Make a new SSH host key'), 'danger', 'Give the switch’s SSH server a new RSA host key',
+            { label: 'Make a new host key', confirmText: 'Replace the key?', explain: 'The switch makes a new RSA key, which takes a few seconds.' + warn }),
+          own ? null : actBtnConfirm('Use the switch’s own', run('default', 'Go back to the switch’s own SSH host key'), 'danger', 'Delete the key made on request',
+            { label: 'Use the switch’s own key', confirmText: 'Replace the key?', explain: 'The switch drops the key made on request and makes a new one of its own (not the one it had before).' + warn })
+        ]), sig: srv.defaultKeys + (off ? ':off' : '') }]
+    };
+  }
+
   // A user's SSH public key: the user name and the one line from the .pub file.
   function sshKeyTab(s) {
     return { label: 'Key', fill: (pane) => {
@@ -457,6 +480,6 @@
             { cellNode: actGroup([actBtn('Change', () => openTabbedPopout(s, 'SSH ' + label.toLowerCase(), [sshAlgorithmsTab(s, k, label, list, old)], []), null,
               'Choose which ' + label.toLowerCase() + ' algorithms the switch offers')]), sig: list.join() }]
         };
-      }));
+      }).concat(srv.defaultKeys ? [sshHostKeyRow(s, srv)] : []));
     }
   }

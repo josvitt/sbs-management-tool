@@ -71,4 +71,10 @@ function trust(host, port, fp) {
   save();
 }
 
-module.exports = { check, trust, fingerprint, FILE };
+/** The fingerprint remembered for host:port, or null. */
+function remembered(host, port) {
+  const known = load().get(keyOf(host, port));
+  return known ? known.fingerprint : null;
+}
+
+module.exports = { check, trust, remembered, fingerprint, FILE };
