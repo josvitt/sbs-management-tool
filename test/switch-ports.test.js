@@ -76,7 +76,7 @@ test('readPorts reads PoE, security, storm control, errdisable, discovery, EEE, 
   assert.equal(r.errdisable.intervalSec, 300);
   assert.deepEqual(r.errdisable.causes.map((c) => [c.cause, c.recover]), [['port-security', true], ['stp-bpdu-guard', false]]);
   assert.deepEqual(r.errdisable.ports, [{ ifIndex: 7, reason: 'stp-bpdu-guard', recover: true, secondsLeft: 120 }]);
-  assert.deepEqual(r.lldp, { enabled: true, ports: [{ port: 5, admin: 'txAndRx' }] });
+  assert.deepEqual(r.lldp, { enabled: true, ports: [{ port: 5, admin: 'txAndRx', sends: { basic: null, dot3: null, med: null, medSupported: null } }] }, 'a switch that does not answer what LLDP sends shows none of it');
   assert.deepEqual(r.cdp, { enabled: false, ports: [{ ifIndex: 5, on: true }] });
   assert.deepEqual(r.eee.ports, [{ ifIndex: 5, admin: true, remote: null, oper: false }]);
   assert.deepEqual(r.mirror.destinations, [{ session: 1, ifIndex: 24, reflector: 'span', portType: 'network', remoteVlan: null, rowStatus: 1 }]);
@@ -190,4 +190,47 @@ test('readPortErrors reads one port\'s error counters and queues, 64-bit counter
     { queue: 2, txPackets: 0, txBytes: null, droppedPackets: 7, droppedBytes: null }] });
   assert.equal(s.sets.length, 0);
   await assert.rejects(ports.readPortErrors(s, 'x'), /interface number/);
+});
+
+// ---- What LLDP sends (v2.25), as .253 answered on 3 Dec 2026 ----
+
+function lldpSends() {
+  const hex = (h) => [T.OctetString, Buffer.from(h, 'hex')];
+  const v = {};
+  v[ports.PRESENT_TYPE + '.1'] = int(6);
+  v[ports.LLDP_PORTS + '.2.1'] = int(3);
+  v[ports.LLDP_PORTS + '.4.1'] = hex('f0');
+  v[ports.LLDP_DOT3_PORTS + '.1.1'] = hex('40');
+  v[ports.LLDP_MED_PORTS + '.1.1'] = hex('f4');
+  v[ports.LLDP_MED_PORTS + '.2.1'] = hex('c0');
+  return v;
+}
+
+test('readPorts names what LLDP sends on each port', async () => {
+  const r = await ports.readPorts(fakeSession(lldpSends()));
+  assert.deepEqual(r.lldp.ports[0].sends, {
+    basic: ['portDesc', 'sysName', 'sysDesc', 'sysCap'], dot3: ['power'], med: ['capabilities', 'networkPolicy'],
+    medSupported: ['capabilities', 'networkPolicy', 'location', 'extendedPSE', 'inventory']
+  });
+});
+
+test('what LLDP sends is one PDU of BITS, bit 0 the MSB, and the read-back decides', async () => {
+  const s = fakeSession(lldpSends());
+  const r = await ports.setLldpTlvs(s, 1, { dot3: ['macPhy', 'power', 'maxFrameSize'], med: ['capabilities', 'networkPolicy', 'location'] });
+  assert.equal(r.via, 'one PDU');
+  assert.deepEqual(s.sets[0].map((v) => v.oid), [ports.LLDP_DOT3_PORTS + '.1.1', ports.LLDP_MED_PORTS + '.2.1']);
+  assert.equal(ports.bitsOf(['macPhy', 'power', 'maxFrameSize'], ports.LLDP_TLVS.dot3).toString('hex'), 'd0');
+  assert.equal(ports.bitsOf(['capabilities', 'networkPolicy', 'location'], ports.LLDP_TLVS.med).toString('hex'), 'e0');
+  const after = await ports.readPorts(s);
+  assert.deepEqual(after.lldp.ports[0].sends.dot3, ['macPhy', 'power', 'maxFrameSize']);
+  assert.deepEqual(after.lldp.ports[0].sends.med, ['capabilities', 'networkPolicy', 'location']);
+});
+
+test('LLDP-MED without capabilities, or an item the port cannot send, is refused before any SET', async () => {
+  const s = fakeSession(lldpSends());
+  await assert.rejects(ports.setLldpTlvs(s, 1, { med: ['networkPolicy'] }), /must send capabilities/);
+  await assert.rejects(ports.setLldpTlvs(s, 1, { med: ['capabilities', 'extendedPD'] }), /cannot send extendedPD/);
+  await assert.rejects(ports.setLldpTlvs(s, 1, { dot3: ['speed'] }), /Unknown LLDP item/);
+  await assert.rejects(ports.setLldpTlvs(s, 1, {}), /Name what to send/);
+  assert.equal(s.sets.length, 0);
 });
