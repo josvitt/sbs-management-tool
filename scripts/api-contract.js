@@ -191,6 +191,22 @@ function readSamples(files) {
   return out;
 }
 
+/**
+ * A field every sample had as null says nothing about its type: the update
+ * status's checkedAt is null until the first check, then a time. Its schema
+ * is left open ({}) rather than "always null", which the first real value
+ * would break. It stays in `required` when every sample had it.
+ */
+function loosenNullOnly(schema) {
+  if (!schema || typeof schema !== 'object') return schema;
+  if (schema.type === 'null') return { description: 'Only seen as null in the samples, so its type is not described yet.' };
+  for (const k of ['items', 'additionalProperties']) {
+    if (schema[k] && typeof schema[k] === 'object') schema[k] = loosenNullOnly(schema[k]);
+  }
+  if (schema.properties) for (const k of Object.keys(schema.properties)) schema.properties[k] = loosenNullOnly(schema.properties[k]);
+  return schema;
+}
+
 function requestSchema(samples) {
   const s = samples.reduce((acc, x) => merge(acc, infer(x)), null);
   if (s && s.properties && s.properties.target) {
@@ -259,7 +275,7 @@ function draft(files) {
     const reqs = seen.map((s) => s.request).filter((x) => x && typeof x === 'object');
     const reqSchema = reqs.length ? requestSchema(reqs) : null;
     if (reqSchema) op.requestBody = { content: { 'application/json': { schema: reqSchema } } };
-    const okSchema = ok.reduce((acc, s) => merge(acc, infer(s.body)), null);
+    const okSchema = loosenNullOnly(ok.reduce((acc, s) => merge(acc, infer(s.body)), null));
     op.responses = {
       200: okSchema
         ? { description: 'OK', content: { 'application/json': { schema: okSchema } } }
@@ -320,7 +336,7 @@ function check(files) {
   console.log('Every sample fits api/openapi.json');
 }
 
-module.exports = { listRoutes, routesInChild, infer, merge, openApiPath, validatorFor, SPEC };
+module.exports = { listRoutes, routesInChild, infer, merge, loosenNullOnly, openApiPath, validatorFor, SPEC };
 
 if (require.main === module) {
   const [cmd, ...rest] = process.argv.slice(2);

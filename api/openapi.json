@@ -117,7 +117,7 @@
            "type": "boolean"
           },
           "warning": {
-           "type": "null"
+           "description": "Only seen as null in the samples, so its type is not described yet."
           }
          },
          "required": [
@@ -305,7 +305,7 @@
            "type": "boolean"
           },
           "warning": {
-           "type": "null"
+           "description": "Only seen as null in the samples, so its type is not described yet."
           }
          },
          "required": [
@@ -525,10 +525,10 @@
          }
         },
         "required": [
-         "target",
          "banner",
-         "way",
-         "on"
+         "on",
+         "target",
+         "way"
         ],
         "type": "object"
        }
@@ -555,10 +555,10 @@
           }
          },
          "required": [
-          "ok",
           "banner",
-          "way",
-          "on"
+          "ok",
+          "on",
+          "way"
          ],
          "type": "object"
         }
@@ -693,22 +693,22 @@
              "type": "string"
             },
             "whyNot": {
-             "type": "null"
+             "description": "Only seen as null in the samples, so its type is not described yet."
             }
            },
            "required": [
+            "fingerprint",
             "id",
-            "subject",
             "issuer",
+            "keyBits",
             "selfSigned",
+            "serial",
+            "signature",
+            "subject",
+            "valid",
             "validFrom",
             "validTo",
-            "valid",
-            "whyNot",
-            "signature",
-            "keyBits",
-            "serial",
-            "fingerprint"
+            "whyNot"
            ],
            "type": "object"
           },
@@ -726,11 +726,11 @@
           }
          },
          "required": [
-          "ok",
-          "id",
           "certificate",
-          "via",
-          "refused"
+          "id",
+          "ok",
+          "refused",
+          "via"
          ],
          "type": "object"
         }
@@ -785,11 +785,11 @@
          }
         },
         "required": [
-         "target",
-         "id",
          "commonName",
+         "country",
+         "id",
          "organization",
-         "country"
+         "target"
         ],
         "type": "object"
        }
@@ -819,11 +819,11 @@
           }
          },
          "required": [
-          "ok",
           "id",
+          "ok",
+          "refused",
           "request",
-          "via",
-          "refused"
+          "via"
          ],
          "type": "object"
         }
@@ -879,11 +879,11 @@
          }
         },
         "required": [
-         "target",
-         "on",
          "attempts",
-         "withinSec",
-         "blockSec"
+         "blockSec",
+         "on",
+         "target",
+         "withinSec"
         ],
         "type": "object"
        }
@@ -919,13 +919,13 @@
           }
          },
          "required": [
+          "attempts",
+          "blockSec",
           "ok",
           "on",
-          "attempts",
-          "withinSec",
-          "blockSec",
+          "refused",
           "via",
-          "refused"
+          "withinSec"
          ],
          "type": "object"
         }
@@ -1035,8 +1035,8 @@
          }
         },
         "required": [
-         "target",
          "setting",
+         "target",
          "value"
         ],
         "type": "object"
@@ -1068,10 +1068,10 @@
          },
          "required": [
           "ok",
+          "refused",
           "setting",
           "value",
-          "via",
-          "refused"
+          "via"
          ],
          "type": "object"
         }
@@ -1264,12 +1264,12 @@
             }
            },
            "required": [
-            "user",
             "algorithm",
-            "fingerprint",
             "bubble",
+            "fingerprint",
             "fragments",
-            "type"
+            "type",
+            "user"
            ],
            "type": "object"
           },
@@ -1290,12 +1290,12 @@
           }
          },
          "required": [
-          "ok",
-          "user",
-          "type",
           "key",
-          "via",
-          "refused"
+          "ok",
+          "refused",
+          "type",
+          "user",
+          "via"
          ],
          "type": "object"
         }
@@ -1309,7 +1309,7 @@
     },
     "x-example": {
      "body": {
-      "key": "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQDZQOWOMlwtI+sdvN2/4kLAYzca/PhwLWfYPUdLUz1o2tB8AkuMpI+ANCVBZ+bkpIdh63ii4RY0jyjS6ScpEY+kE10bRaxEkFHzfBnSMgDNeY/PVVPnYfS/LRCKvW8qCeNW8NxxpRUtmGxYBeZbL4eNIIdBCYPIzDLdvumo7xF2JvvUaB7Vj+PLflwk66j2R/I+pfJpehOsIVjW4uXP77vDavDW+a7ilgnIGdP2T92zR4Z3VhOQD0nnedx4NSq0dh9pYdvogZwcs/quaEx/+rcSBbS3n81A0PSeVP/y5pCYfcGXCzbSCZNNvGFbf9Yj4I2Z5K6MCJXqQczCCWD559ax joe@pc",
+      "key": "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQDdRPYP+6KKtqR8fZ18+4NDDLcte2QNq3RCdQZCQ9YuNmScsgJkzWPZr0Jv1ymov+iGUzMUiSdxMOwOtc+ZbdD5ka1MsZTGzYBCA8AYAAgZWzL721e5od6qs41h0iVVoSM4alp+IrXkS1d9HBUZfgHajQcRABtZbjGY/3qllX9NZVrKt2QkMAQJqxtkxzvyMy9nG/E4H11JqXNMJpupSfeMomyzCjcDE9Tycl2NTlk6yH1sELsXPA4eYKa1A6115OuHDfVZmKdA5M5HhO1ylsO+8OusM4PVYyfAMVcFqjq27mcT5/NmwmxY56tN1imoimjGbzY+bvmBUx2Cgdhl8hy1 joe@pc",
       "target": {
        "host": "192.0.2.10",
        "port": 161,
@@ -1369,9 +1369,9 @@
          },
          "required": [
           "ok",
+          "refused",
           "user",
-          "via",
-          "refused"
+          "via"
          ],
          "type": "object"
         }
@@ -1387,7 +1387,7 @@
      "before": [
       {
        "body": {
-        "key": "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQDZQOWOMlwtI+sdvN2/4kLAYzca/PhwLWfYPUdLUz1o2tB8AkuMpI+ANCVBZ+bkpIdh63ii4RY0jyjS6ScpEY+kE10bRaxEkFHzfBnSMgDNeY/PVVPnYfS/LRCKvW8qCeNW8NxxpRUtmGxYBeZbL4eNIIdBCYPIzDLdvumo7xF2JvvUaB7Vj+PLflwk66j2R/I+pfJpehOsIVjW4uXP77vDavDW+a7ilgnIGdP2T92zR4Z3VhOQD0nnedx4NSq0dh9pYdvogZwcs/quaEx/+rcSBbS3n81A0PSeVP/y5pCYfcGXCzbSCZNNvGFbf9Yj4I2Z5K6MCJXqQczCCWD559ax joe@pc",
+        "key": "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQDdRPYP+6KKtqR8fZ18+4NDDLcte2QNq3RCdQZCQ9YuNmScsgJkzWPZr0Jv1ymov+iGUzMUiSdxMOwOtc+ZbdD5ka1MsZTGzYBCA8AYAAgZWzL721e5od6qs41h0iVVoSM4alp+IrXkS1d9HBUZfgHajQcRABtZbjGY/3qllX9NZVrKt2QkMAQJqxtkxzvyMy9nG/E4H11JqXNMJpupSfeMomyzCjcDE9Tycl2NTlk6yH1sELsXPA4eYKa1A6115OuHDfVZmKdA5M5HhO1ylsO+8OusM4PVYyfAMVcFqjq27mcT5/NmwmxY56tN1imoimjGbzY+bvmBUx2Cgdhl8hy1 joe@pc",
         "target": {
          "host": "192.0.2.10",
          "port": 161,
@@ -1646,7 +1646,7 @@
               "type": "string"
              },
              "whyNot": {
-              "type": "null"
+              "description": "Only seen as null in the samples, so its type is not described yet."
              }
             },
             "required": [
@@ -1901,12 +1901,12 @@
                }
               },
               "required": [
-               "user",
                "algorithm",
-               "fingerprint",
                "bubble",
+               "fingerprint",
                "fragments",
-               "type"
+               "type",
+               "user"
               ],
               "type": "object"
              },
@@ -2226,9 +2226,9 @@
          }
         },
         "required": [
+         "ports",
          "target",
-         "what",
-         "ports"
+         "what"
         ],
         "type": "object"
        }
@@ -2249,8 +2249,8 @@
           }
          },
          "required": [
-          "ok",
-          "cleared"
+          "cleared",
+          "ok"
          ],
          "type": "object"
         }
@@ -2462,16 +2462,16 @@
                   "type": "object"
                  },
                  "basic": {
-                  "type": "null"
+                  "description": "Only seen as null in the samples, so its type is not described yet."
                  },
                  "civic": {
-                  "type": "null"
+                  "description": "Only seen as null in the samples, so its type is not described yet."
                  },
                  "community": {
                   "type": "string"
                  },
                  "coordinate": {
-                  "type": "null"
+                  "description": "Only seen as null in the samples, so its type is not described yet."
                  },
                  "display": {
                   "type": "string"
@@ -2483,7 +2483,7 @@
                   "type": "array"
                  },
                  "elin": {
-                  "type": "null"
+                  "description": "Only seen as null in the samples, so its type is not described yet."
                  },
                  "group": {
                   "type": "string"
@@ -2592,7 +2592,7 @@
                 "type": "string"
                },
                "complexity": {
-                "type": "null"
+                "description": "Only seen as null in the samples, so its type is not described yet."
                },
                "console": {
                 "type": "boolean"
@@ -2610,16 +2610,16 @@
                 "type": "array"
                },
                "last": {
-                "type": "null"
+                "description": "Only seen as null in the samples, so its type is not described yet."
                },
                "logging": {
                 "type": "boolean"
                },
                "maxRepeat": {
-                "type": "null"
+                "description": "Only seen as null in the samples, so its type is not described yet."
                },
                "minClasses": {
-                "type": "null"
+                "description": "Only seen as null in the samples, so its type is not described yet."
                },
                "minLength": {
                 "type": "integer"
@@ -2628,13 +2628,13 @@
                 "type": "string"
                },
                "notMaker": {
-                "type": "null"
+                "description": "Only seen as null in the samples, so its type is not described yet."
                },
                "notSequence": {
-                "type": "null"
+                "description": "Only seen as null in the samples, so its type is not described yet."
                },
                "notUserName": {
-                "type": "null"
+                "description": "Only seen as null in the samples, so its type is not described yet."
                },
                "offsetMin": {
                 "type": "integer"
@@ -2661,7 +2661,7 @@
                 "type": "integer"
                },
                "rule": {
-                "type": "null"
+                "description": "Only seen as null in the samples, so its type is not described yet."
                },
                "rules": {
                 "items": {
@@ -2688,7 +2688,7 @@
                    "type": "integer"
                   },
                   "prefix": {
-                   "type": "null"
+                   "description": "Only seen as null in the samples, so its type is not described yet."
                   },
                   "priority": {
                    "type": "integer"
@@ -3130,7 +3130,6 @@
               },
               "required": [
                "area",
-               "check",
                "message",
                "severity"
               ],
@@ -3191,16 +3190,16 @@
                   "type": "object"
                  },
                  "basic": {
-                  "type": "null"
+                  "description": "Only seen as null in the samples, so its type is not described yet."
                  },
                  "civic": {
-                  "type": "null"
+                  "description": "Only seen as null in the samples, so its type is not described yet."
                  },
                  "community": {
                   "type": "string"
                  },
                  "coordinate": {
-                  "type": "null"
+                  "description": "Only seen as null in the samples, so its type is not described yet."
                  },
                  "display": {
                   "type": "string"
@@ -3212,7 +3211,7 @@
                   "type": "array"
                  },
                  "elin": {
-                  "type": "null"
+                  "description": "Only seen as null in the samples, so its type is not described yet."
                  },
                  "group": {
                   "type": "string"
@@ -3342,7 +3341,7 @@
                 "type": "array"
                },
                "last": {
-                "type": "null"
+                "description": "Only seen as null in the samples, so its type is not described yet."
                },
                "logging": {
                 "type": "boolean"
@@ -3408,7 +3407,7 @@
                 "type": "integer"
                },
                "rule": {
-                "type": "null"
+                "description": "Only seen as null in the samples, so its type is not described yet."
                },
                "rules": {
                 "items": {
@@ -3435,7 +3434,7 @@
                    "type": "integer"
                   },
                   "prefix": {
-                   "type": "null"
+                   "description": "Only seen as null in the samples, so its type is not described yet."
                   },
                   "priority": {
                    "type": "integer"
@@ -3837,7 +3836,7 @@
               "type": "integer"
              },
              "error": {
-              "type": "null"
+              "description": "Only seen as null in the samples, so its type is not described yet."
              },
              "host": {
               "type": "string"
@@ -3995,8 +3994,8 @@
          }
         },
         "required": [
-         "target",
          "from",
+         "target",
          "to"
         ],
         "type": "object"
@@ -4020,7 +4019,7 @@
            "type": "string"
           },
           "state": {
-           "type": "null"
+           "description": "Only seen as null in the samples, so its type is not described yet."
           },
           "to": {
            "type": "string"
@@ -4028,10 +4027,10 @@
          },
          "required": [
           "from",
-          "to",
-          "state",
+          "method",
           "shape",
-          "method"
+          "state",
+          "to"
          ],
          "type": "object"
         }
@@ -4156,8 +4155,8 @@
          }
         },
         "required": [
-         "target",
-         "ip"
+         "ip",
+         "target"
         ],
         "type": "object"
        }
@@ -4375,9 +4374,9 @@
          }
         },
         "required": [
+         "on",
          "target",
-         "vlan",
-         "on"
+         "vlan"
         ],
         "type": "object"
        }
@@ -4405,9 +4404,9 @@
          },
          "required": [
           "ok",
-          "vlan",
           "on",
-          "via"
+          "via",
+          "vlan"
          ],
          "type": "object"
         }
@@ -4708,15 +4707,15 @@
           }
          },
          "required": [
-          "ok",
           "address",
-          "sent",
-          "received",
-          "lost",
-          "minMs",
           "avgMs",
+          "lost",
           "maxMs",
+          "minMs",
+          "ok",
+          "received",
           "result",
+          "sent",
           "via"
          ],
          "type": "object"
@@ -4804,10 +4803,10 @@
              }
             },
             "required": [
-             "hop",
              "address",
-             "sent",
              "answered",
+             "hop",
+             "sent",
              "times"
             ],
             "type": "object"
@@ -4822,11 +4821,11 @@
           }
          },
          "required": [
-          "test",
           "address",
           "done",
+          "hops",
           "reached",
-          "hops"
+          "test"
          ],
          "type": "object"
         }
@@ -4863,7 +4862,7 @@
        "port": 161,
        "version": "2c"
       },
-      "test": "sbs-mx9gmegeb8"
+      "test": "sbs-mx9ir0mgfm"
      },
      "status": 200,
      "url": "/api/diag/traceroute/read"
@@ -4891,9 +4890,9 @@
          }
         },
         "required": [
-         "target",
          "address",
-         "maxHops"
+         "maxHops",
+         "target"
         ],
         "type": "object"
        }
@@ -4923,10 +4922,10 @@
           }
          },
          "required": [
-          "ok",
-          "test",
           "address",
           "maxHops",
+          "ok",
+          "test",
           "via"
          ],
          "type": "object"
@@ -4998,8 +4997,8 @@
          },
          "required": [
           "ok",
-          "test",
-          "removed"
+          "removed",
+          "test"
          ],
          "type": "object"
         }
@@ -5036,7 +5035,7 @@
        "port": 161,
        "version": "2c"
       },
-      "test": "sbs-mx9gmegeb8"
+      "test": "sbs-mx9ir0mgfm"
      },
      "status": 200,
      "url": "/api/diag/traceroute/stop"
@@ -6227,7 +6226,7 @@
            "type": "boolean"
           },
           "hopLimit": {
-           "type": "null"
+           "description": "Only seen as null in the samples, so its type is not described yet."
           },
           "interfaces": {
            "items": {
@@ -6613,7 +6612,7 @@
         "schema": {
          "properties": {
           "layout": {
-           "type": "null"
+           "description": "Only seen as null in the samples, so its type is not described yet."
           }
          },
          "required": [
@@ -6735,8 +6734,8 @@
          }
         },
         "required": [
-         "target",
-         "buffer"
+         "buffer",
+         "target"
         ],
         "type": "object"
        }
@@ -6769,8 +6768,8 @@
           }
          },
          "required": [
-          "ok",
-          "levels"
+          "levels",
+          "ok"
          ],
          "type": "object"
         }
@@ -7036,7 +7035,7 @@
              "type": "array"
             },
             "pending": {
-             "type": "null"
+             "description": "Only seen as null in the samples, so its type is not described yet."
             }
            },
            "required": [
@@ -7368,7 +7367,7 @@
           "reboot": {
            "properties": {
             "inSeconds": {
-             "type": "null"
+             "description": "Only seen as null in the samples, so its type is not described yet."
             },
             "readable": {
              "type": "boolean"
@@ -7474,7 +7473,7 @@
            "type": "integer"
           },
           "loadError": {
-           "type": "null"
+           "description": "Only seen as null in the samples, so its type is not described yet."
           }
          },
          "required": [
@@ -8144,19 +8143,19 @@
                 "type": "integer"
                },
                "maxDatagram": {
-                "type": "null"
+                "description": "Only seen as null in the samples, so its type is not described yet."
                },
                "owner": {
                 "type": "string"
                },
                "port": {
-                "type": "null"
+                "description": "Only seen as null in the samples, so its type is not described yet."
                },
                "timeout": {
-                "type": "null"
+                "description": "Only seen as null in the samples, so its type is not described yet."
                },
                "version": {
-                "type": "null"
+                "description": "Only seen as null in the samples, so its type is not described yet."
                }
               },
               "required": [
@@ -8702,9 +8701,9 @@
          }
         },
         "required": [
-         "target",
          "group",
-         "mode"
+         "mode",
+         "target"
         ],
         "type": "object"
        }
@@ -8734,11 +8733,11 @@
           }
          },
          "required": [
-          "ok",
           "group",
           "mode",
-          "via",
-          "refused"
+          "ok",
+          "refused",
+          "via"
          ],
          "type": "object"
         }
@@ -9093,8 +9092,8 @@
          }
         },
         "required": [
-         "target",
-         "number"
+         "number",
+         "target"
         ],
         "type": "object"
        }
@@ -9124,11 +9123,11 @@
           }
          },
          "required": [
-          "ok",
-          "number",
           "deleted",
-          "via",
-          "refused"
+          "number",
+          "ok",
+          "refused",
+          "via"
          ],
          "type": "object"
         }
@@ -9302,22 +9301,22 @@
               "type": "boolean"
              },
              "unknown": {
-              "type": "null"
+              "description": "Only seen as null in the samples, so its type is not described yet."
              },
              "vlan": {
               "type": "integer"
              }
             },
             "required": [
-             "number",
-             "app",
-             "vlan",
-             "priority",
-             "dscp",
-             "unknown",
-             "tagged",
              "active",
-             "ports"
+             "app",
+             "dscp",
+             "number",
+             "ports",
+             "priority",
+             "tagged",
+             "unknown",
+             "vlan"
             ],
             "type": "object"
            },
@@ -9547,7 +9546,7 @@
            "type": "integer"
           },
           "oper": {
-           "type": "null"
+           "description": "Only seen as null in the samples, so its type is not described yet."
           }
          },
          "required": [
@@ -9626,7 +9625,7 @@
            "type": "integer"
           },
           "configRestored": {
-           "type": "null"
+           "description": "Only seen as null in the samples, so its type is not described yet."
           },
           "enabled": {
            "type": "boolean"
@@ -10500,9 +10499,9 @@
          }
         },
         "required": [
-         "target",
          "ifIndex",
-         "med"
+         "med",
+         "target"
         ],
         "type": "object"
        }
@@ -10529,10 +10528,10 @@
           }
          },
          "required": [
-          "ok",
           "ifIndex",
-          "via",
-          "refused"
+          "ok",
+          "refused",
+          "via"
          ],
          "type": "object"
         }
@@ -11254,9 +11253,9 @@
          }
         },
         "required": [
-         "target",
          "ifIndex",
-         "on"
+         "on",
+         "target"
         ],
         "type": "object"
        }
@@ -11280,8 +11279,8 @@
           }
          },
          "required": [
-          "ok",
           "ifIndex",
+          "ok",
           "protected"
          ],
          "type": "object"
@@ -11720,7 +11719,7 @@
                   ]
                  },
                  "coordinate": {
-                  "type": "null"
+                  "description": "Only seen as null in the samples, so its type is not described yet."
                  },
                  "elin": {
                   "type": [
@@ -11742,7 +11741,7 @@
                "sends": {
                 "properties": {
                  "basic": {
-                  "type": "null"
+                  "description": "Only seen as null in the samples, so its type is not described yet."
                  },
                  "dot3": {
                   "items": {
@@ -11792,13 +11791,13 @@
           "loopback": {
            "properties": {
             "enabled": {
-             "type": "null"
+             "description": "Only seen as null in the samples, so its type is not described yet."
             },
             "intervalSec": {
-             "type": "null"
+             "description": "Only seen as null in the samples, so its type is not described yet."
             },
             "mode": {
-             "type": "null"
+             "description": "Only seen as null in the samples, so its type is not described yet."
             },
             "ports": {
              "type": "array"
@@ -12423,8 +12422,8 @@
          }
         },
         "required": [
-         "target",
-         "mode"
+         "mode",
+         "target"
         ],
         "type": "object"
        }
@@ -12448,9 +12447,9 @@
           }
          },
          "required": [
-          "ok",
+          "messageTimeSec",
           "mode",
-          "messageTimeSec"
+          "ok"
          ],
          "type": "object"
         }
@@ -13898,7 +13897,7 @@
         "schema": {
          "properties": {
           "list": {
-           "type": "null"
+           "description": "Only seen as null in the samples, so its type is not described yet."
           },
           "ok": {
            "type": "boolean"
@@ -14178,8 +14177,8 @@
          }
         },
         "required": [
-         "target",
-         "mode"
+         "mode",
+         "target"
         ],
         "type": "object"
        }
@@ -15116,7 +15115,7 @@
              "type": "array"
             },
             "hostAging": {
-             "type": "null"
+             "description": "Only seen as null in the samples, so its type is not described yet."
             },
             "querier": {
              "type": "boolean"
@@ -15164,7 +15163,7 @@
              "type": "array"
             },
             "routerAging": {
-             "type": "null"
+             "description": "Only seen as null in the samples, so its type is not described yet."
             },
             "vlans": {
              "items": {
@@ -15951,7 +15950,7 @@
            "type": "array"
           },
           "truncated": {
-           "type": "null"
+           "description": "Only seen as null in the samples, so its type is not described yet."
           }
          },
          "required": [
@@ -16107,7 +16106,7 @@
              "items": {
               "properties": {
                "console": {
-                "type": "null"
+                "description": "Only seen as null in the samples, so its type is not described yet."
                },
                "host": {
                 "type": "string"
@@ -16119,7 +16118,7 @@
                 "type": "integer"
                },
                "productOverride": {
-                "type": "null"
+                "description": "Only seen as null in the samples, so its type is not described yet."
                },
                "saved": {
                 "properties": {
@@ -16133,7 +16132,7 @@
                 "type": "object"
                },
                "ssh": {
-                "type": "null"
+                "description": "Only seen as null in the samples, so its type is not described yet."
                },
                "target": {
                 "properties": {
@@ -16787,19 +16786,19 @@
            "type": "object"
           },
           "type": {
-           "type": "null"
+           "description": "Only seen as null in the samples, so its type is not described yet."
           },
           "vlans": {
            "items": {
             "properties": {
              "forwardDelay": {
-              "type": "null"
+              "description": "Only seen as null in the samples, so its type is not described yet."
              },
              "helloTime": {
-              "type": "null"
+              "description": "Only seen as null in the samples, so its type is not described yet."
              },
              "maxAge": {
-              "type": "null"
+              "description": "Only seen as null in the samples, so its type is not described yet."
              },
              "ports": {
               "items": {
@@ -16818,8 +16817,8 @@
                 }
                },
                "required": [
-                "port",
                 "cost",
+                "port",
                 "priority",
                 "rowStatus"
                ],
@@ -17134,13 +17133,13 @@
            "type": "boolean"
           },
           "globalEnabled": {
-           "type": "null"
+           "description": "Only seen as null in the samples, so its type is not described yet."
           },
           "heard": {
-           "type": "null"
+           "description": "Only seen as null in the samples, so its type is not described yet."
           },
           "matching": {
-           "type": "null"
+           "description": "Only seen as null in the samples, so its type is not described yet."
           },
           "ourAddress": {
            "type": "string"
@@ -17148,7 +17147,7 @@
           "receiver": {
            "properties": {
             "error": {
-             "type": "null"
+             "description": "Only seen as null in the samples, so its type is not described yet."
             },
             "listening": {
              "type": "boolean"
@@ -17248,7 +17247,7 @@
            "type": "string"
           },
           "enabledNow": {
-           "type": "null"
+           "description": "Only seen as null in the samples, so its type is not described yet."
           },
           "index": {
            "type": "integer"
@@ -17260,7 +17259,7 @@
            "type": "integer"
           },
           "severity": {
-           "type": "null"
+           "description": "Only seen as null in the samples, so its type is not described yet."
           },
           "table": {
            "type": "string"
@@ -17340,7 +17339,7 @@
           "receiver": {
            "properties": {
             "error": {
-             "type": "null"
+             "description": "Only seen as null in the samples, so its type is not described yet."
             },
             "listening": {
              "type": "boolean"
@@ -17421,7 +17420,7 @@
         "schema": {
          "properties": {
           "error": {
-           "type": "null"
+           "description": "Only seen as null in the samples, so its type is not described yet."
           },
           "listening": {
            "type": "boolean"
@@ -17496,9 +17495,9 @@
          }
         },
         "required": [
+         "on",
          "target",
-         "what",
-         "on"
+         "what"
         ],
         "type": "object"
        }
@@ -17529,10 +17528,10 @@
          },
          "required": [
           "ok",
-          "what",
           "on",
+          "refused",
           "via",
-          "refused"
+          "what"
          ],
          "type": "object"
         }
@@ -17908,9 +17907,9 @@
          }
         },
         "required": [
-         "target",
          "list",
-         "priority"
+         "priority",
+         "target"
         ],
         "type": "object"
        }
@@ -17934,8 +17933,8 @@
           }
          },
          "required": [
-          "ok",
           "list",
+          "ok",
           "removed"
          ],
          "type": "object"
@@ -18414,7 +18413,7 @@
             "config": {
              "properties": {
               "last": {
-               "type": "null"
+               "description": "Only seen as null in the samples, so its type is not described yet."
               },
               "on": {
                "type": "boolean"
@@ -18429,7 +18428,7 @@
             "firmware": {
              "properties": {
               "last": {
-               "type": "null"
+               "description": "Only seen as null in the samples, so its type is not described yet."
               },
               "on": {
                "type": "boolean"
@@ -18505,10 +18504,10 @@
                   }
                  },
                  "required": [
-                  "week",
                   "day",
                   "month",
-                  "time"
+                  "time",
+                  "week"
                  ],
                  "type": "object"
                 },
@@ -18531,10 +18530,10 @@
                   }
                  },
                  "required": [
-                  "week",
                   "day",
                   "month",
-                  "time"
+                  "time",
+                  "week"
                  ],
                  "type": "object"
                 }
@@ -18836,11 +18835,11 @@
          }
         },
         "required": [
-         "target",
-         "on",
-         "offsetMin",
          "code",
-         "preset"
+         "offsetMin",
+         "on",
+         "preset",
+         "target"
         ],
         "type": "object"
        }
@@ -18876,12 +18875,12 @@
           }
          },
          "required": [
-          "ok",
-          "mode",
-          "start",
-          "end",
-          "offsetMin",
           "code",
+          "end",
+          "mode",
+          "offsetMin",
+          "ok",
+          "start",
           "via"
          ],
          "type": "object"
@@ -19449,7 +19448,7 @@
         "schema": {
          "properties": {
           "error": {
-           "type": "null"
+           "description": "Only seen as null in the samples, so its type is not described yet."
           },
           "listening": {
            "type": "boolean"
@@ -19576,19 +19575,19 @@
            "type": "boolean"
           },
           "checkError": {
-           "type": "null"
+           "description": "Only seen as null in the samples, so its type is not described yet."
           },
           "checkedAt": {
-           "type": "null"
+           "description": "Only seen as null in the samples, so its type is not described yet."
           },
           "current": {
            "type": "string"
           },
           "lastOutcome": {
-           "type": "null"
+           "description": "Only seen as null in the samples, so its type is not described yet."
           },
           "latest": {
-           "type": "null"
+           "description": "Only seen as null in the samples, so its type is not described yet."
           },
           "now": {
            "type": "integer"
@@ -19597,13 +19596,13 @@
            "type": "string"
           },
           "phaseError": {
-           "type": "null"
+           "description": "Only seen as null in the samples, so its type is not described yet."
           },
           "previous": {
-           "type": "null"
+           "description": "Only seen as null in the samples, so its type is not described yet."
           },
           "progress": {
-           "type": "null"
+           "description": "Only seen as null in the samples, so its type is not described yet."
           },
           "repo": {
            "type": "string"
@@ -19671,19 +19670,19 @@
            "type": "boolean"
           },
           "checkError": {
-           "type": "null"
+           "description": "Only seen as null in the samples, so its type is not described yet."
           },
           "checkedAt": {
-           "type": "null"
+           "description": "Only seen as null in the samples, so its type is not described yet."
           },
           "current": {
            "type": "string"
           },
           "lastOutcome": {
-           "type": "null"
+           "description": "Only seen as null in the samples, so its type is not described yet."
           },
           "latest": {
-           "type": "null"
+           "description": "Only seen as null in the samples, so its type is not described yet."
           },
           "now": {
            "type": "integer"
@@ -19692,13 +19691,13 @@
            "type": "string"
           },
           "phaseError": {
-           "type": "null"
+           "description": "Only seen as null in the samples, so its type is not described yet."
           },
           "previous": {
-           "type": "null"
+           "description": "Only seen as null in the samples, so its type is not described yet."
           },
           "progress": {
-           "type": "null"
+           "description": "Only seen as null in the samples, so its type is not described yet."
           },
           "repo": {
            "type": "string"
@@ -19928,7 +19927,7 @@
              "supply": {
               "properties": {
                "alarm": {
-                "type": "null"
+                "description": "Only seen as null in the samples, so its type is not described yet."
                },
                "unit": {
                 "type": "string"
@@ -19950,7 +19949,7 @@
              "temperature": {
               "properties": {
                "alarm": {
-                "type": "null"
+                "description": "Only seen as null in the samples, so its type is not described yet."
                },
                "unit": {
                 "type": "string"
@@ -19972,7 +19971,7 @@
              "txBias": {
               "properties": {
                "alarm": {
-                "type": "null"
+                "description": "Only seen as null in the samples, so its type is not described yet."
                },
                "unit": {
                 "type": "string"
@@ -19994,7 +19993,7 @@
              "txPower": {
               "properties": {
                "alarm": {
-                "type": "null"
+                "description": "Only seen as null in the samples, so its type is not described yet."
                },
                "unit": {
                 "type": "string"
