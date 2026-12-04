@@ -461,7 +461,8 @@
     defIn:   '1.3.6.1.4.1.9.6.1.101.88.13.1.12',   // rlQosAclDefaultAction (ingress)
     defOut:  '1.3.6.1.4.1.9.6.1.101.88.13.1.22',   // rlQosAclDefaultActionOut
     v6In:    '1.3.6.1.4.1.9.6.1.101.88.13.1.20',   // rlQosIfIpv6AclIn  (IPv6 ACL index, 0=none)
-    v6Out:   '1.3.6.1.4.1.9.6.1.101.88.13.1.21'    // rlQosIfIpv6AclOut
+    v6Out:   '1.3.6.1.4.1.9.6.1.101.88.13.1.21',   // rlQosIfIpv6AclOut
+    rowStatus: '1.3.6.1.4.1.9.6.1.101.88.13.1.13'  // rlQosIfPolicyMapStatus (RowStatus)
   };
   const IFTYPE_PORT = 2, IFTYPE_VLAN = 1;
 
@@ -477,6 +478,18 @@
     const pick = (base) => { const k = Object.keys(byOid).find((o) => o.indexOf(base + '.') === 0); const n = k ? parseInt(byOid[k], 10) : NaN; return Number.isFinite(n) ? n : null; };
     return { inAcl: pick(QOS_IFPOL.aclIn), outAcl: pick(QOS_IFPOL.aclOut), defIn: pick(QOS_IFPOL.defIn), defOut: pick(QOS_IFPOL.defOut),
       v6In: pick(QOS_IFPOL.v6In), v6Out: pick(QOS_IFPOL.v6Out) };
+  }
+
+  // Write a binding to the interface's row (suffix ifIndex.ifType). A row an
+  // earlier change left half-made (rlQosIfPolicyMapStatus reads createAndGo)
+  // refuses it with WrongValue until the row is made active in the same SET
+  // (SWITCH-NOTES, QoS; gi1/0/4 on .253, 4 Dec 2026), so a refusal is tried
+  // once more with the row made active. The first refusal is the one shown
+  // when both are refused.
+  async function setIfAclBinding(s, suffix, vbs) {
+    try { return await snmpSet(s, vbs); } catch (first) {
+      try { return await snmpSet(s, vbs.concat([{ oid: QOS_IFPOL.rowStatus + '.' + suffix, type: 'Integer', value: 1 }])); } catch (e) { throw first; }
+    }
   }
 
   // Build the ACL-binding editor for an interface. ifType port(2) or vlan(1).
@@ -554,7 +567,7 @@
       clear(msg);
       runButtonAction(ev.currentTarget, {
         failLabel: 'Apply binding',
-        run: () => snmpSet(s, vbs).then(() => ({ ok: true }), (e) => ({ ok: false, error: e.message })),
+        run: () => setIfAclBinding(s, suffix, vbs).then(() => ({ ok: true }), (e) => ({ ok: false, error: e.message })),
         ok: (r) => r && r.ok,
         error: (r) => {
           msg.appendChild(el('div', 'sw-err', 'Could not apply binding \u2014 ' + ((r && r.error) || 'failed')));
