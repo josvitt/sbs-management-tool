@@ -344,7 +344,8 @@
         settingRow('config', 'Configuration from DHCP', 'Loads a configuration file a DHCP server names (option 67), then saves it.' + last(ap.config), apCell('config', ap.config, 'configuration from DHCP')),
         settingRow('firmware', 'Firmware from DHCP', 'Loads a firmware image a DHCP server names.' + last(ap.firmware), apCell('firmware', ap.firmware, 'firmware from DHCP')),
         settingRow('pnp', 'Cisco Plug and Play', 'Asks a Plug and Play server' + (ap.pnp.server ? ' (\u201c' + ap.pnp.server + '\u201d)' : '') + ' for its configuration and firmware.' +
-          (ap.pnp.on && ap.pnp.state ? ' Now ' + ap.pnp.state + '.' : ''), apCell('pnp', ap.pnp, 'Cisco Plug and Play'))
+          (ap.pnp.on && ap.pnp.state ? ' Now ' + ap.pnp.state + '.' : '') + ' Shown only: the switch does not keep this change made over SNMP; turn it off on the switch (no pnp enable).',
+          ap.pnp.on == null ? { v: 'Not reported' } : { v: ap.pnp.on ? 'On' : 'Off', pill: ap.pnp.on ? 'warn' : 'good' })
       ]);
     }
 

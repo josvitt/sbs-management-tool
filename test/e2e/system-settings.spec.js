@@ -61,7 +61,7 @@ test.describe('Auto-provisioning', () => {
 
   test('shows all three on, and turns configuration from DHCP off', async ({ page }) => {
     await expect(page.getByRole('row', { name: /^Cisco Plug and Play/ })).toContainText('Now looking for its server.');
-    await expect(page.getByRole('switch', { name: 'Cisco Plug and Play' })).toHaveText('On');
+    await expect(page.getByRole('row', { name: /^Cisco Plug and Play/ })).toContainText('Shown only');
     const sw = page.getByRole('switch', { name: 'configuration from DHCP' });
     await expect(sw).toHaveText('On');
     await sw.click();

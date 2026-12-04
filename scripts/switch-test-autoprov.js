@@ -9,9 +9,9 @@
  *
  *   SBS_COMM=<community> node scripts/switch-test-autoprov.js <address> [results folder]
  *
- * Plug and Play is tried in four forms (switch-system.js); the result
- * names the one the switch took. The PnP password (column 13) is never
- * read. No community is written to the results. Last line: RESTORED OK
+ * Plug and Play is shown only (the switch does not keep the change:
+ * scripts/switch-probe-pnp.js); its state is read before and after. The
+ * PnP password (column 13) is never read. No community is written to the results. Last line: RESTORED OK
  * or NOT RESTORED.
  */
 
@@ -44,7 +44,7 @@ async function main() {
   const was = await state();
   say('read before: ' + JSON.stringify(was));
 
-  for (const what of ['config', 'firmware', 'pnp']) {
+  for (const what of ['config', 'firmware']) {
     if (was[what].on == null) { say('---- ' + what + ': not reported, skipped'); continue; }
     await kit.section(what + ' off and back', async () => {
       const off = await post('/api/system/auto-provision', { what, on: false });

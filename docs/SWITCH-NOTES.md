@@ -1355,12 +1355,20 @@ Cisco Plug and Play enabled (`rlPNPParamsTable` V.234.1.1 row 2, column 28
 "pnpserver" (type dns 16). Row 1 of each PnP table is "next", row 2
 "current". Column 13 of both PnP tables is the PnP password: never read.
 
-The app turns option 67 and auto-update on or off with one SET each. For
-PnP the MIB's only writable admin state is in the static table
-(V.234.6.1 column 28, enable 0 / disable 1, owner column 29); the app tries
-row 2 alone, row 2 with owner static (2), then row 1 the same two ways, and
-reads the admin state in force back. Not yet set on a switch:
-`scripts/switch-test-autoprov.js` is the supervised test.
+Set on .253 (4.1.9.92), 4 Dec 2026, `scripts/switch-test-autoprov.js`:
+option 67 and auto-update each took one SET to off, read back, and were put
+back on.
+
+Plug and Play is shown only. The MIB's only writable admin state is in the
+static table (V.234.6.1 column 28, enable 0 / disable 1, owner column 29).
+On .253: row 2 (current) answered wrongValue, alone and with owner static
+(2). Row 1 (next) took disable without an error, but read enable (0) again
+at once and for the 30 s after, and the state in force (V.234.1.1.28) and
+`rlPNPState` (discovery) did not change (`scripts/switch-probe-pnp.js`).
+`rlPNPResume` (V.234.2) answered commitFailed: "PnP resume cannot be
+configured in the middle of session or discovery states". The MIB supports
+the write; the switch does not keep it; cause unknown. The CLI's
+`no pnp enable` is the way to turn it off.
 
 ## MIB databases
 

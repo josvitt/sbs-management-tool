@@ -410,19 +410,10 @@ test('auto-config and auto-update are one SET each, read back', async () => {
   await assert.rejects(sys.setAutoProvision(s, 'telnet', false), /what must be/);
 });
 
-test('Plug and Play is turned off by the form whose read-back shows it off', async () => {
-  // A switch that applies the hand-set admin state only with its owner set to static.
-  const s = fakeSession(autoProv(), {
-    afterSet: (vbs, values) => {
-      const owner = vbs.find((v) => v.oid === sys.PNP_STATIC + '.29.2');
-      const admin = vbs.find((v) => v.oid === sys.PNP_STATIC + '.28.2');
-      if (owner && admin) { values[S.pnpAdmin] = [T.Integer, admin.value]; values[S.pnpState] = [T.Integer, admin.value ? 5 : 1]; }
-    }
-  });
-  const r = await sys.setAutoProvision(s, 'pnp', false);
-  assert.equal(r.via, 'static row 2 with owner');
-  assert.equal(r.refused.length, 1);
-  assert.deepEqual(s.sets[1].map((v) => [v.oid, v.value]), [[sys.PNP_STATIC + '.28.2', 1], [sys.PNP_STATIC + '.29.2', 2]]);
-  assert.equal((await sys.readSystem(s)).autoProvision.pnp.on, false);
+test('Plug and Play is refused before any SET: the switch does not keep it', async () => {
+  const s = fakeSession(autoProv());
+  await assert.rejects(sys.setAutoProvision(s, 'pnp', false), /shown only/);
+  assert.equal(s.sets.length, 0);
+  await sys.readSystem(s);
   assert.ok(!s.asked.some((o) => o.startsWith(sys.PNP + '.13') || o.startsWith(sys.PNP_STATIC + '.13')), 'never the PnP password');
 });

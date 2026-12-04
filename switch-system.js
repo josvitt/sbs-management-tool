@@ -24,7 +24,8 @@
  *       6), .3 why not ready; rlPNPParamsTable .1.1 row 2 (current): .2/.3
  *       the server (type, address; dns 16 = a name), .28 admin state
  *       (enable 0, disable 1, read only). rlPNPStaticParamsTable .6.1, the
- *       same columns set by hand: .28 admin state, .29 who set it (static 2).
+ *       same columns set by hand: .28 admin state, .29 who set it (static 2);
+ *       a SET there is not kept (shown only, see setAutoProvision).
  *       Column 13 of both tables is the PnP password: never read.
  *     .253 (4.1.9.92), 3 Dec 2026: option 67 on, auto-update on (both last
  *       tries noData), PnP enabled and in discovery, server "pnpserver".
@@ -804,8 +805,11 @@ async function setService(session, service, on) {
 
 /**
  * Turn one way of provisioning from the network on or off: 'config' (a
- * configuration file from DHCP option 67), 'firmware' (a firmware image
- * named by DHCP) or 'pnp' (Cisco Plug and Play). The read-back decides.
+ * configuration file from DHCP option 67) or 'firmware' (a firmware image
+ * named by DHCP). The read-back decides. 'pnp' (Cisco Plug and Play) is
+ * refused: on .253 (4.1.9.92), 4 Dec 2026, the hand-set admin state's row 2
+ * answered wrongValue, row 1 took disable yet read enable straight after and
+ * for 30 s, and nothing in force changed (scripts/switch-probe-pnp.js).
  */
 async function setAutoProvision(session, what, on) {
   const want = !!on;
@@ -814,15 +818,7 @@ async function setAutoProvision(session, what, on) {
   if (what === 'config') forms = [['one SET', [[I(SCALARS.autoConfig, want ? 1 : 2)]]]];
   else if (what === 'firmware') forms = [['one SET', [[I(SCALARS.autoUpdate, want ? 1 : 2)]]]];
   else if (what === 'pnp') {
-    // The admin state set by hand, on the current row, then on the next,
-    // each alone and then with its owner set to static (2).
-    const v = want ? 0 : 1;
-    forms = [
-      ['static row 2', [[I(PNP_STATIC + '.28.2', v)]]],
-      ['static row 2 with owner', [[I(PNP_STATIC + '.28.2', v), I(PNP_STATIC + '.29.2', 2)]]],
-      ['static row 1', [[I(PNP_STATIC + '.28.1', v)]]],
-      ['static row 1 with owner', [[I(PNP_STATIC + '.28.1', v), I(PNP_STATIC + '.29.1', 2)]]]
-    ];
+    throw new Error('Plug and Play is shown only: the switch takes the change over SNMP but does not keep it.');
   } else throw new Error('what must be config, firmware or pnp.');
   const r = await tryForms(session, forms, async () => (await now()) === want);
   return Object.assign({ what, on: want }, r);
