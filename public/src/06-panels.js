@@ -290,9 +290,11 @@
   // One popout tab made of several modules' tabs, one under the other: each
   // fills its own container under a sub-title (the first keeps none), so a
   // module that clears its pane while it loads clears only its own part.
+  // A part whose sections carry their own titles says sub: '' and gets none.
   function stackedTab(label, parts) {
     return { label, fill: (pane, close) => parts.forEach((t, i) => {
-      if (i) pane.appendChild(el('div', 'port-detail-sub', t.label));
+      const sub = t.sub !== undefined ? t.sub : t.label;
+      if (i && sub) pane.appendChild(el('div', 'port-detail-sub', sub));
       t.fill(pane.appendChild(el('div')), close);
     }) };
   }
@@ -355,8 +357,15 @@
     return { close, showTab: show, panes };
   }
 
+  // The popout's tabs follow the switch web page's chapters: Port (Port
+  // Settings, Loopback Detection, UDLD), PoE, Green Ethernet, VLANs,
+  // Discovery (LLDP and CDP), Spanning Tree, Security (Port Security, Storm
+  // Control, 802.1X, trusted port), QoS, ACL and Diagnostics (counters,
+  // cable test). opts.focus opens only one Configure page's settings for
+  // the port (PORT_FOCUS), as that page's port table does.
   function openPortDetail(s, detail, opts) {
     opts = opts || {};
+    const focus = opts.focus || null;
     const hasIf = detail.ifIndex !== null && detail.ifIndex !== undefined;
     const popTimers = [];
     const tabs = [];
@@ -367,7 +376,7 @@
     const info = portActionInfo(s, detail);
 
     // ---- Port tab: identity fields, then physical settings below ----
-    tabs.push({ label: 'Port', fill: (pane) => {
+    tabs.push({ key: 'port', label: 'Port', fill: (pane) => {
       const defs = el('dl', 'port-detail-grid');
       const addField = (k, v) => { if (v === undefined || v === null || v === '') return; defs.appendChild(el('dt', '', k)); defs.appendChild(el('dd', '', enumWord(String(v)))); };
       for (const k in (detail.fields || {})) addField(k, detail.fields[k]);
@@ -385,6 +394,9 @@
           .catch((e) => { clear(setWrap); setWrap.appendChild(el('div', 'sw-err', 'Could not read settings: ' + e.message)); });
       }
       if (!defs.children.length && !hasIf) pane.appendChild(el('div', 'card-sub', 'No port details available.'));
+      // Protected port (Port Settings on the switch), then, in the full
+      // popout, loopback detection and UDLD (their own pages on the switch).
+      if (front) portFeaturesTab(s, Number(detail.ifIndex), '', focus ? ['protected'] : ['protected', 'loopback', 'udld'], true).fill(pane.appendChild(el('div')));
       // The port's own actions: restart the power it gives, shut it down or
       // turn it on (portActionsCell, 07-ports.js).
       // Inside the popup the port is already open, so its actions leave out
@@ -403,9 +415,13 @@
 
     // ---- PoE tab: power, priority and limit (28-port-features.js), for a
     // front-panel port that can give power. ----
-    if (front && detail.poe) tabs.push(portPoeTab(s, Number(detail.ifIndex)));
+    const ifn = Number(detail.ifIndex);
+    if (front && detail.poe) tabs.push(Object.assign(portPoeTab(s, ifn), { key: 'poe' }));
 
-    // ---- Switchport tab, with the port's Voice VLAN settings under it ----
+    // ---- Green Ethernet tab: energy detect, short reach and energy saving (EEE). ----
+    if (front) tabs.push(Object.assign(portFeaturesTab(s, ifn, 'Green Ethernet', ['green', 'eee']), { key: 'green' }));
+
+    // ---- VLANs tab: the port's VLANs, with its Voice VLAN settings under them ----
     // A routed port's address is set in the IP addressing panel, not here.
     // Voice VLAN per-port candidacy is an OUI-mode concept (adminState=3);
     // in auto/disabled modes the port isn't configured here.
@@ -420,36 +436,39 @@
         .catch((e) => { clear(wrap); wrap.appendChild(el('div', 'sw-err', 'Could not read Voice VLAN settings: ' + e.message)); });
     };
     if (hasIf && detail.sw) {
-      tabs.push({ label: 'Switchport', fill: (pane) => {
+      tabs.push({ key: 'vlans', label: 'VLANs', fill: (pane) => {
         pane.appendChild(buildSwitchportEditor(s, detail));
         if (voiceOuiMode) { pane.appendChild(el('div', 'port-detail-sub', 'Voice VLAN')); voiceFill(pane); }
       } });
     } else if (hasIf && voiceOuiMode) {
-      tabs.push({ label: 'Voice VLAN', fill: voiceFill });
+      tabs.push({ key: 'vlans', label: 'VLANs', fill: voiceFill });
     }
 
-    // ---- 802.1X tab ----
-    if (detail.dot1x && hasIf) {
-      tabs.push({ label: '802.1X', fill: (pane) => { pane.appendChild(buildDot1xEditor(s, detail)); } });
-    }
+    // ---- Discovery tab: LLDP and CDP on the port, what LLDP sends, and the
+    // location LLDP-MED gives phones. Front-panel ports only. ----
+    if (front) tabs.push(Object.assign(portFeaturesTab(s, ifn, 'Discovery', ['discovery', 'lldpsends', 'location']), { key: 'discovery' }));
 
-    // ---- Features tab: port security, storm control, discovery, cable
-    // test (28-port-features.js), then trusted for DHCP snooping and ARP
-    // inspection (30-switch-security.js). Front-panel ports only. ----
-    if (front) tabs.push(stackedTab('Features', [portFeaturesTab(s, Number(detail.ifIndex)), secPortTab(s, Number(detail.ifIndex))]));
     // ---- Spanning tree tab: cost, priority, PortFast, BPDU guard (29-stp-settings.js). ----
-    if (hasIf) tabs.push(stpPortTab(s, Number(detail.ifIndex)));
+    if (hasIf) tabs.push(Object.assign(stpPortTab(s, ifn), { key: 'stp' }));
+
+    // ---- Security tab: port security and storm control (28-port-features.js),
+    // 802.1X (07-ports.js), then trusted for DHCP snooping, ARP inspection and
+    // IP source guard (30-switch-security.js). ----
+    const dot1xTab = detail.dot1x && hasIf ? { label: '802.1X', fill: (pane) => { pane.appendChild(buildDot1xEditor(s, detail)); } } : null;
+    const secParts = [front ? portFeaturesTab(s, ifn, 'Port security', ['portsec', 'storm'], true) : null, dot1xTab, front ? secPortTab(s, ifn) : null].filter(Boolean);
+    if (secParts.length) tabs.push(Object.assign(stackedTab('Security', secParts), { key: 'security' }));
+
     // ---- QoS tab: trust, rate limit and shaper (32-qos.js). Front-panel ports only. ----
-    if (front) tabs.push(qosPortTab(s, Number(detail.ifIndex)));
+    if (front) tabs.push(Object.assign(qosPortTab(s, ifn), { key: 'qos' }));
 
     // ---- ACL tab: ACLs bound to this interface (input/output + default) ----
     if (hasIf) {
-      tabs.push({ label: 'ACL', fill: (pane) => { buildIfAclBinding(s, detail, pane); } });
+      tabs.push({ key: 'acl', label: 'ACL', fill: (pane) => { buildIfAclBinding(s, detail, pane); } });
     }
 
-    // ---- Counters tab: live counters + clear ----
+    // ---- Diagnostics tab: live counters + clear, then the cable test ----
     if (hasIf) {
-      tabs.push({ label: 'Counters', onShow: () => {}, fill: (pane, close) => {
+      tabs.push({ key: 'diag', label: 'Diagnostics', onShow: () => {}, fill: (pane, close) => {
         const ctrWrap = el('div', 'port-detail-counters');
         ctrWrap.appendChild(el('div', 'card-sub', 'Loading live counters\u2026'));
         fetchPortCounters(s, detail.ifIndex, ctrWrap);
@@ -480,14 +499,38 @@
         });
         cActions.appendChild(clearBtn); pane.appendChild(cActions); pane.appendChild(cMsg);
         if (errWrap) pane.appendChild(errWrap);
+        if (front) portFeaturesTab(s, Number(detail.ifIndex), '', ['cable'], true).fill(pane.appendChild(el('div')));
       } });
     }
 
-    openTabbedPopout(s, (opts.title || detail.name), tabs, popTimers, {
+    // A Configure page's port table opens only that page's settings: one tab,
+    // or the part of one (PORT_FOCUS).
+    const shown = focus ? portFocusTabs(s, detail, focus, tabs, dot1xTab) : tabs;
+
+    openTabbedPopout(s, (opts.title || detail.name), shown, popTimers, {
       sub: info ? info.words : (opts.title ? '' : 'Interface'),
       // The uplink says so in a tag beside its name, before any action is near.
       tag: info && info.uplink ? { cls: 'warn', text: 'Uplink' } : null
     });
+  }
+
+  // What each Configure page's port table opens: the popout tab with that
+  // page's settings, or the parts of one. Keyed by the Every port view or
+  // the feature card's form.
+  const PORT_FOCUS = {
+    status: { tab: 'port' }, poe: { tab: 'poe' }, vlans: { tab: 'vlans' }, stp: { tab: 'stp' }, qos: { tab: 'qos' },
+    security: { parts: ['portsec', 'storm'], label: 'Port Security' }, trust: { trust: true }, dot1x: { dot1x: true }
+  };
+  function portFocusTabs(s, detail, focus, tabs, dot1xTab) {
+    const f = PORT_FOCUS[focus];
+    if (!f) return tabs;
+    const ifn = Number(detail.ifIndex);
+    let t = null;
+    if (f.tab) t = tabs.find((x) => x.key === f.tab);
+    else if (f.parts) t = portFeaturesTab(s, ifn, f.label, f.parts);
+    else if (f.trust) t = secPortTab(s, ifn);
+    else if (f.dot1x) t = dot1xTab;
+    return t ? [t] : tabs;
   }
 
   /** What the port popout's actions need about a port, from the same reading as Every port. */

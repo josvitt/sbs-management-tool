@@ -117,7 +117,7 @@
     return 'ARP inspection would check the management VLAN with no uplink port trusted, which could cut this app off from the switch. Trust the uplink port for ARP inspection first.';
   }
 
-  // ---- the port popout's Security tab: trusted for DHCP snooping and ARP inspection ----
+  // ---- the port popout's trusted port, on its Security tab: DHCP snooping, ARP inspection, IP source guard ----
 
   function buildSecPort(s, ifx, pane) {
     const d = (s._secSet && s._secSet.data) || {};
@@ -163,7 +163,7 @@
   }
 
   function secPortTab(s, ifx) {
-    return { label: 'Security', fill: (pane) => panelLoaded(s, 'security', pane, () => buildSecPort(s, ifx, pane)) };
+    return { label: 'Trusted port', sub: '', fill: (pane) => panelLoaded(s, 'security', pane, () => buildSecPort(s, ifx, pane)) };
   }
 
   // ---- the panels ----

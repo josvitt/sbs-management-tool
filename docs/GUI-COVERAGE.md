@@ -38,7 +38,7 @@ switch's Port Settings page, and on the app's.
     - Session Destinations | Maintain > Diagnostics > SPAN & RSPAN
     - Session Sources | Maintain > Diagnostics > SPAN & RSPAN
   - Diagnostics | **not in the app**
-    - Copper Test | Port detail, Features tab (cable test)
+    - Copper Test | Port detail, Diagnostics tab (cable test)
     - Optical Module Status | Watch > Drops and hardware (SFP modules)
     - Tech-Support Information | Maintain > Configuration > Backup and tech-support
   - Onboard Packet Capture | Maintain > Diagnostics > Onboard Packet Capture
@@ -89,7 +89,7 @@ switch's Port Settings page, and on the app's.
   - Discovery - Bonjour | **not in the app**
   - Discovery - LLDP | Administration > Discovery - LLDP
     - Properties | Administration > Discovery - LLDP (Properties)
-    - Port Settings | Port detail, Features tab
+    - Port Settings | Port detail, Discovery tab
     - LLDP MED Network Policy | Administration > Discovery - LLDP (LLDP MED Network Policy)
     - LLDP MED Port Settings | **not in the app**
     - LLDP Port Status | **not in the app**
@@ -114,9 +114,9 @@ switch's Port Settings page, and on the app's.
     - LAG Management | Port Management > Link Aggregation
     - LAG Settings | Port Management > Link Aggregation
     - LACP | Port Management > Link Aggregation
-  - UDLD | Port Management > UDLD; port detail, Features tab
+  - UDLD | Port Management > UDLD; port detail, Port tab
     - UDLD Global Settings | Port Management > UDLD
-    - UDLD Interface Settings | Port detail, Features tab
+    - UDLD Interface Settings | Port detail, Port tab
     - UDLD Neighbors | **not in the app**
   - PoE | Port Management > PoE
     - Properties | Port Management > PoE
@@ -124,7 +124,7 @@ switch's Port Settings page, and on the app's.
     - Statistics | Watch > Drops and hardware (PoE on every port)
   - Green Ethernet | Port Management > Green Ethernet
     - Properties | Port Management > Green Ethernet
-    - Port Settings | Port detail, Features tab
+    - Port Settings | Port detail, Green Ethernet tab
 - Smartport | **not in the app**
   - Properties | **not in the app**
   - Smartport Type Settings | **not in the app**
@@ -291,14 +291,14 @@ switch's Port Settings page, and on the app's.
     - Change User Password on SSH Server | **not in the app**
     - SSH Client Algorithm | **not in the app**
   - TCP/UDP Services | Security > TCP/UDP Services
-  - Storm Control | Security > Port Security; port detail, Features tab; Watch > Drops and hardware
-    - Storm Control Settings | Security > Port Security; port detail, Features tab
+  - Storm Control | Security > Port Security; port detail, Security tab; Watch > Drops and hardware
+    - Storm Control Settings | Security > Port Security; port detail, Security tab
     - Storm Control Statistics | Watch > Drops and hardware (Storm control drops)
   - Port Security | Security > Port Security
   - 802.1X Authentication | Security > 802.1X Authentication
     - Properties | Security > 802.1X Authentication
     - Port Authentication | Security > 802.1X Authentication
-    - Host and Session Authentication | Port detail, 802.1X tab
+    - Host and Session Authentication | Port detail, Security tab (802.1X)
     - Supplicant Credentials | **not in the app**
     - MAC-Based Authentication Settings | Security > 802.1X Authentication
     - Authenticated Hosts | Security > Who is signed in

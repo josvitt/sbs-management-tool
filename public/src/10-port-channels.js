@@ -52,7 +52,7 @@
   // Build an interface-detail object for a port channel so it can open the same
   // tabbed popout a physical port uses. The channel's ifIndex is its aggregator
   // index; switchport mode/VLAN come from the per-port mode and configured-VLAN
-  // tables (same source the port table uses), so the Switchport tab is prefilled.
+  // tables (same source the port table uses), so the VLANs tab is prefilled.
   function buildChannelDetail(s, h, chIfx, chName, extra) {
     const cvn = (c) => { const v = c && (c.value !== undefined ? c.value : c.display); const n = parseInt(v, 10); return Number.isFinite(n) ? n : null; };
     const key = String(chIfx);

@@ -814,7 +814,9 @@ on the periodic timer is a cost decision, not just a correctness one.
 | POST to this app's server (never throws) / reconcile a b2 panel | `sidePost(url, payload)` / `sideRepaint(s, key)` |
 | A setting that may not be reported: words, pill cell, select | `onOffWord(v)`, `onOffCell(v)`, `onOffSelect(on, yes, no)` |
 | One panel made of two modules | `paintParts(s, body, p, [[title, paint], ...])` + `PART_OF` |
-| One popout tab made of several modules' tabs | `stackedTab(label, [tab, ...])` |
+| One popout tab made of several modules' tabs | `stackedTab(label, [tab, ...])`; a part whose sections carry their own titles says `sub: ''` |
+| Some of one port's per-port settings, as a popout tab | `portFeaturesTab(s, ifx, label, parts, quiet)` (28-port-features.js). The parts: `portsec`, `storm`, `discovery`, `lldpsends`, `location`, `loopback`, `protected`, `udld`, `green`, `eee`, `cable`. Each sits on the popout tab of the switch chapter that has it |
+| A port's popout | `openPortDetail(s, detail, opts)` (06-panels.js). The tabs follow the switch's chapters: Port, PoE, Green Ethernet, VLANs, Discovery, Spanning tree, Security, QoS, ACL, Diagnostics. A Configure page's port table passes `focus` (its Every port view or feature card form) and gets only that page's settings (`PORT_FOCUS`); Health and Find open the whole popout |
 | Server: a SET that rejects on any varbind error, varbind builders, a string index | `snmp-write.js`: `setVarbinds`, `I` `G` `OCT`, `nameIndex(str)` (length-prefixed, for a string index that is not IMPLIED: capture points, management access lists, traceroute tests), `tryForms` (`readBackAfterRefusal` for a table that refuses a SET it carried out, such as the local users) |
 | Server: a VLAN id or ifIndex from the browser | `snmp-write.js`: `checkVlan(vlan)` (1 to 4094), `checkIfIndex(ifIndex, { frontPanel })` (`frontPanel`: below 1000, no port channels or VLANs) |
 | Server: GET, named scalars, a bounded subtree walk, value converters | `switch-read.js`: `getChunk`, `getScalars(session, map, chunk)`, `walkSubtree(session, base, { mode, maxRows })`, `num` `truth` `text` |

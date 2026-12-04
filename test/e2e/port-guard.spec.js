@@ -6,14 +6,14 @@ const { test, expect, openSection } = require('./fixtures');
 // protected, UDLD off switch-wide and every port on the default, Green
 // Ethernet off switch-wide with short reach set on ports 17 to 24.
 test.describe('Protected ports, UDLD and Green Ethernet', () => {
-  test('a port\'s Features tab shows them, and protects the port', async ({ page }) => {
+  test('a port\'s Port tab has protected port and UDLD, its Green Ethernet tab Green Ethernet, and it protects the port', async ({ page }) => {
     await page.getByRole('button', { name: 'gi1/0/3, Up' }).click();
     const popup = page.getByRole('dialog', { name: 'gi1/0/3' });
-    await popup.getByRole('button', { name: 'Features', exact: true }).click();
+    await popup.getByRole('button', { name: 'Green Ethernet', exact: true }).click();
+    await expect(popup.getByText(/Off for the whole switch, so this waits/).first()).toBeVisible();
+    await popup.getByRole('button', { name: 'Port', exact: true }).click();
     await expect(popup.getByText('Protected port', { exact: true })).toBeVisible();
     await expect(popup.getByText('UDLD', { exact: true })).toBeVisible();
-    await expect(popup.getByText('Green Ethernet', { exact: true })).toBeVisible();
-    await expect(popup.getByText(/Off for the whole switch, so this waits/).first()).toBeVisible();
     const sel = popup.getByRole('combobox').filter({ has: page.getByRole('option', { name: 'protected', exact: true }) });
     await sel.selectOption('1');
     await popup.getByRole('button', { name: 'Apply protected port' }).click();

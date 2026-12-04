@@ -97,7 +97,7 @@
     if (!d) return;
     const rows = (d.storm || []).filter((r) => r.droppedBytes > 0 || r.lastDrop).sort(byIfIndex);
     noteOrTable(s, body, p, rows, 'Storm control has dropped nothing since the switch started.',
-      'Traffic storm control held back on each port because it came in faster than the limit set for it, counted since the switch started. The limits are set per port in its Features tab.',
+      'Traffic storm control held back on each port because it came in faster than the limit set for it, counted since the switch started. The limits are set per port on Security > Port Security, or in its Security tab.',
       () => mountInto(body, s, p, 'watch:storm', ['Port', 'Traffic', 'Dropped', 'Last drop'], rows.map((r) => ({
         key: 'st:' + r.ifIndex + ':' + r.traffic,
         cells: [{ v: portNameOf(s, r.ifIndex) }, { v: STORM_TRAFFIC_WORDS[r.traffic] || sentenceCase(r.traffic || '') },
