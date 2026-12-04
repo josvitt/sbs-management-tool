@@ -1406,9 +1406,7 @@
     { key: 'qdrops', title: 'Queue drops', page: 'drops', needs: () => true },
     { key: 'stormdrops', title: 'Storm control drops', page: 'drops', size: 'half', needs: () => true },
     { key: 'tcam', title: 'Hardware tables', page: 'drops', size: 'half', needs: () => true },
-    // Also on Port Management, PoE, beside the settings.
-    { key: 'poedetail', title: 'PoE on every port', page: 'drops', needs: (s) => !!(s.health && (s.health.poePorts || []).length),
-      pages: { drops: {}, poe: {} } },
+    { key: 'poedetail', title: 'PoE on every port', page: 'drops', needs: (s) => !!(s.health && (s.health.poePorts || []).length) },
     { key: 'sfp', title: 'SFP modules', page: 'drops', needs: () => true },
 
     // ---- Configure (the switch's own chapters: 36-pages.js NAV) ----
@@ -1433,24 +1431,45 @@
         ssl: { title: 'SSL Server Authentication Settings', sections: ['HTTPS certificates'] },
         ssh: { title: 'SSH Server', sections: ['SSH keys', 'SSH server'] } } },
     { key: 'snmpcfg', title: 'SNMP', page: 'snmp', needs: () => true },
-    // Who the switch sees on its ports: CDP, LLDP and the MAC table.
+    // The switch-wide port defaults (28-port-features.js), one sub-heading
+    // for each page of the switch's that holds them: LLDP and CDP here, the
+    // rest under Port Management. Jumbo frames sit on Port Settings, as on
+    // the switch.
+    { key: 'portfeatures', title: 'Port defaults', page: 'neighbors', needs: () => true,
+      pages: { neighbors: { title: 'Properties', sections: ['LLDP'] },
+        cdp: { title: 'Properties', sections: ['CDP'] },
+        errrec: { title: 'Error Recovery Settings', sections: ['Shut-down ports', 'Automatic recovery'] },
+        loopback: { title: 'Loopback Detection Settings', sections: ['Loopback detection'] },
+        udld: { title: 'UDLD Global Settings', sections: ['UDLD'] },
+        green: { title: 'Properties', sections: ['Green Ethernet'] },
+        ports: { title: 'Jumbo frames', sections: ['Jumbo frames'] } } },
+    // LLDP-MED network policies (41-phonepower.js).
+    { key: 'medpolicy', title: 'LLDP MED Network Policy', page: 'neighbors', needs: () => true },
+    // Who the switch sees on its ports: LLDP and CDP neighbours on both
+    // Discovery pages, and the MAC table on MAC Address Tables.
     { key: 'connected', title: 'Devices on the ports', page: 'neighbors',
-      needs: (s) => s.health && (s.health.cdp.length || s.health.lldp.length || s.health.macTable.length) },
+      needs: (s) => s.health && (s.health.cdp.length || s.health.lldp.length || s.health.macTable.length),
+      pages: { neighbors: { title: 'LLDP and CDP Neighbor Information', sections: ['Neighbours'] },
+        cdp: { title: 'LLDP and CDP Neighbor Information', sections: ['Neighbours'] },
+        mac: { title: 'Static and Dynamic Addresses', sections: ['MAC address table'] } } },
     // What each end of a link told the other over LLDP (42-neighbours.js).
     { key: 'nbchecks', title: 'Neighbour checks', page: 'neighbors', needs: () => true },
 
-    // ---- Port Management ----
-    // Every port, seen one view at a time, with a picker drawn like the
-    // front panel for changing several ports at once (35-every-port.js).
+    // ---- Port Management, and the per-port tables elsewhere ----
+    // The switch-wide PoE settings (41-phonepower.js), before the
+    // per-port Settings, as the switch's PoE menu has them.
+    { key: 'poemain', title: 'Properties', page: 'poe', needs: (s) => !!(s.health && (s.health.poePorts || []).length) },
+    // Every port, with a picker drawn like the front panel for changing
+    // several ports at once (35-every-port.js). Each page that has it shows
+    // one view: what the switch's own page of that name shows per port.
     { key: 'everyport', title: 'Ports', page: 'ports',
-      needs: (s) => s.health && s.health.interfaces.length },
+      needs: (s) => s.health && s.health.interfaces.length,
+      pages: { ports: { title: 'Ports', view: 'status' },
+        poe: { title: 'Settings', view: 'poe' },
+        vlanports: { title: 'Port VLAN Membership', view: 'vlans' },
+        portsec: { title: 'Port Security and Storm Control', view: 'security' } } },
     { key: 'portchannels', title: 'LAG Management', page: 'lag',
       needs: (s) => s.health && s.health.interfaces.length },
-    // LLDP/CDP/EEE, loopback detection, jumbo frames, shut-down ports and
-    // errdisable recovery (28-port-features.js).
-    { key: 'portfeatures', title: 'Every port at once', page: 'portset', needs: () => true },
-    // The switch-wide PoE settings (41-phonepower.js).
-    { key: 'poemain', title: 'Properties', page: 'poe', needs: (s) => !!(s.health && (s.health.poePorts || []).length) },
 
     // ---- Spanning Tree ----
     { key: 'stpsettings', title: 'Settings', page: 'stp', needs: () => true,
@@ -1466,8 +1485,6 @@
       needs: (s) => s.health && s.health.vlans.length },
     { key: 'voice', title: 'Properties', page: 'voice',
       needs: (s) => s.health && s.health.scalars && s.health.scalars.vlanVoiceAdminState },
-    // LLDP-MED network policies (41-phonepower.js).
-    { key: 'medpolicy', title: 'Network policies for phones', page: 'voice', needs: () => true },
     // ---- Multicast ----
     { key: 'multicast', title: 'IGMP and MLD Snooping', page: 'mcast', needs: () => true },
 
@@ -15910,7 +15927,7 @@
       const sec = formSection('Loopback detection');
       const on = d.loopback.enabled;
       sec.body.appendChild(el('div', 'card-sub', on ? sentenceCase(LBD_WORDS[lbd.state] || lbd.state || '') + '.' :
-        'Loopback detection is off for the whole switch, so this setting waits until it is turned on (Ports, Discovery and recovery).'));
+        'Loopback detection is off for the whole switch, so this setting waits until it is turned on (Port Management, Loopback Detection Settings).'));
       const sel = onOffSelect(lbd.on, 'on', 'off');
       sec.body.appendChild(field('On this port', sel));
       const { actions, apply } = applyActions('Apply loopback detection');
@@ -16076,75 +16093,49 @@
     return d;
   }
 
-  // Switch-wide port defaults (design v3): one line that says how LLDP,
-  // CDP, energy saving and recovery are set, and Change in the header to
-  // open the settings below it. Ports the switch shut down always show.
+  // Switch-wide port defaults: one sub-heading for each page of the
+  // switch's own web page that holds them (Discovery - LLDP, Discovery -
+  // CDP, UDLD, Green Ethernet, Loopback Detection Settings, Port Settings'
+  // jumbo frames, Error Recovery Settings). The card shows on each of those
+  // pages (BUILTIN `pages`), and each shows only its own sub-headings.
   function paintPortFeaturesPanel(s, body, p) {
     if (!s._ktReconcile) clear(body);
     const d = pfReady(s, body, p, 'the port defaults');
     if (!d) return;
-    const open = !!s.pfOpen;
-    if (s._ktReconcile && p._pfOpen !== open) { s._ktStructural = true; return; }
-    p._pfOpen = open;
     const ed = d.errdisable || { causes: [], ports: [] };
     // key: the payload field that carries the new value ('on' unless given).
     const pfSwitch = (on, label, url, payload, danger, key) => toggleCell(on, (btn) => panelWrite('portfeatures', btn, s, url,
       Object.assign({}, payload, { [key || 'on']: !on }), (on ? 'Turn off ' : 'Turn on ') + label), { label, danger });
     const sub = (title, note, acts) => { if (!s._ktReconcile) body.appendChild(subHead(title, note, acts).node); };
-
-    if (!s._ktReconcile) {
-      setHeadActions(p, headBtn(open ? 'Done' : 'Change', () => { s.pfOpen = !open; repaintPanel(s, 'portfeatures'); },
-        open ? 'Hide the settings' : 'Change LLDP, CDP, energy saving, UDLD, loops, jumbo frames and recovery'));
-      p._pfLine = el('dl', 'facts pf-facts');
-      body.appendChild(p._pfLine);
-    }
-    // The summary line, rebuilt each pass (it is a handful of spans).
-    clear(p._pfLine);
-    const kv = (k, v) => { const it = el('div'); it.appendChild(el('dt', null, k)); it.appendChild(el('dd', null, v)); p._pfLine.appendChild(it); };
-    kv('LLDP', onOffWord(d.lldp && d.lldp.enabled));
-    kv('CDP', onOffWord(d.cdp && d.cdp.enabled));
-    kv('Energy saving (EEE)', onOffWord(d.eee && d.eee.enabled));
-    const back = ed.causes.filter((c) => c.recover).length;
     const lb = d.loopback || { ports: [] };
-    kv('Loopback detection', lb.enabled == null ? 'Not reported' : (lb.enabled ? 'On' + (lb.intervalSec ? ', every ' + lb.intervalSec + ' s' : '') : 'Off'));
-    kv('Jumbo frames', jumboWords(d.jumbo));
-    const prot = (d.protected || []).filter((x) => x.on).length;
-    if (d.protected && d.protected.length) kv('Protected ports', prot ? String(prot) : 'None');
     const ud = d.udld || {};
-    kv('UDLD', ud.mode == null ? 'Not reported' : (UDLD_WORDS[ud.mode] || ud.mode) + (ud.mode !== 'disabled' && ud.messageTimeSec ? ', every ' + ud.messageTimeSec + ' s' : ''));
     const gr = d.green || {};
-    if (gr.energyDetect != null || gr.shortReach != null) kv('Green Ethernet', [gr.energyDetect && 'energy detect', gr.shortReach && 'short reach'].filter(Boolean).join(' and ') || 'Off');
-    kv('Error-disabled ports recover after', ed.intervalSec == null ? 'Not reported' : ed.intervalSec + ' s' + (ed.causes.length && back < ed.causes.length ? ' (' + back + ' of ' + ed.causes.length + ' causes)' : ''));
 
-    if (ed.ports.length) {
-      sub('Shut-down ports', 'Ports the switch turned off because of a problem.');
-      mountInto(body, s, p, 'ports:errdis', ['Port', 'Reason', 'Comes back'], ed.ports.map((x) => ({
-        key: 'ed:' + x.ifIndex,
-        cells: [{ v: portNameOf(s, x.ifIndex), mono: true }, { pill: 'crit', v: CAUSE_WORDS[x.reason] || x.reason || '' },
-          { v: x.recover ? (x.secondsLeft == null ? 'Yes' : 'In ' + x.secondsLeft + ' s') : 'No, turn it back on by hand' }]
-      })));
-    }
-    if (!open) return;
-
-    sub('Discovery and energy saving', 'For every port. One port\u2019s own LLDP and energy saving are on its Features tab.');
-    mountSettings(body, s, p, 'ports:global', [
+    sub('LLDP', 'For every port. One port\u2019s own LLDP is on its Features tab.');
+    mountSettings(body, s, p, 'ports:lldp', [
       settingRow('global:lldp', 'LLDP', 'Tells the devices on each port what this switch is, and learns what they are.',
-        pfSwitch(d.lldp && d.lldp.enabled, 'LLDP', '/api/ports/global', { feature: 'lldp' }, true)),
+        pfSwitch(d.lldp && d.lldp.enabled, 'LLDP', '/api/ports/global', { feature: 'lldp' }, true))
+    ]);
+    sub('CDP', 'For every port.');
+    mountSettings(body, s, p, 'ports:cdp', [
       settingRow('global:cdp', 'CDP', 'The same as LLDP, in Cisco\u2019s own protocol. IP phones use it to find the voice VLAN.',
-        pfSwitch(d.cdp && d.cdp.enabled, 'CDP', '/api/ports/global', { feature: 'cdp' }, true)),
-      settingRow('global:eee', 'Energy saving (EEE)', 'Copper ports sleep between packets. Turn it off if a device drops its link.',
-        pfSwitch(d.eee && d.eee.enabled, 'energy saving', '/api/ports/global', { feature: 'eee' }))
+        pfSwitch(d.cdp && d.cdp.enabled, 'CDP', '/api/ports/global', { feature: 'cdp' }, true))
     ]);
     const udSteps = [7, 15, 30, 60];
     if (ud.messageTimeSec != null && udSteps.indexOf(ud.messageTimeSec) < 0) udSteps.push(ud.messageTimeSec);
-    sub('Link checks and Green Ethernet', 'For every port. One port\u2019s own UDLD, Green Ethernet and protection are on its Features tab.');
-    mountSettings(body, s, p, 'ports:green', [
+    sub('UDLD', 'For every port. One port\u2019s own UDLD is on its Features tab.');
+    mountSettings(body, s, p, 'ports:udld', [
       settingRow('udld', 'UDLD', 'Checks that each fibre link works in both directions. Normal reports a one-way link; aggressive also shuts the port down. Copper ports follow their own setting.',
         ud.mode == null ? { v: 'Not reported' } : { cellNode: selectSet(['normal', 'aggressive', 'disabled'].map((k) => ({ label: UDLD_WORDS[k], value: k })), ud.mode,
           (v, btn) => panelWrite('portfeatures', btn, s, '/api/ports/udld', { mode: v }, 'Set UDLD'), 'UDLD for the whole switch'), sig: 'udld:' + ud.mode }),
       settingRow('udld:time', 'UDLD message every', 'How often each port sends its UDLD probe.',
         ud.messageTimeSec == null ? { v: 'Not reported' } : { cellNode: selectSet(udSteps.sort((a, b) => a - b).map((n) => ({ label: n + ' s', value: String(n) })), ud.messageTimeSec,
-          (v, btn) => panelWrite('portfeatures', btn, s, '/api/ports/udld', { messageTimeSec: Number(v) }, 'Set the UDLD message time'), 'UDLD message time'), sig: 'udldt:' + ud.messageTimeSec }),
+          (v, btn) => panelWrite('portfeatures', btn, s, '/api/ports/udld', { messageTimeSec: Number(v) }, 'Set the UDLD message time'), 'UDLD message time'), sig: 'udldt:' + ud.messageTimeSec })
+    ]);
+    sub('Green Ethernet', 'For every port. One port\u2019s own energy saving and Green Ethernet are on its Features tab.');
+    mountSettings(body, s, p, 'ports:green', [
+      settingRow('global:eee', 'Energy saving (EEE)', 'Copper ports sleep between packets. Turn it off if a device drops its link.',
+        pfSwitch(d.eee && d.eee.enabled, 'energy saving', '/api/ports/global', { feature: 'eee' })),
       settingRow('green:ed', 'Energy detect', 'Ports with nothing plugged in power down.',
         pfSwitch(gr.energyDetect, 'energy detect', '/api/ports/green', {}, false, 'energyDetect')),
       settingRow('green:sr', 'Short reach', 'Ports on a short cable use less power. Each port\u2019s own setting decides where it applies.',
@@ -16156,8 +16147,7 @@
     if (!s._ktReconcile && gr.powerNowMw != null) body.appendChild(el('div', 'card-sub', 'The ports use ' + watts(gr.powerNowMw) + ' now' +
       (gr.powerWithoutMw ? '; the switch puts the most they could use without Green Ethernet at ' + watts(gr.powerWithoutMw) : '') +
       (gr.savedWh != null ? '. Saved by Green Ethernet so far: ' + grouped(gr.savedWh) + ' Wh' : '') + '.'));
-    sub('Loops and large frames', 'For every port. One port\u2019s own loopback detection is on its Features tab.');
-    const j = d.jumbo || {};
+    sub('Loopback detection', 'For every port. One port\u2019s own loopback detection is on its Features tab.');
     const lbdSteps = [5, 10, 15, 20, 30, 45, 60];
     if (lb.intervalSec != null && lbdSteps.indexOf(lb.intervalSec) < 0) lbdSteps.push(lb.intervalSec);
     mountSettings(body, s, p, 'ports:loops', [
@@ -16165,12 +16155,28 @@
         pfSwitch(lb.enabled, 'loopback detection', '/api/ports/loopback', {}, true)),
       settingRow('lbd:int', 'Check every', 'How often each port sends its test frame.',
         lb.intervalSec == null ? { v: 'Not reported' } : { cellNode: selectSet(lbdSteps.sort((a, b) => a - b).map((n) => ({ label: n + ' s', value: String(n) })), lb.intervalSec,
-          (v, btn) => panelWrite('portfeatures', btn, s, '/api/ports/loopback', { intervalSec: Number(v) }, 'Set the loopback check'), 'Loopback check interval'), sig: 'lbdint:' + lb.intervalSec }),
+          (v, btn) => panelWrite('portfeatures', btn, s, '/api/ports/loopback', { intervalSec: Number(v) }, 'Set the loopback check'), 'Loopback check interval'), sig: 'lbdint:' + lb.intervalSec })
+    ]);
+    const j = d.jumbo || {};
+    sub('Jumbo frames', 'For every port.');
+    mountSettings(body, s, p, 'ports:jumbo', [
       settingRow('jumbo', 'Jumbo frames', 'Lets every port carry frames of up to about 10,000 bytes. Takes effect when the switch restarts' +
         (j.afterRestart != null && j.now != null && j.afterRestart !== j.now ? '; it will be ' + (j.afterRestart ? 'on' : 'off') + ' after the next restart.' : '.'),
         toggleCell(j.afterRestart, (btn) => panelWrite('portfeatures', btn, s, '/api/ports/jumbo', { on: !j.afterRestart },
           (j.afterRestart ? 'Turn off' : 'Turn on') + ' jumbo frames'), { label: 'Jumbo frames after restart' }))
     ]);
+    // A port shut down for a problem shows above the recovery settings; the
+    // sub-heading stays when none is, so the page says so.
+    if (s._ktReconcile && p._edShape !== ed.ports.length > 0) { s._ktStructural = true; return; }
+    p._edShape = ed.ports.length > 0;
+    sub('Shut-down ports', ed.ports.length ? 'Ports the switch turned off because of a problem.' : 'None: the switch has not turned off any port because of a problem.');
+    if (ed.ports.length) {
+      mountInto(body, s, p, 'ports:errdis', ['Port', 'Reason', 'Comes back'], ed.ports.map((x) => ({
+        key: 'ed:' + x.ifIndex,
+        cells: [{ v: portNameOf(s, x.ifIndex), mono: true }, { pill: 'crit', v: CAUSE_WORDS[x.reason] || x.reason || '' },
+          { v: x.recover ? (x.secondsLeft == null ? 'Yes' : 'In ' + x.secondsLeft + ' s') : 'No, turn it back on by hand' }]
+      })));
+    }
     sub('Automatic recovery', 'The problems a shut-down port recovers from by itself.');
     if (!s._ktReconcile) {
       p._edInt = el('input'); p._edInt.type = 'number'; p._edInt.min = '30'; p._edInt.max = '86400';
@@ -17858,11 +17864,12 @@
   function sentenceCase(t) { t = String(t == null ? '' : t); return t ? t.charAt(0).toUpperCase() + t.slice(1) : t; }
 
   // =================================================================
-  // 35-every-port.js: Configuration > Ports > Every port (design v3).
-  // Every port on the switch in one table, seen through one view at a
-  // time (Status, VLANs, PoE, Security, Spanning tree, QoS), with a port
-  // picker drawn like the front panel. Ports picked there or ticked in
-  // the table can be changed together.
+  // 35-every-port.js: every port on the switch in one table, with a port
+  // picker drawn like the front panel. Ports picked there or ticked in the
+  // table can be changed together. Each page that shows it names one view
+  // (BUILTIN `pages`): Port Settings, PoE, Port VLAN Membership and Port
+  // Security, as the switch's own web page splits them. The Spanning tree
+  // and QoS views are their pages' Ports cards (FEATURE_CARDS).
   // =================================================================
 
   // The views. `readers` are the settings readers (SERVER_PANELS) a view
@@ -17875,7 +17882,8 @@
     { key: 'stp', label: 'Spanning tree', change: 'Change spanning tree', readers: ['stpsettings'] },
     { key: 'qos', label: 'QoS', change: 'Change QoS', readers: ['qos'] }
   ];
-  const epView = (s) => EP_VIEWS.find((v) => v.key === s.epView) || EP_VIEWS[0];
+  // The view the card shows: the one its page names (BUILTIN `pages`).
+  const epView = (s) => { const spec = pageSpecOf(s, 'everyport'); return EP_VIEWS.find((v) => v.key === (spec && spec.view)) || EP_VIEWS[0]; };
 
   /** A link speed in Mb/s (a number, or the collection's cell) as the tables say it: "1 Gb/s", "100 Mb/s". */
   function speedWords(mbps) {
@@ -18087,19 +18095,6 @@
       const hint = el('div', 'card-sub ep-hint', 'Click ports here or tick them in the table. Both pick the same ports.');
       body.appendChild(hint);
       body.appendChild(faceLegend());
-
-      // The views.
-      const chips = el('div', 'ep-chips');
-      chips.setAttribute('role', 'tablist');
-      for (const v of EP_VIEWS) {
-        const c = el('button', 'chip' + (v.key === view.key ? ' on' : ''), v.label);
-        c.type = 'button';
-        c.setAttribute('role', 'tab');
-        c.setAttribute('aria-selected', v.key === view.key ? 'true' : 'false');
-        c.addEventListener('click', () => { if (s.epView !== v.key) { s.epView = v.key; repaintPanel(s, 'everyport'); } });
-        chips.appendChild(c);
-      }
-      body.appendChild(chips);
 
       // The picked ports and what can be done to them.
       p._epBar = el('div', 'ep-bar');
@@ -18426,16 +18421,18 @@
       { key: 'activity', title: 'Events and logs' },
       { key: 'drops', title: 'Drops and hardware' }] },
     { group: 'Configure', items: [
-      { title: 'Administration', kids: [['users', 'User Accounts'], ['system', 'Time Settings'], ['neighbors', 'Discovery - LLDP and CDP']] },
-      { title: 'Port Management', kids: [['ports', 'Port Settings'], ['portset', 'Discovery and recovery'], ['lag', 'Link Aggregation'], ['poe', 'PoE']] },
-      { title: 'VLAN Management', kids: [['vlans', 'VLAN Settings'], ['voice', 'Voice VLAN']] },
+      { title: 'Administration', kids: [['users', 'User Accounts'], ['system', 'Time Settings'], ['neighbors', 'Discovery - LLDP'], ['cdp', 'Discovery - CDP']] },
+      { title: 'Port Management', kids: [['ports', 'Port Settings'], ['errrec', 'Error Recovery Settings'], ['loopback', 'Loopback Detection Settings'],
+        ['lag', 'Link Aggregation'], ['udld', 'UDLD'], ['poe', 'PoE'], ['green', 'Green Ethernet']] },
+      { title: 'VLAN Management', kids: [['vlans', 'VLAN Settings'], ['vlanports', 'Port VLAN Membership'], ['voice', 'Voice VLAN']] },
       { key: 'stp', title: 'Spanning Tree' },
+      { key: 'mac', title: 'MAC Address Tables' },
       { key: 'mcast', title: 'Multicast' },
       { title: 'IPv4 Configuration', kids: [['ipv4', 'IPv4 Interface'], ['ipv4routes', 'IPv4 Static Routes'], ['ipv4fwd', 'IPv4 Forwarding Table'], ['arp', 'ARP'], ['dhcpsrv', 'DHCP Snooping/Relay']] },
       { title: 'IPv6 Configuration', kids: [['ipv6', 'IPv6 Interfaces'], ['ipv6addr', 'IPv6 Addresses'], ['ipv6routes', 'IPv6 Routes']] },
       { title: 'General IP Configuration', kids: [['dns', 'DNS']] },
       { title: 'Security', kids: [['login', 'Login Settings'], ['who', 'Who is signed in'], ['mgmtaccess', 'Mgmt Access Method'], ['mgmtauth', 'Management Access Authentication'],
-        ['ssl', 'SSL Server'], ['ssh', 'SSH Server'], ['tcpudp', 'TCP/UDP Services'], ['dot1x', '802.1X Authentication'], ['dos', 'Denial of Service Prevention']] },
+        ['ssl', 'SSL Server'], ['ssh', 'SSH Server'], ['tcpudp', 'TCP/UDP Services'], ['portsec', 'Port Security'], ['dot1x', '802.1X Authentication'], ['dos', 'Denial of Service Prevention']] },
       { key: 'acl', title: 'Access Control' },
       { key: 'qos', title: 'Quality of Service' },
       { key: 'snmp', title: 'SNMP' }] },
@@ -18456,14 +18453,20 @@
     drops: { title: 'Drops and hardware' },
     users: { title: 'User Accounts' },
     system: { title: 'Time Settings' },
-    neighbors: { title: 'Discovery - LLDP and CDP' },
+    neighbors: { title: 'Discovery - LLDP' },
+    cdp: { title: 'Discovery - CDP' },
     ports: { title: 'Port Settings' },
-    portset: { title: 'Discovery and recovery' },
+    errrec: { title: 'Error Recovery Settings' },
+    loopback: { title: 'Loopback Detection Settings' },
     lag: { title: 'Link Aggregation' },
+    udld: { title: 'UDLD' },
     poe: { title: 'PoE' },
+    green: { title: 'Green Ethernet' },
     vlans: { title: 'VLAN Settings' },
+    vlanports: { title: 'Port VLAN Membership' },
     voice: { title: 'Voice VLAN' },
     stp: { title: 'Spanning Tree' },
+    mac: { title: 'MAC Address Tables' },
     mcast: { title: 'Multicast' },
     ipv4: { title: 'IPv4 Interface' },
     ipv4routes: { title: 'IPv4 Static Routes' },
@@ -18481,6 +18484,7 @@
     ssl: { title: 'SSL Server' },
     ssh: { title: 'SSH Server' },
     tcpudp: { title: 'TCP/UDP Services' },
+    portsec: { title: 'Port Security' },
     dot1x: { title: '802.1X Authentication' },
     dos: { title: 'Denial of Service Prevention' },
     acl: { title: 'Access Control' },
@@ -18502,6 +18506,12 @@
     cli: { title: 'Command line', own: true },
     connection: { title: 'Connection', own: true }
   };
+
+  /** What a built-in card shows on the page open now (BUILTIN `pages`), or null. */
+  function pageSpecOf(s, key) {
+    const def = builtinDef(key);
+    return (def && def.pages && def.pages[pageKey(s)]) || null;
+  }
 
   /** The page open on a switch: its own, or Health. */
   function pageKey(s) { return s && PAGES[s.page] ? s.page : 'home'; }
@@ -18698,14 +18708,21 @@
    * what the page leaves out.
    */
   function applyPageFilter(s, p) {
-    const def = p && p.kind === 'builtin' ? builtinDef(p.key) : null;
-    const spec = def && def.pages && def.pages[pageKey(s)];
+    const spec = p && p.kind === 'builtin' ? pageSpecOf(s, p.key) : null;
     if (!spec || !p._body) return;
-    const titleOf = (node) => { const t = node.querySelector('.sub-title strong'); return t ? t.textContent.trim() : ''; };
+    // A sub-heading (subHead) or a section title (.section-title) starts a
+    // section; its name is the heading's own text.
+    const isHead = (c) => c.classList.contains('sub-head') || c.classList.contains('section-title');
+    const titleOf = (node) => {
+      if (node.classList.contains('section-title')) return node.firstChild ? String(node.firstChild.textContent).trim() : '';
+      const t = node.querySelector('.sub-title strong'); return t ? t.textContent.trim() : '';
+    };
     const filterSections = (box, keep) => {
+      // A card with no section yet (waiting, or an error) shows what it says.
+      if (!Array.from(box.children).some(isHead)) { for (const c of Array.from(box.children)) c.hidden = false; return; }
       let cur = '';
       for (const c of Array.from(box.children)) {
-        if (c.classList.contains('sub-head')) cur = titleOf(c);
+        if (isHead(c)) cur = titleOf(c);
         const show = keep === true ? !(spec.hide || []).includes(cur) : keep.includes(cur);
         c.hidden = !show;
       }
@@ -19447,11 +19464,11 @@
     const extra = [['Save to startup', 'config'], ['Download the configuration', 'cfgdl'], ['show tech-support', 'cfgdl'], ['Install firmware', 'firmware'],
       ['Time zone', 'system'], ['Summer time', 'system'], ['SNTP', 'system'], ['Local users', 'users'], ['Management access list', 'mgmtaccess'], ['Plug and Play', 'autoupd'], ['Restore a configuration', 'cfghist'], ['SSH and Telnet', 'tcpudp'], ['Communities', 'snmp'], ['Notification recipients', 'snmp'],
       ['RADIUS', 'dot1x'], ['TACACS+', 'dot1x'], ['802.1X', 'dot1x'], ['PortFast', 'stp'], ['BPDU guard', 'stp'], ['Static routes', 'ipv4routes'], ['Routing table', 'ipv4fwd'], ['IPv6 routes', 'ipv6routes'], ['IPv6 addresses', 'ipv6addr'], ['Default gateway', 'ipv4'],
-      ['Name servers', 'dns'], ['LLDP', 'portset'], ['CDP', 'portset'], ['Energy saving (EEE)', 'portset'], ['Error recovery', 'portset'], ['Loopback detection', 'portset'], ['Jumbo frames', 'portset'], ['MAC address table', 'neighbors'],
+      ['Name servers', 'dns'], ['LLDP', 'neighbors'], ['CDP', 'cdp'], ['Energy saving (EEE)', 'green'], ['Error recovery', 'errrec'], ['Loopback detection', 'loopback'], ['Jumbo frames', 'ports'], ['MAC address table', 'mac'], ['Static MAC address', 'mac'], ['Storm control', 'portsec'], ['Port lock', 'portsec'], ['Port VLAN membership', 'vlanports'],
       ['IGMP snooping', 'mcast'], ['MLD snooping', 'mcast'], ['Phone makers (OUI)', 'voice'], ['Trusted ports', 'dhcpsrv'], ['ARP inspection', 'dhcpsrv'], ['DHCP snooping', 'dhcpsrv'], ['IP source guard', 'dhcpsrv'], ['DHCP relay', 'dhcpsrv'], ['DHCP servers', 'dhcpsrv'], ['SYN flood', 'dos'], ['Martian addresses', 'dos'],
       ['CoS to queue', 'qos'], ['DSCP to queue', 'qos'], ['Rate limit', 'qos'], ['Reboot later', 'reboot'], ['Wireshark capture', 'capture'], ['RMON alarms', 'monitor'], ['Port history', 'monitor'], ['sFlow', 'sflow'], ['SSH', 'connection'], ['Console cable', 'connection'],
       ['SNMP sign-in', 'connection'], ['How often the switch is read', 'connection'], ['PoE', 'poe'], ['Shut down a port', 'ports'],
-      ['Logging levels', 'activity'], ['Log buffer', 'activity'], ['Failed sign-ins', 'who'], ['UDLD', 'portset'], ['Green Ethernet', 'portset'], ['Protected ports', 'portset'],
+      ['Logging levels', 'activity'], ['Log buffer', 'activity'], ['Failed sign-ins', 'who'], ['UDLD', 'udld'], ['Green Ethernet', 'green'], ['Protected ports', 'ports'],
       ['TCAM', 'drops'], ['Dropped packets', 'drops'], ['SFP light levels', 'drops'], ['Transceiver temperature', 'drops'], ['PoE faults', 'drops'], ['Routes in hardware', 'drops'],
       ['PoE power limit', 'poe'], ['LLDP-MED network policies', 'voice'], ['Login banners', 'login'], ['Sign-in lockout', 'login'], ['HTTPS certificate', 'ssl'], ['Sign-in methods', 'mgmtauth'], ['Idle timeout', 'users'],
       ['SSH keys', 'ssh'], ['Public key sign-in', 'ssh'], ['Traceroute', 'traceroute'], ['Crash history', 'activity']];

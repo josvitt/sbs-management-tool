@@ -21,15 +21,17 @@ test.describe('Protected ports, UDLD and Green Ethernet', () => {
     await expect(page.getByText('Apply protected port failed')).toHaveCount(0);
   });
 
-  test('the port defaults show and set UDLD and Green Ethernet for the whole switch', async ({ page }) => {
-    await openSection(page, 'Port Management', 'Discovery and recovery');
-    await expect(page.getByRole('definition').filter({ hasText: /^Off$/ }).first()).toBeVisible();
-    await page.getByRole('button', { name: 'Change', exact: true }).click();
+  test('UDLD and Green Ethernet each have their page, and set the whole switch there', async ({ page }) => {
+    await openSection(page, 'Port Management', 'UDLD');
+    await expect(page.getByRole('heading', { name: 'UDLD Global Settings', level: 3 })).toBeVisible();
+    await expect(page.getByText('Green Ethernet', { exact: true })).toBeHidden();
     const udld = page.getByRole('combobox', { name: 'UDLD for the whole switch' });
     await expect(udld).toHaveValue('disabled');
     await udld.selectOption('normal');
     await page.getByRole('row', { name: /^UDLD Checks/ }).getByRole('button', { name: 'Set' }).click();
     await expect(udld).toHaveValue('normal');
+    await openSection(page, 'Port Management', 'Green Ethernet');
+    await expect(page.getByText('Energy saving (EEE)', { exact: true })).toBeVisible();
     await expect(page.getByText(/The ports use 12\.4 W now; the switch puts the most they could use without Green Ethernet at 32 W\. Saved by Green Ethernet so far: 0 Wh\./)).toBeVisible();
   });
 });

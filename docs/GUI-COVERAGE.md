@@ -12,11 +12,10 @@ Bonjour entry, VRRP and SLA); they are left out. "Port detail" is the popout
 a port opens from the front panel or Port Settings.
 
 Still to split (they show the right content under a page that is not yet the
-switch's own): Discovery and recovery (LLDP/CDP, energy saving, UDLD, Green
-Ethernet, loopback detection, jumbo frames, error recovery), Discovery - LLDP
-and CDP (the neighbour tables and the MAC address table), the views of Port
-Settings (VLANs, PoE, Security, Spanning tree, QoS), and ARP inspection and IP
-source guard, which share DHCP Snooping/Relay's card.
+switch's own): ARP inspection and IP source guard, which share DHCP
+Snooping/Relay's card. Energy saving (EEE) has no page of its own on the
+switch; the app shows it with Green Ethernet. Jumbo frames are on the
+switch's Port Settings page, and on the app's.
 
 <!-- gui-menu -->
 - Getting Started | **not in the app**
@@ -88,43 +87,43 @@ source guard, which share DHCP Snooping/Relay's card.
   - Reboot | Maintain > Reboot
   - Hardware Resources | Watch > Drops and hardware (Hardware tables, shown only)
   - Discovery - Bonjour | **not in the app**
-  - Discovery - LLDP | Administration > Discovery - LLDP and CDP; Port Management > Discovery and recovery
-    - Properties | Port Management > Discovery and recovery
+  - Discovery - LLDP | Administration > Discovery - LLDP
+    - Properties | Administration > Discovery - LLDP (Properties)
     - Port Settings | Port detail, Features tab
-    - LLDP MED Network Policy | VLAN Management > Voice VLAN (Network policies for phones)
+    - LLDP MED Network Policy | Administration > Discovery - LLDP (LLDP MED Network Policy)
     - LLDP MED Port Settings | **not in the app**
     - LLDP Port Status | **not in the app**
     - LLDP Local Information | **not in the app**
-    - LLDP Neighbor Information | Administration > Discovery - LLDP and CDP
-    - LLDP Statistics | Administration > Discovery - LLDP and CDP (Neighbour checks)
+    - LLDP Neighbor Information | Administration > Discovery - LLDP (LLDP and CDP Neighbor Information)
+    - LLDP Statistics | Administration > Discovery - LLDP (Neighbour checks)
     - LLDP Overloading | **not in the app**
-  - Discovery - CDP | Administration > Discovery - LLDP and CDP; Port Management > Discovery and recovery
-    - Properties | Port Management > Discovery and recovery
+  - Discovery - CDP | Administration > Discovery - CDP
+    - Properties | Administration > Discovery - CDP (Properties)
     - Interface Settings | **not in the app**
     - CDP Local Information | **not in the app**
-    - CDP Neighbor Information | Administration > Discovery - LLDP and CDP
+    - CDP Neighbor Information | Administration > Discovery - CDP (LLDP and CDP Neighbor Information)
     - CDP Statistics | **not in the app**
   - Locate Device | **not in the app**
   - Ping | Maintain > Diagnostics > Ping
   - Traceroute | Maintain > Diagnostics > Traceroute
 - Port Management | **not in the app**
   - Port Settings | Port Management > Port Settings
-  - Error Recovery Settings | Port Management > Discovery and recovery
-  - Loopback Detection Settings | Port Management > Discovery and recovery
+  - Error Recovery Settings | Port Management > Error Recovery Settings
+  - Loopback Detection Settings | Port Management > Loopback Detection Settings
   - Link Aggregation | Port Management > Link Aggregation
     - LAG Management | Port Management > Link Aggregation
     - LAG Settings | Port Management > Link Aggregation
     - LACP | Port Management > Link Aggregation
-  - UDLD | Port Management > Discovery and recovery; port detail, Features tab
-    - UDLD Global Settings | Port Management > Discovery and recovery
+  - UDLD | Port Management > UDLD; port detail, Features tab
+    - UDLD Global Settings | Port Management > UDLD
     - UDLD Interface Settings | Port detail, Features tab
     - UDLD Neighbors | **not in the app**
   - PoE | Port Management > PoE
     - Properties | Port Management > PoE
-    - Settings | Port Management > PoE (PoE on every port)
-    - Statistics | Port Management > PoE (PoE on every port)
-  - Green Ethernet | Port Management > Discovery and recovery
-    - Properties | Port Management > Discovery and recovery
+    - Settings | Port Management > PoE (Settings)
+    - Statistics | Watch > Drops and hardware (PoE on every port)
+  - Green Ethernet | Port Management > Green Ethernet
+    - Properties | Port Management > Green Ethernet
     - Port Settings | Port detail, Features tab
 - Smartport | **not in the app**
   - Properties | **not in the app**
@@ -132,9 +131,9 @@ source guard, which share DHCP Snooping/Relay's card.
   - Interface Settings | **not in the app**
 - VLAN Management | **not in the app**
   - VLAN Settings | VLAN Management > VLAN Settings
-  - Interface Settings | Port Management > Port Settings (VLANs view)
-  - Port to VLAN | Port Management > Port Settings (VLANs view)
-  - Port VLAN Membership | Port Management > Port Settings (VLANs view)
+  - Interface Settings | VLAN Management > Port VLAN Membership
+  - Port to VLAN | VLAN Management > Port VLAN Membership
+  - Port VLAN Membership | VLAN Management > Port VLAN Membership
   - VLAN Translation | **not in the app**
     - VLAN Mapping | **not in the app**
     - Protocol Handling | **not in the app**
@@ -174,10 +173,10 @@ source guard, which share DHCP Snooping/Relay's card.
     - PVST VLAN Settings | **not in the app**
     - PVST Interface Settings | **not in the app**
     - PVST Inconsistent Ports | **not in the app**
-- MAC Address Tables | **not in the app**
-  - Static Addresses | **not in the app**
+- MAC Address Tables | MAC Address Tables
+  - Static Addresses | MAC Address Tables (Static and Dynamic Addresses)
   - Dynamic Address Settings | **not in the app**
-  - Dynamic Addresses | Administration > Discovery - LLDP and CDP (Devices on the ports)
+  - Dynamic Addresses | MAC Address Tables (Static and Dynamic Addresses)
   - Reserved MAC Addresses | **not in the app**
 - Multicast | Multicast
   - Properties | **not in the app**
@@ -292,10 +291,10 @@ source guard, which share DHCP Snooping/Relay's card.
     - Change User Password on SSH Server | **not in the app**
     - SSH Client Algorithm | **not in the app**
   - TCP/UDP Services | Security > TCP/UDP Services
-  - Storm Control | Port detail, Features tab; Watch > Drops and hardware
-    - Storm Control Settings | Port detail, Features tab
+  - Storm Control | Security > Port Security; port detail, Features tab; Watch > Drops and hardware
+    - Storm Control Settings | Security > Port Security; port detail, Features tab
     - Storm Control Statistics | Watch > Drops and hardware (Storm control drops)
-  - Port Security | Port Management > Port Settings (Security view)
+  - Port Security | Security > Port Security
   - 802.1X Authentication | Security > 802.1X Authentication
     - Properties | Security > 802.1X Authentication
     - Port Authentication | Security > 802.1X Authentication

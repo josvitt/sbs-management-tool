@@ -288,9 +288,14 @@ note it here), never as inline styles on a one-off node.
   beside it) and, at the right, its actions (`headBtn('+ Add server', fn)`).
 - **Card header actions**: `setHeadActions(p, nodes)` puts a card's main action
   or a short fact in its header; `setHeadTag(p, text, cls)` puts a state tag there.
-- **Every port** (`.ep-face` / `.ep-chips` / `.ep-bar`, 35-every-port.js): one
-  view at a time (chips, `role=tab`). Ports are picked on the face or by ticking
-  rows; both share one set. What can cut a link asks twice.
+- **Every port** (`.ep-face` / `.ep-bar`, 35-every-port.js): one view per
+  page, named by the page (BUILTIN `pages` `view`: Port Settings, PoE, Port VLAN
+  Membership, Port Security). Ports are picked on the face or by ticking rows;
+  both share one set. What can cut a link asks twice.
+- **A card on several pages** (BUILTIN `pages`, `pageSpecOf(s, key)`): each page
+  shows only the sections it names (`sections`, by sub-heading or section title),
+  the `parts` of a two-module card, minus `hideRows`; a card still waiting shows
+  its waiting line. A painter reads the page's spec through `pageSpecOf`.
 - **Cell tag**: a cell `{ v, tag }` adds a small tag after the value ("In Po1").
 - **Part title**: `el('div','part-title', title)`, one level above a sub-heading.
   It marks a part of a panel that holds two modules (`paintParts`).

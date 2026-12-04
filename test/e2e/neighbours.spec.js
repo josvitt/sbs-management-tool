@@ -8,7 +8,7 @@ const { test, expect, openSection } = require('./fixtures');
 // and voice signalling policies it has not been given.
 test.describe('Neighbour checks', () => {
   test('flags the negotiation difference and shows the phones, power and EEE', async ({ page }) => {
-    await openSection(page, 'Administration', 'Discovery - LLDP and CDP');
+    await openSection(page, 'Administration', 'Discovery - LLDP');
     await expect(page.getByRole('heading', { name: 'Neighbour checks', level: 3 })).toBeVisible();
     await expect(page.getByText('1 link differs between the two ends.', { exact: false })).toBeVisible();
     await expect(page.getByRole('row', { name: /gi1\/0\/1 .*Speed negotiation is off here and on at the other end/ })).toBeVisible();
@@ -29,7 +29,7 @@ test.describe('with an LACP member and a denied packet', () => {
     ['1.3.6.1.4.1.9.6.1.101.88.42.1.2.3', 2, 37]] } });
 
   test('the member shows as waiting with its partner changes, and the deny on its port', async ({ page }) => {
-    await openSection(page, 'Administration', 'Discovery - LLDP and CDP');
+    await openSection(page, 'Administration', 'Discovery - LLDP');
     await expect(page.getByRole('row', { name: /^gi1\/0\/5 Waiting 120 \/ 121 0 1 4$/ })).toBeVisible();
     await openSection(page, 'Access Control');
     await expect(page.getByRole('heading', { name: 'Packets denied', level: 3 })).toBeVisible();

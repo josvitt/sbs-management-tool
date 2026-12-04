@@ -178,12 +178,17 @@ function everyPortCtx() {
   return ctx;
 }
 
-test('Port Management holds Port Settings, the switch-wide defaults, Link Aggregation and PoE; mirroring is under Diagnostics', () => {
+test('the port defaults sit before the neighbours, PoE Properties before its Settings, and Every port shows one view on each of its pages; mirroring is under Diagnostics', () => {
   const h = read('04-health.js');
   const at = (k) => h.indexOf("{ key: '" + k + "'");
-  assert.ok(at('connected') < at('everyport') && at('everyport') < at('portchannels') && at('portchannels') < at('portfeatures') && at('portfeatures') < at('poemain'));
+  assert.ok(at('portfeatures') < at('medpolicy') && at('medpolicy') < at('connected') && at('connected') < at('poemain') && at('poemain') < at('everyport') && at('everyport') < at('portchannels'));
   assert.match(h, /\{ key: 'poemain', title: 'Properties', page: 'poe'/);
-  assert.match(h, /\{ key: 'portfeatures', title: 'Every port at once', page: 'portset'/);
+  assert.match(h, /\{ key: 'portfeatures', title: 'Port defaults', page: 'neighbors'/);
+  for (const [pg, title, view] of [['ports', 'Ports', 'status'], ['poe', 'Settings', 'poe'], ['vlanports', 'Port VLAN Membership', 'vlans'], ['portsec', 'Port Security and Storm Control', 'security']]) {
+    assert.ok(h.includes(pg + ": { title: '" + title + "', view: '" + view + "' }"), pg);
+  }
+  assert.match(read('35-every-port.js'), /const epView = \(s\) => \{ const spec = pageSpecOf\(s, 'everyport'\);/);
+  assert.doesNotMatch(read('35-every-port.js'), /ep-chips|s\.epView/);
   assert.match(h, /\{ key: 'mirror', title: 'SPAN Sessions', page: 'mirror'/);
   const pb = read('11-panel-bodies.js');
   assert.match(pb, /if \(key === 'everyport'\) \{ paintEveryPortPanel\(s, body, p\); return; \}/);
