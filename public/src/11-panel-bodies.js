@@ -367,6 +367,7 @@
     if (key === 'restarts') { paintRestartsPanel(s, body, p); return; }
     if (key === 'signins') { paintSigninsPanel(s, body, p); return; }
     if (key === 'conns') { paintConnectionsPanel(s, body, p); return; }
+    if (key === 'nbchecks') { paintNeighbourChecksPanel(s, body, p); return; }
     if (key === 'access') { paintAccessPanel(s, body, p); return; }
     if (key === 'qdrops') { paintQueueDropsPanel(s, body, p); return; }
     if (key === 'stormdrops') { paintStormDropsPanel(s, body, p); return; }

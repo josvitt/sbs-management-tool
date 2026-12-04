@@ -74,6 +74,8 @@
     // Who the switch sees on its ports: CDP, LLDP and the MAC table.
     { key: 'connected', title: 'Devices on the ports', page: 'neighbors',
       needs: (s) => s.health && (s.health.cdp.length || s.health.lldp.length || s.health.macTable.length) },
+    // What each end of a link told the other over LLDP (42-neighbours.js).
+    { key: 'nbchecks', title: 'Neighbour checks', page: 'neighbors', needs: () => true },
     { key: 'portchannels', title: 'Channels', page: 'lag',
       needs: (s) => s.health && s.health.interfaces.length },
     // LLDP/CDP/EEE, loopback detection, jumbo frames, shut-down ports and
@@ -1277,6 +1279,7 @@
     restarts: [],
     signins: [],
     conns: [],
+    nbchecks: ['lldp', 'interfaces'],
     qdrops: [],
     stormdrops: [],
     tcam: [],

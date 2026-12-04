@@ -1243,6 +1243,36 @@ startup.
   its ports taken off first. The app now tries that form first for a
   policy that has ports, and keeps the others as fallbacks.
 
+## Neighbour checks (`switch-neighbours.js`, `42-neighbours.js`)
+
+Read on .253 (C1300-24MGP-4X, 4.1.9.92), 4 Dec 2026, read only.
+
+- **LLDP port numbers are ifIndexes**, as health.js already assumes, and
+  the local extension tables (`lldpXdot3LocPortTable`,
+  `lldpXdot3LocMaxFrameSizeTable`, `lldpXdot1LocTable`, `lldpStats*`,
+  `rlEeePortLldpLocalTable`) answer for every one of the 416 ifIndexes, so
+  the app reads them by GET for the ports it needs, never by walk.
+- **What the phones sent.** Both phones (gi1/0/1, gi1/0/2) sent the 802.3
+  MAC/PHY TLV (autoneg on, advertised 0x6c01 = 10 and 100 half and full
+  plus 1000 full, MAU 30 = 1000BASE-T full), the LLDP-MED capabilities
+  (0xcc, class 3), the extended power TLV (asked 6.0 W and 6.4 W, in
+  tenths of a watt) and the 802.3 v2 power TLV (`lldpV2Xdot3RemPowerTable`,
+  1.3.111.2.802.3.1.5.1.3.2, index timeMark, ifIndex, destination MAC index,
+  remIndex: requested and allocated the same). No neighbour sent a PVID,
+  a maximum frame size or the EEE TLV (`rlEeePortLldpRemoteTable` empty).
+- **This end on gi1/0/1 had speed negotiation off** (`lldpXdot3LocPortAutoNegEnabled`
+  2) while the phone had it on: the first real mismatch the card shows.
+- **Phone policies.** `lldpXMedRemMediaPolicyTable` is indexed
+  timeMark.port.remIndex then the application BITS as length 2 and two
+  bytes: voice is 64.0, voice signalling 32.0. The phone on gi1/0/1
+  reported both with VLAN 0, untagged and `Unknown` true (it has no policy
+  for them), priority 5 / DSCP 46 and 3 / 24.
+- **EEE** `rlEeePortLldpLocalTable` columns 1 to 4 read 17 (microseconds)
+  on the linked ports, 0 elsewhere. **Pause** (`dot3PauseTable`) was off
+  (oper mode 1) on every port with no pause frames.
+- The test recording files the phones' rows under remIndex 9 and 10, the
+  numbers its own `lldpRemTable` gives them (the walk had 5 and 6).
+
 ## MIB databases
 
 `public/mib/oid-db.json` (C1200/C1300) and `oid-db-c1300x.json` (C1300X) are
