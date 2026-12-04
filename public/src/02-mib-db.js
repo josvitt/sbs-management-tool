@@ -30,11 +30,12 @@
   function productByLine(line) { return (PRODUCTS && PRODUCTS.products.find((p) => p.line === line)) || null; }
 
   function buildMibFrom(data) {
-    const entries = [], byOid = new Map(), enums = data.enums || [];
+    const entries = [], byOid = new Map(), enums = data.enums || [], types = data.types || [];
     for (const row of data.entries) {
       const e = { name: row[0], oid: row[1], access: row[2], syntax: row[3],
         description: row[4], mib: row[5], units: row[7] || '' };
       if (typeof row[6] === 'number' && row[6] >= 0 && enums[row[6]]) e.enum = enums[row[6]];
+      if (typeof row[8] === 'number' && row[8] >= 0 && types[row[8]]) e.type = types[row[8]];
       entries.push(e);
       if (!byOid.has(e.oid)) byOid.set(e.oid, e.name);
     }

@@ -1550,6 +1550,9 @@ python3 tools-parse-mibs.py path/to/MIBs_Cat1200_1300_x.y.z          # -> oid-ma
 python3 tools-compact-oiddb.py oid-map.json "C1300_MIBs_vX" public/mib/oid-db.json
 ```
 
+The format of the files, each object's resolved type and the encodings that
+say how its bytes are read, is in `docs/MIB-DB.md`.
+
 The parser handles two traps in the MIB files:
 
 - Inside a `SEQUENCE`, a column can be declared as `foo OBJECT IDENTIFIER,`.

@@ -1,5 +1,6 @@
 /**
  * MIB database for the Cisco Catalyst 1200/1300 switch family.
+ * Its format is written down in docs/MIB-DB.md.
  *
  * public/mib/oid-db.json is generated from the official C1300 MIB archive
  * (185 files, ~11.4k OID definitions) by tools-parse-mibs.py. It is loaded
@@ -29,13 +30,19 @@ function load() {
   try {
     const raw = JSON.parse(fs.readFileSync(DB_PATH, 'utf8'));
     const enums = raw.enums || [];
+    const types = raw.types || [];
     for (const row of raw.entries) {
-      const [name, oid, access, syntax, description, mib, enumId, units] = row;
+      const [name, oid, access, syntax, description, mib, enumId, units, typeId] = row;
       const entry = { name, oid, access, syntax, description, mib, units: units || '' };
       // Enumerations are shared between objects (IANAifType is referenced by
       // many), so the file stores an index into a dedup table.
       if (typeof enumId === 'number' && enumId >= 0 && enums[enumId]) {
         entry.enum = enums[enumId];
+      }
+      // So are resolved types: { base, tc, size, hint, encoding }, the last
+      // saying how an OCTET STRING's bytes are read (docs/MIB-DB.md).
+      if (typeof typeId === 'number' && typeId >= 0 && types[typeId]) {
+        entry.type = types[typeId];
       }
       entries.push(entry);
       byName.set(name.toLowerCase(), entry);

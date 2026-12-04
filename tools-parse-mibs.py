@@ -118,7 +118,6 @@ OBJTYPE_RE = re.compile(
     r"^\s*([a-zA-Z][a-zA-Z0-9_-]*)\s+OBJECT-TYPE\b(.*?)::=\s*\{([^}]*)\}",
     re.DOTALL | re.MULTILINE,
 )
-SYNTAX_RE = re.compile(r"\bSYNTAX\s+([^\n]+)")
 ACCESS_RE = re.compile(r"\b(?:MAX-ACCESS|ACCESS)\s+([a-z-]+)")
 DESC_RE = re.compile(r'\bDESCRIPTION\s*"(.*?)"', re.DOTALL)
 UNITS_RE = re.compile(r'\bUNITS\s*"([^"]*)"')
@@ -137,6 +136,139 @@ TC_RE = re.compile(
 )
 # The declared type of an object, i.e. the first token after SYNTAX.
 SYNTAX_TYPE_RE = re.compile(r"\bSYNTAX\s+([A-Za-z][A-Za-z0-9_-]*)")
+
+# The whole SYNTAX clause, over as many lines as it takes: everything up to
+# the next clause keyword (or the end of a textual convention's body).
+FULL_SYNTAX_RE = re.compile(
+    r"\bSYNTAX\s+(.*?)(?=\b(?:UNITS|MAX-ACCESS|ACCESS|STATUS|DESCRIPTION|REFERENCE|DEFVAL|INDEX|AUGMENTS)\b|\Z)",
+    re.DOTALL,
+)
+HINT_RE = re.compile(r'\bDISPLAY-HINT\s*"([^"]*)"')
+SIZE_RE = re.compile(r"\(\s*SIZE\s*\((.*?)\)\s*\)", re.DOTALL)
+# A type defined without TEXTUAL-CONVENTION, as SMIv1 MIBs do:
+#     MacAddress ::= OCTET STRING (SIZE (6))
+TYPE_ASSIGN_RE = re.compile(
+    r"^[ \t]*([A-Z][A-Za-z0-9-]*)\s*::=\s*(?!TEXTUAL-CONVENTION|SEQUENCE\b|CHOICE\b|\[)"
+    r"((?:OCTET\s+STRING|OBJECT\s+IDENTIFIER|[A-Z][A-Za-z0-9-]*)[^\n]*)",
+    re.MULTILINE,
+)
+
+# The types SMI itself defines; every other type is a textual convention (or
+# an SMIv1 type assignment) that comes down to one of these.
+BASE_TYPES = {
+    "OCTET STRING": "OCTET STRING", "OBJECT IDENTIFIER": "OBJECT IDENTIFIER",
+    "INTEGER": "INTEGER", "Integer32": "Integer32", "Unsigned32": "Unsigned32",
+    "Counter32": "Counter32", "Counter": "Counter32", "Counter64": "Counter64",
+    "Gauge32": "Gauge32", "Gauge": "Gauge32", "TimeTicks": "TimeTicks",
+    "IpAddress": "IpAddress", "NetworkAddress": "IpAddress", "Opaque": "Opaque",
+    "BITS": "BITS",
+}
+
+# How an OCTET STRING's bytes are to be read, by the textual convention it is
+# declared with (the nearest one in its chain wins). Values:
+#   text      characters (DisplayString, SnmpAdminString, ...)
+#   mac       a MAC address, 6 bytes (or a PhysAddress of any length)
+#   ipv4      4 bytes, an IPv4 address
+#   ipv6      16 bytes, an IPv6 address
+#   inet      an InetAddress: 4 bytes IPv4, 16 bytes IPv6 (its type column says)
+#   portlist  a bitmap of ports, the first byte's high bit is port 1
+#   datetime  an RFC 2579 DateAndTime (8 or 11 bytes)
+#   bits      a BITS value: a bitmap whose bit names are in the enum
+#   hex       bytes, shown as hex
+#   octets    the MIB does not say: read it as text when it is printable,
+#             otherwise as hex (the guess every object got before)
+ENCODING_BY_TC = {
+    "DisplayString": "text", "SnmpAdminString": "text", "OwnerString": "text",
+    "SnmpTagValue": "text", "SnmpTagList": "text", "InetAddressDNS": "text",
+    "LongDisplayString": "text", "SnmpSecurityName": "text",
+    "MacAddress": "mac", "PhysAddress": "mac",
+    "InetAddressIPv4": "ipv4", "IpV4Address": "ipv4",
+    "InetAddressIPv6": "ipv6", "Ipv6Address": "ipv6", "IpV6Address": "ipv6",
+    "InetAddress": "inet",
+    "PortList": "portlist", "LldpPortList": "portlist", "CiscoPortList": "portlist",
+    "DateAndTime": "datetime",
+    "DnsName": "text", "DnsNameAsIndex": "text", "Ieee8021XPaeNID": "text",
+    "Ieee8021XPaeNIDOrNull": "text",
+    "NetNumber": "ipv4",
+    "BridgeId": "hex", "SnmpEngineID": "hex", "SnmpEngineIdOrNone": "hex",
+    "KeyChange": "hex", "SecySCI": "hex", "CiscoNetworkAddress": "hex",
+    "TAddress": "hex", "LldpManAddress": "hex",
+    # CISCOSB's VLAN bitmaps: each covers 1024 VLANs (VlanList2 from 1025).
+    "VlanList1": "hex", "VlanList2": "hex", "VlanList3": "hex", "VlanList4": "hex",
+}
+
+
+def norm(text):
+    return " ".join(text.split())
+
+
+def type_token(syntax):
+    """The type a SYNTAX clause names: a base type or a convention's name."""
+    m = re.match(r"(OCTET\s+STRING|OBJECT\s+IDENTIFIER|SEQUENCE\s+OF|[A-Za-z][A-Za-z0-9_-]*)", syntax)
+    return norm(m.group(1)) if m else ""
+
+
+def size_of(syntax):
+    """A SIZE constraint, written without spaces ("6", "0..255", "0|4|16")."""
+    m = SIZE_RE.search(syntax)
+    return re.sub(r"\s+", "", m.group(1)) if m else ""
+
+
+def encoding_for(base, chain, hint, size):
+    if base == "BITS":
+        return "bits"
+    if base != "OCTET STRING":
+        return ""
+    for name in chain:
+        if name in ENCODING_BY_TC:
+            return ENCODING_BY_TC[name]
+    if hint:
+        if re.search(r"\d*[at]$", hint) or re.match(r"^\d*[at]", hint):
+            return "text"
+        if hint == "1d.1d.1d.1d":
+            return "ipv4"
+        if hint.startswith("1x:") and size == "6":
+            return "mac"
+        return "hex"
+    return "octets"
+
+
+def resolve_type(syntax, types):
+    """
+    Follow a SYNTAX through the conventions it names down to an SMI base
+    type. Returns {base, tc, hint, size, encoding}: tc is the convention the
+    object is declared with (the first in the chain), hint the nearest
+    DISPLAY-HINT, size the nearest SIZE.
+    """
+    chain, hint, size = [], "", size_of(syntax)
+    cur, seen = syntax, set()
+    base = ""
+    while True:
+        tok = type_token(cur)
+        if tok in BASE_TYPES:
+            base = BASE_TYPES[tok]
+            break
+        if tok.startswith("SEQUENCE"):
+            # A table (SEQUENCE OF) or its row (SEQUENCE): no value of its own.
+            base = "SEQUENCE"
+            break
+        if not tok or tok in seen or tok not in types:
+            if tok:
+                chain.append(tok)
+            break
+        seen.add(tok)
+        chain.append(tok)
+        t = types[tok]
+        hint = hint or t.get("hint", "")
+        cur = t["syntax"]
+        size = size or size_of(cur)
+    return {
+        "base": base,
+        "tc": chain[0] if chain else "",
+        "hint": hint,
+        "size": size,
+        "encoding": encoding_for(base, chain, hint, size),
+    }
 
 
 def parse_enum(text):
@@ -183,6 +315,7 @@ def main():
     raw_defs = {}   # name -> (parts, source_file)
     meta = {}       # name -> {syntax, access, description, enum, units, tc}
     tcs = {}        # textual convention name -> {value: label}
+    types = {}      # type name -> {syntax, hint}, conventions and SMIv1 types
 
     for path in files:
         try:
@@ -206,6 +339,15 @@ def main():
             enum = parse_enum(body)
             if enum and tc_name not in tcs:
                 tcs[tc_name] = enum
+            syn = FULL_SYNTAX_RE.search(STRING_RE.sub('""', body))
+            if syn and tc_name not in types:
+                hint = HINT_RE.search(body)
+                types[tc_name] = {"syntax": norm(syn.group(1)), "hint": hint.group(1) if hint else ""}
+        for m in TYPE_ASSIGN_RE.finditer(STRING_RE.sub('""', text_nc)):
+            if m.group(1) not in types and m.group(1) not in BASE_TYPES:
+                types[m.group(1)] = {"syntax": norm(m.group(2)), "hint": ""}
+        for m in re.finditer(r"^[ \t]*([A-Z][A-Za-z0-9-]*)\s*::=\s*SEQUENCE\b", text_nc, re.MULTILINE):
+            types.setdefault(m.group(1), {"syntax": "SEQUENCE", "hint": ""})
 
         for regex in (ASSIGN_OID_RE, ASSIGN_BODY_RE):
             for m in regex.finditer(text_assign):
@@ -221,12 +363,12 @@ def main():
             name, body = m.group(1), m.group(2)
             if name in meta:
                 continue
-            syn = SYNTAX_RE.search(body)
+            syn = FULL_SYNTAX_RE.search(body.split("DESCRIPTION")[0])
             acc = ACCESS_RE.search(body)
             desc = DESC_RE.search(body)
             entry = {}
             if syn:
-                entry["syntax"] = " ".join(syn.group(1).split())[:120]
+                entry["syntax"] = norm(syn.group(1))
             if acc:
                 entry["access"] = acc.group(1)
             if desc:
@@ -298,6 +440,15 @@ def main():
     print(f"Resolved {len(resolved) - len(SEED)} names; {len(unresolved)} unresolved")
     if unresolved:
         print("  first few unresolved:", unresolved[:15])
+
+    # Every object's type, followed down to its SMI base type, with the
+    # convention, DISPLAY-HINT and SIZE on the way: what decodes its value.
+    print(f"Collected {len(types)} type definitions")
+    for name, entry in meta.items():
+        if entry.get("syntax"):
+            entry["type"] = resolve_type(entry["syntax"], types)
+    unknown = sorted({e["type"]["tc"] for e in meta.values() if "type" in e and not e["type"]["base"]})
+    print(f"  {len(unknown)} types not resolved to a base type: {unknown[:15]}")
 
     # Objects declared as `SYNTAX TruthValue` / `SYNTAX IANAifType` etc. get
     # their enumeration from the textual convention they reference.

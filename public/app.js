@@ -708,11 +708,12 @@
   function productByLine(line) { return (PRODUCTS && PRODUCTS.products.find((p) => p.line === line)) || null; }
 
   function buildMibFrom(data) {
-    const entries = [], byOid = new Map(), enums = data.enums || [];
+    const entries = [], byOid = new Map(), enums = data.enums || [], types = data.types || [];
     for (const row of data.entries) {
       const e = { name: row[0], oid: row[1], access: row[2], syntax: row[3],
         description: row[4], mib: row[5], units: row[7] || '' };
       if (typeof row[6] === 'number' && row[6] >= 0 && enums[row[6]]) e.enum = enums[row[6]];
+      if (typeof row[8] === 'number' && row[8] >= 0 && types[row[8]]) e.type = types[row[8]];
       entries.push(e);
       if (!byOid.has(e.oid)) byOid.set(e.oid, e.name);
     }
@@ -6336,6 +6337,13 @@
     const portKey = new Map();   // portIfIndex -> actor admin key
     const portAttached = new Map(); // portIfIndex -> attached agg id
     const portState = new Map();  // portIfIndex -> actor admin state (hex; a2=LACP, empty=static)
+    // LacpState is BITS, lacpActivity(0) first: the first byte's high bit. A
+    // port that is not running LACP still has other bits set (0x22 is
+    // Aggregation + Defaulted), so "not zero" is not the test.
+    const lacpActive = (st) => {
+      const hex = String(st == null ? '' : st).replace(/0x|\s|\(hex\)/gi, '');
+      return /^[0-9a-f]{2}/i.test(hex) && (parseInt(hex.slice(0, 2), 16) & 0x80) !== 0;
+    };
     for (const r of (h.lagPortKey || [])) {
       portKey.set(String(r.index), dv2(r.dot3adAggPortActorAdminKey));
       portAttached.set(String(r.index), dv2(r.dot3adAggPortAttachedAggID));
@@ -6391,10 +6399,9 @@
       const bitMembers = mem ? decodePortList(mem.dot3adAggPortListPorts && (mem.dot3adAggPortListPorts.value !== undefined ? mem.dot3adAggPortListPorts.value : mem.dot3adAggPortListPorts.display)) : [];
       const members = keyMembers.length ? keyMembers.sort((a, b) => a - b) : bitMembers;
       // Mode from the members' actual actor state (the creation-table flags are
-      // not writable/reliable): a member running LACP has a non-empty state
-      // (e.g. "a2"); a static member's state is empty/zero.
-      const memStates = members.map((p) => String(portState.get(String(p)) || '').replace(/0x|\s|\(hex\)|"/gi, ''));
-      const anyLacp = memStates.some((st) => st && !/^0*$/.test(st));
+      // not writable/reliable): a member running LACP has LACP_Activity set
+      // (e.g. "a2"); a static member's state lacks it ("22", "00" or empty).
+      const anyLacp = members.some((p) => lacpActive(portState.get(String(p))));
       const mode = !members.length ? '\u2014' : (anyLacp ? 'LACP' : 'static');
       const memNames = members.map((p) => nameByIdx.get(String(p)) || ('if' + p)).join(', ') || '\u2014';
       const chName = c._name || nameByIdx.get(aggIdx) || ('Po/' + aggIdx);
@@ -6467,8 +6474,7 @@
       // Current mode from members' actor state (not the unreliable creation flags).
       // An empty channel starts on static, which is what the old "off" choice
       // wrote when members were added under it.
-      const curStates = currentMembers.map((p) => String(portState.get(String(p)) || '').replace(/0x|\s|\(hex\)|"/gi, ''));
-      modeSel.value = curStates.some((st) => st && !/^0*$/.test(st)) ? 'lacp' : 'static';
+      modeSel.value = currentMembers.some((p) => lacpActive(portState.get(String(p)))) ? 'lacp' : 'static';
       grid.appendChild(field('Mode', modeSel));
       form.appendChild(modeSec.sec);
 
@@ -6527,10 +6533,7 @@
         // RE-ADDING it with the new state. We therefore split the writes into
         // two sequential phases: remove first, then add. A member whose mode is
         // unchanged is left alone.
-        const curMode = (pIdx) => {
-          const st = String(portState.get(String(pIdx)) || '').replace(/0x|\s|\(hex\)|"/gi, '');
-          return (st && !/^0*$/.test(st)) ? 'lacp' : 'static';
-        };
+        const curMode = (pIdx) => (lacpActive(portState.get(String(pIdx))) ? 'lacp' : 'static');
         const removeSteps = [];   // phase 1: key -> 0
         const addSteps = [];      // phase 2: state + key
         const rollbackSteps = [];  // restore phase-1 ports if phase 2 fails
@@ -12326,6 +12329,13 @@
       '  \u00b7  ' + p.results.length + ' value' + (p.results.length === 1 ? '' : 's')));
   }
 
+  // What a result shows: what its MIB type decodes the bytes to ("ports 1-4",
+  // an address), else the server's display, else the raw value.
+  function oidCellText(r) {
+    if (r.decoded) return r.decoded;
+    return r.display !== undefined ? r.display : r.value;
+  }
+
   /**
    * Shared result rendering: scalars as key/value, tables pivoted to one
    * row per instance, single-column walks as index/value.
@@ -12345,7 +12355,7 @@
       for (const r of usable) {
         const tr = document.createElement('tr');
         tr.appendChild(el('td', 'col-name', r.column, r.description || ''));
-        tr.appendChild(el('td', 'col-value', r.display !== undefined ? r.display : r.value));
+        tr.appendChild(el('td', 'col-value', oidCellText(r)));
         t.appendChild(tr);
       }
       host.appendChild(t);
@@ -12354,7 +12364,7 @@
       for (const r of usable) {
         const i = r.index === undefined ? '' : r.index;
         if (!byIndex.has(i)) byIndex.set(i, {});
-        byIndex.get(i)[r.column] = { d: r.display !== undefined ? r.display : r.value, v: r.value };
+        byIndex.get(i)[r.column] = { d: oidCellText(r), v: r.value };
       }
       const idx = Array.from(byIndex.keys()).sort((a, x) => {
         const na = Number(a), nb = Number(x);
@@ -12388,7 +12398,7 @@
       for (const r of usable) {
         const tr = document.createElement('tr');
         tr.appendChild(el('td', 'col-index', r.index));
-        tr.appendChild(el('td', 'col-value', r.display !== undefined ? r.display : r.value));
+        tr.appendChild(el('td', 'col-value', oidCellText(r)));
         t.appendChild(tr);
       }
       host.appendChild(t);
@@ -14506,6 +14516,12 @@
     r: 'read-only', rw: 'read-write', rc: 'read-create',
     n: 'not-accessible', w: 'write-only', afn: 'notify'
   };
+  // How the app reads an OCTET STRING or BITS value of this type.
+  const READ_AS = {
+    text: 'text', mac: 'MAC address', ipv4: 'IPv4 address', ipv6: 'IPv6 address',
+    inet: 'IP address (IPv4 or IPv6)', portlist: 'list of ports', datetime: 'date and time',
+    bits: 'named bits', hex: 'bytes, in hex', octets: 'text if printable, otherwise hex'
+  };
 
   function showMibDetail(e) {
     clear(mibDetail);
@@ -14523,6 +14539,9 @@
     kv('Shape', shape);
     kv('Access', ACCESS_LABEL[e.access] || e.access || 'unknown');
     kv('Syntax', e.syntax);
+    // What the syntax comes down to, when it names a convention.
+    if (e.type && e.type.tc) kv('Type', e.type.base + (e.type.size ? ' (' + e.type.size + ' bytes)' : ''));
+    if (e.type && READ_AS[e.type.encoding]) kv('Read as', READ_AS[e.type.encoding]);
     kv('Units', e.units);
     kv('Defined in', e.mib);
     if (e.description) mibDetail.appendChild(el('div', 'd-desc', e.description));

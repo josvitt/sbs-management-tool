@@ -20,6 +20,13 @@
       '  \u00b7  ' + p.results.length + ' value' + (p.results.length === 1 ? '' : 's')));
   }
 
+  // What a result shows: what its MIB type decodes the bytes to ("ports 1-4",
+  // an address), else the server's display, else the raw value.
+  function oidCellText(r) {
+    if (r.decoded) return r.decoded;
+    return r.display !== undefined ? r.display : r.value;
+  }
+
   /**
    * Shared result rendering: scalars as key/value, tables pivoted to one
    * row per instance, single-column walks as index/value.
@@ -39,7 +46,7 @@
       for (const r of usable) {
         const tr = document.createElement('tr');
         tr.appendChild(el('td', 'col-name', r.column, r.description || ''));
-        tr.appendChild(el('td', 'col-value', r.display !== undefined ? r.display : r.value));
+        tr.appendChild(el('td', 'col-value', oidCellText(r)));
         t.appendChild(tr);
       }
       host.appendChild(t);
@@ -48,7 +55,7 @@
       for (const r of usable) {
         const i = r.index === undefined ? '' : r.index;
         if (!byIndex.has(i)) byIndex.set(i, {});
-        byIndex.get(i)[r.column] = { d: r.display !== undefined ? r.display : r.value, v: r.value };
+        byIndex.get(i)[r.column] = { d: oidCellText(r), v: r.value };
       }
       const idx = Array.from(byIndex.keys()).sort((a, x) => {
         const na = Number(a), nb = Number(x);
@@ -82,7 +89,7 @@
       for (const r of usable) {
         const tr = document.createElement('tr');
         tr.appendChild(el('td', 'col-index', r.index));
-        tr.appendChild(el('td', 'col-value', r.display !== undefined ? r.display : r.value));
+        tr.appendChild(el('td', 'col-value', oidCellText(r)));
         t.appendChild(tr);
       }
       host.appendChild(t);
