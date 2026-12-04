@@ -1434,12 +1434,26 @@ rlSslCertificateSaveFormat (V.100.4.0) 1 (x509) and rlSslCertificateSave2
 the export table is never walked.
 
 The app writes an import the same way: the PEM in 160-character fragments
-from 0 (text and createAndGo per fragment), then SaveFormat 1 and Save set
-to the slot. A signing request is generation action 4
-(generateCertificateRequest) with the slot and the subject, read back from
-type 1. A certificate for another key than the slot holds is refused before
-anything is sent. Switch test: `scripts/switch-test-cert-import.js` (not yet
-run).
+from 0, text and createAndGo **one fragment per SET** (all of them in one PDU
+answered tooBig, and so did a GET of eight export fragments, so certificates
+are read one fragment a GET). Then SaveFormat 1 and the slot's save object.
+A signing request is generation action 4 (generateCertificateRequest) with
+the slot and the subject, read back from type 1; certificate 2 was unchanged
+by it. A certificate for another key than the slot holds is refused before
+anything is sent.
+
+Tested on .253, 4 Dec 2026, spare certificate 2 only:
+- `scripts/switch-test-cert-import.js` (first run): the request worked
+  (993 characters), generation action 2 signed a fresh certificate for the
+  same key, the fragments went in, but **rlSslCertificateSave = 2 answered
+  commitFailed** ("Committing variable ...100.3 failed").
+- `scripts/switch-probe-cert-save.js`: with a certificate for slot 2's key
+  signed by a throwaway CA, Save = 2 again answered commitFailed, and
+  **SaveFormat 1 then rlSslCertificateSave2 (V.100.9.0) = 2 installed it**.
+  The self-signed certificate that was there went back the same way. So
+  Save2 is slot 2's save; the app uses Save for slot 1 (it read 1 where
+  Save2 read 2) with Save2 as the fallback. Slot 1 is not tested, since
+  HTTPS uses it.
 
 ## MIB databases
 

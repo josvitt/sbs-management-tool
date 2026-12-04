@@ -102,12 +102,15 @@ const CERT_GEN = V + '.100.1.1';
 // rlSslCertificateExportTable (index id . type . fragment): only types 1
 // (signing request, PEM) and 2 (certificate, PEM) are ever asked for; type 4
 // holds the private key. rlSslCertificateImportTable (index id . format .
-// fragment, x509 = 1): 4 text, 5 RowStatus. rlSslCertificateSave copies the
-// import rows of the id it is set to into that slot.
+// fragment, x509 = 1): 4 text, 5 RowStatus. Setting rlSslCertificateSave
+// (slot 1) or rlSslCertificateSave2 (slot 2) to the slot copies its import
+// rows in: on .253, 4 Dec 2026, Save = 2 answered commitFailed and Save2 = 2
+// installed certificate 2.
 const CERT_EXPORT_TEXT = V + '.100.2.1.4';
 const CERT_IMPORT = V + '.100.6.1';
 const CERT_SAVE = V + '.100.3.0';
 const CERT_SAVE_FORMAT = V + '.100.4.0';
+const CERT_SAVE2 = V + '.100.9.0';
 const CERT_FRAGMENT = 160;
 const SSH_KEYS = V + '.78.2.3.1';
 const SSH_PRINTS = V + '.78.2.5.1';
@@ -748,8 +751,8 @@ async function clearImportRows(session, id) {
 
 /**
  * Install a certificate a CA signed into slot `id`: the PEM goes into the
- * import table in 160-character fragments (createAndGo, from 0), then
- * rlSslCertificateSave copies it into the slot. It must be for the key the
+ * import table in 160-character fragments (createAndGo, from 0, one SET
+ * each), then SaveFormat x509 and the slot's save object copy it in. It must be for the key the
  * slot holds (made from its signing request): one for another key is
  * refused before anything is sent. The certificate HTTPS uses is replaced
  * only when opts.inUse is set. The read-back decides: the slot's
@@ -773,18 +776,26 @@ async function importCertificate(session, opts) {
   await clearImportRows(session, id);
   const chunks = pem.match(new RegExp('[\\s\\S]{1,' + CERT_FRAGMENT + '}', 'g'));
   const rows = chunks.map((t, f) => [OCT(CERT_IMPORT + '.4.' + id + '.1.' + f, Buffer.from(t, 'latin1')), I(CERT_IMPORT + '.5.' + id + '.1.' + f, 4)]);
-  const save = [I(CERT_SAVE_FORMAT, 1), I(CERT_SAVE, id)];
+  // A fragment per SET: all of them in one PDU answered tooBig on .253.
+  // Save2 for slot 2 is proven; Save for slot 1 follows the same pattern
+  // (Save read 1 and Save2 read 2), and each slot tries the other after.
+  const own = id === 2 ? CERT_SAVE2 : CERT_SAVE;
+  const other = id === 2 ? CERT_SAVE : CERT_SAVE2;
   const r = await tryForms(session, [
-    ['fragments in one PDU, then save', [rows.reduce((a, x) => a.concat(x), []), save]],
-    ['a fragment per SET, then save', rows.concat([save])],
-    ['a fragment per SET, then format and save apart', rows.concat([[save[0]], [save[1]]])]
-  ], async () => samePem(await readCertificatePem(session, id, 'certificate'), pem),
-  () => clearImportRows(session, id));
+    ['a fragment per SET, then format and ' + (id === 2 ? 'Save2' : 'Save'), rows.concat([[I(CERT_SAVE_FORMAT, 1)], [I(own, id)]])],
+    ['a fragment per SET, then format and ' + (id === 2 ? 'Save' : 'Save2'), rows.concat([[I(CERT_SAVE_FORMAT, 1)], [I(other, id)]])]
+  ], async () => {
+    for (let i = 0; i < 5; i++) {
+      if (samePem(await readCertificatePem(session, id, 'certificate'), pem)) return true;
+      await new Promise((res) => setTimeout(res, i ? 1000 : 0));
+    }
+    return false;
+  }, () => clearImportRows(session, id));
   const now = (await readCertificates(session)).find((c) => c.id === id) || null;
   return Object.assign({ id, certificate: now }, r);
 }
 
 module.exports = {
   readAccess, readBanners, readLockout, readSignInSettings, readSignInMethods, setSignInSetting, readCertificates, readSshKeys, addSshKey, deleteSshKey, setSshKeyOption, parsePublicKey, setBannerText, setBannerShown, setLockout, endBlock, generateCertificate, makeCertificateRequest, importCertificate, readCertificatePem, certificatePem,
-  bannerSections, certTime, certName, BANNER_TEXT, BANNER_SHOW, BANNER_CLEAR, QUIET, QUIET_END, CERTS, CERT_GEN, CERT_EXPORT_TEXT, CERT_IMPORT, CERT_SAVE, CERT_SAVE_FORMAT, SSH_KEYS, SSH_PRINTS, SCALARS, BANNERS, WAYS, SIGNIN, LINES, METHOD_LISTS, CMD_LISTS, CMD_LINES, DELAY_NOW
+  bannerSections, certTime, certName, BANNER_TEXT, BANNER_SHOW, BANNER_CLEAR, QUIET, QUIET_END, CERTS, CERT_GEN, CERT_EXPORT_TEXT, CERT_IMPORT, CERT_SAVE, CERT_SAVE2, CERT_SAVE_FORMAT, SSH_KEYS, SSH_PRINTS, SCALARS, BANNERS, WAYS, SIGNIN, LINES, METHOD_LISTS, CMD_LISTS, CMD_LINES, DELAY_NOW
 };

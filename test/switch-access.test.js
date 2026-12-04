@@ -442,14 +442,15 @@ function certSwitch(v, opts) {
   const o = opts || {};
   putPem(v, 2, 2, PEM('self.pem'));
   return {
-    refuse: o.refuse,
+    refuse: o.refuse || ((vbs) => (vbs.some((x) => x.oid === access.CERT_SAVE && Number(x.value) === 2) ? 'CommitFailed' : null)),
     afterSet(vbs, values) {
       for (const vb of vbs) {
         if (vb.oid === access.CERT_GEN + '.12.1' && Number(vb.value) === 4) {
           const id = Number(values[access.CERT_GEN + '.2.1'][1]);
           putPem(values, id, 1, PEM('sw.csr'));
         }
-        if (vb.oid === access.CERT_SAVE && !o.ignoreSave) {
+        // As .253 did: Save2 installs slot 2 (Save = 2 is refused above).
+        if (vb.oid === access.CERT_SAVE2 && !o.ignoreSave) {
           const id = Number(vb.value);
           const pre = access.CERT_IMPORT + '.4.' + id + '.1.';
           const frags = Object.keys(values).filter((k) => k.startsWith(pre)).sort((a, b) => Number(a.slice(pre.length)) - Number(b.slice(pre.length)));
@@ -477,14 +478,14 @@ test('a CA-signed certificate goes in as 160-character fragments, then save, and
   const v = sample();
   const s = fakeSession(v, certSwitch(v));
   const r = await access.importCertificate(s, { id: 2, certificate: 'pasted:\r\n' + PEM('signed.pem') + PEM('ca.pem') });
-  assert.equal(r.via, 'fragments in one PDU, then save');
-  const pdu = s.sets[0];
+  assert.equal(r.via, 'a fragment per SET, then format and Save2');
   const want = PEM('signed.pem');
-  assert.equal(pdu.length, Math.ceil(want.length / 160) * 2);
-  assert.equal(pdu[0].oid, access.CERT_IMPORT + '.4.2.1.0');
-  assert.equal(pdu[0].value, want.slice(0, 160));
-  assert.deepEqual([pdu[1].oid, pdu[1].value], [access.CERT_IMPORT + '.5.2.1.0', 4]);
-  assert.deepEqual(s.sets[1].map((x) => [x.oid, x.value]), [[access.CERT_SAVE_FORMAT, 1], [access.CERT_SAVE, 2]]);
+  const n = Math.ceil(want.length / 160);
+  assert.equal(s.sets.length, n + 2);
+  assert.deepEqual(s.sets[0].map((x) => x.oid), [access.CERT_IMPORT + '.4.2.1.0', access.CERT_IMPORT + '.5.2.1.0']);
+  assert.equal(s.sets[0][0].value, want.slice(0, 160));
+  assert.equal(s.sets[0][1].value, 4);
+  assert.deepEqual(s.sets.slice(n).map((p) => p.map((x) => [x.oid, x.value])), [[[access.CERT_SAVE_FORMAT, 1]], [[access.CERT_SAVE2, 2]]]);
   assert.equal(await access.readCertificatePem(s, 2, 'certificate'), want);
   assert.equal(r.certificate.serial, 'fe:dc:ba:98:76:54:32:10');
 });

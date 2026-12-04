@@ -124,8 +124,8 @@ function sshKeysAfterSet(vbs, agent) {
 // HTTPS certificates (switch-access.js, v2.27): the export table keeps a
 // slot's signing request (type 1) and certificate (type 2) as PEM in
 // 160-character fragments from 0, as .253 did on 4 Dec 2026. Generation
-// action 4 leaves a request (a fixed lab CSR); rlSslCertificateSave copies
-// the slot's import rows into its certificate.
+// action 4 leaves a request (a fixed lab CSR); rlSslCertificateSave or Save2
+// copies the slot's import rows into its certificate.
 const V_SSL = '1.3.6.1.4.1.9.6.1.101.100';
 function putPem(agent, id, type, text) {
   const base = V_SSL + '.2.1.4.' + id + '.' + type + '.';
@@ -138,7 +138,8 @@ function certsAfterSet(vbs, agent) {
       const id = Number((agent.get(V_SSL + '.1.1.2.1') || {}).value) || 1;
       putPem(agent, id, 1, fs.readFileSync(path.join(SRC, 'test', 'fixtures', 'certs', 'sw.csr'), 'latin1'));
     }
-    if (vb.oid === V_SSL + '.3.0') {
+    // Save (slot 1) or Save2 (slot 2), as .253 took Save2 = 2.
+    if (vb.oid === V_SSL + '.3.0' || vb.oid === V_SSL + '.9.0') {
       const pre = V_SSL + '.6.1.4.' + vb.value + '.1.';
       const frags = agent.varbinds().map(([oid]) => oid).filter((o) => o.startsWith(pre))
         .sort((a, b) => Number(a.slice(pre.length)) - Number(b.slice(pre.length)));
