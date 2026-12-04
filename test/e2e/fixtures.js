@@ -26,7 +26,7 @@ const test = base.test.extend({
   }
 });
 
-/** Open a page from the side menu: section('System', 'Users and access'). */
+/** Open a page from the side menu: section('Administration', 'User Accounts'). */
 async function openSection(page, group, item) {
   const nav = page.getByRole('navigation', { name: 'Sections' });
   await nav.getByRole('button', { name: group, exact: true }).click();

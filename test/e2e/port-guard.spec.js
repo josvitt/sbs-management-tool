@@ -22,7 +22,7 @@ test.describe('Protected ports, UDLD and Green Ethernet', () => {
   });
 
   test('the port defaults show and set UDLD and Green Ethernet for the whole switch', async ({ page }) => {
-    await openSection(page, 'Ports', 'Discovery and recovery');
+    await openSection(page, 'Port Management', 'Discovery and recovery');
     await expect(page.getByRole('definition').filter({ hasText: /^Off$/ }).first()).toBeVisible();
     await page.getByRole('button', { name: 'Change', exact: true }).click();
     const udld = page.getByRole('combobox', { name: 'UDLD for the whole switch' });

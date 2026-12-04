@@ -10,19 +10,19 @@ const card = (page, title) => page.locator('.panel').filter({ has: page.getByTex
 
 test.describe('PoE settings', () => {
   test.beforeEach(async ({ page }) => {
-    await openSection(page, 'Drops and hardware');
-    await expect(card(page, 'PoE settings').getByText('Power limit', { exact: true })).toBeVisible();
+    await openSection(page, 'Port Management', 'PoE');
+    await expect(page.locator('#card-b_poemain').getByText('Power limit', { exact: true })).toBeVisible();
   });
 
   test('shows the power budget and the settings', async ({ page }) => {
-    const c = card(page, 'PoE settings');
+    const c = page.locator('#card-b_poemain');
     await expect(c.getByText('13 W of 375 W in use, 49 °C')).toBeVisible();
     await expect(c.getByRole('combobox', { name: 'PoE power limit' })).toHaveValue('class');
     await expect(c.getByRole('switch', { name: 'Older devices' })).toHaveText('On');
   });
 
   test('changes the power limit, and it reads back', async ({ page }) => {
-    const c = card(page, 'PoE settings');
+    const c = page.locator('#card-b_poemain');
     await c.getByRole('combobox', { name: 'PoE power limit' }).selectOption('port');
     await c.getByRole('row', { name: /^Power limit/ }).getByRole('button', { name: 'Set' }).click();
     await expect(c.getByText('Each port may draw up to its own limit.')).toBeVisible();
@@ -31,7 +31,7 @@ test.describe('PoE settings', () => {
 
 test.describe('Network policies for phones', () => {
   test.beforeEach(async ({ page }) => {
-    await openSection(page, 'VLANs', 'Voice VLAN');
+    await openSection(page, 'VLAN Management', 'Voice VLAN');
     await expect(card(page, 'Network policies for phones').getByText('What ports tell phones now', { exact: true })).toBeVisible();
   });
 

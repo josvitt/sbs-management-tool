@@ -8,11 +8,11 @@ test.describe('Find (Ctrl K)', () => {
     const find = page.getByRole('dialog', { name: 'Find' });
     const box = find.getByRole('textbox', { name: 'Find' });
     await expect(box).toBeFocused();
-    await box.fill('users');
-    await expect(find.getByRole('option').first()).toHaveAccessibleName(/^Users and access/);
+    await box.fill('accounts');
+    await expect(find.getByRole('option').first()).toHaveAccessibleName(/^User Accounts/);
     await box.press('Enter');
     await expect(find).toBeHidden();
-    await expect(page.getByRole('heading', { name: 'Users and access', level: 2 })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'User Accounts', level: 2 })).toBeVisible();
   });
 
   test('a port typed into Find opens that port', async ({ page }) => {

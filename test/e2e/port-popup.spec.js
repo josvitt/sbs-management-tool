@@ -131,7 +131,7 @@ test.describe('Port popup', () => {
     await setPriority(page, 'critical');
     await expect(async () => {
       await page.reload();
-      await openSection(page, 'Ports', 'Every port');
+      await openSection(page, 'Port Management', 'Port Settings');
       await page.getByRole('tab', { name: 'PoE' }).click();
       await expect(page.getByRole('row', { name: /^Pick gi1\/0\/3 / }).getByRole('cell', { name: 'Critical', exact: true }))
         .toBeVisible({ timeout: 1000 });

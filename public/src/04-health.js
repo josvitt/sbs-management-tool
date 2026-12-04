@@ -51,38 +51,53 @@
     { key: 'qdrops', title: 'Queue drops', page: 'drops', needs: () => true },
     { key: 'stormdrops', title: 'Storm control drops', page: 'drops', size: 'half', needs: () => true },
     { key: 'tcam', title: 'Hardware tables', page: 'drops', size: 'half', needs: () => true },
-    { key: 'poedetail', title: 'PoE on every port', page: 'drops', needs: (s) => !!(s.health && (s.health.poePorts || []).length) },
+    // Also on Port Management, PoE, beside the settings.
+    { key: 'poedetail', title: 'PoE on every port', page: 'drops', needs: (s) => !!(s.health && (s.health.poePorts || []).length),
+      pages: { drops: {}, poe: {} } },
     { key: 'sfp', title: 'SFP modules', page: 'drops', needs: () => true },
-    // The switch-wide PoE settings (41-phonepower.js).
-    { key: 'poemain', title: 'PoE settings', page: 'drops', needs: (s) => !!(s.health && (s.health.poePorts || []).length) },
 
-    // ---- Configure: System ----
-    // Clock and SNTP on Name and time; local users and management access
-    // on Users and access (27-system.js, one reader).
+    // ---- Configure (the switch's own chapters: 36-pages.js NAV) ----
+    // ---- Administration ----
+    // One reader (27-system.js), shown a part at a time: local users on User
+    // Accounts, the clock and SNTP on Time Settings, the management access
+    // list on Security, Mgmt Access Method, the services on TCP/UDP Services
+    // and auto-provisioning on File Management, DHCP Auto Update.
     { key: 'system', title: 'Clock and time servers', page: 'system', needs: () => true,
-      pages: { system: { title: 'Clock and time servers', sections: ['Clock', 'Time servers'] },
-        users: { title: 'Users and access', sections: ['Management access', 'Auto-provisioning', 'Management access rules', 'Local users'] } } },
-    // Sign-in lockout, login banners and the HTTPS certificates (40-access.js).
-    { key: 'access', title: 'Sign-in and HTTPS', page: 'users', needs: () => true },
+      pages: { system: { title: 'System Time and SNTP', sections: ['Clock', 'Time servers'] },
+        users: { title: 'User Accounts', sections: ['Local users'] },
+        mgmtaccess: { title: 'Access Profiles and Profile Rules', sections: ['Management access', 'Management access rules'], hideRows: ['ssh', 'telnet', 'https', 'http'] },
+        tcpudp: { title: 'TCP/UDP Services', sections: ['Management access'], hideRows: ['acl'] },
+        autoupd: { title: 'DHCP Auto Update', sections: ['Auto-provisioning'] } } },
+    // Sign-in lockout, timeouts, sign-in methods, login banners, the HTTPS
+    // certificates and the SSH server (40-access.js), each on the page the
+    // switch's own web page has it on.
+    { key: 'access', title: 'Sign-in and HTTPS', page: 'login', needs: () => true,
+      pages: { login: { title: 'Login Settings', sections: ['Sign-in lockout', 'Login banners'] },
+        users: { title: 'Idle Session Timeout and passwords', sections: ['Timeouts and passwords'] },
+        mgmtauth: { title: 'Management Access Authentication', sections: ['Sign-in methods'] },
+        ssl: { title: 'SSL Server Authentication Settings', sections: ['HTTPS certificates'] },
+        ssh: { title: 'SSH Server', sections: ['SSH keys', 'SSH server'] } } },
     { key: 'snmpcfg', title: 'SNMP', page: 'snmp', needs: () => true },
-
-    // ---- Configure: Ports ----
-    // Every port, seen one view at a time, with a picker drawn like the
-    // front panel for changing several ports at once (35-every-port.js).
-    { key: 'everyport', title: 'Ports', page: 'ports',
-      needs: (s) => s.health && s.health.interfaces.length },
     // Who the switch sees on its ports: CDP, LLDP and the MAC table.
     { key: 'connected', title: 'Devices on the ports', page: 'neighbors',
       needs: (s) => s.health && (s.health.cdp.length || s.health.lldp.length || s.health.macTable.length) },
     // What each end of a link told the other over LLDP (42-neighbours.js).
     { key: 'nbchecks', title: 'Neighbour checks', page: 'neighbors', needs: () => true },
-    { key: 'portchannels', title: 'Channels', page: 'lag',
+
+    // ---- Port Management ----
+    // Every port, seen one view at a time, with a picker drawn like the
+    // front panel for changing several ports at once (35-every-port.js).
+    { key: 'everyport', title: 'Ports', page: 'ports',
+      needs: (s) => s.health && s.health.interfaces.length },
+    { key: 'portchannels', title: 'LAG Management', page: 'lag',
       needs: (s) => s.health && s.health.interfaces.length },
     // LLDP/CDP/EEE, loopback detection, jumbo frames, shut-down ports and
     // errdisable recovery (28-port-features.js).
     { key: 'portfeatures', title: 'Every port at once', page: 'portset', needs: () => true },
+    // The switch-wide PoE settings (41-phonepower.js).
+    { key: 'poemain', title: 'Properties', page: 'poe', needs: (s) => !!(s.health && (s.health.poePorts || []).length) },
 
-    // ---- Configure: Spanning tree ----
+    // ---- Spanning Tree ----
     { key: 'stpsettings', title: 'Settings', page: 'stp', needs: () => true,
       pages: { stp: { hide: ['Ports'] } } },
     { key: 'stpports', title: 'Ports', page: 'stp', feature: true,
@@ -91,37 +106,46 @@
     { key: 'stp', title: 'The tree right now', page: 'stp',
       needs: (s) => s.health && (s.health.stpPorts.length || s.health.stpMode !== 'unknown') },
 
-    // ---- Configure: VLANs ----
+    // ---- VLAN Management ----
     { key: 'vlans', title: 'VLANs', page: 'vlans',
       needs: (s) => s.health && s.health.vlans.length },
-    { key: 'voice', title: 'Voice VLAN', page: 'voice',
+    { key: 'voice', title: 'Properties', page: 'voice',
       needs: (s) => s.health && s.health.scalars && s.health.scalars.vlanVoiceAdminState },
     // LLDP-MED network policies (41-phonepower.js).
     { key: 'medpolicy', title: 'Network policies for phones', page: 'voice', needs: () => true },
-    { key: 'multicast', title: 'Multicast snooping', page: 'mcast', needs: () => true },
+    // ---- Multicast ----
+    { key: 'multicast', title: 'IGMP and MLD Snooping', page: 'mcast', needs: () => true },
 
-    // ---- Configure: IP and routing ----
+    // ---- IPv4 Configuration, IPv6 Configuration, General IP Configuration ----
     // One panel, two parts (IPv4 from 15-ipv4-addressing.js, IPv6 from
     // 31-ipv6-addressing.js); each page shows its own sub-headings.
     { key: 'routing', title: 'IPv4', page: 'ipv4', needs: () => true,
       pages: {
-        ipv4: { title: 'Addresses and routes', parts: { IPv4: ['', 'IPv4 addresses', 'Routes in use', 'Static routes'] }, hideRows: ['dns'] },
-        ipv6: { title: 'Interfaces, addresses and routes', parts: { IPv6: ['', 'IPv6 interfaces', 'IPv6 addresses', 'IPv6 static routes'] } },
-        dns: { title: 'Name servers and names', parts: { IPv4: ['', 'IPv4 DNS servers', 'Search domains', 'Host names'], IPv6: ['IPv6 DNS servers'] }, hideRows: ['routing'] } } },
-    // DHCP relay, read by the server-side `dhcp` reader (37-dhcp-dos.js).
-    { key: 'dhcp', title: 'DHCP relay', page: 'dhcpsrv', needs: () => true },
+        ipv4: { title: 'IPv4 Interface', parts: { IPv4: ['', 'IPv4 addresses'] }, hideRows: ['dns'] },
+        ipv4routes: { title: 'IPv4 Static Routes', parts: { IPv4: ['Static routes'] } },
+        ipv4fwd: { title: 'IPv4 Forwarding Table', parts: { IPv4: ['Routes in use'] } },
+        ipv6: { title: 'IPv6 Interfaces', parts: { IPv6: ['', 'IPv6 interfaces'] } },
+        ipv6addr: { title: 'IPv6 Addresses', parts: { IPv6: ['IPv6 addresses'] } },
+        ipv6routes: { title: 'IPv6 Routes', parts: { IPv6: ['IPv6 static routes'] } },
+        dns: { title: 'DNS Settings, Search List and Host Mapping', parts: { IPv4: ['', 'IPv4 DNS servers', 'Search domains', 'Host names'], IPv6: ['IPv6 DNS servers'] }, hideRows: ['routing'] } } },
     // Which MAC answers for each IPv4 address, and on which port (37-diagnostics.js).
-    { key: 'arp', title: 'Addresses and the devices that answer', page: 'arp', needs: () => true },
+    { key: 'arp', title: 'ARP', page: 'arp', needs: () => true },
+    // DHCP relay, read by the server-side `dhcp` reader (37-dhcp-dos.js),
+    // with DHCP snooping, its trusted ports and bindings: the switch's own
+    // page puts them together. ARP inspection and IP source guard ride the
+    // same card for now.
+    { key: 'dhcp', title: 'DHCP Relay', page: 'dhcpsrv', needs: () => true },
 
-    // ---- Configure: Security ----
+    // ---- Security ----
     { key: 'aaa', title: '802.1X and sign-in servers', page: 'dot1x', needs: () => true },
     { key: 'dot1xports', title: 'Ports that ask devices to sign in', page: 'dot1x', feature: true,
       needs: (s) => s.health && s.health.interfaces.length },
-    { key: 'security', title: 'DHCP snooping and ARP inspection', page: 'dhcp', pages: { dhcp: { title: 'DHCP snooping and ARP inspection', hide: ['Trusted ports'] } }, needs: () => true },
-    { key: 'trustports', title: 'Trusted ports', page: 'dhcp', feature: true,
+    { key: 'security', title: 'DHCP snooping and ARP inspection', page: 'dhcpsrv', pages: { dhcpsrv: { title: 'DHCP snooping and ARP inspection', hide: ['Trusted ports'] } }, needs: () => true },
+    { key: 'trustports', title: 'DHCP Snooping Trusted Interfaces', page: 'dhcpsrv', feature: true,
       needs: (s) => s.health && s.health.interfaces.length },
     // DoS prevention, drawn from the security reader (37-dhcp-dos.js).
-    { key: 'dos', title: 'DoS protection', page: 'dos', needs: () => true },
+    { key: 'dos', title: 'Denial of Service Prevention', page: 'dos', needs: () => true },
+    // ---- Access Control ----
     { key: 'acl', title: 'Access lists', page: 'acl', needs: () => true },
     // What the deny rules dropped, from the Drops reader (39-drops.js).
     { key: 'acldenies', title: 'Packets denied', page: 'acl', size: 'half', needs: () => true },
@@ -133,7 +157,7 @@
     // What the switch has open: connections and listening ports (38-switch-log.js).
     { key: 'conns', title: 'Open connections', page: 'who', needs: () => true },
 
-    // ---- Configure: QoS ----
+    // ---- Quality of Service ----
     { key: 'qos', title: 'Settings and queues', page: 'qos', needs: () => true,
       pages: { qos: { hide: ['Ports'] } } },
     { key: 'qosports', title: 'Ports', page: 'qos', feature: true,
@@ -146,21 +170,22 @@
       pages: { config: { untitled: true }, cfghist: { title: 'Versions' } } },
     { key: 'backup', title: 'Download and tech-support', page: 'cfgdl', needs: () => true },
     // Firmware: the images and installing one (26-maint.js, key 'maint').
-    { key: 'maint', title: 'Firmware', page: 'firmware', needs: () => true },
-    { key: 'flash', title: 'Files on flash', page: 'flash', needs: () => true },
+    { key: 'maint', title: 'Firmware Operations', page: 'firmware', needs: () => true },
+    { key: 'flash', title: 'File Directory', page: 'flash', needs: () => true },
     // Reboot is read with the firmware (the maint reader) but is its own page.
     { key: 'reboot', title: 'Reboot', page: 'reboot', needs: () => true },
     // Packet capture: driven by writes rather than the health poll.
-    { key: 'capture', title: 'Captures', page: 'capture', needs: () => true },
+    { key: 'capture', title: 'Capture Point Settings', page: 'capture', needs: () => true },
     // Port mirroring, read with the port defaults (28-port-features.js).
-    { key: 'mirror', title: 'Sessions', page: 'mirror', needs: () => true },
-    // RMON and sFlow, one reader (37-monitor.js, switch-monitor.js).
-    { key: 'rmon', title: 'RMON alarms and history', page: 'monitor', needs: () => true },
-    { key: 'sflow', title: 'sFlow', page: 'monitor', needs: () => true },
+    { key: 'mirror', title: 'SPAN Sessions', page: 'mirror', needs: () => true },
+    // RMON and sFlow, one reader (37-monitor.js, switch-monitor.js), each on
+    // its own page as on the switch.
+    { key: 'rmon', title: 'RMON History, Events and Alarms', page: 'monitor', needs: () => true },
+    { key: 'sflow', title: 'sFlow Receivers and Interface Settings', page: 'sflow', needs: () => true },
     // Ping run by the switch itself (37-diagnostics.js), and the SNMP check
     // run from this app's PC (36-pages.js).
     { key: 'swping', title: 'Ping from the switch', page: 'ping', needs: () => true },
-    { key: 'traceroute', title: 'Traceroute from the switch', page: 'ping', needs: () => true },
+    { key: 'traceroute', title: 'Traceroute from the switch', page: 'traceroute', needs: () => true },
     { key: 'ping', title: 'SNMP check from this PC', page: 'ping', needs: () => true }
   ];
 

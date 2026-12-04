@@ -4,7 +4,7 @@ const { test, expect, openSection } = require('./fixtures');
 
 test.describe('Management access rules', () => {
   test.beforeEach(async ({ page }) => {
-    await openSection(page, 'System', 'Users and access');
+    await openSection(page, 'Security', 'Mgmt Access Method');
     await expect(page.getByText('Management access rules', { exact: true })).toBeVisible();
   });
 
@@ -30,7 +30,7 @@ test.describe('Management access rules', () => {
 
 test.describe('Summer time', () => {
   test('sets the EU rule, and the clock settings say so', async ({ page }) => {
-    await openSection(page, 'System', 'Name and time');
+    await openSection(page, 'Administration', 'Time Settings');
     const row = page.getByRole('row', { name: /^Summer time/ });
     await expect(row).toContainText('Off');
     await row.getByRole('button', { name: 'Change' }).click();
@@ -46,7 +46,7 @@ test.describe('Summer time', () => {
 // time-b.timefreq.bldrdoc.gov, stratum 1.
 test.describe('Time server in use', () => {
   test('the SNTP row says which server the clock follows', async ({ page }) => {
-    await openSection(page, 'System', 'Name and time');
+    await openSection(page, 'Administration', 'Time Settings');
     await expect(page.getByText('Following time-b.timefreq.bldrdoc.gov, stratum 1.', { exact: false })).toBeVisible();
   });
 });
@@ -55,7 +55,7 @@ test.describe('Time server in use', () => {
 // Play on and looking for "pnpserver".
 test.describe('Auto-provisioning', () => {
   test.beforeEach(async ({ page }) => {
-    await openSection(page, 'System', 'Users and access');
+    await openSection(page, 'File Management', 'DHCP Auto Update');
     await expect(page.getByRole('row', { name: /^Configuration from DHCP/ })).toBeVisible();
   });
 

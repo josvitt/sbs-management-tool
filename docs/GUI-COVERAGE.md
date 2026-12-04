@@ -1,0 +1,389 @@
+# Coverage of the switch's own web page
+
+The section list's Configure group follows the C1300 web GUI's main menu
+(Advanced view): its chapters, in its order and with its names. This file is
+that menu, read from the lab switch (C1300-24MGP-4X, 2026-12-04) out of the
+GUI's own menu data, with where each page is in this app, or **not in the
+app**. test/pages.test.js reads the names between the two markers below: a
+Configure page must carry one of them, or be one of the app's own pages.
+
+The GUI hides some entries on this model (a separate SPAN entry, a second
+Bonjour entry, VRRP and SLA); they are left out. "Port detail" is the popout
+a port opens from the front panel or Port Settings.
+
+Still to split (they show the right content under a page that is not yet the
+switch's own): Discovery and recovery (LLDP/CDP, energy saving, UDLD, Green
+Ethernet, loopback detection, jumbo frames, error recovery), Discovery - LLDP
+and CDP (the neighbour tables and the MAC address table), the views of Port
+Settings (VLANs, PoE, Security, Spanning tree, QoS), and ARP inspection and IP
+source guard, which share DHCP Snooping/Relay's card.
+
+<!-- gui-menu -->
+- Getting Started | **not in the app**
+- Dashboard | Watch > Health
+- Configuration Wizards | **not in the app**
+- Search | **not in the app**
+- Status and Statistics | **not in the app**
+  - System Summary | Watch > Health (Hardware card) and the switch plate
+  - CPU Utilization | Watch > Health (readings)
+  - Port Utilization | **not in the app**
+  - Interface | Port Management > Port Settings (port detail counters)
+  - Etherlike | Port Management > Port Settings (port detail counters)
+  - GVRP | **not in the app**
+  - 802.1x EAP | **not in the app**
+  - ACL | Access Control (Packets denied)
+  - Hardware Resource Utilization | Watch > Drops and hardware (Hardware tables)
+  - Health and Power | Watch > Health (Hardware card)
+  - SPAN & RSPAN | Maintain > Diagnostics > SPAN & RSPAN (local SPAN sessions)
+    - RSPAN VLAN | **not in the app**
+    - Session Destinations | Maintain > Diagnostics > SPAN & RSPAN
+    - Session Sources | Maintain > Diagnostics > SPAN & RSPAN
+  - Diagnostics | **not in the app**
+    - Copper Test | Port detail, Features tab (cable test)
+    - Optical Module Status | Watch > Drops and hardware (SFP modules)
+    - Tech-Support Information | Maintain > Configuration > Backup and tech-support
+  - Onboard Packet Capture | Maintain > Diagnostics > Onboard Packet Capture
+    - Capture Point Settings | Maintain > Diagnostics > Onboard Packet Capture
+    - Buffer File Operation | Maintain > Diagnostics > Onboard Packet Capture
+    - Buffer Statistics | **not in the app**
+  - RMON | Maintain > Diagnostics > RMON
+    - Statistics | **not in the app**
+    - History | Maintain > Diagnostics > RMON
+    - Events | Maintain > Diagnostics > RMON
+    - Alarms | Maintain > Diagnostics > RMON
+  - sFlow | Maintain > Diagnostics > sFlow
+    - sFlow Receivers | Maintain > Diagnostics > sFlow
+    - sFlow Interface Settings | Maintain > Diagnostics > sFlow
+    - sFlow Statistics | **not in the app**
+  - View Log | Watch > Events and logs (Switch log)
+    - RAM Memory | Watch > Events and logs (Switch log)
+    - Flash Memory | Watch > Events and logs (Switch log, Unexpected restarts)
+- Administration | **not in the app**
+  - System Settings | The switch plate (name, location, contact)
+  - IOS Configuration Conversion | **not in the app**
+  - Console Settings | **not in the app**
+  - Stack Management | **not in the app**
+  - Bluetooth Settings | **not in the app**
+  - User Accounts | Administration > User Accounts
+  - Idle Session Timeout | Administration > User Accounts (Idle Session Timeout and passwords)
+  - Time Settings | Administration > Time Settings
+    - System Time | Administration > Time Settings
+    - SNTP Unicast | Administration > Time Settings
+    - SNTP Multicast/Anycast | **not in the app**
+    - SNTP Authentication | **not in the app**
+    - Time Range | **not in the app**
+    - Recurring Range | **not in the app**
+  - System Log | Watch > Events and logs
+    - Log Settings | Watch > Events and logs
+    - Remote Log Servers | Watch > Events and logs
+  - File Management | Maintain > File Management
+    - Firmware Operations | Maintain > File Management > Firmware Operations
+    - File Operations | Maintain > Configuration (Backup and tech-support, Versions)
+    - File Directory | Maintain > File Management > File Directory
+    - DHCP Auto Update | Maintain > File Management > DHCP Auto Update
+  - Cisco Business Dashboard Settings | **not in the app**
+  - PNP | Maintain > File Management > DHCP Auto Update (shown only)
+    - PNP Settings | Maintain > File Management > DHCP Auto Update (shown only)
+    - PNP Session | **not in the app**
+  - Reboot | Maintain > Reboot
+  - Hardware Resources | Watch > Drops and hardware (Hardware tables, shown only)
+  - Discovery - Bonjour | **not in the app**
+  - Discovery - LLDP | Administration > Discovery - LLDP and CDP; Port Management > Discovery and recovery
+    - Properties | Port Management > Discovery and recovery
+    - Port Settings | Port detail, Features tab
+    - LLDP MED Network Policy | VLAN Management > Voice VLAN (Network policies for phones)
+    - LLDP MED Port Settings | **not in the app**
+    - LLDP Port Status | **not in the app**
+    - LLDP Local Information | **not in the app**
+    - LLDP Neighbor Information | Administration > Discovery - LLDP and CDP
+    - LLDP Statistics | Administration > Discovery - LLDP and CDP (Neighbour checks)
+    - LLDP Overloading | **not in the app**
+  - Discovery - CDP | Administration > Discovery - LLDP and CDP; Port Management > Discovery and recovery
+    - Properties | Port Management > Discovery and recovery
+    - Interface Settings | **not in the app**
+    - CDP Local Information | **not in the app**
+    - CDP Neighbor Information | Administration > Discovery - LLDP and CDP
+    - CDP Statistics | **not in the app**
+  - Locate Device | **not in the app**
+  - Ping | Maintain > Diagnostics > Ping
+  - Traceroute | Maintain > Diagnostics > Traceroute
+- Port Management | **not in the app**
+  - Port Settings | Port Management > Port Settings
+  - Error Recovery Settings | Port Management > Discovery and recovery
+  - Loopback Detection Settings | Port Management > Discovery and recovery
+  - Link Aggregation | Port Management > Link Aggregation
+    - LAG Management | Port Management > Link Aggregation
+    - LAG Settings | Port Management > Link Aggregation
+    - LACP | Port Management > Link Aggregation
+  - UDLD | Port Management > Discovery and recovery; port detail, Features tab
+    - UDLD Global Settings | Port Management > Discovery and recovery
+    - UDLD Interface Settings | Port detail, Features tab
+    - UDLD Neighbors | **not in the app**
+  - PoE | Port Management > PoE
+    - Properties | Port Management > PoE
+    - Settings | Port Management > PoE (PoE on every port)
+    - Statistics | Port Management > PoE (PoE on every port)
+  - Green Ethernet | Port Management > Discovery and recovery
+    - Properties | Port Management > Discovery and recovery
+    - Port Settings | Port detail, Features tab
+- Smartport | **not in the app**
+  - Properties | **not in the app**
+  - Smartport Type Settings | **not in the app**
+  - Interface Settings | **not in the app**
+- VLAN Management | **not in the app**
+  - VLAN Settings | VLAN Management > VLAN Settings
+  - Interface Settings | Port Management > Port Settings (VLANs view)
+  - Port to VLAN | Port Management > Port Settings (VLANs view)
+  - Port VLAN Membership | Port Management > Port Settings (VLANs view)
+  - VLAN Translation | **not in the app**
+    - VLAN Mapping | **not in the app**
+    - Protocol Handling | **not in the app**
+  - Private VLAN Settings | **not in the app**
+  - GVRP Settings | **not in the app**
+  - VLAN Groups | **not in the app**
+    - MAC-Based Groups | **not in the app**
+    - MAC-Based Groups to VLAN | **not in the app**
+    - Subnet-Based Groups | **not in the app**
+    - Subnet-Based Groups to VLAN | **not in the app**
+    - Protocol-Based Groups | **not in the app**
+    - Protocol-Based Groups to VLAN | **not in the app**
+  - Voice VLAN | VLAN Management > Voice VLAN
+    - Properties | VLAN Management > Voice VLAN
+    - Auto Voice VLAN | **not in the app**
+    - Telephony OUI | VLAN Management > Voice VLAN
+    - Telephony OUI Interface | Port detail
+  - Auto-Surveillance VLAN | **not in the app**
+    - ASV General Settings | **not in the app**
+    - ASV Interface Settings | **not in the app**
+  - Access Port Multicast TV VLAN | **not in the app**
+    - Multicast Group to VLAN | **not in the app**
+    - Port Multicast VLAN Membership | **not in the app**
+  - Customer Port Multicast TV VLAN | **not in the app**
+    - CPE VLAN to VLAN | **not in the app**
+    - Port Multicast VLAN Membership | **not in the app**
+- Spanning Tree | Spanning Tree
+  - STP Status & Global Settings | Spanning Tree
+  - STP Interface Settings | Spanning Tree (Ports)
+  - RSTP Interface Settings | Spanning Tree (Ports)
+  - MSTP | **not in the app**
+    - MSTP Properties | **not in the app**
+    - MSTP Instance Settings | **not in the app**
+    - MSTP Interface Settings | **not in the app**
+    - VLAN to MSTP Instance | **not in the app**
+  - PVST | **not in the app**
+    - PVST VLAN Settings | **not in the app**
+    - PVST Interface Settings | **not in the app**
+    - PVST Inconsistent Ports | **not in the app**
+- MAC Address Tables | **not in the app**
+  - Static Addresses | **not in the app**
+  - Dynamic Address Settings | **not in the app**
+  - Dynamic Addresses | Administration > Discovery - LLDP and CDP (Devices on the ports)
+  - Reserved MAC Addresses | **not in the app**
+- Multicast | Multicast
+  - Properties | **not in the app**
+  - MAC Group Address | **not in the app**
+  - IP Multicast Group Address | **not in the app**
+  - IPv4 Multicast Configuration | Multicast
+    - IGMP Snooping | Multicast
+    - IGMP Interface Settings | **not in the app**
+    - IGMP VLAN Settings | Multicast
+    - IGMP Proxy | **not in the app**
+  - IPv6 Multicast Configuration | Multicast
+    - MLD Snooping | Multicast
+    - MLD Interface Settings | **not in the app**
+    - MLD VLAN Settings | Multicast
+    - MLD Proxy | **not in the app**
+  - IGMP/MLD Snooping IP Multicast Group | Multicast (Groups)
+  - Multicast Router Port | **not in the app**
+  - Forward All | **not in the app**
+  - Unregistered Multicast | **not in the app**
+- IPv4 Configuration | **not in the app**
+  - IPv4 Interface | IPv4 Configuration > IPv4 Interface
+  - IPv4 Static Routes | IPv4 Configuration > IPv4 Static Routes
+  - IPv4 Forwarding Table | IPv4 Configuration > IPv4 Forwarding Table
+  - RIPv2 | **not in the app**
+    - RIPv2 Properties | **not in the app**
+    - RIPv2 Settings | **not in the app**
+    - RIPv2 Statistics | **not in the app**
+    - RIPv2 Peer Router Database | **not in the app**
+  - Access List | **not in the app**
+    - Access List Settings | **not in the app**
+    - Source IPv4 Address List | **not in the app**
+  - ARP | IPv4 Configuration > ARP
+  - ARP Proxy | **not in the app**
+  - UDP Relay/IP Helper | **not in the app**
+  - DHCP Snooping/Relay | IPv4 Configuration > DHCP Snooping/Relay
+    - Properties | IPv4 Configuration > DHCP Snooping/Relay
+    - Option 82 Settings | **not in the app**
+    - Interface Settings | IPv4 Configuration > DHCP Snooping/Relay
+    - DHCP Snooping Trusted Interfaces | IPv4 Configuration > DHCP Snooping/Relay
+    - DHCP Snooping Binding Database | IPv4 Configuration > DHCP Snooping/Relay
+  - DHCP Server | **not in the app**
+    - Properties | **not in the app**
+    - Network Pools | **not in the app**
+    - Excluded Addresses | **not in the app**
+    - Static Hosts | **not in the app**
+    - DHCP Options | **not in the app**
+    - Address Binding | **not in the app**
+- IPv6 Configuration | **not in the app**
+  - IPv6 Global Configuration | IPv6 Configuration > IPv6 Interfaces
+  - IPv6 Interfaces | IPv6 Configuration > IPv6 Interfaces
+  - IPv6 Tunnel | **not in the app**
+  - IPv6 Addresses | IPv6 Configuration > IPv6 Addresses
+  - IPv6 Router Configuration | **not in the app**
+    - Router Advertisement | **not in the app**
+    - IPv6 Prefixes | **not in the app**
+  - IPv6 Default Router List | **not in the app**
+  - IPv6 Neighbors | **not in the app**
+  - IPv6 Prefix List | **not in the app**
+  - IPv6 Access List | **not in the app**
+  - IPv6 Routes | IPv6 Configuration > IPv6 Routes
+  - DHCPv6 Relay | **not in the app**
+    - Global Destinations | **not in the app**
+    - Interface Settings | **not in the app**
+- General IP Configuration | **not in the app**
+  - Policy Based Routing | **not in the app**
+    - Route Maps | **not in the app**
+    - Route Map Binding | **not in the app**
+    - Policy Based Routes | **not in the app**
+  - DNS | General IP Configuration > DNS
+    - DNS Settings | General IP Configuration > DNS
+    - Search List | General IP Configuration > DNS
+    - Host Mapping | General IP Configuration > DNS
+  - IPDT | **not in the app**
+    - IP Device Tracking Mapping | **not in the app**
+    - IP Device Tracking Settings | **not in the app**
+- Security | **not in the app**
+  - General | **not in the app**
+    - FIPS Properties | **not in the app**
+  - TACACS+ Client | Security > 802.1X Authentication (sign-in servers)
+  - RADIUS Client | Security > 802.1X Authentication (sign-in servers)
+  - RADIUS Server | **not in the app**
+    - RADIUS Server Global Settings | **not in the app**
+    - RADIUS Server Keys | **not in the app**
+    - RADIUS Server Groups | **not in the app**
+    - RADIUS Server Users | **not in the app**
+    - RADIUS Server Accounting | **not in the app**
+    - RADIUS Server Rejected Users | **not in the app**
+    - RADIUS Server Unknown NAS Entries | **not in the app**
+    - RADIUS Server Statistics | **not in the app**
+  - Dynamic Authorization Server | **not in the app**
+  - Login Settings | Security > Login Settings
+  - Login Protection Status | Security > Who is signed in (Failed sign-ins)
+  - Key Management | **not in the app**
+    - Key Chain Settings | **not in the app**
+    - Key Settings | **not in the app**
+  - Mgmt Access Method | Security > Mgmt Access Method
+    - Access Profiles | Security > Mgmt Access Method
+    - Profile Rules | Security > Mgmt Access Method
+  - Management Access Authentication | Security > Management Access Authentication
+  - Secure Sensitive Data Management | **not in the app**
+    - Properties | **not in the app**
+    - SSD Rules | **not in the app**
+  - SSL Server | Security > SSL Server
+    - SSL Server Authentication Settings | Security > SSL Server
+  - SSH Server | Security > SSH Server
+    - SSH User Authentication | Security > SSH Server
+    - SSH Server Authentication | Security > SSH Server
+    - SSH Server Algorithm | Security > SSH Server
+  - SSH Client | **not in the app**
+    - SSH User Authentication | **not in the app**
+    - SSH Server Authentication | **not in the app**
+    - Change User Password on SSH Server | **not in the app**
+    - SSH Client Algorithm | **not in the app**
+  - TCP/UDP Services | Security > TCP/UDP Services
+  - Storm Control | Port detail, Features tab; Watch > Drops and hardware
+    - Storm Control Settings | Port detail, Features tab
+    - Storm Control Statistics | Watch > Drops and hardware (Storm control drops)
+  - Port Security | Port Management > Port Settings (Security view)
+  - 802.1X Authentication | Security > 802.1X Authentication
+    - Properties | Security > 802.1X Authentication
+    - Port Authentication | Security > 802.1X Authentication
+    - Host and Session Authentication | Port detail, 802.1X tab
+    - Supplicant Credentials | **not in the app**
+    - MAC-Based Authentication Settings | Security > 802.1X Authentication
+    - Authenticated Hosts | Security > Who is signed in
+    - Locked Clients | **not in the app**
+    - Web Authentication Customization | **not in the app**
+    - Authenticated Sessions | Security > Who is signed in
+  - Denial of Service Prevention | Security > Denial of Service Prevention
+    - Security Suite Settings | Security > Denial of Service Prevention
+    - SYN Protection | Security > Denial of Service Prevention
+    - Martian Addresses | Security > Denial of Service Prevention
+    - SYN Filtering | **not in the app**
+    - SYN Rate Protection | **not in the app**
+    - ICMP Filtering | **not in the app**
+    - IP Fragments Filtering | **not in the app**
+  - IP Source Guard | IPv4 Configuration > DHCP Snooping/Relay (for now)
+    - Properties | IPv4 Configuration > DHCP Snooping/Relay (for now)
+    - Interface Settings | IPv4 Configuration > DHCP Snooping/Relay (for now)
+    - Binding Database | **not in the app**
+  - ARP Inspection | IPv4 Configuration > DHCP Snooping/Relay (for now)
+    - Properties | IPv4 Configuration > DHCP Snooping/Relay (for now)
+    - Interface Settings | IPv4 Configuration > DHCP Snooping/Relay (for now)
+    - ARP Access Control | IPv4 Configuration > DHCP Snooping/Relay (for now)
+    - ARP Access Control Rules | **not in the app**
+    - VLAN Settings | IPv4 Configuration > DHCP Snooping/Relay (for now)
+  - IPv6 First Hop Security | **not in the app**
+    - FHS Settings | **not in the app**
+    - RA Guard Settings | **not in the app**
+    - DHCPv6 Guard Settings | **not in the app**
+    - ND Inspection Settings | **not in the app**
+    - Neighbor Binding Settings | **not in the app**
+    - IPv6 Source Guard Settings | **not in the app**
+    - Policy Attachment (VLAN) | **not in the app**
+    - Policy Attachment (Port) | **not in the app**
+    - Neighbor Binding Table | **not in the app**
+    - Neighbor Prefix Table | **not in the app**
+    - FHS Status | **not in the app**
+    - FHS Statistics | **not in the app**
+  - Certificate Settings | **not in the app**
+    - CA Certificate Settings | **not in the app**
+    - CA Certificate Revocation List | **not in the app**
+- Access Control | Access Control
+  - MAC-Based ACL | Access Control
+  - MAC-Based ACE | Access Control
+  - IPv4-Based ACL | Access Control
+  - IPv4-Based ACE | Access Control
+  - IPv6-Based ACL | Access Control
+  - IPv6-Based ACE | Access Control
+  - ACL Binding (VLAN) | Access Control
+  - ACL Binding (Port) | Access Control
+  - IPv4 per Interface ACL | **not in the app**
+- Quality of Service | Quality of Service
+  - General | Quality of Service
+    - QoS Properties | Quality of Service
+    - Queue | Quality of Service
+    - CoS/802.1p to Queue | Quality of Service
+    - DSCP to Queue | Quality of Service
+    - Bandwidth | **not in the app**
+    - Egress Shaping Per Queue | **not in the app**
+    - VLAN Ingress Rate Limit | **not in the app**
+    - iSCSI | **not in the app**
+    - TCP Congestion Avoidance | **not in the app**
+  - QoS Basic Mode | Quality of Service
+    - Global Settings | Quality of Service
+    - Interface Settings | Quality of Service (Ports)
+  - QoS Advanced Mode | **not in the app**
+    - Global Settings | **not in the app**
+    - Out of Profile DSCP Mapping | **not in the app**
+    - Class Mapping | **not in the app**
+    - Aggregate Policer | **not in the app**
+    - Policy Table | **not in the app**
+    - Policy Class Maps | **not in the app**
+    - Policy Binding | **not in the app**
+  - QoS Statistics | **not in the app**
+    - Single Policer Statistics | **not in the app**
+    - Aggregate Policer Statistics | **not in the app**
+    - Queue Statistics | Watch > Drops and hardware (Queue drops)
+- SNMP | SNMP
+  - Engine ID | SNMP
+  - Views | SNMP
+  - Groups | SNMP
+  - Users | SNMP
+  - Communities | SNMP
+  - Trap Settings | SNMP
+  - Notification Recipients SNMPv1,2 | SNMP
+  - Notification Recipients SNMPv3 | SNMP
+  - Notification Filter | **not in the app**
+<!-- /gui-menu -->

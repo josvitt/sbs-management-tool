@@ -238,7 +238,12 @@ note it here), never as inline styles on a one-off node.
   sections and their pages. A section with pages opens to show them while one is
   open. Health shows its warning count and Configuration "Unsaved". A new module
   goes on an existing page (`page` in `BUILTIN`), and only adds a page to `NAV`
-  and `PAGES` for a reason.
+  and `PAGES` for a reason. Configure is the switch's own web page (Advanced
+  view): its chapters in its order, and each page under the name and in the
+  chapter the switch gives it (docs/GUI-COVERAGE.md, checked by
+  test/pages.test.js). A new feature goes on the page the switch has it on, and
+  the coverage file says so; a part of a card that belongs on another page
+  shows there through the card's `pages` (its sections or parts), not a copy.
 - **Plate** (`.shead.plate`, 33-shell.js): the switch name with a pencil
   (`.ibtn`) for name, location and contact, the state tag, the facts (`dl.facts`:
   Model, Address, Firmware, Up for, Location), when it was read and "Read
@@ -378,9 +383,11 @@ apply fully to every family: no panel rebuilds itself.
 
 **Where a panel sits: one page of the section list.** A switch has one page per
 entry in `NAV` (36-pages.js): Health, Events and logs, and Drops and hardware under Watch; the
-categories under Configure (System, Ports, Spanning tree, VLANs, IP and routing,
-Security, QoS), most with pages of their own; and Configuration, Firmware and
-files, Reboot, Diagnostics, Command line and Connection under Maintain. Every
+switch web page's chapters under Configure (Administration, Port Management, VLAN
+Management, Spanning Tree, Multicast, IPv4 Configuration, IPv6 Configuration,
+General IP Configuration, Security, Access Control, Quality of Service, SNMP),
+most with pages of their own; and Configuration, File Management, Reboot,
+Diagnostics, Command line and Connection under Maintain. Every
 `BUILTIN` entry names its `page`, and may show on more pages with `pages`;
 `renderSwitch` draws one page (`s.page`, set by `showPage`). A status view and the
 settings behind it sit on the same page as separate cards (The tree right now /
