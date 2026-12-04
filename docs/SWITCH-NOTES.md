@@ -1384,9 +1384,10 @@ what the port supports).
 Read on .253 (4.1.9.92), 3 and 4 Dec 2026, gi1/0/4: basic 0x50 (system name
 and capabilities; a walk of the buildout never reached this column, a GET
 does), 802.3 0x40 (power), LLDP-MED supported 0xf4, sent 0xc0 (capabilities
-and network policy). Set on .253, 4 Dec 2026, `scripts/switch-test-lldp-tlvs.js`:
-802.3 to MAC/PHY, power and max frame size, and LLDP-MED adding location,
-each in one PDU, read back and put back.
+and network policy). Set on .253, 4 Dec 2026, `scripts/switch-test-lldp-tlvs.js`: the basic set
+adding system description, 802.3 to MAC/PHY, power and max frame size, and
+LLDP-MED adding location, each in one PDU, read back and put back (12
+checks passed, RESTORED OK).
 
 ## MIB databases
 
