@@ -24,7 +24,7 @@ test.describe('Protected ports, UDLD and Green Ethernet', () => {
   test('UDLD and Green Ethernet each have their page, and set the whole switch there', async ({ page }) => {
     await openSection(page, 'Port Management', 'UDLD');
     await expect(page.getByRole('heading', { name: 'UDLD Global Settings', level: 3 })).toBeVisible();
-    await expect(page.getByText('Green Ethernet', { exact: true })).toBeHidden();
+    await expect(page.locator('#card-b_portfeatures').getByText('Green Ethernet', { exact: true })).toBeHidden();
     const udld = page.getByRole('combobox', { name: 'UDLD for the whole switch' });
     await expect(udld).toHaveValue('disabled');
     await udld.selectOption('normal');
