@@ -118,6 +118,6 @@ test('an install that fails shows where it stopped and that nothing changed', as
   await page.getByRole('button', { name: 'Install ' + TO + ' and restart' }).click();
   await page.getByRole('button', { name: 'Confirm?' }).click();
   await expect(page.getByText(/stopped, nothing was changed: .*ETIMEDOUT/)).toBeVisible();
-  await expect(page.locator('.update-step.failed')).toContainText('Install its dependencies');
+  await expect(page.locator('.update-step.failed')).toContainText('Check its dependencies');
   await expect(page.locator('.update-log-text')).toContainText('npm ERR!');
 });

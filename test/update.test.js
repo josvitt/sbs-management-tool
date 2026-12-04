@@ -626,3 +626,166 @@ test('startAgain gives up after a few hand-overs in one process, so the caller e
     delete globalThis.__sbsMainLoads;
   }
 });
+
+// ---- updater: release bundles (the app with its node_modules) ----
+
+const crypto = require('crypto');
+const sha256 = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
+const DL = 'https://github.com/' + updaterMod.REPO + '/releases/download/';
+
+// A bundle the way scripts/build-bundle.sh makes it: one top folder, the app
+// and its installed node_modules.
+function bundleArchive(version) {
+  const top = 'sbs-management-tool-v' + version + '/';
+  return makeTarGz([
+    { name: top, type: '5' },
+    { name: top + 'package.json', data: JSON.stringify({ name: 'sbs-management-tool', version }) },
+    { name: top + 'server.js', data: '// v' + version },
+    { name: top + 'node_modules/.package-lock.json', data: JSON.stringify({ packages: { 'node_modules/dep': {}, 'node_modules/node-windows': {} } }) },
+    { name: top + 'node_modules/dep/index.js', data: 'dep v' + version },
+    { name: top + 'node_modules/node-windows/package.json', data: '{"version":"1.0.0-beta.8"}' }
+  ]);
+}
+const bundleRelease = (version, archive, opts) => {
+  opts = opts || {};
+  const name = updaterMod.bundleName(version);
+  const assets = [{ name, size: archive.length, browser_download_url: DL + 'v' + version + '/' + name,
+    digest: opts.digest === undefined ? 'sha256:' + sha256(archive) : opts.digest }];
+  if (opts.sumFile) assets.push({ name: name + '.sha256', browser_download_url: DL + 'v' + version + '/' + name + '.sha256' });
+  return [/\/releases\/latest$/, () => fakeResponse(200, { tag_name: 'v' + version, name: 'v' + version, body: 'Notes', assets })];
+};
+const assetRoutes = (archive, sumText) => [
+  [/\/releases\/download\/.*\.sha256$/, () => fakeResponse(302, '', { location: 'https://release-assets.githubusercontent.com/sum' })],
+  [/\/releases\/download\//, () => fakeResponse(302, '', { location: 'https://release-assets.githubusercontent.com/github-production-release-asset/x?sig=s' })],
+  [/^https:\/\/release-assets\.githubusercontent\.com\/sum$/, () => fakeResponse(200, sumText || '')],
+  [/^https:\/\/release-assets\.githubusercontent\.com\//, () => fakeResponse(200, archive)]
+];
+
+test('a release\'s bundle is found among its files, only at the repository\'s own download address', () => {
+  const v = '1.2.0';
+  const name = 'sbs-management-tool-v1.2.0.tar.gz';
+  const hex = 'ab'.repeat(32);
+  const b = updaterMod.bundleAsset({ assets: [
+    { name: 'other.zip', browser_download_url: DL + 'v1.2.0/other.zip' },
+    { name, size: 5, digest: 'sha256:' + hex.toUpperCase(), browser_download_url: DL + 'v1.2.0/' + name },
+    { name: name + '.sha256', browser_download_url: DL + 'v1.2.0/' + name + '.sha256' }
+  ] }, v);
+  assert.deepEqual(b, { name, url: DL + 'v1.2.0/' + name, size: 5, digest: 'sha256:' + hex, sha256Url: DL + 'v1.2.0/' + name + '.sha256' });
+  assert.equal(updaterMod.bundleAsset({ assets: [] }, v), null, 'no bundle: the source archive is used');
+  assert.equal(updaterMod.bundleAsset({ assets: [{ name, browser_download_url: 'https://evil.example/' + name }] }, v), null);
+  assert.equal(updaterMod.bundleAsset({ assets: [{ name: 'sbs-management-tool-v1.1.0.tar.gz', browser_download_url: DL + 'x' }] }, v), null,
+    'only the bundle of the version released');
+  assert.equal(updaterMod.bundleAsset({ assets: [{ name, digest: 'md5:00', browser_download_url: DL + name }] }, v).digest, null);
+});
+
+test('install from a bundle downloads it, checks its SHA-256, and installs nothing with npm', async () => {
+  const { app, keep } = installedApp();
+  const archive = bundleArchive('1.2.0');
+  const ran = [];
+  const { u, calls } = makeUpdater(app, [bundleRelease('1.2.0', archive), ...assetRoutes(archive)], {
+    run: async (cmd, args) => { ran.push(args.join(' ')); return args.join(' ').includes('self-check') ? 'self-check ok (40 modules)' : ''; }
+  });
+  const checked = await u.check();
+  assert.equal(checked.latest.bundle.name, 'sbs-management-tool-v1.2.0.tar.gz');
+  const first = await u.install();
+  assert.equal(first.progress.steps.find((s) => s.id === 'dependencies').estMs, progressMod.BUNDLED_DEPENDENCIES_MS);
+  await u.settled();
+  assert.equal(u.status().phaseError, null);
+  assert.equal(u.status().phase, 'restarting');
+  assert.deepEqual(ran, ['scripts/self-check.js'.replace('/', path.sep)], 'only the self-check runs: no npm');
+  assert.ok(!calls.some((c) => c.url && /tarball|codeload/.test(c.url)), 'the source archive is not fetched');
+  const pr = u.status().progress;
+  assert.match(pr.steps.find((s) => s.id === 'download').state, /done/);
+  assert.ok(pr.log.some((l) => l.text === 'SHA-256 ' + sha256(archive) + ' matches GitHub'));
+  assert.ok(pr.log.some((l) => /Included in the release: 2 packages, nothing to install/.test(l.text)));
+  // The start-up half swaps the bundle in, node_modules with it.
+  assert.equal(boot.run({ appDir: app, log: quiet }), boot.RESTART);
+  assert.equal(read(path.join(app, 'server.js')), '// v1.2.0');
+  assert.equal(read(path.join(app, 'node_modules', 'dep', 'index.js')), 'dep v1.2.0');
+  assert.ok(fs.existsSync(path.join(app, 'node_modules', 'node-windows', 'package.json')), 'the service wrapper comes with it');
+  assertKept(app, keep);
+});
+
+test('a bundle whose SHA-256 does not match is not installed', async () => {
+  const { app } = installedApp();
+  const archive = bundleArchive('1.2.0');
+  const { u } = makeUpdater(app, [bundleRelease('1.2.0', archive, { digest: 'sha256:' + '0'.repeat(64) }), ...assetRoutes(archive)]);
+  await u.check();
+  await u.install();
+  await u.settled();
+  assert.match(u.status().phaseError, /does not match the release's checksum/);
+  assert.equal(u.status().progress.steps[0].state, 'failed');
+  assert.equal(fs.existsSync(path.join(app, 'updates', 'pending.json')), false);
+  assert.equal(fs.existsSync(path.join(app, 'updates', 'staging')), false);
+  assert.equal(read(path.join(app, 'server.js')), '// v1.0.0');
+});
+
+test('with no digest from GitHub the .sha256 file is used, and with neither the bundle is refused', async () => {
+  const archive = bundleArchive('1.2.0');
+  {
+    const { app } = installedApp();
+    const { u } = makeUpdater(app, [bundleRelease('1.2.0', archive, { digest: null, sumFile: true }),
+      ...assetRoutes(archive, sha256(archive) + '  sbs-management-tool-v1.2.0.tar.gz\n')]);
+    await u.check();
+    await u.install();
+    await u.settled();
+    assert.equal(u.status().phaseError, null);
+    assert.ok(u.status().progress.log.some((l) => /matches sbs-management-tool-v1\.2\.0\.tar\.gz\.sha256/.test(l.text)));
+  }
+  {
+    const { app } = installedApp();
+    const { u } = makeUpdater(app, [bundleRelease('1.2.0', archive, { digest: null }), ...assetRoutes(archive)]);
+    await u.check();
+    await u.install();
+    await u.settled();
+    assert.match(u.status().phaseError, /gives no checksum/);
+  }
+});
+
+test('a bundle download redirected off GitHub is refused', async () => {
+  const { app } = installedApp();
+  const archive = bundleArchive('1.2.0');
+  const { u } = makeUpdater(app, [bundleRelease('1.2.0', archive),
+    [/\/releases\/download\//, () => fakeResponse(302, '', { location: 'https://evil.example/x.tar.gz' })]]);
+  await u.check();
+  await u.install();
+  await u.settled();
+  assert.match(u.status().phaseError, /somewhere unexpected/);
+});
+
+test('a bundle without node_modules is refused before anything is swapped', async () => {
+  const { app } = installedApp();
+  const archive = releaseArchive('1.2.0');   // source only, under the bundle's name
+  const { u } = makeUpdater(app, [bundleRelease('1.2.0', archive), ...assetRoutes(archive)]);
+  await u.check();
+  await u.install();
+  await u.settled();
+  assert.match(u.status().phaseError, /no installed dependencies/);
+  assert.equal(fs.existsSync(path.join(app, 'updates', 'pending.json')), false);
+});
+
+test('without a bundle npm ci still runs, and node-windows is carried over only when the release lacks it', async () => {
+  for (const releaseHasIt of [false, true]) {
+    const { app } = installedApp();
+    write(path.join(app, 'node_modules', 'node-windows', 'package.json'), '{"version":"1.0.0-beta.8"}');
+    const ran = [];
+    const { u } = makeUpdater(app, [
+      releaseRoute('1.2.0'),
+      [/\/tarball\//, () => fakeResponse(302, '', { location: 'https://codeload.github.com/x' })],
+      [/^https:\/\/codeload/, () => fakeResponse(200, releaseArchive('1.2.0'))]
+    ], {
+      run: async (cmd, args, opts) => {
+        const line = args.slice(1).join(' ');
+        ran.push(line);
+        if (/^ci /.test(line) && releaseHasIt) write(path.join(opts.cwd, 'node_modules', 'node-windows', 'package.json'), '{}');
+        return /self-check/.test(args.join(' ')) ? 'self-check ok (40 modules)' : '';
+      }
+    });
+    await u.check();
+    await u.install();
+    await u.settled();
+    assert.equal(u.status().phaseError, null);
+    assert.ok(ran.some((l) => /^ci --omit=dev/.test(l)));
+    assert.equal(ran.some((l) => /^install --no-save .*node-windows@1\.0\.0-beta\.8/.test(l)), !releaseHasIt);
+  }
+});

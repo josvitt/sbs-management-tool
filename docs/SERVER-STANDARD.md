@@ -561,10 +561,13 @@ app installs as a service.
   service's own stderr log (`daemon\*.err.log`, `daemonErrorTail` in
   `service-location.js`). `install-service.bat` passes the failure on, so it
   never says "running" for a service that is not.
-- `node-windows` is installed **on demand** by `install-service.bat`, not
-  carried in `package.json`, so a normal interactive install (`start.bat`) stays
-  lean. It is needed only to create/remove the service; the running service does
-  not depend on it.
+- `node-windows` is a pinned **optional dependency** (since 2.33.0), so it
+  is in every release bundle and in a plain `npm install`; `install-service.bat`
+  installs it only into an older folder that lacks it. It creates and removes
+  the service, and the running service starts through its
+  `node_modules/node-windows/lib/wrapper.js`, so every update must carry it
+  (the bundle does). It is pure JavaScript and small, so carrying it on Linux
+  costs nothing.
 - The batch files require Administrator (service creation does) and say so.
 - `start.bat` is retained for interactive runs; `open-ui.bat` opens the
   dashboard (the service has no window of its own).
@@ -721,18 +724,53 @@ commit, so a merge that fails its tests is never offered to an install). It is s
 of one fact: while the app runs, the native add-ons under `node_modules` are
 loaded, and Windows will not rename a folder holding a loaded file.
 
+- **The release bundle.** Every release carries
+  `sbs-management-tool-v<version>.tar.gz`: the app at the released commit
+  (`git archive`, the same top-level names as GitHub's source archive) with
+  its production `node_modules` already installed, plus its `.sha256` and the
+  same files as a `.zip` for a first install by hand. `scripts/build-bundle.sh`
+  builds it with `npm ci --omit=dev --ignore-scripts`: it is built on Linux
+  and runs on Windows, so nothing may be compiled for the build machine. That
+  costs nothing: `@serialport/bindings-cpp` ships prebuilt N-API binaries for
+  every platform, and ssh2's crypto add-on and `cpu-features` are optional
+  (ssh2 uses Node's own crypto without them, which is what a PC without
+  build tools always got). `node-windows` is a pinned optional dependency, so
+  the service wrapper is in every bundle and in a fresh `npm install`.
+  `scripts/check-bundle.js` checks a bundle the way the PC uses it (SHA-256,
+  unpacked by `targz.js` with nothing skipped, version, self-check, the serial
+  binary, ssh2 and node-windows load); CI runs it on Linux and on Windows
+  (Node 24, nothing installed) for every pull request. `release.yml` builds
+  and checks the bundle in a job that can write nothing, and publishes it
+  from a second job that runs only git and gh, only when the commit it tags
+  has the same git tree the bundle was built from, as a draft that is
+  published once the files are attached. A dependency added to the app must
+  load from a bundle built this way: a package that needs its install script
+  to work breaks this and must be raised first.
 - **`updater.js` (while running)** checks `releases/latest` once a day
-  (`settings.json` `autoCheck`, never an install) and on a click prepares the
-  release under `updates/staging/<version>/`: download the source tarball
-  (the API redirects to codeload.github.com; no token is sent, the
-  repository is public), `extractTarGz`, check its `package.json` version, `npm ci
-  --omit=dev` (cache in `updates/npm-cache`, since the service account may have
-  no usable home and systemd allows writes only to the app folder), carry
-  `node-windows` over when installed (the Windows service runs its
-  `wrapper.js` from `node_modules`), then `node scripts/self-check.js`, which
-  loads every module without starting anything. Only then `pending.json` is
-  written and the server exits with **75**. Any failure removes the staging
-  folder and changes nothing.
+  (`settings.json` `autoCheck`, never an install) and records the release's
+  bundle (`bundleAsset`: the file of that exact version, only at
+  `https://github.com/<repo>/releases/download/`, with GitHub's `digest`).
+  On a click it prepares the release under `updates/staging/<version>/`:
+  download the bundle (github.com redirects to GitHub's file host; only a
+  GitHub host is followed; no token is sent, the repository is public),
+  check its SHA-256 against GitHub's `digest` for the file (or the
+  `.sha256` file beside it when GitHub gives none; with neither it is not
+  installed), `extractTarGz`, check its `package.json` version, check its
+  `node_modules` came with it, then `node scripts/self-check.js`, which
+  loads every module and runtime dependency without starting anything and
+  fails if any of them came from outside the release's folder (the staging
+  folder sits inside the app, and Node would otherwise find a missing
+  package in the running app's `node_modules`). Nothing is installed: the PC
+  needs neither npm nor `registry.npmjs.org`. Only a release with no bundle
+  (the workflow never makes one; a release made by hand could) falls back to
+  the source archive (the API redirects to codeload.github.com) and `npm ci
+  --omit=dev` (cache in `updates/npm-cache`, since the service account may
+  have no usable home and systemd allows writes only to the app folder),
+  carrying `node-windows` over when the release does not install it. Only
+  then `pending.json` is written and the server exits with **75**. Any
+  failure removes the staging folder and changes nothing. The SHA-256 proves
+  the file is the one GitHub holds for the release; it is not a code
+  signature.
 - **`update-boot.js` (first line of server.js)** finishes it before anything
   else loads: the names the release ships, plus `node_modules` and whatever
   the previous release shipped (`manifest.json`), move to
@@ -788,8 +826,11 @@ loaded, and Windows will not rename a folder holding a loaded file.
   when it ends). Each step (`download`, `unpack`, `verify`, `dependencies`,
   `selfcheck`, `restart`) is begun and ended on one run, which carries a
   fraction and detail where the step can tell (bytes downloaded through
-  `readLimited`'s `onProgress`; packages installed, counted from npm's
-  `--loglevel=http` tarball lines against the lockfile's non-dev packages)
+  `readLimited`'s `onProgress`, against the bundle's size when the reply
+  gives no length; on the npm fallback only, packages installed, counted
+  from npm's `--loglevel=http` tarball lines against the lockfile's non-dev
+  packages). With a bundle, `dependencies` only checks what came with it and
+  is estimated at `BUNDLED_DEPENDENCIES_MS`, not the last npm run's time
   and a log of the newest 400 lines (npm's output arrives a whole line at a
   time through `runChild`'s `onOutput`). `status()` serves it as `progress`
   with `estimate` (`{ elapsedMs, remainingMs, fraction, slow }`) and the
