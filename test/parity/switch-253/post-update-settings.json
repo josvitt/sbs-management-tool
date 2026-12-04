@@ -31,8 +31,11 @@
   }
  },
  "ignore": [
+  "/available",
+  "/checkError",
   "/checkedAt",
   "/current",
+  "/latest",
   "/now"
  ]
 }

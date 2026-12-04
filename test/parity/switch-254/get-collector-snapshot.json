@@ -33530,6 +33530,7 @@
   "/checks/at",
   "/data/collectedAt",
   "/data/previousElapsedMs",
+  "/data/readStats",
   "/data/readStats/ms",
   "/data/system/time/now",
   "/probe/ms"

@@ -33897,6 +33897,7 @@
   "/data/collectedAt",
   "/data/ports/cableTests/*/at",
   "/data/previousElapsedMs",
+  "/data/readStats",
   "/data/readStats/ms",
   "/data/system/time/now",
   "/probe/ms"

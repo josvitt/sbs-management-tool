@@ -29,14 +29,22 @@ const RECORDINGS = {
     && !ex.varbinds && !ex.before
 };
 
-// What two runs can agree on by chance and a third need not: history grows
-// with the time the app has run, the update status depends on GitHub (and
-// names the app's version), a ping's time is the network's.
+// What two runs on one machine can agree on and another machine need not:
+// history grows with the time the app has run, an update check depends on
+// GitHub, a ping's time is the network's, the serial ports and the app's own
+// address are the machine's, and how many requests a collection made
+// depends on how many collections ran.
+const UPDATE_CHECK = ['/available', '/checkError', '/checkedAt', '/current', '/latest'];
 const ALWAYS_IGNORE = {
   'GET /api/history': ['/samples'],
   'GET /api/history/hosts': ['/hosts/*/samples'],
-  'GET /api/update/status': ['/available', '/checkError', '/current', '/latest'],
-  'POST /api/ping': ['/ms']
+  'GET /api/update/status': UPDATE_CHECK,
+  'POST /api/update/settings': UPDATE_CHECK,
+  'POST /api/ping': ['/ms'],
+  'GET /api/serial/ports': ['/error', '/ports'],
+  'POST /api/syslog/collectors': ['/ourAddress'],
+  'POST /api/syslog/configure': ['/address'],
+  'GET /api/collector/snapshot': ['/data/readStats']
 };
 
 // Keys that hold a time or a duration wherever they appear: what they hold

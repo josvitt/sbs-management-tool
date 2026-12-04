@@ -20,5 +20,9 @@
    "error": "spawn udevadm ENOENT",
    "ports": []
   }
- }
+ },
+ "ignore": [
+  "/error",
+  "/ports"
+ ]
 }
