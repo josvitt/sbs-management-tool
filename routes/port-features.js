@@ -12,7 +12,7 @@ const ports = require('../switch-ports');
 const R = require('./lib/settings-route');
 
 // The refusals switch-ports.js words as the operator's mistake (a 400).
-const USER_ERROR = /must|cannot|already|is required|is in use|Nothing to change|Name what to send|Unknown|Choose|is not in session|only port in the session|already in the session|is 0 to|is 1 to|is 30 to|There is no|in milliwatts|The test is|loopback check interval/;
+const USER_ERROR = /must|cannot|already|is required|is in use|Nothing to change|Name what to send|Unknown|Choose|is not in session|only port in the session|already in the session|is 0 to|is 1 to|is 30 to|There is no|in milliwatts|The test is|loopback check interval|is too long|10 to 25 digits|16 bytes/;
 const writeRoute = (app, path, what, fn) => R.writeRoute(app, 'ports', path, what, fn, USER_ERROR);
 
 module.exports = function register(app) {
@@ -45,6 +45,8 @@ module.exports = function register(app) {
   });
   // { ifIndex, basic?, dot3?, med? }: lists of LLDP items (switch-ports.js LLDP_TLVS)
   writeRoute(app, '/api/ports/lldp-tlvs', 'What LLDP sends on a port changed', (s, b) => ports.setLldpTlvs(s, b.ifIndex, R.pick(b, ['basic', 'dot3', 'med'])));
+  // { ifIndex, kind: 'civic' | 'elin' | 'coordinate', value }: null clears that kind
+  writeRoute(app, '/api/ports/lldp-location', 'Phone location on a port changed', (s, b) => ports.setLldpLocation(s, b.ifIndex, b.kind, b.value));
   // { session, dest, sources: [{ ifIndex, direction }] }
   writeRoute(app, '/api/ports/mirror/add', 'Mirroring session added', (s, b) => ports.addMirror(s, b.session, b.dest, b.sources));
   // { session, ifIndex, direction } / { session, ifIndex }

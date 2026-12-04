@@ -76,7 +76,7 @@ test('readPorts reads PoE, security, storm control, errdisable, discovery, EEE, 
   assert.equal(r.errdisable.intervalSec, 300);
   assert.deepEqual(r.errdisable.causes.map((c) => [c.cause, c.recover]), [['port-security', true], ['stp-bpdu-guard', false]]);
   assert.deepEqual(r.errdisable.ports, [{ ifIndex: 7, reason: 'stp-bpdu-guard', recover: true, secondsLeft: 120 }]);
-  assert.deepEqual(r.lldp, { enabled: true, ports: [{ port: 5, admin: 'txAndRx', sends: { basic: null, dot3: null, med: null, medSupported: null } }] }, 'a switch that does not answer what LLDP sends shows none of it');
+  assert.deepEqual(r.lldp, { enabled: true, ports: [{ port: 5, admin: 'txAndRx', sends: { basic: null, dot3: null, med: null, medSupported: null }, location: { civic: null, elin: null, coordinate: null } }] }, 'a switch that does not answer what LLDP sends shows none of it');
   assert.deepEqual(r.cdp, { enabled: false, ports: [{ ifIndex: 5, on: true }] });
   assert.deepEqual(r.eee.ports, [{ ifIndex: 5, admin: true, remote: null, oper: false }]);
   assert.deepEqual(r.mirror.destinations, [{ session: 1, ifIndex: 24, reflector: 'span', portType: 'network', remoteVlan: null, rowStatus: 1 }]);
@@ -233,4 +233,45 @@ test('LLDP-MED without capabilities, or an item the port cannot send, is refused
   await assert.rejects(ports.setLldpTlvs(s, 1, { dot3: ['speed'] }), /Unknown LLDP item/);
   await assert.rejects(ports.setLldpTlvs(s, 1, {}), /Name what to send/);
   assert.equal(s.sets.length, 0);
+});
+
+// ---- Phone location (v2.26): lldpXMedLocLocationTable, empty on .253 ----
+
+test('a civic address is LCI length, what, country, then type-length-value parts, and reads back', () => {
+  const b = ports.civicBytes({ country: 'us', city: 'Austin', street: 'Main', number: '12', floor: '2' });
+  assert.equal(b.toString('hex'), '18025553030641757374696e06044d61696e130231321b0132');
+  assert.equal(b[0], b.length - 1);
+  assert.deepEqual(ports.civicOf(b), { country: 'US', city: 'Austin', street: 'Main', number: '12', floor: '2' });
+  // Without the LCI length byte, and with a part the panel does not name.
+  assert.deepEqual(ports.civicOf(Buffer.from('0244451d0141', 'hex')), { country: 'DE', other: [{ type: 29, value: 'A' }] });
+  assert.equal(ports.civicOf(Buffer.from('05024445', 'hex')), null, 'a broken length is not guessed at');
+  assert.throws(() => ports.civicBytes({ city: 'Austin' }), /2-letter code/);
+  assert.throws(() => ports.civicBytes({ country: 'US', planet: 'Earth' }), /Unknown address part/);
+});
+
+test('phone location: one SET per kind on port.subtype, the read-back decides, and readPorts shows it', async () => {
+  const s = fakeSession(lldpSends());
+  const r = await ports.setLldpLocation(s, 1, 'civic', { country: 'US', city: 'Austin' });
+  assert.equal(r.via, 'one SET');
+  assert.deepEqual(s.sets[0].map((v) => v.oid), [ports.LLDP_MED_LOCATION + '.2.1.3']);
+  await ports.setLldpLocation(s, 1, 'elin', '5125550100');
+  assert.deepEqual(s.sets[1].map((v) => [v.oid, v.value]), [[ports.LLDP_MED_LOCATION + '.2.1.4', '5125550100']]);
+  const after = await ports.readPorts(s);
+  assert.deepEqual(after.lldp.ports[0].location, { civic: { country: 'US', city: 'Austin' }, elin: '5125550100', coordinate: null });
+  await ports.setLldpLocation(s, 1, 'elin', null);
+  assert.equal(s.sets[2][0].value, '', 'clearing sends an empty string');
+  assert.equal((await ports.readPorts(s)).lldp.ports[0].location.elin, null);
+});
+
+test('phone location: bad input is refused before any SET, and a refused write puts the old value back', async () => {
+  const s = fakeSession(lldpSends());
+  await assert.rejects(ports.setLldpLocation(s, 1, 'elin', '911'), /10 to 25 digits/);
+  await assert.rejects(ports.setLldpLocation(s, 1, 'coordinate', 'abcd'), /32 hex digits/);
+  await assert.rejects(ports.setLldpLocation(s, 1, 'gps', 'x'), /civic, elin or coordinate/);
+  assert.equal(s.sets.length, 0);
+  const v = lldpSends();
+  v[ports.LLDP_MED_LOCATION + '.2.1.4'] = [T.OctetString, Buffer.from('1111111111')];
+  const r = fakeSession(v, { refuse: (vbs) => (String(vbs[0].value) === '2222222222' ? 'wrongValue' : null) });
+  await assert.rejects(ports.setLldpLocation(r, 1, 'elin', '2222222222'), /refused every form/);
+  assert.equal(String(r.sets[r.sets.length - 1][0].value), '1111111111');
 });

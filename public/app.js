@@ -15587,6 +15587,11 @@
     dot3: [['macPhy', 'Speed and duplex'], ['power', 'Power (PoE)'], ['linkAggregation', 'Port channel'], ['maxFrameSize', 'Largest frame']],
     med: [['capabilities', 'Capabilities'], ['networkPolicy', 'Network policy (voice VLAN)'], ['location', 'Location'], ['extendedPSE', 'PoE detail'], ['extendedPD', 'Device power'], ['inventory', 'Inventory']]
   };
+  // The parts of a civic address the Phone location section shows, as
+  // switch-ports.js CIVIC_TYPES names them.
+  const CIVIC_FIELDS = [['country', 'Country code', 'US'], ['state', 'State or region', ''], ['city', 'City', ''],
+    ['postcode', 'Postcode', ''], ['street', 'Street', ''], ['number', 'House number', ''], ['building', 'Building', ''],
+    ['floor', 'Floor', ''], ['room', 'Room', ''], ['extra', 'More detail', 'such as a desk or wing']];
   const LLDP_WORDS = { txAndRx: 'send and receive', txOnly: 'send only', rxOnly: 'receive only', disabled: 'off' };
   const CAUSE_WORDS = {
     'loopback-detection': 'Loopback detected', 'port-security': 'Port security violation', 'dot1x-src-address': '802.1X source address',
@@ -15816,6 +15821,46 @@
         }
         if (Object.keys(body).length === 1) { toast('Nothing changed.', 'ok'); return; }
         panelWrite('portfeatures', e.currentTarget, s, '/api/ports/lldp-tlvs', body, 'Apply what LLDP sends', done);
+      });
+      sec.body.appendChild(actions);
+      pane.appendChild(sec.sec);
+    }
+
+    // The location LLDP-MED sends for emergency calls (v2.26): a street
+    // address, an emergency number (ELIN) or coordinates. Each kind is its
+    // own value on the switch; an emptied one is cleared.
+    const loc = lldp && lldp.location;
+    if (loc) {
+      const sec = formSection('Phone location');
+      const medOn = sends && sends.med && sends.med.includes('location');
+      sec.body.appendChild(el('div', 'card-sub', 'Phones that make emergency calls send this location with the call. ' +
+        (medOn ? '' : 'LLDP-MED does not send Location on this port now: tick Location under What LLDP sends for phones to get it.')));
+      const civic = loc.civic || {};
+      const inputs = {};
+      for (const [k, label, ph] of CIVIC_FIELDS) {
+        inputs[k] = textInput(civic[k], ph);
+        inputs[k].setAttribute('aria-label', label);
+        if (k === 'country') inputs[k].maxLength = 2;
+        sec.body.appendChild(field(label, inputs[k]));
+      }
+      if (civic.other && civic.other.length) sec.body.appendChild(el('div', 'card-sub', 'The address also has ' + (civic.other.length === 1 ? 'one part' : civic.other.length + ' parts') + ' this panel does not show; applying the address drops them.'));
+      const elin = textInput(loc.elin, '10 to 25 digits');
+      elin.setAttribute('aria-label', 'Emergency number (ELIN)'); elin.inputMode = 'numeric';
+      sec.body.appendChild(field('Emergency number (ELIN)', elin));
+      const coord = textInput(loc.coordinate, '32 hex digits');
+      coord.setAttribute('aria-label', 'Coordinates (hex)');
+      sec.body.appendChild(field('Coordinates (hex)', coord));
+      const { actions, apply } = applyActions('Apply phone location');
+      apply.addEventListener('click', (e) => {
+        const steps = [];
+        const addr = {};
+        for (const [k] of CIVIC_FIELDS) { const v = inputs[k].value.trim(); if (v) addr[k] = k === 'country' ? v.toUpperCase() : v; }
+        const same = (a, b) => CIVIC_FIELDS.every(([k]) => String(a[k] || '') === String(b[k] || ''));
+        if (!same(addr, civic)) steps.push(['/api/ports/lldp-location', { ifIndex: ifx, kind: 'civic', value: Object.keys(addr).length ? addr : null }]);
+        if (elin.value.trim() !== (loc.elin || '')) steps.push(['/api/ports/lldp-location', { ifIndex: ifx, kind: 'elin', value: elin.value.trim() || null }]);
+        if (coord.value.trim().toLowerCase() !== (loc.coordinate || '')) steps.push(['/api/ports/lldp-location', { ifIndex: ifx, kind: 'coordinate', value: coord.value.trim() || null }]);
+        if (!steps.length) { toast('Nothing changed.', 'ok'); return; }
+        panelWriteAll('portfeatures', e.currentTarget, s, steps, 'Apply phone location', done);
       });
       sec.body.appendChild(actions);
       pane.appendChild(sec.sec);
