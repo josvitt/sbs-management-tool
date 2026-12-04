@@ -79,7 +79,7 @@ test('times read as words', () => {
 
 test('the panel is registered: built in, keyed, painted, refreshed by its loader, adopted from the snapshot', () => {
   const health = read('04-health.js');
-  assert.match(health, /\{ key: 'maint', title: 'Firmware', page: 'firmware'/);
+  assert.match(health, /\{ key: 'maint', title: 'Firmware Operations', page: 'firmware'/);
   assert.match(health, /\{ key: 'reboot', title: 'Reboot', page: 'reboot'/);
   assert.match(health, /reboot: \['scalars'\]/);
   assert.match(read('16-flash-capture.js'), /reboot: \['maint'\]/);

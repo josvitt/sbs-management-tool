@@ -37,9 +37,13 @@ switch family, so it knows how these models behave over SNMP and the CLI
   the dashboard opens at `http://localhost:3000`.
 - Each switch is a chip in the strip across the top. Down the left, one page
   at a time: **Watch** (Health with the six 30-second checks and the front
-  panel, Events and logs), **Configure** (System, Ports, Spanning tree, VLANs,
-  IP and routing, Security, QoS) and **Maintain** (configuration files,
-  firmware and flash, reboot, diagnostics, command line, connection).
+  panel, Events and logs), **Configure** (the chapters of the switch's own
+  web page, in its order and with its names: Administration, Port Management,
+  VLAN Management, Spanning Tree, Multicast, IPv4, IPv6 and General IP
+  Configuration, Security, Access Control, Quality of Service, SNMP) and
+  **Maintain** (configuration files, File Management, Reboot, diagnostics,
+  command line, connection). docs/GUI-COVERAGE.md maps every page of the
+  switch's web page to the app.
 - Find (Ctrl K) jumps to any page, setting or port. Also: Topology, Terminal,
   `show tech-support` viewer, MIB Explorer, Updates.
 - Used intermittently and often under pressure, when a port, device or link

@@ -6,68 +6,91 @@
   // Find (Ctrl K); the light and dark themes.
   // =================================================================
 
-  // The section list: Watch, Configure, Maintain. An entry with kids opens
-  // to show its pages while one of them is open (an accordion).
+  // The section list: Watch, Configure, Maintain. Configure follows the
+  // switch's own web page (Advanced view): its chapters, in its order and
+  // with its names, holding the pages of each that the app has. An entry
+  // with kids opens to show its pages while one of them is open (an
+  // accordion). docs/GUI-COVERAGE.md lists the switch's pages and where
+  // each is here, or that the app does not have it.
   const NAV = [
     { group: 'Watch', items: [
       { key: 'home', title: 'Health' },
       { key: 'activity', title: 'Events and logs' },
       { key: 'drops', title: 'Drops and hardware' }] },
     { group: 'Configure', items: [
-      { title: 'System', kids: [['system', 'Name and time'], ['users', 'Users and access'], ['snmp', 'SNMP']] },
-      { title: 'Ports', kids: [['ports', 'Every port'], ['neighbors', 'What is plugged in'], ['lag', 'Port channels'], ['portset', 'Discovery and recovery']] },
-      { key: 'stp', title: 'Spanning tree' },
-      { title: 'VLANs', kids: [['vlans', 'All VLANs'], ['voice', 'Voice VLAN'], ['mcast', 'Multicast snooping']] },
-      { title: 'IP and routing', kids: [['ipv4', 'IPv4'], ['ipv6', 'IPv6'], ['dns', 'DNS'], ['arp', 'ARP table'], ['dhcpsrv', 'DHCP relay']] },
-      { title: 'Security', kids: [['dot1x', '802.1X and servers'], ['dhcp', 'DHCP and ARP protection'], ['dos', 'DoS protection'], ['acl', 'Access lists'], ['who', 'Who is signed in']] },
-      { key: 'qos', title: 'QoS' }] },
+      { title: 'Administration', kids: [['users', 'User Accounts'], ['system', 'Time Settings'], ['neighbors', 'Discovery - LLDP and CDP']] },
+      { title: 'Port Management', kids: [['ports', 'Port Settings'], ['portset', 'Discovery and recovery'], ['lag', 'Link Aggregation'], ['poe', 'PoE']] },
+      { title: 'VLAN Management', kids: [['vlans', 'VLAN Settings'], ['voice', 'Voice VLAN']] },
+      { key: 'stp', title: 'Spanning Tree' },
+      { key: 'mcast', title: 'Multicast' },
+      { title: 'IPv4 Configuration', kids: [['ipv4', 'IPv4 Interface'], ['ipv4routes', 'IPv4 Static Routes'], ['ipv4fwd', 'IPv4 Forwarding Table'], ['arp', 'ARP'], ['dhcpsrv', 'DHCP Snooping/Relay']] },
+      { title: 'IPv6 Configuration', kids: [['ipv6', 'IPv6 Interfaces'], ['ipv6addr', 'IPv6 Addresses'], ['ipv6routes', 'IPv6 Routes']] },
+      { title: 'General IP Configuration', kids: [['dns', 'DNS']] },
+      { title: 'Security', kids: [['login', 'Login Settings'], ['who', 'Who is signed in'], ['mgmtaccess', 'Mgmt Access Method'], ['mgmtauth', 'Management Access Authentication'],
+        ['ssl', 'SSL Server'], ['ssh', 'SSH Server'], ['tcpudp', 'TCP/UDP Services'], ['dot1x', '802.1X Authentication'], ['dos', 'Denial of Service Prevention']] },
+      { key: 'acl', title: 'Access Control' },
+      { key: 'qos', title: 'Quality of Service' },
+      { key: 'snmp', title: 'SNMP' }] },
     { group: 'Maintain', items: [
       { title: 'Configuration', kids: [['config', 'Unsaved changes'], ['cfghist', 'Versions'], ['cfgdl', 'Backup and tech-support']] },
-      { title: 'Firmware and files', kids: [['firmware', 'Firmware'], ['flash', 'Files on flash']] },
+      { title: 'File Management', kids: [['firmware', 'Firmware Operations'], ['flash', 'File Directory'], ['autoupd', 'DHCP Auto Update']] },
       { key: 'reboot', title: 'Reboot' },
-      { title: 'Diagnostics', kids: [['capture', 'Packet capture'], ['mirror', 'Port mirroring'], ['monitor', 'RMON and sFlow'], ['ping', 'Ping and traceroute']] },
+      { title: 'Diagnostics', kids: [['capture', 'Onboard Packet Capture'], ['mirror', 'SPAN & RSPAN'], ['monitor', 'RMON'], ['sflow', 'sFlow'], ['ping', 'Ping'], ['traceroute', 'Traceroute']] },
       { key: 'cli', title: 'Command line' },
       { key: 'connection', title: 'Connection' }] }
   ];
 
-  // Each page's heading and the sentence under it. `own` pages are not
-  // cards in the grid: the command line and the sign-in form.
+  // Each page's heading: the name the section list gives it. `own` pages
+  // are not cards in the grid: the command line and the sign-in form.
   const PAGES = {
     home: { title: 'Health' },
     activity: { title: 'Events and logs' },
     drops: { title: 'Drops and hardware' },
-    system: { title: 'Name and time' },
-    users: { title: 'Users and access' },
-    snmp: { title: 'SNMP' },
-    ports: { title: 'Every port' },
-    neighbors: { title: 'What is plugged in' },
-    lag: { title: 'Port channels' },
+    users: { title: 'User Accounts' },
+    system: { title: 'Time Settings' },
+    neighbors: { title: 'Discovery - LLDP and CDP' },
+    ports: { title: 'Port Settings' },
     portset: { title: 'Discovery and recovery' },
-    stp: { title: 'Spanning tree' },
-    vlans: { title: 'All VLANs' },
+    lag: { title: 'Link Aggregation' },
+    poe: { title: 'PoE' },
+    vlans: { title: 'VLAN Settings' },
     voice: { title: 'Voice VLAN' },
-    mcast: { title: 'Multicast snooping' },
-    ipv4: { title: 'IPv4' },
-    ipv6: { title: 'IPv6' },
+    stp: { title: 'Spanning Tree' },
+    mcast: { title: 'Multicast' },
+    ipv4: { title: 'IPv4 Interface' },
+    ipv4routes: { title: 'IPv4 Static Routes' },
+    ipv4fwd: { title: 'IPv4 Forwarding Table' },
+    arp: { title: 'ARP' },
+    dhcpsrv: { title: 'DHCP Snooping/Relay' },
+    ipv6: { title: 'IPv6 Interfaces' },
+    ipv6addr: { title: 'IPv6 Addresses' },
+    ipv6routes: { title: 'IPv6 Routes' },
     dns: { title: 'DNS' },
-    arp: { title: 'ARP table' },
-    dhcpsrv: { title: 'DHCP relay' },
-    dot1x: { title: '802.1X and sign-in servers' },
-    dhcp: { title: 'DHCP and ARP protection' },
-    dos: { title: 'DoS protection' },
-    acl: { title: 'Access lists' },
+    login: { title: 'Login Settings' },
     who: { title: 'Who is signed in' },
-    qos: { title: 'QoS' },
+    mgmtaccess: { title: 'Mgmt Access Method' },
+    mgmtauth: { title: 'Management Access Authentication' },
+    ssl: { title: 'SSL Server' },
+    ssh: { title: 'SSH Server' },
+    tcpudp: { title: 'TCP/UDP Services' },
+    dot1x: { title: '802.1X Authentication' },
+    dos: { title: 'Denial of Service Prevention' },
+    acl: { title: 'Access Control' },
+    qos: { title: 'Quality of Service' },
+    snmp: { title: 'SNMP' },
     config: { title: 'Unsaved changes' },
     cfghist: { title: 'Versions' },
     cfgdl: { title: 'Backup and tech-support' },
-    firmware: { title: 'Firmware' },
-    flash: { title: 'Files on flash' },
+    firmware: { title: 'Firmware Operations' },
+    flash: { title: 'File Directory' },
+    autoupd: { title: 'DHCP Auto Update' },
     reboot: { title: 'Reboot' },
-    capture: { title: 'Packet capture' },
-    mirror: { title: 'Port mirroring' },
-    monitor: { title: 'RMON and sFlow' },
-    ping: { title: 'Ping and traceroute' },
+    capture: { title: 'Onboard Packet Capture' },
+    mirror: { title: 'SPAN & RSPAN' },
+    monitor: { title: 'RMON' },
+    sflow: { title: 'sFlow' },
+    ping: { title: 'Ping' },
+    traceroute: { title: 'Traceroute' },
     cli: { title: 'Command line', own: true },
     connection: { title: 'Connection', own: true }
   };
@@ -618,7 +641,7 @@
 
   /** The page where what a check found is changed, or null. */
   function checkFixPage(r) {
-    return ({ saved: 'config', clock: 'system', poeFaults: 'ports', poeBudget: 'ports', stp: 'stp', dot1x: 'who',
+    return ({ saved: 'config', clock: 'system', poeFaults: 'poe', poeBudget: 'poe', stp: 'stp', dot1x: 'who',
       portErrors: 'ports', flash: 'flash' })[r.id] || null;
   }
 
@@ -1014,16 +1037,16 @@
       }
     }
     const extra = [['Save to startup', 'config'], ['Download the configuration', 'cfgdl'], ['show tech-support', 'cfgdl'], ['Install firmware', 'firmware'],
-      ['Time zone', 'system'], ['Summer time', 'system'], ['SNTP', 'system'], ['Local users', 'users'], ['Management access list', 'users'], ['Plug and Play', 'users'], ['Restore a configuration', 'cfghist'], ['SSH and Telnet', 'users'], ['Communities', 'snmp'], ['Notification recipients', 'snmp'],
-      ['RADIUS', 'dot1x'], ['TACACS+', 'dot1x'], ['PortFast', 'stp'], ['BPDU guard', 'stp'], ['Static routes', 'ipv4'], ['Default gateway', 'ipv4'],
+      ['Time zone', 'system'], ['Summer time', 'system'], ['SNTP', 'system'], ['Local users', 'users'], ['Management access list', 'mgmtaccess'], ['Plug and Play', 'autoupd'], ['Restore a configuration', 'cfghist'], ['SSH and Telnet', 'tcpudp'], ['Communities', 'snmp'], ['Notification recipients', 'snmp'],
+      ['RADIUS', 'dot1x'], ['TACACS+', 'dot1x'], ['802.1X', 'dot1x'], ['PortFast', 'stp'], ['BPDU guard', 'stp'], ['Static routes', 'ipv4routes'], ['Routing table', 'ipv4fwd'], ['IPv6 routes', 'ipv6routes'], ['IPv6 addresses', 'ipv6addr'], ['Default gateway', 'ipv4'],
       ['Name servers', 'dns'], ['LLDP', 'portset'], ['CDP', 'portset'], ['Energy saving (EEE)', 'portset'], ['Error recovery', 'portset'], ['Loopback detection', 'portset'], ['Jumbo frames', 'portset'], ['MAC address table', 'neighbors'],
-      ['IGMP snooping', 'mcast'], ['MLD snooping', 'mcast'], ['Phone makers (OUI)', 'voice'], ['Trusted ports', 'dhcp'], ['ARP inspection', 'dhcp'], ['DHCP snooping', 'dhcp'], ['IP source guard', 'dhcp'], ['DHCP relay', 'dhcpsrv'], ['DHCP servers', 'dhcpsrv'], ['SYN flood', 'dos'], ['Martian addresses', 'dos'],
-      ['CoS to queue', 'qos'], ['DSCP to queue', 'qos'], ['Rate limit', 'qos'], ['Reboot later', 'reboot'], ['Wireshark capture', 'capture'], ['RMON alarms', 'monitor'], ['Port history', 'monitor'], ['sFlow', 'monitor'], ['SSH', 'connection'], ['Console cable', 'connection'],
-      ['SNMP sign-in', 'connection'], ['How often the switch is read', 'connection'], ['PoE', 'ports'], ['Shut down a port', 'ports'],
+      ['IGMP snooping', 'mcast'], ['MLD snooping', 'mcast'], ['Phone makers (OUI)', 'voice'], ['Trusted ports', 'dhcpsrv'], ['ARP inspection', 'dhcpsrv'], ['DHCP snooping', 'dhcpsrv'], ['IP source guard', 'dhcpsrv'], ['DHCP relay', 'dhcpsrv'], ['DHCP servers', 'dhcpsrv'], ['SYN flood', 'dos'], ['Martian addresses', 'dos'],
+      ['CoS to queue', 'qos'], ['DSCP to queue', 'qos'], ['Rate limit', 'qos'], ['Reboot later', 'reboot'], ['Wireshark capture', 'capture'], ['RMON alarms', 'monitor'], ['Port history', 'monitor'], ['sFlow', 'sflow'], ['SSH', 'connection'], ['Console cable', 'connection'],
+      ['SNMP sign-in', 'connection'], ['How often the switch is read', 'connection'], ['PoE', 'poe'], ['Shut down a port', 'ports'],
       ['Logging levels', 'activity'], ['Log buffer', 'activity'], ['Failed sign-ins', 'who'], ['UDLD', 'portset'], ['Green Ethernet', 'portset'], ['Protected ports', 'portset'],
       ['TCAM', 'drops'], ['Dropped packets', 'drops'], ['SFP light levels', 'drops'], ['Transceiver temperature', 'drops'], ['PoE faults', 'drops'], ['Routes in hardware', 'drops'],
-      ['PoE power limit', 'drops'], ['LLDP-MED network policies', 'voice'], ['Login banners', 'users'], ['Sign-in lockout', 'users'], ['HTTPS certificate', 'users'],
-      ['SSH keys', 'users'], ['Public key sign-in', 'users'], ['Crash history', 'activity']];
+      ['PoE power limit', 'poe'], ['LLDP-MED network policies', 'voice'], ['Login banners', 'login'], ['Sign-in lockout', 'login'], ['HTTPS certificate', 'ssl'], ['Sign-in methods', 'mgmtauth'], ['Idle timeout', 'users'],
+      ['SSH keys', 'ssh'], ['Public key sign-in', 'ssh'], ['Traceroute', 'traceroute'], ['Crash history', 'activity']];
     for (const [t, pg] of extra) {
       const where = (navOf(pg) || {}).label || PAGES[pg].title;
       if (!out.some((o) => o.label === t && o.where === where)) out.push({ label: t, where, go: () => showPage(s, pg) });

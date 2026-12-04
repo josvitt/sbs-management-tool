@@ -10,7 +10,7 @@ const setAndReread = (page, button) => Promise.all([
 
 test.describe('Spanning tree per VLAN', () => {
   test.beforeEach(async ({ page }) => {
-    await openSection(page, 'Spanning tree');
+    await openSection(page, 'Spanning Tree');
     await expect(page.getByText('Priority per VLAN', { exact: true })).toBeVisible();
   });
 

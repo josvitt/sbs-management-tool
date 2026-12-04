@@ -33,17 +33,36 @@ function nav() {
 // Every page key the section list can open.
 const navPages = () => nav().flatMap((g) => g.items.flatMap((it) => (it.kids ? it.kids.map((k) => k[0]) : [it.key])));
 
-test('the section list is Watch, Configure and Maintain, with Configure in the agreed order', () => {
+test('the section list is Watch, Configure and Maintain; Configure is the switch web page’s chapters, in its order', () => {
   const n = nav();
   assert.deepEqual(n.map((g) => g.group), ['Watch', 'Configure', 'Maintain']);
   assert.deepEqual(n[0].items.map((i) => i.title), ['Health', 'Events and logs', 'Drops and hardware']);
-  assert.deepEqual(n[1].items.map((i) => i.title), ['System', 'Ports', 'Spanning tree', 'VLANs', 'IP and routing', 'Security', 'QoS']);
-  assert.deepEqual(n[2].items.map((i) => i.title), ['Configuration', 'Firmware and files', 'Reboot', 'Diagnostics', 'Command line', 'Connection']);
-  const kids = (t) => n[1].items.find((i) => i.title === t).kids.map((k) => k[1]);
-  assert.ok(kids('VLANs').includes('Voice VLAN'));
-  assert.deepEqual(kids('IP and routing'), ['IPv4', 'IPv6', 'DNS', 'ARP table', 'DHCP relay']);
-  assert.deepEqual(kids('Security'), ['802.1X and servers', 'DHCP and ARP protection', 'DoS protection', 'Access lists', 'Who is signed in']);
-  assert.deepEqual(n[2].items.find((i) => i.title === 'Diagnostics').kids.map((k) => k[1]), ['Packet capture', 'Port mirroring', 'RMON and sFlow', 'Ping and traceroute']);
+  assert.deepEqual(n[1].items.map((i) => i.title), ['Administration', 'Port Management', 'VLAN Management', 'Spanning Tree', 'Multicast',
+    'IPv4 Configuration', 'IPv6 Configuration', 'General IP Configuration', 'Security', 'Access Control', 'Quality of Service', 'SNMP']);
+  assert.deepEqual(n[2].items.map((i) => i.title), ['Configuration', 'File Management', 'Reboot', 'Diagnostics', 'Command line', 'Connection']);
+  const kids = (g, t) => n[g].items.find((i) => i.title === t).kids.map((k) => k[1]);
+  assert.deepEqual(kids(1, 'Port Management'), ['Port Settings', 'Discovery and recovery', 'Link Aggregation', 'PoE']);
+  assert.deepEqual(kids(1, 'IPv4 Configuration'), ['IPv4 Interface', 'IPv4 Static Routes', 'IPv4 Forwarding Table', 'ARP', 'DHCP Snooping/Relay']);
+  assert.deepEqual(kids(1, 'Security'), ['Login Settings', 'Who is signed in', 'Mgmt Access Method', 'Management Access Authentication',
+    'SSL Server', 'SSH Server', 'TCP/UDP Services', '802.1X Authentication', 'Denial of Service Prevention']);
+  assert.deepEqual(kids(2, 'Diagnostics'), ['Onboard Packet Capture', 'SPAN & RSPAN', 'RMON', 'sFlow', 'Ping', 'Traceroute']);
+});
+
+// The names the switch's own web page uses (docs/GUI-COVERAGE.md, read from
+// a C1300 in Advanced view). A page of the section list takes the switch's
+// name for it, apart from the app's own pages and the ones still to be split.
+test('every Configure chapter and page, and the switch pages under Maintain, carry the switch web page’s names', () => {
+  const doc = fs.readFileSync(path.join(__dirname, '..', 'docs', 'GUI-COVERAGE.md'), 'utf8');
+  const tree = doc.slice(doc.indexOf('<!-- gui-menu -->'), doc.indexOf('<!-- /gui-menu -->'));
+  const names = new Set(tree.split('\n').map((l) => (l.match(/^\s*- ([^|]+?)(?:\s+\||$)/) || [])[1]).filter(Boolean));
+  const appOwn = new Set(['Who is signed in', 'Discovery - LLDP and CDP', 'Discovery and recovery',
+    'Configuration', 'Unsaved changes', 'Versions', 'Backup and tech-support', 'Diagnostics', 'Command line', 'Connection']);
+  const n = nav();
+  for (const g of n.slice(1)) for (const it of g.items) {
+    for (const t of [it.title].concat((it.kids || []).map((k) => k[1]))) {
+      assert.ok(names.has(t) || appOwn.has(t), t + ' is not a name on the switch web page');
+    }
+  }
 });
 
 test('every built-in card sits on a page of the section list, and every page has something to show', () => {

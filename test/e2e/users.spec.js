@@ -25,9 +25,9 @@ async function addUser(page, name, password, again) {
 
 const users = (page) => page.getByRole('table').filter({ has: page.getByRole('columnheader', { name: 'Failed sign-ins' }) });
 
-test.describe('Users and access', () => {
+test.describe('User Accounts', () => {
   test.beforeEach(async ({ page }) => {
-    await openSection(page, 'System', 'Users and access');
+    await openSection(page, 'Administration', 'User Accounts');
     await expect(page.getByText('Passwords need at least 8 characters')).toBeVisible();
   });
 

@@ -4,8 +4,8 @@ const { test, expect, openSection } = require('./fixtures');
 
 test.describe('Every port', () => {
   test.beforeEach(async ({ page }) => {
-    await openSection(page, 'Ports', 'Every port');
-    await expect(page.getByRole('heading', { name: 'Every port', level: 2 })).toBeVisible();
+    await openSection(page, 'Port Management', 'Port Settings');
+    await expect(page.getByRole('heading', { name: 'Port Settings', level: 2 })).toBeVisible();
   });
 
   test('ports picked on the panel and in the table are the same pick', async ({ page }) => {

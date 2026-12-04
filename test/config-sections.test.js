@@ -112,13 +112,13 @@ test('a VLAN reads as its number and its name, unless the name says nothing', ()
   assert.equal(ctx.vlanLabel(s, 10), '10');
 });
 
-test('Security holds 802.1X and sign-in servers, DHCP snooping and ARP inspection, then Access lists; multicast is with VLANs', () => {
+test('Security holds 802.1X and sign-in servers, then Access Control; DHCP snooping sits with DHCP Relay, and Multicast is its own chapter', () => {
   const src = read('04-health.js');
   const order = ['aaa', 'security', 'acl'].map((k) => src.indexOf("{ key: '" + k + "'"));
   assert.ok(order[0] < order[1] && order[1] < order[2]);
   assert.match(src, /\{ key: 'aaa', title: '802\.1X and sign-in servers', page: 'dot1x'/);
-  assert.match(src, /\{ key: 'security', title: 'DHCP snooping and ARP inspection', page: 'dhcp'/);
-  assert.match(src, /\{ key: 'multicast', title: 'Multicast snooping', page: 'mcast'/);
+  assert.match(src, /\{ key: 'security', title: 'DHCP snooping and ARP inspection', page: 'dhcpsrv'/);
+  assert.match(src, /\{ key: 'multicast', title: 'IGMP and MLD Snooping', page: 'mcast'/);
   // A page shows its cards in BUILTIN's order; only Health can be arranged.
   assert.match(read('06-panels.js'), /if \(page !== 'home'\) visible = visible\.sort\(\(a, b\) => at\(a\) - at\(b\)\);/);
 });
@@ -178,12 +178,13 @@ function everyPortCtx() {
   return ctx;
 }
 
-test('Ports holds Every port, what is plugged in, Port channels and the switch-wide defaults; mirroring is under Diagnostics', () => {
+test('Port Management holds Port Settings, the switch-wide defaults, Link Aggregation and PoE; mirroring is under Diagnostics', () => {
   const h = read('04-health.js');
   const at = (k) => h.indexOf("{ key: '" + k + "'");
-  assert.ok(at('everyport') < at('connected') && at('connected') < at('portchannels') && at('portchannels') < at('portfeatures'));
+  assert.ok(at('connected') < at('everyport') && at('everyport') < at('portchannels') && at('portchannels') < at('portfeatures') && at('portfeatures') < at('poemain'));
+  assert.match(h, /\{ key: 'poemain', title: 'Properties', page: 'poe'/);
   assert.match(h, /\{ key: 'portfeatures', title: 'Every port at once', page: 'portset'/);
-  assert.match(h, /\{ key: 'mirror', title: 'Sessions', page: 'mirror'/);
+  assert.match(h, /\{ key: 'mirror', title: 'SPAN Sessions', page: 'mirror'/);
   const pb = read('11-panel-bodies.js');
   assert.match(pb, /if \(key === 'everyport'\) \{ paintEveryPortPanel\(s, body, p\); return; \}/);
   assert.match(pb, /if \(key === 'mirror'\) \{ paintMirrorPanel\(s, body, p\); return; \}/);
@@ -413,9 +414,9 @@ test('a page with more than two cards lists them as jump links under its heading
 
 test('Voice VLAN, Files on flash and Reboot are pages of their own', () => {
   const health = read('04-health.js');
-  assert.match(health, /\{ key: 'voice', title: 'Voice VLAN', page: 'voice'/);
+  assert.match(health, /\{ key: 'voice', title: 'Properties', page: 'voice'/);
   assert.match(health, /voice: \['voiceOUI', 'voiceLocalSrc', 'scalars'\]/);
-  assert.match(health, /\{ key: 'flash', title: 'Files on flash', page: 'flash'/);
+  assert.match(health, /\{ key: 'flash', title: 'File Directory', page: 'flash'/);
   assert.match(health, /\{ key: 'reboot', title: 'Reboot', page: 'reboot'/);
   const bodies = read('11-panel-bodies.js');
   assert.match(bodies, /if \(key === 'voice'\) \{ paintVoicePanel\(s, body, p\); return; \}/);

@@ -26,7 +26,7 @@ test.describe('DHCP relay', () => {
   test.use({ onSwitch: { varbinds: RELAY } });
 
   test('shows the relay, adds a server and turns relay on for a VLAN', async ({ page }) => {
-    await openSection(page, 'IP and routing', 'DHCP relay');
+    await openSection(page, 'IPv4 Configuration', 'DHCP Snooping/Relay');
     await expect(page.getByRole('row', { name: /^192\.0\.2\.3/ })).toBeVisible();
     await page.getByRole('textbox', { name: '192.0.2.67' }).fill('192.0.2.67');
     await page.getByRole('button', { name: 'Add server' }).click();
@@ -38,7 +38,7 @@ test.describe('DHCP relay', () => {
   });
 
   test('a bad server address is named and nothing is sent', async ({ page }) => {
-    await openSection(page, 'IP and routing', 'DHCP relay');
+    await openSection(page, 'IPv4 Configuration', 'DHCP Snooping/Relay');
     await page.getByRole('textbox', { name: '192.0.2.67' }).fill('192.0.2.300');
     await page.getByRole('button', { name: 'Add server' }).click();
     await expect(page.getByText('Give the server as an IPv4 address like 192.0.2.67.')).toBeVisible();
@@ -49,7 +49,7 @@ test.describe('DoS protection', () => {
   test.use({ onSwitch: { varbinds: DOS } });
 
   test('sets the mode and adds a dropped source range', async ({ page }) => {
-    await openSection(page, 'Security', 'DoS protection');
+    await openSection(page, 'Security', 'Denial of Service Prevention');
     await expect(page.getByText('DoS prevention is off, so none of these rules are applied now.')).toBeVisible();
     await page.getByRole('combobox', { name: 'DoS prevention' }).selectOption('switch-wide');
     await page.getByRole('row', { name: /^DoS prevention/ }).getByRole('button', { name: 'Set' }).click();
