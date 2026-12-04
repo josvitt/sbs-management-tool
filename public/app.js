@@ -3762,9 +3762,11 @@
   // One popout tab made of several modules' tabs, one under the other: each
   // fills its own container under a sub-title (the first keeps none), so a
   // module that clears its pane while it loads clears only its own part.
+  // A part whose sections carry their own titles says sub: '' and gets none.
   function stackedTab(label, parts) {
     return { label, fill: (pane, close) => parts.forEach((t, i) => {
-      if (i) pane.appendChild(el('div', 'port-detail-sub', t.label));
+      const sub = t.sub !== undefined ? t.sub : t.label;
+      if (i && sub) pane.appendChild(el('div', 'port-detail-sub', sub));
       t.fill(pane.appendChild(el('div')), close);
     }) };
   }
@@ -3827,8 +3829,15 @@
     return { close, showTab: show, panes };
   }
 
+  // The popout's tabs follow the switch web page's chapters: Port (Port
+  // Settings, Loopback Detection, UDLD), PoE, Green Ethernet, VLANs,
+  // Discovery (LLDP and CDP), Spanning Tree, Security (Port Security, Storm
+  // Control, 802.1X, trusted port), QoS, ACL and Diagnostics (counters,
+  // cable test). opts.focus opens only one Configure page's settings for
+  // the port (PORT_FOCUS), as that page's port table does.
   function openPortDetail(s, detail, opts) {
     opts = opts || {};
+    const focus = opts.focus || null;
     const hasIf = detail.ifIndex !== null && detail.ifIndex !== undefined;
     const popTimers = [];
     const tabs = [];
@@ -3839,7 +3848,7 @@
     const info = portActionInfo(s, detail);
 
     // ---- Port tab: identity fields, then physical settings below ----
-    tabs.push({ label: 'Port', fill: (pane) => {
+    tabs.push({ key: 'port', label: 'Port', fill: (pane) => {
       const defs = el('dl', 'port-detail-grid');
       const addField = (k, v) => { if (v === undefined || v === null || v === '') return; defs.appendChild(el('dt', '', k)); defs.appendChild(el('dd', '', enumWord(String(v)))); };
       for (const k in (detail.fields || {})) addField(k, detail.fields[k]);
@@ -3857,6 +3866,9 @@
           .catch((e) => { clear(setWrap); setWrap.appendChild(el('div', 'sw-err', 'Could not read settings: ' + e.message)); });
       }
       if (!defs.children.length && !hasIf) pane.appendChild(el('div', 'card-sub', 'No port details available.'));
+      // Protected port (Port Settings on the switch), then, in the full
+      // popout, loopback detection and UDLD (their own pages on the switch).
+      if (front) portFeaturesTab(s, Number(detail.ifIndex), '', focus ? ['protected'] : ['protected', 'loopback', 'udld'], true).fill(pane.appendChild(el('div')));
       // The port's own actions: restart the power it gives, shut it down or
       // turn it on (portActionsCell, 07-ports.js).
       // Inside the popup the port is already open, so its actions leave out
@@ -3875,9 +3887,13 @@
 
     // ---- PoE tab: power, priority and limit (28-port-features.js), for a
     // front-panel port that can give power. ----
-    if (front && detail.poe) tabs.push(portPoeTab(s, Number(detail.ifIndex)));
+    const ifn = Number(detail.ifIndex);
+    if (front && detail.poe) tabs.push(Object.assign(portPoeTab(s, ifn), { key: 'poe' }));
 
-    // ---- Switchport tab, with the port's Voice VLAN settings under it ----
+    // ---- Green Ethernet tab: energy detect, short reach and energy saving (EEE). ----
+    if (front) tabs.push(Object.assign(portFeaturesTab(s, ifn, 'Green Ethernet', ['green', 'eee']), { key: 'green' }));
+
+    // ---- VLANs tab: the port's VLANs, with its Voice VLAN settings under them ----
     // A routed port's address is set in the IP addressing panel, not here.
     // Voice VLAN per-port candidacy is an OUI-mode concept (adminState=3);
     // in auto/disabled modes the port isn't configured here.
@@ -3892,36 +3908,39 @@
         .catch((e) => { clear(wrap); wrap.appendChild(el('div', 'sw-err', 'Could not read Voice VLAN settings: ' + e.message)); });
     };
     if (hasIf && detail.sw) {
-      tabs.push({ label: 'Switchport', fill: (pane) => {
+      tabs.push({ key: 'vlans', label: 'VLANs', fill: (pane) => {
         pane.appendChild(buildSwitchportEditor(s, detail));
         if (voiceOuiMode) { pane.appendChild(el('div', 'port-detail-sub', 'Voice VLAN')); voiceFill(pane); }
       } });
     } else if (hasIf && voiceOuiMode) {
-      tabs.push({ label: 'Voice VLAN', fill: voiceFill });
+      tabs.push({ key: 'vlans', label: 'VLANs', fill: voiceFill });
     }
 
-    // ---- 802.1X tab ----
-    if (detail.dot1x && hasIf) {
-      tabs.push({ label: '802.1X', fill: (pane) => { pane.appendChild(buildDot1xEditor(s, detail)); } });
-    }
+    // ---- Discovery tab: LLDP and CDP on the port, what LLDP sends, and the
+    // location LLDP-MED gives phones. Front-panel ports only. ----
+    if (front) tabs.push(Object.assign(portFeaturesTab(s, ifn, 'Discovery', ['discovery', 'lldpsends', 'location']), { key: 'discovery' }));
 
-    // ---- Features tab: port security, storm control, discovery, cable
-    // test (28-port-features.js), then trusted for DHCP snooping and ARP
-    // inspection (30-switch-security.js). Front-panel ports only. ----
-    if (front) tabs.push(stackedTab('Features', [portFeaturesTab(s, Number(detail.ifIndex)), secPortTab(s, Number(detail.ifIndex))]));
     // ---- Spanning tree tab: cost, priority, PortFast, BPDU guard (29-stp-settings.js). ----
-    if (hasIf) tabs.push(stpPortTab(s, Number(detail.ifIndex)));
+    if (hasIf) tabs.push(Object.assign(stpPortTab(s, ifn), { key: 'stp' }));
+
+    // ---- Security tab: port security and storm control (28-port-features.js),
+    // 802.1X (07-ports.js), then trusted for DHCP snooping, ARP inspection and
+    // IP source guard (30-switch-security.js). ----
+    const dot1xTab = detail.dot1x && hasIf ? { label: '802.1X', fill: (pane) => { pane.appendChild(buildDot1xEditor(s, detail)); } } : null;
+    const secParts = [front ? portFeaturesTab(s, ifn, 'Port security', ['portsec', 'storm'], true) : null, dot1xTab, front ? secPortTab(s, ifn) : null].filter(Boolean);
+    if (secParts.length) tabs.push(Object.assign(stackedTab('Security', secParts), { key: 'security' }));
+
     // ---- QoS tab: trust, rate limit and shaper (32-qos.js). Front-panel ports only. ----
-    if (front) tabs.push(qosPortTab(s, Number(detail.ifIndex)));
+    if (front) tabs.push(Object.assign(qosPortTab(s, ifn), { key: 'qos' }));
 
     // ---- ACL tab: ACLs bound to this interface (input/output + default) ----
     if (hasIf) {
-      tabs.push({ label: 'ACL', fill: (pane) => { buildIfAclBinding(s, detail, pane); } });
+      tabs.push({ key: 'acl', label: 'ACL', fill: (pane) => { buildIfAclBinding(s, detail, pane); } });
     }
 
-    // ---- Counters tab: live counters + clear ----
+    // ---- Diagnostics tab: live counters + clear, then the cable test ----
     if (hasIf) {
-      tabs.push({ label: 'Counters', onShow: () => {}, fill: (pane, close) => {
+      tabs.push({ key: 'diag', label: 'Diagnostics', onShow: () => {}, fill: (pane, close) => {
         const ctrWrap = el('div', 'port-detail-counters');
         ctrWrap.appendChild(el('div', 'card-sub', 'Loading live counters\u2026'));
         fetchPortCounters(s, detail.ifIndex, ctrWrap);
@@ -3952,14 +3971,38 @@
         });
         cActions.appendChild(clearBtn); pane.appendChild(cActions); pane.appendChild(cMsg);
         if (errWrap) pane.appendChild(errWrap);
+        if (front) portFeaturesTab(s, Number(detail.ifIndex), '', ['cable'], true).fill(pane.appendChild(el('div')));
       } });
     }
 
-    openTabbedPopout(s, (opts.title || detail.name), tabs, popTimers, {
+    // A Configure page's port table opens only that page's settings: one tab,
+    // or the part of one (PORT_FOCUS).
+    const shown = focus ? portFocusTabs(s, detail, focus, tabs, dot1xTab) : tabs;
+
+    openTabbedPopout(s, (opts.title || detail.name), shown, popTimers, {
       sub: info ? info.words : (opts.title ? '' : 'Interface'),
       // The uplink says so in a tag beside its name, before any action is near.
       tag: info && info.uplink ? { cls: 'warn', text: 'Uplink' } : null
     });
+  }
+
+  // What each Configure page's port table opens: the popout tab with that
+  // page's settings, or the parts of one. Keyed by the Every port view or
+  // the feature card's form.
+  const PORT_FOCUS = {
+    status: { tab: 'port' }, poe: { tab: 'poe' }, vlans: { tab: 'vlans' }, stp: { tab: 'stp' }, qos: { tab: 'qos' },
+    security: { parts: ['portsec', 'storm'], label: 'Port Security' }, trust: { trust: true }, dot1x: { dot1x: true }
+  };
+  function portFocusTabs(s, detail, focus, tabs, dot1xTab) {
+    const f = PORT_FOCUS[focus];
+    if (!f) return tabs;
+    const ifn = Number(detail.ifIndex);
+    let t = null;
+    if (f.tab) t = tabs.find((x) => x.key === f.tab);
+    else if (f.parts) t = portFeaturesTab(s, ifn, f.label, f.parts);
+    else if (f.trust) t = secPortTab(s, ifn);
+    else if (f.dot1x) t = dot1xTab;
+    return t ? [t] : tabs;
   }
 
   /** What the port popout's actions need about a port, from the same reading as Every port. */
@@ -6192,7 +6235,7 @@
   // Build an interface-detail object for a port channel so it can open the same
   // tabbed popout a physical port uses. The channel's ifIndex is its aggregator
   // index; switchport mode/VLAN come from the per-port mode and configured-VLAN
-  // tables (same source the port table uses), so the Switchport tab is prefilled.
+  // tables (same source the port table uses), so the VLANs tab is prefilled.
   function buildChannelDetail(s, h, chIfx, chName, extra) {
     const cvn = (c) => { const v = c && (c.value !== undefined ? c.value : c.display); const n = parseInt(v, 10); return Number.isFinite(n) ? n : null; };
     const key = String(chIfx);
@@ -10522,7 +10565,7 @@
     const cands = ipv4AddCandidates(s);
     openTabbedPopout(s, 'Add IPv4 address', [{ label: 'Add IPv4 address', fill: (pane, close) => {
       if (!cands.length) {
-        pane.appendChild(el('div', 'card-sub', 'Every VLAN and routed port already has an IPv4 address. Create a VLAN, or make a port routed on its Switchport tab, to add another.'));
+        pane.appendChild(el('div', 'card-sub', 'Every VLAN and routed port already has an IPv4 address. Create a VLAN, or make a port routed on its VLANs tab, to add another.'));
         return;
       }
       const pick = el('div', 'snmp-form acl-form');
@@ -15614,8 +15657,9 @@
 
   // =================================================================
   // 28-port-features.js: The Port features panel and the port popout's
-  // PoE tab and Features tab (port security, storm control, LLDP/CDP/EEE,
-  // protected port, UDLD, Green Ethernet, cable test), plus port mirroring
+  // PoE tab and its per-port settings in parts (port security, storm
+  // control, LLDP/CDP, EEE, protected port, UDLD, Green Ethernet, cable
+  // test), each shown where the switch's page for it is, plus port mirroring
   // and errdisable recovery.
   // =================================================================
 
@@ -15750,16 +15794,23 @@
     } else pane.appendChild(el('div', 'card-sub', 'This port gives no power.'));
   }
 
-  // ---- the port popout's Features tab ----
+  // ---- the port popout's per-port settings, one part at a time ----
 
-  function buildPortFeatures(s, ifx, pane) {
+  // The parts, each a section the switch's own web page has on one page:
+  // portsec (Security > Port Security), storm (Storm Control), discovery
+  // (LLDP and CDP on the port), lldpsends (what LLDP sends), location (the
+  // LLDP-MED location), loopback, protected (Port Settings), udld, green
+  // (Green Ethernet), eee (energy saving) and cable (the cable test). A
+  // popout tab or a Configure page names the parts it shows.
+  function buildPortFeatures(s, ifx, pane, parts, quiet) {
     const d = (s._ports && s._ports.data) || {};
+    const want = (k) => !parts || parts.includes(k);
     const msg = el('div', 'port-detail-msg');
     const done = () => { const pop = pane.closest && pane.closest('.port-detail-back'); if (pop) pop.remove(); };
 
     // Port security (swIfLock).
     const sec0 = rowFor(d.security, 'ifIndex', ifx);
-    if (sec0) {
+    if (want('portsec') && sec0) {
       const sec = formSection('Port security');
       sec.body.appendChild(el('div', 'card-sub', (sec0.operLocked ? 'Locked' : 'Not locked') +
         (sec0.macCount != null ? ', ' + sec0.macCount + ' address' + (sec0.macCount === 1 ? '' : 'es') + ' learned' : '')));
@@ -15785,7 +15836,7 @@
 
     // Storm control (rlStormCtrlRateLimCfgTable): only the rate is written.
     const storm = rowFor(d.storm, 'ifIndex', ifx);
-    if (storm) {
+    if (want('storm') && storm) {
       const sec = formSection('Storm control');
       const kinds = [['broadcast', 'Broadcast'], ['multicastAll', 'Multicast'], ['unknownUnicast', 'Unknown unicast']];
       const inputs = {};
@@ -15815,28 +15866,23 @@
       pane.appendChild(sec.sec);
     }
 
-    // LLDP, CDP and EEE.
+    // LLDP and CDP on this port.
     const lldp = rowFor(d.lldp && d.lldp.ports, 'port', ifx);
     const cdp = rowFor(d.cdp && d.cdp.ports, 'ifIndex', ifx);
     const eee = rowFor(d.eee && d.eee.ports, 'ifIndex', ifx);
-    if (lldp || cdp || eee) {
-      const sec = formSection('Discovery and power saving');
+    if (want('discovery') && (lldp || cdp)) {
+      const sec = formSection('LLDP and CDP');
       const lldpSel = lldp ? selectInput(Object.keys(LLDP_WORDS).map((k) => ({ label: LLDP_WORDS[k], value: k })), lldp.admin || 'txAndRx') : null;
       const cdpSel = cdp ? onOffSelect(cdp.on) : null;
-      const eeeSel = eee ? onOffSelect(eee.admin) : null;
       if (lldpSel) sec.body.appendChild(field('LLDP', lldpSel));
       if (cdpSel) sec.body.appendChild(field('CDP', cdpSel));
-      if (eeeSel) sec.body.appendChild(field('Energy Efficient Ethernet', eeeSel));
-      if (eee) sec.body.appendChild(el('div', 'card-sub', 'EEE is ' + (eee.oper ? 'running' : 'not running') + ' on this link' +
-        (eee.remote == null ? '.' : (eee.remote ? '; the other end supports it.' : '; the other end does not use it.'))));
-      const { actions, apply } = applyActions('Apply');
+      const { actions, apply } = applyActions('Apply LLDP and CDP');
       apply.addEventListener('click', (e) => {
         const body = { ifIndex: ifx };
         if (lldpSel && lldpSel.value !== lldp.admin) body.lldp = lldpSel.value;
         if (cdpSel && (cdpSel.value === '1') !== !!cdp.on) body.cdp = cdpSel.value === '1';
-        if (eeeSel && (eeeSel.value === '1') !== !!eee.admin) body.eee = eeeSel.value === '1';
         if (Object.keys(body).length === 1) { toast('Nothing changed.', 'ok'); return; }
-        panelWrite('portfeatures', e.currentTarget, s, '/api/ports/discovery', body, 'Apply', done);
+        panelWrite('portfeatures', e.currentTarget, s, '/api/ports/discovery', body, 'Apply LLDP and CDP', done);
       });
       sec.body.appendChild(actions);
       pane.appendChild(sec.sec);
@@ -15846,7 +15892,7 @@
     // items and the LLDP-MED items, each a box; a set the switch did not
     // report is left out.
     const sends = lldp && lldp.sends;
-    if (sends && (sends.basic || sends.dot3 || sends.med)) {
+    if (want('lldpsends') && sends && (sends.basic || sends.dot3 || sends.med)) {
       const sec = formSection('What LLDP sends');
       const boxes = {};
       for (const [set, title] of [['basic', 'About the switch'], ['dot3', 'Ethernet'], ['med', 'LLDP-MED, for phones']]) {
@@ -15885,7 +15931,7 @@
     // address, an emergency number (ELIN) or coordinates. Each kind is its
     // own value on the switch; an emptied one is cleared.
     const loc = lldp && lldp.location;
-    if (loc) {
+    if (want('location') && loc) {
       const sec = formSection('Phone location');
       const medOn = sends && sends.med && sends.med.includes('location');
       sec.body.appendChild(el('div', 'card-sub', 'Phones that make emergency calls send this location with the call. ' +
@@ -15923,7 +15969,7 @@
 
     // Loopback detection on this port.
     const lbd = rowFor(d.loopback && d.loopback.ports, 'ifIndex', ifx);
-    if (lbd) {
+    if (want('loopback') && lbd) {
       const sec = formSection('Loopback detection');
       const on = d.loopback.enabled;
       sec.body.appendChild(el('div', 'card-sub', on ? sentenceCase(LBD_WORDS[lbd.state] || lbd.state || '') + '.' :
@@ -15941,7 +15987,7 @@
 
     // Protected port: forwards nothing to other protected ports.
     const prot = rowFor(d.protected, 'ifIndex', ifx);
-    if (prot) {
+    if (want('protected') && prot) {
       const sec = formSection('Protected port');
       sec.body.appendChild(el('div', 'card-sub', 'A protected port sends nothing to other protected ports, only to ports that are not protected, such as the uplink. ' +
         'Use it to keep guest or camera ports from reaching each other.'));
@@ -15963,7 +16009,7 @@
 
     // UDLD: checks that a link works in both directions.
     const udld = rowFor(d.udld && d.udld.ports, 'ifIndex', ifx);
-    if (udld) {
+    if (want('udld') && udld) {
       const sec = formSection('UDLD');
       const gm = d.udld.mode;
       sec.body.appendChild(el('div', 'card-sub', 'Checks that the link works in both directions, so a fibre that only carries traffic one way is caught. ' +
@@ -15983,7 +16029,7 @@
 
     // Green Ethernet: energy detect and short reach.
     const green = rowFor(d.green && d.green.ports, 'ifIndex', ifx);
-    if (green && (green.energyDetect || green.shortReach)) {
+    if (want('green') && green && (green.energyDetect || green.shortReach)) {
       const sec = formSection('Green Ethernet');
       const g = d.green;
       const kinds = [['energyDetect', 'Energy detect', 'Powers the port down while nothing is plugged in.'],
@@ -16018,8 +16064,24 @@
       pane.appendChild(sec.sec);
     }
 
+    // Energy saving (EEE) on this port: the switch's Green Ethernet page has it.
+    if (want('eee') && eee) {
+      const sec = formSection('Energy saving (EEE)');
+      const eeeSel = onOffSelect(eee.admin);
+      sec.body.appendChild(field('Energy Efficient Ethernet', eeeSel));
+      sec.body.appendChild(el('div', 'card-sub', 'EEE is ' + (eee.oper ? 'running' : 'not running') + ' on this link' +
+        (eee.remote == null ? '.' : (eee.remote ? '; the other end supports it.' : '; the other end does not use it.'))));
+      const { actions, apply } = applyActions('Apply energy saving');
+      apply.addEventListener('click', (e) => {
+        if ((eeeSel.value === '1') === !!eee.admin) { toast('Nothing changed.', 'ok'); return; }
+        panelWrite('portfeatures', e.currentTarget, s, '/api/ports/discovery', { ifIndex: ifx, eee: eeeSel.value === '1' }, 'Apply energy saving', done);
+      });
+      sec.body.appendChild(actions);
+      pane.appendChild(sec.sec);
+    }
+
     // Cable test.
-    if (d.ports && d.ports.indexOf(ifx) >= 0) {
+    if (want('cable') && d.ports && d.ports.indexOf(ifx) >= 0) {
       const sec = formSection('Cable test');
       const out = el('div');
       const TEST_WORDS = { cableStatus: 'Cable', cableFault: 'Fault', cableLength: 'Length',
@@ -16058,13 +16120,14 @@
       pane.appendChild(sec.sec);
     }
 
-    if (!pane.children.length) pane.appendChild(el('div', 'card-sub', 'The switch reports none of these features for this port.'));
+    if (!pane.children.length && !quiet) pane.appendChild(el('div', 'card-sub', 'The switch reports none of these settings for this port.'));
     pane.appendChild(msg);
   }
 
-  // The Features tab, for openPortDetail. Loads the data first when needed.
-  function portFeaturesTab(s, ifx) {
-    return { label: 'Features', fill: (pane) => panelLoaded(s, 'portfeatures', pane, () => buildPortFeatures(s, ifx, pane)) };
+  // A popout tab of some of those parts, for openPortDetail. Loads the data
+  // first when needed.
+  function portFeaturesTab(s, ifx, label, parts, quiet) {
+    return { label, sub: '', fill: (pane) => panelLoaded(s, 'portfeatures', pane, () => buildPortFeatures(s, ifx, pane, parts, quiet)) };
   }
   // The PoE tab, for openPortDetail: power, priority and limit on their own.
   function portPoeTab(s, ifx) {
@@ -16111,7 +16174,7 @@
     const ud = d.udld || {};
     const gr = d.green || {};
 
-    sub('LLDP', 'For every port. One port\u2019s own LLDP is on its Features tab.');
+    sub('LLDP', 'For every port. One port\u2019s own LLDP is on its Discovery tab.');
     mountSettings(body, s, p, 'ports:lldp', [
       settingRow('global:lldp', 'LLDP', 'Tells the devices on each port what this switch is, and learns what they are.',
         pfSwitch(d.lldp && d.lldp.enabled, 'LLDP', '/api/ports/global', { feature: 'lldp' }, true))
@@ -16123,7 +16186,7 @@
     ]);
     const udSteps = [7, 15, 30, 60];
     if (ud.messageTimeSec != null && udSteps.indexOf(ud.messageTimeSec) < 0) udSteps.push(ud.messageTimeSec);
-    sub('UDLD', 'For every port. One port\u2019s own UDLD is on its Features tab.');
+    sub('UDLD', 'For every port. One port\u2019s own UDLD is on its Port tab.');
     mountSettings(body, s, p, 'ports:udld', [
       settingRow('udld', 'UDLD', 'Checks that each fibre link works in both directions. Normal reports a one-way link; aggressive also shuts the port down. Copper ports follow their own setting.',
         ud.mode == null ? { v: 'Not reported' } : { cellNode: selectSet(['normal', 'aggressive', 'disabled'].map((k) => ({ label: UDLD_WORDS[k], value: k })), ud.mode,
@@ -16132,7 +16195,7 @@
         ud.messageTimeSec == null ? { v: 'Not reported' } : { cellNode: selectSet(udSteps.sort((a, b) => a - b).map((n) => ({ label: n + ' s', value: String(n) })), ud.messageTimeSec,
           (v, btn) => panelWrite('portfeatures', btn, s, '/api/ports/udld', { messageTimeSec: Number(v) }, 'Set the UDLD message time'), 'UDLD message time'), sig: 'udldt:' + ud.messageTimeSec })
     ]);
-    sub('Green Ethernet', 'For every port. One port\u2019s own energy saving and Green Ethernet are on its Features tab.');
+    sub('Green Ethernet', 'For every port. One port\u2019s own energy saving and Green Ethernet are on its Green Ethernet tab.');
     mountSettings(body, s, p, 'ports:green', [
       settingRow('global:eee', 'Energy saving (EEE)', 'Copper ports sleep between packets. Turn it off if a device drops its link.',
         pfSwitch(d.eee && d.eee.enabled, 'energy saving', '/api/ports/global', { feature: 'eee' })),
@@ -16147,7 +16210,7 @@
     if (!s._ktReconcile && gr.powerNowMw != null) body.appendChild(el('div', 'card-sub', 'The ports use ' + watts(gr.powerNowMw) + ' now' +
       (gr.powerWithoutMw ? '; the switch puts the most they could use without Green Ethernet at ' + watts(gr.powerWithoutMw) : '') +
       (gr.savedWh != null ? '. Saved by Green Ethernet so far: ' + grouped(gr.savedWh) + ' Wh' : '') + '.'));
-    sub('Loopback detection', 'For every port. One port\u2019s own loopback detection is on its Features tab.');
+    sub('Loopback detection', 'For every port. One port\u2019s own loopback detection is on its Port tab.');
     const lbdSteps = [5, 10, 15, 20, 30, 45, 60];
     if (lb.intervalSec != null && lbdSteps.indexOf(lb.intervalSec) < 0) lbdSteps.push(lb.intervalSec);
     mountSettings(body, s, p, 'ports:loops', [
@@ -16603,7 +16666,7 @@
     return 'ARP inspection would check the management VLAN with no uplink port trusted, which could cut this app off from the switch. Trust the uplink port for ARP inspection first.';
   }
 
-  // ---- the port popout's Security tab: trusted for DHCP snooping and ARP inspection ----
+  // ---- the port popout's trusted port, on its Security tab: DHCP snooping, ARP inspection, IP source guard ----
 
   function buildSecPort(s, ifx, pane) {
     const d = (s._secSet && s._secSet.data) || {};
@@ -16649,7 +16712,7 @@
   }
 
   function secPortTab(s, ifx) {
-    return { label: 'Security', fill: (pane) => panelLoaded(s, 'security', pane, () => buildSecPort(s, ifx, pane)) };
+    return { label: 'Trusted port', sub: '', fill: (pane) => panelLoaded(s, 'security', pane, () => buildSecPort(s, ifx, pane)) };
   }
 
   // ---- the panels ----
@@ -18122,7 +18185,7 @@
       box.setAttribute('aria-label', 'Pick ' + x.name);
       box.addEventListener('change', () => epToggle(s, p, k, box.checked));
       return { key: 'p:' + k, cells: [{ cellNode: box, sig: 'c' + (s.epSel.has(k) ? 1 : 0) },
-        { v: x.name, click: x.detail, tag: x.lag ? 'In ' + x.lag : undefined }].concat(epCells(s, view.key, x)) };
+        { v: x.name, click: { open: () => openPortDetail(s, x.detail, { focus: view.key }) }, tag: x.lag ? 'In ' + x.lag : undefined }].concat(epCells(s, view.key, x)) };
     }));
     if (!shown.length && !s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No port matches \u201c' + s.epFind + '\u201d.'));
     epSync(s, p);
@@ -19238,7 +19301,7 @@
     }
     const cols = cfg.cols || epColumns(cfg.view);
     mountInto(body, s, p, 'fc:' + p.key, ['Port'].concat(cols, s.target ? [''] : []), rows.map((x) => {
-      const cells = [{ v: x.name, click: x.detail, tag: x.lag ? 'In ' + x.lag : undefined }]
+      const cells = [{ v: x.name, click: { open: () => openPortDetail(s, x.detail, { focus: cfg.form }) }, tag: x.lag ? 'In ' + x.lag : undefined }]
         .concat(cfg.cells ? cfg.cells(s, x) : epCells(s, cfg.view, x));
       if (s.target) cells.push({ cellNode: actGroup([actBtn(cfg.inUse(x) ? 'Edit' : cfg.verb, () => openPortPicker(s, cfg, [x.ifx]), '', cfg.title + ': ' + x.name)]), sig: cfg.inUse(x) ? 'e' : 'a' });
       return { key: 'p:' + x.ifx, cells };
@@ -20556,7 +20619,7 @@
     if (!d) return;
     const rows = (d.storm || []).filter((r) => r.droppedBytes > 0 || r.lastDrop).sort(byIfIndex);
     noteOrTable(s, body, p, rows, 'Storm control has dropped nothing since the switch started.',
-      'Traffic storm control held back on each port because it came in faster than the limit set for it, counted since the switch started. The limits are set per port in its Features tab.',
+      'Traffic storm control held back on each port because it came in faster than the limit set for it, counted since the switch started. The limits are set per port on Security > Port Security, or in its Security tab.',
       () => mountInto(body, s, p, 'watch:storm', ['Port', 'Traffic', 'Dropped', 'Last drop'], rows.map((r) => ({
         key: 'st:' + r.ifIndex + ':' + r.traffic,
         cells: [{ v: portNameOf(s, r.ifIndex) }, { v: STORM_TRAFFIC_WORDS[r.traffic] || sentenceCase(r.traffic || '') },

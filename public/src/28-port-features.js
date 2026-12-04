@@ -1,7 +1,8 @@
   // =================================================================
   // 28-port-features.js: The Port features panel and the port popout's
-  // PoE tab and Features tab (port security, storm control, LLDP/CDP/EEE,
-  // protected port, UDLD, Green Ethernet, cable test), plus port mirroring
+  // PoE tab and its per-port settings in parts (port security, storm
+  // control, LLDP/CDP, EEE, protected port, UDLD, Green Ethernet, cable
+  // test), each shown where the switch's page for it is, plus port mirroring
   // and errdisable recovery.
   // =================================================================
 
@@ -136,16 +137,23 @@
     } else pane.appendChild(el('div', 'card-sub', 'This port gives no power.'));
   }
 
-  // ---- the port popout's Features tab ----
+  // ---- the port popout's per-port settings, one part at a time ----
 
-  function buildPortFeatures(s, ifx, pane) {
+  // The parts, each a section the switch's own web page has on one page:
+  // portsec (Security > Port Security), storm (Storm Control), discovery
+  // (LLDP and CDP on the port), lldpsends (what LLDP sends), location (the
+  // LLDP-MED location), loopback, protected (Port Settings), udld, green
+  // (Green Ethernet), eee (energy saving) and cable (the cable test). A
+  // popout tab or a Configure page names the parts it shows.
+  function buildPortFeatures(s, ifx, pane, parts, quiet) {
     const d = (s._ports && s._ports.data) || {};
+    const want = (k) => !parts || parts.includes(k);
     const msg = el('div', 'port-detail-msg');
     const done = () => { const pop = pane.closest && pane.closest('.port-detail-back'); if (pop) pop.remove(); };
 
     // Port security (swIfLock).
     const sec0 = rowFor(d.security, 'ifIndex', ifx);
-    if (sec0) {
+    if (want('portsec') && sec0) {
       const sec = formSection('Port security');
       sec.body.appendChild(el('div', 'card-sub', (sec0.operLocked ? 'Locked' : 'Not locked') +
         (sec0.macCount != null ? ', ' + sec0.macCount + ' address' + (sec0.macCount === 1 ? '' : 'es') + ' learned' : '')));
@@ -171,7 +179,7 @@
 
     // Storm control (rlStormCtrlRateLimCfgTable): only the rate is written.
     const storm = rowFor(d.storm, 'ifIndex', ifx);
-    if (storm) {
+    if (want('storm') && storm) {
       const sec = formSection('Storm control');
       const kinds = [['broadcast', 'Broadcast'], ['multicastAll', 'Multicast'], ['unknownUnicast', 'Unknown unicast']];
       const inputs = {};
@@ -201,28 +209,23 @@
       pane.appendChild(sec.sec);
     }
 
-    // LLDP, CDP and EEE.
+    // LLDP and CDP on this port.
     const lldp = rowFor(d.lldp && d.lldp.ports, 'port', ifx);
     const cdp = rowFor(d.cdp && d.cdp.ports, 'ifIndex', ifx);
     const eee = rowFor(d.eee && d.eee.ports, 'ifIndex', ifx);
-    if (lldp || cdp || eee) {
-      const sec = formSection('Discovery and power saving');
+    if (want('discovery') && (lldp || cdp)) {
+      const sec = formSection('LLDP and CDP');
       const lldpSel = lldp ? selectInput(Object.keys(LLDP_WORDS).map((k) => ({ label: LLDP_WORDS[k], value: k })), lldp.admin || 'txAndRx') : null;
       const cdpSel = cdp ? onOffSelect(cdp.on) : null;
-      const eeeSel = eee ? onOffSelect(eee.admin) : null;
       if (lldpSel) sec.body.appendChild(field('LLDP', lldpSel));
       if (cdpSel) sec.body.appendChild(field('CDP', cdpSel));
-      if (eeeSel) sec.body.appendChild(field('Energy Efficient Ethernet', eeeSel));
-      if (eee) sec.body.appendChild(el('div', 'card-sub', 'EEE is ' + (eee.oper ? 'running' : 'not running') + ' on this link' +
-        (eee.remote == null ? '.' : (eee.remote ? '; the other end supports it.' : '; the other end does not use it.'))));
-      const { actions, apply } = applyActions('Apply');
+      const { actions, apply } = applyActions('Apply LLDP and CDP');
       apply.addEventListener('click', (e) => {
         const body = { ifIndex: ifx };
         if (lldpSel && lldpSel.value !== lldp.admin) body.lldp = lldpSel.value;
         if (cdpSel && (cdpSel.value === '1') !== !!cdp.on) body.cdp = cdpSel.value === '1';
-        if (eeeSel && (eeeSel.value === '1') !== !!eee.admin) body.eee = eeeSel.value === '1';
         if (Object.keys(body).length === 1) { toast('Nothing changed.', 'ok'); return; }
-        panelWrite('portfeatures', e.currentTarget, s, '/api/ports/discovery', body, 'Apply', done);
+        panelWrite('portfeatures', e.currentTarget, s, '/api/ports/discovery', body, 'Apply LLDP and CDP', done);
       });
       sec.body.appendChild(actions);
       pane.appendChild(sec.sec);
@@ -232,7 +235,7 @@
     // items and the LLDP-MED items, each a box; a set the switch did not
     // report is left out.
     const sends = lldp && lldp.sends;
-    if (sends && (sends.basic || sends.dot3 || sends.med)) {
+    if (want('lldpsends') && sends && (sends.basic || sends.dot3 || sends.med)) {
       const sec = formSection('What LLDP sends');
       const boxes = {};
       for (const [set, title] of [['basic', 'About the switch'], ['dot3', 'Ethernet'], ['med', 'LLDP-MED, for phones']]) {
@@ -271,7 +274,7 @@
     // address, an emergency number (ELIN) or coordinates. Each kind is its
     // own value on the switch; an emptied one is cleared.
     const loc = lldp && lldp.location;
-    if (loc) {
+    if (want('location') && loc) {
       const sec = formSection('Phone location');
       const medOn = sends && sends.med && sends.med.includes('location');
       sec.body.appendChild(el('div', 'card-sub', 'Phones that make emergency calls send this location with the call. ' +
@@ -309,7 +312,7 @@
 
     // Loopback detection on this port.
     const lbd = rowFor(d.loopback && d.loopback.ports, 'ifIndex', ifx);
-    if (lbd) {
+    if (want('loopback') && lbd) {
       const sec = formSection('Loopback detection');
       const on = d.loopback.enabled;
       sec.body.appendChild(el('div', 'card-sub', on ? sentenceCase(LBD_WORDS[lbd.state] || lbd.state || '') + '.' :
@@ -327,7 +330,7 @@
 
     // Protected port: forwards nothing to other protected ports.
     const prot = rowFor(d.protected, 'ifIndex', ifx);
-    if (prot) {
+    if (want('protected') && prot) {
       const sec = formSection('Protected port');
       sec.body.appendChild(el('div', 'card-sub', 'A protected port sends nothing to other protected ports, only to ports that are not protected, such as the uplink. ' +
         'Use it to keep guest or camera ports from reaching each other.'));
@@ -349,7 +352,7 @@
 
     // UDLD: checks that a link works in both directions.
     const udld = rowFor(d.udld && d.udld.ports, 'ifIndex', ifx);
-    if (udld) {
+    if (want('udld') && udld) {
       const sec = formSection('UDLD');
       const gm = d.udld.mode;
       sec.body.appendChild(el('div', 'card-sub', 'Checks that the link works in both directions, so a fibre that only carries traffic one way is caught. ' +
@@ -369,7 +372,7 @@
 
     // Green Ethernet: energy detect and short reach.
     const green = rowFor(d.green && d.green.ports, 'ifIndex', ifx);
-    if (green && (green.energyDetect || green.shortReach)) {
+    if (want('green') && green && (green.energyDetect || green.shortReach)) {
       const sec = formSection('Green Ethernet');
       const g = d.green;
       const kinds = [['energyDetect', 'Energy detect', 'Powers the port down while nothing is plugged in.'],
@@ -404,8 +407,24 @@
       pane.appendChild(sec.sec);
     }
 
+    // Energy saving (EEE) on this port: the switch's Green Ethernet page has it.
+    if (want('eee') && eee) {
+      const sec = formSection('Energy saving (EEE)');
+      const eeeSel = onOffSelect(eee.admin);
+      sec.body.appendChild(field('Energy Efficient Ethernet', eeeSel));
+      sec.body.appendChild(el('div', 'card-sub', 'EEE is ' + (eee.oper ? 'running' : 'not running') + ' on this link' +
+        (eee.remote == null ? '.' : (eee.remote ? '; the other end supports it.' : '; the other end does not use it.'))));
+      const { actions, apply } = applyActions('Apply energy saving');
+      apply.addEventListener('click', (e) => {
+        if ((eeeSel.value === '1') === !!eee.admin) { toast('Nothing changed.', 'ok'); return; }
+        panelWrite('portfeatures', e.currentTarget, s, '/api/ports/discovery', { ifIndex: ifx, eee: eeeSel.value === '1' }, 'Apply energy saving', done);
+      });
+      sec.body.appendChild(actions);
+      pane.appendChild(sec.sec);
+    }
+
     // Cable test.
-    if (d.ports && d.ports.indexOf(ifx) >= 0) {
+    if (want('cable') && d.ports && d.ports.indexOf(ifx) >= 0) {
       const sec = formSection('Cable test');
       const out = el('div');
       const TEST_WORDS = { cableStatus: 'Cable', cableFault: 'Fault', cableLength: 'Length',
@@ -444,13 +463,14 @@
       pane.appendChild(sec.sec);
     }
 
-    if (!pane.children.length) pane.appendChild(el('div', 'card-sub', 'The switch reports none of these features for this port.'));
+    if (!pane.children.length && !quiet) pane.appendChild(el('div', 'card-sub', 'The switch reports none of these settings for this port.'));
     pane.appendChild(msg);
   }
 
-  // The Features tab, for openPortDetail. Loads the data first when needed.
-  function portFeaturesTab(s, ifx) {
-    return { label: 'Features', fill: (pane) => panelLoaded(s, 'portfeatures', pane, () => buildPortFeatures(s, ifx, pane)) };
+  // A popout tab of some of those parts, for openPortDetail. Loads the data
+  // first when needed.
+  function portFeaturesTab(s, ifx, label, parts, quiet) {
+    return { label, sub: '', fill: (pane) => panelLoaded(s, 'portfeatures', pane, () => buildPortFeatures(s, ifx, pane, parts, quiet)) };
   }
   // The PoE tab, for openPortDetail: power, priority and limit on their own.
   function portPoeTab(s, ifx) {
@@ -497,7 +517,7 @@
     const ud = d.udld || {};
     const gr = d.green || {};
 
-    sub('LLDP', 'For every port. One port\u2019s own LLDP is on its Features tab.');
+    sub('LLDP', 'For every port. One port\u2019s own LLDP is on its Discovery tab.');
     mountSettings(body, s, p, 'ports:lldp', [
       settingRow('global:lldp', 'LLDP', 'Tells the devices on each port what this switch is, and learns what they are.',
         pfSwitch(d.lldp && d.lldp.enabled, 'LLDP', '/api/ports/global', { feature: 'lldp' }, true))
@@ -509,7 +529,7 @@
     ]);
     const udSteps = [7, 15, 30, 60];
     if (ud.messageTimeSec != null && udSteps.indexOf(ud.messageTimeSec) < 0) udSteps.push(ud.messageTimeSec);
-    sub('UDLD', 'For every port. One port\u2019s own UDLD is on its Features tab.');
+    sub('UDLD', 'For every port. One port\u2019s own UDLD is on its Port tab.');
     mountSettings(body, s, p, 'ports:udld', [
       settingRow('udld', 'UDLD', 'Checks that each fibre link works in both directions. Normal reports a one-way link; aggressive also shuts the port down. Copper ports follow their own setting.',
         ud.mode == null ? { v: 'Not reported' } : { cellNode: selectSet(['normal', 'aggressive', 'disabled'].map((k) => ({ label: UDLD_WORDS[k], value: k })), ud.mode,
@@ -518,7 +538,7 @@
         ud.messageTimeSec == null ? { v: 'Not reported' } : { cellNode: selectSet(udSteps.sort((a, b) => a - b).map((n) => ({ label: n + ' s', value: String(n) })), ud.messageTimeSec,
           (v, btn) => panelWrite('portfeatures', btn, s, '/api/ports/udld', { messageTimeSec: Number(v) }, 'Set the UDLD message time'), 'UDLD message time'), sig: 'udldt:' + ud.messageTimeSec })
     ]);
-    sub('Green Ethernet', 'For every port. One port\u2019s own energy saving and Green Ethernet are on its Features tab.');
+    sub('Green Ethernet', 'For every port. One port\u2019s own energy saving and Green Ethernet are on its Green Ethernet tab.');
     mountSettings(body, s, p, 'ports:green', [
       settingRow('global:eee', 'Energy saving (EEE)', 'Copper ports sleep between packets. Turn it off if a device drops its link.',
         pfSwitch(d.eee && d.eee.enabled, 'energy saving', '/api/ports/global', { feature: 'eee' })),
@@ -533,7 +553,7 @@
     if (!s._ktReconcile && gr.powerNowMw != null) body.appendChild(el('div', 'card-sub', 'The ports use ' + watts(gr.powerNowMw) + ' now' +
       (gr.powerWithoutMw ? '; the switch puts the most they could use without Green Ethernet at ' + watts(gr.powerWithoutMw) : '') +
       (gr.savedWh != null ? '. Saved by Green Ethernet so far: ' + grouped(gr.savedWh) + ' Wh' : '') + '.'));
-    sub('Loopback detection', 'For every port. One port\u2019s own loopback detection is on its Features tab.');
+    sub('Loopback detection', 'For every port. One port\u2019s own loopback detection is on its Port tab.');
     const lbdSteps = [5, 10, 15, 20, 30, 45, 60];
     if (lb.intervalSec != null && lbdSteps.indexOf(lb.intervalSec) < 0) lbdSteps.push(lb.intervalSec);
     mountSettings(body, s, p, 'ports:loops', [

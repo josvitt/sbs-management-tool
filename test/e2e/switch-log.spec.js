@@ -46,10 +46,10 @@ const ERRORS = [3, 4, 5, 7, 8, 9, 10, 11, 13, 16, 18].map((c) => [DOT3 + '.' + c
 test.describe('Port popup', () => {
   test.use({ onSwitch: { varbinds: ERRORS } });
 
-  test('the Counters tab shows errors in detail and the queues', async ({ page }) => {
+  test('the Diagnostics tab shows errors in detail and the queues', async ({ page }) => {
     await page.getByRole('button', { name: 'gi1/0/3, Up' }).click();
     const popup = page.getByRole('dialog', { name: 'gi1/0/3' });
-    await popup.getByRole('button', { name: 'Counters', exact: true }).click();
+    await popup.getByRole('button', { name: 'Diagnostics', exact: true }).click();
     await expect(popup.getByText('Errors in detail')).toBeVisible();
     await expect(popup.getByText('CRC (FCS) errors')).toBeVisible();
     await expect(popup.getByRole('definition').filter({ hasText: /^12$/ })).toBeVisible();

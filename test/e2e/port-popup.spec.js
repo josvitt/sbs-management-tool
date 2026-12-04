@@ -10,15 +10,18 @@ test.describe('Port popup', () => {
     await expect(popup.getByRole('definition').filter({ hasText: '1 Gb/s' })).toBeVisible();
     await expect(popup.getByRole('button', { name: 'Apply', exact: true })).toBeVisible();
 
+    // The tabs follow the switch web page's chapters.
     const tabs = [
+      ['Port', 'Protected port'],
       ['PoE', 'class 0, allowed 30 W'],
-      ['Switchport', 'Access VLAN'],
-      ['802.1X', 'Port control'],
-      ['Features', 'Port security'],
+      ['Green Ethernet', 'Energy saving (EEE)'],
+      ['VLANs', 'Access VLAN'],
+      ['Discovery', 'What LLDP sends'],
       ['Spanning tree', 'Port priority'],
+      ['Security', 'Port control'],
       ['QoS', 'Queue shapers'],
       ['ACL', 'Input IPv4 or MAC ACL'],
-      ['Counters', 'In octets']
+      ['Diagnostics', 'In octets']
     ];
     for (const [tab, shows] of tabs) {
       await popup.getByRole('button', { name: tab, exact: true }).click();
@@ -31,10 +34,10 @@ test.describe('Port popup', () => {
 
   // .253 sends power over 802.3 and LLDP-MED capabilities and network policy
   // on every port; location is supported but not sent.
-  test('the Features tab shows what LLDP sends and adds LLDP-MED location', async ({ page }) => {
+  test('the Discovery tab shows what LLDP sends and adds LLDP-MED location', async ({ page }) => {
     await page.getByRole('button', { name: 'gi1/0/3, Up' }).click();
     const popup = page.getByRole('dialog', { name: 'gi1/0/3' });
-    await popup.getByRole('button', { name: 'Features', exact: true }).click();
+    await popup.getByRole('button', { name: 'Discovery', exact: true }).click();
     await expect(popup.getByRole('checkbox', { name: 'Power (PoE)' })).toBeChecked();
     await expect(popup.getByRole('checkbox', { name: 'Network policy (voice VLAN)' })).toBeChecked();
     await expect(popup.getByRole('checkbox', { name: 'Device power' })).toHaveCount(0);
@@ -46,10 +49,10 @@ test.describe('Port popup', () => {
 
   // .253 has no phone location set. A street address and an ELIN go as
   // one write each, and the popup opened again shows them.
-  test('the Features tab sets a phone location', async ({ page }) => {
+  test('the Discovery tab sets a phone location', async ({ page }) => {
     await page.getByRole('button', { name: 'gi1/0/3, Up' }).click();
     const popup = page.getByRole('dialog', { name: 'gi1/0/3' });
-    await popup.getByRole('button', { name: 'Features', exact: true }).click();
+    await popup.getByRole('button', { name: 'Discovery', exact: true }).click();
     await expect(popup.getByText('tick Location under What LLDP sends')).toBeVisible();
     await popup.getByRole('textbox', { name: 'Country code' }).fill('us');
     await popup.getByRole('textbox', { name: 'City' }).fill('Austin');
@@ -62,7 +65,7 @@ test.describe('Port popup', () => {
     // The page reads the port's settings again after the write.
     await expect(async () => {
       await page.getByRole('button', { name: 'gi1/0/3, Up' }).click();
-      await popup.getByRole('button', { name: 'Features', exact: true }).click();
+      await popup.getByRole('button', { name: 'Discovery', exact: true }).click();
       try {
         await expect(popup.getByRole('textbox', { name: 'Country code' })).toHaveValue('US', { timeout: 500 });
         await expect(popup.getByRole('textbox', { name: 'City' })).toHaveValue('Austin', { timeout: 500 });
@@ -76,11 +79,28 @@ test.describe('Port popup', () => {
   test('a short emergency number is refused with the reason', async ({ page }) => {
     await page.getByRole('button', { name: 'gi1/0/3, Up' }).click();
     const popup = page.getByRole('dialog', { name: 'gi1/0/3' });
-    await popup.getByRole('button', { name: 'Features', exact: true }).click();
+    await popup.getByRole('button', { name: 'Discovery', exact: true }).click();
     await popup.getByRole('textbox', { name: 'Emergency number (ELIN)' }).fill('911');
     await popup.getByRole('button', { name: 'Apply phone location' }).click();
     await expect(page.getByText(/10 to 25 digits/).first()).toBeVisible();
     await expect(popup).toBeVisible();
+  });
+
+  test('a Configure page opens only its own settings for a port', async ({ page }) => {
+    await openSection(page, 'Port Management', 'PoE');
+    await page.getByRole('row', { name: /^Pick gi1\/0\/3 / }).getByText('gi1/0/3', { exact: true }).click();
+    const popup = page.getByRole('dialog', { name: 'gi1/0/3' });
+    await expect(popup.getByText('Power over Ethernet', { exact: true })).toBeVisible();
+    await expect(popup.getByRole('button', { name: 'Discovery', exact: true })).toHaveCount(0);
+    await expect(popup.getByText('Port security', { exact: true })).toHaveCount(0);
+    await popup.getByRole('button', { name: 'Close' }).click();
+
+    await openSection(page, 'Security', 'Port Security');
+    await page.getByRole('row', { name: /^Pick gi1\/0\/3 / }).getByText('gi1/0/3', { exact: true }).click();
+    await expect(popup.getByText('Port security', { exact: true })).toBeVisible();
+    await expect(popup.getByText('Storm control', { exact: true })).toBeVisible();
+    await expect(popup.getByText('Power over Ethernet', { exact: true })).toHaveCount(0);
+    await expect(popup.getByText('Trusted port', { exact: true })).toHaveCount(0);
   });
 
   // The PoE tab's Priority box: the one that offers "critical".

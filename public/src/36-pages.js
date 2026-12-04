@@ -835,7 +835,7 @@
     }
     const cols = cfg.cols || epColumns(cfg.view);
     mountInto(body, s, p, 'fc:' + p.key, ['Port'].concat(cols, s.target ? [''] : []), rows.map((x) => {
-      const cells = [{ v: x.name, click: x.detail, tag: x.lag ? 'In ' + x.lag : undefined }]
+      const cells = [{ v: x.name, click: { open: () => openPortDetail(s, x.detail, { focus: cfg.form }) }, tag: x.lag ? 'In ' + x.lag : undefined }]
         .concat(cfg.cells ? cfg.cells(s, x) : epCells(s, cfg.view, x));
       if (s.target) cells.push({ cellNode: actGroup([actBtn(cfg.inUse(x) ? 'Edit' : cfg.verb, () => openPortPicker(s, cfg, [x.ifx]), '', cfg.title + ': ' + x.name)]), sig: cfg.inUse(x) ? 'e' : 'a' });
       return { key: 'p:' + x.ifx, cells };

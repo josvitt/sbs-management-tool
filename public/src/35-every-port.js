@@ -257,7 +257,7 @@
       box.setAttribute('aria-label', 'Pick ' + x.name);
       box.addEventListener('change', () => epToggle(s, p, k, box.checked));
       return { key: 'p:' + k, cells: [{ cellNode: box, sig: 'c' + (s.epSel.has(k) ? 1 : 0) },
-        { v: x.name, click: x.detail, tag: x.lag ? 'In ' + x.lag : undefined }].concat(epCells(s, view.key, x)) };
+        { v: x.name, click: { open: () => openPortDetail(s, x.detail, { focus: view.key }) }, tag: x.lag ? 'In ' + x.lag : undefined }].concat(epCells(s, view.key, x)) };
     }));
     if (!shown.length && !s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No port matches \u201c' + s.epFind + '\u201d.'));
     epSync(s, p);

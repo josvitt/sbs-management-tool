@@ -332,7 +332,7 @@
     const cands = ipv4AddCandidates(s);
     openTabbedPopout(s, 'Add IPv4 address', [{ label: 'Add IPv4 address', fill: (pane, close) => {
       if (!cands.length) {
-        pane.appendChild(el('div', 'card-sub', 'Every VLAN and routed port already has an IPv4 address. Create a VLAN, or make a port routed on its Switchport tab, to add another.'));
+        pane.appendChild(el('div', 'card-sub', 'Every VLAN and routed port already has an IPv4 address. Create a VLAN, or make a port routed on its VLANs tab, to add another.'));
         return;
       }
       const pick = el('div', 'snmp-form acl-form');

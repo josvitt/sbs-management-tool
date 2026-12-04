@@ -156,18 +156,36 @@ test('who is signed in and the 802.1X settings are separate cards', () => {
   assert.doesNotMatch(read('09-aaa.js'), /repaintPanel\(s, 'auth'\)/);
 });
 
-test('the port popout offers every per-port setting, in fewer tabs', () => {
+test('the port popout’s tabs follow the switch’s chapters, and each part of the old Features tab has one home', () => {
   const src = read('06-panels.js');
   const pop = slice(src, '  function openPortDetail(s, detail, opts) {', '\n  }\n');
-  assert.match(pop, /if \(front && detail\.poe\) tabs\.push\(portPoeTab\(s, Number\(detail\.ifIndex\)\)\)/);
-  assert.match(pop, /stackedTab\('Features', \[portFeaturesTab\(s, Number\(detail\.ifIndex\)\), secPortTab\(s, Number\(detail\.ifIndex\)\)\]\)/);
-  assert.match(pop, /tabs\.push\(qosPortTab\(s, Number\(detail\.ifIndex\)\)\)/);
-  assert.doesNotMatch(pop, /tabs\.push\(secPortTab/);
-  // Voice VLAN sits under Switchport, and has a tab only where there is no Switchport tab.
+  const labels = [...pop.matchAll(/label: '([^']+)'|portFeaturesTab\(s, ifn, '([^']+)'|stackedTab\('([^']+)'/g)].map((m) => m[1] || m[2] || m[3]);
+  assert.deepEqual(labels.filter((l) => ['Port', 'Green Ethernet', 'VLANs', 'Discovery', 'Security', 'ACL', 'Diagnostics'].includes(l)),
+    ['Port', 'Green Ethernet', 'VLANs', 'VLANs', 'Discovery', 'Security', 'ACL', 'Diagnostics']);
+  assert.doesNotMatch(pop, /'Features'|'Switchport'|'Counters'/);
+  // Every part of the old Features tab is shown on exactly one tab.
+  const parts = ['protected', 'loopback', 'udld', 'green', 'eee', 'discovery', 'lldpsends', 'location', 'portsec', 'storm', 'cable'];
+  const used = [...pop.matchAll(/\[((?:'[a-z]+'(?:, )?)+)\]/g)].flatMap((m) => m[1].split(', ').map((x) => x.replace(/'/g, '')));
+  for (const k of parts) assert.ok(used.includes(k), k);
+  assert.match(pop, /focus \? \['protected'\] : \['protected', 'loopback', 'udld'\]/);
+  assert.match(pop, /stackedTab\('Security', secParts\)/);
+  // Voice VLAN sits under the VLANs tab, and has a tab only where there is none.
   assert.match(pop, /if \(voiceOuiMode\) \{ pane\.appendChild\(el\('div', 'port-detail-sub', 'Voice VLAN'\)\); voiceFill\(pane\); \}/);
-  for (const [f, fn] of [['28-port-features.js', 'portFeaturesTab'], ['28-port-features.js', 'portPoeTab'], ['29-stp-settings.js', 'stpPortTab'], ['32-qos.js', 'qosPortTab']]) {
-    assert.match(read(f), new RegExp('function ' + fn + '\\(s, ifx\\) \\{\\n    return \\{ label: \'[^\']+\', fill: \\(pane\\) => panelLoaded\\('), f);
-  }
+  const pf = read('28-port-features.js');
+  for (const k of parts) assert.ok(pf.includes("want('" + k + "')"), k);
+});
+
+test('a Configure page’s port table opens only that page’s settings for the port', () => {
+  const src = read('06-panels.js');
+  const focus = slice(src, '  const PORT_FOCUS = {', '\n  };\n');
+  for (const k of ['status', 'poe', 'vlans', 'stp', 'qos', 'security', 'trust', 'dot1x']) assert.ok(focus.includes(' ' + k + ': {'), k);
+  assert.match(focus, /security: \{ parts: \['portsec', 'storm'\], label: 'Port Security' \}/);
+  assert.match(read('35-every-port.js'), /click: \{ open: \(\) => openPortDetail\(s, x\.detail, \{ focus: view\.key \}\) \}/);
+  assert.match(read('36-pages.js'), /click: \{ open: \(\) => openPortDetail\(s, x\.detail, \{ focus: cfg\.form \}\) \}/);
+  // Every Every port view and feature card form has its focus.
+  const views = [...read('35-every-port.js').matchAll(/\{ key: '([a-z]+)', label:/g)].map((m) => m[1]);
+  const forms = [...read('36-pages.js').matchAll(/form: '([a-z0-9]+)'/g)].map((m) => m[1]);
+  for (const k of views.concat(forms)) assert.ok(focus.includes(' ' + k + ': {'), k);
 });
 
 test('pages have no description under their title, and Uptime does not send anyone to Reboot', () => {
