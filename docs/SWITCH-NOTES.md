@@ -1165,10 +1165,23 @@ both tables empty (no keys installed), so no switch-made row exists to copy.
   value = 880428628 ***** FATAL ERROR ****** Reporting Task: SNMP" and
   restarted; SNMP was silent for about four minutes. So the app never reads
   column 2 of the fingerprint table (the key's type comes from its own
-  text), and the live test walks column 4 only. A walk of that table from
-  the MIB explorer would still crash a switch holding an ECDSA key. ECDSA
-  keys stay refused: whether the switch takes one when column 2 is left
-  alone is not tested.
+  text), and the live test walks column 4 only. ECDSA keys stay refused:
+  whether the switch takes one when column 2 is left alone is not tested.
+- **A GETBULK can read column 2 without naming it** (review of 3 Dec 2026,
+  from the MIB's order, not seen on a switch). In the switch's order the key
+  table's last column (.3.1.4) is followed by the fingerprint table's user
+  name (.5.1.1) and then column 2; there is no .4 table. A GETBULK asks the
+  switch for up to 20 rows after the last one it names, so v2.19.0 to
+  v2.25.0, which walked the key table's columns 3 and 4 in bulk, had the
+  switch read column 2 on every read of a short key table, and adding a key
+  read it too; the app threw those rows away, but the switch had worked
+  them out. A walk from the MIB explorer could do the same. From v2.25.1
+  the key table is walked one row a request (GETNEXT), column 3 only, and
+  snmp-core's NEVER_READ guard (SERVER-STANDARD §3a-ii) moves every
+  GETNEXT or GETBULK that could reach column 2 past it and refuses a GET of
+  it. So a switch with an ECDSA key added from its command line is no
+  longer read into a crash by the app. The explorer then shows no rows for
+  the key table's status column or the fingerprint table's columns 1 to 3.
 
 ## PoE settings and LLDP-MED network policies (`switch-phonepower.js`, `41-phonepower.js`)
 

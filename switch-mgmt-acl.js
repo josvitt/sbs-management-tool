@@ -117,7 +117,7 @@ function checkRule(r) {
   const action = r.action === 'deny' ? 'deny' : (r.action === 'permit' ? 'permit' : null);
   if (!action) throw new Error('The action must be permit or deny.');
   const service = String(r.service || 'any');
-  if (!(service in SERVICE_CODE)) throw new Error('The service must be any, telnet, snmp, http, https or ssh.');
+  if (!Object.hasOwn(SERVICE_CODE, service)) throw new Error('The service must be any, telnet, snmp, http, https or ssh.');
   let address = String(r.address || '').trim();
   let prefix = r.prefix == null || r.prefix === '' ? null : Number(r.prefix);
   const m = /^(.+)\/(\d{1,3})$/.exec(address);

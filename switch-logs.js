@@ -230,7 +230,7 @@ async function setLevels(session, levels) {
   const want = {};
   for (const k of ['buffer', 'flash']) {
     if (levels[k] == null || levels[k] === '') continue;
-    if (!(levels[k] in LEVEL_OF)) throw new Error('The ' + k + ' level must be one of ' + Object.keys(LEVEL_OF).join(', ') + '.');
+    if (!Object.hasOwn(LEVEL_OF, levels[k])) throw new Error('The ' + k + ' level must be one of ' + Object.keys(LEVEL_OF).join(', ') + '.');
     want[k] = LEVEL_OF[levels[k]];
   }
   if (!Object.keys(want).length) throw new Error('Nothing to change.');
