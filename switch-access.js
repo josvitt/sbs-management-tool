@@ -687,15 +687,12 @@ async function readCertificatePem(session, id, type) {
   const t = { request: 1, certificate: 2 }[type];
   if (!t) throw new Error('type must be request or certificate.');
   const n = wholeIn(id, 1, 2, 'The certificate');
+  // One fragment a GET: .253 answered tooBig to eight in one (4 Dec 2026).
   const parts = [];
-  for (let f = 0; f < 40; f += 8) {
-    const vbs = await getChunk(session, Array.from({ length: 8 }, (_, i) => CERT_EXPORT_TEXT + '.' + n + '.' + t + '.' + (f + i)));
-    let ended = false;
-    for (const vb of vbs) {
-      if (!vb || snmp.isVarbindError(vb) || vb.value == null) { ended = true; break; }
-      parts.push(Buffer.isBuffer(vb.value) ? vb.value.toString('latin1') : String(vb.value));
-    }
-    if (ended) break;
+  for (let f = 0; f < 40; f++) {
+    const [vb] = await getChunk(session, [CERT_EXPORT_TEXT + '.' + n + '.' + t + '.' + f]);
+    if (!vb || snmp.isVarbindError(vb) || vb.value == null) break;
+    parts.push(Buffer.isBuffer(vb.value) ? vb.value.toString('latin1') : String(vb.value));
   }
   return parts.length ? parts.join('') : null;
 }
