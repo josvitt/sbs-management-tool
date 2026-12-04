@@ -1454,6 +1454,11 @@ Tested on .253, 4 Dec 2026, spare certificate 2 only:
   Save2 is slot 2's save; the app uses Save for slot 1 (it read 1 where
   Save2 read 2) with Save2 as the fallback. Slot 1 is not tested, since
   HTTPS uses it.
+- `scripts/switch-test-cert-import.js` (second run, the app's own routes):
+  request, a fresh certificate for the same key, then the one before it
+  installed back through `/api/access/certificate/import` via "a fragment
+  per SET, then format and Save2" and read back byte for byte. 11 checks
+  passed, RESTORED OK.
 
 ## MIB databases
 
