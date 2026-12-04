@@ -1293,7 +1293,29 @@ Read on .253 (C1300-24MGP-4X, 4.1.9.92), 4 Dec 2026, read only.
   per ifIndex slot (425), all 0, and `...OtherFlowCounter` (.43.0) 0. The
   per-rule counts (`rlQosAclCounterTable` V.88.24) were empty: the MIB
   says a rule is counted only when its accounting (`rlQosAceAccount`,
-  `rlQosAceTidxAccount`) is enabled, which is a write, not tried yet.
+  `rlQosAceTidxAccount`) is enabled.
+- **Per-rule counts: the MIB supports them; .253 did not fill the table;
+  cause unknown.** `scripts/switch-probe-acl-counters.js`, three runs on .253
+  (4.1.9.92), 4 Dec 2026. `rlQosAceTidxAccount` (V.88.31.1.13) is
+  BinaryStatus disable 1 / enable 2, and every rule read 1. On a working
+  rule the column alone took 2 and read back 2, the rule staying active. A
+  createAndGo carrying accounting (status last, or status first, at the
+  next number or +20) was answered without error but left no row; a rule
+  the panel made and then the column alone did read 2. The list (permit ip
+  any any, plus permit tcp to 443, both counting) bound to gi1/0/1 for input
+  (link up, live traffic, input default permit while bound) for 20 seconds:
+  `rlQosAclCounterTable` (V.88.24) walked empty and a GET of
+  `.1.4.<ifIndex>.<acl>.<ace>` answered nothing for either rule. Not tried:
+  a log action (deny-log, permit-log), an output binding, a VLAN binding,
+  or checking the switch's own web page or CLI for counts. Until one of
+  those shows counts, the app does not offer per-rule counts.
+- **A half-made port row refuses an ACL binding too.** On the same run,
+  gi1/0/4's `rlQosIfPolicyMapStatus` (.13) read createAndGo (4), as in the
+  QoS notes, and `rlQosIfAclIn` alone answered WrongValue; with RowStatus
+  active (1) in the same SET it was taken and the row then read active.
+  gi1/0/1 (active) took the plain form. The panel's Apply binding now sends
+  the plain SET and, on a refusal, the same SET with the row made active
+  (v2.28.1).
 
 ## Reset buttons (`switch-clear.js`, `routes/clear.js`)
 

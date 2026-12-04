@@ -105,7 +105,7 @@ function load(sw) {
   vm.createContext(ctx);
   const api = vm.runInContext(helpers + '\n' + read('14-acl.js') + `
     ;({ aclModel, aclRuleView, decodeTuple, buildTupleMap, ipTupleHex, ipv6TupleHex, macTupleHex, ipv6ToHex, hexToIpv6, protoTupleHex, ACE_TUPLE_COLS,
-        createQosAce, editQosAce, deleteQosAce, deleteQosAcl, aclDeleteLock, aclRefresh })`, ctx);
+        createQosAce, editQosAce, deleteQosAce, deleteQosAcl, aclDeleteLock, aclRefresh, setIfAclBinding, QOS_IFPOL })`, ctx);
   const s = { target: { host: '10.0.0.2' }, host: '10.0.0.2', health: Object.assign({ scalars: {} }, sw.health()) };
   return { api, s };
 }
@@ -391,4 +391,29 @@ test('MAC addresses encode with a wildcard, and an odd wildcard is not edited', 
   const odd = api.decodeTuple({ type: 10, v2: '001122334455ff00ff00ff00' });
   assert.equal(odd.text, '00:11:22:33:44:55 ignoring ff:00:ff:00:ff:00');
   assert.equal(odd.oddMask, true);
+});
+
+test('a binding refused by a half-made port row is sent again with the row made active', async () => {
+  const sw = fakeSwitch(seed());
+  const { api, s } = load(sw);
+  const bindings = [];
+  sw.set = (vbs) => {
+    bindings.push(plain(vbs));
+    const active = vbs.some((v) => v.oid === api.QOS_IFPOL.rowStatus + '.4.2' && v.value === 1);
+    return { ok: true, status: 200, body: active ? {} : { error: 'WrongValue: ' + vbs[0].oid } };
+  };
+  const vbs = [{ oid: api.QOS_IFPOL.aclIn + '.4.2', type: 'Integer', value: 3 }];
+  await api.setIfAclBinding(s, '4.2', vbs);
+  assert.equal(bindings.length, 2);
+  assert.deepEqual(bindings[1], plain(vbs).concat([{ oid: '1.3.6.1.4.1.9.6.1.101.88.13.1.13.4.2', type: 'Integer', value: 1 }]));
+
+  // A row that is active takes the plain SET; nothing more is sent.
+  bindings.length = 0;
+  sw.set = (v) => { bindings.push(plain(v)); return { ok: true, status: 200, body: {} }; };
+  await api.setIfAclBinding(s, '4.2', vbs);
+  assert.equal(bindings.length, 1);
+
+  // Both refused: the first refusal is the one reported.
+  sw.set = (v) => ({ ok: true, status: 200, body: { error: v.length > 1 ? 'second' : 'first' } });
+  await assert.rejects(api.setIfAclBinding(s, '4.2', vbs), /first/);
 });
