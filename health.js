@@ -1091,9 +1091,9 @@ function decorateDiscovered(h) {
 }
 
 /**
- * The bytes of a capabilities bitmap as a collection carries it: formatVarbind
- * shows bytes that are not text as "28 00" (hex), and bytes that happen to be
- * printable as that text ("(" for 0x28).
+ * The bytes of a capabilities bitmap as a collection carries it: "28 00"
+ * (hex; LldpSystemCapabilitiesMap is BITS, which is always read as hex). Text
+ * ("(" for 0x28) is still taken, as a collection from before types gave it.
  */
 function capBytes(c) {
   const v = c && c.value !== undefined ? c.value : c;

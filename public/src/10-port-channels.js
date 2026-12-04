@@ -153,6 +153,13 @@
     const portKey = new Map();   // portIfIndex -> actor admin key
     const portAttached = new Map(); // portIfIndex -> attached agg id
     const portState = new Map();  // portIfIndex -> actor admin state (hex; a2=LACP, empty=static)
+    // LacpState is BITS, lacpActivity(0) first: the first byte's high bit. A
+    // port that is not running LACP still has other bits set (0x22 is
+    // Aggregation + Defaulted), so "not zero" is not the test.
+    const lacpActive = (st) => {
+      const hex = String(st == null ? '' : st).replace(/0x|\s|\(hex\)/gi, '');
+      return /^[0-9a-f]{2}/i.test(hex) && (parseInt(hex.slice(0, 2), 16) & 0x80) !== 0;
+    };
     for (const r of (h.lagPortKey || [])) {
       portKey.set(String(r.index), dv2(r.dot3adAggPortActorAdminKey));
       portAttached.set(String(r.index), dv2(r.dot3adAggPortAttachedAggID));
@@ -208,10 +215,9 @@
       const bitMembers = mem ? decodePortList(mem.dot3adAggPortListPorts && (mem.dot3adAggPortListPorts.value !== undefined ? mem.dot3adAggPortListPorts.value : mem.dot3adAggPortListPorts.display)) : [];
       const members = keyMembers.length ? keyMembers.sort((a, b) => a - b) : bitMembers;
       // Mode from the members' actual actor state (the creation-table flags are
-      // not writable/reliable): a member running LACP has a non-empty state
-      // (e.g. "a2"); a static member's state is empty/zero.
-      const memStates = members.map((p) => String(portState.get(String(p)) || '').replace(/0x|\s|\(hex\)|"/gi, ''));
-      const anyLacp = memStates.some((st) => st && !/^0*$/.test(st));
+      // not writable/reliable): a member running LACP has LACP_Activity set
+      // (e.g. "a2"); a static member's state lacks it ("22", "00" or empty).
+      const anyLacp = members.some((p) => lacpActive(portState.get(String(p))));
       const mode = !members.length ? '\u2014' : (anyLacp ? 'LACP' : 'static');
       const memNames = members.map((p) => nameByIdx.get(String(p)) || ('if' + p)).join(', ') || '\u2014';
       const chName = c._name || nameByIdx.get(aggIdx) || ('Po/' + aggIdx);
@@ -284,8 +290,7 @@
       // Current mode from members' actor state (not the unreliable creation flags).
       // An empty channel starts on static, which is what the old "off" choice
       // wrote when members were added under it.
-      const curStates = currentMembers.map((p) => String(portState.get(String(p)) || '').replace(/0x|\s|\(hex\)|"/gi, ''));
-      modeSel.value = curStates.some((st) => st && !/^0*$/.test(st)) ? 'lacp' : 'static';
+      modeSel.value = currentMembers.some((p) => lacpActive(portState.get(String(p)))) ? 'lacp' : 'static';
       grid.appendChild(field('Mode', modeSel));
       form.appendChild(modeSec.sec);
 
@@ -344,10 +349,7 @@
         // RE-ADDING it with the new state. We therefore split the writes into
         // two sequential phases: remove first, then add. A member whose mode is
         // unchanged is left alone.
-        const curMode = (pIdx) => {
-          const st = String(portState.get(String(pIdx)) || '').replace(/0x|\s|\(hex\)|"/gi, '');
-          return (st && !/^0*$/.test(st)) ? 'lacp' : 'static';
-        };
+        const curMode = (pIdx) => (lacpActive(portState.get(String(pIdx))) ? 'lacp' : 'static');
         const removeSteps = [];   // phase 1: key -> 0
         const addSteps = [];      // phase 2: state + key
         const rollbackSteps = [];  // restore phase-1 ports if phase 2 fails

@@ -170,6 +170,12 @@
     r: 'read-only', rw: 'read-write', rc: 'read-create',
     n: 'not-accessible', w: 'write-only', afn: 'notify'
   };
+  // How the app reads an OCTET STRING or BITS value of this type.
+  const READ_AS = {
+    text: 'text', mac: 'MAC address', ipv4: 'IPv4 address', ipv6: 'IPv6 address',
+    inet: 'IP address (IPv4 or IPv6)', portlist: 'list of ports', datetime: 'date and time',
+    bits: 'named bits', hex: 'bytes, in hex', octets: 'text if printable, otherwise hex'
+  };
 
   function showMibDetail(e) {
     clear(mibDetail);
@@ -187,6 +193,9 @@
     kv('Shape', shape);
     kv('Access', ACCESS_LABEL[e.access] || e.access || 'unknown');
     kv('Syntax', e.syntax);
+    // What the syntax comes down to, when it names a convention.
+    if (e.type && e.type.tc) kv('Type', e.type.base + (e.type.size ? ' (' + e.type.size + ' bytes)' : ''));
+    if (e.type && READ_AS[e.type.encoding]) kv('Read as', READ_AS[e.type.encoding]);
     kv('Units', e.units);
     kv('Defined in', e.mib);
     if (e.description) mibDetail.appendChild(el('div', 'd-desc', e.description));

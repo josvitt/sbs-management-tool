@@ -6,6 +6,7 @@
  * and the response watchdog. Moved verbatim out of server.js.
  */
 
+const net = require('net');
 const snmp = require('net-snmp');
 const log = require('./logger');
 const mib = require('./mibdb');
@@ -648,6 +649,11 @@ function formatBitsPerSecond(n) {
   return v + ' bps';
 }
 
+// How an OCTET STRING is read comes from the MIB database: each object's
+// resolved type carries an `encoding` (docs/MIB-DB.md). Only an object the
+// database does not know, or one its MIB leaves as a bare OCTET STRING
+// ("octets"), is guessed at: text when printable, otherwise hex. A database
+// from before encodings existed still gets MACs from the syntax's name.
 const MAC_SYNTAX = /PhysAddress|MacAddress/i;
 
 function looksPrintable(text) {
@@ -655,24 +661,107 @@ function looksPrintable(text) {
   return /^[\x20-\x7e\r\n\t]*$/.test(text);
 }
 
+function octetEncoding(mibEntry) {
+  if (mibEntry && mibEntry.type && mibEntry.type.encoding) return mibEntry.type.encoding;
+  if (MAC_SYNTAX.test((mibEntry && mibEntry.syntax) || '')) return 'mac';
+  return 'octets';
+}
+
+const spacedHex = (buf) => (buf.toString('hex').match(/../g) || []).join(' ');
+
+/**
+ * Bytes as hex, as value and display have always carried them (the pages
+ * parse both), plus `decoded`: what the type says the bytes mean, when it
+ * says ("ports 1-4", "192.0.2.1", "bridge, router").
+ */
+function asHex(buf, decoded) {
+  const hex = spacedHex(buf);
+  if (!buf.length) return { value: '', display: '(empty)' };
+  const out = { value: hex, display: hex + '  (hex)' };
+  if (decoded) out.decoded = decoded;
+  return out;
+}
+
+function ipv6Text(buf) {
+  const g = [];
+  for (let i = 0; i < 16; i += 2) g.push(buf.readUInt16BE(i).toString(16));
+  // The longest run of two or more zero groups becomes "::" (RFC 5952).
+  let best = -1, bestLen = 1;
+  for (let i = 0; i < 8; i++) {
+    let j = i;
+    while (j < 8 && g[j] === '0') j++;
+    if (j - i > bestLen) { best = i; bestLen = j - i; }
+  }
+  if (best < 0) return g.join(':');
+  return g.slice(0, best).join(':') + '::' + g.slice(best + bestLen).join(':');
+}
+
+function addressText(buf, encoding) {
+  if (buf.length === 4 && encoding !== 'ipv6') return Array.from(buf).join('.');
+  if (buf.length === 16 && encoding !== 'ipv4') return ipv6Text(buf);
+  return null;
+}
+
+/** "1-4, 9" from a bitmap whose first byte's high bit is number 1. */
+function bitRanges(buf) {
+  const on = [];
+  for (let i = 0; i < buf.length * 8; i++) if (buf[i >> 3] & (0x80 >> (i & 7))) on.push(i + 1);
+  const out = [];
+  for (let i = 0; i < on.length; i++) {
+    let j = i;
+    while (j + 1 < on.length && on[j + 1] === on[j] + 1) j++;
+    out.push(j > i ? on[i] + '-' + on[j] : String(on[i]));
+    i = j;
+  }
+  return out.join(', ');
+}
+
+/** RFC 2579 DateAndTime: 8 bytes, or 11 with the offset from UTC. */
+function dateAndTimeText(buf) {
+  if (buf.length !== 8 && buf.length !== 11) return null;
+  const p2 = (n) => String(n).padStart(2, '0');
+  let s = buf.readUInt16BE(0) + '-' + p2(buf[2]) + '-' + p2(buf[3]) + ' '
+    + p2(buf[4]) + ':' + p2(buf[5]) + ':' + p2(buf[6]) + (buf[7] ? '.' + buf[7] : '');
+  if (buf.length === 11) s += ' ' + String.fromCharCode(buf[8]) + p2(buf[9]) + ':' + p2(buf[10]);
+  return s;
+}
+
 function formatOctetString(buf, mibEntry) {
-  const syntax = (mibEntry && mibEntry.syntax) || '';
-  if (MAC_SYNTAX.test(syntax) || buf.length === 6) {
-    // 6 raw bytes in a PhysAddress column is a MAC; render it the way it
-    // appears everywhere else in the switch UI and CLI.
+  const encoding = octetEncoding(mibEntry);
+  if (encoding === 'mac') {
+    // Rendered the way it appears everywhere else in the switch UI and CLI.
     const hex = buf.toString('hex').toUpperCase().match(/../g) || [];
-    if (MAC_SYNTAX.test(syntax)) return { value: hex.join(':'), display: hex.join(':') };
+    return { value: hex.join(':'), display: hex.join(':') };
   }
-  const text = buf.toString('utf8');
-  if (looksPrintable(text)) {
-    const trimmed = text.replace(/\0+$/, '');
-    return {
-      value: trimmed,
-      display: trimmed.length ? trimmed : '(empty)'
-    };
+  if (encoding === 'ipv4' || encoding === 'ipv6' || encoding === 'inet') {
+    // The value stays hex, as every reader of an address column expects;
+    // decoded is the address. An InetAddress whose type column says
+    // dns(16) holds a name: any other length is read as a guess.
+    const address = addressText(buf, encoding);
+    if (address) return asHex(buf, address);
+    return formatOctetString(buf, { type: { encoding: 'octets' } });
   }
-  const hex = (buf.toString('hex').match(/../g) || []).join(' ');
-  return { value: hex, display: hex + '  (hex)' };
+  if (encoding === 'portlist') {
+    const ports = bitRanges(buf);
+    return asHex(buf, ports ? 'ports ' + ports : 'no ports');
+  }
+  if (encoding === 'bits') {
+    const names = [];
+    for (let i = 0; i < buf.length * 8; i++) {
+      if (buf[i >> 3] & (0x80 >> (i & 7))) names.push((mibEntry.enum && mibEntry.enum[String(i)]) || 'bit ' + i);
+    }
+    return asHex(buf, names.length ? names.join(', ') : 'none');
+  }
+  if (encoding === 'datetime') return asHex(buf, dateAndTimeText(buf));
+  if (encoding === 'hex') return asHex(buf);
+  const trimmed = buf.toString('utf8').replace(/\0+$/, '');
+  // Text by type may be UTF-8 (SnmpAdminString); a guess stays with ASCII.
+  const isText = encoding === 'text'
+    // eslint-disable-next-line no-control-regex
+    ? !/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\ufffd]/.test(trimmed)
+    : looksPrintable(buf.toString('utf8'));
+  if (isText) return { value: trimmed, display: trimmed.length ? trimmed : '(empty)' };
+  return asHex(buf);
 }
 
 /**
@@ -739,13 +828,14 @@ function describeVarbind(vb) {
   const info = mib.entryForOid(vb.oid);
   const mibEntry = info && info.entry;
   const typeName = snmp.ObjectType[vb.type] || String(vb.type);
-  const { value, display } = formatVarbind(typeName, vb.value, mibEntry);
+  const { value, display, decoded } = formatVarbind(typeName, vb.value, mibEntry);
   const out = {
     oid: vb.oid,
     type: typeName,
     value,
     display
   };
+  if (decoded) out.decoded = decoded;
   if (mibEntry) {
     out.name = info.index ? `${mibEntry.name}.${info.index}` : mibEntry.name;
     out.column = mibEntry.name;
@@ -796,6 +886,31 @@ function snmpResponder(res, session, label, ms) {
   };
 }
 
+/**
+ * The bytes a MAC or IP address written as text stands for, when the
+ * column's encoding (docs/MIB-DB.md) says it holds those bytes; null when it
+ * does not, or the text is not one (it is then sent as the text it is).
+ */
+function textToOctets(text, encoding) {
+  const t = String(text).trim();
+  if (encoding === 'mac') {
+    const hex = /^[0-9a-f]{2}([:-]?)[0-9a-f]{2}(\1[0-9a-f]{2}){4}$/i.test(t) ? t.replace(/[:-]/g, '')
+      : /^[0-9a-f]{4}\.[0-9a-f]{4}\.[0-9a-f]{4}$/i.test(t) ? t.replace(/\./g, '') : null;
+    return hex ? Buffer.from(hex, 'hex') : null;
+  }
+  if ((encoding === 'ipv4' || encoding === 'inet') && net.isIPv4(t)) return Buffer.from(t.split('.').map(Number));
+  if ((encoding === 'ipv6' || encoding === 'inet') && net.isIPv6(t) && !t.includes('.') && !t.includes('%')) {
+    const [head, tail] = t.split('::');
+    const groups = (x) => (x ? x.split(':') : []);
+    const h = groups(head), tl = tail === undefined ? [] : groups(tail);
+    const all = tail === undefined ? h : [...h, ...Array(8 - h.length - tl.length).fill('0'), ...tl];
+    const buf = Buffer.alloc(16);
+    all.forEach((g, i) => buf.writeUInt16BE(parseInt(g, 16), i * 2));
+    return buf;
+  }
+  return null;
+}
+
 // The ONE conversion from the JSON varbind shape the UI and the plan builders
 // use ({ oid, type, value | valueHex }) to what net-snmp's session.set takes.
 // Every SET path goes through it: /api/snmp/set, snmp-config's bundle, and the
@@ -820,7 +935,15 @@ function mapSetVarbinds(varbinds) {
     } else {
       value = vb.value;
     }
-    return { oid: mib.resolveOid(vb.oid), type, value };
+    const oid = mib.resolveOid(vb.oid);
+    if (type === snmp.ObjectType.OctetString && typeof value === 'string') {
+      // A MAC or an address typed as text, for a column whose type says it
+      // holds the bytes: sent as the bytes, as a read shows them.
+      const info = mib.entryForOid(oid);
+      const bytes = textToOctets(value, info && info.entry && info.entry.type && info.entry.type.encoding);
+      if (bytes) value = bytes;
+    }
+    return { oid, type, value };
   });
 }
 
@@ -908,6 +1031,7 @@ module.exports = {
   redactTarget,
   snmpResponder,
   mapSetVarbinds,
+  textToOctets,
   snmpConfigBundle,
   boundedWalkRaw,
   snmpSetPromise,
