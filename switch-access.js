@@ -85,6 +85,7 @@
  */
 
 const snmp = require('net-snmp');
+const crypto = require('node:crypto');
 const { getChunk, getScalars, num, truth, text } = require('./switch-read');
 const { walkColumns, getRows } = require('./switch-ports');
 const { setVarbinds, tryForms, nameIndex, I, G, OCT } = require('./snmp-write');
@@ -98,6 +99,16 @@ const BANNER_CLEAR = BANNER + '.3.0';
 const QUIET = V + '.79.85.1';
 const CERTS = V + '.100.16.1';
 const CERT_GEN = V + '.100.1.1';
+// rlSslCertificateExportTable (index id . type . fragment): only types 1
+// (signing request, PEM) and 2 (certificate, PEM) are ever asked for; type 4
+// holds the private key. rlSslCertificateImportTable (index id . format .
+// fragment, x509 = 1): 4 text, 5 RowStatus. rlSslCertificateSave copies the
+// import rows of the id it is set to into that slot.
+const CERT_EXPORT_TEXT = V + '.100.2.1.4';
+const CERT_IMPORT = V + '.100.6.1';
+const CERT_SAVE = V + '.100.3.0';
+const CERT_SAVE_FORMAT = V + '.100.4.0';
+const CERT_FRAGMENT = 160;
 const SSH_KEYS = V + '.78.2.3.1';
 const SSH_PRINTS = V + '.78.2.5.1';
 
@@ -622,6 +633,19 @@ async function setSignInSetting(session, key, value) {
 
 const CERT_FIELDS = { country: [3, 2, 2], state: [4, 1, 64], locality: [5, 1, 64], organization: [6, 1, 64], unit: [7, 1, 64], commonName: [8, 1, 64] };
 
+const genVb = (c, v) => (typeof v === 'number' ? I(CERT_GEN + '.' + c + '.1', v) : OCT(CERT_GEN + '.' + c + '.1', Buffer.from(v, 'utf8')));
+/** The subject fields of a certificate or signing request, checked. */
+function subjectFields(o) {
+  const out = [];
+  for (const [k, [c, lo, hi]] of Object.entries(CERT_FIELDS)) {
+    const v = String(o[k] == null ? '' : o[k]).trim();
+    if (!v) continue;
+    if (v.length < lo || v.length > hi) throw new Error(k === 'country' ? 'The country is two letters, such as US.' : 'Each name field is at most 64 characters.');
+    out.push(genVb(c, k === 'country' ? v.toUpperCase() : v));
+  }
+  return out;
+}
+
 /**
  * Make a new self-signed certificate (and a new RSA key) in slot `id`.
  * opts: { id, commonName, organization?, unit?, locality?, state?, country?,
@@ -639,15 +663,8 @@ async function generateCertificate(session, opts) {
   const s = await getScalars(session, { httpsCert: SCALARS.httpsCert });
   if (Number(s.httpsCert) === id && !o.inUse) throw new Error('Certificate ' + id + ' is the one HTTPS uses. Confirm to replace it.');
   const before = (await readCertificates(session)).find((c) => c.id === id);
-  const g = (c, v) => (typeof v === 'number' ? I(CERT_GEN + '.' + c + '.1', v) : OCT(CERT_GEN + '.' + c + '.1', Buffer.from(v, 'utf8')));
-  const fields = [g(2, id), g(9, days), g(10, keyBits)];
-  for (const [k, [c, lo, hi]] of Object.entries(CERT_FIELDS)) {
-    const v = String(o[k] == null ? '' : o[k]).trim();
-    if (!v) continue;
-    if (v.length < lo || v.length > hi) throw new Error(k === 'country' ? 'The country is two letters, such as US.' : 'Each name field is at most 64 characters.');
-    fields.push(g(c, k === 'country' ? v.toUpperCase() : v));
-  }
-  const action = g(12, 1);
+  const fields = [genVb(2, id), genVb(9, days), genVb(10, keyBits)].concat(subjectFields(o));
+  const action = genVb(12, 1);
   const r = await tryForms(session, [
     ['one PDU', [fields.concat([action])]],
     ['fields, then the action', [fields, [action]]]
@@ -659,7 +676,118 @@ async function generateCertificate(session, opts) {
   return Object.assign({ id, certificate: now }, r);
 }
 
+// ---- Installing a certificate signed by a CA (v2.27) ----
+
+/**
+ * The PEM text of one slot's signing request (type 'request') or
+ * certificate (type 'certificate'), joined from its fragments (numbered from
+ * 0, 160 characters each, as .253 keeps them). null when there is none.
+ */
+async function readCertificatePem(session, id, type) {
+  const t = { request: 1, certificate: 2 }[type];
+  if (!t) throw new Error('type must be request or certificate.');
+  const n = wholeIn(id, 1, 2, 'The certificate');
+  const parts = [];
+  for (let f = 0; f < 40; f += 8) {
+    const vbs = await getChunk(session, Array.from({ length: 8 }, (_, i) => CERT_EXPORT_TEXT + '.' + n + '.' + t + '.' + (f + i)));
+    let ended = false;
+    for (const vb of vbs) {
+      if (!vb || snmp.isVarbindError(vb) || vb.value == null) { ended = true; break; }
+      parts.push(Buffer.isBuffer(vb.value) ? vb.value.toString('latin1') : String(vb.value));
+    }
+    if (ended) break;
+  }
+  return parts.length ? parts.join('') : null;
+}
+
+/**
+ * One certificate from pasted text: the first BEGIN CERTIFICATE block,
+ * rewrapped at 64 characters with LF line ends, as the switch writes its own.
+ */
+function certificatePem(textIn) {
+  const m = /-----BEGIN CERTIFICATE-----([A-Za-z0-9+/=\s]+?)-----END CERTIFICATE-----/.exec(String(textIn || ''));
+  if (!m) throw new Error('Paste the certificate in PEM form: the text from -----BEGIN CERTIFICATE----- to -----END CERTIFICATE-----.');
+  const b64 = m[1].replace(/\s+/g, '');
+  const pem = '-----BEGIN CERTIFICATE-----\n' + b64.match(/.{1,64}/g).join('\n') + '\n-----END CERTIFICATE-----\n';
+  let x509;
+  try { x509 = new crypto.X509Certificate(pem); } catch (e) { throw new Error('That is not a certificate the app can read (' + e.message + ').'); }
+  return { pem, x509 };
+}
+const spki = (x509) => x509.publicKey.export({ type: 'spki', format: 'der' });
+const samePem = (a, b) => !!a && !!b && a.replace(/\s+/g, '') === b.replace(/\s+/g, '');
+
+/**
+ * Ask the switch for a signing request (CSR) for the key in slot `id`, to
+ * have a CA sign: { id, commonName, organization?, unit?, locality?, state?,
+ * country? }. The key and the certificate in the slot stay as they are.
+ * Returns the request's PEM text, which is public.
+ */
+async function makeCertificateRequest(session, opts) {
+  const o = opts || {};
+  const id = wholeIn(o.id, 1, 2, 'The certificate');
+  if (!o.commonName || !String(o.commonName).trim()) throw new Error('Enter a common name: the switch’s address or host name.');
+  const fields = [genVb(2, id)].concat(subjectFields(o));
+  const action = genVb(12, 4);
+  const before = await readCertificatePem(session, id, 'request');
+  const r = await tryForms(session, [
+    ['one PDU', [fields.concat([action])]],
+    ['fields, then the action', [fields, [action]]]
+  ], async () => {
+    const now = await readCertificatePem(session, id, 'request');
+    return !!now && now !== before;
+  });
+  return Object.assign({ id, request: await readCertificatePem(session, id, 'request') }, r);
+}
+
+/** The import table's x509 rows for one slot, by fragment number. */
+async function importRows(session, id) {
+  const rows = await walkColumns(session, CERT_IMPORT, [5]).catch(() => []);
+  return rows.filter((r) => r.index[0] === id && r.index[1] === 1).map((r) => r.index[2]);
+}
+async function clearImportRows(session, id) {
+  const frags = await importRows(session, id);
+  if (frags.length) await setVarbinds(session, frags.map((f) => I(CERT_IMPORT + '.5.' + id + '.1.' + f, 6)));
+}
+
+/**
+ * Install a certificate a CA signed into slot `id`: the PEM goes into the
+ * import table in 160-character fragments (createAndGo, from 0), then
+ * rlSslCertificateSave copies it into the slot. It must be for the key the
+ * slot holds (made from its signing request): one for another key is
+ * refused before anything is sent. The certificate HTTPS uses is replaced
+ * only when opts.inUse is set. The read-back decides: the slot's
+ * certificate must read back as the PEM sent.
+ */
+async function importCertificate(session, opts) {
+  const o = opts || {};
+  const id = wholeIn(o.id, 1, 2, 'The certificate');
+  const { pem, x509 } = certificatePem(o.certificate);
+  const s = await getScalars(session, { httpsCert: SCALARS.httpsCert });
+  if (Number(s.httpsCert) === id && !o.inUse) throw new Error('Certificate ' + id + ' is the one HTTPS uses. Confirm to replace it.');
+  const current = await readCertificatePem(session, id, 'certificate');
+  if (current) {
+    let have = null;
+    try { have = spki(new crypto.X509Certificate(current)); } catch (e) { /* unreadable: let the switch decide */ }
+    if (have && !have.equals(spki(x509))) {
+      throw new Error('This certificate is for a different key than certificate ' + id + ' holds. Make the signing request on certificate ' + id + ' and have that signed.');
+    }
+  }
+  if (samePem(current, pem)) throw new Error('Certificate ' + id + ' is already this one. Nothing to change.');
+  await clearImportRows(session, id);
+  const chunks = pem.match(new RegExp('[\\s\\S]{1,' + CERT_FRAGMENT + '}', 'g'));
+  const rows = chunks.map((t, f) => [OCT(CERT_IMPORT + '.4.' + id + '.1.' + f, Buffer.from(t, 'latin1')), I(CERT_IMPORT + '.5.' + id + '.1.' + f, 4)]);
+  const save = [I(CERT_SAVE_FORMAT, 1), I(CERT_SAVE, id)];
+  const r = await tryForms(session, [
+    ['fragments in one PDU, then save', [rows.reduce((a, x) => a.concat(x), []), save]],
+    ['a fragment per SET, then save', rows.concat([save])],
+    ['a fragment per SET, then format and save apart', rows.concat([[save[0]], [save[1]]])]
+  ], async () => samePem(await readCertificatePem(session, id, 'certificate'), pem),
+  () => clearImportRows(session, id));
+  const now = (await readCertificates(session)).find((c) => c.id === id) || null;
+  return Object.assign({ id, certificate: now }, r);
+}
+
 module.exports = {
-  readAccess, readBanners, readLockout, readSignInSettings, readSignInMethods, setSignInSetting, readCertificates, readSshKeys, addSshKey, deleteSshKey, setSshKeyOption, parsePublicKey, setBannerText, setBannerShown, setLockout, endBlock, generateCertificate,
-  bannerSections, certTime, certName, BANNER_TEXT, BANNER_SHOW, BANNER_CLEAR, QUIET, QUIET_END, CERTS, CERT_GEN, SSH_KEYS, SSH_PRINTS, SCALARS, BANNERS, WAYS, SIGNIN, LINES, METHOD_LISTS, CMD_LISTS, CMD_LINES, DELAY_NOW
+  readAccess, readBanners, readLockout, readSignInSettings, readSignInMethods, setSignInSetting, readCertificates, readSshKeys, addSshKey, deleteSshKey, setSshKeyOption, parsePublicKey, setBannerText, setBannerShown, setLockout, endBlock, generateCertificate, makeCertificateRequest, importCertificate, readCertificatePem, certificatePem,
+  bannerSections, certTime, certName, BANNER_TEXT, BANNER_SHOW, BANNER_CLEAR, QUIET, QUIET_END, CERTS, CERT_GEN, CERT_EXPORT_TEXT, CERT_IMPORT, CERT_SAVE, CERT_SAVE_FORMAT, SSH_KEYS, SSH_PRINTS, SCALARS, BANNERS, WAYS, SIGNIN, LINES, METHOD_LISTS, CMD_LISTS, CMD_LINES, DELAY_NOW
 };

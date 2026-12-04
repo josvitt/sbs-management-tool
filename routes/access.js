@@ -11,7 +11,7 @@ const access = require('../switch-access');
 const R = require('./lib/settings-route');
 
 // The refusals switch-access.js words as the operator's mistake (a 400).
-const USER_ERROR = /must be|is \d+ to \d+|\(off\) or \d+ to \d+|is shown only|Enter a|two letters|at most|is the one HTTPS uses|Paste the public key|private key|cut off|already has a key|has no key|ECDSA keys/;
+const USER_ERROR = /must be|is \d+ to \d+|\(off\) or \d+ to \d+|is shown only|Enter a|two letters|at most|is the one HTTPS uses|Paste the public key|private key|cut off|already has a key|has no key|ECDSA keys|Paste the certificate|not a certificate the app|different key|Nothing to change/;
 const writeRoute = (app, path, what, fn, session) => R.writeRoute(app, 'access', path, what, fn, USER_ERROR, session);
 
 module.exports = function register(app) {
@@ -32,6 +32,14 @@ module.exports = function register(app) {
   // never asked twice.
   writeRoute(app, '/api/access/certificate', 'HTTPS certificate made', (s, b) => access.generateCertificate(s, R.pick(b,
     ['id', 'commonName', 'organization', 'unit', 'locality', 'state', 'country', 'days', 'keyBits', 'inUse'])), { timeout: 30000, retries: 0 });
+
+  // { id, commonName, organization?, unit?, locality?, state?, country? }:
+  // a signing request for the slot's key; the reply carries its PEM.
+  writeRoute(app, '/api/access/certificate/request', 'Certificate signing request made', (s, b) => access.makeCertificateRequest(s, R.pick(b,
+    ['id', 'commonName', 'organization', 'unit', 'locality', 'state', 'country'])), { timeout: 30000, retries: 0 });
+  // { id, certificate: PEM text, inUse? }: a certificate a CA signed for that slot's key
+  writeRoute(app, '/api/access/certificate/import', 'Signed certificate installed', (s, b) => access.importCertificate(s, R.pick(b,
+    ['id', 'certificate', 'inUse'])), { timeout: 30000, retries: 0 });
 
   // { user, key }: an OpenSSH public key line
   writeRoute(app, '/api/access/ssh-key', 'SSH key added', (s, b) => access.addSshKey(s, b.user, b.key));

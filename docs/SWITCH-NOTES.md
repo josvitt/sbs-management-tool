@@ -1419,6 +1419,28 @@ a civic address, an ELIN and a coordinate LCI each took one SET and read back
 byte for byte; an empty string cleared each, and a cleared kind has no row
 at all (a GET answers noSuchInstance). 12 checks passed, RESTORED OK.
 
+## Installing a CA-signed certificate (`switch-access.js`, v2.27)
+
+Read on .253 (4.1.9.92), 4 Dec 2026, `scripts/switch-probe-cert-export.js`
+(GETs only): rlSslCertificateExportTable (V.100.2.1, index id . type .
+fragment) keeps each slot's certificate (type 2) as the PEM text itself,
+BEGIN and END lines included, 64-character lines with LF, cut every 160
+characters into fragments numbered **from 0** (certificate 1: 8 fragments,
+1164 characters). No signing request (type 1) existed. The import table
+(rlSslCertificateImportTable, V.100.6.1, index id . format . fragment) held
+one row, 1.1.0. rlSslCertificateSave (V.100.3.0) read 1,
+rlSslCertificateSaveFormat (V.100.4.0) 1 (x509) and rlSslCertificateSave2
+(V.100.9.0) 2. Type 4 (certificate and private key) is never asked for and
+the export table is never walked.
+
+The app writes an import the same way: the PEM in 160-character fragments
+from 0 (text and createAndGo per fragment), then SaveFormat 1 and Save set
+to the slot. A signing request is generation action 4
+(generateCertificateRequest) with the slot and the subject, read back from
+type 1. A certificate for another key than the slot holds is refused before
+anything is sent. Switch test: `scripts/switch-test-cert-import.js` (not yet
+run).
+
 ## MIB databases
 
 `public/mib/oid-db.json` (C1200/C1300) and `oid-db-c1300x.json` (C1300X) are

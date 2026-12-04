@@ -121,12 +121,38 @@ function sshKeysAfterSet(vbs, agent) {
     agent.put(SSH_PRINTS + '.4.' + ix + '.0', 4, Buffer.from('MD5:' + md5));
   }
 }
+// HTTPS certificates (switch-access.js, v2.27): the export table keeps a
+// slot's signing request (type 1) and certificate (type 2) as PEM in
+// 160-character fragments from 0, as .253 did on 4 Dec 2026. Generation
+// action 4 leaves a request (a fixed lab CSR); rlSslCertificateSave copies
+// the slot's import rows into its certificate.
+const V_SSL = '1.3.6.1.4.1.9.6.1.101.100';
+function putPem(agent, id, type, text) {
+  const base = V_SSL + '.2.1.4.' + id + '.' + type + '.';
+  for (const [oid] of agent.varbinds()) if (oid.startsWith(base)) agent.remove(oid);
+  text.match(/[\s\S]{1,160}/g).forEach((t, f) => agent.put(base + f, 4, Buffer.from(t, 'latin1')));
+}
+function certsAfterSet(vbs, agent) {
+  for (const vb of vbs) {
+    if (vb.oid === V_SSL + '.1.1.12.1' && Number(vb.value) === 4) {
+      const id = Number((agent.get(V_SSL + '.1.1.2.1') || {}).value) || 1;
+      putPem(agent, id, 1, fs.readFileSync(path.join(SRC, 'test', 'fixtures', 'certs', 'sw.csr'), 'latin1'));
+    }
+    if (vb.oid === V_SSL + '.3.0') {
+      const pre = V_SSL + '.6.1.4.' + vb.value + '.1.';
+      const frags = agent.varbinds().map(([oid]) => oid).filter((o) => o.startsWith(pre))
+        .sort((a, b) => Number(a.slice(pre.length)) - Number(b.slice(pre.length)));
+      if (frags.length) putPem(agent, vb.value, 2, frags.map((o) => Buffer.from(agent.get(o).value).toString('latin1')).join(''));
+    }
+  }
+}
 // A ping from the switch (switch-diag.js): .253 filled the rsPingInetTable
 // row as it went and ended with completion ok (1). The recording finishes it
 // at once, every echo answered in 1 to 3 ms.
 const PING = '1.3.6.1.4.1.9.6.1.101.35.4.2.1';
 function afterSet(vbs, agent) {
   sshKeysAfterSet(vbs, agent);
+  certsAfterSet(vbs, agent);
   for (const vb of vbs) {
     relayAfterSet(vb, agent);
     const p = vb.oid.match(/^1\.3\.6\.1\.4\.1\.9\.6\.1\.101\.35\.4\.2\.1\.15\.(.+)$/);

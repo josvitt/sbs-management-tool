@@ -64,6 +64,32 @@ test.describe('Sign-in and HTTPS', () => {
     await pop.getByRole('button', { name: 'Make certificate' }).click();
     await expect(pop.getByText(/A new key replaces certificate 2.s for good\./)).toBeVisible();
   });
+
+  test('makes a signing request for certificate 2 and shows it to copy', async ({ page }) => {
+    const c = card(page);
+    await c.getByRole('row', { name: /^2 / }).getByRole('button', { name: 'New' }).click();
+    const pop = page.getByRole('dialog', { name: 'Certificate 2' });
+    await pop.getByRole('button', { name: 'Signing request', exact: true }).click();
+    await pop.getByRole('textbox', { name: 'Common name' }).fill('sw253.lab');
+    await pop.getByRole('button', { name: 'Make signing request' }).click();
+    await expect(pop.getByRole('textbox', { name: 'Signing request' })).toHaveValue(/^-----BEGIN CERTIFICATE REQUEST-----/);
+    await expect(pop.getByRole('button', { name: 'Save as file' })).toBeVisible();
+  });
+
+  test('installs a signed certificate in certificate 2, and refuses text that is not one', async ({ page }) => {
+    const c = card(page);
+    await c.getByRole('row', { name: /^2 / }).getByRole('button', { name: 'New' }).click();
+    const pop = page.getByRole('dialog', { name: 'Certificate 2' });
+    await pop.getByRole('button', { name: 'Install signed', exact: true }).click();
+    await pop.getByRole('textbox', { name: 'Signed certificate' }).fill('not a certificate');
+    await pop.getByRole('button', { name: 'Install certificate' }).click();
+    await expect(page.getByText(/Paste the certificate in PEM form/).first()).toBeVisible();
+    const pem = require('fs').readFileSync(require('path').join(__dirname, '..', 'fixtures', 'certs', 'signed.pem'), 'utf8');
+    await pop.getByRole('textbox', { name: 'Signed certificate' }).fill(pem);
+    await pop.getByRole('button', { name: 'Install certificate' }).click();
+    await expect(pop).toBeHidden();
+    await expect(page.getByText('Install the certificate failed')).toHaveCount(0);
+  });
 });
 
 // SSH keys: .253 had none on 2 Dec 2026. The recorded switch lists a

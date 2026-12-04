@@ -177,6 +177,65 @@
     } };
   }
 
+  // A signing request (CSR) for the key already in the slot, to take to a CA.
+  // The slot's key and certificate stay as they are; the request text shows
+  // here to copy or save.
+  function certificateRequestTab(s, id) {
+    return { label: 'Signing request', fill: (pane) => {
+      const d = s._access.data || {};
+      const cur = (d.certificates || []).find((c) => c.id === id) || {};
+      const sec = formSection('Ask a CA to sign certificate ' + id + '’s key');
+      const cn = textInput(cur.subject && cur.subject.CN && cur.subject.CN !== '0.0.0.0' ? cur.subject.CN : (s.target && s.target.host) || '', 'switch address or name');
+      const org = textInput((cur.subject && cur.subject.O) || '', 'optional');
+      const country = textInput((cur.subject && cur.subject.C) || '', 'US'); country.size = 3; country.maxLength = 2;
+      cn.setAttribute('aria-label', 'Common name'); org.setAttribute('aria-label', 'Organization'); country.setAttribute('aria-label', 'Country');
+      sec.body.appendChild(field('Common name', cn));
+      sec.body.appendChild(field('Organization', org));
+      sec.body.appendChild(field('Country (two letters)', country));
+      pane.appendChild(sec.sec);
+      const out = el('div');
+      const { actions, apply } = applyActions('Make signing request');
+      apply.addEventListener('click', (e) => panelWrite('access', e.currentTarget, s, '/api/access/certificate/request', {
+        id, commonName: cn.value.trim(), organization: org.value.trim(), country: country.value.trim()
+      }, 'Make the signing request', (r) => {
+        clear(out);
+        const box = el('textarea'); box.rows = 10; box.readOnly = true; box.spellcheck = false; box.value = (r && r.request) || '';
+        box.setAttribute('aria-label', 'Signing request');
+        out.appendChild(field('Signing request: give this to your CA', box, 'snmp-field field-wide'));
+        const save = el('button', 'btn btn-small', 'Save as file'); save.type = 'button';
+        save.addEventListener('click', () => download(safeHost(s.target && s.target.host) + '-certificate-' + id + '.csr', box.value));
+        const copy = el('button', 'btn btn-small', 'Copy'); copy.type = 'button';
+        copy.addEventListener('click', () => { if (navigator.clipboard) navigator.clipboard.writeText(box.value).then(() => toast('Copied.', 'ok'), () => {}); });
+        const row = el('div', 'snmp-form-actions'); row.appendChild(save); row.appendChild(copy);
+        out.appendChild(row);
+      }));
+      pane.appendChild(actions);
+      pane.appendChild(out);
+      pane.appendChild(el('div', 'card-sub', 'The request carries the public half of the key certificate ' + id + ' holds now. Nothing on the switch changes. ' +
+        'Making a new certificate on the first tab replaces that key, so a request made before it can no longer be used.'));
+    } };
+  }
+
+  // A certificate the CA signed, pasted in, for the key in this slot.
+  function certificateImportTab(s, id, inUse) {
+    return { label: 'Install signed', fill: (pane) => {
+      const sec = formSection('Install a certificate your CA signed');
+      const box = el('textarea'); box.rows = 10; box.spellcheck = false; box.placeholder = '-----BEGIN CERTIFICATE-----\n…\n-----END CERTIFICATE-----';
+      box.setAttribute('aria-label', 'Signed certificate');
+      sec.body.appendChild(field('Signed certificate (PEM)', box, 'snmp-field field-wide'));
+      pane.appendChild(sec.sec);
+      const { actions, apply } = applyActions('Install certificate');
+      const run = (e) => panelWrite('access', e.currentTarget, s, '/api/access/certificate/import',
+        { id, certificate: box.value, inUse }, 'Install the certificate', closePopoutOf(pane));
+      if (inUse) withConfirm(apply, run, { label: 'Install certificate', danger: true, confirmText: 'Install it?',
+        explain: 'HTTPS uses certificate ' + id + ', so the switch’s web page switches to the new certificate at once.' });
+      else apply.addEventListener('click', run);
+      pane.appendChild(actions);
+      pane.appendChild(el('div', 'card-sub', 'It must be signed from this slot’s signing request: a certificate for any other key is refused. ' +
+        'Only the first certificate in the text is installed; your browsers need to trust the CA that signed it.'));
+    } };
+  }
+
   // A user's SSH public key: the user name and the one line from the .pub file.
   function sshKeyTab(s) {
     return { label: 'Key', fill: (pane) => {
@@ -298,8 +357,8 @@
             c.whyNot ? { v: day(c.validTo) + ' (' + c.whyNot + ')', pill: 'warn' } : { v: day(c.validTo), mono: true },
             { v: (c.keyBits ? c.keyBits + '-bit ' : '') + (/rsa/i.test(c.signature) ? 'RSA' : (c.signature || '')) },
             { v: c.fingerprint, mono: true },
-            { cellNode: actGroup([actBtn('New', () => openTabbedPopout(s, 'Certificate ' + c.id, [certificateTab(s, c.id, inUse)], []), null,
-              'Make a new self-signed certificate in this slot')]), sig: 'new:' + inUse }]
+            { cellNode: actGroup([actBtn('New', () => openTabbedPopout(s, 'Certificate ' + c.id, [certificateTab(s, c.id, inUse), certificateRequestTab(s, c.id), certificateImportTab(s, c.id, inUse)], []), null,
+              'Make a new certificate, a signing request, or install one a CA signed')]), sig: 'new:' + inUse }]
         };
       }));
     } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch did not list any certificates.'));

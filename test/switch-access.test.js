@@ -423,3 +423,87 @@ test('a sign-in setting out of range, or one that could lock you out, is refused
   await assert.rejects(access.setSignInSetting(s, 'linePassword', 1), /setting must be/);
   assert.equal(s.sets.length, 0);
 });
+
+// ---- Installing a CA-signed certificate (v2.27) ----
+// The fake switch keeps each slot's certificate and signing request in the
+// export table as .253 does (PEM, LF, 160-character fragments from 0).
+// Fixtures: self.pem (self-signed) and signed.pem (signed by a lab CA) share
+// one key; other.pem has another key. No private key is kept.
+
+const fs = require('node:fs');
+const path = require('node:path');
+const PEM = (n) => fs.readFileSync(path.join(__dirname, 'fixtures', 'certs', n), 'latin1');
+const putPem = (values, id, type, text) => {
+  const base = access.CERT_EXPORT_TEXT + '.' + id + '.' + type + '.';
+  for (const k of Object.keys(values)) if (k.startsWith(base)) delete values[k];
+  text.match(/[\s\S]{1,160}/g).forEach((t, f) => { values[base + f] = [T.OctetString, Buffer.from(t, 'latin1')]; });
+};
+function certSwitch(v, opts) {
+  const o = opts || {};
+  putPem(v, 2, 2, PEM('self.pem'));
+  return {
+    refuse: o.refuse,
+    afterSet(vbs, values) {
+      for (const vb of vbs) {
+        if (vb.oid === access.CERT_GEN + '.12.1' && Number(vb.value) === 4) {
+          const id = Number(values[access.CERT_GEN + '.2.1'][1]);
+          putPem(values, id, 1, PEM('sw.csr'));
+        }
+        if (vb.oid === access.CERT_SAVE && !o.ignoreSave) {
+          const id = Number(vb.value);
+          const pre = access.CERT_IMPORT + '.4.' + id + '.1.';
+          const frags = Object.keys(values).filter((k) => k.startsWith(pre)).sort((a, b) => Number(a.slice(pre.length)) - Number(b.slice(pre.length)));
+          putPem(values, id, 2, frags.map((k) => Buffer.from(values[k][1]).toString('latin1')).join(''));
+          values[access.CERTS + '.6.' + id + '.0'] = hexb('fedcba9876543210');
+        }
+      }
+    }
+  };
+}
+
+test('a signing request is the generation action 4 on the slot, and its PEM is read back', async () => {
+  const v = sample();
+  const s = fakeSession(v, certSwitch(v));
+  const r = await access.makeCertificateRequest(s, { id: 2, commonName: '192.0.2.253', organization: 'Lab' });
+  assert.equal(r.via, 'one PDU');
+  const last = s.sets[0][s.sets[0].length - 1];
+  assert.deepEqual([last.oid, last.value], [access.CERT_GEN + '.12.1', 4]);
+  assert.ok(!s.sets[0].some((x) => x.oid === access.CERT_GEN + '.10.1' || x.oid === access.CERT_GEN + '.11.1'), 'no key size, no passphrase');
+  assert.equal(r.request, PEM('sw.csr'));
+  assert.ok(!s.asked.some((o) => o.startsWith(access.CERT_EXPORT_TEXT + '.2.4.') || o.startsWith(access.CERT_EXPORT_TEXT + '.1.4.')), 'never the key rows');
+});
+
+test('a CA-signed certificate goes in as 160-character fragments, then save, and reads back', async () => {
+  const v = sample();
+  const s = fakeSession(v, certSwitch(v));
+  const r = await access.importCertificate(s, { id: 2, certificate: 'pasted:\r\n' + PEM('signed.pem') + PEM('ca.pem') });
+  assert.equal(r.via, 'fragments in one PDU, then save');
+  const pdu = s.sets[0];
+  const want = PEM('signed.pem');
+  assert.equal(pdu.length, Math.ceil(want.length / 160) * 2);
+  assert.equal(pdu[0].oid, access.CERT_IMPORT + '.4.2.1.0');
+  assert.equal(pdu[0].value, want.slice(0, 160));
+  assert.deepEqual([pdu[1].oid, pdu[1].value], [access.CERT_IMPORT + '.5.2.1.0', 4]);
+  assert.deepEqual(s.sets[1].map((x) => [x.oid, x.value]), [[access.CERT_SAVE_FORMAT, 1], [access.CERT_SAVE, 2]]);
+  assert.equal(await access.readCertificatePem(s, 2, 'certificate'), want);
+  assert.equal(r.certificate.serial, 'fe:dc:ba:98:76:54:32:10');
+});
+
+test('a certificate for another key, junk, or the one HTTPS uses unconfirmed is refused before any SET', async () => {
+  const v = sample();
+  const s = fakeSession(v, certSwitch(v));
+  await assert.rejects(access.importCertificate(s, { id: 2, certificate: PEM('other.pem') }), /different key/);
+  await assert.rejects(access.importCertificate(s, { id: 2, certificate: 'hello' }), /PEM form/);
+  await assert.rejects(access.importCertificate(s, { id: 2, certificate: '-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----' }), /not a certificate/);
+  await assert.rejects(access.importCertificate(s, { id: 2, certificate: PEM('self.pem') }), /already this one/);
+  await assert.rejects(access.importCertificate(s, { id: 1, certificate: PEM('signed.pem') }), /is the one HTTPS uses/);
+  assert.equal(s.sets.length, 0);
+});
+
+test('an import the switch does not keep is cleaned out of the import table', async () => {
+  const v = sample();
+  const s = fakeSession(v, certSwitch(v, { ignoreSave: true }));
+  await assert.rejects(access.importCertificate(s, { id: 2, certificate: PEM('signed.pem') }), /refused every form/);
+  const left = Object.keys(v).filter((k) => k.startsWith(access.CERT_IMPORT + '.5.2.1.') && Number(v[k][1]) !== 6);
+  assert.deepEqual(left, [], 'every fragment row it made is destroyed');
+});
