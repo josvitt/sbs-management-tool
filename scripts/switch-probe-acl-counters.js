@@ -13,10 +13,12 @@
  *   a. the accounting column alone, on the working rule
  *   b. accounting with RowStatus active(1) in the same SET
  *   c. notInService(2), then accounting, then active(1)
- *   d. a second rule made with accounting on in its createAndGo
- * Then it binds the list to one port (gi1/0/4 unless named) for input, reads
+ *   d. a second rule made the panel's way, then counted (run 2 found a
+ *      raw createAndGo with accounting answered but left no row)
+ * Then it binds the list to one port (gi1/0/4 unless named, --port=1 for gi1/0/1 with traffic) for input, reads
  * the counter table a few times for about 20 seconds, unbinds it, and deletes
- * the list. The port's default actions are left as they are. Nothing is saved
+ * the list. While it is bound the port's input default action is permit, so
+ * nothing is dropped; the old default goes back with the unbind. Nothing is saved
  * to startup and nothing restarts.
  *
  *   SBS_COMM=<community> node scripts/switch-probe-acl-counters.js <address> [results folder] [--port=N]
@@ -100,6 +102,7 @@ async function main() {
 
   if (list) {
     const ace = list.aceList[0].idx;
+    const aces = [ace];
     const sfx = '.' + list.idx + '.' + ace;
     say('rule ' + list.idx + '.' + ace + ': accounting reads ' + await kit.num(ACCOUNT + sfx) + ', status ' + await kit.num(STATUS + sfx));
     let via = null;
@@ -123,26 +126,19 @@ async function main() {
       check('the rule is still active', st === 1, 'status ' + st);
     });
 
-    // d. A rule made with accounting on in the same create.
-    // d. A rule made with accounting on in the same create. The first run
-    // (status last, rule 21) was answered without error but left no row, so
-    // this tries the order the panel sends (status first) at the next number.
-    await kit.section('d. a new rule made with accounting on', async () => {
-      const tries = [
-        ['status first, next number', Number(ace) + 1, (x) => [I(STATUS + x, 4), I(ACE + '3' + x, 1), I(ACE + '4' + x, 1), I(ACCOUNT + x, 2)]],
-        ['status first, number + 20', Number(ace) + 20, (x) => [I(STATUS + x, 4), I(ACE + '3' + x, 1), I(ACE + '4' + x, 1), I(ACCOUNT + x, 2)]],
-        ['without accounting, then accounting alone', Number(ace) + 2, (x) => [I(STATUS + x, 4), I(ACE + '3' + x, 1), I(ACE + '4' + x, 1)]]
-      ];
-      let made = null;
-      for (const [label, n, vbsOf] of tries) {
-        const x = '.' + list.idx + '.' + n;
-        let err = await set(vbsOf(x));
-        if (!err && /then accounting/.test(label)) err = await set([I(ACCOUNT + x, 2)]);
-        const now = await kit.num(ACCOUNT + x);
-        say('  ' + label + ' (rule ' + n + '): ' + (err || 'taken') + '; accounting reads ' + now + ', status ' + await kit.num(STATUS + x));
-        if (now === 2) { made = label; break; }
-      }
-      check('a new rule can be made counting', !!made, made || 'no form left a counting rule');
+    // d. Raw creates with accounting in the createAndGo were answered
+    // without error but left no row (run 2, 4 Dec 2026), so a counting rule
+    // is made the panel's way and then counted with the column alone.
+    await kit.section('d. a second rule made by the panel, then counted', async () => {
+      let err = null;
+      try { await w.createQosAce(s, { aclName: NAME, family: 'ip', action: 1, proto: 'tcp', src: { any: true }, dst: { any: true }, dstPort: { from: 443, to: 443 } }); } catch (e) { err = e.message; }
+      m = await read();
+      const l = listOf(m, NAME);
+      const second = l && l.aceList.find((x) => String(x.idx) !== String(ace));
+      if (!err && second) err = await set([I(ACCOUNT + '.' + list.idx + '.' + second.idx, 2)]);
+      const now = second ? await kit.num(ACCOUNT + '.' + list.idx + '.' + second.idx) : null;
+      check('a second rule made and counted', !err && now === 2, err || ('rule ' + (second && second.idx) + ' accounting ' + now));
+      if (second) aces.push(second.idx);
     });
 
     await kit.section('bind to port ' + P + ' and read the counts', async () => {
@@ -154,12 +150,24 @@ async function main() {
       const POLSTAT = '1.3.6.1.4.1.9.6.1.101.88.13.1.13' + bsfx;
       const pst = await kit.num(POLSTAT);
       say('  port row status (.13) reads ' + pst);
+      // While the list is bound the port's input default action is permit
+      // (2), so nothing the list does not name (ARP, IPv6) is dropped; the
+      // unbind puts the old default back in the same SET.
+      const def = (v) => (v ? 2 : (b0.defIn || 1));
       const bindForms = [
-        ['the input column alone', (v) => [I(w.QOS_IFPOL.aclIn + bsfx, v)]],
-        ['with RowStatus active(1)', (v) => [I(w.QOS_IFPOL.aclIn + bsfx, v), I(POLSTAT, 1)]],
-        ['with the IPv6 column', (v) => [I(w.QOS_IFPOL.aclIn + bsfx, v), I(w.QOS_IFPOL.v6In + bsfx, b0.v6In || 0)]],
-        ['with the default action', (v) => [I(w.QOS_IFPOL.aclIn + bsfx, v), I(w.QOS_IFPOL.defIn + bsfx, b0.defIn || 1)]]
+        ['with RowStatus active(1)', (v) => [I(w.QOS_IFPOL.aclIn + bsfx, v), I(w.QOS_IFPOL.defIn + bsfx, def(v)), I(POLSTAT, 1)]],
+        ['without RowStatus', (v) => [I(w.QOS_IFPOL.aclIn + bsfx, v), I(w.QOS_IFPOL.defIn + bsfx, def(v))]]
       ];
+      const IFOPER = '1.3.6.1.2.1.2.2.1.8.' + P, IFIN = '1.3.6.1.2.1.31.1.1.1.7.' + P;
+      say('  port ' + P + ' link ' + ({ 1: 'up', 2: 'down' }[await kit.num(IFOPER)] || '?') + ', unicast packets in ' + await kit.num(IFIN));
+      const exact = async () => {
+        const out = [];
+        for (const a of aces) for (const c of [1, 2, 3, 4]) {
+          const v = await kit.num(COUNTERS + '.1.' + c + '.' + P + '.' + list.idx + '.' + a);
+          if (c === 4 || v != null) out.push('col ' + c + ' rule ' + a + ' = ' + v);
+        }
+        return out.join(', ');
+      };
       let err = null, form = null;
       for (const [label, vbsOf] of bindForms) {
         err = await set(vbsOf(Number(list.idx)));
@@ -173,11 +181,12 @@ async function main() {
         for (let i = 0; i < 4; i++) {
           if (i) await kit.wait(6000);
           const rows = await counterRows();
-          say('  counters after ' + (i * 6) + ' s: ' + (rows.length ? rows.join(' | ') : 'empty'));
+          say('  counters after ' + (i * 6) + ' s: walk ' + (rows.length ? rows.join(' | ') : 'empty') + '; GET ' + await exact() + '; port packets in ' + await kit.num(IFIN));
         }
         const rows = await counterRows();
-        const mine = rows.filter((r) => r.startsWith(P + '.' + list.idx + '.'));
-        check('the counter table has rows for this list on port ' + P, mine.length > 0, mine.join(' | ') || 'none');
+        const mine = rows.filter((r) => r.includes('.' + P + '.' + list.idx + '.'));
+        const got = await exact();
+        check('the switch counts this list on port ' + P, mine.length > 0 || /= \d/.test(got), (mine.join(' | ') || 'walk empty') + '; GET ' + got);
       }
       err = null;
       for (const [label, vbsOf] of (form ? [['as bound', form]] : []).concat(bindForms)) {
