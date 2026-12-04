@@ -1345,6 +1345,31 @@ The reader walks column 4 only (ten rows of read-ahead land in column 5)
 and asks for column 18 by GET, row by row, so no request comes near them.
 A test checks it.
 
+## Auto-provisioning (`switch-system.js`, v2.24)
+
+Read on .253 (4.1.9.92), 3 Dec 2026, as it left the factory: DHCP option 67
+(`rlDhcpClOption67Enable` V.76.9) enable, DHCP auto-update
+(`rlDhcpClAutoUpdateEnabled` V.76.17) true, both last-try statuses noData;
+Cisco Plug and Play enabled (`rlPNPParamsTable` V.234.1.1 row 2, column 28
+= 0) and in discovery (`rlPNPState` V.234.4 = 1), its server the name
+"pnpserver" (type dns 16). Row 1 of each PnP table is "next", row 2
+"current". Column 13 of both PnP tables is the PnP password: never read.
+
+Set on .253 (4.1.9.92), 4 Dec 2026, `scripts/switch-test-autoprov.js`:
+option 67 and auto-update each took one SET to off, read back, and were put
+back on.
+
+Plug and Play is shown only. The MIB's only writable admin state is in the
+static table (V.234.6.1 column 28, enable 0 / disable 1, owner column 29).
+On .253: row 2 (current) answered wrongValue, alone and with owner static
+(2). Row 1 (next) took disable without an error, but read enable (0) again
+at once and for the 30 s after, and the state in force (V.234.1.1.28) and
+`rlPNPState` (discovery) did not change (`scripts/switch-probe-pnp.js`).
+`rlPNPResume` (V.234.2) answered commitFailed: "PnP resume cannot be
+configured in the middle of session or discovery states". The MIB supports
+the write; the switch does not keep it; cause unknown. The CLI's
+`no pnp enable` is the way to turn it off.
+
 ## MIB databases
 
 `public/mib/oid-db.json` (C1200/C1300) and `oid-db-c1300x.json` (C1300X) are

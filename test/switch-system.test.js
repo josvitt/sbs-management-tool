@@ -379,3 +379,41 @@ test('readTime says which time server the clock follows, and the switch’s own 
   v[sys.SNTP_SYNC + '.6.2'] = int(1);
   assert.equal((await sys.readTime(fakeSession(v))).sntp.synced, null);
 });
+
+// ---- Auto-provisioning (v2.24), as .253 answered on 3 Dec 2026 ----
+
+function autoProv() {
+  return {
+    [S.autoConfig]: int(1), [S.autoConfigStatus]: int(1), [S.autoUpdate]: int(1), [S.autoUpdateStatus]: int(1),
+    [S.pnpState]: int(1), [S.pnpAdmin]: int(0), [S.pnpServerType]: int(16), [S.pnpServer]: str('pnpserver'),
+    [sys.PNP_STATIC + '.28.2']: int(0), [sys.PNP_STATIC + '.29.2']: int(1)
+  };
+}
+
+test('readSystem reports DHCP auto-config, auto-update and Plug and Play, all on as .253 left the factory', async () => {
+  const r = await sys.readSystem(fakeSession(autoProv()));
+  assert.deepEqual(r.autoProvision, {
+    config: { on: true, last: null }, firmware: { on: true, last: null },
+    pnp: { on: true, state: 'looking for its server', server: 'pnpserver' }
+  });
+});
+
+test('auto-config and auto-update are one SET each, read back', async () => {
+  const s = fakeSession(autoProv());
+  assert.equal((await sys.setAutoProvision(s, 'config', false)).via, 'one SET');
+  assert.deepEqual(s.sets[0].map((v) => [v.oid, v.value]), [[S.autoConfig, 2]]);
+  await sys.setAutoProvision(s, 'firmware', false);
+  assert.deepEqual(s.sets[1].map((v) => [v.oid, v.value]), [[S.autoUpdate, 2]]);
+  const r = await sys.readSystem(s);
+  assert.equal(r.autoProvision.config.on, false);
+  assert.equal(r.autoProvision.firmware.on, false);
+  await assert.rejects(sys.setAutoProvision(s, 'telnet', false), /what must be/);
+});
+
+test('Plug and Play is refused before any SET: the switch does not keep it', async () => {
+  const s = fakeSession(autoProv());
+  await assert.rejects(sys.setAutoProvision(s, 'pnp', false), /shown only/);
+  assert.equal(s.sets.length, 0);
+  await sys.readSystem(s);
+  assert.ok(!s.asked.some((o) => o.startsWith(sys.PNP + '.13') || o.startsWith(sys.PNP_STATIC + '.13')), 'never the PnP password');
+});
