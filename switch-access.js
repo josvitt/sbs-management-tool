@@ -90,6 +90,8 @@ const { APP_SSH_ALGORITHMS } = require('./ssh-algorithms');
 const { getChunk, getScalars, num, truth, text } = require('./switch-read');
 const { walkColumns, getRows } = require('./switch-ports');
 const { setVarbinds, tryForms, nameIndex, I, G, OCT } = require('./snmp-write');
+const sshHostKey = require('./ssh-hostkey');
+const knownHosts = require('./known-hosts');
 const { boundedWalkRaw } = require('./snmp-core');
 
 const V = '1.3.6.1.4.1.9.6.1.101';
@@ -146,7 +148,13 @@ const SSH_ALGORITHMS = {
 };
 // The ones that lean on SHA-1 or DSA, which current OpenSSH turns off.
 const SSH_OLD = ['hmac-sha1', 'diffie-hellman-group14-sha1', 'ssh-rsa', 'ssh-dss'];
-const SSH_KEY_ALGORITHM = { 0: 'rsa1', 1: 'rsa', 2: 'dsa', 3: 'ec', 4: 'rsa and dsa', 99: 'all', 100: 'none' };
+// rlSshServerDefaultKeyFlag: which host keys are still the switch's own
+// automatically made ones (CISCOSB-ssh.mib: rsa 1, dsa 2, rsa-dsa 3, ec 4,
+// all 99, none 100).
+const SSH_KEY_ALGORITHM = { 1: 'rsa', 2: 'dsa', 3: 'rsa and dsa', 4: 'ec', 99: 'all', 100: 'none' };
+const RSA_IS_DEFAULT = [1, 3, 99];
+const SSH_REGENERATE = V + '.78.2.104.0';
+const SSH_DELETE_SELF = V + '.78.2.106.0';
 const algorithmList = (kind, v) => (Buffer.isBuffer(v) ? Array.from(v).map((n) => SSH_ALGORITHMS[kind].names[n] || String(n)) : null);
 const QUIET_END = V + '.79.84.0';
 
@@ -742,6 +750,60 @@ async function setSshAlgorithms(session, kind, list) {
   return Object.assign({ kind, algorithms: list }, r);
 }
 
+// ---- The SSH server's RSA host key (v2.29) ----
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let hostKeyWait = { everyMs: 2000, forMs: 60000 };
+/** Tests shorten the wait for a new key to show. */
+function setHostKeyWait(w) { hostKeyWait = Object.assign({ everyMs: 2000, forMs: 60000 }, w || {}); }
+
+/**
+ * Give the switch's SSH server a new RSA host key ('new',
+ * rlSshServerRegenerateHostKey = rsa), or go back to the key the switch made
+ * itself ('default', rlSshServerDeleteSelfKey = rsa). The old key cannot be
+ * brought back, so this is one SET, never retried and never undone.
+ *
+ * Before: SSH must be on, and the key the switch presents must be the one the
+ * app trusts (known-hosts.js), so the app never trusts a key it did not see
+ * change. After: the app reads the presented key without signing in
+ * (ssh-hostkey.js) until it differs, then trusts the new one, so the app's
+ * terminal keeps working. Nothing is saved to startup.
+ */
+async function replaceSshHostKey(session, opts) {
+  const o = opts || {};
+  const action = o.action;
+  if (action !== 'new' && action !== 'default') throw new Error('action must be new or default.');
+  const host = String(o.host || '').trim();
+  if (!host) throw new Error('Enter the switch address.');
+  const s = await getScalars(session, { on: SCALARS.sshOn, port: SCALARS.sshPort, defaults: SCALARS.sshDefaultKeys });
+  if (!enabled(s.on)) throw new Error('Turn SSH on first: the app checks the new key over SSH.');
+  const port = num(s.port) || 22;
+  const flag = num(s.defaults);
+  if (action === 'default' && RSA_IS_DEFAULT.includes(flag)) throw new Error('Nothing to change: the RSA host key is already the switch\'s own.');
+
+  const before = await sshHostKey.presentedFingerprint(host, port);
+  const stored = knownHosts.remembered(host, port);
+  if (stored && stored !== before) {
+    throw new Error('The switch already presents a different key from the one the app trusts (' + before + ', trusted ' + stored + '). Review it first.');
+  }
+
+  await setVarbinds(session, [I(action === 'new' ? SSH_REGENERATE : SSH_DELETE_SELF, 1)]);
+
+  let after = before;
+  const until = Date.now() + hostKeyWait.forMs;
+  while (after === before && Date.now() < until) {
+    await sleep(hostKeyWait.everyMs);
+    after = await sshHostKey.presentedFingerprint(host, port).catch(() => before);
+  }
+  if (after === before) throw new Error('The switch took the change but still presented the old key after ' + Math.round(hostKeyWait.forMs / 1000) + ' seconds.');
+  knownHosts.trust(host, port, after);
+  const flagAfter = num((await getScalars(session, { d: SCALARS.sshDefaultKeys }).catch(() => ({}))).d);
+  return {
+    action, before, after, trusted: true,
+    defaultKeys: flagAfter == null ? null : (SSH_KEY_ALGORITHM[flagAfter] || String(flagAfter))
+  };
+}
+
 // ---- Installing a certificate signed by a CA (v2.27) ----
 
 /**
@@ -859,6 +921,6 @@ async function importCertificate(session, opts) {
 }
 
 module.exports = {
-  readAccess, readBanners, readLockout, readSignInSettings, readSignInMethods, setSignInSetting, readCertificates, readSshKeys, addSshKey, deleteSshKey, setSshKeyOption, parsePublicKey, setBannerText, setBannerShown, setLockout, endBlock, generateCertificate, setSshAlgorithms, SSH_ALGORITHMS, makeCertificateRequest, importCertificate, readCertificatePem, certificatePem,
+  readAccess, readBanners, readLockout, readSignInSettings, readSignInMethods, setSignInSetting, readCertificates, readSshKeys, addSshKey, deleteSshKey, setSshKeyOption, parsePublicKey, setBannerText, setBannerShown, setLockout, endBlock, generateCertificate, setSshAlgorithms, SSH_ALGORITHMS, replaceSshHostKey, setHostKeyWait, SSH_REGENERATE, SSH_DELETE_SELF, makeCertificateRequest, importCertificate, readCertificatePem, certificatePem,
   bannerSections, certTime, certName, BANNER_TEXT, BANNER_SHOW, BANNER_CLEAR, QUIET, QUIET_END, CERTS, CERT_GEN, CERT_EXPORT_TEXT, CERT_IMPORT, CERT_SAVE, CERT_SAVE2, CERT_SAVE_FORMAT, SSH_KEYS, SSH_PRINTS, SCALARS, BANNERS, WAYS, SIGNIN, LINES, METHOD_LISTS, CMD_LISTS, CMD_LINES, DELAY_NOW
 };

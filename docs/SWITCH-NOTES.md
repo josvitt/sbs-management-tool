@@ -1514,8 +1514,21 @@ key), read back by GET. The app refuses an empty list, unknown names, a name
 twice, and a list with nothing its own terminal (`ssh-algorithms.js`) speaks,
 so turning off old algorithms can never lock the app's terminal out.
 `scripts/switch-test-ssh-algorithms.js` drops hmac-sha1 and ssh-dss and puts
-them back. Host key regeneration (.104) is not offered: it cannot be undone
-and changes the key the app's terminal has pinned (known-hosts.js).
+them back.
+
+**RSA host key (v2.29, `replaceSshHostKey`).** rlSshServerRegenerateHostKey
+(.104) = rsa (1) makes a new RSA host key; rlSshServerDeleteSelfKey (.106) =
+rsa drops a key made on request so the switch uses one of its own again.
+rlSshServerDefaultKeyFlag (.105) says which keys are the switch's own: rsa 1,
+dsa 2, rsa-dsa 3, ec 4, all 99, none 100 (the app read 3 and 4 the other way
+round before v2.29). Each change is one SET, never retried; the old key
+cannot be brought back. The app reads the presented key by opening an SSH
+connection and closing it in the key exchange, before any sign-in
+(`ssh-hostkey.js`), every 2 seconds for up to 60 until it changes, and then
+trusts it in known-hosts.js. It refuses first if SSH is off, or if the key
+presented is not the one the app already trusts. No key table is read over
+SNMP. `scripts/switch-test-ssh-host-key.js` makes a new key and goes back,
+and records whether the switch's own key afterwards is the one it had before.
 
 ## MIB databases
 
