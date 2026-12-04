@@ -9,7 +9,8 @@
  *
  *   SBS_COMM=<community> node scripts/switch-test-lldp-tlvs.js <address> [results folder] [--port=N]
  *
- *   basic: system description off (when the switch answers the basic set)
+ *   basic: system description turned the other way (when the switch answers
+ *     the basic set; .253's gi1/0/4 sent system name and capabilities)
  *   802.3: speed and duplex and largest frame on, beside power
  *   LLDP-MED: location on, beside capabilities and network policy
  *   Then two the app refuses before any SET: LLDP-MED without capabilities,
@@ -58,7 +59,7 @@ async function main() {
   say('port ' + P + ' sends: ' + JSON.stringify(was));
 
   const tries = {
-    basic: was.basic && was.basic.filter((x) => x !== 'sysDesc'),
+    basic: was.basic && (was.basic.includes('sysDesc') ? was.basic.filter((x) => x !== 'sysDesc') : was.basic.concat(['sysDesc'])),
     dot3: was.dot3 && Array.from(new Set(was.dot3.concat(['macPhy', 'maxFrameSize']))),
     med: was.med && was.medSupported && was.medSupported.includes('location') ? Array.from(new Set(['capabilities'].concat(was.med, ['location']))) : null
   };
