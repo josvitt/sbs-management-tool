@@ -1297,8 +1297,11 @@ Set on .253 (4.1.9.92), 4 Dec 2026, `scripts/switch-test-clear.js` on gi1/0/4:
 the switch took every clear (queues, storm control, LLDP, access list denies,
 PoE, the port's MAC addresses) and the port's admin and PoE settings read as
 before. gi1/0/4 had no traffic, no LLDP frames and no learned addresses, so
-every counter read 0 before and after; that a clear lowers a counter above 0
-is not yet seen. A SET of `rlIfClearPortMacAddresses` with ifIndex 999999 was
+every counter read 0 before and after. The same test on the live port
+gi1/0/1 the same day: queue packets sent 18672 -> 0, LLDP frames sent 445 -> 0,
+learned addresses 1 -> 0 (relearned as soon as the device sent again); storm
+control and access list denies were 0 before. So the clears do reset the
+counters the cards read. A SET of `rlIfClearPortMacAddresses` with ifIndex 999999 was
 refused with wrongValue, and the switch's last-error row gave no reason text.
 
 ## MIB databases
