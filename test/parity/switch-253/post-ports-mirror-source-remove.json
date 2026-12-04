@@ -1,0 +1,56 @@
+{
+ "name": "POST /api/ports/mirror/source/remove",
+ "recording": "switch-253",
+ "setup": {
+  "before": [
+   {
+    "body": {
+     "dest": 2,
+     "session": 4,
+     "sources": [
+      {
+       "direction": "both",
+       "ifIndex": 1
+      }
+     ],
+     "target": {
+      "host": "192.0.2.10"
+     }
+    },
+    "method": "POST",
+    "url": "/api/ports/mirror/add"
+   },
+   {
+    "body": {
+     "direction": "rx",
+     "ifIndex": 3,
+     "session": 4,
+     "target": {
+      "host": "192.0.2.10"
+     }
+    },
+    "method": "POST",
+    "url": "/api/ports/mirror/source/add"
+   }
+  ]
+ },
+ "request": {
+  "method": "POST",
+  "url": "/api/ports/mirror/source/remove",
+  "body": {
+   "ifIndex": 1,
+   "session": 4,
+   "target": {
+    "host": "192.0.2.10"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "session": 4,
+   "removed": 1
+  }
+ }
+}

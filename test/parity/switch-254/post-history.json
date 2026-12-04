@@ -1,0 +1,20 @@
+{
+ "name": "POST /api/history",
+ "recording": "switch-254",
+ "request": {
+  "method": "POST",
+  "url": "/api/history",
+  "body": {
+   "host": "192.0.2.10",
+   "target": {
+    "host": "192.0.2.10"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "added": 0
+  }
+ }
+}

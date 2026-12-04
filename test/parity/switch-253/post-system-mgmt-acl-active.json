@@ -1,0 +1,22 @@
+{
+ "name": "POST /api/system/mgmt-acl/active",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/system/mgmt-acl/active",
+  "body": {
+   "list": "",
+   "target": {
+    "host": "192.0.2.10"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "active": "",
+   "enabled": false
+  }
+ }
+}

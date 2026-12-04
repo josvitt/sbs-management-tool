@@ -1,0 +1,35 @@
+{
+ "name": "GET /api/update/status",
+ "recording": "switch-254",
+ "request": {
+  "method": "GET",
+  "url": "/api/update/status"
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "current": "2.35.0",
+   "repo": "josvitt/sbs-management-tool",
+   "settings": {
+    "autoCheck": true
+   },
+   "checkedAt": null,
+   "checkError": null,
+   "latest": null,
+   "available": false,
+   "phase": "idle",
+   "phaseError": null,
+   "progress": null,
+   "now": 1796425549320,
+   "lastOutcome": null,
+   "previous": null
+  }
+ },
+ "ignore": [
+  "/available",
+  "/checkError",
+  "/current",
+  "/latest",
+  "/now"
+ ]
+}

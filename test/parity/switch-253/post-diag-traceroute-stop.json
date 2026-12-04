@@ -1,0 +1,47 @@
+{
+ "name": "POST /api/diag/traceroute/stop",
+ "recording": "switch-253",
+ "setup": {
+  "before": [
+   {
+    "body": {
+     "address": "192.0.2.254",
+     "maxHops": 15,
+     "target": {
+      "host": "192.0.2.10",
+      "port": 161,
+      "version": "2c"
+     }
+    },
+    "capture": {
+     "test": "test"
+    },
+    "method": "POST",
+    "url": "/api/diag/traceroute/start"
+   }
+  ]
+ },
+ "request": {
+  "method": "POST",
+  "url": "/api/diag/traceroute/stop",
+  "body": {
+   "target": {
+    "host": "192.0.2.10",
+    "port": 161,
+    "version": "2c"
+   },
+   "test": "sbs-mx9ir0mgfm"
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "test": "sbs-mx9l8a87s8",
+   "removed": true
+  }
+ },
+ "ignore": [
+  "/test"
+ ]
+}

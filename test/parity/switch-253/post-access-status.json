@@ -1,0 +1,392 @@
+{
+ "name": "POST /api/access/status",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/access/status",
+  "body": {
+   "target": {
+    "host": "192.0.2.10",
+    "port": 161,
+    "version": "2c"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "banners": {
+    "motd": {
+     "text": "",
+     "ssh": true,
+     "telnet": true,
+     "console": true
+    },
+    "login": {
+     "text": "",
+     "ssh": true,
+     "telnet": true,
+     "console": true
+    },
+    "exec": {
+     "text": "",
+     "ssh": true,
+     "telnet": true,
+     "console": true
+    }
+   },
+   "lockout": {
+    "on": false,
+    "attempts": 0,
+    "withinSec": 0,
+    "blockSec": 0,
+    "windowLeftSec": 0,
+    "failuresNow": 0,
+    "blocking": false,
+    "blockLeftSec": 0,
+    "accessList": "console-only"
+   },
+   "https": {
+    "on": true,
+    "port": 443,
+    "certificate": 1
+   },
+   "certificates": [
+    {
+     "id": 1,
+     "subject": {
+      "CN": "192.0.2.253"
+     },
+     "issuer": {
+      "CN": "192.0.2.253"
+     },
+     "selfSigned": true,
+     "validFrom": "2162-10-23 17:00:37",
+     "validTo": "2164-10-22 17:00:37",
+     "valid": true,
+     "whyNot": null,
+     "signature": "sha256WithRSAEncryption",
+     "keyBits": 2048,
+     "serial": "50:ab:74:9e:bc:c1:a8:cf:95:fc:86:49:bb:ef:a6:36",
+     "fingerprint": "SHA1 89:84:fb:02:0f:66:4c:70:21:ca:e0:aa:5f:00:c2:2d:33:02:90:83"
+    },
+    {
+     "id": 2,
+     "subject": {
+      "CN": "192.0.2.253"
+     },
+     "issuer": {
+      "CN": "192.0.2.253"
+     },
+     "selfSigned": true,
+     "validFrom": "2162-10-23 17:00:41",
+     "validTo": "2164-10-22 17:00:41",
+     "valid": true,
+     "whyNot": null,
+     "signature": "sha256WithRSAEncryption",
+     "keyBits": 2048,
+     "serial": "4d:ab:c2:1f:8d:45:6b:16:a2:ba:15:98:6b:89:59:b6",
+     "fingerprint": "SHA1 2c:52:14:87:a4:88:be:af:41:21:05:43:a2:f3:08:e6:27:41:5e:a7"
+    }
+   ],
+   "ssh": {
+    "keyAuth": false,
+    "keyAlone": false,
+    "keys": [],
+    "server": {
+     "on": true,
+     "port": 22,
+     "passwordAuth": true,
+     "logging": false,
+     "defaultKeys": "all",
+     "algorithms": {
+      "mac": [
+       "hmac-sha2-256",
+       "hmac-sha2-512",
+       "hmac-sha1"
+      ],
+      "enc": [
+       "aes128-ctr",
+       "aes192-ctr",
+       "aes256-ctr",
+       "chacha20-poly1305@openssh.com",
+       "aes128-gcm@openssh.com",
+       "aes256-gcm@openssh.com"
+      ],
+      "kex": [
+       "diffie-hellman-group16-sha512",
+       "diffie-hellman-group14-sha1"
+      ],
+      "hostkey": [
+       "rsa-sha2-512",
+       "rsa-sha2-256",
+       "ssh-rsa",
+       "ssh-dss"
+      ]
+     },
+     "old": [
+      "hmac-sha1",
+      "diffie-hellman-group14-sha1",
+      "ssh-rsa",
+      "ssh-dss"
+     ]
+    }
+   },
+   "signIn": {
+    "consoleIdleSec": 0,
+    "sshIdleSec": 600,
+    "telnetIdleSec": 600,
+    "webIdleSec": 600,
+    "webHttpsIdleSec": 600,
+    "webMaxSec": 0,
+    "webHttpsMaxSec": 0,
+    "passwordDays": 0,
+    "delaySec": 0,
+    "delayNowSec": 0
+   },
+   "methods": {
+    "ways": [
+     {
+      "way": "console",
+      "signIn": {
+       "list": "login_c_default",
+       "methods": [
+        "local users"
+       ]
+      },
+      "enable": {
+       "list": "enable_c_default",
+       "methods": [
+        "enable password"
+       ]
+      }
+     },
+     {
+      "way": "ssh",
+      "signIn": {
+       "list": "login_SSH",
+       "methods": [
+        "local users"
+       ]
+      },
+      "enable": {
+       "list": "enable_SSH",
+       "methods": [
+        "none"
+       ]
+      }
+     },
+     {
+      "way": "telnet",
+      "signIn": {
+       "list": "login_n_default",
+       "methods": [
+        "local users"
+       ]
+      },
+      "enable": {
+       "list": "enable_n_default",
+       "methods": [
+        "enable password"
+       ]
+      }
+     },
+     {
+      "way": "http",
+      "signIn": {
+       "list": "http",
+       "methods": [
+        "local users"
+       ]
+      },
+      "enable": {
+       "list": "http",
+       "methods": [
+        "local users"
+       ]
+      }
+     },
+     {
+      "way": "https",
+      "signIn": {
+       "list": "https",
+       "methods": [
+        "local users"
+       ]
+      },
+      "enable": {
+       "list": "https",
+       "methods": [
+        "local users"
+       ]
+      }
+     }
+    ],
+    "commands": [
+     {
+      "action": "authorization",
+      "level": 1,
+      "way": "telnet",
+      "list": "default",
+      "methods": [
+       "none"
+      ]
+     },
+     {
+      "action": "authorization",
+      "level": 1,
+      "way": "ssh",
+      "list": "default",
+      "methods": [
+       "none"
+      ]
+     },
+     {
+      "action": "authorization",
+      "level": 1,
+      "way": "console",
+      "list": "default",
+      "methods": [
+       "none"
+      ]
+     },
+     {
+      "action": "authorization",
+      "level": 7,
+      "way": "telnet",
+      "list": "default",
+      "methods": [
+       "none"
+      ]
+     },
+     {
+      "action": "authorization",
+      "level": 7,
+      "way": "ssh",
+      "list": "default",
+      "methods": [
+       "none"
+      ]
+     },
+     {
+      "action": "authorization",
+      "level": 7,
+      "way": "console",
+      "list": "default",
+      "methods": [
+       "none"
+      ]
+     },
+     {
+      "action": "authorization",
+      "level": 15,
+      "way": "telnet",
+      "list": "default",
+      "methods": [
+       "none"
+      ]
+     },
+     {
+      "action": "authorization",
+      "level": 15,
+      "way": "ssh",
+      "list": "default",
+      "methods": [
+       "none"
+      ]
+     },
+     {
+      "action": "authorization",
+      "level": 15,
+      "way": "console",
+      "list": "default",
+      "methods": [
+       "none"
+      ]
+     },
+     {
+      "action": "accounting",
+      "level": 1,
+      "way": "telnet",
+      "list": "default",
+      "methods": [
+       "TACACS+"
+      ]
+     },
+     {
+      "action": "accounting",
+      "level": 1,
+      "way": "ssh",
+      "list": "default",
+      "methods": [
+       "TACACS+"
+      ]
+     },
+     {
+      "action": "accounting",
+      "level": 1,
+      "way": "console",
+      "list": "default",
+      "methods": [
+       "TACACS+"
+      ]
+     },
+     {
+      "action": "accounting",
+      "level": 7,
+      "way": "telnet",
+      "list": "default",
+      "methods": [
+       "TACACS+"
+      ]
+     },
+     {
+      "action": "accounting",
+      "level": 7,
+      "way": "ssh",
+      "list": "default",
+      "methods": [
+       "TACACS+"
+      ]
+     },
+     {
+      "action": "accounting",
+      "level": 7,
+      "way": "console",
+      "list": "default",
+      "methods": [
+       "TACACS+"
+      ]
+     },
+     {
+      "action": "accounting",
+      "level": 15,
+      "way": "telnet",
+      "list": "default",
+      "methods": [
+       "TACACS+"
+      ]
+     },
+     {
+      "action": "accounting",
+      "level": 15,
+      "way": "ssh",
+      "list": "default",
+      "methods": [
+       "TACACS+"
+      ]
+     },
+     {
+      "action": "accounting",
+      "level": 15,
+      "way": "console",
+      "list": "default",
+      "methods": [
+       "TACACS+"
+      ]
+     }
+    ]
+   }
+  }
+ }
+}

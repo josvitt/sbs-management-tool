@@ -1,0 +1,80 @@
+{
+ "name": "POST /api/ports/status",
+ "recording": "switch-254",
+ "request": {
+  "method": "POST",
+  "url": "/api/ports/status",
+  "body": {
+   "target": {
+    "host": "192.0.2.10",
+    "port": 161,
+    "version": "2c"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ports": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9
+   ],
+   "poe": [],
+   "security": [],
+   "storm": [],
+   "errdisable": {
+    "intervalSec": null,
+    "causes": [],
+    "ports": []
+   },
+   "lldp": {
+    "enabled": null,
+    "ports": []
+   },
+   "cdp": {
+    "enabled": true,
+    "ports": []
+   },
+   "eee": {
+    "enabled": null,
+    "ports": []
+   },
+   "mirror": {
+    "destinations": [],
+    "sources": []
+   },
+   "cableTests": [],
+   "loopback": {
+    "enabled": null,
+    "intervalSec": null,
+    "mode": null,
+    "ports": []
+   },
+   "jumbo": {
+    "now": null,
+    "afterRestart": null
+   },
+   "protected": [],
+   "udld": {
+    "mode": null,
+    "messageTimeSec": null,
+    "ports": []
+   },
+   "green": {
+    "energyDetect": null,
+    "shortReach": null,
+    "powerNowMw": null,
+    "powerWithoutMw": null,
+    "savedWh": null,
+    "ports": []
+   }
+  }
+ }
+}

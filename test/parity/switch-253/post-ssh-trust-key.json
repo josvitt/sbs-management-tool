@@ -1,0 +1,22 @@
+{
+ "name": "POST /api/ssh/trust-key",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/ssh/trust-key",
+  "body": {
+   "fingerprint": "SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU",
+   "host": "192.0.2.10",
+   "port": 22,
+   "target": {
+    "host": "192.0.2.10"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true
+  }
+ }
+}

@@ -1,0 +1,27 @@
+{
+ "name": "POST /api/access/signin",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/access/signin",
+  "body": {
+   "setting": "sshIdleSec",
+   "target": {
+    "host": "192.0.2.10",
+    "port": 161,
+    "version": "2c"
+   },
+   "value": 900
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "setting": "sshIdleSec",
+   "value": 900,
+   "via": "one SET",
+   "refused": []
+  }
+ }
+}

@@ -1,0 +1,14 @@
+{
+ "name": "GET /api/layout/{host}",
+ "recording": "switch-253",
+ "request": {
+  "method": "GET",
+  "url": "/api/layout/192.0.2.10"
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "layout": null
+  }
+ }
+}

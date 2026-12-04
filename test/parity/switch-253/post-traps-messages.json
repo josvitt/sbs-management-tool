@@ -1,0 +1,20 @@
+{
+ "name": "POST /api/traps/messages",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/traps/messages",
+  "body": {
+   "host": "192.0.2.10",
+   "limit": 300
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "messages": [],
+   "total": 0,
+   "listening": true
+  }
+ }
+}

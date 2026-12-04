@@ -1,0 +1,33 @@
+{
+ "name": "POST /api/access/ssh-algorithms",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/access/ssh-algorithms",
+  "body": {
+   "kind": "mac",
+   "list": [
+    "hmac-sha2-256",
+    "hmac-sha2-512"
+   ],
+   "target": {
+    "host": "192.0.2.10",
+    "port": 161,
+    "version": "2c"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "kind": "mac",
+   "algorithms": [
+    "hmac-sha2-256",
+    "hmac-sha2-512"
+   ],
+   "via": "one SET",
+   "refused": []
+  }
+ }
+}

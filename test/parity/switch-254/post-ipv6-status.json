@@ -1,0 +1,53 @@
+{
+ "name": "POST /api/ipv6/status",
+ "recording": "switch-254",
+ "request": {
+  "method": "POST",
+  "url": "/api/ipv6/status",
+  "body": {
+   "target": {
+    "host": "192.0.2.10"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "forwarding": null,
+   "hopLimit": null,
+   "summary": [
+    {
+     "ifIndex": 100000,
+     "on": false,
+     "linkLocal": null,
+     "global": [],
+     "autoconfig": true,
+     "dhcp": null,
+     "mtu": null
+    }
+   ],
+   "interfaces": [],
+   "rlInterfaces": [
+    {
+     "ifIndex": 100000,
+     "dad": 1,
+     "autoconfig": true,
+     "unreachables": null,
+     "mtu": null,
+     "mld": null,
+     "retransmit": null,
+     "redirects": null
+    }
+   ],
+   "addresses": [],
+   "rlAddresses": [],
+   "prefixes": [],
+   "routes": [],
+   "staticRoutes": [],
+   "defaultRouters": [],
+   "raPrefixes": [],
+   "dhcpClients": [],
+   "dnsServers": []
+  }
+ }
+}

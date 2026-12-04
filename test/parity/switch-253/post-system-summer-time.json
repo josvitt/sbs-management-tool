@@ -1,0 +1,31 @@
+{
+ "name": "POST /api/system/summer-time",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/system/summer-time",
+  "body": {
+   "code": "",
+   "offsetMin": 60,
+   "on": true,
+   "preset": "eu",
+   "target": {
+    "host": "192.0.2.10",
+    "port": 161,
+    "version": "2c"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "mode": "recurring",
+   "start": "06 01 03 01:00",
+   "end": "06 01 10 01:00",
+   "offsetMin": 60,
+   "code": "",
+   "via": "one value per SET, mode first"
+  }
+ }
+}

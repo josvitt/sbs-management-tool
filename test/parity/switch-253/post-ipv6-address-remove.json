@@ -1,0 +1,37 @@
+{
+ "name": "POST /api/ipv6/address/remove",
+ "recording": "switch-253",
+ "setup": {
+  "before": [
+   {
+    "body": {
+     "address": "2001:db8::10",
+     "ifIndex": 100000,
+     "prefixLength": 64,
+     "target": {
+      "host": "192.0.2.10"
+     }
+    },
+    "method": "POST",
+    "url": "/api/ipv6/address/add"
+   }
+  ]
+ },
+ "request": {
+  "method": "POST",
+  "url": "/api/ipv6/address/remove",
+  "body": {
+   "address": "2001:db8::10",
+   "target": {
+    "host": "192.0.2.10"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "address": "2001:db8::10"
+  }
+ }
+}

@@ -1,0 +1,21 @@
+{
+ "name": "POST /api/stp/mode",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/stp/mode",
+  "body": {
+   "mode": "rstp",
+   "target": {
+    "host": "192.0.2.10"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "mode": "rstp"
+  }
+ }
+}

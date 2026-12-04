@@ -1,0 +1,44 @@
+{
+ "name": "POST /api/maint/status",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/maint/status",
+  "body": {
+   "target": {
+    "host": "192.0.2.10"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "reboot": {
+    "scheduled": false,
+    "inSeconds": null,
+    "readable": true
+   },
+   "units": [
+    {
+     "unit": 1,
+     "active": "image1",
+     "nextBoot": "image2",
+     "images": [
+      {
+       "slot": "image1",
+       "name": "flash://system/images/image_Cat1200_1300_4.1.9.92_official_key.bin",
+       "version": "4.1.9.92",
+       "date": "23-Jul-2026 05:33:54"
+      },
+      {
+       "slot": "image2",
+       "name": "flash://system/images/image-mwwodbmy-1194daa6e1b7.bin",
+       "version": "4.1.9.92",
+       "date": "23-Jul-2026 05:33:54"
+      }
+     ]
+    }
+   ]
+  }
+ }
+}

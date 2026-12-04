@@ -1,0 +1,20 @@
+{
+ "name": "POST /api/opc/list",
+ "recording": "switch-254",
+ "request": {
+  "method": "POST",
+  "url": "/api/opc/list",
+  "body": {
+   "target": {
+    "host": "192.0.2.10"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "captures": []
+  }
+ }
+}

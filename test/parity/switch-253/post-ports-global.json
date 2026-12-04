@@ -1,0 +1,23 @@
+{
+ "name": "POST /api/ports/global",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/ports/global",
+  "body": {
+   "feature": "lldp",
+   "on": true,
+   "target": {
+    "host": "192.0.2.10"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "feature": "lldp",
+   "on": true
+  }
+ }
+}

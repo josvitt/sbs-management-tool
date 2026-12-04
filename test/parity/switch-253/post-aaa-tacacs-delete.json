@@ -1,0 +1,40 @@
+{
+ "name": "POST /api/aaa/tacacs/delete",
+ "recording": "switch-253",
+ "setup": {
+  "before": [
+   {
+    "body": {
+     "address": "192.0.2.31",
+     "confirm": true,
+     "port": 49,
+     "priority": 0,
+     "singleConnection": false,
+     "target": {
+      "host": "192.0.2.10"
+     },
+     "timeout": 5,
+     "useGlobalKey": true
+    },
+    "method": "POST",
+    "url": "/api/aaa/tacacs"
+   }
+  ]
+ },
+ "request": {
+  "method": "POST",
+  "url": "/api/aaa/tacacs/delete",
+  "body": {
+   "address": "192.0.2.31",
+   "target": {
+    "host": "192.0.2.10"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true
+  }
+ }
+}

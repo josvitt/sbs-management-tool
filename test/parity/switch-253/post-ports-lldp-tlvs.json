@@ -1,0 +1,30 @@
+{
+ "name": "POST /api/ports/lldp-tlvs",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/ports/lldp-tlvs",
+  "body": {
+   "ifIndex": 3,
+   "med": [
+    "capabilities",
+    "networkPolicy",
+    "location"
+   ],
+   "target": {
+    "host": "192.0.2.10",
+    "port": 161,
+    "version": "2c"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "ifIndex": 3,
+   "via": "one PDU",
+   "refused": []
+  }
+ }
+}

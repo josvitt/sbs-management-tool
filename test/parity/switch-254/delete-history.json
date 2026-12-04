@@ -1,0 +1,14 @@
+{
+ "name": "DELETE /api/history",
+ "recording": "switch-254",
+ "request": {
+  "method": "DELETE",
+  "url": "/api/history"
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "cleared": true
+  }
+ }
+}

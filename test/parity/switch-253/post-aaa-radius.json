@@ -1,0 +1,29 @@
+{
+ "name": "POST /api/aaa/radius",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/aaa/radius",
+  "body": {
+   "acctPort": 1813,
+   "address": "192.0.2.30",
+   "authPort": 1812,
+   "confirm": true,
+   "priority": 0,
+   "retries": 3,
+   "target": {
+    "host": "192.0.2.10"
+   },
+   "timeout": 3,
+   "usage": "all",
+   "useGlobalKey": true
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "warning": null
+  }
+ }
+}

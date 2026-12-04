@@ -1,0 +1,27 @@
+{
+ "name": "GET /api/history",
+ "recording": "switch-253",
+ "request": {
+  "method": "GET",
+  "url": "/api/history?host=192.0.2.10&since=86400000"
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "host": "192.0.2.10",
+   "samples": [
+    {
+     "t": 1796425284222,
+     "cpu": 7,
+     "poeW": 13,
+     "cpuPps": 1,
+     "temp": 51,
+     "fan": 1
+    }
+   ]
+  }
+ },
+ "ignore": [
+  "/samples"
+ ]
+}

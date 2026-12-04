@@ -1,0 +1,32 @@
+{
+ "name": "POST /api/dhcp/status",
+ "recording": "switch-254",
+ "request": {
+  "method": "POST",
+  "url": "/api/dhcp/status",
+  "body": {
+   "target": {
+    "host": "192.0.2.10",
+    "port": 161,
+    "version": "2c"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "relay": {
+    "enabled": null,
+    "supported": null,
+    "maxNonIpVlans": null,
+    "nonIpVlans": null,
+    "servers": [],
+    "vlans": []
+   },
+   "server": {
+    "enabled": null,
+    "supported": null
+   }
+  }
+ }
+}

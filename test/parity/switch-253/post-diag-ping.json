@@ -1,0 +1,32 @@
+{
+ "name": "POST /api/diag/ping",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/diag/ping",
+  "body": {
+   "address": "192.0.2.20",
+   "count": 4,
+   "target": {
+    "host": "192.0.2.10",
+    "port": 161,
+    "version": "2c"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "address": "192.0.2.20",
+   "sent": 4,
+   "received": 4,
+   "lost": 0,
+   "minMs": 1,
+   "avgMs": 2,
+   "maxMs": 3,
+   "result": "ok",
+   "via": "count, size, timeout and createAndGo in one PDU"
+  }
+ }
+}

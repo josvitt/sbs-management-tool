@@ -1,0 +1,26 @@
+{
+ "name": "POST /api/qos/status",
+ "recording": "switch-254",
+ "request": {
+  "method": "POST",
+  "url": "/api/qos/status",
+  "body": {
+   "target": {
+    "host": "192.0.2.10"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "mode": null,
+   "basicTrust": null,
+   "advancedTrust": null,
+   "ports": [],
+   "shapeProfiles": [],
+   "scheduling": [],
+   "cosMap": [],
+   "dscpMap": []
+  }
+ }
+}

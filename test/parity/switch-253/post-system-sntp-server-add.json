@@ -1,0 +1,22 @@
+{
+ "name": "POST /api/system/sntp/server/add",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/system/sntp/server/add",
+  "body": {
+   "address": "192.0.2.123",
+   "target": {
+    "host": "192.0.2.10"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "server": "192.0.2.123",
+   "via": "polled, key 0 and createAndGo"
+  }
+ }
+}

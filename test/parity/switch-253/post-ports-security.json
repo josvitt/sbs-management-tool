@@ -1,0 +1,29 @@
+{
+ "name": "POST /api/ports/security",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/ports/security",
+  "body": {
+   "ifIndex": 1,
+   "locked": false,
+   "maxMacs": 1,
+   "mode": "dynamic",
+   "target": {
+    "host": "192.0.2.10"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "ifIndex": 1,
+   "set": {
+    "locked": false,
+    "mode": "dynamic",
+    "maxMacs": 1
+   }
+  }
+ }
+}

@@ -1,0 +1,29 @@
+{
+ "name": "GET /api/collector/status",
+ "recording": "switch-253",
+ "request": {
+  "method": "GET",
+  "url": "/api/collector/status"
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "switches": [
+    {
+     "host": "192.0.2.10",
+     "at": 1796425270489,
+     "reachable": true,
+     "error": null,
+     "worst": "warning",
+     "alerts": 1,
+     "probeMs": 1,
+     "uptime": 239218000
+    }
+   ]
+  }
+ },
+ "ignore": [
+  "/switches/0/at",
+  "/switches/0/probeMs"
+ ]
+}

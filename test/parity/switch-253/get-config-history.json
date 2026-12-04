@@ -1,0 +1,15 @@
+{
+ "name": "GET /api/config/history",
+ "recording": "switch-253",
+ "request": {
+  "method": "GET",
+  "url": "/api/config/history?host=192.0.2.10"
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "host": "192.0.2.10",
+   "versions": []
+  }
+ }
+}

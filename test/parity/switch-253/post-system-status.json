@@ -1,0 +1,148 @@
+{
+ "name": "POST /api/system/status",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/system/status",
+  "body": {
+   "target": {
+    "host": "192.0.2.10",
+    "port": 161,
+    "version": "2c"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "time": {
+    "now": "2026-11-26 16:50:07",
+    "method": "sntp",
+    "clock": "manuallySet",
+    "zoneOffset": "00:00",
+    "zoneCode": "UTC",
+    "zoneName": "",
+    "totalOffsetSec": 0,
+    "dst": {
+     "mode": "none",
+     "start": "",
+     "end": "",
+     "rule": null,
+     "offsetMin": 60,
+     "code": ""
+    },
+    "sntp": {
+     "unicast": true,
+     "poll": true,
+     "auth": false,
+     "port": 123,
+     "sinceSyncSec": 0,
+     "ownStratum": 3,
+     "synced": {
+      "address": "time-b.timefreq.bldrdoc.gov",
+      "type": "unicast",
+      "stratum": 1
+     }
+    },
+    "servers": [
+     {
+      "address": "pool.ntp.org",
+      "kind": "name",
+      "polled": true,
+      "stratum": 2,
+      "status": "down"
+     },
+     {
+      "address": "time-pnp.cisco.com",
+      "kind": "name",
+      "polled": true,
+      "stratum": 255,
+      "status": "down"
+     },
+     {
+      "address": "time-a.timefreq.bldrdoc.gov",
+      "kind": "name",
+      "polled": true,
+      "stratum": 1,
+      "status": "down"
+     },
+     {
+      "address": "time-b.timefreq.bldrdoc.gov",
+      "kind": "name",
+      "polled": true,
+      "stratum": 1,
+      "status": "down"
+     }
+    ]
+   },
+   "users": {
+    "localEnabled": true,
+    "list": [
+     {
+      "name": "R1kxxxxx",
+      "privilege": 15,
+      "locked": false,
+      "failedLogins": 0
+     }
+    ],
+    "rules": {
+     "minLength": 8,
+     "complexity": null,
+     "minClasses": null,
+     "maxRepeat": null,
+     "notUserName": null,
+     "notMaker": null,
+     "notSequence": null,
+     "excluded": []
+    }
+   },
+   "access": {
+    "telnet": false,
+    "ssh": true,
+    "sshPort": 22,
+    "sshPassword": true,
+    "sshPubkey": false,
+    "http": true,
+    "httpPort": 80,
+    "https": true,
+    "httpsPort": 443,
+    "mgmtAcl": {
+     "enabled": false,
+     "active": "",
+     "rules": [
+      {
+       "list": "console-only",
+       "priority": 1,
+       "action": "deny",
+       "service": "any",
+       "family": "ipv4",
+       "address": "",
+       "prefix": null,
+       "mask": "",
+       "ifIndex": 0,
+       "portIfIndex": 0
+      }
+     ]
+    }
+   },
+   "autoProvision": {
+    "config": {
+     "on": true,
+     "last": null
+    },
+    "firmware": {
+     "on": true,
+     "last": null
+    },
+    "pnp": {
+     "on": true,
+     "state": "looking for its server",
+     "server": "pnpserver"
+    }
+   }
+  }
+ },
+ "ignore": [
+  "/time/now"
+ ]
+}

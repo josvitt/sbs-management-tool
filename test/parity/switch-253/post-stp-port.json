@@ -1,0 +1,25 @@
+{
+ "name": "POST /api/stp/port",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/stp/port",
+  "body": {
+   "edge": true,
+   "port": 1,
+   "target": {
+    "host": "192.0.2.10"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "port": 1,
+   "set": {
+    "edge": true
+   }
+  }
+ }
+}

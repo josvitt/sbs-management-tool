@@ -1,0 +1,25 @@
+{
+ "name": "POST /api/security/querier",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/security/querier",
+  "body": {
+   "enabled": true,
+   "target": {
+    "host": "192.0.2.10"
+   },
+   "vlan": 1
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "vlan": 1,
+   "set": {
+    "enabled": true
+   }
+  }
+ }
+}

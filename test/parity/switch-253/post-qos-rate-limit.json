@@ -1,0 +1,23 @@
+{
+ "name": "POST /api/qos/rate-limit",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/qos/rate-limit",
+  "body": {
+   "ifIndex": 1,
+   "rate": 100000,
+   "target": {
+    "host": "192.0.2.10"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "ifIndex": 1,
+   "rate": 100000
+  }
+ }
+}

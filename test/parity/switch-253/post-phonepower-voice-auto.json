@@ -1,0 +1,21 @@
+{
+ "name": "POST /api/phonepower/voice-auto",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/phonepower/voice-auto",
+  "body": {
+   "auto": true,
+   "target": {
+    "host": "192.0.2.10"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "voiceAuto": true
+  }
+ }
+}

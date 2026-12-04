@@ -1,0 +1,81 @@
+{
+ "name": "POST /api/ports/errors",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/ports/errors",
+  "body": {
+   "ifIndex": 3,
+   "target": {
+    "host": "192.0.2.10",
+    "port": 161,
+    "version": "2c"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ifIndex": 3,
+   "errors": {},
+   "queues": [
+    {
+     "queue": 1,
+     "txPackets": 35033493,
+     "txBytes": null,
+     "droppedPackets": 0,
+     "droppedBytes": null
+    },
+    {
+     "queue": 2,
+     "txPackets": 44,
+     "txBytes": null,
+     "droppedPackets": 0,
+     "droppedBytes": null
+    },
+    {
+     "queue": 3,
+     "txPackets": 0,
+     "txBytes": null,
+     "droppedPackets": 0,
+     "droppedBytes": null
+    },
+    {
+     "queue": 4,
+     "txPackets": 0,
+     "txBytes": null,
+     "droppedPackets": 0,
+     "droppedBytes": null
+    },
+    {
+     "queue": 5,
+     "txPackets": 0,
+     "txBytes": null,
+     "droppedPackets": 0,
+     "droppedBytes": null
+    },
+    {
+     "queue": 6,
+     "txPackets": 2621250,
+     "txBytes": null,
+     "droppedPackets": 0,
+     "droppedBytes": null
+    },
+    {
+     "queue": 7,
+     "txPackets": 132827,
+     "txBytes": null,
+     "droppedPackets": 0,
+     "droppedBytes": null
+    },
+    {
+     "queue": 8,
+     "txPackets": 0,
+     "txBytes": null,
+     "droppedPackets": 0,
+     "droppedBytes": null
+    }
+   ]
+  }
+ }
+}

@@ -1,0 +1,28 @@
+{
+ "name": "POST /api/ping",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/ping",
+  "body": {
+   "target": {
+    "host": "192.0.2.10"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "reachable": true,
+   "ms": 1,
+   "uptime": 239218000,
+   "cpu": 7,
+   "poeW": 13,
+   "configSaved": false,
+   "cpuPps": 1
+  }
+ },
+ "ignore": [
+  "/ms"
+ ]
+}

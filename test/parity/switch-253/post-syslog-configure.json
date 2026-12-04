@@ -1,0 +1,29 @@
+{
+ "name": "POST /api/syslog/configure",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/syslog/configure",
+  "body": {
+   "severity": "informational",
+   "target": {
+    "host": "192.0.2.10"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "address": "192.0.2.2",
+   "port": 3920,
+   "severity": null,
+   "enabledNow": null,
+   "index": 2,
+   "method": "single-PDU createAndGo",
+   "table": "rlsnmpSyslogCollectorTable"
+  }
+ },
+ "ignore": [
+  "/port"
+ ]
+}

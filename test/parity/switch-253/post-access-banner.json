@@ -1,0 +1,25 @@
+{
+ "name": "POST /api/access/banner",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/access/banner",
+  "body": {
+   "banner": "motd",
+   "target": {
+    "host": "192.0.2.10"
+   },
+   "text": "Contract test banner"
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "banner": "motd",
+   "chars": 20,
+   "via": "one PDU",
+   "refused": []
+  }
+ }
+}

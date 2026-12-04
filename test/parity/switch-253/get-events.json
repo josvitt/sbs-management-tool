@@ -1,0 +1,28 @@
+{
+ "name": "GET /api/events",
+ "recording": "switch-253",
+ "request": {
+  "method": "GET",
+  "url": "/api/events?host=192.0.2.10"
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "host": "192.0.2.10",
+   "events": [
+    {
+     "at": "2026-12-04T23:00:51.889Z",
+     "host": "192.0.2.10",
+     "type": "alert",
+     "state": "raised",
+     "severity": "warning",
+     "area": "Config",
+     "message": "Running configuration differs from startup - changes will be lost on reload."
+    }
+   ]
+  }
+ },
+ "ignore": [
+  "/events/0/at"
+ ]
+}

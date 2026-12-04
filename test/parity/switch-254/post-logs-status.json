@@ -1,0 +1,51 @@
+{
+ "name": "POST /api/logs/status",
+ "recording": "switch-254",
+ "request": {
+  "method": "POST",
+  "url": "/api/logs/status",
+  "body": {
+   "target": {
+    "host": "192.0.2.10",
+    "port": 161,
+    "version": "2c"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "levels": {
+    "buffer": null,
+    "flash": null,
+    "console": null
+   },
+   "file": {
+    "logged": null,
+    "ignored": null
+   },
+   "counts": null,
+   "entries": [],
+   "restarts": {
+    "pending": null,
+    "entries": []
+   },
+   "failedSignins": [],
+   "snmpAuth": {
+    "badCommunity": null,
+    "badCommunityUse": null,
+    "parseErrors": null,
+    "badSecurityLevel": 0,
+    "notInTime": 735,
+    "unknownUser": null,
+    "unknownEngine": null,
+    "wrongDigest": null,
+    "decryption": null
+   },
+   "connections": {
+    "tcp": [],
+    "udp": []
+   }
+  }
+ }
+}

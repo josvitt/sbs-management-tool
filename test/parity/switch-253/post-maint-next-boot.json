@@ -1,0 +1,23 @@
+{
+ "name": "POST /api/maint/next-boot",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/maint/next-boot",
+  "body": {
+   "image": "image2",
+   "target": {
+    "host": "192.0.2.10"
+   },
+   "unit": 1
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "unit": 1,
+   "nextBoot": "image2"
+  }
+ }
+}

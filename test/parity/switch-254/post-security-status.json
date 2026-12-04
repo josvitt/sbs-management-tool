@@ -1,0 +1,71 @@
+{
+ "name": "POST /api/security/status",
+ "recording": "switch-254",
+ "request": {
+  "method": "POST",
+  "url": "/api/security/status",
+  "body": {
+   "target": {
+    "host": "192.0.2.10",
+    "port": 161,
+    "version": "2c"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "vlanIds": [
+    1
+   ],
+   "ipsg": {
+    "enabled": null,
+    "ports": [],
+    "bindings": []
+   },
+   "dos": {
+    "mode": null,
+    "reservedMartian": null,
+    "synFin": null,
+    "synMode": null,
+    "synThreshold": null,
+    "synRecovery": null,
+    "known": [],
+    "martians": [],
+    "synRates": [],
+    "denyRules": []
+   },
+   "igmp": {
+    "enabled": false,
+    "querier": null,
+    "hostAging": null,
+    "routerAging": null,
+    "vlans": [],
+    "queriers": [],
+    "groups": []
+   },
+   "mld": {
+    "enabled": null,
+    "vlans": [],
+    "groups": []
+   },
+   "dhcp": {
+    "enabled": null,
+    "file": null,
+    "verifyMac": null,
+    "entries": null,
+    "vlans": [],
+    "trusted": [],
+    "bindings": []
+   },
+   "arp": {
+    "enabled": null,
+    "logInterval": null,
+    "validation": null,
+    "vlans": [],
+    "trusted": [],
+    "lists": []
+   }
+  }
+ }
+}

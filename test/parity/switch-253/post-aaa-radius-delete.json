@@ -1,0 +1,44 @@
+{
+ "name": "POST /api/aaa/radius/delete",
+ "recording": "switch-253",
+ "setup": {
+  "before": [
+   {
+    "body": {
+     "acctPort": 1813,
+     "address": "192.0.2.30",
+     "authPort": 1812,
+     "confirm": true,
+     "priority": 0,
+     "retries": 3,
+     "target": {
+      "host": "192.0.2.10"
+     },
+     "timeout": 3,
+     "usage": "all",
+     "useGlobalKey": true
+    },
+    "method": "POST",
+    "url": "/api/aaa/radius"
+   }
+  ]
+ },
+ "request": {
+  "method": "POST",
+  "url": "/api/aaa/radius/delete",
+  "body": {
+   "acctPort": 1813,
+   "address": "192.0.2.30",
+   "authPort": 1812,
+   "target": {
+    "host": "192.0.2.10"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true
+  }
+ }
+}

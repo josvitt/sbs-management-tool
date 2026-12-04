@@ -1,0 +1,37 @@
+{
+ "name": "DELETE /api/layout/{host}",
+ "recording": "switch-253",
+ "setup": {
+  "before": [
+   {
+    "body": {
+     "panels": [
+      "health",
+      "ports"
+     ],
+     "refresh": {},
+     "target": {
+      "host": "192.0.2.10"
+     }
+    },
+    "method": "PUT",
+    "url": "/api/layout/192.0.2.10"
+   }
+  ]
+ },
+ "request": {
+  "method": "DELETE",
+  "url": "/api/layout/192.0.2.10",
+  "body": {
+   "target": {
+    "host": "192.0.2.10"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true
+  }
+ }
+}

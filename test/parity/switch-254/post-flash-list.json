@@ -1,0 +1,36 @@
+{
+ "name": "POST /api/flash/list",
+ "recording": "switch-254",
+ "request": {
+  "method": "POST",
+  "url": "/api/flash/list",
+  "body": {
+   "target": {
+    "host": "192.0.2.10"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "files": [
+    {
+     "name": "Rjxxxxxxxxxxxx",
+     "size": 1536,
+     "date": "Rixxxxxxxxx",
+     "time": "Rjxxxxxx",
+     "flashSize": 1,
+     "fullName": "Rkxxxxxxxxxxxx",
+     "writable": false,
+     "isDir": true,
+     "permByte": 9
+    }
+   ],
+   "flash": {
+    "total": 611904,
+    "free": 462700
+   }
+  }
+ }
+}

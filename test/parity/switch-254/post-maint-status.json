@@ -1,0 +1,24 @@
+{
+ "name": "POST /api/maint/status",
+ "recording": "switch-254",
+ "request": {
+  "method": "POST",
+  "url": "/api/maint/status",
+  "body": {
+   "target": {
+    "host": "192.0.2.10"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "reboot": {
+    "scheduled": false,
+    "inSeconds": null,
+    "readable": false
+   },
+   "units": []
+  }
+ }
+}

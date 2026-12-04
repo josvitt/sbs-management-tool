@@ -1,0 +1,21 @@
+{
+ "name": "GET /api/tftp/status",
+ "recording": "switch-253",
+ "request": {
+  "method": "GET",
+  "url": "/api/tftp/status"
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "listening": true,
+   "port": 3922,
+   "inFlight": 0,
+   "held": 0,
+   "offered": 0
+  }
+ },
+ "ignore": [
+  "/port"
+ ]
+}

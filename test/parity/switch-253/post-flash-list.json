@@ -1,0 +1,47 @@
+{
+ "name": "POST /api/flash/list",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/flash/list",
+  "body": {
+   "target": {
+    "host": "192.0.2.10"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "files": [
+    {
+     "name": "R1sxxxxxxxxxxxxxxxxxxxxxxxxxx",
+     "size": 34072,
+     "date": "R1pxxxxxxxx",
+     "time": "R1qxxxxx",
+     "flashSize": -1,
+     "fullName": "R1sxxxxxxxxxxxxxxxxxxxxxxxxxx",
+     "writable": true,
+     "isDir": false,
+     "permByte": 3
+    },
+    {
+     "name": "R1txxxxxxxxxxx",
+     "size": 1608,
+     "date": "R1pxxxxxxxx",
+     "time": "R1rxxxxx",
+     "flashSize": 1,
+     "fullName": "R1txxxxxxxxxxx",
+     "writable": false,
+     "isDir": true,
+     "permByte": 9
+    }
+   ],
+   "flash": {
+    "total": 305484,
+    "free": 165916
+   }
+  }
+ }
+}

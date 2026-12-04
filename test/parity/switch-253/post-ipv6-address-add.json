@@ -1,0 +1,27 @@
+{
+ "name": "POST /api/ipv6/address/add",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/ipv6/address/add",
+  "body": {
+   "address": "2001:db8::10",
+   "ifIndex": 100000,
+   "prefixLength": 64,
+   "target": {
+    "host": "192.0.2.10"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "ifIndex": 100000,
+   "address": "2001:db8::10",
+   "prefixLength": 64,
+   "via": "createAndGo with ifIndex, prefix length and unicast",
+   "refused": []
+  }
+ }
+}

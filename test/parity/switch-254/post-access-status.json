@@ -1,0 +1,97 @@
+{
+ "name": "POST /api/access/status",
+ "recording": "switch-254",
+ "request": {
+  "method": "POST",
+  "url": "/api/access/status",
+  "body": {
+   "target": {
+    "host": "192.0.2.10",
+    "port": 161,
+    "version": "2c"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "banners": {
+    "motd": {
+     "text": "",
+     "ssh": null,
+     "telnet": null,
+     "console": null
+    },
+    "login": {
+     "text": "",
+     "ssh": null,
+     "telnet": null,
+     "console": null
+    },
+    "exec": {
+     "text": "",
+     "ssh": null,
+     "telnet": null,
+     "console": null
+    }
+   },
+   "lockout": {
+    "on": null,
+    "attempts": null,
+    "withinSec": null,
+    "blockSec": null,
+    "windowLeftSec": null,
+    "failuresNow": null,
+    "blocking": null,
+    "blockLeftSec": null,
+    "accessList": null
+   },
+   "https": {
+    "on": true,
+    "port": 443,
+    "certificate": 1
+   },
+   "certificates": [],
+   "ssh": {
+    "keyAuth": null,
+    "keyAlone": null,
+    "keys": [],
+    "server": {
+     "on": null,
+     "port": null,
+     "passwordAuth": null,
+     "logging": null,
+     "defaultKeys": null,
+     "algorithms": {
+      "mac": null,
+      "enc": null,
+      "kex": null,
+      "hostkey": null
+     },
+     "old": [
+      "hmac-sha1",
+      "diffie-hellman-group14-sha1",
+      "ssh-rsa",
+      "ssh-dss"
+     ]
+    }
+   },
+   "signIn": {
+    "consoleIdleSec": null,
+    "sshIdleSec": null,
+    "telnetIdleSec": null,
+    "webIdleSec": 600,
+    "webHttpsIdleSec": 600,
+    "webMaxSec": null,
+    "webHttpsMaxSec": null,
+    "passwordDays": null,
+    "delaySec": null,
+    "delayNowSec": null
+   },
+   "methods": {
+    "ways": [],
+    "commands": []
+   }
+  }
+ }
+}

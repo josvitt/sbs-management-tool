@@ -1,0 +1,14 @@
+{
+ "name": "GET /api/sessions",
+ "recording": "switch-253",
+ "request": {
+  "method": "GET",
+  "url": "/api/sessions"
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "sessions": []
+  }
+ }
+}

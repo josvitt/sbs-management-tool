@@ -1,0 +1,44 @@
+{
+ "name": "GET /api/state",
+ "recording": "switch-253",
+ "request": {
+  "method": "GET",
+  "url": "/api/state"
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "state": {
+    "switches": [
+     {
+      "host": "192.0.2.10",
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      },
+      "interval": 300,
+      "id": "1d14dcf25b1edfeb",
+      "saved": {
+       "community": true
+      }
+     }
+    ],
+    "activeId": null,
+    "savedAt": "2026-12-04T23:02:39.915Z"
+   },
+   "unreadable": false,
+   "storage": {
+    "file": "/tmp/sbs-e2e-fjTVrW/state.enc",
+    "key": "key file (new)",
+    "passphrase": false,
+    "stored": true
+   }
+  }
+ },
+ "ignore": [
+  "/state/savedAt",
+  "/state/switches/0/id",
+  "/storage/file"
+ ]
+}

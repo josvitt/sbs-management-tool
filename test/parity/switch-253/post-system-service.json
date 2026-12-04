@@ -1,0 +1,23 @@
+{
+ "name": "POST /api/system/service",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/system/service",
+  "body": {
+   "on": false,
+   "service": "telnet",
+   "target": {
+    "host": "192.0.2.10"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "service": "telnet",
+   "on": false
+  }
+ }
+}

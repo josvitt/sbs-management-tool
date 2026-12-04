@@ -1,0 +1,33 @@
+{
+ "name": "POST /api/snmp-config/{action}",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/snmp-config/status-set-apply",
+  "body": {
+   "cfg": {
+    "oid": "1.3.6.1.2.1.1.6.0",
+    "value": "Contract lab"
+   },
+   "target": {
+    "host": "192.0.2.10"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "applied": {
+    "ok": true,
+    "log": [
+     {
+      "title": "Set Location",
+      "ok": true,
+      "detail": "SET accepted"
+     }
+    ]
+   }
+  }
+ }
+}

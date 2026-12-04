@@ -1,0 +1,26 @@
+{
+ "name": "POST /api/clear/counters",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/clear/counters",
+  "body": {
+   "ports": [
+    5
+   ],
+   "target": {
+    "host": "192.0.2.10",
+    "port": 161,
+    "version": "2c"
+   },
+   "what": "storm"
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "cleared": "storm"
+  }
+ }
+}

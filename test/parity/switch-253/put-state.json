@@ -1,0 +1,37 @@
+{
+ "name": "PUT /api/state",
+ "recording": "switch-253",
+ "request": {
+  "method": "PUT",
+  "url": "/api/state",
+  "body": {
+   "activeId": null,
+   "switches": [
+    {
+     "host": "192.0.2.10",
+     "interval": 300,
+     "target": {
+      "host": "192.0.2.10",
+      "port": 161,
+      "version": "2c"
+     }
+    }
+   ]
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "saved": true,
+   "storage": {
+    "file": "/tmp/sbs-e2e-fjTVrW/state.enc",
+    "key": "key file (new)",
+    "passphrase": false,
+    "stored": true
+   }
+  }
+ },
+ "ignore": [
+  "/storage/file"
+ ]
+}

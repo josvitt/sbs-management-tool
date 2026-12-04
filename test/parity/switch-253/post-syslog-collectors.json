@@ -1,0 +1,47 @@
+{
+ "name": "POST /api/syslog/collectors",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/syslog/collectors",
+  "body": {
+   "target": {
+    "host": "192.0.2.10",
+    "port": 161,
+    "version": "2c"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ourAddress": "192.0.2.2",
+   "receiver": {
+    "listening": true,
+    "port": 3920,
+    "error": null,
+    "received": 0,
+    "sources": []
+   },
+   "heard": null,
+   "collectors": [
+    {
+     "index": "1",
+     "table": "rlsnmpSyslogCollectorTable",
+     "addressType": 1,
+     "address": "203.0.113.69",
+     "rowStatus": 1
+    }
+   ],
+   "tablesSeen": [
+    "rlsnmpSyslogCollectorTable (1)"
+   ],
+   "configured": false,
+   "matching": null,
+   "globalEnabled": null
+  }
+ },
+ "ignore": [
+  "/receiver/port"
+ ]
+}

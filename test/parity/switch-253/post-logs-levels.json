@@ -1,0 +1,26 @@
+{
+ "name": "POST /api/logs/levels",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/logs/levels",
+  "body": {
+   "buffer": "warning",
+   "target": {
+    "host": "192.0.2.10",
+    "port": 161,
+    "version": "2c"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "levels": {
+    "buffer": "warning",
+    "flash": "error"
+   }
+  }
+ }
+}

@@ -1,0 +1,29 @@
+{
+ "name": "POST /api/stp/vlan-port",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/stp/vlan-port",
+  "body": {
+   "cost": 8,
+   "port": 4,
+   "priority": 64,
+   "target": {
+    "host": "192.0.2.10",
+    "port": 161,
+    "version": "2c"
+   },
+   "vlan": 10
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "vlan": 10,
+   "port": 4,
+   "cost": 8,
+   "priority": 64
+  }
+ }
+}

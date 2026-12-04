@@ -1,0 +1,44 @@
+{
+ "name": "POST /api/system/mgmt-acl/list/delete",
+ "recording": "switch-253",
+ "setup": {
+  "before": [
+   {
+    "body": {
+     "list": "e2e-mgmt",
+     "rule": {
+      "action": "permit",
+      "address": "192.0.2.0/24",
+      "portIfIndex": 0,
+      "service": "any"
+     },
+     "target": {
+      "host": "192.0.2.10",
+      "port": 161,
+      "version": "2c"
+     }
+    },
+    "method": "POST",
+    "url": "/api/system/mgmt-acl/rule/add"
+   }
+  ]
+ },
+ "request": {
+  "method": "POST",
+  "url": "/api/system/mgmt-acl/list/delete",
+  "body": {
+   "list": "e2e-mgmt",
+   "target": {
+    "host": "192.0.2.10"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "deleted": "e2e-mgmt",
+   "rules": 1
+  }
+ }
+}

@@ -1,0 +1,31 @@
+{
+ "name": "POST /api/qos/queue-shaper",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/qos/queue-shaper",
+  "body": {
+   "cbs": 4096,
+   "cir": 100000,
+   "ifIndex": 1,
+   "queue": 1,
+   "target": {
+    "host": "192.0.2.10"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "ifIndex": 1,
+   "queue": 1,
+   "cir": 100000,
+   "cbs": 4096,
+   "profile": 2,
+   "profileRemoved": false,
+   "via": "createAndGo with every queue, then the port pointer",
+   "refused": []
+  }
+ }
+}

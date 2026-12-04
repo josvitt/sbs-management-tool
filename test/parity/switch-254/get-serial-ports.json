@@ -1,0 +1,24 @@
+{
+ "name": "GET /api/serial/ports",
+ "recording": "switch-254",
+ "request": {
+  "method": "GET",
+  "url": "/api/serial/ports"
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "baudRates": [
+    115200,
+    9600,
+    19200,
+    38400,
+    57600,
+    230400
+   ],
+   "available": true,
+   "error": "spawn udevadm ENOENT",
+   "ports": []
+  }
+ }
+}

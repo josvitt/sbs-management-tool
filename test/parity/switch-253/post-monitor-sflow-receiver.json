@@ -1,0 +1,29 @@
+{
+ "name": "POST /api/monitor/sflow/receiver",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/monitor/sflow/receiver",
+  "body": {
+   "address": "192.0.2.40",
+   "index": 1,
+   "maxDatagram": 1400,
+   "port": 6343,
+   "target": {
+    "host": "192.0.2.10"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "index": 1,
+   "address": "192.0.2.40",
+   "port": 6343,
+   "maxDatagram": 1400,
+   "via": "owner and timeout as the switch makes them, then the rest",
+   "refused": []
+  }
+ }
+}

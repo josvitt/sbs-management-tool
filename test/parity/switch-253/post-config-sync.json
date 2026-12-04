@@ -1,0 +1,27 @@
+{
+ "name": "POST /api/config/sync",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/config/sync",
+  "body": {
+   "from": "running",
+   "target": {
+    "host": "192.0.2.10",
+    "port": 161,
+    "version": "2c"
+   },
+   "to": "startup"
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "from": "running",
+   "to": "startup",
+   "state": null,
+   "shape": "with unit numbers",
+   "method": "single-PDU createAndGo"
+  }
+ }
+}

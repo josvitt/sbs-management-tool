@@ -1,0 +1,29 @@
+{
+ "name": "POST /api/ports/poe",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/ports/poe",
+  "body": {
+   "group": 1,
+   "port": 6,
+   "priority": "high",
+   "target": {
+    "host": "192.0.2.10",
+    "port": 161,
+    "version": "2c"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "group": 1,
+   "port": 6,
+   "set": {
+    "priority": "high"
+   }
+  }
+ }
+}

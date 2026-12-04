@@ -1,0 +1,560 @@
+{
+ "name": "POST /api/neighbours/status",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/neighbours/status",
+  "body": {
+   "target": {
+    "host": "192.0.2.10"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "neighbours": [
+    {
+     "key": "1.9",
+     "port": 1,
+     "remIndex": 9,
+     "remote": {
+      "autoneg": {
+       "supported": true,
+       "enabled": true,
+       "advertised": [
+        "10 half",
+        "10 full",
+        "100 half",
+        "100 full",
+        "1000 full"
+       ]
+      },
+      "mau": "1000 full",
+      "medPowerW": 6,
+      "medPriority": "unknown",
+      "power": {
+       "requestedW": 6,
+       "allocatedW": 6
+      }
+     },
+     "local": {
+      "autoneg": {
+       "supported": true,
+       "enabled": false,
+       "advertised": [
+        "10 half",
+        "10 full",
+        "100 half",
+        "100 full",
+        "1000 full"
+       ]
+      },
+      "mau": "1000 full",
+      "maxFrame": 1522,
+      "pvid": 11,
+      "power": {
+       "requestedW": 6,
+       "allocatedW": 6
+      },
+      "eee": {
+       "tx": 17,
+       "rx": 17
+      }
+     },
+     "policies": [
+      {
+       "app": "voice signalling",
+       "vlan": 0,
+       "priority": 3,
+       "dscp": 24,
+       "unknown": true,
+       "tagged": false
+      },
+      {
+       "app": "voice",
+       "vlan": 0,
+       "priority": 5,
+       "dscp": 46,
+       "unknown": true,
+       "tagged": false
+      }
+     ]
+    },
+    {
+     "key": "2.10",
+     "port": 2,
+     "remIndex": 10,
+     "remote": {
+      "autoneg": {
+       "supported": true,
+       "enabled": true,
+       "advertised": [
+        "10 half",
+        "10 full",
+        "100 half",
+        "100 full",
+        "1000 full"
+       ]
+      },
+      "mau": "1000 full",
+      "medPowerW": 6.4,
+      "medPriority": "unknown",
+      "power": {
+       "requestedW": 6.4,
+       "allocatedW": 6.4
+      }
+     },
+     "local": {
+      "autoneg": {
+       "supported": true,
+       "enabled": true,
+       "advertised": [
+        "10 half",
+        "10 full",
+        "100 half",
+        "100 full",
+        "1000 full"
+       ]
+      },
+      "mau": "1000 full",
+      "maxFrame": 1522,
+      "pvid": 11,
+      "power": {
+       "requestedW": 6.4,
+       "allocatedW": 6.4
+      },
+      "eee": {
+       "tx": 17,
+       "rx": 17
+      }
+     },
+     "policies": []
+    }
+   ],
+   "ports": [
+    {
+     "port": 1,
+     "lldp": {
+      "sent": 359,
+      "received": 178,
+      "discarded": 0,
+      "errors": 0,
+      "agedOut": 1
+     },
+     "pause": {
+      "mode": "off",
+      "received": 0,
+      "sent": 0
+     }
+    },
+    {
+     "port": 2,
+     "lldp": {
+      "sent": 360,
+      "received": 178,
+      "discarded": 0,
+      "errors": 0,
+      "agedOut": 1
+     },
+     "pause": {
+      "mode": "off",
+      "received": 0,
+      "sent": 0
+     }
+    },
+    {
+     "port": 3,
+     "lldp": {
+      "sent": 353,
+      "received": 0,
+      "discarded": 0,
+      "errors": 0,
+      "agedOut": 0
+     },
+     "pause": {
+      "mode": "off",
+      "received": 0,
+      "sent": 0
+     }
+    },
+    {
+     "port": 4,
+     "lldp": {
+      "sent": 0,
+      "received": 0,
+      "discarded": 0,
+      "errors": 0,
+      "agedOut": 0
+     },
+     "pause": {
+      "mode": "off",
+      "received": 0,
+      "sent": 0
+     }
+    },
+    {
+     "port": 5,
+     "lldp": {
+      "sent": 0,
+      "received": 0,
+      "discarded": 0,
+      "errors": 0,
+      "agedOut": 0
+     },
+     "pause": {
+      "mode": "off",
+      "received": 0,
+      "sent": 0
+     }
+    },
+    {
+     "port": 6,
+     "lldp": {
+      "sent": 0,
+      "received": 0,
+      "discarded": 0,
+      "errors": 0,
+      "agedOut": 0
+     },
+     "pause": {
+      "mode": "off",
+      "received": 0,
+      "sent": 0
+     }
+    },
+    {
+     "port": 7,
+     "lldp": {
+      "sent": 0,
+      "received": 0,
+      "discarded": 0,
+      "errors": 0,
+      "agedOut": 0
+     },
+     "pause": {
+      "mode": "off",
+      "received": 0,
+      "sent": 0
+     }
+    },
+    {
+     "port": 8,
+     "lldp": {
+      "sent": 0,
+      "received": 0,
+      "discarded": 0,
+      "errors": 0,
+      "agedOut": 0
+     },
+     "pause": {
+      "mode": "off",
+      "received": 0,
+      "sent": 0
+     }
+    },
+    {
+     "port": 9,
+     "lldp": {
+      "sent": 0,
+      "received": 0,
+      "discarded": 0,
+      "errors": 0,
+      "agedOut": 0
+     },
+     "pause": {
+      "mode": "off",
+      "received": 0,
+      "sent": 0
+     }
+    },
+    {
+     "port": 10,
+     "lldp": {
+      "sent": 0,
+      "received": 0,
+      "discarded": 0,
+      "errors": 0,
+      "agedOut": 0
+     },
+     "pause": {
+      "mode": "off",
+      "received": 0,
+      "sent": 0
+     }
+    },
+    {
+     "port": 11,
+     "lldp": {
+      "sent": 0,
+      "received": 0,
+      "discarded": 0,
+      "errors": 0,
+      "agedOut": 0
+     },
+     "pause": {
+      "mode": "off",
+      "received": 0,
+      "sent": 0
+     }
+    },
+    {
+     "port": 12,
+     "lldp": {
+      "sent": 0,
+      "received": 0,
+      "discarded": 0,
+      "errors": 0,
+      "agedOut": 0
+     },
+     "pause": {
+      "mode": "off",
+      "received": 0,
+      "sent": 0
+     }
+    },
+    {
+     "port": 13,
+     "lldp": {
+      "sent": 0,
+      "received": 0,
+      "discarded": 0,
+      "errors": 0,
+      "agedOut": 0
+     },
+     "pause": {
+      "mode": "off",
+      "received": 0,
+      "sent": 0
+     }
+    },
+    {
+     "port": 14,
+     "lldp": {
+      "sent": 0,
+      "received": 0,
+      "discarded": 0,
+      "errors": 0,
+      "agedOut": 0
+     },
+     "pause": {
+      "mode": "off",
+      "received": 0,
+      "sent": 0
+     }
+    },
+    {
+     "port": 15,
+     "lldp": {
+      "sent": 0,
+      "received": 0,
+      "discarded": 0,
+      "errors": 0,
+      "agedOut": 0
+     },
+     "pause": {
+      "mode": "off",
+      "received": 0,
+      "sent": 0
+     }
+    },
+    {
+     "port": 16,
+     "lldp": {
+      "sent": 0,
+      "received": 0,
+      "discarded": 0,
+      "errors": 0,
+      "agedOut": 0
+     },
+     "pause": {
+      "mode": "off",
+      "received": 0,
+      "sent": 0
+     }
+    },
+    {
+     "port": 17,
+     "lldp": {
+      "sent": 0,
+      "received": 0,
+      "discarded": 0,
+      "errors": 0,
+      "agedOut": 0
+     },
+     "pause": {
+      "mode": "off",
+      "received": 0,
+      "sent": 0
+     }
+    },
+    {
+     "port": 18,
+     "lldp": {
+      "sent": 0,
+      "received": 0,
+      "discarded": 0,
+      "errors": 0,
+      "agedOut": 0
+     },
+     "pause": {
+      "mode": "off",
+      "received": 0,
+      "sent": 0
+     }
+    },
+    {
+     "port": 19,
+     "lldp": {
+      "sent": 0,
+      "received": 0,
+      "discarded": 0,
+      "errors": 0,
+      "agedOut": 0
+     },
+     "pause": {
+      "mode": "off",
+      "received": 0,
+      "sent": 0
+     }
+    },
+    {
+     "port": 20,
+     "lldp": {
+      "sent": 0,
+      "received": 0,
+      "discarded": 0,
+      "errors": 0,
+      "agedOut": 0
+     },
+     "pause": {
+      "mode": "off",
+      "received": 0,
+      "sent": 0
+     }
+    },
+    {
+     "port": 21,
+     "lldp": {
+      "sent": 0,
+      "received": 0,
+      "discarded": 0,
+      "errors": 0,
+      "agedOut": 0
+     },
+     "pause": {
+      "mode": "off",
+      "received": 0,
+      "sent": 0
+     }
+    },
+    {
+     "port": 22,
+     "lldp": {
+      "sent": 0,
+      "received": 0,
+      "discarded": 0,
+      "errors": 0,
+      "agedOut": 0
+     },
+     "pause": {
+      "mode": "off",
+      "received": 0,
+      "sent": 0
+     }
+    },
+    {
+     "port": 23,
+     "lldp": {
+      "sent": 0,
+      "received": 0,
+      "discarded": 0,
+      "errors": 0,
+      "agedOut": 0
+     },
+     "pause": {
+      "mode": "off",
+      "received": 0,
+      "sent": 0
+     }
+    },
+    {
+     "port": 24,
+     "lldp": {
+      "sent": 353,
+      "received": 351,
+      "discarded": 0,
+      "errors": 0,
+      "agedOut": 0
+     },
+     "pause": {
+      "mode": "off",
+      "received": 0,
+      "sent": 0
+     }
+    },
+    {
+     "port": 49,
+     "lldp": {
+      "sent": 353,
+      "received": 353,
+      "discarded": 0,
+      "errors": 0,
+      "agedOut": 0
+     },
+     "pause": {
+      "mode": "off",
+      "received": 0,
+      "sent": 0
+     }
+    },
+    {
+     "port": 50,
+     "lldp": {
+      "sent": 0,
+      "received": 0,
+      "discarded": 0,
+      "errors": 0,
+      "agedOut": 0
+     },
+     "pause": {
+      "mode": "off",
+      "received": 0,
+      "sent": 0
+     }
+    },
+    {
+     "port": 51,
+     "lldp": {
+      "sent": 0,
+      "received": 0,
+      "discarded": 0,
+      "errors": 0,
+      "agedOut": 0
+     },
+     "pause": {
+      "mode": "off",
+      "received": 0,
+      "sent": 0
+     }
+    },
+    {
+     "port": 52,
+     "lldp": {
+      "sent": 0,
+      "received": 0,
+      "discarded": 0,
+      "errors": 0,
+      "agedOut": 0
+     },
+     "pause": {
+      "mode": "off",
+      "received": 0,
+      "sent": 0
+     }
+    }
+   ],
+   "lacp": []
+  }
+ }
+}

@@ -1,0 +1,30 @@
+{
+ "name": "POST /api/syslog/messages",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/syslog/messages",
+  "body": {
+   "host": "192.0.2.10",
+   "limit": 300
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "receiver": {
+    "listening": true,
+    "port": 3920,
+    "error": null,
+    "received": 0,
+    "sources": []
+   },
+   "messages": [],
+   "total": 0,
+   "held": 0
+  }
+ },
+ "ignore": [
+  "/receiver/port"
+ ]
+}
