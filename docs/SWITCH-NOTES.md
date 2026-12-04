@@ -184,6 +184,13 @@ Read from a C1300 (25 Nov 2026, firmware 4.1.9.92):
   dns(16), so the switch's defaults read as `16.12.pool.ntp.org` and so on.
   Status (column 6) can say down(4) for every server while the clock says
   synchronizedBySntp: `rlSntpTimeSinceLastSync` tells how stale it is.
+- **The server the clock follows** is row 2 of `rlSntpNtpConfigSrvTable`
+  (101.92.2.1.16.1; row 1 is the primary polled server): column 2 address
+  type, 3 address, 6 sync type (none 1, unicast 2), 7 stratum. On .253
+  (4.1.9.92, 4 Dec 2026) both rows were time-b.timefreq.bldrdoc.gov (type
+  16, a name), unicast, stratum 1, and `rlSntpNtpConfigSysStratum` (.3.0)
+  read 3. The IpAddress scalars of the same group (.5, .9) read 0.0.0.0 for
+  a server set by name, so the table is read instead.
 - **The time zone reads as `00:00`, without a sign,** in `rlTimeZone`.
   The clock (`rndTimeSyncManagedDateTime`) reads as ddmmyyhhmmss.
 - **Written and read back over SNMP (25 Nov 2026, `scripts/switch-test-system.js`):**
@@ -1003,6 +1010,28 @@ Read on .253 (C1300-24MGP-4X, 4.1.9.92), 2 Dec 2026, with GET and GETNEXT only.
   request with the same TFTP copy as the Flash files Download
   (`fetchFlashFile`). That download checked every file as a pcap until
   v2.19.2, so fatal_txt failed with "not a valid pcap (header 4f535453)".
+- **Open connections and listening ports** (read on .253, 4.1.9.92, 4 Dec
+  2026, read only). `rlTcpSessionTable` (1.3.6.1.2.1.6.16.1, under the
+  standard tcp group although it is Cisco's) is indexed by local type,
+  length, address, port, then remote type, length, address, port; column 7
+  is the tcpConnState number (listen 2, established 5) and column 8 the
+  application, 12 bytes padded with NULs ("SSH", "HTTP", "HTTPS",
+  "CWA HTTP", "CWA HTTPS"), which the shared walk shows as spaced hex.
+  Listeners have the any address and remote port 0. With no SSH or web
+  session open, all ten rows were listeners (22, 80, 443, 40003, 40004 on
+  IPv4 and IPv6). Column 7 is writable (deleteTCB would cut a connection);
+  the app never writes it. `rlUdpSessionTable` (V.42.3.1, index local type,
+  length, address, port, application instance) listed 67 DHCP, 123 (no
+  name), 161 SNMP on IPv4, and 546 (no name), 1700 CoAServer, 5353
+  "VSDP,Bonjour" on IPv6.
+- **SNMP refusals.** `snmpInBadCommunityNames` / `Uses` / `snmpInASNParseErrs`
+  (1.3.6.1.2.1.11.4 to .6) and `usmStats` (1.3.6.1.6.3.15.1.1.1 to .6)
+  all answer; every one read 0 on 4 Dec 2026. They count from the restart.
+- **Why a SET was refused** (`rsDiagnosticsTable`, V.29.4.1). The row at
+  index 4294967295 (0xFFFFFFFF) is the last refused request: column 1 its
+  request id, column 2 a code, column 4 the text. On 4 Dec 2026 it read
+  938680, 6, "Protocol is not enabled on the interface." The app reads it
+  after any SET the switch refuses with an error status (snmp-core.js).
 
 ## Protected ports, UDLD and Green Ethernet (`switch-ports.js`, `28-port-features.js`)
 

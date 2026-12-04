@@ -124,3 +124,43 @@ test('setLevels says so when the switch answers but the level does not read back
   const s = fakeSession(v, { afterSet: (vbs, vals) => { vals[logs.SCALARS.buffer] = int(6); } });
   await assert.rejects(logs.setLevels(s, { buffer: 'debug' }), /reads back as info/);
 });
+
+// What .253 answered on 4 Dec 2026: SSH listening on IPv4 and IPv6 (12
+// bytes, NUL padded), SNMP on UDP 161, NTP with no name. One connection is
+// added as the MIB lays it out (no session was open while it was walked).
+test('readConnections reads the connections and the listening ports, names NUL-trimmed', async () => {
+  const v = {};
+  const pad = (s) => [T.OctetString, Buffer.concat([Buffer.from(s), Buffer.alloc(12 - s.length)])];
+  const any4 = '1.4.0.0.0.0', any6 = '2.16.' + Array(16).fill(0).join('.');
+  v[logs.TCP + '.7.' + any4 + '.22.' + any4 + '.0'] = int(2);
+  v[logs.TCP + '.8.' + any4 + '.22.' + any4 + '.0'] = pad('SSH');
+  v[logs.TCP + '.7.' + any6 + '.22.' + any6 + '.0'] = int(2);
+  v[logs.TCP + '.8.' + any6 + '.22.' + any6 + '.0'] = pad('SSH');
+  v[logs.TCP + '.7.1.4.192.0.2.253.443.1.4.203.0.113.5.51544'] = int(5);
+  v[logs.TCP + '.8.1.4.192.0.2.253.443.1.4.203.0.113.5.51544'] = pad('HTTPS');
+  v[logs.UDP + '.5.1.4.0.0.0.0.161.1'] = str('SNMP');
+  v[logs.UDP + '.5.1.4.0.0.0.0.123.1'] = str('');
+  const c = await logs.readConnections(fakeSession(v));
+  assert.deepEqual(c.tcp, [
+    { local: '0.0.0.0', localPort: 22, remote: '0.0.0.0', remotePort: 0, state: 'listening', app: 'SSH' },
+    { local: '192.0.2.253', localPort: 443, remote: '203.0.113.5', remotePort: 51544, state: 'open', app: 'HTTPS' },
+    { local: '::', localPort: 22, remote: '::', remotePort: 0, state: 'listening', app: 'SSH' }]);
+  assert.deepEqual(c.udp, [{ local: '0.0.0.0', localPort: 123, app: '' }, { local: '0.0.0.0', localPort: 161, app: 'SNMP' }]);
+});
+
+test('an application name shown as spaced hex is turned back into its characters', () => {
+  assert.equal(logs.appName('43 57 41 20 48 54 54 50 00 00 00 00'), 'CWA HTTP');
+  assert.equal(logs.appName('VSDP,Bonjour'), 'VSDP,Bonjour');
+});
+
+test('readSnmpAuth reads the SNMP refusal counters, null when the switch answers none', async () => {
+  const v = {};
+  for (const [k, oid] of Object.entries(logs.SNMP_AUTH)) v[oid] = c32(k === 'badCommunity' ? 12 : 0);
+  const a = await logs.readSnmpAuth(fakeSession(v));
+  assert.equal(a.badCommunity, 12);
+  assert.equal(a.wrongDigest, 0);
+  assert.equal(await logs.readSnmpAuth(fakeSession({})), null);
+  const r = await logs.readLogs(fakeSession({}));
+  assert.equal(r.snmpAuth, null);
+  assert.deepEqual(r.connections, { tcp: [], udp: [] });
+});

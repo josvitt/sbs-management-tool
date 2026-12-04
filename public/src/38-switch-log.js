@@ -1,7 +1,7 @@
   // =================================================================
   // 38-switch-log.js: the switch's own log and its unexpected restarts
-  // (Events and logs) and the failed sign-ins it counts (Who is signed
-  // in). Three cards on one reader.
+  // (Events and logs), and the failed sign-ins it counts and the
+  // connections it has open (Who is signed in). Four cards on one reader.
   // =================================================================
 
   // A keyed panel pair with a server-side reader (standard B1 family b2).
@@ -14,7 +14,11 @@
   //   counts: { emergency .. debug } | null, entries: [{ index, time, app,
   //   severity, mnemonic, text }], restarts: { pending, entries: [same
   //   shape as entries] }, failedSignins: [{ user, address, service,
-  //   attempts, last }] }
+  //   attempts, last }], snmpAuth: { badCommunity, badCommunityUse,
+  //   parseErrors, badSecurityLevel, notInTime, unknownUser, unknownEngine,
+  //   wrongDigest, decryption } | null, connections: { tcp: [{ local,
+  //   localPort, remote, remotePort, state, app }], udp: [{ local,
+  //   localPort, app }] } | null }
 
   // The severities, most severe first, and what keeping each one means.
   const LOG_LEVELS = [
@@ -90,21 +94,95 @@
 
   // ---- Failed sign-ins ----
 
+  // The SNMP requests the switch turned away (SNMPv2-MIB snmpInBad*,
+  // SNMP-USER-BASED-SM-MIB usmStats), as words, only the ones above 0.
+  const SNMP_REFUSALS = [
+    ['badCommunity', 'with a community it does not know'], ['badCommunityUse', 'asking for more than the community allows'],
+    ['parseErrors', 'it could not read'], ['badSecurityLevel', 'SNMPv3 at a security level the user may not use'],
+    ['notInTime', 'SNMPv3 outside the time window'], ['unknownUser', 'SNMPv3 from a user it does not know'],
+    ['unknownEngine', 'SNMPv3 for another engine ID'], ['wrongDigest', 'SNMPv3 with the wrong password'],
+    ['decryption', 'SNMPv3 it could not decrypt']
+  ];
+  function snmpRefusalWords(a) {
+    const parts = SNMP_REFUSALS.filter(([k]) => a[k]).map(([k, w]) => grouped(a[k]) + ' ' + w);
+    return parts.length ? 'SNMP requests the switch turned away since it started: ' + parts.join('; ') + '.'
+      : 'The switch has turned away no SNMP request since it started.';
+  }
+
   function paintSigninsPanel(s, body, p) {
     if (!s._ktReconcile) clear(body);
     const d = readerReady(s, body, p, 'logs', 'failed sign-ins');
     if (!d) return;
     const rows = d.failedSignins || [];
-    const shape = rows.length ? 'r' : '';
+    const shape = (rows.length ? 'r' : '') + (d.snmpAuth ? 's' : '');
     if (s._ktReconcile && p._fsShape !== shape) { s._ktStructural = true; return; }
     p._fsShape = shape;
-    if (!rows.length) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch has counted no failed sign-ins since it started.')); return; }
-    if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Sign-ins the switch refused, per user, address and way in, counted since it started. Times are the switch’s clock.'));
-    mountInto(body, s, p, 'logs:failed', ['User', 'From', 'How', 'Attempts', 'Last'], rows.map((r) => ({
-      key: 'fs:' + r.user + '|' + r.address + '|' + r.service,
-      cells: [{ v: r.user || '(none)', mono: true }, { v: r.address, mono: true }, { v: r.service || '' },
-        { v: grouped(r.attempts), mono: true }, { v: r.last, mono: true }]
-    })));
+    if (!rows.length) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch has counted no failed sign-ins since it started.')); }
+    else {
+      if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Sign-ins the switch refused, per user, address and way in, counted since it started. Times are the switch’s clock.'));
+      mountInto(body, s, p, 'logs:failed', ['User', 'From', 'How', 'Attempts', 'Last'], rows.map((r) => ({
+        key: 'fs:' + r.user + '|' + r.address + '|' + r.service,
+        cells: [{ v: r.user || '(none)', mono: true }, { v: r.address, mono: true }, { v: r.service || '' },
+          { v: grouped(r.attempts), mono: true }, { v: r.last, mono: true }]
+      })));
+    }
+    if (!d.snmpAuth) return;
+    if (!s._ktReconcile) { p._fsSnmp = el('div', 'card-sub'); body.appendChild(p._fsSnmp); }
+    p._fsSnmp.textContent = snmpRefusalWords(d.snmpAuth);
+  }
+
+  // ---- Open connections ----
+
+  // TCP connections into the switch and the ports it listens on
+  // (rlTcpSessionTable, rlUdpSessionTable). A port the switch names no
+  // application for gets its usual name.
+  const PORT_WORDS = { 22: 'SSH', 23: 'Telnet', 67: 'DHCP', 69: 'TFTP', 80: 'HTTP', 123: 'NTP', 161: 'SNMP', 162: 'SNMP traps', 443: 'HTTPS', 514: 'Syslog', 546: 'DHCPv6 client', 1812: 'RADIUS', 49: 'TACACS+' };
+  const hostPort = (a, port) => (String(a).indexOf(':') >= 0 ? '[' + a + ']' : a) + ':' + port;
+  const anyAddr = (a) => a === '0.0.0.0' || a === '::';
+
+  function paintConnectionsPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = readerReady(s, body, p, 'logs', 'open connections');
+    if (!d) return;
+    const c = d.connections;
+    const tcp = (c && c.tcp) || [];
+    const open = tcp.filter((t) => t.state !== 'listening');
+    // One listening row per protocol and port, with the address families it listens on.
+    const listen = new Map();
+    const addListen = (proto, x) => {
+      const k = proto + ':' + x.localPort;
+      const r = listen.get(k) || { key: 'ln:' + k, proto, port: x.localPort, app: '', where: new Set() };
+      r.app = r.app || x.app || '';
+      r.where.add(anyAddr(x.local) ? (x.local === '::' ? 'IPv6' : 'IPv4') : x.local);
+      listen.set(k, r);
+    };
+    tcp.filter((t) => t.state === 'listening').forEach((t) => addListen('TCP', t));
+    ((c && c.udp) || []).forEach((u) => addListen('UDP', u));
+    const ports = Array.from(listen.values()).sort((a, b) => a.proto.localeCompare(b.proto) || a.port - b.port);
+    const shape = !c ? 'none' : (open.length ? 'o' : '') + (ports.length ? 'l' : '');
+    if (s._ktReconcile && p._cnShape !== shape) { s._ktStructural = true; return; }
+    p._cnShape = shape;
+    if (!c) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch did not report its connections.')); return; }
+    const sub = (title, note) => { if (!s._ktReconcile) body.appendChild(subHead(title, note).node); };
+
+    sub('Connected now', open.length ? nOf(open.length, 'connection', 'connections') + ' to the switch. This app talks SNMP, which has no connection, so it is not listed.' : '');
+    if (open.length) {
+      mountInto(body, s, p, 'logs:conns', ['From', 'To', 'Service', 'State'], open.map((t) => ({
+        key: 'cn:' + hostPort(t.remote, t.remotePort) + '>' + hostPort(t.local, t.localPort),
+        cells: [{ v: hostPort(t.remote, t.remotePort), mono: true }, { v: hostPort(t.local, t.localPort), mono: true },
+          { v: t.app || PORT_WORDS[t.localPort] || '' },
+          { pill: t.state === 'open' ? 'good' : 'idle', v: sentenceCase(t.state || 'unknown') }]
+      })));
+    } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No one is connected over SSH, Telnet or the web pages now. This app talks SNMP, which has no connection.'));
+
+    sub('Listening', ports.length ? 'The services the switch answers on. SSH, Telnet and the web pages are turned on and off in Users and access.' : '');
+    if (ports.length) {
+      mountInto(body, s, p, 'logs:listen', ['Service', 'Port', 'Protocol', 'On'], ports.map((r) => ({
+        key: r.key,
+        cells: [{ v: r.app || PORT_WORDS[r.port] || 'Not named' }, { v: String(r.port), mono: true }, { v: r.proto },
+          { v: Array.from(r.where).join(', ') }]
+      })));
+    } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch listed no listening ports.'));
   }
 
   // ---- Unexpected restarts ----
