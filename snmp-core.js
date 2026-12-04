@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 
 /**
@@ -12,6 +13,61 @@ const log = require('./logger');
 const mib = require('./mibdb');
 const traps = require('./traps');
 const v3crypto = require('./snmp-crypto');
+
+// net-snmp's ObjectType by name ('OctetString' -> 4); its type declaration
+// only allows the reverse lookup.
+const TYPE_BY_NAME = /** @type {Record<string, number>} */ (/** @type {unknown} */ (snmp.ObjectType));
+
+/**
+ * The SNMP layer's shapes. These are the ones a port of this layer has to
+ * keep: the browser and the API send targets and varbinds in them, and the
+ * API contract (api/openapi.json) answers with described varbinds.
+ *
+ * @typedef {object} SnmpV3
+ * @property {string} username
+ * @property {string} [authProtocol] none | md5 | sha (sha1) | sha224 | sha256 | sha384 | sha512
+ * @property {string} [authKey] secret
+ * @property {string} [privProtocol] none | des | aes128 (aes) | aes192 (aes192r) | aes192b | aes256 (aes256r) | aes256b
+ * @property {string} [privKey] secret
+ * @property {string} [level] noAuthNoPriv | authNoPriv | authPriv, when the protocols are not given
+ *
+ * @typedef {object} SnmpTarget A switch as SNMP reaches it.
+ * @property {string} host
+ * @property {number} [port] 161 when not given
+ * @property {'1' | '2c' | '3'} [version] '2c' when not given
+ * @property {string} [community] secret; v1 and v2c
+ * @property {SnmpV3} [v3] v3 only
+ * @property {number} [retries] 0..5, 1 when not given
+ * @property {number} [timeout] milliseconds, 100..30000, 3000 when not given
+ * @property {string} [ref] the saved switch whose secrets fill in missing ones (credentials.js)
+ *
+ * @typedef {object} JsonVarbind A value to SET, as the API takes it.
+ * @property {string} oid numeric, or a MIB name with any index ("sysName.0")
+ * @property {string} type a net-snmp ObjectType name: Integer, OctetString, Gauge, ...
+ * @property {*} [value]
+ * @property {string} [valueHex] an OctetString's bytes as hex, instead of value
+ *
+ * @typedef {object} DescribedVarbind A value read, as the API answers it.
+ * @property {string} oid
+ * @property {string} type the ObjectType name
+ * @property {*} value
+ * @property {string} display
+ * @property {string} [decoded] what an OCTET STRING's bytes mean, by its MIB type
+ * @property {string} [name] MIB name with the index
+ * @property {string} [column] MIB name
+ * @property {string} [index]
+ * @property {string} [description]
+ * @property {string} [units]
+ *
+ * @typedef {object} WalkOptions
+ * @property {number} [maxRows] per column
+ * @property {number} [maxOidLength]
+ * @property {number} [maxRepetitions]
+ * @property {'bulk' | 'next'} [mode]
+ * @property {boolean} [raw] untouched net-snmp varbinds instead of described ones
+ *
+ * @typedef {(error: Error | null, rows: Array<*>, truncated: string | null) => void} WalkDone
+ */
 
 // -----------------------------------------------------------------
 // SNMP
@@ -154,8 +210,9 @@ function guardRequest(method, args) {
 // the id it holds first, so one from before the app started is not either.
 const DIAG_LAST = ['1.3.6.1.4.1.9.6.1.101.29.4.1.1.4294967295', '1.3.6.1.4.1.9.6.1.101.29.4.1.4.4294967295'];
 const lastDiagId = new Map();          // host:port -> the last refusal id reported
+/** @returns {Promise<void>} */
 function withSwitchReason(session, key, error) {
-  return new Promise((resolve) => {
+  return new Promise(/** @param {(value?: void) => void} resolve */ (resolve) => {
     try {
       session.get(DIAG_LAST, (e, vbs) => {
         try {
@@ -231,9 +288,19 @@ function limitRequests(session, host, port) {
 // (scripts/record-switch.js wraps the real session) and for replaying one
 // offline (test/fake-agent.js answers from the recording). factory(target,
 // buildReal) returns the session to use. null restores the normal path.
+/** @type {((target: SnmpTarget, buildReal: () => *) => *) | null} */
 let sessionFactory = null;
+/**
+ * Replace how sessions are made (tests and recordings): fn(target, buildReal)
+ * returns a session; null puts the real one back.
+ * @param {((target: SnmpTarget, buildReal: () => *) => *) | null} fn
+ */
 function setSessionFactory(fn) { sessionFactory = typeof fn === 'function' ? fn : null; }
 
+/**
+ * A session to one switch, behind its request gate (pacing and NEVER_READ).
+ * @param {SnmpTarget} target
+ */
 function buildSnmpSession(target) {
   const raw = sessionFactory ? sessionFactory(target, () => buildRawSession(target)) : buildRawSession(target);
   return limitRequests(raw, target.host, target.port);
@@ -289,14 +356,16 @@ function buildRawSession(target) {
 // OID or a MIB name from the C1200/C1300 set ("sysName", "sysName.0",
 // "rlPethPsePortPowerLimit.1.5"). Resolve them all up front so a typo in a
 // name is reported clearly instead of being sent to the switch as garbage.
+/**
+ * @param {string[]} list numeric OIDs or MIB names
+ * @returns {string[]} numeric OIDs; throws (userFacing) on an unknown name
+ */
 function resolveOids(list) {
   return list.map((o) => {
     try {
       return mib.resolveOid(o);
     } catch (e) {
-      const err = new Error(e.message);
-      err.userFacing = true;
-      throw err;
+      throw Object.assign(new Error(e.message), { userFacing: true });
     }
   });
 }
@@ -360,6 +429,11 @@ function isWithinSubtree(base, oid) {
 
 // Lexicographic OID comparison, so we can detect an agent that fails to
 // advance (which would otherwise loop forever).
+/**
+ * @param {string} a
+ * @param {string} b
+ * @returns {-1 | 0 | 1}
+ */
 function oidCompare(a, b) {
   const x = a.split('.').map(Number);
   const y = b.split('.').map(Number);
@@ -386,6 +460,12 @@ function oidCompare(a, b) {
 // (an error status, not a timeout), the open columns are walked one at a time
 // from the start so one awkward column cannot hide the others. Without GETBULK
 // (SNMPv1 or 'next' mode) the columns are walked one after another.
+/**
+ * @param {*} session
+ * @param {string | string[]} baseOid one subtree, or columns walked together
+ * @param {WalkOptions | null | undefined} options
+ * @param {WalkDone} onDone
+ */
 function boundedWalk(session, baseOid, options, onDone) {
   const opts = Object.assign({}, WALK_DEFAULTS, options || {});
   const useBulk = opts.mode !== 'next' && session.version !== snmp.Version1;
@@ -396,9 +476,11 @@ function boundedWalk(session, baseOid, options, onDone) {
   }
   const results = [];
   let current = baseOid;
+  /** @type {string | null} */
   let truncated = null;
   let done = false;
-  let watchdog = null;
+  /** @type {NodeJS.Timeout | undefined} */
+  let watchdog;
   let reps = opts.maxRepetitions;
 
   function finish(error) {
@@ -420,7 +502,7 @@ function boundedWalk(session, baseOid, options, onDone) {
     for (const vb of varbinds) {
       const stop = takeVarbind(vb, baseOid, current, opts, results);
       if (stop === 'next') { current = vb.oid; continue; }
-      if (stop === 'truncated') truncated = rowsTruncated(opts, vb);
+      if (stop === 'truncated') truncated = rowsTruncated(opts);
       return finish(null);
     }
 
@@ -498,7 +580,9 @@ function takeVarbind(vb, base, current, opts, results) {
 // separate walks always were; the walk errors only if every column did.
 function walkColumnsInTurn(session, bases, options, onDone) {
   const all = [];
+  /** @type {string | null} */
   let truncated = null;
+  /** @type {Error | null} */
   let lastError = null;
   let any = false;
   let i = 0;
@@ -517,9 +601,11 @@ function walkColumnsInTurn(session, bases, options, onDone) {
 function walkColumnsTogether(session, bases, opts, options, onDone) {
   const cols = bases.map((base) => ({ base, current: base, rows: [], open: true }));
   let budget = opts.maxVarbinds;   // varbinds per reply, shared by the open columns
+  /** @type {string | null} */
   let truncated = null;
   let done = false;
-  let watchdog = null;
+  /** @type {NodeJS.Timeout | undefined} */
+  let watchdog;
 
   const gather = () => [].concat(...cols.map((c) => c.rows));
   function finish(error) {
@@ -814,7 +900,11 @@ function formatVarbind(typeName, rawValue, mibEntry) {
   return { value: rawValue, display: String(rawValue) };
 }
 
-// Wraps a raw varbind into the shape the UI consumes.
+/**
+ * Wraps a raw varbind into the shape the UI consumes.
+ * @param {{ oid: string, type: number, value: * }} vb
+ * @returns {DescribedVarbind}
+ */
 function describeVarbind(vb) {
   const info = mib.entryForOid(vb.oid);
   const mibEntry = info && info.entry;
@@ -910,9 +1000,13 @@ function textToOctets(text, encoding) {
 // travel through JSON as raw bytes) and becomes a Buffer; anything else, a
 // Buffer included, passes through unchanged. Throws on an unknown type or an
 // odd-length hex string rather than sending a corrupted value.
+/**
+ * @param {JsonVarbind[]} varbinds
+ * @returns {Array<{ oid: string, type: number, value: * }>}
+ */
 function mapSetVarbinds(varbinds) {
   return varbinds.map((vb) => {
-    const type = snmp.ObjectType[vb.type];
+    const type = TYPE_BY_NAME[vb.type];
     if (type === undefined) throw new Error(`Unknown SNMP type: ${vb.type}`);
     let value;
     if (type === snmp.ObjectType.Integer || type === snmp.ObjectType.Counter
@@ -974,6 +1068,11 @@ function snmpConfigBundle(session) {
 // is ~120 varbinds, ~12 frames instead of ~120. A table the model doesn't
 // implement (or any error) resolves to the rows read so far rather than
 // rejecting, so one hidden table never blocks the rest.
+/**
+ * @param {*} session
+ * @param {string | string[]} baseOid
+ * @returns {Promise<Array<{ oid: string, type: number, value: * }>>}
+ */
 function boundedWalkRaw(session, baseOid) {
   return new Promise((resolve) => {
     boundedWalk(session, baseOid, { raw: true, maxRows: 4000, maxOidLength: 64, maxRepetitions: 10 },
@@ -983,6 +1082,11 @@ function boundedWalkRaw(session, baseOid) {
 
 // Map opc plan varbinds ({oid,type,value|valueHex}) to net-snmp varbinds,
 // resolving type names and hex octet strings the same way /api/snmp/set does.
+/**
+ * @param {*} session
+ * @param {Array<{ oid: string, type: number, value: * }>} varbinds
+ * @returns {Promise<Array<*>>}
+ */
 function snmpSetPromise(session, varbinds) {
   return new Promise((resolve, reject) => {
     session.set(varbinds, (error, result) => {

@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * SNMPv3 authentication and privacy protocol support.
  *
@@ -56,10 +57,13 @@ function registerExtraProtocols() {
   Encryption.algorithms[AES192_REEDER] = make(Encryption.generateLocalizedKeyReeder);
   Encryption.algorithms[AES192_BLUMENTHAL] = make(Encryption.generateLocalizedKeyBlumenthal);
 
-  snmp.PrivProtocols[AES192_REEDER] = 'aes192r';
-  snmp.PrivProtocols[AES192_BLUMENTHAL] = 'aes192b';
-  snmp.PrivProtocols.aes192r = AES192_REEDER;
-  snmp.PrivProtocols.aes192b = AES192_BLUMENTHAL;
+  // net-snmp's PrivProtocols is a plain object at run time; its type
+  // declaration makes it a read-only enum.
+  const privProtocols = /** @type {Record<string | number, *>} */ (/** @type {unknown} */ (snmp.PrivProtocols));
+  privProtocols[AES192_REEDER] = 'aes192r';
+  privProtocols[AES192_BLUMENTHAL] = 'aes192b';
+  privProtocols.aes192r = AES192_REEDER;
+  privProtocols.aes192b = AES192_BLUMENTHAL;
 
   registered = true;
 }
