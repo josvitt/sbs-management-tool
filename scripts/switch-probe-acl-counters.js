@@ -124,20 +124,51 @@ async function main() {
     });
 
     // d. A rule made with accounting on in the same create.
+    // d. A rule made with accounting on in the same create. The first run
+    // (status last, rule 21) was answered without error but left no row, so
+    // this tries the order the panel sends (status first) at the next number.
     await kit.section('d. a new rule made with accounting on', async () => {
-      const ace2 = Number(ace) + 20;
-      const s2 = '.' + list.idx + '.' + ace2;
-      const err = await set([I(ACE + '3' + s2, 1), I(ACE + '4' + s2, 1), I(ACCOUNT + s2, 2), I(STATUS + s2, 4)]);
-      const now = await kit.num(ACCOUNT + s2);
-      say('  createAndGo with accounting: ' + (err || 'taken') + '; accounting reads ' + now + ', status ' + await kit.num(STATUS + s2));
-      check('a new rule can be made counting', !err && now === 2, err || ('accounting ' + now));
+      const tries = [
+        ['status first, next number', Number(ace) + 1, (x) => [I(STATUS + x, 4), I(ACE + '3' + x, 1), I(ACE + '4' + x, 1), I(ACCOUNT + x, 2)]],
+        ['status first, number + 20', Number(ace) + 20, (x) => [I(STATUS + x, 4), I(ACE + '3' + x, 1), I(ACE + '4' + x, 1), I(ACCOUNT + x, 2)]],
+        ['without accounting, then accounting alone', Number(ace) + 2, (x) => [I(STATUS + x, 4), I(ACE + '3' + x, 1), I(ACE + '4' + x, 1)]]
+      ];
+      let made = null;
+      for (const [label, n, vbsOf] of tries) {
+        const x = '.' + list.idx + '.' + n;
+        let err = await set(vbsOf(x));
+        if (!err && /then accounting/.test(label)) err = await set([I(ACCOUNT + x, 2)]);
+        const now = await kit.num(ACCOUNT + x);
+        say('  ' + label + ' (rule ' + n + '): ' + (err || 'taken') + '; accounting reads ' + now + ', status ' + await kit.num(STATUS + x));
+        if (now === 2) { made = label; break; }
+      }
+      check('a new rule can be made counting', !!made, made || 'no form left a counting rule');
     });
 
     await kit.section('bind to port ' + P + ' and read the counts', async () => {
       const bsfx = '.' + P + '.' + w.IFTYPE_PORT;
-      let err = await set([I(w.QOS_IFPOL.aclIn + bsfx, Number(list.idx))]);
+      // rlQosIfPolicyMapStatus (.13) read createAndGo(4) on gi1/0/4 after
+      // the shaper tests, and that row then refused plain writes until
+      // active(1) went in the same PDU (SWITCH-NOTES, QoS). The first run of
+      // this probe got WrongValue on the input column alone.
+      const POLSTAT = '1.3.6.1.4.1.9.6.1.101.88.13.1.13' + bsfx;
+      const pst = await kit.num(POLSTAT);
+      say('  port row status (.13) reads ' + pst);
+      const bindForms = [
+        ['the input column alone', (v) => [I(w.QOS_IFPOL.aclIn + bsfx, v)]],
+        ['with RowStatus active(1)', (v) => [I(w.QOS_IFPOL.aclIn + bsfx, v), I(POLSTAT, 1)]],
+        ['with the IPv6 column', (v) => [I(w.QOS_IFPOL.aclIn + bsfx, v), I(w.QOS_IFPOL.v6In + bsfx, b0.v6In || 0)]],
+        ['with the default action', (v) => [I(w.QOS_IFPOL.aclIn + bsfx, v), I(w.QOS_IFPOL.defIn + bsfx, b0.defIn || 1)]]
+      ];
+      let err = null, form = null;
+      for (const [label, vbsOf] of bindForms) {
+        err = await set(vbsOf(Number(list.idx)));
+        say('  bind ' + label + ': ' + (err || 'taken'));
+        if (!err) { form = vbsOf; break; }
+      }
       const b = await w.readIfAclBinding(s, P, w.IFTYPE_PORT);
       check('bound to port ' + P + ' (input)', !err && b.inAcl === Number(list.idx), err || JSON.stringify(b));
+      say('  port row status (.13) now reads ' + await kit.num(POLSTAT));
       if (!err) {
         for (let i = 0; i < 4; i++) {
           if (i) await kit.wait(6000);
@@ -148,7 +179,13 @@ async function main() {
         const mine = rows.filter((r) => r.startsWith(P + '.' + list.idx + '.'));
         check('the counter table has rows for this list on port ' + P, mine.length > 0, mine.join(' | ') || 'none');
       }
-      err = await set([I(w.QOS_IFPOL.aclIn + bsfx, 0)]);
+      err = null;
+      for (const [label, vbsOf] of (form ? [['as bound', form]] : []).concat(bindForms)) {
+        if ((await w.readIfAclBinding(s, P, w.IFTYPE_PORT)).inAcl === 0) break;
+        err = await set(vbsOf(0));
+        say('  unbind ' + label + ': ' + (err || 'taken'));
+        if (!err) break;
+      }
       const b2 = await w.readIfAclBinding(s, P, w.IFTYPE_PORT);
       check('port ' + P + ' unbound again', !err && bindKey(b2) === bindKey(b0), err || JSON.stringify(b2));
       say('  counters after unbinding: ' + ((await counterRows()).join(' | ') || 'empty'));
