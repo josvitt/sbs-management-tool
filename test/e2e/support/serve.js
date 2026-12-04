@@ -192,6 +192,8 @@ const rec = JSON.parse(fs.readFileSync(path.join(SRC, 'test', 'fixtures', 'live'
 const agent = recordedAgent(rec.varbinds, { writable: true, refuse, afterSet });
 setSessionFactory(() => agent.session());
 
+// Every /api answer, kept for the API contract check (api/openapi.json).
+if (process.env.SBS_API_SAMPLES) req('web').use(require(path.join(SRC, 'test', 'support', 'api-samples'))(process.env.SBS_API_SAMPLES));
 req('server');
 const collector = req('collector');
 const checks = req('checks');

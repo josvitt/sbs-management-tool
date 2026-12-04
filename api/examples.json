@@ -1,0 +1,822 @@
+{
+ "_about": "Example requests for api/openapi.json, against the recorded switch .253 (test/e2e/support/serve.js), for the routes no browser test calls. The target is added to each body. scripts/api-samples.js sends every entry that has a body (npm run api:samples); scripts/api-contract.js draft attaches the setups to the examples the contract test replays. body: the request without target. before: routes to call first, each with its own example body (from here, or from a browser test's sample). capture: copy fields of the before answer into this body. varbinds: values the switch holds on top of the recording, [oid, type, value], bytes as {\"$buf\": hex}.",
+ "POST /api/access/ssh-key/delete": {
+  "before": [
+   {
+    "route": "POST /api/access/ssh-key"
+   }
+  ]
+ },
+ "POST /api/system/mgmt-acl/rule/delete": {
+  "before": [
+   {
+    "route": "POST /api/system/mgmt-acl/rule/add"
+   }
+  ]
+ },
+ "POST /api/diag/traceroute/read": {
+  "before": [
+   {
+    "route": "POST /api/diag/traceroute/start",
+    "capture": {
+     "test": "test"
+    }
+   }
+  ]
+ },
+ "POST /api/diag/traceroute/stop": {
+  "before": [
+   {
+    "route": "POST /api/diag/traceroute/start",
+    "capture": {
+     "test": "test"
+    }
+   }
+  ]
+ },
+ "POST /api/dhcp/relay-vlan": {
+  "_why": "DHCP relay as .253 had it (test/e2e/dhcp-dos.spec.js RELAY)",
+  "varbinds": [
+   [
+    "1.3.6.1.4.1.9.6.1.101.38.23.0",
+    66,
+    256
+   ],
+   [
+    "1.3.6.1.4.1.9.6.1.101.38.24.0",
+    66,
+    1
+   ],
+   [
+    "1.3.6.1.4.1.9.6.1.101.38.25.0",
+    2,
+    1
+   ],
+   [
+    "1.3.6.1.4.1.9.6.1.101.38.26.0",
+    2,
+    1
+   ],
+   [
+    "1.3.6.1.4.1.9.6.1.101.38.30.0",
+    2,
+    2
+   ],
+   [
+    "1.3.6.1.4.1.9.6.1.101.38.31.0",
+    2,
+    1
+   ],
+   [
+    "1.3.6.1.4.1.9.6.1.101.38.27.1.2.192.0.2.3",
+    66,
+    0
+   ],
+   [
+    "1.3.6.1.4.1.9.6.1.101.38.27.1.3.192.0.2.3",
+    2,
+    1
+   ],
+   [
+    "1.3.6.1.4.1.9.6.1.101.38.28.1.2.100010",
+    2,
+    2
+   ],
+   [
+    "1.3.6.1.4.1.9.6.1.101.38.28.1.3.100010",
+    2,
+    1
+   ],
+   [
+    "1.3.6.1.4.1.9.6.1.101.38.29.1.3.1",
+    4,
+    {
+     "$buf": "0020000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    }
+   ],
+   [
+    "1.3.6.1.4.1.9.6.1.101.38.29.1.4.1",
+    4,
+    {
+     "$buf": "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    }
+   ],
+   [
+    "1.3.6.1.4.1.9.6.1.101.38.29.1.5.1",
+    4,
+    {
+     "$buf": "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    }
+   ],
+   [
+    "1.3.6.1.4.1.9.6.1.101.38.29.1.6.1",
+    4,
+    {
+     "$buf": "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    }
+   ]
+  ]
+ },
+ "POST /api/aaa/radius": {
+  "body": {
+   "address": "192.0.2.30",
+   "authPort": 1812,
+   "acctPort": 1813,
+   "priority": 0,
+   "timeout": 3,
+   "retries": 3,
+   "useGlobalKey": true,
+   "usage": "all",
+   "confirm": true
+  }
+ },
+ "POST /api/aaa/radius/delete": {
+  "body": {
+   "address": "192.0.2.30",
+   "authPort": 1812,
+   "acctPort": 1813
+  },
+  "before": [
+   {
+    "route": "POST /api/aaa/radius"
+   }
+  ]
+ },
+ "POST /api/aaa/tacacs": {
+  "body": {
+   "address": "192.0.2.31",
+   "port": 49,
+   "priority": 0,
+   "timeout": 5,
+   "useGlobalKey": true,
+   "singleConnection": false,
+   "confirm": true
+  }
+ },
+ "POST /api/aaa/tacacs/delete": {
+  "body": {
+   "address": "192.0.2.31"
+  },
+  "before": [
+   {
+    "route": "POST /api/aaa/tacacs"
+   }
+  ]
+ },
+ "POST /api/access/banner": {
+  "body": {
+   "banner": "motd",
+   "text": "Contract test banner"
+  }
+ },
+ "POST /api/access/lockout/end": {
+  "body": {}
+ },
+ "POST /api/access/ssh-key/option": {
+  "body": {
+   "option": "keyAuth",
+   "on": true
+  }
+ },
+ "POST /api/clear/macs": {
+  "body": {
+   "ifIndex": 1
+  }
+ },
+ "POST /api/dhcp/relay": {
+  "body": {
+   "enabled": true
+  }
+ },
+ "POST /api/dhcp/relay-server/remove": {
+  "body": {
+   "ip": "192.0.2.3"
+  },
+  "varbinds": [
+   [
+    "1.3.6.1.4.1.9.6.1.101.38.23.0",
+    66,
+    256
+   ],
+   [
+    "1.3.6.1.4.1.9.6.1.101.38.24.0",
+    66,
+    1
+   ],
+   [
+    "1.3.6.1.4.1.9.6.1.101.38.25.0",
+    2,
+    1
+   ],
+   [
+    "1.3.6.1.4.1.9.6.1.101.38.26.0",
+    2,
+    1
+   ],
+   [
+    "1.3.6.1.4.1.9.6.1.101.38.30.0",
+    2,
+    2
+   ],
+   [
+    "1.3.6.1.4.1.9.6.1.101.38.31.0",
+    2,
+    1
+   ],
+   [
+    "1.3.6.1.4.1.9.6.1.101.38.27.1.2.192.0.2.3",
+    66,
+    0
+   ],
+   [
+    "1.3.6.1.4.1.9.6.1.101.38.27.1.3.192.0.2.3",
+    2,
+    1
+   ],
+   [
+    "1.3.6.1.4.1.9.6.1.101.38.28.1.2.100010",
+    2,
+    2
+   ],
+   [
+    "1.3.6.1.4.1.9.6.1.101.38.28.1.3.100010",
+    2,
+    1
+   ],
+   [
+    "1.3.6.1.4.1.9.6.1.101.38.29.1.3.1",
+    4,
+    {
+     "$buf": "0020000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    }
+   ],
+   [
+    "1.3.6.1.4.1.9.6.1.101.38.29.1.4.1",
+    4,
+    {
+     "$buf": "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    }
+   ],
+   [
+    "1.3.6.1.4.1.9.6.1.101.38.29.1.5.1",
+    4,
+    {
+     "$buf": "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    }
+   ],
+   [
+    "1.3.6.1.4.1.9.6.1.101.38.29.1.6.1",
+    4,
+    {
+     "$buf": "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    }
+   ]
+  ]
+ },
+ "POST /api/ipv6/enabled": {
+  "body": {
+   "ifIndex": 100000,
+   "on": true
+  }
+ },
+ "POST /api/ipv6/autoconfig": {
+  "body": {
+   "ifIndex": 100000,
+   "on": true
+  }
+ },
+ "POST /api/ipv6/address/add": {
+  "body": {
+   "ifIndex": 100000,
+   "address": "2001:db8::10",
+   "prefixLength": 64
+  }
+ },
+ "POST /api/ipv6/address/remove": {
+  "body": {
+   "address": "2001:db8::10"
+  },
+  "before": [
+   {
+    "route": "POST /api/ipv6/address/add"
+   }
+  ]
+ },
+ "POST /api/ipv6/route/add": {
+  "body": {
+   "dest": "2001:db8:100::",
+   "prefixLength": 48,
+   "nextHop": "fe80::1",
+   "ifIndex": 100000
+  }
+ },
+ "POST /api/maint/reboot": {
+  "body": {
+   "seconds": 3600
+  }
+ },
+ "POST /api/maint/reboot/cancel": {
+  "body": {},
+  "before": [
+   {
+    "route": "POST /api/maint/reboot"
+   }
+  ]
+ },
+ "POST /api/maint/next-boot": {
+  "body": {
+   "unit": 1,
+   "image": "image2"
+  }
+ },
+ "POST /api/monitor/alarm/add": {
+  "body": {
+   "variable": "1.3.6.1.2.1.2.2.1.10.1",
+   "intervalSec": 60,
+   "sampleType": "delta",
+   "rising": 1000000,
+   "falling": 100000,
+   "action": "logAndTrap",
+   "description": "contract"
+  }
+ },
+ "POST /api/monitor/alarm/remove": {
+  "body": {
+   "index": 1
+  },
+  "before": [
+   {
+    "route": "POST /api/monitor/alarm/add"
+   }
+  ]
+ },
+ "POST /api/monitor/history/add": {
+  "body": {
+   "ifIndex": 1,
+   "intervalSec": 1800,
+   "buckets": 50
+  }
+ },
+ "POST /api/monitor/history/remove": {
+  "body": {
+   "index": 1
+  },
+  "before": [
+   {
+    "route": "POST /api/monitor/history/add"
+   }
+  ]
+ },
+ "POST /api/monitor/sflow/receiver": {
+  "body": {
+   "index": 1,
+   "address": "192.0.2.40",
+   "port": 6343,
+   "maxDatagram": 1400
+  }
+ },
+ "POST /api/phonepower/voice-auto": {
+  "body": {
+   "auto": true
+  }
+ },
+ "POST /api/port/admin": {
+  "body": {
+   "ifIndex": 1,
+   "action": "down"
+  }
+ },
+ "POST /api/port/poe": {
+  "body": {
+   "group": 1,
+   "port": 1,
+   "action": "off"
+  }
+ },
+ "POST /api/ports/discovery": {
+  "body": {
+   "ifIndex": 1,
+   "lldp": "txAndRx",
+   "cdp": true
+  }
+ },
+ "POST /api/ports/errdisable/cause": {
+  "body": {
+   "cause": "loopback-detection",
+   "on": true
+  }
+ },
+ "POST /api/ports/errdisable/interval": {
+  "body": {
+   "seconds": 300
+  }
+ },
+ "POST /api/ports/global": {
+  "body": {
+   "feature": "lldp",
+   "on": true
+  }
+ },
+ "POST /api/ports/green": {
+  "body": {
+   "energyDetect": true
+  }
+ },
+ "POST /api/ports/green/port": {
+  "body": {
+   "ifIndex": 1,
+   "kind": "energyDetect",
+   "on": true
+  }
+ },
+ "POST /api/ports/jumbo": {
+  "body": {
+   "on": true
+  }
+ },
+ "POST /api/ports/loopback": {
+  "body": {
+   "on": true,
+   "intervalSec": 30
+  }
+ },
+ "POST /api/ports/loopback/port": {
+  "body": {
+   "ifIndex": 1,
+   "on": true
+  }
+ },
+ "POST /api/ports/mirror/add": {
+  "body": {
+   "session": 4,
+   "dest": 2,
+   "sources": [
+    {
+     "ifIndex": 1,
+     "direction": "both"
+    }
+   ]
+  }
+ },
+ "POST /api/ports/mirror/remove": {
+  "body": {
+   "session": 4
+  },
+  "before": [
+   {
+    "route": "POST /api/ports/mirror/add"
+   }
+  ]
+ },
+ "POST /api/ports/mirror/source/add": {
+  "body": {
+   "session": 4,
+   "ifIndex": 3,
+   "direction": "rx"
+  },
+  "before": [
+   {
+    "route": "POST /api/ports/mirror/add"
+   }
+  ]
+ },
+ "POST /api/ports/mirror/source/remove": {
+  "body": {
+   "session": 4,
+   "ifIndex": 1
+  },
+  "before": [
+   {
+    "route": "POST /api/ports/mirror/add"
+   },
+   {
+    "route": "POST /api/ports/mirror/source/add"
+   }
+  ]
+ },
+ "POST /api/ports/security": {
+  "body": {
+   "ifIndex": 1,
+   "locked": false,
+   "mode": "dynamic",
+   "maxMacs": 1
+  }
+ },
+ "POST /api/ports/storm": {
+  "body": {
+   "ifIndex": 1,
+   "traffic": "broadcast",
+   "rate": 10000
+  }
+ },
+ "POST /api/ports/udld/port": {
+  "body": {
+   "ifIndex": 25,
+   "mode": "normal"
+  }
+ },
+ "POST /api/qos/mode": {
+  "body": {
+   "mode": "basic"
+  }
+ },
+ "POST /api/qos/trust": {
+  "body": {
+   "trust": "dscp"
+  }
+ },
+ "POST /api/qos/port-trust": {
+  "body": {
+   "ifIndex": 1,
+   "on": true
+  }
+ },
+ "POST /api/qos/port-shaper": {
+  "body": {
+   "ifIndex": 1,
+   "cir": 100000,
+   "cbs": 4096
+  }
+ },
+ "POST /api/qos/rate-limit": {
+  "body": {
+   "ifIndex": 1,
+   "rate": 100000
+  }
+ },
+ "POST /api/qos/queue-shaper": {
+  "body": {
+   "ifIndex": 1,
+   "queue": 1,
+   "cir": 100000,
+   "cbs": 4096
+  }
+ },
+ "POST /api/qos/cos-map": {
+  "body": {
+   "cos": 5,
+   "queue": 7
+  }
+ },
+ "POST /api/qos/dscp-map": {
+  "body": {
+   "dscp": 46,
+   "queue": 7
+  }
+ },
+ "POST /api/qos/restore-map": {
+  "body": {
+   "map": "cos"
+  }
+ },
+ "POST /api/security/arp": {
+  "body": {
+   "enabled": true
+  }
+ },
+ "POST /api/security/arp-vlan": {
+  "body": {
+   "vlan": 1,
+   "on": true
+  }
+ },
+ "POST /api/security/arp-trust": {
+  "body": {
+   "ifIndex": 1,
+   "on": true
+  }
+ },
+ "POST /api/security/arp-list/add": {
+  "body": {
+   "name": "contract",
+   "ip": "192.0.2.50",
+   "mac": "00:11:22:33:44:55"
+  }
+ },
+ "POST /api/security/arp-list/remove": {
+  "body": {
+   "name": "contract",
+   "ip": "192.0.2.50"
+  },
+  "before": [
+   {
+    "route": "POST /api/security/arp-list/add"
+   }
+  ]
+ },
+ "POST /api/security/dhcp": {
+  "body": {
+   "enabled": true
+  }
+ },
+ "POST /api/security/dhcp-vlan": {
+  "body": {
+   "vlan": 1,
+   "on": true
+  }
+ },
+ "POST /api/security/dhcp-trust": {
+  "body": {
+   "ifIndex": 1,
+   "on": true
+  }
+ },
+ "POST /api/security/dos-attack": {
+  "body": {
+   "attack": 1,
+   "on": true
+  }
+ },
+ "POST /api/security/ipsg": {
+  "body": {
+   "enabled": true
+  }
+ },
+ "POST /api/security/ipsg-port": {
+  "body": {
+   "ifIndex": 1,
+   "on": true
+  }
+ },
+ "POST /api/security/multicast": {
+  "body": {
+   "enabled": true
+  }
+ },
+ "POST /api/security/querier": {
+  "body": {
+   "vlan": 1,
+   "enabled": true
+  }
+ },
+ "POST /api/security/snoop-vlan": {
+  "body": {
+   "family": "ipv4",
+   "vlan": 1,
+   "enabled": true
+  }
+ },
+ "POST /api/stp/enabled": {
+  "body": {
+   "on": true
+  }
+ },
+ "POST /api/stp/mode": {
+  "body": {
+   "mode": "rstp"
+  }
+ },
+ "POST /api/stp/priority": {
+  "body": {
+   "priority": 32768
+  }
+ },
+ "POST /api/stp/port": {
+  "body": {
+   "port": 1,
+   "edge": true
+  }
+ },
+ "POST /api/syslog/configure": {
+  "body": {
+   "severity": "informational"
+  }
+ },
+ "POST /api/system/clock": {
+  "body": {
+   "local": "2026-12-04 12:00:00"
+  }
+ },
+ "POST /api/system/timezone": {
+  "body": {
+   "offset": "+01:00",
+   "code": "CET"
+  }
+ },
+ "POST /api/system/sntp": {
+  "body": {
+   "on": true
+  }
+ },
+ "POST /api/system/sntp/server/add": {
+  "body": {
+   "address": "192.0.2.123"
+  }
+ },
+ "POST /api/system/sntp/server/delete": {
+  "body": {
+   "address": "192.0.2.123"
+  },
+  "before": [
+   {
+    "route": "POST /api/system/sntp/server/add"
+   }
+  ]
+ },
+ "POST /api/system/service": {
+  "body": {
+   "service": "telnet",
+   "on": false
+  }
+ },
+ "POST /api/system/user/privilege": {
+  "body": {
+   "name": "e2e-tech",
+   "privilege": 7
+  },
+  "before": [
+   {
+    "route": "POST /api/system/user/add"
+   }
+  ]
+ },
+ "POST /api/system/user/delete": {
+  "body": {
+   "name": "e2e-tech"
+  },
+  "before": [
+   {
+    "route": "POST /api/system/user/add"
+   }
+  ]
+ },
+ "POST /api/system/mgmt-acl/active": {
+  "body": {
+   "list": ""
+  }
+ },
+ "POST /api/system/mgmt-acl/list/delete": {
+  "body": {
+   "list": "e2e-mgmt"
+  },
+  "before": [
+   {
+    "route": "POST /api/system/mgmt-acl/rule/add"
+   }
+  ]
+ },
+ "POST /api/snmp-config/{action}": {
+  "body": {
+   "cfg": {
+    "oid": "1.3.6.1.2.1.1.6.0",
+    "value": "Contract lab"
+   }
+  },
+  "url": "/api/snmp-config/status-set-apply"
+ },
+ "PUT /api/layout/{host}": {
+  "body": {
+   "panels": [
+    "health",
+    "ports"
+   ],
+   "refresh": {}
+  },
+  "url": "/api/layout/192.0.2.10"
+ },
+ "DELETE /api/layout/{host}": {
+  "body": {},
+  "url": "/api/layout/192.0.2.10",
+  "before": [
+   {
+    "route": "PUT /api/layout/{host}"
+   }
+  ]
+ },
+ "POST /api/ssh/trust-key": {
+  "body": {
+   "host": "192.0.2.10",
+   "port": 22,
+   "fingerprint": "SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU"
+  }
+ },
+ "POST /api/phonepower/policy/change": {
+  "body": {
+   "number": 1,
+   "app": "voiceSignaling",
+   "vlan": 11,
+   "priority": 6,
+   "dscp": 46,
+   "tagged": true,
+   "ports": [
+    4
+   ]
+  },
+  "before": [
+   {
+    "route": "POST /api/phonepower/policy"
+   }
+  ]
+ },
+ "POST /api/security/martian/remove": {
+  "body": {
+   "ip": "203.0.113.0",
+   "mask": "255.255.255.0"
+  },
+  "before": [
+   {
+    "route": "POST /api/security/martian/add"
+   }
+  ]
+ }
+}

@@ -11,3 +11,5 @@ config-history/
 updates/
 test-results/
 playwright-report/
+api-samples.jsonl
+dist/

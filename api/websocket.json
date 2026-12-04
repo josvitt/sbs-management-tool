@@ -1,0 +1,153 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "websocket.json",
+ "title": "SBS Management Tool WebSocket: the terminal",
+ "description": "One WebSocket per browser tab, at the app's own address (ws://host:port/), behind the same request guard as the HTTP API. Each frame is one JSON object with a `type`. A socket holds at most one session, SSH or serial console. Written by hand from routes/terminal.js; test/api-contract.test.js checks that every type the server sends and every type it handles is here, and checks real frames against these schemas.",
+ "$defs": {
+  "client": {
+   "description": "Frames the browser sends.",
+   "oneOf": [
+    {
+     "description": "Open an SSH session. A saved switch's password stays on the server: leave it out and the server fills it in from the saved switch whose SSH host, port and username match (or the one `ref` names).",
+     "type": "object",
+     "required": ["type"],
+     "properties": {
+      "type": { "const": "connect" },
+      "host": { "type": "string" },
+      "port": { "type": ["integer", "string"] },
+      "username": { "type": "string" },
+      "password": { "type": "string" },
+      "ref": { "type": "string" },
+      "cols": { "type": "integer" },
+      "rows": { "type": "integer" }
+     }
+    },
+    {
+     "description": "Open a serial console.",
+     "type": "object",
+     "required": ["type", "path"],
+     "properties": {
+      "type": { "const": "serial-connect" },
+      "path": { "type": "string" },
+      "baudRate": { "type": ["integer", "string"] },
+      "dataBits": { "type": ["integer", "string"] },
+      "stopBits": { "type": ["integer", "string"] },
+      "parity": { "type": "string" }
+     }
+    },
+    {
+     "description": "Keystrokes for the session.",
+     "type": "object",
+     "required": ["type", "data"],
+     "properties": { "type": { "const": "input" }, "data": { "type": "string" } }
+    },
+    {
+     "description": "Run a command and capture its whole output (show tech-support, say). Ends at idleMs with no output (1 to 60 s, default 4 s) or maxMs (10 s to 30 min, default 10 min).",
+     "type": "object",
+     "required": ["type", "command"],
+     "properties": {
+      "type": { "const": "exec" },
+      "command": { "type": "string" },
+      "idleMs": { "type": "integer" },
+      "maxMs": { "type": "integer" },
+      "keepOpen": { "type": "boolean", "description": "Leave the session open after the capture (otherwise it is closed)." }
+     }
+    },
+    {
+     "description": "Stop a capture now.",
+     "type": "object", "required": ["type"], "properties": { "type": { "const": "exec-cancel" } }
+    },
+    {
+     "description": "The terminal's size changed.",
+     "type": "object",
+     "required": ["type", "cols", "rows"],
+     "properties": { "type": { "const": "resize" }, "cols": { "type": "integer" }, "rows": { "type": "integer" } }
+    },
+    {
+     "description": "Close the session.",
+     "type": "object", "required": ["type"], "properties": { "type": { "const": "disconnect" } }
+    },
+    {
+     "description": "A browser error, for the app's log.",
+     "type": "object",
+     "required": ["type"],
+     "properties": { "type": { "const": "client-error" }, "message": { "type": "string" }, "meta": {} }
+    }
+   ]
+  },
+  "server": {
+   "description": "Frames the server sends.",
+   "oneOf": [
+    {
+     "description": "Progress while a session opens.",
+     "type": "object", "required": ["type", "message"],
+     "properties": { "type": { "const": "status" }, "message": { "type": "string" } }
+    },
+    {
+     "description": "The session is open. A console names its port and speed in host.",
+     "type": "object", "required": ["type"],
+     "properties": { "type": { "const": "ready" }, "message": { "type": "string" }, "host": { "type": "string" } }
+    },
+    {
+     "description": "Output from the session, raw (terminal escape codes included).",
+     "type": "object", "required": ["type", "data"],
+     "properties": { "type": { "const": "data" }, "data": { "type": "string" } }
+    },
+    {
+     "description": "An SSH session could not be opened or failed.",
+     "type": "object", "required": ["type", "message"],
+     "properties": { "type": { "const": "error" }, "message": { "type": "string" } }
+    },
+    {
+     "description": "A console could not be opened or failed (and a second session on one socket is refused this way). After a console fails, the server closes the socket: the page opens a new one to try again.",
+     "type": "object", "required": ["type", "message"],
+     "properties": { "type": { "const": "ssh-error" }, "message": { "type": "string" } }
+    },
+    {
+     "description": "The switch's SSH host key is not the one remembered: the connection is refused until the user trusts the new key (POST /api/ssh/trust-key).",
+     "type": "object", "required": ["type", "host", "port", "fingerprint", "expected"],
+     "properties": {
+      "type": { "const": "hostkey-changed" },
+      "host": { "type": "string" },
+      "port": { "type": ["integer", "string"] },
+      "fingerprint": { "type": "string" },
+      "expected": { "type": "string" },
+      "result": { "type": "string" }
+     }
+    },
+    {
+     "description": "The session ended. Sent once.",
+     "type": "object", "required": ["type", "message"],
+     "properties": { "type": { "const": "ended" }, "message": { "type": "string" } }
+    },
+    {
+     "description": "A capture began.",
+     "type": "object", "required": ["type", "command"],
+     "properties": { "type": { "const": "exec-started" }, "command": { "type": "string" } }
+    },
+    {
+     "description": "A capture's progress, once a second.",
+     "type": "object", "required": ["type", "bytes", "seconds"],
+     "properties": { "type": { "const": "exec-progress" }, "bytes": { "type": "integer" }, "seconds": { "type": "integer" } }
+    },
+    {
+     "description": "A capture finished: its text with escape codes removed.",
+     "type": "object", "required": ["type", "command", "reason", "text", "bytes", "seconds"],
+     "properties": {
+      "type": { "const": "exec-done" },
+      "command": { "type": "string" },
+      "reason": { "type": "string" },
+      "text": { "type": "string" },
+      "bytes": { "type": "integer" },
+      "seconds": { "type": "integer" }
+     }
+    },
+    {
+     "description": "A capture could not start.",
+     "type": "object", "required": ["type", "message"],
+     "properties": { "type": { "const": "exec-error" }, "message": { "type": "string" } }
+    }
+   ]
+  }
+ }
+}
