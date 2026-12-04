@@ -34,7 +34,8 @@ const BUDGET = {
   // LACP tables, then GETs for the ports) and the access list denies cost
   // 24 more, measured at 311.
   // v2.23.0 and v2.24.0: the sign-in methods (four short walks and one GET)
-  // and the auto-provisioning scalars, measured at 321.
+  // and the auto-provisioning scalars, measured at 321; v2.25.0, what LLDP
+  // sends on each port (GETs by port), 325.
   'switch-253': { health: 245, settings: 330 },
   // C1300X: no vendor interface table, so the list of ports comes from
   // IF-MIB, which lists the whole stack's ifIndex space. Was 1,017 requests
@@ -48,7 +49,9 @@ const BUDGET = {
   // 283 to 287 on .253).
   // v2.21.0: the neighbour checks and access list denies cost 15 more (174
   // to 189); the recording holds none of their tables.
-  'switch-254': { health: 360, settings: 195 }
+  // v2.23.0 to v2.25.0: the sign-in methods, the auto-provisioning scalars
+  // and what LLDP sends on each port cost 8 more (189 to 197).
+  'switch-254': { health: 360, settings: 210 }
 };
 
 const count = (counter) => Object.values(counter).reduce((a, b) => a + b, 0);

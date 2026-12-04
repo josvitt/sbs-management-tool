@@ -15581,6 +15581,12 @@
   const POE_WORDS = { deliveringPower: 'delivering power', searching: 'searching', disabled: 'off', fault: 'fault', otherFault: 'fault', test: 'testing' };
   const LOCK_WORDS = { disabled: 'classic lock (no new addresses)', dynamic: 'learn up to the limit',
     'secure-permanent': 'learn up to the limit, keep them', 'secure-delete-on-reset': 'learn up to the limit, forget on reboot' };
+  // The items of each LLDP set, as switch-ports.js LLDP_TLVS names them.
+  const LLDP_ITEMS = {
+    basic: [['portDesc', 'Port description'], ['sysName', 'System name'], ['sysDesc', 'System description'], ['sysCap', 'Capabilities']],
+    dot3: [['macPhy', 'Speed and duplex'], ['power', 'Power (PoE)'], ['linkAggregation', 'Port channel'], ['maxFrameSize', 'Largest frame']],
+    med: [['capabilities', 'Capabilities'], ['networkPolicy', 'Network policy (voice VLAN)'], ['location', 'Location'], ['extendedPSE', 'PoE detail'], ['extendedPD', 'Device power'], ['inventory', 'Inventory']]
+  };
   const LLDP_WORDS = { txAndRx: 'send and receive', txOnly: 'send only', rxOnly: 'receive only', disabled: 'off' };
   const CAUSE_WORDS = {
     'loopback-detection': 'Loopback detected', 'port-security': 'Port security violation', 'dot1x-src-address': '802.1X source address',
@@ -15771,6 +15777,45 @@
         if (eeeSel && (eeeSel.value === '1') !== !!eee.admin) body.eee = eeeSel.value === '1';
         if (Object.keys(body).length === 1) { toast('Nothing changed.', 'ok'); return; }
         panelWrite('portfeatures', e.currentTarget, s, '/api/ports/discovery', body, 'Apply', done);
+      });
+      sec.body.appendChild(actions);
+      pane.appendChild(sec.sec);
+    }
+
+    // What LLDP sends on this port (v2.25): the basic items, the 802.3
+    // items and the LLDP-MED items, each a box; a set the switch did not
+    // report is left out.
+    const sends = lldp && lldp.sends;
+    if (sends && (sends.basic || sends.dot3 || sends.med)) {
+      const sec = formSection('What LLDP sends');
+      const boxes = {};
+      for (const [set, title] of [['basic', 'About the switch'], ['dot3', 'Ethernet'], ['med', 'LLDP-MED, for phones']]) {
+        if (!sends[set]) continue;
+        const row = el('div', 'dot1x-method-row');
+        boxes[set] = {};
+        for (const [item, label] of LLDP_ITEMS[set]) {
+          if (set === 'med' && sends.medSupported && !sends.medSupported.includes(item)) continue;
+          const lab = el('label', 'check-label');
+          const cb = el('input'); cb.type = 'checkbox'; cb.checked = sends[set].includes(item);
+          cb.setAttribute('aria-label', label);
+          boxes[set][item] = cb;
+          lab.appendChild(cb); lab.appendChild(el('span', '', label));
+          row.appendChild(lab);
+        }
+        sec.body.appendChild(field(title, row, 'snmp-field field-wide'));
+      }
+      sec.body.appendChild(el('div', 'card-sub', 'Phones need LLDP-MED capabilities and network policy to learn their voice VLAN. ' +
+        (lldp.admin === 'rxOnly' || lldp.admin === 'disabled' ? 'LLDP does not send on this port now, so these wait until it does.' : '')));
+      const { actions, apply } = applyActions('Apply what LLDP sends');
+      apply.addEventListener('click', (e) => {
+        const body = { ifIndex: ifx };
+        for (const set of Object.keys(boxes)) {
+          const list = Object.keys(boxes[set]).filter((k) => boxes[set][k].checked);
+          // Items the port cannot send keep their state (none are set on .253).
+          if (list.slice().sort().join() !== sends[set].filter((k) => k in boxes[set]).sort().join()) body[set] = list;
+        }
+        if (Object.keys(body).length === 1) { toast('Nothing changed.', 'ok'); return; }
+        panelWrite('portfeatures', e.currentTarget, s, '/api/ports/lldp-tlvs', body, 'Apply what LLDP sends', done);
       });
       sec.body.appendChild(actions);
       pane.appendChild(sec.sec);

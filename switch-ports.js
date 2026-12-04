@@ -31,7 +31,19 @@
  *   rlErrdisableRecovery V.128: .1 Interval (s), .2.1 cause table
  *     (.2 Enable), .3.1 per-port table (.1 Reason, .2 Enable, .3 TimeToRecover)
  *   lldpPortConfigTable 1.0.8802.1.1.2.1.1.6.1 (port number): .2 AdminStatus
- *     (txOnly 1, rxOnly 2, txAndRx 3, disabled 4); rlLldpEnabled V.110.1.1.1
+ *     (txOnly 1, rxOnly 2, txAndRx 3, disabled 4), .4 TLVsTxEnable (BITS,
+ *     bit 0 the MSB: portDesc, sysName, sysDesc, sysCap); rlLldpEnabled
+ *     V.110.1.1.1
+ *   What LLDP sends beyond the basic TLVs (v2.25), per port number (the
+ *     ifIndex on a C1300), each BITS with bit 0 the MSB of the first byte:
+ *     lldpXdot3PortConfigTLVsTxEnable 1.0.8802.1.1.2.1.5.4623.1.1.1.1.1
+ *       (macPhyConfigStatus, powerViaMDI, linkAggregation, maxFrameSize);
+ *     lldpXMedPortConfigTable 1.0.8802.1.1.2.1.5.1.1.1.2.1 (the C1300 MIB
+ *       puts LLDP-MED here, not under 4795): .1 CapSupported (ro), .2
+ *       TLVsTxEnable (capabilities, networkPolicy, location, extendedPSE,
+ *       extendedPD, inventory).
+ *     .253 (4.1.9.92), 3 Dec 2026, every port: 802.3 0x40 (power only), MED
+ *       supported 0xf4, sent 0xc0 (capabilities and network policy).
  *   cdpGlobalRun 1.3.6.1.4.1.9.9.23.1.3.1; cdpInterfaceEnable
  *     1.3.6.1.4.1.9.9.23.1.1.1.1.2 (ifIndex)
  *   rlEee V.149: .1 Enable; .2.1 per-port (.1 Admin, .3 Remote, .4 Oper)
@@ -53,7 +65,7 @@
 
 const snmp = require('net-snmp');
 const { getChunk, getScalars, num, truth, text } = require('./switch-read');
-const { setVarbinds, I, checkIfIndex } = require('./snmp-write');
+const { setVarbinds, tryForms, getBytes, I, OCT, checkIfIndex } = require('./snmp-write');
 const { bufferToBigInt } = require('./snmp-core');
 const checkFront = (i) => checkIfIndex(i, { frontPanel: true });
 
@@ -67,6 +79,14 @@ const PRESENT_TYPE = V + '.54.43.1.3';
 const IF_ENTRY = '1.3.6.1.2.1.2.2.1';   // IF-MIB ifEntry: .3 ifType, .8 ifOperStatus
 const ERRDIS = V + '.128';
 const LLDP_PORTS = '1.0.8802.1.1.2.1.1.6.1';
+const LLDP_DOT3_PORTS = '1.0.8802.1.1.2.1.5.4623.1.1.1.1';
+const LLDP_MED_PORTS = '1.0.8802.1.1.2.1.5.1.1.1.2.1';
+// The bits of each TLV set, in order from bit 0 (the MSB of the first byte).
+const LLDP_TLVS = {
+  basic: ['portDesc', 'sysName', 'sysDesc', 'sysCap'],
+  dot3: ['macPhy', 'power', 'linkAggregation', 'maxFrameSize'],
+  med: ['capabilities', 'networkPolicy', 'location', 'extendedPSE', 'extendedPD', 'inventory']
+};
 const CDP_IF = '1.3.6.1.4.1.9.9.23.1.1.1.1';
 const EEE_PORTS = V + '.149.2.1';
 const SPAN_DEST = V + '.219.2.1';
@@ -471,6 +491,57 @@ async function setGlobal(session, feature, on) {
 }
 
 /** LLDP on one port: 'txAndRx', 'txOnly', 'rxOnly' or 'disabled'. */
+/** The names of the bits set in a BITS value (bit 0 the MSB), or null when not answered. */
+function bitNames(v, names) {
+  if (!Buffer.isBuffer(v)) return null;
+  return names.filter((n, i) => i < v.length * 8 && (v[i >> 3] & (0x80 >> (i & 7))));
+}
+/** BITS bytes from names, as long as the list of names needs. */
+function bitsOf(list, names) {
+  const b = Buffer.alloc(Math.ceil(names.length / 8));
+  for (const n of list) {
+    const i = names.indexOf(n);
+    if (i < 0) throw new Error('Unknown LLDP item: ' + n + '.');
+    b[i >> 3] |= 0x80 >> (i & 7);
+  }
+  return b;
+}
+
+/**
+ * What LLDP sends on one port: { basic?, dot3?, med? }, each a list of item
+ * names (LLDP_TLVS). A set left out is not changed. LLDP-MED items other
+ * than capabilities need capabilities on, as the standard says; an item the
+ * port does not support (medSupported) is refused before any SET. The
+ * read-back decides.
+ */
+async function setLldpTlvs(session, ifIndex, want) {
+  const ifx = checkFront(ifIndex);
+  const w = want || {};
+  const vbs = [];
+  const col = { basic: LLDP_PORTS + '.4.' + ifx, dot3: LLDP_DOT3_PORTS + '.1.' + ifx, med: LLDP_MED_PORTS + '.2.' + ifx };
+  for (const k of ['basic', 'dot3', 'med']) {
+    if (w[k] == null) continue;
+    if (!Array.isArray(w[k])) throw new Error(k + ' must be a list.');
+    vbs.push(OCT(col[k], bitsOf(w[k], LLDP_TLVS[k])));
+  }
+  if (!vbs.length) throw new Error('Name what to send: basic, dot3 or med.');
+  if (w.med) {
+    if (w.med.length && !w.med.includes('capabilities')) throw new Error('LLDP-MED must send capabilities when it sends anything else.');
+    const sup = bitNames(await getBytes(session, LLDP_MED_PORTS + '.1.' + ifx), LLDP_TLVS.med);
+    const extra = sup ? w.med.filter((n) => !sup.includes(n)) : [];
+    if (extra.length) throw new Error('This port cannot send ' + extra.join(', ') + ' over LLDP-MED.');
+  }
+  const r = await tryForms(session, [['one PDU', [vbs]], ['one SET each', vbs.map((v) => [v])]], async () => {
+    for (const k of ['basic', 'dot3', 'med']) {
+      if (w[k] == null) continue;
+      const now = bitNames(await getBytes(session, col[k]), LLDP_TLVS[k]);
+      if (!now || now.slice().sort().join() !== w[k].slice().sort().join()) return false;
+    }
+    return true;
+  });
+  return Object.assign({ ifIndex: ifx }, r);
+}
+
 async function setLldpPort(session, ifIndex, admin) {
   const ifx = checkFront(ifIndex);
   const v = Number(Object.keys(LLDP_ADMIN).find((k) => LLDP_ADMIN[k] === admin));
@@ -847,7 +918,10 @@ async function readPorts(session) {
   const security = await safe(readSecurity(session, ifs), []);
   const storm = await safe(readStorm(session, ifs), []);
   const errdisable = await safe(readErrdisable(session, s.errdisInterval), { intervalSec: num(s.errdisInterval), causes: [], ports: [] });
-  const lldpPorts = await safe(getRows(session, LLDP_PORTS, [2], ifs), []);
+  const lldpPorts = await safe(getRows(session, LLDP_PORTS, [2, 4], ifs), []);
+  const front0 = ifs.filter((i) => i < 1000);
+  const dot3Tlvs = new Map((await safe(getRows(session, LLDP_DOT3_PORTS, [1], front0), [])).map((r) => [r.index[0], r.cols[1]]));
+  const medTlvs = new Map((await safe(getRows(session, LLDP_MED_PORTS, [1, 2], front0), [])).map((r) => [r.index[0], r.cols]));
   const cdpPorts = await safe(getRows(session, CDP_IF, [2], ifs), []);
   const eeePorts = await safe(getRows(session, EEE_PORTS, [1, 3, 4], ifs), []);
   const mirror = await safe(readMirror(session), { destinations: [], sources: [] });
@@ -860,7 +934,19 @@ async function readPorts(session) {
   const enable12 = (v) => (v == null ? null : Number(v) === 1);
   return {
     ports: ifs, poe, security, storm, errdisable,
-    lldp: { enabled: truth(s.lldp), ports: lldpPorts.map((r) => ({ port: r.index[0], admin: named(LLDP_ADMIN, r.cols[2]) })) },
+    lldp: { enabled: truth(s.lldp), ports: lldpPorts.map((r) => {
+      const p = r.index[0];
+      const med = medTlvs.get(p) || {};
+      return {
+        port: p, admin: named(LLDP_ADMIN, r.cols[2]),
+        sends: {
+          basic: bitNames(r.cols[4], LLDP_TLVS.basic),
+          dot3: bitNames(dot3Tlvs.get(p), LLDP_TLVS.dot3),
+          med: bitNames(med[2], LLDP_TLVS.med),
+          medSupported: bitNames(med[1], LLDP_TLVS.med)
+        }
+      };
+    }) },
     cdp: { enabled: truth(s.cdp), ports: cdpPorts.map((r) => ({ ifIndex: r.index[0], on: truth(r.cols[2]) })) },
     eee: {
       enabled: truth(s.eee),
@@ -889,7 +975,7 @@ module.exports = {
   setLoopback, setLoopbackPort, setJumbo, setProtectedPort, setUdld, setUdldPort, setGreen, setGreenPort,
   PROTECTED, UDLD_PORTS, GREEN_PORTS, UDLD_TIMES,
   readPorts, readPortErrors, presentPorts, presentTypes, setPoe, setPortSecurity, setStorm, setErrdisableInterval, setErrdisableCause, setGlobal,
-  setLldpPort, setCdpPort, setEeePort, addMirror, removeMirror, addMirrorSource, removeMirrorSource, cableTest, walkColumns, getRows, counterValue, SCALARS, PRESENT_TYPE, TRAFFIC,
+  setLldpPort, setLldpTlvs, bitNames, bitsOf, LLDP_TLVS, LLDP_DOT3_PORTS, LLDP_MED_PORTS, setCdpPort, setEeePort, addMirror, removeMirror, addMirrorSource, removeMirrorSource, cableTest, walkColumns, getRows, counterValue, SCALARS, PRESENT_TYPE, TRAFFIC,
   PETH, RL_PETH, BT_PORTS, DOT3, QUEUE_STATS, SWIF, STORM, ERRDIS, LLDP_PORTS, CDP_IF, EEE_PORTS, SPAN_DEST, SPAN_SRC, PHY_GET, LBD, LBD_PORTS, JUMBO,
   CAUSES, LOCK_MODE, LLDP_ADMIN, POE_PRIORITY,
   readPortSecurity: readSecurity   // port security alone, for a lock trap (module-collection.js)

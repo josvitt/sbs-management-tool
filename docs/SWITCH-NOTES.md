@@ -1370,6 +1370,25 @@ configured in the middle of session or discovery states". The MIB supports
 the write; the switch does not keep it; cause unknown. The CLI's
 `no pnp enable` is the way to turn it off.
 
+## What LLDP sends (`switch-ports.js`, v2.25)
+
+Per port number (the ifIndex), each BITS with bit 0 the MSB of the first
+byte: `lldpPortConfigTLVsTxEnable` (1.0.8802.1.1.2.1.1.6.1 column 4: port
+description, system name, system description, capabilities),
+`lldpXdot3PortConfigTLVsTxEnable` (1.0.8802.1.1.2.1.5.4623.1.1.1.1.1:
+MAC/PHY, power, link aggregation, max frame size) and
+`lldpXMedPortConfigTLVsTxEnable` (1.0.8802.1.1.2.1.5.1.1.1.2.1 column 2;
+the C1300 MIB puts LLDP-MED here, not under the TIA arc 4795; column 1 is
+what the port supports).
+
+Read on .253 (4.1.9.92), 3 and 4 Dec 2026, gi1/0/4: basic 0x50 (system name
+and capabilities; a walk of the buildout never reached this column, a GET
+does), 802.3 0x40 (power), LLDP-MED supported 0xf4, sent 0xc0 (capabilities
+and network policy). Set on .253, 4 Dec 2026, `scripts/switch-test-lldp-tlvs.js`: the basic set
+adding system description, 802.3 to MAC/PHY, power and max frame size, and
+LLDP-MED adding location, each in one PDU, read back and put back (12
+checks passed, RESTORED OK).
+
 ## MIB databases
 
 `public/mib/oid-db.json` (C1200/C1300) and `oid-db-c1300x.json` (C1300X) are

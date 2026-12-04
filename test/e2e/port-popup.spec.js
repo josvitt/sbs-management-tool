@@ -29,6 +29,21 @@ test.describe('Port popup', () => {
     await expect(popup).toBeHidden();
   });
 
+  // .253 sends power over 802.3 and LLDP-MED capabilities and network policy
+  // on every port; location is supported but not sent.
+  test('the Features tab shows what LLDP sends and adds LLDP-MED location', async ({ page }) => {
+    await page.getByRole('button', { name: 'gi1/0/3, Up' }).click();
+    const popup = page.getByRole('dialog', { name: 'gi1/0/3' });
+    await popup.getByRole('button', { name: 'Features', exact: true }).click();
+    await expect(popup.getByRole('checkbox', { name: 'Power (PoE)' })).toBeChecked();
+    await expect(popup.getByRole('checkbox', { name: 'Network policy (voice VLAN)' })).toBeChecked();
+    await expect(popup.getByRole('checkbox', { name: 'Device power' })).toHaveCount(0);
+    await popup.getByRole('checkbox', { name: 'Location' }).check();
+    await popup.getByRole('button', { name: 'Apply what LLDP sends' }).click();
+    await expect(popup).toBeHidden();
+    await expect(page.getByText('Apply what LLDP sends failed')).toHaveCount(0);
+  });
+
   // The PoE tab's Priority box: the one that offers "critical".
   const priorityOf = (popup) => popup.getByRole('combobox').filter({ has: popup.page().getByRole('option', { name: 'critical' }) });
 
