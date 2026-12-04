@@ -1460,6 +1460,20 @@ Tested on .253, 4 Dec 2026, spare certificate 2 only:
   per SET, then format and Save2" and read back byte for byte. 11 checks
   passed, RESTORED OK.
 
+## SSH server security (v2.28, research)
+
+Read on .253 (4.1.9.92), 4 Dec 2026, `scripts/switch-probe-ssh-server.js`
+(one GET per scalar, V.78.2.101 to .113; nothing under the key tables):
+port 22, SSH on (1), public key sign-in off (2), RegenerateHostKey and
+DeleteSelfKey read 999 (no action), DefaultKeyFlag 99 (all keys are the
+switch's own default ones), public key auto-login off (2), password sign-in
+on (1), SSH logging off (2). The algorithm lists are octet strings, one
+octet per algorithm in order of preference: MAC 02 03 01, encryption
+01 02 03 04 05 06, key exchange 01 02, host key 04 03 02 01. The MIB names
+the octet types (RlSshAlgorithmMac, Enc, Kex, Hostkey) but the parsed
+database holds no value names for them, and no public MIB page lists them,
+so the numbers are not yet matched to algorithm names.
+
 ## MIB databases
 
 `public/mib/oid-db.json` (C1200/C1300) and `oid-db-c1300x.json` (C1300X) are
