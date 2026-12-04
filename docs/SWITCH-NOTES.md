@@ -1414,7 +1414,10 @@ then type/length/value parts; an ELIN is the digits as ASCII; a coordinate is
 the 16-byte RFC 3825 LCI. The app reads the column with a raw walk (a described
 walk would turn the binary civic bytes to text), clears a kind with an empty
 string, and puts the old value back if a write does not read back.
-Switch test: `scripts/switch-test-lldp-location.js` (not yet run).
+Set on .253, 4 Dec 2026, `scripts/switch-test-lldp-location.js` on gi1/0/4:
+a civic address, an ELIN and a coordinate LCI each took one SET and read back
+byte for byte; an empty string cleared each, and a cleared kind has no row
+at all (a GET answers noSuchInstance). 12 checks passed, RESTORED OK.
 
 ## MIB databases
 
