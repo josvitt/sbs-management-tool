@@ -1416,7 +1416,7 @@
     // on Users and access (27-system.js, one reader).
     { key: 'system', title: 'Clock and time servers', page: 'system', needs: () => true,
       pages: { system: { title: 'Clock and time servers', sections: ['Clock', 'Time servers'] },
-        users: { title: 'Users and access', sections: ['Management access', 'Management access rules', 'Local users'] } } },
+        users: { title: 'Users and access', sections: ['Management access', 'Auto-provisioning', 'Management access rules', 'Local users'] } } },
     // Sign-in lockout, login banners and the HTTPS certificates (40-access.js).
     { key: 'access', title: 'Sign-in and HTTPS', page: 'users', needs: () => true },
     { key: 'snmpcfg', title: 'SNMP', page: 'snmp', needs: () => true },
@@ -15451,6 +15451,24 @@
         'a list that would shut this app out cannot be put in use.', mgmtListCell(s, acl))
     ]);
 
+    // ---- Auto-provisioning ----
+    const ap = d.autoProvision;
+    if (s._ktReconcile && p._apShape !== !!ap) { s._ktStructural = true; return; }
+    p._apShape = !!ap;
+    if (ap) {
+      sub('Auto-provisioning', 'Ways the switch takes a configuration or firmware from the network by itself, as it does out of the box. ' +
+        'Handy for a new switch; once it is set up, anyone who can answer it on the network could push it a configuration.');
+      const apCell = (what, x, label) => (x.on == null ? { v: 'Not reported' }
+        : toggleCell(!!x.on, (btn) => panelWrite('system', btn, s, '/api/system/auto-provision', { what, on: !x.on }, (x.on ? 'Turn off ' : 'Turn on ') + label), { label }));
+      const last = (x) => (x.last ? ' Last try: ' + x.last + '.' : '');
+      mountSettings(body, s, p, 'system:autoprov', [
+        settingRow('config', 'Configuration from DHCP', 'Loads a configuration file a DHCP server names (option 67), then saves it.' + last(ap.config), apCell('config', ap.config, 'configuration from DHCP')),
+        settingRow('firmware', 'Firmware from DHCP', 'Loads a firmware image a DHCP server names.' + last(ap.firmware), apCell('firmware', ap.firmware, 'firmware from DHCP')),
+        settingRow('pnp', 'Cisco Plug and Play', 'Asks a Plug and Play server' + (ap.pnp.server ? ' (\u201c' + ap.pnp.server + '\u201d)' : '') + ' for its configuration and firmware.' +
+          (ap.pnp.on && ap.pnp.state ? ' Now ' + ap.pnp.state + '.' : ''), apCell('pnp', ap.pnp, 'Cisco Plug and Play'))
+      ]);
+    }
+
     // ---- Management access list rules ----
     sub('Management access rules', 'Checked in order, top first; the first rule that matches decides, and anything no rule permits is refused. ' +
       'The app will not make a change that would stop it reaching the switch.');
@@ -19275,7 +19293,7 @@
       }
     }
     const extra = [['Save to startup', 'config'], ['Download the configuration', 'cfgdl'], ['show tech-support', 'cfgdl'], ['Install firmware', 'firmware'],
-      ['Time zone', 'system'], ['Summer time', 'system'], ['SNTP', 'system'], ['Local users', 'users'], ['Management access list', 'users'], ['Restore a configuration', 'cfghist'], ['SSH and Telnet', 'users'], ['Communities', 'snmp'], ['Notification recipients', 'snmp'],
+      ['Time zone', 'system'], ['Summer time', 'system'], ['SNTP', 'system'], ['Local users', 'users'], ['Management access list', 'users'], ['Plug and Play', 'users'], ['Restore a configuration', 'cfghist'], ['SSH and Telnet', 'users'], ['Communities', 'snmp'], ['Notification recipients', 'snmp'],
       ['RADIUS', 'dot1x'], ['TACACS+', 'dot1x'], ['PortFast', 'stp'], ['BPDU guard', 'stp'], ['Static routes', 'ipv4'], ['Default gateway', 'ipv4'],
       ['Name servers', 'dns'], ['LLDP', 'portset'], ['CDP', 'portset'], ['Energy saving (EEE)', 'portset'], ['Error recovery', 'portset'], ['Loopback detection', 'portset'], ['Jumbo frames', 'portset'], ['MAC address table', 'neighbors'],
       ['IGMP snooping', 'mcast'], ['MLD snooping', 'mcast'], ['Phone makers (OUI)', 'voice'], ['Trusted ports', 'dhcp'], ['ARP inspection', 'dhcp'], ['DHCP snooping', 'dhcp'], ['IP source guard', 'dhcp'], ['DHCP relay', 'dhcpsrv'], ['DHCP servers', 'dhcpsrv'], ['SYN flood', 'dos'], ['Martian addresses', 'dos'],

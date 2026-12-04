@@ -33,7 +33,9 @@ const BUDGET = {
   // v2.21.0: the neighbour checks (short walks of the LLDP extension and
   // LACP tables, then GETs for the ports) and the access list denies cost
   // 24 more, measured at 311.
-  'switch-253': { health: 245, settings: 320 },
+  // v2.23.0 and v2.24.0: the sign-in methods (four short walks and one GET)
+  // and the auto-provisioning scalars, measured at 321.
+  'switch-253': { health: 245, settings: 330 },
   // C1300X: no vendor interface table, so the list of ports comes from
   // IF-MIB, which lists the whole stack's ifIndex space. Was 1,017 requests
   // before v2.12.0 read the port list first. Settings rose from 106 to 140

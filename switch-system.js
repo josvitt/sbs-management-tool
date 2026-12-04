@@ -14,6 +14,20 @@
  * docs/SWITCH-NOTES.md), so each is decided by reading the row back.
  *
  * Objects (CISCOSB MIBs, vendor root 1.3.6.1.4.1.9.6.1.101):
+ *   Auto-provisioning (v2.24), each on when the switch left the factory:
+ *     rlDhcpCl V.76: .9 rlDhcpClOption67Enable (enable 1, disable 2: take a
+ *       configuration file named by a DHCP server, option 67), .21 the last
+ *       try's status; .17 rlDhcpClAutoUpdateEnabled (TruthValue: take a
+ *       firmware image named by a DHCP server), .18 the last try's status
+ *     rlPNP V.234 (Cisco Plug and Play): .4 rlPNPState (bootup 0, discovery
+ *       1, discoveryWait 2, session 3, sessionWait 4, disabled 5, notReady
+ *       6), .3 why not ready; rlPNPParamsTable .1.1 row 2 (current): .2/.3
+ *       the server (type, address; dns 16 = a name), .28 admin state
+ *       (enable 0, disable 1, read only). rlPNPStaticParamsTable .6.1, the
+ *       same columns set by hand: .28 admin state, .29 who set it (static 2).
+ *       Column 13 of both tables is the PnP password: never read.
+ *     .253 (4.1.9.92), 3 Dec 2026: option 67 on, auto-update on (both last
+ *       tries noData), PnP enabled and in discovery, server "pnpserver".
  *   rlTimeSyncMethodMode 92.1: .4 rndTimeSyncManagedDateTime (ddmmyyhhmmss),
  *     .5 rlTimeSyncMethod, .6 rlTimeZone (+hh:mm), .7 rlTimeZoneCode,
  *     .8-.12 rlDaylightSavingTime{Mode,Start,End,Offset,Code},
@@ -71,6 +85,12 @@ const EXCLUDED_WORDS = V + '.79.71.1';
 const MNG_ACL = V + '.89';
 const MNG_RULES = MNG_ACL + '.6.1';
 
+// Cisco Plug and Play: the parameters in force (rlPNPParamsTable, row 2 =
+// current) and the ones set by hand (rlPNPStaticParamsTable, the same rows).
+// Column 13 of both is the PnP password: never read.
+const PNP = V + '.234.1.1';
+const PNP_STATIC = V + '.234.6.1';
+
 const SCALARS = {
   dateTime: TIME + '.4.0',
   method: TIME + '.5.0',
@@ -108,7 +128,16 @@ const SCALARS = {
   httpsPort: V + '.66.12.0',
   https: V + '.66.13.0',
   mngAcl: MNG_ACL + '.2.0',
-  mngAclActive: MNG_ACL + '.3.0'
+  mngAclActive: MNG_ACL + '.3.0',
+  autoConfig: V + '.76.9.0',
+  autoConfigStatus: V + '.76.21.0',
+  autoUpdate: V + '.76.17.0',
+  autoUpdateStatus: V + '.76.18.0',
+  pnpNotReady: V + '.234.3.0',
+  pnpState: V + '.234.4.0',
+  pnpAdmin: PNP + '.28.2',
+  pnpServerType: PNP + '.2.2',
+  pnpServer: PNP + '.3.2'
 };
 
 const METHOD = { 1: 'none', 2: 'sntp', 3: 'ntp' };
@@ -333,6 +362,26 @@ async function readSystem(session) {
       http: truth(s.http), httpPort: port(s.httpPort),
       https: truth(s.https), httpsPort: port(s.httpsPort),
       mgmtAcl: { enabled: truth(s.mngAcl), active: s.mngAclActive == null ? null : text(s.mngAclActive), rules }
+    },
+    autoProvision: autoProvisionFrom(s)
+  };
+}
+
+const AUTO_CONFIG_STATUS = { 1: null, 8: 'downloading', 21: 'finished', 10: 'no file given', 11: 'no file found', 13: 'download failed', 19: 'save failed', 20: 'no route to the server' };
+const AUTO_UPDATE_STATUS = { 1: null, 4: 'downloading', 5: 'download failed', 8: 'already up to date', 9: 'no file found', 10: 'no image found', 11: 'image not supported', 12: 'no route to the server' };
+const PNP_STATE = { 0: 'starting', 1: 'looking for its server', 2: 'waiting to look again', 3: 'talking to its server', 4: 'waiting between sessions', 5: 'off', 6: 'not ready' };
+
+/** The three ways a switch takes its configuration or firmware from the network. */
+function autoProvisionFrom(s) {
+  const status = (map, v) => (v == null ? null : (Number(v) in map ? map[Number(v)] : 'status ' + v));
+  const pnpOn = s.pnpAdmin == null ? (s.pnpState == null ? null : Number(s.pnpState) !== 5) : Number(s.pnpAdmin) === 0;
+  return {
+    config: { on: enabled(s.autoConfig), last: status(AUTO_CONFIG_STATUS, s.autoConfigStatus) },
+    firmware: { on: truth(s.autoUpdate), last: status(AUTO_UPDATE_STATUS, s.autoUpdateStatus) },
+    pnp: {
+      on: pnpOn,
+      state: s.pnpState == null ? null : (PNP_STATE[Number(s.pnpState)] || 'state ' + s.pnpState),
+      server: s.pnpServer == null ? null : inetText(Number(s.pnpServerType), Buffer.isBuffer(s.pnpServer) ? s.pnpServer : Buffer.from(String(s.pnpServer)))
     }
   };
 }
@@ -751,5 +800,33 @@ async function setService(session, service, on) {
   return { service, on: !!on };
 }
 
-module.exports = { readSystem, readTime, clockScalars, setTimeZone, setSummerTime, dstRule, dstText, DST_PRESETS, setSntp, setClock, addSntpServer, removeSntpServer, sntpServerIndex, checkSntpServer,
+// ---- auto-provisioning ----
+
+/**
+ * Turn one way of provisioning from the network on or off: 'config' (a
+ * configuration file from DHCP option 67), 'firmware' (a firmware image
+ * named by DHCP) or 'pnp' (Cisco Plug and Play). The read-back decides.
+ */
+async function setAutoProvision(session, what, on) {
+  const want = !!on;
+  const now = async () => autoProvisionFrom(await getScalars(session, SCALARS, 15))[what].on;
+  let forms;
+  if (what === 'config') forms = [['one SET', [[I(SCALARS.autoConfig, want ? 1 : 2)]]]];
+  else if (what === 'firmware') forms = [['one SET', [[I(SCALARS.autoUpdate, want ? 1 : 2)]]]];
+  else if (what === 'pnp') {
+    // The admin state set by hand, on the current row, then on the next,
+    // each alone and then with its owner set to static (2).
+    const v = want ? 0 : 1;
+    forms = [
+      ['static row 2', [[I(PNP_STATIC + '.28.2', v)]]],
+      ['static row 2 with owner', [[I(PNP_STATIC + '.28.2', v), I(PNP_STATIC + '.29.2', 2)]]],
+      ['static row 1', [[I(PNP_STATIC + '.28.1', v)]]],
+      ['static row 1 with owner', [[I(PNP_STATIC + '.28.1', v), I(PNP_STATIC + '.29.1', 2)]]]
+    ];
+  } else throw new Error('what must be config, firmware or pnp.');
+  const r = await tryForms(session, forms, async () => (await now()) === want);
+  return Object.assign({ what, on: want }, r);
+}
+
+module.exports = { readSystem, setAutoProvision, autoProvisionFrom, PNP, PNP_STATIC, readTime, clockScalars, setTimeZone, setSummerTime, dstRule, dstText, DST_PRESETS, setSntp, setClock, addSntpServer, removeSntpServer, sntpServerIndex, checkSntpServer,
   setUserPrivilege, deleteUser, addUser, setUserPassword, checkPassword, setService, normaliseOffset, stringIndex, switchDateTime, takeInet, inetText, SCALARS, SNTP_SERVERS, SNTP_SYNC, USERS, PASSWORDS, MNG_RULES };

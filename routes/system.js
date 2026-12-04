@@ -45,6 +45,8 @@ module.exports = function register(app) {
   writeRoute(app, '/api/system/user/password', 'Local user password changed', (s, b) => sys.setUserPassword(s, b.name, b.password));
   // { service: 'ssh' | 'telnet' | 'https' | 'http', on }
   writeRoute(app, '/api/system/service', 'Management service turned on or off', (s, b) => sys.setService(s, b.service, !!b.on));
+  // { what: 'config' | 'firmware' | 'pnp', on }
+  writeRoute(app, '/api/system/auto-provision', 'Auto-provisioning turned on or off', (s, b) => sys.setAutoProvision(s, b.what, !!b.on));
   // Management access list. { list, rule: { action, service, address ('192.0.2.0/24'), portIfIndex, priority? } }
   writeRoute(app, '/api/system/mgmt-acl/rule/add', 'Management access rule added',
     async (s, b) => mgmtAcl.addRule(s, b.list, b.rule, await appAddress(b)));

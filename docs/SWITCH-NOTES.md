@@ -1345,6 +1345,23 @@ The reader walks column 4 only (ten rows of read-ahead land in column 5)
 and asks for column 18 by GET, row by row, so no request comes near them.
 A test checks it.
 
+## Auto-provisioning (`switch-system.js`, v2.24)
+
+Read on .253 (4.1.9.92), 3 Dec 2026, as it left the factory: DHCP option 67
+(`rlDhcpClOption67Enable` V.76.9) enable, DHCP auto-update
+(`rlDhcpClAutoUpdateEnabled` V.76.17) true, both last-try statuses noData;
+Cisco Plug and Play enabled (`rlPNPParamsTable` V.234.1.1 row 2, column 28
+= 0) and in discovery (`rlPNPState` V.234.4 = 1), its server the name
+"pnpserver" (type dns 16). Row 1 of each PnP table is "next", row 2
+"current". Column 13 of both PnP tables is the PnP password: never read.
+
+The app turns option 67 and auto-update on or off with one SET each. For
+PnP the MIB's only writable admin state is in the static table
+(V.234.6.1 column 28, enable 0 / disable 1, owner column 29); the app tries
+row 2 alone, row 2 with owner static (2), then row 1 the same two ways, and
+reads the admin state in force back. Not yet set on a switch:
+`scripts/switch-test-autoprov.js` is the supervised test.
+
 ## MIB databases
 
 `public/mib/oid-db.json` (C1200/C1300) and `oid-db-c1300x.json` (C1300X) are
