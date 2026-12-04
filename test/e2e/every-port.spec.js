@@ -2,10 +2,17 @@
 
 const { test, expect, openSection } = require('./fixtures');
 
+// Every port shows one view on each page that has it: the port status on
+// Port Settings, the PoE settings on PoE, and so on. There are no view chips.
 test.describe('Every port', () => {
   test.beforeEach(async ({ page }) => {
     await openSection(page, 'Port Management', 'Port Settings');
     await expect(page.getByRole('heading', { name: 'Port Settings', level: 2 })).toBeVisible();
+  });
+
+  test('shows the one view of its page, with no view chips', async ({ page }) => {
+    await expect(page.getByRole('tab', { name: 'PoE' })).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Ports', level: 3 })).toBeVisible();
   });
 
   test('ports picked on the panel and in the table are the same pick', async ({ page }) => {
@@ -19,8 +26,9 @@ test.describe('Every port', () => {
     await expect(page.getByRole('checkbox', { name: 'Pick gi1/0/6' })).not.toBeChecked();
   });
 
-  test('changes PoE priority on two ports at once', async ({ page }) => {
-    await page.getByRole('tab', { name: 'PoE' }).click();
+  test('changes PoE priority on two ports at once on the PoE page', async ({ page }) => {
+    await openSection(page, 'Port Management', 'PoE');
+    await expect(page.getByRole('heading', { name: 'Settings', level: 3 })).toBeVisible();
     await page.getByRole('checkbox', { name: 'Pick gi1/0/6' }).check();
     await page.getByRole('checkbox', { name: 'Pick gi1/0/7' }).check();
     const row = (port) => page.getByRole('row', { name: new RegExp('^Pick ' + port + ' ') });

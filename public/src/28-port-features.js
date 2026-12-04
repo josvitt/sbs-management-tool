@@ -313,7 +313,7 @@
       const sec = formSection('Loopback detection');
       const on = d.loopback.enabled;
       sec.body.appendChild(el('div', 'card-sub', on ? sentenceCase(LBD_WORDS[lbd.state] || lbd.state || '') + '.' :
-        'Loopback detection is off for the whole switch, so this setting waits until it is turned on (Ports, Discovery and recovery).'));
+        'Loopback detection is off for the whole switch, so this setting waits until it is turned on (Port Management, Loopback Detection Settings).'));
       const sel = onOffSelect(lbd.on, 'on', 'off');
       sec.body.appendChild(field('On this port', sel));
       const { actions, apply } = applyActions('Apply loopback detection');
@@ -479,75 +479,49 @@
     return d;
   }
 
-  // Switch-wide port defaults (design v3): one line that says how LLDP,
-  // CDP, energy saving and recovery are set, and Change in the header to
-  // open the settings below it. Ports the switch shut down always show.
+  // Switch-wide port defaults: one sub-heading for each page of the
+  // switch's own web page that holds them (Discovery - LLDP, Discovery -
+  // CDP, UDLD, Green Ethernet, Loopback Detection Settings, Port Settings'
+  // jumbo frames, Error Recovery Settings). The card shows on each of those
+  // pages (BUILTIN `pages`), and each shows only its own sub-headings.
   function paintPortFeaturesPanel(s, body, p) {
     if (!s._ktReconcile) clear(body);
     const d = pfReady(s, body, p, 'the port defaults');
     if (!d) return;
-    const open = !!s.pfOpen;
-    if (s._ktReconcile && p._pfOpen !== open) { s._ktStructural = true; return; }
-    p._pfOpen = open;
     const ed = d.errdisable || { causes: [], ports: [] };
     // key: the payload field that carries the new value ('on' unless given).
     const pfSwitch = (on, label, url, payload, danger, key) => toggleCell(on, (btn) => panelWrite('portfeatures', btn, s, url,
       Object.assign({}, payload, { [key || 'on']: !on }), (on ? 'Turn off ' : 'Turn on ') + label), { label, danger });
     const sub = (title, note, acts) => { if (!s._ktReconcile) body.appendChild(subHead(title, note, acts).node); };
-
-    if (!s._ktReconcile) {
-      setHeadActions(p, headBtn(open ? 'Done' : 'Change', () => { s.pfOpen = !open; repaintPanel(s, 'portfeatures'); },
-        open ? 'Hide the settings' : 'Change LLDP, CDP, energy saving, UDLD, loops, jumbo frames and recovery'));
-      p._pfLine = el('dl', 'facts pf-facts');
-      body.appendChild(p._pfLine);
-    }
-    // The summary line, rebuilt each pass (it is a handful of spans).
-    clear(p._pfLine);
-    const kv = (k, v) => { const it = el('div'); it.appendChild(el('dt', null, k)); it.appendChild(el('dd', null, v)); p._pfLine.appendChild(it); };
-    kv('LLDP', onOffWord(d.lldp && d.lldp.enabled));
-    kv('CDP', onOffWord(d.cdp && d.cdp.enabled));
-    kv('Energy saving (EEE)', onOffWord(d.eee && d.eee.enabled));
-    const back = ed.causes.filter((c) => c.recover).length;
     const lb = d.loopback || { ports: [] };
-    kv('Loopback detection', lb.enabled == null ? 'Not reported' : (lb.enabled ? 'On' + (lb.intervalSec ? ', every ' + lb.intervalSec + ' s' : '') : 'Off'));
-    kv('Jumbo frames', jumboWords(d.jumbo));
-    const prot = (d.protected || []).filter((x) => x.on).length;
-    if (d.protected && d.protected.length) kv('Protected ports', prot ? String(prot) : 'None');
     const ud = d.udld || {};
-    kv('UDLD', ud.mode == null ? 'Not reported' : (UDLD_WORDS[ud.mode] || ud.mode) + (ud.mode !== 'disabled' && ud.messageTimeSec ? ', every ' + ud.messageTimeSec + ' s' : ''));
     const gr = d.green || {};
-    if (gr.energyDetect != null || gr.shortReach != null) kv('Green Ethernet', [gr.energyDetect && 'energy detect', gr.shortReach && 'short reach'].filter(Boolean).join(' and ') || 'Off');
-    kv('Error-disabled ports recover after', ed.intervalSec == null ? 'Not reported' : ed.intervalSec + ' s' + (ed.causes.length && back < ed.causes.length ? ' (' + back + ' of ' + ed.causes.length + ' causes)' : ''));
 
-    if (ed.ports.length) {
-      sub('Shut-down ports', 'Ports the switch turned off because of a problem.');
-      mountInto(body, s, p, 'ports:errdis', ['Port', 'Reason', 'Comes back'], ed.ports.map((x) => ({
-        key: 'ed:' + x.ifIndex,
-        cells: [{ v: portNameOf(s, x.ifIndex), mono: true }, { pill: 'crit', v: CAUSE_WORDS[x.reason] || x.reason || '' },
-          { v: x.recover ? (x.secondsLeft == null ? 'Yes' : 'In ' + x.secondsLeft + ' s') : 'No, turn it back on by hand' }]
-      })));
-    }
-    if (!open) return;
-
-    sub('Discovery and energy saving', 'For every port. One port\u2019s own LLDP and energy saving are on its Features tab.');
-    mountSettings(body, s, p, 'ports:global', [
+    sub('LLDP', 'For every port. One port\u2019s own LLDP is on its Features tab.');
+    mountSettings(body, s, p, 'ports:lldp', [
       settingRow('global:lldp', 'LLDP', 'Tells the devices on each port what this switch is, and learns what they are.',
-        pfSwitch(d.lldp && d.lldp.enabled, 'LLDP', '/api/ports/global', { feature: 'lldp' }, true)),
+        pfSwitch(d.lldp && d.lldp.enabled, 'LLDP', '/api/ports/global', { feature: 'lldp' }, true))
+    ]);
+    sub('CDP', 'For every port.');
+    mountSettings(body, s, p, 'ports:cdp', [
       settingRow('global:cdp', 'CDP', 'The same as LLDP, in Cisco\u2019s own protocol. IP phones use it to find the voice VLAN.',
-        pfSwitch(d.cdp && d.cdp.enabled, 'CDP', '/api/ports/global', { feature: 'cdp' }, true)),
-      settingRow('global:eee', 'Energy saving (EEE)', 'Copper ports sleep between packets. Turn it off if a device drops its link.',
-        pfSwitch(d.eee && d.eee.enabled, 'energy saving', '/api/ports/global', { feature: 'eee' }))
+        pfSwitch(d.cdp && d.cdp.enabled, 'CDP', '/api/ports/global', { feature: 'cdp' }, true))
     ]);
     const udSteps = [7, 15, 30, 60];
     if (ud.messageTimeSec != null && udSteps.indexOf(ud.messageTimeSec) < 0) udSteps.push(ud.messageTimeSec);
-    sub('Link checks and Green Ethernet', 'For every port. One port\u2019s own UDLD, Green Ethernet and protection are on its Features tab.');
-    mountSettings(body, s, p, 'ports:green', [
+    sub('UDLD', 'For every port. One port\u2019s own UDLD is on its Features tab.');
+    mountSettings(body, s, p, 'ports:udld', [
       settingRow('udld', 'UDLD', 'Checks that each fibre link works in both directions. Normal reports a one-way link; aggressive also shuts the port down. Copper ports follow their own setting.',
         ud.mode == null ? { v: 'Not reported' } : { cellNode: selectSet(['normal', 'aggressive', 'disabled'].map((k) => ({ label: UDLD_WORDS[k], value: k })), ud.mode,
           (v, btn) => panelWrite('portfeatures', btn, s, '/api/ports/udld', { mode: v }, 'Set UDLD'), 'UDLD for the whole switch'), sig: 'udld:' + ud.mode }),
       settingRow('udld:time', 'UDLD message every', 'How often each port sends its UDLD probe.',
         ud.messageTimeSec == null ? { v: 'Not reported' } : { cellNode: selectSet(udSteps.sort((a, b) => a - b).map((n) => ({ label: n + ' s', value: String(n) })), ud.messageTimeSec,
-          (v, btn) => panelWrite('portfeatures', btn, s, '/api/ports/udld', { messageTimeSec: Number(v) }, 'Set the UDLD message time'), 'UDLD message time'), sig: 'udldt:' + ud.messageTimeSec }),
+          (v, btn) => panelWrite('portfeatures', btn, s, '/api/ports/udld', { messageTimeSec: Number(v) }, 'Set the UDLD message time'), 'UDLD message time'), sig: 'udldt:' + ud.messageTimeSec })
+    ]);
+    sub('Green Ethernet', 'For every port. One port\u2019s own energy saving and Green Ethernet are on its Features tab.');
+    mountSettings(body, s, p, 'ports:green', [
+      settingRow('global:eee', 'Energy saving (EEE)', 'Copper ports sleep between packets. Turn it off if a device drops its link.',
+        pfSwitch(d.eee && d.eee.enabled, 'energy saving', '/api/ports/global', { feature: 'eee' })),
       settingRow('green:ed', 'Energy detect', 'Ports with nothing plugged in power down.',
         pfSwitch(gr.energyDetect, 'energy detect', '/api/ports/green', {}, false, 'energyDetect')),
       settingRow('green:sr', 'Short reach', 'Ports on a short cable use less power. Each port\u2019s own setting decides where it applies.',
@@ -559,8 +533,7 @@
     if (!s._ktReconcile && gr.powerNowMw != null) body.appendChild(el('div', 'card-sub', 'The ports use ' + watts(gr.powerNowMw) + ' now' +
       (gr.powerWithoutMw ? '; the switch puts the most they could use without Green Ethernet at ' + watts(gr.powerWithoutMw) : '') +
       (gr.savedWh != null ? '. Saved by Green Ethernet so far: ' + grouped(gr.savedWh) + ' Wh' : '') + '.'));
-    sub('Loops and large frames', 'For every port. One port\u2019s own loopback detection is on its Features tab.');
-    const j = d.jumbo || {};
+    sub('Loopback detection', 'For every port. One port\u2019s own loopback detection is on its Features tab.');
     const lbdSteps = [5, 10, 15, 20, 30, 45, 60];
     if (lb.intervalSec != null && lbdSteps.indexOf(lb.intervalSec) < 0) lbdSteps.push(lb.intervalSec);
     mountSettings(body, s, p, 'ports:loops', [
@@ -568,12 +541,28 @@
         pfSwitch(lb.enabled, 'loopback detection', '/api/ports/loopback', {}, true)),
       settingRow('lbd:int', 'Check every', 'How often each port sends its test frame.',
         lb.intervalSec == null ? { v: 'Not reported' } : { cellNode: selectSet(lbdSteps.sort((a, b) => a - b).map((n) => ({ label: n + ' s', value: String(n) })), lb.intervalSec,
-          (v, btn) => panelWrite('portfeatures', btn, s, '/api/ports/loopback', { intervalSec: Number(v) }, 'Set the loopback check'), 'Loopback check interval'), sig: 'lbdint:' + lb.intervalSec }),
+          (v, btn) => panelWrite('portfeatures', btn, s, '/api/ports/loopback', { intervalSec: Number(v) }, 'Set the loopback check'), 'Loopback check interval'), sig: 'lbdint:' + lb.intervalSec })
+    ]);
+    const j = d.jumbo || {};
+    sub('Jumbo frames', 'For every port.');
+    mountSettings(body, s, p, 'ports:jumbo', [
       settingRow('jumbo', 'Jumbo frames', 'Lets every port carry frames of up to about 10,000 bytes. Takes effect when the switch restarts' +
         (j.afterRestart != null && j.now != null && j.afterRestart !== j.now ? '; it will be ' + (j.afterRestart ? 'on' : 'off') + ' after the next restart.' : '.'),
         toggleCell(j.afterRestart, (btn) => panelWrite('portfeatures', btn, s, '/api/ports/jumbo', { on: !j.afterRestart },
           (j.afterRestart ? 'Turn off' : 'Turn on') + ' jumbo frames'), { label: 'Jumbo frames after restart' }))
     ]);
+    // A port shut down for a problem shows above the recovery settings; the
+    // sub-heading stays when none is, so the page says so.
+    if (s._ktReconcile && p._edShape !== ed.ports.length > 0) { s._ktStructural = true; return; }
+    p._edShape = ed.ports.length > 0;
+    sub('Shut-down ports', ed.ports.length ? 'Ports the switch turned off because of a problem.' : 'None: the switch has not turned off any port because of a problem.');
+    if (ed.ports.length) {
+      mountInto(body, s, p, 'ports:errdis', ['Port', 'Reason', 'Comes back'], ed.ports.map((x) => ({
+        key: 'ed:' + x.ifIndex,
+        cells: [{ v: portNameOf(s, x.ifIndex), mono: true }, { pill: 'crit', v: CAUSE_WORDS[x.reason] || x.reason || '' },
+          { v: x.recover ? (x.secondsLeft == null ? 'Yes' : 'In ' + x.secondsLeft + ' s') : 'No, turn it back on by hand' }]
+      })));
+    }
     sub('Automatic recovery', 'The problems a shut-down port recovers from by itself.');
     if (!s._ktReconcile) {
       p._edInt = el('input'); p._edInt.type = 'number'; p._edInt.min = '30'; p._edInt.max = '86400';

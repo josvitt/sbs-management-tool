@@ -29,21 +29,21 @@ test.describe('PoE settings', () => {
   });
 });
 
-test.describe('Network policies for phones', () => {
+test.describe('LLDP MED network policies', () => {
   test.beforeEach(async ({ page }) => {
-    await openSection(page, 'VLAN Management', 'Voice VLAN');
-    await expect(card(page, 'Network policies for phones').getByText('What ports tell phones now', { exact: true })).toBeVisible();
+    await openSection(page, 'Administration', 'Discovery - LLDP');
+    await expect(card(page, 'LLDP MED Network Policy').getByText('What ports tell phones now', { exact: true })).toBeVisible();
   });
 
   test('shows the voice policy the ports send', async ({ page }) => {
-    const c = card(page, 'Network policies for phones');
+    const c = card(page, 'LLDP MED Network Policy');
     await expect(c.getByRole('switch', { name: 'Voice policy from the voice VLAN' })).toHaveText('On');
     await expect(c.getByRole('row', { name: /23/ })).toContainText('11');
     await expect(c.getByRole('row', { name: /23/ })).toContainText('46');
   });
 
   test('makes a policy on a port, then deletes it (voice itself is not offered while it comes from the voice VLAN)', async ({ page }) => {
-    const c = card(page, 'Network policies for phones');
+    const c = card(page, 'LLDP MED Network Policy');
     await c.getByRole('button', { name: '+ Add policy' }).click();
     const pop = page.getByRole('dialog', { name: 'Network policy' });
     await pop.getByRole('spinbutton', { name: 'VLAN' }).fill('11');

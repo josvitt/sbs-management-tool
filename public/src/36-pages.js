@@ -18,16 +18,18 @@
       { key: 'activity', title: 'Events and logs' },
       { key: 'drops', title: 'Drops and hardware' }] },
     { group: 'Configure', items: [
-      { title: 'Administration', kids: [['users', 'User Accounts'], ['system', 'Time Settings'], ['neighbors', 'Discovery - LLDP and CDP']] },
-      { title: 'Port Management', kids: [['ports', 'Port Settings'], ['portset', 'Discovery and recovery'], ['lag', 'Link Aggregation'], ['poe', 'PoE']] },
-      { title: 'VLAN Management', kids: [['vlans', 'VLAN Settings'], ['voice', 'Voice VLAN']] },
+      { title: 'Administration', kids: [['users', 'User Accounts'], ['system', 'Time Settings'], ['neighbors', 'Discovery - LLDP'], ['cdp', 'Discovery - CDP']] },
+      { title: 'Port Management', kids: [['ports', 'Port Settings'], ['errrec', 'Error Recovery Settings'], ['loopback', 'Loopback Detection Settings'],
+        ['lag', 'Link Aggregation'], ['udld', 'UDLD'], ['poe', 'PoE'], ['green', 'Green Ethernet']] },
+      { title: 'VLAN Management', kids: [['vlans', 'VLAN Settings'], ['vlanports', 'Port VLAN Membership'], ['voice', 'Voice VLAN']] },
       { key: 'stp', title: 'Spanning Tree' },
+      { key: 'mac', title: 'MAC Address Tables' },
       { key: 'mcast', title: 'Multicast' },
       { title: 'IPv4 Configuration', kids: [['ipv4', 'IPv4 Interface'], ['ipv4routes', 'IPv4 Static Routes'], ['ipv4fwd', 'IPv4 Forwarding Table'], ['arp', 'ARP'], ['dhcpsrv', 'DHCP Snooping/Relay']] },
       { title: 'IPv6 Configuration', kids: [['ipv6', 'IPv6 Interfaces'], ['ipv6addr', 'IPv6 Addresses'], ['ipv6routes', 'IPv6 Routes']] },
       { title: 'General IP Configuration', kids: [['dns', 'DNS']] },
       { title: 'Security', kids: [['login', 'Login Settings'], ['who', 'Who is signed in'], ['mgmtaccess', 'Mgmt Access Method'], ['mgmtauth', 'Management Access Authentication'],
-        ['ssl', 'SSL Server'], ['ssh', 'SSH Server'], ['tcpudp', 'TCP/UDP Services'], ['dot1x', '802.1X Authentication'], ['dos', 'Denial of Service Prevention']] },
+        ['ssl', 'SSL Server'], ['ssh', 'SSH Server'], ['tcpudp', 'TCP/UDP Services'], ['portsec', 'Port Security'], ['dot1x', '802.1X Authentication'], ['dos', 'Denial of Service Prevention']] },
       { key: 'acl', title: 'Access Control' },
       { key: 'qos', title: 'Quality of Service' },
       { key: 'snmp', title: 'SNMP' }] },
@@ -48,14 +50,20 @@
     drops: { title: 'Drops and hardware' },
     users: { title: 'User Accounts' },
     system: { title: 'Time Settings' },
-    neighbors: { title: 'Discovery - LLDP and CDP' },
+    neighbors: { title: 'Discovery - LLDP' },
+    cdp: { title: 'Discovery - CDP' },
     ports: { title: 'Port Settings' },
-    portset: { title: 'Discovery and recovery' },
+    errrec: { title: 'Error Recovery Settings' },
+    loopback: { title: 'Loopback Detection Settings' },
     lag: { title: 'Link Aggregation' },
+    udld: { title: 'UDLD' },
     poe: { title: 'PoE' },
+    green: { title: 'Green Ethernet' },
     vlans: { title: 'VLAN Settings' },
+    vlanports: { title: 'Port VLAN Membership' },
     voice: { title: 'Voice VLAN' },
     stp: { title: 'Spanning Tree' },
+    mac: { title: 'MAC Address Tables' },
     mcast: { title: 'Multicast' },
     ipv4: { title: 'IPv4 Interface' },
     ipv4routes: { title: 'IPv4 Static Routes' },
@@ -73,6 +81,7 @@
     ssl: { title: 'SSL Server' },
     ssh: { title: 'SSH Server' },
     tcpudp: { title: 'TCP/UDP Services' },
+    portsec: { title: 'Port Security' },
     dot1x: { title: '802.1X Authentication' },
     dos: { title: 'Denial of Service Prevention' },
     acl: { title: 'Access Control' },
@@ -94,6 +103,12 @@
     cli: { title: 'Command line', own: true },
     connection: { title: 'Connection', own: true }
   };
+
+  /** What a built-in card shows on the page open now (BUILTIN `pages`), or null. */
+  function pageSpecOf(s, key) {
+    const def = builtinDef(key);
+    return (def && def.pages && def.pages[pageKey(s)]) || null;
+  }
 
   /** The page open on a switch: its own, or Health. */
   function pageKey(s) { return s && PAGES[s.page] ? s.page : 'home'; }
@@ -290,14 +305,21 @@
    * what the page leaves out.
    */
   function applyPageFilter(s, p) {
-    const def = p && p.kind === 'builtin' ? builtinDef(p.key) : null;
-    const spec = def && def.pages && def.pages[pageKey(s)];
+    const spec = p && p.kind === 'builtin' ? pageSpecOf(s, p.key) : null;
     if (!spec || !p._body) return;
-    const titleOf = (node) => { const t = node.querySelector('.sub-title strong'); return t ? t.textContent.trim() : ''; };
+    // A sub-heading (subHead) or a section title (.section-title) starts a
+    // section; its name is the heading's own text.
+    const isHead = (c) => c.classList.contains('sub-head') || c.classList.contains('section-title');
+    const titleOf = (node) => {
+      if (node.classList.contains('section-title')) return node.firstChild ? String(node.firstChild.textContent).trim() : '';
+      const t = node.querySelector('.sub-title strong'); return t ? t.textContent.trim() : '';
+    };
     const filterSections = (box, keep) => {
+      // A card with no section yet (waiting, or an error) shows what it says.
+      if (!Array.from(box.children).some(isHead)) { for (const c of Array.from(box.children)) c.hidden = false; return; }
       let cur = '';
       for (const c of Array.from(box.children)) {
-        if (c.classList.contains('sub-head')) cur = titleOf(c);
+        if (isHead(c)) cur = titleOf(c);
         const show = keep === true ? !(spec.hide || []).includes(cur) : keep.includes(cur);
         c.hidden = !show;
       }
@@ -1039,11 +1061,11 @@
     const extra = [['Save to startup', 'config'], ['Download the configuration', 'cfgdl'], ['show tech-support', 'cfgdl'], ['Install firmware', 'firmware'],
       ['Time zone', 'system'], ['Summer time', 'system'], ['SNTP', 'system'], ['Local users', 'users'], ['Management access list', 'mgmtaccess'], ['Plug and Play', 'autoupd'], ['Restore a configuration', 'cfghist'], ['SSH and Telnet', 'tcpudp'], ['Communities', 'snmp'], ['Notification recipients', 'snmp'],
       ['RADIUS', 'dot1x'], ['TACACS+', 'dot1x'], ['802.1X', 'dot1x'], ['PortFast', 'stp'], ['BPDU guard', 'stp'], ['Static routes', 'ipv4routes'], ['Routing table', 'ipv4fwd'], ['IPv6 routes', 'ipv6routes'], ['IPv6 addresses', 'ipv6addr'], ['Default gateway', 'ipv4'],
-      ['Name servers', 'dns'], ['LLDP', 'portset'], ['CDP', 'portset'], ['Energy saving (EEE)', 'portset'], ['Error recovery', 'portset'], ['Loopback detection', 'portset'], ['Jumbo frames', 'portset'], ['MAC address table', 'neighbors'],
+      ['Name servers', 'dns'], ['LLDP', 'neighbors'], ['CDP', 'cdp'], ['Energy saving (EEE)', 'green'], ['Error recovery', 'errrec'], ['Loopback detection', 'loopback'], ['Jumbo frames', 'ports'], ['MAC address table', 'mac'], ['Static MAC address', 'mac'], ['Storm control', 'portsec'], ['Port lock', 'portsec'], ['Port VLAN membership', 'vlanports'],
       ['IGMP snooping', 'mcast'], ['MLD snooping', 'mcast'], ['Phone makers (OUI)', 'voice'], ['Trusted ports', 'dhcpsrv'], ['ARP inspection', 'dhcpsrv'], ['DHCP snooping', 'dhcpsrv'], ['IP source guard', 'dhcpsrv'], ['DHCP relay', 'dhcpsrv'], ['DHCP servers', 'dhcpsrv'], ['SYN flood', 'dos'], ['Martian addresses', 'dos'],
       ['CoS to queue', 'qos'], ['DSCP to queue', 'qos'], ['Rate limit', 'qos'], ['Reboot later', 'reboot'], ['Wireshark capture', 'capture'], ['RMON alarms', 'monitor'], ['Port history', 'monitor'], ['sFlow', 'sflow'], ['SSH', 'connection'], ['Console cable', 'connection'],
       ['SNMP sign-in', 'connection'], ['How often the switch is read', 'connection'], ['PoE', 'poe'], ['Shut down a port', 'ports'],
-      ['Logging levels', 'activity'], ['Log buffer', 'activity'], ['Failed sign-ins', 'who'], ['UDLD', 'portset'], ['Green Ethernet', 'portset'], ['Protected ports', 'portset'],
+      ['Logging levels', 'activity'], ['Log buffer', 'activity'], ['Failed sign-ins', 'who'], ['UDLD', 'udld'], ['Green Ethernet', 'green'], ['Protected ports', 'ports'],
       ['TCAM', 'drops'], ['Dropped packets', 'drops'], ['SFP light levels', 'drops'], ['Transceiver temperature', 'drops'], ['PoE faults', 'drops'], ['Routes in hardware', 'drops'],
       ['PoE power limit', 'poe'], ['LLDP-MED network policies', 'voice'], ['Login banners', 'login'], ['Sign-in lockout', 'login'], ['HTTPS certificate', 'ssl'], ['Sign-in methods', 'mgmtauth'], ['Idle timeout', 'users'],
       ['SSH keys', 'ssh'], ['Public key sign-in', 'ssh'], ['Traceroute', 'traceroute'], ['Crash history', 'activity']];

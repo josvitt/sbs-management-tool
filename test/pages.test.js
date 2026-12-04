@@ -37,14 +37,16 @@ test('the section list is Watch, Configure and Maintain; Configure is the switch
   const n = nav();
   assert.deepEqual(n.map((g) => g.group), ['Watch', 'Configure', 'Maintain']);
   assert.deepEqual(n[0].items.map((i) => i.title), ['Health', 'Events and logs', 'Drops and hardware']);
-  assert.deepEqual(n[1].items.map((i) => i.title), ['Administration', 'Port Management', 'VLAN Management', 'Spanning Tree', 'Multicast',
+  assert.deepEqual(n[1].items.map((i) => i.title), ['Administration', 'Port Management', 'VLAN Management', 'Spanning Tree', 'MAC Address Tables', 'Multicast',
     'IPv4 Configuration', 'IPv6 Configuration', 'General IP Configuration', 'Security', 'Access Control', 'Quality of Service', 'SNMP']);
   assert.deepEqual(n[2].items.map((i) => i.title), ['Configuration', 'File Management', 'Reboot', 'Diagnostics', 'Command line', 'Connection']);
   const kids = (g, t) => n[g].items.find((i) => i.title === t).kids.map((k) => k[1]);
-  assert.deepEqual(kids(1, 'Port Management'), ['Port Settings', 'Discovery and recovery', 'Link Aggregation', 'PoE']);
+  assert.deepEqual(kids(1, 'Administration'), ['User Accounts', 'Time Settings', 'Discovery - LLDP', 'Discovery - CDP']);
+  assert.deepEqual(kids(1, 'Port Management'), ['Port Settings', 'Error Recovery Settings', 'Loopback Detection Settings', 'Link Aggregation', 'UDLD', 'PoE', 'Green Ethernet']);
+  assert.deepEqual(kids(1, 'VLAN Management'), ['VLAN Settings', 'Port VLAN Membership', 'Voice VLAN']);
   assert.deepEqual(kids(1, 'IPv4 Configuration'), ['IPv4 Interface', 'IPv4 Static Routes', 'IPv4 Forwarding Table', 'ARP', 'DHCP Snooping/Relay']);
   assert.deepEqual(kids(1, 'Security'), ['Login Settings', 'Who is signed in', 'Mgmt Access Method', 'Management Access Authentication',
-    'SSL Server', 'SSH Server', 'TCP/UDP Services', '802.1X Authentication', 'Denial of Service Prevention']);
+    'SSL Server', 'SSH Server', 'TCP/UDP Services', 'Port Security', '802.1X Authentication', 'Denial of Service Prevention']);
   assert.deepEqual(kids(2, 'Diagnostics'), ['Onboard Packet Capture', 'SPAN & RSPAN', 'RMON', 'sFlow', 'Ping', 'Traceroute']);
 });
 
@@ -55,7 +57,7 @@ test('every Configure chapter and page, and the switch pages under Maintain, car
   const doc = fs.readFileSync(path.join(__dirname, '..', 'docs', 'GUI-COVERAGE.md'), 'utf8');
   const tree = doc.slice(doc.indexOf('<!-- gui-menu -->'), doc.indexOf('<!-- /gui-menu -->'));
   const names = new Set(tree.split('\n').map((l) => (l.match(/^\s*- ([^|]+?)(?:\s+\||$)/) || [])[1]).filter(Boolean));
-  const appOwn = new Set(['Who is signed in', 'Discovery - LLDP and CDP', 'Discovery and recovery',
+  const appOwn = new Set(['Who is signed in',
     'Configuration', 'Unsaved changes', 'Versions', 'Backup and tech-support', 'Diagnostics', 'Command line', 'Connection']);
   const n = nav();
   for (const g of n.slice(1)) for (const it of g.items) {

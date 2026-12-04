@@ -51,9 +51,7 @@
     { key: 'qdrops', title: 'Queue drops', page: 'drops', needs: () => true },
     { key: 'stormdrops', title: 'Storm control drops', page: 'drops', size: 'half', needs: () => true },
     { key: 'tcam', title: 'Hardware tables', page: 'drops', size: 'half', needs: () => true },
-    // Also on Port Management, PoE, beside the settings.
-    { key: 'poedetail', title: 'PoE on every port', page: 'drops', needs: (s) => !!(s.health && (s.health.poePorts || []).length),
-      pages: { drops: {}, poe: {} } },
+    { key: 'poedetail', title: 'PoE on every port', page: 'drops', needs: (s) => !!(s.health && (s.health.poePorts || []).length) },
     { key: 'sfp', title: 'SFP modules', page: 'drops', needs: () => true },
 
     // ---- Configure (the switch's own chapters: 36-pages.js NAV) ----
@@ -78,24 +76,45 @@
         ssl: { title: 'SSL Server Authentication Settings', sections: ['HTTPS certificates'] },
         ssh: { title: 'SSH Server', sections: ['SSH keys', 'SSH server'] } } },
     { key: 'snmpcfg', title: 'SNMP', page: 'snmp', needs: () => true },
-    // Who the switch sees on its ports: CDP, LLDP and the MAC table.
+    // The switch-wide port defaults (28-port-features.js), one sub-heading
+    // for each page of the switch's that holds them: LLDP and CDP here, the
+    // rest under Port Management. Jumbo frames sit on Port Settings, as on
+    // the switch.
+    { key: 'portfeatures', title: 'Port defaults', page: 'neighbors', needs: () => true,
+      pages: { neighbors: { title: 'Properties', sections: ['LLDP'] },
+        cdp: { title: 'Properties', sections: ['CDP'] },
+        errrec: { title: 'Error Recovery Settings', sections: ['Shut-down ports', 'Automatic recovery'] },
+        loopback: { title: 'Loopback Detection Settings', sections: ['Loopback detection'] },
+        udld: { title: 'UDLD Global Settings', sections: ['UDLD'] },
+        green: { title: 'Properties', sections: ['Green Ethernet'] },
+        ports: { title: 'Jumbo frames', sections: ['Jumbo frames'] } } },
+    // LLDP-MED network policies (41-phonepower.js).
+    { key: 'medpolicy', title: 'LLDP MED Network Policy', page: 'neighbors', needs: () => true },
+    // Who the switch sees on its ports: LLDP and CDP neighbours on both
+    // Discovery pages, and the MAC table on MAC Address Tables.
     { key: 'connected', title: 'Devices on the ports', page: 'neighbors',
-      needs: (s) => s.health && (s.health.cdp.length || s.health.lldp.length || s.health.macTable.length) },
+      needs: (s) => s.health && (s.health.cdp.length || s.health.lldp.length || s.health.macTable.length),
+      pages: { neighbors: { title: 'LLDP and CDP Neighbor Information', sections: ['Neighbours'] },
+        cdp: { title: 'LLDP and CDP Neighbor Information', sections: ['Neighbours'] },
+        mac: { title: 'Static and Dynamic Addresses', sections: ['MAC address table'] } } },
     // What each end of a link told the other over LLDP (42-neighbours.js).
     { key: 'nbchecks', title: 'Neighbour checks', page: 'neighbors', needs: () => true },
 
-    // ---- Port Management ----
-    // Every port, seen one view at a time, with a picker drawn like the
-    // front panel for changing several ports at once (35-every-port.js).
+    // ---- Port Management, and the per-port tables elsewhere ----
+    // The switch-wide PoE settings (41-phonepower.js), before the
+    // per-port Settings, as the switch's PoE menu has them.
+    { key: 'poemain', title: 'Properties', page: 'poe', needs: (s) => !!(s.health && (s.health.poePorts || []).length) },
+    // Every port, with a picker drawn like the front panel for changing
+    // several ports at once (35-every-port.js). Each page that has it shows
+    // one view: what the switch's own page of that name shows per port.
     { key: 'everyport', title: 'Ports', page: 'ports',
-      needs: (s) => s.health && s.health.interfaces.length },
+      needs: (s) => s.health && s.health.interfaces.length,
+      pages: { ports: { title: 'Ports', view: 'status' },
+        poe: { title: 'Settings', view: 'poe' },
+        vlanports: { title: 'Port VLAN Membership', view: 'vlans' },
+        portsec: { title: 'Port Security and Storm Control', view: 'security' } } },
     { key: 'portchannels', title: 'LAG Management', page: 'lag',
       needs: (s) => s.health && s.health.interfaces.length },
-    // LLDP/CDP/EEE, loopback detection, jumbo frames, shut-down ports and
-    // errdisable recovery (28-port-features.js).
-    { key: 'portfeatures', title: 'Every port at once', page: 'portset', needs: () => true },
-    // The switch-wide PoE settings (41-phonepower.js).
-    { key: 'poemain', title: 'Properties', page: 'poe', needs: (s) => !!(s.health && (s.health.poePorts || []).length) },
 
     // ---- Spanning Tree ----
     { key: 'stpsettings', title: 'Settings', page: 'stp', needs: () => true,
@@ -111,8 +130,6 @@
       needs: (s) => s.health && s.health.vlans.length },
     { key: 'voice', title: 'Properties', page: 'voice',
       needs: (s) => s.health && s.health.scalars && s.health.scalars.vlanVoiceAdminState },
-    // LLDP-MED network policies (41-phonepower.js).
-    { key: 'medpolicy', title: 'Network policies for phones', page: 'voice', needs: () => true },
     // ---- Multicast ----
     { key: 'multicast', title: 'IGMP and MLD Snooping', page: 'mcast', needs: () => true },
 

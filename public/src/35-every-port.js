@@ -1,9 +1,10 @@
   // =================================================================
-  // 35-every-port.js: Configuration > Ports > Every port (design v3).
-  // Every port on the switch in one table, seen through one view at a
-  // time (Status, VLANs, PoE, Security, Spanning tree, QoS), with a port
-  // picker drawn like the front panel. Ports picked there or ticked in
-  // the table can be changed together.
+  // 35-every-port.js: every port on the switch in one table, with a port
+  // picker drawn like the front panel. Ports picked there or ticked in the
+  // table can be changed together. Each page that shows it names one view
+  // (BUILTIN `pages`): Port Settings, PoE, Port VLAN Membership and Port
+  // Security, as the switch's own web page splits them. The Spanning tree
+  // and QoS views are their pages' Ports cards (FEATURE_CARDS).
   // =================================================================
 
   // The views. `readers` are the settings readers (SERVER_PANELS) a view
@@ -16,7 +17,8 @@
     { key: 'stp', label: 'Spanning tree', change: 'Change spanning tree', readers: ['stpsettings'] },
     { key: 'qos', label: 'QoS', change: 'Change QoS', readers: ['qos'] }
   ];
-  const epView = (s) => EP_VIEWS.find((v) => v.key === s.epView) || EP_VIEWS[0];
+  // The view the card shows: the one its page names (BUILTIN `pages`).
+  const epView = (s) => { const spec = pageSpecOf(s, 'everyport'); return EP_VIEWS.find((v) => v.key === (spec && spec.view)) || EP_VIEWS[0]; };
 
   /** A link speed in Mb/s (a number, or the collection's cell) as the tables say it: "1 Gb/s", "100 Mb/s". */
   function speedWords(mbps) {
@@ -228,19 +230,6 @@
       const hint = el('div', 'card-sub ep-hint', 'Click ports here or tick them in the table. Both pick the same ports.');
       body.appendChild(hint);
       body.appendChild(faceLegend());
-
-      // The views.
-      const chips = el('div', 'ep-chips');
-      chips.setAttribute('role', 'tablist');
-      for (const v of EP_VIEWS) {
-        const c = el('button', 'chip' + (v.key === view.key ? ' on' : ''), v.label);
-        c.type = 'button';
-        c.setAttribute('role', 'tab');
-        c.setAttribute('aria-selected', v.key === view.key ? 'true' : 'false');
-        c.addEventListener('click', () => { if (s.epView !== v.key) { s.epView = v.key; repaintPanel(s, 'everyport'); } });
-        chips.appendChild(c);
-      }
-      body.appendChild(chips);
 
       // The picked ports and what can be done to them.
       p._epBar = el('div', 'ep-bar');
