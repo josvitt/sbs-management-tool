@@ -94,8 +94,12 @@ test('requests to one switch are spaced to the budget, across sessions', async (
   await Promise.all([0, 1, 2, 3, 4, 5].map((i) => new Promise((res) => (i % 2 ? s1 : s2).get(['1.3'], res))));
   const gap = 1000 / core.MAX_REQUESTS_PER_SEC;
   // Timers may run late under load, never meaningfully early, so the span of
-  // the six sends is at least five gaps (1 ms slack for timer rounding).
-  assert.ok(sent[sent.length - 1] - sent[0] >= 5 * gap - 1, 'span ' + (sent[sent.length - 1] - sent[0]));
+  // the six sends is at least five gaps, less 2 ms of clock rounding: the
+  // first send can be stamped a millisecond after its turn was worked out
+  // (Date.now ticks in between), and a timer can fire a millisecond before
+  // Date.now says its delay is up (its clock is the loop's, kept in whole
+  // milliseconds). Node 24 on CI measured 48 for 50 once.
+  assert.ok(sent[sent.length - 1] - sent[0] >= 5 * gap - 2, 'span ' + (sent[sent.length - 1] - sent[0]));
 });
 
 test('a successful write tells the write listeners which switch changed', async () => {
