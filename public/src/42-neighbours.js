@@ -140,7 +140,11 @@
     }
 
     // ---- Counters ----
-    sub('LLDP and pause frames', counted.length ? 'Per port, since the switch started. Ports with nothing counted are left out.' : '');
+    if (!s._ktReconcile) {
+      const lldpPorts = counted.filter((x) => x.lldp && (x.lldp.sent || x.lldp.received)).map((x) => x.port);
+      body.appendChild(subHead('LLDP and pause frames', counted.length ? 'Per port, since the switch started or the LLDP counters were reset. Ports with nothing counted are left out.' : '',
+        s.target && lldpPorts.length ? [resetBtn(s, 'neighbours', { what: 'lldp', ports: lldpPorts }, 'the LLDP counters')] : []).node);
+    }
     if (counted.length) {
       mountInto(body, s, p, 'nb:counts', ['Port', 'LLDP sent', 'LLDP received', 'Bad or dropped', 'Neighbours timed out', 'Flow control', 'Pause frames in / out'], counted.map((x) => {
         const l = x.lldp || {}, pz = x.pause || {};

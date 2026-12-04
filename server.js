@@ -87,6 +87,7 @@ require('./routes/watch')(app);
 require('./routes/access')(app);
 require('./routes/phonepower')(app);
 require('./routes/neighbours')(app);
+require('./routes/clear')(app);
 require('./routes/diag')(app);
 require('./routes/monitoring')(app);
 require('./routes/state')(app);

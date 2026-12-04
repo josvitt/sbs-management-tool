@@ -1282,6 +1282,25 @@ Read on .253 (C1300-24MGP-4X, 4.1.9.92), 4 Dec 2026, read only.
   says a rule is counted only when its accounting (`rlQosAceAccount`,
   `rlQosAceTidxAccount`) is enabled, which is a write, not tried yet.
 
+## Reset buttons (`switch-clear.js`, `routes/clear.js`)
+
+Every clear object answered a GET on .253 (4.1.9.92), 4 Dec 2026:
+`rlInterfaceQueueStatisticsClear` (V.233.1.0) 0, `rlStormCtrlClearCountersTable`
+(V.77.14.1, row 1) traffic 1 and port 1, `rlPethPseCountersClear` (V.108.6.0)
+268435455 (0x0FFFFFFF, the MIB's "every PoE port"), `rlLldpClearPortStatistics`
+(V.110.1.1.8.0) an empty PortList, `rlQosDenyAceStatisticsClearIfCounters`
+(V.88.44.0) 0, `rlIfClearPortMacAddresses` (V.54.17.0) 0. The storm control
+row has no "all ports" value, so the app clears it one port at a time with
+traffic all (6).
+
+Set on .253 (4.1.9.92), 4 Dec 2026, `scripts/switch-test-clear.js` on gi1/0/4:
+the switch took every clear (queues, storm control, LLDP, access list denies,
+PoE, the port's MAC addresses) and the port's admin and PoE settings read as
+before. gi1/0/4 had no traffic, no LLDP frames and no learned addresses, so
+every counter read 0 before and after; that a clear lowers a counter above 0
+is not yet seen. A SET of `rlIfClearPortMacAddresses` with ifIndex 999999 was
+refused with wrongValue, and the switch's last-error row gave no reason text.
+
 ## MIB databases
 
 `public/mib/oid-db.json` (C1200/C1300) and `oid-db-c1300x.json` (C1300X) are
