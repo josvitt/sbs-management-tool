@@ -184,6 +184,13 @@ Read from a C1300 (25 Nov 2026, firmware 4.1.9.92):
   dns(16), so the switch's defaults read as `16.12.pool.ntp.org` and so on.
   Status (column 6) can say down(4) for every server while the clock says
   synchronizedBySntp: `rlSntpTimeSinceLastSync` tells how stale it is.
+- **The server the clock follows** is row 2 of `rlSntpNtpConfigSrvTable`
+  (101.92.2.1.16.1; row 1 is the primary polled server): column 2 address
+  type, 3 address, 6 sync type (none 1, unicast 2), 7 stratum. On .253
+  (4.1.9.92, 4 Dec 2026) both rows were time-b.timefreq.bldrdoc.gov (type
+  16, a name), unicast, stratum 1, and `rlSntpNtpConfigSysStratum` (.3.0)
+  read 3. The IpAddress scalars of the same group (.5, .9) read 0.0.0.0 for
+  a server set by name, so the table is read instead.
 - **The time zone reads as `00:00`, without a sign,** in `rlTimeZone`.
   The clock (`rndTimeSyncManagedDateTime`) reads as ddmmyyhhmmss.
 - **Written and read back over SNMP (25 Nov 2026, `scripts/switch-test-system.js`):**
@@ -1003,6 +1010,28 @@ Read on .253 (C1300-24MGP-4X, 4.1.9.92), 2 Dec 2026, with GET and GETNEXT only.
   request with the same TFTP copy as the Flash files Download
   (`fetchFlashFile`). That download checked every file as a pcap until
   v2.19.2, so fatal_txt failed with "not a valid pcap (header 4f535453)".
+- **Open connections and listening ports** (read on .253, 4.1.9.92, 4 Dec
+  2026, read only). `rlTcpSessionTable` (1.3.6.1.2.1.6.16.1, under the
+  standard tcp group although it is Cisco's) is indexed by local type,
+  length, address, port, then remote type, length, address, port; column 7
+  is the tcpConnState number (listen 2, established 5) and column 8 the
+  application, 12 bytes padded with NULs ("SSH", "HTTP", "HTTPS",
+  "CWA HTTP", "CWA HTTPS"), which the shared walk shows as spaced hex.
+  Listeners have the any address and remote port 0. With no SSH or web
+  session open, all ten rows were listeners (22, 80, 443, 40003, 40004 on
+  IPv4 and IPv6). Column 7 is writable (deleteTCB would cut a connection);
+  the app never writes it. `rlUdpSessionTable` (V.42.3.1, index local type,
+  length, address, port, application instance) listed 67 DHCP, 123 (no
+  name), 161 SNMP on IPv4, and 546 (no name), 1700 CoAServer, 5353
+  "VSDP,Bonjour" on IPv6.
+- **SNMP refusals.** `snmpInBadCommunityNames` / `Uses` / `snmpInASNParseErrs`
+  (1.3.6.1.2.1.11.4 to .6) and `usmStats` (1.3.6.1.6.3.15.1.1.1 to .6)
+  all answer; every one read 0 on 4 Dec 2026. They count from the restart.
+- **Why a SET was refused** (`rsDiagnosticsTable`, V.29.4.1). The row at
+  index 4294967295 (0xFFFFFFFF) is the last refused request: column 1 its
+  request id, column 2 a code, column 4 the text. On 4 Dec 2026 it read
+  938680, 6, "Protocol is not enabled on the interface." The app reads it
+  after any SET the switch refuses with an error status (snmp-core.js).
 
 ## Protected ports, UDLD and Green Ethernet (`switch-ports.js`, `28-port-features.js`)
 
@@ -1143,10 +1172,10 @@ both tables empty (no keys installed), so no switch-made row exists to copy.
   table's last column (.3.1.4) is followed by the fingerprint table's user
   name (.5.1.1) and then column 2; there is no .4 table. A GETBULK asks the
   switch for up to 20 rows after the last one it names, so v2.19.0 to
-  v2.19.2, which walked the key table's columns 3 and 4 in bulk, had the
+  v2.25.0, which walked the key table's columns 3 and 4 in bulk, had the
   switch read column 2 on every read of a short key table, and adding a key
   read it too; the app threw those rows away, but the switch had worked
-  them out. A walk from the MIB explorer could do the same. From v2.19.3
+  them out. A walk from the MIB explorer could do the same. From v2.25.1
   the key table is walked one row a request (GETNEXT), column 3 only, and
   snmp-core's NEVER_READ guard (SERVER-STANDARD §3a-ii) moves every
   GETNEXT or GETBULK that could reach column 2 past it and refuses a GET of
@@ -1226,6 +1255,152 @@ startup.
 - So on this firmware a policy on a port is changed or deleted only with
   its ports taken off first. The app now tries that form first for a
   policy that has ports, and keeps the others as fallbacks.
+
+## Neighbour checks (`switch-neighbours.js`, `42-neighbours.js`)
+
+Read on .253 (C1300-24MGP-4X, 4.1.9.92), 4 Dec 2026, read only.
+
+- **LLDP port numbers are ifIndexes**, as health.js already assumes, and
+  the local extension tables (`lldpXdot3LocPortTable`,
+  `lldpXdot3LocMaxFrameSizeTable`, `lldpXdot1LocTable`, `lldpStats*`,
+  `rlEeePortLldpLocalTable`) answer for every one of the 416 ifIndexes, so
+  the app reads them by GET for the ports it needs, never by walk.
+- **What the phones sent.** Both phones (gi1/0/1, gi1/0/2) sent the 802.3
+  MAC/PHY TLV (autoneg on, advertised 0x6c01 = 10 and 100 half and full
+  plus 1000 full, MAU 30 = 1000BASE-T full), the LLDP-MED capabilities
+  (0xcc, class 3), the extended power TLV (asked 6.0 W and 6.4 W, in
+  tenths of a watt) and the 802.3 v2 power TLV (`lldpV2Xdot3RemPowerTable`,
+  1.3.111.2.802.3.1.5.1.3.2, index timeMark, ifIndex, destination MAC index,
+  remIndex: requested and allocated the same). No neighbour sent a PVID,
+  a maximum frame size or the EEE TLV (`rlEeePortLldpRemoteTable` empty).
+- **This end on gi1/0/1 had speed negotiation off** (`lldpXdot3LocPortAutoNegEnabled`
+  2) while the phone had it on: the first real mismatch the card shows.
+- **Phone policies.** `lldpXMedRemMediaPolicyTable` is indexed
+  timeMark.port.remIndex then the application BITS as length 2 and two
+  bytes: voice is 64.0, voice signalling 32.0. The phone on gi1/0/1
+  reported both with VLAN 0, untagged and `Unknown` true (it has no policy
+  for them), priority 5 / DSCP 46 and 3 / 24.
+- **EEE** `rlEeePortLldpLocalTable` columns 1 to 4 read 17 (microseconds)
+  on the linked ports, 0 elsewhere. **Pause** (`dot3PauseTable`) was off
+  (oper mode 1) on every port with no pause frames.
+- The test recording files the phones' rows under remIndex 9 and 10, the
+  numbers its own `lldpRemTable` gives them (the walk had 5 and 6).
+- **LACP** (`dot3adAggPortStatsTable`, `dot3adAggPortDebugTable`,
+  `rlDot3adAggPortLacpTable` V.65.8): all empty on .253, which has no LACP
+  channel. The app reads the IEEE tables by member ifIndex as the MIB lays
+  them out; no row the switch made has been seen yet.
+- **Access list denies** (`rlQosDenyAceStatisticsTable` V.88.42.1): a row
+  per ifIndex slot (425), all 0, and `...OtherFlowCounter` (.43.0) 0. The
+  per-rule counts (`rlQosAclCounterTable` V.88.24) were empty: the MIB
+  says a rule is counted only when its accounting (`rlQosAceAccount`,
+  `rlQosAceTidxAccount`) is enabled, which is a write, not tried yet.
+
+## Reset buttons (`switch-clear.js`, `routes/clear.js`)
+
+Every clear object answered a GET on .253 (4.1.9.92), 4 Dec 2026:
+`rlInterfaceQueueStatisticsClear` (V.233.1.0) 0, `rlStormCtrlClearCountersTable`
+(V.77.14.1, row 1) traffic 1 and port 1, `rlPethPseCountersClear` (V.108.6.0)
+268435455 (0x0FFFFFFF, the MIB's "every PoE port"), `rlLldpClearPortStatistics`
+(V.110.1.1.8.0) an empty PortList, `rlQosDenyAceStatisticsClearIfCounters`
+(V.88.44.0) 0, `rlIfClearPortMacAddresses` (V.54.17.0) 0. The storm control
+row has no "all ports" value, so the app clears it one port at a time with
+traffic all (6).
+
+Set on .253 (4.1.9.92), 4 Dec 2026, `scripts/switch-test-clear.js` on gi1/0/4:
+the switch took every clear (queues, storm control, LLDP, access list denies,
+PoE, the port's MAC addresses) and the port's admin and PoE settings read as
+before. gi1/0/4 had no traffic, no LLDP frames and no learned addresses, so
+every counter read 0 before and after. The same test on the live port
+gi1/0/1 the same day: queue packets sent 18672 -> 0, LLDP frames sent 445 -> 0,
+learned addresses 1 -> 0 (relearned as soon as the device sent again); storm
+control and access list denies were 0 before. So the clears do reset the
+counters the cards read. A SET of `rlIfClearPortMacAddresses` with ifIndex 999999 was
+refused with wrongValue, and the switch's last-error row gave no reason text.
+
+## Sign-in settings (`switch-access.js`, v2.23)
+
+Read on .253 (4.1.9.92), 4 Dec 2026: console idle 0 (never), SSH and
+Telnet idle 600 s (`rlLCliSshTimeout` V.74.6, `rlLCliTelnetTimeout` V.74.7,
+Unsigned32), web idle 600 s over HTTP and HTTPS (V.66.7, V.66.29), web
+session limits 0 (V.66.31, V.66.32), password expiry 0 (V.79.67), delay
+after a failed sign-in 0 (V.79.79, and .80 the delay in force).
+
+The app sets each with one SET of its own type (Gauge for the V.74 three,
+Integer for the rest) and reads it back. It refuses an idle time under a
+minute, though the MIB allows it: a session that signs out that fast locks
+the operator out of fixing it.
+
+Set on .253 (4.1.9.92), 4 Dec 2026, `scripts/switch-test-signin.js`: the
+console, SSH, Telnet and both web idle times, password expiry (365 days)
+and the sign-in delay (2 s) each took one SET, read back and were put back.
+The web session limits did not: every SET of `rlEmWebMaxHardTimeout`
+(V.66.31) and `rlEmWebMaxHttpsHardTimeout` (V.66.32) answered commitFailed,
+"Committing variable ... failed", for 1, 24, 3600 and 86400, alone; with the
+idle time in the same PDU it answered undoFailed on the idle time and
+nothing changed (`scripts/switch-probe-web-limit.js`). The MIB supports
+the write; the switch refuses it; cause unknown. The app shows both limits
+read only.
+
+Sign-in methods, read only. `rlAAALineTable` (V.79.16.1) has one row per
+way in, index port type (network 1, console 2), ifIndex 0, service (telnet 1,
+http 2, ssh 3, https 4, debug 7); column 4 names the method list for
+signing in (level 1), column 18 for enable (level 15). On .253: console
+`login_c_default`/`enable_c_default`, SSH `login_SSH`/`enable_SSH`, Telnet
+`login_n_default`/`enable_n_default`, web `http` and `https`. In
+`rlAAAMethodListTable` (V.79.15.1) every sign-in list tries local users (3),
+the console and Telnet enable lists the enable password (2), and
+`enable_SSH` "succeed" (6): enable over SSH asks for nothing. Command
+authorization (`rlAAACommandsLineTable` V.79.94) is "succeed" at levels 1, 7
+and 15; command accounting goes to TACACS+ (5).
+
+Column 19 of the line table is the line password and column 25 its salt.
+The reader walks column 4 only (ten rows of read-ahead land in column 5)
+and asks for column 18 by GET, row by row, so no request comes near them.
+A test checks it.
+
+## Auto-provisioning (`switch-system.js`, v2.24)
+
+Read on .253 (4.1.9.92), 3 Dec 2026, as it left the factory: DHCP option 67
+(`rlDhcpClOption67Enable` V.76.9) enable, DHCP auto-update
+(`rlDhcpClAutoUpdateEnabled` V.76.17) true, both last-try statuses noData;
+Cisco Plug and Play enabled (`rlPNPParamsTable` V.234.1.1 row 2, column 28
+= 0) and in discovery (`rlPNPState` V.234.4 = 1), its server the name
+"pnpserver" (type dns 16). Row 1 of each PnP table is "next", row 2
+"current". Column 13 of both PnP tables is the PnP password: never read.
+
+Set on .253 (4.1.9.92), 4 Dec 2026, `scripts/switch-test-autoprov.js`:
+option 67 and auto-update each took one SET to off, read back, and were put
+back on.
+
+Plug and Play is shown only. The MIB's only writable admin state is in the
+static table (V.234.6.1 column 28, enable 0 / disable 1, owner column 29).
+On .253: row 2 (current) answered wrongValue, alone and with owner static
+(2). Row 1 (next) took disable without an error, but read enable (0) again
+at once and for the 30 s after, and the state in force (V.234.1.1.28) and
+`rlPNPState` (discovery) did not change (`scripts/switch-probe-pnp.js`).
+`rlPNPResume` (V.234.2) answered commitFailed: "PnP resume cannot be
+configured in the middle of session or discovery states". The MIB supports
+the write; the switch does not keep it; cause unknown. The CLI's
+`no pnp enable` is the way to turn it off.
+
+## What LLDP sends (`switch-ports.js`, v2.25)
+
+Per port number (the ifIndex), each BITS with bit 0 the MSB of the first
+byte: `lldpPortConfigTLVsTxEnable` (1.0.8802.1.1.2.1.1.6.1 column 4: port
+description, system name, system description, capabilities),
+`lldpXdot3PortConfigTLVsTxEnable` (1.0.8802.1.1.2.1.5.4623.1.1.1.1.1:
+MAC/PHY, power, link aggregation, max frame size) and
+`lldpXMedPortConfigTLVsTxEnable` (1.0.8802.1.1.2.1.5.1.1.1.2.1 column 2;
+the C1300 MIB puts LLDP-MED here, not under the TIA arc 4795; column 1 is
+what the port supports).
+
+Read on .253 (4.1.9.92), 3 and 4 Dec 2026, gi1/0/4: basic 0x50 (system name
+and capabilities; a walk of the buildout never reached this column, a GET
+does), 802.3 0x40 (power), LLDP-MED supported 0xf4, sent 0xc0 (capabilities
+and network policy). Set on .253, 4 Dec 2026, `scripts/switch-test-lldp-tlvs.js`: the basic set
+adding system description, 802.3 to MAC/PHY, power and max frame size, and
+LLDP-MED adding location, each in one PDU, read back and put back (12
+checks passed, RESTORED OK).
 
 ## MIB databases
 

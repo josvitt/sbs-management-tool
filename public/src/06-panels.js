@@ -8,7 +8,7 @@
   // has no mounted keyed tables yet (caller should fall back to a full repaint).
   // panelIsConverted lists the keys that use keyed tables for every table they
   // render; a converted panel is safe to reconcile without a full repaint.
-  const KEYED_PANELS = new Set(['interfaces', 'hardware', 'auth', 'aaa', 'vlans', 'connected', 'routing', 'acl', 'snmpcfg', 'stp', 'capture', 'maint', 'system', 'portfeatures', 'stpsettings', 'security', 'multicast', 'qos', 'everyport', 'mirror', 'portchannels', 'flash', 'reboot', 'voice', 'dhcp', 'dos', 'rmon', 'sflow', 'arp', 'swlog', 'restarts', 'signins', 'qdrops', 'stormdrops', 'tcam', 'poedetail', 'sfp', 'access', 'poemain', 'medpolicy']);
+  const KEYED_PANELS = new Set(['interfaces', 'hardware', 'auth', 'aaa', 'vlans', 'connected', 'routing', 'acl', 'snmpcfg', 'stp', 'capture', 'maint', 'system', 'portfeatures', 'stpsettings', 'security', 'multicast', 'qos', 'everyport', 'mirror', 'portchannels', 'flash', 'reboot', 'voice', 'dhcp', 'dos', 'rmon', 'sflow', 'arp', 'swlog', 'restarts', 'signins', 'conns', 'nbchecks', 'acldenies', 'qdrops', 'stormdrops', 'tcam', 'poedetail', 'sfp', 'access', 'poemain', 'medpolicy']);
   // A converted panel may still have sections built on a full paint only (auth's
   // 802.1X editor). When a refresh changes a table those read, full-repaint
   // instead of reconciling.
@@ -389,7 +389,7 @@
       // turn it on (portActionsCell, 07-ports.js).
       // Inside the popup the port is already open, so its actions leave out
       // "Open port" (detail: null) and offer Shut down even on a faulted port.
-      const act = info && Object.assign({}, info, { detail: null });
+      const act = info && Object.assign({}, info, { detail: null, inPopup: true });
       if (act) {
         pane.appendChild(el('div', 'port-detail-sub', 'Actions'));
         const t = el('table', 'pd-acts');

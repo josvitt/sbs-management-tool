@@ -2,7 +2,8 @@
 
 /**
  * Sign-in and access (switch-access.js): login banners, the sign-in
- * lockout and the HTTPS certificates. Every route that changes the switch
+ * lockout, idle timeouts, password expiry, sign-in methods and the HTTPS
+ * certificates. Every route that changes the switch
  * passes writeHold(), so the collector is not reading while it writes.
  */
 
@@ -10,7 +11,7 @@ const access = require('../switch-access');
 const R = require('./lib/settings-route');
 
 // The refusals switch-access.js words as the operator's mistake (a 400).
-const USER_ERROR = /must be|is \d+ to \d+|Enter a|two letters|at most|is the one HTTPS uses|Paste the public key|private key|cut off|already has a key|has no key|ECDSA keys/;
+const USER_ERROR = /must be|is \d+ to \d+|\(off\) or \d+ to \d+|is shown only|Enter a|two letters|at most|is the one HTTPS uses|Paste the public key|private key|cut off|already has a key|has no key|ECDSA keys/;
 const writeRoute = (app, path, what, fn, session) => R.writeRoute(app, 'access', path, what, fn, USER_ERROR, session);
 
 module.exports = function register(app) {
@@ -23,6 +24,8 @@ module.exports = function register(app) {
   // { on, attempts?, withinSec?, blockSec? }
   writeRoute(app, '/api/access/lockout', 'Sign-in lockout set', (s, b) =>
     access.setLockout(s, { on: !!b.on, attempts: b.attempts, withinSec: b.withinSec, blockSec: b.blockSec }));
+  // { setting: a key of SIGNIN (consoleIdleSec, sshIdleSec, ..., passwordDays, delaySec), value } (0 turns it off)
+  writeRoute(app, '/api/access/signin', 'Sign-in setting set', (s, b) => access.setSignInSetting(s, b.setting, b.value));
   writeRoute(app, '/api/access/lockout/end', 'Sign-in block ended', (s) => access.endBlock(s));
   // { id, commonName, organization?, unit?, locality?, state?, country?, days, keyBits, inUse? }.
   // Making a key takes the switch seconds: one try, a long wait, so it is

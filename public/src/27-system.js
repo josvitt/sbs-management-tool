@@ -266,7 +266,9 @@
         { cellNode: actGroup([actBtn('Change', () => openTabbedPopout(s, 'Summer time', [summerTimeTab(s)], []), null, 'Change summer time')]),
           sig: 'dst:' + JSON.stringify(t.dst || {}) }),
       settingRow('sntp', 'SNTP', 'Keeps the clock right from the time servers below.' +
-        (!sntp.sinceSyncSec ? '' : ' Last synchronized ' + agoWords(sntp.sinceSyncSec) + '.') + (sntp.auth ? ' Authentication is on.' : ''),
+        (!sntp.sinceSyncSec ? '' : ' Last synchronized ' + agoWords(sntp.sinceSyncSec) + '.') +
+        (sntp.synced ? ' Following ' + sntp.synced.address + (sntp.synced.stratum ? ', stratum ' + sntp.synced.stratum : '') + '.'
+          : (sntp.unicast && sntp.synced === null ? ' Not following any server now.' : '')) + (sntp.auth ? ' Authentication is on.' : ''),
         sntp.unicast == null ? { v: 'Not reported' } : toggleCell(!!sntp.unicast, (btn) => panelWrite('system', btn, s, '/api/system/sntp', { on: !sntp.unicast },
           sntp.unicast ? 'Turn SNTP off' : 'Turn SNTP on'), { label: 'SNTP' }))
     ]);
@@ -327,6 +329,25 @@
       settingRow('acl', 'Management access list', 'Limits which addresses may manage the switch. The rules are below; ' +
         'a list that would shut this app out cannot be put in use.', mgmtListCell(s, acl))
     ]);
+
+    // ---- Auto-provisioning ----
+    const ap = d.autoProvision;
+    if (s._ktReconcile && p._apShape !== !!ap) { s._ktStructural = true; return; }
+    p._apShape = !!ap;
+    if (ap) {
+      sub('Auto-provisioning', 'Ways the switch takes a configuration or firmware from the network by itself, as it does out of the box. ' +
+        'Handy for a new switch; once it is set up, anyone who can answer it on the network could push it a configuration.');
+      const apCell = (what, x, label) => (x.on == null ? { v: 'Not reported' }
+        : toggleCell(!!x.on, (btn) => panelWrite('system', btn, s, '/api/system/auto-provision', { what, on: !x.on }, (x.on ? 'Turn off ' : 'Turn on ') + label), { label }));
+      const last = (x) => (x.last ? ' Last try: ' + x.last + '.' : '');
+      mountSettings(body, s, p, 'system:autoprov', [
+        settingRow('config', 'Configuration from DHCP', 'Loads a configuration file a DHCP server names (option 67), then saves it.' + last(ap.config), apCell('config', ap.config, 'configuration from DHCP')),
+        settingRow('firmware', 'Firmware from DHCP', 'Loads a firmware image a DHCP server names.' + last(ap.firmware), apCell('firmware', ap.firmware, 'firmware from DHCP')),
+        settingRow('pnp', 'Cisco Plug and Play', 'Asks a Plug and Play server' + (ap.pnp.server ? ' (\u201c' + ap.pnp.server + '\u201d)' : '') + ' for its configuration and firmware.' +
+          (ap.pnp.on && ap.pnp.state ? ' Now ' + ap.pnp.state + '.' : '') + ' Shown only: the switch does not keep this change made over SNMP; turn it off on the switch (no pnp enable).',
+          ap.pnp.on == null ? { v: 'Not reported' } : { v: ap.pnp.on ? 'On' : 'Off', pill: ap.pnp.on ? 'warn' : 'good' })
+      ]);
+    }
 
     // ---- Management access list rules ----
     sub('Management access rules', 'Checked in order, top first; the first rule that matches decides, and anything no rule permits is refused. ' +

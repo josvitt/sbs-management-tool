@@ -61,7 +61,7 @@
     // on Users and access (27-system.js, one reader).
     { key: 'system', title: 'Clock and time servers', page: 'system', needs: () => true,
       pages: { system: { title: 'Clock and time servers', sections: ['Clock', 'Time servers'] },
-        users: { title: 'Users and access', sections: ['Management access', 'Management access rules', 'Local users'] } } },
+        users: { title: 'Users and access', sections: ['Management access', 'Auto-provisioning', 'Management access rules', 'Local users'] } } },
     // Sign-in lockout, login banners and the HTTPS certificates (40-access.js).
     { key: 'access', title: 'Sign-in and HTTPS', page: 'users', needs: () => true },
     { key: 'snmpcfg', title: 'SNMP', page: 'snmp', needs: () => true },
@@ -74,6 +74,8 @@
     // Who the switch sees on its ports: CDP, LLDP and the MAC table.
     { key: 'connected', title: 'Devices on the ports', page: 'neighbors',
       needs: (s) => s.health && (s.health.cdp.length || s.health.lldp.length || s.health.macTable.length) },
+    // What each end of a link told the other over LLDP (42-neighbours.js).
+    { key: 'nbchecks', title: 'Neighbour checks', page: 'neighbors', needs: () => true },
     { key: 'portchannels', title: 'Channels', page: 'lag',
       needs: (s) => s.health && s.health.interfaces.length },
     // LLDP/CDP/EEE, loopback detection, jumbo frames, shut-down ports and
@@ -121,11 +123,15 @@
     // DoS prevention, drawn from the security reader (37-dhcp-dos.js).
     { key: 'dos', title: 'DoS protection', page: 'dos', needs: () => true },
     { key: 'acl', title: 'Access lists', page: 'acl', needs: () => true },
+    // What the deny rules dropped, from the Drops reader (39-drops.js).
+    { key: 'acldenies', title: 'Packets denied', page: 'acl', size: 'half', needs: () => true },
     // Who is on the switch now: this app's sessions, the switch's management
     // sessions and the 802.1X hosts.
     { key: 'auth', title: 'Signed in now', page: 'who', needs: () => true },
     // The sign-ins the switch refused, from the switch log's reader (38-switch-log.js).
     { key: 'signins', title: 'Failed sign-ins', page: 'who', needs: () => true },
+    // What the switch has open: connections and listening ports (38-switch-log.js).
+    { key: 'conns', title: 'Open connections', page: 'who', needs: () => true },
 
     // ---- Configure: QoS ----
     { key: 'qos', title: 'Settings and queues', page: 'qos', needs: () => true,
@@ -1274,6 +1280,9 @@
     swlog: [],
     restarts: [],
     signins: [],
+    conns: [],
+    nbchecks: ['lldp', 'interfaces'],
+    acldenies: ['interfaces'],
     qdrops: [],
     stormdrops: [],
     tcam: [],

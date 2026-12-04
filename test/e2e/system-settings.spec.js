@@ -41,3 +41,30 @@ test.describe('Summer time', () => {
     await expect(page.getByRole('row', { name: /^Summer time/ })).toContainText('On, EU rule, 60 min');
   });
 });
+
+// The recording of .253 made on 4 Dec 2026: synced to
+// time-b.timefreq.bldrdoc.gov, stratum 1.
+test.describe('Time server in use', () => {
+  test('the SNTP row says which server the clock follows', async ({ page }) => {
+    await openSection(page, 'System', 'Name and time');
+    await expect(page.getByText('Following time-b.timefreq.bldrdoc.gov, stratum 1.', { exact: false })).toBeVisible();
+  });
+});
+
+// .253 as it left the factory: DHCP auto-config and auto-update on, Plug and
+// Play on and looking for "pnpserver".
+test.describe('Auto-provisioning', () => {
+  test.beforeEach(async ({ page }) => {
+    await openSection(page, 'System', 'Users and access');
+    await expect(page.getByRole('row', { name: /^Configuration from DHCP/ })).toBeVisible();
+  });
+
+  test('shows all three on, and turns configuration from DHCP off', async ({ page }) => {
+    await expect(page.getByRole('row', { name: /^Cisco Plug and Play/ })).toContainText('Now looking for its server.');
+    await expect(page.getByRole('row', { name: /^Cisco Plug and Play/ })).toContainText('Shown only');
+    const sw = page.getByRole('switch', { name: 'configuration from DHCP' });
+    await expect(sw).toHaveText('On');
+    await sw.click();
+    await expect(sw).toHaveText('Off');
+  });
+});

@@ -12,7 +12,7 @@ const { localAddressFor } = require('../config-fetch');
 const R = require('./lib/settings-route');
 
 // The refusals switch-system.js words as the operator's mistake (a 400).
-const USER_ERROR = /must|cannot|already|only admin|would leave|not a valid|not supported|Enter a|no user called|turned down|is not a time server|stop this app|is the list in use|has no rule|no list called|could not work out its own address/;
+const USER_ERROR = /must|is shown only|cannot|already|only admin|would leave|not a valid|not supported|Enter a|no user called|turned down|is not a time server|stop this app|is the list in use|has no rule|no list called|could not work out its own address/;
 
 // This app's own address towards the switch, for the management list's
 // lock-out guard. Null when it cannot be worked out (the guard then refuses
@@ -45,6 +45,8 @@ module.exports = function register(app) {
   writeRoute(app, '/api/system/user/password', 'Local user password changed', (s, b) => sys.setUserPassword(s, b.name, b.password));
   // { service: 'ssh' | 'telnet' | 'https' | 'http', on }
   writeRoute(app, '/api/system/service', 'Management service turned on or off', (s, b) => sys.setService(s, b.service, !!b.on));
+  // { what: 'config' | 'firmware', on } ('pnp' is refused: shown only)
+  writeRoute(app, '/api/system/auto-provision', 'Auto-provisioning turned on or off', (s, b) => sys.setAutoProvision(s, b.what, !!b.on));
   // Management access list. { list, rule: { action, service, address ('192.0.2.0/24'), portIfIndex, priority? } }
   writeRoute(app, '/api/system/mgmt-acl/rule/add', 'Management access rule added',
     async (s, b) => mgmtAcl.addRule(s, b.list, b.rule, await appAddress(b)));

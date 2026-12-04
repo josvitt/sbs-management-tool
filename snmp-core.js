@@ -150,6 +150,40 @@ function guardRequest(method, args) {
   return out;
 }
 
+// Why the switch refused a SET, in its own words (CISCOSB-tuning
+// rsDiagnosticsTable V.29.4.1, index: the refused request's id; the row at
+// 0xFFFFFFFF is the last request refused): .1 RequestId, .2 Code, .4 Text.
+// On .253 (4.1.9.92, 4 Dec 2026) the row at 0xFFFFFFFF read 938680, 6,
+// "Protocol is not enabled on the interface." After a SET the switch refuses
+// with an error status, one GET of that row adds the text to the error
+// (`error.switchSays`, and to the message). A request id already reported
+// for this switch is not reported again, so a refusal the switch kept no
+// text for never borrows an older one's; the first SET to a switch reads
+// the id it holds first, so one from before the app started is not either.
+const DIAG_LAST = ['1.3.6.1.4.1.9.6.1.101.29.4.1.1.4294967295', '1.3.6.1.4.1.9.6.1.101.29.4.1.4.4294967295'];
+const lastDiagId = new Map();          // host:port -> the last refusal id reported
+function withSwitchReason(session, key, error) {
+  return new Promise((resolve) => {
+    try {
+      session.get(DIAG_LAST, (e, vbs) => {
+        try {
+          const [idVb, textVb] = vbs || [];
+          if (!e && idVb && textVb && !snmp.isVarbindError(idVb) && !snmp.isVarbindError(textVb)) {
+            const id = String(idVb.value);
+            const said = (Buffer.isBuffer(textVb.value) ? textVb.value.toString('utf8') : String(textVb.value || '')).replace(/\0+$/, '').trim();
+            if (said && lastDiagId.get(key) !== id) {
+              lastDiagId.set(key, id);
+              error.switchSays = said;
+              error.message = error.message + ' The switch says: \u201c' + said + '\u201d';
+            }
+          }
+        } catch (_) { /* the reason is extra; the refusal stands either way */ }
+        resolve();
+      });
+    } catch (_) { resolve(); }
+  });
+}
+
 function limitRequests(session, host, port) {
   const key = host + ':' + (port || 161);
   const gap = 1000 / MAX_REQUESTS_PER_SEC;
@@ -164,11 +198,23 @@ function limitRequests(session, host, port) {
         return;
       }
       const last = args.length - 1;
+      // Before the first SET to a switch, note the id of the refusal it
+      // already holds, so a refusal from before this app started is never
+      // taken for the reason of this one.
+      if (method === 'set' && !lastDiagId.has(key) && typeof session.get === 'function') {
+        lastDiagId.set(key, null);
+        return session.get([DIAG_LAST[0]], (e, vbs) => {
+          const vb = vbs && vbs[0];
+          if (!e && vb && !snmp.isVarbindError(vb) && lastDiagId.get(key) == null) lastDiagId.set(key, String(vb.value));
+          limited(...args);
+        });
+      }
       if (method === 'set' && typeof args[last] === 'function') {
         const cb = args[last];
         const sent = Array.isArray(args[0]) ? args[0] : [];
         args[last] = (error, varbinds) => {
           if (!error && !startsATest(sent)) for (const fn of writeListeners) { try { fn(host, sent); } catch (e) { /* a listener never breaks a write */ } }
+          if (error && error.status > 0 && typeof session.get === 'function') return withSwitchReason(session, key, error).then(() => cb(error, varbinds));
           cb(error, varbinds);
         };
       }
@@ -865,5 +911,6 @@ module.exports = {
   snmpConfigBundle,
   boundedWalkRaw,
   snmpSetPromise,
-  RL_COPY_FINISHED_OID
+  RL_COPY_FINISHED_OID,
+  DIAG_LAST
 };

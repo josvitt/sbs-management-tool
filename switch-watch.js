@@ -40,6 +40,11 @@
  *     bytes, not text, so they are not read. .253 with a Cisco SFP-10G-SR in
  *     te1/0/1 and no cable, 3 Dec 2026: the module listed here, no rows for it
  *     in rlPhyTestGetTable, and nothing in ENTITY-MIB or MAU-MIB.
+ *   rlQosDenyAceStatisticsTable V.88.42.1 (ifIndex): .2 IfCounter, packets
+ *     an access list's deny rule dropped on that port; a row for each
+ *     ifIndex slot (425 on .253, all 0 on 4 Dec 2026), so the present ports
+ *     are read by GET. rlQosDenyAceStatisticsOtherFlowCounter V.88.43.0:
+ *     denies the switch could not put on a port.
  */
 
 const snmp = require('net-snmp');
@@ -51,6 +56,8 @@ const STORM_OPER = V + '.77.13.1';
 const TCAM = V + '.204.1.1.1';
 const RESOURCE = V + '.204.2.1.1';
 const COMPONENTS = V + '.243.1.1';
+const ACL_DENY = V + '.88.42.1';
+const ACL_DENY_OTHER = V + '.88.43.0';
 const COMPONENT_SFP = 5;
 
 const POOL = { 1: 'router', 2: 'iscsi', 3: 'voip', 4: 'misc' };
@@ -174,6 +181,14 @@ async function readRoutes(session) {
  * Everything the Drops and hardware cards show. A part the switch does not
  * answer is empty, never an error for the whole read.
  */
+/** Packets access lists denied, per port, and those on no port. */
+async function readAclDenies(session, ifs) {
+  const ports = (await getRows(session, ACL_DENY, [2], ifs)).map((r) => ({ ifIndex: r.index[0], denied: num(r.cols[2]) }));
+  const [o] = await getChunk(session, [ACL_DENY_OTHER]).catch(() => []);
+  const other = o && !snmp.isVarbindError(o) ? num(o.value) : null;
+  return ports.length || other != null ? { ports, other } : null;
+}
+
 async function readWatch(session) {
   const safe = (p) => p.catch(() => []);
   const ifs = await safe(presentPorts(session));
@@ -182,8 +197,9 @@ async function readWatch(session) {
     storm: await safe(readStormDrops(session, ifs)),
     sfp: await safe(readSfp(session)),
     tcam: await safe(readTcam(session)),
-    routes: await safe(readRoutes(session))
+    routes: await safe(readRoutes(session)),
+    aclDenies: await readAclDenies(session, ifs).catch(() => null)
   };
 }
 
-module.exports = { readWatch, stringIndex, dropTime, STORM_OPER, TCAM, RESOURCE, COMPONENTS };
+module.exports = { readWatch, readAclDenies, ACL_DENY, ACL_DENY_OTHER, stringIndex, dropTime, STORM_OPER, TCAM, RESOURCE, COMPONENTS };

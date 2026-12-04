@@ -22,13 +22,27 @@
 
   // A card whose layout is one note or one table: a change between the two
   // is structural (B2), the rows themselves reconcile in place.
-  function noteOrTable(s, body, p, rows, empty, lead, mount) {
+  function noteOrTable(s, body, p, rows, empty, lead, mount, reset) {
     const shape = rows.length ? 't' : '';
     if (s._ktReconcile && p._ntShape !== shape) { s._ktStructural = true; return; }
     p._ntShape = shape;
     if (!rows.length) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', empty)); return; }
     if (lead && !s._ktReconcile) body.appendChild(el('div', 'card-sub', lead));
+    if (reset && s.target && !s._ktReconcile) body.appendChild(subHead('Counters', '', [reset()]).node);
     mount();
+  }
+
+  // A "Reset to zero" button: one SET of the switch's clear object
+  // (switch-clear.js, /api/clear/*), then the card's reader again. Clearing
+  // changes no setting, so the configuration is not marked unsaved.
+  function resetBtn(s, key, payload, what, url) {
+    return actBtnConfirm('Reset to zero', (e) => runButtonAction(e.currentTarget, {
+      failLabel: 'Reset ' + what, spinLabel: 'Resetting\u2026',
+      run: () => sidePost(url || '/api/clear/counters', Object.assign({ target: s.target }, payload)),
+      ok: (r) => r && r.ok,
+      error: (r) => (r && r.error) || 'unknown error',
+      settle: () => panelLoad(s, key)
+    }), null, 'Set ' + what + ' back to zero', { explain: 'The switch counts ' + what + ' again from zero. The old numbers are gone.' });
   }
 
   // Ports in the switch's order, by ifIndex.
@@ -60,7 +74,7 @@
             { v: r.dropped ? dropShare(share) : '\u2014', mono: true },
             { v: which.length ? which.join(', ') : 'None' }]
         };
-      }), { pageSize: 30 }));
+      }), { pageSize: 30 }), () => resetBtn(s, 'watch', { what: 'queues', ifIndex: 0 }, 'queue drops'));
   }
 
   /** A share of packets as a percentage a person reads: "0.02%", "3.1%", "<0.01%". */
@@ -88,7 +102,7 @@
         key: 'st:' + r.ifIndex + ':' + r.traffic,
         cells: [{ v: portNameOf(s, r.ifIndex) }, { v: STORM_TRAFFIC_WORDS[r.traffic] || sentenceCase(r.traffic || '') },
           { pill: 'warn', v: fmtBytes(r.droppedBytes) }, { v: r.lastDrop || '\u2014', mono: true }]
-      }))));
+      }))), () => resetBtn(s, 'watch', { what: 'storm', ports: Array.from(new Set(rows.map((r) => r.ifIndex))) }, 'storm control drops'));
   }
 
   // ---- PoE on every port ----
@@ -118,7 +132,7 @@
             anyBt ? { v: pairs || '\u2014' } : { v: x.limitMw ? watts(x.limitMw) : 'By class' },
             faults.length ? { pill: 'warn', v: faults.join(', ') } : { v: 'None' }]
         };
-      })));
+      })), rows.some((x) => x.bt && poeBtFaults(x.bt).length) ? () => resetBtn(s, 'portfeatures', { what: 'poe', ifIndex: 0 }, 'PoE fault counters') : null);
   }
 
   // ---- SFP modules ----
@@ -212,4 +226,24 @@
         cells: [{ v: ROUTE_TYPE_WORDS[r.type] || sentenceCase(r.type || '') }, useCell(r.inUse, r.max), useCell(r.inUseHw, r.maxHw)]
       })));
     }
+  }
+
+  // ---- Access list denies ----
+
+  // From the Drops reader (rlQosDenyAceStatisticsTable): packets a deny
+  // rule of an access list dropped, per port, since the switch started or
+  // the counters were last cleared. Only ports that denied something.
+  function paintAclDeniesPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = readerReady(s, body, p, 'watch', 'access list denies');
+    if (!d) return;
+    const a = d.aclDenies;
+    const rows = ((a && a.ports) || []).filter((r) => r.denied > 0).sort(byIfIndex);
+    const other = a && a.other ? ' ' + grouped(a.other) + ' more were denied on no particular port.' : '';
+    noteOrTable(s, body, p, rows, !a ? 'The switch does not report access list denies.' : 'No access list rule has denied a packet since the switch started.' + other,
+      'Packets a deny rule dropped on each port, since the switch started.' + other,
+      () => mountInto(body, s, p, 'watch:acldeny', ['Port', 'Denied'], rows.map((r) => ({
+        key: 'ad:' + r.ifIndex,
+        cells: [{ v: portNameOf(s, r.ifIndex) }, { pill: 'warn', v: grouped(r.denied) }]
+      }))), () => resetBtn(s, 'watch', { what: 'aclDenies', ifIndex: 0 }, 'access list denies'));
   }
