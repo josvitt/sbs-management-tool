@@ -31,6 +31,26 @@ test.describe('Sign-in and HTTPS', () => {
     await expect(c.getByText(/^On: 4 failures within 60 seconds blocks sign-ins for 5 minutes\.$/)).toBeVisible();
   });
 
+  test('shows the timeouts and which methods each way in uses', async ({ page }) => {
+    const c = card(page);
+    await expect(c.getByRole('row', { name: /^SSH idle sign-out/ })).toContainText('10 minutes');
+    await expect(c.getByRole('row', { name: /^Console idle sign-out/ })).toContainText('Never');
+    await expect(c.getByRole('row', { name: /^Password expiry/ })).toContainText('Never expire');
+    await expect(c.getByRole('row', { name: /^Console local users enable password$/ })).toBeVisible();
+    await expect(c.getByRole('row', { name: /^SSH local users No password$/ })).toBeVisible();
+    await expect(c.getByText(/Command accounting: TACACS\+ \(Telnet, SSH, Console\)\./)).toBeVisible();
+  });
+
+  test('sets the SSH idle sign-out in minutes, and it reads back', async ({ page }) => {
+    const c = card(page);
+    await c.getByRole('row', { name: /^SSH idle sign-out/ }).getByRole('button', { name: 'Change' }).click();
+    const pop = page.getByRole('dialog', { name: 'SSH idle sign-out' });
+    await pop.getByRole('spinbutton').fill('15');
+    await pop.getByRole('button', { name: 'Set', exact: true }).click();
+    await expect(pop).toBeHidden();
+    await expect(c.getByRole('row', { name: /^SSH idle sign-out/ })).toContainText('15 minutes');
+  });
+
   test('hides a banner on Telnet', async ({ page }) => {
     const c = card(page);
     await c.getByRole('switch', { name: 'Before sign-in on Telnet' }).click();

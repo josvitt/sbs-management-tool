@@ -20522,7 +20522,8 @@
 
   // =================================================================
   // 40-access.js: Sign-in and HTTPS (Users and access): the sign-in
-  // lockout, the login banners and the switch's HTTPS certificates.
+  // lockout, timeouts and password expiry, sign-in methods, the login
+  // banners and the switch's HTTPS certificates.
   // =================================================================
 
   // A keyed panel with a server-side reader (standard B1 family b2). The
@@ -20536,7 +20537,78 @@
   //   certificates: [{ id, subject, issuer, selfSigned, validFrom, validTo,
   //   valid, whyNot, keyBits, signature, serial, fingerprint }],
   //   ssh: { keyAuth, keyAlone, keys: [{ user, algorithm, type, fingerprint,
-  //   bubble, fragments }] } }
+  //   bubble, fragments }] },
+  //   signIn: { consoleIdleSec, sshIdleSec, telnetIdleSec, webIdleSec,
+  //   webHttpsIdleSec, webMaxSec, webHttpsMaxSec, passwordDays, delaySec,
+  //   delayNowSec } | null (each 0 = off),
+  //   methods: { ways: [{ way, signIn: { list, methods }, enable }],
+  //   commands: [{ action, level, way, list, methods }] } | null }
+
+  // The sign-in settings, each one number with 0 for off: key, title, what it
+  // does, the unit the box takes, seconds per unit, the box's limits (as the
+  // server checks them, in the box's unit), and the words for a value.
+  const SIGNIN_ROWS = [
+    ['consoleIdleSec', 'Console idle sign-out', 'Signs out of the console port after this long without typing.', 'minutes', 60, 1, 65535],
+    ['sshIdleSec', 'SSH idle sign-out', 'Signs out of an SSH session after this long without typing.', 'minutes', 60, 1, 65535],
+    ['telnetIdleSec', 'Telnet idle sign-out', 'Signs out of a Telnet session after this long without typing.', 'minutes', 60, 1, 65535],
+    ['webIdleSec', 'Web page idle sign-out (HTTP)', 'Signs out of the switch\u2019s web page after this long without a click.', 'minutes', 60, 1, 65535],
+    ['webHttpsIdleSec', 'Web page idle sign-out (HTTPS)', 'The same, over HTTPS.', 'minutes', 60, 1, 65535],
+    ['webMaxSec', 'Web session limit (HTTP)', 'Signs out of the web page this long after signing in, however busy.', 'hours', 3600, 1, 168],
+    ['webHttpsMaxSec', 'Web session limit (HTTPS)', 'The same, over HTTPS.', 'hours', 3600, 1, 168],
+    ['passwordDays', 'Password expiry', 'Local users must choose a new password after this many days.', 'days', 1, 1, 365],
+    ['delaySec', 'Delay after a failed sign-in', 'Makes the next try wait, which slows down password guessing.', 'seconds', 1, 1, 10]
+  ];
+  const WAY_NAME = { console: 'Console', ssh: 'SSH', telnet: 'Telnet', http: 'Web (HTTP)', https: 'Web (HTTPS)' };
+
+  // A sign-in setting's value in words: "10 minutes", or what 0 means.
+  function signInWords(key, v, unit, per) {
+    if (v == null) return 'Not reported';
+    if (!v) return key === 'passwordDays' ? 'Never expire' : (key === 'delaySec' ? 'Off' : (/Max/.test(key) ? 'No limit' : 'Never'));
+    return unit === 'days' ? nOf(v, 'day') : (v % per === 0 ? nOf(v / per, unit.slice(0, -1)) : durWords(v));
+  }
+
+  // One sign-in setting: a box in its unit, 0 for off, then Set.
+  function signInTab(s, row) {
+    const [key, title, desc, unit, per, min, max] = row;
+    return { label: 'Setting', fill: (pane) => {
+      const cur = (((s._access.data || {}).signIn) || {})[key];
+      const sec = formSection(title);
+      const box = numberBox(cur == null ? '' : Math.round(cur / per), 0, max, title + ', in ' + unit);
+      sec.body.appendChild(field(unit.charAt(0).toUpperCase() + unit.slice(1) + ' (0 for off)', box));
+      pane.appendChild(sec.sec);
+      const { actions, apply } = applyActions('Set');
+      apply.addEventListener('click', (e) => panelWrite('access', e.currentTarget, s, '/api/access/signin',
+        { setting: key, value: Number(box.value) * per }, 'Set ' + title.toLowerCase(), closePopoutOf(pane)));
+      pane.appendChild(actions);
+      pane.appendChild(el('div', 'card-sub', desc + ' ' + min + ' to ' + max + ' ' + unit + ', or 0 for off.'));
+    } };
+  }
+
+  // A method list in words: "local users, then RADIUS".
+  function methodWords(m) {
+    if (!m) return null;
+    if (!m.list) return { v: 'Not set' };
+    if (!m.methods) return { v: m.list + ' (not listed)', mono: true };
+    const none = m.methods.length === 1 && m.methods[0] === 'none';
+    return none ? { v: 'No password', pill: 'warn' } : { v: m.methods.join(', then ') };
+  }
+
+  // Command authorization and accounting in one line each: which methods, on which ways in.
+  function commandWords(cmds) {
+    const out = [];
+    for (const action of ['authorization', 'accounting']) {
+      const by = new Map();
+      for (const c of cmds.filter((x) => x.action === action)) {
+        const k = (c.methods || ['list ' + (c.list || 'not set')]).join(', then ');
+        if (!by.has(k)) by.set(k, new Set());
+        by.get(k).add(WAY_NAME[c.way] || c.way);
+      }
+      if (!by.size) continue;
+      const parts = Array.from(by, ([m, ways]) => (m === 'none' ? 'none' : m) + ' (' + Array.from(ways).join(', ') + ')');
+      out.push('Command ' + action + ': ' + parts.join('; ') + '.');
+    }
+    return out.join(' ');
+  }
 
   const BANNER_KINDS = [
     ['login', 'Before sign-in', 'Shown before the user name prompt.'],
@@ -20674,6 +20746,38 @@
           'Let sign-ins in again now', { explain: 'Lets anyone try to sign in again at once.' })]), sig: 'blocking:' + lo.blockLeftSec }));
     }
     mountSettings(body, s, p, 'access:lockout', rows);
+
+    // ---- Session timeouts and password expiry ----
+    const si = d.signIn;
+    sub('Timeouts and passwords', 'How long a session may sit idle, how long a web session may last, and how often passwords must change. 0 turns each off.');
+    if (si) {
+      mountSettings(body, s, p, 'access:signin', SIGNIN_ROWS.map((row) => {
+        const [key, title, desc, unit, per] = row;
+        const v = si[key];
+        const words = signInWords(key, v, unit, per) + (key === 'delaySec' && si.delayNowSec != null && si.delayNowSec !== v ? ' (' + (si.delayNowSec ? si.delayNowSec + ' seconds' : 'off') + ' in force now)' : '');
+        return settingRow(key, title, desc, v == null ? { v: 'Not reported' } : {
+          cellNode: actGroup([el('span', 'set-value', words),
+            actBtn('Change', () => openTabbedPopout(s, title, [signInTab(s, row)], []), null, 'Change ' + title.toLowerCase())]),
+          sig: key + ':' + v + ':' + si.delayNowSec
+        });
+      }));
+    } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch did not report its timeouts.'));
+
+    // ---- Sign-in methods per way in (read only) ----
+    const me = d.methods;
+    const meShape = me && me.ways.length ? 'm' : '';
+    if (s._ktReconcile && p._meShape !== meShape) { s._ktStructural = true; return; }
+    p._meShape = meShape;
+    sub('Sign-in methods', 'What each way in checks a password against, in the order the switch tries. Shown only; change them on the switch.');
+    if (me && me.ways.length) {
+      mountInto(body, s, p, 'access:methods', ['Way in', 'Sign in', 'Enable (privileged)'], me.ways.map((w) => ({
+        key: 'way:' + w.way,
+        cells: [{ v: WAY_NAME[w.way] || w.way }, methodWords(w.signIn) || { v: 'Not reported' },
+          /^http/.test(w.way) ? { v: '' } : (methodWords(w.enable) || { v: 'Not reported' })]
+      })));
+      const cw = commandWords(me.commands || []);
+      if (cw && !s._ktReconcile) body.appendChild(el('div', 'card-sub', cw));
+    } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch did not report its sign-in methods.'));
 
     // ---- Login banners ----
     sub('Login banners', 'Text the switch shows on its command line. Each one can be shown or hidden on SSH, Telnet and the console port.');
