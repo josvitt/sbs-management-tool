@@ -123,6 +123,8 @@
     // DoS prevention, drawn from the security reader (37-dhcp-dos.js).
     { key: 'dos', title: 'DoS protection', page: 'dos', needs: () => true },
     { key: 'acl', title: 'Access lists', page: 'acl', needs: () => true },
+    // What the deny rules dropped, from the Drops reader (39-drops.js).
+    { key: 'acldenies', title: 'Packets denied', page: 'acl', size: 'half', needs: () => true },
     // Who is on the switch now: this app's sessions, the switch's management
     // sessions and the 802.1X hosts.
     { key: 'auth', title: 'Signed in now', page: 'who', needs: () => true },
@@ -1280,6 +1282,7 @@
     signins: [],
     conns: [],
     nbchecks: ['lldp', 'interfaces'],
+    acldenies: ['interfaces'],
     qdrops: [],
     stormdrops: [],
     tcam: [],

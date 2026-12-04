@@ -213,3 +213,23 @@
       })));
     }
   }
+
+  // ---- Access list denies ----
+
+  // From the Drops reader (rlQosDenyAceStatisticsTable): packets a deny
+  // rule of an access list dropped, per port, since the switch started or
+  // the counters were last cleared. Only ports that denied something.
+  function paintAclDeniesPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = readerReady(s, body, p, 'watch', 'access list denies');
+    if (!d) return;
+    const a = d.aclDenies;
+    const rows = ((a && a.ports) || []).filter((r) => r.denied > 0).sort(byIfIndex);
+    const other = a && a.other ? ' ' + grouped(a.other) + ' more were denied on no particular port.' : '';
+    noteOrTable(s, body, p, rows, !a ? 'The switch does not report access list denies.' : 'No access list rule has denied a packet since the switch started.' + other,
+      'Packets a deny rule dropped on each port, since the switch started.' + other,
+      () => mountInto(body, s, p, 'watch:acldeny', ['Port', 'Denied'], rows.map((r) => ({
+        key: 'ad:' + r.ifIndex,
+        cells: [{ v: portNameOf(s, r.ifIndex) }, { pill: 'warn', v: grouped(r.denied) }]
+      }))));
+  }

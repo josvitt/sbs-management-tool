@@ -33,6 +33,12 @@
  *     .1.2.7: .2 discarded, .3 errors, .4 frames, .7 neighbours aged out
  *   dot3PauseTable 1.3.6.1.2.1.10.7.10.1: .2 oper mode (disabled 1, send 2,
  *     receive 3, both 4), .3 in, .4 out pause frames
+ *   IEEE8023-LAG-MIB (1.2.840.10006.300.43.1.2), by member ifIndex:
+ *     dot3adAggPortStatsTable .2.1: .1 LACPDUs in, .6 out, .5 illegal in;
+ *     dot3adAggPortDebugTable .3.1: .3 mux state (detached 1, waiting 2,
+ *     attached 3, collecting 4, distributing 5, collecting and distributing
+ *     6), .11 actor and .12 partner change counts. Empty on .253 (no LACP
+ *     channel) on 4 Dec 2026, so laid out as the MIB gives it.
  *
  * Read on 192.168.98.253 (C1300-24MGP-4X, 4.1.9.92), 4 Dec 2026: two phones
  * (ports 1 and 2) sent autoneg on, 10/100 half and full and 1000 full,
@@ -63,7 +69,9 @@ const T = {
   remEee: '1.3.6.1.4.1.9.6.1.101.149.5.1',
   tx: LLDP + '.2.6.1',
   rx: LLDP + '.2.7.1',
-  pause: '1.3.6.1.2.1.10.7.10.1'
+  pause: '1.3.6.1.2.1.10.7.10.1',
+  lacpStats: '1.2.840.10006.300.43.1.2.2.1',
+  lacpDebug: '1.2.840.10006.300.43.1.2.3.1'
 };
 
 // ifMauAutoNegCapAdvertisedBits, bit 0 the first byte's top bit.
@@ -72,6 +80,7 @@ const CAP_BITS = { 1: '10 half', 2: '10 full', 3: '100 T4', 4: '100 half', 5: '1
 // IANA MAU types the switch reports for its copper ports.
 const MAU = { 10: '10 half', 11: '10 full', 15: '100 half', 16: '100 full', 29: '1000 half', 30: '1000 full' };
 const PAUSE = { 1: 'off', 2: 'send', 3: 'receive', 4: 'send and receive' };
+const MUX = { 1: 'detached', 2: 'waiting', 3: 'attached', 4: 'collecting', 5: 'distributing', 6: 'in use' };
 const MED_PRIORITY = { 1: 'unknown', 2: 'critical', 3: 'high', 4: 'low' };
 // PolicyAppType BITS, by the first byte (bit 1 voice = 0x40, and so on).
 const APP = { 0x40: 'voice', 0x20: 'voice signalling', 0x10: 'guest voice', 0x08: 'guest voice signalling', 0x04: 'softphone voice',
@@ -165,9 +174,20 @@ async function readNeighbours(session) {
     await each(T.pause, [2, 3, 4], (p, c) => { p.pause = { mode: PAUSE[Number(c[2])] || null, received: num(c[3]), sent: num(c[4]) }; });
   }
 
+  // LACP, per port channel member.
+  const lacp = new Map();
+  const member = (ix) => { if (!lacp.has(ix)) lacp.set(ix, { port: ix }); return lacp.get(ix); };
+  for (const r of await safe(walkColumns(session, T.lacpStats, [1, 5, 6]), [])) {
+    Object.assign(member(r.index[0]), { received: num(r.cols[1]), illegal: num(r.cols[5]), sent: num(r.cols[6]) });
+  }
+  for (const r of await safe(walkColumns(session, T.lacpDebug, [3, 11, 12]), [])) {
+    Object.assign(member(r.index[0]), { state: MUX[Number(r.cols[3])] || null, actorChanges: num(r.cols[11]), partnerChanges: num(r.cols[12]) });
+  }
+
   return {
     neighbours: Array.from(nb.values()).sort((a, b) => a.port - b.port || a.remIndex - b.remIndex),
-    ports: Array.from(per.values()).filter((p) => p.lldp || p.pause)
+    ports: Array.from(per.values()).filter((p) => p.lldp || p.pause),
+    lacp: Array.from(lacp.values()).sort((a, b) => a.port - b.port)
   };
 }
 

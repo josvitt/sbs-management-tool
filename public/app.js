@@ -1478,6 +1478,8 @@
     // DoS prevention, drawn from the security reader (37-dhcp-dos.js).
     { key: 'dos', title: 'DoS protection', page: 'dos', needs: () => true },
     { key: 'acl', title: 'Access lists', page: 'acl', needs: () => true },
+    // What the deny rules dropped, from the Drops reader (39-drops.js).
+    { key: 'acldenies', title: 'Packets denied', page: 'acl', size: 'half', needs: () => true },
     // Who is on the switch now: this app's sessions, the switch's management
     // sessions and the 802.1X hosts.
     { key: 'auth', title: 'Signed in now', page: 'who', needs: () => true },
@@ -2635,6 +2637,7 @@
     signins: [],
     conns: [],
     nbchecks: ['lldp', 'interfaces'],
+    acldenies: ['interfaces'],
     qdrops: [],
     stormdrops: [],
     tcam: [],
@@ -3435,7 +3438,7 @@
   // has no mounted keyed tables yet (caller should fall back to a full repaint).
   // panelIsConverted lists the keys that use keyed tables for every table they
   // render; a converted panel is safe to reconcile without a full repaint.
-  const KEYED_PANELS = new Set(['interfaces', 'hardware', 'auth', 'aaa', 'vlans', 'connected', 'routing', 'acl', 'snmpcfg', 'stp', 'capture', 'maint', 'system', 'portfeatures', 'stpsettings', 'security', 'multicast', 'qos', 'everyport', 'mirror', 'portchannels', 'flash', 'reboot', 'voice', 'dhcp', 'dos', 'rmon', 'sflow', 'arp', 'swlog', 'restarts', 'signins', 'conns', 'nbchecks', 'qdrops', 'stormdrops', 'tcam', 'poedetail', 'sfp', 'access', 'poemain', 'medpolicy']);
+  const KEYED_PANELS = new Set(['interfaces', 'hardware', 'auth', 'aaa', 'vlans', 'connected', 'routing', 'acl', 'snmpcfg', 'stp', 'capture', 'maint', 'system', 'portfeatures', 'stpsettings', 'security', 'multicast', 'qos', 'everyport', 'mirror', 'portchannels', 'flash', 'reboot', 'voice', 'dhcp', 'dos', 'rmon', 'sflow', 'arp', 'swlog', 'restarts', 'signins', 'conns', 'nbchecks', 'acldenies', 'qdrops', 'stormdrops', 'tcam', 'poedetail', 'sfp', 'access', 'poemain', 'medpolicy']);
   // A converted panel may still have sections built on a full paint only (auth's
   // 802.1X editor). When a refresh changes a table those read, full-repaint
   // instead of reconciling.
@@ -6886,6 +6889,7 @@
     if (key === 'signins') { paintSigninsPanel(s, body, p); return; }
     if (key === 'conns') { paintConnectionsPanel(s, body, p); return; }
     if (key === 'nbchecks') { paintNeighbourChecksPanel(s, body, p); return; }
+    if (key === 'acldenies') { paintAclDeniesPanel(s, body, p); return; }
     if (key === 'access') { paintAccessPanel(s, body, p); return; }
     if (key === 'qdrops') { paintQueueDropsPanel(s, body, p); return; }
     if (key === 'stormdrops') { paintStormDropsPanel(s, body, p); return; }
@@ -10993,7 +10997,7 @@
   // Panels that draw from another panel's reader: panel key -> the reader's
   // keys. Multicast snooping sits with VLANs but is read with security;
   // Every port shows a column or two from each per-port reader.
-  const SHARES_READER = { multicast: ['security'], dos: ['security'], reboot: ['maint'], everyport: ['portfeatures', 'stpsettings', 'security', 'qos'], mirror: ['portfeatures'], rmon: ['monitor'], sflow: ['monitor'], swlog: ['logs'], restarts: ['logs', 'flash'], signins: ['logs'], conns: ['logs'], qdrops: ['watch'], stormdrops: ['watch'], tcam: ['watch'], sfp: ['watch'], poedetail: ['portfeatures'], poemain: ['phonepower'], medpolicy: ['phonepower'], nbchecks: ['neighbours'] };
+  const SHARES_READER = { multicast: ['security'], dos: ['security'], reboot: ['maint'], everyport: ['portfeatures', 'stpsettings', 'security', 'qos'], mirror: ['portfeatures'], rmon: ['monitor'], sflow: ['monitor'], swlog: ['logs'], restarts: ['logs', 'flash'], signins: ['logs'], conns: ['logs'], qdrops: ['watch'], stormdrops: ['watch'], tcam: ['watch'], sfp: ['watch'], poedetail: ['portfeatures'], poemain: ['phonepower'], medpolicy: ['phonepower'], nbchecks: ['neighbours'], acldenies: ['watch'] };
 
   // Reconcile a b2 panel after its loader or a write, or repaint it when the
   // pass is structural. Does nothing when the panel is closed or collapsed.
@@ -20470,6 +20474,26 @@
     }
   }
 
+  // ---- Access list denies ----
+
+  // From the Drops reader (rlQosDenyAceStatisticsTable): packets a deny
+  // rule of an access list dropped, per port, since the switch started or
+  // the counters were last cleared. Only ports that denied something.
+  function paintAclDeniesPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = readerReady(s, body, p, 'watch', 'access list denies');
+    if (!d) return;
+    const a = d.aclDenies;
+    const rows = ((a && a.ports) || []).filter((r) => r.denied > 0).sort(byIfIndex);
+    const other = a && a.other ? ' ' + grouped(a.other) + ' more were denied on no particular port.' : '';
+    noteOrTable(s, body, p, rows, !a ? 'The switch does not report access list denies.' : 'No access list rule has denied a packet since the switch started.' + other,
+      'Packets a deny rule dropped on each port, since the switch started.' + other,
+      () => mountInto(body, s, p, 'watch:acldeny', ['Port', 'Denied'], rows.map((r) => ({
+        key: 'ad:' + r.ifIndex,
+        cells: [{ v: portNameOf(s, r.ifIndex) }, { pill: 'warn', v: grouped(r.denied) }]
+      }))));
+  }
+
   // =================================================================
   // 40-access.js: Sign-in and HTTPS (Users and access): the sign-in
   // lockout, the login banners and the switch's HTTPS certificates.
@@ -20869,7 +20893,8 @@
   //   { supported, enabled, advertised: [words] }, mau, maxFrame, pvid,
   //   power { requestedW, allocatedW }, eee { tx, rx }; remote also
   //   medPowerW, medPriority. policies: [{ app, vlan, priority, dscp,
-  //   unknown, tagged }].
+  //   unknown, tagged }]. lacp: [{ port, received, sent, illegal, state,
+  //   actorChanges, partnerChanges }].
 
   // The LLDP neighbour this row is about, by port and neighbour number (the
   // health read's lldpRemTable index is timeMark.port.remIndex).
@@ -20916,7 +20941,8 @@
     const eee = nbs.filter((n) => (n.local && n.local.eee && (n.local.eee.tx || n.local.eee.rx)) || (n.remote && n.remote.eee));
     const counted = (d.ports || []).filter((x) => (x.lldp && (x.lldp.sent || x.lldp.received || x.lldp.discarded || x.lldp.errors || x.lldp.agedOut)) ||
       (x.pause && (x.pause.mode !== 'off' || x.pause.received || x.pause.sent)));
-    const shape = [nbs.length, phones.length, powered.length, eee.length, counted.length].map((n) => (n ? '1' : '0')).join('');
+    const lacp = d.lacp || [];
+    const shape = [nbs.length, phones.length, powered.length, eee.length, counted.length, lacp.length].map((n) => (n ? '1' : '0')).join('');
     if (s._ktReconcile && p._nbShape !== shape) { s._ktStructural = true; return; }
     p._nbShape = shape;
     const sub = (title, note) => { if (!s._ktReconcile) body.appendChild(subHead(title, note).node); };
@@ -21004,5 +21030,18 @@
         };
       }));
     } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No port has sent or received an LLDP frame.'));
+
+    // ---- LACP ----
+    if (lacp.length) {
+      sub('Port channel members (LACP)', 'LACP messages each member sent and received, and how often each end changed its mind. A member that is not in use, or a partner that keeps changing, points at a cabling or setting difference.');
+      mountInto(body, s, p, 'nb:lacp', ['Port', 'State', 'LACP in / out', 'Bad', 'This end changed', 'Partner changed'], lacp.map((x) => ({
+        key: 'la:' + x.port,
+        cells: [{ v: portNameOf(s, x.port), mono: true },
+          { pill: x.state === 'in use' ? 'good' : (x.state ? 'warn' : 'idle'), v: sentenceCase(x.state || 'not reported') },
+          { v: grouped(x.received || 0) + ' / ' + grouped(x.sent || 0), mono: true },
+          x.illegal ? { pill: 'warn', v: grouped(x.illegal) } : { v: '0', mono: true },
+          { v: grouped(x.actorChanges || 0), mono: true }, x.partnerChanges ? { pill: 'warn', v: grouped(x.partnerChanges) } : { v: '0', mono: true }]
+      })));
+    }
   }
 })();

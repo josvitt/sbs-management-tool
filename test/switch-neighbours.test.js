@@ -38,5 +38,20 @@ test('readNeighbours sets each end of a phone link side by side', async () => {
 
 test('readNeighbours on a switch that answers none of it is empty, not an error', async () => {
   const d = await nb.readNeighbours(recordedAgent([]).session({}));
-  assert.deepEqual(d, { neighbours: [], ports: [] });
+  assert.deepEqual(d, { neighbours: [], ports: [], lacp: [] });
+});
+
+// .253 had no LACP channel on 4 Dec 2026; two members laid out as
+// IEEE8023-LAG-MIB gives them.
+test('readNeighbours lists LACP members with their PDUs, state and changes', async () => {
+  const S = nb.T.lacpStats, D = nb.T.lacpDebug;
+  const vb = [];
+  for (const [ix, rx, tx, mux, pc] of [[5, 120, 121, 6, 0], [6, 3, 118, 2, 4]]) {
+    vb.push([S + '.1.' + ix, 65, rx], [S + '.5.' + ix, 65, 0], [S + '.6.' + ix, 65, tx]);
+    vb.push([D + '.3.' + ix, 2, mux], [D + '.11.' + ix, 65, 1], [D + '.12.' + ix, 65, pc]);
+  }
+  const d = await nb.readNeighbours(recordedAgent(vb).session({}));
+  assert.deepEqual(d.lacp, [
+    { port: 5, received: 120, illegal: 0, sent: 121, state: 'in use', actorChanges: 1, partnerChanges: 0 },
+    { port: 6, received: 3, illegal: 0, sent: 118, state: 'waiting', actorChanges: 1, partnerChanges: 4 }]);
 });

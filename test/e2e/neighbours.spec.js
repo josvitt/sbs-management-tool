@@ -19,3 +19,20 @@ test.describe('Neighbour checks', () => {
     await expect(page.getByRole('row', { name: /^gi1\/0\/1 359 178 0 1 Off 0 \/ 0$/ })).toBeVisible();
   });
 });
+
+// .253 had no LACP channel and no denies on 4 Dec 2026; added here as the
+// MIBs lay them out.
+const LACP_S = '1.2.840.10006.300.43.1.2.2.1', LACP_D = '1.2.840.10006.300.43.1.2.3.1';
+test.describe('with an LACP member and a denied packet', () => {
+  test.use({ onSwitch: { varbinds: [[LACP_S + '.1.5', 65, 120], [LACP_S + '.5.5', 65, 0], [LACP_S + '.6.5', 65, 121],
+    [LACP_D + '.3.5', 2, 2], [LACP_D + '.11.5', 65, 1], [LACP_D + '.12.5', 65, 4],
+    ['1.3.6.1.4.1.9.6.1.101.88.42.1.2.3', 2, 37]] } });
+
+  test('the member shows as waiting with its partner changes, and the deny on its port', async ({ page }) => {
+    await openSection(page, 'Ports', 'What is plugged in');
+    await expect(page.getByRole('row', { name: /^gi1\/0\/5 Waiting 120 \/ 121 0 1 4$/ })).toBeVisible();
+    await openSection(page, 'Security', 'Access lists');
+    await expect(page.getByRole('heading', { name: 'Packets denied', level: 3 })).toBeVisible();
+    await expect(page.getByRole('row', { name: /^gi1\/0\/3 37$/ })).toBeVisible();
+  });
+});

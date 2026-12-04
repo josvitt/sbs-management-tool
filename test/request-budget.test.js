@@ -30,8 +30,9 @@ const BUDGET = {
   // v2.16.0: the Drops and hardware read (queues, storm control drops,
   // SFP readings, hardware tables) runs every full read and costs 24 more,
   // measured at 267.
-  // v2.21.0: the neighbour checks (eight short walks of the LLDP extension
-  // tables, then GETs for the ports) cost 20 more, measured at 307.
+  // v2.21.0: the neighbour checks (short walks of the LLDP extension and
+  // LACP tables, then GETs for the ports) and the access list denies cost
+  // 24 more, measured at 311.
   'switch-253': { health: 245, settings: 320 },
   // C1300X: no vendor interface table, so the list of ports comes from
   // IF-MIB, which lists the whole stack's ifIndex space. Was 1,017 requests
@@ -43,8 +44,8 @@ const BUDGET = {
   // v2.20.0: open connections (TCP and UDP), the SNMP refusal counters and
   // the time server in use cost 4 more on both switches (170 to 174 here,
   // 283 to 287 on .253).
-  // v2.21.0: the neighbour checks cost 11 more (174 to 185); the recording
-  // holds none of their tables.
+  // v2.21.0: the neighbour checks and access list denies cost 15 more (174
+  // to 189); the recording holds none of their tables.
   'switch-254': { health: 360, settings: 195 }
 };
 

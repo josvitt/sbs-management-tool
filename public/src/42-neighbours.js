@@ -16,7 +16,8 @@
   //   { supported, enabled, advertised: [words] }, mau, maxFrame, pvid,
   //   power { requestedW, allocatedW }, eee { tx, rx }; remote also
   //   medPowerW, medPriority. policies: [{ app, vlan, priority, dscp,
-  //   unknown, tagged }].
+  //   unknown, tagged }]. lacp: [{ port, received, sent, illegal, state,
+  //   actorChanges, partnerChanges }].
 
   // The LLDP neighbour this row is about, by port and neighbour number (the
   // health read's lldpRemTable index is timeMark.port.remIndex).
@@ -63,7 +64,8 @@
     const eee = nbs.filter((n) => (n.local && n.local.eee && (n.local.eee.tx || n.local.eee.rx)) || (n.remote && n.remote.eee));
     const counted = (d.ports || []).filter((x) => (x.lldp && (x.lldp.sent || x.lldp.received || x.lldp.discarded || x.lldp.errors || x.lldp.agedOut)) ||
       (x.pause && (x.pause.mode !== 'off' || x.pause.received || x.pause.sent)));
-    const shape = [nbs.length, phones.length, powered.length, eee.length, counted.length].map((n) => (n ? '1' : '0')).join('');
+    const lacp = d.lacp || [];
+    const shape = [nbs.length, phones.length, powered.length, eee.length, counted.length, lacp.length].map((n) => (n ? '1' : '0')).join('');
     if (s._ktReconcile && p._nbShape !== shape) { s._ktStructural = true; return; }
     p._nbShape = shape;
     const sub = (title, note) => { if (!s._ktReconcile) body.appendChild(subHead(title, note).node); };
@@ -151,4 +153,17 @@
         };
       }));
     } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No port has sent or received an LLDP frame.'));
+
+    // ---- LACP ----
+    if (lacp.length) {
+      sub('Port channel members (LACP)', 'LACP messages each member sent and received, and how often each end changed its mind. A member that is not in use, or a partner that keeps changing, points at a cabling or setting difference.');
+      mountInto(body, s, p, 'nb:lacp', ['Port', 'State', 'LACP in / out', 'Bad', 'This end changed', 'Partner changed'], lacp.map((x) => ({
+        key: 'la:' + x.port,
+        cells: [{ v: portNameOf(s, x.port), mono: true },
+          { pill: x.state === 'in use' ? 'good' : (x.state ? 'warn' : 'idle'), v: sentenceCase(x.state || 'not reported') },
+          { v: grouped(x.received || 0) + ' / ' + grouped(x.sent || 0), mono: true },
+          x.illegal ? { pill: 'warn', v: grouped(x.illegal) } : { v: '0', mono: true },
+          { v: grouped(x.actorChanges || 0), mono: true }, x.partnerChanges ? { pill: 'warn', v: grouped(x.partnerChanges) } : { v: '0', mono: true }]
+      })));
+    }
   }

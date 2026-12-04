@@ -1272,6 +1272,15 @@ Read on .253 (C1300-24MGP-4X, 4.1.9.92), 4 Dec 2026, read only.
   (oper mode 1) on every port with no pause frames.
 - The test recording files the phones' rows under remIndex 9 and 10, the
   numbers its own `lldpRemTable` gives them (the walk had 5 and 6).
+- **LACP** (`dot3adAggPortStatsTable`, `dot3adAggPortDebugTable`,
+  `rlDot3adAggPortLacpTable` V.65.8): all empty on .253, which has no LACP
+  channel. The app reads the IEEE tables by member ifIndex as the MIB lays
+  them out; no row the switch made has been seen yet.
+- **Access list denies** (`rlQosDenyAceStatisticsTable` V.88.42.1): a row
+  per ifIndex slot (425), all 0, and `...OtherFlowCounter` (.43.0) 0. The
+  per-rule counts (`rlQosAclCounterTable` V.88.24) were empty: the MIB
+  says a rule is counted only when its accounting (`rlQosAceAccount`,
+  `rlQosAceTidxAccount`) is enabled, which is a write, not tried yet.
 
 ## MIB databases
 
