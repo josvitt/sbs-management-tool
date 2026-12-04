@@ -1460,7 +1460,7 @@ Tested on .253, 4 Dec 2026, spare certificate 2 only:
   per SET, then format and Save2" and read back byte for byte. 11 checks
   passed, RESTORED OK.
 
-## SSH server security (v2.28, research)
+## SSH server security (v2.28)
 
 Read on .253 (4.1.9.92), 4 Dec 2026, `scripts/switch-probe-ssh-server.js`
 (one GET per scalar, V.78.2.101 to .113; nothing under the key tables):
@@ -1485,6 +1485,15 @@ compacted oid-db.json does not keep them):
 So .253 offers MAC hmac-sha2-256, hmac-sha2-512, hmac-sha1; every cipher in
 number order; key exchange group16-sha512 then group14-sha1; host key
 signatures rsa-sha2-512, rsa-sha2-256, ssh-rsa, ssh-dss.
+
+Writing a list (v2.28, `setSshAlgorithms`): one SET of the octet string to
+the kind's scalar (.110 MAC, .111 encryption, .112 key exchange, .113 host
+key), read back by GET. The app refuses an empty list, unknown names, a name
+twice, and a list with nothing its own terminal (`ssh-algorithms.js`) speaks,
+so turning off old algorithms can never lock the app's terminal out.
+`scripts/switch-test-ssh-algorithms.js` drops hmac-sha1 and ssh-dss and puts
+them back. Host key regeneration (.104) is not offered: it cannot be undone
+and changes the key the app's terminal has pinned (known-hosts.js).
 
 ## MIB databases
 

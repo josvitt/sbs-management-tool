@@ -11,7 +11,7 @@ const access = require('../switch-access');
 const R = require('./lib/settings-route');
 
 // The refusals switch-access.js words as the operator's mistake (a 400).
-const USER_ERROR = /must be|is \d+ to \d+|\(off\) or \d+ to \d+|is shown only|Enter a|two letters|at most|is the one HTTPS uses|Paste the public key|private key|cut off|already has a key|has no key|ECDSA keys|Paste the certificate|not a certificate the app|different key|Nothing to change/;
+const USER_ERROR = /must be|is \d+ to \d+|\(off\) or \d+ to \d+|is shown only|Enter a|two letters|at most|is the one HTTPS uses|Paste the public key|private key|cut off|already has a key|has no key|ECDSA keys|Paste the certificate|not a certificate the app|different key|Nothing to change|Keep at least one|Unknown SSH algorithm|listed once|kind must be/;
 const writeRoute = (app, path, what, fn, session) => R.writeRoute(app, 'access', path, what, fn, USER_ERROR, session);
 
 module.exports = function register(app) {
@@ -40,6 +40,9 @@ module.exports = function register(app) {
   // { id, certificate: PEM text, inUse? }: a certificate a CA signed for that slot's key
   writeRoute(app, '/api/access/certificate/import', 'Signed certificate installed', (s, b) => access.importCertificate(s, R.pick(b,
     ['id', 'certificate', 'inUse'])), { timeout: 30000, retries: 0 });
+
+  // { kind: 'mac' | 'enc' | 'kex' | 'hostkey', list: [names, in order] }
+  writeRoute(app, '/api/access/ssh-algorithms', 'SSH server algorithms set', (s, b) => access.setSshAlgorithms(s, b.kind, b.list));
 
   // { user, key }: an OpenSSH public key line
   writeRoute(app, '/api/access/ssh-key', 'SSH key added', (s, b) => access.addSshKey(s, b.user, b.key));

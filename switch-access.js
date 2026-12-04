@@ -86,6 +86,7 @@
 
 const snmp = require('net-snmp');
 const crypto = require('node:crypto');
+const { APP_SSH_ALGORITHMS } = require('./ssh-algorithms');
 const { getChunk, getScalars, num, truth, text } = require('./switch-read');
 const { walkColumns, getRows } = require('./switch-ports');
 const { setVarbinds, tryForms, nameIndex, I, G, OCT } = require('./snmp-write');
@@ -123,8 +124,30 @@ const SCALARS = {
   https: V + '.66.13.0',
   httpsCert: V + '.66.26.0',
   sshKeyAuth: V + '.78.2.103.0',
-  sshKeyAlone: V + '.78.2.107.0'
+  sshKeyAlone: V + '.78.2.107.0',
+  sshPort: V + '.78.2.101.0',
+  sshOn: V + '.78.2.102.0',
+  sshDefaultKeys: V + '.78.2.105.0',
+  sshPassword: V + '.78.2.108.0',
+  sshLogging: V + '.78.2.109.0',
+  sshMac: V + '.78.2.110.0',
+  sshEnc: V + '.78.2.111.0',
+  sshKex: V + '.78.2.112.0',
+  sshHostkey: V + '.78.2.113.0'
 };
+// The SSH server's algorithm lists (CISCOSB-ssh.mib, v2.28): one octet per
+// algorithm, in the switch's order of preference. `app` is the list in
+// ssh-algorithms.js the same algorithms go by, with ssh2's names.
+const SSH_ALGORITHMS = {
+  mac: { scalar: 'sshMac', app: 'hmac', names: { 1: 'hmac-sha1', 2: 'hmac-sha2-256', 3: 'hmac-sha2-512' } },
+  enc: { scalar: 'sshEnc', app: 'cipher', names: { 1: 'aes128-ctr', 2: 'aes192-ctr', 3: 'aes256-ctr', 4: 'chacha20-poly1305@openssh.com', 5: 'aes128-gcm@openssh.com', 6: 'aes256-gcm@openssh.com' } },
+  kex: { scalar: 'sshKex', app: 'kex', names: { 1: 'diffie-hellman-group16-sha512', 2: 'diffie-hellman-group14-sha1' } },
+  hostkey: { scalar: 'sshHostkey', app: 'serverHostKey', names: { 1: 'ssh-dss', 2: 'ssh-rsa', 3: 'rsa-sha2-256', 4: 'rsa-sha2-512' } }
+};
+// The ones that lean on SHA-1 or DSA, which current OpenSSH turns off.
+const SSH_OLD = ['hmac-sha1', 'diffie-hellman-group14-sha1', 'ssh-rsa', 'ssh-dss'];
+const SSH_KEY_ALGORITHM = { 0: 'rsa1', 1: 'rsa', 2: 'dsa', 3: 'ec', 4: 'rsa and dsa', 99: 'all', 100: 'none' };
+const algorithmList = (kind, v) => (Buffer.isBuffer(v) ? Array.from(v).map((n) => SSH_ALGORITHMS[kind].names[n] || String(n)) : null);
 const QUIET_END = V + '.79.84.0';
 
 // The banners, by BannerMessageType, and where each is shown.
@@ -237,7 +260,7 @@ async function readAccess(session) {
     lockout: await safe(readLockout(session, s), null),
     https: { on: truth(s.https), port: num(s.httpsPort), certificate: num(s.httpsCert) },
     certificates: await safe(readCertificates(session), []),
-    ssh: { keyAuth: enabled(s.sshKeyAuth), keyAlone: enabled(s.sshKeyAlone), keys: await safe(readSshKeys(session), []) },
+    ssh: { keyAuth: enabled(s.sshKeyAuth), keyAlone: enabled(s.sshKeyAlone), keys: await safe(readSshKeys(session), []), server: sshServerOf(s) },
     signIn: await safe(readSignInSettings(session), null),
     methods: await safe(readSignInMethods(session), null)
   };
@@ -679,6 +702,46 @@ async function generateCertificate(session, opts) {
   return Object.assign({ id, certificate: now }, r);
 }
 
+// ---- SSH server algorithms (v2.28) ----
+
+/** The SSH server settings from the scalars readAccess reads. */
+function sshServerOf(s) {
+  const algorithms = {};
+  for (const kind of Object.keys(SSH_ALGORITHMS)) algorithms[kind] = algorithmList(kind, s[SSH_ALGORITHMS[kind].scalar]);
+  return {
+    on: enabled(s.sshOn), port: num(s.sshPort), passwordAuth: enabled(s.sshPassword), logging: enabled(s.sshLogging),
+    defaultKeys: s.sshDefaultKeys == null ? null : (SSH_KEY_ALGORITHM[num(s.sshDefaultKeys)] || String(s.sshDefaultKeys)),
+    algorithms, old: SSH_OLD
+  };
+}
+
+/**
+ * Which algorithms of one kind (mac, enc, kex, hostkey) the switch's SSH
+ * server offers, in this order. At least one; each once; and at least one
+ * the app's own terminal speaks (ssh-algorithms.js), so the app can still
+ * open the switch's command line. The read-back decides.
+ */
+async function setSshAlgorithms(session, kind, list) {
+  const def = SSH_ALGORITHMS[kind];
+  if (!def) throw new Error('kind must be one of ' + Object.keys(SSH_ALGORITHMS).join(', ') + '.');
+  if (!Array.isArray(list) || !list.length) throw new Error('Keep at least one algorithm of each kind.');
+  const codes = list.map((n) => {
+    const c = Object.keys(def.names).find((k) => def.names[k] === n);
+    if (!c) throw new Error('Unknown SSH algorithm: ' + n + '.');
+    return Number(c);
+  });
+  if (new Set(codes).size !== codes.length) throw new Error('Each algorithm can be listed once.');
+  const appSpeaks = APP_SSH_ALGORITHMS[def.app];
+  if (!list.some((n) => appSpeaks.includes(n))) throw new Error('Keep at least one the app can use too: ' + Object.values(def.names).filter((n) => appSpeaks.includes(n)).join(', ') + '.');
+  const oid = SCALARS[def.scalar];
+  const want = Buffer.from(codes);
+  const r = await tryForms(session, [['one SET', [[OCT(oid, want)]]]], async () => {
+    const s = await getScalars(session, { v: oid });
+    return Buffer.isBuffer(s.v) && s.v.equals(want);
+  });
+  return Object.assign({ kind, algorithms: list }, r);
+}
+
 // ---- Installing a certificate signed by a CA (v2.27) ----
 
 /**
@@ -796,6 +859,6 @@ async function importCertificate(session, opts) {
 }
 
 module.exports = {
-  readAccess, readBanners, readLockout, readSignInSettings, readSignInMethods, setSignInSetting, readCertificates, readSshKeys, addSshKey, deleteSshKey, setSshKeyOption, parsePublicKey, setBannerText, setBannerShown, setLockout, endBlock, generateCertificate, makeCertificateRequest, importCertificate, readCertificatePem, certificatePem,
+  readAccess, readBanners, readLockout, readSignInSettings, readSignInMethods, setSignInSetting, readCertificates, readSshKeys, addSshKey, deleteSshKey, setSshKeyOption, parsePublicKey, setBannerText, setBannerShown, setLockout, endBlock, generateCertificate, setSshAlgorithms, SSH_ALGORITHMS, makeCertificateRequest, importCertificate, readCertificatePem, certificatePem,
   bannerSections, certTime, certName, BANNER_TEXT, BANNER_SHOW, BANNER_CLEAR, QUIET, QUIET_END, CERTS, CERT_GEN, CERT_EXPORT_TEXT, CERT_IMPORT, CERT_SAVE, CERT_SAVE2, CERT_SAVE_FORMAT, SSH_KEYS, SSH_PRINTS, SCALARS, BANNERS, WAYS, SIGNIN, LINES, METHOD_LISTS, CMD_LISTS, CMD_LINES, DELAY_NOW
 };
