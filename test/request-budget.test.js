@@ -19,7 +19,7 @@ const { collectModulesFor } = require('../module-collection');
 const { recordedAgent } = require('../scripts/lib/snmp-recording');
 
 // The server's own module lists (server.js: everyCycle + onSettings).
-const MODULES = ['captures', 'snmpConfig', 'flash', 'maint', 'system', 'ports', 'stp', 'security', 'ipv6', 'qos', 'dhcp', 'monitor', 'logs', 'watch', 'access', 'phonepower'];
+const MODULES = ['captures', 'snmpConfig', 'flash', 'maint', 'system', 'ports', 'stp', 'security', 'ipv6', 'qos', 'dhcp', 'monitor', 'logs', 'watch', 'access', 'phonepower', 'neighbours'];
 
 const BUDGET = {
   // C1300, 24 ports: the vendor interface table lists what exists. Settings
@@ -30,7 +30,10 @@ const BUDGET = {
   // v2.16.0: the Drops and hardware read (queues, storm control drops,
   // SFP readings, hardware tables) runs every full read and costs 24 more,
   // measured at 267.
-  'switch-253': { health: 245, settings: 295 },
+  // v2.21.0: the neighbour checks (short walks of the LLDP extension and
+  // LACP tables, then GETs for the ports) and the access list denies cost
+  // 24 more, measured at 311.
+  'switch-253': { health: 245, settings: 320 },
   // C1300X: no vendor interface table, so the list of ports comes from
   // IF-MIB, which lists the whole stack's ifIndex space. Was 1,017 requests
   // before v2.12.0 read the port list first. Settings rose from 106 to 140
@@ -41,7 +44,9 @@ const BUDGET = {
   // v2.20.0: open connections (TCP and UDP), the SNMP refusal counters and
   // the time server in use cost 4 more on both switches (170 to 174 here,
   // 283 to 287 on .253).
-  'switch-254': { health: 360, settings: 180 }
+  // v2.21.0: the neighbour checks and access list denies cost 15 more (174
+  // to 189); the recording holds none of their tables.
+  'switch-254': { health: 360, settings: 195 }
 };
 
 const count = (counter) => Object.values(counter).reduce((a, b) => a + b, 0);

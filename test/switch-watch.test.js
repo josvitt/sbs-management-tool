@@ -136,7 +136,7 @@ test('readWatch asks for the last drop time only where storm control dropped som
 
 test('readWatch on a switch that answers none of it is empty, not an error', async () => {
   const r = await watch.readWatch(fakeSession({}));
-  assert.deepEqual(r, { queues: [], storm: [], sfp: [], tcam: [], routes: [] });
+  assert.deepEqual(r, { queues: [], storm: [], sfp: [], tcam: [], routes: [], aclDenies: null });
 });
 
 test('dropTime and stringIndex', () => {
@@ -164,4 +164,12 @@ test('each module recorded over one session holds the shared list of present int
       assert.ok(raw[k].varbinds.some(([oid]) => oid.startsWith(PRESENT_TYPE + '.')), k + ' holds the interface list');
     }
   } finally { setSessionFactory(null); }
+});
+
+test('readAclDenies reads the denies per port and those on no port', async () => {
+  const { recordedAgent } = require('../scripts/lib/snmp-recording');
+  const W = require('../switch-watch');
+  const agent = recordedAgent([[W.ACL_DENY + '.2.1', 2, 0], [W.ACL_DENY + '.2.2', 2, 37], [W.ACL_DENY_OTHER, 2, 4]]);
+  assert.deepEqual(await W.readAclDenies(agent.session({}), [1, 2]), { ports: [{ ifIndex: 1, denied: 0 }, { ifIndex: 2, denied: 37 }], other: 4 });
+  assert.equal(await W.readAclDenies(recordedAgent([]).session({}), [1, 2]), null);
 });
