@@ -293,7 +293,7 @@
           actBtnConfirm('Make new', run('new', 'Make a new SSH host key'), 'danger', 'Give the switch’s SSH server a new RSA host key',
             { label: 'Make a new host key', confirmText: 'Replace the key?', explain: 'The switch makes a new RSA key, which takes a few seconds.' + warn }),
           own ? null : actBtnConfirm('Use the switch’s own', run('default', 'Go back to the switch’s own SSH host key'), 'danger', 'Delete the key made on request',
-            { label: 'Use the switch’s own key', confirmText: 'Replace the key?', explain: 'The switch drops the key made on request and uses one it makes itself.' + warn })
+            { label: 'Use the switch’s own key', confirmText: 'Replace the key?', explain: 'The switch drops the key made on request and makes a new one of its own (not the one it had before).' + warn })
         ]), sig: srv.defaultKeys + (off ? ':off' : '') }]
     };
   }

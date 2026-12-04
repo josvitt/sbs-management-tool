@@ -1529,6 +1529,12 @@ trusts it in known-hosts.js. It refuses first if SSH is off, or if the key
 presented is not the one the app already trusts. No key table is read over
 SNMP. `scripts/switch-test-ssh-host-key.js` makes a new key and goes back,
 and records whether the switch's own key afterwards is the one it had before.
+- **Proven** on .253 (4.1.9.92), 4 Dec 2026, 10 of 10: Regenerate = rsa took
+  8 seconds to answer and the new key was presented at once; the flag went
+  from 99 (all) to 2 (dsa: only the DSA key is still the switch's own).
+  DeleteSelfKey = rsa took 9 seconds; the flag went back to 99, and the
+  switch presented a NEW key of its own, not the one it had before. So
+  neither step can bring a key back; the old one is gone either way.
 
 ## MIB databases
 
