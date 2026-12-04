@@ -47,7 +47,7 @@ test('readSystem reads the clock, SNTP servers, users and management access', as
   assert.equal(r.time.clock, 'synchronizedBySntp');
   assert.equal(r.time.zoneOffset, '+01:00');
   assert.equal(r.time.dst.mode, 'recurring');
-  assert.deepEqual(r.time.sntp, { unicast: true, poll: true, auth: false, port: 123, sinceSyncSec: null });
+  assert.deepEqual(r.time.sntp, { unicast: true, poll: true, auth: false, port: 123, sinceSyncSec: null, ownStratum: null, synced: null });
   assert.deepEqual(r.time.servers.map((x) => [x.address, x.kind, x.status]).sort(),
     [['192.0.2.1', 'ipv4', 'down'], ['time.example', 'name', 'up']]);
   assert.deepEqual(r.users.list, [{ name: 'admin', privilege: 15, locked: false, failedLogins: 0 }]);
@@ -359,4 +359,23 @@ test('summer time: a refused value is undone and bad input is stopped before any
   await assert.rejects(sys.setSummerTime(t, { on: true, start: { week: 5, day: 1, month: 3, time: '02:00' }, end: { week: 1, day: 1, month: 11, time: '02:00' } }), /week must be/);
   await assert.rejects(sys.setSummerTime(t, { on: true, preset: 'eu', offsetMin: 0 }), /1 to 1440/);
   assert.equal(t.sets.length, 0);
+});
+
+// .253 (4.1.9.92, 4 Dec 2026): own stratum 3, row 2 (the server synced to)
+// time-b.timefreq.bldrdoc.gov by name (type 16), unicast, stratum 1.
+test('readTime says which time server the clock follows, and the switch’s own stratum', async () => {
+  const v = {};
+  v[S.ownStratum] = int(3);
+  for (const row of [1, 2]) {
+    v[sys.SNTP_SYNC + '.2.' + row] = int(16);
+    v[sys.SNTP_SYNC + '.3.' + row] = str('time-b.timefreq.bldrdoc.gov');
+    v[sys.SNTP_SYNC + '.6.' + row] = int(2);
+    v[sys.SNTP_SYNC + '.7.' + row] = int(1);
+  }
+  const t = await sys.readTime(fakeSession(v));
+  assert.equal(t.sntp.ownStratum, 3);
+  assert.deepEqual(t.sntp.synced, { address: 'time-b.timefreq.bldrdoc.gov', type: 'unicast', stratum: 1 });
+  // Sync type none: following no server.
+  v[sys.SNTP_SYNC + '.6.2'] = int(1);
+  assert.equal((await sys.readTime(fakeSession(v))).sntp.synced, null);
 });

@@ -30,14 +30,30 @@
  *     user name as length + characters, address type, address as length +
  *     bytes, service): .6 DateTime of the last failure, .7 AttemptsCounter
  *
+ *   rlTcpSessionTable 1.3.6.1.2.1.6.16.1 (index: local type, length,
+ *     address, port, remote type, length, address, port): .7 State (the
+ *     tcpConnState numbers: listen 2, established 5, ...; read only here,
+ *     deleteTCB 12 would cut the connection), .8 AppName (12 bytes, NUL
+ *     padded: "SSH", "HTTPS", "CWA HTTP")
+ *   rlUdpSessionTable V.42.3.1 (index: local type, length, address, port,
+ *     application instance): .5 AppName ("SNMP", "DHCP", may be empty)
+ *   snmpInBadCommunityNames 1.3.6.1.2.1.11.4.0, snmpInBadCommunityUses .5.0,
+ *     snmpInASNParseErrs .6.0; usmStats 1.3.6.1.6.3.15.1.1 .1.0 to .6.0
+ *     (SNMPv3: unsupported security level, not in time window, unknown
+ *     user, unknown engine, wrong digest, decryption error)
+ *
  * Read on 192.168.98.253 (C1300-24MGP-4X, 4.1.9.92), 2 Dec 2026: 73 log
  * messages, 974 info and 19 notice counted, buffer kept from info, flash
- * from error, console from info; two failed sign-in rows (SSH).
+ * from error, console from info; two failed sign-in rows (SSH). 4 Dec 2026:
+ * TCP listening on 22, 80, 443, 40003 and 40004 (IPv4 and IPv6) with no
+ * connection open; UDP on 67 (DHCP), 123, 161 (SNMP), 546, 1700
+ * (CoAServer) and 5353 ("VSDP,Bonjour"); every SNMP failure counter 0.
  */
 
 const { getScalars, num, text, truth } = require('./switch-read');
 const { walkColumns } = require('./switch-ports');
 const { setVarbinds, I } = require('./snmp-write');
+const { takeInet } = require('./switch-system');
 
 const V = '1.3.6.1.4.1.9.6.1.101';
 const SYSLOG = V + '.82.2';
@@ -45,6 +61,19 @@ const LOG = SYSLOG + '.8.1';
 const RESTARTS = SYSLOG + '.26.1';
 const SEV_COUNTS = SYSLOG + '.21.1';
 const FAILED = V + '.79.86.1';
+const TCP = '1.3.6.1.2.1.6.16.1';
+const UDP = V + '.42.3.1';
+const SNMP_AUTH = {
+  badCommunity: '1.3.6.1.2.1.11.4.0',
+  badCommunityUse: '1.3.6.1.2.1.11.5.0',
+  parseErrors: '1.3.6.1.2.1.11.6.0',
+  badSecurityLevel: '1.3.6.1.6.3.15.1.1.1.0',
+  notInTime: '1.3.6.1.6.3.15.1.1.2.0',
+  unknownUser: '1.3.6.1.6.3.15.1.1.3.0',
+  unknownEngine: '1.3.6.1.6.3.15.1.1.4.0',
+  wrongDigest: '1.3.6.1.6.3.15.1.1.5.0',
+  decryption: '1.3.6.1.6.3.15.1.1.6.0'
+};
 
 const SCALARS = {
   console: SYSLOG + '.2.0',
@@ -122,6 +151,49 @@ async function readFailedSignins(session) {
   })).sort((a, b) => logTime(b.last) - logTime(a.last));
 }
 
+// An application name: the shared walk shows a NUL-padded name as spaced
+// hex ("53 53 48 00 ..."), so that is turned back into its characters.
+function appName(v) {
+  const s = text(v);
+  if (!/^([0-9a-f]{2})( [0-9a-f]{2})*$/i.test(s)) return s;
+  return Buffer.from(s.split(' ').map((h) => parseInt(h, 16))).toString('latin1').replace(/\0[\s\S]*$/, '').trim();
+}
+
+const TCP_STATE = { 1: 'closed', 2: 'listening', 3: 'opening', 4: 'opening', 5: 'open', 6: 'closing', 7: 'closing', 8: 'closing', 9: 'closing', 10: 'closing', 11: 'closing' };
+
+/**
+ * What the switch has open: TCP connections and listening ports, and the
+ * UDP ports it answers on. { tcp: [{ local, localPort, remote, remotePort,
+ * state, app }], udp: [{ local, localPort, app }] }. A listener's remote is
+ * the any address and port 0.
+ */
+async function readConnections(session) {
+  const tcp = [];
+  for (const r of await walkColumns(session, TCP, [7, 8])) {
+    const l = takeInet(r.index);
+    const lp = l && l.rest[0];
+    const rem = l && takeInet(l.rest.slice(1));
+    if (!rem || lp == null) continue;
+    tcp.push({ local: l.address, localPort: lp, remote: rem.address, remotePort: rem.rest[0] == null ? null : rem.rest[0],
+      state: named(TCP_STATE, r.cols[7]), app: appName(r.cols[8]) });
+  }
+  const udp = [];
+  for (const r of await walkColumns(session, UDP, [5])) {
+    const l = takeInet(r.index);
+    if (!l || l.rest[0] == null) continue;
+    udp.push({ local: l.address, localPort: l.rest[0], app: appName(r.cols[5]) });
+  }
+  return { tcp, udp };
+}
+
+/** Requests the switch's SNMP agent turned away, counted since it started; null for any it does not answer. */
+async function readSnmpAuth(session) {
+  const s = await getScalars(session, SNMP_AUTH);
+  const out = {};
+  for (const k of Object.keys(SNMP_AUTH)) out[k] = num(s[k]);
+  return Object.values(out).some((v) => v != null) ? out : null;
+}
+
 const MONTHS = { Jan: 0, Feb: 1, Mar: 2, Apr: 3, May: 4, Jun: 5, Jul: 6, Aug: 7, Sep: 8, Oct: 9, Nov: 10, Dec: 11 };
 /** "02-Dec-2026 18:00:02" as a number that sorts, or 0. The switch's own clock, no time zone. */
 function logTime(t) {
@@ -143,7 +215,9 @@ async function readLogs(session) {
     counts: await safe(readCounts(session), null),
     entries: await safe(readEntries(session, LOG), []),
     restarts: { pending: truth(s.restarted), entries: await safe(readEntries(session, RESTARTS), []) },
-    failedSignins: await safe(readFailedSignins(session), [])
+    failedSignins: await safe(readFailedSignins(session), []),
+    snmpAuth: await safe(readSnmpAuth(session), null),
+    connections: await safe(readConnections(session), null)
   };
 }
 
@@ -168,4 +242,4 @@ async function setLevels(session, levels) {
   return { levels: { buffer: named(SEVERITY, back.buffer), flash: named(SEVERITY, back.flash) } };
 }
 
-module.exports = { readLogs, setLevels, failedIndex, logTime, SCALARS, LOG, RESTARTS, SEV_COUNTS, FAILED, SEVERITIES };
+module.exports = { readLogs, setLevels, failedIndex, logTime, appName, readConnections, readSnmpAuth, SCALARS, LOG, RESTARTS, SEV_COUNTS, FAILED, TCP, UDP, SNMP_AUTH, SEVERITIES };

@@ -102,3 +102,28 @@ test.describe('Unexpected restarts with a crash report on flash', () => {
     await expect(card.getByRole('button', { name: 'Show report' })).toBeVisible();
   });
 });
+
+// The recording of .253 made on 4 Dec 2026: SSH, HTTP, HTTPS and the CWA
+// ports listening on IPv4 and IPv6, six UDP ports, no connection open. One
+// HTTPS connection is added here, laid out as the MIB gives it.
+const TCP = '1.3.6.1.2.1.6.16.1';
+const CONN = '1.4.192.0.2.253.443.1.4.203.0.113.5.51544';
+test.describe('Open connections', () => {
+  test('lists the listening ports, each once, and says no one is connected', async ({ page }) => {
+    await openSection(page, 'Security', 'Who is signed in');
+    await expect(page.getByRole('heading', { name: 'Open connections', level: 3 })).toBeVisible();
+    await expect(page.getByText('No one is connected over SSH, Telnet or the web pages now.', { exact: false })).toBeVisible();
+    await expect(page.getByRole('row', { name: /^SSH 22 TCP IPv4, IPv6$/ })).toBeVisible();
+    await expect(page.getByRole('row', { name: /^CWA HTTPS 40004 TCP/ })).toBeVisible();
+    await expect(page.getByRole('row', { name: /^NTP 123 UDP IPv4$/ })).toBeVisible();
+    await expect(page.getByText('The switch has turned away no SNMP request since it started.')).toBeVisible();
+  });
+
+  test.describe('with a connection open', () => {
+    test.use({ onSwitch: { varbinds: [[TCP + '.7.' + CONN, 2, 5], [TCP + '.8.' + CONN, 4, { $buf: Buffer.from('HTTPS').toString('hex') }]] } });
+    test('shows who is connected', async ({ page }) => {
+      await openSection(page, 'Security', 'Who is signed in');
+      await expect(page.getByRole('row', { name: /203\.0\.113\.5:51544 192\.0\.2\.253:443 HTTPS Open/ })).toBeVisible();
+    });
+  });
+});

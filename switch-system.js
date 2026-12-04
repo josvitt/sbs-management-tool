@@ -22,6 +22,14 @@
  *     .8 rlSntpAuthenticationState, .14 rlSntpPort, .20 rlSntpTimeSinceLastSync,
  *     .17 rlSntpConfigServerInetTable (index: address type, length, address):
  *       .3 polled, .9 key id (Unsigned32, 0 none), .10 row status
+ *   rlSntpNtpConfig 92.2.1: .3 rlSntpNtpConfigSysStratum (the switch's own
+ *     stratum), .16 rlSntpNtpConfigSrvTable (index: 1 the primary polled
+ *     server, 2 the server the clock is synced to): .2 address type
+ *     (16 = a name), .3 address, .6 sync type (none 1, unicast 2, anycast 3,
+ *     broadcast 4), .7 stratum. .253 (4.1.9.92, 4 Dec 2026): own stratum 3,
+ *     both rows time-b.timefreq.bldrdoc.gov, unicast, stratum 1. The
+ *     IpAddress scalars of the same group read 0.0.0.0 for a server named
+ *     by host name, so the table is read instead.
  *   rlAAALocalUserTable 79.17.1: .1 name, .2 password, .3 privilege,
  *     .4 row status, .5 locked(0)/usable(1), .6 failed logins. The password
  *     is written as "$" and the clear text; the switch stores a salted
@@ -48,10 +56,13 @@
 const snmp = require('net-snmp');
 const { getChunk, getScalars, walkSubtree, num, truth, text } = require('./switch-read');
 const { setVarbinds, tryForms, getInt, getBytes, I, G, ROW } = require('./snmp-write');
+const { walkColumns } = require('./switch-ports');
 const mgmtAcl = require('./switch-mgmt-acl');
 
 const V = '1.3.6.1.4.1.9.6.1.101';
 const TIME = V + '.92.1';
+const SNTP_NTP = V + '.92.2.1';
+const SNTP_SYNC = SNTP_NTP + '.16.1';
 const SNTP = V + '.92.2.2';
 const SNTP_SERVERS = SNTP + '.17.1';
 const USERS = V + '.79.17.1';
@@ -78,6 +89,7 @@ const SCALARS = {
   sntpAuth: SNTP + '.8.0',
   sntpPort: SNTP + '.14.0',
   sntpSinceSync: SNTP + '.20.0',
+  ownStratum: SNTP_NTP + '.3.0',
   localUsers: V + '.79.5.0',
   pwMinLength: V + '.79.42.0',
   pwComplexity: V + '.79.61.0',
@@ -100,6 +112,7 @@ const SCALARS = {
 };
 
 const METHOD = { 1: 'none', 2: 'sntp', 3: 'ntp' };
+const SYNC_TYPE = { 1: 'none', 2: 'unicast', 3: 'anycast', 4: 'broadcast' };
 const DST_MODE = { 1: 'recurring', 2: 'date', 3: 'none' };
 const CLOCK = { 1: 'invalid', 2: 'manuallySet', 3: 'synchronizedBySntp', 4: 'setByRtc', 5: 'setByPnP' };
 const SERVER_STATUS = { 1: 'unknown', 2: 'inProcess', 3: 'up', 4: 'down' };
@@ -167,6 +180,19 @@ function columns(vbs, base) {
   return Array.from(rows.values());
 }
 
+/**
+ * The server the clock is synced to now: { address, type, stratum }, or
+ * null when it is synced to none (sync type none, or no row).
+ */
+async function readSynced(session) {
+  const rows = await walkColumns(session, SNTP_SYNC, [2, 3, 6, 7]);
+  const r = rows.find((x) => x.index[0] === 2);
+  if (!r || Number(r.cols[6]) === 1 || r.cols[3] == null) return null;
+  const type = num(r.cols[2]);
+  const address = inetValue(type, r.cols[3]);
+  return address ? { address, type: SYNC_TYPE[Number(r.cols[6])] || null, stratum: num(r.cols[7]) } : null;
+}
+
 async function readServers(session) {
   const out = [];
   for (const r of columns(await walkSubtree(session, SNTP_SERVERS), SNTP_SERVERS)) {
@@ -208,12 +234,12 @@ async function readUsers(session) {
 // The scalars Clock and time servers' time part reads (readTime).
 const TIME_SCALARS = {};
 for (const k of ['dateTime', 'method', 'zoneOffset', 'zoneCode', 'dstMode', 'dstStart', 'dstEnd', 'dstOffset', 'dstCode',
-  'totalOffset', 'zoneName', 'clockStatus', 'sntpUnicast', 'sntpPoll', 'sntpAuth', 'sntpPort', 'sntpSinceSync']) TIME_SCALARS[k] = SCALARS[k];
+  'totalOffset', 'zoneName', 'clockStatus', 'sntpUnicast', 'sntpPoll', 'sntpAuth', 'sntpPort', 'sntpSinceSync', 'ownStratum']) TIME_SCALARS[k] = SCALARS[k];
 
 const port = (v) => (v == null ? null : Number(v));
 
 // The `time` part of readSystem from its scalars and the time servers.
-function timeFrom(s, servers) {
+function timeFrom(s, servers, synced) {
   return {
     now: switchDateTime(text(s.dateTime)),
     method: METHOD[Number(s.method)] || null,
@@ -235,7 +261,9 @@ function timeFrom(s, servers) {
       poll: truth(s.sntpPoll),
       auth: enabled(s.sntpAuth),
       port: port(s.sntpPort),
-      sinceSyncSec: num(s.sntpSinceSync)
+      sinceSyncSec: num(s.sntpSinceSync),
+      ownStratum: num(s.ownStratum),
+      synced  // null: following no server; left out when the switch did not answer
     },
     servers
   };
@@ -248,7 +276,8 @@ function timeFrom(s, servers) {
 async function readTime(session) {
   const s = await getScalars(session, TIME_SCALARS, 15);
   const servers = await readServers(session).catch(() => []);
-  return timeFrom(s, servers);
+  const synced = await readSynced(session).catch(() => undefined);
+  return timeFrom(s, servers, synced);
 }
 
 /**
@@ -287,14 +316,15 @@ async function readExcludedWords(session) {
  */
 async function readSystem(session) {
   const s = await getScalars(session, SCALARS, 15);
-  const [servers, users, rules, excluded] = await Promise.all([
+  const [servers, synced, users, rules, excluded] = await Promise.all([
     readServers(session).catch(() => []),
+    readSynced(session).catch(() => undefined),
     readUsers(session).catch(() => []),
     mgmtAcl.readRules(session).catch(() => []),
     readExcludedWords(session).catch(() => [])
   ]);
   return {
-    time: timeFrom(s, servers),
+    time: timeFrom(s, servers, synced),
     users: { localEnabled: truth(s.localUsers), list: users, rules: passwordRules(s, excluded) },
     access: {
       telnet: truth(s.telnet),
@@ -722,4 +752,4 @@ async function setService(session, service, on) {
 }
 
 module.exports = { readSystem, readTime, clockScalars, setTimeZone, setSummerTime, dstRule, dstText, DST_PRESETS, setSntp, setClock, addSntpServer, removeSntpServer, sntpServerIndex, checkSntpServer,
-  setUserPrivilege, deleteUser, addUser, setUserPassword, checkPassword, setService, normaliseOffset, stringIndex, switchDateTime, takeInet, inetText, SCALARS, SNTP_SERVERS, USERS, PASSWORDS, MNG_RULES };
+  setUserPrivilege, deleteUser, addUser, setUserPassword, checkPassword, setService, normaliseOffset, stringIndex, switchDateTime, takeInet, inetText, SCALARS, SNTP_SERVERS, SNTP_SYNC, USERS, PASSWORDS, MNG_RULES };

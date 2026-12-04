@@ -126,6 +126,8 @@
     { key: 'auth', title: 'Signed in now', page: 'who', needs: () => true },
     // The sign-ins the switch refused, from the switch log's reader (38-switch-log.js).
     { key: 'signins', title: 'Failed sign-ins', page: 'who', needs: () => true },
+    // What the switch has open: connections and listening ports (38-switch-log.js).
+    { key: 'conns', title: 'Open connections', page: 'who', needs: () => true },
 
     // ---- Configure: QoS ----
     { key: 'qos', title: 'Settings and queues', page: 'qos', needs: () => true,
@@ -1274,6 +1276,7 @@
     swlog: [],
     restarts: [],
     signins: [],
+    conns: [],
     qdrops: [],
     stormdrops: [],
     tcam: [],

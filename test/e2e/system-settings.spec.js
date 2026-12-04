@@ -41,3 +41,12 @@ test.describe('Summer time', () => {
     await expect(page.getByRole('row', { name: /^Summer time/ })).toContainText('On, EU rule, 60 min');
   });
 });
+
+// The recording of .253 made on 4 Dec 2026: synced to
+// time-b.timefreq.bldrdoc.gov, stratum 1.
+test.describe('Time server in use', () => {
+  test('the SNTP row says which server the clock follows', async ({ page }) => {
+    await openSection(page, 'System', 'Name and time');
+    await expect(page.getByText('Following time-b.timefreq.bldrdoc.gov, stratum 1.', { exact: false })).toBeVisible();
+  });
+});
