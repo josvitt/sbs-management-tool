@@ -1304,6 +1304,47 @@ control and access list denies were 0 before. So the clears do reset the
 counters the cards read. A SET of `rlIfClearPortMacAddresses` with ifIndex 999999 was
 refused with wrongValue, and the switch's last-error row gave no reason text.
 
+## Sign-in settings (`switch-access.js`, v2.23)
+
+Read on .253 (4.1.9.92), 4 Dec 2026: console idle 0 (never), SSH and
+Telnet idle 600 s (`rlLCliSshTimeout` V.74.6, `rlLCliTelnetTimeout` V.74.7,
+Unsigned32), web idle 600 s over HTTP and HTTPS (V.66.7, V.66.29), web
+session limits 0 (V.66.31, V.66.32), password expiry 0 (V.79.67), delay
+after a failed sign-in 0 (V.79.79, and .80 the delay in force).
+
+The app sets each with one SET of its own type (Gauge for the V.74 three,
+Integer for the rest) and reads it back. It refuses an idle time under a
+minute, though the MIB allows it: a session that signs out that fast locks
+the operator out of fixing it.
+
+Set on .253 (4.1.9.92), 4 Dec 2026, `scripts/switch-test-signin.js`: the
+console, SSH, Telnet and both web idle times, password expiry (365 days)
+and the sign-in delay (2 s) each took one SET, read back and were put back.
+The web session limits did not: every SET of `rlEmWebMaxHardTimeout`
+(V.66.31) and `rlEmWebMaxHttpsHardTimeout` (V.66.32) answered commitFailed,
+"Committing variable ... failed", for 1, 24, 3600 and 86400, alone; with the
+idle time in the same PDU it answered undoFailed on the idle time and
+nothing changed (`scripts/switch-probe-web-limit.js`). The MIB supports
+the write; the switch refuses it; cause unknown. The app shows both limits
+read only.
+
+Sign-in methods, read only. `rlAAALineTable` (V.79.16.1) has one row per
+way in, index port type (network 1, console 2), ifIndex 0, service (telnet 1,
+http 2, ssh 3, https 4, debug 7); column 4 names the method list for
+signing in (level 1), column 18 for enable (level 15). On .253: console
+`login_c_default`/`enable_c_default`, SSH `login_SSH`/`enable_SSH`, Telnet
+`login_n_default`/`enable_n_default`, web `http` and `https`. In
+`rlAAAMethodListTable` (V.79.15.1) every sign-in list tries local users (3),
+the console and Telnet enable lists the enable password (2), and
+`enable_SSH` "succeed" (6): enable over SSH asks for nothing. Command
+authorization (`rlAAACommandsLineTable` V.79.94) is "succeed" at levels 1, 7
+and 15; command accounting goes to TACACS+ (5).
+
+Column 19 of the line table is the line password and column 25 its salt.
+The reader walks column 4 only (ten rows of read-ahead land in column 5)
+and asks for column 18 by GET, row by row, so no request comes near them.
+A test checks it.
+
 ## MIB databases
 
 `public/mib/oid-db.json` (C1200/C1300) and `oid-db-c1300x.json` (C1300X) are

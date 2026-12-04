@@ -328,3 +328,77 @@ test('the key list never reads the fingerprint algorithm: reading it for an ECDS
   await access.readAccess(s);
   assert.ok(!s.asked.some((o) => String(o).replace(/^(bulk|next):/, '').startsWith(access.SSH_PRINTS + '.2')));
 });
+
+// ---- Sign-in settings and methods (v2.23), from .253's recorded rows ----
+
+function recorded253() {
+  process.env.SNMP_MAX_RPS = '100000';
+  const { recordedAgent } = require('../scripts/lib/snmp-recording');
+  const fx = require('./fixtures/live/switch-253-agent.json');
+  return recordedAgent(fx.varbinds).session({});
+}
+
+test('readSignInSettings reads the timeouts, password expiry and delay as .253 answered', async () => {
+  assert.deepEqual(await access.readSignInSettings(recorded253()), {
+    consoleIdleSec: 0, sshIdleSec: 600, telnetIdleSec: 600, webIdleSec: 600, webHttpsIdleSec: 600,
+    webMaxSec: 0, webHttpsMaxSec: 0, passwordDays: 0, delaySec: 0, delayNowSec: 0
+  });
+});
+
+test('readSignInMethods names each way in and what its lists try, as .253 answered', async () => {
+  const m = await access.readSignInMethods(recorded253());
+  assert.deepEqual(m.ways.map((w) => [w.way, w.signIn.list, w.signIn.methods.join('+'), w.enable.list, w.enable.methods.join('+')]), [
+    ['console', 'login_c_default', 'local users', 'enable_c_default', 'enable password'],
+    ['ssh', 'login_SSH', 'local users', 'enable_SSH', 'none'],
+    ['telnet', 'login_n_default', 'local users', 'enable_n_default', 'enable password'],
+    ['http', 'http', 'local users', 'http', 'local users'],
+    ['https', 'https', 'local users', 'https', 'local users']]);
+  assert.ok(m.commands.some((c) => c.action === 'accounting' && c.way === 'ssh' && c.methods.join() === 'TACACS+'));
+  assert.ok(m.commands.filter((c) => c.action === 'authorization').every((c) => c.methods.join() === 'none'));
+});
+
+test('the sign-in methods never ask for the line password or its salt (columns 19 and 25)', async () => {
+  const s = recorded253();
+  const got = [], walked = [];
+  for (const f of ['get', 'getNext', 'getBulk']) {
+    const orig = s[f].bind(s);
+    s[f] = (oids, ...rest) => {
+      (f === 'get' ? got : walked).push(...oids);
+      const cb = rest[rest.length - 1];
+      rest[rest.length - 1] = (e, vbs) => { (vbs || []).flat().forEach((vb) => vb && got.push(vb.oid)); cb(e, vbs); };
+      return orig(oids, ...rest);
+    };
+  }
+  await access.readAccess(s);
+  const L = access.LINES;
+  const col = (o) => Number(o.slice(L.length + 1).split('.')[0]);
+  const line = got.filter((o) => o.startsWith(L + '.'));
+  assert.ok(line.some((o) => col(o) === 18), 'level 15 is asked for by GET');
+  assert.deepEqual(line.filter((o) => col(o) === 19 || col(o) === 25), [], 'nothing asked for or answered from columns 19 or 25');
+  assert.deepEqual(walked.filter((o) => o.startsWith(L)).map(col).filter((c) => c > 5), [], 'the line table is walked only from column 4');
+});
+
+test('a sign-in setting is one SET of its own type, read back', async () => {
+  const S = access.SIGNIN;
+  const v = {};
+  for (const [, [oid, type]] of Object.entries(S)) v[oid] = [type === 'G' ? T.Gauge : T.Integer, 0];
+  const s = fakeSession(v);
+  const r = await access.setSignInSetting(s, 'sshIdleSec', 900);
+  assert.equal(r.via, 'one SET');
+  assert.deepEqual(s.sets[0], [{ oid: S.sshIdleSec[0], type: T.Gauge, value: 900 }]);
+  await access.setSignInSetting(s, 'passwordDays', 90);
+  assert.deepEqual(s.sets[1], [{ oid: S.passwordDays[0], type: T.Integer, value: 90 }]);
+  assert.equal((await access.readSignInSettings(s)).passwordDays, 90);
+  await access.setSignInSetting(s, 'sshIdleSec', 0);
+  assert.equal((await access.readSignInSettings(s)).sshIdleSec, 0);
+});
+
+test('a sign-in setting out of range, or one that could lock you out, is refused before any SET', async () => {
+  const s = fakeSession({});
+  await assert.rejects(access.setSignInSetting(s, 'sshIdleSec', 30), /0 \(off\) or 60 to/);
+  await assert.rejects(access.setSignInSetting(s, 'webMaxSec', 3600), /shown only: the switch refuses/);
+  await assert.rejects(access.setSignInSetting(s, 'delaySec', 11), /0 \(off\) or 1 to 10/);
+  await assert.rejects(access.setSignInSetting(s, 'passwordDays', 1.5), /Password expiry/);
+  await assert.rejects(access.setSignInSetting(s, 'linePassword', 1), /setting must be/);
+  assert.equal(s.sets.length, 0);
+});

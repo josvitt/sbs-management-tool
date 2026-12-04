@@ -52,6 +52,31 @@
  *   CISCOSB-EMBWEB, V.66: .12 HTTPS port, .13 HTTPS on, .26 the certificate
  *     HTTPS uses (rlEmWebHttpsActiveCertificateId)
  *
+ *   Sign-in settings (v2.23), scalars, each 0 = off:
+ *     CISCOSB-LCLI V.74: .2 rlLCliTimeout (console), .6 SSH, .7 Telnet
+ *       (Unsigned32, seconds without input before the CLI signs out)
+ *     CISCOSB-EMBWEB V.66: .7 rlEmWebMaxIdleTimeout (HTTP) and .29 HTTPS
+ *       (seconds without a request), .31 rlEmWebMaxHardTimeout (HTTP) and .32
+ *       HTTPS (seconds after sign-in, however busy; at most 168 hours)
+ *     CISCOSB-AAA V.79: .67 rlAAAPasswordGlobalAgingTime (0..365 days),
+ *       .79 rlAAALoginAttemptsDelay (0..10 s between failed sign-ins), .80
+ *       the delay in force now (read only here)
+ *   Sign-in methods (read only), CISCOSB-AAA V.79:
+ *     rlAAAMethodListTable .15.1 (index: name as length + characters): .2 to
+ *       .8 MethodType1..7 (RlAAAMethodtype: deny 0, line password 1, enable
+ *       password 2, local users 3, RADIUS 4, TACACS+ 5, none 6, already
+ *       signed in 7), tried in order until one answers.
+ *     rlAAALineTable .16.1 (index: port type (network 1, console 2), ifIndex
+ *       0, service (telnet 1, http 2, ssh 3, https 4, ... debug 7)): .4 the
+ *       method list for level 1 (signing in) ... .18 for level 15 (enable).
+ *       Column 19 is the line password and 25 its salt: never read. Column 4
+ *       is walked (the walk's read-ahead lands in column 5) and column 18 is
+ *       asked for by GET, row by row, so no request comes near column 19.
+ *     rlAAACommandsMethodListTable .93.1 (index: action (authorization 1,
+ *       accounting 2), level, name): .4 to .10 method types.
+ *     rlAAACommandsLineTable .94.1 (index: action, level, port type, ifIndex,
+ *       service): .6 the method list name.
+ *
  * Read on 192.168.98.253 (C1300-24MGP-4X, 4.1.9.92), 3 Dec 2026: no banner
  * text, every banner shown on SSH, Telnet and console; lockout off (all 0,
  * enable false), access list during a block 'console-only'; certificates 1
@@ -61,8 +86,8 @@
 
 const snmp = require('net-snmp');
 const { getChunk, getScalars, num, truth, text } = require('./switch-read');
-const { walkColumns } = require('./switch-ports');
-const { setVarbinds, tryForms, nameIndex, I, OCT } = require('./snmp-write');
+const { walkColumns, getRows } = require('./switch-ports');
+const { setVarbinds, tryForms, nameIndex, I, G, OCT } = require('./snmp-write');
 const { boundedWalkRaw } = require('./snmp-core');
 
 const V = '1.3.6.1.4.1.9.6.1.101';
@@ -198,7 +223,9 @@ async function readAccess(session) {
     lockout: await safe(readLockout(session, s), null),
     https: { on: truth(s.https), port: num(s.httpsPort), certificate: num(s.httpsCert) },
     certificates: await safe(readCertificates(session), []),
-    ssh: { keyAuth: enabled(s.sshKeyAuth), keyAlone: enabled(s.sshKeyAlone), keys: await safe(readSshKeys(session), []) }
+    ssh: { keyAuth: enabled(s.sshKeyAuth), keyAlone: enabled(s.sshKeyAlone), keys: await safe(readSshKeys(session), []) },
+    signIn: await safe(readSignInSettings(session), null),
+    methods: await safe(readSignInMethods(session), null)
   };
 }
 
@@ -458,6 +485,125 @@ async function endBlock(session) {
   return { blocking: s.quietMode == null ? null : Number(s.quietMode) === 1 };
 }
 
+// ---- Sign-in settings: idle timeouts, password expiry, delay ----
+
+// key: [oid, SNMP type, lowest non-zero value, highest, refused]. 0 turns
+// each off. 'refused': read only here. The web session limits (V.66.31,
+// .32) answered commitFailed on .253 (4.1.9.92), 4 Dec 2026, to every value
+// tried (1, 24, 3600, 86400, and 86400 with the idle time in the same PDU):
+// the MIB supports the write, the switch refuses it, cause unknown.
+// The lowest is the app's floor, not the switch's: a CLI or web session
+// that signs out within a minute locks the operator out of fixing it.
+const SIGNIN = {
+  consoleIdleSec: [V + '.74.2.0', 'G', 60, 3932159],
+  sshIdleSec: [V + '.74.6.0', 'G', 60, 3932159],
+  telnetIdleSec: [V + '.74.7.0', 'G', 60, 3932159],
+  webIdleSec: [V + '.66.7.0', 'I', 60, 3932159],
+  webHttpsIdleSec: [V + '.66.29.0', 'I', 60, 3932159],
+  webMaxSec: [V + '.66.31.0', 'I', 300, 604800, 'refused'],
+  webHttpsMaxSec: [V + '.66.32.0', 'I', 300, 604800, 'refused'],
+  passwordDays: [V + '.79.67.0', 'I', 1, 365],
+  delaySec: [V + '.79.79.0', 'I', 1, 10]
+};
+const SIGNIN_WORDS = {
+  consoleIdleSec: 'The console idle time', sshIdleSec: 'The SSH idle time', telnetIdleSec: 'The Telnet idle time',
+  webIdleSec: 'The web idle time', webHttpsIdleSec: 'The HTTPS idle time', webMaxSec: 'The web session limit',
+  webHttpsMaxSec: 'The HTTPS session limit', passwordDays: 'Password expiry', delaySec: 'The sign-in delay'
+};
+const DELAY_NOW = V + '.79.80.0';
+const METHOD_LISTS = V + '.79.15.1';
+const LINES = V + '.79.16.1';
+const CMD_LISTS = V + '.79.93.1';
+const CMD_LINES = V + '.79.94.1';
+const METHOD = { 0: 'deny', 1: 'line password', 2: 'enable password', 3: 'local users', 4: 'RADIUS', 5: 'TACACS+', 6: 'none', 7: 'already signed in' };
+// rlAAALineTable rows by port type and service; the debug line is not a way in.
+const LINE_WAY = { '1.0.1': 'telnet', '1.0.2': 'http', '1.0.3': 'ssh', '1.0.4': 'https', '2.0.0': 'console' };
+const WAY_ORDER = ['console', 'ssh', 'telnet', 'http', 'https'];
+
+/** A name index (length, then characters) as text. */
+function nameOf(index) {
+  return index.length && index[0] === index.length - 1 ? Buffer.from(index.slice(1)).toString('latin1') : null;
+}
+
+/** The method types of a row, in order, up to the first unused slot. */
+function methodsOf(cols, from, to) {
+  const out = [];
+  for (let c = from; c <= to; c++) {
+    if (cols[c] == null) break;
+    const m = Number(cols[c]);
+    if (m === 0 && out.length) break;   // deny(0) after a method: the slot is unused
+    out.push(METHOD[m] || 'method ' + m);
+    if (m === 0) break;
+  }
+  return out;
+}
+
+/** The sign-in settings: idle timeouts, session limits, password expiry and the delay. */
+async function readSignInSettings(session) {
+  const map = {};
+  for (const [k, [oid]] of Object.entries(SIGNIN)) map[k] = oid;
+  map.delayNow = DELAY_NOW;
+  const s = await getScalars(session, map);
+  const out = {};
+  for (const k of Object.keys(SIGNIN)) out[k] = num(s[k]);
+  out.delayNowSec = num(s.delayNow);
+  return out;
+}
+
+/**
+ * Which method lists each way in uses, and what each list tries:
+ * { ways: [{ way, signIn: { list, methods }, enable: { list, methods } }],
+ *   commands: [{ action, level, way, list, methods }] }.
+ */
+async function readSignInMethods(session) {
+  const lists = new Map();
+  for (const r of await walkColumns(session, METHOD_LISTS, [2, 3, 4, 5, 6, 7, 8])) {
+    const name = nameOf(r.index);
+    if (name != null) lists.set(name, methodsOf(r.cols, 2, 8));
+  }
+  const level1 = await walkColumns(session, LINES, [4]);
+  const keys = level1.map((r) => r.key).filter((k) => LINE_WAY[k]);
+  // Column 18 by GET, row by row: never a walk, which would run on into
+  // column 19, the line password.
+  const level15 = new Map((await getRows(session, LINES, [18], keys)).map((r) => [r.key, r.cols[18]]));
+  const entry = (v) => {
+    const list = v == null ? null : text(v);
+    return list == null ? null : { list: list || null, methods: list ? (lists.get(list) || null) : null };
+  };
+  const ways = level1.filter((r) => LINE_WAY[r.key])
+    .map((r) => ({ way: LINE_WAY[r.key], signIn: entry(r.cols[4]), enable: entry(level15.get(r.key)) }))
+    .sort((a, b) => WAY_ORDER.indexOf(a.way) - WAY_ORDER.indexOf(b.way));
+
+  const cmdLists = new Map();
+  for (const r of await walkColumns(session, CMD_LISTS, [4, 5, 6, 7, 8, 9, 10])) {
+    const [action, level] = r.index;
+    const name = nameOf(r.index.slice(2));
+    if (name != null) cmdLists.set(action + '.' + level + '.' + name, methodsOf(r.cols, 4, 10));
+  }
+  const commands = [];
+  for (const r of await walkColumns(session, CMD_LINES, [6])) {
+    const [action, level, type, ifx, service] = r.index;
+    const way = LINE_WAY[type + '.' + ifx + '.' + service];
+    if (!way || (action !== 1 && action !== 2)) continue;
+    const list = text(r.cols[6]) || null;
+    commands.push({ action: action === 1 ? 'authorization' : 'accounting', level, way, list, methods: list ? (cmdLists.get(action + '.' + level + '.' + list) || null) : null });
+  }
+  return { ways, commands };
+}
+
+/** Set one sign-in setting (a key of SIGNIN) to `value`, 0 to turn it off. */
+async function setSignInSetting(session, key, value) {
+  const spec = SIGNIN[key];
+  if (!spec) throw new Error('setting must be one of ' + Object.keys(SIGNIN).join(', ') + '.');
+  const [oid, type, lo, hi, refused] = spec;
+  if (refused) throw new Error(SIGNIN_WORDS[key] + ' is shown only: the switch refuses every value the app tried.');
+  const n = Number(value);
+  if (!Number.isInteger(n) || (n !== 0 && (n < lo || n > hi))) throw new Error(SIGNIN_WORDS[key] + ' is 0 (off) or ' + lo + ' to ' + hi + '.');
+  const vb = (type === 'G' ? G : I)(oid, n);
+  const r = await tryForms(session, [['one SET', [[vb]]]], async () => (await readSignInSettings(session))[key] === n);
+  return Object.assign({ setting: key, value: n }, r);
+}
+
 // ---- HTTPS certificate ----
 
 const CERT_FIELDS = { country: [3, 2, 2], state: [4, 1, 64], locality: [5, 1, 64], organization: [6, 1, 64], unit: [7, 1, 64], commonName: [8, 1, 64] };
@@ -500,6 +646,6 @@ async function generateCertificate(session, opts) {
 }
 
 module.exports = {
-  readAccess, readBanners, readLockout, readCertificates, readSshKeys, addSshKey, deleteSshKey, setSshKeyOption, parsePublicKey, setBannerText, setBannerShown, setLockout, endBlock, generateCertificate,
-  bannerSections, certTime, certName, BANNER_TEXT, BANNER_SHOW, BANNER_CLEAR, QUIET, QUIET_END, CERTS, CERT_GEN, SSH_KEYS, SSH_PRINTS, SCALARS, BANNERS, WAYS
+  readAccess, readBanners, readLockout, readSignInSettings, readSignInMethods, setSignInSetting, readCertificates, readSshKeys, addSshKey, deleteSshKey, setSshKeyOption, parsePublicKey, setBannerText, setBannerShown, setLockout, endBlock, generateCertificate,
+  bannerSections, certTime, certName, BANNER_TEXT, BANNER_SHOW, BANNER_CLEAR, QUIET, QUIET_END, CERTS, CERT_GEN, SSH_KEYS, SSH_PRINTS, SCALARS, BANNERS, WAYS, SIGNIN, LINES, METHOD_LISTS, CMD_LISTS, CMD_LINES, DELAY_NOW
 };
