@@ -15324,6 +15324,7 @@
   },
   "/api/serial/ports": {
    "get": {
+    "description": "Written by hand (x-hand-written): the answer depends on the machine. error is there only when listing the ports failed (or serial support is not installed), and each port's fields come from the operating system.",
     "operationId": "get_api_serial_ports",
     "responses": {
      "200": {
@@ -15344,13 +15345,39 @@
            "type": "string"
           },
           "ports": {
+           "items": {
+            "properties": {
+             "label": {
+              "type": "string"
+             },
+             "manufacturer": {
+              "type": [
+               "null",
+               "string"
+              ]
+             },
+             "path": {
+              "type": "string"
+             },
+             "serialNumber": {
+              "type": [
+               "null",
+               "string"
+              ]
+             }
+            },
+            "required": [
+             "path",
+             "label"
+            ],
+            "type": "object"
+           },
            "type": "array"
           }
          },
          "required": [
           "available",
           "baudRates",
-          "error",
           "ports"
          ],
          "type": "object"
@@ -15368,6 +15395,7 @@
      "status": 200,
      "url": "/api/serial/ports"
     },
+    "x-hand-written": true,
     "x-verified": true,
     "x-writes-switch": false
    }
