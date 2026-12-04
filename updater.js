@@ -7,12 +7,18 @@
  * user's click prepares that release beside the running app, under
  * updates/staging/<version>/:
  *
- *   1. download the release's source archive (the repository is public, so
- *      no token is used);
+ *   1. download the release's bundle, sbs-management-tool-v<version>.tar.gz:
+ *      the app with its production node_modules already installed, built
+ *      and checked in CI (scripts/build-bundle.sh, scripts/check-bundle.js),
+ *      and check its SHA-256 against the one GitHub gives for the file (the
+ *      repository is public, so no token is used);
  *   2. unpack it (targz.js) and check its package.json says that version;
- *   3. `npm ci --omit=dev` in it, so its own dependencies are ready;
+ *   3. its dependencies came with it: nothing is installed. Only a release
+ *      without a bundle (the workflow never publishes one, but a release
+ *      made by hand could be) falls back to the source archive and
+ *      `npm ci --omit=dev`;
  *   4. `node scripts/self-check.js` in it: every module of the new version
- *      must load before anything is swapped.
+ *      must load, from its own folder, before anything is swapped.
  *
  * Only then does it write updates/pending.json and ask server.js to restart.
  * Install answers at once; the work goes on in the background and reports
@@ -27,6 +33,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const { execFile } = require('child_process');
 const boot = require('./update-boot');
 const { extractTarGz } = require('./targz');
@@ -39,6 +46,34 @@ const FIRST_CHECK_MS = 2 * 60 * 1000;
 const CONFIRM_AFTER_MS = 60 * 1000;
 const MAX_DOWNLOAD = 100 * 1024 * 1024;
 const NPM_TIMEOUT_MS = 15 * 60 * 1000;
+// Hosts a download may be redirected to: GitHub's own (codeload for the
+// source archive, release-assets/objects.githubusercontent.com for a
+// release's files).
+const GITHUB_HOST = /^https:\/\/([a-z0-9-]+\.)*github(usercontent)?\.com\//i;
+
+/** A release's bundle file name; the release workflow uploads it. */
+function bundleName(version) { return 'sbs-management-tool-v' + version + '.tar.gz'; }
+
+/**
+ * The bundle among a release's assets (GitHub's release JSON), or null.
+ * `digest` is GitHub's own "sha256:<hex>" for the file; `sha256Url` is the
+ * <name>.sha256 file the workflow uploads beside it, used when GitHub gives
+ * no digest.
+ */
+function bundleAsset(release, version, repo) {
+  const assets = Array.isArray(release && release.assets) ? release.assets : [];
+  const name = bundleName(version);
+  const prefix = 'https://github.com/' + (repo || REPO) + '/releases/download/';
+  const okUrl = (a) => a && typeof a.browser_download_url === 'string' && a.browser_download_url.startsWith(prefix);
+  const file = assets.find((a) => a && a.name === name && okUrl(a));
+  if (!file) return null;
+  const sum = assets.find((a) => a && a.name === name + '.sha256' && okUrl(a));
+  const digest = typeof file.digest === 'string' && /^sha256:[0-9a-f]{64}$/i.test(file.digest) ? file.digest.toLowerCase() : null;
+  return {
+    name, url: file.browser_download_url, size: Number(file.size) || null,
+    digest, sha256Url: sum ? sum.browser_download_url : null
+  };
+}
 
 /**
  * deps: { appDir, fetch, log, run (child-process runner), restart }.
@@ -129,7 +164,8 @@ function create(deps) {
       record.latest = {
         version, tag: b.tag_name, name: b.name || b.tag_name,
         notes: String(b.body || '').slice(0, 20000),
-        publishedAt: b.published_at || null, url: b.html_url || null
+        publishedAt: b.published_at || null, url: b.html_url || null,
+        bundle: bundleAsset(b, version, REPO)
       };
       log.info('update', 'Checked for updates', { current: currentVersion(), latest: version });
     } catch (e) {
@@ -142,23 +178,47 @@ function create(deps) {
     return status();
   }
 
-  async function download(tag, onProgress) {
-    // The API answers with a redirect to codeload.github.com.
-    const r = await api(API + '/repos/' + REPO + '/tarball/' + encodeURIComponent(tag),
-      { redirect: 'manual', signal: AbortSignal.timeout(60000) });
-    let res = r;
-    if (r.status >= 300 && r.status < 400) {
-      const loc = r.headers.get('location');
-      if (!loc || !/^https:\/\/([a-z0-9-]+\.)*github(usercontent)?\.com\//i.test(loc)) {
-        throw new Error('GitHub sent the download somewhere unexpected.');
-      }
-      res = await doFetch(loc, { headers: { 'User-Agent': 'sbs-management-tool-updater' }, signal: AbortSignal.timeout(5 * 60000) });
-    }
+  // One redirect is followed, and only to a GitHub host.
+  async function follow(r) {
+    if (r.status < 300 || r.status >= 400) return r;
+    const loc = r.headers.get('location');
+    if (!loc || !GITHUB_HOST.test(loc)) throw new Error('GitHub sent the download somewhere unexpected.');
+    return doFetch(loc, { headers: { 'User-Agent': 'sbs-management-tool-updater' }, signal: AbortSignal.timeout(5 * 60000) });
+  }
+  async function body(res, onProgress, limit) {
     if (!res.ok) throw new Error('Download failed: ' + explain(res));
     const len = Number(res.headers.get('content-length') || 0);
-    if (len > MAX_DOWNLOAD) throw new Error('The release archive is larger than expected.');
+    if (len > limit) throw new Error('The release archive is larger than expected.');
     if (onProgress) onProgress(0, len || null);
-    return readLimited(res, MAX_DOWNLOAD, (n) => onProgress && onProgress(n, len || null));
+    return readLimited(res, limit, (n) => onProgress && onProgress(n, len || null));
+  }
+  const fileGet = (url) => doFetch(url, { headers: { 'User-Agent': 'sbs-management-tool-updater' },
+    redirect: 'manual', signal: AbortSignal.timeout(60000) });
+
+  // The source archive: the API answers with a redirect to codeload.github.com.
+  async function download(tag, onProgress) {
+    const r = await api(API + '/repos/' + REPO + '/tarball/' + encodeURIComponent(tag),
+      { redirect: 'manual', signal: AbortSignal.timeout(60000) });
+    return body(await follow(r), onProgress, MAX_DOWNLOAD);
+  }
+
+  // The bundle: github.com answers with a redirect to GitHub's file host.
+  async function downloadBundle(bundle, onProgress) {
+    if (!GITHUB_HOST.test(bundle.url)) throw new Error('GitHub sent the download somewhere unexpected.');
+    return body(await follow(await fileGet(bundle.url)), onProgress, MAX_DOWNLOAD);
+  }
+
+  // The SHA-256 the bundle must have: GitHub's digest for the file, else the
+  // .sha256 file uploaded beside it. A bundle with neither is not installed.
+  async function expectedSha256(bundle) {
+    if (bundle.digest) return { hex: bundle.digest.slice('sha256:'.length), from: 'GitHub' };
+    if (!bundle.sha256Url || !GITHUB_HOST.test(bundle.sha256Url)) {
+      throw new Error('The release gives no checksum for ' + bundle.name + ', so it was not installed.');
+    }
+    const text = (await body(await follow(await fileGet(bundle.sha256Url)), null, 4096))
+      .toString('utf8').trim().split(/\s+/)[0].toLowerCase();
+    if (!/^[0-9a-f]{64}$/.test(text)) throw new Error('The checksum file for ' + bundle.name + ' could not be read.');
+    return { hex: text, from: bundle.name + '.sha256' };
   }
 
   /**
@@ -176,7 +236,10 @@ function create(deps) {
     phaseError = null;
     phase = 'downloading';
     const timings = boot.readJson(files.timings);
-    tracker = progress.createRun({ version: latest.version, from, timings, now: deps.now });
+    // With a bundle there is nothing to install, so the last npm run's time
+    // is no guide to that step.
+    const estMs = latest.bundle ? { dependencies: progress.BUNDLED_DEPENDENCIES_MS } : null;
+    tracker = progress.createRun({ version: latest.version, from, timings, now: deps.now, estMs });
     tracker.line('Updating from ' + from + ' to ' + latest.version);
     job = prepare(latest, from, timings).catch(() => { /* recorded in progress and phaseError */ });
     return Promise.resolve(status());
@@ -189,16 +252,28 @@ function create(deps) {
     const dir = path.join(p.staging, latest.version);
     const t = tracker;
     try {
-      log.info('update', 'Downloading update', { version: latest.version });
-      t.begin('download', 'Downloading ' + latest.tag + ' from GitHub');
+      const bundle = latest.bundle || null;
+      log.info('update', 'Downloading update', { version: latest.version, bundle: bundle ? bundle.name : null });
+      t.begin('download', bundle
+        ? 'Downloading ' + bundle.name + ' (the app with its dependencies) from GitHub'
+        : 'Downloading ' + latest.tag + ' from GitHub (source only: this release has no bundle)');
       saveRun();
-      const expected = timings && timings.bytes;
-      const gz = await download(latest.tag, (n, total) => {
+      const expected = (bundle && bundle.size) || (timings && timings.bytes);
+      const onBytes = (n, total) => {
         const of = total || expected || null;
         t.progress('download', of ? Math.min(0.99, n / of) : null, { bytes: n, total: of, approx: !total && !!of });
-      });
+      };
+      const gz = bundle ? await downloadBundle(bundle, onBytes) : await download(latest.tag, onBytes);
       t.progress('download', 1, { bytes: gz.length, total: gz.length, approx: false });
-      t.end('download', 'Downloaded ' + gz.length + ' bytes');
+      if (bundle) {
+        const want = await expectedSha256(bundle);
+        const got = crypto.createHash('sha256').update(gz).digest('hex');
+        if (got !== want.hex) {
+          throw new Error('The download does not match the release\'s checksum (SHA-256 ' + got + ', ' + want.from + ' says ' + want.hex + ').');
+        }
+        t.line('SHA-256 ' + got + ' matches ' + want.from);
+      }
+      t.end('download', 'Downloaded ' + gz.length + ' bytes' + (bundle ? ', checksum matches' : ''));
 
       phase = 'preparing';
       t.begin('unpack', 'Unpacking into updates/staging/' + latest.version);
@@ -215,42 +290,51 @@ function create(deps) {
       for (const n of fs.readdirSync(dir)) if (boot.isProtected(n)) boot.remove(path.join(dir, n));
       t.end('verify', 'It is version ' + pkg.version);
 
-      // npm logs one line per package tarball at --loglevel=http; counted
-      // against the lockfile's packages, that is how far the install is.
-      t.begin('dependencies', 'Running npm ci (installing the new version\'s dependencies)');
-      saveRun();
-      const lock = boot.readJson(path.join(dir, 'package-lock.json'));
-      const total = lock && lock.packages ? Object.entries(lock.packages).filter(([k, v]) => k && !(v && v.dev)).length : 0;
-      let done = 0;
-      const npmOut = (text) => {
-        for (const ln of String(text).split(/\r?\n/)) {
-          if (!ln.trim()) continue;
-          if (/^npm http (fetch|cache) .*\.tgz/.test(ln)) {
-            done++;
-            if (total) t.progress('dependencies', Math.min(0.98, done / total), { done: Math.min(done, total), total });
+      if (bundle) {
+        t.begin('dependencies', 'Checking the dependencies that came with the release');
+        const lock = boot.readJson(path.join(dir, 'node_modules', '.package-lock.json'));
+        if (!lock || !lock.packages) throw new Error('The release bundle has no installed dependencies (node_modules).');
+        const n = Object.keys(lock.packages).filter(Boolean).length;
+        t.end('dependencies', 'Included in the release: ' + n + ' packages, nothing to install');
+      } else {
+        // npm logs one line per package tarball at --loglevel=http; counted
+        // against the lockfile's packages, that is how far the install is.
+        t.begin('dependencies', 'Running npm ci (installing the new version\'s dependencies)');
+        saveRun();
+        const lock = boot.readJson(path.join(dir, 'package-lock.json'));
+        const total = lock && lock.packages ? Object.entries(lock.packages).filter(([k, v]) => k && !(v && v.dev)).length : 0;
+        let done = 0;
+        const npmOut = (text) => {
+          for (const ln of String(text).split(/\r?\n/)) {
+            if (!ln.trim()) continue;
+            if (/^npm http (fetch|cache) .*\.tgz/.test(ln)) {
+              done++;
+              if (total) t.progress('dependencies', Math.min(0.98, done / total), { done: Math.min(done, total), total });
+            }
+            t.line(ln);
           }
-          t.line(ln);
-        }
-      };
-      // Its own cache under updates/: the service account may have no usable
-      // home folder, and ProtectSystem=strict allows writes only to the app.
-      const npmEnv = Object.assign({}, process.env, { npm_config_cache: path.join(p.dir, 'npm-cache'), npm_config_update_notifier: 'false' });
-      await run(process.execPath, [npmCli(), 'ci', '--omit=dev', '--no-audit', '--no-fund', '--loglevel=http'], {
-        cwd: dir, timeout: NPM_TIMEOUT_MS,
-        env: npmEnv, onOutput: npmOut
-      }, 'Installing the new version\'s dependencies failed');
-      // The Windows service starts node_modules/node-windows/lib/wrapper.js,
-      // which install-service.bat added outside package.json. Without it in
-      // the new node_modules the service could not start again.
-      const nw = boot.readJson(path.join(appDir, 'node_modules', 'node-windows', 'package.json'));
-      if (nw && nw.version) {
-        t.line('Carrying the Windows service helper (node-windows ' + nw.version + ') over');
-        await run(process.execPath, [npmCli(), 'install', '--no-save', '--no-audit', '--no-fund', 'node-windows@' + nw.version], {
+        };
+        // Its own cache under updates/: the service account may have no usable
+        // home folder, and ProtectSystem=strict allows writes only to the app.
+        const npmEnv = Object.assign({}, process.env, { npm_config_cache: path.join(p.dir, 'npm-cache'), npm_config_update_notifier: 'false' });
+        await run(process.execPath, [npmCli(), 'ci', '--omit=dev', '--no-audit', '--no-fund', '--loglevel=http'], {
           cwd: dir, timeout: NPM_TIMEOUT_MS,
-          env: npmEnv, onOutput: (x) => t.line(x)
-        }, 'Carrying the Windows service helper (node-windows) over failed');
+          env: npmEnv, onOutput: npmOut
+        }, 'Installing the new version\'s dependencies failed');
+        // The Windows service starts node_modules/node-windows/lib/wrapper.js.
+        // Since 2.33.0 it is an optional dependency, so npm ci installs it; a
+        // release older than that does not list it, so it is carried over
+        // from this install. Without it the service could not start again.
+        const nw = boot.readJson(path.join(appDir, 'node_modules', 'node-windows', 'package.json'));
+        if (nw && nw.version && !fs.existsSync(path.join(dir, 'node_modules', 'node-windows', 'package.json'))) {
+          t.line('Carrying the Windows service helper (node-windows ' + nw.version + ') over');
+          await run(process.execPath, [npmCli(), 'install', '--no-save', '--no-audit', '--no-fund', 'node-windows@' + nw.version], {
+            cwd: dir, timeout: NPM_TIMEOUT_MS,
+            env: npmEnv, onOutput: (x) => t.line(x)
+          }, 'Carrying the Windows service helper (node-windows) over failed');
+        }
+        t.end('dependencies', 'Dependencies installed');
       }
-      t.end('dependencies', 'Dependencies installed');
 
       t.begin('selfcheck', 'Loading every module of the new version (scripts/self-check.js)');
       saveRun();
@@ -432,4 +516,4 @@ function runChild(cmd, args, opts, failMessage) {
   });
 }
 
-module.exports = { create, REPO, readLimited, runChild };
+module.exports = { create, REPO, readLimited, runChild, bundleName, bundleAsset };

@@ -11,6 +11,20 @@
 # The notes are release-notes/v<version>.md when the merge added one;
 # otherwise GitHub writes them from the merged pull requests' titles.
 #
+# Each release carries the bundle the in-app updater installs,
+# sbs-management-tool-v<version>.tar.gz (the app with its production
+# node_modules, so the PC never runs npm), its .sha256, and the same files as
+# a .zip for a first install by hand (scripts/build-bundle.sh). The bundle is
+# built and checked (scripts/check-bundle.js) in its own job, which can read
+# the repository but write nothing: building runs npm and the self-check runs
+# the dependencies' code, and that code must never be in reach of the token
+# that pushes tags and publishes releases. The publish job runs only git and
+# gh, and releases the bundle only when the commit it tags has exactly the
+# files the bundle was built from (the same git tree). The release is made as
+# a draft, the files are attached, and only then is it published, so the
+# updater never sees a release without its bundle. CI has already checked
+# the same build on Windows.
+#
 # It runs only after CI has passed on that push to main (workflow_run), so a
 # merge whose tests, browser tests or audit fail is never released, and the
 # in-app updater never offers it. The release is made from the exact commit
@@ -24,61 +38,100 @@ on:
     branches: [main]
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release
   cancel-in-progress: false
 
 jobs:
-  release:
+  bundle:
     if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      tree: ${{ steps.version.outputs.tree }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - name: Choose the version
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          tag=$(bash scripts/release-version.sh "$REPO")
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          bash scripts/release-version.sh --apply "$tag"
+          { echo "tag=$tag"; echo "tree=$(git rev-parse 'HEAD^{tree}')"; } >> "$GITHUB_OUTPUT"
+      - name: Build and check the bundle
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          set -euo pipefail
+          bash scripts/build-bundle.sh dist
+          node scripts/check-bundle.js "dist/sbs-management-tool-$TAG.tar.gz"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-bundle
+          path: dist/
+          retention-days: 7
+
+  release:
+    needs: bundle
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
           # Kept so the step below can push a version tag; it pushes nothing else.
           persist-credentials: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-bundle
+          path: dist
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
+          TAG: ${{ needs.bundle.outputs.tag }}
+          TREE: ${{ needs.bundle.outputs.tree }}
           SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
           set -euo pipefail
-          version=$(jq -r .version package.json)
-          tag="v$version"
-          if gh release view "$tag" --repo "$REPO" >/dev/null 2>&1; then
-            latest=$(gh release list --repo "$REPO" --limit 100 --json tagName --jq '.[].tagName' \
-              | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
-            IFS=. read -r major minor patch <<< "${latest#v}"
-            tag="v$major.$minor.$((patch + 1))"
-            echo "::notice::package.json still says $version; releasing as $tag"
-            new="${tag#v}"
-            jq --arg v "$new" '.version = $v' package.json > package.json.tmp
-            mv package.json.tmp package.json
-            jq --arg v "$new" '.version = $v | .packages[""].version = $v' package-lock.json > package-lock.json.tmp
-            mv package-lock.json.tmp package-lock.json
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git commit -q -m "Release $tag" package.json package-lock.json
-            git tag "$tag"
-            git push origin "refs/tags/$tag"
-            target=$(git rev-parse HEAD)
-          else
-            target="$SHA"
-          fi
-          # The tarball the updater installs must say the version it is released as.
-          if [ "v$(git show "$target:package.json" | jq -r .version)" != "$tag" ]; then
-            echo "::error::package.json at $target does not say ${tag#v}; not releasing"
+          tag="$TAG"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          bash scripts/release-version.sh --apply "$tag"
+          target=$(git rev-parse HEAD)
+          if [ "$(git rev-parse 'HEAD^{tree}')" != "$TREE" ]; then
+            echo "::error::the commit to tag does not hold the files the bundle was built from; not releasing"
             exit 1
           fi
+          # A version commit made here is reachable only from its tag.
+          if [ "$target" != "$SHA" ]; then
+            git tag "$tag"
+            git push origin "refs/tags/$tag"
+          fi
+          files=("dist/sbs-management-tool-$tag.tar.gz" "dist/sbs-management-tool-$tag.tar.gz.sha256" "dist/sbs-management-tool-$tag.zip")
           notes="release-notes/$tag.md"
           if [ -f "$notes" ]; then
-            gh release create "$tag" --repo "$REPO" --target "$target" --title "$tag" --notes-file "$notes"
+            gh release create "$tag" --repo "$REPO" --draft --target "$target" --title "$tag" --notes-file "$notes" "${files[@]}"
           else
-            gh release create "$tag" --repo "$REPO" --target "$target" --title "$tag" --generate-notes
+            gh release create "$tag" --repo "$REPO" --draft --target "$target" --title "$tag" --generate-notes "${files[@]}"
           fi
+          gh release edit "$tag" --repo "$REPO" --draft=false
           echo "Published $tag"

@@ -30,10 +30,14 @@ if not exist node_modules (
   if errorlevel 1 ( echo npm install failed - see above. & pause & exit /b 1 )
 )
 
-echo.
-echo Installing node-windows (the service helper, used only to create the service)...
-call npm install node-windows
-if errorlevel 1 ( echo Could not install node-windows - see above. & pause & exit /b 1 )
+REM node-windows (the service helper) comes in the release download and with
+REM npm install (it is an optional dependency). Older folders may lack it.
+if not exist node_modules\node-windows\lib\wrapper.js (
+  echo.
+  echo Installing node-windows, the service helper...
+  call npm install node-windows@1.0.0-beta.8 --no-save
+  if errorlevel 1 ( echo Could not install node-windows - see above. & pause & exit /b 1 )
+)
 
 echo.
 echo Installing and starting the "SBS Management Tool" Windows service...

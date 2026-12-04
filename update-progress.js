@@ -22,15 +22,19 @@ const STEPS = [
   { id: 'download', label: 'Download the release' },
   { id: 'unpack', label: 'Unpack it' },
   { id: 'verify', label: 'Check it is the right version' },
-  { id: 'dependencies', label: 'Install its dependencies' },
+  { id: 'dependencies', label: 'Check its dependencies' },
   { id: 'selfcheck', label: 'Check the new version loads' },
   { id: 'restart', label: 'Restart into the new version' }
 ];
 // First-update guesses, from updates on a Windows service install.
 const DEFAULT_MS = { download: 15000, unpack: 3000, verify: 1000, dependencies: 90000, selfcheck: 10000, restart: 30000 };
+// A release bundle carries its node_modules, so that step only checks them.
+const BUNDLED_DEPENDENCIES_MS = 1000;
 const MAX_LOG = 400;
 
-function createRun({ version, from, timings, now }) {
+// estMs: step id -> estimate that wins over timings and DEFAULT_MS (a run
+// from a bundle, whose dependencies step is not the last npm run's length).
+function createRun({ version, from, timings, now, estMs }) {
   const clock = now || Date.now;
   const t = (timings && timings.steps) || {};
   const run = {
@@ -40,7 +44,8 @@ function createRun({ version, from, timings, now }) {
     basis: timings && timings.steps ? 'last' : 'guess',
     steps: STEPS.map((s) => ({
       id: s.id, label: s.label, state: 'pending',
-      estMs: Number(t[s.id]) > 0 ? Number(t[s.id]) : DEFAULT_MS[s.id],
+      estMs: estMs && Number(estMs[s.id]) > 0 ? Number(estMs[s.id])
+        : Number(t[s.id]) > 0 ? Number(t[s.id]) : DEFAULT_MS[s.id],
       startedAt: null, endedAt: null, fraction: null, detail: null
     })),
     log: [],
@@ -135,4 +140,4 @@ function timingsOf(run, previous) {
   return { at: new Date().toISOString(), steps, bytes };
 }
 
-module.exports = { STEPS, DEFAULT_MS, createRun, track, estimate, timingsOf };
+module.exports = { STEPS, DEFAULT_MS, BUNDLED_DEPENDENCIES_MS, createRun, track, estimate, timingsOf };

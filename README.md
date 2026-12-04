@@ -48,14 +48,16 @@ Collection runs on the server, so closing the browser does not stop it.
 ## Install
 
 1. Download the newest release from the
-   [Releases page](https://github.com/josvitt/sbs-management-tool/releases/latest)
-   (*Source code (zip)*) and unpack it. Or clone the repository with
-   `git clone https://github.com/josvitt/sbs-management-tool.git`.
+   [Releases page](https://github.com/josvitt/sbs-management-tool/releases/latest):
+   **`sbs-management-tool-v<version>.zip`** (not *Source code*), and unpack
+   it. It comes with everything it needs, so nothing is installed from the
+   internet. (Or clone the repository with
+   `git clone https://github.com/josvitt/sbs-management-tool.git`; then the
+   first run installs the dependencies, which takes about a minute.)
 2. Install [Node.js](https://nodejs.org) (version 22 or newer).
 3. Double-click **`start.bat`**.
 
-The first run installs dependencies, which takes about a minute. Then your
-browser opens the dashboard. A console window titled "SBS Management Tool
+Your browser opens the dashboard. A console window titled "SBS Management Tool
 Server" stays open while the app runs. Close it, or press Ctrl+C, to stop
 the app.
 
@@ -102,14 +104,17 @@ address, which is plenty: the app checks once a day.
 **Install** downloads and checks the new version first, then restarts the
 app. Your saved switches, logs, history and layouts are kept. If the new
 version doesn't start properly, the app goes back to the old one by itself.
-While it works, the Updates window shows each step (download, unpack,
-check, install dependencies, check the new version loads, restart), how far
-the download and the dependencies have got, the time so far and roughly how
-long is left, and a log you can open. You can close the window and come back;
+Each release comes with its dependencies already in it, so nothing is
+installed with npm on your PC, and the download is checked against the
+checksum GitHub keeps for it. While it works, the Updates window shows each
+step (download, unpack, check, check the dependencies, check the new version
+loads, restart), how far the download has got, the time so far and roughly
+how long is left, and a log you can open. You can close the window and come back;
 after the restart the page reloads and shows the result.
 After an update you can also choose **Go back** until the next update. The
-PC needs to reach `api.github.com`, `codeload.github.com` and
-`registry.npmjs.org`.
+PC needs to reach `api.github.com`, `github.com` and
+`release-assets.githubusercontent.com` (older setups:
+`objects.githubusercontent.com`); it no longer needs `registry.npmjs.org`.
 
 When the app runs as a service, the service restarts it. `start.bat` also
 restarts it. With plain `npm start`, start it again yourself.

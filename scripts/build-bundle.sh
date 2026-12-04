@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# Builds the release bundle: the app at the current commit with its
+# production dependencies already installed, so an update on the PC only
+# downloads, checks and swaps it (updater.js) and never runs npm there.
+#
+#   bash scripts/build-bundle.sh <out-dir>      (npm run bundle -> dist/)
+#
+# Writes into <out-dir>:
+#   sbs-management-tool-v<version>.tar.gz          what the updater installs
+#   sbs-management-tool-v<version>.tar.gz.sha256   its SHA-256 ("<hex>  <name>")
+#   sbs-management-tool-v<version>.zip             the same files, for a first
+#                                                  install by hand
+#
+# The files are `git archive` of HEAD (what GitHub's source archive holds,
+# so the swap moves the same top-level names as before) plus node_modules
+# from `npm ci --omit=dev --ignore-scripts`. Install scripts are skipped on
+# purpose: the bundle is built on Linux and runs on Windows too, so nothing
+# may be compiled for the build machine. The three packages that have one
+# do not need it: @serialport/bindings-cpp ships prebuilt N-API binaries for
+# every platform and finds them at run time; ssh2's optional crypto add-on
+# and cpu-features are optional, and ssh2 uses Node's own crypto without
+# them. node-windows (the Windows service wrapper) is an optional
+# dependency, so it is in the bundle too.
+#
+# Needs git, node/npm, GNU tar, gzip, zip and sha256sum (ubuntu-latest has
+# them). The archive is reproducible: sorted names, no owners, every file
+# dated at the commit's time.
+set -euo pipefail
+
+out="${1:?usage: build-bundle.sh <out-dir>}"
+root="$(git rev-parse --show-toplevel)"
+version="$(node -p "require('$root/package.json').version")"
+name="sbs-management-tool-v$version"
+stamp="$(git -C "$root" log -1 --format=%ct HEAD)"
+
+mkdir -p "$out"
+out="$(cd "$out" && pwd)"
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+
+git -C "$root" archive --format=tar --prefix="$name/" HEAD | tar -x -C "$work"
+app="$work/$name"
+if [ "$(node -p "require('$app/package.json').version")" != "$version" ]; then
+  echo "package.json at HEAD does not say $version (commit the version first)" >&2
+  exit 1
+fi
+
+(cd "$app" && npm ci --omit=dev --ignore-scripts --no-audit --no-fund --loglevel=error)
+# Links do not survive the trip (targz.js skips them) and nothing needs them.
+rm -rf "$app/node_modules/.bin"
+if [ -n "$(find "$app" -type l -print -quit)" ]; then
+  echo "the bundle holds a symbolic link; the updater cannot unpack one:" >&2
+  find "$app" -type l >&2
+  exit 1
+fi
+if [ ! -f "$app/node_modules/node-windows/lib/wrapper.js" ]; then
+  echo "node-windows is missing from the bundle" >&2
+  exit 1
+fi
+
+rm -f "$out/$name.tar.gz" "$out/$name.tar.gz.sha256" "$out/$name.zip"
+find "$work" -exec touch -h -d "@$stamp" {} +
+tar --sort=name --owner=0 --group=0 --numeric-owner --mtime="@$stamp" \
+  --format=pax --pax-option=delete=atime,delete=ctime \
+  -C "$work" -cf - "$name" | gzip -9n > "$out/$name.tar.gz"
+(cd "$out" && sha256sum "$name.tar.gz" > "$name.tar.gz.sha256")
+(cd "$work" && TZ=UTC zip -qrX "$out/$name.zip" "$name")
+
+echo "Built $out/$name.tar.gz ($(du -h "$out/$name.tar.gz" | cut -f1)) and $name.zip"

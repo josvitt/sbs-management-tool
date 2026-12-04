@@ -1,5 +1,5 @@
-# Runs the tests, the browser tests and a dependency audit on every push and
-# pull request.
+# Runs the tests, the browser tests, a dependency audit and the release
+# bundle check on every push and pull request.
 # Actions are pinned to a commit SHA (the tag is in the comment) so a moved
 # tag cannot change what runs here; Dependabot proposes the updates.
 name: CI
@@ -74,3 +74,49 @@ jobs:
           node-version: 22
       # What ships (dev tools excluded); fails on high or critical advisories.
       - run: npm audit --omit=dev --audit-level=high
+
+  # The bundle the in-app updater installs (scripts/build-bundle.sh): the app
+  # with its production node_modules, so the PC never runs npm. Built here
+  # the way release.yml builds it, then checked with the app's own unpacker
+  # and self-check, on Linux and on Windows, the PC's platform.
+  bundle:
+    name: Release bundle (build, Linux check)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: bash scripts/build-bundle.sh dist
+      - run: node scripts/check-bundle.js dist/sbs-management-tool-v*.tar.gz
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bundle
+          path: dist/
+          retention-days: 7
+
+  bundle-windows:
+    name: Release bundle (Windows check)
+    needs: bundle
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          # What the Windows PC runs.
+          node-version: 24
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: bundle
+          path: dist
+      # No npm ci here: the bundle must load with nothing installed.
+      - name: Check the bundle as the PC would use it
+        shell: bash
+        run: node scripts/check-bundle.js dist/sbs-management-tool-v*.tar.gz
