@@ -62,6 +62,12 @@ test('the drafted schemas accept what they were drafted from and refuse a change
   assert.equal(v({ ...a, n: 'one' }), false, 'a retyped field breaks the contract');
   assert.equal(v({ s: 'x', list: [], byHost: {} }), false, 'a missing field breaks the contract');
   assert.ok(v({ ...a, added: 1 }), 'a new field does not');
+  // A field only ever seen as null is left open: its first real value
+  // (the update status's checkedAt, say) must not break the contract.
+  const open = contract.loosenNullOnly(contract.merge(contract.infer({ at: null, list: [{ x: null }] }), contract.infer({ at: null, list: [] })));
+  const vo = new Ajv2020({ strict: false }).compile(open);
+  assert.ok(vo({ at: '2026-12-04T21:00:00Z', list: [{ x: 3 }] }));
+  assert.equal(vo({ list: [] }), false, 'it is still required');
 });
 
 // ---- the examples, replayed against the real server ----
