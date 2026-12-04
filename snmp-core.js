@@ -79,6 +79,77 @@ const TEST_TABLES = [
 const startsATest = (varbinds) => varbinds.length > 0
   && varbinds.every((vb) => vb && TEST_TABLES.some((t) => String(vb.oid).startsWith(t)));
 
+// ---------------------------------------------------------------
+// Objects no request ever reads (docs/SWITCH-NOTES.md)
+// ---------------------------------------------------------------
+// Reading these has crashed a switch. The guard sits in the gate below, so
+// it covers every path to a switch: the app's own reads, a write's
+// read-back, and the MIB explorer's GET and walk.
+//   - A GET that names one is refused before anything is sent.
+//   - A GETNEXT or GETBULK that starts in [skipFrom, resumeAt) starts at
+//     resumeAt instead, so the rows from skipFrom up to resumeAt (the
+//     dangerous column among them) are never asked for.
+//   - A GETBULK that starts under `near` and before skipFrom asks for one
+//     row a column: with more, the switch works out the rows that follow,
+//     however few rows the table has, and an empty table lets them run on
+//     into the dangerous column. One row at a time, a walk meets skipFrom
+//     first and is moved past.
+// rlSshServerAuthorizedUserPublicKeyFingerprintAlgorithm: on .253
+// (4.1.9.92), 3 Dec 2026, reading it for an ECDSA key crashed the switch
+// (a fatal Range error in its SNMP task, then a restart). It follows the
+// key table (V.78.2.3.1, last column .4) and the fingerprint table's user
+// name (.5.1.1); the app reads the fingerprint (.5.1.4) and nothing between.
+const NEVER_READ = [{
+  name: 'rlSshServerAuthorizedUserPublicKeyFingerprintAlgorithm',
+  column: '1.3.6.1.4.1.9.6.1.101.78.2.5.1.2',
+  skipFrom: '1.3.6.1.4.1.9.6.1.101.78.2.3.1.4',
+  resumeAt: '1.3.6.1.4.1.9.6.1.101.78.2.5.1.4',
+  near: '1.3.6.1.4.1.9.6.1.101.78'
+}];
+const under = (oid, base) => oid === base || oid.startsWith(base + '.');
+
+/** The NEVER_READ entry a GET of these OIDs would read, or null. */
+function neverReadHit(oids) {
+  const list = (Array.isArray(oids) ? oids : [oids]).map(String);
+  return NEVER_READ.find((r) => list.some((o) => under(o, r.column))) || null;
+}
+
+/** Where a GETNEXT or GETBULK asked from `oid` starts instead (itself unless it is in a skipped range). */
+function neverReadNext(oid) {
+  const o = String(oid);
+  for (const r of NEVER_READ) {
+    if (oidCompare(o, r.skipFrom) >= 0 && oidCompare(o, r.resumeAt) < 0) return r.resumeAt;
+  }
+  return o;
+}
+
+/** True when a GETBULK from `oid` could run on into a NEVER_READ column. */
+function neverReadNear(oid) {
+  const o = String(oid);
+  return NEVER_READ.some((r) => under(o, r.near) && oidCompare(o, r.skipFrom) < 0);
+}
+
+/**
+ * A request's arguments with the NEVER_READ rules applied, or an Error for a
+ * GET that names one of them. args are as net-snmp takes them, callback last.
+ */
+function guardRequest(method, args) {
+  if (method === 'get') {
+    const hit = neverReadHit(args[0]);
+    return hit ? new Error('The app never reads ' + hit.name + ': reading it has crashed a switch (docs/SWITCH-NOTES.md).') : args;
+  }
+  if (method !== 'getNext' && method !== 'getBulk') return args;
+  const out = args.slice();
+  if (Array.isArray(out[0])) out[0] = out[0].map(neverReadNext);
+  if (method === 'getBulk' && Array.isArray(out[0]) && out[0].some(neverReadNear)) {
+    // getBulk(oids, [nonRepeaters, [maxRepetitions,]] callback)
+    const cb = out[out.length - 1];
+    const nonRepeaters = typeof out[1] === 'number' ? out[1] : 0;
+    return [out[0], nonRepeaters, 1, cb];
+  }
+  return out;
+}
+
 // Why the switch refused a SET, in its own words (CISCOSB-tuning
 // rsDiagnosticsTable V.29.4.1, index: the refused request's id; the row at
 // 0xFFFFFFFF is the last request refused): .1 RequestId, .2 Code, .4 Text.
@@ -119,7 +190,13 @@ function limitRequests(session, host, port) {
   for (const method of ['get', 'getNext', 'getBulk', 'set']) {
     const original = session[method];
     if (typeof original !== 'function') continue;
-    session[method] = function limited(...args) {
+    session[method] = function limited(...given) {
+      const args = guardRequest(method, given);
+      if (args instanceof Error) {
+        const cb = given[given.length - 1];
+        if (typeof cb === 'function') setImmediate(() => cb(args));
+        return;
+      }
       const last = args.length - 1;
       // Before the first SET to a switch, note the id of the refusal it
       // already holds, so a refusal from before this app started is never
@@ -810,6 +887,8 @@ module.exports = {
   setSessionFactory,
   limitRequests,
   requestsSent,
+  guardRequest,
+  NEVER_READ,
   onSwitchWrite,
   startsATest,
   MAX_REQUESTS_PER_SEC,

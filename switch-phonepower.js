@@ -224,7 +224,7 @@ async function setVoiceAuto(session, auto) {
 function checkPolicy(p) {
   const o = p || {};
   const number = wholeIn(o.number, 1, MAX_POLICY, 'The policy number');
-  if (!(o.app in APPS)) throw new Error('app must be one of ' + Object.keys(APPS).join(', ') + '.');
+  if (!Object.hasOwn(APPS, o.app)) throw new Error('app must be one of ' + Object.keys(APPS).join(', ') + '.');
   return {
     number,
     app: o.app,

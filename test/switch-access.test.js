@@ -329,6 +329,27 @@ test('the key list never reads the fingerprint algorithm: reading it for an ECDS
   assert.ok(!s.asked.some((o) => String(o).replace(/^(bulk|next):/, '').startsWith(access.SSH_PRINTS + '.2')));
 });
 
+test('reading the keys never makes the switch read the algorithm, not even past the end of a bulk walk', async () => {
+  // A GETBULK asks the switch for the rows after the last one it is given,
+  // and the algorithm column comes two columns after the key table's last
+  // (.3.1.4, then the fingerprint table's user name .5.1.1, then .5.1.2): a
+  // bulk walk of a one-key table ran on into it.
+  const v = sample();
+  const line = rsaPublicLine();
+  const want = line.split(' ').slice(0, 2).join(' ');
+  const s = fakeSession(v, { afterSet: keySwitch(v, (t) => t === want) });
+  await access.addSshKey(s, 'joe', line);
+  v[access.SSH_PRINTS + '.1.3.106.111.101.0'] = str('joe');
+  v[access.SSH_PRINTS + '.1.3.106.111.101.1'] = str('joe');
+  const algorithm = (o) => String(o).startsWith(access.SSH_PRINTS + '.2.');
+  assert.deepEqual(s.answered.filter(algorithm), [], 'adding the key read the algorithm');
+  const keys = await access.readSshKeys(s);
+  assert.deepEqual(keys.map((k) => [k.user, k.algorithm, k.fingerprint]), [['joe', 'RSA', 'aa:bb:cc']]);
+  await access.readAccess(s);
+  await access.deleteSshKey(s, 'joe');
+  assert.deepEqual(s.answered.filter(algorithm), [], 'a read ran on into the algorithm column');
+});
+
 // ---- Sign-in settings and methods (v2.23), from .253's recorded rows ----
 
 function recorded253() {
