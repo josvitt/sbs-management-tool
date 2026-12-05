@@ -12,15 +12,69 @@ const (
 	maxRepetitions = 10
 	maxRows        = 10000
 	maxOIDLength   = 128
+	maxVarbinds    = 40
 )
 
-// Walk is boundedWalk for one subtree: GETBULK (GETNEXT for SNMPv1 or mode
-// "next"), stopping at the first row outside the subtree, at a row that does
-// not move forward, or at the safety limits. It returns the rows read, a
-// truncation note or nil, and the error that ended it.
-func Walk(s *Session, db *mib.DB, base, mode string) ([]Described, any, error) {
-	useBulk := mode != "next" && !s.V1()
-	var results []Described
+// WalkOpts are boundedWalk's options: mode "next" walks with GETNEXT, and
+// MaxRows (0: 10000) stops a long walk.
+type WalkOpts struct {
+	Mode         string
+	MaxRows      int
+	MaxOIDLength int
+}
+
+func (o WalkOpts) oidLength() int {
+	if o.MaxOIDLength > 0 {
+		return o.MaxOIDLength
+	}
+	return maxOIDLength
+}
+
+func (o WalkOpts) rows() int {
+	if o.MaxRows > 0 {
+		return o.MaxRows
+	}
+	return maxRows
+}
+
+func truncNote(depth bool, rows int) string {
+	if depth {
+		return "Stopped: OID depth exceeded the safety limit."
+	}
+	return fmt.Sprintf("Stopped after %d rows.", rows)
+}
+
+// take applies the walk's rules to one varbind of one column (takeVarbind):
+// "next" when it was kept and the column goes on, "end", or "truncated" with
+// the note.
+func take(vb Varbind, base, current string, o WalkOpts, rows *[]Varbind) (string, string) {
+	if vb.Type == EndOfMibView || vb.Type == NoSuchObject || vb.Type == NoSuchInstance {
+		return "end", ""
+	}
+	if vb.OID != base && !strings.HasPrefix(vb.OID, base+".") {
+		return "end", ""
+	}
+	if OIDCompare(vb.OID, current) <= 0 {
+		return "end", ""
+	}
+	if len(strings.Split(vb.OID, ".")) > o.oidLength() {
+		return "truncated", truncNote(true, 0)
+	}
+	*rows = append(*rows, vb)
+	if len(*rows) >= o.rows() {
+		return "truncated", truncNote(false, o.rows())
+	}
+	return "next", ""
+}
+
+// WalkRaw is boundedWalk of one subtree, the varbinds as the switch sent
+// them: GETBULK (GETNEXT for SNMPv1 or mode "next"), stopping at the first
+// row outside the subtree, at a row that does not move forward, or at the
+// safety limits. It returns the rows read, a truncation note or "", and the
+// error that ended it.
+func WalkRaw(s *Session, base string, o WalkOpts) ([]Varbind, string, error) {
+	useBulk := o.Mode != "next" && !s.V1()
+	var results []Varbind
 	current := base
 	reps := maxRepetitions
 	for {
@@ -36,29 +90,138 @@ func Walk(s *Session, db *mib.DB, base, mode string) ([]Described, any, error) {
 				reps = max(1, reps/2)
 				continue
 			}
-			return results, nil, err
+			return results, "", err
 		}
 		if len(vbs) == 0 {
-			return results, nil, nil
+			return results, "", nil
 		}
 		for _, vb := range vbs {
-			if vb.Type == EndOfMibView || vb.Type == NoSuchObject || vb.Type == NoSuchInstance {
-				return results, nil, nil
+			res, note := take(vb, base, current, o, &results)
+			if res == "next" {
+				current = vb.OID
+				continue
 			}
-			if vb.OID != base && !strings.HasPrefix(vb.OID, base+".") {
-				return results, nil, nil
+			return results, note, nil
+		}
+	}
+}
+
+// Walk is WalkRaw with each row described for the UI.
+func Walk(s *Session, db *mib.DB, base, mode string) ([]Described, any, error) {
+	rows, note, err := WalkRaw(s, base, WalkOpts{Mode: mode})
+	out := make([]Described, len(rows))
+	for i, vb := range rows {
+		out[i] = Describe(db, vb)
+	}
+	var truncated any
+	if note != "" {
+		truncated = note
+	}
+	return out, truncated, err
+}
+
+// WalkColumns is boundedWalk of several columns walked together: each
+// GETBULK carries every column still open, each column stops at its own
+// boundary, and the rows come back column after column. An error status
+// from the switch walks the open columns one at a time from their start.
+// Without GETBULK the columns are walked one after another.
+func WalkColumns(s *Session, bases []string, o WalkOpts) ([]Varbind, string, error) {
+	if len(bases) == 1 {
+		return WalkRaw(s, bases[0], o)
+	}
+	if o.Mode == "next" || s.V1() {
+		var all []Varbind
+		note := ""
+		var lastErr error
+		anyOK := false
+		for _, b := range bases {
+			rows, n, err := WalkRaw(s, b, o)
+			if err != nil && len(rows) == 0 {
+				lastErr = err
+			} else {
+				anyOK = true
 			}
-			if OIDCompare(vb.OID, current) <= 0 {
-				return results, nil, nil
+			all = append(all, rows...)
+			if n != "" {
+				note = n
 			}
-			if len(strings.Split(vb.OID, ".")) > maxOIDLength {
-				return results, "Stopped: OID depth exceeded the safety limit.", nil
+		}
+		if anyOK || lastErr == nil {
+			return all, note, nil
+		}
+		return all, note, lastErr
+	}
+	type col struct {
+		base, current string
+		rows          []Varbind
+		open          bool
+	}
+	cols := make([]*col, len(bases))
+	for i, b := range bases {
+		cols[i] = &col{base: b, current: b, open: true}
+	}
+	gather := func() []Varbind {
+		var all []Varbind
+		for _, c := range cols {
+			all = append(all, c.rows...)
+		}
+		return all
+	}
+	budget := maxVarbinds
+	note := ""
+	for {
+		var open []*col
+		for _, c := range cols {
+			if c.open {
+				open = append(open, c)
 			}
-			results = append(results, Describe(db, vb))
-			if len(results) >= maxRows {
-				return results, fmt.Sprintf("Stopped after %d rows.", maxRows), nil
+		}
+		if len(open) == 0 {
+			return gather(), note, nil
+		}
+		reps := max(1, budget/len(open))
+		oids := make([]string, len(open))
+		for i, c := range open {
+			oids[i] = c.current
+		}
+		vbs, err := s.GetBulk(oids, reps)
+		if err != nil {
+			se, isStatus := err.(*StatusError)
+			if isStatus && se.Status == 1 && reps > 1 {
+				budget = max(len(open), budget/2)
+				continue
 			}
-			current = vb.OID
+			if isStatus {
+				for _, c := range open {
+					rows, n, _ := WalkRaw(s, c.base, o)
+					c.rows = rows
+					if n != "" {
+						note = n
+					}
+					c.open = false
+				}
+				return gather(), note, nil
+			}
+			return gather(), note, err
+		}
+		if len(vbs) == 0 {
+			return gather(), note, nil
+		}
+		// The answer interleaves the columns, one repetition after another.
+		for j, c := range open {
+			for k := j; k < len(vbs); k += len(open) {
+				vb := vbs[k]
+				res, n := take(vb, c.base, c.current, o, &c.rows)
+				if res == "next" {
+					c.current = vb.OID
+					continue
+				}
+				if res == "truncated" {
+					note = n
+				}
+				c.open = false
+				break
+			}
 		}
 	}
 }

@@ -1,7 +1,8 @@
 # The Go pilot
 
-`go/` is a first server written in Go: five read-only routes, answering
-exactly as the Node server does. It is a pilot, not a release: no bundle
+`go/` is a first server written in Go: read-only routes, answering
+exactly as the Node server does (five in 2.42.0; the switch settings reads
+since 2.43.0). It is a pilot, not a release: no bundle
 carries it (`scripts/build-bundle.sh` leaves `go/` out), and installed copies keep
 running `node-server.js`. Its job is to prove, before more is moved, that a
 Go server can meet the contract the Node server set (`api/`, `test/parity/`)
@@ -18,6 +19,38 @@ on the files it leaves (`docs/STORAGE.md`) and under the launcher
 | `POST /api/snmp/get` | GET or GETNEXT of OIDs or MIB names, each value described. |
 | `POST /api/snmp/walk` | One subtree, GETBULK or GETNEXT, bounded as `boundedWalk` is. |
 
+The switch settings reads (2.43.0), each `routes/lib/settings-route.js
+readRoute` in Node: `{ target, ... }` in, one session, 400 without
+`target.host`, 502 `{ error }` when the read fails.
+
+| Route | Node read it ports (`go/internal/reads`) |
+| --- | --- |
+| `POST /api/system/status` | `switch-system.js readSystem` (and `switch-mgmt-acl.js readRules`): `system.go` |
+| `POST /api/ports/status` | `switch-ports.js readPorts`: `ports.go` |
+| `POST /api/ports/errors` | `switch-ports.js readPortErrors`: `ports.go` |
+| `POST /api/stp/status` | `switch-stp.js readStp`: `stp.go` |
+| `POST /api/security/status` | `switch-security.js readSecurity`: `security.go` |
+| `POST /api/ipv6/status` | `switch-ipv6.js readIpv6`: `ipv6.go` |
+| `POST /api/qos/status` | `switch-qos.js readQos`: `qos.go` |
+| `POST /api/dhcp/status` | `switch-dhcp.js readDhcp`: `dhcp.go` |
+| `POST /api/maint/status` | `switch-maint.js readMaint`: `maint.go` |
+| `POST /api/access/status` | `switch-access.js readAccess`: `access.go` |
+| `POST /api/phonepower/status` | `switch-phonepower.js readPhonePower`: `phonepower.go` |
+| `POST /api/neighbours/status` | `switch-neighbours.js readNeighbours`: `neighbours.go` |
+| `POST /api/logs/status` | `switch-logs.js readLogs`: `logs.go` |
+| `POST /api/monitor/status` | `switch-monitor.js readMonitor`: `monitor.go` |
+| `POST /api/monitor/history/samples` | `switch-monitor.js readHistory`: `monitor.go` |
+| `POST /api/watch/status` | `switch-watch.js readWatch`: `watch.go` |
+| `POST /api/diag/traceroute/read` | `switch-diag.js readTrace`: `diag.go` |
+
+The Node modules are written against net-snmp's loosely typed values (a
+number, a Buffer, a string, null) and lean on JavaScript's conversions:
+`Number(buffer)`, `String(undefined)`, `map[n] || String(v)`, a walked
+value that is display text. `reads/js.go` gives those conversions their
+JavaScript meaning, and `reads/reader.go` has the shared helpers
+(`getScalars`, `walkColumns`, `getRows`, `presentTypes`), so each module is
+ported line by line and reads the same objects in the same order.
+
 Every other `/api` path is a 404. Around them it does what every Node
 request gets: the request guard (Host and Origin, `request-guard.js`), the
 security headers, the 100 kB JSON body limit, and a request's missing
@@ -26,7 +59,7 @@ community filled in from the saved switch at the same address
 or `SBS_PASSPHRASE`. Requests to a switch go through the same gate: the
 never-read rules (`rules/never-read.json`) and `SNMP_MAX_RPS`.
 
-Not in the pilot: SNMPv3 (a v3 target is answered 400), writes, the
+Not in the pilot: SNMPv3 (a v3 target is refused), writes, the
 collector, WebSockets, logging to `logs/`.
 
 ## Layout
@@ -34,7 +67,8 @@ collector, WebSockets, logging to `logs/`.
 ```
 go/cmd/sbs-server      the program: PORT, SBS_BIND, stops when stdin closes under the launcher
 go/internal/api        the HTTP server, guard, headers, credentials, the routes
-go/internal/snmpx      sessions, the gate, the walk, value formatting
+go/internal/reads      the switch settings reads, one file per switch-*.js module
+go/internal/snmpx      sessions, the gate, the walk (one subtree or columns together), value formatting
 go/internal/mib        public/mib/oid-db.json (docs/MIB-DB.md)
 go/internal/vault      state.enc, read only
 ```
@@ -49,11 +83,13 @@ elsewhere under the same name (the recorded switch in the checks).
 - **Offline, in CI** (`Go pilot` job): `go vet`, `go test`, then
   `node scripts/go-pilot-check.js`. With each recorded switch on real SNMP
   (`scripts/snmp-agent.js`) it replays every parity case of the five routes
-  against the pilot, then sends a wider set of requests
-  (`scripts/lib/go-pilot.js requests`: names, GETNEXT, walks of the system
-  group, interface, entity, VLAN, address and LLDP tables, errors, the
-  never-read refusal, a foreign Host and Origin) to the pilot and to the
-  Node server and compares the answers. The one difference it leaves out is
+  against the pilot (a case whose setup calls a route Go does not serve
+  yet, such as a traceroute read after its start, waits for that route),
+  then sends a wider set of requests (`scripts/lib/go-pilot.js requests`:
+  names, GETNEXT, walks of the system group, interface, entity, VLAN,
+  address and LLDP tables, errors, the never-read refusal, a foreign Host
+  and Origin, every settings read) to the pilot and to the Node server and
+  compares the answers. The one difference it leaves out is
   in the recordings, not the servers: their scrubbing put documentation
   addresses into OID values (`198.18.…`), which BER cannot carry, and the
   two decode those bytes differently.
@@ -62,7 +98,12 @@ elsewhere under the same name (the recorded switch in the checks).
   vault, starts `node-server.js` and the pilot side by side from it, and
   sends both servers the same requests. Answers must match except what moves
   between two reads (counter and time values, the probe's CPU, PoE and
-  uptime). Read only.
+  uptime). A settings read is asked of Node, Go, then Node again, and a
+  difference that also shows between the two Node answers is the switch
+  moving, not the port; one that is left is asked again, three times in
+  all, before it counts. An SFP module's analog readings (bias, light
+  levels, temperature, supply) wander too fast even for that and are left
+  out. Read only.
 
 ```
 cd go && go build -o sbs-server ./cmd/sbs-server

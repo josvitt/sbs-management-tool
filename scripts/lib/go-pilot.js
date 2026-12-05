@@ -138,7 +138,25 @@ function requests(host, extra) {
     { name: 'never-read GET is refused', ...get(['1.3.6.1.4.1.9.6.1.101.78.2.5.1.2.1']) },
     { name: 'a foreign Host is refused', method: 'GET', url: '/api/mib/stats', headers: { Host: 'evil.example' } },
     { name: 'a cross-site Origin is refused', method: 'GET', url: '/api/mib/stats', headers: { Origin: 'http://evil.example' } }
-  ];
+  ].concat(statusReads(t));
+}
+
+/**
+ * The switch settings reads the Go server serves (routes/*.js readRoute),
+ * each as the page that shows it asks.
+ */
+const STATUS_READS = [
+  ['ports/status'], ['ports/errors', { ifIndex: 1 }], ['ports/errors', { ifIndex: 'x' }], ['system/status'], ['stp/status'], ['security/status'], ['ipv6/status'], ['qos/status'], ['dhcp/status'], ['maint/status'], ['access/status'],
+  ['phonepower/status'], ['neighbours/status'], ['logs/status'], ['monitor/status'], ['monitor/history/samples', { index: 1 }],
+  ['monitor/history/samples', { index: 0 }], ['watch/status'], ['diag/traceroute/read', { test: 'sbs-abcd1234' }],
+  ['diag/traceroute/read', { test: 'other' }]
+];
+
+function statusReads(t) {
+  return STATUS_READS.map(([route, extra]) => ({
+    name: route + (extra ? ' ' + JSON.stringify(extra) : ''),
+    method: 'POST', url: '/api/' + route, body: Object.assign({ target: t }, extra || {}), moving: true
+  })).concat([{ name: 'ports/status without a target', method: 'POST', url: '/api/ports/status', body: {} }]);
 }
 
 // Values that move between two reads of a live switch.
@@ -166,6 +184,13 @@ function withoutMoving(body) {
   return out;
 }
 
+// An SFP module's analog readings (laser bias, light levels, temperature,
+// supply) wander from one read to the next, so two Node reads a second apart
+// can agree while the Go read between them does not: they are left out live.
+const SENSORS = /^\/sfp\/\d+\/(temperature|supply|txBias|txPower|rxPower)\/value$/;
+const pathOf = (d) => d.replace(/ \(.*$/, '');
+const parentOf = (p) => p.replace(/\/[^/]*$/, '');
+
 /**
  * Every request to both servers; returns the differences found, as lines.
  * `live` leaves out what moves on a live switch.
@@ -174,14 +199,32 @@ async function compareServers(nodePort, goPort, list, opts) {
   const o = opts || {};
   const problems = [];
   for (const req of list) {
-    const t0 = Date.now();
-    const a = await ask(nodePort, req);
-    const t1 = Date.now();
-    const b = await ask(goPort, req);
-    const took = { node: t1 - t0, go: Date.now() - t1 };
-    if (a.status !== b.status) { problems.push(req.name + ': status Node ' + a.status + ', Go ' + b.status + ' ' + JSON.stringify(b.body).slice(0, 200)); continue; }
-    const ignore = ['/ms'].concat(o.ignore ? o.ignore(a) : []);
-    const diff = o.live ? differences(withoutMoving(a.body), withoutMoving(b.body), ignore) : differences(a.body, b.body, ignore);
+    let a, b, took, diff;
+    // On a live switch a settings read is asked of Node, Go, then Node
+    // again: a difference that also shows between the two Node answers is
+    // the switch moving (a counter, the clock), not the Go port. A real
+    // difference shows every time, so a read with one left is tried again
+    // (three times in all) before it counts.
+    for (let attempt = 1; ; attempt++) {
+      const t0 = Date.now();
+      a = await ask(nodePort, req);
+      const t1 = Date.now();
+      b = await ask(goPort, req);
+      took = { node: t1 - t0, go: Date.now() - t1 };
+      if (a.status !== b.status) break;
+      const ignore = ['/ms'].concat(o.ignore ? o.ignore(a) : []);
+      diff = o.live ? differences(withoutMoving(a.body), withoutMoving(b.body), ignore) : differences(a.body, b.body, ignore);
+      if (!o.live || !req.moving || !diff.length) break;
+      const c = await ask(nodePort, req);
+      const moved = new Set(differences(withoutMoving(a.body), withoutMoving(c.body), ignore).map(pathOf));
+      diff = diff.filter((d) => !moved.has(pathOf(d)) && !moved.has(parentOf(pathOf(d))) && !SENSORS.test(pathOf(d)));
+      if (!diff.length || attempt === 3) break;
+    }
+    if (a.status !== b.status) {
+      problems.push(req.name + ': status Node ' + a.status + ', Go ' + b.status + ' ' + JSON.stringify(b.body).slice(0, 200));
+      if (o.onAnswer) o.onAnswer(req, a, b, [], took);
+      continue;
+    }
     if (diff.length) {
       const first = diff[0].replace(/ \(.*$/, '');
       const at = (x) => first.split('/').slice(1).reduce((v, k) => (v == null ? v : v[k]), x);
@@ -208,4 +251,4 @@ function scrubbedOidValues(answer) {
   return out;
 }
 
-module.exports = { scrubbedOidValues, ROOT, buildPilot, installFolder, startServer, ask, requests, compareServers, withoutMoving };
+module.exports = { STATUS_READS, scrubbedOidValues, ROOT, buildPilot, installFolder, startServer, ask, requests, compareServers, withoutMoving };
