@@ -983,3 +983,12 @@ port to another language reads the shapes from one place.
 - **Next files** join one at a time: add `// @ts-check`, list the file in
   `tsconfig.json`, and fix what it reports in the same pull request.
   Turning `noImplicitAny` on for a file means typing every parameter in it.
+
+## 17. The Go pilot (`go/`)
+
+Five read-only routes in Go, answering as the Node routes do, checked
+against the parity cases and the Node server in CI and on the lab switch.
+Not shipped yet. `docs/GO-PILOT.md` says what it serves and how it is
+checked. A change to one of those five Node routes' answers must be made in
+`go/` too, or the `Go pilot` CI job fails.
+
