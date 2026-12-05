@@ -18,9 +18,10 @@ const (
 // WalkOpts are boundedWalk's options: mode "next" walks with GETNEXT, and
 // MaxRows (0: 10000) stops a long walk.
 type WalkOpts struct {
-	Mode         string
-	MaxRows      int
-	MaxOIDLength int
+	Mode           string
+	MaxRows        int
+	MaxOIDLength   int
+	MaxRepetitions int
 }
 
 func (o WalkOpts) oidLength() int {
@@ -77,6 +78,9 @@ func WalkRaw(s *Session, base string, o WalkOpts) ([]Varbind, string, error) {
 	var results []Varbind
 	current := base
 	reps := maxRepetitions
+	if o.MaxRepetitions > 0 {
+		reps = o.MaxRepetitions
+	}
 	for {
 		var vbs []Varbind
 		var err error

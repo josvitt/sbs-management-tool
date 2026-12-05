@@ -22,7 +22,7 @@ const { loadCases, startApp, differences, unredact } = require('./lib/parity');
 const { buildPilot, installFolder, startServer, ask, requests, compareServers, scrubbedOidValues, STATUS_READS } = require('./lib/go-pilot');
 
 // The routes the pilot serves.
-const PILOT = new Set(['GET /api/snmp/v3-options', 'GET /api/mib/stats', 'POST /api/ping', 'POST /api/snmp/get', 'POST /api/snmp/walk']
+const PILOT = new Set(['GET /api/snmp/v3-options', 'GET /api/mib/stats', 'POST /api/ping', 'POST /api/snmp/get', 'POST /api/snmp/walk', 'POST /api/health']
   .concat(STATUS_READS.map(([route]) => 'POST /api/' + route)));
 const HOST = '192.0.2.10';
 

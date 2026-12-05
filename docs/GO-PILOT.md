@@ -2,7 +2,7 @@
 
 `go/` is a first server written in Go: read-only routes, answering
 exactly as the Node server does (five in 2.42.0; the switch settings reads
-since 2.43.0). It is a pilot, not a release: no bundle
+since 2.43.0; the Health collection since 2.44.0). It is a pilot, not a release: no bundle
 carries it (`scripts/build-bundle.sh` leaves `go/` out), and installed copies keep
 running `node-server.js`. Its job is to prove, before more is moved, that a
 Go server can meet the contract the Node server set (`api/`, `test/parity/`)
@@ -43,6 +43,21 @@ readRoute` in Node: `{ target, ... }` in, one session, 400 without
 | `POST /api/watch/status` | `switch-watch.js readWatch`: `watch.go` |
 | `POST /api/diag/traceroute/read` | `switch-diag.js readTrace`: `diag.go` |
 
+The Health collection (2.44.0):
+
+| Route | Node code it ports |
+| --- | --- |
+| `POST /api/health` | `routes/health.js`, `collection.js collectHealthFor`, `health.js collect` (with `decorateDiscovered`, `buildAlerts`, `summarise`), `checks.js placeFindings`, `products.js`: `go/internal/health`, `go/internal/checks` |
+
+`{ target, mode, only }` in. Without `only` it is the whole collection:
+the scalars, every table of `TABLE_WALKS` (per-port tables by GET for the
+interfaces that exist, two tables at a time, the second on a session of
+its own), the spanning-tree detail of the mode in use, the decoding
+(interface names, VLAN membership, bridge IDs, timers), the findings as the
+Health checks are set (`checks.json`) and the summary. Each switch's last
+full collection is kept, so the next one reports error counters that are
+still rising. With `only`, those tables and what they need to be named.
+
 The Node modules are written against net-snmp's loosely typed values (a
 number, a Buffer, a string, null) and lean on JavaScript's conversions:
 `Number(buffer)`, `String(undefined)`, `map[n] || String(v)`, a walked
@@ -60,7 +75,7 @@ or `SBS_PASSPHRASE`. Requests to a switch go through the same gate: the
 never-read rules (`rules/never-read.json`) and `SNMP_MAX_RPS`.
 
 Not in the pilot: SNMPv3 (a v3 target is refused), writes, the
-collector, WebSockets, logging to `logs/`.
+background collector and its routes, WebSockets, logging to `logs/`.
 
 ## Layout
 
@@ -68,6 +83,8 @@ collector, WebSockets, logging to `logs/`.
 go/cmd/sbs-server      the program: PORT, SBS_BIND, stops when stdin closes under the launcher
 go/internal/api        the HTTP server, guard, headers, credentials, the routes
 go/internal/reads      the switch settings reads, one file per switch-*.js module
+go/internal/health     the Health collection (health.js, collection.js, products.js)
+go/internal/checks     the Health checks and their presets (checks.js)
 go/internal/snmpx      sessions, the gate, the walk (one subtree or columns together), value formatting
 go/internal/mib        public/mib/oid-db.json (docs/MIB-DB.md)
 go/internal/vault      state.enc, read only
@@ -88,7 +105,8 @@ elsewhere under the same name (the recorded switch in the checks).
   then sends a wider set of requests (`scripts/lib/go-pilot.js requests`:
   names, GETNEXT, walks of the system group, interface, entity, VLAN,
   address and LLDP tables, errors, the never-read refusal, a foreign Host
-  and Origin, every settings read) to the pilot and to the Node server and
+  and Origin, every settings read, the whole Health collection and five
+  partial ones) to the pilot and to the Node server and
   compares the answers. The one difference it leaves out is
   in the recordings, not the servers: their scrubbing put documentation
   addresses into OID values (`198.18.…`), which BER cannot carry, and the
@@ -103,7 +121,10 @@ elsewhere under the same name (the recorded switch in the checks).
   moving, not the port; one that is left is asked again, three times in
   all, before it counts. An SFP module's analog readings (bias, light
   levels, temperature, supply) wander too fast even for that and are left
-  out. Read only.
+  out. A Health collection's time, and the time since the last one, differ
+  by nature and are left out too, and so is its CPU input rate
+  (`rlSctCpuRate`, packets a second reaching the switch's CPU, like the
+  probe's): the collections are that traffic. Read only.
 
 ```
 cd go && go build -o sbs-server ./cmd/sbs-server

@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/josvitt/sbs-management-tool/go/internal/health"
 	"github.com/josvitt/sbs-management-tool/go/internal/mib"
 	"github.com/josvitt/sbs-management-tool/go/internal/vault"
 )
@@ -30,6 +31,7 @@ type Server struct {
 // New makes the server for an install folder.
 func New(appDir string) *Server {
 	s := &Server{AppDir: appDir, MIB: mib.Load(filepath.Join(appDir, "public", "mib", "oid-db.json")), Vault: vault.New(appDir)}
+	health.SetAppDir(appDir)
 	s.mux = http.NewServeMux()
 	s.routes()
 	s.mux.Handle("/", http.FileServer(http.Dir(filepath.Join(appDir, "public"))))
