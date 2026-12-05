@@ -48,12 +48,14 @@ const { say, check } = kit;
     // The Node server's collector would read the whole switch at once, beside
     // the test's own requests: hold it off for the length of the test.
     node = await startServer(process.execPath, ['node-server.js'], dir, 4310, { COLLECT_INITIAL_DELAY_MS: '3600000' });
-    go = await startServer(bin, [], dir, 4320, {});
+    // The Go server's collector likewise: both read the switch only when a
+    // request asks (a Refresh, a trap re-read).
+    go = await startServer(bin, [], dir, 4320, { COLLECT_INITIAL_DELAY_MS: '3600000' });
     check('both servers started from one install folder', true);
 
     // The saved community is filled in by each server from the vault: the
     // requests carry only the address.
-    const list = requests(host);
+    const list = requests(host).filter((r) => !r.offlineOnly);
     await compareServers(node.port, go.port, list, {
       live: true,
       onAnswer: (req, a, b, diff, took) => {

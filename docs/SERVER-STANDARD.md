@@ -987,8 +987,9 @@ port to another language reads the shapes from one place.
 ## 17. The Go pilot (`go/`)
 
 The read-only routes in Go (the pilot's five, since 2.43.0 the 17
-switch settings reads, since 2.44.0 the Health collection, and since 2.45.0
-the SNMP settings, flash and capture lists), answering as the Node routes do, checked against
+switch settings reads, since 2.44.0 the Health collection, since 2.45.0
+the SNMP settings, flash and capture lists, and since 2.46.0 the background
+collector), answering as the Node routes do, checked against
 the parity cases and the Node server in CI and on the lab switch. Not
 shipped yet. `docs/GO-PILOT.md` says what it serves and how it is checked.
 A change to one of those Node routes' answers, or to a `switch-*.js` read
@@ -997,5 +998,7 @@ the reads, one file per module). So must a change to `health.js`,
 `collection.js collectHealthFor`, `checks.js` or `products.js`
 (`go/internal/health`, `go/internal/checks`), and to the read side of
 `snmp-config.js`, `routes/flash.js listFlash` or `opc.js parseCaptureList`
-(`go/internal/reads`), or the `Go pilot` CI job fails.
+(`go/internal/reads`), and to `collector.js`, `module-collection.js`,
+`history.js`, `events.js`, `rotate.js` or `routes/monitoring.js`
+(`go/internal/collector`, `go/internal/store`), or the `Go pilot` CI job fails.
 

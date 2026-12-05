@@ -138,7 +138,7 @@ function requests(host, extra) {
     { name: 'never-read GET is refused', ...get(['1.3.6.1.4.1.9.6.1.101.78.2.5.1.2.1']) },
     { name: 'a foreign Host is refused', method: 'GET', url: '/api/mib/stats', headers: { Host: 'evil.example' } },
     { name: 'a cross-site Origin is refused', method: 'GET', url: '/api/mib/stats', headers: { Origin: 'http://evil.example' } }
-  ].concat(statusReads(t), healthReads(t));
+  ].concat(statusReads(t), healthReads(t), collectorReads(t));
 }
 
 /**
@@ -158,7 +158,15 @@ const HEALTH_READS = [
 // The packets a second reaching the switch's CPU, a live rate like the
 // probe's cpuPps: the collections themselves are that traffic, so it is left
 // out live (liveIgnore).
-const HEALTH_LIVE_IGNORE = ['/scalars/rlSctCpuRate', '/summary/cpuInputPps'];
+// The temperature sensors move a degree now and then between two reads too.
+const HEALTH_LIVE_IGNORE = ['/scalars/rlSctCpuRate', '/summary/cpuInputPps',
+  '/fanData/*/rlEnvFanDataTemp/value', '/fanData/*/rlEnvFanDataTemp/display', '/sensors/*/entPhySensorValue/value',
+  '/sensors/*/entPhySensorValue/display', '/summary/maxTempC'];
+
+// A switch looking for its Plug and Play server goes from the name
+// "pnpserver" to Cisco's cloud (devicehelper.cisco.com) and back, so its
+// current server and state move while it is in discovery.
+const PNP_LIVE_IGNORE = ['/autoProvision/pnp/server', '/autoProvision/pnp/state'];
 
 function healthReads(t) {
   return HEALTH_READS.map(([name, extra]) => ({
@@ -172,7 +180,7 @@ function healthReads(t) {
  * each as the page that shows it asks.
  */
 const STATUS_READS = [
-  ['ports/status'], ['ports/errors', { ifIndex: 1 }], ['ports/errors', { ifIndex: 'x' }], ['system/status'], ['stp/status'], ['security/status'], ['ipv6/status'], ['qos/status'], ['dhcp/status'], ['maint/status'], ['access/status'],
+  ['ports/status'], ['ports/errors', { ifIndex: 1 }], ['ports/errors', { ifIndex: 'x' }], ['system/status', null, PNP_LIVE_IGNORE], ['stp/status'], ['security/status'], ['ipv6/status'], ['qos/status'], ['dhcp/status'], ['maint/status'], ['access/status'],
   ['phonepower/status'], ['neighbours/status'], ['logs/status'], ['monitor/status'], ['monitor/history/samples', { index: 1 }],
   ['monitor/history/samples', { index: 0 }], ['watch/status'], ['diag/traceroute/read', { test: 'sbs-abcd1234' }],
   ['diag/traceroute/read', { test: 'other' }],
@@ -266,4 +274,52 @@ async function compareServers(nodePort, goPort, list, opts) {
   return problems;
 }
 
-module.exports = { STATUS_READS, HEALTH_READS, ROOT, buildPilot, installFolder, startServer, ask, requests, compareServers, withoutMoving };
+/**
+ * The collector (collector.js, routes/monitoring.js): a Refresh, which runs
+ * a full collection with every server-side panel, its snapshot, the status
+ * and a trap's partial re-read. Times differ by nature; live, so do the
+ * live rates and flash free space.
+ */
+const SNAPSHOT_IGNORE = ['/at', '/checks/at', '/data/collectedAt', '/data/ports/cableTests/*/at', '/data/previousElapsedMs',
+  '/data/readStats', '/data/system/time/now', '/probe/ms'];
+const SNAPSHOT_LIVE_IGNORE = HEALTH_LIVE_IGNORE.map((p) => '/data' + p).concat(PNP_LIVE_IGNORE.map((p) => '/data/system' + p),
+  ['/data/flash/flash/free', '/probe/uptime', '/probe/cpu', '/probe/cpuPps', '/probe/poeW']);
+
+function collectorReads(t) {
+  const q = '?host=' + encodeURIComponent(t.host);
+  return [
+    { name: 'collect now', method: 'POST', url: '/api/collect/now', body: { target: t }, moving: true, ignore: SNAPSHOT_IGNORE, liveIgnore: SNAPSHOT_LIVE_IGNORE },
+    // Live, each server's snapshot is its own last read, taken at another
+    // moment than the other's: compared on the recorded switch only.
+    { name: 'the snapshot', method: 'GET', url: '/api/collector/snapshot' + q, ignore: SNAPSHOT_IGNORE, offlineOnly: true },
+    { name: 'the collector status', method: 'GET', url: '/api/collector/status', moving: true, ignore: ['/switches/0/at', '/switches/0/probeMs'], liveIgnore: ['/switches/0/uptime'] },
+    { name: 'a trap re-read of the VLANs', method: 'POST', url: '/api/collect/refresh', body: { target: t, tables: ['vlans'] }, moving: true, ignore: ['/at'] },
+    { name: 'a re-read of nothing', method: 'POST', url: '/api/collect/refresh', body: { target: t } },
+    { name: 'collect now without a target', method: 'POST', url: '/api/collect/now', body: {} },
+    { name: 'the Health checks', method: 'GET', url: '/api/checks' },
+    { name: 'the history hosts', method: 'GET', url: '/api/history/hosts', ignore: ['/hosts/0/samples', '/hosts/0/from'] },
+    { name: 'a snapshot of no switch', method: 'GET', url: '/api/collector/snapshot?host=192.0.2.250' }
+  ];
+}
+
+/**
+ * The collector's routes (routes/monitoring.js, routes/checks.js), and how
+ * the Go server is started for them: a quick first read and no quiet time
+ * after a write, as the Node test app runs (test/e2e/support/serve.js).
+ */
+const COLLECTOR_ROUTES = ['GET /api/collector/status', 'GET /api/collector/snapshot', 'POST /api/collect/now', 'POST /api/collect/refresh',
+  'GET /api/events', 'GET /api/history', 'POST /api/history', 'DELETE /api/history', 'GET /api/history/hosts', 'GET /api/checks', 'POST /api/checks'];
+const GO_COLLECTOR_ENV = { SNMP_MAX_RPS: '100000', WRITE_QUIET_MS: '200', COLLECT_INITIAL_DELAY_MS: '200' };
+
+/** Wait for a server's first snapshot of a switch (its collector's first full read). */
+async function waitForSnapshot(port, host, ms) {
+  const end = Date.now() + (ms || 120000);
+  for (;;) {
+    const r = await ask(port, { method: 'GET', url: '/api/collector/snapshot?host=' + encodeURIComponent(host) });
+    if (r.status === 200 && r.body && r.body.data) return r.body;
+    if (Date.now() > end) throw new Error('no snapshot of ' + host + ' on port ' + port + ': ' + r.status + ' ' + JSON.stringify(r.body).slice(0, 200));
+    await new Promise((res) => setTimeout(res, 500));
+  }
+}
+
+module.exports = { COLLECTOR_ROUTES, GO_COLLECTOR_ENV, waitForSnapshot, STATUS_READS, HEALTH_READS, ROOT, buildPilot, installFolder, startServer, ask, requests, compareServers, withoutMoving };

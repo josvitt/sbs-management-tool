@@ -6,6 +6,8 @@ package api
 
 import (
 	"encoding/json"
+	"github.com/josvitt/sbs-management-tool/go/internal/collector"
+	"github.com/josvitt/sbs-management-tool/go/internal/store"
 	"io"
 	"log"
 	"net"
@@ -26,12 +28,19 @@ type Server struct {
 	MIB    *mib.DB
 	Vault  *vault.Vault
 	mux    *http.ServeMux
+
+	History   *store.History
+	Events    *store.Events
+	Collector *collector.Collector
 }
 
 // New makes the server for an install folder.
 func New(appDir string) *Server {
 	s := &Server{AppDir: appDir, MIB: mib.Load(filepath.Join(appDir, "public", "mib", "oid-db.json")), Vault: vault.New(appDir)}
 	health.SetAppDir(appDir)
+	s.History = store.NewHistory(appDir)
+	s.Events = store.NewEvents(appDir)
+	s.Collector = s.newCollector()
 	s.mux = http.NewServeMux()
 	s.routes()
 	s.mux.Handle("/", http.FileServer(http.Dir(filepath.Join(appDir, "public"))))

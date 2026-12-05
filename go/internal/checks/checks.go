@@ -212,3 +212,187 @@ func tagged(a map[string]any, id string) map[string]any {
 	c["check"] = id
 	return c
 }
+
+// Item is one check as the page lists it (checks.js list()).
+type Item struct {
+	ID       string `json:"id"`
+	Label    string `json:"label"`
+	Rule     string `json:"rule"`
+	Place    string `json:"place"`
+	Usual    string `json:"usual"`
+	Kind     string `json:"kind"`
+	Fixed    bool   `json:"fixed"`
+	Required bool   `json:"required"`
+}
+
+// List is list(): the checks the page shows and edits.
+func List(appDir string) []Item {
+	now := Places(appDir)
+	out := []Item{}
+	for _, c := range All {
+		kind := "reading"
+		if c.Probe != "" {
+			kind = "probe"
+		} else if c.Owns != nil {
+			kind = "finding"
+		}
+		out = append(out, Item{c.ID, c.Label, c.Rule, now[c.ID], c.Place, kind, c.Fixed, c.Required})
+	}
+	return out
+}
+
+// UserError is a change the page asked for that cannot be made.
+type UserError struct{ Msg string }
+
+func (e *UserError) Error() string { return e.Msg }
+
+// savedOrder is the file's presets, in its order, only those allowed.
+func savedOrder(appDir string) ([]string, map[string]string) {
+	var order []string
+	saved := map[string]string{}
+	data, err := os.ReadFile(File(appDir))
+	if err != nil {
+		return order, saved
+	}
+	var raw struct {
+		Places json.RawMessage `json:"places"`
+	}
+	if json.Unmarshal(data, &raw) != nil || len(raw.Places) == 0 {
+		return order, saved
+	}
+	dec := json.NewDecoder(strings.NewReader(string(raw.Places)))
+	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
+		return order, saved
+	}
+	for dec.More() {
+		t, err := dec.Token()
+		if err != nil {
+			break
+		}
+		id, _ := t.(string)
+		var v any
+		if dec.Decode(&v) != nil {
+			break
+		}
+		if s, ok := v.(string); ok && Allowed(id, s) {
+			if _, had := saved[id]; !had {
+				order = append(order, id)
+			}
+			saved[id] = s
+		}
+	}
+	return order, saved
+}
+
+// Update is update(): change presets, every check back to its usual one
+// first when reset. A check that does not exist or may not go there is a
+// UserError and nothing is saved; write is how the file is written.
+func Update(appDir string, changes map[string]any, reset bool, write func(string, []byte) error) ([]Item, error) {
+	var order []string
+	next := map[string]string{}
+	if !reset {
+		order, next = savedOrder(appDir)
+	}
+	ids := make([]string, 0, len(changes))
+	for id := range changes {
+		ids = append(ids, id)
+	}
+	// The page's order, as near as a map allows: the checks' own.
+	pos := func(id string) int {
+		for i, c := range All {
+			if c.ID == id {
+				return i
+			}
+		}
+		return len(All)
+	}
+	sortStrings(ids, func(a, b string) bool { return pos(a) < pos(b) || (pos(a) == pos(b) && a < b) })
+	for _, id := range ids {
+		place, _ := changes[id].(string)
+		c := byID(id)
+		if c == nil {
+			return nil, &UserError{`There is no check called "` + id + `".`}
+		}
+		if !Allowed(id, place) {
+			switch {
+			case c.Fixed:
+				return nil, &UserError{c.Label + " always runs every 30 seconds."}
+			case c.Required && place == "off":
+				return nil, &UserError{c.Label + " cannot be turned off; it can move between the two presets."}
+			default:
+				return nil, &UserError{`Unknown preset "` + jsString(changes[id]) + `".`}
+			}
+		}
+		if place == c.Place {
+			delete(next, id)
+		} else {
+			if _, had := next[id]; !had {
+				order = append(order, id)
+			}
+			next[id] = place
+		}
+	}
+	var b strings.Builder
+	b.WriteString("{\n  \"places\": {")
+	first := true
+	for _, id := range order {
+		p, ok := next[id]
+		if !ok {
+			continue
+		}
+		if !first {
+			b.WriteString(",")
+		}
+		first = false
+		k, _ := json.Marshal(id)
+		v, _ := json.Marshal(p)
+		b.WriteString("\n    " + string(k) + ": " + string(v))
+	}
+	if first {
+		b.WriteString("}\n}\n")
+	} else {
+		b.WriteString("\n  }\n}\n")
+	}
+	if err := write(File(appDir), []byte(b.String())); err != nil {
+		return nil, err
+	}
+	return List(appDir), nil
+}
+
+func sortStrings(s []string, less func(a, b string) bool) {
+	for i := 1; i < len(s); i++ {
+		for j := i; j > 0 && less(s[j], s[j-1]); j-- {
+			s[j], s[j-1] = s[j-1], s[j]
+		}
+	}
+}
+
+// jsString is String(v) for what a JSON body holds.
+func jsString(v any) string {
+	switch x := v.(type) {
+	case nil:
+		return "null"
+	case string:
+		return x
+	case bool:
+		if x {
+			return "true"
+		}
+		return "false"
+	case float64:
+		b, _ := json.Marshal(x)
+		return string(b)
+	}
+	if _, ok := v.([]any); ok {
+		parts := []string{}
+		for _, e := range v.([]any) {
+			if e == nil {
+				parts = append(parts, "")
+			} else {
+				parts = append(parts, jsString(e))
+			}
+		}
+		return strings.Join(parts, ",")
+	}
+	return "[object Object]"
+}

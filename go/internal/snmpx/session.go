@@ -178,7 +178,19 @@ func neverReadNear(oid string) bool {
 var (
 	gateMu     sync.Mutex
 	nextSendAt = map[string]time.Time{}
+	sentCount  = map[string]int{}
 )
+
+// RequestsSent is requestsSent: the requests sent to host:port through the
+// gate since the server started.
+func RequestsSent(host string, port int) int {
+	if port == 0 {
+		port = 161
+	}
+	gateMu.Lock()
+	defer gateMu.Unlock()
+	return sentCount[host+":"+strconv.Itoa(port)]
+}
 
 func maxRPS() float64 {
 	if n, err := strconv.ParseFloat(os.Getenv("SNMP_MAX_RPS"), 64); err == nil && n > 0 {
@@ -197,6 +209,7 @@ func wait(key string) {
 		at = now
 	}
 	nextSendAt[key] = at.Add(gap)
+	sentCount[key]++
 	gateMu.Unlock()
 	if d := time.Until(at); d > 0 {
 		time.Sleep(d)

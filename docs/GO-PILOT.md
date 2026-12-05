@@ -3,7 +3,7 @@
 `go/` is a first server written in Go: read-only routes, answering
 exactly as the Node server does (five in 2.42.0; the switch settings reads
 since 2.43.0; the Health collection since 2.44.0; the SNMP settings, flash
-and capture lists since 2.45.0). It is a pilot, not a release: no bundle
+and capture lists since 2.45.0; the background collector since 2.46.0). It is a pilot, not a release: no bundle
 carries it (`scripts/build-bundle.sh` leaves `go/` out), and installed copies keep
 running `node-server.js`. Its job is to prove, before more is moved, that a
 Go server can meet the contract the Node server set (`api/`, `test/parity/`)
@@ -70,6 +70,28 @@ The module reads the background collector keeps (2.45.0):
 The `-apply` actions of `/api/snmp-config` are writes and answer 501 until
 the writes move.
 
+The background collector and its routes (2.46.0):
+
+| Route | Node code it ports |
+| --- | --- |
+| `GET /api/collector/status`, `GET /api/collector/snapshot` (with `have` and `checks`), `POST /api/collect/now`, `POST /api/collect/refresh` | `collector.js`, `routes/monitoring.js`: `go/internal/collector` |
+| `GET`, `POST`, `DELETE /api/history`, `GET /api/history/hosts` | `history.js`: `go/internal/store/history.go` |
+| `GET /api/events` | `events.js`, `rotate.js`: `go/internal/store` |
+| `GET`, `POST /api/checks` | `checks.js list`, `update`, `routes/checks.js`: `go/internal/checks` |
+| `POST /api/ping` | `collection.js probeSwitch`: `collector/probe.go`, shared with the collector |
+
+The collector runs as Node's does: every 30 seconds a probe of each saved
+switch (reachability, a restart, the saved flag, a metric sample into
+`history.json`), and when the switch's interval is due a full collection
+with every server-side panel (`module-collection.js collectModulesFor`:
+`collector/modules.go`), the findings as the Health checks are set, and the
+events (`logs/events/<host>.log`). Between full reads, checks moved to the
+30-second preset are judged from the probe and a partial read. A Refresh
+and a trap's partial re-read join a read already running; a write holds the
+switch's full collection (`HoldForWrite`, `WriteStarted`, for when the
+writes move). Not yet: the running-config change gate (it needs the TFTP
+receiver) and the read-back after a write. `SBS_COLLECTOR=0` leaves it off.
+
 The Node modules are written against net-snmp's loosely typed values (a
 number, a Buffer, a string, null) and lean on JavaScript's conversions:
 `Number(buffer)`, `String(undefined)`, `map[n] || String(v)`, a walked
@@ -86,8 +108,8 @@ community filled in from the saved switch at the same address
 or `SBS_PASSPHRASE`. Requests to a switch go through the same gate: the
 never-read rules (`rules/never-read.json`) and `SNMP_MAX_RPS`.
 
-Not in the pilot: SNMPv3 (a v3 target is refused), writes, the
-background collector and its routes, WebSockets, logging to `logs/`.
+Not in the pilot: SNMPv3 (a v3 target is refused), writes, WebSockets,
+logging to `logs/`.
 
 ## Layout
 
@@ -97,6 +119,8 @@ go/internal/api        the HTTP server, guard, headers, credentials, the routes
 go/internal/reads      the switch settings reads, one file per switch-*.js module
 go/internal/health     the Health collection (health.js, collection.js, products.js)
 go/internal/checks     the Health checks and their presets (checks.js)
+go/internal/collector  the background collector, the probe, the server-side panels (collector.js, module-collection.js)
+go/internal/store      history.json, the event log, rotation and atomic writes (history.js, events.js, rotate.js)
 go/internal/snmpx      sessions, the gate, the walk (one subtree or columns together), value formatting
 go/internal/mib        public/mib/oid-db.json (docs/MIB-DB.md)
 go/internal/vault      state.enc, read only
@@ -118,8 +142,11 @@ elsewhere under the same name (the recorded switch in the checks).
   names, GETNEXT, walks of the system group, interface, entity, VLAN,
   address and LLDP tables, errors, the never-read refusal, a foreign Host
   and Origin, every settings read, the whole Health collection and five
-  partial ones, the SNMP settings, flash and capture lists) to the pilot and
-  to the Node server and compares the answers. An OID value whose first
+  partial ones, the SNMP settings, flash and capture lists, a Refresh, the
+  snapshot, the collector's status and a trap re-read) to the pilot and
+  to the Node server and compares the answers. Before the cases and the
+  comparison each server has the switch saved and read afresh, as the Node
+  test app's reset does. An OID value whose first
   encoded number is 80 or more (the recordings' scrubbing put documentation
   addresses, `198.18.…`, into some) is decoded as net-snmp does, so those
   match too.
@@ -137,7 +164,14 @@ elsewhere under the same name (the recorded switch in the checks).
   out. A Health collection's time, and the time since the last one, differ
   by nature and are left out too, and so is its CPU input rate
   (`rlSctCpuRate`, packets a second reaching the switch's CPU, like the
-  probe's): the collections are that traffic. Read only.
+  probe's): the collections are that traffic. Both collectors are held
+  off (`COLLECT_INITIAL_DELAY_MS`), so the switch is read only when a
+  request asks; a Refresh (a full collection with every panel) is compared
+  the same way, without flash free space. The snapshot is compared offline
+  only: live, each server's is its own last read, taken at another moment.
+  Temperatures move a degree now and then, and a switch looking for its
+  Plug and Play server switches between "pnpserver" and Cisco's cloud, so
+  those are left out live too. Read only.
 
 ```
 cd go && go build -o sbs-server ./cmd/sbs-server
