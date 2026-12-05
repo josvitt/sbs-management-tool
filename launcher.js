@@ -9,8 +9,9 @@
  *     is the server's signal to save what it holds and exit, and waits for it
  *     (STOP_WAIT_MS, then it is killed). When the launcher itself is killed
  *     (the Windows service stopping kills the process the service started),
- *     the pipe closes all the same, so the server never stays behind holding
- *     the port.
+ *     the server never stays behind holding the port: on Windows libuv keeps
+ *     every child in a job object that ends with its parent, and elsewhere
+ *     the pipe closes, which the server takes as a stop.
  *   - **Restarting.** When the server exits with 75 (it prepared an update,
  *     or was asked to go back), the update step runs again here, and then
  *     the server.js now on disk takes over in this same process

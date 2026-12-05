@@ -805,7 +805,8 @@ loaded, and Windows will not rename a folder holding a loaded file.
   (`SBS_LAUNCHED=1`), and stays with it. A stop (Ctrl+C, SIGTERM) closes that
   pipe, which is the server's signal to flush and exit (killed after 10 s);
   when the launcher is killed, as the Windows service wrapper does on a stop,
-  the pipe closes too, so the server never outlives it holding port 3000.
+  the server never outlives it holding port 3000 (on Windows libuv's job
+  object ends it with the launcher; elsewhere the pipe closes, a stop).
   Exit 75 from the server runs `update-boot.js` again in the launcher, then
   hands over to the new `server.js` (`startAgain`), or starts the server
   again; any other exit code is the launcher's. It loads only Node's own

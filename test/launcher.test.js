@@ -174,30 +174,30 @@ test('after the server prepares an update, the launcher swaps it in and the new 
   assert.equal(applied.boots, 1, 'the new version counted its start');
 });
 
-// On Windows, kill() is TerminateProcess: what the service wrapper does on a stop.
-test('when the launcher is killed, the server sees its stdin close and stops', async () => {
+// When the launcher is killed (the service wrapper's TerminateProcess on
+// Windows, SIGKILL here), the server must not keep running. On Linux and
+// macOS it sees its stdin close and stops on its own; on Windows libuv keeps
+// every child in a job object that ends it with its parent.
+test('when the launcher is killed, the server does not outlive it', async () => {
   const app = tmpDir();
   const marker = path.join(app, 'server-stopped');
-  const trace = path.join(app, 'trace');
+  const pidFile = path.join(app, 'server-pid');
   installFolder(app, '1.0.0',
-    // As node-server.js listens: on Windows a killed launcher's pipe may
-    // report an error or a close rather than an end.
-    "const fs = require('fs'); const t = (m) => fs.appendFileSync(" + JSON.stringify(trace) + ", m + ' ; ');" +
-    " t('pid ' + process.pid + ' ppid ' + process.ppid + ' stdin ' + (process.stdin.constructor && process.stdin.constructor.name));" +
-    " const stop = (why) => () => { t('stop ' + why); fs.writeFileSync(" + JSON.stringify(marker) + ", why); process.exit(0); };" +
-    " process.stdin.on('end', stop('end')); process.stdin.on('error', (e) => { t('error ' + e.code); stop('error')(); }); process.stdin.on('close', stop('close'));" +
-    " process.stdin.resume(); console.log('up'); setInterval(() => t('alive'), 300);");
+    "const fs = require('fs'); fs.writeFileSync(" + JSON.stringify(pidFile) + ", String(process.pid));" +
+    " const stop = () => { fs.writeFileSync(" + JSON.stringify(marker) + ", 'x'); process.exit(0); };" +
+    " process.stdin.on('end', stop); process.stdin.on('error', stop); process.stdin.on('close', stop);" +
+    " process.stdin.resume(); console.log('up'); setInterval(() => {}, 1000);");
   const l = spawn(process.execPath, [path.join(app, 'server.js')], { cwd: app, stdio: ['ignore', 'pipe', 'inherit'] });
   await new Promise((resolve) => l.stdout.on('data', (d) => { if (String(d).includes('up')) resolve(); }));
+  const pid = Number(read(pidFile));
   l.kill('SIGKILL');
+  const running = () => { try { process.kill(pid, 0); return true; } catch (e) { return false; } };
   const t0 = Date.now();
-  while (!fs.existsSync(marker) && Date.now() - t0 < 5000) await new Promise((r) => setTimeout(r, 50));
-  const seen = fs.existsSync(trace) ? read(trace) : '';
-  const pid = Number((/^pid (\d+)/.exec(seen) || [])[1]);
-  let alive = false;
-  if (pid) { try { process.kill(pid, 0); alive = true; } catch (e) { /* gone */ } }
-  if (alive && !fs.existsSync(marker)) { try { process.kill(pid); } catch (e) { /* gone */ } }
-  assert.ok(fs.existsSync(marker), 'the server stopped on its own when the launcher died; still running: ' + alive + '; it logged: ' + seen.slice(0, 300));
+  while (running() && Date.now() - t0 < 5000) await new Promise((r) => setTimeout(r, 50));
+  const still = running();
+  if (still) process.kill(pid);
+  assert.equal(still, false, 'the server stopped when its launcher died');
+  if (process.platform !== 'win32') assert.ok(fs.existsSync(marker), 'it stopped on its own, having seen its stdin close');
 });
 
 // The real app, started the way the service starts it: it answers, and when

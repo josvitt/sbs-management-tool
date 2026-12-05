@@ -144,7 +144,9 @@ install folder:
 - **Stopping.** The server stops (saving what it holds) when its stdin
   reaches end of file. The launcher closes it on SIGINT or SIGTERM and kills
   the server if it has not exited 10 s later. If the launcher is killed, the
-  pipe closes all the same.
+  server must not keep running: on Windows Node's child processes are in a
+  job object that ends them with their parent; elsewhere the pipe closes,
+  which is a stop.
 - **Exit codes.** 75: the launcher runs the start-up steps above again; when
   they changed the files it starts the new `server.js` in its own process
   (`startAgain`), otherwise it starts the server again (at most 5 times in
