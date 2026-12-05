@@ -128,7 +128,30 @@ only, after 1 s). Each of them runs `node server.js` in the install folder.
 
 **Confirming.** Once the new version has been serving for 60 seconds and
 `package.json` says the version `applied.json` names, set
-`"confirmed": true` and `"confirmedAt"` in it.
+`"confirmed": true` and `"confirmedAt"` in it. Since 2.41.0 the launcher
+does this (`launcher.js`): it asks the server's port over HTTP every 2 s
+until anything answers, then marks the version good if the same server
+process is still running 60 s later.
+
+### The launcher (since 2.41.0)
+
+`server.js` runs the steps above (`update-boot.js`) and then the launcher
+(`launcher.js`), which starts the server program as a child process in the
+install folder:
+
+- **Started with** `SBS_LAUNCHED=1` in its environment, stdin a pipe from
+  the launcher, stdout and stderr the launcher's.
+- **Stopping.** The server stops (saving what it holds) when its stdin
+  reaches end of file. The launcher closes it on SIGINT or SIGTERM and kills
+  the server if it has not exited 10 s later. If the launcher is killed, the
+  pipe closes all the same.
+- **Exit codes.** 75: the launcher runs the start-up steps above again; when
+  they changed the files it starts the new `server.js` in its own process
+  (`startAgain`), otherwise it starts the server again (at most 5 times in
+  one launcher, then it exits 75). Any other code is the launcher's exit
+  code.
+- **The program** is `node-server.js` with the launcher's own `node`
+  (`launcher.program`). A server in another language changes only that.
 
 ### The swap
 
@@ -201,8 +224,10 @@ section 4, or the copies in the field cannot take it:
   `daemon/` wrapper), the systemd unit and `scripts/run.js` all do, and none
   of them is replaced by an update (`daemon/` is protected; the unit file is
   outside the folder). So the release must have a `server.js` that Node can
-  run. It can be a few lines that start the new server's program from the
-  install folder and exit with that program's exit code, passing 75 through.
+  run. Since 2.41.0 it is the launcher above, which already starts the
+  server as a separate program, so a release in another language changes
+  only `launcher.program` and ships its program; the start, stop, restart
+  and confirm path it uses has then run on every installed copy.
 - **The swap is done by the old copy, everything after by the new one.**
   The version being replaced swaps the release in and then loads the new
   `server.js`. From then on, every start runs the new release's own
@@ -219,10 +244,12 @@ section 4, or the copies in the field cannot take it:
   this machine).
 - **The protected files stay where they are** and in their formats
   (`docs/STORAGE.md`): the new server reads `state.enc` with the same key.
-- **Something must confirm the new version.** Today the Node server marks
-  `applied.json` confirmed after 60 seconds of serving. The new server, or
-  the `server.js` that starts it, must do the same once the new server is
-  answering, or the bootstrap rolls it back on the fourth start.
+- **Something must confirm the new version.** The launcher does (since
+  2.41.0), once the server answers HTTP on its port and keeps running for
+  60 s, so the new server only has to answer, or the bootstrap rolls it back
+  on the fourth start.
+- **The new server must stop when its stdin closes**, and exit 75 to be
+  started again after it prepares an update.
 
 None of this can be proven without such a release; it is what the installed
 updater requires today.

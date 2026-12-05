@@ -21,7 +21,7 @@ const ROOT = path.join(__dirname, '..');
 // the server), and the test tooling, are not part of the running app.
 // (playwright.config.js needs @playwright/test, a dev dependency that a
 // release's node_modules does not have.)
-const SKIP = new Set(['server.js', 'service-install.js', 'service-uninstall.js', 'playwright.config.js']);
+const SKIP = new Set(['server.js', 'node-server.js', 'service-install.js', 'service-uninstall.js', 'playwright.config.js']);
 
 const modules = [
   ...fs.readdirSync(ROOT).filter((f) => f.endsWith('.js') && !SKIP.has(f)),
@@ -34,6 +34,12 @@ for (const m of modules) {
     console.error('self-check failed: ' + m + ': ' + e.message);
     process.exit(1);
   }
+}
+// The program the launcher starts (server.js -> launcher.js) must be there.
+const prog = require(path.join(ROOT, 'launcher')).program(ROOT);
+if (!fs.existsSync(prog.file)) {
+  console.error('self-check failed: the server program ' + prog.name + ' is missing');
+  process.exit(1);
 }
 // Every runtime dependency must be there too, including the ones only
 // server.js loads (ws), which is not loaded above.

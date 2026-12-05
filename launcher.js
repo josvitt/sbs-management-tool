@@ -1,0 +1,200 @@
+'use strict';
+
+/**
+ * The launcher: what server.js runs once the self-update's start-up step
+ * (update-boot.js) is done. It starts the server program as a child process
+ * and stays with it:
+ *
+ *   - **Stopping.** On Ctrl+C or a stop it closes the server's stdin, which
+ *     is the server's signal to save what it holds and exit, and waits for it
+ *     (STOP_WAIT_MS, then it is killed). When the launcher itself is killed
+ *     (the Windows service stopping kills the process the service started),
+ *     the pipe closes all the same, so the server never stays behind holding
+ *     the port.
+ *   - **Restarting.** When the server exits with 75 (it prepared an update,
+ *     or was asked to go back), the update step runs again here, and then
+ *     the server.js now on disk takes over in this same process
+ *     (update-boot.js startAgain), or the server is started again. Any other
+ *     exit is the launcher's exit too, with the same code, so the service
+ *     sees a crash as before.
+ *   - **Confirming.** After an update, the new version is marked good in
+ *     updates/applied.json once the server has answered HTTP and then kept
+ *     running for CONFIRM_AFTER_MS. Until then each start counts towards
+ *     going back (docs/UPDATE-PROTOCOL.md section 4).
+ *
+ * The server today is node-server.js. The Go server will be started the
+ * same way, by changing what program() returns, so this path is run in the
+ * field by Node releases before any Go release depends on it
+ * (docs/UPDATE-PROTOCOL.md section 6). It loads nothing but Node's own
+ * modules and update-boot.js, so a broken file elsewhere in a release
+ * cannot stop it from going back.
+ */
+
+const fs = require('fs');
+const path = require('path');
+const http = require('http');
+const { spawn } = require('child_process');
+const boot = require('./update-boot');
+
+const RESTART = boot.RESTART;
+const CONFIRM_AFTER_MS = 60 * 1000;
+const ANSWER_POLL_MS = 2000;
+const STOP_WAIT_MS = 10 * 1000;
+// Restarts of the server within one launcher process before it leaves the
+// restart to the service instead (so a server that keeps asking cannot loop).
+const MAX_RESTARTS = 5;
+
+/**
+ * The server program for an install folder: { command, args, name, file },
+ * file being what must be there for it to start (scripts/self-check.js).
+ */
+function program(appDir) {
+  const file = path.join(appDir, 'node-server.js');
+  return { command: process.execPath, args: [file], name: 'node-server.js', file };
+}
+
+function versionOf(appDir) {
+  try { return JSON.parse(fs.readFileSync(path.join(appDir, 'package.json'), 'utf8')).version || null; } catch (e) { return null; }
+}
+
+/** Where to ask whether the server answers: its port, on the address it listens on. */
+function answerUrl(env) {
+  const port = Number(env.PORT) || 3000;
+  let host = env.SBS_BIND || '127.0.0.1';
+  if (host === '0.0.0.0' || host === '::' || host === 'localhost') host = '127.0.0.1';
+  if (host.includes(':')) host = '[' + host + ']';
+  return 'http://' + host + ':' + port + '/';
+}
+
+/** Resolves true when anything answers HTTP at url (any status), false otherwise. */
+function answers(url) {
+  return new Promise((resolve) => {
+    const req = http.get(url, { timeout: 3000 }, (res) => { res.resume(); resolve(true); });
+    req.on('timeout', () => { req.destroy(); });
+    req.on('error', () => resolve(false));
+  });
+}
+
+/**
+ * Mark the version on disk good in updates/applied.json, when it is the one
+ * the last update installed and it is not marked yet. Returns true when it
+ * marked it.
+ */
+function confirm(appDir, log) {
+  const p = boot.paths(appDir);
+  const a = boot.readJson(p.applied);
+  if (!a || a.confirmed || a.version !== versionOf(appDir)) return false;
+  a.confirmed = true;
+  a.confirmedAt = new Date().toISOString();
+  boot.writeJson(p.applied, a);
+  log('Updated version ' + a.version + ' is running normally (from ' + a.from + ')');
+  return true;
+}
+
+/**
+ * Start the server and stay with it. opts: { appDir, mainFile (server.js, to
+ * hand over to after an update), program, env, log, exit, confirmAfterMs,
+ * pollMs, stopWaitMs, signals (false: do not listen for SIGINT/SIGTERM) }.
+ * Returns { stop(), child() } for the tests.
+ */
+function main(opts) {
+  opts = opts || {};
+  const appDir = opts.appDir || __dirname;
+  const log = opts.log || ((m) => console.log('[launcher] ' + m));
+  const exit = opts.exit || ((code) => process.exit(code));
+  const env = opts.env || process.env;
+  const prog = opts.program || program(appDir);
+  const confirmAfterMs = opts.confirmAfterMs != null ? opts.confirmAfterMs : CONFIRM_AFTER_MS;
+  const pollMs = opts.pollMs || ANSWER_POLL_MS;
+  const stopWaitMs = opts.stopWaitMs || STOP_WAIT_MS;
+
+  let child = null;
+  let stopping = false;
+  let restarts = 0;
+  const timers = new Set();
+  const later = (fn, ms) => { const t = setTimeout(() => { timers.delete(t); fn(); }, ms); timers.add(t); return t; };
+  const clearTimers = () => { for (const t of timers) clearTimeout(t); timers.clear(); };
+
+  function watchForConfirm(c) {
+    const p = boot.paths(appDir);
+    const a = boot.readJson(p.applied);
+    if (!a || a.confirmed) return;
+    const url = answerUrl(env);
+    const poll = () => {
+      if (child !== c) return;
+      answers(url).then((ok) => {
+        if (child !== c) return;
+        if (!ok) { later(poll, pollMs); return; }
+        log('The server answers; marking this version good after ' + Math.round(confirmAfterMs / 1000) + ' s if it keeps running');
+        later(() => { if (child === c) confirm(appDir, log); }, confirmAfterMs);
+      });
+    };
+    poll();
+  }
+
+  function start() {
+    const c = spawn(prog.command, prog.args, {
+      cwd: appDir,
+      env: Object.assign({}, env, { SBS_LAUNCHED: '1' }),
+      stdio: ['pipe', 'inherit', 'inherit'],
+      windowsHide: true
+    });
+    child = c;
+    // A server that has exited makes writing to (or closing) its stdin fail; that is no error here.
+    c.stdin.on('error', () => {});
+    c.on('error', (e) => {
+      log('Could not start ' + prog.name + ': ' + e.message);
+      if (child === c) { child = null; clearTimers(); exit(1); }
+    });
+    c.on('exit', (code, signal) => onExit(c, code, signal));
+    watchForConfirm(c);
+  }
+
+  function onExit(c, code, signal) {
+    if (child !== c) return;
+    child = null;
+    clearTimers();
+    if (stopping) { exit(code == null ? 0 : code); return; }
+    if (code !== RESTART) {
+      log(prog.name + ' exited (' + (code == null ? 'signal ' + signal : 'code ' + code) + ')');
+      exit(code == null ? 1 : code);
+      return;
+    }
+    // The server asked to be started again: finish the update step it prepared.
+    const r = boot.run({ appDir, log: (m) => log('[update] ' + m) });
+    if (r === RESTART && opts.mainFile) {
+      log('Starting the version now on disk');
+      // The version taking over listens for the signals itself.
+      process.removeListener('SIGINT', stop);
+      process.removeListener('SIGTERM', stop);
+      if (boot.startAgain(opts.mainFile)) return;
+      exit(RESTART);
+      return;
+    }
+    if (++restarts > MAX_RESTARTS) { exit(RESTART); return; }
+    log('Starting ' + prog.name + ' again');
+    start();
+  }
+
+  function stop() {
+    if (stopping) return;
+    stopping = true;
+    clearTimers();
+    const c = child;
+    if (!c) { exit(0); return; }
+    try { c.stdin.end(); } catch (e) { /* it may be gone already */ }
+    const t = setTimeout(() => { if (child === c) { log(prog.name + ' did not stop; ending it'); c.kill(); } }, stopWaitMs);
+    if (t.unref) t.unref();
+  }
+
+  if (opts.signals !== false) {
+    // Ctrl+C reaches the server too when they share a console; either way the
+    // server is asked to stop and the launcher waits for it.
+    process.on('SIGINT', stop);
+    process.on('SIGTERM', stop);
+  }
+  start();
+  return { stop, child: () => child };
+}
+
+module.exports = { main, program, confirm, answerUrl, answers, versionOf, CONFIRM_AFTER_MS, MAX_RESTARTS };
