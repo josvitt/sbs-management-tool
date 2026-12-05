@@ -2,7 +2,7 @@
 
 `go/` is a first server written in Go: five read-only routes, answering
 exactly as the Node server does. It is a pilot, not a release: no bundle
-carries it (`.gitattributes` leaves `go/` out), and installed copies keep
+carries it (`scripts/build-bundle.sh` leaves `go/` out), and installed copies keep
 running `node-server.js`. Its job is to prove, before more is moved, that a
 Go server can meet the contract the Node server set (`api/`, `test/parity/`)
 on the files it leaves (`docs/STORAGE.md`) and under the launcher

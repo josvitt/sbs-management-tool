@@ -38,7 +38,8 @@ out="$(cd "$out" && pwd)"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
-git -C "$root" archive --format=tar --prefix="$name/" HEAD | tar -x -C "$work"
+# go/ (the Go pilot, docs/GO-PILOT.md) is not part of a release yet.
+git -C "$root" archive --format=tar --prefix="$name/" HEAD -- . ':(exclude)go' | tar -x -C "$work"
 app="$work/$name"
 if [ "$(node -p "require('$app/package.json').version")" != "$version" ]; then
   echo "package.json at HEAD does not say $version (commit the version first)" >&2
