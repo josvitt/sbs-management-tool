@@ -44,7 +44,12 @@ const ALWAYS_IGNORE = {
   'GET /api/serial/ports': ['/error', '/ports'],
   'POST /api/syslog/collectors': ['/ourAddress'],
   'POST /api/syslog/configure': ['/address'],
-  'GET /api/collector/snapshot': ['/data/readStats']
+  // How many requests a full read took counts every request the switch saw
+  // while it ran, so a read that happens to overlap it (seen once on CI's
+  // Node 22 run: not the recorded 548) adds its own. That depends
+  // on timing, not on the switch.
+  'GET /api/collector/snapshot': ['/data/readStats'],
+  'POST /api/collect/now': ['/data/readStats']
 };
 
 // Keys that hold a time or a duration wherever they appear: what they hold

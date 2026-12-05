@@ -945,3 +945,25 @@ every field.
 The lists record evidence; they do not gate requests. The app still reads
 what it reads on any line; `notProven` says where that rests on the MIB
 alone and not on a switch of the line having answered.
+
+## 16. Types (`tsconfig.json`, `npm run typecheck`)
+
+The SNMP layer carries its types as JSDoc, checked by TypeScript without
+compiling anything: the code that runs is the code that is checked, and a
+port to another language reads the shapes from one place.
+
+- **What is checked.** The files `tsconfig.json` lists, each starting with
+  `// @ts-check`: `snmp-core.js`, `snmp-crypto.js`, `snmp-write.js`,
+  `mibdb.js`, `products.js`. Strict mode, except that a parameter without a
+  type is allowed (`noImplicitAny` off) and a caught error is `any`. Other
+  files are read for their types but not reported on.
+- **The shapes** a port keeps are typedefs at the top of `snmp-core.js`
+  (`SnmpTarget`, `SnmpV3`, `JsonVarbind`, `DescribedVarbind`,
+  `WalkOptions`), `mibdb.js` (`MibEntry`) and `products.js` (`Product`,
+  `Registry`). net-snmp's own declarations come from `@types/net-snmp`.
+- **CI** runs `npm run typecheck` before the tests; an error fails the
+  build. TypeScript and the type packages are dev dependencies, so no
+  release bundle carries them.
+- **Next files** join one at a time: add `// @ts-check`, list the file in
+  `tsconfig.json`, and fix what it reports in the same pull request.
+  Turning `noImplicitAny` on for a file means typing every parameter in it.

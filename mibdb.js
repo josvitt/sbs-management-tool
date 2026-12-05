@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * MIB database for the Cisco Catalyst 1200/1300 switch family.
  * Its format is written down in docs/MIB-DB.md.
@@ -17,11 +18,30 @@ const path = require('path');
 
 const DB_PATH = path.join(__dirname, 'public', 'mib', 'oid-db.json');
 
+/**
+ * One object of the MIB database (docs/MIB-DB.md).
+ * @typedef {object} MibEntry
+ * @property {string} name
+ * @property {string} oid numeric, no leading dot
+ * @property {string} access r, rw, rc, n, ... ('' for a branch)
+ * @property {string} syntax
+ * @property {string} description
+ * @property {string} mib the MIB module it is defined in
+ * @property {string} units
+ * @property {Record<string, string>} [enum] value -> label
+ * @property {{ base: string, tc?: string, size?: *, hint?: string, encoding?: string }} [type]
+ */
+
+/** @type {Map<string, MibEntry>} */
 let byName = new Map();   // lowercase name -> entry
+/** @type {Map<string, string>} */
 let byOid = new Map();    // numeric oid -> name
+/** @type {Map<string, MibEntry>} */
 let byOidEntry = new Map(); // numeric oid -> entry
+/** @type {MibEntry[]} */
 let entries = [];
 let loaded = false;
+/** @type {string | null} */
 let loadError = null;
 
 function load() {
@@ -65,6 +85,10 @@ const NUMERIC_OID = /^\.?\d+(\.\d+)*$/;
  *   "rlPethPsePortPowerLimit.1.5" -> resolved base + ".1.5"
  * Throws if a non-numeric name isn't in the MIB set.
  */
+/**
+ * @param {string} input
+ * @returns {string}
+ */
 function resolveOid(input) {
   load();
   if (input === undefined || input === null) throw new Error('Empty OID');
@@ -89,6 +113,10 @@ function resolveOid(input) {
  *   1.3.6.1.2.1.2.2.1.2.3 -> "ifDescr.3"
  * Returns null when nothing in the MIB set matches.
  */
+/**
+ * @param {string} oid
+ * @returns {string | null}
+ */
 function describeOid(oid) {
   load();
   if (!oid) return null;
@@ -111,6 +139,10 @@ function describeOid(oid) {
  * definition it came from.
  *   1.3.6.1.4.1.9.6.1.101.54.43.1.8.3 -> { entry: rlifPresentOperStatus, index: '3' }
  */
+/**
+ * @param {string} oid
+ * @returns {{ entry: MibEntry, index: string } | null}
+ */
 function entryForOid(oid) {
   load();
   if (!oid) return null;
@@ -126,6 +158,10 @@ function entryForOid(oid) {
   return null;
 }
 
+/**
+ * @param {string} name
+ * @returns {MibEntry | null}
+ */
 function lookup(name) {
   load();
   return byName.get(String(name).toLowerCase()) || null;

@@ -35,6 +35,8 @@ jobs:
           node-version: ${{ matrix.node }}
           cache: npm
       - run: npm ci
+      # The SNMP layer's JSDoc types (tsconfig.json lists the files).
+      - run: npm run typecheck
       - run: npm test
 
   e2e:
