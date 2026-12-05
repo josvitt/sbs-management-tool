@@ -166,8 +166,12 @@ elsewhere under the same name (the recorded switch in the checks).
   (`rlSctCpuRate`, packets a second reaching the switch's CPU, like the
   probe's): the collections are that traffic. Both collectors are held
   off (`COLLECT_INITIAL_DELAY_MS`), so the switch is read only when a
-  request asks; a Refresh (a full collection with every panel) and the
-  snapshot are compared the same way, without flash free space. Read only.
+  request asks; a Refresh (a full collection with every panel) is compared
+  the same way, without flash free space. The snapshot is compared offline
+  only: live, each server's is its own last read, taken at another moment.
+  Temperatures move a degree now and then, and a switch looking for its
+  Plug and Play server switches between "pnpserver" and Cisco's cloud, so
+  those are left out live too. Read only.
 
 ```
 cd go && go build -o sbs-server ./cmd/sbs-server

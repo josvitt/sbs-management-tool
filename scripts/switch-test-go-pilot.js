@@ -55,7 +55,7 @@ const { say, check } = kit;
 
     // The saved community is filled in by each server from the vault: the
     // requests carry only the address.
-    const list = requests(host);
+    const list = requests(host).filter((r) => !r.offlineOnly);
     await compareServers(node.port, go.port, list, {
       live: true,
       onAnswer: (req, a, b, diff, took) => {
