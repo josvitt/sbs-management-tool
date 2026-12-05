@@ -12,9 +12,16 @@
 # points it at the guard and the backup folder. Running it again replaces the
 # runner's registration and leaves the backups alone.
 #
+# The runner service runs as NETWORK SERVICE, except on a domain controller,
+# which has no local accounts: there it runs as the domain user
+# sbs-lab-runner (an ordinary Domain Users member, made here if it does not
+# exist, with a long random password that is given only to the service).
+# -ServiceAccount DOMAIN\user picks another account; its password is asked.
+#
 # Windows PowerShell 5 compatible.
 param(
   [Parameter(Mandatory = $true)][string]$Token,
+  [string]$ServiceAccount = '',
   [string]$Name = 'sbs-lab',
   [string]$Ref = 'main',
   [string]$LabSwitch = '192.168.98.253',
@@ -30,6 +37,32 @@ function Step([string]$m) { Write-Host ''; Write-Host "== $m" -ForegroundColor C
 
 $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $admin) { throw 'Run this in PowerShell as Administrator.' }
+
+Step 'Service account'
+$isDC = (Get-CimInstance Win32_ComputerSystem).DomainRole -ge 4
+$ServicePassword = $null
+if ($ServiceAccount) {
+  $sec = Read-Host "Password for $ServiceAccount" -AsSecureString
+  $ServicePassword = [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR($sec))
+} elseif ($isDC) {
+  Import-Module ActiveDirectory
+  $user = 'sbs-lab-runner'
+  $bytes = New-Object byte[] 24
+  [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+  $ServicePassword = ([BitConverter]::ToString($bytes) -replace '-', '') + 'aA1!'
+  $secPw = ConvertTo-SecureString $ServicePassword -AsPlainText -Force
+  if (Get-ADUser -Filter "SamAccountName -eq '$user'" -ErrorAction SilentlyContinue) {
+    Set-ADAccountPassword -Identity $user -Reset -NewPassword $secPw
+    Write-Host "Domain user $user exists; gave it a new random password"
+  } else {
+    New-ADUser -Name $user -SamAccountName $user -AccountPassword $secPw -Enabled $true -PasswordNeverExpires $true `
+      -CannotChangePassword $true -Description 'Runs the SBS lab GitHub Actions runner service'
+    Write-Host "Made domain user $user (Domain Users only)"
+  }
+  $ServiceAccount = "$((Get-ADDomain).NetBIOSName)\$user"
+}
+$Grantee = if ($ServiceAccount) { $ServiceAccount } else { 'NT AUTHORITY\NETWORK SERVICE' }
+Write-Host "The runner service will run as $Grantee"
 
 Step 'Folders'
 $Backups = Join-Path $LabDir 'backups'
@@ -47,8 +80,8 @@ if ($PSScriptRoot -and (Test-Path $local)) {
   Write-Host "Downloaded from $Repo@$Ref"
 }
 # Only Administrators may change it; the runner service only reads it.
-icacls $Guard /inheritance:r /grant:r 'BUILTIN\Administrators:F' 'NT AUTHORITY\SYSTEM:F' 'NT AUTHORITY\NETWORK SERVICE:RX' | Out-Null
-icacls $Backups /grant 'NT AUTHORITY\NETWORK SERVICE:(OI)(CI)M' | Out-Null
+icacls $Guard /inheritance:r /grant:r 'BUILTIN\Administrators:F' 'NT AUTHORITY\SYSTEM:F' "${Grantee}:RX" | Out-Null
+icacls $Backups /grant "${Grantee}:(OI)(CI)M" | Out-Null
 
 Step 'Firewall: TFTP from the lab switch only'
 $rule = 'SBS lab switch TFTP'
@@ -84,9 +117,11 @@ try {
   Expand-Archive -Path $zip -DestinationPath $RunnerDir -Force
 
   Step 'Register the runner and install the service'
-  & .\config.cmd --unattended --url "https://github.com/$Repo" --token $Token --name $Name `
-    --labels sbs-lab --work _work --runasservice --replace
-  if ($LASTEXITCODE -ne 0) { throw "config.cmd failed (exit $LASTEXITCODE). An expired token is the usual cause: get a new one and run this again." }
+  $cfg = @('--unattended', '--url', "https://github.com/$Repo", '--token', $Token, '--name', $Name,
+    '--labels', 'sbs-lab', '--work', '_work', '--runasservice', '--replace')
+  if ($ServiceAccount) { $cfg += @('--windowslogonaccount', $ServiceAccount, '--windowslogonpassword', $ServicePassword) }
+  & .\config.cmd @cfg
+  if ($LASTEXITCODE -ne 0) { throw "config.cmd failed (exit $LASTEXITCODE). Read the lines above; for an expired token, get a new one and run this again." }
 
   Step 'Point the runner at the guard and the backup folder'
   Set-Content -Path (Join-Path $RunnerDir '.env') -Encoding ASCII -Value @(
@@ -100,4 +135,7 @@ try {
 
 Write-Host ''
 Write-Host 'Done. On GitHub, Settings > Actions > Runners should list the runner as Idle with the label sbs-lab.' -ForegroundColor Green
+if ($isDC -and -not $PSBoundParameters.ContainsKey('ServiceAccount')) {
+  Write-Host "On a domain controller, the 'Log on as a service' right that config.cmd gave $ServiceAccount can be taken away by the Default Domain Controllers Policy at the next policy refresh. If the runner shows Offline later, add $ServiceAccount to that right in the policy (Group Policy Management)."
+}
 Write-Host 'Still to do on GitHub (docs/LAB-RUNNER.md, steps 4 and 5): the secret SBS_LAB_COMMUNITY, and approval for external contributors.'

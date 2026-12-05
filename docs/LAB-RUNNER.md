@@ -106,6 +106,9 @@ runner machine:
    ```
 
 It ends with the service running and tells you what is left (steps 4 and 5).
+On a domain controller, which has no local accounts, the service runs as a
+domain user, `sbs-lab-runner` (Domain Users only), which the script makes
+with a long random password that only the service knows.
 Running it again with a new token re-registers the runner.
 
 The manual steps, for reference:
