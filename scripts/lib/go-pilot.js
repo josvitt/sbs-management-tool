@@ -1,0 +1,200 @@
+'use strict';
+
+/**
+ * The Go pilot (go/, docs/GO-PILOT.md) next to the Node server: an install
+ * folder for it, the server started in it, and the same requests made to
+ * both servers with the answers compared. Shared by the offline check
+ * (scripts/go-pilot-check.js, a recorded switch) and the live test
+ * (scripts/switch-test-go-pilot.js, the lab switch).
+ */
+
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const crypto = require('crypto');
+const http = require('http');
+const { spawn, execFileSync } = require('child_process');
+const { differences } = require('./parity');
+
+const ROOT = path.join(__dirname, '..', '..');
+const EXE = process.platform === 'win32' ? '.exe' : '';
+
+/** Build the pilot (needs Go) into a temp folder; returns the program's path. */
+function buildPilot() {
+  const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'sbs-go-')), 'sbs-server' + EXE);
+  execFileSync('go', ['build', '-o', out, './cmd/sbs-server'], { cwd: path.join(ROOT, 'go'), stdio: 'inherit' });
+  return out;
+}
+
+// What a copy of the app leaves out: what is not the app, and what it writes.
+const SKIP = new Set(['.git', 'node_modules', 'logs', 'config-history', 'updates', 'test-results', 'playwright-report',
+  'state.enc', '.state-key', 'history.json', 'layouts.json', 'checks.json', 'known-hosts.json', 'go', 'dist']);
+
+/**
+ * A copy of the app in a temp folder (node_modules linked), with these
+ * switches saved in its vault as vault.js writes it (docs/STORAGE.md):
+ * AES-256-GCM under a .state-key, iv | tag | ciphertext.
+ */
+function installFolder(switches) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sbs-pilot-'));
+  fs.cpSync(ROOT, dir, { recursive: true, filter: (src) => !SKIP.has(path.basename(src)) || src === ROOT });
+  fs.symlinkSync(path.join(ROOT, 'node_modules'), path.join(dir, 'node_modules'), 'junction');
+  const key = crypto.randomBytes(32);
+  fs.writeFileSync(path.join(dir, '.state-key'), key, { mode: 0o600 });
+  const iv = crypto.randomBytes(12);
+  const c = crypto.createCipheriv('aes-256-gcm', key, iv);
+  const plain = JSON.stringify({ switches, activeId: null, savedAt: new Date().toISOString() });
+  const ct = Buffer.concat([c.update(plain, 'utf8'), c.final()]);
+  fs.writeFileSync(path.join(dir, 'state.enc'), Buffer.concat([iv, c.getAuthTag(), ct]), { mode: 0o600 });
+  return dir;
+}
+
+async function waitFor(url, ms, proc, out) {
+  const end = Date.now() + ms;
+  for (;;) {
+    try { await fetch(url); return; } catch (e) { /* not up yet */ }
+    if (proc.exitCode != null) throw new Error('the server exited (' + proc.exitCode + '):\n' + out());
+    if (Date.now() > end) throw new Error('the server did not answer ' + url + ':\n' + out());
+    await new Promise((r) => setTimeout(r, 200));
+  }
+}
+
+/**
+ * Start a server program in an install folder on a port, the way the
+ * launcher does (stdin a pipe, SBS_LAUNCHED=1). Returns { port, stop, output }.
+ */
+async function startServer(command, args, dir, port, env) {
+  let out = '';
+  const p = spawn(command, args, {
+    cwd: dir, stdio: ['pipe', 'pipe', 'pipe'],
+    env: Object.assign({}, process.env, {
+      PORT: String(port), SBS_LAUNCHED: '1',
+      SYSLOG_PORT: String(port + 10), TRAP_PORT: String(port + 11), TFTP_PORT: String(port + 12)
+    }, env || {})
+  });
+  p.stdout.on('data', (d) => { out += d; });
+  p.stderr.on('data', (d) => { out += d; });
+  const output = () => out;
+  await waitFor('http://127.0.0.1:' + port + '/api/mib/stats', 60000, p, output);
+  const stop = () => new Promise((resolve) => {
+    if (p.exitCode != null) return resolve();
+    p.once('exit', () => resolve());
+    p.stdin.end();
+    setTimeout(() => { if (p.exitCode == null) p.kill(); }, 10000).unref();
+  });
+  return { port, stop, output, proc: p };
+}
+
+/** One request to a server: { status, body } (text when not JSON). */
+function ask(port, req) {
+  return new Promise((resolve, reject) => {
+    const data = req.body !== undefined ? JSON.stringify(req.body) : null;
+    const headers = Object.assign({}, data ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data) } : {}, req.headers || {});
+    const r = http.request({ host: '127.0.0.1', port, method: req.method, path: req.url, headers, timeout: 60000 }, (res) => {
+      let text = '';
+      res.setEncoding('utf8');
+      res.on('data', (d) => { text += d; });
+      res.on('end', () => {
+        let body;
+        try { body = JSON.parse(text); } catch (e) { body = text; }
+        resolve({ status: res.statusCode, body });
+      });
+    });
+    r.on('timeout', () => r.destroy(new Error('no answer in 60 s')));
+    r.on('error', reject);
+    if (data) r.write(data);
+    r.end();
+  });
+}
+
+/**
+ * The requests both servers must answer alike, for a switch at `host`.
+ * `extra` is added to each target (a community for a live switch).
+ */
+function requests(host, extra) {
+  const t = Object.assign({ host }, extra || {});
+  const t2c = Object.assign({ host, port: 161, version: '2c' }, extra || {});
+  const walk = (oid, mode) => ({ method: 'POST', url: '/api/snmp/walk', body: Object.assign({ target: t, oid }, mode ? { mode } : {}) });
+  const get = (oids, next) => ({ method: 'POST', url: '/api/snmp/get', body: Object.assign({ target: t2c, oids }, next ? { next: true } : {}) });
+  return [
+    { name: 'v3 options', method: 'GET', url: '/api/snmp/v3-options' },
+    { name: 'MIB stats', method: 'GET', url: '/api/mib/stats' },
+    { name: 'ping', method: 'POST', url: '/api/ping', body: { target: t } },
+    { name: 'get system by name', ...get(['sysDescr.0', 'sysObjectID.0', 'sysUpTime.0', 'sysContact.0', 'sysName.0', 'sysLocation.0', 'sysServices.0']) },
+    { name: 'get numbers and missing', ...get(['1.3.6.1.2.1.2.2.1.5.1', '1.3.6.1.2.1.31.1.1.1.15.1', '1.3.6.1.2.1.2.2.1.6.1', '1.3.6.1.2.1.2.2.1.10.1', '1.3.6.1.2.1.31.1.1.1.6.1', '1.3.6.1.2.1.1.99.0']) },
+    { name: 'getnext', ...get(['1.3.6.1.2.1.1', 'ifDescr'], true) },
+    { name: 'walk system', ...walk('1.3.6.1.2.1.1') },
+    { name: 'walk system one at a time', ...walk('system', 'next') },
+    { name: 'walk ifTable', ...walk('1.3.6.1.2.1.2.2') },
+    { name: 'walk ifXTable', ...walk('ifXTable') },
+    { name: 'walk entPhysicalTable', ...walk('1.3.6.1.2.1.47.1.1.1') },
+    { name: 'walk dot1qVlanStaticTable', ...walk('1.3.6.1.2.1.17.7.1.4.3') },
+    { name: 'walk ipAddrTable', ...walk('1.3.6.1.2.1.4.20') },
+    { name: 'walk lldpLocalSystemData', ...walk('1.0.8802.1.1.2.1.3') },
+    { name: 'walk an empty subtree', ...walk('1.3.6.1.2.1.1.99') },
+    { name: 'an unknown name', ...get(['noSuchThing.0']) },
+    { name: 'no oids', method: 'POST', url: '/api/snmp/get', body: { target: t, oids: [] } },
+    { name: 'no target', method: 'POST', url: '/api/snmp/walk', body: { oid: '1.3.6.1.2.1.1' } },
+    { name: 'never-read GET is refused', ...get(['1.3.6.1.4.1.9.6.1.101.78.2.5.1.2.1']) },
+    { name: 'a foreign Host is refused', method: 'GET', url: '/api/mib/stats', headers: { Host: 'evil.example' } },
+    { name: 'a cross-site Origin is refused', method: 'GET', url: '/api/mib/stats', headers: { Origin: 'http://evil.example' } }
+  ];
+}
+
+// Values that move between two reads of a live switch.
+const MOVING_TYPES = new Set(['Counter', 'Counter64', 'TimeTicks']);
+
+/**
+ * Pointers to leave out when comparing live answers: the probe's numbers,
+ * and the value and display of rows whose type is a counter or time, in the
+ * first answer's rows.
+ */
+function liveIgnore(answer) {
+  const out = ['/ms', '/uptime', '/cpu', '/cpuPps', '/poeW'];
+  const rows = answer && answer.body && Array.isArray(answer.body.results) ? answer.body.results : [];
+  rows.forEach((r, i) => {
+    if (r && MOVING_TYPES.has(r.type)) out.push('/results/' + i + '/value', '/results/' + i + '/display');
+  });
+  return out;
+}
+
+/**
+ * Every request to both servers; returns the differences found, as lines.
+ * `live` leaves out what moves on a live switch.
+ */
+async function compareServers(nodePort, goPort, list, opts) {
+  const o = opts || {};
+  const problems = [];
+  for (const req of list) {
+    const a = await ask(nodePort, req);
+    const b = await ask(goPort, req);
+    if (a.status !== b.status) { problems.push(req.name + ': status Node ' + a.status + ', Go ' + b.status + ' ' + JSON.stringify(b.body).slice(0, 200)); continue; }
+    const ignore = ['/ms'].concat(o.live ? liveIgnore(a) : [], o.ignore ? o.ignore(a) : []);
+    const diff = differences(a.body, b.body, ignore);
+    if (diff.length) {
+      const first = diff[0].replace(/ \(.*$/, '');
+      const at = (x) => first.split('/').slice(1).reduce((v, k) => (v == null ? v : v[k]), x);
+      problems.push(req.name + ': ' + diff.slice(0, 4).join(', ') + (diff.length > 4 ? ' and ' + (diff.length - 4) + ' more' : '') +
+        ' (Node ' + JSON.stringify(at(a.body)) + ', Go ' + JSON.stringify(at(b.body)) + ')');
+    }
+    if (o.onAnswer) o.onAnswer(req, a, b, diff);
+  }
+  return problems;
+}
+
+/**
+ * For a recorded switch: OID values whose first number is over 2. The
+ * recordings' scrubbing put documentation addresses into some OID values
+ * (198.18.x.x), which no switch sends; BER cannot carry them, and Node and
+ * Go decode the bytes differently (Go as X.690 says: 2.7858...).
+ */
+function scrubbedOidValues(answer) {
+  const rows = answer && answer.body && Array.isArray(answer.body.results) ? answer.body.results : [];
+  const out = [];
+  rows.forEach((r, i) => {
+    if (r && r.type === 'OID' && Number(String(r.value).split('.')[0]) > 2) out.push('/results/' + i + '/value', '/results/' + i + '/display');
+  });
+  return out;
+}
+
+module.exports = { scrubbedOidValues, ROOT, buildPilot, installFolder, startServer, ask, requests, compareServers, liveIgnore };

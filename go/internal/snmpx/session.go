@@ -1,0 +1,400 @@
+// Package snmpx is the SNMP layer the pilot routes use, as snmp-core.js
+// does it: one session per request, every request through a per-switch
+// gate (pacing and the never-read rules), the bounded walk, and each value
+// described with the MIB database.
+package snmpx
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math"
+	"net"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/gosnmp/gosnmp"
+)
+
+// Target is the SNMP part of a request (and of a saved switch).
+type Target struct {
+	Host      string
+	Port      int
+	Version   string // "1", "2c" or "3"
+	Community string
+	HasV3     bool
+	Retries   int
+	TimeoutMs int
+}
+
+// clampInt is snmp-core.js clampInt: a number from the request kept in range.
+func clampInt(v any, lo, hi, dflt int) int {
+	var n float64
+	switch x := v.(type) {
+	case float64:
+		n = x
+	case string:
+		if x == "" {
+			return dflt
+		}
+		f, err := strconv.ParseFloat(strings.TrimSpace(x), 64)
+		if err != nil {
+			return dflt
+		}
+		n = f
+	default:
+		return dflt
+	}
+	if math.IsNaN(n) || math.IsInf(n, 0) {
+		return dflt
+	}
+	r := int(math.Floor(n + 0.5))
+	if r < lo {
+		return lo
+	}
+	if r > hi {
+		return hi
+	}
+	return r
+}
+
+func portOf(v any) int {
+	switch x := v.(type) {
+	case float64:
+		if x > 0 {
+			return int(x)
+		}
+	case string:
+		if n, err := strconv.Atoi(strings.TrimSpace(x)); err == nil && n > 0 {
+			return n
+		}
+	}
+	return 161
+}
+
+// TargetFrom reads a request's target object.
+func TargetFrom(m map[string]any) Target {
+	str := func(k string) string { s, _ := m[k].(string); return s }
+	t := Target{Host: str("host"), Port: portOf(m["port"]), Version: str("version"), Community: str("community"),
+		Retries: clampInt(m["retries"], 0, 5, 1), TimeoutMs: clampInt(m["timeout"], 100, 30000, 3000)}
+	if v3, ok := m["v3"].(map[string]any); ok && v3 != nil {
+		t.HasV3 = true
+	}
+	if t.Community == "" {
+		t.Community = "public"
+	}
+	return t
+}
+
+// ---- the never-read rules (rules/never-read.json) ----
+
+type rule struct {
+	Name     string `json:"name"`
+	Column   string `json:"column"`
+	SkipFrom string `json:"skipFrom"`
+	ResumeAt string `json:"resumeAt"`
+	Near     string `json:"near"`
+}
+
+var neverRead []rule
+
+// LoadRules reads rules/never-read.json from the install folder. Without it
+// the pilot will not talk to a switch at all.
+func LoadRules(appDir string) error {
+	raw, err := os.ReadFile(filepath.Join(appDir, "rules", "never-read.json"))
+	if err != nil {
+		return err
+	}
+	var f struct {
+		Rules []rule `json:"rules"`
+	}
+	if err := json.Unmarshal(raw, &f); err != nil {
+		return err
+	}
+	neverRead = f.Rules
+	return nil
+}
+
+func under(oid, base string) bool { return oid == base || strings.HasPrefix(oid, base+".") }
+
+// OIDCompare orders OIDs by their numbers (a missing number sorts first).
+func OIDCompare(a, b string) int {
+	x, y := strings.Split(a, "."), strings.Split(b, ".")
+	for i := 0; i < len(x) || i < len(y); i++ {
+		xi, yi := -1, -1
+		if i < len(x) {
+			xi = atoiLoose(x[i])
+		}
+		if i < len(y) {
+			yi = atoiLoose(y[i])
+		}
+		if xi != yi {
+			if xi < yi {
+				return -1
+			}
+			return 1
+		}
+	}
+	return 0
+}
+
+func atoiLoose(s string) int { n, _ := strconv.Atoi(s); return n }
+
+func neverReadHit(oids []string) *rule {
+	for i := range neverRead {
+		for _, o := range oids {
+			if under(o, neverRead[i].Column) {
+				return &neverRead[i]
+			}
+		}
+	}
+	return nil
+}
+
+func neverReadNext(oid string) string {
+	for _, r := range neverRead {
+		if OIDCompare(oid, r.SkipFrom) >= 0 && OIDCompare(oid, r.ResumeAt) < 0 {
+			return r.ResumeAt
+		}
+	}
+	return oid
+}
+
+func neverReadNear(oid string) bool {
+	for _, r := range neverRead {
+		if under(oid, r.Near) && OIDCompare(oid, r.SkipFrom) < 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// ---- the per-switch gate (SNMP_MAX_RPS) ----
+
+var (
+	gateMu     sync.Mutex
+	nextSendAt = map[string]time.Time{}
+)
+
+func maxRPS() float64 {
+	if n, err := strconv.ParseFloat(os.Getenv("SNMP_MAX_RPS"), 64); err == nil && n > 0 {
+		return n
+	}
+	return 100
+}
+
+// wait holds a request until its turn for host:port.
+func wait(key string) {
+	gap := time.Duration(float64(time.Second) / maxRPS())
+	gateMu.Lock()
+	now := time.Now()
+	at := nextSendAt[key]
+	if at.Before(now) {
+		at = now
+	}
+	nextSendAt[key] = at.Add(gap)
+	gateMu.Unlock()
+	if d := time.Until(at); d > 0 {
+		time.Sleep(d)
+	}
+}
+
+// ---- sessions ----
+
+// Session is one switch's SNMP session.
+type Session struct {
+	t   Target
+	g   *gosnmp.GoSNMP
+	key string
+}
+
+// redirect is SBS_SNMP_REDIRECT, "host=addr:port[,...]": a switch's SNMP sent
+// somewhere else (the recorded switch in the parity tests), keeping its name.
+func redirect(host string, port int) (string, int) {
+	for _, pair := range strings.Split(os.Getenv("SBS_SNMP_REDIRECT"), ",") {
+		k, v, ok := strings.Cut(strings.TrimSpace(pair), "=")
+		if !ok || !strings.EqualFold(k, host) {
+			continue
+		}
+		h, p, err := net.SplitHostPort(v)
+		if err != nil {
+			continue
+		}
+		if n, err := strconv.Atoi(p); err == nil {
+			return h, n
+		}
+	}
+	return host, port
+}
+
+// Open makes a session. SNMPv3 is not in the pilot.
+func Open(t Target) (*Session, error) {
+	if t.Version == "3" {
+		return nil, errors.New("SNMPv3 is not in the Go pilot yet.")
+	}
+	host, port := redirect(t.Host, t.Port)
+	g := &gosnmp.GoSNMP{
+		Target: host, Port: uint16(port), Community: t.Community,
+		Version: gosnmp.Version2c, Timeout: time.Duration(t.TimeoutMs) * time.Millisecond,
+		Retries: t.Retries, MaxOids: 1000,
+	}
+	if t.Version == "1" {
+		g.Version = gosnmp.Version1
+	}
+	if err := g.Connect(); err != nil {
+		return nil, err
+	}
+	return &Session{t: t, g: g, key: t.Host + ":" + strconv.Itoa(t.Port)}, nil
+}
+
+// Close ends the session.
+func (s *Session) Close() {
+	if s.g.Conn != nil {
+		_ = s.g.Conn.Close()
+	}
+}
+
+// V1 says whether the session is SNMPv1 (no GETBULK).
+func (s *Session) V1() bool { return s.t.Version == "1" }
+
+// Varbind is one answer: oid without a leading dot, the BER type number,
+// and the value (int64, uint64, []byte, string, or nil).
+type Varbind struct {
+	OID   string
+	Type  int
+	Value any
+}
+
+// Error types of a varbind (net-snmp isVarbindError).
+const (
+	NoSuchObject   = 0x80
+	NoSuchInstance = 0x81
+	EndOfMibView   = 0x82
+)
+
+var typeNames = map[int]string{1: "Boolean", 2: "Integer", 3: "BitString", 4: "OctetString", 5: "Null", 6: "OID",
+	64: "IpAddress", 65: "Counter", 66: "Gauge", 67: "TimeTicks", 68: "Opaque", 70: "Counter64",
+	128: "NoSuchObject", 129: "NoSuchInstance", 130: "EndOfMibView"}
+
+// TypeName is the type's name as net-snmp gives it.
+func TypeName(t int) string {
+	if n, ok := typeNames[t]; ok {
+		return n
+	}
+	return strconv.Itoa(t)
+}
+
+// IsError is net-snmp isVarbindError.
+func (v Varbind) IsError() bool { return v.Type >= 0x80 && v.Type <= 0x82 }
+
+// ErrorText is net-snmp varbindError: "NoSuchInstance: <oid>".
+func (v Varbind) ErrorText() string {
+	n, ok := typeNames[v.Type]
+	if !ok {
+		n = "NotAnError"
+	}
+	return n + ": " + v.OID
+}
+
+var errorStatus = []string{"NoError", "TooBig", "NoSuchName", "BadValue", "ReadOnly", "GeneralError", "NoAccess",
+	"WrongType", "WrongLength", "WrongEncoding", "WrongValue", "NoCreation", "InconsistentValue",
+	"ResourceUnavailable", "CommitFailed", "UndoFailed", "AuthorizationError", "NotWritable", "InconsistentName"}
+
+// StatusError is an error status in the switch's answer (net-snmp RequestFailedError).
+type StatusError struct {
+	Status  int
+	Message string
+}
+
+func (e *StatusError) Error() string { return e.Message }
+
+func convert(p gosnmp.SnmpPDU) Varbind {
+	v := Varbind{OID: strings.TrimPrefix(p.Name, "."), Type: int(p.Type)}
+	switch x := p.Value.(type) {
+	case nil:
+	case int:
+		v.Value = int64(x)
+	case int64:
+		v.Value = x
+	case uint:
+		v.Value = uint64(x)
+	case uint32:
+		v.Value = uint64(x)
+	case uint64:
+		v.Value = x
+	case []byte:
+		v.Value = x
+	case string:
+		if p.Type == gosnmp.ObjectIdentifier {
+			x = strings.TrimPrefix(x, ".")
+		}
+		v.Value = x
+	default:
+		v.Value = fmt.Sprint(x)
+	}
+	return v
+}
+
+// request runs one request through the gate and turns its answer into
+// varbinds, or the error net-snmp would give.
+func (s *Session) request(do func() (*gosnmp.SnmpPacket, error)) ([]Varbind, error) {
+	wait(s.key)
+	pkt, err := do()
+	if err != nil {
+		if strings.Contains(err.Error(), "timeout") {
+			return nil, errors.New("Request timed out")
+		}
+		return nil, err
+	}
+	if pkt.Error != gosnmp.NoError {
+		st := int(pkt.Error)
+		name := "GeneralError"
+		if st < len(errorStatus) {
+			name = errorStatus[st]
+		}
+		idx := int(pkt.ErrorIndex)
+		if idx <= 0 || idx > len(pkt.Variables) {
+			return nil, &StatusError{st, name}
+		}
+		return nil, &StatusError{st, name + ": " + strings.TrimPrefix(pkt.Variables[idx-1].Name, ".")}
+	}
+	out := make([]Varbind, len(pkt.Variables))
+	for i, p := range pkt.Variables {
+		out[i] = convert(p)
+	}
+	return out, nil
+}
+
+// Get is a GET. One that names a never-read object is refused unsent.
+func (s *Session) Get(oids []string) ([]Varbind, error) {
+	if r := neverReadHit(oids); r != nil {
+		return nil, fmt.Errorf("The app never reads %s: reading it has crashed a switch (docs/SWITCH-NOTES.md).", r.Name)
+	}
+	return s.request(func() (*gosnmp.SnmpPacket, error) { return s.g.Get(oids) })
+}
+
+// GetNext is a GETNEXT, moved past any never-read range.
+func (s *Session) GetNext(oids []string) ([]Varbind, error) {
+	moved := make([]string, len(oids))
+	for i, o := range oids {
+		moved[i] = neverReadNext(o)
+	}
+	return s.request(func() (*gosnmp.SnmpPacket, error) { return s.g.GetNext(moved) })
+}
+
+// GetBulk is a GETBULK with no non-repeaters, moved past any never-read
+// range, and one row at a time near one.
+func (s *Session) GetBulk(oids []string, reps int) ([]Varbind, error) {
+	moved := make([]string, len(oids))
+	for i, o := range oids {
+		moved[i] = neverReadNext(o)
+		if neverReadNear(moved[i]) {
+			reps = 1
+		}
+	}
+	return s.request(func() (*gosnmp.SnmpPacket, error) { return s.g.GetBulk(moved, 0, uint32(reps)) })
+}

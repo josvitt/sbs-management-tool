@@ -61,6 +61,30 @@ jobs:
         env:
           SBS_LAUNCHER_SMOKE: '1'
 
+  go-pilot:
+    # The Go pilot (go/, docs/GO-PILOT.md): its own tests, then every parity
+    # case of its routes and a wider set of requests answered as the Node
+    # server answers them, with each recorded switch behind both.
+    name: Go pilot
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+      - run: npm ci
+      - run: go vet ./... && go test ./...
+        working-directory: go
+      - run: node scripts/go-pilot-check.js
+
   e2e:
     name: Browser tests
     runs-on: ubuntu-latest

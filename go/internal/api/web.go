@@ -1,0 +1,164 @@
+// Package api is the pilot's HTTP server: the request guard and security
+// headers every answer gets (request-guard.js, security-headers.js), saved
+// credentials filled into a request's target (credentials.js), and the
+// pilot routes.
+package api
+
+import (
+	"encoding/json"
+	"io"
+	"log"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/josvitt/sbs-management-tool/go/internal/mib"
+	"github.com/josvitt/sbs-management-tool/go/internal/vault"
+)
+
+// Server holds what the routes share.
+type Server struct {
+	AppDir string
+	MIB    *mib.DB
+	Vault  *vault.Vault
+	mux    *http.ServeMux
+}
+
+// New makes the server for an install folder.
+func New(appDir string) *Server {
+	s := &Server{AppDir: appDir, MIB: mib.Load(filepath.Join(appDir, "public", "mib", "oid-db.json")), Vault: vault.New(appDir)}
+	s.mux = http.NewServeMux()
+	s.routes()
+	s.mux.Handle("/", http.FileServer(http.Dir(filepath.Join(appDir, "public"))))
+	return s
+}
+
+func hostOnly(h string) string {
+	h = strings.ToLower(strings.TrimSpace(h))
+	if h == "" {
+		return ""
+	}
+	if strings.HasPrefix(h, "[") {
+		if i := strings.Index(h, "]"); i > 0 {
+			return h[1:i]
+		}
+		return h[1:]
+	}
+	if c := strings.LastIndex(h, ":"); c > -1 && strings.Index(h, ":") == c {
+		return h[:c]
+	}
+	return h
+}
+
+func isAllowedHost(hostHeader string) bool {
+	host := hostOnly(hostHeader)
+	if host == "" {
+		return false
+	}
+	if net.ParseIP(host) != nil {
+		return true
+	}
+	if host == "localhost" || strings.HasSuffix(host, ".localhost") {
+		return true
+	}
+	if me, err := os.Hostname(); err == nil {
+		me = strings.ToLower(me)
+		if host == me || strings.HasPrefix(host, me+".") {
+			return true
+		}
+	}
+	for _, x := range strings.Split(os.Getenv("SBS_ALLOWED_HOSTS"), ",") {
+		if x = strings.ToLower(strings.TrimSpace(x)); x != "" && x == host {
+			return true
+		}
+	}
+	return false
+}
+
+// refusal is request-guard.js refusal: why a request is refused, or "".
+func refusal(r *http.Request) string {
+	if !isAllowedHost(r.Host) {
+		return `Host "` + hostOnly(r.Host) + `" is not a name for this server. ` +
+			`Open the dashboard by IP address or this computer's name, or add the name to SBS_ALLOWED_HOSTS.`
+	}
+	if origin, ok := r.Header["Origin"]; ok {
+		u, err := url.Parse(origin[0])
+		if err != nil || u.Host == "" || !strings.EqualFold(u.Host, r.Host) {
+			return "Cross-site request refused (Origin " + origin[0] + ")."
+		}
+	}
+	return ""
+}
+
+func csp(host string) string {
+	ws := ""
+	if host != "" {
+		ws = " ws://" + host + " wss://" + host
+	}
+	return strings.Join([]string{"default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'",
+		"img-src 'self' data: blob:", "font-src 'self' data:", "connect-src 'self'" + ws, "object-src 'none'",
+		"base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'"}, "; ")
+}
+
+// ServeHTTP runs the guard, sets the headers, and hands on to the routes.
+func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if why := refusal(r); why != "" {
+		log.Printf("[guard] Request refused %s %s: %s", r.Method, r.URL.Path, why)
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = io.WriteString(w, why)
+		return
+	}
+	h := w.Header()
+	h.Set("Content-Security-Policy", csp(r.Host))
+	h.Set("X-Frame-Options", "DENY")
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Referrer-Policy", "no-referrer")
+	h.Set("Cross-Origin-Opener-Policy", "same-origin")
+	h.Set("Cross-Origin-Resource-Policy", "same-origin")
+	h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()")
+	s.mux.ServeHTTP(w, r)
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	enc := json.NewEncoder(w)
+	enc.SetEscapeHTML(false)
+	_ = enc.Encode(v)
+}
+
+func fail(w http.ResponseWriter, status int, msg string) { writeJSON(w, status, map[string]any{"error": msg}) }
+
+// body reads a JSON request body as express.json() does: only for a JSON
+// content type, at most 100 kB; anything else is an empty body.
+func body(w http.ResponseWriter, r *http.Request) (map[string]any, bool) {
+	out := map[string]any{}
+	if !strings.Contains(strings.ToLower(r.Header.Get("Content-Type")), "json") {
+		return out, true
+	}
+	raw, err := io.ReadAll(io.LimitReader(r.Body, 100*1024+1))
+	if err != nil {
+		fail(w, 400, err.Error())
+		return nil, false
+	}
+	if len(raw) > 100*1024 {
+		fail(w, 413, "request entity too large")
+		return nil, false
+	}
+	if len(strings.TrimSpace(string(raw))) == 0 {
+		return out, true
+	}
+	var v any
+	if err := json.Unmarshal(raw, &v); err != nil {
+		fail(w, 400, err.Error())
+		return nil, false
+	}
+	if m, ok := v.(map[string]any); ok {
+		return m, true
+	}
+	return out, true
+}
