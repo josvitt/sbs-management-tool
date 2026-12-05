@@ -122,7 +122,9 @@ elsewhere under the same name (the recorded switch in the checks).
   all, before it counts. An SFP module's analog readings (bias, light
   levels, temperature, supply) wander too fast even for that and are left
   out. A Health collection's time, and the time since the last one, differ
-  by nature and are left out too. Read only.
+  by nature and are left out too, and so is its CPU input rate
+  (`rlSctCpuRate`, packets a second reaching the switch's CPU, like the
+  probe's): the collections are that traffic. Read only.
 
 ```
 cd go && go build -o sbs-server ./cmd/sbs-server

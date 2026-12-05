@@ -30,6 +30,12 @@ if (!host || !community) {
 }
 try { assertLabHost(host); } catch (e) { console.error(e.message); process.exit(2); }
 
+/** The two values at the first difference, for the log. */
+function valuesAt(d, x, y) {
+  const at = (v) => d.replace(/ \(.*$/, '').split('/').slice(1).reduce((o, k) => (o == null ? o : o[k]), v);
+  return ' (Node ' + JSON.stringify(at(x)) + ', Go ' + JSON.stringify(at(y)) + ')';
+}
+
 const kit = createKit({ name: 'go-pilot', host, community, outDir });
 const { say, check } = kit;
 
@@ -55,7 +61,8 @@ const { say, check } = kit;
         const rows = a.body && Array.isArray(a.body.results) ? ', ' + a.body.results.length + ' rows' : '';
         check(req.name + ': Go answers as Node does', same,
           (same ? 'status ' + a.status + rows
-            : a.status !== b.status ? 'status Node ' + a.status + ', Go ' + b.status : diff.slice(0, 4).join(', ')) + '; Node ' + took.node + ' ms, Go ' + took.go + ' ms');
+            : a.status !== b.status ? 'status Node ' + a.status + ', Go ' + b.status : diff.slice(0, 4).join(', ') + valuesAt(diff[0], a.body, b.body)) +
+          '; Node ' + took.node + ' ms, Go ' + took.go + ' ms');
       }
     });
     // The probe must really have reached the switch.

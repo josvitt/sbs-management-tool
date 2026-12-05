@@ -155,10 +155,15 @@ const HEALTH_READS = [
   ['one at a time', { mode: 'next', only: ['interfaces', 'portModes'] }]
 ];
 
+// The packets a second reaching the switch's CPU, a live rate like the
+// probe's cpuPps: the collections themselves are that traffic, so it is left
+// out live (liveIgnore).
+const HEALTH_LIVE_IGNORE = ['/scalars/rlSctCpuRate', '/summary/cpuInputPps'];
+
 function healthReads(t) {
   return HEALTH_READS.map(([name, extra]) => ({
     name: 'health: ' + name, method: 'POST', url: '/api/health', body: Object.assign({ target: t }, extra),
-    moving: true, ignore: ['/collectedAt', '/previousElapsedMs']
+    moving: true, ignore: ['/collectedAt', '/previousElapsedMs'], liveIgnore: HEALTH_LIVE_IGNORE
   })).concat([{ name: 'health without a target', method: 'POST', url: '/api/health', body: {} }]);
 }
 
@@ -233,7 +238,7 @@ async function compareServers(nodePort, goPort, list, opts) {
       b = await ask(goPort, req);
       took = { node: t1 - t0, go: Date.now() - t1 };
       if (a.status !== b.status) break;
-      const ignore = ['/ms'].concat(o.ignore ? o.ignore(a) : [], req.ignore || []);
+      const ignore = ['/ms'].concat(o.ignore ? o.ignore(a) : [], req.ignore || [], o.live ? req.liveIgnore || [] : []);
       diff = o.live ? differences(withoutMoving(a.body), withoutMoving(b.body), ignore) : differences(a.body, b.body, ignore);
       if (!o.live || !req.moving || !diff.length) break;
       const c = await ask(nodePort, req);
