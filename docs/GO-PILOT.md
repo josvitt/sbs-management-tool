@@ -71,6 +71,11 @@ node scripts/go-pilot-check.js go/sbs-server
 
 ## What it showed
 
+- On the lab switch (C1300, 5 Dec 2026, run 47553651096) all 23 live
+  checks passed: every answer matched Node's, walks included (ifTable 9,024
+  rows, ifXTable 8,145, LLDP local data 1,254), at the same speed under the
+  same 20-requests-a-second gate.
+
 - The Go server read the vault the Node server writes, with the same key.
 - Value formatting (counters, time spans, speeds, enums, MACs, port lists,
   addresses, text against bytes) needed care in three places to match:
