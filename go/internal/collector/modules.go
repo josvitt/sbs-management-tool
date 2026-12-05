@@ -54,9 +54,12 @@ func readerOf(k string) reader {
 
 // CollectModules is collectModulesFor: the modules (or parts) named, over
 // one session. The present interfaces are read first, once, for every
-// reader that needs them.
-func CollectModules(db *mib.DB, target map[string]any, keys []string) (map[string]any, error) {
-	out := map[string]any{}
+// reader that needs them. cols, for each whole module that read cleanly, is
+// the MIB columns (and scalars) its read touched: a write to one of them
+// is read again (the read-back after a write).
+func CollectModules(db *mib.DB, target map[string]any, keys []string) (out map[string]any, cols map[string][]string, err error) {
+	out = map[string]any{}
+	cols = map[string][]string{}
 	var want []string
 	for _, k := range keys {
 		if readerOf(k) != nil {
@@ -64,21 +67,68 @@ func CollectModules(db *mib.DB, target map[string]any, keys []string) (map[strin
 		}
 	}
 	if len(want) == 0 {
-		return out, nil
+		return out, cols, nil
 	}
 	s, err := snmpx.Open(snmpx.TargetFrom(target))
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer s.Close()
 	r := reads.New(s, db)
+	var seen map[string]bool
+	s.Seen = func(oid string) {
+		if seen != nil {
+			if c := ColumnOf(db, oid); c != "" {
+				seen[c] = true
+			}
+		}
+	}
 	_, _ = r.PresentTypes()
 	for _, k := range want {
+		seen = map[string]bool{}
 		v, err := readerOf(k)(r, target)
 		if err != nil {
 			out[k] = map[string]any{"ok": false, "error": err.Error()}
 		} else {
 			out[k] = v
+			if readers[k] != nil && !failed(v) {
+				list := make([]string, 0, len(seen))
+				for c := range seen {
+					list = append(list, c)
+				}
+				cols[k] = list
+			}
+		}
+	}
+	seen = nil
+	return out, cols, nil
+}
+
+// ColumnOf is the MIB column (or scalar) an OID is an instance of, "" when
+// the MIB does not know it.
+func ColumnOf(db *mib.DB, oid string) string {
+	if e, _ := db.EntryFor(oid); e != nil {
+		return e.OID
+	}
+	return ""
+}
+
+// ReadBack is the GET of what a write set: each answer described, varbind
+// errors left out (module-collection.js readBack's cells).
+func ReadBack(db *mib.DB, target map[string]any, oids []string) ([]map[string]any, error) {
+	s, err := snmpx.Open(snmpx.TargetFrom(target))
+	if err != nil {
+		return nil, err
+	}
+	defer s.Close()
+	vbs, err := s.Get(oids)
+	if err != nil {
+		return nil, err
+	}
+	out := []map[string]any{}
+	for _, vb := range vbs {
+		if !vb.IsError() {
+			out = append(out, snmpx.Describe(db, vb))
 		}
 	}
 	return out, nil

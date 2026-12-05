@@ -462,11 +462,12 @@ func (c *Collector) readPartsInto(key string, target map[string]any, tables, mod
 		}
 	}
 	if len(modules) > 0 {
-		got, err := c.d.CollectModules(target, modules)
+		got, cols, err := c.d.CollectModules(target, modules)
 		if err != nil {
 			panic(err)
 		}
 		c.mu.Lock()
+		c.noteCols(key, cols)
 		var base map[string]any
 		if st := c.state[key]; st != nil {
 			base = st.lastData

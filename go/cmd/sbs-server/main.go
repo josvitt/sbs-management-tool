@@ -3,17 +3,21 @@
 // an install folder (its working folder, or -app). It is started by the
 // launcher the same way node-server.js is (launcher.js): PORT and SBS_BIND
 // say where it listens, and with SBS_LAUNCHED=1 it stops when its stdin
-// closes. It is not shipped in a release yet.
+// closes. With SBS_NODE naming the Node program it starts node-server.js
+// behind itself and hands it every route it does not answer (api/hybrid.go).
 package main
 
 import (
 	"flag"
+	"fmt"
 	"io"
 	"log"
 	"net"
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
+	"runtime"
 	"syscall"
 
 	"github.com/josvitt/sbs-management-tool/go/internal/api"
@@ -23,11 +27,20 @@ import (
 func main() {
 	cwd, _ := os.Getwd()
 	appDir := flag.String("app", cwd, "the install folder")
+	check := flag.Bool("check", false, "check that the server starts in the install folder, then exit (scripts/self-check.js)")
 	flag.Parse()
 	log.SetFlags(log.LstdFlags | log.LUTC)
 
 	if err := snmpx.LoadRules(*appDir); err != nil {
 		log.Fatalf("could not read rules/never-read.json: %v", err)
+	}
+	if *check {
+		// Everything New reads at start, without starting anything.
+		if _, err := os.Stat(filepath.Join(*appDir, "public", "mib", "oid-db.json")); err != nil {
+			log.Fatalf("the MIB database is missing: %v", err)
+		}
+		fmt.Printf("sbs-server ok %s/%s\n", runtime.GOOS, runtime.GOARCH)
+		return
 	}
 	srv := api.New(*appDir)
 
@@ -57,8 +70,21 @@ func main() {
 			log.Fatalf("server stopped: %v", err)
 		}
 	}()
+	if err := srv.StartNode(port); err != nil {
+		log.Fatalf("could not start the Node server: %v", err)
+	}
 	srv.StartCollector()
-	why := <-stop
+	code := 0
+	var why string
+	select {
+	case why = <-stop:
+	case code = <-srv.NodeExited():
+		// The Node server stopped on its own: an update to install (75) or
+		// a failure. The launcher reads the code, so it is passed on.
+		why = "the Node server exited"
+	}
+	srv.StopNode()
 	srv.Shutdown()
 	log.Printf("[server] Shutting down (%s), metric history flushed", why)
+	os.Exit(code)
 }

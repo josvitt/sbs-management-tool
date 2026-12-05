@@ -34,7 +34,7 @@ const NOT_IN_ALL = {
   'ssh-host-key': 'replaces the SSH host key and cannot be fully undone'
 };
 // Minutes a test may take before it is stopped.
-const TIMEOUT_MIN = { maint: 30, users: 20, 'cert-import': 20, 'go-pilot': 30 };
+const TIMEOUT_MIN = { maint: 30, users: 20, 'cert-import': 20, 'go-pilot': 30, 'go-front': 20 };
 const DEFAULT_TIMEOUT_MIN = 15;
 // Arguments a test needs between the address and the results folder.
 const EXTRA_ARGS = { 'routed-port': ['4'] };

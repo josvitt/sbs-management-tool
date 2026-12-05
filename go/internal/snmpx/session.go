@@ -27,6 +27,7 @@ type Target struct {
 	Version   string // "1", "2c" or "3"
 	Community string
 	HasV3     bool
+	V3        *V3
 	Retries   int
 	TimeoutMs int
 }
@@ -83,6 +84,7 @@ func TargetFrom(m map[string]any) Target {
 		Retries: clampInt(m["retries"], 0, 5, 1), TimeoutMs: clampInt(m["timeout"], 100, 30000, 3000)}
 	if v3, ok := m["v3"].(map[string]any); ok && v3 != nil {
 		t.HasV3 = true
+		t.V3 = v3From(v3)
 	}
 	if t.Community == "" {
 		t.Community = "public"
@@ -223,6 +225,9 @@ type Session struct {
 	t   Target
 	g   *gosnmp.GoSNMP
 	key string
+	// Seen, when set, is told the OID of every varbind the switch answers
+	// (the collector notes which columns each panel read).
+	Seen func(oid string)
 }
 
 // redirect is SBS_SNMP_REDIRECT, "host=addr:port[,...]": a switch's SNMP sent
@@ -244,19 +249,21 @@ func redirect(host string, port int) (string, int) {
 	return host, port
 }
 
-// Open makes a session. SNMPv3 is not in the pilot.
+// Open makes a session: SNMPv1, v2c, or v3 with the target's user.
 func Open(t Target) (*Session, error) {
-	if t.Version == "3" {
-		return nil, errors.New("SNMPv3 is not in the Go pilot yet.")
-	}
 	host, port := redirect(t.Host, t.Port)
 	g := &gosnmp.GoSNMP{
 		Target: host, Port: uint16(port), Community: t.Community,
 		Version: gosnmp.Version2c, Timeout: time.Duration(t.TimeoutMs) * time.Millisecond,
 		Retries: t.Retries, MaxOids: 1000,
 	}
-	if t.Version == "1" {
+	switch t.Version {
+	case "1":
 		g.Version = gosnmp.Version1
+	case "3":
+		if err := v3Params(g, t.V3); err != nil {
+			return nil, err
+		}
 	}
 	if err := g.Connect(); err != nil {
 		return nil, err
@@ -398,6 +405,9 @@ func (s *Session) request(do func() (*gosnmp.SnmpPacket, error)) ([]Varbind, err
 	out := make([]Varbind, len(pkt.Variables))
 	for i, p := range pkt.Variables {
 		out[i] = convert(p)
+		if s.Seen != nil {
+			s.Seen(out[i].OID)
+		}
 	}
 	return out, nil
 }

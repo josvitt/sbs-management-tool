@@ -44,11 +44,28 @@ function run(opts) {
   });
 }
 
-test('the server program is node-server.js, and it is in the repository', () => {
-  const p = launcher.program(ROOT);
+test('without a built Go server the program is node-server.js, and it is in the repository', () => {
+  const p = launcher.program(ROOT, {});
   assert.equal(p.command, process.execPath);
   assert.equal(p.file, path.join(ROOT, 'node-server.js'));
   assert.ok(fs.existsSync(p.file));
+});
+
+test('the Go server built for this machine is the program, with this Node behind it, unless SBS_SERVER=node', () => {
+  const dir = tmpDir();
+  const exe = path.join(dir, 'bin', 'sbs-server-windows-amd64.exe');
+  fs.mkdirSync(path.dirname(exe), { recursive: true });
+  fs.writeFileSync(exe, '');
+  const p = launcher.program(dir, {}, 'win32', 'x64');
+  assert.equal(p.command, exe);
+  assert.deepEqual(p.args, ['-app', dir]);
+  assert.equal(p.env.SBS_NODE, process.execPath);
+  assert.deepEqual(p.check, ['-check', '-app', dir]);
+  assert.equal(launcher.program(dir, { SBS_SERVER: 'node' }, 'win32', 'x64').name, 'node-server.js');
+  // Built for another machine only: Node.
+  assert.equal(launcher.program(dir, {}, 'linux', 'x64').name, 'node-server.js');
+  assert.equal(launcher.goProgram(dir, 'linux', 'arm64').name, 'sbs-server-linux-arm64');
+  assert.equal(launcher.goProgram(dir, 'aix', 'ppc64'), null);
 });
 
 test('the server\'s exit code is the launcher\'s', async () => {

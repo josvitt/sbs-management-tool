@@ -14,6 +14,10 @@ import (
 func (s *Server) moduleRoutes() {
 	s.mux.HandleFunc("POST /api/snmp-config/{action}", func(w http.ResponseWriter, r *http.Request) {
 		action := r.PathValue("action")
+		if s.hybrid != nil && strings.HasSuffix(action, "-apply") {
+			s.passOn(w, r) // the writes stay in the Node server until phase 3
+			return
+		}
 		s.post(func(w http.ResponseWriter, b map[string]any) { s.snmpConfig(w, b, action) })(w, r)
 	})
 	s.readRoute("/api/flash/list", func(r *reads.R, b map[string]any) (any, error) { return r.ListFlash() })

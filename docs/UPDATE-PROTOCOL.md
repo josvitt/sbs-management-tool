@@ -253,5 +253,8 @@ section 4, or the copies in the field cannot take it:
 - **The new server must stop when its stdin closes**, and exit 75 to be
   started again after it prepares an update.
 
-None of this can be proven without such a release; it is what the installed
-updater requires today.
+2.47.0 is that release: it ships the Go server built for Windows and Linux
+in `bin/`, `launcher.program` starts it with `node-server.js` behind it, and
+`scripts/self-check.js` runs it (`-check`) before the swap, so a copy whose
+machine cannot run it keeps the version it has. `SBS_SERVER=node` in the
+service's environment starts `node-server.js` alone, as before.

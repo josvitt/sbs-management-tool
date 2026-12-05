@@ -1009,8 +1009,13 @@ function status() {
   }));
 }
 
-module.exports = {
+const local = {
   start, stop, reload, nudge, refresh, refreshModules, flagConfigChange, flagSettingsChange, afterWrite, holdForWrite, writeStarted,
-  snapshotByHost, status,
-  _internals: { alertSig, fanStateCode, colDisp, keyOf, intervalMsFor, pollOnce, heldForWrite, inflight, writeHolds, activeWrites, mergeRows, placeAlerts, state }   // for offline tests
+  snapshotByHost, status
 };
+// Behind the Go server, its collector is the one (collector-bridge.js).
+module.exports = Object.assign({}, local, process.env.SBS_COLLECTOR_URL
+  ? require('./collector-bridge').create(process.env.SBS_COLLECTOR_URL, process.env.SBS_INTERNAL_TOKEN, require('./logger'))
+  : {}, {
+  _internals: { alertSig, fanStateCode, colDisp, keyOf, intervalMsFor, pollOnce, heldForWrite, inflight, writeHolds, activeWrites, mergeRows, placeAlerts, state }   // for offline tests
+});

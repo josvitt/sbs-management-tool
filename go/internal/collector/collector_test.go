@@ -135,7 +135,7 @@ func startFake(host string, slow time.Duration, probe func(map[string]any, *chec
 			return map[string]any{"collectedAt": strings.Repeat("x", k), "alerts": []map[string]any{}, "summary": map[string]any{},
 				"scalars": map[string]map[string]any{"rlClockStatus": {"value": 4}}}, nil
 		},
-		CollectModules: func(_ map[string]any, keys []string) (map[string]any, error) {
+		CollectModules: func(_ map[string]any, keys []string) (map[string]any, map[string][]string, error) {
 			mu.Lock()
 			sorted := append([]string{}, keys...)
 			sortStrings(sorted)
@@ -151,7 +151,7 @@ func startFake(host string, slow time.Duration, probe func(map[string]any, *chec
 					out[k] = map[string]any{"ok": true, "read": count}
 				}
 			}
-			return out, nil
+			return out, nil, nil
 		},
 		ScalarsFromModules: ScalarsFromModules,
 		EveryCycle:         []string{"captures"},
