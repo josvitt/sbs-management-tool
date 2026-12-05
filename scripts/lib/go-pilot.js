@@ -184,6 +184,10 @@ function withoutMoving(body) {
   return out;
 }
 
+// An SFP module's analog readings (laser bias, light levels, temperature,
+// supply) wander from one read to the next, so two Node reads a second apart
+// can agree while the Go read between them does not: they are left out live.
+const SENSORS = /^\/sfp\/\d+\/(temperature|supply|txBias|txPower|rxPower)\/value$/;
 const pathOf = (d) => d.replace(/ \(.*$/, '');
 const parentOf = (p) => p.replace(/\/[^/]*$/, '');
 
@@ -213,7 +217,7 @@ async function compareServers(nodePort, goPort, list, opts) {
       if (!o.live || !req.moving || !diff.length) break;
       const c = await ask(nodePort, req);
       const moved = new Set(differences(withoutMoving(a.body), withoutMoving(c.body), ignore).map(pathOf));
-      diff = diff.filter((d) => !moved.has(pathOf(d)) && !moved.has(parentOf(pathOf(d))));
+      diff = diff.filter((d) => !moved.has(pathOf(d)) && !moved.has(parentOf(pathOf(d))) && !SENSORS.test(pathOf(d)));
       if (!diff.length || attempt === 3) break;
     }
     if (a.status !== b.status) {

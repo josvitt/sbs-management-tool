@@ -101,7 +101,9 @@ elsewhere under the same name (the recorded switch in the checks).
   uptime). A settings read is asked of Node, Go, then Node again, and a
   difference that also shows between the two Node answers is the switch
   moving, not the port; one that is left is asked again, three times in
-  all, before it counts. Read only.
+  all, before it counts. An SFP module's analog readings (bias, light
+  levels, temperature, supply) wander too fast even for that and are left
+  out. Read only.
 
 ```
 cd go && go build -o sbs-server ./cmd/sbs-server
