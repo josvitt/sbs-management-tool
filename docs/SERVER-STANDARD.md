@@ -986,11 +986,13 @@ port to another language reads the shapes from one place.
 
 ## 17. The Go pilot (`go/`)
 
-The read-only routes in Go (the pilot's five and, since 2.43.0, the 17
-switch settings reads), answering as the Node routes do, checked against
+The read-only routes in Go (the pilot's five, since 2.43.0 the 17
+switch settings reads, and since 2.44.0 the Health collection), answering as the Node routes do, checked against
 the parity cases and the Node server in CI and on the lab switch. Not
 shipped yet. `docs/GO-PILOT.md` says what it serves and how it is checked.
 A change to one of those Node routes' answers, or to a `switch-*.js` read
 function behind one, must be made in `go/` too (`go/internal/reads` holds
-the reads, one file per module), or the `Go pilot` CI job fails.
+the reads, one file per module). So must a change to `health.js`,
+`collection.js collectHealthFor`, `checks.js` or `products.js`
+(`go/internal/health`, `go/internal/checks`), or the `Go pilot` CI job fails.
 

@@ -18,6 +18,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /api/snmp/get", s.post(s.snmpGet))
 	s.mux.HandleFunc("POST /api/snmp/walk", s.post(s.snmpWalk))
 	s.readRoutes()
+	s.mux.HandleFunc("POST /api/health", s.post(s.healthRoute))
 }
 
 type handler func(w http.ResponseWriter, b map[string]any)

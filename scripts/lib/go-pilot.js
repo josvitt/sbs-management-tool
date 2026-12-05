@@ -138,7 +138,28 @@ function requests(host, extra) {
     { name: 'never-read GET is refused', ...get(['1.3.6.1.4.1.9.6.1.101.78.2.5.1.2.1']) },
     { name: 'a foreign Host is refused', method: 'GET', url: '/api/mib/stats', headers: { Host: 'evil.example' } },
     { name: 'a cross-site Origin is refused', method: 'GET', url: '/api/mib/stats', headers: { Origin: 'http://evil.example' } }
-  ].concat(statusReads(t));
+  ].concat(statusReads(t), healthReads(t));
+}
+
+/**
+ * The Health collection (routes/health.js): the whole of it, and partial
+ * reads as the panels ask for them. Its time, and the time since the last
+ * collection, differ by nature.
+ */
+const HEALTH_READS = [
+  ['the whole collection', {}],
+  ['VLANs only', { only: ['vlans'] }],
+  ['spanning tree ports only', { only: ['stpPorts', 'pvstVlans'] }],
+  ['PoE and scalars only', { only: ['poe', 'poePorts', 'scalars'] }],
+  ['neighbours and addresses only', { only: ['lldp', 'cdp', 'arpTable'] }],
+  ['one at a time', { mode: 'next', only: ['interfaces', 'portModes'] }]
+];
+
+function healthReads(t) {
+  return HEALTH_READS.map(([name, extra]) => ({
+    name: 'health: ' + name, method: 'POST', url: '/api/health', body: Object.assign({ target: t }, extra),
+    moving: true, ignore: ['/collectedAt', '/previousElapsedMs']
+  })).concat([{ name: 'health without a target', method: 'POST', url: '/api/health', body: {} }]);
 }
 
 /**
@@ -212,7 +233,7 @@ async function compareServers(nodePort, goPort, list, opts) {
       b = await ask(goPort, req);
       took = { node: t1 - t0, go: Date.now() - t1 };
       if (a.status !== b.status) break;
-      const ignore = ['/ms'].concat(o.ignore ? o.ignore(a) : []);
+      const ignore = ['/ms'].concat(o.ignore ? o.ignore(a) : [], req.ignore || []);
       diff = o.live ? differences(withoutMoving(a.body), withoutMoving(b.body), ignore) : differences(a.body, b.body, ignore);
       if (!o.live || !req.moving || !diff.length) break;
       const c = await ask(nodePort, req);
@@ -251,4 +272,4 @@ function scrubbedOidValues(answer) {
   return out;
 }
 
-module.exports = { STATUS_READS, scrubbedOidValues, ROOT, buildPilot, installFolder, startServer, ask, requests, compareServers, withoutMoving };
+module.exports = { STATUS_READS, HEALTH_READS, scrubbedOidValues, ROOT, buildPilot, installFolder, startServer, ask, requests, compareServers, withoutMoving };
