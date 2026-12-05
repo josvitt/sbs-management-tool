@@ -179,7 +179,10 @@ test('when the launcher is killed, the server sees its stdin close and stops', a
   const app = tmpDir();
   const marker = path.join(app, 'server-stopped');
   installFolder(app, '1.0.0',
-    "process.stdin.on('end', () => { require('fs').writeFileSync(" + JSON.stringify(marker) + ", 'x'); process.exit(0); }); process.stdin.resume(); console.log('up'); setInterval(() => {}, 1000);");
+    // As node-server.js listens: on Windows a killed launcher's pipe may
+    // report an error or a close rather than an end.
+    "const stop = () => { require('fs').writeFileSync(" + JSON.stringify(marker) + ", 'x'); process.exit(0); };" +
+    " process.stdin.on('end', stop); process.stdin.on('error', stop); process.stdin.on('close', stop); process.stdin.resume(); console.log('up'); setInterval(() => {}, 1000);");
   const l = spawn(process.execPath, [path.join(app, 'server.js')], { cwd: app, stdio: ['ignore', 'pipe', 'inherit'] });
   await new Promise((resolve) => l.stdout.on('data', (d) => { if (String(d).includes('up')) resolve(); }));
   l.kill('SIGKILL');

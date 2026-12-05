@@ -71,8 +71,11 @@ const RESTART = 75;
 // so the server never outlives it holding the port.
 const launched = process.env.SBS_LAUNCHED === '1';
 if (launched) {
+  // A pipe closed by the launcher ends; on Windows, one whose launcher was
+  // killed may report an error or just close instead.
   process.stdin.on('end', () => shutdown('launcher stopped'));
   process.stdin.on('error', () => shutdown('launcher gone'));
+  process.stdin.on('close', () => shutdown('launcher gone'));
   process.stdin.resume();
 }
 
