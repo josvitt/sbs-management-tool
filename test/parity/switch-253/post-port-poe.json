@@ -1,0 +1,26 @@
+{
+ "name": "POST /api/port/poe",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/port/poe",
+  "body": {
+   "action": "off",
+   "group": 1,
+   "port": 1,
+   "target": {
+    "host": "192.0.2.10"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "port": 1,
+   "action": "off",
+   "adminEnable": 2,
+   "enabled": false,
+   "configRestored": null
+  }
+ }
+}

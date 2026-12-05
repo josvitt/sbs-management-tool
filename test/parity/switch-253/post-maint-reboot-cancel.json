@@ -1,0 +1,34 @@
+{
+ "name": "POST /api/maint/reboot/cancel",
+ "recording": "switch-253",
+ "setup": {
+  "before": [
+   {
+    "body": {
+     "seconds": 3600,
+     "target": {
+      "host": "192.0.2.10"
+     }
+    },
+    "method": "POST",
+    "url": "/api/maint/reboot"
+   }
+  ]
+ },
+ "request": {
+  "method": "POST",
+  "url": "/api/maint/reboot/cancel",
+  "body": {
+   "target": {
+    "host": "192.0.2.10"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "cancelled": true
+  }
+ }
+}

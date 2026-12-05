@@ -1,0 +1,23 @@
+{
+ "name": "POST /api/system/timezone",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/system/timezone",
+  "body": {
+   "code": "CET",
+   "offset": "+01:00",
+   "target": {
+    "host": "192.0.2.10"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "zoneOffset": "+01:00",
+   "zoneCode": "CET"
+  }
+ }
+}

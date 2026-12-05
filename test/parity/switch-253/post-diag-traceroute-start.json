@@ -1,0 +1,30 @@
+{
+ "name": "POST /api/diag/traceroute/start",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/diag/traceroute/start",
+  "body": {
+   "address": "192.0.2.254",
+   "maxHops": 15,
+   "target": {
+    "host": "192.0.2.10",
+    "port": 161,
+    "version": "2c"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "test": "sbs-mx9l89m3ws",
+   "address": "192.0.2.254",
+   "maxHops": 15,
+   "via": "target, timeout, probes, hops, enabled and createAndGo in one PDU"
+  }
+ },
+ "ignore": [
+  "/test"
+ ]
+}

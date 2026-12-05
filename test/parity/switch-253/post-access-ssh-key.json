@@ -1,0 +1,35 @@
+{
+ "name": "POST /api/access/ssh-key",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/access/ssh-key",
+  "body": {
+   "key": "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQDdRPYP+6KKtqR8fZ18+4NDDLcte2QNq3RCdQZCQ9YuNmScsgJkzWPZr0Jv1ymov+iGUzMUiSdxMOwOtc+ZbdD5ka1MsZTGzYBCA8AYAAgZWzL721e5od6qs41h0iVVoSM4alp+IrXkS1d9HBUZfgHajQcRABtZbjGY/3qllX9NZVrKt2QkMAQJqxtkxzvyMy9nG/E4H11JqXNMJpupSfeMomyzCjcDE9Tycl2NTlk6yH1sELsXPA4eYKa1A6115OuHDfVZmKdA5M5HhO1ylsO+8OusM4PVYyfAMVcFqjq27mcT5/NmwmxY56tN1imoimjGbzY+bvmBUx2Cgdhl8hy1 joe@pc",
+   "target": {
+    "host": "192.0.2.10",
+    "port": 161,
+    "version": "2c"
+   },
+   "user": "joe"
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "user": "joe",
+   "type": "ssh-rsa",
+   "key": {
+    "user": "joe",
+    "algorithm": "RSA",
+    "fingerprint": "MD5:b5:cb:db:0f:c5:ad:87:5d:c3:b3:c8:58:04:91:ae:df",
+    "bubble": "",
+    "fragments": 3,
+    "type": "ssh-rsa"
+   },
+   "via": "one PDU",
+   "refused": []
+  }
+ }
+}

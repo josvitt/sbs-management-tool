@@ -1,0 +1,200 @@
+{
+ "name": "POST /api/checks",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/checks",
+  "body": {
+   "places": {
+    "cpu": "full"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "checks": [
+    {
+     "id": "reach",
+     "label": "Answering",
+     "rule": "Responds to SNMP",
+     "place": "fast",
+     "usual": "fast",
+     "kind": "reading",
+     "fixed": true,
+     "required": false
+    },
+    {
+     "id": "restart",
+     "label": "Uptime",
+     "rule": "Time since the switch last started; amber under a day",
+     "place": "fast",
+     "usual": "fast",
+     "kind": "reading",
+     "fixed": true,
+     "required": false
+    },
+    {
+     "id": "cpu",
+     "label": "CPU",
+     "rule": "Load on the switch’s processor",
+     "place": "full",
+     "usual": "fast",
+     "kind": "probe",
+     "fixed": false,
+     "required": false
+    },
+    {
+     "id": "poe",
+     "label": "PoE power",
+     "rule": "Power drawn by devices",
+     "place": "fast",
+     "usual": "fast",
+     "kind": "probe",
+     "fixed": false,
+     "required": false
+    },
+    {
+     "id": "pps",
+     "label": "CPU input rate",
+     "rule": "Packets sent to the CPU",
+     "place": "fast",
+     "usual": "fast",
+     "kind": "probe",
+     "fixed": false,
+     "required": false
+    },
+    {
+     "id": "saved",
+     "label": "Configuration saved",
+     "rule": "Running matches startup",
+     "place": "fast",
+     "usual": "fast",
+     "kind": "probe",
+     "fixed": false,
+     "required": true
+    },
+    {
+     "id": "led",
+     "label": "Status light",
+     "rule": "Front-panel LED not amber",
+     "place": "full",
+     "usual": "full",
+     "kind": "finding",
+     "fixed": false,
+     "required": false
+    },
+    {
+     "id": "poeFaults",
+     "label": "PoE port faults",
+     "rule": "No powered device cut off",
+     "place": "full",
+     "usual": "full",
+     "kind": "finding",
+     "fixed": false,
+     "required": false
+    },
+    {
+     "id": "poeBudget",
+     "label": "PoE budget",
+     "rule": "Each power source under 90%",
+     "place": "full",
+     "usual": "full",
+     "kind": "finding",
+     "fixed": false,
+     "required": false
+    },
+    {
+     "id": "cpu5",
+     "label": "CPU, 5 minutes",
+     "rule": "Under 80%",
+     "place": "full",
+     "usual": "full",
+     "kind": "finding",
+     "fixed": false,
+     "required": false
+    },
+    {
+     "id": "temp",
+     "label": "Temperature",
+     "rule": "Every sensor under its limit",
+     "place": "full",
+     "usual": "full",
+     "kind": "finding",
+     "fixed": false,
+     "required": false
+    },
+    {
+     "id": "psu",
+     "label": "Power supplies",
+     "rule": "Each one normal",
+     "place": "full",
+     "usual": "full",
+     "kind": "finding",
+     "fixed": false,
+     "required": false
+    },
+    {
+     "id": "fans",
+     "label": "Fans",
+     "rule": "Each one normal",
+     "place": "full",
+     "usual": "full",
+     "kind": "finding",
+     "fixed": false,
+     "required": false
+    },
+    {
+     "id": "flash",
+     "label": "Flash free",
+     "rule": "More than 10% left",
+     "place": "full",
+     "usual": "full",
+     "kind": "finding",
+     "fixed": false,
+     "required": false
+    },
+    {
+     "id": "stp",
+     "label": "Spanning tree",
+     "rule": "No churn, nothing stuck or inconsistent",
+     "place": "full",
+     "usual": "full",
+     "kind": "finding",
+     "fixed": false,
+     "required": false
+    },
+    {
+     "id": "dot1x",
+     "label": "802.1X lockouts",
+     "rule": "No client locked out",
+     "place": "full",
+     "usual": "full",
+     "kind": "finding",
+     "fixed": false,
+     "required": false
+    },
+    {
+     "id": "portErrors",
+     "label": "Port errors",
+     "rule": "Error counters not growing",
+     "place": "full",
+     "usual": "full",
+     "kind": "finding",
+     "fixed": false,
+     "required": false
+    },
+    {
+     "id": "clock",
+     "label": "Clock",
+     "rule": "Time synchronized",
+     "place": "full",
+     "usual": "full",
+     "kind": "reading",
+     "fixed": false,
+     "required": false
+    }
+   ]
+  }
+ }
+}

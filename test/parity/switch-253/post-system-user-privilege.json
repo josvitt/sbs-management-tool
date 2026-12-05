@@ -1,0 +1,41 @@
+{
+ "name": "POST /api/system/user/privilege",
+ "recording": "switch-253",
+ "setup": {
+  "before": [
+   {
+    "body": {
+     "name": "e2e-tech",
+     "password": "<redacted>",
+     "privilege": 1,
+     "target": {
+      "host": "192.0.2.10",
+      "port": 161,
+      "version": "2c"
+     }
+    },
+    "method": "POST",
+    "url": "/api/system/user/add"
+   }
+  ]
+ },
+ "request": {
+  "method": "POST",
+  "url": "/api/system/user/privilege",
+  "body": {
+   "name": "e2e-tech",
+   "privilege": 7,
+   "target": {
+    "host": "192.0.2.10"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "user": "e2e-tech",
+   "privilege": 7
+  }
+ }
+}

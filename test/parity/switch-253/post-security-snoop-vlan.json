@@ -1,0 +1,27 @@
+{
+ "name": "POST /api/security/snoop-vlan",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/security/snoop-vlan",
+  "body": {
+   "enabled": true,
+   "family": "ipv4",
+   "target": {
+    "host": "192.0.2.10"
+   },
+   "vlan": 1
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "family": "ipv4",
+   "vlan": 1,
+   "set": {
+    "enabled": true
+   }
+  }
+ }
+}

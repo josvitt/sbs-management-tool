@@ -1,0 +1,27 @@
+{
+ "name": "POST /api/system/user/add",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/system/user/add",
+  "body": {
+   "name": "e2e-tech",
+   "password": "<redacted>",
+   "privilege": 1,
+   "target": {
+    "host": "192.0.2.10",
+    "port": 161,
+    "version": "2c"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "user": "e2e-tech",
+   "privilege": 1,
+   "via": "createAndGo with the password"
+  }
+ }
+}

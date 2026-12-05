@@ -1,0 +1,24 @@
+{
+ "name": "POST /api/qos/trust",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/qos/trust",
+  "body": {
+   "target": {
+    "host": "192.0.2.10"
+   },
+   "trust": "dscp"
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "trust": "dscp",
+   "mode": "basic",
+   "via": "trust mode",
+   "refused": []
+  }
+ }
+}

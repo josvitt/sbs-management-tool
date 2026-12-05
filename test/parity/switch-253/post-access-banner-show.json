@@ -1,0 +1,27 @@
+{
+ "name": "POST /api/access/banner/show",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/access/banner/show",
+  "body": {
+   "banner": "login",
+   "on": false,
+   "target": {
+    "host": "192.0.2.10",
+    "port": 161,
+    "version": "2c"
+   },
+   "way": "telnet"
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "banner": "login",
+   "way": "telnet",
+   "on": false
+  }
+ }
+}

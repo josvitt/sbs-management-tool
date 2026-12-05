@@ -1,0 +1,21 @@
+{
+ "name": "POST /api/stp/priority",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/stp/priority",
+  "body": {
+   "priority": 32768,
+   "target": {
+    "host": "192.0.2.10"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "priority": 32768
+  }
+ }
+}

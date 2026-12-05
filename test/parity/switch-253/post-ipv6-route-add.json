@@ -1,0 +1,29 @@
+{
+ "name": "POST /api/ipv6/route/add",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/ipv6/route/add",
+  "body": {
+   "dest": "2001:db8:100::",
+   "ifIndex": 100000,
+   "nextHop": "fe80::1",
+   "prefixLength": 48,
+   "target": {
+    "host": "192.0.2.10"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "dest": "2001:db8:100::/48",
+   "nextHop": "fe80::1",
+   "ifIndex": 100000,
+   "cost": 1,
+   "via": "createAndGo with type remote and the metric",
+   "refused": []
+  }
+ }
+}

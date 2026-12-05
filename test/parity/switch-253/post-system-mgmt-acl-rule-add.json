@@ -1,0 +1,31 @@
+{
+ "name": "POST /api/system/mgmt-acl/rule/add",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/system/mgmt-acl/rule/add",
+  "body": {
+   "list": "e2e-mgmt",
+   "rule": {
+    "action": "permit",
+    "address": "192.0.2.0/24",
+    "portIfIndex": 0,
+    "service": "any"
+   },
+   "target": {
+    "host": "192.0.2.10",
+    "port": 161,
+    "version": "2c"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "list": "e2e-mgmt",
+   "priority": 1,
+   "via": "all columns and createAndGo"
+  }
+ }
+}

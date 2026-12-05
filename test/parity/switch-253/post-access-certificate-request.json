@@ -1,0 +1,29 @@
+{
+ "name": "POST /api/access/certificate/request",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/access/certificate/request",
+  "body": {
+   "commonName": "sw253.lab",
+   "country": "",
+   "id": 2,
+   "organization": "",
+   "target": {
+    "host": "192.0.2.10",
+    "port": 161,
+    "version": "2c"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "id": 2,
+   "request": "-----BEGIN CERTIFICATE REQUEST-----\nMIICaTCCAVECAQAwJDEUMBIGA1UEAwwLMTkyLjAuMi4yNTMxDDAKBgNVBAoMA0xh\nYjCCASIwDQYJKoZIhvcNAQEBBQADggEPADCCAQoCggEBALzb+9E3leD9hrRbdCdL\nsyrDeJCBnTS57PaseKXy7UQGTec4KGv+XcTt5igpszn0CExmTuEDfN/A/aM7FVOR\n4T3epjBp355d4Lowj0FlaVico7gHqPUCPMtGqoeXuXDncis8/JMnFUcCndvB3JV8\ncIXf+O23DXHMh98U4uiSWsrhMD5n1A1FdeFigqU3wCt5OJsH1YyXKbUd0CNStYk7\nJisvOegaMq9XF7qQSDLQbnCcA7D+xC/Ae5I7KQnLAuEpA6r1JBr+4AQlOIxg6kzu\n4CTkbyfcue9Orwz8eSog45jLgf5joKEE+sFrZ5Jq8O+B1d1VWyBMkEt+KYr5A9VX\nmSkCAwEAAaAAMA0GCSqGSIb3DQEBCwUAA4IBAQB8dW1EshWRTgafkx3VCPFY5+BG\nFMheia4oG2408h1zYGne2b201QRNlkyCCK7bHwfh2wAr7wygQ/9bkiaAIMg+8wuA\nLuQzPyuQ1L7H0zLrIHmtOH/JkbQdMevlIL7dDV2fg1R9CJZp1F71D9J4OtmOWMeI\nfUrbQI+SyoTjfZ7rtn8W5dGKHL6gopeHVusvD1F6qu7FHUukrQNKXLnzfNq2W40z\nCSulJjWzq9sJTs2mmoFoa9JpNXcaj6M0MZjI2TMRPR1PcOuPwxeHhYgGh3yBWDHi\ndrlgDvz0xeJThwE+sm3fvBUQtdd17UkTYeGCa3RcuUce7IcUeCEQ5yD9DL5o\n-----END CERTIFICATE REQUEST-----\n",
+   "via": "one PDU",
+   "refused": []
+  }
+ }
+}

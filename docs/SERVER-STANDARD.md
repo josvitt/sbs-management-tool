@@ -883,3 +883,26 @@ against the same files. `api/README.md` says what each file promises.
   `npm run api:draft`, and commit the redrafted `api/openapi.json` with the
   change. An operation with `"x-verified": false` has no described answer
   yet; `api/README.md` lists them.
+
+## 14. Parity cases (`test/parity/`)
+
+The contract (§13) gives an answer's shape; the parity cases give its
+values. Each file is one request and the exact answer this server gives with
+a recorded switch behind it, as JSON, so a server in another language is
+held to the same answers. `test/parity/README.md` is the whole format and
+how to run the cases against any server.
+
+- **The switch behind it is real SNMP.** `scripts/snmp-agent.js` serves a
+  recording (`test/fixtures/live/<name>-agent.json`) as an SNMPv2c agent on
+  UDP, with a control port that resets it. It takes writes the way the real
+  switch did: the hooks for what the switch decides itself live in
+  `scripts/lib/recorded-switch.js`, shared with the browser tests' app, so
+  both answer the same. `test/e2e/support/serve.js` with `SBS_SNMP_AGENT`
+  set sends its SNMP there.
+- **The check.** `test/parity.test.js` (in `npm test`) replays every case
+  against the real server, switch on real SNMP, and fails on any value that
+  differs, bar what the case's `ignore` names (times, durations, ports).
+- **A change that changes an answer:** run `node scripts/parity-record.js`
+  and commit the rewritten cases with the change; the diff is the list of
+  answers that changed. A route with an example in the contract gets a case
+  on its own.

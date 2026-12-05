@@ -1,0 +1,25 @@
+{
+ "name": "POST /api/ports/discovery",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/ports/discovery",
+  "body": {
+   "cdp": true,
+   "ifIndex": 1,
+   "lldp": "txAndRx",
+   "target": {
+    "host": "192.0.2.10"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "ifIndex": 1,
+   "lldp": "txAndRx",
+   "cdp": true
+  }
+ }
+}

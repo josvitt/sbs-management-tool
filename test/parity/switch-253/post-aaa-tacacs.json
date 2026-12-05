@@ -1,0 +1,27 @@
+{
+ "name": "POST /api/aaa/tacacs",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/aaa/tacacs",
+  "body": {
+   "address": "192.0.2.31",
+   "confirm": true,
+   "port": 49,
+   "priority": 0,
+   "singleConnection": false,
+   "target": {
+    "host": "192.0.2.10"
+   },
+   "timeout": 5,
+   "useGlobalKey": true
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "warning": null
+  }
+ }
+}

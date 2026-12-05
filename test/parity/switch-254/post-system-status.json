@@ -1,0 +1,95 @@
+{
+ "name": "POST /api/system/status",
+ "recording": "switch-254",
+ "request": {
+  "method": "POST",
+  "url": "/api/system/status",
+  "body": {
+   "target": {
+    "host": "192.0.2.10",
+    "port": 161,
+    "version": "2c"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "time": {
+    "now": "",
+    "method": null,
+    "clock": null,
+    "zoneOffset": null,
+    "zoneCode": null,
+    "zoneName": null,
+    "totalOffsetSec": null,
+    "dst": {
+     "mode": null,
+     "start": null,
+     "end": null,
+     "rule": null,
+     "offsetMin": null,
+     "code": null
+    },
+    "sntp": {
+     "unicast": null,
+     "poll": null,
+     "auth": null,
+     "port": null,
+     "sinceSyncSec": null,
+     "ownStratum": null,
+     "synced": null
+    },
+    "servers": []
+   },
+   "users": {
+    "localEnabled": null,
+    "list": [],
+    "rules": {
+     "minLength": 8,
+     "complexity": null,
+     "minClasses": null,
+     "maxRepeat": null,
+     "notUserName": null,
+     "notMaker": null,
+     "notSequence": null,
+     "excluded": []
+    }
+   },
+   "access": {
+    "telnet": false,
+    "ssh": null,
+    "sshPort": null,
+    "sshPassword": null,
+    "sshPubkey": null,
+    "http": false,
+    "httpPort": 80,
+    "https": true,
+    "httpsPort": 443,
+    "mgmtAcl": {
+     "enabled": null,
+     "active": null,
+     "rules": []
+    }
+   },
+   "autoProvision": {
+    "config": {
+     "on": null,
+     "last": null
+    },
+    "firmware": {
+     "on": null,
+     "last": null
+    },
+    "pnp": {
+     "on": null,
+     "state": null,
+     "server": null
+    }
+   }
+  }
+ },
+ "ignore": [
+  "/time/now"
+ ]
+}

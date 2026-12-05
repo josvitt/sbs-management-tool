@@ -1,0 +1,24 @@
+{
+ "name": "GET /api/history/hosts",
+ "recording": "switch-254",
+ "request": {
+  "method": "GET",
+  "url": "/api/history/hosts"
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "hosts": [
+    {
+     "host": "192.0.2.10",
+     "samples": 3,
+     "from": 1796425533679
+    }
+   ]
+  }
+ },
+ "ignore": [
+  "/hosts/*/samples",
+  "/hosts/0/from"
+ ]
+}

@@ -1,0 +1,23 @@
+{
+ "name": "POST /api/qos/dscp-map",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/qos/dscp-map",
+  "body": {
+   "dscp": 46,
+   "queue": 7,
+   "target": {
+    "host": "192.0.2.10"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "dscp": 46,
+   "queue": 7
+  }
+ }
+}

@@ -1,0 +1,41 @@
+{
+ "name": "POST /api/update/settings",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/update/settings",
+  "body": {
+   "target": {
+    "host": "192.0.2.10"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "current": "2.35.0",
+   "repo": "josvitt/sbs-management-tool",
+   "settings": {
+    "autoCheck": true
+   },
+   "checkedAt": "2026-12-04T23:02:50.793Z",
+   "checkError": "GitHub's hourly limit for update checks from this address is used up. Try again in an hour.",
+   "latest": null,
+   "available": false,
+   "phase": "idle",
+   "phaseError": null,
+   "progress": null,
+   "now": 1796425386322,
+   "lastOutcome": null,
+   "previous": null
+  }
+ },
+ "ignore": [
+  "/available",
+  "/checkError",
+  "/checkedAt",
+  "/current",
+  "/latest",
+  "/now"
+ ]
+}

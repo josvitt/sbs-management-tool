@@ -1,0 +1,25 @@
+{
+ "name": "POST /api/ipv6/enabled",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/ipv6/enabled",
+  "body": {
+   "ifIndex": 100000,
+   "on": true,
+   "target": {
+    "host": "192.0.2.10"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "ifIndex": 100000,
+   "on": true,
+   "via": "ipv6InterfaceEnableStatus up",
+   "refused": []
+  }
+ }
+}

@@ -1,0 +1,37 @@
+{
+ "name": "POST /api/ports/lldp-location",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/ports/lldp-location",
+  "body": {
+   "ifIndex": 3,
+   "kind": "civic",
+   "target": {
+    "host": "192.0.2.10",
+    "port": 161,
+    "version": "2c"
+   },
+   "value": {
+    "city": "Austin",
+    "country": "US",
+    "floor": "2"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "ifIndex": 3,
+   "kind": "civic",
+   "location": {
+    "country": "US",
+    "city": "Austin",
+    "floor": "2"
+   },
+   "via": "one SET",
+   "refused": []
+  }
+ }
+}

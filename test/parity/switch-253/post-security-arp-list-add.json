@@ -1,0 +1,25 @@
+{
+ "name": "POST /api/security/arp-list/add",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/security/arp-list/add",
+  "body": {
+   "ip": "192.0.2.50",
+   "mac": "00:11:22:33:44:55",
+   "name": "contract",
+   "target": {
+    "host": "192.0.2.10"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "name": "contract",
+   "ip": "192.0.2.50",
+   "mac": "00:11:22:33:44:55"
+  }
+ }
+}

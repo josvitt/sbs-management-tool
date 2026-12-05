@@ -1,0 +1,27 @@
+{
+ "name": "POST /api/system/auto-provision",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/system/auto-provision",
+  "body": {
+   "on": false,
+   "target": {
+    "host": "192.0.2.10",
+    "port": 161,
+    "version": "2c"
+   },
+   "what": "config"
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "what": "config",
+   "on": false,
+   "via": "one SET",
+   "refused": []
+  }
+ }
+}

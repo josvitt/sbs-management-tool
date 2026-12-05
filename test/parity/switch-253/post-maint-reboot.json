@@ -1,0 +1,22 @@
+{
+ "name": "POST /api/maint/reboot",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/maint/reboot",
+  "body": {
+   "seconds": 3600,
+   "target": {
+    "host": "192.0.2.10"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "via": "rlRebootDelay",
+   "inSeconds": 3600
+  }
+ }
+}

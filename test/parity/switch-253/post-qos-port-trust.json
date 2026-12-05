@@ -1,0 +1,25 @@
+{
+ "name": "POST /api/qos/port-trust",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/qos/port-trust",
+  "body": {
+   "ifIndex": 1,
+   "on": true,
+   "target": {
+    "host": "192.0.2.10"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "ifIndex": 1,
+   "trust": true,
+   "via": "already set",
+   "refused": []
+  }
+ }
+}

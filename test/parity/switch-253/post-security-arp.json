@@ -1,0 +1,23 @@
+{
+ "name": "POST /api/security/arp",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/security/arp",
+  "body": {
+   "enabled": true,
+   "target": {
+    "host": "192.0.2.10"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "set": {
+    "enabled": true
+   }
+  }
+ }
+}

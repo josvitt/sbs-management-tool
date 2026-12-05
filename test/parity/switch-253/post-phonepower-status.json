@@ -1,0 +1,57 @@
+{
+ "name": "POST /api/phonepower/status",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/phonepower/status",
+  "body": {
+   "target": {
+    "host": "192.0.2.10",
+    "port": 161,
+    "version": "2c"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "poe": [
+    {
+     "group": 1,
+     "mode": "class",
+     "disconnect": "next-port",
+     "legacy": true,
+     "inrushTest": true,
+     "guardBandW": 2,
+     "temperatureC": 49,
+     "powerW": 375,
+     "status": "on",
+     "usedW": 13,
+     "thresholdPct": 95
+    }
+   ],
+   "voiceAuto": true,
+   "policies": [],
+   "advertised": [
+    {
+     "port": 23,
+     "app": "voice",
+     "vlan": 11,
+     "priority": 5,
+     "dscp": 46,
+     "unknown": false,
+     "tagged": true
+    },
+    {
+     "port": 24,
+     "app": "voice",
+     "vlan": 11,
+     "priority": 5,
+     "dscp": 46,
+     "unknown": false,
+     "tagged": true
+    }
+   ]
+  }
+ }
+}

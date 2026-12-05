@@ -1,0 +1,96 @@
+{
+ "name": "POST /api/monitor/status",
+ "recording": "switch-254",
+ "request": {
+  "method": "POST",
+  "url": "/api/monitor/status",
+  "body": {
+   "target": {
+    "host": "192.0.2.10"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "rmon": {
+    "events": [],
+    "alarms": [],
+    "history": [],
+    "log": []
+   },
+   "sflow": {
+    "version": "1.3;Marvell Ltd.;750",
+    "agent": "203.0.113.1",
+    "receivers": [
+     {
+      "index": 1,
+      "owner": "",
+      "timeout": null,
+      "maxDatagram": null,
+      "address": "",
+      "port": null,
+      "version": null
+     },
+     {
+      "index": 2,
+      "owner": "",
+      "timeout": null,
+      "maxDatagram": null,
+      "address": "",
+      "port": null,
+      "version": null
+     },
+     {
+      "index": 3,
+      "owner": "",
+      "timeout": null,
+      "maxDatagram": null,
+      "address": "",
+      "port": null,
+      "version": null
+     },
+     {
+      "index": 4,
+      "owner": "",
+      "timeout": null,
+      "maxDatagram": null,
+      "address": "",
+      "port": null,
+      "version": null
+     },
+     {
+      "index": 5,
+      "owner": "",
+      "timeout": null,
+      "maxDatagram": null,
+      "address": "",
+      "port": null,
+      "version": null
+     },
+     {
+      "index": 6,
+      "owner": "",
+      "timeout": null,
+      "maxDatagram": null,
+      "address": "",
+      "port": null,
+      "version": null
+     },
+     {
+      "index": 7,
+      "owner": "",
+      "timeout": null,
+      "maxDatagram": null,
+      "address": "",
+      "port": null,
+      "version": null
+     }
+    ],
+    "samplers": [],
+    "pollers": [],
+    "stats": []
+   }
+  }
+ }
+}

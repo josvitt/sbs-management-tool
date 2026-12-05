@@ -1,0 +1,69 @@
+{
+ "name": "GET /api/snmp/v3-options",
+ "recording": "switch-254",
+ "request": {
+  "method": "GET",
+  "url": "/api/snmp/v3-options"
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "auth": [
+    {
+     "value": "none",
+     "label": "None"
+    },
+    {
+     "value": "md5",
+     "label": "MD5"
+    },
+    {
+     "value": "sha",
+     "label": "SHA (SHA-1)"
+    },
+    {
+     "value": "sha224",
+     "label": "SHA-224"
+    },
+    {
+     "value": "sha256",
+     "label": "SHA-256"
+    },
+    {
+     "value": "sha384",
+     "label": "SHA-384"
+    },
+    {
+     "value": "sha512",
+     "label": "SHA-512"
+    }
+   ],
+   "priv": [
+    {
+     "value": "none",
+     "label": "None"
+    },
+    {
+     "value": "aes128",
+     "label": "AES-128"
+    },
+    {
+     "value": "aes192",
+     "label": "AES-192"
+    },
+    {
+     "value": "aes256",
+     "label": "AES-256"
+    },
+    {
+     "value": "aes192b",
+     "label": "AES-192 (Blumenthal key extension)"
+    },
+    {
+     "value": "aes256b",
+     "label": "AES-256 (Blumenthal key extension)"
+    }
+   ]
+  }
+ }
+}

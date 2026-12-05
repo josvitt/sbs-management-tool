@@ -1,0 +1,31 @@
+{
+ "name": "POST /api/access/lockout",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/access/lockout",
+  "body": {
+   "attempts": 4,
+   "blockSec": 300,
+   "on": true,
+   "target": {
+    "host": "192.0.2.10",
+    "port": 161,
+    "version": "2c"
+   },
+   "withinSec": 60
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "on": true,
+   "attempts": 4,
+   "withinSec": 60,
+   "blockSec": 300,
+   "via": "one PDU",
+   "refused": []
+  }
+ }
+}

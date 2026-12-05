@@ -1,0 +1,25 @@
+{
+ "name": "POST /api/ports/storm",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/ports/storm",
+  "body": {
+   "ifIndex": 1,
+   "rate": 10000,
+   "target": {
+    "host": "192.0.2.10"
+   },
+   "traffic": "broadcast"
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "ifIndex": 1,
+   "traffic": "broadcast",
+   "rate": 10000
+  }
+ }
+}

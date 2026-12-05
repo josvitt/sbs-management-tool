@@ -1,0 +1,23 @@
+{
+ "name": "POST /api/access/ssh-key/option",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/access/ssh-key/option",
+  "body": {
+   "on": true,
+   "option": "keyAuth",
+   "target": {
+    "host": "192.0.2.10"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "option": "keyAuth",
+   "on": true
+  }
+ }
+}

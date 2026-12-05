@@ -1,0 +1,40 @@
+{
+ "name": "POST /api/security/martian/remove",
+ "recording": "switch-253",
+ "setup": {
+  "before": [
+   {
+    "body": {
+     "ip": "203.0.113.0",
+     "mask": "255.255.255.0",
+     "target": {
+      "host": "192.0.2.10",
+      "port": 161,
+      "version": "2c"
+     }
+    },
+    "method": "POST",
+    "url": "/api/security/martian/add"
+   }
+  ]
+ },
+ "request": {
+  "method": "POST",
+  "url": "/api/security/martian/remove",
+  "body": {
+   "ip": "203.0.113.0",
+   "mask": "255.255.255.0",
+   "target": {
+    "host": "192.0.2.10"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "ip": "203.0.113.0",
+   "mask": "255.255.255.0"
+  }
+ }
+}

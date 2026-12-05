@@ -1,0 +1,65 @@
+{
+ "name": "POST /api/phonepower/policy/change",
+ "recording": "switch-253",
+ "setup": {
+  "before": [
+   {
+    "body": {
+     "app": "voiceSignaling",
+     "dscp": 46,
+     "number": 1,
+     "ports": [
+      4
+     ],
+     "priority": 5,
+     "tagged": true,
+     "target": {
+      "host": "192.0.2.10",
+      "port": 161,
+      "version": "2c"
+     },
+     "vlan": 11
+    },
+    "method": "POST",
+    "url": "/api/phonepower/policy"
+   }
+  ]
+ },
+ "request": {
+  "method": "POST",
+  "url": "/api/phonepower/policy/change",
+  "body": {
+   "app": "voiceSignaling",
+   "dscp": 46,
+   "number": 1,
+   "ports": [
+    4
+   ],
+   "priority": 6,
+   "tagged": true,
+   "target": {
+    "host": "192.0.2.10"
+   },
+   "vlan": 11
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "policy": {
+    "number": 1,
+    "app": "voiceSignaling",
+    "vlan": 11,
+    "priority": 6,
+    "dscp": 46,
+    "tagged": true,
+    "ports": [
+     4
+    ]
+   },
+   "via": "ports off, the values, then the ports",
+   "refused": []
+  }
+ }
+}

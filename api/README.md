@@ -99,5 +99,6 @@ An operation marked `"x-hand-written": true` is never redrafted.
 Point the same checks at it: replay each `x-example` (with its `before` and
 `varbinds` setup) against it on the same recording and validate the answers
 with any JSON Schema 2020-12 validator. That proves the shape of every
-described answer, not the values; the values are what the parity tests
-(recorded switch request to expected answer) are for.
+described answer, not the values; the values are in the parity cases
+(`test/parity/README.md`): each request with its exact expected answer, the
+recorded switch served on real SNMP by `scripts/snmp-agent.js`.

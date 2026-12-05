@@ -1,0 +1,845 @@
+{
+ "name": "POST /api/logs/status",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/logs/status",
+  "body": {
+   "target": {
+    "host": "192.0.2.10",
+    "port": 161,
+    "version": "2c"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "levels": {
+    "buffer": "info",
+    "flash": "error",
+    "console": "info"
+   },
+   "file": {
+    "logged": 116,
+    "ignored": 15965
+   },
+   "counts": {
+    "emergency": 0,
+    "alert": 0,
+    "critical": 0,
+    "error": 0,
+    "warning": 0,
+    "notice": 19,
+    "info": 974,
+    "debug": 0
+   },
+   "entries": [
+    {
+     "index": 2147324076,
+     "counter": 4294807724,
+     "time": "02-Dec-2026 18:00:02",
+     "app": "TFTP",
+     "severity": "alert",
+     "mnemonic": "TftpRxERROR",
+     "text": "%TFTP-A-TftpRxERROR: An error message was received: 5 <Unknown transfer>"
+    },
+    {
+     "index": 2147324084,
+     "counter": 4294807732,
+     "time": "02-Dec-2026 17:59:23",
+     "app": "TFTP",
+     "severity": "alert",
+     "mnemonic": "TftpRxERROR",
+     "text": "%TFTP-A-TftpRxERROR: An error message was received: 5 <Unknown transfer>"
+    },
+    {
+     "index": 2147324132,
+     "counter": 4294807780,
+     "time": "02-Dec-2026 17:57:35",
+     "app": "TFTP",
+     "severity": "alert",
+     "mnemonic": "TftpRxERROR",
+     "text": "%TFTP-A-TftpRxERROR: An error message was received: 5 <Unknown transfer>"
+    },
+    {
+     "index": 2147324335,
+     "counter": 4294807983,
+     "time": "02-Dec-2026 17:31:21",
+     "app": "TFTP",
+     "severity": "alert",
+     "mnemonic": "TftpRxERROR",
+     "text": "%TFTP-A-TftpRxERROR: An error message was received: 5 <Unknown transfer>"
+    },
+    {
+     "index": 2147324374,
+     "counter": 4294808022,
+     "time": "02-Dec-2026 17:27:35",
+     "app": "TFTP",
+     "severity": "alert",
+     "mnemonic": "TftpRxERROR",
+     "text": "%TFTP-A-TftpRxERROR: An error message was received: 5 <Unknown transfer>"
+    },
+    {
+     "index": 2147324899,
+     "counter": 4294808547,
+     "time": "02-Dec-2026 16:16:25",
+     "app": "TFTP",
+     "severity": "alert",
+     "mnemonic": "TftpRxERROR",
+     "text": "%TFTP-A-TftpRxERROR: An error message was received: 5 <Unknown transfer>"
+    },
+    {
+     "index": 2147325003,
+     "counter": 4294808651,
+     "time": "02-Dec-2026 16:04:23",
+     "app": "TFTP",
+     "severity": "alert",
+     "mnemonic": "TftpRxERROR",
+     "text": "%TFTP-A-TftpRxERROR: An error message was received: 5 <Unknown transfer>"
+    },
+    {
+     "index": 2147325072,
+     "counter": 4294808720,
+     "time": "02-Dec-2026 16:02:57",
+     "app": "TFTP",
+     "severity": "alert",
+     "mnemonic": "TftpRxERROR",
+     "text": "%TFTP-A-TftpRxERROR: An error message was received: 5 <Unknown transfer>"
+    },
+    {
+     "index": 2147325104,
+     "counter": 4294808752,
+     "time": "02-Dec-2026 16:02:11",
+     "app": "TFTP",
+     "severity": "alert",
+     "mnemonic": "TftpRxERROR",
+     "text": "%TFTP-A-TftpRxERROR: An error message was received: 5 <Unknown transfer>"
+    },
+    {
+     "index": 2147325131,
+     "counter": 4294808779,
+     "time": "02-Dec-2026 16:01:25",
+     "app": "TFTP",
+     "severity": "alert",
+     "mnemonic": "TftpRxERROR",
+     "text": "%TFTP-A-TftpRxERROR: An error message was received: 5 <Unknown transfer>"
+    },
+    {
+     "index": 2147325147,
+     "counter": 4294808795,
+     "time": "02-Dec-2026 16:00:46",
+     "app": "TFTP",
+     "severity": "alert",
+     "mnemonic": "TftpRxERROR",
+     "text": "%TFTP-A-TftpRxERROR: An error message was received: 5 <Unknown transfer>"
+    },
+    {
+     "index": 2147325156,
+     "counter": 4294808804,
+     "time": "02-Dec-2026 16:00:07",
+     "app": "TFTP",
+     "severity": "alert",
+     "mnemonic": "TftpRxERROR",
+     "text": "%TFTP-A-TftpRxERROR: An error message was received: 5 <Unknown transfer>"
+    },
+    {
+     "index": 2147325177,
+     "counter": 4294808825,
+     "time": "02-Dec-2026 15:59:24",
+     "app": "TFTP",
+     "severity": "alert",
+     "mnemonic": "TftpRxERROR",
+     "text": "%TFTP-A-TftpRxERROR: An error message was received: 5 <Unknown transfer>"
+    },
+    {
+     "index": 2147325191,
+     "counter": 4294808839,
+     "time": "02-Dec-2026 15:58:45",
+     "app": "TFTP",
+     "severity": "alert",
+     "mnemonic": "TftpRxERROR",
+     "text": "%TFTP-A-TftpRxERROR: An error message was received: 5 <Unknown transfer>"
+    },
+    {
+     "index": 2147325207,
+     "counter": 4294808855,
+     "time": "02-Dec-2026 15:58:06",
+     "app": "TFTP",
+     "severity": "alert",
+     "mnemonic": "TftpRxERROR",
+     "text": "%TFTP-A-TftpRxERROR: An error message was received: 5 <Unknown transfer>"
+    },
+    {
+     "index": 2147325216,
+     "counter": 4294808864,
+     "time": "02-Dec-2026 15:57:27",
+     "app": "TFTP",
+     "severity": "alert",
+     "mnemonic": "TftpRxERROR",
+     "text": "%TFTP-A-TftpRxERROR: An error message was received: 5 <Unknown transfer>"
+    },
+    {
+     "index": 2147325235,
+     "counter": 4294808883,
+     "time": "02-Dec-2026 15:56:48",
+     "app": "TFTP",
+     "severity": "alert",
+     "mnemonic": "TftpRxERROR",
+     "text": "%TFTP-A-TftpRxERROR: An error message was received: 5 <Unknown transfer>"
+    },
+    {
+     "index": 2147325249,
+     "counter": 4294808897,
+     "time": "02-Dec-2026 15:56:09",
+     "app": "TFTP",
+     "severity": "alert",
+     "mnemonic": "TftpRxERROR",
+     "text": "%TFTP-A-TftpRxERROR: An error message was received: 5 <Unknown transfer>"
+    },
+    {
+     "index": 2147325265,
+     "counter": 4294808913,
+     "time": "02-Dec-2026 15:55:30",
+     "app": "TFTP",
+     "severity": "alert",
+     "mnemonic": "TftpRxERROR",
+     "text": "%TFTP-A-TftpRxERROR: An error message was received: 5 <Unknown transfer>"
+    },
+    {
+     "index": 2147330126,
+     "counter": 4294813774,
+     "time": "02-Dec-2026 04:20:53",
+     "app": "TFTP",
+     "severity": "alert",
+     "mnemonic": "TftpRxERROR",
+     "text": "%TFTP-A-TftpRxERROR: An error message was received: 5 <Unknown transfer>"
+    },
+    {
+     "index": 2147337356,
+     "counter": 4294821004,
+     "time": "30-Nov-2026 21:01:15",
+     "app": "INIT",
+     "severity": "error",
+     "mnemonic": "ApplErr",
+     "text": "%INIT-E-ApplErr: Errors occurred during initialization"
+    },
+    {
+     "index": 2147337359,
+     "counter": 4294821007,
+     "time": "30-Nov-2026 20:59:47",
+     "app": "SecureBo",
+     "severity": "alert",
+     "mnemonic": "board_type",
+     "text": "%SecureBoot-A-board_type: Secure boot - Board detected as a DEVELOPMENT board. Images signed with a DEVELOPMENT KEY are supported on this board"
+    },
+    {
+     "index": 2147337418,
+     "counter": 4294821066,
+     "time": "30-Nov-2026 20:59:04",
+     "app": "MNG_DIAG",
+     "severity": "error",
+     "mnemonic": "DIAGATINIT",
+     "text": "%MNG_DIAG-E-DIAGATINIT: Init: Ingress action changed but no bind is present."
+    },
+    {
+     "index": 2147337441,
+     "counter": 4294821089,
+     "time": "25-Nov-2026 22:06:46",
+     "app": "TFTP",
+     "severity": "alert",
+     "mnemonic": "TftpRxERROR",
+     "text": "%TFTP-A-TftpRxERROR: An error message was received: 5 <Unknown transfer>"
+    },
+    {
+     "index": 2147337462,
+     "counter": 4294821110,
+     "time": "25-Nov-2026 22:02:16",
+     "app": "TFTP",
+     "severity": "alert",
+     "mnemonic": "TftpRxERROR",
+     "text": "%TFTP-A-TftpRxERROR: An error message was received: 5 <Unknown transfer>"
+    },
+    {
+     "index": 2147338630,
+     "counter": 4294822278,
+     "time": "24-Nov-2026 18:55:57",
+     "app": "TFTP",
+     "severity": "alert",
+     "mnemonic": "TftpRxERROR",
+     "text": "%TFTP-A-TftpRxERROR: An error message was received: 5 <Unknown transfer>"
+    },
+    {
+     "index": 2147481259,
+     "counter": 4294964907,
+     "time": "30-Oct-2026 00:21:16",
+     "app": "SecureBo",
+     "severity": "alert",
+     "mnemonic": "board_type",
+     "text": "%SecureBoot-A-board_type: Secure boot - Board detected as a DEVELOPMENT board. Images signed with a DEVELOPMENT KEY are supported on this board"
+    },
+    {
+     "index": 2147481335,
+     "counter": 4294964983,
+     "time": "29-Oct-2026 18:40:55",
+     "app": "TFTP",
+     "severity": "alert",
+     "mnemonic": "TftpTxERROR",
+     "text": "%TFTP-A-TftpTxERROR: An error message was sent: 0 <Closed by application>"
+    },
+    {
+     "index": 2147481425,
+     "counter": 4294965073,
+     "time": "28-Oct-2026 20:01:26",
+     "app": "SecureBo",
+     "severity": "alert",
+     "mnemonic": "board_type",
+     "text": "%SecureBoot-A-board_type: Secure boot - Board detected as a DEVELOPMENT board. Images signed with a DEVELOPMENT KEY are supported on this board"
+    },
+    {
+     "index": 2147481500,
+     "counter": 4294965148,
+     "time": "27-Oct-2026 22:38:39",
+     "app": "TFTP",
+     "severity": "alert",
+     "mnemonic": "TftpTxERROR",
+     "text": "%TFTP-A-TftpTxERROR: An error message was sent: 0 <Closed by application>"
+    },
+    {
+     "index": 2147481504,
+     "counter": 4294965152,
+     "time": "27-Oct-2026 22:32:31",
+     "app": "TFTP",
+     "severity": "alert",
+     "mnemonic": "TftpTxERROR",
+     "text": "%TFTP-A-TftpTxERROR: An error message was sent: 0 <Closed by application>"
+    },
+    {
+     "index": 2147481511,
+     "counter": 4294965159,
+     "time": "27-Oct-2026 22:31:14",
+     "app": "TFTP",
+     "severity": "alert",
+     "mnemonic": "TftpTxERROR",
+     "text": "%TFTP-A-TftpTxERROR: An error message was sent: 0 <Closed by application>"
+    },
+    {
+     "index": 2147481519,
+     "counter": 4294965167,
+     "time": "27-Oct-2026 22:19:39",
+     "app": "TFTP",
+     "severity": "alert",
+     "mnemonic": "TftpTxERROR",
+     "text": "%TFTP-A-TftpTxERROR: An error message was sent: 0 <Closed by application>"
+    },
+    {
+     "index": 2147481526,
+     "counter": 4294965174,
+     "time": "27-Oct-2026 22:19:21",
+     "app": "TFTP",
+     "severity": "alert",
+     "mnemonic": "TftpTxERROR",
+     "text": "%TFTP-A-TftpTxERROR: An error message was sent: 0 <Closed by application>"
+    },
+    {
+     "index": 2147481534,
+     "counter": 4294965182,
+     "time": "27-Oct-2026 22:13:57",
+     "app": "TFTP",
+     "severity": "alert",
+     "mnemonic": "TftpTxERROR",
+     "text": "%TFTP-A-TftpTxERROR: An error message was sent: 0 <Closed by application>"
+    },
+    {
+     "index": 2147481548,
+     "counter": 4294965196,
+     "time": "27-Oct-2026 22:02:40",
+     "app": "TFTP",
+     "severity": "alert",
+     "mnemonic": "TftpTxERROR",
+     "text": "%TFTP-A-TftpTxERROR: An error message was sent: 0 <Closed by application>"
+    },
+    {
+     "index": 2147481594,
+     "counter": 4294965242,
+     "time": "27-Oct-2026 19:21:08",
+     "app": "SecureBo",
+     "severity": "alert",
+     "mnemonic": "board_type",
+     "text": "%SecureBoot-A-board_type: Secure boot - Board detected as a DEVELOPMENT board. Images signed with a DEVELOPMENT KEY are supported on this board"
+    },
+    {
+     "index": 2147481668,
+     "counter": 4294965316,
+     "time": "27-Oct-2026 19:17:39",
+     "app": "SecureBo",
+     "severity": "alert",
+     "mnemonic": "board_type",
+     "text": "%SecureBoot-A-board_type: Secure boot - Board detected as a DEVELOPMENT board. Images signed with a DEVELOPMENT KEY are supported on this board"
+    },
+    {
+     "index": 2147481745,
+     "counter": 4294965393,
+     "time": "27-Oct-2026 19:12:36",
+     "app": "SecureBo",
+     "severity": "alert",
+     "mnemonic": "board_type",
+     "text": "%SecureBoot-A-board_type: Secure boot - Board detected as a DEVELOPMENT board. Images signed with a DEVELOPMENT KEY are supported on this board"
+    },
+    {
+     "index": 2147481821,
+     "counter": 4294965469,
+     "time": "27-Oct-2026 18:34:13",
+     "app": "SecureBo",
+     "severity": "alert",
+     "mnemonic": "board_type",
+     "text": "%SecureBoot-A-board_type: Secure boot - Board detected as a DEVELOPMENT board. Images signed with a DEVELOPMENT KEY are supported on this board"
+    },
+    {
+     "index": 2147481897,
+     "counter": 4294965545,
+     "time": "27-Oct-2026 18:13:28",
+     "app": "SecureBo",
+     "severity": "alert",
+     "mnemonic": "board_type",
+     "text": "%SecureBoot-A-board_type: Secure boot - Board detected as a DEVELOPMENT board. Images signed with a DEVELOPMENT KEY are supported on this board"
+    },
+    {
+     "index": 2147481972,
+     "counter": 4294965620,
+     "time": "27-Oct-2026 18:06:15",
+     "app": "SecureBo",
+     "severity": "alert",
+     "mnemonic": "board_type",
+     "text": "%SecureBoot-A-board_type: Secure boot - Board detected as a DEVELOPMENT board. Images signed with a DEVELOPMENT KEY are supported on this board"
+    },
+    {
+     "index": 2147482047,
+     "counter": 4294965695,
+     "time": "27-Oct-2026 17:42:28",
+     "app": "SecureBo",
+     "severity": "alert",
+     "mnemonic": "board_type",
+     "text": "%SecureBoot-A-board_type: Secure boot - Board detected as a DEVELOPMENT board. Images signed with a DEVELOPMENT KEY are supported on this board"
+    },
+    {
+     "index": 2147482121,
+     "counter": 4294965769,
+     "time": "27-Oct-2026 17:17:55",
+     "app": "SecureBo",
+     "severity": "alert",
+     "mnemonic": "board_type",
+     "text": "%SecureBoot-A-board_type: Secure boot - Board detected as a DEVELOPMENT board. Images signed with a DEVELOPMENT KEY are supported on this board"
+    },
+    {
+     "index": 2147482197,
+     "counter": 4294965845,
+     "time": "27-Oct-2026 17:06:10",
+     "app": "SecureBo",
+     "severity": "alert",
+     "mnemonic": "board_type",
+     "text": "%SecureBoot-A-board_type: Secure boot - Board detected as a DEVELOPMENT board. Images signed with a DEVELOPMENT KEY are supported on this board"
+    },
+    {
+     "index": 2147482271,
+     "counter": 4294965919,
+     "time": "27-Oct-2026 17:00:27",
+     "app": "SecureBo",
+     "severity": "alert",
+     "mnemonic": "board_type",
+     "text": "%SecureBoot-A-board_type: Secure boot - Board detected as a DEVELOPMENT board. Images signed with a DEVELOPMENT KEY are supported on this board"
+    },
+    {
+     "index": 2147482345,
+     "counter": 4294965993,
+     "time": "27-Oct-2026 16:51:30",
+     "app": "SecureBo",
+     "severity": "alert",
+     "mnemonic": "board_type",
+     "text": "%SecureBoot-A-board_type: Secure boot - Board detected as a DEVELOPMENT board. Images signed with a DEVELOPMENT KEY are supported on this board"
+    },
+    {
+     "index": 2147482419,
+     "counter": 4294966067,
+     "time": "27-Oct-2026 16:38:17",
+     "app": "SecureBo",
+     "severity": "alert",
+     "mnemonic": "board_type",
+     "text": "%SecureBoot-A-board_type: Secure boot - Board detected as a DEVELOPMENT board. Images signed with a DEVELOPMENT KEY are supported on this board"
+    },
+    {
+     "index": 2147482495,
+     "counter": 4294966143,
+     "time": "22-Oct-2026 23:43:01",
+     "app": "SecureBo",
+     "severity": "alert",
+     "mnemonic": "board_type",
+     "text": "%SecureBoot-A-board_type: Secure boot - Board detected as a DEVELOPMENT board. Images signed with a DEVELOPMENT KEY are supported on this board"
+    },
+    {
+     "index": 2147482569,
+     "counter": 4294966217,
+     "time": "22-Oct-2026 23:40:33",
+     "app": "SNMP",
+     "severity": "emergency",
+     "mnemonic": "BADTDOMAIN",
+     "text": "%SNMP-F-BADTDOMAIN: Invalid or unsupported TDomain was given - function SNMPNotifyG_TDomainAndTAddress2UdpAddress 2 ***** FATAL ERROR *****  Reporting Task:STSA. Software Version: 198.18.4.92 (date Jul 23 2026 time 12:18:25) base_address=0xaaaadd3e0000 ros(+0xa3c9a0)[0xaaaadde1c9a0] ros(HOSTG_fatal_error+0x18)[0xaaaadde213a8] ros(OSSYSG_fatal_error+0x244)[0xaaaade44483c] ros(+0xde0bb8)[0xaaaade1c0bb8] ros(SYSLOGG_log_fatal+0x78)[0xaaaade1bd738] ros(SNMPNotifyG_TDomainAndTAddress2UdpAddress+0x80)[0xaaaade13acd8] ros(+0xf472dc)[0xaaaade3272dc] ros(CallProc+0xe8)[0xaaaade319610] ros(DoProcessProc+0x158)[0xaaaade319ae8] ros(_dispatch+0x5e0)[0xaaaade31a290] ros(DoRun+0x68)[0xaaaade31a7e8] ros(RunFrom+0xe0)[0xaaaade319370] ros(MethodCallById+0x58)[0xaaaade31a9a0] ros(_CallIDProc+0xbc)[0xaaaade31ab1c] ros(CallProc+0x1d0)[0xaaaade3196f8] ros(DoProcessProc+0x88)[0xaaaade319a18] ros(_dispatch+0x5e0)[0xaaaade31a290] ros(DoRun+0x68)[0xaaaade31a7e8] ros(RunFrom+0xe0)[0xaaaade319370] ros(MethodCall"
+    },
+    {
+     "index": 2147482570,
+     "counter": 4294966218,
+     "time": "22-Oct-2026 23:39:50",
+     "app": "SecureBo",
+     "severity": "alert",
+     "mnemonic": "board_type",
+     "text": "%SecureBoot-A-board_type: Secure boot - Board detected as a DEVELOPMENT board. Images signed with a DEVELOPMENT KEY are supported on this board"
+    },
+    {
+     "index": 2147482644,
+     "counter": 4294966292,
+     "time": "22-Oct-2026 23:37:23",
+     "app": "SNMP",
+     "severity": "emergency",
+     "mnemonic": "BADTDOMAIN",
+     "text": "%SNMP-F-BADTDOMAIN: Invalid or unsupported TDomain was given - function SNMPNotifyG_TDomainAndTAddress2UdpAddress 2 ***** FATAL ERROR *****  Reporting Task:STSA. Software Version: 198.18.4.92 (date Jul 23 2026 time 12:18:25) base_address=0xaaaadc200000 ros(+0xa3c9a0)[0xaaaadcc3c9a0] ros(HOSTG_fatal_error+0x18)[0xaaaadcc413a8] ros(OSSYSG_fatal_error+0x244)[0xaaaadd26483c] ros(+0xde0bb8)[0xaaaadcfe0bb8] ros(SYSLOGG_log_fatal+0x78)[0xaaaadcfdd738] ros(SNMPNotifyG_TDomainAndTAddress2UdpAddress+0x80)[0xaaaadcf5acd8] ros(+0xf472dc)[0xaaaadd1472dc] ros(CallProc+0xe8)[0xaaaadd139610] ros(DoProcessProc+0x158)[0xaaaadd139ae8] ros(_dispatch+0x5e0)[0xaaaadd13a290] ros(DoRun+0x68)[0xaaaadd13a7e8] ros(RunFrom+0xe0)[0xaaaadd139370] ros(MethodCallById+0x58)[0xaaaadd13a9a0] ros(DINTG_call_function_by_id+0x8c)[0xaaaadd12ff34] ros(DINTG_call_special_handler_by_id+0x88)[0xaaaadd130330] ros(GCLIG_mib2cli_parseInstance+0x868)[0xaaaadd21e4a0] ros(GCLIG_mib2cli_parse+0xd8)[0xaaaadd21f988] ros(+0x1055274)[0xaaa"
+    },
+    {
+     "index": 2147482645,
+     "counter": 4294966293,
+     "time": "22-Oct-2026 23:33:30",
+     "app": "SecureBo",
+     "severity": "alert",
+     "mnemonic": "board_type",
+     "text": "%SecureBoot-A-board_type: Secure boot - Board detected as a DEVELOPMENT board. Images signed with a DEVELOPMENT KEY are supported on this board"
+    },
+    {
+     "index": 2147482719,
+     "counter": 4294966367,
+     "time": "22-Oct-2026 23:31:02",
+     "app": "SNMP",
+     "severity": "emergency",
+     "mnemonic": "BADTDOMAIN",
+     "text": "%SNMP-F-BADTDOMAIN: Invalid or unsupported TDomain was given - function SNMPNotifyG_TDomainAndTAddress2UdpAddress 2 ***** FATAL ERROR *****  Reporting Task:STSA. Software Version: 198.18.4.92 (date Jul 23 2026 time 12:18:25) base_address=0xaaaab0390000 ros(+0xa3c9a0)[0xaaaab0dcc9a0] ros(HOSTG_fatal_error+0x18)[0xaaaab0dd13a8] ros(OSSYSG_fatal_error+0x244)[0xaaaab13f483c] ros(+0xde0bb8)[0xaaaab1170bb8] ros(SYSLOGG_log_fatal+0x78)[0xaaaab116d738] ros(SNMPNotifyG_TDomainAndTAddress2UdpAddress+0x80)[0xaaaab10eacd8] ros(+0xf472dc)[0xaaaab12d72dc] ros(CallProc+0xe8)[0xaaaab12c9610] ros(DoProcessProc+0x158)[0xaaaab12c9ae8] ros(_dispatch+0x5e0)[0xaaaab12ca290] ros(DoRun+0x68)[0xaaaab12ca7e8] ros(RunFrom+0xe0)[0xaaaab12c9370] ros(MethodCallById+0x58)[0xaaaab12ca9a0] ros(DINTG_call_function_by_id+0x8c)[0xaaaab12bff34] ros(DINTG_call_special_handler_by_id+0x88)[0xaaaab12c0330] ros(GCLIG_mib2cli_parseInstance+0x868)[0xaaaab13ae4a0] ros(GCLIG_mib2cli_parse+0xd8)[0xaaaab13af988] ros(+0x1055274)[0xaaa"
+    },
+    {
+     "index": 2147482720,
+     "counter": 4294966368,
+     "time": "22-Oct-2026 23:27:59",
+     "app": "SecureBo",
+     "severity": "alert",
+     "mnemonic": "board_type",
+     "text": "%SecureBoot-A-board_type: Secure boot - Board detected as a DEVELOPMENT board. Images signed with a DEVELOPMENT KEY are supported on this board"
+    },
+    {
+     "index": 2147482794,
+     "counter": 4294966442,
+     "time": "22-Oct-2026 23:25:32",
+     "app": "SNMP",
+     "severity": "emergency",
+     "mnemonic": "BADTDOMAIN",
+     "text": "%SNMP-F-BADTDOMAIN: Invalid or unsupported TDomain was given - function SNMPNotifyG_TDomainAndTAddress2UdpAddress 2 ***** FATAL ERROR *****  Reporting Task:CNLD. Software Version: 198.18.4.92 (date Jul 23 2026 time 12:18:25) base_address=0xaaaabbe70000 ros(+0xa3c9a0)[0xaaaabc8ac9a0] ros(HOSTG_fatal_error+0x18)[0xaaaabc8b13a8] ros(OSSYSG_fatal_error+0x244)[0xaaaabced483c] ros(+0xde0bb8)[0xaaaabcc50bb8] ros(SYSLOGG_log_fatal+0x78)[0xaaaabcc4d738] ros(SNMPNotifyG_TDomainAndTAddress2UdpAddress+0x80)[0xaaaabcbcacd8] ros(+0xf472dc)[0xaaaabcdb72dc] ros(CallProc+0xe8)[0xaaaabcda9610] ros(DoProcessProc+0x158)[0xaaaabcda9ae8] ros(_dispatch+0x5e0)[0xaaaabcdaa290] ros(DoRun+0x68)[0xaaaabcdaa7e8] ros(RunFrom+0xe0)[0xaaaabcda9370] ros(MethodCallById+0x58)[0xaaaabcdaa9a0] ros(DINTG_call_function_by_id+0x8c)[0xaaaabcd9ff34] ros(DINTG_call_special_handler_by_id+0x88)[0xaaaabcda0330] ros(GCLIG_mib2cli_parseInstance+0x868)[0xaaaabce8e4a0] ros(GCLIG_mib2cli_parse+0xd8)[0xaaaabce8f988] ros(CNFLOADG_task+0x2"
+    },
+    {
+     "index": 2147482795,
+     "counter": 4294966443,
+     "time": "22-Oct-2026 23:15:40",
+     "app": "SecureBo",
+     "severity": "alert",
+     "mnemonic": "board_type",
+     "text": "%SecureBoot-A-board_type: Secure boot - Board detected as a DEVELOPMENT board. Images signed with a DEVELOPMENT KEY are supported on this board"
+    },
+    {
+     "index": 2147482871,
+     "counter": 4294966519,
+     "time": "22-Oct-2026 23:13:12",
+     "app": "SNMP",
+     "severity": "emergency",
+     "mnemonic": "BADTDOMAIN",
+     "text": "%SNMP-F-BADTDOMAIN: Invalid or unsupported TDomain was given - function SNMPNotifyG_TDomainAndTAddress2UdpAddress 2 ***** FATAL ERROR *****  Reporting Task:CNLD. Software Version: 198.18.4.92 (date Jul 23 2026 time 12:18:25) base_address=0xaaaaafd30000 ros(+0xa3c9a0)[0xaaaab076c9a0] ros(HOSTG_fatal_error+0x18)[0xaaaab07713a8] ros(OSSYSG_fatal_error+0x244)[0xaaaab0d9483c] ros(+0xde0bb8)[0xaaaab0b10bb8] ros(SYSLOGG_log_fatal+0x78)[0xaaaab0b0d738] ros(SNMPNotifyG_TDomainAndTAddress2UdpAddress+0x80)[0xaaaab0a8acd8] ros(+0xf472dc)[0xaaaab0c772dc] ros(CallProc+0xe8)[0xaaaab0c69610] ros(DoProcessProc+0x158)[0xaaaab0c69ae8] ros(_dispatch+0x5e0)[0xaaaab0c6a290] ros(DoRun+0x68)[0xaaaab0c6a7e8] ros(RunFrom+0xe0)[0xaaaab0c69370] ros(MethodCallById+0x58)[0xaaaab0c6a9a0] ros(DINTG_call_function_by_id+0x8c)[0xaaaab0c5ff34] ros(DINTG_call_special_handler_by_id+0x88)[0xaaaab0c60330] ros(GCLIG_mib2cli_parseInstance+0x868)[0xaaaab0d4e4a0] ros(GCLIG_mib2cli_parse+0xd8)[0xaaaab0d4f988] ros(CNFLOADG_task+0x2"
+    },
+    {
+     "index": 2147482872,
+     "counter": 4294966520,
+     "time": "22-Oct-2026 23:04:35",
+     "app": "SecureBo",
+     "severity": "alert",
+     "mnemonic": "board_type",
+     "text": "%SecureBoot-A-board_type: Secure boot - Board detected as a DEVELOPMENT board. Images signed with a DEVELOPMENT KEY are supported on this board"
+    },
+    {
+     "index": 2147482948,
+     "counter": 4294966596,
+     "time": "22-Oct-2026 23:02:07",
+     "app": "SNMP",
+     "severity": "emergency",
+     "mnemonic": "BADTDOMAIN",
+     "text": "%SNMP-F-BADTDOMAIN: Invalid or unsupported TDomain was given - function SNMPNotifyG_TDomainAndTAddress2UdpAddress 2 ***** FATAL ERROR *****  Reporting Task:CNLD. Software Version: 198.18.4.92 (date Jul 23 2026 time 12:18:25) base_address=0xaaaadd900000 ros(+0xa3c9a0)[0xaaaade33c9a0] ros(HOSTG_fatal_error+0x18)[0xaaaade3413a8] ros(OSSYSG_fatal_error+0x244)[0xaaaade96483c] ros(+0xde0bb8)[0xaaaade6e0bb8] ros(SYSLOGG_log_fatal+0x78)[0xaaaade6dd738] ros(SNMPNotifyG_TDomainAndTAddress2UdpAddress+0x80)[0xaaaade65acd8] ros(+0xf472dc)[0xaaaade8472dc] ros(CallProc+0xe8)[0xaaaade839610] ros(DoProcessProc+0x158)[0xaaaade839ae8] ros(_dispatch+0x5e0)[0xaaaade83a290] ros(DoRun+0x68)[0xaaaade83a7e8] ros(RunFrom+0xe0)[0xaaaade839370] ros(MethodCallById+0x58)[0xaaaade83a9a0] ros(DINTG_call_function_by_id+0x8c)[0xaaaade82ff34] ros(DINTG_call_special_handler_by_id+0x88)[0xaaaade830330] ros(GCLIG_mib2cli_parseInstance+0x868)[0xaaaade91e4a0] ros(GCLIG_mib2cli_parse+0xd8)[0xaaaade91f988] ros(CNFLOADG_task+0x2"
+    },
+    {
+     "index": 2147482949,
+     "counter": 4294966597,
+     "time": "22-Oct-2026 23:00:32",
+     "app": "SecureBo",
+     "severity": "alert",
+     "mnemonic": "board_type",
+     "text": "%SecureBoot-A-board_type: Secure boot - Board detected as a DEVELOPMENT board. Images signed with a DEVELOPMENT KEY are supported on this board"
+    },
+    {
+     "index": 2147483023,
+     "counter": 4294966671,
+     "time": "22-Oct-2026 23:00:32",
+     "app": "?",
+     "severity": "alert",
+     "mnemonic": "?",
+     "text": "%SNMP-F-BADTDOMAIN: Invalid or unsupported TDomain was given - function SNMPNotifyG_TDomainAndTAddress2UdpAddress 2 ***** FATAL ERROR *****  Reporting Task:CNLD. Software Version: 198.18.4.92 (date Jul 23 2026 time 12:18:25) base_address=0xaaaad5610000 ros(+0xa3c9a0)[0xaaaad604c9a0] ros(HOSTG_fatal_error+0x18)[0xaaaad60513a8] ros(OSSYSG_fatal_error+0x244)[0xaaaad667483c] ros(+0xde0bb8)[0xaaaad63f0bb8] ros(SYSLOGG_log_fatal+0x78)[0xaaaad63ed738] ros(SNMPNotifyG_TDomainAndTAddress2UdpAddress+0x80)[0xaaaad636acd8] ros(+0xf472dc)[0xaaaad65572dc] ros(CallProc+0xe8)[0xaaaad6549610] ros(DoProcessProc+0x158)[0xaaaad6549ae8] ros(_dispatch+0x5e0)[0xaaaad654a290] ros(DoRun+0x68)[0xaaaad654a7e8] ros(RunFrom+0xe0)[0xaaaad6549370] ros(MethodCallById+0x58)[0xaaaad654a9a0] ros(DINTG_call_function_by_id+0x8c)[0xaaaad653ff34] ros(DINTG_call_special_handler_by_id+0x88)[0xaaaad6540330] ros(GCLIG_mib2cli_parseInstance+0x868)[0xaaaad662e4a0] ros(GCLIG_mib2cli_parse+0xd8)[0xaaaad662f988] ros(CNFLOADG_task+0x2"
+    },
+    {
+     "index": 2147483024,
+     "counter": 4294966672,
+     "time": "22-Oct-2026 22:55:13",
+     "app": "SecureBo",
+     "severity": "alert",
+     "mnemonic": "board_type",
+     "text": "%SecureBoot-A-board_type: Secure boot - Board detected as a DEVELOPMENT board. Images signed with a DEVELOPMENT KEY are supported on this board"
+    },
+    {
+     "index": 2147483098,
+     "counter": 4294966746,
+     "time": "22-Oct-2026 22:55:13",
+     "app": "?",
+     "severity": "alert",
+     "mnemonic": "?",
+     "text": "%SNMP-F-BADTDOMAIN: Invalid or unsupported TDomain was given - function SNMPNotifyG_TDomainAndTAddress2UdpAddress 2 ***** FATAL ERROR *****  Reporting Task:CNLD. Software Version: 198.18.4.92 (date Jul 23 2026 time 12:18:25) base_address=0xaaaaea2f0000 ros(+0xa3c9a0)[0xaaaaead2c9a0] ros(HOSTG_fatal_error+0x18)[0xaaaaead313a8] ros(OSSYSG_fatal_error+0x244)[0xaaaaeb35483c] ros(+0xde0bb8)[0xaaaaeb0d0bb8] ros(SYSLOGG_log_fatal+0x78)[0xaaaaeb0cd738] ros(SNMPNotifyG_TDomainAndTAddress2UdpAddress+0x80)[0xaaaaeb04acd8] ros(+0xf472dc)[0xaaaaeb2372dc] ros(CallProc+0xe8)[0xaaaaeb229610] ros(DoProcessProc+0x158)[0xaaaaeb229ae8] ros(_dispatch+0x5e0)[0xaaaaeb22a290] ros(DoRun+0x68)[0xaaaaeb22a7e8] ros(RunFrom+0xe0)[0xaaaaeb229370] ros(MethodCallById+0x58)[0xaaaaeb22a9a0] ros(DINTG_call_function_by_id+0x8c)[0xaaaaeb21ff34] ros(DINTG_call_special_handler_by_id+0x88)[0xaaaaeb220330] ros(GCLIG_mib2cli_parseInstance+0x868)[0xaaaaeb30e4a0] ros(GCLIG_mib2cli_parse+0xd8)[0xaaaaeb30f988] ros(CNFLOADG_task+0x2"
+    },
+    {
+     "index": 2147483099,
+     "counter": 4294966747,
+     "time": "22-Oct-2026 22:43:26",
+     "app": "SecureBo",
+     "severity": "alert",
+     "mnemonic": "board_type",
+     "text": "%SecureBoot-A-board_type: Secure boot - Board detected as a DEVELOPMENT board. Images signed with a DEVELOPMENT KEY are supported on this board"
+    },
+    {
+     "index": 2147483173,
+     "counter": 4294966821,
+     "time": "22-Oct-2026 22:40:59",
+     "app": "SNMP",
+     "severity": "emergency",
+     "mnemonic": "BADTDOMAIN",
+     "text": "%SNMP-F-BADTDOMAIN: Invalid or unsupported TDomain was given - function SNMPNotifyG_TDomainAndTAddress2UdpAddress 2 ***** FATAL ERROR *****  Reporting Task:CNLD. Software Version: 198.18.4.92 (date Jul 23 2026 time 12:18:25) base_address=0xaaaae1430000 ros(+0xa3c9a0)[0xaaaae1e6c9a0] ros(HOSTG_fatal_error+0x18)[0xaaaae1e713a8] ros(OSSYSG_fatal_error+0x244)[0xaaaae249483c] ros(+0xde0bb8)[0xaaaae2210bb8] ros(SYSLOGG_log_fatal+0x78)[0xaaaae220d738] ros(SNMPNotifyG_TDomainAndTAddress2UdpAddress+0x80)[0xaaaae218acd8] ros(+0xf472dc)[0xaaaae23772dc] ros(CallProc+0xe8)[0xaaaae2369610] ros(DoProcessProc+0x158)[0xaaaae2369ae8] ros(_dispatch+0x5e0)[0xaaaae236a290] ros(DoRun+0x68)[0xaaaae236a7e8] ros(RunFrom+0xe0)[0xaaaae2369370] ros(MethodCallById+0x58)[0xaaaae236a9a0] ros(DINTG_call_function_by_id+0x8c)[0xaaaae235ff34] ros(DINTG_call_special_handler_by_id+0x88)[0xaaaae2360330] ros(GCLIG_mib2cli_parseInstance+0x868)[0xaaaae244e4a0] ros(GCLIG_mib2cli_parse+0xd8)[0xaaaae244f988] ros(CNFLOADG_task+0x2"
+    },
+    {
+     "index": 2147483174,
+     "counter": 4294966822,
+     "time": "21-Oct-2026 21:00:12",
+     "app": "SecureBo",
+     "severity": "alert",
+     "mnemonic": "board_type",
+     "text": "%SecureBoot-A-board_type: Secure boot - Board detected as a DEVELOPMENT board. Images signed with a DEVELOPMENT KEY are supported on this board"
+    },
+    {
+     "index": 2147483246,
+     "counter": 4294966894,
+     "time": "20-Oct-2026 19:46:56",
+     "app": "SecureBo",
+     "severity": "alert",
+     "mnemonic": "board_type",
+     "text": "%SecureBoot-A-board_type: Secure boot - Board detected as a DEVELOPMENT board. Images signed with a DEVELOPMENT KEY are supported on this board"
+    },
+    {
+     "index": 2147483323,
+     "counter": 4294966971,
+     "time": "20-Oct-2026 19:39:19",
+     "app": "SecureBo",
+     "severity": "alert",
+     "mnemonic": "board_type",
+     "text": "%SecureBoot-A-board_type: Secure boot - Board detected as a DEVELOPMENT board. Images signed with a DEVELOPMENT KEY are supported on this board"
+    },
+    {
+     "index": 2147483398,
+     "counter": 4294967046,
+     "time": "30-Sep-2026 16:58:40",
+     "app": "SecureBo",
+     "severity": "alert",
+     "mnemonic": "board_type",
+     "text": "%SecureBoot-A-board_type: Secure boot - Board detected as a DEVELOPMENT board. Images signed with a DEVELOPMENT KEY are supported on this board"
+    },
+    {
+     "index": 2147483464,
+     "counter": 4294967112,
+     "time": "16-Sep-2026 17:51:48",
+     "app": "SecureBo",
+     "severity": "alert",
+     "mnemonic": "board_type",
+     "text": "%SecureBoot-A-board_type: Secure boot - Board detected as a DEVELOPMENT board. Images signed with a DEVELOPMENT KEY are supported on this board"
+    },
+    {
+     "index": 2147483524,
+     "counter": 4294967172,
+     "time": "16-Sep-2026 17:33:02",
+     "app": "SecureBo",
+     "severity": "alert",
+     "mnemonic": "board_type",
+     "text": "%SecureBoot-A-board_type: Secure boot - Board detected as a DEVELOPMENT board. Images signed with a DEVELOPMENT KEY are supported on this board"
+    },
+    {
+     "index": 2147483585,
+     "counter": 4294967233,
+     "time": "16-Sep-2026 16:35:19",
+     "app": "SecureBo",
+     "severity": "alert",
+     "mnemonic": "board_type",
+     "text": "%SecureBoot-A-board_type: Secure boot - Board detected as a DEVELOPMENT board. Images signed with a DEVELOPMENT KEY are supported on this board"
+    }
+   ],
+   "restarts": {
+    "pending": null,
+    "entries": []
+   },
+   "failedSignins": [
+    {
+     "user": "R1mxxxx",
+     "address": "203.0.113.101",
+     "service": "SSH",
+     "attempts": 3,
+     "last": "01-Dec-2026 18:52:10"
+    },
+    {
+     "user": "R1nxxxxx",
+     "address": "203.0.113.101",
+     "service": "SSH",
+     "attempts": 21,
+     "last": "01-Dec-2026 18:35:24"
+    }
+   ],
+   "snmpAuth": {
+    "badCommunity": 0,
+    "badCommunityUse": 0,
+    "parseErrors": 0,
+    "badSecurityLevel": 0,
+    "notInTime": 0,
+    "unknownUser": 0,
+    "unknownEngine": 0,
+    "wrongDigest": 0,
+    "decryption": 0
+   },
+   "connections": {
+    "tcp": [
+     {
+      "local": "0.0.0.0",
+      "localPort": 22,
+      "remote": "0.0.0.0",
+      "remotePort": 0,
+      "state": "listening",
+      "app": "SSH"
+     },
+     {
+      "local": "0.0.0.0",
+      "localPort": 80,
+      "remote": "0.0.0.0",
+      "remotePort": 0,
+      "state": "listening",
+      "app": "HTTP"
+     },
+     {
+      "local": "0.0.0.0",
+      "localPort": 443,
+      "remote": "0.0.0.0",
+      "remotePort": 0,
+      "state": "listening",
+      "app": "HTTPS"
+     },
+     {
+      "local": "0.0.0.0",
+      "localPort": 40003,
+      "remote": "0.0.0.0",
+      "remotePort": 0,
+      "state": "listening",
+      "app": "CWA HTTP"
+     },
+     {
+      "local": "0.0.0.0",
+      "localPort": 40004,
+      "remote": "0.0.0.0",
+      "remotePort": 0,
+      "state": "listening",
+      "app": "CWA HTTPS"
+     },
+     {
+      "local": "::",
+      "localPort": 22,
+      "remote": "::",
+      "remotePort": 0,
+      "state": "listening",
+      "app": "SSH"
+     },
+     {
+      "local": "::",
+      "localPort": 80,
+      "remote": "::",
+      "remotePort": 0,
+      "state": "listening",
+      "app": "HTTP"
+     },
+     {
+      "local": "::",
+      "localPort": 443,
+      "remote": "::",
+      "remotePort": 0,
+      "state": "listening",
+      "app": "HTTPS"
+     },
+     {
+      "local": "::",
+      "localPort": 40003,
+      "remote": "::",
+      "remotePort": 0,
+      "state": "listening",
+      "app": "CWA HTTP"
+     },
+     {
+      "local": "::",
+      "localPort": 40004,
+      "remote": "::",
+      "remotePort": 0,
+      "state": "listening",
+      "app": "CWA HTTPS"
+     }
+    ],
+    "udp": [
+     {
+      "local": "0.0.0.0",
+      "localPort": 67,
+      "app": "DHCP"
+     },
+     {
+      "local": "0.0.0.0",
+      "localPort": 123,
+      "app": ""
+     },
+     {
+      "local": "0.0.0.0",
+      "localPort": 161,
+      "app": "SNMP"
+     },
+     {
+      "local": "::",
+      "localPort": 546,
+      "app": ""
+     },
+     {
+      "local": "::",
+      "localPort": 1700,
+      "app": "CoAServer"
+     },
+     {
+      "local": "::",
+      "localPort": 5353,
+      "app": "VSDP,Bonjour"
+     }
+    ]
+   }
+  }
+ }
+}

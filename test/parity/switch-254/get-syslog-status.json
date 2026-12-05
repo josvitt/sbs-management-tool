@@ -1,0 +1,21 @@
+{
+ "name": "GET /api/syslog/status",
+ "recording": "switch-254",
+ "request": {
+  "method": "GET",
+  "url": "/api/syslog/status"
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "listening": true,
+   "port": 3920,
+   "error": null,
+   "received": 0,
+   "sources": []
+  }
+ },
+ "ignore": [
+  "/port"
+ ]
+}

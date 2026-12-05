@@ -1,0 +1,24 @@
+{
+ "name": "POST /api/dhcp/relay-server/add",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/dhcp/relay-server/add",
+  "body": {
+   "ip": "192.0.2.67",
+   "target": {
+    "host": "192.0.2.10",
+    "port": 161,
+    "version": "2c"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "server": "192.0.2.67",
+   "via": "threshold and createAndGo, one PDU"
+  }
+ }
+}

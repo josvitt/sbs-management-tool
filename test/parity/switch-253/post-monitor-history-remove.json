@@ -1,0 +1,37 @@
+{
+ "name": "POST /api/monitor/history/remove",
+ "recording": "switch-253",
+ "setup": {
+  "before": [
+   {
+    "body": {
+     "buckets": 50,
+     "ifIndex": 1,
+     "intervalSec": 1800,
+     "target": {
+      "host": "192.0.2.10"
+     }
+    },
+    "method": "POST",
+    "url": "/api/monitor/history/add"
+   }
+  ]
+ },
+ "request": {
+  "method": "POST",
+  "url": "/api/monitor/history/remove",
+  "body": {
+   "index": 1,
+   "target": {
+    "host": "192.0.2.10"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "removed": 1
+  }
+ }
+}

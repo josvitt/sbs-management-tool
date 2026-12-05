@@ -1,0 +1,35 @@
+{
+ "name": "POST /api/system/sntp/server/delete",
+ "recording": "switch-253",
+ "setup": {
+  "before": [
+   {
+    "body": {
+     "address": "192.0.2.123",
+     "target": {
+      "host": "192.0.2.10"
+     }
+    },
+    "method": "POST",
+    "url": "/api/system/sntp/server/add"
+   }
+  ]
+ },
+ "request": {
+  "method": "POST",
+  "url": "/api/system/sntp/server/delete",
+  "body": {
+   "address": "192.0.2.123",
+   "target": {
+    "host": "192.0.2.10"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "removed": "192.0.2.123"
+  }
+ }
+}

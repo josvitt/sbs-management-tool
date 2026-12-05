@@ -1,0 +1,25 @@
+{
+ "name": "POST /api/security/dos",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/security/dos",
+  "body": {
+   "mode": "switch-wide",
+   "target": {
+    "host": "192.0.2.10",
+    "port": 161,
+    "version": "2c"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "set": {
+    "mode": "switch-wide"
+   }
+  }
+ }
+}

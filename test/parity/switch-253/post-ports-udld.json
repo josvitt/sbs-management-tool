@@ -1,0 +1,24 @@
+{
+ "name": "POST /api/ports/udld",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/ports/udld",
+  "body": {
+   "mode": "normal",
+   "target": {
+    "host": "192.0.2.10",
+    "port": 161,
+    "version": "2c"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "mode": "normal",
+   "messageTimeSec": 15
+  }
+ }
+}

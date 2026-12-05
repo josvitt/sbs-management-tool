@@ -1,0 +1,20 @@
+{
+ "name": "GET /api/traps/status",
+ "recording": "switch-254",
+ "request": {
+  "method": "GET",
+  "url": "/api/traps/status"
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "listening": true,
+   "port": 3921,
+   "error": null,
+   "sources": []
+  }
+ },
+ "ignore": [
+  "/port"
+ ]
+}

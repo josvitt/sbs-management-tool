@@ -1,0 +1,25 @@
+{
+ "name": "POST /api/monitor/history/add",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/monitor/history/add",
+  "body": {
+   "buckets": 50,
+   "ifIndex": 1,
+   "intervalSec": 1800,
+   "target": {
+    "host": "192.0.2.10"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "index": 1,
+   "ifIndex": 1,
+   "via": "createRequest, columns, valid"
+  }
+ }
+}

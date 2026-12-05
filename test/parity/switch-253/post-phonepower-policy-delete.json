@@ -1,0 +1,26 @@
+{
+ "name": "POST /api/phonepower/policy/delete",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/phonepower/policy/delete",
+  "body": {
+   "number": 1,
+   "target": {
+    "host": "192.0.2.10",
+    "port": 161,
+    "version": "2c"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "number": 1,
+   "deleted": true,
+   "via": "not there",
+   "refused": []
+  }
+ }
+}
