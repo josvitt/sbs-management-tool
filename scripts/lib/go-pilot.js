@@ -145,16 +145,24 @@ function requests(host, extra) {
 const MOVING_TYPES = new Set(['Counter', 'Counter64', 'TimeTicks']);
 
 /**
- * Pointers to leave out when comparing live answers: the probe's numbers,
- * and the value and display of rows whose type is a counter or time, in the
- * first answer's rows.
+ * Both answers without what moves on a live switch: the probe's numbers, and
+ * the value and display of rows whose type is a counter or a time. (Taken out
+ * of both bodies rather than listed as ignore pointers: a walk of a big table
+ * has thousands of rows.)
  */
-function liveIgnore(answer) {
-  const out = ['/ms', '/uptime', '/cpu', '/cpuPps', '/poeW'];
-  const rows = answer && answer.body && Array.isArray(answer.body.results) ? answer.body.results : [];
-  rows.forEach((r, i) => {
-    if (r && MOVING_TYPES.has(r.type)) out.push('/results/' + i + '/value', '/results/' + i + '/display');
-  });
+function withoutMoving(body) {
+  if (!body || typeof body !== 'object') return body;
+  const out = Object.assign({}, body);
+  for (const k of ['ms', 'uptime', 'cpu', 'cpuPps', 'poeW']) delete out[k];
+  if (Array.isArray(out.results)) {
+    out.results = out.results.map((r) => {
+      if (!r || !MOVING_TYPES.has(r.type)) return r;
+      const c = Object.assign({}, r);
+      delete c.value;
+      delete c.display;
+      return c;
+    });
+  }
   return out;
 }
 
@@ -172,8 +180,8 @@ async function compareServers(nodePort, goPort, list, opts) {
     const b = await ask(goPort, req);
     const took = { node: t1 - t0, go: Date.now() - t1 };
     if (a.status !== b.status) { problems.push(req.name + ': status Node ' + a.status + ', Go ' + b.status + ' ' + JSON.stringify(b.body).slice(0, 200)); continue; }
-    const ignore = ['/ms'].concat(o.live ? liveIgnore(a) : [], o.ignore ? o.ignore(a) : []);
-    const diff = differences(a.body, b.body, ignore);
+    const ignore = ['/ms'].concat(o.ignore ? o.ignore(a) : []);
+    const diff = o.live ? differences(withoutMoving(a.body), withoutMoving(b.body), ignore) : differences(a.body, b.body, ignore);
     if (diff.length) {
       const first = diff[0].replace(/ \(.*$/, '');
       const at = (x) => first.split('/').slice(1).reduce((v, k) => (v == null ? v : v[k]), x);
@@ -200,4 +208,4 @@ function scrubbedOidValues(answer) {
   return out;
 }
 
-module.exports = { scrubbedOidValues, ROOT, buildPilot, installFolder, startServer, ask, requests, compareServers, liveIgnore };
+module.exports = { scrubbedOidValues, ROOT, buildPilot, installFolder, startServer, ask, requests, compareServers, withoutMoving };
