@@ -14,10 +14,11 @@ const { recordedAgent } = require('./snmp-recording');
 
 // label: the fixture's name. It becomes the stand-in address, so each
 // recording keeps its own previous-collection state (rates) in one process.
-async function replayAgent(varbinds, label) {
+// opts.onRequest(key) hears every read the collection makes (requestKey).
+async function replayAgent(varbinds, label, opts) {
   const target = { host: 'recorded-' + (label || 'switch'), port: 161, version: '2c', community: 'recorded' };
   const counter = {};
-  const agent = recordedAgent(varbinds);
+  const agent = recordedAgent(varbinds, { onRequest: opts && opts.onRequest });
   setSessionFactory(() => agent.session(counter));
   try {
     const health = await collectHealthFor(target, {});

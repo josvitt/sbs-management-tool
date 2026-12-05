@@ -410,33 +410,18 @@ const IFACE_COLUMNS = [
   'rlifPresentHCInOctets', 'rlifPresentHCOutOctets'
 ];
 
-// PoE budget per model, from the Catalyst 1300 datasheet. Used to sanity
-// check what the PSE table reports: a switch cannot have a smaller PoE
+// PoE budget and PoE port count per model, from the Catalyst 1300 datasheet:
+// data, in public/mib/products.json (the C1300 line's `models`). Used to
+// sanity check what the PSE table reports: a switch cannot have a smaller PoE
 // budget than the model it is.
-const MODEL_POE = {
-  'C1300-8P-E-2G': { watts: 67, ports: 8 },
-  'C1300-8FP-2G': { watts: 120, ports: 8 },
-  'C1300-16P-2G': { watts: 120, ports: 16 },
-  'C1300-16FP-2G': { watts: 240, ports: 16 },
-  'C1300-24P-4G': { watts: 195, ports: 24 },
-  'C1300-24FP-4G': { watts: 375, ports: 24 },
-  'C1300-48P-4G': { watts: 375, ports: 48 },
-  'C1300-48FP-4G': { watts: 740, ports: 48 },
-  'C1300-16P-4X': { watts: 120, ports: 16 },
-  'C1300-24P-4X': { watts: 195, ports: 24 },
-  'C1300-24FP-4X': { watts: 375, ports: 24 },
-  'C1300-48P-4X': { watts: 375, ports: 48 },
-  'C1300-48FP-4X': { watts: 740, ports: 48 },
-  'C1300-8MGP-2X': { watts: 120, ports: 8 },
-  'C1300-24MGP-4X': { watts: 375, ports: 24 },
-  'C1300-48MGP-4X': { watts: 740, ports: 48 }
-};
+const MODEL_POE = products.poeModels();
 
 // The smallest PoE budget any PoE-capable model in the range ships with.
 // A PSE entry reporting less than this is not a real power source -- it is
 // a phantom or placeholder row -- so it is excluded from totals and from
 // alerting rather than being allowed to drag the reported budget down.
-const MIN_REAL_PSE_WATTS = Math.min.apply(null, Object.values(MODEL_POE).map((m) => m.watts));
+const POE_BUDGETS = Object.values(MODEL_POE).map((m) => m.watts);
+const MIN_REAL_PSE_WATTS = POE_BUDGETS.length ? Math.min.apply(null, POE_BUDGETS) : 0;
 
 /** Pull a model number out of sysDescr / stack product id / inventory. */
 function detectModel(strings) {

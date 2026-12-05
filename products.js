@@ -58,4 +58,19 @@ function detect(strings) {
   return best;
 }
 
-module.exports = { load, list, detect };
+/**
+ * Each PoE model's datasheet PoE budget and PoE port count, across every
+ * product line: { 'C1300-24P-4G': { watts: 195, ports: 24 }, ... }. From the
+ * `models` of each product in products.json.
+ */
+function poeModels() {
+  const out = {};
+  for (const p of load().products) {
+    for (const [model, m] of Object.entries(p.models || {})) {
+      out[model] = { watts: m.poeWatts, ports: m.poePorts };
+    }
+  }
+  return out;
+}
+
+module.exports = { load, list, detect, poeModels };
