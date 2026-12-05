@@ -178,17 +178,24 @@ test('after the server prepares an update, the launcher swaps it in and the new 
 test('when the launcher is killed, the server sees its stdin close and stops', async () => {
   const app = tmpDir();
   const marker = path.join(app, 'server-stopped');
+  const trace = path.join(app, 'trace');
   installFolder(app, '1.0.0',
     // As node-server.js listens: on Windows a killed launcher's pipe may
     // report an error or a close rather than an end.
-    "const stop = () => { require('fs').writeFileSync(" + JSON.stringify(marker) + ", 'x'); process.exit(0); };" +
-    " process.stdin.on('end', stop); process.stdin.on('error', stop); process.stdin.on('close', stop); process.stdin.resume(); console.log('up'); setInterval(() => {}, 1000);");
+    "const fs = require('fs'); const t = (m) => fs.appendFileSync(" + JSON.stringify(trace) + ", m + '\\n');" +
+    " t('pid ' + process.pid + ' ppid ' + process.ppid + ' stdin ' + (process.stdin.constructor && process.stdin.constructor.name));" +
+    " const stop = (why) => () => { t('stop ' + why); fs.writeFileSync(" + JSON.stringify(marker) + ", why); process.exit(0); };" +
+    " process.stdin.on('end', stop('end')); process.stdin.on('error', (e) => { t('error ' + e.code); stop('error')(); }); process.stdin.on('close', stop('close'));" +
+    " process.stdin.resume(); console.log('up'); setInterval(() => t('alive'), 1000);");
   const l = spawn(process.execPath, [path.join(app, 'server.js')], { cwd: app, stdio: ['ignore', 'pipe', 'inherit'] });
   await new Promise((resolve) => l.stdout.on('data', (d) => { if (String(d).includes('up')) resolve(); }));
   l.kill('SIGKILL');
   const t0 = Date.now();
   while (!fs.existsSync(marker) && Date.now() - t0 < 5000) await new Promise((r) => setTimeout(r, 50));
-  assert.ok(fs.existsSync(marker), 'the server stopped on its own when the launcher died');
+  const seen = fs.existsSync(trace) ? read(trace).trim().split('\n') : [];
+  const pid = Number((/^pid (\d+)/.exec(seen[0] || '') || [])[1]);
+  if (pid && !fs.existsSync(marker)) { try { process.kill(pid); } catch (e) { /* gone */ } }
+  assert.ok(fs.existsSync(marker), 'the server stopped on its own when the launcher died; it logged: ' + seen.slice(0, 3).concat(seen.slice(-2)).join(' | '));
 });
 
 // The real app, started the way the service starts it: it answers, and when
