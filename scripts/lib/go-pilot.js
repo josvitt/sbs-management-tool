@@ -175,13 +175,17 @@ const STATUS_READS = [
   ['ports/status'], ['ports/errors', { ifIndex: 1 }], ['ports/errors', { ifIndex: 'x' }], ['system/status'], ['stp/status'], ['security/status'], ['ipv6/status'], ['qos/status'], ['dhcp/status'], ['maint/status'], ['access/status'],
   ['phonepower/status'], ['neighbours/status'], ['logs/status'], ['monitor/status'], ['monitor/history/samples', { index: 1 }],
   ['monitor/history/samples', { index: 0 }], ['watch/status'], ['diag/traceroute/read', { test: 'sbs-abcd1234' }],
-  ['diag/traceroute/read', { test: 'other' }]
+  ['diag/traceroute/read', { test: 'other' }],
+  ['snmp-config/access'], ['snmp-config/recipients'], ['snmp-config/recipients', { all: true }], ['snmp-config/communities'],
+  ['snmp-config/groups'], ['snmp-config/users'], ['snmp-config/views'], ['snmp-config/target-check'], ['snmp-config/no-such-action'],
+  // Free space moves while the switch writes its logs to flash.
+  ['flash/list', null, ['/flash/free']], ['opc/list']
 ];
 
 function statusReads(t) {
-  return STATUS_READS.map(([route, extra]) => ({
+  return STATUS_READS.map(([route, extra, liveIgnore]) => ({
     name: route + (extra ? ' ' + JSON.stringify(extra) : ''),
-    method: 'POST', url: '/api/' + route, body: Object.assign({ target: t }, extra || {}), moving: true
+    method: 'POST', url: '/api/' + route, body: Object.assign({ target: t }, extra || {}), moving: true, liveIgnore
   })).concat([{ name: 'ports/status without a target', method: 'POST', url: '/api/ports/status', body: {} }]);
 }
 
@@ -262,19 +266,4 @@ async function compareServers(nodePort, goPort, list, opts) {
   return problems;
 }
 
-/**
- * For a recorded switch: OID values whose first number is over 2. The
- * recordings' scrubbing put documentation addresses into some OID values
- * (198.18.x.x), which no switch sends; BER cannot carry them, and Node and
- * Go decode the bytes differently (Go as X.690 says: 2.7858...).
- */
-function scrubbedOidValues(answer) {
-  const rows = answer && answer.body && Array.isArray(answer.body.results) ? answer.body.results : [];
-  const out = [];
-  rows.forEach((r, i) => {
-    if (r && r.type === 'OID' && Number(String(r.value).split('.')[0]) > 2) out.push('/results/' + i + '/value', '/results/' + i + '/display');
-  });
-  return out;
-}
-
-module.exports = { STATUS_READS, HEALTH_READS, scrubbedOidValues, ROOT, buildPilot, installFolder, startServer, ask, requests, compareServers, withoutMoving };
+module.exports = { STATUS_READS, HEALTH_READS, ROOT, buildPilot, installFolder, startServer, ask, requests, compareServers, withoutMoving };

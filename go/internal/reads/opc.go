@@ -1,0 +1,92 @@
+package reads
+
+import (
+	"sort"
+	"strings"
+)
+
+// Onboard Packet Capture: the capture points (routes/opc.js listCaptures,
+// opc.js parseCaptureList).
+const opcCapturePoint = "1.3.6.1.4.1.9.6.1.101.248.1"
+
+var (
+	opcCol = map[int]string{
+		1: "name", 2: "bufferType", 3: "bufferSize", 4: "bufferUsed",
+		5: "packets", 6: "dropped", 7: "pps", 8: "filterType", 9: "aclName",
+		10: "limitDuration", 11: "limitPackets", 12: "limitMaxLen",
+		13: "state", 14: "rowStatus",
+	}
+	opcBufferType = map[float64]string{1: "linear", 2: "circular"}
+	opcFilterType = map[float64]string{0: "none", 1: "any", 2: "acl"}
+)
+
+// ListCaptures is listCaptures: one object per capture point.
+func (r *R) ListCaptures() (M, error) {
+	rows, err := r.boundedWalk([]string{opcCapturePoint}, 2000, false)
+	if err != nil {
+		return nil, err
+	}
+	base := opcCapturePoint + ".1."
+	var order []string
+	byName := map[string]M{}
+	for _, vb := range rows {
+		if !strings.HasPrefix(vb.OID, base) {
+			continue
+		}
+		tail := strings.Split(vb.OID[len(base):], ".")
+		colName, ok := opcCol[int(Number(tail[0]))]
+		if !ok || Number(tail[0]) != float64(int(Number(tail[0]))) {
+			continue
+		}
+		// The length-prefixed name after the column.
+		var name string
+		if len(tail) > 1 {
+			n := Number(tail[1])
+			end := len(tail)
+			if n == n && 2+int(n) < end {
+				end = 2 + int(n)
+			}
+			if n == n && n >= 0 {
+				name = charCodes(tail[2:max(2, end)])
+			}
+		}
+		if name == "" {
+			continue
+		}
+		c, ok := byName[name]
+		if !ok {
+			c = M{"name": name}
+			byName[name] = c
+			order = append(order, name)
+		}
+		c[colName] = vb.Value
+	}
+	// FILTER_TYPE_NAME[x] || x: a column the switch left out stays out.
+	named := func(c M, key, text string, m map[float64]string) {
+		v, had := c[key]
+		if s, ok := m[Number(v)]; ok && had {
+			c[text] = s
+		} else if had {
+			c[text] = v
+		}
+	}
+	out := L{}
+	for _, nm := range order {
+		c := byName[nm]
+		named(c, "bufferType", "bufferTypeText", opcBufferType)
+		named(c, "filterType", "filterText", opcFilterType)
+		switch Number(c["state"]) {
+		case 1:
+			c["stateText"] = "active"
+		case 2:
+			c["stateText"] = "inactive"
+		default:
+			c["stateText"] = "unknown"
+		}
+		out = append(out, c)
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		return LocaleCompare(String(out[i].(M)["name"]), String(out[j].(M)["name"])) < 0
+	})
+	return M{"ok": true, "captures": out}, nil
+}

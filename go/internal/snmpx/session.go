@@ -330,13 +330,33 @@ func convert(p gosnmp.SnmpPDU) Varbind {
 		v.Value = x
 	case string:
 		if p.Type == gosnmp.ObjectIdentifier {
-			x = strings.TrimPrefix(x, ".")
+			x = nodeOID(strings.TrimPrefix(x, "."))
 		}
 		v.Value = x
 	default:
 		v.Value = fmt.Sprint(x)
 	}
 	return v
+}
+
+// nodeOID is an OID value as net-snmp decodes it: the first encoded
+// sub-identifier X always split as X/40 and X%40, where gosnmp (X.690) makes
+// any X of 80 or more 2.(X-80). Only a malformed value tells them apart.
+func nodeOID(s string) string {
+	parts := strings.SplitN(s, ".", 3)
+	if len(parts) < 2 || parts[0] != "2" {
+		return s
+	}
+	second, err := strconv.Atoi(parts[1])
+	if err != nil || second < 40 {
+		return s
+	}
+	x := 80 + second
+	out := strconv.Itoa(x/40) + "." + strconv.Itoa(x%40)
+	if len(parts) == 3 {
+		out += "." + parts[2]
+	}
+	return out
 }
 
 // request runs one request through the gate and turns its answer into

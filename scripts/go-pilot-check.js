@@ -19,7 +19,7 @@
  */
 
 const { loadCases, startApp, differences, unredact } = require('./lib/parity');
-const { buildPilot, installFolder, startServer, ask, requests, compareServers, scrubbedOidValues, STATUS_READS } = require('./lib/go-pilot');
+const { buildPilot, installFolder, startServer, ask, requests, compareServers, STATUS_READS } = require('./lib/go-pilot');
 
 // The routes the pilot serves.
 const PILOT = new Set(['GET /api/snmp/v3-options', 'GET /api/mib/stats', 'POST /api/ping', 'POST /api/snmp/get', 'POST /api/snmp/walk', 'POST /api/health']
@@ -53,7 +53,6 @@ async function main() {
       console.log('== ' + rec + ': the same answers as the Node server');
       const list = requests(HOST);
       const problems = await compareServers(node.port, go.port, list, {
-        ignore: scrubbedOidValues,
         onAnswer: (req, a, b, diff) => console.log((diff.length || a.status !== b.status ? 'FAIL ' : 'PASS ') + req.name + ' (' + a.status + ')')
       });
       checked += list.length;
