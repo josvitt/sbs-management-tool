@@ -72,7 +72,7 @@ if (AGENT_PORT) {
 
 // Every /api answer, kept for the API contract check (api/openapi.json).
 if (process.env.SBS_API_SAMPLES) req('web').use(require(path.join(SRC, 'test', 'support', 'api-samples'))(process.env.SBS_API_SAMPLES));
-req('server');
+req('node-server');
 const collector = req('collector');
 const checks = req('checks');
 

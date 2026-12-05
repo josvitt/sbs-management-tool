@@ -39,6 +39,28 @@ jobs:
       - run: npm run typecheck
       - run: npm test
 
+  launcher-windows:
+    # The launcher (server.js -> launcher.js) on Windows, where the service
+    # runs it: the server it starts must stop when the launcher is killed
+    # (TerminateProcess, as the service wrapper does), and the real app must
+    # start, answer and stop that way.
+    name: Launcher on Windows
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: node scripts/self-check.js
+      - run: node --test --test-force-exit test/launcher.test.js
+        env:
+          SBS_LAUNCHER_SMOKE: '1'
+
   e2e:
     name: Browser tests
     runs-on: ubuntu-latest

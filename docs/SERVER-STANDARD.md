@@ -799,8 +799,24 @@ loaded, and Windows will not rename a folder holding a loaded file.
   `MAX_START_AGAIN` (3) hand-overs in one process it exits 75 instead. It
   depends on nothing but fs/path, so a broken release cannot break the
   rollback.
-- **Rollback.** `applied.json` counts starts until `updater.confirmWhenHealthy`
-  marks the version good (listening for a minute). After
+- **The launcher (`launcher.js`, the rest of server.js).** server.js does
+  not run the server itself: once `update-boot.js` is done it starts
+  `node-server.js` as a child process with a pipe on its stdin
+  (`SBS_LAUNCHED=1`), and stays with it. A stop (Ctrl+C, SIGTERM) closes that
+  pipe, which is the server's signal to flush and exit (killed after 10 s);
+  when the launcher is killed, as the Windows service wrapper does on a stop,
+  the server never outlives it holding port 3000 (on Windows libuv's job
+  object ends it with the launcher; elsewhere the pipe closes, a stop).
+  Exit 75 from the server runs `update-boot.js` again in the launcher, then
+  hands over to the new `server.js` (`startAgain`), or starts the server
+  again; any other exit code is the launcher's. It loads only Node's own
+  modules and `update-boot.js`. The Go server will be started the same way
+  (`launcher.program`), so this path runs in the field before a Go release
+  depends on it (docs/UPDATE-PROTOCOL.md section 6).
+- **Rollback.** `applied.json` counts starts until the launcher
+  (`launcher.confirm`) marks the version good: the server answered HTTP and
+  then kept running for a minute. (`updater.confirmWhenHealthy` does it
+  instead when `node-server.js` runs without the launcher.) After
   `MAX_UNCONFIRMED_BOOTS` (3) starts without that, it swaps the backup back.
   The user can also go back by hand until the next update; only one backup
   is kept.

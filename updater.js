@@ -76,7 +76,8 @@ function bundleAsset(release, version, repo) {
 }
 
 /**
- * deps: { appDir, fetch, log, run (child-process runner), restart }.
+ * deps: { appDir, fetch, log, run (child-process runner), restart,
+ *   confirmHere (false: the launcher marks an update good, not this server) }.
  * Everything that touches the network or a child process is injected so the
  * tests can run it offline.
  */
@@ -418,7 +419,9 @@ function create(deps) {
     // A token saved by an earlier version is no longer used: remove it.
     boot.remove(path.join(p.dir, 'token.enc'));
     finishRestart();
-    confirmWhenHealthy();
+    // Under the launcher (server.js) the launcher does this instead, once the
+    // server answers (launcher.js), as it will for a server in another language.
+    if (deps.confirmHere !== false) confirmWhenHealthy();
     schedule();
   }
   function stop() { if (timer) clearTimeout(timer); timer = null; }
