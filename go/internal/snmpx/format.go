@@ -186,9 +186,9 @@ func dateAndTimeText(b []byte) (string, bool) {
 	return s, true
 }
 
-// jsUTF8 decodes bytes as Node's Buffer.toString('utf8') does, with U+FFFD
+// JSUTF8 decodes bytes as Node's Buffer.toString('utf8') does, with U+FFFD
 // for each bad sequence.
-func jsUTF8(b []byte) string {
+func JSUTF8(b []byte) string {
 	if utf8.Valid(b) {
 		return string(b)
 	}
@@ -243,7 +243,7 @@ func formatOctets(b []byte, e *mib.Entry) map[string]any {
 	case "hex":
 		return asHex(b, "", false)
 	}
-	full := jsUTF8(b)
+	full := JSUTF8(b)
 	trimmed := strings.TrimRight(full, "\x00")
 	var isText bool
 	if enc == "text" {

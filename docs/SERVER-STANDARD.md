@@ -986,9 +986,11 @@ port to another language reads the shapes from one place.
 
 ## 17. The Go pilot (`go/`)
 
-Five read-only routes in Go, answering as the Node routes do, checked
-against the parity cases and the Node server in CI and on the lab switch.
-Not shipped yet. `docs/GO-PILOT.md` says what it serves and how it is
-checked. A change to one of those five Node routes' answers must be made in
-`go/` too, or the `Go pilot` CI job fails.
+The read-only routes in Go (the pilot's five and, since 2.43.0, the 17
+switch settings reads), answering as the Node routes do, checked against
+the parity cases and the Node server in CI and on the lab switch. Not
+shipped yet. `docs/GO-PILOT.md` says what it serves and how it is checked.
+A change to one of those Node routes' answers, or to a `switch-*.js` read
+function behind one, must be made in `go/` too (`go/internal/reads` holds
+the reads, one file per module), or the `Go pilot` CI job fails.
 

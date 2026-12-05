@@ -1,0 +1,53 @@
+package api
+
+import (
+	"net/http"
+
+	"github.com/josvitt/sbs-management-tool/go/internal/reads"
+	"github.com/josvitt/sbs-management-tool/go/internal/snmpx"
+)
+
+// readRoute is settings-route.js readRoute: POST path, a read over one
+// session, 400 without target.host, 502 { error } when the read fails.
+func (s *Server) readRoute(path string, fn func(r *reads.R, b map[string]any) (any, error)) {
+	s.mux.HandleFunc("POST "+path, s.post(func(w http.ResponseWriter, b map[string]any) {
+		t, ok := targetOf(b)
+		if !ok {
+			fail(w, 400, "target.host is required.")
+			return
+		}
+		sess, err := snmpx.Open(snmpx.TargetFrom(t))
+		if err != nil {
+			fail(w, 502, err.Error())
+			return
+		}
+		defer sess.Close()
+		out, err := fn(reads.New(sess, s.MIB), b)
+		if err != nil {
+			fail(w, 502, err.Error())
+			return
+		}
+		writeJSON(w, 200, out)
+	}))
+}
+
+// The switch settings reads (routes/*.js readRoute).
+func (s *Server) readRoutes() {
+	s.readRoute("/api/ports/status", func(r *reads.R, b map[string]any) (any, error) { return r.ReadPorts() })
+	s.readRoute("/api/system/status", func(r *reads.R, b map[string]any) (any, error) { return r.ReadSystem() })
+	s.readRoute("/api/stp/status", func(r *reads.R, b map[string]any) (any, error) { return r.ReadStp() })
+	s.readRoute("/api/security/status", func(r *reads.R, b map[string]any) (any, error) { return r.ReadSecurity() })
+	s.readRoute("/api/ipv6/status", func(r *reads.R, b map[string]any) (any, error) { return r.ReadIpv6() })
+	s.readRoute("/api/qos/status", func(r *reads.R, b map[string]any) (any, error) { return r.ReadQos() })
+	s.readRoute("/api/dhcp/status", func(r *reads.R, b map[string]any) (any, error) { return r.ReadDhcp() })
+	s.readRoute("/api/maint/status", func(r *reads.R, b map[string]any) (any, error) { return r.ReadMaint() })
+	s.readRoute("/api/access/status", func(r *reads.R, b map[string]any) (any, error) { return r.ReadAccess() })
+	s.readRoute("/api/phonepower/status", func(r *reads.R, b map[string]any) (any, error) { return r.ReadPhonePower() })
+	s.readRoute("/api/neighbours/status", func(r *reads.R, b map[string]any) (any, error) { return r.ReadNeighbours() })
+	s.readRoute("/api/logs/status", func(r *reads.R, b map[string]any) (any, error) { return r.ReadLogs() })
+	s.readRoute("/api/monitor/status", func(r *reads.R, b map[string]any) (any, error) { return r.ReadMonitor() })
+	s.readRoute("/api/monitor/history/samples", func(r *reads.R, b map[string]any) (any, error) { return r.ReadHistory(b["index"]) })
+	s.readRoute("/api/watch/status", func(r *reads.R, b map[string]any) (any, error) { return r.ReadWatch() })
+	s.readRoute("/api/diag/traceroute/read", func(r *reads.R, b map[string]any) (any, error) { return r.ReadTrace(b["test"]) })
+	s.readRoute("/api/ports/errors", func(r *reads.R, b map[string]any) (any, error) { return r.ReadPortErrors(b["ifIndex"]) })
+}

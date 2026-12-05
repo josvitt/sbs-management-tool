@@ -19,15 +19,19 @@
  */
 
 const { loadCases, startApp, differences, unredact } = require('./lib/parity');
-const { buildPilot, installFolder, startServer, ask, requests, compareServers, scrubbedOidValues } = require('./lib/go-pilot');
+const { buildPilot, installFolder, startServer, ask, requests, compareServers, scrubbedOidValues, STATUS_READS } = require('./lib/go-pilot');
 
 // The routes the pilot serves.
-const PILOT = new Set(['GET /api/snmp/v3-options', 'GET /api/mib/stats', 'POST /api/ping', 'POST /api/snmp/get', 'POST /api/snmp/walk']);
+const PILOT = new Set(['GET /api/snmp/v3-options', 'GET /api/mib/stats', 'POST /api/ping', 'POST /api/snmp/get', 'POST /api/snmp/walk']
+  .concat(STATUS_READS.map(([route]) => 'POST /api/' + route)));
 const HOST = '192.0.2.10';
 
 async function main() {
   const bin = process.argv[2] || buildPilot();
-  const cases = loadCases().filter((x) => PILOT.has(x.case.name));
+  // A case that first calls a route the Go server does not serve yet (a
+  // traceroute read needs its start, a write) waits for that route.
+  const served = (c) => PILOT.has(c.name) && !((c.setup && c.setup.before) || []).some((b) => !PILOT.has(b.method + ' ' + b.url));
+  const cases = loadCases().filter((x) => served(x.case));
   const recordings = [...new Set(cases.map((x) => x.case.recording))].sort();
   let failures = 0, checked = 0;
   let port = 4100;
