@@ -38,6 +38,10 @@ func itoaInt(n int) string { b, _ := json.Marshal(n); return string(b) }
 
 // newCollector makes the collector over this install folder.
 func (s *Server) newCollector() *collector.Collector {
+	var fetch func(map[string]any) (string, any, error)
+	if s.hybrid != nil {
+		fetch = s.fetchConfig // the TFTP receiver is the Node server's
+	}
 	return collector.New(collector.Deps{
 		Probe: func(t map[string]any, plan *checks.Plan) *collector.Probe { return collector.RunProbe(s.MIB, t, plan) },
 		Plan: func() *checks.Plan {
@@ -65,9 +69,14 @@ func (s *Server) newCollector() *collector.Collector {
 		SettingsTables: health.SettingsTables(),
 		EveryCycle:     everyCycle,
 		OnSettings:     onSettings,
-		CollectModules: func(t map[string]any, keys []string) (map[string]any, error) {
+		CollectModules: func(t map[string]any, keys []string) (map[string]any, map[string][]string, error) {
 			return collector.CollectModules(s.MIB, t, keys)
 		},
+		ReadBack: func(t map[string]any, oids []string) ([]map[string]any, error) {
+			return collector.ReadBack(s.MIB, t, oids)
+		},
+		ColumnOf:           func(oid string) string { return collector.ColumnOf(s.MIB, oid) },
+		FetchConfig:        fetch,
 		ScalarsFromModules: collector.ScalarsFromModules,
 		History:            s.History,
 		Events:             s.Events,

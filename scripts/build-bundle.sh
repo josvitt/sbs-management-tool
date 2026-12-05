@@ -22,8 +22,8 @@
 # them. node-windows (the Windows service wrapper) is an optional
 # dependency, so it is in the bundle too.
 #
-# Needs git, node/npm, GNU tar, gzip, zip and sha256sum (ubuntu-latest has
-# them). The archive is reproducible: sorted names, no owners, every file
+# Needs git, node/npm, Go (go/go.mod's version), GNU tar, gzip, zip and
+# sha256sum. The archive is reproducible: sorted names, no owners, every file
 # dated at the commit's time.
 set -euo pipefail
 
@@ -38,13 +38,29 @@ out="$(cd "$out" && pwd)"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
-# go/ (the Go pilot, docs/GO-PILOT.md) is not part of a release yet.
+# go/ is the Go server's source; the release carries it built (below).
 git -C "$root" archive --format=tar --prefix="$name/" HEAD -- . ':(exclude)go' | tar -x -C "$work"
 app="$work/$name"
 if [ "$(node -p "require('$app/package.json').version")" != "$version" ]; then
   echo "package.json at HEAD does not say $version (commit the version first)" >&2
   exit 1
 fi
+
+# The Go server (docs/GO-PILOT.md "Go in front"), built from go/ at HEAD for
+# each machine the app is installed on; the launcher starts the one for its
+# machine, and node-server.js where there is none (launcher.js program).
+# Pure Go (no cgo), so it cross-compiles here; -trimpath and an empty build
+# id keep the build reproducible.
+src="$work/go-src"
+mkdir -p "$src" "$app/bin"
+git -C "$root" archive --format=tar HEAD go | tar -x -C "$src"
+for t in windows/amd64 linux/amd64 linux/arm64; do
+  os="${t%/*}"; cpu="${t#*/}"; ext=""
+  [ "$os" = windows ] && ext=".exe"
+  (cd "$src/go" && CGO_ENABLED=0 GOOS="$os" GOARCH="$cpu" GOFLAGS=-mod=readonly \
+    go build -trimpath -ldflags="-s -w -buildid=" -o "$app/bin/sbs-server-$os-$cpu$ext" ./cmd/sbs-server)
+done
+rm -rf "$src"
 
 (cd "$app" && npm ci --omit=dev --ignore-scripts --no-audit --no-fund --loglevel=error)
 # Links do not survive the trip (targz.js skips them) and nothing needs them.

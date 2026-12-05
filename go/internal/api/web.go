@@ -32,6 +32,8 @@ type Server struct {
 	History   *store.History
 	Events    *store.Events
 	Collector *collector.Collector
+
+	hybrid *hybrid // the Node server behind, when SBS_NODE names it
 }
 
 // New makes the server for an install folder.
@@ -40,10 +42,16 @@ func New(appDir string) *Server {
 	health.SetAppDir(appDir)
 	s.History = store.NewHistory(appDir)
 	s.Events = store.NewEvents(appDir)
+	s.setupHybrid()
 	s.Collector = s.newCollector()
 	s.mux = http.NewServeMux()
 	s.routes()
-	s.mux.Handle("/", http.FileServer(http.Dir(filepath.Join(appDir, "public"))))
+	if s.hybrid != nil {
+		s.internalRoutes()
+		s.mux.HandleFunc("/", s.passOn)
+	} else {
+		s.mux.Handle("/", http.FileServer(http.Dir(filepath.Join(appDir, "public"))))
+	}
 	return s
 }
 

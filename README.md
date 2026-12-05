@@ -172,6 +172,7 @@ You don't need to change any of these. Set them as environment variables.
 | `SNMP_PACE_MS` | 0 | Pause between requests when reading a table, for a switch that needs gentler traffic |
 | `SESSION_IDLE_MS` | 300000 | Close an idle SSH or console session after this long |
 | `SBS_CONFIG_HISTORY_KEEP` | 50 | Config versions kept per switch |
+| `SBS_SERVER` | | `node` runs the Node server alone instead of the Go server with Node behind it ([docs/GO-PILOT.md](docs/GO-PILOT.md)) |
 
 Collection timing and other tuning settings are described in
 [docs/SERVER-STANDARD.md](docs/SERVER-STANDARD.md).

@@ -79,8 +79,60 @@ async function main() {
     }
     port += 100;
   }
+  const v3 = await checkV3(bin, port);
+  checked += v3.checked;
+  failures += v3.failures;
   console.log(failures ? failures + ' OF ' + checked + ' CHECKS FAILED' : 'ALL ' + checked + ' CHECKS PASSED');
   process.exit(failures ? 1 : 0);
+}
+
+/**
+ * SNMPv3: the same requests to both servers with a v3 agent behind them
+ * (scripts/lib/v3-agent.js), one user for each pair of methods, and the
+ * targets the servers must refuse.
+ */
+async function checkV3(bin, port) {
+  const { startV3Agent } = require('./lib/v3-agent');
+  const agentPort = port + 60;
+  const agent = startV3Agent(agentPort);
+  const dir = installFolder([]);
+  const node = await startServer(process.execPath, ['node-server.js'], dir, port, { COLLECT_INITIAL_DELAY_MS: '3600000' });
+  const go = await startServer(bin, [], dir, port + 5, { COLLECT_INITIAL_DELAY_MS: '3600000' });
+  const target = (v3) => ({ host: '127.0.0.1', port: agentPort, version: '3', timeout: 1500, retries: 0, v3 });
+  const get = (name, v3) => ({ name, method: 'POST', url: '/api/snmp/get', body: { target: target(v3), oids: ['sysName.0', 'sysUpTime.0', 'sysObjectID.0'] } });
+  const u0 = agent.users[3];
+  const list = agent.users.map((u) => get('v3 get, ' + u.authProtocol + '/' + u.privProtocol, u))
+    .concat(agent.users.slice(4, 6).map((u) => ({ name: 'v3 walk, ' + u.authProtocol + '/' + u.privProtocol, method: 'POST', url: '/api/snmp/walk',
+      body: { target: target(u), oid: '1.3.6.1.2.1.1' } })))
+    .concat([
+      get('v3 with no user', {}),
+      get('v3 privacy without authentication', Object.assign({}, u0, { authProtocol: 'none' })),
+      get('v3 with no privacy password', Object.assign({}, u0, { privKey: '' })),
+      get('v3 with no authentication password', Object.assign({}, u0, { authKey: '' })),
+      get('v3 with an unknown method', Object.assign({}, u0, { authProtocol: 'sha3' })),
+      get('v3 with DES', Object.assign({}, u0, { privProtocol: 'des' })),
+      get('v3 level only', { username: agent.users[2].username, authKey: agent.users[2].authKey, level: 'authNoPriv' })
+    ]);
+  console.log('== SNMPv3: the same answers as the Node server');
+  let problems = [];
+  try {
+    problems = await compareServers(node.port, go.port, list, {
+      onAnswer: (req, a, b, diff) => console.log((diff.length || a.status !== b.status ? 'FAIL ' : 'PASS ') + req.name + ' (' + a.status + ')')
+    });
+    // The methods must really work, not fail alike.
+    for (const req of list.slice(0, agent.users.length)) {
+      const r = await ask(go.port, req);
+      const ok = r.status === 200 && Array.isArray(r.body.results) && r.body.results.some((x) => x.value === 'v3-switch');
+      if (!ok) problems.push(req.name + ': Go did not read sysName (' + r.status + ' ' + JSON.stringify(r.body).slice(0, 160) + ')');
+    }
+  } finally {
+    node.stop();
+    await go.stop();
+    agent.stop();
+    try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 }); } catch (e) { /* temp */ }
+  }
+  for (const p of problems) console.log('  ' + p);
+  return { checked: list.length, failures: problems.length };
 }
 
 main().catch((e) => { console.error(e.stack || e.message); process.exit(1); });

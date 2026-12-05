@@ -23,9 +23,10 @@
  *     running for CONFIRM_AFTER_MS. Until then each start counts towards
  *     going back (docs/UPDATE-PROTOCOL.md section 4).
  *
- * The server today is node-server.js. The Go server will be started the
- * same way, by changing what program() returns, so this path is run in the
- * field by Node releases before any Go release depends on it
+ * The server is the Go server when the release has one built for this
+ * machine (bin/), with node-server.js behind it, and node-server.js alone
+ * otherwise, or when SBS_SERVER=node says so (program()). This path was run
+ * in the field by Node releases before the Go server depended on it
  * (docs/UPDATE-PROTOCOL.md section 6). It loads nothing but Node's own
  * modules and update-boot.js, so a broken file elsewhere in a release
  * cannot stop it from going back.
@@ -49,9 +50,28 @@ const MAX_RESTARTS = 5;
  * The server program for an install folder: { command, args, name, file },
  * file being what must be there for it to start (scripts/self-check.js).
  */
-function program(appDir) {
+function program(appDir, env, platform, arch) {
+  env = env || process.env;
+  const go = goProgram(appDir, platform || process.platform, arch || process.arch);
+  if (go && env.SBS_SERVER !== 'node' && fs.existsSync(go.file)) return go;
   const file = path.join(appDir, 'node-server.js');
   return { command: process.execPath, args: [file], name: 'node-server.js', file };
+}
+
+/**
+ * The Go server built for this machine (bin/, scripts/build-bundle.sh), or
+ * null for a machine no build is made for. It answers what it has ported
+ * and starts node-server.js behind itself for the rest, with this Node
+ * (SBS_NODE; docs/GO-PILOT.md "Go in front"). `check` is how
+ * scripts/self-check.js asks it whether it runs here.
+ */
+function goProgram(appDir, platform, arch) {
+  const os = { win32: 'windows', linux: 'linux', darwin: 'darwin' }[platform];
+  const cpu = { x64: 'amd64', arm64: 'arm64' }[arch];
+  if (!os || !cpu) return null;
+  const name = 'sbs-server-' + os + '-' + cpu + (os === 'windows' ? '.exe' : '');
+  const file = path.join(appDir, 'bin', name);
+  return { command: file, args: ['-app', appDir], name, file, env: { SBS_NODE: process.execPath }, check: ['-check', '-app', appDir] };
 }
 
 function versionOf(appDir) {
@@ -104,7 +124,7 @@ function main(opts) {
   const log = opts.log || ((m) => console.log('[launcher] ' + m));
   const exit = opts.exit || ((code) => process.exit(code));
   const env = opts.env || process.env;
-  const prog = opts.program || program(appDir);
+  const prog = opts.program || program(appDir, env);
   const confirmAfterMs = opts.confirmAfterMs != null ? opts.confirmAfterMs : CONFIRM_AFTER_MS;
   const pollMs = opts.pollMs || ANSWER_POLL_MS;
   const stopWaitMs = opts.stopWaitMs || STOP_WAIT_MS;
@@ -136,7 +156,7 @@ function main(opts) {
   function start() {
     const c = spawn(prog.command, prog.args, {
       cwd: appDir,
-      env: Object.assign({}, env, { SBS_LAUNCHED: '1' }),
+      env: Object.assign({}, env, prog.env || {}, { SBS_LAUNCHED: '1' }),
       stdio: ['pipe', 'inherit', 'inherit'],
       windowsHide: true
     });
@@ -198,4 +218,4 @@ function main(opts) {
   return { stop, child: () => child };
 }
 
-module.exports = { main, program, confirm, answerUrl, answers, versionOf, CONFIRM_AFTER_MS, MAX_RESTARTS };
+module.exports = { main, program, goProgram, confirm, answerUrl, answers, versionOf, CONFIRM_AFTER_MS, MAX_RESTARTS };

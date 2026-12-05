@@ -41,6 +41,20 @@ if (!fs.existsSync(prog.file)) {
   console.error('self-check failed: the server program ' + prog.name + ' is missing');
   process.exit(1);
 }
+// A built program must run on this machine (the Go server, launcher.js).
+if (prog.check) {
+  let said = '';
+  try {
+    said = require('child_process').execFileSync(prog.command, prog.check, { encoding: 'utf8', timeout: 60000, windowsHide: true });
+  } catch (e) {
+    console.error('self-check failed: the server program ' + prog.name + ' did not run: ' + e.message);
+    process.exit(1);
+  }
+  if (!/sbs-server ok/.test(said)) {
+    console.error('self-check failed: the server program ' + prog.name + ' said: ' + said.trim());
+    process.exit(1);
+  }
+}
 // Every runtime dependency must be there too, including the ones only
 // server.js loads (ws), which is not loaded above.
 const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));

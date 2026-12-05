@@ -810,9 +810,10 @@ loaded, and Windows will not rename a folder holding a loaded file.
   Exit 75 from the server runs `update-boot.js` again in the launcher, then
   hands over to the new `server.js` (`startAgain`), or starts the server
   again; any other exit code is the launcher's. It loads only Node's own
-  modules and `update-boot.js`. The Go server will be started the same way
-  (`launcher.program`), so this path runs in the field before a Go release
-  depends on it (docs/UPDATE-PROTOCOL.md section 6).
+  modules and `update-boot.js`. Since 2.47.0 the program is the Go server
+  built for the machine (`bin/sbs-server-<os>-<cpu>`), with `node-server.js`
+  behind it, and `node-server.js` alone where none is built or with
+  `SBS_SERVER=node` (`launcher.program`; docs/GO-PILOT.md "Go in front").
 - **Rollback.** `applied.json` counts starts until the launcher
   (`launcher.confirm`) marks the version good: the server answered HTTP and
   then kept running for a minute. (`updater.confirmWhenHealthy` does it
@@ -990,8 +991,16 @@ The read-only routes in Go (the pilot's five, since 2.43.0 the 17
 switch settings reads, since 2.44.0 the Health collection, since 2.45.0
 the SNMP settings, flash and capture lists, and since 2.46.0 the background
 collector), answering as the Node routes do, checked against
-the parity cases and the Node server in CI and on the lab switch. Not
-shipped yet. `docs/GO-PILOT.md` says what it serves and how it is checked.
+the parity cases and the Node server in CI and on the lab switch. Since
+2.47.0 it is what the launcher starts, with `node-server.js` behind it
+answering everything Go does not (docs/GO-PILOT.md "Go in front"): one
+collector, Go's, which Node reaches over `/internal/collector`
+(`collector-bridge.js`), and Node's TFTP receiver, which Go reaches over
+`/internal/config/fetch`, both with a token made at each start. A Node
+write route must still call `collector.holdForWrite`/`writeStarted`
+(`write-hold.js`) and report its varbinds (`onSwitchWrite`): behind Go they
+reach the Go collector. A route moved to Go is answered by Go from then
+on. `docs/GO-PILOT.md` says what it serves and how it is checked.
 A change to one of those Node routes' answers, or to a `switch-*.js` read
 function behind one, must be made in `go/` too (`go/internal/reads` holds
 the reads, one file per module). So must a change to `health.js`,

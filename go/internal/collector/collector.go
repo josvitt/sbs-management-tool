@@ -72,13 +72,19 @@ type Deps struct {
 	RequestsSent func(host string, port int) int
 	ReadPorts    func(target map[string]any, ifIndexes []int) (map[string]any, error)
 	LoadSwitches func() []map[string]any
-	// FetchConfig pulls the running configuration (the config change gate);
-	// nil until the TFTP receiver moves.
-	FetchConfig        func(target map[string]any) (string, error)
-	SettingsTables     []string
-	EveryCycle         []string
-	OnSettings         []string
-	CollectModules     func(target map[string]any, keys []string) (map[string]any, error)
+	// FetchConfig pulls the running configuration (the config change gate)
+	// and stores it in the config history: its text and the stored version's
+	// id (nil when it matched the newest). nil when there is no TFTP receiver.
+	FetchConfig    func(target map[string]any) (text string, version any, err error)
+	SettingsTables []string
+	EveryCycle     []string
+	OnSettings     []string
+	CollectModules func(target map[string]any, keys []string) (map[string]any, map[string][]string, error)
+	// ReadBack is one GET of what a write set, each answer described; ColumnOf
+	// the MIB column of an OID. A module whose last read touched a written
+	// column is read again.
+	ReadBack           func(target map[string]any, oids []string) ([]map[string]any, error)
+	ColumnOf           func(oid string) string
 	ScalarsFromModules func(got map[string]any) map[string]any
 	History            *store.History
 	Events             *store.Events
@@ -102,6 +108,7 @@ type swState struct {
 	errBase           *errBase
 	checks            map[string]any
 	checksSig         string
+	moduleCols        map[string][]string
 }
 
 type sigAlert struct {
@@ -114,7 +121,7 @@ type errBase struct {
 	m  map[string]float64
 }
 
-func freshState() *swState { return &swState{settingsGen: 1} }
+func freshState() *swState { return &swState{settingsGen: 1, moduleCols: map[string][]string{}} }
 
 // Snapshot is the latest of one switch.
 type Snapshot struct {
@@ -192,6 +199,7 @@ type Collector struct {
 	writeHolds         map[string]time.Time
 	activeWrites       map[string]map[*writeMark]bool
 	targeted           map[string]*targetedRead
+	readbacks          map[string]*readBack
 
 	// Now is the clock (tests set it).
 	Now func() time.Time
@@ -203,7 +211,7 @@ func New(d Deps) *Collector {
 		d: d, timers: map[string]*time.Timer{}, inflight: map[string]*flight{},
 		snapshots: map[string]*Snapshot{}, state: map[string]*swState{},
 		pendingConfigHosts: map[string]bool{}, writeHolds: map[string]time.Time{},
-		activeWrites: map[string]map[*writeMark]bool{}, targeted: map[string]*targetedRead{},
+		activeWrites: map[string]map[*writeMark]bool{}, targeted: map[string]*targetedRead{}, readbacks: map[string]*readBack{},
 		Now: time.Now,
 	}
 }
@@ -391,7 +399,7 @@ func (c *Collector) maybeConfigDiff(host string, target map[string]any, st *swSt
 	st.lastConfigPullAt = now
 	st.configTripPending = false
 	c.mu.Unlock()
-	text, err := c.d.FetchConfig(target)
+	text, version, err := c.d.FetchConfig(target)
 	if err != nil {
 		logf("Config pull for change-detection failed: host %s: %v", host, err)
 		return
@@ -401,7 +409,11 @@ func (c *Collector) maybeConfigDiff(host string, target map[string]any, st *swSt
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if st.configHash != "" && hash != st.configHash {
-		c.record(host, obj("type", "config-change", "hash", hash, "previousHash", st.configHash, "bytes", len([]rune(text))))
+		ev := obj("type", "config-change", "hash", hash, "previousHash", st.configHash, "bytes", utf16Len(text))
+		if version != nil {
+			ev = append(ev, obj("version", version)...)
+		}
+		c.record(host, ev)
 		logf("Running-config change detected: host %s", host)
 	}
 	st.configHash = hash
@@ -421,12 +433,13 @@ func (c *Collector) addModules(target map[string]any, data, previous map[string]
 	} else {
 		carry = c.d.OnSettings
 	}
-	got, err := c.d.CollectModules(target, read)
+	got, cols, err := c.d.CollectModules(target, read)
 	if err != nil {
 		logf("Module read failed: host %s: %v", hostOf(target), err)
 		got = map[string]any{}
 	}
 	c.mu.Lock()
+	c.noteCols(KeyOf(target), cols)
 	var missing []string
 	for _, k := range read {
 		if v, ok := got[k]; ok {
@@ -445,11 +458,12 @@ func (c *Collector) addModules(target map[string]any, data, previous map[string]
 	c.mu.Unlock()
 	// Never read yet (an older snapshot): read it now.
 	for _, k := range missing {
-		one, err := c.d.CollectModules(target, []string{k})
+		one, cols, err := c.d.CollectModules(target, []string{k})
 		if err == nil {
 			if v, ok := one[k]; ok {
 				c.mu.Lock()
 				data[k] = v
+				c.noteCols(KeyOf(target), cols)
 				c.mu.Unlock()
 			}
 		}
@@ -1108,11 +1122,6 @@ func (c *Collector) flagSettingsLocked(host string) {
 	}
 }
 
-// AfterWrite is told of each successful write from the app: the settings
-// are read afresh on the next full collection. (The read-back of what was
-// written comes with the writes.)
-func (c *Collector) AfterWrite(host string) { c.FlagSettingsChange(host) }
-
 // ---- write hold ----
 
 func (c *Collector) writingLocked(host string, now time.Time) bool {
@@ -1318,4 +1327,27 @@ func obj(kv ...any) store.Obj {
 		o = append(o, store.Field{K: kv[i].(string), V: kv[i+1]})
 	}
 	return o
+}
+
+// utf16Len is a string's length in JavaScript.
+func utf16Len(s string) int {
+	n := 0
+	for _, r := range s {
+		n++
+		if r >= 0x10000 {
+			n++
+		}
+	}
+	return n
+}
+
+// noteCols keeps the columns each module's last clean read touched. Holds c.mu.
+func (c *Collector) noteCols(key string, cols map[string][]string) {
+	st := c.state[key]
+	if st == nil {
+		return
+	}
+	for k, v := range cols {
+		st.moduleCols[k] = v
+	}
 }
