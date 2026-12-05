@@ -39,7 +39,9 @@ const { say, check } = kit;
     const bin = process.env.SBS_GO_SERVER || buildPilot();
     dir = installFolder([{ id: 'a1b2c3d4e5f60718', host, target: { host, port: 161, version: '2c', community }, interval: 3600 }]);
     say('Install folder with ' + host + ' saved; starting the Node server and the Go pilot in it');
-    node = await startServer(process.execPath, ['node-server.js'], dir, 4310, {});
+    // The Node server's collector would read the whole switch at once, beside
+    // the test's own requests: hold it off for the length of the test.
+    node = await startServer(process.execPath, ['node-server.js'], dir, 4310, { COLLECT_INITIAL_DELAY_MS: '3600000' });
     go = await startServer(bin, [], dir, 4320, {});
     check('both servers started from one install folder', true);
 
@@ -48,12 +50,12 @@ const { say, check } = kit;
     const list = requests(host);
     await compareServers(node.port, go.port, list, {
       live: true,
-      onAnswer: (req, a, b, diff) => {
+      onAnswer: (req, a, b, diff, took) => {
         const same = a.status === b.status && !diff.length;
         const rows = a.body && Array.isArray(a.body.results) ? ', ' + a.body.results.length + ' rows' : '';
         check(req.name + ': Go answers as Node does', same,
-          same ? 'status ' + a.status + rows
-            : a.status !== b.status ? 'status Node ' + a.status + ', Go ' + b.status : diff.slice(0, 4).join(', '));
+          (same ? 'status ' + a.status + rows
+            : a.status !== b.status ? 'status Node ' + a.status + ', Go ' + b.status : diff.slice(0, 4).join(', ')) + '; Node ' + took.node + ' ms, Go ' + took.go + ' ms');
       }
     });
     // The probe must really have reached the switch.

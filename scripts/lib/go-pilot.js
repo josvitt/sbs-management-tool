@@ -90,7 +90,7 @@ function ask(port, req) {
   return new Promise((resolve, reject) => {
     const data = req.body !== undefined ? JSON.stringify(req.body) : null;
     const headers = Object.assign({}, data ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data) } : {}, req.headers || {});
-    const r = http.request({ host: '127.0.0.1', port, method: req.method, path: req.url, headers, timeout: 60000 }, (res) => {
+    const r = http.request({ host: '127.0.0.1', port, method: req.method, path: req.url, headers, timeout: req.timeoutMs || 300000 }, (res) => {
       let text = '';
       res.setEncoding('utf8');
       res.on('data', (d) => { text += d; });
@@ -100,7 +100,7 @@ function ask(port, req) {
         resolve({ status: res.statusCode, body });
       });
     });
-    r.on('timeout', () => r.destroy(new Error('no answer in 60 s')));
+    r.on('timeout', () => r.destroy(new Error('no answer from port ' + port + ' to ' + req.method + ' ' + req.url + ' in ' + Math.round((req.timeoutMs || 300000) / 1000) + ' s')));
     r.on('error', reject);
     if (data) r.write(data);
     r.end();
@@ -166,8 +166,11 @@ async function compareServers(nodePort, goPort, list, opts) {
   const o = opts || {};
   const problems = [];
   for (const req of list) {
+    const t0 = Date.now();
     const a = await ask(nodePort, req);
+    const t1 = Date.now();
     const b = await ask(goPort, req);
+    const took = { node: t1 - t0, go: Date.now() - t1 };
     if (a.status !== b.status) { problems.push(req.name + ': status Node ' + a.status + ', Go ' + b.status + ' ' + JSON.stringify(b.body).slice(0, 200)); continue; }
     const ignore = ['/ms'].concat(o.live ? liveIgnore(a) : [], o.ignore ? o.ignore(a) : []);
     const diff = differences(a.body, b.body, ignore);
@@ -177,7 +180,7 @@ async function compareServers(nodePort, goPort, list, opts) {
       problems.push(req.name + ': ' + diff.slice(0, 4).join(', ') + (diff.length > 4 ? ' and ' + (diff.length - 4) + ' more' : '') +
         ' (Node ' + JSON.stringify(at(a.body)) + ', Go ' + JSON.stringify(at(b.body)) + ')');
     }
-    if (o.onAnswer) o.onAnswer(req, a, b, diff);
+    if (o.onAnswer) o.onAnswer(req, a, b, diff, took);
   }
   return problems;
 }
