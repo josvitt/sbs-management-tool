@@ -113,3 +113,9 @@ func truthy(v any) bool {
 }
 
 func trimZero(s string) string { return strings.TrimSuffix(s, ".0") }
+
+// GetNames is snmpGetPromise over resolveOids on a session: each answer
+// described, or { oid, error, column } for a varbind error.
+func GetNames(s *snmpx.Session, db *mib.DB, names []string) ([]Row, error) {
+	return (&conn{s: s, db: db}).get(names)
+}

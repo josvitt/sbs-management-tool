@@ -1,0 +1,332 @@
+package collector
+
+import (
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/josvitt/sbs-management-tool/go/internal/checks"
+)
+
+// Ports of test/write-hold.test.js and test/trap-refresh.test.js: the loop
+// with a fake switch.
+
+func up(map[string]any, *checks.Plan) *Probe {
+	u := 100.0
+	return &Probe{Reachable: true, Uptime: &u}
+}
+
+func target(host string) map[string]any { return map[string]any{"host": host, "port": 161.0} }
+
+func emptyCollect(map[string]any, CollectOpts) (map[string]any, error) {
+	return map[string]any{"alerts": []map[string]any{}, "summary": map[string]any{}}, nil
+}
+
+func TestWriteHoldSkipsFullCollection(t *testing.T) {
+	WriteQuiet, writeWaitMax = 300*time.Millisecond, 2*time.Second
+	var mu sync.Mutex
+	fulls := 0
+	c := New(Deps{Probe: up, Collect: func(t map[string]any, o CollectOpts) (map[string]any, error) {
+		mu.Lock()
+		fulls++
+		mu.Unlock()
+		return emptyCollect(t, o)
+	}})
+	c.Start(false)
+	defer c.Stop()
+	tg := target("10.0.0.1")
+	c.HoldForWrite("10.0.0.1")
+	c.mu.Lock()
+	held := c.heldForWriteLocked("10.0.0.1", c.Now())
+	c.mu.Unlock()
+	if !held {
+		t.Fatal("not held")
+	}
+	c.pollOnce(map[string]any{"target": tg}, false)
+	if fulls != 0 {
+		t.Fatal("a full collection ran during the hold")
+	}
+	t0 := time.Now()
+	c.Nudge(tg)
+	if fulls != 1 {
+		t.Fatalf("fulls %d after the Refresh", fulls)
+	}
+	if time.Since(t0) < 200*time.Millisecond {
+		t.Fatal("the Refresh did not wait for the hold")
+	}
+}
+
+func TestWriteWaitsForRunningCollection(t *testing.T) {
+	WriteQuiet, writeWaitMax = 300*time.Millisecond, 2*time.Second
+	gate := make(chan struct{})
+	var collecting sync.Mutex
+	state := "idle"
+	c := New(Deps{Probe: up, Collect: func(t map[string]any, o CollectOpts) (map[string]any, error) {
+		collecting.Lock()
+		state = "collecting"
+		collecting.Unlock()
+		<-gate
+		collecting.Lock()
+		state = "done"
+		collecting.Unlock()
+		return emptyCollect(t, o)
+	}})
+	c.Start(false)
+	defer c.Stop()
+	polled := make(chan struct{})
+	go func() { c.Nudge(target("10.0.0.2")); close(polled) }()
+	time.Sleep(50 * time.Millisecond)
+	wrote := make(chan struct{})
+	go func() { c.HoldForWrite("10.0.0.2"); close(wrote) }()
+	select {
+	case <-wrote:
+		t.Fatal("the write did not wait")
+	case <-time.After(80 * time.Millisecond):
+	}
+	close(gate)
+	<-polled
+	<-wrote
+	collecting.Lock()
+	defer collecting.Unlock()
+	if state != "done" {
+		t.Fatal("the write went ahead before the collection finished")
+	}
+}
+
+func TestWriteStartedHoldsUntilEnd(t *testing.T) {
+	WriteQuiet, writeWaitMax = 300*time.Millisecond, 2*time.Second
+	c := New(Deps{Probe: up, Collect: emptyCollect})
+	c.Start(false)
+	defer c.Stop()
+	end := c.WriteStarted("10.0.0.5")
+	time.Sleep(400 * time.Millisecond)
+	held := func() bool { c.mu.Lock(); defer c.mu.Unlock(); return c.heldForWriteLocked("10.0.0.5", c.Now()) }
+	if !held() {
+		t.Fatal("not held while the route works")
+	}
+	end()
+	end()
+	if !held() {
+		t.Fatal("the quiet period does not follow the end")
+	}
+	time.Sleep(350 * time.Millisecond)
+	if held() {
+		t.Fatal("still held after the quiet period")
+	}
+}
+
+// startFake is trap-refresh.test.js startCollector: one saved switch, the
+// module reads counted.
+func startFake(host string, slow time.Duration, probe func(map[string]any, *checks.Plan) *Probe) (*Collector, *[]string, *sync.Mutex) {
+	var mu sync.Mutex
+	reads := []string{}
+	n := 0
+	if probe == nil {
+		probe = up
+	}
+	c := New(Deps{
+		Probe: probe,
+		Collect: func(map[string]any, CollectOpts) (map[string]any, error) {
+			mu.Lock()
+			n++
+			k := n
+			mu.Unlock()
+			return map[string]any{"collectedAt": strings.Repeat("x", k), "alerts": []map[string]any{}, "summary": map[string]any{},
+				"scalars": map[string]map[string]any{"rlClockStatus": {"value": 4}}}, nil
+		},
+		CollectModules: func(_ map[string]any, keys []string) (map[string]any, error) {
+			mu.Lock()
+			sorted := append([]string{}, keys...)
+			sortStrings(sorted)
+			reads = append(reads, strings.Join(sorted, ","))
+			count := len(reads)
+			mu.Unlock()
+			time.Sleep(slow)
+			out := map[string]any{}
+			for _, k := range keys {
+				if k == "system" {
+					out[k] = map[string]any{"time": map[string]any{"clock": "synchronizedBySntp", "sntp": map[string]any{"unicast": true, "sinceSyncSec": 5.0}}, "read": count}
+				} else {
+					out[k] = map[string]any{"ok": true, "read": count}
+				}
+			}
+			return out, nil
+		},
+		ScalarsFromModules: ScalarsFromModules,
+		EveryCycle:         []string{"captures"},
+		OnSettings:         []string{"system", "flash"},
+		LoadSwitches:       func() []map[string]any { return []map[string]any{{"target": target(host)}} },
+	})
+	c.Start(false)
+	return c, &reads, &mu
+}
+
+func sortStrings(s []string) {
+	for i := 1; i < len(s); i++ {
+		for j := i; j > 0 && s[j] < s[j-1]; j-- {
+			s[j], s[j-1] = s[j-1], s[j]
+		}
+	}
+}
+
+func TestClockTrapReadsOnceForEveryAsker(t *testing.T) {
+	targetedDelay, targetedFloor = 200*time.Millisecond, 2*time.Second
+	c, reads, mu := startFake("192.0.2.80", 0, nil)
+	defer c.Stop()
+	first := c.pollOnce(map[string]any{"target": target("192.0.2.80")}, false)
+	if first.Data["system"].(map[string]any)["read"] != 1 {
+		t.Fatal("the first full read did not read System")
+	}
+	mu.Lock()
+	*reads = (*reads)[:0]
+	mu.Unlock()
+	var a, b map[string]any
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() { defer wg.Done(); a = c.RefreshModules("192.0.2.80", []string{"system"}) }()
+	go func() { defer wg.Done(); b = c.RefreshModules("192.0.2.80", []string{"system", "not-a-module"}) }()
+	wg.Wait()
+	if len(*reads) != 1 || (*reads)[0] != "system" {
+		t.Fatalf("reads %v, want one read of system", *reads)
+	}
+	if a == nil || b == nil || a["at"] != b["at"] {
+		t.Fatal("the two askers did not share the read")
+	}
+	sc := a["scalars"].(map[string]map[string]any)
+	if sc["rlClockStatus"]["value"] != 3 {
+		t.Fatalf("clock scalar %v", sc["rlClockStatus"])
+	}
+	var onSnap any
+	c.SnapshotJSON("192.0.2.80", func(s *Snapshot) {
+		onSnap = s.Data["scalars"].(map[string]map[string]any)["rlClockStatus"]["value"]
+	})
+	if onSnap != 3 {
+		t.Fatal("the Overview clock did not follow on the snapshot")
+	}
+	again := c.RefreshModules("192.0.2.80", []string{"system"})
+	if again["at"] != a["at"] || len(*reads) != 1 {
+		t.Fatal("a second ask moments later read again")
+	}
+}
+
+func TestNothingReadForUnknown(t *testing.T) {
+	c, reads, _ := startFake("192.0.2.80", 0, nil)
+	defer c.Stop()
+	if c.RefreshModules("192.0.2.99", []string{"system"}) != nil || c.RefreshModules("192.0.2.80", []string{"nope"}) != nil ||
+		c.RefreshModules("192.0.2.80", nil) != nil {
+		t.Fatal("something was answered")
+	}
+	if len(*reads) != 0 {
+		t.Fatal("something was read")
+	}
+}
+
+func TestSettingsReadAfreshAfterComingBack(t *testing.T) {
+	var mu sync.Mutex
+	isUp := true
+	c, reads, _ := startFake("192.0.2.82", 0, func(tg map[string]any, p *checks.Plan) *Probe {
+		mu.Lock()
+		defer mu.Unlock()
+		if isUp {
+			return up(tg, p)
+		}
+		return &Probe{Error: "timeout"}
+	})
+	defer c.Stop()
+	now := time.Now()
+	c.Now = func() time.Time { mu.Lock(); defer mu.Unlock(); return now }
+	entry := map[string]any{"target": target("192.0.2.82")}
+	c.pollOnce(entry, false)
+	mu.Lock()
+	isUp = false
+	now = now.Add(6 * time.Minute)
+	mu.Unlock()
+	c.pollOnce(entry, false)
+	mu.Lock()
+	isUp = true
+	now = now.Add(6 * time.Minute)
+	mu.Unlock()
+	c.pollOnce(entry, false)
+	want := []string{"captures,flash,system", "captures,flash,system"}
+	if strings.Join(*reads, "|") != strings.Join(want, "|") {
+		t.Fatalf("reads %v, want %v", *reads, want)
+	}
+}
+
+func TestRestartTrapRunsFullCollection(t *testing.T) {
+	targetedDelay, targetedFloor = 100*time.Millisecond, 200*time.Millisecond
+	c, reads, _ := startFake("192.0.2.84", 0, nil)
+	defer c.Stop()
+	c.pollOnce(map[string]any{"target": target("192.0.2.84")}, false)
+	r := c.Refresh("192.0.2.84", Parts{Full: true})
+	if r == nil || r["full"] != true || r["data"].(map[string]any)["collectedAt"] == nil {
+		t.Fatalf("answer %v", r)
+	}
+	if strings.Join(*reads, "|") != "captures,flash,system|captures,flash,system" {
+		t.Fatalf("reads %v", *reads)
+	}
+}
+
+func TestLinkTrapJoinsRunningRead(t *testing.T) {
+	targetedDelay, targetedFloor = 100*time.Millisecond, 200*time.Millisecond
+	var mu sync.Mutex
+	var collects []string
+	c := New(Deps{
+		Probe: up,
+		Collect: func(_ map[string]any, o CollectOpts) (map[string]any, error) {
+			mu.Lock()
+			if o.Only != nil {
+				collects = append(collects, strings.Join(o.Only, ","))
+			} else {
+				collects = append(collects, "full")
+			}
+			mu.Unlock()
+			if o.Only != nil {
+				time.Sleep(200 * time.Millisecond)
+				return map[string]any{"partial": true, "keys": []string{"interfaces", "scalars"},
+					"interfaces": []map[string]any{{"index": 1, "up": true}}, "scalars": map[string]map[string]any{"x": {"value": 1}}}, nil
+			}
+			return map[string]any{"collectedAt": "1", "alerts": []map[string]any{}, "summary": map[string]any{},
+				"interfaces": []map[string]any{{"index": 1, "up": false}}, "scalars": map[string]map[string]any{}}, nil
+		},
+		LoadSwitches: func() []map[string]any { return []map[string]any{{"target": target("192.0.2.83")}} },
+	})
+	c.Start(false)
+	defer c.Stop()
+	c.pollOnce(map[string]any{"target": target("192.0.2.83")}, false)
+	var a, b map[string]any
+	done := make(chan struct{})
+	go func() { a = c.Refresh("192.0.2.83", Parts{Tables: []string{"interfaces"}}); close(done) }()
+	time.Sleep(200 * time.Millisecond) // the read has started
+	b = c.Refresh("192.0.2.83", Parts{Tables: []string{"interfaces"}})
+	<-done
+	if a == nil || a["at"] != b["at"] {
+		t.Fatal("did not join the running read")
+	}
+	if strings.Join(collects, "|") != "full|interfaces" {
+		t.Fatalf("collects %v", collects)
+	}
+	var upNow any
+	c.SnapshotJSON("192.0.2.83", func(s *Snapshot) { upNow = rows(s.Data["interfaces"])[0]["up"] })
+	if upNow != true {
+		t.Fatal("not on the snapshot")
+	}
+}
+
+func TestAlertSigAndFan(t *testing.T) {
+	if alertSig(map[string]any{"area": "CPU", "message": "CPU at 85.5%"}) != alertSig(map[string]any{"area": "CPU", "message": "CPU at 86%"}) {
+		t.Fatal("numbers are not blanked")
+	}
+	fans := map[string]any{"fans": []map[string]any{
+		{"rlEnvMonFanState": map[string]any{"value": 1, "display": "normal"}},
+		{"rlEnvMonFanState": map[string]any{"value": 5, "display": "notPresent"}},
+		{"rlEnvMonFanState": map[string]any{"value": 3, "display": "critical"}},
+	}}
+	if f := fanStateCode(fans); f == nil || *f != 3 {
+		t.Fatal("worst fan state")
+	}
+	if intervalFor(map[string]any{"interval": 1.0}) != minInterval || intervalFor(map[string]any{}) != DefaultInterval {
+		t.Fatal("interval clamp")
+	}
+}

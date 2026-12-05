@@ -57,5 +57,8 @@ func main() {
 			log.Fatalf("server stopped: %v", err)
 		}
 	}()
-	log.Printf("[server] Shutting down (%s)", <-stop)
+	srv.StartCollector()
+	why := <-stop
+	srv.Shutdown()
+	log.Printf("[server] Shutting down (%s), metric history flushed", why)
 }

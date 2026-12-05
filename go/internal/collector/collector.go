@@ -1,0 +1,1321 @@
+// Package collector is collector.js: the server's own heartbeat. On a
+// wall-clock cadence it probes every saved switch (reachability, reboot,
+// the saved flag, a metric sample), runs the full Health collection and the
+// server-side panels when a switch's interval is due, and keeps the latest
+// snapshot per switch, the metric history and the event log. A browser
+// views what it collected; it never drives it.
+//
+// Everything that touches a switch, the vault or the disk is in Deps, so
+// the loop is testable without a switch. Writes hold a switch's full
+// collection (HoldForWrite, WriteStarted) as in Node.
+package collector
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"log"
+	"math"
+	"os"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/josvitt/sbs-management-tool/go/internal/checks"
+	"github.com/josvitt/sbs-management-tool/go/internal/reads"
+	"github.com/josvitt/sbs-management-tool/go/internal/store"
+)
+
+func envMs(name string, def float64) time.Duration {
+	if n, err := strconv.ParseFloat(os.Getenv(name), 64); err == nil && n != 0 && !math.IsNaN(n) {
+		return time.Duration(n * float64(time.Millisecond))
+	}
+	return time.Duration(def * float64(time.Millisecond))
+}
+
+// The cadences and holds of collector.js, with the same environment names.
+var (
+	MetricProbe      = envMs("METRIC_PROBE_MS", 30000)
+	DefaultInterval  = envMs("COLLECT_INTERVAL_MS", 300000)
+	minInterval      = 5 * time.Second
+	maxInterval      = time.Hour
+	SwitchPace       = envMs("COLLECT_PACE_MS", 1500)
+	configPullMinGap = envMs("CONFIG_PULL_MIN_GAP_MS", 60000)
+	InitialDelay     = envMs("COLLECT_INITIAL_DELAY_MS", 3000)
+	settingsMaxAge   = envMs("SETTINGS_MAX_AGE_MS", 3600000)
+	WriteQuiet       = envMs("WRITE_QUIET_MS", 15000)
+	writeWaitMax     = envMs("WRITE_WAIT_MAX_MS", 30000)
+	writeActiveMax   = envMs("WRITE_ACTIVE_MAX_MS", 30*60000)
+	targetedDelay    = envMs("TRAP_REFRESH_DELAY_MS", 1500)
+	targetedFloor    = envMs("TRAP_REFRESH_FLOOR_MS", 10000)
+)
+
+const targetedPortsMax = 8
+
+// CollectOpts are a collection's options (collectHealthFor opts).
+type CollectOpts struct {
+	Only      []string
+	OnlyPorts []int
+	Known     map[string]any
+	Reuse     map[string]any
+}
+
+// Deps is what the collector is given (node-server.js startCollector).
+type Deps struct {
+	Probe        func(target map[string]any, plan *checks.Plan) *Probe
+	Plan         func() *checks.Plan // nil: no Health checks module
+	BuildAlerts  func(h map[string]any) []map[string]any
+	Place        func(full, fresh []map[string]any, plan checks.Plan) []map[string]any
+	Collect      func(target map[string]any, o CollectOpts) (map[string]any, error)
+	RequestsSent func(host string, port int) int
+	ReadPorts    func(target map[string]any, ifIndexes []int) (map[string]any, error)
+	LoadSwitches func() []map[string]any
+	// FetchConfig pulls the running configuration (the config change gate);
+	// nil until the TFTP receiver moves.
+	FetchConfig        func(target map[string]any) (string, error)
+	SettingsTables     []string
+	EveryCycle         []string
+	OnSettings         []string
+	CollectModules     func(target map[string]any, keys []string) (map[string]any, error)
+	ScalarsFromModules func(got map[string]any) map[string]any
+	History            *store.History
+	Events             *store.Events
+}
+
+// swState is a switch's change-detection state (freshState).
+type swState struct {
+	reachable         *bool
+	sysUpTime         *float64
+	lastConfigEqual   *bool
+	configHash        string
+	lastConfigPullAt  time.Time
+	configTripPending bool
+	alertSigs         []sigAlert
+	lastFullAt        time.Time
+	lastData          map[string]any
+	settingsGen       int
+	settingsReadGen   int
+	lastSettingsAt    time.Time
+	fullAlerts        []map[string]any
+	errBase           *errBase
+	checks            map[string]any
+	checksSig         string
+}
+
+type sigAlert struct {
+	sig string
+	a   map[string]any
+}
+
+type errBase struct {
+	at time.Time
+	m  map[string]float64
+}
+
+func freshState() *swState { return &swState{settingsGen: 1} }
+
+// Snapshot is the latest of one switch.
+type Snapshot struct {
+	At     int64
+	Host   string
+	Target map[string]any
+	Error  *string
+	Data   map[string]any
+	Probe  *Probe
+	Checks map[string]any
+}
+
+// Public is the snapshot as it leaves the server: the target without its
+// secrets (redactTarget).
+func (s *Snapshot) Public() map[string]any {
+	out := map[string]any{"at": s.At, "host": s.Host, "target": RedactTarget(s.Target)}
+	if s.Error != nil {
+		out["error"] = *s.Error
+	}
+	if s.Data != nil {
+		out["data"] = s.Data
+	}
+	if s.Probe != nil {
+		out["probe"] = s.Probe.JSON()
+	}
+	if s.Checks != nil {
+		out["checks"] = s.Checks
+	}
+	return out
+}
+
+// RedactTarget is redactTarget.
+func RedactTarget(t map[string]any) map[string]any {
+	c := map[string]any{}
+	for k, v := range t {
+		c[k] = v
+	}
+	if reads.Truthy(c["community"]) {
+		c["community"] = "[REDACTED]"
+	}
+	if v3, ok := c["v3"].(map[string]any); ok {
+		n := map[string]any{}
+		for k, v := range v3 {
+			n[k] = v
+		}
+		if reads.Truthy(n["authKey"]) {
+			n["authKey"] = "[REDACTED]"
+		}
+		if reads.Truthy(n["privKey"]) {
+			n["privKey"] = "[REDACTED]"
+		}
+		c["v3"] = n
+	}
+	return c
+}
+
+type flight struct{ done chan struct{} }
+
+type writeMark struct{ at time.Time }
+
+// Collector is one server's collector.
+type Collector struct {
+	d       Deps
+	mu      sync.Mutex
+	running bool
+
+	timers   map[string]*time.Timer
+	inflight map[string]*flight
+
+	snapOrder []string
+	snapshots map[string]*Snapshot
+	state     map[string]*swState
+
+	pendingConfigHosts map[string]bool
+	writeHolds         map[string]time.Time
+	activeWrites       map[string]map[*writeMark]bool
+	targeted           map[string]*targetedRead
+
+	// Now is the clock (tests set it).
+	Now func() time.Time
+}
+
+// New makes a collector; Start runs it.
+func New(d Deps) *Collector {
+	return &Collector{
+		d: d, timers: map[string]*time.Timer{}, inflight: map[string]*flight{},
+		snapshots: map[string]*Snapshot{}, state: map[string]*swState{},
+		pendingConfigHosts: map[string]bool{}, writeHolds: map[string]time.Time{},
+		activeWrites: map[string]map[*writeMark]bool{}, targeted: map[string]*targetedRead{},
+		Now: time.Now,
+	}
+}
+
+func targetPort(t map[string]any) string {
+	if p, ok := t["port"]; ok && reads.Truthy(p) {
+		return reads.String(p)
+	}
+	return "161"
+}
+
+// KeyOf is keyOf: host:port.
+func KeyOf(t map[string]any) string { return reads.String(t["host"]) + ":" + targetPort(t) }
+
+func hostOfKey(key string) string { return key[:max(0, strings.LastIndex(key, ":"))] }
+
+func hostOf(t map[string]any) string {
+	h, _ := t["host"].(string)
+	return h
+}
+
+func logf(format string, args ...any) { log.Printf("[collector] "+format, args...) }
+
+func (c *Collector) setSnapshot(key string, s *Snapshot) {
+	if _, ok := c.snapshots[key]; !ok {
+		c.snapOrder = append(c.snapOrder, key)
+	}
+	c.snapshots[key] = s
+}
+
+func (c *Collector) deleteSnapshot(key string) {
+	if _, ok := c.snapshots[key]; !ok {
+		return
+	}
+	delete(c.snapshots, key)
+	for i, k := range c.snapOrder {
+		if k == key {
+			c.snapOrder = append(c.snapOrder[:i:i], c.snapOrder[i+1:]...)
+			break
+		}
+	}
+}
+
+func (c *Collector) nowMs() int64 { return c.Now().UnixMilli() }
+
+func (c *Collector) record(host string, ev store.Obj) {
+	if c.d.Events != nil {
+		c.d.Events.Record(host, ev)
+	}
+}
+
+// colDisp is a cell's display, else its value, else "".
+func colDisp(row map[string]any, name string) string {
+	cell, _ := row[name].(map[string]any)
+	if cell == nil {
+		return ""
+	}
+	if d, ok := cell["display"]; ok && d != nil {
+		return reads.String(d)
+	}
+	if v, ok := cell["value"]; ok && v != nil {
+		return reads.String(v)
+	}
+	return ""
+}
+
+var (
+	reFanAbsent = regexp.MustCompile(`(?i)notPresent|notAvailable`)
+	reFanOK     = regexp.MustCompile(`(?i)normal|ok`)
+	reFanCrit   = regexp.MustCompile(`(?i)critical|shutdown|notFunctioning|fault`)
+	reDigits    = regexp.MustCompile(`\d+(?:\.\d+)?`)
+)
+
+// fanStateCode is the worst fan state: 0 unknown, 1 ok, 2 warn, 3 crit.
+func fanStateCode(data map[string]any) *int {
+	var worst *int
+	for _, f := range rows(data["fans"]) {
+		st := colDisp(f, "rlEnvMonFanState")
+		if reFanAbsent.MatchString(st) {
+			continue
+		}
+		code := 2
+		switch {
+		case st == "":
+			code = 0
+		case reFanOK.MatchString(st):
+			code = 1
+		case reFanCrit.MatchString(st):
+			code = 3
+		}
+		if worst == nil || code > *worst {
+			v := code
+			worst = &v
+		}
+	}
+	return worst
+}
+
+func rows(v any) []map[string]any {
+	switch x := v.(type) {
+	case []map[string]any:
+		return x
+	case []any:
+		out := make([]map[string]any, 0, len(x))
+		for _, e := range x {
+			if m, ok := e.(map[string]any); ok {
+				out = append(out, m)
+			}
+		}
+		return out
+	}
+	return nil
+}
+
+func isArray(v any) bool {
+	switch v.(type) {
+	case []map[string]any, []any:
+		return true
+	}
+	return false
+}
+
+// alertSig is an alert's identity across cycles: its area and its message
+// with the numbers blanked.
+func alertSig(a map[string]any) string {
+	area := ""
+	if v, ok := a["area"]; ok && reads.Truthy(v) {
+		area = reads.String(v)
+	}
+	msg := ""
+	if v, ok := a["message"]; ok && reads.Truthy(v) {
+		msg = reads.String(v)
+	}
+	return area + "|" + reDigits.ReplaceAllString(msg, "#")
+}
+
+func alertEvent(state string, a map[string]any) store.Obj {
+	return obj("type", "alert", "state", state, "severity", a["severity"], "area", a["area"], "message", a["message"])
+}
+
+// diffAlerts records alerts raised and cleared since the last judgement.
+func (c *Collector) diffAlerts(host string, st *swState, data map[string]any) {
+	var now []sigAlert
+	at := map[string]int{}
+	for _, a := range rows(data["alerts"]) {
+		s := alertSig(a)
+		if i, ok := at[s]; ok {
+			now[i].a = a
+			continue
+		}
+		at[s] = len(now)
+		now = append(now, sigAlert{s, a})
+	}
+	had := map[string]bool{}
+	for _, x := range st.alertSigs {
+		had[x.sig] = true
+	}
+	for _, x := range now {
+		if !had[x.sig] {
+			c.record(host, alertEvent("raised", x.a))
+		}
+	}
+	for _, x := range st.alertSigs {
+		if _, ok := at[x.sig]; !ok {
+			c.record(host, alertEvent("cleared", x.a))
+		}
+	}
+	st.alertSigs = now
+}
+
+// maybeConfigDiff is the gated running-config content diff of a full
+// collection. Called without c.mu.
+func (c *Collector) maybeConfigDiff(host string, target map[string]any, st *swState, rebooted bool) {
+	c.mu.Lock()
+	trip := rebooted || st.configTripPending || st.configHash == ""
+	if !trip || c.d.FetchConfig == nil {
+		c.mu.Unlock()
+		return
+	}
+	now := c.Now()
+	if !rebooted && now.Sub(st.lastConfigPullAt) < configPullMinGap {
+		c.mu.Unlock()
+		return
+	}
+	st.lastConfigPullAt = now
+	st.configTripPending = false
+	c.mu.Unlock()
+	text, err := c.d.FetchConfig(target)
+	if err != nil {
+		logf("Config pull for change-detection failed: host %s: %v", host, err)
+		return
+	}
+	sum := sha256.Sum256([]byte(text))
+	hash := hex.EncodeToString(sum[:])
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if st.configHash != "" && hash != st.configHash {
+		c.record(host, obj("type", "config-change", "hash", hash, "previousHash", st.configHash, "bytes", len([]rune(text))))
+		logf("Running-config change detected: host %s", host)
+	}
+	st.configHash = hash
+}
+
+// addModules reads the server-side panels with a full collection when due,
+// else carries them from the previous one. Called without c.mu; previous
+// is read under it.
+func (c *Collector) addModules(target map[string]any, data, previous map[string]any, settingsRead bool) {
+	if c.d.CollectModules == nil {
+		return
+	}
+	read := append([]string{}, c.d.EveryCycle...)
+	var carry []string
+	if settingsRead {
+		read = append(read, c.d.OnSettings...)
+	} else {
+		carry = c.d.OnSettings
+	}
+	got, err := c.d.CollectModules(target, read)
+	if err != nil {
+		logf("Module read failed: host %s: %v", hostOf(target), err)
+		got = map[string]any{}
+	}
+	c.mu.Lock()
+	var missing []string
+	for _, k := range read {
+		if v, ok := got[k]; ok {
+			data[k] = v
+		} else if v, ok := previous[k]; ok && previous != nil {
+			data[k] = v
+		}
+	}
+	for _, k := range carry {
+		if v, ok := previous[k]; ok && previous != nil {
+			data[k] = v
+		} else {
+			missing = append(missing, k)
+		}
+	}
+	c.mu.Unlock()
+	// Never read yet (an older snapshot): read it now.
+	for _, k := range missing {
+		one, err := c.d.CollectModules(target, []string{k})
+		if err == nil {
+			if v, ok := one[k]; ok {
+				c.mu.Lock()
+				data[k] = v
+				c.mu.Unlock()
+			}
+		}
+	}
+}
+
+// settingsFrom is the settings tables of a full collection.
+func (c *Collector) settingsFrom(data map[string]any) map[string]any {
+	if data == nil || len(c.d.SettingsTables) == 0 {
+		return nil
+	}
+	out := map[string]any{}
+	for _, k := range c.d.SettingsTables {
+		if isArray(data[k]) {
+			out[k] = data[k]
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+// intervalFor is a switch's poll interval: its own interval (seconds),
+// clamped, else the default.
+func intervalFor(entry map[string]any) time.Duration {
+	v, ok := entry["interval"]
+	if !ok {
+		return DefaultInterval
+	}
+	sec := reads.Number(v)
+	if math.IsNaN(sec) || math.IsInf(sec, 0) || sec <= 0 {
+		return DefaultInterval
+	}
+	ms := math.Floor(sec*1000 + 0.5)
+	d := time.Duration(ms) * time.Millisecond
+	if d < minInterval {
+		return minInterval
+	}
+	if d > maxInterval {
+		return maxInterval
+	}
+	return d
+}
+
+func finiteNum(v any) (float64, bool) {
+	if v == nil {
+		return 0, false
+	}
+	n := reads.Number(v)
+	return n, !math.IsNaN(n) && !math.IsInf(n, 0)
+}
+
+func cellNum(c any) (float64, bool) {
+	m, _ := c.(map[string]any)
+	if m == nil {
+		return 0, false
+	}
+	return finiteNum(m["value"])
+}
+
+func isoNow(t time.Time) string { return store.ISO(t) }
+
+// pollOnce is one tick for a switch: always the probe, and the full
+// collection when its interval is due or full is asked.
+func (c *Collector) pollOnce(entry map[string]any, full bool) *Snapshot {
+	target, _ := entry["target"].(map[string]any)
+	if target == nil || hostOf(target) == "" {
+		return nil
+	}
+	key := KeyOf(target)
+	host := hostOf(target)
+
+	c.mu.Lock()
+	st := c.state[key]
+	if st == nil {
+		st = freshState()
+		c.state[key] = st
+	}
+	if c.pendingConfigHosts[host] {
+		st.configTripPending = true
+		delete(c.pendingConfigHosts, host)
+	}
+	c.mu.Unlock()
+
+	var plan *checks.Plan
+	if c.d.Plan != nil {
+		plan = c.d.Plan()
+	}
+	p := c.d.Probe(target, plan)
+	if p == nil {
+		p = &Probe{Error: "unreachable"}
+	}
+
+	c.mu.Lock()
+	if !p.Reachable {
+		if st.reachable == nil || *st.reachable {
+			ev := obj("type", "reachability", "state", "down")
+			if p.Error != "" {
+				ev = append(ev, obj("error", p.Error)...)
+			}
+			c.record(host, ev)
+			logf("Switch unreachable: host %s: %s", host, p.Error)
+		}
+		f := false
+		st.reachable = &f
+		msg := p.Error
+		if msg == "" {
+			msg = "unreachable"
+		}
+		snap := &Snapshot{At: c.nowMs(), Host: host, Target: target, Error: &msg, Data: st.lastData}
+		c.setSnapshot(key, snap)
+		c.mu.Unlock()
+		return snap
+	}
+	if st.reachable != nil && !*st.reachable {
+		c.record(host, obj("type", "reachability", "state", "up"))
+		logf("Switch reachable again: host %s", host)
+		st.settingsGen++
+	}
+	t := true
+	st.reachable = &t
+
+	rebooted := false
+	if p.Uptime != nil && st.sysUpTime != nil && *p.Uptime < *st.sysUpTime {
+		rebooted = true
+		st.configTripPending = true
+		st.settingsGen++
+		c.record(host, obj("type", "reboot", "fromTicks", *st.sysUpTime, "toTicks", *p.Uptime))
+		logf("Reboot detected (sysUpTime reset): host %s", host)
+	}
+	if p.Uptime != nil {
+		u := *p.Uptime
+		st.sysUpTime = &u
+	}
+	noteConfigFlag(st, p.ConfigSaved)
+
+	sample := map[string]any{"t": float64(c.nowMs())}
+	if p.Cpu != nil {
+		sample["cpu"] = *p.Cpu
+	}
+	if p.PoeW != nil {
+		sample["poeW"] = *p.PoeW
+	}
+	if p.CpuPps != nil {
+		sample["cpuPps"] = *p.CpuPps
+	}
+
+	now := c.Now()
+	due := !c.heldForWriteLocked(host, now) && (full || now.Sub(st.lastFullAt) >= intervalFor(entry))
+	gen := st.settingsGen
+	settingsDue := full || st.lastData == nil || st.settingsReadGen != gen || now.Sub(st.lastSettingsAt) >= settingsMaxAge
+	var reuse map[string]any
+	if due && !settingsDue {
+		reuse = c.settingsFrom(st.lastData)
+	}
+	previous := st.lastData
+	c.mu.Unlock()
+
+	if due {
+		started := c.Now()
+		port, _ := strconv.Atoi(targetPort(target))
+		sentBefore := -1
+		if c.d.RequestsSent != nil {
+			sentBefore = c.d.RequestsSent(host, port)
+		}
+		data, err := c.d.Collect(target, CollectOpts{Reuse: reuse})
+		if err != nil {
+			logf("Collection failed after reachable probe: host %s: %v (%d ms)", host, err, c.Now().Sub(started).Milliseconds())
+			data = nil
+		}
+		if data != nil {
+			c.addModules(target, data, previous, settingsDue)
+			var requests any
+			if sentBefore >= 0 {
+				requests = c.d.RequestsSent(host, port) - sentBefore
+			}
+			readStats := map[string]any{"ms": c.Now().Sub(started).Milliseconds(), "requests": requests, "settings": reuse == nil}
+			c.mu.Lock()
+			data["readStats"] = readStats
+			logf("Full read done: host %s, %v ms, %v requests, settings %v", host, readStats["ms"], requests, reuse == nil)
+			st.lastData = data
+			st.lastFullAt = now
+			if reuse == nil {
+				st.settingsReadGen = gen
+				st.lastSettingsAt = now
+			}
+			st.fullAlerts = rows(data["alerts"])
+			if st.fullAlerts == nil {
+				st.fullAlerts = []map[string]any{}
+			}
+			c.noteErrorBase(st, data["interfaces"])
+			if plan != nil {
+				sc, _ := data["scalars"].(map[string]map[string]any)
+				if plan.Full["cpu"] {
+					if n, ok := cellNum(sc["rlCpuUtilDuringLast5Minutes"]); ok {
+						sample["cpu"] = n
+					}
+				}
+				if plan.Full["pps"] {
+					if n, ok := cellNum(sc["rlSctCpuRate"]); ok {
+						sample["cpuPps"] = n
+					}
+				}
+				if plan.Full["poe"] {
+					if sum, ok := data["summary"].(map[string]any); ok {
+						if n, ok := sum["poeUsedW"].(float64); ok && !math.IsNaN(n) && !math.IsInf(n, 0) {
+							sample["poeW"] = n
+						}
+					}
+				}
+				if plan.Full["saved"] && sc["rlRunningCDBequalToStartupCDB"] != nil {
+					n, ok := cellNum(sc["rlRunningCDBequalToStartupCDB"])
+					b := ok && n == 1
+					noteConfigFlag(st, &b)
+				}
+			}
+			alerts := c.placeAlerts(st, plan, nil)
+			data["alerts"] = alerts
+			st.checks = map[string]any{"at": isoNow(c.Now()), "alerts": alerts, "scalars": map[string]any{}, "tables": map[string]any{}}
+			st.checksSig = ""
+			c.setSnapshot(key, &Snapshot{At: c.nowMs(), Host: host, Target: target, Data: data, Probe: p})
+			c.diffAlerts(host, st, data)
+			if sum, ok := data["summary"].(map[string]any); ok {
+				if n, ok := sum["maxTempC"].(float64); ok && !math.IsNaN(n) && !math.IsInf(n, 0) {
+					sample["temp"] = n
+				}
+			}
+			if fan := fanStateCode(data); fan != nil {
+				sample["fan"] = float64(*fan)
+			}
+			c.mu.Unlock()
+			c.maybeConfigDiff(host, target, st, rebooted)
+		} else {
+			c.mu.Lock()
+			c.setSnapshot(key, &Snapshot{At: c.nowMs(), Host: host, Target: target, Probe: p, Data: st.lastData})
+			c.mu.Unlock()
+		}
+	} else {
+		c.mu.Lock()
+		have := plan != nil && st.lastData != nil
+		c.mu.Unlock()
+		if have {
+			if err := c.fastChecks(host, target, st, *plan, p, now); err != nil {
+				logf("30-second checks failed: host %s: %v", host, err)
+			}
+		}
+		c.mu.Lock()
+		c.setSnapshot(key, &Snapshot{At: c.nowMs(), Host: host, Target: target, Data: st.lastData, Probe: p})
+		c.mu.Unlock()
+	}
+	c.mu.Lock()
+	snap := c.snapshots[key]
+	if snap != nil && st.checks != nil {
+		snap.Checks = st.checks
+	}
+	c.mu.Unlock()
+	if len(sample) > 1 && c.d.History != nil {
+		c.d.History.Append(host, []map[string]any{sample}, reads.Number)
+	}
+	return snap
+}
+
+// noteConfigFlag: a flip of the saved flag either way trips the config gate
+// and marks the settings as possibly changed.
+func noteConfigFlag(st *swState, saved *bool) {
+	if st.lastConfigEqual != nil && saved != nil && *saved != *st.lastConfigEqual {
+		st.configTripPending = true
+		st.settingsGen++
+	}
+	if saved != nil {
+		v := *saved
+		st.lastConfigEqual = &v
+	}
+}
+
+// noteErrorBase keeps each interface's error counters, the baseline of the
+// next 30-second port-errors check.
+func (c *Collector) noteErrorBase(st *swState, interfaces any) {
+	if !isArray(interfaces) {
+		return
+	}
+	m := map[string]float64{}
+	for _, r := range rows(interfaces) {
+		n := func(col string) float64 {
+			cell, _ := r[col].(map[string]any)
+			if cell == nil {
+				return 0
+			}
+			v := reads.Number(cell["value"])
+			if math.IsNaN(v) {
+				return 0
+			}
+			return v
+		}
+		m[reads.String(r["index"])] = n("rlifPresentInErrors") + n("rlifPresentOutErrors")
+	}
+	st.errBase = &errBase{at: c.Now(), m: m}
+}
+
+// placeAlerts is the findings as the Health checks are set.
+func (c *Collector) placeAlerts(st *swState, plan *checks.Plan, fresh []map[string]any) []map[string]any {
+	if plan == nil || c.d.Place == nil {
+		return st.fullAlerts
+	}
+	return c.d.Place(st.fullAlerts, fresh, *plan)
+}
+
+// fastChecks judges the checks in the 30-second preset between full reads:
+// their scalars from the probe, their tables from one partial read.
+func (c *Collector) fastChecks(host string, target map[string]any, st *swState, plan checks.Plan, p *Probe, now time.Time) error {
+	tables := map[string]any{}
+	c.mu.Lock()
+	held := c.heldForWriteLocked(host, now)
+	c.mu.Unlock()
+	if len(plan.Tables) > 0 && !held {
+		body, err := c.d.Collect(target, CollectOpts{Only: plan.Tables})
+		if err != nil {
+			return err
+		}
+		for _, k := range keysOf(body) {
+			if k != "scalars" && isArray(body[k]) {
+				tables[k] = body[k]
+			}
+		}
+	}
+	scalars := map[string]map[string]any{}
+	for k, v := range p.Scalars {
+		scalars[k] = v
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	data := st.lastData
+	for k, v := range tables {
+		data[k] = v
+	}
+	if len(scalars) > 0 {
+		merged := map[string]map[string]any{}
+		old, _ := data["scalars"].(map[string]map[string]any)
+		for k, v := range old {
+			merged[k] = v
+		}
+		for k, v := range scalars {
+			merged[k] = v
+		}
+		data["scalars"] = merged
+	}
+
+	judged := map[string]any{}
+	for k, v := range data {
+		judged[k] = v
+	}
+	if p.ConfigSaved != nil {
+		merged := map[string]map[string]any{}
+		old, _ := data["scalars"].(map[string]map[string]any)
+		for k, v := range old {
+			merged[k] = v
+		}
+		val, disp := 2.0, "false"
+		if *p.ConfigSaved {
+			val, disp = 1, "true"
+		}
+		merged["rlRunningCDBequalToStartupCDB"] = map[string]any{"value": val, "display": disp}
+		judged["scalars"] = merged
+	}
+	if ifs, ok := tables["interfaces"]; ok {
+		if st.errBase != nil {
+			judged["previousErrors"] = st.errBase.m
+			judged["previousElapsedMs"] = float64(c.Now().Sub(st.errBase.at).Milliseconds())
+		}
+		c.noteErrorBase(st, ifs)
+	}
+	var fresh []map[string]any
+	if c.d.BuildAlerts != nil {
+		fresh = c.d.BuildAlerts(judged)
+	}
+	if fresh == nil {
+		fresh = []map[string]any{}
+	}
+	alerts := c.placeAlerts(st, &plan, fresh)
+	data["alerts"] = alerts
+	c.diffAlerts(host, st, data)
+
+	sb, _ := store.Marshal([]any{alerts, scalars, tables})
+	sig := string(sb)
+	if st.checks == nil || sig != st.checksSig {
+		st.checksSig = sig
+		st.checks = map[string]any{"at": isoNow(c.Now()), "alerts": alerts, "scalars": scalars, "tables": tables}
+	}
+	return nil
+}
+
+// keysOf is a partial collection's keys (body.keys).
+func keysOf(body map[string]any) []string {
+	switch x := body["keys"].(type) {
+	case []string:
+		return x
+	case []any:
+		out := []string{}
+		for _, e := range x {
+			if s, ok := e.(string); ok {
+				out = append(out, s)
+			}
+		}
+		return out
+	}
+	return nil
+}
+
+// entries is the saved switches by key, in the vault's order.
+func (c *Collector) entries() ([]string, map[string]map[string]any) {
+	var list []map[string]any
+	if c.d.LoadSwitches != nil {
+		list = c.d.LoadSwitches()
+	}
+	var order []string
+	m := map[string]map[string]any{}
+	for _, e := range list {
+		t, _ := e["target"].(map[string]any)
+		if t == nil || hostOf(t) == "" {
+			continue
+		}
+		k := KeyOf(t)
+		if _, ok := m[k]; !ok {
+			order = append(order, k)
+		}
+		m[k] = e
+	}
+	return order, m
+}
+
+// pruneLocked drops the snapshots and state of switches no longer saved.
+func (c *Collector) pruneLocked(live map[string]map[string]any) {
+	for _, k := range append([]string{}, c.snapOrder...) {
+		if _, ok := live[k]; !ok {
+			c.deleteSnapshot(k)
+		}
+	}
+	for k := range c.state {
+		if _, ok := live[k]; !ok {
+			delete(c.state, k)
+		}
+	}
+}
+
+// startFlight marks a read of key as running; nil when one already is.
+func (c *Collector) startFlightLocked(key string) *flight {
+	if _, busy := c.inflight[key]; busy {
+		return nil
+	}
+	f := &flight{done: make(chan struct{})}
+	c.inflight[key] = f
+	return f
+}
+
+func (c *Collector) endFlight(key string, f *flight) {
+	c.mu.Lock()
+	if c.inflight[key] == f {
+		delete(c.inflight, key)
+	}
+	c.mu.Unlock()
+	close(f.done)
+}
+
+// tick probes one switch (and collects when due), then schedules the next.
+func (c *Collector) tick(key string) {
+	c.mu.Lock()
+	if !c.running {
+		c.mu.Unlock()
+		return
+	}
+	c.mu.Unlock()
+	_, m := c.entries()
+	entry, ok := m[key]
+	c.mu.Lock()
+	if !ok {
+		delete(c.timers, key)
+		c.mu.Unlock()
+		return
+	}
+	f := c.startFlightLocked(key)
+	c.mu.Unlock()
+	if f != nil {
+		func() {
+			defer func() {
+				if r := recover(); r != nil {
+					logf("Tick failed: %v", r)
+				}
+			}()
+			defer c.endFlight(key, f)
+			c.pollOnce(entry, false)
+		}()
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !c.running {
+		return
+	}
+	c.timers[key] = time.AfterFunc(MetricProbe, func() { c.tick(key) })
+}
+
+// ensureScheduled reconciles the schedule with the saved switches.
+func (c *Collector) ensureScheduled(initial bool) {
+	order, m := c.entries()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for k, t := range c.timers {
+		if _, ok := m[k]; !ok {
+			t.Stop()
+			delete(c.timers, k)
+		}
+	}
+	c.pruneLocked(m)
+	base := 800 * time.Millisecond
+	if initial {
+		base = InitialDelay
+	}
+	i := 0
+	for _, k := range order {
+		if _, ok := c.timers[k]; ok {
+			continue
+		}
+		key := k
+		c.timers[k] = time.AfterFunc(base+time.Duration(i)*SwitchPace, func() { c.tick(key) })
+		i++
+	}
+}
+
+// Start runs the collector; schedule false leaves the timers off (tests
+// drive it through Nudge).
+func (c *Collector) Start(schedule bool) {
+	c.mu.Lock()
+	if c.running {
+		c.mu.Unlock()
+		return
+	}
+	c.running = true
+	c.mu.Unlock()
+	if schedule {
+		c.ensureScheduled(true)
+	}
+	logf("Server-side collector started: metric probe %d ms, default interval %d ms, pace %d ms",
+		MetricProbe.Milliseconds(), DefaultInterval.Milliseconds(), SwitchPace.Milliseconds())
+}
+
+// Stop stops every timer and answers every waiting refresh with nothing.
+func (c *Collector) Stop() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.running = false
+	for _, t := range c.timers {
+		t.Stop()
+	}
+	c.timers = map[string]*time.Timer{}
+	for _, t := range c.targeted {
+		if t.timer != nil {
+			t.timer.Stop()
+		}
+		for _, w := range t.waiters {
+			w <- nil
+		}
+	}
+	c.targeted = map[string]*targetedRead{}
+}
+
+// Reload picks up a saved-switch change now.
+func (c *Collector) Reload() {
+	c.mu.Lock()
+	run := c.running
+	c.mu.Unlock()
+	if run {
+		c.ensureScheduled(false)
+	}
+}
+
+func (c *Collector) lastFull(key string) time.Time {
+	if st := c.state[key]; st != nil {
+		return st.lastFullAt
+	}
+	return time.Time{}
+}
+
+// Nudge is a manual Refresh: a full poll of one switch now, after any write
+// and any poll already running; that poll's snapshot when it was a full one.
+func (c *Collector) Nudge(target map[string]any) *Snapshot {
+	if target == nil || hostOf(target) == "" {
+		return nil
+	}
+	c.mu.Lock()
+	if !c.running {
+		c.mu.Unlock()
+		return nil
+	}
+	c.mu.Unlock()
+	key := KeyOf(target)
+	c.waitForHold(hostOf(target))
+	c.mu.Lock()
+	if !c.running {
+		defer c.mu.Unlock()
+		return c.snapshots[key]
+	}
+	before := c.lastFull(key)
+	for {
+		f, busy := c.inflight[key]
+		if !busy {
+			break
+		}
+		c.mu.Unlock()
+		<-f.done
+		c.mu.Lock()
+		if !c.running || !c.lastFull(key).Equal(before) {
+			defer c.mu.Unlock()
+			return c.snapshots[key]
+		}
+	}
+	f := c.startFlightLocked(key)
+	c.mu.Unlock()
+	defer c.endFlight(key, f)
+	return c.pollOnce(map[string]any{"target": target}, true)
+}
+
+// FlagConfigChange asks the next poll of host to re-check the running
+// config (a config trap, an app write).
+func (c *Collector) FlagConfigChange(host string) {
+	if host == "" {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for key, st := range c.state {
+		if hostOfKey(key) == host {
+			st.configTripPending = true
+			st.settingsGen++
+			return
+		}
+	}
+	c.pendingConfigHosts[host] = true
+}
+
+// FlagSettingsChange: read the settings tables afresh on host's next full
+// collection.
+func (c *Collector) FlagSettingsChange(host string) {
+	if host == "" {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.flagSettingsLocked(host)
+}
+
+func (c *Collector) flagSettingsLocked(host string) {
+	for key, st := range c.state {
+		if hostOfKey(key) == host {
+			st.settingsGen++
+		}
+	}
+}
+
+// AfterWrite is told of each successful write from the app: the settings
+// are read afresh on the next full collection. (The read-back of what was
+// written comes with the writes.)
+func (c *Collector) AfterWrite(host string) { c.FlagSettingsChange(host) }
+
+// ---- write hold ----
+
+func (c *Collector) writingLocked(host string, now time.Time) bool {
+	set := c.activeWrites[host]
+	if set == nil {
+		return false
+	}
+	for w := range set {
+		if now.Sub(w.at) > writeActiveMax {
+			delete(set, w)
+		}
+	}
+	if len(set) == 0 {
+		delete(c.activeWrites, host)
+		return false
+	}
+	return true
+}
+
+func (c *Collector) heldForWriteLocked(host string, now time.Time) bool {
+	if c.writingLocked(host, now) {
+		return true
+	}
+	until, ok := c.writeHolds[host]
+	if !ok {
+		return false
+	}
+	if until.After(now) {
+		return true
+	}
+	delete(c.writeHolds, host)
+	return false
+}
+
+// waitForHold waits until no write hold stands on host (bounded).
+func (c *Collector) waitForHold(host string) {
+	for {
+		c.mu.Lock()
+		w := c.writingLocked(host, c.Now())
+		c.mu.Unlock()
+		if !w {
+			break
+		}
+		time.Sleep(250 * time.Millisecond)
+	}
+	stopAt := c.Now().Add(WriteQuiet + writeWaitMax)
+	for {
+		c.mu.Lock()
+		held := c.heldForWriteLocked(host, c.Now())
+		until := c.writeHolds[host]
+		c.mu.Unlock()
+		if !held || !c.Now().Before(stopAt) {
+			return
+		}
+		d := until.Sub(c.Now())
+		d = min(500*time.Millisecond, max(10*time.Millisecond, d))
+		time.Sleep(d)
+	}
+}
+
+// HoldForWrite is called by every write route before it sends its SETs:
+// the switch's full collection is held until WriteQuiet after this write,
+// and a poll already running is waited for (bounded).
+func (c *Collector) HoldForWrite(host string) {
+	if host == "" {
+		return
+	}
+	c.mu.Lock()
+	until := c.Now().Add(WriteQuiet)
+	if c.writeHolds[host].Before(until) {
+		c.writeHolds[host] = until
+	}
+	c.mu.Unlock()
+	stopAt := c.Now().Add(writeWaitMax)
+	for {
+		c.mu.Lock()
+		var busy []*flight
+		for key, f := range c.inflight {
+			if hostOfKey(key) == host {
+				busy = append(busy, f)
+			}
+		}
+		c.mu.Unlock()
+		if len(busy) == 0 || !c.Now().Before(stopAt) {
+			return
+		}
+		timeout := time.After(stopAt.Sub(c.Now()))
+		for _, f := range busy {
+			select {
+			case <-f.done:
+			case <-timeout:
+				return
+			}
+		}
+	}
+}
+
+// WriteStarted holds the switch while a write route works; the returned end
+// releases it (WriteQuiet later). end is safe to call more than once.
+func (c *Collector) WriteStarted(host string) func() {
+	if host == "" {
+		return func() {}
+	}
+	w := &writeMark{at: c.Now()}
+	c.mu.Lock()
+	if c.activeWrites[host] == nil {
+		c.activeWrites[host] = map[*writeMark]bool{}
+	}
+	c.activeWrites[host][w] = true
+	c.mu.Unlock()
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			c.mu.Lock()
+			defer c.mu.Unlock()
+			if set := c.activeWrites[host]; set != nil {
+				delete(set, w)
+				if len(set) == 0 {
+					delete(c.activeWrites, host)
+				}
+			}
+			until := c.Now().Add(WriteQuiet)
+			if c.writeHolds[host].Before(until) {
+				c.writeHolds[host] = until
+			}
+		})
+	}
+}
+
+// ---- snapshots ----
+
+// SnapshotJSON runs fn on host's snapshot under the collector's lock (the
+// data is shared with the loop), or with nil when there is none.
+func (c *Collector) SnapshotJSON(host string, fn func(s *Snapshot)) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, k := range c.snapOrder {
+		if s := c.snapshots[k]; s.Host == host {
+			fn(s)
+			return
+		}
+	}
+	fn(nil)
+}
+
+// Locked runs fn under the collector's lock, for answering with data the
+// loop shares.
+func (c *Collector) Locked(fn func()) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	fn()
+}
+
+// Status is status(): what the server knows of each switch now.
+func (c *Collector) Status() []map[string]any {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	out := []map[string]any{}
+	for _, k := range c.snapOrder {
+		s := c.snapshots[k]
+		var worst, alerts any
+		if s.Data != nil {
+			if sum, ok := s.Data["summary"].(map[string]any); ok {
+				worst = sum["worstSeverity"]
+			}
+			if a, ok := s.Data["alerts"]; ok && a != nil {
+				alerts = len(rows(a))
+			}
+		}
+		var errv any
+		if s.Error != nil && *s.Error != "" {
+			errv = *s.Error
+		}
+		var probeMs, uptime any
+		if s.Probe != nil && s.Probe.Reachable {
+			probeMs = s.Probe.Ms
+			if s.Probe.Uptime != nil {
+				uptime = *s.Probe.Uptime
+			}
+		} else if s.Probe != nil {
+			probeMs = s.Probe.Ms
+		}
+		out = append(out, map[string]any{"host": s.Host, "at": s.At, "reachable": s.Error == nil || *s.Error == "",
+			"error": errv, "worst": worst, "alerts": alerts, "probeMs": probeMs, "uptime": uptime})
+	}
+	return out
+}
+
+// sortedKeys is a map's keys in order (tests and logs).
+func sortedKeys(m map[string]any) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// obj is a store.Obj from keys and values in turn.
+func obj(kv ...any) store.Obj {
+	o := store.Obj{}
+	for i := 0; i+1 < len(kv); i += 2 {
+		o = append(o, store.Field{K: kv[i].(string), V: kv[i+1]})
+	}
+	return o
+}

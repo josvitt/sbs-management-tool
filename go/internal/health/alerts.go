@@ -490,3 +490,11 @@ func summarise(h map[string]any, alerts []Alert) map[string]any {
 	out["worstSeverity"] = worst
 	return out
 }
+
+// BuildAlerts is health.js buildAlerts(h) for the collector's 30-second
+// checks: h.previousErrors (index -> errors at the last read) turns error
+// counters into a rate.
+func BuildAlerts(h map[string]any) []Alert {
+	prev, _ := h["previousErrors"].(map[string]float64)
+	return buildAlerts(h, prev)
+}

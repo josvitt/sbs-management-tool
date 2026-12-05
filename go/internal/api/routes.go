@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"github.com/josvitt/sbs-management-tool/go/internal/collector"
 	"log"
 	"net/http"
 	"time"
@@ -19,6 +20,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /api/snmp/walk", s.post(s.snmpWalk))
 	s.readRoutes()
 	s.moduleRoutes()
+	s.collectorRoutes()
 	s.mux.HandleFunc("POST /api/health", s.post(s.healthRoute))
 }
 
@@ -159,53 +161,18 @@ func (s *Server) snmpWalk(w http.ResponseWriter, b map[string]any) {
 	writeJSON(w, 200, map[string]any{"results": rows, "truncated": truncated})
 }
 
-// The reachability probe (collection.js probeSwitch, no plan).
-var probeOIDs = []string{"1.3.6.1.2.1.1.3.0", "1.3.6.1.4.1.9.6.1.101.1.9.0", "1.3.6.1.2.1.105.1.3.1.1.4.1",
-	"1.3.6.1.4.1.9.6.1.101.1.13.0", "1.3.6.1.4.1.9.6.1.101.203.2.0"}
-
-// POST /api/ping
+// POST /api/ping: the probe with no plan (collection.js probeSwitch). A
+// session that cannot be built (a credential problem) is a 400.
 func (s *Server) ping(w http.ResponseWriter, b map[string]any) {
 	t, ok := targetOf(b)
 	if !ok {
 		fail(w, 400, "target.host is required.")
 		return
 	}
-	tg := copyMap(t)
-	tg["timeout"], tg["retries"] = 2500.0, 1.0
-	started := time.Now()
-	sess, err := snmpx.Open(snmpx.TargetFrom(tg))
-	if err != nil {
-		fail(w, 400, err.Error())
+	p := collector.RunProbe(s.MIB, t, nil)
+	if !p.Reachable && p.Ms == 0 && p.Error != "" {
+		fail(w, 400, p.Error)
 		return
 	}
-	defer sess.Close()
-	vbs, err := sess.Get(probeOIDs)
-	ms := time.Since(started).Milliseconds()
-	if err != nil {
-		writeJSON(w, 200, map[string]any{"reachable": false, "error": err.Error(), "ms": ms})
-		return
-	}
-	num := func(i int) any {
-		if i >= len(vbs) || vbs[i].IsError() {
-			return nil
-		}
-		switch x := vbs[i].Value.(type) {
-		case int64:
-			return x
-		case uint64:
-			return x
-		}
-		return nil
-	}
-	uptime := num(0)
-	if uptime == nil {
-		writeJSON(w, 200, map[string]any{"reachable": false, "error": "no answer", "ms": ms})
-		return
-	}
-	var saved any
-	if n := num(3); n != nil {
-		saved = n == any(int64(1)) || n == any(uint64(1))
-	}
-	writeJSON(w, 200, map[string]any{"reachable": true, "ms": ms, "uptime": uptime, "cpu": num(1), "poeW": num(2),
-		"configSaved": saved, "cpuPps": num(4)})
+	writeJSON(w, 200, p.JSON())
 }
