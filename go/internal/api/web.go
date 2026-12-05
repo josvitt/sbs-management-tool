@@ -131,7 +131,9 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	_ = enc.Encode(v)
 }
 
-func fail(w http.ResponseWriter, status int, msg string) { writeJSON(w, status, map[string]any{"error": msg}) }
+func fail(w http.ResponseWriter, status int, msg string) {
+	writeJSON(w, status, map[string]any{"error": msg})
+}
 
 // body reads a JSON request body as express.json() does: only for a JSON
 // content type, at most 100 kB; anything else is an empty body.

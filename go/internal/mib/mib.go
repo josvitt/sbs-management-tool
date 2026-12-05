@@ -55,7 +55,13 @@ func Load(path string) *DB {
 		return db
 	}
 	str := func(m json.RawMessage) string { var s string; _ = json.Unmarshal(m, &s); return s }
-	num := func(m json.RawMessage) int { var n float64 = -1; if json.Unmarshal(m, &n) != nil { return -1 }; return int(n) }
+	num := func(m json.RawMessage) int {
+		var n float64 = -1
+		if json.Unmarshal(m, &n) != nil {
+			return -1
+		}
+		return int(n)
+	}
 	for _, row := range file.Entries {
 		if len(row) < 6 {
 			continue
