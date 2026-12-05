@@ -87,6 +87,29 @@ SBS Management Tool service**: the tests stop with "the app is running on this
 PC" when the app answers on port 3000, and both need UDP port 69 for the
 configuration copies. Windows is assumed below; Linux notes are at the end.
 
+### Steps 1 to 3 in one go (Windows or Windows Server)
+
+`lab-runner\install-runner.ps1` does steps 1 to 3 below by itself. On the
+runner machine:
+
+1. On GitHub: the repository > **Settings** > **Actions** > **Runners** >
+   **New self-hosted runner**, and copy the token shown in the `config.cmd`
+   line (good for one hour). Nothing else on that page is needed.
+2. Open PowerShell **as Administrator** and run:
+
+   ```powershell
+   cd $env:TEMP
+   foreach ($f in 'install-runner.ps1', 'job-started-guard.ps1') {
+     Invoke-WebRequest -UseBasicParsing "https://raw.githubusercontent.com/josvitt/sbs-management-tool/main/lab-runner/$f" -OutFile $f
+   }
+   powershell -ExecutionPolicy Bypass -File .\install-runner.ps1 -Token <TOKEN>
+   ```
+
+It ends with the service running and tells you what is left (steps 4 and 5).
+Running it again with a new token re-registers the runner.
+
+The manual steps, for reference:
+
 ### 1. Make a folder for the lab files
 
 In PowerShell **as Administrator**:
