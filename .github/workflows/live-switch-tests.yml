@@ -1,0 +1,110 @@
+# Runs the live switch tests (scripts/switch-test-*.js) on the lab switch,
+# unattended, on the self-hosted runner in the lab (docs/LAB-RUNNER.md).
+#
+#   1. Back up: the switch's running and startup configurations are kept on
+#      the runner (running is saved to startup first if they differ).
+#   2. Run the tests one by one. After each, running and startup are compared
+#      with the backup; a test that left changes is named and the switch is
+#      put back (startup copied back, then a reboot) before the next test.
+#   3. Restore, always, even when a test failed or the run was cancelled:
+#      the switch is compared with the backup once more and put back if it
+#      differs.
+#
+# Only the lab switch can be touched: the scripts refuse any address but
+# SBS_LAB_HOST. The configurations never leave the runner; the job log names
+# changed lines by their first words only, since this repository's logs are
+# public.
+#
+# Security: this repository is public, and a pull request from a fork can
+# carry any workflow file. So this workflow starts only by hand
+# (workflow_dispatch, which needs write access), never on pull_request, and
+# the runner itself refuses every job that is not this workflow started by
+# push, workflow_dispatch or schedule (lab-runner/job-started-guard.*, set up
+# on the runner as its job-started hook). Secrets are never given to a
+# fork's pull request in any case.
+#
+# Start it from the Actions tab (Live switch tests > Run workflow), or:
+#   gh api -X POST repos/josvitt/sbs-management-tool/actions/workflows/live-switch-tests.yml/dispatches \
+#     -f ref=<branch> -f 'inputs[tests]=vlans,ports'
+name: Live switch tests
+
+on:
+  workflow_dispatch:
+    inputs:
+      tests:
+        description: 'Tests to run: all, or names such as vlans,ports,probe-pnp (see scripts/lab-run.js)'
+        required: true
+        default: all
+        type: string
+
+permissions:
+  contents: read
+
+# One run at a time on the one lab switch; a second run waits.
+concurrency:
+  group: lab-switch
+  cancel-in-progress: false
+
+jobs:
+  live:
+    name: Live tests on the lab switch
+    if: github.repository == 'josvitt/sbs-management-tool' && github.event_name == 'workflow_dispatch'
+    runs-on: [self-hosted, sbs-lab]
+    timeout-minutes: 360
+    env:
+      # The one switch these scripts may change.
+      SBS_LAB_HOST: 192.168.98.253
+      SNMP_MAX_RPS: '20'
+    # The community is given only to the steps that talk to the switch, never
+    # to npm ci (whose packages' install scripts would see it).
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - run: npm ci --no-audit --no-fund
+
+      - name: Check the community secret is set
+        shell: node {0}
+        env:
+          SBS_COMM: ${{ secrets.SBS_LAB_COMMUNITY }}
+        run: |
+          if (!process.env.SBS_COMM) {
+            console.error('The repository secret SBS_LAB_COMMUNITY is not set (docs/LAB-RUNNER.md, step 4).');
+            process.exit(1);
+          }
+
+      - name: Back up the lab switch
+        id: backup
+        timeout-minutes: 15
+        env:
+          SBS_COMM: ${{ secrets.SBS_LAB_COMMUNITY }}
+        run: node scripts/lab-guard.js backup ${{ env.SBS_LAB_HOST }}
+
+      - name: Run the tests
+        timeout-minutes: 300
+        env:
+          SBS_COMM: ${{ secrets.SBS_LAB_COMMUNITY }}
+          LAB_TESTS: ${{ inputs.tests }}
+        run: node scripts/lab-run.js ${{ env.SBS_LAB_HOST }} --results=lab-results
+
+      # Runs even when a test failed or the run was cancelled, but only once
+      # the backup exists: without one there is nothing to put back.
+      - name: Put the lab switch back as backed up
+        if: always() && steps.backup.outcome == 'success'
+        timeout-minutes: 40
+        env:
+          SBS_COMM: ${{ secrets.SBS_LAB_COMMUNITY }}
+        run: node scripts/lab-guard.js restore ${{ env.SBS_LAB_HOST }} --label=final
+
+      # The tests' own results files: the community is never in them.
+      - name: Keep the test results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lab-results
+          path: lab-results/
+          retention-days: 14
+          if-no-files-found: ignore

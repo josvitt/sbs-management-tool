@@ -207,6 +207,11 @@ All of these are in the app folder. None of them are replaced by an update.
   own code, reads them back and puts everything back. They never save the
   configuration. They share `scripts/lib/switch-test-kit.js`, and
   `docs/SWITCH-NOTES.md` says what each one proved.
+- **Live tests on the lab switch, unattended:** the **Live switch tests**
+  workflow runs them on 192.168.98.253 from a self-hosted runner in the lab,
+  backs the switch up first and puts it back afterwards
+  (`scripts/lab-guard.js`, `scripts/lab-run.js`). Setup and safety:
+  [docs/LAB-RUNNER.md](docs/LAB-RUNNER.md).
 - **Releases:** every merge to `main` is published as a GitHub release,
   but only once its tests pass. In the pull request, bump `version` in
   `package.json` and add `release-notes/v<version>.md` in plain language.
@@ -222,4 +227,6 @@ All of these are in the app folder. None of them are replaced by an update.
   panels are built: visual design, behaviour and the shared helpers.
 - [docs/SWITCH-NOTES.md](docs/SWITCH-NOTES.md) covers how the Catalyst
   switches behave over SNMP and the CLI, and how the code handles that.
+- [docs/LAB-RUNNER.md](docs/LAB-RUNNER.md) covers the lab runner: how the
+  live switch tests run unattended, and how to set the runner up.
 - `release-notes/` has what changed in each version.
