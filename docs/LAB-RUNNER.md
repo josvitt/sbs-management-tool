@@ -185,3 +185,16 @@ which lines differ (first words only); the full lines are in
 is `running.cfg` and `startup.cfg` there. Rebooting the switch loads the
 backed-up startup; anything that is not in the configuration (an SSH host
 key, a certificate, a file on flash) is not covered by the backup.
+
+## Proven on the lab switch
+
+5 Dec 2026, .253 (C1300-24MGP-4X), from the Windows PC with the scripts run by
+hand: the backup saved running to startup (it had unsaved changes) and copied
+both, 171 lines each, in about 9 s; a compare read SAME AS THE BACKUP;
+`lab-run.js --tests=logs` passed 10 of 10 checks with the switch as backed up
+afterwards; a restore with nothing changed ended RESTORED OK without a
+reboot. Then sysContact was changed over SNMP and not saved: the restore
+named the changed line (`snmp-server contact …`, value hidden), rebooted the
+switch, which was back after 130 s, and ended RESTORED OK with the original
+contact, 182 s in all. Running read after the reboot matched the backup
+exactly, so a reboot is a clean put-back on this firmware (4.1.9.92).
