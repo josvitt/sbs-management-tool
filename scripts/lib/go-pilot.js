@@ -343,7 +343,7 @@ const WRITE_ROUTES = [
   'ports/protected', 'ports/udld', 'ports/udld/port', 'ports/green', 'ports/green/port', 'ports/cable-test',
   'access/banner', 'access/banner/show', 'access/lockout', 'access/signin', 'access/lockout/end', 'access/certificate',
   'access/certificate/request', 'access/certificate/import', 'access/ssh-algorithms', 'access/ssh-key',
-  'access/ssh-key/delete', 'access/ssh-key/option'
+  'access/ssh-key/delete', 'access/ssh-key/option', 'snmp/set', 'port/admin'
 ].map((r) => 'POST /api/' + r));
 
 /**
@@ -784,7 +784,27 @@ function writeRequests(host) {
     w('SSH key, no user', 'access/ssh-key', { key: 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPB/OZWCdFrxf7JWIZqFXP74YwV/VFmi8uTSw9zTnfaq test' }),
     w('SSH key delete, none', 'access/ssh-key/delete', { user: 'nobody' }),
     w('SSH key sign-in on', 'access/ssh-key/option', { option: 'keyAuth', on: true }),
-    w('SSH key sign-in, bad option', 'access/ssh-key/option', { option: 'password', on: true })
+    w('SSH key sign-in, bad option', 'access/ssh-key/option', { option: 'password', on: true }),
+    // routes/snmp.js /api/snmp/set (an unusual type or value is Node's, behind Go)
+    w('raw SET of an integer by name', 'snmp/set', { varbinds: [{ oid: 'rlLldpEnabled.0', type: 'Integer', value: '2' }] }),
+    w('raw SET of two values', 'snmp/set', { varbinds: [{ oid: '1.3.6.1.2.1.1.6.0', type: 'OctetString', value: 'Lab rack 2' }, { oid: '1.3.6.1.2.1.1.4.0', type: 'OCTET STRING', valueHex: '6e 6f 63' }] }),
+    w('raw SET, odd hex', 'snmp/set', { varbinds: [{ oid: '1.3.6.1.2.1.1.6.0', type: 'OctetString', valueHex: 'abc' }] }),
+    w('raw SET, unknown type', 'snmp/set', { varbinds: [{ oid: '1.3.6.1.2.1.1.6.0', type: 'String', value: 'x' }] }),
+    w('raw SET, no type', 'snmp/set', { varbinds: [{ oid: '1.3.6.1.2.1.1.6.0', value: 'x' }] }),
+    w('raw SET, unknown name', 'snmp/set', { varbinds: [{ oid: 'noSuchThing.0', type: 'Integer', value: 1 }] }),
+    w('raw SET, a MAC as text', 'snmp/set', { varbinds: [{ oid: '1.3.6.1.2.1.17.5.1.1.1.0.17.34.51.68.85.0', type: 'OctetString', value: '00-11-22-33-44-55' }] }),
+    w('raw SET, a gauge', 'snmp/set', { varbinds: [{ oid: '1.3.6.1.4.1.9.6.1.101.74.6.0', type: 'Gauge32', value: 600 }] }),
+    w('raw SET, an address', 'snmp/set', { varbinds: [{ oid: '1.3.6.1.2.1.4.21.1.7.10.0.0.0', type: 'IpAddress', value: '10.0.0.254' }] }),
+    w('raw SET, an integer that is not one', 'snmp/set', { varbinds: [{ oid: '1.3.6.1.2.1.1.6.0', type: 'Integer', value: 'abc' }] }),
+    w('raw SET, a gauge out of range', 'snmp/set', { varbinds: [{ oid: '1.3.6.1.2.1.1.6.0', type: 'Gauge32', value: -1 }] }),
+    w('raw SET, a decimal, then an unknown type', 'snmp/set', { varbinds: [{ oid: '1.3.6.1.2.1.1.6.0', type: 'Integer', value: 1.5 }, { oid: '1.3.6.1.2.1.1.6.0', type: 'Nope', value: 1 }] }),
+    w('raw SET, nothing', 'snmp/set', { varbinds: [] }),
+    // routes/ports.js /api/port/admin
+    w('port 3 down', 'port/admin', { ifIndex: 3, action: 'down' }),
+    w('port 3 up, as text', 'port/admin', { ifIndex: '3', action: 'up' }),
+    w('port admin, bad action', 'port/admin', { ifIndex: 3, action: 'off' }),
+    w('port admin, no port', 'port/admin', { action: 'up' }),
+    w('port admin, null port', 'port/admin', { ifIndex: null, action: 'up' })
   ];
 }
 

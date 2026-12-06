@@ -18,6 +18,8 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /api/ping", s.post(s.ping))
 	s.mux.HandleFunc("POST /api/snmp/get", s.post(s.snmpGet))
 	s.mux.HandleFunc("POST /api/snmp/walk", s.post(s.snmpWalk))
+	s.mux.HandleFunc("POST /api/snmp/set", s.snmpSet)
+	s.mux.HandleFunc("POST /api/port/admin", s.post(s.portAdmin))
 	s.readRoutes()
 	s.moduleRoutes()
 	s.writeRoutes()
