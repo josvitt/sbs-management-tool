@@ -49,6 +49,9 @@ async function main() {
     const agent = port + 50;
     const dir = installFolder([{ id: 'a1b2c3d4e5f60718', host: HOST, target: { host: HOST, port: 161, version: '2c', community: 'public' }, interval: 300 }]);
     const go = await startServer(bin, [], dir, port + 5, Object.assign({ SBS_SNMP_REDIRECT: HOST + '=127.0.0.1:' + agent }, GO_COLLECTOR_ENV));
+    // If it stops before the check ends, say why (its last output).
+    let done = false;
+    go.proc.on('exit', (code, sig) => { if (!done) console.log('The Go server stopped (' + (code != null ? code : sig) + '). Its last output:\n' + go.output().slice(-6000)); });
     try {
       // The collector's first full read, which the snapshot cases need.
       await waitForSnapshot(go.port, HOST);
@@ -112,6 +115,7 @@ async function main() {
       failures += problems.length;
       for (const p of problems) console.log('  ' + p);
     } finally {
+      done = true;
       node.stop();
       await go.stop();
     }
