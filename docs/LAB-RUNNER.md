@@ -61,6 +61,9 @@ front and Node behind it, as the app runs, instead of the Node routes in
 the test's own process (`scripts/lib/switch-test-kit.js startApp`,
 `SBS_TEST_SERVER=go`): the writes Go has moved are then made by Go.
 
+A `:flag` after the name (`maint:roundtrip`, `maint:roundtrip@go`) adds
+`--flag` to the test's arguments, for the steps a test runs only when asked.
+
 Only one run uses the switch at a time; a second one waits for the first.
 
 ## Why fork pull requests can never run here

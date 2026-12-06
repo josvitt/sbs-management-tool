@@ -431,4 +431,13 @@ function status() {
   return { listening, port: listenPort, inFlight: transfers.size, held: completed.size, offered: offers.size };
 }
 
-module.exports = { start, expect, forget, status, offer, withdraw, wasServed, DEFAULT_PORT };
+/** Offer a file; resolves once it can be read (the switch may be told to fetch it). */
+function offerReady(name, buffer, ttlMs) {
+  offer(name, buffer, ttlMs);
+  return Promise.resolve();
+}
+
+// Behind the Go server, its TFTP server is the one (tftp-bridge.js).
+module.exports = process.env.SBS_COLLECTOR_URL
+  ? require('./tftp-bridge').create(process.env.SBS_COLLECTOR_URL, process.env.SBS_INTERNAL_TOKEN)
+  : { start, expect, forget, status, offer, offerReady, withdraw, wasServed, DEFAULT_PORT };

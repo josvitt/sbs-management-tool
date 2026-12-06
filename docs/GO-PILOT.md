@@ -24,7 +24,8 @@ With `SBS_NODE` set, the Go server (`go/internal/api/hybrid.go`):
 
 - listens on `PORT` as before and starts `node-server.js` as its own child
   on a free loopback port, with `SBS_LAUNCHED=1`, so Node stops when its
-  stdin closes. Node's TFTP, syslog and trap receivers stay as they were.
+  stdin closes. Node's syslog and trap receivers stay as they were; the
+  TFTP receiver is Go's (below).
 - answers the routes it has and hands every other request to Node through
   a reverse proxy: the page and its files, the writes not moved yet, the
   file receivers' routes,
@@ -37,8 +38,8 @@ With `SBS_NODE` set, the Go server (`go/internal/api/hybrid.go`):
   (`after-write`, with the OIDs written), a trap's re-read (`refresh`),
   `flag-config`, `flag-settings` and `reload` are POSTs to
   `/internal/collector/*` on the Go server.
-- pulls the running config for the change check from Node's TFTP
-  receiver (`POST /internal/config/fetch`), which stores it in the config
+- pulls the running config for the change check through Node's config
+  fetch (`POST /internal/config/fetch`), which stores it in the config
   history as Node's collector did and gives back the version.
 - passes on Node's exit code when Node stops on its own (75 for an update,
   so the launcher runs the update step), and on a stop closes Node's stdin
@@ -243,6 +244,15 @@ one is written to `known-hosts.json` as known-hosts.js writes it. Node's
 known-hosts.js reads the file again when it changed, so the app's terminal,
 still Node's, takes the new key at once.
 
+Since 2.58.0 the TFTP receiver (`go/internal/tftp`, a port of tftp.js) is
+the Go server's: it holds UDP 69 (or `TFTP_PORT`). Node's tftp.js is
+replaced by `tftp-bridge.js` when `SBS_COLLECTOR_URL` is set, so the
+transfers Node still starts reach it over `/internal/tftp/*` with the
+token: `start`, `expect` (the file is the answer's body), `forget`,
+`offer` (the file is the request's body; `name`, `ttlMs` in the query),
+`served` (answers once a client read the whole offer), `was-served`,
+`withdraw`, `status`.
+
 The other writes are still Node's, answered behind Go: the ones that move
 a file over TFTP (config fetch, sync and restore, firmware, the capture
 copy, the OPC fetch) and `/api/syslog/configure`.
@@ -340,7 +350,7 @@ elsewhere under the same name (the recorded switch in the checks).
   `go-front`) puts the built server in an install folder's `bin/` with the
   lab switch saved, checks the launcher picks it, starts it as the launcher
   does, waits for the Go collector's first full read and for the running
-  config it pulls through Node's TFTP receiver (UDP 69) to reach the config
+  config it pulls through the Go server's TFTP receiver (UDP 69) to reach the config
   history, writes the time zone through Go and waits for its collector to
   read it back onto its snapshot, puts it back, and stops.
 

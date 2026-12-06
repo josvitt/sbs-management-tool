@@ -21,6 +21,7 @@ import (
 	"github.com/josvitt/sbs-management-tool/go/internal/health"
 	"github.com/josvitt/sbs-management-tool/go/internal/mib"
 	"github.com/josvitt/sbs-management-tool/go/internal/snmpx"
+	"github.com/josvitt/sbs-management-tool/go/internal/tftp"
 	"github.com/josvitt/sbs-management-tool/go/internal/vault"
 )
 
@@ -34,13 +35,14 @@ type Server struct {
 	History   *store.History
 	Events    *store.Events
 	Collector *collector.Collector
+	TFTP      *tftp.Server // the app's TFTP server (tftp.js)
 
 	hybrid *hybrid // the Node server behind, when SBS_NODE names it
 }
 
 // New makes the server for an install folder.
 func New(appDir string) *Server {
-	s := &Server{AppDir: appDir, MIB: mib.Load(filepath.Join(appDir, "public", "mib", "oid-db.json")), Vault: vault.New(appDir)}
+	s := &Server{AppDir: appDir, MIB: mib.Load(filepath.Join(appDir, "public", "mib", "oid-db.json")), Vault: vault.New(appDir), TFTP: tftp.New()}
 	health.SetAppDir(appDir)
 	s.History = store.NewHistory(appDir)
 	s.Events = store.NewEvents(appDir)
@@ -53,6 +55,7 @@ func New(appDir string) *Server {
 	s.routes()
 	if s.hybrid != nil {
 		s.internalRoutes()
+		s.tftpRoutes()
 		s.mux.HandleFunc("/", s.passOn)
 	} else {
 		s.mux.Handle("/", http.FileServer(http.Dir(filepath.Join(appDir, "public"))))

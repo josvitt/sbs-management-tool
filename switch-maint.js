@@ -189,7 +189,7 @@ async function pushFile(buildSession, opts) {
   const fileName = given || ((dest === 'startup' ? 'restore-' : 'image-') + Date.now().toString(36) + '-' +
     crypto.randomBytes(6).toString('hex') + (dest === 'startup' ? '.cfg' : '.bin'));
   const timeoutMs = Number(opts.timeoutMs) || (dest === 'image' ? 20 * 60000 : 120000);
-  tftp.offer(fileName, opts.buffer, timeoutMs + 60000);
+  await tftp.offerReady(fileName, opts.buffer, timeoutMs + 60000);
 
   const session = buildSession();
   session.on('error', (err) => log.error('maint', 'SNMP session error', { message: err.message }));
@@ -225,7 +225,7 @@ async function pushFile(buildSession, opts) {
       });
       try { await setVarbinds(session, [{ oid: copyOid(COL.rowStatus, index), type: snmp.ObjectType.Integer, value: ROW.destroy }]); }
       catch (e) { /* already gone */ }
-      const served = tftp.wasServed(fileName);
+      const served = await tftp.wasServed(fileName);
       if (done.failed) throw new Error('The switch reported ' + (done.state || 'a failure') + ' copying the file' +
         (served ? '' : '. It never read the file: it must reach this machine on UDP ' + port) + '.');
       if (!done.finished) throw new Error('The copy did not finish in ' + Math.round(timeoutMs / 1000) + ' s (last state: ' + (done.state || 'unknown') + ').');

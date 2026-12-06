@@ -11,7 +11,7 @@
  *      Node the page and the rest, and the routes between them refuse a
  *      caller without the token.
  *   2. The Go collector reads the switch, and its first full read pulls the
- *      running config through Node's TFTP receiver into the config history.
+ *      running config through the Go server's TFTP receiver into the config history.
  *   3. A write the Go server makes itself (the time zone, to +01:30 "TST")
  *      holds its collector, which reads it back onto its snapshot; then it
  *      is put back.
@@ -91,7 +91,7 @@ function filesUnder(dir) {
     const snap = await waitForSnapshot(PORT, host, 300000);
     check('the Go collector read the switch', !!(snap && snap.data && snap.data.collectedAt), Math.round((Date.now() - t0) / 1000) + ' s');
     const pulled = await until(() => filesUnder(path.join(dir, 'config-history')) > 0, 180000);
-    check('its first full read pulled the running config through Node\'s TFTP receiver', pulled,
+    check('its first full read pulled the running config through the Go server\'s TFTP receiver', pulled,
       pulled ? 'a version is in the config history' : 'no version stored; ' + (go.output().match(/Config pull[^\n]*/) || ['no log line'])[0]);
 
     // ---- 3. A write through Go, read back by its collector ---------------------
