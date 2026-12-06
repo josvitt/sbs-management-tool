@@ -7,9 +7,9 @@
  * closes). scripts/check-bundle.js runs it in an unpacked release bundle on
  * Linux and on Windows.
  *
- * With the Go server in front it also checks that Go started node-server.js
- * behind itself: the page and /api/state come from Node through Go, and the
- * routes between the two refuse a caller without the token.
+ * With the Go server it also checks that Go answers alone: no node-server.js
+ * started behind it, and the routes a Node server behind would use refuse
+ * a caller (they are not there at all).
  *
  *   node scripts/start-check.js      (prints "start-check ok: <program>")
  */
@@ -68,7 +68,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const exited = new Promise((resolve) => child.on('exit', (code) => resolve(code)));
   const killer = setTimeout(() => { child.kill(); fail('the server did not answer in 60 s', out); }, 60000);
 
-  // The page, from Node (behind Go, or alone).
+  // The page, from the server the launcher starts.
   let page = null;
   for (;;) {
     page = await get(port, '/');
@@ -84,7 +84,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     if (!stats || stats.status !== 200) fail('/api/mib/stats answered ' + (stats && stats.status), out);
     const internal = await get(port, '/internal/collector/reload', 'POST');
     if (!internal || internal.status !== 404) fail('/internal/collector/reload without the token answered ' + (internal && internal.status), out);
-    if (!/Node server started behind the Go server/.test(out)) fail('the Go server did not say it started Node', out);
+    if (/Node server started behind/.test(out)) fail('the Go server started Node behind itself', out);
   }
   clearTimeout(killer);
 
@@ -94,7 +94,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const code = await exited;
   clearTimeout(stopTimer);
   if (code !== 0) fail(prog.name + ' stopped with code ' + code, out);
-  // Node behind must be gone too: nothing answers on the port.
+  // Nothing answers on the port any more (nor a Node server behind, with SBS_SERVER=hybrid).
   await sleep(500);
   if (await get(port, '/')) fail('something still answers on the port after the stop', out);
   const behind = /Node server started behind the Go server on 127\.0\.0\.1:(\d+)/.exec(out);

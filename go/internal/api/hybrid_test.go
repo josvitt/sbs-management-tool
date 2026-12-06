@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"net/http/httputil"
 	"net/url"
+	"strings"
 	"testing"
 )
 
@@ -105,5 +106,20 @@ func TestHandedOnToNode(t *testing.T) {
 	w := call(s, "GET", "/", "", nil)
 	if n := len(w.Header().Values("X-Frame-Options")); n != 1 {
 		t.Fatalf("X-Frame-Options %d times", n)
+	}
+}
+
+func TestAloneWhenTheLauncherSaysSo(t *testing.T) {
+	t.Setenv("SBS_NODE", "node")
+	t.Setenv("SBS_HYBRID", "0")
+	s := New(t.TempDir())
+	if s.Hybrid() {
+		t.Fatal("SBS_HYBRID=0, but Node would start behind")
+	}
+	if w := call(s, "POST", "/internal/collector/reload", "", map[string]any{}); w.Code != 404 {
+		t.Fatalf("%d", w.Code)
+	}
+	if w := get(s, "/api/nothing", nil); w.Code != 404 || !strings.Contains(w.Body.String(), "Cannot GET") {
+		t.Fatalf("%d %q", w.Code, w.Body)
 	}
 }

@@ -51,7 +51,7 @@ test('without a built Go server the program is node-server.js, and it is in the 
   assert.ok(fs.existsSync(p.file));
 });
 
-test('the Go server built for this machine is the program, with this Node behind it, unless SBS_SERVER=node', () => {
+test('the Go server built for this machine is the program, alone, unless SBS_SERVER says hybrid or node', () => {
   const dir = tmpDir();
   const exe = path.join(dir, 'bin', 'sbs-server-windows-amd64.exe');
   fs.mkdirSync(path.dirname(exe), { recursive: true });
@@ -60,6 +60,8 @@ test('the Go server built for this machine is the program, with this Node behind
   assert.equal(p.command, exe);
   assert.deepEqual(p.args, ['-app', dir]);
   assert.equal(p.env.SBS_NODE, process.execPath);
+  assert.equal(p.env.SBS_HYBRID, '0');
+  assert.equal(launcher.program(dir, { SBS_SERVER: 'hybrid' }, 'win32', 'x64').env.SBS_HYBRID, '1');
   assert.deepEqual(p.check, ['-check', '-app', dir]);
   assert.equal(launcher.program(dir, { SBS_SERVER: 'node' }, 'win32', 'x64').name, 'node-server.js');
   // Built for another machine only: Node.
@@ -242,4 +244,17 @@ test('the real app: server.js starts node-server.js, which answers and stops wit
   // The port is free again: a new app can start.
   await new Promise((resolve, reject) => { const s = net.createServer().once('error', reject).listen(port, '127.0.0.1', () => s.close(resolve)); });
   fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+});
+
+test('on Windows the launcher sets an old service definition to a fixed restart wait', async () => {
+  const dir = tmpDir();
+  const xml = path.join(dir, 'daemon', 'sbsmanagementtool.xml');
+  const before = '<service>\r\n\t<executable>C:\\node.exe</executable>\r\n\t<argument>C:\\app\\node_modules\\node-windows\\lib\\wrapper.js</argument>\r\n' +
+    '\t<argument>--grow</argument>\r\n\t<argument>0.25</argument>\r\n\t<argument>--wait</argument>\r\n\t<argument>1</argument>\r\n</service>\r\n';
+  write(xml, before);
+  const said = [];
+  const { code } = await run({ appDir: dir, platform: 'win32', log: (m) => said.push(m), program: fakeProgram(dir, 'process.exit(0);') });
+  assert.equal(code, 0);
+  assert.notEqual(read(xml), before);
+  assert.ok(said.some((m) => /fixed|again \d+ s after it exits/.test(m)), said.join('\n'));
 });

@@ -60,10 +60,13 @@ func freePort() (int, error) {
 	return ln.Addr().(*net.TCPAddr).Port, nil
 }
 
-// setupHybrid reads SBS_NODE; without it the Go server answers alone.
+// setupHybrid reads SBS_NODE and SBS_HYBRID: Node behind only when
+// SBS_NODE names it and SBS_HYBRID is not "0" (the launcher sets "0" unless
+// SBS_SERVER=hybrid asks for Node behind); otherwise the Go server answers
+// alone, and SBS_NODE is only the Node the updater checks a release with.
 func (s *Server) setupHybrid() {
 	node := os.Getenv("SBS_NODE")
-	if node == "" {
+	if node == "" || os.Getenv("SBS_HYBRID") == "0" {
 		return
 	}
 	port, err := freePort()
@@ -113,7 +116,7 @@ func (s *Server) StartNode(goPort string) error {
 	cmd.Dir = s.AppDir
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 	cmd.Env = append(os.Environ(), "PORT="+strconv.Itoa(h.port), "SBS_BIND=127.0.0.1", "SBS_LAUNCHED=1",
-		"SBS_COLLECTOR_URL=http://127.0.0.1:"+goPort, "SBS_INTERNAL_TOKEN="+h.token, "SBS_NODE=")
+		"SBS_COLLECTOR_URL=http://127.0.0.1:"+goPort, "SBS_INTERNAL_TOKEN="+h.token, "SBS_NODE=", "SBS_HYBRID=")
 	in, err := cmd.StdinPipe()
 	if err != nil {
 		return err

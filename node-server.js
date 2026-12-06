@@ -166,16 +166,6 @@ server.listen(PORT, BIND, () => {
   }
   // Also print plainly so it's obvious in the console which build is live.
   console.log('BUILD:', BUILD_MARKER);
-  // A Windows service installed before 2.17.1 waits longer after every
-  // restart; set it to a fixed wait, from its next start (service-location.js).
-  if (process.platform === 'win32') {
-    const serviceLocation = require('./service-location');
-    const fixed = serviceLocation.fixServiceRestartWait(__dirname);
-    if (fixed.length) {
-      log.info('server', 'Set the Windows service to start the app again ' + serviceLocation.RESTART_WAIT_S +
-        ' s after it exits, every time; this applies from the next service start or reboot', { files: fixed });
-    }
-  }
   startCollector();
   // Daily update check (it never installs on its own), and, after an update,
   // marking the new version good once it has stayed up for a minute.
