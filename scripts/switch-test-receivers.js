@@ -100,7 +100,7 @@ function openStream(pathname) {
     const sysOk = check('the Go server\'s syslog receiver listens on 514', ss.status === 200 && ss.body.listening && ss.body.port === 514, JSON.stringify(ss.body));
     const trapOk = check('its trap receiver listens on 162', ts.status === 200 && ts.body.listening && ts.body.port === 162, JSON.stringify(ts.body));
     const count = (re) => (go.output().match(re) || []).length;
-    check('Node behind it started no receiver of its own', count(/Syslog receiver listening/g) === 1 && count(/Trap receiver listening/g) === 1,
+    check('one receiver of each kind started', count(/Syslog receiver listening/g) === 1 && count(/Trap receiver listening/g) === 1,
       count(/Syslog receiver listening/g) + ' syslog and ' + count(/Trap receiver listening/g) + ' trap receiver(s) started');
     const listening = sysOk && trapOk;
     if (!listening) throw new Error('the receivers are not listening');

@@ -75,28 +75,28 @@ function createKit(opts) {
     return server;
   }
   // SBS_TEST_SERVER=go (lab-run.js name@go): the Go server as the launcher
-  // runs it, in a copy of the app, with node-server.js behind it for the
-  // routes Go does not have; the requests are the test's own, so it is the
-  // Go writes that reach the switch. Its collector is held off, so the
+  // runs it, in a copy of the app, alone (no node-server.js behind it); the
+  // requests are the test's own, so it is the Go writes that reach the
+  // switch. Its collector is held off, so the
   // switch is read only when the test asks.
   async function startGo() {
     const goPilot = require('./go-pilot');
     const bin = process.env.SBS_GO_SERVER || goPilot.buildPilot();
     const dir = goPilot.installFolder([]);
     const port = 4400 + Math.floor(Math.random() * 400);
-    // Node behind it keeps the trusted SSH keys in the file this test reads
-    // (known-hosts.js), not in the copy's own.
+    // The trusted SSH keys in the file this test reads (known-hosts.js),
+    // not in the copy's own.
     const knownHostsFile = process.env.SBS_KNOWN_HOSTS_FILE || path.join(__dirname, '..', '..', 'known-hosts.json');
     // TFTP on the port the switch uses (69, or TFTP_PORT), as installed: the
     // switch cannot be told another. A test with @go then leaves it to the app.
-    const go = await goPilot.startServer(bin, [], dir, port, { SBS_NODE: process.execPath, COLLECT_INITIAL_DELAY_MS: '3600000',
+    const go = await goPilot.startServer(bin, [], dir, port, { SBS_NODE: process.execPath, SBS_HYBRID: '0', COLLECT_INITIAL_DELAY_MS: '3600000',
       SBS_KNOWN_HOSTS_FILE: knownHostsFile, TFTP_PORT: process.env.TFTP_PORT || '' });
     for (let i = 0; i < 300; i++) {
       const up = await fetch('http://127.0.0.1:' + port + '/').then((r) => r.ok).catch(() => false);
       if (up) break;
       await wait(200);
     }
-    say('The Go server is in front (port ' + port + '), Node behind it');
+    say('The Go server answers alone (port ' + port + ')');
     kit.base = 'http://127.0.0.1:' + port;
     const server = { close: () => go.stop().then(() => { try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 }); } catch (e) { /* temp */ } }) };
     kit.server = server;

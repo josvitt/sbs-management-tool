@@ -17,7 +17,7 @@
  *    binary for this platform, node-windows' service wrapper, ssh2.
  * 6. The server the launcher starts there runs, answers and stops
  *    (scripts/start-check.js): on Linux and Windows, the Go server built
- *    into bin/ with node-server.js behind it.
+ *    into bin/, alone.
  */
 
 const fs = require('fs');
@@ -73,7 +73,7 @@ try {
   `;
   console.log(execFileSync(process.execPath, ['-e', probe], opts).trim());
   // 6. The server the launcher would start runs from the bundle, answers,
-  //    and stops (the Go server with Node behind it, where it is built).
+  //    and stops (the Go server alone, where it is built).
   console.log(execFileSync(process.execPath, [path.join('scripts', 'start-check.js')], opts).trim());
   console.log('check-bundle ok: ' + path.basename(file));
 } finally {

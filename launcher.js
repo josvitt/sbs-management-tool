@@ -24,8 +24,11 @@
  *     going back (docs/UPDATE-PROTOCOL.md section 4).
  *
  * The server is the Go server when the release has one built for this
- * machine (bin/), with node-server.js behind it, and node-server.js alone
- * otherwise, or when SBS_SERVER=node says so (program()). This path was run
+ * machine (bin/), answering every route itself, and node-server.js alone
+ * otherwise. Two fallbacks, set for the service or before start.bat:
+ * SBS_SERVER=hybrid starts node-server.js behind the Go server, as releases
+ * 2.56 to 2.66 did, and SBS_SERVER=node runs node-server.js alone
+ * (program()). This path was run
  * in the field by Node releases before the Go server depended on it
  * (docs/UPDATE-PROTOCOL.md section 6). It loads nothing but Node's own
  * modules and update-boot.js, so a broken file elsewhere in a release
@@ -52,7 +55,7 @@ const MAX_RESTARTS = 5;
  */
 function program(appDir, env, platform, arch) {
   env = env || process.env;
-  const go = goProgram(appDir, platform || process.platform, arch || process.arch);
+  const go = goProgram(appDir, platform || process.platform, arch || process.arch, env);
   if (go && env.SBS_SERVER !== 'node' && fs.existsSync(go.file)) return go;
   const file = path.join(appDir, 'node-server.js');
   return { command: process.execPath, args: [file], name: 'node-server.js', file };
@@ -60,18 +63,20 @@ function program(appDir, env, platform, arch) {
 
 /**
  * The Go server built for this machine (bin/, scripts/build-bundle.sh), or
- * null for a machine no build is made for. It answers what it has ported
- * and starts node-server.js behind itself for the rest, with this Node
- * (SBS_NODE; docs/GO-PILOT.md "Go in front"). `check` is how
- * scripts/self-check.js asks it whether it runs here.
+ * null for a machine no build is made for. SBS_NODE is this Node, which
+ * its updater checks a downloaded release with (scripts/self-check.js);
+ * SBS_HYBRID=0 keeps it from starting node-server.js behind itself, unless
+ * SBS_SERVER=hybrid asks for that (docs/GO-PILOT.md "Go in front"). `check`
+ * is how scripts/self-check.js asks it whether it runs here.
  */
-function goProgram(appDir, platform, arch) {
+function goProgram(appDir, platform, arch, env) {
   const os = { win32: 'windows', linux: 'linux', darwin: 'darwin' }[platform];
   const cpu = { x64: 'amd64', arm64: 'arm64' }[arch];
   if (!os || !cpu) return null;
   const name = 'sbs-server-' + os + '-' + cpu + (os === 'windows' ? '.exe' : '');
   const file = path.join(appDir, 'bin', name);
-  return { command: file, args: ['-app', appDir], name, file, env: { SBS_NODE: process.execPath }, check: ['-check', '-app', appDir] };
+  const hybrid = (env || {}).SBS_SERVER === 'hybrid';
+  return { command: file, args: ['-app', appDir], name, file, env: { SBS_NODE: process.execPath, SBS_HYBRID: hybrid ? '1' : '0' }, check: ['-check', '-app', appDir] };
 }
 
 function versionOf(appDir) {
@@ -206,6 +211,23 @@ function main(opts) {
     try { c.stdin.end(); } catch (e) { /* it may be gone already */ }
     const t = setTimeout(() => { if (child === c) { log(prog.name + ' did not stop; ending it'); c.kill(); } }, stopWaitMs);
     if (t.unref) t.unref();
+  }
+
+  // A Windows service installed before 2.17.1 waits longer after every
+  // restart; set it to a fixed wait, from its next start. (Loaded here, not
+  // above, and never fatal: the launcher must start whatever else is broken.)
+  if ((opts.platform || process.platform) === 'win32' && opts.fixService !== false) {
+    try {
+      const serviceLocation = require('./service-location');
+      const fixed = serviceLocation.fixServiceRestartWait(appDir);
+      if (fixed.length) {
+        log('Set the Windows service to start the app again ' + serviceLocation.RESTART_WAIT_S +
+          ' s after it exits, every time; this applies from the next service start or reboot (' + fixed.join(', ') + ')');
+      }
+    } catch (e) {
+      // A folder without service-location.js (the tests' stand-in installs) has nothing to fix.
+      if (e.code !== 'MODULE_NOT_FOUND') log('Could not check the Windows service definition: ' + String(e.message).split('\n')[0]);
+    }
   }
 
   if (opts.signals !== false) {

@@ -1,21 +1,21 @@
 'use strict';
 
 /**
- * Live test of "Go in front, Node behind" (docs/GO-PILOT.md) on the lab
- * switch: the Go server started as the launcher starts it, with the switch
- * saved in its install folder, and node-server.js behind it.
+ * Live test of the Go server as the launcher starts it (docs/GO-PILOT.md),
+ * on the lab switch, with the switch saved in its install folder: alone,
+ * with no node-server.js behind it.
  *
  *   SBS_LAB_HOST=<lab switch> SBS_COMM=<community> node scripts/switch-test-go-front.js <address> [results folder]
  *
- *   1. The Go server starts Node behind itself; Go answers its own routes,
- *      Node the page and the rest, and the routes between them refuse a
- *      caller without the token.
+ *   1. The Go server answers the page and the API alone: it starts no Node
+ *      behind itself, and the routes a Node server behind would use are
+ *      not there.
  *   2. The Go collector reads the switch, and its first full read pulls the
  *      running config through the Go server's TFTP receiver into the config history.
  *   3. A write the Go server makes itself (the time zone, to +01:30 "TST")
  *      holds its collector, which reads it back onto its snapshot; then it
  *      is put back.
- *   4. Closing the Go server's stdin stops both servers.
+ *   4. Closing the Go server's stdin stops it.
  *
  * TFTP needs UDP port 69 free on this PC. The Go server is built with
  * `go build` unless SBS_GO_SERVER names a built one. Last line: RESTORED OK
@@ -75,18 +75,18 @@ function filesUnder(dir) {
     const picked = require('../launcher').program(dir, {});
     check('the launcher picks the Go server in a release that has one', picked.file === prog.file, picked.name);
 
-    // ---- 1. Go in front ------------------------------------------------------
+    // ---- 1. Go alone ----------------------------------------------------------
     // TFTP on its own port 69 (TFTP_PORT empty), as installed.
     go = await startServer(prog.command, prog.args, dir, PORT,
       Object.assign({}, prog.env, { TFTP_PORT: '', COLLECT_INITIAL_DELAY_MS: '200' }));
-    const nodeUp = await until(() => ask(PORT, { method: 'GET', url: '/' }).then((r) => r.status === 200).catch(() => false), 60000);
-    check('the Go server started Node behind itself', nodeUp && /Node server started behind the Go server/.test(go.output()));
+    const up = await until(() => ask(PORT, { method: 'GET', url: '/' }).then((r) => r.status === 200).catch(() => false), 60000);
+    check('the Go server answers, with no Node behind it', up && !/Node server started behind/.test(go.output()));
     const page = await ask(PORT, { method: 'GET', url: '/' });
-    check('the page comes from Node through Go', page.status === 200 && /<html/i.test(String(page.body)), 'status ' + page.status);
+    check('the page comes from the Go server', page.status === 200 && /<html/i.test(String(page.body)), 'status ' + page.status);
     const internal = await ask(PORT, { method: 'POST', url: '/internal/collector/reload', body: {} });
-    check('the routes between the servers refuse a caller without the token', internal.status === 404, 'status ' + internal.status);
+    check('the routes a Node server behind would use are not there', internal.status === 404, 'status ' + internal.status);
 
-    // ---- 2. The Go collector, and the config pull through Node -----------------
+    // ---- 2. The Go collector, and the config pull ------------------------------
     const t0 = Date.now();
     const snap = await waitForSnapshot(PORT, host, 300000);
     check('the Go collector read the switch', !!(snap && snap.data && snap.data.collectedAt), Math.round((Date.now() - t0) / 1000) + ' s');
@@ -120,7 +120,7 @@ function filesUnder(dir) {
     await go.stop();
     go = null;
     const gone = await until(() => ask(PORT, { method: 'GET', url: '/api/mib/stats', timeoutMs: 2000 }).then(() => false).catch(() => true), 15000);
-    check('closing the Go server\'s stdin stops both servers', proc.exitCode === 0 && gone, 'exit ' + proc.exitCode);
+    check('closing the Go server\'s stdin stops it', proc.exitCode === 0 && gone, 'exit ' + proc.exitCode);
   } catch (e) {
     check('the test ran to the end', false, e.message);
     if (go) say(go.output().split('\n').slice(-30).join('\n'));

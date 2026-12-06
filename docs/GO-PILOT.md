@@ -16,11 +16,19 @@ leaves (`docs/STORAGE.md`) and under the launcher (`launcher.js`,
 `scripts/build-bundle.sh` builds `go/cmd/sbs-server` into the bundle's
 `bin/` for Windows (x64) and Linux (x64, arm64): `sbs-server-<os>-<cpu>`.
 `launcher.program` starts the one for its machine (`-app <folder>`,
-`SBS_NODE` naming the Node that runs the launcher), and `node-server.js`
-alone where there is none, or when `SBS_SERVER=node`. `scripts/self-check.js`
-runs it with `-check` before an update is swapped in.
+`SBS_NODE` naming the Node that runs the launcher, which the updater checks
+a downloaded release with), and `node-server.js` alone where there is none.
+`scripts/self-check.js` runs it with `-check` before an update is swapped in.
 
-With `SBS_NODE` set, the Go server (`go/internal/api/hybrid.go`):
+Since 2.67.0 the Go server answers every route alone: the launcher sets
+`SBS_HYBRID=0`. Two fallbacks remain while `node-server.js` is still in the
+bundle: `SBS_SERVER=hybrid` (Node behind Go, as 2.56.0 to 2.66.0 ran) and
+`SBS_SERVER=node` (Node alone). The launcher also sets an old Windows
+service definition to a fixed restart wait (`service-location.js`), which
+`node-server.js` did before.
+
+With `SBS_NODE` set and `SBS_HYBRID` not `0` (the hybrid fallback), the Go
+server (`go/internal/api/hybrid.go`):
 
 - listens on `PORT` as before and starts `node-server.js` as its own child
   on a free loopback port, with `SBS_LAUNCHED=1`, so Node stops when its

@@ -3,8 +3,10 @@
 // an install folder (its working folder, or -app). It is started by the
 // launcher the same way node-server.js is (launcher.js): PORT and SBS_BIND
 // say where it listens, and with SBS_LAUNCHED=1 it stops when its stdin
-// closes. With SBS_NODE naming the Node program it starts node-server.js
-// behind itself and hands it every route it does not answer (api/hybrid.go).
+// closes. It answers every route itself. With SBS_NODE naming the Node
+// program and SBS_HYBRID not "0" it also starts node-server.js behind itself
+// and hands it any route it does not answer (api/hybrid.go), the fallback
+// SBS_SERVER=hybrid gives.
 package main
 
 import (
