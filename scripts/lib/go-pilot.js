@@ -281,8 +281,13 @@ async function compareServers(nodePort, goPort, list, opts) {
  * and a trap's partial re-read. Times differ by nature; live, so do the
  * live rates and flash free space.
  */
+// A snapshot carries the target of the collection that made it. A "collect
+// now" that comes while another full collection is running is answered by
+// that one (collector.js nudge), so which request's target (with its port
+// and version, or the host alone) the last snapshot shows is a matter of
+// timing: its port and version are not compared.
 const SNAPSHOT_IGNORE = ['/at', '/checks/at', '/data/collectedAt', '/data/ports/cableTests/*/at', '/data/previousElapsedMs',
-  '/data/readStats', '/data/system/time/now', '/probe/ms'];
+  '/data/readStats', '/data/system/time/now', '/probe/ms', '/target/port', '/target/version'];
 const SNAPSHOT_LIVE_IGNORE = HEALTH_LIVE_IGNORE.map((p) => '/data' + p).concat(PNP_LIVE_IGNORE.map((p) => '/data/system' + p),
   // The MAC address table: a device is learned or ages out between two
   // collections a minute apart.
