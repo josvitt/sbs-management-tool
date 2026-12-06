@@ -3,7 +3,7 @@
 // - it names every route the app serves, and no route the app does not;
 // - it is a well-formed OpenAPI 3.1 file whose schemas compile;
 // - every example request it holds, replayed against the real server
-//   answering from a recorded switch (test/e2e/support/serve.js), gets an
+//   answering from a recorded switch (test/e2e/support/serve-go.js), gets an
 //   answer that fits the contract.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -25,11 +25,6 @@ test('the contract names every route the app serves, and nothing else', () => {
   const extra = listed.filter((r) => !routes.includes(r));
   assert.deepEqual(missing, [], 'routes with no entry in api/openapi.json (run: npm run api:draft)');
   assert.deepEqual(extra, [], 'entries in api/openapi.json for routes the app no longer has');
-  // The app's own say on which routes write to a switch is what the contract says.
-  for (const r of contract.routesInChild()) {
-    const op = spec.paths[contract.openApiPath(r.path)][r.method.toLowerCase()];
-    if (r.writesSwitch) assert.equal(op['x-writes-switch'], true, r.method + ' ' + r.path + ' writes to the switch');
-  }
 });
 
 test('the contract is OpenAPI 3.1 and every schema in it compiles', () => {
@@ -86,8 +81,8 @@ function unredact(v) {
 const PORT = 3970 + (process.pid % 20) * 2;
 
 function startApp() {
-  const child = spawn(process.execPath, [path.join(__dirname, 'e2e', 'support', 'serve.js')], {
-    env: Object.assign({}, process.env, { E2E_PORT: String(PORT), E2E_CONTROL_PORT: String(PORT + 1),
+  const child = spawn(process.execPath, [path.join(__dirname, 'e2e', 'support', 'serve-go.js')], {
+    env: Object.assign({}, process.env, { E2E_PORT: String(PORT), E2E_CONTROL_PORT: String(PORT + 1), SBS_GO_SERVER: contract.goServer(),
       SYSLOG_PORT: String(PORT + 40), TRAP_PORT: String(PORT + 41), TFTP_PORT: String(PORT + 42) }),
     stdio: ['ignore', 'pipe', 'pipe']
   });

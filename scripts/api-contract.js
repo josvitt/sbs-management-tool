@@ -5,11 +5,6 @@
  * answers, written down as data, so that any server (this one, or one
  * written in another language later) can be checked against the same file.
  *
- *   node scripts/api-contract.js routes
- *       Print every route the app registers (routes/index.js), as JSON:
- *       [{ method, path, writesSwitch }]. Run in a child process by the
- *       contract test, since loading the routes starts the trap receiver.
- *
  *   node scripts/api-contract.js draft <samples.jsonl> ...
  *       Redraft api/openapi.json: an operation for every route (and none for
  *       a route that is gone), and for each route seen answering in the
@@ -39,28 +34,28 @@ const EXAMPLES = path.join(ROOT, 'api', 'examples.json');
 
 // ---- the routes ----
 
-function listRoutes() {
-  // Loading the routes starts the trap receiver: on a port of its own here.
-  process.env.TRAP_PORT = process.env.TRAP_PORT || String(20000 + (process.pid % 20000));
-  const express = require('express');
-  const app = express();
-  const stub = { on() {}, clients: new Set() };
-  require(path.join(ROOT, 'routes'))(app, { updater: { status() { return {}; } }, wss: stub });
-  const out = [];
-  for (const layer of app._router.stack) {
-    if (!layer.route) continue;
-    const writesSwitch = layer.route.stack.some((l) => l.name === 'holdWrites');
-    for (const m of Object.keys(layer.route.methods)) out.push({ method: m.toUpperCase(), path: layer.route.path, writesSwitch });
-  }
-  return out;
-}
-
-/** listRoutes() in a child process, which exits once it has answered. */
+// The Go server's own list (sbs-server -routes), run in a copy of what it
+// reads at start. SBS_GO_SERVER names a built one; otherwise it is built.
+// POST /api/log is the page's error report, not part of the contract.
+let routesCache = null;
+let built = null;
+const goServer = () => process.env.SBS_GO_SERVER || built || (built = require('./lib/go-pilot').buildPilot());
 function routesInChild() {
-  const out = require('child_process').execFileSync(process.execPath, [__filename, 'routes'], { encoding: 'utf8', timeout: 60000 });
-  const line = out.split('\n').find((l) => l.startsWith('ROUTES '));
-  if (!line) throw new Error('scripts/api-contract.js routes printed no route list');
-  return JSON.parse(line.slice('ROUTES '.length));
+  if (routesCache) return routesCache;
+  const os = require('os');
+  const { execFileSync } = require('child_process');
+  const bin = goServer();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sbs-routes-'));
+  try {
+    for (const d of ['public', 'rules']) fs.cpSync(path.join(ROOT, d), path.join(dir, d), { recursive: true });
+    const out = execFileSync(bin, ['-routes', '-app', dir], { encoding: 'utf8', timeout: 60000 });
+    const line = out.split('\n').find((l) => l.startsWith('ROUTES '));
+    if (!line) throw new Error('sbs-server -routes printed no route list');
+    routesCache = JSON.parse(line.slice('ROUTES '.length)).filter((r) => r.path.startsWith('/api/') && r.path !== '/api/log');
+    return routesCache;
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 /** /api/layout/:host -> /api/layout/{host} */
@@ -264,7 +259,7 @@ function draft(files) {
       (spec.paths[p] = spec.paths[p] || {})[m] = prev;
       continue;
     }
-    const seen = byOp.get(r.method + ' ' + r.path) || [];
+    const seen = byOp.get(r.method + ' ' + r.path.replace(/\{([^}]+)\}/g, ':$1')) || [];
     const ok = seen.filter((s) => s.status >= 200 && s.status < 300);
     const op = {
       operationId: operationId(r.method, r.path),
@@ -336,13 +331,11 @@ function check(files) {
   console.log('Every sample fits api/openapi.json');
 }
 
-module.exports = { listRoutes, routesInChild, infer, merge, loosenNullOnly, openApiPath, validatorFor, SPEC };
+module.exports = { routesInChild, goServer, infer, merge, loosenNullOnly, openApiPath, validatorFor, SPEC };
 
 if (require.main === module) {
   const [cmd, ...rest] = process.argv.slice(2);
-  // One marked line: the logger writes to stdout too.
-  if (cmd === 'routes') { console.log('ROUTES ' + JSON.stringify(listRoutes())); process.exit(0); }
-  else if (cmd === 'draft') draft(rest);
+  if (cmd === 'draft') draft(rest);
   else if (cmd === 'check') check(rest);
-  else { console.error('usage: api-contract.js routes | draft <samples.jsonl>... | check <samples.jsonl>...'); process.exit(2); }
+  else { console.error('usage: api-contract.js draft <samples.jsonl>... | check <samples.jsonl>...'); process.exit(2); }
 }

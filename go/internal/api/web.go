@@ -16,6 +16,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 
 	"github.com/josvitt/sbs-management-tool/go/internal/confighist"
@@ -34,7 +35,7 @@ type Server struct {
 	AppDir string
 	MIB    *mib.DB
 	Vault  *vault.Vault
-	mux    *http.ServeMux
+	mux    *routeMux
 
 	History    *store.History
 	Events     *store.Events
@@ -64,7 +65,7 @@ func New(appDir string) *Server {
 	// Every SET the switch takes is read back onto the snapshot (§3f).
 	c := s.Collector
 	snmpx.OnSwitchWrite(func(host string, oids []string) { c.AfterWrite(host, oids) })
-	s.mux = http.NewServeMux()
+	s.mux = &routeMux{ServeMux: http.NewServeMux()}
 	s.routes()
 	if s.hybrid != nil {
 		s.internalRoutes()
@@ -276,4 +277,23 @@ func objectKeys(dec *json.Decoder, path []string) []string {
 		return nil
 	}
 	return keys
+}
+
+// routeMux is the server's mux, keeping each pattern it was given, so the
+// routes can be listed (Routes; sbs-server -routes, for the API contract).
+type routeMux struct {
+	*http.ServeMux
+	patterns []string
+}
+
+func (m *routeMux) HandleFunc(pattern string, h func(http.ResponseWriter, *http.Request)) {
+	m.patterns = append(m.patterns, pattern)
+	m.ServeMux.HandleFunc(pattern, h)
+}
+
+// Routes is every "METHOD /path" the server answers, sorted.
+func (s *Server) Routes() []string {
+	out := append([]string{}, s.mux.patterns...)
+	sort.Strings(out)
+	return out
 }

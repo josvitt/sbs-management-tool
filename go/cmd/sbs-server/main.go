@@ -10,6 +10,7 @@
 package main
 
 import (
+	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
@@ -20,6 +21,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"syscall"
 
 	"github.com/josvitt/sbs-management-tool/go/internal/api"
@@ -31,9 +33,10 @@ func main() {
 	cwd, _ := os.Getwd()
 	appDir := flag.String("app", cwd, "the install folder")
 	check := flag.Bool("check", false, "check that the server starts in the install folder, then exit (scripts/self-check.js)")
+	routes := flag.Bool("routes", false, "print the routes it answers as one JSON line after ROUTES, then exit (scripts/api-contract.js)")
 	flag.Parse()
 	log.SetFlags(log.LstdFlags | log.LUTC)
-	if !*check {
+	if !*check && !*routes {
 		// Every line to the console and logs/app.log, as logger.js writes it.
 		applog.Setup(*appDir)
 		log.SetFlags(0)
@@ -52,6 +55,17 @@ func main() {
 		return
 	}
 	srv := api.New(*appDir)
+	if *routes {
+		list := []map[string]string{}
+		for _, r := range srv.Routes() {
+			if m, p, ok := strings.Cut(r, " "); ok {
+				list = append(list, map[string]string{"method": m, "path": p})
+			}
+		}
+		b, _ := json.Marshal(list)
+		fmt.Printf("ROUTES %s\n", b)
+		return
+	}
 
 	port := os.Getenv("PORT")
 	if port == "" {

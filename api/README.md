@@ -43,14 +43,15 @@ npm run api:check     # check the answers against openapi.json
 
 Every sample comes from the real server answering from a recording of a
 C1300 (`test/fixtures/live/switch-253-agent.json`, through
-`test/e2e/support/serve.js`, which runs a copy of the app in a temp folder).
+`test/e2e/support/serve-go.js`, which runs the Go server in a copy of the
+app in a temp folder).
 Nothing here talks to a real switch.
 
 `test/api-contract.test.js` (part of `npm test`):
 
-1. the routes the app registers (`routes/index.js`) are exactly the
-   operations in `openapi.json`, and every route that passes `writeHold()`
-   is marked `x-writes-switch`;
+1. the routes the Go server registers (`sbs-server -routes`) are exactly
+   the operations in `openapi.json` (`POST /api/log`, the page's error
+   report, aside);
 2. `openapi.json` is OpenAPI 3.1 and every schema compiles;
 3. every `x-example` is replayed against the real server on the recorded
    switch, from the recording as recorded (plus its setup): the status must

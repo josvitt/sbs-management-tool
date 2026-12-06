@@ -4,7 +4,7 @@
  * Collects samples of real API answers for the contract (api/openapi.json):
  * the browser tests' clicks, plus a sweep of every route that only reads,
  * each against the real server answering from a recorded switch
- * (test/e2e/support/serve.js, which runs a copy of the app in a temp folder,
+ * (test/e2e/support/serve-go.js, which runs a copy of the app in a temp folder,
  * so nothing here touches this checkout or a real switch).
  *
  *   npm run api:samples            -> api-samples.jsonl (git-ignored)
@@ -117,16 +117,19 @@ async function main() {
     });
   }
   console.log('Sweeping the routes that only read...');
-  const app = spawn(process.execPath, [path.join(ROOT, 'test', 'e2e', 'support', 'serve.js')], {
-    env: Object.assign({}, process.env, { E2E_PORT: String(PORT), E2E_CONTROL_PORT: String(PORT + 1), SBS_API_SAMPLES: OUT,
+  const app = spawn(process.execPath, [path.join(ROOT, 'test', 'e2e', 'support', 'serve-go.js')], {
+    env: Object.assign({}, process.env, { E2E_PORT: String(PORT), E2E_CONTROL_PORT: String(PORT + 1), SBS_API_SAMPLES: OUT, SBS_GO_SERVER: contract.goServer(),
       SYSLOG_PORT: String(PORT + 40), TRAP_PORT: String(PORT + 41), TFTP_PORT: String(PORT + 42) }),
     stdio: 'ignore'
   });
   try {
     await waitFor('http://127.0.0.1:' + PORT + '/api/state', 60000);
     await fetch('http://127.0.0.1:' + (PORT + 1) + '/reset', { method: 'POST', body: '{}' });
+    // The contract says which routes write to the switch (x-writes-switch).
+    const spec = JSON.parse(fs.readFileSync(contract.SPEC, 'utf8'));
+    const writes = (r) => { const op = (spec.paths[r.path] || {})[r.method.toLowerCase()]; return !op || op['x-writes-switch']; };
     const routes = contract.routesInChild()
-      .filter((r) => !r.writesSwitch && !SKIP.test(r.path) && !r.path.includes(':'))
+      .filter((r) => !writes(r) && !SKIP.test(r.path) && !r.path.includes('{'))
       // Puts and deletes last: they change what the reads before them read.
       .sort((a, b) => ['PUT', 'DELETE'].indexOf(a.method) - ['PUT', 'DELETE'].indexOf(b.method));
     for (const r of routes) {
