@@ -345,7 +345,8 @@ const WRITE_ROUTES = [
   'access/certificate/request', 'access/certificate/import', 'access/ssh-algorithms', 'access/ssh-key',
   'access/ssh-key/delete', 'access/ssh-key/option', 'snmp/set', 'port/admin', 'port/poe',
   'aaa/radius', 'aaa/radius/delete', 'aaa/tacacs', 'aaa/tacacs/delete',
-  'maint/reboot', 'maint/reboot/cancel', 'maint/next-boot', 'flash/delete'
+  'maint/reboot', 'maint/reboot/cancel', 'maint/next-boot', 'flash/delete',
+  'opc/configure', 'opc/action', 'opc/delete', 'syslog/remove'
 ].map((r) => 'POST /api/' + r));
 
 /**
@@ -841,7 +842,22 @@ function writeRequests(host) {
     // routes/flash.js
     w('flash delete', 'flash/delete', { fileName: 'sbs-test.txt' }),
     w('flash delete, a name with an accent', 'flash/delete', { fileName: 'caf\u00e9.cfg' }),
-    w('flash delete, no name', 'flash/delete', { fileName: '' })
+    w('flash delete, no name', 'flash/delete', { fileName: '' }),
+    // routes/opc.js
+    w('capture made, linear, every limit', 'opc/configure', { name: 'sbs-test', bufferType: 'linear', filter: 'any', bufferSizeMb: 2, limitDurationSec: 60, limitPackets: 1000, limitMaxLen: 128, direction: 'in' }),
+    w('capture made, circular, ACL filter, limits as text', 'opc/configure', { name: 'sbs-test2', bufferType: 'circular', filter: 'acl', aclName: 'pnp', limitPackets: '50', direction: 'none' }),
+    w('capture changed, existing, out', 'opc/configure', { name: 'sbs-test', existing: true, filter: 'none', direction: 'out' }),
+    w('capture made, a buffer size that is not whole', 'opc/configure', { name: 'sbs-test3', bufferSizeMb: 1.5 }),
+    w('capture made, no name', 'opc/configure', { bufferType: 'linear' }),
+    w('capture started', 'opc/action', { name: 'sbs-test', action: 'start' }),
+    w('capture, an unknown action', 'opc/action', { name: 'sbs-test', action: 'pause' }),
+    w('capture, no name for the action', 'opc/action', { action: 'stop' }),
+    w('capture deleted', 'opc/delete', { name: 'sbs-test' }),
+    w('capture deleted, no name', 'opc/delete', {}),
+    // routes/streams.js /api/syslog/remove
+    w('syslog collector removed', 'syslog/remove', { index: 1 }),
+    w('syslog collector removed, address table', 'syslog/remove', { index: '1.4.192.0.2.9', table: 'rlsnmpSyslogCollectorTable' }),
+    w('syslog collector removed, no index', 'syslog/remove', {})
   ];
 }
 

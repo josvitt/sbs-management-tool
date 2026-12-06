@@ -218,10 +218,17 @@ routes/maint.js and switch-maint.js), and deleting a flash file
 (`/api/flash/delete`, routes/flash.js). A unit number that makes no OID
 goes to Node as it came.
 
+Since 2.55.0 the packet capture settings (`/api/opc/configure`, `action`,
+`delete`; `api/opc.go`, routes/opc.js and opc.js) and removing a syslog
+collector (`/api/syslog/remove`, routes/streams.js). Pointing the switch's
+syslog at the app (`/api/syslog/configure`) stays Node's: the syslog
+receiver it names is Node's.
+
 The other writes are still Node's, answered behind Go: the ones that move
 a file over TFTP (config fetch, sync and restore, firmware, the capture
 copy, the OPC fetch), `/api/access/ssh-host-key`, which also changes the
-app's trusted keys, and the config actions (snmp-config, OPC, syslog).
+app's trusted keys, `/api/syslog/configure`, and the SNMP settings
+(`/api/snmp-config/:action`).
 
 SNMPv3 since 2.47.0 (`go/internal/snmpx/v3.go`: every method the Node server offers, AES-192 and
 AES-256 with Cisco's key extension or Blumenthal's). Not in Go yet (Node answers them behind it): the writes not listed above, WebSockets,
