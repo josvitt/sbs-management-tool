@@ -14,19 +14,22 @@
  * one, so that is checked too.
  *
  *   node scripts/go-pilot-check.js [path to a built sbs-server]   (builds it with go when left out)
+ *   GO_PILOT_CASES=<regex>   only the parity cases whose file name matches
+ *                            (with GO_PILOT_WRITES=1, and the writes whose route matches)
  *
  * Exit 0 when everything matches, 1 otherwise.
  */
 
 const { loadCases, startApp, differences, unredact } = require('./lib/parity');
-const { buildPilot, installFolder, startServer, ask, requests, compareServers, STATUS_READS, COLLECTOR_ROUTES, GO_COLLECTOR_ENV, waitForSnapshot } = require('./lib/go-pilot');
+const { buildPilot, installFolder, startServer, ask, requests, writeRequests, compareServers, STATUS_READS, COLLECTOR_ROUTES, WRITE_ROUTES, GO_COLLECTOR_ENV, waitForSnapshot } = require('./lib/go-pilot');
 const fs = require('fs');
 const path = require('path');
 
 // The routes the pilot serves.
 const PILOT = new Set(['GET /api/snmp/v3-options', 'GET /api/mib/stats', 'POST /api/ping', 'POST /api/snmp/get', 'POST /api/snmp/walk', 'POST /api/health']
   .concat(STATUS_READS.map(([route]) => 'POST /api/' + route))
-  .concat(COLLECTOR_ROUTES));
+  .concat(COLLECTOR_ROUTES).concat(WRITE_ROUTES));
+const WRITES = new Set(WRITE_ROUTES);
 const HOST = '192.0.2.10';
 
 async function main() {
@@ -34,7 +37,10 @@ async function main() {
   // A case that first calls a route the Go server does not serve yet (a
   // traceroute read needs its start, a write) waits for that route.
   const served = (c) => PILOT.has(c.name) && !((c.setup && c.setup.before) || []).some((b) => !PILOT.has(b.method + ' ' + b.url));
-  const cases = loadCases().filter((x) => served(x.case));
+  // GO_PILOT_CASES=<regex>: only the parity cases whose file matches, and
+  // nothing else (while porting).
+  const only = process.env.GO_PILOT_CASES ? new RegExp(process.env.GO_PILOT_CASES) : null;
+  const cases = loadCases().filter((x) => served(x.case) && (!only || only.test(x.file)));
   const recordings = [...new Set(cases.map((x) => x.case.recording))].sort();
   let failures = 0, checked = 0;
   let port = 4100;
@@ -48,18 +54,43 @@ async function main() {
       await waitForSnapshot(go.port, HOST);
       console.log('== ' + rec + ': parity cases');
       for (const { file, case: c } of cases.filter((x) => x.case.recording === rec)) {
-        await fetch('http://127.0.0.1:' + (agent + 1) + '/reset', { method: 'POST', body: JSON.stringify({ varbinds: (c.setup && c.setup.varbinds) || [] }) });
-        // The Health checks back to the usual ones, as the Node app's reset does.
+        const setup = c.setup || {};
+        await fetch('http://127.0.0.1:' + (agent + 1) + '/reset', { method: 'POST', body: JSON.stringify({ varbinds: setup.varbinds || [] }) });
         // The Health checks back to the usual ones and the switch read afresh,
         // as the Node app's reset does.
         fs.rmSync(path.join(dir, 'checks.json'), { force: true });
         await ask(go.port, { method: 'POST', url: '/api/collect/now', body: { target: { host: HOST, port: 161, version: '2c', community: 'public' } } });
-        const got = await ask(go.port, { method: c.request.method, url: c.request.url, body: c.request.body ? unredact(c.request.body) : undefined });
+        const write = WRITES.has(c.name);
+        const got = await runOn(go.port, c, agent);
         checked++;
         const diff = got.status !== c.expect.status ? ['status ' + got.status + ', expected ' + c.expect.status] : differences(c.expect.body, got.body, c.ignore || []);
-        console.log((diff.length ? 'FAIL ' : 'PASS ') + file + (diff.length ? ': ' + diff.slice(0, 5).join(', ') : ''));
+        if (write) {
+          // The same request to the Node server, from the same switch: the
+          // SETs each sent must be the same.
+          await fetch('http://127.0.0.1:' + node.control + '/reset', { method: 'POST', body: JSON.stringify({ varbinds: setup.varbinds || [] }) });
+          const was = await runOn(node.port, c, agent);
+          const a = JSON.stringify(was.sets), b = JSON.stringify(got.sets);
+          if (a !== b) diff.push('SETs differ: Node sent ' + a.slice(0, 600) + ', Go sent ' + b.slice(0, 600));
+        }
+        console.log((diff.length ? 'FAIL ' : 'PASS ') + file + (write ? ' (' + got.sets.length + ' SETs)' : '') + (diff.length ? ': ' + diff.slice(0, 5).join(', ') : ''));
         if (diff.length) failures++;
       }
+      if (only && !process.env.GO_PILOT_WRITES) continue;
+      console.log('== ' + rec + ': the same writes as the Node server');
+      for (const req of writeRequests(HOST)) {
+        if (only && !only.test(req.url)) continue;
+        const c = { request: req };
+        await fetch('http://127.0.0.1:' + node.control + '/reset', { method: 'POST', body: '{"varbinds":[]}' });
+        const a = await runOn(node.port, c, agent);
+        await fetch('http://127.0.0.1:' + (agent + 1) + '/reset', { method: 'POST', body: '{"varbinds":[]}' });
+        const b = await runOn(go.port, c, agent);
+        const diff = a.status !== b.status ? ['status ' + a.status + ' from Node, ' + b.status + ' from Go'] : differences(a.body, b.body, []);
+        if (JSON.stringify(a.sets) !== JSON.stringify(b.sets)) diff.push('SETs differ: Node sent ' + JSON.stringify(a.sets).slice(0, 600) + ', Go sent ' + JSON.stringify(b.sets).slice(0, 600));
+        checked++;
+        console.log((diff.length ? 'FAIL ' : 'PASS ') + req.name + ' (' + a.status + ', ' + a.sets.length + ' SETs)' + (diff.length ? ': ' + diff.slice(0, 5).join(', ') + ' | Node: ' + JSON.stringify(a.body).slice(0, 300) + ' | Go: ' + JSON.stringify(b.body).slice(0, 300) : ''));
+        if (diff.length) failures++;
+      }
+      if (only) continue;
       console.log('== ' + rec + ': the same answers as the Node server');
       // Both servers with the switch saved and read afresh (the Node app's
       // reset), so their collectors start the comparison alike.
@@ -79,11 +110,27 @@ async function main() {
     }
     port += 100;
   }
-  const v3 = await checkV3(bin, port);
+  const v3 = only ? { checked: 0, failures: 0 } : await checkV3(bin, port);
   checked += v3.checked;
   failures += v3.failures;
   console.log(failures ? failures + ' OF ' + checked + ' CHECKS FAILED' : 'ALL ' + checked + ' CHECKS PASSED');
   process.exit(failures ? 1 : 0);
+}
+
+/**
+ * A case's setup requests and its request on one server: { status, body,
+ * sets }, sets being the SET PDUs the request itself sent the agent.
+ */
+async function runOn(port, c, agent) {
+  const sets = () => fetch('http://127.0.0.1:' + (agent + 1) + '/sets').then((r) => r.json()).then((j) => j.sets);
+  const body = c.request.body ? unredact(c.request.body) : undefined;
+  for (const b of (c.setup && c.setup.before) || []) {
+    const r = await ask(port, { method: b.method, url: b.url, body: b.body ? unredact(b.body) : undefined });
+    for (const [to, from] of Object.entries(b.capture || {})) body[to] = r.body && r.body[from];
+  }
+  await sets();
+  const got = await ask(port, { method: c.request.method, url: c.request.url, body });
+  return Object.assign(got, { sets: await sets() });
 }
 
 /**

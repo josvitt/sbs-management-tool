@@ -311,6 +311,137 @@ const COLLECTOR_ROUTES = ['GET /api/collector/status', 'GET /api/collector/snaps
   'GET /api/events', 'GET /api/history', 'POST /api/history', 'DELETE /api/history', 'GET /api/history/hosts', 'GET /api/checks', 'POST /api/checks'];
 const GO_COLLECTOR_ENV = { SNMP_MAX_RPS: '100000', WRITE_QUIET_MS: '200', COLLECT_INITIAL_DELAY_MS: '200' };
 
+/**
+ * The writes the Go server makes itself (phase 3, docs/GO-PILOT.md): their
+ * parity cases are run against both servers and the SET PDUs each sends
+ * the recorded switch must be the same, in the same order.
+ */
+const WRITE_ROUTES = [
+  // routes/system.js
+  'timezone', 'summer-time', 'sntp', 'sntp/server/add', 'sntp/server/delete', 'clock', 'user/privilege', 'user/delete', 'user/add',
+  'user/password', 'service', 'auto-provision', 'mgmt-acl/rule/add', 'mgmt-acl/rule/delete', 'mgmt-acl/active', 'mgmt-acl/list/delete'
+].map((r) => 'POST /api/system/' + r).concat([
+  'stp/enabled', 'stp/mode', 'stp/priority', 'stp/vlan-priority', 'stp/vlan-port', 'stp/port',
+  'dhcp/relay', 'dhcp/relay-server/add', 'dhcp/relay-server/remove', 'dhcp/relay-vlan',
+  'logs/levels', 'clear/counters', 'clear/macs'
+].map((r) => 'POST /api/' + r));
+
+/**
+ * More writes than the parity cases have, each made to both servers from
+ * the same recorded switch: the refusals (each one's wording), the other
+ * forms of a change, the guards. The answer and the SETs sent must match.
+ */
+function writeRequests(host) {
+  const target = { host, port: 161, version: '2c', community: 'public' };
+  const w = (name, route, body) => ({ name, method: 'POST', url: '/api/' + route, body: Object.assign({ target }, body) });
+  return [
+    w('time zone -07:00 without a name', 'system/timezone', { offset: '-07:00' }),
+    w('time zone 0530', 'system/timezone', { offset: '0530', code: 'IST' }),
+    w('time zone off the 15-minute steps', 'system/timezone', { offset: '+01:10' }),
+    w('time zone -13:00', 'system/timezone', { offset: '-13:00' }),
+    w('time zone with a long name', 'system/timezone', { offset: '+02:00', code: 'ABCDE' }),
+    w('time zone missing', 'system/timezone', {}),
+    w('summer time off', 'system/summer-time', { on: false }),
+    w('summer time usa', 'system/summer-time', { on: true, preset: 'usa', code: 'EDT' }),
+    w('summer time custom', 'system/summer-time', { on: true, start: { week: 2, day: 1, month: 3, time: '2:00' }, end: { week: 6, day: 1, month: 10, time: '03:00' }, offsetMin: 30 }),
+    w('summer time bad week', 'system/summer-time', { on: true, start: { week: 5, day: 1, month: 3, time: '02:00' }, end: { week: 6, day: 1, month: 10, time: '03:00' } }),
+    w('summer time bad time', 'system/summer-time', { on: true, start: { week: 1, day: 1, month: 3, time: '24:00' }, end: { week: 6, day: 1, month: 10, time: '03:00' } }),
+    w('summer time unknown preset', 'system/summer-time', { on: true, preset: 'mars' }),
+    w('summer time offset 0', 'system/summer-time', { on: true, preset: 'eu', offsetMin: 0 }),
+    w('summer time bad name', 'system/summer-time', { on: true, preset: 'eu', code: 'M1' }),
+    w('SNTP off', 'system/sntp', { on: false }),
+    w('time server by name', 'system/sntp/server/add', { address: 'pool.ntp.org.' }),
+    w('time server 0.1.2.3', 'system/sntp/server/add', { address: '0.1.2.3' }),
+    w('time server IPv6', 'system/sntp/server/add', { address: '2001:db8::1' }),
+    w('time server bad name', 'system/sntp/server/add', { address: 'bad_name' }),
+    w('time server digits', 'system/sntp/server/add', { address: '1.2.3' }),
+    w('time server empty', 'system/sntp/server/add', { address: '  ' }),
+    w('remove a time server not there', 'system/sntp/server/delete', { address: '192.0.2.99' }),
+    w('remove no time server', 'system/sntp/server/delete', {}),
+    w('clock with T and no seconds', 'system/clock', { local: '2026-12-06T10:15' }),
+    w('clock bad', 'system/clock', { local: '12/06/2026' }),
+    w('privilege 15', 'system/user/privilege', { name: 'cisco', privilege: 15 }),
+    w('privilege 3', 'system/user/privilege', { name: 'cisco', privilege: 3 }),
+    w('privilege bad name', 'system/user/privilege', { name: 'a b', privilege: 1 }),
+    w('demote the only admin', 'system/user/privilege', { name: 'cisco', privilege: 1 }),
+    w('delete the only admin', 'system/user/delete', { name: 'cisco' }),
+    w('add a user with no password', 'system/user/add', { name: 'go-test', privilege: 1 }),
+    w('add a user with a short password', 'system/user/add', { name: 'go-test', password: 'ab', privilege: 1 }),
+    w('add a user with cisco in the password', 'system/user/add', { name: 'go-test', password: 'C!sc0-Pass-77x', privilege: 7 }),
+    w('add a user with a run', 'system/user/add', { name: 'go-test', password: 'Xq9-abcd-Zz', privilege: 7 }),
+    w('add a user with a space', 'system/user/add', { name: 'go-test', password: 'Two words', privilege: 7 }),
+    w('add a user that exists', 'system/user/add', { name: 'cisco', password: 'Contract-Test-Pass-7q', privilege: 15 }),
+    w('password of no user', 'system/user/password', { name: 'nobody', password: 'Contract-Test-Pass-7q' }),
+    w('password the user name', 'system/user/password', { name: 'cisco', password: 'ocsic' }),
+    w('SSH off', 'system/service', { service: 'ssh', on: false }),
+    w('Telnet on', 'system/service', { service: 'telnet', on: true }),
+    w('an unknown service', 'system/service', { service: 'ftp', on: true }),
+    w('firmware auto-update off', 'system/auto-provision', { what: 'firmware', on: false }),
+    w('Plug and Play', 'system/auto-provision', { what: 'pnp', on: false }),
+    w('auto-provision of nothing', 'system/auto-provision', { what: 'x', on: false }),
+    w('an IPv6 deny rule', 'system/mgmt-acl/rule/add', { list: 'go-v6', rule: { action: 'deny', address: '2001:db8::/32', service: 'ssh', priority: 7 } }),
+    w('a rule for any address', 'system/mgmt-acl/rule/add', { list: 'go-any', rule: { action: 'permit', service: 'snmp', portIfIndex: 3 } }),
+    w('a rule with a bad action', 'system/mgmt-acl/rule/add', { list: 'go-x', rule: { action: 'allow' } }),
+    w('a rule with a bad service', 'system/mgmt-acl/rule/add', { list: 'go-x', rule: { action: 'permit', service: 'ftp' } }),
+    w('a rule with a bad address', 'system/mgmt-acl/rule/add', { list: 'go-x', rule: { action: 'permit', address: '300.1.1.1' } }),
+    w('a rule with a bad prefix', 'system/mgmt-acl/rule/add', { list: 'go-x', rule: { action: 'permit', address: '192.0.2.0/33' } }),
+    w('a rule with priority 0', 'system/mgmt-acl/rule/add', { list: 'go-x', rule: { action: 'permit', priority: 0 } }),
+    w('a rule in a bad list', 'system/mgmt-acl/rule/add', { list: 'bad list', rule: { action: 'permit' } }),
+    w('remove a rule not there', 'system/mgmt-acl/rule/delete', { list: 'go-x', priority: 3 }),
+    w('a list not there in use', 'system/mgmt-acl/active', { list: 'go-none' }),
+    w('delete a list not there', 'system/mgmt-acl/list/delete', { list: 'go-none' }),
+    w('a write with no target', 'system/sntp', { target: undefined, on: true }),
+    w('spanning tree off', 'stp/enabled', { on: false }),
+    w('spanning tree mode pvst', 'stp/mode', { mode: 'pvst' }),
+    w('spanning tree mode bad', 'stp/mode', { mode: 'xstp' }),
+    w('bridge priority 4096', 'stp/priority', { priority: 4096 }),
+    w('bridge priority off the steps', 'stp/priority', { priority: 1000 }),
+    w('VLAN 1 priority', 'stp/vlan-priority', { vlan: 1, priority: 8192 }),
+    w('VLAN 1 priority back', 'stp/vlan-priority', { vlan: 1, priority: '' }),
+    w('VLAN 20 priority, a new row', 'stp/vlan-priority', { vlan: 20, priority: 8192 }),
+    w('VLAN 10 priority back', 'stp/vlan-priority', { vlan: 10, priority: null }),
+    w('VLAN 5000 priority', 'stp/vlan-priority', { vlan: 5000, priority: 8192 }),
+    w('a port in VLAN 1', 'stp/vlan-port', { vlan: 1, port: 3, cost: 4 }),
+    w('a port in VLAN 20, cost only', 'stp/vlan-port', { vlan: 20, port: 3, cost: 4 }),
+    w('a port in VLAN 20, both', 'stp/vlan-port', { vlan: 20, port: 3, cost: 4, priority: 32 }),
+    w('a port in VLAN 20, cost 0', 'stp/vlan-port', { vlan: 20, port: 3, cost: 0, priority: 32 }),
+    w('a port in VLAN 10, cleared', 'stp/vlan-port', { vlan: 10, port: 4, clear: true }),
+    w('a port in VLAN 10, nothing', 'stp/vlan-port', { vlan: 10, port: 4 }),
+    w('a port priority off the steps', 'stp/vlan-port', { vlan: 10, port: 4, priority: 20 }),
+    w('a port, everything', 'stp/port', { port: 2, enabled: true, priority: 64, cost: 20000, edge: false, autoEdge: true, bpduGuard: true }),
+    w('a port, nothing', 'stp/port', { port: 2 }),
+    w('a port 0', 'stp/port', { port: 0, edge: true }),
+    w('a port with a bad cost', 'stp/port', { port: 2, cost: -1 }),
+    w('DHCP relay on', 'dhcp/relay', { enabled: true }),
+    w('a relay server', 'dhcp/relay-server/add', { ip: '192.0.2.67' }),
+    w('a relay server 0.0.0.1', 'dhcp/relay-server/add', { ip: '0.0.0.1' }),
+    w('a relay server 300.1.1.1', 'dhcp/relay-server/add', { ip: '300.1.1.1' }),
+    w('a relay server by name', 'dhcp/relay-server/add', { ip: 'dhcp.example' }),
+    w('remove a relay server', 'dhcp/relay-server/remove', { ip: '192.0.2.67' }),
+    w('relay on VLAN 1', 'dhcp/relay-vlan', { vlan: 1, on: true }),
+    w('relay on VLAN 2000', 'dhcp/relay-vlan', { vlan: 2000, on: true }),
+    w('relay off VLAN 1', 'dhcp/relay-vlan', { vlan: 1, on: false }),
+    w('relay on VLAN 0', 'dhcp/relay-vlan', { vlan: 0, on: true }),
+    w('log levels', 'logs/levels', { buffer: 'warning', flash: 'off' }),
+    w('log level flash only', 'logs/levels', { flash: 'debug' }),
+    w('log level bad', 'logs/levels', { buffer: 'loud' }),
+    w('log levels none', 'logs/levels', { buffer: '' }),
+    w('clear the queue counters', 'clear/counters', { what: 'queues' }),
+    w('clear one port\'s queue counters', 'clear/counters', { what: 'queues', ifIndex: 5 }),
+    w('clear the PoE counters', 'clear/counters', { what: 'poe', ifIndex: '0' }),
+    w('clear one port\'s PoE counters', 'clear/counters', { what: 'poe', ifIndex: 3 }),
+    w('clear the access list denies', 'clear/counters', { what: 'aclDenies' }),
+    w('clear storm counters', 'clear/counters', { what: 'storm', ports: [3, 1, 2] }),
+    w('clear storm counters of no port', 'clear/counters', { what: 'storm' }),
+    w('clear LLDP counters', 'clear/counters', { what: 'lldp', ports: [9, 1, 9] }),
+    w('clear LLDP counters, one port', 'clear/counters', { what: 'lldp', ifIndex: 12 }),
+    w('clear LLDP counters, bad port', 'clear/counters', { what: 'lldp', ports: [0] }),
+    w('clear nothing known', 'clear/counters', { what: 'all' }),
+    w('clear a port\'s MACs', 'clear/macs', { ifIndex: 7 }),
+    w('clear the MACs of no port', 'clear/macs', {})
+  ];
+}
+
 /** Wait for a server's first snapshot of a switch (its collector's first full read). */
 async function waitForSnapshot(port, host, ms) {
   const end = Date.now() + (ms || 120000);
@@ -322,4 +453,4 @@ async function waitForSnapshot(port, host, ms) {
   }
 }
 
-module.exports = { COLLECTOR_ROUTES, GO_COLLECTOR_ENV, waitForSnapshot, STATUS_READS, HEALTH_READS, ROOT, buildPilot, installFolder, startServer, ask, requests, compareServers, withoutMoving };
+module.exports = { writeRequests, WRITE_ROUTES, COLLECTOR_ROUTES, GO_COLLECTOR_ENV, waitForSnapshot, STATUS_READS, HEALTH_READS, ROOT, buildPilot, installFolder, startServer, ask, requests, compareServers, withoutMoving };
