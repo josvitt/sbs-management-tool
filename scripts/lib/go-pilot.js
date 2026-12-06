@@ -344,7 +344,8 @@ const WRITE_ROUTES = [
   'access/banner', 'access/banner/show', 'access/lockout', 'access/signin', 'access/lockout/end', 'access/certificate',
   'access/certificate/request', 'access/certificate/import', 'access/ssh-algorithms', 'access/ssh-key',
   'access/ssh-key/delete', 'access/ssh-key/option', 'snmp/set', 'port/admin', 'port/poe',
-  'aaa/radius', 'aaa/radius/delete', 'aaa/tacacs', 'aaa/tacacs/delete'
+  'aaa/radius', 'aaa/radius/delete', 'aaa/tacacs', 'aaa/tacacs/delete',
+  'maint/reboot', 'maint/reboot/cancel', 'maint/next-boot', 'flash/delete'
 ].map((r) => 'POST /api/' + r));
 
 /**
@@ -827,7 +828,20 @@ function writeRequests(host) {
     w('TACACS add with a key, not confirmed', 'aaa/tacacs', { address: '192.0.2.60', key: 'k' }),
     w('TACACS edit, key confirmed', 'aaa/tacacs', { address: '192.0.2.60', key: 'k', confirm: 'yes', edit: 1 }),
     w('TACACS delete', 'aaa/tacacs/delete', { address: '192.0.2.60' }),
-    w('TACACS delete, a name', 'aaa/tacacs/delete', { address: 'tacacs.example' })
+    w('TACACS delete, a name', 'aaa/tacacs/delete', { address: 'tacacs.example' }),
+    // routes/maint.js
+    w('reboot in an hour', 'maint/reboot', { seconds: 3600 }),
+    w('reboot in 90.7 s, as text', 'maint/reboot', { seconds: '90.7' }),
+    w('reboot, more than a day ahead', 'maint/reboot', { seconds: 86401 }),
+    w('reboot, cancelled', 'maint/reboot/cancel', {}),
+    w('next boot image2 on unit 1', 'maint/next-boot', { unit: 1, image: 'image2' }),
+    w('next boot image1, no unit', 'maint/next-boot', { image: 'image1' }),
+    w('next boot, an unknown image', 'maint/next-boot', { unit: 1, image: 'image3' }),
+    w('maint, no target', 'maint/reboot/cancel', { target: {} }),
+    // routes/flash.js
+    w('flash delete', 'flash/delete', { fileName: 'sbs-test.txt' }),
+    w('flash delete, a name with an accent', 'flash/delete', { fileName: 'caf\u00e9.cfg' }),
+    w('flash delete, no name', 'flash/delete', { fileName: '' })
   ];
 }
 
