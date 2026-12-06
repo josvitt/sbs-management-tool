@@ -124,3 +124,10 @@ func v3Params(g *gosnmp.GoSNMP, v *V3) error {
 	g.SecurityParameters = usm
 	return nil
 }
+
+// V3Level is the level a request's v3 settings make (snmp-core.js
+// v3SecurityOf(target.v3).level), or the error securityLevelFor throws.
+func V3Level(m map[string]any) (string, error) {
+	_, _, level, err := v3Security(v3From(m))
+	return level, err
+}
