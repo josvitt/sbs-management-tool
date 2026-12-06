@@ -230,3 +230,13 @@ test('restoreStartup refuses an empty version before anything is sent', async ()
   await assert.rejects(maint.restoreStartup(() => { built++; return {}; }, { host: '192.0.2.1', text: ' \n' }), /empty/);
   assert.equal(built, 0);
 });
+
+test('withoutBanners leaves out each login banner, however it is delimited, and names it', () => {
+  const t = ['hostname sw', 'banner motd \x03', 'Example MOTD', 'two lines', '\x03', 'ip igmp snooping',
+    'banner login %Hi there%', 'banner exec #', 'text#', 'end'].join('\r\n').split('\r\n').join('\n');
+  const r = maint.withoutBanners(t);
+  assert.deepEqual(r.banners, ['motd', 'login', 'exec']);
+  assert.equal(r.text, 'hostname sw\nip igmp snooping\nend');
+  assert.deepEqual(maint.withoutBanners('a\nb').banners, []);
+  assert.equal(maint.withoutBanners('a\r\nbanner motd \x03\r\nx\r\n\x03\r\nb').text, 'a\r\nb');
+});

@@ -287,11 +287,33 @@ function configChanges(sent, got) {
  * every time. So the check ignores separators and reports every other line
  * that did not arrive as sent, for the person to judge.
  */
+/**
+ * A configuration without its login banners, and which banners they were.
+ * The switch refuses a configuration copied in that holds a banner: it
+ * stops reading the file there (SWITCH-NOTES), however the banner is
+ * written. A banner is "banner <type> <d>", where <d> is one character
+ * (the switch writes ^C), its text, and the line where <d> comes again.
+ */
+function withoutBanners(text) {
+  const lines = String(text || '').split('\n');
+  const out = [], banners = [];
+  for (let i = 0; i < lines.length; i++) {
+    const m = /^banner\s+(\S+)\s+(\S)(.*)$/.exec(lines[i].replace(/\r$/, ''));
+    if (!m) { out.push(lines[i]); continue; }
+    banners.push(m[1]);
+    if (m[3].includes(m[2])) continue;               // on one line
+    while (i + 1 < lines.length && !lines[i + 1].includes(m[2])) i++;
+    i++;                                             // the closing line
+  }
+  return { text: out.join('\n'), banners };
+}
+
 async function restoreStartup(buildSession, opts) {
   const text = String(opts.text || '');
   if (!/\S/.test(text)) throw new Error('That version is empty.');
   if (Buffer.byteLength(text, 'utf8') > 4 * 1024 * 1024) throw new Error('That version is too large to be a switch configuration.');
-  const pushed = await pushFile(buildSession, { host: opts.host, dest: 'startup', buffer: Buffer.from(text, 'utf8'),
+  const sent = withoutBanners(text);
+  const pushed = await pushFile(buildSession, { host: opts.host, dest: 'startup', buffer: Buffer.from(sent.text, 'utf8'),
     tftpPort: opts.tftpPort, waitForFinish: opts.waitForFinish });
   // Reading startup straight after a copy into it can stall (SWITCH-NOTES):
   // give it a moment, and try a second time.
@@ -302,13 +324,13 @@ async function restoreStartup(buildSession, opts) {
     await new Promise((r) => setTimeout(r, opts.settleMs == null ? 5000 : opts.settleMs));
     back = await configFetch.fetchConfig(buildSession, { host: opts.host, kind: 'startup', tftpPort: opts.tftpPort });
   }
-  const changes = configChanges(text, back.text);
+  const changes = configChanges(sent.text, back.text);
   return { restored: true, shape: pushed.shape, lines: back.lines, dropped: changes.dropped, added: changes.added,
-    same: !changes.dropped.length && !changes.added.length };
+    same: !changes.dropped.length && !changes.added.length, bannersLeftOut: sent.banners };
 }
 
 module.exports = {
-  restoreStartup, configChanges,
+  restoreStartup, configChanges, withoutBanners,
   readMaint, scheduleReboot, cancelReboot, setNextBoot, pushFile, pushShapes, sameConfig,
   REBOOT_DELAY, RND_ACTION, ACTIVE_T, IMAGE_T, NO_REBOOT, FILE_TYPE, LOCATION
 };

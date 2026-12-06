@@ -197,10 +197,23 @@ function createGuard(opts) {
     }
     let cmp = await compare(label);
     if (cmp.same) return { ok: true, rebooted: false, steps: steps.concat('running and startup match the backup') };
+    const b = saved();
+    const runIsBackup = cmp.running.same && !maint.configChanges(b.running, b.startup).dropped.length &&
+      !maint.configChanges(b.running, b.startup).added.length;
+    if (!cmp.startup.same && runIsBackup) {
+      // Running is the backed-up startup: saving it puts startup back exactly,
+      // login banner included (a copied-in file cannot hold one).
+      say('  startup differs from the backup: ' + describeChanges(cmp.startup.changes) + '; saving running, which is the backup, to startup');
+      await configFetch.copyConfig(buildSession, { host, from: 'running', to: 'startup' });
+      steps.push('saved running (the backup) to startup');
+      cmp = await compare((label || 'check') + '-after-save');
+      if (cmp.same) return { ok: true, rebooted: false, steps: steps.concat('running and startup match the backup') };
+    }
     if (!cmp.startup.same) {
       say('  startup differs from the backup: ' + describeChanges(cmp.startup.changes) + '; copying the backup back');
-      const r = await maint.restoreStartup(buildSession, { host, text: saved().startup, tftpPort });
-      steps.push('copied the backed-up startup back' + (r.same ? '' : ' (' + (r.dropped.length + r.added.length) + ' line(s) still differ)'));
+      const r = await maint.restoreStartup(buildSession, { host, text: b.startup, tftpPort });
+      steps.push('copied the backed-up startup back' + (r.same ? '' : ' (' + (r.dropped.length + r.added.length) + ' line(s) still differ)') +
+        (r.bannersLeftOut && r.bannersLeftOut.length ? '; its ' + r.bannersLeftOut.join(', ') + ' banner left out' : ''));
     }
     if (!cmp.running.same) {
       say('  running differs from the backup: ' + describeChanges(cmp.running.changes));

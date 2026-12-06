@@ -176,12 +176,23 @@ async function main() {
     const a = await configFetch.fetchConfig(session, { host, kind: 'startup', tftpPort });
     startupText = a.text;
     say('  startup configuration read: ' + a.lines + ' lines');
-    const pushed = await maint.pushFile(session, { host, dest: 'startup', buffer: Buffer.from(startupText, 'utf8'), tftpPort });
+    // The switch refuses a file holding a login banner: it is left out.
+    const sent = maint.withoutBanners(startupText);
+    if (sent.banners.length) say('  leaving out the ' + sent.banners.join(', ') + ' banner (a file copied in cannot hold one)');
+    const pushed = await maint.pushFile(session, { host, dest: 'startup', buffer: Buffer.from(sent.text, 'utf8'), tftpPort });
     check('copy it back into startup over TFTP', pushed.finished, 'row shape "' + pushed.shape + '", completion via ' + pushed.via);
     const b = await configFetch.fetchConfig(session, { host, kind: 'startup', tftpPort });
     const same = maint.sameConfig(a.text, b.text);
-    check('startup reads back the same', same, same ? '' : a.lines + ' lines before, ' + b.lines + ' after');
-    if (savedNow) check('the switch still says running and startup are equal', (await isSaved()) === true);
+    if (sent.banners.length) {
+      // The switch drops an empty "aaa server radius dynamic-author" block
+      // from any file copied in (SWITCH-NOTES): its two lines are not counted.
+      const ch = maint.configChanges(sent.text, b.text);
+      const da = ch.dropped.indexOf('aaa server radius dynamic-author');
+      if (da >= 0 && ch.dropped[da + 1] === 'exit') ch.dropped.splice(da, 2);
+      check('startup reads back as sent (without the banner)', !ch.added.length && !ch.dropped.length, ch.dropped.length + ' line(s) gone, ' + ch.added.length + ' new' +
+        (ch.dropped.length + ch.added.length ? ': ' + ch.dropped.map((l) => '- ' + l.split(/\s+/).slice(0, 2).join(' ')).concat(ch.added.map((l) => '+ ' + l.split(/\s+/).slice(0, 2).join(' '))).join(' | ') : ''));
+    } else check('startup reads back the same', same, same ? '' : a.lines + ' lines before, ' + b.lines + ' after');
+    if (savedNow && !sent.banners.length) check('the switch still says running and startup are equal', (await isSaved()) === true);
     if (!same) {
       say('  Where startup changed (before -> after):');
       for (const l of diffSummary(a.text, b.text)) say(l);
@@ -189,6 +200,8 @@ async function main() {
         // Running still holds what startup was, so saving it is the exact put-back.
         say('  Putting startup back: saving running to startup.');
         await configFetch.copyConfig(session, { host, from: 'running', to: 'startup' });
+      } else if (sent.banners.length) {
+        say('  Running has unsaved changes and a file copied in cannot hold the banner: the lab guard puts startup back.');
       } else {
         say('  Putting startup back: copying the text read at the start into startup again.');
         await maint.pushFile(session, { host, dest: 'startup', buffer: Buffer.from(startupText, 'utf8'), tftpPort });
