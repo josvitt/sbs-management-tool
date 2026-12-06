@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"golang.org/x/crypto/ssh"
@@ -234,6 +235,8 @@ func Trust(file, host string, port int, fp string) error {
 	if !fpText.MatchString(fp) {
 		return errors.New("Not a SHA256 host-key fingerprint.")
 	}
+	knownMu.Lock()
+	defer knownMu.Unlock()
 	k := keyOf(host, port)
 	list := load(file)
 	now := iso(time.Now())
@@ -289,4 +292,58 @@ func render(list []entry) []byte {
 	}
 	b.WriteString("}")
 	return b.Bytes()
+}
+
+// knownMu keeps one check or trust at a time on the file.
+var knownMu sync.Mutex
+
+// Check is known-hosts.js check: trust on first use. A host:port not met
+// before has its key remembered ("new"); the remembered key again is
+// "match"; another key is "changed", with the one expected.
+func Check(file, host string, port int, key ssh.PublicKey) (result, fp, expected string) {
+	knownMu.Lock()
+	defer knownMu.Unlock()
+	fp = ssh.FingerprintSHA256(key)
+	if known := Remembered(file, host, port); known != "" {
+		if known == fp {
+			return "match", fp, ""
+		}
+		return "changed", fp, known
+	}
+	list := load(file)
+	fpJSON, _ := jsonText(fp)
+	nowJSON, _ := jsonText(iso(time.Now()))
+	list = append(list, entry{keyOf(host, port), json.RawMessage(`{"fingerprint":` + string(fpJSON) + `,"firstSeen":` + string(nowJSON) + `}`)})
+	_ = store.WriteFileAtomic(file, render(list), 0) // still accepted when it cannot be written
+	return "new", fp, ""
+}
+
+// ClientConfig is the terminal's connection (routes/terminal.js
+// conn.connect): the password, the algorithms ssh-algorithms.js offers in
+// its order, and hostKey deciding on the key.
+func ClientConfig(user, password string, hostKey ssh.HostKeyCallback, timeout time.Duration) *ssh.ClientConfig {
+	sup, insec := ssh.SupportedAlgorithms(), ssh.InsecureAlgorithms()
+	return &ssh.ClientConfig{
+		User: user,
+		Auth: []ssh.AuthMethod{
+			ssh.Password(password),
+			// A switch that asks for the password by keyboard-interactive
+			// gets the same password.
+			ssh.KeyboardInteractive(func(_, _ string, questions []string, _ []bool) ([]string, error) {
+				answers := make([]string, len(questions))
+				for i := range answers {
+					answers[i] = password
+				}
+				return answers, nil
+			}),
+		},
+		Config: ssh.Config{
+			KeyExchanges: usable(appAlgorithms.kex, sup.KeyExchanges, insec.KeyExchanges),
+			Ciphers:      usable(appAlgorithms.cipher, sup.Ciphers, insec.Ciphers),
+			MACs:         usable(appAlgorithms.mac, sup.MACs, insec.MACs),
+		},
+		HostKeyAlgorithms: usable(appAlgorithms.hostKey, sup.HostKeys, insec.HostKeys),
+		HostKeyCallback:   hostKey,
+		Timeout:           timeout,
+	}
 }

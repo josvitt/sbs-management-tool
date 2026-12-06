@@ -140,6 +140,9 @@ async function main() {
   const v3 = only ? { checked: 0, failures: 0 } : await checkV3(bin, port);
   checked += v3.checked;
   failures += v3.failures;
+  const term = only ? { checked: 0, failures: 0 } : await checkWebSocket(bin, port + 200);
+  checked += term.checked;
+  failures += term.failures;
   console.log(failures ? failures + ' OF ' + checked + ' CHECKS FAILED' : 'ALL ' + checked + ' CHECKS PASSED');
   process.exit(failures ? 1 : 0);
 }
@@ -207,6 +210,69 @@ async function checkV3(bin, port) {
   }
   for (const p of problems) console.log('  ' + p);
   return { checked: list.length, failures: problems.length };
+}
+
+/**
+ * The terminal WebSocket (api/websocket.json): the same three sessions that
+ * need no switch, as test/api-contract.test.js opens them (a capture with
+ * no session, a console on a port that is not there, SSH to a port nothing
+ * listens on), on both servers. Every frame Go sends must fit the contract,
+ * and each session's frame types must be Node's, in Node's order.
+ */
+async function checkWebSocket(bin, port) {
+  const WebSocket = require('ws');
+  const Ajv2020 = require('ajv/dist/2020');
+  const contract = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'api', 'websocket.json'), 'utf8'));
+  const serverOk = new Ajv2020({ strict: false }).compile(Object.assign({}, contract, { $ref: '#/$defs/server' }));
+  const dir = installFolder([]);
+  const node = await startServer(process.execPath, ['node-server.js'], dir, port, { COLLECT_INITIAL_DELAY_MS: '3600000' });
+  const go = await startServer(bin, [], dir, port + 5, { COLLECT_INITIAL_DELAY_MS: '3600000' });
+  const closed = port + 43;   // nothing listens here
+  const sessions = [
+    { name: 'a capture with no session', send: [{ type: 'exec', command: 'show version' }], until: 'exec-error' },
+    { name: 'a console on a port that is not there', send: [{ type: 'serial-connect', path: 'COM-not-there', baudRate: 115200 }], until: 'ssh-error' },
+    { name: 'SSH to a closed port', send: [{ type: 'connect', host: '127.0.0.1', port: closed, username: 'contract', password: 'x', cols: 80, rows: 24 }], until: 'ended' },
+    { name: 'SSH with no password', send: [{ type: 'connect', host: '127.0.0.1', port: closed, username: 'contract' }], until: 'ended' }
+  ];
+  async function run(p, sess) {
+    const sock = new WebSocket('ws://127.0.0.1:' + p + '/', { headers: { Origin: 'http://127.0.0.1:' + p } });
+    const frames = [];
+    sock.on('message', (d) => frames.push(JSON.parse(String(d))));
+    await new Promise((resolve, reject) => { sock.once('open', resolve); sock.once('error', reject); });
+    for (const m of sess.send) sock.send(JSON.stringify(m));
+    const end = Date.now() + 20000;
+    while (!frames.some((f) => f.type === sess.until) && Date.now() < end) await new Promise((r) => setTimeout(r, 50));
+    await new Promise((r) => setTimeout(r, 300));
+    sock.close();
+    return frames;
+  }
+  console.log('== The terminal WebSocket: the same frames as the Node server');
+  const problems = [];
+  try {
+    for (const sess of sessions) {
+      const a = await run(node.port, sess);
+      const b = await run(go.port, sess);
+      const types = (l) => l.map((f) => f.type).join(', ');
+      const diff = [];
+      if (types(a) !== types(b)) diff.push('Node sent ' + types(a) + '; Go sent ' + types(b));
+      for (const f of b) if (!serverOk(f)) diff.push('not in the contract: ' + JSON.stringify(f));
+      console.log((diff.length ? 'FAIL ' : 'PASS ') + sess.name + ' (' + types(b) + ')');
+      for (const d of diff) { console.log('  ' + d); problems.push(sess.name + ': ' + d); }
+    }
+    // A cross-site page may not open one.
+    const refused = await new Promise((resolve) => {
+      const sock = new WebSocket('ws://127.0.0.1:' + go.port + '/', { headers: { Origin: 'http://evil.example' } });
+      sock.once('open', () => { sock.close(); resolve(false); });
+      sock.once('error', () => resolve(true));
+    });
+    console.log((refused ? 'PASS ' : 'FAIL ') + 'a socket from another site is refused');
+    if (!refused) problems.push('a socket from another site was accepted');
+  } finally {
+    node.stop();
+    await go.stop();
+    try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 }); } catch (e) { /* temp */ }
+  }
+  return { checked: sessions.length + 1, failures: problems.length };
 }
 
 main().catch((e) => { console.error(e.stack || e.message); process.exit(1); });
