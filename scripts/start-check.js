@@ -7,9 +7,8 @@
  * closes). scripts/check-bundle.js runs it in an unpacked release bundle on
  * Linux and on Windows.
  *
- * With the Go server it also checks that Go answers alone: no node-server.js
- * started behind it, and the routes a Node server behind would use refuse
- * a caller (they are not there at all).
+ * It also checks that the routes a Node server behind once used are not
+ * there at all.
  *
  *   node scripts/start-check.js      (prints "start-check ok: <program>")
  */
@@ -84,7 +83,6 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     if (!stats || stats.status !== 200) fail('/api/mib/stats answered ' + (stats && stats.status), out);
     const internal = await get(port, '/internal/collector/reload', 'POST');
     if (!internal || internal.status !== 404) fail('/internal/collector/reload without the token answered ' + (internal && internal.status), out);
-    if (/Node server started behind/.test(out)) fail('the Go server started Node behind itself', out);
   }
   clearTimeout(killer);
 
@@ -94,10 +92,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const code = await exited;
   clearTimeout(stopTimer);
   if (code !== 0) fail(prog.name + ' stopped with code ' + code, out);
-  // Nothing answers on the port any more (nor a Node server behind, with SBS_SERVER=hybrid).
+  // Nothing answers on the port any more.
   await sleep(500);
   if (await get(port, '/')) fail('something still answers on the port after the stop', out);
-  const behind = /Node server started behind the Go server on 127\.0\.0\.1:(\d+)/.exec(out);
-  if (behind && await get(Number(behind[1]), '/')) fail('the Node server behind still answers after the stop', out);
   console.log('start-check ok: ' + prog.name);
 })().catch((e) => fail(e.message));

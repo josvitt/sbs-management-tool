@@ -1,12 +1,8 @@
-// Command sbs-server is the Go pilot of the SBS Management Tool's server: a
-// few read-only routes, answering exactly as the Node server does, run from
-// an install folder (its working folder, or -app). It is started by the
-// launcher the same way node-server.js is (launcher.js): PORT and SBS_BIND
-// say where it listens, and with SBS_LAUNCHED=1 it stops when its stdin
-// closes. It answers every route itself. With SBS_NODE naming the Node
-// program and SBS_HYBRID not "0" it also starts node-server.js behind itself
-// and hands it any route it does not answer (api/hybrid.go), the fallback
-// SBS_SERVER=hybrid gives.
+// Command sbs-server is the SBS Management Tool's server, run from an
+// install folder (its working folder, or -app). The launcher starts it
+// (launcher.js): PORT and SBS_BIND say where it listens, and with
+// SBS_LAUNCHED=1 it stops when its stdin closes. It answers every route
+// itself.
 package main
 
 import (
@@ -79,7 +75,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("could not listen: %v", err)
 	}
-	log.Printf("[server] SBS Management Tool (Go pilot) running at http://localhost:%s, bind %s", port, bind)
+	log.Printf("[server] SBS Management Tool running at http://localhost:%s, bind %s", port, bind)
 
 	stop := make(chan string, 1)
 	if os.Getenv("SBS_LAUNCHED") == "1" {
@@ -94,25 +90,17 @@ func main() {
 		}
 	}()
 	srv.StartReceivers()
-	if err := srv.StartNode(port); err != nil {
-		log.Fatalf("could not start the Node server: %v", err)
-	}
 	srv.StartCollector()
 	srv.StartUpdater()
 	code := 0
 	var why string
 	select {
 	case why = <-stop:
-	case code = <-srv.NodeExited():
-		// The Node server stopped on its own: an update to install (75) or
-		// a failure. The launcher reads the code, so it is passed on.
-		why = "the Node server exited"
 	case code = <-srv.RestartRequested():
 		// An update is prepared, or a rollback asked for: the launcher runs
 		// the update step on 75 and starts the server again.
 		why = "update"
 	}
-	srv.StopNode()
 	srv.Shutdown()
 	log.Printf("[server] Shutting down (%s), metric history flushed", why)
 	os.Exit(code)

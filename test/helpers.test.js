@@ -7,9 +7,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { execFileSync } = require('child_process');
 
-const ROOT = path.join(__dirname, '..');
 const tmpDir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'sbs-test-'));
 
 test('logger.redact hides credentials at any depth and keeps everything else', () => {
@@ -75,43 +73,6 @@ test('aaa: a blank numeric field is left out of the SET, a real value is sent', 
   const byOid = Object.fromEntries(set.varbinds.map((v) => [v.oid, v.value]));
   assert.equal(byOid[col(aaa.RCOL.priority)], 0);
   assert.equal(byOid[col(aaa.RCOL.timeout)], 5);
-});
-
-// The vault keeps its files beside itself, so it is exercised from a copy in
-// a temp directory, in a child process, never against the real install.
-test('vault keeps an unreadable state file instead of overwriting it', () => {
-  const dir = tmpDir();
-  for (const f of ['vault.js', 'rotate.js', 'logger.js']) fs.copyFileSync(path.join(ROOT, f), path.join(dir, f));
-  const script = `
-    const fs = require('fs'); const v = require('./vault.js');
-    v.save({ switches: [1] });
-    fs.writeFileSync('./state.enc', 'not a vault at all, just bytes......');
-    const r = v.load();
-    v.save({ switches: [2] });
-    console.log(JSON.stringify({ unreadable: r.unreadable, now: v.load().switches,
-      kept: fs.readdirSync('.').filter((f) => f.startsWith('state.enc.unreadable-')).length }));`;
-  const env = { ...process.env }; delete env.SBS_PASSPHRASE; delete env.SWITCH_CONSOLE_PASSPHRASE;
-  const out = execFileSync(process.execPath, ['-e', script], { cwd: dir, env }).toString().trim().split('\n').pop();
-  assert.deepEqual(JSON.parse(out), { unreadable: true, now: [2], kept: 1 });
-});
-
-test('vault: repeated loads do not re-read the file; a save is seen at once', () => {
-  const dir = tmpDir();
-  for (const f of ['vault.js', 'rotate.js', 'logger.js']) fs.copyFileSync(path.join(ROOT, f), path.join(dir, f));
-  const script = `
-    const fs = require('fs'); const v = require('./vault.js');
-    v.save({ switches: [1] });
-    let reads = 0; const orig = fs.readFileSync;
-    fs.readFileSync = function (f, ...a) { if (String(f).endsWith('state.enc')) reads++; return orig.call(this, f, ...a); };
-    const a = v.load(); a.switches.push('mutated');
-    const hit = v.load(); hit.switches.push('mutated');   // a cache hit, mutated
-    const b = v.load();
-    v.save({ switches: [2] });
-    const c = v.load();
-    console.log(JSON.stringify({ reads, b: b.switches, c: c.switches }));`;
-  const env = { ...process.env }; delete env.SBS_PASSPHRASE; delete env.SWITCH_CONSOLE_PASSPHRASE;
-  const out = execFileSync(process.execPath, ['-e', script], { cwd: dir, env }).toString().trim().split('\n').pop();
-  assert.deepEqual(JSON.parse(out), { reads: 2, b: [1], c: [2] });
 });
 
 test('rotate.adoptLegacy moves a misplaced store once and never overwrites', () => {

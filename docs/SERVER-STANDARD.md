@@ -13,6 +13,20 @@ like the module standard, it is **derived from the code that already exists** �
 `collector.js`, `events.js`, `rotate.js`, the shared collection/probe paths in
 `collection.js`, `snmp-core.js`, the routes under `routes/`, and `history.js`. Nothing here is aspirational.
 
+> **Since 2.71.0 the server is Go alone** (§17, `docs/GO-PILOT.md`). The
+> Node server this document was written from is deleted; its design is the
+> one the Go server keeps, and its file names below stand for the Go
+> package that took each over: `collector.js`, `module-collection.js` →
+> `go/internal/collector`; `history.js`, `events.js`, `rotate.js` →
+> `go/internal/store`; `health.js`, `collection.js` → `go/internal/health`;
+> `checks.js` → `go/internal/checks`; `switch-*.js` → `go/internal/reads`;
+> `snmp-core.js` → `go/internal/snmpx`; `web.js`, `credentials.js`,
+> `routes/` → `go/internal/api`; `routes/terminal.js`, `serial.js` →
+> `go/internal/terminal`; `syslog.js`, `traps.js` → `go/internal/streams`;
+> `vault.js` → `go/internal/vault`; `config-history.js` →
+> `go/internal/confighist`; `updater.js` → `go/internal/updater`. Where a
+> rule names one of those files, it applies to its Go package.
+
 ---
 
 ## 0. The core principle — collection is the server's job, not the browser's
@@ -718,8 +732,7 @@ legitimate request still passes.
 dependency) click through the real pages. `test/e2e/support/serve-go.js`
 runs the Go server from a copy of the app folder (the app writes its vault,
 history and logs next to itself) and answers SNMP from a recording in
-`test/fixtures/live/` (scripts/snmp-agent.js, a real agent on UDP; the
-older `serve.js`, `E2E_SERVER=node`, ran the Node server in-process)
+`test/fixtures/live/` (scripts/snmp-agent.js, a real agent on UDP)
 through `recordedAgent(varbinds, { writable: true })`
 (scripts/lib/snmp-recording.js): one store every session shares, where a SET
 is carried out as an agent would (RowStatus create and destroy, NotWritable on
@@ -933,8 +946,8 @@ how to run the cases against any server.
   UDP, with a control port that resets it. It takes writes the way the real
   switch did: the hooks for what the switch decides itself live in
   `scripts/lib/recorded-switch.js`, shared with the browser tests' app, so
-  both answer the same. `test/e2e/support/serve.js` with `SBS_SNMP_AGENT`
-  set sends its SNMP there.
+  both answer the same. `test/e2e/support/serve-go.js` starts the agent
+  and sends the Go server's SNMP there.
 - **The check.** `test/parity.test.js` (in `npm test`) replays every case
   against the real server, switch on real SNMP, and fails on any value that
   differs, bar what the case's `ignore` names (times, durations, ports).
@@ -992,37 +1005,19 @@ port to another language reads the shapes from one place.
   `tsconfig.json`, and fix what it reports in the same pull request.
   Turning `noImplicitAny` on for a file means typing every parameter in it.
 
-## 17. The Go pilot (`go/`)
+## 17. The Go server (`go/`)
 
-The read-only routes in Go (the pilot's five, since 2.43.0 the 17
-switch settings reads, since 2.44.0 the Health collection, since 2.45.0
-the SNMP settings, flash and capture lists, and since 2.46.0 the background
-collector), and since 2.48.0 the first writes (System, spanning tree,
-DHCP relay, log levels, clearing, RMON and sFlow, PoE and voice
-policies, IPv6, switching security, QoS; since 2.49.0 the port settings, since 2.50.0 sign-in and access, since 2.51.0 `/api/snmp/set` and `/api/port/admin`, since 2.52.0 `/api/port/poe`, since 2.53.0 the RADIUS and TACACS+ servers, since 2.54.0 the reboot schedule, the next boot image and deleting a flash file, since 2.55.0 the packet capture settings and removing a syslog collector, since 2.56.0 the SNMP settings changes, since 2.57.0 replacing the switch's SSH host key, since 2.59.0 the configuration fetch, sync and restore, since 2.60.0 the firmware install and the flash and capture copies), answering as the Node routes do, checked against
-the parity cases and the Node server in CI and on the lab switch. Since
-2.47.0 it is what the launcher starts, with `node-server.js` behind it
-answering everything Go does not (docs/GO-PILOT.md "Go in front"): one
-collector, Go's, which Node reaches over `/internal/collector`
-(`collector-bridge.js`), and since 2.58.0 the TFTP receiver, Go's, which
-Node reaches over `/internal/tftp` (`tftp-bridge.js`), both with a token
-made at each start. Since 2.59.0 the config fetch, sync, restore and
-history are Go's too. A Node
-write route must still call `collector.holdForWrite`/`writeStarted`
-(`write-hold.js`) and report its varbinds (`onSwitchWrite`): behind Go they
-reach the Go collector. A route moved to Go is answered by Go from then
-on. A write moved to Go must send the same SET PDUs as the Node one (oid,
-type, value, order), which the `Go pilot` job compares on the recorded
-switch, and is run live with the test's `@go` name (`docs/LAB-RUNNER.md`).
-`docs/GO-PILOT.md` says what it serves and how it is checked.
-A change to one of those Node routes' answers, or to a `switch-*.js` read
-function behind one, must be made in `go/` too (`go/internal/reads` holds
+The server is Go (`go/`, `docs/GO-PILOT.md`). It began as a pilot in front
+of the Node server (2.42.0 to 2.66.0), answering as the Node routes did
+and checked against them; since 2.67.0 it answers every route alone, and in
+2.71.0 the Node server's code (`node-server.js`, `web.js`, `routes/`, the
+collector, the vault and the updater) was deleted. The Node modules still
+in the repository (`switch-*.js`, `snmp-core.js`, `collection.js`, …) are
+the lab and recording tools' (`scripts/`), not the app's.
+
+A change to a route's answer is made in `go/` (`go/internal/reads` holds
 the reads, one file per module, and the writes beside them in
-`<module>_write.go`). So must a change to `health.js`,
-`collection.js collectHealthFor`, `checks.js` or `products.js`
-(`go/internal/health`, `go/internal/checks`), and to the read side of
-`snmp-config.js`, `routes/flash.js listFlash` or `opc.js parseCaptureList`
-(`go/internal/reads`), and to `collector.js`, `module-collection.js`,
-`history.js`, `events.js`, `rotate.js` or `routes/monitoring.js`
-(`go/internal/collector`, `go/internal/store`), or the `Go pilot` CI job fails.
-
+`<module>_write.go`), with its parity cases (`test/parity/`,
+`npm run parity:record`) and the contract (`api/`) brought along. A write
+is run live through the Go server by its switch test
+(`docs/LAB-RUNNER.md`).

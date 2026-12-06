@@ -4,7 +4,7 @@
  * A recorded switch that takes writes the way .253 does: the recording
  * (test/fixtures/live/<name>-agent.json) as a writable agent, with the
  * hooks that stand in for what the switch decides itself after a SET.
- * The browser tests' app (test/e2e/support/serve.js) and the SNMP agent
+ * The browser tests' app (test/e2e/support/serve-go.js) and the SNMP agent
  * for a server in any language (scripts/snmp-agent.js) both use it, so
  * both answer the same.
  *

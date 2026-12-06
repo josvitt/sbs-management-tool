@@ -140,10 +140,12 @@ func sse(w http.ResponseWriter, r *http.Request, ping string, attach func(send f
 		default: // a browser that cannot keep up misses messages, never stalls a receiver
 		}
 	}
-	_, _ = w.Write([]byte("retry: 3000\n\n"))
-	fl.Flush()
+	// Attached before the first line goes out, so a message that arrives as
+	// soon as the client sees the stream open is not missed; it waits in out.
 	detach := attach(func(v any) { write("data: " + jsonLine(v) + "\n\n") })
 	defer detach()
+	_, _ = w.Write([]byte("retry: 3000\n\n"))
+	fl.Flush()
 	tick := time.NewTicker(25 * time.Second)
 	defer tick.Stop()
 	for {
@@ -258,6 +260,13 @@ func (s *Server) streamRoutes() {
 			return
 		}
 		host := t["host"].(string)
+		if sev, ok := b["severity"]; ok && sev != nil {
+			n, isNum := sev.(float64)
+			if !isNum || n != float64(int(n)) || n < 0 || n > 7 {
+				fail(w, 400, "severity must be a number from 0 (emergency) to 7 (debug).")
+				return
+			}
+		}
 		started := s.Syslog.Start(envPort("SYSLOG_PORT"))
 		if !started.Listening {
 			why := "unknown reason"

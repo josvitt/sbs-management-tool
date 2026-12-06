@@ -39,7 +39,7 @@ const EXAMPLES = path.join(ROOT, 'api', 'examples.json');
 // POST /api/log is the page's error report, not part of the contract.
 let routesCache = null;
 let built = null;
-const goServer = () => process.env.SBS_GO_SERVER || built || (built = require('./lib/go-pilot').buildPilot());
+const goServer = () => process.env.SBS_GO_SERVER || built || (built = require('./lib/go-server').buildServer());
 function routesInChild() {
   if (routesCache) return routesCache;
   const os = require('os');

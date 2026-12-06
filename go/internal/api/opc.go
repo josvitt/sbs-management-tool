@@ -135,7 +135,6 @@ func (s *Server) opcSets(t map[string]any, groups [][]any, ignore bool) (bool, e
 func (s *Server) opcWrite(kind string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		s.post(func(w http.ResponseWriter, b map[string]any) {
-			raw, _ := b[rawBodyKey].([]byte)
 			t, ok := targetOf(b)
 			if !ok {
 				fail(w, 400, "target.host is required.")
@@ -179,9 +178,7 @@ func (s *Server) opcWrite(kind string) http.HandlerFunc {
 				pass, err = s.opcSets(t, groups, kind == "delete")
 			}
 			if pass {
-				if !s.handOn(w, r, raw) {
-					fail(w, 400, "This capture change needs the Node server, which is not running.")
-				}
+				fail(w, 400, "This capture change is not one the app can make: a value is not of a form it takes.")
 				return
 			}
 			if err != nil {
@@ -207,7 +204,6 @@ var syslogTables = []struct{ name, entry, rowStatus string }{
 // An index that is not OID text goes to Node as it came.
 func (s *Server) syslogRemove(w http.ResponseWriter, r *http.Request) {
 	s.post(func(w http.ResponseWriter, b map[string]any) {
-		raw, _ := b[rawBodyKey].([]byte)
 		t, ok := targetOf(b)
 		index, has := b["index"]
 		if !ok || !has {
@@ -216,9 +212,7 @@ func (s *Server) syslogRemove(w http.ResponseWriter, r *http.Request) {
 		}
 		tail := reads.String(index)
 		if !oidTail.MatchString(tail) {
-			if !s.handOn(w, r, raw) {
-				fail(w, 400, "This index needs the Node server, which is not running.")
-			}
+			fail(w, 400, "index must be a row index: numbers separated by dots.")
 			return
 		}
 		table := syslogTables[0]

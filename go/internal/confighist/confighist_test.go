@@ -1,7 +1,11 @@
 package confighist
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -38,5 +42,34 @@ func TestRecordListGet(t *testing.T) {
 	}
 	if h.Get("..", l[0].ID) != nil || len(h.List("..")) != 0 {
 		t.Fatal("dots")
+	}
+}
+
+// docs/STORAGE.md: a version is <time>-<hash>.enc, the hash the first 12 hex
+// digits of the text's SHA-256, encrypted like the vault.
+func TestVersionFileName(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("SBS_CONFIG_HISTORY_DIR", "")
+	vl := vault.New(dir)
+	h := New(dir, vl)
+	text := "hostname sw1\n"
+	v, err := h.Record("192.0.2.10", text)
+	if err != nil || v == nil {
+		t.Fatal(v, err)
+	}
+	if !regexp.MustCompile(`^\d{8}T\d{9}Z-[0-9a-f]{12}$`).MatchString(v.ID) {
+		t.Fatal(v.ID)
+	}
+	sum := sha256.Sum256([]byte(text))
+	if v.ID[20:] != hex.EncodeToString(sum[:])[:12] {
+		t.Fatal(v.ID)
+	}
+	raw, err := os.ReadFile(filepath.Join(h.dirFor("192.0.2.10"), v.ID+".enc"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, _ := vl.Key()
+	if plain, err := vault.Decrypt(key, raw); err != nil || string(plain) != text {
+		t.Fatal(string(plain), err)
 	}
 }

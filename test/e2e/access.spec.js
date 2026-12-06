@@ -105,7 +105,7 @@ test.describe('Sign-in and HTTPS', () => {
 
 // SSH keys: .253 had none on 2 Dec 2026. The recorded switch lists a
 // fingerprint once the fragments the app writes join into a key
-// (test/e2e/support/serve.js), as the MIB says the switch does.
+// (test/e2e/support/serve-go.js), as the MIB says the switch does.
 const crypto = require('crypto');
 function rsaLine() {
   const j = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 }).publicKey.export({ format: 'jwk' });

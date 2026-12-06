@@ -506,11 +506,14 @@ func (u *Updater) Install() (map[string]any, error) {
 	done := make(chan struct{})
 	u.job = done
 	u.mu.Unlock()
+	// The answer is the install as it starts (phase downloading), read
+	// before the work can move it on.
+	st := u.Status()
 	go func() {
 		defer close(done)
 		_ = u.prepare(latest, from, timings)
 	}()
-	return u.Status(), nil
+	return st, nil
 }
 
 // Settled is settled: a channel closed once a running install has ended.

@@ -17221,7 +17221,10 @@
        "schema": {
         "properties": {
          "severity": {
-          "type": "string"
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 7,
+          "description": "The lowest level the switch sends: 0 emergency to 7 debug. 6 (info) when left out."
          },
          "target": {
           "$ref": "#/components/schemas/Target"
@@ -17258,7 +17261,11 @@
            "type": "integer"
           },
           "severity": {
-           "description": "Only seen as null in the samples, so its type is not described yet."
+           "type": "integer",
+           "description": "The level the switch now sends from: 0 emergency to 7 debug."
+          },
+          "severityName": {
+           "type": "string"
           },
           "table": {
            "type": "string"
@@ -17285,7 +17292,7 @@
     },
     "x-example": {
      "body": {
-      "severity": "informational",
+      "severity": 6,
       "target": {
        "host": "192.0.2.10"
       }

@@ -65,7 +65,7 @@ jobs:
         with:
           node-version: 24
       - run: npm ci --no-audit --no-fund
-      # The Go pilot's live test (scripts/switch-test-go-pilot.js) builds it.
+      # Every lab test builds the Go server and runs it.
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go/go.mod

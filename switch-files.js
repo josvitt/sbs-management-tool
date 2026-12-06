@@ -1,14 +1,16 @@
 'use strict';
 
 /**
- * The switch's flash file system: list and delete.
+ * The switch's file listings the collector reads (SERVER-STANDARD §3): the
+ * flash file system and the packet capture points. Kept from the Node
+ * server's routes/flash.js and routes/opc.js for the tools that still read
+ * a switch with Node (module-collection.js: recordings, lab tests).
  */
 
-const { writeHold } = require('../write-hold');
 const snmp = require('net-snmp');
-const log = require('../logger');
-const { buildSnmpSession, describeVarbind, redactTarget, snmpSetPromise } = require('../snmp-core');
-const { snmpGetPromise, boundedWalkPromise } = require('../collection');
+const opc = require('./opc');
+const { describeVarbind } = require('./snmp-core');
+const { snmpGetPromise, boundedWalkPromise } = require('./collection');
 
 const FILE_T = '1.3.6.1.4.1.9.6.1.101.96.2.1';   // rlFileEntry
 const FILE_COL = { name: 1, permission: 2, size: 3, date: 4, time: 5, rowStatus: 6, flashSize: 7, fullName: 8 };
@@ -95,47 +97,16 @@ async function listFlash(session) {
   return { ok: true, files, flash };
 }
 
-module.exports = function register(app) {
-  // -----------------------------------------------------------------
-  // Flash file system (CISCOSB-FILE-MIB, rlFileTable = ...101.96.2)
-  // -----------------------------------------------------------------
-
-  // List flash files. Body: { target }
-
-  app.post('/api/flash/list', async (req, res) => {
-    const b = req.body || {};
-    if (!b.target || !b.target.host) return res.status(400).json({ error: 'target.host is required.' });
-    const session = buildSnmpSession(b.target);
-    try {
-      res.json(await listFlash(session));
-    } catch (e) {
-      res.status(502).json({ error: e.message });
-    } finally {
-      try { session.close(); } catch (e) {}
-    }
+// The capture points on the switch, parsed. Shared by POST /api/opc/list and
+// the server collector (SERVER-STANDARD §3).
+async function listCaptures(session) {
+  const rows = await boundedWalkPromise(session, opc.WALK.capturePoint, 'getbulk', { maxRows: 2000 });
+  // Reduce to {oid, value} using decoded display where it differs.
+  const simple = rows.map((vb) => {
+    const d = describeVarbind(vb);
+    return { oid: vb.oid, value: (d.display !== undefined && d.display !== null && d.display !== String(d.value)) ? d.display : d.value };
   });
+  return { ok: true, captures: opc.parseCaptureList(simple) };
+}
 
-  // Delete a flash file: rlFileRowStatus = destroy(6), keyed by the implied
-  // filename. Body: { target, fileName }
-  app.post('/api/flash/delete', writeHold(), async (req, res) => {
-    const b = req.body || {};
-    if (!b.target || !b.target.host) return res.status(400).json({ error: 'target.host is required.' });
-    if (!b.fileName) return res.status(400).json({ error: 'fileName is required.' });
-    // Build the implied index: raw filename bytes, dot-joined.
-    const idx = Array.from(Buffer.from(String(b.fileName), 'latin1')).join('.');
-    const oid = FILE_T + '.' + FILE_COL.rowStatus + '.' + idx;
-    const session = buildSnmpSession(b.target);
-    try {
-      await snmpSetPromise(session, [{ oid, type: snmp.ObjectType.Integer, value: 6 }]); // destroy
-      log.info('flash', 'file deleted', { host: b.target.host, fileName: b.fileName });
-      res.json({ ok: true, fileName: b.fileName });
-    } catch (e) {
-      log.error('flash', 'delete failed', { target: redactTarget(b.target), message: e.message });
-      res.status(502).json({ error: e.message });
-    } finally {
-      try { session.close(); } catch (e) {}
-    }
-  });
-};
-
-module.exports.listFlash = listFlash;
+module.exports = { listFlash, listCaptures };

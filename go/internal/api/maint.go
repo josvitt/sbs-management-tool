@@ -123,10 +123,7 @@ func (s *Server) nextBoot(w http.ResponseWriter, r *http.Request) {
 		u := reads.Number(arg(b, "unit"))
 		if _, ok := wholeIndex(u); !ok && !math.IsNaN(u) {
 			if _, has := targetOf(b); has {
-				raw, _ := b[rawBodyKey].([]byte)
-				if !s.handOn(w, r, raw) {
-					fail(w, 400, "This unit number needs the Node server, which is not running.")
-				}
+				fail(w, 400, "unit must be a whole number.")
 				return
 			}
 		}

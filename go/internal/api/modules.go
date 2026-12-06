@@ -24,10 +24,7 @@ func (s *Server) moduleRoutes() {
 func (s *Server) snmpConfig(w http.ResponseWriter, r *http.Request, b map[string]any, action string) {
 	apply := strings.HasSuffix(action, "-apply")
 	if apply && reads.SnmpConfigNeedsNode(action, b) {
-		raw, _ := b[rawBodyKey].([]byte)
-		if !s.handOn(w, r, raw) {
-			fail(w, 400, "This SNMP settings change needs the Node server, which is not running.")
-		}
+		fail(w, 400, "This SNMP settings change is not one the app can make: a value is not of a form it takes.")
 		return
 	}
 	if apply {

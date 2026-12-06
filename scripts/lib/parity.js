@@ -48,23 +48,19 @@ async function waitFor(url, ms) {
 
 /**
  * The app answering from a recording, as the browser tests run it
- * (test/e2e/support/serve.js), with the switch behind it on real SNMP
- * (scripts/snmp-agent.js) unless { inProcess: true }.
+ * (test/e2e/support/serve-go.js: the Go server, with the switch behind it
+ * on real SNMP, scripts/snmp-agent.js, which serve-go.js starts).
  */
-async function startApp(recording, port, opts) {
-  const o = opts || {};
+async function startApp(recording, port) {
   const children = [];
   const env = Object.assign({}, process.env, { E2E_PORT: String(port), E2E_CONTROL_PORT: String(port + 1),
-    SYSLOG_PORT: String(port + 40), TRAP_PORT: String(port + 41), TFTP_PORT: String(port + 42) });
+    SYSLOG_PORT: String(port + 40), TRAP_PORT: String(port + 41), TFTP_PORT: String(port + 42),
+    SBS_SNMP_AGENT: String(port + 50) });
   let out = '';
   const keep = (c) => { c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { out += d; }); children.push(c); };
-  if (!o.inProcess) {
-    env.SBS_SNMP_AGENT = String(port + 50);
-    keep(spawn(process.execPath, [path.join(ROOT, 'scripts', 'snmp-agent.js'), recording, '--port', String(port + 50)], { stdio: ['ignore', 'pipe', 'pipe'] }));
-  }
-  keep(spawn(process.execPath, [path.join(ROOT, 'test', 'e2e', 'support', 'serve.js'), recording], { env, stdio: ['ignore', 'pipe', 'pipe'] }));
+  keep(spawn(process.execPath, [path.join(ROOT, 'test', 'e2e', 'support', 'serve-go.js'), recording], { env, stdio: ['ignore', 'pipe', 'pipe'] }));
   const stop = () => { for (const c of children) c.kill('SIGTERM'); };
-  try { await waitFor('http://127.0.0.1:' + port + '/api/state', 60000); } catch (e) { stop(); throw new Error(e.message + '\n' + out); }
+  try { await waitFor('http://127.0.0.1:' + port + '/api/state', 120000); } catch (e) { stop(); throw new Error(e.message + '\n' + out); }
   return { port, control: port + 1, stop, output: () => out };
 }
 

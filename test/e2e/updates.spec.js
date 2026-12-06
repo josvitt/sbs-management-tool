@@ -2,10 +2,10 @@
 
 // The Updates window while an install runs. GitHub, npm and the restart are
 // not real here: the update routes answer from a script built with the
-// server's own run bookkeeping (update-progress.js), so the page sees the
+// run bookkeeping the server's answers follow (support/update-progress.js), so the page sees the
 // shapes the server sends.
 const { test, expect } = require('./fixtures');
-const progress = require('../../update-progress');
+const progress = require('./support/update-progress');
 
 const FROM = '9.0.0';
 const TO = '9.1.0';

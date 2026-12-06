@@ -1,5 +1,5 @@
 {
- "_about": "Example requests for api/openapi.json, against the recorded switch .253 (test/e2e/support/serve.js), for the routes no browser test calls. The target is added to each body. scripts/api-samples.js sends every entry that has a body (npm run api:samples); scripts/api-contract.js draft attaches the setups to the examples the contract test replays. body: the request without target. before: routes to call first, each with its own example body (from here, or from a browser test's sample). capture: copy fields of the before answer into this body. varbinds: values the switch holds on top of the recording, [oid, type, value], bytes as {\"$buf\": hex}.",
+ "_about": "Example requests for api/openapi.json, against the recorded switch .253 (test/e2e/support/serve-go.js), for the routes no browser test calls. The target is added to each body. scripts/api-samples.js sends every entry that has a body (npm run api:samples); scripts/api-contract.js draft attaches the setups to the examples the contract test replays. body: the request without target. before: routes to call first, each with its own example body (from here, or from a browser test's sample). capture: copy fields of the before answer into this body. varbinds: values the switch holds on top of the recording, [oid, type, value], bytes as {\"$buf\": hex}.",
  "POST /api/access/ssh-key/delete": {
   "before": [
    {
@@ -679,7 +679,7 @@
  },
  "POST /api/syslog/configure": {
   "body": {
-   "severity": "informational"
+   "severity": 6
   }
  },
  "POST /api/system/clock": {

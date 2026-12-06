@@ -3,7 +3,7 @@
 /**
  * A small SNMPv3 agent (net-snmp's own) with one user for each pair of
  * methods the app offers, answering the system group, for checking a
- * server's SNMPv3 offline (scripts/go-pilot-check.js). The Node server's
+ * server's SNMPv3 offline (test/snmpv3.test.js). The Node lab tools'
  * methods (snmp-crypto.js) are registered with it, so AES-192 and AES-256
  * are there with both key extensions.
  *

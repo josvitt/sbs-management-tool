@@ -30,7 +30,7 @@ const crypto = require('crypto');
 const WebSocket = require('ws');
 const { createKit } = require('./lib/switch-test-kit');
 const { assertLabHost } = require('./lib/lab-guard');
-const { buildPilot, installFolder, startServer, ask } = require('./lib/go-pilot');
+const { buildServer, installFolder, startServer, ask } = require('./lib/go-server');
 
 const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const host = args[0];
@@ -95,7 +95,7 @@ async function terminal() {
   const post = (url, body) => ask(PORT, { method: 'POST', url, body: Object.assign({ target }, body || {}) });
   const password = strongPassword();
   try {
-    const built = process.env.SBS_GO_SERVER || buildPilot();
+    const built = process.env.SBS_GO_SERVER || buildServer();
     dir = installFolder([{ id: 'a1b2c3d4e5f6071a', host, target: { host, port: 161, version: '2c', community }, interval: 3600 }]);
     const prog = require('../launcher').goProgram(dir, process.platform, process.arch);
     fs.mkdirSync(path.dirname(prog.file), { recursive: true });
