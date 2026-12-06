@@ -165,6 +165,17 @@ Proven on a C1300 (25 Nov 2026, firmware 4.1.9.92, `scripts/switch-test-maint.js
   image took 121 s. The switch writes it to the slot it is not running,
   stores it under the TFTP file name it was offered, and makes that slot
   the next boot image by itself.
+- **The switch refuses a configuration copied in that holds a login banner**
+  (6 Dec 2026, firmware 4.1.9.92, `scripts/switch-probe-restore.js`). It
+  writes a banner as `banner motd ^C`, the text, and `^C` on its own line
+  (^C the control character 0x03), but when that same startup is copied
+  back over TFTP it stops reading at the banner's block with the TFTP
+  error "Closed by application", and the copy row never reports a result.
+  Written on one line between `%`, between `^C` typed as two characters,
+  or between `#` it is refused the same way; the same file without the
+  banner is taken. The app's restore leaves banners out and names them
+  (`switch-maint.js withoutBanners`); the lab guard puts startup back by
+  saving running when running is the backup.
 - **Reading startup back over TFTP can stall right after a copy into it.**
   Twice the upload sat at uploadInProgress until the app gave up; a later
   read worked.

@@ -8563,6 +8563,12 @@
     const odd = r.dropped.length + r.added.length;
     box.appendChild(el('div', '', 'Startup now holds the version of ' + r.when + '. It takes effect when the switch restarts.' +
       (odd ? '' : ' Startup was read back and holds every line of it.')));
+    const banners = r.bannersLeftOut || [];
+    if (banners.length) {
+      box.appendChild(el('div', '', 'The switch does not take a login banner in a file copied in, so the ' +
+        banners.map((b) => '"' + b + '"').join(' and ') + ' banner was left out. Once the switch has restarted with this version, ' +
+        'set the banner again on the Login Settings page and save the configuration.'));
+    }
     if (odd) {
       box.appendChild(el('div', '', 'Read back, startup differs from the version in ' + nOf(odd, 'line') + '. The switch leaves out an empty ' +
         '"aaa server radius dynamic-author" block from any file copied in; check anything else before restarting.'));
