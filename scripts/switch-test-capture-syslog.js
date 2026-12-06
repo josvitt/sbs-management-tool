@@ -80,8 +80,8 @@ async function main() {
       const rm = await post('/api/syslog/remove', { index: m.index, table: m.table });
       check('removed the collector for this app (' + m.table + ' ' + m.index + ')', rm.httpOk && String(rm.removed) === String(m.index) && rm.table === m.table, rm.error || JSON.stringify(rm));
     };
-    const addOurs = async () => {
-      const add = await post('/api/syslog/configure', { severity: 4 });
+    const addOurs = async (severity) => {
+      const add = await post('/api/syslog/configure', { severity });
       check('pointed the switch at this app', add.httpOk && add.index != null, add.error || JSON.stringify(add));
     };
     if (c0.configured) {
@@ -89,11 +89,11 @@ async function main() {
       for (const m of c0.collectors.filter((c) => c.address === c0.ourAddress)) await removeOurs(m);
       const c1 = await post('/api/syslog/collectors');
       check('none is left for this app', c1.httpOk && !c1.configured, JSON.stringify(c1.matching));
-      await addOurs();
+      await addOurs(c0.matching && c0.matching.severity != null ? c0.matching.severity : 4);
       const c2 = await post('/api/syslog/collectors');
       if (!check('the switch sends to this app again', c2.httpOk && c2.configured, JSON.stringify(c2.matching))) restored = false;
     } else {
-      await addOurs();
+      await addOurs(4);
       const c1 = await post('/api/syslog/collectors');
       check('the collector reads back', c1.httpOk && c1.configured, JSON.stringify(c1.matching));
       if (!c1.matching) { restored = false; return; }
