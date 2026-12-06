@@ -45,7 +45,7 @@ async function main() {
   const spec = {
     objects: [S.udldMode, S.udldMessageTime, S.greenEnergyDetect, S.greenShortReach,
       ports.PROTECTED + '.1.' + P, ports.UDLD_PORTS + '.2.' + P,
-      ports.GREEN_PORTS + '.2.' + P + '.1', ports.GREEN_PORTS + '.2.' + P + '.2']
+      ports.GREEN_PORTS + '.2.' + P + '.1', ports.GREEN_PORTS + '.2.' + P + '.2', ports.EEE_PORTS + '.1.' + P]
   };
   const before = await kit.snapshot(spec);
 
@@ -83,6 +83,14 @@ async function main() {
   });
 
   // ---- 4. Green Ethernet on the port -----------------------------------------------
+  // The switch refuses short reach on a port with EEE on ("EEE Enable
+  // prevents executing Green Short Reach Enable", 6 Dec 2026), so EEE is
+  // off on the port for sections 4 and 5b and put back after them.
+  const eee0 = (r0.eee && r0.eee.ports || []).find((x) => x.ifIndex === P);
+  if (eee0 && eee0.admin) {
+    const e = await post('/api/ports/discovery', { ifIndex: P, eee: false });
+    check('EEE off on gi1/0/' + P + ' for short reach', e.httpOk && e.eee === false, e.error || JSON.stringify(e));
+  }
   await kit.section('gi1/0/' + P + ' Green Ethernet', async () => {
     for (const kind of ['energyDetect', 'shortReach']) {
       const was = green0[kind].admin;
@@ -119,6 +127,10 @@ async function main() {
     const c = await post('/api/ports/green', { shortReach: r0.green.shortReach });
     check('short reach put back switch-wide', c.httpOk && c.shortReach === r0.green.shortReach, c.error || JSON.stringify(c));
   });
+  if (eee0 && eee0.admin) {
+    const e = await post('/api/ports/discovery', { ifIndex: P, eee: true });
+    check('EEE put back on gi1/0/' + P, e.httpOk && e.eee === true, e.error || JSON.stringify(e));
+  }
 
   // ---- 6. refusal ------------------------------------------------------------------
   const bad = await post('/api/ports/udld', { mode: 'loud' });
