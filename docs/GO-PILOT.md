@@ -359,6 +359,13 @@ elsewhere under the same name (the recorded switch in the checks).
 
 ## How it is checked
 
+- **The browser tests on the Go server alone, in CI** (`Browser tests (Go
+  server alone)` job): `E2E_SERVER=go npm run test:e2e` runs every
+  Playwright test against the Go server with no Node server behind it
+  (`test/e2e/support/serve-go.js`), answering SNMP from the recorded
+  switch through `scripts/snmp-agent.js`. Its reset uses two hooks the Go
+  server offers only with `SBS_TEST_TOKEN` set: `settle` (a save the last
+  test left running finishes first) and `flag-settings`.
 - **Offline, in CI** (`Go pilot` job): `go vet`, `go test`, then
   `node scripts/go-pilot-check.js`. With each recorded switch on real SNMP
   (`scripts/snmp-agent.js`) it replays every parity case of the five routes

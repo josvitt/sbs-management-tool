@@ -273,3 +273,30 @@ func (s *Server) internalRoutes() {
 		writeBytes(w, 200, out)
 	}))
 }
+
+// testRoutes are the browser tests' reset hooks for the Go server alone
+// (test/e2e/support/serve-go.js), only with SBS_TEST_TOKEN set and only for
+// a request that carries it: settle waits out a write still under way (a
+// save the last test left running), flag-settings has the settings tables
+// read afresh on the next pass, as serve.js asks of collector.js.
+func (s *Server) testRoutes(token string) {
+	s.mux.HandleFunc("POST /internal/test/{step}", func(w http.ResponseWriter, r *http.Request) {
+		if subtle.ConstantTimeCompare([]byte(r.Header.Get(internalHeader)), []byte(token)) != 1 {
+			fail(w, 404, "Not found.")
+			return
+		}
+		var b map[string]any
+		_ = json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&b)
+		h, _ := b["host"].(string)
+		switch r.PathValue("step") {
+		case "settle":
+			s.Collector.WaitForWrites(h)
+		case "flag-settings":
+			s.Collector.FlagSettingsChange(h)
+		default:
+			fail(w, 404, "Not found.")
+			return
+		}
+		writeJSON(w, 200, map[string]any{"ok": true})
+	})
+}

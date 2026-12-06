@@ -69,6 +69,8 @@ func New(appDir string) *Server {
 	if s.hybrid != nil {
 		s.internalRoutes()
 		s.tftpRoutes()
+	} else if t := os.Getenv("SBS_TEST_TOKEN"); t != "" {
+		s.testRoutes(t)
 	}
 	// The page and its files (web.js); what is not one of them goes to Node
 	// behind, or is Express's 404.

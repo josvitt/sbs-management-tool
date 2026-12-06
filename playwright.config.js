@@ -24,8 +24,9 @@ module.exports = defineConfig({
     screenshot: 'only-on-failure'
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'], viewport: { width: 1400, height: 900 } } }],
+  // E2E_SERVER=go: the Go server alone (test/e2e/support/serve-go.js).
   webServer: {
-    command: 'node test/e2e/support/serve.js',
+    command: process.env.E2E_SERVER === 'go' ? 'node test/e2e/support/serve-go.js' : 'node test/e2e/support/serve.js',
     url: 'http://localhost:' + PORT + '/api/state',
     reuseExistingServer: !process.env.CI,
     timeout: 60000,

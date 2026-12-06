@@ -83,6 +83,7 @@ type targetedRead struct {
 type runningRead struct {
 	want    *want
 	waiters []chan map[string]any
+	stale   bool // a write landed after it began: no later ask joins it
 }
 
 var (
@@ -209,7 +210,7 @@ func (c *Collector) refresh(host string, parts Parts) chan map[string]any {
 		c.targeted[key] = t
 	}
 	ch := make(chan map[string]any, 1)
-	if t.running != nil && covers(t.running.want, w) {
+	if t.running != nil && !t.running.stale && covers(t.running.want, w) {
 		t.running.waiters = append(t.running.waiters, ch)
 		return ch
 	}
@@ -617,4 +618,21 @@ func mergeRows(old any, fresh []map[string]any) []map[string]any {
 		}
 	}
 	return out
+}
+
+// forgetTargetedLocked: a write changed the switch, so what the last
+// targeted read found (or one still running finds) answers no later ask,
+// and the next one is not held back by TARGETED_FLOOR_MS.
+// Holds c.mu.
+func (c *Collector) forgetTargetedLocked(host string) {
+	for key, t := range c.targeted {
+		if hostOfKey(key) != host {
+			continue
+		}
+		t.lastResult = nil
+		t.lastAt = time.Time{} // and the read after it need not wait out the floor
+		if t.running != nil {
+			t.running.stale = true
+		}
+	}
 }

@@ -116,6 +116,37 @@ jobs:
           path: playwright-report/
           retention-days: 14
 
+  e2e-go:
+    name: Browser tests (Go server alone)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      # The same browser tests against the Go server with no Node server
+      # behind it (test/e2e/support/serve-go.js), as the app will ship.
+      - run: npm run test:e2e
+        env:
+          E2E_SERVER: go
+      - name: Keep the report when a test fails
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report-go
+          path: playwright-report/
+          retention-days: 14
+
   audit:
     name: Dependency audit
     runs-on: ubuntu-latest

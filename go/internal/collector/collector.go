@@ -1182,6 +1182,9 @@ func (c *Collector) waitForHold(host string) {
 	}
 }
 
+// WaitForWrites returns once no write to host is under way or settling.
+func (c *Collector) WaitForWrites(host string) { c.waitForHold(host) }
+
 // HoldForWrite is called by every write route before it sends its SETs:
 // the switch's full collection is held until WriteQuiet after this write,
 // and a poll already running is waited for (bounded).
