@@ -59,6 +59,14 @@ func strNumber(s string) float64 {
 	return f
 }
 
+// UndefinedT is JavaScript's undefined where a module tells it from null:
+// Number gives NaN, String "undefined", and it is falsy. A route passes
+// Undefined (api arg) for a missing body key only where that matters.
+type UndefinedT struct{}
+
+// Undefined is the one UndefinedT.
+var Undefined any = UndefinedT{}
+
 // Number is JavaScript's Number(v) for the values net-snmp and the described
 // walk give (nil is null: 0).
 func Number(v any) float64 {
@@ -138,6 +146,8 @@ func String(v any) string {
 		return strconv.FormatUint(x, 10)
 	case float64:
 		return NumStr(x)
+	case UndefinedT:
+		return "undefined"
 	}
 	return ""
 }
@@ -228,7 +238,7 @@ func Or(a, b any) any {
 // Truthy is JavaScript truthiness.
 func Truthy(v any) bool {
 	switch x := v.(type) {
-	case nil:
+	case nil, UndefinedT:
 		return false
 	case bool:
 		return x

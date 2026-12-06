@@ -80,7 +80,10 @@ async function main() {
       for (const req of writeRequests(HOST)) {
         if (only && !only.test(req.url)) continue;
         const c = { request: req, setup: req.setup };
-        await fetch('http://127.0.0.1:' + node.control + '/reset', { method: 'POST', body: '{"varbinds":[]}' });
+        // The switch back to its recording before each server's turn (the
+        // agent alone: the Node app's reset also reads the switch afresh,
+        // which a write does not need).
+        await fetch('http://127.0.0.1:' + (agent + 1) + '/reset', { method: 'POST', body: '{"varbinds":[]}' });
         const a = await runOn(node.port, c, agent);
         await fetch('http://127.0.0.1:' + (agent + 1) + '/reset', { method: 'POST', body: '{"varbinds":[]}' });
         const b = await runOn(go.port, c, agent);

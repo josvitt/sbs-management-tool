@@ -61,6 +61,7 @@ function createKit(opts) {
   // The app's routes in this process. Its own INFO lines (and WARN lines,
   // with { hideWarnings: true }) stay in logs/app.log, off the screen.
   async function startApp(register, o) {
+    if (process.env.SBS_TEST_SERVER === 'go') return startGo();
     const out = console.log;
     const quiet = o && o.hideWarnings ? /^\[[0-9T:.\-Z]+\] \[(INFO|WARN)\]/ : /^\[[0-9T:.\-Z]+\] \[INFO\]/;
     console.log = (...a) => { if (typeof a[0] === 'string' && quiet.test(a[0])) return; out(...a); };
@@ -70,6 +71,28 @@ function createKit(opts) {
     await new Promise((r) => server.listen(0, '127.0.0.1', r));
     const base = 'http://127.0.0.1:' + server.address().port;
     kit.base = base;
+    kit.server = server;
+    return server;
+  }
+  // SBS_TEST_SERVER=go (lab-run.js name@go): the Go server as the launcher
+  // runs it, in a copy of the app, with node-server.js behind it for the
+  // routes Go does not have; the requests are the test's own, so it is the
+  // Go writes that reach the switch. Its collector is held off, so the
+  // switch is read only when the test asks.
+  async function startGo() {
+    const goPilot = require('./go-pilot');
+    const bin = process.env.SBS_GO_SERVER || goPilot.buildPilot();
+    const dir = goPilot.installFolder([]);
+    const port = 4400 + Math.floor(Math.random() * 400);
+    const go = await goPilot.startServer(bin, [], dir, port, { SBS_NODE: process.execPath, COLLECT_INITIAL_DELAY_MS: '3600000' });
+    for (let i = 0; i < 300; i++) {
+      const up = await fetch('http://127.0.0.1:' + port + '/api/state').then((r) => r.ok).catch(() => false);
+      if (up) break;
+      await wait(200);
+    }
+    say('The Go server is in front (port ' + port + '), Node behind it');
+    kit.base = 'http://127.0.0.1:' + port;
+    const server = { close: () => go.stop().then(() => { try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 }); } catch (e) { /* temp */ } }) };
     kit.server = server;
     return server;
   }
@@ -157,12 +180,15 @@ function createKit(opts) {
     if (o.note !== null) say(o.note || PUT_BACKS);
     if (outDir) {
       fs.mkdirSync(outDir, { recursive: true });
-      const file = path.join(outDir, 'switch-test-' + (name ? name + '-' : '') + host.replace(/[^0-9a-z.]/gi, '_') + '.txt');
+      const tag = name && process.env.SBS_TEST_SERVER === 'go' ? name + '-go' : name;
+      const file = path.join(outDir, 'switch-test-' + (tag ? tag + '-' : '') + host.replace(/[^0-9a-z.]/gi, '_') + '.txt');
       fs.writeFileSync(file, lines.join('\n') + '\n\n' + JSON.stringify(results, null, 2) + '\n');
       console.log('Wrote ' + file);
     }
-    if (server) server.close();
-    setTimeout(() => process.exit(failed || o.ok === false ? 1 : 0), 200);
+    // The Go server's close is a promise: wait for it and Node behind it to stop.
+    const closed = server ? server.close() : null;
+    Promise.resolve(closed && closed.then ? closed : null).catch(() => {}).then(() =>
+      setTimeout(() => process.exit(failed || o.ok === false ? 1 : 0), 200));
   }
 
   // Run one section; an exception is a FAIL of that section, never the end of the run.

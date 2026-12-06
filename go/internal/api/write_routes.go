@@ -15,6 +15,9 @@ func (s *Server) writeRoutes() {
 	s.logsAndClearWrites()
 	s.monitorWrites()
 	s.phonePowerWrites()
+	s.ipv6Writes()
+	s.securityWrites()
+	s.qosWrites()
 }
 
 // localAddressFor is config-fetch.js localAddressFor: this machine's own
@@ -128,6 +131,16 @@ func (s *Server) dhcpWrites() {
 	})
 }
 
+// arg is b[k], or reads.Undefined when the body has no such key: for the
+// values a module passes to Number() without a null check first, where
+// JavaScript tells undefined (NaN) from null (0).
+func arg(b map[string]any, k string) any {
+	if v, ok := b[k]; ok {
+		return v
+	}
+	return reads.Undefined
+}
+
 // pick is settings-route.js pick: the keys whose value is not null.
 func pick(b map[string]any, keys ...string) map[string]any {
 	out := map[string]any{}
@@ -183,4 +196,131 @@ func (s *Server) phonePowerWrites() {
 	w("/api/phonepower/policy", "Network policy made", func(r *R, b map[string]any) (M, error) { return r.AddPolicy(pick(b, policy...)) })
 	w("/api/phonepower/policy/change", "Network policy changed", func(r *R, b map[string]any) (M, error) { return r.ChangePolicy(pick(b, policy...)) })
 	w("/api/phonepower/policy/delete", "Network policy deleted", func(r *R, b map[string]any) (M, error) { return r.DeletePolicy(b["number"]) })
+}
+
+// routes/ipv6-settings.js
+func (s *Server) ipv6Writes() {
+	w := func(path, what string, fn writeFn) { s.writeRoute("ipv6", path, what, fn, nil, nil) }
+	type M = reads.M
+	type R = reads.R
+	w("/api/ipv6/enabled", "IPv6 on an interface turned on or off", func(r *R, b map[string]any) (M, error) {
+		return r.SetIpv6Enabled(b["ifIndex"], reads.Truthy(b["on"]))
+	})
+	w("/api/ipv6/autoconfig", "IPv6 autoconfig changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetIpv6Autoconfig(b["ifIndex"], reads.Truthy(b["on"]))
+	})
+	w("/api/ipv6/address/add", "IPv6 address added", func(r *R, b map[string]any) (M, error) {
+		return r.AddIpv6Address(b["ifIndex"], b["address"], b["prefixLength"])
+	})
+	w("/api/ipv6/address/remove", "IPv6 address removed", func(r *R, b map[string]any) (M, error) { return r.RemoveIpv6Address(b["address"]) })
+	w("/api/ipv6/route/add", "IPv6 static route added", func(r *R, b map[string]any) (M, error) {
+		return r.AddIpv6Route(b["dest"], arg(b, "prefixLength"), b["nextHop"], b["ifIndex"], b["cost"])
+	})
+	w("/api/ipv6/route/remove", "IPv6 static route removed", func(r *R, b map[string]any) (M, error) { return r.RemoveIpv6Route(b["index"]) })
+	w("/api/ipv6/dns/add", "IPv6 DNS server added", func(r *R, b map[string]any) (M, error) { return r.AddIpv6DnsServer(b["address"]) })
+	w("/api/ipv6/dns/remove", "IPv6 DNS server removed", func(r *R, b map[string]any) (M, error) { return r.RemoveIpv6DnsServer(b["index"]) })
+}
+
+// ownAddresses is security-settings.js ownAddresses: this PC's own IPv4
+// addresses, not the loopback ones.
+func ownAddresses() []string {
+	out := []string{}
+	ifs, err := net.Interfaces()
+	if err != nil {
+		return out
+	}
+	for _, i := range ifs {
+		if i.Flags&net.FlagLoopback != 0 {
+			continue
+		}
+		addrs, _ := i.Addrs()
+		for _, a := range addrs {
+			if n, ok := a.(*net.IPNet); ok && n.IP.To4() != nil {
+				out = append(out, n.IP.To4().String())
+			}
+		}
+	}
+	return out
+}
+
+// routes/security-settings.js
+func (s *Server) securityWrites() {
+	w := func(path, what string, fn writeFn) { s.writeRoute("security", path, what, fn, nil, nil) }
+	type M = reads.M
+	type R = reads.R
+	w("/api/security/multicast", "Multicast snooping changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetMulticast(pick(b, "enabled", "querier", "mld"))
+	})
+	w("/api/security/snoop-vlan", "Snooping on a VLAN changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetSnoopVlan(b["family"], b["vlan"], pick(b, "enabled", "routerLearn", "immediateLeave"))
+	})
+	w("/api/security/querier", "IGMP snooping querier changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetQuerier(b["vlan"], pick(b, "enabled", "address", "version", "election"))
+	})
+	w("/api/security/dhcp", "DHCP snooping changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetSecDhcp(pick(b, "enabled", "verifyMac", "file"))
+	})
+	w("/api/security/dhcp-vlan", "DHCP snooping on a VLAN changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetDhcpVlan(b["vlan"], reads.Truthy(b["on"]))
+	})
+	w("/api/security/dhcp-trust", "DHCP snooping trusted port changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetDhcpTrust(b["ifIndex"], reads.Truthy(b["on"]))
+	})
+	w("/api/security/arp", "ARP inspection changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetArp(pick(b, "enabled", "validation", "logInterval"))
+	})
+	w("/api/security/arp-vlan", "ARP inspection on a VLAN changed", func(r *R, b map[string]any) (M, error) {
+		var on any
+		if b["on"] != nil {
+			on = reads.Truthy(b["on"])
+		}
+		return r.SetArpVlan(b["vlan"], on, b["list"])
+	})
+	w("/api/security/arp-trust", "ARP inspection trusted port changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetArpTrust(b["ifIndex"], reads.Truthy(b["on"]))
+	})
+	w("/api/security/arp-list/add", "ARP inspection list entry added", func(r *R, b map[string]any) (M, error) {
+		return r.AddArpListEntry(b["name"], b["ip"], b["mac"])
+	})
+	w("/api/security/ipsg", "IP source guard turned on or off", func(r *R, b map[string]any) (M, error) { return r.SetIpsg(reads.Truthy(b["enabled"])) })
+	w("/api/security/ipsg-port", "IP source guard on a port changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetIpsgPort(b["ifIndex"], reads.Truthy(b["on"]))
+	})
+	w("/api/security/dos", "DoS prevention changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetDos(pick(b, "mode", "reservedMartian", "synFin", "synMode", "synThreshold", "synRecovery"))
+	})
+	w("/api/security/dos-attack", "DoS known attack changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetKnownAttack(b["attack"], reads.Truthy(b["on"]))
+	})
+	w("/api/security/martian/add", "Dropped source range added", func(r *R, b map[string]any) (M, error) {
+		return r.AddMartian(b["ip"], b["mask"], ownAddresses())
+	})
+	w("/api/security/martian/remove", "Dropped source range removed", func(r *R, b map[string]any) (M, error) { return r.RemoveMartian(b["ip"], b["mask"]) })
+	w("/api/security/arp-list/remove", "ARP inspection list entry removed", func(r *R, b map[string]any) (M, error) {
+		return r.RemoveArpListEntry(b["name"], b["ip"])
+	})
+}
+
+// routes/qos-settings.js
+func (s *Server) qosWrites() {
+	w := func(path, what string, fn writeFn) { s.writeRoute("qos", path, what, fn, nil, nil) }
+	type M = reads.M
+	type R = reads.R
+	w("/api/qos/mode", "QoS mode changed", func(r *R, b map[string]any) (M, error) { return r.SetQosMode(b["mode"]) })
+	w("/api/qos/trust", "QoS trust changed", func(r *R, b map[string]any) (M, error) { return r.SetQosTrust(b["trust"]) })
+	w("/api/qos/port-trust", "QoS trust on a port changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetQosPortTrust(b["ifIndex"], reads.Truthy(b["on"]))
+	})
+	w("/api/qos/port-shaper", "Port shaper changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetQosPortShaper(b["ifIndex"], arg(b, "cir"), b["cbs"])
+	})
+	w("/api/qos/rate-limit", "Port rate limit changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetQosRateLimit(b["ifIndex"], arg(b, "rate"))
+	})
+	w("/api/qos/queue-shaper", "Queue shaper changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetQosQueueShaper(b["ifIndex"], arg(b, "queue"), arg(b, "cir"), b["cbs"])
+	})
+	w("/api/qos/cos-map", "CoS queue map changed", func(r *R, b map[string]any) (M, error) { return r.SetCosQueue(arg(b, "cos"), arg(b, "queue")) })
+	w("/api/qos/dscp-map", "DSCP queue map changed", func(r *R, b map[string]any) (M, error) { return r.SetDscpQueue(arg(b, "dscp"), arg(b, "queue")) })
+	w("/api/qos/restore-map", "QoS queue map put back to defaults", func(r *R, b map[string]any) (M, error) { return r.RestoreQosMap(b["map"]) })
 }
