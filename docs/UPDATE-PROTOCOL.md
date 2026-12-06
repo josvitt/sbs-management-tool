@@ -152,8 +152,8 @@ install folder:
   (`startAgain`), otherwise it starts the server again (at most 5 times in
   one launcher, then it exits 75). Any other code is the launcher's exit
   code.
-- **The program** is `node-server.js` with the launcher's own `node`
-  (`launcher.program`). A server in another language changes only that.
+- **The program** is the Go server built for the machine,
+  `bin/sbs-server-<os>-<cpu>` (`launcher.program`, section 6).
 
 ### The swap
 
@@ -256,5 +256,9 @@ section 4, or the copies in the field cannot take it:
 2.47.0 is that release: it ships the Go server built for Windows and Linux
 in `bin/`, `launcher.program` starts it with `node-server.js` behind it, and
 `scripts/self-check.js` runs it (`-check`) before the swap, so a copy whose
-machine cannot run it keeps the version it has. `SBS_SERVER=node` in the
-service's environment starts `node-server.js` alone, as before.
+machine cannot run it keeps the version it has. 2.67.0 started it alone.
+Since 2.68.0 the release holds only what the PC runs (`ship` in
+`scripts/build-bundle.sh`): the launcher's files, the Go server in `bin/`,
+the page, and in `node_modules` only node-windows. Its
+`scripts/self-check.js` checks the launcher's files load, the program runs
+(`-check`), node-windows is there, and the page's script is the built one.

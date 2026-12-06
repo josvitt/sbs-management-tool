@@ -55,7 +55,13 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
       - run: npm ci
+      # The Go server the launcher starts (bin/), as a release has it.
+      - run: npm run build:server
       - run: node scripts/self-check.js
       - run: node --test --test-force-exit test/launcher.test.js
         env:

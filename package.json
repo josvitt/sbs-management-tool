@@ -1,10 +1,11 @@
 {
   "name": "sbs-management-tool",
-  "version": "2.67.0",
+  "version": "2.68.0",
   "description": "SBS Management Tool: local web app (HTML frontend + Node.js backend) for managing Cisco Catalyst 1200/1300 switches over SNMP, SSH and serial.",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
+    "build:server": "node scripts/build-server.js",
     "build": "node scripts/build-app.js",
     "test": "node --test --test-force-exit \"test/*.test.js\"",
     "test:e2e": "playwright test",
@@ -16,21 +17,19 @@
     "parity:record": "node scripts/parity-record.js",
     "snmp-agent": "node scripts/snmp-agent.js"
   },
-  "dependencies": {
-    "express": "^4.22.3",
-    "net-snmp": "3.29.3",
-    "ssh2": "^1.17.0",
-    "ws": "^8.22.0"
-  },
   "optionalDependencies": {
-    "node-windows": "1.0.0-beta.8",
-    "serialport": "^13.0.0"
+    "node-windows": "1.0.0-beta.8"
   },
   "devDependencies": {
     "@playwright/test": "1.63.0",
     "@types/net-snmp": "3.23.0",
     "@types/node": "22.20.7",
     "ajv": "8.20.0",
-    "typescript": "7.0.2"
+    "express": "^4.22.3",
+    "net-snmp": "3.29.3",
+    "serialport": "^13.0.0",
+    "ssh2": "^1.17.0",
+    "typescript": "7.0.2",
+    "ws": "^8.22.0"
   }
 }

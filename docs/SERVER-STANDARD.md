@@ -804,7 +804,7 @@ loaded, and Windows will not rename a folder holding a loaded file.
   rollback.
 - **The launcher (`launcher.js`, the rest of server.js).** server.js does
   not run the server itself: once `update-boot.js` is done it starts
-  `node-server.js` as a child process with a pipe on its stdin
+  the server program as a child process with a pipe on its stdin
   (`SBS_LAUNCHED=1`), and stays with it. A stop (Ctrl+C, SIGTERM) closes that
   pipe, which is the server's signal to flush and exit (killed after 10 s);
   when the launcher is killed, as the Windows service wrapper does on a stop,
@@ -813,10 +813,12 @@ loaded, and Windows will not rename a folder holding a loaded file.
   Exit 75 from the server runs `update-boot.js` again in the launcher, then
   hands over to the new `server.js` (`startAgain`), or starts the server
   again; any other exit code is the launcher's. It loads only Node's own
-  modules and `update-boot.js`. Since 2.47.0 the program is the Go server
-  built for the machine (`bin/sbs-server-<os>-<cpu>`), with `node-server.js`
-  behind it, and `node-server.js` alone where none is built or with
-  `SBS_SERVER=node` (`launcher.program`; docs/GO-PILOT.md "Go in front").
+  modules, `update-boot.js` and (on Windows, to fix an old service
+  definition) `service-location.js`. The program is the Go server built for
+  the machine (`bin/sbs-server-<os>-<cpu>`; `launcher.program`). Since
+  2.68.0 there is no other: the release holds no Node server, and the
+  launcher exits 1 saying how to build it when it is missing
+  (`npm run build:server` in a copy of the source).
 - **Rollback.** `applied.json` counts starts until the launcher
   (`launcher.confirm`) marks the version good: the server answered HTTP and
   then kept running for a minute. (`updater.confirmWhenHealthy` does it

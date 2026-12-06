@@ -17,15 +17,18 @@ leaves (`docs/STORAGE.md`) and under the launcher (`launcher.js`,
 `bin/` for Windows (x64) and Linux (x64, arm64): `sbs-server-<os>-<cpu>`.
 `launcher.program` starts the one for its machine (`-app <folder>`,
 `SBS_NODE` naming the Node that runs the launcher, which the updater checks
-a downloaded release with), and `node-server.js` alone where there is none.
-`scripts/self-check.js` runs it with `-check` before an update is swapped in.
+a downloaded release with). `scripts/self-check.js` runs it with `-check`
+before an update is swapped in.
 
 Since 2.67.0 the Go server answers every route alone: the launcher sets
-`SBS_HYBRID=0`. Two fallbacks remain while `node-server.js` is still in the
-bundle: `SBS_SERVER=hybrid` (Node behind Go, as 2.56.0 to 2.66.0 ran) and
-`SBS_SERVER=node` (Node alone). The launcher also sets an old Windows
+`SBS_HYBRID=0`. Since 2.68.0 the release holds no Node server, and the
+`SBS_SERVER` fallbacks are gone. The launcher also sets an old Windows
 service definition to a fixed restart wait (`service-location.js`), which
 `node-server.js` did before.
+
+The hybrid arrangement below is still in the Go server and in the
+repository's checks (`scripts/go-pilot-check.js` compares the two servers),
+until the Node server's code is deleted.
 
 With `SBS_NODE` set and `SBS_HYBRID` not `0` (the hybrid fallback), the Go
 server (`go/internal/api/hybrid.go`):

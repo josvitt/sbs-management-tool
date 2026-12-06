@@ -44,14 +44,7 @@ function run(opts) {
   });
 }
 
-test('without a built Go server the program is node-server.js, and it is in the repository', () => {
-  const p = launcher.program(ROOT, {});
-  assert.equal(p.command, process.execPath);
-  assert.equal(p.file, path.join(ROOT, 'node-server.js'));
-  assert.ok(fs.existsSync(p.file));
-});
-
-test('the Go server built for this machine is the program, alone, unless SBS_SERVER says hybrid or node', () => {
+test('the program is the Go server built for this machine, alone', () => {
   const dir = tmpDir();
   const exe = path.join(dir, 'bin', 'sbs-server-windows-amd64.exe');
   fs.mkdirSync(path.dirname(exe), { recursive: true });
@@ -61,13 +54,20 @@ test('the Go server built for this machine is the program, alone, unless SBS_SER
   assert.deepEqual(p.args, ['-app', dir]);
   assert.equal(p.env.SBS_NODE, process.execPath);
   assert.equal(p.env.SBS_HYBRID, '0');
-  assert.equal(launcher.program(dir, { SBS_SERVER: 'hybrid' }, 'win32', 'x64').env.SBS_HYBRID, '1');
   assert.deepEqual(p.check, ['-check', '-app', dir]);
-  assert.equal(launcher.program(dir, { SBS_SERVER: 'node' }, 'win32', 'x64').name, 'node-server.js');
-  // Built for another machine only: Node.
-  assert.equal(launcher.program(dir, {}, 'linux', 'x64').name, 'node-server.js');
+  // Windows on Arm runs the x64 build.
+  assert.equal(launcher.program(dir, {}, 'win32', 'arm64').file, exe);
   assert.equal(launcher.goProgram(dir, 'linux', 'arm64').name, 'sbs-server-linux-arm64');
   assert.equal(launcher.goProgram(dir, 'aix', 'ppc64'), null);
+  assert.equal(launcher.program(dir, { SBS_SERVER_SCRIPT: 'x.js' }).command, process.execPath);
+});
+
+test('without the server program the launcher says how to build it and exits 1', async () => {
+  const dir = tmpDir();
+  const said = [];
+  const { code } = await run({ appDir: dir, env: {}, log: (m) => said.push(m) });
+  assert.equal(code, 1);
+  assert.match(said.join('\n'), /is missing\. In a copy of the source, build it with: npm run build:server/);
 });
 
 test('the server\'s exit code is the launcher\'s', async () => {
@@ -162,11 +162,14 @@ test('the server is asked on the address it listens on', () => {
 });
 
 // The real files, in an install folder: server.js, update-boot.js and
-// launcher.js as shipped, and a stand-in node-server.js per version.
+// launcher.js as shipped, and a stand-in server per version, which the
+// launcher runs with Node (SBS_SERVER_SCRIPT).
+const STAND_IN = 'stand-in-server.js';
+const standInEnv = () => Object.assign({}, process.env, { SBS_SERVER_SCRIPT: STAND_IN });
 function installFolder(dir, version, serverSrc) {
   for (const f of ['server.js', 'update-boot.js', 'launcher.js']) write(path.join(dir, f), read(path.join(ROOT, f)));
   write(path.join(dir, 'package.json'), JSON.stringify({ version }));
-  write(path.join(dir, 'node-server.js'), serverSrc);
+  write(path.join(dir, STAND_IN), serverSrc);
 }
 
 test('after the server prepares an update, the launcher swaps it in and the new version runs, in the same launcher process', () => {
@@ -182,7 +185,7 @@ test('after the server prepares an update, the launcher swaps it in and the new 
     "console.log('server 2.0.0 launcher pid ' + process.ppid + ' launched ' + (process.env.SBS_LAUNCHED || '')); process.exit(0);");
   const out = execFileSync(process.execPath, ['-e',
     "console.log('launcher pid ' + process.pid); require(process.argv[1]);", path.join(app, 'server.js')],
-  { cwd: app, encoding: 'utf8' });
+  { cwd: app, encoding: 'utf8', env: standInEnv() });
   const lines = out.split('\n').filter((l) => !l.startsWith('[launcher]') && !l.startsWith('[update]') && l);
   assert.equal(lines[1], 'server 1.0.0');
   const pid = /^launcher pid (\d+)$/.exec(lines[0])[1];
@@ -206,7 +209,7 @@ test('when the launcher is killed, the server does not outlive it', async () => 
     " const stop = () => { fs.writeFileSync(" + JSON.stringify(marker) + ", 'x'); process.exit(0); };" +
     " process.stdin.on('end', stop); process.stdin.on('error', stop); process.stdin.on('close', stop);" +
     " process.stdin.resume(); console.log('up'); setInterval(() => {}, 1000);");
-  const l = spawn(process.execPath, [path.join(app, 'server.js')], { cwd: app, stdio: ['ignore', 'pipe', 'inherit'] });
+  const l = spawn(process.execPath, [path.join(app, 'server.js')], { cwd: app, env: standInEnv(), stdio: ['ignore', 'pipe', 'inherit'] });
   await new Promise((resolve) => l.stdout.on('data', (d) => { if (String(d).includes('up')) resolve(); }));
   const pid = Number(read(pidFile));
   l.kill('SIGKILL');
@@ -221,8 +224,9 @@ test('when the launcher is killed, the server does not outlive it', async () => 
 
 // The real app, started the way the service starts it: it answers, and when
 // the launcher is killed the real server stops too and frees its port.
-// Run on Windows in CI (SBS_LAUNCHER_SMOKE=1); it binds ports of its own.
-test('the real app: server.js starts node-server.js, which answers and stops with its launcher', { skip: !process.env.SBS_LAUNCHER_SMOKE && 'set SBS_LAUNCHER_SMOKE=1' }, async () => {
+// Run on Windows in CI (SBS_LAUNCHER_SMOKE=1, after npm run build:server);
+// it binds ports of its own.
+test('the real app: server.js starts the Go server, which answers and stops with its launcher', { skip: !process.env.SBS_LAUNCHER_SMOKE && 'set SBS_LAUNCHER_SMOKE=1' }, async () => {
   const SKIP = new Set(['.git', 'node_modules', 'logs', 'config-history', 'updates', 'test-results', 'playwright-report',
     'state.enc', '.state-key', 'history.json', 'layouts.json', 'checks.json', 'known-hosts.json']);
   const dir = tmpDir();
