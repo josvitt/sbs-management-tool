@@ -584,19 +584,43 @@ func (s *Server) WasServed(name string) bool {
 	return off != nil && off.sentTo != ""
 }
 
+// Got is a file that arrived, or why none did.
+type Got struct {
+	Buf []byte
+	Err error
+}
+
 // Expect waits for a named file to arrive, or times out.
 func (s *Server) Expect(name string, timeout time.Duration) ([]byte, error) {
+	g := <-s.ExpectAsync(name, timeout)
+	return g.Buf, g.Err
+}
+
+// ExpectAsync is Expect with the wait registered before it returns, so a
+// write of the file that starts right after is taken; the answer comes on
+// the channel.
+func (s *Server) ExpectAsync(name string, timeout time.Duration) <-chan Got {
 	if timeout <= 0 {
 		timeout = 60 * time.Second
 	}
+	out := make(chan Got, 1)
 	s.mu.Lock()
 	if done := s.completed[name]; done != nil {
 		s.mu.Unlock()
-		return done.buf, nil
+		out <- Got{Buf: done.buf}
+		return out
 	}
 	ch := make(chan []byte, 1)
 	s.waiters[name] = append(s.waiters[name], ch)
 	s.mu.Unlock()
+	go func() {
+		b, err := s.await(name, ch, timeout)
+		out <- Got{b, err}
+	}()
+	return out
+}
+
+func (s *Server) await(name string, ch chan []byte, timeout time.Duration) ([]byte, error) {
 	select {
 	case buf := <-ch:
 		return buf, nil

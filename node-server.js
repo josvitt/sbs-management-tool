@@ -84,37 +84,6 @@ const updater = require('./updater').create({ log, restart: () => shutdown('upda
   confirmHere: !launched });
 const server = http.createServer(app);
 const wss = new WebSocketServer({ server, verifyClient: guard.verifyClient(log) });
-// Behind the Go server (docs/GO-PILOT.md "Go in front"), the Go collector
-// pulls the running config through this server's TFTP receiver. Only the Go
-// server has the token, made when it started this one.
-const INTERNAL_TOKEN = process.env.SBS_INTERNAL_TOKEN || '';
-if (process.env.SBS_COLLECTOR_URL && INTERNAL_TOKEN) {
-  const crypto = require('crypto');
-  const tokenOk = (v) => {
-    const a = Buffer.from(String(v || '')), b = Buffer.from(INTERNAL_TOKEN);
-    return a.length === b.length && crypto.timingSafeEqual(a, b);
-  };
-  app.post('/internal/config/fetch', async (req, res) => {
-    if (!tokenOk(req.get('X-SBS-Internal'))) return res.status(404).json({ error: 'Not found.' });
-    const target = req.body && req.body.target;
-    if (!target || !target.host) return res.status(400).json({ error: 'target.host is required.' });
-    try {
-      const r = await configFetch.fetchConfig(() => buildSnmpSession(target), {
-        host: target.host, kind: 'running',
-        tftpPort: Number(process.env.TFTP_PORT) || undefined
-      });
-      const text = r && r.text;
-      if (text == null) return res.json({ text: null });
-      // Every pull is offered to the config history, as collector.js does.
-      let stored = null;
-      try { stored = configHistory.record(target.host, text); }
-      catch (e) { log.warn('collector', 'Could not store the config version', { host: target.host, message: e.message }); }
-      res.json({ text: String(text), version: stored ? stored.id : null });
-    } catch (e) {
-      res.status(502).json({ error: e.message });
-    }
-  });
-}
 // Every route, in one list (routes/index.js; the API contract test reads it too).
 require('./routes')(app, { updater, wss });
 

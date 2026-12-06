@@ -1,11 +1,13 @@
 // Package vault reads state.enc, the saved switches (docs/STORAGE.md), with
-// the key vault.js keeps. The pilot only reads it: it never writes the
-// state or makes a key.
+// the key vault.js keeps. It never writes the state; it encrypts the config
+// history (internal/confighist) with the same key, and makes the key file
+// as vault.js does when there is none.
 package vault
 
 import (
 	"crypto/aes"
 	"crypto/cipher"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
@@ -104,4 +106,54 @@ func (v *Vault) Load() (state *State, unreadable bool) {
 	}
 	v.state, v.bad = &s, false
 	return v.state, false
+}
+
+// Key is the vault's key, as vault.js getKey makes it: from the passphrase,
+// or .state-key, written (32 random bytes, mode 0600) when there is none.
+// A key file another process made first is the one used.
+func (v *Vault) Key() ([]byte, error) {
+	if k, err := v.key(); err == nil {
+		return k, nil
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return nil, err
+	}
+	k := make([]byte, 32)
+	if _, err := rand.Read(k); err != nil {
+		return nil, err
+	}
+	f, err := os.OpenFile(filepath.Join(v.dir, ".state-key"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err == nil {
+		_, err = f.Write(k)
+		if cerr := f.Close(); err == nil {
+			err = cerr
+		}
+		if err != nil {
+			return nil, err
+		}
+		return k, nil
+	}
+	if errors.Is(err, os.ErrExist) {
+		return v.key()
+	}
+	return nil, err
+}
+
+// Encrypt is vault.js encrypt: AES-256-GCM, iv (12) | tag (16) | ciphertext.
+func Encrypt(key, plain []byte) ([]byte, error) {
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		return nil, err
+	}
+	gcm, err := cipher.NewGCM(block)
+	if err != nil {
+		return nil, err
+	}
+	iv := make([]byte, 12)
+	if _, err := rand.Read(iv); err != nil {
+		return nil, err
+	}
+	sealed := gcm.Seal(nil, iv, plain, nil)
+	ct, tag := sealed[:len(sealed)-16], sealed[len(sealed)-16:]
+	out := append(append(append([]byte{}, iv...), tag...), ct...)
+	return out, nil
 }
