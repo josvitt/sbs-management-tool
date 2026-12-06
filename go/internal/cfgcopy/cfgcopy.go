@@ -737,3 +737,185 @@ func (c *Copier) RestoreStartup(text string, settle time.Duration) (reads.M, err
 	return reads.M{"restored": true, "shape": pushed["shape"], "lines": back["lines"], "dropped": dropped, "added": added,
 		"same": len(dropped) == 0 && len(added) == 0, "bannersLeftOut": banners}, nil
 }
+
+const filePcap = 15
+
+var flashPrefix = regexp.MustCompile(`(?i)^flash:(//)?`)
+var extRe = regexp.MustCompile(`\.[A-Za-z0-9]{1,8}$`)
+var pcapName = regexp.MustCompile(`(?i)\.pcap(ng)?$`)
+
+// FetchFlashFile is fetchFlashFile: a named file on flash (a .pcap export,
+// the crash report fatal_txt, anything the Flash files list shows) copied
+// to this app's TFTP receiver, as the CLI "copy flash://<name> tftp://..."
+// does: both ends plain files (type other). A name ending .pcap or .pcapng
+// must start with a capture's magic number. Returns the bytes and
+// { bytes, via: { tftpServer, tftpPort, destName }, state }.
+func (c *Copier) FetchFlashFile(flashFileName string, unit int, timeout time.Duration) ([]byte, reads.M, error) {
+	if flashFileName == "" {
+		return nil, nil, errors.New("flashFileName is required.")
+	}
+	port, err := c.TFTP.Start(c.TftpPort)
+	if err != nil {
+		shown := c.TftpPort
+		if shown <= 0 {
+			shown = 69
+		}
+		return nil, nil, fmt.Errorf("Could not start the built-in TFTP receiver on UDP %d: %s", shown, err.Error())
+	}
+	localIP, err := LocalAddressFor(c.Host)
+	if err != nil {
+		return nil, nil, err
+	}
+	// The name made unguessable: the receiver takes a file only under a name
+	// it is waiting for.
+	bareName := flashPrefix.ReplaceAllString(flashFileName, "")
+	bare := unsafeName.ReplaceAllString(bareName, "_")
+	if bare == "" {
+		bare = "file"
+	}
+	isCapture := pcapName.MatchString(bare)
+	ext := extRe.FindString(bare)
+	destName := bare[:len(bare)-len(ext)] + "-" + randHex(6) + ext
+	index := randIndex()
+	log.Printf("[opc] Requesting a flash file over TFTP: %s %s as %s (%s:%d, row %d)", c.Host, flashFileName, destName, localIP, port, index)
+
+	r, err := c.Open()
+	if err != nil {
+		return nil, nil, err
+	}
+	defer closeR(r)
+	if unit <= 0 {
+		unit = 1
+	}
+	// The local source needs its unit; the bare name (the copy row's source
+	// location already says local); type other, or the switch looks for a
+	// capture point by that name.
+	columns := []snmpx.SetVB{
+		ii(oid(colSourceLocation, index), locLocal),
+		ii(oid(colSourceUnit, index), unit),
+		oct(oid(colSourceFileName, index), bareName),
+		ii(oid(colSourceFileType, index), FileOther),
+		ii(oid(colDestLocation, index), locTFTP),
+		ip(oid(colDestIP, index), localIP),
+		oct(oid(colDestFileName, index), destName),
+		ii(oid(colDestFileType, index), FileOther),
+	}
+	if timeout <= 0 {
+		timeout = 120 * time.Second
+	}
+	file := c.TFTP.ExpectAsync(destName, timeout)
+	if _, err := createRow(r, index, columns, func(string, error) {}); err != nil {
+		c.TFTP.Forget(destName)
+		return nil, nil, errors.New("The switch refused to create the copy request for " + bare + ". Last error: " + err.Error())
+	}
+	deadline := time.Now().Add(timeout)
+	var last *string
+	var outcome *tftp.Got
+	for outcome == nil && time.Now().Before(deadline) {
+		time.Sleep(1500 * time.Millisecond)
+		st := -1
+		if v, err := getValue(r, oid(colOperationState, index)); err == nil {
+			st = int(reads.Number(v))
+			s := stateName(st)
+			last = &s
+		} else if last == nil {
+			s := "row no longer present"
+			last = &s
+		}
+		if st == 3 || st == 4 {
+			destroyRow(r, index)
+			c.TFTP.Forget(destName)
+			return nil, nil, fmt.Errorf("The switch reported %s copying %s. Check the file exists on flash and that the switch can reach %s:%d.", stateName(st), bare, localIP, port)
+		}
+		select {
+		case g := <-file:
+			outcome = &g
+		default:
+		}
+	}
+	if outcome == nil {
+		g := <-file
+		outcome = &g
+	}
+	destroyRow(r, index)
+	if outcome.Err != nil {
+		ls := "unknown"
+		if last != nil {
+			ls = *last
+		}
+		return nil, nil, fmt.Errorf("%s. Last copy state: %s. The switch must be able to reach this machine on UDP %d.", outcome.Err.Error(), ls, port)
+	}
+	c.TFTP.Forget(destName)
+	buf := outcome.Buf
+	head := hex.EncodeToString(buf[:min(4, len(buf))])
+	magic := map[string]bool{"d4c3b2a1": true, "a1b2c3d4": true, "4d3cb2a1": true, "a1b23c4d": true, "0a0d0d0a": true}
+	if isCapture && (len(buf) < 24 || !magic[head]) {
+		return nil, nil, fmt.Errorf("The downloaded capture is not a valid pcap (header %s, %d bytes) - the transfer was incomplete. Please try the export again.", head, len(buf))
+	}
+	log.Printf("[opc] flash file received: %s %s (%d bytes)", c.Host, bare, len(buf))
+	var state any
+	if last != nil {
+		state = *last
+	}
+	return buf, reads.M{"bytes": len(buf), "via": reads.M{"tftpServer": localIP, "tftpPort": port, "destName": destName}, "state": state}, nil
+}
+
+// CopyCaptureToFlash is copyCaptureToFlash: a stopped capture copied to a
+// .pcap on flash through rlCopyTable (source a pcap(15) file), the path that
+// does not crash the switch. Always answers { ok, steps, flashFileName, ... }.
+func (c *Copier) CopyCaptureToFlash(captureName, flashFileName string, unit int, timeout time.Duration) reads.M {
+	flashName := flashFileName
+	if flashName == "" {
+		flashName = unsafeName.ReplaceAllString("cap_"+captureName+"_"+base36Now()+".pcap", "_")
+	}
+	steps := []string{}
+	index := randIndex()
+	r, err := c.Open()
+	if err != nil {
+		return reads.M{"ok": false, "steps": steps, "flashFileName": flashName, "error": err.Error()}
+	}
+	defer closeR(r)
+	if unit <= 0 {
+		unit = 1
+	}
+	columns := []snmpx.SetVB{
+		ii(oid(colSourceLocation, index), locLocal),
+		ii(oid(colSourceUnit, index), unit),
+		ii(oid(colSourceFileType, index), filePcap),
+		oct(oid(colSourceFileName, index), captureName),
+		ii(oid(colDestLocation, index), locLocal),
+		ii(oid(colDestUnit, index), unit),
+		ii(oid(colDestFileType, index), FileOther),
+		oct(oid(colDestFileName, index), flashName),
+		ii(oid(colRowStatus, index), reads.RowCreateAndGo),
+	}
+	log.Printf("[opc] copy-capture-to-flash via rlCopyTable: %s %s -> %s (row %d)", c.Host, captureName, flashName, index)
+	if err := r.SetVarbinds(columns...); err != nil {
+		steps = append(steps, "createAndGo copy row: "+err.Error())
+		return reads.M{"ok": false, "steps": steps, "flashFileName": flashName, "error": err.Error()}
+	}
+	steps = append(steps, "createAndGo copy row (pcap source -> flash): ok")
+	if timeout <= 0 {
+		timeout = 600 * time.Second
+	}
+	done := AwaitCopyCompletion(AwaitOpts{R: r, Index: index, Ceiling: timeout, Poll: 2 * time.Second})
+	via := "completion via: " + done.Via
+	var state any
+	if done.State != nil {
+		via += " (last state: " + *done.State + ")"
+		state = *done.State
+	}
+	steps = append(steps, via)
+	destroyRow(r, index)
+	out := reads.M{"ok": done.Finished, "finished": done.Finished, "failed": done.Failed, "steps": steps, "flashFileName": flashName, "state": state}
+	if done.Failed {
+		s := "failed"
+		if done.State != nil {
+			s = *done.State
+		}
+		out["error"] = "copy to flash " + s
+	} else if !done.Finished {
+		out["error"] = "copy to flash did not finish in time"
+	}
+	return out
+}
