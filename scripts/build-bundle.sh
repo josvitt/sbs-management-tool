@@ -11,16 +11,12 @@
 #   sbs-management-tool-v<version>.zip             the same files, for a first
 #                                                  install by hand
 #
-# The files are `git archive` of HEAD (what GitHub's source archive holds,
-# so the swap moves the same top-level names as before) plus node_modules
-# from `npm ci --omit=dev --ignore-scripts`. Install scripts are skipped on
-# purpose: the bundle is built on Linux and runs on Windows too, so nothing
-# may be compiled for the build machine. The three packages that have one
-# do not need it: @serialport/bindings-cpp ships prebuilt N-API binaries for
-# every platform and finds them at run time; ssh2's optional crypto add-on
-# and cpu-features are optional, and ssh2 uses Node's own crypto without
-# them. node-windows (the Windows service wrapper) is an optional
-# dependency, so it is in the bundle too.
+# The files are `git archive` of the paths the PC needs at HEAD (ship below)
+# plus node_modules
+# from `npm ci --omit=dev --ignore-scripts`: since 2.68.0 only node-windows
+# (the Windows service wrapper, an optional dependency) and what it needs.
+# Install scripts are skipped on purpose: the bundle is built on Linux and
+# runs on Windows too, so nothing may be compiled for the build machine.
 #
 # Needs git, node/npm, Go (go/go.mod's version), GNU tar, gzip, zip and
 # sha256sum. The archive is reproducible: sorted names, no owners, every file
@@ -38,8 +34,16 @@ out="$(cd "$out" && pwd)"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
-# go/ is the Go server's source; the release carries it built (below).
-git -C "$root" archive --format=tar --prefix="$name/" HEAD -- . ':(exclude)go' | tar -x -C "$work"
+# What the PC runs: the launcher and its files (Node runs only these), the
+# page, the rules and the docs. go/ is the Go server's source; the release
+# carries it built (below). The Node server, its tests and the lab tooling
+# stay in the repository (docs/UPDATE-PROTOCOL.md section 6).
+ship=(server.js launcher.js update-boot.js service-location.js rotate.js
+  service-install.js service-uninstall.js install-service.bat uninstall-service.bat
+  start.bat open-ui.bat sbs-management-tool.service package.json package-lock.json
+  README.md PRODUCT.md .gitattributes .gitignore public rules docs api release-notes
+  scripts/self-check.js scripts/start-check.js scripts/build-app.js scripts/run.js scripts/build-server.js)
+git -C "$root" archive --format=tar --prefix="$name/" HEAD -- "${ship[@]}" | tar -x -C "$work"
 app="$work/$name"
 if [ "$(node -p "require('$app/package.json').version")" != "$version" ]; then
   echo "package.json at HEAD does not say $version (commit the version first)" >&2
@@ -48,7 +52,7 @@ fi
 
 # The Go server (docs/GO-PILOT.md "Go in front"), built from go/ at HEAD for
 # each machine the app is installed on; the launcher starts the one for its
-# machine, and node-server.js where there is none (launcher.js program).
+# machine (launcher.js program).
 # Pure Go (no cgo), so it cross-compiles here; -trimpath and an empty build
 # id keep the build reproducible.
 src="$work/go-src"

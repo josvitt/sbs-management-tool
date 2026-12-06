@@ -52,8 +52,9 @@ Collection runs on the server, so closing the browser does not stop it.
    **`sbs-management-tool-v<version>.zip`** (not *Source code*), and unpack
    it. It comes with everything it needs, so nothing is installed from the
    internet. (Or clone the repository with
-   `git clone https://github.com/josvitt/sbs-management-tool.git`; then the
-   first run installs the dependencies, which takes about a minute.)
+   `git clone https://github.com/josvitt/sbs-management-tool.git`, install
+   [Go](https://go.dev/dl/) and run `npm install && npm run build:server`
+   once: a copy of the source has no server program built.)
 2. Install [Node.js](https://nodejs.org) (version 22 or newer).
 3. Double-click **`start.bat`**.
 
@@ -61,8 +62,9 @@ Your browser opens the dashboard. A console window titled "SBS Management Tool
 Server" stays open while the app runs. Close it, or press Ctrl+C, to stop
 the app.
 
-Not on Windows? Run `npm install && npm start`, then open
-`http://localhost:3000`.
+Not on Windows? Unpack the release and run `npm start` (on Linux, x64 or
+Arm), then open `http://localhost:3000`. Node only starts the app: the
+server itself is the program in `bin/`.
 
 ## Run it as a service (recommended)
 
@@ -172,7 +174,6 @@ You don't need to change any of these. Set them as environment variables.
 | `SNMP_PACE_MS` | 0 | Pause between requests when reading a table, for a switch that needs gentler traffic |
 | `SESSION_IDLE_MS` | 300000 | Close an idle SSH or console session after this long |
 | `SBS_CONFIG_HISTORY_KEEP` | 50 | Config versions kept per switch |
-| `SBS_SERVER` | | `node` runs the Node server alone instead of the Go server with Node behind it ([docs/GO-PILOT.md](docs/GO-PILOT.md)) |
 
 Collection timing and other tuning settings are described in
 [docs/SERVER-STANDARD.md](docs/SERVER-STANDARD.md).

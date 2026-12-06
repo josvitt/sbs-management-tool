@@ -11,10 +11,10 @@
  * 2. The app's own reader (targz.js, what updater.js uses) unpacks it whole:
  *    nothing skipped, so no file is lost on the PC.
  * 3. package.json says the version the file name says.
- * 4. Its own scripts/self-check.js passes in the unpacked folder: every
- *    module loads from the bundled node_modules, as the updater checks.
- * 5. The bundled packages the PC needs load: the serial port's native
- *    binary for this platform, node-windows' service wrapper, ssh2.
+ * 4. Its own scripts/self-check.js passes in the unpacked folder, as the
+ *    updater checks a release.
+ * 5. The bundled package the PC needs loads (node-windows' service
+ *    wrapper), and the Node server and its packages are not there.
  * 6. The server the launcher starts there runs, answers and stops
  *    (scripts/start-check.js): on Linux and Windows, the Go server built
  *    into bin/, alone.
@@ -57,21 +57,23 @@ try {
   if (!/self-check ok/.test(check)) fail('self-check said: ' + check.trim());
   console.log(check.trim());
 
-  // Loaded from the bundle's node_modules, in a child whose working folder
-  // is the bundle, so nothing resolves from this checkout.
+  // 5. Loaded from the bundle's node_modules, in a child whose working
+  //    folder is the bundle, so nothing resolves from this checkout. The
+  //    Node server and its packages are not there.
   const probe = `
-    const b = require('@serialport/bindings-cpp');
-    const binding = b.autoDetect();
-    if (typeof binding.list !== 'function') throw new Error('no serial binding');
-    require('serialport');
-    require('ssh2');
     const nw = require.resolve('node-windows/lib/wrapper.js');
     if (process.platform === 'win32') require('node-windows');
-    const done = (n) => console.log('packages ok' + (n == null ? '' : ' (' + n + ' serial ports)') + ', node-windows at ' + nw);
-    if (process.platform === 'win32') binding.list().then((l) => done(l.length), (e) => { console.error(e); process.exit(1); });
-    else done();
+    for (const gone of ['express', 'net-snmp', 'ssh2', 'ws', 'serialport']) {
+      let found = true;
+      try { require.resolve(gone); } catch (e) { found = false; }
+      if (found) throw new Error(gone + ' is in the bundle');
+    }
+    console.log('packages ok, node-windows at ' + nw);
   `;
   console.log(execFileSync(process.execPath, ['-e', probe], opts).trim());
+  for (const f of ['node-server.js', 'web.js', 'routes', 'go', 'test']) {
+    if (fs.existsSync(path.join(dir, f))) fail(f + ' is in the bundle');
+  }
   // 6. The server the launcher would start runs from the bundle, answers,
   //    and stops (the Go server alone, where it is built).
   console.log(execFileSync(process.execPath, [path.join('scripts', 'start-check.js')], opts).trim());

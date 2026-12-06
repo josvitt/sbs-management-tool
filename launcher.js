@@ -23,12 +23,8 @@
  *     running for CONFIRM_AFTER_MS. Until then each start counts towards
  *     going back (docs/UPDATE-PROTOCOL.md section 4).
  *
- * The server is the Go server when the release has one built for this
- * machine (bin/), answering every route itself, and node-server.js alone
- * otherwise. Two fallbacks, set for the service or before start.bat:
- * SBS_SERVER=hybrid starts node-server.js behind the Go server, as releases
- * 2.56 to 2.66 did, and SBS_SERVER=node runs node-server.js alone
- * (program()). This path was run
+ * The server is the Go server built for this machine (bin/; program()).
+ * Since 2.68.0 there is no other: the Node server is not in the release. This path was run
  * in the field by Node releases before the Go server depended on it
  * (docs/UPDATE-PROTOCOL.md section 6). It loads nothing but Node's own
  * modules and update-boot.js, so a broken file elsewhere in a release
@@ -50,33 +46,34 @@ const STOP_WAIT_MS = 10 * 1000;
 const MAX_RESTARTS = 5;
 
 /**
- * The server program for an install folder: { command, args, name, file },
- * file being what must be there for it to start (scripts/self-check.js).
+ * The server program for an install folder: { command, args, name, file,
+ * env, check }, the Go server built for this machine (bin/,
+ * scripts/build-bundle.sh, or `npm run build:server` in a checkout). file is
+ * what must be there for it to start, and check is how scripts/self-check.js
+ * asks it whether it runs here. null on a machine no build is made for.
+ * SBS_NODE is this Node, which the Go updater checks a downloaded release
+ * with (scripts/self-check.js). SBS_SERVER_SCRIPT, for the tests only,
+ * names a script in the folder to run with this Node instead.
  */
 function program(appDir, env, platform, arch) {
-  env = env || process.env;
-  const go = goProgram(appDir, platform || process.platform, arch || process.arch, env);
-  if (go && env.SBS_SERVER !== 'node' && fs.existsSync(go.file)) return go;
-  const file = path.join(appDir, 'node-server.js');
-  return { command: process.execPath, args: [file], name: 'node-server.js', file };
+  const script = (env || process.env).SBS_SERVER_SCRIPT;
+  if (script) {
+    const file = path.join(appDir, script);
+    return { command: process.execPath, args: [file], name: script, file };
+  }
+  return goProgram(appDir, platform || process.platform, arch || process.arch);
 }
 
-/**
- * The Go server built for this machine (bin/, scripts/build-bundle.sh), or
- * null for a machine no build is made for. SBS_NODE is this Node, which
- * its updater checks a downloaded release with (scripts/self-check.js);
- * SBS_HYBRID=0 keeps it from starting node-server.js behind itself, unless
- * SBS_SERVER=hybrid asks for that (docs/GO-PILOT.md "Go in front"). `check`
- * is how scripts/self-check.js asks it whether it runs here.
- */
-function goProgram(appDir, platform, arch, env) {
+function goProgram(appDir, platform, arch) {
   const os = { win32: 'windows', linux: 'linux', darwin: 'darwin' }[platform];
   const cpu = { x64: 'amd64', arm64: 'arm64' }[arch];
   if (!os || !cpu) return null;
-  const name = 'sbs-server-' + os + '-' + cpu + (os === 'windows' ? '.exe' : '');
+  const nameOf = (c) => 'sbs-server-' + os + '-' + c + (os === 'windows' ? '.exe' : '');
+  let name = nameOf(cpu);
+  // Windows on Arm runs the x64 build (no Arm build is made for Windows).
+  if (os === 'windows' && cpu === 'arm64' && !fs.existsSync(path.join(appDir, 'bin', name))) name = nameOf('amd64');
   const file = path.join(appDir, 'bin', name);
-  const hybrid = (env || {}).SBS_SERVER === 'hybrid';
-  return { command: file, args: ['-app', appDir], name, file, env: { SBS_NODE: process.execPath, SBS_HYBRID: hybrid ? '1' : '0' }, check: ['-check', '-app', appDir] };
+  return { command: file, args: ['-app', appDir], name, file, env: { SBS_NODE: process.execPath, SBS_HYBRID: '0' }, check: ['-check', '-app', appDir] };
 }
 
 function versionOf(appDir) {
@@ -130,6 +127,12 @@ function main(opts) {
   const exit = opts.exit || ((code) => process.exit(code));
   const env = opts.env || process.env;
   const prog = opts.program || program(appDir, env);
+  if (!prog || !fs.existsSync(prog.file)) {
+    log(prog ? 'The server program ' + path.relative(appDir, prog.file) + ' is missing. In a copy of the source, build it with: npm run build:server'
+      : 'No server program is built for ' + process.platform + ' ' + process.arch);
+    setImmediate(() => exit(1));
+    return { stop: () => {}, child: () => null };
+  }
   const confirmAfterMs = opts.confirmAfterMs != null ? opts.confirmAfterMs : CONFIRM_AFTER_MS;
   const pollMs = opts.pollMs || ANSWER_POLL_MS;
   const stopWaitMs = opts.stopWaitMs || STOP_WAIT_MS;
