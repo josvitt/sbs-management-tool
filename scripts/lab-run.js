@@ -56,10 +56,15 @@ function selectTests(spec, all) {
   const tests = [], unknown = [];
   for (const w of want) {
     // name@go: the same test with the Go server in front (switch-test-kit startApp).
+    // name:flag (maint:roundtrip@go): the test with --flag added.
     const go = /@go$/.test(w);
-    const n = w.replace(/@go$/, '').replace(/^switch-test-/, '').replace(/\.js$/, '');
-    if (!byName.has(n)) { unknown.push(w); continue; }
-    const t = go ? Object.assign({}, byName.get(n), { name: n + '@go', base: n, server: 'go' }) : byName.get(n);
+    const [n0, ...flags] = w.replace(/@go$/, '').split(':');
+    const n = n0.replace(/^switch-test-/, '').replace(/\.js$/, '');
+    if (!byName.has(n) || flags.some((f) => !/^[a-z0-9-]+$/.test(f))) { unknown.push(w); continue; }
+    let t = go ? Object.assign({}, byName.get(n), { name: n + '@go', base: n, server: 'go' }) : byName.get(n);
+    if (flags.length) {
+      t = Object.assign({}, t, { name: n + flags.map((f) => ':' + f).join('') + (go ? '@go' : ''), base: t.base || n, flags: flags.map((f) => '--' + f) });
+    }
     if (!tests.some((x) => x.name === t.name)) tests.push(t);
   }
   return { tests, unknown };
@@ -69,7 +74,7 @@ function runOne(t, host, resultsDir, minutes) {
   return new Promise((resolve) => {
     const t0 = Date.now();
     const env = t.server ? Object.assign({}, process.env, { SBS_TEST_SERVER: t.server }) : process.env;
-    const child = spawn(process.execPath, [path.join(SCRIPTS, t.file), host].concat(EXTRA_ARGS[t.base || t.name] || [], resultsDir), { stdio: ['ignore', 'pipe', 'pipe'], env });
+    const child = spawn(process.execPath, [path.join(SCRIPTS, t.file), host].concat(EXTRA_ARGS[t.base || t.name] || [], t.flags || [], resultsDir), { stdio: ['ignore', 'pipe', 'pipe'], env });
     let closing = '';
     const onData = (stream) => (d) => {
       const s = d.toString();

@@ -85,6 +85,11 @@ test('the test list covers every live test script, and "all" leaves out probes a
   assert.deepEqual(go.tests.map((t) => [t.name, t.file, t.server || null]),
     [['system@go', 'switch-test-system.js', 'go'], ['system', 'switch-test-system.js', null]]);
   assert.deepEqual(selectTests('nope@go', all).unknown, ['nope@go']);
+  // name:flag adds --flag to the test's arguments.
+  const fl = selectTests('maint:roundtrip@go, maint:Bad', all);
+  assert.deepEqual(fl.tests.map((t) => [t.name, t.file, t.server || null, t.flags]),
+    [['maint:roundtrip@go', 'switch-test-maint.js', 'go', ['--roundtrip']]]);
+  assert.deepEqual(fl.unknown, ['maint:Bad']);
 });
 
 test('the live workflow can only be started by hand and gives the secret to no install step', () => {
