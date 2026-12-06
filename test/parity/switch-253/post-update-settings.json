@@ -36,6 +36,7 @@
   "/checkedAt",
   "/current",
   "/latest",
-  "/now"
+  "/now",
+  "/phase"
  ]
 }
