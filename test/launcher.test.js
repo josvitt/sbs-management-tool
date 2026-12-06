@@ -1,10 +1,11 @@
 'use strict';
 
-// The launcher (server.js -> launcher.js): it starts the server program as a
-// child, passes its exit code on, stops it by closing its stdin, finishes an
-// update the server asked for and hands over to the new server.js, and marks
-// an updated version good once the server answers. The server here is a
-// small stand-in program, as the Go server will be.
+// The launcher (server.js -> launcher.js): it starts the Go starter (on
+// Windows a copy of it out of the install folder) and stays with it: passes
+// its exit code on, stops it by closing its stdin, and on 75 hands over to
+// the server.js now on disk. The update step, restarts and confirming are
+// the starter's (go/internal/starter, go/internal/updater, with their own
+// tests). The program here is a small stand-in.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -14,7 +15,6 @@ const path = require('path');
 const net = require('net');
 const { spawn, execFileSync } = require('child_process');
 
-const boot = require('../update-boot');
 const launcher = require('../launcher');
 
 const ROOT = path.join(__dirname, '..');
@@ -93,64 +93,16 @@ test('a server that does not stop is ended after the wait', async () => {
   assert.equal(code, 0, 'a stop the launcher asked for is a clean exit');
 });
 
-test('exit 75 with nothing to install starts the server again in the same launcher', async () => {
+test('the starter runs from a copy in updates/run on Windows, and older copies are cleared', () => {
   const dir = tmpDir();
-  const count = path.join(dir, 'starts');
-  const prog = fakeProgram(dir, "const fs = require('fs'); const f = " + JSON.stringify(count) + "; const n = (fs.existsSync(f) ? Number(fs.readFileSync(f, 'utf8')) : 0) + 1; fs.writeFileSync(f, String(n)); process.exit(n < 3 ? 75 : 0);");
-  const { code } = await run({ appDir: dir, program: prog });
-  assert.equal(code, 0);
-  assert.equal(read(count), '3');
-});
-
-test('a server that keeps asking to restart is left to the service after a few times', async () => {
-  const dir = tmpDir();
-  const { code } = await run({ appDir: dir, program: fakeProgram(dir, 'process.exit(75);') });
-  assert.equal(code, 75);
-});
-
-test('a server that answers and keeps running marks the updated version good', async () => {
-  const dir = tmpDir();
-  const port = await freePort();
-  write(path.join(dir, 'package.json'), JSON.stringify({ version: '2.0.0' }));
-  boot.writeJson(boot.paths(dir).applied, { version: '2.0.0', from: '1.0.0', boots: 1, confirmed: false });
-  const prog = fakeProgram(dir, "require('http').createServer((q, s) => s.end('ok')).listen(" + port + ", '127.0.0.1'); " + STOP_ON_STDIN);
-  const { code } = await run({
-    appDir: dir, program: prog, env: Object.assign({}, process.env, { PORT: String(port), SBS_BIND: '' }),
-    confirmAfterMs: 200, pollMs: 100,
-    onStart: (h) => {
-      const t = setInterval(() => {
-        if ((boot.readJson(boot.paths(dir).applied) || {}).confirmed) { clearInterval(t); h.stop(); }
-      }, 50);
-    }
-  });
-  assert.equal(code, 0);
-  const a = boot.readJson(boot.paths(dir).applied);
-  assert.equal(a.confirmed, true);
-  assert.ok(a.confirmedAt);
-});
-
-test('a server that exits before the wait is over does not mark the version good', async () => {
-  const dir = tmpDir();
-  const port = await freePort();
-  write(path.join(dir, 'package.json'), JSON.stringify({ version: '2.0.0' }));
-  boot.writeJson(boot.paths(dir).applied, { version: '2.0.0', from: '1.0.0', boots: 1, confirmed: false });
-  const prog = fakeProgram(dir, "require('http').createServer((q, s) => s.end('ok')).listen(" + port + ", '127.0.0.1', () => setTimeout(() => process.exit(1), 400));");
-  const { code } = await run({
-    appDir: dir, program: prog, env: Object.assign({}, process.env, { PORT: String(port) }), confirmAfterMs: 2000, pollMs: 50
-  });
-  assert.equal(code, 1);
-  assert.equal(boot.readJson(boot.paths(dir).applied).confirmed, false);
-});
-
-test('confirm marks only the version on disk, and only once', () => {
-  const dir = tmpDir();
-  write(path.join(dir, 'package.json'), JSON.stringify({ version: '2.0.0' }));
-  const p = boot.paths(dir);
-  boot.writeJson(p.applied, { version: '3.0.0', from: '2.0.0', confirmed: false });
-  assert.equal(launcher.confirm(dir, quiet), false);
-  boot.writeJson(p.applied, { version: '2.0.0', from: '1.0.0', confirmed: false });
-  assert.equal(launcher.confirm(dir, quiet), true);
-  assert.equal(launcher.confirm(dir, quiet), false);
+  const exe = path.join(dir, 'bin', 'sbs-server-windows-amd64.exe');
+  write(exe, 'program');
+  write(path.join(dir, 'updates', 'run', 'sbs-start-1.exe'), 'old copy');
+  const copy = launcher.starterCopy(dir, exe, 'win32');
+  assert.equal(path.dirname(copy), path.join(dir, 'updates', 'run'));
+  assert.equal(read(copy), 'program');
+  assert.deepEqual(fs.readdirSync(path.join(dir, 'updates', 'run')), [path.basename(copy)]);
+  assert.equal(launcher.starterCopy(dir, exe, 'linux'), exe, 'elsewhere the program runs where it is');
 });
 
 test('the server is asked on the address it listens on', () => {
@@ -160,39 +112,47 @@ test('the server is asked on the address it listens on', () => {
   assert.equal(launcher.answerUrl({ SBS_BIND: '::1' }), 'http://[::1]:3000/');
 });
 
-// The real files, in an install folder: server.js, update-boot.js and
-// launcher.js as shipped, and a stand-in server per version, which the
+// The real files, in an install folder: server.js and launcher.js as shipped, and a stand-in server per version, which the
 // launcher runs with Node (SBS_SERVER_SCRIPT).
 const STAND_IN = 'stand-in-server.js';
 const standInEnv = () => Object.assign({}, process.env, { SBS_SERVER_SCRIPT: STAND_IN });
 function installFolder(dir, version, serverSrc) {
-  for (const f of ['server.js', 'update-boot.js', 'launcher.js']) write(path.join(dir, f), read(path.join(ROOT, f)));
+  for (const f of ['server.js', 'launcher.js']) write(path.join(dir, f), read(path.join(ROOT, f)));
   write(path.join(dir, 'package.json'), JSON.stringify({ version }));
   write(path.join(dir, STAND_IN), serverSrc);
 }
 
-test('after the server prepares an update, the launcher swaps it in and the new version runs, in the same launcher process', () => {
+test('when the starter exits 75, the server.js now on disk takes over in the same launcher process', () => {
   const app = tmpDir();
-  // Version 1's server stages version 2 and asks to restart, as the updater does.
+  // Version 1 changes the app's files to version 2, as the starter's swap
+  // does, and exits 75.
+  const v2 = "console.log('server 2.0.0 launcher pid ' + process.ppid + ' launched ' + (process.env.SBS_LAUNCHED || '')); process.exit(0);";
   installFolder(app, '1.0.0', [
-    "const boot = require('./update-boot');",
+    "const fs = require('fs'); const path = require('path');",
     "console.log('server 1.0.0');",
-    "boot.writeJson(boot.paths(__dirname).pending, { action: 'install', version: '2.0.0', from: '1.0.0', staged: 'staging/2.0.0' });",
+    "fs.writeFileSync(path.join(__dirname, " + JSON.stringify(STAND_IN) + "), " + JSON.stringify(v2) + ");",
+    "fs.writeFileSync(path.join(__dirname, 'package.json'), JSON.stringify({ version: '2.0.0' }));",
     'process.exit(75);'
   ].join('\n'));
-  installFolder(path.join(app, 'updates', 'staging', '2.0.0'), '2.0.0',
-    "console.log('server 2.0.0 launcher pid ' + process.ppid + ' launched ' + (process.env.SBS_LAUNCHED || '')); process.exit(0);");
   const out = execFileSync(process.execPath, ['-e',
     "console.log('launcher pid ' + process.pid); require(process.argv[1]);", path.join(app, 'server.js')],
   { cwd: app, encoding: 'utf8', env: standInEnv() });
-  const lines = out.split('\n').filter((l) => !l.startsWith('[launcher]') && !l.startsWith('[update]') && l);
+  const lines = out.split('\n').filter((l) => !l.startsWith('[launcher]') && l);
   assert.equal(lines[1], 'server 1.0.0');
   const pid = /^launcher pid (\d+)$/.exec(lines[0])[1];
   assert.equal(lines[2], 'server 2.0.0 launcher pid ' + pid + ' launched 1', 'version 2 started by the same launcher process');
-  assert.equal(JSON.parse(read(path.join(app, 'package.json'))).version, '2.0.0');
-  const applied = boot.readJson(boot.paths(app).applied);
-  assert.equal(applied.version, '2.0.0');
-  assert.equal(applied.boots, 1, 'the new version counted its start');
+});
+
+test('a starter that keeps exiting 75 is left to the service after a few hand-overs', () => {
+  const app = tmpDir();
+  installFolder(app, '1.0.0', "console.log('start'); process.exit(75);");
+  let code = 0;
+  let out = '';
+  try {
+    out = execFileSync(process.execPath, [path.join(app, 'server.js')], { cwd: app, encoding: 'utf8', env: standInEnv() });
+  } catch (e) { code = e.status; out = e.stdout; }
+  assert.equal(code, 75);
+  assert.equal(out.split('\n').filter((l) => l === 'start').length, launcher.MAX_START_AGAIN + 1);
 });
 
 // When the launcher is killed (the service wrapper's TerminateProcess on
@@ -249,6 +209,58 @@ test('the real app: server.js starts the Go server, which answers and stops with
   fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
 });
 
+// A real update through the real starter, as the service runs it: a
+// prepared release in updates/ is swapped in at start (bin/ included, which
+// on Windows works only because the starter runs from its copy), the new
+// version's starter takes over and the server answers, having counted the
+// start. Run with the Go server built (SBS_LAUNCHER_SMOKE=1, as above).
+test('the real app: a prepared update is swapped in by the Go starter and the new version answers', { skip: !process.env.SBS_LAUNCHER_SMOKE && 'set SBS_LAUNCHER_SMOKE=1' }, async () => {
+  const prog = launcher.program(ROOT, {});
+  const dir = tmpDir();
+  for (const f of ['server.js', 'launcher.js', 'service-location.js']) write(path.join(dir, f), read(path.join(ROOT, f)));
+  fs.cpSync(path.join(ROOT, 'public'), path.join(dir, 'public'), { recursive: true });
+  fs.cpSync(path.join(ROOT, 'rules'), path.join(dir, 'rules'), { recursive: true });
+  fs.mkdirSync(path.join(dir, 'bin'));
+  fs.copyFileSync(prog.file, path.join(dir, 'bin', prog.name));
+  write(path.join(dir, 'package.json'), JSON.stringify({ version: '1.0.0' }));
+  const staged = path.join(dir, 'updates', 'staging', '2.0.0');
+  for (const f of ['server.js', 'launcher.js', 'service-location.js']) write(path.join(staged, f), read(path.join(ROOT, f)));
+  fs.cpSync(path.join(ROOT, 'public'), path.join(staged, 'public'), { recursive: true });
+  fs.cpSync(path.join(ROOT, 'rules'), path.join(staged, 'rules'), { recursive: true });
+  fs.mkdirSync(path.join(staged, 'bin'));
+  fs.copyFileSync(prog.file, path.join(staged, 'bin', prog.name));
+  write(path.join(staged, 'package.json'), JSON.stringify({ version: '2.0.0' }));
+  write(path.join(dir, 'updates', 'pending.json'), JSON.stringify({ action: 'install', version: '2.0.0', from: '1.0.0', staged: 'staging/2.0.0' }));
+  const port = await freePort();
+  const env = Object.assign({}, process.env, {
+    PORT: String(port), SYSLOG_PORT: String(port + 10), TRAP_PORT: String(port + 11), TFTP_PORT: String(port + 12)
+  });
+  delete env.SBS_SERVER_SCRIPT;
+  let out = '';
+  const l = spawn(process.execPath, ['server.js'], { cwd: dir, env, stdio: ['pipe', 'pipe', 'pipe'] });
+  l.stdout.on('data', (d) => { out += d; });
+  l.stderr.on('data', (d) => { out += d; });
+  const url = 'http://127.0.0.1:' + port + '/';
+  let up = false;
+  for (let i = 0; i < 60 && !up; i++) { up = await launcher.answers(url); if (!up) await new Promise((r) => setTimeout(r, 500)); }
+  try {
+    assert.ok(up, 'the app answered\n' + out);
+    assert.equal(JSON.parse(read(path.join(dir, 'package.json'))).version, '2.0.0', out);
+    const applied = JSON.parse(read(path.join(dir, 'updates', 'applied.json')));
+    assert.equal(applied.version, '2.0.0');
+    assert.equal(applied.boots, 1, 'the new version counted its start');
+    assert.match(out, /Installed 2\.0\.0/);
+    assert.ok(fs.existsSync(path.join(dir, 'updates', 'backup', '1.0.0', 'bin', prog.name)), 'the old bin/ was parked');
+  } finally {
+    l.kill();
+    await new Promise((resolve) => { if (l.exitCode != null || l.signalCode) resolve(); else l.on('exit', resolve); });
+  }
+  let gone = false;
+  for (let i = 0; i < 40 && !gone; i++) { gone = !(await launcher.answers(url)); if (!gone) await new Promise((r) => setTimeout(r, 250)); }
+  assert.ok(gone, 'the server stopped with its launcher');
+  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+});
+
 test('on Windows the launcher sets an old service definition to a fixed restart wait', async () => {
   const dir = tmpDir();
   const xml = path.join(dir, 'daemon', 'sbsmanagementtool.xml');
@@ -266,7 +278,7 @@ test('on Windows, a folder without service-location.js starts as before and says
   const dir = tmpDir();
   const said = [];
   const app = tmpDir();
-  for (const f of ['update-boot.js', 'launcher.js']) write(path.join(app, f), read(path.join(ROOT, f)));
+  for (const f of ['launcher.js']) write(path.join(app, f), read(path.join(ROOT, f)));
   const { code } = await run({ appDir: dir, platform: 'win32', log: (m) => said.push(m), program: fakeProgram(dir, 'process.exit(0);'), main: require(path.join(app, 'launcher.js')).main });
   assert.equal(code, 0);
   assert.deepEqual(said.filter((m) => /service/i.test(m)), []);

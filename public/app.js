@@ -14658,7 +14658,7 @@
   // GitHub release and its notes, Install and Go back. The repository is
   // public, so the app checks and downloads without a token.
   // =================================================================
-  // The server does the work (updater.js, update-boot.js). This window only
+  // The server does the work (go/internal/updater, the starter). This window only
   // shows its status and asks it to act; nothing installs without a click.
 
   const updateToggleEl = document.getElementById('update-toggle');
@@ -14672,7 +14672,7 @@
     return isNaN(d) ? '' : dateTimeOf(d);
   }
 
-  // The last thing an update did, in words (update-boot.js writes it).
+  // The last thing an update did, in words (the starter writes it).
   function updateOutcomeText(o) {
     if (!o) return null;
     const when = updateFmtTime(o.at);

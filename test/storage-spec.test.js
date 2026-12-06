@@ -11,7 +11,17 @@ const path = require('path');
 const crypto = require('crypto');
 
 const knownHosts = require('../known-hosts');
-const boot = require('../update-boot');
+// The names an update never touches, as the Go starter's swap has them
+// (go/internal/updater/boot.go protected, stateEncRe and tmpRe).
+const bootGo = fs.readFileSync(path.join(__dirname, '..', 'go', 'internal', 'updater', 'boot.go'), 'utf8');
+const protectedBlock = bootGo.slice(bootGo.indexOf('var protected = map[string]bool{'), bootGo.indexOf('}', bootGo.indexOf('var protected = map[string]bool{')));
+const boot = {
+  PROTECTED: new Set([...protectedBlock.matchAll(/"([^"]+)": true/g)].map((m) => m[1])),
+  isProtected: (n) => boot.PROTECTED.has(n) || /^state\.enc\./.test(n) || /\.tmp-/.test(n)
+};
+if (!bootGo.includes('regexp.MustCompile(`^state\\.enc\\.`)') || !bootGo.includes('regexp.MustCompile(`\\.tmp-`)')) {
+  throw new Error('go/internal/updater/boot.go no longer has the patterns isProtected above mirrors');
+}
 
 const ROOT = path.join(__dirname, '..');
 const storage = fs.readFileSync(path.join(ROOT, 'docs', 'STORAGE.md'), 'utf8');

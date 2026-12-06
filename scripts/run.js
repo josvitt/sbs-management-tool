@@ -2,7 +2,7 @@
 
 /**
  * Runs the server in this window and starts it again when it exits to
- * install an update (exit code 75, see update-boot.js). start.bat uses it,
+ * install an update (exit code 75, docs/UPDATE-PROTOCOL.md). start.bat uses it,
  * so an interactive run updates the same way the service does. Any other
  * exit (Ctrl+C, a crash) ends it.
  *

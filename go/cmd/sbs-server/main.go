@@ -2,7 +2,8 @@
 // install folder (its working folder, or -app). The launcher starts it
 // (launcher.js): PORT and SBS_BIND say where it listens, and with
 // SBS_LAUNCHED=1 it stops when its stdin closes. It answers every route
-// itself.
+// itself. With -start it is the starter instead (internal/starter), which
+// runs the update step and starts the server in bin/.
 package main
 
 import (
@@ -19,10 +20,12 @@ import (
 	"runtime"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/josvitt/sbs-management-tool/go/internal/api"
 	"github.com/josvitt/sbs-management-tool/go/internal/applog"
 	"github.com/josvitt/sbs-management-tool/go/internal/snmpx"
+	"github.com/josvitt/sbs-management-tool/go/internal/starter"
 )
 
 func main() {
@@ -30,7 +33,17 @@ func main() {
 	appDir := flag.String("app", cwd, "the install folder")
 	check := flag.Bool("check", false, "check that the server starts in the install folder, then exit (scripts/self-check.js)")
 	routes := flag.Bool("routes", false, "print the routes it answers as one JSON line after ROUTES, then exit (scripts/api-contract.js)")
+	start := flag.Bool("start", false, "be the starter: run the update step, start the server in bin/ and stay with it (internal/starter)")
 	flag.Parse()
+	if *start {
+		abs, err := filepath.Abs(*appDir)
+		if err != nil {
+			abs = *appDir
+		}
+		os.Exit(starter.Main(starter.Options{AppDir: abs, Log: func(m string) {
+			fmt.Printf("[%s] [INFO] [launcher] %s\n", time.Now().UTC().Format("2006-01-02T15:04:05.000Z"), m)
+		}}))
+	}
 	log.SetFlags(log.LstdFlags | log.LUTC)
 	if !*check && !*routes {
 		// Every line to the console and logs/app.log, as logger.js writes it.

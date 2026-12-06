@@ -10,10 +10,10 @@
  *
  *   node scripts/self-check.js
  *
- * 1. The launcher's files load (server.js runs them: update-boot.js and
- *    launcher.js, and what launcher.js loads on Windows).
- * 2. The server program the launcher starts is there and runs on this
- *    machine (the Go server's -check).
+ * 1. The launcher's files load (server.js runs launcher.js, and what it
+ *    loads on Windows).
+ * 2. The program the launcher starts is there and runs on this machine (the
+ *    Go server's -check; the same program is the starter, -start).
  * 3. The packages the install needs are there, in the release's own
  *    node_modules: node-windows, which the Windows service runs.
  * 4. Everything loaded came from this folder, not from the running app's
@@ -33,7 +33,7 @@ function fail(msg) {
 
 // 1. server.js itself acts when loaded (it starts the app), so the files
 //    it runs are loaded instead.
-const modules = ['update-boot.js', 'launcher.js', 'service-location.js', 'rotate.js'];
+const modules = ['launcher.js', 'service-location.js', 'rotate.js'];
 for (const m of modules) {
   try {
     require(path.join(ROOT, m));

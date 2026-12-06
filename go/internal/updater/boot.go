@@ -2,8 +2,8 @@
 // update-progress.js, targz.js and the file helpers of update-boot.js): it
 // checks GitHub's newest release and, on the user's click, prepares it
 // under updates/staging/<version>/, writes updates/pending.json and asks to
-// be restarted (exit 75). The swap itself is update-boot.js, run by the
-// launcher (server.js) before it starts the server again; the files written
+// be restarted (exit 75). The swap itself (swap.go) is run by the starter
+// (internal/starter) before it starts the server again; the files written
 // here are the ones it reads (docs/UPDATE-PROTOCOL.md).
 package updater
 
@@ -16,10 +16,10 @@ import (
 )
 
 // Restart is the exit code that asks the launcher to run the update step
-// and start the server again (update-boot.js RESTART).
+// and start the server again.
 const Restart = 75
 
-// protected is update-boot.js PROTECTED: machine-local data no update moves.
+// protected: machine-local data no update moves (docs/UPDATE-PROTOCOL.md section 5).
 var protected = map[string]bool{
 	"state.enc": true, ".state-key": true, "logs": true, "history.json": true, "layouts.json": true, "checks.json": true,
 	"known-hosts.json": true, "config-history": true, "updates": true, "daemon": true, ".npm": true, ".git": true,
@@ -28,12 +28,12 @@ var protected = map[string]bool{
 var stateEncRe = regexp.MustCompile(`^state\.enc\.`)
 var tmpRe = regexp.MustCompile(`\.tmp-`)
 
-// IsProtected is update-boot.js isProtected.
+// IsProtected says an update never moves, replaces or deletes the name.
 func IsProtected(name string) bool {
 	return protected[name] || stateEncRe.MatchString(name) || tmpRe.MatchString(name)
 }
 
-// Paths is update-boot.js paths.
+// Paths are the self-update's files under updates/.
 type Paths struct {
 	App, Dir, Staging, Backup, Failed, Pending, Journal, Applied, Manifest, Status string
 }
