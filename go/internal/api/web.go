@@ -5,6 +5,7 @@
 package api
 
 import (
+	"bytes"
 	"encoding/json"
 	"github.com/josvitt/sbs-management-tool/go/internal/collector"
 	"github.com/josvitt/sbs-management-tool/go/internal/store"
@@ -183,7 +184,57 @@ func body(w http.ResponseWriter, r *http.Request) (map[string]any, bool) {
 		return nil, false
 	}
 	if m, ok := v.(map[string]any); ok {
+		m[rawBodyKey] = raw
 		return m, true
 	}
 	return out, true
+}
+
+// rawBodyKey holds the request's JSON as sent, for the one route that needs
+// an object's keys in the order the page wrote them (a civic address,
+// keyOrder). JSON cannot put bytes under it.
+const rawBodyKey = "\x00raw"
+
+// keyOrder is Object.keys of the object at b[path...] as the request wrote
+// it: Go's maps forget the order, JavaScript's objects keep it.
+func keyOrder(b map[string]any, path ...string) []string {
+	raw, _ := b[rawBodyKey].([]byte)
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	return objectKeys(dec, path)
+}
+
+// objectKeys walks dec to the object at path and lists its keys in order
+// (a key given twice is listed where it first came, as in JavaScript).
+func objectKeys(dec *json.Decoder, path []string) []string {
+	t, err := dec.Token()
+	if err != nil || t != json.Delim('{') {
+		return nil
+	}
+	keys := []string{}
+	seen := map[string]bool{}
+	for dec.More() {
+		kt, err := dec.Token()
+		if err != nil {
+			return keys
+		}
+		k, _ := kt.(string)
+		if len(path) > 0 && k == path[0] {
+			if got := objectKeys(dec, path[1:]); got != nil {
+				return got
+			}
+			continue
+		}
+		if len(path) == 0 && !seen[k] {
+			seen[k] = true
+			keys = append(keys, k)
+		}
+		var skip json.RawMessage
+		if err := dec.Decode(&skip); err != nil {
+			return keys
+		}
+	}
+	if len(path) > 0 {
+		return nil
+	}
+	return keys
 }

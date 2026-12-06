@@ -55,7 +55,8 @@ const REF_LIST = 'sbs-ref-arp';
 
 const kit = createKit({ name: 'security', host, community, outDir, timeout: 8000 });
 const { say, check, post } = kit;
-const finish = (server) => kit.finish(server, { note: 'Nothing was saved to startup. If the switch now says it has unsaved changes, that is from these ' + (cleanup ? 'removals.' : 'put-backs.') });
+let testVlan = null;   // VLAN 999 made for the test, removed at the end
+const finish = async (server) => { if (testVlan) await testVlan.undo(); return kit.finish(server, { note: 'Nothing was saved to startup. If the switch now says it has unsaved changes, that is from these ' + (cleanup ? 'removals.' : 'put-backs.') }); };
 
 // What the test VLAN and port look like, as one comparable line.
 function view(d) {
@@ -75,6 +76,9 @@ function view(d) {
 async function main() {
   const server = await kit.startApp((app) => require('../routes/security-settings')(app));
   const status = () => post('/api/security/status');
+
+  // ---- 0. the test VLAN, when the switch has none -----------------------------------
+  if (!cleanup) testVlan = await kit.ensureVlan(VLAN);
 
   // ---- 1. read ----------------------------------------------------------------
   const d0 = await status();

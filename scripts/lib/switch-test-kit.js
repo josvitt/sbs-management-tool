@@ -167,6 +167,37 @@ function createKit(opts) {
     return refused;
   }
 
+  // The test VLAN, made when the switch does not have it (the lab switch
+  // may not keep VLAN 999 between runs), as the VLANs page makes one: the
+  // VLAN's bit set in the static VLAN-list bitmap (rldot1qVlanStaticList,
+  // 1024 VLANs a column; dot1qVlanStaticRowStatus is refused). Resolves
+  // { made, undo }; undo() clears the bit again when it was set here.
+  async function ensureVlan(vlan) {
+    const [vb] = await get(['1.3.6.1.2.1.17.7.1.4.3.1.5.' + vlan]);
+    if (vb && !vb.error && vb.value != null) return { made: false, undo: async () => {} };
+    const list = '1.3.6.1.4.1.9.6.1.101.48.69.1.' + (2 + Math.floor((vlan - 1) / 1024)) + '.0';
+    const bit = (vlan - 1) % 1024;
+    const flip = async (on) => {
+      const [cur] = await get([list]);
+      // Without the list as it is, writing one would drop every other VLAN.
+      if (!cur || !Buffer.isBuffer(cur.value)) return [list + ': the VLAN list could not be read'];
+      const b = Buffer.alloc(128);
+      cur.value.copy(b);
+      if (on) b[bit >> 3] |= 0x80 >> (bit & 7); else b[bit >> 3] &= ~(0x80 >> (bit & 7));
+      return putBack({ [list]: { type: snmp.ObjectType.OctetString, value: b } }, [list]);
+    };
+    const refused = await flip(true);
+    if (refused.length) throw new Error('VLAN ' + vlan + ' could not be made: ' + refused[0]);
+    say('  made VLAN ' + vlan + ' for the test; it is removed at the end');
+    return {
+      made: true,
+      undo: async () => {
+        const r = await flip(false);
+        say(r.length ? '  VLAN ' + vlan + ' could not be removed: ' + r[0] : '  removed VLAN ' + vlan + ', made for the test');
+      }
+    };
+  }
+
   // The verdict, an optional closing line (RESTORED OK, NOT RESTORED, NOT
   // STARTED, ...), the note about startup, and the results file. The run
   // fails (exit 1) when a check failed or when opts.ok is false.
@@ -197,7 +228,7 @@ function createKit(opts) {
     try { await fn(); } catch (e) { check(title + ' ran to the end', false, e.message); }
   }
 
-  const kit = { target, say, check, wait, refuseIfAppRunning, startApp, post, session, get, walk, num, hex, text, enc, snapshot, differences, putBack, finish, section, results, lines };
+  const kit = { target, say, check, wait, refuseIfAppRunning, startApp, post, session, get, walk, ensureVlan, num, hex, text, enc, snapshot, differences, putBack, finish, section, results, lines };
   return kit;
 }
 

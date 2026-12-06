@@ -208,10 +208,16 @@ async function main() {
   }
 
   // ---- 9. cable test --------------------------------------------------------------
+  // The switch refuses a full (TDR) test on a port shut down by the user;
+  // then the check is that the switch's own reason reaches the page.
   {
     const r = await post('/api/ports/cable-test', { ifIndex: ifx, kind: 'full' });
-    check('full cable test on port ' + ifx, r.httpOk && Array.isArray(r.results) && r.results.length > 0,
-      r.error || r.results.map((x) => x.test + ' ' + x.status + ' ' + x.result + (x.units ? ' u' + x.units : '')).join('; '));
+    if (await kit.num('1.3.6.1.2.1.2.2.1.7.' + ifx) === 2) {
+      check('full cable test on port ' + ifx + ' (shut down) refused with the switch\u2019s reason', !r.httpOk && /The switch says: .*shutdown by the user/.test(r.error || ''), r.error || JSON.stringify(r));
+    } else {
+      check('full cable test on port ' + ifx, r.httpOk && Array.isArray(r.results) && r.results.length > 0,
+        r.error || r.results.map((x) => x.test + ' ' + x.status + ' ' + x.result + (x.units ? ' u' + x.units : '')).join('; '));
+    }
   }
 
   // ---- the end state ------------------------------------------------------------
