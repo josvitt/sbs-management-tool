@@ -45,6 +45,7 @@ async function main() {
   say('flow control, EEE and ACL lines anywhere:');
   for (const l of lines) if (/flowcontrol|flow-control|eee|service-acl|access-list|policy-map|service-policy/i.test(l)) say('  ' + safe(l));
   say('RESTORED OK');
+  process.exit(0); // the TFTP receiver would keep the process open
 }
 
 main().catch((e) => { say('FAIL ' + e.message); say('RESTORED OK'); process.exit(1); });
