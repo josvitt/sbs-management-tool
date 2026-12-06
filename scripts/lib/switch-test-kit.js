@@ -2,13 +2,13 @@
 
 /**
  * The pieces every supervised switch test shares: the log and PASS/FAIL
- * lines, the app's own routes on 127.0.0.1, raw reads straight from the
+ * lines, the app (the Go server) on 127.0.0.1, raw reads straight from the
  * switch (exact type and bytes, so a before/after compare and a put-back are
  * exact), and the results file. Nothing here writes to the switch except
  * putBack, which sets values exactly as they were read.
  *
  *   const kit = createKit({ name: 'vlans', host, community, outDir });
- *   const server = await kit.startApp((app) => require('../routes/snmp')(app));
+ *   const server = await kit.startApp();
  *   ...
  *   kit.finish(server);                                  // exit 1 if a check failed
  *   kit.finish(server, { closing: 'RESTORED OK', ok: restored });
@@ -58,24 +58,13 @@ function createKit(opts) {
     }
   }
 
-  // The app's routes in this process. Its own INFO lines (and WARN lines,
-  // with { hideWarnings: true }) stay in logs/app.log, off the screen.
-  async function startApp(register, o) {
-    if (process.env.SBS_TEST_SERVER === 'go') return startGo();
-    const out = console.log;
-    const quiet = o && o.hideWarnings ? /^\[[0-9T:.\-Z]+\] \[(INFO|WARN)\]/ : /^\[[0-9T:.\-Z]+\] \[INFO\]/;
-    console.log = (...a) => { if (typeof a[0] === 'string' && quiet.test(a[0])) return; out(...a); };
-    const app = require('../../web');
-    register(app);
-    const server = http.createServer(app);
-    await new Promise((r) => server.listen(0, '127.0.0.1', r));
-    const base = 'http://127.0.0.1:' + server.address().port;
-    kit.base = base;
-    kit.server = server;
-    return server;
+  // The app, as it ships: the Go server (startGo). The register function
+  // and options are what the tests passed when they mounted the Node
+  // server's routes in this process; they are no longer used.
+  async function startApp() {
+    return startGo();
   }
-  // SBS_TEST_SERVER=go (lab-run.js name@go): the Go server as the launcher
-  // runs it, in a copy of the app, alone (no node-server.js behind it); the
+  // The Go server as the launcher runs it, in a copy of the app, alone (no node-server.js behind it); the
   // requests are the test's own, so it is the Go writes that reach the
   // switch. Its collector is held off, so the
   // switch is read only when the test asks.
