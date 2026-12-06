@@ -176,7 +176,10 @@ async function main() {
     const sv = await post('/api/config/sync', { target, from: 'running', to: 'startup' });
     savedNow = check('save running to startup first (--save-first)', sv.httpOk && !sv.error && (await isSaved()) === true, sv.error || '');
   }
-  if (roundTrip) try {
+  // With @go the app's server holds the TFTP port: only its routes copy.
+  const appHoldsTftp = process.env.SBS_TEST_SERVER === 'go';
+  if (roundTrip && appHoldsTftp) say('SKIP the direct round trip with @go: the app holds the TFTP port; the round trip goes through its routes.');
+  if (roundTrip && !appHoldsTftp) try {
     const a = await configFetch.fetchConfig(session, { host, kind: 'startup', tftpPort });
     startupText = a.text;
     say('  startup configuration read: ' + a.lines + ' lines');
