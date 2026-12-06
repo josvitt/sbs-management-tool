@@ -346,7 +346,7 @@ const WRITE_ROUTES = [
   'access/ssh-key/delete', 'access/ssh-key/option', 'snmp/set', 'port/admin', 'port/poe',
   'aaa/radius', 'aaa/radius/delete', 'aaa/tacacs', 'aaa/tacacs/delete',
   'maint/reboot', 'maint/reboot/cancel', 'maint/next-boot', 'flash/delete',
-  'opc/configure', 'opc/action', 'opc/delete', 'syslog/remove'
+  'opc/configure', 'opc/action', 'opc/delete', 'syslog/remove', 'snmp-config/{action}'
 ].map((r) => 'POST /api/' + r));
 
 /**
@@ -857,7 +857,48 @@ function writeRequests(host) {
     // routes/streams.js /api/syslog/remove
     w('syslog collector removed', 'syslog/remove', { index: 1 }),
     w('syslog collector removed, address table', 'syslog/remove', { index: '1.4.192.0.2.9', table: 'rlsnmpSyslogCollectorTable' }),
-    w('syslog collector removed, no index', 'syslog/remove', {})
+    w('syslog collector removed, no index', 'syslog/remove', {}),
+    // routes/snmp-config.js, the *-apply actions
+    w('SNMP: location set', 'snmp-config/status-set-apply', { cfg: { oid: '1.3.6.1.2.1.1.6.0', value: 'Go lab é' } }),
+    w('SNMP: a value not writable', 'snmp-config/status-set-apply', { cfg: { oid: '1.3.6.1.2.1.1.1.0', value: 'x' } }),
+    w('SNMP: a value too long', 'snmp-config/status-set-apply', { cfg: { oid: '1.3.6.1.2.1.1.4.0', value: 'x'.repeat(256) } }),
+    w('SNMP: status with no cfg', 'snmp-config/status-set-apply', {}),
+    w('SNMP: community added, read-only', 'snmp-config/community-add-apply', { cfg: { community: ' go-test ' } }),
+    w('SNMP: community added, admin', 'snmp-config/community-add-apply', { cfg: { community: 'go-admin', access: 'snmp-admin' } }),
+    w('SNMP: community added, read-write with a view', 'snmp-config/community-add-apply', { cfg: { community: 'go-rw', access: 'read-write', view: ' Default ' } }),
+    w('SNMP: community too long', 'snmp-config/community-add-apply', { cfg: { community: 'c'.repeat(33) } }),
+    w('SNMP: community changed to read-write', 'snmp-config/community-modify-apply', { cfg: { community: 'R1xxxxx', access: 'read-write' } }),
+    w('SNMP: community changed, no name', 'snmp-config/community-modify-apply', { cfg: {} }),
+    w('SNMP: community deleted', 'snmp-config/community-delete-apply', { key: { source: 'snmpComm', index: '83.83.78.82.45.82.49.120.120.120.120.120.0.0.0.0' } }),
+    w('SNMP: community deleted, a mapping row', 'snmp-config/community-delete-apply', { key: { source: 'snmpComm', index: '84.82.45.198.51.100.69' } }),
+    w('SNMP: community deleted, gone', 'snmp-config/community-delete-apply', { key: { source: 'snmpComm', index: '1.2.3' } }),
+    w('SNMP: community deleted, private table gone', 'snmp-config/community-delete-apply', { key: { source: 'rndInet', index: '1.2.3' } }),
+    w('SNMP: community deleted, no index', 'snmp-config/community-delete-apply', { key: {} }),
+    w('SNMP: recipient added, v2c trap', 'snmp-config/recipient-add-apply', { cfg: { ip: '192.0.2.77', community: 'public' } }),
+    w('SNMP: recipient added, v3 inform', 'snmp-config/recipient-add-apply', { cfg: { ip: '192.0.2.78', port: '1162', ntype: 'inform', version: '3', user: ' R1vxxxx ', level: 'authNoPriv', timeout: '2.5', retries: 4 } }),
+    w('SNMP: recipient added, version as a number', 'snmp-config/recipient-add-apply', { cfg: { ip: '192.0.2.79', version: 3, user: 'u' } }),
+    w('SNMP: recipient added, v1 inform', 'snmp-config/recipient-add-apply', { cfg: { ip: '192.0.2.80', version: '1', ntype: 'inform', community: 'c' } }),
+    w('SNMP: recipient that exists', 'snmp-config/recipient-add-apply', { cfg: { ip: '198.51.100.69', community: 'public' } }),
+    w('SNMP: recipient with a bad address', 'snmp-config/recipient-add-apply', { cfg: { ip: '192.0.2.300' } }),
+    w('SNMP: recipient with a bad port', 'snmp-config/recipient-add-apply', { cfg: { ip: '192.0.2.81', port: 70000 } }),
+    w('SNMP: recipient with no community', 'snmp-config/recipient-add-apply', { cfg: { ip: '192.0.2.82' } }),
+    w('SNMP: recipient with an unknown version', 'snmp-config/recipient-add-apply', { cfg: { ip: '192.0.2.83', version: '2' } }),
+    w('SNMP: recipient deleted', 'snmp-config/recipient-delete-apply', { key: { index: '84.82.45.198.51.100.69' } }),
+    w('SNMP: recipient deleted, gone', 'snmp-config/recipient-delete-apply', { key: { index: '1.2' } }),
+    w('SNMP: group added', 'snmp-config/group-add-apply', { cfg: { group: 'go-grp', levels: { authPriv: { read: 'Default', write: ' ', notify: 'Default' }, noAuthNoPriv: { read: '' } } } }),
+    w('SNMP: group added, a view not there', 'snmp-config/group-add-apply', { cfg: { group: 'go-grp', levels: { authNoPriv: { read: 'NoSuchView' } } } }),
+    w('SNMP: group added, no views', 'snmp-config/group-add-apply', { cfg: { group: 'go-grp', levels: { authNoPriv: {} } } }),
+    w('SNMP: group added, levels as text', 'snmp-config/group-add-apply', { cfg: { group: 'go-grp', levels: 'ab' } }),
+    w('SNMP: group changed', 'snmp-config/group-modify-apply', { cfg: { group: 'TestGroup', levels: { authPriv: { read: 'Default' }, authNoPriv: { notify: 'Default' } } } }),
+    w('SNMP: group changed, views cleared', 'snmp-config/group-modify-apply', { cfg: { group: 'TestGroup', levels: { authPriv: {} } } }),
+    w('SNMP: group changed, nothing', 'snmp-config/group-modify-apply', { cfg: { group: 'TestGroup', levels: { noAuthNoPriv: {} } } }),
+    w('SNMP: group changed, no levels', 'snmp-config/group-modify-apply', { cfg: { group: 'TestGroup' } }),
+    w('SNMP: user deleted', 'snmp-config/user-delete-apply', { key: { index: '11.128.0.0.9.3.0.0.94.0.83.1.7.82.49.118.120.120.120.120' } }),
+    w('SNMP: user deleted, gone', 'snmp-config/user-delete-apply', { key: { index: '1.1.0' } }),
+    w('SNMP: target row removed', 'snmp-config/target-row-delete-apply', { key: { destroyOid: '1.3.6.1.6.3.12.1.2.1.9.1.2' } }),
+    w('SNMP: target row removed, bad reference', 'snmp-config/target-row-delete-apply', { key: { destroyOid: '1.3.6.1.2.1.1.5.0' } }),
+    w('SNMP: an unknown change', 'snmp-config/nothing-apply', {}),
+    w('SNMP: a change with no target', 'snmp-config/user-delete-apply', { target: undefined, key: { index: '1' } })
   ];
 }
 

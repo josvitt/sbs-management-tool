@@ -326,8 +326,6 @@ func namedJ(m map[int]string, j jint) string {
 	return ""
 }
 
-var spaces = regexp.MustCompile(`\s+`)
-
 // listRecipients is the notification recipients.
 func (b *scBundle) listRecipients(all bool) M {
 	addrW := b.walk(scTargetAddr)
@@ -371,7 +369,7 @@ func (b *scBundle) listRecipients(all bool) M {
 		if tagList != "" {
 			tags = append(tags, tagList)
 		}
-		for _, t := range spaces.Split(tagList, -1) {
+		for _, t := range jsSpaces.Split(tagList, -1) {
 			if t != "" && !containsStr(tags, t) {
 				tags = append(tags, t)
 			}
