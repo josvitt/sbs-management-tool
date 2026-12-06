@@ -132,6 +132,9 @@ deletes the rest. A file whose name does not match
 `^\d{8}T\d{9}Z-[0-9a-f]{12}\.enc$` is not a version. `SBS_CONFIG_HISTORY_DIR`
 moves the folder.
 
+Written by config-history.js and, since 2.59.0, by the Go server
+(`go/internal/confighist`), which reads and writes the same files.
+
 ## history.json
 
 ```json

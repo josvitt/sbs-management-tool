@@ -19,6 +19,10 @@
  *      and compares. If it differs, startup is put back. The running
  *      configuration is never touched. Off by default: on 4.1.9.92 the
  *      switch drops lines from a startup copied this way (SWITCH-NOTES.md).
+ *      A login banner is left out: the switch refuses a file with one.
+ *      When running is saved, then the same through the app's routes:
+ *      running fetched into the config history, that version restored to
+ *      startup, and startup put back with a sync (running to startup).
  *
  *   --image <file>  also installs that firmware file into the inactive
  *                   image slot. Use the version the switch already runs
@@ -172,7 +176,10 @@ async function main() {
     const sv = await post('/api/config/sync', { target, from: 'running', to: 'startup' });
     savedNow = check('save running to startup first (--save-first)', sv.httpOk && !sv.error && (await isSaved()) === true, sv.error || '');
   }
-  if (roundTrip) try {
+  // With @go the app's server holds the TFTP port: only its routes copy.
+  const appHoldsTftp = process.env.SBS_TEST_SERVER === 'go';
+  if (roundTrip && appHoldsTftp) say('SKIP the direct round trip with @go: the app holds the TFTP port; the round trip goes through its routes.');
+  if (roundTrip && !appHoldsTftp) try {
     const a = await configFetch.fetchConfig(session, { host, kind: 'startup', tftpPort });
     startupText = a.text;
     say('  startup configuration read: ' + a.lines + ' lines');
@@ -211,6 +218,25 @@ async function main() {
     }
   } catch (e) {
     check('startup round trip', false, e.message);
+  }
+  // The same through the app's routes (with @go, the Go server's): running
+  // fetched into the config history, that version restored to startup, and
+  // startup put back by saving running. Only when running is saved, so the
+  // save is the exact put-back.
+  if (roundTrip && savedNow) {
+    const f = await post('/api/config/fetch', { target, kind: 'running' });
+    check('fetch running through the app', f.httpOk && typeof f.text === 'string', f.error || '');
+    const hist = await (await fetch(kit.base + '/api/config/history?host=' + encodeURIComponent(host))).json();
+    const v = (hist.versions || [])[0];
+    check('it is in the config history', !!v, JSON.stringify(hist).slice(0, 200));
+    if (v) {
+      const rs = await post('/api/config/restore', { target, id: v.id });
+      const odd = (rs.dropped || []).filter((l) => l !== 'aaa server radius dynamic-author' && l !== 'exit').length + (rs.added || []).length;
+      check('restore that version through the app', rs.httpOk && rs.restored === true && odd === 0,
+        rs.error || ('banners left out: ' + JSON.stringify(rs.bannersLeftOut) + ', other lines differing: ' + odd));
+      const sy = await post('/api/config/sync', { target, from: 'running', to: 'startup' });
+      check('put startup back with a sync through the app', sy.httpOk && !sy.error && (await isSaved()) === true, sy.error || JSON.stringify(sy));
+    }
   }
 
   // ---- 5. firmware install (opt-in) ----------------------------------------

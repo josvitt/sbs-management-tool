@@ -992,15 +992,15 @@ switch settings reads, since 2.44.0 the Health collection, since 2.45.0
 the SNMP settings, flash and capture lists, and since 2.46.0 the background
 collector), and since 2.48.0 the first writes (System, spanning tree,
 DHCP relay, log levels, clearing, RMON and sFlow, PoE and voice
-policies, IPv6, switching security, QoS; since 2.49.0 the port settings, since 2.50.0 sign-in and access, since 2.51.0 `/api/snmp/set` and `/api/port/admin`, since 2.52.0 `/api/port/poe`, since 2.53.0 the RADIUS and TACACS+ servers, since 2.54.0 the reboot schedule, the next boot image and deleting a flash file, since 2.55.0 the packet capture settings and removing a syslog collector, since 2.56.0 the SNMP settings changes, since 2.57.0 replacing the switch's SSH host key), answering as the Node routes do, checked against
+policies, IPv6, switching security, QoS; since 2.49.0 the port settings, since 2.50.0 sign-in and access, since 2.51.0 `/api/snmp/set` and `/api/port/admin`, since 2.52.0 `/api/port/poe`, since 2.53.0 the RADIUS and TACACS+ servers, since 2.54.0 the reboot schedule, the next boot image and deleting a flash file, since 2.55.0 the packet capture settings and removing a syslog collector, since 2.56.0 the SNMP settings changes, since 2.57.0 replacing the switch's SSH host key, since 2.59.0 the configuration fetch, sync and restore), answering as the Node routes do, checked against
 the parity cases and the Node server in CI and on the lab switch. Since
 2.47.0 it is what the launcher starts, with `node-server.js` behind it
 answering everything Go does not (docs/GO-PILOT.md "Go in front"): one
 collector, Go's, which Node reaches over `/internal/collector`
-(`collector-bridge.js`), and Node's config fetch, which Go reaches over
-`/internal/config/fetch`. Since 2.58.0 the TFTP receiver is Go's, which
-Node reaches over `/internal/tftp` (`tftp-bridge.js`). All with a token
-made at each start. A Node
+(`collector-bridge.js`), and since 2.58.0 the TFTP receiver, Go's, which
+Node reaches over `/internal/tftp` (`tftp-bridge.js`), both with a token
+made at each start. Since 2.59.0 the config fetch, sync, restore and
+history are Go's too. A Node
 write route must still call `collector.holdForWrite`/`writeStarted`
 (`write-hold.js`) and report its varbinds (`onSwitchWrite`): behind Go they
 reach the Go collector. A route moved to Go is answered by Go from then

@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/josvitt/sbs-management-tool/go/internal/confighist"
 	"github.com/josvitt/sbs-management-tool/go/internal/health"
 	"github.com/josvitt/sbs-management-tool/go/internal/mib"
 	"github.com/josvitt/sbs-management-tool/go/internal/snmpx"
@@ -32,10 +33,11 @@ type Server struct {
 	Vault  *vault.Vault
 	mux    *http.ServeMux
 
-	History   *store.History
-	Events    *store.Events
-	Collector *collector.Collector
-	TFTP      *tftp.Server // the app's TFTP server (tftp.js)
+	History    *store.History
+	Events     *store.Events
+	Collector  *collector.Collector
+	TFTP       *tftp.Server        // the app's TFTP server (tftp.js)
+	ConfigHist *confighist.History // config-history.js
 
 	hybrid *hybrid // the Node server behind, when SBS_NODE names it
 }
@@ -43,6 +45,7 @@ type Server struct {
 // New makes the server for an install folder.
 func New(appDir string) *Server {
 	s := &Server{AppDir: appDir, MIB: mib.Load(filepath.Join(appDir, "public", "mib", "oid-db.json")), Vault: vault.New(appDir), TFTP: tftp.New()}
+	s.ConfigHist = confighist.New(appDir, s.Vault)
 	health.SetAppDir(appDir)
 	s.History = store.NewHistory(appDir)
 	s.Events = store.NewEvents(appDir)

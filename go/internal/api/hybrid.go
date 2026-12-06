@@ -1,7 +1,6 @@
 package api
 
 import (
-	"bytes"
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/hex"
@@ -31,9 +30,9 @@ import (
 // receivers' routes, SSH and serial (WebSockets), the updater, the static
 // files. The Go server's collector is the only one; Node reaches it for
 // the write hold, a write's read-back and a trap's re-read over
-// /internal/collector (SBS_COLLECTOR_URL), and the Go collector asks Node
-// for the running config over its TFTP receiver (/internal/config/fetch).
-// Both carry a token made at start, so nothing else can use them.
+// /internal/collector (SBS_COLLECTOR_URL), and its TFTP receiver over
+// /internal/tftp. Both carry a token made at start, so nothing else can
+// use them.
 
 const internalHeader = "X-SBS-Internal"
 
@@ -184,35 +183,6 @@ func (s *Server) StopNode() {
 	if s.hybrid != nil {
 		s.hybrid.stopNode()
 	}
-}
-
-// fetchConfig is the collector's config pull, through Node's TFTP receiver.
-func (s *Server) fetchConfig(target map[string]any) (string, any, error) {
-	h := s.hybrid
-	body, _ := json.Marshal(map[string]any{"target": target})
-	req, _ := http.NewRequest("POST", "http://127.0.0.1:"+strconv.Itoa(h.port)+"/internal/config/fetch", bytes.NewReader(body))
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set(internalHeader, h.token)
-	res, err := (&http.Client{Timeout: 5 * time.Minute}).Do(req)
-	if err != nil {
-		return "", nil, err
-	}
-	defer res.Body.Close()
-	var out struct {
-		Text    *string `json:"text"`
-		Version any     `json:"version"`
-		Error   string  `json:"error"`
-	}
-	if err := json.NewDecoder(res.Body).Decode(&out); err != nil {
-		return "", nil, err
-	}
-	if res.StatusCode != 200 || out.Text == nil {
-		if out.Error == "" {
-			out.Error = "no configuration came back"
-		}
-		return "", nil, errors.New(out.Error)
-	}
-	return *out.Text, out.Version, nil
 }
 
 // internal wraps a route only the Node server behind may call.

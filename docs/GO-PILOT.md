@@ -38,9 +38,9 @@ With `SBS_NODE` set, the Go server (`go/internal/api/hybrid.go`):
   (`after-write`, with the OIDs written), a trap's re-read (`refresh`),
   `flag-config`, `flag-settings` and `reload` are POSTs to
   `/internal/collector/*` on the Go server.
-- pulls the running config for the change check through Node's config
-  fetch (`POST /internal/config/fetch`), which stores it in the config
-  history as Node's collector did and gives back the version.
+- pulls the running config for the change check itself (since 2.59.0,
+  `internal/cfgcopy`) and stores it in the config history as Node's
+  collector did (`internal/confighist`).
 - passes on Node's exit code when Node stops on its own (75 for an update,
   so the launcher runs the update step), and on a stop closes Node's stdin
   and waits for it (10 s, then it is ended).
@@ -253,9 +253,18 @@ token: `start`, `expect` (the file is the answer's body), `forget`,
 `served` (answers once a client read the whole offer), `was-served`,
 `withdraw`, `status`.
 
+Since 2.59.0 the configuration copies (`go/internal/cfgcopy`, a port of
+config-fetch.js fetchConfig and copyConfig and switch-maint.js pushFile and
+restoreStartup) and the config history (`go/internal/confighist`, the same
+encrypted files config-history.js writes, with the vault's key):
+`/api/config/fetch`, `/api/config/sync`, `/api/config/restore`,
+`/api/config/history`, `/api/config/history/version` and `/api/tftp/status`.
+The rlCopyFinished trap is not Go's yet, so a copy is done when its row
+says so (or, saving running, when rlRunningCDBequalToStartupCDB does).
+
 The other writes are still Node's, answered behind Go: the ones that move
-a file over TFTP (config fetch, sync and restore, firmware, the capture
-copy, the OPC fetch) and `/api/syslog/configure`.
+a file over TFTP (firmware, the capture copy, the OPC fetch) and
+`/api/syslog/configure`.
 
 SNMPv3 since 2.47.0 (`go/internal/snmpx/v3.go`: every method the Node server offers, AES-192 and
 AES-256 with Cisco's key extension or Blumenthal's). Not in Go yet (Node answers them behind it): the writes not listed above, WebSockets,
