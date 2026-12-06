@@ -179,8 +179,10 @@ function createKit(opts) {
     const bit = (vlan - 1) % 1024;
     const flip = async (on) => {
       const [cur] = await get([list]);
+      // Without the list as it is, writing one would drop every other VLAN.
+      if (!cur || !Buffer.isBuffer(cur.value)) return [list + ': the VLAN list could not be read'];
       const b = Buffer.alloc(128);
-      if (cur && Buffer.isBuffer(cur.value)) cur.value.copy(b);
+      cur.value.copy(b);
       if (on) b[bit >> 3] |= 0x80 >> (bit & 7); else b[bit >> 3] &= ~(0x80 >> (bit & 7));
       return putBack({ [list]: { type: snmp.ObjectType.OctetString, value: b } }, [list]);
     };
