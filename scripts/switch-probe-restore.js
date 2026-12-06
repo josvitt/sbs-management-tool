@@ -42,14 +42,19 @@ const { say, check } = kit;
   const lines = a.text.split('\n');
   lines.forEach((l, i) => { if (/^banner\b/.test(l)) say('  banner at line ' + i + ': ' + JSON.stringify(l.split(' ').slice(0, 2).join(' ')) + ' then codes ' + JSON.stringify([...l.slice(l.split(' ').slice(0, 2).join(' ').length)].map((c) => c.charCodeAt(0))) + '; closing line codes ' + JSON.stringify([...(lines[i + 2] || '')].map((c) => c.charCodeAt(0)))); });
   let ok = true;
+  // 512 bytes of "!" lines (which the switch drops) before the text: if the
+  // switch then stops one block later, the stop is about the text.
+  const PAD = process.env.PROBE_PAD === '0' ? '' : '!\n'.repeat(256);
+  say('  sending ' + Buffer.byteLength(PAD + a.text) + ' bytes, ' + Math.ceil(Buffer.byteLength(PAD + a.text) / 512) + ' blocks');
   try {
-    const pushed = await maint.pushFile(session, { host, dest: 'startup', buffer: Buffer.from(a.text, 'utf8'), tftpPort, timeoutMs: 60000 });
+    const pushed = await maint.pushFile(session, { host, dest: 'startup', buffer: Buffer.from(PAD + a.text, 'utf8'), tftpPort, timeoutMs: 60000 });
     check('copied into startup', pushed.finished, JSON.stringify(pushed));
   } catch (e) {
     check('copied into startup', false, e.message);
   }
+  await new Promise((r) => setTimeout(r, 20000));
   let b = await configFetch.fetchConfig(session, { host, kind: 'startup', tftpPort });
-  ok = maint.sameConfig(a.text, b.text);
+  ok = maint.sameConfig(a.text.replace(/^!\n/gm, ''), b.text.replace(/^!\n/gm, ''));
   check('startup reads back the same', ok, a.lines + ' lines before, ' + b.lines + ' after');
   // What the switch logged about it: copy, file and configuration entries.
   await new Promise((r) => setTimeout(r, 5000));
