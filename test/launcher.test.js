@@ -39,7 +39,7 @@ function freePort() {
 
 function run(opts) {
   return new Promise((resolve) => {
-    const h = launcher.main(Object.assign({ log: quiet, signals: false, exit: (code) => resolve({ code, h }) }, opts));
+    const h = (opts.main || launcher.main)(Object.assign({ log: quiet, signals: false, exit: (code) => resolve({ code, h }) }, opts));
     if (opts.onStart) opts.onStart(h);
   });
 }
@@ -257,4 +257,14 @@ test('on Windows the launcher sets an old service definition to a fixed restart 
   assert.equal(code, 0);
   assert.notEqual(read(xml), before);
   assert.ok(said.some((m) => /fixed|again \d+ s after it exits/.test(m)), said.join('\n'));
+});
+
+test('on Windows, a folder without service-location.js starts as before and says nothing about it', async () => {
+  const dir = tmpDir();
+  const said = [];
+  const app = tmpDir();
+  for (const f of ['update-boot.js', 'launcher.js']) write(path.join(app, f), read(path.join(ROOT, f)));
+  const { code } = await run({ appDir: dir, platform: 'win32', log: (m) => said.push(m), program: fakeProgram(dir, 'process.exit(0);'), main: require(path.join(app, 'launcher.js')).main });
+  assert.equal(code, 0);
+  assert.deepEqual(said.filter((m) => /service/i.test(m)), []);
 });

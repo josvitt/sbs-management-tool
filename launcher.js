@@ -224,7 +224,10 @@ function main(opts) {
         log('Set the Windows service to start the app again ' + serviceLocation.RESTART_WAIT_S +
           ' s after it exits, every time; this applies from the next service start or reboot (' + fixed.join(', ') + ')');
       }
-    } catch (e) { log('Could not check the Windows service definition: ' + e.message); }
+    } catch (e) {
+      // A folder without service-location.js (the tests' stand-in installs) has nothing to fix.
+      if (e.code !== 'MODULE_NOT_FOUND') log('Could not check the Windows service definition: ' + String(e.message).split('\n')[0]);
+    }
   }
 
   if (opts.signals !== false) {
