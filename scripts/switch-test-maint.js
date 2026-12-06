@@ -184,7 +184,11 @@ async function main() {
     const b = await configFetch.fetchConfig(session, { host, kind: 'startup', tftpPort });
     const same = maint.sameConfig(a.text, b.text);
     if (sent.banners.length) {
+      // The switch drops an empty "aaa server radius dynamic-author" block
+      // from any file copied in (SWITCH-NOTES): its two lines are not counted.
       const ch = maint.configChanges(sent.text, b.text);
+      const da = ch.dropped.indexOf('aaa server radius dynamic-author');
+      if (da >= 0 && ch.dropped[da + 1] === 'exit') ch.dropped.splice(da, 2);
       check('startup reads back as sent (without the banner)', !ch.added.length && !ch.dropped.length, ch.dropped.length + ' line(s) gone, ' + ch.added.length + ' new' +
         (ch.dropped.length + ch.added.length ? ': ' + ch.dropped.map((l) => '- ' + l.split(/\s+/).slice(0, 2).join(' ')).concat(ch.added.map((l) => '+ ' + l.split(/\s+/).slice(0, 2).join(' '))).join(' | ') : ''));
     } else check('startup reads back the same', same, same ? '' : a.lines + ' lines before, ' + b.lines + ' after');
