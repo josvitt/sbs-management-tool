@@ -13,6 +13,7 @@ func (s *Server) writeRoutes() {
 	s.stpWrites()
 	s.dhcpWrites()
 	s.logsAndClearWrites()
+	s.monitorWrites()
 }
 
 // localAddressFor is config-fetch.js localAddressFor: this machine's own
@@ -149,4 +150,20 @@ func (s *Server) logsAndClearWrites() {
 		return r.ClearCounters(b["what"], pick(b, "ifIndex", "ports"))
 	}, clearErr, nil)
 	s.writeRoute("clear", "/api/clear/macs", "MAC addresses cleared", func(r *R, b map[string]any) (M, error) { return r.ClearPortMacs(b["ifIndex"]) }, clearErr, nil)
+}
+
+// routes/traffic-monitor.js
+func (s *Server) monitorWrites() {
+	ue := regexp.MustCompile(`must|is required|Nothing to change| is -?\d+ to |There is no|Unknown object|is not set up|Choose|no free`)
+	w := func(path, what string, fn writeFn) { s.writeRoute("monitor", path, what, fn, ue, nil) }
+	type M = reads.M
+	type R = reads.R
+	w("/api/monitor/alarm/add", "RMON alarm added", func(r *R, b map[string]any) (M, error) { return r.AddAlarm(b) })
+	w("/api/monitor/alarm/remove", "RMON alarm removed", func(r *R, b map[string]any) (M, error) { return r.RemoveAlarm(b["index"]) })
+	w("/api/monitor/history/add", "RMON port history added", func(r *R, b map[string]any) (M, error) { return r.AddHistory(b) })
+	w("/api/monitor/history/remove", "RMON port history removed", func(r *R, b map[string]any) (M, error) { return r.RemoveHistory(b["index"]) })
+	w("/api/monitor/sflow/receiver", "sFlow collector set", func(r *R, b map[string]any) (M, error) { return r.SetReceiver(b) })
+	w("/api/monitor/sflow/receiver/remove", "sFlow collector removed", func(r *R, b map[string]any) (M, error) { return r.RemoveReceiver(b["index"]) })
+	w("/api/monitor/sflow/port", "sFlow sampling set", func(r *R, b map[string]any) (M, error) { return r.SetPortSampling(b) })
+	w("/api/monitor/sflow/port/stop", "sFlow sampling stopped", func(r *R, b map[string]any) (M, error) { return r.StopPortSampling(b["ifIndex"]) })
 }

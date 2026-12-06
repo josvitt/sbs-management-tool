@@ -323,7 +323,9 @@ const WRITE_ROUTES = [
 ].map((r) => 'POST /api/system/' + r).concat([
   'stp/enabled', 'stp/mode', 'stp/priority', 'stp/vlan-priority', 'stp/vlan-port', 'stp/port',
   'dhcp/relay', 'dhcp/relay-server/add', 'dhcp/relay-server/remove', 'dhcp/relay-vlan',
-  'logs/levels', 'clear/counters', 'clear/macs'
+  'logs/levels', 'clear/counters', 'clear/macs',
+  'monitor/alarm/add', 'monitor/alarm/remove', 'monitor/history/add', 'monitor/history/remove', 'monitor/sflow/receiver',
+  'monitor/sflow/receiver/remove', 'monitor/sflow/port', 'monitor/sflow/port/stop'
 ].map((r) => 'POST /api/' + r));
 
 /**
@@ -333,7 +335,8 @@ const WRITE_ROUTES = [
  */
 function writeRequests(host) {
   const target = { host, port: 161, version: '2c', community: 'public' };
-  const w = (name, route, body) => ({ name, method: 'POST', url: '/api/' + route, body: Object.assign({ target }, body) });
+  const w = (name, route, body, before) => ({ name, method: 'POST', url: '/api/' + route, body: Object.assign({ target }, body),
+    setup: before ? { before: before.map(([r, b]) => ({ method: 'POST', url: '/api/' + r, body: Object.assign({ target }, b) })) } : undefined });
   return [
     w('time zone -07:00 without a name', 'system/timezone', { offset: '-07:00' }),
     w('time zone 0530', 'system/timezone', { offset: '0530', code: 'IST' }),
@@ -438,7 +441,44 @@ function writeRequests(host) {
     w('clear LLDP counters, bad port', 'clear/counters', { what: 'lldp', ports: [0] }),
     w('clear nothing known', 'clear/counters', { what: 'all' }),
     w('clear a port\'s MACs', 'clear/macs', { ifIndex: 7 }),
-    w('clear the MACs of no port', 'clear/macs', {})
+    w('clear the MACs of no port', 'clear/macs', {}),
+    w('an alarm by name', 'monitor/alarm/add', { variable: 'ifInErrors.3', intervalSec: 30, rising: 10, falling: 1, sampleType: 'absolute', action: 'trap', description: '  errors on 3  ' }),
+    w('an alarm on no instance', 'monitor/alarm/add', { variable: 'ifInErrors', intervalSec: 30, rising: 10, falling: 1, description: 'x' }),
+    w('an alarm on nothing', 'monitor/alarm/add', { intervalSec: 30, rising: 10, falling: 1, description: 'x' }),
+    w('an alarm on an unknown name', 'monitor/alarm/add', { variable: 'noSuchThing.1', intervalSec: 30, rising: 10, falling: 1, description: 'x' }),
+    w('an alarm with clear above raise', 'monitor/alarm/add', { variable: 'ifInErrors.3', intervalSec: 30, rising: 1, falling: 10, description: 'x' }),
+    w('an alarm with action none', 'monitor/alarm/add', { variable: 'ifInErrors.3', intervalSec: 30, rising: 10, falling: 1, action: 'none', description: 'x' }),
+    w('an alarm with no message', 'monitor/alarm/add', { variable: 'ifInErrors.3', intervalSec: 30, rising: 10, falling: 1, description: ' ' }),
+    w('an alarm with a bad compare', 'monitor/alarm/add', { variable: 'ifInErrors.3', intervalSec: 30, rising: 10, falling: 1, sampleType: 'sum', description: 'x' }),
+    w('an alarm every 0 s', 'monitor/alarm/add', { variable: 'ifInErrors.3', intervalSec: 0, rising: 10, falling: 1, description: 'x' }),
+    w('two alarms, the second', 'monitor/alarm/add', { variable: 'ifOutErrors.3', intervalSec: 60, rising: 5, falling: 0, description: 'second' },
+      [['monitor/alarm/add', { variable: 'ifInErrors.3', intervalSec: 30, rising: 10, falling: 1, description: 'first' }]]),
+    w('remove an alarm', 'monitor/alarm/remove', { index: 1 },
+      [['monitor/alarm/add', { variable: 'ifInErrors.3', intervalSec: 30, rising: 10, falling: 1, description: 'first' }]]),
+    w('remove an alarm not there', 'monitor/alarm/remove', { index: 9 }),
+    w('remove alarm 0', 'monitor/alarm/remove', { index: 0 }),
+    w('a history on a bad port', 'monitor/history/add', { ifIndex: 1000, intervalSec: 30, buckets: 5 }),
+    w('a second history', 'monitor/history/add', { ifIndex: 2, intervalSec: 30, buckets: 5 },
+      [['monitor/history/add', { ifIndex: 1, intervalSec: 60, buckets: 10 }]]),
+    w('remove a history not there', 'monitor/history/remove', { index: 7 }),
+    w('a collector with the defaults', 'monitor/sflow/receiver', { index: 2, address: ' 192.0.2.41 ' }),
+    w('a collector with a bad address', 'monitor/sflow/receiver', { index: 1, address: '192.0.2' }),
+    w('a collector with a bad port', 'monitor/sflow/receiver', { index: 1, address: '192.0.2.41', port: 0 }),
+    w('a collector with a small datagram', 'monitor/sflow/receiver', { index: 1, address: '192.0.2.41', maxDatagram: 100 }),
+    w('remove a collector', 'monitor/sflow/receiver/remove', { index: 1 },
+      [['monitor/sflow/receiver', { index: 1, address: '192.0.2.40' }], ['monitor/sflow/port', { ifIndexes: [1, 2], receiver: 1, rate: 1024, intervalSec: 20 }]]),
+    w('remove a collector not there', 'monitor/sflow/receiver/remove', { index: 9 }),
+    w('sample ports', 'monitor/sflow/port', { ifIndexes: [3, 4], receiver: 1, rate: 2048, intervalSec: 30 },
+      [['monitor/sflow/receiver', { index: 1, address: '192.0.2.40' }]]),
+    w('sample one port, no counters', 'monitor/sflow/port', { ifIndex: 5, receiver: 1, rate: 512 },
+      [['monitor/sflow/receiver', { index: 1, address: '192.0.2.40' }]]),
+    w('sample to a collector not set up', 'monitor/sflow/port', { ifIndexes: [3], receiver: 3, rate: 2048 }),
+    w('sample no ports', 'monitor/sflow/port', { ifIndexes: [], receiver: 1, rate: 2048 }),
+    w('sample a port with no sampler', 'monitor/sflow/port', { ifIndexes: [3, 998], receiver: 1, rate: 2048, intervalSec: 10 },
+      [['monitor/sflow/receiver', { index: 1, address: '192.0.2.40' }]]),
+    w('stop sampling a port', 'monitor/sflow/port/stop', { ifIndex: 3 },
+      [['monitor/sflow/receiver', { index: 1, address: '192.0.2.40' }], ['monitor/sflow/port', { ifIndexes: [3], receiver: 1, rate: 1024, intervalSec: 20 }]]),
+    w('stop sampling a bad port', 'monitor/sflow/port/stop', { ifIndex: 'x' })
   ];
 }
 

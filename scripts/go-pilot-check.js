@@ -79,7 +79,7 @@ async function main() {
       console.log('== ' + rec + ': the same writes as the Node server');
       for (const req of writeRequests(HOST)) {
         if (only && !only.test(req.url)) continue;
-        const c = { request: req };
+        const c = { request: req, setup: req.setup };
         await fetch('http://127.0.0.1:' + node.control + '/reset', { method: 'POST', body: '{"varbinds":[]}' });
         const a = await runOn(node.port, c, agent);
         await fetch('http://127.0.0.1:' + (agent + 1) + '/reset', { method: 'POST', body: '{"varbinds":[]}' });
