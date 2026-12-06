@@ -39,6 +39,8 @@ const { say, check } = kit;
     if (at >= 3500) say('  @' + at + ' ' + line.trim().split(/\s+/).slice(0, 2).join(' ').replace(/[^\x20-\x7e]/g, '?').slice(0, 40) + (line.trim().split(/\s+/).length > 2 ? ' …' : ''));
     at += Buffer.byteLength(line, 'utf8') + 1;
   }
+  const lines = a.text.split('\n');
+  lines.forEach((l, i) => { if (/^banner\b/.test(l)) say('  banner at line ' + i + ': ' + JSON.stringify(l.split(' ').slice(0, 2).join(' ')) + ' then codes ' + JSON.stringify([...l.slice(l.split(' ').slice(0, 2).join(' ').length)].map((c) => c.charCodeAt(0))) + '; closing line codes ' + JSON.stringify([...(lines[i + 2] || '')].map((c) => c.charCodeAt(0)))); });
   let ok = true;
   try {
     const pushed = await maint.pushFile(session, { host, dest: 'startup', buffer: Buffer.from(a.text, 'utf8'), tftpPort, timeoutMs: 60000 });
@@ -46,8 +48,26 @@ const { say, check } = kit;
   } catch (e) {
     check('copied into startup', false, e.message);
   }
-  const b = await configFetch.fetchConfig(session, { host, kind: 'startup', tftpPort });
+  let b = await configFetch.fetchConfig(session, { host, kind: 'startup', tftpPort });
   ok = maint.sameConfig(a.text, b.text);
   check('startup reads back the same', ok, a.lines + ' lines before, ' + b.lines + ' after');
+  // The same text with each banner's control-character delimiter as '%'.
+  const swapped = a.text.replace(/^(banner \S+ )([\x00-\x1f])([\s\S]*?)\2/gm, '$1%$3%');
+  if (swapped !== a.text) {
+    try {
+      const pushed = await maint.pushFile(session, { host, dest: 'startup', buffer: Buffer.from(swapped, 'utf8'), tftpPort, timeoutMs: 60000 });
+      check('copied into startup with the banner delimited by %', pushed.finished, JSON.stringify(pushed));
+    } catch (e) {
+      check('copied into startup with the banner delimited by %', false, e.message);
+    }
+    b = await configFetch.fetchConfig(session, { host, kind: 'startup', tftpPort });
+    ok = maint.sameConfig(a.text, b.text);
+    check('startup reads back as it was', ok, a.lines + ' lines before, ' + b.lines + ' after');
+    if (!ok) {
+      const al = a.text.split('\n'), bl = b.text.split('\n');
+      bl.forEach((l, i) => { if (/^banner\b/.test(l)) say('  banner now: codes ' + JSON.stringify([...l.slice(l.split(' ').slice(0, 2).join(' ').length)].map((c) => c.charCodeAt(0))) + ', closing ' + JSON.stringify([...(bl[i + 2] || '')].map((c) => c.charCodeAt(0)))); });
+      say('  lines differing: ' + al.filter((l) => !bl.includes(l)).length + ' gone, ' + bl.filter((l) => !al.includes(l)).length + ' new');
+    }
+  }
   return kit.finish(null, { closing: ok ? 'RESTORED OK' : 'NOT RESTORED', ok });
 })().catch((e) => { console.error('Stopped: ' + e.message); process.exit(1); });
