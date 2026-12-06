@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/pem"
 	"regexp"
+	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -13,9 +14,9 @@ import (
 	"unicode/utf8"
 )
 
-// switch-access.js: the writes of the Sign-in and certificates card. The
-// SSH host key replacement (replaceSshHostKey) stays with Node: it keeps
-// the app's trusted keys (known-hosts.js), which Node owns.
+// switch-access.js: the writes of the Sign-in and certificates card,
+// replacing the SSH host key included (the key read and trusted through
+// internal/sshhost).
 
 var (
 	bannerClear    = V + ".133.3.0"
@@ -968,4 +969,86 @@ func sortInts(a []int) {
 			a[j], a[j-1] = a[j-1], a[j]
 		}
 	}
+}
+
+// ---- the SSH host key ----
+
+var (
+	sshRegenerate = V + ".78.2.104.0"
+	sshDeleteSelf = V + ".78.2.106.0"
+)
+
+// HostKeys is what replaceSshHostKey uses beyond the switch: the key it
+// presents over SSH (ssh-hostkey.js) and the keys the app trusts
+// (known-hosts.js); EveryMs and ForMs are its wait for the new key.
+type HostKeys struct {
+	Presented  func(host string, port int) (string, error)
+	Remembered func(host string, port int) string
+	Trust      func(host string, port int, fp string) error
+	Sleep      func(time.Duration)
+	EveryMs    int
+	ForMs      int
+}
+
+// ReplaceSshHostKey is replaceSshHostKey: a new RSA host key ('new') or the
+// switch's own ('default'), one SET never retried or undone; then the key
+// the switch presents, read until it changes, is trusted.
+func (r *R) ReplaceSshHostKey(action, hostIn any, k HostKeys) (M, error) {
+	if action != "new" && action != "default" {
+		return nil, Fail("action must be new or default.")
+	}
+	host := jsTrim(strOr(hostIn))
+	if host == "" {
+		return nil, Fail("Enter the switch address.")
+	}
+	s, err := r.GetScalars([]KV{{"on", V + ".78.2.102.0"}, {"port", V + ".78.2.101.0"}, {"defaults", V + ".78.2.105.0"}}, 0)
+	if err != nil {
+		return nil, err
+	}
+	if enabled(s["on"]) != true {
+		return nil, Fail("Turn SSH on first: the app checks the new key over SSH.")
+	}
+	port := 22
+	if p, ok := Num(s["port"]).(float64); ok && p != 0 {
+		port = int(p)
+	}
+	if f, ok := Num(s["defaults"]).(float64); ok && action == "default" && (f == 1 || f == 3 || f == 99) {
+		return nil, Fail("Nothing to change: the RSA host key is already the switch's own.")
+	}
+	before, err := k.Presented(host, port)
+	if err != nil {
+		return nil, err
+	}
+	if stored := k.Remembered(host, port); stored != "" && stored != before {
+		return nil, Fail("The switch already presents a different key from the one the app trusts (" + before + ", trusted " + stored + "). Review it first.")
+	}
+	oid := sshRegenerate
+	if action == "default" {
+		oid = sshDeleteSelf
+	}
+	if err := r.SetVarbinds(I(oid, 1)); err != nil {
+		return nil, err
+	}
+	after := before
+	until := time.Now().Add(time.Duration(k.ForMs) * time.Millisecond)
+	for after == before && time.Now().Before(until) {
+		k.Sleep(time.Duration(k.EveryMs) * time.Millisecond)
+		if fp, err := k.Presented(host, port); err == nil {
+			after = fp
+		}
+	}
+	if after == before {
+		return nil, Fail("The switch took the change but still presented the old key after " + strconv.Itoa(int(math.Round(float64(k.ForMs)/1000))) + " seconds.")
+	}
+	if err := k.Trust(host, port, after); err != nil {
+		return nil, err
+	}
+	var def any
+	if d, err := r.GetScalars([]KV{{"d", V + ".78.2.105.0"}}, 0); err == nil && d["d"] != nil {
+		def = NamedOrNil(sshKeyAlgorithm, d["d"])
+		if def == nil {
+			def = NumStr(Number(d["d"]))
+		}
+	}
+	return M{"action": action, "before": before, "after": after, "trusted": true, "defaultKeys": def}, nil
 }

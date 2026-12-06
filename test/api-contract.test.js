@@ -97,6 +97,17 @@ function startApp() {
   return { child, output: () => out };
 }
 
+// Stop the app and wait until it has gone, so the next test's app can take
+// the same ports (a second app started while the first still holds them
+// never answers).
+function stopApp(app) {
+  if (app.child.exitCode !== null || app.child.signalCode !== null) return Promise.resolve();
+  const gone = new Promise((resolve) => app.child.once('exit', resolve));
+  app.child.kill('SIGTERM');
+  const late = setTimeout(() => { try { app.child.kill('SIGKILL'); } catch (e) { /* gone */ } }, 10000);
+  return gone.finally(() => clearTimeout(late));
+}
+
 async function waitFor(url, ms) {
   const end = Date.now() + ms;
   for (;;) {
@@ -151,7 +162,7 @@ test('every example request gets an answer that fits the contract', { timeout: 3
     e.message += '\n--- app output (tail) ---\n' + app.output().split('\n').slice(-20).join('\n');
     throw e;
   } finally {
-    app.child.kill('SIGTERM');
+    await stopApp(app);
   }
 });
 
@@ -216,7 +227,10 @@ test('real WebSocket frames fit the contract', { timeout: 120000 }, async () => 
     send(c, { type: 'disconnect' });
     for (const f of frames) assert.ok(serverOk(f), 'server frame ' + JSON.stringify(f) + ': ' + JSON.stringify(serverOk.errors));
     c.close();
+  } catch (e) {
+    e.message += '\n--- app output (tail) ---\n' + app.output().split('\n').slice(-20).join('\n');
+    throw e;
   } finally {
-    app.child.kill('SIGTERM');
+    await stopApp(app);
   }
 });

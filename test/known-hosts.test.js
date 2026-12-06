@@ -43,3 +43,17 @@ test('trust replaces the remembered key; a malformed fingerprint is rejected', (
   assert.equal(kh.check('10.0.0.1', 22, keyB).result, 'match');
   assert.equal(kh.check('10.0.0.1', 22, keyA).result, 'changed');
 });
+
+test('a key another server wrote to the file is seen (the Go server in front)', () => {
+  const host = '192.0.2.123';
+  kh.check(host, 22, Buffer.from('old key'));
+  const fp = kh.fingerprint(Buffer.from('new key'));
+  const data = JSON.parse(fs.readFileSync(kh.FILE, 'utf8'));
+  data[host + ':22'] = { fingerprint: fp, firstSeen: data[host + ':22'].firstSeen, trustedAt: new Date().toISOString() };
+  fs.writeFileSync(kh.FILE, JSON.stringify(data, null, 2));
+  // A later mtime, whatever the file system's clock resolution.
+  const later = new Date(Date.now() + 5000);
+  fs.utimesSync(kh.FILE, later, later);
+  assert.equal(kh.remembered(host, 22), fp);
+  assert.equal(kh.check(host, 22, Buffer.from('new key')).result, 'match');
+});

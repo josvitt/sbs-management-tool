@@ -3,8 +3,10 @@ package api
 import (
 	"net"
 	"regexp"
+	"time"
 
 	"github.com/josvitt/sbs-management-tool/go/internal/reads"
+	"github.com/josvitt/sbs-management-tool/go/internal/sshhost"
 )
 
 // The settings writes (routes/*.js writeRoute), one block per route file.
@@ -429,8 +431,7 @@ func (s *Server) portWrites() {
 	})
 }
 
-// routes/access.js (all but /api/access/ssh-host-key, which also changes
-// the app's trusted keys and stays with Node)
+// routes/access.js
 var accessUserError = regexp.MustCompile(`must be|is \d+ to \d+|\(off\) or \d+ to \d+|is shown only|Enter a|two letters|at most|is the one HTTPS uses|Paste the public key|private key|cut off|already has a key|has no key|ECDSA key|Paste the certificate|not a certificate the app|different key|Nothing to change|Keep at least one|Unknown SSH algorithm|listed once|kind must be|Turn SSH on first|already the switch's own|presents a different key`)
 
 func (s *Server) accessWrites() {
@@ -457,6 +458,19 @@ func (s *Server) accessWrites() {
 	})
 	wl("/api/access/certificate/import", "Signed certificate installed", func(r *R, b map[string]any) (M, error) {
 		return r.ImportCertificate(M(pick(b, "id", "certificate", "inUse")))
+	})
+	// { action: 'new' | 'default' }: a new RSA host key, or back to the
+	// switch's own; the app then reads the presented key over SSH (no
+	// sign-in) and trusts it (known-hosts.json).
+	wl("/api/access/ssh-host-key", "SSH host key replaced", func(r *R, b map[string]any) (M, error) {
+		t, _ := b["target"].(map[string]any)
+		file := sshhost.File(s.AppDir)
+		return r.ReplaceSshHostKey(b["action"], t["host"], reads.HostKeys{
+			Presented:  func(h string, p int) (string, error) { return sshhost.Presented(h, p, 0) },
+			Remembered: func(h string, p int) string { return sshhost.Remembered(file, h, p) },
+			Trust:      func(h string, p int, fp string) error { return sshhost.Trust(file, h, p, fp) },
+			Sleep:      time.Sleep, EveryMs: 2000, ForMs: 60000,
+		})
 	})
 	w("/api/access/ssh-algorithms", "SSH server algorithms set", func(r *R, b map[string]any) (M, error) { return r.SetSshAlgorithms(b["kind"], b["list"]) })
 	w("/api/access/ssh-key", "SSH key added", func(r *R, b map[string]any) (M, error) { return r.AddSshKey(b["user"], b["key"]) })

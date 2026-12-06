@@ -206,7 +206,9 @@ Keyed by `<host>:<port>`, the host in lower case. `fingerprint` is
 removed, as OpenSSH prints it. `trustedAt` is there only once the user
 accepted a changed key. A key not in the file is remembered on first
 connection; a different key for a known host is refused until the user
-trusts it. `SBS_KNOWN_HOSTS_FILE` moves the file.
+trusts it. `SBS_KNOWN_HOSTS_FILE` moves the file. Both servers write it
+(the Go server when it replaces a switch's host key); known-hosts.js reads
+it again whenever its modification time changed.
 
 ## logs/
 
