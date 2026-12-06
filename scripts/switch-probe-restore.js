@@ -51,23 +51,19 @@ const { say, check } = kit;
   let b = await configFetch.fetchConfig(session, { host, kind: 'startup', tftpPort });
   ok = maint.sameConfig(a.text, b.text);
   check('startup reads back the same', ok, a.lines + ' lines before, ' + b.lines + ' after');
-  // The same text with each banner's control-character delimiter as '%'.
-  const swapped = a.text.replace(/^(banner \S+ )([\x00-\x1f])([\s\S]*?)\2/gm, '$1%$3%');
-  if (swapped !== a.text) {
+  // Where the switch stops, with the text moved: 512 bytes of "!" lines
+  // (which the switch drops) before it, then 1024 bytes after it. A stop
+  // that moves with the text is about the text; one at the same block is not.
+  for (const [label, text] of [['after 512 bytes of ! lines', '!\n'.repeat(256) + a.text], ['followed by 1024 bytes of ! lines', a.text + '!\n'.repeat(512)]]) {
     try {
-      const pushed = await maint.pushFile(session, { host, dest: 'startup', buffer: Buffer.from(swapped, 'utf8'), tftpPort, timeoutMs: 60000 });
-      check('copied into startup with the banner delimited by %', pushed.finished, JSON.stringify(pushed));
+      const pushed = await maint.pushFile(session, { host, dest: 'startup', buffer: Buffer.from(text, 'utf8'), tftpPort, timeoutMs: 45000 });
+      check('copied into startup ' + label, pushed.finished, JSON.stringify(pushed));
     } catch (e) {
-      check('copied into startup with the banner delimited by %', false, e.message);
+      check('copied into startup ' + label, false, e.message);
     }
     b = await configFetch.fetchConfig(session, { host, kind: 'startup', tftpPort });
-    ok = maint.sameConfig(a.text, b.text);
-    check('startup reads back as it was', ok, a.lines + ' lines before, ' + b.lines + ' after');
-    if (!ok) {
-      const al = a.text.split('\n'), bl = b.text.split('\n');
-      bl.forEach((l, i) => { if (/^banner\b/.test(l)) say('  banner now: codes ' + JSON.stringify([...l.slice(l.split(' ').slice(0, 2).join(' ').length)].map((c) => c.charCodeAt(0))) + ', closing ' + JSON.stringify([...(bl[i + 2] || '')].map((c) => c.charCodeAt(0)))); });
-      say('  lines differing: ' + al.filter((l) => !bl.includes(l)).length + ' gone, ' + bl.filter((l) => !al.includes(l)).length + ' new');
-    }
+    check('startup reads back as it was', maint.sameConfig(a.text.replace(/^!\n/gm, ''), b.text.replace(/^!\n/gm, '')), a.lines + ' lines before, ' + b.lines + ' after');
+    ok = maint.sameConfig(a.text.replace(/^!\n/gm, ''), b.text.replace(/^!\n/gm, ''));
   }
   return kit.finish(null, { closing: ok ? 'RESTORED OK' : 'NOT RESTORED', ok });
 })().catch((e) => { console.error('Stopped: ' + e.message); process.exit(1); });
