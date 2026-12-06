@@ -68,7 +68,8 @@ const TEST_DNS = '2001:db8:999::54';
 
 const kit = createKit({ name: 'ipv6', host, community, outDir, timeout: 8000 });
 const { say, check, post } = kit;
-const finish = (server) => kit.finish(server, { note: 'Nothing was saved to startup. If the switch now says it has unsaved changes, that is from these ' + (cleanup ? 'removals.' : 'put-backs.') });
+let testVlan = null;   // VLAN 999 made for the test, removed at the end
+const finish = async (server) => { if (testVlan) await testVlan.undo(); return kit.finish(server, { note: 'Nothing was saved to startup. If the switch now says it has unsaved changes, that is from these ' + (cleanup ? 'removals.' : 'put-backs.') }); };
 
 const iface = (d) => (d.summary || []).find((x) => x.ifIndex === IFX) || { on: false, global: [] };
 const routesVia = (d) => (d.staticRoutes || []).filter((r) => r.ifIndex === IFX);
@@ -95,6 +96,15 @@ async function main() {
     check(label + (r.httpOk ? forms(r) : ''), ok, r.error || (ok ? '' : view(d)));
     return d;
   };
+
+  // ---- 0. the test VLAN, with IPv6 on, when the switch has none ---------------------
+  if (!cleanup) {
+    testVlan = await kit.ensureVlan(VLAN);
+    if (testVlan.made) {
+      const on = await post('/api/ipv6/enabled', { ifIndex: IFX, on: true });
+      check('IPv6 on for the new VLAN ' + VLAN, on.httpOk, on.error || 'via ' + on.via);
+    }
+  }
 
   // ---- 1. read ----------------------------------------------------------------
   const d0 = await status();

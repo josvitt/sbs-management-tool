@@ -167,6 +167,26 @@ function createKit(opts) {
     return refused;
   }
 
+  // The test VLAN, made when the switch does not have it (the lab switch
+  // may not keep VLAN 999 between runs): dot1qVlanStaticRowStatus
+  // createAndGo. Resolves { made, undo }; undo() removes it again when it
+  // was made here.
+  async function ensureVlan(vlan) {
+    const oid = '1.3.6.1.2.1.17.7.1.4.3.1.5.' + vlan;
+    const [vb] = await get([oid]);
+    if (vb && !vb.error && vb.value != null) return { made: false, undo: async () => {} };
+    const refused = await putBack({ [oid]: { type: snmp.ObjectType.Integer, value: 4 } }, [oid]);
+    if (refused.length) throw new Error('VLAN ' + vlan + ' could not be made: ' + refused[0]);
+    say('  made VLAN ' + vlan + ' for the test; it is removed at the end');
+    return {
+      made: true,
+      undo: async () => {
+        const r = await putBack({ [oid]: { type: snmp.ObjectType.Integer, value: 6 } }, [oid]);
+        say(r.length ? '  VLAN ' + vlan + ' could not be removed: ' + r[0] : '  removed VLAN ' + vlan + ', made for the test');
+      }
+    };
+  }
+
   // The verdict, an optional closing line (RESTORED OK, NOT RESTORED, NOT
   // STARTED, ...), the note about startup, and the results file. The run
   // fails (exit 1) when a check failed or when opts.ok is false.
@@ -197,7 +217,7 @@ function createKit(opts) {
     try { await fn(); } catch (e) { check(title + ' ran to the end', false, e.message); }
   }
 
-  const kit = { target, say, check, wait, refuseIfAppRunning, startApp, post, session, get, walk, num, hex, text, enc, snapshot, differences, putBack, finish, section, results, lines };
+  const kit = { target, say, check, wait, refuseIfAppRunning, startApp, post, session, get, walk, ensureVlan, num, hex, text, enc, snapshot, differences, putBack, finish, section, results, lines };
   return kit;
 }
 
