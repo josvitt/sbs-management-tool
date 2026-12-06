@@ -621,7 +621,8 @@ func mergeRows(old any, fresh []map[string]any) []map[string]any {
 }
 
 // forgetTargetedLocked: a write changed the switch, so what the last
-// targeted read found (or one still running finds) answers no later ask.
+// targeted read found (or one still running finds) answers no later ask,
+// and the next one is not held back by TARGETED_FLOOR_MS.
 // Holds c.mu.
 func (c *Collector) forgetTargetedLocked(host string) {
 	for key, t := range c.targeted {
@@ -629,6 +630,7 @@ func (c *Collector) forgetTargetedLocked(host string) {
 			continue
 		}
 		t.lastResult = nil
+		t.lastAt = time.Time{} // and the read after it need not wait out the floor
 		if t.running != nil {
 			t.running.stale = true
 		}
