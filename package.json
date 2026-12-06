@@ -27,7 +27,7 @@
     "serialport": "^13.0.0"
   },
   "devDependencies": {
-    "@playwright/test": "1.63.0",
+    "@playwright/test": "1.65.2",
     "@types/net-snmp": "3.23.0",
     "@types/node": "22.20.7",
     "ajv": "8.20.0",
