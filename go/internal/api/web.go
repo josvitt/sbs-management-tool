@@ -69,10 +69,20 @@ func New(appDir string) *Server {
 	if s.hybrid != nil {
 		s.internalRoutes()
 		s.tftpRoutes()
-		s.mux.HandleFunc("/", s.passOn)
-	} else {
-		s.mux.Handle("/", http.FileServer(http.Dir(filepath.Join(appDir, "public"))))
 	}
+	// The page and its files (web.js); what is not one of them goes to Node
+	// behind, or is Express's 404.
+	files := newStatic(filepath.Join(appDir, "public"))
+	s.mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		if files.serve(w, r) {
+			return
+		}
+		if s.hybrid != nil {
+			s.passOn(w, r)
+			return
+		}
+		notFound(w, r)
+	})
 	return s
 }
 
@@ -162,6 +172,13 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()")
 	if terminal.IsUpgrade(r) {
 		s.Terminals.ServeHTTP(w, r)
+		return
+	}
+	// API answers of 8 KB or more are gzipped for a browser that takes it.
+	if strings.HasPrefix(r.URL.Path, "/api/") && takesGzipRe.MatchString(r.Header.Get("Accept-Encoding")) {
+		g := &gzipJSON{ResponseWriter: w}
+		s.mux.ServeHTTP(g, r)
+		g.finish()
 		return
 	}
 	s.mux.ServeHTTP(w, r)

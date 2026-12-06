@@ -319,9 +319,19 @@ before anything else (docs/UPDATE-PROTOCOL.md), and the launcher still
 marks a new version good. Node's updater does not start when
 `SBS_COLLECTOR_URL` is set.
 
+Since 2.65.0 the page and its files (`api/static.go`, web.js): `public/`
+as express.static serves it (index.html for a folder, a weak ETag, dotfiles
+left out), the text files gzipped at once and Brotli-compressed in the
+background, each kept with its own ETag and `Cache-Control: no-cache`, and
+API answers of 8 KB or more gzipped for a browser that takes it. The app's
+log is Go's too (`go/internal/applog`, logger.js): every line to the
+console and `logs/app.log` (rotated as before), and `POST /api/log` puts
+the page's errors there, secrets redacted. Node behind answers only what
+the Go server does not.
+
 SNMPv3 since 2.47.0 (`go/internal/snmpx/v3.go`: every method the Node server offers, AES-192 and
-AES-256 with Cisco's key extension or Blumenthal's). Not in Go yet (Node answers them behind it): the page
-and its files, and the app's own log.
+AES-256 with Cisco's key extension or Blumenthal's). Every route the page uses is now the Go
+server's; what is left of Node is taking it out of the bundle.
 
 ## Layout
 
@@ -338,6 +348,7 @@ go/internal/store      history.json, the event log, rotation and atomic writes (
 go/internal/snmpx      sessions, the gate, the walk (one subtree or columns together), value formatting
 go/internal/mib        public/mib/oid-db.json (docs/MIB-DB.md)
 go/internal/vault      state.enc (vault.js)
+go/internal/applog     the app's log, logs/app.log (logger.js)
 go/internal/updater    self-update: check, download, prepare (updater.js, update-progress.js, targz.js)
 ```
 

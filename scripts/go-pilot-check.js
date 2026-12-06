@@ -161,6 +161,9 @@ async function main() {
   const term = only ? { checked: 0, failures: 0 } : await checkWebSocket(bin, port + 200);
   checked += term.checked;
   failures += term.failures;
+  const page = only && !/page/.test(process.env.GO_PILOT_CASES) ? { checked: 0, failures: 0 } : await checkPage(bin, port + 400);
+  checked += page.checked;
+  failures += page.failures;
   const upd = only && !/update/.test(process.env.GO_PILOT_CASES) ? { checked: 0, failures: 0 } : await checkUpdater(bin, port + 300);
   checked += upd.checked;
   failures += upd.failures;
@@ -294,6 +297,62 @@ async function checkWebSocket(bin, port) {
     try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 }); } catch (e) { /* temp */ }
   }
   return { checked: sessions.length + 1, failures: problems.length };
+}
+
+/**
+ * The page and its files (web.js): Go serves them now, compressed as Node
+ * did. Each file, with each encoding a browser may take, must come back
+ * with Node's status and type and, decoded, Node's bytes.
+ */
+async function checkPage(bin, port) {
+  const zlib = require('zlib');
+  const dir = installFolder([]);
+  const node = await startServer(process.execPath, ['node-server.js'], dir, port, { COLLECT_INITIAL_DELAY_MS: '3600000' });
+  const go = await startServer(bin, [], dir, port + 5, { COLLECT_INITIAL_DELAY_MS: '3600000' });
+  const vendor = fs.readdirSync(path.join(dir, 'public', 'vendor')).filter((f) => !f.startsWith('.')).sort()[0];
+  const paths = ['/', '/index.html', '/app.js', '/styles.css', '/mib/oid-db.json', '/vendor/' + vendor, '/nothing-here.js', '/.hidden', '/vendor'];
+  const encodings = ['identity', 'gzip', 'gzip, deflate, br'];
+  const fetchOne = (p, url, enc) => new Promise((resolve, reject) => {
+    require('http').get({ host: '127.0.0.1', port: p, path: url, headers: { 'Accept-Encoding': enc } }, (res) => {
+      const parts = [];
+      res.on('data', (d) => parts.push(d));
+      res.on('end', () => {
+        let body = Buffer.concat(parts);
+        const ce = res.headers['content-encoding'] || '';
+        if (ce === 'gzip') body = zlib.gunzipSync(body);
+        if (ce === 'br') body = zlib.brotliDecompressSync(body);
+        resolve({ status: res.statusCode, type: String(res.headers['content-type'] || '').toLowerCase(), ce, location: res.headers.location, body });
+      });
+    }).on('error', reject);
+  });
+  const problems = [];
+  console.log('== The page and its files: the same as the Node server');
+  try {
+    for (const url of paths) {
+      for (const enc of encodings) {
+        const a = await fetchOne(node.port, url, enc);
+        const b = await fetchOne(go.port, url, enc);
+        const diff = [];
+        if (a.status !== b.status) diff.push('status ' + a.status + ' from Node, ' + b.status + ' from Go');
+        if (a.type !== b.type) diff.push('type ' + a.type + ' from Node, ' + b.type + ' from Go');
+        if (a.status === 200 && !a.body.equals(b.body)) diff.push('the bytes differ');
+        if (a.location !== b.location) diff.push('location ' + a.location + ' from Node, ' + b.location + ' from Go');
+        if (enc === 'identity' ? b.ce : (a.ce && !b.ce)) diff.push('encoding ' + a.ce + ' from Node, ' + b.ce + ' from Go');
+        console.log((diff.length ? 'FAIL ' : 'PASS ') + url + ' (' + enc + ': ' + b.status + (b.ce ? ', ' + b.ce : '') + ')' + (diff.length ? ': ' + diff.join(', ') : ''));
+        if (diff.length) problems.push(url + ' ' + enc + ': ' + diff.join(', '));
+      }
+    }
+    const log = await ask(go.port, { method: 'POST', url: '/api/log', body: { level: 'warn', message: 'pilot check', meta: { password: 'x' } } });
+    const text = fs.readFileSync(path.join(dir, 'logs', 'app.log'), 'utf8');
+    const ok = log.status === 204 && /\[WARN\] \[client\] pilot check \{"password":"\[REDACTED\]"\}/.test(text);
+    console.log((ok ? 'PASS ' : 'FAIL ') + 'the page\'s log line reaches logs/app.log, its secrets redacted');
+    if (!ok) problems.push('client log');
+  } finally {
+    node.stop();
+    await go.stop();
+    try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 }); } catch (e) { /* temp */ }
+  }
+  return { checked: paths.length * encodings.length + 1, failures: problems.length };
 }
 
 /**

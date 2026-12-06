@@ -21,6 +21,7 @@ import (
 	"syscall"
 
 	"github.com/josvitt/sbs-management-tool/go/internal/api"
+	"github.com/josvitt/sbs-management-tool/go/internal/applog"
 	"github.com/josvitt/sbs-management-tool/go/internal/snmpx"
 )
 
@@ -30,6 +31,12 @@ func main() {
 	check := flag.Bool("check", false, "check that the server starts in the install folder, then exit (scripts/self-check.js)")
 	flag.Parse()
 	log.SetFlags(log.LstdFlags | log.LUTC)
+	if !*check {
+		// Every line to the console and logs/app.log, as logger.js writes it.
+		applog.Setup(*appDir)
+		log.SetFlags(0)
+		log.SetOutput(applog.Writer{})
+	}
 
 	if err := snmpx.LoadRules(*appDir); err != nil {
 		log.Fatalf("could not read rules/never-read.json: %v", err)
