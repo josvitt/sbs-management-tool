@@ -168,20 +168,29 @@ function createKit(opts) {
   }
 
   // The test VLAN, made when the switch does not have it (the lab switch
-  // may not keep VLAN 999 between runs): dot1qVlanStaticRowStatus
-  // createAndGo. Resolves { made, undo }; undo() removes it again when it
-  // was made here.
+  // may not keep VLAN 999 between runs), as the VLANs page makes one: the
+  // VLAN's bit set in the static VLAN-list bitmap (rldot1qVlanStaticList,
+  // 1024 VLANs a column; dot1qVlanStaticRowStatus is refused). Resolves
+  // { made, undo }; undo() clears the bit again when it was set here.
   async function ensureVlan(vlan) {
-    const oid = '1.3.6.1.2.1.17.7.1.4.3.1.5.' + vlan;
-    const [vb] = await get([oid]);
+    const [vb] = await get(['1.3.6.1.2.1.17.7.1.4.3.1.5.' + vlan]);
     if (vb && !vb.error && vb.value != null) return { made: false, undo: async () => {} };
-    const refused = await putBack({ [oid]: { type: snmp.ObjectType.Integer, value: 4 } }, [oid]);
+    const list = '1.3.6.1.4.1.9.6.1.101.48.69.1.' + (2 + Math.floor((vlan - 1) / 1024)) + '.0';
+    const bit = (vlan - 1) % 1024;
+    const flip = async (on) => {
+      const [cur] = await get([list]);
+      const b = Buffer.alloc(128);
+      if (cur && Buffer.isBuffer(cur.value)) cur.value.copy(b);
+      if (on) b[bit >> 3] |= 0x80 >> (bit & 7); else b[bit >> 3] &= ~(0x80 >> (bit & 7));
+      return putBack({ [list]: { type: snmp.ObjectType.OctetString, value: b } }, [list]);
+    };
+    const refused = await flip(true);
     if (refused.length) throw new Error('VLAN ' + vlan + ' could not be made: ' + refused[0]);
     say('  made VLAN ' + vlan + ' for the test; it is removed at the end');
     return {
       made: true,
       undo: async () => {
-        const r = await putBack({ [oid]: { type: snmp.ObjectType.Integer, value: 6 } }, [oid]);
+        const r = await flip(false);
         say(r.length ? '  VLAN ' + vlan + ' could not be removed: ' + r[0] : '  removed VLAN ' + vlan + ', made for the test');
       }
     };
