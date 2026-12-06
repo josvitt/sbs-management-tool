@@ -79,7 +79,7 @@ function filesUnder(dir) {
     // TFTP on its own port 69 (TFTP_PORT empty), as installed.
     go = await startServer(prog.command, prog.args, dir, PORT,
       Object.assign({}, prog.env, { TFTP_PORT: '', COLLECT_INITIAL_DELAY_MS: '200' }));
-    const nodeUp = await until(() => ask(PORT, { method: 'GET', url: '/api/state' }).then((r) => r.status === 200).catch(() => false), 60000);
+    const nodeUp = await until(() => ask(PORT, { method: 'GET', url: '/' }).then((r) => r.status === 200).catch(() => false), 60000);
     check('the Go server started Node behind itself', nodeUp && /Node server started behind the Go server/.test(go.output()));
     const page = await ask(PORT, { method: 'GET', url: '/' });
     check('the page comes from Node through Go', page.status === 200 && /<html/i.test(String(page.body)), 'status ' + page.status);

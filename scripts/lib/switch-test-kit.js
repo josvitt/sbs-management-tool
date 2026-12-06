@@ -92,7 +92,7 @@ function createKit(opts) {
     const go = await goPilot.startServer(bin, [], dir, port, { SBS_NODE: process.execPath, COLLECT_INITIAL_DELAY_MS: '3600000',
       SBS_KNOWN_HOSTS_FILE: knownHostsFile, TFTP_PORT: process.env.TFTP_PORT || '' });
     for (let i = 0; i < 300; i++) {
-      const up = await fetch('http://127.0.0.1:' + port + '/api/state').then((r) => r.ok).catch(() => false);
+      const up = await fetch('http://127.0.0.1:' + port + '/').then((r) => r.ok).catch(() => false);
       if (up) break;
       await wait(200);
     }

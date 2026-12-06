@@ -92,7 +92,7 @@ function openStream(pathname) {
     // The receivers on their own ports, as installed.
     go = await startServer(prog.command, prog.args, dir, PORT, Object.assign({}, prog.env,
       { TFTP_PORT: '', SYSLOG_PORT: '', TRAP_PORT: '', COLLECT_INITIAL_DELAY_MS: '200' }));
-    await until(() => ask(PORT, { method: 'GET', url: '/api/state' }).then((r) => r.status === 200).catch(() => false), 60000);
+    await until(() => ask(PORT, { method: 'GET', url: '/' }).then((r) => r.status === 200).catch(() => false), 60000);
 
     // ---- 1. Listening ---------------------------------------------------------
     const ss = await ask(PORT, { method: 'GET', url: '/api/syslog/status' });

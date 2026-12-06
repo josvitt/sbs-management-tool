@@ -187,7 +187,8 @@ const STATUS_READS = [
   ['snmp-config/access'], ['snmp-config/recipients'], ['snmp-config/recipients', { all: true }], ['snmp-config/communities'],
   ['snmp-config/groups'], ['snmp-config/users'], ['snmp-config/views'], ['snmp-config/target-check'], ['snmp-config/no-such-action'],
   // Free space moves while the switch writes its logs to flash.
-  ['flash/list', null, ['/flash/free']], ['opc/list']
+  ['flash/list', null, ['/flash/free']], ['opc/list'],
+  ['opc/status', { name: 'sbs-test' }], ['opc/status']
 ];
 
 function statusReads(t) {
@@ -351,7 +352,8 @@ const WRITE_ROUTES = [
   'access/ssh-key/delete', 'access/ssh-key/option', 'access/ssh-host-key', 'snmp/set', 'port/admin', 'port/poe',
   'aaa/radius', 'aaa/radius/delete', 'aaa/tacacs', 'aaa/tacacs/delete',
   'maint/reboot', 'maint/reboot/cancel', 'maint/next-boot', 'flash/delete',
-  'opc/configure', 'opc/action', 'opc/delete', 'syslog/remove', 'snmp-config/{action}'
+  'opc/configure', 'opc/action', 'opc/delete', 'syslog/remove', 'snmp-config/{action}',
+  'diag/ping', 'diag/traceroute/start', 'diag/traceroute/stop'
 ].map((r) => 'POST /api/' + r));
 
 /**
@@ -859,6 +861,17 @@ function writeRequests(host) {
     w('capture, no name for the action', 'opc/action', { action: 'stop' }),
     w('capture deleted', 'opc/delete', { name: 'sbs-test' }),
     w('capture deleted, no name', 'opc/delete', {}),
+    // routes/diag.js: the refusals, and a traceroute removed (a run itself
+    // waits on the switch, and a started one is named by the clock)
+    w('ping, no address', 'diag/ping', {}),
+    w('ping, a name for the address', 'diag/ping', { address: 'switch.example' }),
+    w('ping, 11 echoes', 'diag/ping', { address: '192.0.2.1', count: 11 }),
+    w('ping, a timeout of 100 ms', 'diag/ping', { address: '192.0.2.1', timeoutMs: 100 }),
+    w('ping, half an echo', 'diag/ping', { address: '192.0.2.1', count: 1.5 }),
+    w('traceroute, a bad address', 'diag/traceroute/start', { address: '192.0.2.256' }),
+    w('traceroute, 31 hops', 'diag/traceroute/start', { address: '192.0.2.1', maxHops: 31 }),
+    w('traceroute removed', 'diag/traceroute/stop', { test: 'sbs-abcd1234' }),
+    w('traceroute removed, not ours', 'diag/traceroute/stop', { test: 'other' }),
     // routes/streams.js /api/syslog/remove
     w('syslog collector removed', 'syslog/remove', { index: 1 }),
     w('syslog collector removed, address table', 'syslog/remove', { index: '1.4.192.0.2.9', table: 'rlsnmpSyslogCollectorTable' }),
