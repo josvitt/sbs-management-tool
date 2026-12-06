@@ -94,6 +94,10 @@ async function main() {
         if (diff.length) failures++;
       }
       if (only) continue;
+      // Each write's read-back runs a moment after the last one (Node's
+      // and Go's, WRITE_READBACK_DELAY_MS): let the last of them land
+      // before the switch is read afresh, or it patches the fresh read.
+      await new Promise((r) => setTimeout(r, 3000));
       console.log('== ' + rec + ': the same answers as the Node server');
       // Both servers with the switch saved and read afresh (the Node app's
       // reset), so their collectors start the comparison alike.
