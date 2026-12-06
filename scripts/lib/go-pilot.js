@@ -348,7 +348,7 @@ const WRITE_ROUTES = [
   'ports/protected', 'ports/udld', 'ports/udld/port', 'ports/green', 'ports/green/port', 'ports/cable-test',
   'access/banner', 'access/banner/show', 'access/lockout', 'access/signin', 'access/lockout/end', 'access/certificate',
   'access/certificate/request', 'access/certificate/import', 'access/ssh-algorithms', 'access/ssh-key',
-  'access/ssh-key/delete', 'access/ssh-key/option', 'snmp/set', 'port/admin', 'port/poe',
+  'access/ssh-key/delete', 'access/ssh-key/option', 'access/ssh-host-key', 'snmp/set', 'port/admin', 'port/poe',
   'aaa/radius', 'aaa/radius/delete', 'aaa/tacacs', 'aaa/tacacs/delete',
   'maint/reboot', 'maint/reboot/cancel', 'maint/next-boot', 'flash/delete',
   'opc/configure', 'opc/action', 'opc/delete', 'syslog/remove', 'snmp-config/{action}'
@@ -863,6 +863,10 @@ function writeRequests(host) {
     w('syslog collector removed', 'syslog/remove', { index: 1 }),
     w('syslog collector removed, address table', 'syslog/remove', { index: '1.4.192.0.2.9', table: 'rlsnmpSyslogCollectorTable' }),
     w('syslog collector removed, no index', 'syslog/remove', {}),
+    // /api/access/ssh-host-key: the refusals made before the switch is reached over SSH
+    w('SSH host key, no action', 'access/ssh-host-key', {}),
+    w('SSH host key, an unknown action', 'access/ssh-host-key', { action: 'rotate' }),
+    w('SSH host key back to the switch own', 'access/ssh-host-key', { action: 'default' }),
     // routes/snmp-config.js, the *-apply actions
     w('SNMP: location set', 'snmp-config/status-set-apply', { cfg: { oid: '1.3.6.1.2.1.1.6.0', value: 'Go lab é' } }),
     w('SNMP: a value not writable', 'snmp-config/status-set-apply', { cfg: { oid: '1.3.6.1.2.1.1.1.0', value: 'x' } }),

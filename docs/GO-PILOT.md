@@ -235,10 +235,17 @@ step log. A value JavaScript would read as an object's own property (a
 timeout or retry count net-snmp would refuse to write goes to Node as it
 came (`SnmpConfigNeedsNode`).
 
+Since 2.57.0 replacing the switch's SSH host key (`/api/access/ssh-host-key`;
+`reads/access_write.go` `ReplaceSshHostKey`, `internal/sshhost`): the key
+the switch presents is read over SSH before any sign-in (ssh-hostkey.js),
+offering the algorithms of ssh-algorithms.js in their order, and the new
+one is written to `known-hosts.json` as known-hosts.js writes it. Node's
+known-hosts.js reads the file again when it changed, so the app's terminal,
+still Node's, takes the new key at once.
+
 The other writes are still Node's, answered behind Go: the ones that move
 a file over TFTP (config fetch, sync and restore, firmware, the capture
-copy, the OPC fetch), `/api/access/ssh-host-key`, which also changes the
-app's trusted keys, and `/api/syslog/configure`.
+copy, the OPC fetch) and `/api/syslog/configure`.
 
 SNMPv3 since 2.47.0 (`go/internal/snmpx/v3.go`: every method the Node server offers, AES-192 and
 AES-256 with Cisco's key extension or Blumenthal's). Not in Go yet (Node answers them behind it): the writes not listed above, WebSockets,

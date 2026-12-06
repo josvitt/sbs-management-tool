@@ -23,6 +23,7 @@ const rotate = require('./rotate');
 const FILE = process.env.SBS_KNOWN_HOSTS_FILE || path.join(__dirname, 'known-hosts.json');
 
 let hosts = null;   // "host:port" -> { fingerprint, firstSeen, trustedAt }
+let loadedMtime = null;   // the file's mtime when it was read (the Go server writes it too)
 
 const keyOf = (host, port) => String(host || '').trim().toLowerCase() + ':' + (Number(port) || 22);
 
@@ -31,8 +32,16 @@ function fingerprint(keyBuffer) {
   return 'SHA256:' + crypto.createHash('sha256').update(keyBuffer).digest('base64').replace(/=+$/, '');
 }
 
+function mtimeOf() {
+  try { return fs.statSync(FILE).mtimeMs; } catch (e) { return null; }
+}
+
+// Read again when the file changed since: the Go server in front writes it
+// when it changes a switch's host key (/api/access/ssh-host-key).
 function load() {
-  if (hosts) return hosts;
+  const m = mtimeOf();
+  if (hosts && m === loadedMtime) return hosts;
+  loadedMtime = m;
   hosts = new Map();
   try {
     const parsed = JSON.parse(fs.readFileSync(FILE, 'utf8'));
@@ -42,7 +51,8 @@ function load() {
 }
 
 function save() {
-  rotate.writeFileAtomic(FILE, JSON.stringify(Object.fromEntries(load()), null, 2));
+  rotate.writeFileAtomic(FILE, JSON.stringify(Object.fromEntries(hosts || load()), null, 2));
+  loadedMtime = mtimeOf();
 }
 
 /**
