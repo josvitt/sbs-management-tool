@@ -765,8 +765,8 @@ func (c *conn) dial(host string, port int, user, password string, cols, rows int
 	c.mu.Lock()
 	c.session, c.stdin = session, stdin
 	c.mu.Unlock()
-	c.send(map[string]any{"type": "ready", "message": "Shell ready."})
 	c.hub.setLive(c.id, "ssh", host)
+	c.send(map[string]any{"type": "ready", "message": "Shell ready."})
 	c.resetIdle()
 
 	var wg sync.WaitGroup
@@ -808,8 +808,8 @@ func (c *conn) serialConnect(msg map[string]any) {
 	cp, err := Attach(msg, Hooks{
 		OnOpen: func(path string, baud int) {
 			at := path + " @ " + itoa(baud)
-			c.send(map[string]any{"type": "ready", "host": at})
 			c.hub.setLive(c.id, "console", at)
+			c.send(map[string]any{"type": "ready", "host": at})
 		},
 		OnData: func(b []byte) { c.onOutput(d.text(b)) },
 		OnClose: func() {
