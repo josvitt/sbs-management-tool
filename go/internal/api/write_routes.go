@@ -18,6 +18,7 @@ func (s *Server) writeRoutes() {
 	s.ipv6Writes()
 	s.securityWrites()
 	s.qosWrites()
+	s.portWrites()
 }
 
 // localAddressFor is config-fetch.js localAddressFor: this machine's own
@@ -323,4 +324,106 @@ func (s *Server) qosWrites() {
 	w("/api/qos/cos-map", "CoS queue map changed", func(r *R, b map[string]any) (M, error) { return r.SetCosQueue(arg(b, "cos"), arg(b, "queue")) })
 	w("/api/qos/dscp-map", "DSCP queue map changed", func(r *R, b map[string]any) (M, error) { return r.SetDscpQueue(arg(b, "dscp"), arg(b, "queue")) })
 	w("/api/qos/restore-map", "QoS queue map put back to defaults", func(r *R, b map[string]any) (M, error) { return r.RestoreQosMap(b["map"]) })
+}
+
+// routes/port-features.js
+var portsUserError = regexp.MustCompile(`must|cannot|already|is required|is in use|Nothing to change|Name what to send|Unknown|Choose|is not in session|only port in the session|already in the session|is 0 to|is 1 to|is 30 to|There is no|in milliwatts|The test is|loopback check interval|is too long|10 to 25 digits|16 bytes`)
+
+func (s *Server) portWrites() {
+	w := func(path, what string, fn writeFn) { s.writeRoute("ports", path, what, fn, portsUserError, nil) }
+	type M = reads.M
+	type R = reads.R
+	on := func(b map[string]any) bool { return reads.Truthy(b["on"]) }
+	w("/api/ports/poe", "PoE settings changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetPoe(b["group"], b["port"], reads.PickKeys(b, "admin", "priority", "limitMw"))
+	})
+	w("/api/ports/security", "Port security changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetPortSecurity(b["ifIndex"], reads.PickKeys(b, "locked", "mode", "maxMacs"))
+	})
+	w("/api/ports/storm", "Storm control changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetStorm(b["ifIndex"], b["traffic"], arg(b, "rate"))
+	})
+	w("/api/ports/errdisable/interval", "Errdisable recovery interval set", func(r *R, b map[string]any) (M, error) {
+		return r.SetErrdisableInterval(arg(b, "seconds"))
+	})
+	w("/api/ports/errdisable/cause", "Errdisable recovery cause changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetErrdisableCause(b["cause"], on(b))
+	})
+	w("/api/ports/global", "Port feature turned on or off", func(r *R, b map[string]any) (M, error) {
+		return r.SetGlobal(b["feature"], on(b))
+	})
+	w("/api/ports/discovery", "Port LLDP, CDP or EEE changed", func(r *R, b map[string]any) (M, error) {
+		out := M{}
+		merge := func(m M, err error) error {
+			if err != nil {
+				return err
+			}
+			for k, v := range m {
+				out[k] = v
+			}
+			return nil
+		}
+		if b["lldp"] != nil {
+			if err := merge(r.SetLldpPort(b["ifIndex"], b["lldp"])); err != nil {
+				return nil, err
+			}
+		}
+		if b["cdp"] != nil {
+			if err := merge(r.SetCdpPort(b["ifIndex"], reads.Truthy(b["cdp"]))); err != nil {
+				return nil, err
+			}
+		}
+		if b["eee"] != nil {
+			if err := merge(r.SetEeePort(b["ifIndex"], reads.Truthy(b["eee"]))); err != nil {
+				return nil, err
+			}
+		}
+		if len(out) == 0 {
+			return nil, reads.Fail("Nothing to change.")
+		}
+		return out, nil
+	})
+	w("/api/ports/lldp-tlvs", "What LLDP sends on a port changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetLldpTlvs(b["ifIndex"], M(pick(b, "basic", "dot3", "med")))
+	})
+	w("/api/ports/lldp-location", "Phone location on a port changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetLldpLocation(b["ifIndex"], b["kind"], b["value"], keyOrder(b, "value"))
+	})
+	w("/api/ports/mirror/add", "Mirroring session added", func(r *R, b map[string]any) (M, error) {
+		return r.AddMirror(arg(b, "session"), arg(b, "dest"), b["sources"])
+	})
+	w("/api/ports/mirror/source/add", "Port added to a mirroring session", func(r *R, b map[string]any) (M, error) {
+		return r.AddMirrorSource(arg(b, "session"), arg(b, "ifIndex"), b["direction"])
+	})
+	w("/api/ports/mirror/source/remove", "Port taken out of a mirroring session", func(r *R, b map[string]any) (M, error) {
+		return r.RemoveMirrorSource(arg(b, "session"), arg(b, "ifIndex"))
+	})
+	w("/api/ports/mirror/remove", "Mirroring session removed", func(r *R, b map[string]any) (M, error) {
+		return r.RemoveMirror(arg(b, "session"))
+	})
+	w("/api/ports/loopback", "Loopback detection changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetLoopback(reads.PickKeys(b, "on", "intervalSec"))
+	})
+	w("/api/ports/loopback/port", "Port loopback detection changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetLoopbackPort(b["ifIndex"], on(b))
+	})
+	w("/api/ports/jumbo", "Jumbo frames set for the next restart", func(r *R, b map[string]any) (M, error) { return r.SetJumbo(on(b)) })
+	w("/api/ports/protected", "Protected port changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetProtectedPort(b["ifIndex"], on(b))
+	})
+	w("/api/ports/udld", "UDLD changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetUdld(reads.PickKeys(b, "mode", "messageTimeSec"))
+	})
+	w("/api/ports/udld/port", "Port UDLD changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetUdldPort(b["ifIndex"], b["mode"])
+	})
+	w("/api/ports/green", "Green Ethernet changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetGreen(reads.PickKeys(b, "energyDetect", "shortReach"))
+	})
+	w("/api/ports/green/port", "Port Green Ethernet changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetGreenPort(b["ifIndex"], b["kind"], on(b))
+	})
+	w("/api/ports/cable-test", "Cable test run", func(r *R, b map[string]any) (M, error) {
+		return r.CableTest(b["ifIndex"], b["kind"])
+	})
 }

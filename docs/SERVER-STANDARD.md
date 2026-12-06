@@ -992,7 +992,7 @@ switch settings reads, since 2.44.0 the Health collection, since 2.45.0
 the SNMP settings, flash and capture lists, and since 2.46.0 the background
 collector), and since 2.48.0 the first writes (System, spanning tree,
 DHCP relay, log levels, clearing, RMON and sFlow, PoE and voice
-policies, IPv6, switching security, QoS), answering as the Node routes do, checked against
+policies, IPv6, switching security, QoS; since 2.49.0 the port settings), answering as the Node routes do, checked against
 the parity cases and the Node server in CI and on the lab switch. Since
 2.47.0 it is what the launcher starts, with `node-server.js` behind it
 answering everything Go does not (docs/GO-PILOT.md "Go in front"): one

@@ -177,12 +177,16 @@ shared helpers (`setVarbinds`, `I`, `G`, `OCT`, `ROW`, `tryForms`,
 | `/api/ipv6/enabled`, `autoconfig`, `address/add`, `address/remove`, `route/add`, `route/remove`, `dns/add`, `dns/remove` | `switch-ipv6.js`: `ipv6_write.go` |
 | `/api/security/multicast`, `snoop-vlan`, `querier`, `dhcp`, `dhcp-vlan`, `dhcp-trust`, `arp`, `arp-vlan`, `arp-trust`, `arp-list/add`, `arp-list/remove`, `ipsg`, `ipsg-port`, `dos`, `dos-attack`, `martian/add`, `martian/remove` | `switch-security.js`: `security_write.go` |
 | `/api/qos/mode`, `trust`, `port-trust`, `port-shaper`, `rate-limit`, `queue-shaper`, `cos-map`, `dscp-map`, `restore-map` | `switch-qos.js` (with `switch-ports.js setStorm`): `qos_write.go`, `ports_write.go` |
+| `/api/ports/poe`, `security`, `storm`, `errdisable/interval`, `errdisable/cause`, `global`, `discovery`, `lldp-tlvs`, `lldp-location`, `mirror/add`, `mirror/source/add`, `mirror/source/remove`, `mirror/remove`, `loopback`, `loopback/port`, `jumbo`, `protected`, `udld`, `udld/port`, `green`, `green/port`, `cable-test` | `switch-ports.js`: `ports_write.go` |
 
 A body value a module passes to `Number()` with no null check first is
 `reads.Undefined` when the body leaves it out (`api/write_routes.go arg`),
-so it is NaN there as in JavaScript, not the 0 that null gives.
+so it is NaN there as in JavaScript, not the 0 that null gives. A civic
+address (`/api/ports/lldp-location`) is sent in the order the page wrote
+its parts: Go's maps forget that order, so `api/web.go keyOrder` reads it
+from the request's own JSON.
 
-The other writes (access, the port settings,
+The other writes (access, `/api/port/poe` and `/api/port/admin`,
 `/api/snmp/set`, AAA, maintenance, the config actions) are still Node's,
 answered behind Go.
 

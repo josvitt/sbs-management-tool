@@ -1,6 +1,14 @@
 package reads
 
-import "strconv"
+import (
+	"encoding/hex"
+	"math"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+)
 
 // ---- switch-ports.js writes ----
 //
@@ -45,4 +53,968 @@ func (r *R) SetStorm(ifIndex, kind, rate any) (M, error) {
 		return nil, err
 	}
 	return M{"ifIndex": ifx, "traffic": kind, "rate": int(n)}, nil
+}
+
+// PickKeys is the route's { a: b.a, ... }: the keys the body has, null kept
+// (JSON leaves out an undefined one, as JavaScript does).
+func PickKeys(b map[string]any, keys ...string) M {
+	out := M{}
+	for _, k := range keys {
+		if v, ok := b[k]; ok {
+			out[k] = v
+		}
+	}
+	return out
+}
+
+// numU is Number(v) where a missing value is undefined (NaN).
+func numU(v any) float64 {
+	if v == nil {
+		return math.NaN()
+	}
+	return Number(v)
+}
+
+func is(p M, k string) bool { return p[k] != nil }
+
+// SetPoe is setPoe: admin, priority and limitMw on one port.
+func (r *R) SetPoe(group, port any, p M) (M, error) {
+	g := Number(group)
+	if !Truthy(g) {
+		g = 1
+	}
+	n := Number(port)
+	if !isWhole(n) || n < 1 {
+		return nil, Fail("port is required.")
+	}
+	ix := NumStr(g) + "." + NumStr(n)
+	vbs := []SetVBAlias{}
+	if is(p, "admin") {
+		vbs = append(vbs, I(peth+".3."+ix, tvOf(p["admin"])))
+	}
+	if is(p, "priority") {
+		v := keyOfName(poePriority, p["priority"])
+		if v == 0 {
+			return nil, Fail("priority must be critical, high or low.")
+		}
+		vbs = append(vbs, I(peth+".7."+ix, v))
+	}
+	if is(p, "limitMw") {
+		mw := Number(p["limitMw"])
+		if !isWhole(mw) || mw < 0 || mw > 100000 {
+			return nil, Fail("The power limit is in milliwatts, 0 to 100000.")
+		}
+		vbs = append(vbs, I(rlPeth+".6."+ix, int(mw)))
+	}
+	if len(vbs) == 0 {
+		return nil, Fail("Nothing to change.")
+	}
+	if err := r.SetVarbinds(vbs...); err != nil {
+		return nil, err
+	}
+	return M{"group": g, "port": n, "set": p}, nil
+}
+
+// SetPortSecurity is setPortSecurity: locked, mode and maxMacs on one port.
+func (r *R) SetPortSecurity(ifIndex any, p M) (M, error) {
+	ifx, err := checkFront(ifIndex)
+	if err != nil {
+		return nil, err
+	}
+	s := strconv.Itoa(ifx)
+	vbs := []SetVBAlias{}
+	if is(p, "mode") {
+		v := keyOfName(lockMode, p["mode"])
+		if v == 0 {
+			return nil, Fail("mode must be disabled, dynamic, secure-permanent or secure-delete-on-reset.")
+		}
+		vbs = append(vbs, I(swIf+".37."+s, v))
+	}
+	if is(p, "maxMacs") {
+		m := Number(p["maxMacs"])
+		if !isWhole(m) || m < 0 || m > 256 {
+			return nil, Fail("The address limit is 0 to 256.")
+		}
+		vbs = append(vbs, I(swIf+".38."+s, int(m)))
+	}
+	if is(p, "locked") {
+		vbs = append(vbs, I(swIf+".8."+s, tvOf(p["locked"])))
+	}
+	if len(vbs) == 0 {
+		return nil, Fail("Nothing to change.")
+	}
+	if err := r.SetVarbinds(vbs...); err != nil {
+		return nil, err
+	}
+	return M{"ifIndex": ifx, "set": p}, nil
+}
+
+// SetErrdisableInterval is setErrdisableInterval.
+func (r *R) SetErrdisableInterval(seconds any) (M, error) {
+	n := Number(seconds)
+	if !isWhole(n) || n < 30 || n > 86400 {
+		return nil, Fail("The recovery interval is 30 to 86400 seconds.")
+	}
+	if err := r.SetVarbinds(I(errdis+".1.0", int(n))); err != nil {
+		return nil, err
+	}
+	return M{"intervalSec": n}, nil
+}
+
+// SetErrdisableCause is setErrdisableCause: a cause by name or number.
+func (r *R) SetErrdisableCause(cause any, on bool) (M, error) {
+	id := 0
+	for k := 1; k <= 11; k++ {
+		if jsSame(errCauses[k], cause) || strconv.Itoa(k) == String(cause) {
+			id = k
+			break
+		}
+	}
+	if id == 0 {
+		return nil, Fail("Unknown errdisable cause.")
+	}
+	if err := r.SetVarbinds(I(errdis+".2.1.2."+strconv.Itoa(id), tv(on))); err != nil {
+		return nil, err
+	}
+	return M{"cause": errCauses[id], "recover": on}, nil
+}
+
+func portScalar(name string) string {
+	for _, kv := range portScalars {
+		if kv.Name == name {
+			return kv.OID
+		}
+	}
+	return ""
+}
+
+// SetGlobal is setGlobal: LLDP, CDP or EEE for the whole switch.
+func (r *R) SetGlobal(feature any, on bool) (M, error) {
+	f, _ := feature.(string)
+	if f != "lldp" && f != "cdp" && f != "eee" {
+		return nil, Fail("feature must be lldp, cdp or eee.")
+	}
+	if err := r.SetVarbinds(I(portScalar(f), tv(on))); err != nil {
+		return nil, err
+	}
+	return M{"feature": feature, "on": on}, nil
+}
+
+// bitsOf is bitsOf: BITS bytes from names, as long as the names need.
+func bitsOf(list []any, names []string) ([]byte, error) {
+	b := make([]byte, (len(names)+7)/8)
+	for _, n := range list {
+		i := -1
+		if s, ok := n.(string); ok {
+			for k, x := range names {
+				if x == s {
+					i = k
+					break
+				}
+			}
+		}
+		if i < 0 {
+			return nil, Fail("Unknown LLDP item: " + String(n) + ".")
+		}
+		b[i>>3] |= 0x80 >> (i & 7)
+	}
+	return b, nil
+}
+
+func sortedJoin(v any) string {
+	out := []string{}
+	switch x := v.(type) {
+	case []any:
+		for _, s := range x {
+			out = append(out, String(s))
+		}
+	}
+	sort.Strings(out)
+	return strings.Join(out, ",")
+}
+
+// SetLldpTlvs is setLldpTlvs: what LLDP sends on one port.
+func (r *R) SetLldpTlvs(ifIndex any, w M) (M, error) {
+	ifx, err := checkFront(ifIndex)
+	if err != nil {
+		return nil, err
+	}
+	s := strconv.Itoa(ifx)
+	col := map[string]string{"basic": lldpPorts + ".4." + s, "dot3": lldpDot3Ports + ".1." + s, "med": lldpMedPorts + ".2." + s}
+	names := map[string][]string{"basic": lldpTlvBasic, "dot3": lldpTlvDot3, "med": lldpTlvMed}
+	keys := []string{"basic", "dot3", "med"}
+	vbs := []SetVBAlias{}
+	for _, k := range keys {
+		if w[k] == nil {
+			continue
+		}
+		list, ok := w[k].([]any)
+		if !ok {
+			return nil, Fail(k + " must be a list.")
+		}
+		b, err := bitsOf(list, names[k])
+		if err != nil {
+			return nil, err
+		}
+		vbs = append(vbs, OCT(col[k], b))
+	}
+	if len(vbs) == 0 {
+		return nil, Fail("Name what to send: basic, dot3 or med.")
+	}
+	if med, ok := w["med"].([]any); ok {
+		has := false
+		for _, n := range med {
+			if jsSame(n, "capabilities") {
+				has = true
+			}
+		}
+		if len(med) > 0 && !has {
+			return nil, Fail("LLDP-MED must send capabilities when it sends anything else.")
+		}
+		if sup, ok := BitNames(r.GetBytes(lldpMedPorts+".1."+s), lldpTlvMed).(L); ok {
+			extra := []string{}
+			for _, n := range med {
+				found := false
+				for _, x := range sup {
+					if jsSame(x, n) {
+						found = true
+					}
+				}
+				if !found {
+					extra = append(extra, String(n))
+				}
+			}
+			if len(extra) > 0 {
+				return nil, Fail("This port cannot send " + strings.Join(extra, ", ") + " over LLDP-MED.")
+			}
+		}
+	}
+	each := [][]SetVBAlias{}
+	for _, v := range vbs {
+		each = append(each, []SetVBAlias{v})
+	}
+	t, err := r.TryForms([]Form{{"one PDU", [][]SetVBAlias{vbs}}, {"one SET each", each}}, func() (bool, error) {
+		for _, k := range keys {
+			if w[k] == nil {
+				continue
+			}
+			now := BitNames(r.GetBytes(col[k]), names[k])
+			if now == nil || sortedJoin(now) != sortedJoin(w[k]) {
+				return false, nil
+			}
+		}
+		return true, nil
+	}, nil, false)
+	if err != nil {
+		return nil, err
+	}
+	out := t.M()
+	out["ifIndex"] = ifx
+	return out, nil
+}
+
+var (
+	isoCC   = regexp.MustCompile(`^[A-Z]{2}$`)
+	elinRe  = regexp.MustCompile(`^[0-9]{10,25}$`)
+	coordRe = regexp.MustCompile(`^[0-9a-fA-F]{32}$`)
+	coordSp = regexp.MustCompile(`[\s:.-]`)
+)
+
+func civicType(k string) int {
+	for _, c := range civicTypes {
+		if c.name == k {
+			return c.t
+		}
+	}
+	return 0
+}
+
+// civicBytes is civicBytes: the address as LLDP-MED sends it; keys are the
+// object's keys in the order the page wrote them.
+func civicBytes(value any, keys []string) ([]byte, error) {
+	a, _ := value.(map[string]any)
+	cc := strings.ToUpper(strings.TrimSpace(jsOrEmpty(a["country"])))
+	if !isoCC.MatchString(cc) {
+		return nil, Fail("The country must be a 2-letter code, such as US or DE.")
+	}
+	body := append([]byte{2}, []byte(cc)...)
+	for _, k := range keys {
+		v := a[k]
+		if k == "country" || v == nil || strings.TrimSpace(String(v)) == "" {
+			continue
+		}
+		t := civicType(k)
+		if t == 0 {
+			return nil, Fail("Unknown address part: " + k + ".")
+		}
+		b := []byte(strings.TrimSpace(String(v)))
+		if len(b) > 255 {
+			return nil, Fail("The " + k + " is too long.")
+		}
+		body = append(body, byte(t), byte(len(b)))
+		body = append(body, b...)
+	}
+	if len(body)+1 > 256 {
+		return nil, Fail("The address is too long (256 bytes at most).")
+	}
+	return append([]byte{byte(len(body))}, body...), nil
+}
+
+func locationBytes(kind string, value any, keys []string) ([]byte, error) {
+	str := func() string {
+		if value == nil {
+			return ""
+		}
+		return String(value)
+	}
+	switch kind {
+	case "civic":
+		return civicBytes(value, keys)
+	case "elin":
+		d := strings.TrimSpace(str())
+		if !elinRe.MatchString(d) {
+			return nil, Fail("An emergency number (ELIN) is 10 to 25 digits.")
+		}
+		return []byte(d), nil
+	case "coordinate":
+		h := coordSp.ReplaceAllString(str(), "")
+		if !coordRe.MatchString(h) {
+			return nil, Fail("A coordinate location is 16 bytes, written as 32 hex digits.")
+		}
+		b, _ := hex.DecodeString(h)
+		return b, nil
+	}
+	return nil, Fail("The location kind must be civic, elin or coordinate.")
+}
+
+// SetLldpLocation is setLldpLocation: the location LLDP-MED sends on one
+// port; keys is Object.keys(value) for a civic address.
+func (r *R) SetLldpLocation(ifIndex, kind, value any, keys []string) (M, error) {
+	ifx, err := checkFront(ifIndex)
+	if err != nil {
+		return nil, err
+	}
+	k, _ := kind.(string)
+	sub := map[string]int{"coordinate": 2, "civic": 3, "elin": 4}[k]
+	if sub == 0 {
+		return nil, Fail("The location kind must be civic, elin or coordinate.")
+	}
+	empty := value == nil || jsSame(value, "")
+	if m, ok := value.(map[string]any); ok && k == "civic" {
+		empty = true
+		for _, v := range m {
+			if v != nil && strings.TrimSpace(String(v)) != "" {
+				empty = false
+			}
+		}
+	}
+	want := []byte{}
+	if !empty {
+		if want, err = locationBytes(k, value, keys); err != nil {
+			return nil, err
+		}
+	}
+	oid := lldpMedLoc + ".2." + strconv.Itoa(ifx) + "." + strconv.Itoa(sub)
+	old := r.GetBytes(oid)
+	var undo func()
+	if old != nil {
+		undo = r.UndoPDU(OCT(oid, old))
+	}
+	t, err := r.TryForms([]Form{{"one SET", [][]SetVBAlias{{OCT(oid, want)}}}}, func() (bool, error) {
+		now := r.GetBytes(oid)
+		if len(want) > 0 {
+			return now != nil && string(now) == string(want), nil
+		}
+		return len(now) == 0, nil
+	}, undo, false)
+	if err != nil {
+		return nil, err
+	}
+	out := t.M()
+	out["ifIndex"], out["kind"], out["location"] = ifx, kind, locationOf(k, want)
+	return out, nil
+}
+
+// SetLldpPort is setLldpPort.
+func (r *R) SetLldpPort(ifIndex, admin any) (M, error) {
+	ifx, err := checkFront(ifIndex)
+	if err != nil {
+		return nil, err
+	}
+	v := keyOfName(lldpAdmin, admin)
+	if v == 0 {
+		return nil, Fail("LLDP must be txAndRx, txOnly, rxOnly or disabled.")
+	}
+	if err := r.SetVarbinds(I(lldpPorts+".2."+strconv.Itoa(ifx), v)); err != nil {
+		return nil, err
+	}
+	return M{"ifIndex": ifx, "lldp": admin}, nil
+}
+
+// SetCdpPort is setCdpPort.
+func (r *R) SetCdpPort(ifIndex any, on bool) (M, error) {
+	ifx, err := checkFront(ifIndex)
+	if err != nil {
+		return nil, err
+	}
+	if err := r.SetVarbinds(I(cdpIf+".2."+strconv.Itoa(ifx), tv(on))); err != nil {
+		return nil, err
+	}
+	return M{"ifIndex": ifx, "cdp": on}, nil
+}
+
+// SetEeePort is setEeePort.
+func (r *R) SetEeePort(ifIndex any, on bool) (M, error) {
+	ifx, err := checkFront(ifIndex)
+	if err != nil {
+		return nil, err
+	}
+	if err := r.SetVarbinds(I(eeePorts+".1."+strconv.Itoa(ifx), tv(on))); err != nil {
+		return nil, err
+	}
+	return M{"ifIndex": ifx, "eee": on}, nil
+}
+
+func onOff(b bool) string {
+	if b {
+		return "on"
+	}
+	return "off"
+}
+
+// SetLoopback is setLoopback: on and/or intervalSec, read back.
+func (r *R) SetLoopback(p M) (M, error) {
+	vbs := []SetVBAlias{}
+	if is(p, "intervalSec") {
+		n := Number(p["intervalSec"])
+		if !isWhole(n) || n < 5 || n > 60 {
+			return nil, Fail("The loopback check interval is 5 to 60 seconds.")
+		}
+		vbs = append(vbs, I(lbd+".2.0", int(n)))
+	}
+	if is(p, "on") {
+		vbs = append(vbs, I(lbd+".1.0", tvOf(p["on"])))
+	}
+	if len(vbs) == 0 {
+		return nil, Fail("Nothing to change.")
+	}
+	if err := r.SetVarbinds(vbs...); err != nil {
+		return nil, err
+	}
+	back, err := r.GetScalars([]KV{{"lbd", lbd + ".1.0"}, {"lbdInterval", lbd + ".2.0"}}, 0)
+	if err != nil {
+		return nil, err
+	}
+	on := Truth(back["lbd"])
+	if is(p, "on") && !jsSame(on, Truthy(p["on"])) {
+		return nil, Fail("The switch took the change but loopback detection reads " + onOff(Truthy(on)) + ".")
+	}
+	if is(p, "intervalSec") && !jsSame(Num(back["lbdInterval"]), Number(p["intervalSec"])) {
+		return nil, Fail("The switch took the change but the interval reads " + String(Num(back["lbdInterval"])) + " s.")
+	}
+	return M{"on": on, "intervalSec": Num(back["lbdInterval"])}, nil
+}
+
+// SetLoopbackPort is setLoopbackPort.
+func (r *R) SetLoopbackPort(ifIndex any, on bool) (M, error) {
+	ifx, err := checkFront(ifIndex)
+	if err != nil {
+		return nil, err
+	}
+	if err := r.SetVarbinds(I(lbdPorts+".1."+strconv.Itoa(ifx), tv(on))); err != nil {
+		return nil, err
+	}
+	return M{"ifIndex": ifx, "on": on}, nil
+}
+
+// SetJumbo is setJumbo: jumbo frames after the next restart.
+func (r *R) SetJumbo(on bool) (M, error) {
+	if err := r.SetVarbinds(I(jumbo+".2.0", tv(on))); err != nil {
+		return nil, err
+	}
+	back, err := r.GetScalars([]KV{{"now", jumbo + ".1.0"}, {"after", jumbo + ".2.0"}}, 0)
+	if err != nil {
+		return nil, err
+	}
+	var now any
+	if back["now"] != nil {
+		now = Number(back["now"]) == 1
+	}
+	return M{"afterRestart": numU(back["after"]) == 1, "now": now, "restartNeeded": numU(back["after"]) != numU(back["now"])}, nil
+}
+
+// SetProtectedPort is setProtectedPort.
+func (r *R) SetProtectedPort(ifIndex any, on bool) (M, error) {
+	ifx, err := checkFront(ifIndex)
+	if err != nil {
+		return nil, err
+	}
+	oid := protectedT + ".1." + strconv.Itoa(ifx)
+	v := 1
+	if on {
+		v = 2
+	}
+	if err := r.SetVarbinds(I(oid, v)); err != nil {
+		return nil, err
+	}
+	vbs, err := r.GetChunk([]string{oid})
+	if err != nil {
+		return nil, err
+	}
+	var back any
+	if len(vbs) > 0 && !vbs[0].IsErr() {
+		back = Number(vbs[0].Value) == 2
+	}
+	if !jsSame(back, on) {
+		w := "not protected"
+		if Truthy(back) {
+			w = "protected"
+		}
+		return nil, Fail("The switch took the change but the port reads " + w + ".")
+	}
+	return M{"ifIndex": ifx, "protected": back}, nil
+}
+
+// SetUdld is setUdld: mode and/or messageTimeSec, read back.
+func (r *R) SetUdld(p M) (M, error) {
+	vbs := []SetVBAlias{}
+	if is(p, "mode") {
+		v := keyOfName(udldGlobal, p["mode"])
+		if v == 0 {
+			return nil, Fail("UDLD must be normal, aggressive or disabled.")
+		}
+		vbs = append(vbs, I(udld+".3.0", v))
+	}
+	if is(p, "messageTimeSec") {
+		n := Number(p["messageTimeSec"])
+		if n != 7 && n != 15 && n != 30 && n != 60 {
+			return nil, Fail("The UDLD message time must be one of 7, 15, 30, 60 seconds.")
+		}
+		vbs = append(vbs, I(udld+".4.0", int(n)))
+	}
+	if len(vbs) == 0 {
+		return nil, Fail("Nothing to change.")
+	}
+	if err := r.SetVarbinds(vbs...); err != nil {
+		return nil, err
+	}
+	back, err := r.GetScalars([]KV{{"mode", udld + ".3.0"}, {"time", udld + ".4.0"}}, 0)
+	if err != nil {
+		return nil, err
+	}
+	mode := Named(udldGlobal, back["mode"])
+	if is(p, "mode") && !jsSame(mode, p["mode"]) {
+		return nil, Fail("The switch took the change but UDLD reads " + String(mode) + ".")
+	}
+	if is(p, "messageTimeSec") && !jsSame(Num(back["time"]), Number(p["messageTimeSec"])) {
+		return nil, Fail("The switch took the change but the message time reads " + String(Num(back["time"])) + " s.")
+	}
+	return M{"mode": mode, "messageTimeSec": Num(back["time"])}, nil
+}
+
+// SetUdldPort is setUdldPort.
+func (r *R) SetUdldPort(ifIndex, mode any) (M, error) {
+	ifx, err := checkFront(ifIndex)
+	if err != nil {
+		return nil, err
+	}
+	v := keyOfName(udldPort, mode)
+	if v == 0 {
+		return nil, Fail("A port’s UDLD must be normal, aggressive, disabled or default.")
+	}
+	oid := udldPorts + ".2." + strconv.Itoa(ifx)
+	if err := r.SetVarbinds(I(oid, v)); err != nil {
+		return nil, err
+	}
+	vbs, err := r.GetChunk([]string{oid})
+	if err != nil {
+		return nil, err
+	}
+	var back any
+	if len(vbs) > 0 && !vbs[0].IsErr() {
+		back = Named(udldPort, vbs[0].Value)
+	}
+	if !jsSame(back, mode) {
+		return nil, Fail("The switch took the change but the port’s UDLD reads " + String(back) + ".")
+	}
+	return M{"ifIndex": ifx, "udld": back}, nil
+}
+
+// SetGreen is setGreen: energyDetect and/or shortReach, read back.
+func (r *R) SetGreen(p M) (M, error) {
+	vbs := []SetVBAlias{}
+	if is(p, "energyDetect") {
+		vbs = append(vbs, I(green+".1.0", tvOf(p["energyDetect"])))
+	}
+	if is(p, "shortReach") {
+		vbs = append(vbs, I(green+".2.0", tvOf(p["shortReach"])))
+	}
+	if len(vbs) == 0 {
+		return nil, Fail("Nothing to change.")
+	}
+	if err := r.SetVarbinds(vbs...); err != nil {
+		return nil, err
+	}
+	back, err := r.GetScalars([]KV{{"ed", green + ".1.0"}, {"sr", green + ".2.0"}}, 0)
+	if err != nil {
+		return nil, err
+	}
+	ed, sr := Truth(back["ed"]), Truth(back["sr"])
+	if is(p, "energyDetect") && !jsSame(ed, Truthy(p["energyDetect"])) {
+		return nil, Fail("The switch took the change but energy detect reads " + onOff(Truthy(ed)) + ".")
+	}
+	if is(p, "shortReach") && !jsSame(sr, Truthy(p["shortReach"])) {
+		return nil, Fail("The switch took the change but short reach reads " + onOff(Truthy(sr)) + ".")
+	}
+	return M{"energyDetect": ed, "shortReach": sr}, nil
+}
+
+// SetGreenPort is setGreenPort.
+func (r *R) SetGreenPort(ifIndex, kind any, on bool) (M, error) {
+	ifx, err := checkFront(ifIndex)
+	if err != nil {
+		return nil, err
+	}
+	k := keyOfName(greenKind, kind)
+	if k == 0 {
+		return nil, Fail("The kind must be energyDetect or shortReach.")
+	}
+	oid := greenPorts + ".2." + strconv.Itoa(ifx) + "." + strconv.Itoa(k)
+	if err := r.SetVarbinds(I(oid, tv(on))); err != nil {
+		// The lab switch refused short reach on a port that was shut down,
+		// even with short reach on switch-wide (SWITCH-NOTES).
+		if k == 2 && on {
+			return nil, Fail("The switch refused short reach on this port (" + err.Error() + "). The cause is unknown; the lab switch refused it on a port that was shut down.")
+		}
+		return nil, err
+	}
+	vbs, err := r.GetChunk([]string{oid})
+	if err != nil {
+		return nil, err
+	}
+	var back any
+	if len(vbs) > 0 && !vbs[0].IsErr() {
+		back = Truth(vbs[0].Value)
+	}
+	if !jsSame(back, on) {
+		return nil, Fail("The switch took the change but the port reads " + onOff(Truthy(back)) + ".")
+	}
+	return M{"ifIndex": ifx, "kind": kind, "on": back}, nil
+}
+
+// ---- port mirroring ----
+
+const maxSessions = 4
+
+const phySet = V + ".90.1.1.1.1"
+
+func dirOf(d any) int {
+	if !Truthy(d) {
+		d = "both"
+	}
+	return keyOfName(direction, d)
+}
+
+func mirrorRows(m M, k string) []M {
+	out := []M{}
+	if l, ok := m[k].(L); ok {
+		for _, x := range l {
+			if mm, ok := x.(M); ok {
+				out = append(out, mm)
+			}
+		}
+	}
+	return out
+}
+
+// AddMirror is addMirror: a local mirroring session.
+func (r *R) AddMirror(sessionID, dest, sources any) (M, error) {
+	id := Number(sessionID)
+	if !isWhole(id) || id < 1 || id > maxSessions {
+		return nil, Fail("The session is 1 to " + strconv.Itoa(maxSessions) + ".")
+	}
+	d, err := checkFront(dest)
+	if err != nil {
+		return nil, err
+	}
+	list, ok := sources.([]any)
+	if !ok || len(list) == 0 {
+		return nil, Fail("Choose at least one port to copy.")
+	}
+	type src struct{ ifx, dir int }
+	srcs := []src{}
+	for _, x := range list {
+		xm, _ := x.(map[string]any)
+		ifx, err := checkFront(xm["ifIndex"])
+		if err != nil {
+			return nil, err
+		}
+		if ifx == d {
+			return nil, Fail("A port cannot be copied to itself.")
+		}
+		dir := dirOf(xm["direction"])
+		if dir == 0 {
+			return nil, Fail("direction must be rx, tx or both.")
+		}
+		srcs = append(srcs, src{ifx, dir})
+	}
+	now, err := r.readMirror()
+	if err != nil {
+		return nil, err
+	}
+	for _, x := range mirrorRows(now, "destinations") {
+		if jsSame(x["session"], id) {
+			return nil, Fail("Session " + NumStr(id) + " is in use.")
+		}
+	}
+	for _, x := range mirrorRows(now, "destinations") {
+		if jsSame(x["ifIndex"], d) {
+			return nil, Fail("That port is already a mirroring destination.")
+		}
+	}
+	ids := NumStr(id)
+	at := func(c int) string { return spanDest + "." + strconv.Itoa(c) + "." + ids }
+	cols := []SetVBAlias{I(at(2), d), I(at(3), 1), I(at(4), 1)}
+	forms := []Form{
+		{"createAndGo with ifIndex, reflector, port type", [][]SetVBAlias{append([]SetVBAlias{I(at(6), RowCreateAndGo)}, cols...)}},
+		{"createAndGo with every column, as the switch-made row", [][]SetVBAlias{append(append([]SetVBAlias{I(at(6), RowCreateAndGo)}, cols...), I(at(5), 1))}},
+		{"createAndGo with the ifIndex alone", [][]SetVBAlias{{I(at(6), RowCreateAndGo), I(at(2), d)}}},
+		{"createAndWait, columns, then active", [][]SetVBAlias{{I(at(6), RowCreateAndWait)}, cols, {I(at(6), RowActive)}}},
+		{"the ifIndex alone, with no row status", [][]SetVBAlias{{I(at(2), d)}}},
+	}
+	tried := []string{}
+	via := ""
+	for _, f := range forms {
+		err := func() error {
+			for _, st := range f.Steps {
+				if err := r.SetVarbinds(st...); err != nil {
+					return err
+				}
+			}
+			m, err := r.readMirror()
+			if err != nil {
+				return err
+			}
+			for _, x := range mirrorRows(m, "destinations") {
+				if jsSame(x["session"], id) {
+					if jsSame(x["ifIndex"], d) {
+						return nil
+					}
+					break
+				}
+			}
+			return Fail("the row does not read back")
+		}()
+		if err == nil {
+			via = f.Name
+			break
+		}
+		tried = append(tried, f.Name+": "+err.Error())
+		_ = r.SetVarbinds(I(at(6), RowDestroy))
+	}
+	if via == "" {
+		return nil, Fail("The switch refused every form of the destination (" + strings.Join(tried, "; ") + ").")
+	}
+	made := []string{}
+	for _, x := range srcs {
+		ix := ids + ".1." + strconv.Itoa(x.ifx)
+		if err := r.SetVarbinds(I(spanSrc+".5."+ix, RowCreateAndGo), I(spanSrc+".4."+ix, x.dir)); err != nil {
+			for _, m := range made {
+				_ = r.SetVarbinds(I(spanSrc+".5."+m, RowDestroy))
+			}
+			_ = r.SetVarbinds(I(spanDest+".6."+ids, RowDestroy))
+			return nil, Fail("The switch refused a mirrored port, so the session was removed again (" + err.Error() + ").")
+		}
+		made = append(made, ix)
+	}
+	out := L{}
+	for _, x := range srcs {
+		out = append(out, M{"ifIndex": x.ifx, "direction": direction[x.dir]})
+	}
+	return M{"session": id, "dest": d, "via": via, "refused": strs(tried), "sources": out}, nil
+}
+
+// AddMirrorSource is addMirrorSource.
+func (r *R) AddMirrorSource(sessionID, ifIndex, dirIn any) (M, error) {
+	id := Number(sessionID)
+	ifx, err := checkFront(ifIndex)
+	if err != nil {
+		return nil, err
+	}
+	dir := dirOf(dirIn)
+	if dir == 0 {
+		return nil, Fail("direction must be rx, tx or both.")
+	}
+	now, err := r.readMirror()
+	if err != nil {
+		return nil, err
+	}
+	var dst M
+	for _, x := range mirrorRows(now, "destinations") {
+		if jsSame(x["session"], id) {
+			dst = x
+			break
+		}
+	}
+	if dst == nil {
+		return nil, Fail("There is no mirroring session " + NumStr(id) + ".")
+	}
+	if jsSame(dst["ifIndex"], ifx) {
+		return nil, Fail("A port cannot be copied to itself.")
+	}
+	for _, x := range mirrorRows(now, "sources") {
+		if jsSame(x["session"], id) && jsSame(x["type"], "port") && jsSame(x["index"], ifx) {
+			return nil, Fail("That port is already in the session.")
+		}
+	}
+	ix := NumStr(id) + ".1." + strconv.Itoa(ifx)
+	if err := r.SetVarbinds(I(spanSrc+".5."+ix, RowCreateAndGo), I(spanSrc+".4."+ix, dir)); err != nil {
+		return nil, err
+	}
+	return M{"session": id, "ifIndex": ifx, "direction": direction[dir]}, nil
+}
+
+// RemoveMirrorSource is removeMirrorSource.
+func (r *R) RemoveMirrorSource(sessionID, ifIndex any) (M, error) {
+	id := Number(sessionID)
+	ifx, err := checkFront(ifIndex)
+	if err != nil {
+		return nil, err
+	}
+	now, err := r.readMirror()
+	if err != nil {
+		return nil, err
+	}
+	in, count := false, 0
+	for _, x := range mirrorRows(now, "sources") {
+		if jsSame(x["session"], id) {
+			count++
+			if jsSame(x["type"], "port") && jsSame(x["index"], ifx) {
+				in = true
+			}
+		}
+	}
+	if !in {
+		return nil, Fail("That port is not in session " + NumStr(id) + ".")
+	}
+	if count == 1 {
+		return nil, Fail("It is the only port in the session; remove the session instead.")
+	}
+	if err := r.SetVarbinds(I(spanSrc+".5."+NumStr(id)+".1."+strconv.Itoa(ifx), RowDestroy)); err != nil {
+		return nil, err
+	}
+	return M{"session": id, "removed": ifx}, nil
+}
+
+// RemoveMirror is removeMirror: its sources first, then its destination.
+func (r *R) RemoveMirror(sessionID any) (M, error) {
+	id := Number(sessionID)
+	now, err := r.readMirror()
+	if err != nil {
+		return nil, err
+	}
+	hasDest := false
+	for _, x := range mirrorRows(now, "destinations") {
+		if jsSame(x["session"], id) {
+			hasDest = true
+		}
+	}
+	srcs := []M{}
+	for _, x := range mirrorRows(now, "sources") {
+		if jsSame(x["session"], id) {
+			srcs = append(srcs, x)
+		}
+	}
+	if !hasDest && len(srcs) == 0 {
+		return nil, Fail("There is no mirroring session " + NumStr(id) + ".")
+	}
+	ids := NumStr(id)
+	for _, x := range srcs {
+		t := keyOfName(srcType, x["type"])
+		if t == 0 {
+			t = 1
+		}
+		if err := r.SetVarbinds(I(spanSrc+".5."+ids+"."+strconv.Itoa(t)+"."+String(x["index"]), RowDestroy)); err != nil {
+			return nil, err
+		}
+	}
+	if hasDest {
+		if err := r.SetVarbinds(I(spanDest+".6."+ids, RowDestroy)); err != nil {
+			return nil, err
+		}
+	}
+	return M{"removed": id}, nil
+}
+
+// CableTestWait is how long a cable test waits for its results, and how
+// often it looks (cableTest opts: 20 s, 1 s).
+var CableTestWait, CableTestStep = 20 * time.Second, time.Second
+
+// CableTest is cableTest: start a test on one port and wait for new results.
+func (r *R) CableTest(ifIndex, kind any) (M, error) {
+	ifx, err := checkFront(ifIndex)
+	if err != nil {
+		return nil, err
+	}
+	k := kind
+	if !Truthy(k) {
+		k = "full"
+	}
+	ks, _ := k.(string)
+	typ := map[string]int{"full": 2, "length": 4}[ks]
+	if typ == 0 {
+		return nil, Fail("The test is full or length.")
+	}
+	mine := func() (L, error) {
+		all, err := r.readCableTests()
+		if err != nil {
+			return nil, err
+		}
+		out := L{}
+		for _, x := range all {
+			if m, ok := x.(M); ok && jsSame(m["ifIndex"], ifx) {
+				out = append(out, m)
+			}
+		}
+		return out, nil
+	}
+	stamp := func(rs L) string {
+		p := []string{}
+		for _, x := range rs {
+			m := x.(M)
+			p = append(p, String(m["test"])+"@"+String(m["at"]))
+		}
+		return strings.Join(p, "|")
+	}
+	b0, err := mine()
+	if err != nil {
+		return nil, err
+	}
+	before := stamp(b0)
+	if err := r.SetVarbinds(I(phySet+"."+strconv.Itoa(ifx), typ)); err != nil {
+		return nil, err
+	}
+	until := time.Now().Add(CableTestWait)
+	var results L
+	fresh := false
+	for {
+		time.Sleep(CableTestStep)
+		if results, err = mine(); err != nil {
+			return nil, err
+		}
+		busy := false
+		for _, x := range results {
+			if jsSame(x.(M)["status"], "inProgress") {
+				busy = true
+			}
+		}
+		fresh = len(results) > 0 && stamp(results) != before && !busy
+		if fresh || time.Now().After(until) {
+			break
+		}
+	}
+	if !fresh {
+		return nil, Fail("The switch took the test but gave no new results within " + strconv.Itoa(int(math.Round(CableTestWait.Seconds()))) + " s.")
+	}
+	return M{"ifIndex": ifx, "kind": k, "results": results}, nil
 }
