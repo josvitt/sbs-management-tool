@@ -70,6 +70,7 @@ func main() {
 			log.Fatalf("server stopped: %v", err)
 		}
 	}()
+	srv.StartReceivers()
 	if err := srv.StartNode(port); err != nil {
 		log.Fatalf("could not start the Node server: %v", err)
 	}

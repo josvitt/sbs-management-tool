@@ -1,0 +1,285 @@
+package api
+
+import (
+	"bytes"
+	"encoding/json"
+	"log"
+	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/josvitt/sbs-management-tool/go/internal/collector"
+	"github.com/josvitt/sbs-management-tool/go/internal/reads"
+	"github.com/josvitt/sbs-management-tool/go/internal/store"
+	"github.com/josvitt/sbs-management-tool/go/internal/streams"
+)
+
+// ---- routes/streams.js: the syslog and trap receivers and their routes ----
+//
+// The receivers start with the app and are left running: a trap that
+// arrives while nobody is looking is exactly the one worth having kept. Each
+// message is also written to logs/<kind>/<source>.log, and a trap that names
+// a part of the switch re-reads that part now (trap-refresh.js).
+
+// envPort is a receiver's port from its environment variable, 0 for the default.
+func envPort(name string) int {
+	n, err := strconv.Atoi(os.Getenv(name))
+	if err != nil || n <= 0 {
+		return 0
+	}
+	return n
+}
+
+// newStreams makes the receivers; StartReceivers starts them.
+func (s *Server) newStreams() {
+	s.Syslog = streams.NewSyslog()
+	s.Traps = streams.NewTraps(s.MIB, func(m *streams.Trap) {
+		// The part of the switch the trap says changed, carried on the
+		// message so the page asks for the same targeted re-read.
+		m.Refresh = streams.RefreshFor(*m)
+	})
+	s.Traps.Subscribe(s.onTrap)
+	s.Syslog.Subscribe(func(e streams.Entry, _ int) { s.persistStreamLine("syslog", e.From, e) })
+}
+
+// StartReceivers starts the syslog and trap receivers. A port that cannot be
+// had is logged and shown in the receiver's status; the app still runs.
+func (s *Server) StartReceivers() {
+	s.Traps.Start(envPort("TRAP_PORT"))
+	s.Syslog.Start(envPort("SYSLOG_PORT"))
+}
+
+// StopReceivers closes them.
+func (s *Server) StopReceivers() {
+	s.Traps.Stop()
+	s.Syslog.Stop()
+}
+
+// jsonLine is JSON.stringify: no HTML escaping, no newline.
+func jsonLine(v any) string {
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	_ = enc.Encode(v)
+	return strings.TrimSuffix(b.String(), "\n")
+}
+
+// persistStreamLine is routes/streams.js persistStreamLine: one message onto
+// logs/<kind>/<host>.log, 5 MB a file, ten kept.
+func (s *Server) persistStreamLine(kind, host string, v any) {
+	if host == "" {
+		host = "unknown"
+	}
+	file := filepath.Join(s.AppDir, "logs", kind, unsafeFileChars.ReplaceAllString(host, "_")+".log")
+	store.AppendLine(file, jsonLine(v), 5*1024*1024, 10)
+}
+
+var configChangedTrap = regexp.MustCompile(`(?i)ccmCLIRunningConfigChanged|runningConfigChanged`)
+
+// trapSuggestsConfigChange: a trap that announces a running-config change.
+// The C1200/C1300 have none (their copy traps fire on the app's own pulls
+// too, routes/streams.js), so this is for platforms that send one.
+func trapSuggestsConfigChange(m streams.Trap) bool {
+	hay := m.Name + " "
+	if m.OID != nil {
+		hay += *m.OID
+	}
+	hay += " "
+	parts := make([]string, len(m.Varbinds))
+	for i, v := range m.Varbinds {
+		parts[i] = v.Name + " " + v.OID
+	}
+	return configChangedTrap.MatchString(hay + strings.Join(parts, " "))
+}
+
+// onTrap keeps each trap on disk, and re-reads the part of the switch it
+// names, with or without a browser open.
+func (s *Server) onTrap(m streams.Trap) {
+	s.persistStreamLine("traps", m.Source, m)
+	if s.Collector == nil || m.Source == "" || m.Source == "unknown" {
+		return
+	}
+	if trapSuggestsConfigChange(m) {
+		s.Collector.FlagConfigChange(m.Source)
+	}
+	if r := m.Refresh; r != nil {
+		log.Printf("[traps] Trap re-reads part of the switch: %s %s, %s", m.Source, m.Name, r.What)
+		ports := make([]float64, len(r.Ports))
+		for i, p := range r.Ports {
+			ports[i] = float64(p)
+		}
+		parts := collector.Parts{Tables: r.Tables, Modules: r.Modules, Ports: ports, PortNames: r.PortNames,
+			PortTables: r.PortTables, Full: r.Full}
+		c := s.Collector
+		go c.Refresh(m.Source, parts)
+	}
+}
+
+// sse starts a server-sent event stream; send writes one event, and done
+// is closed when the browser goes away.
+func sse(w http.ResponseWriter, r *http.Request, ping string, attach func(send func(v any)) func()) {
+	fl, ok := w.(http.Flusher)
+	if !ok {
+		fail(w, 500, "streaming is not supported")
+		return
+	}
+	h := w.Header()
+	h.Set("Content-Type", "text/event-stream")
+	h.Set("Cache-Control", "no-cache")
+	h.Set("Connection", "keep-alive")
+	h.Set("X-Accel-Buffering", "no")
+	w.WriteHeader(200)
+	out := make(chan string, 256)
+	write := func(s string) {
+		select {
+		case out <- s:
+		default: // a browser that cannot keep up misses messages, never stalls a receiver
+		}
+	}
+	_, _ = w.Write([]byte("retry: 3000\n\n"))
+	fl.Flush()
+	detach := attach(func(v any) { write("data: " + jsonLine(v) + "\n\n") })
+	defer detach()
+	tick := time.NewTicker(25 * time.Second)
+	defer tick.Stop()
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case s := <-out:
+			if _, err := w.Write([]byte(s)); err != nil {
+				return
+			}
+			fl.Flush()
+		case <-tick.C:
+			if _, err := w.Write([]byte(": " + ping + "\n\n")); err != nil {
+				return
+			}
+			fl.Flush()
+		}
+	}
+}
+
+func (s *Server) streamRoutes() {
+	// ---- SNMP traps ----
+	s.mux.HandleFunc("GET /api/traps/status", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, 200, s.Traps.Status())
+	})
+	s.mux.HandleFunc("POST /api/traps/messages", s.post(func(w http.ResponseWriter, b map[string]any) {
+		if !reads.Truthy(b["host"]) {
+			fail(w, 400, "host is required.")
+			return
+		}
+		writeJSON(w, 200, s.Traps.MessagesFor(reads.String(b["host"]), b["limit"], b["search"]))
+	}))
+	s.mux.HandleFunc("GET /api/traps/stream", func(w http.ResponseWriter, r *http.Request) {
+		host := r.URL.Query().Get("host")
+		sse(w, r, "ping", func(send func(v any)) func() {
+			return s.Traps.Subscribe(func(m streams.Trap) {
+				if host == "" || m.Source == host {
+					send(m)
+				}
+			})
+		})
+	})
+
+	// ---- syslog ----
+	s.mux.HandleFunc("GET /api/syslog/status", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, 200, s.Syslog.Status())
+	})
+	s.mux.HandleFunc("GET /api/syslog/stream", func(w http.ResponseWriter, r *http.Request) {
+		host := r.URL.Query().Get("host")
+		sse(w, r, "keep-alive", func(send func(v any)) func() {
+			return s.Syslog.Subscribe(func(e streams.Entry, total int) {
+				if host == "" || e.From == host {
+					send(map[string]any{"message": e, "total": total})
+				}
+			})
+		})
+	})
+	s.mux.HandleFunc("POST /api/syslog/messages", s.post(func(w http.ResponseWriter, b map[string]any) {
+		if !reads.Truthy(b["host"]) {
+			fail(w, 400, "host is required.")
+			return
+		}
+		out := map[string]any{"receiver": s.Syslog.Status()}
+		for k, v := range s.Syslog.MessagesFor(reads.String(b["host"]), b["limit"], b["maxSeverity"], b["search"]) {
+			out[k] = v
+		}
+		writeJSON(w, 200, out)
+	}))
+
+	// Is this switch already sending to us? What the switch says its
+	// collectors are, and whether anything has arrived.
+	s.mux.HandleFunc("POST /api/syslog/collectors", s.post(func(w http.ResponseWriter, b map[string]any) {
+		t, ok := targetOf(b)
+		if !ok {
+			fail(w, 400, "target.host is required.")
+			return
+		}
+		host := t["host"].(string)
+		addr := localAddressFor(host)
+		if addr == nil {
+			fail(w, 502, "Could not determine a local address reachable from "+host)
+			return
+		}
+		info, err := s.withWriteSession(t, func(r *reads.R) (reads.M, error) { return r.ReadSyslogCollectors(*addr), nil })
+		if err != nil {
+			log.Printf("[syslog] Could not read syslog collectors: %s %s", host, err.Error())
+			fail(w, 502, err.Error())
+			return
+		}
+		status := s.Syslog.Status()
+		var heard any
+		for _, src := range status.Sources {
+			if src.From == host {
+				heard = src
+				break
+			}
+		}
+		out := map[string]any{"ourAddress": *addr, "receiver": status, "heard": heard}
+		for k, v := range info {
+			out[k] = v
+		}
+		writeJSON(w, 200, out)
+	}))
+
+	// Writes to the switch: adds this machine as a syslog destination.
+	s.mux.HandleFunc("POST /api/syslog/configure", s.post(func(w http.ResponseWriter, b map[string]any) {
+		end := s.hold(b)
+		defer end()
+		t, ok := targetOf(b)
+		if !ok {
+			fail(w, 400, "target.host is required.")
+			return
+		}
+		host := t["host"].(string)
+		started := s.Syslog.Start(envPort("SYSLOG_PORT"))
+		if !started.Listening {
+			why := "unknown reason"
+			if started.Error != nil {
+				why = *started.Error
+			}
+			fail(w, 502, "The syslog receiver is not running, so there is nothing to point the switch at: "+why)
+			return
+		}
+		addr := localAddressFor(host)
+		if addr == nil {
+			fail(w, 502, "Could not determine a local address reachable from "+host)
+			return
+		}
+		out, err := s.withWriteSession(t, func(r *reads.R) (reads.M, error) {
+			return r.AddSyslogCollector(host, *addr, started.Port, b["severity"])
+		})
+		if err != nil {
+			log.Printf("[syslog] Could not configure syslog: %s %s", host, err.Error())
+			fail(w, 502, err.Error())
+			return
+		}
+		writeJSON(w, 200, out)
+	}))
+}

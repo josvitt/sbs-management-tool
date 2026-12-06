@@ -1,0 +1,162 @@
+[
+ {
+  "line": "<190>Jan  2 15:04:05 sw1 %LINK-W-Down:  gi1/0/3",
+  "want": {
+   "from": "10.0.0.1",
+   "raw": "<190>Jan  2 15:04:05 sw1 %LINK-W-Down:  gi1/0/3",
+   "severity": 6,
+   "severityName": "Info",
+   "facility": 23,
+   "facilityName": "local7",
+   "host": "sw1",
+   "tag": null,
+   "message": "gi1/0/3",
+   "mnemonic": "LINK-W-Down",
+   "timestamp": "Jan  2 15:04:05",
+   "facilityMnemonic": "LINK"
+  }
+ },
+ {
+  "line": "<189>1 2026-01-02T15:04:05Z host app - - - hello world",
+  "want": {
+   "from": "10.0.0.1",
+   "raw": "<189>1 2026-01-02T15:04:05Z host app - - - hello world",
+   "severity": 5,
+   "severityName": "Notice",
+   "facility": 23,
+   "facilityName": "local7",
+   "host": "host",
+   "tag": "app",
+   "message": "hello world",
+   "mnemonic": null,
+   "timestamp": "2026-01-02T15:04:05Z"
+  }
+ },
+ {
+  "line": "<14>Dec  6 10:00:00 switch1 sshd[123]: Accepted password",
+  "want": {
+   "from": "10.0.0.1",
+   "raw": "<14>Dec  6 10:00:00 switch1 sshd[123]: Accepted password",
+   "severity": 6,
+   "severityName": "Info",
+   "facility": 1,
+   "facilityName": "user",
+   "host": "switch1",
+   "tag": "sshd",
+   "message": "Accepted password",
+   "mnemonic": null,
+   "timestamp": "Dec  6 10:00:00"
+  }
+ },
+ {
+  "line": "%3SWCOS-F-InitFail: boom",
+  "want": {
+   "from": "10.0.0.1",
+   "raw": "%3SWCOS-F-InitFail: boom",
+   "severity": 0,
+   "severityName": "Emergency",
+   "facility": null,
+   "facilityName": null,
+   "host": null,
+   "tag": null,
+   "message": "boom",
+   "mnemonic": "3SWCOS-F-InitFail",
+   "facilityMnemonic": "3SWCOS"
+  }
+ },
+ {
+  "line": "plain text",
+  "want": {
+   "from": "10.0.0.1",
+   "raw": "plain text",
+   "severity": null,
+   "severityName": "Unknown",
+   "facility": null,
+   "facilityName": null,
+   "host": null,
+   "tag": null,
+   "message": "plain text",
+   "mnemonic": null
+  }
+ },
+ {
+  "line": "<999>x",
+  "want": {
+   "from": "10.0.0.1",
+   "raw": "<999>x",
+   "severity": 7,
+   "severityName": "Debug",
+   "facility": 124,
+   "facilityName": "facility 124",
+   "host": null,
+   "tag": null,
+   "message": "x",
+   "mnemonic": null
+  }
+ },
+ {
+  "line": "<30>Dec  6 10:00:00 host tag: %%AAA-I-CONNECT: New http connection\u0000\u0000",
+  "want": {
+   "from": "10.0.0.1",
+   "raw": "<30>Dec  6 10:00:00 host tag: %%AAA-I-CONNECT: New http connection",
+   "severity": 6,
+   "severityName": "Info",
+   "facility": 3,
+   "facilityName": "daemon",
+   "host": "host",
+   "tag": "tag",
+   "message": "New http connection",
+   "mnemonic": "AAA-I-CONNECT",
+   "timestamp": "Dec  6 10:00:00",
+   "facilityMnemonic": "AAA"
+  }
+ },
+ {
+  "line": "<13>1 - - - - - [x y=1] structured",
+  "want": {
+   "from": "10.0.0.1",
+   "raw": "<13>1 - - - - - [x y=1] structured",
+   "severity": 5,
+   "severityName": "Notice",
+   "facility": 1,
+   "facilityName": "user",
+   "host": null,
+   "tag": null,
+   "message": "structured",
+   "mnemonic": null,
+   "timestamp": "-"
+  }
+ },
+ {
+  "line": "<165>Oct 11 22:14:15 mymachine su: 'su root' failed",
+  "want": {
+   "from": "10.0.0.1",
+   "raw": "<165>Oct 11 22:14:15 mymachine su: 'su root' failed",
+   "severity": 5,
+   "severityName": "Notice",
+   "facility": 20,
+   "facilityName": "local4",
+   "host": "mymachine",
+   "tag": "su",
+   "message": "'su root' failed",
+   "mnemonic": null,
+   "timestamp": "Oct 11 22:14:15"
+  }
+ },
+ {
+  "line": "<12>%STP-W-PORTSTATUS: gi1/0/3 of vlan 10: STP status Forwarding",
+  "want": {
+   "from": "10.0.0.1",
+   "raw": "<12>%STP-W-PORTSTATUS: gi1/0/3 of vlan 10: STP status Forwarding",
+   "severity": 4,
+   "severityName": "Warning",
+   "facility": 1,
+   "facilityName": "user",
+   "host": null,
+   "tag": null,
+   "message": "gi1/0/3 of vlan 10: STP status Forwarding",
+   "mnemonic": "STP-W-PORTSTATUS",
+   "facilityMnemonic": "STP"
+  }
+ }
+]

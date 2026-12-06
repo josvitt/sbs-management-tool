@@ -90,12 +90,15 @@ require('./routes')(app, { updater, wss });
 const PORT = process.env.PORT || 3000;
 // Start the syslog receiver alongside the web server. A failure to bind
 // is logged and surfaced in the UI rather than being fatal: everything
-// else in the app still works without it.
-syslog.start(Number(process.env.SYSLOG_PORT) || undefined).then((r) => {
-  if (!r.listening) {
-    log.warn('syslog', 'Syslog receiver did not start', { port: r.port, error: r.error });
-  }
-});
+// else in the app still works without it. With the Go server in front
+// (SBS_COLLECTOR_URL), the receivers and their routes are the Go server's.
+if (!process.env.SBS_COLLECTOR_URL) {
+  syslog.start(Number(process.env.SYSLOG_PORT) || undefined).then((r) => {
+    if (!r.listening) {
+      log.warn('syslog', 'Syslog receiver did not start', { port: r.port, error: r.error });
+    }
+  });
+}
 
 // A build marker so the running build can be confirmed (the last captures were
 // taken against a stale process/cache). Bumped when polling behaviour changes.

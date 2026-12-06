@@ -179,7 +179,9 @@ puts the answer on the message as `refresh`, so the live trap stream carries it
 to the page. The server's trap handler (routes/streams.js) calls
 `collector.refresh` at once, with or without a browser open, and the read lands
 on the snapshot (summary and alerts wait for the next full collection; that is
-why environment and stack traps are `full`). The page asks for the same part
+why environment and stack traps are `full`). With the Go server in front
+(docs/GO-PILOT.md) the receiver, the rule list and this handler are Go's
+(`go/internal/streams`, `go/internal/api/streams.go`), rule for rule. The page asks for the same part
 (`POST /api/collect/refresh`) and is given that read: requests while it waits
 or runs join it, a request covered by a read in the last `TRAP_REFRESH_FLOOR_MS`
 (10 s) is answered from it, so the switch is read once per change however many
@@ -491,7 +493,8 @@ to what one holds, changes that page in the same pull request.
   memory and the per-host files below against spoofed UDP.
 - **traps / syslog** — received notifications are persisted to rotating per-host
   stores under `logs/traps/<host>.log` and `logs/syslog/<host>.log` by an
-  always-on subscriber in `routes/streams.js`, in addition to the in-memory ring buffers
+  always-on subscriber in `routes/streams.js` (with the Go server in front,
+  `go/internal/api/streams.go`, the same files), in addition to the in-memory ring buffers
   and SSE streams (which are unchanged).
 - **`history.js`** — the time-series gained `temp` (max sensor °C, from
   `summary.maxTempC`) and `fan` (worst fan-state code: 0 unknown · 1 ok ·

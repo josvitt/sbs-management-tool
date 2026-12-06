@@ -91,6 +91,7 @@ func (s *Server) StartCollector() {
 
 // Shutdown stops the collector and writes the pending history.
 func (s *Server) Shutdown() {
+	s.StopReceivers()
 	s.Collector.Stop()
 	s.History.Flush()
 }
