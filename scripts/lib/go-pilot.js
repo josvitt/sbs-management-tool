@@ -325,7 +325,8 @@ const WRITE_ROUTES = [
   'dhcp/relay', 'dhcp/relay-server/add', 'dhcp/relay-server/remove', 'dhcp/relay-vlan',
   'logs/levels', 'clear/counters', 'clear/macs',
   'monitor/alarm/add', 'monitor/alarm/remove', 'monitor/history/add', 'monitor/history/remove', 'monitor/sflow/receiver',
-  'monitor/sflow/receiver/remove', 'monitor/sflow/port', 'monitor/sflow/port/stop'
+  'monitor/sflow/receiver/remove', 'monitor/sflow/port', 'monitor/sflow/port/stop',
+  'phonepower/poe', 'phonepower/voice-auto', 'phonepower/policy', 'phonepower/policy/change', 'phonepower/policy/delete'
 ].map((r) => 'POST /api/' + r));
 
 /**
@@ -478,7 +479,27 @@ function writeRequests(host) {
       [['monitor/sflow/receiver', { index: 1, address: '192.0.2.40' }]]),
     w('stop sampling a port', 'monitor/sflow/port/stop', { ifIndex: 3 },
       [['monitor/sflow/receiver', { index: 1, address: '192.0.2.40' }], ['monitor/sflow/port', { ifIndexes: [3], receiver: 1, rate: 1024, intervalSec: 20 }]]),
-    w('stop sampling a bad port', 'monitor/sflow/port/stop', { ifIndex: 'x' })
+    w('stop sampling a bad port', 'monitor/sflow/port/stop', { ifIndex: 'x' }),
+    w('PoE everything', 'phonepower/poe', { mode: 'class', legacy: true, thresholdPct: 80 }),
+    w('PoE legacy off', 'phonepower/poe', { group: 1, legacy: false }),
+    w('PoE bad mode', 'phonepower/poe', { mode: 'auto' }),
+    w('PoE group 9', 'phonepower/poe', { group: 9, mode: 'port' }),
+    w('PoE threshold 100', 'phonepower/poe', { thresholdPct: 100 }),
+    w('PoE nothing', 'phonepower/poe', {}),
+    w('voice policy manual', 'phonepower/voice-auto', { auto: false }),
+    w('a video policy', 'phonepower/policy', { number: 3, app: 'videoconferencing', vlan: 30, priority: 4, dscp: 34, ports: [5, 2, 5] }),
+    w('a policy with no ports', 'phonepower/policy', { number: 4, app: 'streamingVideo' }),
+    w('a voice policy while auto', 'phonepower/policy', { number: 5, app: 'voice', vlan: 20 }, [['phonepower/voice-auto', { auto: true }]]),
+    w('a policy with a bad app', 'phonepower/policy', { number: 3, app: 'music' }),
+    w('a policy number 33', 'phonepower/policy', { number: 33, app: 'voice' }),
+    w('a policy with a bad DSCP', 'phonepower/policy', { number: 3, app: 'voice', dscp: 64 }),
+    w('a policy with a bad port', 'phonepower/policy', { number: 3, app: 'streamingVideo', ports: [0] }),
+    w('a policy that exists', 'phonepower/policy', { number: 3, app: 'streamingVideo' }, [['phonepower/policy', { number: 3, app: 'videoSignaling' }]]),
+    w('change a policy with no ports', 'phonepower/policy/change', { number: 3, app: 'streamingVideo', vlan: 40, ports: [1] }, [['phonepower/policy', { number: 3, app: 'videoSignaling' }]]),
+    w('change a policy not there', 'phonepower/policy/change', { number: 9, app: 'streamingVideo' }),
+    w('delete a policy on a port', 'phonepower/policy/delete', { number: 3 }, [['phonepower/policy', { number: 3, app: 'videoSignaling', ports: [2] }]]),
+    w('delete a policy not there', 'phonepower/policy/delete', { number: 9 }),
+    w('delete policy 0', 'phonepower/policy/delete', { number: 0 })
   ];
 }
 

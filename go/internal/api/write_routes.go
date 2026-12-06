@@ -14,6 +14,7 @@ func (s *Server) writeRoutes() {
 	s.dhcpWrites()
 	s.logsAndClearWrites()
 	s.monitorWrites()
+	s.phonePowerWrites()
 }
 
 // localAddressFor is config-fetch.js localAddressFor: this machine's own
@@ -166,4 +167,20 @@ func (s *Server) monitorWrites() {
 	w("/api/monitor/sflow/receiver/remove", "sFlow collector removed", func(r *R, b map[string]any) (M, error) { return r.RemoveReceiver(b["index"]) })
 	w("/api/monitor/sflow/port", "sFlow sampling set", func(r *R, b map[string]any) (M, error) { return r.SetPortSampling(b) })
 	w("/api/monitor/sflow/port/stop", "sFlow sampling stopped", func(r *R, b map[string]any) (M, error) { return r.StopPortSampling(b["ifIndex"]) })
+}
+
+// routes/phonepower.js
+func (s *Server) phonePowerWrites() {
+	ue := regexp.MustCompile(`must be|turned off|is \d+ to \d+|already exists|does not exist|Nothing to change`)
+	w := func(path, what string, fn writeFn) { s.writeRoute("phonepower", path, what, fn, ue, nil) }
+	type M = reads.M
+	type R = reads.R
+	policy := []string{"number", "app", "vlan", "priority", "dscp", "tagged", "ports"}
+	w("/api/phonepower/poe", "PoE settings set", func(r *R, b map[string]any) (M, error) {
+		return r.SetPoeMain(b["group"], pick(b, "mode", "legacy", "thresholdPct"))
+	})
+	w("/api/phonepower/voice-auto", "Voice policy mode set", func(r *R, b map[string]any) (M, error) { return r.SetVoiceAuto(reads.Truthy(b["auto"])) })
+	w("/api/phonepower/policy", "Network policy made", func(r *R, b map[string]any) (M, error) { return r.AddPolicy(pick(b, policy...)) })
+	w("/api/phonepower/policy/change", "Network policy changed", func(r *R, b map[string]any) (M, error) { return r.ChangePolicy(pick(b, policy...)) })
+	w("/api/phonepower/policy/delete", "Network policy deleted", func(r *R, b map[string]any) (M, error) { return r.DeletePolicy(b["number"]) })
 }
