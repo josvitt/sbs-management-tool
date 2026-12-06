@@ -45,6 +45,7 @@ func (s *Server) routes() {
 	s.stateRoutes()
 	s.layoutRoutes()
 	s.updateRoutes()
+	s.clientLogRoute()
 	s.mux.HandleFunc("POST /api/health", s.post(s.healthRoute))
 }
 
