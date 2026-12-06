@@ -75,6 +75,7 @@ func main() {
 		log.Fatalf("could not start the Node server: %v", err)
 	}
 	srv.StartCollector()
+	srv.StartUpdater()
 	code := 0
 	var why string
 	select {
@@ -83,6 +84,10 @@ func main() {
 		// The Node server stopped on its own: an update to install (75) or
 		// a failure. The launcher reads the code, so it is passed on.
 		why = "the Node server exited"
+	case code = <-srv.RestartRequested():
+		// An update is prepared, or a rollback asked for: the launcher runs
+		// the update step on 75 and starts the server again.
+		why = "update"
 	}
 	srv.StopNode()
 	srv.Shutdown()

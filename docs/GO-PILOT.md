@@ -305,9 +305,23 @@ credentials.js `publicState` and `mergeForSave`, written by
 `internal/vault` as vault.js writes `state.enc`) and the dashboard layouts
 (`GET`, `PUT`, `DELETE /api/layout/:host`, `layouts.json`).
 
+Since 2.64.0 the updater (`go/internal/updater`, a port of updater.js,
+update-progress.js, targz.js and update-boot.js's file helpers;
+`api/update.go`, routes/update.js): `/api/update/status`, `check`,
+`install`, `rollback` and `settings`, the daily check, and the same files
+under `updates/` (`latest.json`, `settings.json`, `last-run.json`,
+`timings.json`, `pending.json`). A release is downloaded, its SHA-256
+checked, unpacked into `updates/staging/<version>/` and checked with the
+new release's own `node scripts/self-check.js` (`SBS_NODE`; without Node,
+its Go server with `-check`); then the Go server stops Node and exits 75.
+The swap and the rollback stay in update-boot.js, which the launcher runs
+before anything else (docs/UPDATE-PROTOCOL.md), and the launcher still
+marks a new version good. Node's updater does not start when
+`SBS_COLLECTOR_URL` is set.
+
 SNMPv3 since 2.47.0 (`go/internal/snmpx/v3.go`: every method the Node server offers, AES-192 and
 AES-256 with Cisco's key extension or Blumenthal's). Not in Go yet (Node answers them behind it): the page
-and its files, the updater and the app's own log.
+and its files, and the app's own log.
 
 ## Layout
 
@@ -324,6 +338,7 @@ go/internal/store      history.json, the event log, rotation and atomic writes (
 go/internal/snmpx      sessions, the gate, the walk (one subtree or columns together), value formatting
 go/internal/mib        public/mib/oid-db.json (docs/MIB-DB.md)
 go/internal/vault      state.enc (vault.js)
+go/internal/updater    self-update: check, download, prepare (updater.js, update-progress.js, targz.js)
 ```
 
 It runs from an install folder (its working folder, or `-app <folder>`)

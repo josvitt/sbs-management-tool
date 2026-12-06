@@ -161,6 +161,9 @@ async function main() {
   const term = only ? { checked: 0, failures: 0 } : await checkWebSocket(bin, port + 200);
   checked += term.checked;
   failures += term.failures;
+  const upd = only && !/update/.test(process.env.GO_PILOT_CASES) ? { checked: 0, failures: 0 } : await checkUpdater(bin, port + 300);
+  checked += upd.checked;
+  failures += upd.failures;
   console.log(failures ? failures + ' OF ' + checked + ' CHECKS FAILED' : 'ALL ' + checked + ' CHECKS PASSED');
   process.exit(failures ? 1 : 0);
 }
@@ -291,6 +294,74 @@ async function checkWebSocket(bin, port) {
     try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 }); } catch (e) { /* temp */ }
   }
   return { checked: sessions.length + 1, failures: problems.length };
+}
+
+/**
+ * The Updates window's answers (routes/update.js, updater.js status()): Go
+ * and Node read the same updates/ files, in each state the window shows,
+ * and must answer alike (all but the clock). Refusals too.
+ */
+async function checkUpdater(bin, port) {
+  const updater = require('../updater');
+  const boot = require('../update-boot');
+  const dir = installFolder([]);
+  const go = await startServer(bin, [], dir, port, { COLLECT_INITIAL_DELAY_MS: '3600000' });
+  const u = path.join(dir, 'updates');
+  const current = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')).version;
+  const newer = current.split('.').map(Number).map((n, i) => (i === 0 ? n + 1 : n)).join('.');
+  const bundle = { name: 'sbs-management-tool-v' + newer + '.tar.gz', url: 'https://github.com/josvitt/sbs-management-tool/releases/download/v' + newer + '/x.tar.gz', size: 1234, digest: null, sha256Url: null };
+  const ran = { version: newer, from: current, startedAt: 1000, endedAt: 9000, state: 'failed', basis: 'guess',
+    steps: require('../update-progress').STEPS.map((x, i) => ({ id: x.id, label: x.label, state: i === 0 ? 'done' : i === 1 ? 'failed' : 'pending',
+      estMs: 1000 * (i + 1), startedAt: i < 2 ? 1000 + i : null, endedAt: i < 2 ? 2000 + i : null, fraction: i === 0 ? 1 : null, detail: i === 0 ? { bytes: 10, total: 10, approx: false } : null })),
+    log: [{ at: 0, text: 'Updating' }, { at: 5, text: 'Stopped: broke' }], error: 'broke' };
+  const states = [
+    { name: 'nothing checked yet', files: {} },
+    { name: 'a newer release found, auto-check off', files: { 'latest.json': { checkedAt: '2026-12-01T10:00:00.000Z', latest: { version: newer, tag: 'v' + newer, name: 'v' + newer, notes: 'n', publishedAt: null, url: null, bundle }, error: null }, 'settings.json': { autoCheck: false } } },
+    { name: 'a failed check, an older release', files: { 'latest.json': { checkedAt: '2026-12-01T10:00:00.000Z', latest: { version: '0.1.0', tag: 'v0.1.0', name: 'v0.1.0', notes: '', publishedAt: null, url: null, bundle: null }, error: 'GitHub answered HTTP 500.' } } },
+    { name: 'a failed run, an earlier version kept, an outcome', files: { 'last-run.json': ran, 'status.json': { at: '2026-12-01T10:00:00.000Z', kind: 'installed', version: current, from: '0.9.0' },
+      'applied.json': { version: current, from: '0.9.0', backup: 'backup/0.9.0', confirmed: true } }, dirs: ['backup/0.9.0'] }
+  ];
+  const strip = (st) => { const c = JSON.parse(JSON.stringify(st)); delete c.now; return c; };
+  const problems = [];
+  console.log('== The Updates window: the same answers as the Node server');
+  try {
+    for (const s of states) {
+      fs.rmSync(u, { recursive: true, force: true });
+      for (const [f, v] of Object.entries(s.files)) boot.writeJson(path.join(u, f), v);
+      for (const d of s.dirs || []) fs.mkdirSync(path.join(u, d), { recursive: true });
+      const a = strip(updater.create({ appDir: dir }).status());
+      const r = await ask(go.port, { method: 'GET', url: '/api/update/status' });
+      const diff = r.status !== 200 ? ['status ' + r.status] : differences(a, strip(r.body), []);
+      console.log((diff.length ? 'FAIL ' : 'PASS ') + s.name + (diff.length ? ': ' + diff.slice(0, 5).join(', ') : ''));
+      if (diff.length) problems.push(s.name + ': ' + diff.join(', '));
+    }
+    // The refusals: nothing newer to install, nothing to go back to.
+    fs.rmSync(u, { recursive: true, force: true });
+    const node = updater.create({ appDir: dir });
+    for (const [what, url, fn] of [['install with nothing newer', '/api/update/install', () => node.install()], ['a rollback with nothing to go back to', '/api/update/rollback', () => node.requestRollback()]]) {
+      let want = null;
+      try { await fn(); } catch (e) { want = e.message; }
+      const r = await ask(go.port, { method: 'POST', url, body: {} });
+      const ok = r.status === 409 && r.body && r.body.error === want;
+      console.log((ok ? 'PASS ' : 'FAIL ') + what + (ok ? '' : ': Go ' + r.status + ' ' + JSON.stringify(r.body) + ', Node ' + want));
+      if (!ok) problems.push(what);
+    }
+    // Going back: pending.json for update-boot.js, then the server exits
+    // with 75 so the launcher runs the swap and starts it again.
+    boot.writeJson(path.join(u, 'applied.json'), { version: current, from: '0.9.0', backup: 'backup/0.9.0', confirmed: true });
+    fs.mkdirSync(path.join(u, 'backup', '0.9.0'), { recursive: true });
+    const exited = new Promise((resolve) => go.proc.once('exit', (code) => resolve(code)));
+    const r = await ask(go.port, { method: 'POST', url: '/api/update/rollback', body: {} });
+    const code = await Promise.race([exited, new Promise((res) => setTimeout(() => res('still running'), 15000))]);
+    const pending = boot.readJson(path.join(u, 'pending.json'));
+    const ok = r.status === 200 && r.body.phase === 'restarting' && code === 75 && pending && pending.action === 'rollback';
+    console.log((ok ? 'PASS ' : 'FAIL ') + 'a rollback asks for it at the next start and exits 75' + (ok ? '' : ': ' + r.status + ', exit ' + code + ', ' + JSON.stringify(pending)));
+    if (!ok) problems.push('rollback');
+  } finally {
+    await go.stop();
+    try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 }); } catch (e) { /* temp */ }
+  }
+  return { checked: states.length + 3, failures: problems.length };
 }
 
 main().catch((e) => { console.error(e.stack || e.message); process.exit(1); });
