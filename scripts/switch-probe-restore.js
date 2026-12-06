@@ -1,14 +1,19 @@
 'use strict';
 
 /**
- * Probe: copying a configuration into startup over TFTP, with every TFTP
- * packet logged (TFTP_TRACE), to see where the switch stops reading.
+ * Probe: which line of startup stops the switch from taking it back over
+ * TFTP. Every TFTP packet is logged (TFTP_TRACE).
  *
  *   SBS_COMM=<community> node scripts/switch-probe-restore.js <address> [results folder]
  *
- * Reads startup, copies the same text back into startup, and reads it
- * again. Nothing else changes. Last line: RESTORED OK when startup reads
- * back as it was.
+ * Reads startup, then copies it back into startup with one group of global
+ * lines left out at a time (the banner, the IGMP lines, the DHCP lines, the
+ * ARP lines), stopping at the first copy the switch takes. A copy the
+ * switch refuses changes nothing. One it takes is put back by saving
+ * running to startup, which is only tried when the two were equal at the
+ * start (otherwise the lab guard's restore puts startup back).
+ * Lines are shown by their first two words only. Last line: RESTORED OK
+ * when startup reads back as it was.
  */
 
 process.env.SNMP_MAX_RPS = process.env.SNMP_MAX_RPS || '20';
@@ -26,50 +31,51 @@ if (!host || !community) {
 }
 const kit = createKit({ name: 'restore', host, community, outDir: args[1] || null });
 const { say, check } = kit;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const shape = (l) => l.trim().split(/\s+/).slice(0, 2).join(' ').replace(/[^\x20-\x7e]/g, '?');
+const norm = (t) => t.replace(/\r/g, '').split('\n').filter((l) => l.trim() !== '!').join('\n');
 
 (async () => {
   const tftpPort = Number(process.env.TFTP_PORT) || undefined;
   const session = kit.session;
   const a = await configFetch.fetchConfig(session, { host, kind: 'startup', tftpPort });
-  say('startup read: ' + a.lines + ' lines, ' + Buffer.byteLength(a.text) + ' bytes');
-  // The shape of the text around where the switch stops reading: each
-  // line's byte offset and its first two words only (no values, no secrets).
-  let at = 0;
-  for (const line of a.text.split('\n')) {
-    if (at >= 3500) say('  @' + at + ' ' + line.trim().split(/\s+/).slice(0, 2).join(' ').replace(/[^\x20-\x7e]/g, '?').slice(0, 40) + (line.trim().split(/\s+/).length > 2 ? ' …' : ''));
-    at += Buffer.byteLength(line, 'utf8') + 1;
-  }
+  const run = await configFetch.fetchConfig(session, { host, kind: 'running', tftpPort });
+  const savedAtStart = norm(a.text) === norm(run.text);
+  say('startup read: ' + a.lines + ' lines; running ' + (savedAtStart ? 'is the same' : 'differs'));
   const lines = a.text.split('\n');
-  lines.forEach((l, i) => { if (/^banner\b/.test(l)) say('  banner at line ' + i + ': ' + JSON.stringify(l.split(' ').slice(0, 2).join(' ')) + ' then codes ' + JSON.stringify([...l.slice(l.split(' ').slice(0, 2).join(' ').length)].map((c) => c.charCodeAt(0))) + '; closing line codes ' + JSON.stringify([...(lines[i + 2] || '')].map((c) => c.charCodeAt(0)))); });
-  let ok = true;
-  // 512 bytes of "!" lines (which the switch drops) before the text: if the
-  // switch then stops one block later, the stop is about the text.
-  const PAD = process.env.PROBE_PAD === '0' ? '' : '!\n'.repeat(256);
-  say('  sending ' + Buffer.byteLength(PAD + a.text) + ' bytes, ' + Math.ceil(Buffer.byteLength(PAD + a.text) / 512) + ' blocks');
-  try {
-    const pushed = await maint.pushFile(session, { host, dest: 'startup', buffer: Buffer.from(PAD + a.text, 'utf8'), tftpPort, timeoutMs: 60000 });
-    check('copied into startup', pushed.finished, JSON.stringify(pushed));
-  } catch (e) {
-    check('copied into startup', false, e.message);
+  // Global (unindented) lines after the last interface block.
+  const tail = lines.map((l, i) => i).filter((i) => i > lines.findIndex((l) => /^exit\b/.test(l)));
+  const groups = [
+    ['the banner', (i) => /^banner\b/.test(lines[i]) ? [i, i + 1, i + 2] : []],
+    ['the IGMP lines', (i) => /^(no )?ip igmp\b/.test(lines[i]) || /^no ip\b/.test(lines[i]) ? [i] : []],
+    ['the DHCP lines', (i) => /^ip dhcp\b/.test(lines[i]) ? [i] : []],
+    ['the ARP lines', (i) => /^ip arp\b/.test(lines[i]) ? [i] : []]
+  ];
+  let took = null;
+  for (const [label, pick] of groups) {
+    const drop = new Set(tail.flatMap(pick));
+    if (!drop.size) { say('  ' + label + ': none'); continue; }
+    say('  without ' + label + ': ' + [...drop].map((i) => shape(lines[i])).join(' | '));
+    const text = lines.filter((l, i) => !drop.has(i)).join('\n');
+    try {
+      const pushed = await maint.pushFile(session, { host, dest: 'startup', buffer: Buffer.from(text, 'utf8'), tftpPort, timeoutMs: 45000 });
+      took = label;
+      check('the switch takes startup without ' + label, pushed.finished, JSON.stringify(pushed));
+      break;
+    } catch (e) {
+      say('  refused: ' + e.message);
+    }
+    await sleep(20000);
   }
-  await new Promise((r) => setTimeout(r, 20000));
+  check('one of the groups is the one the switch refuses', !!took);
+  await sleep(10000);
   let b = await configFetch.fetchConfig(session, { host, kind: 'startup', tftpPort });
-  ok = maint.sameConfig(a.text.replace(/^!\n/gm, ''), b.text.replace(/^!\n/gm, ''));
-  check('startup reads back the same', ok, a.lines + ' lines before, ' + b.lines + ' after');
-  // What the switch logged about it: copy, file and configuration entries.
-  await new Promise((r) => setTimeout(r, 5000));
-  const logs = await require('../switch-logs').readLogs(session()).catch((e) => ({ entries: [], error: e.message }));
-  if (logs.error) say('  log read failed: ' + logs.error);
-  const recent = (logs.entries || []).slice(-40);
-  say('  switch log, last ' + recent.length + ' entries (copy, file, config, TFTP only):');
-  // Every entry of the last minute by its source; the text only for the
-  // copy, file and configuration ones (others can name people).
-  const last = recent.length ? Date.parse(recent[recent.length - 1].time.replace(/-/g, ' ')) : NaN;
-  for (const e of recent) {
-    const t = Date.parse(e.time.replace(/-/g, ' '));
-    if (Number.isFinite(last) && Number.isFinite(t) && last - t > 120000) continue;
-    const shown = /cop(y|ied)|tftp|config|file|startup|flash|dnld|upld|cli|parse|ssl|crypto|banner/i.test(e.app + ' ' + e.mnemonic + ' ' + e.text);
-    say('    ' + e.time + ' ' + e.severity + ' ' + e.app + '/' + e.mnemonic + (shown ? ': ' + e.text.slice(0, 240) : ''));
+  if (took && norm(b.text) !== norm(a.text) && savedAtStart) {
+    say('  putting startup back: saving running to startup');
+    await configFetch.copyConfig(session, { host, from: 'running', to: 'startup' });
+    b = await configFetch.fetchConfig(session, { host, kind: 'startup', tftpPort });
   }
+  const ok = norm(b.text) === norm(a.text);
+  check('startup reads back as it was', ok, a.lines + ' lines before, ' + b.lines + ' after');
   return kit.finish(null, { closing: ok ? 'RESTORED OK' : 'NOT RESTORED', ok });
 })().catch((e) => { console.error('Stopped: ' + e.message); process.exit(1); });
