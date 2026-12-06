@@ -55,7 +55,7 @@ const sum = async (oids) => {
 
 async function main() {
   await kit.refuseIfAppRunning();
-  const server = await kit.startApp((app) => require('../routes/clear')(app));
+  const server = await kit.startApp();
   // Settings that must not move: the port's admin state and PoE admin state.
   const spec = { objects: ['1.3.6.1.2.1.2.2.1.7.' + P, '1.3.6.1.2.1.105.1.1.1.3.1.' + P, V + '.108.6.0'] };
   const before = await kit.snapshot(spec);

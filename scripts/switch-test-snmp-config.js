@@ -48,7 +48,7 @@ const applied = (res) => res.httpOk && res.applied && res.applied.ok === true;
 
 async function main() {
   await kit.refuseIfAppRunning();
-  const server = await kit.startApp((app) => { require('../routes/snmp-config')(app); });
+  const server = await kit.startApp();
   let restored = true;
 
   // The SNMP tables before and after a part: anything left is named.

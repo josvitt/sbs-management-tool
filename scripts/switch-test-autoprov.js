@@ -37,7 +37,7 @@ async function state() {
 
 async function main() {
   await kit.refuseIfAppRunning();
-  const server = await kit.startApp((app) => require('../routes/system')(app));
+  const server = await kit.startApp();
   const objects = [S.autoConfig, S.autoUpdate, S.pnpAdmin].concat(
     ['.28.1', '.28.2', '.29.1', '.29.2'].map((c) => sys.PNP_STATIC + c));
   const before = await kit.snapshot({ objects });

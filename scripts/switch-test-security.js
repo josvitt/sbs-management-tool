@@ -74,7 +74,7 @@ function view(d) {
 }
 
 async function main() {
-  const server = await kit.startApp((app) => require('../routes/security-settings')(app));
+  const server = await kit.startApp();
   const status = () => post('/api/security/status');
 
   // ---- 0. the test VLAN, when the switch has none -----------------------------------

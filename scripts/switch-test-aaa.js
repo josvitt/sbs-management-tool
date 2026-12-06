@@ -104,11 +104,7 @@ function asCommunity(comm, op, varbinds) {
 }
 
 async function main() {
-  const server = await kit.startApp((app) => {
-    require('../routes/snmp')(app);
-    require('../routes/aaa')(app);
-    require('../routes/snmp-config')(app);
-  });
+  const server = await kit.startApp();
   const w = loadVlanWrites({ fetch: (p, init) => fetch(kit.base + p, init) });
   const s = { target: kit.target, host };
   const setR = (vbs) => w.snmpSetResult(s, vbs);

@@ -35,7 +35,7 @@ const { say, check, post } = kit;
 
 async function main() {
   await kit.refuseIfAppRunning();
-  const server = await kit.startApp((app) => { require('../routes/ports')(app); });
+  const server = await kit.startApp();
   const spec = { objects: [PETH, ADMIN] };
   const before = await kit.snapshot(spec);
   const poe0 = await kit.num(PETH), admin0 = await kit.num(ADMIN), saved0 = await kit.num(SAVED);

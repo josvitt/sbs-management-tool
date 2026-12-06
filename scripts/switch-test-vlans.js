@@ -94,7 +94,7 @@ const setOk = (res) => !!(res && res.ok && !(res.body && res.body.error) && !((r
 const setErr = (res) => (res && res.body && (res.body.error || ((res.body.results || []).find((v) => v.error) || {}).error)) || (res && !res.ok ? 'HTTP ' + res.status : '');
 
 async function main() {
-  const server = await kit.startApp((app) => require('../routes/snmp')(app));
+  const server = await kit.startApp();
   const w = loadVlanWrites({ fetch: (p, init) => fetch(kit.base + p, init) });
   const s = { target: kit.target, host };
   const setR = (vbs) => w.snmpSetResult(s, vbs);

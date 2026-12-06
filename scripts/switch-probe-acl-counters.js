@@ -52,7 +52,7 @@ const { say, check } = kit;
 
 async function main() {
   await kit.refuseIfAppRunning();
-  const server = await kit.startApp((app) => { require('../routes/snmp')(app); require('../routes/health')(app); });
+  const server = await kit.startApp();
   const base = kit.base;
   const s = { target: kit.target, host, health: {} };
   const refreshTables = async (sess, tables) => {

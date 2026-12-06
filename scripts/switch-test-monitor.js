@@ -112,7 +112,7 @@ async function merge(text) {
 
 async function main() {
   await kit.refuseIfAppRunning('it holds the TFTP port');
-  const server = await kit.startApp((app) => { require('../routes/port-features')(app); require('../routes/traffic-monitor')(app); });
+  const server = await kit.startApp();
   const spec = {
     objects: [LBD + '.1.0', LBD + '.2.0', LBD + '.3.0', LBD + '.4.1.1.' + P, JUMBO + '.2.0',
       SF + '.5.1.3.' + KEY, SF + '.5.1.4.' + KEY, SF + '.5.1.5.' + KEY, SF + '.6.1.3.' + KEY, SF + '.6.1.4.' + KEY],

@@ -63,11 +63,7 @@ function view(dh, sec) {
 }
 
 async function main() {
-  const server = await kit.startApp((app) => {
-    require('../routes/dhcp-settings')(app);
-    require('../routes/security-settings')(app);
-    require('../routes/snmp')(app);
-  });
+  const server = await kit.startApp();
   const target = kit.target;
   const both = async () => ({ dh: await post('/api/dhcp/status'), sec: await post('/api/security/status') });
   const { loadVlanWrites } = require('./lib/browser-writes');

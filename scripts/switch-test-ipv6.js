@@ -87,7 +87,7 @@ function view(d) {
 const forms = (r) => (r && r.via ? ' (' + r.via + (r.refused && r.refused.length ? '; refused first: ' + r.refused.join('; ') : '') + ')' : '');
 
 async function main() {
-  const server = await kit.startApp((app) => require('../routes/ipv6-settings')(app));
+  const server = await kit.startApp();
   const status = () => post('/api/ipv6/status');
   const step = async (label, url, body, test) => {
     const r = await post(url, body);

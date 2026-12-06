@@ -46,7 +46,7 @@ function switchLocalNow(offsetSec) {
 }
 
 async function main() {
-  const server = await kit.startApp((app) => require('../routes/system')(app));
+  const server = await kit.startApp();
   const status = () => post('/api/system/status');
 
   // ---- 1. read ----------------------------------------------------------------

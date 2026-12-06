@@ -41,7 +41,7 @@ const S = ports.SCALARS;
 
 async function main() {
   await kit.refuseIfAppRunning();
-  const server = await kit.startApp((app) => require('../routes/port-features')(app));
+  const server = await kit.startApp();
   const spec = {
     objects: [S.udldMode, S.udldMessageTime, S.greenEnergyDetect, S.greenShortReach,
       ports.PROTECTED + '.1.' + P, ports.UDLD_PORTS + '.2.' + P,

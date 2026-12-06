@@ -79,7 +79,7 @@ async function main() {
     return kit.finish(null, { note: 'Nothing was changed.' });
   }
   if (!rsaDefault(s0.flag)) say('Note: the RSA key is already one made on request; step 2 will still go back to the switch\'s own.');
-  const server = await kit.startApp((app) => require('../routes/access')(app));
+  const server = await kit.startApp();
 
   let s1 = s0;
   await kit.section('1. a new RSA host key', async () => {

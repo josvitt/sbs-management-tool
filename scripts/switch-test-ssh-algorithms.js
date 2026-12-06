@@ -50,7 +50,7 @@ const same = (a, b) => !!a && !!b && a.join() === b.join();
 
 async function main() {
   await kit.refuseIfAppRunning();
-  const server = await kit.startApp((app) => require('../routes/access')(app));
+  const server = await kit.startApp();
   const objects = Object.keys(A).map(oidOf);
   const before = await kit.snapshot({ objects });
   const was = await lists();

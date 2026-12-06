@@ -60,7 +60,7 @@ async function main() {
   // does not hold its reads during a write. Two writers is also two sets of
   // readings. Ask for it to be stopped first.
   await kit.refuseIfAppRunning();
-  const server = await kit.startApp((app) => require('../routes/snmp')(app));
+  const server = await kit.startApp();
   let forced = null;   // { match(vbs) -> bool, error } refuses one SET once
   const w = loadBrowserWrites({
     fetch: (p, init) => fetch(kit.base + p, init),
