@@ -196,7 +196,7 @@ function start(name, port) {
   const session = sw.agent.session();
   const sock = dgram.createSocket('udp4');
   // Every SET PDU received, in order (GET /sets gives them and starts again):
-  // how a server's writes are compared with another's (go-pilot-check.js).
+  // what a server wrote, for a test to check.
   let sets = [];
   sock.on('message', async (msg, from) => {
     let req;

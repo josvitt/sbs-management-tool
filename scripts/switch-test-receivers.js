@@ -28,7 +28,7 @@ const http = require('http');
 const path = require('path');
 const { createKit } = require('./lib/switch-test-kit');
 const { assertLabHost } = require('./lib/lab-guard');
-const { buildPilot, installFolder, startServer, ask, waitForSnapshot } = require('./lib/go-pilot');
+const { buildServer, installFolder, startServer, ask, waitForSnapshot } = require('./lib/go-server');
 
 const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const host = args[0];
@@ -83,7 +83,7 @@ function openStream(pathname) {
   const cleanups = [];
   let zone0 = null;
   try {
-    const built = process.env.SBS_GO_SERVER || buildPilot();
+    const built = process.env.SBS_GO_SERVER || buildServer();
     dir = installFolder([{ id: 'a1b2c3d4e5f60719', host, target: { host, port: 161, version: '2c', community }, interval: 3600 }]);
     const prog = require('../launcher').goProgram(dir, process.platform, process.arch);
     fs.mkdirSync(path.dirname(prog.file), { recursive: true });

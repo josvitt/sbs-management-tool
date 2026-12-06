@@ -171,9 +171,11 @@ function wsValidator(which) {
 }
 
 test('the WebSocket contract lists every frame type the server sends and handles', () => {
-  const src = fs.readFileSync(path.join(__dirname, '..', 'routes', 'terminal.js'), 'utf8');
-  const sent = [...new Set([...src.matchAll(/send\(\{\s*type: '([a-z-]+)'/g)].map((m) => m[1]))].sort();
-  const handled = [...new Set([...src.matchAll(/case '([a-z-]+)'/g)].map((m) => m[1]))].sort();
+  const src = fs.readFileSync(path.join(__dirname, '..', 'go', 'internal', 'terminal', 'terminal.go'), 'utf8');
+  const sent = [...new Set([...src.matchAll(/send\(map\[string\]any\{"type": "([a-z-]+)"/g)].map((m) => m[1]))].sort();
+  // The cases of handle, the switch on a frame's type.
+  const handle = src.slice(src.indexOf('func (c *conn) handle('), src.indexOf('\n}\n', src.indexOf('func (c *conn) handle(')));
+  const handled = [...new Set([...handle.matchAll(/case "([a-z-]+)"/g)].map((m) => m[1]))].sort();
   assert.deepEqual(typesIn('server'), sent, 'server frames in api/websocket.json');
   assert.deepEqual(typesIn('client'), handled, 'client frames in api/websocket.json');
   // And the browser sends nothing the server does not handle.

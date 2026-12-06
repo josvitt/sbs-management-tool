@@ -4,7 +4,7 @@
  * The app for the browser tests with the Go server alone (no Node server
  * behind it): the Go server built from go/ (or SBS_GO_SERVER), run from a
  * copy of the app folder, answering SNMP from the recorded switch as a real
- * agent (scripts/snmp-agent.js), as serve.js does for the Node server.
+ * agent (scripts/snmp-agent.js).
  *
  *   node test/e2e/support/serve-go.js [recording]     (default: switch-253)
  *
@@ -13,8 +13,8 @@
  * test/support/api-samples.js describes: the Go server then listens on the
  * app's port + 30, behind a small recording proxy on the app's port.
  *
- * The control port (E2E_CONTROL_PORT, the app's port + 1) takes POST /reset
- * as serve.js does: the recording back (with any varbinds on top), the
+ * The control port (E2E_CONTROL_PORT, the app's port + 1) takes POST /reset:
+ * the recording back (with any varbinds on top), the
  * Health checks back to the usual ones, the switch saved again and read
  * afresh.
  */

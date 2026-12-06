@@ -1,65 +1,31 @@
-# The Go pilot
+# The Go server
 
-`go/` is a first server written in Go: read-only routes, answering
-exactly as the Node server does (five in 2.42.0; the switch settings reads
-since 2.43.0; the Health collection since 2.44.0; the SNMP settings, flash
-and capture lists since 2.45.0; the background collector since 2.46.0; the first writes since 2.48.0).
-Since 2.47.0 it is in the release and the launcher starts it, with
-`node-server.js` behind it for everything not moved yet ("Go in front",
-below). Its job is to prove, as more is moved, that a Go server meets the
-contract the Node server set (`api/`, `test/parity/`) on the files it
-leaves (`docs/STORAGE.md`) and under the launcher (`launcher.js`,
-`docs/UPDATE-PROTOCOL.md`).
+`go/` is the app's server, written in Go. It began as a pilot beside the
+Node server (2.42.0): read-only routes first, answering exactly as the Node
+server did, then the collector, the writes, the receivers and the
+terminals, with `node-server.js` behind it for whatever had not moved yet.
+Since 2.67.0 it answers every route alone, since 2.68.0 the release holds no
+Node server, and in 2.71.0 the Node server's code was deleted from the
+repository, with the hybrid arrangement in the Go server that handed
+requests to it. The contract it was held to stays: `api/`, `test/parity/`,
+the files it keeps (`docs/STORAGE.md`) and the launcher's protocol
+(`launcher.js`, `docs/UPDATE-PROTOCOL.md`).
 
-## Go in front
+## How it is started
 
 `scripts/build-bundle.sh` builds `go/cmd/sbs-server` into the bundle's
 `bin/` for Windows (x64) and Linux (x64, arm64): `sbs-server-<os>-<cpu>`.
 `launcher.program` starts the one for its machine (`-app <folder>`,
 `SBS_NODE` naming the Node that runs the launcher, which the updater checks
 a downloaded release with). `scripts/self-check.js` runs it with `-check`
-before an update is swapped in.
+before an update is swapped in. The launcher also sets an old Windows
+service definition to a fixed restart wait (`service-location.js`).
 
-Since 2.67.0 the Go server answers every route alone: the launcher sets
-`SBS_HYBRID=0`. Since 2.68.0 the release holds no Node server, and the
-`SBS_SERVER` fallbacks are gone. The launcher also sets an old Windows
-service definition to a fixed restart wait (`service-location.js`), which
-`node-server.js` did before.
-
-The hybrid arrangement below is still in the Go server and in the
-repository's checks (`scripts/go-pilot-check.js` compares the two servers),
-until the Node server's code is deleted.
-
-With `SBS_NODE` set and `SBS_HYBRID` not `0` (the hybrid fallback), the Go
-server (`go/internal/api/hybrid.go`):
-
-- listens on `PORT` as before and starts `node-server.js` as its own child
-  on a free loopback port, with `SBS_LAUNCHED=1`, so Node stops when its
-  stdin closes. The TFTP, syslog and trap receivers are Go's (below):
-  Node starts none of them when `SBS_COLLECTOR_URL` is set.
-- answers the routes it has and hands every other request to Node through
-  a reverse proxy: the page and its files, the updater and the rest of
-  Node's routes. Since 2.62.0 the WebSocket (SSH and serial terminals) is
-  Go's. The browser's Host header is
-  kept, so Node's request guard sees the name the browser used; Node's own
-  security headers replace Go's on what Node answers.
-- runs the only collector. Node's collector (`collector.js`) is replaced by
-  `collector-bridge.js` when `SBS_COLLECTOR_URL` is set: the write hold
-  (`hold`, `write-started`, `write-ended`), a write's read-back
-  (`after-write`, with the OIDs written), a trap's re-read (`refresh`),
-  `flag-config`, `flag-settings` and `reload` are POSTs to
-  `/internal/collector/*` on the Go server.
-- pulls the running config for the change check itself (since 2.59.0,
-  `internal/cfgcopy`) and stores it in the config history as Node's
-  collector did (`internal/confighist`).
-- passes on Node's exit code when Node stops on its own (75 for an update,
-  so the launcher runs the update step), and on a stop closes Node's stdin
-  and waits for it (10 s, then it is ended).
-
-The `/internal` routes on both sides need `X-SBS-Internal` with a token
-the Go server makes at each start (`SBS_INTERNAL_TOKEN` for Node); without
-it they are a 404. Both servers listen on loopback for them, and the token
-keeps another program on the PC out.
+A few requests the Node server took and the Go server never mapped (a
+SET varbind of a form it does not write, an SNMP settings change with a
+field that is not text, a unit or row index that is not a number) are
+refused with a 400 that says so. A PoE power cycle on a switch whose
+config was saved saves it again, as the Node server did (2.71.0).
 
 Go reads back a write by reading the panels whose last read touched a
 written column again (`go/internal/collector/readback.go`), where Node
@@ -207,34 +173,33 @@ says holds a MAC or an IPv4 address turned into its bytes
 (not an integer, outside 32 bits) is a 502 with net-snmp's own words, after
 every varbind has mapped, as Node answers it. A varbind Go does not map
 (Boolean, BitString, Null, Opaque, Counter64, an IPv6 text address, a value
-of the wrong JSON kind) sends the request, as it came, to Node behind Go.
+of the wrong JSON kind) was handed to Node; since 2.71.0 it is refused with a 400.
 `/api/port/admin` (routes/ports.js) is Go's too: the SET of
 `ifAdminStatus`, 1.2 s, then the admin and oper state read back. Since
 2.52.0 `/api/port/poe` as well: PoE off, on, and a power cycle (off, 3 s,
 on), with the port's state read back. A power cycle on a switch whose
 configuration was saved re-saves it afterwards through the copy table and
-its rlCopyFinished trap, which are Node's: Go reads the saved flag first
-and hands that request, as it came, to Node, before anything is written.
-So does a group or port number that makes no OID.
+its rlCopyFinished trap; until 2.71.0 Go handed that request to Node. A
+group or port number that makes no OID is refused with a 400.
 
 Since 2.53.0 the RADIUS and TACACS+ servers (`/api/aaa/radius`,
 `radius/delete`, `tacacs`, `tacacs/delete`; `api/aaa.go`, routes/aaa.js
 and aaa.js): the same row index and columns, the 409 warning before a key
 goes out on a session without SNMPv3 privacy, and the varbinds mapped as
 `/api/snmp/set` maps them, in one SET. A port number that makes no OID, or
-a key that is not text, goes to Node as it came.
+a key that is not text, went to Node; since 2.71.0 it is refused with a 400.
 
 Since 2.54.0 the reboot schedule and the next boot image
 (`/api/maint/reboot`, `reboot/cancel`, `next-boot`; `api/maint.go`,
 routes/maint.js and switch-maint.js), and deleting a flash file
 (`/api/flash/delete`, routes/flash.js). A unit number that makes no OID
-goes to Node as it came.
+went to Node; since 2.71.0 it is refused with a 400.
 
 Since 2.55.0 the packet capture settings (`/api/opc/configure`, `action`,
 `delete`; `api/opc.go`, routes/opc.js and opc.js) and removing a syslog
 collector (`/api/syslog/remove`, routes/streams.js). Pointing the switch's
-syslog at the app (`/api/syslog/configure`) stays Node's: the syslog
-receiver it names is Node's.
+syslog at the app (`/api/syslog/configure`) moved with the receivers
+(2.61.0); since 2.71.0 its severity must be a number from 0 to 7.
 
 Since 2.56.0 the SNMP settings changes, every `-apply` action of
 `/api/snmp-config/:action` (`status-set`, `recipient-add`, `recipient-delete`,
@@ -244,8 +209,8 @@ snmp-config.js `plan*` and `applyPlan`): the same plan of SET steps, run in
 turn and stopped at the first required step the switch refuses, and the same
 step log. A value JavaScript would read as an object's own property (a
 `toString` access mode, say), a view or name that is not text, or an inform
-timeout or retry count net-snmp would refuse to write goes to Node as it
-came (`SnmpConfigNeedsNode`).
+timeout or retry count net-snmp would refuse to write went to Node; since
+2.71.0 it is refused with a 400 (`SnmpConfigNeedsNode`).
 
 Since 2.57.0 replacing the switch's SSH host key (`/api/access/ssh-host-key`;
 `reads/access_write.go` `ReplaceSshHostKey`, `internal/sshhost`): the key
@@ -337,8 +302,7 @@ background, each kept with its own ETag and `Cache-Control: no-cache`, and
 API answers of 8 KB or more gzipped for a browser that takes it. The app's
 log is Go's too (`go/internal/applog`, logger.js): every line to the
 console and `logs/app.log` (rotated as before), and `POST /api/log` puts
-the page's errors there, secrets redacted. Node behind answers only what
-the Go server does not.
+the page's errors there, secrets redacted.
 
 SNMPv3 since 2.47.0 (`go/internal/snmpx/v3.go`: every method the Node server offers, AES-192 and
 AES-256 with Cisco's key extension or Blumenthal's). Every route the page uses is now the Go
@@ -348,19 +312,22 @@ server's; what is left of Node is taking it out of the bundle.
 
 ```
 go/cmd/sbs-server      the program: PORT, SBS_BIND, stops when stdin closes under the launcher
-go/internal/api        the HTTP server, guard, headers, credentials, the routes, Node behind (hybrid.go)
-go/internal/terminal   the SSH and console terminals over the WebSocket (routes/terminal.js, serial.js)
-go/internal/streams    the syslog and trap receivers (syslog.js, traps.js, trap-refresh.js)
+go/internal/api        the HTTP server, guard, headers, credentials, the routes, the browser tests' hooks (testhooks.go)
+go/internal/terminal   the SSH and console terminals over the WebSocket
+go/internal/streams    the syslog and trap receivers
 go/internal/reads      the switch settings reads, one file per switch-*.js module, its writes in <module>_write.go
-go/internal/health     the Health collection (health.js, collection.js, products.js)
-go/internal/checks     the Health checks and their presets (checks.js)
-go/internal/collector  the background collector, the probe, the server-side panels (collector.js, module-collection.js)
-go/internal/store      history.json, the event log, rotation and atomic writes (history.js, events.js, rotate.js)
+go/internal/health     the Health collection
+go/internal/checks     the Health checks and their presets
+go/internal/collector  the background collector, the probe, the server-side panels
+go/internal/store      history.json, the event log, rotation and atomic writes
 go/internal/snmpx      sessions, the gate, the walk (one subtree or columns together), value formatting
 go/internal/mib        public/mib/oid-db.json (docs/MIB-DB.md)
-go/internal/vault      state.enc (vault.js)
-go/internal/applog     the app's log, logs/app.log (logger.js)
-go/internal/updater    self-update: check, download, prepare (updater.js, update-progress.js, targz.js)
+go/internal/vault      state.enc
+go/internal/confighist the config history
+go/internal/cfgcopy    config copies and fetches over the switch's copy table and TFTP
+go/internal/tftp       the TFTP receiver
+go/internal/applog     the app's log, logs/app.log
+go/internal/updater    self-update: check, download, prepare
 ```
 
 It runs from an install folder (its working folder, or `-app <folder>`)
@@ -370,103 +337,34 @@ elsewhere under the same name (the recorded switch in the checks).
 
 ## How it is checked
 
-- **The browser tests on the Go server alone, in CI** (`Browser tests (Go
-  server alone)` job): `E2E_SERVER=go npm run test:e2e` runs every
-  Playwright test against the Go server with no Node server behind it
-  (`test/e2e/support/serve-go.js`), answering SNMP from the recorded
-  switch through `scripts/snmp-agent.js`. Its reset uses two hooks the Go
+- **Its own tests, in CI** (`Go server` job): `go vet` and `go test`,
+  including the vault and config history against `docs/STORAGE.md` with a
+  file Node's crypto wrote.
+- **The parity cases and the API contract, in CI** (`npm test`):
+  `test/parity.test.js` replays every case under `test/parity/` against the
+  Go server with each recorded switch on real SNMP
+  (`test/e2e/support/serve-go.js`, `scripts/snmp-agent.js`), and
+  `test/api-contract.test.js` checks its routes and answers against
+  `api/openapi.json` and `api/websocket.json`. `test/snmpv3.test.js` reads a
+  v3 agent (`scripts/lib/v3-agent.js`) with every pair of methods and checks
+  the targets it must refuse.
+- **The browser tests, in CI**: every Playwright test against the Go
+  server (`test/e2e/support/serve-go.js`). Its reset uses two hooks the Go
   server offers only with `SBS_TEST_TOKEN` set: `settle` (a save the last
   test left running finishes first) and `flag-settings`.
-- **Offline, in CI** (`Go pilot` job): `go vet`, `go test`, then
-  `node scripts/go-pilot-check.js`. With each recorded switch on real SNMP
-  (`scripts/snmp-agent.js`) it replays every parity case of the five routes
-  against the pilot (a case whose setup calls a route Go does not serve
-  yet, such as a traceroute read after its start, waits for that route),
-  then sends a wider set of requests (`scripts/lib/go-pilot.js requests`:
-  names, GETNEXT, walks of the system group, interface, entity, VLAN,
-  address and LLDP tables, errors, the never-read refusal, a foreign Host
-  and Origin, every settings read, the whole Health collection and five
-  partial ones, the SNMP settings, flash and capture lists, a Refresh, the
-  snapshot, the collector's status and a trap re-read) to the pilot and
-  to the Node server and compares the answers. Before the cases and the
-  comparison each server has the switch saved and read afresh, as the Node
-  test app's reset does. An OID value whose first
-  encoded number is 80 or more (the recordings' scrubbing put documentation
-  addresses, `198.18.…`, into some) is decoded as net-snmp does, so those
-  match too.
-- **The writes, offline, in CI**: every parity case of a moved write
-  route is run on the Go server, then on the Node server from the same
-  recording, and the SET PDUs each sent (the agent's `/sets`) must be the
-  same, in the same order, as well as the answers. Then a wider set of
-  write requests (`scripts/lib/go-pilot.js writeRequests`: each variant
-  of each route, the values each must refuse, and writes the recorded
-  switch refuses) is sent to both servers the same way.
-  `GO_PILOT_CASES=<regex>` runs only the cases whose route matches, and
-  `GO_PILOT_WRITES=1` with it the matching write requests.
-- **The writes, live**: each panel's switch test run with `@go`
-  (`system@go`, `stp@go`, …, `docs/LAB-RUNNER.md`) makes its changes
-  through the Go server with Node behind it, and `go-front` checks a write
-  Go makes is read back by its collector.
-- **Live, on the lab runner**: `scripts/switch-test-go-pilot.js` (test name
-  `go-pilot`) builds the pilot, saves the lab switch in one install folder's
-  vault, starts `node-server.js` and the pilot side by side from it, and
-  sends both servers the same requests. Answers must match except what moves
-  between two reads (counter and time values, the probe's CPU, PoE and
-  uptime). A settings read is asked of Node, Go, then Node again, and a
-  difference that also shows between the two Node answers is the switch
-  moving, not the port; one that is left is asked again, three times in
-  all, before it counts. An SFP module's analog readings (bias, light
-  levels, temperature, supply) wander too fast even for that and are left
-  out. Flash free space moves while the switch writes its logs and is left
-  out. So does the MAC address table in a collection, where a device is
-  learned or ages out between the two reads. A Health collection's time, and the time since the last one, differ
-  by nature and are left out too, and so is its CPU input rate
-  (`rlSctCpuRate`, packets a second reaching the switch's CPU, like the
-  probe's): the collections are that traffic. Both collectors are held
-  off (`COLLECT_INITIAL_DELAY_MS`), so the switch is read only when a
-  request asks; a Refresh (a full collection with every panel) is compared
-  the same way, without flash free space. The snapshot is compared offline
-  only: live, each server's is its own last read, taken at another moment.
-  Temperatures move a degree now and then, and a switch looking for its
-  Plug and Play server switches between "pnpserver" and Cisco's cloud, so
-  those are left out live too. Read only.
 - **The bundle, in CI** on Linux and Windows: `scripts/check-bundle.js` runs
   `scripts/start-check.js` in the unpacked bundle, which starts the program
-  the launcher would, checks the page and `/api/state` come from Node
-  through Go and the `/internal` routes refuse a caller without the token,
-  then closes its stdin and checks both servers stopped.
-- **SNMPv3, offline**: `scripts/go-pilot-check.js` also starts a v3 agent
-  (`scripts/lib/v3-agent.js`, net-snmp's, with one user for each pair of
-  methods) and sends both servers the same v3 reads and the v3 targets they
-  must refuse; the answers must match and Go must read the agent with
-  every pair.
-- **Go in front, live**: `scripts/switch-test-go-front.js` (test name
-  `go-front`) puts the built server in an install folder's `bin/` with the
-  lab switch saved, checks the launcher picks it, starts it as the launcher
-  does, waits for the Go collector's first full read and for the running
-  config it pulls through the Go server's TFTP receiver (UDP 69) to reach the config
-  history, writes the time zone through Go and waits for its collector to
-  read it back onto its snapshot, puts it back, and stops.
-- **The receivers, live**: `scripts/switch-test-receivers.js` (test name
-  `receivers`) starts the Go server in front the same way, with its
-  receivers on UDP 514 and 162, points the lab switch's syslog and a v2c
-  trap recipient at it, changes the time zone, and checks the syslog
-  message and the clock trap arrive, the trap stream carries it, the Go
-  collector re-reads the clock and both are kept under `logs/`; then puts
-  everything back.
-- **The terminal, live**: `scripts/switch-test-terminal.js` (test name
-  `terminal`) starts the Go server in front the same way, adds a throwaway
-  local user through it, signs in over the page's WebSocket (host key
-  remembered on first use, then found again), captures show version and
-  show clock as the tech-support button does, checks a wrong password is
-  refused, and deletes the user.
-- **The WebSocket, offline**: `scripts/go-pilot-check.js` opens the same
-  sessions on both servers as test/api-contract.test.js does; the frames
-  must be Node's, in Node's order, and fit api/websocket.json.
+  the launcher would, checks it answers, then closes its stdin and checks
+  it stopped.
+- **Live, on the lab runner**: every switch test (`docs/LAB-RUNNER.md`)
+  makes its changes through the Go server (`scripts/lib/switch-test-kit.js`
+  `startApp`). `go-front` checks the launcher picks the built server, its
+  collector's first read, the config history and a write read back;
+  `receivers` the syslog and trap receivers; `terminal` the SSH terminal
+  over the page's WebSocket.
 
 ```
-cd go && go build -o sbs-server ./cmd/sbs-server
-node scripts/go-pilot-check.js go/sbs-server
+cd go && go build -o sbs-server ./cmd/sbs-server && go test ./...
 ```
 
 ## What it showed

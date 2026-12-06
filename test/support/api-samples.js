@@ -5,7 +5,7 @@
  * contract (api/openapi.json): one JSON line per answer in `file`, with the
  * route's own path (its pattern, e.g. /api/layout/:host), the method, the
  * URL asked for, the request body, the status and the answer.
- * test/e2e/support/serve.js adds it when SBS_API_SAMPLES names a file;
+ * test/e2e/support/serve-go.js adds it when SBS_API_SAMPLES names a file;
  * `node scripts/api-contract.js draft <file>` drafts the contract's schemas
  * and examples from the lines.
  *

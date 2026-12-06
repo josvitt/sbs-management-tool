@@ -258,6 +258,13 @@ func (s *Server) streamRoutes() {
 			return
 		}
 		host := t["host"].(string)
+		if sev, ok := b["severity"]; ok && sev != nil {
+			n, isNum := sev.(float64)
+			if !isNum || n != float64(int(n)) || n < 0 || n > 7 {
+				fail(w, 400, "severity must be a number from 0 (emergency) to 7 (debug).")
+				return
+			}
+		}
 		started := s.Syslog.Start(envPort("SYSLOG_PORT"))
 		if !started.Listening {
 			why := "unknown reason"

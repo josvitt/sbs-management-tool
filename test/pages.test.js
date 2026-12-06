@@ -87,15 +87,14 @@ test('Health keeps the 30-second checks, with no countdown, and the full read on
   const pages = read('36-pages.js');
   // Edit checks still sorts them by preset (the Checks card does not repeat them).
   assert.match(pages, /fast: 'Every 30 seconds'/);
-  // The checks and their presets are the server's (checks.js); the page shows them by preset.
-  const { places, CHECKS } = require('../checks');
-  const label = (id) => CHECKS.find((c) => c.id === id).label;
+  // The checks and their presets are the server's (go/internal/checks); the page shows them by preset.
+  const goSrc = fs.readFileSync(path.join(__dirname, '..', 'go', 'internal', 'checks', 'checks.go'), 'utf8');
+  const CHECKS = [...goSrc.matchAll(/\{ID: "([^"]+)", Label: "([^"]+)",[^}]*?Place: "([a-z]+)"/g)].map((m) => ({ id: m[1], label: m[2], place: m[3] }));
   assert.deepEqual(['Answering', 'Uptime', 'CPU', 'PoE power', 'CPU input rate', 'Configuration saved'],
     CHECKS.filter((c) => c.place === 'fast').map((c) => c.label));
   for (const name of ['Status light', 'PoE port faults', 'PoE budget', 'Temperature', 'Power supplies', 'Fans', 'Flash free', 'Spanning tree', '802.1X lockouts', 'Port errors']) {
     assert.ok(CHECKS.some((c) => c.label === name && c.place === 'full'), name);
   }
-  assert.equal(typeof places, 'function'); assert.equal(label('reach'), 'Answering');
   // Uptime shows how long the switch has been up, and is not a way into Reboot.
   const uptime = pages.slice(pages.indexOf("key: 'uptime'"), pages.indexOf('return out;', pages.indexOf("key: 'uptime'")));
   assert.match(uptime, /label: 'Uptime'/);

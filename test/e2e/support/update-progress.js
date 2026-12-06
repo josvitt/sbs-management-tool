@@ -4,8 +4,9 @@
  * Where an update is, for the Updates window: its steps, how far each one
  * has got, a log, and a rough time left.
  *
- * updater.js makes one run per Install and calls begin / progress / end /
- * fail / line as it works. The run is kept in memory for the status route
+ * The Node server's run bookkeeping, kept for the browser tests (the Go
+ * server's is go/internal/updater): updater.js made one run per Install and
+ * called begin / progress / end / fail / line as it worked. The run is kept in memory for the status route
  * and written to updates/last-run.json at each step boundary, so the next
  * version (after the restart) can still show the log and finish the
  * "restart" step with how long it took.

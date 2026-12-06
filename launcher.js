@@ -73,7 +73,7 @@ function goProgram(appDir, platform, arch) {
   // Windows on Arm runs the x64 build (no Arm build is made for Windows).
   if (os === 'windows' && cpu === 'arm64' && !fs.existsSync(path.join(appDir, 'bin', name))) name = nameOf('amd64');
   const file = path.join(appDir, 'bin', name);
-  return { command: file, args: ['-app', appDir], name, file, env: { SBS_NODE: process.execPath, SBS_HYBRID: '0' }, check: ['-check', '-app', appDir] };
+  return { command: file, args: ['-app', appDir], name, file, env: { SBS_NODE: process.execPath }, check: ['-check', '-app', appDir] };
 }
 
 function versionOf(appDir) {

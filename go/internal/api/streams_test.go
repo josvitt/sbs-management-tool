@@ -52,6 +52,12 @@ func TestStreamRoutes(t *testing.T) {
 	if w := call(s, "POST", "/api/syslog/configure", "", map[string]any{}); w.Code != 400 {
 		t.Fatalf("configure without a target: %d", w.Code)
 	}
+	for _, sev := range []any{"informational", 8, -1, 2.5} {
+		body := map[string]any{"target": map[string]any{"host": "192.0.2.10"}, "severity": sev}
+		if w := call(s, "POST", "/api/syslog/configure", "", body); w.Code != 400 || !strings.Contains(w.Body.String(), "0 (emergency) to 7") {
+			t.Fatalf("severity %v: %d %s", sev, w.Code, w.Body)
+		}
+	}
 
 	// The live stream, over a real connection: a message sent to the
 	// receiver arrives as an event.

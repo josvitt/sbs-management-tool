@@ -1,74 +1,17 @@
 'use strict';
-// The fixes from the v2.10.2 audit that no other test file covers: the port
-// routes (admin state checked, a PoE on/off left unsaved), the OPC export
-// experiments gone, and the page's lock-out and cleartext rules.
+// The fixes from the v2.10.2 audit that no other test file covers: the OPC
+// export experiments gone, and the page's lock-out and cleartext rules.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
-const http = require('http');
 const vm = require('vm');
-const express = require('express');
-const snmp = require('net-snmp');
-const core = require('../snmp-core');
-const configFetch = require('../config-fetch');
 
 const SRC = path.join(__dirname, '..', 'public', 'src');
 const read = (f) => fs.readFileSync(path.join(SRC, f), 'utf8');
 
-// A switch that answers every GET with `value` and records every SET.
-function fakeSwitch(value) {
-  const sets = [];
-  core.setSessionFactory(() => ({
-    on() {}, close() {},
-    get(oids, cb) { cb(null, oids.map((oid) => ({ oid, type: snmp.ObjectType.Integer, value }))); },
-    set(vbs, cb) { sets.push(vbs.map((v) => ({ oid: v.oid, value: v.value }))); cb(null, vbs); }
-  }));
-  return sets;
-}
-
-async function withApp(register, fn) {
-  const app = express();
-  app.use(express.json());
-  register(app);
-  const server = http.createServer(app);
-  await new Promise((r) => server.listen(0, '127.0.0.1', r));
-  const post = (url, body) => fetch('http://127.0.0.1:' + server.address().port + url, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
-  }).then(async (r) => ({ status: r.status, body: await r.json().catch(() => null) }));
-  try { await fn(post); } finally { server.close(); core.setSessionFactory(null); }
-}
-
-test('port admin takes only up or down, on a real interface number', async () => {
-  const sets = fakeSwitch(1);
-  await withApp(require('../routes/ports'), async (post) => {
-    const target = { host: '10.9.9.1', community: 'x' };
-    assert.equal((await post('/api/port/admin', { target, ifIndex: 3, action: 'sideways' })).status, 400);
-    assert.equal((await post('/api/port/admin', { target, ifIndex: 'abc', action: 'down' })).status, 400);
-    assert.equal(sets.length, 0, 'nothing was written');
-    const r = await post('/api/port/admin', { target, ifIndex: 3, action: 'down' });
-    assert.equal(r.status, 200);
-    assert.deepEqual(sets, [[{ oid: '1.3.6.1.2.1.2.2.1.7.3', value: 2 }]]);
-  });
-});
-
-test('turning PoE off is left unsaved; only a bounce is saved again', async () => {
-  fakeSwitch(1);   // the config reads as saved before the change
-  const saved = [];
-  const real = configFetch.copyConfig;
-  configFetch.copyConfig = async () => { saved.push(true); return { ok: true }; };
-  try {
-    await withApp(require('../routes/ports'), async (post) => {
-      const r = await post('/api/port/poe', { target: { host: '10.9.9.2', community: 'x' }, port: 4, action: 'off' });
-      assert.equal(r.status, 200);
-      assert.equal(r.body.configRestored, null);
-      assert.equal(saved.length, 0, 'a PoE off is not saved to startup');
-    });
-  } finally { configFetch.copyConfig = real; }
-});
-
 test('the OPC export experiments and the diagnostic dump are gone', () => {
-  const routes = fs.readFileSync(path.join(__dirname, '..', 'routes', 'opc.js'), 'utf8');
+  const routes = fs.readFileSync(path.join(__dirname, '..', 'go', 'internal', 'api', 'opc.go'), 'utf8');
   assert.doesNotMatch(routes, /export-to-flash|\/api\/opc\/diag/);
   const opc = require('../opc');
   for (const k of ['planExport', 'planCwTrigger', 'actionRowOids']) assert.equal(opc[k], undefined, k);

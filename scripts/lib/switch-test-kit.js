@@ -69,16 +69,16 @@ function createKit(opts) {
   // switch. Its collector is held off, so the
   // switch is read only when the test asks.
   async function startGo() {
-    const goPilot = require('./go-pilot');
-    const bin = process.env.SBS_GO_SERVER || goPilot.buildPilot();
-    const dir = goPilot.installFolder([]);
+    const goServer = require('./go-server');
+    const bin = process.env.SBS_GO_SERVER || goServer.buildServer();
+    const dir = goServer.installFolder([]);
     const port = 4400 + Math.floor(Math.random() * 400);
     // The trusted SSH keys in the file this test reads (known-hosts.js),
     // not in the copy's own.
     const knownHostsFile = process.env.SBS_KNOWN_HOSTS_FILE || path.join(__dirname, '..', '..', 'known-hosts.json');
     // TFTP on the port the switch uses (69, or TFTP_PORT), as installed: the
     // switch cannot be told another. A test with @go then leaves it to the app.
-    const go = await goPilot.startServer(bin, [], dir, port, { SBS_NODE: process.execPath, SBS_HYBRID: '0', COLLECT_INITIAL_DELAY_MS: '3600000',
+    const go = await goServer.startServer(bin, [], dir, port, { SBS_NODE: process.execPath, COLLECT_INITIAL_DELAY_MS: '3600000',
       SBS_KNOWN_HOSTS_FILE: knownHostsFile, TFTP_PORT: process.env.TFTP_PORT || '' });
     for (let i = 0; i < 300; i++) {
       const up = await fetch('http://127.0.0.1:' + port + '/').then((r) => r.ok).catch(() => false);

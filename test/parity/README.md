@@ -71,7 +71,7 @@ recorded switch takes any.
    added, or holds anything else is a difference.
 
 For this server, `test/parity.test.js` does all of that
-(`test/e2e/support/serve.js` with `SBS_SNMP_AGENT` set routes its SNMP to the
+(`test/e2e/support/serve-go.js` with the Go server, its SNMP going to the
 agent). It is part of `npm test`.
 
 ## The recorded switch's file

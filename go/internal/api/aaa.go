@@ -193,7 +193,6 @@ func (s *Server) aaaWrite(radius, del bool) http.HandlerFunc {
 	}
 	return func(w http.ResponseWriter, r *http.Request) {
 		s.post(func(w http.ResponseWriter, b map[string]any) {
-			raw, _ := b[rawBodyKey].([]byte)
 			t, ok := targetOf(b)
 			if !ok {
 				fail(w, 400, "target.host is required.")
@@ -229,9 +228,7 @@ func (s *Server) aaaWrite(radius, del bool) http.HandlerFunc {
 				pass, err = s.aaaRun(t, list)
 			}
 			if pass {
-				if !s.handOn(w, r, raw) {
-					fail(w, 400, "This "+what+" change needs the Node server, which is not running.")
-				}
+				fail(w, 400, "This "+what+" change is not one the app can make: a value is not of a form it takes.")
 				return
 			}
 			host := t["host"].(string)

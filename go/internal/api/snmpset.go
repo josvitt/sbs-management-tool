@@ -1,9 +1,7 @@
 package api
 
 import (
-	"bytes"
 	"encoding/hex"
-	"io"
 	"log"
 	"math"
 	"net/http"
@@ -172,21 +170,8 @@ func (s *Server) setVarbind(vb any) (sv snmpx.SetVB, pass bool, err error) {
 	return snmpx.SetVB{OID: oid, Type: typ, Value: value}, false, nil
 }
 
-// handOn sends the request, as it came, to the Node server behind.
-func (s *Server) handOn(w http.ResponseWriter, r *http.Request, raw []byte) bool {
-	if s.hybrid == nil {
-		return false
-	}
-	r.Body = io.NopCloser(bytes.NewReader(raw))
-	r.ContentLength = int64(len(raw))
-	r.Header.Set("Content-Length", strconv.Itoa(len(raw)))
-	s.passOn(w, r)
-	return true
-}
-
 func (s *Server) snmpSet(w http.ResponseWriter, r *http.Request) {
 	s.post(func(w http.ResponseWriter, b map[string]any) {
-		raw, _ := b[rawBodyKey].([]byte)
 		t, ok := targetOf(b)
 		list, _ := b["varbinds"].([]any)
 		if !ok || len(list) == 0 {
@@ -204,9 +189,7 @@ func (s *Server) snmpSet(w http.ResponseWriter, r *http.Request) {
 			sv, pass, err := s.setVarbind(vb)
 			if pass {
 				sess.Close()
-				if !s.handOn(w, r, raw) {
-					fail(w, 400, "This SET needs the Node server, which is not running.")
-				}
+				fail(w, 400, "This SET is not one the app can make: a value is not of a form it takes.")
 				return
 			}
 			if _, ok := err.(lateErr); ok {
@@ -317,13 +300,10 @@ func wholeIndex(v any) (string, bool) {
 }
 
 // POST /api/port/poe: a port's PoE on, off, or power-cycled (bounce). A
-// bounce on a switch whose config was saved re-saves it afterwards, which
-// Node does with its copy (and its rlCopyFinished trap): that request is
-// handed on to Node before anything is written, as is a group or port
-// number that does not make an OID.
+// bounce on a switch whose config was saved re-saves it afterwards. A group
+// or port number that does not make an OID is refused.
 func (s *Server) portPoe(w http.ResponseWriter, r *http.Request) {
 	s.post(func(w http.ResponseWriter, b map[string]any) {
-		raw, _ := b[rawBodyKey].([]byte)
 		t, ok := targetOf(b)
 		port, has := b["port"]
 		if !ok || !has {
@@ -350,11 +330,9 @@ func (s *Server) portPoe(w http.ResponseWriter, r *http.Request) {
 				wasSaved = *v == 1
 			}
 		}
-		if !okG || !okP || (bounce && wasSaved == true) {
+		if !okG || !okP {
 			sess.Close()
-			if !s.handOn(w, r, raw) {
-				fail(w, 400, "This PoE action needs the Node server, which is not running.")
-			}
+			fail(w, 400, "group and port must be whole numbers.")
 			return
 		}
 		end := s.hold(b)
@@ -386,8 +364,23 @@ func (s *Server) portPoe(w http.ResponseWriter, r *http.Request) {
 			fail(w, 502, err.Error())
 			return
 		}
+		// A bounce ends where it started, but its two writes mark the
+		// configuration unsaved: when it was saved before, it is saved again.
+		// Turning the power off or on is a real change, left unsaved like any
+		// other change from the app; and a config that was already unsaved
+		// holds someone else's changes, which are not this action's to save.
+		var restored any
+		if bounce && wasSaved == true {
+			if _, err := s.copier(t, -1).CopyConfig("running", "startup", 0, 20*time.Second); err != nil {
+				restored = false
+				log.Printf("[port] Could not re-save after the power cycle: %s %s %s", host, reads.String(port), err.Error())
+			} else {
+				restored = true
+				log.Printf("[port] Configuration re-saved after the power cycle: %s %s", host, reads.String(port))
+			}
+		}
 		log.Printf("[port] PoE action complete: %s %s", host, reads.String(port))
-		out := reads.M{"port": port, "adminEnable": *now, "enabled": *now == 1, "configRestored": nil}
+		out := reads.M{"port": port, "adminEnable": *now, "enabled": *now == 1, "configRestored": restored}
 		if _, ok := b["action"]; ok {
 			out["action"] = action
 		}

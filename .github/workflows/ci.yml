@@ -73,14 +73,13 @@ jobs:
         env:
           SBS_LAUNCHER_SMOKE: '1'
 
-  go-pilot:
-    # The Go pilot (go/, docs/GO-PILOT.md): its own tests, then every parity
-    # case of its routes and a wider set of requests answered as the Node
-    # server answers them, with each recorded switch behind both.
-    name: Go pilot
+  go:
+    # The Go server's own tests (go/). The parity cases, the API contract
+    # and the browser tests run it from the jobs above and below. Node is
+    # here for the tests that check the Go side against Node's own crypto.
+    name: Go server
     runs-on: ubuntu-latest
-    # Each write is made on both servers from the recording, twice over.
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -96,7 +95,6 @@ jobs:
       - run: npm ci
       - run: go vet ./... && go test ./...
         working-directory: go
-      - run: node scripts/go-pilot-check.js
 
   e2e:
     name: Browser tests

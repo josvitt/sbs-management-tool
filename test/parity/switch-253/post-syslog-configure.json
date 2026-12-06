@@ -5,7 +5,7 @@
   "method": "POST",
   "url": "/api/syslog/configure",
   "body": {
-   "severity": "informational",
+   "severity": 6,
    "target": {
     "host": "192.0.2.10"
    }
@@ -16,11 +16,12 @@
   "body": {
    "address": "192.0.2.2",
    "port": 3920,
-   "severity": null,
+   "severity": 6,
+   "severityName": "info",
    "enabledNow": null,
-   "index": 2,
+   "index": 1,
    "method": "single-PDU createAndGo",
-   "table": "rlsnmpSyslogCollectorTable"
+   "table": "snmpSyslogCollectorTable"
   }
  },
  "ignore": [

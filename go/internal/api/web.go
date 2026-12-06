@@ -48,8 +48,6 @@ type Server struct {
 	Updater    *updater.Updater    // updater.js
 
 	restart chan int // the updater's exit code 75
-
-	hybrid *hybrid // the Node server behind, when SBS_NODE names it
 }
 
 // New makes the server for an install folder.
@@ -59,7 +57,6 @@ func New(appDir string) *Server {
 	health.SetAppDir(appDir)
 	s.History = store.NewHistory(appDir)
 	s.Events = store.NewEvents(appDir)
-	s.setupHybrid()
 	s.Collector = s.newCollector()
 	s.newStreams()
 	// Every SET the switch takes is read back onto the snapshot (§3f).
@@ -67,21 +64,13 @@ func New(appDir string) *Server {
 	snmpx.OnSwitchWrite(func(host string, oids []string) { c.AfterWrite(host, oids) })
 	s.mux = &routeMux{ServeMux: http.NewServeMux()}
 	s.routes()
-	if s.hybrid != nil {
-		s.internalRoutes()
-		s.tftpRoutes()
-	} else if t := os.Getenv("SBS_TEST_TOKEN"); t != "" {
+	if t := os.Getenv("SBS_TEST_TOKEN"); t != "" {
 		s.testRoutes(t)
 	}
-	// The page and its files (web.js); what is not one of them goes to Node
-	// behind, or is Express's 404.
+	// The page and its files; anything else is a 404.
 	files := newStatic(filepath.Join(appDir, "public"))
 	s.mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if files.serve(w, r) {
-			return
-		}
-		if s.hybrid != nil {
-			s.passOn(w, r)
 			return
 		}
 		notFound(w, r)

@@ -53,7 +53,6 @@ test('the program is the Go server built for this machine, alone', () => {
   assert.equal(p.command, exe);
   assert.deepEqual(p.args, ['-app', dir]);
   assert.equal(p.env.SBS_NODE, process.execPath);
-  assert.equal(p.env.SBS_HYBRID, '0');
   assert.deepEqual(p.check, ['-check', '-app', dir]);
   // Windows on Arm runs the x64 build.
   assert.equal(launcher.program(dir, {}, 'win32', 'arm64').file, exe);
