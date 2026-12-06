@@ -19,6 +19,7 @@ func (s *Server) writeRoutes() {
 	s.securityWrites()
 	s.qosWrites()
 	s.portWrites()
+	s.accessWrites()
 }
 
 // localAddressFor is config-fetch.js localAddressFor: this machine's own
@@ -425,5 +426,42 @@ func (s *Server) portWrites() {
 	})
 	w("/api/ports/cable-test", "Cable test run", func(r *R, b map[string]any) (M, error) {
 		return r.CableTest(b["ifIndex"], b["kind"])
+	})
+}
+
+// routes/access.js (all but /api/access/ssh-host-key, which also changes
+// the app's trusted keys and stays with Node)
+var accessUserError = regexp.MustCompile(`must be|is \d+ to \d+|\(off\) or \d+ to \d+|is shown only|Enter a|two letters|at most|is the one HTTPS uses|Paste the public key|private key|cut off|already has a key|has no key|ECDSA keys|Paste the certificate|not a certificate the app|different key|Nothing to change|Keep at least one|Unknown SSH algorithm|listed once|kind must be|Turn SSH on first|already the switch's own|presents a different key`)
+
+func (s *Server) accessWrites() {
+	w := func(path, what string, fn writeFn) { s.writeRoute("access", path, what, fn, accessUserError, nil) }
+	// Making a key takes the switch seconds: one try, a long wait.
+	long := map[string]any{"timeout": 30000.0, "retries": 0.0}
+	wl := func(path, what string, fn writeFn) { s.writeRoute("access", path, what, fn, accessUserError, long) }
+	type M = reads.M
+	type R = reads.R
+	w("/api/access/banner", "Banner set", func(r *R, b map[string]any) (M, error) { return r.SetBannerText(b["banner"], b["text"]) })
+	w("/api/access/banner/show", "Banner shown or hidden", func(r *R, b map[string]any) (M, error) {
+		return r.SetBannerShown(b["banner"], b["way"], reads.Truthy(b["on"]))
+	})
+	w("/api/access/lockout", "Sign-in lockout set", func(r *R, b map[string]any) (M, error) {
+		return r.SetLockout(M{"on": reads.Truthy(b["on"]), "attempts": arg(b, "attempts"), "withinSec": arg(b, "withinSec"), "blockSec": arg(b, "blockSec")})
+	})
+	w("/api/access/signin", "Sign-in setting set", func(r *R, b map[string]any) (M, error) { return r.SetSignInSetting(b["setting"], arg(b, "value")) })
+	w("/api/access/lockout/end", "Sign-in block ended", func(r *R, b map[string]any) (M, error) { return r.EndBlock() })
+	wl("/api/access/certificate", "HTTPS certificate made", func(r *R, b map[string]any) (M, error) {
+		return r.GenerateCertificate(M(pick(b, "id", "commonName", "organization", "unit", "locality", "state", "country", "days", "keyBits", "inUse")))
+	})
+	wl("/api/access/certificate/request", "Certificate signing request made", func(r *R, b map[string]any) (M, error) {
+		return r.MakeCertificateRequest(M(pick(b, "id", "commonName", "organization", "unit", "locality", "state", "country")))
+	})
+	wl("/api/access/certificate/import", "Signed certificate installed", func(r *R, b map[string]any) (M, error) {
+		return r.ImportCertificate(M(pick(b, "id", "certificate", "inUse")))
+	})
+	w("/api/access/ssh-algorithms", "SSH server algorithms set", func(r *R, b map[string]any) (M, error) { return r.SetSshAlgorithms(b["kind"], b["list"]) })
+	w("/api/access/ssh-key", "SSH key added", func(r *R, b map[string]any) (M, error) { return r.AddSshKey(b["user"], b["key"]) })
+	w("/api/access/ssh-key/delete", "SSH key deleted", func(r *R, b map[string]any) (M, error) { return r.DeleteSshKey(b["user"]) })
+	w("/api/access/ssh-key/option", "SSH key sign-in set", func(r *R, b map[string]any) (M, error) {
+		return r.SetSshKeyOption(b["option"], reads.Truthy(b["on"]))
 	})
 }
