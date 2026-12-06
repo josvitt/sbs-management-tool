@@ -314,6 +314,37 @@ func TestLinkTrapJoinsRunningRead(t *testing.T) {
 	}
 }
 
+// A targeted read that cannot join the running one starts while it runs:
+// each read answers its own callers, and neither loses its record (a nil
+// t.running crashed the server, 6 Dec 2026).
+func TestOverlappingTargetedReads(t *testing.T) {
+	targetedDelay, targetedFloor = 50*time.Millisecond, 50*time.Millisecond
+	c := New(Deps{
+		Probe: up,
+		Collect: func(_ map[string]any, o CollectOpts) (map[string]any, error) {
+			if o.Only != nil {
+				time.Sleep(300 * time.Millisecond)
+				return map[string]any{"partial": true, "keys": o.Only, "interfaces": []map[string]any{{"index": 1, "up": true}}, "vlans": []map[string]any{}}, nil
+			}
+			return map[string]any{"collectedAt": "1", "alerts": []map[string]any{}, "summary": map[string]any{},
+				"interfaces": []map[string]any{{"index": 1, "up": false}}, "scalars": map[string]map[string]any{}}, nil
+		},
+		LoadSwitches: func() []map[string]any { return []map[string]any{{"target": target("192.0.2.82")}} },
+	})
+	c.Start(false)
+	defer c.Stop()
+	c.pollOnce(map[string]any{"target": target("192.0.2.82")}, false)
+	var a, b map[string]any
+	done := make(chan struct{})
+	go func() { a = c.Refresh("192.0.2.82", Parts{Tables: []string{"interfaces"}}); close(done) }()
+	time.Sleep(150 * time.Millisecond) // the first read is running
+	b = c.Refresh("192.0.2.82", Parts{Tables: []string{"vlans"}})
+	<-done
+	if a == nil || b == nil {
+		t.Fatalf("a read went unanswered: %v %v", a != nil, b != nil)
+	}
+}
+
 func TestAlertSigAndFan(t *testing.T) {
 	if alertSig(map[string]any{"area": "CPU", "message": "CPU at 85.5%"}) != alertSig(map[string]any{"area": "CPU", "message": "CPU at 86%"}) {
 		t.Fatal("numbers are not blanked")
