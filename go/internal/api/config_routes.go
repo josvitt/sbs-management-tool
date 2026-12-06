@@ -9,6 +9,7 @@ import (
 	"github.com/josvitt/sbs-management-tool/go/internal/cfgcopy"
 	"github.com/josvitt/sbs-management-tool/go/internal/reads"
 	"github.com/josvitt/sbs-management-tool/go/internal/snmpx"
+	"github.com/josvitt/sbs-management-tool/go/internal/streams"
 )
 
 // ---- routes/config.js and the restore of routes/maint.js ----
@@ -32,8 +33,10 @@ func tftpPort(b map[string]any) int {
 
 // copier is a Copier for a request's target.
 func (s *Server) copier(t map[string]any, port int) *cfgcopy.Copier {
+	host := t["host"].(string)
 	return &cfgcopy.Copier{
-		Host: t["host"].(string), TFTP: s.TFTP, TftpPort: port,
+		Host: host, TFTP: s.TFTP, TftpPort: port,
+		CopyFinished: func() (<-chan struct{}, func()) { return s.Traps.WaitFor(host, streams.RLCopyFinishedOID) },
 		Open: func() (*reads.R, error) {
 			sess, err := snmpx.Open(snmpx.TargetFrom(t))
 			if err != nil {

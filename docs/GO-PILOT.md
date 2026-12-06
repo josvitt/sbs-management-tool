@@ -24,8 +24,8 @@ With `SBS_NODE` set, the Go server (`go/internal/api/hybrid.go`):
 
 - listens on `PORT` as before and starts `node-server.js` as its own child
   on a free loopback port, with `SBS_LAUNCHED=1`, so Node stops when its
-  stdin closes. Node's syslog and trap receivers stay as they were; the
-  TFTP receiver is Go's (below).
+  stdin closes. The TFTP, syslog and trap receivers are Go's (below):
+  Node starts none of them when `SBS_COLLECTOR_URL` is set.
 - answers the routes it has and hands every other request to Node through
   a reverse proxy: the page and its files, the writes not moved yet, the
   file receivers' routes,
@@ -259,8 +259,10 @@ restoreStartup) and the config history (`go/internal/confighist`, the same
 encrypted files config-history.js writes, with the vault's key):
 `/api/config/fetch`, `/api/config/sync`, `/api/config/restore`,
 `/api/config/history`, `/api/config/history/version` and `/api/tftp/status`.
-The rlCopyFinished trap is not Go's yet, so a copy is done when its row
-says so (or, saving running, when rlRunningCDBequalToStartupCDB does).
+A copy is done when its row says so (or, saving running, when
+rlRunningCDBequalToStartupCDB does), or, since 2.61.0, when the switch's
+rlCopyFinished trap reaches the Go server's trap receiver, whichever comes
+first (config-fetch.js awaitCopyCompletion).
 
 Since 2.60.0 the other copies too: `/api/firmware/stage` and
 `/api/firmware/install` (the image held in memory as routes/maint.js holds
@@ -269,12 +271,21 @@ it, then `PushFile`), `/api/opc/fetch-flash` (`FetchFlashFile`) and
 file over TFTP any more; `tftp-bridge.js` stays for the Node server's own
 use until it leaves the bundle.
 
-The other write still Node's, answered behind Go, is
-`/api/syslog/configure`.
+Since 2.61.0 the syslog and trap receivers (`go/internal/streams`, ports
+of syslog.js, traps.js, trap-refresh.js and source-limit.js) and their
+routes (`go/internal/api/streams.go`, routes/streams.js): UDP 514 and 162
+(`SYSLOG_PORT`, `TRAP_PORT`), `/api/syslog/status`, `stream`, `messages`,
+`collectors` and `configure` (`reads/syslog_write.go`, syslog-config.js),
+`/api/traps/status`, `stream` and `messages`. Each message is kept under
+`logs/syslog/` and `logs/traps/` as Node kept it, a trap that names a part
+of the switch has the Go collector re-read that part, and the streams are
+server-sent events as before. Informs are answered; SNMPv3 traps are not
+read (net-snmp's receiver, with no users, did not read them either). Every
+switch write is now the Go server's.
 
 SNMPv3 since 2.47.0 (`go/internal/snmpx/v3.go`: every method the Node server offers, AES-192 and
-AES-256 with Cisco's key extension or Blumenthal's). Not in Go yet (Node answers them behind it): the writes not listed above, WebSockets,
-logging to `logs/`.
+AES-256 with Cisco's key extension or Blumenthal's). Not in Go yet (Node answers them behind it): WebSockets
+(SSH and serial), the page and its files, the updater, the app's own log.
 
 ## Layout
 
@@ -368,6 +379,13 @@ elsewhere under the same name (the recorded switch in the checks).
   config it pulls through the Go server's TFTP receiver (UDP 69) to reach the config
   history, writes the time zone through Go and waits for its collector to
   read it back onto its snapshot, puts it back, and stops.
+- **The receivers, live**: `scripts/switch-test-receivers.js` (test name
+  `receivers`) starts the Go server in front the same way, with its
+  receivers on UDP 514 and 162, points the lab switch's syslog and a v2c
+  trap recipient at it, changes the time zone, and checks the syslog
+  message and the clock trap arrive, the trap stream carries it, the Go
+  collector re-reads the clock and both are kept under `logs/`; then puts
+  everything back.
 
 ```
 cd go && go build -o sbs-server ./cmd/sbs-server

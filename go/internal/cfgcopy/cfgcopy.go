@@ -116,6 +116,18 @@ type Copier struct {
 	Host     string
 	TFTP     *tftp.Server
 	TftpPort int
+	// CopyFinished waits for the switch's rlCopyFinished trap: a channel
+	// closed when it arrives, and a cancel (snmp-core.js copyFinishedWaiter).
+	// Nil when there is no trap receiver.
+	CopyFinished func() (<-chan struct{}, func())
+}
+
+// trapWait is the copy-finished trap's channel (nil: never) and its cancel.
+func (c *Copier) trapWait() (<-chan struct{}, func()) {
+	if c.CopyFinished == nil {
+		return nil, func() {}
+	}
+	return c.CopyFinished()
 }
 
 func closeR(r *reads.R) {
@@ -154,14 +166,16 @@ type Done struct {
 	State            *string
 }
 
-// AwaitOpts are awaitCopyCompletion's options. The completion trap is not
-// Go's yet: the state column and the predicate decide.
+// AwaitOpts are awaitCopyCompletion's options. Trap is the completion trap,
+// closed when it arrives; the state column and the predicate are polled
+// beside it, and whichever answers first decides.
 type AwaitOpts struct {
 	R                *reads.R
 	Index            int
 	DonePredicate    func() bool
 	RowGoneMeansDone bool
 	Ceiling, Poll    time.Duration
+	Trap             <-chan struct{}
 }
 
 // AwaitCopyCompletion is awaitCopyCompletion: polls the caller's predicate
@@ -180,7 +194,11 @@ func AwaitCopyCompletion(o AwaitOpts) Done {
 	set := func(s string) { last = &s }
 	deadline := time.Now().Add(o.Ceiling)
 	for time.Now().Before(deadline) {
-		time.Sleep(o.Poll)
+		select {
+		case <-time.After(o.Poll):
+		case <-o.Trap:
+			return Done{Finished: true, Via: "trap", State: last}
+		}
 		if o.DonePredicate != nil && o.DonePredicate() {
 			return Done{Finished: true, Via: "predicate", State: last}
 		}
@@ -449,7 +467,9 @@ func (c *Copier) CopyConfig(from, to string, unit int, timeout time.Duration) (r
 		if saving {
 			pred = func() bool { s := readSaved(); return s != nil && *s }
 		}
-		done := AwaitCopyCompletion(AwaitOpts{R: r, Index: index, DonePredicate: pred, RowGoneMeansDone: !saving, Ceiling: timeout, Poll: time.Second})
+		trap, cancel := c.trapWait()
+		done := AwaitCopyCompletion(AwaitOpts{R: r, Index: index, DonePredicate: pred, RowGoneMeansDone: !saving, Ceiling: timeout, Poll: time.Second, Trap: trap})
+		cancel()
 		destroyRow(r, index)
 		var state any
 		if done.State != nil {
@@ -580,7 +600,9 @@ func (c *Copier) PushFile(p Push) (reads.M, error) {
 			continue
 		}
 		// A vanished row is only "done" once the switch has read the whole file.
-		done := AwaitCopyCompletion(AwaitOpts{R: r, Index: index, RowGoneMeansDone: true, Ceiling: timeout, Poll: 2 * time.Second})
+		trap, cancel := c.trapWait()
+		done := AwaitCopyCompletion(AwaitOpts{R: r, Index: index, RowGoneMeansDone: true, Ceiling: timeout, Poll: 2 * time.Second, Trap: trap})
+		cancel()
 		destroyRow(r, index)
 		served := c.TFTP.WasServed(fileName)
 		state := "unknown"
@@ -898,7 +920,9 @@ func (c *Copier) CopyCaptureToFlash(captureName, flashFileName string, unit int,
 	if timeout <= 0 {
 		timeout = 600 * time.Second
 	}
-	done := AwaitCopyCompletion(AwaitOpts{R: r, Index: index, Ceiling: timeout, Poll: 2 * time.Second})
+	trap, cancel := c.trapWait()
+	done := AwaitCopyCompletion(AwaitOpts{R: r, Index: index, Ceiling: timeout, Poll: 2 * time.Second, Trap: trap})
+	cancel()
 	via := "completion via: " + done.Via
 	var state any
 	if done.State != nil {

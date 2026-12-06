@@ -22,6 +22,7 @@ import (
 	"github.com/josvitt/sbs-management-tool/go/internal/health"
 	"github.com/josvitt/sbs-management-tool/go/internal/mib"
 	"github.com/josvitt/sbs-management-tool/go/internal/snmpx"
+	"github.com/josvitt/sbs-management-tool/go/internal/streams"
 	"github.com/josvitt/sbs-management-tool/go/internal/tftp"
 	"github.com/josvitt/sbs-management-tool/go/internal/vault"
 )
@@ -38,6 +39,8 @@ type Server struct {
 	Collector  *collector.Collector
 	TFTP       *tftp.Server        // the app's TFTP server (tftp.js)
 	ConfigHist *confighist.History // config-history.js
+	Syslog     *streams.Syslog     // syslog.js
+	Traps      *streams.Traps      // traps.js
 
 	hybrid *hybrid // the Node server behind, when SBS_NODE names it
 }
@@ -51,6 +54,7 @@ func New(appDir string) *Server {
 	s.Events = store.NewEvents(appDir)
 	s.setupHybrid()
 	s.Collector = s.newCollector()
+	s.newStreams()
 	// Every SET the switch takes is read back onto the snapshot (§3f).
 	c := s.Collector
 	snmpx.OnSwitchWrite(func(host string, oids []string) { c.AfterWrite(host, oids) })

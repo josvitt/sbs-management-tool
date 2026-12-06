@@ -24,7 +24,10 @@ module.exports = function register(app) {
    * so the receiver is started with the app and left running: a trap that
    * arrives while nobody is looking is exactly the one worth having kept.
    */
-  traps.start({
+  // With the Go server in front (SBS_COLLECTOR_URL) the receivers, the
+  // stores under logs/ and these routes are the Go server's
+  // (go/internal/streams, go/internal/api/streams.go): nothing is started here.
+  if (!process.env.SBS_COLLECTOR_URL) traps.start({
     port: Number(process.env.TRAP_PORT) || 162,
     // The part of the switch the trap says changed (trap-refresh.js), carried
     // on the message so the page asks for the same targeted re-read.

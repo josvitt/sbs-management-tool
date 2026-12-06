@@ -1,0 +1,220 @@
+[
+ {
+  "trap": {
+   "name": "linkDown",
+   "oid": "1.3.6.1.6.3.1.1.5.3",
+   "varbinds": [
+    {
+     "oid": "1.3.6.1.2.1.2.2.1.1.5",
+     "name": "ifIndex.5",
+     "value": "5"
+    },
+    {
+     "oid": "1.3.6.1.2.1.2.2.1.7.5",
+     "name": "ifAdminStatus.5",
+     "value": "up (1)"
+    }
+   ]
+  },
+  "want": {
+   "what": "link",
+   "tables": [],
+   "modules": [],
+   "ports": [
+    5
+   ],
+   "portNames": [],
+   "portTables": [
+    "interfaces"
+   ],
+   "full": false
+  }
+ },
+ {
+  "trap": {
+   "name": "rldot1xPortStatusAuthorizedTrap",
+   "oid": "1.3.6.1.4.1.9.6.1.101.0.999",
+   "varbinds": [
+    {
+     "oid": "1.3.6.1.4.1.9.6.1.101.2.3.1.0",
+     "name": "rndErrorDesc.0",
+     "value": "%SEC-I-PORTAUTHORIZED: Port gi1/0/2 is Authorized, Po1 too GI1/0/2"
+    }
+   ]
+  },
+  "want": {
+   "what": "802.1x",
+   "tables": [
+    "dot1xHosts",
+    "dot1xLocked"
+   ],
+   "modules": [],
+   "ports": [],
+   "portNames": [
+    "gi1/0/2",
+    "po1"
+   ],
+   "portTables": [
+    "dot1xPortCfg"
+   ],
+   "full": false
+  }
+ },
+ {
+  "trap": {
+   "name": "topologyChange",
+   "oid": "1.3.6.1.2.1.17.0.2",
+   "varbinds": []
+  },
+  "want": {
+   "what": "spanning-tree",
+   "tables": [
+    "pvstInconsistencies",
+    "stpxInconsistencies",
+    "interfaces",
+    "stpPorts",
+    "stpExtPorts"
+   ],
+   "modules": [],
+   "ports": [],
+   "portNames": [],
+   "portTables": [],
+   "full": false
+  }
+ },
+ {
+  "trap": {
+   "name": "rldot1dStpPortStateForwarding",
+   "oid": "1.3.6.1.4.1.9.6.1.101.0.151",
+   "varbinds": [
+    {
+     "oid": "1.3.6.1.4.1.9.6.1.101.57.2.1.0",
+     "name": "rldot1dStpTrapVrblifIndex.0",
+     "value": "49"
+    }
+   ]
+  },
+  "want": {
+   "what": "spanning-tree",
+   "tables": [
+    "pvstInconsistencies",
+    "stpxInconsistencies"
+   ],
+   "modules": [],
+   "ports": [
+    49
+   ],
+   "portNames": [],
+   "portTables": [
+    "interfaces",
+    "stpPorts",
+    "stpExtPorts"
+   ],
+   "full": false
+  }
+ },
+ {
+  "trap": {
+   "name": "rlSystemClockUpdate.0",
+   "oid": null,
+   "varbinds": []
+  },
+  "want": {
+   "what": "clock",
+   "tables": [],
+   "modules": [
+    "system.time"
+   ],
+   "ports": [],
+   "portNames": [],
+   "portTables": [],
+   "full": false
+  }
+ },
+ {
+  "trap": {
+   "name": "whatever",
+   "oid": "1.3.6.1.4.1.9.6.1.101.0.290",
+   "varbinds": []
+  },
+  "want": {
+   "what": "clock",
+   "tables": [],
+   "modules": [
+    "system.time"
+   ],
+   "ports": [],
+   "portNames": [],
+   "portTables": [],
+   "full": false
+  }
+ },
+ {
+  "trap": {
+   "name": "coldStart",
+   "oid": "1.3.6.1.6.3.1.1.5.1",
+   "varbinds": []
+  },
+  "want": {
+   "what": "restart",
+   "tables": [],
+   "modules": [],
+   "ports": [],
+   "portNames": [],
+   "portTables": [],
+   "full": true
+  }
+ },
+ {
+  "trap": {
+   "name": "rlLockPortTrap",
+   "oid": "x",
+   "varbinds": []
+  },
+  "want": {
+   "what": "port-security",
+   "tables": [],
+   "modules": [
+    "ports.security"
+   ],
+   "ports": [],
+   "portNames": [],
+   "portTables": [],
+   "full": false
+  }
+ },
+ {
+  "trap": {
+   "name": "nothing",
+   "oid": "1.2.3",
+   "varbinds": []
+  },
+  "want": null
+ },
+ {
+  "trap": {
+   "name": "linkUp",
+   "oid": "1.3.6.1.6.3.1.1.5.4",
+   "varbinds": [
+    {
+     "oid": "1.3.6.1.2.1.2.2.1.8.7",
+     "name": "ifOperStatus.7",
+     "value": "up (1)"
+    }
+   ]
+  },
+  "want": {
+   "what": "link",
+   "tables": [],
+   "modules": [],
+   "ports": [
+    7
+   ],
+   "portNames": [],
+   "portTables": [
+    "interfaces"
+   ],
+   "full": false
+  }
+ }
+]
