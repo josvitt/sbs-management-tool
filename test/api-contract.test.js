@@ -116,7 +116,10 @@ test('every example request gets an answer that fits the contract', { timeout: 3
   const app = startApp();
   try {
     await waitFor('http://127.0.0.1:' + PORT + '/api/state', 60000);
-    const reset = (varbinds) => fetch('http://127.0.0.1:' + (PORT + 1) + '/reset', { method: 'POST', body: JSON.stringify({ varbinds: varbinds || [] }) });
+    const reset = async (varbinds) => {
+      const r = await fetch('http://127.0.0.1:' + (PORT + 1) + '/reset', { method: 'POST', body: JSON.stringify({ varbinds: varbinds || [] }) });
+      if (!r.ok) throw new Error('the test app did not reset: ' + r.status + ' ' + await r.text());
+    };
     const send = (method, url, body) => fetch('http://127.0.0.1:' + PORT + url, {
       method, headers: body ? { 'Content-Type': 'application/json' } : {},
       body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(30000)
