@@ -140,7 +140,12 @@ async function main() {
     const setBinding = async (inAcl, v6In) => {
       const vbs = [{ oid: w.QOS_IFPOL.aclIn + sfx, type: 'Integer', value: inAcl }];
       if (b0.v6In != null) vbs.push({ oid: w.QOS_IFPOL.v6In + sfx, type: 'Integer', value: v6In });
-      try { await w.snmpSet(s, vbs); return null; } catch (e) { return e.message; }
+      try { await w.snmpSet(s, vbs); return null; } catch (e) {
+        // A half-made port row (rlQosIfPolicyMapStatus createAndGo, as a
+        // port shaper leaves it) refuses the plain form: the panel then sends
+        // the same SET with the row made active (SWITCH-NOTES, v2.28.1).
+        try { await w.snmpSet(s, vbs.concat([{ oid: w.QOS_IFPOL.rowStatus + sfx, type: 'Integer', value: 1 }])); return null; } catch (e2) { return e.message + '; with the row made active: ' + e2.message; }
+      }
     };
     if (ipList && v6List && !b0.inAcl && !b0.v6In) {
       let err = await setBinding(Number(ipList.idx), Number(v6List.idx));
@@ -161,6 +166,7 @@ async function main() {
         const forms = [
           ['the input column alone', [{ oid: w.QOS_IFPOL.aclIn + sfx, type: 'Integer', value: Number(macList.idx) }]],
           ['with the default action', [{ oid: w.QOS_IFPOL.aclIn + sfx, type: 'Integer', value: Number(macList.idx) }, { oid: w.QOS_IFPOL.defIn + sfx, type: 'Integer', value: b0.defIn || 1 }]],
+          ['with the row made active', [{ oid: w.QOS_IFPOL.aclIn + sfx, type: 'Integer', value: Number(macList.idx) }, { oid: w.QOS_IFPOL.rowStatus + sfx, type: 'Integer', value: 1 }]],
           ['with an empty IPv6 column', [{ oid: w.QOS_IFPOL.aclIn + sfx, type: 'Integer', value: Number(macList.idx) }].concat(b0.v6In != null ? [{ oid: w.QOS_IFPOL.v6In + sfx, type: 'Integer', value: 0 }] : [])]
         ];
         const tried = [];

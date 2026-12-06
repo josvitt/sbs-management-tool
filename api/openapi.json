@@ -5445,6 +5445,7 @@
     "x-writes-switch": false
    },
    "get": {
+    "description": "Written by hand (x-hand-written): a sample holds only the readings the browser had at that moment, so every field but t can be missing (history.js append).",
     "operationId": "get_api_history",
     "responses": {
      "200": {
@@ -5478,9 +5479,6 @@
              }
             },
             "required": [
-             "cpu",
-             "cpuPps",
-             "poeW",
              "t"
             ],
             "type": "object"
@@ -5507,6 +5505,7 @@
      "status": 200,
      "url": "/api/history?host=192.0.2.10&since=86400000"
     },
+    "x-hand-written": true,
     "x-verified": true,
     "x-writes-switch": false
    },

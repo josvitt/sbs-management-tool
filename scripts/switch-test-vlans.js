@@ -310,13 +310,23 @@ async function main() {
     now = await rd();
     check('put the description back', !e && now.alias === st.alias, e || ('reads ' + JSON.stringify(now.alias)));
 
-    // Every value the editor offers. The first run's flow control 2 -> 3
-    // (auto-negotiation) was refused with WrongValue, so what each port of
-    // the switch holds is listed too.
+    // Every value the editor offers, and what each port of the switch holds.
     const flowAll = await walk(IFSET.flow);
     const counts = {}; for (const r of flowAll) counts[r.value] = (counts[r.value] || 0) + 1;
     say('  flow control on the switch\'s ports: ' + Object.entries(counts).map(([v, n]) => n + ' x ' + v).join(', '));
-    for (const [k, label, opts] of [['flow', 'flow control', [1, 3, 2]], ['mdix', 'MDI/MDIX', [2, 1, 3]]]) {
+    // The switch refuses flow control auto (3) on a port that does not hold
+    // it (SWITCH-NOTES, port settings), so the editor offers it only there.
+    if (st.flow != null && st.flow !== 3) {
+      e = await one('flow', 'Integer', 3);
+      now = await rd();
+      say('  flow control auto on a port without it: ' + (e || 'accepted, reads ' + now.flow));
+      if (!e && now.flow !== st.flow) {
+        e = await one('flow', 'Integer', st.flow);
+        now = await rd();
+        check('flow control back to ' + st.flow, !e && now.flow === st.flow, e || ('reads ' + now.flow));
+      }
+    }
+    for (const [k, label, opts] of [['flow', 'flow control', st.flow === 3 ? [1, 2, 3] : [1, 2]], ['mdix', 'MDI/MDIX', [2, 1, 3]]]) {
       if (st[k] == null) { say('SKIP ' + label + ': not reported'); continue; }
       for (const to of opts.filter((v) => v !== st[k])) {
         e = await one(k, 'Integer', to);

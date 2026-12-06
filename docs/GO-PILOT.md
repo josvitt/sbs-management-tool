@@ -187,10 +187,21 @@ address (`/api/ports/lldp-location`) is sent in the order the page wrote
 its parts: Go's maps forget that order, so `api/web.go keyOrder` reads it
 from the request's own JSON.
 
+Since 2.51.0 Go answers `/api/snmp/set` (`api/snmpset.go`, routes/snmp.js
+with `mapSetVarbinds`): the integer, counter, gauge, time-ticks, string,
+OID and address types, with `valueHex`, and a string to an OID the MIB
+says holds a MAC or an IPv4 address turned into its bytes
+(`textToOctets`). A value net-snmp refuses only as it writes the message
+(not an integer, outside 32 bits) is a 502 with net-snmp's own words, after
+every varbind has mapped, as Node answers it. A varbind Go does not map
+(Boolean, BitString, Null, Opaque, Counter64, an IPv6 text address, a value
+of the wrong JSON kind) sends the request, as it came, to Node behind Go.
+`/api/port/admin` (routes/ports.js) is Go's too: the SET of
+`ifAdminStatus`, 1.2 s, then the admin and oper state read back.
+
 The other writes (`/api/access/ssh-host-key`, which also changes the app's
-trusted keys, `/api/port/poe` and `/api/port/admin`,
-`/api/snmp/set`, AAA, maintenance, the config actions) are still Node's,
-answered behind Go.
+trusted keys, `/api/port/poe`, which saves the config after a bounce, AAA,
+maintenance, the config actions) are still Node's, answered behind Go.
 
 SNMPv3 since 2.47.0 (`go/internal/snmpx/v3.go`: every method the Node server offers, AES-192 and
 AES-256 with Cisco's key extension or Blumenthal's). Not in Go yet (Node answers them behind it): the writes not listed above, WebSockets,
