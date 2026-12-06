@@ -300,3 +300,97 @@ func (s *Server) portAdmin(w http.ResponseWriter, b map[string]any) {
 	log.Printf("[port] Admin state changed: %s %d", host, ifx)
 	writeJSON(w, 200, out)
 }
+
+const (
+	pethAdminOID   = "1.3.6.1.2.1.105.1.1.1.3"
+	configEqualOID = "1.3.6.1.4.1.9.6.1.101.1.13.0"
+)
+
+// wholeIndex is a body value Number() turns into a whole number of 0 or
+// more, as its OID text; ok false where the OID would not be one.
+func wholeIndex(v any) (string, bool) {
+	n := reads.Number(v)
+	if math.IsNaN(n) || math.IsInf(n, 0) || n < 0 || n != math.Trunc(n) || n > 4294967295 {
+		return "", false
+	}
+	return strconv.FormatInt(int64(n), 10), true
+}
+
+// POST /api/port/poe: a port's PoE on, off, or power-cycled (bounce). A
+// bounce on a switch whose config was saved re-saves it afterwards, which
+// Node does with its copy (and its rlCopyFinished trap): that request is
+// handed on to Node before anything is written, as is a group or port
+// number that does not make an OID.
+func (s *Server) portPoe(w http.ResponseWriter, r *http.Request) {
+	s.post(func(w http.ResponseWriter, b map[string]any) {
+		raw, _ := b[rawBodyKey].([]byte)
+		t, ok := targetOf(b)
+		port, has := b["port"]
+		if !ok || !has {
+			fail(w, 400, "target.host and port are required.")
+			return
+		}
+		g := reads.Number(arg(b, "group"))
+		if math.IsNaN(g) || g == 0 {
+			g = 1
+		}
+		gs, okG := wholeIndex(g)
+		ps, okP := wholeIndex(port)
+		action := b["action"]
+		bounce := action != "off" && action != "on"
+		sess, err := snmpx.Open(snmpx.TargetFrom(t))
+		if err != nil {
+			fail(w, 400, err.Error())
+			return
+		}
+		rd := reads.New(sess, s.MIB)
+		var wasSaved any
+		if okG && okP {
+			if v := rd.Int(configEqualOID); v != nil {
+				wasSaved = *v == 1
+			}
+		}
+		if !okG || !okP || (bounce && wasSaved == true) {
+			sess.Close()
+			if !s.handOn(w, r, raw) {
+				fail(w, 400, "This PoE action needs the Node server, which is not running.")
+			}
+			return
+		}
+		end := s.hold(b)
+		defer end()
+		defer sess.Close()
+		host := t["host"].(string)
+		oid := pethAdminOID + "." + gs + "." + ps
+		log.Printf("[port] PoE action: %s %s %s", host, reads.String(port), reads.String(action))
+		set := func(v int) error { return rd.SetVarbinds(reads.I(oid, v)) }
+		switch {
+		case action == "off":
+			err = set(2)
+		case action == "on":
+			err = set(1)
+		default:
+			if err = set(2); err == nil {
+				time.Sleep(3 * time.Second)
+				err = set(1)
+			}
+		}
+		var now *float64
+		if err == nil {
+			if now = rd.Int(oid); now == nil {
+				err = reads.Fail("no value for " + oid)
+			}
+		}
+		if err != nil {
+			log.Printf("[port] PoE action failed: %s %s %s", host, reads.String(port), err.Error())
+			fail(w, 502, err.Error())
+			return
+		}
+		log.Printf("[port] PoE action complete: %s %s", host, reads.String(port))
+		out := reads.M{"port": port, "adminEnable": *now, "enabled": *now == 1, "configRestored": nil}
+		if _, ok := b["action"]; ok {
+			out["action"] = action
+		}
+		writeJSON(w, 200, out)
+	})(w, r)
+}

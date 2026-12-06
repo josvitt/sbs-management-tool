@@ -343,7 +343,7 @@ const WRITE_ROUTES = [
   'ports/protected', 'ports/udld', 'ports/udld/port', 'ports/green', 'ports/green/port', 'ports/cable-test',
   'access/banner', 'access/banner/show', 'access/lockout', 'access/signin', 'access/lockout/end', 'access/certificate',
   'access/certificate/request', 'access/certificate/import', 'access/ssh-algorithms', 'access/ssh-key',
-  'access/ssh-key/delete', 'access/ssh-key/option', 'snmp/set', 'port/admin'
+  'access/ssh-key/delete', 'access/ssh-key/option', 'snmp/set', 'port/admin', 'port/poe'
 ].map((r) => 'POST /api/' + r));
 
 /**
@@ -804,7 +804,13 @@ function writeRequests(host) {
     w('port 3 up, as text', 'port/admin', { ifIndex: '3', action: 'up' }),
     w('port admin, bad action', 'port/admin', { ifIndex: 3, action: 'off' }),
     w('port admin, no port', 'port/admin', { action: 'up' }),
-    w('port admin, null port', 'port/admin', { ifIndex: null, action: 'up' })
+    w('port admin, null port', 'port/admin', { ifIndex: null, action: 'up' }),
+    // routes/ports.js /api/port/poe
+    w('PoE off on port 2', 'port/poe', { group: 1, port: 2, action: 'off' }),
+    w('PoE on on port 2, as text, no group', 'port/poe', { port: '2', action: 'on' }),
+    w('PoE bounce on port 2', 'port/poe', { group: 1, port: 2, action: 'bounce' }),
+    w('PoE with no action and a null port', 'port/poe', { port: null, action: null }),
+    w('PoE, no port', 'port/poe', { action: 'on' })
   ];
 }
 

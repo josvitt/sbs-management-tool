@@ -197,11 +197,17 @@ every varbind has mapped, as Node answers it. A varbind Go does not map
 (Boolean, BitString, Null, Opaque, Counter64, an IPv6 text address, a value
 of the wrong JSON kind) sends the request, as it came, to Node behind Go.
 `/api/port/admin` (routes/ports.js) is Go's too: the SET of
-`ifAdminStatus`, 1.2 s, then the admin and oper state read back.
+`ifAdminStatus`, 1.2 s, then the admin and oper state read back. Since
+2.52.0 `/api/port/poe` as well: PoE off, on, and a power cycle (off, 3 s,
+on), with the port's state read back. A power cycle on a switch whose
+configuration was saved re-saves it afterwards through the copy table and
+its rlCopyFinished trap, which are Node's: Go reads the saved flag first
+and hands that request, as it came, to Node, before anything is written.
+So does a group or port number that makes no OID.
 
 The other writes (`/api/access/ssh-host-key`, which also changes the app's
-trusted keys, `/api/port/poe`, which saves the config after a bounce, AAA,
-maintenance, the config actions) are still Node's, answered behind Go.
+trusted keys, AAA, maintenance, the config actions) are still Node's,
+answered behind Go.
 
 SNMPv3 since 2.47.0 (`go/internal/snmpx/v3.go`: every method the Node server offers, AES-192 and
 AES-256 with Cisco's key extension or Blumenthal's). Not in Go yet (Node answers them behind it): the writes not listed above, WebSockets,
