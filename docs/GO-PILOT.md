@@ -26,8 +26,8 @@ With `SBS_NODE` set, the Go server (`go/internal/api/hybrid.go`):
   on a free loopback port, with `SBS_LAUNCHED=1`, so Node stops when its
   stdin closes. Node's TFTP, syslog and trap receivers stay as they were.
 - answers the routes it has and hands every other request to Node through
-  a reverse proxy: the page and its files, the writes not moved yet (an
-  `/api/snmp-config/*-apply` action included), the file receivers' routes,
+  a reverse proxy: the page and its files, the writes not moved yet, the
+  file receivers' routes,
   SSH and serial (WebSockets), the updater. The browser's Host header is
   kept, so Node's request guard sees the name the browser used; Node's own
   security headers replace Go's on what Node answers.
@@ -111,8 +111,8 @@ The module reads the background collector keeps (2.45.0):
 | `POST /api/flash/list` | `routes/flash.js listFlash`: `flash.go` |
 | `POST /api/opc/list` | `routes/opc.js listCaptures`, `opc.js parseCaptureList`: `opc.go` |
 
-The `-apply` actions of `/api/snmp-config` are writes: Node answers them
-behind Go, and Go alone answers 501 until they move.
+The `-apply` actions of `/api/snmp-config` are writes, in Go since 2.56.0
+(below).
 
 The background collector and its routes (2.46.0):
 
@@ -224,11 +224,21 @@ collector (`/api/syslog/remove`, routes/streams.js). Pointing the switch's
 syslog at the app (`/api/syslog/configure`) stays Node's: the syslog
 receiver it names is Node's.
 
+Since 2.56.0 the SNMP settings changes, every `-apply` action of
+`/api/snmp-config/:action` (`status-set`, `recipient-add`, `recipient-delete`,
+`community-add`, `community-modify`, `community-delete`, `group-add`,
+`group-modify`, `user-delete`, `target-row-delete`; `reads/snmpconfig_write.go`,
+snmp-config.js `plan*` and `applyPlan`): the same plan of SET steps, run in
+turn and stopped at the first required step the switch refuses, and the same
+step log. A value JavaScript would read as an object's own property (a
+`toString` access mode, say), a view or name that is not text, or an inform
+timeout or retry count net-snmp would refuse to write goes to Node as it
+came (`SnmpConfigNeedsNode`).
+
 The other writes are still Node's, answered behind Go: the ones that move
 a file over TFTP (config fetch, sync and restore, firmware, the capture
 copy, the OPC fetch), `/api/access/ssh-host-key`, which also changes the
-app's trusted keys, `/api/syslog/configure`, and the SNMP settings
-(`/api/snmp-config/:action`).
+app's trusted keys, and `/api/syslog/configure`.
 
 SNMPv3 since 2.47.0 (`go/internal/snmpx/v3.go`: every method the Node server offers, AES-192 and
 AES-256 with Cisco's key extension or Blumenthal's). Not in Go yet (Node answers them behind it): the writes not listed above, WebSockets,

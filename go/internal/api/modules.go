@@ -1,6 +1,7 @@
 package api
 
 import (
+	"log"
 	"net/http"
 	"strings"
 
@@ -9,22 +10,31 @@ import (
 )
 
 // The module reads the collector keeps: SNMP configuration
-// (routes/snmp-config.js, its read actions), the flash listing
+// (routes/snmp-config.js, its reads and its *-apply writes), the flash listing
 // (routes/flash.js) and the capture points (routes/opc.js).
 func (s *Server) moduleRoutes() {
 	s.mux.HandleFunc("POST /api/snmp-config/{action}", func(w http.ResponseWriter, r *http.Request) {
 		action := r.PathValue("action")
-		if s.hybrid != nil && strings.HasSuffix(action, "-apply") {
-			s.passOn(w, r) // the writes stay in the Node server until phase 3
-			return
-		}
-		s.post(func(w http.ResponseWriter, b map[string]any) { s.snmpConfig(w, b, action) })(w, r)
+		s.post(func(w http.ResponseWriter, b map[string]any) { s.snmpConfig(w, r, b, action) })(w, r)
 	})
 	s.readRoute("/api/flash/list", func(r *reads.R, b map[string]any) (any, error) { return r.ListFlash() })
 	s.readRoute("/api/opc/list", func(r *reads.R, b map[string]any) (any, error) { return r.ListCaptures() })
 }
 
-func (s *Server) snmpConfig(w http.ResponseWriter, b map[string]any, action string) {
+func (s *Server) snmpConfig(w http.ResponseWriter, r *http.Request, b map[string]any, action string) {
+	apply := strings.HasSuffix(action, "-apply")
+	if apply && reads.SnmpConfigNeedsNode(action, b) {
+		raw, _ := b[rawBodyKey].([]byte)
+		if !s.handOn(w, r, raw) {
+			fail(w, 400, "This SNMP settings change needs the Node server, which is not running.")
+		}
+		return
+	}
+	if apply {
+		// write-hold.js: every *-apply action holds the collection.
+		end := s.hold(b)
+		defer end()
+	}
 	t, ok := targetOf(b)
 	if !ok {
 		fail(w, 400, "target.host is required.")
@@ -36,9 +46,22 @@ func (s *Server) snmpConfig(w http.ResponseWriter, b map[string]any, action stri
 		return
 	}
 	defer sess.Close()
-	if strings.HasSuffix(action, "-apply") {
-		// The writes come with phase 3; the Node server answers them for now.
-		fail(w, 501, "This change is not in the Go server yet.")
+	if apply {
+		out, known, err := reads.New(sess, s.MIB).SnmpConfigApply(action, b)
+		if !known {
+			fail(w, 404, "Unknown action: "+action)
+			return
+		}
+		if err != nil {
+			log.Printf("[snmp-config] %s failed: %s", action, err.Error())
+			writeJSON(w, 400, map[string]any{"ok": false, "error": err.Error()})
+			return
+		}
+		res := map[string]any{"ok": true}
+		for k, v := range out {
+			res[k] = v
+		}
+		writeJSON(w, 200, res)
 		return
 	}
 	meta := reads.SnmpMeta{Version: t["version"], Community: t["community"]}

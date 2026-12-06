@@ -80,10 +80,10 @@ func TestHandedOnToNode(t *testing.T) {
 	rw := s.hybrid.proxy.Rewrite
 	s.hybrid.proxy.Rewrite = func(p *httputil.ProxyRequest) { rw(p); p.SetURL(u); p.Out.Host = p.In.Host }
 
-	// The page, a route Go does not have, and a write of a route it reads.
+	// The page, a route Go does not have, and a write Go leaves to Node.
 	call(s, "GET", "/", "", nil)
 	call(s, "POST", "/api/vlans/create", "", map[string]any{})
-	call(s, "POST", "/api/snmp-config/community-apply", "x", map[string]any{})
+	call(s, "POST", "/api/snmp-config/community-add-apply", "x", map[string]any{"target": map[string]any{"host": "192.0.2.1"}, "cfg": map[string]any{"view": 1.0}})
 	// What Go answers itself.
 	if w := call(s, "GET", "/api/mib/stats", "", nil); w.Code != 200 {
 		t.Fatalf("mib stats: %d", w.Code)
@@ -91,7 +91,7 @@ func TestHandedOnToNode(t *testing.T) {
 	want := []string{
 		"GET / host=127.0.0.1:3000 internal=",
 		"POST /api/vlans/create host=127.0.0.1:3000 internal=",
-		"POST /api/snmp-config/community-apply host=127.0.0.1:3000 internal=",
+		"POST /api/snmp-config/community-add-apply host=127.0.0.1:3000 internal=",
 	}
 	if len(got) != len(want) {
 		t.Fatalf("handed on %v, want %v", got, want)
