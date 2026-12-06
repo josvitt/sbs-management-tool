@@ -113,6 +113,7 @@ function finish(key, xfer) {
 function onMessage(msg, rinfo) {
   if (msg.length < 4) return;
   const op = msg.readUInt16BE(0);
+  if (process.env.TFTP_TRACE === '1') log.info('tftp', 'trace in', { op, block: op === OP_ACK || op === OP_DATA ? msg.readUInt16BE(2) : undefined, from: rinfo.address + ':' + rinfo.port, len: msg.length, text: op === OP_ERROR ? msg.slice(4).toString('latin1') : undefined });
   const key = rinfo.address + ':' + rinfo.port;
 
   if (op === OP_WRQ) {
@@ -309,6 +310,7 @@ function writeBlock(xfer) {
   // servers do for files larger than 65535 blocks.
   pkt.writeUInt16BE(n & 0xffff, 2);
   data.copy(pkt, 4);
+  if (process.env.TFTP_TRACE === '1') log.info('tftp', 'trace out', { block: n, len: data.length, to: xfer.rinfo.address + ':' + xfer.rinfo.port });
   socket.send(pkt, xfer.rinfo.port, xfer.rinfo.address);
 }
 
