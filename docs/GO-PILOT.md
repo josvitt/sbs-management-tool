@@ -212,9 +212,16 @@ goes out on a session without SNMPv3 privacy, and the varbinds mapped as
 `/api/snmp/set` maps them, in one SET. A port number that makes no OID, or
 a key that is not text, goes to Node as it came.
 
-The other writes (`/api/access/ssh-host-key`, which also changes the app's
-trusted keys, maintenance, the config actions) are still Node's, answered
-behind Go.
+Since 2.54.0 the reboot schedule and the next boot image
+(`/api/maint/reboot`, `reboot/cancel`, `next-boot`; `api/maint.go`,
+routes/maint.js and switch-maint.js), and deleting a flash file
+(`/api/flash/delete`, routes/flash.js). A unit number that makes no OID
+goes to Node as it came.
+
+The other writes are still Node's, answered behind Go: the ones that move
+a file over TFTP (config fetch, sync and restore, firmware, the capture
+copy, the OPC fetch), `/api/access/ssh-host-key`, which also changes the
+app's trusted keys, and the config actions (snmp-config, OPC, syslog).
 
 SNMPv3 since 2.47.0 (`go/internal/snmpx/v3.go`: every method the Node server offers, AES-192 and
 AES-256 with Cisco's key extension or Blumenthal's). Not in Go yet (Node answers them behind it): the writes not listed above, WebSockets,
