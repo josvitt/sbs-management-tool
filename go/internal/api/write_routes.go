@@ -431,7 +431,7 @@ func (s *Server) portWrites() {
 
 // routes/access.js (all but /api/access/ssh-host-key, which also changes
 // the app's trusted keys and stays with Node)
-var accessUserError = regexp.MustCompile(`must be|is \d+ to \d+|\(off\) or \d+ to \d+|is shown only|Enter a|two letters|at most|is the one HTTPS uses|Paste the public key|private key|cut off|already has a key|has no key|ECDSA keys|Paste the certificate|not a certificate the app|different key|Nothing to change|Keep at least one|Unknown SSH algorithm|listed once|kind must be|Turn SSH on first|already the switch's own|presents a different key`)
+var accessUserError = regexp.MustCompile(`must be|is \d+ to \d+|\(off\) or \d+ to \d+|is shown only|Enter a|two letters|at most|is the one HTTPS uses|Paste the public key|private key|cut off|already has a key|has no key|ECDSA key|Paste the certificate|not a certificate the app|different key|Nothing to change|Keep at least one|Unknown SSH algorithm|listed once|kind must be|Turn SSH on first|already the switch's own|presents a different key`)
 
 func (s *Server) accessWrites() {
 	w := func(path, what string, fn writeFn) { s.writeRoute("access", path, what, fn, accessUserError, nil) }
