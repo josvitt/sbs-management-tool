@@ -205,9 +205,16 @@ its rlCopyFinished trap, which are Node's: Go reads the saved flag first
 and hands that request, as it came, to Node, before anything is written.
 So does a group or port number that makes no OID.
 
+Since 2.53.0 the RADIUS and TACACS+ servers (`/api/aaa/radius`,
+`radius/delete`, `tacacs`, `tacacs/delete`; `api/aaa.go`, routes/aaa.js
+and aaa.js): the same row index and columns, the 409 warning before a key
+goes out on a session without SNMPv3 privacy, and the varbinds mapped as
+`/api/snmp/set` maps them, in one SET. A port number that makes no OID, or
+a key that is not text, goes to Node as it came.
+
 The other writes (`/api/access/ssh-host-key`, which also changes the app's
-trusted keys, AAA, maintenance, the config actions) are still Node's,
-answered behind Go.
+trusted keys, maintenance, the config actions) are still Node's, answered
+behind Go.
 
 SNMPv3 since 2.47.0 (`go/internal/snmpx/v3.go`: every method the Node server offers, AES-192 and
 AES-256 with Cisco's key extension or Blumenthal's). Not in Go yet (Node answers them behind it): the writes not listed above, WebSockets,

@@ -343,7 +343,8 @@ const WRITE_ROUTES = [
   'ports/protected', 'ports/udld', 'ports/udld/port', 'ports/green', 'ports/green/port', 'ports/cable-test',
   'access/banner', 'access/banner/show', 'access/lockout', 'access/signin', 'access/lockout/end', 'access/certificate',
   'access/certificate/request', 'access/certificate/import', 'access/ssh-algorithms', 'access/ssh-key',
-  'access/ssh-key/delete', 'access/ssh-key/option', 'snmp/set', 'port/admin', 'port/poe'
+  'access/ssh-key/delete', 'access/ssh-key/option', 'snmp/set', 'port/admin', 'port/poe',
+  'aaa/radius', 'aaa/radius/delete', 'aaa/tacacs', 'aaa/tacacs/delete'
 ].map((r) => 'POST /api/' + r));
 
 /**
@@ -810,7 +811,23 @@ function writeRequests(host) {
     w('PoE on on port 2, as text, no group', 'port/poe', { port: '2', action: 'on' }),
     w('PoE bounce on port 2', 'port/poe', { group: 1, port: 2, action: 'bounce' }),
     w('PoE with no action and a null port', 'port/poe', { port: null, action: null }),
-    w('PoE, no port', 'port/poe', { action: 'on' })
+    w('PoE, no port', 'port/poe', { action: 'on' }),
+    // routes/aaa.js
+    w('RADIUS add with a key, not confirmed', 'aaa/radius', { address: '192.0.2.50', key: 'sbs-test' }),
+    w('RADIUS add with a key, confirmed', 'aaa/radius', { address: '192.0.2.50', key: 'sbs-test', confirm: true, timeout: 5, retries: '3', deadtime: '', priority: null, usage: 'Login' }),
+    w('RADIUS edit, global key, other ports', 'aaa/radius', { address: ' 192.0.2.50 ', authPort: '1645', acctPort: 1646, edit: true, useGlobalKey: true, usage: '802.1X' }),
+    w('RADIUS add, a timeout that is not whole', 'aaa/radius', { address: '192.0.2.51', timeout: 2.5 }),
+    w('RADIUS add, no address', 'aaa/radius', { key: 'x' }),
+    w('RADIUS add, a name for an address', 'aaa/radius', { address: 'radius.example' }),
+    w('RADIUS add, an address out of range', 'aaa/radius', { address: '192.0.2.256' }),
+    w('RADIUS delete', 'aaa/radius/delete', { address: '192.0.2.50', authPort: 'x' }),
+    w('RADIUS delete, IPv6', 'aaa/radius/delete', { address: '2001:db8::1' }),
+    w('RADIUS delete, no address', 'aaa/radius/delete', {}),
+    w('TACACS add, global key, port 4949', 'aaa/tacacs', { address: '192.0.2.60', useGlobalKey: 1, port: '4949', timeout: 10, priority: 2 }),
+    w('TACACS add with a key, not confirmed', 'aaa/tacacs', { address: '192.0.2.60', key: 'k' }),
+    w('TACACS edit, key confirmed', 'aaa/tacacs', { address: '192.0.2.60', key: 'k', confirm: 'yes', edit: 1 }),
+    w('TACACS delete', 'aaa/tacacs/delete', { address: '192.0.2.60' }),
+    w('TACACS delete, a name', 'aaa/tacacs/delete', { address: 'tacacs.example' })
   ];
 }
 
