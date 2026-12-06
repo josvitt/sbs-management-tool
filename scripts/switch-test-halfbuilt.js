@@ -41,7 +41,7 @@ const finish = (server, restored) => kit.finish(server, { closing: restored ? 'R
 
 async function main() {
   await kit.refuseIfAppRunning('it holds the TFTP port');
-  const server = await kit.startApp((app) => { require('../routes/system')(app); require('../routes/maint')(app); }, { hideWarnings: true });
+  const server = await kit.startApp();
   const status = () => post('/api/system/status');
   const configFetch = require('../config-fetch');
   const running = async () => {

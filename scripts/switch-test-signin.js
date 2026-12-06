@@ -47,7 +47,7 @@ const TRY = {
 
 async function main() {
   await kit.refuseIfAppRunning();
-  const server = await kit.startApp((app) => require('../routes/access')(app));
+  const server = await kit.startApp();
   const oids = Object.values(access.SIGNIN).map(([oid]) => oid);
   const before = await kit.snapshot({ objects: oids });
   say('read before: ' + Object.keys(access.SIGNIN).map((k) => k + ' ' + (before[access.SIGNIN[k][0]] ? kit.enc(before[access.SIGNIN[k][0]].value) : '(none)')).join(', '));

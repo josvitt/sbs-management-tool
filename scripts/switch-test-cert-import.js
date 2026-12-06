@@ -63,7 +63,7 @@ async function main() {
   await kit.refuseIfAppRunning();
   const httpsCert = await kit.num(access.SCALARS.httpsCert);
   if (httpsCert === ID) { say('HTTPS uses certificate ' + ID + '; this test only works on the spare. Stopped before any write.'); return kit.finish(null, { ok: false }); }
-  const server = await kit.startApp((app) => require('../routes/access')(app));
+  const server = await kit.startApp();
   const objects = [access.SCALARS.httpsCert].concat([6, 7, 8, 9, 10, 17].map((c) => access.CERTS + '.' + c + '.' + ID + '.0'));
   const before = await kit.snapshot({ objects });
   const A = await pem('certificate');

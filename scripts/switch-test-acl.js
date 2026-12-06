@@ -46,7 +46,7 @@ const finish = (server) => kit.finish(server, { note: 'Nothing was saved to star
 const ruleText = (v) => [v.action, v.proto, 'from', v.src, 'to', v.dst].concat(v.extra).join(' ');
 
 async function main() {
-  const server = await kit.startApp((app) => { require('../routes/snmp')(app); require('../routes/health')(app); });
+  const server = await kit.startApp();
   const base = kit.base;
   const s = { target: kit.target, host, health: {} };
   const refreshTables = async (sess, tables) => {

@@ -54,7 +54,7 @@ const finish = (server) => kit.finish(server);
 const portView = (x) => x && JSON.stringify({ on: x.enabled, pri: x.priority, cost: x.adminCost, edge: x.edge, auto: x.autoEdge, guard: x.bpduGuard });
 
 async function main() {
-  const server = await kit.startApp((app) => require('../routes/stp-settings')(app));
+  const server = await kit.startApp();
   const status = () => post('/api/stp/status');
 
   // ---- 1. read ----------------------------------------------------------------

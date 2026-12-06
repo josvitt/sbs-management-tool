@@ -38,7 +38,7 @@ const { say, check, wait, post } = kit;
 const finish = (server, restored) => kit.finish(server, { closing: restored ? 'RESTORED OK' : 'NOT RESTORED', note: 'Nothing was saved to startup.' });
 
 async function main() {
-  const server = await kit.startApp((app) => { require('../routes/health')(app); require('../routes/diag')(app); });
+  const server = await kit.startApp();
   const diag = require('../switch-diag');
   const { getInt } = require('../snmp-write');
   const sess = kit.session();

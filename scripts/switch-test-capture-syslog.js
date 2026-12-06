@@ -36,7 +36,7 @@ const { say, check, post } = kit;
 
 async function main() {
   await kit.refuseIfAppRunning();
-  const server = await kit.startApp((app) => { require('../routes/opc')(app); require('../routes/streams')(app); });
+  const server = await kit.startApp();
   let restored = true;
 
   // ---- 1. capture point ---------------------------------------------------------

@@ -58,7 +58,7 @@ async function locations() {
 
 async function main() {
   await kit.refuseIfAppRunning();
-  const server = await kit.startApp((app) => require('../routes/port-features')(app));
+  const server = await kit.startApp();
   const before = await locations();
   say('locations set before: ' + (Object.keys(before).length ? Object.keys(before).map((k) => k.slice(COLUMN.length + 1)).join(', ') : 'none'));
 

@@ -57,7 +57,7 @@ function pause(question) {
 const find = (list, key, v) => (list || []).find((x) => x[key] === v);
 
 async function main() {
-  const server = await kit.startApp((app) => require('../routes/port-features')(app));
+  const server = await kit.startApp();
   const status = () => post('/api/ports/status');
 
   // ---- 1. read ----------------------------------------------------------------

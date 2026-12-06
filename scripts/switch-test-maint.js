@@ -100,7 +100,7 @@ async function main() {
     if (image.length < 1024 * 1024) { console.error(imagePath + ' is too small to be a firmware image.'); process.exit(2); }
   }
 
-  const server = await kit.startApp((app) => { require('../routes/config')(app); require('../routes/maint')(app); });
+  const server = await kit.startApp();
   const target = kit.target;
   const maint = require('../switch-maint');
   const configFetch = require('../config-fetch');

@@ -81,7 +81,7 @@ function publicLine(kind) {
 
 async function main() {
   await kit.refuseIfAppRunning();
-  const server = await kit.startApp((app) => require('../routes/access')(app));
+  const server = await kit.startApp();
   const certOf = (id) => [6, 7, 8, 9, 10, 11, 16, 17].map((c) => access.CERTS + '.' + c + '.' + id + '.0');
   const spec = {
     objects: [S.quietAcl, S.httpsCert, S.https, S.httpsPort, S.sshKeyAuth, S.sshKeyAlone].concat([2, 3, 4, 7].map((c) => access.QUIET + '.' + c + '.1'), certOf(1)),

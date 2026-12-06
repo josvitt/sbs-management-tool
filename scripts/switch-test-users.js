@@ -87,7 +87,7 @@ function signsIn(user, pass) {
 }
 
 async function main() {
-  const server = await kit.startApp((app) => require('../routes/system')(app));
+  const server = await kit.startApp();
   const status = () => post('/api/system/status');
   const find = async () => ((await status()).users.list || []).find((u) => u.name === NAME);
 

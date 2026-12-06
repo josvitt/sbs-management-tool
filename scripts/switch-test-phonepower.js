@@ -47,7 +47,7 @@ const { say, check, post } = kit;
 
 async function main() {
   await kit.refuseIfAppRunning();
-  const server = await kit.startApp((app) => require('../routes/phonepower')(app));
+  const server = await kit.startApp();
   const spec = {
     objects: [pp.MED_VOICE_MODE].concat([6, 7, 9, 10].map((c) => pp.RL_PSE + '.' + c + '.1'), [pp.PSE + '.5.1']),
     tables: [pp.MED_POLICY]

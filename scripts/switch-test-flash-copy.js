@@ -29,7 +29,7 @@ const { say, check, post } = kit;
 
 (async () => {
   await kit.refuseIfAppRunning('it also holds the TFTP port');
-  const server = await kit.startApp((app) => { require('../routes/flash')(app); require('../routes/opc')(app); });
+  const server = await kit.startApp();
   const list = await post('/api/flash/list', {});
   const files = (list.files || []).filter((f) => !f.isDir && Number(f.size) > 0 && f.readable !== false);
   check('list the flash files through the app', list.httpOk && files.length > 0, list.error || (list.files || []).length + ' file(s)');

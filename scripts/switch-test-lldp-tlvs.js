@@ -52,7 +52,7 @@ const same = (a, b) => a.slice().sort().join() === b.slice().sort().join();
 
 async function main() {
   await kit.refuseIfAppRunning();
-  const server = await kit.startApp((app) => require('../routes/port-features')(app));
+  const server = await kit.startApp();
   const objects = Object.values(COL);
   const before = await kit.snapshot({ objects });
   const was = await sends();

@@ -41,7 +41,7 @@ const other = (now) => (now === 'warning' ? 'notice' : 'warning');
 
 async function main() {
   await kit.refuseIfAppRunning();
-  const server = await kit.startApp((app) => { require('../routes/switch-logs')(app); require('../routes/port-features')(app); });
+  const server = await kit.startApp();
   const S = logs.SCALARS;
   const spec = { objects: [S.buffer, S.flash, S.console] };
   const before = await kit.snapshot(spec);
