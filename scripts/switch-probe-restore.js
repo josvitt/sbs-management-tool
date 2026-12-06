@@ -57,8 +57,14 @@ const { say, check } = kit;
   if (logs.error) say('  log read failed: ' + logs.error);
   const recent = (logs.entries || []).slice(-40);
   say('  switch log, last ' + recent.length + ' entries (copy, file, config, TFTP only):');
+  // Every entry of the last minute by its source; the text only for the
+  // copy, file and configuration ones (others can name people).
+  const last = recent.length ? Date.parse(recent[recent.length - 1].time.replace(/-/g, ' ')) : NaN;
   for (const e of recent) {
-    if (/cop(y|ied)|tftp|config|file|startup|flash/i.test(e.app + ' ' + e.mnemonic + ' ' + e.text)) say('    ' + e.time + ' ' + e.severity + ' ' + e.app + '/' + e.mnemonic + ': ' + e.text.slice(0, 200));
+    const t = Date.parse(e.time.replace(/-/g, ' '));
+    if (Number.isFinite(last) && Number.isFinite(t) && last - t > 120000) continue;
+    const shown = /cop(y|ied)|tftp|config|file|startup|flash|dnld|upld|cli|parse|ssl|crypto|banner/i.test(e.app + ' ' + e.mnemonic + ' ' + e.text);
+    say('    ' + e.time + ' ' + e.severity + ' ' + e.app + '/' + e.mnemonic + (shown ? ': ' + e.text.slice(0, 240) : ''));
   }
   return kit.finish(null, { closing: ok ? 'RESTORED OK' : 'NOT RESTORED', ok });
 })().catch((e) => { console.error('Stopped: ' + e.message); process.exit(1); });
