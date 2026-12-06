@@ -997,8 +997,10 @@ the parity cases and the Node server in CI and on the lab switch. Since
 2.47.0 it is what the launcher starts, with `node-server.js` behind it
 answering everything Go does not (docs/GO-PILOT.md "Go in front"): one
 collector, Go's, which Node reaches over `/internal/collector`
-(`collector-bridge.js`), and Node's TFTP receiver, which Go reaches over
-`/internal/config/fetch`, both with a token made at each start. A Node
+(`collector-bridge.js`), and Node's config fetch, which Go reaches over
+`/internal/config/fetch`. Since 2.58.0 the TFTP receiver is Go's, which
+Node reaches over `/internal/tftp` (`tftp-bridge.js`). All with a token
+made at each start. A Node
 write route must still call `collector.holdForWrite`/`writeStarted`
 (`write-hold.js`) and report its varbinds (`onSwitchWrite`): behind Go they
 reach the Go collector. A route moved to Go is answered by Go from then

@@ -5,8 +5,8 @@ import (
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/pem"
-	"regexp"
 	"math"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -556,11 +556,11 @@ func (r *R) SetSignInSetting(key, value any) (M, error) {
 // ---- HTTPS certificates ----
 
 var certFields = []struct {
-	key     string
+	key       string
 	c, lo, hi int
 }{{"country", 3, 2, 2}, {"state", 4, 1, 64}, {"locality", 5, 1, 64}, {"organization", 6, 1, 64}, {"unit", 7, 1, 64}, {"commonName", 8, 1, 64}}
 
-func genI(c, v int) SetVBAlias       { return I(certGen+"."+strconv.Itoa(c)+".1", v) }
+func genI(c, v int) SetVBAlias        { return I(certGen+"."+strconv.Itoa(c)+".1", v) }
 func genS(c int, v string) SetVBAlias { return OCT(certGen+"."+strconv.Itoa(c)+".1", []byte(v)) }
 
 func subjectFields(o M) ([]SetVBAlias, error) {

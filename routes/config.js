@@ -21,7 +21,9 @@ module.exports = function register(app) {
   // this machine on the TFTP port.
 
 
-  app.get('/api/tftp/status', (req, res) => res.json(tftp.status()));
+  app.get('/api/tftp/status', async (req, res) => {
+    try { res.json(await tftp.status()); } catch (e) { res.status(502).json({ error: e.message }); }
+  });
 
   // Stored running-config versions of one switch (config-history.js).
   // Reads only: nothing here talks to the switch.
