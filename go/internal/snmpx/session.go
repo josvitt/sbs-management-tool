@@ -326,8 +326,9 @@ var errorStatus = []string{"NoError", "TooBig", "NoSuchName", "BadValue", "ReadO
 
 // StatusError is an error status in the switch's answer (net-snmp RequestFailedError).
 type StatusError struct {
-	Status  int
-	Message string
+	Status     int
+	Message    string
+	SwitchSays string // the switch's own reason for a refused SET, when it kept one
 }
 
 func (e *StatusError) Error() string { return e.Message }
@@ -398,9 +399,9 @@ func (s *Session) request(do func() (*gosnmp.SnmpPacket, error)) ([]Varbind, err
 		}
 		idx := int(pkt.ErrorIndex)
 		if idx <= 0 || idx > len(pkt.Variables) {
-			return nil, &StatusError{st, name}
+			return nil, &StatusError{Status: st, Message: name}
 		}
-		return nil, &StatusError{st, name + ": " + strings.TrimPrefix(pkt.Variables[idx-1].Name, ".")}
+		return nil, &StatusError{Status: st, Message: name + ": " + strings.TrimPrefix(pkt.Variables[idx-1].Name, ".")}
 	}
 	out := make([]Varbind, len(pkt.Variables))
 	for i, p := range pkt.Variables {

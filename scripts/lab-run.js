@@ -55,8 +55,12 @@ function selectTests(spec, all) {
   const byName = new Map(all.map((t) => [t.name, t]));
   const tests = [], unknown = [];
   for (const w of want) {
-    const n = w.replace(/^switch-test-/, '').replace(/\.js$/, '');
-    if (byName.has(n)) { if (!tests.includes(byName.get(n))) tests.push(byName.get(n)); } else unknown.push(w);
+    // name@go: the same test with the Go server in front (switch-test-kit startApp).
+    const go = /@go$/.test(w);
+    const n = w.replace(/@go$/, '').replace(/^switch-test-/, '').replace(/\.js$/, '');
+    if (!byName.has(n)) { unknown.push(w); continue; }
+    const t = go ? Object.assign({}, byName.get(n), { name: n + '@go', base: n, server: 'go' }) : byName.get(n);
+    if (!tests.some((x) => x.name === t.name)) tests.push(t);
   }
   return { tests, unknown };
 }
@@ -64,7 +68,8 @@ function selectTests(spec, all) {
 function runOne(t, host, resultsDir, minutes) {
   return new Promise((resolve) => {
     const t0 = Date.now();
-    const child = spawn(process.execPath, [path.join(SCRIPTS, t.file), host].concat(EXTRA_ARGS[t.name] || [], resultsDir), { stdio: ['ignore', 'pipe', 'pipe'], env: process.env });
+    const env = t.server ? Object.assign({}, process.env, { SBS_TEST_SERVER: t.server }) : process.env;
+    const child = spawn(process.execPath, [path.join(SCRIPTS, t.file), host].concat(EXTRA_ARGS[t.base || t.name] || [], resultsDir), { stdio: ['ignore', 'pipe', 'pipe'], env });
     let closing = '';
     const onData = (stream) => (d) => {
       const s = d.toString();
@@ -129,7 +134,7 @@ async function main() {
   let stopped = null;
   for (const t of tests) {
     console.log('\n======== ' + t.name + ' (' + t.file + ')');
-    const r = await runOne(t, host, resultsDir, TIMEOUT_MIN[t.name] || DEFAULT_TIMEOUT_MIN);
+    const r = await runOne(t, host, resultsDir, TIMEOUT_MIN[t.base || t.name] || DEFAULT_TIMEOUT_MIN);
     const result = r.closing === 'TIMED OUT' ? 'TIMED OUT' : r.code === 0 ? 'PASSED' : r.code === 3 ? 'NOT RUN (the app is running on this machine)' : 'FAILED' + (r.closing ? ' (' + r.closing + ')' : '');
     let after;
     const cmp = await guardStep('compare', host, dir, t.name.replace(/[^a-z0-9-]/g, ''));

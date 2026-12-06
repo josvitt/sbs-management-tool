@@ -12,8 +12,9 @@
  *      caller without the token.
  *   2. The Go collector reads the switch, and its first full read pulls the
  *      running config through Node's TFTP receiver into the config history.
- *   3. A write through Node (the time zone, to +01:30 "TST") holds the Go
- *      collector, and Go reads it back onto its snapshot; then it is put back.
+ *   3. A write the Go server makes itself (the time zone, to +01:30 "TST")
+ *      holds its collector, which reads it back onto its snapshot; then it
+ *      is put back.
  *   4. Closing the Go server's stdin stops both servers.
  *
  * TFTP needs UDP port 69 free on this PC. The Go server is built with
@@ -93,12 +94,13 @@ function filesUnder(dir) {
     check('its first full read pulled the running config through Node\'s TFTP receiver', pulled,
       pulled ? 'a version is in the config history' : 'no version stored; ' + (go.output().match(/Config pull[^\n]*/) || ['no log line'])[0]);
 
-    // ---- 3. A write through Node, read back by Go ----------------------------
+    // ---- 3. A write through Go, read back by its collector ---------------------
     zone0 = await zone();
     if (!check('read the time zone', !!zone0)) throw new Error('no time zone');
     say('  zone ' + zone0.zoneOffset + ' ' + (zone0.zoneCode || ''));
     const w = await ask(PORT, { method: 'POST', url: '/api/system/timezone', body: { target: { host }, offset: '+01:30', code: 'TST' } });
-    check('Node wrote the time zone', w.status === 200, w.status === 200 ? '' : JSON.stringify(w.body).slice(0, 200));
+    check('the Go server wrote the time zone itself', w.status === 200 && /\[system\] Time zone set: /.test(go.output()),
+      w.status === 200 ? (go.output().match(/\[system\] Time zone set[^\n]*/) || ['not in the Go server\'s log'])[0] : JSON.stringify(w.body).slice(0, 200));
     const readBack = await until(async () => {
       const s = await ask(PORT, { method: 'GET', url: '/api/collector/snapshot?host=' + encodeURIComponent(host) });
       return /Read back after a write: host/.test(go.output()) && s.status === 200 && /"TST"/.test(JSON.stringify((s.body.data || {}).system || {}));

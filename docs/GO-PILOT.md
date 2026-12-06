@@ -3,7 +3,7 @@
 `go/` is a first server written in Go: read-only routes, answering
 exactly as the Node server does (five in 2.42.0; the switch settings reads
 since 2.43.0; the Health collection since 2.44.0; the SNMP settings, flash
-and capture lists since 2.45.0; the background collector since 2.46.0).
+and capture lists since 2.45.0; the background collector since 2.46.0; the first writes since 2.48.0).
 Since 2.47.0 it is in the release and the launcher starts it, with
 `node-server.js` behind it for everything not moved yet ("Go in front",
 below). Its job is to prove, as more is moved, that a Go server meets the
@@ -26,7 +26,7 @@ With `SBS_NODE` set, the Go server (`go/internal/api/hybrid.go`):
   on a free loopback port, with `SBS_LAUNCHED=1`, so Node stops when its
   stdin closes. Node's TFTP, syslog and trap receivers stay as they were.
 - answers the routes it has and hands every other request to Node through
-  a reverse proxy: the page and its files, the writes (an
+  a reverse proxy: the page and its files, the writes not moved yet (an
   `/api/snmp-config/*-apply` action included), the file receivers' routes,
   SSH and serial (WebSockets), the updater. The browser's Host header is
   kept, so Node's request guard sees the name the browser used; Node's own
@@ -111,8 +111,8 @@ The module reads the background collector keeps (2.45.0):
 | `POST /api/flash/list` | `routes/flash.js listFlash`: `flash.go` |
 | `POST /api/opc/list` | `routes/opc.js listCaptures`, `opc.js parseCaptureList`: `opc.go` |
 
-The `-apply` actions of `/api/snmp-config` are writes and answer 501 until
-the writes move.
+The `-apply` actions of `/api/snmp-config` are writes: Node answers them
+behind Go, and Go alone answers 501 until they move.
 
 The background collector and its routes (2.46.0):
 
@@ -132,9 +132,9 @@ with every server-side panel (`module-collection.js collectModulesFor`:
 events (`logs/events/<host>.log`). Between full reads, checks moved to the
 30-second preset are judged from the probe and a partial read. A Refresh
 and a trap's partial re-read join a read already running; a write holds the
-switch's full collection (`HoldForWrite`, `WriteStarted`, for when the
-writes move). Not yet: the running-config change gate (it needs the TFTP
-receiver) and the read-back after a write. `SBS_COLLECTOR=0` leaves it off.
+switch's full collection (`HoldForWrite`, `WriteStarted`), and its
+OIDs are read back after it (since 2.47.0, with the running-config change
+gate, "Go in front"). `SBS_COLLECTOR=0` leaves it off.
 
 The Node modules are written against net-snmp's loosely typed values (a
 number, a Buffer, a string, null) and lean on JavaScript's conversions:
@@ -153,8 +153,41 @@ community filled in from the saved switch at the same address
 or `SBS_PASSPHRASE`. Requests to a switch go through the same gate: the
 never-read rules (`rules/never-read.json`) and `SNMP_MAX_RPS`.
 
+The writes (2.48.0), each `routes/lib/settings-route.js writeRoute` in
+Node: `{ target, ... }` in, one session, the switch's full collection held
+(`write-hold.js`) until the answer is sent, 400 without `target.host` or
+when the message names a bad value (the route file's `USER_ERROR`), 502
+otherwise, `{ ok: true, ... }` on success. Every SET goes through
+`snmpx.Session.Set` (`go/internal/snmpx/set.go`, `snmp-write.js` and
+`snmp-core.js` in Node): the gate, the refusal the switch already holds
+read before a switch's first SET and its own words added to an error
+status ("The switch says: …"), then the written OIDs reported to the
+collector, which reads them back. `go/internal/reads/write.go` has the
+shared helpers (`setVarbinds`, `I`, `G`, `OCT`, `ROW`, `tryForms`,
+`checkVlan`).
+
+| Routes | Node writes they port (`go/internal/reads`) |
+| --- | --- |
+| `/api/system/timezone`, `summer-time`, `sntp`, `sntp/server/add`, `sntp/server/delete`, `clock`, `user/add`, `user/delete`, `user/privilege`, `user/password`, `service`, `auto-provision` | `switch-system.js`: `system_write.go` |
+| `/api/system/mgmt-acl/rule/add`, `rule/delete`, `active`, `list/delete` | `switch-mgmt-acl.js` (with the lock-out guard): `mgmtacl_write.go` |
+| `/api/stp/enabled`, `mode`, `priority`, `vlan-priority`, `vlan-port`, `port` | `switch-stp.js`: `stp_write.go` |
+| `/api/dhcp/relay`, `relay-server/add`, `relay-server/remove`, `relay-vlan`; `/api/logs/levels`; `/api/clear/counters`, `/api/clear/macs` | `switch-dhcp.js`, `switch-logs.js`, `switch-clear.js`: `dhcp_write.go` |
+| `/api/monitor/alarm/add`, `alarm/remove`, `history/add`, `history/remove`, `sflow/receiver`, `sflow/receiver/remove`, `sflow/port`, `sflow/port/stop` | `switch-monitor.js`: `monitor_write.go` |
+| `/api/phonepower/poe`, `voice-auto`, `policy`, `policy/change`, `policy/delete` | `switch-phonepower.js`: `phonepower_write.go` |
+| `/api/ipv6/enabled`, `autoconfig`, `address/add`, `address/remove`, `route/add`, `route/remove`, `dns/add`, `dns/remove` | `switch-ipv6.js`: `ipv6_write.go` |
+| `/api/security/multicast`, `snoop-vlan`, `querier`, `dhcp`, `dhcp-vlan`, `dhcp-trust`, `arp`, `arp-vlan`, `arp-trust`, `arp-list/add`, `arp-list/remove`, `ipsg`, `ipsg-port`, `dos`, `dos-attack`, `martian/add`, `martian/remove` | `switch-security.js`: `security_write.go` |
+| `/api/qos/mode`, `trust`, `port-trust`, `port-shaper`, `rate-limit`, `queue-shaper`, `cos-map`, `dscp-map`, `restore-map` | `switch-qos.js` (with `switch-ports.js setStorm`): `qos_write.go`, `ports_write.go` |
+
+A body value a module passes to `Number()` with no null check first is
+`reads.Undefined` when the body leaves it out (`api/write_routes.go arg`),
+so it is NaN there as in JavaScript, not the 0 that null gives.
+
+The other writes (access, the port settings,
+`/api/snmp/set`, AAA, maintenance, the config actions) are still Node's,
+answered behind Go.
+
 SNMPv3 since 2.47.0 (`go/internal/snmpx/v3.go`: every method the Node server offers, AES-192 and
-AES-256 with Cisco's key extension or Blumenthal's). Not in Go yet (Node answers them behind it): writes, WebSockets,
+AES-256 with Cisco's key extension or Blumenthal's). Not in Go yet (Node answers them behind it): the writes not listed above, WebSockets,
 logging to `logs/`.
 
 ## Layout
@@ -162,7 +195,7 @@ logging to `logs/`.
 ```
 go/cmd/sbs-server      the program: PORT, SBS_BIND, stops when stdin closes under the launcher
 go/internal/api        the HTTP server, guard, headers, credentials, the routes, Node behind (hybrid.go)
-go/internal/reads      the switch settings reads, one file per switch-*.js module
+go/internal/reads      the switch settings reads, one file per switch-*.js module, its writes in <module>_write.go
 go/internal/health     the Health collection (health.js, collection.js, products.js)
 go/internal/checks     the Health checks and their presets (checks.js)
 go/internal/collector  the background collector, the probe, the server-side panels (collector.js, module-collection.js)
@@ -196,6 +229,19 @@ elsewhere under the same name (the recorded switch in the checks).
   encoded number is 80 or more (the recordings' scrubbing put documentation
   addresses, `198.18.…`, into some) is decoded as net-snmp does, so those
   match too.
+- **The writes, offline, in CI**: every parity case of a moved write
+  route is run on the Go server, then on the Node server from the same
+  recording, and the SET PDUs each sent (the agent's `/sets`) must be the
+  same, in the same order, as well as the answers. Then a wider set of
+  write requests (`scripts/lib/go-pilot.js writeRequests`: each variant
+  of each route, the values each must refuse, and writes the recorded
+  switch refuses) is sent to both servers the same way.
+  `GO_PILOT_CASES=<regex>` runs only the cases whose route matches, and
+  `GO_PILOT_WRITES=1` with it the matching write requests.
+- **The writes, live**: each panel's switch test run with `@go`
+  (`system@go`, `stp@go`, …, `docs/LAB-RUNNER.md`) makes its changes
+  through the Go server with Node behind it, and `go-front` checks a write
+  Go makes is read back by its collector.
 - **Live, on the lab runner**: `scripts/switch-test-go-pilot.js` (test name
   `go-pilot`) builds the pilot, saves the lab switch in one install folder's
   vault, starts `node-server.js` and the pilot side by side from it, and
@@ -207,7 +253,8 @@ elsewhere under the same name (the recorded switch in the checks).
   all, before it counts. An SFP module's analog readings (bias, light
   levels, temperature, supply) wander too fast even for that and are left
   out. Flash free space moves while the switch writes its logs and is left
-  out. A Health collection's time, and the time since the last one, differ
+  out. So does the MAC address table in a collection, where a device is
+  learned or ages out between the two reads. A Health collection's time, and the time since the last one, differ
   by nature and are left out too, and so is its CPU input rate
   (`rlSctCpuRate`, packets a second reaching the switch's CPU, like the
   probe's): the collections are that traffic. Both collectors are held
@@ -233,8 +280,8 @@ elsewhere under the same name (the recorded switch in the checks).
   lab switch saved, checks the launcher picks it, starts it as the launcher
   does, waits for the Go collector's first full read and for the running
   config it pulls through Node's TFTP receiver (UDP 69) to reach the config
-  history, writes the time zone through Node and waits for the Go
-  collector to read it back onto its snapshot, puts it back, and stops.
+  history, writes the time zone through Go and waits for its collector to
+  read it back onto its snapshot, puts it back, and stops.
 
 ```
 cd go && go build -o sbs-server ./cmd/sbs-server

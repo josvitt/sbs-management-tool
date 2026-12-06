@@ -19,6 +19,7 @@ import (
 
 	"github.com/josvitt/sbs-management-tool/go/internal/health"
 	"github.com/josvitt/sbs-management-tool/go/internal/mib"
+	"github.com/josvitt/sbs-management-tool/go/internal/snmpx"
 	"github.com/josvitt/sbs-management-tool/go/internal/vault"
 )
 
@@ -44,6 +45,9 @@ func New(appDir string) *Server {
 	s.Events = store.NewEvents(appDir)
 	s.setupHybrid()
 	s.Collector = s.newCollector()
+	// Every SET the switch takes is read back onto the snapshot (§3f).
+	c := s.Collector
+	snmpx.OnSwitchWrite(func(host string, oids []string) { c.AfterWrite(host, oids) })
 	s.mux = http.NewServeMux()
 	s.routes()
 	if s.hybrid != nil {

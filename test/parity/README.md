@@ -62,7 +62,10 @@ recorded switch takes any.
    `{ "varbinds": [[oid, type, value], ...] }` (the case's `setup.varbinds`,
    or `[]`). That puts the switch back to its recording, with those values on
    top. Then let the server read the switch afresh, make the `before`
-   requests, and make the request.
+   requests, and make the request. `GET http://127.0.0.1:1162/sets` answers
+   `{ "sets": [[oid, type, value], ...] }`, every SET the agent took since
+   it was last asked (bytes as `{ "$buf": "<hex>" }`), and clears the list:
+   the Go checks use it to compare the PDUs two servers send.
 4. Compare: the status must be `expect.status`, and the answer must equal
    `expect.body` everywhere `ignore` does not name. A key that is missing,
    added, or holds anything else is a difference.

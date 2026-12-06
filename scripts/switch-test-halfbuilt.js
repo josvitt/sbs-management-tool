@@ -82,12 +82,14 @@ async function main() {
   }
 
   // ---- 1. summer time ----------------------------------------------------------
+  // The same week, day, month and time, in whatever order the server lists them.
+  const sameDay = (a, b) => !!a && ['week', 'day', 'month', 'time'].every((k) => a[k] === b[k]);
   const custom = { start: { week: 2, day: 1, month: 4, time: '01:30' }, end: { week: 6, day: 7, month: 9, time: '23:15' } };
   for (const [label, body, want] of [
     ['EU rule', { on: true, preset: 'eu', offsetMin: 60, code: 'TST' }, (d) => d.rule && d.rule.preset === 'eu'],
     ['US rule', { on: true, preset: 'usa', offsetMin: 60, code: 'TST' }, (d) => d.rule && d.rule.preset === 'usa'],
     ['own rule', Object.assign({ on: true, offsetMin: 45, code: 'TST' }, custom),
-      (d) => d.rule && d.rule.preset === 'custom' && JSON.stringify(d.rule.start) === JSON.stringify(custom.start) && JSON.stringify(d.rule.end) === JSON.stringify(custom.end) && d.offsetMin === 45]
+      (d) => d.rule && d.rule.preset === 'custom' && sameDay(d.rule.start, custom.start) && sameDay(d.rule.end, custom.end) && d.offsetMin === 45]
   ]) {
     const r = await post('/api/system/summer-time', body);
     const s = await status();
@@ -158,6 +160,12 @@ async function main() {
   } finally {
     const gone = await post('/api/system/mgmt-acl/list/delete', { list: L });
     check('delete the list', gone.httpOk && !(await rulesOf()).length, gone.error || '');
+    // The list the switch had in use before the test, back in use.
+    const was = st0.access.mgmtAcl.enabled && st0.access.mgmtAcl.active;
+    if (was && (await status()).access.mgmtAcl.active !== was) {
+      const back = await post('/api/system/mgmt-acl/active', { list: was });
+      check('the list in use before (' + was + ') is in use again', back.httpOk, back.error || '');
+    }
   }
 
   // ---- put back -------------------------------------------------------------

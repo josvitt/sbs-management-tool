@@ -20,6 +20,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /api/snmp/walk", s.post(s.snmpWalk))
 	s.readRoutes()
 	s.moduleRoutes()
+	s.writeRoutes()
 	s.collectorRoutes()
 	s.mux.HandleFunc("POST /api/health", s.post(s.healthRoute))
 }

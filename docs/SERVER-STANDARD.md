@@ -990,7 +990,9 @@ port to another language reads the shapes from one place.
 The read-only routes in Go (the pilot's five, since 2.43.0 the 17
 switch settings reads, since 2.44.0 the Health collection, since 2.45.0
 the SNMP settings, flash and capture lists, and since 2.46.0 the background
-collector), answering as the Node routes do, checked against
+collector), and since 2.48.0 the first writes (System, spanning tree,
+DHCP relay, log levels, clearing, RMON and sFlow, PoE and voice
+policies, IPv6, switching security, QoS), answering as the Node routes do, checked against
 the parity cases and the Node server in CI and on the lab switch. Since
 2.47.0 it is what the launcher starts, with `node-server.js` behind it
 answering everything Go does not (docs/GO-PILOT.md "Go in front"): one
@@ -1000,10 +1002,14 @@ collector, Go's, which Node reaches over `/internal/collector`
 write route must still call `collector.holdForWrite`/`writeStarted`
 (`write-hold.js`) and report its varbinds (`onSwitchWrite`): behind Go they
 reach the Go collector. A route moved to Go is answered by Go from then
-on. `docs/GO-PILOT.md` says what it serves and how it is checked.
+on. A write moved to Go must send the same SET PDUs as the Node one (oid,
+type, value, order), which the `Go pilot` job compares on the recorded
+switch, and is run live with the test's `@go` name (`docs/LAB-RUNNER.md`).
+`docs/GO-PILOT.md` says what it serves and how it is checked.
 A change to one of those Node routes' answers, or to a `switch-*.js` read
 function behind one, must be made in `go/` too (`go/internal/reads` holds
-the reads, one file per module). So must a change to `health.js`,
+the reads, one file per module, and the writes beside them in
+`<module>_write.go`). So must a change to `health.js`,
 `collection.js collectHealthFor`, `checks.js` or `products.js`
 (`go/internal/health`, `go/internal/checks`), and to the read side of
 `snmp-config.js`, `routes/flash.js listFlash` or `opc.js parseCaptureList`

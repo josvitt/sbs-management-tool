@@ -13,7 +13,8 @@
  * { "varbinds": [[oid, type, value], ...] }: the recording again, with those
  * values on top (a value's bytes as { "$buf": "<hex>" }). The parity cases
  * (test/parity/README.md) say what a server must answer with this switch
- * behind it.
+ * behind it. GET /sets gives every SET PDU received since the last one,
+ * [[oid, type, value], ...] each, so two servers' writes can be compared.
  *
  * The BER here is the small part of SNMP a v2c agent needs (RFC 3416), with
  * no dependency: a message is SEQUENCE { version, community, PDU }.
@@ -187,13 +188,20 @@ function answer(session, req) {
   });
 }
 
+// A SET as the SET log keeps it: [oid, type, value], bytes as { $buf: hex }.
+const logValue = (v) => (Buffer.isBuffer(v) ? { $buf: v.toString('hex') } : typeof v === 'bigint' ? { $bigint: String(v) } : v);
+
 function start(name, port) {
   const sw = recordedSwitch(name);
   const session = sw.agent.session();
   const sock = dgram.createSocket('udp4');
+  // Every SET PDU received, in order (GET /sets gives them and starts again):
+  // how a server's writes are compared with another's (go-pilot-check.js).
+  let sets = [];
   sock.on('message', async (msg, from) => {
     let req;
     try { req = decodeMessage(msg); } catch (e) { return; }  // not SNMP: no answer, as a switch
+    if (req.pduType === PDU.set) sets.push(req.varbinds.map((vb) => [vb.oid, vb.type, logValue(vb.value)]));
     const out = await answer(session, req);
     let reply;
     if (Array.isArray(out)) reply = encodeResponse(req, 0, 0, out);
@@ -202,6 +210,7 @@ function start(name, port) {
     sock.send(reply, from.port, from.address);
   });
   const control = http.createServer((rq, rs) => {
+    if (rq.method === 'GET' && rq.url === '/sets') { rs.end(JSON.stringify({ sets })); sets = []; return; }
     if (rq.method !== 'POST' || rq.url !== '/reset') { rs.statusCode = 404; return rs.end(); }
     let body = '';
     rq.on('data', (c) => { body += c; });

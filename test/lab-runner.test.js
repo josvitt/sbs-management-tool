@@ -80,6 +80,11 @@ test('the test list covers every live test script, and "all" leaves out probes a
   const pick = selectTests('vlans, switch-test-ports.js ssh-host-key nope', all);
   assert.deepEqual(pick.tests.map((t) => t.name), ['vlans', 'ports', 'ssh-host-key']);
   assert.deepEqual(pick.unknown, ['nope']);
+  // name@go runs the same script with the Go server in front.
+  const go = selectTests('system@go, system', all);
+  assert.deepEqual(go.tests.map((t) => [t.name, t.file, t.server || null]),
+    [['system@go', 'switch-test-system.js', 'go'], ['system', 'switch-test-system.js', null]]);
+  assert.deepEqual(selectTests('nope@go', all).unknown, ['nope@go']);
 });
 
 test('the live workflow can only be started by hand and gives the secret to no install step', () => {
