@@ -32,6 +32,18 @@ const PILOT = new Set(['GET /api/snmp/v3-options', 'GET /api/mib/stats', 'POST /
 const WRITES = new Set(WRITE_ROUTES);
 const HOST = '192.0.2.10';
 
+/** Wait until none of these servers has logged a read-back or re-read for quietMs (at most maxMs). */
+async function settle(servers, quietMs = 3000, maxMs = 60000) {
+  const busy = () => servers.map((x) => (x.output().match(/Read back after a write|Re-read after a trap/g) || []).length).join(',');
+  const end = Date.now() + maxMs;
+  let last = busy(), since = Date.now();
+  while (Date.now() < end && Date.now() - since < quietMs) {
+    await new Promise((r) => setTimeout(r, 250));
+    const now = busy();
+    if (now !== last) { last = now; since = Date.now(); }
+  }
+}
+
 async function main() {
   const bin = process.argv[2] || buildPilot();
   // A case that first calls a route the Go server does not serve yet (a
@@ -49,6 +61,9 @@ async function main() {
     const agent = port + 50;
     const dir = installFolder([{ id: 'a1b2c3d4e5f60718', host: HOST, target: { host: HOST, port: 161, version: '2c', community: 'public' }, interval: 300 }]);
     const go = await startServer(bin, [], dir, port + 5, Object.assign({ SBS_SNMP_REDIRECT: HOST + '=127.0.0.1:' + agent }, GO_COLLECTOR_ENV));
+    // If it stops before the check ends, say why (its last output).
+    let done = false;
+    go.proc.on('close', (code, sig) => { if (!done) console.log('The Go server stopped (' + (code != null ? code : sig) + '). Its last output:\n' + go.output().slice(-6000)); });
     try {
       // The collector's first full read, which the snapshot cases need.
       await waitForSnapshot(go.port, HOST);
@@ -95,9 +110,13 @@ async function main() {
       }
       if (only) continue;
       // Each write's read-back runs a moment after the last one (Node's
-      // and Go's, WRITE_READBACK_DELAY_MS): let the last of them land
-      // before the switch is read afresh, or it patches the fresh read.
-      await new Promise((r) => setTimeout(r, 3000));
+      // and Go's, WRITE_READBACK_DELAY_MS), and a read-back of many writes
+      // re-reads the modules they touched, which takes seconds: wait until
+      // neither server has logged a read-back or re-read for 11 s (at most
+      // 60 s), or it patches the fresh read below. 11 s is past the trap
+      // re-read floor (TRAP_REFRESH_FLOOR_MS, 10 s), within which a re-read
+      // is answered from the one before it.
+      await settle([node, go], 11000);
       console.log('== ' + rec + ': the same answers as the Node server');
       // Both servers with the switch saved and read afresh (the Node app's
       // reset), so their collectors start the comparison alike.
@@ -112,6 +131,7 @@ async function main() {
       failures += problems.length;
       for (const p of problems) console.log('  ' + p);
     } finally {
+      done = true;
       node.stop();
       await go.stop();
     }

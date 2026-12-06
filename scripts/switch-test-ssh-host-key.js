@@ -44,12 +44,23 @@ const S = access.SCALARS;
 const FLAG = { 1: 'rsa', 2: 'dsa', 3: 'rsa and dsa', 4: 'ec', 99: 'all', 100: 'none' };
 const rsaDefault = (f) => [1, 3, 99].includes(f);
 
+// With the Go server in front (name@go) Node behind it trusts the key in
+// another process: read the file each time, not known-hosts.js's copy in
+// memory.
+function trustedNow(h, port) {
+  if (process.env.SBS_TEST_SERVER !== 'go') return knownHosts.remembered(h, port);
+  try {
+    const v = JSON.parse(require('fs').readFileSync(knownHosts.FILE, 'utf8'))[String(h).trim().toLowerCase() + ':' + (Number(port) || 22)];
+    return v && v.fingerprint ? v.fingerprint : null;
+  } catch (e) { return null; }
+}
+
 async function state() {
   const on = await kit.num(S.sshOn);
   const port = (await kit.num(S.sshPort)) || 22;
   const flag = await kit.num(S.sshDefaultKeys);
   const presented = await sshHostKey.presentedFingerprint(host, port).catch((e) => 'unreadable: ' + e.message);
-  return { on, port, flag, presented, trusted: knownHosts.remembered(host, port) };
+  return { on, port, flag, presented, trusted: trustedNow(host, port) };
 }
 const show = (x) => 'flag ' + x.flag + ' (' + (FLAG[x.flag] || '?') + '), presents ' + x.presented + ', app trusts ' + (x.trusted || 'nothing yet');
 

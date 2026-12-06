@@ -260,7 +260,11 @@ func (c *Collector) runTargeted(key string) {
 	waiters := t.waiters
 	t.want = emptyWant()
 	t.waiters = nil
-	t.running = &runningRead{want: w, waiters: waiters}
+	// This read's own record: another targeted read of the same switch can
+	// start while this one runs (its timer was set after this one began),
+	// and replaces t.running.
+	run := &runningRead{want: w, waiters: waiters}
+	t.running = run
 	c.mu.Unlock()
 
 	var result map[string]any
@@ -324,8 +328,10 @@ func (c *Collector) runTargeted(key string) {
 		t.lastWant = emptyWant()
 	}
 	t.lastResult = result
-	all := t.running.waiters
-	t.running = nil
+	all := run.waiters
+	if t.running == run {
+		t.running = nil
+	}
 	c.mu.Unlock()
 	for _, ch := range all {
 		ch <- result
