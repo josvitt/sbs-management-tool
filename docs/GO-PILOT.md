@@ -295,15 +295,27 @@ it (trust on first use, a changed key refused); a switch that asks for the
 password by keyboard-interactive is given it. The console uses
 go.bug.st/serial (pure Go on Windows and Linux).
 
+Since 2.63.0 ping and traceroute run from the switch (`/api/diag/ping`,
+`/api/diag/traceroute/start` and `stop`; `reads/diag_write.go`,
+switch-diag.js, with a traceroute the page left behind removed
+`TRACE_CLEANUP_MS` after it started, 3 minutes), a capture's counters
+(`/api/opc/status`), and the local routes: the saved switches
+(`GET`, `PUT`, `DELETE /api/state`; `api/state.go`, routes/state.js and
+credentials.js `publicState` and `mergeForSave`, written by
+`internal/vault` as vault.js writes `state.enc`) and the dashboard layouts
+(`GET`, `PUT`, `DELETE /api/layout/:host`, `layouts.json`).
+
 SNMPv3 since 2.47.0 (`go/internal/snmpx/v3.go`: every method the Node server offers, AES-192 and
 AES-256 with Cisco's key extension or Blumenthal's). Not in Go yet (Node answers them behind it): the page
-and its files, the updater, the app's own log and the local routes.
+and its files, the updater and the app's own log.
 
 ## Layout
 
 ```
 go/cmd/sbs-server      the program: PORT, SBS_BIND, stops when stdin closes under the launcher
 go/internal/api        the HTTP server, guard, headers, credentials, the routes, Node behind (hybrid.go)
+go/internal/terminal   the SSH and console terminals over the WebSocket (routes/terminal.js, serial.js)
+go/internal/streams    the syslog and trap receivers (syslog.js, traps.js, trap-refresh.js)
 go/internal/reads      the switch settings reads, one file per switch-*.js module, its writes in <module>_write.go
 go/internal/health     the Health collection (health.js, collection.js, products.js)
 go/internal/checks     the Health checks and their presets (checks.js)
@@ -311,7 +323,7 @@ go/internal/collector  the background collector, the probe, the server-side pane
 go/internal/store      history.json, the event log, rotation and atomic writes (history.js, events.js, rotate.js)
 go/internal/snmpx      sessions, the gate, the walk (one subtree or columns together), value formatting
 go/internal/mib        public/mib/oid-db.json (docs/MIB-DB.md)
-go/internal/vault      state.enc, read only
+go/internal/vault      state.enc (vault.js)
 ```
 
 It runs from an install folder (its working folder, or `-app <folder>`)

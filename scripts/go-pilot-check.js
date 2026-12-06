@@ -25,8 +25,26 @@ const { buildPilot, installFolder, startServer, ask, requests, writeRequests, co
 const fs = require('fs');
 const path = require('path');
 
+// A traceroute the check starts is not removed behind its back by the
+// server's clean-up later in the run (routes/diag.js TRACE_CLEANUP_MS).
+process.env.TRACE_CLEANUP_MS = process.env.TRACE_CLEANUP_MS || '3600000';
+
+/**
+ * The SETs as JSON, a traceroute's test name (sbs-<the clock>, owner
+ * sbs-tool) written as TEST in each OID: each server names its own.
+ */
+function setsText(sets) {
+  return JSON.stringify(sets).replace(/\.8\.115\.98\.115\.45\.116\.111\.111\.108\.(\d+)((?:\.\d+)+)/g, (m, n, rest) => {
+    const parts = rest.slice(1).split('.');
+    return '.8.115.98.115.45.116.111.111.108.TEST' + parts.slice(Number(n)).map((x) => '.' + x).join('');
+  });
+}
+
 // The routes the pilot serves.
-const PILOT = new Set(['GET /api/snmp/v3-options', 'GET /api/mib/stats', 'POST /api/ping', 'POST /api/snmp/get', 'POST /api/snmp/walk', 'POST /api/health']
+const PILOT = new Set(['GET /api/snmp/v3-options', 'GET /api/mib/stats', 'POST /api/ping', 'POST /api/snmp/get', 'POST /api/snmp/walk', 'POST /api/health',
+  // The saved switches (/api/state) are checked in go/internal/api/state_test.go
+  // against credentials.js: here each server keeps its own install folder and key.
+  'GET /api/layout/{host}', 'PUT /api/layout/{host}', 'DELETE /api/layout/{host}']
   .concat(STATUS_READS.map(([route]) => 'POST /api/' + route))
   .concat(COLLECTOR_ROUTES).concat(WRITE_ROUTES));
 const WRITES = new Set(WRITE_ROUTES);
@@ -84,7 +102,7 @@ async function main() {
           // SETs each sent must be the same.
           await fetch('http://127.0.0.1:' + node.control + '/reset', { method: 'POST', body: JSON.stringify({ varbinds: setup.varbinds || [] }) });
           const was = await runOn(node.port, c, agent);
-          const a = JSON.stringify(was.sets), b = JSON.stringify(got.sets);
+          const a = setsText(was.sets), b = setsText(got.sets);
           if (a !== b) diff.push('SETs differ: Node sent ' + a.slice(0, 600) + ', Go sent ' + b.slice(0, 600));
         }
         console.log((diff.length ? 'FAIL ' : 'PASS ') + file + (write ? ' (' + got.sets.length + ' SETs)' : '') + (diff.length ? ': ' + diff.slice(0, 5).join(', ') : ''));
@@ -103,7 +121,7 @@ async function main() {
         await fetch('http://127.0.0.1:' + (agent + 1) + '/reset', { method: 'POST', body: '{"varbinds":[]}' });
         const b = await runOn(go.port, c, agent);
         const diff = a.status !== b.status ? ['status ' + a.status + ' from Node, ' + b.status + ' from Go'] : differences(a.body, b.body, []);
-        if (JSON.stringify(a.sets) !== JSON.stringify(b.sets)) diff.push('SETs differ: Node sent ' + JSON.stringify(a.sets).slice(0, 600) + ', Go sent ' + JSON.stringify(b.sets).slice(0, 600));
+        if (setsText(a.sets) !== setsText(b.sets)) diff.push('SETs differ: Node sent ' + setsText(a.sets).slice(0, 600) + ', Go sent ' + setsText(b.sets).slice(0, 600));
         checked++;
         console.log((diff.length ? 'FAIL ' : 'PASS ') + req.name + ' (' + a.status + ', ' + a.sets.length + ' SETs)' + (diff.length ? ': ' + diff.slice(0, 5).join(', ') + ' | Node: ' + JSON.stringify(a.body).slice(0, 300) + ' | Go: ' + JSON.stringify(b.body).slice(0, 300) : ''));
         if (diff.length) failures++;
