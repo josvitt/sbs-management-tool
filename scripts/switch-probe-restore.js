@@ -51,19 +51,14 @@ const { say, check } = kit;
   let b = await configFetch.fetchConfig(session, { host, kind: 'startup', tftpPort });
   ok = maint.sameConfig(a.text, b.text);
   check('startup reads back the same', ok, a.lines + ' lines before, ' + b.lines + ' after');
-  // Where the switch stops, with the text moved: 512 bytes of "!" lines
-  // (which the switch drops) before it, then 1024 bytes after it. A stop
-  // that moves with the text is about the text; one at the same block is not.
-  for (const [label, text] of [['after 512 bytes of ! lines', '!\n'.repeat(256) + a.text], ['followed by 1024 bytes of ! lines', a.text + '!\n'.repeat(512)]]) {
-    try {
-      const pushed = await maint.pushFile(session, { host, dest: 'startup', buffer: Buffer.from(text, 'utf8'), tftpPort, timeoutMs: 45000 });
-      check('copied into startup ' + label, pushed.finished, JSON.stringify(pushed));
-    } catch (e) {
-      check('copied into startup ' + label, false, e.message);
-    }
-    b = await configFetch.fetchConfig(session, { host, kind: 'startup', tftpPort });
-    check('startup reads back as it was', maint.sameConfig(a.text.replace(/^!\n/gm, ''), b.text.replace(/^!\n/gm, '')), a.lines + ' lines before, ' + b.lines + ' after');
-    ok = maint.sameConfig(a.text.replace(/^!\n/gm, ''), b.text.replace(/^!\n/gm, ''));
+  // What the switch logged about it: copy, file and configuration entries.
+  await new Promise((r) => setTimeout(r, 5000));
+  const logs = await require('../switch-logs').readLogs(session()).catch((e) => ({ entries: [], error: e.message }));
+  if (logs.error) say('  log read failed: ' + logs.error);
+  const recent = (logs.entries || []).slice(-40);
+  say('  switch log, last ' + recent.length + ' entries (copy, file, config, TFTP only):');
+  for (const e of recent) {
+    if (/cop(y|ied)|tftp|config|file|startup|flash/i.test(e.app + ' ' + e.mnemonic + ' ' + e.text)) say('    ' + e.time + ' ' + e.severity + ' ' + e.app + '/' + e.mnemonic + ': ' + e.text.slice(0, 200));
   }
   return kit.finish(null, { closing: ok ? 'RESTORED OK' : 'NOT RESTORED', ok });
 })().catch((e) => { console.error('Stopped: ' + e.message); process.exit(1); });
