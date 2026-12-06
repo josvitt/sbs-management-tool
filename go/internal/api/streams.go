@@ -140,10 +140,12 @@ func sse(w http.ResponseWriter, r *http.Request, ping string, attach func(send f
 		default: // a browser that cannot keep up misses messages, never stalls a receiver
 		}
 	}
-	_, _ = w.Write([]byte("retry: 3000\n\n"))
-	fl.Flush()
+	// Attached before the first line goes out, so a message that arrives as
+	// soon as the client sees the stream open is not missed; it waits in out.
 	detach := attach(func(v any) { write("data: " + jsonLine(v) + "\n\n") })
 	defer detach()
+	_, _ = w.Write([]byte("retry: 3000\n\n"))
+	fl.Flush()
 	tick := time.NewTicker(25 * time.Second)
 	defer tick.Stop()
 	for {
