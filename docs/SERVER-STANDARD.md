@@ -804,40 +804,36 @@ loaded, and Windows will not rename a folder holding a loaded file.
   failure removes the staging folder and changes nothing. The SHA-256 proves
   the file is the one GitHub holds for the release; it is not a code
   signature.
-- **`update-boot.js` (first line of server.js)** finishes it before anything
-  else loads: the names the release ships, plus `node_modules` and whatever
-  the previous release shipped (`manifest.json`), move to
+- **The starter (`sbs-server -start`, `go/internal/starter`, since
+  2.72.0)** finishes it before the server starts
+  (`go/internal/updater/swap.go`): the names the release ships, plus
+  whatever the previous release shipped (`manifest.json`), move to
   `updates/backup/<old>/`; the staged names move in. Each rename is journaled
   first (`journal.json`), so a crash mid-swap is undone at the next start, and
-  any failed rename undoes the ones before it. Then server.js starts the
-  `server.js` now on disk in the same process (`startAgain`: it clears
-  `require.cache`, where only `update-boot.js` and `server.js` are, and
-  requires it afresh), so the new code starts as clean as in a new process
-  without a second exit and a second wait for the service. After
-  `MAX_START_AGAIN` (3) hand-overs in one process it exits 75 instead. It
-  depends on nothing but fs/path, so a broken release cannot break the
-  rollback.
-- **The launcher (`launcher.js`, the rest of server.js).** server.js does
-  not run the server itself: once `update-boot.js` is done it starts
-  the server program as a child process with a pipe on its stdin
-  (`SBS_LAUNCHED=1`), and stays with it. A stop (Ctrl+C, SIGTERM) closes that
-  pipe, which is the server's signal to flush and exit (killed after 10 s);
-  when the launcher is killed, as the Windows service wrapper does on a stop,
-  the server never outlives it holding port 3000 (on Windows libuv's job
-  object ends it with the launcher; elsewhere the pipe closes, a stop).
-  Exit 75 from the server runs `update-boot.js` again in the launcher, then
-  hands over to the new `server.js` (`startAgain`), or starts the server
-  again; any other exit code is the launcher's. It loads only Node's own
-  modules, `update-boot.js` and (on Windows, to fix an old service
+  any failed rename undoes the ones before it. When that changed the files
+  the starter exits 75.
+- **The launcher (`server.js`, `launcher.js`).** It runs the starter, on
+  Windows from a copy in `updates/run/` (the swap renames `bin/`, which
+  Windows refuses while a program in it runs), with a pipe on its stdin
+  (`SBS_LAUNCHED=1`), and stays with it. When the starter exits 75 the
+  `server.js` now on disk takes over in the same process (`startAgain`: it
+  clears `require.cache` and requires it afresh), at most `MAX_START_AGAIN`
+  (3) times in one process, then it exits 75. A stop (Ctrl+C, SIGTERM)
+  closes that pipe; the starter closes the server's, which is the server's
+  signal to flush and exit (killed after 10 s). When the launcher is killed,
+  as the Windows service wrapper does on a stop, nothing outlives it holding
+  port 3000: on Windows libuv's job object ends the starter and the
+  starter's own job object ends the server; elsewhere the pipes close, a
+  stop. The starter starts the server again after a 75 with nothing to
+  install (at most 5 times); any other exit code is passed on. It loads
+  only Node's own modules and (on Windows, to fix an old service
   definition) `service-location.js`. The program is the Go server built for
-  the machine (`bin/sbs-server-<os>-<cpu>`; `launcher.program`). Since
-  2.68.0 there is no other: the release holds no Node server, and the
+  the machine (`bin/sbs-server-<os>-<cpu>`; `launcher.program`); the
   launcher exits 1 saying how to build it when it is missing
   (`npm run build:server` in a copy of the source).
-- **Rollback.** `applied.json` counts starts until the launcher
-  (`launcher.confirm`) marks the version good: the server answered HTTP and
-  then kept running for a minute. (`updater.confirmWhenHealthy` does it
-  instead when `node-server.js` runs without the launcher.) After
+- **Rollback.** `applied.json` counts starts until the starter
+  (`updater.Confirm`) marks the version good: the server answered HTTP and
+  then kept running for a minute. After
   `MAX_UNCONFIRMED_BOOTS` (3) starts without that, it swaps the backup back.
   The user can also go back by hand until the next update; only one backup
   is kept.

@@ -290,10 +290,10 @@ under `updates/` (`latest.json`, `settings.json`, `last-run.json`,
 checked, unpacked into `updates/staging/<version>/` and checked with the
 new release's own `node scripts/self-check.js` (`SBS_NODE`; without Node,
 its Go server with `-check`); then the Go server stops Node and exits 75.
-The swap and the rollback stay in update-boot.js, which the launcher runs
-before anything else (docs/UPDATE-PROTOCOL.md), and the launcher still
-marks a new version good. Node's updater does not start when
-`SBS_COLLECTOR_URL` is set.
+Since 2.72.0 the swap, the rollback and marking a new version good are Go
+too: the starter (`go/internal/starter`, `sbs-server -start`, with
+`go/internal/updater/swap.go`), which `server.js` runs
+(docs/UPDATE-PROTOCOL.md section 4).
 
 Since 2.65.0 the page and its files (`api/static.go`, web.js): `public/`
 as express.static serves it (index.html for a folder, a weak ETag, dotfiles

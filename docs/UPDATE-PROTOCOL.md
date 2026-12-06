@@ -101,8 +101,9 @@ after it: the Windows service wrapper (node-windows, after any exit, waiting
 a fixed 5 s), systemd (`Restart=on-failure`), and `scripts/run.js` (on 75
 only, after 1 s). Each of them runs `node server.js` in the install folder.
 
-**At start, before anything else** (`update-boot.js run`, the first line of
-`server.js`), in this order:
+**At start, before the server starts** (the starter's update step,
+`go/internal/updater/swap.go` `StartUp`; `update-boot.js` before 2.72.0),
+in this order:
 
 1. **An unfinished swap.** If `updates/journal.json` exists, undo the renames
    it lists, newest first, delete `pending.json`, write `status.json`
@@ -122,38 +123,44 @@ only, after 1 s). Each of them runs `node server.js` in the install folder.
    starts went by without the version being confirmed), roll back as above
    with the reason "did not stay running" and restart.
 
-"Restart" is exit code 75, or, for the Node server, starting the new
-`server.js` in the same process (at most 3 times in one process, then exit
-75).
+"Restart" is the starter exiting 75, after which the launcher starts the
+new `server.js` in the same process (at most 3 times in one process, then
+it exits 75 itself).
 
 **Confirming.** Once the new version has been serving for 60 seconds and
 `package.json` says the version `applied.json` names, set
-`"confirmed": true` and `"confirmedAt"` in it. Since 2.41.0 the launcher
-does this (`launcher.js`): it asks the server's port over HTTP every 2 s
-until anything answers, then marks the version good if the same server
-process is still running 60 s later.
+`"confirmed": true` and `"confirmedAt"` in it. The starter does this (the
+Node launcher from 2.41.0 to 2.71.0): it asks the server's port over HTTP
+every 2 s until anything answers, then marks the version good if the same
+server process is still running 60 s later.
 
-### The launcher (since 2.41.0)
+### The launcher and the starter (since 2.72.0)
 
-`server.js` runs the steps above (`update-boot.js`) and then the launcher
-(`launcher.js`), which starts the server program as a child process in the
-install folder:
+`server.js` runs the launcher (`launcher.js`), which runs the starter, the
+Go server's own program with `-start` (`go/internal/starter`): on Windows
+from a copy in `updates/run/`, since the swap renames `bin/` and Windows
+refuses that while a program in it runs. The starter does the steps above
+and then starts the server program as a child process in the install
+folder:
 
 - **Started with** `SBS_LAUNCHED=1` in its environment, stdin a pipe from
-  the launcher, stdout and stderr the launcher's.
+  the starter, stdout and stderr the starter's. The starter is started the
+  same way by the launcher.
 - **Stopping.** The server stops (saving what it holds) when its stdin
-  reaches end of file. The launcher closes it on SIGINT or SIGTERM and kills
-  the server if it has not exited 10 s later. If the launcher is killed, the
-  server must not keep running: on Windows Node's child processes are in a
-  job object that ends them with their parent; elsewhere the pipe closes,
-  which is a stop.
-- **Exit codes.** 75: the launcher runs the start-up steps above again; when
-  they changed the files it starts the new `server.js` in its own process
-  (`startAgain`), otherwise it starts the server again (at most 5 times in
-  one launcher, then it exits 75). Any other code is the launcher's exit
-  code.
+  reaches end of file. The launcher closes the starter's on SIGINT or
+  SIGTERM; the starter then closes the server's and ends it if it has not
+  exited 10 s later. If the launcher is killed, nothing may keep running: on
+  Windows the launcher's children are in libuv's job object and the
+  server is in the starter's, each ended with its parent; elsewhere the
+  pipes close, which is a stop.
+- **Exit codes.** 75 from the server: the starter runs the start-up steps
+  above again; when they changed the files it exits 75 and the launcher
+  starts the new `server.js` in its own process (`startAgain`), otherwise
+  the starter starts the server again (at most 5 times, then it exits 75).
+  Any other code is the starter's exit code, and the launcher's.
 - **The program** is the Go server built for the machine,
-  `bin/sbs-server-<os>-<cpu>` (`launcher.program`, section 6).
+  `bin/sbs-server-<os>-<cpu>` (`launcher.program`, section 6); the starter
+  is the same program with `-start`.
 
 ### The swap
 
@@ -212,8 +219,8 @@ checks.json  known-hosts.json  config-history  updates  daemon  .npm  .git
 
 and any name containing `.tmp-`. They are the user's data
 (`docs/STORAGE.md`), the self-update's own files, and the Windows service
-wrapper. A new store needs a new name here, in `update-boot.js` `PROTECTED`
-and in this list together (`test/storage-spec.test.js` checks they agree).
+wrapper. A new store needs a new name here, in `protected` in
+`go/internal/updater/boot.go` and in this list together (`test/storage-spec.test.js` checks they agree).
 
 ## 6. Handing over to a server in another language
 
@@ -262,3 +269,11 @@ Since 2.68.0 the release holds only what the PC runs (`ship` in
 the page, and in `node_modules` only node-windows. Its
 `scripts/self-check.js` checks the launcher's files load, the program runs
 (`-check`), node-windows is there, and the page's script is the built one.
+
+Since 2.72.0 the start-up steps of section 4, restarting the server and
+confirming a new version are Go too: `server.js` runs the starter
+(`sbs-server -start`), and `update-boot.js` is gone. The copies in the field
+take 2.72.0 the old way: their Node launcher swaps it in and loads the new
+`server.js`, which runs the starter, which counts the start and confirms
+the version. A copy that goes back to an earlier release gets that
+release's own `server.js`, `update-boot.js` and launcher back with it.

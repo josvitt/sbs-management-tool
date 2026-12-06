@@ -38,7 +38,7 @@ trap 'rm -rf "$work"' EXIT
 # page, the rules and the docs. go/ is the Go server's source; the release
 # carries it built (below). The Node server, its tests and the lab tooling
 # stay in the repository (docs/UPDATE-PROTOCOL.md section 6).
-ship=(server.js launcher.js update-boot.js service-location.js rotate.js
+ship=(server.js launcher.js service-location.js rotate.js
   service-install.js service-uninstall.js install-service.bat uninstall-service.bat
   start.bat open-ui.bat sbs-management-tool.service package.json package-lock.json
   README.md PRODUCT.md .gitattributes .gitignore public rules docs api release-notes
