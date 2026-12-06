@@ -262,8 +262,14 @@ encrypted files config-history.js writes, with the vault's key):
 The rlCopyFinished trap is not Go's yet, so a copy is done when its row
 says so (or, saving running, when rlRunningCDBequalToStartupCDB does).
 
-The other writes are still Node's, answered behind Go: the ones that move
-a file over TFTP (firmware, the capture copy, the OPC fetch) and
+Since 2.60.0 the other copies too: `/api/firmware/stage` and
+`/api/firmware/install` (the image held in memory as routes/maint.js holds
+it, then `PushFile`), `/api/opc/fetch-flash` (`FetchFlashFile`) and
+`/api/copy/capture-to-flash` (`CopyCaptureToFlash`). No Node route moves a
+file over TFTP any more; `tftp-bridge.js` stays for the Node server's own
+use until it leaves the bundle.
+
+The other write still Node's, answered behind Go, is
 `/api/syslog/configure`.
 
 SNMPv3 since 2.47.0 (`go/internal/snmpx/v3.go`: every method the Node server offers, AES-192 and
