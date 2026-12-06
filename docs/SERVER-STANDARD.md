@@ -715,10 +715,12 @@ that is red when the control is removed, paired with a test that the
 legitimate request still passes.
 
 **Browser tests** (`test/e2e/`, `npm run test:e2e`, Playwright, the only dev
-dependency) click through the real pages. `test/e2e/support/serve.js` runs
-the real server from a copy of the app folder (the app writes its vault,
+dependency) click through the real pages. `test/e2e/support/serve-go.js`
+runs the Go server from a copy of the app folder (the app writes its vault,
 history and logs next to itself) and answers SNMP from a recording in
-`test/fixtures/live/` through `recordedAgent(varbinds, { writable: true })`
+`test/fixtures/live/` (scripts/snmp-agent.js, a real agent on UDP; the
+older `serve.js`, `E2E_SERVER=node`, ran the Node server in-process)
+through `recordedAgent(varbinds, { writable: true })`
 (scripts/lib/snmp-recording.js): one store every session shares, where a SET
 is carried out as an agent would (RowStatus create and destroy, NotWritable on
 a read-only object), so a write reads back. Two hooks stand in for the switch's
@@ -888,13 +890,13 @@ The HTTP API and the terminal's WebSocket are written down as data, so any
 server (this one, or one written later in another language) can be checked
 against the same files. `api/README.md` says what each file promises.
 
-- **`api/openapi.json`** (OpenAPI 3.1): an operation for **every route the app
-  registers** (`routes/index.js` is the one list; `server.js` calls it), with
-  `x-writes-switch` (the route passes `writeHold()`), the request's schema,
+- **`api/openapi.json`** (OpenAPI 3.1): an operation for **every route the
+  server registers** (`sbs-server -routes` lists them), with
+  `x-writes-switch` (the route holds the collector for a write), the request's schema,
   the answer's schema, and one example request. It is drafted from real
   answers, not written by hand: `npm run api:samples` runs the browser tests
   and a sweep of every read route and every write in `api/examples.json`
-  against the recorded switch (test/e2e/support/serve.js), keeping each
+  against the recorded switch (test/e2e/support/serve-go.js), keeping each
   answer (`test/support/api-samples.js`); `npm run api:draft` redrafts the
   file from them. A drafted schema promises the JSON types and the keys every
   sample had; it never forbids an extra key, so **adding a field is not a

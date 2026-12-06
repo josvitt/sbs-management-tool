@@ -8,6 +8,11 @@
  *
  *   node test/e2e/support/serve-go.js [recording]     (default: switch-253)
  *
+ * With SBS_API_SAMPLES naming a file, every JSON answer under /api/ is kept
+ * there for the API contract (scripts/api-contract.js check), as
+ * test/support/api-samples.js describes: the Go server then listens on the
+ * app's port + 30, behind a small recording proxy on the app's port.
+ *
  * The control port (E2E_CONTROL_PORT, the app's port + 1) takes POST /reset
  * as serve.js does: the recording back (with any varbinds on top), the
  * Health checks back to the usual ones, the switch saved again and read
@@ -26,6 +31,8 @@ const NAME = process.argv[2] || 'switch-253';
 const PORT = Number(process.env.E2E_PORT) || 3917;
 const CONTROL_PORT = Number(process.env.E2E_CONTROL_PORT) || PORT + 1;
 const AGENT_PORT = Number(process.env.SBS_SNMP_AGENT) || PORT + 20;
+const SAMPLES = process.env.SBS_API_SAMPLES || '';
+const GO_PORT = SAMPLES ? PORT + 30 : PORT;
 const HOST = '192.0.2.10';
 const COMMUNITY = 'public';
 const TOKEN = crypto.randomBytes(24).toString('hex');
@@ -49,7 +56,7 @@ const go = spawn(bin, ['-app', dir], {
   cwd: dir,
   stdio: ['pipe', 'inherit', 'inherit'],
   env: Object.assign({}, process.env, {
-    PORT: String(PORT), SBS_LAUNCHED: '1',
+    PORT: String(GO_PORT), SBS_LAUNCHED: '1',
     SYSLOG_PORT: process.env.SYSLOG_PORT || String(PORT + 10),
     TRAP_PORT: process.env.TRAP_PORT || String(PORT + 11),
     TFTP_PORT: process.env.TFTP_PORT || String(PORT + 12),
@@ -61,14 +68,14 @@ const go = spawn(bin, ['-app', dir], {
 children.push(go);
 go.on('exit', (code) => { console.error('The Go server exited (' + code + ')'); cleanUp(1); });
 
-const api = (method, p, body) => fetch('http://127.0.0.1:' + PORT + p, {
+const api = (method, p, body) => fetch('http://127.0.0.1:' + GO_PORT + p, {
   method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined
 }).then((r) => r.json());
 
 const target = { host: HOST, port: 161, version: '2c', community: COMMUNITY };
 // The Go server's test hooks (SBS_TEST_TOKEN).
 async function hook(step) {
-  const r = await fetch('http://127.0.0.1:' + PORT + '/internal/test/' + step, {
+  const r = await fetch('http://127.0.0.1:' + GO_PORT + '/internal/test/' + step, {
     method: 'POST', headers: { 'Content-Type': 'application/json', 'X-SBS-Internal': TOKEN }, body: JSON.stringify({ host: HOST })
   });
   if (!r.ok) throw new Error('the Go server did not take ' + step + ': ' + r.status);
@@ -86,6 +93,70 @@ async function reset(varbinds) {
   // The settings tables read afresh, as serve.js asks of collector.js.
   await hook('flag-settings');
   await api('POST', '/api/collect/now', { target });
+}
+
+// ---- the recording proxy (SBS_API_SAMPLES) ----
+if (SAMPLES) {
+  const net = require('net');
+  const { scrub } = require(path.join(SRC, 'test', 'support', 'api-samples'));
+  // The route an URL answered on, as the contract names it in the samples
+  // (/api/layout/:host), from api/openapi.json's paths.
+  const spec = JSON.parse(fs.readFileSync(path.join(SRC, 'api', 'openapi.json'), 'utf8'));
+  const routes = [];
+  for (const [p, ops] of Object.entries(spec.paths)) {
+    const re = new RegExp('^' + p.replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace(/\{[^}]+\}/g, '[^/]+') + '$');
+    for (const m of Object.keys(ops)) routes.push({ method: m.toUpperCase(), re, route: p.replace(/\{([^}]+)\}/g, ':$1'), fixed: !p.includes('{') });
+  }
+  // A fixed path wins over a pattern (/api/x/status over /api/x/{id}).
+  routes.sort((a, b) => Number(b.fixed) - Number(a.fixed));
+  const routeOf = (method, pathname) => (routes.find((r) => r.method === method && r.re.test(pathname)) || {}).route || null;
+
+  const proxy = http.createServer((rq, rs) => {
+    const chunks = [];
+    rq.on('data', (c) => chunks.push(c));
+    rq.on('end', () => {
+      const reqBody = Buffer.concat(chunks);
+      const headers = Object.assign({}, rq.headers);
+      delete headers['accept-encoding']; // the answer is read here
+      const up = http.request({ host: '127.0.0.1', port: GO_PORT, method: rq.method, path: rq.url, headers }, (ur) => {
+        const type = String(ur.headers['content-type'] || '');
+        const pathname = rq.url.split('?')[0];
+        if (!type.startsWith('application/json') || !pathname.startsWith('/api/')) {
+          rs.writeHead(ur.statusCode, ur.headers);
+          ur.pipe(rs);
+          return;
+        }
+        const out = [];
+        ur.on('data', (c) => out.push(c));
+        ur.on('end', () => {
+          const raw = Buffer.concat(out);
+          try {
+            const route = routeOf(rq.method, pathname);
+            if (route) {
+              let request;
+              try { const b = JSON.parse(reqBody.toString('utf8')); if (b && typeof b === 'object' && Object.keys(b).length) request = scrub(b); } catch (e) { /* no JSON body */ }
+              fs.appendFileSync(SAMPLES, JSON.stringify({ method: rq.method, route, url: rq.url, request, status: ur.statusCode, body: JSON.parse(raw.toString('utf8')) }) + '\n');
+            }
+          } catch (e) { /* a sample is never worth failing the request */ }
+          rs.writeHead(ur.statusCode, ur.headers);
+          rs.end(raw);
+        });
+      });
+      up.on('error', () => { rs.statusCode = 502; rs.end(); });
+      up.end(reqBody);
+    });
+  });
+  // The terminals' WebSocket passes straight through.
+  proxy.on('upgrade', (rq, sock, head) => {
+    const up = net.connect(GO_PORT, '127.0.0.1', () => {
+      up.write(rq.method + ' ' + rq.url + ' HTTP/1.1\r\n' + Object.entries(rq.headers).map(([k, v]) => k + ': ' + v).join('\r\n') + '\r\n\r\n');
+      if (head && head.length) up.write(head);
+      sock.pipe(up).pipe(sock);
+    });
+    up.on('error', () => sock.destroy());
+    sock.on('error', () => up.destroy());
+  });
+  proxy.listen(PORT, '127.0.0.1');
 }
 
 http.createServer((rq, rs) => {
