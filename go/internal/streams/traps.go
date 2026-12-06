@@ -377,14 +377,19 @@ func (t *Traps) MessagesFor(source string, limit, search any) map[string]any {
 // WaitFor is traps.js waitForTrap by source and OID: the channel is closed
 // when such a trap arrives; cancel stops waiting.
 func (t *Traps) WaitFor(source, oid string) (<-chan struct{}, func()) {
-	ch := make(chan struct{})
-	var once sync.Once
-	var unsub func()
-	unsub = t.Subscribe(func(m Trap) {
-		if m.Source != source || m.OID == nil || *m.OID != oid {
-			return
+	ch, stop := make(chan struct{}), make(chan struct{})
+	var fired, stopped sync.Once
+	unsub := t.Subscribe(func(m Trap) {
+		if m.Source == source && m.OID != nil && *m.OID == oid {
+			fired.Do(func() { close(ch) })
 		}
-		once.Do(func() { close(ch); go unsub() })
 	})
-	return ch, func() { unsub() }
+	go func() {
+		select {
+		case <-ch:
+		case <-stop:
+		}
+		unsub()
+	}()
+	return ch, func() { stopped.Do(func() { close(stop) }) }
 }

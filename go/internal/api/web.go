@@ -23,6 +23,7 @@ import (
 	"github.com/josvitt/sbs-management-tool/go/internal/mib"
 	"github.com/josvitt/sbs-management-tool/go/internal/snmpx"
 	"github.com/josvitt/sbs-management-tool/go/internal/streams"
+	"github.com/josvitt/sbs-management-tool/go/internal/terminal"
 	"github.com/josvitt/sbs-management-tool/go/internal/tftp"
 	"github.com/josvitt/sbs-management-tool/go/internal/vault"
 )
@@ -41,6 +42,7 @@ type Server struct {
 	ConfigHist *confighist.History // config-history.js
 	Syslog     *streams.Syslog     // syslog.js
 	Traps      *streams.Traps      // traps.js
+	Terminals  *terminal.Hub       // routes/terminal.js, the WebSocket
 
 	hybrid *hybrid // the Node server behind, when SBS_NODE names it
 }
@@ -154,6 +156,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.Set("Cross-Origin-Opener-Policy", "same-origin")
 	h.Set("Cross-Origin-Resource-Policy", "same-origin")
 	h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()")
+	if terminal.IsUpgrade(r) {
+		s.Terminals.ServeHTTP(w, r)
+		return
+	}
 	s.mux.ServeHTTP(w, r)
 }
 

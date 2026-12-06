@@ -27,9 +27,9 @@ With `SBS_NODE` set, the Go server (`go/internal/api/hybrid.go`):
   stdin closes. The TFTP, syslog and trap receivers are Go's (below):
   Node starts none of them when `SBS_COLLECTOR_URL` is set.
 - answers the routes it has and hands every other request to Node through
-  a reverse proxy: the page and its files, the writes not moved yet, the
-  file receivers' routes,
-  SSH and serial (WebSockets), the updater. The browser's Host header is
+  a reverse proxy: the page and its files, the updater and the rest of
+  Node's routes. Since 2.62.0 the WebSocket (SSH and serial terminals) is
+  Go's. The browser's Host header is
   kept, so Node's request guard sees the name the browser used; Node's own
   security headers replace Go's on what Node answers.
 - runs the only collector. Node's collector (`collector.js`) is replaced by
@@ -283,9 +283,21 @@ server-sent events as before. Informs are answered; SNMPv3 traps are not
 read (net-snmp's receiver, with no users, did not read them either). Every
 switch write is now the Go server's.
 
+Since 2.62.0 the terminals (`go/internal/terminal`, a port of
+routes/terminal.js and serial.js; `go/internal/api/terminal.go`): the
+WebSocket the page opens for each SSH or console session (any upgrade
+request, after the request guard), with the same frames (api/websocket.json),
+the show tech-support capture, the five-minute idle close and the console
+port bookkeeping; and `/api/sessions`, `/api/serial/ports` and
+`/api/ssh/trust-key`. SSH uses x/crypto/ssh with the algorithms of
+ssh-algorithms.js in their order and known-hosts.json as known-hosts.js keeps
+it (trust on first use, a changed key refused); a switch that asks for the
+password by keyboard-interactive is given it. The console uses
+go.bug.st/serial (pure Go on Windows and Linux).
+
 SNMPv3 since 2.47.0 (`go/internal/snmpx/v3.go`: every method the Node server offers, AES-192 and
-AES-256 with Cisco's key extension or Blumenthal's). Not in Go yet (Node answers them behind it): WebSockets
-(SSH and serial), the page and its files, the updater, the app's own log.
+AES-256 with Cisco's key extension or Blumenthal's). Not in Go yet (Node answers them behind it): the page
+and its files, the updater, the app's own log and the local routes.
 
 ## Layout
 
@@ -386,6 +398,15 @@ elsewhere under the same name (the recorded switch in the checks).
   message and the clock trap arrive, the trap stream carries it, the Go
   collector re-reads the clock and both are kept under `logs/`; then puts
   everything back.
+- **The terminal, live**: `scripts/switch-test-terminal.js` (test name
+  `terminal`) starts the Go server in front the same way, adds a throwaway
+  local user through it, signs in over the page's WebSocket (host key
+  remembered on first use, then found again), captures show version and
+  show clock as the tech-support button does, checks a wrong password is
+  refused, and deletes the user.
+- **The WebSocket, offline**: `scripts/go-pilot-check.js` opens the same
+  sessions on both servers as test/api-contract.test.js does; the frames
+  must be Node's, in Node's order, and fit api/websocket.json.
 
 ```
 cd go && go build -o sbs-server ./cmd/sbs-server
