@@ -253,7 +253,8 @@ elsewhere under the same name (the recorded switch in the checks).
   all, before it counts. An SFP module's analog readings (bias, light
   levels, temperature, supply) wander too fast even for that and are left
   out. Flash free space moves while the switch writes its logs and is left
-  out. A Health collection's time, and the time since the last one, differ
+  out. So does the MAC address table in a collection, where a device is
+  learned or ages out between the two reads. A Health collection's time, and the time since the last one, differ
   by nature and are left out too, and so is its CPU input rate
   (`rlSctCpuRate`, packets a second reaching the switch's CPU, like the
   probe's): the collections are that traffic. Both collectors are held

@@ -224,8 +224,9 @@ function withoutMoving(body) {
 
 // An SFP module's analog readings (laser bias, light levels, temperature,
 // supply) wander from one read to the next, so two Node reads a second apart
-// can agree while the Go read between them does not: they are left out live.
-const SENSORS = /^\/sfp\/\d+\/(temperature|supply|txBias|txPower|rxPower)\/value$/;
+// can agree while the Go read between them does not: they are left out live,
+// in a settings read and in a collection's watch panel alike.
+const SENSORS = /\/sfp\/\d+\/(temperature|supply|txBias|txPower|rxPower)\/value$/;
 const pathOf = (d) => d.replace(/ \(.*$/, '');
 const parentOf = (p) => p.replace(/\/[^/]*$/, '');
 
@@ -283,7 +284,9 @@ async function compareServers(nodePort, goPort, list, opts) {
 const SNAPSHOT_IGNORE = ['/at', '/checks/at', '/data/collectedAt', '/data/ports/cableTests/*/at', '/data/previousElapsedMs',
   '/data/readStats', '/data/system/time/now', '/probe/ms'];
 const SNAPSHOT_LIVE_IGNORE = HEALTH_LIVE_IGNORE.map((p) => '/data' + p).concat(PNP_LIVE_IGNORE.map((p) => '/data/system' + p),
-  ['/data/flash/flash/free', '/probe/uptime', '/probe/cpu', '/probe/cpuPps', '/probe/poeW']);
+  // The MAC address table: a device is learned or ages out between two
+  // collections a minute apart.
+  ['/data/flash/flash/free', '/probe/uptime', '/probe/cpu', '/probe/cpuPps', '/probe/poeW', '/data/macTable']);
 
 function collectorReads(t) {
   const q = '?host=' + encodeURIComponent(t.host);
