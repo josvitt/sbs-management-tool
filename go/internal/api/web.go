@@ -25,6 +25,7 @@ import (
 	"github.com/josvitt/sbs-management-tool/go/internal/streams"
 	"github.com/josvitt/sbs-management-tool/go/internal/terminal"
 	"github.com/josvitt/sbs-management-tool/go/internal/tftp"
+	"github.com/josvitt/sbs-management-tool/go/internal/updater"
 	"github.com/josvitt/sbs-management-tool/go/internal/vault"
 )
 
@@ -43,6 +44,9 @@ type Server struct {
 	Syslog     *streams.Syslog     // syslog.js
 	Traps      *streams.Traps      // traps.js
 	Terminals  *terminal.Hub       // routes/terminal.js, the WebSocket
+	Updater    *updater.Updater    // updater.js
+
+	restart chan int // the updater's exit code 75
 
 	hybrid *hybrid // the Node server behind, when SBS_NODE names it
 }

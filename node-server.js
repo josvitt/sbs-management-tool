@@ -179,7 +179,9 @@ server.listen(PORT, BIND, () => {
   startCollector();
   // Daily update check (it never installs on its own), and, after an update,
   // marking the new version good once it has stayed up for a minute.
-  updater.start();
+  // With the Go server in front (SBS_COLLECTOR_URL), the updater and its
+  // routes are the Go server's.
+  if (!process.env.SBS_COLLECTOR_URL) updater.start();
 });
 
 // Persist any pending metric history before the process exits, so a restart
