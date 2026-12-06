@@ -35,6 +35,7 @@ func (c *Collector) AfterWrite(host string, oids []string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.flagSettingsLocked(host)
+	c.forgetTargetedLocked(host)
 	if !c.running || c.d.ReadBack == nil || len(oids) == 0 {
 		return
 	}
