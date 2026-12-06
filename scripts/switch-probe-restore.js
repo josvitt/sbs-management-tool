@@ -32,6 +32,13 @@ const { say, check } = kit;
   const session = kit.session;
   const a = await configFetch.fetchConfig(session, { host, kind: 'startup', tftpPort });
   say('startup read: ' + a.lines + ' lines, ' + Buffer.byteLength(a.text) + ' bytes');
+  // The shape of the text around where the switch stops reading: each
+  // line's byte offset and its first two words only (no values, no secrets).
+  let at = 0;
+  for (const line of a.text.split('\n')) {
+    if (at >= 3500) say('  @' + at + ' ' + line.trim().split(/\s+/).slice(0, 2).join(' ').replace(/[^\x20-\x7e]/g, '?').slice(0, 40) + (line.trim().split(/\s+/).length > 2 ? ' …' : ''));
+    at += Buffer.byteLength(line, 'utf8') + 1;
+  }
   let ok = true;
   try {
     const pushed = await maint.pushFile(session, { host, dest: 'startup', buffer: Buffer.from(a.text, 'utf8'), tftpPort, timeoutMs: 60000 });
