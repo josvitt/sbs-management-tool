@@ -100,9 +100,9 @@ Exit code 75 means "start me again". Whatever runs the app starts it again
 after it: the Windows service (since 2.73.0 `daemon\sbs-service.exe`,
 `go/internal/service`, which runs the starter itself: at once on 75, after
 5 s otherwise; before that node-windows' wrapper, after any exit, waiting a
-fixed 5 s), systemd (`Restart=on-failure`), and `scripts/run.js` (on 75
-only, after 1 s). All but the Go service run `node server.js` in the install
-folder.
+fixed 5 s), systemd (`Restart=on-failure`), and `start.bat`'s `-run` (on 75
+only, at once; `scripts/run.js` before 2.74.0). The node-windows wrapper runs `node server.js` in the install folder; the
+others run the program in `bin/`.
 
 **At start, before the server starts** (the starter's update step,
 `go/internal/updater/swap.go` `StartUp`; `update-boot.js` before 2.72.0),
@@ -232,9 +232,9 @@ not the new release, that decides whether a release goes in. So the first
 release whose server is not Node must still pass section 1 and start under
 section 4, or the copies in the field cannot take it:
 
-- **The service starts `node server.js`.** The Windows service (node-windows'
-  `daemon/` wrapper), the systemd unit and `scripts/run.js` all do, and none
-  of them is replaced by an update (`daemon/` is protected; the unit file is
+- **The service starts `node server.js`.** A Windows service installed
+  before 2.73.0 (node-windows' `daemon/` wrapper) and a systemd unit set up
+  before 2.74.0 do, and neither is replaced by an update (`daemon/` is protected; the unit file is
   outside the folder). So the release must have a `server.js` that Node can
   run. Since 2.41.0 it is the launcher above, which already starts the
   server as a separate program, so a release in another language changes

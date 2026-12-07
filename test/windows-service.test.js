@@ -104,3 +104,29 @@ test('the Go Windows service installs, updates, stops, starts and uninstalls', {
   assert.ok(await until(async () => !(await launcher.answers(url)), 20000), 'the server stopped with it');
   fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
 });
+
+// start.bat's way: the program copied to daemon\sbs-run.exe and run with
+// -run takes in a prepared update (bin\ is renamed while it runs) and
+// answers as the new version; when it ends, the server ends with it.
+test('-run from a copy in daemon\\ takes in an update and answers', { skip: !process.env.SBS_SERVICE_SMOKE && 'set SBS_SERVICE_SMOKE=1 (Windows)', timeout: 120000 }, async () => {
+  const prog = launcher.program(ROOT, {});
+  const dir = appFolder(prog);
+  const port = await freePort();
+  const url = 'http://127.0.0.1:' + port + '/';
+  const run = path.join(dir, 'daemon', 'sbs-run.exe');
+  fs.copyFileSync(path.join(dir, 'bin', prog.name), run);
+  const env = Object.assign({}, process.env, { PORT: String(port), SYSLOG_PORT: String(port + 10), TRAP_PORT: String(port + 11), TFTP_PORT: String(port + 12) });
+  let out = '';
+  const c = require('child_process').spawn(run, ['-run', '-app', dir], { cwd: dir, env, stdio: ['ignore', 'pipe', 'pipe'] });
+  c.stdout.on('data', (d) => { out += d; });
+  c.stderr.on('data', (d) => { out += d; });
+  try {
+    assert.ok(await until(() => launcher.answers(url), 30000), 'it answers\n' + out);
+    assert.equal(JSON.parse(read(path.join(dir, 'package.json'))).version, '2.0.0', out);
+    assert.match(out, /Installed 2\.0\.0/);
+  } finally {
+    c.kill();
+  }
+  assert.ok(await until(async () => !(await launcher.answers(url)), 20000), 'the server ended with it\n' + out);
+  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+});

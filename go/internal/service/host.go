@@ -62,6 +62,9 @@ type Host struct {
 	StopWait    time.Duration
 	// Quick is how long a run that ended 75 counts as quick (a minute).
 	Quick time.Duration
+	// Interactive ends the host with the starter's code when it exits with
+	// anything but 75 (start.bat, -run), as scripts/run.js did.
+	Interactive bool
 }
 
 // StarterProgram is the program in bin/ run as the starter.
@@ -143,7 +146,8 @@ func (h *Host) defaults() {
 }
 
 // Run runs the starter until stop closes, starting it again whenever it
-// ends; the result is 0 after a stop, 1 when the starter cannot be run.
+// ends (Interactive: only on 75); the result is 0 after a stop, 1 when the
+// starter cannot be run, and the starter's code when an interactive run ends.
 func (h Host) Run(stop <-chan struct{}) int {
 	h.defaults()
 	job := starter.NewJob()
@@ -182,6 +186,8 @@ func (h Host) Run(stop <-chan struct{}) int {
 				continue
 			}
 			h.Log("The starter asked to start again " + strconv.Itoa(quick) + " times in a row; waiting " + wait.String())
+		} else if h.Interactive {
+			return code
 		} else {
 			quick = 0
 			h.Log("The starter exited (code " + strconv.Itoa(code) + "); starting it again in " + wait.String())

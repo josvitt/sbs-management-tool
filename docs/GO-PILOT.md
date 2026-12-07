@@ -306,7 +306,12 @@ the page's errors there, secrets redacted.
 
 SNMPv3 since 2.47.0 (`go/internal/snmpx/v3.go`: every method the Node server offers, AES-192 and
 AES-256 with Cisco's key extension or Blumenthal's). Every route the page uses is now the Go
-server's; what is left of Node is taking it out of the bundle.
+server's. Since 2.74.0 nothing on the PC needs Node: the Windows service
+(2.73.0), `start.bat` (`-run`) and the systemd unit (`-start`) run the
+program in `bin/`. Node is left only for services installed before 2.73.0,
+which run `server.js` through node-windows until `install-service.bat` is
+run again, so every release still carries `server.js`, `launcher.js` and
+node-windows.
 
 ## Layout
 

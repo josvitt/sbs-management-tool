@@ -42,7 +42,7 @@ ship=(server.js launcher.js service-location.js rotate.js
   install-service.bat uninstall-service.bat
   start.bat open-ui.bat sbs-management-tool.service package.json package-lock.json
   README.md PRODUCT.md .gitattributes .gitignore public rules docs api release-notes
-  scripts/self-check.js scripts/start-check.js scripts/build-app.js scripts/run.js scripts/build-server.js)
+  scripts/self-check.js scripts/start-check.js scripts/build-app.js scripts/build-server.js)
 git -C "$root" archive --format=tar --prefix="$name/" HEAD -- "${ship[@]}" | tar -x -C "$work"
 app="$work/$name"
 if [ "$(node -p "require('$app/package.json').version")" != "$version" ]; then
