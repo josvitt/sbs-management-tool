@@ -40,6 +40,7 @@ func main() {
 		// own folder and open the dashboard.
 		os.Exit(doubleClicked())
 	}
+	os.Args = append(os.Args[:1], subcommand(os.Args[1:])...)
 	if runtime.GOOS == "windows" && !windowless(os.Args[1:]) {
 		// A windowed program (no command window of its own): write to the
 		// prompt it was run from, if any. -service install and uninstall
@@ -172,6 +173,32 @@ func main() {
 	srv.Shutdown()
 	log.Printf("[server] Shutting down (%s), metric history flushed", why)
 	os.Exit(code)
+}
+
+// subcommands are the words the program takes in place of its flags, for
+// people at a command prompt (what the .bat helpers did):
+//
+//	sbs-management-tool.exe install-service     -service install
+//	sbs-management-tool.exe uninstall-service   -service uninstall
+//	sbs-management-tool.exe version             -version
+//	sbs-management-tool.exe help                -help
+//
+// The rest of the arguments follow (-app <folder>).
+var subcommands = map[string][]string{
+	"install-service":   {"-service", "install"},
+	"uninstall-service": {"-service", "uninstall"},
+	"version":           {"-version"},
+	"help":              {"-help"},
+}
+
+// subcommand is args with a subcommand word first turned into its flags.
+func subcommand(args []string) []string {
+	if len(args) > 0 {
+		if f, ok := subcommands[strings.ToLower(args[0])]; ok {
+			return append(append([]string{}, f...), args[1:]...)
+		}
+	}
+	return args
 }
 
 // hasConsole: the program has somewhere to write (always, but on Windows

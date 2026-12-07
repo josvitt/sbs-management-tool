@@ -91,7 +91,7 @@ func RunService(appDir string) error {
 func connect() (*mgr.Mgr, error) {
 	m, err := mgr.Connect()
 	if err != nil {
-		return nil, errors.New("Could not open the Windows service manager (" + err.Error() + "). Run install-service.bat as administrator.")
+		return nil, errors.New("Could not open the Windows service manager (" + err.Error() + "). Run the install as administrator.")
 	}
 	return m, nil
 }
@@ -164,10 +164,11 @@ func Install(appDir, exe string, o InstallOptions) error {
 				"",
 				"Move the whole folder somewhere outside C:\\Users, for example",
 				"  C:\\sbs-management-tool",
-				"and run install-service.bat again from there. Your saved switches, key,",
-				"history and logs move with the folder.",
-				"If a service from this folder is already installed, run",
-				"uninstall-service.bat here first.",
+				"and install the service again from there (sbs-management-tool.exe",
+				"install-service, as administrator). Your saved switches, key, history",
+				"and logs move with the folder.",
+				"If a service from this folder is already installed, remove it first",
+				"(sbs-management-tool.exe uninstall-service).",
 			}, "\r\n"))
 		}
 	}
