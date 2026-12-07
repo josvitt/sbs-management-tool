@@ -55,16 +55,14 @@ Collection runs on the server, so closing the browser does not stop it.
    `git clone https://github.com/josvitt/sbs-management-tool.git`, install
    [Go](https://go.dev/dl/) and run `npm install && npm run build:server`
    once: a copy of the source has no server program built.)
-2. Install [Node.js](https://nodejs.org) (version 22 or newer).
-3. Double-click **`start.bat`**.
+2. Double-click **`start.bat`**. Node is not needed (since 2.74.0).
 
 Your browser opens the dashboard. A console window titled "SBS Management Tool
 Server" stays open while the app runs. Close it, or press Ctrl+C, to stop
 the app.
 
-Not on Windows? Unpack the release and run `npm start` (on Linux, x64 or
-Arm), then open `http://localhost:3000`. Node only starts the app: the
-server itself is the program in `bin/`.
+Not on Windows? Unpack the release and run `bin/sbs-server-linux-amd64 -run`
+(`-arm64` on Arm), then open `http://localhost:3000`.
 
 ## Run it as a service (recommended)
 
@@ -123,8 +121,8 @@ PC needs to reach `api.github.com`, `github.com` and
 `release-assets.githubusercontent.com` (older setups:
 `objects.githubusercontent.com`); it no longer needs `registry.npmjs.org`.
 
-When the app runs as a service, the service restarts it. `start.bat` also
-restarts it. With plain `npm start`, start it again yourself.
+When the app runs as a service, the service restarts it. `start.bat` and
+`-run` also restart it.
 
 ## Pointing your switches at it
 

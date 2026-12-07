@@ -602,7 +602,9 @@ app installs as a service.
   `daemon\sbs-service.log`. `install-service.bat` passes the failure on, so
   it never says "running" for a service that is not.
 - The batch files require Administrator (service creation does) and say so.
-- `start.bat` is retained for interactive runs; `open-ui.bat` opens the
+- `start.bat` is retained for interactive runs: it copies the program to
+  `daemon\sbs-run.exe` and runs it with `-run` (the same host, restarting
+  on 75 only, ending on Ctrl+C); `open-ui.bat` opens the
   dashboard (the service has no window of its own).
 
 **Linux**: `sbs-management-tool.service` (systemd) is the equivalent — headless,
@@ -857,8 +859,8 @@ loaded, and Windows will not rename a folder holding a loaded file.
 - **Restart.** An update exits once, with 75, when it is prepared. Exit
   code 75 is restarted by the Go service and node-windows' wrapper (any
   exit) and systemd
-  (`Restart=on-failure`); `start.bat` runs `scripts/run.js`, which restarts
-  on 75 only. The wrapper waits `--wait` seconds and multiplies that wait by
+  (`Restart=on-failure`); `start.bat` runs the program with `-run`
+  (`service.Host`, interactive), which restarts on 75 only. The wrapper waits `--wait` seconds and multiplies that wait by
   `1 + --grow` after every exit, and never sets it back while it runs (its
   reset branch is unreachable): with the 2 s / 0.5 that installs before
   2.17.1 used, the wait passed 4 minutes by the 12th exit since the service

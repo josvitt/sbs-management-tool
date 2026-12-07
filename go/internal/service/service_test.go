@@ -209,3 +209,13 @@ func TestNeedsReinstall(t *testing.T) {
 		t.Fatal("the old service's definition is there")
 	}
 }
+
+// An interactive run (start.bat) starts the starter again on 75 only.
+func TestInteractiveEndsWithTheStarter(t *testing.T) {
+	g := &logs{}
+	h, count := host(t, "75,4", g)
+	h.Interactive = true
+	if code := h.Run(make(chan struct{})); code != 4 || runs(t, count) != 2 {
+		t.Fatal(code, runs(t, count), g.l)
+	}
+}

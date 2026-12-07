@@ -35,8 +35,16 @@ func main() {
 	check := flag.Bool("check", false, "check that the server starts in the install folder, then exit (scripts/self-check.js)")
 	routes := flag.Bool("routes", false, "print the routes it answers as one JSON line after ROUTES, then exit (scripts/api-contract.js)")
 	start := flag.Bool("start", false, "be the starter: run the update step, start the server in bin/ and stay with it (internal/starter)")
+	runHere := flag.Bool("run", false, "run the app in this window: the starter, started again after an update, until Ctrl+C (start.bat); internal/service")
 	svcAct := flag.String("service", "", "the Windows service: install, uninstall (install-service.bat, uninstall-service.bat) or run (what Windows starts); internal/service")
 	flag.Parse()
+	if *runHere {
+		abs, err := filepath.Abs(*appDir)
+		if err != nil {
+			abs = *appDir
+		}
+		os.Exit(runInWindow(abs))
+	}
 	if *svcAct != "" {
 		abs, err := filepath.Abs(*appDir)
 		if err != nil {
@@ -184,4 +192,19 @@ func serviceMain(act, appDir string) int {
 	}
 	fmt.Fprintln(os.Stderr, "-service takes install, uninstall or run")
 	return 2
+}
+
+// runInWindow is -run (start.bat): the starter with its output here, run
+// again when it exits 75, until Ctrl+C or another exit. On Windows it runs
+// from a copy in updates/run/, as the service's does.
+func runInWindow(appDir string) int {
+	stop := make(chan struct{})
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
+	go func() { <-sig; close(stop) }()
+	h := service.Host{AppDir: appDir, Out: os.Stdout, Copy: runtime.GOOS == "windows", Interactive: true,
+		Log: func(m string) {
+			fmt.Printf("[%s] [INFO] [launcher] %s\n", time.Now().UTC().Format("2006-01-02T15:04:05.000Z"), m)
+		}}
+	return h.Run(stop)
 }
