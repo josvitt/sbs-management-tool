@@ -564,9 +564,14 @@ app installs as a service.
   "restart after 5 s" on every failure, run as **LocalService**. Windows has
   no privileged ports, so LocalService binds the receivers' UDP ports (traps
   162, syslog 514, TFTP 69) and 3000 like any account; what it lacks is
-  LocalSystem's control of the whole machine. The install first grants
-  LocalService modify rights on the install folder (`icacls`, by SID
-  `*S-1-5-19`, so existing vault/state/log files are covered).
+  LocalSystem's control of the whole machine. The install then locks the
+  install folder (`service.LockFolder`, `icacls` by SID): inheritance off,
+  Administrators and SYSTEM full control, LocalService modify, nobody else,
+  and every file already in it reset to that, so another person signed in
+  to the PC can neither read the vault key, `state.enc` or config backups
+  nor replace the program the service runs. A folder inside a user profile
+  (LocalSystem only) is left as it is. Uninstall resets the folder to
+  inherit from its parent again.
   `SBS_SERVICE_ACCOUNT=LocalSystem` keeps LocalSystem. `PORT` and
   `SBS_BIND` set when installing go into the service's environment.
 - **What the service runs** (`-service run`, `service.Host`): the starter of

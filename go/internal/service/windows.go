@@ -198,13 +198,17 @@ func Install(appDir, exe string, o InstallOptions) error {
 	if o.LocalSystem {
 		account = "LocalSystem"
 		say("SBS_SERVICE_ACCOUNT=LocalSystem: the service runs as LocalSystem.")
-	} else {
-		// Modify rights on the folder and everything in it, a vault key,
-		// state.enc and logs an earlier run left here included.
-		out, err := exec.Command("icacls", appDir, "/grant", localServiceSID+":(OI)(CI)M", "/T", "/C", "/Q").CombinedOutput()
-		if err != nil {
-			return errors.New("Could not give the LocalService account rights on this folder: " + strings.TrimSpace(string(out)))
+	}
+	if UserProfileFolder(appDir, nil) == "" {
+		// The folder holds the vault key, the saved switches, configuration
+		// backups and the program the service runs: only administrators,
+		// SYSTEM and the service may open it, so another person signed in
+		// to this PC can neither read a switch's password nor swap the
+		// program. A folder inside a user profile is private already.
+		if err := LockFolder(appDir); err != nil {
+			return errors.New("Could not limit who can open this folder: " + err.Error())
 		}
+		say("This folder can now be opened only by administrators and the service.")
 	}
 	cfg := mgr.Config{DisplayName: DisplayName, Description: Description, StartType: mgr.StartAutomatic}
 	if !o.LocalSystem {
@@ -276,5 +280,72 @@ func Uninstall(appDir string, say func(string)) error {
 	for _, n := range []string{ExeName, "sbs-install.exe"} {
 		_ = os.Remove(filepath.Join(appDir, "daemon", n))
 	}
+	if folderLocked(appDir) {
+		if err := UnlockFolder(appDir); err != nil {
+			say("Could not give this folder its usual permissions back: " + err.Error())
+		} else {
+			say("This folder has its usual permissions again.")
+		}
+	}
 	return nil
+}
+
+// lockedDACL is who may open a locked folder, in SDDL so it works in any
+// language of Windows: Administrators (BA) and SYSTEM (SY) in full,
+// LocalService (LS, the service) to change files (Modify, 0x1301bf), each
+// passed down to everything inside. Protected (P): nothing is inherited
+// from the folder above. Nobody else, not even to read.
+const lockedDACL = "D:P(A;OICI;FA;;;BA)(A;OICI;FA;;;SY)(A;OICI;0x1301bf;;;LS)"
+
+func icacls(args ...string) error {
+	out, err := exec.Command("icacls", args...).CombinedOutput()
+	if err != nil {
+		return errors.New(strings.TrimSpace(string(out)))
+	}
+	return nil
+}
+
+// LockFolder makes dir and everything in it private to lockedDACL: dir's
+// whole DACL is replaced (the rights it inherited, Users and Authenticated
+// Users, go), and any a file in it carries of its own are replaced by what
+// dir passes down.
+func LockFolder(dir string) error {
+	sd, err := windows.SecurityDescriptorFromString(lockedDACL)
+	if err != nil {
+		return err
+	}
+	dacl, _, err := sd.DACL()
+	if err != nil {
+		return err
+	}
+	if err := windows.SetNamedSecurityInfo(dir, windows.SE_FILE_OBJECT,
+		windows.DACL_SECURITY_INFORMATION|windows.PROTECTED_DACL_SECURITY_INFORMATION, nil, nil, dacl, nil); err != nil {
+		return err
+	}
+	es, err := os.ReadDir(dir)
+	if err != nil {
+		return err
+	}
+	for _, e := range es {
+		if err := icacls(filepath.Join(dir, e.Name()), "/reset", "/T", "/C", "/Q"); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// UnlockFolder gives dir and everything in it the permissions of the folder
+// it is in again (uninstall).
+func UnlockFolder(dir string) error {
+	return icacls(dir, "/reset", "/T", "/C", "/Q")
+}
+
+// folderLocked says whether dir's permissions no longer come from its parent.
+func folderLocked(dir string) bool {
+	sd, err := windows.GetNamedSecurityInfo(dir, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION)
+	if err != nil {
+		return false
+	}
+	ctl, _, err := sd.Control()
+	return err == nil && ctl&windows.SE_DACL_PROTECTED != 0
 }
