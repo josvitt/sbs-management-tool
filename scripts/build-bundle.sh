@@ -39,7 +39,7 @@ trap 'rm -rf "$work"' EXIT
 # carries it built (below). The Node server, its tests and the lab tooling
 # stay in the repository (docs/UPDATE-PROTOCOL.md section 6).
 ship=(server.js launcher.js service-location.js rotate.js
-  service-install.js service-uninstall.js install-service.bat uninstall-service.bat
+  install-service.bat uninstall-service.bat
   start.bat open-ui.bat sbs-management-tool.service package.json package-lock.json
   README.md PRODUCT.md .gitattributes .gitignore public rules docs api release-notes
   scripts/self-check.js scripts/start-check.js scripts/build-app.js scripts/run.js scripts/build-server.js)

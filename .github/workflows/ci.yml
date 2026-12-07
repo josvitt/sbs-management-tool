@@ -52,7 +52,7 @@ jobs:
     # start, answer and stop that way.
     name: Launcher on Windows
     runs-on: windows-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -72,6 +72,14 @@ jobs:
       - run: node --test --test-force-exit test/launcher.test.js
         env:
           SBS_LAUNCHER_SMOKE: '1'
+      # The Go Windows service: its own tests, then installed for real by
+      # install-service.bat (the runner is an administrator), updated,
+      # stopped, started and removed.
+      - run: go test ./internal/service ./internal/starter
+        working-directory: go
+      - run: node --test --test-force-exit test/windows-service.test.js
+        env:
+          SBS_SERVICE_SMOKE: '1'
 
   go:
     # The Go server's own tests (go/). The parity cases, the API contract
