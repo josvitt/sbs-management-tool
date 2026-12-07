@@ -47,71 +47,96 @@ Collection runs on the server, so closing the browser does not stop it.
 
 ## Install
 
-**The quickest way (Windows):** download **`sbs-management-tool.exe`** from
-the [Releases page](https://github.com/josvitt/sbs-management-tool/releases/latest),
-put it in a folder of its own outside `C:\Users` (for example
-`C:\sbs-management-tool`), and double-click it. That one file is the whole
-app: it opens the dashboard in your browser, and its window stays open while
-it runs. It keeps your switches, logs and history in that folder, and the
-Updates button replaces the file itself. To run it as a service instead,
-open a command prompt as administrator and run
-`C:\sbs-management-tool\sbs-management-tool.exe -service install`. On Linux the
-same file is `sbs-management-tool-linux-amd64` (or `-arm64`): rename it
-`sbs-management-tool`, make it executable and run it.
+The app is one program, **`sbs-management-tool.exe`**. Nothing else needs to
+be installed on the PC: no Node, no npm and no runtime of any kind.
 
-**Or the folder download**, with the batch files below:
+1. Download **`sbs-management-tool.exe`** from the
+   [Releases page](https://github.com/josvitt/sbs-management-tool/releases/latest).
+2. Put it in a folder of its own **outside `C:\Users`**, for example
+   `C:\sbs-management-tool`. Not on the Desktop or in Documents or Downloads:
+   the service can't open those folders.
+3. Double-click it.
 
-1. Download the newest release from the
-   [Releases page](https://github.com/josvitt/sbs-management-tool/releases/latest):
-   **`sbs-management-tool-v<version>.zip`** (not *Source code*), and unpack
-   it. It comes with everything it needs, so nothing is installed from the
-   internet. (Or clone the repository with
-   `git clone https://github.com/josvitt/sbs-management-tool.git`, install
-   [Go](https://go.dev/dl/) and run `npm install && npm run build:server`
-   once: a copy of the source has no server program built.)
-2. Double-click **`start.bat`**. Node is not needed (since 2.74.0).
+The dashboard opens in your browser, and the program's window stays open
+while the app runs. Close the window, or press Ctrl+C in it, to stop the app.
+Your switches, logs and history are kept in the same folder as the program.
 
-Your browser opens the dashboard. A console window titled "SBS Management Tool
-Server" stays open while the app runs. Close it, or press Ctrl+C, to stop
-the app.
+**On Linux**, download `sbs-management-tool-linux-amd64` (or `-arm64` on
+Arm), rename it `sbs-management-tool`, make it executable
+(`chmod +x sbs-management-tool`) and run it, then open
+`http://localhost:3000`.
 
-Not on Windows? Unpack the release and run `bin/sbs-server-linux-amd64 -run`
-(`-arm64` on Arm), then open `http://localhost:3000`.
+**The folder download still works.** If you prefer it, download
+**`sbs-management-tool-v<version>.zip`** (not *Source code*) from the same
+page, unpack it outside `C:\Users` and double-click **`start.bat`**. The
+batch files in it (`start.bat`, `install-service.bat`,
+`uninstall-service.bat`, `open-ui.bat`) do the same as the commands below.
+
+**From the source:** clone the repository, install [Go](https://go.dev/dl/)
+and build the server once:
+
+```
+cd go
+go build -o ../bin/sbs-server-windows-amd64.exe ./cmd/sbs-server
+```
+
+(On Linux, `-o ../bin/sbs-server-linux-amd64`.) Then run `start.bat`, or
+`bin/sbs-server-linux-amd64 -run` on Linux. Node is only needed to work on
+the app itself (see [Development](#development)).
 
 ## Run it as a service (recommended)
 
 A service keeps collecting from your switches with no browser open, and it
-starts again after a reboot, before anyone logs in.
+starts again after a reboot, before anyone signs in.
 
 **Windows**
 
-1. Put the app folder **outside `C:\Users`**, for example
-   `C:\sbs-management-tool`. It cannot go on the Desktop or in Documents or
-   Downloads. The service's account cannot open those folders, so the
-   installer stops and tells you to move it.
-2. Right-click **`install-service.bat`** and choose *Run as administrator*.
-3. Open the dashboard with **`open-ui.bat`** (or `http://localhost:3000`)
-   and add your switches there.
+1. Make sure the program is in a folder **outside `C:\Users`**, for example
+   `C:\sbs-management-tool`. If it isn't, the installer stops and tells you
+   to move it.
+2. Open a command prompt **as administrator** and run:
+
+   ```
+   C:\sbs-management-tool\sbs-management-tool.exe -service install
+   ```
+
+   (With the folder download, right-click **`install-service.bat`** and
+   choose *Run as administrator* instead.)
+3. Open the dashboard at `http://localhost:3000` and add your switches there.
 
 The service is called "SBS Management Tool". It runs with no window under
-Windows' limited **LocalService** account, and it does not need Node. To
-remove it, run **`uninstall-service.bat`** as administrator.
+Windows' limited **LocalService** account.
 
-Installing the service makes its folder private: only administrators and the
-service can open it, because it holds your saved switch passwords. To look at
-its logs, open the folder as an administrator. Uninstalling gives the folder
-its usual permissions back.
+**Installing the service makes its folder private.** Only administrators and
+the service itself can open it, because it holds your saved switch
+passwords, the key that encrypts them and your configuration backups. To
+look at the logs, open the folder as an administrator: Windows offers a
+**Continue** button that gives your account access. A folder inside
+`C:\Users` is already private to its owner and is left as it is.
 
-Installed the service before 2.73.0? That one runs through Node. It keeps
-working, and the Updates window asks you to run **`install-service.bat`** as
-administrator once to move to the new one. Your saved switches, history and
-logs are kept.
+To remove the service, run
+`C:\sbs-management-tool\sbs-management-tool.exe -service uninstall` as
+administrator (or **`uninstall-service.bat`**). Uninstalling gives the
+folder its usual permissions back. Your switches, history and logs stay.
 
 **Linux:** use the `sbs-management-tool.service` systemd unit. The comments
 at the top of that file give the setup steps.
 
-Pick one way of running it, either the service or `start.bat`, and keep to
-it. Saved switches belong to the account that saved them.
+Pick one way of running it, either the service or the program in its own
+window, and keep to it. Saved switches belong to the account that saved
+them.
+
+### Moving from an older install
+
+- **Service installed before 2.73.0:** that service runs through Node. It
+  keeps working, and the Updates window asks you to run
+  **`install-service.bat`** (or `sbs-management-tool.exe -service install`)
+  as administrator once to move to the new one. After that, Node isn't used
+  any more and you can uninstall it.
+- **Service installed before 2.76.0:** run the install once more as
+  administrator to make the folder private.
+
+Your saved switches, history and logs are kept either way.
 
 ## Updates
 
@@ -125,23 +150,22 @@ Updates come from this public repository, so **no GitHub account or token
 is needed**. GitHub allows about 60 update checks an hour from one internet
 address, which is plenty: the app checks once a day.
 
-**Install** downloads and checks the new version first, then restarts the
-app. Your saved switches, logs, history and layouts are kept. If the new
-version doesn't start properly, the app goes back to the old one by itself.
-Each release comes with its dependencies already in it, so nothing is
-installed with npm on your PC, and the download is checked against the
-checksum GitHub keeps for it. While it works, the Updates window shows each
-step (download, unpack, check, check the dependencies, check the new version
-loads, restart), how far the download has got, the time so far and roughly
-how long is left, and a log you can open. You can close the window and come back;
-after the restart the page reloads and shows the result.
-After an update you can also choose **Go back** until the next update. The
-PC needs to reach `api.github.com`, `github.com` and
-`release-assets.githubusercontent.com` (older setups:
-`objects.githubusercontent.com`); it no longer needs `registry.npmjs.org`.
+**Install** downloads the new version, checks it against the checksum GitHub
+keeps for it and checks that it starts, then replaces the program and
+restarts the app. Your saved switches, logs, history and layouts are kept.
+If the new version doesn't start properly, the app goes back to the old one
+by itself. While it works, the Updates window shows each step, how far the
+download has got, the time so far and roughly how long is left, and a log
+you can open. You can close the window and come back; after the restart the
+page reloads and shows the result. After an update you can also choose
+**Go back** until the next update.
 
-When the app runs as a service, the service restarts it. `start.bat` and
-`-run` also restart it.
+The PC needs to reach `api.github.com`, `github.com` and
+`release-assets.githubusercontent.com` (older setups:
+`objects.githubusercontent.com`).
+
+The service restarts the app after an update, and so does the program
+running in its own window (`start.bat` and `-run` too).
 
 ## Pointing your switches at it
 
@@ -217,6 +241,11 @@ All of these are in the app folder. None of them are replaced by an update.
 
 ## Development
 
+Working on the app itself needs [Go](https://go.dev/dl/) for the server and
+[Node](https://nodejs.org/) for building the browser code and running the
+tests. Running the app doesn't need Node.
+
+- `npm run build:server` builds the server into `bin/`.
 - The browser code is in `public/src/`, one file per feature.
   `npm run build` joins it into `public/app.js`, which the page loads.
 - `npm test` runs the tests. They include a replay of a real
