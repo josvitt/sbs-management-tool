@@ -231,7 +231,10 @@ func (t *Traps) Record(m Trap) {
 	b.messages = append(b.messages, m)
 	b.total++
 	if n := len(b.messages); n > trapsPerSource {
-		b.messages = append([]Trap(nil), b.messages[n-trapsPerSource:]...)
+		// Dropped from the front without copying: append moves the
+		// kept ones to a new array only when this one is full, so a busy
+		// source costs no copy of the whole buffer per message.
+		b.messages = b.messages[n-trapsPerSource:]
 	}
 	subs := make([]func(Trap), 0, len(t.subs))
 	for _, fn := range t.subs {

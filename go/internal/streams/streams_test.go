@@ -223,3 +223,25 @@ func TestSourceLimit(t *testing.T) {
 		t.Fatal("admitted a new source past the limit")
 	}
 }
+
+// A busy source keeps exactly its newest syslogPerSource messages, in order,
+// however the buffer is trimmed.
+func TestSyslogKeepsNewestPerSource(t *testing.T) {
+	s := NewSyslog()
+	n := syslogPerSource*2 + 37
+	for i := 0; i < n; i++ {
+		s.Record(Entry{From: "10.0.0.1", Raw: strconv.Itoa(i), At: "t"})
+	}
+	got := s.MessagesFor("10.0.0.1", 1000, nil, nil)
+	if got["held"] != syslogPerSource {
+		t.Fatalf("held %v, want %d", got["held"], syslogPerSource)
+	}
+	msgs := got["messages"].([]Entry)
+	if msgs[0].Raw != strconv.Itoa(n-1) || msgs[len(msgs)-1].Raw != strconv.Itoa(n-len(msgs)) {
+		t.Fatalf("newest %s, oldest %s", msgs[0].Raw, msgs[len(msgs)-1].Raw)
+	}
+	b := s.by["10.0.0.1"]
+	if first := b.messages[0].Raw; first != strconv.Itoa(n-syslogPerSource) {
+		t.Fatalf("oldest held %s, want %d", first, n-syslogPerSource)
+	}
+}

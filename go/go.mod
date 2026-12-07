@@ -2,7 +2,7 @@ module github.com/josvitt/sbs-management-tool/go
 
 go 1.24.0
 
-toolchain go1.24.7
+toolchain go1.26.11
 
 require (
 	github.com/andybalholm/brotli v1.2.0

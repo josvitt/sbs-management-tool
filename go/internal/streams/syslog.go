@@ -180,7 +180,10 @@ func (s *Syslog) Record(e Entry) {
 	b.total++
 	b.lastAt = e.At
 	if n := len(b.messages); n > syslogPerSource {
-		b.messages = append([]Entry(nil), b.messages[n-syslogPerSource:]...)
+		// Dropped from the front without copying: append moves the
+		// kept ones to a new array only when this one is full, so a busy
+		// source costs no copy of the whole buffer per message.
+		b.messages = b.messages[n-syslogPerSource:]
 	}
 	total := b.total
 	subs := make([]func(Entry, int), 0, len(s.subs))
