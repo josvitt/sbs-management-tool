@@ -5,15 +5,18 @@
 # UDP ports the receivers use (TFTP 69, traps 162, syslog 514).
 #
 # Install:
-#   1. Put the app somewhere stable, e.g. /opt/sbs-management-tool. Node is
-#      not needed (since 2.74.0): the unit runs the program in bin/.
+#   1. Put the program somewhere stable, e.g. as
+#      /opt/sbs-management-tool/sbs-management-tool (the downloaded
+#      sbs-management-tool-linux-amd64, renamed, chmod +x). Node is not
+#      needed. A folder install from before 2.79.0 runs
+#      bin/sbs-server-linux-amd64 instead: keep that ExecStart.
 #   2. Create the account and give it the app directory:
 #        sudo useradd --system --home-dir /opt/sbs-management-tool --shell /usr/sbin/nologin sbs
 #        sudo chown -R sbs:sbs /opt/sbs-management-tool
 #      (Upgrading an install that ran as root? The same chown hands the
 #      existing vault key, state.enc, logs and history to the new account.)
 #   3. Edit WorkingDirectory, ExecStart and ReadWritePaths below if your path
-#      differs, and ExecStart's program on Arm (sbs-server-linux-arm64).
+#      differs.
 #   4. sudo cp sbs-management-tool.service /etc/systemd/system/
 #      sudo systemctl daemon-reload
 #      sudo systemctl enable --now sbs-management-tool
@@ -37,7 +40,7 @@ SupplementaryGroups=dialout
 WorkingDirectory=/opt/sbs-management-tool
 # The starter: it finishes an update at start, runs the server and stays
 # with it; after an update it exits 75 and systemd starts the new version.
-ExecStart=/opt/sbs-management-tool/bin/sbs-server-linux-amd64 -start -app /opt/sbs-management-tool
+ExecStart=/opt/sbs-management-tool/sbs-management-tool -start -app /opt/sbs-management-tool
 Restart=on-failure
 RestartSec=3
 Environment=PORT=3000

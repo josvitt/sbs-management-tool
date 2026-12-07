@@ -8,8 +8,12 @@
 # Writes into <out-dir>:
 #   sbs-management-tool-v<version>.tar.gz          what the updater installs
 #   sbs-management-tool-v<version>.tar.gz.sha256   its SHA-256 ("<hex>  <name>")
-#   sbs-management-tool-v<version>.zip             the same files, for a first
-#                                                  install by hand
+#   sbs-management-tool.exe, -linux-amd64, -linux-arm64
+#                                                  the single program, for a
+#                                                  first install by hand
+#
+# Since 2.79.0 there is no .zip of the folder: a first install is the single
+# program, and the bundle is only what installed copies update from.
 #
 # The files are `git archive` of the paths the PC needs at HEAD (ship below)
 # plus node_modules
@@ -18,7 +22,7 @@
 # Install scripts are skipped on purpose: the bundle is built on Linux and
 # runs on Windows too, so nothing may be compiled for the build machine.
 #
-# Needs git, node/npm, Go (go/go.mod's version), GNU tar, gzip, zip and
+# Needs git, node/npm, Go (go/go.mod's version), GNU tar, gzip and
 # sha256sum. The archive is reproducible: sorted names, no owners, every file
 # dated at the commit's time.
 set -euo pipefail
@@ -103,6 +107,5 @@ tar --sort=name --owner=0 --group=0 --numeric-owner --mtime="@$stamp" \
   --format=pax --pax-option=delete=atime,delete=ctime \
   -C "$work" -cf - "$name" | gzip -9n > "$out/$name.tar.gz"
 (cd "$out" && sha256sum "$name.tar.gz" > "$name.tar.gz.sha256")
-(cd "$work" && TZ=UTC zip -qrX "$out/$name.zip" "$name")
 
-echo "Built $out/$name.tar.gz ($(du -h "$out/$name.tar.gz" | cut -f1)), $name.zip and sbs-management-tool.exe ($(du -h "$out/sbs-management-tool.exe" | cut -f1))"
+echo "Built $out/$name.tar.gz ($(du -h "$out/$name.tar.gz" | cut -f1)) and sbs-management-tool.exe ($(du -h "$out/sbs-management-tool.exe" | cut -f1))"

@@ -21,7 +21,7 @@ three files:
 | --- | --- |
 | `sbs-management-tool-v<version>.tar.gz` | The bundle: what is installed. |
 | `sbs-management-tool-v<version>.tar.gz.sha256` | `<64 hex>  <file name>\n`: its SHA-256. |
-| `sbs-management-tool-v<version>.zip` | The same files, for a first install by hand. |
+| `sbs-management-tool.exe`, `-linux-amd64`, `-linux-arm64` | The single program, for a first install by hand (since 2.75.0; the `.zip` of the folder was dropped in 2.79.0). |
 
 **The bundle** is a gzip'd tar with one top folder,
 `sbs-management-tool-v<version>/`, holding the app (`git archive` of the

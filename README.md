@@ -77,13 +77,6 @@ Arm), rename it `sbs-management-tool`, make it executable
 (`chmod +x sbs-management-tool`) and run it, then open
 `http://localhost:3000`.
 
-**The folder download still works.** If you prefer it, download
-**`sbs-management-tool-v<version>.zip`** (not *Source code*) from the same
-page, unpack it outside `C:\Users` and double-click **`start.bat`**, which
-starts the same icon and closes its own window. The
-batch files in it (`start.bat`, `install-service.bat`,
-`uninstall-service.bat`, `open-ui.bat`) do the same as the commands below.
-
 **From the source:** clone the repository, install [Go](https://go.dev/dl/)
 and build the server once:
 
@@ -94,8 +87,9 @@ go build -ldflags "-H windowsgui" -o ../bin/sbs-server-windows-amd64.exe ./cmd/s
 
 (`-H windowsgui` makes it a program with no command window; `npm run
 build:server` does the same. On Linux, leave it out and use
-`-o ../bin/sbs-server-linux-amd64`.) Then run `start.bat`, or
-`bin/sbs-server-linux-amd64 -run` on Linux. Node is only needed to work on
+`-o ../bin/sbs-server-linux-amd64`.) Then run
+`bin\sbs-server-windows-amd64.exe` (or `bin/sbs-server-linux-amd64 -run` on
+Linux): a build of the source reads the page from `public/` beside it. Node is only needed to work on
 the app itself (see [Development](#development)).
 
 ## Run it as a service (recommended)
@@ -114,8 +108,9 @@ starts again after a reboot, before anyone signs in.
 
    Or open a command prompt **as administrator** and run
    `start /wait C:\sbs-management-tool\sbs-management-tool.exe install-service`.
-   (With the folder download, right-click **`install-service.bat`** and
-   choose *Run as administrator* instead.)
+   (A folder install that hasn't moved to the single program yet has
+   **`install-service.bat`**: right-click it and choose *Run as
+   administrator*.)
 3. Open the dashboard at `http://localhost:3000` and add your switches there.
 
 The service is called "SBS Management Tool". It runs with no window under
@@ -130,7 +125,7 @@ look at the logs, open the folder as an administrator: Windows offers a
 
 To remove the service, run
 `start /wait C:\sbs-management-tool\sbs-management-tool.exe uninstall-service` as
-administrator (or **`uninstall-service.bat`**). Uninstalling gives the
+administrator (or **`uninstall-service.bat`** in an older folder install). Uninstalling gives the
 folder its usual permissions back. Your switches, history and logs stay.
 
 **Linux:** use the `sbs-management-tool.service` systemd unit. The comments
