@@ -13,8 +13,9 @@
 #
 # Each release carries the bundle the in-app updater installs,
 # sbs-management-tool-v<version>.tar.gz (the app with its production
-# node_modules, so the PC never runs npm), its .sha256, and the same files as
-# a .zip for a first install by hand (scripts/build-bundle.sh). The bundle is
+# node_modules, so the PC never runs npm), its .sha256, and the single
+# program for a first install by hand (scripts/build-bundle.sh; no .zip of
+# the folder since 2.79.0). The bundle is
 # built and checked (scripts/check-bundle.js) in its own job, which can read
 # the repository but write nothing: building runs npm and the self-check runs
 # the dependencies' code, and that code must never be in reach of the token
@@ -131,7 +132,7 @@ jobs:
             git tag "$tag"
             git push origin "refs/tags/$tag"
           fi
-          files=("dist/sbs-management-tool-$tag.tar.gz" "dist/sbs-management-tool-$tag.tar.gz.sha256" "dist/sbs-management-tool-$tag.zip"
+          files=("dist/sbs-management-tool-$tag.tar.gz" "dist/sbs-management-tool-$tag.tar.gz.sha256"
             "dist/sbs-management-tool.exe" "dist/sbs-management-tool-linux-amd64" "dist/sbs-management-tool-linux-arm64")
           notes="release-notes/$tag.md"
           if [ -f "$notes" ]; then

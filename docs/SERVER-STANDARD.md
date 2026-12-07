@@ -828,8 +828,10 @@ loaded, and Windows will not rename a folder holding a loaded file.
 - **The release bundle.** Every release carries
   `sbs-management-tool-v<version>.tar.gz`: the app at the released commit
   (`git archive`, the same top-level names as GitHub's source archive) with
-  its production `node_modules` already installed, plus its `.sha256` and the
-  same files as a `.zip` for a first install by hand. `scripts/build-bundle.sh`
+  its production `node_modules` already installed, plus its `.sha256`. A first
+  install is the single program (`sbs-management-tool.exe`); the `.zip` of
+  the folder was dropped in 2.79.0, so the bundle is only what installed
+  copies update from. `scripts/build-bundle.sh`
   builds it with `npm ci --omit=dev --ignore-scripts`: it is built on Linux
   and runs on Windows, so nothing may be compiled for the build machine. That
   costs nothing: `@serialport/bindings-cpp` ships prebuilt N-API binaries for
