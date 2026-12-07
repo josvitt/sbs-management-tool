@@ -52,6 +52,17 @@ if (!bin) {
 const children = [];
 const agent = spawn(process.execPath, [path.join(SRC, 'scripts', 'snmp-agent.js'), NAME, '--port', String(AGENT_PORT)], { stdio: ['ignore', 'inherit', 'inherit'] });
 children.push(agent);
+agent.on('exit', (code) => { if (!cleaning) { console.error('The SNMP agent exited (' + code + ')'); cleanUp(1); } });
+// The agent is up once its control port answers; a reset waits for it, so
+// the first request never meets a closed SNMP port while the agent loads.
+const agentReady = (async () => {
+  const end = Date.now() + 60000;
+  for (;;) {
+    try { await fetch('http://127.0.0.1:' + (AGENT_PORT + 1) + '/ready'); return; } catch (e) { /* not up yet */ }
+    if (Date.now() > end) throw new Error('the SNMP agent did not start on ' + AGENT_PORT);
+    await new Promise((r) => setTimeout(r, 100));
+  }
+})();
 const go = spawn(bin, ['-app', dir], {
   cwd: dir,
   stdio: ['pipe', 'inherit', 'inherit'],
@@ -82,6 +93,7 @@ async function hook(step) {
 }
 
 async function reset(varbinds) {
+  await agentReady;
   // A save the last test left running finishes first, so it does not land
   // on the switch after the reset.
   await hook('settle');
