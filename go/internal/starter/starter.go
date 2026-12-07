@@ -36,6 +36,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/josvitt/sbs-management-tool/go/internal/appfiles"
 	"github.com/josvitt/sbs-management-tool/go/internal/updater"
 )
 
@@ -69,9 +70,22 @@ func ProgramName() string {
 	return name
 }
 
-// Program is the server program in the install folder and its arguments.
+// Program is the server program in the install folder and its arguments:
+// bin/'s, or in a single-file install (no bin/ program) the program beside
+// the data, appfiles.SingleName.
 func Program(appDir string) (string, []string) {
-	return filepath.Join(appDir, "bin", ProgramName()), []string{"-app", appDir}
+	file := filepath.Join(appDir, "bin", ProgramName())
+	if _, err := os.Stat(file); err != nil {
+		if single := filepath.Join(appDir, appfiles.SingleName()); fileExists(single) {
+			file = single
+		}
+	}
+	return file, []string{"-app", appDir}
+}
+
+func fileExists(f string) bool {
+	st, err := os.Stat(f)
+	return err == nil && !st.IsDir()
 }
 
 func envValue(env []string, key string) string {

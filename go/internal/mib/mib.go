@@ -6,6 +6,7 @@ package mib
 import (
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"os"
 	"regexp"
 	"strings"
@@ -39,8 +40,18 @@ type DB struct {
 // Load reads the database file. It never fails: an unreadable file gives an
 // empty database whose Stats carry the error.
 func Load(path string) *DB {
-	db := &DB{byName: map[string]*Entry{}, byOID: map[string]string{}, byOIDEntry: map[string]*Entry{}}
 	raw, err := os.ReadFile(path)
+	return parse(raw, err)
+}
+
+// LoadFrom is Load of name in fsys (the app's files, appfiles.FS).
+func LoadFrom(fsys fs.FS, name string) *DB {
+	raw, err := fs.ReadFile(fsys, name)
+	return parse(raw, err)
+}
+
+func parse(raw []byte, err error) *DB {
+	db := &DB{byName: map[string]*Entry{}, byOID: map[string]string{}, byOIDEntry: map[string]*Entry{}}
 	if err != nil {
 		db.loadErr = err.Error()
 		return db

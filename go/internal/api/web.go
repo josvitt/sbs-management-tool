@@ -7,6 +7,7 @@ package api
 import (
 	"bytes"
 	"encoding/json"
+	"github.com/josvitt/sbs-management-tool/go/internal/appfiles"
 	"github.com/josvitt/sbs-management-tool/go/internal/collector"
 	"github.com/josvitt/sbs-management-tool/go/internal/store"
 	"io"
@@ -15,7 +16,6 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"path/filepath"
 	"sort"
 	"strings"
 
@@ -52,7 +52,7 @@ type Server struct {
 
 // New makes the server for an install folder.
 func New(appDir string) *Server {
-	s := &Server{AppDir: appDir, MIB: mib.Load(filepath.Join(appDir, "public", "mib", "oid-db.json")), Vault: vault.New(appDir), TFTP: tftp.New()}
+	s := &Server{AppDir: appDir, MIB: mib.LoadFrom(appfiles.FS(appDir), "public/mib/oid-db.json"), Vault: vault.New(appDir), TFTP: tftp.New()}
 	s.ConfigHist = confighist.New(appDir, s.Vault)
 	health.SetAppDir(appDir)
 	s.History = store.NewHistory(appDir)
@@ -68,7 +68,7 @@ func New(appDir string) *Server {
 		s.testRoutes(t)
 	}
 	// The page and its files; anything else is a 404.
-	files := newStatic(filepath.Join(appDir, "public"))
+	files := newStatic(appfiles.FS(appDir))
 	s.mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if files.serve(w, r) {
 			return

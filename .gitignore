@@ -14,3 +14,4 @@ playwright-report/
 api-samples.jsonl
 dist/
 bin/
+go/internal/appfiles/files/

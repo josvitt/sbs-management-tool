@@ -607,6 +607,11 @@ app installs as a service.
   on 75 only, ending on Ctrl+C); `open-ui.bat` opens the
   dashboard (the service has no window of its own).
 
+**The single-file program** (`sbs-management-tool.exe`, since 2.75.0)
+installs the same service with `sbs-management-tool.exe -service install`
+from an administrator prompt; the service then runs it as the server (the
+starter falls back to the program beside the data when there is no `bin/`).
+
 **Linux**: `sbs-management-tool.service` (systemd) is the equivalent — headless,
 boot-start, restart-on-failure — running as a dedicated `sbs` system account
 with only `CAP_NET_BIND_SERVICE` (ambient and bounding set), `NoNewPrivileges`,

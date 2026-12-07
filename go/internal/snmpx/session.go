@@ -8,10 +8,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/josvitt/sbs-management-tool/go/internal/appfiles"
 	"math"
 	"net"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -107,7 +107,7 @@ var neverRead []rule
 // LoadRules reads rules/never-read.json from the install folder. Without it
 // the pilot will not talk to a switch at all.
 func LoadRules(appDir string) error {
-	raw, err := os.ReadFile(filepath.Join(appDir, "rules", "never-read.json"))
+	raw, err := appfiles.ReadFile(appDir, "rules/never-read.json")
 	if err != nil {
 		return err
 	}
