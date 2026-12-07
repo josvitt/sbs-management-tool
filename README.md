@@ -113,7 +113,7 @@ starts again after a reboot, before anyone signs in.
    icon goes away once the service runs, and a message says how it went.
 
    Or open a command prompt **as administrator** and run
-   `start /wait C:\sbs-management-tool\sbs-management-tool.exe -service install`.
+   `start /wait C:\sbs-management-tool\sbs-management-tool.exe install-service`.
    (With the folder download, right-click **`install-service.bat`** and
    choose *Run as administrator* instead.)
 3. Open the dashboard at `http://localhost:3000` and add your switches there.
@@ -129,7 +129,7 @@ look at the logs, open the folder as an administrator: Windows offers a
 `C:\Users` is already private to its owner and is left as it is.
 
 To remove the service, run
-`start /wait C:\sbs-management-tool\sbs-management-tool.exe -service uninstall` as
+`start /wait C:\sbs-management-tool\sbs-management-tool.exe uninstall-service` as
 administrator (or **`uninstall-service.bat`**). Uninstalling gives the
 folder its usual permissions back. Your switches, history and logs stay.
 
@@ -144,11 +144,19 @@ them.
 
 - **Service installed before 2.73.0:** that service runs through Node. It
   keeps working, and the Updates window asks you to run
-  **`install-service.bat`** (or `sbs-management-tool.exe -service install`)
+  **`install-service.bat`** (or `sbs-management-tool.exe install-service`)
   as administrator once to move to the new one. After that, Node isn't used
   any more and you can uninstall it.
 - **Service installed before 2.76.0:** run the install once more as
   administrator to make the folder private.
+- **The folder download (`start.bat` and a `bin` folder):** on Windows, the
+  first update after 2.78.0 turns the folder into the single program. The
+  update leaves `sbs-management-tool.exe` beside your data, and moves `bin`,
+  `public`, the batch files and the rest to `updates\backup` so that
+  **Go back** can bring them back. Double-click `sbs-management-tool.exe`
+  from then on; "Start when I sign in" is moved over by itself. A folder
+  whose service was installed before 2.75.0 stays a folder until you
+  install the service again.
 
 Your saved switches, history and logs are kept either way.
 

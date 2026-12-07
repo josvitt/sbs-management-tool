@@ -208,3 +208,10 @@ jobs:
         run: node --test --test-force-exit test/single-exe.test.js
         env:
           SBS_SINGLE_EXE: dist/sbs-management-tool.exe
+      # A folder install (the bundle unpacked) taking the update that makes
+      # it the single program.
+      - name: Check a folder install becomes the single .exe
+        shell: bash
+        run: SBS_BUNDLE="$(ls dist/sbs-management-tool-v*.tar.gz)" node --test --test-force-exit test/folder-to-single.test.js
+        env:
+          SBS_SINGLE_EXE: dist/sbs-management-tool.exe

@@ -109,6 +109,28 @@ run from the program's own file while it is swapped: a double-click hands
 over to `daemon/sbs-run.exe`, the service runs `daemon/sbs-service.exe`,
 and both run the starter from `updates/run/`.
 
+### Folder installs become single-file installs (since 2.78.0)
+
+On Windows, a folder install (a program in `bin/`) prepares its update as
+a single-file install does (`keepSingle`, named `sbs-management-tool.exe`)
+when nothing in it still needs the folder: no node-windows service
+(`daemon/sbsmanagementtool.xml`), and no `daemon/sbs-service.exe` or one
+whose `-version` is 2.75.0 or later. `pending.json` then also carries:
+
+```json
+{ "convert": true, "leaving": ["bin", "public", "start.bat", "server.js", "node_modules", "…"] }
+```
+
+`leaving` is every top-level name of the folder layout that is there
+(`folderNames` in `go/internal/updater/convert.go`; never a protected
+name, never a file the person added). The swap moves them out with the
+other leaving names (section 4), so `applied.json`'s `leaving` holds them
+and a rollback brings the whole folder back. After an install or rollback
+swap the starter points the sign-in start (`HKCU\...\Run`, when it is on
+for this folder) at the program now on disk. A starter that does not know
+`leaving` ignores it, so the field is only written by 2.78.0 and later,
+whose own starter does the swap.
+
 ## 4. Restarting
 
 Exit code 75 means "start me again". Whatever runs the app starts it again

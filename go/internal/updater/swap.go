@@ -138,7 +138,9 @@ func install(p Paths, pending map[string]any, log func(string)) (map[string]any,
 	previous := ReadJSON(p.Manifest)
 	seen := map[string]bool{}
 	leaving := []string{}
-	cands := append(append([]string{}, arriving...), strs(previous["names"])...)
+	// pending "leaving": more names to move out, when a folder install
+	// becomes the single program (convert.go).
+	cands := append(append(append([]string{}, arriving...), strs(previous["names"])...), strs(pending["leaving"])...)
 	for _, n := range cands {
 		if seen[n] {
 			continue
@@ -175,6 +177,10 @@ func install(p Paths, pending map[string]any, log func(string)) (map[string]any,
 	}
 	Remove(p.Staging)
 	log("Installed " + version + " (was " + str(pending["from"]) + ")")
+	if pending["convert"] == true {
+		log("This folder install is now the single program; the folder's release files are in " + filepath.ToSlash(rel))
+	}
+	repointAutostart(p.App, log)
 	return map[string]any{"kind": "installed", "version": version, "from": pending["from"]}, nil
 }
 
@@ -202,6 +208,7 @@ func rollback(p Paths, applied map[string]any, reason string, log func(string)) 
 		Remove(p.Manifest)
 	}
 	Remove(p.Backup)
+	repointAutostart(p.App, log)
 	log("Rolled back from " + version + " to " + str(applied["from"]) + ": " + reason)
 	return map[string]any{"kind": "rolled-back", "version": applied["from"], "from": version, "message": reason}, nil
 }

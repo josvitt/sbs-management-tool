@@ -641,6 +641,26 @@ service) or with `start /wait sbs-management-tool.exe -service install` from
 an administrator prompt (`start /wait`: a windowed program does not hold the
 prompt otherwise); the service then runs it as the server (the
 starter falls back to the program beside the data when there is no `bin/`).
+Since 2.78.0 the program also takes words in place of those flags
+(`subcommand` in `go/cmd/sbs-server`): `install-service`,
+`uninstall-service`, `version` and `help`, so
+`start /wait sbs-management-tool.exe install-service` does what
+`install-service.bat` did.
+
+**Folder installs become the single program** (since 2.78.0,
+`go/internal/updater/convert.go`, `docs/UPDATE-PROTOCOL.md` §3). On Windows,
+a folder install (`bin\`, the page, the `.bat` helpers and the Node
+launcher) takes its next update as the single program: only
+`sbs-management-tool.exe` and `package.json` come in, and the folder's
+release files (every top-level name a folder release has shipped,
+`folderNames`) move to `updates\backup\<version>\`, so **Go back** returns
+the whole folder. Not while node-windows' service is installed (it runs
+`node server.js`), nor when `daemon\sbs-service.exe` predates 2.75.0
+(it looks for the starter in `bin\` only, checked with its `-version`):
+those keep the folder until the service is installed again. After a swap
+or a rollback that changes the program, the sign-in start of the user the
+swap runs as is pointed at the new one (`internal/autostart` `Repoint`).
+Linux folders stay folders: the systemd unit names `bin/`'s program.
 
 **Linux**: `sbs-management-tool.service` (systemd) is the equivalent — headless,
 boot-start, restart-on-failure — running as a dedicated `sbs` system account

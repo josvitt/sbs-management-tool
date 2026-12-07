@@ -14,10 +14,10 @@ import (
 	"time"
 	"unsafe"
 
+	"github.com/josvitt/sbs-management-tool/go/internal/autostart"
 	"github.com/josvitt/sbs-management-tool/go/internal/service"
 	"github.com/josvitt/sbs-management-tool/go/internal/starter"
 	"golang.org/x/sys/windows"
-	"golang.org/x/sys/windows/registry"
 )
 
 const (
@@ -25,8 +25,6 @@ const (
 	Title = "SBS Management Tool"
 	// RunName is the program's copy in daemon/ that runs the tray.
 	RunName = "sbs-run.exe"
-	// runKey holds what Windows starts when the person signs in.
-	runKey = `Software\Microsoft\Windows\CurrentVersion\Run`
 	// AnswerWait is how long -open waits for the dashboard to answer.
 	AnswerWait = 60 * time.Second
 )
@@ -177,7 +175,7 @@ type app struct {
 // answers when open is set. It returns when Quit is chosen or the app
 // stops on its own.
 func Run(appDir string, open bool) int {
-	name, _ := windows.UTF16PtrFromString(`Local\SBSManagementTool-` + folderKey(appDir))
+	name, _ := windows.UTF16PtrFromString(`Local\SBSManagementTool-` + autostart.FolderKey(appDir))
 	lock, err := windows.CreateMutex(nil, false, name)
 	if errors.Is(err, windows.ERROR_ALREADY_EXISTS) {
 		// Another one runs this folder: show its dashboard.
@@ -371,39 +369,20 @@ func (a *app) openLogs() {
 
 // ---- Start when I sign in ----
 
-func autostartName(appDir string) string { return "SBSManagementTool-" + folderKey(appDir) }
-
 // AutostartCommand is what Windows runs at sign-in: the program of the
 // version on disk (bin\'s, or the single program) with -tray, which hands
 // over to daemon\ as a double-click does, without opening the browser.
+// An update that changes which program that is points the sign-in start
+// at the new one (autostart.Repoint).
 func AutostartCommand(appDir string) string {
 	prog, _ := starter.Program(appDir)
-	return quoteArg(prog) + " -tray -app " + quoteArg(appDir)
+	return autostart.Command(prog, appDir)
 }
 
-func autostartOn(appDir string) bool {
-	k, err := registry.OpenKey(registry.CURRENT_USER, runKey, registry.QUERY_VALUE)
-	if err != nil {
-		return false
-	}
-	defer k.Close()
-	_, _, err = k.GetStringValue(autostartName(appDir))
-	return err == nil
-}
+func autostartOn(appDir string) bool { return autostart.On(appDir) }
 
 func setAutostart(appDir string, on bool) error {
-	k, _, err := registry.CreateKey(registry.CURRENT_USER, runKey, registry.SET_VALUE)
-	if err != nil {
-		return err
-	}
-	defer k.Close()
-	if on {
-		return k.SetStringValue(autostartName(appDir), AutostartCommand(appDir))
-	}
-	if err := k.DeleteValue(autostartName(appDir)); err != nil && !errors.Is(err, registry.ErrNotExist) {
-		return err
-	}
-	return nil
+	return autostart.Set(appDir, AutostartCommand(appDir), on)
 }
 
 func (a *app) toggleAutostart() {
@@ -502,7 +481,7 @@ func (a *app) installService() {
 	a.setTip(Title + " (installing the service)")
 	a.log("Installing the Windows service")
 	a.stopHost()
-	code, err := runElevated(exe, "-service install -app "+quoteArg(a.dir), a.dir)
+	code, err := runElevated(exe, "-service install -app "+autostart.QuoteArg(a.dir), a.dir)
 	switch {
 	case err == nil && code == 0:
 		a.log("The service is installed; the tray ends")

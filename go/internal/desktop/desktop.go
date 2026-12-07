@@ -23,12 +23,8 @@
 package desktop
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"os/exec"
-	"path/filepath"
 	"runtime"
-	"strings"
 )
 
 // OpenBrowser opens url in the default browser, if there is one.
@@ -41,20 +37,4 @@ func OpenBrowser(url string) {
 	default:
 		_ = exec.Command("xdg-open", url).Start()
 	}
-}
-
-// folderKey names an install folder in names Windows keeps per user (the
-// one-at-a-time lock, the sign-in start).
-func folderKey(appDir string) string {
-	sum := sha256.Sum256([]byte(strings.ToLower(filepath.Clean(appDir))))
-	return hex.EncodeToString(sum[:6])
-}
-
-// quoteArg quotes a path for a command line: a trailing \ would escape the
-// closing quote, so it gets a dot.
-func quoteArg(p string) string {
-	if strings.HasSuffix(p, `\`) {
-		p += "."
-	}
-	return `"` + p + `"`
 }
