@@ -5,6 +5,8 @@ package service
 import (
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"testing"
 	"unsafe"
 
@@ -32,7 +34,7 @@ func sidsWithAccess(t *testing.T, file string) map[string]bool {
 			continue
 		}
 		sid := (*windows.SID)(unsafe.Pointer(&ace.SidStart))
-		out[sid.String()] = true
+		out[sid.String()+" (flags "+strconv.Itoa(int(ace.Header.AceFlags))+")"] = true
 	}
 	return out
 }
@@ -62,12 +64,15 @@ func TestLockFolder(t *testing.T) {
 	want := map[string]bool{"S-1-5-32-544": true, "S-1-5-18": true, "S-1-5-19": true}
 	for _, f := range []string{dir, key} {
 		got := sidsWithAccess(t, f)
-		for sid := range got {
+		ls := false
+		for e := range got {
+			sid, _, _ := strings.Cut(e, " ")
 			if !want[sid] {
-				t.Errorf("%s: %s may still open it", f, sid)
+				t.Errorf("%s: %s may still open it", f, e)
 			}
+			ls = ls || sid == "S-1-5-19"
 		}
-		if !got["S-1-5-19"] {
+		if !ls {
 			t.Errorf("%s: LocalService cannot open it", f)
 		}
 	}
@@ -76,9 +81,9 @@ func TestLockFolder(t *testing.T) {
 	if err := os.WriteFile(later, []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	for sid := range sidsWithAccess(t, later) {
-		if !want[sid] {
-			t.Errorf("a new file: %s may open it", sid)
+	for e := range sidsWithAccess(t, later) {
+		if sid, _, _ := strings.Cut(e, " "); !want[sid] {
+			t.Errorf("a new file: %s may open it", e)
 		}
 	}
 	if err := UnlockFolder(dir); err != nil {

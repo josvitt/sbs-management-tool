@@ -290,10 +290,12 @@ func Uninstall(appDir string, say func(string)) error {
 	return nil
 }
 
-// Who may open a locked folder, by SID so it works in any language of
-// Windows: Administrators and SYSTEM in full, LocalService (the service)
-// to change files. Nobody else, not even to read.
-var lockGrants = []string{"*S-1-5-32-544:(OI)(CI)F", "*S-1-5-18:(OI)(CI)F", localServiceSID + ":(OI)(CI)M"}
+// lockedDACL is who may open a locked folder, in SDDL so it works in any
+// language of Windows: Administrators (BA) and SYSTEM (SY) in full,
+// LocalService (LS, the service) to change files (Modify, 0x1301bf), each
+// passed down to everything inside. Protected (P): nothing is inherited
+// from the folder above. Nobody else, not even to read.
+const lockedDACL = "D:P(A;OICI;FA;;;BA)(A;OICI;FA;;;SY)(A;OICI;0x1301bf;;;LS)"
 
 func icacls(args ...string) error {
 	out, err := exec.Command("icacls", args...).CombinedOutput()
@@ -303,12 +305,21 @@ func icacls(args ...string) error {
 	return nil
 }
 
-// LockFolder makes dir and everything in it private to lockGrants: the
-// rights it inherited (Users, Authenticated Users) are removed, and any a
-// file in it carries of its own are replaced by what dir passes down.
+// LockFolder makes dir and everything in it private to lockedDACL: dir's
+// whole DACL is replaced (the rights it inherited, Users and Authenticated
+// Users, go), and any a file in it carries of its own are replaced by what
+// dir passes down.
 func LockFolder(dir string) error {
-	args := append([]string{dir, "/inheritance:r", "/grant:r"}, lockGrants...)
-	if err := icacls(append(args, "/C", "/Q")...); err != nil {
+	sd, err := windows.SecurityDescriptorFromString(lockedDACL)
+	if err != nil {
+		return err
+	}
+	dacl, _, err := sd.DACL()
+	if err != nil {
+		return err
+	}
+	if err := windows.SetNamedSecurityInfo(dir, windows.SE_FILE_OBJECT,
+		windows.DACL_SECURITY_INFORMATION|windows.PROTECTED_DACL_SECURITY_INFORMATION, nil, nil, dacl, nil); err != nil {
 		return err
 	}
 	es, err := os.ReadDir(dir)
