@@ -110,6 +110,9 @@ func IsUpgrade(r *http.Request) bool { return websocket.IsWebSocketUpgrade(r) }
 // Host is one of this server's names and any Origin is this server.
 var upgrader = websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}
 
+// maxMessageBytes is the largest message a browser tab may send.
+const maxMessageBytes = 16 << 20
+
 // idleLimit is SESSION_IDLE_MS, five minutes by default.
 func idleLimit() time.Duration {
 	if n, err := strconv.Atoi(os.Getenv("SESSION_IDLE_MS")); err == nil && n > 0 {
@@ -130,6 +133,9 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.mu.Unlock()
 	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
 	log.Printf("[ws] Browser tab connected [#%d]: %s", id, ip)
+	// One browser message is a keystroke, a paste or a command: 16 MiB is
+	// far past any of them, and stops one message from filling memory.
+	ws.SetReadLimit(maxMessageBytes)
 	c := &conn{hub: h, id: id, ws: ws, idleMs: idleLimit()}
 	c.run()
 }

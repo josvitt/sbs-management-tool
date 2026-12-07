@@ -4,6 +4,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
 	"net/http/httptest"
@@ -231,4 +232,32 @@ func TestDecoderHoldsASplitCharacter(t *testing.T) {
 	if got := d.text(b[3:]); got != "€" {
 		t.Fatalf("%q", got)
 	}
+}
+
+// A message past maxMessageBytes closes the socket instead of being read
+// into memory; an ordinary message on another socket is still answered.
+func TestOversizedMessageClosesSocket(t *testing.T) {
+	h := NewHub(filepath.Join(t.TempDir(), "known-hosts.json"))
+	c := dialHub(t, h)
+	big := make([]byte, maxMessageBytes+1)
+	for i := range big {
+		big[i] = ' '
+	}
+	_ = c.ws.WriteMessage(websocket.TextMessage, big)
+	_ = c.ws.SetReadDeadline(time.Now().Add(10 * time.Second))
+	for {
+		if _, _, err := c.ws.ReadMessage(); err != nil {
+			var ce *websocket.CloseError
+			if errors.As(err, &ce) && ce.Code != websocket.CloseMessageTooBig {
+				t.Fatalf("closed with %d, want %d", ce.Code, websocket.CloseMessageTooBig)
+			}
+			if ne, ok := err.(net.Error); ok && ne.Timeout() {
+				t.Fatal("the socket stayed open")
+			}
+			break
+		}
+	}
+	ok := dialHub(t, h)
+	ok.send(map[string]any{"type": "disconnect"})
+	ok.until("ended")
 }

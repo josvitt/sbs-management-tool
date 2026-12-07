@@ -116,6 +116,9 @@ func main() {
 		log.Fatalf("could not listen: %v", err)
 	}
 	log.Printf("[server] SBS Management Tool running at http://localhost:%s, bind %s", port, bind)
+	if ip := net.ParseIP(bind); bind != "localhost" && (ip == nil || !ip.IsLoopback()) {
+		log.Printf("[server] WARNING: SBS_BIND=%s: any computer that can reach port %s can use the dashboard, and there is no sign-in. Use this only on a network you trust.", bind, port)
+	}
 
 	stop := make(chan string, 1)
 	if os.Getenv("SBS_LAUNCHED") == "1" {
@@ -125,7 +128,12 @@ func main() {
 	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
 	go func() { stop <- (<-sig).String() }()
 	go func() {
-		if err := http.Serve(ln, srv); err != nil {
+		// A client must send its request headers within 10 s, and an idle
+		// keep-alive connection is closed after 2 min, so slow or abandoned
+		// connections cannot pile up. No read or write timeout: firmware
+		// uploads, the event streams and the terminal's WebSocket run long.
+		hs := &http.Server{Handler: srv, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 64 << 10}
+		if err := hs.Serve(ln); err != nil {
 			log.Fatalf("server stopped: %v", err)
 		}
 	}()
