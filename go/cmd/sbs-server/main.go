@@ -11,10 +11,12 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"log"
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"runtime"
@@ -23,6 +25,7 @@ import (
 	"time"
 
 	"github.com/josvitt/sbs-management-tool/go/internal/api"
+	"github.com/josvitt/sbs-management-tool/go/internal/appfiles"
 	"github.com/josvitt/sbs-management-tool/go/internal/applog"
 	"github.com/josvitt/sbs-management-tool/go/internal/service"
 	"github.com/josvitt/sbs-management-tool/go/internal/snmpx"
@@ -30,34 +33,41 @@ import (
 )
 
 func main() {
+	if len(os.Args) == 1 && appfiles.Embedded() {
+		// The single-file program opened with no arguments (a double-click):
+		// run the app from its own folder and open the dashboard.
+		os.Exit(doubleClicked())
+	}
 	cwd, _ := os.Getwd()
 	appDir := flag.String("app", cwd, "the install folder")
 	check := flag.Bool("check", false, "check that the server starts in the install folder, then exit (scripts/self-check.js)")
 	routes := flag.Bool("routes", false, "print the routes it answers as one JSON line after ROUTES, then exit (scripts/api-contract.js)")
 	start := flag.Bool("start", false, "be the starter: run the update step, start the server in bin/ and stay with it (internal/starter)")
 	runHere := flag.Bool("run", false, "run the app in this window: the starter, started again after an update, until Ctrl+C (start.bat); internal/service")
+	open := flag.Bool("open", false, "with -run: open the dashboard in the browser once it answers")
+	showVersion := flag.Bool("version", false, "print the version the program was built for, then exit")
 	svcAct := flag.String("service", "", "the Windows service: install, uninstall (install-service.bat, uninstall-service.bat) or run (what Windows starts); internal/service")
 	flag.Parse()
-	if *runHere {
-		abs, err := filepath.Abs(*appDir)
-		if err != nil {
-			abs = *appDir
+	if *showVersion {
+		v := appfiles.Version
+		if v == "" {
+			v = "(a build of the source)"
 		}
-		os.Exit(runInWindow(abs))
+		fmt.Println(v)
+		return
+	}
+	if abs, err := filepath.Abs(*appDir); err == nil {
+		*appDir = abs
+	}
+	appfiles.MarkVersion(*appDir)
+	if *runHere {
+		os.Exit(runInWindow(*appDir, *open))
 	}
 	if *svcAct != "" {
-		abs, err := filepath.Abs(*appDir)
-		if err != nil {
-			abs = *appDir
-		}
-		os.Exit(serviceMain(*svcAct, abs))
+		os.Exit(serviceMain(*svcAct, *appDir))
 	}
 	if *start {
-		abs, err := filepath.Abs(*appDir)
-		if err != nil {
-			abs = *appDir
-		}
-		os.Exit(starter.Main(starter.Options{AppDir: abs, Log: func(m string) {
+		os.Exit(starter.Main(starter.Options{AppDir: *appDir, Log: func(m string) {
 			fmt.Printf("[%s] [INFO] [launcher] %s\n", time.Now().UTC().Format("2006-01-02T15:04:05.000Z"), m)
 		}}))
 	}
@@ -74,7 +84,7 @@ func main() {
 	}
 	if *check {
 		// Everything New reads at start, without starting anything.
-		if _, err := os.Stat(filepath.Join(*appDir, "public", "mib", "oid-db.json")); err != nil {
+		if _, err := fs.Stat(appfiles.FS(*appDir), "public/mib/oid-db.json"); err != nil {
 			log.Fatalf("the MIB database is missing: %v", err)
 		}
 		fmt.Printf("sbs-server ok %s/%s\n", runtime.GOOS, runtime.GOARCH)
@@ -197,7 +207,7 @@ func serviceMain(act, appDir string) int {
 // runInWindow is -run (start.bat): the starter with its output here, run
 // again when it exits 75, until Ctrl+C or another exit. On Windows it runs
 // from a copy in updates/run/, as the service's does.
-func runInWindow(appDir string) int {
+func runInWindow(appDir string, open bool) int {
 	stop := make(chan struct{})
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
@@ -206,5 +216,65 @@ func runInWindow(appDir string) int {
 		Log: func(m string) {
 			fmt.Printf("[%s] [INFO] [launcher] %s\n", time.Now().UTC().Format("2006-01-02T15:04:05.000Z"), m)
 		}}
+	if open {
+		go func() {
+			if service.Answers(os.Environ(), 60*time.Second) {
+				openBrowser(service.DashboardURL(os.Environ()))
+			}
+		}()
+	}
 	return h.Run(stop)
+}
+
+// doubleClicked runs the app from the program's own folder in this window
+// and opens the dashboard. On Windows it hands over to a copy in daemon/
+// and ends: an update replaces the program, which Windows refuses while it
+// runs. The copy keeps this console window.
+func doubleClicked() int {
+	exe, err := os.Executable()
+	if err == nil {
+		exe, err = filepath.EvalSymlinks(exe)
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	dir := filepath.Dir(exe)
+	fmt.Println("SBS Management Tool " + appfiles.Version + " in " + dir)
+	fmt.Println("The dashboard opens in your browser. Close this window, or press Ctrl+C, to stop the app.")
+	if runtime.GOOS == "windows" {
+		fmt.Println("To run it as a Windows service instead, run in an administrator command prompt:")
+		fmt.Println("  \"" + exe + "\" -service install")
+	}
+	fmt.Println()
+	appfiles.MarkVersion(dir)
+	if runtime.GOOS != "windows" {
+		return runInWindow(dir, true)
+	}
+	run := filepath.Join(dir, "daemon", "sbs-run.exe")
+	if err := service.CopyProgram(exe, run); err != nil {
+		fmt.Fprintln(os.Stderr, "Could not copy the program to "+run+" ("+err.Error()+"). Is the app already running in another window?")
+		fmt.Println("Press Enter to close this window.")
+		_, _ = fmt.Scanln()
+		return 1
+	}
+	c := exec.Command(run, "-run", "-open", "-app", dir)
+	c.Stdin, c.Stdout, c.Stderr = os.Stdin, os.Stdout, os.Stderr
+	if err := c.Start(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	return 0
+}
+
+// openBrowser opens url in the default browser, if there is one.
+func openBrowser(url string) {
+	switch runtime.GOOS {
+	case "windows":
+		_ = exec.Command("rundll32", "url.dll,FileProtocolHandler", url).Start()
+	case "darwin":
+		_ = exec.Command("open", url).Start()
+	default:
+		_ = exec.Command("xdg-open", url).Start()
+	}
 }

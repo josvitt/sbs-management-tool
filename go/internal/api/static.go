@@ -7,12 +7,12 @@ import (
 	"encoding/base64"
 	"fmt"
 	"html"
+	"io"
+	"io/fs"
 	"log"
 	"mime"
 	"net/http"
-	"os"
 	"path"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"sync"
@@ -40,18 +40,18 @@ type asset struct {
 }
 
 type staticFiles struct {
-	root  string
+	root  fs.FS // the app's files (appfiles.FS); the page is public/ in it
 	mu    sync.Mutex
 	cache map[string]*asset
 }
 
-func newStatic(root string) *staticFiles {
+func newStatic(root fs.FS) *staticFiles {
 	return &staticFiles{root: root, cache: map[string]*asset{}}
 }
 
 // typeOf is express.static.mime.lookup: the type by extension.
 func typeOf(file string) string {
-	switch strings.ToLower(filepath.Ext(file)) {
+	switch strings.ToLower(path.Ext(file)) {
 	case ".js":
 		return "application/javascript"
 	case ".json", ".map":
@@ -63,7 +63,7 @@ func typeOf(file string) string {
 	case ".svg":
 		return "image/svg+xml"
 	}
-	if t := mime.TypeByExtension(filepath.Ext(file)); t != "" {
+	if t := mime.TypeByExtension(path.Ext(file)); t != "" {
 		return strings.Split(t, ";")[0]
 	}
 	return "application/octet-stream"
@@ -77,8 +77,9 @@ func withCharset(t string) string {
 	return t
 }
 
-// resolve maps a URL path to a file under root, or "" (outside it, or a
-// dotfile, which express.static ignores).
+// resolve maps a URL path to a file under public/, or "" (a dotfile,
+// which express.static ignores). path.Clean of a rooted path never leaves
+// the root.
 func (sf *staticFiles) resolve(urlPath string) string {
 	clean := path.Clean("/" + urlPath)
 	for _, part := range strings.Split(clean, "/") {
@@ -86,11 +87,7 @@ func (sf *staticFiles) resolve(urlPath string) string {
 			return ""
 		}
 	}
-	file := filepath.Join(sf.root, filepath.FromSlash(clean))
-	if file != sf.root && !strings.HasPrefix(file, sf.root+string(filepath.Separator)) {
-		return ""
-	}
-	return file
+	return strings.TrimSuffix("public"+clean, "/")
 }
 
 // serve answers r from public/ and says whether it did.
@@ -102,7 +99,7 @@ func (sf *staticFiles) serve(w http.ResponseWriter, r *http.Request) bool {
 	if file == "" {
 		return false
 	}
-	st, err := os.Stat(file)
+	st, err := fs.Stat(sf.root, file)
 	if err != nil {
 		return false
 	}
@@ -119,25 +116,29 @@ func (sf *staticFiles) serve(w http.ResponseWriter, r *http.Request) bool {
 			fmt.Fprintf(w, "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Redirecting</title>\n</head>\n<body>\n<pre>Redirecting to %s</pre>\n</body>\n</html>\n", html.EscapeString(loc))
 			return true
 		}
-		file = filepath.Join(file, "index.html")
-		if st, err = os.Stat(file); err != nil || st.IsDir() {
+		file = file + "/index.html"
+		if st, err = fs.Stat(sf.root, file); err != nil || st.IsDir() {
 			return false
 		}
 	}
 	if compressible.MatchString(file) && sf.compressed(w, r, file) {
 		return true
 	}
-	f, err := os.Open(file)
+	f, err := sf.root.Open(file)
 	if err != nil {
 		return false
 	}
 	defer f.Close()
+	rs, ok := f.(io.ReadSeeker)
+	if !ok {
+		return false
+	}
 	h := w.Header()
 	h.Set("Cache-Control", "public, max-age=0")
 	h.Set("ETag", fmt.Sprintf(`W/"%x-%x"`, st.Size(), st.ModTime().UnixMilli()))
 	h.Set("Content-Type", withCharset(typeOf(file)))
 	h.Set("Accept-Ranges", "bytes")
-	http.ServeContent(w, r, file, st.ModTime(), f)
+	http.ServeContent(w, r, file, st.ModTime(), rs)
 	return true
 }
 
@@ -153,7 +154,7 @@ func (sf *staticFiles) compressed(w http.ResponseWriter, r *http.Request, file s
 	a := sf.cache[file]
 	sf.mu.Unlock()
 	if a == nil {
-		raw, err := os.ReadFile(file)
+		raw, err := fs.ReadFile(sf.root, file)
 		if err != nil {
 			return false
 		}

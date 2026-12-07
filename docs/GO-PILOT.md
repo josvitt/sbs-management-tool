@@ -313,6 +313,15 @@ which run `server.js` through node-windows until `install-service.bat` is
 run again, so every release still carries `server.js`, `launcher.js` and
 node-windows.
 
+Since 2.75.0 every release's programs carry the page (`public/`), the rules
+and their version inside them (`go/internal/appfiles`, built with the
+`bundled` tag by `scripts/build-bundle.sh`), and each release also offers
+them alone: `sbs-management-tool.exe` and `sbs-management-tool-linux-*`.
+A program uses the files on disk whenever its folder has `public/`, so the
+folder download and a copy of the source work as before; with no
+arguments (a double-click) a bundled program runs the app from its own
+folder and opens the dashboard.
+
 ## Layout
 
 ```

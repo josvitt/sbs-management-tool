@@ -56,13 +56,20 @@ fi
 # Pure Go (no cgo), so it cross-compiles here; -trimpath and an empty build
 # id keep the build reproducible.
 src="$work/go-src"
+# Each one carries the page and the rules, and its version (the "bundled"
+# tag, go/internal/appfiles), so it also runs alone: the single-file
+# downloads below are these programs.
 mkdir -p "$src" "$app/bin"
 git -C "$root" archive --format=tar HEAD go | tar -x -C "$src"
+mkdir -p "$src/go/internal/appfiles/files"
+cp -R "$app/public" "$app/rules" "$src/go/internal/appfiles/files/"
 for t in windows/amd64 linux/amd64 linux/arm64; do
   os="${t%/*}"; cpu="${t#*/}"; ext=""
   [ "$os" = windows ] && ext=".exe"
   (cd "$src/go" && CGO_ENABLED=0 GOOS="$os" GOARCH="$cpu" GOFLAGS=-mod=readonly \
-    go build -trimpath -ldflags="-s -w -buildid=" -o "$app/bin/sbs-server-$os-$cpu$ext" ./cmd/sbs-server)
+    go build -trimpath -tags bundled \
+      -ldflags="-s -w -buildid= -X github.com/josvitt/sbs-management-tool/go/internal/appfiles.Version=$version" \
+      -o "$app/bin/sbs-server-$os-$cpu$ext" ./cmd/sbs-server)
 done
 rm -rf "$src"
 
@@ -79,6 +86,14 @@ if [ ! -f "$app/node_modules/node-windows/lib/wrapper.js" ]; then
   exit 1
 fi
 
+# The single-file downloads: the whole app in one program per machine
+# (sbs-management-tool.exe for Windows), for a first install by hand.
+rm -f "$out/sbs-management-tool.exe" "$out/sbs-management-tool-linux-amd64" "$out/sbs-management-tool-linux-arm64"
+cp "$app/bin/sbs-server-windows-amd64.exe" "$out/sbs-management-tool.exe"
+cp "$app/bin/sbs-server-linux-amd64" "$out/sbs-management-tool-linux-amd64"
+cp "$app/bin/sbs-server-linux-arm64" "$out/sbs-management-tool-linux-arm64"
+touch -d "@$stamp" "$out/sbs-management-tool.exe" "$out/sbs-management-tool-linux-amd64" "$out/sbs-management-tool-linux-arm64"
+
 rm -f "$out/$name.tar.gz" "$out/$name.tar.gz.sha256" "$out/$name.zip"
 find "$work" -exec touch -h -d "@$stamp" {} +
 tar --sort=name --owner=0 --group=0 --numeric-owner --mtime="@$stamp" \
@@ -87,4 +102,4 @@ tar --sort=name --owner=0 --group=0 --numeric-owner --mtime="@$stamp" \
 (cd "$out" && sha256sum "$name.tar.gz" > "$name.tar.gz.sha256")
 (cd "$work" && TZ=UTC zip -qrX "$out/$name.zip" "$name")
 
-echo "Built $out/$name.tar.gz ($(du -h "$out/$name.tar.gz" | cut -f1)) and $name.zip"
+echo "Built $out/$name.tar.gz ($(du -h "$out/$name.tar.gz" | cut -f1)), $name.zip and sbs-management-tool.exe ($(du -h "$out/sbs-management-tool.exe" | cut -f1))"

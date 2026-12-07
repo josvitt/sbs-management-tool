@@ -47,6 +47,20 @@ Collection runs on the server, so closing the browser does not stop it.
 
 ## Install
 
+**The quickest way (Windows):** download **`sbs-management-tool.exe`** from
+the [Releases page](https://github.com/josvitt/sbs-management-tool/releases/latest),
+put it in a folder of its own outside `C:\Users` (for example
+`C:\sbs-management-tool`), and double-click it. That one file is the whole
+app: it opens the dashboard in your browser, and its window stays open while
+it runs. It keeps your switches, logs and history in that folder, and the
+Updates button replaces the file itself. To run it as a service instead,
+open a command prompt as administrator and run
+`C:\sbs-management-tool\sbs-management-tool.exe -service install`. On Linux the
+same file is `sbs-management-tool-linux-amd64` (or `-arm64`): rename it
+`sbs-management-tool`, make it executable and run it.
+
+**Or the folder download**, with the batch files below:
+
 1. Download the newest release from the
    [Releases page](https://github.com/josvitt/sbs-management-tool/releases/latest):
    **`sbs-management-tool-v<version>.zip`** (not *Source code*), and unpack

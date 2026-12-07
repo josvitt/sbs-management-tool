@@ -2,9 +2,8 @@ package health
 
 import (
 	"encoding/json"
+	"github.com/josvitt/sbs-management-tool/go/internal/appfiles"
 	"math"
-	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 )
@@ -48,7 +47,7 @@ func registry() []Product {
 	var reg struct {
 		Products []Product `json:"products"`
 	}
-	data, err := os.ReadFile(filepath.Join(prodDir, "public", "mib", "products.json"))
+	data, err := appfiles.ReadFile(prodDir, "public/mib/products.json")
 	if err == nil {
 		err = json.Unmarshal(data, &reg)
 	}

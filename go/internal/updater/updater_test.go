@@ -7,10 +7,13 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"github.com/josvitt/sbs-management-tool/go/internal/appfiles"
 	"io"
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
+	"sort"
 	"strings"
 	"sync"
 	"testing"
@@ -414,5 +417,64 @@ func TestEstimate(t *testing.T) {
 	tr.Fail("broke")
 	if e := Estimate(tr.Run, now); e["remainingMs"] != nil || tr.Run.Steps[0].State != "failed" {
 		t.Fatalf("%v", e)
+	}
+}
+
+// A single-file install (the program beside the data, no bin/) stages only
+// its program for this machine, under its own name, and package.json.
+func TestSingleFileInstallStagesTheProgramOnly(t *testing.T) {
+	dir, gh, u, restarted, _ := setup(t, "2.0.0")
+	_ = os.WriteFile(filepath.Join(dir, appfiles.SingleName()), []byte("program 2.0.0"), 0o755)
+	gz := release(t, "2.1.0", entry{name: "sbs-management-tool-v2.1.0/bin/" + ProgramName(runtime.GOOS, runtime.GOARCH), data: "program 2.1.0"},
+		entry{name: "sbs-management-tool-v2.1.0/bin/sbs-server-other", data: "another machine's"})
+	rel := latestRelease("2.1.0", gz, true)
+	gh.reply[latestURL] = jsonResp(rel)
+	gh.reply[rel["assets"].([]any)[0].(map[string]any)["browser_download_url"].(string)] = func() *http.Response { return resp(200, gz, nil) }
+	_, _ = u.Check()
+	if _, err := u.Install(); err != nil {
+		t.Fatal(err)
+	}
+	waitSettled(t, u)
+	select {
+	case <-restarted:
+	case <-time.After(5 * time.Second):
+		t.Fatal("no restart asked for", u.Status()["phaseError"])
+	}
+	staged := filepath.Join(dir, "updates", "staging", "2.1.0")
+	es, _ := os.ReadDir(staged)
+	names := []string{}
+	for _, e := range es {
+		names = append(names, e.Name())
+	}
+	want := []string{appfiles.SingleName(), "package.json"}
+	sort.Strings(want)
+	if strings.Join(names, ",") != strings.Join(want, ",") {
+		t.Fatal(names)
+	}
+	if b, _ := os.ReadFile(filepath.Join(staged, appfiles.SingleName())); string(b) != "program 2.1.0" {
+		t.Fatal(string(b))
+	}
+	// The swap replaces the program and the version, and keeps the rest.
+	_ = os.WriteFile(filepath.Join(dir, "state.enc"), []byte("vault"), 0o644)
+	if StartUp(dir, quiet) != Restart {
+		t.Fatal("no swap")
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, appfiles.SingleName())); string(b) != "program 2.1.0" || ReadJSON(filepath.Join(dir, "package.json"))["version"] != "2.1.0" {
+		t.Fatal("not swapped in")
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, "updates", "backup", "2.0.0", appfiles.SingleName())); string(b) != "program 2.0.0" {
+		t.Fatal("the old program was not kept to go back to")
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, "state.enc")); string(b) != "vault" {
+		t.Fatal("data touched")
+	}
+}
+
+func TestAReleaseWithoutThisMachinesProgram(t *testing.T) {
+	dir := t.TempDir()
+	_ = os.MkdirAll(filepath.Join(dir, "bin"), 0o755)
+	_ = os.WriteFile(filepath.Join(dir, "package.json"), []byte("{}"), 0o644)
+	if err := keepSingle(dir, "x"); err == nil || !strings.Contains(err.Error(), "no program for this machine") {
+		t.Fatal(err)
 	}
 }

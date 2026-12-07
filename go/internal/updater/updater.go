@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/josvitt/sbs-management-tool/go/internal/appfiles"
 	"io"
 	"log"
 	"net/http"
@@ -694,6 +695,15 @@ func (u *Updater) prepare(latest map[string]any, from string, timings map[string
 	}
 	u.with(func(t *Tracker) { t.End("selfcheck", strings.TrimSpace(said)) })
 
+	// A single-file install takes only the program for this machine and
+	// the version: the swap then replaces just those two.
+	if name := u.singleName(); name != "" {
+		if err := keepSingle(dir, name); err != nil {
+			return err
+		}
+		u.with(func(t *Tracker) { t.Line("A single-file install: only " + name + " and package.json are replaced") })
+	}
+
 	rel, _ := filepath.Rel(u.p.Dir, dir)
 	if err := WriteJSON(u.p.Pending, map[string]any{"action": "install", "version": version, "from": from, "staged": rel, "at": nowISO()}); err != nil {
 		return err
@@ -732,6 +742,42 @@ func (u *Updater) selfCheck(dir string) (string, error) {
 		return "", errors.New("The new version failed its start-up check: " + strings.TrimSpace(said))
 	}
 	return "self-check ok: " + strings.TrimSpace(said), nil
+}
+
+// singleName is the program's name when this is a single-file install (the
+// program beside the data, no bin/ program), else "".
+func (u *Updater) singleName() string {
+	if exists(filepath.Join(u.d.AppDir, "bin", ProgramName(runtime.GOOS, runtime.GOARCH))) {
+		return ""
+	}
+	if name := appfiles.SingleName(); exists(filepath.Join(u.d.AppDir, name)) {
+		return name
+	}
+	return ""
+}
+
+// keepSingle turns a staged release into what a single-file install needs:
+// its program for this machine, named name, and its package.json.
+func keepSingle(dir, name string) error {
+	prog := filepath.Join(dir, "bin", ProgramName(runtime.GOOS, runtime.GOARCH))
+	if !exists(prog) {
+		return errors.New("The release has no program for this machine (" + ProgramName(runtime.GOOS, runtime.GOARCH) + ").")
+	}
+	if err := os.Rename(prog, filepath.Join(dir, name)); err != nil {
+		return err
+	}
+	es, err := os.ReadDir(dir)
+	if err != nil {
+		return err
+	}
+	for _, e := range es {
+		if e.Name() != name && e.Name() != "package.json" {
+			if err := os.RemoveAll(filepath.Join(dir, e.Name())); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // ProgramName is launcher.js goProgram's name for a machine.

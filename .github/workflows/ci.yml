@@ -202,3 +202,9 @@ jobs:
       - name: Check the bundle as the PC would use it
         shell: bash
         run: node scripts/check-bundle.js dist/sbs-management-tool-v*.tar.gz
+      # The single-file download, alone in a folder: double-clicked, it
+      # serves the page it carries and takes in an update of itself.
+      - name: Check the single .exe
+        run: node --test --test-force-exit test/single-exe.test.js
+        env:
+          SBS_SINGLE_EXE: dist/sbs-management-tool.exe

@@ -25,6 +25,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/josvitt/sbs-management-tool/go/internal/starter"
@@ -90,6 +91,25 @@ func StarterCopy(appDir, file string) (string, error) {
 		return "", err
 	}
 	return copy, nil
+}
+
+// CopyProgram copies the program from to to (made executable).
+func CopyProgram(from, to string) error {
+	if err := os.MkdirAll(filepath.Dir(to), 0o755); err != nil {
+		return err
+	}
+	return copyFile(from, to)
+}
+
+// DashboardURL is the dashboard's address for a person: localhost and the port.
+func DashboardURL(env []string) string {
+	port := "3000"
+	for _, kv := range env {
+		if strings.HasPrefix(kv, "PORT=") && len(kv) > 5 {
+			port = kv[5:]
+		}
+	}
+	return "http://localhost:" + port + "/"
 }
 
 func copyFile(from, to string) error {

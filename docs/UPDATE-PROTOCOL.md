@@ -94,6 +94,21 @@ and exit with code **75**:
 `{ "action": "rollback", "at": "…" }` instead, and exits with 75 the same
 way; it is allowed only while `applied.json` names a backup that exists.
 
+### Single-file installs (since 2.75.0)
+
+A folder with the program beside the data (`sbs-management-tool.exe`, no
+`bin/` program: the single-file download) updates from the same bundle.
+After the checks of section 1 pass on the whole staged release, the
+updater keeps only the program for this machine, renamed to the install's
+name, and `package.json` (`keepSingle`), so the swap replaces those two and
+parks them in `updates/backup/<version>/` to go back to. The program carries
+the page, the rules and its version (`go/internal/appfiles`, the `bundled`
+build) and writes that version to `package.json` at start, so the version
+logic is the same as a folder install's. Nothing in the install folder may
+run from the program's own file while it is swapped: a double-click hands
+over to `daemon/sbs-run.exe`, the service runs `daemon/sbs-service.exe`,
+and both run the starter from `updates/run/`.
+
 ## 4. Restarting
 
 Exit code 75 means "start me again". Whatever runs the app starts it again
