@@ -43,5 +43,8 @@ func (j *Job) Add(p *os.Process) {
 	_ = windows.AssignProcessToJobObject(j.h, ph)
 }
 
-// Hide keeps the server from opening a console window of its own.
-func Hide(c *exec.Cmd) { c.SysProcAttr = &syscall.SysProcAttr{HideWindow: true} }
+// Hide keeps a program run from the app from opening a console window of
+// its own (the app itself has none since 2.77.0).
+func Hide(c *exec.Cmd) {
+	c.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: windows.CREATE_NO_WINDOW}
+}

@@ -18,6 +18,8 @@
  * 6. The server the launcher starts there runs, answers and stops
  *    (scripts/start-check.js): on Linux and Windows, the Go server built
  *    into bin/, alone.
+ * 7. The Windows program is a windowed one with the app's icon, so Windows
+ *    opens no command window for it (go/internal/desktop).
  */
 
 const fs = require('fs');
@@ -77,6 +79,19 @@ try {
   // 6. The server the launcher would start runs from the bundle, answers,
   //    and stops (the Go server alone, where it is built).
   console.log(execFileSync(process.execPath, [path.join('scripts', 'start-check.js')], opts).trim());
+  // 7. PE header: the subsystem (2 is windowed, 3 a console program) and
+  //    the resource section that holds the icon.
+  const exe = fs.readFileSync(path.join(dir, 'bin', 'sbs-server-windows-amd64.exe'));
+  const pe = exe.readUInt32LE(0x3c);
+  if (exe.toString('latin1', pe, pe + 4) !== 'PE\0\0') fail('bin/sbs-server-windows-amd64.exe is not a Windows program');
+  const subsystem = exe.readUInt16LE(pe + 24 + 68);
+  if (subsystem !== 2) fail('bin/sbs-server-windows-amd64.exe is a console program (subsystem ' + subsystem + '), so it opens a command window');
+  const sections = exe.readUInt16LE(pe + 6);
+  const table = pe + 24 + exe.readUInt16LE(pe + 20);
+  const names = [];
+  for (let i = 0; i < sections; i++) names.push(exe.toString('latin1', table + i * 40, table + i * 40 + 8).replace(/\0+$/, ''));
+  if (!names.includes('.rsrc')) fail('bin/sbs-server-windows-amd64.exe carries no icon (no .rsrc section)');
+  console.log('Windows program: windowed, with its icon');
   console.log('check-bundle ok: ' + path.basename(file));
 } finally {
   fs.rmSync(dir, { recursive: true, force: true });

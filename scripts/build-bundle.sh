@@ -63,12 +63,15 @@ mkdir -p "$src" "$app/bin"
 git -C "$root" archive --format=tar HEAD go | tar -x -C "$src"
 mkdir -p "$src/go/internal/appfiles/files"
 cp -R "$app/public" "$app/rules" "$src/go/internal/appfiles/files/"
+# The Windows program is a windowed one (-H windowsgui): Windows opens no
+# command window for it, and it shows an icon by the clock instead
+# (go/internal/desktop). Its icon and manifest are in cmd/sbs-server's .syso.
 for t in windows/amd64 linux/amd64 linux/arm64; do
-  os="${t%/*}"; cpu="${t#*/}"; ext=""
-  [ "$os" = windows ] && ext=".exe"
+  os="${t%/*}"; cpu="${t#*/}"; ext=""; gui=""
+  [ "$os" = windows ] && ext=".exe" && gui="-H windowsgui "
   (cd "$src/go" && CGO_ENABLED=0 GOOS="$os" GOARCH="$cpu" GOFLAGS=-mod=readonly \
     go build -trimpath -tags bundled \
-      -ldflags="-s -w -buildid= -X github.com/josvitt/sbs-management-tool/go/internal/appfiles.Version=$version" \
+      -ldflags="${gui}-s -w -buildid= -X github.com/josvitt/sbs-management-tool/go/internal/appfiles.Version=$version" \
       -o "$app/bin/sbs-server-$os-$cpu$ext" ./cmd/sbs-server)
 done
 rm -rf "$src"
