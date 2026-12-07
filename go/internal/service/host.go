@@ -45,6 +45,9 @@ const (
 	// LogName is the starter's output in daemon/, kept to LogMax bytes.
 	LogName = "sbs-service.log"
 	LogMax  = 10 << 20
+	// RunLogName is the starter's output when the app runs in the tray
+	// (internal/desktop), beside the service's.
+	RunLogName = "sbs-run.log"
 )
 
 // Host runs the starter and stays with it; the zero value of each setting
@@ -64,7 +67,7 @@ type Host struct {
 	// Quick is how long a run that ended 75 counts as quick (a minute).
 	Quick time.Duration
 	// Interactive ends the host with the starter's code when it exits with
-	// anything but 75 (start.bat, -run), as scripts/run.js did.
+	// anything but 75 (the tray, -run), as scripts/run.js did.
 	Interactive bool
 }
 
@@ -132,12 +135,15 @@ func copyFile(from, to string) error {
 
 // OpenLog opens daemon/LogName to add to, moving a log past LogMax to
 // LogName.old first.
-func OpenLog(appDir string) (*os.File, error) {
+func OpenLog(appDir string) (*os.File, error) { return OpenLogNamed(appDir, LogName) }
+
+// OpenLogNamed is OpenLog for another log in daemon/ (the tray's, RunLogName).
+func OpenLogNamed(appDir, name string) (*os.File, error) {
 	dir := filepath.Join(appDir, "daemon")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, err
 	}
-	file := filepath.Join(dir, LogName)
+	file := filepath.Join(dir, name)
 	if fi, err := os.Stat(file); err == nil && fi.Size() > LogMax {
 		_ = os.Rename(file, file+".old")
 	}

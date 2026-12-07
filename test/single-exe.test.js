@@ -1,8 +1,10 @@
 'use strict';
 // The single-file download (sbs-management-tool.exe, scripts/build-bundle.sh)
 // on its own in a folder: opened with no arguments, as a double-click does,
-// it hands over to a copy in daemon\, serves the page it carries, writes its
-// version to package.json, and takes in a prepared update of itself.
+// it hands over to a copy in daemon\ that runs with no window (an icon by
+// the clock, go/internal/desktop), serves the page it carries, writes its
+// version to package.json, and takes in a prepared update of itself. A
+// second start while it runs starts nothing more.
 //
 // Run on Windows with SBS_SINGLE_EXE naming the built file (CI: the
 // "Release bundle (Windows check)" job). It starts and ends sbs-run.exe.
@@ -33,15 +35,17 @@ async function until(fn, ms) {
 }
 const endRun = () => spawnSync('taskkill', ['/im', 'sbs-run.exe', '/t', '/f'], { encoding: 'utf8' });
 
-// A double-click: no arguments, from the program's folder. The program
-// hands over and ends; what it said and the copy's output stay in out.
+// A double-click: no arguments, from the program's folder, with nowhere to
+// write. The program hands over and ends; the copy writes to
+// daemon\sbs-run.log, which out.text reads.
 function doubleClick(exe, env) {
-  const c = spawn(exe, [], { cwd: path.dirname(exe), env, stdio: ['ignore', 'pipe', 'pipe'] });
-  const o = { text: '' };
-  c.stdout.on('data', (d) => { o.text += d; });
-  c.stderr.on('data', (d) => { o.text += d; });
+  const c = spawn(exe, [], { cwd: path.dirname(exe), env, stdio: 'ignore' });
+  const o = { exited: null };
+  c.on('exit', (code) => { o.exited = code; });
+  Object.defineProperty(o, 'text', { get: () => { try { return read(path.join(path.dirname(exe), 'daemon', 'sbs-run.log')); } catch (e) { return ''; } } });
   return o;
 }
+const runCount = () => (spawnSync('tasklist', ['/fi', 'imagename eq sbs-run.exe', '/fo', 'csv', '/nh'], { encoding: 'utf8' }).stdout.match(/"sbs-run\.exe"/gi) || []).length;
 
 test('the single .exe runs alone and updates itself', { skip: !EXE && 'set SBS_SINGLE_EXE to the built sbs-management-tool.exe (Windows)', timeout: 180000 }, async () => {
   const dir = fs.mkdtempSync(path.join(process.env.RUNNER_TEMP || os.tmpdir(), 'sbs-single-'));
@@ -62,6 +66,13 @@ test('the single .exe runs alone and updates itself', { skip: !EXE && 'set SBS_S
     assert.equal(JSON.parse(read(path.join(dir, 'package.json'))).version, version);
     assert.equal(JSON.parse((await get(url + 'api/update/status')).text).current, version);
     assert.ok(fs.existsSync(path.join(dir, 'daemon', 'sbs-run.exe')), 'it runs from a copy');
+    assert.equal(out.exited, 0, 'the program opened ends once it has handed over');
+    assert.match(out.text, /\[tray\] Started in the notification area/);
+    // Started again while it runs (no browser in CI, so -tray without -open):
+    // it ends at once and no second copy runs.
+    const again = spawnSync(exe, ['-tray', '-app', dir], { env, timeout: 30000 });
+    assert.equal(again.status, 0);
+    assert.equal(runCount(), 1, 'one copy runs');
     for (const n of ['public', 'rules', 'bin', 'node_modules']) assert.ok(!fs.existsSync(path.join(dir, n)), n + ' is not needed beside it');
     endRun();
     assert.ok(await until(async () => (await get(url)) == null, 20000), 'it stopped');

@@ -18,7 +18,9 @@ if (!prog) {
   console.error('No server program is built for ' + process.platform + ' ' + process.arch);
   process.exit(1);
 }
-execFileSync('go', ['build', '-trimpath', '-o', prog.file, './cmd/sbs-server'], {
+// On Windows a windowed program, as a release builds it (scripts/build-bundle.sh).
+const gui = process.platform === 'win32' ? ['-ldflags=-H windowsgui'] : [];
+execFileSync('go', ['build', '-trimpath', ...gui, '-o', prog.file, './cmd/sbs-server'], {
   cwd: path.join(ROOT, 'go'), stdio: 'inherit', env: Object.assign({}, process.env, { CGO_ENABLED: '0' })
 });
 console.log('Built ' + path.relative(ROOT, prog.file));

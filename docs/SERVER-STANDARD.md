@@ -607,14 +607,39 @@ app installs as a service.
   `daemon\sbs-service.log`. `install-service.bat` passes the failure on, so
   it never says "running" for a service that is not.
 - The batch files require Administrator (service creation does) and say so.
-- `start.bat` is retained for interactive runs: it copies the program to
-  `daemon\sbs-run.exe` and runs it with `-run` (the same host, restarting
-  on 75 only, ending on Ctrl+C); `open-ui.bat` opens the
-  dashboard (the service has no window of its own).
+- **The desktop run, with no window** (`-tray`, `go/internal/desktop`,
+  since 2.77.0). The Windows program is built windowed (`-H windowsgui`,
+  checked by `scripts/check-bundle.js`), so Windows opens no command window
+  for it. A double-click of the single program (or of `bin\`'s, which runs
+  `bin\`'s parent), `start.bat` and the sign-in start run it with `-tray`:
+  when the dashboard already answers (the tray or the service runs) it only
+  opens it; otherwise it copies itself to `daemon\sbs-run.exe` and starts
+  that with `-tray-run`. That copy holds a per-folder lock (one tray per
+  install folder), runs the same host as the service (`service.Host`,
+  `Copy`, `Interactive`: restarting on 75 only), writes the starter's output
+  and its own lines to `daemon\sbs-run.log` (10 MB, then `.old`), and shows
+  the icon (white rounded square, thin black border, "sbs";
+  `scripts/make-icon.py`, built into the program from
+  `go/cmd/sbs-server/rsrc_windows_amd64.syso`). Its menu: Open the
+  dashboard (also a click on the icon), Open the logs folder, Start when I
+  sign in (`HKCU\...\Run`, the program of the version on disk with `-tray`,
+  no browser), Install as a Windows service (stops the app here, runs
+  `-service install` elevated through UAC, ends the tray and the sign-in
+  start on success, starts the app again otherwise) and Quit (closes the
+  starter's stdin, as the service's stop does). When the server stops on
+  its own, a message box shows the log's last lines and the tray ends.
+  Run from a command prompt with other flags, the program writes to that
+  prompt (`AttachConsole`); with none (the elevated install), `-service
+  install` and `uninstall` show what they said in a message box. Programs
+  it runs (`icacls`, the starter, the updater's children) get
+  `CREATE_NO_WINDOW`. `-run` (the host in a terminal, ending on Ctrl+C) is
+  kept for Linux and for a prompt; `open-ui.bat` opens the dashboard.
 
 **The single-file program** (`sbs-management-tool.exe`, since 2.75.0)
-installs the same service with `sbs-management-tool.exe -service install`
-from an administrator prompt; the service then runs it as the server (the
+installs the same service from its tray menu (Install as a Windows
+service) or with `start /wait sbs-management-tool.exe -service install` from
+an administrator prompt (`start /wait`: a windowed program does not hold the
+prompt otherwise); the service then runs it as the server (the
 starter falls back to the program beside the data when there is no `bin/`).
 
 **Linux**: `sbs-management-tool.service` (systemd) is the equivalent — headless,
@@ -869,8 +894,8 @@ loaded, and Windows will not rename a folder holding a loaded file.
 - **Restart.** An update exits once, with 75, when it is prepared. Exit
   code 75 is restarted by the Go service and node-windows' wrapper (any
   exit) and systemd
-  (`Restart=on-failure`); `start.bat` runs the program with `-run`
-  (`service.Host`, interactive), which restarts on 75 only. The wrapper waits `--wait` seconds and multiplies that wait by
+  (`Restart=on-failure`); the tray (`-tray`, since 2.77.0; `start.bat`
+  and `-run` before) runs `service.Host` interactive, which restarts on 75 only. The wrapper waits `--wait` seconds and multiplies that wait by
   `1 + --grow` after every exit, and never sets it back while it runs (its
   reset branch is unreachable): with the 2 s / 0.5 that installs before
   2.17.1 used, the wait passed 4 minutes by the 12th exit since the service

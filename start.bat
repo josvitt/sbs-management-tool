@@ -3,10 +3,12 @@ setlocal
 
 cd /d "%~dp0"
 
-REM Runs the app in a window of its own (no service, no Node): the Go program
-REM in bin\ with -run, which starts the server, starts it again after an
-REM update and stops on Ctrl+C. It runs from a copy in daemon\, because an
-REM update renames bin\, which Windows refuses while a program in it runs.
+REM Starts the app with no window of its own: the Go program in bin\ with
+REM -tray, which hands over to a copy in daemon\ (an update renames bin\,
+REM which Windows refuses while a program in it runs) and puts an icon in
+REM the notification area, by the clock. Right-click the icon for the
+REM dashboard, the logs, starting at sign-in, the service and Quit.
+REM This window closes by itself.
 
 set "PROG=bin\sbs-server-windows-amd64.exe"
 if /i "%PROCESSOR_ARCHITECTURE%"=="ARM64" if exist "bin\sbs-server-windows-arm64.exe" set "PROG=bin\sbs-server-windows-arm64.exe"
@@ -20,28 +22,4 @@ if not exist "%PROG%" (
   exit /b 1
 )
 
-if not exist daemon mkdir daemon
-copy /y "%PROG%" "daemon\sbs-run.exe" >nul
-if errorlevel 1 (
-  echo.
-  echo Could not copy %PROG% to daemon\sbs-run.exe. Is the app already running
-  echo in another window? Close that window first, then run start.bat again.
-  echo.
-  pause
-  exit /b 1
-)
-
-if "%PORT%"=="" set PORT=3000
-
-echo.
-echo Starting SBS Management Tool...
-echo.
-
-start "SBS Management Tool Server" cmd /k ""%~dp0daemon\sbs-run.exe" -run -app "%~dp0.""
-
-timeout /t 2 /nobreak >nul
-start "" "http://localhost:%PORT%"
-
-echo SBS Management Tool is running in the "SBS Management Tool Server" window.
-echo Close that window (or press Ctrl+C in it) to stop the server.
-echo This window can be closed now.
+start "" "%PROG%" -tray -open -app "%~dp0."

@@ -115,8 +115,9 @@ Exit code 75 means "start me again". Whatever runs the app starts it again
 after it: the Windows service (since 2.73.0 `daemon\sbs-service.exe`,
 `go/internal/service`, which runs the starter itself: at once on 75, after
 5 s otherwise; before that node-windows' wrapper, after any exit, waiting a
-fixed 5 s), systemd (`Restart=on-failure`), and `start.bat`'s `-run` (on 75
-only, at once; `scripts/run.js` before 2.74.0). The node-windows wrapper runs `node server.js` in the install folder; the
+fixed 5 s), systemd (`Restart=on-failure`), and the tray's host (`-tray`, since
+2.77.0; `start.bat`'s `-run` before; on 75 only, at once; `scripts/run.js`
+before 2.74.0). The node-windows wrapper runs `node server.js` in the install folder; the
 others run the program in `bin/`.
 
 **At start, before the server starts** (the starter's update step,

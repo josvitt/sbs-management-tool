@@ -210,7 +210,7 @@ func TestNeedsReinstall(t *testing.T) {
 	}
 }
 
-// An interactive run (start.bat) starts the starter again on 75 only.
+// An interactive run (the tray, -run) starts the starter again on 75 only.
 func TestInteractiveEndsWithTheStarter(t *testing.T) {
 	g := &logs{}
 	h, count := host(t, "75,4", g)

@@ -57,8 +57,19 @@ be installed on the PC: no Node, no npm and no runtime of any kind.
    the service can't open those folders.
 3. Double-click it.
 
-The dashboard opens in your browser, and the program's window stays open
-while the app runs. Close the window, or press Ctrl+C in it, to stop the app.
+The dashboard opens in your browser. No window stays open: the app runs in
+the background with a small **sbs** icon in the notification area, by the
+clock (it may be under the **^** arrow; drag it onto the taskbar to keep it
+in view). Click the icon to open the dashboard, or right-click it for:
+
+- **Open the dashboard**
+- **Open the logs folder**
+- **Start when I sign in**, to start the app each time you sign in to
+  Windows
+- **Install as a Windows service...**, see below
+- **Quit**, to stop the app
+
+Double-clicking the program again while it runs just opens the dashboard.
 Your switches, logs and history are kept in the same folder as the program.
 
 **On Linux**, download `sbs-management-tool-linux-amd64` (or `-arm64` on
@@ -68,7 +79,8 @@ Arm), rename it `sbs-management-tool`, make it executable
 
 **The folder download still works.** If you prefer it, download
 **`sbs-management-tool-v<version>.zip`** (not *Source code*) from the same
-page, unpack it outside `C:\Users` and double-click **`start.bat`**. The
+page, unpack it outside `C:\Users` and double-click **`start.bat`**, which
+starts the same icon and closes its own window. The
 batch files in it (`start.bat`, `install-service.bat`,
 `uninstall-service.bat`, `open-ui.bat`) do the same as the commands below.
 
@@ -77,10 +89,12 @@ and build the server once:
 
 ```
 cd go
-go build -o ../bin/sbs-server-windows-amd64.exe ./cmd/sbs-server
+go build -ldflags "-H windowsgui" -o ../bin/sbs-server-windows-amd64.exe ./cmd/sbs-server
 ```
 
-(On Linux, `-o ../bin/sbs-server-linux-amd64`.) Then run `start.bat`, or
+(`-H windowsgui` makes it a program with no command window; `npm run
+build:server` does the same. On Linux, leave it out and use
+`-o ../bin/sbs-server-linux-amd64`.) Then run `start.bat`, or
 `bin/sbs-server-linux-amd64 -run` on Linux. Node is only needed to work on
 the app itself (see [Development](#development)).
 
@@ -94,12 +108,12 @@ starts again after a reboot, before anyone signs in.
 1. Make sure the program is in a folder **outside `C:\Users`**, for example
    `C:\sbs-management-tool`. If it isn't, the installer stops and tells you
    to move it.
-2. Open a command prompt **as administrator** and run:
+2. Right-click the **sbs** icon by the clock and choose **Install as a
+   Windows service...**. Windows asks for administrator permission; the
+   icon goes away once the service runs, and a message says how it went.
 
-   ```
-   C:\sbs-management-tool\sbs-management-tool.exe -service install
-   ```
-
+   Or open a command prompt **as administrator** and run
+   `start /wait C:\sbs-management-tool\sbs-management-tool.exe -service install`.
    (With the folder download, right-click **`install-service.bat`** and
    choose *Run as administrator* instead.)
 3. Open the dashboard at `http://localhost:3000` and add your switches there.
@@ -115,15 +129,15 @@ look at the logs, open the folder as an administrator: Windows offers a
 `C:\Users` is already private to its owner and is left as it is.
 
 To remove the service, run
-`C:\sbs-management-tool\sbs-management-tool.exe -service uninstall` as
+`start /wait C:\sbs-management-tool\sbs-management-tool.exe -service uninstall` as
 administrator (or **`uninstall-service.bat`**). Uninstalling gives the
 folder its usual permissions back. Your switches, history and logs stay.
 
 **Linux:** use the `sbs-management-tool.service` systemd unit. The comments
 at the top of that file give the setup steps.
 
-Pick one way of running it, either the service or the program in its own
-window, and keep to it. Saved switches belong to the account that saved
+Pick one way of running it, either the service or the program with its icon
+by the clock, and keep to it. Saved switches belong to the account that saved
 them.
 
 ### Moving from an older install
@@ -164,8 +178,8 @@ The PC needs to reach `api.github.com`, `github.com` and
 `release-assets.githubusercontent.com` (older setups:
 `objects.githubusercontent.com`).
 
-The service restarts the app after an update, and so does the program
-running in its own window (`start.bat` and `-run` too).
+The service restarts the app after an update, and so does the app running
+with its icon by the clock.
 
 ## Pointing your switches at it
 

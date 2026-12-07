@@ -3,7 +3,9 @@
 // (launcher.js): PORT and SBS_BIND say where it listens, and with
 // SBS_LAUNCHED=1 it stops when its stdin closes. It answers every route
 // itself. With -start it is the starter instead (internal/starter), which
-// runs the update step and starts the server in bin/.
+// runs the update step and starts the server in bin/. With -tray it is the
+// app on a Windows desktop, with an icon by the clock and no window
+// (internal/desktop); a double-click is -tray -open.
 package main
 
 import (
@@ -16,7 +18,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"runtime"
@@ -27,24 +28,34 @@ import (
 	"github.com/josvitt/sbs-management-tool/go/internal/api"
 	"github.com/josvitt/sbs-management-tool/go/internal/appfiles"
 	"github.com/josvitt/sbs-management-tool/go/internal/applog"
+	"github.com/josvitt/sbs-management-tool/go/internal/desktop"
 	"github.com/josvitt/sbs-management-tool/go/internal/service"
 	"github.com/josvitt/sbs-management-tool/go/internal/snmpx"
 	"github.com/josvitt/sbs-management-tool/go/internal/starter"
 )
 
 func main() {
-	if len(os.Args) == 1 && appfiles.Embedded() {
-		// The single-file program opened with no arguments (a double-click):
-		// run the app from its own folder and open the dashboard.
+	if len(os.Args) == 1 && (appfiles.Embedded() || runtime.GOOS == "windows" && !desktop.AttachConsole()) {
+		// Opened with no arguments (a double-click): run the app from its
+		// own folder and open the dashboard.
 		os.Exit(doubleClicked())
+	}
+	if runtime.GOOS == "windows" && !windowless(os.Args[1:]) {
+		// A windowed program (no command window of its own): write to the
+		// prompt it was run from, if any. -service install and uninstall
+		// say how it went in a message box when there is none.
+		hasConsole = desktop.AttachConsole()
+		log.SetOutput(os.Stderr)
 	}
 	cwd, _ := os.Getwd()
 	appDir := flag.String("app", cwd, "the install folder")
 	check := flag.Bool("check", false, "check that the server starts in the install folder, then exit (scripts/self-check.js)")
 	routes := flag.Bool("routes", false, "print the routes it answers as one JSON line after ROUTES, then exit (scripts/api-contract.js)")
 	start := flag.Bool("start", false, "be the starter: run the update step, start the server in bin/ and stay with it (internal/starter)")
-	runHere := flag.Bool("run", false, "run the app in this window: the starter, started again after an update, until Ctrl+C (start.bat); internal/service")
-	open := flag.Bool("open", false, "with -run: open the dashboard in the browser once it answers")
+	runHere := flag.Bool("run", false, "run the app in this window: the starter, started again after an update, until Ctrl+C; internal/service")
+	tray := flag.Bool("tray", false, "run the app with no window and an icon by the clock (start.bat, a double-click, the sign-in start); internal/desktop")
+	trayRun := flag.Bool("tray-run", false, "what -tray hands over to: the app and its icon, from the copy in daemon\\ (internal/desktop)")
+	open := flag.Bool("open", false, "with -run or -tray: open the dashboard in the browser once it answers")
 	showVersion := flag.Bool("version", false, "print the version the program was built for, then exit")
 	svcAct := flag.String("service", "", "the Windows service: install, uninstall (install-service.bat, uninstall-service.bat) or run (what Windows starts); internal/service")
 	flag.Parse()
@@ -60,6 +71,15 @@ func main() {
 		*appDir = abs
 	}
 	appfiles.MarkVersion(*appDir)
+	if *tray || *trayRun {
+		if runtime.GOOS != "windows" {
+			os.Exit(runInWindow(*appDir, true))
+		}
+		if *trayRun {
+			os.Exit(desktop.Run(*appDir, *open))
+		}
+		os.Exit(desktop.Start(*appDir, *open))
+	}
 	if *runHere {
 		os.Exit(runInWindow(*appDir, *open))
 	}
@@ -154,26 +174,50 @@ func main() {
 	os.Exit(code)
 }
 
+// hasConsole: the program has somewhere to write (always, but on Windows
+// when started with no command prompt or output).
+var hasConsole = true
+
+// windowless says the arguments start the program with nowhere to write:
+// the tray, and the service as Windows runs it.
+func windowless(args []string) bool {
+	for i, a := range args {
+		a = "-" + strings.TrimLeft(a, "-")
+		if a == "-tray" || a == "-tray-run" || a == "-service=run" || a == "-service" && i+1 < len(args) && args[i+1] == "run" {
+			return true
+		}
+	}
+	return false
+}
+
 // serviceMain is -service: install, uninstall or run the Windows service.
-func serviceMain(act, appDir string) int {
-	say := func(m string) { fmt.Println(m) }
+// With no command prompt to write to (installed from the tray), what install
+// and uninstall say is shown in a message box at the end.
+func serviceMain(act, appDir string) (code int) {
+	if !hasConsole && act != "run" {
+		var said strings.Builder
+		out = &said
+		errOut = &said
+		defer func() { desktop.ShowMessage(strings.TrimSpace(said.String()), code != 0) }()
+	}
+	say := func(m string) { fmt.Fprintln(out, m) }
 	switch act {
 	case "run":
 		if err := service.RunService(appDir); err != nil {
-			fmt.Fprintln(os.Stderr, err)
+			fmt.Fprintln(errOut, err)
 			return 1
 		}
 		return 0
 	case "uninstall":
 		if err := service.Uninstall(appDir, say); err != nil {
-			fmt.Fprintln(os.Stderr, err)
+			fmt.Fprintln(errOut, err)
 			return 1
 		}
 		return 0
 	case "install":
 		exe, err := os.Executable()
 		if err != nil {
-			fmt.Fprintln(os.Stderr, err)
+			fmt.Fprintln(errOut, err)
 			return 1
 		}
 		env := os.Environ()
@@ -181,8 +225,8 @@ func serviceMain(act, appDir string) int {
 		err = service.Install(appDir, exe, service.InstallOptions{Say: say, Env: env,
 			LocalSystem: strings.EqualFold(os.Getenv("SBS_SERVICE_ACCOUNT"), "LocalSystem")})
 		if err != nil {
-			fmt.Fprintln(os.Stderr, "")
-			fmt.Fprintln(os.Stderr, err)
+			fmt.Fprintln(errOut, "")
+			fmt.Fprintln(errOut, err)
 			return 1
 		}
 		say("Service started. Checking the dashboard answers...")
@@ -192,27 +236,37 @@ func serviceMain(act, appDir string) int {
 				port = "3000"
 			}
 			say("SBS Management Tool service is running.")
-			say("Open the dashboard at http://localhost:" + port + " (or run open-ui.bat),")
+			say("Open the dashboard at http://localhost:" + port + ",")
 			say("then add your switches and credentials there - the service stores them and keeps collecting across reboots.")
 			return 0
 		}
-		fmt.Fprintln(os.Stderr, "")
-		fmt.Fprintln(os.Stderr, "The service started, but the dashboard did not answer within 30 seconds.")
+		fmt.Fprintln(errOut, "")
+		fmt.Fprintln(errOut, "The service started, but the dashboard did not answer within 30 seconds.")
 		if tail := service.LogTail(appDir, 20); tail != "" {
-			fmt.Fprintln(os.Stderr, "The last lines the service wrote (daemon\\"+service.LogName+"):")
+			fmt.Fprintln(errOut, "The last lines the service wrote (daemon\\"+service.LogName+"):")
 			for _, l := range strings.Split(tail, "\n") {
-				fmt.Fprintln(os.Stderr, "  "+l)
+				fmt.Fprintln(errOut, "  "+l)
 			}
 		} else {
-			fmt.Fprintln(os.Stderr, "See daemon\\"+service.LogName+" and logs\\app.log in this folder.")
+			fmt.Fprintln(errOut, "See daemon\\"+service.LogName+" and logs\\app.log in this folder.")
 		}
 		return 1
 	}
-	fmt.Fprintln(os.Stderr, "-service takes install, uninstall or run")
+	fmt.Fprintln(errOut, "-service takes install, uninstall or run")
 	return 2
 }
 
-// runInWindow is -run (start.bat): the starter with its output here, run
+// out and errOut are where -service writes: the console, or what a message
+// box shows.
+var out, errOut io.Writer = stdout{}, stderr{}
+
+type stdout struct{}
+type stderr struct{}
+
+func (stdout) Write(p []byte) (int, error) { return os.Stdout.Write(p) }
+func (stderr) Write(p []byte) (int, error) { return os.Stderr.Write(p) }
+
+// runInWindow is -run: the starter with its output here, run
 // again when it exits 75, until Ctrl+C or another exit. On Windows it runs
 // from a copy in updates/run/, as the service's does.
 func runInWindow(appDir string, open bool) int {
@@ -227,17 +281,17 @@ func runInWindow(appDir string, open bool) int {
 	if open {
 		go func() {
 			if service.Answers(os.Environ(), 60*time.Second) {
-				openBrowser(service.DashboardURL(os.Environ()))
+				desktop.OpenBrowser(service.DashboardURL(os.Environ()))
 			}
 		}()
 	}
 	return h.Run(stop)
 }
 
-// doubleClicked runs the app from the program's own folder in this window
-// and opens the dashboard. On Windows it hands over to a copy in daemon/
-// and ends: an update replaces the program, which Windows refuses while it
-// runs. The copy keeps this console window.
+// doubleClicked runs the app from the program's own folder and opens the
+// dashboard. On Windows that is -tray (no window, an icon by the clock); a
+// program in bin\ runs its install folder, bin\'s parent. Elsewhere it runs
+// in the terminal.
 func doubleClicked() int {
 	exe, err := os.Executable()
 	if err == nil {
@@ -245,44 +299,19 @@ func doubleClicked() int {
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
+		desktop.ShowMessage(err.Error(), true)
 		return 1
 	}
 	dir := filepath.Dir(exe)
-	fmt.Println("SBS Management Tool " + appfiles.Version + " in " + dir)
-	fmt.Println("The dashboard opens in your browser. Close this window, or press Ctrl+C, to stop the app.")
-	if runtime.GOOS == "windows" {
-		fmt.Println("To run it as a Windows service instead, run in an administrator command prompt:")
-		fmt.Println("  \"" + exe + "\" -service install")
+	if !appfiles.Embedded() && strings.EqualFold(filepath.Base(dir), "bin") {
+		dir = filepath.Dir(dir)
 	}
-	fmt.Println()
 	appfiles.MarkVersion(dir)
-	if runtime.GOOS != "windows" {
-		return runInWindow(dir, true)
+	if runtime.GOOS == "windows" {
+		return desktop.Start(dir, true)
 	}
-	run := filepath.Join(dir, "daemon", "sbs-run.exe")
-	if err := service.CopyProgram(exe, run); err != nil {
-		fmt.Fprintln(os.Stderr, "Could not copy the program to "+run+" ("+err.Error()+"). Is the app already running in another window?")
-		fmt.Println("Press Enter to close this window.")
-		_, _ = fmt.Scanln()
-		return 1
-	}
-	c := exec.Command(run, "-run", "-open", "-app", dir)
-	c.Stdin, c.Stdout, c.Stderr = os.Stdin, os.Stdout, os.Stderr
-	if err := c.Start(); err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		return 1
-	}
-	return 0
-}
-
-// openBrowser opens url in the default browser, if there is one.
-func openBrowser(url string) {
-	switch runtime.GOOS {
-	case "windows":
-		_ = exec.Command("rundll32", "url.dll,FileProtocolHandler", url).Start()
-	case "darwin":
-		_ = exec.Command("open", url).Start()
-	default:
-		_ = exec.Command("xdg-open", url).Start()
-	}
+	fmt.Println("SBS Management Tool " + appfiles.Version + " in " + dir)
+	fmt.Println("The dashboard opens in your browser. Press Ctrl+C to stop the app.")
+	fmt.Println()
+	return runInWindow(dir, true)
 }

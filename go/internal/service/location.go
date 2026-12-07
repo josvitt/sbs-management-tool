@@ -90,8 +90,11 @@ func UserProfileFolder(dir string, env func(string) string) string {
 }
 
 // LogTail is the last count lines of daemon/LogName, "" when there is none.
-func LogTail(appDir string, count int) string {
-	b, err := os.ReadFile(filepath.Join(appDir, "daemon", LogName))
+func LogTail(appDir string, count int) string { return LogTailNamed(appDir, LogName, count) }
+
+// LogTailNamed is LogTail of another log in daemon/ (RunLogName).
+func LogTailNamed(appDir, name string, count int) string {
+	b, err := os.ReadFile(filepath.Join(appDir, "daemon", name))
 	if err != nil {
 		return ""
 	}

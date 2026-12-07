@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/josvitt/sbs-management-tool/go/internal/starter"
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 	"golang.org/x/sys/windows/svc"
@@ -80,7 +81,7 @@ func RunService(appDir string) error {
 		return err
 	}
 	if !is {
-		return errors.New("-service run is what Windows starts; to run the app in this window use start.bat")
+		return errors.New("-service run is what Windows starts; to run the app yourself use start.bat or -tray (no window, an icon by the clock)")
 	}
 	return svc.Run(Name, handler{appDir})
 }
@@ -298,7 +299,9 @@ func Uninstall(appDir string, say func(string)) error {
 const lockedDACL = "D:P(A;OICI;FA;;;BA)(A;OICI;FA;;;SY)(A;OICI;0x1301bf;;;LS)"
 
 func icacls(args ...string) error {
-	out, err := exec.Command("icacls", args...).CombinedOutput()
+	c := exec.Command("icacls", args...)
+	starter.Hide(c) // no console window when installed from the tray (no console)
+	out, err := c.CombinedOutput()
 	if err != nil {
 		return errors.New(strings.TrimSpace(string(out)))
 	}
