@@ -97,6 +97,11 @@ The service is called "SBS Management Tool". It runs with no window under
 Windows' limited **LocalService** account, and it does not need Node. To
 remove it, run **`uninstall-service.bat`** as administrator.
 
+Installing the service makes its folder private: only administrators and the
+service can open it, because it holds your saved switch passwords. To look at
+its logs, open the folder as an administrator. Uninstalling gives the folder
+its usual permissions back.
+
 Installed the service before 2.73.0? That one runs through Node. It keeps
 working, and the Updates window asks you to run **`install-service.bat`** as
 administrator once to move to the new one. Your saved switches, history and
