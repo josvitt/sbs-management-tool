@@ -97,9 +97,12 @@ way; it is allowed only while `applied.json` names a backup that exists.
 ## 4. Restarting
 
 Exit code 75 means "start me again". Whatever runs the app starts it again
-after it: the Windows service wrapper (node-windows, after any exit, waiting
-a fixed 5 s), systemd (`Restart=on-failure`), and `scripts/run.js` (on 75
-only, after 1 s). Each of them runs `node server.js` in the install folder.
+after it: the Windows service (since 2.73.0 `daemon\sbs-service.exe`,
+`go/internal/service`, which runs the starter itself: at once on 75, after
+5 s otherwise; before that node-windows' wrapper, after any exit, waiting a
+fixed 5 s), systemd (`Restart=on-failure`), and `scripts/run.js` (on 75
+only, after 1 s). All but the Go service run `node server.js` in the install
+folder.
 
 **At start, before the server starts** (the starter's update step,
 `go/internal/updater/swap.go` `StartUp`; `update-boot.js` before 2.72.0),

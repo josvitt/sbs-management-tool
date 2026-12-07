@@ -555,41 +555,52 @@ Packaging: `.state-key` and `state.enc` are machine-local secrets and are
 The collector runs with no browser; to run with no logged-in user either, the
 app installs as a service.
 
-**Windows** (`install-service.bat` → `service-install.js`, via `node-windows`):
+**Windows** (`install-service.bat` → `bin\sbs-server-windows-<cpu>.exe -service install`,
+`go/internal/service`; no Node since 2.73.0):
 
-- Runs `server.js` headless under **LocalService**, auto-starts on boot, and
-  restarts on failure. Windows has no privileged ports, so LocalService binds
-  the receivers' UDP ports (traps 162, syslog 514, TFTP 69) and 3000 like any
-  account; what it lacks is LocalSystem's control of the whole machine.
-  `service-install.js` grants LocalService modify rights on the install
-  folder (`icacls`, by SID `*S-1-5-19`, so existing vault/state/log files are
-  covered) and then moves the service to it with `sc.exe config` (node-windows
-  always creates LocalSystem services). If either step fails it says so and
-  the service stays LocalSystem; `SBS_SERVICE_ACCOUNT=LocalSystem` chooses
-  that on purpose.
+- The install copies the program to `daemon\sbs-service.exe` (`daemon/` is
+  protected, so no update moves it) and registers that copy as the service
+  `SBSManagementTool` ("SBS Management Tool"): automatic start, recovery
+  "restart after 5 s" on every failure, run as **LocalService**. Windows has
+  no privileged ports, so LocalService binds the receivers' UDP ports (traps
+  162, syslog 514, TFTP 69) and 3000 like any account; what it lacks is
+  LocalSystem's control of the whole machine. The install first grants
+  LocalService modify rights on the install folder (`icacls`, by SID
+  `*S-1-5-19`, so existing vault/state/log files are covered).
+  `SBS_SERVICE_ACCOUNT=LocalSystem` keeps LocalSystem. `PORT` and
+  `SBS_BIND` set when installing go into the service's environment.
+- **What the service runs** (`-service run`, `service.Host`): the starter of
+  the version on disk, copied to `updates/run/` (the swap renames `bin/`,
+  which Windows refuses while a program in it runs), with `SBS_LAUNCHED=1`
+  and a stdin pipe, in a job object that ends it with the service. When the
+  starter exits 75 the files changed and the new version's starter runs at
+  once (after 3 quick ones in a row, after 5 s); after any other exit it runs
+  again after 5 s. A stop closes the starter's stdin and waits 20 s. The
+  starter's output goes to `daemon\sbs-service.log` (moved to `.old` past
+  10 MB). The copy in `daemon/` is the one from install time, so it does
+  only this; everything that changes with a version is in the starter.
+- **The old service.** Installs before 2.73.0 have node-windows' service
+  (`sbsmanagementtool.exe`, WinSW in `daemon/` running
+  `node_modules/node-windows/lib/wrapper.js` → `server.js`). It keeps
+  working: `server.js` is the launcher, which runs the same starter, and
+  every release still carries node-windows. While its definition
+  `daemon\sbsmanagementtool.xml` is there, `GET /api/update/status` says
+  `serviceReinstall: true` and the Updates window asks for
+  `install-service.bat` to be run once. The install (and the uninstall)
+  stops and removes that service and its WinSW files first; its logs stay.
 - **The install folder must be outside `C:\Users`.** LocalService gets
   rights on the app folder only, not the folders above it, and a profile
-  (`C:\Users\<name>`, with its Desktop, Documents, Downloads) is open only to
-  its owner, Administrators and SYSTEM. Node resolves a script's real path by
-  `lstat`-ing every folder on the way down, so the first unreadable one fails
-  with EPERM and `node.exe` exits 1 before `server.js` runs; the wrapper logs
-  only `Child process … finished with 1`. That is how 1.2.0 failed when
-  installed on the Desktop. `service-location.js` owns the check
-  (`userProfileFolder`): `service-install.js` stops before creating anything
-  and names the move (`C:\sbs-management-tool`), rather than widening rights
-  on someone's profile. `SBS_SERVICE_ACCOUNT=LocalSystem` skips it.
-- After `net start`, `service-install.js` waits up to 30 s for the dashboard
-  to answer on `PORT`, and when it does not, prints the tail of the
-  service's own stderr log (`daemon\*.err.log`, `daemonErrorTail` in
-  `service-location.js`). `install-service.bat` passes the failure on, so it
-  never says "running" for a service that is not.
-- `node-windows` is a pinned **optional dependency** (since 2.33.0), so it
-  is in every release bundle and in a plain `npm install`; `install-service.bat`
-  installs it only into an older folder that lacks it. It creates and removes
-  the service, and the running service starts through its
-  `node_modules/node-windows/lib/wrapper.js`, so every update must carry it
-  (the bundle does). It is pure JavaScript and small, so carrying it on Linux
-  costs nothing.
+  (`C:\Users\<name>`, with its Desktop, Documents, Downloads) is open only
+  to its owner, Administrators and SYSTEM. Under node-windows that failed
+  with `node.exe` exiting 1 before `server.js` ran (1.2.0 installed on the
+  Desktop). `service.UserProfileFolder` owns the check: the install stops
+  before changing anything and names the move (`C:\sbs-management-tool`),
+  rather than widening rights on someone's profile.
+  `SBS_SERVICE_ACCOUNT=LocalSystem` skips it.
+- After starting the service the install waits up to 30 s for the dashboard
+  to answer on `PORT`, and when it does not, prints the tail of
+  `daemon\sbs-service.log`. `install-service.bat` passes the failure on, so
+  it never says "running" for a service that is not.
 - The batch files require Administrator (service creation does) and say so.
 - `start.bat` is retained for interactive runs; `open-ui.bat` opens the
   dashboard (the service has no window of its own).
@@ -844,7 +855,8 @@ loaded, and Windows will not rename a folder holding a loaded file.
   inside a code folder such as `routes/` (§6). A new store adds its name
   here, in `docs/UPDATE-PROTOCOL.md` §5 and in `docs/STORAGE.md`.
 - **Restart.** An update exits once, with 75, when it is prepared. Exit
-  code 75 is restarted by node-windows' wrapper (any exit) and systemd
+  code 75 is restarted by the Go service and node-windows' wrapper (any
+  exit) and systemd
   (`Restart=on-failure`); `start.bat` runs `scripts/run.js`, which restarts
   on 75 only. The wrapper waits `--wait` seconds and multiplies that wait by
   `1 + --grow` after every exit, and never sets it back while it runs (its
@@ -853,9 +865,9 @@ loaded, and Windows will not rename a folder holding a loaded file.
   started (measured on node-windows 1.0.0-beta.8: 2, 3, 4.5, 6.75, 10.1,
   15.2, 22.6 s ...). So the service uses a fixed wait, `RESTART_WAIT_S` (5 s)
   with `RESTART_GROW` 0 (`service-location.js`), which also keeps a crash
-  loop under the wrapper's 20 starts a minute; `service-install.js` installs
-  with it, and at start-up on Windows `fixServiceRestartWait` sets it in an
-  existing `daemon\*.xml` (from the next service start).
+  loop under the wrapper's 20 starts a minute; at start-up on Windows
+  `fixServiceRestartWait` sets it in an existing `daemon\*.xml` (from the
+  next service start). The Go service (2.73.0, §9) waits the same 5 s.
 - **The Updates window during the restart.** The self-check ends within a
   second, often between two of the window's one-second polls, so the last
   answer before the app goes away can still show `selfcheck` running. While

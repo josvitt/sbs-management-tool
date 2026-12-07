@@ -21,7 +21,7 @@ code to this page.
 | `logs/events/<host>.log` | What happened to a switch | JSON lines | no |
 | `logs/traps/<host>.log`, `logs/syslog/<host>.log` | Traps and syslog messages received | JSON lines | no |
 | `updates/` | The self-update's own files | `docs/UPDATE-PROTOCOL.md` | no |
-| `daemon/` | The Windows service wrapper (node-windows) | not the app's | no |
+| `daemon/` | The Windows service: `sbs-service.exe` and its log `sbs-service.log` (since 2.73.0, `go/internal/service`), or node-windows' wrapper before | program, text lines | no |
 
 Times are ISO 8601 in UTC with milliseconds (`2026-12-04T10:45:12.123Z`)
 unless a field says epoch milliseconds. JSON is UTF-8.

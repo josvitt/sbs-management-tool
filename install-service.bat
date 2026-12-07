@@ -2,6 +2,11 @@
 setlocal
 cd /d "%~dp0"
 
+REM Installs the "SBS Management Tool" Windows service: the Go program in
+REM bin\ copies itself to daemon\sbs-service.exe and registers that copy
+REM (go\internal\service). Node is not needed. An older service of this folder
+REM (the one that ran through Node) is removed first; your data stays.
+
 REM --- Must run elevated: creating a Windows service needs Administrator. ---
 net session >nul 2>&1
 if errorlevel 1 (
@@ -13,35 +18,34 @@ if errorlevel 1 (
   exit /b 1
 )
 
-where node >nul 2>nul
+REM The program built for this PC; Windows on Arm runs the x64 one.
+set "PROG=bin\sbs-server-windows-amd64.exe"
+if /i "%PROCESSOR_ARCHITECTURE%"=="ARM64" if exist "bin\sbs-server-windows-arm64.exe" set "PROG=bin\sbs-server-windows-arm64.exe"
+if not exist "%PROG%" (
+  echo.
+  echo The server program %PROG% is missing from this folder.
+  echo Download the release again from GitHub and unpack the whole folder.
+  echo In a copy of the source, build it first with: npm run build:server
+  echo.
+  pause
+  exit /b 1
+)
+
+REM It runs from a copy in daemon\ (kept by every update): the service may
+REM swap in an update as soon as it starts, which renames bin\, and Windows
+REM refuses that while a program in bin\ is still running.
+if not exist daemon mkdir daemon
+copy /y "%PROG%" "daemon\sbs-install.exe" >nul
 if errorlevel 1 (
   echo.
-  echo Node.js was not found on this machine.
-  echo Install it from https://nodejs.org, then run this script again.
+  echo Could not copy %PROG% to daemon\sbs-install.exe - see above.
   echo.
   pause
   exit /b 1
 )
 
 echo.
-echo Installing application dependencies (first run only)...
-if not exist node_modules (
-  call npm install
-  if errorlevel 1 ( echo npm install failed - see above. & pause & exit /b 1 )
-)
-
-REM node-windows (the service helper) comes in the release download and with
-REM npm install (it is an optional dependency). Older folders may lack it.
-if not exist node_modules\node-windows\lib\wrapper.js (
-  echo.
-  echo Installing node-windows, the service helper...
-  call npm install node-windows@1.0.0-beta.8 --no-save
-  if errorlevel 1 ( echo Could not install node-windows - see above. & pause & exit /b 1 )
-)
-
-echo.
-echo Installing and starting the "SBS Management Tool" Windows service...
-node service-install.js
+"daemon\sbs-install.exe" -service install -app "%~dp0."
 if errorlevel 1 (
   echo.
   echo Something went wrong - see the messages above.

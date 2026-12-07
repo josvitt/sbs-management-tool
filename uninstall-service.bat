@@ -12,11 +12,12 @@ if errorlevel 1 (
   exit /b 1
 )
 
-where node >nul 2>nul
-if errorlevel 1 ( echo Node.js was not found. & pause & exit /b 1 )
+set "PROG=bin\sbs-server-windows-amd64.exe"
+if /i "%PROCESSOR_ARCHITECTURE%"=="ARM64" if exist "bin\sbs-server-windows-arm64.exe" set "PROG=bin\sbs-server-windows-arm64.exe"
+if not exist "%PROG%" ( echo The server program %PROG% is missing from this folder. & pause & exit /b 1 )
 
 echo Removing the "SBS Management Tool" Windows service...
-node service-uninstall.js
+"%PROG%" -service uninstall -app "%~dp0."
 
 echo.
 echo Done. Your saved switches and history were left in place in this folder.

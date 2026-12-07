@@ -82,8 +82,13 @@ starts again after a reboot, before anyone logs in.
    and add your switches there.
 
 The service is called "SBS Management Tool". It runs with no window under
-Windows' limited **LocalService** account. To remove it, run
-**`uninstall-service.bat`** as administrator.
+Windows' limited **LocalService** account, and it does not need Node. To
+remove it, run **`uninstall-service.bat`** as administrator.
+
+Installed the service before 2.73.0? That one runs through Node. It keeps
+working, and the Updates window asks you to run **`install-service.bat`** as
+administrator once to move to the new one. Your saved switches, history and
+logs are kept.
 
 **Linux:** use the `sbs-management-tool.service` systemd unit. The comments
 at the top of that file give the setup steps.

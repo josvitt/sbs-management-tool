@@ -95,7 +95,7 @@ func TestStopClosesTheServersStdin(t *testing.T) {
 	done := make(chan int)
 	go func() { done <- Main(opts(t, t.TempDir(), "answer", port, g, stop)) }()
 	url := "http://127.0.0.1:" + strconv.Itoa(port) + "/"
-	for i := 0; !answers(url); i++ {
+	for i := 0; !Answers(url); i++ {
 		if i > 100 {
 			t.Fatal("the server never answered")
 		}

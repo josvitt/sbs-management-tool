@@ -14929,6 +14929,11 @@
     if (st.checkError) updateBodyEl.appendChild(el('div', 'update-msg crit', st.checkError));
     const outcome = updateOutcomeText(st.lastOutcome);
     if (outcome) updateBodyEl.appendChild(el('div', 'update-msg ' + outcome.tone, outcome.text));
+    // Still on the service that runs through Node (installed before 2.73.0).
+    if (st.serviceReinstall) {
+      updateBodyEl.appendChild(el('div', 'update-msg crit', 'This PC still runs the app through its old Windows service, which needs Node. ' +
+        'Run install-service.bat as administrator once, from the app’s folder, to move to the new service. Your saved switches, history and logs are kept.'));
+    }
     // The last install, kept across the restart: its steps and log.
     if (st.progress && st.progress.state !== 'running' && st.progress.state !== 'restarting') {
       const box = buildUpdateProgress();

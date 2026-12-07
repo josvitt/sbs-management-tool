@@ -22,7 +22,8 @@
    "progress": null,
    "now": 1796425549320,
    "lastOutcome": null,
-   "previous": null
+   "previous": null,
+   "serviceReinstall": false
   }
  },
  "ignore": [

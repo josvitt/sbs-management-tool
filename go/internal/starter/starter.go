@@ -98,7 +98,8 @@ func AnswerURL(env []string) string {
 	return "http://" + net.JoinHostPort(host, strconv.Itoa(port)) + "/"
 }
 
-func answers(url string) bool {
+// Answers says whether anything answers HTTP at url (any status).
+func Answers(url string) bool {
 	c := http.Client{Timeout: 3 * time.Second}
 	r, err := c.Get(url)
 	if err != nil {
@@ -152,7 +153,7 @@ func Main(o Options) int {
 		}
 	}
 
-	job := newJob()
+	job := NewJob()
 	restarts := 0
 	for {
 		code, stopped, err := run(o, job, stop)
@@ -183,7 +184,7 @@ type startErr struct{ file, msg string }
 
 // run starts the server once and waits for it: its exit code, and whether
 // it ended because the starter was asked to stop.
-func run(o Options, job *job, stop <-chan struct{}) (int, bool, *startErr) {
+func run(o Options, job *Job, stop <-chan struct{}) (int, bool, *startErr) {
 	file, args := o.Program(o.AppDir)
 	if _, err := os.Stat(file); err != nil {
 		return 1, false, &startErr{file, "it is missing. In a copy of the source, build it with: npm run build:server"}
@@ -192,7 +193,7 @@ func run(o Options, job *job, stop <-chan struct{}) (int, bool, *startErr) {
 	c.Dir = o.AppDir
 	c.Env = append(append([]string{}, o.Env...), "SBS_LAUNCHED=1")
 	c.Stdout, c.Stderr = os.Stdout, os.Stderr
-	hide(c)
+	Hide(c)
 	in, err := c.StdinPipe()
 	if err != nil {
 		return 1, false, &startErr{file, err.Error()}
@@ -200,7 +201,7 @@ func run(o Options, job *job, stop <-chan struct{}) (int, bool, *startErr) {
 	if err := c.Start(); err != nil {
 		return 1, false, &startErr{file, err.Error()}
 	}
-	job.add(c.Process)
+	job.Add(c.Process)
 	exited := make(chan int, 1)
 	go func() {
 		_ = c.Wait()
@@ -220,7 +221,7 @@ func run(o Options, job *job, stop <-chan struct{}) (int, bool, *startErr) {
 			return
 		}
 		url := AnswerURL(o.Env)
-		for !answers(url) {
+		for !Answers(url) {
 			select {
 			case <-done:
 				return

@@ -24,6 +24,7 @@ import (
 
 	"github.com/josvitt/sbs-management-tool/go/internal/api"
 	"github.com/josvitt/sbs-management-tool/go/internal/applog"
+	"github.com/josvitt/sbs-management-tool/go/internal/service"
 	"github.com/josvitt/sbs-management-tool/go/internal/snmpx"
 	"github.com/josvitt/sbs-management-tool/go/internal/starter"
 )
@@ -34,7 +35,15 @@ func main() {
 	check := flag.Bool("check", false, "check that the server starts in the install folder, then exit (scripts/self-check.js)")
 	routes := flag.Bool("routes", false, "print the routes it answers as one JSON line after ROUTES, then exit (scripts/api-contract.js)")
 	start := flag.Bool("start", false, "be the starter: run the update step, start the server in bin/ and stay with it (internal/starter)")
+	svcAct := flag.String("service", "", "the Windows service: install, uninstall (install-service.bat, uninstall-service.bat) or run (what Windows starts); internal/service")
 	flag.Parse()
+	if *svcAct != "" {
+		abs, err := filepath.Abs(*appDir)
+		if err != nil {
+			abs = *appDir
+		}
+		os.Exit(serviceMain(*svcAct, abs))
+	}
 	if *start {
 		abs, err := filepath.Abs(*appDir)
 		if err != nil {
@@ -117,4 +126,62 @@ func main() {
 	srv.Shutdown()
 	log.Printf("[server] Shutting down (%s), metric history flushed", why)
 	os.Exit(code)
+}
+
+// serviceMain is -service: install, uninstall or run the Windows service.
+func serviceMain(act, appDir string) int {
+	say := func(m string) { fmt.Println(m) }
+	switch act {
+	case "run":
+		if err := service.RunService(appDir); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		return 0
+	case "uninstall":
+		if err := service.Uninstall(appDir, say); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		return 0
+	case "install":
+		exe, err := os.Executable()
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		env := os.Environ()
+		say("Installing the SBS Management Tool Windows service...")
+		err = service.Install(appDir, exe, service.InstallOptions{Say: say, Env: env,
+			LocalSystem: strings.EqualFold(os.Getenv("SBS_SERVICE_ACCOUNT"), "LocalSystem")})
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "")
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		say("Service started. Checking the dashboard answers...")
+		if service.Answers(env, 30*time.Second) {
+			port := os.Getenv("PORT")
+			if port == "" {
+				port = "3000"
+			}
+			say("SBS Management Tool service is running.")
+			say("Open the dashboard at http://localhost:" + port + " (or run open-ui.bat),")
+			say("then add your switches and credentials there - the service stores them and keeps collecting across reboots.")
+			return 0
+		}
+		fmt.Fprintln(os.Stderr, "")
+		fmt.Fprintln(os.Stderr, "The service started, but the dashboard did not answer within 30 seconds.")
+		if tail := service.LogTail(appDir, 20); tail != "" {
+			fmt.Fprintln(os.Stderr, "The last lines the service wrote (daemon\\"+service.LogName+"):")
+			for _, l := range strings.Split(tail, "\n") {
+				fmt.Fprintln(os.Stderr, "  "+l)
+			}
+		} else {
+			fmt.Fprintln(os.Stderr, "See daemon\\"+service.LogName+" and logs\\app.log in this folder.")
+		}
+		return 1
+	}
+	fmt.Fprintln(os.Stderr, "-service takes install, uninstall or run")
+	return 2
 }
