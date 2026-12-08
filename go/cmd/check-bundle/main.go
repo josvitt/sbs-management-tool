@@ -2,21 +2,21 @@
 // way the PC will use it, with no network: CI runs it on Linux and on
 // Windows before a bundle can be released.
 //
-//	cd go && go run ./cmd/check-bundle ../dist/sbs-management-tool-v<version>.tar.gz
+//		cd go && go run ./cmd/check-bundle ../dist/sbs-management-tool-v<version>.tar.gz
 //
-//  1. Its SHA-256 matches the .sha256 file beside it.
-//  2. The updater's own reader (updater.ExtractTarGz) unpacks it whole:
-//     nothing skipped, so no file is lost on the PC.
-//  3. package.json says the version the file name says.
-//  4. It holds only what a release needs: package.json, the program for
-//     each machine in bin/, and the empty node_modules/.package-lock.json
-//     the updater of 2.79.0 and earlier asks for.
-//  5. The program for this machine passes -check in the unpacked folder, as
-//     the updater checks a release, and says the version.
-//  6. That program runs there, answers the page and /api/state, and stops
-//     when its stdin closes, as the starter stops it.
-//  7. The Windows program is a windowed one with the app's icon, so Windows
-//     opens no command window for it (go/internal/desktop).
+//	 1. Its SHA-256 matches the .sha256 file beside it.
+//	 2. The updater's own reader (updater.ExtractTarGz) unpacks it whole:
+//	    nothing skipped, so no file is lost on the PC.
+//	 3. package.json says the version the file name says.
+//	 4. It holds only what a release needs: package.json, the program for
+//	    each machine in bin/, and the empty node_modules/.package-lock.json
+//	    the updater of 2.79.0 and earlier asks for.
+//	 5. The program for this machine passes -check in the unpacked folder, as
+//	    the updater checks a release, and says the version.
+//	 6. That program runs there, answers the page and /api/state, and stops
+//	    when its stdin closes, as the starter stops it.
+//	 7. The Windows program is a windowed one with the app's icon, so Windows
+//	    opens no command window for it (go/internal/desktop).
 package main
 
 import (
