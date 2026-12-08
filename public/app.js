@@ -6959,6 +6959,69 @@
     head.insertBefore(wrap, head.querySelector('.panel-act'));
   }
 
+  // The stack's own actions (/api/stack/*), under the stack tables. Each
+  // one is a write to the switch; the snapshot is refreshed after it so the
+  // roles and numbers show what the stack did.
+  function stackAction(btn, s, url, body, failLabel) {
+    return runButtonAction(btn, {
+      failLabel,
+      run: () => apiPost(url, Object.assign({ target: s.target }, body || {})),
+      settle: () => syncView(s, { nudge: true })
+    }).catch(() => { /* toast already shown by the helper */ });
+  }
+
+  // One unit picked, then: flash its lights to find it in the rack, make it
+  // the active unit, restart it. Below: clear the stacking ports' counters,
+  // and give a unit another number from its next restart.
+  function stackControls(s, units) {
+    const dv = cellValue;
+    const wrap = el('div', '');
+    const pick = (opts, value, title) => {
+      const e = selectInput(opts, value);
+      e.className = 'sw-mini-select';
+      e.title = title;
+      return e;
+    };
+    const unitOpts = units.map((u) => ({ label: String(dv(u.unit)), value: String(dv(u.unit)) }));
+    const first = String(dv(units[0].unit));
+    const row1 = el('div', 'tbl-add');
+    const which = pick(unitOpts, first, 'The unit to act on');
+    const n = () => Number(which.value);
+    row1.appendChild(el('span', 'sw-mini-label', 'Unit'));
+    row1.appendChild(which);
+    row1.appendChild(el('span', 'sw-mini-label', ''));
+    row1.appendChild(actGroup([
+      actBtn('Flash lights', (e) => stackAction(e.currentTarget, s, '/api/stack/locate', { unit: n(), seconds: 30 }, 'Flash lights'),
+        '', 'Blink the unit’s lights for 30 seconds, to find it in the rack'),
+      actBtnConfirm('Make active', (e) => stackAction(e.currentTarget, s, '/api/stack/make-active', { unit: n() }, 'Make active'),
+        'danger', 'Make this unit the one that runs the stack', {
+          explain: 'The stack hands control to this unit. The switch may stop answering for a minute or two while it does.'
+        }),
+      actBtnConfirm('Restart unit', (e) => stackAction(e.currentTarget, s, '/api/stack/reload-unit', { unit: n() }, 'Restart unit'),
+        'danger', 'Restart this unit only', {
+          explain: 'Every port on this unit goes down for a few minutes. If it is the active unit, the standby unit takes over and the switch may stop answering for a minute or two; unsaved changes are lost.'
+        })]));
+    wrap.appendChild(row1);
+    const row2 = el('div', 'tbl-add');
+    const re = pick(unitOpts, first, 'The unit to renumber');
+    const to = pick([1, 2, 3, 4, 5, 6, 7, 8].map((k) => ({ label: String(k), value: String(k) })), first, 'Its number from its next restart');
+    row2.appendChild(el('span', 'sw-mini-label', 'Renumber unit'));
+    row2.appendChild(re);
+    row2.appendChild(el('span', 'sw-mini-label', 'as unit'));
+    row2.appendChild(to);
+    row2.appendChild(el('span', 'sw-mini-label', ''));
+    row2.appendChild(actGroup([
+      actBtnConfirm('Set', (e) => stackAction(e.currentTarget, s, '/api/stack/renumber',
+        { unit: Number(re.value), to: Number(to.value) }, 'Renumber'), '', 'The unit takes the new number when it next restarts', {
+        explain: 'The unit keeps its number until it next restarts. From then on its ports are named with the new number, such as gi3/0/1 for unit 3.'
+      }),
+      actBtnConfirm('Clear stacking port counters',
+        (e) => stackAction(e.currentTarget, s, '/api/stack/clear-counters', {}, 'Clear stacking port counters'),
+        '', 'Set the traffic and error counters of every stacking port back to zero')]));
+    wrap.appendChild(row2);
+    return wrap;
+  }
+
   function paintBuiltin(s, key, body, p) {
     // SNMP configuration does not depend on a health collection, so it is
     // handled before the "no data yet" gate the health panels sit behind.
@@ -7133,10 +7196,11 @@
               const rpm = Number(dv(u.fanRpm, NaN));
               return Number.isFinite(rpm) && rpm > 0 ? rpm + ' rpm' : '';
             };
-            mountInto(body, s, p, 'stack', ['Unit', 'Role', 'Model', 'Serial', 'Software', 'Ports up', 'Temperature', 'Fan', 'Up for'],
+            // The serials are in Inventory, one row a unit.
+            mountInto(body, s, p, 'stack', ['Unit', 'Role', 'Model', 'Software', 'Ports up', 'Temperature', 'Fan', 'Up for'],
               keyedRowsFrom(units.map((u) => [
                 { v: String(dv(u.unit)) }, { pill: true, v: role(u) },
-                { v: dv(u.model) }, { v: dv(u.serial) }, { v: soft(u) },
+                { v: dv(u.model) }, { v: soft(u) },
                 { v: dv(u.portsUp) + ' of ' + dv(u.ports) }, { v: temp(u) }, { v: fan(u) },
                 { v: u.uptime ? (upWords(u.uptime.value) || '') : '' }]), units, (r) => r.index));
           } else {
@@ -7155,6 +7219,7 @@
                 { v: dv(l.speed) === 'auto' ? '' : dv(l.speed) },
                 { v: l.neighbourPort ? 'Unit ' + dv(l.neighbourUnit) + ', ' + dv(l.neighbourPort) : '' }]), links, (r) => r.index));
           }
+          if (s.target && units.length && !s._ktReconcile) body.appendChild(stackControls(s, units));
         }
 
         if (!s._ktReconcile && !body.children.length) {

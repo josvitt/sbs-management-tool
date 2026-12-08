@@ -16050,6 +16050,371 @@
     "x-writes-switch": false
    }
   },
+  "/api/stack/clear-counters": {
+   "post": {
+    "operationId": "post_api_stack_clear_counters",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "cleared": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "ok",
+          "cleared"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/stack/clear-counters"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/stack/locate": {
+   "post": {
+    "operationId": "post_api_stack_locate",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "seconds": {
+          "type": "integer"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         },
+         "unit": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "target",
+         "unit"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ok": {
+           "type": "boolean"
+          },
+          "remaining": {
+           "type": "integer"
+          },
+          "seconds": {
+           "type": "integer"
+          },
+          "unit": {
+           "type": "integer"
+          }
+         },
+         "required": [
+          "ok",
+          "unit",
+          "seconds"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "unit": 1,
+      "seconds": 10,
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/stack/locate"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/stack/make-active": {
+   "post": {
+    "operationId": "post_api_stack_make_active",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         },
+         "unit": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "target",
+         "unit"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ok": {
+           "type": "boolean"
+          },
+          "unit": {
+           "type": "integer"
+          }
+         },
+         "required": [
+          "ok",
+          "unit"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "unit": 2,
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/stack/make-active",
+     "varbinds": [
+      [
+       "1.3.6.1.4.1.9.6.1.101.53.4.1.1.2",
+       2,
+       2
+      ]
+     ]
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/stack/reload-unit": {
+   "post": {
+    "operationId": "post_api_stack_reload_unit",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         },
+         "unit": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "target",
+         "unit"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ok": {
+           "type": "boolean"
+          },
+          "unit": {
+           "type": "integer"
+          },
+          "wasActive": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "ok",
+          "unit",
+          "wasActive"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "unit": 2,
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/stack/reload-unit",
+     "varbinds": [
+      [
+       "1.3.6.1.4.1.9.6.1.101.53.4.1.1.2",
+       2,
+       2
+      ]
+     ]
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/stack/renumber": {
+   "post": {
+    "operationId": "post_api_stack_renumber",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         },
+         "to": {
+          "type": "integer"
+         },
+         "unit": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "target",
+         "unit",
+         "to"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ok": {
+           "type": "boolean"
+          },
+          "to": {
+           "type": "integer"
+          },
+          "unit": {
+           "type": "integer"
+          }
+         },
+         "required": [
+          "ok",
+          "unit",
+          "to"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "unit": 2,
+      "to": 3,
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/stack/renumber",
+     "varbinds": [
+      [
+       "1.3.6.1.4.1.9.6.1.101.53.4.1.1.2",
+       2,
+       2
+      ]
+     ]
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
   "/api/state": {
    "delete": {
     "operationId": "delete_api_state",

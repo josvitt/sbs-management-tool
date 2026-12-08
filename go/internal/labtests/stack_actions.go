@@ -1,0 +1,318 @@
+package labtests
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/josvitt/sbs-management-tool/go/internal/labkit"
+)
+
+// stack-actions: the stack's own writes, through the app's routes
+// (/api/stack/*), on a stack of two or more units. It restarts a unit and
+// hands control from one unit to another and back, so it is left out of
+// "all":
+//
+//  1. flash a unit's lights: the switch names the unit and counts the time
+//     down (rlPhdPhyLedStackUnit, rlPhdPhyLedTimeRemaining);
+//  2. clear the stacking ports' counters (rlIfClearStackPortsCounters);
+//  3. renumber the standby unit from its next restart, read it back, the
+//     app warns about it, then put the number back;
+//  4. restart the standby unit: the stack keeps answering, the unit leaves
+//     and comes back as standby;
+//  5. make the standby unit active, wait for the stack to settle with it
+//     active, then make the first unit active again.
+//
+// It ends with the same unit active and every unit keeping its number:
+// RESTORED OK or NOT RESTORED. Nothing is saved to startup.
+//
+// --no-restarts leaves out 4 and 5.
+func init() {
+	register(Test{Name: "stack-actions", Minutes: 75, Usage: "[--no-restarts]", Run: runStackActions,
+		NotInAll: "restarts a stack unit and moves the active role, so it runs only when named"})
+}
+
+const (
+	stackRoleCol  = vendor + ".53.2.1.8"   // rlPhdModuleRole: 2 controller, 3 backup
+	stackStartCol = vendor + ".53.2.1.4"   // rlPhdModuleStartingPort
+	stackUnitCol  = vendor + ".53.4.1.1"   // rlPhdStackUnit
+	ledUnitOID    = vendor + ".53.21.0"    // rlPhdPhyLedStackUnit
+	ledLeftOID    = vendor + ".53.27.0"    // rlPhdPhyLedTimeRemaining
+	unitNextCol   = vendor + ".107.1.1.2." // rlStackActiveUnitIdAfterReset.<unit>
+	ifNameCol     = "1.3.6.1.2.1.31.1.1.1.1."
+	ifHCInCol     = "1.3.6.1.2.1.31.1.1.1.6."
+	sysUpTimeOID  = "1.3.6.1.2.1.1.3.0"
+)
+
+// stackRoles is each unit's role (2 active, 3 standby, other member),
+// nil when the switch does not answer.
+func stackRoles(k *labkit.Kit) map[int]int {
+	roles, err := k.Walk(stackRoleCol)
+	if err != nil || len(roles) == 0 {
+		return nil
+	}
+	starts, err := k.Walk(stackStartCol)
+	if err != nil {
+		return nil
+	}
+	start := map[string]int64{}
+	for _, st := range starts {
+		start[st.OID[len(stackStartCol)+1:]] = int64(labkit.Num(st.Value))
+	}
+	out := map[int]int{}
+	for _, ro := range roles {
+		idx := ro.OID[len(stackRoleCol)+1:]
+		name, ok := k.Text(ifNameCol + strconv.FormatInt(start[idx], 10))
+		if !ok {
+			continue
+		}
+		if m := portUnitRE.FindStringSubmatch(name); m != nil {
+			u, _ := strconv.Atoi(m[1])
+			out[u] = int(labkit.Num(ro.Value))
+		}
+	}
+	return out
+}
+
+func activeOf(roles map[int]int) int {
+	for u, r := range roles {
+		if r == 2 {
+			return u
+		}
+	}
+	return 0
+}
+
+func rolesText(roles map[int]int) string {
+	var parts []string
+	for u := 1; u <= 8; u++ {
+		if r, ok := roles[u]; ok {
+			w := map[int]string{2: "active", 3: "standby"}[r]
+			if w == "" {
+				w = "role " + strconv.Itoa(r)
+			}
+			parts = append(parts, fmt.Sprintf("unit %d %s", u, w))
+		}
+	}
+	if len(parts) == 0 {
+		return "no answer"
+	}
+	return strings.Join(parts, ", ")
+}
+
+// waitForRoles waits up to d for the stack to answer with want active, a
+// standby, and n units, saying what it saw on the way.
+func waitForRoles(k *labkit.Kit, want, n int, d time.Duration) (map[int]int, bool) {
+	t0 := time.Now()
+	last := ""
+	var roles map[int]int
+	for time.Since(t0) < d {
+		labkit.Wait(15 * time.Second)
+		roles = stackRoles(k)
+		if txt := rolesText(roles); txt != last {
+			k.Sayf("  %3d s: %s", int(time.Since(t0)/time.Second), txt)
+			last = txt
+		}
+		standby := false
+		for _, r := range roles {
+			standby = standby || r == 3
+		}
+		if len(roles) == n && activeOf(roles) == want && standby {
+			return roles, true
+		}
+	}
+	return roles, false
+}
+
+func runStackActions(k *labkit.Kit, a Args) int {
+	k.RefuseIfAppRunning("")
+	units, err := k.Walk(stackUnitCol)
+	if !k.Check("read the stack's units from the switch", err == nil, errText(err)) {
+		return k.Finish("NOT STARTED", false, "-")
+	}
+	if len(units) < 2 {
+		k.Sayf("STOPPED: this switch has %d unit; the stack actions need a stack.", len(units))
+		return k.Finish("NOT STARTED", false, "-")
+	}
+	n := len(units)
+	roles0 := stackRoles(k)
+	active0 := activeOf(roles0)
+	k.Sayf("A stack of %d units: %s.", n, rolesText(roles0))
+	if !k.Check("one unit is active", active0 > 0, rolesText(roles0)) {
+		return k.Finish("NOT STARTED", false, "-")
+	}
+	other := 0
+	for u, r := range roles0 {
+		if r == 3 {
+			other = u
+		}
+	}
+	if !k.Check("one unit is standby", other > 0, rolesText(roles0)) {
+		return k.Finish("NOT STARTED", false, "-")
+	}
+	next0 := map[int]int64{}
+	for u := range roles0 {
+		v, _ := k.Num(unitNextCol + strconv.Itoa(u))
+		next0[u] = v
+	}
+	if err := k.StartApp(); err != nil {
+		k.Check("the app started", false, err.Error())
+		return k.Finish("NOT STARTED", false, "-")
+	}
+	if err := k.SaveSwitch(3600); err != nil {
+		k.Check("the switch saved in the app", false, err.Error())
+		return k.Finish("NOT STARTED", false, "-")
+	}
+	// collect is a fresh collection: the data and the alerts.
+	collect := func() (labkit.J, labkit.J) {
+		r := k.Do("POST", "/api/collect/now", labkit.M{"target": k.TargetJSON()})
+		return r.J("data"), r.J("checks", "alerts")
+	}
+
+	k.Section("1. Flash a unit's lights", func() error {
+		r := k.Post("/api/stack/locate", labkit.M{"unit": other, "seconds": 20})
+		if !k.Check(fmt.Sprintf("flash unit %d's lights for 20 s", other), r.HTTPOK && r.J("ok").B(), r.Error()+" "+r.J("remaining").S()) {
+			return nil
+		}
+		u, _ := k.Num(ledUnitOID)
+		left, _ := k.Num(ledLeftOID)
+		k.Check("the switch names the unit", u == int64(other), fmt.Sprint(u))
+		k.Check("the switch counts the time down", left > 0 && left <= 20, fmt.Sprint(left, " s left"))
+		labkit.Wait(25 * time.Second)
+		left, _ = k.Num(ledLeftOID)
+		k.Check("the lights stop by themselves", left == 0, fmt.Sprint(left, " s left"))
+		bad := k.Post("/api/stack/locate", labkit.M{"unit": 7})
+		k.Check("a unit the stack does not have is refused", bad.Status == 400, bad.Error())
+		return nil
+	})
+
+	k.Section("2. Clear the stacking ports' counters", func() error {
+		// A stacking port in use, from the app's own snapshot.
+		snap, _ := collect()
+		link, ok := snap.G("stackLinks").Find(func(l labkit.J) bool { return cellText(l.G("state")) == "active" })
+		var before int64
+		idx := ""
+		if ok {
+			idx = cellText(link.G("index"))
+			before, _ = k.Num(ifHCInCol + idx)
+			k.Sayf("  %s has %d octets in", cellText(link.G("port")), before)
+		}
+		r := k.Post("/api/stack/clear-counters", nil)
+		k.Check("clear the stacking ports' counters", r.HTTPOK && r.J("ok").B(), r.Error())
+		if idx != "" {
+			after, _ := k.Num(ifHCInCol + idx)
+			k.Sayf("  after: %d octets in", after)
+			if after < before {
+				k.Say("  The port's IF-MIB counters went back to zero.")
+			} else {
+				k.Say("  The port's IF-MIB counters kept counting: the clear is for the stack's own counters.")
+			}
+		}
+		return nil
+	})
+
+	restored := true
+	k.Section("3. Renumber the standby unit, then put it back", func() error {
+		to := 0
+		for c := 8; c >= 1; c-- {
+			if _, used := roles0[c]; !used {
+				to = c
+				break
+			}
+		}
+		oid := unitNextCol + strconv.Itoa(other)
+		r := k.Post("/api/stack/renumber", labkit.M{"unit": other, "to": to})
+		if !k.Check(fmt.Sprintf("unit %d becomes unit %d at its next restart", other, to), r.HTTPOK && r.J("ok").B(), r.Error()) {
+			return nil
+		}
+		v, _ := k.Num(oid)
+		k.Check("the switch reads back the new number", v == int64(to), fmt.Sprint(v))
+		_, alerts := collect()
+		want := fmt.Sprintf("Unit %d becomes unit %d", other, to)
+		k.Check("the app warns about the new number", alerts.Some(func(al labkit.J) bool { return strings.Contains(al.G("message").S(), want) }), alerts.String())
+		taken := k.Post("/api/stack/renumber", labkit.M{"unit": other, "to": active0})
+		k.Check("a number another unit keeps is refused", taken.Status == 400, taken.Error())
+		back := k.Post("/api/stack/renumber", labkit.M{"unit": other, "to": next0[other]})
+		v, _ = k.Num(oid)
+		if !k.Check("put the number back", back.HTTPOK && v == next0[other], back.Error()+" "+fmt.Sprint(v)) {
+			restored = false
+		}
+		return nil
+	})
+
+	if !a.Flag("no-restarts") {
+		k.Section(fmt.Sprintf("4. Restart unit %d (standby)", other), func() error {
+			up0, _ := k.Num(sysUpTimeOID)
+			r := k.Post("/api/stack/reload-unit", labkit.M{"unit": other})
+			if !k.Check(fmt.Sprintf("restart unit %d", other), r.HTTPOK && r.J("ok").B() && r.J("wasActive").IsFalse(), r.Error()) {
+				return nil
+			}
+			labkit.Wait(20 * time.Second)
+			gone := stackRoles(k)
+			k.Sayf("  20 s later: %s", rolesText(gone))
+			up, ok := k.Num(sysUpTimeOID)
+			k.Check("the stack keeps answering while the unit restarts", ok && up >= up0, fmt.Sprint(up))
+			roles, back := waitForRoles(k, active0, n, 15*time.Minute)
+			if !k.Check(fmt.Sprintf("unit %d comes back as standby", other), back, rolesText(roles)) {
+				restored = false
+			}
+			return nil
+		})
+
+		k.Section(fmt.Sprintf("5. Make unit %d active, then unit %d again", other, active0), func() error {
+			same := k.Post("/api/stack/make-active", labkit.M{"unit": active0})
+			k.Check("the unit already active is refused", same.Status == 400, same.Error())
+			r := k.Post("/api/stack/make-active", labkit.M{"unit": other})
+			if !k.Check(fmt.Sprintf("make unit %d active", other), r.HTTPOK && r.J("ok").B(), r.Error()) {
+				return nil
+			}
+			roles, ok := waitForRoles(k, other, n, 15*time.Minute)
+			if !k.Check(fmt.Sprintf("unit %d runs the stack", other), ok, rolesText(roles)) {
+				restored = activeOf(roles) == active0 && restored
+				return nil
+			}
+			labkit.Wait(60 * time.Second) // let the new active unit's services settle
+			snap, _ := collect()
+			act, _ := snap.G("stackUnits").Find(func(u labkit.J) bool { return cellText(u.G("role")) == "Active" })
+			k.Check("the app shows the new active unit", cellText(act.G("unit")) == strconv.Itoa(other), act.String())
+			r = k.Post("/api/stack/make-active", labkit.M{"unit": active0})
+			if !k.Check(fmt.Sprintf("make unit %d active again", active0), r.HTTPOK && r.J("ok").B(), r.Error()) {
+				restored = false
+				return nil
+			}
+			roles, ok = waitForRoles(k, active0, n, 15*time.Minute)
+			if !k.Check(fmt.Sprintf("unit %d runs the stack again", active0), ok, rolesText(roles)) {
+				restored = false
+			}
+			labkit.Wait(60 * time.Second)
+			return nil
+		})
+	}
+
+	roles := stackRoles(k)
+	for u, v := range next0 {
+		now, _ := k.Num(unitNextCol + strconv.Itoa(u))
+		if now != v {
+			restored = false
+			k.Sayf("  unit %d: number after restart %d, was %d", u, now, v)
+		}
+	}
+	ok := activeOf(roles) == active0 && len(roles) == n
+	k.Check("the stack is as it was", ok && restored, rolesText(roles))
+	if ok && restored {
+		return k.Finish("RESTORED OK", true, "")
+	}
+	return k.Finish("NOT RESTORED", false, "")
+}
+
+// cellText is a snapshot cell's display, else its value, else the plain value.
+func cellText(j labkit.J) string {
+	if _, ok := j.V.(map[string]any); !ok {
+		return j.S()
+	}
+	if d := j.G("display").S(); d != "" {
+		return d
+	}
+	return j.G("value").S()
+}
