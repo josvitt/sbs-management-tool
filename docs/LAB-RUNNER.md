@@ -5,7 +5,7 @@ The live switch tests (`scripts/switch-test-*.js`) run on the lab switch,
 on a machine in the lab. Nobody has to watch: the run backs the switch up
 first and puts it back afterwards, whatever happened in between.
 
-The recorded-switch SNMP agent (`npm run snmp-agent`) that the ordinary CI
+The recorded-switch SNMP agent (`go/cmd/snmp-agent`) that the ordinary CI
 tests use is not affected; it stays as it is.
 
 ## What a run does

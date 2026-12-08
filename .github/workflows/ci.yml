@@ -30,8 +30,6 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      # The API contract test lists the Go server's routes and replays the
-      # contract's examples against it.
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go/go.mod
@@ -72,8 +70,10 @@ jobs:
 
   go:
     # The Go server's own tests (go/), which also check that public/app.js
-    # is built from public/src/ (cmd/build-app). The parity cases, the API
-    # contract and the browser tests run it from the jobs above and below.
+    # is built from public/src/ (cmd/build-app), and the tests that run the
+    # whole server with a recorded switch behind it (internal/testapp): the
+    # parity cases, the API contract and SNMPv3. The browser tests run it
+    # from the job below.
     # Node is here for the tests that check the Go side against Node's own
     # crypto.
     name: Go server
@@ -120,7 +120,7 @@ jobs:
         env:
           SBS_API_SAMPLES: ${{ runner.temp }}/api-samples.jsonl
       - name: Check every answer against the API contract
-        run: node scripts/api-contract.js check "$RUNNER_TEMP/api-samples.jsonl"
+        run: cd go && go run ./cmd/api-contract check "$RUNNER_TEMP/api-samples.jsonl"
       - name: Keep the report when a test fails
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

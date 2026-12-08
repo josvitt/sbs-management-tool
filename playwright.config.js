@@ -1,7 +1,7 @@
 'use strict';
 
 // Browser tests: the real app in Chromium, answering from a recorded switch
-// that takes writes (test/e2e/support/serve-go.js). npm run test:e2e
+// that takes writes (go/cmd/test-app). npm run test:e2e
 const { defineConfig, devices } = require('@playwright/test');
 
 const PORT = Number(process.env.E2E_PORT) || 3917;
@@ -24,9 +24,10 @@ module.exports = defineConfig({
     screenshot: 'only-on-failure'
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'], viewport: { width: 1400, height: 900 } } }],
-  // The Go server, as the app ships.
+  // The Go server, as the app ships, with the recorded switch behind it.
   webServer: {
-    command: 'node test/e2e/support/serve-go.js',
+    command: 'go run ./cmd/test-app -port ' + PORT,
+    cwd: 'go',
     url: 'http://localhost:' + PORT + '/api/state',
     reuseExistingServer: !process.env.CI,
     timeout: 60000,

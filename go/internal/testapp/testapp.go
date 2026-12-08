@@ -1,0 +1,398 @@
+// Package testapp is the app for the tests that need it whole: the Go
+// server built from this module, run from a copy of the app folder, with a
+// recorded switch (internal/testswitch) behind it on real SNMP. The parity
+// cases, the API contract check and the browser tests run against it, and
+// go/cmd/test-app runs it on its own.
+//
+// The server is started the way the starter starts it (stdin a pipe,
+// SBS_LAUNCHED=1), with one saved switch at 192.0.2.10 whose SNMP goes to
+// the recorded agent (SBS_SNMP_REDIRECT) and the test hooks on
+// (SBS_TEST_TOKEN).
+package testapp
+
+import (
+	"bytes"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/josvitt/sbs-management-tool/go/internal/contract"
+	"github.com/josvitt/sbs-management-tool/go/internal/testswitch"
+)
+
+// Host is the address the recorded switch is saved under.
+const Host = "192.0.2.10"
+
+// Community is the recorded switch's SNMP community (the agent takes any).
+const Community = "public"
+
+// skip is what a copy of the app leaves out: what is not the app, and what
+// it writes.
+var skip = map[string]bool{".git": true, "node_modules": true, "logs": true, "config-history": true, "updates": true,
+	"test-results": true, "playwright-report": true, "state.enc": true, ".state-key": true, "history.json": true,
+	"layouts.json": true, "checks.json": true, "known-hosts.json": true, "go": true, "dist": true, "bin": true}
+
+var (
+	buildOnce sync.Once
+	built     string
+	buildErr  error
+)
+
+// Program is the Go server for this machine: SBS_GO_SERVER when set,
+// otherwise built from this module once per process.
+func Program(root string) (string, error) {
+	if p := os.Getenv("SBS_GO_SERVER"); p != "" {
+		return p, nil
+	}
+	buildOnce.Do(func() {
+		dir, err := os.MkdirTemp("", "sbs-go-")
+		if err != nil {
+			buildErr = err
+			return
+		}
+		built = filepath.Join(dir, "sbs-server"+exe())
+		cmd := exec.Command("go", "build", "-o", built, "./cmd/sbs-server")
+		cmd.Dir = filepath.Join(root, "go")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			buildErr = fmt.Errorf("go build: %v\n%s", err, out)
+		}
+	})
+	return built, buildErr
+}
+
+func exe() string {
+	if runtime.GOOS == "windows" {
+		return ".exe"
+	}
+	return ""
+}
+
+// CopyApp copies the app folder under root to a new temp folder, without
+// what skip names.
+func CopyApp(root string) (string, error) {
+	dir, err := os.MkdirTemp("", "sbs-app-")
+	if err != nil {
+		return "", err
+	}
+	err = filepath.WalkDir(root, func(p string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if p == root {
+			return nil
+		}
+		if skip[d.Name()] {
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		rel, _ := filepath.Rel(root, p)
+		to := filepath.Join(dir, rel)
+		if d.IsDir() {
+			return os.MkdirAll(to, 0o755)
+		}
+		if !d.Type().IsRegular() {
+			return nil
+		}
+		return copyFile(p, to)
+	})
+	if err != nil {
+		os.RemoveAll(dir)
+		return "", err
+	}
+	return dir, nil
+}
+
+func copyFile(from, to string) error {
+	in, err := os.Open(from)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.Create(to)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(out, in); err != nil {
+		out.Close()
+		return err
+	}
+	return out.Close()
+}
+
+// FreePort is a TCP port on 127.0.0.1 that nothing listens on now.
+func FreePort() (int, error) {
+	ln, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		return 0, err
+	}
+	defer ln.Close()
+	return ln.Addr().(*net.TCPAddr).Port, nil
+}
+
+// Options says how to start the app. Zero values pick a free port and the
+// switch-253 recording.
+type Options struct {
+	Recording string
+	Port      int
+	// Env is added to the server's environment.
+	Env map[string]string
+	// Samples, when set, keeps every JSON answer under /api/ that passes
+	// through the app's port in this file (samples.go).
+	Samples string
+}
+
+// App is the server running with its recorded switch.
+type App struct {
+	Port   int
+	Dir    string
+	Switch *testswitch.Switch
+	Agent  *testswitch.Agent
+	Token  string
+
+	proxy  *http.Server
+	direct int // the server's own port (Port, unless a proxy keeps samples)
+	proc   *exec.Cmd
+	stdin  io.WriteCloser
+	out    *lockedBuffer
+	done   chan struct{}
+}
+
+type lockedBuffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (l *lockedBuffer) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.Write(p)
+}
+
+func (l *lockedBuffer) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.String()
+}
+
+// Start starts the app and waits until it has read the switch once.
+func Start(o Options) (*App, error) {
+	root, err := testswitch.Root()
+	if err != nil {
+		return nil, err
+	}
+	if o.Recording == "" {
+		o.Recording = "switch-253"
+	}
+	prog, err := Program(root)
+	if err != nil {
+		return nil, err
+	}
+	sw, err := testswitch.Load(root, o.Recording)
+	if err != nil {
+		return nil, err
+	}
+	agent, err := testswitch.Listen(sw, 0)
+	if err != nil {
+		return nil, err
+	}
+	a := &App{Switch: sw, Agent: agent, out: &lockedBuffer{}, done: make(chan struct{})}
+	fail := func(err error) (*App, error) {
+		a.Stop()
+		return nil, err
+	}
+	if a.Port = o.Port; a.Port == 0 {
+		if a.Port, err = FreePort(); err != nil {
+			return fail(err)
+		}
+	}
+	if a.Dir, err = CopyApp(root); err != nil {
+		return fail(err)
+	}
+	tok := make([]byte, 24)
+	rand.Read(tok)
+	a.Token = hex.EncodeToString(tok)
+	serverPort := a.Port
+	if o.Samples != "" {
+		spec, err := contract.Load(root)
+		if err != nil {
+			return fail(err)
+		}
+		if serverPort, err = FreePort(); err != nil {
+			return fail(err)
+		}
+		if a.proxy, err = startProxy(a.Port, serverPort, o.Samples, spec); err != nil {
+			return fail(err)
+		}
+	}
+	a.direct = serverPort
+	env := map[string]string{
+		"PORT": strconv.Itoa(serverPort), "SBS_LAUNCHED": "1",
+		"SYSLOG_PORT": strconv.Itoa(a.Port + 10), "TRAP_PORT": strconv.Itoa(a.Port + 11), "TFTP_PORT": strconv.Itoa(a.Port + 12),
+		"SBS_SNMP_REDIRECT": Host + "=127.0.0.1:" + strconv.Itoa(agent.Port),
+		"SBS_TEST_TOKEN":    a.Token,
+		"SNMP_MAX_RPS":      "100000", "WRITE_QUIET_MS": "200", "COLLECT_INITIAL_DELAY_MS": "200",
+	}
+	for k, v := range o.Env {
+		env[k] = v
+	}
+	a.proc = exec.Command(prog, "-app", a.Dir)
+	a.proc.Dir = a.Dir
+	a.proc.Env = os.Environ()
+	for k, v := range env {
+		a.proc.Env = append(a.proc.Env, k+"="+v)
+	}
+	a.proc.Stdout, a.proc.Stderr = a.out, a.out
+	if a.stdin, err = a.proc.StdinPipe(); err != nil {
+		return fail(err)
+	}
+	if err := a.proc.Start(); err != nil {
+		return fail(err)
+	}
+	go func() { a.proc.Wait(); close(a.done) }()
+	end := time.Now().Add(120 * time.Second)
+	for {
+		if r, err := http.Get(a.URL("/api/state")); err == nil {
+			r.Body.Close()
+			if r.StatusCode == 200 {
+				break
+			}
+		}
+		select {
+		case <-a.done:
+			return fail(fmt.Errorf("the server exited:\n%s", a.Output()))
+		default:
+		}
+		if time.Now().After(end) {
+			return fail(fmt.Errorf("the server did not answer on %d:\n%s", a.Port, a.Output()))
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if err := a.Reset(nil); err != nil {
+		return fail(err)
+	}
+	return a, nil
+}
+
+// URL is the app's address for path.
+func (a *App) URL(path string) string { return "http://127.0.0.1:" + strconv.Itoa(a.Port) + path }
+
+// Output is what the server has written so far.
+func (a *App) Output() string { return a.out.String() }
+
+// Do sends one request (body as JSON when not nil) and returns the status
+// and the answer's bytes.
+func (a *App) Do(method, path string, body any) (int, []byte, error) {
+	return a.do(a.Port, method, path, body)
+}
+
+func (a *App) do(port int, method, path string, body any) (int, []byte, error) {
+	var rd io.Reader
+	if body != nil {
+		b, err := json.Marshal(body)
+		if err != nil {
+			return 0, nil, err
+		}
+		rd = bytes.NewReader(b)
+	}
+	req, err := http.NewRequest(method, "http://127.0.0.1:"+strconv.Itoa(port)+path, rd)
+	if err != nil {
+		return 0, nil, err
+	}
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	c := http.Client{Timeout: 60 * time.Second}
+	r, err := c.Do(req)
+	if err != nil {
+		return 0, nil, err
+	}
+	defer r.Body.Close()
+	raw, err := io.ReadAll(r.Body)
+	return r.StatusCode, raw, err
+}
+
+func (a *App) hook(step string) error {
+	req, _ := http.NewRequest("POST", "http://127.0.0.1:"+strconv.Itoa(a.direct)+"/internal/test/"+step, strings.NewReader(`{"host":"`+Host+`"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-SBS-Internal", a.Token)
+	r, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return err
+	}
+	r.Body.Close()
+	if r.StatusCode != 200 {
+		return fmt.Errorf("the server did not take %s: %d", step, r.StatusCode)
+	}
+	return nil
+}
+
+// Target is the saved switch's SNMP target, as the API takes it.
+func Target() map[string]any {
+	return map[string]any{"host": Host, "port": 161, "version": "2c", "community": Community}
+}
+
+// Reset puts the app back as a test starts: a write the last test left
+// running finishes, the switch is its recording again (with extra on top),
+// the Health checks are the usual ones, the switch is saved again and read
+// afresh.
+func (a *App) Reset(extra []testswitch.Varbind) error {
+	if err := a.hook("settle"); err != nil {
+		return err
+	}
+	a.Switch.Reset(extra)
+	os.Remove(filepath.Join(a.Dir, "checks.json"))
+	state := map[string]any{"switches": []any{map[string]any{"host": Host, "target": Target(), "interval": 300}}, "activeId": nil}
+	if st, raw, err := a.do(a.direct, "PUT", "/api/state", state); err != nil || st != 200 {
+		return errors.Join(err, fmt.Errorf("PUT /api/state: %d %s", st, raw))
+	}
+	if err := a.hook("flag-settings"); err != nil {
+		return err
+	}
+	if st, raw, err := a.do(a.direct, "POST", "/api/collect/now", map[string]any{"target": Target()}); err != nil || st != 200 {
+		return errors.Join(err, fmt.Errorf("POST /api/collect/now: %d %s", st, raw))
+	}
+	return nil
+}
+
+// Stop ends the server as the starter does (its stdin closed), the agent,
+// and removes the copy.
+func (a *App) Stop() {
+	if a.proc != nil && a.proc.Process != nil {
+		a.stdin.Close()
+		select {
+		case <-a.done:
+		case <-time.After(10 * time.Second):
+			a.proc.Process.Kill()
+			<-a.done
+		}
+	}
+	if a.proxy != nil {
+		a.proxy.Close()
+	}
+	if a.Agent != nil {
+		a.Agent.Close()
+	}
+	if a.Dir != "" {
+		for i := 0; i < 3; i++ {
+			if os.RemoveAll(a.Dir) == nil {
+				break
+			}
+			time.Sleep(300 * time.Millisecond)
+		}
+	}
+}
