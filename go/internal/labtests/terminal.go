@@ -103,14 +103,16 @@ func (t *term) dump() string {
 func (t *term) until(pred func(frame) bool, d time.Duration) frame {
 	end := time.Now().Add(d)
 	for {
+		// pred may read the terminal itself (Text), so it runs on a copy,
+		// without the lock held.
 		t.mu.Lock()
-		for _, f := range t.frames {
+		frames := append([]frame(nil), t.frames...)
+		t.mu.Unlock()
+		for _, f := range frames {
 			if pred(f) {
-				t.mu.Unlock()
 				return f
 			}
 		}
-		t.mu.Unlock()
 		if time.Now().After(end) {
 			return nil
 		}
