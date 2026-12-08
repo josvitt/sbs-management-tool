@@ -323,6 +323,11 @@
         const show = keep === true ? !(spec.hide || []).includes(cur) : keep.includes(cur);
         c.hidden = !show;
       }
+      // One section left, named as the card: its heading would repeat the
+      // card's title ("Jumbo frames" over "Jumbo frames").
+      const heads = Array.from(box.children).filter((c) => isHead(c) && !c.hidden);
+      const title = String(cardTitle(s, p) || '').trim().toLowerCase();
+      if (heads.length === 1 && titleOf(heads[0]).toLowerCase() === title) heads[0].hidden = true;
     };
     if (spec.parts) {
       let cur = null;
@@ -422,11 +427,11 @@
     const out = [];
     // A number taken out of both presets is not read (checks.js).
     const off = (id) => checkPlace(id) === 'off';
-    // Always Yes or No, so the tile does not flip between a word and a
-    // number from one read to the next; the time it took is the line under it.
-    out.push({ key: 'reach', label: 'Answering', value: s.reachable === false ? 'No' : 'Yes',
-      unit: '', line: s.reachable === false ? 'Not answering SNMP' : (s.probeMs != null ? 'Responds to SNMP in ' + s.probeMs + ' ms' : 'Responds to SNMP'),
-      level: s.reachable === false ? 'crit' : '' });
+    // Only when the switch stops answering: while it answers, the page itself
+    // says so, and a tile reading "Yes" every time tells nothing.
+    // (quiet: the Checks card still judges it; the strip leaves it out.)
+    out.push({ key: 'reach', label: 'Answering', value: s.reachable === false ? 'No' : 'Yes', unit: '',
+      line: s.reachable === false ? 'Not answering' : 'Answering', level: s.reachable === false ? 'crit' : '', quiet: s.reachable !== false });
     if (off('cpu')) out.push({ key: 'cpu', label: 'CPU', value: '—', line: 'Not checked' });
     else if (t.cpu) out.push({ key: 'cpu', label: 'CPU', value: String(latestOf(s.history, 'cpu') ?? t.cpu.pct), unit: '%', line: t.cpu.note,
       level: t.cpu.level === 'good' ? '' : t.cpu.level, graph: 'cpu', spark: last('cpu') });
@@ -442,25 +447,27 @@
     else out.push({ key: 'pps', label: 'CPU input rate', value: '—', line: 'Not reported' });
     out.push({ key: 'saved', label: 'Configuration', value: h ? (unsaved ? 'Unsaved' : 'Saved') : '—',
       line: unsaved ? 'Running differs from startup' : 'Running matches startup', level: unsaved ? 'warn' : '', go: 'config' });
-    // How long the switch has been up, in its largest whole unit; a restart
-    // in the last day is flagged. Information only, so it opens nothing.
+    // A restart in the last day, in its largest whole unit. Otherwise the
+    // header's "Up for" says it, and a second tile would only repeat it.
+    // Information only, so it opens nothing.
     const fresh = up != null && up < 24 * 3600 * 100;
     const upNum = uptimeNumber(up);
     out.push({ key: 'uptime', label: 'Uptime', value: upNum ? upNum[0] : '—', unit: upNum ? upNum[1] : '',
       line: up == null ? 'Up-time not reported' : (fresh ? 'Restarted ' + upWords(up) + ' ago' : 'Up ' + upWords(up)),
-      level: fresh ? 'warn' : '' });
+      level: fresh ? 'warn' : '', quiet: !fresh });
     return out;
   }
 
   function paintPulse(s, body) {
     if (!body) return;
-    const readings = pulseReadings(s);
+    const readings = pulseReadings(s).filter((r) => !r.quiet);
     const sig = JSON.stringify(readings.map((r) => [r.value, r.unit, r.line, r.level, (r.spark || []).join(',')]));
     if (body._pulseSig === sig && body.firstChild) return;
     const changed = body._pulseSig ? JSON.parse(body._pulseSig) : null;
     body._pulseSig = sig;
     clear(body);
     const wrap = el('div', 'pulse');
+    wrap.style.setProperty('--n', String(readings.length || 1));
     wrap.setAttribute('role', 'group');
     wrap.setAttribute('aria-label', 'Checked every 30 seconds');
     readings.forEach((r, i) => {

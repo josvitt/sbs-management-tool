@@ -164,7 +164,11 @@
 
     if (!(def && def.bare)) {
       const per = def && def.pages && def.pages[pageKey(s)];
-      const untitled = !!(def && (def.untitled || (per && per.untitled)));
+      // A card named as its page (SNMP on SNMP) keeps its title for the jump
+      // links and screen readers, but does not show it under the same heading.
+      const pageTitle = (PAGES[pageKey(s)] || {}).title;
+      const untitled = !!(def && (def.untitled || (per && per.untitled))) ||
+        (!!pageTitle && cardTitle(s, p).trim().toLowerCase() === String(pageTitle).trim().toLowerCase());
       const head = el('div', 'panel-head' + (untitled ? ' untitled' : ''));
       head.appendChild(el('h3', 'panel-title', cardTitle(s, p)));
       // Refresh just this card. For most built-ins that means re-walking

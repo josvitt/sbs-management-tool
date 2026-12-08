@@ -96,6 +96,15 @@
   }
 
   // A two-tap Delete for a table row (B6): spins until the section is re-read.
+  /** Why a notification row is broken, in words: the server's reason names SNMP-TARGET-MIB parts. */
+  function badTargetWords(reason) {
+    const r = String(reason || '');
+    if (/byte/i.test(r)) return 'The address is the wrong length for its type';
+    if (/missing/i.test(r)) return 'The address has no type';
+    if (/unrecognised/i.test(r)) return 'The address is of a type the switch does not know';
+    return sentenceCase(r);
+  }
+
   function snmpDeleteCell(s, label, action, payload, sections, title) {
     return { cellNode: actGroup([actBtnConfirm(label === 'Remove row' ? 'Remove' : 'Delete', (e) => {
       runButtonAction(e.currentTarget, {
@@ -166,18 +175,18 @@
     // ---- Malformed target rows (only when there are any) ----
     const bad = (d.tcheck && d.tcheck.ok && d.tcheck.bad) || [];
     if (bad.length) {
-      section('bad', 'Broken notification rows');
-      note('bad', count(bad.length, 'row', 'rows'));
+      section('bad', 'Broken notification recipients');
+      note('bad', count(bad.length, 'recipient', 'recipients'));
       if (!s._ktReconcile) {
         const warn = el('div', 'snmp-access-banner warn');
-        warn.appendChild(el('span', '', 'These notification target rows have an address the switch cannot read. ' +
+        warn.appendChild(el('span', '', 'These recipients have an address the switch cannot read. ' +
           'They cause the switch\u2019s %SNMP-F-BADTDOMAIN fault and can crash configuration saves. ' +
           'They are usually left behind by an interrupted write, and removing them is safe.'));
         body.appendChild(warn);
       }
-      mountInto(body, s, p, 'snmp:bad', ['Row', 'Transport domain', 'Address bytes', 'Problem'].concat(act),
-        bad.map((b) => ({ key: 'bad:' + b.index, cells: [{ v: b.name, mono: true }, { v: b.domain || 'None', mono: true }, { v: String(b.taddrLen), mono: true }, { v: sentenceCase(b.reason) }]
-          .concat(editable ? [snmpDeleteCell(s, 'Remove row', 'target-row-delete-apply', { key: { destroyOid: b.destroyOid } }, ['target-check'], 'Remove this malformed row')] : []) })));
+      mountInto(body, s, p, 'snmp:bad', ['Recipient', 'Problem'].concat(act),
+        bad.map((b) => ({ key: 'bad:' + b.index, cells: [{ v: b.name, mono: true }, { v: badTargetWords(b.reason) }]
+          .concat(editable ? [snmpDeleteCell(s, 'Remove', 'target-row-delete-apply', { key: { destroyOid: b.destroyOid } }, ['target-check'], 'Remove this broken recipient')] : []) })));
     }
 
     // ---- Notification recipients ----
@@ -189,10 +198,15 @@
       note('rcp', count(recips.length, 'recipient', 'recipients'));
       sub('rcp', rd.auth_failure_traps && rd.auth_failure_traps !== 'unknown' ? 'Traps for failed sign-ins: ' + (/^enabled$/i.test(rd.auth_failure_traps) ? 'on' : (/^disabled$/i.test(rd.auth_failure_traps) ? 'off' : rd.auth_failure_traps)) + '.' : '');
       if (!recips.length) emptyNote('No one is sent notifications.');
-      else mountInto(body, s, p, 'snmp:rcp', ['Address', 'Port', 'Type', 'Version', 'Community / user', 'Status'].concat(act),
+      else {
+        // Status only when a recipient is not working: "Active" on every row says nothing.
+        const odd = recips.some((r) => r.status && !/^active$/i.test(r.status));
+        mountInto(body, s, p, 'snmp:rcp', ['Address', 'Port', 'Type', 'Version', 'Community / user'].concat(odd ? ['Status'] : [], act),
         recips.map((r) => ({ key: 'rcp:' + (r.key ? r.key.source + ':' + r.key.index : r.name), cells: [
-          { v: r.address, mono: true }, { v: r.port, mono: true }, { v: sentenceCase(r.type) }, { v: r.version }, { v: r.security_name, mono: true }, { v: sentenceCase(r.status) }]
+          { v: r.address, mono: true }, { v: r.port, mono: true }, { v: sentenceCase(r.type) }, { v: r.version }, { v: r.security_name, mono: true }]
+          .concat(odd ? [{ v: sentenceCase(r.status) }] : [])
           .concat(editable ? [r.key ? snmpDeleteCell(s, 'Delete recipient', 'recipient-delete-apply', { key: r.key }, ['recipients'], 'Delete this recipient') : { v: '' }] : []) })));
+      }
     }
 
     // The credential this app connects with cannot be deleted (the switch

@@ -6,7 +6,9 @@ test.describe('Health', () => {
   test('shows the switch, its readings, the front panel and the checks', async ({ page }) => {
     await expect(page.getByRole('heading', { name: 'Health', level: 2 })).toBeVisible();
     const readings = page.getByRole('group', { name: 'Checked every 30 seconds' });
-    await expect(readings.getByText('Answering')).toBeVisible();
+    // A switch that answers and has not restarted today gets no tile saying so.
+    await expect(readings.getByText('Answering')).toHaveCount(0);
+    await expect(readings.getByText('Uptime')).toHaveCount(0);
     await expect(readings.getByRole('button', { name: /^CPU \d+ %/ })).toBeVisible();
     await expect(readings.getByRole('button', { name: /^PoE power \d+ W of 375 W/ })).toBeVisible();
     await expect(readings.getByRole('button', { name: /^Configuration Unsaved/ })).toBeVisible();
