@@ -61,11 +61,11 @@ func runStackProbe(k *labkit.Kit, a Args) int {
 	}
 	oid := unitNextCol + strconv.Itoa(other)
 	was, _ := k.Num(oid)
-	err := k.Set(snmpx.SetVB{OID: oid, Type: 2, Value: 0})
+	err := k.Set(snmpx.SetVB{OID: oid, Type: 2, Value: int64(0)})
 	now, _ := k.Num(oid)
 	k.Check(fmt.Sprintf("unit %d's number after restart set to 0 (auto)", other), err == nil, errText(err)+" reads "+fmt.Sprint(now))
 	show("CISCOSB-stack with auto", vendor+".107")
-	err = k.Set(snmpx.SetVB{OID: oid, Type: 2, Value: int(was)})
+	err = k.Set(snmpx.SetVB{OID: oid, Type: 2, Value: was})
 	back, _ := k.Num(oid)
 	if k.Check("put the number back", err == nil && back == was, errText(err)+" reads "+fmt.Sprint(back)) {
 		return k.Finish("RESTORED OK", true, "")
