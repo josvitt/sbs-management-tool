@@ -1,5 +1,6 @@
-# Runs the tests, the browser tests, a dependency audit and the release
-# bundle check on every push and pull request.
+# Runs the tests, the browser tests and the release bundle check on every
+# push and pull request. The app is Go; Node runs only the test tooling
+# (the browser tests and the tests under test/).
 # Actions are pinned to a commit SHA (the tag is in the comment) so a moved
 # tag cannot change what runs here; Dependabot proposes the updates.
 name: CI
@@ -18,21 +19,16 @@ concurrency:
 
 jobs:
   test:
-    name: Tests (Node ${{ matrix.node }})
+    name: Tests
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    strategy:
-      fail-fast: false
-      matrix:
-        # 22 is what the app is developed on; 24 is what the Windows PC runs.
-        node: [22, 24]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: ${{ matrix.node }}
+          node-version: 22
           cache: npm
       # The API contract test lists the Go server's routes and replays the
       # contract's examples against it.
@@ -45,46 +41,41 @@ jobs:
       - run: npm run typecheck
       - run: npm test
 
-  launcher-windows:
-    # The launcher (server.js -> launcher.js) on Windows, where the service
-    # runs it: the server it starts must stop when the launcher is killed
-    # (TerminateProcess, as the service wrapper does), and the real app must
-    # start, answer and stop that way.
-    name: Launcher on Windows
+  windows:
+    # The Go Windows service and starter on Windows: their own tests, then
+    # the service installed for real (the runner is an administrator),
+    # updated, stopped, started and removed (test/windows-service.test.js).
+    name: Windows service
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24
-          cache: npm
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go/go.mod
           cache-dependency-path: go/go.sum
-      - run: npm ci
-      # The Go server the launcher starts (bin/), as a release has it.
-      - run: npm run build:server
-      - run: node scripts/self-check.js
-      - run: node --test --test-force-exit test/launcher.test.js
-        env:
-          SBS_LAUNCHER_SMOKE: '1'
-      # The Go Windows service: its own tests, then installed for real by
-      # install-service.bat (the runner is an administrator), updated,
-      # stopped, started and removed.
       - run: go test ./internal/service ./internal/starter
         working-directory: go
-      - run: node --test --test-force-exit test/windows-service.test.js
+      - name: Build the Windows program
+        shell: bash
+        run: cd go && CGO_ENABLED=0 go build -trimpath -ldflags="-H windowsgui" -o "$RUNNER_TEMP/sbs-server-windows-amd64.exe" ./cmd/sbs-server
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - name: Install, update, stop, start and remove the service
+        shell: bash
+        run: SBS_SERVER_EXE="$RUNNER_TEMP/sbs-server-windows-amd64.exe" node --test --test-force-exit test/windows-service.test.js
         env:
           SBS_SERVICE_SMOKE: '1'
 
   go:
-    # The Go server's own tests (go/). The parity cases, the API contract
-    # and the browser tests run it from the jobs above and below. Node is
-    # here for the tests that check the Go side against Node's own crypto.
+    # The Go server's own tests (go/), which also check that public/app.js
+    # is built from public/src/ (cmd/build-app). The parity cases, the API
+    # contract and the browser tests run it from the jobs above and below.
+    # Node is here for the tests that check the Go side against Node's own
+    # crypto.
     name: Go server
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -138,24 +129,10 @@ jobs:
           path: playwright-report/
           retention-days: 14
 
-  audit:
-    name: Dependency audit
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 22
-      # What ships (dev tools excluded); fails on high or critical advisories.
-      - run: npm audit --omit=dev --audit-level=high
-
-  # The bundle the in-app updater installs (scripts/build-bundle.sh): the app
-  # with its production node_modules, so the PC never runs npm. Built here
-  # the way release.yml builds it, then checked with the app's own unpacker
-  # and self-check, on Linux and on Windows, the PC's platform.
+  # What a release carries (scripts/build-bundle.sh): the single program for
+  # each machine and the bundle the in-app updater installs. Built here the
+  # way release.yml builds it, then checked with the updater's own unpacker
+  # (go/cmd/check-bundle), on Linux and on Windows, the PC's platform.
   bundle:
     name: Release bundle (build, Linux check)
     runs-on: ubuntu-latest
@@ -164,17 +141,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 22
-          cache: npm
-      # The Go server is built into the bundle (bin/).
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go/go.mod
           cache-dependency-path: go/go.sum
       - run: bash scripts/build-bundle.sh dist
-      - run: node scripts/check-bundle.js dist/sbs-management-tool-v*.tar.gz
+      - run: cd go && go run ./cmd/check-bundle ../dist/sbs-management-tool-v*.tar.gz
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: bundle
@@ -190,18 +162,21 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          # What the Windows PC runs.
-          node-version: 24
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: bundle
           path: dist
-      # No npm ci here: the bundle must load with nothing installed.
       - name: Check the bundle as the PC would use it
         shell: bash
-        run: node scripts/check-bundle.js dist/sbs-management-tool-v*.tar.gz
+        run: cd go && go run ./cmd/check-bundle ../dist/sbs-management-tool-v*.tar.gz
+      # Node only runs the two tests below (no npm ci: they need nothing).
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
       # The single-file download, alone in a folder: double-clicked, it
       # serves the page it carries and takes in an update of itself.
       - name: Check the single .exe

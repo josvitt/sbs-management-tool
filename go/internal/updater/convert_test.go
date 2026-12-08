@@ -113,9 +113,6 @@ func TestFolderInstallBecomesTheSingleProgram(t *testing.T) {
 
 func TestFolderStaysAFolder(t *testing.T) {
 	cases := map[string]func(dir string, u *Updater){
-		"node-windows service": func(dir string, u *Updater) {
-			put(t, filepath.Join(dir, "daemon", "sbsmanagementtool.xml"), "<service/>")
-		},
 		"service from 2.74.0": func(dir string, u *Updater) {
 			put(t, filepath.Join(dir, "daemon", "sbs-service.exe"), "old")
 			wrap(u, func(string) (string, error) { return "", errors.New("flag provided but not defined: -version") })

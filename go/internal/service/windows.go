@@ -81,7 +81,7 @@ func RunService(appDir string) error {
 		return err
 	}
 	if !is {
-		return errors.New("-service run is what Windows starts; to run the app yourself use start.bat or -tray (no window, an icon by the clock)")
+		return errors.New("-service run is what Windows starts; to run the app yourself open the program, or run it with -tray (no window, an icon by the clock)")
 	}
 	return svc.Run(Name, handler{appDir})
 }
@@ -128,26 +128,7 @@ func stopAndDelete(m *mgr.Mgr, name string, say func(string)) (bool, error) {
 	return true, errors.New("Windows has not finished removing the service " + name + ". Close the Services window if it is open, and run this again.")
 }
 
-// removeOld removes node-windows' service of this folder and its files in
-// daemon/ (WinSW and its definition); its logs stay.
-func removeOld(m *mgr.Mgr, appDir string, say func(string)) error {
-	found, err := stopAndDelete(m, OldService+".exe", say)
-	if err != nil {
-		return err
-	}
-	if found {
-		say("Removed the old service (the one that needed Node).")
-	}
-	for _, n := range []string{".exe", ".xml", ".exe.config"} {
-		_ = os.Remove(filepath.Join(appDir, "daemon", OldService+n))
-	}
-	if NeedsReinstall(appDir) {
-		return errors.New("Could not remove daemon\\" + OldService + ".xml, the old service's definition. Delete it, then run this again.")
-	}
-	return nil
-}
-
-// Install is `-service install` (install-service.bat): the service of the
+// Install is `-service install` (install-service): the service of the
 // folder appDir, running the copy of exe in daemon/.
 func Install(appDir, exe string, o InstallOptions) error {
 	say := o.Say
@@ -177,9 +158,6 @@ func Install(appDir, exe string, o InstallOptions) error {
 		return err
 	}
 	defer m.Disconnect()
-	if err := removeOld(m, appDir, say); err != nil {
-		return err
-	}
 	if found, err := stopAndDelete(m, Name, say); err != nil {
 		return err
 	} else if found {
@@ -256,8 +234,8 @@ func serviceEnv(env []string) []string {
 	return out
 }
 
-// Uninstall is `-service uninstall` (uninstall-service.bat): this folder's
-// service, and an old node-windows one. The data stays.
+// Uninstall is `-service uninstall` (uninstall-service): this folder's
+// service. The data stays.
 func Uninstall(appDir string, say func(string)) error {
 	if say == nil {
 		say = func(string) {}
@@ -267,9 +245,6 @@ func Uninstall(appDir string, say func(string)) error {
 		return err
 	}
 	defer m.Disconnect()
-	if err := removeOld(m, appDir, say); err != nil {
-		return err
-	}
 	found, err := stopAndDelete(m, Name, say)
 	if err != nil {
 		return err

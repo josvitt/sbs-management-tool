@@ -33,7 +33,7 @@ switch family, so it knows how these models behave over SNMP and the CLI
 
 ## Operating Context
 
-- One PC, usually Windows, running the app as a service or from `start.bat`;
+- One PC, usually Windows, running the app as a service or from the program's icon by the clock;
   the dashboard opens at `http://localhost:3000`.
 - Each switch is a chip in the strip across the top. Down the left, one page
   at a time: **Watch** (Health with the six 30-second checks and the front
@@ -59,7 +59,7 @@ switch family, so it knows how these models behave over SNMP and the CLI
   table is always fresh.
 - No sign-in and no HTTPS; it listens on localhost only by default.
 - Plain browser JavaScript with no framework: `public/src/` is joined into
-  `public/app.js` by `npm run build`. Behaviour rules and shared helpers are in
+  `public/app.js` by `go/cmd/build-app`. Behaviour rules and shared helpers are in
   docs/MODULE-STANDARD.md.
 - Updates come from GitHub releases; every release carries plain-language
   notes.

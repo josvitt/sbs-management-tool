@@ -36,16 +36,15 @@
 
   // ---- an update in progress ----
   // Install answers at once; the server then reports each step, the bytes
-  // downloaded, the packages installed and a log in status().progress
-  // (update-progress.js). The watch below polls it every second, paints it
+  // downloaded and a log in status().progress
+  // (go/internal/updater/progress.go). The watch below polls it every second, paints it
   // in place, carries on through the restart (when the app does not answer,
   // the time keeps counting from the last answer), and once the app answers
   // as the new version, reloads the page and opens this window again on the
   // result. Go back uses the same watch with no steps.
   let updateWatch = null;
   const UPDATE_REOPEN_KEY = 'sbs-update-reopen';
-  // A service installed before 2.17.1 waits longer after each restart until
-  // its next start (service-location.js), so this allows for one long wait.
+  // A restart can take a while on a slow PC, so this allows for one long wait.
   const UPDATE_WAIT_MAX_MS = 10 * 60 * 1000;
 
   // "8 s", "1 min 05 s", "1 h 02 min".
@@ -69,7 +68,6 @@
     const took = step.startedAt && step.endedAt ? updateDur(step.endedAt - step.startedAt) : '';
     if (step.state === 'done') {
       if (d.bytes != null && step.id === 'download') return fmtBytes(d.bytes) + ' · ' + took;
-      if (d.total != null && step.id === 'dependencies') return d.total + ' packages · ' + took;
       return took;
     }
     if (step.state === 'failed') return 'stopped' + (took ? ' after ' + took : '');
@@ -78,7 +76,6 @@
     if (d.bytes != null) {
       return fmtBytes(d.bytes) + (d.total ? ' of ' + (d.approx ? 'about ' : '') + fmtBytes(d.total) + ' (' + Math.round(step.fraction * 100) + '%)' : ' so far');
     }
-    if (d.done != null) return d.done + ' of ' + d.total + ' packages';
     return step.startedAt ? updateDur(serverNow - step.startedAt) : '';
   }
 
@@ -239,7 +236,7 @@
         if (!w.away) w.away = Date.now();
         if (Date.now() - w.lastOk > UPDATE_WAIT_MAX_MS) {
           stopUpdateWatch();
-          toast('The app has not come back after the restart. If you started it without start.bat or the service, start it again.', 'error');
+          toast('The app has not come back after the restart. If you started it without the service, start it again.', 'error');
           return;
         }
         paint(); next();
@@ -274,11 +271,6 @@
     if (st.checkError) updateBodyEl.appendChild(el('div', 'update-msg crit', st.checkError));
     const outcome = updateOutcomeText(st.lastOutcome);
     if (outcome) updateBodyEl.appendChild(el('div', 'update-msg ' + outcome.tone, outcome.text));
-    // Still on the service that runs through Node (installed before 2.73.0).
-    if (st.serviceReinstall) {
-      updateBodyEl.appendChild(el('div', 'update-msg crit', 'This PC still runs the app through its old Windows service, which needs Node. ' +
-        'Run install-service.bat as administrator once, from the app’s folder, to move to the new service. Your saved switches, history and logs are kept.'));
-    }
     // The last install, kept across the restart: its steps and log.
     if (st.progress && st.progress.state !== 'running' && st.progress.state !== 'restarting') {
       const box = buildUpdateProgress();

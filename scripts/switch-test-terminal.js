@@ -3,7 +3,7 @@
 /**
  * Live test of the SSH terminal in the Go server (go/internal/terminal,
  * docs/GO-PILOT.md) on the lab switch, with the Go server in front as the
- * launcher starts it, over the page's own WebSocket.
+ * starter starts it, over the page's own WebSocket.
  *
  *   SBS_LAB_HOST=<lab switch> SBS_COMM=<community> node scripts/switch-test-terminal.js <address> [results folder]
  *
@@ -97,10 +97,7 @@ async function terminal() {
   try {
     const built = process.env.SBS_GO_SERVER || buildServer();
     dir = installFolder([{ id: 'a1b2c3d4e5f6071a', host, target: { host, port: 161, version: '2c', community }, interval: 3600 }]);
-    const prog = require('../launcher').goProgram(dir, process.platform, process.arch);
-    fs.mkdirSync(path.dirname(prog.file), { recursive: true });
-    fs.copyFileSync(built, prog.file);
-    fs.chmodSync(prog.file, 0o755);
+    const prog = require('./lib/go-server').installProgram(dir, built);
     go = await startServer(prog.command, prog.args, dir, PORT, Object.assign({}, prog.env, { TFTP_PORT: '', COLLECT_INITIAL_DELAY_MS: '3600000' }));
 
     // ---- 1. a user to sign in as ------------------------------------------------

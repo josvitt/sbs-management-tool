@@ -3,7 +3,7 @@
 //
 //   - The Windows program is built as a windowed program (-H windowsgui,
 //     scripts/build-bundle.sh), so Windows opens no command window for it.
-//     A double-click, start.bat or a sign-in start runs it with -tray.
+//     A double-click or a sign-in start runs it with -tray.
 //   - -tray hands over to a copy in daemon\sbs-run.exe (an update renames
 //     bin\ and replaces the single program, which Windows refuses while it
 //     runs) started with -tray-run, and ends.

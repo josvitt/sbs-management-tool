@@ -198,18 +198,6 @@ func TestUserProfileFolder(t *testing.T) {
 	}
 }
 
-func TestNeedsReinstall(t *testing.T) {
-	app := t.TempDir()
-	if NeedsReinstall(app) {
-		t.Fatal("no old service")
-	}
-	_ = os.MkdirAll(filepath.Join(app, "daemon"), 0o755)
-	_ = os.WriteFile(filepath.Join(app, "daemon", OldService+".xml"), []byte("<service/>"), 0o644)
-	if !NeedsReinstall(app) {
-		t.Fatal("the old service's definition is there")
-	}
-}
-
 // An interactive run (the tray, -run) starts the starter again on 75 only.
 func TestInteractiveEndsWithTheStarter(t *testing.T) {
 	g := &logs{}

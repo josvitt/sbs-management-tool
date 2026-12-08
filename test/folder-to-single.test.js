@@ -1,8 +1,9 @@
 'use strict';
-// A folder install (the release bundle unpacked: bin\, the page, the .bat
-// helpers, the Node launcher) taking an update that makes it the single
-// program (go/internal/updater/convert.go, docs/UPDATE-PROTOCOL.md section
-// 3): started as start.bat starts it, the starter swaps in
+// A folder install (the release bundle unpacked: bin\, with what an older
+// folder release also had beside it: the page, a .bat helper, Node's
+// launcher) taking an update that makes it the single program
+// (go/internal/updater/convert.go, docs/UPDATE-PROTOCOL.md section 3):
+// started as the old start.bat started it, the starter swaps in
 // sbs-management-tool.exe, moves the folder's release files to
 // updates\backup\, starts the single program, and points the sign-in
 // start at it. The updater's own choice to convert is tested in Go
@@ -59,8 +60,13 @@ test('a folder install becomes the single program', { skip: !(BUNDLE && EXE) && 
   const version = JSON.parse(read(path.join(app, 'package.json'))).version;
   const bin = path.join(app, 'bin', 'sbs-server-windows-amd64.exe');
   const single = path.join(app, 'sbs-management-tool.exe');
+  for (const n of ['bin', 'node_modules']) assert.ok(fs.existsSync(path.join(app, n)), n + ' is in the bundle');
+  // What a folder release before 2.80.0 also had.
+  for (const [f, text] of [['public/index.html', 'page'], ['start.bat', 'bat'], ['server.js', 'node']]) {
+    fs.mkdirSync(path.dirname(path.join(app, f)), { recursive: true });
+    fs.writeFileSync(path.join(app, f), text);
+  }
   const released = fs.readdirSync(app).filter((n) => n !== 'package.json');
-  for (const n of ['bin', 'public', 'start.bat', 'server.js', 'node_modules']) assert.ok(released.includes(n), n + ' is in the folder release');
   fs.writeFileSync(path.join(app, 'my-notes.txt'), 'the person\'s own');
 
   // The sign-in start, as the tray's Start when I sign in wrote it.
@@ -81,7 +87,7 @@ test('a folder install becomes the single program', { skip: !(BUNDLE && EXE) && 
   const env = Object.assign({}, process.env, { PORT: String(port), SYSLOG_PORT: String(port + 10), TRAP_PORT: String(port + 11), TFTP_PORT: String(port + 12) });
   const log = () => { try { return read(path.join(app, 'daemon', 'sbs-run.log')); } catch (e) { return ''; } };
   try {
-    // start.bat: bin\'s program with -tray.
+    // As the old start.bat started it: bin\'s program with -tray.
     spawn(bin, ['-tray', '-app', app], { cwd: app, env, stdio: 'ignore' });
     assert.ok(await until(async () => (await get(url)) != null, 60000), 'it answers after the update\n' + log());
     assert.match(log(), /Installed 99\.0\.0/);

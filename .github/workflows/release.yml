@@ -11,14 +11,13 @@
 # The notes are release-notes/v<version>.md when the merge added one;
 # otherwise GitHub writes them from the merged pull requests' titles.
 #
-# Each release carries the bundle the in-app updater installs,
-# sbs-management-tool-v<version>.tar.gz (the app with its production
-# node_modules, so the PC never runs npm), its .sha256, and the single
-# program for a first install by hand (scripts/build-bundle.sh; no .zip of
-# the folder since 2.79.0). The bundle is
-# built and checked (scripts/check-bundle.js) in its own job, which can read
-# the repository but write nothing: building runs npm and the self-check runs
-# the dependencies' code, and that code must never be in reach of the token
+# Each release carries the single program for each machine (the first
+# install by hand), and the bundle the in-app updater installs,
+# sbs-management-tool-v<version>.tar.gz (package.json and the same programs
+# in bin/), with its .sha256 (scripts/build-bundle.sh). The bundle is built
+# and checked (go/cmd/check-bundle) in its own job, which can read the
+# repository but write nothing: building runs Go's toolchain and the check
+# runs the programs it built, and none of that may be in reach of the token
 # that pushes tags and publishes releases. The publish job runs only git and
 # gh, and releases the bundle only when the commit it tags has exactly the
 # files the bundle was built from (the same git tree). The release is made as
@@ -60,9 +59,6 @@ jobs:
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 22
       - name: Choose the version
         id: version
         env:
@@ -75,7 +71,6 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           bash scripts/release-version.sh --apply "$tag"
           { echo "tag=$tag"; echo "tree=$(git rev-parse 'HEAD^{tree}')"; } >> "$GITHUB_OUTPUT"
-      # The Go server is built into the bundle (bin/).
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go/go.mod
@@ -86,7 +81,7 @@ jobs:
         run: |
           set -euo pipefail
           bash scripts/build-bundle.sh dist
-          node scripts/check-bundle.js "dist/sbs-management-tool-$TAG.tar.gz"
+          (cd go && go run ./cmd/check-bundle "../dist/sbs-management-tool-$TAG.tar.gz")
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-bundle
