@@ -3,6 +3,7 @@ package labtests
 import (
 	"bytes"
 	"compress/gzip"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -247,6 +248,12 @@ func runStackRecord(k *labkit.Kit, a Args) int {
 		os.MkdirAll(k.OutDir, 0o755)
 		f := filepath.Join(k.OutDir, "stack-recording.sealed")
 		err = os.WriteFile(f, sealed, 0o644)
+		// The sealed bytes also go in the log, for a reader that cannot
+		// download the results: only the key's holder can open them.
+		b64 := base64.StdEncoding.EncodeToString(sealed)
+		for i := 0; i < len(b64); i += 4000 {
+			fmt.Printf("SEALED %d %s\n", i/4000, b64[i:min(len(b64), i+4000)])
+		}
 		k.Check("wrote the sealed recording", err == nil, fmt.Sprintf("%d varbinds from %d answers, %d bytes sealed %v", len(vbs), pdus, len(sealed), errText(err)))
 	}
 	return k.Finish("RESTORED OK", true, "Read only: nothing was written to the switch.")
