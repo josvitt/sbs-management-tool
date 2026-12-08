@@ -7125,11 +7125,19 @@
               const t = Number(dv(u.tempC, NaN));
               return Number.isFinite(t) ? t + ' \u00b0C' : '';
             };
-            mountInto(body, s, p, 'stack', ['Unit', 'Role', 'Model', 'Software', 'Ports up', 'Temperature', 'Up for'],
+            // The role says when the unit takes another number at the next reboot.
+            const role = (u) => String(dv(u.role) || '') +
+              (u.unitAfterReboot && String(dv(u.unitAfterReboot)) !== String(dv(u.unit)) ? ', unit ' + dv(u.unitAfterReboot) + ' after reboot' : '');
+            const soft = (u) => dv(u.software) + (u.boot ? ' (boot ' + dv(u.boot) + ')' : '');
+            const fan = (u) => {
+              const rpm = Number(dv(u.fanRpm, NaN));
+              return Number.isFinite(rpm) && rpm > 0 ? rpm + ' rpm' : '';
+            };
+            mountInto(body, s, p, 'stack', ['Unit', 'Role', 'Model', 'Serial', 'Software', 'Ports up', 'Temperature', 'Fan', 'Up for'],
               keyedRowsFrom(units.map((u) => [
-                { v: String(dv(u.unit)) }, { pill: true, v: String(dv(u.role) || '') },
-                { v: dv(u.model) }, { v: dv(u.software) },
-                { v: dv(u.portsUp) + ' of ' + dv(u.ports) }, { v: temp(u) },
+                { v: String(dv(u.unit)) }, { pill: true, v: role(u) },
+                { v: dv(u.model) }, { v: dv(u.serial) }, { v: soft(u) },
+                { v: dv(u.portsUp) + ' of ' + dv(u.ports) }, { v: temp(u) }, { v: fan(u) },
                 { v: u.uptime ? (upWords(u.uptime.value) || '') : '' }]), units, (r) => r.index));
           } else {
             mountInto(body, s, p, 'stack', ['Unit', 'Model', 'Software', 'MAC'],
@@ -7140,9 +7148,10 @@
           const links = h.stackLinks || [];
           if (links.length) {
             section('Stacking ports', links.filter((l) => dv(l.state) === 'active').length + ' in use');
+            // A port that can stack but is set up as an ordinary port says so.
             mountInto(body, s, p, 'stackLinks', ['Port', 'State', 'Speed', 'Goes to'],
               keyedRowsFrom(links.map((l) => [
-                { v: dv(l.port) }, { pill: true, v: sentenceCase(String(dv(l.state) || '')) },
+                { v: dv(l.port) }, { pill: true, v: l.stacking === false ? 'Ordinary port' : sentenceCase(String(dv(l.state) || '')) },
                 { v: dv(l.speed) === 'auto' ? '' : dv(l.speed) },
                 { v: l.neighbourPort ? 'Unit ' + dv(l.neighbourUnit) + ', ' + dv(l.neighbourPort) : '' }]), links, (r) => r.index));
           }

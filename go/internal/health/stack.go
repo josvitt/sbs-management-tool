@@ -3,6 +3,7 @@ package health
 import (
 	"sort"
 	"strconv"
+	"strings"
 )
 
 // A stack (several C1200/C1300 units run as one switch, CISCOSB-physdescription)
@@ -35,7 +36,11 @@ var stackDetailWalks = []spec{
 		"rlPhdUnitEnvParamMainPSStatus", "rlPhdUnitEnvParamRedundantPSStatus", "rlPhdUnitEnvParamFan1Status",
 		"rlPhdUnitEnvParamTempSensorValue", "rlPhdUnitEnvParamTempSensorStatus",
 		"rlPhdUnitEnvParamTempSensorWarningThresholdValue", "rlPhdUnitEnvParamTempSensorCriticalThresholdValue",
-		"rlPhdUnitEnvParamUpTime"}},
+		"rlPhdUnitEnvParamUpTime", "rlPhdUnitEnvParamFan1Speed"}},
+	{Key: "unitGen", OID: "rlPhdUnitGenParamTable", MaxRows: 16, Columns: []string{
+		"rlPhdUnitGenParamSerialNum", "rlPhdUnitGenParamHardwareVersion", "rlPhdUnitGenParamFirmwareVersion"}},
+	{Key: "stackCapable", OID: "rlPhdUnitStackPortTable", MaxRows: 64, Columns: []string{"rlPhdUnitStackPortName"}},
+	{Key: "afterReset", OID: "rlStackActiveUnitIdTable", MaxRows: 16, Columns: []string{"rlStackActiveUnitIdAfterReset"}},
 }
 
 var stackScalars = []string{"rlStackTopology.0"}
@@ -63,7 +68,8 @@ func unitOfEntity(idx string) int {
 
 // stackDetail reads what a stack has beyond one unit and puts the stack's
 // story in h: stackUnits (one row per fitted unit), stackLinks (one row
-// per stacking port) and stackTopology. A single unit reads nothing more.
+// per port that can stack; "stacking": false on one set up as an ordinary
+// port) and stackTopology. A single unit reads nothing more.
 func (k *collector) stackDetail() {
 	units := k.rows("stack")
 	if len(units) < 2 {
@@ -89,12 +95,19 @@ func (k *collector) stackDetail() {
 	}
 	names := map[string]string{}
 	var oids []string
+	var asked []string
 	for _, p := range raw["stackPorts"] {
-		for _, ifx := range []string{indexOf(p), jsString(valOr(p, "rlCascadeNeighborIfIndex"))} {
-			if ifx != "" && ifx != "0" && !known[ifx] {
-				known[ifx] = true
-				oids = append(oids, ifNameOID+"."+ifx)
-			}
+		asked = append(asked, indexOf(p), jsString(valOr(p, "rlCascadeNeighborIfIndex")))
+	}
+	for _, p := range raw["stackCapable"] {
+		if parts := strings.SplitN(indexOf(p), ".", 2); len(parts) == 2 {
+			asked = append(asked, parts[1])
+		}
+	}
+	for _, ifx := range asked {
+		if ifx != "" && ifx != "0" && !known[ifx] {
+			known[ifx] = true
+			oids = append(oids, ifNameOID+"."+ifx)
 		}
 	}
 	for i := 0; i < len(oids); i += getBatch {
@@ -153,6 +166,33 @@ func buildStack(h map[string]any, raw map[string][]Row, names map[string]string)
 			role[u] = r
 		}
 	}
+	gen := map[int]Row{}
+	for _, g := range raw["unitGen"] {
+		if u, err := strconv.Atoi(indexOf(g)); err == nil {
+			gen[u] = g
+		}
+	}
+	// rlStackActiveUnitIdTable: indexed by the unit's number now, its value
+	// the number it takes at the next reboot.
+	next := map[int]int{}
+	for _, r := range raw["afterReset"] {
+		if u, err := strconv.Atoi(indexOf(r)); err == nil {
+			if n, ok := intOf(r, "rlStackActiveUnitIdAfterReset"); ok {
+				next[u] = n
+			}
+		}
+	}
+	// rlPhdUnitStackPortTable: unit.ifIndex for every port that can stack.
+	capable := map[int][]string{}
+	for _, r := range raw["stackCapable"] {
+		parts := strings.SplitN(indexOf(r), ".", 2)
+		if len(parts) != 2 {
+			continue
+		}
+		if u, err := strconv.Atoi(parts[0]); err == nil {
+			capable[u] = append(capable[u], portNameOr(ifName, parts[1]))
+		}
+	}
 	env := map[int]Row{}
 	for _, e := range raw["unitEnv"] {
 		if u, err := strconv.Atoi(indexOf(e)); err == nil {
@@ -183,6 +223,23 @@ func buildStack(h map[string]any, raw map[string][]Row, names map[string]string)
 		if r, ok := role[u]; ok {
 			row["role"] = cell(r, roleWords[r])
 		}
+		if g, ok := gen[u]; ok {
+			for col, key := range map[string]string{
+				"rlPhdUnitGenParamSerialNum":       "serial",
+				"rlPhdUnitGenParamHardwareVersion": "hardware",
+				"rlPhdUnitGenParamFirmwareVersion": "boot",
+			} {
+				if v := strings.TrimSpace(jsString(valOr(g, col))); v != "" {
+					row[key] = cell(v)
+				}
+			}
+		}
+		if n, ok := next[u]; ok && n > 0 {
+			row["unitAfterReboot"] = cell(n)
+		}
+		if c := capable[u]; len(c) > 0 {
+			row["stackCapable"] = cell(strings.Join(c, ", "))
+		}
 		if e, ok := env[u]; ok {
 			if t, ok := intOf(e, "rlPhdUnitEnvParamTempSensorValue"); ok {
 				row["tempC"] = cell(t)
@@ -191,15 +248,17 @@ func buildStack(h map[string]any, raw map[string][]Row, names map[string]string)
 				"rlPhdUnitEnvParamTempSensorWarningThresholdValue":  "tempWarnC",
 				"rlPhdUnitEnvParamTempSensorCriticalThresholdValue": "tempCritC",
 				"rlPhdUnitEnvParamUpTime":                           "uptime",
+				"rlPhdUnitEnvParamFan1Speed":                        "fanRpm",
 			} {
 				if c := cellOf(e, col); c != nil {
 					row[key] = c
 				}
 			}
 			for col, key := range map[string]string{
-				"rlPhdUnitEnvParamTempSensorStatus": "tempStatus",
-				"rlPhdUnitEnvParamMainPSStatus":     "power",
-				"rlPhdUnitEnvParamFan1Status":       "fan",
+				"rlPhdUnitEnvParamTempSensorStatus":  "tempStatus",
+				"rlPhdUnitEnvParamMainPSStatus":      "power",
+				"rlPhdUnitEnvParamFan1Status":        "fan",
+				"rlPhdUnitEnvParamRedundantPSStatus": "power2",
 			} {
 				if c := cellOf(e, col); c != nil {
 					row[key] = c
@@ -237,6 +296,24 @@ func buildStack(h map[string]any, raw map[string][]Row, names map[string]string)
 		}
 		links = append(links, row)
 	}
+	// The ports that can stack but are set up as ordinary ports.
+	inLinks := map[string]bool{}
+	for _, l := range links {
+		inLinks[indexOf(l)] = true
+	}
+	for _, r := range raw["stackCapable"] {
+		parts := strings.SplitN(indexOf(r), ".", 2)
+		if len(parts) != 2 || inLinks[parts[1]] {
+			continue
+		}
+		u, _ := strconv.Atoi(parts[0])
+		links = append(links, Row{"index": parts[1], "port": cell(parts[1], portNameOr(ifName, parts[1])), "unit": cell(u), "stacking": false})
+	}
+	sort.SliceStable(links, func(i, j int) bool {
+		a, _ := strconv.Atoi(indexOf(links[i]))
+		b, _ := strconv.Atoi(indexOf(links[j]))
+		return a < b
+	})
 	h["stackLinks"] = links
 
 	h["stackTopology"] = nil
@@ -297,10 +374,14 @@ func stackAlerts(h map[string]any, add func(sev, area, msg string)) {
 				add("warning", "Stack", name+" is at "+numStr(t)+"°C, past its warning "+numStr(warn)+"°C.")
 			}
 		}
-		for _, k := range []string{"power", "fan"} {
+		if v := valOr(u, "unitAfterReboot"); v != nil && jsString(v) != indexOf(u) {
+			n := jsString(v)
+			add("warning", "Stack", name+" becomes unit "+n+" at the next reboot.")
+		}
+		for _, k := range []string{"power", "power2", "fan"} {
 			st := dispOr(u, k)
 			if st != "" && !reNormal.MatchString(st) && !reNotPresentNA.MatchString(st) {
-				what := map[string]string{"power": "power supply", "fan": "fan"}[k]
+				what := map[string]string{"power": "power supply", "power2": "redundant power supply", "fan": "fan"}[k]
 				add(map[bool]string{true: "critical", false: "warning"}[reSevere.MatchString(st)], "Stack", name+" "+what+": "+st)
 			}
 		}

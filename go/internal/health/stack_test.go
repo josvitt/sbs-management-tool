@@ -1,6 +1,7 @@
 package health
 
 import (
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -48,6 +49,15 @@ func TestAStackShowsEachUnitItsRoleAndItsLinks(t *testing.T) {
 		if got := dispOr(u, "ports"); got != want[i].ports {
 			t.Errorf("unit %d ports %q, want %q", i+1, got, want[i].ports)
 		}
+		if dispOr(u, "serial") == "" || dispOr(u, "boot") != "2.0.18" || dispOr(u, "unitAfterReboot") != dispOr(u, "unit") {
+			t.Errorf("unit %d identity: serial %q boot %q after reboot %q", i+1, dispOr(u, "serial"), dispOr(u, "boot"), dispOr(u, "unitAfterReboot"))
+		}
+		if dispOr(u, "stackCapable") != fmt.Sprintf("te%d/0/1, te%d/0/2, te%d/0/3, te%d/0/4", i+1, i+1, i+1, i+1) {
+			t.Errorf("unit %d can stack on %q", i+1, dispOr(u, "stackCapable"))
+		}
+		if rpm := jsNumber(valOr(u, "fanRpm")); !finite(rpm) || rpm < 1000 {
+			t.Errorf("unit %d fan %v rpm", i+1, valOr(u, "fanRpm"))
+		}
 		if t0 := jsNumber(valOr(u, "tempC")); !finite(t0) || t0 < 20 {
 			t.Errorf("unit %d temperature %v", i+1, valOr(u, "tempC"))
 		}
@@ -91,12 +101,13 @@ func TestAStandaloneSwitchReadsNoStackDetail(t *testing.T) {
 func TestStackAlerts(t *testing.T) {
 	h := map[string]any{"stackUnits": []Row{
 		{"index": "1", "role": cell(2, "Active"), "software": cell("4.1.9.92"), "tempC": cell(80), "tempWarnC": cell(74), "tempCritC": cell(79)},
-		{"index": "2", "role": cell(4, "Member"), "software": cell("4.1.8.0"), "fan": cell(3, "critical (3)")},
+		{"index": "2", "role": cell(4, "Member"), "software": cell("4.1.8.0"), "fan": cell(3, "critical (3)"), "unitAfterReboot": cell(3)},
 	}}
 	var got []string
 	stackAlerts(h, func(sev, area, msg string) { got = append(got, sev+": "+msg) })
 	want := []string{
 		"critical: Unit 1 is at 80°C, past its critical 79°C.",
+		"warning: Unit 2 becomes unit 3 at the next reboot.",
 		"critical: Unit 2 fan: critical (3)",
 		"warning: The units run different software: unit 1 4.1.9.92, unit 2 4.1.8.0.",
 		"warning: No unit is standing by: if the active unit stops, the whole stack stops.",
