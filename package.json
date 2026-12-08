@@ -1,6 +1,6 @@
 {
   "name": "sbs-management-tool",
-  "version": "2.83.0",
+  "version": "2.84.0",
   "private": true,
   "description": "SBS Management Tool: a local web app for managing Cisco Catalyst 1200/1300 switches over SNMP, SSH and serial. The app is one Go program (go/); this file holds its version and the Node tooling its tests use.",
   "scripts": {
