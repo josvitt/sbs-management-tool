@@ -361,8 +361,8 @@ elsewhere under the same name (the recorded switch in the checks).
   and `api/websocket.json`, and read an SNMPv3 agent written from the RFCs
   (`testswitch.StartV3`) with every pair of methods, checking the targets
   the server must refuse.
-- **The browser tests, in CI**: every browser test against the Go
-  server (`go/cmd/test-app`). Its reset uses two hooks the Go
+- **The browser tests, in CI**: every browser test (`go/e2e`, Chrome
+  driven with chromedp) against the Go server (`internal/testapp`). Its reset uses two hooks the Go
   server offers only with `SBS_TEST_TOKEN` set: `settle` (a save the last
   test left running finishes first) and `flag-settings`.
 - **The bundle, in CI** on Linux and Windows: `go/cmd/check-bundle`

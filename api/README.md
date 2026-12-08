@@ -64,7 +64,7 @@ Nothing here talks to a real switch.
    `websocket.json`, and real frames (a capture with no session, a console
    that cannot open, SSH to a port nothing listens on) fit it.
 
-CI's browser-test job also checks every answer the 75 browser tests get
+CI's browser-test job also checks every answer the 76 browser tests get
 against `openapi.json`.
 
 ## Not described yet

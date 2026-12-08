@@ -267,10 +267,10 @@ The app is written in Go (`go/`) and the browser code in plain JavaScript
 - `npm test` runs the tests in `test/`. They include a replay of a real
   C1300-24MGP-4X with private details removed (`test/fixtures/live/`).
   GitHub runs them on every push and pull request.
-- `npm run test:e2e` runs the browser tests (`test/e2e/`, Playwright):
-  the real app in Chromium against the same recorded switch, with each flow
-  clicked through to its end. The first time, run
-  `npx playwright install chromium`. GitHub runs them too.
+- `cd go && go test ./e2e/` runs the browser tests (`go/e2e/`): the real
+  app in Chrome or Chromium against the same recorded switch, with each flow
+  clicked through to its end. It uses the Chrome it finds, or the one
+  `SBS_CHROME` names. GitHub runs them too.
 - `scripts/switch-test-*.js` are supervised tests against a real switch.
   Each one records the switch's state, makes its writes through the app's
   own code, reads them back and puts everything back. They never save the

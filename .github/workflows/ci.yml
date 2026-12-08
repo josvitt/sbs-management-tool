@@ -1,6 +1,6 @@
 # Runs the tests, the browser tests and the release bundle check on every
-# push and pull request. The app is Go; Node runs only the test tooling
-# (the browser tests and the tests under test/).
+# push and pull request. The app is Go; Node runs only the tests under
+# test/, which are on their way to Go too.
 # Actions are pinned to a commit SHA (the tag is in the comment) so a moved
 # tag cannot change what runs here; Dependabot proposes the updates.
 name: CI
@@ -72,8 +72,8 @@ jobs:
     # The Go server's own tests (go/), which also check that public/app.js
     # is built from public/src/ (cmd/build-app), and the tests that run the
     # whole server with a recorded switch behind it (internal/testapp): the
-    # parity cases, the API contract and SNMPv3. The browser tests run it
-    # from the job below.
+    # parity cases, the API contract and SNMPv3. The browser tests (go/e2e)
+    # run in the job below.
     # Node is here for the tests that check the Go side against Node's own
     # crypto.
     name: Go server
@@ -92,7 +92,7 @@ jobs:
           go-version-file: go/go.mod
           cache-dependency-path: go/go.sum
       - run: npm ci
-      - run: go vet ./... && go test ./...
+      - run: go vet ./... && go test $(go list ./... | grep -v /e2e$)
         working-directory: go
 
   e2e:
@@ -103,31 +103,21 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 22
-          cache: npm
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go/go.mod
           cache-dependency-path: go/go.sum
-      - run: npm ci
-      - run: npx playwright install --with-deps chromium
-      # The real app, the Go server, in Chromium against a recorded switch
-      # (test/e2e/support/serve-go.js). Every /api answer it gives is kept
-      # and then checked against the API contract (api/openapi.json).
-      - run: npm run test:e2e
+      # The real app, the Go server, in the runner's Chrome against a
+      # recorded switch (go/e2e, driven with chromedp). Every /api answer it
+      # gives is kept and then checked against the API contract
+      # (api/openapi.json).
+      - run: go test -count=1 ./e2e/
+        working-directory: go
         env:
+          SBS_CHROME: google-chrome
           SBS_API_SAMPLES: ${{ runner.temp }}/api-samples.jsonl
       - name: Check every answer against the API contract
         run: cd go && go run ./cmd/api-contract check "$RUNNER_TEMP/api-samples.jsonl"
-      - name: Keep the report when a test fails
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: playwright-report
-          path: playwright-report/
-          retention-days: 14
 
   # What a release carries (scripts/build-bundle.sh): the single program for
   # each machine and the bundle the in-app updater installs. Built here the

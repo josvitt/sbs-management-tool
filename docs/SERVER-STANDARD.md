@@ -788,8 +788,11 @@ with `npm test` (node:test, no extra dependency). A new control gets a test
 that is red when the control is removed, paired with a test that the
 legitimate request still passes.
 
-**Browser tests** (`test/e2e/`, `npm run test:e2e`, Playwright, the only dev
-dependency) click through the real pages. `go/cmd/test-app`
+**Browser tests** (`go/e2e/`, `cd go && go test ./e2e/`, Chrome driven with
+chromedp; `SBS_CHROME` names the Chrome to use) click through the real pages.
+`go/e2e/browser.go` finds elements the way a person does (by role and
+accessible name, by text) and waits for each check to hold, the way the
+Playwright tests they replaced did. `go/cmd/test-app`
 (`go/internal/testapp`) runs the Go server from a copy of the app folder (the
 app writes its vault, history and logs next to itself) and answers SNMP from a
 recording in `test/fixtures/live/` (`go/internal/testswitch`, a real agent on
@@ -799,9 +802,8 @@ write reads back. Hooks stand in for the switch's own behaviour: a save of
 running to startup sets the saved flag, a copy over TFTP is refused at once
 (the recording sends no files), and pings, traceroutes, DHCP relay, SSH keys
 and certificates answer as .253 did. Every test starts
-from the recording again (`POST /reset` on the app's port + 1), optionally with
-values on top (`test.use({ onSwitch: { varbinds } })`), so no test depends on
-another. A new page or flow gets a test there; a write it makes should read
+from the recording again (`open(t, varbinds...)`, which resets the switch and
+the app), optionally with values on top, so no test depends on another. A new page or flow gets a test there; a write it makes should read
 back, not just return.
 
 ## 12. Self-update from GitHub releases
