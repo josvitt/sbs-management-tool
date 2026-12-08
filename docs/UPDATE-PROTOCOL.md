@@ -4,8 +4,7 @@ How an installed copy finds a release, takes it in, restarts into it, and
 goes back when it fails, written as what each side must do and what each
 file holds. `docs/SERVER-STANDARD.md` §12 says why it is built this way; this
 page is the protocol itself, so a server in another language can take part
-in it. The last section says how the app moved off Node, and what that
-left in the bundle.
+in it.
 
 Paths are relative to the install folder. Every JSON file under `updates/`
 is written whole (a temp file, fsync, rename) and read as "missing" when it
@@ -28,8 +27,7 @@ three files:
 `VERSION` file) and
 the program for each machine in `bin/` (`sbs-server-windows-amd64.exe`,
 `sbs-server-linux-amd64`, `sbs-server-linux-arm64`), each carrying the page,
-the rules and its version; since 2.80.0 nothing else but an empty
-`node_modules/.package-lock.json` for older updaters (section 6). Built by
+the rules and its version, and nothing else. Built by
 `scripts/build-bundle.sh`, checked by `go/cmd/check-bundle`.
 Only plain files and folders count: links and devices are skipped when
 unpacking, and a path that is absolute, has a drive letter or climbs out
@@ -113,26 +111,13 @@ run from the program's own file while it is swapped: a double-click hands
 over to `daemon/sbs-run.exe`, the service runs `daemon/sbs-service.exe`,
 and both run the starter from `updates/run/`.
 
-### Folder installs become single-file installs (since 2.78.0)
+### Folder installs
 
-On Windows, a folder install (a program in `bin/`) prepares its update as
-a single-file install does (`keepSingle`, named `sbs-management-tool.exe`)
-when nothing in it still needs the folder: no `daemon/sbs-service.exe`, or
-one whose `-version` is 2.75.0 or later. `pending.json` then also carries:
-
-```json
-{ "convert": true, "leaving": ["bin", "public", "start.bat", "server.js", "node_modules", "…"] }
-```
-
-`leaving` is every top-level name of the folder layout that is there
-(`folderNames` in `go/internal/updater/convert.go`; never a protected
-name, never a file the person added). The swap moves them out with the
-other leaving names (section 4), so `applied.json`'s `leaving` holds them
-and a rollback brings the whole folder back. After an install or rollback
-swap the starter points the sign-in start (`HKCU\...\Run`, when it is on
-for this folder) at the program now on disk. A starter that does not know
-`leaving` ignores it, so the field is only written by 2.78.0 and later,
-whose own starter does the swap.
+A folder install (a program in `bin/`, as a Linux systemd install may be)
+takes the whole staged release: the bundle's `bin/` replaces its own.
+After an install or rollback swap the starter points the sign-in start
+(`HKCU\...\Run`, when it is on for this folder) at the program now on
+disk (`repointAutostart`).
 
 ## 4. Restarting
 
@@ -241,7 +226,7 @@ window: `{ "at", "kind", "version"?, "from"?, "message"? }`, `kind` one of
 
 `updates/last-run.json` and `updates/timings.json` are the Updates window's
 progress: the steps (`download`, `unpack`, `verify`, `selfcheck`,
-`restart`; before 2.80.0 also `dependencies`) with their times, and how long each took last time.
+`restart`) with their times, and how long each took last time.
 The version that starts after the restart ends the `restart` step: done
 when it is the version the run installed, failed otherwise. They are
 estimates only; a server that ignores them still updates correctly.
@@ -260,30 +245,3 @@ and any name containing `.tmp-`. They are the user's data
 (`docs/STORAGE.md`), the self-update's own files, and the Windows service
 wrapper. A new store needs a new name here, in `protected` in
 `go/internal/updater/boot.go` and in this list together (`go/internal/updater/docs_test.go` checks they agree).
-
-## 6. How the app moved off Node
-
-The app began as a Node server. 2.47.0 shipped the Go server beside it in
-`bin/`, with a Node launcher (`server.js`, `launcher.js`) that started it,
-2.67.0 let it answer every route alone, 2.71.0 deleted the Node server's
-code, 2.72.0 moved the start-up steps of section 4 into the Go starter,
-2.73.0 replaced node-windows' Windows service with the Go one, and 2.75.0
-added the single program. Throughout, each release had to pass the checks
-of the updater already installed, which was the Node one until 2.71.0.
-
-Since 2.80.0 nothing the app runs, builds or ships uses Node: the bundle
-holds only `package.json` and the programs, and the launcher, the `.bat`
-helpers, node-windows and the updater's Node paths (an `npm ci` fallback,
-`scripts/self-check.js`) are gone. What that leaves:
-
-- **Updaters of 2.79.0 and earlier** also require
-  `node_modules/.package-lock.json` to exist and list `packages`, so the
-  bundle carries an empty one. It can go once no copy older than 2.80.0 is
-  left. Those updaters then run `bin/`'s program with `-check`, as now.
-- **A Windows service installed before 2.73.0, or a systemd unit set up
-  before 2.74.0, runs `node server.js`**, which no release has any more.
-  Such an install must have its service installed again
-  (`sbs-management-tool.exe install-service`, or the unit file in the
-  repository) before it updates to 2.80.0.
-- **A folder install** (`bin/`) still updates: the bundle's `bin/` replaces
-  its own, and on Windows it becomes the single program (section 3).

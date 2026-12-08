@@ -573,9 +573,6 @@ app installs as a service.
   starter's output goes to `daemon\sbs-service.log` (moved to `.old` past
   10 MB). The copy in `daemon/` is the one from install time, so it does
   only this; everything that changes with a version is in the starter.
-- **The old service.** Installs before 2.73.0 had node-windows' service,
-  which ran `node server.js`. Since 2.80.0 no release has Node code, so such
-  an install must run `install-service` once before it updates.
 - **The install folder must be outside `C:\Users`.** LocalService gets
   rights on the app folder only, not the folders above it, and a profile
   (`C:\Users\<name>`, with its Desktop, Documents, Downloads) is open only
@@ -627,21 +624,12 @@ Since 2.78.0 the program also takes words in place of those flags
 (`subcommand` in `go/cmd/sbs-server`): `install-service`,
 `uninstall-service`, `version` and `help`, so
 `start /wait sbs-management-tool.exe install-service` installs the service
-(the folder releases' `install-service.bat` did the same until 2.80.0).
 
-**Folder installs become the single program** (since 2.78.0,
-`go/internal/updater/convert.go`, `docs/UPDATE-PROTOCOL.md` §3). On Windows,
-a folder install (`bin\`, and from older releases the page, the `.bat`
-helpers and the Node launcher) takes its next update as the single program: only
-`sbs-management-tool.exe` and `package.json` come in, and the folder's
-release files (every top-level name a folder release has shipped,
-`folderNames`) move to `updates\backup\<version>\`, so **Go back** returns
-the whole folder. Not when `daemon\sbs-service.exe` predates 2.75.0
-(it looks for the starter in `bin\` only, checked with its `-version`):
-those keep the folder until the service is installed again. After a swap
+
+**Folder installs** (a program in `bin/`, `docs/UPDATE-PROTOCOL.md` §3)
+update as folders: the bundle's `bin/` replaces their own. After a swap
 or a rollback that changes the program, the sign-in start of the user the
 swap runs as is pointed at the new one (`internal/autostart` `Repoint`).
-Linux folders stay folders: the systemd unit names `bin/`'s program.
 
 **Linux**: `sbs-management-tool.service` (systemd) is the equivalent — headless,
 boot-start, restart-on-failure — running as a dedicated `sbs` system account
@@ -828,9 +816,7 @@ the next server starts.
   (`sbs-management-tool.exe`, `-linux-amd64`, `-linux-arm64`), a first
   install by hand, and the bundle installed copies update from,
   `sbs-management-tool-v<version>.tar.gz` with its `.sha256`: `package.json`
-  and the same programs in `bin/` (and an empty
-  `node_modules/.package-lock.json` that updaters of 2.79.0 and earlier
-  ask for). `scripts/build-bundle.sh` builds them from the commit, not the
+  and the same programs in `bin/`. `scripts/build-bundle.sh` builds them from the commit, not the
   working tree; each program carries the page, the rules and its version
   (the `bundled` build). `go/cmd/check-bundle` checks a bundle the way the
   PC uses it (SHA-256, unpacked by the updater's own reader with nothing
@@ -853,8 +839,8 @@ the next server starts.
   installed), `ExtractTarGz`, check its `package.json` version, then run its
   program for this machine with `-check` (it must start in the staged folder
   and say `sbs-server ok`). A single-file install keeps only that program
-  and `package.json` (`keepSingle`); a folder install on Windows becomes one
-  (§9). A release with no bundle is refused. Only then `pending.json` is
+  and `package.json` (`keepSingle`); a folder install takes the whole
+  release. A release with no bundle is refused. Only then `pending.json` is
   written and the server exits with **75**. Any failure removes the staging
   folder and changes nothing. The SHA-256 proves the file is the one GitHub
   holds for the release; it is not a code signature.

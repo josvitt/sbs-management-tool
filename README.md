@@ -130,25 +130,6 @@ Pick one way of running it, either the service or the program with its icon
 by the clock, and keep to it. Saved switches belong to the account that saved
 them.
 
-### Moving from an older install
-
-- **Service installed before 2.73.0 (the one that ran through Node):**
-  since 2.80.0 the app has no Node code at all, so that service can no
-  longer update. Run `sbs-management-tool.exe install-service` as
-  administrator once to replace it, then uninstall Node.
-- **Service installed before 2.76.0:** run the install once more as
-  administrator to make the folder private.
-- **The folder download (`start.bat` and a `bin` folder):** on Windows, the
-  first update after 2.78.0 turns the folder into the single program. The
-  update leaves `sbs-management-tool.exe` beside your data, and moves `bin`,
-  `public`, the batch files and the rest to `updates\backup` so that
-  **Go back** can bring them back. Double-click `sbs-management-tool.exe`
-  from then on; "Start when I sign in" is moved over by itself. A folder
-  whose service was installed before 2.75.0 stays a folder until you
-  install the service again.
-
-Your saved switches, history and logs are kept either way.
-
 ## Updates
 
 The **Updates** button (top right) shows the installed version and the

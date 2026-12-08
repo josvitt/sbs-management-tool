@@ -4,11 +4,14 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"time"
+
+	"github.com/josvitt/sbs-management-tool/go/internal/appfiles"
+	"github.com/josvitt/sbs-management-tool/go/internal/autostart"
 )
 
-// The start-up half of self-update (docs/UPDATE-PROTOCOL.md section 4, what
-// update-boot.js did): run by the starter before it starts the server, and
+// The start-up half of self-update (docs/UPDATE-PROTOCOL.md section 4): run by the starter before it starts the server, and
 // again when the server exits 75. It finishes or undoes a swap, takes in a
 // prepared release or goes back to the previous one, and counts the starts
 // of a version not yet confirmed, going back after MaxUnconfirmedBoots.
@@ -138,9 +141,7 @@ func install(p Paths, pending map[string]any, log func(string)) (map[string]any,
 	previous := ReadJSON(p.Manifest)
 	seen := map[string]bool{}
 	leaving := []string{}
-	// pending "leaving": more names to move out, when a folder install
-	// becomes the single program (convert.go).
-	cands := append(append(append([]string{}, arriving...), strs(previous["names"])...), strs(pending["leaving"])...)
+	cands := append(append([]string{}, arriving...), strs(previous["names"])...)
 	for _, n := range cands {
 		if seen[n] {
 			continue
@@ -177,9 +178,6 @@ func install(p Paths, pending map[string]any, log func(string)) (map[string]any,
 	}
 	Remove(p.Staging)
 	log("Installed " + version + " (was " + str(pending["from"]) + ")")
-	if pending["convert"] == true {
-		log("This folder install is now the single program; the folder's release files are in " + filepath.ToSlash(rel))
-	}
 	repointAutostart(p.App, log)
 	return map[string]any{"kind": "installed", "version": version, "from": pending["from"]}, nil
 }
@@ -324,4 +322,16 @@ func Confirm(appDir string, log func(string)) bool {
 	}
 	log("Updated version " + str(a["version"]) + " is running normally (from " + str(a["from"]) + ")")
 	return true
+}
+
+// repointAutostart points this user's sign-in start, when it is on, at the
+// program of the version now on disk (bin\'s, else the single program).
+func repointAutostart(app string, log func(string)) {
+	prog := filepath.Join(app, "bin", ProgramName(runtime.GOOS, runtime.GOARCH))
+	if !exists(prog) {
+		prog = filepath.Join(app, appfiles.SingleName())
+	}
+	if exists(prog) && autostart.Repoint(app, prog) {
+		log("The sign-in start now runs " + prog)
+	}
 }

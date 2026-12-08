@@ -642,26 +642,13 @@ func (u *Updater) prepare(latest map[string]any, from string, timings map[string
 
 	// A single-file install takes only the program for this machine and
 	// the version: the swap then replaces just those two. A folder install
-	// that can becomes one (convert.go): the folder's release files leave
-	// with the rest.
+	// takes the release's files as they are.
 	pending := map[string]any{"action": "install", "version": version, "from": from, "at": nowISO()}
 	if name := u.singleName(); name != "" {
 		if err := keepSingle(dir, name); err != nil {
 			return err
 		}
 		u.with(func(t *Tracker) { t.Line("A single-file install: only " + name + " and package.json are replaced") })
-	} else if ok, why := u.convertible(); ok {
-		name := appfiles.SingleName()
-		if err := keepSingle(dir, name); err != nil {
-			return err
-		}
-		pending["leaving"] = folderLeaving(u.d.AppDir)
-		pending["convert"] = true
-		u.with(func(t *Tracker) {
-			t.Line("This folder install becomes the single program " + name + ": the folder's other release files move to updates/backup/" + from + ", and Go back returns them")
-		})
-	} else if why != "" {
-		u.with(func(t *Tracker) { t.Line("This folder stays a folder install: " + why) })
 	}
 
 	rel, _ := filepath.Rel(u.p.Dir, dir)

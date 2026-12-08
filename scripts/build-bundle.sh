@@ -14,9 +14,7 @@
 # The bundle holds package.json (the version, which the updater checks: made
 # here from VERSION, the repository's own version file) and
 # bin/sbs-server-<os>-<cpu>[.exe], the same programs: the updater keeps the
-# one for its machine (docs/UPDATE-PROTOCOL.md section 1). It also holds an
-# empty node_modules/.package-lock.json, only because the updater of 2.79.0
-# and earlier refuses a bundle without one; nothing reads it otherwise.
+# one for its machine (docs/UPDATE-PROTOCOL.md section 1).
 #
 # Each program carries the page and the rules (go/internal/appfiles, the
 # "bundled" tag) and its version, so it runs alone. Pure Go (no cgo), so it
@@ -40,10 +38,8 @@ trap 'rm -rf "$work"' EXIT
 
 app="$work/$name"
 src="$work/go-src"
-mkdir -p "$app/bin" "$app/node_modules" "$src"
+mkdir -p "$app/bin" "$src"
 printf '{\n  "name": "sbs-management-tool",\n  "version": "%s",\n  "private": true\n}\n' "$version" > "$app/package.json"
-printf '{\n  "name": "sbs-management-tool",\n  "version": "%s",\n  "lockfileVersion": 3,\n  "packages": {}\n}\n' "$version" \
-  > "$app/node_modules/.package-lock.json"
 
 # The Go source, the page and the rules at HEAD (not the working tree).
 git -C "$root" archive --format=tar HEAD go public rules | tar -x -C "$src"
