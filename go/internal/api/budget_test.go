@@ -1,0 +1,88 @@
+package api
+
+import (
+	"path/filepath"
+	"reflect"
+	"testing"
+
+	"github.com/josvitt/sbs-management-tool/go/internal/collector"
+	"github.com/josvitt/sbs-management-tool/go/internal/health"
+	"github.com/josvitt/sbs-management-tool/go/internal/mib"
+	"github.com/josvitt/sbs-management-tool/go/internal/testswitch"
+)
+
+// What one read of each recorded switch costs the switch, in SNMP requests.
+// Every feature added to the collection spends from the ~100 requests a
+// second budget (MODULE-STANDARD §B5a) and adds to how long a read takes, so
+// the cost of each recorded switch has a ceiling here: a change that makes a
+// read quietly dearer fails the tests instead of slowing every poll. When a
+// new feature genuinely needs more, raise the number in the same change and
+// say why in the release notes. The history of each number is in the
+// release notes and in git (test/request-budget.test.js before 2.84.0).
+var budget = map[string]struct{ health, settings int64 }{
+	// C1300, 24 ports: the vendor interface table lists what exists.
+	"switch-253": {245, 330},
+	// C1300X: no vendor interface table, so the list of ports comes from
+	// IF-MIB, which lists the whole stack's ifIndex space.
+	"switch-254": {360, 210},
+}
+
+func measure(t *testing.T, name string, read func(db *mib.DB, target map[string]any)) int64 {
+	t.Helper()
+	t.Setenv("SNMP_MAX_RPS", "100000")
+	root, err := testswitch.Root()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sw, err := testswitch.Load(root, name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := testswitch.Listen(sw, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	db := mib.Load(filepath.Join(root, "public", "mib", "oid-db.json"))
+	read(db, map[string]any{"host": "127.0.0.1", "port": float64(a.Port), "version": "2c", "community": "recorded"})
+	return a.Requests.Load()
+}
+
+func TestEachRecordedSwitchIsReadWithinItsRequestBudget(t *testing.T) {
+	for name, b := range budget {
+		n := measure(t, name, func(db *mib.DB, target map[string]any) {
+			out, err := health.Collect(db, target, "", health.Opts{})
+			if err != nil {
+				t.Fatalf("%s: %v", name, err)
+			}
+			v := reflect.ValueOf(out["interfaces"])
+			if v.Kind() != reflect.Slice || v.Len() == 0 {
+				t.Errorf("%s: the collection found no ports", name)
+			} else if v.Len() >= 100 {
+				// The C1300X lists its whole stack's ifIndex space; only
+				// the ports that exist are kept.
+				t.Errorf("%s: %d ports, the not-present stack slots were kept", name, v.Len())
+			}
+		})
+		t.Logf("%s: health %d requests", name, n)
+		if n > b.health {
+			t.Errorf("%s: a full health collection took %d requests, budget %d", name, n, b.health)
+		}
+		keys := append(append([]string{}, everyCycle...), onSettings...)
+		n = measure(t, name, func(db *mib.DB, target map[string]any) {
+			out, _, err := collector.CollectModules(db, target, keys)
+			if err != nil {
+				t.Fatalf("%s: %v", name, err)
+			}
+			for _, k := range keys {
+				if _, ok := out[k]; !ok {
+					t.Errorf("%s: module %s was not read", name, k)
+				}
+			}
+		})
+		t.Logf("%s: settings %d requests", name, n)
+		if n > b.settings {
+			t.Errorf("%s: the settings read took %d requests, budget %d", name, n, b.settings)
+		}
+	}
+}

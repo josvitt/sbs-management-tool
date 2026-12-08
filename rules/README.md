@@ -7,8 +7,8 @@ and an update replaces it.
 
 | File | What it holds | Read by |
 | --- | --- | --- |
-| `never-read.json` | Objects no request may read, because reading them has crashed a switch. | `snmp-core.js` (the per-switch gate) |
-| `proven-reads.json` | For each product line, the objects proven safe to read there, and the ones the app reads without proof yet. | `test/proven-reads.test.js` |
+| `never-read.json` | Objects no request may read, because reading them has crashed a switch. | `go/internal/snmpx` (the per-switch gate) |
+| `proven-reads.json` | For each product line, the objects proven safe to read there, and the ones the app reads without proof yet. | A record; `go/internal/snmpx/provenreads_test.go` checks it |
 
 The product registry (lines, MIB files, model matching, MIB-proven features
 and each PoE model's datasheet budget) is `public/mib/products.json`, beside
@@ -29,7 +29,7 @@ the MIB files, because the browser fetches it too. Its fields are below.
 
 OIDs are dotted decimal without a leading dot; "before" and "after" are
 SNMP order (arc by arc, numerically). A new entry gets a case in
-`test/never-read.test.js` and a note in `docs/SWITCH-NOTES.md`.
+`go/internal/snmpx/neverread_test.go` and a note in `docs/SWITCH-NOTES.md`.
 
 ## proven-reads.json
 
@@ -41,14 +41,17 @@ SNMP order (arc by arc, numerically). A new entry gets a case in
 | `objects` | `[name, oid]` for each object a switch of the line answered while the app read it, in OID order: reading these is proven safe on the line. `oid` is a scalar or a column of the line's own MIB database. Where that database does not define the object the switch answered for, the entry is the one instance answered (`switch001.210.1.0`), named from the nearest branch. |
 | `notProven` | `[name, oid]` for each object the app reads on the line that no recording holds an answer for: an empty table answers nothing, and a read added after the recording has none in it. These are not known to be unsafe, only not proven. |
 
-`node scripts/proven-reads.js` writes the file: it names every varbind of
-each recording in `test/fixtures/live` by the line's MIB database, then
-replays the app's own collection against the recording and lists each read
-that starts at no proven object, under one or above one. The test fails when
-the file is out of date, so a new read the app makes shows up in the diff,
-in `notProven` until a recording proves it. It also fails if either list
-holds an object `never-read.json` forbids. A new read-only recording
-(`scripts/record-switch.js`) moves reads from `notProven` to `objects`.
+A Node tool, `scripts/proven-reads.js`, wrote the file: it named every
+varbind of each recording in `test/fixtures/live` by the line's MIB
+database, then replayed the app's own collection against the recording and
+listed each read that started at no proven object, under one or above one.
+That tool and the recorder (`scripts/record-switch.js`) were removed with
+the rest of Node in 2.84.0; the last commit that has them is
+[04e42b4](https://github.com/josvitt/sbs-management-tool/tree/04e42b4342179595feb523f5addc080f18c71bd0/scripts).
+The file is now a record kept by hand: a new read goes in `notProven` in the
+same pull request. `go/internal/snmpx/provenreads_test.go` fails if either
+list holds an object `never-read.json` forbids, or names a recording that is
+not in the repository.
 
 ## products.json (`public/mib/`)
 

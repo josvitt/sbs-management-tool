@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strconv"
 	"sync"
+	"sync/atomic"
 )
 
 // Agent is a recorded switch as a real SNMP agent on UDP: SNMPv2c GET,
@@ -19,6 +20,8 @@ import (
 type Agent struct {
 	Switch *Switch
 	Port   int
+	// Requests counts the SNMP messages the agent has taken.
+	Requests atomic.Int64
 
 	conn *net.UDPConn
 	http *http.Server
@@ -84,6 +87,7 @@ func Listen(sw *Switch, port int) (*Agent, error) {
 			if err != nil {
 				return
 			}
+			a.Requests.Add(1)
 			if out := sw.Answer(append([]byte{}, buf[:n]...)); out != nil {
 				conn.WriteToUDP(out, from)
 			}

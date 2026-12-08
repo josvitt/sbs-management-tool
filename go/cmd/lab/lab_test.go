@@ -178,3 +178,22 @@ func TestTheRunnerGuardRefusesPullRequestsForksAndOtherWorkflows(t *testing.T) {
 		}
 	}
 }
+
+// Node was removed in 2.84.0: no workflow sets it up or runs npm, and the
+// repository has no package.json of its own (the bundle's is generated).
+func TestNoWorkflowUsesNode(t *testing.T) {
+	root := repoRoot(t)
+	dir := filepath.Join(root, ".github", "workflows")
+	ents, _ := os.ReadDir(dir)
+	for _, e := range ents {
+		raw, _ := os.ReadFile(filepath.Join(dir, e.Name()))
+		if regexp.MustCompile(`setup-node|\bnpm (ci|test|run|install)\b|\bnode --test\b`).Match(raw) {
+			t.Errorf("%s uses Node", e.Name())
+		}
+	}
+	for _, f := range []string{"package.json", "package-lock.json", "tsconfig.json"} {
+		if _, err := os.Stat(filepath.Join(root, f)); err == nil {
+			t.Errorf("%s is back", f)
+		}
+	}
+}

@@ -253,9 +253,8 @@ All of these are in the app folder. None of them are replaced by an update.
 ## Development
 
 The app is written in Go (`go/`) and the browser code in plain JavaScript
-(`public/`). Working on it needs [Go](https://go.dev/dl/), and
-[Node](https://nodejs.org/) only to run the browser tests and the tests in
-`test/`. Nothing the app runs, builds or ships uses Node.
+(`public/`). Working on it needs only [Go](https://go.dev/dl/): nothing in the
+repository uses Node or npm.
 
 - `cd go && go build ./cmd/sbs-server` builds the server; `go test ./...`
   runs its tests.
@@ -264,26 +263,30 @@ The app is written in Go (`go/`) and the browser code in plain JavaScript
   page loads (`go test ./...` fails while the two differ).
 - `scripts/build-bundle.sh` builds what a release carries, and
   `go run ./cmd/check-bundle` checks it.
-- `npm test` runs the tests in `test/`. They include a replay of a real
-  C1300-24MGP-4X with private details removed (`test/fixtures/live/`).
-  GitHub runs them on every push and pull request.
+- The tests include a replay of a real C1300-24MGP-4X with private details
+  removed (`test/fixtures/live/`), and the page scripts' own tests, which run
+  in Go's JavaScript engine (`go/internal/pagetest/`). GitHub runs them on
+  every push and pull request.
+- `cd go && go run ./cmd/test-app` runs the app against that recorded
+  switch, to try a page in a browser.
 - `cd go && go test ./e2e/` runs the browser tests (`go/e2e/`): the real
   app in Chrome or Chromium against the same recorded switch, with each flow
   clicked through to its end. It uses the Chrome it finds, or the one
   `SBS_CHROME` names. GitHub runs them too.
-- `scripts/switch-test-*.js` are supervised tests against a real switch.
-  Each one records the switch's state, makes its writes through the app's
-  own code, reads them back and puts everything back. They never save the
-  configuration. They share `scripts/lib/switch-test-kit.js`, and
-  `docs/SWITCH-NOTES.md` says what each one proved.
+- The lab program (`go/cmd/lab`, `lab list` names its tests) runs
+  supervised tests against a real switch. Each one records the switch's
+  state, makes its writes through the app's own code, reads them back and
+  puts everything back. They never save the configuration. They share
+  `go/internal/labkit`, and `docs/SWITCH-NOTES.md` says what each one
+  proved.
 - **Live tests on the lab switch, unattended:** the **Live switch tests**
   workflow runs them on 192.168.98.253 from a self-hosted runner in the lab,
   backs the switch up first and puts it back afterwards
-  (`scripts/lab-guard.js`, `scripts/lab-run.js`). Setup and safety:
+  (`lab backup`, `lab run`, `lab restore`). Setup and safety:
   [docs/LAB-RUNNER.md](docs/LAB-RUNNER.md).
 - **Releases:** every merge to `main` is published as a GitHub release,
-  but only once its tests pass. In the pull request, bump `version` in
-  `package.json` and add `release-notes/v<version>.md` in plain language.
+  but only once its tests pass. In the pull request, bump the version in
+  `VERSION` and add `release-notes/v<version>.md` in plain language.
   Without them, the release takes the next patch number and builds its
   notes from the pull request titles.
 

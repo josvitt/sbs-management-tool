@@ -51,17 +51,18 @@ Read first, every time: `docs/MODULE-STANDARD.md` §0 (rules 1 to 8) and §B6–
 
 ## 4. Prove it offline
 
-- Add `test/<module>.test.js` with `test/support/fake-snmp.js`, seeded with the
-  switch-made rows from step 2. Assert the exact SET plan, the undo on a refused step,
+- Add a Go test beside the write (`go/internal/...`, against a recorded switch from
+  `go/internal/testswitch` or a page-script test in `go/internal/pagetest/js/`),
+  seeded with the switch-made rows from step 2. Assert the exact SET plan, the undo on a refused step,
   and that the read-back decides.
-- `npm test`, `cd go && go test ./...` and `go run ./cmd/build-app` must pass. For a panel, check it in a browser against
-  `scripts/replay-server.js` at 1600 px and 390 px wide.
+- `cd go && go test ./...` and `go run ./cmd/build-app` must pass. For a panel, check it in a browser against
+  `go run ./cmd/test-app` at 1600 px and 390 px wide.
 
 ## 5. Prove it on the switch (needs Joe's typed approval each time)
 
-- Write or extend `scripts/switch-test-<area>.js`, modelled on the existing ones:
-  run the app's own routes on 127.0.0.1 (or `scripts/lib/browser-writes.js` for the
-  browser's code), record the state first, make each write, read it back, put
+- Write or extend a lab test in `go/internal/labtests/<area>.go`, modelled on the
+  existing ones: run the app's own routes on 127.0.0.1 (or `labkit.LoadPageWrites`
+  for the browser's code), record the state first, make each write, read it back, put
   everything back, compare, and end with `RESTORED OK` or `NOT RESTORED`.
 - Community from `SBS_COMM`, never written to the results. Test port gi1/0/4 on
   192.168.98.253 unless Joe says otherwise. Never save the config (no `rlCopy` to
@@ -79,6 +80,6 @@ firmware version and date, and show the setting read-only with the reason.
 ## 7. Ship it
 
 - Add the findings to `docs/SWITCH-NOTES.md` (what was proven, on which firmware, date).
-- Bump `package.json` (and `package-lock.json`), add `release-notes/v<version>.md` in
+- Bump `VERSION`, add `release-notes/v<version>.md` in
   plain language (what changed for Joe, then "Under the hood").
 - One pull request per feature. Every merge to main is published as a GitHub release.

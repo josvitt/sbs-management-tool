@@ -4,7 +4,7 @@ The section list's Configure group follows the C1300 web GUI's main menu
 (Advanced view): its chapters, in its order and with its names. This file is
 that menu, read from the lab switch (C1300-24MGP-4X, 2026-12-04) out of the
 GUI's own menu data, with where each page is in this app, or **not in the
-app**. test/pages.test.js reads the names between the two markers below: a
+app**. go/internal/pagetest/js/pages.test.js reads the names between the two markers below: a
 Configure page must carry one of them, or be one of the app's own pages.
 
 The GUI hides some entries on this model (a separate SPAN entry, a second

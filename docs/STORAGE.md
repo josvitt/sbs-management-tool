@@ -4,7 +4,7 @@ Every file the server writes, byte for byte where it matters, so a server
 written in another language can read what this one left and leave what this
 one reads. Each one lives in the install folder (the folder holding
 the program), and an update never touches any of them (`protected` in
-`go/internal/updater/boot.go`; `docs/UPDATE-PROTOCOL.md`). `test/storage-spec.test.js` holds the
+`go/internal/updater/boot.go`; `docs/UPDATE-PROTOCOL.md`). `go/internal/updater/docs_test.go` holds the
 code to this page.
 
 | Name | What it is | Format | Secret |

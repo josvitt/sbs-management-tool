@@ -241,7 +241,7 @@ note it here), never as inline styles on a one-off node.
   and `PAGES` for a reason. Configure is the switch's own web page (Advanced
   view): its chapters in its order, and each page under the name and in the
   chapter the switch gives it (docs/GUI-COVERAGE.md, checked by
-  test/pages.test.js). A new feature goes on the page the switch has it on, and
+  go/internal/pagetest/js/pages.test.js). A new feature goes on the page the switch has it on, and
   the coverage file says so; a part of a card that belongs on another page
   shows there through the card's `pages` (its sections or parts), not a copy.
 - **Plate** (`.shead.plate`, 33-shell.js): the switch name with a pencil
@@ -662,7 +662,7 @@ on the periodic timer is a cost decision, not just a correctness one.
   the gate alone sets the pace: the old 20 ms pause between a walk's requests
   (`SNMP_PACE_MS`) defaults to 0, because with the gate in place it only kept
   each walk below the budget. Set it for a switch that needs gentler traffic.
-- **Every read's cost is tested.** `test/request-budget.test.js` replays each
+- **Every read's cost is tested.** `go/internal/api/budget_test.go` replays each
   recorded switch (`test/fixtures/live/*-agent.json`) and fails when a full
   collection or the settings read sends more requests than its ceiling. A
   feature that genuinely needs more raises the ceiling in the same change and

@@ -1,6 +1,7 @@
 # The lab runner: live switch tests, unattended
 
-The live switch tests (`scripts/switch-test-*.js`) run on the lab switch,
+The live switch tests (the lab program, `go/cmd/lab`; the tests are in
+`go/internal/labtests`) run on the lab switch,
 **192.168.98.253** (a Cisco C1300), from a GitHub Actions *self-hosted runner*
 on a machine in the lab. Nobody has to watch: the run backs the switch up
 first and puts it back afterwards, whatever happened in between.
@@ -13,22 +14,22 @@ tests use is not affected; it stays as it is.
 The workflow is `.github/workflows/live-switch-tests.yml` (**Live switch
 tests** in the Actions tab).
 
-1. **Back up.** `scripts/lab-guard.js backup` cancels any reboot left
+1. **Back up.** `lab backup` cancels any reboot left
    scheduled on the switch, saves running to startup if they differ (so a
    reboot brings back exactly what was there), and copies the running and
    startup configurations to a folder **on the runner machine**:
    `SBS_LAB_BACKUP_DIR\run-<run number>-<attempt>`. The newest 30 are kept.
-2. **Run the tests**, one by one (`scripts/lab-run.js`). After each one the
+2. **Run the tests**, one by one (`lab run`). After each one the
    switch's configurations are compared with the backup. A test that left
    anything different is named in the results, and the switch is put back
    before the next test: startup is copied back if it changed, then the
    switch is rebooted, which loads startup. If the switch cannot be put back,
    the run stops there.
 3. **Put back**, always, even when a test failed or the run was cancelled
-   (`scripts/lab-guard.js restore`): one more compare, and the same put-back
+   (`lab restore`): one more compare, and the same put-back
    if anything differs. The run ends with RESTORED OK or NOT RESTORED.
 
-The scripts refuse any address but `SBS_LAB_HOST` (192.168.98.253, set in the
+The lab program refuses any address but `SBS_LAB_HOST` (192.168.98.253, set in the
 workflow), so no other switch can be touched.
 
 **What stays private.** This repository is public, so its job logs and
@@ -39,11 +40,12 @@ The full differences are kept next to the backup on the runner
 (`diff-*.txt`). The tests' own results files (uploaded as `lab-results`,
 kept 14 days) never contain the community.
 
-**Which tests.** `all` is every `switch-test-*.js` except `ssh-host-key`,
-which replaces the switch's SSH host key and cannot be fully undone. Name it
-to run it. The probes (`switch-probe-*.js`) run only when named, as
-`probe-<name>`. Names are the script names without `switch-test-`, for
-example `vlans,ports,probe-pnp`; `routed-port` is `scripts/switch-test.js`.
+**Which tests.** `all` is every test `lab list` names except
+`ssh-host-key`, which replaces the switch's SSH host key and cannot be fully
+undone. Name it to run it. A list is comma-separated, for example
+`vlans,ports`. The one-off probes and recording tools of the Node days were
+removed in 2.84.0; the last commit that had them is
+[04e42b4](https://github.com/josvitt/sbs-management-tool/tree/04e42b4342179595feb523f5addc080f18c71bd0/scripts).
 
 ## Starting a run
 
@@ -57,11 +59,9 @@ example `vlans,ports,probe-pnp`; `routed-port` is `scripts/switch-test.js`.
   ```
 
 Every test runs against the Go server, as the app ships
-(`scripts/lib/switch-test-kit.js startApp`). A name ending `@go`
-(`system@go`), from when the tests could also run the Node server's routes
-in their own process, is still taken and runs the same test.
+(`labkit` `StartApp`).
 
-A `:flag` after the name (`maint:roundtrip`, `maint:roundtrip@go`) adds
+A `:flag` after the name (`maint:roundtrip`) adds
 `--flag` to the test's arguments, for the steps a test runs only when asked.
 
 Only one run uses the switch at a time; a second one waits for the first.
@@ -222,7 +222,7 @@ key, a certificate, a file on flash) is not covered by the backup.
 
 ## Proven on the lab switch
 
-5 Dec 2026, .253 (C1300-24MGP-4X), from the Windows PC with the scripts run by
+5 Dec 2026, .253 (C1300-24MGP-4X), from the Windows PC with the scripts of the time run by
 hand: the backup saved running to startup (it had unsaved changes) and copied
 both, 171 lines each, in about 9 s; a compare read SAME AS THE BACKUP;
 `lab-run.js --tests=logs` passed 10 of 10 checks with the switch as backed up
