@@ -1701,7 +1701,27 @@ test `stack-actions`):
   offer it; `stack-actions` tries it each run and says whether that changed.
   The stacking ports' IF-MIB counters read 0 octets in, so they carry no
   traffic counts to clear.
-- Not done yet: `rlCascadeAdminTable` (which ports stack; its 16-byte
-  `IndexList` read 00000000000003000000000000000000 on both units and its bit
-  order is not known), the stack order (`rlPhdStackOrderTable` was empty)
-  and the locator's LED colour (the enum is not known).
+- Not done: the stack order (`rlPhdStackOrderTable` was empty).
+
+### Stack ports and automatic numbering (v2.89)
+
+Same stack and firmware, 8 Dec 2026 (the lab test `stack-probe`, after Joe
+chose te1 and te3 for both units in the switch's web page):
+
+- `rlCascadeAdminIndexList` (`rlCascadeAdminTable`, by unit; "after reset"
+  in the MIB) read 00000000000003000000000000000000 with te1 and te2 chosen,
+  and 00000000000005000000000000000000 with te1 and te3. It is a bit map of
+  the unit's own port numbers, the lowest bit of each byte first: port p is
+  bit p-1 (te1 is port 49, bit 48, byte 6 bit 0). Unit 2 uses the same bits
+  for its own te1 to te4 (ifIndex 101 to 104), so the ifIndex is the unit's
+  first ifIndex (`rlPhdModuleStartingPort`) plus the bit.
+  `rlCascadeSupportedPortList` in the same table is an ordinary PortList
+  (highest bit first, by ifIndex): f0 in byte 6 on unit 1, 0f in byte 12 on
+  unit 2.
+- `rlCascadeAdminUnitId` 0 means every unit, by the MIB; the app sets each
+  unit's row instead, all in one PDU.
+- `rlStackActiveUnitIdAfterReset` took 0 and read it back: 0 is the auto
+  setting in the MIB's range (0..255). Joe: unit numbers must all be
+  different, or all auto; two units on one number do not form a stack.
+- The locator's lights are green (Joe, at the switch). The app only sets the
+  pattern (blink); there is no colour object to set.
