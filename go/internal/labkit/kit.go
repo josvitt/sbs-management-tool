@@ -21,6 +21,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/josvitt/sbs-management-tool/go/internal/mib"
+	"github.com/josvitt/sbs-management-tool/go/internal/reads"
 	"github.com/josvitt/sbs-management-tool/go/internal/snmpx"
 	"github.com/josvitt/sbs-management-tool/go/internal/testapp"
 	"github.com/josvitt/sbs-management-tool/go/internal/testswitch"
@@ -149,11 +151,7 @@ func (k *Kit) RefuseIfAppRunning(extra string) {
 // test asks. TFTP is on the port the switch uses (69, or TFTP_PORT): the
 // switch cannot be told another.
 func (k *Kit) StartApp() error {
-	known := os.Getenv("SBS_KNOWN_HOSTS_FILE")
-	if known == "" && k.Root != "" {
-		known = filepath.Join(k.Root, "known-hosts.json")
-	}
-	env := map[string]string{"COLLECT_INITIAL_DELAY_MS": "3600000", "SBS_KNOWN_HOSTS_FILE": known, "TFTP_PORT": os.Getenv("TFTP_PORT")}
+	env := map[string]string{"COLLECT_INITIAL_DELAY_MS": "3600000", "SBS_KNOWN_HOSTS_FILE": k.KnownHosts(), "TFTP_PORT": os.Getenv("TFTP_PORT")}
 	if v := os.Getenv("SNMP_MAX_RPS"); v != "" {
 		env["SNMP_MAX_RPS"] = v
 	} else {
@@ -682,4 +680,22 @@ func (k *Kit) Restored(final []string) bool {
 		k.Say("NOT RESTORED")
 	}
 	return ok
+}
+
+// KnownHosts is the file of trusted SSH keys the app is given:
+// SBS_KNOWN_HOSTS_FILE, or known-hosts.json in the repository.
+func (k *Kit) KnownHosts() string {
+	if f := os.Getenv("SBS_KNOWN_HOSTS_FILE"); f != "" || k.Root == "" {
+		return f
+	}
+	return filepath.Join(k.Root, "known-hosts.json")
+}
+
+// Reader is the app's own reader on a fresh session: call done when finished.
+func (k *Kit) Reader() (r *reads.R, done func(), err error) {
+	s, err := k.Session()
+	if err != nil {
+		return nil, nil, err
+	}
+	return reads.New(s, mib.Load(filepath.Join(k.Root, "public", "mib", "oid-db.json"))), func() { s.Close() }, nil
 }

@@ -165,7 +165,9 @@ func runQos(k *labkit.Kit, a Args) int {
 			step("queue "+q.G("queue").S()+" shaper off on port "+ps, "/api/qos/queue-shaper", labkit.M{"ifIndex": p, "queue": qn, "cir": 0}, func(d, _ labkit.Reply) bool { _, ok := qShaped(d, p, qn); return !ok })
 		}
 		defaults := func(m string) func(d, _ labkit.Reply) bool {
-			return func(d, _ labkit.Reply) bool { return d.J(m).Every(func(e labkit.J) bool { return e.G("queue").Eq(e.G("default").V) }) }
+			return func(d, _ labkit.Reply) bool {
+				return d.J(m).Every(func(e labkit.J) bool { return e.G("queue").Eq(e.G("default").V) })
+			}
 		}
 		step("CoS map back to the defaults", "/api/qos/restore-map", labkit.M{"map": "cos"}, defaults("cosMap"))
 		step("DSCP map back to the defaults", "/api/qos/restore-map", labkit.M{"map": "dscp"}, defaults("dscpMap"))

@@ -60,3 +60,20 @@ func onOff(b bool) string {
 }
 
 func itoa(n int) string { return strconv.Itoa(n) }
+
+// portArg is an optional port ifIndex given as the first argument after
+// the address (def when there is none); the results folder then follows it.
+func portArg(k *labkit.Kit, a Args, def int) int {
+	if len(a.Pos) == 0 {
+		return def
+	}
+	n, err := strconv.Atoi(a.Pos[0])
+	if err != nil || n < 0 {
+		return def
+	}
+	k.OutDir = ""
+	if len(a.Pos) > 1 {
+		k.OutDir = a.Pos[1]
+	}
+	return n
+}
