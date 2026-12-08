@@ -31,8 +31,8 @@
     ['telnetIdleSec', 'Telnet idle sign-out', 'Signs out of a Telnet session after this long without typing.', 'minutes', 60, 1, 65535],
     ['webIdleSec', 'Web page idle sign-out (HTTP)', 'Signs out of the switch\u2019s web page after this long without a click.', 'minutes', 60, 1, 65535],
     ['webHttpsIdleSec', 'Web page idle sign-out (HTTPS)', 'The same, over HTTPS.', 'minutes', 60, 1, 65535],
-    ['webMaxSec', 'Web session limit (HTTP)', 'Signs out of the web page this long after signing in, however busy. Shown only: the switch refuses every value sent over SNMP.', 'hours', 3600, 1, 168, true],
-    ['webHttpsMaxSec', 'Web session limit (HTTPS)', 'The same, over HTTPS. Shown only, for the same reason.', 'hours', 3600, 1, 168, true],
+    ['webMaxSec', 'Web session limit (HTTP)', 'Signs out of the web page this long after signing in, however busy. Read only here: the switch refuses a change from this app, so set it on the switch.', 'hours', 3600, 1, 168, true],
+    ['webHttpsMaxSec', 'Web session limit (HTTPS)', 'The same, over HTTPS. Read only here, for the same reason.', 'hours', 3600, 1, 168, true],
     ['passwordDays', 'Password expiry', 'Local users must choose a new password after this many days.', 'days', 1, 1, 365],
     ['delaySec', 'Delay after a failed sign-in', 'Makes the next try wait, which slows down password guessing.', 'seconds', 1, 1, 10]
   ];
@@ -368,7 +368,7 @@
     const meShape = me && me.ways.length ? 'm' : '';
     if (s._ktReconcile && p._meShape !== meShape) { s._ktStructural = true; return; }
     p._meShape = meShape;
-    sub('Sign-in methods', 'What each way in checks a password against, in the order the switch tries. Shown only; change them on the switch.');
+    sub('Sign-in methods', 'What each way in checks a password against, in the order the switch tries. Read only here; change them on the switch.');
     if (me && me.ways.length) {
       mountInto(body, s, p, 'access:methods', ['Way in', 'Sign in', 'Enable (privileged)'], me.ways.map((w) => ({
         key: 'way:' + w.way,

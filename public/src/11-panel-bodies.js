@@ -567,7 +567,7 @@
               { v: st.up ? speedWords(r.rlifPresentHighSpeed) : '\u2014', mono: true },
               { v: vlanWords(x) },
               poe ? powerCell(poe, r.index, st.up) : { v: '\u2014' },
-              { v: pluggedWords(x), tag: lag.get(String(r.index)) ? 'In ' + lag.get(String(r.index)) : undefined },
+              { v: pluggedWords(x, true), tag: lag.get(String(r.index)) ? 'In ' + lag.get(String(r.index)) : undefined },
               { actions: {
                 name, ifIndex: r.index, poePort, adminUp, uplink, fault: !!st.fault, detail,
                 l2l3: l2l3ByIf.get(String(r.index)) || '', hasL2L3Data: hasL2L3
