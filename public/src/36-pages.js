@@ -18,7 +18,7 @@
       { key: 'activity', title: 'Events and logs' },
       { key: 'drops', title: 'Drops and hardware' }] },
     { group: 'Configure', items: [
-      { title: 'Administration', kids: [['users', 'User Accounts'], ['system', 'Time Settings'], ['neighbors', 'Discovery - LLDP'], ['cdp', 'Discovery - CDP']] },
+      { title: 'Administration', kids: [['stack', 'Stack Management'], ['users', 'User Accounts'], ['system', 'Time Settings'], ['neighbors', 'Discovery - LLDP'], ['cdp', 'Discovery - CDP']] },
       { title: 'Port Management', kids: [['ports', 'Port Settings'], ['errrec', 'Error Recovery Settings'], ['loopback', 'Loopback Detection Settings'],
         ['lag', 'Link Aggregation'], ['udld', 'UDLD'], ['poe', 'PoE'], ['green', 'Green Ethernet']] },
       { title: 'VLAN Management', kids: [['vlans', 'VLAN Settings'], ['vlanports', 'Port VLAN Membership'], ['voice', 'Voice VLAN']] },
@@ -48,6 +48,7 @@
     home: { title: 'Health' },
     activity: { title: 'Events and logs' },
     drops: { title: 'Drops and hardware' },
+    stack: { title: 'Stack Management' },
     users: { title: 'User Accounts' },
     system: { title: 'Time Settings' },
     neighbors: { title: 'Discovery - LLDP' },

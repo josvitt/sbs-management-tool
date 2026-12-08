@@ -1416,6 +1416,8 @@
     // Accounts, the clock and SNTP on Time Settings, the management access
     // list on Security, Mgmt Access Method, the services on TCP/UDP Services
     // and auto-provisioning on File Management, DHCP Auto Update.
+    // The stack, laid out as the switch's own Stack Management page (43-stack.js).
+    { key: 'stackmgmt', title: 'Stack Management', page: 'stack', untitled: true, needs: () => true },
     { key: 'system', title: 'Clock and time servers', page: 'system', needs: () => true,
       pages: { system: { title: 'System Time and SNTP', sections: ['Clock', 'Time servers'] },
         users: { title: 'User Accounts', sections: ['Local users'] },
@@ -2683,6 +2685,7 @@
     signins: [],
     conns: [],
     nbchecks: ['lldp', 'interfaces'],
+    stackmgmt: ['stack', 'interfaces'],
     acldenies: ['interfaces'],
     qdrops: [],
     stormdrops: [],
@@ -6959,105 +6962,6 @@
     head.insertBefore(wrap, head.querySelector('.panel-act'));
   }
 
-  // The stack's own actions (/api/stack/*), under the stack tables. Each
-  // one is a write to the switch; the snapshot is refreshed after it so the
-  // roles and numbers show what the stack did.
-  function stackAction(btn, s, url, body, failLabel) {
-    return runButtonAction(btn, {
-      failLabel,
-      run: () => apiPost(url, Object.assign({ target: s.target }, body || {})),
-      settle: () => syncView(s, { nudge: true })
-    }).catch(() => { /* toast already shown by the helper */ });
-  }
-
-  // One unit picked, then: flash its lights to find it in the rack, make it
-  // the active unit, restart it. Below: give a unit another number from its
-  // next restart.
-  function stackControls(s, units) {
-    const dv = cellValue;
-    const wrap = el('div', '');
-    const pick = (opts, value, title) => {
-      const e = selectInput(opts, value);
-      e.className = 'sw-mini-select';
-      e.title = title;
-      return e;
-    };
-    const unitOpts = units.map((u) => ({ label: String(dv(u.unit)), value: String(dv(u.unit)) }));
-    const first = String(dv(units[0].unit));
-    const row1 = el('div', 'tbl-add');
-    const which = pick(unitOpts, first, 'The unit to act on');
-    const n = () => Number(which.value);
-    row1.appendChild(el('span', 'sw-mini-label', 'Unit'));
-    row1.appendChild(which);
-    row1.appendChild(el('span', 'sw-mini-label', ''));
-    row1.appendChild(actGroup([
-      actBtn('Flash lights', (e) => stackAction(e.currentTarget, s, '/api/stack/locate', { unit: n(), seconds: 30 }, 'Flash lights'),
-        '', 'Blink the unit’s lights for 30 seconds, to find it in the rack'),
-      actBtnConfirm('Make active', (e) => stackAction(e.currentTarget, s, '/api/stack/make-active', { unit: n() }, 'Make active'),
-        'danger', 'Make this unit the one that runs the stack', {
-          explain: 'The stack hands control to this unit. The switch may stop answering for a minute or two while it does.'
-        }),
-      actBtnConfirm('Restart unit', (e) => stackAction(e.currentTarget, s, '/api/stack/reload-unit', { unit: n() }, 'Restart unit'),
-        'danger', 'Restart this unit only', {
-          explain: 'Every port on this unit goes down for a few minutes. If it is the active unit, the standby unit takes over and the switch may stop answering for a minute or two; unsaved changes are lost.'
-        })]));
-    wrap.appendChild(row1);
-    const row2 = el('div', 'tbl-add');
-    const re = pick(unitOpts, first, 'The unit to renumber');
-    const to = pick([1, 2, 3, 4, 5, 6, 7, 8].map((k) => ({ label: String(k), value: String(k) })), first, 'Its number from its next restart');
-    // Two units on one number do not form a stack: the numbers are all set
-    // by hand and all different, or all automatic.
-    const numbering = pick([{ label: 'auto', value: 'auto' }, { label: 'by hand, as now', value: 'manual' }], 'auto', 'How every unit is numbered from its next restart');
-    row2.appendChild(el('span', 'sw-mini-label', 'Renumber unit'));
-    row2.appendChild(re);
-    row2.appendChild(el('span', 'sw-mini-label', 'as unit'));
-    row2.appendChild(to);
-    row2.appendChild(el('span', 'sw-mini-label', ''));
-    row2.appendChild(actGroup([
-      actBtnConfirm('Set', (e) => stackAction(e.currentTarget, s, '/api/stack/renumber',
-        { unit: Number(re.value), to: Number(to.value) }, 'Renumber'), '', 'The unit takes the new number when it next restarts', {
-        explain: 'The unit keeps its number until it next restarts. From then on its ports are named with the new number, such as gi3/0/1 for unit 3.'
-      })]));
-    wrap.appendChild(row2);
-    const row3 = el('div', 'tbl-add');
-    row3.appendChild(el('span', 'sw-mini-label', 'Number every unit'));
-    row3.appendChild(numbering);
-    row3.appendChild(el('span', 'sw-mini-label', ''));
-    row3.appendChild(actGroup([
-      actBtnConfirm('Set', (e) => stackAction(e.currentTarget, s, '/api/stack/renumber', { to: numbering.value }, 'Number every unit'),
-        '', 'Applies to every unit from its next restart', {
-          explain: 'Every unit takes this from its next restart. Units numbered by hand keep the numbers they have now.'
-        })]));
-    wrap.appendChild(row3);
-    // The ports each unit stacks on from its next restart (rlCascadeAdminIndexList),
-    // by the switch's short names (te1 to te4).
-    const short = (name) => String(name).replace(/^([a-z]+)\d+\/\d+\/(\d+)$/i, '$1$2');
-    const capable = String(dv(units[0].stackCapable) || '').split(', ').filter(Boolean).map(short);
-    if (capable.length) {
-      const nowNext = String(dv(units[0].stackPortsNext) || '').split(', ').filter(Boolean).map(short);
-      const portOpts = capable.map((c) => ({ label: c, value: c }));
-      const p1 = pick(portOpts, nowNext[0] || capable[0], 'The first stack port');
-      const p2 = pick([{ label: 'none', value: '' }].concat(portOpts), nowNext[1] || '', 'The second stack port');
-      const sp = pick([{ label: 'every unit', value: '0' }].concat(unitOpts.map((o) => ({ label: 'unit ' + o.label, value: o.value }))), '0', 'The units to change');
-      const row4 = el('div', 'tbl-add');
-      row4.appendChild(el('span', 'sw-mini-label', 'Stack ports on'));
-      row4.appendChild(sp);
-      row4.appendChild(el('span', 'sw-mini-label', 'are'));
-      row4.appendChild(p1);
-      row4.appendChild(el('span', 'sw-mini-label', 'and'));
-      row4.appendChild(p2);
-      row4.appendChild(el('span', 'sw-mini-label', ''));
-      row4.appendChild(actGroup([
-        actBtnConfirm('Set', (e) => stackAction(e.currentTarget, s, '/api/stack/ports',
-          { unit: Number(sp.value), ports: [p1.value, p2.value].filter((x, i, a) => x && a.indexOf(x) === i) }, 'Stack ports'),
-          'danger', 'The units stack on these ports from their next restart', {
-            explain: 'The change takes effect when the units next restart. If the cables are not on these ports then, the units come up as separate switches.'
-          })]));
-      wrap.appendChild(row4);
-    }
-    return wrap;
-  }
-
   function paintBuiltin(s, key, body, p) {
     // SNMP configuration does not depend on a health collection, so it is
     // handled before the "no data yet" gate the health panels sit behind.
@@ -7095,6 +6999,7 @@
     if (key === 'signins') { paintSigninsPanel(s, body, p); return; }
     if (key === 'conns') { paintConnectionsPanel(s, body, p); return; }
     if (key === 'nbchecks') { paintNeighbourChecksPanel(s, body, p); return; }
+    if (key === 'stackmgmt') { paintStackPanel(s, body, p); return; }
     if (key === 'acldenies') { paintAclDeniesPanel(s, body, p); return; }
     if (key === 'access') { paintAccessPanel(s, body, p); return; }
     if (key === 'qdrops') { paintQueueDropsPanel(s, body, p); return; }
@@ -7258,7 +7163,6 @@
                 { v: dv(l.speed) === 'auto' ? '' : dv(l.speed) },
                 { v: l.neighbourPort ? 'Unit ' + dv(l.neighbourUnit) + ', ' + dv(l.neighbourPort) : '' }]), links, (r) => r.index));
           }
-          if (s.target && units.length && !s._ktReconcile) body.appendChild(stackControls(s, units));
         }
 
         if (!s._ktReconcile && !body.children.length) {
@@ -18704,7 +18608,7 @@
       { key: 'activity', title: 'Events and logs' },
       { key: 'drops', title: 'Drops and hardware' }] },
     { group: 'Configure', items: [
-      { title: 'Administration', kids: [['users', 'User Accounts'], ['system', 'Time Settings'], ['neighbors', 'Discovery - LLDP'], ['cdp', 'Discovery - CDP']] },
+      { title: 'Administration', kids: [['stack', 'Stack Management'], ['users', 'User Accounts'], ['system', 'Time Settings'], ['neighbors', 'Discovery - LLDP'], ['cdp', 'Discovery - CDP']] },
       { title: 'Port Management', kids: [['ports', 'Port Settings'], ['errrec', 'Error Recovery Settings'], ['loopback', 'Loopback Detection Settings'],
         ['lag', 'Link Aggregation'], ['udld', 'UDLD'], ['poe', 'PoE'], ['green', 'Green Ethernet']] },
       { title: 'VLAN Management', kids: [['vlans', 'VLAN Settings'], ['vlanports', 'Port VLAN Membership'], ['voice', 'Voice VLAN']] },
@@ -18734,6 +18638,7 @@
     home: { title: 'Health' },
     activity: { title: 'Events and logs' },
     drops: { title: 'Drops and hardware' },
+    stack: { title: 'Stack Management' },
     users: { title: 'User Accounts' },
     system: { title: 'Time Settings' },
     neighbors: { title: 'Discovery - LLDP' },
@@ -21808,6 +21713,217 @@
           x.illegal ? { pill: 'warn', v: grouped(x.illegal) } : { v: '0', mono: true },
           { v: grouped(x.actorChanges || 0), mono: true }, x.partnerChanges ? { pill: 'warn', v: grouped(x.partnerChanges) } : { v: '0', mono: true }]
       })));
+    }
+  }
+
+  // =================================================================
+  // 43-stack.js: Administration > Stack Management, laid out as the
+  // switch's own page: the stack's status and a picture of its units (pick
+  // one), then that unit's face with its stacking ports, its number after
+  // the next restart and its stack connection speed. Here too: flash the
+  // unit's lights, make it active, restart it.
+  // =================================================================
+
+  // Standard B1 family a: drawn from the collection (s.health: stackUnits,
+  // stackLinks, stackTopology), repainted whole. What is picked and not yet
+  // applied lives in s._stackSel = { unit, pick: { unit: ['te1', ...] } }.
+
+  // A stack write (/api/stack/*); the snapshot is refreshed after it so the
+  // roles, numbers and ports show what the stack did.
+  function stackAction(btn, s, url, body, failLabel, before) {
+    return runButtonAction(btn, {
+      failLabel,
+      run: () => Promise.resolve(before ? before() : null).then((pre) =>
+        (pre && !pre.ok) ? pre : apiPost(url, Object.assign({ target: s.target }, body || {}))),
+      onApplied: () => markConfigDirty(s),
+      settle: () => syncView(s, { nudge: true })
+    }).catch(() => { /* toast already shown by the helper */ });
+  }
+
+  /** te1/0/3 -> te3: the switch's own short name for a stacking port. */
+  const stackShort = (name) => String(name).replace(/^([a-z]+)\d+\/\d+\/(\d+)$/i, '$1$2');
+
+  /** a, b and c. */
+  const listWords = (xs) => (xs.length < 2 ? xs.join('') : xs.slice(0, -1).join(', ') + ' and ' + xs[xs.length - 1]);
+
+  function paintStackPanel(s, body) {
+    const dv = cellValue;
+    const h = s.health;
+    clear(body);
+    const units = (h && h.stackUnits) || [];
+    if (!h || (h.stack || []).length < 2 || !units.length) {
+      body.appendChild(el('div', 'empty-state', 'This switch is a single unit, not a stack.'));
+      return;
+    }
+    const links = h.stackLinks || [];
+    const num = (u) => Number(dv(u.unit));
+    const active = units.find((u) => dv(u.role) === 'Active');
+    const sel = s._stackSel || (s._stackSel = { unit: active ? num(active) : num(units[0]), pick: {} });
+    let unit = units.find((u) => num(u) === sel.unit);
+    if (!unit) { unit = active || units[0]; sel.unit = num(unit); }
+    const n = num(unit);
+
+    // ---- Stack Operational Status ----
+    body.appendChild(el('div', 'section-title', 'Stack Operational Status'));
+    const facts = el('div', 'stk-facts');
+    const fact = (k, v) => { facts.appendChild(el('span', 'stk-k', k)); facts.appendChild(el('span', 'stk-v', v)); };
+    fact('Stack Topology:', sentenceCase(String(h.stackTopology || 'unknown')));
+    fact('Stack Active:', active ? 'Unit ' + num(active) : 'none');
+    body.appendChild(facts);
+
+    // The units, top to bottom, joined where a stacking port joins them; a
+    // click picks the unit shown below.
+    const joined = (a, b) => links.some((l) => Number(dv(l.unit)) === a && Number(dv(l.neighbourUnit)) === b && dv(l.state) === 'active');
+    const diagram = el('div', 'stk-diagram');
+    units.forEach((u, i) => {
+      if (i > 0) {
+        const prev = num(units[i - 1]);
+        diagram.appendChild(el('div', 'stk-join' + (joined(prev, num(u)) || joined(num(u), prev) ? ' on' : ''),
+          joined(prev, num(u)) || joined(num(u), prev) ? '↕' : ''));
+      }
+      const b = el('button', 'stk-unit' + (num(u) === n ? ' is-sel' : ''));
+      b.type = 'button';
+      b.appendChild(el('span', 'stk-num', String(num(u))));
+      b.appendChild(el('span', 'stk-model', String(dv(u.model) || '')));
+      b.appendChild(el('span', 'stk-role', String(dv(u.role) || '')));
+      b.title = 'Show unit ' + num(u);
+      b.setAttribute('aria-pressed', num(u) === n ? 'true' : 'false');
+      b.addEventListener('click', () => { sel.unit = num(u); paintStackPanel(s, body); });
+      diagram.appendChild(b);
+    });
+    body.appendChild(diagram);
+
+    // ---- Unit View and Stack Port Configuration ----
+    body.appendChild(el('div', 'section-title', 'Unit View and Stack Port Configuration'));
+    body.appendChild(el('div', 'stk-unit-title', 'Unit ' + n + ' (' + (dv(unit.role) || 'Member') + ') - ' + (dv(unit.model) || '')));
+
+    // The unit's face: its copper ports as on the Front panel, then the
+    // ports that can stack (in use ones are not in the port list at all),
+    // each marked stacking or network; a click on one moves it between the two.
+    const D = derivePorts(s, h);
+    const faceUnit = facePorts(D).units.find((x) => x.unit === n);
+    const nameOf = (r) => String(dv(r.rlifPresentName) || r.index);
+    const face = el('div', 'fp-face');
+    for (const list of faceUnit ? faceUnit.blocks : []) {
+      if (list.length && isFibre(nameOf(list[0]))) continue;
+      const block = el('div', 'fp-block');
+      for (const r of list) {
+        const name = nameOf(r);
+        const poe = D.poeByPort.get(name);
+        const st = frontPortState(r, poe);
+        const b = el('button', faceClass(st, D.uplinks.get(name)), faceLabel(name));
+        b.type = 'button';
+        b.title = name + ', ' + st.word;
+        placeOnFace(b, name, list, r);
+        b.addEventListener('click', (e) => { e.stopPropagation(); openPortDetail(s, portDetail(D, r, poe)); });
+        block.appendChild(b);
+      }
+      face.appendChild(block);
+    }
+    const mine = links.filter((l) => Number(dv(l.unit)) === n);
+    const saved = String(dv(unit.stackPortsNext) || '').split(', ').filter(Boolean).map(stackShort);
+    const pick = sel.pick[n] || saved;
+    if (mine.length) {
+      const block = el('div', 'fp-block');
+      mine.forEach((l, i) => {
+        const name = String(dv(l.port));
+        const short = stackShort(name);
+        const stacking = pick.includes(short);
+        const conn = dv(l.state) === 'active';
+        const b = el('button', 'fp-port stk-port' + (stacking ? ' stk-on' : '') + (conn ? ' stk-conn' : ''), faceLabel(name));
+        b.type = 'button';
+        b.title = name + (stacking ? ', stacking port' : ', network port') +
+          (conn ? ', connected to unit ' + dv(l.neighbourUnit) + ' ' + dv(l.neighbourPort) : '') + '. Click to change.';
+        b.setAttribute('aria-pressed', stacking ? 'true' : 'false');
+        placeOnFace(b, name, mine.map((x) => x), mine[i]);
+        b.addEventListener('click', () => {
+          const next = stacking ? pick.filter((x) => x !== short) : pick.concat([short]);
+          sel.pick[n] = mine.map((x) => stackShort(dv(x.port))).filter((x) => next.includes(x));
+          paintStackPanel(s, body);
+        });
+        block.appendChild(b);
+      });
+      face.appendChild(block);
+    }
+    body.appendChild(face);
+    const legend = el('span', 'fp-legend');
+    for (const [cls, word] of [['fp-port stk-port stk-on', 'Stacking port'], ['fp-port stk-port', 'Network port'], ['fp-port stk-port stk-on stk-conn', 'Active stack connection']]) {
+      const item = el('span', 'leg');
+      item.appendChild(el('span', cls));
+      item.appendChild(el('span', null, word));
+      legend.appendChild(item);
+    }
+    body.appendChild(legend);
+
+    // Stacking ports picked but not applied, and ports applied that take
+    // effect at the next restart.
+    const now = String(dv(unit.stackPortsNow) || '').split(', ').filter(Boolean).map(stackShort);
+    const changed = pick.join() !== saved.join();
+    if (s.target && changed) {
+      const row = el('div', 'tbl-add');
+      row.appendChild(el('span', 'sw-mini-label', 'Stack ports ' + (listWords(pick) || 'none') + ' on'));
+      const scope = selectInput([{ label: 'unit ' + n, value: String(n) }, { label: 'every unit', value: '0' }], String(n));
+      scope.className = 'sw-mini-select';
+      row.appendChild(scope);
+      row.appendChild(el('span', 'sw-mini-label', ''));
+      row.appendChild(actGroup([
+        actBtnConfirm('Apply', (e) => stackAction(e.currentTarget, s, '/api/stack/ports', { unit: Number(scope.value), ports: pick }, 'Stack ports')
+          .then(() => { delete sel.pick[n]; }), 'danger', 'The unit stacks on these ports from its next restart', {
+          explain: 'The change takes effect when the unit next restarts. If the stack cables are not on these ports then, the units come up as separate switches.'
+        }),
+        actBtn('Cancel', () => { delete sel.pick[n]; paintStackPanel(s, body); })]));
+      body.appendChild(row);
+    } else if (saved.length && saved.join() !== now.join()) {
+      body.appendChild(el('div', 'card-sub', 'From its next restart unit ' + n + ' stacks on ' + listWords(saved) +
+        ' (now ' + (listWords(now) || 'none') + ').'));
+    }
+
+    // Unit ID After Reset: auto, or 1 to 8. Two units on one number do not
+    // form a stack, so auto is every unit or none: numbering one unit by hand
+    // while the others are on auto first puts every unit back on its own number.
+    const next = unit.unitAfterReboot ? String(dv(unit.unitAfterReboot)) : String(n);
+    const anyAuto = units.some((u) => u.unitAfterReboot && String(dv(u.unitAfterReboot)) === 'auto');
+    const idRow = el('div', 'stk-row');
+    idRow.appendChild(el('span', 'stk-k', 'Unit ID After Reset:'));
+    const id = selectInput([{ label: 'Auto', value: 'auto' }].concat([1, 2, 3, 4, 5, 6, 7, 8].map((k) => ({ label: String(k), value: String(k) }))), next);
+    id.className = 'sw-mini-select';
+    id.setAttribute('aria-label', 'Unit ' + n + ' ID after reset');
+    idRow.appendChild(id);
+    if (s.target) {
+      const apply = actBtnConfirm('Apply', (e) => {
+        const to = id.value;
+        if (to === 'auto') return stackAction(e.currentTarget, s, '/api/stack/renumber', { to: 'auto' }, 'Unit ID');
+        const pre = anyAuto ? () => apiPost('/api/stack/renumber', { target: s.target, to: 'manual' }) : null;
+        return stackAction(e.currentTarget, s, '/api/stack/renumber', { unit: n, to: Number(to) }, 'Unit ID', pre);
+      }, '', 'Takes effect at the unit’s next restart', {
+        explain: 'Takes effect at the next restart. Auto applies to every unit. A number applies to this unit' +
+          (anyAuto ? ', and puts every other unit back on its own number, since auto is all units or none.' : '; two units may not share one.')
+      });
+      idRow.appendChild(apply);
+    }
+    body.appendChild(idRow);
+    const speed = el('div', 'stk-row');
+    speed.appendChild(el('span', 'stk-k', 'Unit ' + n + ' Stack Connection Speed:'));
+    speed.appendChild(el('span', 'stk-v', sentenceCase(String(dv(unit.stackSpeed) || 'unknown'))));
+    body.appendChild(speed);
+
+    // The unit's own actions.
+    if (s.target) {
+      const acts = el('div', 'tbl-add');
+      acts.appendChild(actGroup([
+        actBtn('Flash lights', (e) => stackAction(e.currentTarget, s, '/api/stack/locate', { unit: n, seconds: 30 }, 'Flash lights'),
+          '', 'Blink unit ' + n + '’s lights green for 30 seconds, to find it in the rack'),
+        dv(unit.role) === 'Active' ? null : actBtnConfirm('Make active', (e) => stackAction(e.currentTarget, s, '/api/stack/make-active', { unit: n }, 'Make active'),
+          'danger', 'Make unit ' + n + ' the unit that runs the stack', {
+            explain: 'The stack hands control to unit ' + n + '. The switch may stop answering for a few minutes while it does.'
+          }),
+        actBtnConfirm('Restart unit', (e) => stackAction(e.currentTarget, s, '/api/stack/reload-unit', { unit: n }, 'Restart unit'),
+          'danger', 'Restart unit ' + n + ' only', {
+            explain: dv(unit.role) === 'Active'
+              ? 'Unit ' + n + ' runs the stack: the standby unit takes over while it restarts, and the switch may stop answering for a few minutes. Unsaved changes are lost.'
+              : 'Every port on unit ' + n + ' goes down for a few minutes while it restarts.'
+          })]));
+      body.appendChild(acts);
     }
   }
 })();

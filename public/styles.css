@@ -1730,6 +1730,33 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
 .leg .fp-port:active { transform: none; }
 .leg .fp-port.uplink::after { top: 1px; right: 1px; border-left-width: 5px; border-top-width: 5px; }
 
+/* ---------- Stack Management (43-stack.js) ---------- */
+.stk-facts { display: grid; grid-template-columns: max-content auto; gap: 4px 12px; font-size: 13px; margin: 4px 0 12px; }
+.stk-k { color: var(--muted); font-size: 13px; }
+.stk-v { font-size: 13px; }
+.stk-diagram { display: flex; flex-direction: column; align-items: flex-start; gap: 0; margin: 4px 0 16px; }
+.stk-unit {
+  display: grid; grid-template-columns: 28px minmax(140px, auto) auto; align-items: center; gap: 10px;
+  min-width: 260px; padding: 6px 10px; border-radius: 6px; cursor: pointer; font: inherit; font-size: 13px;
+  background: var(--panel-2); color: var(--text); border: 2px solid var(--panel-border); text-align: left;
+}
+.stk-unit:hover { border-color: var(--port-line-h); }
+.stk-unit.is-sel { border-color: var(--green); }
+.stk-num { font-family: var(--mono); font-weight: 600; }
+.stk-model { color: var(--muted); }
+.stk-role { font-size: 12px; color: var(--muted); }
+.stk-join { width: 260px; height: 18px; text-align: center; line-height: 18px; color: var(--muted); font-size: 14px; }
+.stk-join.on { color: var(--text); font-weight: 600; }
+.stk-unit-title { font-size: 13px; margin: 4px 0 8px; }
+.fp-port.stk-port { cursor: pointer; }
+.fp-port.stk-on { background: var(--poe); border-color: var(--poe); color: var(--accent-ink); }
+.fp-port.stk-conn::after {
+  content: ""; position: absolute; bottom: 3px; left: 50%; width: 6px; height: 6px; margin-left: -3px;
+  border-radius: 50%; background: var(--green);
+}
+.leg .fp-port.stk-conn::after { bottom: 1px; width: 4px; height: 4px; margin-left: -2px; }
+.stk-row { display: flex; align-items: center; gap: 10px; margin: 10px 0 0; flex-wrap: wrap; }
+
 /* ---------- phones ---------- */
 html, body { overflow-x: clip; }
 @media (max-width: 760px) {

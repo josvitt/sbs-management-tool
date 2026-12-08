@@ -61,7 +61,7 @@ switch's Port Settings page, and on the app's.
   - System Settings | The switch plate (name, location, contact)
   - IOS Configuration Conversion | **not in the app**
   - Console Settings | **not in the app**
-  - Stack Management | **not in the app**
+  - Stack Management | Administration > Stack Management
   - Bluetooth Settings | **not in the app**
   - User Accounts | Administration > User Accounts
   - Idle Session Timeout | Administration > User Accounts (Idle Session Timeout and passwords)

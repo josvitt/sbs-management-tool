@@ -41,7 +41,7 @@ test('the section list is Watch, Configure and Maintain; Configure is the switch
     'IPv4 Configuration', 'IPv6 Configuration', 'General IP Configuration', 'Security', 'Access Control', 'Quality of Service', 'SNMP']);
   assert.deepEqual(n[2].items.map((i) => i.title), ['Configuration', 'File Management', 'Reboot', 'Diagnostics', 'Command line', 'Connection']);
   const kids = (g, t) => n[g].items.find((i) => i.title === t).kids.map((k) => k[1]);
-  assert.deepEqual(kids(1, 'Administration'), ['User Accounts', 'Time Settings', 'Discovery - LLDP', 'Discovery - CDP']);
+  assert.deepEqual(kids(1, 'Administration'), ['Stack Management', 'User Accounts', 'Time Settings', 'Discovery - LLDP', 'Discovery - CDP']);
   assert.deepEqual(kids(1, 'Port Management'), ['Port Settings', 'Error Recovery Settings', 'Loopback Detection Settings', 'Link Aggregation', 'UDLD', 'PoE', 'Green Ethernet']);
   assert.deepEqual(kids(1, 'VLAN Management'), ['VLAN Settings', 'Port VLAN Membership', 'Voice VLAN']);
   assert.deepEqual(kids(1, 'IPv4 Configuration'), ['IPv4 Interface', 'IPv4 Static Routes', 'IPv4 Forwarding Table', 'ARP', 'DHCP Snooping/Relay']);
