@@ -5,6 +5,7 @@
 //	SBS_LAB_HOST=<lab switch> SBS_COMM=<community> lab backup|compare|restore <address> [--dir=<folder>] [--label=<name>]
 //	SBS_LAB_HOST=<lab switch> SBS_COMM=<community> lab run <address> [--tests=all|name,name] [--results=<folder>] [--dir=<folder>]
 //	lab list
+//	SBS_COMM=<community> lab check
 //
 // backup, compare and restore touch only the address in SBS_LAB_HOST.
 // In GitHub Actions the backup folder is SBS_LAB_BACKUP_DIR/run-<run
@@ -45,6 +46,13 @@ func main() {
 		os.Exit(guardStep(verb, args))
 	case "run":
 		os.Exit(run(args))
+	case "check":
+		// The live workflow's first step: the secret is there.
+		if os.Getenv("SBS_COMM") == "" {
+			fmt.Fprintln(os.Stderr, "The repository secret SBS_LAB_COMMUNITY is not set (docs/LAB-RUNNER.md, step 4).")
+			os.Exit(1)
+		}
+		fmt.Println("The community secret is set.")
 	case "list":
 		for _, t := range labtests.All() {
 			extra := ""
