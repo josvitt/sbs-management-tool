@@ -1729,8 +1729,12 @@
         }
         if (items.some((i) => i.value === preferred)) sel.value = preferred;
       };
-      fill(s.v3Auth, menus.auth, 'sha');
-      fill(s.v3Priv, menus.priv, 'aes128');
+      // A restored switch's methods were put on the form before the menus
+      // had any options, so they did not stick: choose them now, or Save and
+      // connect would send SHA / AES-128 in place of what was saved.
+      const v3 = (s.target && s.target.v3) || {};
+      fill(s.v3Auth, menus.auth, v3.authProtocol || 'sha');
+      fill(s.v3Priv, menus.priv, v3.privProtocol || 'aes128');
       updateVersionFields(s);
     });
   }
@@ -2000,7 +2004,9 @@
           sw.host = entry.host || entry.target.host;
           applyTargetToForm(sw, entry.target);
           setTab(sw, '', sw.host);
-          initHealth(sw);
+          // createSwitch has already run initHealth. Running it again wired a
+          // second Save and connect handler, so changing a saved switch's
+          // community or keys checked and saved everything twice.
           // The per-switch interval drives the server's poll rate for this
           // switch, so restore it from saved state (overriding the default
           // initHealth set) and reflect it in the control.
