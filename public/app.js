@@ -7103,19 +7103,49 @@
           mountInto(body, s, p, 'sensors', ['Sensor', 'Reading', 'Status'],
             keyedRowsFrom(h.sensors.map((r, i) => {
               const type = enumWord(String(cellText(r.entPhySensorType) || ''));
-              return [{ v: (type === 'celsius' ? 'Temperature ' : 'Sensor ') + (i + 1) },
+              // On a stack the server marks each sensor's unit; number them within it.
+              const unit = r.unit ? dv(r.unit) : '';
+              const n = unit ? h.sensors.slice(0, i + 1).filter((x) => x.unit && dv(x.unit) === unit).length : i + 1;
+              const kind = type === 'celsius' ? 'temperature' : 'sensor';
+              return [{ v: (unit ? 'Unit ' + unit + ' ' + kind : sentenceCase(kind)) + ' ' + n },
                 { v: String(cellText(r.entPhySensorValue)) + (UNIT[type] || '') },
                 { pill: true, v: camelWords(enumWord(String(cellText(r.entPhySensorOperStatus) || ''))) }];
             }), h.sensors, (r) => r.index));
         }
         // A single unit is not a stack, and saying so tells nobody
-        // anything they cannot see from the model number.
+        // anything they cannot see from the model number. A stack lists its
+        // units with each one's role and health (the server's stackUnits),
+        // then the stacking ports and where each one goes.
         if (h.stack.length > 1) {
-          section('Stack units', h.stack.length + ' units');
-          mountInto(body, s, p, 'stack', ['Unit', 'Model', 'Software', 'MAC'],
-            keyedRowsFrom(cellsOf(h.stack, [
-              { key: 'index' }, { key: 'rlPhdStackProductID' },
-              { key: 'rlPhdStackSofrwareVer' }, { key: 'rlPhdStackMacAddr' }]), h.stack, (r) => r.index));
+          const units = h.stackUnits || [];
+          const topo = h.stackTopology ? ', ' + h.stackTopology : '';
+          section('Stack units', h.stack.length + ' units' + topo);
+          if (units.length) {
+            const temp = (u) => {
+              const t = Number(dv(u.tempC, NaN));
+              return Number.isFinite(t) ? t + ' \u00b0C' : '';
+            };
+            mountInto(body, s, p, 'stack', ['Unit', 'Role', 'Model', 'Software', 'Ports up', 'Temperature', 'Up for'],
+              keyedRowsFrom(units.map((u) => [
+                { v: String(dv(u.unit)) }, { pill: true, v: String(dv(u.role) || '') },
+                { v: dv(u.model) }, { v: dv(u.software) },
+                { v: dv(u.portsUp) + ' of ' + dv(u.ports) }, { v: temp(u) },
+                { v: u.uptime ? (upWords(u.uptime.value) || '') : '' }]), units, (r) => r.index));
+          } else {
+            mountInto(body, s, p, 'stack', ['Unit', 'Model', 'Software', 'MAC'],
+              keyedRowsFrom(cellsOf(h.stack, [
+                { key: 'index' }, { key: 'rlPhdStackProductID' },
+                { key: 'rlPhdStackSofrwareVer' }, { key: 'rlPhdStackMacAddr' }]), h.stack, (r) => r.index));
+          }
+          const links = h.stackLinks || [];
+          if (links.length) {
+            section('Stacking ports', links.filter((l) => dv(l.state) === 'active').length + ' in use');
+            mountInto(body, s, p, 'stackLinks', ['Port', 'State', 'Speed', 'Goes to'],
+              keyedRowsFrom(links.map((l) => [
+                { v: dv(l.port) }, { pill: true, v: sentenceCase(String(dv(l.state) || '')) },
+                { v: dv(l.speed) === 'auto' ? '' : dv(l.speed) },
+                { v: l.neighbourPort ? 'Unit ' + dv(l.neighbourUnit) + ', ' + dv(l.neighbourPort) : '' }]), links, (r) => r.index));
+          }
         }
 
         if (!s._ktReconcile && !body.children.length) {
@@ -17426,6 +17456,12 @@
     };
     if (h) {
       fact('Model', h.summary && h.summary.model);
+      // A stack: how many units, and which one is in charge.
+      const units = h.stackUnits || [];
+      if (units.length > 1) {
+        const active = units.find((u) => cellValue(u.role) === 'Active');
+        fact('Stack', units.length + ' units' + (active ? ', unit ' + cellValue(active.unit) + ' active' : ''));
+      }
       fact('Address', s.host);
       const chassis = (h.inventory || []).find((r) => /chassis/i.test((r.entPhysicalClass && r.entPhysicalClass.display) || ''));
       const fw = chassis && chassis.entPhysicalSoftwareRev &&
@@ -17694,27 +17730,39 @@
   }
 
 
+  /** The stack unit in a port's name: gi2/0/12 is 2; 0 when it names none. */
+  const portUnit = (name) => { const m = String(name).match(/^[a-z]+(\d+)\/\d+\/\d+$/i); return m ? Number(m[1]) : 0; };
+
   /**
    * The ports on the box, in the blocks they sit in: named unit/slot/port
    * (gi1/0/12, te1/0/1). The interface list also holds loopbacks, tunnels
    * and the out-of-band port, which have no place on the face. Copper
    * families that reuse numbers keep their own blocks; the fibre cages are
-   * the last block. Used by the Front panel and the port picker.
+   * the last block. A stack has one face per unit (units: [{ unit, blocks }],
+   * in unit order), since every unit numbers its ports from 1 again
+   * (gi1/0/1 and gi2/0/1); ports and blocks list them all, unit by unit.
+   * Used by the Front panel and the port picker.
    */
   function facePorts(D) {
     const dv = cellValue;
     const ON_FACE = /^[a-z]+\d+\/\d+\/\d+$/i;
     const onFace = D.ports.filter((r) => ON_FACE.test(String(dv(r.rlifPresentName) || '')));
-    const ports = onFace.length ? onFace : D.ports;
+    const all = onFace.length ? onFace : D.ports;
     const nameOf = (r) => String(dv(r.rlifPresentName) || r.index);
     const byNum = (a, b) => portNumber(nameOf(a)) - portNumber(nameOf(b));
-    const copper = ports.filter((r) => !isFibre(nameOf(r))).sort(byNum);
-    const fibre = ports.filter((r) => isFibre(nameOf(r))).sort(byNum);
-    const nums = copper.map((r) => portNumber(nameOf(r)));
-    const blocks = new Set(nums).size === nums.length ? [copper] :
-      [...new Set(copper.map((r) => portFamily(nameOf(r))))].map((f) => copper.filter((r) => portFamily(nameOf(r)) === f));
-    if (fibre.length) blocks.push(fibre);
-    return { ports: [].concat(...blocks), blocks };
+    const unitNums = [...new Set(all.map((r) => portUnit(nameOf(r))))].sort((a, b) => a - b);
+    const units = unitNums.map((unit) => {
+      const ports = all.filter((r) => portUnit(nameOf(r)) === unit);
+      const copper = ports.filter((r) => !isFibre(nameOf(r))).sort(byNum);
+      const fibre = ports.filter((r) => isFibre(nameOf(r))).sort(byNum);
+      const nums = copper.map((r) => portNumber(nameOf(r)));
+      const blocks = new Set(nums).size === nums.length ? [copper] :
+        [...new Set(copper.map((r) => portFamily(nameOf(r))))].map((f) => copper.filter((r) => portFamily(nameOf(r)) === f));
+      if (fibre.length) blocks.push(fibre);
+      return { unit, blocks: blocks.filter((b) => b.length) };
+    });
+    const blocks = [].concat(...units.map((u) => u.blocks));
+    return { ports: [].concat(...blocks), blocks, units };
   }
   /** Where a port's button sits in its block: copper odd numbers on top; fibre X1, X2 on top, X3, X4 below. */
   function placeOnFace(b, name, list, r) {
@@ -17757,12 +17805,25 @@
     const h = s.health;
     clear(body);
     const D = derivePorts(s, h);
-    const { ports, blocks } = facePorts(D);
+    const { ports, blocks, units } = facePorts(D);
     const nameOf = (r) => String(dv(r.rlifPresentName) || r.index);
 
     let upCount = 0, faults = 0;
-    const face = el('div', 'fp-face');
+    // A stack draws one face per unit, under the unit's number and role.
+    const stacked = units.length > 1;
+    const roles = new Map(((h.stackUnits) || []).map((u) => [String(u.index), String(dv(u.role) || '')]));
+    let face = el('div', 'fp-face');
+    let unitAt = -1;
     for (const list of blocks) {
+      const unit = list.length ? portUnit(nameOf(list[0])) : 0;
+      if (stacked && unit !== unitAt) {
+        if (unitAt !== -1) body.appendChild(face);
+        unitAt = unit;
+        const title = el('div', 'section-title', 'Unit ' + unit);
+        if (roles.get(String(unit))) title.appendChild(el('span', 'st-note', roles.get(String(unit))));
+        body.appendChild(title);
+        face = el('div', 'fp-face');
+      }
       const block = el('div', 'fp-block');
       for (const r of list) {
         const name = nameOf(r);

@@ -1636,3 +1636,37 @@ what the reader asks).
   non-IP 36 of 938. Columns 8 to 11 are next hops (991 at most, 2 in use) and
   are not shown. rlSysmngResourcePerUnitTable (V.204.5) repeats the same per
   unit and is not read.
+
+## Stacks (`go/internal/health/stack.go`, `33-shell.js`, `11-panel-bodies.js`, v2.87)
+
+Read-only recording of .253 as a stack of two C1300-24MGP-4X on firmware
+4.1.9.92, 8 Dec 2026 (the lab test `stack-record`, kept as
+`test/fixtures/live/switch-stack-agent.json`):
+
+- Every unit has 52 ifIndexes: unit 1 is 1-52, unit 2 is 53-104 (gi2/0/1 is
+  53, te2/0/1 is 101). IF-MIB lists all eight possible units (up to 416);
+  `rlifPresentTable` keeps the absent units' rows as notPresent, and the
+  collection drops them as before. A port's bridge port is still its
+  ifIndex, so every port list bitmap works unchanged.
+- The ports in use for stacking are not in `rlifPresentTable` at all
+  (te1/0/1-2 and te2/0/1-2 here), so they never show as ports. IF-MIB
+  `ifName` still names them.
+- `rlPhdStackTable` has one row per fitted unit (product, software, MAC).
+  `rlPhdModuleTable` gives each unit's role (`rlPhdModuleRole`: 2 controller,
+  the active unit; 3 backup, the standby) and first ifIndex. Its first index
+  arc was 1 for both units, so the unit is taken from the starting port's
+  name.
+- `rlCascadeTable` (by ifIndex) gives each stacking port's state (the MIB's
+  CascadePortState: 3 active, 2 down), speed and the unit and port at the
+  other end: te1/0/1 to te2/0/1 at 10G here. `rlStackTopology.0` is 1, chain.
+- `rlPhdUnitEnvParamTable` (by unit) gives each unit's temperature with its
+  own warning and critical thresholds (74/79 °C on unit 1, 112/116 °C on
+  unit 2), its supply, fan and uptime. `rlEnvMonFanStatusTable` and
+  `rlEnvMonSupplyStatusTable` name their rows per unit (fan1_unit2).
+- entPhysical indexes carry the unit in their top bits (unit << 26):
+  sensors 68420481-5 are unit 1's, 135529345-9 unit 2's.
+- PoE: `pethMainPseTable` has a row per possible unit (8); the two real ones
+  are 375 W each, so the budget shown is 750 W. `pethPsePortTable` is indexed
+  unit.ifIndex (2.53 is gi2/0/1).
+- Firmware: `rndImageInfoTable` and `rndActiveSoftwareFileTable` answer for
+  unit 1 only on the stack; the units share one image.

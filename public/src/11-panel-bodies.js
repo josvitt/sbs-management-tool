@@ -475,19 +475,49 @@
           mountInto(body, s, p, 'sensors', ['Sensor', 'Reading', 'Status'],
             keyedRowsFrom(h.sensors.map((r, i) => {
               const type = enumWord(String(cellText(r.entPhySensorType) || ''));
-              return [{ v: (type === 'celsius' ? 'Temperature ' : 'Sensor ') + (i + 1) },
+              // On a stack the server marks each sensor's unit; number them within it.
+              const unit = r.unit ? dv(r.unit) : '';
+              const n = unit ? h.sensors.slice(0, i + 1).filter((x) => x.unit && dv(x.unit) === unit).length : i + 1;
+              const kind = type === 'celsius' ? 'temperature' : 'sensor';
+              return [{ v: (unit ? 'Unit ' + unit + ' ' + kind : sentenceCase(kind)) + ' ' + n },
                 { v: String(cellText(r.entPhySensorValue)) + (UNIT[type] || '') },
                 { pill: true, v: camelWords(enumWord(String(cellText(r.entPhySensorOperStatus) || ''))) }];
             }), h.sensors, (r) => r.index));
         }
         // A single unit is not a stack, and saying so tells nobody
-        // anything they cannot see from the model number.
+        // anything they cannot see from the model number. A stack lists its
+        // units with each one's role and health (the server's stackUnits),
+        // then the stacking ports and where each one goes.
         if (h.stack.length > 1) {
-          section('Stack units', h.stack.length + ' units');
-          mountInto(body, s, p, 'stack', ['Unit', 'Model', 'Software', 'MAC'],
-            keyedRowsFrom(cellsOf(h.stack, [
-              { key: 'index' }, { key: 'rlPhdStackProductID' },
-              { key: 'rlPhdStackSofrwareVer' }, { key: 'rlPhdStackMacAddr' }]), h.stack, (r) => r.index));
+          const units = h.stackUnits || [];
+          const topo = h.stackTopology ? ', ' + h.stackTopology : '';
+          section('Stack units', h.stack.length + ' units' + topo);
+          if (units.length) {
+            const temp = (u) => {
+              const t = Number(dv(u.tempC, NaN));
+              return Number.isFinite(t) ? t + ' \u00b0C' : '';
+            };
+            mountInto(body, s, p, 'stack', ['Unit', 'Role', 'Model', 'Software', 'Ports up', 'Temperature', 'Up for'],
+              keyedRowsFrom(units.map((u) => [
+                { v: String(dv(u.unit)) }, { pill: true, v: String(dv(u.role) || '') },
+                { v: dv(u.model) }, { v: dv(u.software) },
+                { v: dv(u.portsUp) + ' of ' + dv(u.ports) }, { v: temp(u) },
+                { v: u.uptime ? (upWords(u.uptime.value) || '') : '' }]), units, (r) => r.index));
+          } else {
+            mountInto(body, s, p, 'stack', ['Unit', 'Model', 'Software', 'MAC'],
+              keyedRowsFrom(cellsOf(h.stack, [
+                { key: 'index' }, { key: 'rlPhdStackProductID' },
+                { key: 'rlPhdStackSofrwareVer' }, { key: 'rlPhdStackMacAddr' }]), h.stack, (r) => r.index));
+          }
+          const links = h.stackLinks || [];
+          if (links.length) {
+            section('Stacking ports', links.filter((l) => dv(l.state) === 'active').length + ' in use');
+            mountInto(body, s, p, 'stackLinks', ['Port', 'State', 'Speed', 'Goes to'],
+              keyedRowsFrom(links.map((l) => [
+                { v: dv(l.port) }, { pill: true, v: sentenceCase(String(dv(l.state) || '')) },
+                { v: dv(l.speed) === 'auto' ? '' : dv(l.speed) },
+                { v: l.neighbourPort ? 'Unit ' + dv(l.neighbourUnit) + ', ' + dv(l.neighbourPort) : '' }]), links, (r) => r.index));
+          }
         }
 
         if (!s._ktReconcile && !body.children.length) {

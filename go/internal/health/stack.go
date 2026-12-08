@@ -1,0 +1,346 @@
+package health
+
+import (
+	"sort"
+	"strconv"
+)
+
+// A stack (several C1200/C1300 units run as one switch, CISCOSB-physdescription)
+// is read only when rlPhdStackTable lists more than one unit, so a standalone
+// switch costs nothing more. What .253 answered as a stack of two
+// C1300-24MGP-4X (8 Dec 2026, read-only recording switch-stack):
+//
+//   - rlPhdModuleTable: one row per unit; rlPhdModuleStartingPort is the
+//     unit's first ifIndex (1, 53: each unit has 52 ifIndexes) and
+//     rlPhdModuleRole says controller (the active unit), backup or member.
+//     Its first index arc was 1 for both units, so the unit is taken from
+//     the starting port's interface name (gi2/0/1 is unit 2), else from
+//     rlPhdModuleIndex.
+//   - rlCascadeTable: one row per port that can stack (its ifIndex), with
+//     the unit at the other end and its port, the speed and the state
+//     (CISCOSB-physdescription CascadePortState: 3 active, 2 down). Ports in
+//     use for the stack are not in rlifPresentTable, so the Interfaces list
+//     never shows them (te1/0/1-2 and te2/0/1-2 on .253); their names come
+//     from IF-MIB ifName, which lists them.
+//   - rlPhdUnitEnvParamTable: per unit, the temperature against its own
+//     warning and critical thresholds, the supplies, the fan and the uptime.
+//   - entPhysical indexes carry the unit in their top bits (unit << 26):
+//     67109120 is unit 1's chassis, 134217984 unit 2's.
+var stackDetailWalks = []spec{
+	{Key: "stackModules", OID: "rlPhdModuleTable", MaxRows: 64, Columns: []string{
+		"rlPhdModuleIndex", "rlPhdModuleStartingPort", "rlPhdModuleNumberOfPorts", "rlPhdModuleRole"}},
+	{Key: "stackPorts", OID: "rlCascadeTable", MaxRows: 64, Columns: []string{
+		"rlCascadeUnitId", "rlCascadeNeighborUnit", "rlCascadeNeighborIfIndex", "rlCascadePortSpeed", "rlCascadePortState"}},
+	{Key: "unitEnv", OID: "rlPhdUnitEnvParamTable", MaxRows: 16, Columns: []string{
+		"rlPhdUnitEnvParamMainPSStatus", "rlPhdUnitEnvParamRedundantPSStatus", "rlPhdUnitEnvParamFan1Status",
+		"rlPhdUnitEnvParamTempSensorValue", "rlPhdUnitEnvParamTempSensorStatus",
+		"rlPhdUnitEnvParamTempSensorWarningThresholdValue", "rlPhdUnitEnvParamTempSensorCriticalThresholdValue",
+		"rlPhdUnitEnvParamUpTime"}},
+}
+
+var stackScalars = []string{"rlStackTopology.0"}
+
+// CISCOSB-physdescription's CascadePortState and CascadePortSpeed, which the
+// MIB database has no enumeration for (they are textual conventions).
+var cascadeState = map[int]string{0: "error", 1: "starting", 2: "down", 3: "active", 4: "standby"}
+var cascadeSpeed = map[int]string{1: "100M", 2: "1G", 3: "10G", 6: "5G", 8: "20G", 9: "40G", 13: "100G", 14: "auto", 21: "25G"}
+
+// roleWords is rlPhdModuleRole in the words the CLI's show stack uses.
+var roleWords = map[int]string{1: "Standalone", 2: "Active", 3: "Standby", 4: "Member"}
+
+// unitOfEntity is the stack unit an entPhysicalIndex belongs to, 0 when it
+// carries none.
+func unitOfEntity(idx string) int {
+	n, err := strconv.ParseInt(idx, 10, 64)
+	if err != nil || n < 1<<26 {
+		return 0
+	}
+	if u := int(n >> 26); u <= 8 {
+		return u
+	}
+	return 0
+}
+
+// stackDetail reads what a stack has beyond one unit and puts the stack's
+// story in h: stackUnits (one row per fitted unit), stackLinks (one row
+// per stacking port) and stackTopology. A single unit reads nothing more.
+func (k *collector) stackDetail() {
+	units := k.rows("stack")
+	if len(units) < 2 {
+		return
+	}
+	raw := map[string][]Row{}
+	for _, s := range stackDetailWalks {
+		rows, err := k.fetchTable(k.c, s)
+		if err != nil {
+			k.fail(s.OID, err.Error())
+			continue
+		}
+		raw[s.Key] = rows
+	}
+	if res, err := k.c.get(stackScalars); err == nil {
+		k.putScalars(res)
+	}
+	// A port in use for the stack is not in rlifPresentTable: its name is
+	// IF-MIB's ifName, asked for those ports only.
+	known := map[string]bool{}
+	for _, r := range k.rows("interfaces") {
+		known[indexOf(r)] = true
+	}
+	names := map[string]string{}
+	var oids []string
+	for _, p := range raw["stackPorts"] {
+		for _, ifx := range []string{indexOf(p), jsString(valOr(p, "rlCascadeNeighborIfIndex"))} {
+			if ifx != "" && ifx != "0" && !known[ifx] {
+				known[ifx] = true
+				oids = append(oids, ifNameOID+"."+ifx)
+			}
+		}
+	}
+	for i := 0; i < len(oids); i += getBatch {
+		if res, err := k.c.get(oids[i:min(len(oids), i+getBatch)]); err == nil {
+			for _, r := range res {
+				if !truthy(r["error"]) {
+					names[jsString(r["index"])] = jsString(r["value"])
+				}
+			}
+		}
+	}
+	buildStack(k.h, raw, names)
+}
+
+const ifNameOID = "1.3.6.1.2.1.31.1.1.1.1"
+
+// buildStack makes stackUnits, stackLinks and stackTopology from the
+// collection and the stack tables, and marks which unit each entity row
+// (sensors, supplies, fans, inventory) sits in.
+func buildStack(h map[string]any, raw map[string][]Row, names map[string]string) {
+	ifName := map[string]string{}
+	for ifx, n := range names {
+		ifName[ifx] = n
+	}
+	unitOfIf := map[string]int{}
+	for _, r := range rowsOf(h, "interfaces") {
+		name := dispOr(r, "rlifPresentName")
+		ifName[indexOf(r)] = name
+		if m := unitRe.FindStringSubmatch(name); m != nil {
+			u, _ := strconv.Atoi(m[1])
+			unitOfIf[indexOf(r)] = u
+		}
+	}
+	intOf := func(row Row, col string) (int, bool) {
+		f := jsNumber(valOr(row, col))
+		if !finite(f) {
+			return 0, false
+		}
+		return int(f), true
+	}
+
+	role := map[int]int{}
+	for _, m := range raw["stackModules"] {
+		r, ok := intOf(m, "rlPhdModuleRole")
+		if !ok {
+			continue
+		}
+		u := 0
+		if sp, ok := intOf(m, "rlPhdModuleStartingPort"); ok {
+			u = unitOfIf[strconv.Itoa(sp)]
+		}
+		if u == 0 {
+			u, _ = intOf(m, "rlPhdModuleIndex")
+		}
+		if u > 0 {
+			role[u] = r
+		}
+	}
+	env := map[int]Row{}
+	for _, e := range raw["unitEnv"] {
+		if u, err := strconv.Atoi(indexOf(e)); err == nil {
+			env[u] = e
+		}
+	}
+	ports, up := map[int]int{}, map[int]int{}
+	for _, r := range rowsOf(h, "interfaces") {
+		if u := unitOfIf[indexOf(r)]; u > 0 {
+			ports[u]++
+			if reUp.MatchString(dispOr(r, "rlifPresentOperStatus")) {
+				up[u]++
+			}
+		}
+	}
+
+	var out []Row
+	for _, s := range rowsOf(h, "stack") {
+		u, ok := intOf(s, "rlPhdStackUnit")
+		if !ok {
+			u, _ = strconv.Atoi(indexOf(s))
+		}
+		row := Row{"index": strconv.Itoa(u), "unit": cell(u),
+			"model":    cell(valOr(s, "rlPhdStackProductID")),
+			"software": cell(valOr(s, "rlPhdStackSofrwareVer")),
+			"mac":      cell(valOr(s, "rlPhdStackMacAddr")),
+			"ports":    cell(ports[u]), "portsUp": cell(up[u])}
+		if r, ok := role[u]; ok {
+			row["role"] = cell(r, roleWords[r])
+		}
+		if e, ok := env[u]; ok {
+			if t, ok := intOf(e, "rlPhdUnitEnvParamTempSensorValue"); ok {
+				row["tempC"] = cell(t)
+			}
+			for col, key := range map[string]string{
+				"rlPhdUnitEnvParamTempSensorWarningThresholdValue":  "tempWarnC",
+				"rlPhdUnitEnvParamTempSensorCriticalThresholdValue": "tempCritC",
+				"rlPhdUnitEnvParamUpTime":                           "uptime",
+			} {
+				if c := cellOf(e, col); c != nil {
+					row[key] = c
+				}
+			}
+			for col, key := range map[string]string{
+				"rlPhdUnitEnvParamTempSensorStatus": "tempStatus",
+				"rlPhdUnitEnvParamMainPSStatus":     "power",
+				"rlPhdUnitEnvParamFan1Status":       "fan",
+			} {
+				if c := cellOf(e, col); c != nil {
+					row[key] = c
+				}
+			}
+		}
+		out = append(out, row)
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		a, _ := strconv.Atoi(indexOf(out[i]))
+		b, _ := strconv.Atoi(indexOf(out[j]))
+		return a < b
+	})
+	h["stackUnits"] = out
+
+	links := []Row{}
+	for _, p := range raw["stackPorts"] {
+		ifx := indexOf(p)
+		row := Row{"index": ifx, "port": cell(ifx, portNameOr(ifName, ifx))}
+		if u, ok := intOf(p, "rlCascadeUnitId"); ok {
+			row["unit"] = cell(u)
+		}
+		if st, ok := intOf(p, "rlCascadePortState"); ok {
+			row["state"] = cell(st, stateWord(cascadeState, st))
+		}
+		if sp, ok := intOf(p, "rlCascadePortSpeed"); ok {
+			row["speed"] = cell(sp, stateWord(cascadeSpeed, sp))
+		}
+		if nu, ok := intOf(p, "rlCascadeNeighborUnit"); ok && nu > 0 {
+			row["neighbourUnit"] = cell(nu)
+			if nif, ok := intOf(p, "rlCascadeNeighborIfIndex"); ok && nif > 0 {
+				n := strconv.Itoa(nif)
+				row["neighbourPort"] = cell(nif, portNameOr(ifName, n))
+			}
+		}
+		links = append(links, row)
+	}
+	h["stackLinks"] = links
+
+	h["stackTopology"] = nil
+	if c, ok := scalarsOf(h)["rlStackTopology"]; ok {
+		switch jsString(c["value"]) {
+		case "1":
+			h["stackTopology"] = "chain"
+		case "2":
+			h["stackTopology"] = "ring"
+		case "3":
+			h["stackTopology"] = "star"
+		}
+	}
+
+	for _, key := range []string{"sensors", "psus", "fans", "inventory"} {
+		for _, r := range rowsOf(h, key) {
+			if u := unitOfEntity(indexOf(r)); u > 0 {
+				r["unit"] = cell(u)
+			}
+		}
+	}
+}
+
+// portNameOr is the interface's name, else "ifIndex n".
+func portNameOr(ifName map[string]string, ifx string) string {
+	if n := ifName[ifx]; n != "" {
+		return n
+	}
+	return "ifIndex " + ifx
+}
+
+func stateWord(m map[int]string, n int) string {
+	if w, ok := m[n]; ok {
+		return w
+	}
+	return strconv.Itoa(n)
+}
+
+// stackAlerts are the findings only a stack has: a unit whose temperature is
+// past the unit's own threshold, units on different software, a stack
+// with no standby unit, and a stacking port that is in error.
+func stackAlerts(h map[string]any, add func(sev, area, msg string)) {
+	units := rowsOf(h, "stackUnits")
+	if len(units) < 2 {
+		return
+	}
+	soft := map[string][]string{}
+	var softOrder []string
+	standby := false
+	for _, u := range units {
+		name := "Unit " + indexOf(u)
+		if t := jsNumber(valOr(u, "tempC")); finite(t) {
+			crit, warn := jsNumber(valOr(u, "tempCritC")), jsNumber(valOr(u, "tempWarnC"))
+			switch {
+			case finite(crit) && crit > 0 && t >= crit:
+				add("critical", "Stack", name+" is at "+numStr(t)+"°C, past its critical "+numStr(crit)+"°C.")
+			case finite(warn) && warn > 0 && t >= warn:
+				add("warning", "Stack", name+" is at "+numStr(t)+"°C, past its warning "+numStr(warn)+"°C.")
+			}
+		}
+		for _, k := range []string{"power", "fan"} {
+			st := dispOr(u, k)
+			if st != "" && !reNormal.MatchString(st) && !reNotPresentNA.MatchString(st) {
+				what := map[string]string{"power": "power supply", "fan": "fan"}[k]
+				add(map[bool]string{true: "critical", false: "warning"}[reSevere.MatchString(st)], "Stack", name+" "+what+": "+st)
+			}
+		}
+		v := jsString(valOr(u, "software"))
+		if _, ok := soft[v]; !ok {
+			softOrder = append(softOrder, v)
+		}
+		soft[v] = append(soft[v], indexOf(u))
+		if jsString(valOr(u, "role")) == "3" {
+			standby = true
+		}
+	}
+	if len(softOrder) > 1 {
+		parts := []string{}
+		for _, v := range softOrder {
+			parts = append(parts, "unit "+joinComma(soft[v])+" "+v)
+		}
+		add("warning", "Stack", "The units run different software: "+joinComma(parts)+".")
+	}
+	hasRoles := false
+	for _, u := range units {
+		hasRoles = hasRoles || valOr(u, "role") != nil
+	}
+	if hasRoles && !standby {
+		add("warning", "Stack", "No unit is standing by: if the active unit stops, the whole stack stops.")
+	}
+	for _, l := range rowsOf(h, "stackLinks") {
+		if jsString(valOr(l, "state")) == "0" {
+			add("warning", "Stack", "Stacking port "+dispOr(l, "port")+" is in error.")
+		}
+	}
+}
+
+func joinComma(s []string) string {
+	out := ""
+	for i, x := range s {
+		if i > 0 {
+			out += ", "
+		}
+		out += x
+	}
+	return out
+}
