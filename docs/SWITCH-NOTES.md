@@ -1670,3 +1670,38 @@ Read-only recording of .253 as a stack of two C1300-24MGP-4X on firmware
   unit.ifIndex (2.53 is gi2/0/1).
 - Firmware: `rndImageInfoTable` and `rndActiveSoftwareFileTable` answer for
   unit 1 only on the stack; the units share one image.
+
+### More stack reads and the stack's actions (`reads/stack_write.go`, v2.88)
+
+Same stack and firmware, 8 Dec 2026 (the read-only recording and the lab
+test `stack-actions`):
+
+- Reads: `rlPhdUnitGenParamTable` (by unit) gives the serial, hardware
+  version and boot version (2.0.18 on both units);
+  `rlPhdUnitEnvParamFan1Speed` is the fan in rpm (2250 and 2025), not a data
+  rate as the formatter reads the name; `rlPhdUnitStackPortTable` (unit.ifIndex)
+  lists the ports that can stack (te N/0/1-4); `rlStackActiveUnitIdAfterReset`
+  (by the unit's number now) is its number after its next restart.
+- Flash a unit's lights: `rlPhdPhyLedStackUnit`, `rlPhdPhyLedPattern` 1
+  (blink) and `rlPhdPhyLedTimeout` (2-60 s) in one PDU. The switch takes it;
+  `rlPhdPhyLedTimeRemaining` reads the seconds left and is 0 once they run out.
+- Renumber: `rlStackActiveUnitIdAfterReset.2` = 8 was taken and read back,
+  then put back to 2. It was not left in place across a restart.
+- Restart one unit: `rlPhdStackReloadUnit` = 2 restarted unit 2 only. The
+  stack kept answering through the active unit, and unit 2 was back as
+  standby after about 90 s.
+- Make a unit active: `rlPhdForceControllerUnit` = 2. The switch stopped
+  answering for parts of the next 6 minutes (unit 1 restarted) and settled
+  with unit 2 active and unit 1 standby. Moving it back to unit 1 took about
+  2 minutes. Nothing was lost from the running configuration.
+- `rlIfClearStackPortsCounters` (`.101.54.16.0`, TruthValue, read-write in
+  the MIB) is refused: NotWritable, "Set function was not bound to variable".
+  Tried with the value 1 (true) only, the one value that asks for the clear.
+  The MIB supports it; this firmware has no setter for it. The app does not
+  offer it; `stack-actions` tries it each run and says whether that changed.
+  The stacking ports' IF-MIB counters read 0 octets in, so they carry no
+  traffic counts to clear.
+- Not done yet: `rlCascadeAdminTable` (which ports stack; its 16-byte
+  `IndexList` read 00000000000003000000000000000000 on both units and its bit
+  order is not known), the stack order (`rlPhdStackOrderTable` was empty)
+  and the locator's LED colour (the enum is not known).

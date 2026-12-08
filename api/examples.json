@@ -818,5 +818,51 @@
     "route": "POST /api/security/martian/add"
    }
   ]
+ },
+ "POST /api/stack/locate": {
+  "body": {
+   "unit": 1,
+   "seconds": 10
+  }
+ },
+ "POST /api/stack/reload-unit": {
+  "_why": "The recording is a single switch; a second row in rlPhdStackTable makes it a stack of two.",
+  "body": {
+   "unit": 2
+  },
+  "varbinds": [
+   [
+    "1.3.6.1.4.1.9.6.1.101.53.4.1.1.2",
+    2,
+    2
+   ]
+  ]
+ },
+ "POST /api/stack/make-active": {
+  "_why": "The recording is a single switch; a second row in rlPhdStackTable makes it a stack of two.",
+  "body": {
+   "unit": 2
+  },
+  "varbinds": [
+   [
+    "1.3.6.1.4.1.9.6.1.101.53.4.1.1.2",
+    2,
+    2
+   ]
+  ]
+ },
+ "POST /api/stack/renumber": {
+  "_why": "The recording is a single switch; a second row in rlPhdStackTable makes it a stack of two.",
+  "body": {
+   "unit": 2,
+   "to": 3
+  },
+  "varbinds": [
+   [
+    "1.3.6.1.4.1.9.6.1.101.53.4.1.1.2",
+    2,
+    2
+   ]
+  ]
  }
 }
