@@ -60,6 +60,8 @@
     // Accounts, the clock and SNTP on Time Settings, the management access
     // list on Security, Mgmt Access Method, the services on TCP/UDP Services
     // and auto-provisioning on File Management, DHCP Auto Update.
+    // The stack, laid out as the switch's own Stack Management page (43-stack.js).
+    { key: 'stackmgmt', title: 'Stack Management', page: 'stack', untitled: true, needs: () => true },
     { key: 'system', title: 'Clock and time servers', page: 'system', needs: () => true,
       pages: { system: { title: 'System Time and SNTP', sections: ['Clock', 'Time servers'] },
         users: { title: 'User Accounts', sections: ['Local users'] },
@@ -1327,6 +1329,7 @@
     signins: [],
     conns: [],
     nbchecks: ['lldp', 'interfaces'],
+    stackmgmt: ['stack', 'interfaces'],
     acldenies: ['interfaces'],
     qdrops: [],
     stormdrops: [],

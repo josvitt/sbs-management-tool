@@ -41,7 +41,7 @@ var stackDetailWalks = []spec{
 		"rlPhdUnitGenParamSerialNum", "rlPhdUnitGenParamHardwareVersion", "rlPhdUnitGenParamFirmwareVersion"}},
 	{Key: "stackCapable", OID: "rlPhdUnitStackPortTable", MaxRows: 64, Columns: []string{"rlPhdUnitStackPortName"}},
 	{Key: "afterReset", OID: "rlStackActiveUnitIdTable", MaxRows: 16, Columns: []string{"rlStackActiveUnitIdAfterReset"}},
-	{Key: "stackAdmin", OID: "rlCascadeAdminTable", MaxRows: 16, Columns: []string{"rlCascadeAdminIndexList"}},
+	{Key: "stackAdmin", OID: "rlCascadeAdminTable", MaxRows: 16, Columns: []string{"rlCascadeAdminIndexList", "rlCascadeAdminSpeed"}},
 }
 
 var stackScalars = []string{"rlStackTopology.0"}
@@ -192,9 +192,16 @@ func buildStack(h map[string]any, raw map[string][]Row, names map[string]string)
 	// numbers, the first bit of each byte its lowest (.253, 8 Dec 2026: te1
 	// and te3 of a C1300-24MGP-4X, ifIndex 49 and 51, read 05 in byte 6).
 	admin := map[int][]string{}
+	speed := map[int]int{}
 	for _, r := range raw["stackAdmin"] {
 		u, err := strconv.Atoi(indexOf(r))
-		if err != nil || start[u] == 0 {
+		if err != nil {
+			continue
+		}
+		if sp, ok := intOf(r, "rlCascadeAdminSpeed"); ok {
+			speed[u] = sp
+		}
+		if start[u] == 0 {
 			continue
 		}
 		for _, ifx := range StackPortBits(bytesOf(valOr(r, "rlCascadeAdminIndexList")), start[u]) {
@@ -272,6 +279,9 @@ func buildStack(h map[string]any, raw map[string][]Row, names map[string]string)
 		if a, ok := admin[u]; ok {
 			row["stackPortsNext"] = cell(strings.Join(a, ", "))
 			row["stackPortsNow"] = cell(strings.Join(nowPorts[u], ", "))
+		}
+		if sp, ok := speed[u]; ok {
+			row["stackSpeed"] = cell(sp, stateWord(cascadeSpeed, sp))
 		}
 		if c := capable[u]; len(c) > 0 {
 			row["stackCapable"] = cell(strings.Join(c, ", "))
