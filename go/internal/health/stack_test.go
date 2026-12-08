@@ -116,3 +116,39 @@ func TestStackAlerts(t *testing.T) {
 		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 }
+
+func TestStackNumberingAndStackPortAlerts(t *testing.T) {
+	alerts := func(units ...Row) []string {
+		var got []string
+		for _, u := range units {
+			u["role"] = cell(3, "Standby")
+			u["software"] = cell("4.1.9.92")
+		}
+		units[0]["role"] = cell(2, "Active")
+		stackAlerts(map[string]any{"stackUnits": units}, func(sev, area, msg string) { got = append(got, sev+": "+msg) })
+		return got
+	}
+	check := func(name string, got, want []string) {
+		if strings.Join(got, "\n") != strings.Join(want, "\n") {
+			t.Errorf("%s: got\n%s\nwant\n%s", name, strings.Join(got, "\n"), strings.Join(want, "\n"))
+		}
+	}
+	check("all auto", alerts(Row{"index": "1", "unitAfterReboot": cell(0, "auto")}, Row{"index": "2", "unitAfterReboot": cell(0, "auto")}), nil)
+	check("mixed", alerts(Row{"index": "1", "unitAfterReboot": cell(1)}, Row{"index": "2", "unitAfterReboot": cell(0, "auto")}),
+		[]string{"warning: Some units are numbered automatically at the next reboot and some by hand: number them all by hand, or set them all to auto."})
+	check("same number", alerts(Row{"index": "1", "unitAfterReboot": cell(1)}, Row{"index": "2", "unitAfterReboot": cell(1)}),
+		[]string{"warning: Unit 2 becomes unit 1 at the next reboot.", "critical: Units 1 and 2 all take number 1 at the next reboot: the stack will not form."})
+	check("stack ports", alerts(Row{"index": "1", "stackPortsNext": cell("te1/0/1, te1/0/3"), "stackPortsNow": cell("te1/0/1, te1/0/2")}, Row{"index": "2"}),
+		[]string{"warning: Unit 1 stacks on te1/0/1, te1/0/3 from its next reboot (now te1/0/1, te1/0/2)."})
+}
+
+func TestStackPortBitsAreTheUnitsOwnPortNumbersLowestBitFirst(t *testing.T) {
+	b := make([]byte, 16)
+	b[6] = 0x05 // .253 with te1 and te3 chosen, 8 Dec 2026
+	if got := fmt.Sprint(StackPortBits(b, 1)); got != "[49 51]" {
+		t.Errorf("unit 1: %s", got)
+	}
+	if got := fmt.Sprint(StackPortBits(b, 53)); got != "[101 103]" {
+		t.Errorf("unit 2: %s", got)
+	}
+}

@@ -41,6 +41,7 @@ var stackDetailWalks = []spec{
 		"rlPhdUnitGenParamSerialNum", "rlPhdUnitGenParamHardwareVersion", "rlPhdUnitGenParamFirmwareVersion"}},
 	{Key: "stackCapable", OID: "rlPhdUnitStackPortTable", MaxRows: 64, Columns: []string{"rlPhdUnitStackPortName"}},
 	{Key: "afterReset", OID: "rlStackActiveUnitIdTable", MaxRows: 16, Columns: []string{"rlStackActiveUnitIdAfterReset"}},
+	{Key: "stackAdmin", OID: "rlCascadeAdminTable", MaxRows: 16, Columns: []string{"rlCascadeAdminIndexList"}},
 }
 
 var stackScalars = []string{"rlStackTopology.0"}
@@ -150,6 +151,7 @@ func buildStack(h map[string]any, raw map[string][]Row, names map[string]string)
 	}
 
 	role := map[int]int{}
+	start := map[int]int{} // each unit's first ifIndex
 	for _, m := range raw["stackModules"] {
 		r, ok := intOf(m, "rlPhdModuleRole")
 		if !ok {
@@ -164,6 +166,9 @@ func buildStack(h map[string]any, raw map[string][]Row, names map[string]string)
 		}
 		if u > 0 {
 			role[u] = r
+			if sp, ok := intOf(m, "rlPhdModuleStartingPort"); ok {
+				start[u] = sp
+			}
 		}
 	}
 	gen := map[int]Row{}
@@ -181,6 +186,31 @@ func buildStack(h map[string]any, raw map[string][]Row, names map[string]string)
 				next[u] = n
 			}
 		}
+	}
+	// rlCascadeAdminTable: the ports each unit stacks on from its next
+	// restart, rlCascadeAdminIndexList a bit map of the unit's own port
+	// numbers, the first bit of each byte its lowest (.253, 8 Dec 2026: te1
+	// and te3 of a C1300-24MGP-4X, ifIndex 49 and 51, read 05 in byte 6).
+	admin := map[int][]string{}
+	for _, r := range raw["stackAdmin"] {
+		u, err := strconv.Atoi(indexOf(r))
+		if err != nil || start[u] == 0 {
+			continue
+		}
+		for _, ifx := range StackPortBits(bytesOf(valOr(r, "rlCascadeAdminIndexList")), start[u]) {
+			admin[u] = append(admin[u], portNameOr(ifName, strconv.Itoa(ifx)))
+		}
+	}
+	// The ports each unit stacks on now: its rows in rlCascadeTable.
+	nowPorts := map[int][]string{}
+	for _, p := range raw["stackPorts"] {
+		if u, ok := intOf(p, "rlCascadeUnitId"); ok {
+			ifx, _ := strconv.Atoi(indexOf(p))
+			nowPorts[u] = append(nowPorts[u], portNameOr(ifName, strconv.Itoa(ifx)))
+		}
+	}
+	for u := range nowPorts {
+		sort.Strings(nowPorts[u])
 	}
 	// rlPhdUnitStackPortTable: unit.ifIndex for every port that can stack.
 	capable := map[int][]string{}
@@ -236,6 +266,12 @@ func buildStack(h map[string]any, raw map[string][]Row, names map[string]string)
 		}
 		if n, ok := next[u]; ok && n > 0 {
 			row["unitAfterReboot"] = cell(n)
+		} else if ok && n == 0 {
+			row["unitAfterReboot"] = cell(0, "auto")
+		}
+		if a, ok := admin[u]; ok {
+			row["stackPortsNext"] = cell(strings.Join(a, ", "))
+			row["stackPortsNow"] = cell(strings.Join(nowPorts[u], ", "))
 		}
 		if c := capable[u]; len(c) > 0 {
 			row["stackCapable"] = cell(strings.Join(c, ", "))
@@ -377,9 +413,12 @@ func stackAlerts(h map[string]any, add func(sev, area, msg string)) {
 				add("warning", "Stack", name+" is at "+numStr(t)+"°C, past its warning "+numStr(warn)+"°C.")
 			}
 		}
-		if v := valOr(u, "unitAfterReboot"); v != nil && jsString(v) != indexOf(u) {
+		if v := valOr(u, "unitAfterReboot"); v != nil && jsString(v) != indexOf(u) && jsString(v) != "0" {
 			n := jsString(v)
 			add("warning", "Stack", name+" becomes unit "+n+" at the next reboot.")
+		}
+		if next, now := dispOr(u, "stackPortsNext"), dispOr(u, "stackPortsNow"); next != "" && next != now {
+			add("warning", "Stack", name+" stacks on "+next+" from its next reboot (now "+orWord(now, "none")+").")
 		}
 		for _, k := range []string{"power", "power2", "fan"} {
 			st := dispOr(u, k)
@@ -397,6 +436,7 @@ func stackAlerts(h map[string]any, add func(sev, area, msg string)) {
 			standby = true
 		}
 	}
+	numberingAlerts(units, add)
 	if len(softOrder) > 1 {
 		parts := []string{}
 		for _, v := range softOrder {
@@ -427,4 +467,69 @@ func joinComma(s []string) string {
 		out += x
 	}
 	return out
+}
+
+// bytesOf is an octet string cell's bytes.
+func bytesOf(v any) []byte { return capBytes(v) }
+
+// StackPortBits is the ifIndexes a rlCascadeAdminIndexList bit map names,
+// for a unit whose first ifIndex is start: bit b (byte b/8, the byte's
+// lowest bit first) is the unit's port b+1, ifIndex start+b.
+func StackPortBits(b []byte, start int) []int {
+	var out []int
+	for i, x := range b {
+		for bit := 0; bit < 8; bit++ {
+			if x&(1<<bit) != 0 {
+				out = append(out, start+i*8+bit)
+			}
+		}
+	}
+	return out
+}
+
+func orWord(s, w string) string {
+	if s == "" {
+		return w
+	}
+	return s
+}
+
+// numberingAlerts: the units' numbers after the next reboot must be all
+// different, or all automatic (0). Two units on one number do not form a
+// stack.
+func numberingAlerts(units []Row, add func(sev, area, msg string)) {
+	auto, manual := 0, 0
+	by := map[string][]string{}
+	var order []string
+	for _, u := range units {
+		v := valOr(u, "unitAfterReboot")
+		if v == nil {
+			return
+		}
+		n := jsString(v)
+		if n == "0" {
+			auto++
+			continue
+		}
+		manual++
+		if _, ok := by[n]; !ok {
+			order = append(order, n)
+		}
+		by[n] = append(by[n], indexOf(u))
+	}
+	if auto > 0 && manual > 0 {
+		add("warning", "Stack", "Some units are numbered automatically at the next reboot and some by hand: number them all by hand, or set them all to auto.")
+	}
+	for _, n := range order {
+		if len(by[n]) > 1 {
+			add("critical", "Stack", "Units "+joinAnd(by[n])+" all take number "+n+" at the next reboot: the stack will not form.")
+		}
+	}
+}
+
+func joinAnd(xs []string) string {
+	if len(xs) < 2 {
+		return strings.Join(xs, "")
+	}
+	return strings.Join(xs[:len(xs)-1], ", ") + " and " + xs[len(xs)-1]
 }

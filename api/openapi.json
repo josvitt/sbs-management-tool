@@ -16198,6 +16198,151 @@
     "x-writes-switch": true
    }
   },
+  "/api/stack/ports": {
+   "post": {
+    "operationId": "post_api_stack_ports",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "ports": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         },
+         "unit": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "target",
+         "unit",
+         "ports"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ok": {
+           "type": "boolean"
+          },
+          "ports": {
+           "items": {
+            "type": "string"
+           },
+           "type": "array"
+          },
+          "units": {
+           "items": {
+            "type": "integer"
+           },
+           "type": "array"
+          }
+         },
+         "required": [
+          "ok",
+          "ports",
+          "units"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "ports": [
+       "te1",
+       "te2"
+      ],
+      "target": {
+       "host": "192.0.2.10"
+      },
+      "unit": 0
+     },
+     "status": 200,
+     "url": "/api/stack/ports",
+     "varbinds": [
+      [
+       "1.3.6.1.2.1.31.1.1.1.1.1",
+       4,
+       {
+        "$buf": "6769312f302f31"
+       }
+      ],
+      [
+       "1.3.6.1.2.1.31.1.1.1.1.53",
+       4,
+       {
+        "$buf": "6769322f302f31"
+       }
+      ],
+      [
+       "1.3.6.1.4.1.9.6.1.101.53.2.1.4.1.1",
+       2,
+       1
+      ],
+      [
+       "1.3.6.1.4.1.9.6.1.101.53.2.1.4.1.2",
+       2,
+       53
+      ],
+      [
+       "1.3.6.1.4.1.9.6.1.101.53.4.1.1.2",
+       2,
+       2
+      ],
+      [
+       "1.3.6.1.4.1.9.6.1.101.53.25.1.1.1.49",
+       4,
+       {
+        "$buf": "746531"
+       }
+      ],
+      [
+       "1.3.6.1.4.1.9.6.1.101.53.25.1.1.1.50",
+       4,
+       {
+        "$buf": "746532"
+       }
+      ],
+      [
+       "1.3.6.1.4.1.9.6.1.101.53.25.1.1.2.101",
+       4,
+       {
+        "$buf": "746531"
+       }
+      ],
+      [
+       "1.3.6.1.4.1.9.6.1.101.53.25.1.1.2.102",
+       4,
+       {
+        "$buf": "746532"
+       }
+      ]
+     ]
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
   "/api/stack/reload-unit": {
    "post": {
     "operationId": "post_api_stack_reload_unit",
@@ -16286,7 +16431,17 @@
           "$ref": "#/components/schemas/Target"
          },
          "to": {
-          "type": "integer"
+          "anyOf": [
+           {
+            "type": "integer"
+           },
+           {
+            "enum": [
+             "auto",
+             "manual"
+            ]
+           }
+          ]
          },
          "unit": {
           "type": "integer"
@@ -16312,15 +16467,24 @@
            "type": "boolean"
           },
           "to": {
-           "type": "integer"
+           "anyOf": [
+            {
+             "type": "integer"
+            },
+            {
+             "type": "string"
+            }
+           ]
           },
           "unit": {
+           "type": "integer"
+          },
+          "units": {
            "type": "integer"
           }
          },
          "required": [
           "ok",
-          "unit",
           "to"
          ],
          "type": "object"

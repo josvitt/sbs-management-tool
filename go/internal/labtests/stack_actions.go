@@ -21,6 +21,12 @@ import (
 //     whether it still does (the app does not offer it);
 //  3. renumber the standby unit from its next restart, read it back, the
 //     app warns about it, then put the number back;
+//     3b. number every unit automatically, read back 0 on each, a unit
+//     numbered by hand while the others are on auto is refused, then every
+//     unit by hand again with its own number;
+//     3c. choose other stack ports for every unit from the next restart
+//     (rlCascadeAdminIndexList), read back the bit map, the app warns
+//     about the change, then put the bit maps back as they were;
 //  4. restart the standby unit: the stack keeps answering, the unit leaves
 //     and comes back as standby;
 //  5. make the standby unit active, wait for the stack to settle with it
@@ -226,6 +232,75 @@ func runStackActions(k *labkit.Kit, a Args) int {
 		back := k.Post("/api/stack/renumber", labkit.M{"unit": other, "to": next0[other]})
 		v, _ = k.Num(oid)
 		if !k.Check("put the number back", back.HTTPOK && v == next0[other], back.Error()+" "+fmt.Sprint(v)) {
+			restored = false
+		}
+		return nil
+	})
+
+	k.Section("3b. Number every unit automatically, then by hand again", func() error {
+		r := k.Post("/api/stack/renumber", labkit.M{"to": "auto"})
+		if !k.Check("every unit numbered automatically from its next restart", r.HTTPOK && r.J("ok").B(), r.Error()) {
+			return nil
+		}
+		all0 := true
+		for u := range roles0 {
+			v, _ := k.Num(unitNextCol + strconv.Itoa(u))
+			all0 = all0 && v == 0
+		}
+		k.Check("every unit reads back 0 (auto)", all0, "")
+		_, alerts := collect()
+		k.Check("the app finds nothing wrong with all on auto", !alerts.Some(func(al labkit.J) bool {
+			m := al.G("message").S()
+			return strings.Contains(m, "numbered automatically") || strings.Contains(m, "will not form") || strings.Contains(m, "becomes unit")
+		}), alerts.String())
+		one := k.Post("/api/stack/renumber", labkit.M{"unit": other, "to": 3})
+		k.Check("one unit by hand while the others are on auto is refused", one.Status == 400, one.Error())
+		m := k.Post("/api/stack/renumber", labkit.M{"to": "manual"})
+		ok := m.HTTPOK
+		for u := range roles0 {
+			v, _ := k.Num(unitNextCol + strconv.Itoa(u))
+			ok = ok && v == int64(u)
+		}
+		if !k.Check("every unit by hand again, with its own number", ok, m.Error()) {
+			restored = false
+		}
+		return nil
+	})
+
+	k.Section("3c. Choose other stack ports, then put them back", func() error {
+		var oids []string
+		for u := range roles0 {
+			oids = append(oids, vendor+".53.24.1.2."+strconv.Itoa(u))
+		}
+		before, err := k.Snapshot(labkit.Spec{Objects: oids})
+		if !k.Check("read every unit's stack ports after restart", err == nil, errText(err)) {
+			return nil
+		}
+		for _, o := range oids {
+			k.Sayf("  %s: %s", o[len(vendor):], k.Hex(o))
+		}
+		// te1 and te2 unless that is what is chosen now, then te1 and te4.
+		ports, want := []any{"te1", "te2"}, "03"
+		if h := k.Hex(oids[0]); len(h) >= 14 && h[12:14] == "03" {
+			ports, want = []any{"te1", "te4"}, "09"
+		}
+		r := k.Post("/api/stack/ports", labkit.M{"unit": 0, "ports": ports})
+		if k.Check(fmt.Sprintf("every unit stacks on %v from its next restart", ports), r.HTTPOK && r.J("ok").B(), r.Error()) {
+			readOK := true
+			for _, o := range oids {
+				h := k.Hex(o)
+				readOK = readOK && len(h) >= 14 && h[12:14] == want
+				k.Sayf("  now %s: %s", o[len(vendor):], h)
+			}
+			k.Check("the switch reads back the bit map", readOK, "")
+			_, alerts := collect()
+			k.Check("the app warns about the change at the next restart", alerts.Some(func(al labkit.J) bool {
+				return strings.Contains(al.G("message").S(), "from its next reboot")
+			}), alerts.String())
+			bad := k.Post("/api/stack/ports", labkit.M{"unit": 0, "ports": []any{"gi1"}})
+			k.Check("a port that cannot stack is refused", bad.Status == 400, bad.Error())
+		}
+		if refused := k.PutBack(before, oids...); !k.Check("put the stack ports back", len(refused) == 0, fmt.Sprint(refused)) {
 			restored = false
 		}
 		return nil
