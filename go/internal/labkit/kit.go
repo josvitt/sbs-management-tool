@@ -54,6 +54,8 @@ type Kit struct {
 	// AppEnv is added last to the app's environment (StartApp): an empty
 	// value leaves the app its own default, as installed.
 	AppEnv map[string]string
+
+	db *mib.DB
 }
 
 // Options tune the SNMP target: Timeout (default 5 s) and Retries (default 1).
@@ -725,13 +727,29 @@ func (k *Kit) KnownHosts() string {
 	return filepath.Join(k.Root, "known-hosts.json")
 }
 
+// MIB is the app's name database (public/mib/oid-db.json).
+func (k *Kit) MIB() *mib.DB {
+	if k.db == nil {
+		k.db = mib.Load(filepath.Join(k.Root, "public", "mib", "oid-db.json"))
+	}
+	return k.db
+}
+
+// Resolve is a name such as "vlanPortModeState.4" as a numeric OID (as it is when it is one).
+func (k *Kit) Resolve(name string) string {
+	if o, err := k.MIB().Resolve(name); err == nil {
+		return o
+	}
+	return name
+}
+
 // Reader is the app's own reader on a fresh session: call done when finished.
 func (k *Kit) Reader() (r *reads.R, done func(), err error) {
 	s, err := k.Session()
 	if err != nil {
 		return nil, nil, err
 	}
-	return reads.New(s, mib.Load(filepath.Join(k.Root, "public", "mib", "oid-db.json"))), func() { s.Close() }, nil
+	return reads.New(s, k.MIB()), func() { s.Close() }, nil
 }
 
 // Copy runs fn with a copier on this PC's TFTP port (TFTP_PORT, or 69),
