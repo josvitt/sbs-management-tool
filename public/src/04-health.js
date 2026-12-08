@@ -568,12 +568,9 @@
       }
       s.productSelect.value = s.productOverride || '';
       const eff = effectiveProduct(s);
-      const feats = (eff && eff.features) || {};
-      const caps = Object.keys(feats).filter((k) => feats[k]);
       if (s.productNote) {
         s.productNote.textContent = eff
-          ? (eff.label + (s.productOverride ? ' — set manually' : (detected ? ' — detected from the switch' : ' — default')) +
-             '.  MIB features: ' + (caps.length ? caps.map((c) => c.toUpperCase()).join(', ') : 'base set only') + '.')
+          ? (eff.label + (s.productOverride ? ' — set manually' : (detected ? ' — detected from the switch' : ' — default')) + '.')
           : 'Product not detected yet — connect to the switch, or set it below.';
       }
     };

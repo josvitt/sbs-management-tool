@@ -81,8 +81,12 @@
     return { D, face, list, ready: { portfeatures: !!pf, stpsettings: !!stp, security: !!sec, qos: !!qos } };
   }
 
-  /** What is plugged into a port, in a few words. */
-  function pluggedWords(x) {
+  /**
+   * What is plugged into a port, in a few words. linkShown: the table has a
+   * Link column already, so a bare "something is / nothing is" would only
+   * repeat it and the cell stays empty.
+   */
+  function pluggedWords(x, linkShown) {
     const dv = cellValue;
     // The description an admin gave the port says it best; the interface's
     // own descr is only its long name ("GigabitEthernet1/0/1").
@@ -91,6 +95,7 @@
     if (x.uplink) return 'Faces ' + x.uplink;
     if (x.st.cls === 'shut') return 'Shut down by an admin';
     if (x.st.fault) return 'PoE fault: the switch cut power';
+    if (linkShown) return '';
     return x.st.up ? 'Something is plugged in' : 'Nothing plugged in';
   }
 
@@ -129,7 +134,7 @@
         { pill: x.st.up ? 'good' : (x.st.fault ? 'crit' : 'idle'), v: x.st.cls === 'shut' ? 'Shut down' : (x.st.up ? 'Up' : 'No link') },
         { v: x.st.up ? speedWords(x.r.rlifPresentHighSpeed) : '\u2014', mono: true },
         { v: vlanWords(x) },
-        { v: pluggedWords(x) }];
+        { v: pluggedWords(x, true) }];
       case 'vlans': return [
         { v: sw.l2l3 === 'L3' ? 'Routed' : sentenceCase(sw.mode || '') || '\u2014' },
         { v: sw.l2l3 === 'L3' ? '\u2014' : String((sw.untagged || [])[0] || '\u2014') },
@@ -227,8 +232,6 @@
         face.appendChild(block);
       }
       body.appendChild(face);
-      const hint = el('div', 'card-sub ep-hint', 'Click ports here or tick them in the table. Both pick the same ports.');
-      body.appendChild(hint);
       body.appendChild(faceLegend());
 
       // The picked ports and what can be done to them.

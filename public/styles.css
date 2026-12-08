@@ -2257,7 +2257,7 @@ input[type="text"], input[type="number"], input[type="password"], input[type="se
 .set-table td { border-bottom: 1px solid var(--rule); }
 
 /* ---------- Health: the six readings ---------- */
-.pulse { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); background: var(--sheet); border: 1px solid var(--rule); border-radius: var(--r-m); overflow: hidden; }
+.pulse { display: grid; grid-template-columns: repeat(var(--n, 6), minmax(0, 1fr)); background: var(--sheet); border: 1px solid var(--rule); border-radius: var(--r-m); overflow: hidden; }
 .reading { padding: 10px 14px; border: 0; border-right: 1px solid var(--rule); min-width: 0; background: none; text-align: left; color: var(--ink); font: inherit; position: relative; }
 button.reading { cursor: pointer; }
 .reading:last-child { border-right: 0; }

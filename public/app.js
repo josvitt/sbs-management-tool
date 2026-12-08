@@ -1924,12 +1924,9 @@
       }
       s.productSelect.value = s.productOverride || '';
       const eff = effectiveProduct(s);
-      const feats = (eff && eff.features) || {};
-      const caps = Object.keys(feats).filter((k) => feats[k]);
       if (s.productNote) {
         s.productNote.textContent = eff
-          ? (eff.label + (s.productOverride ? ' — set manually' : (detected ? ' — detected from the switch' : ' — default')) +
-             '.  MIB features: ' + (caps.length ? caps.map((c) => c.toUpperCase()).join(', ') : 'base set only') + '.')
+          ? (eff.label + (s.productOverride ? ' — set manually' : (detected ? ' — detected from the switch' : ' — default')) + '.')
           : 'Product not detected yet — connect to the switch, or set it below.';
       }
     };
@@ -3637,7 +3634,11 @@
 
     if (!(def && def.bare)) {
       const per = def && def.pages && def.pages[pageKey(s)];
-      const untitled = !!(def && (def.untitled || (per && per.untitled)));
+      // A card named as its page (SNMP on SNMP) keeps its title for the jump
+      // links and screen readers, but does not show it under the same heading.
+      const pageTitle = (PAGES[pageKey(s)] || {}).title;
+      const untitled = !!(def && (def.untitled || (per && per.untitled))) ||
+        (!!pageTitle && cardTitle(s, p).trim().toLowerCase() === String(pageTitle).trim().toLowerCase());
       const head = el('div', 'panel-head' + (untitled ? ' untitled' : ''));
       head.appendChild(el('h3', 'panel-title', cardTitle(s, p)));
       // Refresh just this card. For most built-ins that means re-walking
@@ -7188,7 +7189,7 @@
               { v: st.up ? speedWords(r.rlifPresentHighSpeed) : '\u2014', mono: true },
               { v: vlanWords(x) },
               poe ? powerCell(poe, r.index, st.up) : { v: '\u2014' },
-              { v: pluggedWords(x), tag: lag.get(String(r.index)) ? 'In ' + lag.get(String(r.index)) : undefined },
+              { v: pluggedWords(x, true), tag: lag.get(String(r.index)) ? 'In ' + lag.get(String(r.index)) : undefined },
               { actions: {
                 name, ifIndex: r.index, poePort, adminUp, uplink, fault: !!st.fault, detail,
                 l2l3: l2l3ByIf.get(String(r.index)) || '', hasL2L3Data: hasL2L3
@@ -11680,6 +11681,15 @@
   }
 
   // A two-tap Delete for a table row (B6): spins until the section is re-read.
+  /** Why a notification row is broken, in words: the server's reason names SNMP-TARGET-MIB parts. */
+  function badTargetWords(reason) {
+    const r = String(reason || '');
+    if (/byte/i.test(r)) return 'The address is the wrong length for its type';
+    if (/missing/i.test(r)) return 'The address has no type';
+    if (/unrecognised/i.test(r)) return 'The address is of a type the switch does not know';
+    return sentenceCase(r);
+  }
+
   function snmpDeleteCell(s, label, action, payload, sections, title) {
     return { cellNode: actGroup([actBtnConfirm(label === 'Remove row' ? 'Remove' : 'Delete', (e) => {
       runButtonAction(e.currentTarget, {
@@ -11750,18 +11760,18 @@
     // ---- Malformed target rows (only when there are any) ----
     const bad = (d.tcheck && d.tcheck.ok && d.tcheck.bad) || [];
     if (bad.length) {
-      section('bad', 'Broken notification rows');
-      note('bad', count(bad.length, 'row', 'rows'));
+      section('bad', 'Broken notification recipients');
+      note('bad', count(bad.length, 'recipient', 'recipients'));
       if (!s._ktReconcile) {
         const warn = el('div', 'snmp-access-banner warn');
-        warn.appendChild(el('span', '', 'These notification target rows have an address the switch cannot read. ' +
+        warn.appendChild(el('span', '', 'These recipients have an address the switch cannot read. ' +
           'They cause the switch\u2019s %SNMP-F-BADTDOMAIN fault and can crash configuration saves. ' +
           'They are usually left behind by an interrupted write, and removing them is safe.'));
         body.appendChild(warn);
       }
-      mountInto(body, s, p, 'snmp:bad', ['Row', 'Transport domain', 'Address bytes', 'Problem'].concat(act),
-        bad.map((b) => ({ key: 'bad:' + b.index, cells: [{ v: b.name, mono: true }, { v: b.domain || 'None', mono: true }, { v: String(b.taddrLen), mono: true }, { v: sentenceCase(b.reason) }]
-          .concat(editable ? [snmpDeleteCell(s, 'Remove row', 'target-row-delete-apply', { key: { destroyOid: b.destroyOid } }, ['target-check'], 'Remove this malformed row')] : []) })));
+      mountInto(body, s, p, 'snmp:bad', ['Recipient', 'Problem'].concat(act),
+        bad.map((b) => ({ key: 'bad:' + b.index, cells: [{ v: b.name, mono: true }, { v: badTargetWords(b.reason) }]
+          .concat(editable ? [snmpDeleteCell(s, 'Remove', 'target-row-delete-apply', { key: { destroyOid: b.destroyOid } }, ['target-check'], 'Remove this broken recipient')] : []) })));
     }
 
     // ---- Notification recipients ----
@@ -11773,10 +11783,15 @@
       note('rcp', count(recips.length, 'recipient', 'recipients'));
       sub('rcp', rd.auth_failure_traps && rd.auth_failure_traps !== 'unknown' ? 'Traps for failed sign-ins: ' + (/^enabled$/i.test(rd.auth_failure_traps) ? 'on' : (/^disabled$/i.test(rd.auth_failure_traps) ? 'off' : rd.auth_failure_traps)) + '.' : '');
       if (!recips.length) emptyNote('No one is sent notifications.');
-      else mountInto(body, s, p, 'snmp:rcp', ['Address', 'Port', 'Type', 'Version', 'Community / user', 'Status'].concat(act),
+      else {
+        // Status only when a recipient is not working: "Active" on every row says nothing.
+        const odd = recips.some((r) => r.status && !/^active$/i.test(r.status));
+        mountInto(body, s, p, 'snmp:rcp', ['Address', 'Port', 'Type', 'Version', 'Community / user'].concat(odd ? ['Status'] : [], act),
         recips.map((r) => ({ key: 'rcp:' + (r.key ? r.key.source + ':' + r.key.index : r.name), cells: [
-          { v: r.address, mono: true }, { v: r.port, mono: true }, { v: sentenceCase(r.type) }, { v: r.version }, { v: r.security_name, mono: true }, { v: sentenceCase(r.status) }]
+          { v: r.address, mono: true }, { v: r.port, mono: true }, { v: sentenceCase(r.type) }, { v: r.version }, { v: r.security_name, mono: true }]
+          .concat(odd ? [{ v: sentenceCase(r.status) }] : [])
           .concat(editable ? [r.key ? snmpDeleteCell(s, 'Delete recipient', 'recipient-delete-apply', { key: r.key }, ['recipients'], 'Delete this recipient') : { v: '' }] : []) })));
+      }
     }
 
     // The credential this app connects with cannot be deleted (the switch
@@ -15585,7 +15600,7 @@
         settingRow('config', 'Configuration from DHCP', 'Loads a configuration file a DHCP server names (option 67), then saves it.' + last(ap.config), apCell('config', ap.config, 'configuration from DHCP')),
         settingRow('firmware', 'Firmware from DHCP', 'Loads a firmware image a DHCP server names.' + last(ap.firmware), apCell('firmware', ap.firmware, 'firmware from DHCP')),
         settingRow('pnp', 'Cisco Plug and Play', 'Asks a Plug and Play server' + (ap.pnp.server ? ' (\u201c' + ap.pnp.server + '\u201d)' : '') + ' for its configuration and firmware.' +
-          (ap.pnp.on && ap.pnp.state ? ' Now ' + ap.pnp.state + '.' : '') + ' Shown only: the switch does not keep this change made over SNMP; turn it off on the switch (no pnp enable).',
+          (ap.pnp.on && ap.pnp.state ? ' Now ' + ap.pnp.state + '.' : '') + ' Read only here: the switch does not keep a change made from this app. Turn it off on the switch\u2019s command line (no pnp enable).',
           ap.pnp.on == null ? { v: 'Not reported' } : { v: ap.pnp.on ? 'On' : 'Off', pill: ap.pnp.on ? 'warn' : 'good' })
       ]);
     }
@@ -18031,8 +18046,12 @@
     return { D, face, list, ready: { portfeatures: !!pf, stpsettings: !!stp, security: !!sec, qos: !!qos } };
   }
 
-  /** What is plugged into a port, in a few words. */
-  function pluggedWords(x) {
+  /**
+   * What is plugged into a port, in a few words. linkShown: the table has a
+   * Link column already, so a bare "something is / nothing is" would only
+   * repeat it and the cell stays empty.
+   */
+  function pluggedWords(x, linkShown) {
     const dv = cellValue;
     // The description an admin gave the port says it best; the interface's
     // own descr is only its long name ("GigabitEthernet1/0/1").
@@ -18041,6 +18060,7 @@
     if (x.uplink) return 'Faces ' + x.uplink;
     if (x.st.cls === 'shut') return 'Shut down by an admin';
     if (x.st.fault) return 'PoE fault: the switch cut power';
+    if (linkShown) return '';
     return x.st.up ? 'Something is plugged in' : 'Nothing plugged in';
   }
 
@@ -18079,7 +18099,7 @@
         { pill: x.st.up ? 'good' : (x.st.fault ? 'crit' : 'idle'), v: x.st.cls === 'shut' ? 'Shut down' : (x.st.up ? 'Up' : 'No link') },
         { v: x.st.up ? speedWords(x.r.rlifPresentHighSpeed) : '\u2014', mono: true },
         { v: vlanWords(x) },
-        { v: pluggedWords(x) }];
+        { v: pluggedWords(x, true) }];
       case 'vlans': return [
         { v: sw.l2l3 === 'L3' ? 'Routed' : sentenceCase(sw.mode || '') || '\u2014' },
         { v: sw.l2l3 === 'L3' ? '\u2014' : String((sw.untagged || [])[0] || '\u2014') },
@@ -18177,8 +18197,6 @@
         face.appendChild(block);
       }
       body.appendChild(face);
-      const hint = el('div', 'card-sub ep-hint', 'Click ports here or tick them in the table. Both pick the same ports.');
-      body.appendChild(hint);
       body.appendChild(faceLegend());
 
       // The picked ports and what can be done to them.
@@ -18811,6 +18829,11 @@
         const show = keep === true ? !(spec.hide || []).includes(cur) : keep.includes(cur);
         c.hidden = !show;
       }
+      // One section left, named as the card: its heading would repeat the
+      // card's title ("Jumbo frames" over "Jumbo frames").
+      const heads = Array.from(box.children).filter((c) => isHead(c) && !c.hidden);
+      const title = String(cardTitle(s, p) || '').trim().toLowerCase();
+      if (heads.length === 1 && titleOf(heads[0]).toLowerCase() === title) heads[0].hidden = true;
     };
     if (spec.parts) {
       let cur = null;
@@ -18910,11 +18933,11 @@
     const out = [];
     // A number taken out of both presets is not read (checks.js).
     const off = (id) => checkPlace(id) === 'off';
-    // Always Yes or No, so the tile does not flip between a word and a
-    // number from one read to the next; the time it took is the line under it.
-    out.push({ key: 'reach', label: 'Answering', value: s.reachable === false ? 'No' : 'Yes',
-      unit: '', line: s.reachable === false ? 'Not answering SNMP' : (s.probeMs != null ? 'Responds to SNMP in ' + s.probeMs + ' ms' : 'Responds to SNMP'),
-      level: s.reachable === false ? 'crit' : '' });
+    // Only when the switch stops answering: while it answers, the page itself
+    // says so, and a tile reading "Yes" every time tells nothing.
+    // (quiet: the Checks card still judges it; the strip leaves it out.)
+    out.push({ key: 'reach', label: 'Answering', value: s.reachable === false ? 'No' : 'Yes', unit: '',
+      line: s.reachable === false ? 'Not answering' : 'Answering', level: s.reachable === false ? 'crit' : '', quiet: s.reachable !== false });
     if (off('cpu')) out.push({ key: 'cpu', label: 'CPU', value: '—', line: 'Not checked' });
     else if (t.cpu) out.push({ key: 'cpu', label: 'CPU', value: String(latestOf(s.history, 'cpu') ?? t.cpu.pct), unit: '%', line: t.cpu.note,
       level: t.cpu.level === 'good' ? '' : t.cpu.level, graph: 'cpu', spark: last('cpu') });
@@ -18930,25 +18953,27 @@
     else out.push({ key: 'pps', label: 'CPU input rate', value: '—', line: 'Not reported' });
     out.push({ key: 'saved', label: 'Configuration', value: h ? (unsaved ? 'Unsaved' : 'Saved') : '—',
       line: unsaved ? 'Running differs from startup' : 'Running matches startup', level: unsaved ? 'warn' : '', go: 'config' });
-    // How long the switch has been up, in its largest whole unit; a restart
-    // in the last day is flagged. Information only, so it opens nothing.
+    // A restart in the last day, in its largest whole unit. Otherwise the
+    // header's "Up for" says it, and a second tile would only repeat it.
+    // Information only, so it opens nothing.
     const fresh = up != null && up < 24 * 3600 * 100;
     const upNum = uptimeNumber(up);
     out.push({ key: 'uptime', label: 'Uptime', value: upNum ? upNum[0] : '—', unit: upNum ? upNum[1] : '',
       line: up == null ? 'Up-time not reported' : (fresh ? 'Restarted ' + upWords(up) + ' ago' : 'Up ' + upWords(up)),
-      level: fresh ? 'warn' : '' });
+      level: fresh ? 'warn' : '', quiet: !fresh });
     return out;
   }
 
   function paintPulse(s, body) {
     if (!body) return;
-    const readings = pulseReadings(s);
+    const readings = pulseReadings(s).filter((r) => !r.quiet);
     const sig = JSON.stringify(readings.map((r) => [r.value, r.unit, r.line, r.level, (r.spark || []).join(',')]));
     if (body._pulseSig === sig && body.firstChild) return;
     const changed = body._pulseSig ? JSON.parse(body._pulseSig) : null;
     body._pulseSig = sig;
     clear(body);
     const wrap = el('div', 'pulse');
+    wrap.style.setProperty('--n', String(readings.length || 1));
     wrap.setAttribute('role', 'group');
     wrap.setAttribute('aria-label', 'Checked every 30 seconds');
     readings.forEach((r, i) => {
@@ -20825,8 +20850,8 @@
     ['telnetIdleSec', 'Telnet idle sign-out', 'Signs out of a Telnet session after this long without typing.', 'minutes', 60, 1, 65535],
     ['webIdleSec', 'Web page idle sign-out (HTTP)', 'Signs out of the switch\u2019s web page after this long without a click.', 'minutes', 60, 1, 65535],
     ['webHttpsIdleSec', 'Web page idle sign-out (HTTPS)', 'The same, over HTTPS.', 'minutes', 60, 1, 65535],
-    ['webMaxSec', 'Web session limit (HTTP)', 'Signs out of the web page this long after signing in, however busy. Shown only: the switch refuses every value sent over SNMP.', 'hours', 3600, 1, 168, true],
-    ['webHttpsMaxSec', 'Web session limit (HTTPS)', 'The same, over HTTPS. Shown only, for the same reason.', 'hours', 3600, 1, 168, true],
+    ['webMaxSec', 'Web session limit (HTTP)', 'Signs out of the web page this long after signing in, however busy. Read only here: the switch refuses a change from this app, so set it on the switch.', 'hours', 3600, 1, 168, true],
+    ['webHttpsMaxSec', 'Web session limit (HTTPS)', 'The same, over HTTPS. Read only here, for the same reason.', 'hours', 3600, 1, 168, true],
     ['passwordDays', 'Password expiry', 'Local users must choose a new password after this many days.', 'days', 1, 1, 365],
     ['delaySec', 'Delay after a failed sign-in', 'Makes the next try wait, which slows down password guessing.', 'seconds', 1, 1, 10]
   ];
@@ -21162,7 +21187,7 @@
     const meShape = me && me.ways.length ? 'm' : '';
     if (s._ktReconcile && p._meShape !== meShape) { s._ktStructural = true; return; }
     p._meShape = meShape;
-    sub('Sign-in methods', 'What each way in checks a password against, in the order the switch tries. Shown only; change them on the switch.');
+    sub('Sign-in methods', 'What each way in checks a password against, in the order the switch tries. Read only here; change them on the switch.');
     if (me && me.ways.length) {
       mountInto(body, s, p, 'access:methods', ['Way in', 'Sign in', 'Enable (privileged)'], me.ways.map((w) => ({
         key: 'way:' + w.way,
