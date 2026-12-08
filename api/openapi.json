@@ -3130,6 +3130,7 @@
               },
               "required": [
                "area",
+               "check",
                "message",
                "severity"
               ],
@@ -3156,6 +3157,9 @@
             "tables"
            ],
            "type": "object"
+          },
+          "collectedAt": {
+           "type": "string"
           },
           "data": {
            "additionalProperties": {
@@ -3788,15 +3792,13 @@
             "version"
            ],
            "type": "object"
+          },
+          "unchanged": {
+           "type": "boolean"
           }
          },
          "required": [
-          "at",
-          "checks",
-          "data",
-          "host",
-          "probe",
-          "target"
+          "at"
          ],
          "type": "object"
         }
