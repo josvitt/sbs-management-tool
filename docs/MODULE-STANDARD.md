@@ -12,11 +12,11 @@ Nothing here is aspirational invention; it documents the real system and makes i
 the rule.
 
 **Where frontend code lives.** The browser loads one script, `public/app.js`,
-which is **generated**: `scripts/build-app.js` joins the feature files in
+which is **generated**: `go/cmd/build-app` joins the feature files in
 `public/src/` (`01-core.js` … `24-init.js`, in name order) inside the single
 function scope they share, so every function still sees every other and nothing
-is global. Edit `public/src/`, then run `npm run build`; never edit `app.js` by
-hand (`npm test` fails when the two differ). A new module goes in its own
+is global. Edit `public/src/`, then run `cd go && go run ./cmd/build-app`;
+never edit `app.js` by hand (`go test ./...` fails when the two differ). A new module goes in its own
 numbered file, or the file of the feature it extends. Order matters only for
 top-level statements that run while the page loads (constants read at load,
 event wiring, start-up in `24-init.js`): a file may use at load time only what

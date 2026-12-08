@@ -64,7 +64,7 @@ function createKit(opts) {
   async function startApp() {
     return startGo();
   }
-  // The Go server as the launcher runs it, in a copy of the app, alone (no node-server.js behind it); the
+  // The Go server as the starter runs it, in a copy of the app; the
   // requests are the test's own, so it is the Go writes that reach the
   // switch. Its collector is held off, so the
   // switch is read only when the test asks.

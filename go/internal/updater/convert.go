@@ -12,9 +12,9 @@ import (
 
 // Moving a folder install to the single program (since 2.78.0).
 //
-// A folder install (the zip, or a copy that came through the Node
-// releases: bin\, public\, node_modules\, the .bat helpers and the Node
-// launcher beside the data) takes its next update as a single-file install
+// A folder install (the zip of a release before 2.79.0: bin\, public\, the
+// .bat helpers and, from older releases still, node_modules\ and Node's
+// files beside the data) takes its next update as a single-file install
 // does: the staged release keeps only the program for this machine, named
 // sbs-management-tool.exe, and package.json (keepSingle), and the swap moves
 // the folder's release files out to updates/backup/<version>/ with the rest
@@ -25,11 +25,6 @@ import (
 //
 //   - Windows only. A Linux systemd unit names bin/'s program
 //     (sbs-management-tool.service), so a Linux folder stays a folder.
-//   - Not while node-windows' service is installed (daemon\sbsmanagementtool.xml,
-//     installed before 2.73.0): it runs `node server.js` in the folder.
-//     Reinstalling the service (sbs-management-tool.exe install-service, or
-//     install-service.bat) moves it to the Go one, and the next update
-//     converts the folder.
 //   - Not when the Go service's program in daemon\ was installed before
 //     2.75.0: that copy looks for the starter in bin\ only, so it could not
 //     start the app without bin\. One that answers -version with 2.75.0 or
@@ -73,19 +68,12 @@ var folderNames = strings.Fields(`
 	tsconfig.json uninstall-service.bat update-boot.js update-progress.js
 	updater.js vault.js web.js write-hold.js`)
 
-// oldNodeService is node-windows' service definition in daemon\ while it is
-// installed (service.OldService + ".xml").
-const oldNodeService = "sbsmanagementtool.xml"
-
 // convertible says this folder install can move to the single program now;
 // why says why not ("" when it can, or when it is not a folder install).
 func (u *Updater) convertible() (ok bool, why string) {
 	app := u.d.AppDir
 	if !convertFolders || !exists(filepath.Join(app, "bin", ProgramName(runtime.GOOS, runtime.GOARCH))) {
 		return false, ""
-	}
-	if exists(filepath.Join(app, "daemon", oldNodeService)) {
-		return false, "the Windows service here still runs through Node (installed before 2.73.0); install the service again to move to the single program"
 	}
 	svc := filepath.Join(app, "daemon", "sbs-service.exe")
 	if exists(svc) {
@@ -121,4 +109,3 @@ func repointAutostart(app string, log func(string)) {
 		log("The sign-in start now runs " + prog)
 	}
 }
-

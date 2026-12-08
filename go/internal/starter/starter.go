@@ -1,5 +1,4 @@
-// Package starter is the app's starter (sbs-server -start): what launcher.js
-// and update-boot.js did in Node. It runs the update step at start
+// Package starter is the app's starter (sbs-server -start). It runs the update step at start
 // (updater.StartUp), starts the server program as a child process and stays
 // with it (docs/UPDATE-PROTOCOL.md section 4):
 //
@@ -19,7 +18,7 @@
 //
 // The starter must not run from inside the install folder on Windows: the
 // swap renames bin/, which Windows refuses while a program in it runs. What
-// starts it copies it to updates/run/ first (server.js, the service).
+// starts it copies it to updates/run/ first (the service, the tray, -run).
 package starter
 
 import (
@@ -201,7 +200,7 @@ type startErr struct{ file, msg string }
 func run(o Options, job *Job, stop <-chan struct{}) (int, bool, *startErr) {
 	file, args := o.Program(o.AppDir)
 	if _, err := os.Stat(file); err != nil {
-		return 1, false, &startErr{file, "it is missing. In a copy of the source, build it with: npm run build:server"}
+		return 1, false, &startErr{file, "it is missing. In a copy of the source, build it with: cd go && go build -o ../bin/" + filepath.Base(file) + " ./cmd/sbs-server"}
 	}
 	c := exec.Command(file, args...)
 	c.Dir = o.AppDir

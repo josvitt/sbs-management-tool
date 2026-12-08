@@ -555,8 +555,8 @@ Packaging: `.state-key` and `state.enc` are machine-local secrets and are
 The collector runs with no browser; to run with no logged-in user either, the
 app installs as a service.
 
-**Windows** (`install-service.bat` → `bin\sbs-server-windows-<cpu>.exe -service install`,
-`go/internal/service`; no Node since 2.73.0):
+**Windows** (`sbs-management-tool.exe install-service`, which is
+`-service install`, `go/internal/service`):
 
 - The install copies the program to `daemon\sbs-service.exe` (`daemon/` is
   protected, so no update moves it) and registers that copy as the service
@@ -575,8 +575,8 @@ app installs as a service.
   `SBS_SERVICE_ACCOUNT=LocalSystem` keeps LocalSystem. `PORT` and
   `SBS_BIND` set when installing go into the service's environment.
 - **What the service runs** (`-service run`, `service.Host`): the starter of
-  the version on disk, copied to `updates/run/` (the swap renames `bin/`,
-  which Windows refuses while a program in it runs), with `SBS_LAUNCHED=1`
+  the version on disk, copied to `updates/run/` (the swap replaces the
+  program, which Windows refuses while it runs), with `SBS_LAUNCHED=1`
   and a stdin pipe, in a job object that ends it with the service. When the
   starter exits 75 the files changed and the new version's starter runs at
   once (after 3 quick ones in a row, after 5 s); after any other exit it runs
@@ -584,34 +584,27 @@ app installs as a service.
   starter's output goes to `daemon\sbs-service.log` (moved to `.old` past
   10 MB). The copy in `daemon/` is the one from install time, so it does
   only this; everything that changes with a version is in the starter.
-- **The old service.** Installs before 2.73.0 have node-windows' service
-  (`sbsmanagementtool.exe`, WinSW in `daemon/` running
-  `node_modules/node-windows/lib/wrapper.js` → `server.js`). It keeps
-  working: `server.js` is the launcher, which runs the same starter, and
-  every release still carries node-windows. While its definition
-  `daemon\sbsmanagementtool.xml` is there, `GET /api/update/status` says
-  `serviceReinstall: true` and the Updates window asks for
-  `install-service.bat` to be run once. The install (and the uninstall)
-  stops and removes that service and its WinSW files first; its logs stay.
+- **The old service.** Installs before 2.73.0 had node-windows' service,
+  which ran `node server.js`. Since 2.80.0 no release has Node code, so such
+  an install must run `install-service` once before it updates.
 - **The install folder must be outside `C:\Users`.** LocalService gets
   rights on the app folder only, not the folders above it, and a profile
   (`C:\Users\<name>`, with its Desktop, Documents, Downloads) is open only
-  to its owner, Administrators and SYSTEM. Under node-windows that failed
-  with `node.exe` exiting 1 before `server.js` ran (1.2.0 installed on the
-  Desktop). `service.UserProfileFolder` owns the check: the install stops
+  to its owner, Administrators and SYSTEM (1.2.0 installed on the Desktop
+  failed that way). `service.UserProfileFolder` owns the check: the install stops
   before changing anything and names the move (`C:\sbs-management-tool`),
   rather than widening rights on someone's profile.
   `SBS_SERVICE_ACCOUNT=LocalSystem` skips it.
 - After starting the service the install waits up to 30 s for the dashboard
   to answer on `PORT`, and when it does not, prints the tail of
-  `daemon\sbs-service.log`. `install-service.bat` passes the failure on, so
-  it never says "running" for a service that is not.
-- The batch files require Administrator (service creation does) and say so.
+  `daemon\sbs-service.log`, and exits 1, so it never says "running" for a
+  service that is not. Installing and removing the service need
+  Administrator, and say so.
 - **The desktop run, with no window** (`-tray`, `go/internal/desktop`,
   since 2.77.0). The Windows program is built windowed (`-H windowsgui`,
-  checked by `scripts/check-bundle.js`), so Windows opens no command window
+  checked by `go/cmd/check-bundle`), so Windows opens no command window
   for it. A double-click of the single program (or of `bin\`'s, which runs
-  `bin\`'s parent), `start.bat` and the sign-in start run it with `-tray`:
+  `bin\`'s parent) and the sign-in start run it with `-tray`:
   when the dashboard already answers (the tray or the service runs) it only
   opens it; otherwise it copies itself to `daemon\sbs-run.exe` and starts
   that with `-tray-run`. That copy holds a per-folder lock (one tray per
@@ -633,7 +626,7 @@ app installs as a service.
   install` and `uninstall` show what they said in a message box. Programs
   it runs (`icacls`, the starter, the updater's children) get
   `CREATE_NO_WINDOW`. `-run` (the host in a terminal, ending on Ctrl+C) is
-  kept for Linux and for a prompt; `open-ui.bat` opens the dashboard.
+  kept for Linux and for a prompt.
 
 **The single-file program** (`sbs-management-tool.exe`, since 2.75.0)
 installs the same service from its tray menu (Install as a Windows
@@ -644,18 +637,17 @@ starter falls back to the program beside the data when there is no `bin/`).
 Since 2.78.0 the program also takes words in place of those flags
 (`subcommand` in `go/cmd/sbs-server`): `install-service`,
 `uninstall-service`, `version` and `help`, so
-`start /wait sbs-management-tool.exe install-service` does what
-`install-service.bat` did.
+`start /wait sbs-management-tool.exe install-service` installs the service
+(the folder releases' `install-service.bat` did the same until 2.80.0).
 
 **Folder installs become the single program** (since 2.78.0,
 `go/internal/updater/convert.go`, `docs/UPDATE-PROTOCOL.md` §3). On Windows,
-a folder install (`bin\`, the page, the `.bat` helpers and the Node
-launcher) takes its next update as the single program: only
+a folder install (`bin\`, and from older releases the page, the `.bat`
+helpers and the Node launcher) takes its next update as the single program: only
 `sbs-management-tool.exe` and `package.json` come in, and the folder's
 release files (every top-level name a folder release has shipped,
 `folderNames`) move to `updates\backup\<version>\`, so **Go back** returns
-the whole folder. Not while node-windows' service is installed (it runs
-`node server.js`), nor when `daemon\sbs-service.exe` predates 2.75.0
+the whole folder. Not when `daemon\sbs-service.exe` predates 2.75.0
 (it looks for the starter in `bin\` only, checked with its `-version`):
 those keep the folder until the service is installed again. After a swap
 or a rollback that changes the program, the sign-in start of the user the
@@ -680,11 +672,11 @@ collection start automatically after a reboot with no human present. Pick one
 run mode (service **or** interactive) and stay with it; switching means the
 other identity may not be able to read a vault the first one wrote.
 
-**Install location.** The `.bat`/unit resolve the app directory themselves
-(`%~dp0` / `WorkingDirectory`), so any stable folder works — but on Windows
+**Install location.** The program's folder (or `-app`, or the unit's
+`WorkingDirectory`) is the app directory, so any stable folder works — but on Windows
 not one inside `C:\Users` (Desktop, Documents, Downloads): the LocalService
-account cannot reach it, and the installer refuses it (above). All app files are `__dirname`-based,
-so the service and an interactive run resolve the same vault, history and logs.
+account cannot reach it, and the installer refuses it (above). All app files are relative to the app
+directory, so the service and an interactive run resolve the same vault, history and logs.
 
 ## 10. Products & MIB sets (per-product support)
 
@@ -788,7 +780,7 @@ its concern lives; a new route or caller uses it rather than re-implementing it.
 | Saved secrets | `credentials.js` (`publicState`, `mergeForSave`, `resolveTarget`, `resolveSsh`) | Community strings, v3 keys and SSH passwords of a saved switch never leave the server. `GET /api/state` returns them removed, with a `saved` flag and a switch `id`; `PUT /api/state` keeps a stored secret the browser sent back empty; a middleware in `web.js` fills a request's `target` from the saved switch (`target.ref` = id, else host:port) before any route sees it, and the terminal does the same for the SSH password. A secret the user types always wins. A new route that takes `req.body.target` inherits this; a new secret field is added here. |
 | SSH host keys | `known-hosts.js` (`check`, `trust`) | Trust on first use: the terminal's `hostVerifier` remembers a new switch's key (known-hosts.json), accepts it again, and refuses a different one; the page shows both fingerprints and the only way on is `POST /api/ssh/trust-key` behind a two-tap confirm. |
 | A snapshot leaving the server | `publicSnapshot(snap)` (routes/monitoring.js) | The collector keeps the full target to poll with; responses carry it through `redactTarget`. |
-| Unpacking a release archive | `extractTarGz(gz, dest, { strip })` (targz.js) | Node has gzip but no tar, and the app must not need a tar program. Plain files and folders only; links skipped; an absolute or `..` path stops it. |
+| Unpacking a release archive | `updater.ExtractTarGz(gz, dest, strip)` (go/internal/updater/targz.go) | The app must not need a tar program. Plain files and folders only; links skipped; an absolute or `..` path stops it. |
 | Moving a misplaced store | `rotate.adoptLegacy(from, to)` | Moves a file (or a folder's files) to its corrected path once, never overwriting. Used for layouts.json and logs/traps, logs/syslog, which versions before 1.2.0 wrote under routes/. |
 
 Offline tests for these and the persistence helpers live in `test/` and run
@@ -815,118 +807,83 @@ back, not just return.
 ## 12. Self-update from GitHub releases
 
 The protocol itself (what a release must contain, every file under
-`updates/`, the start-up order, and what the first release of a server in
-another language must still do) is `docs/UPDATE-PROTOCOL.md`. This section
-says why it is built this way.
+`updates/`, the start-up order, and how the app moved off Node) is
+`docs/UPDATE-PROTOCOL.md`. This section says why it is built this way.
+The code is `go/internal/updater` (the updater, the swap, the progress) and
+`go/internal/starter`.
 
 The app updates itself from the repository's releases (every merge to main
 publishes one, `.github/workflows/release.yml`, once CI has passed on that
-commit, so a merge that fails its tests is never offered to an install). It is split in two because
-of one fact: while the app runs, the native add-ons under `node_modules` are
-loaded, and Windows will not rename a folder holding a loaded file.
+commit, so a merge that fails its tests is never offered to an install). It
+is split in two because Windows will not replace a program while it runs:
+the running server prepares the update, and the starter swaps it in before
+the next server starts.
 
-- **The release bundle.** Every release carries
-  `sbs-management-tool-v<version>.tar.gz`: the app at the released commit
-  (`git archive`, the same top-level names as GitHub's source archive) with
-  its production `node_modules` already installed, plus its `.sha256`. A first
-  install is the single program (`sbs-management-tool.exe`); the `.zip` of
-  the folder was dropped in 2.79.0, so the bundle is only what installed
-  copies update from. `scripts/build-bundle.sh`
-  builds it with `npm ci --omit=dev --ignore-scripts`: it is built on Linux
-  and runs on Windows, so nothing may be compiled for the build machine. That
-  costs nothing: `@serialport/bindings-cpp` ships prebuilt N-API binaries for
-  every platform, and ssh2's crypto add-on and `cpu-features` are optional
-  (ssh2 uses Node's own crypto without them, which is what a PC without
-  build tools always got). `node-windows` is a pinned optional dependency, so
-  the service wrapper is in every bundle and in a fresh `npm install`.
-  `scripts/check-bundle.js` checks a bundle the way the PC uses it (SHA-256,
-  unpacked by `targz.js` with nothing skipped, version, self-check, the serial
-  binary, ssh2 and node-windows load); CI runs it on Linux and on Windows
-  (Node 24, nothing installed) for every pull request. `release.yml` builds
-  and checks the bundle in a job that can write nothing, and publishes it
-  from a second job that runs only git and gh, only when the commit it tags
-  has the same git tree the bundle was built from, as a draft that is
-  published once the files are attached. A dependency added to the app must
-  load from a bundle built this way: a package that needs its install script
-  to work breaks this and must be raised first.
-- **`updater.js` (while running)** checks `releases/latest` once a day
+- **What a release carries.** The single program for each machine
+  (`sbs-management-tool.exe`, `-linux-amd64`, `-linux-arm64`), a first
+  install by hand, and the bundle installed copies update from,
+  `sbs-management-tool-v<version>.tar.gz` with its `.sha256`: `package.json`
+  and the same programs in `bin/` (and an empty
+  `node_modules/.package-lock.json` that updaters of 2.79.0 and earlier
+  ask for). `scripts/build-bundle.sh` builds them from the commit, not the
+  working tree; each program carries the page, the rules and its version
+  (the `bundled` build). `go/cmd/check-bundle` checks a bundle the way the
+  PC uses it (SHA-256, unpacked by the updater's own reader with nothing
+  skipped, version, only the expected files, `-check`, the program answers
+  and stops when its stdin closes, the Windows program is windowed with its
+  icon); CI runs it on Linux and on Windows for every pull request.
+  `release.yml` builds and checks the bundle in a job that can write
+  nothing, and publishes it from a second job that runs only git and gh,
+  only when the commit it tags has the same git tree the bundle was built
+  from, as a draft that is published once the files are attached.
+- **The updater (while running)** checks `releases/latest` once a day
   (`settings.json` `autoCheck`, never an install) and records the release's
-  bundle (`bundleAsset`: the file of that exact version, only at
+  bundle (`BundleAsset`: the file of that exact version, only at
   `https://github.com/<repo>/releases/download/`, with GitHub's `digest`).
   On a click it prepares the release under `updates/staging/<version>/`:
   download the bundle (github.com redirects to GitHub's file host; only a
   GitHub host is followed; no token is sent, the repository is public),
   check its SHA-256 against GitHub's `digest` for the file (or the
   `.sha256` file beside it when GitHub gives none; with neither it is not
-  installed), `extractTarGz`, check its `package.json` version, check its
-  `node_modules` came with it, then `node scripts/self-check.js`, which
-  loads every module and runtime dependency without starting anything and
-  fails if any of them came from outside the release's folder (the staging
-  folder sits inside the app, and Node would otherwise find a missing
-  package in the running app's `node_modules`). Nothing is installed: the PC
-  needs neither npm nor `registry.npmjs.org`. Only a release with no bundle
-  (the workflow never makes one; a release made by hand could) falls back to
-  the source archive (the API redirects to codeload.github.com) and `npm ci
-  --omit=dev` (cache in `updates/npm-cache`, since the service account may
-  have no usable home and systemd allows writes only to the app folder),
-  carrying `node-windows` over when the release does not install it. Only
-  then `pending.json` is written and the server exits with **75**. Any
-  failure removes the staging folder and changes nothing. The SHA-256 proves
-  the file is the one GitHub holds for the release; it is not a code
-  signature.
-- **The starter (`sbs-server -start`, `go/internal/starter`, since
-  2.72.0)** finishes it before the server starts
-  (`go/internal/updater/swap.go`): the names the release ships, plus
-  whatever the previous release shipped (`manifest.json`), move to
-  `updates/backup/<old>/`; the staged names move in. Each rename is journaled
-  first (`journal.json`), so a crash mid-swap is undone at the next start, and
-  any failed rename undoes the ones before it. When that changed the files
-  the starter exits 75.
-- **The launcher (`server.js`, `launcher.js`).** It runs the starter, on
-  Windows from a copy in `updates/run/` (the swap renames `bin/`, which
-  Windows refuses while a program in it runs), with a pipe on its stdin
-  (`SBS_LAUNCHED=1`), and stays with it. When the starter exits 75 the
-  `server.js` now on disk takes over in the same process (`startAgain`: it
-  clears `require.cache` and requires it afresh), at most `MAX_START_AGAIN`
-  (3) times in one process, then it exits 75. A stop (Ctrl+C, SIGTERM)
-  closes that pipe; the starter closes the server's, which is the server's
-  signal to flush and exit (killed after 10 s). When the launcher is killed,
-  as the Windows service wrapper does on a stop, nothing outlives it holding
-  port 3000: on Windows libuv's job object ends the starter and the
-  starter's own job object ends the server; elsewhere the pipes close, a
-  stop. The starter starts the server again after a 75 with nothing to
-  install (at most 5 times); any other exit code is passed on. It loads
-  only Node's own modules and (on Windows, to fix an old service
-  definition) `service-location.js`. The program is the Go server built for
-  the machine (`bin/sbs-server-<os>-<cpu>`; `launcher.program`); the
-  launcher exits 1 saying how to build it when it is missing
-  (`npm run build:server` in a copy of the source).
+  installed), `ExtractTarGz`, check its `package.json` version, then run its
+  program for this machine with `-check` (it must start in the staged folder
+  and say `sbs-server ok`). A single-file install keeps only that program
+  and `package.json` (`keepSingle`); a folder install on Windows becomes one
+  (§9). A release with no bundle is refused. Only then `pending.json` is
+  written and the server exits with **75**. Any failure removes the staging
+  folder and changes nothing. The SHA-256 proves the file is the one GitHub
+  holds for the release; it is not a code signature.
+- **The starter (`sbs-server -start`, `go/internal/starter`)** finishes it
+  before the server starts (`go/internal/updater/swap.go`): the names the
+  release ships, plus whatever the previous release shipped
+  (`manifest.json`), move to `updates/backup/<old>/`; the staged names move
+  in. Each rename is journaled first (`journal.json`), so a crash mid-swap
+  is undone at the next start, and any failed rename undoes the ones before
+  it. When that changed the files the starter exits 75, and what runs it
+  (the service, the tray's host, systemd) starts the new version's starter.
+  The starter runs the server with a pipe on its stdin (`SBS_LAUNCHED=1`);
+  a stop closes it, which is the server's signal to flush and exit (killed
+  after 10 s). On Windows the server is in the starter's job object, so a
+  killed starter never leaves it holding port 3000. It starts the server
+  again after a 75 with nothing to install (at most 5 times); any other
+  exit code is passed on. It exits 1 saying how to build the program when
+  it is missing (a copy of the source).
 - **Rollback.** `applied.json` counts starts until the starter
   (`updater.Confirm`) marks the version good: the server answered HTTP and
   then kept running for a minute. After
-  `MAX_UNCONFIRMED_BOOTS` (3) starts without that, it swaps the backup back.
+  `MaxUnconfirmedBoots` (3) starts without that, it swaps the backup back.
   The user can also go back by hand until the next update; only one backup
   is kept.
-- **Never touched (`PROTECTED`)**: `state.enc`, `state.enc.*`, `.state-key`,
+- **Never touched (`protected`)**: `state.enc`, `state.enc.*`, `.state-key`,
   `logs/`, `history.json`, `layouts.json`, `checks.json`, `known-hosts.json`,
-  `config-history/`, `daemon/` (node-windows' service wrapper), `updates/`.
+  `config-history/`, `daemon/` (the service's program), `updates/`.
   A store must live at one of these names in the install folder, never
-  inside a code folder such as `routes/` (§6). A new store adds its name
-  here, in `docs/UPDATE-PROTOCOL.md` §5 and in `docs/STORAGE.md`.
+  inside a code folder (§6). A new store adds its name here, in
+  `docs/UPDATE-PROTOCOL.md` §5 and in `docs/STORAGE.md`.
 - **Restart.** An update exits once, with 75, when it is prepared. Exit
-  code 75 is restarted by the Go service and node-windows' wrapper (any
-  exit) and systemd
-  (`Restart=on-failure`); the tray (`-tray`, since 2.77.0; `start.bat`
-  and `-run` before) runs `service.Host` interactive, which restarts on 75 only. The wrapper waits `--wait` seconds and multiplies that wait by
-  `1 + --grow` after every exit, and never sets it back while it runs (its
-  reset branch is unreachable): with the 2 s / 0.5 that installs before
-  2.17.1 used, the wait passed 4 minutes by the 12th exit since the service
-  started (measured on node-windows 1.0.0-beta.8: 2, 3, 4.5, 6.75, 10.1,
-  15.2, 22.6 s ...). So the service uses a fixed wait, `RESTART_WAIT_S` (5 s)
-  with `RESTART_GROW` 0 (`service-location.js`), which also keeps a crash
-  loop under the wrapper's 20 starts a minute; at start-up on Windows
-  `fixServiceRestartWait` sets it in an existing `daemon\*.xml` (from the
-  next service start). The Go service (2.73.0, §9) waits the same 5 s.
+  code 75 is restarted by the Go service (at once; 5 s after any other
+  exit) and systemd (`Restart=on-failure`); the tray (`-tray`) runs
+  `service.Host` interactive, which restarts on 75 only.
 - **The Updates window during the restart.** The self-check ends within a
   second, often between two of the window's one-second polls, so the last
   answer before the app goes away can still show `selfcheck` running. While
@@ -937,32 +894,26 @@ loaded, and Windows will not rename a folder holding a loaded file.
 - **No token.** The repository is public, so checks and downloads go
   without one; GitHub's limit of 60 unauthenticated calls an hour per address
   is far above one check a day. Versions before 2.2.0 could keep an optional
-  token in `updates/token.enc` (`POST /api/update/token`, `SBS_UPDATE_TOKEN`);
-  both are gone, and `updater.start()` removes that file. `SBS_UPDATE_REPO`
-  still names another repository.
-- **Progress (`update-progress.js`).** `POST /api/update/install` answers at
-  once; the preparation runs in the background (`updater.settled()` resolves
-  when it ends). Each step (`download`, `unpack`, `verify`, `dependencies`,
-  `selfcheck`, `restart`) is begun and ended on one run, which carries a
-  fraction and detail where the step can tell (bytes downloaded through
-  `readLimited`'s `onProgress`, against the bundle's size when the reply
-  gives no length; on the npm fallback only, packages installed, counted
-  from npm's `--loglevel=http` tarball lines against the lockfile's non-dev
-  packages). With a bundle, `dependencies` only checks what came with it and
-  is estimated at `BUNDLED_DEPENDENCIES_MS`, not the last npm run's time
-  and a log of the newest 400 lines (npm's output arrives a whole line at a
-  time through `runChild`'s `onOutput`). `status()` serves it as `progress`
-  with `estimate` (`{ elapsedMs, remainingMs, fraction, slow }`) and the
-  server's `now`. The estimate uses each step's duration from the last
-  update on this machine (`updates/timings.json`, with the download's size)
-  or `DEFAULT_MS` before the first. The run is written to
+  token in `updates/token.enc`; the updater removes that file at start.
+  `SBS_UPDATE_REPO` still names another repository.
+- **Progress (`go/internal/updater/progress.go`).** `POST
+  /api/update/install` answers at once; the preparation runs in the
+  background (`Settled` ends when it does). Each step (`download`,
+  `unpack`, `verify`, `selfcheck`, `restart`) is begun and ended on one
+  run, which carries a fraction and detail where the step can tell (bytes
+  downloaded, against the bundle's size when the reply gives no length) and
+  a log of the newest 400 lines. `Status()` serves it as `progress` with
+  `estimate` (`{ elapsedMs, remainingMs, fraction, slow }`) and the server's
+  `now`. The estimate uses each step's duration from the last update on
+  this machine (`updates/timings.json`, with the download's size) or
+  `DefaultMs` before the first. The run is written to
   `updates/last-run.json` at each step boundary; the version that starts
   after the restart finishes its `restart` step (`finishRestart`), done when
   it is the version installed, failed otherwise, and times it.
-- **Routes** (`routes/update.js`): `GET /api/update/status`,
+- **Routes** (`go/internal/api/update.go`): `GET /api/update/status`,
   `POST /api/update/check | install | rollback | settings`, all behind
   the request guard like every route. Install refuses with 409 when there is
-  nothing newer or an update is already running.
+  nothing newer, the release has no bundle, or an update is already running.
 
 ## 13. The API contract (`api/`)
 

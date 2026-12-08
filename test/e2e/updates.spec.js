@@ -31,13 +31,12 @@ test('an install shows its steps, the download, a log, and the new version after
     () => {
       t.progress('download', 1, { bytes: 1300000, total: 1300000, approx: false }); t.end('download');
       for (const id of ['unpack', 'verify']) { t.begin(id); t.end(id); }
-      t.begin('dependencies', 'Running npm ci');
-      t.progress('dependencies', 0.4, { done: 42, total: 106 });
-      t.line('npm http fetch GET 200 https://registry.npmjs.org/ws/-/ws-8.23.0.tgz 5ms (cache hit)');
+      t.begin('selfcheck', 'Starting the new version\'s program once to check it runs here (-check)');
+      t.line('SHA-256 matches GitHub');
       return statusOf({ phase: 'preparing', progress: withEstimate(t.run) });
     },
     () => {
-      t.end('dependencies'); t.begin('selfcheck'); t.end('selfcheck', 'self-check ok (80 modules)');
+      t.end('selfcheck', 'self-check ok: sbs-server ok windows/amd64');
       t.begin('restart');
       return statusOf({ phase: 'restarting', progress: withEstimate(t.run) });
     },
@@ -64,9 +63,8 @@ test('an install shows its steps, the download, a log, and the new version after
   const steps = page.locator('.update-steps');
   await expect(steps.getByText('Download the release')).toBeVisible();
   await expect(page.getByText(/so far · about .* left/)).toBeVisible();
-  await expect(steps.getByText('42 of 106 packages')).toBeVisible();
   await page.getByText(/^Show the log/).click();
-  await expect(page.locator('.update-log-text')).toContainText('ws-8.23.0.tgz');
+  await expect(page.locator('.update-log-text')).toContainText('SHA-256 matches GitHub');
   await expect(steps.getByText(/The app is restarting · \d+ s/)).toBeVisible();
   await expect(page.getByText('Now running ' + TO + '. Reloading the page…')).toBeVisible();
 
@@ -80,8 +78,8 @@ test('a restart the page did not see begin is shown on the restart step, not on 
   // The check before the restart ends within a second, so the last answer
   // before the app goes away can still show it running.
   const t = progress.createRun({ version: TO, from: FROM });
-  for (const id of ['download', 'unpack', 'verify', 'dependencies']) { t.begin(id); t.end(id); }
-  t.begin('selfcheck', 'Loading every module of the new version (scripts/self-check.js)');
+  for (const id of ['download', 'unpack', 'verify']) { t.begin(id); t.end(id); }
+  t.begin('selfcheck', 'Starting the new version\'s program once to check it runs here (-check)');
   // Before Install: nothing running. After it: the app is already away.
   let away = false;
   await page.route('**/api/update/status', (route) => (away
@@ -107,10 +105,10 @@ test('an install that fails shows where it stopped and that nothing changed', as
   const t = progress.createRun({ version: TO, from: FROM });
   t.begin('download'); t.end('download');
   t.begin('unpack'); t.end('unpack'); t.begin('verify'); t.end('verify');
-  t.begin('dependencies'); t.line('npm ERR! network ETIMEDOUT');
+  t.begin('selfcheck'); t.line('the program did not start: ETIMEDOUT');
   let failed = false;
   await page.route('**/api/update/status', (route) => {
-    if (!failed) { failed = true; t.fail('Installing the new version\'s dependencies failed: ETIMEDOUT'); }
+    if (!failed) { failed = true; t.fail('The new version failed its start-up check: ETIMEDOUT'); }
     return route.fulfill({ json: statusOf({ progress: withEstimate(t.run), phaseError: t.run.error }) });
   });
   await page.route('**/api/update/install', (route) => route.fulfill({ json: statusOf({ phase: 'preparing', progress: withEstimate(t.run) }) }));
@@ -118,6 +116,6 @@ test('an install that fails shows where it stopped and that nothing changed', as
   await page.getByRole('button', { name: 'Install ' + TO + ' and restart' }).click();
   await page.getByRole('button', { name: 'Confirm?' }).click();
   await expect(page.getByText(/stopped, nothing was changed: .*ETIMEDOUT/)).toBeVisible();
-  await expect(page.locator('.update-step.failed')).toContainText('Check its dependencies');
-  await expect(page.locator('.update-log-text')).toContainText('npm ERR!');
+  await expect(page.locator('.update-step.failed')).toContainText('Check the new version loads');
+  await expect(page.locator('.update-log-text')).toContainText('did not start');
 });

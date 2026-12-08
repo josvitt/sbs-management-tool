@@ -1,12 +1,10 @@
 // Package service is the app's Windows service in Go (sbs-server -service),
-// what node-windows and server.js did before 2.73.0 (docs/SERVER-STANDARD.md
-// section 9):
+// (docs/SERVER-STANDARD.md section 9):
 //
-//   - install-service.bat runs `-service install`: it copies the program to
+//   - `install-service` (-service install) copies the program to
 //     daemon/sbs-service.exe (daemon/ is protected, so an update never moves
 //     it), registers that copy as the "SBS Management Tool" service under
-//     LocalService, starts it and checks the dashboard answers. An old
-//     node-windows service of this folder is stopped and removed first.
+//     LocalService, starts it and checks the dashboard answers.
 //   - Windows runs `daemon\sbs-service.exe -service run`, which is the Host
 //     below: it runs the starter of the version on disk (bin/, copied to
 //     updates/run/ so the swap can rename bin/) and stays with it. When the
@@ -34,7 +32,7 @@ import (
 
 const (
 	// RestartWait is the wait before the starter runs again after it ended
-	// with anything but 75, as node-windows waited (service-location.js).
+	// with anything but 75.
 	RestartWait = 5 * time.Second
 	// StopWait is how long a stop waits for the starter, which itself waits
 	// starter.StopWait for the server.
@@ -78,7 +76,7 @@ func StarterProgram(appDir string) (string, []string) {
 }
 
 // StarterCopy copies file to updates/run/ under a new name and returns the
-// copy, deleting the older copies nothing holds (launcher.js starterCopy).
+// copy, deleting the older copies nothing holds.
 func StarterCopy(appDir, file string) (string, error) {
 	dir := filepath.Join(appDir, "updates", "run")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
