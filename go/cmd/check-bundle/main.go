@@ -8,9 +8,8 @@
 //	 2. The updater's own reader (updater.ExtractTarGz) unpacks it whole:
 //	    nothing skipped, so no file is lost on the PC.
 //	 3. package.json says the version the file name says.
-//	 4. It holds only what a release needs: package.json, the program for
-//	    each machine in bin/, and the empty node_modules/.package-lock.json
-//	    the updater of 2.79.0 and earlier asks for.
+//	 4. It holds only what a release needs: package.json and the program
+//	    for each machine in bin/.
 //	 5. The program for this machine passes -check in the unpacked folder, as
 //	    the updater checks a release, and says the version.
 //	 6. That program runs there, answers the page and /api/state, and stops
@@ -100,7 +99,7 @@ func main() {
 	}
 
 	// 4.
-	want := []string{"node_modules/.package-lock.json", "package.json"}
+	want := []string{"package.json"}
 	for _, p := range programs {
 		want = append(want, "bin/"+p)
 	}
@@ -116,10 +115,6 @@ func main() {
 	sort.Strings(have)
 	if strings.Join(have, " ") != strings.Join(want, " ") {
 		fail("the bundle holds %v, not %v", have, want)
-	}
-	lock := updater.ReadJSON(filepath.Join(dir, "node_modules", ".package-lock.json"))
-	if pk, ok := lock["packages"].(map[string]any); !ok || len(pk) != 0 {
-		fail("node_modules/.package-lock.json must list no packages: %v", lock)
 	}
 
 	// 5.

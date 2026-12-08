@@ -7,9 +7,7 @@
 # Install:
 #   1. Put the program somewhere stable, e.g. as
 #      /opt/sbs-management-tool/sbs-management-tool (the downloaded
-#      sbs-management-tool-linux-amd64, renamed, chmod +x). Node is not
-#      needed. A folder install from before 2.79.0 runs
-#      bin/sbs-server-linux-amd64 instead: keep that ExecStart.
+#      sbs-management-tool-linux-amd64, renamed, chmod +x).
 #   2. Create the account and give it the app directory:
 #        sudo useradd --system --home-dir /opt/sbs-management-tool --shell /usr/sbin/nologin sbs
 #        sudo chown -R sbs:sbs /opt/sbs-management-tool
