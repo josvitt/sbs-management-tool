@@ -1,5 +1,5 @@
 {
- "_about": "For each product line: `objects`, the MIB objects a real switch of that line answered while the app read it, so reading them is proven safe there; `notProven`, the objects the app reads on that line that no recording holds an answer for (an empty table, or a read added after the recording); and `evidence`, the read-only recordings. Derived by scripts/proven-reads.js from test/fixtures/live and the app's own collection replayed against them; test/proven-reads.test.js checks that it is up to date and that no object here is one rules/never-read.json forbids (rules/README.md).",
+ "_about": "For each product line: `objects`, the MIB objects a real switch of that line answered while the app read it, so reading them is proven safe there; `notProven`, the objects the app reads on that line that no recording holds an answer for (an empty table, or a read added after the recording); and `evidence`, the read-only recordings. Derived from test/fixtures/live and the app's own collection replayed against them, by a Node tool removed in 2.84.0; kept by hand since. go/internal/snmpx/provenreads_test.go checks that no object here is one rules/never-read.json forbids (rules/README.md).",
  "products": {
   "C1300": {
    "evidence": [

@@ -9,19 +9,13 @@ import (
 	"strings"
 )
 
-// Version is the app's version (package.json under root).
+// Version is the app's version (the VERSION file under root).
 func Version(root string) (string, error) {
-	raw, err := os.ReadFile(filepath.Join(root, "package.json"))
+	raw, err := os.ReadFile(filepath.Join(root, "VERSION"))
 	if err != nil {
 		return "", err
 	}
-	var p struct {
-		Version string `json:"version"`
-	}
-	if err := json.Unmarshal(raw, &p); err != nil {
-		return "", err
-	}
-	return p.Version, nil
+	return strings.TrimSpace(string(raw)), nil
 }
 
 // MarshalFile is v as the repository keeps its JSON: one-space indents,

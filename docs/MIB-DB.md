@@ -5,7 +5,7 @@
 (`mibdb.js`) and the browser (`public/src/02-mib-db.js`) load the same files.
 `public/mib/products.json` says which file a product line uses. This page is
 the whole format, so any program can read the files and decode a switch's
-answers the way the app does. `test/mib-types.test.js` checks the files
+answers the way the app does. `go/internal/mib/db_test.go` checks the files
 against it.
 
 ## How the files are made

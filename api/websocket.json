@@ -2,7 +2,7 @@
  "$schema": "https://json-schema.org/draft/2020-12/schema",
  "$id": "websocket.json",
  "title": "SBS Management Tool WebSocket: the terminal",
- "description": "One WebSocket per browser tab, at the app's own address (ws://host:port/), behind the same request guard as the HTTP API. Each frame is one JSON object with a `type`. A socket holds at most one session, SSH or serial console. Written by hand from routes/terminal.js; test/api-contract.test.js checks that every type the server sends and every type it handles is here, and checks real frames against these schemas.",
+ "description": "One WebSocket per browser tab, at the app's own address (ws://host:port/), behind the same request guard as the HTTP API. Each frame is one JSON object with a `type`. A socket holds at most one session, SSH or serial console. Written by hand from the terminal routes; go/internal/testapp/contract_test.go checks that every type the server sends and every type it handles is here, and checks real frames against these schemas.",
  "$defs": {
   "client": {
    "description": "Frames the browser sends.",

@@ -1,5 +1,5 @@
 {
- "_about": "Objects the app never reads, because reading them has crashed a switch. snmp-core.js applies these rules to every request that goes to a switch (rules/README.md). A GET that names `column` is refused. A GETNEXT or GETBULK that would start in [skipFrom, resumeAt) starts at resumeAt instead. A GETBULK that starts under `near` and before skipFrom asks for one row at a time.",
+ "_about": "Objects the app never reads, because reading them has crashed a switch. go/internal/snmpx applies these rules to every request that goes to a switch (rules/README.md). A GET that names `column` is refused. A GETNEXT or GETBULK that would start in [skipFrom, resumeAt) starts at resumeAt instead. A GETBULK that starts under `near` and before skipFrom asks for one row at a time.",
  "rules": [
   {
    "name": "rlSshServerAuthorizedUserPublicKeyFingerprintAlgorithm",

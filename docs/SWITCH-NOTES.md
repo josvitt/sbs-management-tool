@@ -11,9 +11,15 @@ The one-off probe scripts cited below (`scripts/probe-*.js`,
 `scripts/watch-snmpv3-user.js`) found these facts and were then removed from
 the repository in v2.10.1. They are kept in the
 [v2.10.0 tag](https://github.com/josvitt/sbs-management-tool/tree/v2.10.0/scripts).
-The `scripts/switch-test-*.js` scripts are still here: they are the supervised
-regression tests to run on a real switch. Since v2.10.2 every one of them is
-built on the shared kit, `scripts/lib/switch-test-kit.js`.
+The `scripts/switch-test-*.js` scripts cited below were the supervised
+regression tests to run on a real switch, built on the shared kit
+`scripts/lib/switch-test-kit.js`. In 2.84.0 they became the Go lab program
+(`go/cmd/lab`, one test in `go/internal/labtests` for each, same name
+without `switch-test-`), and the Node scripts, the remaining probes
+(`scripts/switch-probe-*.js`) and the recording tools (`record-switch.js`,
+`redigest-recordings.js`, `replay-server.js`, `proven-reads.js`) were
+removed. The last commit that has them all is
+[04e42b4](https://github.com/josvitt/sbs-management-tool/tree/04e42b4342179595feb523f5addc080f18c71bd0/scripts).
 
 ## SNMP walks
 

@@ -11,7 +11,8 @@
 #   sbs-management-tool-v<version>.tar.gz          what the updater installs
 #   sbs-management-tool-v<version>.tar.gz.sha256   its SHA-256 ("<hex>  <name>")
 #
-# The bundle holds package.json (the version, which the updater checks) and
+# The bundle holds package.json (the version, which the updater checks: made
+# here from VERSION, the repository's own version file) and
 # bin/sbs-server-<os>-<cpu>[.exe], the same programs: the updater keeps the
 # one for its machine (docs/UPDATE-PROTOCOL.md section 1). It also holds an
 # empty node_modules/.package-lock.json, only because the updater of 2.79.0
@@ -23,12 +24,12 @@
 # reproducible, and the archive is too: sorted names, no owners, every file
 # dated at the commit's time.
 #
-# Needs git, Go (go/go.mod's version), jq, GNU tar, gzip and sha256sum.
+# Needs git, Go (go/go.mod's version), GNU tar, gzip and sha256sum.
 set -euo pipefail
 
 out="${1:?usage: build-bundle.sh <out-dir>}"
 root="$(git rev-parse --show-toplevel)"
-version="$(git -C "$root" show HEAD:package.json | jq -r .version)"
+version="$(git -C "$root" show HEAD:VERSION | tr -d '[:space:]')"
 name="sbs-management-tool-v$version"
 stamp="$(git -C "$root" log -1 --format=%ct HEAD)"
 
@@ -40,7 +41,7 @@ trap 'rm -rf "$work"' EXIT
 app="$work/$name"
 src="$work/go-src"
 mkdir -p "$app/bin" "$app/node_modules" "$src"
-git -C "$root" show HEAD:package.json > "$app/package.json"
+printf '{\n  "name": "sbs-management-tool",\n  "version": "%s",\n  "private": true\n}\n' "$version" > "$app/package.json"
 printf '{\n  "name": "sbs-management-tool",\n  "version": "%s",\n  "lockfileVersion": 3,\n  "packages": {}\n}\n' "$version" \
   > "$app/node_modules/.package-lock.json"
 

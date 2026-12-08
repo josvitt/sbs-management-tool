@@ -24,7 +24,8 @@ three files:
 | `sbs-management-tool.exe`, `-linux-amd64`, `-linux-arm64` | The single program, for a first install by hand (since 2.75.0; the `.zip` of the folder was dropped in 2.79.0). |
 
 **The bundle** is a gzip'd tar with one top folder,
-`sbs-management-tool-v<version>/`, holding `package.json` (the version) and
+`sbs-management-tool-v<version>/`, holding `package.json` (the version, written from the repository's
+`VERSION` file) and
 the program for each machine in `bin/` (`sbs-server-windows-amd64.exe`,
 `sbs-server-linux-amd64`, `sbs-server-linux-arm64`), each carrying the page,
 the rules and its version; since 2.80.0 nothing else but an empty
@@ -258,7 +259,7 @@ checks.json  known-hosts.json  config-history  updates  daemon  .npm  .git
 and any name containing `.tmp-`. They are the user's data
 (`docs/STORAGE.md`), the self-update's own files, and the Windows service
 wrapper. A new store needs a new name here, in `protected` in
-`go/internal/updater/boot.go` and in this list together (`test/storage-spec.test.js` checks they agree).
+`go/internal/updater/boot.go` and in this list together (`go/internal/updater/docs_test.go` checks they agree).
 
 ## 6. How the app moved off Node
 

@@ -45,7 +45,7 @@
   }
  },
  "info": {
-  "description": "The browser UI's API. Drafted from real answers by scripts/api-contract.js and checked by test/api-contract.test.js. See api/README.md.",
+  "description": "The browser UI's API. Drafted from real answers by go/cmd/api-contract and checked by its tests (go/internal/testapp). See api/README.md.",
   "title": "SBS Management Tool HTTP API",
   "version": "2.34.0"
  },

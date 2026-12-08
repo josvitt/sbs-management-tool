@@ -263,7 +263,7 @@ explorer are all covered without each knowing the list:
 The list is data, `rules/never-read.json` (fields in `rules/README.md`). The
 one entry today is rlSshServerAuthorizedUserPublicKeyFingerprintAlgorithm
 (V.78.2.5.1.2; see SWITCH-NOTES "SSH user keys"). A new object found to crash
-a switch gets an entry there and a case in `test/never-read.test.js`; a reader near
+a switch gets an entry there and a case in `go/internal/snmpx/neverread_test.go`; a reader near
 one also reads in a way that cannot reach it on its own (switch-access.js
 `readKeyFragments` walks one column by GETNEXT).
 
@@ -297,7 +297,7 @@ The switch modules behind them share their SNMP plumbing: writes go through
 through `switch-read.js` (`getChunk`, `getScalars`, `walkSubtree` and the value
 converters), and their routes through `routes/lib/settings-route.js`
 (`readRoute`, `writeRoute` with the write hold). A module does not keep its own
-copy of any of these; `test/switch-read.test.js` checks it.
+copy of any of these.
 `snmpConfig.readAll` walks each of its nine tables once and builds all six lists
 from them. The browser hands them to the panels (`adoptCollectedModules`); a live
 read a panel made after that collection (a write's re-read, the 15 s capture
@@ -326,7 +326,7 @@ the server holds its own collection too:
 - A route that has the switch copy a file (config fetch, pcap fetch) is a
   write too: the copy is a SET on rlCopyTable.
 - A manual Refresh (`nudge`) during a hold waits for the hold to end, then reads.
-- A new write route takes `writeHold()` too. `test/write-hold.test.js` covers it.
+- A new write route takes `writeHold()` too. `go/internal/collector`'s tests cover it.
 
 ### 3e. The Health checks' presets (`checks.js`, `checks.json`)
 
@@ -396,7 +396,7 @@ at once, as cheaply as the switch allows:
   `refresh(host, { modules })` instead. A changed value costs one GET; an
   added or removed row costs that module's read.
 - The next full collection still re-reads the settings and stays the
-  authority. `test/write-readback.test.js` counts the switch's requests.
+  authority. `go/internal/collector/readback_test.go` counts the switch's requests.
 
 ## 4. The event log — `events.js`
 
@@ -471,7 +471,8 @@ gate above and inherits its blind spot.
 ## 6. Persistence helpers
 
 Every file the server keeps, and its exact format, is in `docs/STORAGE.md`
-(held to the code by `test/storage-spec.test.js`). A new store, or a change
+(held to the code by the tests of `go/internal/updater`, `go/internal/vault`
+and `go/internal/confighist`). A new store, or a change
 to what one holds, changes that page in the same pull request.
 
 - **`rotate.writeFileAtomic(file, data, { mode })`** — the ONE way a
@@ -783,8 +784,8 @@ its concern lives; a new route or caller uses it rather than re-implementing it.
 | Unpacking a release archive | `updater.ExtractTarGz(gz, dest, strip)` (go/internal/updater/targz.go) | The app must not need a tar program. Plain files and folders only; links skipped; an absolute or `..` path stops it. |
 | Moving a misplaced store | `rotate.adoptLegacy(from, to)` | Moves a file (or a folder's files) to its corrected path once, never overwriting. Used for layouts.json and logs/traps, logs/syslog, which versions before 1.2.0 wrote under routes/. |
 
-Offline tests for these and the persistence helpers live in `test/` and run
-with `npm test` (node:test, no extra dependency). A new control gets a test
+Offline tests for these and the persistence helpers are Go tests beside
+the code (`cd go && go test ./...`). A new control gets a test
 that is red when the control is removed, paired with a test that the
 legitimate request still passes.
 
@@ -983,17 +984,20 @@ server in another language reads the same files. `rules/README.md` gives
 every field.
 
 - **`rules/never-read.json`**: the objects no request reads (§3a-ii).
-  `snmp-core.js` loads it; nothing else holds the list.
+  `go/internal/snmpx` loads it; nothing else holds the list.
 - **`rules/proven-reads.json`**: per product line, the objects a real switch
   of that line answered while the app read it (`objects`, proven safe there),
   and the objects the app reads on that line that no recording answers yet
-  (`notProven`). `node scripts/proven-reads.js` derives it from the read-only
+  (`notProven`). It was derived by a Node tool from the read-only
   recordings in `test/fixtures/live`, replaying the app's own collection
-  against each to find its reads. `test/proven-reads.test.js` fails when it is
-  out of date, or when it lists anything `never-read.json` forbids.
-- **A new read** lands in `notProven` for every line: rerun the script and
-  commit the file with the change, and the diff names it. A read-only
-  recording of a switch of that line (`scripts/record-switch.js`) is what
+  against each; that tool was removed with the rest of Node in 2.84.0 (the
+  last commit that had it is
+  [04e42b4](https://github.com/josvitt/sbs-management-tool/tree/04e42b4342179595feb523f5addc080f18c71bd0/scripts)),
+  so the file is now a record kept by hand.
+  `go/internal/snmpx/provenreads_test.go` fails when it lists anything
+  `never-read.json` forbids or names a recording that is not here.
+- **A new read** goes in `notProven` for every line, by hand, in the same
+  pull request. A read-only recording of a switch of that line is what
   moves it to `objects`.
 - **The PoE models** (datasheet budget and PoE port count) are in
   `public/mib/products.json` under each line's `models` (§10), beside the
@@ -1003,27 +1007,12 @@ The lists record evidence; they do not gate requests. The app still reads
 what it reads on any line; `notProven` says where that rests on the MIB
 alone and not on a switch of the line having answered.
 
-## 16. Types (`tsconfig.json`, `npm run typecheck`)
+## 16. Types
 
-The SNMP layer carries its types as JSDoc, checked by TypeScript without
-compiling anything: the code that runs is the code that is checked, and a
-port to another language reads the shapes from one place.
-
-- **What is checked.** The files `tsconfig.json` lists, each starting with
-  `// @ts-check`: `snmp-core.js`, `snmp-crypto.js`, `snmp-write.js`,
-  `mibdb.js`, `products.js`. Strict mode, except that a parameter without a
-  type is allowed (`noImplicitAny` off) and a caught error is `any`. Other
-  files are read for their types but not reported on.
-- **The shapes** a port keeps are typedefs at the top of `snmp-core.js`
-  (`SnmpTarget`, `SnmpV3`, `JsonVarbind`, `DescribedVarbind`,
-  `WalkOptions`), `mibdb.js` (`MibEntry`) and `products.js` (`Product`,
-  `Registry`). net-snmp's own declarations come from `@types/net-snmp`.
-- **CI** runs `npm run typecheck` before the tests; an error fails the
-  build. TypeScript and the type packages are dev dependencies, so no
-  release bundle carries them.
-- **Next files** join one at a time: add `// @ts-check`, list the file in
-  `tsconfig.json`, and fix what it reports in the same pull request.
-  Turning `noImplicitAny` on for a file means typing every parameter in it.
+The JavaScript type checks (`tsconfig.json`, `npm run typecheck`) were for
+the Node SNMP layer, and went with it in 2.84.0. The shapes a port keeps are
+Go types now: `snmpx.Target` and the varbind types in `go/internal/snmpx`,
+`mib.DB` in `go/internal/mib`.
 
 ## 17. The Go server (`go/`)
 
@@ -1031,13 +1020,14 @@ The server is Go (`go/`, `docs/GO-PILOT.md`). It began as a pilot in front
 of the Node server (2.42.0 to 2.66.0), answering as the Node routes did
 and checked against them; since 2.67.0 it answers every route alone, and in
 2.71.0 the Node server's code (`node-server.js`, `web.js`, `routes/`, the
-collector, the vault and the updater) was deleted. The Node modules still
-in the repository (`switch-*.js`, `snmp-core.js`, `collection.js`, …) are
-the lab and recording tools' (`scripts/`), not the app's.
+collector, the vault and the updater) was deleted. In 2.84.0 the last Node
+code went too: the modules the lab and recording tools used, those tools,
+the Node tests and `package.json`. The live switch tests are the Go lab
+program (`go/cmd/lab`), and the repository's version is in `VERSION`.
 
 A change to a route's answer is made in `go/` (`go/internal/reads` holds
 the reads, one file per module, and the writes beside them in
 `<module>_write.go`), with its parity cases (`test/parity/`,
-`npm run parity:record`) and the contract (`api/`) brought along. A write
+`go run ./cmd/parity-record`) and the contract (`api/`) brought along. A write
 is run live through the Go server by its switch test
 (`docs/LAB-RUNNER.md`).

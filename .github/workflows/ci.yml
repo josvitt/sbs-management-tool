@@ -1,6 +1,5 @@
 # Runs the tests, the browser tests and the release bundle check on every
-# push and pull request. The app is Go; Node runs only the tests under
-# test/, which are on their way to Go too.
+# push and pull request. Everything is Go; nothing here uses Node.
 # Actions are pinned to a commit SHA (the tag is in the comment) so a moved
 # tag cannot change what runs here; Dependabot proposes the updates.
 name: CI
@@ -18,31 +17,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  test:
-    name: Tests
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 22
-          cache: npm
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go/go.mod
-          cache-dependency-path: go/go.sum
-      - run: npm ci
-      # The SNMP layer's JSDoc types (tsconfig.json lists the files).
-      - run: npm run typecheck
-      - run: npm test
-
   windows:
     # The Go Windows service and starter on Windows: their own tests, then
     # the service installed for real (the runner is an administrator),
-    # updated, stopped, started and removed (test/windows-service.test.js).
+    # updated, stopped, started and removed (go/internal/wincheck).
     name: Windows service
     runs-on: windows-latest
     timeout-minutes: 15
@@ -59,12 +37,9 @@ jobs:
       - name: Build the Windows program
         shell: bash
         run: cd go && CGO_ENABLED=0 go build -trimpath -ldflags="-H windowsgui" -o "$RUNNER_TEMP/sbs-server-windows-amd64.exe" ./cmd/sbs-server
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 22
       - name: Install, update, stop, start and remove the service
         shell: bash
-        run: SBS_SERVER_EXE="$RUNNER_TEMP/sbs-server-windows-amd64.exe" node --test --test-force-exit test/windows-service.test.js
+        run: cd go && SBS_SERVER_EXE="$RUNNER_TEMP/sbs-server-windows-amd64.exe" go test -count=1 -v -run 'Service|RunFromACopy' ./internal/wincheck
         env:
           SBS_SERVICE_SMOKE: '1'
 
@@ -73,9 +48,8 @@ jobs:
     # is built from public/src/ (cmd/build-app), and the tests that run the
     # whole server with a recorded switch behind it (internal/testapp): the
     # parity cases, the API contract and SNMPv3. The browser tests (go/e2e)
-    # run in the job below.
-    # Node is here for the tests that check the Go side against Node's own
-    # crypto.
+    # run in the job below. The page scripts' own tests run here too, in
+    # Go's JavaScript engine (internal/pagetest).
     name: Go server
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -83,15 +57,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 22
-          cache: npm
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go/go.mod
           cache-dependency-path: go/go.sum
-      - run: npm ci
+      - run: gofmt -l . | tee /dev/stderr | (! read)
+        working-directory: go
       - run: go vet ./... && go test $(go list ./... | grep -v /e2e$)
         working-directory: go
 
@@ -163,20 +134,14 @@ jobs:
       - name: Check the bundle as the PC would use it
         shell: bash
         run: cd go && go run ./cmd/check-bundle ../dist/sbs-management-tool-v*.tar.gz
-      # Node only runs the two tests below (no npm ci: they need nothing).
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 22
       # The single-file download, alone in a folder: double-clicked, it
-      # serves the page it carries and takes in an update of itself.
-      - name: Check the single .exe
-        run: node --test --test-force-exit test/single-exe.test.js
-        env:
-          SBS_SINGLE_EXE: dist/sbs-management-tool.exe
-      # A folder install (the bundle unpacked) taking the update that makes
+      # serves the page it carries and takes in an update of itself. Then a
+      # folder install (the bundle unpacked) taking the update that makes
       # it the single program.
-      - name: Check a folder install becomes the single .exe
+      - name: Check the single .exe and a folder install becoming it
         shell: bash
-        run: SBS_BUNDLE="$(ls dist/sbs-management-tool-v*.tar.gz)" node --test --test-force-exit test/folder-to-single.test.js
-        env:
-          SBS_SINGLE_EXE: dist/sbs-management-tool.exe
+        run: |
+          SBS_SINGLE_EXE="$GITHUB_WORKSPACE/dist/sbs-management-tool.exe" \
+          SBS_BUNDLE="$(ls "$GITHUB_WORKSPACE"/dist/sbs-management-tool-v*.tar.gz)" \
+          go test -count=1 -v -run 'SingleExe|FolderInstall' ./internal/wincheck
+        working-directory: go

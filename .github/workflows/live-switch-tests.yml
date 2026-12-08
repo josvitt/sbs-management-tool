@@ -1,4 +1,4 @@
-# Runs the live switch tests (scripts/switch-test-*.js) on the lab switch,
+# Runs the live switch tests (go/internal/labtests, run by go/cmd/lab) on the lab switch,
 # unattended, on the self-hosted runner in the lab (docs/LAB-RUNNER.md).
 #
 #   1. Back up: the switch's running and startup configurations are kept on
@@ -32,7 +32,7 @@ on:
   workflow_dispatch:
     inputs:
       tests:
-        description: 'Tests to run: all, or names such as vlans,ports,probe-pnp (see scripts/lab-run.js)'
+        description: 'Tests to run: all, or names such as vlans,ports or maint:roundtrip (lab list names them)'
         required: true
         default: all
         type: string
@@ -56,44 +56,39 @@ jobs:
       SBS_LAB_HOST: 192.168.98.253
       SNMP_MAX_RPS: '20'
     # The community is given only to the steps that talk to the switch, never
-    # to npm ci (whose packages' install scripts would see it).
+    # to the build.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24
-      - run: npm ci --no-audit --no-fund
-      # Every lab test builds the Go server and runs it.
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go/go.mod
           cache: false
+      # The lab program (backup, the tests, restore). Each test starts the
+      # app's own Go server from this checkout.
+      - name: Build the lab program
+        working-directory: go
+        run: go build -o ../lab-bin/ ./cmd/lab
 
       - name: Check the community secret is set
-        shell: node {0}
         env:
           SBS_COMM: ${{ secrets.SBS_LAB_COMMUNITY }}
-        run: |
-          if (!process.env.SBS_COMM) {
-            console.error('The repository secret SBS_LAB_COMMUNITY is not set (docs/LAB-RUNNER.md, step 4).');
-            process.exit(1);
-          }
+        run: ./lab-bin/lab check
 
       - name: Back up the lab switch
         id: backup
         timeout-minutes: 15
         env:
           SBS_COMM: ${{ secrets.SBS_LAB_COMMUNITY }}
-        run: node scripts/lab-guard.js backup ${{ env.SBS_LAB_HOST }}
+        run: ./lab-bin/lab backup ${{ env.SBS_LAB_HOST }}
 
       - name: Run the tests
         timeout-minutes: 300
         env:
           SBS_COMM: ${{ secrets.SBS_LAB_COMMUNITY }}
           LAB_TESTS: ${{ inputs.tests }}
-        run: node scripts/lab-run.js ${{ env.SBS_LAB_HOST }} --results=lab-results
+        run: ./lab-bin/lab run ${{ env.SBS_LAB_HOST }} --results=lab-results
 
       # Runs even when a test failed or the run was cancelled, but only once
       # the backup exists: without one there is nothing to put back.
@@ -102,7 +97,7 @@ jobs:
         timeout-minutes: 40
         env:
           SBS_COMM: ${{ secrets.SBS_LAB_COMMUNITY }}
-        run: node scripts/lab-guard.js restore ${{ env.SBS_LAB_HOST }} --label=final
+        run: ./lab-bin/lab restore ${{ env.SBS_LAB_HOST }} --label=final
 
       # The tests' own results files: the community is never in them.
       - name: Keep the test results

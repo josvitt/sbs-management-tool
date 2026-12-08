@@ -501,7 +501,8 @@ func (c *Copier) CopyConfig(from, to string, unit int, timeout time.Duration) (r
 		strings.Join(lines, "\n") + "\nSome firmware does not perform this copy over SNMP. From the CLI it is \"copy running-config startup-config\", or \"write memory\".")
 }
 
-// Push is what PushFile sends: to "startup" or "image".
+// Push is what PushFile sends: to "startup", "image", or "running" (the
+// lines merged into the running configuration, as the lab tests clean up).
 type Push struct {
 	Dest     string
 	Buffer   []byte
@@ -521,10 +522,12 @@ func (c *Copier) PushFile(p Push) (reads.M, error) {
 	switch p.Dest {
 	case "startup":
 		destType = FileStartupConfig
+	case "running":
+		destType = FileRunningConfig
 	case "image":
 		destType = FileImage
 	default:
-		return nil, errors.New("dest must be startup or image.")
+		return nil, errors.New("dest must be startup, running or image.")
 	}
 	if len(p.Buffer) == 0 {
 		return nil, errors.New("Nothing to send.")
@@ -550,7 +553,7 @@ func (c *Copier) PushFile(p Push) (reads.M, error) {
 	}
 	fileName := given
 	if fileName == "" {
-		if p.Dest == "startup" {
+		if p.Dest != "image" {
 			fileName = "restore-" + base36Now() + "-" + randHex(6) + ".cfg"
 		} else {
 			fileName = "image-" + base36Now() + "-" + randHex(6) + ".bin"
