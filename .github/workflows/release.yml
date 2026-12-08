@@ -1,12 +1,12 @@
 # Publishes a GitHub release for every merge to main.
 #
-# The version is package.json's "version" when no release has that tag yet.
+# The version is the VERSION file's number when no release has that tag yet.
 # A merge that did not bump it (a Dependabot update, say) still gets a
 # release: the next patch number after the newest release tag. That release
-# is tagged on a commit made here that sets package.json and
-# package-lock.json to the new number, because the in-app updater refuses a
-# download whose package.json disagrees with the release (v2.7.3 shipped
-# without it and every update to it failed). The commit is reachable only
+# is tagged on a commit made here that sets VERSION to the new number,
+# because the bundle's package.json is made from it and the in-app updater
+# refuses a download whose package.json disagrees with the release (v2.7.3
+# shipped without it and every update to it failed). The commit is reachable only
 # from the tag; main keeps its number until the next pull request bumps it.
 # The notes are release-notes/v<version>.md when the merge added one;
 # otherwise GitHub writes them from the merged pull requests' titles.

@@ -106,8 +106,8 @@ func v3Params(g *gosnmp.GoSNMP, v *V3) error {
 	if level == "authPriv" {
 		key := normalise(privName, "none")
 		if key == "des" {
-			// As the Node server, whose OpenSSL 3 build has no DES.
-			return errors.New("DES is not available in this Node build (OpenSSL 3 removed it from the default provider). Use AES-128 or stronger.")
+			// DES is too weak to offer (the switch takes AES too).
+			return errors.New("DES is not offered: it is too weak. Use AES-128 or stronger.")
 		}
 		p, ok := privByName[key]
 		if !ok {

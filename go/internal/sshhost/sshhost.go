@@ -1,5 +1,5 @@
 // Package sshhost is the SSH host key a switch presents (ssh-hostkey.js)
-// and the keys the app trusts (known-hosts.js, known-hosts.json).
+// and the keys the app trusts (known-hosts.json, docs/STORAGE.md).
 package sshhost
 
 import (

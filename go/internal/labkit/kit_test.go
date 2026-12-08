@@ -97,7 +97,10 @@ func TestFinishWritesTheResultsFileAndTheExitCodeSaysHowItWent(t *testing.T) {
 	}
 
 	b := New("", "192.0.2.1", "test-comm", dir)
-	quiet(t, func() { b.Check("one", true); code = b.Finish("NOT RESTORED", false, "The configuration was not saved.") })
+	quiet(t, func() {
+		b.Check("one", true)
+		code = b.Finish("NOT RESTORED", false, "The configuration was not saved.")
+	})
 	text, _ = os.ReadFile(filepath.Join(dir, "switch-test-192.0.2.1.txt"))
 	if code != 1 || !regexp.MustCompile(`ALL 1 CHECKS PASSED\n.*NOT RESTORED\n.*The configuration was not saved\.`).Match(text) {
 		t.Errorf("no name: %d\n%s", code, text)

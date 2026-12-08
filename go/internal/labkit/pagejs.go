@@ -158,6 +158,7 @@ func pageSource(root, kind string) (string, error) {
 		// never sees it, and the caller gets the same shape a refused
 		// varbind comes back in. __force({prefix | oid, value, error})
 		// refuses the next matching SET once; __forcedOid is what it refused.
+		// __onSet(vbs), when defined, refuses a SET by returning the error.
 		code = strings.Replace(code, "async function snmpSetResult(", "let snmpSetResult = async function (", 1) + forceHook
 	}
 	return code + "\n;" + exports, nil
@@ -169,6 +170,8 @@ function __force(f) { __forced = f; __forcedOid = null; }
 const __realSetResult = snmpSetResult;
 snmpSetResult = async function (s, varbinds) {
   const vbs = Array.isArray(varbinds) ? varbinds : [varbinds];
+  const refuse = typeof __onSet === 'function' ? __onSet(vbs) : null;
+  if (refuse) return { ok: true, status: 200, body: { results: [{ oid: vbs[0].oid, error: refuse }] } };
   const f = __forced;
   if (f && (f.prefix ? vbs[0].oid.startsWith(f.prefix) : vbs[0].oid === f.oid && (f.value === undefined || vbs[0].value === f.value))) {
     __forced = null; __forcedOid = vbs[0].oid;
@@ -426,3 +429,8 @@ func (p *PageWrites) Export(r Ref) J {
 	v, _ := p.Call("(function (x) { return x; })", r)
 	return J{v}
 }
+
+// PageSource is the code of one kind of the page's writes (as
+// LoadPageWrites runs it), ending in an expression that is the object of
+// the names it hands out.
+func PageSource(root, kind string) (string, error) { return pageSource(root, kind) }

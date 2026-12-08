@@ -33,7 +33,7 @@ func TestV3Security(t *testing.T) {
 		{map[string]any{"username": "u", "authProtocol": "md5"}, "An authentication password is required for MD5."},
 		{map[string]any{"username": "u", "authProtocol": "sha", "authKey": "k", "privProtocol": "aes256"}, "A privacy password is required when privacy is enabled."},
 		{map[string]any{"username": "u", "authProtocol": "sha3", "authKey": "k"}, "Unsupported authentication method: sha3. Supported: " + authLabels + "."},
-		{map[string]any{"username": "u", "authProtocol": "sha", "authKey": "k", "privProtocol": "des", "privKey": "p"}, "DES is not available in this Node build (OpenSSL 3 removed it from the default provider). Use AES-128 or stronger."},
+		{map[string]any{"username": "u", "authProtocol": "sha", "authKey": "k", "privProtocol": "des", "privKey": "p"}, "DES is not offered: it is too weak. Use AES-128 or stronger."},
 	} {
 		_, err := Open(TargetFrom(map[string]any{"host": "127.0.0.1", "version": "3", "v3": c.v3}))
 		if err == nil || err.Error() != c.want {

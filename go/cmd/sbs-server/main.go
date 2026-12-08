@@ -51,7 +51,7 @@ func main() {
 	cwd, _ := os.Getwd()
 	appDir := flag.String("app", cwd, "the install folder")
 	check := flag.Bool("check", false, "check that the server starts in the install folder, then exit (the updater checks a downloaded release with it)")
-	routes := flag.Bool("routes", false, "print the routes it answers as one JSON line after ROUTES, then exit (scripts/api-contract.js)")
+	routes := flag.Bool("routes", false, "print the routes it answers as one JSON line after ROUTES, then exit (cmd/api-contract)")
 	start := flag.Bool("start", false, "be the starter: run the update step, start the server in bin/ and stay with it (internal/starter)")
 	runHere := flag.Bool("run", false, "run the app in this window: the starter, started again after an update, until Ctrl+C; internal/service")
 	tray := flag.Bool("tray", false, "run the app with no window and an icon by the clock (a double-click, the sign-in start); internal/desktop")

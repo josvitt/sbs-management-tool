@@ -5,7 +5,6 @@ import (
 	"crypto/rand"
 	"net"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -15,8 +14,8 @@ import (
 	"golang.org/x/crypto/ssh"
 )
 
-// The file as known-hosts.js reads and writes it.
-func TestTrustWritesAsNodeDoes(t *testing.T) {
+// known-hosts.json as installs since 2.0 have written it (docs/STORAGE.md).
+func TestTrustWritesTheKnownHostsFile(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "known-hosts.json")
 	if err := os.WriteFile(file, []byte(`{"b.example:22":{"fingerprint":"SHA256:x","firstSeen":"2026-12-01T09:00:00.000Z","note":"<kept>"},"gone:22":{"firstSeen":"x"},"A.example:2222":{"fingerprint":"SHA256:y","firstSeen":"2026-12-02T09:00:00.000Z"}}`), 0o644); err != nil {
 		t.Fatal(err)
@@ -41,32 +40,13 @@ func TestTrustWritesAsNodeDoes(t *testing.T) {
 			t.Fatalf("missing %q in\n%s", want, text)
 		}
 	}
-	// Node keeps a key as the file spells it, and drops one with no fingerprint.
+	// A key keeps its spelling in the file, and one with no fingerprint is dropped.
 	if strings.Contains(text, "gone:22") {
-		t.Fatalf("kept an entry Node drops:\n%s", text)
+		t.Fatalf("kept an entry with no fingerprint:\n%s", text)
 	}
 	if err := Trust(file, "x", 22, "SHA256:short"); err == nil || err.Error() != "Not a SHA256 host-key fingerprint." {
 		t.Fatalf("bad fingerprint: %v", err)
 	}
-	// Node reads it back the same (when node is here).
-	if node, err := exec.LookPath("node"); err == nil {
-		cmd := exec.Command(node, "-e", `process.env.SBS_KNOWN_HOSTS_FILE=process.argv[2];const kh=require(process.argv[1]);process.stdout.write(String(kh.remembered("a.example",2222)))`, mustAbs(t, "../../../known-hosts.js"), file)
-		got, err2 := cmd.Output()
-		if err2 != nil {
-			t.Fatalf("node: %v", err2)
-		}
-		if string(got) != fp {
-			t.Fatalf("node reads %q", got)
-		}
-	}
-}
-
-func mustAbs(t *testing.T, p string) string {
-	a, err := filepath.Abs(p)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return a
 }
 
 // The key an SSH server presents, read before any sign-in.
