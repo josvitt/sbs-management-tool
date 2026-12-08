@@ -244,11 +244,14 @@ func buildStack(h map[string]any, raw map[string][]Row, names map[string]string)
 			if t, ok := intOf(e, "rlPhdUnitEnvParamTempSensorValue"); ok {
 				row["tempC"] = cell(t)
 			}
+			// A plain number: the MIB's formatter reads "Speed" as bits a second.
+			if rpm, ok := intOf(e, "rlPhdUnitEnvParamFan1Speed"); ok {
+				row["fanRpm"] = cell(rpm)
+			}
 			for col, key := range map[string]string{
 				"rlPhdUnitEnvParamTempSensorWarningThresholdValue":  "tempWarnC",
 				"rlPhdUnitEnvParamTempSensorCriticalThresholdValue": "tempCritC",
 				"rlPhdUnitEnvParamUpTime":                           "uptime",
-				"rlPhdUnitEnvParamFan1Speed":                        "fanRpm",
 			} {
 				if c := cellOf(e, col); c != nil {
 					row[key] = c
