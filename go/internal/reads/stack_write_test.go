@@ -121,3 +121,61 @@ func TestASingleSwitchIsNotRestartedOrSwitchedAsAStack(t *testing.T) {
 		t.Errorf("sent %q", got)
 	}
 }
+
+func TestStackPortsAreOneBitMapPerUnitInOnePDU(t *testing.T) {
+	r, sw := recorded(t, "switch-stack")
+	out, err := r.SetStackPorts(0.0, []any{"te1", "TE3"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pdus := sw.TakeSets()
+	if len(pdus) != 1 || len(pdus[0]) != 2 {
+		t.Fatalf("sent %v", pdus)
+	}
+	want := "00000000000005000000000000000000"
+	for i, vb := range pdus[0] {
+		if vb.OID != cascadeAdminList+"."+fmt.Sprint(i+1) || fmt.Sprintf("%x", vb.Bytes) != want {
+			t.Errorf("unit %d: %s = %x, want %s", i+1, vb.OID, vb.Bytes, want)
+		}
+	}
+	if fmt.Sprint(out["ports"]) != "[te1 te3]" {
+		t.Errorf("answer %v", out)
+	}
+	if _, err := r.SetStackPorts(2.0, []any{"te2"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := sent(sw); len(got) != 1 || !strings.HasPrefix(got[0], cascadeAdminList+".2=") {
+		t.Errorf("unit 2 only: %q", got)
+	}
+	for _, c := range []struct {
+		unit, ports any
+		want        string
+	}{
+		{1.0, []any{}, "at least one stacking port"},
+		{1.0, []any{"gi5"}, "Unit 1 cannot stack on gi5: it can stack on te1, te2, te3, te4."},
+		{4.0, []any{"te1"}, "There is no unit 4"},
+	} {
+		if _, err := r.SetStackPorts(c.unit, c.ports); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%v %v: %v, want %q", c.unit, c.ports, err, c.want)
+		}
+	}
+}
+
+func TestAutoNumberingIsAllUnitsOrNone(t *testing.T) {
+	r, sw := recorded(t, "switch-stack")
+	if _, err := r.RenumberUnit(nil, "auto"); err != nil {
+		t.Fatal(err)
+	}
+	if got := sent(sw); len(got) != 1 || got[0] != unitIDAfterReset+".1=0 "+unitIDAfterReset+".2=0" {
+		t.Errorf("auto sent %q", got)
+	}
+	if _, err := r.RenumberUnit(2.0, 3.0); err == nil || !strings.Contains(err.Error(), "numbered automatically") {
+		t.Errorf("one unit by hand while the other is on auto: %v", err)
+	}
+	if _, err := r.RenumberUnit(nil, "manual"); err != nil {
+		t.Fatal(err)
+	}
+	if got := sent(sw); len(got) != 1 || got[0] != unitIDAfterReset+".1=1 "+unitIDAfterReset+".2=2" {
+		t.Errorf("manual sent %q", got)
+	}
+}
