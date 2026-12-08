@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/josvitt/sbs-management-tool/go/internal/labkit"
+	"github.com/josvitt/sbs-management-tool/go/internal/snmpx"
 )
 
 // stack-actions: the stack's own writes, through the app's routes
@@ -16,7 +17,8 @@ import (
 //
 //  1. flash a unit's lights: the switch names the unit and counts the time
 //     down (rlPhdPhyLedStackUnit, rlPhdPhyLedTimeRemaining);
-//  2. clear the stacking ports' counters (rlIfClearStackPortsCounters);
+//  2. try rlIfClearStackPortsCounters, which 4.1.9.92 refuses, and say
+//     whether it still does (the app does not offer it);
 //  3. renumber the standby unit from its next restart, read it back, the
 //     app warns about it, then put the number back;
 //  4. restart the standby unit: the stack keeps answering, the unit leaves
@@ -41,7 +43,7 @@ const (
 	ledLeftOID    = vendor + ".53.27.0"    // rlPhdPhyLedTimeRemaining
 	unitNextCol   = vendor + ".107.1.1.2." // rlStackActiveUnitIdAfterReset.<unit>
 	ifNameCol     = "1.3.6.1.2.1.31.1.1.1.1."
-	ifHCInCol     = "1.3.6.1.2.1.31.1.1.1.6."
+	clearStackOID = vendor + ".54.16.0" // rlIfClearStackPortsCounters
 	sysUpTimeOID  = "1.3.6.1.2.1.1.3.0"
 )
 
@@ -187,27 +189,15 @@ func runStackActions(k *labkit.Kit, a Args) int {
 		return nil
 	})
 
-	k.Section("2. Clear the stacking ports' counters", func() error {
-		// A stacking port in use, from the app's own snapshot.
-		snap, _ := collect()
-		link, ok := snap.G("stackLinks").Find(func(l labkit.J) bool { return cellText(l.G("state")) == "active" })
-		var before int64
-		idx := ""
-		if ok {
-			idx = cellText(link.G("index"))
-			before, _ = k.Num(ifHCInCol + idx)
-			k.Sayf("  %s has %d octets in", cellText(link.G("port")), before)
-		}
-		r := k.Post("/api/stack/clear-counters", nil)
-		k.Check("clear the stacking ports' counters", r.HTTPOK && r.J("ok").B(), r.Error())
-		if idx != "" {
-			after, _ := k.Num(ifHCInCol + idx)
-			k.Sayf("  after: %d octets in", after)
-			if after < before {
-				k.Say("  The port's IF-MIB counters went back to zero.")
-			} else {
-				k.Say("  The port's IF-MIB counters kept counting: the clear is for the stack's own counters.")
-			}
+	k.Section("2. The stacking ports' counters (not offered)", func() error {
+		// rlIfClearStackPortsCounters is read-write in the MIB, but 4.1.9.92
+		// answered "Set function was not bound" (8 Dec 2026), so the app
+		// does not offer it. This says whether the switch still refuses it.
+		err := k.Set(snmpx.SetVB{OID: clearStackOID, Type: 2, Value: 1})
+		if err != nil {
+			k.Say("  The switch still refuses rlIfClearStackPortsCounters: " + err.Error())
+		} else {
+			k.Say("  The switch now takes rlIfClearStackPortsCounters: the app could offer it.")
 		}
 		return nil
 	})

@@ -58,7 +58,6 @@ func TestTheStackActionsSendOnePDUEach(t *testing.T) {
 	}{
 		{"locate", func() (M, error) { return r.LocateUnit(2.0, 10.0) }, ledUnit + "=2 " + ledPattern + "=1 " + ledTimeout + "=10"},
 		{"locate default", func() (M, error) { return r.LocateUnit(1.0, nil) }, ledUnit + "=1 " + ledPattern + "=1 " + ledTimeout + "=30"},
-		{"clear", r.ClearStackCounters, clearStackCounters + "=1"},
 		{"reload", func() (M, error) { return r.ReloadUnit(2.0) }, reloadUnit + "=2"},
 		{"make active", func() (M, error) { return r.MakeActive(2.0) }, forceController + "=2"},
 		{"renumber", func() (M, error) { return r.RenumberUnit(2.0, 3.0) }, unitIDAfterReset + ".2=3"},

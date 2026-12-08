@@ -488,7 +488,6 @@ func (s *Server) stackWrites() {
 	type M = reads.M
 	type R = reads.R
 	w("/api/stack/locate", "Stack unit lights flashed", func(r *R, b map[string]any) (M, error) { return r.LocateUnit(b["unit"], b["seconds"]) })
-	w("/api/stack/clear-counters", "Stacking port counters cleared", func(r *R, b map[string]any) (M, error) { return r.ClearStackCounters() })
 	w("/api/stack/reload-unit", "Stack unit restarted", func(r *R, b map[string]any) (M, error) { return r.ReloadUnit(b["unit"]) })
 	w("/api/stack/make-active", "Stack unit made active", func(r *R, b map[string]any) (M, error) { return r.MakeActive(b["unit"]) })
 	w("/api/stack/renumber", "Stack unit renumbered", func(r *R, b map[string]any) (M, error) { return r.RenumberUnit(b["unit"], b["to"]) })

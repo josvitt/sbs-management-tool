@@ -825,9 +825,6 @@
    "seconds": 10
   }
  },
- "POST /api/stack/clear-counters": {
-  "body": {}
- },
  "POST /api/stack/reload-unit": {
   "_why": "The recording is a single switch; a second row in rlPhdStackTable makes it a stack of two.",
   "body": {

@@ -16050,66 +16050,6 @@
     "x-writes-switch": false
    }
   },
-  "/api/stack/clear-counters": {
-   "post": {
-    "operationId": "post_api_stack_clear_counters",
-    "requestBody": {
-     "content": {
-      "application/json": {
-       "schema": {
-        "properties": {
-         "target": {
-          "$ref": "#/components/schemas/Target"
-         }
-        },
-        "required": [
-         "target"
-        ],
-        "type": "object"
-       }
-      }
-     }
-    },
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "properties": {
-          "cleared": {
-           "type": "string"
-          },
-          "ok": {
-           "type": "boolean"
-          }
-         },
-         "required": [
-          "ok",
-          "cleared"
-         ],
-         "type": "object"
-        }
-       }
-      },
-      "description": "OK"
-     },
-     "default": {
-      "$ref": "#/components/responses/Error"
-     }
-    },
-    "x-example": {
-     "body": {
-      "target": {
-       "host": "192.0.2.10"
-      }
-     },
-     "status": 200,
-     "url": "/api/stack/clear-counters"
-    },
-    "x-verified": true,
-    "x-writes-switch": true
-   }
-  },
   "/api/stack/locate": {
    "post": {
     "operationId": "post_api_stack_locate",

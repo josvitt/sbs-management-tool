@@ -7,24 +7,22 @@ import (
 )
 
 // The stack's own actions (CISCOSB-physdescription and CISCOSB-stack):
-// light a unit's LEDs to find it, clear the stacking ports' counters,
-// restart one unit, make a unit the active one, and give a unit another
+// light a unit's LEDs to find it, restart one unit, make a unit the active one, and give a unit another
 // number from its next restart. docs/SWITCH-NOTES.md, "Stacks", says what
 // .253 did with each.
 const (
-	phd                = "1.3.6.1.4.1.9.6.1.101.53"
-	stackUnitCol       = phd + ".4.1.1"                    // rlPhdStackUnit
-	moduleRoleCol      = phd + ".2.1.8"                    // rlPhdModuleRole
-	moduleStartCol     = phd + ".2.1.4"                    // rlPhdModuleStartingPort
-	ledUnit            = phd + ".21.0"                     // rlPhdPhyLedStackUnit
-	ledTimeout         = phd + ".22.0"                     // rlPhdPhyLedTimeout
-	ledRemaining       = phd + ".27.0"                     // rlPhdPhyLedTimeRemaining
-	ledPattern         = phd + ".28.0"                     // rlPhdPhyLedPattern
-	reloadUnit         = phd + ".13.0"                     // rlPhdStackReloadUnit
-	forceController    = phd + ".10.0"                     // rlPhdForceControllerUnit
-	unitIDAfterReset   = "1.3.6.1.4.1.9.6.1.101.107.1.1.2" // rlStackActiveUnitIdAfterReset
-	clearStackCounters = "1.3.6.1.4.1.9.6.1.101.54.16.0"   // rlIfClearStackPortsCounters
-	ifNameCol          = "1.3.6.1.2.1.31.1.1.1.1"
+	phd              = "1.3.6.1.4.1.9.6.1.101.53"
+	stackUnitCol     = phd + ".4.1.1"                    // rlPhdStackUnit
+	moduleRoleCol    = phd + ".2.1.8"                    // rlPhdModuleRole
+	moduleStartCol   = phd + ".2.1.4"                    // rlPhdModuleStartingPort
+	ledUnit          = phd + ".21.0"                     // rlPhdPhyLedStackUnit
+	ledTimeout       = phd + ".22.0"                     // rlPhdPhyLedTimeout
+	ledRemaining     = phd + ".27.0"                     // rlPhdPhyLedTimeRemaining
+	ledPattern       = phd + ".28.0"                     // rlPhdPhyLedPattern
+	reloadUnit       = phd + ".13.0"                     // rlPhdStackReloadUnit
+	forceController  = phd + ".10.0"                     // rlPhdForceControllerUnit
+	unitIDAfterReset = "1.3.6.1.4.1.9.6.1.101.107.1.1.2" // rlStackActiveUnitIdAfterReset
+	ifNameCol        = "1.3.6.1.2.1.31.1.1.1.1"
 )
 
 // stackUnits is the units the switch lists in rlPhdStackTable.
@@ -127,14 +125,6 @@ func (r *R) LocateUnit(unit, seconds any) (M, error) {
 		out["remaining"] = int(*left)
 	}
 	return out, nil
-}
-
-// ClearStackCounters sets every stacking port's counters back to zero.
-func (r *R) ClearStackCounters() (M, error) {
-	if err := r.SetVarbinds(I(clearStackCounters, 1)); err != nil {
-		return nil, err
-	}
-	return M{"cleared": "stack ports"}, nil
 }
 
 // ReloadUnit restarts one unit of a stack. A single switch is restarted

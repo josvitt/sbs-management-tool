@@ -6971,8 +6971,8 @@
   }
 
   // One unit picked, then: flash its lights to find it in the rack, make it
-  // the active unit, restart it. Below: clear the stacking ports' counters,
-  // and give a unit another number from its next restart.
+  // the active unit, restart it. Below: give a unit another number from its
+  // next restart.
   function stackControls(s, units) {
     const dv = cellValue;
     const wrap = el('div', '');
@@ -7014,10 +7014,7 @@
       actBtnConfirm('Set', (e) => stackAction(e.currentTarget, s, '/api/stack/renumber',
         { unit: Number(re.value), to: Number(to.value) }, 'Renumber'), '', 'The unit takes the new number when it next restarts', {
         explain: 'The unit keeps its number until it next restarts. From then on its ports are named with the new number, such as gi3/0/1 for unit 3.'
-      }),
-      actBtnConfirm('Clear stacking port counters',
-        (e) => stackAction(e.currentTarget, s, '/api/stack/clear-counters', {}, 'Clear stacking port counters'),
-        '', 'Set the traffic and error counters of every stacking port back to zero')]));
+      })]));
     wrap.appendChild(row2);
     return wrap;
   }
