@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -21,11 +22,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/josvitt/sbs-management-tool/go/internal/cfgcopy"
 	"github.com/josvitt/sbs-management-tool/go/internal/mib"
 	"github.com/josvitt/sbs-management-tool/go/internal/reads"
 	"github.com/josvitt/sbs-management-tool/go/internal/snmpx"
 	"github.com/josvitt/sbs-management-tool/go/internal/testapp"
 	"github.com/josvitt/sbs-management-tool/go/internal/testswitch"
+	"github.com/josvitt/sbs-management-tool/go/internal/tftp"
 )
 
 // M is a JSON object.
@@ -48,6 +51,9 @@ type Kit struct {
 	Root    string
 	Lines   []string
 	Results []Result
+	// AppEnv is added last to the app's environment (StartApp): an empty
+	// value leaves the app its own default, as installed.
+	AppEnv map[string]string
 }
 
 // Options tune the SNMP target: Timeout (default 5 s) and Retries (default 1).
@@ -157,6 +163,9 @@ func (k *Kit) StartApp() error {
 	} else {
 		env["SNMP_MAX_RPS"] = "20"
 	}
+	for key, v := range k.AppEnv {
+		env[key] = v
+	}
 	app, err := testapp.Start(testapp.Options{RealSwitch: true, Env: env})
 	if err != nil {
 		return err
@@ -165,6 +174,31 @@ func (k *Kit) StartApp() error {
 	k.Base = app.URL("")
 	k.Sayf("The Go server answers (port %d)", app.Port)
 	return nil
+}
+
+// SaveSwitch saves the switch in the app as the page does (PUT /api/state),
+// so its collector reads it every interval seconds.
+func (k *Kit) SaveSwitch(interval int) error {
+	r := k.Do("PUT", "/api/state", M{"switches": []any{M{"host": k.Host, "target": k.TargetJSON(), "interval": interval}}, "activeId": nil})
+	if !r.HTTPOK {
+		return fmt.Errorf("PUT /api/state: %d %s", r.Status, r.Error())
+	}
+	return nil
+}
+
+// WaitForSnapshot waits for the collector's first full read of the switch.
+func (k *Kit) WaitForSnapshot(d time.Duration) error {
+	end := time.Now().Add(d)
+	for {
+		r := k.Do("GET", "/api/collector/snapshot?host="+url.QueryEscape(k.Host), nil)
+		if r.HTTPOK && r.M["data"] != nil {
+			return nil
+		}
+		if time.Now().After(end) {
+			return fmt.Errorf("no snapshot of %s: %d %s", k.Host, r.Status, r.Error())
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
 }
 
 // Stop ends the app.
@@ -698,4 +732,43 @@ func (k *Kit) Reader() (r *reads.R, done func(), err error) {
 		return nil, nil, err
 	}
 	return reads.New(s, mib.Load(filepath.Join(k.Root, "public", "mib", "oid-db.json"))), func() { s.Close() }, nil
+}
+
+// Copy runs fn with a copier on this PC's TFTP port (TFTP_PORT, or 69),
+// closed again after, so the app can take the port for its own copies.
+func (k *Kit) Copy(fn func(c *cfgcopy.Copier) error) error {
+	srv := tftp.New()
+	defer srv.Close()
+	// The copier closes each reader's session itself.
+	c := &cfgcopy.Copier{Host: k.Host, TFTP: srv, TftpPort: TftpPortFromEnv(), Open: func() (*reads.R, error) {
+		r, _, err := k.Reader()
+		return r, err
+	}}
+	if c.TftpPort == 0 {
+		c.TftpPort = -1
+	}
+	return fn(c)
+}
+
+// FetchConfig copies the switch's running or startup configuration to this
+// PC over TFTP and returns its text, lines ending "\n".
+func (k *Kit) FetchConfig(kind string, timeout time.Duration) (string, error) {
+	var text string
+	err := k.Copy(func(c *cfgcopy.Copier) error {
+		m, err := c.FetchConfig(kind, timeout)
+		if err == nil {
+			text = strings.ReplaceAll(strings.ReplaceAll(Str(m["text"]), "\r\n", "\n"), "\r", "\n")
+		}
+		return err
+	})
+	return text, err
+}
+
+// MergeRunning merges configuration lines into the running configuration
+// over TFTP (the clean-up path only).
+func (k *Kit) MergeRunning(text string) error {
+	return k.Copy(func(c *cfgcopy.Copier) error {
+		_, err := c.PushFile(cfgcopy.Push{Dest: "running", Buffer: []byte(strings.ReplaceAll(text, "\n", "\r\n") + "\r\n"), Timeout: 30 * time.Second})
+		return err
+	})
 }

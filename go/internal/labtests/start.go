@@ -1,6 +1,7 @@
 package labtests
 
 import (
+	"encoding/json"
 	"strconv"
 	"strings"
 	"time"
@@ -77,3 +78,6 @@ func portArg(k *labkit.Kit, a Args, def int) int {
 	}
 	return n
 }
+
+// jsonInto decodes a JSON object answer.
+func jsonInto(raw []byte, m *labkit.M) error { return json.Unmarshal(raw, m) }

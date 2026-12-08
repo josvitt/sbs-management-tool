@@ -404,3 +404,11 @@ func (a *App) Stop() {
 		}
 	}
 }
+
+// ExitCode is the server's exit code once it has stopped (-1 while it runs).
+func (a *App) ExitCode() int {
+	if a.proc == nil || a.proc.ProcessState == nil {
+		return -1
+	}
+	return a.proc.ProcessState.ExitCode()
+}
