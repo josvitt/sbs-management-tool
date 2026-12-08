@@ -25,6 +25,9 @@ var budget = map[string]struct{ health, settings int64 }{
 	// C1300X: no vendor interface table, so the list of ports comes from
 	// IF-MIB, which lists the whole stack's ifIndex space.
 	"switch-254": {360, 210},
+	// Two C1300 units as one stack: twice the ports, plus the stack's
+	// units, stacking ports and per-unit health (health/stack.go).
+	"switch-stack": {170, 540},
 }
 
 func measure(t *testing.T, name string, read func(db *mib.DB, target map[string]any)) int64 {

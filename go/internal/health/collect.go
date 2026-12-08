@@ -500,6 +500,7 @@ func (k *collector) collect() map[string]any {
 	mode := stpFamily(k.h)
 	k.modeDetail(mode)
 	k.h["stpMode"] = mode
+	k.stackDetail()
 
 	if mode == "pvst" || mode == "mstp" {
 		target := "pvstPorts"
