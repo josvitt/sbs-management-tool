@@ -16,8 +16,7 @@ import (
 	"github.com/josvitt/sbs-management-tool/go/internal/store"
 )
 
-// The collector's wiring (node-server.js startCollector) and its routes
-// (routes/monitoring.js, routes/checks.js).
+// The collector's wiring and its routes.
 
 // The server-side panels: read with every full collection, or when the
 // settings are read (after a change, a reboot, a Refresh, or hourly).
@@ -81,7 +80,7 @@ func (s *Server) newCollector() *collector.Collector {
 }
 
 // StartCollector runs the collector unless SBS_COLLECTOR is 0 or off (the
-// pilot's side-by-side checks, where the Node server's collector polls).
+// bundle check, which only needs the server to answer).
 func (s *Server) StartCollector() {
 	if v := os.Getenv("SBS_COLLECTOR"); v == "0" || v == "off" {
 		return

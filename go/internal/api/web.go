@@ -1,7 +1,6 @@
-// Package api is the pilot's HTTP server: the request guard and security
-// headers every answer gets (request-guard.js, security-headers.js), saved
-// credentials filled into a request's target (credentials.js), and the
-// pilot routes.
+// Package api is the app's HTTP server: the request guard and security
+// headers every answer gets, saved credentials filled into a request's
+// target, and every route.
 package api
 
 import (
@@ -120,7 +119,7 @@ func isAllowedHost(hostHeader string) bool {
 	return false
 }
 
-// refusal is request-guard.js refusal: why a request is refused, or "".
+// refusal is why a request is refused, or "".
 func refusal(r *http.Request) string {
 	if !isAllowedHost(r.Host) {
 		return `Host "` + hostOnly(r.Host) + `" is not a name for this server. ` +

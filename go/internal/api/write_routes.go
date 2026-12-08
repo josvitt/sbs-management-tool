@@ -24,7 +24,7 @@ func (s *Server) writeRoutes() {
 	s.accessWrites()
 }
 
-// localAddressFor is config-fetch.js localAddressFor: this machine's own
+// localAddressFor is this machine's own
 // address towards host, or nil when it cannot be worked out.
 func localAddressFor(host string) *string {
 	c, err := net.Dial("udp4", net.JoinHostPort(host, "9"))
@@ -145,7 +145,7 @@ func arg(b map[string]any, k string) any {
 	return reads.Undefined
 }
 
-// pick is settings-route.js pick: the keys whose value is not null.
+// pick is the keys whose value is not null.
 func pick(b map[string]any, keys ...string) map[string]any {
 	out := map[string]any{}
 	for _, k := range keys {
@@ -225,7 +225,7 @@ func (s *Server) ipv6Writes() {
 	w("/api/ipv6/dns/remove", "IPv6 DNS server removed", func(r *R, b map[string]any) (M, error) { return r.RemoveIpv6DnsServer(b["index"]) })
 }
 
-// ownAddresses is security-settings.js ownAddresses: this PC's own IPv4
+// ownAddresses is this PC's own IPv4
 // addresses, not the loopback ones.
 func ownAddresses() []string {
 	out := []string{}

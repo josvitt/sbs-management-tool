@@ -29,7 +29,7 @@ var (
 	keep               = 5
 )
 
-// secretKey is logger.js SECRET_KEY: field names whose values never reach
+// secretKey is field names whose values never reach
 // a log line.
 var secretKey = regexp.MustCompile(`(?i)pass(word|phrase)?|secret|token|community|^key$|^(auth|priv)Key$`)
 
@@ -65,7 +65,7 @@ func (Writer) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// Redact is logger.js redact: secret fields' values replaced, at any depth.
+// Redact is secret fields' values replaced, at any depth.
 func Redact(meta any) any { return redact(meta, 0) }
 
 func redact(meta any, depth int) any {

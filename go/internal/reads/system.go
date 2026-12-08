@@ -596,7 +596,6 @@ func maskToPrefix(mask string) any {
 	return 32
 }
 
-// ReadMgmtRules is switch-mgmt-acl.js readRules.
 func (r *R) ReadMgmtRules() (L, error) {
 	vbs, err := r.WalkSubtree(mngRules, 0)
 	if err != nil {

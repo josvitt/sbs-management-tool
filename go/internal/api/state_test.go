@@ -122,11 +122,10 @@ func TestStateRoutes(t *testing.T) {
 
 func TestLayoutRoutes(t *testing.T) {
 	dir := t.TempDir()
-	_ = os.MkdirAll(filepath.Join(dir, "routes"), 0o755)
-	_ = os.WriteFile(filepath.Join(dir, "routes", "layouts.json"), []byte(`{"old":{"panels":[1]}}`), 0o644)
+	_ = os.WriteFile(filepath.Join(dir, "layouts.json"), []byte(`{"old":{"panels":[1]}}`), 0o644)
 	s := New(dir)
 	if w := call(s, "GET", "/api/layout/old", "", nil); strings.TrimSpace(w.Body.String()) != `{"layout":{"panels":[1]}}` {
-		t.Fatalf("the old file was not adopted: %s", w.Body)
+		t.Fatalf("the saved file was not read: %s", w.Body)
 	}
 	if w := call(s, "PUT", "/api/layout/sw1", "", map[string]any{"panels": "x"}); w.Code != 400 || !strings.Contains(w.Body.String(), "panels array required") {
 		t.Fatalf("%d %s", w.Code, w.Body)

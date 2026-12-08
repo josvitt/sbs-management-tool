@@ -10,22 +10,11 @@ theorize; use a helper or create and document one; survey before adding and
 reconcile after; an error is not evidence of impossibility; read what the
 system actually has). This document is their application to the server, and,
 like the module standard, it is **derived from the code that already exists** —
-`collector.js`, `events.js`, `rotate.js`, the shared collection/probe paths in
-`collection.js`, `snmp-core.js`, the routes under `routes/`, and `history.js`. Nothing here is aspirational.
-
-> **Since 2.71.0 the server is Go alone** (§17, `docs/GO-PILOT.md`). The
-> Node server this document was written from is deleted; its design is the
-> one the Go server keeps, and its file names below stand for the Go
-> package that took each over: `collector.js`, `module-collection.js` →
-> `go/internal/collector`; `history.js`, `events.js`, `rotate.js` →
-> `go/internal/store`; `health.js`, `collection.js` → `go/internal/health`;
-> `checks.js` → `go/internal/checks`; `switch-*.js` → `go/internal/reads`;
-> `snmp-core.js` → `go/internal/snmpx`; `web.js`, `credentials.js`,
-> `routes/` → `go/internal/api`; `routes/terminal.js`, `serial.js` →
-> `go/internal/terminal`; `syslog.js`, `traps.js` → `go/internal/streams`;
-> `vault.js` → `go/internal/vault`; `config-history.js` →
-> `go/internal/confighist`; `updater.js` → `go/internal/updater`. Where a
-> rule names one of those files, it applies to its Go package.
+the collector (`go/internal/collector`), the stores (`go/internal/store`), the
+collection and probe paths (`go/internal/health`, `go/internal/collector/probe.go`),
+the SNMP layer (`go/internal/snmpx`), the routes (`go/internal/api`) and the
+switch reads and writes (`go/internal/reads`). Nothing here is aspirational.
+Where the server's code is, package by package, is in §11.
 
 ---
 
@@ -44,10 +33,10 @@ a browser-driven collection loop is a regression against this principle.
 
 ---
 
-## 1. The one collection path — `collectHealthFor` (collection.js)
+## 1. The one collection path — `health.Collect` (go/internal/health)
 
 There is exactly **one** function that builds an SNMP session, walks a switch,
-and keeps the per-switch rate baseline: `collectHealthFor(target, { mode, only })`.
+and keeps the per-switch rate baseline: `health.Collect(db, target, mode, opts)`.
 Both the HTTP handler (`POST /api/health`) and the server-side collector call
 it. This is governing rule 4 (survey/reconcile) made concrete: there is no
 second, parallel poller. A change to how collection works is made in this one
@@ -66,14 +55,14 @@ place and both callers inherit it.
 
 ### 1a. How a table is read — the cheapest request that gives the same rows
 
-`health.collect` picks the read per table from two markers in `TABLE_WALKS`
-(health.js), and every choice falls back to the plain walk when the switch
+`health.Collect` picks the read per table from two markers in `tableWalks`
+(`go/internal/health/catalog.go`), and every choice falls back to the plain walk when the switch
 answers differently:
 
-- **Named columns are walked together.** `boundedWalk` (snmp-core) takes an
-  array of column OIDs and walks them in one GETBULK stream: each request
+- **Named columns are walked together.** `snmpx.WalkColumns` takes a list
+  of column OIDs and walks them in one GETBULK stream: each request
   carries every column still open, the open columns share `maxVarbinds`
-  (default 40, `SNMP_BULK_VARBINDS`) and a tooBig reply halves it. The subtree
+  (40) and a tooBig reply halves it. The subtree
   boundary, `maxRows` and the no-advance guard apply **per column**, exactly as
   for one OID, and rows come back column after column. An error status on a
   combined request re-walks the open columns one at a time; without GETBULK
@@ -82,7 +71,7 @@ answers differently:
   that exist.** These tables answer for every slot of the ifIndex space (424
   rows on a 24-port C1300 against 40 interfaces in rlifPresentTable; see the
   live fixture). `interfaces` is read first; its indexes are GET for each
-  column in batches of `GET_BATCH`. Bridge-port tables use the bridge ports
+  column in batches of `getBatch` (40). Bridge-port tables use the bridge ports
   whose `dot1dBasePortIfIndex` maps to an existing interface: the mapping is
   read by GET on the ifIndexes (bridge port = ifIndex on these switches) and,
   if any answer maps elsewhere or none answers, dot1dBasePortTable is walked
@@ -90,17 +79,17 @@ answers differently:
   walked. A targeted refresh (`only`) takes the interface list from this
   refresh when it reads `interfaces`, else from the last full collection
   (`previous.interfaces`), else from one walk of `rlifPresentName`.
-- **`settings: true` tables are carried between full reads.** `collect({ reuse })`
-  takes the previous copy of these tables instead of reading them and lists
-  them in `data.carried`; `SETTINGS_TABLES` exports the list. The collector
+- **`settings: true` tables are carried between full reads.** A collection
+  given the previous copy (`reuse`) takes it instead of reading them and lists
+  them in `data.carried`; `health.SettingsTables` gives the list. The collector
   decides when (§3).
 
 A new table states whichever marker fits; a per-port table that is not marked
 costs a walk of the whole ifIndex space every cycle.
 
-## 2. The reachability probe — `probeSwitch` (collection.js)
+## 2. The reachability probe — `collector.RunProbe` (go/internal/collector/probe.go)
 
-`probeSwitch(target, plan?)` is a single-PDU GET of sysUpTime, CPU, PoE, the
+`RunProbe(db, target, plan)` is a single-PDU GET of sysUpTime, CPU, PoE, the
 config-saved flag, and cpu-pps. It never rejects; it resolves
 `{ reachable, uptime, cpu, poeW, cpuPps, configSaved, ms, error?, scalars? }`. It is shared
 by `POST /api/ping` and the collector. The collector passes the Health checks'
@@ -109,7 +98,7 @@ plan (§3e): `plan.probe` leaves out a number whose check is not in the
 GET over the same session, only once sysUpTime has answered, so a scalar a
 model lacks never makes the switch look unreachable.
 
-**Why a probe gates every collection.** `health.collect` returns a partial even
+**Why a probe gates every collection.** `health.Collect` returns a partial even
 against a dead host, so "collect failed" is *not* a reachability signal. The
 probe is. And a full collection is dozens of sequential walks; firing that at a
 host that isn't answering wastes a long series of timeouts. So the collector
@@ -118,15 +107,14 @@ reachable → run the full collection. Reboot and the config-saved flag are read
 from the probe (cheap, and available even when the subsequent full collect
 comes back partial).
 
-## 3. The collector — `collector.js` (the loop + change detection)
+## 3. The collector — `go/internal/collector` (the loop + change detection)
 
-`collector.js` owns the **loop** and the **change detection**, and owns **no
+The collector owns the **loop** and the **change detection**, and owns **no
 SNMP or vault wiring** — everything that touches a switch or the vault is
-injected (`probe`, `collect`, `fetchConfig`, `loadSwitches`), exactly as
-`config-fetch.js` takes an injected session builder. This keeps the scheduler
-testable without a switch (see `MODULE-STANDARD §0.2`: correctness over time —
-there is an offline harness) and prevents a circular require back into
-`server.js`.
+injected through `collector.Deps` (the probe, the collection, the config
+fetch, the saved switches). This keeps the scheduler testable without a
+switch (see `MODULE-STANDARD §0.2`: correctness over time — there is an
+offline harness) and keeps the collector from depending on `go/internal/api`.
 
 **Two cadences (this matters for the metric graph).** Each switch has a
 self-rescheduling per-switch timer that ticks at the fast metric cadence
@@ -147,7 +135,7 @@ a manual nudge forces one (`opts.full`). Ticks are staggered at startup
 (`COLLECT_PACE_MS`) so N switches don't fire at once, and the in-flight guard
 means a switch is never polled twice at once.
 
-**Saved-switch changes.** `reload()` (called from `PUT /api/state`) prunes a
+**Saved-switch changes.** `Reload()` (called from `PUT /api/state`) prunes a
 removed switch's timer/snapshot/state and schedules a new switch's first tick
 soon (~0.8 s) so it starts collecting promptly. The per-switch interval is read
 live each tick, so an interval change takes effect on the next tick with no
@@ -161,41 +149,40 @@ This is what a browser reads instead of walking the switch itself (Stage 2).
 **Settings tables are carried (`deps.settingsTables`).** A full collection
 passes the last copy of the settings tables as `reuse` unless something may
 have changed them: a reboot, a saved/unsaved flag flip, a config trap
-(`flagConfigChange`), a successful SNMP write from the app
-(`flagSettingsChange`, wired from snmp-core's `onSwitchWrite`), a manual
+(`FlagConfigChange`), a successful SNMP write from the app
+(`FlagSettingsChange`, wired from `snmpx.OnSwitchWrite`), a manual
 Refresh, the switch answering again after it stopped (SNMP turned off and on,
 or the link down: traps sent meanwhile were lost), or an age of
 `SETTINGS_MAX_AGE_MS` (default 1 hour). Each of those
 bumps a per-switch generation; a full read records the generation it started
 at, so a change during a collection is not lost.
 
-**Manual refresh = `nudge(target)`.** Polls one switch out of cycle and returns
+**Manual refresh = `Nudge(target)`.** Polls one switch out of cycle and returns
 its fresh snapshot (`POST /api/collect/now`). If a poll of that switch is
 already running, it waits for it: a full collection that lands is returned as
 is; after a probe-only tick it runs the full poll. The browser's "Refresh" nudges the
 server to poll now; it does not walk the switch directly — the single polling
 authority stays on the server.
 
-**Trap-driven targeted refresh = `refresh(host, parts)`.** `trap-refresh.js`
+**Trap-driven targeted refresh = `Refresh(host, parts)`.** `go/internal/streams/refresh.go`
 is the one list of trap -> the part of the switch it changes: health tables
-(read as a partial collection), server-side modules (`module-collection.js`
-keys) or one part of one (`PART_READERS`: "system.time" for the clock traps,
+(read as a partial collection), server-side modules (`go/internal/collector/modules.go`
+keys) or one part of one (`partReaders`: "system.time" for the clock traps,
 "ports.security" for a port lock; the collector puts it into the module as last
 read and answers with the whole module), single ports (a trap that names its port, by an ifIndex varbind or by name in
 its rndErrorDesc text, e.g. "gi1/0/2", reads only that port's rows of its
-`portTables`: its status and speed with one GET, `collection.js` readPortRows,
-and its rows of per-port tables through `health.collect({ only, onlyPorts,
-known })`, labelled from the last collection and merged by index; a name the
+`portTables`: its status and speed with one GET, `health.ReadPortRows`,
+and its rows of per-port tables through `health.Collect` (`only`, `onlyPorts`,
+`known`), labelled from the last collection and merged by index; a name the
 switch does not have, or more than 8 ports at once, reads the tables whole),
 or `full`. Every notification in the C1200/C1300 MIBs is either listed
-or named there as changing nothing the app shows. `traps.start({ annotate })`
-puts the answer on the message as `refresh`, so the live trap stream carries it
-to the page. The server's trap handler (routes/streams.js) calls
-`collector.refresh` at once, with or without a browser open, and the read lands
-on the snapshot (summary and alerts wait for the next full collection; that is
-why environment and stack traps are `full`). With the Go server in front
-(docs/GO-PILOT.md) the receiver, the rule list and this handler are Go's
-(`go/internal/streams`, `go/internal/api/streams.go`), rule for rule. The page asks for the same part
+or named there as changing nothing the app shows. The trap receiver
+(`go/internal/streams`) puts the answer on the message as `refresh`, so the
+live trap stream carries it to the page. The server's trap handler
+(`go/internal/api/streams.go`) calls `collector.Refresh` at once, with or
+without a browser open, and the read lands on the snapshot (summary and
+alerts wait for the next full collection; that is why environment and stack
+traps are `full`). The page asks for the same part
 (`POST /api/collect/refresh`) and is given that read: requests while it waits
 or runs join it, a request covered by a read in the last `TRAP_REFRESH_FLOOR_MS`
 (10 s) is answered from it, so the switch is read once per change however many
@@ -244,7 +231,7 @@ requests a second), so no mix of loads can exceed the ~100 pps budget. The pacin
 any one switch's load. Since v1.6.0 the loop collects **every** panel's data
 (§3c); nothing is left for a panel to load when it opens.
 
-### 3a-ii. Objects no request reads (`NEVER_READ`, snmp-core.js)
+### 3a-ii. Objects no request reads (`rules/never-read.json`, go/internal/snmpx)
 
 The same gate keeps every request away from the objects whose reading has
 crashed a switch, so the app's own reads, a write's read-back and the MIB
@@ -264,23 +251,23 @@ The list is data, `rules/never-read.json` (fields in `rules/README.md`). The
 one entry today is rlSshServerAuthorizedUserPublicKeyFingerprintAlgorithm
 (V.78.2.5.1.2; see SWITCH-NOTES "SSH user keys"). A new object found to crash
 a switch gets an entry there and a case in `go/internal/snmpx/neverread_test.go`; a reader near
-one also reads in a way that cannot reach it on its own (switch-access.js
-`readKeyFragments` walks one column by GETNEXT).
+one also reads in a way that cannot reach it on its own (`readKeyFragments`
+in `go/internal/reads/access.go` walks one column by GETNEXT).
 
 ### 3a-i. Every full read reports its cost
 
 Each full read is timed by the collector, with the number of requests the
-switch saw (`snmp-core.requestsSent`, counted at the per-switch gate, so the
+switch saw (`snmpx.RequestsSent`, counted at the per-switch gate, so the
 server-side panels are included). It is logged as `Full read done`
 (`{ host, ms, requests, settings }`) and put on the collection as
 `readStats`; the Connection page shows the last one under the read schedule.
 A slow switch is then something you can read off the page or the log, not
 something to guess at.
 
-### 3c. Server-side panels in the collection (`module-collection.js`)
+### 3c. Server-side panels in the collection (`go/internal/collector/modules.go`)
 
 SNMP configuration, Flash files, Packet capture and the settings panels are
-server-side views, not health tables. `collectModulesFor(target, keys)` reads
+server-side views, not health tables. `collector.CollectModules(db, target, keys)` reads
 them over one session, one after another, with the same functions their routes
 use (`snmpConfig.readAll`, `listFlash`, `listCaptures`, `readMaint`,
 `readSystem`, `readPorts`, `readStp`, `readSecurity`, `readIpv6`, `readQos`,
@@ -291,12 +278,14 @@ settings rule (§3), otherwise carried from the previous collection.
 
 When the collector records the modules for a later read-back (`raw`), the list of present interfaces (`presentTypes`, read once per session and shared) is read first and its answers start every module's recording, so a reader that found the list already cached still has it when §3f replays it.
 
-The switch modules behind them share their SNMP plumbing: writes go through
-`snmp-write.js` (`setVarbinds`, the varbind builders, `tryForms`, and the
-`checkVlan` / `checkIfIndex` input checks), reads
-through `switch-read.js` (`getChunk`, `getScalars`, `walkSubtree` and the value
-converters), and their routes through `routes/lib/settings-route.js`
-(`readRoute`, `writeRoute` with the write hold). A module does not keep its own
+The switch modules behind them (`go/internal/reads`) share their SNMP
+plumbing: writes go through `go/internal/reads/write.go` (`SetVarbinds`, the
+varbind builders, `TryForms`, and the `CheckVlan` / `CheckIfIndex` input
+checks), reads through `go/internal/reads/reader.go` (`GetChunk`,
+`GetScalars`, `WalkSubtree`, `WalkColumns`) and the value converters in
+`js.go`, and their routes through
+`go/internal/api/reads.go` and `writes.go` (`readRoute`, `writeRoute` with
+the write hold). A module does not keep its own
 copy of any of these.
 `snmpConfig.readAll` walks each of its nine tables once and builds all six lists
 from them. The browser hands them to the panels (`adoptCollectedModules`); a live
@@ -304,31 +293,31 @@ read a panel made after that collection (a write's re-read, the 15 s capture
 counter while a capture runs) is kept. A full collection is marked
 `complete: true`, which tells the panels nothing is left to load on open.
 
-### 3d. Writes hold the collection (`write-hold.js`, `collector.holdForWrite`)
+### 3d. Writes hold the collection (`go/internal/api/writes.go`, `collector.HoldForWrite`)
 
 This firmware has crashed when a full multi-table read lands on top of a
 config-touching SET, and one change from the dashboard is several SETs in a
 row. The browser's `writeBusy` flag only stops the browser's own refreshes, so
 the server holds its own collection too:
 
-- Every route that writes to a switch takes the `writeHold()` middleware
-  (for snmp-config, only the `*-apply` actions). Before the route runs, it
-  calls `collector.holdForWrite(host)`.
+- Every route that writes to a switch takes the write hold (`writeRoute`
+  does it; for snmp-config, only the `*-apply` actions). Before the route
+  runs, it calls `collector.HoldForWrite(host)`.
 - That holds the switch's **full** collection until `WRITE_QUIET_MS` (15 s)
   after the latest write, and waits (at most `WRITE_WAIT_MAX_MS`, 30 s) for a
   poll of that switch that is already running. The cheap 30 s probe still runs,
   so reachability and the metric graph keep going.
 - The hold stands for as long as the route is still working
-  (`collector.writeStarted`, ended when the response finishes or the
+  (`collector.WriteStarted`, ended when the response finishes or the
   connection closes, capped at `WRITE_ACTIVE_MAX_MS`, 30 min), and
   `WRITE_QUIET_MS` after it. A firmware push, a config restore or a capture
   export takes minutes; a hold timed only from the start ran out 15 s in.
 - A route that has the switch copy a file (config fetch, pcap fetch) is a
   write too: the copy is a SET on rlCopyTable.
-- A manual Refresh (`nudge`) during a hold waits for the hold to end, then reads.
-- A new write route takes `writeHold()` too. `go/internal/collector`'s tests cover it.
+- A manual Refresh (`Nudge`) during a hold waits for the hold to end, then reads.
+- A new write route takes the hold too (use `writeRoute`). `go/internal/collector`'s tests cover it.
 
-### 3e. The Health checks' presets (`checks.js`, `checks.json`)
+### 3e. The Health checks' presets (`go/internal/checks`, `checks.json`)
 
 Every check the app makes runs in one of two presets that are the
 collector's two cadences: **every 30 seconds** (`fast`, each
@@ -336,8 +325,8 @@ tick) and **with the full read** (`full`, the switch's interval). The user
 moves checks between them, or takes one out of both (`off`), from Edit checks
 on Health's Checks card (the card itself lists the checks the six readings
 above it do not show, with no preset headings); the choice is app-wide and kept in `checks.json` (only what
-differs from the usual preset), written through `writeFileAtomic`.
-`checks.js` is the ONE list: each check's label, rule, usual preset, and what
+differs from the usual preset), written through `store.WriteFileAtomic`.
+`go/internal/checks` is the ONE list: each check's label, rule, usual preset, and what
 it needs. Its usual presets are the behaviour before 2.2.0.
 
 - **Probe checks** (CPU, PoE power, CPU input rate, Configuration saved) are
@@ -398,7 +387,7 @@ at once, as cheaply as the switch allows:
 - The next full collection still re-reads the settings and stays the
   authority. `go/internal/collector/readback_test.go` counts the switch's requests.
 
-## 4. The event log — `events.js`
+## 4. The event log — `go/internal/store/events.go`
 
 An **event** records what changed and when — distinct from `app.log` (what the
 *app* did) and from the metric history (numbers over time). It is what a
@@ -426,7 +415,7 @@ automatically; do not diff on the raw message.
 
 ## 5. Gated config content-diff (the expensive-pull rule)
 
-A running-config pull is **not** a cheap read: `config-fetch.js` drives an
+A running-config pull is **not** a cheap read: `go/internal/cfgcopy` drives an
 `rlCopyTable` row that TFTPs the whole config to the app's embedded server and
 waits for completion — seconds, and a flash/CPU operation on the switch. Pulling
 it every cycle would breach §B5a on its own. So the pull is **gated**:
@@ -462,8 +451,8 @@ here) or distinguishing the app's own copy traps from an external
 running→startup save by the copy index — a possible future enhancement.
 
 **Every pull is also a history version.** `maybeConfigDiff` offers each pulled
-text, the first baseline included, to `config-history.js` (injected as
-`deps.configHistory`), and a hand fetch of the running-config through
+text, the first baseline included, to the config history
+(`go/internal/confighist`, injected through `collector.Deps`), and a hand fetch of the running-config through
 `/api/config/fetch` does the same. The history stores a version only when the
 text differs from its newest one, so it costs no extra pull: it rides on the
 gate above and inherits its blind spot.
@@ -475,43 +464,42 @@ Every file the server keeps, and its exact format, is in `docs/STORAGE.md`
 and `go/internal/confighist`). A new store, or a change
 to what one holds, changes that page in the same pull request.
 
-- **`rotate.writeFileAtomic(file, data, { mode })`** — the ONE way a
+- **`store.WriteFileAtomic(file, data, mode)`** — the ONE way a
   whole-file store reaches disk (`state.enc`, `history.json`,
   `layouts.json`, `checks.json`): temp file, fsync, rename, so a crash mid-write can never
-  leave a truncated file. Unlike `appendLine` it throws; callers report the
+  leave a truncated file. Unlike `AppendLine` it returns its error; callers report the
   failure in their own words. A new whole-file store uses it, never a bare
-  `fs.writeFileSync`.
-- **`rotate.js`** — the ONE size-capped append-with-rotation helper. `<file>`
+  `os.WriteFile`.
+- **`store.AppendLine`** (`go/internal/store/rotate.go`) — the ONE size-capped append-with-rotation helper. `<file>`
   rolls to `<file>.1` … `<file>.<keep>` at `maxBytes`. Every on-disk store uses
   it; nothing re-implements rotation (§0.3). Appends are synchronous and
   best-effort — a logging store must never crash the app.
-- **`config-history.js`** — encrypted running-config versions, one file per
+- **`go/internal/confighist`** — encrypted running-config versions, one file per
   version under `config-history/<host>/<time>-<hash>.enc`
   (`SBS_CONFIG_HISTORY_DIR` moves it), written through `writeFileAtomic` and
-  encrypted with the vault's own `encrypt`/`decrypt` (a config holds
-  community strings and password hashes). `record(host, text)` skips a text
+  encrypted with the vault's own `vault.Encrypt`/`vault.Decrypt` (a config holds
+  community strings and password hashes). `Record(host, text)` skips a text
   equal to the newest version; only the newest `SBS_CONFIG_HISTORY_KEEP`
-  (default 50) are kept per switch. `get` accepts only ids it listed itself.
+  (default 50) are kept per switch. `Get` accepts only ids it listed itself.
   Read by `GET /api/config/history?host=` and
   `GET /api/config/history/version?host=&id=`; nothing there talks to a switch.
-- **`logger.js`** — redacts credential fields (`SECRET_KEY`: passwords,
+- **`go/internal/applog`** — redacts credential fields (`SECRET_KEY`: passwords,
   passphrases, `community`, `key`, `authKey`/`privKey`, secrets, tokens) at
   **any depth** before a line is written, so a caller can log a whole target.
   SET requests log OID and type only, never the value. A new credential field
   name is added to `SECRET_KEY`, not redacted at the call site.
-- **`logger.js`** — `app.log` now rotates through `rotate` (`LOG_MAX_BYTES`,
-  `LOG_KEEP`); it was previously unbounded.
-- **`source-limit.js`** — the ONE cap on how many distinct senders the
+- **`go/internal/applog`** — `app.log` rotates through `store`
+  (`LOG_MAX_BYTES`, `LOG_KEEP`).
+- **`go/internal/streams/limit.go`** — the ONE cap on how many distinct senders the
   unsolicited receivers keep (`SBS_MAX_STREAM_SOURCES`, default 256). Both
-  `syslog.js` and `traps.js` admit through it; past the limit a NEW source is
+  the syslog and the trap receiver admit through it; past the limit a NEW source is
   dropped (logged once a minute) and known sources are untouched. It bounds
   memory and the per-host files below against spoofed UDP.
 - **traps / syslog** — received notifications are persisted to rotating per-host
   stores under `logs/traps/<host>.log` and `logs/syslog/<host>.log` by an
-  always-on subscriber in `routes/streams.js` (with the Go server in front,
-  `go/internal/api/streams.go`, the same files), in addition to the in-memory ring buffers
+  always-on subscriber in `go/internal/api/streams.go`, in addition to the in-memory ring buffers
   and SSE streams (which are unchanged).
-- **`history.js`** — the time-series gained `temp` (max sensor °C, from
+- **`go/internal/store/history.go`** — the time-series gained `temp` (max sensor °C, from
   `summary.maxTempC`) and `fan` (worst fan-state code: 0 unknown · 1 ok ·
   2 warning · 3 critical, from `fans[].rlEnvMonFanState`) alongside
   `cpu`/`poeW`/`cpuPps`. The store is key-agnostic, so only the allowed-key list
@@ -521,11 +509,11 @@ to what one holds, changes that page in the same pull request.
 
 Collection with no human present requires the vault to decrypt itself at boot,
 so the deployment uses **on-disk key mode** (`.state-key`), not a passphrase
-(which cannot be typed unattended). The trade is stated in `vault.js`: anyone
+(which cannot be typed unattended). The trade is stated in `go/internal/vault`: anyone
 who can read both vault files on the host can decrypt the stored switch
-credentials. Both files live in the install directory (`__dirname`-based), so
+credentials. Both files live in the install directory (beside the program), so
 they survive a reboot and a service launch. The KDF salt is a fixed constant and
-**must never change** (see `vault.js`) or existing state becomes unreadable.
+**must never change** (see `go/internal/vault`) or existing state becomes unreadable.
 
 **An unreadable vault is never overwritten.** If `state.enc` cannot be
 decrypted (wrong or missing key file), the UI starts fresh; the next save
@@ -699,11 +687,11 @@ MIB expresses it, and from the switch at runtime where it does not.
   uses the BT-PoE table, which is why resolution is product-aware.
 
 **The registry** `public/mib/products.json` is the single source of truth (read
-by the browser and by `products.js` on the server): each line's label, its MIB
+by the browser and by `go/internal/health/products.go` on the server): each line's label, its MIB
 DB file, the model-string `match` prefixes (tested most-specific-first so
 `C1300X` beats `C1300`), the MIB-proven `features` (ospf/ptp = C1300X only),
 and each PoE model's datasheet budget and PoE port count (`models`, read by
-`health.js` through `products.poeModels()`). Its fields are in `rules/README.md`.
+`go/internal/health` through `modelPoe()`). Its fields are in `rules/README.md`.
 
 **Per-product MIB DBs.** `public/mib/oid-db.json` is the C1200/C1300 set (kept
 as-is); `public/mib/oid-db-c1300x.json` is the C1300X set, generated by the same
@@ -743,7 +731,7 @@ per-port counters, but the 4.10.3.26 firmware returns `noSuchInstance` for them
 (confirmed on the wire) and populates the standard `ifXTable`/`ifTable` counters
 instead. So where an OID may be unimplemented on some line, the reader lists its
 variants in preference order and uses the first the switch actually answers
-(`PORT_COUNTERS` → `fetchPortCounters`): vendor first (C1200/C1300), standard
+(`PORT_COUNTERS` in `public/src/06-panels.js`): vendor first (C1200/C1300), standard
 next (C1300X). This is the runtime half of the hybrid applied at the OID level —
 no product branching; the switch decides.
 
@@ -756,33 +744,48 @@ so "C1300X supports OSPF/PTP; C1200/C1300 do not" is visible, not just internal.
 
 ## 11. Shared request and SNMP paths (the server's own helpers)
 
-**Where server code lives.** `server.js` only wires things together: it
-builds the app (`web.js`: the guard and every other middleware), registers
-the route modules under `routes/` (one per feature, each
-`module.exports = function register(app)`), attaches the terminal WebSocket
-(`routes/terminal.js`), starts the receivers and the collector, and listens.
-SNMP primitives live in `snmp-core.js`, the collection path in
-`collection.js`. A new feature's routes go in their own `routes/<feature>.js`
-and use those helpers; nothing new is added to `server.js` itself.
+**Where server code lives.** `go/cmd/sbs-server/main.go` only wires things
+together: it reads the flags (service, tray, `-start`, `-check`), starts the
+server and listens. Everything else is a package under `go/internal/`:
+
+| Package | What it holds |
+|---|---|
+| `api` | The HTTP server: the guard and headers (`web.go`), every route, one file per feature (`<feature>.go`, writes in `write_routes.go`), saved secrets (`credentials.go`, `state.go`). |
+| `snmpx` | SNMP primitives: sessions, the per-switch gate, GET/GETNEXT/GETBULK/SET, the walks, SNMPv3, the never-read rules, value formatting. |
+| `health` | The one collection path (`Collect`), the table list (`catalog.go`), the product registry (`products.go`). |
+| `collector` | The loop, the probe, change detection, the server-side panels (`modules.go`), targeted refresh and read-back. |
+| `reads` | The switch modules: one file per module's reads, its writes in `<module>_write.go`. |
+| `checks` | The Health checks and their presets. |
+| `store` | The event log, the metric history, rotation and atomic writes. |
+| `streams` | The syslog and trap receivers, the source cap, the trap-to-refresh rules. |
+| `terminal`, `sshhost` | SSH and serial terminals; SSH host keys. |
+| `vault`, `confighist` | The encrypted saved state; the encrypted config history. |
+| `tftp`, `cfgcopy` | The TFTP receiver; config copies over rlCopyTable. |
+| `mib` | The MIB database. |
+| `updater`, `starter`, `service`, `desktop`, `autostart`, `appfiles` | Self-update, the starter, the Windows service, the tray, the sign-in start, the files the program carries. |
+| `applog` | `logs/app.log`, with credentials redacted. |
+
+A new feature's routes go in their own `go/internal/api/<feature>.go`, its
+switch reads and writes in `go/internal/reads`, and they use the helpers
+below; nothing new is added to `main.go`.
 
 The server-side counterparts of `MODULE-STANDARD §B8`. Each is the one place
 its concern lives; a new route or caller uses it rather than re-implementing it.
 
 | Concern | Helper | Why it exists |
 |---|---|---|
-| Where the dashboard listens | `SBS_BIND` in server.js | `127.0.0.1` by default: only the PC the app runs on can open it (the owner's choice, in place of a sign-in). `SBS_BIND=0.0.0.0` re-opens LAN access and logs a warning. The UDP receivers are separate sockets and always listen on every interface. |
-| Browser security headers | `security-headers.js` | Sets CSP (`script-src 'self'`, inline style attributes allowed, connections only back to the page's host), `frame-ancestors 'none'`/X-Frame-Options, nosniff, no referrer. A page change that needs an inline script or another origin changes this policy here, deliberately. |
-| Who may call the server | `request-guard.js` (`middleware`, `verifyClient`) | Runs before every HTTP request and on the WebSocket upgrade. It does NOT decide which machine connects (`SBS_BIND` does); it refuses a browser request whose `Origin` is another site, and any `Host` that is not an IP, `localhost`, this computer's name, or a name in `SBS_ALLOWED_HOSTS` (DNS rebinding). |
-| No full read during a write | `writeHold()` (write-hold.js) → `collector.holdForWrite` | Every write route takes it, so the collector never starts a full collection of a switch while a change is being written to it (§3d). |
-| JSON varbinds → net-snmp SET | `mapSetVarbinds(varbinds)` (snmp-core.js) | Every SET path (the `/api/snmp/set` route, snmp-config's bundle, the OPC/AAA/flash step runners) converts through it: numeric types, `valueHex` → Buffer with an even-length check, anything else unchanged. There were three copies, only some handling `valueHex`. |
-| Why the switch refused a SET | `limitRequests` (snmp-core.js, every session) | After a SET the switch answers with an error status, one GET of `rsDiagnosticsTable` row 0xFFFFFFFF (`DIAG_LAST`) adds the switch's own words to the error (`error.switchSays`, and " The switch says: “…”" on the message), so every write route shows them with no code of its own. The first SET to a switch reads the id it already holds, and an id is never reported twice, so a refusal never borrows an older one's text. A timeout reads nothing. |
-| Walking a subtree | `boundedWalk(session, base, opts, onDone)` (snmp-core.js) | The ONE walk: subtree boundary, advance check, pacing (§B5a), row/depth caps, and a per-request watchdog (`SNMP_STEP_WATCHDOG_MS`, 12 s) so a reply net-snmp never delivers ends the walk instead of hanging it. `raw: true` returns untouched varbinds for snmp-config (`boundedWalkRaw` is that, with its 4000-row / depth-64 limits). |
-| SNMPv3 security level | `v3SecurityOf(v3)` (snmp-core.js) | One derivation of auth/priv method and level, used to build the session and to judge whether a shared key would travel in cleartext, so the two cannot disagree. |
-| Saved secrets | `credentials.js` (`publicState`, `mergeForSave`, `resolveTarget`, `resolveSsh`) | Community strings, v3 keys and SSH passwords of a saved switch never leave the server. `GET /api/state` returns them removed, with a `saved` flag and a switch `id`; `PUT /api/state` keeps a stored secret the browser sent back empty; a middleware in `web.js` fills a request's `target` from the saved switch (`target.ref` = id, else host:port) before any route sees it, and the terminal does the same for the SSH password. A secret the user types always wins. A new route that takes `req.body.target` inherits this; a new secret field is added here. |
-| SSH host keys | `known-hosts.js` (`check`, `trust`) | Trust on first use: the terminal's `hostVerifier` remembers a new switch's key (known-hosts.json), accepts it again, and refuses a different one; the page shows both fingerprints and the only way on is `POST /api/ssh/trust-key` behind a two-tap confirm. |
-| A snapshot leaving the server | `publicSnapshot(snap)` (routes/monitoring.js) | The collector keeps the full target to poll with; responses carry it through `redactTarget`. |
+| Where the dashboard listens | `SBS_BIND` (go/cmd/sbs-server) | `127.0.0.1` by default: only the PC the app runs on can open it (the owner's choice, in place of a sign-in). `SBS_BIND=0.0.0.0` re-opens LAN access and logs a warning. The UDP receivers are separate sockets and always listen on every interface. |
+| Browser security headers | `csp` and `ServeHTTP` (go/internal/api/web.go) | Sets CSP (`script-src 'self'`, inline style attributes allowed, connections only back to the page's host), `frame-ancestors 'none'`/X-Frame-Options, nosniff, no referrer. A page change that needs an inline script or another origin changes this policy here, deliberately. |
+| Who may call the server | `refusal`, `isAllowedHost` (go/internal/api/web.go) | Runs before every HTTP request and on the WebSocket upgrade. It does NOT decide which machine connects (`SBS_BIND` does); it refuses a browser request whose `Origin` is another site, and any `Host` that is not an IP, `localhost`, this computer's name, or a name in `SBS_ALLOWED_HOSTS` (DNS rebinding). |
+| No full read during a write | `writeRoute` (go/internal/api/writes.go) → `collector.HoldForWrite` | Every write route takes it, so the collector never starts a full collection of a switch while a change is being written to it (§3d). |
+| JSON varbinds → an SNMP SET | `snmpx.SetVB` and `pduOf` (go/internal/snmpx/set.go) | Every SET path (the `/api/snmp/set` route, snmp-config's bundle, the OPC/AAA/flash step runners) converts through it: numeric types, `valueHex` → bytes with an even-length check. |
+| Why the switch refused a SET | `withSwitchReason` (go/internal/snmpx/set.go, every SET) | After a SET the switch answers with an error status, one GET of `rsDiagnosticsTable` row 0xFFFFFFFF (`DIAG_LAST`) adds the switch's own words to the error (`error.switchSays`, and " The switch says: “…”" on the message), so every write route shows them with no code of its own. The first SET to a switch reads the id it already holds, and an id is never reported twice, so a refusal never borrows an older one's text. A timeout reads nothing. |
+| Walking a subtree | `snmpx.WalkRaw`, `snmpx.WalkColumns`, `snmpx.Walk` (go/internal/snmpx/walk.go) | The ONE walk: subtree boundary, advance check, pacing (§B5a), row/depth caps (`WalkOpts`), each request bounded by the session's timeout. `WalkRaw` returns untouched varbinds (snmp-config); `Walk` returns them described from the MIB. |
+| SNMPv3 security level | `v3Security` (go/internal/snmpx/v3.go) | One derivation of auth/priv method and level, used to build the session and to judge whether a shared key would travel in cleartext, so the two cannot disagree. |
+| Saved secrets | `publicState`, `mergeForSave` (go/internal/api/state.go), `resolveTarget`, `withCredentials` (credentials.go), `resolveSsh` (terminal.go) | Community strings, v3 keys and SSH passwords of a saved switch never leave the server. `GET /api/state` returns them removed, with a `saved` flag and a switch `id`; `PUT /api/state` keeps a stored secret the browser sent back empty; `withCredentials` fills a request's `target` from the saved switch (`target.ref` = id, else host:port) before any route sees it, and the terminal does the same for the SSH password. A secret the user types always wins. A new route that takes a body `target` inherits this; a new secret field is added here. |
+| SSH host keys | `sshhost.Check`, `sshhost.Trust` (go/internal/sshhost) | Trust on first use: the terminal's `hostVerifier` remembers a new switch's key (known-hosts.json), accepts it again, and refuses a different one; the page shows both fingerprints and the only way on is `POST /api/ssh/trust-key` behind a two-tap confirm. |
+| A snapshot leaving the server | `Snapshot.Public` (go/internal/collector) | The collector keeps the full target to poll with; responses carry it through `RedactTarget`. |
 | Unpacking a release archive | `updater.ExtractTarGz(gz, dest, strip)` (go/internal/updater/targz.go) | The app must not need a tar program. Plain files and folders only; links skipped; an absolute or `..` path stops it. |
-| Moving a misplaced store | `rotate.adoptLegacy(from, to)` | Moves a file (or a folder's files) to its corrected path once, never overwriting. Used for layouts.json and logs/traps, logs/syslog, which versions before 1.2.0 wrote under routes/. |
 
 Offline tests for these and the persistence helpers are Go tests beside
 the code (`cd go && go test ./...`). A new control gets a test
@@ -792,8 +795,7 @@ legitimate request still passes.
 **Browser tests** (`go/e2e/`, `cd go && go test ./e2e/`, Chrome driven with
 chromedp; `SBS_CHROME` names the Chrome to use) click through the real pages.
 `go/e2e/browser.go` finds elements the way a person does (by role and
-accessible name, by text) and waits for each check to hold, the way the
-Playwright tests they replaced did. `go/cmd/test-app`
+accessible name, by text) and waits for each check to hold. `go/cmd/test-app`
 (`go/internal/testapp`) runs the Go server from a copy of the app folder (the
 app writes its vault, history and logs next to itself) and answers SNMP from a
 recording in `test/fixtures/live/` (`go/internal/testswitch`, a real agent on
@@ -988,12 +990,8 @@ every field.
 - **`rules/proven-reads.json`**: per product line, the objects a real switch
   of that line answered while the app read it (`objects`, proven safe there),
   and the objects the app reads on that line that no recording answers yet
-  (`notProven`). It was derived by a Node tool from the read-only
-  recordings in `test/fixtures/live`, replaying the app's own collection
-  against each; that tool was removed with the rest of Node in 2.84.0 (the
-  last commit that had it is
-  [04e42b4](https://github.com/josvitt/sbs-management-tool/tree/04e42b4342179595feb523f5addc080f18c71bd0/scripts)),
-  so the file is now a record kept by hand.
+  (`notProven`). It was first derived from the read-only recordings in
+  `test/fixtures/live` and is now a record kept by hand.
   `go/internal/snmpx/provenreads_test.go` fails when it lists anything
   `never-read.json` forbids or names a recording that is not here.
 - **A new read** goes in `notProven` for every line, by hand, in the same
@@ -1009,21 +1007,14 @@ alone and not on a switch of the line having answered.
 
 ## 16. Types
 
-The JavaScript type checks (`tsconfig.json`, `npm run typecheck`) were for
-the Node SNMP layer, and went with it in 2.84.0. The shapes a port keeps are
-Go types now: `snmpx.Target` and the varbind types in `go/internal/snmpx`,
-`mib.DB` in `go/internal/mib`.
+The shapes the server passes around are Go types: `snmpx.Target` and the
+varbind types in `go/internal/snmpx`, `mib.DB` in `go/internal/mib`.
 
 ## 17. The Go server (`go/`)
 
-The server is Go (`go/`, `docs/GO-PILOT.md`). It began as a pilot in front
-of the Node server (2.42.0 to 2.66.0), answering as the Node routes did
-and checked against them; since 2.67.0 it answers every route alone, and in
-2.71.0 the Node server's code (`node-server.js`, `web.js`, `routes/`, the
-collector, the vault and the updater) was deleted. In 2.84.0 the last Node
-code went too: the modules the lab and recording tools used, those tools,
-the Node tests and `package.json`. The live switch tests are the Go lab
-program (`go/cmd/lab`), and the repository's version is in `VERSION`.
+The server is Go (`go/`; the routes it serves are listed in
+`docs/ARCHITECTURE.md`). The live switch tests are the Go lab program
+(`go/cmd/lab`), and the repository's version is in `VERSION`.
 
 A change to a route's answer is made in `go/` (`go/internal/reads` holds
 the reads, one file per module, and the writes beside them in

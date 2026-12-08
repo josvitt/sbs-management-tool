@@ -117,7 +117,7 @@ type Copier struct {
 	TFTP     *tftp.Server
 	TftpPort int
 	// CopyFinished waits for the switch's rlCopyFinished trap: a channel
-	// closed when it arrives, and a cancel (snmp-core.js copyFinishedWaiter).
+	// closed when it arrives, and a cancel.
 	// Nil when there is no trap receiver.
 	CopyFinished func() (<-chan struct{}, func())
 }

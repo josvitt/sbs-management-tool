@@ -2,7 +2,7 @@
 // server with a recorded switch behind it) in Chromium, driven over the
 // DevTools protocol (chromedp, pure Go). This file is the small driver the
 // tests use: locators that find elements by role and accessible name, by
-// text or by CSS (locate.js), actions that click and type as a person
+// text or by CSS, actions that click and type as a person
 // would, and assertions that wait until they hold.
 package e2e
 

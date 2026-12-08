@@ -18,12 +18,12 @@ import (
 	"github.com/josvitt/sbs-management-tool/go/internal/streams"
 )
 
-// ---- routes/streams.js: the syslog and trap receivers and their routes ----
+// ---- the syslog and trap receivers and their routes ----
 //
 // The receivers start with the app and are left running: a trap that
 // arrives while nobody is looking is exactly the one worth having kept. Each
 // message is also written to logs/<kind>/<source>.log, and a trap that names
-// a part of the switch re-reads that part now (trap-refresh.js).
+// a part of the switch re-reads that part now.
 
 // envPort is a receiver's port from its environment variable, 0 for the default.
 func envPort(name string) int {
@@ -68,7 +68,7 @@ func jsonLine(v any) string {
 	return strings.TrimSuffix(b.String(), "\n")
 }
 
-// persistStreamLine is routes/streams.js persistStreamLine: one message onto
+// persistStreamLine is one message onto
 // logs/<kind>/<host>.log, 5 MB a file, ten kept.
 func (s *Server) persistStreamLine(kind, host string, v any) {
 	if host == "" {

@@ -21,12 +21,12 @@ const DefaultTrapPort = 162
 const trapsPerSource = 1000
 
 // RLCopyFinishedOID is the rlCopyFinished trap: any rlCopyTable copy sends
-// it when it is done (snmp-core.js copyFinishedWaiter).
+// it when it is done.
 const RLCopyFinishedOID = "1.3.6.1.4.1.9.6.1.101.0.180"
 
 type wellKnown struct{ name, severity string }
 
-// trapWellKnown is traps.js WELL_KNOWN: the common notifications by name.
+// trapWellKnown is the common notifications by name.
 var trapWellKnown = map[string]wellKnown{
 	"1.3.6.1.6.3.1.1.5.1": {"coldStart", "warning"},
 	"1.3.6.1.6.3.1.1.5.2": {"warmStart", "warning"},
@@ -42,7 +42,6 @@ var trapWellKnown = map[string]wellKnown{
 
 var badName = regexp.MustCompile(`(?i)fail|error|down|denied|lost|violation|fault|critical|reject`)
 
-// severityFor is traps.js severityFor.
 func severityFor(oid, name string) string {
 	if k, ok := trapWellKnown[oid]; ok {
 		return k.severity
@@ -111,7 +110,7 @@ func valueText(p gosnmp.SnmpPDU) (string, bool) {
 	return fmt.Sprint(p.Value), true
 }
 
-// describe is routes/streams.js describe: an OID's MIB name and, given a
+// describe is an OID's MIB name and, given a
 // value, the value as a person reads it ("down (2)", "30 seconds").
 func describe(db *mib.DB, oid string, value string, hasValue bool) (string, string) {
 	name := ""
@@ -137,7 +136,7 @@ func describe(db *mib.DB, oid string, value string, hasValue bool) (string, stri
 	return name, display
 }
 
-// Shape is traps.js shape: a notification's identity as a name, and its
+// Shape is a notification's identity as a name, and its
 // varbinds named and shown.
 func Shape(p *gosnmp.SnmpPacket, source string, db *mib.DB) Trap {
 	vbs := []TrapVarbind{}
@@ -177,14 +176,13 @@ type trapBucket struct {
 	total    int
 }
 
-// TrapState is traps.js state.
 type TrapState struct {
 	Listening bool    `json:"listening"`
 	Port      *int    `json:"port"`
 	Error     *string `json:"error"`
 }
 
-// Traps is the trap and inform receiver (traps.js).
+// Traps is the trap and inform receiver.
 type Traps struct {
 	mu       sync.Mutex
 	db       *mib.DB
@@ -318,7 +316,6 @@ func (t *Traps) Stop() {
 	}
 }
 
-// TrapStatus is traps.js status().
 type TrapStatus struct {
 	TrapState
 	Sources []string `json:"sources"`
@@ -331,7 +328,7 @@ func (t *Traps) Status() TrapStatus {
 	return TrapStatus{t.state, append([]string{}, t.order...)}
 }
 
-// MessagesFor is traps.js messagesFor: one source's traps, newest first,
+// MessagesFor is one source's traps, newest first,
 // filtered by text in the name or a varbind.
 func (t *Traps) MessagesFor(source string, limit, search any) map[string]any {
 	t.mu.Lock()

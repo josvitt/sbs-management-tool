@@ -8,7 +8,7 @@ import (
 )
 
 // Previous is the last full collection of a switch, kept to turn error
-// counters into a rate (collection.js lastCollection).
+// counters into a rate.
 type Previous struct {
 	At         time.Time
 	Interfaces []PrevIf

@@ -12,7 +12,7 @@ import (
 	"github.com/josvitt/sbs-management-tool/go/internal/snmpx"
 )
 
-// The probe (collection.js probeSwitch): sysUpTime, which decides
+// The probe: sysUpTime, which decides
 // reachability, and four numbers, in one PDU.
 const probeUptime = "1.3.6.1.2.1.1.3.0"
 

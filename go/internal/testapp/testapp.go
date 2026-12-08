@@ -41,8 +41,8 @@ const Community = "public"
 
 // skip is what a copy of the app leaves out: what is not the app, and what
 // it writes.
-var skip = map[string]bool{".git": true, "node_modules": true, "logs": true, "config-history": true, "updates": true,
-	"test-results": true, "state.enc": true, ".state-key": true, "history.json": true,
+var skip = map[string]bool{".git": true, "logs": true, "config-history": true, "updates": true,
+	"state.enc": true, ".state-key": true, "history.json": true,
 	"layouts.json": true, "checks.json": true, "known-hosts.json": true, "go": true, "dist": true, "bin": true}
 
 var (

@@ -578,7 +578,6 @@ func CounterValue(v any) any {
 	return jnum(Number(v))
 }
 
-// CheckIfIndex is snmp-write.js checkIfIndex.
 func CheckIfIndex(v any, frontPanel bool) (int, error) {
 	n := Number(v)
 	if v == nil {

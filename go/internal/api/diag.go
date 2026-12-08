@@ -13,7 +13,7 @@ import (
 	"github.com/josvitt/sbs-management-tool/go/internal/snmpx"
 )
 
-// ---- routes/diag.js: ping and traceroute run from the switch ----
+// ---- ping and traceroute run from the switch ----
 //
 // Starting or removing one is a SET, so those routes pass the write hold
 // like every other write. A traceroute runs on the switch while the page

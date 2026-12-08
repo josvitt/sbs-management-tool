@@ -8,7 +8,7 @@ import (
 	"github.com/josvitt/sbs-management-tool/go/internal/snmpx"
 )
 
-// ---- the write helpers (snmp-write.js) ----
+// ---- the write helpers ----
 //
 // The writes live beside the reads they share helpers with: a module's
 // write file (system_write.go beside system.go) is its switch-*.js write
@@ -45,7 +45,7 @@ func OCT(oid string, v any) snmpx.SetVB {
 	return snmpx.SetVB{OID: oid, Type: 4, Value: []byte(String(v))}
 }
 
-// RowStatus values (snmp-write.js ROW).
+// RowStatus values.
 const (
 	RowActive        = 1
 	RowNotInService  = 2

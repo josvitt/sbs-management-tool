@@ -29,7 +29,7 @@ var (
 	numStr   = reads.NumStr
 )
 
-// cell is health.js cell(): display only when it says more than the value.
+// cell is display only when it says more than the value.
 func cell(value any, display ...string) Cell {
 	if len(display) > 0 && display[0] != jsString(value) {
 		return Cell{"value": value, "display": display[0]}
@@ -46,7 +46,7 @@ func cellOf(row Row, col string) Cell {
 	return c
 }
 
-// val is health.js val(): the cell's value; ok false when undefined.
+// val is the cell's value; ok false when undefined.
 func val(row Row, col string) (any, bool) {
 	c := cellOf(row, col)
 	if c == nil {
@@ -62,7 +62,7 @@ func valOr(row Row, col string) any {
 	return v
 }
 
-// disp is health.js disp(): display, else String(value); ok false when the
+// disp is display, else String(value); ok false when the
 // cell is not there.
 func disp(row Row, col string) (string, bool) {
 	c := cellOf(row, col)

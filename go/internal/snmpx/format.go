@@ -11,7 +11,7 @@ import (
 	"github.com/josvitt/sbs-management-tool/go/internal/mib"
 )
 
-// Described is a varbind as the UI takes it (snmp-core.js describeVarbind):
+// Described is a varbind as the UI takes it:
 // oid, type, value, display, and decoded, name, column, index, description,
 // units when there are any.
 type Described = map[string]any
@@ -276,7 +276,7 @@ func number(v any) uint64 {
 	return 0
 }
 
-// formatValue is snmp-core.js formatVarbind: value and display (and
+// formatValue is value and display (and
 // decoded) for one varbind's value.
 func formatValue(db *mib.DB, vb Varbind, e *mib.Entry) map[string]any {
 	units := ""

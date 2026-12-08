@@ -228,7 +228,6 @@ You don't need to change any of these. Set them as environment variables.
 | `SBS_PASSPHRASE` | | Derive the vault key from a passphrase instead of `.state-key` (`SWITCH_CONSOLE_PASSPHRASE` also works) |
 | `TFTP_PORT`, `SYSLOG_PORT`, `TRAP_PORT` | 69, 514, 162 | Receiver ports |
 | `SNMP_MAX_RPS` | 100 | Most SNMP requests per second sent to one switch |
-| `SNMP_PACE_MS` | 0 | Pause between requests when reading a table, for a switch that needs gentler traffic |
 | `SESSION_IDLE_MS` | 300000 | Close an idle SSH or console session after this long |
 | `SBS_CONFIG_HISTORY_KEEP` | 50 | Config versions kept per switch |
 
@@ -292,6 +291,8 @@ repository uses Node or npm.
 
 ## Other documents
 
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) is the short map: how the
+  program starts, where the code is, and how it is checked.
 - [docs/SERVER-STANDARD.md](docs/SERVER-STANDARD.md) covers how the server
   works: collection, events, storage, the service, product support, shared
   helpers and self-update.

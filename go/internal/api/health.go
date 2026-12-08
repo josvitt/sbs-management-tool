@@ -7,7 +7,7 @@ import (
 	"github.com/josvitt/sbs-management-tool/go/internal/health"
 )
 
-// POST /api/health (routes/health.js): the whole Health collection, or the
+// POST /api/health: the whole Health collection, or the
 // tables named in `only`; the findings placed as the checks are set.
 func (s *Server) healthRoute(w http.ResponseWriter, b map[string]any) {
 	t, ok := targetOf(b)

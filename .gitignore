@@ -8,7 +8,6 @@ checks.json
 known-hosts.json
 config-history/
 updates/
-test-results/
 api-samples.jsonl
 dist/
 bin/

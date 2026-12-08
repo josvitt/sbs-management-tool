@@ -47,7 +47,7 @@ func sysOID(name string) string {
 	panic("no system scalar " + name)
 }
 
-// stringIndex is switch-system.js stringIndex: length, '.', the bytes ("0."
+// stringIndex is length, '.', the bytes ("0."
 // for an empty string).
 func strIndex(s string) string {
 	b := []byte(s)

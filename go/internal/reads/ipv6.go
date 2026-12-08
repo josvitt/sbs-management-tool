@@ -36,7 +36,7 @@ var (
 
 var displayNumRe = regexp.MustCompile(`\((-?\d+)\)\s*$`)
 
-// dnum is switch-ipv6.js num: a walked value may be display text ("down
+// dnum is a walked value may be display text ("down
 // (2)", "1,500"). NaN stays NaN (math.NaN) here; jnum makes it null.
 func dnum(v any) (float64, bool) {
 	if v == nil {

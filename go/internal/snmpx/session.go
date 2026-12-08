@@ -1,5 +1,4 @@
-// Package snmpx is the SNMP layer the pilot routes use, as snmp-core.js
-// does it: one session per request, every request through a per-switch
+// Package snmpx is the app's SNMP layer: one session per request, every request through a per-switch
 // gate (pacing and the never-read rules), the bounded walk, and each value
 // described with the MIB database.
 package snmpx
@@ -32,7 +31,7 @@ type Target struct {
 	TimeoutMs int
 }
 
-// clampInt is snmp-core.js clampInt: a number from the request kept in range.
+// clampInt is a number from the request kept in range.
 func clampInt(v any, lo, hi, dflt int) int {
 	var n float64
 	switch x := v.(type) {
@@ -105,7 +104,7 @@ type rule struct {
 var neverRead []rule
 
 // LoadRules reads rules/never-read.json from the install folder. Without it
-// the pilot will not talk to a switch at all.
+// the server will not talk to a switch at all.
 func LoadRules(appDir string) error {
 	raw, err := appfiles.ReadFile(appDir, "rules/never-read.json")
 	if err != nil {

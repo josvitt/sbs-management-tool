@@ -197,7 +197,7 @@ func permitsApp(rules []aclRule, ip string) bool {
 	return false
 }
 
-// getString is switch-mgmt-acl.js getString: the value as text, or nil.
+// getString is the value as text, or nil.
 func (r *R) getString(oid string) *string {
 	vb := r.GetOne(oid)
 	if vb == nil {

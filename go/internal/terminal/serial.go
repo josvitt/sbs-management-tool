@@ -12,14 +12,13 @@ import (
 	"go.bug.st/serial/enumerator"
 )
 
-// ---- serial.js: the console port ----
+// ---- the console port ----
 //
 // A switch that will not answer on the network still answers on its
 // console port. A serial port is exclusive, so the handles this process
 // holds are tracked: a stale one is closed and the open tried again,
 // rather than blaming the cable.
 
-// BaudRates is serial.js BAUD_RATES.
 var BaudRates = []int{115200, 9600, 19200, 38400, 57600, 230400}
 
 var (
@@ -36,7 +35,7 @@ type PortInfo struct {
 	SerialNumber *string `json:"serialNumber"`
 }
 
-// ListPorts is serial.js listPorts: the ports the machine can see. A list
+// ListPorts is the ports the machine can see. A list
 // that cannot be read is said so, with no ports.
 func ListPorts() map[string]any {
 	list, err := enumerator.GetDetailedPortsList()
@@ -141,7 +140,7 @@ func modeOf(opts map[string]any, baud int) *serial.Mode {
 	return m
 }
 
-// Attach is serial.js attach: one port opened and bridged to the hooks.
+// Attach is one port opened and bridged to the hooks.
 func Attach(opts map[string]any, hooks Hooks) (*consolePort, error) {
 	path, _ := opts["path"].(string)
 	path = strings.TrimSpace(path)

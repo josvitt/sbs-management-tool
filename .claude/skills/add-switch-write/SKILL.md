@@ -15,7 +15,8 @@ Read first, every time: `docs/MODULE-STANDARD.md` §0 (rules 1 to 8) and §B6–
 ## 1. Survey (rule 4)
 
 - Grep for the MIB table and for an existing module in the same area
-  (`switch-*.js`, `routes/*.js`, `public/src/NN-*.js`). Reuse or extend before adding.
+  (`go/internal/reads/<module>.go` and `<module>_write.go`, `go/internal/api/*.go`,
+  `public/src/NN-*.js`). Reuse or extend before adding.
 - Check `docs/SWITCH-NOTES.md` for what is already known: refused forms, odd
   encodings, tables that misreport success.
 - If the existing code violates the standard, conform it in its own commit first.
@@ -28,18 +29,21 @@ Read first, every time: `docs/MODULE-STANDARD.md` §0 (rules 1 to 8) and §B6–
 - Find a row **the switch made itself** (set it once in the switch's web UI or CLI on
   the test switch, then walk it) and decode its index and values byte for byte.
   Encode the write to match that row, not the spec or memory.
-- Use the shared index helpers (`ipToOidIndex`, `ipv4IndexV4`, `dnsNameIndex`, ...).
+- Use the shared index helpers (in the page: `ipToOidIndex`, `dnsNameIndexToStr`, ...;
+  on the server: `reads.NameIndex`, ...).
   Never hand-roll index math.
 
 ## 3. Write it with the shared helpers
 
-- Server side: `snmp-write.js` (`setVarbinds`, `tryForms`, `getInt`, `getBytes`,
-  `rowStatusIs`, `ROW`). `tryForms` tries each way of making the change, reads it back,
-  undoes a failed form, and returns `{ via, refused }`. Use
-  `readBackAfterRefusal` only where the switch is known to answer an error to a write
-  it carried out (the local user table), and say so in SWITCH-NOTES.
-- Every varbind goes through `mapSetVarbinds` (snmp-core.js). Every write route takes
-  `writeHold()` so the collector never reads during a write.
+- Server side: `go/internal/reads/write.go` (`SetVarbinds`, `TryForms`, `Int`,
+  `RowStatusIs`, the `Row*` RowStatus values, the `I` `G` `OCT` builders). `TryForms`
+  tries each way of making the change, reads it back, undoes a failed form, and
+  reports which form worked and which were refused. Use `trustReadBack` only where
+  the switch is known to answer an error to a write it carried out (the local user
+  table), and say so in SWITCH-NOTES.
+- Every varbind goes through `snmpx.SetVB` (go/internal/snmpx/set.go). Every write
+  route is a `writeRoute` (go/internal/api/writes.go), which takes the write hold so
+  the collector never reads during a write.
 - Browser side: `snmpSet` / `snmpSetResult`, every button via `runButtonAction`
   (a confirm via `withConfirm`), `markConfigDirty(s)` in `onApplied`, `settle` returns
   the refresh promise.

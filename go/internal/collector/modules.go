@@ -6,8 +6,8 @@ import (
 	"github.com/josvitt/sbs-management-tool/go/internal/snmpx"
 )
 
-// The panels whose data is a server-side view rather than health tables
-// (module-collection.js): read over one session, one after another, each by
+// The panels whose data is a server-side view rather than health tables:
+// read over one session, one after another, each by
 // the same function its route uses. A module that fails is
 // { ok: false, error } and does not stop the others.
 

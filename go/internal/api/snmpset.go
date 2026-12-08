@@ -14,10 +14,10 @@ import (
 	"github.com/josvitt/sbs-management-tool/go/internal/snmpx"
 )
 
-// ---- POST /api/snmp/set (routes/snmp.js) and the port actions (routes/ports.js) ----
+// ---- POST /api/snmp/set and the port actions ----
 
-// The type names net-snmp's ObjectType answers (snmp-core.js TYPE_BY_NAME),
-// by the type Go sends. 0: a type Go leaves to Node (Boolean, BitString,
+// The type names net-snmp's ObjectType answers,
+// by the type Go sends. 0: a type the app does not write (Boolean, BitString,
 // Null, Opaque, Counter64, the exceptions, and a number used as a name).
 var setTypes = map[string]int{
 	"Integer": 2, "INTEGER": 2, "Integer32": 2,
@@ -27,8 +27,8 @@ var setTypes = map[string]int{
 	"NoSuchObject": 0, "NoSuchInstance": 0, "EndOfMibView": 0,
 }
 
-// Names every JavaScript object answers (Object.prototype): not undefined
-// in TYPE_BY_NAME, so Node goes on with them; Go leaves them to Node.
+// Names every JavaScript object answers (Object.prototype): the page could
+// send one as a type name; the app refuses it.
 var protoNames = regexp.MustCompile(`^(__[a-zA-Z]+__|constructor|toString|toLocaleString|valueOf|hasOwnProperty|isPrototypeOf|propertyIsEnumerable|\d+)$`)
 
 var (
@@ -60,14 +60,14 @@ func macBytes(t string) []byte {
 	return b
 }
 
-// lateErr is a value net-snmp takes but refuses when it writes the message:
-// Node answers it as a failed SET (502), after every varbind has mapped.
+// lateErr is a value refused only as the message is written (not an
+// integer, outside 32 bits): a failed SET (502), after every varbind has mapped.
 type lateErr string
 
 func (e lateErr) Error() string { return string(e) }
 
-// setVarbind is one varbind of the request as Go sends it; pass says Node
-// must answer the request instead.
+// setVarbind is one varbind of the request as Go sends it; pass says the
+// app does not write it (the request is refused with a 400).
 func (s *Server) setVarbind(vb any) (sv snmpx.SetVB, pass bool, err error) {
 	m, ok := vb.(map[string]any)
 	if !ok {

@@ -34,7 +34,6 @@ var (
 	listeners []func(host string, oids []string)
 )
 
-// OnSwitchWrite is snmp-core.js onSwitchWrite.
 func OnSwitchWrite(fn func(host string, oids []string)) {
 	listenMu.Lock()
 	listeners = append(listeners, fn)
@@ -50,7 +49,6 @@ var testTables = []string{
 	"1.3.6.1.4.1.9.6.1.101.90.1.1.1.1.", // rlPhyTestSetType (cable test)
 }
 
-// StartsATest is snmp-core.js startsATest.
 func StartsATest(oids []string) bool {
 	if len(oids) == 0 {
 		return false
@@ -70,7 +68,7 @@ func StartsATest(oids []string) bool {
 	return true
 }
 
-// DiagLast is snmp-core.js DIAG_LAST: the request id and the text of the
+// DiagLast is the request id and the text of the
 // switch's last refused request.
 var DiagLast = []string{"1.3.6.1.4.1.9.6.1.101.29.4.1.1.4294967295", "1.3.6.1.4.1.9.6.1.101.29.4.1.4.4294967295"}
 
@@ -194,7 +192,6 @@ func diagID(v any) string {
 	return fmt.Sprint(v)
 }
 
-// withSwitchReason is snmp-core.js withSwitchReason.
 func (s *Session) withSwitchReason(se *StatusError) {
 	got, err := s.request(func() (*gosnmp.SnmpPacket, error) { return s.g.Get(DiagLast) })
 	if err != nil || len(got) < 2 || got[0].IsError() || got[1].IsError() {

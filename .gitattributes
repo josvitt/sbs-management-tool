@@ -2,4 +2,3 @@
 # public/src/ and checked byte for byte (go/cmd/build-app's tests), and git on
 # Windows would otherwise check files out with CRLF line endings.
 * text=auto eol=lf
-*.bat text eol=crlf

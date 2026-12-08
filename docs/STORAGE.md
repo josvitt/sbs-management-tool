@@ -132,8 +132,7 @@ deletes the rest. A file whose name does not match
 `^\d{8}T\d{9}Z-[0-9a-f]{12}\.enc$` is not a version. `SBS_CONFIG_HISTORY_DIR`
 moves the folder.
 
-Written by config-history.js and, since 2.59.0, by the Go server
-(`go/internal/confighist`), which reads and writes the same files.
+Written by `go/internal/confighist`.
 
 ## history.json
 
@@ -189,7 +188,7 @@ spaces of indent.
 Only the checks moved from their usual preset are listed. A check is
 `"fast"` (every collector tick, about 30 s), `"full"` (with the full read)
 or `"off"`. The checks, their usual preset and which ones may not move or
-be turned off are in `checks.js` `CHECKS`; an entry the list does not allow
+be turned off are in `go/internal/checks`; an entry the list does not allow
 is ignored when read. `SBS_CHECKS_FILE` moves the file.
 
 ## known-hosts.json
@@ -209,9 +208,8 @@ Keyed by `<host>:<port>`, the host in lower case. `fingerprint` is
 removed, as OpenSSH prints it. `trustedAt` is there only once the user
 accepted a changed key. A key not in the file is remembered on first
 connection; a different key for a known host is refused until the user
-trusts it. `SBS_KNOWN_HOSTS_FILE` moves the file. Both servers write it
-(the Go server when it replaces a switch's host key); known-hosts.js reads
-it again whenever its modification time changed.
+trusts it. `SBS_KNOWN_HOSTS_FILE` moves the file. `go/internal/sshhost`
+reads and writes it.
 
 ## logs/
 

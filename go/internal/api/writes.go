@@ -9,9 +9,9 @@ import (
 	"github.com/josvitt/sbs-management-tool/go/internal/snmpx"
 )
 
-// ---- writes (routes/lib/settings-route.js writeRoute, write-hold.js) ----
+// ---- writes ----
 
-// userError is settings-route.js USER_ERROR: a message that names a bad
+// userError is a message that names a bad
 // value is the operator's mistake, a 400.
 var userError = regexp.MustCompile(`must|is required|Nothing to change|is 0 to|is 1 to`)
 
@@ -31,7 +31,7 @@ func (s *Server) hold(b map[string]any) func() {
 // writeFn is a module's write: what it returns is added to { ok: true }.
 type writeFn func(r *reads.R, b map[string]any) (reads.M, error)
 
-// writeRoute is settings-route.js writeRoute: POST path, a write under the
+// writeRoute is POST path, a write under the
 // write hold over one session, logged under tag; 400 without target.host,
 // 400 when the message matches ue (userError when nil), 502 otherwise.
 // session ({ timeout, retries }) overrides the target's.

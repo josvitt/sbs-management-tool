@@ -1,6 +1,5 @@
-// Package store is how the server's own files reach disk (rotate.js) and the
-// stores built on it: the metric history (history.js) and the event log
-// (events.js).
+// Package store is how the server's own files reach disk and the
+// stores built on it: the metric history and the event log.
 package store
 
 import (
