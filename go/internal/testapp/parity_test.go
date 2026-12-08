@@ -13,6 +13,7 @@ import (
 // server with a recorded switch behind it on real SNMP, gets exactly the
 // recorded answer, bar what the case's ignore names.
 func TestParity(t *testing.T) {
+	t.Parallel()
 	if testing.Short() {
 		t.Skip("starts the server")
 	}

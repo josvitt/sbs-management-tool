@@ -34,29 +34,33 @@ tests, before the UI is pointed at it.
 The schemas are drafted from real answers, not written by hand:
 
 ```
-npm run api:samples   # browser tests + every read route + every write in
-                      # examples.json, against the recorded switch;
-                      # keeps each answer in api-samples.jsonl
-npm run api:draft     # redraft openapi.json from those answers
-npm run api:check     # check the answers against openapi.json
+cd go
+go run ./cmd/api-contract samples                       # browser tests + every read route +
+                                                        # every write in examples.json, against
+                                                        # the recorded switch; keeps each
+                                                        # answer in api-samples.jsonl
+go run ./cmd/api-contract draft ../api-samples.jsonl    # redraft openapi.json from them
+go run ./cmd/api-contract check ../api-samples.jsonl    # check them against openapi.json
 ```
 
 Every sample comes from the real server answering from a recording of a
 C1300 (`test/fixtures/live/switch-253-agent.json`, through
-`test/e2e/support/serve-go.js`, which runs the Go server in a copy of the
-app in a temp folder).
+`go/internal/testapp`, which runs the Go server in a copy of the app in a
+temp folder with the recorded switch behind it on real SNMP).
 Nothing here talks to a real switch.
 
-`test/api-contract.test.js` (part of `npm test`):
+`go/internal/testapp/contract_test.go` (part of `go test ./...`):
 
 1. the routes the Go server registers (`sbs-server -routes`) are exactly
    the operations in `openapi.json` (`POST /api/log`, the page's error
    report, aside);
-2. `openapi.json` is OpenAPI 3.1 and every schema compiles;
+2. `openapi.json` is OpenAPI 3.1 and every schema compiles (the checker,
+   `go/internal/contract`, takes the part of JSON Schema 2020-12 the
+   contract uses and refuses any other keyword);
 3. every `x-example` is replayed against the real server on the recorded
    switch, from the recording as recorded (plus its setup): the status must
    be the example's and the answer must fit the schema;
-4. every frame type `routes/terminal.js` sends or handles is in
+4. every frame type `go/internal/terminal` sends or handles is in
    `websocket.json`, and real frames (a capture with no session, a console
    that cannot open, SSH to a port nothing listens on) fit it.
 
@@ -90,7 +94,7 @@ needs either a browser test or an entry in `examples.json`.
 ## Changing the API
 
 Add a browser test or an `examples.json` entry that calls the route, then
-`npm run api:samples && npm run api:draft`, and commit the redrafted
+run `api-contract samples` and `draft` as above, and commit the redrafted
 `openapi.json` with the change. Read the diff: a field that disappeared or
 changed type is a change every client (and any other server) must follow.
 An operation marked `"x-hand-written": true` is never redrafted.
@@ -102,4 +106,4 @@ Point the same checks at it: replay each `x-example` (with its `before` and
 with any JSON Schema 2020-12 validator. That proves the shape of every
 described answer, not the values; the values are in the parity cases
 (`test/parity/README.md`): each request with its exact expected answer, the
-recorded switch served on real SNMP by `scripts/snmp-agent.js`.
+recorded switch served on real SNMP by `go/cmd/snmp-agent`.

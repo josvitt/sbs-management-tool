@@ -12,6 +12,7 @@ import (
 // from its SNMP library (testswitch.StartV3), with one user for each pair
 // of methods the app offers, and refuses the targets it must.
 func TestSNMPv3(t *testing.T) {
+	t.Parallel()
 	if testing.Short() {
 		t.Skip("starts the server")
 	}

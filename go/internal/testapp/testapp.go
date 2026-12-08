@@ -167,9 +167,9 @@ type App struct {
 	proxy  *http.Server
 	direct int // the server's own port (Port, unless a proxy keeps samples)
 	proc   *exec.Cmd
-	stdin io.WriteCloser
-	out   *lockedBuffer
-	done  chan struct{}
+	stdin  io.WriteCloser
+	out    *lockedBuffer
+	done   chan struct{}
 }
 
 type lockedBuffer struct {

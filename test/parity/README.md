@@ -10,7 +10,7 @@ JavaScript except the tools that make and replay the files.
 ```
 test/parity/<recording>/<method>-<path>.json   one case each
 test/fixtures/live/<recording>-agent.json      the recorded switch
-scripts/snmp-agent.js                          that switch on real SNMP
+go/cmd/snmp-agent                              that switch on real SNMP
 ```
 
 `switch-253` is a C1300 with the cases for every route the contract has an
@@ -46,7 +46,7 @@ recorded switch takes any.
 ## Running the cases against a server
 
 1. Serve the recording on SNMP:
-   `node scripts/snmp-agent.js <recording> --port 1161`. It answers SNMPv2c
+   `cd go && go run ./cmd/snmp-agent -port 1161 <recording>`. It answers SNMPv2c
    GET, GETNEXT, GETBULK and SET on 127.0.0.1:1161, any community, and takes
    writes the way the real switch did (a RowStatus creates and destroys rows,
    a read-only object answers NotWritable, a configuration save marks the
@@ -70,9 +70,9 @@ recorded switch takes any.
    `expect.body` everywhere `ignore` does not name. A key that is missing,
    added, or holds anything else is a difference.
 
-For this server, `test/parity.test.js` does all of that
-(`test/e2e/support/serve-go.js` with the Go server, its SNMP going to the
-agent). It is part of `npm test`.
+For this server, `go/internal/testapp/parity_test.go` does all of that
+(`go/internal/testapp` runs the Go server with its SNMP going to the
+agent). It is part of `go test ./...`.
 
 ## The recorded switch's file
 
@@ -92,7 +92,7 @@ documentation one.
 After a change that is meant to change what the app answers:
 
 ```
-node scripts/parity-record.js            # both recordings, about 6 minutes
+cd go && go run ./cmd/parity-record     # both recordings, about 6 minutes
 ```
 
 It replays every case twice in two runs of the app, writes the answers, and

@@ -789,16 +789,16 @@ that is red when the control is removed, paired with a test that the
 legitimate request still passes.
 
 **Browser tests** (`test/e2e/`, `npm run test:e2e`, Playwright, the only dev
-dependency) click through the real pages. `test/e2e/support/serve-go.js`
-runs the Go server from a copy of the app folder (the app writes its vault,
-history and logs next to itself) and answers SNMP from a recording in
-`test/fixtures/live/` (scripts/snmp-agent.js, a real agent on UDP)
-through `recordedAgent(varbinds, { writable: true })`
-(scripts/lib/snmp-recording.js): one store every session shares, where a SET
-is carried out as an agent would (RowStatus create and destroy, NotWritable on
-a read-only object), so a write reads back. Two hooks stand in for the switch's
-own behaviour: a save of running to startup sets the saved flag, and a copy
-over TFTP is refused at once (the recording sends no files). Every test starts
+dependency) click through the real pages. `go/cmd/test-app`
+(`go/internal/testapp`) runs the Go server from a copy of the app folder (the
+app writes its vault, history and logs next to itself) and answers SNMP from a
+recording in `test/fixtures/live/` (`go/internal/testswitch`, a real agent on
+UDP): one store every session shares, where a SET is carried out as an agent
+would (RowStatus create and destroy, NotWritable on a read-only object), so a
+write reads back. Hooks stand in for the switch's own behaviour: a save of
+running to startup sets the saved flag, a copy over TFTP is refused at once
+(the recording sends no files), and pings, traceroutes, DHCP relay, SSH keys
+and certificates answer as .253 did. Every test starts
 from the recording again (`POST /reset` on the app's port + 1), optionally with
 values on top (`test.use({ onSwitch: { varbinds } })`), so no test depends on
 another. A new page or flow gets a test there; a write it makes should read
@@ -925,11 +925,11 @@ against the same files. `api/README.md` says what each file promises.
   server registers** (`sbs-server -routes` lists them), with
   `x-writes-switch` (the route holds the collector for a write), the request's schema,
   the answer's schema, and one example request. It is drafted from real
-  answers, not written by hand: `npm run api:samples` runs the browser tests
-  and a sweep of every read route and every write in `api/examples.json`
-  against the recorded switch (test/e2e/support/serve-go.js), keeping each
-  answer (`test/support/api-samples.js`); `npm run api:draft` redrafts the
-  file from them. A drafted schema promises the JSON types and the keys every
+  answers, not written by hand: `go run ./cmd/api-contract samples` (in
+  `go/`) runs the browser tests and a sweep of every read route and every
+  write in `api/examples.json` against the recorded switch
+  (`go/internal/testapp`), keeping each answer; `api-contract draft`
+  redrafts the file from them. A drafted schema promises the JSON types and the keys every
   sample had; it never forbids an extra key, so **adding a field is not a
   contract change, and removing or retyping one is**. Secrets never reach a
   sample: a target's are dropped, any other is `<redacted>`.
@@ -937,17 +937,17 @@ against the same files. `api/README.md` says what each file promises.
   makes, and the setup an example needs (requests to make first, values the
   recorded switch holds).
 - **`api/websocket.json`** (JSON Schema): every frame the page sends and the
-  server sends, written by hand from `routes/terminal.js`.
-- **The checks.** `test/api-contract.test.js` fails when a route has no
+  server sends, written by hand from `go/internal/terminal`.
+- **The checks.** `go/internal/testapp/contract_test.go` fails when a route has no
   operation or an operation has no route, when a route that writes is not
-  marked so, when a frame type in terminal.js is missing from
+  marked so, when a frame type in terminal.go is missing from
   websocket.json, and when any example, replayed against the real server on
   the recorded switch, answers differently or outside its schema; it also
   checks real WebSocket frames. CI's browser-test job checks every answer the
-  browser tests get against the contract (`scripts/api-contract.js check`).
+  browser tests get against the contract (`api-contract check`).
 - **A new route, or a changed answer:** add a browser test or an entry in
-  `api/examples.json` that calls it, run `npm run api:samples` and
-  `npm run api:draft`, and commit the redrafted `api/openapi.json` with the
+  `api/examples.json` that calls it, run `api-contract samples` and
+  `api-contract draft`, and commit the redrafted `api/openapi.json` with the
   change. An operation with `"x-verified": false` has no described answer
   yet; `api/README.md` lists them.
 
@@ -959,17 +959,17 @@ a recorded switch behind it, as JSON, so a server in another language is
 held to the same answers. `test/parity/README.md` is the whole format and
 how to run the cases against any server.
 
-- **The switch behind it is real SNMP.** `scripts/snmp-agent.js` serves a
+- **The switch behind it is real SNMP.** `go/internal/testswitch` serves a
   recording (`test/fixtures/live/<name>-agent.json`) as an SNMPv2c agent on
-  UDP, with a control port that resets it. It takes writes the way the real
-  switch did: the hooks for what the switch decides itself live in
-  `scripts/lib/recorded-switch.js`, shared with the browser tests' app, so
-  both answer the same. `test/e2e/support/serve-go.js` starts the agent
-  and sends the Go server's SNMP there.
-- **The check.** `test/parity.test.js` (in `npm test`) replays every case
+  UDP (`go/cmd/snmp-agent` runs it on its own, with a control port that
+  resets it). It takes writes the way the real switch did: the hooks for what
+  the switch decides itself live in `testswitch/hooks.go`, shared with the
+  browser tests' app, so both answer the same. `go/internal/testapp` starts
+  the agent and sends the Go server's SNMP there.
+- **The check.** `go/internal/testapp/parity_test.go` (in `go test ./...`) replays every case
   against the real server, switch on real SNMP, and fails on any value that
   differs, bar what the case's `ignore` names (times, durations, ports).
-- **A change that changes an answer:** run `node scripts/parity-record.js`
+- **A change that changes an answer:** run `go run ./cmd/parity-record` (in `go/`)
   and commit the rewritten cases with the change; the diff is the list of
   answers that changed. A route with an example in the contract gets a case
   on its own.

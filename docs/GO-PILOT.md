@@ -354,16 +354,15 @@ elsewhere under the same name (the recorded switch in the checks).
 - **Its own tests, in CI** (`Go server` job): `go vet` and `go test`,
   including the vault and config history against `docs/STORAGE.md` with a
   file Node's crypto wrote.
-- **The parity cases and the API contract, in CI** (`npm test`):
-  `test/parity.test.js` replays every case under `test/parity/` against the
-  Go server with each recorded switch on real SNMP
-  (`test/e2e/support/serve-go.js`, `scripts/snmp-agent.js`), and
-  `test/api-contract.test.js` checks its routes and answers against
-  `api/openapi.json` and `api/websocket.json`. `test/snmpv3.test.js` reads a
-  v3 agent (`scripts/lib/v3-agent.js`) with every pair of methods and checks
-  the targets it must refuse.
-- **The browser tests, in CI**: every Playwright test against the Go
-  server (`test/e2e/support/serve-go.js`). Its reset uses two hooks the Go
+- **The parity cases and the API contract, in CI** (`go test ./...`):
+  `go/internal/testapp` runs the Go server with each recorded switch on real
+  SNMP (`go/internal/testswitch`); its tests replay every case under
+  `test/parity/`, check the routes and answers against `api/openapi.json`
+  and `api/websocket.json`, and read an SNMPv3 agent written from the RFCs
+  (`testswitch.StartV3`) with every pair of methods, checking the targets
+  the server must refuse.
+- **The browser tests, in CI**: every browser test against the Go
+  server (`go/cmd/test-app`). Its reset uses two hooks the Go
   server offers only with `SBS_TEST_TOKEN` set: `settle` (a save the last
   test left running finishes first) and `flag-settings`.
 - **The bundle, in CI** on Linux and Windows: `go/cmd/check-bundle`
