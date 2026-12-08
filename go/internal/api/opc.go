@@ -11,8 +11,8 @@ import (
 	"github.com/josvitt/sbs-management-tool/go/internal/snmpx"
 )
 
-// ---- Onboard Packet Capture writes (routes/opc.js, opc.js) and removing a
-// syslog collector (routes/streams.js, syslog-config.js) ----
+// ---- Onboard Packet Capture writes and removing a
+// syslog collector ----
 
 const opcCP = "1.3.6.1.4.1.9.6.1.101.248"
 
@@ -25,8 +25,8 @@ var (
 	oidTail       = regexp.MustCompile(`^\d+(\.\d+)*$`)
 )
 
-// opcLookup is a JS object lookup with `|| fallback`: pass where the key is
-// a name every JavaScript object answers (Node then answers).
+// opcLookup is a lookup with a fallback; pass where the key is a name every
+// JavaScript object answers (the request is refused with a 400).
 func opcLookup(m map[string]float64, v any, fallback float64) (float64, bool) {
 	k := reads.String(v)
 	if protoNames.MatchString(k) {
@@ -201,7 +201,7 @@ var syslogTables = []struct{ name, entry, rowStatus string }{
 }
 
 // syslogRemove is POST /api/syslog/remove: the collector row destroyed.
-// An index that is not OID text goes to Node as it came.
+// An index that is not OID text is refused with a 400.
 func (s *Server) syslogRemove(w http.ResponseWriter, r *http.Request) {
 	s.post(func(w http.ResponseWriter, b map[string]any) {
 		t, ok := targetOf(b)

@@ -23,7 +23,7 @@ import (
 	"time"
 )
 
-// ---- updater.js: check, download, prepare ----
+// ---- check, download, prepare ----
 
 const (
 	api            = "https://api.github.com"
@@ -111,7 +111,6 @@ type Deps struct {
 	ConfirmAfter time.Duration
 }
 
-// Updater is updater.js create().
 type Updater struct {
 	d     Deps
 	p     Paths

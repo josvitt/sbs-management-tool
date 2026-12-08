@@ -1,9 +1,9 @@
 // Package streams is the app's receivers for what a switch sends without
-// being asked: syslog (syslog.js) and SNMP traps and informs (traps.js),
-// with the part of the switch a trap makes stale (trap-refresh.js).
+// being asked: syslog and SNMP traps and informs,
+// with the part of the switch a trap makes stale.
 //
 // Messages are held in memory, in a bounded ring per source, and the server
-// also writes each one to logs/<kind>/<source>.log (routes/streams.js).
+// also writes each one to logs/<kind>/<source>.log.
 package streams
 
 import (
@@ -66,7 +66,7 @@ var (
 // severityLetter is the switch's own severity letter, when there is no PRI.
 var severityLetter = map[string]int{"F": 0, "M": 0, "A": 1, "C": 2, "E": 3, "W": 4, "N": 5, "P": 5, "I": 6, "D": 7}
 
-// ParseMessage is syslog.js parseMessage: RFC 3164 or RFC 5424, and the
+// ParseMessage is RFC 3164 or RFC 5424, and the
 // switch's %FACILITY-S-MNEMONIC marker inside the message.
 func ParseMessage(text, from string) Entry {
 	raw := strings.TrimSpace(trailNul.ReplaceAllString(strings.ToValidUTF8(text, "�"), ""))
@@ -129,7 +129,7 @@ type syslogBucket struct {
 	firstAt, lastAt string
 }
 
-// Syslog is the syslog receiver (syslog.js).
+// Syslog is the syslog receiver.
 type Syslog struct {
 	mu        sync.Mutex
 	conn      *net.UDPConn
@@ -290,7 +290,6 @@ type SourceStatus struct {
 	LastAt  string `json:"lastAt"`
 }
 
-// SyslogStatus is syslog.js status().
 type SyslogStatus struct {
 	Listening bool           `json:"listening"`
 	Port      *int           `json:"port"`
@@ -352,7 +351,7 @@ func listLimit(v any) int {
 	return int(n)
 }
 
-// MessagesFor is syslog.js messagesFor: one source's messages, newest
+// MessagesFor is one source's messages, newest
 // first, filtered by severity and text.
 func (s *Syslog) MessagesFor(host string, limit, maxSeverity, search any) map[string]any {
 	s.mu.Lock()

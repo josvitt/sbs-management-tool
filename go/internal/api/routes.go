@@ -10,8 +10,7 @@ import (
 	"github.com/josvitt/sbs-management-tool/go/internal/snmpx"
 )
 
-// The pilot's routes: read-only ones, each answering as the Node route of
-// the same name does (api/openapi.json, test/parity).
+// The read-only routes (api/openapi.json, test/parity).
 func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/snmp/v3-options", s.v3Options)
 	s.mux.HandleFunc("GET /api/mib/stats", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, s.MIB.Stats()) })
@@ -186,7 +185,7 @@ func (s *Server) snmpWalk(w http.ResponseWriter, b map[string]any) {
 	writeJSON(w, 200, map[string]any{"results": rows, "truncated": truncated})
 }
 
-// POST /api/ping: the probe with no plan (collection.js probeSwitch). A
+// POST /api/ping: the probe with no plan. A
 // session that cannot be built (a credential problem) is a 400.
 func (s *Server) ping(w http.ResponseWriter, b map[string]any) {
 	t, ok := targetOf(b)

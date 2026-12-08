@@ -3,7 +3,7 @@ package reads
 import "testing"
 
 // The requests snmp-config.js takes down a path Go does not follow go to Node.
-func TestSnmpConfigNeedsNode(t *testing.T) {
+func TestSnmpConfigUnsupported(t *testing.T) {
 	m := func(kv ...any) map[string]any {
 		out := map[string]any{}
 		for i := 0; i < len(kv); i += 2 {
@@ -33,7 +33,7 @@ func TestSnmpConfigNeedsNode(t *testing.T) {
 		{"target-row-delete-apply", m("key", m("destroyOid", "1.3.6.1.6.3.12.1.2.1.9.x")), true},
 		{"target-row-delete-apply", m("key", m("destroyOid", "1.3.6.1.2.1")), false},
 	} {
-		if got := SnmpConfigNeedsNode(c.action, c.body); got != c.want {
+		if got := SnmpConfigUnsupported(c.action, c.body); got != c.want {
 			t.Errorf("%s %v: %v, want %v", c.action, c.body, got, c.want)
 		}
 	}

@@ -129,7 +129,6 @@ type Plan struct {
 	Fast, Full, Off map[string]bool
 }
 
-// MakePlan is checks.js plan().
 func MakePlan(appDir string) Plan {
 	now := Places(appDir)
 	p := Plan{Probe: map[string]bool{}, Scalars: []string{}, Tables: []string{}, Fast: map[string]bool{}, Full: map[string]bool{}, Off: map[string]bool{}}
@@ -213,7 +212,7 @@ func tagged(a map[string]any, id string) map[string]any {
 	return c
 }
 
-// Item is one check as the page lists it (checks.js list()).
+// Item is one check as the page lists it.
 type Item struct {
 	ID       string `json:"id"`
 	Label    string `json:"label"`

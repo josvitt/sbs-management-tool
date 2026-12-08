@@ -10,13 +10,13 @@ import (
 	"github.com/josvitt/sbs-management-tool/go/internal/terminal"
 )
 
-// ---- routes/terminal.js: SSH and console terminals, and their routes ----
+// ---- SSH and console terminals, and their routes ----
 //
 // The WebSocket (any upgrade request) carries one terminal session per
 // browser tab (go/internal/terminal). The request guard has run on it
 // already in ServeHTTP.
 
-// resolveSsh is credentials.js resolveSsh: a connect without a password
+// resolveSsh is a connect without a password
 // takes the saved switch's, when the host, port and user name match.
 func (s *Server) resolveSsh(msg map[string]any) map[string]any {
 	if present(msg["password"]) {

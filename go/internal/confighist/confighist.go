@@ -1,8 +1,8 @@
-// Package confighist is config-history.js: an encrypted copy of a switch's
+// Package confighist is the config history: an encrypted copy of a switch's
 // running-config each time its content changes, one file per version under
 // config-history/<host>/<time>-<hash>.enc (SBS_CONFIG_HISTORY_DIR moves the
-// folder), the newest SBS_CONFIG_HISTORY_KEEP (50) kept. The same files the
-// Node server reads and writes, with the vault's key.
+// folder), the newest SBS_CONFIG_HISTORY_KEEP (50) kept, encrypted with the vault's
+// key (docs/STORAGE.md).
 package confighist
 
 import (

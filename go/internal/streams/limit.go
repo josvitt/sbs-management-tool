@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// sourceLimit is source-limit.js LIMIT: how many distinct senders a receiver
+// sourceLimit is how many distinct senders a receiver
 // keeps (SBS_MAX_STREAM_SOURCES, 256). UDP source addresses are trivially
 // spoofed, so past the limit a message from a source not already known is
 // dropped, and that is logged once a minute.

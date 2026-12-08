@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// The event log (events.js): one rotating JSONL file per switch under
+// The event log: one rotating JSONL file per switch under
 // logs/events/.
 const (
 	eventsMaxBytes = 5 * 1024 * 1024

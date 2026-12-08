@@ -12,7 +12,7 @@ import (
 	"strings"
 )
 
-// ---- targz.js: a .tar.gz unpacked into a folder ----
+// ---- a .tar.gz unpacked into a folder ----
 //
 // Only plain files and folders are made, inside dest: links and device
 // entries are skipped, and an entry whose path is absolute, has a drive

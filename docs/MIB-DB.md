@@ -89,7 +89,7 @@ the pages read both. What the type says the bytes mean is in the extra
 collected tables). An empty value is `''`, shown as `(empty)`.
 
 A SET (`/api/snmp/set` and every write that goes through the shared
-converter, `mapSetVarbinds` in `snmp-core.js`) that gives an OctetString as
+converter, `pduOf` in `go/internal/snmpx/set.go`) that gives an OctetString as
 text, for a column whose encoding is `mac`, `ipv4`, `ipv6` or `inet`, sends
 the bytes the text stands for when it is a MAC (`00:00:5e:00:53:01`,
 `00-00-5e-00-53-01`, `0000.5e00.5301`) or an address of that kind. Any other

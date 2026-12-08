@@ -7,7 +7,7 @@ import (
 	"github.com/josvitt/sbs-management-tool/go/internal/snmpx"
 )
 
-// readRoute is settings-route.js readRoute: POST path, a read over one
+// readRoute is POST path, a read over one
 // session, 400 without target.host, 502 { error } when the read fails.
 func (s *Server) readRoute(path string, fn func(r *reads.R, b map[string]any) (any, error)) {
 	s.mux.HandleFunc("POST "+path, s.post(func(w http.ResponseWriter, b map[string]any) {

@@ -161,7 +161,7 @@ func jnum(f float64) any {
 	return f
 }
 
-// Num is switch-read.js num: a number, or null when not answered.
+// Num is a number, or null when not answered.
 func Num(v any) any {
 	if v == nil {
 		return nil

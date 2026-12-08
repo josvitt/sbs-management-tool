@@ -213,7 +213,7 @@ func rollback(p Paths, applied map[string]any, reason string, log func(string)) 
 	return map[string]any{"kind": "rolled-back", "version": applied["from"], "from": version, "message": reason}, nil
 }
 
-// StartUp is the update step at start (update-boot.js run): Restart when
+// StartUp is the update step at start: Restart when
 // it changed the app's files, otherwise 0. A failure is written to
 // updates/status.json for the Updates window and the version there carries
 // on.

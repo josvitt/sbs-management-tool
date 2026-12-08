@@ -21,7 +21,7 @@ import (
 
 // ---- routes/state.js and credentials.js: the saved switches ----
 
-// stripTarget is credentials.js stripTarget: the target without its
+// stripTarget is the target without its
 // secrets, and which of them were there.
 func stripTarget(t map[string]any, saved map[string]any) map[string]any {
 	target := copyMap(t)
@@ -45,7 +45,7 @@ func stripTarget(t map[string]any, saved map[string]any) map[string]any {
 	return target
 }
 
-// publicState is credentials.js publicState: the saved state with every
+// publicState is the saved state with every
 // secret removed and a saved map in its place.
 func publicState(doc map[string]any) map[string]any {
 	list, ok := doc["switches"].([]any)
@@ -80,7 +80,7 @@ func publicState(doc map[string]any) map[string]any {
 	return out
 }
 
-// sshKey is credentials.js sshKey: host:port:username of an SSH entry.
+// sshKey is host:port:username of an SSH entry.
 func sshKey(ssh, target map[string]any) string {
 	h := ssh["host"]
 	if !reads.Truthy(h) && target != nil {
@@ -107,7 +107,7 @@ func newID() string {
 	return hex.EncodeToString(b)
 }
 
-// mergeForSave is credentials.js mergeForSave: the switches to store, with
+// mergeForSave is the switches to store, with
 // stored secrets kept where none was sent, and only for the address they
 // were saved for.
 func mergeForSave(incoming []any, stored *vault.State) []any {
@@ -203,7 +203,7 @@ func (s *Server) stateRoutes() {
 	})
 }
 
-// ---- routes/layouts.js: per-switch dashboard layouts (layouts.json) ----
+// ---- per-switch dashboard layouts (layouts.json) ----
 
 type layouts struct {
 	mu   sync.Mutex
@@ -240,15 +240,8 @@ func (l *layouts) save() {
 }
 
 func (s *Server) layoutRoutes() {
-	// In the install folder beside state.enc. Versions before 1.2.0 wrote it
-	// under routes/; it is moved here once.
+	// In the install folder beside state.enc.
 	l := &layouts{file: filepath.Join(s.AppDir, "layouts.json")}
-	legacy := filepath.Join(s.AppDir, "routes", "layouts.json")
-	if _, err := os.Stat(legacy); err == nil {
-		if _, err := os.Stat(l.file); os.IsNotExist(err) {
-			_ = os.Rename(legacy, l.file)
-		}
-	}
 
 	s.mux.HandleFunc("GET /api/layout/{host}", func(w http.ResponseWriter, r *http.Request) {
 		l.mu.Lock()

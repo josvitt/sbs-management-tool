@@ -11,7 +11,7 @@ import (
 
 // The module reads the collector keeps: SNMP configuration
 // (routes/snmp-config.js, its reads and its *-apply writes), the flash listing
-// (routes/flash.js) and the capture points (routes/opc.js).
+// and the capture points.
 func (s *Server) moduleRoutes() {
 	s.mux.HandleFunc("POST /api/snmp-config/{action}", func(w http.ResponseWriter, r *http.Request) {
 		action := r.PathValue("action")
@@ -23,7 +23,7 @@ func (s *Server) moduleRoutes() {
 
 func (s *Server) snmpConfig(w http.ResponseWriter, r *http.Request, b map[string]any, action string) {
 	apply := strings.HasSuffix(action, "-apply")
-	if apply && reads.SnmpConfigNeedsNode(action, b) {
+	if apply && reads.SnmpConfigUnsupported(action, b) {
 		fail(w, 400, "This SNMP settings change is not one the app can make: a value is not of a form it takes.")
 		return
 	}

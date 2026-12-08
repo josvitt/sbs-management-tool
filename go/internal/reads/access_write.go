@@ -66,7 +66,7 @@ func lat1(b []byte) string {
 
 func numIs(v any, n int) bool { return v != nil && Number(v) == float64(n) }
 
-// enabled is switch-access.js enabled: null, or the value is 1.
+// enabled is null, or the value is 1.
 func enabled(v any) any {
 	if v == nil {
 		return nil
@@ -979,8 +979,8 @@ var (
 )
 
 // HostKeys is what replaceSshHostKey uses beyond the switch: the key it
-// presents over SSH (ssh-hostkey.js) and the keys the app trusts
-// (known-hosts.js); EveryMs and ForMs are its wait for the new key.
+// presents over SSH and the keys the app trusts;
+// EveryMs and ForMs are its wait for the new key.
 type HostKeys struct {
 	Presented  func(host string, port int) (string, error)
 	Remembered func(host string, port int) string

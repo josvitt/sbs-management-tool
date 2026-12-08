@@ -62,7 +62,7 @@ type CollectOpts struct {
 	Reuse     map[string]any
 }
 
-// Deps is what the collector is given (node-server.js startCollector).
+// Deps is what the collector is given.
 type Deps struct {
 	Probe        func(target map[string]any, plan *checks.Plan) *Probe
 	Plan         func() *checks.Plan // nil: no Health checks module

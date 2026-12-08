@@ -14,7 +14,7 @@ var (
 	testName  = regexp.MustCompile(`^sbs-[0-9a-z]{4,24}$`)
 )
 
-// NameIndex is snmp-write.js nameIndex: a string as length.bytes.
+// NameIndex is a string as length.bytes.
 func NameIndex(s string) string {
 	b := []byte(s)
 	return joinInts(append([]int{len(b)}, bytesToInts(b)...), ".")

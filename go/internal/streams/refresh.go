@@ -6,13 +6,13 @@ import (
 	"strings"
 )
 
-// ---- trap-refresh.js: which part of the switch a trap says changed ----
+// ---- which part of the switch a trap says changed ----
 //
 // A trap is a trigger, never the value: it decides when to re-read, and
 // what. The list is trap-refresh.js RULES, rule for rule; the first rule that
 // matches wins. Its comments there say why each rule reads what it reads.
 
-// Refresh is what a trap makes stale (trap-refresh.js refreshFor).
+// Refresh is what a trap makes stale.
 type Refresh struct {
 	What       string   `json:"what"`
 	Tables     []string `json:"tables"`
@@ -45,7 +45,6 @@ func clockOIDs() []string {
 	return out
 }
 
-// RefreshRules is trap-refresh.js RULES.
 var RefreshRules = []refreshRule{
 	{what: "restart", names: []string{"coldStart", "warmStart"},
 		oids: []string{"1.3.6.1.6.3.1.1.5.1", "1.3.6.1.6.3.1.1.5.2"}, full: true},
@@ -137,7 +136,7 @@ func parseInt(s string) (int, bool) {
 	return n, err == nil
 }
 
-// TrapPorts is trap-refresh.js trapPorts: the ifIndexes and port names a
+// TrapPorts is the ifIndexes and port names a
 // trap is about, each once, in the order found.
 func TrapPorts(m Trap) ([]int, []string) {
 	ifs := []int{}
@@ -184,7 +183,7 @@ func TrapPorts(m Trap) ([]int, []string) {
 
 func clone(a []string) []string { return append([]string{}, a...) }
 
-// RefreshFor is trap-refresh.js refreshFor: what a trap makes stale, or nil
+// RefreshFor is what a trap makes stale, or nil
 // when it concerns nothing the app shows.
 func RefreshFor(m Trap) *Refresh {
 	name := strings.ToLower(instanceRe.ReplaceAllString(m.Name, ""))

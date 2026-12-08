@@ -22,7 +22,7 @@ var (
 	qosTrust = map[int]string{1: "cos", 2: "dscp", 3: "cos-dscp"}
 )
 
-// qnum is switch-qos.js num: null for bytes and for what is not a finite number.
+// qnum is null for bytes and for what is not a finite number.
 func qnum(v any) any {
 	if v == nil {
 		return nil

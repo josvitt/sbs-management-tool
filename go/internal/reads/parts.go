@@ -1,8 +1,8 @@
 package reads
 
-// One part of a module, read on its own when a trap concerns only that part
-// (module-collection.js PART_READERS), and the health scalars a module read
-// also holds (switch-system.js clockScalars).
+// One part of a module, read on its own when a trap concerns only that part,
+// and the health scalars a module read
+// also holds.
 
 var timeScalars = func() []KV {
 	want := map[string]bool{}
