@@ -21,8 +21,11 @@ import (
 //
 //  1. Read the firmware images, the next boot image, the reboot schedule
 //     and whether the running configuration is saved.
+//
 //  2. Schedule a reboot an hour out, check it, cancel it, check that.
+//
 //  3. Make the other image the next boot image, check, and put it back.
+//
 //  4. Only with --roundtrip: read the startup configuration and copy the
 //     same text back into startup over TFTP, then read startup again and
 //     compare. If it differs, startup is put back. The running

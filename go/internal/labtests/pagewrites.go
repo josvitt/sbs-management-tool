@@ -43,7 +43,11 @@ func set(w *labkit.PageWrites, s labkit.Ref, vbs any) string {
 }
 
 // vb is one varbind as the page writes it.
-func vb(oid, typ string, value any) labkit.M { return labkit.M{"oid": oid, "type": typ, "value": value} }
+func vb(oid, typ string, value any) labkit.M {
+	return labkit.M{"oid": oid, "type": typ, "value": value}
+}
 
 // vbHex is one OctetString varbind given in hex.
-func vbHex(oid, hex string) labkit.M { return labkit.M{"oid": oid, "type": "OctetString", "valueHex": hex} }
+func vbHex(oid, hex string) labkit.M {
+	return labkit.M{"oid": oid, "type": "OctetString", "valueHex": hex}
+}

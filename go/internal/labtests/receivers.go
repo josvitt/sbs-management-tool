@@ -76,7 +76,11 @@ func openSSE(u string) *sseStream {
 	return s
 }
 
-func (s *sseStream) all() []labkit.J { s.mu.Lock(); defer s.mu.Unlock(); return append([]labkit.J{}, s.events...) }
+func (s *sseStream) all() []labkit.J {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]labkit.J{}, s.events...)
+}
 
 func (s *sseStream) close() {
 	if s.resp != nil {

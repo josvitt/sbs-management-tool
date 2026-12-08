@@ -113,6 +113,8 @@ func pageSource(root, kind string) (string, error) {
 			b(ipv4, "  const DNS_ROUTE = {", "  function paintRoutingPanel")
 			b(ipv4, "  // The SET that adds a nameserver", "  function openStaticRouteForm")
 			b("07-ports.js", "  // The SET steps that put a port", "  // 802.1X per-port editor:")
+			// dnsV2ServerIndex reads an IPv6 nameserver with the ACL page's helper.
+			fn("14-acl.js", "hexToIpv6")
 			exports = `({ apiPost, snmpSet, snmpSetResult, rowStatusDelete, nameserverIndex, ipToOidIndex, dnsNameIndex,
 				dnsNameIndexParse, dnsV2ServerIndex, inetIndexToIp, SVI_IP, DHCP_CL, DNS_ROUTE, ifAddressVarbinds, removeIfAddress,
 				teardownSvi, nameserverVarbinds, dnsDomainVarbinds, dnsHostVarbinds, dnsHostIndex, staticRouteVarbinds,
@@ -150,8 +152,30 @@ func pageSource(root, kind string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return strings.Join(parts, "\n") + "\n;" + exports, nil
+	code := strings.Join(parts, "\n")
+	if kind == "switch" {
+		// A forced failure is decided before the SET leaves: the switch
+		// never sees it, and the caller gets the same shape a refused
+		// varbind comes back in. __force({prefix | oid, value, error})
+		// refuses the next matching SET once; __forcedOid is what it refused.
+		code = strings.Replace(code, "async function snmpSetResult(", "let snmpSetResult = async function (", 1) + forceHook
+	}
+	return code + "\n;" + exports, nil
 }
+
+const forceHook = `
+var __forced = null, __forcedOid = null;
+function __force(f) { __forced = f; __forcedOid = null; }
+const __realSetResult = snmpSetResult;
+snmpSetResult = async function (s, varbinds) {
+  const vbs = Array.isArray(varbinds) ? varbinds : [varbinds];
+  const f = __forced;
+  if (f && (f.prefix ? vbs[0].oid.startsWith(f.prefix) : vbs[0].oid === f.oid && (f.value === undefined || vbs[0].value === f.value))) {
+    __forced = null; __forcedOid = vbs[0].oid;
+    return { ok: true, status: 200, body: { results: [{ oid: vbs[0].oid, error: f.error }] } };
+  }
+  return __realSetResult(s, vbs);
+};`
 
 // The engine's own helpers: a fetch answer as the page reads one, and a
 // call that settles a promise into done(error, JSON).
