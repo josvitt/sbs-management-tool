@@ -10,7 +10,7 @@ import (
 // ---- update-progress.js: where an update is, for the Updates window ----
 //
 // A run is kept as the JSON update-progress.js makes, so the version that
-// starts after the restart (Go's or Node's) can read last-run.json back.
+// starts after the restart can read last-run.json back.
 
 type stepDef struct{ id, label string }
 
@@ -18,16 +18,12 @@ var steps = []stepDef{
 	{"download", "Download the release"},
 	{"unpack", "Unpack it"},
 	{"verify", "Check it is the right version"},
-	{"dependencies", "Check its dependencies"},
 	{"selfcheck", "Check the new version loads"},
 	{"restart", "Restart into the new version"},
 }
 
 // DefaultMs is DEFAULT_MS: first-update guesses.
-var DefaultMs = map[string]float64{"download": 15000, "unpack": 3000, "verify": 1000, "dependencies": 90000, "selfcheck": 10000, "restart": 30000}
-
-// BundledDependenciesMs is BUNDLED_DEPENDENCIES_MS.
-const BundledDependenciesMs = 1000
+var DefaultMs = map[string]float64{"download": 15000, "unpack": 3000, "verify": 1000, "selfcheck": 10000, "restart": 30000}
 
 const maxLog = 400
 

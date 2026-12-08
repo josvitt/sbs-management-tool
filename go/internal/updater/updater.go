@@ -12,7 +12,6 @@ import (
 	"io"
 	"log"
 	"net/http"
-	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -32,7 +31,6 @@ const (
 	firstCheck     = 2 * time.Minute
 	confirmAfter   = 60 * time.Second
 	maxDownload    = 100 * 1024 * 1024
-	npmTimeout     = 15 * time.Minute
 	selfCheckLimit = 60 * time.Second
 	userAgent      = "sbs-management-tool-updater"
 )
@@ -44,7 +42,6 @@ var (
 	sha256Re  = regexp.MustCompile(`(?i)^sha256:[0-9a-f]{64}$`)
 	hex64Re   = regexp.MustCompile(`^[0-9a-f]{64}$`)
 	versionRe = regexp.MustCompile(`^(\d+)\.(\d+)\.(\d+)$`)
-	npmTgzRe  = regexp.MustCompile(`^npm http (fetch|cache) .*\.tgz`)
 	selfOkRe  = regexp.MustCompile(`self-check ok`)
 )
 
@@ -109,11 +106,9 @@ type Deps struct {
 	Run     RunFunc
 	Restart func()
 	Now     Clock
-	// ConfirmHere: false under the launcher, which marks an update good.
+	// ConfirmHere: false under the starter, which marks an update good.
 	ConfirmHere  bool
 	ConfirmAfter time.Duration
-	// Node is the Node program (SBS_NODE) for scripts/self-check.js.
-	Node string
 }
 
 // Updater is updater.js create().
@@ -413,19 +408,6 @@ func (u *Updater) fileGet(rawURL string) (*http.Response, context.CancelFunc, er
 	return u.get(rawURL, false, 60*time.Second)
 }
 
-// download is the source archive: the API redirects to codeload.
-func (u *Updater) download(tag string, onProgress func(float64, *float64)) ([]byte, error) {
-	res, cancel, err := u.get(api+"/repos/"+Repo()+"/tarball/"+url.PathEscape(tag), true, 60*time.Second)
-	if err != nil {
-		return nil, err
-	}
-	res, cancel, err = u.follow(res, cancel)
-	if err != nil {
-		return nil, err
-	}
-	return u.body(res, cancel, onProgress, maxDownload)
-}
-
 func (u *Updater) downloadBundle(bundle map[string]any, onProgress func(float64, *float64)) ([]byte, error) {
 	link, _ := bundle["url"].(string)
 	if !githubHost.MatchString(link) {
@@ -495,14 +477,14 @@ func (u *Updater) Install() (map[string]any, error) {
 		u.mu.Unlock()
 		return nil, errors.New("There is no newer version to install. Check for updates first.")
 	}
+	if latest["bundle"] == nil {
+		u.mu.Unlock()
+		return nil, errors.New("Release " + version + " has no " + BundleName(version) + " to install from.")
+	}
 	u.phaseError = nil
 	u.phase = "downloading"
 	timings := ReadJSON(u.files.timings)
-	var est map[string]float64
-	if latest["bundle"] != nil {
-		est = map[string]float64{"dependencies": BundledDependenciesMs}
-	}
-	u.tracker = NewRun(version, from, timings, u.d.Now, est)
+	u.tracker = NewRun(version, from, timings, u.d.Now, nil)
 	u.tracker.Line("Updating from " + from + " to " + version)
 	done := make(chan struct{})
 	u.job = done
@@ -544,7 +526,6 @@ func (u *Updater) setPhase(p string) {
 
 func (u *Updater) prepare(latest map[string]any, from string, timings map[string]any) (err error) {
 	version, _ := latest["version"].(string)
-	tag := fmt.Sprint(latest["tag"])
 	dir := filepath.Join(u.p.Staging, version)
 	defer func() {
 		if err == nil {
@@ -563,11 +544,7 @@ func (u *Updater) prepare(latest map[string]any, from string, timings map[string
 	bname, _ := bundle["name"].(string)
 	u.logf("Downloading update %s (bundle %s)", version, bname)
 	u.with(func(t *Tracker) {
-		if bundle != nil {
-			t.Begin("download", "Downloading "+bname+" (the app with its dependencies) from GitHub")
-		} else {
-			t.Begin("download", "Downloading "+tag+" from GitHub (source only: this release has no bundle)")
-		}
+		t.Begin("download", "Downloading "+bname+" from GitHub")
 		u.saveRun()
 	})
 	var expected float64
@@ -593,12 +570,7 @@ func (u *Updater) prepare(latest map[string]any, from string, timings map[string
 			t.Progress("download", f, map[string]any{"bytes": n, "total": ofv, "approx": total == nil && of > 0})
 		})
 	}
-	var gz []byte
-	if bundle != nil {
-		gz, err = u.downloadBundle(bundle, onBytes)
-	} else {
-		gz, err = u.download(tag, onBytes)
-	}
+	gz, err := u.downloadBundle(bundle, onBytes)
 	if err != nil {
 		if err == errTimeout {
 			err = errors.New("The download took too long.")
@@ -609,24 +581,18 @@ func (u *Updater) prepare(latest map[string]any, from string, timings map[string
 	u.with(func(t *Tracker) {
 		t.Progress("download", ptr(1), map[string]any{"bytes": size, "total": size, "approx": false})
 	})
-	if bundle != nil {
-		want, wantFrom, err := u.expectedSha256(bundle)
-		if err != nil {
-			return err
-		}
-		sum := sha256.Sum256(gz)
-		got := hex.EncodeToString(sum[:])
-		if got != want {
-			return errors.New("The download does not match the release's checksum (SHA-256 " + got + ", " + wantFrom + " says " + want + ").")
-		}
-		u.with(func(t *Tracker) { t.Line("SHA-256 " + got + " matches " + wantFrom) })
+	want, wantFrom, err := u.expectedSha256(bundle)
+	if err != nil {
+		return err
+	}
+	sum := sha256.Sum256(gz)
+	got := hex.EncodeToString(sum[:])
+	if got != want {
+		return errors.New("The download does not match the release's checksum (SHA-256 " + got + ", " + wantFrom + " says " + want + ").")
 	}
 	u.with(func(t *Tracker) {
-		extra := ""
-		if bundle != nil {
-			extra = ", checksum matches"
-		}
-		t.End("download", "Downloaded "+strconv.Itoa(len(gz))+" bytes"+extra)
+		t.Line("SHA-256 " + got + " matches " + wantFrom)
+		t.End("download", "Downloaded "+strconv.Itoa(len(gz))+" bytes, checksum matches")
 	})
 
 	u.setPhase("preparing")
@@ -662,28 +628,8 @@ func (u *Updater) prepare(latest map[string]any, from string, timings map[string
 	}
 	u.with(func(t *Tracker) { t.End("verify", "It is version "+version) })
 
-	if bundle != nil {
-		u.with(func(t *Tracker) { t.Begin("dependencies", "Checking the dependencies that came with the release") })
-		lock := ReadJSON(filepath.Join(dir, "node_modules", ".package-lock.json"))
-		pk, _ := lock["packages"].(map[string]any)
-		if pk == nil {
-			return errors.New("The release bundle has no installed dependencies (node_modules).")
-		}
-		n := 0
-		for k := range pk {
-			if k != "" {
-				n++
-			}
-		}
-		u.with(func(t *Tracker) {
-			t.End("dependencies", "Included in the release: "+strconv.Itoa(n)+" packages, nothing to install")
-		})
-	} else if err := u.npmInstall(dir); err != nil {
-		return err
-	}
-
 	u.with(func(t *Tracker) {
-		t.Begin("selfcheck", "Loading every module of the new version (scripts/self-check.js)")
+		t.Begin("selfcheck", "Starting the new version's program once to check it runs here (-check)")
 		u.saveRun()
 	})
 	said, err := u.selfCheck(dir)
@@ -741,15 +687,13 @@ func (u *Updater) restart() {
 	}
 }
 
-// selfCheck is `node scripts/self-check.js` in the staged release, which
-// also runs its Go server with -check. Without Node, the staged release's
-// Go server for this machine is run with -check alone.
+// selfCheck runs the staged release's program for this machine with
+// -check: it must start in the staged folder and say so.
 func (u *Updater) selfCheck(dir string) (string, error) {
-	if u.d.Node != "" {
-		return u.d.Run(u.d.Node, []string{filepath.Join("scripts", "self-check.js")}, dir, nil, selfCheckLimit, nil,
-			"The new version failed its start-up check")
-	}
 	prog := filepath.Join(dir, "bin", ProgramName(runtime.GOOS, runtime.GOARCH))
+	if !exists(prog) {
+		return "", errors.New("The release has no program for this machine (" + ProgramName(runtime.GOOS, runtime.GOARCH) + ").")
+	}
 	said, err := u.d.Run(prog, []string{"-check", "-app", dir}, dir, nil, selfCheckLimit, nil, "The new version failed its start-up check")
 	if err != nil {
 		return "", err
@@ -796,83 +740,13 @@ func keepSingle(dir, name string) error {
 	return nil
 }
 
-// ProgramName is launcher.js goProgram's name for a machine.
+// ProgramName is the name of the program for a machine in a release's bin/.
 func ProgramName(goos, goarch string) string {
 	n := "sbs-server-" + goos + "-" + goarch
 	if goos == "windows" {
 		n += ".exe"
 	}
 	return n
-}
-
-// npmInstall is the fallback for a release without a bundle: npm ci with
-// the Node beside the app (a release made by hand; the workflow always
-// publishes a bundle).
-func (u *Updater) npmInstall(dir string) error {
-	u.with(func(t *Tracker) {
-		t.Begin("dependencies", "Running npm ci (installing the new version's dependencies)")
-		u.saveRun()
-	})
-	if u.d.Node == "" {
-		return errors.New("This release has no bundle, and installing its dependencies needs Node, which is not here.")
-	}
-	cli, err := npmCli(u.d.Node)
-	if err != nil {
-		return err
-	}
-	lock := ReadJSON(filepath.Join(dir, "package-lock.json"))
-	pk, _ := lock["packages"].(map[string]any)
-	total := 0
-	for k, v := range pk {
-		m, _ := v.(map[string]any)
-		if k != "" && !(m != nil && m["dev"] == true) {
-			total++
-		}
-	}
-	doneN := 0
-	onLine := func(ln string) {
-		if strings.TrimSpace(ln) == "" {
-			return
-		}
-		u.with(func(t *Tracker) {
-			if npmTgzRe.MatchString(ln) {
-				doneN++
-				if total > 0 {
-					t.Progress("dependencies", ptr(min(0.98, float64(doneN)/float64(total))), map[string]any{"done": float64(min(doneN, total)), "total": float64(total)})
-				}
-			}
-			t.Line(ln)
-		})
-	}
-	env := append(os.Environ(), "npm_config_cache="+filepath.Join(u.p.Dir, "npm-cache"), "npm_config_update_notifier=false")
-	if _, err := u.d.Run(u.d.Node, []string{cli, "ci", "--omit=dev", "--no-audit", "--no-fund", "--loglevel=http"}, dir, env, npmTimeout, onLine,
-		"Installing the new version's dependencies failed"); err != nil {
-		return err
-	}
-	// The Windows service starts node_modules/node-windows/lib/wrapper.js:
-	// carried over from this install when the release does not list it.
-	nw := ReadJSON(filepath.Join(u.d.AppDir, "node_modules", "node-windows", "package.json"))
-	if v, _ := nw["version"].(string); v != "" && !exists(filepath.Join(dir, "node_modules", "node-windows", "package.json")) {
-		u.with(func(t *Tracker) { t.Line("Carrying the Windows service helper (node-windows " + v + ") over") })
-		if _, err := u.d.Run(u.d.Node, []string{cli, "install", "--no-save", "--no-audit", "--no-fund", "node-windows@" + v}, dir, env, npmTimeout,
-			func(x string) { u.with(func(t *Tracker) { t.Line(x) }) }, "Carrying the Windows service helper (node-windows) over failed"); err != nil {
-			return err
-		}
-	}
-	u.with(func(t *Tracker) { t.End("dependencies", "Dependencies installed") })
-	return nil
-}
-
-// npmCli is npmCli: npm-cli.js beside node, or SBS_NPM_CLI.
-func npmCli(node string) (string, error) {
-	dir := filepath.Dir(node)
-	for _, c := range []string{os.Getenv("SBS_NPM_CLI"), filepath.Join(dir, "node_modules", "npm", "bin", "npm-cli.js"),
-		filepath.Join(dir, "..", "lib", "node_modules", "npm", "bin", "npm-cli.js")} {
-		if c != "" && exists(c) {
-			return c, nil
-		}
-	}
-	return "", errors.New("npm was not found next to node (" + node + "). Set SBS_NPM_CLI to npm-cli.js.")
 }
 
 // finishRestart is finishRestart: a run that ended in a restart is finished
@@ -929,7 +803,7 @@ func (u *Updater) RequestRollback() (map[string]any, error) {
 }
 
 // confirmWhenHealthy marks a just-installed version good once it has
-// served for a minute (when the launcher does not).
+// served for a minute (when the starter does not).
 func (u *Updater) confirmWhenHealthy() {
 	a := ReadJSON(u.p.Applied)
 	if a == nil || a["confirmed"] == true {
@@ -974,7 +848,7 @@ func (u *Updater) schedule() {
 }
 
 // Start is start: the old token file removed, a restart's run finished,
-// the confirmation (when not the launcher's) and the daily check.
+// the confirmation (when not the starter's) and the daily check.
 func (u *Updater) Start() {
 	Remove(filepath.Join(u.p.Dir, "token.enc"))
 	u.finishRestart()

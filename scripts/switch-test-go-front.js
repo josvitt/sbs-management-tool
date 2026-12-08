@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Live test of the Go server as the launcher starts it (docs/GO-PILOT.md),
+ * Live test of the Go server as the starter starts it (docs/GO-PILOT.md),
  * on the lab switch, with the switch saved in its install folder: alone,
  * with no node-server.js behind it.
  *
@@ -67,13 +67,8 @@ function filesUnder(dir) {
   try {
     const built = process.env.SBS_GO_SERVER || buildServer();
     dir = installFolder([{ id: 'a1b2c3d4e5f60718', host, target: { host, port: 161, version: '2c', community }, interval: 3600 }]);
-    // Where the release puts it, so the launcher picks it (launcher.js program).
-    const prog = require('../launcher').goProgram(dir, process.platform, process.arch);
-    fs.mkdirSync(path.dirname(prog.file), { recursive: true });
-    fs.copyFileSync(built, prog.file);
-    fs.chmodSync(prog.file, 0o755);
-    const picked = require('../launcher').program(dir, {});
-    check('the launcher picks the Go server in a release that has one', picked.file === prog.file, picked.name);
+    // Where a folder install has it.
+    const prog = require('./lib/go-server').installProgram(dir, built);
 
     // ---- 1. Go alone ----------------------------------------------------------
     // TFTP on its own port 69 (TFTP_PORT empty), as installed.

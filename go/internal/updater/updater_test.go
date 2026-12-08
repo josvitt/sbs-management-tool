@@ -57,8 +57,7 @@ func release(t *testing.T, version string, extra ...entry) []byte {
 	return tarGz(t, append([]entry{
 		{name: top, typ: tar.TypeDir},
 		{name: top + "package.json", data: `{"name":"sbs-management-tool","version":"` + version + `"}`},
-		{name: top + "server.js", data: "// v" + version},
-		{name: top + "node_modules/.package-lock.json", data: `{"packages":{"node_modules/ws":{},"node_modules/node-windows":{}}}`},
+		{name: top + "bin/" + ProgramName(runtime.GOOS, runtime.GOARCH), data: "program " + version},
 		{name: top + "state.enc", data: "never shipped"},
 	}, extra...))
 }
@@ -144,10 +143,10 @@ func setup(t *testing.T, current string) (string, *fakeGitHub, *Updater, chan st
 	gh := &fakeGitHub{reply: map[string]func() *http.Response{}}
 	restarted := make(chan struct{}, 1)
 	var ran []string
-	u := New(Deps{AppDir: dir, Do: gh.Do, Node: "node", Restart: func() { restarted <- struct{}{} },
+	u := New(Deps{AppDir: dir, Do: gh.Do, Restart: func() { restarted <- struct{}{} },
 		Run: func(cmd string, args []string, wd string, env []string, timeout time.Duration, onLine func(string), fail string) (string, error) {
 			ran = append(ran, cmd+" "+strings.Join(args, " ")+" in "+filepath.Base(wd))
-			return "self-check ok (12 modules)\n", nil
+			return "sbs-server ok\n", nil
 		}})
 	return dir, gh, u, restarted, &ran
 }
@@ -238,10 +237,10 @@ func TestInstallFromABundle(t *testing.T) {
 		t.Fatalf("%v", pending)
 	}
 	staged := filepath.Join(dir, "updates", "staging", "2.1.0")
-	if !exists(filepath.Join(staged, "server.js")) || exists(filepath.Join(staged, "state.enc")) {
+	if !exists(filepath.Join(staged, "bin", ProgramName(runtime.GOOS, runtime.GOARCH))) || exists(filepath.Join(staged, "state.enc")) {
 		t.Fatal("the staged copy is wrong (a protected name came with it?)")
 	}
-	if len(*ran) != 1 || (*ran)[0] != "node "+filepath.Join("scripts", "self-check.js")+" in 2.1.0" {
+	if len(*ran) != 1 || (*ran)[0] != filepath.Join(staged, "bin", ProgramName(runtime.GOOS, runtime.GOARCH))+" -check -app "+staged+" in 2.1.0" {
 		t.Fatalf("%v", *ran)
 	}
 	st = u.Status()
@@ -250,7 +249,7 @@ func TestInstallFromABundle(t *testing.T) {
 		t.Fatalf("%v", p)
 	}
 	logText, _ := json.Marshal(p["log"])
-	for _, want := range []string{"Updating from 2.0.0 to 2.1.0", "matches GitHub", "Included in the release: 2 packages", "self-check ok"} {
+	for _, want := range []string{"Updating from 2.0.0 to 2.1.0", "matches GitHub", "self-check ok: sbs-server ok"} {
 		if !strings.Contains(string(logText), want) {
 			t.Errorf("log lacks %q: %s", want, logText)
 		}
@@ -279,9 +278,9 @@ func TestAFailedInstallChangesNothing(t *testing.T) {
 		"checksum": {gz: func(t *testing.T) []byte { return release(t, "2.1.0") }, digest: "sha256:" + strings.Repeat("0", 64), want: "does not match the release's checksum"},
 		"version":  {gz: func(t *testing.T) []byte { return release(t, "2.2.0") }, want: "says version 2.2.0, not 2.1.0"},
 		"redirect": {gz: func(t *testing.T) []byte { return release(t, "2.1.0") }, where: "https://evil.example/x", want: "somewhere unexpected"},
-		"no node_modules": {gz: func(t *testing.T) []byte {
+		"no program": {gz: func(t *testing.T) []byte {
 			return tarGz(t, []entry{{name: "t/package.json", data: `{"version":"2.1.0"}`}})
-		}, want: "no installed dependencies"},
+		}, want: "no program for this machine"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir, gh, u, _, _ := setup(t, "2.0.0")
@@ -314,6 +313,21 @@ func TestAFailedInstallChangesNothing(t *testing.T) {
 				t.Fatalf("%v", p["state"])
 			}
 		})
+	}
+}
+
+// A release with no bundle (one made by hand) is not offered for install.
+func TestAReleaseWithoutABundleIsRefused(t *testing.T) {
+	dir, gh, u, _, _ := setup(t, "2.0.0")
+	rel := latestRelease("2.1.0", []byte("x"), true)
+	rel["assets"] = []any{}
+	gh.reply[latestURL] = jsonResp(rel)
+	_, _ = u.Check()
+	if _, err := u.Install(); err == nil || err.Error() != "Release 2.1.0 has no sbs-management-tool-v2.1.0.tar.gz to install from." {
+		t.Fatalf("%v", err)
+	}
+	if exists(filepath.Join(dir, "updates", "staging")) || u.Status()["phase"] != "idle" {
+		t.Fatal("something was started")
 	}
 }
 

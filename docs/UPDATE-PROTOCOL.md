@@ -4,8 +4,8 @@ How an installed copy finds a release, takes it in, restarts into it, and
 goes back when it fails, written as what each side must do and what each
 file holds. `docs/SERVER-STANDARD.md` §12 says why it is built this way; this
 page is the protocol itself, so a server in another language can take part
-in it. The last section says what that means for the first release that is
-not the Node server.
+in it. The last section says how the app moved off Node, and what that
+left in the bundle.
 
 Paths are relative to the install folder. Every JSON file under `updates/`
 is written whole (a temp file, fsync, rename) and read as "missing" when it
@@ -24,8 +24,12 @@ three files:
 | `sbs-management-tool.exe`, `-linux-amd64`, `-linux-arm64` | The single program, for a first install by hand (since 2.75.0; the `.zip` of the folder was dropped in 2.79.0). |
 
 **The bundle** is a gzip'd tar with one top folder,
-`sbs-management-tool-v<version>/`, holding the app (`git archive` of the
-tagged commit) and its production `node_modules`, installed and complete.
+`sbs-management-tool-v<version>/`, holding `package.json` (the version) and
+the program for each machine in `bin/` (`sbs-server-windows-amd64.exe`,
+`sbs-server-linux-amd64`, `sbs-server-linux-arm64`), each carrying the page,
+the rules and its version; since 2.80.0 nothing else but an empty
+`node_modules/.package-lock.json` for older updaters (section 6). Built by
+`scripts/build-bundle.sh`, checked by `go/cmd/check-bundle`.
 Only plain files and folders count: links and devices are skipped when
 unpacking, and a path that is absolute, has a drive letter or climbs out
 with `..` stops it. At most 100 MB downloaded and 300 MB unpacked.
@@ -37,17 +41,16 @@ nothing changes):
    release's asset list), or, when GitHub gives none, the `.sha256` file's
    first word. With neither it is refused.
 2. `package.json` at the top says `"version": "<version>"`, the tag's.
-3. `node_modules/.package-lock.json` exists and lists `packages`.
-4. `node scripts/self-check.js`, run with the installed app's own `node`
-   from inside the unpacked folder, exits within 60 s and prints
-   `self-check ok`.
+3. `bin/sbs-server-<os>-<cpu>` for this machine is there, and run with
+   `-check -app <unpacked folder>` it exits within 60 s and prints
+   `sbs-server ok`.
 
 Top-level names in the bundle that are protected (section 5) are deleted
 from it before it goes in, so a release can never replace them.
 
-A release with no bundle (one made by hand) falls back to GitHub's source
-archive and `npm ci --omit=dev` in the unpacked folder; the release
-workflow never makes one.
+A release with no bundle (one made by hand) is not installed: Install says
+the release has nothing to install from. The release workflow always
+attaches one.
 
 ## 2. Checking
 
@@ -113,9 +116,8 @@ and both run the starter from `updates/run/`.
 
 On Windows, a folder install (a program in `bin/`) prepares its update as
 a single-file install does (`keepSingle`, named `sbs-management-tool.exe`)
-when nothing in it still needs the folder: no node-windows service
-(`daemon/sbsmanagementtool.xml`), and no `daemon/sbs-service.exe` or one
-whose `-version` is 2.75.0 or later. `pending.json` then also carries:
+when nothing in it still needs the folder: no `daemon/sbs-service.exe`, or
+one whose `-version` is 2.75.0 or later. `pending.json` then also carries:
 
 ```json
 { "convert": true, "leaving": ["bin", "public", "start.bat", "server.js", "node_modules", "…"] }
@@ -136,14 +138,12 @@ whose own starter does the swap.
 Exit code 75 means "start me again". Whatever runs the app starts it again
 after it: the Windows service (since 2.73.0 `daemon\sbs-service.exe`,
 `go/internal/service`, which runs the starter itself: at once on 75, after
-5 s otherwise; before that node-windows' wrapper, after any exit, waiting a
-fixed 5 s), systemd (`Restart=on-failure`), and the tray's host (`-tray`, since
-2.77.0; `start.bat`'s `-run` before; on 75 only, at once; `scripts/run.js`
-before 2.74.0). The node-windows wrapper runs `node server.js` in the install folder; the
-others run the program in `bin/`.
+5 s otherwise), systemd (`Restart=on-failure`), and the tray's host (`-tray`,
+since 2.77.0; on 75 only, at once). Each runs the program of the version on
+disk: the single program, or the one in `bin/` in a folder install.
 
 **At start, before the server starts** (the starter's update step,
-`go/internal/updater/swap.go` `StartUp`; `update-boot.js` before 2.72.0),
+`go/internal/updater/swap.go` `StartUp`),
 in this order:
 
 1. **An unfinished swap.** If `updates/journal.json` exists, undo the renames
@@ -164,44 +164,41 @@ in this order:
    starts went by without the version being confirmed), roll back as above
    with the reason "did not stay running" and restart.
 
-"Restart" is the starter exiting 75, after which the launcher starts the
-new `server.js` in the same process (at most 3 times in one process, then
-it exits 75 itself).
+"Restart" is the starter exiting 75, after which what runs it (the service,
+the tray's host, systemd) starts the new version's starter.
 
 **Confirming.** Once the new version has been serving for 60 seconds and
 `package.json` says the version `applied.json` names, set
-`"confirmed": true` and `"confirmedAt"` in it. The starter does this (the
-Node launcher from 2.41.0 to 2.71.0): it asks the server's port over HTTP
+`"confirmed": true` and `"confirmedAt"` in it. The starter does this: it asks the server's port over HTTP
 every 2 s until anything answers, then marks the version good if the same
 server process is still running 60 s later.
 
-### The launcher and the starter (since 2.72.0)
+### The starter
 
-`server.js` runs the launcher (`launcher.js`), which runs the starter, the
-Go server's own program with `-start` (`go/internal/starter`): on Windows
-from a copy in `updates/run/`, since the swap renames `bin/` and Windows
-refuses that while a program in it runs. The starter does the steps above
+The service, the tray's host and systemd run the starter, the program
+itself with `-start` (`go/internal/starter`): on Windows from a copy in
+`updates/run/`, since the swap renames `bin/` (or replaces the single
+program) and Windows refuses that while the program runs. The starter does the steps above
 and then starts the server program as a child process in the install
 folder:
 
 - **Started with** `SBS_LAUNCHED=1` in its environment, stdin a pipe from
-  the starter, stdout and stderr the starter's. The starter is started the
-  same way by the launcher.
+  the starter, stdout and stderr the starter's. The service and the tray's
+  host start the starter the same way.
 - **Stopping.** The server stops (saving what it holds) when its stdin
-  reaches end of file. The launcher closes the starter's on SIGINT or
-  SIGTERM; the starter then closes the server's and ends it if it has not
-  exited 10 s later. If the launcher is killed, nothing may keep running: on
-  Windows the launcher's children are in libuv's job object and the
-  server is in the starter's, each ended with its parent; elsewhere the
-  pipes close, which is a stop.
+  reaches end of file. On a stop (SIGINT, SIGTERM, or its own stdin closing)
+  the starter closes the server's and ends it if it has not exited 10 s
+  later. If the starter is killed, nothing may keep running: on Windows the
+  server is in the starter's job object, ended with it; elsewhere the pipe
+  closes, which is a stop.
 - **Exit codes.** 75 from the server: the starter runs the start-up steps
-  above again; when they changed the files it exits 75 and the launcher
-  starts the new `server.js` in its own process (`startAgain`), otherwise
-  the starter starts the server again (at most 5 times, then it exits 75).
-  Any other code is the starter's exit code, and the launcher's.
-- **The program** is the Go server built for the machine,
-  `bin/sbs-server-<os>-<cpu>` (`launcher.program`, section 6); the starter
-  is the same program with `-start`.
+  above again; when they changed the files it exits 75 and what runs it
+  starts the new version's starter, otherwise the starter starts the server
+  again (at most 5 times, then it exits 75). Any other code is the
+  starter's exit code.
+- **The program** is the single program, or in a folder install
+  `bin/sbs-server-<os>-<cpu>`; the starter is the same program with
+  `-start`.
 
 ### The swap
 
@@ -242,8 +239,8 @@ window: `{ "at", "kind", "version"?, "from"?, "message"? }`, `kind` one of
 `installed`, `rolled-back`, `install-failed`, `rollback-failed`.
 
 `updates/last-run.json` and `updates/timings.json` are the Updates window's
-progress: the steps (`download`, `unpack`, `verify`, `dependencies`,
-`selfcheck`, `restart`) with their times, and how long each took last time.
+progress: the steps (`download`, `unpack`, `verify`, `selfcheck`,
+`restart`; before 2.80.0 also `dependencies`) with their times, and how long each took last time.
 The version that starts after the restart ends the `restart` step: done
 when it is the version the run installed, failed otherwise. They are
 estimates only; a server that ignores them still updates correctly.
@@ -263,58 +260,29 @@ and any name containing `.tmp-`. They are the user's data
 wrapper. A new store needs a new name here, in `protected` in
 `go/internal/updater/boot.go` and in this list together (`test/storage-spec.test.js` checks they agree).
 
-## 6. Handing over to a server in another language
+## 6. How the app moved off Node
 
-Every installed copy runs the Node updater above, and it is that updater,
-not the new release, that decides whether a release goes in. So the first
-release whose server is not Node must still pass section 1 and start under
-section 4, or the copies in the field cannot take it:
+The app began as a Node server. 2.47.0 shipped the Go server beside it in
+`bin/`, with a Node launcher (`server.js`, `launcher.js`) that started it,
+2.67.0 let it answer every route alone, 2.71.0 deleted the Node server's
+code, 2.72.0 moved the start-up steps of section 4 into the Go starter,
+2.73.0 replaced node-windows' Windows service with the Go one, and 2.75.0
+added the single program. Throughout, each release had to pass the checks
+of the updater already installed, which was the Node one until 2.71.0.
 
-- **The service starts `node server.js`.** A Windows service installed
-  before 2.73.0 (node-windows' `daemon/` wrapper) and a systemd unit set up
-  before 2.74.0 do, and neither is replaced by an update (`daemon/` is protected; the unit file is
-  outside the folder). So the release must have a `server.js` that Node can
-  run. Since 2.41.0 it is the launcher above, which already starts the
-  server as a separate program, so a release in another language changes
-  only `launcher.program` and ships its program; the start, stop, restart
-  and confirm path it uses has then run on every installed copy.
-- **The swap is done by the old copy, everything after by the new one.**
-  The version being replaced swaps the release in and then loads the new
-  `server.js`. From then on, every start runs the new release's own
-  bootstrap: it must do all of section 4 with these files, counting the
-  starts and rolling back an unconfirmed version, and it must depend on
-  nothing the release could break. Keeping `update-boot.js` as it is, run
-  by the Node `server.js` before it starts the new program, does that.
-- **The checks of section 1 still apply.** The release needs a
-  `package.json` with its version, a `node_modules/.package-lock.json` that
-  lists packages (node-windows must stay, since the Windows service runs
-  `node_modules/node-windows/lib/wrapper.js` from the install folder), and a
-  `scripts/self-check.js` that prints `self-check ok` once it has checked
-  the new server will start (for a program, that it is there and runs on
-  this machine).
-- **The protected files stay where they are** and in their formats
-  (`docs/STORAGE.md`): the new server reads `state.enc` with the same key.
-- **Something must confirm the new version.** The launcher does (since
-  2.41.0), once the server answers HTTP on its port and keeps running for
-  60 s, so the new server only has to answer, or the bootstrap rolls it back
-  on the fourth start.
-- **The new server must stop when its stdin closes**, and exit 75 to be
-  started again after it prepares an update.
+Since 2.80.0 nothing the app runs, builds or ships uses Node: the bundle
+holds only `package.json` and the programs, and the launcher, the `.bat`
+helpers, node-windows and the updater's Node paths (an `npm ci` fallback,
+`scripts/self-check.js`) are gone. What that leaves:
 
-2.47.0 is that release: it ships the Go server built for Windows and Linux
-in `bin/`, `launcher.program` starts it with `node-server.js` behind it, and
-`scripts/self-check.js` runs it (`-check`) before the swap, so a copy whose
-machine cannot run it keeps the version it has. 2.67.0 started it alone.
-Since 2.68.0 the release holds only what the PC runs (`ship` in
-`scripts/build-bundle.sh`): the launcher's files, the Go server in `bin/`,
-the page, and in `node_modules` only node-windows. Its
-`scripts/self-check.js` checks the launcher's files load, the program runs
-(`-check`), node-windows is there, and the page's script is the built one.
-
-Since 2.72.0 the start-up steps of section 4, restarting the server and
-confirming a new version are Go too: `server.js` runs the starter
-(`sbs-server -start`), and `update-boot.js` is gone. The copies in the field
-take 2.72.0 the old way: their Node launcher swaps it in and loads the new
-`server.js`, which runs the starter, which counts the start and confirms
-the version. A copy that goes back to an earlier release gets that
-release's own `server.js`, `update-boot.js` and launcher back with it.
+- **Updaters of 2.79.0 and earlier** also require
+  `node_modules/.package-lock.json` to exist and list `packages`, so the
+  bundle carries an empty one. It can go once no copy older than 2.80.0 is
+  left. Those updaters then run `bin/`'s program with `-check`, as now.
+- **A Windows service installed before 2.73.0, or a systemd unit set up
+  before 2.74.0, runs `node server.js`**, which no release has any more.
+  Such an install must have its service installed again
+  (`sbs-management-tool.exe install-service`, or the unit file in the
+  repository) before it updates to 2.80.0.
+- **A folder install** (`bin/`) still updates: the bundle's `bin/` replaces
+  its own, and on Windows it becomes the single program (section 3).

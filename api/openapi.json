@@ -19623,10 +19623,6 @@
             "autoCheck"
            ],
            "type": "object"
-          },
-          "serviceReinstall": {
-           "type": "boolean",
-           "description": "As in GET /api/update/status."
           }
          },
          "required": [
@@ -19642,7 +19638,6 @@
           "previous",
           "progress",
           "repo",
-          "serviceReinstall",
           "settings"
          ],
          "type": "object"
@@ -19723,10 +19718,6 @@
             "autoCheck"
            ],
            "type": "object"
-          },
-          "serviceReinstall": {
-           "type": "boolean",
-           "description": "True on Windows while the install folder still runs under the old node-windows service (daemon/sbsmanagementtool.xml): install-service.bat should be run once."
           }
          },
          "required": [
@@ -19742,7 +19733,6 @@
           "previous",
           "progress",
           "repo",
-          "serviceReinstall",
           "settings"
          ],
          "type": "object"

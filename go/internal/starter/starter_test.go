@@ -167,7 +167,7 @@ func TestMissingProgram(t *testing.T) {
 	g := &logs{}
 	o := opts(t, t.TempDir(), "answer", freePort(t), g, make(chan struct{}))
 	o.Program = Program
-	if code := Main(o); code != 1 || !g.has("build it with: npm run build:server") {
+	if code := Main(o); code != 1 || !g.has("build it with: cd go && go build -o ../bin/") {
 		t.Fatal(code, g.l)
 	}
 }

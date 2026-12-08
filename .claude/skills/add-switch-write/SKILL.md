@@ -54,7 +54,7 @@ Read first, every time: `docs/MODULE-STANDARD.md` §0 (rules 1 to 8) and §B6–
 - Add `test/<module>.test.js` with `test/support/fake-snmp.js`, seeded with the
   switch-made rows from step 2. Assert the exact SET plan, the undo on a refused step,
   and that the read-back decides.
-- `npm test` and `npm run build` must pass. For a panel, check it in a browser against
+- `npm test`, `cd go && go test ./...` and `go run ./cmd/build-app` must pass. For a panel, check it in a browser against
   `scripts/replay-server.js` at 1600 px and 390 px wide.
 
 ## 5. Prove it on the switch (needs Joe's typed approval each time)

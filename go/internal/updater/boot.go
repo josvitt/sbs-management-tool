@@ -15,7 +15,7 @@ import (
 	"regexp"
 )
 
-// Restart is the exit code that asks the launcher to run the update step
+// Restart is the exit code that asks the starter to run the update step
 // and start the server again.
 const Restart = 75
 

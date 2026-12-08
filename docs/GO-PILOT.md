@@ -7,19 +7,19 @@ terminals, with `node-server.js` behind it for whatever had not moved yet.
 Since 2.67.0 it answers every route alone, since 2.68.0 the release holds no
 Node server, and in 2.71.0 the Node server's code was deleted from the
 repository, with the hybrid arrangement in the Go server that handed
-requests to it. The contract it was held to stays: `api/`, `test/parity/`,
-the files it keeps (`docs/STORAGE.md`) and the launcher's protocol
-(`launcher.js`, `docs/UPDATE-PROTOCOL.md`).
+requests to it. Since 2.80.0 nothing the app runs, builds or ships uses
+Node. The contract it was held to stays: `api/`, `test/parity/`, the files
+it keeps (`docs/STORAGE.md`) and the update protocol
+(`docs/UPDATE-PROTOCOL.md`).
 
 ## How it is started
 
 `scripts/build-bundle.sh` builds `go/cmd/sbs-server` into the bundle's
 `bin/` for Windows (x64) and Linux (x64, arm64): `sbs-server-<os>-<cpu>`.
-`launcher.program` starts the one for its machine (`-app <folder>`,
-`SBS_NODE` naming the Node that runs the launcher, which the updater checks
-a downloaded release with). `scripts/self-check.js` runs it with `-check`
-before an update is swapped in. The launcher also sets an old Windows
-service definition to a fixed restart wait (`service-location.js`).
+The same programs are the single-file downloads. The service, the tray
+and systemd run the program with `-start` (the starter,
+`go/internal/starter`), which runs it again as the server. The updater runs
+a downloaded release's program with `-check` before it is swapped in.
 
 A few requests the Node server took and the Go server never mapped (a
 SET varbind of a form it does not write, an SNMP settings change with a
@@ -288,12 +288,10 @@ update-progress.js, targz.js and update-boot.js's file helpers;
 under `updates/` (`latest.json`, `settings.json`, `last-run.json`,
 `timings.json`, `pending.json`). A release is downloaded, its SHA-256
 checked, unpacked into `updates/staging/<version>/` and checked with the
-new release's own `node scripts/self-check.js` (`SBS_NODE`; without Node,
-its Go server with `-check`); then the Go server stops Node and exits 75.
+new release's own program with `-check`; then the server exits 75.
 Since 2.72.0 the swap, the rollback and marking a new version good are Go
 too: the starter (`go/internal/starter`, `sbs-server -start`, with
-`go/internal/updater/swap.go`), which `server.js` runs
-(docs/UPDATE-PROTOCOL.md section 4).
+`go/internal/updater/swap.go`; docs/UPDATE-PROTOCOL.md section 4).
 
 Since 2.65.0 the page and its files (`api/static.go`, web.js): `public/`
 as express.static serves it (index.html for a folder, a weak ETag, dotfiles
@@ -307,11 +305,10 @@ the page's errors there, secrets redacted.
 SNMPv3 since 2.47.0 (`go/internal/snmpx/v3.go`: every method the Node server offers, AES-192 and
 AES-256 with Cisco's key extension or Blumenthal's). Every route the page uses is now the Go
 server's. Since 2.74.0 nothing on the PC needs Node: the Windows service
-(2.73.0), `start.bat` (`-run`; `-tray` since 2.77.0) and the systemd unit (`-start`) run the
-program in `bin/`. Node is left only for services installed before 2.73.0,
-which run `server.js` through node-windows until `install-service.bat` is
-run again, so every release still carries `server.js`, `launcher.js` and
-node-windows.
+(2.73.0), the tray (2.77.0) and the systemd unit (`-start`) run the
+program. Until 2.80.0 every release still carried `server.js`,
+`launcher.js` and node-windows for services installed before 2.73.0; since
+2.80.0 none does (docs/UPDATE-PROTOCOL.md section 6).
 
 Since 2.75.0 every release's programs carry the page (`public/`), the rules
 and their version inside them (`go/internal/appfiles`, built with the
@@ -320,12 +317,15 @@ them alone: `sbs-management-tool.exe` and `sbs-management-tool-linux-*`.
 A program uses the files on disk whenever its folder has `public/`, so the
 folder download and a copy of the source work as before; with no
 arguments (a double-click) a bundled program runs the app from its own
-folder and opens the dashboard.
+folder and opens the dashboard. Since 2.80.0 the release bundle holds only
+these programs (in `bin/`) and `package.json`.
 
 ## Layout
 
 ```
-go/cmd/sbs-server      the program: PORT, SBS_BIND, stops when stdin closes under the launcher
+go/cmd/sbs-server      the program: PORT, SBS_BIND, stops when stdin closes under the starter
+go/cmd/build-app       builds public/app.js from public/src/
+go/cmd/check-bundle    checks a release bundle as the PC uses it
 go/internal/api        the HTTP server, guard, headers, credentials, the routes, the browser tests' hooks (testhooks.go)
 go/internal/terminal   the SSH and console terminals over the WebSocket
 go/internal/streams    the syslog and trap receivers
@@ -366,13 +366,13 @@ elsewhere under the same name (the recorded switch in the checks).
   server (`test/e2e/support/serve-go.js`). Its reset uses two hooks the Go
   server offers only with `SBS_TEST_TOKEN` set: `settle` (a save the last
   test left running finishes first) and `flag-settings`.
-- **The bundle, in CI** on Linux and Windows: `scripts/check-bundle.js` runs
-  `scripts/start-check.js` in the unpacked bundle, which starts the program
-  the launcher would, checks it answers, then closes its stdin and checks
-  it stopped.
+- **The bundle, in CI** on Linux and Windows: `go/cmd/check-bundle`
+  unpacks it with the updater's reader, runs this machine's program with
+  `-check`, starts it as the starter would, checks it answers, then closes
+  its stdin and checks it stopped.
 - **Live, on the lab runner**: every switch test (`docs/LAB-RUNNER.md`)
   makes its changes through the Go server (`scripts/lib/switch-test-kit.js`
-  `startApp`). `go-front` checks the launcher picks the built server, its
+  `startApp`). `go-front` checks the built server alone, its
   collector's first read, the config history and a write read back;
   `receivers` the syslog and trap receivers; `terminal` the SSH terminal
   over the page's WebSocket.

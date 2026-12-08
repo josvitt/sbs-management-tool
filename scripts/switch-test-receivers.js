@@ -3,7 +3,7 @@
 /**
  * Live test of the syslog and trap receivers in the Go server
  * (go/internal/streams, docs/GO-PILOT.md) on the lab switch, with the Go
- * server in front as the launcher starts it.
+ * server in front as the starter starts it.
  *
  *   SBS_LAB_HOST=<lab switch> SBS_COMM=<community> node scripts/switch-test-receivers.js <address> [results folder]
  *
@@ -85,10 +85,7 @@ function openStream(pathname) {
   try {
     const built = process.env.SBS_GO_SERVER || buildServer();
     dir = installFolder([{ id: 'a1b2c3d4e5f60719', host, target: { host, port: 161, version: '2c', community }, interval: 3600 }]);
-    const prog = require('../launcher').goProgram(dir, process.platform, process.arch);
-    fs.mkdirSync(path.dirname(prog.file), { recursive: true });
-    fs.copyFileSync(built, prog.file);
-    fs.chmodSync(prog.file, 0o755);
+    const prog = require('./lib/go-server').installProgram(dir, built);
     // The receivers on their own ports, as installed.
     go = await startServer(prog.command, prog.args, dir, PORT, Object.assign({}, prog.env,
       { TFTP_PORT: '', SYSLOG_PORT: '', TRAP_PORT: '', COLLECT_INITIAL_DELAY_MS: '200' }));

@@ -4,17 +4,16 @@
  * Where an update is, for the Updates window: its steps, how far each one
  * has got, a log, and a rough time left.
  *
- * The Node server's run bookkeeping, kept for the browser tests (the Go
- * server's is go/internal/updater): updater.js made one run per Install and
- * called begin / progress / end / fail / line as it worked. The run is kept in memory for the status route
+ * The Go server's run bookkeeping (go/internal/updater/progress.go) as the
+ * browser tests build it: one run per Install, with begin / progress / end
+ * / fail / line called as it works. The run is kept in memory for the status route
  * and written to updates/last-run.json at each step boundary, so the next
  * version (after the restart) can still show the log and finish the
  * "restart" step with how long it took.
  *
  * The time left comes from how long each step took the last time an update
  * ran on this machine (updates/timings.json); before the first one it uses
- * DEFAULT_MS. A step that reports a fraction (bytes downloaded, packages
- * installed) is estimated from its own rate instead.
+ * DEFAULT_MS. A step that reports a fraction (bytes downloaded) is estimated from its own rate instead.
  *
  * Pure bookkeeping: no network, no child processes, only plain objects.
  */
@@ -23,18 +22,14 @@ const STEPS = [
   { id: 'download', label: 'Download the release' },
   { id: 'unpack', label: 'Unpack it' },
   { id: 'verify', label: 'Check it is the right version' },
-  { id: 'dependencies', label: 'Check its dependencies' },
   { id: 'selfcheck', label: 'Check the new version loads' },
   { id: 'restart', label: 'Restart into the new version' }
 ];
 // First-update guesses, from updates on a Windows service install.
-const DEFAULT_MS = { download: 15000, unpack: 3000, verify: 1000, dependencies: 90000, selfcheck: 10000, restart: 30000 };
-// A release bundle carries its node_modules, so that step only checks them.
-const BUNDLED_DEPENDENCIES_MS = 1000;
+const DEFAULT_MS = { download: 15000, unpack: 3000, verify: 1000, selfcheck: 10000, restart: 30000 };
 const MAX_LOG = 400;
 
-// estMs: step id -> estimate that wins over timings and DEFAULT_MS (a run
-// from a bundle, whose dependencies step is not the last npm run's length).
+// estMs: step id -> estimate that wins over timings and DEFAULT_MS.
 function createRun({ version, from, timings, now, estMs }) {
   const clock = now || Date.now;
   const t = (timings && timings.steps) || {};
@@ -141,4 +136,4 @@ function timingsOf(run, previous) {
   return { at: new Date().toISOString(), steps, bytes };
 }
 
-module.exports = { STEPS, DEFAULT_MS, BUNDLED_DEPENDENCIES_MS, createRun, track, estimate, timingsOf };
+module.exports = { STEPS, DEFAULT_MS, createRun, track, estimate, timingsOf };

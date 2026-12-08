@@ -45,6 +45,21 @@ function installFolder(switches) {
   return dir;
 }
 
+/**
+ * The program built for this machine, put where a folder install has it
+ * (bin/sbs-server-<os>-<cpu>), with how to run it there: { file, command,
+ * args, env }.
+ */
+function installProgram(dir, built) {
+  const os = { win32: 'windows', linux: 'linux', darwin: 'darwin' }[process.platform];
+  const cpu = { x64: 'amd64', arm64: 'arm64' }[process.arch];
+  const file = path.join(dir, 'bin', 'sbs-server-' + os + '-' + cpu + (os === 'windows' ? '.exe' : ''));
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.copyFileSync(built, file);
+  fs.chmodSync(file, 0o755);
+  return { file, command: file, args: ['-app', dir], env: {} };
+}
+
 async function waitFor(url, ms, proc, out) {
   const end = Date.now() + ms;
   for (;;) {
@@ -57,7 +72,7 @@ async function waitFor(url, ms, proc, out) {
 
 /**
  * Start a server program in an install folder on a port, the way the
- * launcher does (stdin a pipe, SBS_LAUNCHED=1). Returns { port, stop, output }.
+ * starter does (stdin a pipe, SBS_LAUNCHED=1). Returns { port, stop, output }.
  */
 async function startServer(command, args, dir, port, env) {
   let out = '';
@@ -114,4 +129,4 @@ async function waitForSnapshot(port, host, ms) {
   }
 }
 
-module.exports = { ROOT, buildServer, installFolder, startServer, ask, waitForSnapshot };
+module.exports = { ROOT, buildServer, installFolder, installProgram, startServer, ask, waitForSnapshot };

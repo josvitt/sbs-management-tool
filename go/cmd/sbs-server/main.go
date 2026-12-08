@@ -1,7 +1,7 @@
 // Command sbs-server is the SBS Management Tool's server, run from an
-// install folder (its working folder, or -app). The launcher starts it
-// (launcher.js): PORT and SBS_BIND say where it listens, and with
-// SBS_LAUNCHED=1 it stops when its stdin closes. It answers every route
+// install folder (its working folder, or -app). The starter starts it
+// (-start, internal/starter): PORT and SBS_BIND say where it listens, and
+// with SBS_LAUNCHED=1 it stops when its stdin closes. It answers every route
 // itself. With -start it is the starter instead (internal/starter), which
 // runs the update step and starts the server in bin/. With -tray it is the
 // app on a Windows desktop, with an icon by the clock and no window
@@ -50,15 +50,15 @@ func main() {
 	}
 	cwd, _ := os.Getwd()
 	appDir := flag.String("app", cwd, "the install folder")
-	check := flag.Bool("check", false, "check that the server starts in the install folder, then exit (scripts/self-check.js)")
+	check := flag.Bool("check", false, "check that the server starts in the install folder, then exit (the updater checks a downloaded release with it)")
 	routes := flag.Bool("routes", false, "print the routes it answers as one JSON line after ROUTES, then exit (scripts/api-contract.js)")
 	start := flag.Bool("start", false, "be the starter: run the update step, start the server in bin/ and stay with it (internal/starter)")
 	runHere := flag.Bool("run", false, "run the app in this window: the starter, started again after an update, until Ctrl+C; internal/service")
-	tray := flag.Bool("tray", false, "run the app with no window and an icon by the clock (start.bat, a double-click, the sign-in start); internal/desktop")
+	tray := flag.Bool("tray", false, "run the app with no window and an icon by the clock (a double-click, the sign-in start); internal/desktop")
 	trayRun := flag.Bool("tray-run", false, "what -tray hands over to: the app and its icon, from the copy in daemon\\ (internal/desktop)")
 	open := flag.Bool("open", false, "with -run or -tray: open the dashboard in the browser once it answers")
 	showVersion := flag.Bool("version", false, "print the version the program was built for, then exit")
-	svcAct := flag.String("service", "", "the Windows service: install, uninstall (install-service.bat, uninstall-service.bat) or run (what Windows starts); internal/service")
+	svcAct := flag.String("service", "", "the Windows service: install, uninstall (the install-service and uninstall-service words) or run (what Windows starts); internal/service")
 	flag.Parse()
 	if *showVersion {
 		v := appfiles.Version
@@ -143,7 +143,7 @@ func main() {
 
 	stop := make(chan string, 1)
 	if os.Getenv("SBS_LAUNCHED") == "1" {
-		go func() { _, _ = io.Copy(io.Discard, os.Stdin); stop <- "launcher stopped" }()
+		go func() { _, _ = io.Copy(io.Discard, os.Stdin); stop <- "starter stopped" }()
 	}
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
@@ -166,7 +166,7 @@ func main() {
 	select {
 	case why = <-stop:
 	case code = <-srv.RestartRequested():
-		// An update is prepared, or a rollback asked for: the launcher runs
+		// An update is prepared, or a rollback asked for: the starter runs
 		// the update step on 75 and starts the server again.
 		why = "update"
 	}

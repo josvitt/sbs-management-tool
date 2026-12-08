@@ -7,8 +7,7 @@ import (
 	"strings"
 )
 
-// Where the service can run from (what service-location.js checked for
-// node-windows). The service runs as LocalService, which gets rights on the
+// Where the service can run from. The service runs as LocalService, which gets rights on the
 // app folder only, not on the folders above it, and a profile such as
 // C:\Users\Administrator (with its Desktop, Documents and Downloads) is open
 // only to its owner, Administrators and SYSTEM. So the install refuses any
@@ -108,15 +107,4 @@ func LogTailNamed(appDir, name string, count int) string {
 		lines = lines[len(lines)-count:]
 	}
 	return strings.Join(lines, "\n")
-}
-
-// OldService is node-windows' service of an install folder: the files it
-// keeps in daemon/ (WinSW and its definition) while it is installed.
-const OldService = "sbsmanagementtool"
-
-// NeedsReinstall says the folder still runs under the node-windows service,
-// which needs Node: install-service.bat moves it to the Go one.
-func NeedsReinstall(appDir string) bool {
-	_, err := os.Stat(filepath.Join(appDir, "daemon", OldService+".xml"))
-	return err == nil
 }

@@ -85,12 +85,10 @@ cd go
 go build -ldflags "-H windowsgui" -o ../bin/sbs-server-windows-amd64.exe ./cmd/sbs-server
 ```
 
-(`-H windowsgui` makes it a program with no command window; `npm run
-build:server` does the same. On Linux, leave it out and use
-`-o ../bin/sbs-server-linux-amd64`.) Then run
+(`-H windowsgui` makes it a program with no command window. On Linux, leave
+it out and use `-o ../bin/sbs-server-linux-amd64`.) Then run
 `bin\sbs-server-windows-amd64.exe` (or `bin/sbs-server-linux-amd64 -run` on
-Linux): a build of the source reads the page from `public/` beside it. Node is only needed to work on
-the app itself (see [Development](#development)).
+Linux): a build of the source reads the page from `public/` beside it.
 
 ## Run it as a service (recommended)
 
@@ -108,9 +106,6 @@ starts again after a reboot, before anyone signs in.
 
    Or open a command prompt **as administrator** and run
    `start /wait C:\sbs-management-tool\sbs-management-tool.exe install-service`.
-   (A folder install that hasn't moved to the single program yet has
-   **`install-service.bat`**: right-click it and choose *Run as
-   administrator*.)
 3. Open the dashboard at `http://localhost:3000` and add your switches there.
 
 The service is called "SBS Management Tool". It runs with no window under
@@ -125,7 +120,7 @@ look at the logs, open the folder as an administrator: Windows offers a
 
 To remove the service, run
 `start /wait C:\sbs-management-tool\sbs-management-tool.exe uninstall-service` as
-administrator (or **`uninstall-service.bat`** in an older folder install). Uninstalling gives the
+administrator. Uninstalling gives the
 folder its usual permissions back. Your switches, history and logs stay.
 
 **Linux:** use the `sbs-management-tool.service` systemd unit. The comments
@@ -137,11 +132,10 @@ them.
 
 ### Moving from an older install
 
-- **Service installed before 2.73.0:** that service runs through Node. It
-  keeps working, and the Updates window asks you to run
-  **`install-service.bat`** (or `sbs-management-tool.exe install-service`)
-  as administrator once to move to the new one. After that, Node isn't used
-  any more and you can uninstall it.
+- **Service installed before 2.73.0 (the one that ran through Node):**
+  since 2.80.0 the app has no Node code at all, so that service can no
+  longer update. Run `sbs-management-tool.exe install-service` as
+  administrator once to replace it, then uninstall Node.
 - **Service installed before 2.76.0:** run the install once more as
   administrator to make the folder private.
 - **The folder download (`start.bat` and a `bin` folder):** on Windows, the
@@ -258,14 +252,19 @@ All of these are in the app folder. None of them are replaced by an update.
 
 ## Development
 
-Working on the app itself needs [Go](https://go.dev/dl/) for the server and
-[Node](https://nodejs.org/) for building the browser code and running the
-tests. Running the app doesn't need Node.
+The app is written in Go (`go/`) and the browser code in plain JavaScript
+(`public/`). Working on it needs [Go](https://go.dev/dl/), and
+[Node](https://nodejs.org/) only to run the browser tests and the tests in
+`test/`. Nothing the app runs, builds or ships uses Node.
 
-- `npm run build:server` builds the server into `bin/`.
+- `cd go && go build ./cmd/sbs-server` builds the server; `go test ./...`
+  runs its tests.
 - The browser code is in `public/src/`, one file per feature.
-  `npm run build` joins it into `public/app.js`, which the page loads.
-- `npm test` runs the tests. They include a replay of a real
+  `cd go && go run ./cmd/build-app` joins it into `public/app.js`, which the
+  page loads (`go test ./...` fails while the two differ).
+- `scripts/build-bundle.sh` builds what a release carries, and
+  `go run ./cmd/check-bundle` checks it.
+- `npm test` runs the tests in `test/`. They include a replay of a real
   C1300-24MGP-4X with private details removed (`test/fixtures/live/`).
   GitHub runs them on every push and pull request.
 - `npm run test:e2e` runs the browser tests (`test/e2e/`, Playwright):
