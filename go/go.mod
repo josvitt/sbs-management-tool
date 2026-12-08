@@ -12,15 +12,14 @@ require (
 	github.com/dop251/goja_nodejs v0.0.0-20261204204235-85041cb04762
 	github.com/gorilla/websocket v1.5.3
 	github.com/gosnmp/gosnmp v1.47.0
-	go.bug.st/serial v1.6.4
+	go.bug.st/serial v1.8.0
 	golang.org/x/crypto v0.42.0
-	golang.org/x/sys v0.36.0
+	golang.org/x/sys v0.43.0
 	golang.org/x/text v0.43.0
 )
 
 require (
 	github.com/chromedp/sysutil v1.1.0 // indirect
-	github.com/creack/goselect v0.1.2 // indirect
 	github.com/dlclark/regexp2/v2 v2.11.0 // indirect
 	github.com/go-json-experiment/json v0.0.0-20250725192818-e39067aee2d2 // indirect
 	github.com/go-sourcemap/sourcemap v2.1.4+incompatible // indirect
