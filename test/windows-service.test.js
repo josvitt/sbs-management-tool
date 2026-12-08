@@ -119,6 +119,7 @@ test('-run from a copy in daemon\\ takes in an update and answers', { skip: !pro
   const port = await freePort();
   const url = 'http://127.0.0.1:' + port + '/';
   const run = path.join(dir, 'daemon', 'sbs-run.exe');
+  fs.mkdirSync(path.dirname(run), { recursive: true });
   fs.copyFileSync(path.join(dir, 'bin', prog.name), run);
   const env = Object.assign({}, process.env, { PORT: String(port), SYSLOG_PORT: String(port + 10), TRAP_PORT: String(port + 11), TFTP_PORT: String(port + 12) });
   let out = '';
