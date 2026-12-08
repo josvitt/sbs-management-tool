@@ -154,6 +154,10 @@ type Options struct {
 	// Samples, when set, keeps every JSON answer under /api/ that passes
 	// through the app's port in this file (samples.go).
 	Samples string
+	// RealSwitch starts the app with no recorded switch behind it, nothing
+	// saved and no test settings: the lab tests (internal/labkit) point it
+	// at a real switch.
+	RealSwitch bool
 }
 
 // App is the server running with its recorded switch.
@@ -202,15 +206,15 @@ func Start(o Options) (*App, error) {
 	if err != nil {
 		return nil, err
 	}
-	sw, err := testswitch.Load(root, o.Recording)
-	if err != nil {
-		return nil, err
+	a := &App{out: &lockedBuffer{}, done: make(chan struct{})}
+	if !o.RealSwitch {
+		if a.Switch, err = testswitch.Load(root, o.Recording); err != nil {
+			return nil, err
+		}
+		if a.Agent, err = testswitch.Listen(a.Switch, 0); err != nil {
+			return nil, err
+		}
 	}
-	agent, err := testswitch.Listen(sw, 0)
-	if err != nil {
-		return nil, err
-	}
-	a := &App{Switch: sw, Agent: agent, out: &lockedBuffer{}, done: make(chan struct{})}
 	fail := func(err error) (*App, error) {
 		a.Stop()
 		return nil, err
@@ -243,9 +247,11 @@ func Start(o Options) (*App, error) {
 	env := map[string]string{
 		"PORT": strconv.Itoa(serverPort), "SBS_LAUNCHED": "1",
 		"SYSLOG_PORT": strconv.Itoa(a.Port + 10), "TRAP_PORT": strconv.Itoa(a.Port + 11), "TFTP_PORT": strconv.Itoa(a.Port + 12),
-		"SBS_SNMP_REDIRECT": Host + "=127.0.0.1:" + strconv.Itoa(agent.Port),
-		"SBS_TEST_TOKEN":    a.Token,
-		"SNMP_MAX_RPS":      "100000", "WRITE_QUIET_MS": "200", "COLLECT_INITIAL_DELAY_MS": "200",
+	}
+	if !o.RealSwitch {
+		env["SBS_SNMP_REDIRECT"] = Host + "=127.0.0.1:" + strconv.Itoa(a.Agent.Port)
+		env["SBS_TEST_TOKEN"] = a.Token
+		env["SNMP_MAX_RPS"], env["WRITE_QUIET_MS"], env["COLLECT_INITIAL_DELAY_MS"] = "100000", "200", "200"
 	}
 	for k, v := range o.Env {
 		env[k] = v
@@ -282,8 +288,10 @@ func Start(o Options) (*App, error) {
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
-	if err := a.Reset(nil); err != nil {
-		return fail(err)
+	if !o.RealSwitch {
+		if err := a.Reset(nil); err != nil {
+			return fail(err)
+		}
 	}
 	return a, nil
 }
