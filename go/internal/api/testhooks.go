@@ -10,7 +10,7 @@ import (
 // testHeader carries SBS_TEST_TOKEN on a test hook's request.
 const testHeader = "X-SBS-Internal"
 
-// testRoutes are the browser tests' reset hooks (test/e2e/support/serve-go.js),
+// testRoutes are the browser tests' reset hooks (internal/testapp),
 // only with SBS_TEST_TOKEN set and only for a request that carries it:
 // settle waits out a write still under way (a save the last test left
 // running), flag-settings has the settings tables read afresh on the next

@@ -1,0 +1,37 @@
+package e2e
+
+import "testing"
+
+// The recording of .253 with what it answered on 2 Dec 2026: no port
+// protected, UDLD off switch-wide and every port on the default, Green
+// Ethernet off switch-wide with short reach set on ports 17 to 24.
+func TestPortTabsProtectThePort(t *testing.T) {
+	p := open(t)
+	p.GetByRole("button", Name("gi1/0/3, Up")).Click()
+	popup := p.GetByRole("dialog", Name("gi1/0/3"))
+	popup.GetByRole("button", Name("Green Ethernet"), Exact()).Click()
+	popup.GetByText(R(`Off for the whole switch, so this waits`)).First().ToBeVisible()
+	popup.GetByRole("button", Name("Port"), Exact()).Click()
+	popup.GetByText("Protected port", Exact()).ToBeVisible()
+	popup.GetByText("UDLD", Exact()).ToBeVisible()
+	sel := popup.GetByRole("combobox").Filter(Has(p.GetByRole("option", Name("protected"), Exact())))
+	sel.SelectOption("1")
+	popup.GetByRole("button", Name("Apply protected port")).Click()
+	popup.ToBeHidden()
+	p.GetByText("Apply protected port failed").ToHaveCount(0)
+}
+
+func TestUDLDAndGreenEthernetPages(t *testing.T) {
+	p := open(t)
+	openSection(p, "Port Management", "UDLD")
+	p.GetByRole("heading", Name("UDLD Global Settings"), Level(3)).ToBeVisible()
+	p.Locator("#card-b_portfeatures").GetByText("Green Ethernet", Exact()).ToBeHidden()
+	udld := p.GetByRole("combobox", Name("UDLD for the whole switch"))
+	udld.ToHaveValue("disabled")
+	udld.SelectOption("normal")
+	p.GetByRole("row", Name(R(`^UDLD Checks`))).GetByRole("button", Name("Set")).Click()
+	udld.ToHaveValue("normal")
+	openSection(p, "Port Management", "Green Ethernet")
+	p.GetByText("Energy saving (EEE)", Exact()).ToBeVisible()
+	p.GetByText(R(`The ports use 12\.4 W now; the switch puts the most they could use without Green Ethernet at 32 W\. Saved by Green Ethernet so far: 0 Wh\.`)).ToBeVisible()
+}

@@ -6,6 +6,8 @@ toolchain go1.26.11
 
 require (
 	github.com/andybalholm/brotli v1.2.0
+	github.com/chromedp/cdproto v0.0.0-20250724212937-08a3db8b4327
+	github.com/chromedp/chromedp v0.14.2
 	github.com/gorilla/websocket v1.5.3
 	github.com/gosnmp/gosnmp v1.47.0
 	go.bug.st/serial v1.6.4
@@ -14,4 +16,11 @@ require (
 	golang.org/x/text v0.29.0
 )
 
-require github.com/creack/goselect v0.1.2 // indirect
+require (
+	github.com/chromedp/sysutil v1.1.0 // indirect
+	github.com/creack/goselect v0.1.2 // indirect
+	github.com/go-json-experiment/json v0.0.0-20250725192818-e39067aee2d2 // indirect
+	github.com/gobwas/httphead v0.1.0 // indirect
+	github.com/gobwas/pool v0.2.1 // indirect
+	github.com/gobwas/ws v1.4.0 // indirect
+)
