@@ -50,7 +50,8 @@ func TestDropsAsRecorded(t *testing.T) {
 	p.GetByText("No port has an SFP module plugged in.").ToBeVisible()
 	p.GetByRole("row", Name(R(`Access lists, QoS and the rest.*122 of 938 \(13%\)`))).ToBeVisible()
 	p.GetByRole("row", Name(R(`IPv4 routes.*8 of 896`))).ToBeVisible()
-	p.GetByRole("row", Name(RI(`^gi1\/0\/1 .*Delivering power`))).ToBeVisible()
+	// PoE is on Health now, under the front panel.
+	p.Locator("#card-b_poedetail").ToHaveCount(0)
 }
 
 func TestDropsResetStormAsksOnceMore(t *testing.T) {

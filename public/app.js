@@ -1389,6 +1389,10 @@
     // Every port as it sits on the switch, coloured by state (33-shell.js).
     { key: 'frontpanel', title: 'Front panel', page: 'home',
       needs: (s) => s.health && s.health.interfaces.length },
+    // What each PoE port draws and the faults it has counted, under the
+    // front panel (39-drops.js). Key kept from when it sat on Drops and
+    // hardware; restoreLayout moves it here.
+    { key: 'poedetail', title: 'PoE', page: 'home', needs: (s) => !!(s.health && (s.health.poePorts || []).length) },
     // Every check the readings above it do not already show, with its rule
     // and its reading (36-pages.js). It shows no title: its header holds only
     // its state and Edit checks; the title stays for screen readers.
@@ -1407,7 +1411,6 @@
     { key: 'qdrops', title: 'Queue drops', page: 'drops', needs: () => true },
     { key: 'stormdrops', title: 'Storm control drops', page: 'drops', size: 'half', needs: () => true },
     { key: 'tcam', title: 'Hardware tables', page: 'drops', size: 'half', needs: () => true },
-    { key: 'poedetail', title: 'PoE on every port', page: 'drops', needs: (s) => !!(s.health && (s.health.poePorts || []).length) },
     { key: 'sfp', title: 'SFP modules', page: 'drops', needs: () => true },
 
     // ---- Configure (the switch's own chapters: 36-pages.js NAV) ----
@@ -1600,8 +1603,9 @@
   // Design v4 draws every card open; only Health can hide a card (Arrange
   // this page). The layout generation a saved layout was made under
   // (restoreLayout): 3 is the v3 Overview (v1.19), 4 the rebuilt
-  // Configuration (v1.20), 5 the section list (v2.0).
-  const LAYOUT_V = 5;
+  // Configuration (v1.20), 5 the section list (v2.0), 6 PoE on Health
+  // under the front panel (v2.92).
+  const LAYOUT_V = 6;
 
   function defaultPanels() {
     return BUILTIN.map((b) => ({
@@ -2134,6 +2138,17 @@
           appLog('info', 'Added a panel that postdates the saved layout',
             { host: s.host, panel: b.title });
         });
+        // Before v2.92 PoE sat on Drops and hardware: a layout saved then
+        // has it after Health's own cards. Put it under the front panel once;
+        // a layout saved since keeps wherever it was arranged.
+        if (s.panels.some((pn) => pn.kind === 'builtin' && (pn.v || 0) < 6)) {
+          const i = s.panels.findIndex((pn) => pn.key === 'poedetail');
+          const f = s.panels.findIndex((pn) => pn.key === 'frontpanel');
+          if (i >= 0 && f >= 0) {
+            const [poe] = s.panels.splice(i, 1);
+            s.panels.splice(s.panels.findIndex((pn) => pn.key === 'frontpanel') + 1, 0, poe);
+          }
+        }
         if (l.refresh && l.refresh.interval) {
           s.interval = l.refresh.interval;
           if (s.intervalInput) s.intervalInput.value = l.refresh.interval;
@@ -19670,7 +19685,7 @@
       ['CoS to queue', 'qos'], ['DSCP to queue', 'qos'], ['Rate limit', 'qos'], ['Reboot later', 'reboot'], ['Wireshark capture', 'capture'], ['RMON alarms', 'monitor'], ['Port history', 'monitor'], ['sFlow', 'sflow'], ['SSH', 'connection'], ['Console cable', 'connection'],
       ['SNMP sign-in', 'connection'], ['How often the switch is read', 'connection'], ['PoE', 'poe'], ['Shut down a port', 'ports'],
       ['Logging levels', 'activity'], ['Log buffer', 'activity'], ['Failed sign-ins', 'who'], ['UDLD', 'udld'], ['Green Ethernet', 'green'], ['Protected ports', 'ports'],
-      ['TCAM', 'drops'], ['Dropped packets', 'drops'], ['SFP light levels', 'drops'], ['Transceiver temperature', 'drops'], ['PoE faults', 'drops'], ['Routes in hardware', 'drops'],
+      ['TCAM', 'drops'], ['Dropped packets', 'drops'], ['SFP light levels', 'drops'], ['Transceiver temperature', 'drops'], ['PoE faults', 'home'], ['Routes in hardware', 'drops'],
       ['PoE power limit', 'poe'], ['LLDP-MED network policies', 'voice'], ['Login banners', 'login'], ['Sign-in lockout', 'login'], ['HTTPS certificate', 'ssl'], ['Sign-in methods', 'mgmtauth'], ['Idle timeout', 'users'],
       ['SSH keys', 'ssh'], ['Public key sign-in', 'ssh'], ['Traceroute', 'traceroute'], ['Crash history', 'activity']];
     for (const [t, pg] of extra) {
@@ -20661,14 +20676,14 @@
   // =================================================================
   // 39-drops.js: Watch > Drops and hardware. Read-only views of what the
   // switch dropped and how full its hardware is: drops in each port's
-  // queues, storm control drops, PoE on every port, SFP module readings
-  // and the hardware tables.
+  // queues, storm control drops, SFP module readings and the hardware
+  // tables. The PoE card drawn here sits on Health, under the front panel.
   // =================================================================
 
   // Keyed panels with a server-side reader (standard B1 family b2). Queue
   // drops, Storm control drops, SFP modules and Hardware tables draw from
   // SERVER_PANELS.watch (switch-watch.js), read with every full collection
-  // because its counters move. PoE on every port draws from the Port
+  // because its counters move. PoE (on Health) draws from the Port
   // features reader (switch-ports.js readPoe), which already carries the
   // 802.3bt detail, so it costs the switch nothing more.
   //
@@ -20765,7 +20780,7 @@
       }))), () => resetBtn(s, 'watch', { what: 'storm', ports: Array.from(new Set(rows.map((r) => r.ifIndex))) }, 'storm control drops'));
   }
 
-  // ---- PoE on every port ----
+  // ---- PoE (on Health, under the front panel) ----
 
   // From the Port features reader: what each PoE port draws, its class on
   // each pair set (802.3bt) and the faults it has counted. Only ports that

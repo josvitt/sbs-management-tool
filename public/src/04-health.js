@@ -33,6 +33,10 @@
     // Every port as it sits on the switch, coloured by state (33-shell.js).
     { key: 'frontpanel', title: 'Front panel', page: 'home',
       needs: (s) => s.health && s.health.interfaces.length },
+    // What each PoE port draws and the faults it has counted, under the
+    // front panel (39-drops.js). Key kept from when it sat on Drops and
+    // hardware; restoreLayout moves it here.
+    { key: 'poedetail', title: 'PoE', page: 'home', needs: (s) => !!(s.health && (s.health.poePorts || []).length) },
     // Every check the readings above it do not already show, with its rule
     // and its reading (36-pages.js). It shows no title: its header holds only
     // its state and Edit checks; the title stays for screen readers.
@@ -51,7 +55,6 @@
     { key: 'qdrops', title: 'Queue drops', page: 'drops', needs: () => true },
     { key: 'stormdrops', title: 'Storm control drops', page: 'drops', size: 'half', needs: () => true },
     { key: 'tcam', title: 'Hardware tables', page: 'drops', size: 'half', needs: () => true },
-    { key: 'poedetail', title: 'PoE on every port', page: 'drops', needs: (s) => !!(s.health && (s.health.poePorts || []).length) },
     { key: 'sfp', title: 'SFP modules', page: 'drops', needs: () => true },
 
     // ---- Configure (the switch's own chapters: 36-pages.js NAV) ----
@@ -244,8 +247,9 @@
   // Design v4 draws every card open; only Health can hide a card (Arrange
   // this page). The layout generation a saved layout was made under
   // (restoreLayout): 3 is the v3 Overview (v1.19), 4 the rebuilt
-  // Configuration (v1.20), 5 the section list (v2.0).
-  const LAYOUT_V = 5;
+  // Configuration (v1.20), 5 the section list (v2.0), 6 PoE on Health
+  // under the front panel (v2.92).
+  const LAYOUT_V = 6;
 
   function defaultPanels() {
     return BUILTIN.map((b) => ({
@@ -778,6 +782,17 @@
           appLog('info', 'Added a panel that postdates the saved layout',
             { host: s.host, panel: b.title });
         });
+        // Before v2.92 PoE sat on Drops and hardware: a layout saved then
+        // has it after Health's own cards. Put it under the front panel once;
+        // a layout saved since keeps wherever it was arranged.
+        if (s.panels.some((pn) => pn.kind === 'builtin' && (pn.v || 0) < 6)) {
+          const i = s.panels.findIndex((pn) => pn.key === 'poedetail');
+          const f = s.panels.findIndex((pn) => pn.key === 'frontpanel');
+          if (i >= 0 && f >= 0) {
+            const [poe] = s.panels.splice(i, 1);
+            s.panels.splice(s.panels.findIndex((pn) => pn.key === 'frontpanel') + 1, 0, poe);
+          }
+        }
         if (l.refresh && l.refresh.interval) {
           s.interval = l.refresh.interval;
           if (s.intervalInput) s.intervalInput.value = l.refresh.interval;

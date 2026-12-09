@@ -121,7 +121,7 @@ switch's Port Settings page, and on the app's.
   - PoE | Port Management > PoE
     - Properties | Port Management > PoE
     - Settings | Port Management > PoE (Settings)
-    - Statistics | Watch > Drops and hardware (PoE on every port)
+    - Statistics | Watch > Health (PoE, under the front panel)
   - Green Ethernet | Port Management > Green Ethernet
     - Properties | Port Management > Green Ethernet
     - Port Settings | Port detail, Green Ethernet tab
