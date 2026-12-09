@@ -18,7 +18,7 @@ import (
 // The PnP password (column 13) is written once with a throwaway value and
 // never read; its line in running is masked. Nothing is saved.
 func init() {
-	register(Test{Name: "pnp-settings-probe", Run: runPnpSettingsProbe, Minutes: 25,
+	register(Test{Name: "pnp-settings-probe", Usage: "[--revert]", Run: runPnpSettingsProbe, Minutes: 25,
 		NotInAll: "a read-out for decoding the Plug and Play settings, not a test of the app"})
 }
 
@@ -75,6 +75,35 @@ func runPnpSettingsProbe(k *labkit.Kit, a Args) int {
 		k.Say("    running: " + running())
 	}
 
+	if a.Flag("revert") {
+		k.Say("as found: " + cols("2", "3", "4", "11", "12", "14", "21", "22"))
+		k.Say("running: " + running())
+		set45 := func() { step("set reconnect 45, owner static", []string{"21", "22"}, g("21", 45), i("22", 2)) }
+		k.Say("---- reconnect interval: ways back to the default")
+		set45()
+		step("R1 owner delete (5) alone", []string{"21", "22"}, i("22", 5))
+		set45()
+		step("R2 value 30 alone", []string{"21", "22"}, g("21", 30))
+		set45()
+		step("R3 value 30 + owner default", []string{"21", "22"}, g("21", 30), i("22", 1))
+		step("set 50, owner static (after a revert)", []string{"21", "22"}, g("21", 50), i("22", 2))
+		step("R4 owner default alone", []string{"21", "22"}, i("22", 1))
+		step("R5 value 30 + owner delete", []string{"21", "22"}, g("21", 30), i("22", 5))
+		k.Say("---- server: ways back to the default")
+		step("set IPv4 192.0.2.10, owner static", []string{"2", "3", "4"}, i("2", 1), o("3", []byte{192, 0, 2, 10}), i("4", 2))
+		step("S1 owner delete (5) alone", []string{"2", "3", "4"}, i("4", 5))
+		step("set IPv4 192.0.2.11, owner static", []string{"2", "3", "4"}, i("2", 1), o("3", []byte{192, 0, 2, 11}), i("4", 2))
+		step("S2 owner default alone", []string{"2", "3", "4"}, i("4", 1))
+		k.Say("---- user name and password")
+		step("U1 name alone, owner static", []string{"11", "12", "14"}, o("11", []byte("sbsprobe")), i("12", 2))
+		step("U2 password alone, owner static", []string{"11", "12", "14"}, o("13", []byte("Probe-Only-1")), i("14", 2))
+		step("U3 name, password, owners in one PDU (password first)", []string{"11", "12", "14"}, o("13", []byte("Probe-Only-1")), i("14", 2), o("11", []byte("sbsprobe")), i("12", 2))
+		step("U4 owners delete", []string{"11", "12", "14"}, i("12", 5), i("14", 5))
+		step("U5 owners default, empty values", []string{"11", "12", "14"}, o("11", []byte{}), i("12", 1), o("13", []byte{}), i("14", 1))
+		k.Say("as left: " + cols("2", "3", "4", "11", "12", "14", "21", "22"))
+		k.Say("running: " + running())
+		return k.Finish("RESTORED OK", true, "Compared with the backup by the lab run.")
+	}
 	k.Say("as found: " + cols("2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "14", "15", "16", "17", "18", "19", "20", "21", "22", "26", "27", "28", "29"))
 	k.Say("running: " + running())
 
