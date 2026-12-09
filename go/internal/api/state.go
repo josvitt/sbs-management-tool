@@ -158,6 +158,29 @@ func mergeForSave(incoming []any, stored *vault.State) []any {
 	return out
 }
 
+// keepable is the switches worth saving: each needs an SNMP target with a
+// host, and a switch (snmpKey) is saved once, the first time it is listed.
+// A tab that never got SNMP details is not a switch to bring back, and a
+// second entry for one switch would come back as a second tab for it.
+func keepable(list []any) []any {
+	out := make([]any, 0, len(list))
+	seen := map[string]bool{}
+	for _, x := range list {
+		sw, ok := x.(map[string]any)
+		if !ok {
+			continue
+		}
+		t, _ := sw["target"].(map[string]any)
+		k := snmpKey(t)
+		if k == "" || seen[k] {
+			continue
+		}
+		seen[k] = true
+		out = append(out, sw)
+	}
+	return out
+}
+
 func nowISO() string { return time.Now().UTC().Format("2006-01-02T15:04:05.000Z") }
 
 func (s *Server) stateRoutes() {
@@ -167,7 +190,14 @@ func (s *Server) stateRoutes() {
 		st, bad := s.Vault.Load()
 		var state any
 		if st != nil && !bad {
-			state = publicState(st.Doc)
+			// A list saved before keepable existed may still hold a tab with
+			// no SNMP details or a second entry for one switch: not served.
+			doc := st.Doc
+			if list, ok := doc["switches"].([]any); ok {
+				doc = copyMap(doc)
+				doc["switches"] = keepable(list)
+			}
+			state = publicState(doc)
 		}
 		writeJSON(w, 200, map[string]any{"state": state, "unreadable": bad, "storage": s.Vault.Describe()})
 	})
@@ -189,7 +219,7 @@ func (s *Server) stateRoutes() {
 		if !reads.Truthy(active) {
 			active = nil
 		}
-		saved := s.Vault.Save(map[string]any{"switches": mergeForSave(list, stored), "activeId": active, "savedAt": nowISO()})
+		saved := s.Vault.Save(map[string]any{"switches": mergeForSave(keepable(list), stored), "activeId": active, "savedAt": nowISO()})
 		// The collector polls whatever is saved; it picks up an add or a
 		// removal at once rather than at the next cycle.
 		if s.Collector != nil {

@@ -459,6 +459,7 @@
     const t = buildTarget(s);
     if (!t.host) { showErr(s.targetError, 'Host is required.'); return; }
     showErr(s.targetError, '');
+    if (sendToExistingTab(s, t)) return;
     // Verify the credentials are accepted before committing to the switch: one
     // SNMP GET of sysUpTime with the entered credentials. A bad community or
     // wrong v3 auth fails here, so the user gets an immediate, clear error
@@ -484,6 +485,9 @@
 
   // Commit to the switch once its credentials are verified.
   function proceedHealth(s, t) {
+    // Checked again: another tab may have added the same switch while this
+    // one was waiting for its answer.
+    if (sendToExistingTab(s, t)) return;
     s.target = t; s.host = t.host;
     s.sshHost.value = t.host;
     setTab(s, 'connecting', t.host);
@@ -525,9 +529,16 @@
     // Adding a switch fires several of these in a row; one write will do.
     stateSaveTimer = setTimeout(() => {
       const list = [];
+      const keys = new Set();
       for (const sw of allSwitches()) {
         if (sw.forgotten) continue;
-        if (!sw.target && !sw.consoleTarget) continue;
+        // Only a switch the app can reach over SNMP is remembered. A tab
+        // that never got that far (a console session on a new tab, say)
+        // was only ever a sign-in form, and opening it again next time
+        // would just be a blank tab that will not go away.
+        const key = switchKey(sw.target);
+        if (!key || keys.has(key)) continue;
+        keys.add(key);
         list.push({
           id: sw.savedId || undefined,
           host: sw.host || null,
@@ -639,6 +650,8 @@
       }
       const saved = body.state;
       if (!saved || !Array.isArray(saved.switches) || !saved.switches.length) return false;
+      // The server serves only switches with SNMP details, each once
+      // (keepable, go/internal/api/state.go).
       for (const entry of saved.switches) {
         const sw = createSwitch();
         if (entry.ssh) {
@@ -651,30 +664,26 @@
         sw.savedSecrets = entry.saved || {};
         showSavedSecrets(sw);
         if (entry.console) sw.consoleTarget = entry.console;
-        if (entry.target) {
-          sw.target = entry.target;
-          sw.host = entry.host || entry.target.host;
-          applyTargetToForm(sw, entry.target);
-          setTab(sw, '', sw.host);
-          // createSwitch has already run initHealth. Running it again wired a
-          // second Save and connect handler, so changing a saved switch's
-          // community or keys checked and saved everything twice.
-          // The per-switch interval drives the server's poll rate for this
-          // switch, so restore it from saved state (overriding the default
-          // initHealth set) and reflect it in the control.
-          if (Number.isFinite(entry.interval)) {
-            sw.interval = entry.interval;
-            if (sw.intervalInput) sw.intervalInput.value = entry.interval;
-          }
-          if (entry.productOverride) { sw.productOverride = entry.productOverride; if (sw.productPaint) sw.productPaint(); }
-          setSubtabMode(sw, 'ready');
-          startProbe(sw);
-          // Reopen = display the server's last poll (no SNMP); syncView
-          // auto-polls only if there is no snapshot for this switch yet.
-          restoreLayout(sw).then(() => syncView(sw).then(() => { if (!sw.autoTimer) startAuto(sw); }).catch(() => { if (!sw.autoTimer) startAuto(sw); }));
-        } else {
-          applyConsoleChoice(sw);
+        sw.target = entry.target;
+        sw.host = entry.host || entry.target.host;
+        applyTargetToForm(sw, entry.target);
+        setTab(sw, '', sw.host);
+        // createSwitch has already run initHealth. Running it again wired a
+        // second Save and connect handler, so changing a saved switch's
+        // community or keys checked and saved everything twice.
+        // The per-switch interval drives the server's poll rate for this
+        // switch, so restore it from saved state (overriding the default
+        // initHealth set) and reflect it in the control.
+        if (Number.isFinite(entry.interval)) {
+          sw.interval = entry.interval;
+          if (sw.intervalInput) sw.intervalInput.value = entry.interval;
         }
+        if (entry.productOverride) { sw.productOverride = entry.productOverride; if (sw.productPaint) sw.productPaint(); }
+        setSubtabMode(sw, 'ready');
+        startProbe(sw);
+        // Reopen = display the server's last poll (no SNMP); syncView
+        // auto-polls only if there is no snapshot for this switch yet.
+        restoreLayout(sw).then(() => syncView(sw).then(() => { if (!sw.autoTimer) startAuto(sw); }).catch(() => { if (!sw.autoTimer) startAuto(sw); }));
       }
       appLog('info', 'Restored the previous session', { switches: saved.switches.length });
       return true;

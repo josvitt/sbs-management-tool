@@ -1154,6 +1154,64 @@
   }
 
   /**
+   * One switch, one tab. A switch is known by the address and SNMP port it
+   * is reached at (the server's snmpKey, credentials.go), so two tabs with
+   * the same key would be the same switch drawn twice: two probes, two trap
+   * streams and two sets of writes racing each other.
+   */
+  function switchKey(t) {
+    if (!t || !t.host) return '';
+    return String(t.host).trim().toLowerCase() + ':' + (Number(t.port) || 161);
+  }
+
+  /** The tab, open or put away, that already has the switch `t` names; never `except`. */
+  function findSwitchFor(t, except) {
+    const key = switchKey(t);
+    if (!key) return null;
+    return allSwitches().find((sw) => sw !== except && switchKey(sw.target) === key) || null;
+  }
+
+  /** Go to a switch's tab, bringing it back first if it was put away. */
+  function goToSwitch(sw) {
+    if (closedSwitches.has(sw.id)) reopenSwitch(sw.id);
+    else selectSwitch(sw.id);
+  }
+
+  /**
+   * Throw away a tab that never became a switch: nothing was saved for it
+   * and nothing runs for it, so unlike closeSwitch there is nothing to keep.
+   */
+  function discardSwitch(id) {
+    const s = switches.get(id);
+    if (!s) return;
+    s.tab.remove();
+    if (s.pane.parentNode) s.pane.parentNode.removeChild(s.pane);
+    switches.delete(id);
+    if (activeId === id) activeId = null;
+  }
+
+  /**
+   * Adding a switch that already has a tab goes to that tab. A new tab that
+   * is still only a sign-in form is dropped on the way; a tab that is
+   * already a switch (or has a session open) is left alone and says why.
+   * True when `s` must not go on to connect to `t`.
+   */
+  function sendToExistingTab(s, t) {
+    const other = findSwitchFor(t, s);
+    if (!other) return false;
+    const name = other.sysName || other.host;
+    if (s.subMode !== 'ready' && !s.target && !s.ws) {
+      appLog('info', 'Switch already has a tab; going to it', { host: t.host });
+      discardSwitch(s.id);
+      goToSwitch(other);
+      toast(name + ' is already open, so this is its tab.', 'ok');
+      return true;
+    }
+    showErr(s.targetError, name + ' already has a tab of its own. Go to that tab, or use a different address here.');
+    return true;
+  }
+
+  /**
    * The two sub-tabs mean different things before and after a switch
    * exists. Before: pick which credentials you are adding. After: the
    * dashboard, or the settings that produced it. Same two slots either
@@ -1815,6 +1873,7 @@
     const t = buildTarget(s);
     if (!t.host) { showErr(s.targetError, 'Host is required.'); return; }
     showErr(s.targetError, '');
+    if (sendToExistingTab(s, t)) return;
     // Verify the credentials are accepted before committing to the switch: one
     // SNMP GET of sysUpTime with the entered credentials. A bad community or
     // wrong v3 auth fails here, so the user gets an immediate, clear error
@@ -1840,6 +1899,9 @@
 
   // Commit to the switch once its credentials are verified.
   function proceedHealth(s, t) {
+    // Checked again: another tab may have added the same switch while this
+    // one was waiting for its answer.
+    if (sendToExistingTab(s, t)) return;
     s.target = t; s.host = t.host;
     s.sshHost.value = t.host;
     setTab(s, 'connecting', t.host);
@@ -1881,9 +1943,16 @@
     // Adding a switch fires several of these in a row; one write will do.
     stateSaveTimer = setTimeout(() => {
       const list = [];
+      const keys = new Set();
       for (const sw of allSwitches()) {
         if (sw.forgotten) continue;
-        if (!sw.target && !sw.consoleTarget) continue;
+        // Only a switch the app can reach over SNMP is remembered. A tab
+        // that never got that far (a console session on a new tab, say)
+        // was only ever a sign-in form, and opening it again next time
+        // would just be a blank tab that will not go away.
+        const key = switchKey(sw.target);
+        if (!key || keys.has(key)) continue;
+        keys.add(key);
         list.push({
           id: sw.savedId || undefined,
           host: sw.host || null,
@@ -1995,6 +2064,8 @@
       }
       const saved = body.state;
       if (!saved || !Array.isArray(saved.switches) || !saved.switches.length) return false;
+      // The server serves only switches with SNMP details, each once
+      // (keepable, go/internal/api/state.go).
       for (const entry of saved.switches) {
         const sw = createSwitch();
         if (entry.ssh) {
@@ -2007,30 +2078,26 @@
         sw.savedSecrets = entry.saved || {};
         showSavedSecrets(sw);
         if (entry.console) sw.consoleTarget = entry.console;
-        if (entry.target) {
-          sw.target = entry.target;
-          sw.host = entry.host || entry.target.host;
-          applyTargetToForm(sw, entry.target);
-          setTab(sw, '', sw.host);
-          // createSwitch has already run initHealth. Running it again wired a
-          // second Save and connect handler, so changing a saved switch's
-          // community or keys checked and saved everything twice.
-          // The per-switch interval drives the server's poll rate for this
-          // switch, so restore it from saved state (overriding the default
-          // initHealth set) and reflect it in the control.
-          if (Number.isFinite(entry.interval)) {
-            sw.interval = entry.interval;
-            if (sw.intervalInput) sw.intervalInput.value = entry.interval;
-          }
-          if (entry.productOverride) { sw.productOverride = entry.productOverride; if (sw.productPaint) sw.productPaint(); }
-          setSubtabMode(sw, 'ready');
-          startProbe(sw);
-          // Reopen = display the server's last poll (no SNMP); syncView
-          // auto-polls only if there is no snapshot for this switch yet.
-          restoreLayout(sw).then(() => syncView(sw).then(() => { if (!sw.autoTimer) startAuto(sw); }).catch(() => { if (!sw.autoTimer) startAuto(sw); }));
-        } else {
-          applyConsoleChoice(sw);
+        sw.target = entry.target;
+        sw.host = entry.host || entry.target.host;
+        applyTargetToForm(sw, entry.target);
+        setTab(sw, '', sw.host);
+        // createSwitch has already run initHealth. Running it again wired a
+        // second Save and connect handler, so changing a saved switch's
+        // community or keys checked and saved everything twice.
+        // The per-switch interval drives the server's poll rate for this
+        // switch, so restore it from saved state (overriding the default
+        // initHealth set) and reflect it in the control.
+        if (Number.isFinite(entry.interval)) {
+          sw.interval = entry.interval;
+          if (sw.intervalInput) sw.intervalInput.value = entry.interval;
         }
+        if (entry.productOverride) { sw.productOverride = entry.productOverride; if (sw.productPaint) sw.productPaint(); }
+        setSubtabMode(sw, 'ready');
+        startProbe(sw);
+        // Reopen = display the server's last poll (no SNMP); syncView
+        // auto-polls only if there is no snapshot for this switch yet.
+        restoreLayout(sw).then(() => syncView(sw).then(() => { if (!sw.autoTimer) startAuto(sw); }).catch(() => { if (!sw.autoTimer) startAuto(sw); }));
       }
       appLog('info', 'Restored the previous session', { switches: saved.switches.length });
       return true;
@@ -13951,12 +14018,18 @@
       grp.addEventListener('dblclick', (e) => {
         e.stopPropagation();
         if (!n.polled) return;
-        if (n.tabId && closedSwitches.has(n.tabId)) { reopenSwitch(n.tabId); return; }
-        for (const [id, sw] of switches) if (sw.host === n.host) selectSwitch(id);
+        topoGoToNode(n);
       });
       nodesG.appendChild(grp);
     }
     topoApplyTransform();
+  }
+
+  /** A polled switch's node leads to its one tab, open or put away (goToSwitch). */
+  function topoGoToNode(n) {
+    const all = allSwitches();
+    const sw = all.find((x) => x.id === n.tabId) || all.find((x) => x.host === n.host);
+    if (sw) goToSwitch(sw);
   }
 
   function topoEdgeColour(l) {
@@ -14219,8 +14292,7 @@
       btn.addEventListener('click', () => {
         // Its tab may be on screen or merely put away; either way this is
         // the way back to it, and selecting it leaves the topology tab.
-        if (n.tabId && closedSwitches.has(n.tabId)) { reopenSwitch(n.tabId); return; }
-        for (const [id, sw] of switches) if (sw.host === n.host) selectSwitch(id);
+        topoGoToNode(n);
       });
       host.appendChild(btn);
     }

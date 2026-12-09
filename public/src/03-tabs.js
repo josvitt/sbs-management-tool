@@ -353,6 +353,64 @@
   }
 
   /**
+   * One switch, one tab. A switch is known by the address and SNMP port it
+   * is reached at (the server's snmpKey, credentials.go), so two tabs with
+   * the same key would be the same switch drawn twice: two probes, two trap
+   * streams and two sets of writes racing each other.
+   */
+  function switchKey(t) {
+    if (!t || !t.host) return '';
+    return String(t.host).trim().toLowerCase() + ':' + (Number(t.port) || 161);
+  }
+
+  /** The tab, open or put away, that already has the switch `t` names; never `except`. */
+  function findSwitchFor(t, except) {
+    const key = switchKey(t);
+    if (!key) return null;
+    return allSwitches().find((sw) => sw !== except && switchKey(sw.target) === key) || null;
+  }
+
+  /** Go to a switch's tab, bringing it back first if it was put away. */
+  function goToSwitch(sw) {
+    if (closedSwitches.has(sw.id)) reopenSwitch(sw.id);
+    else selectSwitch(sw.id);
+  }
+
+  /**
+   * Throw away a tab that never became a switch: nothing was saved for it
+   * and nothing runs for it, so unlike closeSwitch there is nothing to keep.
+   */
+  function discardSwitch(id) {
+    const s = switches.get(id);
+    if (!s) return;
+    s.tab.remove();
+    if (s.pane.parentNode) s.pane.parentNode.removeChild(s.pane);
+    switches.delete(id);
+    if (activeId === id) activeId = null;
+  }
+
+  /**
+   * Adding a switch that already has a tab goes to that tab. A new tab that
+   * is still only a sign-in form is dropped on the way; a tab that is
+   * already a switch (or has a session open) is left alone and says why.
+   * True when `s` must not go on to connect to `t`.
+   */
+  function sendToExistingTab(s, t) {
+    const other = findSwitchFor(t, s);
+    if (!other) return false;
+    const name = other.sysName || other.host;
+    if (s.subMode !== 'ready' && !s.target && !s.ws) {
+      appLog('info', 'Switch already has a tab; going to it', { host: t.host });
+      discardSwitch(s.id);
+      goToSwitch(other);
+      toast(name + ' is already open, so this is its tab.', 'ok');
+      return true;
+    }
+    showErr(s.targetError, name + ' already has a tab of its own. Go to that tab, or use a different address here.');
+    return true;
+  }
+
+  /**
    * The two sub-tabs mean different things before and after a switch
    * exists. Before: pick which credentials you are adding. After: the
    * dashboard, or the settings that produced it. Same two slots either
