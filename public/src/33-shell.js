@@ -29,6 +29,26 @@
     return { sev: 'ok', text: 'OK' };
   }
 
+  /**
+   * The switch's tab says its state by colour: yellow with warnings, red
+   * with faults or when it stops answering, plain when all is well. The
+   * header beside it already says the words, so the tab does not repeat
+   * them; they stay in the tab for a screen reader and in its tooltip.
+   * The dot takes the same verdict, so it can never read green on a tab
+   * that is yellow.
+   */
+  function paintTabState(s, st) {
+    if (!s.tab) return;
+    s.tab.classList.toggle('sev-warning', st.sev === 'warning');
+    s.tab.classList.toggle('sev-critical', st.sev === 'critical');
+    if (s.tabState) {
+      s.tabState.textContent = st.text;
+      s.tabState.className = 'tab-state' + (st.sev ? ' ' + st.sev : '');
+    }
+    s.tab.title = st.text && st.sev !== 'ok' ? st.text : '';
+    if (s.dot && st.sev) s.dot.className = 'tab-dot ' + st.sev;
+  }
+
   /** The header: the switch's name, its state, and the facts about it. */
   function paintSwitchHeader(s) {
     if (!s.shName) return;
@@ -39,10 +59,7 @@
     s.shState.textContent = st.text;
     if (s.shEdit) s.shEdit.style.display = s.target && h ? '' : 'none';
     s.shState.style.display = st.text ? '' : 'none';
-    if (s.tabState) {
-      s.tabState.textContent = st.text;
-      s.tabState.className = 'tab-state' + (st.sev ? ' ' + st.sev : '');
-    }
+    paintTabState(s, st);
 
     clear(s.shFacts);
     const fact = (label, value) => {
