@@ -37,7 +37,7 @@
       { title: 'Configuration', kids: [['config', 'Unsaved changes'], ['cfghist', 'Versions'], ['cfgdl', 'Backup and tech-support']] },
       { title: 'File Management', kids: [['firmware', 'Firmware Operations'], ['flash', 'File Directory'], ['autoupd', 'DHCP Auto Update']] },
       { key: 'reboot', title: 'Reboot' },
-      { title: 'Diagnostics', kids: [['capture', 'Onboard Packet Capture'], ['mirror', 'SPAN & RSPAN'], ['monitor', 'RMON'], ['sflow', 'sFlow'], ['ping', 'Ping'], ['traceroute', 'Traceroute']] },
+      { title: 'Diagnostics', kids: [['capture', 'Onboard Packet Capture'], ['mirror', 'SPAN & RSPAN'], ['monitor', 'RMON'], ['sflow', 'sFlow'], ['ping', 'Ping'], ['traceroute', 'Traceroute'], ['locate', 'Locate Device']] },
       { key: 'cli', title: 'Command line' },
       { key: 'connection', title: 'Connection' }] }
   ];
@@ -101,6 +101,7 @@
     sflow: { title: 'sFlow' },
     ping: { title: 'Ping' },
     traceroute: { title: 'Traceroute' },
+    locate: { title: 'Locate Device' },
     cli: { title: 'Command line', own: true },
     connection: { title: 'Connection', own: true }
   };
