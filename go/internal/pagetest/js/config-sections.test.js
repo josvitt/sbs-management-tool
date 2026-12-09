@@ -165,9 +165,20 @@ test('Access lists are a list with Open, and "+ New access list" sits in the car
 
 test('every card is open, and an older saved layout opens its folded cards', () => {
   const h = read('04-health.js');
-  assert.match(h, /const LAYOUT_V = 5;/);
+  assert.match(h, /const LAYOUT_V = 6;/);
   assert.match(h, /for \(const pn of s\.panels\) pn\.collapsed = false;/);
   assert.doesNotMatch(h, /foldsByDefault/);
+});
+
+test('PoE sits on Health right under the front panel, and an older saved layout moves it there', () => {
+  const h = read('04-health.js');
+  const keys = Array.from(h.matchAll(/\{ key: '(\w+)', title: '([^']*)', page: '(\w+)'/g)).map((m) => m.slice(1));
+  const i = keys.findIndex((k) => k[0] === 'poedetail');
+  assert.deepEqual(keys[i], ['poedetail', 'PoE', 'home']);
+  assert.equal(keys[i - 1][0], 'frontpanel');
+  assert.doesNotMatch(h, /PoE on every port/);
+  assert.match(h, /\(pn\.v \|\| 0\) < 6/);
+  assert.match(h, /s\.panels\.splice\(s\.panels\.findIndex\(\(pn\) => pn\.key === 'frontpanel'\) \+ 1, 0, poe\);/);
 });
 
 // ---- v1.21: Ports (design v3) ----

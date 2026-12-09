@@ -1411,7 +1411,7 @@ Set on .253 (4.1.9.92), 4 Dec 2026, `scripts/switch-test-autoprov.js`:
 option 67 and auto-update each took one SET to off, read back, and were put
 back on.
 
-Plug and Play on and off (v2.92), proven on .253 (4.1.9.92, two-unit stack),
+Plug and Play on and off (v2.93), proven on .253 (4.1.9.92, two-unit stack),
 9 Dec 2026, with the lab probe `pnp-probe`: the only
 writable admin state is in the static table (V.234.6.1 column 28, enable 0 /
 disable 1, owner column 29, `RlOwnerType` default 1 / static 2).
