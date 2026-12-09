@@ -18,7 +18,7 @@ import (
 // The PnP password (column 13) is written once with a throwaway value and
 // never read; its line in running is masked. Nothing is saved.
 func init() {
-	register(Test{Name: "pnp-settings-probe", Usage: "[--revert | --verify | --off]", Run: runPnpSettingsProbe, Minutes: 25,
+	register(Test{Name: "pnp-settings-probe", Usage: "[--revert | --verify | --off | --reads]", Run: runPnpSettingsProbe, Minutes: 25,
 		NotInAll: "a read-out for decoding the Plug and Play settings, not a test of the app"})
 }
 
@@ -75,6 +75,30 @@ func runPnpSettingsProbe(k *labkit.Kit, a Args) int {
 		k.Say("    running: " + running())
 	}
 
+	if a.Flag("reads") {
+		// Which read after off turns it back on (the app's status read did, 9 Dec).
+		off := func() { err := k.Set(i("28", 1), i("29", 2)); k.Say("off: " + orOK(errText(err)) + " -> " + cols("28")) }
+		try := func(label string, oids ...string) {
+			off()
+			_, err := k.Get(oids...)
+			k.Say("  after GET " + label + " " + orOK(errText(err)) + ": " + cols("28"))
+		}
+		try("timer remainder", vendor+".234.5.0")
+		try("not-ready reason", vendor+".234.3.0")
+		for _, c := range []string{"2", "3", "5", "7", "9", "11", "12", "14", "15", "16", "17", "18", "19", "20", "21", "22", "26", "27"} {
+			try("static "+c+".1", row(c))
+		}
+		off()
+		if err := k.StartApp(); err != nil {
+			k.Say("app: " + err.Error())
+		}
+		k.Say("  after starting the app: " + cols("28"))
+		r := k.Post("/api/system/status", nil)
+		k.Say("  after the app's status read: " + r.J("autoProvision").G("pnp", "on").String() + " " + cols("28"))
+		k.Set(i("28", 0))
+		k.Say("on: " + cols("28"))
+		return k.Finish("RESTORED OK", true, "Compared with the backup by the lab run.")
+	}
 	if a.Flag("off") {
 		// Off while it looks for its server (discovery), as seen on 9 Dec:
 		// which rows say off, and when.

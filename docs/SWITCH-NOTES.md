@@ -1429,7 +1429,7 @@ disable 1, owner column 29, `RlOwnerType` default 1 / static 2).
   and the owner columns read default (1) again.
 The 4 Dec note that the switch "does not keep it" was the missing owner.
 
-The other Plug and Play settings (v2.94, the PNP Settings page), proven on
+The other Plug and Play settings (the PNP Settings page), proven on
 .253 (4.1.9.92, two-unit stack), 9 Dec 2026, with the lab probe
 `pnp-settings-probe` (and `--revert`, `--verify`), all on the static table's
 row 1 (next); the switch copies each to row 2 and to `rlPNPParamsTable` at once
