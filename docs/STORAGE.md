@@ -101,7 +101,7 @@ overwritten.
 | --- | --- |
 | `switches[].id` | 16 hex characters, random, given when the switch is first saved. |
 | `host` | The address shown for the switch. |
-| `target` | SNMP: `host`, `port` (161), `version` (`"1"`, `"2c"` or `"3"`). v1/v2c carry `community`. v3 carries `v3`: `{ username, authProtocol, authKey, privProtocol, privKey }`. `null` for a switch reached only by console. |
+| `target` | SNMP: `host`, `port` (161), `version` (`"1"`, `"2c"` or `"3"`). v1/v2c carry `community`. v3 carries `v3`: `{ username, authProtocol, authKey, privProtocol, privKey }`. Every saved switch has one with a `host`: a tab with no SNMP details (one used only for a console session, say) is not saved, and a switch (`host:port`) is saved once (`keepable`, go/internal/api/state.go). A file written before that rule is served without those entries, and the next save drops them. |
 | `interval` | Seconds between full reads (the collector's cadence for this switch). |
 | `productOverride` | A product line from `public/mib/products.json` chosen by hand, or `null` to detect it. |
 | `ssh` | `{ host, port, username, password }`, or `null`. |

@@ -153,3 +153,41 @@ func TestLayoutRoutes(t *testing.T) {
 		t.Fatalf("%s", w.Body)
 	}
 }
+
+// Only switches with an SNMP host are saved, each once: a tab with no SNMP
+// details is not kept, and neither is a second entry for one switch.
+func TestStateKeepsOneEntryPerSwitch(t *testing.T) {
+	s := New(t.TempDir())
+	list := []any{
+		map[string]any{"target": map[string]any{"host": "192.0.2.1", "community": "c1"}},
+		map[string]any{"console": map[string]any{"path": "COM3", "baudRate": 9600}},
+		map[string]any{"target": map[string]any{"host": " 192.0.2.1 ", "port": 161}},
+		map[string]any{"target": map[string]any{"host": ""}},
+		map[string]any{"target": map[string]any{"host": "192.0.2.1", "port": 1161}},
+		"not a switch",
+	}
+	if w := call(s, "PUT", "/api/state", "", map[string]any{"switches": list}); w.Code != 200 {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	st, _ := s.Vault.Load()
+	var got []string
+	for _, sw := range st.Switches {
+		got = append(got, snmpKey(sw["target"].(map[string]any)))
+	}
+	if !reflect.DeepEqual(got, []string{"192.0.2.1:161", "192.0.2.1:1161"}) {
+		t.Fatalf("saved %v", got)
+	} // A list saved before this, with both kinds in it, is served without them.
+	if !s.Vault.Save(map[string]any{"switches": list[:5]}) {
+		t.Fatal("save")
+	}
+	w := call(s, "GET", "/api/state", "", nil)
+	var served struct {
+		State struct {
+			Switches []map[string]any `json:"switches"`
+		} `json:"state"`
+	}
+	_ = json.Unmarshal(w.Body.Bytes(), &served)
+	if len(served.State.Switches) != 2 || strings.Contains(w.Body.String(), "COM3") {
+		t.Fatalf("served %s", w.Body)
+	}
+}
