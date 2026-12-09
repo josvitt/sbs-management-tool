@@ -20,7 +20,7 @@ func init() {
 }
 
 func runAutoprov(k *labkit.Kit, a Args) int {
-	objects := []string{vendor + ".76.9.0", vendor + ".76.17.0", vendor + ".234.1.1.28.2", vendor + ".234.4.0"}
+	objects := []string{vendor + ".76.9.0", vendor + ".76.17.0", vendor + ".234.1.1.28.2"}
 	for _, c := range []string{".28.1", ".28.2", ".29.1", ".29.2"} {
 		objects = append(objects, vendor+".234.6.1"+c)
 	}
