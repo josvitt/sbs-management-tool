@@ -16198,6 +16198,87 @@
     "x-writes-switch": true
    }
   },
+  "/api/stack/order": {
+   "post": {
+    "operationId": "post_api_stack_order",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "bottom": {
+          "type": "integer"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         },
+         "top": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "target",
+         "top",
+         "bottom"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "bottom": {
+           "type": "integer"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "top": {
+           "type": "integer"
+          }
+         },
+         "required": [
+          "ok",
+          "top",
+          "bottom"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "top": 2,
+      "bottom": 1,
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/stack/order",
+     "varbinds": [
+      [
+       "1.3.6.1.4.1.9.6.1.101.53.4.1.1.2",
+       2,
+       2
+      ]
+     ]
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
   "/api/stack/ports": {
    "post": {
     "operationId": "post_api_stack_ports",

@@ -69,7 +69,7 @@ against `openapi.json`.
 
 ## Not described yet
 
-176 of 204 operations have a described answer. These 28 do not
+178 of 206 operations have a described answer. These 28 do not
 (`"x-verified": false`), because no test or example reaches a successful
 answer on the recorded switch:
 
