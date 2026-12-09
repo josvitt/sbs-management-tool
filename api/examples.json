@@ -865,20 +865,6 @@
    ]
   ]
  },
- "POST /api/stack/order": {
-  "_why": "The recording is a single switch; a second row in rlPhdStackTable makes it a stack of two.",
-  "body": {
-   "top": 2,
-   "bottom": 1
-  },
-  "varbinds": [
-   [
-    "1.3.6.1.4.1.9.6.1.101.53.4.1.1.2",
-    2,
-    2
-   ]
-  ]
- },
  "POST /api/stack/ports": {
   "_why": "The recording is a single switch; a second unit, its first port and the ports both units can stack on make it a stack of two.",
   "body": {

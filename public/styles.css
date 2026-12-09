@@ -1750,7 +1750,10 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
 .stk-num { font-family: var(--mono); font-weight: 600; }
 .stk-model { color: var(--muted); }
 .stk-role { font-size: 12px; color: var(--muted); }
-.stk-join { width: 260px; height: 18px; text-align: center; line-height: 18px; color: var(--muted); font-size: 14px; }
+.stk-join { width: 260px; min-height: 18px; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; color: var(--muted); font-size: 14px; }
+.stk-join .stk-arrow { grid-column: 2; }
+.stk-join .stk-ports { grid-column: 3; font-size: 12px; white-space: nowrap; font-family: var(--mono); }
+.stk-join:not(.on) .stk-ports { grid-column: 2 / 4; font-family: inherit; }
 .stk-join.on { color: var(--text); font-weight: 600; }
 .stk-unit-title { font-size: 13px; margin: 4px 0 8px; }
 .fp-port.stk-port { cursor: pointer; }

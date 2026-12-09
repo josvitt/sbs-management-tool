@@ -1781,9 +1781,10 @@ and `stack-actions`, section 3d):
 - `rlPhdStackOrderTopUnit` (`.101.53.16.0`) and `rlPhdStackOrderBottomUnit`
   (`.101.53.17.0`) read 0 and 0 (not set). Setting top 2 and bottom 1 is
   accepted, together in one PDU or one at a time, and reads back; 0 and 0
-  put back is accepted too. The app reads them into `stackOrder` and draws
-  the units top to bottom in that order (the rest by number), whichever unit
-  is active.
+  put back is accepted too. The app reads them into `stackOrder`: a top
+  unit set on the switch starts the stack picture, which otherwise follows
+  the stack cables (v2.99). Since v2.99 the app does not set them (Joe: not
+  needed); `stack-probe --order` still tries them.
 - Setting them changes nothing else that SNMP shows: `rlPhdStackOrderTable`
   (`.53.6`) stays empty and `rlPhdStackOrderPermutation` (`.53.18.0`) stays
   `01 02 ff 00`.

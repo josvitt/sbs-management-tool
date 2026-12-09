@@ -22043,6 +22043,41 @@
   /** a, b and c. */
   const listWords = (xs) => (xs.length < 2 ? xs.join('') : xs.slice(0, -1).join(', ') + ' and ' + xs[xs.length - 1]);
 
+  /**
+   * The order to draw the units in, top first: along the stack cables
+   * (cables: { a, b } for each active link), from one end of a chain (the
+   * lower-numbered end) or, in a ring, from the lowest unit towards its
+   * lower-numbered neighbour. A top unit the switch holds (order.top, from
+   * rlPhdStackOrderTopUnit) starts the walk; a bottom unit alone turns it
+   * round. Units on no cable follow, by number.
+   */
+  function stackDrawOrder(nums, cables, order) {
+    const next = new Map(nums.map((u) => [u, new Set()]));
+    for (const c of cables) {
+      if (next.has(c.a) && next.has(c.b) && c.a !== c.b) { next.get(c.a).add(c.b); next.get(c.b).add(c.a); }
+    }
+    const left = new Set(nums);
+    const out = [];
+    const walk = (u) => {
+      while (u != null) {
+        out.push(u);
+        left.delete(u);
+        u = [...next.get(u)].filter((x) => left.has(x)).sort((x, y) => x - y)[0];
+      }
+    };
+    const sorted = nums.slice().sort((x, y) => x - y);
+    const top = Number(order && order.top);
+    const bottom = Number(order && order.bottom);
+    if (left.has(top)) walk(top);
+    while (left.size) {
+      const piece = sorted.filter((u) => left.has(u));
+      const ends = piece.filter((u) => [...next.get(u)].filter((x) => left.has(x)).length === 1);
+      walk(ends.length ? ends[0] : piece[0]);
+    }
+    if (!(top > 0) && bottom > 0 && out[0] === bottom) out.reverse();
+    return out;
+  }
+
   function paintStackPanel(s, body) {
     const dv = cellValue;
     const h = s.health;
@@ -22068,21 +22103,25 @@
     fact('Stack Active:', active ? 'Unit ' + num(active) : 'none');
     body.appendChild(facts);
 
-    // The units, top to bottom in the stack order the switch holds
-    // (stackOrder: top and bottom unit, 0 when not set; the rest by number),
-    // joined where a stacking port joins them; a click picks the unit shown
-    // below. The order is the switch's, so it holds whichever unit is active.
-    const order = h.stackOrder || {};
-    const rank = (u) => (num(u) === Number(order.top) ? -1 : num(u) === Number(order.bottom) ? 99 : num(u));
-    const drawn = units.slice().sort((a, b) => rank(a) - rank(b));
-    const joined = (a, b) => links.some((l) => Number(dv(l.unit)) === a && Number(dv(l.neighbourUnit)) === b && dv(l.state) === 'active');
+    // The units, top to bottom along their stack cables (stackDrawOrder),
+    // each pair joined by the ports that cable them; a ring's last unit is
+    // joined back to the first. A click picks the unit shown below.
+    const cables = links.filter((l) => dv(l.state) === 'active' && Number(dv(l.neighbourUnit)) > 0)
+      .map((l) => ({ a: Number(dv(l.unit)), b: Number(dv(l.neighbourUnit)), from: String(dv(l.port)), to: String(dv(l.neighbourPort) || '') }));
+    const drawn = stackDrawOrder(units.map(num), cables, h.stackOrder || {}).map((x) => units.find((u) => num(u) === x));
+    // The cables between two units, each named once: te1/0/1 to te2/0/1.
+    const between = (a, b) => cables.filter((c) => c.a === a && c.b === b).map((c) => c.from + ' to ' + c.to)
+      .concat(cables.filter((c) => c.a === b && c.b === a && !cables.some((d) => d.a === a && d.b === b && d.from === c.to)).map((c) => c.to + ' to ' + c.from));
+    const join = (a, b, back) => {
+      const named = between(a, b);
+      const j = el('div', 'stk-join' + (named.length ? ' on' : ''));
+      j.appendChild(el('span', 'stk-arrow', named.length ? '↕' : ''));
+      j.appendChild(el('span', 'stk-ports', named.length ? (back ? 'back to unit ' + b + ': ' : '') + named.join(', ') : 'not cabled'));
+      return j;
+    };
     const diagram = el('div', 'stk-diagram');
     drawn.forEach((u, i) => {
-      if (i > 0) {
-        const prev = num(drawn[i - 1]);
-        diagram.appendChild(el('div', 'stk-join' + (joined(prev, num(u)) || joined(num(u), prev) ? ' on' : ''),
-          joined(prev, num(u)) || joined(num(u), prev) ? '↕' : ''));
-      }
+      if (i > 0) diagram.appendChild(join(num(drawn[i - 1]), num(u)));
       const b = el('button', 'stk-unit' + (num(u) === n ? ' is-sel' : ''));
       b.type = 'button';
       b.appendChild(el('span', 'stk-num', String(num(u))));
@@ -22093,34 +22132,10 @@
       b.addEventListener('click', () => { sel.unit = num(u); paintStackPanel(s, body); });
       diagram.appendChild(b);
     });
+    if (drawn.length > 2 && between(num(drawn[drawn.length - 1]), num(drawn[0])).length) {
+      diagram.appendChild(join(num(drawn[drawn.length - 1]), num(drawn[0]), true));
+    }
     body.appendChild(diagram);
-
-    // Stack Order: which unit is drawn at the top and which at the bottom.
-    // Only how the stack is shown changes; nothing restarts.
-    const unitOpts = [{ label: 'Not set', value: '0' }].concat(units.map((u) => ({ label: 'Unit ' + num(u), value: String(num(u)) })));
-    const orderRow = el('div', 'stk-row');
-    orderRow.appendChild(el('span', 'stk-k', 'Stack Order: Top'));
-    const topSel = selectInput(unitOpts, String(Number(order.top) || 0));
-    topSel.className = 'sw-mini-select';
-    topSel.setAttribute('aria-label', 'Unit at the top of the stack');
-    orderRow.appendChild(topSel);
-    orderRow.appendChild(el('span', 'stk-k', 'Bottom'));
-    const botSel = selectInput(unitOpts, String(Number(order.bottom) || 0));
-    botSel.className = 'sw-mini-select';
-    botSel.setAttribute('aria-label', 'Unit at the bottom of the stack');
-    orderRow.appendChild(botSel);
-    // With two units, one end decides the other.
-    if (units.length === 2) {
-      const other = (v) => (v === '0' ? '0' : String(units.map(num).find((x) => String(x) !== v)));
-      topSel.addEventListener('change', () => { botSel.value = other(topSel.value); });
-      botSel.addEventListener('change', () => { topSel.value = other(botSel.value); });
-    }
-    if (s.target) {
-      orderRow.appendChild(actBtn('Apply', (e) => stackAction(e.currentTarget, s, '/api/stack/order',
-        { top: Number(topSel.value), bottom: Number(botSel.value) }, 'Stack order'),
-        '', 'Draw the stack with this unit at the top. Nothing restarts.'));
-    }
-    body.appendChild(orderRow);
 
     // ---- Unit View and Stack Port Configuration ----
     body.appendChild(el('div', 'section-title', 'Unit View and Stack Port Configuration'));
