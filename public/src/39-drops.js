@@ -1,14 +1,14 @@
   // =================================================================
   // 39-drops.js: Watch > Drops and hardware. Read-only views of what the
   // switch dropped and how full its hardware is: drops in each port's
-  // queues, storm control drops, PoE on every port, SFP module readings
-  // and the hardware tables.
+  // queues, storm control drops, SFP module readings and the hardware
+  // tables. The PoE card drawn here sits on Health, under the front panel.
   // =================================================================
 
   // Keyed panels with a server-side reader (standard B1 family b2). Queue
   // drops, Storm control drops, SFP modules and Hardware tables draw from
   // SERVER_PANELS.watch (switch-watch.js), read with every full collection
-  // because its counters move. PoE on every port draws from the Port
+  // because its counters move. PoE (on Health) draws from the Port
   // features reader (switch-ports.js readPoe), which already carries the
   // 802.3bt detail, so it costs the switch nothing more.
   //
@@ -105,7 +105,7 @@
       }))), () => resetBtn(s, 'watch', { what: 'storm', ports: Array.from(new Set(rows.map((r) => r.ifIndex))) }, 'storm control drops'));
   }
 
-  // ---- PoE on every port ----
+  // ---- PoE (on Health, under the front panel) ----
 
   // From the Port features reader: what each PoE port draws, its class on
   // each pair set (802.3bt) and the faults it has counted. Only ports that

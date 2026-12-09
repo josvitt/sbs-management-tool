@@ -807,7 +807,7 @@ on the periodic timer is a cost decision, not just a correctness one.
 | Write from a settings panel (button lifecycle, unsaved mark, re-read) | `panelWrite(key, btn, s, url, payload, failLabel, onApplied)`, several in a row `panelWriteAll(key, btn, s, [[url, payload], ...], ...)` |
 | Build a popout tab from a settings panel's data | `panelLoaded(s, key, pane, build)` |
 | A read-only card drawn from a settings reader: its data, or a note on why there is none yet (no SNMP, waiting, an error), with the shape change made structural | `readerReady(s, body, p, key, what)` (16-flash-capture.js). The switch log, failed sign-ins, open connections, neighbour checks and the Drops and hardware cards use it |
-| One port's 802.3bt pair set in words / its counted faults / whether pair set B is in use | `poeBtPairWords(x)` / `poeBtFaults(bt)` / `poeBtInUse(x)` (28-port-features.js): the popout's PoE tab and PoE on every port agree |
+| One port's 802.3bt pair set in words / its counted faults / whether pair set B is in use | `poeBtPairWords(x)` / `poeBtFaults(bt)` / `poeBtInUse(x)` (28-port-features.js): the popout's PoE tab and the PoE card on Health agree |
 | A file on the switch's flash, as bytes / as a download | `flashFetch(s, fileName)` / `flashDownload(s, fileName)` (16-flash-capture.js), over `/api/opc/fetch-flash` (`FetchFlashFile`, go/internal/cfgcopy). Flash files and the crash report on Unexpected restarts use them |
 | POST to this app's server (never throws) / reconcile a b2 panel | `sidePost(url, payload)` / `sideRepaint(s, key)` |
 | A setting that may not be reported: words, pill cell, select | `onOffWord(v)`, `onOffCell(v)`, `onOffSelect(on, yes, no)` |
