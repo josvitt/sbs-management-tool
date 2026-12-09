@@ -27,12 +27,19 @@
   // Panels that draw from another panel's reader: panel key -> the reader's
   // keys. Multicast snooping sits with VLANs but is read with security;
   // Every port shows a column or two from each per-port reader.
-  const SHARES_READER = { multicast: ['security'], dos: ['security'], reboot: ['maint'], everyport: ['portfeatures', 'stpsettings', 'security', 'qos'], mirror: ['portfeatures'], rmon: ['monitor'], sflow: ['monitor'], swlog: ['logs'], restarts: ['logs', 'flash'], signins: ['logs'], conns: ['logs'], qdrops: ['watch'], stormdrops: ['watch'], tcam: ['watch'], sfp: ['watch'], poedetail: ['portfeatures'], poemain: ['phonepower'], medpolicy: ['phonepower'], nbchecks: ['neighbours'], acldenies: ['watch'] };
+  const SHARES_READER = { multicast: ['security'], dos: ['security'], reboot: ['maint'], everyport: ['portfeatures', 'stpsettings', 'security', 'qos'], mirror: ['portfeatures'], rmon: ['monitor'], sflow: ['monitor'], swlog: ['logs'], restarts: ['logs', 'flash'], signins: ['logs'], conns: ['logs'], qdrops: ['watch'], stormdrops: ['watch'], tcam: ['watch'], poedetail: ['portfeatures'], poemain: ['phonepower'], medpolicy: ['phonepower'], nbchecks: ['neighbours'], acldenies: ['watch'] };
+
+  // Health-data panels that also draw a section from a reader: panel key ->
+  // the reader's keys. Hardware shows the SFP modules from the watch reader.
+  // The panel repaints when that reader lands, and its Refresh re-reads the
+  // reader as well as its own tables (refreshPanel).
+  const ALSO_READS = { hardware: ['watch'] };
 
   // Reconcile a b2 panel after its loader or a write, or repaint it when the
   // pass is structural. Does nothing when the panel is closed or collapsed.
   function sideRepaint(s, key) {
     for (const [other, readers] of Object.entries(SHARES_READER)) if (readers.includes(key)) sideRepaintOne(s, other);
+    for (const [other, readers] of Object.entries(ALSO_READS)) if (readers.includes(key)) sideRepaintOne(s, other);
     sideRepaintOne(s, key);
   }
   function sideRepaintOne(s, key) {
@@ -67,7 +74,7 @@
     monitor: { state: '_mon', url: '/api/monitor/status', collected: 'monitor', words: 'RMON and sFlow settings' },
     // No panel of its own: Switch log and Failed sign-ins draw from it.
     logs: { state: '_logs', url: '/api/logs/status', collected: 'logs', words: 'the switch\u2019s log' },
-    // No panel of its own: the Drops and hardware cards draw from it.
+    // No panel of its own: the Drops and hardware cards, and Hardware's SFP modules, draw from it.
     watch: { state: '_watch', url: '/api/watch/status', collected: 'watch', words: 'drops and hardware use' },
     access: { state: '_access', url: '/api/access/status', collected: 'access', words: 'the sign-in settings' },
     // No panel of its own: PoE settings and Network policies for phones draw from it.

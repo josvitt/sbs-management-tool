@@ -41,9 +41,12 @@
     // and its reading (36-pages.js). It shows no title: its header holds only
     // its state and Edit checks; the title stays for screen readers.
     { key: 'checks', title: 'Checks', page: 'home', untitled: true, needs: () => true },
+    // The box itself: inventory, supplies, fans, sensors, the SFP modules
+    // plugged in (from the watch reader, 39-drops.js) and the stack.
     { key: 'hardware', title: 'Hardware', page: 'home', size: 'half',
       needs: (s) => s.health && (s.health.psus.length || s.health.fans.length ||
-        s.health.sensors.length || s.health.stack.length || s.health.inventory.length) },
+        s.health.sensors.length || s.health.stack.length || s.health.inventory.length ||
+        sfpRows(s).length) },
     { key: 'recent', title: 'Recent events', page: 'home', size: 'half', needs: () => true },
     // ---- Watch: Events and logs ----
     { key: 'events', title: 'Events', page: 'activity', needs: () => true },
@@ -55,7 +58,6 @@
     { key: 'qdrops', title: 'Queue drops', page: 'drops', needs: () => true },
     { key: 'stormdrops', title: 'Storm control drops', page: 'drops', size: 'half', needs: () => true },
     { key: 'tcam', title: 'Hardware tables', page: 'drops', size: 'half', needs: () => true },
-    { key: 'sfp', title: 'SFP modules', page: 'drops', needs: () => true },
 
     // ---- Configure (the switch's own chapters: 36-pages.js NAV) ----
     // ---- Administration ----
@@ -1392,7 +1394,6 @@
     poedetail: [],
     poemain: [],
     medpolicy: [],
-    sfp: [],
     access: []
   };
   function panelDependsOn(key, changedTables) {
@@ -1727,6 +1728,7 @@
       if (host !== p.key) continue;
       if (SERVER_PANELS[part]) panelLoad(s, part); else if (part === 'flash') flashLoad(s);
     }
+    for (const k of ALSO_READS[p.key] || []) panelLoad(s, k);
     // A panel that shares readers re-reads each of them (only those its
     // view shows, for Every port).
     const readerKeys = p.key === 'everyport' ? epView(s).readers : (SHARES_READER[p.key] || [p.key]);

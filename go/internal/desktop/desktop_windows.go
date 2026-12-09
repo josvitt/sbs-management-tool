@@ -122,6 +122,12 @@ func Start(appDir string, open bool) int {
 		}
 		return 0
 	}
+	// Private before the program is copied into it and run (-tray-run
+	// says any warning in its log).
+	if err := service.PrivateFolder(appDir, func(string) {}); err != nil {
+		ShowMessage(err.Error(), true)
+		return 1
+	}
 	exe, err := selfPath()
 	if err != nil {
 		ShowMessage("Could not start: "+err.Error(), true)
@@ -203,6 +209,11 @@ func Run(appDir string, open bool) int {
 		a.out = f
 	}
 	a.log("Started in the notification area, " + appDir)
+	if err := service.PrivateFolder(appDir, a.log); err != nil {
+		a.log(err.Error())
+		ShowMessage(err.Error(), true)
+		return 1
+	}
 	a.startHost()
 	go a.watchAnswer()
 	err = RunTray(Title+" (starting)", a.menu, func(t *Tray) {

@@ -10,10 +10,10 @@ What it does:
 - **One page per job, for each switch.** Each switch gets a chip in the
   strip across the top, and the menu down the left has three parts:
   - **Watch:** Health (six readings checked every 30 seconds, the front
-    panel, every check the app makes, hardware and recent events), Events
-    and logs, and Drops and hardware (queue and storm control drops, PoE
-    on every port, the SFP modules plugged in and their readings, and how full the hardware tables
-    are). **Edit checks** chooses which checks run every
+    panel, PoE on every port, every check the app makes, hardware with the
+    SFP modules plugged in and their readings, and recent events), Events
+    and logs, and Drops and hardware (queue and storm control drops and how
+    full the hardware tables are). **Edit checks** chooses which checks run every
     30 seconds and which wait for the full read.
   - **Configure:** System (name and time, users and access, SNMP), Ports,
     Spanning tree, VLANs (with Voice VLAN and multicast snooping), IP and
@@ -56,6 +56,12 @@ be installed on the PC: no Node, no npm and no runtime of any kind.
    `C:\sbs-management-tool`. Not on the Desktop or in Documents or Downloads:
    the service can't open those folders.
 3. Double-click it.
+
+The first time it starts, the app makes its folder private to you and the
+PC's administrators, so other people signed in to the same PC can't read
+your saved switch passwords or swap the program. If someone else's files
+are already in the folder, the app says which and doesn't start. Delete
+any you don't recognise, or start again in a new folder.
 
 The dashboard opens in your browser. No window stays open: the app runs in
 the background with a small **sbs** icon in the notification area, by the
@@ -118,13 +124,17 @@ Windows' limited **LocalService** account.
 the service itself can open it, because it holds your saved switch
 passwords, the key that encrypts them and your configuration backups. To
 look at the logs, open the folder as an administrator: Windows offers a
-**Continue** button that gives your account access. A folder inside
-`C:\Users` is already private to its owner and is left as it is.
+**Continue** button that gives your account access. Installing also makes
+Administrators the owner of everything in the folder. It refuses to install
+while the folder holds files that belong to another account, and lists
+them. The service can't be installed in a folder inside `C:\Users`, even
+with `SBS_SERVICE_ACCOUNT=LocalSystem`.
 
 To remove the service, run
 `start /wait C:\sbs-management-tool\sbs-management-tool.exe uninstall-service` as
-administrator. Uninstalling gives the
-folder its usual permissions back. Your switches, history and logs stay.
+administrator. Uninstalling makes the folder private to the account that
+removed the service and to administrators. Your switches, history and logs
+stay.
 
 **Linux:** use the `sbs-management-tool.service` systemd unit. The comments
 at the top of that file give the setup steps.

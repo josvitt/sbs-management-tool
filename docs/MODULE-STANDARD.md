@@ -430,7 +430,7 @@ pattern for any NEW interactive module, and §B2–§B6 describe it in full.
 settings panels in `SERVER_PANELS` (**maint, system, portfeatures, stpsettings,
 security, ipv6, qos, dhcp**, and **rmon** and **sflow**, which share the `monitor`
 reader through `SHARES_READER`; the switch log and failed sign-ins share `logs`, and
-the Drops and hardware cards share `watch`). The settings panels qualify under test 1 below for their
+the Drops and hardware cards share `watch`; Health's Hardware, a health-data panel, also draws its SFP modules section from `watch` through `ALSO_READS`, which repaints it when that reader lands and has its Refresh re-read it). The settings panels qualify under test 1 below for their
 writes rather than their reads: each write is server logic over several PDUs (the
 forms `tryForms` tries in turn, an undo when a step is refused, a TFTP copy), which
 the browser's single `snmpSet` cannot do. They share one loader, one write path and

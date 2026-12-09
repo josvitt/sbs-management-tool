@@ -378,7 +378,6 @@
     if (key === 'poedetail') { paintPoeDetailPanel(s, body, p); return; }
     if (key === 'poemain') { paintPoeMainPanel(s, body, p); return; }
     if (key === 'medpolicy') { paintMedPolicyPanel(s, body, p); return; }
-    if (key === 'sfp') { paintSfpPanel(s, body, p); return; }
     const h = s.health;
     if (!h) { body.appendChild(el('div', 'card-sub', 'No SNMP data yet.')); return; }
     const sc = (k) => (h.scalars[k] ? h.scalars[k].display : null);
@@ -410,8 +409,8 @@
 
     switch (key) {
       case 'frontpanel': paintFrontPanel(s, body); return;
-      // One panel for the physical box: supplies, fans, sensors, the stack
-      // and the identifiable hardware. They are all answers to "what is in
+      // One panel for the physical box: supplies, fans, sensors, the SFP
+      // modules, the stack and the identifiable hardware. They are all answers to "what is in
       // this switch and is it healthy", and as five panels they were five
       // mostly-empty boxes.
       case 'hardware': {
@@ -486,6 +485,8 @@
                 { pill: true, v: camelWords(enumWord(String(cellText(r.entPhySensorOperStatus) || ''))) }];
             }), h.sensors, (r) => r.index));
         }
+        // The SFP modules plugged in, with their readings (39-drops.js).
+        paintSfpSection(s, body, p, section);
         // A single unit is not a stack, and saying so tells nobody
         // anything they cannot see from the model number. A stack lists its
         // units with each one's role and health (the server's stackUnits),
