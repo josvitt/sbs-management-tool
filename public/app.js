@@ -17938,7 +17938,7 @@
 
   /**
    * One setting row: its name and a line on what it does on the left, the
-   * control on the right. `control` is a cell spec: toggleCell, a value
+   * control right beside it (under it on a phone). `control` is a cell spec: toggleCell, a value
    * ({ v }), or { cellNode, sig } for a select with its Set button.
    */
   function settingRow(key, title, desc, control) {
@@ -17954,8 +17954,8 @@
   }
 
   /**
-   * A heading inside a card: a name, a short muted note beside it and, at the
-   * right, an action ("+ Add server"). Built on a full paint only; returns
+   * A heading inside a card: a name, a short muted note beside it and, right
+   * after them, an action ("+ Add server"). Built on a full paint only; returns
    * { node, note } so the caller can refresh the note in place.
    */
   function subHead(title, note, actions) {
