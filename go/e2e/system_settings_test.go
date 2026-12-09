@@ -52,14 +52,17 @@ func TestTimeServerInUse(t *testing.T) {
 }
 
 // .253 as it left the factory: DHCP auto-config and auto-update on, Plug and
-// Play on and looking for "pnpserver".
+// Play on and looking for "pnpserver"; Plug and Play turned off from its switch.
 func TestAutoProvisioning(t *testing.T) {
 	p := open(t)
 	openSection(p, "File Management", "DHCP Auto Update")
 	p.GetByRole("row", Name(R(`^Configuration from DHCP`))).ToBeVisible()
 	pnp := p.GetByRole("row", Name(R(`^Cisco Plug and Play`)))
 	pnp.ToContainText("Now looking for its server.")
-	pnp.ToContainText("Read only here")
+	pp := p.GetByRole("switch", Name("Cisco Plug and Play"))
+	pp.ToHaveText("On")
+	pp.Click()
+	pp.ToHaveText("Off")
 	sw := p.GetByRole("switch", Name("configuration from DHCP"))
 	sw.ToHaveText("On")
 	sw.Click()
