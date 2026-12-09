@@ -152,3 +152,17 @@ func TestStackPortBitsAreTheUnitsOwnPortNumbersLowestBitFirst(t *testing.T) {
 		t.Errorf("unit 2: %s", got)
 	}
 }
+
+// A bitmap longer than any switch has is read only as far as maxPortBitmapBytes.
+func TestPortBitmapsAreReadToALimit(t *testing.T) {
+	huge := strings.Repeat("\xff", 64*1024)
+	if n := len(StackPortBits([]byte(huge), 1)); n != maxPortBitmapBytes*8 {
+		t.Fatalf("stack bits %d", n)
+	}
+	if n := len(decodePortList(strings.Repeat("FF", 64*1024), true)); n != maxPortBitmapBytes*8 {
+		t.Fatalf("port list %d", n)
+	}
+	if got := decodePortList("C0 00 01", true); fmt.Sprint(got) != "[1 2 24]" {
+		t.Fatalf("short list %v", got)
+	}
+}

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"log"
 	"regexp"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -140,6 +141,22 @@ func modeOf(opts map[string]any, baud int) *serial.Mode {
 	return m
 }
 
+var (
+	comPortRe = regexp.MustCompile(`(?i)^(\\\\[.?]\\)?COM[0-9]{1,3}$`)
+	devPathRe = regexp.MustCompile(`^/dev/[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$`)
+)
+
+// isPortPath says whether path names a serial port on goos: COMn (or
+// \\.\COMn) on Windows, a device under /dev elsewhere. The path comes from
+// the page, and opening anything else, such as a \\server\share path that
+// makes Windows sign in to another machine, is not what the console is for.
+func isPortPath(goos, path string) bool {
+	if goos == "windows" {
+		return comPortRe.MatchString(path)
+	}
+	return devPathRe.MatchString(path) && !strings.Contains(path, "/../") && !strings.HasSuffix(path, "/..")
+}
+
 // Attach is one port opened and bridged to the hooks.
 func Attach(opts map[string]any, hooks Hooks) (*consolePort, error) {
 	path, _ := opts["path"].(string)
@@ -150,6 +167,9 @@ func Attach(opts map[string]any, hooks Hooks) (*consolePort, error) {
 	}
 	if path == "" {
 		return nil, errors.New("No serial port given.")
+	}
+	if !isPortPath(runtime.GOOS, path) {
+		return nil, errors.New("Not a serial port: " + path + ". Choose a COM port (Windows) or a device under /dev.")
 	}
 	release(path)
 	mode := modeOf(opts, baud)

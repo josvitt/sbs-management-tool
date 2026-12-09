@@ -319,8 +319,14 @@ func BitNames(v any, names []string) any {
 	return out
 }
 
+// maxCivicBytes is the longest civic address read. LLDP-MED's civic LCI is
+// at most 256 bytes (its length is one byte); a longer value, from a broken
+// or hostile agent, is not one, and each of its two-byte entries would cost
+// a map.
+const maxCivicBytes = 257
+
 func civicOf(b []byte) any {
-	if len(b) == 0 {
+	if len(b) == 0 || len(b) > maxCivicBytes {
 		return nil
 	}
 	i := 0

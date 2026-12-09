@@ -94,6 +94,35 @@ func hostOnly(h string) string {
 	return h
 }
 
+// localSuffixes are the domains this computer's name may carry and still be
+// accepted without SBS_ALLOWED_HOSTS. Each is reserved for local use and
+// cannot be registered on the public internet, so a page cannot rebind a
+// name under it to this server. Any other domain, such as the company's own,
+// goes in SBS_ALLOWED_HOSTS: accepting "<name>.<anything>" would let
+// "<name>.attacker.example" through.
+var localSuffixes = []string{"local", "lan", "home", "home.arpa", "internal", "localdomain"}
+
+// isOwnName reports whether host is this computer's name me, alone or under
+// one of localSuffixes.
+func isOwnName(host, me string) bool {
+	if me == "" {
+		return false
+	}
+	if host == me {
+		return true
+	}
+	rest, ok := strings.CutPrefix(host, me+".")
+	if !ok {
+		return false
+	}
+	for _, s := range localSuffixes {
+		if rest == s {
+			return true
+		}
+	}
+	return false
+}
+
 func isAllowedHost(hostHeader string) bool {
 	host := hostOnly(hostHeader)
 	if host == "" {
@@ -105,11 +134,8 @@ func isAllowedHost(hostHeader string) bool {
 	if host == "localhost" || strings.HasSuffix(host, ".localhost") {
 		return true
 	}
-	if me, err := os.Hostname(); err == nil {
-		me = strings.ToLower(me)
-		if host == me || strings.HasPrefix(host, me+".") {
-			return true
-		}
+	if me, err := os.Hostname(); err == nil && isOwnName(host, strings.ToLower(me)) {
+		return true
 	}
 	for _, x := range strings.Split(os.Getenv("SBS_ALLOWED_HOSTS"), ",") {
 		if x = strings.ToLower(strings.TrimSpace(x)); x != "" && x == host {
