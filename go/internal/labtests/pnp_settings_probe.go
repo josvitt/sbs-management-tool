@@ -107,7 +107,10 @@ func runPnpSettingsProbe(k *labkit.Kit, a Args) int {
 	}
 	if a.Flag("reads") {
 		// Which read after off turns it back on (the app's status read did, 9 Dec).
-		off := func() { err := k.Set(i("28", 1), i("29", 2)); k.Say("off: " + orOK(errText(err)) + " -> " + cols("28")) }
+		off := func() {
+			err := k.Set(i("28", 1), i("29", 2))
+			k.Say("off: " + orOK(errText(err)) + " -> " + cols("28"))
+		}
 		try := func(label string, oids ...string) {
 			off()
 			_, err := k.Get(oids...)

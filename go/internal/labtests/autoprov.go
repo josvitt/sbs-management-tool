@@ -151,14 +151,20 @@ func runPnpSettings(k *labkit.Kit, state func() labkit.J) {
 	}
 	tr := func(p labkit.J) labkit.J { return p.G("transport") }
 	set("reconnection interval 45", labkit.M{"setting": "reconnect", "value": 45},
-		func(p labkit.J) bool { return p.G("timers", "reconnect", "value").Eq(45) && p.G("timers", "reconnect", "manual").IsTrue() }, "pnp reconnect interval 45")
+		func(p labkit.J) bool {
+			return p.G("timers", "reconnect", "value").Eq(45) && p.G("timers", "reconnect", "manual").IsTrue()
+		}, "pnp reconnect interval 45")
 	set("reconnection interval back to the default", labkit.M{"setting": "reconnect", "value": nil},
-		func(p labkit.J) bool { return p.G("timers", "reconnect", "value").Eq(30) && p.G("timers", "reconnect", "manual").IsFalse() }, "")
+		func(p labkit.J) bool {
+			return p.G("timers", "reconnect", "value").Eq(30) && p.G("timers", "reconnect", "manual").IsFalse()
+		}, "")
 	k.Check("running has no pnp reconnect line", !strings.Contains(running(), "pnp reconnect"))
 	set("watchdog timeout 90", labkit.M{"setting": "watchdog", "value": 90},
 		func(p labkit.J) bool { return p.G("timers", "watchdog", "value").Eq(90) }, "pnp watchdog timeout 90")
 	set("watchdog timeout back to the default", labkit.M{"setting": "watchdog", "value": nil},
-		func(p labkit.J) bool { return p.G("timers", "watchdog", "value").Eq(60) && p.G("timers", "watchdog", "manual").IsFalse() }, "")
+		func(p labkit.J) bool {
+			return p.G("timers", "watchdog", "value").Eq(60) && p.G("timers", "watchdog", "manual").IsFalse()
+		}, "")
 	set("transport HTTPS to pnp.example.test", labkit.M{"setting": "transport", "manual": true, "protocol": "https", "server": "pnp.example.test"},
 		func(p labkit.J) bool { return tr(p).G("server").Eq("pnp.example.test") && tr(p).G("port").Eq(443) }, "pnp transport https pnp.example.test")
 	set("transport HTTP to 192.0.2.10 port 8080", labkit.M{"setting": "transport", "manual": true, "protocol": "http", "port": 8080, "server": "192.0.2.10"},

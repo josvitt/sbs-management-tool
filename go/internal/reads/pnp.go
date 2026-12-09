@@ -215,7 +215,10 @@ func (r *R) SetPnp(b map[string]any) (M, error) {
 		t := pnpTimers[idx]
 		if b["value"] == nil || String(b["value"]) == "" {
 			vbs = []SetVBAlias{G(pnpCol(t.col), t.def), I(pnpCol(t.owner), pnpOwnerDelete)}
-			check = func(p M) bool { x := p["timers"].(M)[t.key].(M); return x["manual"] == false && Number(x["value"]) == float64(t.def) }
+			check = func(p M) bool {
+				x := p["timers"].(M)[t.key].(M)
+				return x["manual"] == false && Number(x["value"]) == float64(t.def)
+			}
 			break
 		}
 		v := Number(b["value"])
