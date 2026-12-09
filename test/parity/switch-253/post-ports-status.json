@@ -81,7 +81,9 @@
      "powerMw": 3160,
      "limitMw": 30000,
      "operLimitMw": 7000,
-     "poeType": "poeBTtype3"
+     "poeType": "poeBTtype3",
+     "negotiatedMw": null,
+     "negotiatedBy": null
     },
     {
      "bt": {
@@ -118,7 +120,9 @@
      "powerMw": 2135,
      "limitMw": 30000,
      "operLimitMw": 7000,
-     "poeType": "poeBTtype3"
+     "poeType": "poeBTtype3",
+     "negotiatedMw": null,
+     "negotiatedBy": null
     },
     {
      "bt": {
@@ -155,7 +159,9 @@
      "powerMw": 0,
      "limitMw": 30000,
      "operLimitMw": 30000,
-     "poeType": "poeBTtype3"
+     "poeType": "poeBTtype3",
+     "negotiatedMw": null,
+     "negotiatedBy": null
     },
     {
      "bt": {
@@ -192,7 +198,9 @@
      "powerMw": 0,
      "limitMw": 30000,
      "operLimitMw": 30000,
-     "poeType": "poeBTtype3"
+     "poeType": "poeBTtype3",
+     "negotiatedMw": null,
+     "negotiatedBy": null
     },
     {
      "bt": {
@@ -229,7 +237,9 @@
      "powerMw": 0,
      "limitMw": 30000,
      "operLimitMw": 30000,
-     "poeType": "poeBTtype3"
+     "poeType": "poeBTtype3",
+     "negotiatedMw": null,
+     "negotiatedBy": null
     },
     {
      "bt": {
@@ -266,7 +276,9 @@
      "powerMw": 0,
      "limitMw": 30000,
      "operLimitMw": 30000,
-     "poeType": "poeBTtype3"
+     "poeType": "poeBTtype3",
+     "negotiatedMw": null,
+     "negotiatedBy": null
     },
     {
      "bt": {
@@ -303,7 +315,9 @@
      "powerMw": 0,
      "limitMw": 30000,
      "operLimitMw": 30000,
-     "poeType": "poeBTtype3"
+     "poeType": "poeBTtype3",
+     "negotiatedMw": null,
+     "negotiatedBy": null
     },
     {
      "bt": {
@@ -340,7 +354,9 @@
      "powerMw": 0,
      "limitMw": 30000,
      "operLimitMw": 30000,
-     "poeType": "poeBTtype3"
+     "poeType": "poeBTtype3",
+     "negotiatedMw": null,
+     "negotiatedBy": null
     },
     {
      "bt": {
@@ -377,7 +393,9 @@
      "powerMw": 0,
      "limitMw": 30000,
      "operLimitMw": 30000,
-     "poeType": "poeBTtype3"
+     "poeType": "poeBTtype3",
+     "negotiatedMw": null,
+     "negotiatedBy": null
     },
     {
      "bt": {
@@ -414,7 +432,9 @@
      "powerMw": 0,
      "limitMw": 30000,
      "operLimitMw": 30000,
-     "poeType": "poeBTtype3"
+     "poeType": "poeBTtype3",
+     "negotiatedMw": null,
+     "negotiatedBy": null
     },
     {
      "bt": {
@@ -451,7 +471,9 @@
      "powerMw": 0,
      "limitMw": 30000,
      "operLimitMw": 30000,
-     "poeType": "poeBTtype3"
+     "poeType": "poeBTtype3",
+     "negotiatedMw": null,
+     "negotiatedBy": null
     },
     {
      "bt": {
@@ -488,7 +510,9 @@
      "powerMw": 0,
      "limitMw": 30000,
      "operLimitMw": 30000,
-     "poeType": "poeBTtype3"
+     "poeType": "poeBTtype3",
+     "negotiatedMw": null,
+     "negotiatedBy": null
     },
     {
      "bt": {
@@ -525,7 +549,9 @@
      "powerMw": 0,
      "limitMw": 30000,
      "operLimitMw": 30000,
-     "poeType": "poeBTtype3"
+     "poeType": "poeBTtype3",
+     "negotiatedMw": null,
+     "negotiatedBy": null
     },
     {
      "bt": {
@@ -562,7 +588,9 @@
      "powerMw": 0,
      "limitMw": 30000,
      "operLimitMw": 30000,
-     "poeType": "poeBTtype3"
+     "poeType": "poeBTtype3",
+     "negotiatedMw": null,
+     "negotiatedBy": null
     },
     {
      "bt": {
@@ -599,7 +627,9 @@
      "powerMw": 0,
      "limitMw": 30000,
      "operLimitMw": 30000,
-     "poeType": "poeBTtype3"
+     "poeType": "poeBTtype3",
+     "negotiatedMw": null,
+     "negotiatedBy": null
     },
     {
      "bt": {
@@ -636,7 +666,9 @@
      "powerMw": 0,
      "limitMw": 30000,
      "operLimitMw": 30000,
-     "poeType": "poeBTtype3"
+     "poeType": "poeBTtype3",
+     "negotiatedMw": null,
+     "negotiatedBy": null
     },
     {
      "bt": {
@@ -673,7 +705,9 @@
      "powerMw": 0,
      "limitMw": 30000,
      "operLimitMw": 30000,
-     "poeType": "poeBTtype3"
+     "poeType": "poeBTtype3",
+     "negotiatedMw": null,
+     "negotiatedBy": null
     },
     {
      "bt": {
@@ -710,7 +744,9 @@
      "powerMw": 0,
      "limitMw": 30000,
      "operLimitMw": 30000,
-     "poeType": "poeBTtype3"
+     "poeType": "poeBTtype3",
+     "negotiatedMw": null,
+     "negotiatedBy": null
     },
     {
      "bt": {
@@ -747,7 +783,9 @@
      "powerMw": 0,
      "limitMw": 30000,
      "operLimitMw": 30000,
-     "poeType": "poeBTtype3"
+     "poeType": "poeBTtype3",
+     "negotiatedMw": null,
+     "negotiatedBy": null
     },
     {
      "bt": {
@@ -784,7 +822,9 @@
      "powerMw": 0,
      "limitMw": 30000,
      "operLimitMw": 30000,
-     "poeType": "poeBTtype3"
+     "poeType": "poeBTtype3",
+     "negotiatedMw": null,
+     "negotiatedBy": null
     },
     {
      "bt": {
@@ -821,7 +861,9 @@
      "powerMw": 0,
      "limitMw": 30000,
      "operLimitMw": 30000,
-     "poeType": "poeBTtype3"
+     "poeType": "poeBTtype3",
+     "negotiatedMw": null,
+     "negotiatedBy": null
     },
     {
      "bt": {
@@ -858,7 +900,9 @@
      "powerMw": 0,
      "limitMw": 30000,
      "operLimitMw": 30000,
-     "poeType": "poeBTtype3"
+     "poeType": "poeBTtype3",
+     "negotiatedMw": null,
+     "negotiatedBy": null
     },
     {
      "bt": {
@@ -895,7 +939,9 @@
      "powerMw": 0,
      "limitMw": 30000,
      "operLimitMw": 30000,
-     "poeType": "poeBTtype3"
+     "poeType": "poeBTtype3",
+     "negotiatedMw": null,
+     "negotiatedBy": null
     },
     {
      "bt": {
@@ -932,7 +978,9 @@
      "powerMw": 0,
      "limitMw": 30000,
      "operLimitMw": 30000,
-     "poeType": "poeBTtype3"
+     "poeType": "poeBTtype3",
+     "negotiatedMw": null,
+     "negotiatedBy": null
     }
    ],
    "security": [

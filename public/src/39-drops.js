@@ -108,30 +108,37 @@
 
   // ---- PoE (on Health, under the front panel) ----
 
-  // From the Port features reader: what each PoE port draws, its class on
-  // each pair set (802.3bt) and the faults it has counted. Only ports that
-  // draw power or have counted a fault are listed.
+  // From the Port features reader: for each PoE port drawing power or with a
+  // fault, its state, the power the switch allocated to it, what it draws
+  // and its class. The allocation is the one agreed with the device over
+  // LLDP or CDP when there was one (rlPethPsePortNegotiationAllocatedPower),
+  // otherwise the operational limit the port's class gives it. Fault
+  // counters (802.3bt) show in the Status cell.
+  const POE_NEG_WORDS = { cdp: 'CDP', lldp: 'LLDP', cdpExpired: 'CDP, expired', lldpExpired: 'LLDP, expired' };
+  function poeAllocatedCell(x) {
+    if (x.negotiatedMw > 0) return { v: watts(x.negotiatedMw) + ' (' + (POE_NEG_WORDS[x.negotiatedBy] || 'negotiated') + ')', mono: true };
+    if (x.detection === 'deliveringPower' && x.operLimitMw > 0) return { v: watts(x.operLimitMw) + ' (by class)', mono: true };
+    return { v: '\u2014' };
+  }
   function paintPoeDetailPanel(s, body, p) {
     if (!s._ktReconcile) clear(body);
     const d = readerReady(s, body, p, 'portfeatures', 'PoE');
     if (!d) return;
-    const rows = (d.poe || []).filter((x) => x.powerMw > 0 || (x.bt && poeBtFaults(x.bt).length) || poeFaultAt(x.detection, portLinkUp(s, x.port)))
+    const rows = (d.poe || []).filter((x) => x.powerMw > 0 || x.negotiatedMw > 0 || (x.bt && poeBtFaults(x.bt).length) || poeFaultAt(x.detection, portLinkUp(s, x.port)))
       .sort((a, b) => a.port - b.port);
-    const anyBt = rows.some((x) => x.bt);
     noteOrTable(s, body, p, rows, (d.poe || []).length ? 'No port is drawing PoE power, and none has counted a fault.' : 'This switch reports no PoE ports.',
-      'Ports drawing power or with a fault, with the power the switch set aside for each. Faults are counted since the switch started.',
-      () => mountInto(body, s, p, 'watch:poe', ['Port', 'State', 'Drawing', 'Class', anyBt ? 'Pair sets' : 'Limit', 'Faults'], rows.map((x) => {
+      'Ports drawing power or with a fault. Allocated is the power the switch set aside for the device: agreed with it over LLDP or CDP, or by its class when there was no negotiation. Faults are counted since the switch started.',
+      () => mountInto(body, s, p, 'watch:poe', ['Port', 'Status', 'Allocated (negotiated)', 'Drawing', 'Class'], rows.map((x) => {
         const fault = poeFaultAt(x.detection, portLinkUp(s, x.port));
         const faults = x.bt ? poeBtFaults(x.bt) : [];
-        const pairs = x.bt ? [x.bt.a && 'A: ' + poeBtPairWords(x.bt.a), poeBtInUse(x.bt.b) && 'B: ' + poeBtPairWords(x.bt.b)].filter(Boolean).join('; ') : '';
+        const status = sentenceCase(poeStatusWords(x.detection, portLinkUp(s, x.port))) + (faults.length ? ', ' + faults.join(', ') : '');
         return {
           key: 'poe:' + x.group + '.' + x.port,
           cells: [{ v: portNameOf(s, x.port) },
-            { pill: fault ? 'crit' : (x.detection === 'deliveringPower' ? 'good' : 'idle'), v: sentenceCase(poeStatusWords(x.detection, portLinkUp(s, x.port))) },
+            { pill: fault ? 'crit' : (faults.length ? 'warn' : (x.detection === 'deliveringPower' ? 'good' : 'idle')), v: status },
+            poeAllocatedCell(x),
             { v: x.powerMw ? watts(x.powerMw) : '\u2014', mono: true },
-            { v: x.powerClass != null ? String(x.powerClass) : '\u2014', mono: true },
-            anyBt ? { v: pairs || '\u2014' } : { v: x.limitMw ? watts(x.limitMw) : 'By class' },
-            faults.length ? { pill: 'warn', v: faults.join(', ') } : { v: 'None' }]
+            { v: x.powerClass != null ? String(x.powerClass) : '\u2014', mono: true }]
         };
       })), rows.some((x) => x.bt && poeBtFaults(x.bt).length) ? () => resetBtn(s, 'portfeatures', { what: 'poe', ifIndex: 0 }, 'PoE fault counters') : null);
   }
