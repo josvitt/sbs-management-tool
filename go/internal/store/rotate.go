@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -73,12 +74,18 @@ func AppendLine(file, line string, maxBytes int64, keep int) bool {
 	return err == nil
 }
 
+// maxGenerations bounds the rotated files ReadLines looks for.
+const maxGenerations = 100
+
 // ReadLines is readLines: the last limit lines (default 500), the rotated
 // generations first when asked, oldest first.
 func ReadLines(file string, limit, generations int) []string {
 	if limit <= 0 {
 		limit = 500
 	}
+	// A caller may pass a count it was given; no store keeps more than
+	// maxGenerations, and the loop below would build a name for each one.
+	generations = min(generations, maxGenerations)
 	var files []string
 	for i := generations; i >= 1; i-- {
 		files = append(files, fmt.Sprintf("%s.%d", file, i))
@@ -126,4 +133,49 @@ func WriteFileAtomic(file string, data []byte, mode os.FileMode) error {
 		_ = os.Remove(tmp)
 	}
 	return err
+}
+
+// TrimDir deletes the oldest files directly in dir, by modification time,
+// until what is left is at most maxBytes, and answers how many it deleted.
+// It is for a folder of per-source logs whose sources a sender chooses (a
+// UDP source address is easily forged), where AppendLine bounds each file
+// but not how many there are. Best-effort, like AppendLine.
+func TrimDir(dir string, maxBytes int64) int {
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		return 0
+	}
+	type file struct {
+		path string
+		size int64
+		mod  time.Time
+	}
+	var files []file
+	var total int64
+	for _, e := range ents {
+		if !e.Type().IsRegular() {
+			continue
+		}
+		info, err := e.Info()
+		if err != nil {
+			continue
+		}
+		files = append(files, file{filepath.Join(dir, e.Name()), info.Size(), info.ModTime()})
+		total += info.Size()
+	}
+	if total <= maxBytes {
+		return 0
+	}
+	sort.Slice(files, func(i, j int) bool { return files[i].mod.Before(files[j].mod) })
+	n := 0
+	for _, f := range files {
+		if total <= maxBytes {
+			break
+		}
+		if os.Remove(f.path) == nil {
+			total -= f.size
+			n++
+		}
+	}
+	return n
 }

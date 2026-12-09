@@ -54,15 +54,50 @@ type Writer struct{}
 
 var tagRe = regexp.MustCompile(`^\[([^\]]+)\] ?`)
 
+// Write takes one log.Printf call, which is one line of the log, whatever
+// it holds: its text often carries what a switch or a UDP packet sent, so a
+// newline inside it is shown escaped (by format) rather than starting a
+// line of its own with a source of the sender's choosing.
 func (Writer) Write(p []byte) (int, error) {
-	for _, ln := range strings.Split(strings.TrimRight(string(p), "\n"), "\n") {
-		source, msg := "server", ln
-		if m := tagRe.FindStringSubmatch(ln); m != nil {
-			source, msg = m[1], ln[len(m[0]):]
-		}
-		write(format("INFO", source, msg, nil))
+	ln := strings.TrimSuffix(string(p), "\n")
+	source, msg := "server", ln
+	if m := tagRe.FindStringSubmatch(ln); m != nil {
+		source, msg = m[1], ln[len(m[0]):]
 	}
+	write(format("INFO", source, msg, nil))
 	return len(p), nil
+}
+
+// oneLine is s with line breaks and other control characters escaped
+// ("\n", "\x1b"), so that whatever text it carries stays on its own line
+// and cannot drive the terminal it is shown in.
+func oneLine(s string) string {
+	clean := true
+	for _, r := range s {
+		if r < 0x20 && r != '\t' || r == 0x7f || r >= 0x80 && r < 0xa0 || r == 0x2028 || r == 0x2029 {
+			clean = false
+			break
+		}
+	}
+	if clean {
+		return s
+	}
+	var b strings.Builder
+	for _, r := range s {
+		switch {
+		case r == '\n':
+			b.WriteString(`\n`)
+		case r == '\r':
+			b.WriteString(`\r`)
+		case r < 0x20 && r != '\t' || r == 0x7f:
+			b.WriteString(`\x` + strconv.FormatInt(int64(r)|0x100, 16)[1:])
+		case r >= 0x80 && r < 0xa0 || r == 0x2028 || r == 0x2029:
+			b.WriteString(`\u` + strconv.FormatInt(int64(r)|0x10000, 16)[1:])
+		default:
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
 }
 
 // Redact is secret fields' values replaced, at any depth.
@@ -103,7 +138,7 @@ func format(level, source, message string, meta any) string {
 		b, _ := json.Marshal(l)
 		metaStr = " " + string(b)
 	}
-	return "[" + ts + "] [" + level + "] [" + source + "] " + message + metaStr
+	return "[" + ts + "] [" + level + "] [" + oneLine(source) + "] " + oneLine(message) + metaStr
 }
 
 func write(line string) {

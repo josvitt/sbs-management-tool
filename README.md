@@ -191,8 +191,10 @@ On Linux, ports below 1024 need the systemd unit's permission or root.
   written to disk, but you must supply the passphrase every time the app
   starts.
 - **Other websites and DNS tricks are blocked.** A page from another site
-  can't call the app. If you open the dashboard by a DNS alias, add the
-  alias to `SBS_ALLOWED_HOSTS`.
+  can't call the app. The dashboard opens by IP address, `localhost`, this
+  computer's name, or that name under a local-only domain such as `.local`
+  or `.lan`. If you open it by any other name, such as your company's own
+  domain, add that name to `SBS_ALLOWED_HOSTS`.
 - **SSH host keys are checked.** If a switch's key changes, the app refuses
   to connect until you confirm the new key in Settings.
 - **Passwords are kept out of the logs.**
@@ -211,6 +213,7 @@ You don't need to change any of these. Set them as environment variables.
 | `SNMP_MAX_RPS` | 100 | Most SNMP requests per second sent to one switch |
 | `SESSION_IDLE_MS` | 300000 | Close an idle SSH or console session after this long |
 | `SBS_CONFIG_HISTORY_KEEP` | 50 | Config versions kept per switch |
+| `SBS_STREAM_LOG_MAX_MB` | 1024 | Most disk space `logs/syslog` and `logs/traps` may each use |
 
 Collection timing and other tuning settings are described in
 [docs/SERVER-STANDARD.md](docs/SERVER-STANDARD.md).

@@ -6,8 +6,10 @@ import (
 	"os"
 	"reflect"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/gosnmp/gosnmp"
 )
@@ -216,11 +218,83 @@ func TestV1TrapIdentity(t *testing.T) {
 
 func TestSourceLimit(t *testing.T) {
 	l := newLimiter("test")
-	if !l.admit(false, sourceLimit-1, "a") || !l.admit(true, sourceLimit, "b") {
-		t.Fatal("refused within the limit")
+	if l.full(false, sourceLimit-1, "a") || l.full(true, sourceLimit, "b") {
+		t.Fatal("full within the limit")
 	}
-	if l.admit(false, sourceLimit, "c") {
-		t.Fatal("admitted a new source past the limit")
+	if !l.full(false, sourceLimit, "c") {
+		t.Fatal("a new source past the limit did not make room")
+	}
+}
+
+// Spoofed sources that fill the table must not lock a genuine switch out:
+// the source heard from least recently is forgotten to make room.
+func TestNewSourceForgetsTheQuietest(t *testing.T) {
+	s, tr := NewSyslog(), NewTraps(nil, nil)
+	for i := 0; i < sourceLimit; i++ {
+		from := "10.9." + strconv.Itoa(i/250) + "." + strconv.Itoa(i%250)
+		s.Record(Entry{From: from, Raw: "x", At: "t"})
+		tr.Record(Trap{Source: from, Name: "x"})
+	}
+	s.Record(Entry{From: "10.9.0.0", Raw: "again", At: "t"}) // heard again: no longer the quietest
+	tr.Record(Trap{Source: "10.9.0.0", Name: "again"})
+	s.Record(Entry{From: "10.0.0.2", Raw: "genuine", At: "t"})
+	tr.Record(Trap{Source: "10.0.0.2", Name: "genuine"})
+	if got := s.MessagesFor("10.0.0.2", 10, nil, nil)["held"]; got != 1 {
+		t.Fatalf("syslog from the new switch held %v", got)
+	}
+	if got := tr.MessagesFor("10.0.0.2", 10, nil)["total"]; got != 1 {
+		t.Fatalf("traps from the new switch %v", got)
+	}
+	if _, ok := s.by["10.9.0.1"]; ok {
+		t.Error("syslog kept the quietest source")
+	}
+	if _, ok := s.by["10.9.0.0"]; !ok {
+		t.Error("syslog forgot a source it had just heard")
+	}
+	if len(s.by) != sourceLimit || len(s.order) != sourceLimit || len(tr.by) != sourceLimit || len(tr.order) != sourceLimit {
+		t.Fatalf("sources %d/%d, traps %d/%d", len(s.by), len(s.order), len(tr.by), len(tr.order))
+	}
+}
+
+// Large messages are bounded by bytes, not only by count.
+func TestReceiversHoldABoundedNumberOfBytes(t *testing.T) {
+	s := NewSyslog()
+	big := strings.Repeat("\xffA", 32*1024)
+	for i := 0; i < 500; i++ {
+		s.Record(ParseMessage(big[:min(len(big), maxSyslogBytes)], "10.0.0.1"))
+	}
+	b := s.by["10.0.0.1"]
+	held := 0
+	for _, e := range b.messages {
+		held += entryBytes(e)
+	}
+	if held != b.bytes || b.bytes > sourceBytes || len(b.messages) < 50 {
+		t.Fatalf("held %d bytes (counted %d) in %d messages", held, b.bytes, len(b.messages))
+	}
+	tr := NewTraps(nil, nil)
+	vbs := make([]TrapVarbind, 3)
+	for i := range vbs {
+		vbs[i] = TrapVarbind{OID: "1.3", Name: "x", Value: strings.Repeat("v", maxTrapValueBytes)}
+	}
+	for i := 0; i < 1000; i++ {
+		tr.Record(Trap{Source: "10.0.0.1", Name: "x", Varbinds: vbs})
+	}
+	if tb := tr.by["10.0.0.1"]; tb.bytes > sourceBytes || tb.total != 1000 {
+		t.Fatalf("traps held %d bytes, total %d", tb.bytes, tb.total)
+	}
+}
+
+func TestShapeClipsLongTrapValues(t *testing.T) {
+	p := &gosnmp.SnmpPacket{Variables: []gosnmp.SnmpPDU{
+		{Name: ".1.3.6.1.6.3.1.1.4.1.0", Type: gosnmp.ObjectIdentifier, Value: "." + strings.Repeat("1.", 3000) + "1"},
+		{Name: ".1.3.6.1.4.1.9.1", Type: gosnmp.OctetString, Value: []byte(strings.Repeat("\xe9", 4000))},
+	}}
+	m := Shape(p, "10.0.0.2", nil)
+	if m.OID == nil || len(*m.OID) > maxTrapValueBytes || len(m.Varbinds[0].Value) > maxTrapValueBytes {
+		t.Fatalf("oid %d bytes, value %d bytes", len(*m.OID), len(m.Varbinds[0].Value))
+	}
+	if !utf8.ValidString(m.Varbinds[0].Value) {
+		t.Fatal("clipped value is not valid UTF-8")
 	}
 }
 

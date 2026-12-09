@@ -381,8 +381,15 @@ func (c *Copier) FetchConfig(kind string, timeout time.Duration) (reads.M, error
 		}
 		return nil, fmt.Errorf("%s. Last reported copy state: %s. The switch must be able to reach this machine on UDP %d.", outcome.Err.Error(), ls, port)
 	}
-	text := string(outcome.Buf)
 	c.TFTP.Forget(fileName)
+	if len(outcome.Buf) > MaxConfigBytes {
+		// A switch's configuration is tens of kilobytes. Anything this
+		// large is not one, and each pull would be kept, hashed and
+		// compared, and stored as a history version.
+		log.Printf("[config] Configuration refused: larger than %d bytes: %s %s (%d bytes)", MaxConfigBytes, c.Host, kind, len(outcome.Buf))
+		return nil, fmt.Errorf("The file the switch sent is %d bytes, larger than any configuration (%d bytes at most); it was not kept.", len(outcome.Buf), MaxConfigBytes)
+	}
+	text := string(outcome.Buf)
 	log.Printf("[config] Configuration received: %s %s (%d bytes)", c.Host, kind, jsLen(text))
 	var state any
 	if last != nil {
@@ -395,6 +402,10 @@ func (c *Copier) FetchConfig(kind string, timeout time.Duration) (reads.M, error
 		"state": state,
 	}, nil
 }
+
+// MaxConfigBytes is the largest configuration FetchConfig keeps: far
+// above any C1200/C1300 configuration, far below what TFTP accepts for files.
+const MaxConfigBytes = 8 << 20
 
 // CopyConfig is copyConfig: one configuration over another on the switch,
 // "copy running-config startup-config". Saving running to startup is

@@ -80,16 +80,23 @@ func publicState(doc map[string]any) map[string]any {
 	return out
 }
 
+// sshHost is the host an SSH entry connects to: its own host when that is
+// a name, else its switch's. Saving a password and filling it in both read
+// the host here, so the two cannot disagree about which host a password is
+// bound to (a host of false or 0 once meant "the switch's" to one and the
+// text "false" to the other).
+func sshHost(ssh, target map[string]any) string {
+	h, _ := ssh["host"].(string)
+	if h = strings.ToLower(strings.TrimSpace(h)); h == "" && target != nil {
+		h, _ = target["host"].(string)
+		h = strings.ToLower(strings.TrimSpace(h))
+	}
+	return h
+}
+
 // sshKey is host:port:username of an SSH entry.
 func sshKey(ssh, target map[string]any) string {
-	h := ssh["host"]
-	if !reads.Truthy(h) && target != nil {
-		h = target["host"]
-	}
-	host := ""
-	if reads.Truthy(h) {
-		host = reads.String(h)
-	}
+	host := sshHost(ssh, target)
 	user := ""
 	if reads.Truthy(ssh["username"]) {
 		user = reads.String(ssh["username"])
@@ -98,7 +105,7 @@ func sshKey(ssh, target map[string]any) string {
 	if math.IsNaN(port) || port == 0 {
 		port = 22
 	}
-	return strings.ToLower(strings.TrimSpace(host)) + ":" + reads.String(port) + ":" + user
+	return host + ":" + reads.String(port) + ":" + user
 }
 
 func newID() string {

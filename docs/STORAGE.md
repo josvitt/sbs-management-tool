@@ -239,4 +239,7 @@ JSON object a line, `{ at, host, type, ... }`:
 **`logs/traps/<host>.log` and `logs/syslog/<host>.log`**, capped at 5 MB,
 10 rolled files kept. One message a line, as JSON, in the shape the API
 serves it (`/api/traps/messages`, `/api/syslog/messages` in `api/openapi.json`). `<host>` is
-the address the message came from.
+the address the message came from. That address is the packet's own and
+easily forged, so each folder as a whole is also kept to 1 GB
+(`SBS_STREAM_LOG_MAX_MB`): past it, the files changed longest ago are deleted,
+when the receivers start and at most once a minute while messages arrive.

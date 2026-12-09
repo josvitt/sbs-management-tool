@@ -491,14 +491,23 @@ to what one holds, changes that page in the same pull request.
 - **`go/internal/applog`** — `app.log` rotates through `store`
   (`LOG_MAX_BYTES`, `LOG_KEEP`).
 - **`go/internal/streams/limit.go`** — the ONE cap on how many distinct senders the
-  unsolicited receivers keep (`SBS_MAX_STREAM_SOURCES`, default 256). Both
-  the syslog and the trap receiver admit through it; past the limit a NEW source is
-  dropped (logged once a minute) and known sources are untouched. It bounds
-  memory and the per-host files below against spoofed UDP.
+  unsolicited receivers keep (`SBS_MAX_STREAM_SOURCES`, default 256), and on
+  what they hold. Both the syslog and the trap receiver go through it; past the
+  limit a NEW source makes the receiver forget the source it heard from least
+  recently (logged once a minute), so spoofed addresses cannot lock a genuine
+  switch out. Memory is bounded in bytes as well as in messages: a syslog
+  datagram is kept to its first 2 KB, a trap varbind's OID, name and value to
+  1 KB each, and one source's held messages to 1 MB, the oldest dropped first.
 - **traps / syslog** — received notifications are persisted to rotating per-host
   stores under `logs/traps/<host>.log` and `logs/syslog/<host>.log` by an
   always-on subscriber in `go/internal/api/streams.go`, in addition to the in-memory ring buffers
-  and SSE streams (which are unchanged).
+  and SSE streams (which are unchanged). Each folder is kept to
+  `SBS_STREAM_LOG_MAX_MB` (1024) by `store.TrimDir`, the files changed
+  longest ago deleted first: rotation bounds a file, not how many sources
+  (forged addresses) there are.
+- **`go/internal/applog`** — one `log.Printf` is one line: a newline or other
+  control character in its text (often a switch's or a UDP packet's) is
+  written escaped (`\n`, `\x1b`), so it cannot add a line of its own.
 - **`go/internal/store/history.go`** — the time-series gained `temp` (max sensor °C, from
   `summary.maxTempC`) and `fan` (worst fan-state code: 0 unknown · 1 ok ·
   2 warning · 3 critical, from `fans[].rlEnvMonFanState`) alongside
@@ -764,7 +773,7 @@ its concern lives; a new route or caller uses it rather than re-implementing it.
 |---|---|---|
 | Where the dashboard listens | `SBS_BIND` (go/cmd/sbs-server) | `127.0.0.1` by default: only the PC the app runs on can open it (the owner's choice, in place of a sign-in). `SBS_BIND=0.0.0.0` re-opens LAN access and logs a warning. The UDP receivers are separate sockets and always listen on every interface. |
 | Browser security headers | `csp` and `ServeHTTP` (go/internal/api/web.go) | Sets CSP (`script-src 'self'`, inline style attributes allowed, connections only back to the page's host), `frame-ancestors 'none'`/X-Frame-Options, nosniff, no referrer. A page change that needs an inline script or another origin changes this policy here, deliberately. |
-| Who may call the server | `refusal`, `isAllowedHost` (go/internal/api/web.go) | Runs before every HTTP request and on the WebSocket upgrade. It does NOT decide which machine connects (`SBS_BIND` does); it refuses a browser request whose `Origin` is another site, and any `Host` that is not an IP, `localhost`, this computer's name, or a name in `SBS_ALLOWED_HOSTS` (DNS rebinding). |
+| Who may call the server | `refusal`, `isAllowedHost` (go/internal/api/web.go) | Runs before every HTTP request and on the WebSocket upgrade. It does NOT decide which machine connects (`SBS_BIND` does); it refuses a browser request whose `Origin` is another site, and any `Host` that is not an IP, `localhost`, this computer's name (alone, or under a domain kept for local use: `.local`, `.lan`, `.home`, `.home.arpa`, `.internal`, `.localdomain`), or a name in `SBS_ALLOWED_HOSTS` (DNS rebinding). Never a prefix match: `<name>.attacker.example` can be pointed at 127.0.0.1 by its owner. |
 | No full read during a write | `writeRoute` (go/internal/api/writes.go) → `collector.HoldForWrite` | Every write route takes it, so the collector never starts a full collection of a switch while a change is being written to it (§3d). |
 | JSON varbinds → an SNMP SET | `snmpx.SetVB` and `pduOf` (go/internal/snmpx/set.go) | Every SET path (the `/api/snmp/set` route, snmp-config's bundle, the OPC/AAA/flash step runners) converts through it: numeric types, `valueHex` → bytes with an even-length check. |
 | Why the switch refused a SET | `withSwitchReason` (go/internal/snmpx/set.go, every SET) | After a SET the switch answers with an error status, one GET of `rsDiagnosticsTable` row 0xFFFFFFFF (`DIAG_LAST`) adds the switch's own words to the error (`error.switchSays`, and " The switch says: “…”" on the message), so every write route shows them with no code of its own. The first SET to a switch reads the id it already holds, and an id is never reported twice, so a refusal never borrows an older one's text. A timeout reads nothing. |

@@ -105,9 +105,16 @@ func MacOf(v any) any {
 	return macOfInts(bytesToInts(b))
 }
 
+// maxPortListBytes is the longest PortList read: 4096 ports, far more than
+// any switch this app manages has. A longer value, from a broken or hostile
+// agent, is read only that far, since each set bit costs far more as a
+// port number than it did as a bit.
+const maxPortListBytes = 512
+
 // PortList is the ports in a PortList (bit 1 of byte 0 is port 1).
 func PortList(v any) L {
 	b := BytesOf(v)
+	b = b[:min(len(b), maxPortListBytes)]
 	out := L{}
 	for i, x := range b {
 		for k := 0; k < 8; k++ {
