@@ -565,11 +565,22 @@ app installs as a service.
   LocalSystem's control of the whole machine. The install then locks the
   install folder (`service.LockFolder`, `icacls` by SID): inheritance off,
   Administrators and SYSTEM full control, LocalService modify, nobody else,
-  and every file already in it reset to that, so another person signed in
-  to the PC can neither read the vault key, `state.enc` or config backups
-  nor replace the program the service runs. A folder inside a user profile
-  (LocalSystem only) is left as it is. Uninstall resets the folder to
-  inherit from its parent again.
+  and every file already in it reset to that, with Administrators made the
+  owner of everything (an owner can always change an object's
+  permissions), so another person signed in to the PC can neither read the
+  vault key, `state.enc` or config backups nor replace the program the
+  service runs. Install refuses, before it changes anything, a folder that
+  holds anything owned by an account other than the installer,
+  Administrators, SYSTEM, LocalService or TrustedInstaller
+  (`foreignOwned`), and any folder inside a user profile, LocalSystem
+  included. Uninstall makes the folder private to the uninstalling account,
+  Administrators and SYSTEM (`privateTo`).
+- **Outside the service** (`service.PrivateFolder`, run by the tray,
+  a double-click and `-run`): the first start from a folder outside the
+  person's own profile makes it private to that person, Administrators and
+  SYSTEM, after the same owner check (refused with the list of files). A
+  folder already private (protected DACL) is left alone. A failure to set
+  permissions (a FAT drive) is logged, and the app runs on.
   `SBS_SERVICE_ACCOUNT=LocalSystem` keeps LocalSystem. `PORT` and
   `SBS_BIND` set when installing go into the service's environment.
 - **What the service runs** (`-service run`, `service.Host`): the starter of

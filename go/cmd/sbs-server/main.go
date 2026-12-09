@@ -319,6 +319,10 @@ func (stderr) Write(p []byte) (int, error) { return os.Stderr.Write(p) }
 // again when it exits 75, until Ctrl+C or another exit. On Windows it runs
 // from a copy in updates/run/, as the service's does.
 func runInWindow(appDir string, open bool) int {
+	if err := service.PrivateFolder(appDir, func(m string) { fmt.Fprintln(os.Stderr, m) }); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
 	stop := make(chan struct{})
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)

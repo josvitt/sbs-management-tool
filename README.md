@@ -57,6 +57,12 @@ be installed on the PC: no Node, no npm and no runtime of any kind.
    the service can't open those folders.
 3. Double-click it.
 
+The first time it starts, the app makes its folder private to you and the
+PC's administrators, so other people signed in to the same PC can't read
+your saved switch passwords or swap the program. If someone else's files
+are already in the folder, the app says which and doesn't start. Delete
+any you don't recognise, or start again in a new folder.
+
 The dashboard opens in your browser. No window stays open: the app runs in
 the background with a small **sbs** icon in the notification area, by the
 clock (it may be under the **^** arrow; drag it onto the taskbar to keep it
@@ -118,13 +124,17 @@ Windows' limited **LocalService** account.
 the service itself can open it, because it holds your saved switch
 passwords, the key that encrypts them and your configuration backups. To
 look at the logs, open the folder as an administrator: Windows offers a
-**Continue** button that gives your account access. A folder inside
-`C:\Users` is already private to its owner and is left as it is.
+**Continue** button that gives your account access. Installing also makes
+Administrators the owner of everything in the folder. It refuses to install
+while the folder holds files that belong to another account, and lists
+them. The service can't be installed in a folder inside `C:\Users`, even
+with `SBS_SERVICE_ACCOUNT=LocalSystem`.
 
 To remove the service, run
 `start /wait C:\sbs-management-tool\sbs-management-tool.exe uninstall-service` as
-administrator. Uninstalling gives the
-folder its usual permissions back. Your switches, history and logs stay.
+administrator. Uninstalling makes the folder private to the account that
+removed the service and to administrators. Your switches, history and logs
+stay.
 
 **Linux:** use the `sbs-management-tool.service` systemd unit. The comments
 at the top of that file give the setup steps.

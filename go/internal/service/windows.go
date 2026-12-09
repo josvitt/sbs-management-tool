@@ -135,22 +135,34 @@ func Install(appDir, exe string, o InstallOptions) error {
 	if say == nil {
 		say = func(string) {}
 	}
-	if !o.LocalSystem {
-		if p := UserProfileFolder(appDir, nil); p != "" {
-			return errors.New(strings.Join([]string{
-				"This folder is inside the user profile " + p + ":",
-				"  " + appDir,
-				"The service runs as the LocalService account, which cannot open that",
-				"profile, so it would stop as soon as it started. Nothing was installed.",
-				"",
-				"Move the whole folder somewhere outside C:\\Users, for example",
-				"  C:\\sbs-management-tool",
-				"and install the service again from there (sbs-management-tool.exe",
-				"install-service, as administrator). Your saved switches, key, history",
-				"and logs move with the folder.",
-				"If a service from this folder is already installed, remove it first",
-				"(sbs-management-tool.exe uninstall-service).",
-			}, "\r\n"))
+	// LocalService cannot open a profile; LocalSystem can, but the profile's
+	// owner (or, in C:\Users\Public, everyone) could then change the
+	// programs it runs as SYSTEM.
+	if p := UserProfileFolder(appDir, nil); p != "" {
+		why := []string{"The service runs as the LocalService account, which cannot open that",
+			"profile, so it would stop as soon as it started. Nothing was installed."}
+		if o.LocalSystem {
+			why = []string{"A service running as LocalSystem from there would run programs that the",
+				"profile's owner can change. Nothing was installed."}
+		}
+		return errors.New(strings.Join(append(append([]string{
+			"This folder is inside the user profile " + p + ":",
+			"  " + appDir}, why...),
+			"",
+			"Move the whole folder somewhere outside C:\\Users, for example",
+			"  C:\\sbs-management-tool",
+			"and install the service again from there (sbs-management-tool.exe",
+			"install-service, as administrator). Your saved switches, key, history",
+			"and logs move with the folder.",
+			"If a service from this folder is already installed, remove it first",
+			"(sbs-management-tool.exe uninstall-service).",
+		), "\r\n"))
+	}
+	// Before anything changes: a file another account owns would stay
+	// theirs to change after the lock (LockFolder checks again).
+	if me, err := currentUser(); err == nil {
+		if found, _ := foreignOwned(appDir, me); len(found) > 0 {
+			return errForeign(appDir, found)
 		}
 	}
 	m, err := connect()
@@ -258,10 +270,17 @@ func Uninstall(appDir string, say func(string)) error {
 		_ = os.Remove(filepath.Join(appDir, "daemon", n))
 	}
 	if folderLocked(appDir) {
-		if err := UnlockFolder(appDir); err != nil {
-			say("Could not give this folder its usual permissions back: " + err.Error())
+		// Private to the account that removed the service, administrators
+		// and SYSTEM, as the app makes it when it runs by the clock: not
+		// open to every account on the PC again.
+		me, err := currentUser()
+		if err == nil {
+			err = privateTo(appDir, me)
+		}
+		if err != nil {
+			say("Could not give this folder back to you: " + err.Error())
 		} else {
-			say("This folder has its usual permissions again.")
+			say("This folder is now private to you and administrators.")
 		}
 	}
 	return nil
@@ -288,33 +307,34 @@ func icacls(args ...string) error {
 // whole DACL is replaced (the rights it inherited, Users and Authenticated
 // Users, go), and any a file in it carries of its own are replaced by what
 // dir passes down.
+//
+// It refuses a folder holding anything another account owns (the owner of
+// a file may always change its permissions, so a lock would not hold it),
+// and then makes Administrators the owner of everything in it.
 func LockFolder(dir string) error {
+	me, err := currentUser()
+	if err != nil {
+		return err
+	}
+	found, err := foreignOwned(dir, me)
+	if err != nil {
+		return err
+	}
+	if len(found) > 0 {
+		return errForeign(dir, found)
+	}
+	if err := icacls(dir, "/setowner", "*S-1-5-32-544", "/T", "/C", "/Q"); err != nil {
+		return errors.New("Could not make Administrators the owner of this folder: " + err.Error())
+	}
 	sd, err := windows.SecurityDescriptorFromString(lockedDACL)
 	if err != nil {
 		return err
 	}
-	dacl, _, err := sd.DACL()
-	if err != nil {
-		return err
-	}
-	if err := windows.SetNamedSecurityInfo(dir, windows.SE_FILE_OBJECT,
-		windows.DACL_SECURITY_INFORMATION|windows.PROTECTED_DACL_SECURITY_INFORMATION, nil, nil, dacl, nil); err != nil {
-		return err
-	}
-	es, err := os.ReadDir(dir)
-	if err != nil {
-		return err
-	}
-	for _, e := range es {
-		if err := icacls(filepath.Join(dir, e.Name()), "/reset", "/T", "/C", "/Q"); err != nil {
-			return err
-		}
-	}
-	return nil
+	return applyDACL(dir, sd)
 }
 
 // UnlockFolder gives dir and everything in it the permissions of the folder
-// it is in again (uninstall).
+// it is in again (the tests; an uninstall makes it private, privateTo).
 func UnlockFolder(dir string) error {
 	return icacls(dir, "/reset", "/T", "/C", "/Q")
 }
