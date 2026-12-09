@@ -18,7 +18,7 @@ import (
 // The PnP password (column 13) is written once with a throwaway value and
 // never read; its line in running is masked. Nothing is saved.
 func init() {
-	register(Test{Name: "pnp-settings-probe", Usage: "[--revert]", Run: runPnpSettingsProbe, Minutes: 25,
+	register(Test{Name: "pnp-settings-probe", Usage: "[--revert | --verify]", Run: runPnpSettingsProbe, Minutes: 25,
 		NotInAll: "a read-out for decoding the Plug and Play settings, not a test of the app"})
 }
 
@@ -75,6 +75,39 @@ func runPnpSettingsProbe(k *labkit.Kit, a Args) int {
 		k.Say("    running: " + running())
 	}
 
+	if a.Flag("verify") {
+		all := []string{"2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "14", "15", "16", "17", "18", "19", "20", "21", "22", "26", "27"}
+		k.Say("as found: " + cols(all...))
+		k.Say("running: " + running())
+		pnpDefault := []snmpx.SetVB{i("2", 16), o("3", []byte("pnpserver")), i("4", 5), i("5", 0), i("6", 5), g("7", 80), i("8", 5), g("9", 443), i("10", 5)}
+		k.Say("---- transport")
+		step("T0 default value + owner delete (from whatever is left)", []string{"2", "3", "4", "5", "6", "7", "8", "9", "10"}, pnpDefault...)
+		step("T1 https by name, port 8443", []string{"2", "3", "4", "5", "6", "9", "10"}, i("5", 1), i("6", 2), g("9", 8443), i("10", 2), i("2", 16), o("3", []byte("pnp.example.test")), i("4", 2))
+		step("T2 default value + owner delete", []string{"2", "3", "4", "5", "6", "7", "8", "9", "10"}, pnpDefault...)
+		step("T3 http by IPv6 link local fe80::10 on VLAN 1 (ipv6z)", []string{"2", "3", "4"}, i("5", 0), i("6", 2), i("2", 4), o("3", []byte{0xfe, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x10, 0, 1, 0x86, 0xa0}), i("4", 2))
+		step("T4 default value + owner delete", []string{"2", "3", "4", "5", "6"}, pnpDefault...)
+		k.Say("---- timers")
+		step("B1 all four timers manual", []string{"15", "16", "17", "18", "19", "20", "26", "27"}, g("15", 90), i("16", 2), g("17", 4), i("18", 2), g("19", 600), i("20", 2), g("26", 90), i("27", 2))
+		step("B2 all four default value + owner delete", []string{"15", "16", "17", "18", "19", "20", "26", "27"}, g("15", 60), i("16", 5), g("17", 3), i("18", 5), g("19", 540), i("20", 5), g("26", 60), i("27", 5))
+		step("B3 reconnect 45 manual", []string{"21", "22"}, g("21", 45), i("22", 2))
+		step("B4 reconnect default value + owner delete", []string{"21", "22"}, g("21", 30), i("22", 5))
+		k.Say("---- user: the switch's own row (oracle, merged into running in this lab only)")
+		err := k.MergeRunning("pnp device username sbsprobe password Probe-Only-1")
+		k.Say("  merge: " + orOK(errText(err)))
+		labkit.Wait(3 * time.Second)
+		k.Say("    " + cols("11", "12", "14"))
+		k.Say("    running: " + running())
+		err = k.MergeRunning("no pnp device")
+		k.Say("  merge no pnp device: " + orOK(errText(err)))
+		labkit.Wait(3 * time.Second)
+		k.Say("    " + cols("11", "12", "14"))
+		k.Say("    running: " + running())
+		step("U1 name + password + owners static (SNMP)", []string{"11", "12", "14"}, o("11", []byte("sbsprobe")), i("12", 2), o("13", []byte("Probe-Only-1")), i("14", 2))
+		step("U2 empty + owners delete", []string{"11", "12", "14"}, o("11", []byte{}), i("12", 5), o("13", []byte{}), i("14", 5))
+		k.Say("as left: " + cols(all...))
+		k.Say("running: " + running())
+		return k.Finish("RESTORED OK", true, "Compared with the backup by the lab run.")
+	}
 	if a.Flag("revert") {
 		k.Say("as found: " + cols("2", "3", "4", "11", "12", "14", "21", "22"))
 		k.Say("running: " + running())
