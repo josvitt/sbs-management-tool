@@ -1484,7 +1484,8 @@
         users: { title: 'User Accounts', sections: ['Local users'] },
         mgmtaccess: { title: 'Access Profiles and Profile Rules', sections: ['Management access', 'Management access rules'], hideRows: ['ssh', 'telnet', 'https', 'http'] },
         tcpudp: { title: 'TCP/UDP Services', sections: ['Management access'], hideRows: ['acl'] },
-        autoupd: { title: 'DHCP Auto Update', sections: ['Auto-provisioning'] } } },
+        autoupd: { title: 'DHCP Auto Update', sections: ['Auto-provisioning'] },
+        pnp: { title: 'PNP Settings', sections: ['Plug and Play'] } } },
     // Sign-in lockout, timeouts, sign-in methods, login banners, the HTTPS
     // certificates and the SSH server (40-access.js), each on the page the
     // switch's own web page has it on.
@@ -15469,6 +15470,131 @@
     return t;
   }
 
+  // ---- Cisco Plug and Play settings (reads/pnp.go) ----
+  // The timers of the switch's PNP Settings page: key, name, unit.
+  const PNP_TIMERS = [
+    ['reconnect', 'Reconnection interval', 'seconds'],
+    ['discoveryTimeout', 'Discovery timeout', 'seconds'],
+    ['factor', 'Timeout exponential factor', ''],
+    ['discoveryMax', 'Max discovery timeout', 'seconds'],
+    ['watchdog', 'Watchdog timeout', 'seconds']
+  ];
+  const PNP_DESC = {
+    transport: 'How the switch reaches its Plug and Play server: HTTP or HTTPS, the port, and the server’s address or name.',
+    user: 'The user name (and password) the switch gives its Plug and Play server.',
+    reconnect: 'How long it waits between sessions with its server.',
+    discoveryTimeout: 'How long it waits before looking for its server again after it could not find it.',
+    factor: 'Each failed look multiplies the wait by this, up to the maximum.',
+    discoveryMax: 'The longest the wait between looks for its server can grow.',
+    watchdog: 'How long it waits for an answer from the Plug and Play server or a file server.'
+  };
+
+  // Plug and Play's state in a sentence: what it is doing now.
+  function pnpStateWords(pnp) {
+    if (pnp.on === false && pnp.pending) return 'Turning off: the switch stops once it has finished its current look for its server' + (pnp.state ? ' (now ' + pnp.state + ')' : '') + '.';
+    if (pnp.on === false) return 'Off: the switch does not ask a Plug and Play server for anything.';
+    if (pnp.pending) return 'Turning on: the switch starts asking its Plug and Play server' + (pnp.server ? ' (\u201c' + pnp.server + '\u201d)' : '') + ' for its configuration and firmware.';
+    let t = 'Asks its Plug and Play server' + (pnp.server ? ' (“' + pnp.server + '”)' : '') + ' for its configuration and firmware.';
+    if (pnp.state) t += ' Now ' + pnp.state + (pnp.notReady ? ' (' + pnp.notReady + ')' : '') + (pnp.nextTrySec != null ? ', next try in ' + durWords(pnp.nextTrySec) : '') + '.';
+    return t;
+  }
+
+  // "HTTPS to pnp.example.com, port 8443", or where it comes from by default.
+  function pnpTransportWords(tr) {
+    if (!tr.manual) return 'From DHCP option 43';
+    return String(tr.protocol || '').toUpperCase() + ' to ' + tr.server + (tr.kind === 'linklocal' && tr.vlan ? ' on VLAN ' + tr.vlan : '') + ', port ' + tr.port;
+  }
+
+  function pnpTimerWords(v, unit) {
+    return unit ? nOf(v, unit.slice(0, -1)) : String(v);
+  }
+
+  // The transport: default (DHCP option 43) or set here, protocol, port, server.
+  function pnpTransportTab(s) {
+    return { label: 'Transport', fill: (pane) => {
+      const tr = (((s._system.data || {}).autoProvision || {}).pnp || {}).transport || {};
+      const sec = formSection('Transport');
+      const mode = selectInput([{ label: 'From DHCP option 43 (default)', value: 'default' }, { label: 'Set here', value: 'manual' }], tr.manual ? 'manual' : 'default');
+      mode.setAttribute('aria-label', 'Transport settings');
+      const proto = selectInput([{ label: 'HTTP', value: 'http' }, { label: 'HTTPS', value: 'https' }], tr.protocol || 'http');
+      proto.setAttribute('aria-label', 'Protocol');
+      const port = numberBox(tr.port || 80, 1, 65535, 'TCP port');
+      const server = textInput(tr.server || '', 'pnp.example.com or 192.0.2.10'); server.size = 28; server.autocomplete = 'off';
+      server.setAttribute('aria-label', 'Server address or name');
+      const vlan = numberBox(tr.vlan || '', 1, 4094, 'VLAN for a link-local address');
+      proto.addEventListener('change', () => { if (port.value === '80' || port.value === '443' || !port.value) port.value = proto.value === 'https' ? '443' : '80'; });
+      const manualOnly = [field('Protocol', proto), field('TCP port', port), field('Server address or name', server), field('VLAN (only for a link-local IPv6 address)', vlan)];
+      const show = () => { for (const f of manualOnly) f.hidden = mode.value !== 'manual'; };
+      mode.addEventListener('change', show);
+      sec.body.appendChild(field('Settings', mode));
+      for (const f of manualOnly) sec.body.appendChild(f);
+      show();
+      pane.appendChild(sec.sec);
+      const { actions, apply } = applyActions('Set');
+      apply.addEventListener('click', (e) => {
+        const manual = mode.value === 'manual';
+        if (manual && !server.value.trim()) { toast('Enter the server’s address or name.', 'error'); return; }
+        panelWrite('system', e.currentTarget, s, '/api/system/pnp', manual
+          ? { setting: 'transport', manual: true, protocol: proto.value, port: Number(port.value), server: server.value.trim(), vlan: vlan.value ? Number(vlan.value) : null }
+          : { setting: 'transport', manual: false }, 'Set the Plug and Play transport', closePopoutOf(pane));
+      });
+      pane.appendChild(actions);
+      pane.appendChild(el('div', 'card-sub', 'By default the switch uses what DHCP option 43 gives it, or else the server named “pnpserver” over HTTP on port 80.'));
+    } };
+  }
+
+  // The user name and password the switch gives its server.
+  function pnpUserTab(s) {
+    return { label: 'User', fill: (pane) => {
+      const u = (((s._system.data || {}).autoProvision || {}).pnp || {}).user || {};
+      const warn = cleartextWarning(s);
+      if (warn) pane.appendChild(warn);
+      const sec = formSection('User');
+      const mode = selectInput([{ label: 'From DHCP option 43 (default)', value: 'default' }, { label: 'Set here', value: 'manual' }], u.manual ? 'manual' : 'default');
+      mode.setAttribute('aria-label', 'User settings');
+      const name = textInput(u.name || '', 'user name'); name.size = 20; name.autocomplete = 'off';
+      name.setAttribute('aria-label', 'User name');
+      const pw = passwordBox(u.password ? 'unchanged' : 'none');
+      pw.input.setAttribute('aria-label', 'Password');
+      const manualOnly = [field('User name', name), field('Password', pw.row)];
+      const show = () => { for (const f of manualOnly) f.hidden = mode.value !== 'manual'; };
+      mode.addEventListener('change', show);
+      sec.body.appendChild(field('Settings', mode));
+      for (const f of manualOnly) sec.body.appendChild(f);
+      show();
+      pane.appendChild(sec.sec);
+      const { actions, apply } = applyActions('Set');
+      apply.addEventListener('click', (e) => {
+        const manual = mode.value === 'manual';
+        if (manual && !name.value.trim()) { toast('Enter a user name.', 'error'); return; }
+        const body = manual ? { setting: 'user', manual: true, name: name.value.trim() } : { setting: 'user', manual: false };
+        if (manual && pw.input.value) body.password = pw.input.value;
+        panelWrite('system', e.currentTarget, s, '/api/system/pnp', body, 'Set the Plug and Play user', closePopoutOf(pane));
+      });
+      pane.appendChild(actions);
+      pane.appendChild(el('div', 'card-sub', 'Up to 64 characters each. The password is never read back; leave it empty to keep the one the switch has.'));
+    } };
+  }
+
+  // One timer: a number, or back to its default.
+  function pnpTimerTab(s, key, title, unit) {
+    return { label: 'Setting', fill: (pane) => {
+      const t = ((((s._system.data || {}).autoProvision || {}).pnp || {}).timers || {})[key] || {};
+      const sec = formSection(title);
+      const box = numberBox(t.value, t.min, t.max, title + (unit ? ', in ' + unit : ''));
+      sec.body.appendChild(field(unit ? unit.charAt(0).toUpperCase() + unit.slice(1) : 'Factor', box));
+      pane.appendChild(sec.sec);
+      const def = el('button', 'btn btn-small', 'Use the default (' + pnpTimerWords(t.default, unit) + ')'); def.type = 'button';
+      const { actions, apply } = applyActions('Set', { extra: [def] });
+      apply.addEventListener('click', (e) => panelWrite('system', e.currentTarget, s, '/api/system/pnp',
+        { setting: key, value: Number(box.value) }, 'Set ' + title.toLowerCase(), closePopoutOf(pane)));
+      def.addEventListener('click', (e) => panelWrite('system', e.currentTarget, s, '/api/system/pnp',
+        { setting: key, value: null }, 'Set ' + title.toLowerCase() + ' to its default', closePopoutOf(pane)));
+      pane.appendChild(actions);
+      pane.appendChild(el('div', 'card-sub', PNP_DESC[key] + ' ' + t.min + ' to ' + t.max + (unit ? ' ' + unit : '') + '; the default is ' + t.default + '.'));
+    } };
+  }
+
   // A password box with a Show button; returns { row, input }.
   function passwordBox(placeholder) {
     const input = el('input'); input.type = 'password'; input.autocomplete = 'new-password';
@@ -15735,19 +15861,44 @@
     const ap = d.autoProvision;
     if (s._ktReconcile && p._apShape !== !!ap) { s._ktStructural = true; return; }
     p._apShape = !!ap;
+    const apCell = (what, x, label) => (x.on == null ? { v: 'Not reported' }
+      : toggleCell(!!x.on, (btn) => panelWrite('system', btn, s, '/api/system/auto-provision', { what, on: !x.on }, (x.on ? 'Turn off ' : 'Turn on ') + label), { label }));
     if (ap) {
       sub('Auto-provisioning', 'Ways the switch takes a configuration or firmware from the network by itself, as it does out of the box. ' +
         'Handy for a new switch; once it is set up, anyone who can answer it on the network could push it a configuration.');
-      const apCell = (what, x, label) => (x.on == null ? { v: 'Not reported' }
-        : toggleCell(!!x.on, (btn) => panelWrite('system', btn, s, '/api/system/auto-provision', { what, on: !x.on }, (x.on ? 'Turn off ' : 'Turn on ') + label), { label }));
       const last = (x) => (x.last ? ' Last try: ' + x.last + '.' : '');
       mountSettings(body, s, p, 'system:autoprov', [
         settingRow('config', 'Configuration from DHCP', 'Loads a configuration file a DHCP server names (option 67), then saves it.' + last(ap.config), apCell('config', ap.config, 'configuration from DHCP')),
-        settingRow('firmware', 'Firmware from DHCP', 'Loads a firmware image a DHCP server names.' + last(ap.firmware), apCell('firmware', ap.firmware, 'firmware from DHCP')),
-        settingRow('pnp', 'Cisco Plug and Play', 'Asks a Plug and Play server' + (ap.pnp.server ? ' (\u201c' + ap.pnp.server + '\u201d)' : '') + ' for its configuration and firmware.' +
-          (ap.pnp.on && ap.pnp.state ? ' Now ' + ap.pnp.state + '.' : ''),
-          apCell('pnp', ap.pnp, 'Cisco Plug and Play'))
+        settingRow('firmware', 'Firmware from DHCP', 'Loads a firmware image a DHCP server names.' + last(ap.firmware), apCell('firmware', ap.firmware, 'firmware from DHCP'))
       ]);
+    }
+
+    // ---- Cisco Plug and Play (the switch's PNP Settings page) ----
+    const pnp = ap && ap.pnp;
+    const pnpShape = !pnp ? '' : (pnp.transport ? 'full' : 'onoff');
+    if (s._ktReconcile && p._pnpShape !== pnpShape) { s._ktStructural = true; return; }
+    p._pnpShape = pnpShape;
+    if (pnp) {
+      sub('Plug and Play', 'Cisco Plug and Play: the switch asks a Plug and Play server for its configuration and firmware. ' +
+        'On out of the box. Each setting below comes from DHCP option 43 unless it is set here.');
+      const rows = [settingRow('pnp', 'Cisco Plug and Play', pnpStateWords(pnp), apCell('pnp', pnp, 'Cisco Plug and Play'))];
+      if (pnp.transport) {
+        const change = (key, title, tab, sig, words) => settingRow(key, title, PNP_DESC[key], {
+          cellNode: actGroup([el('span', 'set-value', words),
+            actBtn('Change', () => openTabbedPopout(s, title, [tab], []), null, 'Change ' + title.toLowerCase())]), sig });
+        const tr = pnp.transport;
+        rows.push(change('transport', 'Transport', pnpTransportTab(s), 'tr:' + JSON.stringify(tr), pnpTransportWords(tr)));
+        const u = pnp.user || {};
+        rows.push(change('user', 'User', pnpUserTab(s), 'user:' + JSON.stringify(u),
+          u.manual ? u.name + (u.password ? ', with a password' : '') : 'From DHCP option 43'));
+        for (const [key, title, unit] of PNP_TIMERS) {
+          const t = (pnp.timers || {})[key];
+          if (!t) continue;
+          rows.push(change(key, title, pnpTimerTab(s, key, title, unit), key + ':' + t.value + ':' + t.manual,
+            pnpTimerWords(t.value, unit) + (t.manual ? '' : ' (default)')));
+        }
+      }
+      mountSettings(body, s, p, 'system:pnp', rows);
     }
 
     // ---- Management access list rules ----
@@ -18700,7 +18851,7 @@
       { key: 'activity', title: 'Events and logs' },
       { key: 'drops', title: 'Drops and hardware' }] },
     { group: 'Configure', items: [
-      { title: 'Administration', kids: [['stack', 'Stack Management'], ['users', 'User Accounts'], ['system', 'Time Settings'], ['neighbors', 'Discovery - LLDP'], ['cdp', 'Discovery - CDP']] },
+      { title: 'Administration', kids: [['stack', 'Stack Management'], ['users', 'User Accounts'], ['system', 'Time Settings'], ['pnp', 'PNP Settings'], ['neighbors', 'Discovery - LLDP'], ['cdp', 'Discovery - CDP']] },
       { title: 'Port Management', kids: [['ports', 'Port Settings'], ['errrec', 'Error Recovery Settings'], ['loopback', 'Loopback Detection Settings'],
         ['lag', 'Link Aggregation'], ['udld', 'UDLD'], ['poe', 'PoE'], ['green', 'Green Ethernet']] },
       { title: 'VLAN Management', kids: [['vlans', 'VLAN Settings'], ['vlanports', 'Port VLAN Membership'], ['voice', 'Voice VLAN']] },
@@ -18776,6 +18927,7 @@
     firmware: { title: 'Firmware Operations' },
     flash: { title: 'File Directory' },
     autoupd: { title: 'DHCP Auto Update' },
+    pnp: { title: 'PNP Settings' },
     reboot: { title: 'Reboot' },
     capture: { title: 'Onboard Packet Capture' },
     mirror: { title: 'SPAN & RSPAN' },
@@ -19750,7 +19902,7 @@
       }
     }
     const extra = [['Save to startup', 'config'], ['Download the configuration', 'cfgdl'], ['show tech-support', 'cfgdl'], ['Install firmware', 'firmware'],
-      ['Time zone', 'system'], ['Summer time', 'system'], ['SNTP', 'system'], ['Local users', 'users'], ['Management access list', 'mgmtaccess'], ['Plug and Play', 'autoupd'], ['Restore a configuration', 'cfghist'], ['SSH and Telnet', 'tcpudp'], ['Communities', 'snmp'], ['Notification recipients', 'snmp'],
+      ['Time zone', 'system'], ['Summer time', 'system'], ['SNTP', 'system'], ['Local users', 'users'], ['Management access list', 'mgmtaccess'], ['Plug and Play', 'pnp'], ['Restore a configuration', 'cfghist'], ['SSH and Telnet', 'tcpudp'], ['Communities', 'snmp'], ['Notification recipients', 'snmp'],
       ['RADIUS', 'dot1x'], ['TACACS+', 'dot1x'], ['802.1X', 'dot1x'], ['PortFast', 'stp'], ['BPDU guard', 'stp'], ['Static routes', 'ipv4routes'], ['Routing table', 'ipv4fwd'], ['IPv6 routes', 'ipv6routes'], ['IPv6 addresses', 'ipv6addr'], ['Default gateway', 'ipv4'],
       ['Name servers', 'dns'], ['LLDP', 'neighbors'], ['CDP', 'cdp'], ['Energy saving (EEE)', 'green'], ['Error recovery', 'errrec'], ['Loopback detection', 'loopback'], ['Jumbo frames', 'ports'], ['MAC address table', 'mac'], ['Static MAC address', 'mac'], ['Storm control', 'portsec'], ['Port lock', 'portsec'], ['Port VLAN membership', 'vlanports'],
       ['IGMP snooping', 'mcast'], ['MLD snooping', 'mcast'], ['Phone makers (OUI)', 'voice'], ['Trusted ports', 'dhcpsrv'], ['ARP inspection', 'dhcpsrv'], ['DHCP snooping', 'dhcpsrv'], ['IP source guard', 'dhcpsrv'], ['DHCP relay', 'dhcpsrv'], ['DHCP servers', 'dhcpsrv'], ['SYN flood', 'dos'], ['Martian addresses', 'dos'],

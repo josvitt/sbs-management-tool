@@ -70,7 +70,8 @@
         users: { title: 'User Accounts', sections: ['Local users'] },
         mgmtaccess: { title: 'Access Profiles and Profile Rules', sections: ['Management access', 'Management access rules'], hideRows: ['ssh', 'telnet', 'https', 'http'] },
         tcpudp: { title: 'TCP/UDP Services', sections: ['Management access'], hideRows: ['acl'] },
-        autoupd: { title: 'DHCP Auto Update', sections: ['Auto-provisioning'] } } },
+        autoupd: { title: 'DHCP Auto Update', sections: ['Auto-provisioning'] },
+        pnp: { title: 'PNP Settings', sections: ['Plug and Play'] } } },
     // Sign-in lockout, timeouts, sign-in methods, login banners, the HTTPS
     // certificates and the SSH server (40-access.js), each on the page the
     // switch's own web page has it on.

@@ -13,7 +13,9 @@ import (
 // DHCP auto-configuration and auto-update: each turned off and set back,
 // read through the app's system status, then Cisco Plug and Play the same
 // way, with the running configuration showing "no pnp enable" while it is
-// off (so a save keeps it).
+// off (so a save keeps it); then the other Plug and Play settings, each
+// set by hand and put back to its default, with the running configuration
+// showing the switch's own command while it is set.
 func init() {
 	register(Test{Name: "autoprov", Run: runAutoprov})
 	register(Test{Name: "flash-copy", Run: runFlashCopy})
@@ -21,7 +23,7 @@ func init() {
 
 func runAutoprov(k *labkit.Kit, a Args) int {
 	objects := []string{vendor + ".76.9.0", vendor + ".76.17.0", vendor + ".234.1.1.28.2"}
-	for _, c := range []string{".28.1", ".28.2", ".29.1", ".29.2"} {
+	for _, c := range []string{".28.1", ".28.2", ".29.1", ".29.2", ".2.1", ".3.1", ".5.1", ".7.1", ".9.1", ".11.1", ".12.1", ".21.1", ".22.1", ".26.1", ".27.1"} {
 		objects = append(objects, vendor+".234.6.1"+c)
 	}
 	spec := labkit.Spec{Objects: objects}
@@ -61,6 +63,9 @@ func runAutoprov(k *labkit.Kit, a Args) int {
 			k.Check("set back to "+onOff(was.G(what, "on").B()), on.HTTPOK, d)
 			return nil
 		})
+	}
+	if !was.G("pnp", "transport").Nil() {
+		runPnpSettings(k, state)
 	}
 	final := k.PutBackChanged(before, spec)
 	k.Check("every switch reads as it did before", len(final) == 0, strings.Join(final, " | "))
@@ -115,4 +120,54 @@ func runFlashCopy(k *labkit.Kit, a Args) int {
 	noName := k.Post("/api/opc/fetch-flash", labkit.M{})
 	k.Check("a request without a name is refused with 400", noName.Status == 400, noName.Error())
 	return k.Finish("RESTORED OK", true, "Nothing on the switch was changed.")
+}
+
+// runPnpSettings sets each kind of Plug and Play setting through the app
+// and puts it back to the default: a timer, the transport (HTTPS to a name,
+// then HTTP to an IPv4 address) and the user.
+func runPnpSettings(k *labkit.Kit, state func() labkit.J) {
+	running := func() string {
+		t, err := k.FetchConfig("running", 60*time.Second)
+		if err != nil {
+			return "fetch failed: " + err.Error()
+		}
+		return t
+	}
+	set := func(what string, body labkit.M, ok func(p labkit.J) bool, line string) {
+		k.Section("pnp: "+what, func() error {
+			r := k.Post("/api/system/pnp", body)
+			d := r.Error()
+			if d == "" {
+				d = "via " + via(r)
+			}
+			k.Check("the switch took it", r.HTTPOK, d)
+			p := state().G("pnp")
+			k.Check("it reads back", ok(p), p.String())
+			if line != "" {
+				k.Check("running configuration has \""+line+"\"", strings.Contains(running(), line))
+			}
+			return nil
+		})
+	}
+	tr := func(p labkit.J) labkit.J { return p.G("transport") }
+	set("reconnection interval 45", labkit.M{"setting": "reconnect", "value": 45},
+		func(p labkit.J) bool { return p.G("timers", "reconnect", "value").Eq(45) && p.G("timers", "reconnect", "manual").IsTrue() }, "pnp reconnect interval 45")
+	set("reconnection interval back to the default", labkit.M{"setting": "reconnect", "value": nil},
+		func(p labkit.J) bool { return p.G("timers", "reconnect", "value").Eq(30) && p.G("timers", "reconnect", "manual").IsFalse() }, "")
+	k.Check("running has no pnp reconnect line", !strings.Contains(running(), "pnp reconnect"))
+	set("watchdog timeout 90", labkit.M{"setting": "watchdog", "value": 90},
+		func(p labkit.J) bool { return p.G("timers", "watchdog", "value").Eq(90) }, "pnp watchdog timeout 90")
+	set("watchdog timeout back to the default", labkit.M{"setting": "watchdog", "value": nil},
+		func(p labkit.J) bool { return p.G("timers", "watchdog", "value").Eq(60) && p.G("timers", "watchdog", "manual").IsFalse() }, "")
+	set("transport HTTPS to pnp.example.test", labkit.M{"setting": "transport", "manual": true, "protocol": "https", "server": "pnp.example.test"},
+		func(p labkit.J) bool { return tr(p).G("server").Eq("pnp.example.test") && tr(p).G("port").Eq(443) }, "pnp transport https pnp.example.test")
+	set("transport HTTP to 192.0.2.10 port 8080", labkit.M{"setting": "transport", "manual": true, "protocol": "http", "port": 8080, "server": "192.0.2.10"},
+		func(p labkit.J) bool { return tr(p).G("server").Eq("192.0.2.10") && tr(p).G("kind").Eq("ipv4") }, "pnp transport http 192.0.2.10 port 8080")
+	set("transport back to DHCP option 43", labkit.M{"setting": "transport", "manual": false},
+		func(p labkit.J) bool { return tr(p).G("manual").IsFalse() }, "")
+	k.Check("running has no pnp transport line", !strings.Contains(running(), "pnp transport"))
+	set("user sbstest", labkit.M{"setting": "user", "manual": true, "name": "sbstest", "password": "Lab-Only-Pnp-1"},
+		func(p labkit.J) bool { return p.G("user", "name").Eq("sbstest") && p.G("user", "password").IsTrue() }, "")
+	set("user back to DHCP option 43", labkit.M{"setting": "user", "manual": false},
+		func(p labkit.J) bool { return p.G("user", "manual").IsFalse() && p.G("user", "password").IsFalse() }, "")
 }

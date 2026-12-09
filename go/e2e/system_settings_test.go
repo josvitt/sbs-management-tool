@@ -51,20 +51,44 @@ func TestTimeServerInUse(t *testing.T) {
 	p.GetByText("Following time-b.timefreq.bldrdoc.gov, stratum 1.").ToBeVisible()
 }
 
-// .253 as it left the factory: DHCP auto-config and auto-update on, Plug and
-// Play on and looking for "pnpserver"; Plug and Play turned off from its switch.
+// .253 as it left the factory: DHCP auto-config and auto-update on.
 func TestAutoProvisioning(t *testing.T) {
 	p := open(t)
 	openSection(p, "File Management", "DHCP Auto Update")
 	p.GetByRole("row", Name(R(`^Configuration from DHCP`))).ToBeVisible()
-	pnp := p.GetByRole("row", Name(R(`^Cisco Plug and Play`)))
-	pnp.ToContainText("Now looking for its server.")
-	pp := p.GetByRole("switch", Name("Cisco Plug and Play"))
-	pp.ToHaveText("On")
-	pp.Click()
-	pp.ToHaveText("Off")
 	sw := p.GetByRole("switch", Name("configuration from DHCP"))
 	sw.ToHaveText("On")
 	sw.Click()
 	sw.ToHaveText("Off")
+}
+
+// .253 as it left the factory: Plug and Play on and looking for
+// "pnpserver", every setting its default; a timer set and put back, the
+// transport set by hand, then Plug and Play turned off.
+func TestPlugAndPlaySettings(t *testing.T) {
+	p := open(t)
+	openSection(p, "Administration", "PNP Settings")
+	p.GetByRole("row", Name(R(`^Cisco Plug and Play`))).ToContainText("Now looking for its server.")
+	p.GetByRole("row", Name(R(`^Transport`))).ToContainText("From DHCP option 43")
+	re := p.GetByRole("row", Name(R(`^Reconnection interval`)))
+	re.ToContainText("30 seconds (default)")
+	re.GetByRole("button", Name("Change")).Click()
+	pop := p.GetByRole("dialog", Name("Reconnection interval"))
+	pop.GetByRole("spinbutton", Name("Reconnection interval, in seconds")).Fill("45")
+	pop.GetByRole("button", Name("Set"), Exact()).Click()
+	re.ToContainText("45 seconds")
+	re.GetByRole("button", Name("Change")).Click()
+	p.GetByRole("dialog", Name("Reconnection interval")).GetByRole("button", Name(R(`^Use the default`))).Click()
+	re.ToContainText("30 seconds (default)")
+	p.GetByRole("row", Name(R(`^Transport`))).GetByRole("button", Name("Change")).Click()
+	tp := p.GetByRole("dialog", Name("Transport"))
+	tp.GetByRole("combobox", Name("Transport settings")).SelectOption("manual")
+	tp.GetByRole("combobox", Name("Protocol")).SelectOption("https")
+	tp.GetByRole("textbox", Name("Server address or name")).Fill("pnp.example.com")
+	tp.GetByRole("button", Name("Set"), Exact()).Click()
+	p.GetByRole("row", Name(R(`^Transport`))).ToContainText("HTTPS to pnp.example.com, port 443")
+	pp := p.GetByRole("switch", Name("Cisco Plug and Play"))
+	pp.ToHaveText("On")
+	pp.Click()
+	pp.ToHaveText("Off")
 }

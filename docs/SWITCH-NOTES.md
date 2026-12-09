@@ -1428,6 +1428,46 @@ disable 1, owner column 29, `RlOwnerType` default 1 / static 2).
 - **On**: row 1 column 28 = 0 alone. PnP goes back to discovery (1) at once
   and the owner columns read default (1) again.
 The 4 Dec note that the switch "does not keep it" was the missing owner.
+On and off waits for the look in progress: while `rlPNPState` is discovery
+(1), the off write lands at once in the static table, in
+`rlPNPParamsTable` row 1 (next) and in running (`no pnp enable`), but row 2
+(current) and `rlPNPState` follow only when that look ends: 0 to more than
+20 s on .253 (9 Dec, `pnp-settings-probe --dhcp`). Between sessions it is
+immediate. So the app reads on and off from row 1 and shows "Turning off"
+until row 2 agrees.
+
+The other Plug and Play settings (the PNP Settings page), proven on
+.253 (4.1.9.92, two-unit stack), 9 Dec 2026, with the lab probe
+`pnp-settings-probe` (and `--revert`, `--verify`), all on the static table's
+row 1 (next); the switch copies each to row 2 and to `rlPNPParamsTable` at once
+(a timer's row 2 in force only after the session ends):
+- **Set by hand**: the value **with its owner column static (2)** in one PDU.
+  Unsigned32 columns (ports, timers) take Gauge32 only (Integer: wrongType).
+  Running then shows the switch's own command: `pnp transport http|https
+  <server> [port <n>]`, `pnp discovery timeout <t> <factor> <max>`,
+  `pnp reconnect interval <s>`, `pnp watchdog timeout <s>`.
+- **Back to the default** (from DHCP option 43): the default value **with
+  its owner delete (5)** in one PDU. The owner then reads default (1), the
+  value reads the default and the running line is gone. Owner delete alone
+  resets the table but leaves running as it was; the value alone clears
+  running but leaves the owner static; any PDU with owner default (1) is
+  taken and ignored by the table while its value still reaches running. So
+  only value + owner delete leaves the two agreeing.
+- **Transport**: protocol column 5 (http 0, https 1), its port (7 HTTP or 9
+  HTTPS) and owners 6, 8 or 10; the server is columns 2 and 3 as an
+  InetAddress: ipv4 (1), ipv6 (2), ipv6z (4: the 16 bytes and the VLAN
+  interface's ifIndex, 100000 + VLAN - 1, shown as `fe80::10%vlan1`) or dns
+  (16). Default: dns "pnpserver", http, 80 and 443, each owner delete; the
+  static row then reads type 0 and an empty address (owner column 4 keeps
+  reading static, so the app tells set-by-hand from the type).
+- **User**: name column 11 with owner 12, password column 13 with owner 14
+  (written, never read). The switch's own `pnp device username ... password
+  ...` (merged into running in the probe as the oracle) leaves exactly the
+  row the SNMP write does, and neither shows a line in the running
+  configuration. Default: empty values with owners delete, as `no pnp
+  device` leaves it.
+- `rlPNPTimerRemainder` (V.234.5) counts down the seconds to the next look
+  while PnP waits; the app shows it.
 
 ## What LLDP sends (`switch-ports.js`, v2.25)
 

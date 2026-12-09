@@ -76,6 +76,7 @@ func (s *Server) systemWrites() {
 	w("/api/system/auto-provision", "Auto-provisioning turned on or off", func(r *R, b map[string]any) (M, error) {
 		return r.SetAutoProvision(b["what"], reads.Truthy(b["on"]))
 	})
+	w("/api/system/pnp", "Plug and Play setting changed", func(r *R, b map[string]any) (M, error) { return r.SetPnp(b) })
 	w("/api/system/mgmt-acl/rule/add", "Management access rule added", func(r *R, b map[string]any) (M, error) {
 		return r.AddMgmtRule(b["list"], b["rule"], appAddress(b))
 	})
