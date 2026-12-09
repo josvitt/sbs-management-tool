@@ -275,8 +275,9 @@ note it here), never as inline styles on a one-off node.
   switch, then one change for all of them, sent through `buildBulkForm` and
   `bulkRun`. A port that faces another switch gets a warning line.
 - **Setting row** (`.set-table`, 34-settings.js): a switch-wide setting is a row
-  with its name and one line on what it does on the left, and its control on the
-  right: `settingRow(key, title, desc, control)` mounted with
+  with its name and one line on what it does on the left, and its control right
+  beside it, where the fixed-width label column ends (on a phone, under the
+  label), never pushed to the card's far edge: `settingRow(key, title, desc, control)` mounted with
   `mountSettings(container, s, p, id, rows)`, so a write reconciles it in place. A
   setting that is on or off takes `toggleCell(on, run, { danger, label })`, a
   switch (`.sw-toggle`, `role="switch"`, text On or Off) that applies at once; a
@@ -285,9 +286,11 @@ note it here), never as inline styles on a one-off node.
   differs. Never a "Setting | Now | Turn on/off" table.
 - **Sub-heading** (`.sub-head`): a part of a card, `subHead(title, note, actions)`:
   the name, an explanation as a sentence on its own line (or a short count
-  beside it) and, at the right, its actions (`headBtn('+ Add server', fn)`).
+  beside it) and, right after the name, its actions (`headBtn('+ Add server', fn)`).
+  The eye never crosses the card to find a control.
 - **Card header actions**: `setHeadActions(p, nodes)` puts a card's main action
-  or a short fact in its header; `setHeadTag(p, text, cls)` puts a state tag there.
+  or a short fact in its header, right after the card's title (only refresh and
+  fold stay at the far right); `setHeadTag(p, text, cls)` puts a state tag there.
 - **Every port** (`.ep-face` / `.ep-bar`, 35-every-port.js): one view per
   page, named by the page (BUILTIN `pages` `view`: Port Settings, PoE, Port VLAN
   Membership, Port Security). Ports are picked on the face or by ticking rows;
@@ -819,6 +822,7 @@ on the periodic timer is a cost decision, not just a correctness one.
 | Server: a VLAN id or ifIndex from the browser | `go/internal/reads`: `CheckVlan(vlan)` (write.go, 1 to 4094), `CheckIfIndex(ifIndex, frontPanel)` (ports.go; `frontPanel`: below 1000, no port channels or VLANs) |
 | Server: GET, named scalars, a bounded subtree walk, value converters | `go/internal/reads/reader.go`: `GetChunk`, `GetScalars(map, chunk)`, `WalkSubtree(base, maxRows)`, `WalkColumns(table, cols)`; converters `Num` `Truth` `Text` (js.go) |
 | Server: a settings route (target check, one session, write hold, 400 vs 502) | `go/internal/api/reads.go`, `writes.go`: `readRoute`, `writeRoute(tag, path, what, fn, userError, session)`; `session` (`{ timeout, retries }`) is for a write the switch is slow to answer and must not get twice (a new HTTPS key: 30 s, no retry) |
+| One tab per switch: a target's key, the tab that already has it, going to a tab (reopening one put away) | `switchKey(target)`, `findSwitchFor(target, except)`, `goToSwitch(sw)` (03-tabs.js). Adding a switch that has a tab goes to it (`sendToExistingTab`, from `startHealth`/`proceedHealth`); the topology's Open/Go to buttons use `goToSwitch`; `saveState` keys on `switchKey` |
 | A text input / a select from `[{label, value}]` | `textInput(value, placeholder)`, `selectInput(options, value)` |
 | ~~Old button lifecycle — REMOVED~~ | `beginApply` / `resetApply` deleted (no callers); `flashButtonOk` is now internal to `runButtonAction` only → always use `runButtonAction` |
 | Wrap existing cell arrays as keyed rows | `keyedRowsFrom(cells, rows, keyFn)` |

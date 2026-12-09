@@ -349,12 +349,18 @@
       grp.addEventListener('dblclick', (e) => {
         e.stopPropagation();
         if (!n.polled) return;
-        if (n.tabId && closedSwitches.has(n.tabId)) { reopenSwitch(n.tabId); return; }
-        for (const [id, sw] of switches) if (sw.host === n.host) selectSwitch(id);
+        topoGoToNode(n);
       });
       nodesG.appendChild(grp);
     }
     topoApplyTransform();
+  }
+
+  /** A polled switch's node leads to its one tab, open or put away (goToSwitch). */
+  function topoGoToNode(n) {
+    const all = allSwitches();
+    const sw = all.find((x) => x.id === n.tabId) || all.find((x) => x.host === n.host);
+    if (sw) goToSwitch(sw);
   }
 
   function topoEdgeColour(l) {
@@ -617,8 +623,7 @@
       btn.addEventListener('click', () => {
         // Its tab may be on screen or merely put away; either way this is
         // the way back to it, and selecting it leaves the topology tab.
-        if (n.tabId && closedSwitches.has(n.tabId)) { reopenSwitch(n.tabId); return; }
-        for (const [id, sw] of switches) if (sw.host === n.host) selectSwitch(id);
+        topoGoToNode(n);
       });
       host.appendChild(btn);
     }

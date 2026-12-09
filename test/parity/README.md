@@ -14,7 +14,7 @@ go/cmd/snmp-agent                              that switch on real SNMP
 ```
 
 `switch-253` is a C1300 with the cases for every route the contract has an
-example for, writes included (171). `switch-254` is a second C1300 with the
+example for, writes included (172). `switch-254` is a second C1300 with the
 reads that need no setup (38).
 
 ## A case
