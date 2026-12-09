@@ -18,7 +18,7 @@ import (
 // The PnP password (column 13) is written once with a throwaway value and
 // never read; its line in running is masked. Nothing is saved.
 func init() {
-	register(Test{Name: "pnp-settings-probe", Usage: "[--revert | --verify | --off | --reads]", Run: runPnpSettingsProbe, Minutes: 25,
+	register(Test{Name: "pnp-settings-probe", Usage: "[--revert | --verify | --off | --reads | --dhcp]", Run: runPnpSettingsProbe, Minutes: 25,
 		NotInAll: "a read-out for decoding the Plug and Play settings, not a test of the app"})
 }
 
@@ -75,6 +75,36 @@ func runPnpSettingsProbe(k *labkit.Kit, a Args) int {
 		k.Say("    running: " + running())
 	}
 
+	if a.Flag("dhcp") {
+		// PnP off right after DHCP auto-update or auto-config is turned off
+		// and on again (the autoprov test's order), watched for 20 s.
+		watch := func(label string) {
+			for n := 0; n <= 4; n++ {
+				k.Say("  " + label + fmt.Sprintf(" +%ds: ", n*5) + cols("28", "29"))
+				if n < 4 {
+					labkit.Wait(5 * time.Second)
+				}
+			}
+		}
+		toggle := func(oid string) {
+			k.Set(snmpx.SetVB{OID: oid, Type: 2, Value: int64(2)})
+			k.Set(snmpx.SetVB{OID: oid, Type: 2, Value: int64(1)})
+		}
+		k.Say("as found: " + cols("28", "29"))
+		for _, c := range []struct{ name, oid string }{{"auto-update", vendor + ".76.17.0"}, {"auto-config", vendor + ".76.9.0"}, {"nothing", ""}} {
+			k.Say("---- after " + c.name + " off and on")
+			if c.oid != "" {
+				toggle(c.oid)
+			}
+			err := k.Set(i("28", 1), i("29", 2))
+			k.Say("  off: " + orOK(errText(err)))
+			watch("off")
+			k.Set(i("28", 0))
+			labkit.Wait(3 * time.Second)
+			k.Say("  on: " + cols("28", "29"))
+		}
+		return k.Finish("RESTORED OK", true, "Compared with the backup by the lab run.")
+	}
 	if a.Flag("reads") {
 		// Which read after off turns it back on (the app's status read did, 9 Dec).
 		off := func() { err := k.Set(i("28", 1), i("29", 2)); k.Say("off: " + orOK(errText(err)) + " -> " + cols("28")) }
