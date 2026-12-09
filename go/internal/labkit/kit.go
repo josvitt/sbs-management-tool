@@ -11,6 +11,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/josvitt/sbs-management-tool/go/internal/dashkey"
 	"io"
 	"net/http"
 	"net/url"
@@ -46,7 +47,10 @@ type Kit struct {
 	Name, Host, Community, OutDir string
 	Target                        snmpx.Target
 	// Base is the app's address once StartApp has run.
-	Base    string
+	Base string
+	// Key is the app's dashboard key once StartApp has run: every request
+	// to the app carries it (Authorize).
+	Key     string
 	App     *testapp.App
 	Root    string
 	Lines   []string
@@ -174,6 +178,7 @@ func (k *Kit) StartApp() error {
 	}
 	k.App = app
 	k.Base = app.URL("")
+	k.Key = app.Key
 	k.Sayf("The Go server answers (port %d)", app.Port)
 	return nil
 }
@@ -235,6 +240,13 @@ func (k *Kit) Post(path string, body M) Reply {
 	return k.Do("POST", path, b)
 }
 
+// Authorize adds the app's dashboard key to a request to it.
+func (k *Kit) Authorize(req *http.Request) {
+	if k.Key != "" {
+		req.Header.Set(dashkey.Header, k.Key)
+	}
+}
+
 // Do is one request to the app, the body as JSON when not nil.
 func (k *Kit) Do(method, path string, body any) Reply {
 	var rd io.Reader
@@ -246,6 +258,7 @@ func (k *Kit) Do(method, path string, body any) Reply {
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
+	k.Authorize(req)
 	c := http.Client{Timeout: 10 * time.Minute}
 	r, err := c.Do(req)
 	if err != nil {

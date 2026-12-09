@@ -56,7 +56,7 @@ func TestConnectionKeepsV3Methods(t *testing.T) {
 	if st, raw, err := app.Do("PUT", "/api/state", state); err != nil || st != 200 {
 		t.Fatalf("PUT /api/state: %d %s %v", st, raw, err)
 	}
-	p := NewPage(t, browser, app.URL(""))
+	p := NewPage(t, browser, app.URL(""), app.Key)
 	p.Goto("/")
 	p.Locator(".f-v3-auth", IncludeHidden()).ToHaveValue("sha256")
 	p.Locator(".f-v3-priv", IncludeHidden()).ToHaveValue("aes256")

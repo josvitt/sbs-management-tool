@@ -76,7 +76,7 @@ func TestTheSingleExeRunsAloneAndUpdatesItself(t *testing.T) {
 	if v := versionIn(dir); v != version {
 		t.Errorf("package.json says %q", v)
 	}
-	if st := get(url + "api/update/status"); st == nil || jsonOf(st.text)["current"] != version {
+	if st := getAPI(dir, url+"api/update/status"); st == nil || jsonOf(st.text)["current"] != version {
 		t.Errorf("update status %v", st)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "daemon", "sbs-run.exe")); err != nil {

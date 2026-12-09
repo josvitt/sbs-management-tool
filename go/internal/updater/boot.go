@@ -21,7 +21,7 @@ const Restart = 75
 
 // protected: machine-local data no update moves (docs/UPDATE-PROTOCOL.md section 5).
 var protected = map[string]bool{
-	"state.enc": true, ".state-key": true, "logs": true, "history.json": true, "layouts.json": true, "checks.json": true,
+	"state.enc": true, ".state-key": true, ".dashboard-key": true, "logs": true, "history.json": true, "layouts.json": true, "checks.json": true,
 	"known-hosts.json": true, "config-history": true, "updates": true, "daemon": true, ".npm": true, ".git": true,
 }
 

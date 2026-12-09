@@ -74,8 +74,8 @@ Your switches, logs and history are kept in the same folder as the program.
 
 **On Linux**, download `sbs-management-tool-linux-amd64` (or `-arm64` on
 Arm), rename it `sbs-management-tool`, make it executable
-(`chmod +x sbs-management-tool`) and run it, then open
-`http://localhost:3000`.
+(`chmod +x sbs-management-tool`) and run it. The dashboard opens in your
+browser, and the address to open it with is printed in the terminal.
 
 **From the source:** clone the repository, install [Go](https://go.dev/dl/)
 and build the server once:
@@ -106,7 +106,10 @@ starts again after a reboot, before anyone signs in.
 
    Or open a command prompt **as administrator** and run
    `start /wait C:\sbs-management-tool\sbs-management-tool.exe install-service`.
-3. Open the dashboard at `http://localhost:3000` and add your switches there.
+3. The dashboard opens in your browser once the service runs. Add your
+   switches there. Later, double-click the program to open the dashboard
+   again. If you installed from the command prompt, open the address it
+   printed.
 
 The service is called "SBS Management Tool". It runs with no window under
 Windows' limited **LocalService** account.
@@ -179,9 +182,17 @@ On Linux, ports below 1024 need the systemd unit's permission or root.
 - **Only this PC can open the dashboard.** The web server listens on
   `localhost` only. The receivers above listen on every network interface,
   because the switches have to reach them.
-- **There is no sign-in and no HTTPS.** If you open the dashboard to other
-  PCs with `SBS_BIND=0.0.0.0`, anyone who can reach port 3000 can use it,
-  see the saved switches and change their configuration.
+- **Only the dashboard can use the app.** The app makes a secret key the
+  first time it starts (`.dashboard-key`). The icon by the clock opens the
+  dashboard with it, and the browser keeps it, so other programs and other
+  people signed in to the same PC can't use the app. If the page says
+  "Open the dashboard from the app", open it from the icon by the clock, or
+  run the program with `-link` and open the address it prints (as
+  administrator for a Windows service).
+- **There is no HTTPS.** If you open the dashboard to other PCs with
+  `SBS_BIND=0.0.0.0`, open it there with the address `-link` prints (with
+  this PC's name or address in place of `localhost`). The key then crosses
+  the network unencrypted, so do this only on a network you trust.
 - **Saved credentials only go to the switch they were saved for.** If you
   change a saved switch's address, type its community or keys again.
 - **Saved credentials are encrypted** in `state.enc`. The key is kept in
@@ -208,6 +219,7 @@ You don't need to change any of these. Set them as environment variables.
 | `PORT` | 3000 | Dashboard port |
 | `SBS_BIND` | `127.0.0.1` | Address the dashboard listens on |
 | `SBS_ALLOWED_HOSTS` | | Extra host names allowed to open the dashboard, comma-separated |
+| `SBS_DASHBOARD_KEY` | | Use this dashboard key (16 characters or more) instead of `.dashboard-key` |
 | `SBS_PASSPHRASE` | | Derive the vault key from a passphrase instead of `.state-key` (`SWITCH_CONSOLE_PASSPHRASE` also works) |
 | `TFTP_PORT`, `SYSLOG_PORT`, `TRAP_PORT` | 69, 514, 162 | Receiver ports |
 | `SNMP_MAX_RPS` | 100 | Most SNMP requests per second sent to one switch |
@@ -225,6 +237,7 @@ All of these are in the app folder. None of them are replaced by an update.
 | File | Contents |
 | --- | --- |
 | `state.enc`, `.state-key` | Saved switches and credentials (encrypted) |
+| `.dashboard-key` | The key the dashboard opens with |
 | `config-history/` | Past running configs (encrypted) |
 | `history.json` | Metric history for the graphs |
 | `layouts.json` | Dashboard layout per switch |

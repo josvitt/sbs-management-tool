@@ -17,6 +17,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/josvitt/sbs-management-tool/go/internal/dashkey"
 	"io"
 	"net"
 	"net/http"
@@ -42,7 +43,7 @@ const Community = "public"
 // skip is what a copy of the app leaves out: what is not the app, and what
 // it writes.
 var skip = map[string]bool{".git": true, "logs": true, "config-history": true, "updates": true,
-	"state.enc": true, ".state-key": true, "history.json": true,
+	"state.enc": true, ".state-key": true, ".dashboard-key": true, "history.json": true,
 	"layouts.json": true, "checks.json": true, "known-hosts.json": true, "go": true, "dist": true, "bin": true}
 
 var (
@@ -167,6 +168,9 @@ type App struct {
 	Switch *testswitch.Switch
 	Agent  *testswitch.Agent
 	Token  string
+	// Key is the dashboard key the server is started with
+	// (SBS_DASHBOARD_KEY): every API call carries it (internal/dashkey).
+	Key string
 
 	proxy  *http.Server
 	direct int // the server's own port (Port, unless a proxy keeps samples)
@@ -230,6 +234,9 @@ func Start(o Options) (*App, error) {
 	tok := make([]byte, 24)
 	rand.Read(tok)
 	a.Token = hex.EncodeToString(tok)
+	key := make([]byte, 32)
+	rand.Read(key)
+	a.Key = hex.EncodeToString(key)
 	serverPort := a.Port
 	if o.Samples != "" {
 		spec, err := contract.Load(root)
@@ -246,7 +253,8 @@ func Start(o Options) (*App, error) {
 	a.direct = serverPort
 	env := map[string]string{
 		"PORT": strconv.Itoa(serverPort), "SBS_LAUNCHED": "1",
-		"SYSLOG_PORT": strconv.Itoa(a.Port + 10), "TRAP_PORT": strconv.Itoa(a.Port + 11), "TFTP_PORT": strconv.Itoa(a.Port + 12),
+		dashkey.EnvName: a.Key,
+		"SYSLOG_PORT":   strconv.Itoa(a.Port + 10), "TRAP_PORT": strconv.Itoa(a.Port + 11), "TFTP_PORT": strconv.Itoa(a.Port + 12),
 	}
 	if !o.RealSwitch {
 		env["SBS_SNMP_REDIRECT"] = Host + "=127.0.0.1:" + strconv.Itoa(a.Agent.Port)
@@ -272,7 +280,9 @@ func Start(o Options) (*App, error) {
 	go func() { a.proc.Wait(); close(a.done) }()
 	end := time.Now().Add(120 * time.Second)
 	for {
-		if r, err := http.Get(a.URL("/api/state")); err == nil {
+		req, _ := http.NewRequest("GET", a.URL("/api/state"), nil)
+		req.Header.Set(dashkey.Header, a.Key)
+		if r, err := http.DefaultClient.Do(req); err == nil {
 			r.Body.Close()
 			if r.StatusCode == 200 {
 				break
@@ -299,6 +309,10 @@ func Start(o Options) (*App, error) {
 // URL is the app's address for path.
 func (a *App) URL(path string) string { return "http://127.0.0.1:" + strconv.Itoa(a.Port) + path }
 
+// KeyHeader is a header with the dashboard key, for a request or a
+// WebSocket dial of a test's own.
+func (a *App) KeyHeader() http.Header { return http.Header{dashkey.Header: {a.Key}} }
+
 // Output is what the server has written so far.
 func (a *App) Output() string { return a.out.String() }
 
@@ -324,6 +338,7 @@ func (a *App) do(port int, method, path string, body any) (int, []byte, error) {
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
+	req.Header.Set(dashkey.Header, a.Key)
 	c := http.Client{Timeout: 60 * time.Second}
 	r, err := c.Do(req)
 	if err != nil {
@@ -338,6 +353,7 @@ func (a *App) hook(step string) error {
 	req, _ := http.NewRequest("POST", "http://127.0.0.1:"+strconv.Itoa(a.direct)+"/internal/test/"+step, strings.NewReader(`{"host":"`+Host+`"}`))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-SBS-Internal", a.Token)
+	req.Header.Set(dashkey.Header, a.Key)
 	r, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return err

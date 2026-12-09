@@ -3,7 +3,6 @@ package testapp
 import (
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -336,7 +335,8 @@ func TestWebSocketFramesFitTheContract(t *testing.T) {
 	_ = ws
 	var frames []map[string]any
 	open := func() *websocket.Conn {
-		h := http.Header{"Origin": {app.URL("")}}
+		h := app.KeyHeader()
+		h.Set("Origin", app.URL(""))
 		c, _, err := websocket.DefaultDialer.Dial("ws://127.0.0.1:"+strconv.Itoa(app.Port)+"/", h)
 		if err != nil {
 			t.Fatal(err)

@@ -11,6 +11,7 @@ code to this page.
 | --- | --- | --- | --- |
 | `state.enc` | The saved switches and how to reach them | encrypted JSON | yes |
 | `.state-key` | The key `state.enc` and `config-history/` are encrypted with | 32 raw bytes | yes |
+| `.dashboard-key` | The dashboard key every API, terminal and stream call must carry (`go/internal/dashkey`) | 64 hex characters and a newline | yes |
 | `state.enc.unreadable-<time>` | A state file that could not be decrypted, kept aside | as `state.enc` | yes |
 | `config-history/<host>/<id>.enc` | Each running-config a switch had | encrypted text | yes |
 | `history.json` | Metric samples over time | JSON | no |
@@ -46,6 +47,27 @@ unless a field says epoch milliseconds. JSON is UTF-8.
   of only dots does.
 - **A missing or unreadable file** is an empty store, never a reason not to
   start. `state.enc` is the exception: see below.
+
+## .dashboard-key (who may call the API)
+
+64 lowercase hex characters (32 random bytes) and a newline, mode 0600,
+made the first time the server starts when it is missing, empty or shorter
+than 16 characters. `SBS_DASHBOARD_KEY` (16 characters or more) is used
+instead when set, and nothing is written.
+
+Every request under `/api/` and `/internal/`, and every WebSocket upgrade,
+must carry the key: in the `X-SBS-Key` header (a program), or in the cookie
+`sbs_key_<first 8 hex of SHA-256(key)>` (the browser). Without it the
+answer is 401 with `{"error": ...}`. The page and its files are served
+without it. `GET /?key=<key>` (any path but `/api/`) sets that cookie
+(HttpOnly, SameSite=Strict, Path=/, 400 days) and answers 303 to the same
+address without `key`; a wrong key goes on with no cookie.
+
+A Windows service install closes the folder to everyone but administrators
+and the service, so `-service install` also writes a copy of the key for
+the person installing to
+`%AppData%\SBS Management Tool\dashboard-key-<first 12 hex of SHA-256(lower-cased folder)>`,
+the file the tray and `-link` read when the folder's own is closed to them.
 
 ## state.enc and .state-key (the vault)
 

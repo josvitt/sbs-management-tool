@@ -2054,9 +2054,36 @@
     });
   }
 
-  /** Put back what was open last time. */
+  /**
+   * The page was opened without the dashboard key (go/internal/dashkey):
+   * every API call is refused, so say how to open it with the key instead
+   * of showing an app that cannot do anything.
+   */
+  function showLockedOut() {
+    const main = document.querySelector('main');
+    if (!main) return;
+    clear(main);
+    const box = el('div', 'empty-state locked-out');
+    box.setAttribute('role', 'alert');
+    box.appendChild(el('h1', '', 'Open the dashboard from the app'));
+    box.appendChild(el('p', '', 'This browser does not have the app\'s key yet, so the dashboard cannot load. ' +
+      'Open it from the SBS Management Tool icon by the clock (Open the dashboard), or double-click the program again.'));
+    box.appendChild(el('p', '', 'On a server, or for another computer: run the program with -link and open the address it prints.'));
+    main.appendChild(box);
+    const add = document.getElementById('new-switch');
+    if (add) add.disabled = true;
+  }
+
+  /** Put back what was open last time. Resolves to 'locked' with no key. */
   function restoreState() {
-    return fetch('/api/state').then((r) => r.json()).then((body) => {
+    return fetch('/api/state').then((r) => {
+      if (r.status === 401) return null;
+      return r.json();
+    }).then((body) => {
+      if (body === null) {
+        showLockedOut();
+        return 'locked';
+      }
       storageInfo = body.storage || null;
       for (const sw of switches.values()) if (sw.storagePaint) sw.storagePaint();
       if (body.unreadable) {
@@ -14808,6 +14835,7 @@
   // Put back what was open last time; an empty first tab if there was
   // nothing, or nothing readable.
   restoreState().then((restored) => {
+    if (restored === 'locked') return;
     if (!restored) createSwitch();
     // The terminal library loads with the first session (01-core.js), so it
     // is not reported here.

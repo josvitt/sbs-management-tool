@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/josvitt/sbs-management-tool/go/internal/dashkey"
 	"math"
 	"os"
 	"regexp"
@@ -826,8 +827,11 @@ func NewBrowser() (context.Context, func(), error) {
 	return bctx, func() { bcancel(); acancel() }, nil
 }
 
-// NewPage opens a tab on base for one test, closed when the test ends.
-func NewPage(t testing.TB, browser context.Context, base string) *Page {
+// NewPage opens a tab on base for one test, closed when the test ends,
+// with the cookie that holds the app's dashboard key (internal/dashkey).
+// With no key, the browser's cookies are cleared (the tests run one at a
+// time, and the next NewPage sets the cookie again).
+func NewPage(t testing.TB, browser context.Context, base, key string) *Page {
 	t.Helper()
 	ctx, cancel := chromedp.NewContext(browser)
 	t.Cleanup(cancel)
@@ -838,6 +842,13 @@ func NewPage(t testing.TB, browser context.Context, base string) *Page {
 		t.Fatal(err)
 	}
 	p.run(network.Enable(), chromedp.EmulateViewport(1400, 900), page.Enable())
+	if key == "" {
+		p.run(network.ClearBrowserCookies())
+	} else {
+		// The cookie the tray's link leaves (internal/dashkey).
+		p.run(network.SetCookie(dashkey.CookieName(key), key).WithURL(base + "/").WithHTTPOnly(true).
+			WithSameSite(network.CookieSameSiteStrict))
+	}
 	return p
 }
 

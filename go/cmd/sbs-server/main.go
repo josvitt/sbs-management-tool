@@ -28,6 +28,7 @@ import (
 	"github.com/josvitt/sbs-management-tool/go/internal/api"
 	"github.com/josvitt/sbs-management-tool/go/internal/appfiles"
 	"github.com/josvitt/sbs-management-tool/go/internal/applog"
+	"github.com/josvitt/sbs-management-tool/go/internal/dashkey"
 	"github.com/josvitt/sbs-management-tool/go/internal/desktop"
 	"github.com/josvitt/sbs-management-tool/go/internal/service"
 	"github.com/josvitt/sbs-management-tool/go/internal/snmpx"
@@ -57,6 +58,7 @@ func main() {
 	tray := flag.Bool("tray", false, "run the app with no window and an icon by the clock (a double-click, the sign-in start); internal/desktop")
 	trayRun := flag.Bool("tray-run", false, "what -tray hands over to: the app and its icon, from the copy in daemon\\ (internal/desktop)")
 	open := flag.Bool("open", false, "with -run or -tray: open the dashboard in the browser once it answers")
+	link := flag.Bool("link", false, "print the address that opens the dashboard with its key (internal/dashkey), then exit")
 	showVersion := flag.Bool("version", false, "print the version the program was built for, then exit")
 	svcAct := flag.String("service", "", "the Windows service: install, uninstall (the install-service and uninstall-service words) or run (what Windows starts); internal/service")
 	flag.Parse()
@@ -70,6 +72,9 @@ func main() {
 	}
 	if abs, err := filepath.Abs(*appDir); err == nil {
 		*appDir = abs
+	}
+	if *link {
+		os.Exit(printLink(*appDir))
 	}
 	appfiles.MarkVersion(*appDir)
 	if *tray || *trayRun {
@@ -123,6 +128,12 @@ func main() {
 		fmt.Printf("ROUTES %s\n", b)
 		return
 	}
+
+	key, err := dashkey.Load(*appDir)
+	if err != nil {
+		log.Fatalf("could not make the dashboard key %s: %v", filepath.Join(*appDir, dashkey.FileName), err)
+	}
+	srv.RequireKey(key)
 
 	port := os.Getenv("PORT")
 	if port == "" {
@@ -248,6 +259,17 @@ func serviceMain(act, appDir string) (code int) {
 			return 1
 		}
 		env := os.Environ()
+		// The key is made now, before the folder is closed to everyone but
+		// administrators and the service, with a copy in this person's own
+		// settings for the tray and -link to open it with.
+		key, err := dashkey.Load(appDir)
+		if err != nil {
+			fmt.Fprintln(errOut, "Could not make the dashboard key: "+err.Error())
+			return 1
+		}
+		if err := dashkey.SaveUserCopy(appDir, key); err != nil {
+			say("Could not keep a copy of the dashboard key for this user: " + err.Error())
+		}
 		say("Installing the SBS Management Tool Windows service...")
 		err = service.Install(appDir, exe, service.InstallOptions{Say: say, Env: env,
 			LocalSystem: strings.EqualFold(os.Getenv("SBS_SERVICE_ACCOUNT"), "LocalSystem")})
@@ -263,7 +285,7 @@ func serviceMain(act, appDir string) (code int) {
 				port = "3000"
 			}
 			say("SBS Management Tool service is running.")
-			say("Open the dashboard at http://localhost:" + port + ",")
+			say("Open the dashboard at " + dashkey.Link("http://localhost:"+port+"/", key) + ",")
 			say("then add your switches and credentials there - the service stores them and keeps collecting across reboots.")
 			return 0
 		}
@@ -308,11 +330,26 @@ func runInWindow(appDir string, open bool) int {
 	if open {
 		go func() {
 			if service.Answers(os.Environ(), 60*time.Second) {
-				desktop.OpenBrowser(service.DashboardURL(os.Environ()))
+				u := service.DashboardURL(appDir, os.Environ())
+				fmt.Println("Open the dashboard at " + u)
+				desktop.OpenBrowser(u)
 			}
 		}()
 	}
 	return h.Run(stop)
+}
+
+// printLink is -link: the dashboard's address with its key, for a browser
+// the tray does not open (another PC, when SBS_BIND lets it in).
+func printLink(appDir string) int {
+	u := service.DashboardURL(appDir, os.Environ())
+	if !strings.Contains(u, "?"+dashkey.Query+"=") {
+		fmt.Fprintln(os.Stderr, "Could not read the dashboard key in "+appDir+
+			". Start the app once so that it makes one; for a Windows service, run this as administrator.")
+		return 1
+	}
+	fmt.Println(u)
+	return 0
 }
 
 // doubleClicked runs the app from the program's own folder and opens the

@@ -61,7 +61,7 @@ func open(t *testing.T, varbinds ...testswitch.Varbind) *Page {
 	if err := app.Reset(varbinds); err != nil {
 		t.Fatal(err)
 	}
-	p := NewPage(t, browser, app.URL(""))
+	p := NewPage(t, browser, app.URL(""), app.Key)
 	p.Goto("/")
 	p.GetByRole("heading", Level(1)).ToBeVisible()
 	p.GetByRole("definition").Filter(HasText("C1300-24MGP-4X")).ToBeVisible()
