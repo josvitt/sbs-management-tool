@@ -16,7 +16,7 @@
   // s._watch = { data, fetchedAt, loading, liveAt, collected }
   // data = { queues: [{ ifIndex, queues: [{ queue, txPackets, droppedPackets }] }],
   //   storm: [{ ifIndex, traffic, droppedBytes, lastDrop }],
-  //   sfp: [{ ifIndex, module: { vendor, kind, serial } | null, temperature, supply, txBias, txPower, rxPower }],
+  //   sfp: [{ ifIndex, port (its ifName, when a module is in), module: { vendor, kind, serial } | null, temperature, supply, txBias, txPower, rxPower }],
   //     each reading { value, unit, alarm } or null,
   //   tcam: [{ profile, pool, minimum, fixed, inUse, size }] (minimum not shown),
   //   routes: [{ type, inUse, max, inUseHw, maxHw }] }
@@ -194,7 +194,7 @@
     section('SFP modules', nOf(rows.length, 'module') + ' plugged in. One with no link or no diagnostics shows no readings.');
     mountInto(body, s, p, 'sfp', ['Port', 'Module'].concat(SFP_READINGS.map(([, t]) => t)), rows.map((r) => ({
       key: 'sfp:' + r.ifIndex,
-      cells: [{ v: portNameOf(s, r.ifIndex) }, { v: sfpModuleWords(r.module) }].concat(SFP_READINGS.map(([k]) => sfpReadingCell(r[k])))
+      cells: [{ v: r.port || portNameOf(s, r.ifIndex) }, { v: sfpModuleWords(r.module) }].concat(SFP_READINGS.map(([k]) => sfpReadingCell(r[k])))
     })));
   }
 
