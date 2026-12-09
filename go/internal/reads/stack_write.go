@@ -27,8 +27,6 @@ const (
 	ledPattern       = phd + ".28.0"                     // rlPhdPhyLedPattern
 	reloadUnit       = phd + ".13.0"                     // rlPhdStackReloadUnit
 	forceController  = phd + ".10.0"                     // rlPhdForceControllerUnit
-	orderTop         = phd + ".16.0"                     // rlPhdStackOrderTopUnit
-	orderBottom      = phd + ".17.0"                     // rlPhdStackOrderBottomUnit
 	unitIDAfterReset = "1.3.6.1.4.1.9.6.1.101.107.1.1.2" // rlStackActiveUnitIdAfterReset
 	ifNameCol        = "1.3.6.1.2.1.31.1.1.1.1"
 	cascadeAdminList = phd + ".24.1.2" // rlCascadeAdminIndexList.<unit>
@@ -235,50 +233,6 @@ func (r *R) RenumberUnit(unit, to any) (M, error) {
 		return nil, errors.New("The switch took the change but reads back another number.")
 	}
 	return M{"unit": u, "to": n}, nil
-}
-
-// SetStackOrder sets which unit is drawn at the top of the stack and which
-// at the bottom (rlPhdStackOrderTopUnit and BottomUnit). 0 means not set:
-// the units are drawn by number. Only the order in which the stack is shown
-// changes; no unit restarts or changes number. Both go in one PDU and are
-// read back. Proven on .253, firmware 4.1.9.92 (SWITCH-NOTES).
-func (r *R) SetStackOrder(top, bottom any) (M, error) {
-	units, err := r.stackUnits()
-	if err != nil {
-		return nil, err
-	}
-	if len(units) < 2 {
-		return nil, errors.New("This switch is not a stack.")
-	}
-	in := map[int]bool{}
-	for _, u := range units {
-		in[u] = true
-	}
-	pick := func(v any, what string) (int, error) {
-		n, ok := intArg(v)
-		if !ok || (n != 0 && !in[n]) {
-			return 0, errors.New(what + " must be 0 (not set) or a unit of this stack.")
-		}
-		return n, nil
-	}
-	t, err := pick(top, "top")
-	if err != nil {
-		return nil, err
-	}
-	b, err := pick(bottom, "bottom")
-	if err != nil {
-		return nil, err
-	}
-	if t != 0 && t == b {
-		return nil, errors.New("top and bottom must be different units.")
-	}
-	if err := r.SetVarbinds(I(orderTop, t), I(orderBottom, b)); err != nil {
-		return nil, err
-	}
-	if !IntIs(r.Int(orderTop), float64(t)) || !IntIs(r.Int(orderBottom), float64(b)) {
-		return nil, errors.New("The switch took the change but reads back another order.")
-	}
-	return M{"top": t, "bottom": b}, nil
 }
 
 // unitStarts is each unit's first ifIndex (rlPhdModuleStartingPort), the

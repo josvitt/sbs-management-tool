@@ -306,31 +306,6 @@ func runStackActions(k *labkit.Kit, a Args) int {
 		return nil
 	})
 
-	k.Section("3d. Draw the stack the other way up, then put it back", func() error {
-		oids := []string{vendor + ".53.16.0", vendor + ".53.17.0"}
-		before, err := k.Snapshot(labkit.Spec{Objects: oids})
-		if !k.Check("read the stack order", err == nil, errText(err)) {
-			return nil
-		}
-		top0, _ := k.Num(oids[0])
-		bottom0, _ := k.Num(oids[1])
-		k.Sayf("  top %d, bottom %d", top0, bottom0)
-		r := k.Post("/api/stack/order", labkit.M{"top": other, "bottom": active0})
-		if k.Check(fmt.Sprintf("unit %d at the top, unit %d at the bottom", other, active0), r.HTTPOK && r.J("ok").B(), r.Error()) {
-			t, _ := k.Num(oids[0])
-			b, _ := k.Num(oids[1])
-			k.Check("the switch reads back the order", t == int64(other) && b == int64(active0), fmt.Sprintf("top %d bottom %d", t, b))
-			h, _ := collect()
-			k.Check("the app's snapshot has the order", h.G("stackOrder", "top").S() == strconv.Itoa(other), h.G("stackOrder").String())
-			bad := k.Post("/api/stack/order", labkit.M{"top": other, "bottom": other})
-			k.Check("one unit at both ends is refused", bad.Status == 400, bad.Error())
-		}
-		if refused := k.PutBack(before, oids...); !k.Check("put the stack order back", len(refused) == 0, fmt.Sprint(refused)) {
-			restored = false
-		}
-		return nil
-	})
-
 	if !a.Flag("no-restarts") {
 		k.Section(fmt.Sprintf("4. Restart unit %d (standby)", other), func() error {
 			up0, _ := k.Num(sysUpTimeOID)

@@ -179,24 +179,3 @@ func TestAutoNumberingIsAllUnitsOrNone(t *testing.T) {
 		t.Errorf("manual sent %q", got)
 	}
 }
-
-func TestTheStackOrderIsTopAndBottomInOnePDU(t *testing.T) {
-	r, sw := recorded(t, "switch-stack")
-	if _, err := r.SetStackOrder(2.0, 1.0); err != nil {
-		t.Fatal(err)
-	}
-	if got := sent(sw); len(got) != 1 || got[0] != orderTop+"=2 "+orderBottom+"=1" {
-		t.Errorf("order sent %q", got)
-	}
-	for _, c := range [][2]any{{3.0, 1.0}, {1.0, 1.0}, {"x", 0.0}} {
-		if _, err := r.SetStackOrder(c[0], c[1]); err == nil {
-			t.Errorf("top %v bottom %v was not refused", c[0], c[1])
-		}
-	}
-	if got := sent(sw); len(got) != 0 {
-		t.Errorf("a refused order sent %q", got)
-	}
-	if _, err := r.SetStackOrder(0.0, 0.0); err != nil {
-		t.Errorf("not set: %v", err)
-	}
-}
