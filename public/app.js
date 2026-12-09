@@ -1455,9 +1455,12 @@
     // and its reading (36-pages.js). It shows no title: its header holds only
     // its state and Edit checks; the title stays for screen readers.
     { key: 'checks', title: 'Checks', page: 'home', untitled: true, needs: () => true },
+    // The box itself: inventory, supplies, fans, sensors, the SFP modules
+    // plugged in (from the watch reader, 39-drops.js) and the stack.
     { key: 'hardware', title: 'Hardware', page: 'home', size: 'half',
       needs: (s) => s.health && (s.health.psus.length || s.health.fans.length ||
-        s.health.sensors.length || s.health.stack.length || s.health.inventory.length) },
+        s.health.sensors.length || s.health.stack.length || s.health.inventory.length ||
+        sfpRows(s).length) },
     { key: 'recent', title: 'Recent events', page: 'home', size: 'half', needs: () => true },
     // ---- Watch: Events and logs ----
     { key: 'events', title: 'Events', page: 'activity', needs: () => true },
@@ -1469,7 +1472,6 @@
     { key: 'qdrops', title: 'Queue drops', page: 'drops', needs: () => true },
     { key: 'stormdrops', title: 'Storm control drops', page: 'drops', size: 'half', needs: () => true },
     { key: 'tcam', title: 'Hardware tables', page: 'drops', size: 'half', needs: () => true },
-    { key: 'sfp', title: 'SFP modules', page: 'drops', needs: () => true },
 
     // ---- Configure (the switch's own chapters: 36-pages.js NAV) ----
     // ---- Administration ----
@@ -2806,7 +2808,6 @@
     poedetail: [],
     poemain: [],
     medpolicy: [],
-    sfp: [],
     access: []
   };
   function panelDependsOn(key, changedTables) {
@@ -3141,6 +3142,7 @@
       if (host !== p.key) continue;
       if (SERVER_PANELS[part]) panelLoad(s, part); else if (part === 'flash') flashLoad(s);
     }
+    for (const k of ALSO_READS[p.key] || []) panelLoad(s, k);
     // A panel that shares readers re-reads each of them (only those its
     // view shows, for Every port).
     const readerKeys = p.key === 'everyport' ? epView(s).readers : (SHARES_READER[p.key] || [p.key]);
@@ -3600,7 +3602,7 @@
   // has no mounted keyed tables yet (caller should fall back to a full repaint).
   // panelIsConverted lists the keys that use keyed tables for every table they
   // render; a converted panel is safe to reconcile without a full repaint.
-  const KEYED_PANELS = new Set(['interfaces', 'hardware', 'auth', 'aaa', 'vlans', 'connected', 'routing', 'acl', 'snmpcfg', 'stp', 'capture', 'maint', 'system', 'portfeatures', 'stpsettings', 'security', 'multicast', 'qos', 'everyport', 'mirror', 'portchannels', 'flash', 'reboot', 'voice', 'dhcp', 'dos', 'rmon', 'sflow', 'arp', 'swlog', 'restarts', 'signins', 'conns', 'nbchecks', 'acldenies', 'qdrops', 'stormdrops', 'tcam', 'poedetail', 'sfp', 'access', 'poemain', 'medpolicy']);
+  const KEYED_PANELS = new Set(['interfaces', 'hardware', 'auth', 'aaa', 'vlans', 'connected', 'routing', 'acl', 'snmpcfg', 'stp', 'capture', 'maint', 'system', 'portfeatures', 'stpsettings', 'security', 'multicast', 'qos', 'everyport', 'mirror', 'portchannels', 'flash', 'reboot', 'voice', 'dhcp', 'dos', 'rmon', 'sflow', 'arp', 'swlog', 'restarts', 'signins', 'conns', 'nbchecks', 'acldenies', 'qdrops', 'stormdrops', 'tcam', 'poedetail', 'access', 'poemain', 'medpolicy']);
   // A converted panel may still have sections built on a full paint only (auth's
   // 802.1X editor). When a refresh changes a table those read, full-repaint
   // instead of reconciling.
@@ -7122,7 +7124,6 @@
     if (key === 'poedetail') { paintPoeDetailPanel(s, body, p); return; }
     if (key === 'poemain') { paintPoeMainPanel(s, body, p); return; }
     if (key === 'medpolicy') { paintMedPolicyPanel(s, body, p); return; }
-    if (key === 'sfp') { paintSfpPanel(s, body, p); return; }
     const h = s.health;
     if (!h) { body.appendChild(el('div', 'card-sub', 'No SNMP data yet.')); return; }
     const sc = (k) => (h.scalars[k] ? h.scalars[k].display : null);
@@ -7154,8 +7155,8 @@
 
     switch (key) {
       case 'frontpanel': paintFrontPanel(s, body); return;
-      // One panel for the physical box: supplies, fans, sensors, the stack
-      // and the identifiable hardware. They are all answers to "what is in
+      // One panel for the physical box: supplies, fans, sensors, the SFP
+      // modules, the stack and the identifiable hardware. They are all answers to "what is in
       // this switch and is it healthy", and as five panels they were five
       // mostly-empty boxes.
       case 'hardware': {
@@ -7230,6 +7231,8 @@
                 { pill: true, v: camelWords(enumWord(String(cellText(r.entPhySensorOperStatus) || ''))) }];
             }), h.sensors, (r) => r.index));
         }
+        // The SFP modules plugged in, with their readings (39-drops.js).
+        paintSfpSection(s, body, p, section);
         // A single unit is not a stack, and saying so tells nobody
         // anything they cannot see from the model number. A stack lists its
         // units with each one's role and health (the server's stackUnits),
@@ -11285,12 +11288,19 @@
   // Panels that draw from another panel's reader: panel key -> the reader's
   // keys. Multicast snooping sits with VLANs but is read with security;
   // Every port shows a column or two from each per-port reader.
-  const SHARES_READER = { multicast: ['security'], dos: ['security'], reboot: ['maint'], everyport: ['portfeatures', 'stpsettings', 'security', 'qos'], mirror: ['portfeatures'], rmon: ['monitor'], sflow: ['monitor'], swlog: ['logs'], restarts: ['logs', 'flash'], signins: ['logs'], conns: ['logs'], qdrops: ['watch'], stormdrops: ['watch'], tcam: ['watch'], sfp: ['watch'], poedetail: ['portfeatures'], poemain: ['phonepower'], medpolicy: ['phonepower'], nbchecks: ['neighbours'], acldenies: ['watch'] };
+  const SHARES_READER = { multicast: ['security'], dos: ['security'], reboot: ['maint'], everyport: ['portfeatures', 'stpsettings', 'security', 'qos'], mirror: ['portfeatures'], rmon: ['monitor'], sflow: ['monitor'], swlog: ['logs'], restarts: ['logs', 'flash'], signins: ['logs'], conns: ['logs'], qdrops: ['watch'], stormdrops: ['watch'], tcam: ['watch'], poedetail: ['portfeatures'], poemain: ['phonepower'], medpolicy: ['phonepower'], nbchecks: ['neighbours'], acldenies: ['watch'] };
+
+  // Health-data panels that also draw a section from a reader: panel key ->
+  // the reader's keys. Hardware shows the SFP modules from the watch reader.
+  // The panel repaints when that reader lands, and its Refresh re-reads the
+  // reader as well as its own tables (refreshPanel).
+  const ALSO_READS = { hardware: ['watch'] };
 
   // Reconcile a b2 panel after its loader or a write, or repaint it when the
   // pass is structural. Does nothing when the panel is closed or collapsed.
   function sideRepaint(s, key) {
     for (const [other, readers] of Object.entries(SHARES_READER)) if (readers.includes(key)) sideRepaintOne(s, other);
+    for (const [other, readers] of Object.entries(ALSO_READS)) if (readers.includes(key)) sideRepaintOne(s, other);
     sideRepaintOne(s, key);
   }
   function sideRepaintOne(s, key) {
@@ -11325,7 +11335,7 @@
     monitor: { state: '_mon', url: '/api/monitor/status', collected: 'monitor', words: 'RMON and sFlow settings' },
     // No panel of its own: Switch log and Failed sign-ins draw from it.
     logs: { state: '_logs', url: '/api/logs/status', collected: 'logs', words: 'the switch\u2019s log' },
-    // No panel of its own: the Drops and hardware cards draw from it.
+    // No panel of its own: the Drops and hardware cards, and Hardware's SFP modules, draw from it.
     watch: { state: '_watch', url: '/api/watch/status', collected: 'watch', words: 'drops and hardware use' },
     access: { state: '_access', url: '/api/access/status', collected: 'access', words: 'the sign-in settings' },
     // No panel of its own: PoE settings and Network policies for phones draw from it.
@@ -19937,7 +19947,7 @@
       ['CoS to queue', 'qos'], ['DSCP to queue', 'qos'], ['Rate limit', 'qos'], ['Reboot later', 'reboot'], ['Wireshark capture', 'capture'], ['RMON alarms', 'monitor'], ['Port history', 'monitor'], ['sFlow', 'sflow'], ['SSH', 'connection'], ['Console cable', 'connection'],
       ['SNMP sign-in', 'connection'], ['How often the switch is read', 'connection'], ['PoE', 'poe'], ['Shut down a port', 'ports'],
       ['Logging levels', 'activity'], ['Log buffer', 'activity'], ['Failed sign-ins', 'who'], ['UDLD', 'udld'], ['Green Ethernet', 'green'], ['Protected ports', 'ports'],
-      ['TCAM', 'drops'], ['Dropped packets', 'drops'], ['SFP light levels', 'drops'], ['Transceiver temperature', 'drops'], ['PoE faults', 'home'], ['Routes in hardware', 'drops'],
+      ['TCAM', 'drops'], ['Dropped packets', 'drops'], ['SFP modules', 'home'], ['SFP light levels', 'home'], ['Transceiver temperature', 'home'], ['PoE faults', 'home'], ['Routes in hardware', 'drops'],
       ['PoE power limit', 'poe'], ['LLDP-MED network policies', 'voice'], ['Login banners', 'login'], ['Sign-in lockout', 'login'], ['HTTPS certificate', 'ssl'], ['Sign-in methods', 'mgmtauth'], ['Idle timeout', 'users'],
       ['SSH keys', 'ssh'], ['Public key sign-in', 'ssh'], ['Traceroute', 'traceroute'], ['Crash history', 'activity']];
     for (const [t, pg] of extra) {
@@ -20928,12 +20938,13 @@
   // =================================================================
   // 39-drops.js: Watch > Drops and hardware. Read-only views of what the
   // switch dropped and how full its hardware is: drops in each port's
-  // queues, storm control drops, SFP module readings and the hardware
-  // tables. The PoE card drawn here sits on Health, under the front panel.
+  // queues, storm control drops and the hardware tables. The PoE card and
+  // the SFP modules drawn here sit on Health: PoE under the front panel,
+  // the SFP modules as a section of Hardware.
   // =================================================================
 
   // Keyed panels with a server-side reader (standard B1 family b2). Queue
-  // drops, Storm control drops, SFP modules and Hardware tables draw from
+  // drops, Storm control drops, Hardware tables and Hardware's SFP modules draw from
   // SERVER_PANELS.watch (switch-watch.js), read with every full collection
   // because its counters move. PoE (on Health) draws from the Port
   // features reader (switch-ports.js readPoe), which already carries the
@@ -21099,17 +21110,29 @@
     return parts.length ? parts.join(', ') : 'Plugged in';
   }
 
-  function paintSfpPanel(s, body, p) {
-    if (!s._ktReconcile) clear(body);
-    const d = readerReady(s, body, p, 'watch', 'SFP modules');
-    if (!d) return;
-    const rows = (d.sfp || []).slice().sort(byIfIndex);
-    noteOrTable(s, body, p, rows, 'No port has an SFP module plugged in.',
-      'Each module the switch detects and what it reports about itself. A module with no link, or without diagnostics, reports no readings. A warning or alarm is the module’s own threshold.',
-      () => mountInto(body, s, p, 'watch:sfp', ['Port', 'Module'].concat(SFP_READINGS.map(([, t]) => t)), rows.map((r) => ({
-        key: 'sfp:' + r.ifIndex,
-        cells: [{ v: portNameOf(s, r.ifIndex) }, { v: sfpModuleWords(r.module) }].concat(SFP_READINGS.map(([k]) => sfpReadingCell(r[k])))
-      }))));
+  /** The modules the watch reader saw, in port order; none before it has read or after it failed. */
+  function sfpRows(s) {
+    const d = s._watch && s._watch.data;
+    return d && !d.error ? (d.sfp || []).slice().sort(byIfIndex) : [];
+  }
+
+  // A section of Health > Hardware, shown only while a module is plugged in.
+  // `section` is the Hardware panel's own section heading. Its rows come from
+  // the watch reader (ALSO_READS), so a module appearing or going is a
+  // structural change to the panel.
+  function paintSfpSection(s, body, p, section) {
+    if (!s.target) return;
+    if (!s._ktReconcile) { s._watch = s._watch || {}; panelEnsure(s, 'watch'); }
+    const rows = sfpRows(s);
+    const shape = rows.length ? 't' : '';
+    if (s._ktReconcile && (p._sfpShape || '') !== shape) { s._ktStructural = true; return; }
+    p._sfpShape = shape;
+    if (!rows.length) return;
+    section('SFP modules', nOf(rows.length, 'module') + ' plugged in. One with no link or no diagnostics shows no readings.');
+    mountInto(body, s, p, 'sfp', ['Port', 'Module'].concat(SFP_READINGS.map(([, t]) => t)), rows.map((r) => ({
+      key: 'sfp:' + r.ifIndex,
+      cells: [{ v: portNameOf(s, r.ifIndex) }, { v: sfpModuleWords(r.module) }].concat(SFP_READINGS.map(([k]) => sfpReadingCell(r[k])))
+    })));
   }
 
   // ---- Hardware tables ----

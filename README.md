@@ -10,10 +10,10 @@ What it does:
 - **One page per job, for each switch.** Each switch gets a chip in the
   strip across the top, and the menu down the left has three parts:
   - **Watch:** Health (six readings checked every 30 seconds, the front
-    panel, every check the app makes, hardware and recent events), Events
-    and logs, and Drops and hardware (queue and storm control drops, PoE
-    on every port, the SFP modules plugged in and their readings, and how full the hardware tables
-    are). **Edit checks** chooses which checks run every
+    panel, PoE on every port, every check the app makes, hardware with the
+    SFP modules plugged in and their readings, and recent events), Events
+    and logs, and Drops and hardware (queue and storm control drops and how
+    full the hardware tables are). **Edit checks** chooses which checks run every
     30 seconds and which wait for the full read.
   - **Configure:** System (name and time, users and access, SNMP), Ports,
     Spanning tree, VLANs (with Voice VLAN and multicast snooping), IP and

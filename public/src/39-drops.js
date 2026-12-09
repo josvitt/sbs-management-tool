@@ -1,12 +1,13 @@
   // =================================================================
   // 39-drops.js: Watch > Drops and hardware. Read-only views of what the
   // switch dropped and how full its hardware is: drops in each port's
-  // queues, storm control drops, SFP module readings and the hardware
-  // tables. The PoE card drawn here sits on Health, under the front panel.
+  // queues, storm control drops and the hardware tables. The PoE card and
+  // the SFP modules drawn here sit on Health: PoE under the front panel,
+  // the SFP modules as a section of Hardware.
   // =================================================================
 
   // Keyed panels with a server-side reader (standard B1 family b2). Queue
-  // drops, Storm control drops, SFP modules and Hardware tables draw from
+  // drops, Storm control drops, Hardware tables and Hardware's SFP modules draw from
   // SERVER_PANELS.watch (switch-watch.js), read with every full collection
   // because its counters move. PoE (on Health) draws from the Port
   // features reader (switch-ports.js readPoe), which already carries the
@@ -172,17 +173,29 @@
     return parts.length ? parts.join(', ') : 'Plugged in';
   }
 
-  function paintSfpPanel(s, body, p) {
-    if (!s._ktReconcile) clear(body);
-    const d = readerReady(s, body, p, 'watch', 'SFP modules');
-    if (!d) return;
-    const rows = (d.sfp || []).slice().sort(byIfIndex);
-    noteOrTable(s, body, p, rows, 'No port has an SFP module plugged in.',
-      'Each module the switch detects and what it reports about itself. A module with no link, or without diagnostics, reports no readings. A warning or alarm is the module’s own threshold.',
-      () => mountInto(body, s, p, 'watch:sfp', ['Port', 'Module'].concat(SFP_READINGS.map(([, t]) => t)), rows.map((r) => ({
-        key: 'sfp:' + r.ifIndex,
-        cells: [{ v: portNameOf(s, r.ifIndex) }, { v: sfpModuleWords(r.module) }].concat(SFP_READINGS.map(([k]) => sfpReadingCell(r[k])))
-      }))));
+  /** The modules the watch reader saw, in port order; none before it has read or after it failed. */
+  function sfpRows(s) {
+    const d = s._watch && s._watch.data;
+    return d && !d.error ? (d.sfp || []).slice().sort(byIfIndex) : [];
+  }
+
+  // A section of Health > Hardware, shown only while a module is plugged in.
+  // `section` is the Hardware panel's own section heading. Its rows come from
+  // the watch reader (ALSO_READS), so a module appearing or going is a
+  // structural change to the panel.
+  function paintSfpSection(s, body, p, section) {
+    if (!s.target) return;
+    if (!s._ktReconcile) { s._watch = s._watch || {}; panelEnsure(s, 'watch'); }
+    const rows = sfpRows(s);
+    const shape = rows.length ? 't' : '';
+    if (s._ktReconcile && (p._sfpShape || '') !== shape) { s._ktStructural = true; return; }
+    p._sfpShape = shape;
+    if (!rows.length) return;
+    section('SFP modules', nOf(rows.length, 'module') + ' plugged in. One with no link or no diagnostics shows no readings.');
+    mountInto(body, s, p, 'sfp', ['Port', 'Module'].concat(SFP_READINGS.map(([, t]) => t)), rows.map((r) => ({
+      key: 'sfp:' + r.ifIndex,
+      cells: [{ v: portNameOf(s, r.ifIndex) }, { v: sfpModuleWords(r.module) }].concat(SFP_READINGS.map(([k]) => sfpReadingCell(r[k])))
+    })));
   }
 
   // ---- Hardware tables ----

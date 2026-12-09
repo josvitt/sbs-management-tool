@@ -39,7 +39,7 @@ switch's Port Settings page, and on the app's.
     - Session Sources | Maintain > Diagnostics > SPAN & RSPAN
   - Diagnostics | **not in the app**
     - Copper Test | Port detail, Diagnostics tab (cable test)
-    - Optical Module Status | Watch > Drops and hardware (SFP modules)
+    - Optical Module Status | Watch > Health (Hardware, SFP modules)
     - Tech-Support Information | Maintain > Configuration > Backup and tech-support
   - Onboard Packet Capture | Maintain > Diagnostics > Onboard Packet Capture
     - Capture Point Settings | Maintain > Diagnostics > Onboard Packet Capture
