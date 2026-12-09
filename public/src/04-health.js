@@ -205,7 +205,9 @@
     // run from this app's PC (36-pages.js).
     { key: 'swping', title: 'Ping from the switch', page: 'ping', needs: () => true },
     { key: 'traceroute', title: 'Traceroute from the switch', page: 'traceroute', needs: () => true },
-    { key: 'ping', title: 'SNMP check from this PC', page: 'ping', needs: () => true }
+    { key: 'ping', title: 'SNMP check from this PC', page: 'ping', needs: () => true },
+    // Blink a unit's lights to find it in the rack (43-stack.js).
+    { key: 'locate', title: 'Locate Device', page: 'locate', untitled: true, needs: () => true }
   ];
 
   // The page a panel sits on. Custom OID panels are Overview's.
@@ -1330,6 +1332,7 @@
     conns: [],
     nbchecks: ['lldp', 'interfaces'],
     stackmgmt: ['stack', 'interfaces'],
+    locate: ['stack'],
     acldenies: ['interfaces'],
     qdrops: [],
     stormdrops: [],

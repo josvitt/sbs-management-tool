@@ -1732,6 +1732,9 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
 
 /* ---------- Stack Management (43-stack.js) ---------- */
 .stk-facts { display: grid; grid-template-columns: max-content auto; gap: 4px 12px; font-size: 13px; margin: 4px 0 12px; }
+.fp-port.stk-fixed { cursor: default; opacity: 0.55; }
+.fp-port.stk-fixed:hover { border-color: var(--port-line); }
+.fp-port.stk-fixed:active { transform: none; }
 .stk-k { color: var(--muted); font-size: 13px; }
 .stk-v { font-size: 13px; }
 .stk-diagram { display: flex; flex-direction: column; align-items: flex-start; gap: 0; margin: 4px 0 16px; }

@@ -369,6 +369,7 @@
     if (key === 'conns') { paintConnectionsPanel(s, body, p); return; }
     if (key === 'nbchecks') { paintNeighbourChecksPanel(s, body, p); return; }
     if (key === 'stackmgmt') { paintStackPanel(s, body, p); return; }
+    if (key === 'locate') { paintLocatePanel(s, body); return; }
     if (key === 'acldenies') { paintAclDeniesPanel(s, body, p); return; }
     if (key === 'access') { paintAccessPanel(s, body, p); return; }
     if (key === 'qdrops') { paintQueueDropsPanel(s, body, p); return; }
@@ -522,13 +523,14 @@
                 { key: 'index' }, { key: 'rlPhdStackProductID' },
                 { key: 'rlPhdStackSofrwareVer' }, { key: 'rlPhdStackMacAddr' }]), h.stack, (r) => r.index));
           }
-          const links = h.stackLinks || [];
+          // Only the ports set up for stacking: the ones that can stack but
+          // are ordinary ports are picked on Administration > Stack Management.
+          const links = (h.stackLinks || []).filter((l) => l.stacking !== false);
           if (links.length) {
             section('Stacking ports', links.filter((l) => dv(l.state) === 'active').length + ' in use');
-            // A port that can stack but is set up as an ordinary port says so.
             mountInto(body, s, p, 'stackLinks', ['Port', 'State', 'Speed', 'Goes to'],
               keyedRowsFrom(links.map((l) => [
-                { v: dv(l.port) }, { pill: true, v: l.stacking === false ? 'Ordinary port' : sentenceCase(String(dv(l.state) || '')) },
+                { v: dv(l.port) }, { pill: true, v: sentenceCase(String(dv(l.state) || '')) },
                 { v: dv(l.speed) === 'auto' ? '' : dv(l.speed) },
                 { v: l.neighbourPort ? 'Unit ' + dv(l.neighbourUnit) + ', ' + dv(l.neighbourPort) : '' }]), links, (r) => r.index));
           }

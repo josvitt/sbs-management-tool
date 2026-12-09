@@ -103,7 +103,7 @@ switch's Port Settings page, and on the app's.
     - CDP Local Information | **not in the app**
     - CDP Neighbor Information | Administration > Discovery - CDP (LLDP and CDP Neighbor Information)
     - CDP Statistics | **not in the app**
-  - Locate Device | **not in the app**
+  - Locate Device | Maintain > Diagnostics > Locate Device (flash a unit's lights)
   - Ping | Maintain > Diagnostics > Ping
   - Traceroute | Maintain > Diagnostics > Traceroute
 - Port Management | **not in the app**

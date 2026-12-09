@@ -2,8 +2,9 @@
   // 43-stack.js: Administration > Stack Management, laid out as the
   // switch's own page: the stack's status and a picture of its units (pick
   // one), then that unit's face with its stacking ports, its number after
-  // the next restart and its stack connection speed. Here too: flash the
-  // unit's lights, make it active, restart it.
+  // the next restart and its stack connection speed. Here too: make it
+  // active, restart it. Flashing a unit's lights is on Diagnostics >
+  // Locate Device (paintLocatePanel, below).
   // =================================================================
 
   // Standard B1 family a: drawn from the collection (s.health: stackUnits,
@@ -82,6 +83,7 @@
     // The unit's face: its copper ports as on the Front panel, then the
     // ports that can stack (in use ones are not in the port list at all),
     // each marked stacking or network; a click on one moves it between the two.
+    // Only the stack-capable ports respond to a click.
     const D = derivePorts(s, h);
     const faceUnit = facePorts(D).units.find((x) => x.unit === n);
     const nameOf = (r) => String(dv(r.rlifPresentName) || r.index);
@@ -93,11 +95,11 @@
         const name = nameOf(r);
         const poe = D.poeByPort.get(name);
         const st = frontPortState(r, poe);
-        const b = el('button', faceClass(st, D.uplinks.get(name)), faceLabel(name));
-        b.type = 'button';
-        b.title = name + ', ' + st.word;
+        // Network ports are drawn for orientation only: this page picks
+        // stacking ports, and port settings live under Port Management.
+        const b = el('span', faceClass(st, D.uplinks.get(name)) + ' stk-fixed', faceLabel(name));
+        b.title = name + ', ' + st.word + ' (not a stacking port)';
         placeOnFace(b, name, list, r);
-        b.addEventListener('click', (e) => { e.stopPropagation(); openPortDetail(s, portDetail(D, r, poe)); });
         block.appendChild(b);
       }
       face.appendChild(block);
@@ -193,8 +195,6 @@
     if (s.target) {
       const acts = el('div', 'tbl-add');
       acts.appendChild(actGroup([
-        actBtn('Flash lights', (e) => stackAction(e.currentTarget, s, '/api/stack/locate', { unit: n, seconds: 30 }, 'Flash lights'),
-          '', 'Blink unit ' + n + '’s lights green for 30 seconds, to find it in the rack'),
         dv(unit.role) === 'Active' ? null : actBtnConfirm('Make active', (e) => stackAction(e.currentTarget, s, '/api/stack/make-active', { unit: n }, 'Make active'),
           'danger', 'Make unit ' + n + ' the unit that runs the stack', {
             explain: 'The stack hands control to unit ' + n + '. The switch may stop answering for a few minutes while it does.'
@@ -206,5 +206,35 @@
               : 'Every port on unit ' + n + ' goes down for a few minutes while it restarts.'
           })]));
       body.appendChild(acts);
+    }
+  }
+
+  // Diagnostics > Locate Device: blink a unit's port lights green, to
+  // find it in the rack. Each unit of a stack gets its own button; a single
+  // switch is unit 1.
+  function paintLocatePanel(s, body) {
+    const dv = cellValue;
+    const h = s.health;
+    clear(body);
+    const units = (h && h.stackUnits) || [];
+    const rows = units.length
+      ? units.map((u) => ({ n: Number(dv(u.unit)), label: 'Unit ' + dv(u.unit) + ' (' + (dv(u.role) || 'Member') + ')' + (dv(u.model) ? ' - ' + dv(u.model) : '') }))
+      : [{ n: 1, label: 'This switch' }];
+    body.appendChild(el('div', 'card-sub', 'The port lights of the unit blink green for the time chosen.'));
+    const secs = selectInput([10, 30, 60].map((k) => ({ label: k + ' seconds', value: String(k) })), '30');
+    secs.className = 'sw-mini-select';
+    secs.setAttribute('aria-label', 'How long to flash');
+    const how = el('div', 'stk-row');
+    how.appendChild(el('span', 'stk-k', 'Flash for:'));
+    how.appendChild(secs);
+    body.appendChild(how);
+    for (const r of rows) {
+      const row = el('div', 'stk-row');
+      row.appendChild(el('span', 'stk-v', r.label));
+      if (s.target) {
+        row.appendChild(actBtn('Flash lights', (e) => stackAction(e.currentTarget, s, '/api/stack/locate', { unit: r.n, seconds: Number(secs.value) }, 'Flash lights'),
+          '', 'Blink ' + (units.length ? 'unit ' + r.n + '’s' : 'the switch’s') + ' lights green, to find it in the rack'));
+      }
+      body.appendChild(row);
     }
   }
