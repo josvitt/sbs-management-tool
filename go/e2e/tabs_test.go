@@ -88,3 +88,19 @@ func TestTabsRestoreLeavesOutBlankAndDuplicate(t *testing.T) {
 		}
 	})
 }
+
+// A switch with warnings gets a yellow tab, not the words: the header says
+// "2 warnings", the tab only its colour (and the words for a screen reader
+// and in its tooltip). The dot agrees with the tab.
+func TestTabsWarningTurnsTheTabYellow(t *testing.T) {
+	p := open(t)
+	tab := switchTabs(p)
+	tab.ToHaveClass(R(`\bsev-warning\b`))
+	tab.ToHaveAttribute("title", "2 warnings")
+	tab.Locator(".tab-dot").ToHaveClass(R(`\bwarning\b`))
+	tab.Locator(".tab-state").ToHaveText("2 warnings")
+	if b := tab.Locator(".tab-state").BoundingBox(); b.Width > 1 || b.Height > 1 {
+		t.Fatalf("the state words take %vx%v px in the tab; want them hidden", b.Width, b.Height)
+	}
+	p.Locator(".switch-pane.active").GetByText("2 warnings", Exact()).ToBeVisible()
+}
