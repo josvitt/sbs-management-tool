@@ -191,3 +191,40 @@ func TestStateKeepsOneEntryPerSwitch(t *testing.T) {
 		t.Fatalf("served %s", w.Body)
 	}
 }
+
+// An unreadable layouts.json is moved aside, not overwritten by the next
+// save, so the other switches' layouts can still be got back.
+func TestUnreadableLayoutsKept(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "layouts.json")
+	_ = os.WriteFile(file, []byte(`{"old":{"panels":[1]`), 0o644)
+	s := New(dir)
+	if w := call(s, "PUT", "/api/layout/sw1", "", map[string]any{"panels": []any{}}); w.Code != 200 {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	kept, _ := filepath.Glob(file + ".unreadable-*")
+	if len(kept) != 1 {
+		t.Fatalf("kept %v", kept)
+	}
+	if b, _ := os.ReadFile(kept[0]); string(b) != `{"old":{"panels":[1]` {
+		t.Fatalf("kept %q", b)
+	}
+}
+
+// The collector is given the same switches the page restores: one entry
+// per switch, the first, whatever the host's case or spaces.
+func TestCollectorSwitchesKeepable(t *testing.T) {
+	got := keepableSwitches([]map[string]any{
+		{"id": "a", "target": map[string]any{"host": "Switch.lan"}},
+		{"id": "b", "target": map[string]any{"host": " switch.lan ", "port": 161}},
+		{"id": "c", "console": map[string]any{"path": "COM3"}},
+		{"id": "d", "target": map[string]any{"host": "192.0.2.1"}},
+	})
+	var ids []any
+	for _, sw := range got {
+		ids = append(ids, sw["id"])
+	}
+	if !reflect.DeepEqual(ids, []any{"a", "d"}) {
+		t.Fatalf("kept %v", ids)
+	}
+}

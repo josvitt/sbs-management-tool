@@ -32,3 +32,16 @@ func TestPlugAndPlayOffAndBackOn(t *testing.T) {
 		t.Errorf("on sent %q", got)
 	}
 }
+
+// A PnP timer write whose read-back leaves that timer out does not panic:
+// the check sees no timer and the write is reported as not kept.
+func TestPnpTimerMissingFromReadBack(t *testing.T) {
+	for _, p := range []M{{}, {"timers": M{}}, {"timers": M{"reconnect": M{"value": 60}}}} {
+		if x := pnpTimerOf(p, "watchdog"); x != nil {
+			t.Errorf("%v: got %v", p, x)
+		}
+	}
+	if x := pnpTimerOf(M{"timers": M{"watchdog": M{"value": 90}}}, "watchdog"); x == nil || Number(x["value"]) != 90 {
+		t.Errorf("present timer: %v", x)
+	}
+}

@@ -172,6 +172,9 @@ seconds, and when the app stops.
 }
 ```
 
+A layouts.json that is not valid JSON is moved aside to
+`layouts.json.unreadable-<time>` (logged), not overwritten by the next save.
+
 Keyed by the switch's host. `panels` and `refresh` are the browser's own
 and the server keeps them as sent (`PUT /api/layout/:host`). `console` is
 `{ path, baudRate }` (115200 when none was given) or `null`. Written with two

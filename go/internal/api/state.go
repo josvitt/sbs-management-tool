@@ -181,6 +181,21 @@ func keepable(list []any) []any {
 	return out
 }
 
+// keepableSwitches is keepable for the vault's typed list: the collector
+// polls the same switches, with the same entry for each, that the page
+// restores.
+func keepableSwitches(list []map[string]any) []map[string]any {
+	in := make([]any, len(list))
+	for i, sw := range list {
+		in[i] = sw
+	}
+	out := []map[string]any{}
+	for _, x := range keepable(in) {
+		out = append(out, x.(map[string]any))
+	}
+	return out
+}
+
 func nowISO() string { return time.Now().UTC().Format("2006-01-02T15:04:05.000Z") }
 
 func (s *Server) stateRoutes() {
@@ -248,7 +263,16 @@ func (l *layouts) load() map[string]any {
 	l.all = map[string]any{}
 	if raw, err := os.ReadFile(l.file); err == nil {
 		var m map[string]any
-		if json.Unmarshal(raw, &m) == nil && m != nil {
+		if err := json.Unmarshal(raw, &m); err != nil {
+			// Moved aside, not overwritten by the next save, as state.enc is:
+			// the other switches' layouts can still be got back from it.
+			kept := l.file + ".unreadable-" + strings.NewReplacer(":", "-", ".", "-").Replace(nowISO())
+			if os.Rename(l.file, kept) == nil {
+				log.Printf("[layout] Kept the unreadable layouts.json instead of overwriting it: %s", kept)
+			} else {
+				log.Printf("[layout] layouts.json is unreadable: %s", err.Error())
+			}
+		} else if m != nil {
 			l.all = m
 		}
 	}

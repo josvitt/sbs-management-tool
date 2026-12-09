@@ -361,3 +361,79 @@ func TestAlertSigAndFan(t *testing.T) {
 		t.Fatal("interval clamp")
 	}
 }
+
+// A switch forgotten and saved again while its tick runs is polled by one
+// chain of ticks, not two: the old chain ends when it sees its schedule
+// was replaced.
+func TestReAddedDuringPollKeepsOneChain(t *testing.T) {
+	oldProbe, oldInitial, oldPace := MetricProbe, InitialDelay, SwitchPace
+	MetricProbe, InitialDelay, SwitchPace = 40*time.Millisecond, 10*time.Millisecond, 10*time.Millisecond
+	defer func() { MetricProbe, InitialDelay, SwitchPace = oldProbe, oldInitial, oldPace }()
+	const host = "192.0.2.90"
+	var mu sync.Mutex
+	saved := true
+	probes := 0
+	release := make(chan struct{})
+	first := make(chan struct{})
+	c := New(Deps{
+		Probe: func(tg map[string]any, p *checks.Plan) *Probe {
+			mu.Lock()
+			probes++
+			n := probes
+			mu.Unlock()
+			if n == 1 {
+				close(first)
+				<-release
+			}
+			return up(tg, p)
+		},
+		Collect: emptyCollect,
+		LoadSwitches: func() []map[string]any {
+			mu.Lock()
+			defer mu.Unlock()
+			if !saved {
+				return nil
+			}
+			return []map[string]any{{"target": target(host)}}
+		},
+	})
+	c.Start(true)
+	defer c.Stop()
+	<-first
+	mu.Lock()
+	saved = false
+	mu.Unlock()
+	c.Reload()
+	mu.Lock()
+	saved = true
+	mu.Unlock()
+	c.Reload()
+	close(release)
+	time.Sleep(1200 * time.Millisecond) // the new schedule's first tick is 800 ms out
+	mu.Lock()
+	before := probes
+	mu.Unlock()
+	time.Sleep(800 * time.Millisecond)
+	mu.Lock()
+	n := probes - before
+	mu.Unlock()
+	// One chain probes about 20 times in 800 ms at 40 ms; two chains about 40.
+	if n > 28 {
+		t.Fatalf("%d probes in 800 ms: the switch is polled by two chains", n)
+	}
+	if n < 5 {
+		t.Fatalf("%d probes in 800 ms: the switch stopped being polled", n)
+	}
+}
+
+// Two saved entries for one switch: the collector uses the first, as the
+// page does (GET /api/state's keepable).
+func TestDuplicateEntryFirstWins(t *testing.T) {
+	c := New(Deps{LoadSwitches: func() []map[string]any {
+		return []map[string]any{{"target": target("192.0.2.91"), "id": "a"}, {"target": target("192.0.2.91"), "id": "b"}}
+	}})
+	order, m := c.entries()
+	if len(order) != 1 || m[order[0]]["id"] != "a" {
+		t.Fatalf("order %v, entry %v", order, m[order[0]])
+	}
+}

@@ -60,7 +60,7 @@ func (s *Server) newCollector() *collector.Collector {
 			if bad || st == nil {
 				return nil
 			}
-			return st.Switches
+			return keepableSwitches(st.Switches)
 		},
 		SettingsTables: health.SettingsTables(),
 		EveryCycle:     everyCycle,

@@ -205,9 +205,11 @@ func (s *Server) snmpSet(w http.ResponseWriter, r *http.Request) {
 			}
 			vbs = append(vbs, sv)
 		}
+		// The hold ends when the SET does, not when the handler returns: a
+		// SET still running after the 504 keeps the collector off the switch.
 		end := s.hold(b)
-		defer end()
 		if late != nil {
+			end()
 			sess.Close()
 			log.Printf("[snmp] set failed: %s %s", t["host"], late.Error())
 			fail(w, 502, late.Error())
@@ -219,6 +221,7 @@ func (s *Server) snmpSet(w http.ResponseWriter, r *http.Request) {
 		}
 		log.Printf("[snmp] SET request: %s %s", t["host"], strings.Join(types, " "))
 		withDeadline(w, func() (int, any) {
+			defer end()
 			defer sess.Close()
 			out, err := sess.Set(vbs)
 			if err != nil {
