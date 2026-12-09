@@ -1819,7 +1819,6 @@ html, body { overflow-x: clip; }
 .facts { margin-top: 6px; }
 .shead .subtabs { margin-top: 10px; }
 .sbar { padding: 12px 28px; }
-.sbar-icon { width: 18px; height: 18px; flex-shrink: 0; color: var(--warn); }
 .sbar.unsaved b { margin-right: 2px; }
 
 /* ---------- page ---------- */
@@ -2240,10 +2239,9 @@ input[type="text"], input[type="number"], input[type="password"], input[type="se
 
 /* ---------- the bars under the plate ---------- */
 .sbar { padding: 10px 14px; border-radius: var(--r-m); margin: 0 0 4px; border: 0; }
-.sbar.unsaved { background: var(--warn-soft); border: 0; color: var(--ink); }
-.sbar.unsaved b { color: var(--warn-c); }
+.sbar.unsaved { background: var(--sheet-2); border: 1px solid var(--rule); color: var(--ink); }
+.sbar.unsaved b { color: var(--ink); }
 .sbar.stale { background: var(--crit-soft); border: 0; color: var(--ink); }
-.sbar .sbar-icon { color: var(--warn-c); }
 
 /* ---------- a page ---------- */
 .panel-grid { display: block; padding: 0; gap: 0; }
@@ -2286,7 +2284,7 @@ input[type="text"], input[type="number"], input[type="password"], input[type="se
 .panel .panel-act:hover { color: var(--ink); border-color: var(--rule); background: var(--sheet-2); }
 .panel .panel-body { padding: 12px 20px 18px; overflow: visible; max-height: none; height: auto; }
 .panel .grip, .panel .panel-resize, .panel .panel-resize-x, .panel .panel-resize-y { display: none; }
-.head-meta { font-size: 13px; color: var(--ink-3); } .head-meta.warn { color: var(--warn-c); }
+.head-meta { font-size: 13px; color: var(--ink-3); }
 .panel p.lead, .pick-form p.lead, .port-detail p.lead { margin: 0 0 10px; color: var(--ink-2); max-width: 72ch; }
 .empty { padding: 18px 10px; color: var(--ink-2); text-align: center; }
 .card-sub { color: var(--ink-2); }
@@ -2332,7 +2330,8 @@ button.reading:hover { background: var(--sheet-2); }
 .check.warn .m { background: var(--warn-c); } .check.crit .m { background: var(--crit); }
 .check b { font-weight: 500; } .check .d { color: var(--ink-2); font-size: 13px; }
 .check .r { font-size: 13px; color: var(--ink-2); text-align: right; font-variant-numeric: tabular-nums; max-width: 40ch; }
-.check.warn .r { color: var(--warn-c); } .check.crit .r { color: var(--crit); }
+/* One mark per row: the dot carries the colour, the words stay plain. */
+.check.warn .r, .check.crit .r { color: var(--ink); }
 /* A card whose header shows no title (Checks): the title is kept for
    screen readers, and the header's own actions take its place. */
 .panel-head.untitled > .panel-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
