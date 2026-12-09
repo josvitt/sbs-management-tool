@@ -18,6 +18,7 @@
 package service
 
 import (
+	"github.com/josvitt/sbs-management-tool/go/internal/dashkey"
 	"io"
 	"os"
 	"os/exec"
@@ -103,15 +104,17 @@ func CopyProgram(from, to string) error {
 	return copyFile(from, to)
 }
 
-// DashboardURL is the dashboard's address for a person: localhost and the port.
-func DashboardURL(env []string) string {
+// DashboardURL is the dashboard's address for a person: localhost, the
+// port and, when it can be read, the install's dashboard key, which the
+// page then keeps in a cookie (internal/dashkey).
+func DashboardURL(appDir string, env []string) string {
 	port := "3000"
 	for _, kv := range env {
 		if strings.HasPrefix(kv, "PORT=") && len(kv) > 5 {
 			port = kv[5:]
 		}
 	}
-	return "http://localhost:" + port + "/"
+	return dashkey.Link("http://localhost:"+port+"/", dashkey.Find(appDir, env))
 }
 
 func copyFile(from, to string) error {

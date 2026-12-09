@@ -464,6 +464,8 @@ th.sticky-col { z-index: 3; }
   border-left: 2px solid var(--amber); background: var(--accent-wash); line-height: 1.5;
 }
 .empty-state { color: var(--muted); font-size: 13px; text-align: center; padding: 30px 16px; line-height: 1.7; }
+.locked-out { max-width: 560px; margin: 60px auto; }
+.locked-out h1 { font-size: 18px; color: var(--ink); margin-bottom: 10px; }
 
 /* ---------- terminal ---------- */
 .term-body {

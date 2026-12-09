@@ -10,6 +10,7 @@
   // Put back what was open last time; an empty first tab if there was
   // nothing, or nothing readable.
   restoreState().then((restored) => {
+    if (restored === 'locked') return;
     if (!restored) createSwitch();
     // The terminal library loads with the first session (01-core.js), so it
     // is not reported here.

@@ -77,7 +77,7 @@ func TestTabsRestoreLeavesOutBlankAndDuplicate(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = app.Reset(nil) })
 
-	p := NewPage(t, browser, app.URL(""))
+	p := NewPage(t, browser, app.URL(""), app.Key)
 	p.Goto("/")
 	p.GetByRole("definition").Filter(HasText("C1300-24MGP-4X")).ToBeVisible()
 	switchTabs(p).ToHaveCount(1)

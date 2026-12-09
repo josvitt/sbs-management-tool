@@ -18,7 +18,11 @@
 #   4. sudo cp sbs-management-tool.service /etc/systemd/system/
 #      sudo systemctl daemon-reload
 #      sudo systemctl enable --now sbs-management-tool
-#   5. Open http://localhost:3000 on this machine and add your switches there.
+#   5. Print the dashboard's address, with its key:
+#        sudo -u sbs /opt/sbs-management-tool/sbs-management-tool -link -app /opt/sbs-management-tool
+#      open it in a browser on this machine and add your switches there. The
+#      browser keeps the key; open the printed address again in any other
+#      browser.
 #
 # Like the Windows service, this runs headless, starts on boot, restarts on
 # failure, and keeps collecting with no browser open. The vault key and state
