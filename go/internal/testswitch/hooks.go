@@ -64,6 +64,7 @@ func refuse(vbs []Varbind) string {
 }
 
 func afterSet(s *Switch, vbs []Varbind) {
+	s.pnpAfterSet(vbs)
 	s.sshKeysAfterSet(vbs)
 	s.certsAfterSet(vbs)
 	for _, vb := range vbs {
@@ -279,5 +280,44 @@ func (s *Switch) certsAfterSet(vbs []Varbind) {
 			}
 			s.putPEM(slot, 2, b.String())
 		}
+	}
+}
+
+// Cisco Plug and Play, as .253 did on 9 Dec 2026 (4.1.9.92): the static
+// "next" row's admin state disable (1) with its owner static (2) in one PDU
+// turns PnP off at once (both rows of both tables read disable, owner
+// static, and rlPNPState disabled); disable alone is taken and changes
+// nothing in force; enable (0) turns it back on, owner default, looking for
+// its server again.
+const (
+	pnpParams = "1.3.6.1.4.1.9.6.1.101.234.1.1"
+	pnpStatic = "1.3.6.1.4.1.9.6.1.101.234.6.1"
+	pnpState  = "1.3.6.1.4.1.9.6.1.101.234.4.0"
+)
+
+func (s *Switch) pnpAfterSet(vbs []Varbind) {
+	admin, owner := int64(-1), int64(-1)
+	for _, vb := range vbs {
+		switch vb.OID {
+		case pnpStatic + ".28.1":
+			admin = vb.Value.Num()
+		case pnpStatic + ".29.1":
+			owner = vb.Value.Num()
+		}
+	}
+	put := func(a, o, st int64) {
+		for _, t := range []string{pnpParams, pnpStatic} {
+			for _, row := range []string{".1", ".2"} {
+				s.put(t+".28"+row, integer(a))
+				s.put(t+".29"+row, integer(o))
+			}
+		}
+		s.put(pnpState, integer(st))
+	}
+	switch {
+	case admin == 1 && owner == 2:
+		put(1, 2, 5)
+	case admin == 0:
+		put(0, 1, 1)
 	}
 }

@@ -822,8 +822,11 @@ func (r *R) SetService(service any, on bool) (M, error) {
 	return M{"service": key, "on": on}, nil
 }
 
-// SetAutoProvision is setAutoProvision: 'config' or 'firmware' ('pnp' is
-// refused: shown only).
+// SetAutoProvision is setAutoProvision: 'config', 'firmware' or 'pnp'.
+// Plug and Play is written on the static table's "next" row (row 1): off
+// is admin disable (1) with its owner static (2) in one PDU, as the
+// switch's own "no pnp enable" leaves the row; disable alone is taken and
+// ignored, and the "current" row (2) refuses the write (SWITCH-NOTES).
 func (r *R) SetAutoProvision(what any, on bool) (M, error) {
 	w, _ := what.(string)
 	v := 2
@@ -837,7 +840,11 @@ func (r *R) SetAutoProvision(what any, on bool) (M, error) {
 	case "firmware":
 		forms = []Form{{"one SET", [][]SetVBAlias{{I(sysOID("autoUpdate"), v)}}}}
 	case "pnp":
-		return nil, Fail("Plug and Play is shown only: the switch takes the change over SNMP but does not keep it.")
+		if on {
+			forms = []Form{{"next row enable", [][]SetVBAlias{{I(pnpStaticNext(28), 0)}}}}
+		} else {
+			forms = []Form{{"next row disable, owner static", [][]SetVBAlias{{I(pnpStaticNext(28), 1), I(pnpStaticNext(29), 2)}}}}
+		}
 	default:
 		return nil, Fail("what must be config, firmware or pnp.")
 	}
@@ -855,3 +862,6 @@ func (r *R) SetAutoProvision(what any, on bool) (M, error) {
 	out["what"], out["on"] = w, on
 	return out, nil
 }
+
+// pnpStaticNext is column col of rlPNPStaticParamsTable's "next" row.
+func pnpStaticNext(col int) string { return V + ".234.6.1." + strconv.Itoa(col) + ".1" }

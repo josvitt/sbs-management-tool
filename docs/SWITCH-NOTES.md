@@ -1411,16 +1411,23 @@ Set on .253 (4.1.9.92), 4 Dec 2026, `scripts/switch-test-autoprov.js`:
 option 67 and auto-update each took one SET to off, read back, and were put
 back on.
 
-Plug and Play is shown only. The MIB's only writable admin state is in the
-static table (V.234.6.1 column 28, enable 0 / disable 1, owner column 29).
-On .253: row 2 (current) answered wrongValue, alone and with owner static
-(2). Row 1 (next) took disable without an error, but read enable (0) again
-at once and for the 30 s after, and the state in force (V.234.1.1.28) and
-`rlPNPState` (discovery) did not change (`scripts/switch-probe-pnp.js`).
-`rlPNPResume` (V.234.2) answered commitFailed: "PnP resume cannot be
-configured in the middle of session or discovery states". The MIB supports
-the write; the switch does not keep it; cause unknown. The CLI's
-`no pnp enable` is the way to turn it off.
+Plug and Play on and off (v2.93), proven on .253 (4.1.9.92, two-unit stack),
+9 Dec 2026, with the lab probe `pnp-probe`: the only
+writable admin state is in the static table (V.234.6.1 column 28, enable 0 /
+disable 1, owner column 29, `RlOwnerType` default 1 / static 2).
+- **Off**: row 1 (next) column 28 = 1 **with** column 29 = 2 (owner static)
+  in one PDU. Taken at once: both rows of both tables read disable, owner
+  static, `rlPNPState` disabled (5), still so 5 s later, and running shows
+  `no pnp enable`. This is exactly the row the switch's own `no pnp enable`
+  leaves (merged into running in the same probe, as the oracle).
+- Refused or ignored: column 28 = 1 alone on row 1 (taken, nothing changes:
+  the 4 Dec finding); adding rowStatus active (1) to either form (taken,
+  the static row reads disable, nothing in force changes); anything on row 2
+  (current): wrongValue; `rlPNPResume` = 1 during discovery: commitFailed;
+  `rlPNPAdminStateOwner` (V.234.1.1.29) notWritable.
+- **On**: row 1 column 28 = 0 alone. PnP goes back to discovery (1) at once
+  and the owner columns read default (1) again.
+The 4 Dec note that the switch "does not keep it" was the missing owner.
 
 ## What LLDP sends (`switch-ports.js`, v2.25)
 

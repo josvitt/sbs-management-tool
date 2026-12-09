@@ -11,7 +11,9 @@ import (
 )
 
 // DHCP auto-configuration and auto-update: each turned off and set back,
-// read through the app's system status. Plug and Play is only read.
+// read through the app's system status, then Cisco Plug and Play the same
+// way, with the running configuration showing "no pnp enable" while it is
+// off (so a save keeps it).
 func init() {
 	register(Test{Name: "autoprov", Run: runAutoprov})
 	register(Test{Name: "flash-copy", Run: runFlashCopy})
@@ -30,7 +32,7 @@ func runAutoprov(k *labkit.Kit, a Args) int {
 	state := func() labkit.J { return k.Post("/api/system/status", nil).J("autoProvision") }
 	was := state()
 	k.Say("read before: " + was.String())
-	for _, what := range []string{"config", "firmware"} {
+	for _, what := range []string{"config", "firmware", "pnp"} {
 		if was.G(what, "on").Nil() {
 			k.Say("---- " + what + ": not reported, skipped")
 			continue
@@ -44,6 +46,13 @@ func runAutoprov(k *labkit.Kit, a Args) int {
 			k.Check("the switch took "+what+" off", off.HTTPOK, d)
 			now := state()
 			k.Check("it reads off", now.G(what, "on").IsFalse(), now.G(what).String())
+			if what == "pnp" {
+				labkit.Wait(5 * time.Second)
+				now = state()
+				k.Check("still off 5 s later", now.G(what, "on").IsFalse(), now.G(what).String())
+				t, err := k.FetchConfig("running", 60*time.Second)
+				k.Check("running configuration has \"no pnp enable\"", err == nil && strings.Contains(t, "no pnp enable"), errText(err))
+			}
 			on := k.Post("/api/system/auto-provision", labkit.M{"what": what, "on": was.G(what, "on").V})
 			d = on.Error()
 			if d == "" {

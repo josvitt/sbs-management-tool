@@ -81,8 +81,8 @@ switch's Port Settings page, and on the app's.
     - File Directory | Maintain > File Management > File Directory
     - DHCP Auto Update | Maintain > File Management > DHCP Auto Update
   - Cisco Business Dashboard Settings | **not in the app**
-  - PNP | Maintain > File Management > DHCP Auto Update (shown only)
-    - PNP Settings | Maintain > File Management > DHCP Auto Update (shown only)
+  - PNP | Maintain > File Management > DHCP Auto Update (on and off; the other settings shown only)
+    - PNP Settings | Maintain > File Management > DHCP Auto Update (on and off only)
     - PNP Session | **not in the app**
   - Reboot | Maintain > Reboot
   - Hardware Resources | Watch > Drops and hardware (Hardware tables, shown only)
