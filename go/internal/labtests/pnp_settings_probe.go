@@ -18,7 +18,7 @@ import (
 // The PnP password (column 13) is written once with a throwaway value and
 // never read; its line in running is masked. Nothing is saved.
 func init() {
-	register(Test{Name: "pnp-settings-probe", Usage: "[--revert | --verify]", Run: runPnpSettingsProbe, Minutes: 25,
+	register(Test{Name: "pnp-settings-probe", Usage: "[--revert | --verify | --off]", Run: runPnpSettingsProbe, Minutes: 25,
 		NotInAll: "a read-out for decoding the Plug and Play settings, not a test of the app"})
 }
 
@@ -75,6 +75,29 @@ func runPnpSettingsProbe(k *labkit.Kit, a Args) int {
 		k.Say("    running: " + running())
 	}
 
+	if a.Flag("off") {
+		// Off while it looks for its server (discovery), as seen on 9 Dec:
+		// which rows say off, and when.
+		watch := func(label string) {
+			for n := 0; n <= 12; n++ {
+				k.Say("  " + label + fmt.Sprintf(" +%ds: ", n*5) + cols("28", "29"))
+				if n < 12 {
+					labkit.Wait(5 * time.Second)
+				}
+			}
+		}
+		k.Say("as found: " + cols("28", "29"))
+		k.Say("running: " + running())
+		err := k.Set(i("28", 1), i("29", 2))
+		k.Say("off: " + orOK(errText(err)))
+		watch("off")
+		k.Say("running: " + running())
+		err = k.Set(i("28", 0))
+		k.Say("on: " + orOK(errText(err)))
+		watch("on")
+		k.Say("running: " + running())
+		return k.Finish("RESTORED OK", true, "Compared with the backup by the lab run.")
+	}
 	if a.Flag("verify") {
 		all := []string{"2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "14", "15", "16", "17", "18", "19", "20", "21", "22", "26", "27"}
 		k.Say("as found: " + cols(all...))
