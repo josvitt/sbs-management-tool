@@ -1675,6 +1675,18 @@ what the reader asks).
   rlPhyTestGetTable has no rows for ifIndex 49 to 52 (`show fiber-ports
   optical-transceiver` printed N/A for each). ifOperStatus is down(2), the
   same as an empty port.
+- **SFP modules on a stack, and the PID** (9 Dec 2026, `lab sfp-probe`, read
+  only). .253 as a stack had a Cisco SFP-10G-SR in te1/0/1 (row 1.5.49) and
+  in te2/0/1 (row 2.5.101), both ports in use for stacking. Stacking ports are
+  not in rlifPresentTable, so the page's port list cannot name them; IF-MIB
+  ifName (te1/0/1, te2/0/1) can, so the reader GETs it for each module's port.
+  ProductNumber (column 9) and PartNumber (column 11) differ between the two
+  identical modules (66b40c6d558fac / 07b0eeb6919de5, 0b8f8996 / 31cd02e0),
+  so neither holds the PID. A walk of mib-2 (89,557 objects) found no value
+  holding "SFP-10G", "GLC-", the PID or a serial number. A walk of
+  enterprises (149,706 objects) found none either, though it also missed the
+  serial numbers the parts list holds, so that walk ended early. The PID
+  `show inventory` prints is still not found over SNMP.
 - **Hardware tables** are rlSysmngTcamAllocationsTable (V.204.1.1.1), indexed
   by the profile name (length-prefixed) and the pool (router 1, iscsi 2,
   voip 3, misc 4): tcam0/misc 122 in use of 938 (36 set by configuration),

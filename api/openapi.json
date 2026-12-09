@@ -20705,6 +20705,9 @@
               ],
               "type": "object"
              },
+             "port": {
+              "type": "string"
+             },
              "rxPower": {
               "properties": {
                "alarm": {
