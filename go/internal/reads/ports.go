@@ -76,6 +76,7 @@ var (
 	btClass      = map[int]string{1: "none", 2: "1", 3: "2", 4: "3", 5: "4", 6: "5", 7: "6", 8: "7", 9: "8"}
 	btMethod     = map[int]string{1: "regular", 2: "autoclass"}
 	poeDetect    = map[int]string{1: "disabled", 2: "searching", 3: "deliveringPower", 4: "fault", 5: "test", 6: "otherFault"}
+	poeNegOwner  = map[int]string{0: "none", 1: "cdp", 2: "lldp", 3: "cdpExpired", 4: "lldpExpired"}
 	poeType      = map[int]string{1: "none", 2: "poe", 3: "poeplus", 4: "poe60w", 5: "poeBTtype3", 6: "poeBTtype4", 7: "poeBTtype32pair"}
 	lockMode     = map[int]string{1: "disabled", 2: "dynamic", 3: "secure-permanent", 4: "secure-delete-on-reset"}
 	lldpAdmin    = map[int]string{1: "txOnly", 2: "rxOnly", 3: "txAndRx", 4: "disabled"}
@@ -131,7 +132,7 @@ func (r *R) readPoe() (L, error) {
 	if err != nil {
 		return nil, err
 	}
-	rlRows, err := r.WalkColumns(rlPeth, []int{5, 6, 9, 13})
+	rlRows, err := r.WalkColumns(rlPeth, []int{5, 6, 9, 13, 17, 18})
 	if err != nil {
 		return nil, err
 	}
@@ -167,6 +168,11 @@ func (r *R) readPoe() (L, error) {
 			"limitMw":     Num(x[6]),
 			"operLimitMw": Num(x[9]),
 			"poeType":     Named(poeType, x[13]),
+			// The power the switch allocated to the port through LLDP or CDP
+			// power negotiation (rlPethPsePortNegotiationAllocatedPower), and
+			// which protocol did it (rlPethPsePortNegotiationProtocolOwner).
+			"negotiatedMw": Num(x[17]),
+			"negotiatedBy": Named(poeNegOwner, x[18]),
 		})
 	}
 	return out, nil

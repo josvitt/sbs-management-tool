@@ -1004,6 +1004,14 @@ Read on .253 (C1300-24MGP-4X, 4.1.9.92), 2 Dec 2026, with GET and GETNEXT only.
 - **PoE 802.3bt** is rlPethPseBtPortTable (V.151.1.1), one row per PoE port
   (24 on .253): pair set A from column 2, pair set B from column 11, the
   method in column 19, status text in columns 20 and 21.
+- **PoE allocated by negotiation** is rlPethPsePortTable (V.108.1.1)
+  column 17 (rlPethPsePortNegotiationAllocatedPower, mW) and column 18 (the
+  protocol: 0 none, 1 CDP, 2 LLDP, 3 and 4 the same expired). Read on .253
+  on 9 Dec 2026 by the lab test `poe-alloc-probe`: the one powered device
+  (a phone on port 53) read 6700 mW by CDP, with an operational limit
+  (column 9) of 7000 mW from its class 2; every other port read 0 and 0.
+  Health's PoE card shows column 17 as Allocated, and the operational limit
+  "by class" for a port delivering power with no negotiation.
 - **Port errors** are dot3StatsTable (1.3.6.1.2.1.10.7.2.1), answered as
   Counter64, all zero on .253. Column 2 (alignment errors) does not answer.
 - **Queue statistics** are V.233.2.1, indexed ifIndex.queue(1 to 8).1, Counter64
