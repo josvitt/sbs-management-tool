@@ -26744,7 +26744,51 @@
       "pnp": {
        "on": true,
        "state": "looking for its server",
-       "server": "pnpserver"
+       "server": "pnpserver",
+       "transport": {
+        "manual": false
+       },
+       "user": {
+        "manual": false,
+        "password": false
+       },
+       "timers": {
+        "discoveryMax": {
+         "default": 540,
+         "manual": false,
+         "max": 2000000,
+         "min": 1,
+         "value": 540
+        },
+        "discoveryTimeout": {
+         "default": 60,
+         "manual": false,
+         "max": 2000000,
+         "min": 1,
+         "value": 60
+        },
+        "factor": {
+         "default": 3,
+         "manual": false,
+         "max": 9,
+         "min": 1,
+         "value": 3
+        },
+        "reconnect": {
+         "default": 30,
+         "manual": false,
+         "max": 2000000,
+         "min": 1,
+         "value": 30
+        },
+        "watchdog": {
+         "default": 60,
+         "manual": false,
+         "max": 180,
+         "min": 1,
+         "value": 60
+        }
+       }
       }
      }
     },

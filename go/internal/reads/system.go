@@ -24,6 +24,7 @@ const (
 	mngACL      = V + ".89"
 	mngRules    = mngACL + ".6.1"
 	pnp         = V + ".234.1.1"
+	pnpStatic   = V + ".234.6.1"
 )
 
 var systemScalars = []KV{
@@ -39,7 +40,17 @@ var systemScalars = []KV{
 	{"https", V + ".66.13.0"}, {"mngAcl", mngACL + ".2.0"}, {"mngAclActive", mngACL + ".3.0"},
 	{"autoConfig", V + ".76.9.0"}, {"autoConfigStatus", V + ".76.21.0"}, {"autoUpdate", V + ".76.17.0"}, {"autoUpdateStatus", V + ".76.18.0"},
 	{"pnpNotReady", V + ".234.3.0"}, {"pnpState", V + ".234.4.0"}, {"pnpAdmin", pnp + ".28.2"}, {"pnpServerType", pnp + ".2.2"},
-	{"pnpServer", pnp + ".3.2"},
+	{"pnpServer", pnp + ".3.2"}, {"pnpTimer", V + ".234.5.0"},
+	// The Plug and Play settings as made (rlPNPStaticParamsTable, row 1
+	// "next"); column 13, the PnP password, is never read.
+	{"pnpSType", pnpStatic + ".2.1"}, {"pnpSAddr", pnpStatic + ".3.1"}, {"pnpSProto", pnpStatic + ".5.1"},
+	{"pnpSHttpPort", pnpStatic + ".7.1"}, {"pnpSHttpsPort", pnpStatic + ".9.1"},
+	{"pnpSUser", pnpStatic + ".11.1"}, {"pnpSUserOwner", pnpStatic + ".12.1"}, {"pnpSPassOwner", pnpStatic + ".14.1"},
+	{"pnpSDiscovery", pnpStatic + ".15.1"}, {"pnpSDiscoveryOwner", pnpStatic + ".16.1"},
+	{"pnpSFactor", pnpStatic + ".17.1"}, {"pnpSFactorOwner", pnpStatic + ".18.1"},
+	{"pnpSDiscoveryMax", pnpStatic + ".19.1"}, {"pnpSDiscoveryMaxOwner", pnpStatic + ".20.1"},
+	{"pnpSReconnect", pnpStatic + ".21.1"}, {"pnpSReconnectOwner", pnpStatic + ".22.1"},
+	{"pnpSWatchdog", pnpStatic + ".26.1"}, {"pnpSWatchdogOwner", pnpStatic + ".27.1"},
 }
 
 var (
@@ -540,7 +551,7 @@ func autoProvisionFrom(s M) M {
 	return M{
 		"config":   M{"on": Truth(s["autoConfig"]), "last": status(autoConfigStatus, s["autoConfigStatus"])},
 		"firmware": M{"on": Truth(s["autoUpdate"]), "last": status(autoUpdateStatus, s["autoUpdateStatus"])},
-		"pnp":      M{"on": pnpOn, "state": state, "server": server},
+		"pnp":      pnpFrom(s, pnpOn, state, server),
 	}
 }
 

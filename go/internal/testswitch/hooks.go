@@ -295,9 +295,36 @@ const (
 	pnpState  = "1.3.6.1.4.1.9.6.1.101.234.4.0"
 )
 
+var pnpSettingRe = regexp.MustCompile(`^1\.3\.6\.1\.4\.1\.9\.6\.1\.101\.234\.6\.1\.([2-9]|1[0-9]|2[0-7])\.1$`)
+
 func (s *Switch) pnpAfterSet(vbs []Varbind) {
 	admin, owner := int64(-1), int64(-1)
 	for _, vb := range vbs {
+		// A setting on row 1 (next): the switch shows it on row 2 and in
+		// both rows of the table in force at once (as .253 did between
+		// sessions). Owner delete (5) is the default again: owner default
+		// (1), and a transport owner delete empties the server.
+		if m := pnpSettingRe.FindStringSubmatch(vb.OID); m != nil && m[1] != "13" {
+			col, _ := strconv.Atoi(m[1])
+			v := vb.Value
+			if col%2 == 0 && col != 2 && isNum(v, 5) {
+				v = integer(1)
+				if col == 4 {
+					s.put(pnpStatic+".2.1", integer(0))
+					s.put(pnpStatic+".2.2", integer(0))
+					s.put(pnpStatic+".3.1", octets(nil))
+					s.put(pnpStatic+".3.2", octets(nil))
+				}
+				if col == 12 {
+					s.put(pnpStatic+".11.1", octets(nil))
+					s.put(pnpStatic+".11.2", octets(nil))
+				}
+			}
+			s.put(pnpStatic+"."+m[1]+".1", v)
+			s.put(pnpStatic+"."+m[1]+".2", v)
+			s.put(pnpParams+"."+m[1]+".1", v)
+			s.put(pnpParams+"."+m[1]+".2", v)
+		}
 		switch vb.OID {
 		case pnpStatic + ".28.1":
 			admin = vb.Value.Num()

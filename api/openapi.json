@@ -18461,6 +18461,122 @@
     "x-writes-switch": true
    }
   },
+  "/api/system/pnp": {
+   "post": {
+    "operationId": "post_api_system_pnp",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "setting": {
+          "type": "string",
+          "enum": [
+           "transport",
+           "user",
+           "reconnect",
+           "discoveryTimeout",
+           "factor",
+           "discoveryMax",
+           "watchdog"
+          ]
+         },
+         "manual": {
+          "type": "boolean"
+         },
+         "protocol": {
+          "type": "string",
+          "enum": [
+           "http",
+           "https"
+          ]
+         },
+         "port": {
+          "type": "integer"
+         },
+         "server": {
+          "type": "string"
+         },
+         "vlan": {
+          "type": "integer"
+         },
+         "name": {
+          "type": "string"
+         },
+         "password": {
+          "type": "string"
+         },
+         "value": {
+          "type": [
+           "integer",
+           "null"
+          ]
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "setting",
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          },
+          "setting": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "ok",
+          "refused",
+          "via",
+          "setting"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "setting": "reconnect",
+      "value": 45,
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      }
+     },
+     "status": 200,
+     "url": "/api/system/pnp"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
   "/api/system/service": {
    "post": {
     "operationId": "post_api_system_service",
@@ -18919,6 +19035,16 @@
             },
             "pnp": {
              "properties": {
+              "nextTrySec": {
+               "type": "number",
+               "description": "Seconds until the switch looks for its server again, while it waits."
+              },
+              "notReady": {
+               "type": [
+                "string",
+                "null"
+               ]
+              },
               "on": {
                "type": "boolean"
               },
@@ -18927,6 +19053,205 @@
               },
               "state": {
                "type": "string"
+              },
+              "timers": {
+               "properties": {
+                "reconnect": {
+                 "properties": {
+                  "value": {
+                   "type": "number"
+                  },
+                  "manual": {
+                   "type": "boolean"
+                  },
+                  "default": {
+                   "type": "integer"
+                  },
+                  "min": {
+                   "type": "integer"
+                  },
+                  "max": {
+                   "type": "integer"
+                  }
+                 },
+                 "required": [
+                  "value",
+                  "manual",
+                  "default",
+                  "min",
+                  "max"
+                 ],
+                 "type": "object"
+                },
+                "discoveryTimeout": {
+                 "properties": {
+                  "value": {
+                   "type": "number"
+                  },
+                  "manual": {
+                   "type": "boolean"
+                  },
+                  "default": {
+                   "type": "integer"
+                  },
+                  "min": {
+                   "type": "integer"
+                  },
+                  "max": {
+                   "type": "integer"
+                  }
+                 },
+                 "required": [
+                  "value",
+                  "manual",
+                  "default",
+                  "min",
+                  "max"
+                 ],
+                 "type": "object"
+                },
+                "factor": {
+                 "properties": {
+                  "value": {
+                   "type": "number"
+                  },
+                  "manual": {
+                   "type": "boolean"
+                  },
+                  "default": {
+                   "type": "integer"
+                  },
+                  "min": {
+                   "type": "integer"
+                  },
+                  "max": {
+                   "type": "integer"
+                  }
+                 },
+                 "required": [
+                  "value",
+                  "manual",
+                  "default",
+                  "min",
+                  "max"
+                 ],
+                 "type": "object"
+                },
+                "discoveryMax": {
+                 "properties": {
+                  "value": {
+                   "type": "number"
+                  },
+                  "manual": {
+                   "type": "boolean"
+                  },
+                  "default": {
+                   "type": "integer"
+                  },
+                  "min": {
+                   "type": "integer"
+                  },
+                  "max": {
+                   "type": "integer"
+                  }
+                 },
+                 "required": [
+                  "value",
+                  "manual",
+                  "default",
+                  "min",
+                  "max"
+                 ],
+                 "type": "object"
+                },
+                "watchdog": {
+                 "properties": {
+                  "value": {
+                   "type": "number"
+                  },
+                  "manual": {
+                   "type": "boolean"
+                  },
+                  "default": {
+                   "type": "integer"
+                  },
+                  "min": {
+                   "type": "integer"
+                  },
+                  "max": {
+                   "type": "integer"
+                  }
+                 },
+                 "required": [
+                  "value",
+                  "manual",
+                  "default",
+                  "min",
+                  "max"
+                 ],
+                 "type": "object"
+                }
+               },
+               "type": "object"
+              },
+              "transport": {
+               "properties": {
+                "manual": {
+                 "type": "boolean"
+                },
+                "protocol": {
+                 "type": "string",
+                 "enum": [
+                  "http",
+                  "https"
+                 ]
+                },
+                "port": {
+                 "type": "number"
+                },
+                "server": {
+                 "type": "string"
+                },
+                "kind": {
+                 "type": "string",
+                 "enum": [
+                  "ipv4",
+                  "ipv6",
+                  "linklocal",
+                  "name",
+                  ""
+                 ]
+                },
+                "vlan": {
+                 "type": [
+                  "integer",
+                  "null"
+                 ]
+                }
+               },
+               "required": [
+                "manual"
+               ],
+               "type": "object"
+              },
+              "user": {
+               "properties": {
+                "manual": {
+                 "type": "boolean"
+                },
+                "name": {
+                 "type": "string"
+                },
+                "password": {
+                 "type": "boolean",
+                 "description": "Whether a password was set by hand; the password itself is never read."
+                }
+               },
+               "required": [
+                "manual",
+                "password"
+               ],
+               "type": "object"
               }
              },
              "required": [
