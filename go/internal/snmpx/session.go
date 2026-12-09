@@ -417,7 +417,11 @@ func (s *Session) Get(oids []string) ([]Varbind, error) {
 	if r := neverReadHit(oids); r != nil {
 		return nil, fmt.Errorf("The app never reads %s: reading it has crashed a switch (docs/SWITCH-NOTES.md).", r.Name)
 	}
-	return s.request(func() (*gosnmp.SnmpPacket, error) { return s.g.Get(oids) })
+	vbs, err := s.request(func() (*gosnmp.SnmpPacket, error) { return s.g.Get(oids) })
+	// An agent answers a GET with one varbind per OID asked; a longer
+	// answer, from a broken or hostile agent, is cut to that, so what a
+	// caller holds is bounded by what it asked for.
+	return vbs[:min(len(vbs), len(oids))], err
 }
 
 // GetNext is a GETNEXT, moved past any never-read range.
@@ -426,7 +430,8 @@ func (s *Session) GetNext(oids []string) ([]Varbind, error) {
 	for i, o := range oids {
 		moved[i] = neverReadNext(o)
 	}
-	return s.request(func() (*gosnmp.SnmpPacket, error) { return s.g.GetNext(moved) })
+	vbs, err := s.request(func() (*gosnmp.SnmpPacket, error) { return s.g.GetNext(moved) })
+	return vbs[:min(len(vbs), len(oids))], err // as in Get
 }
 
 // GetBulk is a GETBULK with no non-repeaters, moved past any never-read

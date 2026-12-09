@@ -60,7 +60,9 @@ type RecentOpts struct {
 
 // Recent is recent: a host's events, oldest first.
 func (e *Events) Recent(host string, o RecentOpts) []json.RawMessage {
-	lines := ReadLines(e.FileFor(host), 5000, o.Generations)
+	// No more generations exist than the log keeps; the count comes from a
+	// query string, so a larger one only costs memory.
+	lines := ReadLines(e.FileFor(host), 5000, min(o.Generations, eventsKeep))
 	out := []json.RawMessage{}
 	for _, ln := range lines {
 		var rec map[string]any

@@ -411,7 +411,8 @@ func (s *Server) onMessage(msg []byte, addr *net.UDPAddr) {
 			s.sendAck(addr, blk)
 			return
 		}
-		if blk == (x.block+1)&0xffff {
+		next := blk == (x.block+1)&0xffff
+		if next {
 			x.bytes += len(data)
 			if x.bytes > maxFileBytes {
 				x.timer.Stop()
@@ -424,7 +425,10 @@ func (s *Server) onMessage(msg []byte, addr *net.UDPAddr) {
 			x.block = blk
 		}
 		s.sendAck(addr, blk)
-		if len(data) < x.blksize {
+		// Only the block that comes next can be the last: a short block
+		// with any other number (a stray or a forged one) must not end
+		// the file early.
+		if next && len(data) < x.blksize {
 			s.finish(key, x)
 		}
 	case opERROR:

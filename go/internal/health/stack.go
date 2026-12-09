@@ -247,11 +247,18 @@ func buildStack(h map[string]any, raw map[string][]Row, names map[string]string)
 	}
 
 	var out []Row
+	seenUnit := map[int]bool{}
 	for _, s := range rowsOf(h, "stack") {
 		u, ok := intOf(s, "rlPhdStackUnit")
 		if !ok {
 			u, _ = strconv.Atoi(indexOf(s))
 		}
+		// One row a unit: a unit named again (only a broken or hostile
+		// agent does that) would otherwise repeat its port lists.
+		if seenUnit[u] {
+			continue
+		}
+		seenUnit[u] = true
 		row := Row{"index": strconv.Itoa(u), "unit": cell(u),
 			"model":    cell(valOr(s, "rlPhdStackProductID")),
 			"software": cell(valOr(s, "rlPhdStackSofrwareVer")),
@@ -468,16 +475,7 @@ func stackAlerts(h map[string]any, add func(sev, area, msg string)) {
 	}
 }
 
-func joinComma(s []string) string {
-	out := ""
-	for i, x := range s {
-		if i > 0 {
-			out += ", "
-		}
-		out += x
-	}
-	return out
-}
+func joinComma(s []string) string { return strings.Join(s, ", ") }
 
 // bytesOf is an octet string cell's bytes.
 func bytesOf(v any) []byte { return capBytes(v) }
@@ -486,6 +484,7 @@ func bytesOf(v any) []byte { return capBytes(v) }
 // for a unit whose first ifIndex is start: bit b (byte b/8, the byte's
 // lowest bit first) is the unit's port b+1, ifIndex start+b.
 func StackPortBits(b []byte, start int) []int {
+	b = b[:min(len(b), maxPortBitmapBytes)]
 	var out []int
 	for i, x := range b {
 		for bit := 0; bit < 8; bit++ {

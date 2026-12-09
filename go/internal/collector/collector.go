@@ -188,7 +188,7 @@ type Collector struct {
 	mu      sync.Mutex
 	running bool
 
-	timers   map[string]*time.Timer
+	timers   map[string]*schedule
 	inflight map[string]*flight
 
 	snapOrder []string
@@ -208,7 +208,7 @@ type Collector struct {
 // New makes a collector; Start runs it.
 func New(d Deps) *Collector {
 	return &Collector{
-		d: d, timers: map[string]*time.Timer{}, inflight: map[string]*flight{},
+		d: d, timers: map[string]*schedule{}, inflight: map[string]*flight{},
 		snapshots: map[string]*Snapshot{}, state: map[string]*swState{},
 		pendingConfigHosts: map[string]bool{}, writeHolds: map[string]time.Time{},
 		activeWrites: map[string]map[*writeMark]bool{}, targeted: map[string]*targetedRead{}, readbacks: map[string]*readBack{},
@@ -886,10 +886,13 @@ func (c *Collector) entries() ([]string, map[string]map[string]any) {
 		if t == nil || hostOf(t) == "" {
 			continue
 		}
+		// A second entry for one switch (a list saved before keepable)
+		// is left out, as GET /api/state leaves it out: the first wins.
 		k := KeyOf(t)
-		if _, ok := m[k]; !ok {
-			order = append(order, k)
+		if _, ok := m[k]; ok {
+			continue
 		}
+		order = append(order, k)
 		m[k] = e
 	}
 	return order, m
@@ -928,10 +931,20 @@ func (c *Collector) endFlight(key string, f *flight) {
 	close(f.done)
 }
 
+// schedule is one switch's chain of ticks. A switch removed and saved
+// again while its tick runs gets a new schedule; the old chain sees it is
+// no longer the one in c.timers and ends, so the switch is never polled
+// by two chains.
+type schedule struct{ t *time.Timer }
+
+func (c *Collector) armLocked(key string, me *schedule, after time.Duration) {
+	me.t = time.AfterFunc(after, func() { c.tick(key, me) })
+}
+
 // tick probes one switch (and collects when due), then schedules the next.
-func (c *Collector) tick(key string) {
+func (c *Collector) tick(key string, me *schedule) {
 	c.mu.Lock()
-	if !c.running {
+	if !c.running || c.timers[key] != me {
 		c.mu.Unlock()
 		return
 	}
@@ -940,7 +953,9 @@ func (c *Collector) tick(key string) {
 	entry, ok := m[key]
 	c.mu.Lock()
 	if !ok {
-		delete(c.timers, key)
+		if c.timers[key] == me {
+			delete(c.timers, key)
+		}
 		c.mu.Unlock()
 		return
 	}
@@ -959,10 +974,10 @@ func (c *Collector) tick(key string) {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if !c.running {
+	if !c.running || c.timers[key] != me {
 		return
 	}
-	c.timers[key] = time.AfterFunc(MetricProbe, func() { c.tick(key) })
+	c.armLocked(key, me, MetricProbe)
 }
 
 // ensureScheduled reconciles the schedule with the saved switches.
@@ -972,7 +987,7 @@ func (c *Collector) ensureScheduled(initial bool) {
 	defer c.mu.Unlock()
 	for k, t := range c.timers {
 		if _, ok := m[k]; !ok {
-			t.Stop()
+			t.t.Stop()
 			delete(c.timers, k)
 		}
 	}
@@ -986,8 +1001,9 @@ func (c *Collector) ensureScheduled(initial bool) {
 		if _, ok := c.timers[k]; ok {
 			continue
 		}
-		key := k
-		c.timers[k] = time.AfterFunc(base+time.Duration(i)*SwitchPace, func() { c.tick(key) })
+		me := &schedule{}
+		c.timers[k] = me
+		c.armLocked(k, me, base+time.Duration(i)*SwitchPace)
 		i++
 	}
 }
@@ -1015,9 +1031,9 @@ func (c *Collector) Stop() {
 	defer c.mu.Unlock()
 	c.running = false
 	for _, t := range c.timers {
-		t.Stop()
+		t.t.Stop()
 	}
-	c.timers = map[string]*time.Timer{}
+	c.timers = map[string]*schedule{}
 	for _, t := range c.targeted {
 		if t.timer != nil {
 			t.timer.Stop()

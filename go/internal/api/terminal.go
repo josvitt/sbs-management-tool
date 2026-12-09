@@ -26,7 +26,8 @@ func (s *Server) resolveSsh(msg map[string]any) map[string]any {
 	if st == nil || unreadable {
 		return msg
 	}
-	host := strings.ToLower(strings.TrimSpace(reads.String(msg["host"])))
+	host, _ := msg["host"].(string)
+	host = strings.ToLower(strings.TrimSpace(host))
 	port := numOr(msg["port"], 22)
 	user := reads.String(msg["username"])
 	match := func(sw map[string]any) bool {
@@ -34,13 +35,8 @@ func (s *Server) resolveSsh(msg map[string]any) map[string]any {
 		if ssh == nil || !present(ssh["password"]) || reads.String(ssh["username"]) != user {
 			return false
 		}
-		h := ssh["host"]
-		if !present(h) {
-			if t, ok := sw["target"].(map[string]any); ok {
-				h = t["host"]
-			}
-		}
-		return strings.ToLower(strings.TrimSpace(reads.String(h))) == host && numOr(ssh["port"], 22) == port
+		t, _ := sw["target"].(map[string]any)
+		return host != "" && sshHost(ssh, t) == host && numOr(ssh["port"], 22) == port
 	}
 	var hit map[string]any
 	if ref := msg["ref"]; present(ref) {

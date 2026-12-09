@@ -80,16 +80,23 @@ func publicState(doc map[string]any) map[string]any {
 	return out
 }
 
+// sshHost is the host an SSH entry connects to: its own host when that is
+// a name, else its switch's. Saving a password and filling it in both read
+// the host here, so the two cannot disagree about which host a password is
+// bound to (a host of false or 0 once meant "the switch's" to one and the
+// text "false" to the other).
+func sshHost(ssh, target map[string]any) string {
+	h, _ := ssh["host"].(string)
+	if h = strings.ToLower(strings.TrimSpace(h)); h == "" && target != nil {
+		h, _ = target["host"].(string)
+		h = strings.ToLower(strings.TrimSpace(h))
+	}
+	return h
+}
+
 // sshKey is host:port:username of an SSH entry.
 func sshKey(ssh, target map[string]any) string {
-	h := ssh["host"]
-	if !reads.Truthy(h) && target != nil {
-		h = target["host"]
-	}
-	host := ""
-	if reads.Truthy(h) {
-		host = reads.String(h)
-	}
+	host := sshHost(ssh, target)
 	user := ""
 	if reads.Truthy(ssh["username"]) {
 		user = reads.String(ssh["username"])
@@ -98,7 +105,7 @@ func sshKey(ssh, target map[string]any) string {
 	if math.IsNaN(port) || port == 0 {
 		port = 22
 	}
-	return strings.ToLower(strings.TrimSpace(host)) + ":" + reads.String(port) + ":" + user
+	return host + ":" + reads.String(port) + ":" + user
 }
 
 func newID() string {
@@ -181,6 +188,21 @@ func keepable(list []any) []any {
 	return out
 }
 
+// keepableSwitches is keepable for the vault's typed list: the collector
+// polls the same switches, with the same entry for each, that the page
+// restores.
+func keepableSwitches(list []map[string]any) []map[string]any {
+	in := make([]any, len(list))
+	for i, sw := range list {
+		in[i] = sw
+	}
+	out := []map[string]any{}
+	for _, x := range keepable(in) {
+		out = append(out, x.(map[string]any))
+	}
+	return out
+}
+
 func nowISO() string { return time.Now().UTC().Format("2006-01-02T15:04:05.000Z") }
 
 func (s *Server) stateRoutes() {
@@ -248,7 +270,16 @@ func (l *layouts) load() map[string]any {
 	l.all = map[string]any{}
 	if raw, err := os.ReadFile(l.file); err == nil {
 		var m map[string]any
-		if json.Unmarshal(raw, &m) == nil && m != nil {
+		if err := json.Unmarshal(raw, &m); err != nil {
+			// Moved aside, not overwritten by the next save, as state.enc is:
+			// the other switches' layouts can still be got back from it.
+			kept := l.file + ".unreadable-" + strings.NewReplacer(":", "-", ".", "-").Replace(nowISO())
+			if os.Rename(l.file, kept) == nil {
+				log.Printf("[layout] Kept the unreadable layouts.json instead of overwriting it: %s", kept)
+			} else {
+				log.Printf("[layout] layouts.json is unreadable: %s", err.Error())
+			}
+		} else if m != nil {
 			l.all = m
 		}
 	}

@@ -140,6 +140,14 @@ var pnpTransportDefault = []SetVBAlias{
 	G(pnpCol(9), 443), I(pnpCol(10), pnpOwnerDelete),
 }
 
+// pnpTimerOf is one timer of a read-back, nil when the switch left its
+// value out (pnpFrom adds a timer only when its scalar came back).
+func pnpTimerOf(p M, key string) M {
+	timers, _ := p["timers"].(M)
+	x, _ := timers[key].(M)
+	return x
+}
+
 // SetPnp changes one Plug and Play setting: b.setting is transport
 // (manual, protocol, port, server, vlan), user (manual, name, password) or
 // a timer (value; null or a missing value puts back the default).
@@ -216,8 +224,8 @@ func (r *R) SetPnp(b map[string]any) (M, error) {
 		if b["value"] == nil || String(b["value"]) == "" {
 			vbs = []SetVBAlias{G(pnpCol(t.col), t.def), I(pnpCol(t.owner), pnpOwnerDelete)}
 			check = func(p M) bool {
-				x := p["timers"].(M)[t.key].(M)
-				return x["manual"] == false && Number(x["value"]) == float64(t.def)
+				x := pnpTimerOf(p, t.key)
+				return x != nil && x["manual"] == false && Number(x["value"]) == float64(t.def)
 			}
 			break
 		}
@@ -226,7 +234,10 @@ func (r *R) SetPnp(b map[string]any) (M, error) {
 			return nil, Fail(t.label + " must be " + strconv.Itoa(t.min) + " to " + strconv.Itoa(t.max) + ".")
 		}
 		vbs = []SetVBAlias{G(pnpCol(t.col), int(v)), I(pnpCol(t.owner), pnpOwnerStatic)}
-		check = func(p M) bool { x := p["timers"].(M)[t.key].(M); return x["manual"] == true && Number(x["value"]) == v }
+		check = func(p M) bool {
+			x := pnpTimerOf(p, t.key)
+			return x != nil && x["manual"] == true && Number(x["value"]) == v
+		}
 	}
 	tr, err := r.TryForms([]Form{{"one SET", [][]SetVBAlias{vbs}}}, func() (bool, error) {
 		s, err := r.GetScalars(systemScalars, 15)

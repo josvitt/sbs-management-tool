@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/josvitt/sbs-management-tool/go/internal/collector"
@@ -49,6 +50,9 @@ func (s *Server) newStreams() {
 // StartReceivers starts the syslog and trap receivers. A port that cannot be
 // had is logged and shown in the receiver's status; the app still runs.
 func (s *Server) StartReceivers() {
+	// What earlier runs left counts too: the limit is on the folder.
+	trimStreamLogs(filepath.Join(s.AppDir, "logs", "syslog"), true)
+	trimStreamLogs(filepath.Join(s.AppDir, "logs", "traps"), true)
 	s.Traps.Start(envPort("TRAP_PORT"))
 	s.Syslog.Start(envPort("SYSLOG_PORT"))
 }
@@ -68,14 +72,52 @@ func jsonLine(v any) string {
 	return strings.TrimSuffix(b.String(), "\n")
 }
 
+// streamLogBytes is the most logs/syslog and logs/traps may each hold
+// (SBS_STREAM_LOG_MAX_MB, 1024). Each source's file is capped by rotation,
+// but the source is the packet's own, easily forged, address, so without
+// this the number of files, and the disk they fill, has no end.
+var streamLogBytes = func() int64 {
+	if n, err := strconv.Atoi(os.Getenv("SBS_STREAM_LOG_MAX_MB")); err == nil && n > 0 {
+		return int64(n) << 20
+	}
+	return 1 << 30
+}()
+
+// streamTrimEvery is how often a stream folder is checked against
+// streamLogBytes while messages arrive.
+const streamTrimEvery = time.Minute
+
+var (
+	streamTrimMu sync.Mutex
+	streamTrimAt = map[string]time.Time{}
+)
+
+// trimStreamLogs keeps a stream folder within streamLogBytes, oldest files
+// first, at most once per streamTrimEvery unless now is set.
+func trimStreamLogs(dir string, now bool) {
+	streamTrimMu.Lock()
+	if !now && time.Since(streamTrimAt[dir]) < streamTrimEvery {
+		streamTrimMu.Unlock()
+		return
+	}
+	streamTrimAt[dir] = time.Now()
+	streamTrimMu.Unlock()
+	if n := store.TrimDir(dir, streamLogBytes); n > 0 {
+		log.Printf("[streams] Deleted the oldest received-message logs to stay within %d MB: %s, %d files", streamLogBytes>>20, dir, n)
+	}
+}
+
 // persistStreamLine is one message onto
-// logs/<kind>/<host>.log, 5 MB a file, ten kept.
+// logs/<kind>/<host>.log, 5 MB a file, ten kept, and the folder kept
+// within streamLogBytes.
 func (s *Server) persistStreamLine(kind, host string, v any) {
 	if host == "" {
 		host = "unknown"
 	}
-	file := filepath.Join(s.AppDir, "logs", kind, unsafeFileChars.ReplaceAllString(host, "_")+".log")
+	dir := filepath.Join(s.AppDir, "logs", kind)
+	file := filepath.Join(dir, unsafeFileChars.ReplaceAllString(host, "_")+".log")
 	store.AppendLine(file, jsonLine(v), 5*1024*1024, 10)
+	trimStreamLogs(dir, false)
 }
 
 var configChangedTrap = regexp.MustCompile(`(?i)ccmCLIRunningConfigChanged|runningConfigChanged`)

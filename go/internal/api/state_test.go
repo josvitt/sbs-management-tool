@@ -191,3 +191,72 @@ func TestStateKeepsOneEntryPerSwitch(t *testing.T) {
 		t.Fatalf("served %s", w.Body)
 	}
 }
+
+// An unreadable layouts.json is moved aside, not overwritten by the next
+// save, so the other switches' layouts can still be got back.
+func TestUnreadableLayoutsKept(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "layouts.json")
+	_ = os.WriteFile(file, []byte(`{"old":{"panels":[1]`), 0o644)
+	s := New(dir)
+	if w := call(s, "PUT", "/api/layout/sw1", "", map[string]any{"panels": []any{}}); w.Code != 200 {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	kept, _ := filepath.Glob(file + ".unreadable-*")
+	if len(kept) != 1 {
+		t.Fatalf("kept %v", kept)
+	}
+	if b, _ := os.ReadFile(kept[0]); string(b) != `{"old":{"panels":[1]` {
+		t.Fatalf("kept %q", b)
+	}
+}
+
+// The collector is given the same switches the page restores: one entry
+// per switch, the first, whatever the host's case or spaces.
+func TestCollectorSwitchesKeepable(t *testing.T) {
+	got := keepableSwitches([]map[string]any{
+		{"id": "a", "target": map[string]any{"host": "Switch.lan"}},
+		{"id": "b", "target": map[string]any{"host": " switch.lan ", "port": 161}},
+		{"id": "c", "console": map[string]any{"path": "COM3"}},
+		{"id": "d", "target": map[string]any{"host": "192.0.2.1"}},
+	})
+	var ids []any
+	for _, sw := range got {
+		ids = append(ids, sw["id"])
+	}
+	if !reflect.DeepEqual(ids, []any{"a", "d"}) {
+		t.Fatalf("kept %v", ids)
+	}
+}
+
+// A saved SSH password is filled in only for the host it was saved for, read
+// the same way when it is saved and when it is filled in.
+func TestSavedSshPasswordFollowsOneHostRule(t *testing.T) {
+	s := New(t.TempDir())
+	sw := func(sshHost any) map[string]any {
+		return map[string]any{"target": map[string]any{"host": "192.0.2.1"},
+			"ssh": map[string]any{"host": sshHost, "username": "admin", "password": "pw"}}
+	}
+	for _, h := range []any{false, 0.0, nil, ""} {
+		if !s.Vault.Save(map[string]any{"switches": []any{sw(h)}}) {
+			t.Fatal("save")
+		}
+		if got := s.resolveSsh(map[string]any{"host": "192.0.2.1", "username": "admin"})["password"]; got != "pw" {
+			t.Errorf("ssh.host %v: the switch's own host got %v", h, got)
+		}
+		for _, other := range []any{"false", "0", false, "null", ""} {
+			if got := s.resolveSsh(map[string]any{"host": other, "username": "admin"})["password"]; got != nil {
+				t.Errorf("ssh.host %v: host %#v got the password", h, other)
+			}
+		}
+	}
+	if !s.Vault.Save(map[string]any{"switches": []any{sw(" SW1.lan ")}}) {
+		t.Fatal("save")
+	}
+	if got := s.resolveSsh(map[string]any{"host": "sw1.LAN", "username": "admin"})["password"]; got != "pw" {
+		t.Errorf("named host got %v", got)
+	}
+	if sshKey(sw(false)["ssh"].(map[string]any), sw(false)["target"].(map[string]any)) != "192.0.2.1:22:admin" {
+		t.Error("sshKey disagrees")
+	}
+}

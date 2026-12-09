@@ -157,3 +157,35 @@ func TestExpectTimesOut(t *testing.T) {
 		t.Fatalf("%v", err)
 	}
 }
+
+// A short block out of sequence (a stray or a forged one) is not the end.
+func TestShortOutOfOrderBlockDoesNotEndTheUpload(t *testing.T) {
+	s := New()
+	port, err := s.Start(0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	got := make(chan []byte, 1)
+	go func() { b, _ := s.Expect("run.cfg", 5*time.Second); got <- b }()
+	time.Sleep(50 * time.Millisecond)
+	c, send, recv := client(t, port)
+	defer c.Close()
+	send(req(opWRQ, "run.cfg"))
+	recv() // ACK 0
+	full := bytes.Repeat([]byte("a"), block)
+	send(data(1, full))
+	recv()
+	send(data(7, []byte("cut"))) // not block 2
+	recv()
+	select {
+	case b := <-got:
+		t.Fatalf("upload ended early with %d bytes", len(b))
+	case <-time.After(100 * time.Millisecond):
+	}
+	send(data(2, []byte("end")))
+	recv()
+	if b := <-got; !bytes.Equal(b, append(full, "end"...)) {
+		t.Fatalf("got %d bytes", len(b))
+	}
+}

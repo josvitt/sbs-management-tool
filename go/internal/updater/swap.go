@@ -28,12 +28,15 @@ type move struct {
 	To   string `json:"to"`
 }
 
+// rename is os.Rename; the tests make a move fail through it.
+var rename = os.Rename
+
 // renameRetry renames, retrying a few times: antivirus and the search
 // indexer briefly hold files on Windows.
 func renameRetry(from, to string) error {
 	var err error
 	for i := 0; i < 10; i++ {
-		if err = os.Rename(from, to); err == nil {
+		if err = rename(from, to); err == nil {
 			return nil
 		}
 		if !retryable(err) {
@@ -151,13 +154,15 @@ func install(p Paths, pending map[string]any, log func(string)) (map[string]any,
 			leaving = append(leaving, n)
 		}
 	}
-	// Only the version just before this one is kept to roll back to.
-	Remove(p.Backup)
+	// Only the version just before this one is kept to roll back to. The
+	// older backup goes once this install is recorded, not before: a swap
+	// that fails and is undone leaves updates/applied.json pointing at it.
 	Remove(p.Failed)
 	if from == "" {
 		from = "previous"
 	}
 	parkDir := filepath.Join(p.Backup, from)
+	Remove(parkDir)
 	if err := swapIn(p, fromDir, parkDir, leaving, arriving); err != nil {
 		return nil, err
 	}
@@ -172,6 +177,13 @@ func install(p Paths, pending map[string]any, log func(string)) (map[string]any,
 		"previousManifest": prev, "boots": 0, "confirmed": false,
 	}); err != nil {
 		return nil, err
+	}
+	if es, err := os.ReadDir(p.Backup); err == nil {
+		for _, e := range es {
+			if e.Name() != filepath.Base(parkDir) {
+				Remove(filepath.Join(p.Backup, e.Name()))
+			}
+		}
 	}
 	if err := WriteJSON(p.Manifest, map[string]any{"version": version, "names": arriving}); err != nil {
 		return nil, err

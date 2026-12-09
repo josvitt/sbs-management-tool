@@ -197,9 +197,11 @@ error stands.
 - **Install.** Arriving: every top-level name in the staged folder.
   Leaving: the arriving names plus the names `manifest.json` lists (so a
   file the last release had and this one dropped goes too), each only if it
-  exists and is not protected. Earlier `backup/` and `failed/` are deleted
-  first, so one version is kept to go back to. Leaving names move to
-  `updates/backup/<from version>/`, then arriving names move in.
+  exists and is not protected. Earlier `failed/` is deleted first. Leaving
+  names move to `updates/backup/<from version>/`, then arriving names move
+  in. Only once that is done and `applied.json` is written are the earlier
+  backups deleted, so one version is kept to go back to and a swap that
+  fails and is undone still has the backup `applied.json` names.
 - **Rollback.** What the update brought in moves to
   `updates/failed/<version>/`; everything in the backup moves back.
 

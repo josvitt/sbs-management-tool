@@ -57,3 +57,19 @@ func TestHelpers(t *testing.T) {
 		t.Error("LocaleCompare puts admin before Bob")
 	}
 }
+
+func TestPortListIsReadToALimit(t *testing.T) {
+	if n := len(PortList(make([]byte, 0))); n != 0 {
+		t.Fatal(n)
+	}
+	b := make([]byte, 64*1024)
+	for i := range b {
+		b[i] = 0xff
+	}
+	if n := len(PortList(b)); n != maxPortListBytes*8 {
+		t.Fatalf("got %d ports", n)
+	}
+	if got := PortList([]byte{0x80, 0x01}); len(got) != 2 || got[0] != 1 || got[1] != 16 {
+		t.Fatalf("got %v", got)
+	}
+}
