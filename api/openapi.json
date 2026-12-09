@@ -19048,6 +19048,10 @@
               "on": {
                "type": "boolean"
               },
+              "pending": {
+               "type": "boolean",
+               "description": "On or off was changed and waits for the switch to finish its current look for its server."
+              },
               "server": {
                "type": "string"
               },

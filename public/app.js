@@ -15419,7 +15419,9 @@
 
   // Plug and Play's state in a sentence: what it is doing now.
   function pnpStateWords(pnp) {
+    if (pnp.on === false && pnp.pending) return 'Turning off: the switch stops once it has finished its current look for its server' + (pnp.state ? ' (now ' + pnp.state + ')' : '') + '.';
     if (pnp.on === false) return 'Off: the switch does not ask a Plug and Play server for anything.';
+    if (pnp.pending) return 'Turning on: the switch starts asking its Plug and Play server' + (pnp.server ? ' (\u201c' + pnp.server + '\u201d)' : '') + ' for its configuration and firmware.';
     let t = 'Asks its Plug and Play server' + (pnp.server ? ' (“' + pnp.server + '”)' : '') + ' for its configuration and firmware.';
     if (pnp.state) t += ' Now ' + pnp.state + (pnp.notReady ? ' (' + pnp.notReady + ')' : '') + (pnp.nextTrySec != null ? ', next try in ' + durWords(pnp.nextTrySec) : '') + '.';
     return t;

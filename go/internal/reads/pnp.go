@@ -63,6 +63,9 @@ func pnpServerText(t float64, b []int) (text, kind string, vlan any) {
 
 func pnpFrom(s M, on, state, server any) M {
 	out := M{"on": on, "state": state, "server": server}
+	if s["pnpAdmin"] != nil && on != nil && (Number(s["pnpAdmin"]) == 0) != on.(bool) {
+		out["pending"] = true // the change waits for the current look to end
+	}
 	if s["pnpTimer"] != nil && (state == "waiting to look again" || state == "waiting between sessions") {
 		out["nextTrySec"] = s["pnpTimer"]
 	}

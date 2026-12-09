@@ -1428,6 +1428,13 @@ disable 1, owner column 29, `RlOwnerType` default 1 / static 2).
 - **On**: row 1 column 28 = 0 alone. PnP goes back to discovery (1) at once
   and the owner columns read default (1) again.
 The 4 Dec note that the switch "does not keep it" was the missing owner.
+On and off waits for the look in progress: while `rlPNPState` is discovery
+(1), the off write lands at once in the static table, in
+`rlPNPParamsTable` row 1 (next) and in running (`no pnp enable`), but row 2
+(current) and `rlPNPState` follow only when that look ends: 0 to more than
+20 s on .253 (9 Dec, `pnp-settings-probe --dhcp`). Between sessions it is
+immediate. So the app reads on and off from row 1 and shows "Turning off"
+until row 2 agrees.
 
 The other Plug and Play settings (the PNP Settings page), proven on
 .253 (4.1.9.92, two-unit stack), 9 Dec 2026, with the lab probe
