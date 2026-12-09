@@ -22068,13 +22068,18 @@
     fact('Stack Active:', active ? 'Unit ' + num(active) : 'none');
     body.appendChild(facts);
 
-    // The units, top to bottom, joined where a stacking port joins them; a
-    // click picks the unit shown below.
+    // The units, top to bottom in the stack order the switch holds
+    // (stackOrder: top and bottom unit, 0 when not set; the rest by number),
+    // joined where a stacking port joins them; a click picks the unit shown
+    // below. The order is the switch's, so it holds whichever unit is active.
+    const order = h.stackOrder || {};
+    const rank = (u) => (num(u) === Number(order.top) ? -1 : num(u) === Number(order.bottom) ? 99 : num(u));
+    const drawn = units.slice().sort((a, b) => rank(a) - rank(b));
     const joined = (a, b) => links.some((l) => Number(dv(l.unit)) === a && Number(dv(l.neighbourUnit)) === b && dv(l.state) === 'active');
     const diagram = el('div', 'stk-diagram');
-    units.forEach((u, i) => {
+    drawn.forEach((u, i) => {
       if (i > 0) {
-        const prev = num(units[i - 1]);
+        const prev = num(drawn[i - 1]);
         diagram.appendChild(el('div', 'stk-join' + (joined(prev, num(u)) || joined(num(u), prev) ? ' on' : ''),
           joined(prev, num(u)) || joined(num(u), prev) ? '↕' : ''));
       }
@@ -22089,6 +22094,33 @@
       diagram.appendChild(b);
     });
     body.appendChild(diagram);
+
+    // Stack Order: which unit is drawn at the top and which at the bottom.
+    // Only how the stack is shown changes; nothing restarts.
+    const unitOpts = [{ label: 'Not set', value: '0' }].concat(units.map((u) => ({ label: 'Unit ' + num(u), value: String(num(u)) })));
+    const orderRow = el('div', 'stk-row');
+    orderRow.appendChild(el('span', 'stk-k', 'Stack Order: Top'));
+    const topSel = selectInput(unitOpts, String(Number(order.top) || 0));
+    topSel.className = 'sw-mini-select';
+    topSel.setAttribute('aria-label', 'Unit at the top of the stack');
+    orderRow.appendChild(topSel);
+    orderRow.appendChild(el('span', 'stk-k', 'Bottom'));
+    const botSel = selectInput(unitOpts, String(Number(order.bottom) || 0));
+    botSel.className = 'sw-mini-select';
+    botSel.setAttribute('aria-label', 'Unit at the bottom of the stack');
+    orderRow.appendChild(botSel);
+    // With two units, one end decides the other.
+    if (units.length === 2) {
+      const other = (v) => (v === '0' ? '0' : String(units.map(num).find((x) => String(x) !== v)));
+      topSel.addEventListener('change', () => { botSel.value = other(topSel.value); });
+      botSel.addEventListener('change', () => { topSel.value = other(botSel.value); });
+    }
+    if (s.target) {
+      orderRow.appendChild(actBtn('Apply', (e) => stackAction(e.currentTarget, s, '/api/stack/order',
+        { top: Number(topSel.value), bottom: Number(botSel.value) }, 'Stack order'),
+        '', 'Draw the stack with this unit at the top. Nothing restarts.'));
+    }
+    body.appendChild(orderRow);
 
     // ---- Unit View and Stack Port Configuration ----
     body.appendChild(el('div', 'section-title', 'Unit View and Stack Port Configuration'));

@@ -44,7 +44,7 @@ var stackDetailWalks = []spec{
 	{Key: "stackAdmin", OID: "rlCascadeAdminTable", MaxRows: 16, Columns: []string{"rlCascadeAdminIndexList", "rlCascadeAdminSpeed"}},
 }
 
-var stackScalars = []string{"rlStackTopology.0"}
+var stackScalars = []string{"rlStackTopology.0", "rlPhdStackOrderTopUnit.0", "rlPhdStackOrderBottomUnit.0"}
 
 // CISCOSB-physdescription's CascadePortState and CascadePortSpeed, which the
 // MIB database has no enumeration for (they are textual conventions).
@@ -383,6 +383,18 @@ func buildStack(h map[string]any, raw map[string][]Row, names map[string]string)
 			h["stackTopology"] = "star"
 		}
 	}
+
+	// The order the units are drawn in, top first (rlPhdStackOrderTopUnit
+	// and BottomUnit, 0 when not set).
+	order := map[string]any{"top": 0, "bottom": 0}
+	for key, name := range map[string]string{"top": "rlPhdStackOrderTopUnit", "bottom": "rlPhdStackOrderBottomUnit"} {
+		if c, ok := scalarsOf(h)[name]; ok {
+			if n, err := strconv.Atoi(jsString(c["value"])); err == nil {
+				order[key] = n
+			}
+		}
+	}
+	h["stackOrder"] = order
 
 	for _, key := range []string{"sensors", "psus", "fans", "inventory"} {
 		for _, r := range rowsOf(h, key) {

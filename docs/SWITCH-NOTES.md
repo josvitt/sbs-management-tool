@@ -1748,7 +1748,7 @@ test `stack-actions`):
   offer it; `stack-actions` tries it each run and says whether that changed.
   The stacking ports' IF-MIB counters read 0 octets in, so they carry no
   traffic counts to clear.
-- Not done: the stack order (`rlPhdStackOrderTable` was empty).
+- Stack order: built in v2.98, see below.
 
 ### Stack ports and automatic numbering (v2.89)
 
@@ -1772,3 +1772,23 @@ chose te1 and te3 for both units in the switch's web page):
   different, or all auto; two units on one number do not form a stack.
 - The locator's lights are green (Joe, at the switch). The app only sets the
   pattern (blink); there is no colour object to set.
+
+### Stack order (v2.98)
+
+Same stack, firmware 4.1.9.92, 9 Dec 2026 (lab tests `stack-probe --order`
+and `stack-actions`, section 3d):
+
+- `rlPhdStackOrderTopUnit` (`.101.53.16.0`) and `rlPhdStackOrderBottomUnit`
+  (`.101.53.17.0`) read 0 and 0 (not set). Setting top 2 and bottom 1 is
+  accepted, together in one PDU or one at a time, and reads back; 0 and 0
+  put back is accepted too. The app reads them into `stackOrder` and draws
+  the units top to bottom in that order (the rest by number), whichever unit
+  is active.
+- Setting them changes nothing else that SNMP shows: `rlPhdStackOrderTable`
+  (`.53.6`) stays empty and `rlPhdStackOrderPermutation` (`.53.18.0`) stays
+  `01 02 ff 00`.
+- `rlPhdStackReorder` (`.53.7.0`) = 1 and a write of the permutation
+  (`02 01 ff 00`) are both refused: NotWritable, "Set function was not bound
+  to variable". The MIB has them read-write; this firmware has no setter.
+  The app does not use them.
+

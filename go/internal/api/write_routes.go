@@ -484,7 +484,7 @@ func (s *Server) accessWrites() {
 
 // The stack's own actions (reads/stack_write.go).
 func (s *Server) stackWrites() {
-	ue := regexp.MustCompile(`must|There is no unit|is not a stack|already|cannot stack on|numbered automatically`)
+	ue := regexp.MustCompile(`must|There is no unit|is not a stack|already|cannot stack on|numbered automatically|different units`)
 	w := func(path, what string, fn writeFn) { s.writeRoute("stack", path, what, fn, ue, nil) }
 	type M = reads.M
 	type R = reads.R
@@ -492,5 +492,6 @@ func (s *Server) stackWrites() {
 	w("/api/stack/reload-unit", "Stack unit restarted", func(r *R, b map[string]any) (M, error) { return r.ReloadUnit(b["unit"]) })
 	w("/api/stack/make-active", "Stack unit made active", func(r *R, b map[string]any) (M, error) { return r.MakeActive(b["unit"]) })
 	w("/api/stack/ports", "Stack ports chosen", func(r *R, b map[string]any) (M, error) { return r.SetStackPorts(b["unit"], b["ports"]) })
+	w("/api/stack/order", "Stack order set", func(r *R, b map[string]any) (M, error) { return r.SetStackOrder(b["top"], b["bottom"]) })
 	w("/api/stack/renumber", "Stack unit renumbered", func(r *R, b map[string]any) (M, error) { return r.RenumberUnit(b["unit"], b["to"]) })
 }
