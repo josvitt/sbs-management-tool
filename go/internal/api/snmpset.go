@@ -374,7 +374,7 @@ func (s *Server) portPoe(w http.ResponseWriter, r *http.Request) {
 		// holds someone else's changes, which are not this action's to save.
 		var restored any
 		if bounce && wasSaved == true {
-			if _, err := s.copier(t, -1).CopyConfig("running", "startup", 0, 20*time.Second); err != nil {
+			if _, err := s.copier(t, -1).CopyConfig("running", "startup", 0, 0); err != nil {
 				restored = false
 				log.Printf("[port] Could not re-save after the power cycle: %s %s %s", host, reads.String(port), err.Error())
 			} else {
