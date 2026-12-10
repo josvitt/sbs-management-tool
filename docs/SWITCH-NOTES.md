@@ -348,7 +348,7 @@ Read from a C1300 (25 Nov 2026, firmware 4.1.9.92):
   `InconsistentValue` ("Incompleteness error: variable ...17 missing") and
   then `WrongValue`/`ResourceUnavailable` with the switch saying "The copy
   utility is being used by NMS." That answer means busy, not read-only.
-  Since v2.102.1 (`cfgcopy` `starter`): an unanswered SET is waited out
+  Since v2.102.0 (`cfgcopy` `starter`): an unanswered SET is waited out
   (the row there, the trap, or the saved flag says it started; only a
   switch that answers with none of them gets the next form); "being used"
   is retried every 3 s for up to 2 minutes; the app runs one copy per
