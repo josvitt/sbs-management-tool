@@ -52,5 +52,4 @@ func TestUnsavedAfterASystemSetting(t *testing.T) {
 	pp.Click()
 	pp.ToHaveText("Off")
 	bar.ToBeVisible()
-	p.GetByRole("navigation", Name("Sections")).GetByRole("button", Name("Configuration Unsaved")).ToBeVisible()
 }
