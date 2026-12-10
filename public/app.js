@@ -11326,7 +11326,7 @@
   // them all (standard §B8).
   const SERVER_PANELS = {
     maint: { state: '_maint', url: '/api/maint/status', collected: 'maint', words: 'reboot and firmware settings' },
-    system: { state: '_system', url: '/api/system/status', collected: 'system', words: 'system settings', clean: true },
+    system: { state: '_system', url: '/api/system/status', collected: 'system', words: 'system settings' },
     portfeatures: { state: '_ports', url: '/api/ports/status', collected: 'ports', words: 'port feature settings' },
     stpsettings: { state: '_stpSet', url: '/api/stp/status', collected: 'stp', words: 'spanning tree settings' },
     security: { state: '_secSet', url: '/api/security/status', collected: 'security', words: 'switching security settings' },
@@ -11414,10 +11414,12 @@
 
   // Writes from one Apply, one after another, through runButtonAction: steps
   // is [[url, payload], ...] and the first refusal stops them. When they land
-  // the config is marked unsaved (except for a panel marked `clean`) and the
-  // panel re-reads; onApplied gets the last reply.
+  // the config is marked unsaved and the panel re-reads; onApplied gets the
+  // last reply. Every settings write changes the running config, so every one
+  // marks it unsaved - except the few in CLEAN_WRITES, which change something
+  // the config does not hold (the clock).
+  const CLEAN_WRITES = ['/api/system/clock'];
   function panelWriteAll(key, btn, s, steps, failLabel, onApplied) {
-    const def = SERVER_PANELS[key];
     return runButtonAction(btn, {
       failLabel,
       run: async () => {
@@ -11433,7 +11435,7 @@
       },
       ok: (r) => r && r.ok,
       error: (r) => (r && r.error) || 'unknown error',
-      onApplied: (r) => { if (!def.clean) markConfigDirty(s); if (onApplied) onApplied(r); },
+      onApplied: (r) => { if (steps.some(([url]) => CLEAN_WRITES.indexOf(url) < 0)) markConfigDirty(s); if (onApplied) onApplied(r); },
       settle: () => panelLoad(s, key)
     });
   }
