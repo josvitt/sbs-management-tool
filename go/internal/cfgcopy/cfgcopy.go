@@ -22,6 +22,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 	"unicode/utf16"
@@ -130,6 +131,34 @@ func (c *Copier) trapWait() (<-chan struct{}, func()) {
 	return c.CopyFinished()
 }
 
+// copySlots holds one slot per switch: the switch runs one copy at a time
+// and refuses a second while the first runs ("The copy utility is being
+// used by NMS"), so this app never asks for two at once. A stack saving
+// takes long enough for the page's next fetch to land inside it.
+var copySlots sync.Map // host -> chan struct{}
+
+// slotWait is how long a copy waits for the switch's slot.
+var slotWait = 4 * time.Minute
+
+// claim takes host's copy slot, waiting for a copy already running; the
+// release, or an error when the slot did not come free in time.
+func claim(host string) (func(), error) {
+	v, _ := copySlots.LoadOrStore(host, make(chan struct{}, 1))
+	ch := v.(chan struct{})
+	select {
+	case ch <- struct{}{}:
+	default:
+		log.Printf("[config] Waiting for the copy already running on %s", host)
+		select {
+		case ch <- struct{}{}:
+		case <-time.After(slotWait):
+			return nil, errors.New("Another copy on this switch is still running (" + strconv.Itoa(int(slotWait.Minutes())) + " minutes). Try again when it has finished.")
+		}
+	}
+	var once sync.Once
+	return func() { once.Do(func() { <-ch }) }, nil
+}
+
 func closeR(r *reads.R) {
 	if r != nil && r.S != nil {
 		r.S.Close()
@@ -167,22 +196,29 @@ type Done struct {
 }
 
 // AwaitOpts are awaitCopyCompletion's options. Trap is the completion trap,
-// closed when it arrives; the state column and the predicate are polled
-// beside it, and whichever answers first decides.
+// closed when it arrives; the state column and Saved are polled beside it.
 type AwaitOpts struct {
-	R                *reads.R
-	Index            int
-	DonePredicate    func() bool
+	R     *reads.R
+	Index int
+	// Saved is the caller's own answer to "has it happened?" (the save's
+	// rlRunningCDBequalToStartupCDB): nil when it cannot be read. When set,
+	// it decides, and a trap alone does not: a stack sends one
+	// rlCopyFinished for each unit, and a trap names no copy.
+	Saved            func() *bool
 	RowGoneMeansDone bool
 	Ceiling, Poll    time.Duration
 	Trap             <-chan struct{}
+	// TrapGrace is how long Saved may keep answering "no" after the switch
+	// said the copy finished (default 20 s). A switch that does not answer
+	// Saved at all after that is taken at its word at the ceiling.
+	TrapGrace time.Duration
 }
 
-// AwaitCopyCompletion is awaitCopyCompletion: polls the caller's predicate
-// (authoritative) and rlCopyOperationState as a backstop, finished(5)
-// completing and failed(3)/timedout(4) failing. A read error means the row
-// is gone, which is done only with RowGoneMeansDone and once the row was
-// seen.
+// AwaitCopyCompletion is awaitCopyCompletion: polls Saved (authoritative)
+// and rlCopyOperationState as a backstop, finished(5) completing and
+// failed(3)/timedout(4) failing. A read error means the row is gone, which
+// is done only with RowGoneMeansDone and once the row was seen. Without
+// Saved, the trap completes.
 func AwaitCopyCompletion(o AwaitOpts) Done {
 	if o.Ceiling <= 0 {
 		o.Ceiling = 600 * time.Second
@@ -190,22 +226,49 @@ func AwaitCopyCompletion(o AwaitOpts) Done {
 	if o.Poll <= 0 {
 		o.Poll = 1500 * time.Millisecond
 	}
+	if o.TrapGrace <= 0 {
+		o.TrapGrace = 20 * time.Second
+	}
 	var last *string
 	set := func(s string) { last = &s }
 	deadline := time.Now().Add(o.Ceiling)
+	// When the switch said it finished (the trap, or finished(5)) while
+	// Saved decides, and how it said so.
+	var trapAt time.Time
+	trapVia := ""
+	var falseSince time.Time // Saved first read "not saved" after that
 	for time.Now().Before(deadline) {
 		select {
 		case <-time.After(o.Poll):
 		case <-o.Trap:
-			return Done{Finished: true, Via: "trap", State: last}
+			if o.Saved == nil {
+				return Done{Finished: true, Via: "trap", State: last}
+			}
+			// Saved decides; the trap only says to look now.
+			o.Trap = nil
+			if trapAt.IsZero() {
+				trapAt, trapVia = time.Now(), "trap"
+			}
 		}
-		if o.DonePredicate != nil && o.DonePredicate() {
-			return Done{Finished: true, Via: "predicate", State: last}
+		if o.Saved != nil {
+			if v := o.Saved(); v != nil {
+				if *v {
+					return Done{Finished: true, Via: "predicate", State: last}
+				}
+				if !trapAt.IsZero() && falseSince.IsZero() {
+					falseSince = time.Now()
+				}
+			}
+			// Finished, the switch said, yet it answers "not saved" for
+			// TrapGrace: it was not saved.
+			if !falseSince.IsZero() && time.Since(falseSince) > o.TrapGrace {
+				break
+			}
 		}
 		if o.R != nil {
 			v, err := getValue(o.R, oid(colOperationState, o.Index))
 			if err != nil {
-				if o.RowGoneMeansDone && last != nil {
+				if o.RowGoneMeansDone && last != nil && !isTimeout(err) {
 					set("row removed on completion")
 					return Done{Finished: true, Via: "rowGone", State: last}
 				}
@@ -214,54 +277,275 @@ func AwaitCopyCompletion(o AwaitOpts) Done {
 			st := int(reads.Number(v))
 			set(stateName(st))
 			if st == 5 {
-				return Done{Finished: true, Via: "state", State: last}
+				if o.Saved == nil {
+					return Done{Finished: true, Via: "state", State: last}
+				}
+				if trapAt.IsZero() {
+					trapAt, trapVia = time.Now(), "state"
+				}
 			}
 			if st == 3 || st == 4 {
 				return Done{Failed: true, Via: "state", State: last}
 			}
 		}
 	}
+	if !trapAt.IsZero() && falseSince.IsZero() {
+		// The switch said it finished and never answered Saved after:
+		// taken at its word.
+		return Done{Finished: true, Via: trapVia, State: last}
+	}
 	return Done{Via: "ceiling", State: last}
 }
 
-// createRow tries the row-creation forms in turn: one PDU with createAndGo,
-// createAndGo then the columns, createAndWait then the columns then active.
-// The form that took, or the last refusal.
-func createRow(r *reads.R, index int, columns []snmpx.SetVB, logf func(form string, err error)) (string, error) {
+// isTimeout says the switch did not answer: a stack stops answering SNMP
+// for many seconds while it saves (both units write flash), after taking
+// the SET that started it.
+func isTimeout(err error) bool {
+	return err != nil && strings.Contains(err.Error(), "Request timed out")
+}
+
+// isBusy is the switch refusing a copy while another one runs: "The copy
+// utility is being used by NMS." (4.1.9.92, a two-unit stack, Dec 2026).
+func isBusy(err error) bool {
+	if err == nil {
+		return false
+	}
+	t := strings.ToLower(err.Error())
+	return strings.Contains(t, "copy utility is being used") || strings.Contains(t, "is being used by nms")
+}
+
+// isAccessRefusal is an answer that means the credentials may not write.
+func isAccessRefusal(err error) bool {
+	if err == nil {
+		return false
+	}
+	t := err.Error()
+	for _, s := range []string{"NoAccess", "NotWritable", "AuthorizationError", "NoSuchName", "ReadOnly", "NoCreation"} {
+		if strings.HasPrefix(t, s) {
+			return true
+		}
+	}
+	return false
+}
+
+// refusal turns the last refusal of a copy row into what to tell the user.
+// Only an answer that means "not allowed" blames the credentials.
+func refusal(err error) error {
+	why := strings.TrimRight(err.Error(), ".")
+	switch {
+	case isBusy(err):
+		return errors.New("The switch is still busy with another copy (" + why + "). Wait for it to finish, about a minute on a stack, and try again.")
+	case isTimeout(err):
+		return errors.New("The switch did not answer the copy request (" + why + "). It may be busy (a stack does not answer while it saves), or the SNMP credentials may be read-only.")
+	case isAccessRefusal(err):
+		return errors.New("The switch refused to create a copy request (" + why + "). This usually means the SNMP credentials are read-only.")
+	}
+	return errors.New("The switch refused to create a copy request (" + why + ").")
+}
+
+// starter creates a copy row and works out what a timeout or a busy copy
+// utility meant. Its functions are the switch's (a reads.R) outside tests.
+type starter struct {
+	set   func(vbs ...snmpx.SetVB) error
+	get   func(o string) (any, error)
+	sleep func(time.Duration)
+	now   func() time.Time
+	// trap closes when an rlCopyFinished arrives from the switch:
+	// registered before the row, so one sent while the switch was silent
+	// counts.
+	trap <-chan struct{}
+	// done is the caller's own proof the copy happened (the save's
+	// rlRunningCDBequalToStartupCDB), or nil.
+	done func() *bool
+	// single tries only the one-PDU createAndGo (the shape the switch takes
+	// for a file pulled from the app).
+	single bool
+	// busyFor is how long a busy copy utility is waited for (default 2 min);
+	// silentFor how long a switch that went silent after the SET is waited
+	// for (default 3 min).
+	busyFor, silentFor time.Duration
+	logf               func(form string, err error)
+}
+
+func (c *Copier) starter(r *reads.R, trap <-chan struct{}, logf func(string, error)) starter {
+	return starter{
+		set:   func(vbs ...snmpx.SetVB) error { return r.SetVarbinds(vbs...) },
+		get:   func(o string) (any, error) { return getValue(r, o) },
+		sleep: time.Sleep,
+		now:   time.Now,
+		trap:  trap,
+		logf:  logf,
+	}
+}
+
+// waitDone polls done every 2 s: true once it reads true (or the trap came
+// while it could not be read), false once it has read "no" for quiet, or
+// at most until max.
+func waitDone(done func() *bool, trap <-chan struct{}, sleep func(time.Duration), now func() time.Time, quiet, max time.Duration) bool {
+	end := now().Add(max)
+	var noSince time.Time
+	for {
+		v := done()
+		switch {
+		case v != nil && *v:
+			return true
+		case v != nil:
+			if noSince.IsZero() {
+				noSince = now()
+			}
+			if now().Sub(noSince) >= quiet {
+				return false
+			}
+		case fired(trap):
+			// Silent, but the switch said a copy finished: look again.
+		}
+		if now().After(end) {
+			return false
+		}
+		sleep(2 * time.Second)
+	}
+}
+
+func fired(ch <-chan struct{}) bool {
+	select {
+	case <-ch:
+		return true
+	default:
+		return false
+	}
+}
+
+// start creates the row with the row-creation forms in turn: one PDU with
+// createAndGo, createAndGo then the columns, createAndWait then the columns
+// then active. Returns the form that took.
+//
+// A refusal moves on to the next form, but two answers do not:
+//   - busy ("the copy utility is being used"): another copy is running.
+//     Nothing was made; the same form is tried again every few seconds
+//     until the copy utility is free.
+//   - no answer: the switch may well have taken the SET and gone silent
+//     while it copies (a stack does, saving). Once it answers again, the
+//     row there, the trap or done say it did; only a switch that answers
+//     with none of them gets the next form. A switch still silent at the
+//     end is taken to be copying, for the caller's wait to decide.
+func (st starter) start(index int, columns []snmpx.SetVB) (string, error) {
+	if st.sleep == nil {
+		st.sleep = time.Sleep
+	}
+	if st.now == nil {
+		st.now = time.Now
+	}
+	if st.busyFor <= 0 {
+		st.busyFor = 2 * time.Minute
+	}
+	if st.silentFor <= 0 {
+		st.silentFor = 3 * time.Minute
+	}
+	logf := st.logf
+	if logf == nil {
+		logf = func(string, error) {}
+	}
 	rs := func(v int) snmpx.SetVB { return ii(oid(colRowStatus, index), v) }
-	forms := []struct {
+	type form struct {
 		name string
 		run  func() error
-	}{
+	}
+	forms := []form{
 		{"single-PDU createAndGo", func() error {
-			return r.SetVarbinds(append(append([]snmpx.SetVB{}, columns...), rs(reads.RowCreateAndGo))...)
+			return st.set(append(append([]snmpx.SetVB{}, columns...), rs(reads.RowCreateAndGo))...)
 		}},
 		{"createAndGo then populate", func() error {
-			if err := r.SetVarbinds(rs(reads.RowCreateAndGo)); err != nil {
+			if err := st.set(rs(reads.RowCreateAndGo)); err != nil {
 				return err
 			}
-			return r.SetVarbinds(columns...)
+			return st.set(columns...)
 		}},
 		{"createAndWait then activate", func() error {
-			if err := r.SetVarbinds(rs(reads.RowCreateAndWait)); err != nil {
+			if err := st.set(rs(reads.RowCreateAndWait)); err != nil {
 				return err
 			}
-			if err := r.SetVarbinds(columns...); err != nil {
+			if err := st.set(columns...); err != nil {
 				return err
 			}
-			return r.SetVarbinds(rs(reads.RowActive))
+			return st.set(rs(reads.RowActive))
 		}},
 	}
+	if st.single {
+		forms = forms[:1]
+	}
+	busyEnd := time.Time{}
 	var last error
-	for _, f := range forms {
+	for i := 0; i < len(forms); {
+		f := forms[i]
 		err := f.run()
 		logf(f.name, err)
 		if err == nil {
 			return f.name, nil
 		}
 		last = err
+		switch {
+		case isBusy(err):
+			// A later form may have made half a row before the refusal.
+			if i > 0 {
+				_ = st.set(rs(reads.RowDestroy))
+			}
+			if busyEnd.IsZero() {
+				busyEnd = st.now().Add(st.busyFor)
+			}
+			if st.now().After(busyEnd) {
+				return "", err
+			}
+			st.sleep(3 * time.Second)
+			continue
+		case isTimeout(err):
+			if took := st.settle(index); took != "" {
+				logf(f.name+" (unanswered, "+took+")", nil)
+				return f.name, nil
+			}
+		}
+		i++
 	}
 	return "", last
+}
+
+// settle waits for a switch that did not answer the SET to answer again and
+// says whether the copy started: how it knows, or "" when it did not.
+func (st starter) settle(index int) string {
+	end := st.now().Add(st.silentFor)
+	for {
+		if fired(st.trap) {
+			return "the switch sent copy-finished"
+		}
+		if st.done != nil {
+			if v := st.done(); v != nil && *v {
+				return "the switch reports it done"
+			}
+		}
+		_, err := st.get(oid(colRowStatus, index))
+		if err == nil {
+			return "the row is there"
+		}
+		if !isTimeout(err) {
+			// It answers, and the row is not there: a copy that already
+			// ended removes it. Give its trap a moment, and done (a save
+			// can take a while to read as done) up to 20 s of "no".
+			if st.done == nil {
+				st.sleep(2 * time.Second)
+				if fired(st.trap) {
+					return "the switch sent copy-finished"
+				}
+				return ""
+			}
+			if waitDone(st.done, st.trap, st.sleep, st.now, 20*time.Second, st.silentFor) {
+				return "the switch reports it done"
+			}
+			return ""
+		}
+		if st.now().After(end) {
+			return "still silent, taken to be copying"
+		}
+		st.sleep(2 * time.Second)
+	}
 }
 
 func (c *Copier) startTFTP() (int, error) {
@@ -308,6 +592,11 @@ func (c *Copier) FetchConfig(kind string, timeout time.Duration) (reads.M, error
 	// under a name it is waiting for.
 	fileName := kind + "-" + base36Now() + "-" + randHex(6) + ".cfg"
 	index := randIndex()
+	release, err := claim(c.Host)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	log.Printf("[config] Requesting configuration over TFTP: %s %s %s %s:%d (row %d)", c.Host, kind, fileName, localIP, port, index)
 
 	r, err := c.Open()
@@ -331,17 +620,18 @@ func (c *Copier) FetchConfig(kind string, timeout time.Duration) (reads.M, error
 	// Registered before the copy starts: the receiver refuses a name nobody
 	// is waiting for.
 	file := c.TFTP.ExpectAsync(fileName, timeout)
+	trap, cancel := c.trapWait()
+	defer cancel()
 
-	if _, err := createRow(r, index, columns, func(form string, e error) {
+	if _, err := c.starter(r, trap, func(form string, e error) {
 		if e == nil {
 			log.Printf("[config] Copy row created: %s %s", c.Host, form)
 		} else {
 			log.Printf("[config] Row creation attempt refused: %s %s %s", c.Host, form, e.Error())
 		}
-	}); err != nil {
+	}).start(index, columns); err != nil {
 		c.TFTP.Forget(fileName)
-		why := strings.TrimRight(err.Error(), ".")
-		return nil, errors.New("The switch refused to create a copy request (" + why + "). This usually means the SNMP credentials are read-only.")
+		return nil, refusal(err)
 	}
 
 	deadline := time.Now().Add(timeout)
@@ -411,6 +701,12 @@ const MaxConfigBytes = 8 << 20
 // "copy running-config startup-config". Saving running to startup is
 // confirmed by rlRunningCDBequalToStartupCDB, not by the row, which can
 // vanish without anything having been written.
+//
+// A stack saving stops answering SNMP for half a minute or more while both
+// units write flash, often before it answers the SET that started the
+// save (.253, two units, 4.1.9.92, 10 Dec 2026). So an unanswered SET is
+// waited out, not retried: a second request while the first copy runs is
+// refused as busy, and the save the first one started is what counts.
 func (c *Copier) CopyConfig(from, to string, unit int, timeout time.Duration) (reads.M, error) {
 	fromT, ok1 := Kinds[from]
 	toT, ok2 := Kinds[to]
@@ -421,6 +717,11 @@ func (c *Copier) CopyConfig(from, to string, unit int, timeout time.Duration) (r
 		return nil, errors.New("Source and destination are the same.")
 	}
 	saving := from == "running" && to == "startup"
+	release, err := claim(c.Host)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	r, err := c.Open()
 	if err != nil {
 		return nil, err
@@ -443,7 +744,11 @@ func (c *Copier) CopyConfig(from, to string, unit int, timeout time.Duration) (r
 		unit = 1
 	}
 	if timeout <= 0 {
-		timeout = 15 * time.Second
+		timeout = DefaultCopyTimeout
+	}
+	var saved func() *bool
+	if saving {
+		saved = readSaved
 	}
 	// Some firmware performs a local copy only with the unit numbers set.
 	shapes := []struct {
@@ -451,6 +756,7 @@ func (c *Copier) CopyConfig(from, to string, unit int, timeout time.Duration) (r
 		units bool
 	}{{"with unit numbers", true}, {"without unit numbers", false}}
 	var attempted []string
+	var lastRefusal error
 	for _, shape := range shapes {
 		index := randIndex()
 		log.Printf("[config] Copying configuration on the switch: %s %s -> %s (row %d, %s)", c.Host, from, to, index, shape.name)
@@ -463,23 +769,39 @@ func (c *Copier) CopyConfig(from, to string, unit int, timeout time.Duration) (r
 		if shape.units {
 			columns = append(columns, ii(oid(colSourceUnit, index), unit), ii(oid(colDestUnit, index), unit))
 		}
-		form, err := createRow(r, index, columns, func(form string, e error) {
+		// Listening before the row: a stack's trap can come while the SET
+		// still waits for its answer.
+		trap, cancel := c.trapWait()
+		st := c.starter(r, trap, func(form string, e error) {
 			if e == nil {
 				log.Printf("[config] Copy row created: %s %s %s", c.Host, form, shape.name)
 			} else {
 				log.Printf("[config] Row creation attempt refused: %s %s %s %s", c.Host, shape.name, form, e.Error())
 			}
 		})
+		st.done = saved
+		form, err := st.start(index, columns)
+		if err != nil && saving && !isBusy(err) && waitDone(saved, trap, time.Sleep, time.Now, 20*time.Second, timeout) {
+			// A refused later form does not undo an earlier one the
+			// switch took while silent (.253, a stack, 10 Dec 2026): the
+			// saved flag is what counts.
+			cancel()
+			destroyRow(r, index)
+			log.Printf("[config] Configuration copied: %s %s -> %s (%s, via predicate, after %s)", c.Host, from, to, shape.name, err.Error())
+			return reads.M{"from": from, "to": to, "state": "startup equal to running", "shape": shape.name, "method": "unanswered", "via": "predicate"}, nil
+		}
 		if err != nil {
-			attempted = append(attempted, shape.name+": the switch refused every row-creation form")
+			cancel()
+			lastRefusal = err
+			if isBusy(err) {
+				// Another copy holds the switch: the other shape would be
+				// refused the same way.
+				return nil, refusal(err)
+			}
+			attempted = append(attempted, shape.name+": the switch refused every row-creation form ("+strings.TrimRight(err.Error(), ".")+")")
 			continue
 		}
-		var pred func() bool
-		if saving {
-			pred = func() bool { s := readSaved(); return s != nil && *s }
-		}
-		trap, cancel := c.trapWait()
-		done := AwaitCopyCompletion(AwaitOpts{R: r, Index: index, DonePredicate: pred, RowGoneMeansDone: !saving, Ceiling: timeout, Poll: time.Second, Trap: trap})
+		done := AwaitCopyCompletion(AwaitOpts{R: r, Index: index, Saved: saved, RowGoneMeansDone: !saving, Ceiling: timeout, Poll: time.Second, Trap: trap})
 		cancel()
 		destroyRow(r, index)
 		var state any
@@ -488,7 +810,12 @@ func (c *Copier) CopyConfig(from, to string, unit int, timeout time.Duration) (r
 		}
 		if done.Finished {
 			log.Printf("[config] Configuration copied: %s %s -> %s (%s, via %s)", c.Host, from, to, shape.name, done.Via)
-			return reads.M{"from": from, "to": to, "state": state, "shape": shape.name, "method": form}, nil
+			if saving && done.Via == "predicate" {
+				// The page skips re-reading both configurations when the
+				// switch itself said they are equal.
+				state = "startup equal to running"
+			}
+			return reads.M{"from": from, "to": to, "state": state, "shape": shape.name, "method": form, "via": done.Via}, nil
 		}
 		if done.Failed {
 			s := "a failure"
@@ -497,20 +824,29 @@ func (c *Copier) CopyConfig(from, to string, unit int, timeout time.Duration) (r
 			}
 			attempted = append(attempted, shape.name+": the switch reported "+s)
 		} else {
-			s := shape.name + ": the row was accepted but the configuration was still unsaved afterwards"
+			s := shape.name + ": the row was accepted but the configuration was still unsaved after " + strconv.Itoa(int(timeout.Seconds()+0.5)) + " s"
 			if done.State != nil {
 				s += " (last state: " + *done.State + ")"
 			}
 			attempted = append(attempted, s)
 		}
 	}
+	if len(attempted) == 2 && lastRefusal != nil && strings.Contains(attempted[0], "refused every") && strings.Contains(attempted[1], "refused every") {
+		// Never started: say why as a refusal, credentials only when the
+		// answer means it.
+		return nil, refusal(lastRefusal)
+	}
 	lines := make([]string, len(attempted))
 	for i, a := range attempted {
 		lines[i] = "  • " + a
 	}
-	return nil, errors.New("The switch accepted the copy request but the configuration was not saved. What was tried:\n" +
+	return nil, errors.New("The configuration was not saved. What was tried:\n" +
 		strings.Join(lines, "\n") + "\nSome firmware does not perform this copy over SNMP. From the CLI it is \"copy running-config startup-config\", or \"write memory\".")
 }
+
+// DefaultCopyTimeout is how long a copy inside the switch may take: a stack
+// of two saved in about 30 s on .253, silent the whole time.
+const DefaultCopyTimeout = 120 * time.Second
 
 // Push is what PushFile sends: to "startup", "image", or "running" (the
 // lines merged into the running configuration, as the lab tests clean up).
@@ -578,6 +914,11 @@ func (c *Copier) PushFile(p Push) (reads.M, error) {
 			timeout = 120 * time.Second
 		}
 	}
+	release, err := claim(c.Host)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	c.TFTP.Offer(fileName, p.Buffer, timeout+time.Minute)
 	defer c.TFTP.Withdraw(fileName)
 
@@ -595,6 +936,7 @@ func (c *Copier) PushFile(p Push) (reads.M, error) {
 		srcType int
 	}{{"plain source", FileOther}, {"typed source", destType}}
 	var refused []string
+	var lastRefusal error
 	for _, shape := range shapes {
 		index := randIndex()
 		columns := []snmpx.SetVB{
@@ -605,16 +947,25 @@ func (c *Copier) PushFile(p Push) (reads.M, error) {
 			ii(oid(colDestLocation, index), locLocal),
 			ii(oid(colDestUnit, index), unit),
 			ii(oid(colDestFileType, index), destType),
-			ii(oid(colRowStatus, index), reads.RowCreateAndGo),
 		}
 		log.Printf("[maint] Copying a file to the switch over TFTP: %s %s (%s, %d bytes, %s:%d, row %d)", c.Host, p.Dest, shape.name, len(p.Buffer), localIP, port, index)
-		if err := r.SetVarbinds(columns...); err != nil {
+		trap, cancel := c.trapWait()
+		st := c.starter(r, trap, func(form string, e error) {
+			if e != nil {
+				log.Printf("[maint] Copy row refused: %s %s %s", c.Host, shape.name, e.Error())
+			}
+		})
+		st.single = true
+		if _, err := st.start(index, columns); err != nil {
+			cancel()
+			if isBusy(err) || isTimeout(err) {
+				return nil, refusal(err)
+			}
 			refused = append(refused, shape.name+": "+err.Error())
-			log.Printf("[maint] Copy row refused: %s %s %s", c.Host, shape.name, err.Error())
+			lastRefusal = err
 			continue
 		}
 		// A vanished row is only "done" once the switch has read the whole file.
-		trap, cancel := c.trapWait()
 		done := AwaitCopyCompletion(AwaitOpts{R: r, Index: index, RowGoneMeansDone: true, Ceiling: timeout, Poll: 2 * time.Second, Trap: trap})
 		cancel()
 		destroyRow(r, index)
@@ -641,14 +992,17 @@ func (c *Copier) PushFile(p Push) (reads.M, error) {
 			return nil, errors.New("The switch reported the copy finished but never read the file from this machine.")
 		}
 		log.Printf("[maint] File copied to the switch: %s %s (%s, via %s)", c.Host, p.Dest, shape.name, done.Via)
-		var st any
+		var stateOut any
 		if done.State != nil {
-			st = *done.State
+			stateOut = *done.State
 		}
-		return reads.M{"finished": true, "shape": shape.name, "state": st, "served": served, "via": done.Via}, nil
+		return reads.M{"finished": true, "shape": shape.name, "state": stateOut, "served": served, "via": done.Via}, nil
 	}
-	return nil, errors.New("The switch refused the copy request. " + strings.TrimRight(strings.Join(refused, "; "), ".") +
-		". This usually means the SNMP credentials are read-only.")
+	msg := "The switch refused the copy request. " + strings.TrimRight(strings.Join(refused, "; "), ".") + "."
+	if isAccessRefusal(lastRefusal) {
+		msg += " This usually means the SNMP credentials are read-only."
+	}
+	return nil, errors.New(msg)
 }
 
 // normLines is configChanges' norm: line ends and trailing spaces gone,
@@ -813,6 +1167,11 @@ func (c *Copier) FetchFlashFile(flashFileName string, unit int, timeout time.Dur
 	ext := extRe.FindString(bare)
 	destName := bare[:len(bare)-len(ext)] + "-" + randHex(6) + ext
 	index := randIndex()
+	release, err := claim(c.Host)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer release()
 	log.Printf("[opc] Requesting a flash file over TFTP: %s %s as %s (%s:%d, row %d)", c.Host, flashFileName, destName, localIP, port, index)
 
 	r, err := c.Open()
@@ -840,8 +1199,13 @@ func (c *Copier) FetchFlashFile(flashFileName string, unit int, timeout time.Dur
 		timeout = 120 * time.Second
 	}
 	file := c.TFTP.ExpectAsync(destName, timeout)
-	if _, err := createRow(r, index, columns, func(string, error) {}); err != nil {
+	trap, cancel := c.trapWait()
+	defer cancel()
+	if _, err := c.starter(r, trap, nil).start(index, columns); err != nil {
 		c.TFTP.Forget(destName)
+		if isBusy(err) {
+			return nil, nil, refusal(err)
+		}
 		return nil, nil, errors.New("The switch refused to create the copy request for " + bare + ". Last error: " + err.Error())
 	}
 	deadline := time.Now().Add(timeout)
@@ -906,6 +1270,11 @@ func (c *Copier) CopyCaptureToFlash(captureName, flashFileName string, unit int,
 	}
 	steps := []string{}
 	index := randIndex()
+	release, err := claim(c.Host)
+	if err != nil {
+		return reads.M{"ok": false, "steps": steps, "flashFileName": flashName, "error": err.Error()}
+	}
+	defer release()
 	r, err := c.Open()
 	if err != nil {
 		return reads.M{"ok": false, "steps": steps, "flashFileName": flashName, "error": err.Error()}
@@ -923,10 +1292,13 @@ func (c *Copier) CopyCaptureToFlash(captureName, flashFileName string, unit int,
 		ii(oid(colDestUnit, index), unit),
 		ii(oid(colDestFileType, index), FileOther),
 		oct(oid(colDestFileName, index), flashName),
-		ii(oid(colRowStatus, index), reads.RowCreateAndGo),
 	}
 	log.Printf("[opc] copy-capture-to-flash via rlCopyTable: %s %s -> %s (row %d)", c.Host, captureName, flashName, index)
-	if err := r.SetVarbinds(columns...); err != nil {
+	trap, cancel := c.trapWait()
+	st := c.starter(r, trap, nil)
+	st.single = true
+	if _, err := st.start(index, columns); err != nil {
+		cancel()
 		steps = append(steps, "createAndGo copy row: "+err.Error())
 		return reads.M{"ok": false, "steps": steps, "flashFileName": flashName, "error": err.Error()}
 	}
@@ -934,7 +1306,6 @@ func (c *Copier) CopyCaptureToFlash(captureName, flashFileName string, unit int,
 	if timeout <= 0 {
 		timeout = 600 * time.Second
 	}
-	trap, cancel := c.trapWait()
 	done := AwaitCopyCompletion(AwaitOpts{R: r, Index: index, Ceiling: timeout, Poll: 2 * time.Second, Trap: trap})
 	cancel()
 	via := "completion via: " + done.Via

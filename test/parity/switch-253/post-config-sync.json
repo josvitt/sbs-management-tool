@@ -19,9 +19,10 @@
   "body": {
    "from": "running",
    "to": "startup",
-   "state": null,
+   "state": "startup equal to running",
    "shape": "with unit numbers",
-   "method": "single-PDU createAndGo"
+   "method": "single-PDU createAndGo",
+   "via": "predicate"
   }
  }
 }
