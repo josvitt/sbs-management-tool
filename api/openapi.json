@@ -4021,9 +4021,17 @@
            "type": "string"
           },
           "state": {
-           "description": "Only seen as null in the samples, so its type is not described yet."
+           "description": "The copy row's last state (copyFinished), \"startup equal to running\" when the switch's saved flag confirmed a save, or null.",
+           "type": [
+            "string",
+            "null"
+           ]
           },
           "to": {
+           "type": "string"
+          },
+          "via": {
+           "description": "What showed the copy finished: predicate (the saved flag), trap, state or rowGone.",
            "type": "string"
           }
          },
