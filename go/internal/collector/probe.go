@@ -16,9 +16,14 @@ import (
 // reachability, and four numbers, in one PDU.
 const probeUptime = "1.3.6.1.2.1.1.3.0"
 
+// poeUsedColumn is pethMainPseConsumptionPower: one row per PSE group, and a
+// stack has a group for each unit (eight rows on a C1300 stack, the units not
+// fitted reading 0). The GET reads group 1; pseTotal adds the others.
+const poeUsedColumn = "1.3.6.1.2.1.105.1.3.1.1.4"
+
 var probeFields = []struct{ Name, OID string }{
 	{"cpu", "1.3.6.1.4.1.9.6.1.101.1.9.0"},
-	{"poeW", "1.3.6.1.2.1.105.1.3.1.1.4.1"},
+	{"poeW", poeUsedColumn + ".1"},
 	{"configSaved", "1.3.6.1.4.1.9.6.1.101.1.13.0"},
 	{"cpuPps", "1.3.6.1.4.1.9.6.1.101.203.2.0"},
 }
@@ -113,6 +118,11 @@ func RunProbe(db *mib.DB, target map[string]any, plan *checks.Plan) *Probe {
 			p.Cpu = n
 		case "poeW":
 			p.PoeW = n
+			if n != nil {
+				if total, ok := pseTotal(s); ok {
+					p.PoeW = &total
+				}
+			}
 		case "cpuPps":
 			p.CpuPps = n
 		case "configSaved":
@@ -150,3 +160,28 @@ func RunProbe(db *mib.DB, target map[string]any, plan *checks.Plan) *Probe {
 // rawValue is a varbind's value as net-snmp gives it (Number() of a
 // Counter64's bytes is what Node computes too).
 func rawValue(vb snmpx.Varbind) any { return vb.Value }
+
+// pseTotal is the power drawn on every PSE group, the whole stack's: one
+// GETBULK of the column (GETNEXT on SNMPv1). Without it a stack's history
+// counted unit 1 alone every 30 seconds, and both units only at the full
+// read, so the PoE graph jumped between the two. ok is false when the walk
+// failed or read nothing, and the group-1 number from the GET then stands.
+func pseTotal(s *snmpx.Session) (float64, bool) {
+	rows, _, err := snmpx.WalkRaw(s, poeUsedColumn, snmpx.WalkOpts{MaxRows: 8, MaxRepetitions: 9})
+	if err != nil || len(rows) == 0 {
+		return 0, false
+	}
+	total, seen := 0.0, false
+	for _, vb := range rows {
+		if vb.IsError() {
+			continue
+		}
+		n := reads.Number(rawValue(vb))
+		if math.IsNaN(n) || math.IsInf(n, 0) {
+			continue
+		}
+		total += n
+		seen = true
+	}
+	return total, seen
+}
