@@ -120,10 +120,6 @@
     paintSwitchHeader(s);
     paintUnsavedBar(s);
     paintStaleBar(s);
-    // The section list says the same two things (the state count on Health,
-    // "Unsaved" on Configuration). Rebuilt only when they change, not on
-    // every reading, so an item in it keeps keyboard focus.
-    if (s._railSig !== railSig(s)) paintRail(s);
   }
 
   function initShell(s) {

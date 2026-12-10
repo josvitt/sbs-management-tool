@@ -56,8 +56,10 @@
     const h = s.health;
     if (!h || !Array.isArray(h.alerts)) return [];
     const list = h.alerts.slice().filter((x) => String(x.area).toLowerCase() !== 'config');
+    // Unsaved changes are a step still to take, not a problem with the
+    // switch: the unsaved bar says so on every page, so it is not a warning.
     if (switchSaysUnsaved(s)) {
-      list.push({ severity: 'warning', area: 'Config', message: 'Running configuration differs from startup - changes will be lost on reload.' });
+      list.push({ severity: 'info', area: 'Config', message: 'Running configuration differs from startup - changes will be lost on reload.' });
     }
     return list;
   }

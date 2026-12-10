@@ -31,7 +31,7 @@ var (
 // All is every check, in the order the Health page lists them.
 var All = []Check{
 	{ID: "reach", Label: "Answering", Rule: "Responds to SNMP", Place: "fast", Fixed: true},
-	{ID: "restart", Label: "Uptime", Rule: "Time since the switch last started; amber under a day", Place: "fast", Fixed: true},
+	{ID: "restart", Label: "Uptime", Rule: "Time since the switch last started", Place: "fast", Fixed: true},
 	{ID: "cpu", Label: "CPU", Rule: "Load on the switch’s processor", Place: "fast", Probe: "cpu"},
 	{ID: "poe", Label: "PoE power", Rule: "Power drawn by devices", Place: "fast", Probe: "poeW"},
 	{ID: "pps", Label: "CPU input rate", Rule: "Packets sent to the CPU", Place: "fast", Probe: "cpuPps"},

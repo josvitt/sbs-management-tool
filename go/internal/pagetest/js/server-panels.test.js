@@ -48,14 +48,16 @@ test('every settings panel loads from its own endpoint into its own state and re
   assert.deepEqual(repaints, Object.keys(api.SERVER_PANELS).map((k) => ({ ipv6: 'routing' })[k] || k));
 });
 
-test('a write marks the config unsaved and re-reads its panel; System does not mark it', async () => {
+test('a write marks the config unsaved and re-reads its panel; only setting the clock does not', async () => {
   const { api, s, calls, dirty } = load((url) => (url.endsWith('/status') ? {} : { ok: true }));
   await api.panelWrite('qos', null, s, '/api/qos/mode', { mode: 'basic' }, 'Set mode');
   assert.deepEqual(calls.map((c) => c.url), ['/api/qos/mode', '/api/qos/status']);
   assert.equal(calls[0].payload.mode, 'basic');
   assert.deepEqual(dirty, ['10.0.0.2']);
-  await api.panelWrite('system', null, s, '/api/system/sntp', { on: true }, 'Turn SNTP on');
+  await api.panelWrite('system', null, s, '/api/system/clock', { now: 1 }, 'Set the clock');
   assert.deepEqual(dirty, ['10.0.0.2']);
+  await api.panelWrite('system', null, s, '/api/system/pnp', { on: false }, 'Turn off Plug and Play');
+  assert.deepEqual(dirty, ['10.0.0.2', '10.0.0.2']);
   assert.equal(s.writeBusy, false);
 });
 

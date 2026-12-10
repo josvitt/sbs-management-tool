@@ -128,12 +128,6 @@
 
   // ---------- the section list ----------
 
-  // What the section list shows besides the page names: the state count on
-  // Health and "Unsaved" on Configuration (paintShell compares it).
-  function railSig(s) {
-    return stateWords(s).text + '|' + (!!s.health && switchSaysUnsaved(s));
-  }
-
   /** Draw the section list for the open page: groups, entries, and the open entry's pages. */
   function paintRail(s) {
     const rail = s.rail;
@@ -141,15 +135,13 @@
     const page = pageKey(s);
     const keep = rail.scrollTop;
     clear(rail);
-    s._railSig = railSig(s);
-    const st = stateWords(s);
-    const unsaved = !!s.health && switchSaysUnsaved(s);
-    const item = (key, title, cls, count) => {
+    // Page names only, no counts: the tab's colour, the header and the
+    // unsaved bar already say the switch's state, once each.
+    const item = (key, title, cls) => {
       const b = el('button', 'rail-item' + (cls ? ' ' + cls : ''));
       b.type = 'button';
       b.dataset.page = key;
       b.appendChild(el('span', 'rail-title', title));
-      if (count) b.appendChild(el('span', 'count ' + (count.cls || ''), count.text));
       if (key === page) b.setAttribute('aria-current', 'true');
       b.addEventListener('click', () => showPage(s, key));
       return b;
@@ -159,12 +151,9 @@
       sec.appendChild(el('h2', null, g.group));
       const nav = el('div', 'rail-list');
       for (const it of g.items) {
-        let count = null;
-        if (it.key === 'home' && st.sev && st.sev !== 'ok') count = { text: st.text.replace(/ (faults?|warnings?)$/, ''), cls: st.sev === 'critical' ? 'crit' : 'warn' };
-        if (it.title === 'Configuration' && unsaved) count = { text: 'Unsaved', cls: 'warn' };
-        if (!it.kids) { nav.appendChild(item(it.key, it.title, null, count)); continue; }
+        if (!it.kids) { nav.appendChild(item(it.key, it.title)); continue; }
         const open = it.kids.some((k) => k[0] === page);
-        const parent = item(it.kids[0][0], it.title, open ? 'open' : '', count);
+        const parent = item(it.kids[0][0], it.title, open ? 'open' : '');
         parent.setAttribute('aria-expanded', open ? 'true' : 'false');
         parent.dataset.pages = it.kids.map((k) => k[0]).join(' ');
         delete parent.dataset.page;
@@ -449,7 +438,7 @@
       level: t.pps.level === 'good' ? '' : t.pps.level, graph: 'cpuPps', spark: last('cpuPps') });
     else out.push({ key: 'pps', label: 'CPU input rate', value: '—', line: 'Not reported' });
     out.push({ key: 'saved', label: 'Configuration', value: h ? (unsaved ? 'Unsaved' : 'Saved') : '—',
-      line: unsaved ? 'Running differs from startup' : 'Running matches startup', level: unsaved ? 'warn' : '', go: 'config' });
+      line: unsaved ? 'Running differs from startup' : 'Running matches startup', level: '', go: 'config' });
     // A restart in the last day, in its largest whole unit. Otherwise the
     // header's "Up for" says it, and a second tile would only repeat it.
     // Information only, so it opens nothing.
@@ -457,7 +446,7 @@
     const upNum = uptimeNumber(up);
     out.push({ key: 'uptime', label: 'Uptime', value: upNum ? upNum[0] : '—', unit: upNum ? upNum[1] : '',
       line: up == null ? 'Up-time not reported' : (fresh ? 'Restarted ' + upWords(up) + ' ago' : 'Up ' + upWords(up)),
-      level: fresh ? 'warn' : '', quiet: !fresh });
+      level: '', quiet: !fresh });
     return out;
   }
 
@@ -663,7 +652,7 @@
     if (p) {
       const acts = [];
       if (need) {
-        acts.push(el('span', 'head-meta warn', nOf(need, 'needs a look', 'need a look')));
+        acts.push(el('span', 'head-meta', nOf(need, 'needs a look', 'need a look')));
         acts.push(headBtn(showAll ? 'Show only those' : 'Show every check', () => { s.checksShowAll = !showAll; paintChecks(s, body, p); }));
       } else acts.push(el('span', 'head-meta', 'All passing'));
       acts.push(headBtn('Edit checks', () => openEditChecks(s)));

@@ -22,7 +22,7 @@
     {
      "id": "restart",
      "label": "Uptime",
-     "rule": "Time since the switch last started; amber under a day",
+     "rule": "Time since the switch last started",
      "place": "fast",
      "usual": "fast",
      "kind": "reading",

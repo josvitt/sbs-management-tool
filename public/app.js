@@ -3650,8 +3650,10 @@
     const h = s.health;
     if (!h || !Array.isArray(h.alerts)) return [];
     const list = h.alerts.slice().filter((x) => String(x.area).toLowerCase() !== 'config');
+    // Unsaved changes are a step still to take, not a problem with the
+    // switch: the unsaved bar says so on every page, so it is not a warning.
     if (switchSaysUnsaved(s)) {
-      list.push({ severity: 'warning', area: 'Config', message: 'Running configuration differs from startup - changes will be lost on reload.' });
+      list.push({ severity: 'info', area: 'Config', message: 'Running configuration differs from startup - changes will be lost on reload.' });
     }
     return list;
   }
@@ -9662,7 +9664,7 @@
         }, 'danger', 'Delete rule ' + ace.idx)]);
         return { key: 'ace:' + acl.idx + '.' + ace.idx, cells: [
           { v: ace.idx, click: { open: () => openAclRuleEditor(s, acl.idx, ace.idx) } },
-          { cellNode: el('span', 'pill ' + (v.isPermit ? 'good' : 'warn'), v.action), sig: 'a:' + v.action },
+          { cellNode: el('span', 'pill ' + (v.isPermit ? 'good' : 'idle'), v.action), sig: 'a:' + v.action },
           { v: v.proto }, { v: v.src }, { v: v.dst }, { v: v.extra.join(', ') || '—' },
           { cellNode: del, sig: 'del' } ] };
       });
@@ -11324,7 +11326,7 @@
   // them all (standard §B8).
   const SERVER_PANELS = {
     maint: { state: '_maint', url: '/api/maint/status', collected: 'maint', words: 'reboot and firmware settings' },
-    system: { state: '_system', url: '/api/system/status', collected: 'system', words: 'system settings', clean: true },
+    system: { state: '_system', url: '/api/system/status', collected: 'system', words: 'system settings' },
     portfeatures: { state: '_ports', url: '/api/ports/status', collected: 'ports', words: 'port feature settings' },
     stpsettings: { state: '_stpSet', url: '/api/stp/status', collected: 'stp', words: 'spanning tree settings' },
     security: { state: '_secSet', url: '/api/security/status', collected: 'security', words: 'switching security settings' },
@@ -11412,10 +11414,12 @@
 
   // Writes from one Apply, one after another, through runButtonAction: steps
   // is [[url, payload], ...] and the first refusal stops them. When they land
-  // the config is marked unsaved (except for a panel marked `clean`) and the
-  // panel re-reads; onApplied gets the last reply.
+  // the config is marked unsaved and the panel re-reads; onApplied gets the
+  // last reply. Every settings write changes the running config, so every one
+  // marks it unsaved - except the few in CLEAN_WRITES, which change something
+  // the config does not hold (the clock).
+  const CLEAN_WRITES = ['/api/system/clock'];
   function panelWriteAll(key, btn, s, steps, failLabel, onApplied) {
-    const def = SERVER_PANELS[key];
     return runButtonAction(btn, {
       failLabel,
       run: async () => {
@@ -11431,7 +11435,7 @@
       },
       ok: (r) => r && r.ok,
       error: (r) => (r && r.error) || 'unknown error',
-      onApplied: (r) => { if (!def.clean) markConfigDirty(s); if (onApplied) onApplied(r); },
+      onApplied: (r) => { if (steps.some(([url]) => CLEAN_WRITES.indexOf(url) < 0)) markConfigDirty(s); if (onApplied) onApplied(r); },
       settle: () => panelLoad(s, key)
     });
   }
@@ -17679,7 +17683,7 @@
     sub('CoS to queue', 'Which queue a frame goes to by its 802.1p priority, 0 to 7. A changed one is marked.');
     mountInto(body, s, p, 'qos:cos', ['CoS', 'Queue', 'Default'], cos.map((m) => ({
       key: 'c:' + m.cos,
-      cells: [{ v: String(m.cos) }, (m.queue !== m.default ? { pill: 'warn', v: String(m.queue) } : { v: String(m.queue) }), { v: m.default == null ? '' : String(m.default) }]
+      cells: [{ v: String(m.cos) }, (m.queue !== m.default ? { pill: 'idle', v: String(m.queue) } : { v: String(m.queue) }), { v: m.default == null ? '' : String(m.default) }]
     })));
     if (!s._ktReconcile && cos.length) qosMapForm(s, body, 'cos', cos.map((m) => m.cos), 'CoS');
 
@@ -17692,7 +17696,7 @@
     if (moved.length) {
       mountInto(body, s, p, 'qos:dscp', ['DSCP', 'Queue', 'Default'], moved.map((m) => ({
         key: 'd:' + m.dscp,
-        cells: [{ v: String(m.dscp) }, { pill: 'warn', v: String(m.queue) }, { v: String(m.default) }]
+        cells: [{ v: String(m.dscp) }, { pill: 'idle', v: String(m.queue) }, { v: String(m.default) }]
       })));
     }
     if (!s._ktReconcile && dscp.length) qosMapForm(s, body, 'dscp', dscp.map((m) => m.dscp), 'DSCP');
@@ -17820,10 +17824,6 @@
     paintSwitchHeader(s);
     paintUnsavedBar(s);
     paintStaleBar(s);
-    // The section list says the same two things (the state count on Health,
-    // "Unsaved" on Configuration). Rebuilt only when they change, not on
-    // every reading, so an item in it keeps keyboard focus.
-    if (s._railSig !== railSig(s)) paintRail(s);
   }
 
   function initShell(s) {
@@ -19016,12 +19016,6 @@
 
   // ---------- the section list ----------
 
-  // What the section list shows besides the page names: the state count on
-  // Health and "Unsaved" on Configuration (paintShell compares it).
-  function railSig(s) {
-    return stateWords(s).text + '|' + (!!s.health && switchSaysUnsaved(s));
-  }
-
   /** Draw the section list for the open page: groups, entries, and the open entry's pages. */
   function paintRail(s) {
     const rail = s.rail;
@@ -19029,15 +19023,13 @@
     const page = pageKey(s);
     const keep = rail.scrollTop;
     clear(rail);
-    s._railSig = railSig(s);
-    const st = stateWords(s);
-    const unsaved = !!s.health && switchSaysUnsaved(s);
-    const item = (key, title, cls, count) => {
+    // Page names only, no counts: the tab's colour, the header and the
+    // unsaved bar already say the switch's state, once each.
+    const item = (key, title, cls) => {
       const b = el('button', 'rail-item' + (cls ? ' ' + cls : ''));
       b.type = 'button';
       b.dataset.page = key;
       b.appendChild(el('span', 'rail-title', title));
-      if (count) b.appendChild(el('span', 'count ' + (count.cls || ''), count.text));
       if (key === page) b.setAttribute('aria-current', 'true');
       b.addEventListener('click', () => showPage(s, key));
       return b;
@@ -19047,12 +19039,9 @@
       sec.appendChild(el('h2', null, g.group));
       const nav = el('div', 'rail-list');
       for (const it of g.items) {
-        let count = null;
-        if (it.key === 'home' && st.sev && st.sev !== 'ok') count = { text: st.text.replace(/ (faults?|warnings?)$/, ''), cls: st.sev === 'critical' ? 'crit' : 'warn' };
-        if (it.title === 'Configuration' && unsaved) count = { text: 'Unsaved', cls: 'warn' };
-        if (!it.kids) { nav.appendChild(item(it.key, it.title, null, count)); continue; }
+        if (!it.kids) { nav.appendChild(item(it.key, it.title)); continue; }
         const open = it.kids.some((k) => k[0] === page);
-        const parent = item(it.kids[0][0], it.title, open ? 'open' : '', count);
+        const parent = item(it.kids[0][0], it.title, open ? 'open' : '');
         parent.setAttribute('aria-expanded', open ? 'true' : 'false');
         parent.dataset.pages = it.kids.map((k) => k[0]).join(' ');
         delete parent.dataset.page;
@@ -19337,7 +19326,7 @@
       level: t.pps.level === 'good' ? '' : t.pps.level, graph: 'cpuPps', spark: last('cpuPps') });
     else out.push({ key: 'pps', label: 'CPU input rate', value: '—', line: 'Not reported' });
     out.push({ key: 'saved', label: 'Configuration', value: h ? (unsaved ? 'Unsaved' : 'Saved') : '—',
-      line: unsaved ? 'Running differs from startup' : 'Running matches startup', level: unsaved ? 'warn' : '', go: 'config' });
+      line: unsaved ? 'Running differs from startup' : 'Running matches startup', level: '', go: 'config' });
     // A restart in the last day, in its largest whole unit. Otherwise the
     // header's "Up for" says it, and a second tile would only repeat it.
     // Information only, so it opens nothing.
@@ -19345,7 +19334,7 @@
     const upNum = uptimeNumber(up);
     out.push({ key: 'uptime', label: 'Uptime', value: upNum ? upNum[0] : '—', unit: upNum ? upNum[1] : '',
       line: up == null ? 'Up-time not reported' : (fresh ? 'Restarted ' + upWords(up) + ' ago' : 'Up ' + upWords(up)),
-      level: fresh ? 'warn' : '', quiet: !fresh });
+      level: '', quiet: !fresh });
     return out;
   }
 
@@ -19551,7 +19540,7 @@
     if (p) {
       const acts = [];
       if (need) {
-        acts.push(el('span', 'head-meta warn', nOf(need, 'needs a look', 'need a look')));
+        acts.push(el('span', 'head-meta', nOf(need, 'needs a look', 'need a look')));
         acts.push(headBtn(showAll ? 'Show only those' : 'Show every check', () => { s.checksShowAll = !showAll; paintChecks(s, body, p); }));
       } else acts.push(el('span', 'head-meta', 'All passing'));
       acts.push(headBtn('Edit checks', () => openEditChecks(s)));
