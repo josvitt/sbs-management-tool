@@ -38,3 +38,16 @@ func TestUnsavedAgainAfterAWrite(t *testing.T) {
 	bar.ToBeVisible()
 	p.GetByRole("navigation", Name("Sections")).GetByRole("button", Name("Configuration Unsaved")).ToBeVisible()
 }
+
+// A System setting is config too: turning Plug and Play off marks it unsaved.
+func TestUnsavedAfterASystemSetting(t *testing.T) {
+	p := open(t)
+	bar := unsavedBar(p)
+	saveToStartup(bar)
+	openSection(p, "Administration", "PNP Settings")
+	pp := p.GetByRole("switch", Name("Cisco Plug and Play"))
+	pp.Click()
+	pp.ToHaveText("Off")
+	bar.ToBeVisible()
+	p.GetByRole("navigation", Name("Sections")).GetByRole("button", Name("Configuration Unsaved")).ToBeVisible()
+}
