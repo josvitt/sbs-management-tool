@@ -378,6 +378,34 @@ func (c *Copier) starter(r *reads.R, trap <-chan struct{}, logf func(string, err
 	}
 }
 
+// waitDone polls done every 2 s: true once it reads true (or the trap came
+// while it could not be read), false once it has read "no" for quiet, or
+// at most until max.
+func waitDone(done func() *bool, trap <-chan struct{}, sleep func(time.Duration), now func() time.Time, quiet, max time.Duration) bool {
+	end := now().Add(max)
+	var noSince time.Time
+	for {
+		v := done()
+		switch {
+		case v != nil && *v:
+			return true
+		case v != nil:
+			if noSince.IsZero() {
+				noSince = now()
+			}
+			if now().Sub(noSince) >= quiet {
+				return false
+			}
+		case fired(trap):
+			// Silent, but the switch said a copy finished: look again.
+		}
+		if now().After(end) {
+			return false
+		}
+		sleep(2 * time.Second)
+	}
+}
+
 func fired(ch <-chan struct{}) bool {
 	select {
 	case <-ch:
@@ -498,11 +526,18 @@ func (st starter) settle(index int) string {
 			return "the row is there"
 		}
 		if !isTimeout(err) {
-			// It answers, and the row is not there: give a copy that ended
-			// at once a moment for its trap.
-			st.sleep(2 * time.Second)
-			if fired(st.trap) {
-				return "the switch sent copy-finished"
+			// It answers, and the row is not there: a copy that already
+			// ended removes it. Give its trap a moment, and done (a save
+			// can take a while to read as done) up to 20 s of "no".
+			if st.done == nil {
+				st.sleep(2 * time.Second)
+				if fired(st.trap) {
+					return "the switch sent copy-finished"
+				}
+				return ""
+			}
+			if waitDone(st.done, st.trap, st.sleep, st.now, 20*time.Second, st.silentFor) {
+				return "the switch reports it done"
 			}
 			return ""
 		}
@@ -746,6 +781,15 @@ func (c *Copier) CopyConfig(from, to string, unit int, timeout time.Duration) (r
 		})
 		st.done = saved
 		form, err := st.start(index, columns)
+		if err != nil && saving && !isBusy(err) && waitDone(saved, trap, time.Sleep, time.Now, 20*time.Second, timeout) {
+			// A refused later form does not undo an earlier one the
+			// switch took while silent (.253, a stack, 10 Dec 2026): the
+			// saved flag is what counts.
+			cancel()
+			destroyRow(r, index)
+			log.Printf("[config] Configuration copied: %s %s -> %s (%s, via predicate, after %s)", c.Host, from, to, shape.name, err.Error())
+			return reads.M{"from": from, "to": to, "state": "startup equal to running", "shape": shape.name, "method": "unanswered", "via": "predicate"}, nil
+		}
 		if err != nil {
 			cancel()
 			lastRefusal = err

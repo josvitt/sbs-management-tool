@@ -238,3 +238,24 @@ func TestAwaitATrapFromASilentSwitchCounts(t *testing.T) {
 		t.Fatalf("no trap, no flag: %+v", d)
 	}
 }
+
+// The lab run of 10 Dec 2026: the stack went silent, answered with the row
+// already gone, and read "not saved" for a while before "saved".
+func TestASaveThatReadsDoneLateStillCounts(t *testing.T) {
+	f := &fakeSwitch{setErrs: []error{timedOut}}
+	st := f.starter()
+	st.done = func() *bool {
+		v := f.clock >= 12*time.Second
+		return &v
+	}
+	if form, err := st.start(1, nil); err != nil || form != "single-PDU createAndGo" || f.sets != 1 {
+		t.Fatalf("form %q err %v sets %d", form, err, f.sets)
+	}
+	f = &fakeSwitch{setErrs: []error{timedOut}}
+	st = f.starter()
+	no := false
+	st.done = func() *bool { return &no }
+	if form, err := st.start(1, nil); err != nil || form != "createAndGo then populate" || f.clock < 20*time.Second {
+		t.Fatalf("never done: form %q err %v clock %v", form, err, f.clock)
+	}
+}

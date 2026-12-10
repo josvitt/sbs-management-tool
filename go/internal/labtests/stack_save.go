@@ -48,6 +48,7 @@ func runStackSave(k *labkit.Kit, a Args) int {
 		return k.Finish("NOT STARTED", false, "-")
 	}
 
+	shown := len(k.App.Output())
 	save := func(label string, withFetch bool) {
 		var wg sync.WaitGroup
 		var fetch labkit.Reply
@@ -67,6 +68,14 @@ func runStackSave(k *labkit.Kit, a Args) int {
 		took := time.Since(t0)
 		k.Sayf("  %s: %.1f s, shape %q, method %q, via %q, state %q", label, took.Seconds(),
 			labkit.Str(r.M["shape"]), labkit.Str(r.M["method"]), labkit.Str(r.M["via"]), labkit.Str(r.M["state"]))
+		// The app's own account of the copies (no credentials in these lines).
+		out := k.App.Output()
+		for _, l := range strings.Split(out[shown:], "\n") {
+			if strings.Contains(l, "[config]") {
+				k.Say("    app: " + strings.TrimSpace(l))
+			}
+		}
+		shown = len(out)
 		k.Check(label+": the app says saved", r.HTTPOK && r.Error() == "", r.Error())
 		k.Check(label+": no read-only blame", !strings.Contains(r.Error(), "read-only"), r.Error())
 		n, ok := k.Num(savedFlagOID)
