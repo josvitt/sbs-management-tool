@@ -340,6 +340,23 @@ Read from a C1300 (25 Nov 2026, firmware 4.1.9.92):
   order: single-PDU `createAndGo`, then `createAndGo` and populate, then
   `createAndWait`, populate and `active`. The syslog collector write uses the
   same forms.
+- **A stack goes silent while it saves** (.253, two C1300 units, 4.1.9.92,
+  Joe's log of 10 Dec 2026). The SET that starts `copy running-config
+  startup-config` timed out, the switch answered nothing for about 30 s,
+  then sent `rlCopyFinished` twice (one for each unit, it seems) and the
+  save had happened. Retrying the other row forms during the silence got
+  `InconsistentValue` ("Incompleteness error: variable ...17 missing") and
+  then `WrongValue`/`ResourceUnavailable` with the switch saying "The copy
+  utility is being used by NMS." That answer means busy, not read-only.
+  Since v2.102.0 (`cfgcopy` `starter`): an unanswered SET is waited out
+  (the row there, the trap, or the saved flag says it started; only a
+  switch that answers with none of them gets the next form); "being used"
+  is retried every 3 s for up to 2 minutes; the app runs one copy per
+  switch at a time (a page fetch sent during a save waits for it); a save
+  may take 120 s; and only an answer such as `NoAccess` or `NotWritable`
+  is blamed on read-only credentials. A trap alone does not mark a save
+  done: the saved flag decides, and the trap counts only when the switch
+  never answers the flag. Lab test `stack-save`.
 - **The address the switch uploads to is worked out per request** from the
   route to that switch (`localAddressFor`). A fixed address is wrong on a PC
   with more than one network.
@@ -1814,7 +1831,7 @@ and `stack-actions`, section 3d):
   The app does not use them.
 
 
-## PoE power over time on a stack (`collector/probe.go`, v2.102)
+## PoE power over time on a stack (`collector/probe.go`, v2.103)
 
 `pethMainPseTable` has one row per PSE group, and a stack has a group for each
 unit: the recorded two-unit stack (.253, 4.1.9.92) answers eight rows, groups
