@@ -1813,3 +1813,15 @@ and `stack-actions`, section 3d):
   to variable". The MIB has them read-write; this firmware has no setter.
   The app does not use them.
 
+
+## PoE power over time on a stack (`collector/probe.go`, v2.102)
+
+`pethMainPseTable` has one row per PSE group, and a stack has a group for each
+unit: the recorded two-unit stack (.253, 4.1.9.92) answers eight rows, groups
+1 and 2 at 375 W and groups 3 to 8 at 1 W with oper status faulty(3) and 0 W
+drawn (the units not fitted; `dropSmallPse` already leaves them out of the
+budget). The 30-second probe used to GET `pethMainPseConsumptionPower.1` only,
+so on a stack the history counted unit 1 alone every 30 s and both units at
+each full read (which adds every row), and the PoE graph jumped between the
+two. The probe now walks the column (one GETBULK, at most 8 rows) and records
+the total. The lab test `poe-total-probe` (read only) checks it on the switch.
