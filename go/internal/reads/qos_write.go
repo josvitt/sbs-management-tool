@@ -455,6 +455,18 @@ func (r *R) SetQosDscpRemap(which, dscp, to, exceed any) (M, error) {
 	if len(vbs) == 0 {
 		return nil, Fail("Give the new DSCP.")
 	}
+	if table == qosPolicedDscp {
+		// .253 refuses a remark into another queue: "The re-mapped dscp
+		// must be mapped to the same queue as the mapped dscp"
+		// (ResourceUnavailable, 13 Dec 2026). Say so before sending.
+		q := r.Int(qosDscpQueue + ".2." + strconv.Itoa(d))
+		for _, n := range want {
+			if p := r.Int(qosDscpQueue + ".2." + strconv.Itoa(n)); q != nil && p != nil && *p != *q {
+				return nil, Fail("DSCP " + strconv.Itoa(n) + " goes to queue " + NumStr(*p) + ", DSCP " + strconv.Itoa(d) + " to queue " + NumStr(*q) +
+					". The switch remarks only to a DSCP value in the same queue.")
+			}
+		}
+	}
 	if err := r.SetVarbinds(vbs...); err != nil {
 		return nil, err
 	}

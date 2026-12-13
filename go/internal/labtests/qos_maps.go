@@ -1,6 +1,8 @@
 package labtests
 
 import (
+	"fmt"
+	"strings"
 	"time"
 
 	"github.com/josvitt/sbs-management-tool/go/internal/labkit"
@@ -72,11 +74,38 @@ func runQosMaps(k *labkit.Kit, a Args) int {
 		func(d labkit.Reply) bool { return entry(d, "dscpOverrideMap", 10).G("to").Eq(10) })
 
 	// ---- the out of profile DSCP map ----
-	step("out of profile: 10 exceeds to 8, violates to 0", "/api/qos/dscp-remap", labkit.M{"map": "policed", "dscp": 10, "exceed": 8, "to": 0},
-		func(d labkit.Reply) bool {
-			e := entry(d, "policedDscpMap", 10)
-			return e.G("exceed").Eq(8) && e.G("violate").Eq(0)
-		})
+	// .253 remarks only to a DSCP value in the same queue ("The re-mapped
+	// dscp must be mapped to the same queue as the mapped dscp"), so the
+	// test first shows that refusal, then uses one in DSCP 10's queue.
+	q10 := labkit.J{}
+	other, same := -1, -1
+	for _, m := range d.J("dscpMap").L() {
+		if m.G("dscp").Eq(10) {
+			q10 = m.G("queue")
+		}
+	}
+	for _, m := range d.J("dscpMap").L() {
+		n := int(m.G("dscp").N())
+		if n == 10 {
+			continue
+		}
+		if m.G("queue").Eq(q10.V) && same < 0 {
+			same = n
+		} else if !m.G("queue").Eq(q10.V) && other < 0 {
+			other = n
+		}
+	}
+	if other >= 0 {
+		r := k.Post("/api/qos/dscp-remap", labkit.M{"map": "policed", "dscp": 10, "exceed": other})
+		k.Check(fmt.Sprintf("out of profile: 10 to %d (another queue) refused with the reason", other), strings.Contains(r.Error(), "same queue"), r.Error())
+	}
+	if k.Check("a DSCP value shares DSCP 10's queue", same >= 0) {
+		step(fmt.Sprintf("out of profile: 10 exceeds and violates to %d", same), "/api/qos/dscp-remap", labkit.M{"map": "policed", "dscp": 10, "exceed": same, "to": same},
+			func(d labkit.Reply) bool {
+				e := entry(d, "policedDscpMap", 10)
+				return e.G("exceed").Eq(same) && e.G("violate").Eq(same)
+			})
+	}
 	step("out of profile map put back", "/api/qos/restore-map", labkit.M{"map": "policed"},
 		func(d labkit.Reply) bool {
 			e := entry(d, "policedDscpMap", 10)

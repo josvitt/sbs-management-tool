@@ -90,6 +90,12 @@
     const val = selectInput(spec.values.map((v) => ({ label: spec.label + ' ' + v, value: String(v) })), String(spec.values[0]));
     const outs = spec.outs.map((o) => ({ o, sel: selectInput(o.opts, o.opts[0].value) }));
     const fill = () => {
+      // An out whose choices depend on the value (optsFor) gets them again.
+      for (const x of outs) {
+        if (!x.o.optsFor) continue;
+        clear(x.sel);
+        for (const op of x.o.optsFor(Number(val.value))) { const e = el('option', '', op.label); e.value = op.value; x.sel.appendChild(e); }
+      }
       const m = spec.rows.find((x) => String(x[spec.key]) === val.value);
       for (const x of outs) if (m && m[x.o.field] != null) x.sel.value = String(m[x.o.field]);
     };
@@ -126,7 +132,7 @@
     }
     if (!s._ktReconcile && rows.length) {
       qosMapForm(s, body, { label: 'DSCP', key: 'dscp', values: DSCP_VALUES, rows,
-        outs: spec.outs.map((o) => ({ field: o.field, label: o.label, opts: DSCP_OPTS })),
+        outs: spec.outs.map((o) => ({ field: o.field, label: o.label, opts: DSCP_OPTS, optsFor: spec.optsFor })),
         route: '/api/qos/dscp-remap', extra: { map: spec.map }, restore: spec.map });
     }
   }
@@ -275,5 +281,12 @@
     qosDscpRemap(s, body, p, { title: 'Out of profile DSCP', id: 'qos:policed', map: 'policed', rows: d.policedDscpMap,
       outs: [{ field: 'exceed', head: 'When it exceeds', label: 'When it exceeds' }, { field: 'violate', head: 'When it violates', label: 'When it violates' }],
       changedNote: 'In advanced mode, a policer set to remark gives traffic over its rate the new DSCP value here. Every other value is kept.',
-      sameNote: 'a policer that remarks keeps every DSCP value as it is' });
+      sameNote: 'a policer that remarks keeps every DSCP value as it is. The switch remarks only to a value that goes to the same queue',
+      // .253 refuses a remark into another queue, so offer only the values
+      // in the same queue as the one picked (the DSCP to queue map).
+      optsFor: (v) => {
+        const qOf = {};
+        for (const m of dscp) qOf[m.dscp] = m.queue;
+        return DSCP_OPTS.filter((o) => qOf[v] == null || qOf[Number(o.value)] === qOf[v]);
+      } });
   }

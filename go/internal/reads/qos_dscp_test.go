@@ -2,6 +2,7 @@ package reads
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -41,11 +42,16 @@ func TestQosDscpRemapsSendOnePDUAndPutBack(t *testing.T) {
 	if got := sent(sw); !reflect.DeepEqual(got, []string{qosDscpOverride + ".2.10=12"}) {
 		t.Errorf("override sent %q", got)
 	}
-	if _, err := r.SetQosDscpRemap("policed", 10.0, 8.0, 0.0); err != nil {
+	// .253 sends DSCP 10, 16 and 24 to queue 6 and DSCP 8 to queue 1; the
+	// switch remarks only within a queue.
+	if _, err := r.SetQosDscpRemap("policed", 10.0, 8.0, nil); err == nil || !strings.Contains(err.Error(), "same queue") {
+		t.Errorf("10 to 8 (another queue): %v", err)
+	}
+	if _, err := r.SetQosDscpRemap("policed", 10.0, 16.0, 24.0); err != nil {
 		t.Fatal(err)
 	}
 	got := sent(sw)
-	if len(got) != 1 || got[0] != qosPolicedDscp+".2.10=8 "+qosPolicedDscp+".3.10=0" {
+	if len(got) != 1 || got[0] != qosPolicedDscp+".2.10=16 "+qosPolicedDscp+".3.10=24" {
 		t.Errorf("policed sent %q", got)
 	}
 	if out, err := r.RestoreQosMap("override"); err != nil || out["changed"] != 1 {

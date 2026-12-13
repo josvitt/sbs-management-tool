@@ -67,12 +67,30 @@ func qosAclFeatures(port string) []qaFeature {
 		{Name: "wrtd",
 			On:   "qos wrr-queue wrtd",
 			Off:  "no qos wrr-queue wrtd",
-			Walk: []string{qaV + ".88.14", qaV + ".88.3", qaV + ".88.32", qaV + ".88.43", qaV + ".88.46"}},
+			Walk: []string{qaV + ".146", qaV + ".88.14", qaV + ".88.46"}},
 		// General, VLAN ingress rate limit (two spellings; running shows which took).
 		{Name: "vlan-rate",
-			On:   "vlan database\nvlan 3999\nexit\nrate-limit 3999 1000 burst 128000\nrate-limit vlan 3999 1000",
-			Off:  "no rate-limit 3999\nno rate-limit vlan 3999\nvlan database\nno vlan 3999\nexit",
-			Walk: []string{qaV + ".59.6.8", qaV + ".88.13", qaV + ".77"}},
+			On:   "vlan database\nvlan 3999\nexit\nrate-limit 3999 1000\nrate-limit 3999 2000 burst 3000\ninterface vlan 3999\nrate-limit 3000\nexit",
+			Off:  "no rate-limit 3999\ninterface vlan 3999\nno rate-limit\nexit\nvlan database\nno vlan 3999\nexit",
+			Walk: []string{qaV + ".59.6.8", qaV + ".59.6.6", qaV + ".59.16"}},
+		// iSCSI frames' priority, as the CLI sets it (what VPT 0 means).
+		{Name: "iscsi-qos",
+			On:   "iscsi quality-of-service vpt 5\niscsi quality-of-service dscp 40\niscsi quality-of-service queue 6\niscsi quality-of-service remark",
+			Off:  "no iscsi quality-of-service",
+			Walk: []string{qaV + ".232"}},
+		// Advanced mode with an aggregate policer used by a class, a
+		// set-queue action, and the statistics counters.
+		{Name: "advanced-agg",
+			On: "qos advanced\n" + acl + "\nqos aggregate-policer sbs-probe-agg 2000 8192 exceed-action drop\n" +
+				"class-map sbs-probe-c match-any\nmatch access-group sbs-probe-ip\nexit\n" +
+				"policy-map sbs-probe-p\nclass sbs-probe-c\nset queue 3\npolice aggregate sbs-probe-agg\nexit\nexit\n" +
+				"interface " + port + "\nservice-policy input sbs-probe-p\nexit\n" +
+				"qos statistics aggregate-policer sbs-probe-agg\nqos statistics queues 1 all all all\nqos statistics queues 2 all all " + port,
+			Off: "no qos statistics queues 2\nno qos statistics queues 1\nno qos statistics aggregate-policer sbs-probe-agg\n" +
+				"interface " + port + "\nno service-policy input\nexit\nno policy-map sbs-probe-p\nno class-map sbs-probe-c\n" +
+				"no qos aggregate-policer sbs-probe-agg\n" + noAcl + "\nqos basic",
+			Walk: []string{qaV + ".88.9", qaV + ".88.10", qaV + ".88.11", qaV + ".88.12", qaV + ".88.13.1.3", qaV + ".88.25", qaV + ".88.26",
+				qaV + ".88.35", qaV + ".88.39", qaV + ".88.47"}},
 		// Access control: a standard IP ACL (IPv4 per interface ACL).
 		{Name: "acl-std",
 			On:   "ip access-list sbs-probe-std\npermit 198.18.99.0 0.0.0.255\nexit",
@@ -91,11 +109,11 @@ func qosAclFeatures(port string) []qaFeature {
 				"qos aggregate-policer sbs-probe-agg 1000 4096 exceed-action drop\n" +
 				"policy-map sbs-probe-p\nclass sbs-probe-c\nset dscp 10\npolice 1000 4096 exceed-action drop\nexit\nexit\n" +
 				"interface " + port + "\nservice-policy input sbs-probe-p\nexit\n" +
-				"qos statistics policer " + port + " sbs-probe-p sbs-probe-c\nqos statistics queues 1 all all all",
-			Off: "no qos statistics queues 1\nno qos statistics policer " + port + " sbs-probe-p sbs-probe-c\n" +
+				"qos statistics policer " + port + " sbs-probe-p sbs-probe-c\nqos statistics policer GigabitEthernet1/0/4 sbs-probe-p sbs-probe-c",
+			Off: "no qos statistics policer " + port + " sbs-probe-p sbs-probe-c\nno qos statistics policer GigabitEthernet1/0/4 sbs-probe-p sbs-probe-c\n" +
 				"interface " + port + "\nno service-policy input\nexit\nno policy-map sbs-probe-p\nno qos aggregate-policer sbs-probe-agg\n" +
 				"no class-map sbs-probe-c\n" + noAcl + "\nqos basic",
-			Walk: []string{qaV + ".88.4", qaV + ".88.5", qaV + ".88.6", qaV + ".88.8", qaV + ".88.9", qaV + ".88.10", qaV + ".88.11",
+			Walk: []string{qaV + ".88.4", qaV + ".88.5", qaV + ".88.6", qaV + ".88.8", qaV + ".88.9", qaV + ".88.10", qaV + ".88.11", qaV + ".88.25", qaV + ".88.31",
 				qaV + ".88.12", qaV + ".88.13", qaV + ".88.26", qaV + ".88.35", qaV + ".88.39", qaV + ".88.46", qaV + ".88.47", qaV + ".59"}},
 	}
 }
@@ -132,6 +150,7 @@ func runQosAclProbe(k *labkit.Kit, a Args) int {
 	}
 	os.MkdirAll(a.OutDir, 0o755)
 	os.WriteFile(filepath.Join(a.OutDir, "running-qos-before.txt"), []byte(qaQosLines(before)), 0o644)
+	k.Sayf("  running has %d lines, %d of them QoS, ACL or iSCSI", strings.Count(before, "\n"), strings.Count(qaQosLines(before), "\n")-1)
 	same := func(label string) (bool, []string, []string) {
 		now, err := k.FetchConfig("running", 60*time.Second)
 		if err != nil {
