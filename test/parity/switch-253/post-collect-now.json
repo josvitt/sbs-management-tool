@@ -346,6 +346,21 @@
       "value": 0,
       "display": "0",
       "oid": "1.3.6.1.4.1.9.6.1.101.92.2.2.20.0"
+     },
+     "rlAAAAccountingDot1xInterimUpdateInterval": {
+      "display": "0",
+      "oid": "1.3.6.1.4.1.9.6.1.101.79.89.0",
+      "value": 0
+     },
+     "rlAAAAccountingDot1xMethod": {
+      "display": "none (1)",
+      "oid": "1.3.6.1.4.1.9.6.1.101.79.56.0",
+      "value": 1
+     },
+     "rlAAAAccountingMngMethod": {
+      "display": "none (1)",
+      "oid": "1.3.6.1.4.1.9.6.1.101.79.55.0",
+      "value": 1
      }
     },
     "failed": [],
@@ -26689,7 +26704,9 @@
         "name": "R1kxxxxx",
         "privilege": 15,
         "locked": false,
-        "failedLogins": 0
+        "failedLogins": 0,
+        "passwordExpires": null,
+        "passwordSet": "2026-12-08"
        }
       ],
       "rules": {
@@ -26700,8 +26717,10 @@
        "notUserName": null,
        "notMaker": null,
        "notSequence": null,
-       "excluded": []
-      }
+       "excluded": [],
+       "notOld": null
+      },
+      "passwordRecovery": true
      },
      "access": {
       "telnet": false,
@@ -33127,7 +33146,8 @@
       "webHttpsMaxSec": 0,
       "passwordDays": 0,
       "delaySec": 0,
-      "delayNowSec": 0
+      "delayNowSec": 0,
+      "passwordHistory": 0
      },
      "methods": {
       "ways": [
@@ -33370,7 +33390,9 @@
          "TACACS+"
         ]
        }
-      ]
+      ],
+      "authorizeConfig": false,
+      "authorizeConsole": false
      }
     },
     "phonepower": {

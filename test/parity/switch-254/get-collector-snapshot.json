@@ -32942,8 +32942,10 @@
        "notUserName": null,
        "notMaker": null,
        "notSequence": null,
-       "excluded": []
-      }
+       "excluded": [],
+       "notOld": null
+      },
+      "passwordRecovery": null
      },
      "access": {
       "telnet": false,
@@ -33477,11 +33479,14 @@
       "webHttpsMaxSec": null,
       "passwordDays": null,
       "delaySec": null,
-      "delayNowSec": null
+      "delayNowSec": null,
+      "passwordHistory": null
      },
      "methods": {
       "ways": [],
-      "commands": []
+      "commands": [],
+      "authorizeConfig": null,
+      "authorizeConsole": null
      }
     },
     "phonepower": {

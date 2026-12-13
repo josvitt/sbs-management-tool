@@ -1437,6 +1437,12 @@ Read on .253 (C1300-24MGP-4X, 4.1.9.92), 13 Dec 2026, lab probe
   recovery from the console at boot works and keeps the configuration. True
   makes a recovery erase the configuration (CLI `no service
   password-recovery`). The app shows "Password recovery" on, the inverse.
+  After a change to it, .253 refused every SET for some seconds with
+  ResourceUnavailable, "Configuration data-base could not be locked" (lab
+  test `aaa-settings`, 13 Dec 2026: the set-back 1 s later and every write
+  after it in the next 2 s; free again within 30 s). The app now repeats
+  the same value until the switch takes it (at most about 60 s) before it
+  answers, so the next change is not refused; the answer says how long.
 - `rlAAAAccountingMngMethod` (V.79.55) and `rlAAAAccountingDot1xMethod`
   (V.79.56), `RlAAAAccountingMethod` none(1), radius(2), tacacs(3): both 1.
   `rlAAAAccountingDot1xInterimUpdateInterval` (V.79.89, minutes, 0 off): 0.

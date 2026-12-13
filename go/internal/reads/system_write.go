@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // switch-system.js writes: time zone, summer time, SNTP, the clock, local
@@ -843,7 +844,32 @@ func (r *R) SetPasswordRecovery(on bool) (M, error) {
 	}
 	out := t.M()
 	out["on"] = on
+	out["settledSec"] = r.waitConfigUnlocked(I(oid, v))
 	return out, nil
+}
+
+// configLocked is the answer of a switch whose configuration database is
+// held: after a password recovery change .253 (4.1.9.92) refuses every SET
+// with ResourceUnavailable "Configuration data-base could not be locked"
+// for some seconds (13 Dec 2026, lab test aaa-settings).
+var configLocked = regexp.MustCompile(`(?i)could not be locked`)
+
+// pause waits between tries of waitConfigUnlocked; a test makes it short.
+var pause = func() { time.Sleep(2 * time.Second) }
+
+// waitConfigUnlocked repeats a SET that changes nothing (the value just
+// set) until the switch takes it, so the next write is not refused; at most
+// about 60 seconds. It returns the seconds waited.
+func (r *R) waitConfigUnlocked(same SetVBAlias) int {
+	start := time.Now()
+	for i := 0; i < 30; i++ {
+		err := r.SetVarbinds(same)
+		if err == nil || !configLocked.MatchString(err.Error()) {
+			break
+		}
+		pause()
+	}
+	return int(time.Since(start).Round(time.Second) / time.Second)
 }
 
 // SetAutoProvision is setAutoProvision: 'config', 'firmware' or 'pnp'.

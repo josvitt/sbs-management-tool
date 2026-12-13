@@ -15949,8 +15949,9 @@
     const rec = d.users ? d.users.passwordRecovery : null;
     if (rec != null) {
       mountSettings(body, s, p, 'system:pwrecovery', [settingRow('recovery', 'Password recovery',
-        rec ? 'Someone at the console port can reset the passwords while the switch starts, and keep its configuration.'
-          : 'A password reset at the console port while the switch starts erases the whole configuration.',
+        (rec ? 'Someone at the console port can reset the passwords while the switch starts, and keep its configuration.'
+          : 'A password reset at the console port while the switch starts erases the whole configuration.') +
+          ' The switch takes some seconds to finish a change to this, and holds other changes until then.',
         toggleCell(rec, (btn) => panelWrite('system', btn, s, '/api/system/password-recovery', { on: !rec },
           rec ? 'Turn password recovery off' : 'Turn password recovery on'), { label: 'Password recovery' }))]);
     }

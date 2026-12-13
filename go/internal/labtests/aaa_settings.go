@@ -53,11 +53,13 @@ func runAaaSettings(k *labkit.Kit, a Args) int {
 			d = "via " + via(r)
 		}
 		k.Check(fmt.Sprintf("the switch took password recovery %v", !on), r.HTTPOK, d)
+		k.Say("  the switch held other writes for " + labkit.Enc(r.J("settledSec").V) + " s after it")
 		n, _ := k.Num(recovery)
 		k.Check("it reads back", (n == 2) == !on)
 		back := k.Post("/api/system/password-recovery", labkit.M{"on": on})
 		n, _ = k.Num(recovery)
 		k.Check("set back", back.HTTPOK && n == was, back.Error())
+		k.Say("  and for " + labkit.Enc(back.J("settledSec").V) + " s after the set-back")
 		return nil
 	})
 

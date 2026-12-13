@@ -1,0 +1,23 @@
+{
+ "name": "POST /api/stack/locate",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/stack/locate",
+  "body": {
+   "seconds": 10,
+   "target": {
+    "host": "192.0.2.10"
+   },
+   "unit": 1
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "seconds": 10,
+   "unit": 1
+  }
+ }
+}
