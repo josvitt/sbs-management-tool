@@ -57,9 +57,8 @@ func TestPasswordRecoveryWritesTheDisableObject(t *testing.T) {
 		if _, err := r.SetPasswordRecovery(c.on); err != nil {
 			t.Errorf("on %v: %v", c.on, err)
 		}
-		// The SET, then the same value again to see the switch is free.
-		if got := sent(sw); len(got) != 2 || got[0] != c.want || got[1] != c.want {
-			t.Errorf("on %v sent %q, want %q twice", c.on, got, c.want)
+		if got := sent(sw); len(got) != 1 || got[0] != c.want {
+			t.Errorf("on %v sent %q, want %q", c.on, got, c.want)
 		}
 	}
 }

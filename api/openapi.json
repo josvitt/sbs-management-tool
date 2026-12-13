@@ -18590,16 +18590,12 @@
           },
           "via": {
            "type": "string"
-          },
-          "settledSec": {
-           "type": "integer"
           }
          },
          "required": [
           "ok",
           "on",
           "refused",
-          "settledSec",
           "via"
          ],
          "type": "object"
