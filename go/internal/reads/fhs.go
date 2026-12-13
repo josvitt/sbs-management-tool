@@ -196,34 +196,30 @@ func fhsLimit(v any) any {
 	return n
 }
 
-// FhsEnabled is each feature's VLAN list, read by GET (four columns of
-// row 1 each, one request). The second answer is false when the switch
-// answered none of them.
+// FhsEnabled is each feature's VLAN list, read by GET: one request per
+// feature (its four 128-byte columns of row 1). All 24 in one GET is too big
+// for the switch's answer (tooBig on .253, 4.1.9.92). The second answer is
+// false when the switch answered none of them.
 func (r *R) FhsEnabled() (map[string]L, bool, error) {
-	var oids []string
-	for _, f := range FhsFeatures {
-		for p := 0; p < 4; p++ {
-			oids = append(oids, fhsEnableOID(f.N, p))
-		}
-	}
-	vbs, err := r.GetChunk(oids)
-	if err != nil {
-		return nil, false, err
-	}
 	out := map[string]L{}
 	any := false
-	for i, f := range FhsFeatures {
-		var lists [][]byte
-		for p := 0; p < 4; p++ {
-			at := i*4 + p
-			if at < len(vbs) && !vbs[at].IsErr() {
-				if b, ok := vbs[at].Value.([]byte); ok {
-					lists = append(lists, b)
+	for _, f := range FhsFeatures {
+		oids := make([]string, 4)
+		for p := range oids {
+			oids[p] = fhsEnableOID(f.N, p)
+		}
+		vbs, err := r.GetChunk(oids)
+		if err != nil {
+			return nil, false, err
+		}
+		lists := make([][]byte, 4)
+		for p := range lists {
+			if p < len(vbs) && !vbs[p].IsErr() {
+				if b, ok := vbs[p].Value.([]byte); ok {
+					lists[p] = b
 					any = true
-					continue
 				}
 			}
-			lists = append(lists, nil)
 		}
 		out[f.Key] = vlansOfLists(lists)
 	}
