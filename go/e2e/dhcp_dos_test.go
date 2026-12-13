@@ -62,13 +62,52 @@ func TestDHCPRelayRefusesABadServer(t *testing.T) {
 func TestDoSProtectionModeAndRange(t *testing.T) {
 	p := open(t, dos()...)
 	openSection(p, "Security", "Denial of Service Prevention")
-	p.GetByText("DoS prevention is off, so none of these rules are applied now.").ToBeVisible()
+	// Hidden until on (MODULE-STANDARD A5): with DoS prevention off, only its mode shows.
+	p.GetByText("Choose which rules DoS prevention applies to see and change them.").ToBeVisible()
+	p.GetByRole("switch", Name("Drop SYN and FIN")).ToHaveCount(0)
+	p.GetByRole("textbox", Name("Mask")).ToHaveCount(0)
 	p.GetByRole("combobox", Name("DoS prevention")).SelectOption("switch-wide")
 	p.GetByRole("row", Name(R(`^DoS prevention`))).GetByRole("button", Name("Set")).Click()
-	p.GetByText("DoS prevention is off, so none of these rules are applied now.").ToBeHidden()
+	p.GetByText("Choose which rules DoS prevention applies to see and change them.").ToBeHidden()
+	p.GetByRole("switch", Name("Drop SYN and FIN")).ToBeVisible()
 
 	p.GetByRole("textbox", Name("Address"), Exact()).Fill("203.0.113.0")
 	p.GetByRole("textbox", Name("Mask")).Fill("255.255.255.0")
 	p.GetByRole("button", Name("Add range")).Click()
 	p.GetByRole("row", Name(R(`^203\.0\.113\.0 255\.255\.255\.0`))).ToBeVisible()
+}
+
+// A rule the switch keeps while DoS prevention is off is named, not hidden away.
+func TestDoSOffNamesWhatItKeeps(t *testing.T) {
+	p := open(t, over(dos(), v(vendor+".120.10.0", tInt, 2), v(vendor+".120.2.1.2.1", tInt, 1))...)
+	openSection(p, "Security", "Denial of Service Prevention")
+	p.GetByText(R(`Kept for when it is on: SYN flood protection report only; Stacheldraht blocked\.`)).ToBeVisible()
+	p.GetByRole("combobox", Name("SYN flood protection")).ToHaveCount(0)
+}
+
+// With DHCP relay off, its servers and VLANs are hidden and counted.
+func TestDHCPRelayOffHidesItsServers(t *testing.T) {
+	p := open(t, over(relay(), v(vendor+".38.25.0", tInt, 2))...)
+	openSection(p, "IPv4 Configuration", "DHCP Snooping/Relay")
+	p.GetByText(R(`Turn on DHCP relay to choose its servers .* Kept for when it is on: 1 server; 1 VLAN set to relay\.`)).ToBeVisible()
+	p.GetByRole("textbox", Name("Server address")).ToHaveCount(0)
+	p.GetByRole("switch", Name("DHCP relay")).Click()
+	p.GetByRole("textbox", Name("Server address")).ToBeVisible()
+}
+
+// over is base with the values in top put in place of any it already holds.
+func over(base []testswitch.Varbind, top ...testswitch.Varbind) []testswitch.Varbind {
+	out := []testswitch.Varbind{}
+	for _, b := range base {
+		keep := true
+		for _, t := range top {
+			if t.OID == b.OID {
+				keep = false
+			}
+		}
+		if keep {
+			out = append(out, b)
+		}
+	}
+	return append(out, top...)
 }

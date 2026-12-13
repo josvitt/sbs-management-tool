@@ -90,11 +90,21 @@
     });
     timeCtl.appendChild(gtime); timeCtl.appendChild(tSet);
 
+    // Turning port-based sign-in off opens every 802.1X port, so it asks twice (B8).
+    const onRow = settingRow('on', 'Port-based sign-in (802.1X)', 'Devices must sign in before the port lets traffic through, on ports set to ask.',
+      toggleCell(isOn, (btn) => d1xWrite(s, btn, [{ oid: DOT1X_G.sysAuth.oid + '.0', type: 'Integer', value: isOn ? 2 : 1 }],
+        isOn ? 'Turn off 802.1X' : 'Turn on 802.1X'), { danger: true, label: 'Port-based sign-in (802.1X)', confirmText: 'Tap again to turn off 802.1X' }));
+    // Hidden until on (A5): with 802.1X off, its guest VLAN, MAC
+    // authentication and traps are not drawn.
+    const kept = isOn ? [] : [curGuest !== '0' && 'guest VLAN ' + curGuest];
+    if (gateMoved(s, p, 'd1x', [isOn, kept])) return true;
+    if (!isOn) {
+      mountSettings(body, s, p, 'd1x:sw', [onRow]);
+      if (!s._ktReconcile) body.appendChild(offNote('Turn on port-based sign-in to set its guest VLAN, MAC authentication and traps', kept));
+      return true;
+    }
     mountSettings(body, s, p, 'd1x:sw', [
-      // Turning port-based sign-in off opens every 802.1X port, so it asks twice (B8).
-      settingRow('on', 'Port-based sign-in (802.1X)', 'Devices must sign in before the port lets traffic through, on ports set to ask.',
-        toggleCell(isOn, (btn) => d1xWrite(s, btn, [{ oid: DOT1X_G.sysAuth.oid + '.0', type: 'Integer', value: isOn ? 2 : 1 }],
-          isOn ? 'Turn off 802.1X' : 'Turn on 802.1X'), { danger: true, label: 'Port-based sign-in (802.1X)', confirmText: 'Tap again to turn off 802.1X' })),
+      onRow,
       // rldot1xGuestVlanVID is a VlanIndex - this firmware wants it as Gauge,
       // not Integer (Integer gave WrongType), matching the switchport VLAN writes.
       settingRow('guest', 'Guest VLAN', 'Where devices go when they can’t sign in.',
