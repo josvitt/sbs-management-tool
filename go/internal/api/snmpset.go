@@ -220,7 +220,7 @@ func (s *Server) snmpSet(w http.ResponseWriter, r *http.Request) {
 			types[i] = v.OID
 		}
 		log.Printf("[snmp] SET request: %s %s", t["host"], strings.Join(types, " "))
-		withDeadline(w, func() (int, any) {
+		withDeadlineOf(w, setDeadline, func() (int, any) {
 			defer end()
 			defer sess.Close()
 			out, err := sess.Set(vbs)
