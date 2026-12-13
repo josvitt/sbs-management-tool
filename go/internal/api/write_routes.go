@@ -359,7 +359,39 @@ func (s *Server) qosWrites() {
 	})
 	w("/api/qos/cos-map", "CoS queue map changed", func(r *R, b map[string]any) (M, error) { return r.SetCosQueue(arg(b, "cos"), arg(b, "queue")) })
 	w("/api/qos/dscp-map", "DSCP queue map changed", func(r *R, b map[string]any) (M, error) { return r.SetDscpQueue(arg(b, "dscp"), arg(b, "queue")) })
-	w("/api/qos/restore-map", "QoS queue map put back to defaults", func(r *R, b map[string]any) (M, error) { return r.RestoreQosMap(b["map"]) })
+	w("/api/qos/dscp-override", "Override ingress DSCP changed", func(r *R, b map[string]any) (M, error) { return r.SetQosDscpOverride(reads.Truthy(b["on"])) })
+	w("/api/qos/dscp-remap", "DSCP map changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetQosDscpRemap(b["map"], arg(b, "dscp"), b["to"], b["exceed"])
+	})
+	w("/api/qos/iscsi", "iSCSI QoS turned on or off", func(r *R, b map[string]any) (M, error) { return r.SetIscsi(reads.Truthy(b["on"])) })
+	w("/api/qos/iscsi/profile", "iSCSI QoS settings changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetIscsiProfile(arg(b, "vpt"), arg(b, "dscp"), arg(b, "queue"))
+	})
+	w("/api/qos/iscsi/flow/add", "iSCSI target added", func(r *R, b map[string]any) (M, error) { return r.AddIscsiFlow(arg(b, "port"), b["address"]) })
+	w("/api/qos/iscsi/flow/remove", "iSCSI target removed", func(r *R, b map[string]any) (M, error) { return r.RemoveIscsiFlow(arg(b, "port"), b["address"]) })
+	w("/api/qos/tcp-congestion", "TCP congestion avoidance changed (from the next restart)", func(r *R, b map[string]any) (M, error) {
+		return r.SetTcpCongestion(reads.Truthy(b["on"]))
+	})
+	w("/api/qos/vlan-rate", "VLAN ingress rate limit changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetVlanRate(arg(b, "vlan"), arg(b, "cir"), arg(b, "cbs"))
+	})
+	w("/api/qos/ports-trusted", "Advanced mode port default changed", func(r *R, b map[string]any) (M, error) { return r.SetQosPortsTrusted(reads.Truthy(b["on"])) })
+	w("/api/qos/policer/add", "Aggregate policer added", func(r *R, b map[string]any) (M, error) {
+		return r.AddQosPolicer(b["name"], arg(b, "cir"), arg(b, "cbs"), b["exceed"])
+	})
+	w("/api/qos/policer/delete", "Aggregate policer deleted", func(r *R, b map[string]any) (M, error) { return r.DeleteQosPolicer(arg(b, "index")) })
+	w("/api/qos/class/add", "Class map added", func(r *R, b map[string]any) (M, error) { return r.AddQosClass(b["name"], b["acls"], b["matchAll"]) })
+	w("/api/qos/class/delete", "Class map deleted", func(r *R, b map[string]any) (M, error) { return r.DeleteQosClass(arg(b, "index")) })
+	w("/api/qos/policy/add", "Policy map added", func(r *R, b map[string]any) (M, error) { return r.AddQosPolicy(b["name"]) })
+	w("/api/qos/policy/delete", "Policy map deleted", func(r *R, b map[string]any) (M, error) { return r.DeleteQosPolicy(arg(b, "index")) })
+	w("/api/qos/policy/class", "Class map in a policy map set", func(r *R, b map[string]any) (M, error) {
+		return r.SetQosPolicyClass(arg(b, "policy"), arg(b, "class"), b["action"], arg(b, "value"), b["policer"])
+	})
+	w("/api/qos/policy/class/remove", "Class map taken out of a policy map", func(r *R, b map[string]any) (M, error) {
+		return r.RemoveQosPolicyClass(arg(b, "policy"), arg(b, "class"))
+	})
+	w("/api/qos/policy/bind", "Policy map on a port changed", func(r *R, b map[string]any) (M, error) { return r.BindQosPolicy(arg(b, "port"), arg(b, "policy")) })
+	w("/api/qos/restore-map", "QoS map put back to defaults", func(r *R, b map[string]any) (M, error) { return r.RestoreQosMap(b["map"]) })
 }
 
 // routes/port-features.js

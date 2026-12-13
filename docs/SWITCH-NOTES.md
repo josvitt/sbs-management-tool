@@ -924,6 +924,79 @@ recording.
   and DSCP 10 moved and put back (CoS with "Put back the defaults"), and
   the end state matched the start. Every write took its first form.
 
+- **DSCP override and out of profile DSCP** (13 Dec 2026, .253, 4.1.9.92,
+  `qos-acl-probe` and `qos-maps`). `qos map dscp-mutation 10 to 12` set
+  rlQosDscpMutationTable (V.88.15.1) .2.10 = 12, and `qos dscp-mutation`
+  (Override ingress DSCP) set rlQosDscpMutationEnable (V.88.46.1.6) to true
+  (1, false 2). Both tables have a row for every DSCP 0 to 63, each mapping
+  to itself by default. The out of profile table is rlQosDscpRemarkTable
+  (V.88.16.1): .2 the new DSCP when a policer's violate action remarks, .3
+  when its exceed action does. The switch refuses an out of profile value
+  in another queue with ResourceUnavailable, "The re-mapped dscp must be
+  mapped to the same queue as the mapped dscp" (10 to 8, queue 6 to queue
+  1); `qos map policed-dscp 10 to 8` was dropped from the merge for the same
+  reason. The app checks the DSCP to queue map first and the page offers
+  only values in the same queue. Override ingress DSCP is taken only in
+  basic mode with the trust on DSCP (the MIB says so); the app says so
+  rather than sending it otherwise.
+- **iSCSI** is CISCOSB-qosappl (V.232.1). rlIscsiQosEnable (.1.0, true 1 /
+  false 2); `iscsi enable` set it to 1. rlIscsiQosFlowTable (.2.1) has the
+  two default targets, TCP 860 and 3260 at any address, indexed
+  <port>.<flow type 1 ipv4>.<address type 1>.<4>.<a.b.c.d> with only the
+  RowStatus (.5) readable. The app adds a target with createAndGo on .5 and
+  removes it with destroy. rlIscsiQosProfileTable (.3.1) row 1 holds VPT
+  (.2), DSCP (.3) and queue (.4), 0, 0 and 7 on .253; one PDU of all three
+  is taken. `qos-maps` set them to 5, 40 and 8, added 198.18.99.5:3270,
+  turned iSCSI on and back, and put everything back.
+- **ACL binding and rule space.** Binding an ACL to gi1/0/4
+  (`service-acl input`) filled rlQosAclBoundIfTable (V.88.53.1) for that
+  ACL with the port list and VLAN lists, and rlQosIfAclIn (V.88.13.1.14.4.2)
+  with the ACL index. The classifier use (V.88.36) went from 86 to 96 rules
+  on unit 1; it counts rules differently from the TCAM pool the app shows
+  under Drops and hardware (122 of 938), so the app keeps the TCAM view.
+- **TCP congestion avoidance** is CISCOSB-wrandomtaildrop (V.146):
+  CurrentStatus (.1.0, read only) and StatusAfterReset (.2.0). The MIB's
+  enumeration is right: 0 is enabled, 1 disabled. `qos wrr-queue wrtd` set
+  StatusAfterReset from 1 to 0 and left CurrentStatus 1 (13 Dec 2026, .253,
+  4.1.9.92); the change takes effect at the next reboot.
+- **VLAN ingress rate limit** is rlPolicyVlanConfigurationTable
+  (V.59.6.8.1), index the VLAN: .2 on (TruthValue), .3 CIR, .4 CBS, .5
+  RowStatus. Empty on .253. The CLI forms `rate-limit 3999 1000`,
+  `rate-limit 3999 2000 burst 3000` and `rate-limit 3000` under `interface
+  vlan 3999` all left running and the table unchanged (13 Dec 2026).
+- **Advanced mode rows** (`qos-acl-probe`, 13 Dec 2026, .253, 4.1.9.92).
+  Each name gets the index rlQosFreeIndexesTable (V.88.25.1.2.<table>; 4
+  ACL, 5 class map, 6 policy map, 7 policer) names, which then moves on.
+  A class map (V.88.9.1) carries its matches as ACL indexes (Match1 .7,
+  Match2 .8, Match3 .14; Type .3 1 match-all, 2 match-any) and also the
+  action given to it inside its policy map: `set queue 3` wrote Action .4 =
+  4 and MarkValue .5 = 3, `set dscp 10` Action 3 and 10, and `police
+  aggregate` the policer's index in Policer .6. A `police` line inside the
+  class makes a single policer named Policer-cm-<class index> instead. An
+  aggregate policer (V.88.10.1) is Type .3 = 2, CIR .4 (kb/s), CBS .5
+  (bytes), Action .6 (1 none, 2 drop, 3 remark). A policy map (V.88.11.1) is
+  the name and status; the class joins it through
+  rlQosPolicyClassPriorityRefTable (V.88.39.1, index priority then a second
+  number that was the class and the policy map index both times; .2 class,
+  .3 policy map). `service-policy input` sets rlQosIfPolicyMapPointerIn
+  (V.88.13.1.3.<ifIndex>.2) and IsBoundToInterface (.88.11.1.4) reads 1.
+  `qos statistics aggregate-policer` made a row in V.88.35.3.
+- **Advanced mode tables need advanced mode.** In basic mode .253 refuses
+  every write to the policer, class map and policy map tables with
+  ResourceUnavailable ("Cannot access policer table while system is not in
+  QoS advance mode", the same for class-map and policy-map), and turning on
+  the trust of ports with no policy map (V.88.46.1.5) with WrongValue
+  ("Advanced port default trust state can be enabled, only in qos advanced
+  mode"); turning it off is taken. Reads work in either mode. The app
+  refuses first with that reason and shows the forms only in advanced mode
+  (`qos-advanced`, 13 Dec 2026, 4.1.9.92).
+- **VLAN rate limit over SNMP.** createAndGo of .2 true, .3, .4 and .5 in one
+  PDU made the row on .253, a plain SET of .2 to .4 changed it, and destroy
+  removed it. Running shows it only as a `snmp-server set
+  rlPolicyVlanConfigurationTable ...` line, so the CLI has no command of its
+  own for it, and the unit (the MIB says bits a second; the GUI says kb/s)
+  is not proven. The app writes the value as given in kb/s.
+
 ## RMON and sFlow (`switch-monitor.js`, `37-monitor.js`)
 
 Probed 2 Dec 2026 on .253 (C1300, 4.1.9.92) with
