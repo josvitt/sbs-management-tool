@@ -189,7 +189,26 @@ func runTime(k *labkit.Kit, a Args) int {
 
 	final := k.PutBackChanged(before, spec)
 	k.Check("every setting reads as it did before", len(final) == 0, strings.Join(final, " | "))
-	end := diff()
+	// Other lab tests may run against the same switch at the same time; only
+	// time and SNTP lines (and the "!" a key leaves) are this test's.
+	end := "?"
+	if now := running(); now != nil && base != nil {
+		var mine, other []string
+		for _, l := range lineChanges(base, now) {
+			if timeLine(l) {
+				mine = append(mine, l)
+			} else {
+				other = append(other, l)
+			}
+		}
+		if len(other) > 0 {
+			k.Say("  running configuration lines this test never writes changed too (another test?): " + labkit.JSON(other))
+		}
+		end = "no change"
+		if len(mine) > 0 {
+			end = labkit.JSON(mine)
+		}
+	}
 	k.Check("the running configuration is as it was", end == "no change", end)
 	k.Say("read after: " + state().String())
 	if len(final) == 0 && end == "no change" {
@@ -198,6 +217,14 @@ func runTime(k *labkit.Kit, a Args) int {
 		k.Say("NOT RESTORED")
 	}
 	return k.Finish("", true, "")
+}
+
+// timeLine says whether a running-configuration diff line belongs to the
+// settings this test writes.
+func timeLine(l string) bool {
+	l = strings.TrimLeft(l, "+-")
+	return l == "!" || strings.Contains(l, "clock") || strings.Contains(l, "sntp") ||
+		strings.Contains(l, "rlSntp") || strings.Contains(l, "rlTime")
 }
 
 // maskKeyLine hides an SNTP authentication key's value in a configuration
@@ -214,6 +241,15 @@ func maskKeyLine(l string) string {
 
 // lineDiff is the lines added (+) and dropped (-) from a to b, or "no change".
 func lineDiff(a, b []string) string {
+	out := lineChanges(a, b)
+	if len(out) == 0 {
+		return "no change"
+	}
+	return labkit.JSON(out)
+}
+
+// lineChanges is the lines added (+) and dropped (-) from a to b.
+func lineChanges(a, b []string) []string {
 	in := func(l []string) map[string]int {
 		m := map[string]int{}
 		for _, x := range l {
@@ -238,8 +274,5 @@ func lineDiff(a, b []string) string {
 		}
 		out = append(out, "-"+strings.TrimSpace(x))
 	}
-	if len(out) == 0 {
-		return "no change"
-	}
-	return labkit.JSON(out)
+	return out
 }

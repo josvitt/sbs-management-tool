@@ -211,14 +211,6 @@
     return true;
   }
 
-  // One Time Settings setting (/api/system/time) and one server's polling or key.
-  function timeWrite(s, btn, body, what) {
-    return panelWrite('system', btn, s, '/api/system/time', body, what);
-  }
-  function serverWrite(s, btn, body, what) {
-    return panelWrite('system', btn, s, '/api/system/sntp/server/set', body, what);
-  }
-
   // A time in milliseconds: "12 ms", "-0.4 ms", "1.25 s".
   function msWords(ms) {
     if (ms == null) return '—';
@@ -462,14 +454,14 @@
         { cellNode: actGroup([actBtn('Change', () => openTabbedPopout(s, 'Summer time', [summerTimeTab(s)], []), null, 'Change summer time')]),
           sig: 'dst:' + JSON.stringify(t.dst || {}) }),
       settingRow('source', 'Clock source', 'SNTP servers keep the clock right. Off, the switch runs on its own clock.',
-        t.method == null ? { v: 'Not reported' } : toggleCell(t.method === 'sntp', (btn) => timeWrite(s, btn, { setting: 'source', on: t.method !== 'sntp' },
+        t.method == null ? { v: 'Not reported' } : toggleCell(t.method === 'sntp', (btn) => panelWrite('system', btn, s, '/api/system/time', { setting: 'source', on: t.method !== 'sntp' },
           t.method === 'sntp' ? 'Stop using SNTP as the clock source' : 'Use SNTP as the clock source'), { label: 'Clock source: SNTP servers' })),
       settingRow('pcClock', 'Set from a browser', 'When the clock has no other source, the switch takes the time from the computer that signs in to its own web page.',
-        toggleCell(t.pcClock, (btn) => timeWrite(s, btn, { setting: 'pcClock', on: !t.pcClock },
+        toggleCell(t.pcClock, (btn) => panelWrite('system', btn, s, '/api/system/time', { setting: 'pcClock', on: !t.pcClock },
           t.pcClock ? 'Stop setting the clock from a browser' : 'Set the clock from a browser'), { label: 'Set the clock from a browser' })),
       settingRow('dhcpZone', 'Time zone from DHCP', 'Takes the time zone and summer time from the DHCP server (option 100) instead of the settings above.' +
         (t.dhcpZoneLearned ? ' Learned ' + utcOffsetWords({ zoneOffset: t.dhcpZoneLearned.offset, zoneCode: t.dhcpZoneLearned.code }) + '.' : ''),
-        toggleCell(t.dhcpZone, (btn) => timeWrite(s, btn, { setting: 'dhcpZone', on: !t.dhcpZone },
+        toggleCell(t.dhcpZone, (btn) => panelWrite('system', btn, s, '/api/system/time', { setting: 'dhcpZone', on: !t.dhcpZone },
           t.dhcpZone ? 'Stop taking the time zone from DHCP' : 'Take the time zone from DHCP'), { label: 'Time zone from DHCP' }))
     ]);
 
@@ -489,10 +481,10 @@
         sntp.unicast == null ? { v: 'Not reported' } : toggleCell(!!sntp.unicast, (btn) => panelWrite('system', btn, s, '/api/system/sntp', { on: !sntp.unicast },
           sntp.unicast ? 'Turn SNTP off' : 'Turn SNTP on'), { label: 'SNTP client' })),
       settingRow('poll', 'Polling', 'Asks the servers again every poll interval. Off, it asks once, when the switch starts.',
-        toggleCell(sntp.poll, (btn) => timeWrite(s, btn, { setting: 'poll', on: !sntp.poll }, sntp.poll ? 'Turn polling off' : 'Turn polling on'), { label: 'Polling' })),
+        toggleCell(sntp.poll, (btn) => panelWrite('system', btn, s, '/api/system/time', { setting: 'poll', on: !sntp.poll }, sntp.poll ? 'Turn polling off' : 'Turn polling on'), { label: 'Polling' })),
       settingRow('interval', 'Poll interval', 'Seconds between polls, 60 to 86400. The switch’s default is 1024.',
         sntp.pollIntervalSec == null ? { v: 'Not reported' } : { cellNode: numberSet(sntp.pollIntervalSec, 60, 86400,
-          (n, btn) => timeWrite(s, btn, { setting: 'interval', value: n }, 'Set the poll interval'), 'Poll interval, seconds', 's'), sig: 'iv:' + sntp.pollIntervalSec })
+          (n, btn) => panelWrite('system', btn, s, '/api/system/time', { setting: 'interval', value: n }, 'Set the poll interval'), 'Poll interval, seconds', 's'), sig: 'iv:' + sntp.pollIntervalSec })
     ]);
 
     const keys = sntp.keys || [];
@@ -502,14 +494,14 @@
       mountInto(body, s, p, 'system:sntp', ['Server', 'Polled', 'Stratum', 'Status', 'Last answer', 'Offset · delay', 'Key', ''], servers.map((x) => ({
         key: 'sntp:' + x.address,
         cells: [{ v: x.address, mono: true },
-          toggleCell(x.polled, (btn) => serverWrite(s, btn, { address: x.address, polled: !x.polled }, x.polled ? 'Stop polling ' + x.address : 'Poll ' + x.address),
+          toggleCell(x.polled, (btn) => panelWrite('system', btn, s, '/api/system/sntp/server/set', { address: x.address, polled: !x.polled }, x.polled ? 'Stop polling ' + x.address : 'Poll ' + x.address),
             { label: 'Poll ' + x.address }),
           { v: x.stratum == null ? '—' : String(x.stratum), mono: true },
           { pill: SERVER_PILL[x.status] || 'idle', v: { up: 'Answering', down: 'Not answering', inProcess: 'Asking' }[x.status] || sentenceCase(x.status || 'unknown') },
           { v: lastAnswerWords(x.lastResponse, t) },
           { v: x.offsetMs == null || !x.lastResponse ? '—' : msWords(x.offsetMs) + ' · ' + msWords(x.delayMs), mono: true },
           { cellNode: selectSet(keyOptions.some((o) => o.value === String(x.keyId || 0)) ? keyOptions : keyOptions.concat([{ label: 'Key ' + x.keyId, value: String(x.keyId) }]),
-            String(x.keyId || 0), (v, btn) => serverWrite(s, btn, { address: x.address, keyId: Number(v) }, 'Set the key for ' + x.address), 'Key for ' + x.address),
+            String(x.keyId || 0), (v, btn) => panelWrite('system', btn, s, '/api/system/sntp/server/set', { address: x.address, keyId: Number(v) }, 'Set the key for ' + x.address), 'Key for ' + x.address),
           sig: 'k:' + (x.keyId || 0) + ':' + keyOptions.map((o) => o.value).join(',') },
           { cellNode: actGroup([actBtnConfirm('Remove', (e) => panelWrite('system', e.currentTarget, s,
             '/api/system/sntp/server/delete', { address: x.address }, 'Remove time server'), 'danger', 'Stop using this time server')]), sig: 'del' }]
@@ -534,7 +526,7 @@
       const v6 = cur === 'both' || cur === 'ipv6';
       const on = fam === '4' ? v4 : v6;
       const want = fam === '4' ? { ipv4: !v4, ipv6: v6 } : { ipv4: v4, ipv6: !v6 };
-      return settingRow(mode + fam, title, desc, toggleCell(on, (btn) => timeWrite(s, btn, Object.assign({ setting: mode }, want),
+      return settingRow(mode + fam, title, desc, toggleCell(on, (btn) => panelWrite('system', btn, s, '/api/system/time', Object.assign({ setting: mode }, want),
         (on ? 'Turn off ' : 'Turn on ') + title.toLowerCase()), { label: title }));
     };
     mountSettings(body, s, p, 'system:multicast', [
@@ -548,7 +540,7 @@
     sub('SNTP authentication', 'Only trusts time from servers that sign it with one of these keys. Give a server its key in the list above.');
     mountSettings(body, s, p, 'system:auth', [
       settingRow('auth', 'Authentication', keys.some((k) => k.trusted) ? 'Time from a server without a trusted key is ignored.' : 'Add a trusted key before turning this on, or no server is trusted.',
-        toggleCell(sntp.auth, (btn) => timeWrite(s, btn, { setting: 'auth', on: !sntp.auth }, sntp.auth ? 'Turn SNTP authentication off' : 'Turn SNTP authentication on'),
+        toggleCell(sntp.auth, (btn) => panelWrite('system', btn, s, '/api/system/time', { setting: 'auth', on: !sntp.auth }, sntp.auth ? 'Turn SNTP authentication off' : 'Turn SNTP authentication on'),
           { label: 'SNTP authentication' }))
     ]);
     if (keys.length) {

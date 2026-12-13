@@ -15,136 +15,48 @@
  "expect": {
   "status": 200,
   "body": {
-   "time": {
-    "now": "2026-11-26 16:50:07",
-    "method": "sntp",
-    "clock": "manuallySet",
-    "zoneOffset": "00:00",
-    "zoneCode": "UTC",
-    "zoneName": "",
-    "totalOffsetSec": 0,
-    "dst": {
-     "mode": "none",
-     "start": "",
-     "end": "",
-     "rule": null,
-     "offsetMin": 60,
-     "code": ""
-    },
-    "sntp": {
-     "unicast": true,
-     "poll": true,
-     "auth": false,
-     "port": 123,
-     "sinceSyncSec": 0,
-     "ownStratum": 3,
-     "synced": {
-      "address": "time-b.timefreq.bldrdoc.gov",
-      "type": "unicast",
-      "stratum": 1
-     }
-    },
-    "servers": [
-     {
-      "address": "pool.ntp.org",
-      "kind": "name",
-      "polled": true,
-      "stratum": 2,
-      "status": "down"
-     },
-     {
-      "address": "time-pnp.cisco.com",
-      "kind": "name",
-      "polled": true,
-      "stratum": 255,
-      "status": "down"
-     },
-     {
-      "address": "time-a.timefreq.bldrdoc.gov",
-      "kind": "name",
-      "polled": true,
-      "stratum": 1,
-      "status": "down"
-     },
-     {
-      "address": "time-b.timefreq.bldrdoc.gov",
-      "kind": "name",
-      "polled": true,
-      "stratum": 1,
-      "status": "down"
-     }
-    ]
-   },
-   "users": {
-    "localEnabled": true,
-    "list": [
-     {
-      "name": "R1kxxxxx",
-      "privilege": 15,
-      "locked": false,
-      "failedLogins": 0
-     }
-    ],
-    "rules": {
-     "minLength": 8,
-     "complexity": null,
-     "minClasses": null,
-     "maxRepeat": null,
-     "notUserName": null,
-     "notMaker": null,
-     "notSequence": null,
-     "excluded": []
-    }
-   },
    "access": {
-    "telnet": false,
-    "ssh": true,
-    "sshPort": 22,
-    "sshPassword": true,
-    "sshPubkey": false,
     "http": true,
     "httpPort": 80,
     "https": true,
     "httpsPort": 443,
     "mgmtAcl": {
-     "enabled": false,
      "active": "",
+     "enabled": false,
      "rules": [
       {
-       "list": "console-only",
-       "priority": 1,
        "action": "deny",
-       "service": "any",
-       "family": "ipv4",
        "address": "",
-       "prefix": null,
-       "mask": "",
+       "family": "ipv4",
        "ifIndex": 0,
-       "portIfIndex": 0
+       "list": "console-only",
+       "mask": "",
+       "portIfIndex": 0,
+       "prefix": null,
+       "priority": 1,
+       "service": "any"
       }
      ]
-    }
+    },
+    "ssh": true,
+    "sshPassword": true,
+    "sshPort": 22,
+    "sshPubkey": false,
+    "telnet": false
    },
    "autoProvision": {
     "config": {
-     "on": true,
-     "last": null
+     "last": null,
+     "on": true
     },
     "firmware": {
-     "on": true,
-     "last": null
+     "last": null,
+     "on": true
     },
     "pnp": {
      "on": true,
-     "state": "looking for its server",
      "server": "pnpserver",
-     "transport": {
-      "manual": false
-     },
-     "user": {
-      "manual": false,
-      "password": false
-     },
+     "state": "looking for its server",
      "timers": {
       "discoveryMax": {
        "default": 540,
@@ -181,7 +93,122 @@
        "min": 1,
        "value": 60
       }
+     },
+     "transport": {
+      "manual": false
+     },
+     "user": {
+      "manual": false,
+      "password": false
      }
+    }
+   },
+   "time": {
+    "clock": "manuallySet",
+    "dhcpZone": false,
+    "dhcpZoneLearned": null,
+    "dst": {
+     "code": "",
+     "end": "",
+     "mode": "none",
+     "offsetMin": 60,
+     "rule": null,
+     "start": ""
+    },
+    "method": "sntp",
+    "now": "2026-11-26 16:50:07",
+    "pcClock": false,
+    "servers": [
+     {
+      "address": "pool.ntp.org",
+      "delayMs": 118.82,
+      "keyId": 0,
+      "kind": "name",
+      "lastRequest": "2026-11-26 16:49:16",
+      "lastResponse": "2026-11-19 09:21:54",
+      "offsetMs": 625.215,
+      "polled": true,
+      "status": "down",
+      "stratum": 2
+     },
+     {
+      "address": "time-pnp.cisco.com",
+      "delayMs": 0,
+      "keyId": 0,
+      "kind": "name",
+      "lastRequest": "2026-11-26 16:49:16",
+      "lastResponse": null,
+      "offsetMs": 0,
+      "polled": true,
+      "status": "down",
+      "stratum": 255
+     },
+     {
+      "address": "time-a.timefreq.bldrdoc.gov",
+      "delayMs": 0,
+      "keyId": 0,
+      "kind": "name",
+      "lastRequest": "2026-11-26 16:49:16",
+      "lastResponse": "2026-11-19 18:45:07",
+      "offsetMs": 479.868,
+      "polled": true,
+      "status": "down",
+      "stratum": 1
+     },
+     {
+      "address": "time-b.timefreq.bldrdoc.gov",
+      "delayMs": 0,
+      "keyId": 0,
+      "kind": "name",
+      "lastRequest": "2026-11-26 16:49:16",
+      "lastResponse": "2026-11-19 09:04:50",
+      "offsetMs": 631.01,
+      "polled": true,
+      "status": "down",
+      "stratum": 1
+     }
+    ],
+    "sntp": {
+     "anycast": "off",
+     "auth": false,
+     "broadcast": "off",
+     "keys": [],
+     "ownStratum": 3,
+     "poll": true,
+     "pollIntervalSec": 1024,
+     "port": 123,
+     "sinceSyncSec": 0,
+     "synced": {
+      "address": "time-b.timefreq.bldrdoc.gov",
+      "stratum": 1,
+      "type": "unicast"
+     },
+     "unicast": true
+    },
+    "totalOffsetSec": 0,
+    "zoneCode": "UTC",
+    "zoneName": "",
+    "zoneOffset": "00:00"
+   },
+   "users": {
+    "list": [
+     {
+      "failedLogins": 0,
+      "locked": false,
+      "name": "R1kxxxxx",
+      "privilege": 15
+     }
+    ],
+    "localEnabled": true,
+    "rules": {
+     "complexity": null,
+     "excluded": [],
+     "maxRepeat": null,
+     "minClasses": null,
+     "minLength": 8,
+     "notMaker": null,
+     "notSequence": null,
+     "notUserName": null
     }
    }
   }

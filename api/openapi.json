@@ -2536,6 +2536,7 @@
                  "boolean",
                  "integer",
                  "null",
+                 "number",
                  "object",
                  "string"
                 ]
@@ -2762,6 +2763,7 @@
                "boolean",
                "integer",
                "null",
+               "number",
                "object",
                "string"
               ]
@@ -2928,6 +2930,7 @@
                 "boolean",
                 "integer",
                 "null",
+                "number",
                 "object",
                 "string"
                ]
@@ -2975,6 +2978,7 @@
              "array",
              "boolean",
              "integer",
+             "number",
              "object",
              "string"
             ]
@@ -3268,6 +3272,7 @@
                  "boolean",
                  "integer",
                  "null",
+                 "number",
                  "object",
                  "string"
                 ]
@@ -3512,6 +3517,7 @@
                "boolean",
                "integer",
                "null",
+               "number",
                "object",
                "string"
               ]
@@ -3679,6 +3685,7 @@
                 "boolean",
                 "integer",
                 "null",
+                "number",
                 "object",
                 "string"
                ]
@@ -3726,6 +3733,7 @@
              "array",
              "boolean",
              "integer",
+             "number",
              "object",
              "string"
             ]
@@ -18724,6 +18732,66 @@
     "x-writes-switch": true
    }
   },
+  "/api/system/sntp/key/add": {
+   "post": {
+    "operationId": "post_api_system_sntp_key_add",
+    "responses": {
+     "200": {
+      "description": "OK (not yet seen in a sample: the answer is not described)"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-verified": false,
+    "x-writes-switch": false
+   }
+  },
+  "/api/system/sntp/key/delete": {
+   "post": {
+    "operationId": "post_api_system_sntp_key_delete",
+    "responses": {
+     "200": {
+      "description": "OK (not yet seen in a sample: the answer is not described)"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-verified": false,
+    "x-writes-switch": false
+   }
+  },
+  "/api/system/sntp/key/trust": {
+   "post": {
+    "operationId": "post_api_system_sntp_key_trust",
+    "responses": {
+     "200": {
+      "description": "OK (not yet seen in a sample: the answer is not described)"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-verified": false,
+    "x-writes-switch": false
+   }
+  },
+  "/api/system/sntp/restore-defaults": {
+   "post": {
+    "operationId": "post_api_system_sntp_restore_defaults",
+    "responses": {
+     "200": {
+      "description": "OK (not yet seen in a sample: the answer is not described)"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-verified": false,
+    "x-writes-switch": false
+   }
+  },
   "/api/system/sntp/server/add": {
    "post": {
     "operationId": "post_api_system_sntp_server_add",
@@ -18868,6 +18936,21 @@
     },
     "x-verified": true,
     "x-writes-switch": true
+   }
+  },
+  "/api/system/sntp/server/set": {
+   "post": {
+    "operationId": "post_api_system_sntp_server_set",
+    "responses": {
+     "200": {
+      "description": "OK (not yet seen in a sample: the answer is not described)"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-verified": false,
+    "x-writes-switch": false
    }
   },
   "/api/system/status": {
@@ -19043,22 +19126,8 @@
             },
             "pnp": {
              "properties": {
-              "nextTrySec": {
-               "type": "number",
-               "description": "Seconds until the switch looks for its server again, while it waits."
-              },
-              "notReady": {
-               "type": [
-                "string",
-                "null"
-               ]
-              },
               "on": {
                "type": "boolean"
-              },
-              "pending": {
-               "type": "boolean",
-               "description": "On or off was changed and waits for the switch to finish its current look for its server."
               },
               "server": {
                "type": "string"
@@ -19068,177 +19137,170 @@
               },
               "timers": {
                "properties": {
-                "reconnect": {
+                "discoveryMax": {
                  "properties": {
-                  "value": {
-                   "type": "number"
+                  "default": {
+                   "type": "integer"
                   },
                   "manual": {
                    "type": "boolean"
                   },
-                  "default": {
+                  "max": {
                    "type": "integer"
                   },
                   "min": {
                    "type": "integer"
                   },
-                  "max": {
+                  "value": {
                    "type": "integer"
                   }
                  },
                  "required": [
-                  "value",
-                  "manual",
                   "default",
+                  "manual",
+                  "max",
                   "min",
-                  "max"
+                  "value"
                  ],
                  "type": "object"
                 },
                 "discoveryTimeout": {
                  "properties": {
-                  "value": {
-                   "type": "number"
+                  "default": {
+                   "type": "integer"
                   },
                   "manual": {
                    "type": "boolean"
                   },
-                  "default": {
+                  "max": {
                    "type": "integer"
                   },
                   "min": {
                    "type": "integer"
                   },
-                  "max": {
+                  "value": {
                    "type": "integer"
                   }
                  },
                  "required": [
-                  "value",
-                  "manual",
                   "default",
+                  "manual",
+                  "max",
                   "min",
-                  "max"
+                  "value"
                  ],
                  "type": "object"
                 },
                 "factor": {
                  "properties": {
-                  "value": {
-                   "type": "number"
+                  "default": {
+                   "type": "integer"
                   },
                   "manual": {
                    "type": "boolean"
                   },
-                  "default": {
+                  "max": {
                    "type": "integer"
                   },
                   "min": {
                    "type": "integer"
                   },
-                  "max": {
+                  "value": {
                    "type": "integer"
                   }
                  },
                  "required": [
-                  "value",
-                  "manual",
                   "default",
+                  "manual",
+                  "max",
                   "min",
-                  "max"
+                  "value"
                  ],
                  "type": "object"
                 },
-                "discoveryMax": {
+                "reconnect": {
                  "properties": {
-                  "value": {
-                   "type": "number"
+                  "default": {
+                   "type": "integer"
                   },
                   "manual": {
                    "type": "boolean"
                   },
-                  "default": {
+                  "max": {
                    "type": "integer"
                   },
                   "min": {
                    "type": "integer"
                   },
-                  "max": {
+                  "value": {
                    "type": "integer"
                   }
                  },
                  "required": [
-                  "value",
-                  "manual",
                   "default",
+                  "manual",
+                  "max",
                   "min",
-                  "max"
+                  "value"
                  ],
                  "type": "object"
                 },
                 "watchdog": {
                  "properties": {
-                  "value": {
-                   "type": "number"
+                  "default": {
+                   "type": "integer"
                   },
                   "manual": {
                    "type": "boolean"
                   },
-                  "default": {
+                  "max": {
                    "type": "integer"
                   },
                   "min": {
                    "type": "integer"
                   },
-                  "max": {
+                  "value": {
                    "type": "integer"
                   }
                  },
                  "required": [
-                  "value",
-                  "manual",
                   "default",
+                  "manual",
+                  "max",
                   "min",
-                  "max"
+                  "value"
                  ],
                  "type": "object"
                 }
                },
+               "required": [
+                "discoveryMax",
+                "discoveryTimeout",
+                "factor",
+                "reconnect",
+                "watchdog"
+               ],
                "type": "object"
               },
               "transport": {
                "properties": {
+                "kind": {
+                 "type": "string"
+                },
                 "manual": {
                  "type": "boolean"
                 },
-                "protocol": {
-                 "type": "string",
-                 "enum": [
-                  "http",
-                  "https"
-                 ]
-                },
                 "port": {
-                 "type": "number"
+                 "type": "integer"
+                },
+                "protocol": {
+                 "type": "string"
                 },
                 "server": {
                  "type": "string"
                 },
-                "kind": {
-                 "type": "string",
-                 "enum": [
-                  "ipv4",
-                  "ipv6",
-                  "linklocal",
-                  "name",
-                  ""
-                 ]
-                },
                 "vlan": {
-                 "type": [
-                  "integer",
-                  "null"
-                 ]
+                 "description": "Only seen as null in the samples, so its type is not described yet."
                 }
                },
                "required": [
@@ -19251,12 +19313,8 @@
                 "manual": {
                  "type": "boolean"
                 },
-                "name": {
-                 "type": "string"
-                },
                 "password": {
-                 "type": "boolean",
-                 "description": "Whether a password was set by hand; the password itself is never read."
+                 "type": "boolean"
                 }
                },
                "required": [
@@ -19269,7 +19327,10 @@
              "required": [
               "on",
               "server",
-              "state"
+              "state",
+              "timers",
+              "transport",
+              "user"
              ],
              "type": "object"
             }
@@ -19285,6 +19346,12 @@
            "properties": {
             "clock": {
              "type": "string"
+            },
+            "dhcpZone": {
+             "type": "boolean"
+            },
+            "dhcpZoneLearned": {
+             "description": "Only seen as null in the samples, so its type is not described yet."
             },
             "dst": {
              "properties": {
@@ -19382,14 +19449,35 @@
             "now": {
              "type": "string"
             },
+            "pcClock": {
+             "type": "boolean"
+            },
             "servers": {
              "items": {
               "properties": {
                "address": {
                 "type": "string"
                },
+               "delayMs": {
+                "type": "number"
+               },
+               "keyId": {
+                "type": "integer"
+               },
                "kind": {
                 "type": "string"
+               },
+               "lastRequest": {
+                "type": "string"
+               },
+               "lastResponse": {
+                "type": [
+                 "null",
+                 "string"
+                ]
+               },
+               "offsetMs": {
+                "type": "number"
                },
                "polled": {
                 "type": "boolean"
@@ -19403,7 +19491,12 @@
               },
               "required": [
                "address",
+               "delayMs",
+               "keyId",
                "kind",
+               "lastRequest",
+               "lastResponse",
+               "offsetMs",
                "polled",
                "status",
                "stratum"
@@ -19414,14 +19507,26 @@
             },
             "sntp": {
              "properties": {
+              "anycast": {
+               "type": "string"
+              },
               "auth": {
                "type": "boolean"
+              },
+              "broadcast": {
+               "type": "string"
+              },
+              "keys": {
+               "type": "array"
               },
               "ownStratum": {
                "type": "integer"
               },
               "poll": {
                "type": "boolean"
+              },
+              "pollIntervalSec": {
+               "type": "integer"
               },
               "port": {
                "type": "integer"
@@ -19453,9 +19558,13 @@
               }
              },
              "required": [
+              "anycast",
               "auth",
+              "broadcast",
+              "keys",
               "ownStratum",
               "poll",
+              "pollIntervalSec",
               "port",
               "sinceSyncSec",
               "synced",
@@ -19478,9 +19587,12 @@
            },
            "required": [
             "clock",
+            "dhcpZone",
+            "dhcpZoneLearned",
             "dst",
             "method",
             "now",
+            "pcClock",
             "servers",
             "sntp",
             "totalOffsetSec",
@@ -19724,6 +19836,21 @@
     },
     "x-verified": true,
     "x-writes-switch": true
+   }
+  },
+  "/api/system/time": {
+   "post": {
+    "operationId": "post_api_system_time",
+    "responses": {
+     "200": {
+      "description": "OK (not yet seen in a sample: the answer is not described)"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-verified": false,
+    "x-writes-switch": false
    }
   },
   "/api/system/timezone": {

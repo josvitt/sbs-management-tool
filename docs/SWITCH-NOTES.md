@@ -241,7 +241,10 @@ Read from a C1300 (25 Nov 2026, firmware 4.1.9.92):
   zone it learns is row 2 (dynamic) of `rlTimeZoneTable` (92.1.15.1), empty on
   .253. `rlSntpUnicastPollState` (92.2.2.5) false is `no sntp unicast client
   poll`. `rlSntpNtpConfigPollInterval` (92.2.1.4) took 60, 86400 and also 59,
-  below the CLI's range, so the app keeps to 60 to 86400.
+  below the CLI's range, so the app keeps to 60 to 86400. It has no CLI line
+  of its own: the running configuration shows it as `snmp-server set
+  rlSntpNtpConfigPollInterval rlSntpNtpConfigPollInterval 600` (lab test
+  `time`, 13 Dec 2026).
   `rlSntpBroadcastAdminState` and `rlSntpAnycastAdminState` (92.2.2.3, .4):
   enabled(1) is `sntp broadcast|anycast client enable both`,
   ipv4OnlyEnabled(3) `... ipv4`, ipv6OnlyEnabled(4) `... ipv6`, disabled(2)
@@ -253,7 +256,9 @@ Read from a C1300 (25 Nov 2026, firmware 4.1.9.92):
   trusted) 1, 4 (row status) 1, 5 (algorithm, md5 1 sha1 2 sha2-256 3
   hmac-sha2-256 4) 1. Over SNMP the key, state, algorithm and createAndGo in
   one PDU make the same row; state and algorithm change with one SET; destroy
-  removes it. Column 2, the key, is never read. A server's key is column 9 of
+  removes it. A key made over SNMP shows in the running configuration only
+  as a `!` line, never as `sntp authentication-key`. Column 2, the key, is
+  never read. A server's key is column 9 of
   the server table (Unsigned32, 0 none), taken in the create PDU or alone on
   an active row: `sntp server 192.0.2.11 poll key 4242`; column 3 not polled
   drops `poll`.
