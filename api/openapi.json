@@ -13806,10 +13806,14 @@
              },
              "trust": {
               "type": "boolean"
+             },
+             "policyIn": {
+              "type": "integer"
              }
             },
             "required": [
              "ifIndex",
+             "policyIn",
              "queueProfile",
              "queueShaper",
              "rateLimit",
@@ -13994,6 +13998,179 @@
             "null",
             "object"
            ]
+          },
+          "advanced": {
+           "properties": {
+            "classes": {
+             "items": {
+              "properties": {
+               "index": {
+                "type": "integer"
+               },
+               "name": {
+                "type": "string"
+               },
+               "matchAll": {
+                "type": "boolean"
+               },
+               "acls": {
+                "items": {
+                 "type": "string"
+                },
+                "type": "array"
+               },
+               "action": {
+                "type": [
+                 "string",
+                 "null"
+                ]
+               },
+               "value": {
+                "type": [
+                 "integer",
+                 "null"
+                ]
+               },
+               "policer": {
+                "type": [
+                 "integer",
+                 "null"
+                ]
+               }
+              },
+              "required": [
+               "index",
+               "name",
+               "matchAll",
+               "acls",
+               "action",
+               "value",
+               "policer"
+              ],
+              "type": "object"
+             },
+             "type": "array"
+            },
+            "policers": {
+             "items": {
+              "properties": {
+               "index": {
+                "type": "integer"
+               },
+               "name": {
+                "type": "string"
+               },
+               "type": {
+                "type": [
+                 "string",
+                 "null"
+                ]
+               },
+               "cir": {
+                "type": [
+                 "integer",
+                 "null"
+                ]
+               },
+               "cbs": {
+                "type": [
+                 "integer",
+                 "null"
+                ]
+               },
+               "exceed": {
+                "type": [
+                 "string",
+                 "null"
+                ]
+               },
+               "remark": {
+                "type": [
+                 "integer",
+                 "null"
+                ]
+               }
+              },
+              "required": [
+               "index",
+               "name",
+               "type",
+               "cir",
+               "cbs",
+               "exceed",
+               "remark"
+              ],
+              "type": "object"
+             },
+             "type": "array"
+            },
+            "policies": {
+             "items": {
+              "properties": {
+               "index": {
+                "type": "integer"
+               },
+               "name": {
+                "type": "string"
+               },
+               "bound": {
+                "type": "boolean"
+               },
+               "classes": {
+                "items": {
+                 "properties": {
+                  "priority": {
+                   "type": "integer"
+                  },
+                  "class": {
+                   "type": "integer"
+                  }
+                 },
+                 "required": [
+                  "priority",
+                  "class"
+                 ],
+                 "type": "object"
+                },
+                "type": "array"
+               }
+              },
+              "required": [
+               "index",
+               "name",
+               "bound",
+               "classes"
+              ],
+              "type": "object"
+             },
+             "type": "array"
+            },
+            "bindings": {
+             "items": {
+              "properties": {
+               "ifIndex": {
+                "type": "integer"
+               },
+               "policy": {
+                "type": "integer"
+               }
+              },
+              "required": [
+               "ifIndex",
+               "policy"
+              ],
+              "type": "object"
+             },
+             "type": "array"
+            }
+           },
+           "required": [
+            "classes",
+            "policers",
+            "policies",
+            "bindings"
+           ],
+           "type": "object"
           }
          },
          "required": [

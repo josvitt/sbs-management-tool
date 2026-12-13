@@ -182,6 +182,56 @@
     }
   }
 
+  // ---- QoS advanced mode (read only) ----
+
+  // Class maps sort traffic by ACL and say what to do with it; a policy map
+  // lists class maps in order and is bound to ports coming in. These are
+  // shown as the switch has them; they are made on the switch itself.
+  const QOS_CLASS_ACTION = { 'set-dscp': 'Set DSCP', 'set-precedence': 'Set IP precedence', 'set-queue': 'Send to queue', 'set-cos': 'Set CoS', trust: 'Trust' };
+  const QOS_POLICER_OVER = { none: 'Send anyway', drop: 'Drop', remark: 'Remark DSCP', 'explicit-remark': 'Remark DSCP', cascade: 'Next policer' };
+  function qosAdvanced(s, body, p, a, mode) {
+    if (!a) return;
+    const classes = a.classes || [], policers = a.policers || [], policies = a.policies || [];
+    const empty = !classes.length && !policers.length && !policies.length;
+    if (!s._ktReconcile) {
+      body.appendChild(subHead('Advanced mode', empty
+        ? 'No class map, policer or policy map is set up. They take effect only with the mode set to Advanced.'
+        : 'Class maps, policers and policy maps as the switch has them. They take effect only with the mode set to Advanced' +
+          (mode === 'advanced' ? '.' : ', and the mode is not Advanced now.')).node);
+    }
+    if (empty) return;
+    const polBy = {}, classBy = {};
+    for (const x of policers) polBy[x.index] = x;
+    for (const c of classes) classBy[c.index] = c;
+    const polWords = (x) => x ? qosRate(x.cir) + ', burst ' + (x.cbs || 0).toLocaleString() + ' bytes' : '';
+    if (classes.length) {
+      mountInto(body, s, p, 'qos:classes', ['Class map', 'Matches', 'Action', 'Policer'], classes.map((c) => ({
+        key: 'c:' + c.index,
+        cells: [{ v: c.name, mono: true },
+          { v: c.acls.length ? (c.acls.length > 1 ? (c.matchAll ? 'All of ' : 'Any of ') : '') + c.acls.join(', ') : 'Nothing' },
+          { v: c.action && c.action !== 'none' ? (QOS_CLASS_ACTION[c.action] || c.action) + (c.action === 'trust' || c.value == null ? '' : ' ' + c.value) : 'None' },
+          { v: c.policer ? (polBy[c.policer] ? polBy[c.policer].name + ' (' + polWords(polBy[c.policer]) + ')' : 'Policer ' + c.policer) : 'None' }]
+      })));
+    }
+    if (policers.length) {
+      mountInto(body, s, p, 'qos:policers', ['Policer', 'Kind', 'Rate', 'Over the rate'], policers.map((x) => ({
+        key: 'p:' + x.index,
+        cells: [{ v: x.name, mono: true }, { v: x.type === 'aggregate' ? 'Shared (aggregate)' : x.type === 'single' ? 'One class' : (x.type || '') },
+          { v: polWords(x) }, { v: QOS_POLICER_OVER[x.exceed] || x.exceed || '' }]
+      })));
+    }
+    if (policies.length) {
+      const portsOf = {};
+      for (const b of a.bindings || []) (portsOf[b.policy] = portsOf[b.policy] || []).push(portNameOf(s, b.ifIndex));
+      mountInto(body, s, p, 'qos:policies', ['Policy map', 'Class maps, in order', 'Bound to'], policies.map((x) => ({
+        key: 'm:' + x.index,
+        cells: [{ v: x.name, mono: true },
+          { v: x.classes.length ? x.classes.slice().sort((m, n) => m.priority - n.priority).map((m) => (classBy[m.class] || {}).name || 'Class ' + m.class).join(', ') : 'None' },
+          { v: (portsOf[x.index] || []).join(', ') || 'No port', mono: !!portsOf[x.index] }]
+      })));
+    }
+  }
+
   // ---- the panel ----
 
   function paintQosPanel(s, body, p) {
@@ -206,7 +256,7 @@
       if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch did not report its QoS mode.'));
     } else {
       mountSettings(body, s, p, 'qos:global', [
-        settingRow('mode', 'Mode', 'Off sends everything to one queue. Basic sorts each frame by the value it trusts. Advanced also uses policy maps, which this app does not change.',
+        settingRow('mode', 'Mode', 'Off sends everything to one queue. Basic sorts each frame by the value it trusts. Advanced also uses the class maps and policy maps listed under Advanced mode.',
           { cellNode: selectSet(Object.keys(QOS_MODE_WORDS).map((k) => ({ label: QOS_MODE_WORDS[k], value: k })), d.mode,
             (v, btn) => panelWrite('qos', btn, s, '/api/qos/mode', { mode: v }, 'Change the QoS mode'), 'QoS mode'), sig: 'm:' + d.mode }),
         settingRow('trust', 'Trust', 'Which mark in a frame picks its queue: its 802.1p priority (CoS) or its IP priority (DSCP).',
@@ -289,4 +339,7 @@
         for (const m of dscp) qOf[m.dscp] = m.queue;
         return DSCP_OPTS.filter((o) => qOf[v] == null || qOf[Number(o.value)] === qOf[v]);
       } });
+
+    // ---- class maps, policers and policy maps ----
+    qosAdvanced(s, body, p, d.advanced, d.mode);
   }

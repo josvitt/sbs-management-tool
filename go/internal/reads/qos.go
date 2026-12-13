@@ -108,7 +108,7 @@ func (r *R) ReadQos() (any, error) {
 		pk = append(pk, strconv.Itoa(i)+".2")
 		rk = append(rk, strconv.Itoa(i)+".6")
 	}
-	policy := noErr(r.GetRows(qosIfPolicy, []int{5, 6, 7, 8, 10, 11}, pk))
+	policy := noErr(r.GetRows(qosIfPolicy, []int{3, 5, 6, 7, 8, 10, 11}, pk))
 	rates := noErr(r.GetRows(storm, []int{2}, rk))
 	shapes := noErr(r.WalkColumns(qosShapeProfile, seq(2, 17)))
 	profiles := noErr(r.WalkColumns(qosQueueProfile, seq(2, 16)))
@@ -155,6 +155,7 @@ func (r *R) ReadQos() (any, error) {
 			"rateLimit":    rate,
 			"queueProfile": prof,
 			"queueShaper":  qs,
+			"policyIn":     int(orZero(qnum(c[3])).(float64)),
 		})
 	}
 	mapOf := func(rows, defs []Row, field string) L {
@@ -204,6 +205,7 @@ func (r *R) ReadQos() (any, error) {
 		"dscpOverrideMap": dscpRemaps(override, 2, "to"),
 		"policedDscpMap":  dscpRemaps(policed, 2, "violate", 3, "exceed"),
 		"iscsi":           r.readIscsi(),
+		"advanced":        r.readQosAdvanced(ports),
 	}, nil
 }
 
