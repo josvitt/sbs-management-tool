@@ -1422,6 +1422,44 @@ The reader walks column 4 only (ten rows of read-ahead land in column 5)
 and asks for column 18 by GET, row by row, so no request comes near them.
 A test checks it.
 
+### Passwords and accounting (v2.105)
+
+Read on .253 (C1300-24MGP-4X, 4.1.9.92), 13 Dec 2026, lab probe
+`aaa-password-probe` (read only; with `--aging` password expiry turned to
+365 days for a moment and back):
+
+- `rlAAAPasswordHistory` (V.79.75, 0..24): 0, off. The app sets it as the
+  sign-in setting `passwordHistory`, 1 to 24 or 0.
+- `rlAAAPasswordComplexityNotOldPasswordEnabled` (V.79.63, TruthValue): 1.
+  It only applies with password complexity on, so the app names it in the
+  password rules only then.
+- `rlAAAPasswordRecoveryDisable` (V.79.70, TruthValue): 2, false, so password
+  recovery from the console at boot works and keeps the configuration. True
+  makes a recovery erase the configuration (CLI `no service
+  password-recovery`). The app shows "Password recovery" on, the inverse.
+- `rlAAAAccountingMngMethod` (V.79.55) and `rlAAAAccountingDot1xMethod`
+  (V.79.56), `RlAAAAccountingMethod` none(1), radius(2), tacacs(3): both 1.
+  `rlAAAAccountingDot1xInterimUpdateInterval` (V.79.89, minutes, 0 off): 0.
+  The app offers RADIUS or none for 802.1X, as the switch's RADIUS client
+  page does.
+- `rlAAACommandsAuthorizationConsoleEnable` and
+  `...ConfigContextEnable` (V.79.91, .92, TruthValue): both 2, false. Shown
+  under the sign-in methods only where command authorization asks a server.
+- `rlAAALocalUserTable` (V.79.17.1) column 9, the date the user's password
+  was set, is an OCTET STRING "08-Dec-2026"; column 8, its expiry date, is
+  empty until password expiry is on, then the set date plus the expiry days
+  ("08-Dec-2027" with 365 days); column 7 then holds the days. The app shows
+  both as yyyy-mm-dd. Columns 2, 10 and 11 (password, salt, hash) are never
+  read.
+- Password expiry changes only the local users: the enable passwords
+  (`rlAAASysPassStatTable` V.79.49, 15 levels) and the line passwords
+  (`rlAAALineTable` columns 21 to 27) kept 0 days and empty dates. Neither
+  is shown.
+- Also answered, not used: the RADIUS and TACACS+ default source addresses
+  (V.80.6, .80.9, V.79.40.6, .40.8, all zero), `rlAAARetries` 3, and the
+  older non-Inet server tables (V.80.7, V.79.40.7), which answer only with a
+  server set and duplicate the Inet tables the app uses.
+
 ## Auto-provisioning (`switch-system.js`, v2.24)
 
 Read on .253 (4.1.9.92), 3 Dec 2026, as it left the factory: DHCP option 67

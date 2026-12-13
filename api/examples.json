@@ -933,5 +933,16 @@
     }
    ]
   ]
+ },
+ "POST /api/system/password-recovery": {
+  "body": {
+   "on": true
+  }
+ },
+ "POST /api/aaa/accounting": {
+  "body": {
+   "setting": "management",
+   "value": "none"
+  }
  }
 }

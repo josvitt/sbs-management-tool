@@ -800,6 +800,7 @@
       case 'aaa': {
         buildDot1xGlobal(s, body, h, p);
         buildAaaServers(s, body, h, p);
+        buildAaaAccounting(s, body, h, p);
         if (!s._ktReconcile && !body.children.length) {
           body.appendChild(el('div', 'empty-state', 'The switch reported no 802.1X or AAA server settings.'));
         }

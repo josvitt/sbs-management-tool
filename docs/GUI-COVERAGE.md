@@ -255,8 +255,8 @@ switch's Port Settings page, and on the app's.
 - Security | **not in the app**
   - General | **not in the app**
     - FIPS Properties | **not in the app**
-  - TACACS+ Client | Security > 802.1X Authentication (sign-in servers)
-  - RADIUS Client | Security > 802.1X Authentication (sign-in servers)
+  - TACACS+ Client | Security > 802.1X Authentication (sign-in servers, accounting)
+  - RADIUS Client | Security > 802.1X Authentication (sign-in servers, accounting)
   - RADIUS Server | **not in the app**
     - RADIUS Server Global Settings | **not in the app**
     - RADIUS Server Keys | **not in the app**

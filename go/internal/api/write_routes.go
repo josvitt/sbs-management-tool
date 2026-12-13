@@ -73,6 +73,9 @@ func (s *Server) systemWrites() {
 	w("/api/system/service", "Management service turned on or off", func(r *R, b map[string]any) (M, error) {
 		return r.SetService(b["service"], reads.Truthy(b["on"]))
 	})
+	w("/api/system/password-recovery", "Password recovery turned on or off", func(r *R, b map[string]any) (M, error) {
+		return r.SetPasswordRecovery(reads.Truthy(b["on"]))
+	})
 	w("/api/system/auto-provision", "Auto-provisioning turned on or off", func(r *R, b map[string]any) (M, error) {
 		return r.SetAutoProvision(b["what"], reads.Truthy(b["on"]))
 	})
@@ -451,6 +454,10 @@ func (s *Server) accessWrites() {
 		return r.SetLockout(M{"on": reads.Truthy(b["on"]), "attempts": arg(b, "attempts"), "withinSec": arg(b, "withinSec"), "blockSec": arg(b, "blockSec")})
 	})
 	w("/api/access/signin", "Sign-in setting set", func(r *R, b map[string]any) (M, error) { return r.SetSignInSetting(b["setting"], arg(b, "value")) })
+	// The accounting settings of the RADIUS and TACACS+ client pages.
+	s.writeRoute("aaa", "/api/aaa/accounting", "Accounting setting set", func(r *R, b map[string]any) (M, error) {
+		return r.SetAccounting(b["setting"], b["value"])
+	}, accessUserError, nil)
 	w("/api/access/lockout/end", "Sign-in block ended", func(r *R, b map[string]any) (M, error) { return r.EndBlock() })
 	wl("/api/access/certificate", "HTTPS certificate made", func(r *R, b map[string]any) (M, error) {
 		return r.GenerateCertificate(M(pick(b, "id", "commonName", "organization", "unit", "locality", "state", "country", "days", "keyBits", "inUse")))

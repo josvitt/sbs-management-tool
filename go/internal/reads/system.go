@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"golang.org/x/text/collate"
 	"golang.org/x/text/language"
@@ -35,6 +36,8 @@ var systemScalars = []KV{
 	{"sntpSinceSync", sntp + ".20.0"}, {"ownStratum", sntpNtp + ".3.0"},
 	{"localUsers", V + ".79.5.0"}, {"pwMinLength", V + ".79.42.0"}, {"pwComplexity", V + ".79.61.0"}, {"pwMinClasses", V + ".79.62.0"},
 	{"pwRepeat", V + ".79.64.0"}, {"pwNotName", V + ".79.65.0"}, {"pwNotMaker", V + ".79.66.0"}, {"pwNotSequence", V + ".79.88.0"},
+	// rlAAAPasswordComplexityNotOldPasswordEnabled, rlAAAPasswordRecoveryDisable.
+	{"pwNotOld", V + ".79.63.0"}, {"pwRecoveryOff", V + ".79.70.0"},
 	{"telnet", V + ".58.7.0"}, {"sshPort", V + ".78.2.101.0"}, {"ssh", V + ".78.2.102.0"}, {"sshPubkey", V + ".78.2.103.0"},
 	{"sshPassword", V + ".78.2.108.0"}, {"httpPort", V + ".66.10.0"}, {"http", V + ".66.11.0"}, {"httpsPort", V + ".66.12.0"},
 	{"https", V + ".66.13.0"}, {"mngAcl", mngACL + ".2.0"}, {"mngAclActive", mngACL + ".3.0"},
@@ -284,7 +287,10 @@ func (r *R) readUsers() (L, error) {
 	var list []user
 	for _, vb := range privs {
 		idx := vb.OID[len(users)+3:]
-		vbs, err := r.GetChunk([]string{users + ".1." + idx, users + ".5." + idx, users + ".6." + idx})
+		// Columns 8 and 9: when the password expires (only with password
+		// expiry on) and when it was set (rlAAALocalPasswordExpieryDate,
+		// ...CreationDate); the password, salt and hash are never read.
+		vbs, err := r.GetChunk([]string{users + ".1." + idx, users + ".5." + idx, users + ".6." + idx, users + ".8." + idx, users + ".9." + idx})
 		if err != nil {
 			return nil, err
 		}
@@ -304,7 +310,15 @@ func (r *R) readUsers() (L, error) {
 		if ok(2) {
 			failed = Num(vbs[2].Value)
 		}
-		list = append(list, user{name, M{"name": name, "privilege": Num(vb.Value), "locked": locked, "failedLogins": failed}})
+		var expires, set any
+		if ok(3) {
+			expires = passwordDate(vbs[3].Value)
+		}
+		if ok(4) {
+			set = passwordDate(vbs[4].Value)
+		}
+		list = append(list, user{name, M{"name": name, "privilege": Num(vb.Value), "locked": locked, "failedLogins": failed,
+			"passwordSet": set, "passwordExpires": expires}})
 	}
 	sort.SliceStable(list, func(i, j int) bool { return LocaleCompare(list[i].name, list[j].name) < 0 })
 	out := L{}
@@ -312,6 +326,30 @@ func (r *R) readUsers() (L, error) {
 		out = append(out, u.m)
 	}
 	return out, nil
+}
+
+// passwordRecovery is whether the switch's password recovery works, from
+// rlAAAPasswordRecoveryDisable: false (2) keeps it, true (1) makes a
+// recovery erase the configuration instead.
+func passwordRecovery(v any) any {
+	if v == nil {
+		return nil
+	}
+	return Number(v) == 2
+}
+
+// passwordDate is a password date, which the switch writes "08-Dec-2026"
+// (4.1.9.92, 13 Dec 2026), as "2026-12-08"; nil when it holds none (an
+// empty string). A form it does not know is passed on as it came.
+func passwordDate(v any) any {
+	t := Text(v)
+	if t == "" {
+		return nil
+	}
+	if d, err := time.Parse("02-Jan-2006", t); err == nil {
+		return d.Format("2006-01-02")
+	}
+	return t
 }
 
 // snmpWalkNext is walkSubtree in mode next (400 rows).
@@ -454,6 +492,7 @@ func passwordRules(s M, excluded L) M {
 		"notUserName": pick(Truth(s["pwNotName"])),
 		"notMaker":    pick(Truth(s["pwNotMaker"])),
 		"notSequence": pick(Truth(s["pwNotSequence"])),
+		"notOld":      pick(Truth(s["pwNotOld"])),
 		"excluded":    ex,
 	}
 }
@@ -713,8 +752,9 @@ func (r *R) ReadSystem() (any, error) {
 		excluded = L{}
 	}
 	return M{
-		"time":  timeFrom(s, servers, synced, haveSynced),
-		"users": M{"localEnabled": Truth(s["localUsers"]), "list": ul, "rules": passwordRules(s, excluded)},
+		"time": timeFrom(s, servers, synced, haveSynced),
+		"users": M{"localEnabled": Truth(s["localUsers"]), "list": ul, "rules": passwordRules(s, excluded),
+			"passwordRecovery": passwordRecovery(s["pwRecoveryOff"])},
 		"access": M{
 			"telnet": Truth(s["telnet"]),
 			"ssh":    Truth(s["ssh"]), "sshPort": Num(s["sshPort"]),

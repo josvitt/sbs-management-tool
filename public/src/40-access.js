@@ -18,9 +18,10 @@
   //   bubble, fragments }] },
   //   signIn: { consoleIdleSec, sshIdleSec, telnetIdleSec, webIdleSec,
   //   webHttpsIdleSec, webMaxSec, webHttpsMaxSec, passwordDays, delaySec,
-  //   delayNowSec } | null (each 0 = off),
+  //   passwordHistory, delayNowSec } | null (each 0 = off),
   //   methods: { ways: [{ way, signIn: { list, methods }, enable }],
-  //   commands: [{ action, level, way, list, methods }] } | null }
+  //   commands: [{ action, level, way, list, methods }],
+  //   authorizeConsole, authorizeConfig } | null }
 
   // The sign-in settings, each one number with 0 for off: key, title, what it
   // does, the unit the box takes, seconds per unit, the box's limits (as the
@@ -34,14 +35,16 @@
     ['webMaxSec', 'Web session limit (HTTP)', 'Signs out of the web page this long after signing in, however busy. Read only here: the switch refuses a change from this app, so set it on the switch.', 'hours', 3600, 1, 168, true],
     ['webHttpsMaxSec', 'Web session limit (HTTPS)', 'The same, over HTTPS. Read only here, for the same reason.', 'hours', 3600, 1, 168, true],
     ['passwordDays', 'Password expiry', 'Local users must choose a new password after this many days.', 'days', 1, 1, 365],
-    ['delaySec', 'Delay after a failed sign-in', 'Makes the next try wait, which slows down password guessing.', 'seconds', 1, 1, 10]
+    ['delaySec', 'Delay after a failed sign-in', 'Makes the next try wait, which slows down password guessing.', 'seconds', 1, 1, 10],
+    ['passwordHistory', 'Password history', 'A new password may not be any of this many earlier ones.', 'passwords', 1, 1, 24]
   ];
   const WAY_NAME = { console: 'Console', ssh: 'SSH', telnet: 'Telnet', http: 'Web (HTTP)', https: 'Web (HTTPS)' };
 
   // A sign-in setting's value in words: "10 minutes", or what 0 means.
   function signInWords(key, v, unit, per) {
     if (v == null) return 'Not reported';
-    if (!v) return key === 'passwordDays' ? 'Never expire' : (key === 'delaySec' ? 'Off' : (/Max/.test(key) ? 'No limit' : 'Never'));
+    if (!v) return key === 'passwordDays' ? 'Never expire' : (key === 'delaySec' || key === 'passwordHistory' ? 'Off' : (/Max/.test(key) ? 'No limit' : 'Never'));
+    if (key === 'passwordHistory') return 'The last ' + nOf(v, 'password');
     return unit === 'days' ? nOf(v, 'day') : (v % per === 0 ? nOf(v / per, unit.slice(0, -1)) : durWords(v));
   }
 
@@ -71,8 +74,11 @@
     return none ? { v: 'No password', pill: 'warn' } : { v: m.methods.join(', then ') };
   }
 
-  // Command authorization and accounting in one line each: which methods, on which ways in.
-  function commandWords(cmds) {
+  // Command authorization and accounting in one line each: which methods, on
+  // which ways in; then whether authorization also covers the console port
+  // and configuration mode (me: the methods read).
+  function commandWords(me) {
+    const cmds = me.commands || [];
     const out = [];
     for (const action of ['authorization', 'accounting']) {
       const by = new Map();
@@ -84,6 +90,12 @@
       if (!by.size) continue;
       const parts = Array.from(by, ([m, ways]) => (m === 'none' ? 'none' : m) + ' (' + Array.from(ways).join(', ') + ')');
       out.push('Command ' + action + ': ' + parts.join('; ') + '.');
+    }
+    const also = [me.authorizeConsole && 'the console port', me.authorizeConfig && 'configuration mode'].filter(Boolean);
+    // Only worth saying where authorization asks a server at all.
+    const asks = cmds.some((c) => c.action === 'authorization' && c.methods && !(c.methods.length === 1 && c.methods[0] === 'none'));
+    if (asks && (me.authorizeConsole != null || me.authorizeConfig != null)) {
+      out.push(also.length ? 'Authorization also covers ' + also.join(' and ') + '.' : 'Authorization does not cover the console port or configuration mode.');
     }
     return out.join(' ');
   }
@@ -375,7 +387,7 @@
         cells: [{ v: WAY_NAME[w.way] || w.way }, methodWords(w.signIn) || { v: 'Not reported' },
           /^http/.test(w.way) ? { v: '' } : (methodWords(w.enable) || { v: 'Not reported' })]
       })));
-      const cw = commandWords(me.commands || []);
+      const cw = commandWords(me);
       if (cw && !s._ktReconcile) body.appendChild(el('div', 'card-sub', cw));
     } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch did not report its sign-in methods.'));
 

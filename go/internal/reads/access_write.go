@@ -507,7 +507,7 @@ type signInSpec struct {
 	words   string
 }
 
-var signInKeys = []string{"consoleIdleSec", "sshIdleSec", "telnetIdleSec", "webIdleSec", "webHttpsIdleSec", "webMaxSec", "webHttpsMaxSec", "passwordDays", "delaySec"}
+var signInKeys = []string{"consoleIdleSec", "sshIdleSec", "telnetIdleSec", "webIdleSec", "webHttpsIdleSec", "webMaxSec", "webHttpsMaxSec", "passwordDays", "delaySec", "passwordHistory"}
 var signInSpecs = map[string]signInSpec{
 	"consoleIdleSec":  {V + ".74.2.0", true, 60, 3932159, false, "The console idle time"},
 	"sshIdleSec":      {V + ".74.6.0", true, 60, 3932159, false, "The SSH idle time"},
@@ -518,6 +518,8 @@ var signInSpecs = map[string]signInSpec{
 	"webHttpsMaxSec":  {V + ".66.32.0", false, 300, 604800, true, "The HTTPS session limit"},
 	"passwordDays":    {V + ".79.67.0", false, 1, 365, false, "Password expiry"},
 	"delaySec":        {V + ".79.79.0", false, 1, 10, false, "The sign-in delay"},
+	// rlAAAPasswordHistory: how many earlier passwords a new one may not repeat.
+	"passwordHistory": {V + ".79.75.0", false, 1, 24, false, "Password history"},
 }
 
 // SetSignInSetting is setSignInSetting.

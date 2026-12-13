@@ -51,6 +51,86 @@
  },
  "openapi": "3.1.0",
  "paths": {
+  "/api/aaa/accounting": {
+   "post": {
+    "operationId": "post_api_aaa_accounting",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "setting": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         },
+         "value": {
+          "description": "management: none, radius or tacacs; dot1x: none or radius; interim: 0 to 65535 minutes"
+         }
+        },
+        "required": [
+         "setting",
+         "target",
+         "value"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "setting": {
+           "type": "string"
+          },
+          "value": {},
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "ok",
+          "refused",
+          "setting",
+          "value",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "setting": "management",
+      "target": {
+       "host": "192.0.2.10"
+      },
+      "value": "none"
+     },
+     "status": 200,
+     "url": "/api/aaa/accounting"
+    },
+    "x-writes-switch": true,
+    "x-verified": true
+   }
+  },
   "/api/aaa/radius": {
    "post": {
     "operationId": "post_api_aaa_radius",
@@ -18467,6 +18547,79 @@
     },
     "x-verified": true,
     "x-writes-switch": true
+   }
+  },
+  "/api/system/password-recovery": {
+   "post": {
+    "operationId": "post_api_system_password_recovery",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "on": {
+          "type": "boolean"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target",
+         "on"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ok": {
+           "type": "boolean"
+          },
+          "on": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "ok",
+          "on",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "on": true,
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/system/password-recovery"
+    },
+    "x-writes-switch": true,
+    "x-verified": true
    }
   },
   "/api/system/pnp": {

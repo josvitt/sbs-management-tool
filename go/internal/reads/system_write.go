@@ -822,6 +822,30 @@ func (r *R) SetService(service any, on bool) (M, error) {
 	return M{"service": key, "on": on}, nil
 }
 
+// SetPasswordRecovery turns the switch's password recovery on or off
+// (rlAAAPasswordRecoveryDisable, CLI "service password-recovery"). Off, a
+// password recovery from the console at boot erases the configuration.
+func (r *R) SetPasswordRecovery(on bool) (M, error) {
+	v := 1
+	if on {
+		v = 2
+	}
+	oid := V + ".79.70.0"
+	t, err := r.TryForms([]Form{{"one SET", [][]SetVBAlias{{I(oid, v)}}}}, func() (bool, error) {
+		s, err := r.GetScalars([]KV{{"off", oid}}, 0)
+		if err != nil {
+			return false, err
+		}
+		return numIs(s["off"], v), nil
+	}, nil, false)
+	if err != nil {
+		return nil, err
+	}
+	out := t.M()
+	out["on"] = on
+	return out, nil
+}
+
 // SetAutoProvision is setAutoProvision: 'config', 'firmware' or 'pnp'.
 // Plug and Play is written on the static table's "next" row (row 1): off
 // is admin disable (1) with its owner static (2) in one PDU, as the

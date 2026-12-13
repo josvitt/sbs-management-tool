@@ -6187,6 +6187,63 @@
     else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No sign-in servers yet. Without one, admin logins use the switch’s own users and 802.1X has no one to ask.'));
   }
 
+  // Accounting, from the switch's RADIUS Client and TACACS+ Client pages:
+  // which server type gets a record of each management session and of each
+  // 802.1X session, and how often an 802.1X session reports while it lasts
+  // (rlAAAAccountingMngMethod, rlAAAAccountingDot1xMethod: none(1),
+  // radius(2), tacacs(3); rlAAAAccountingDot1xInterimUpdateInterval, minutes).
+  const ACCT_SCALARS = {
+    rlAAAAccountingMngMethod: '1.3.6.1.4.1.9.6.1.101.79.55',
+    rlAAAAccountingDot1xMethod: '1.3.6.1.4.1.9.6.1.101.79.56',
+    rlAAAAccountingDot1xInterimUpdateInterval: '1.3.6.1.4.1.9.6.1.101.79.89'
+  };
+  const ACCT_METHOD = { 1: 'none', 2: 'radius', 3: 'tacacs' };
+  const ACCT_WORDS = { none: 'Off', radius: 'RADIUS', tacacs: 'TACACS+' };
+  // A scalar's number: "radius (2)", "2" or 2 -> 2; null when not reported.
+  function acctNum(cell) {
+    if (!cell) return null;
+    const str = String(cell.value != null && cell.value !== '' ? cell.value : cell.display).trim();
+    const m = str.match(/\((\d+)\)\s*$/) || str.match(/^(\d+)$/);
+    return m ? parseInt(m[1], 10) : null;
+  }
+  function acctWrite(s, btn, setting, value, failLabel) {
+    return runButtonAction(btn, {
+      failLabel,
+      run: () => aaaWrite(s, '/api/aaa/accounting', { setting, value }),
+      ok: (r) => r && r.ok,
+      error: (r) => (r && r.error) || 'the switch rejected it',
+      onApplied: () => markConfigDirty(s),
+      settle: () => refreshScalars(s, ACCT_SCALARS).then(() => repaintPanel(s, 'aaa'))
+    });
+  }
+  function buildAaaAccounting(s, body, h, p) {
+    const sc = (k) => (h.scalars && h.scalars[k]);
+    const mng = ACCT_METHOD[acctNum(sc('rlAAAAccountingMngMethod'))];
+    const d1x = ACCT_METHOD[acctNum(sc('rlAAAAccountingDot1xMethod'))];
+    const interim = acctNum(sc('rlAAAAccountingDot1xInterimUpdateInterval'));
+    if (!mng && !d1x && interim == null) return;
+    const editable = aaaEditable(s);
+    if (!s._ktReconcile) body.appendChild(subHead('Accounting', 'A record of each session, sent to the sign-in servers above.').node);
+    const methodCell = (cur, setting, choices, label) => {
+      if (!cur) return { v: 'Not reported' };
+      if (!editable) return { v: ACCT_WORDS[cur] };
+      return { cellNode: selectSet(choices.map((c) => ({ label: ACCT_WORDS[c], value: c })), cur,
+        (v, btn) => acctWrite(s, btn, setting, v, 'Set ' + label.toLowerCase()), label), sig: setting + ':' + cur + ':e' };
+    };
+    const rows = [
+      settingRow('mng', 'Management accounting', 'Records each sign-in to the switch itself: console, SSH, Telnet and the web page.',
+        methodCell(mng, 'management', ['none', 'radius', 'tacacs'], 'Management accounting')),
+      settingRow('d1x', '802.1X accounting', 'Records each device that signs in on a port, and when it leaves.',
+        methodCell(d1x, 'dot1x', ['none', 'radius'], '802.1X accounting'))
+    ];
+    if (interim != null) {
+      rows.push(settingRow('interim', 'Interim updates', 'How often, in minutes, an 802.1X session reports while it lasts. 0 sends none.',
+        editable ? { cellNode: numberSet(interim, 0, 65535, (n, btn) => acctWrite(s, btn, 'interim', n, 'Set interim updates'), 'Interim updates, in minutes', 'minutes'), sig: 'i:' + interim }
+          : { v: interim ? nOf(interim, 'minute') : 'Off' }));
+    }
+    mountSettings(body, s, p, 'aaa:acct', rows);
+  }
+
   // Open a server (addr) or the add form (addr null) in the standard pop-out,
   // read from the current tables so it always shows what the switch holds now.
   function openAaaServer(s, kind, addr) {
@@ -7548,6 +7605,7 @@
       case 'aaa': {
         buildDot1xGlobal(s, body, h, p);
         buildAaaServers(s, body, h, p);
+        buildAaaAccounting(s, body, h, p);
         if (!s._ktReconcile && !body.children.length) {
           body.appendChild(el('div', 'empty-state', 'The switch reported no 802.1X or AAA server settings.'));
         }
@@ -15509,7 +15567,16 @@
     if (r.complexity && r.notSequence) t += ' No runs such as 1234 or qwer.';
     if (r.complexity && r.notMaker) t += ' Not containing cisco, even as C!sc0.';
     if (r.complexity && r.excluded && r.excluded.length) t += ' Not containing ' + r.excluded.join(', ') + '.';
+    if (r.complexity && r.notOld) t += ' Not the same as the current one.';
     return t;
+  }
+
+  // When a user's password was set, and when it expires with password expiry on.
+  function passwordSetCell(u) {
+    if (!u.passwordSet) return { v: '—' };
+    if (!u.passwordExpires) return { v: u.passwordSet, mono: true };
+    const past = Date.parse(u.passwordExpires + 'T00:00:00Z') <= Date.now();
+    return past ? { v: u.passwordSet + ', expired ' + u.passwordExpires, pill: 'warn' } : { v: u.passwordSet + ', expires ' + u.passwordExpires, mono: true };
   }
 
   // ---- Cisco Plug and Play settings (reads/pnp.go) ----
@@ -15860,7 +15927,7 @@
     sub('Local users', passwordRulesWords(d.users && d.users.rules));
     if (users.length) {
       const admins = users.filter((u) => u.privilege === 15).length;
-      mountInto(body, s, p, 'system:users', ['User', 'Privilege', 'Failed sign-ins', 'Status', ''], users.map((u) => {
+      mountInto(body, s, p, 'system:users', ['User', 'Privilege', 'Password set', 'Failed sign-ins', 'Status', ''], users.map((u) => {
         const last = u.privilege === 15 && admins === 1;
         return {
           key: 'user:' + u.name,
@@ -15868,6 +15935,7 @@
             last || u.privilege == null ? { v: u.privilege == null ? '—' : (PRIVILEGES.find((x) => x.value === String(u.privilege)) || { label: String(u.privilege) }).label + (last ? ' (the only admin)' : '') }
               : { cellNode: selectSet(PRIVILEGES, String(u.privilege), (v, btn) => panelWrite('system', btn, s, '/api/system/user/privilege',
                 { name: u.name, privilege: Number(v) }, 'Change the privilege'), 'Privilege of ' + u.name), sig: 'pv:' + u.privilege + ':' + admins },
+            passwordSetCell(u),
             { v: u.failedLogins == null ? '—' : String(u.failedLogins), mono: true },
             { pill: u.locked ? 'crit' : 'good', v: u.locked ? 'Locked' : 'Can sign in' },
             { cellNode: actGroup([actBtn('Password', () => openTabbedPopout(s, u.name + ' · password', [userPasswordTab(s, u.name)], []), null, 'Change this account’s password'),
@@ -15877,6 +15945,15 @@
       }));
     } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch did not list any local users.'));
     if (!s._ktReconcile) body.appendChild(addUserRow(s));
+    // Password recovery: on the switch's User Accounts page (rlAAAPasswordRecoveryDisable).
+    const rec = d.users ? d.users.passwordRecovery : null;
+    if (rec != null) {
+      mountSettings(body, s, p, 'system:pwrecovery', [settingRow('recovery', 'Password recovery',
+        rec ? 'Someone at the console port can reset the passwords while the switch starts, and keep its configuration.'
+          : 'A password reset at the console port while the switch starts erases the whole configuration.',
+        toggleCell(rec, (btn) => panelWrite('system', btn, s, '/api/system/password-recovery', { on: !rec },
+          rec ? 'Turn password recovery off' : 'Turn password recovery on'), { label: 'Password recovery' }))]);
+    }
 
     // ---- Management access (setting rows with switches) ----
     sub('Management access', 'This app uses SNMP, so turning these off does not disconnect it.');
@@ -21231,9 +21308,10 @@
   //   bubble, fragments }] },
   //   signIn: { consoleIdleSec, sshIdleSec, telnetIdleSec, webIdleSec,
   //   webHttpsIdleSec, webMaxSec, webHttpsMaxSec, passwordDays, delaySec,
-  //   delayNowSec } | null (each 0 = off),
+  //   passwordHistory, delayNowSec } | null (each 0 = off),
   //   methods: { ways: [{ way, signIn: { list, methods }, enable }],
-  //   commands: [{ action, level, way, list, methods }] } | null }
+  //   commands: [{ action, level, way, list, methods }],
+  //   authorizeConsole, authorizeConfig } | null }
 
   // The sign-in settings, each one number with 0 for off: key, title, what it
   // does, the unit the box takes, seconds per unit, the box's limits (as the
@@ -21247,14 +21325,16 @@
     ['webMaxSec', 'Web session limit (HTTP)', 'Signs out of the web page this long after signing in, however busy. Read only here: the switch refuses a change from this app, so set it on the switch.', 'hours', 3600, 1, 168, true],
     ['webHttpsMaxSec', 'Web session limit (HTTPS)', 'The same, over HTTPS. Read only here, for the same reason.', 'hours', 3600, 1, 168, true],
     ['passwordDays', 'Password expiry', 'Local users must choose a new password after this many days.', 'days', 1, 1, 365],
-    ['delaySec', 'Delay after a failed sign-in', 'Makes the next try wait, which slows down password guessing.', 'seconds', 1, 1, 10]
+    ['delaySec', 'Delay after a failed sign-in', 'Makes the next try wait, which slows down password guessing.', 'seconds', 1, 1, 10],
+    ['passwordHistory', 'Password history', 'A new password may not be any of this many earlier ones.', 'passwords', 1, 1, 24]
   ];
   const WAY_NAME = { console: 'Console', ssh: 'SSH', telnet: 'Telnet', http: 'Web (HTTP)', https: 'Web (HTTPS)' };
 
   // A sign-in setting's value in words: "10 minutes", or what 0 means.
   function signInWords(key, v, unit, per) {
     if (v == null) return 'Not reported';
-    if (!v) return key === 'passwordDays' ? 'Never expire' : (key === 'delaySec' ? 'Off' : (/Max/.test(key) ? 'No limit' : 'Never'));
+    if (!v) return key === 'passwordDays' ? 'Never expire' : (key === 'delaySec' || key === 'passwordHistory' ? 'Off' : (/Max/.test(key) ? 'No limit' : 'Never'));
+    if (key === 'passwordHistory') return 'The last ' + nOf(v, 'password');
     return unit === 'days' ? nOf(v, 'day') : (v % per === 0 ? nOf(v / per, unit.slice(0, -1)) : durWords(v));
   }
 
@@ -21284,8 +21364,11 @@
     return none ? { v: 'No password', pill: 'warn' } : { v: m.methods.join(', then ') };
   }
 
-  // Command authorization and accounting in one line each: which methods, on which ways in.
-  function commandWords(cmds) {
+  // Command authorization and accounting in one line each: which methods, on
+  // which ways in; then whether authorization also covers the console port
+  // and configuration mode (me: the methods read).
+  function commandWords(me) {
+    const cmds = me.commands || [];
     const out = [];
     for (const action of ['authorization', 'accounting']) {
       const by = new Map();
@@ -21297,6 +21380,12 @@
       if (!by.size) continue;
       const parts = Array.from(by, ([m, ways]) => (m === 'none' ? 'none' : m) + ' (' + Array.from(ways).join(', ') + ')');
       out.push('Command ' + action + ': ' + parts.join('; ') + '.');
+    }
+    const also = [me.authorizeConsole && 'the console port', me.authorizeConfig && 'configuration mode'].filter(Boolean);
+    // Only worth saying where authorization asks a server at all.
+    const asks = cmds.some((c) => c.action === 'authorization' && c.methods && !(c.methods.length === 1 && c.methods[0] === 'none'));
+    if (asks && (me.authorizeConsole != null || me.authorizeConfig != null)) {
+      out.push(also.length ? 'Authorization also covers ' + also.join(' and ') + '.' : 'Authorization does not cover the console port or configuration mode.');
     }
     return out.join(' ');
   }
@@ -21588,7 +21677,7 @@
         cells: [{ v: WAY_NAME[w.way] || w.way }, methodWords(w.signIn) || { v: 'Not reported' },
           /^http/.test(w.way) ? { v: '' } : (methodWords(w.enable) || { v: 'Not reported' })]
       })));
-      const cw = commandWords(me.commands || []);
+      const cw = commandWords(me);
       if (cw && !s._ktReconcile) body.appendChild(el('div', 'card-sub', cw));
     } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch did not report its sign-in methods.'));
 

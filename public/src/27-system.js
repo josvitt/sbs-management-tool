@@ -65,7 +65,16 @@
     if (r.complexity && r.notSequence) t += ' No runs such as 1234 or qwer.';
     if (r.complexity && r.notMaker) t += ' Not containing cisco, even as C!sc0.';
     if (r.complexity && r.excluded && r.excluded.length) t += ' Not containing ' + r.excluded.join(', ') + '.';
+    if (r.complexity && r.notOld) t += ' Not the same as the current one.';
     return t;
+  }
+
+  // When a user's password was set, and when it expires with password expiry on.
+  function passwordSetCell(u) {
+    if (!u.passwordSet) return { v: '—' };
+    if (!u.passwordExpires) return { v: u.passwordSet, mono: true };
+    const past = Date.parse(u.passwordExpires + 'T00:00:00Z') <= Date.now();
+    return past ? { v: u.passwordSet + ', expired ' + u.passwordExpires, pill: 'warn' } : { v: u.passwordSet + ', expires ' + u.passwordExpires, mono: true };
   }
 
   // ---- Cisco Plug and Play settings (reads/pnp.go) ----
@@ -416,7 +425,7 @@
     sub('Local users', passwordRulesWords(d.users && d.users.rules));
     if (users.length) {
       const admins = users.filter((u) => u.privilege === 15).length;
-      mountInto(body, s, p, 'system:users', ['User', 'Privilege', 'Failed sign-ins', 'Status', ''], users.map((u) => {
+      mountInto(body, s, p, 'system:users', ['User', 'Privilege', 'Password set', 'Failed sign-ins', 'Status', ''], users.map((u) => {
         const last = u.privilege === 15 && admins === 1;
         return {
           key: 'user:' + u.name,
@@ -424,6 +433,7 @@
             last || u.privilege == null ? { v: u.privilege == null ? '—' : (PRIVILEGES.find((x) => x.value === String(u.privilege)) || { label: String(u.privilege) }).label + (last ? ' (the only admin)' : '') }
               : { cellNode: selectSet(PRIVILEGES, String(u.privilege), (v, btn) => panelWrite('system', btn, s, '/api/system/user/privilege',
                 { name: u.name, privilege: Number(v) }, 'Change the privilege'), 'Privilege of ' + u.name), sig: 'pv:' + u.privilege + ':' + admins },
+            passwordSetCell(u),
             { v: u.failedLogins == null ? '—' : String(u.failedLogins), mono: true },
             { pill: u.locked ? 'crit' : 'good', v: u.locked ? 'Locked' : 'Can sign in' },
             { cellNode: actGroup([actBtn('Password', () => openTabbedPopout(s, u.name + ' · password', [userPasswordTab(s, u.name)], []), null, 'Change this account’s password'),
@@ -433,6 +443,15 @@
       }));
     } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch did not list any local users.'));
     if (!s._ktReconcile) body.appendChild(addUserRow(s));
+    // Password recovery: on the switch's User Accounts page (rlAAAPasswordRecoveryDisable).
+    const rec = d.users ? d.users.passwordRecovery : null;
+    if (rec != null) {
+      mountSettings(body, s, p, 'system:pwrecovery', [settingRow('recovery', 'Password recovery',
+        rec ? 'Someone at the console port can reset the passwords while the switch starts, and keep its configuration.'
+          : 'A password reset at the console port while the switch starts erases the whole configuration.',
+        toggleCell(rec, (btn) => panelWrite('system', btn, s, '/api/system/password-recovery', { on: !rec },
+          rec ? 'Turn password recovery off' : 'Turn password recovery on'), { label: 'Password recovery' }))]);
+    }
 
     // ---- Management access (setting rows with switches) ----
     sub('Management access', 'This app uses SNMP, so turning these off does not disconnect it.');
