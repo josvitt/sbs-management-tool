@@ -918,6 +918,33 @@ recording.
   with the ACL index. The classifier use (V.88.36) went from 86 to 96 rules
   on unit 1; it counts rules differently from the TCAM pool the app shows
   under Drops and hardware (122 of 938), so the app keeps the TCAM view.
+- **TCP congestion avoidance** is CISCOSB-wrandomtaildrop (V.146):
+  CurrentStatus (.1.0, read only) and StatusAfterReset (.2.0). The MIB's
+  enumeration is right: 0 is enabled, 1 disabled. `qos wrr-queue wrtd` set
+  StatusAfterReset from 1 to 0 and left CurrentStatus 1 (13 Dec 2026, .253,
+  4.1.9.92); the change takes effect at the next reboot.
+- **VLAN ingress rate limit** is rlPolicyVlanConfigurationTable
+  (V.59.6.8.1), index the VLAN: .2 on (TruthValue), .3 CIR, .4 CBS, .5
+  RowStatus. Empty on .253. The CLI forms `rate-limit 3999 1000`,
+  `rate-limit 3999 2000 burst 3000` and `rate-limit 3000` under `interface
+  vlan 3999` all left running and the table unchanged (13 Dec 2026).
+- **Advanced mode rows** (`qos-acl-probe`, 13 Dec 2026, .253, 4.1.9.92).
+  Each name gets the index rlQosFreeIndexesTable (V.88.25.1.2.<table>; 4
+  ACL, 5 class map, 6 policy map, 7 policer) names, which then moves on.
+  A class map (V.88.9.1) carries its matches as ACL indexes (Match1 .7,
+  Match2 .8, Match3 .14; Type .3 1 match-all, 2 match-any) and also the
+  action given to it inside its policy map: `set queue 3` wrote Action .4 =
+  4 and MarkValue .5 = 3, `set dscp 10` Action 3 and 10, and `police
+  aggregate` the policer's index in Policer .6. A `police` line inside the
+  class makes a single policer named Policer-cm-<class index> instead. An
+  aggregate policer (V.88.10.1) is Type .3 = 2, CIR .4 (kb/s), CBS .5
+  (bytes), Action .6 (1 none, 2 drop, 3 remark). A policy map (V.88.11.1) is
+  the name and status; the class joins it through
+  rlQosPolicyClassPriorityRefTable (V.88.39.1, index priority then a second
+  number that was the class and the policy map index both times; .2 class,
+  .3 policy map). `service-policy input` sets rlQosIfPolicyMapPointerIn
+  (V.88.13.1.3.<ifIndex>.2) and IsBoundToInterface (.88.11.1.4) reads 1.
+  `qos statistics aggregate-policer` made a row in V.88.35.3.
 
 ## RMON and sFlow (`switch-monitor.js`, `37-monitor.js`)
 

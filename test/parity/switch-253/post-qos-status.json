@@ -1453,8 +1453,45 @@
     "bindings": [],
     "classes": [],
     "policers": [],
-    "policies": []
-   }
+    "policies": [],
+    "acls": [
+     {
+      "index": 98,
+      "name": "Auth-Default-ACL",
+      "type": "ip"
+     },
+     {
+      "index": 2,
+      "name": "pnp",
+      "type": "ip"
+     },
+     {
+      "index": 99,
+      "name": "sbs-ref-ip",
+      "type": "ip"
+     },
+     {
+      "index": 100,
+      "name": "sbs-ref-mac",
+      "type": "mac"
+     },
+     {
+      "index": 101,
+      "name": "sbs-ref-v6",
+      "type": "ipv6"
+     },
+     {
+      "index": 97,
+      "name": "xACSACLx-IP-PERMIT_ALL_IPV4_TRAFFIC-57f6b0d3",
+      "type": "ip"
+     }
+    ]
+   },
+   "tcpCongestion": {
+    "afterReboot": false,
+    "on": false
+   },
+   "vlanRates": []
   }
  }
 }

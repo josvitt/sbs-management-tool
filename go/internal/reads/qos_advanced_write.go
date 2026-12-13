@@ -452,22 +452,25 @@ func (r *R) SetQosPortsTrusted(on bool) (M, error) {
 	return M{"on": on}, nil
 }
 
-// qosAclList is the ACLs a class map can match, by name.
-func (r *R) qosAclList() L {
+// qosAclList is the ACLs a class map can match, sorted by name, and each
+// ACL's name by index.
+func (r *R) qosAclList() (L, map[int]string) {
 	type acl struct {
 		ix   int
 		name string
 		kind any
 	}
 	var list []acl
+	names := map[int]string{}
 	kinds := map[int]string{1: "mac", 2: "ip", 3: "ipv6"}
 	for _, w := range noErr(r.WalkColumns(qosAclT, []int{2, 3})) {
 		list = append(list, acl{w.Index[0], qtext(w.Cols[2]), enumOrNil(kinds, qnum(w.Cols[3]))})
+		names[w.Index[0]] = qtext(w.Cols[2])
 	}
 	sort.Slice(list, func(i, j int) bool { return list[i].name < list[j].name })
 	out := L{}
 	for _, a := range list {
 		out = append(out, M{"index": a.ix, "name": a.name, "type": a.kind})
 	}
-	return out
+	return out, names
 }

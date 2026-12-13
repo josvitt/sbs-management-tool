@@ -357,20 +357,20 @@ switch's Port Settings page, and on the app's.
     - DSCP to Queue | Quality of Service
     - Bandwidth | **not in the app**
     - Egress Shaping Per Queue | **not in the app**
-    - VLAN Ingress Rate Limit | **not in the app**
+    - VLAN Ingress Rate Limit | Quality of Service (VLAN ingress rate limit)
     - iSCSI | Quality of Service (iSCSI)
-    - TCP Congestion Avoidance | **not in the app**
+    - TCP Congestion Avoidance | Quality of Service (TCP congestion avoidance)
   - QoS Basic Mode | Quality of Service
     - Global Settings | Quality of Service
     - Interface Settings | Quality of Service (Ports)
-  - QoS Advanced Mode | **not in the app**
-    - Global Settings | **not in the app**
+  - QoS Advanced Mode | Quality of Service (Advanced mode)
+    - Global Settings | Quality of Service (Advanced mode)
     - Out of Profile DSCP Mapping | Quality of Service (Out of profile DSCP)
-    - Class Mapping | **not in the app**
-    - Aggregate Policer | **not in the app**
-    - Policy Table | **not in the app**
-    - Policy Class Maps | **not in the app**
-    - Policy Binding | **not in the app**
+    - Class Mapping | Quality of Service (Class maps)
+    - Aggregate Policer | Quality of Service (Policers)
+    - Policy Table | Quality of Service (Policy maps)
+    - Policy Class Maps | Quality of Service (Policy class maps)
+    - Policy Binding | Quality of Service (Policy binding)
   - QoS Statistics | **not in the app**
     - Single Policer Statistics | **not in the app**
     - Aggregate Policer Statistics | **not in the app**

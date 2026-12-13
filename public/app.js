@@ -17677,11 +17677,11 @@
     mountSettings(body, s, p, 'qos:iscsi', [
       settingRow('iscsi', 'iSCSI', 'Gives storage traffic its own priority.',
         toggleCell(!!i.on, (btn) => panelWrite('qos', btn, s, '/api/qos/iscsi', { on: !i.on }, (i.on ? 'Turn off' : 'Turn on') + ' iSCSI'), { label: 'iSCSI' })),
-      settingRow('iscsi-vpt', 'VLAN priority (VPT)', 'The 802.1p priority, 0 to 7, given to tagged iSCSI frames.',
-        { cellNode: numberSet(i.vpt, 0, 7, setProf('vpt'), 'iSCSI VLAN priority'), sig: 'v:' + i.vpt }),
+      settingRow('iscsi-vpt', 'CoS (802.1p)', 'The 802.1p priority (VPT), 0 to 7, given to tagged iSCSI frames.',
+        { cellNode: numberSet(i.vpt, 0, 7, setProf('vpt'), 'iSCSI CoS'), sig: 'v:' + i.vpt }),
       settingRow('iscsi-dscp', 'DSCP', 'The DSCP value, 0 to 63, given to iSCSI frames.',
         { cellNode: numberSet(i.dscp, 0, 63, setProf('dscp'), 'iSCSI DSCP'), sig: 'd:' + i.dscp }),
-      settingRow('iscsi-queue', 'Queue', 'The egress queue iSCSI frames go to.',
+      settingRow('iscsi-queue', 'Queue', 'The queue iSCSI frames go out on.',
         { cellNode: selectSet(QUEUE_OPTS, String(i.queue), setProf('queue'), 'iSCSI queue'), sig: 'q:' + i.queue })
     ]);
     const flows = i.flows || [];
@@ -17704,7 +17704,7 @@
           () => { addr.value = ''; });
       });
       row.appendChild(field('TCP port', port));
-      row.appendChild(field('Target address (empty for any)', addr));
+      row.appendChild(field('Target address (blank for any)', addr));
       row.appendChild(add);
       body.appendChild(row);
     }
@@ -17766,11 +17766,12 @@
       })));
     } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No policer is set up.'));
     if (!s._ktReconcile) {
-      const name = textInput('', 'name'); name.size = 16; name.autocomplete = 'off';
-      const cir = textInput('', 'kb/s'); cir.size = 9;
+      const name = textInput('', 'voice-cap'); name.size = 16; name.autocomplete = 'off';
+      const cir = textInput('', '20000'); cir.size = 9;
       const cbs = textInput('4096', 'bytes'); cbs.size = 9;
       const over = selectInput(QOS_EXCEED_OPTS, 'drop');
       qosAddRow(body, [['Name', name], ['Rate (kb/s)', cir], ['Burst (bytes)', cbs], ['Over the rate', over]], 'Add policer', (btn) => {
+        if (!name.value.trim()) { toast('Enter a policer name.', 'error'); return; }
         if (!qosNumOk(cir, 'The rate') || !qosNumOk(cbs, 'The burst size')) return;
         panelWrite('qos', btn, s, '/api/qos/policer/add', { name: name.value.trim(), cir: Number(cir.value), cbs: Number(cbs.value), exceed: over.value },
           'Add policer', () => { name.value = ''; });
@@ -17790,12 +17791,13 @@
     if (!s._ktReconcile) {
       if (!acls.length) body.appendChild(el('div', 'card-sub', 'Make an ACL under Access Control first: a class map matches traffic by ACL.'));
       else {
-        const name = textInput('', 'name'); name.size = 16; name.autocomplete = 'off';
+        const name = textInput('', 'voice'); name.size = 16; name.autocomplete = 'off';
         const aclOpts = acls.map((x) => ({ label: x.name, value: x.name }));
         const acl1 = selectInput(aclOpts, aclOpts[0].value);
         const acl2 = selectInput([{ label: 'None', value: '' }].concat(aclOpts), '');
         const how = selectInput([{ label: 'Any of them', value: 'any' }, { label: 'All of them', value: 'all' }], 'any');
         qosAddRow(body, [['Name', name], ['ACL', acl1], ['Second ACL', acl2], ['Match', how]], 'Add class map', (btn) => {
+          if (!name.value.trim()) { toast('Enter a class map name.', 'error'); return; }
           panelWrite('qos', btn, s, '/api/qos/class/add', { name: name.value.trim(), acls: [acl1.value].concat(acl2.value ? [acl2.value] : []), matchAll: how.value === 'all' },
             'Add class map', () => { name.value = ''; });
         });
@@ -17814,9 +17816,11 @@
       })));
     } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No policy map is set up.'));
     if (!s._ktReconcile) {
-      const name = textInput('', 'name'); name.size = 16; name.autocomplete = 'off';
-      qosAddRow(body, [['Name', name]], 'Add policy map', (btn) => panelWrite('qos', btn, s, '/api/qos/policy/add', { name: name.value.trim() }, 'Add policy map',
-        () => { name.value = ''; }));
+      const name = textInput('', 'edge-in'); name.size = 16; name.autocomplete = 'off';
+      qosAddRow(body, [['Name', name]], 'Add policy map', (btn) => {
+        if (!name.value.trim()) { toast('Enter a policy map name.', 'error'); return; }
+        panelWrite('qos', btn, s, '/api/qos/policy/add', { name: name.value.trim() }, 'Add policy map', () => { name.value = ''; });
+      });
     }
 
     // ---- the class maps in each policy map ----
@@ -17831,17 +17835,17 @@
             key: 'pc:' + policy.index + ':' + m.class,
             cells: [{ v: policy.name, mono: true }, { v: c.name || 'Class ' + m.class, mono: true },
               { v: c.action && c.action !== 'none' ? (QOS_CLASS_ACTION[c.action] || c.action) + (c.action === 'trust' || c.value == null ? '' : ' ' + c.value) : 'Nothing' },
-              { v: c.policer ? (polBy[c.policer] ? polBy[c.policer].name + ' (' + polWords(polBy[c.policer]) + ')' : 'Policer ' + c.policer) : 'None' },
+              { v: c.policer ? (polBy[c.policer] ? polBy[c.policer].name : 'Policer ' + c.policer) : 'None', mono: !!polBy[c.policer] },
               { cellNode: actGroup([actBtnConfirm('Remove', (e) => panelWrite('qos', e.currentTarget, s, '/api/qos/policy/class/remove',
                 { policy: policy.index, class: m.class }, 'Take the class map out'), 'danger', 'Take this class map out of the policy map')]), sig: 'rm' }]
           };
         }));
-      }
+      } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No policy map holds a class map yet.'));
       if (!s._ktReconcile && classes.length) {
         const pol = selectInput(policies.map((x) => ({ label: x.name, value: String(x.index) })), String(policies[0].index));
         const cls = selectInput(classes.map((c) => ({ label: c.name, value: String(c.index) })), String(classes[0].index));
         const act = selectInput(QOS_ACTION_OPTS, 'set-dscp');
-        const val = textInput('', 'value'); val.size = 5;
+        const val = textInput('', '46'); val.size = 5;
         const lim = selectInput([{ label: 'None', value: '0' }].concat(aggs.map((x) => ({ label: x.name, value: String(x.index) }))), '0');
         const showVal = () => { val.disabled = act.value === 'none' || act.value === 'trust'; };
         act.addEventListener('change', showVal); showVal();
@@ -17876,14 +17880,14 @@
     if (rates.length) {
       mountInto(body, s, p, 'qos:vlan-rates', ['VLAN', 'Rate', 'Burst', ''], rates.map((r) => ({
         key: 'v:' + r.vlan,
-        cells: [{ v: String(r.vlan) }, { v: r.on ? qosRate(r.cir) : 'Off' }, { v: (r.cbs || 0).toLocaleString() + ' bytes' },
+        cells: [{ v: String(r.vlan), mono: true }, { v: r.on ? qosRate(r.cir) : 'Off' }, { v: (r.cbs || 0).toLocaleString() + ' bytes' },
           { cellNode: actGroup([actBtnConfirm('Remove', (e) => panelWrite('qos', e.currentTarget, s, '/api/qos/vlan-rate', { vlan: r.vlan, cir: 0 },
             'Remove the VLAN rate limit'), 'danger', 'Remove this rate limit')]), sig: 'rm' }]
       })));
     } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No VLAN has a rate limit.'));
     if (!s._ktReconcile) {
-      const vlan = textInput('', 'VLAN'); vlan.size = 5;
-      const cir = textInput('', 'kb/s'); cir.size = 9;
+      const vlan = textInput('', '10'); vlan.size = 5;
+      const cir = textInput('', '50000'); cir.size = 9;
       const cbs = textInput('4096', 'bytes'); cbs.size = 9;
       qosAddRow(body, [['VLAN', vlan], ['Rate (kb/s)', cir], ['Burst (bytes)', cbs]], 'Set rate limit', (btn) => {
         if (!qosNumOk(vlan, 'The VLAN') || !qosNumOk(cir, 'The rate') || !qosNumOk(cbs, 'The burst size')) return;
@@ -17901,7 +17905,8 @@
     const st = s._qosSet;
     if (!s._ktReconcile) panelEnsure(s, 'qos');
     const d = st.data;
-    const shape = !d ? 'wait' : (d.error ? 'error' : 'ready');
+    // The mode is in the shape: the advanced mode heading's note names it.
+    const shape = !d ? 'wait' : (d.error ? 'error' : 'ready:' + d.mode);
     if (s._ktReconcile && p._qosShape !== shape) { s._ktStructural = true; return; }
     p._qosShape = shape;
     if (shape === 'wait') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Waiting for data…')); return; }

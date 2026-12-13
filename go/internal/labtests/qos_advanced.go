@@ -150,10 +150,15 @@ func runQosAdvanced(k *labkit.Kit, a Args) int {
 			func(d labkit.Reply) bool { return d.J("advancedPortsTrusted").B() == trusted })
 
 		r, d := step("aggregate policer sbs-lab-agg made", "/api/qos/policer/add", labkit.M{"name": "sbs-lab-agg", "cir": 2000, "cbs": 8192, "exceed": "drop"},
-			func(d labkit.Reply) bool { x := named(d, "policers", "sbs-lab-agg"); return x.G("cir").Eq(2000) && x.G("type").S() == "aggregate" })
+			func(d labkit.Reply) bool {
+				x := named(d, "policers", "sbs-lab-agg")
+				return x.G("cir").Eq(2000) && x.G("type").S() == "aggregate"
+			})
 		pol := r.J("index").I()
 		r, _ = step("class map sbs-lab-c made", "/api/qos/class/add", labkit.M{"name": "sbs-lab-c", "acls": []any{"sbs-lab-ip"}, "matchAll": false},
-			func(d labkit.Reply) bool { return named(d, "classes", "sbs-lab-c").G("acls").String() == `["sbs-lab-ip"]` })
+			func(d labkit.Reply) bool {
+				return named(d, "classes", "sbs-lab-c").G("acls").String() == `["sbs-lab-ip"]`
+			})
 		cl := r.J("index").I()
 		r, _ = step("policy map sbs-lab-p made", "/api/qos/policy/add", labkit.M{"name": "sbs-lab-p"},
 			func(d labkit.Reply) bool { return named(d, "policies", "sbs-lab-p").B() })
@@ -171,7 +176,10 @@ func runQosAdvanced(k *labkit.Kit, a Args) int {
 				})
 			step("class map changed to set DSCP 10", "/api/qos/policy/class",
 				labkit.M{"policy": po, "class": cl, "action": "set-dscp", "value": 10, "policer": pol},
-				func(d labkit.Reply) bool { c := named(d, "classes", "sbs-lab-c"); return c.G("action").S() == "set-dscp" && c.G("value").Eq(10) })
+				func(d labkit.Reply) bool {
+					c := named(d, "classes", "sbs-lab-c")
+					return c.G("action").S() == "set-dscp" && c.G("value").Eq(10)
+				})
 			r := k.Post("/api/qos/policer/delete", labkit.M{"index": pol})
 			k.Check("a policer in use is not deleted", !r.HTTPOK && strings.Contains(r.Error(), "uses this policer"), r.Error())
 
@@ -187,7 +195,9 @@ func runQosAdvanced(k *labkit.Kit, a Args) int {
 				k.Check("running has the policy on the port", strings.Contains(now, "service-policy input sbs-lab-p"))
 			}
 			step("policy map unbound", "/api/qos/policy/bind", labkit.M{"port": ifx, "policy": 0},
-				func(d labkit.Reply) bool { return !d.J("advanced", "bindings").Some(func(b labkit.J) bool { return b.G("ifIndex").Eq(ifx) }) })
+				func(d labkit.Reply) bool {
+					return !d.J("advanced", "bindings").Some(func(b labkit.J) bool { return b.G("ifIndex").Eq(ifx) })
+				})
 			if mode != "advanced" && mode != "" {
 				step("QoS mode back to "+mode, "/api/qos/mode", labkit.M{"mode": mode}, func(d labkit.Reply) bool { return d.J("mode").S() == mode })
 			}

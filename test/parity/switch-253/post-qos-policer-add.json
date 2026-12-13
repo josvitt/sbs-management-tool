@@ -1,0 +1,25 @@
+{
+ "name": "POST /api/qos/policer/add",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/qos/policer/add",
+  "body": {
+   "cbs": 8192,
+   "cir": 2000,
+   "exceed": "drop",
+   "name": "voice-cap",
+   "target": {
+    "host": "192.0.2.10"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "index": 2,
+   "name": "voice-cap",
+   "ok": true
+  }
+ }
+}

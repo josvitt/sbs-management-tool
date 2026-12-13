@@ -16,11 +16,15 @@ var (
 // from 1 to 0 (qos-acl-probe, 13 Dec 2026). The change takes effect at the
 // next reboot.
 func (r *R) readTcpCongestion() any {
-	now, after := r.Int(wrtdNow), r.Int(wrtdReset)
+	vbs, err := r.GetChunk([]string{wrtdNow, wrtdReset})
+	if err != nil || len(vbs) != 2 || vbs[0].IsErr() || vbs[1].IsErr() {
+		return nil
+	}
+	now, after := qnum(vbs[0].Value), qnum(vbs[1].Value)
 	if now == nil || after == nil {
 		return nil
 	}
-	return M{"on": *now == 0, "afterReboot": *after == 0}
+	return M{"on": now == 0.0, "afterReboot": after == 0.0}
 }
 
 // SetTcpCongestion sets TCP congestion avoidance from the next reboot.

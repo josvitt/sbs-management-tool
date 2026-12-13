@@ -28,10 +28,7 @@ var (
 
 // readQosAdvanced is the advanced mode tables, ACLs by name.
 func (r *R) readQosAdvanced(ports L) M {
-	acls := map[int]string{}
-	for _, w := range noErr(r.WalkColumns(qosAclT, []int{2})) {
-		acls[w.Index[0]] = qtext(w.Cols[2])
-	}
+	aclList, acls := r.qosAclList()
 	policers := L{}
 	polName := map[int]string{}
 	for _, w := range noErr(r.WalkColumns(qosPolicer, []int{2, 3, 4, 5, 6, 7})) {
@@ -82,7 +79,7 @@ func (r *R) readQosAdvanced(ports L) M {
 			bound = append(bound, M{"ifIndex": p.(M)["ifIndex"], "policy": pm})
 		}
 	}
-	return M{"acls": r.qosAclList(), "classes": classes, "policers": policers, "policies": policies, "bindings": bound}
+	return M{"acls": aclList, "classes": classes, "policers": policers, "policies": policies, "bindings": bound}
 }
 
 // qosFree is the switch's next free index for one of its QoS tables

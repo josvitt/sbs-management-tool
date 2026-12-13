@@ -148,8 +148,27 @@
     "bindings": [],
     "classes": [],
     "policers": [],
-    "policies": []
-   }
+    "policies": [],
+    "acls": [
+     {
+      "index": 1,
+      "name": "DMZ",
+      "type": "ip"
+     },
+     {
+      "index": 2,
+      "name": "ISE-PREAUTH",
+      "type": "ip"
+     },
+     {
+      "index": 4,
+      "name": "pnp",
+      "type": "ip"
+     }
+    ]
+   },
+   "tcpCongestion": null,
+   "vlanRates": []
   }
  }
 }
