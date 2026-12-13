@@ -110,7 +110,11 @@ func runFhs(k *labkit.Kit, a Args) int {
 	}
 	// A min above its max is refused by the app before anything is sent.
 	bad := k.Post("/api/fhs/settings", labkit.M{"set": labkit.M{"raGuard.hopLimitMin": 200, "raGuard.hopLimitMax": 100}})
-	k.Check("a minimum hop limit above the maximum is refused", !bad.HTTPOK, "it was taken")
+	why := "the app took it"
+	if !bad.HTTPOK {
+		why = bad.Error()
+	}
+	k.Check("a minimum hop limit above the maximum is refused", !bad.HTTPOK, why)
 
 	// ---- 4. counters
 	c := k.Post("/api/fhs/clear-counters", nil)
