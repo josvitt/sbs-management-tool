@@ -67,7 +67,7 @@ test('shutting down the uplink says what happens, in words beside the button', (
   assert.match(core, /opts\.explain/);
   assert.match(core, /setAttribute\('role', 'alert'\)/);
   const ports = read('07-ports.js');
-  assert.match(ports, /confirmText: 'Shut down the uplink'/);
+  assert.match(ports, /confirmText: 'Tap again to shut down the uplink'/);
   assert.match(ports, /only the console or someone at the switch can turn the port back on/);
   // The popup names the uplink before any action is near.
   assert.match(read('06-panels.js'), /tag: info && info\.uplink \? \{ cls: 'warn', text: 'Uplink' \}/);

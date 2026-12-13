@@ -42,7 +42,7 @@ func TestDHCPRelayAddsAServerAndAVLAN(t *testing.T) {
 	p := open(t, relay()...)
 	openSection(p, "IPv4 Configuration", "DHCP Snooping/Relay")
 	p.GetByRole("row", Name(R(`^192\.0\.2\.3`))).ToBeVisible()
-	p.GetByRole("textbox", Name("192.0.2.67")).Fill("192.0.2.67")
+	p.GetByRole("textbox", Name("Server address")).Fill("192.0.2.67")
 	p.GetByRole("button", Name("Add server")).Click()
 	p.GetByRole("row", Name(R(`^192\.0\.2\.67`))).ToBeVisible()
 
@@ -54,7 +54,7 @@ func TestDHCPRelayAddsAServerAndAVLAN(t *testing.T) {
 func TestDHCPRelayRefusesABadServer(t *testing.T) {
 	p := open(t, relay()...)
 	openSection(p, "IPv4 Configuration", "DHCP Snooping/Relay")
-	p.GetByRole("textbox", Name("192.0.2.67")).Fill("192.0.2.300")
+	p.GetByRole("textbox", Name("Server address")).Fill("192.0.2.300")
 	p.GetByRole("button", Name("Add server")).Click()
 	p.GetByText("Give the server as an IPv4 address like 192.0.2.67.").ToBeVisible()
 }
@@ -67,8 +67,8 @@ func TestDoSProtectionModeAndRange(t *testing.T) {
 	p.GetByRole("row", Name(R(`^DoS prevention`))).GetByRole("button", Name("Set")).Click()
 	p.GetByText("DoS prevention is off, so none of these rules are applied now.").ToBeHidden()
 
-	p.GetByRole("textbox", Name("203.0.113.0")).Fill("203.0.113.0")
-	p.GetByRole("textbox", Name("255.255.255.0")).Fill("255.255.255.0")
+	p.GetByRole("textbox", Name("Address"), Exact()).Fill("203.0.113.0")
+	p.GetByRole("textbox", Name("Mask")).Fill("255.255.255.0")
 	p.GetByRole("button", Name("Add range")).Click()
 	p.GetByRole("row", Name(R(`^203\.0\.113\.0 255\.255\.255\.0`))).ToBeVisible()
 }

@@ -268,11 +268,42 @@
     return el('div', 'sw-warn', 'This connection is not SNMPv3 with privacy, so ' + (what || 'the password') + ' crosses the network as plain text.');
   }
 
+  // The label is tied to its control (for/id), so a click on the label goes
+  // to the control and a screen reader says the label as the control's name.
+  let fieldSeq = 0;
+  function tieLabel(lab, control) {
+    const ctl = !control ? null : (control.matches && control.matches('input, select, textarea') ? control
+      : (control.querySelectorAll && control.querySelectorAll('input, select, textarea').length === 1 ? control.querySelector('input, select, textarea') : null));
+    if (!lab || !ctl || lab.htmlFor || ctl.getAttribute('aria-label')) return;
+    if (!ctl.id) { fieldSeq += 1; ctl.id = 'fld-' + fieldSeq; }
+    lab.htmlFor = ctl.id;
+  }
   function field(labelText, control, cls) {
     const f = el('div', cls || 'snmp-field');
-    f.appendChild(el('label', '', labelText));
+    const lab = el('label', '', labelText);
+    tieLabel(lab, control);
+    f.appendChild(lab);
     f.appendChild(control);
     return f;
+  }
+  // Pick several of a list: a group of tick boxes, one per option, so a tap
+  // adds or removes one without touching the rest (a multi-select list needs
+  // Ctrl held, and a slip of the finger drops every other choice).
+  // options: [{ label, value }]; selected: the values ticked to start with.
+  // Returns { node, values() } - values() is the ticked values, in order.
+  function checkPick(options, selected, groupLabel) {
+    const node = el('div', 'ch-members');
+    node.setAttribute('role', 'group');
+    if (groupLabel) node.setAttribute('aria-label', groupLabel);
+    const on = new Set((selected || []).map(String));
+    const boxes = [];
+    for (const o of options) {
+      const lab = el('label', 'ch-member');
+      const cb = el('input'); cb.type = 'checkbox'; cb.value = String(o.value); cb.checked = on.has(String(o.value));
+      lab.appendChild(cb); lab.appendChild(el('span', '', o.label));
+      node.appendChild(lab); boxes.push(cb);
+    }
+    return { node, values: () => boxes.filter((b) => b.checked).map((b) => b.value) };
   }
   // A text input, optionally pre-filled, with a placeholder.
   function textInput(value, placeholder) {
@@ -353,25 +384,70 @@
     return (body && body.results) || [];
   }
 
-  // A brief floating notice for actions whose result isn't shown in place -
-  // e.g. a table-row delete that failed (the row is still there and the user
-  // needs to know why). kind: 'error' | 'ok'. Auto-dismisses; stacks at the
-  // bottom-right; clicking it dismisses early.
+  // The button the user last pressed, so an error can be said beside it.
+  let lastPressed = null, lastPressedAt = 0;
+  if (typeof document !== 'undefined' && document.addEventListener) {
+    document.addEventListener('click', (e) => {
+      const b = e.target && e.target.closest ? e.target.closest('button, [role="button"]') : null;
+      if (!b) return;
+      // The next press starts over: the last press's error line goes away.
+      for (const old of document.querySelectorAll('.sw-err.said-here')) old.remove();
+      lastPressed = b; lastPressedAt = Date.now();
+    }, true);
+  }
+
+  // Say an error in place: a line under the row of buttons the user just
+  // pressed, announced to a screen reader, staying until the next press.
+  // Returns false when there is no such button on screen (the dialog closed,
+  // the row was redrawn), so the caller falls back to the floating notice.
+  function sayErrorHere(message) {
+    const b = lastPressed;
+    if (!b || !b.isConnected || Date.now() - lastPressedAt > 60000) return false;
+    const host = b.closest('.tbl-acts, .snmp-form-actions, .maint-row, .tbl-add, .set-ctl') || b;
+    if (!host.parentNode) return false;
+    const next = host.nextElementSibling;
+    // The caller already wrote its own error line here: don't say it twice.
+    if (next && next.classList && next.classList.contains('sw-err') && !next.classList.contains('said-here') && next.textContent) return true;
+    const line = el('div', 'sw-err said-here', message);
+    line.setAttribute('role', 'alert');
+    host.parentNode.insertBefore(line, host.nextSibling);
+    return true;
+  }
+
+  // A notice about an action. An error is said in place, under the button
+  // that was pressed (sayErrorHere), so it stays readable until the next
+  // press; it floats at the bottom-right only when that button is gone.
+  // A success ('ok') always floats, briefly. kind: 'error' | 'ok'. The
+  // floating notice is announced to a screen reader and dismisses on a click.
   function toast(message, kind) {
+    if (kind !== 'ok' && sayErrorHere(message)) return;
     let host = document.querySelector('.toast-host');
     if (!host) { host = el('div', 'toast-host'); document.body.appendChild(host); }
     const t = el('div', 'toast toast-' + (kind === 'ok' ? 'ok' : 'error'));
+    t.setAttribute('role', kind === 'ok' ? 'status' : 'alert');
     t.appendChild(el('span', 'toast-icon', kind === 'ok' ? '\u2713' : '\u26A0'));
     t.appendChild(el('span', 'toast-msg', message));
     host.appendChild(t);
     void t.offsetWidth; t.classList.add('toast-in');
     const dismiss = () => { t.classList.remove('toast-in'); setTimeout(() => t.remove(), 250); };
     t.addEventListener('click', dismiss);
-    setTimeout(dismiss, kind === 'ok' ? 2600 : 5000);
+    setTimeout(dismiss, kind === 'ok' ? 2600 : 9000);
+  }
+
+  // The words an armed button shows: always "Tap again to <what happens>",
+  // made from the button's own label ("Delete" -> "Tap again to delete").
+  function tapAgainText(label) {
+    const what = String(label || '').replace(/^\+\s*/, '').trim();
+    if (!what) return 'Tap again to confirm';
+    // Keep a leading acronym or name as written (PoE, SNMP, VLAN 10).
+    const first = what.split(/\s+/)[0];
+    const keep = /[A-Z].*[A-Z]|\d/.test(first);
+    return 'Tap again to ' + (keep ? what : what.charAt(0).toLowerCase() + what.slice(1));
   }
 
   // Two-tap confirmation, modern and inline: the first click arms the button
-  // (it morphs to "Confirm?" with a warning tint); a second click within a few
+  // (it morphs to "Tap again to <its label>" with a warning tint, see
+  // tapAgainText); a second click within a few
   // seconds runs the action; otherwise it disarms and returns to its label.
   // Wrap a click handler with this to require confirmation. `danger` tints red.
   // opts.when (optional) decides per click whether this click needs the
@@ -387,7 +463,7 @@
   function withConfirm(btn, run, opts) {
     opts = opts || {};
     const label = opts.label || btn.textContent;
-    const textOf = () => (typeof opts.confirmText === 'function' ? opts.confirmText() : opts.confirmText) || 'Confirm?';
+    const textOf = () => (typeof opts.confirmText === 'function' ? opts.confirmText() : opts.confirmText) || tapAgainText(label);
     const explainOf = () => (typeof opts.explain === 'function' ? opts.explain() : opts.explain) || '';
     const danger = opts.danger;
     btn._armed = false;
@@ -431,7 +507,7 @@
     return b;
   }
   // A table action button that requires a second tap to confirm (for deletes
-  // and other destructive actions). First tap -> "Confirm?"; second runs it.
+  // and other destructive actions). First tap -> "Tap again to ..."; second runs it.
   // confirm (optional) is passed on to withConfirm: { confirmText, explain }.
   function actBtnConfirm(label, onClick, variant, title, confirm) {
     const b = el('button', 'tbl-act-btn' + (variant ? ' ' + variant : ''), label);
@@ -959,6 +1035,9 @@
     const { tab, label } = buildTab(id, 'New switch');
 
     const pane = switchTpl.content.cloneNode(true).querySelector('.switch-pane');
+    // Each copy of the template gets its labels tied to their own controls
+    // (ids must be unique across tabs, so the template cannot carry them).
+    for (const f of pane.querySelectorAll('.field')) tieLabel(f.querySelector('label'), f.querySelector('input, select, textarea'));
     switchesEl.appendChild(pane);
 
     const q = (sel) => pane.querySelector(sel);
@@ -1607,7 +1686,7 @@
     // On Unsaved changes the card shows no title: the page title says it.
     { key: 'cfgfiles', title: 'Running compared with startup', page: 'config', needs: () => true,
       pages: { config: { untitled: true }, cfghist: { title: 'Versions' } } },
-    { key: 'backup', title: 'Download and tech-support', page: 'cfgdl', needs: () => true },
+    { key: 'backup', title: 'Backup and tech-support', page: 'cfgdl', needs: () => true },
     // Firmware: the images and installing one (26-maint.js, key 'maint').
     { key: 'maint', title: 'Firmware Operations', page: 'firmware', needs: () => true },
     { key: 'flash', title: 'File Directory', page: 'flash', needs: () => true },
@@ -2616,15 +2695,31 @@
             ? { value: vb.value, display: vb.display } : { value: vb.value };
           changed = true;
         }
-        if (changed) {
-          // Reconcile the keyed interfaces panel so only this row's changed
-          // cells patch (the shut button flips in place); fall back to a full
-          // repaint if it isn't a keyed panel.
-          const ip = s.panels && s.panels.find((x) => x.kind === 'builtin' && x.key === 'interfaces' && x._body);
-          if (!ip || !reconcilePanelInPlace(s, ip)) repaintPanel(s, 'interfaces');
-        }
+        if (changed) portRowChanged(s, ifIndex);
       })
       .catch(() => {});
+  }
+
+  // One port's row in s.health.interfaces changed: show it everywhere the
+  // port is drawn. The keyed interfaces panel patches only that row (the shut
+  // button flips in place), the front panel is redrawn, and whoever is
+  // watching the port (its open popout, s._portWatch) is told.
+  function portRowChanged(s, ifIndex) {
+    const ip = s.panels && s.panels.find((x) => x.kind === 'builtin' && x.key === 'interfaces' && x._body);
+    if (!ip || !reconcilePanelInPlace(s, ip)) repaintPanel(s, 'interfaces');
+    repaintPanel(s, 'frontpanel');
+    for (const fn of Array.from(s._portWatch || [])) { try { fn(ifIndex); } catch (e) { /* a closed popout */ } }
+  }
+
+  // The switch just answered a shut down or turn on (/api/port/admin: admin
+  // 1 up, 2 down, and the link it reports): show that at once, before the
+  // re-read that follows, so the button and the front panel never lag the write.
+  function adoptPortAdmin(s, ifIndex, body) {
+    const row = s.health && Array.isArray(s.health.interfaces) && s.health.interfaces.find((x) => String(x.index) === String(ifIndex));
+    if (!row || !body || (body.admin !== 1 && body.admin !== 2)) return;
+    row.rlifPresentAdminStatus = { value: body.admin, display: body.admin === 1 ? 'up' : 'down' };
+    if (body.admin === 2) row.rlifPresentOperStatus = { value: 2, display: 'down' };
+    portRowChanged(s, ifIndex);
   }
 
   // Re-read specific SCALAR objects (by name -> base OID, instance .0) with a
@@ -3925,7 +4020,8 @@
     const names = el('div', 'pd-names');
     const h = names.appendChild(el('h3', '', title));
     if (opts.tag) { h.appendChild(document.createTextNode(' ')); h.appendChild(el('span', 'tag ' + opts.tag.cls, opts.tag.text)); }
-    if (opts.sub) names.appendChild(el('small', '', opts.sub));
+    const subLine = names.appendChild(el('small', '', opts.sub || ''));
+    if (!opts.sub) subLine.hidden = true;
     head.appendChild(names);
     const x = el('button', 'btn port-detail-x', 'Close'); x.type = 'button';
     x.addEventListener('click', close); head.appendChild(x);
@@ -3954,7 +4050,8 @@
     back.appendChild(pop);
     document.body.appendChild(back);
     setTimeout(() => { if (x.isConnected) x.focus(); }, 0);
-    return { close, showTab: show, panes };
+    const setSub = (text) => { subLine.textContent = text || ''; subLine.hidden = !text; };
+    return { close, showTab: show, panes, setSub, pop };
   }
 
   // The popout's tabs follow the switch web page's chapters: Port (Port
@@ -3974,6 +4071,7 @@
     // A front-panel port (not a VLAN or port channel) has the Features and QoS tabs.
     const front = hasIf && Number(detail.ifIndex) < 1000;
     const info = portActionInfo(s, detail);
+    let repaintActions = null;
 
     // ---- Port tab: identity fields, then physical settings below ----
     tabs.push({ key: 'port', label: 'Port', fill: (pane) => {
@@ -3984,6 +4082,22 @@
       // port that has no PoE tab, so it is said in one place.
       if (detail.poe && !front) { for (const k in detail.poe) addField('PoE ' + k, detail.poe[k]); }
       if (defs.children.length) pane.appendChild(defs);
+      // The port's own actions come first, before any settings: restart the power it gives, shut it down or
+      // turn it on (portActionsCell, 07-ports.js).
+      // Inside the popup the port is already open, so its actions leave out
+      // "Open port" (detail: null) and offer Shut down even on a faulted port.
+      const actOf = (i) => i && Object.assign({}, i, { detail: null, inPopup: true,
+        onDone: () => { const now = portActionInfo(s, detail); if (now && repaintActions) repaintActions(now); } });
+      if (info) {
+        pane.appendChild(el('div', 'port-detail-sub', 'Actions'));
+        const t = el('table', 'pd-acts');
+        const tr = el('tr');
+        tr.appendChild(portActionsCell(s, actOf(info)));
+        t.appendChild(tr);
+        pane.appendChild(t);
+        // After a shut down or turn on, the button names the other action.
+        repaintActions = (now) => { clear(tr); tr.appendChild(portActionsCell(s, actOf(now))); };
+      }
       // Physical interface settings (on-demand) stacked under the identity grid.
       if (hasIf) {
         pane.appendChild(el('div', 'port-detail-sub', 'Interface settings'));
@@ -3997,19 +4111,6 @@
       // Protected port (Port Settings on the switch), then, in the full
       // popout, loopback detection and UDLD (their own pages on the switch).
       if (front) portFeaturesTab(s, Number(detail.ifIndex), '', focus ? ['protected'] : ['protected', 'loopback', 'udld'], true).fill(pane.appendChild(el('div')));
-      // The port's own actions: restart the power it gives, shut it down or
-      // turn it on (portActionsCell, 07-ports.js).
-      // Inside the popup the port is already open, so its actions leave out
-      // "Open port" (detail: null) and offer Shut down even on a faulted port.
-      const act = info && Object.assign({}, info, { detail: null, inPopup: true });
-      if (act) {
-        pane.appendChild(el('div', 'port-detail-sub', 'Actions'));
-        const t = el('table', 'pd-acts');
-        const tr = el('tr');
-        tr.appendChild(portActionsCell(s, act));
-        t.appendChild(tr);
-        pane.appendChild(t);
-      }
     } });
 
 
@@ -4107,18 +4208,35 @@
     // or the part of one (PORT_FOCUS).
     const shown = focus ? portFocusTabs(s, detail, focus, tabs, dot1xTab) : tabs;
 
-    openTabbedPopout(s, (opts.title || detail.name), shown, popTimers, {
+    const out = openTabbedPopout(s, (opts.title || detail.name), shown, popTimers, {
       sub: info ? info.words : (opts.title ? '' : 'Interface'),
       // The uplink says so in a tag beside its name, before any action is near.
       tag: info && info.uplink ? { cls: 'warn', text: 'Uplink' } : null
     });
+    // The popout follows its port: when the port's row is re-read (after a
+    // shut down, a turn on, a link change), its state line and its actions
+    // say the new state (portRowChanged, 04-health.js).
+    if (info) {
+      if (!s._portWatch) s._portWatch = new Set();
+      const watch = (ifIndex) => {
+        if (!out.pop.isConnected) { s._portWatch.delete(watch); return; }
+        if (String(ifIndex) !== String(detail.ifIndex)) return;
+        const now = portActionInfo(s, detail);
+        if (!now) return;
+        out.setSub(now.words);
+        // Not while the pressed button is still spinning: its own onDone
+        // repaints the actions when the write has settled.
+        if (repaintActions && !out.pop.querySelector('.pd-acts [disabled]')) repaintActions(now);
+      };
+      s._portWatch.add(watch);
+    }
   }
 
   // What each Configure page's port table opens: the popout tab with that
   // page's settings, or the parts of one. Keyed by the Every port view or
   // the feature card's form.
   const PORT_FOCUS = {
-    status: { tab: 'port' }, poe: { tab: 'poe' }, vlans: { tab: 'vlans' }, stp: { tab: 'stp' }, qos: { tab: 'qos' },
+    status: { tab: 'port' }, acl: { tab: 'acl' }, poe: { tab: 'poe' }, vlans: { tab: 'vlans' }, stp: { tab: 'stp' }, qos: { tab: 'qos' },
     security: { parts: ['portsec', 'storm'], label: 'Port Security' }, trust: { trust: true }, dot1x: { dot1x: true }
   };
   function portFocusTabs(s, detail, focus, tabs, dot1xTab) {
@@ -4421,6 +4539,9 @@
       duplexField.title = on ? 'Disable auto-negotiation to set a fixed duplex' : '';
     };
     autoSel.addEventListener('change', syncAuto); syncAuto();
+    // Has the user changed a setting that bounces the link? (Apply asks first.)
+    let linkTouched = false;
+    for (const c of [autoSel, speedSel, duplexSel]) c.addEventListener('change', () => { linkTouched = true; });
 
     // Flow control "auto-negotiation" (3) is in the MIB, but the switch
     // refuses it with WrongValue (C1300 4.1.9.92, scripts/switch-test-vlans.js;
@@ -4431,7 +4552,7 @@
     grid.appendChild(field('MDI/MDIX', mdixSel));
     box.appendChild(grid);
 
-    const { actions, apply, msg } = applyActions('Apply');
+    const { actions, apply, msg } = applyActions('Apply interface settings');
     const setOne = (oid, type, value) => snmpSet(s, { oid, type, value });
     // Build the ordered diff of changed fields -> SET steps. Returns [] when
     // nothing changed. Kept as a function so the no-changes case can short-circuit
@@ -4456,8 +4577,9 @@
       return steps;
     };
     const ctlByName = { autoneg: autoSel, speed: speedSel, duplex: duplexSel, flow: flowSel, mdix: mdixSel, alias: aliasIn };
-    // The write button: two-tap confirm (a speed/duplex change bounces the link),
-    // then runButtonAction owns the spinner->done/revert lifecycle (standard B6).
+    // The write button: a change to auto-negotiation, speed or duplex bounces
+    // the link, so that asks for a second tap and says why; a description,
+    // flow control or MDI/MDIX change applies on the first tap. Then runButtonAction owns the spinner->done/revert lifecycle (standard B6).
     // run() performs the ordered batch; settle() does the computed re-read and the
     // delayed row refreshes. The detailed per-field failure list still goes to the
     // inline msg div (more useful than a generic toast for a multi-field apply).
@@ -4520,6 +4642,9 @@
           mdixSel.value = String(st.mdix); aliasIn.value = st.alias || '';
 
           syncAuto();
+          // The description shows in the port tables at once.
+          const row = s.health && (s.health.interfaces || []).find((x) => String(x.index) === String(res.ix));
+          if (row) { row.rlifPresentAlias = { value: st.alias || '' }; portRowChanged(s, res.ix); }
           // Update just this port's row in the main table. A short delay lets the
           // link settle; a second read a few seconds later catches the final
           // negotiated speed after renegotiation.
@@ -4527,6 +4652,9 @@
           setTimeout(() => refreshOnePort(s, res.ix), 6000);
         }
       });
+    }, {
+      when: () => linkTouched && buildSteps(detail.ifIndex).some((x) => x[0] === 'autoneg' || x[0] === 'speed' || x[0] === 'duplex'),
+      explain: 'The link on ' + detail.name + ' drops for a moment while the port settles on the new speed.'
     });
     box.appendChild(actions); box.appendChild(msg);
     return box;
@@ -4675,13 +4803,9 @@
     grid.appendChild(natField);
 
     // Trunk tagged (multi).
-    const tagSel = el('select'); tagSel.multiple = true; tagSel.size = Math.min(6, Math.max(2, vlans.length));
-    for (const v of vlans) {
-      const o = el('option', '', String(v)); o.value = String(v);
-      if (sw.mode === 'trunk' && sw.tagged.indexOf(v) !== -1) o.selected = true;
-      tagSel.appendChild(o);
-    }
-    const tagField = field('Tagged VLANs (ctrl/cmd-click)', tagSel);
+    const tagPick = checkPick(vlans.map((v) => ({ label: vlanLabel(s, v), value: String(v) })),
+      sw.mode === 'trunk' ? sw.tagged : [], 'Tagged VLANs');
+    const tagField = field('Tagged VLANs', tagPick.node);
     grid.appendChild(tagField);
 
     box.appendChild(grid);
@@ -4696,8 +4820,8 @@
       natField.style.display = m === 'trunk' ? '' : 'none';
       tagField.style.display = m === 'trunk' ? '' : 'none';
       modeNote.textContent = m === 'routed'
-        ? (wasRouted ? 'Routed port: it has no VLANs. Set its address in IP addressing, on the Configuration page.'
-          : 'Applying makes this a routed port (no switchport): it leaves its VLANs, and its address is then set in IP addressing, on the Configuration page.')
+        ? (wasRouted ? 'Routed port: it has no VLANs. Set its address on IPv4 Interface (Configure, IPv4 Configuration).'
+          : 'Applying makes this a routed port (no switchport): it leaves its VLANs, and its address is then set on IPv4 Interface (Configure, IPv4 Configuration).')
         : (wasRouted ? 'Applying makes this a switchport again and removes the port’s IPv4 address.' : '');
       modeNote.style.display = modeNote.textContent ? '' : 'none';
     };
@@ -4719,9 +4843,12 @@
     // applies on the first tap, as before.
     const categoryChanges = () => (modeSel.value === 'routed') !== (sw.l2l3 === 'L3');
     const confirmText = () => {
-      if (modeSel.value !== 'routed') return 'Make switchport: removes its IPv4 address';
+      return modeSel.value !== 'routed' ? 'Tap again to make it a switchport' : 'Tap again to make it routed';
+    };
+    const confirmExplain = () => {
+      if (modeSel.value !== 'routed') return 'This removes the IPv4 address from ' + detail.name + '.';
       const vl = Array.from(new Set([].concat(sw.untagged || [], sw.tagged || []).map(String))).filter(Boolean);
-      return 'Make routed: removes ' + detail.name + (vl.length ? ' from VLAN ' + vl.join(', ') : ' from its VLANs');
+      return 'This removes ' + detail.name + (vl.length ? ' from VLAN ' + vl.join(', ') : ' from its VLANs') + '.';
     };
     withConfirm(save, (ev) => {
       const cfg = { ifIndex: detail.ifIndex, mode: modeSel.value, wasRouted: sw.l2l3 === 'L3', before: switchportBefore(s, detail) };
@@ -4729,7 +4856,7 @@
       if (cfg.mode === 'routed' && cfg.wasRouted) { msg.appendChild(el('div', 'card-sub', 'No changes.')); return; }
       if (cfg.mode === 'trunk') {
         cfg.native = parseInt(natSel.value, 10);
-        cfg.tagged = Array.from(tagSel.selectedOptions).map((o) => parseInt(o.value, 10)).filter(Number.isFinite);
+        cfg.tagged = tagPick.values().map((v) => parseInt(v, 10)).filter(Number.isFinite);
       } else if (cfg.mode === 'access') {
         cfg.access = parseInt(accSel.value, 10);
       }
@@ -4768,7 +4895,7 @@
         },
         settle: () => new Promise((res) => setTimeout(() => refreshTables(s, ['interfaces', 'portModes', 'portL2L3', 'vlansCurrent', 'vlans', 'sviAddrs', 'portAccessVlan', 'portNativeVlan']).then(res, res), 1200))
       });
-    }, { when: categoryChanges, confirmText, danger: true });
+    }, { when: categoryChanges, confirmText, explain: confirmExplain, danger: true });
 
     return box;
   }
@@ -5197,11 +5324,14 @@
         run: () => apiPost(url, Object.assign({ target: s.target }, body)),
         ok: (res) => res && res.ok && !(res.body && res.body.error),
         error: (res) => (res && res.body && res.body.error) || 'unknown',
-        onApplied: (res) => { appLog('info', 'Port action complete', Object.assign({ host: s.host, port: info.name }, res.body || {})); markConfigDirty(s); },
+        onApplied: (res) => {
+          appLog('info', 'Port action complete', Object.assign({ host: s.host, port: info.name }, res.body || {})); markConfigDirty(s);
+          if (hasIf && url === '/api/port/admin') adoptPortAdmin(s, info.ifIndex, res.body);
+        },
         settle: () => hasIf ? refreshOnePort(s, info.ifIndex).then(() => { setTimeout(() => refreshOnePort(s, info.ifIndex), 3000); }) : Promise.resolve(),
         // When there is no button to flash (shouldn't happen here) or the action
         // wasn't on the keyed table, fall back to the inline text summary.
-        onDone: (res) => { if (!btn) done(describe(res.body || {})); }
+        onDone: (res) => { if (!btn) done(describe(res.body || {})); if (info.onDone) info.onDone(); }
       }).catch(() => { /* toast already shown by the helper */ });
     };
 
@@ -5240,7 +5370,7 @@
           down ? 'danger' : '',
           (down ? 'Shut down ' : 'Turn on ') + info.name,
           risky ? {
-            confirmText: 'Shut down the uplink',
+            confirmText: 'Tap again to shut down the uplink',
             explain: info.name + ' faces ' + info.uplink + '. If this PC reaches the switch through it, the app loses the switch, and only the console or someone at the switch can turn the port back on.'
           } : null);
         group.push(b);
@@ -5373,7 +5503,7 @@
       // InconsistentValue on delete usually means the VLAN is still in use
       // (member ports, or an IPv4 SVI). Make that actionable.
       let msg = e.message;
-      if (/InconsistentValue/i.test(msg)) msg = 'the switch refused it - the VLAN may still have member ports or an IPv4 interface. Remove those first (remove its address in IP addressing / unassign ports), then delete.';
+      if (/InconsistentValue/i.test(msg)) msg = 'the switch refused it - the VLAN may still have member ports or an IPv4 address. Remove those first (its address on IPv4 Interface, its ports on Port VLAN Membership), then delete.';
       out = { ok: false, error: msg };
     }
     if (ownsBusy) s.writeBusy = false;
@@ -5429,10 +5559,20 @@
     return null;
   }
 
-  // Edit a VLAN: rename and ACL binding (no direction). Its IPv4 address is
-  // set in the IPv4 Addressing panel.
-  function openVlanEditor(s, vlan) {
+  // "Open <page>" under a hint that names another page, so the page a
+  // sentence sends the reader to is one tap away. Closes the popout it is in.
+  function openPageLink(s, key, close) {
+    const go = el('button', 'link-btn', 'Open ' + PAGES[key].title); go.type = 'button';
+    go.addEventListener('click', () => { if (close) close(); showPage(s, key); });
+    return go;
+  }
+
+  // Edit a VLAN: rename, its ports, and ACL binding (no direction). Its ports
+  // are set on Port VLAN Membership and its IPv4 address on IPv4 Interface,
+  // as on the switch's own pages; the editor says so and opens them.
+  function openVlanEditor(s, vlan, startTab) {
     const tabs = [];
+    const portsOf = (t) => { t = String(t == null ? '' : t).trim(); return !t || /^\(none\)$/i.test(t) ? 'None' : t; };
 
     // ---- General tab: rename ----
     tabs.push({ label: 'General', fill: (pane) => {
@@ -5458,16 +5598,31 @@
       pane.appendChild(form);
     } });
 
+    // ---- Ports tab: which ports carry the VLAN, and where to change that ----
+    tabs.push({ label: 'Ports', fill: (pane, close) => {
+      const dl = el('dl', 'port-detail-grid');
+      dl.appendChild(el('dt', '', 'Untagged ports')); dl.appendChild(el('dd', '', portsOf(vlan.untagged)));
+      dl.appendChild(el('dt', '', 'Tagged ports')); dl.appendChild(el('dd', '', portsOf(vlan.tagged)));
+      pane.appendChild(dl);
+      pane.appendChild(el('div', 'card-sub', 'A port joins VLAN ' + vlan.id + ' from the port\u2019s side: make it an access port in this VLAN, or a trunk that carries it. Port VLAN Membership lists every port; pick one there, or several at once.'));
+      pane.appendChild(openPageLink(s, 'vlanports', close));
+    } });
+
     // ---- ACL tab: bind an ACL to the VLAN (default action only, no direction) ----
-    tabs.push({ label: 'ACL', fill: async (pane) => {
+    tabs.push({ label: 'ACL', fill: async (pane, close) => {
       pane.appendChild(el('div', 'card-sub', 'Reading ACL binding\u2026'));
       const ifx = await vlanSviIfIndex(s, vlan.id);
       clear(pane);
       if (ifx != null) buildIfAclBinding(s, { ifIndex: ifx }, pane, { ifType: IFTYPE_VLAN, noDirection: true });
-      else pane.appendChild(el('div', 'card-sub', 'This VLAN has no L3 interface yet. Add an IPv4 address to it in IP addressing first, then an ACL can be bound to it.'));
+      else {
+        pane.appendChild(el('div', 'card-sub', 'An ACL can be bound to this VLAN once it has an IPv4 address. Give it one on IPv4 Interface (Configure, IPv4 Configuration).'));
+        pane.appendChild(openPageLink(s, 'ipv4', close));
+      }
     } });
 
-    openTabbedPopout(s, 'VLAN ' + vlan.id + (vlan.name ? ' \u00b7 ' + vlan.name : ''), tabs, []);
+    const out = openTabbedPopout(s, 'VLAN ' + vlan.id + (vlan.name ? ' \u00b7 ' + vlan.name : ''), tabs, []);
+    const at = tabs.findIndex((t) => t.label === startTab);
+    if (at > 0) out.showTab(at);
   }
 
   // Refresh only the tables the VLAN view needs (the VLAN table, and the
@@ -5500,7 +5655,7 @@
       sec.body.appendChild(field('VLAN id', idIn));
       const nameIn = el('input'); nameIn.type = 'text'; nameIn.maxLength = 32; nameIn.placeholder = 'optional';
       sec.body.appendChild(field('Name', nameIn));
-      sec.body.appendChild(el('div', 'card-sub', 'After the VLAN is created, its editor opens so you can bind an ACL. Give it an IPv4 address in IP addressing.'));
+      sec.body.appendChild(el('div', 'card-sub', 'After the VLAN is created, its editor opens: from there you add its ports, give it an IPv4 address and bind an ACL.'));
       form.appendChild(sec.sec);
       const { actions, apply } = applyActions('Create VLAN');
       const msg = el('div', 'port-detail-msg');
@@ -5518,7 +5673,7 @@
           onApplied: () => {
             markConfigDirty(s); s._vlanFlash = id;
             close();
-            setTimeout(() => openVlanEditor(s, { id, name: nm }), 250);
+            setTimeout(() => openVlanEditor(s, { id, name: nm }, 'Ports'), 250);
           },
           settle: () => new Promise((res) => setTimeout(() => refreshVlanPanels(s).then(res, res), 1200))
         });
@@ -5571,7 +5726,7 @@
     if (info.id === 1) { td.appendChild(el('span', 'card-sub', '\u2014')); return; }
     const paint = () => {
       clear(td);
-      // Two-tap confirm: first tap arms ("Confirm?"), second deletes. The title
+      // Two-tap confirm: first tap arms ("Tap again to delete"), second deletes. The title
       // carries the warning about ports losing the VLAN.
       td.appendChild(actGroup([actBtnConfirm('Delete', () => {
         clear(td); td.appendChild(el('span', 'card-sub', 'Deleting\u2026'));
@@ -5631,7 +5786,7 @@
     const krows = h.vlans.map((r) => {
       const vid = Number(r.index);
       const svi = sviByVlan.get(String(r.index)) || null;
-      const open = s.target ? () => openVlanEditor(s, { id: vid, name: dv(r.name), svi }) : null;
+      const open = s.target ? () => openVlanEditor(s, { id: vid, name: dv(r.name), svi, untagged: dv(r.untagged), tagged: dv(r.tagged) }) : null;
       let cells = [
         { v: String(r.index), click: open ? { open } : undefined },
         { v: nameOf(dv(r.name)) }, { v: ports(dv(r.untagged)), mono: true }, { v: ports(dv(r.tagged)), mono: true }
@@ -6302,7 +6457,7 @@
         onApplied: () => markConfigDirty(s),
         settle: () => aaaRefresh(s).then(() => close())
       });
-    }, { when: () => keyTyped() && !v3Priv && !warned, confirmText: 'Send key in cleartext?' });
+    }, { when: () => keyTyped() && !v3Priv && !warned, confirmText: 'Tap again to send the key as plain text' });
     apply.dataset.restLabel = cur ? 'Save' : 'Add server';
     form.appendChild(actions); form.appendChild(msg);
     pane.appendChild(form);
@@ -7006,7 +7161,9 @@
     return {
       name: String(name || r.index), ifIndex: r.index,
       fields: {
-        Description: dv(r.rlifPresentDescr), Alias: dv(r.rlifPresentAlias),
+        // The switch's own descr is only the port's long name. The description
+        // an admin typed (ifAlias) is the editable field under these.
+        'Full name': dv(r.rlifPresentDescr),
         'MAC address': dv(r.rlifPresentPhysAddress), MTU: dv(r.rlifPresentMtu),
         // The speed as Every port writes it, and only with a link: a port
         // with no link reports the speed it would run at, which read as a fact.
@@ -8023,14 +8180,14 @@
       const sec = formSection('Identity');
       sec.body.classList.add('acl-stack');
       const defs = [
-        ['name', 'System name', SYS_EDIT_OIDS.name, cur('sysName')],
-        ['location', 'Location', SYS_EDIT_OIDS.location, cur('sysLocation')],
-        ['contact', 'Contact', SYS_EDIT_OIDS.contact, cur('sysContact')]
+        ['sysName', 'System name', SYS_EDIT_OIDS.name, cur('sysName')],
+        ['sysLocation', 'Location', SYS_EDIT_OIDS.location, cur('sysLocation')],
+        ['sysContact', 'Contact', SYS_EDIT_OIDS.contact, cur('sysContact')]
       ];
       const inputs = {};
       for (const [key, label, oid, value] of defs) {
         const inp = textInput(value);
-        inputs[key] = { inp, oid, current: value, label };
+        inputs[key] = { inp, oid, current: value, label, key };
         sec.body.appendChild(field(label, inp));
       }
       form.appendChild(sec.sec);
@@ -8038,7 +8195,7 @@
       apply.addEventListener('click', (ev) => {
         clear(msg);
         const changes = Object.values(inputs).filter((f) => f.inp.value !== f.current)
-          .map((f) => ({ label: f.label, oid: f.oid, value: f.inp.value }));
+          .map((f) => ({ label: f.label, oid: f.oid, value: f.inp.value, key: f.key }));
         if (!changes.length) { close(); return; }
         runButtonAction(ev.currentTarget, {
           failLabel: 'Save identity', spinLabel: 'Saving\u2026',
@@ -8056,7 +8213,14 @@
           },
           ok: (r) => r && r.ok,
           error: (r) => { const e = (r && r.error) || 'failed'; msg.appendChild(el('div', 'sw-err', 'Save identity failed: ' + e)); return e; },
-          onApplied: () => markConfigDirty(s),
+          onApplied: () => {
+            markConfigDirty(s);
+            // The switch took them: the plate and the tab say so now.
+            const took = {};
+            for (const ch of changes) took[ch.key] = ch.value;
+            adoptIdentity(s, took);
+            toast('Saved. The switch is now ' + (s.sysName || s.host) + '.', 'ok');
+          },
           settle: () => {
             const panel = s.panels && s.panels.find((p) => p.kind === 'builtin' && p.key === 'summary');
             return Promise.resolve(panel ? refreshPanel(s, panel) : startHealth(s)).then(() => close());
@@ -8065,7 +8229,7 @@
       });
       form.appendChild(actions); form.appendChild(msg);
       pane.appendChild(form);
-      inputs.name.inp.focus();
+      inputs.sysName.inp.focus();
     } }], []);
   }
 
@@ -8341,6 +8505,7 @@
       o.value = value; o.textContent = label;
       sev.appendChild(o);
     }
+    sev.setAttribute('aria-label', 'Show severities');
     sev.value = s.syslogSeverity || '';
     sev.addEventListener('change', () => {
       s.syslogSeverity = sev.value;
@@ -8353,6 +8518,7 @@
     search.type = 'search';
     search.className = 'search-input';
     search.placeholder = 'Search events\u2026';
+    search.setAttribute('aria-label', 'Search events');
     search.value = s.syslogSearch || '';
     search.addEventListener('input', () => {
       s.syslogSearch = search.value;
@@ -8439,6 +8605,7 @@
       sev.appendChild(o);
     }
     sev.value = '6';
+    sev.setAttribute('aria-label', 'Send which severities');
     row.appendChild(el('span', 'card-sub', 'Send'));
     row.appendChild(sev);
 
@@ -8568,9 +8735,31 @@
 
     if (s.cfgBusy) { out.appendChild(el('div', 'card-sub', s.cfgBusy)); return; }
     if (s.cfgError) {
-      const err = el('div', 'panel-err', s.cfgError);
-      err.style.whiteSpace = 'pre-wrap';   // the failure lists what was tried
+      // Say what it means first; what the switch said is one tap away.
+      const saveFailed = /^Could not save/.test(s.cfgError);
+      const err = el('div', 'panel-err', saveFailed ? 'The switch did not save the configuration. Its changes are still unsaved.'
+        : 'The app could not fetch the configurations, so it cannot show which lines changed.');
+      err.setAttribute('role', 'alert');
       out.appendChild(err);
+      if (!saveFailed) out.appendChild(el('div', 'card-sub', 'The switch sends each file to this app over TFTP. That needs SNMP write access, and UDP port 69 on this computer open to the switch (a firewall is the usual cause). Fetch again once that is sorted.'));
+      const more = el('details', 'update-last');
+      more.appendChild(el('summary', '', 'What the switch said'));
+      const raw = el('pre', '', s.cfgError);
+      raw.style.whiteSpace = 'pre-wrap';   // the failure lists what was tried
+      more.appendChild(raw);
+      out.appendChild(more);
+      // The save does not need the files: offer it here, since this page
+      // has no unsaved bar of its own.
+      if (switchSaysUnsaved(s)) {
+        const bar = el('div', 'cfg-sync');
+        bar.appendChild(el('div', 'card-sub', 'The switch reports unsaved changes. You can still save them without seeing the lines: a restart would lose them otherwise.'));
+        const go = el('button', 'btn', 'Save running to startup');
+        go.type = 'button'; go.style.width = 'auto';
+        go.title = 'Copies running-config over startup-config on the switch';
+        withConfirm(go, () => syncConfigs(s), { danger: true, confirmText: 'Tap again to overwrite startup' });
+        bar.appendChild(go);
+        out.appendChild(bar);
+      }
     }
     // The config changed on the switch since this diff was fetched. Rather than
     // auto-pull both configs over TFTP (a heavy switch copy op) on every change,
@@ -8663,6 +8852,19 @@
           'kept, encrypted, the first time the app pulls it and each time it changes after that ' +
           '(the background check pulls it when the switch reports unsaved changes or a save, after ' +
           'a reboot, and after a change made from this app; fetching it here counts too).'));
+        // Nothing to look at yet, so offer the one thing that makes a version.
+        const now = el('button', 'btn', 'Store a version now');
+        now.type = 'button'; now.style.width = 'auto'; now.style.marginTop = '10px';
+        now.title = 'Fetches the running configuration and keeps it as the first version';
+        now.addEventListener('click', () => {
+          s.cfgHist = Object.assign(s.cfgHist || {}, { busy: 'Fetching the configuration from the switch\u2026', error: null });
+          repaintConfig(s);
+          fetchConfigs(s).then(() => {
+            if (s.cfgError) { s.cfgHist.busy = null; s.cfgHist.error = 'Could not fetch the configuration: ' + s.cfgError; s.cfgError = null; repaintConfig(s); return; }
+            loadConfigHistory(s);
+          });
+        });
+        host.appendChild(now);
       }
       return;
     }
@@ -8958,7 +9160,7 @@
     if (!s.target) return;
     s.cfgBusy = 'Fetching ' + kind + '-config\u2026';
     s.cfgError = null;
-    repaintPanel(s, 'summary');
+    repaintPanel(s, 'summary'); repaintPanel(s, 'backup');
     appLog('info', 'Backing up configuration', { host: s.host, kind });
     fetch('/api/config/fetch', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -8981,7 +9183,7 @@
       })
       .catch((e) => {
         s.cfgBusy = null; s.cfgError = e.message;
-        repaintPanel(s, 'summary');
+        repaintPanel(s, 'summary'); repaintPanel(s, 'backup');
       });
   }
 
@@ -9018,6 +9220,10 @@
   }
 
   function repaintConfig(s) {
+    // The download buttons on Backup and tech-support wait on the same
+    // fetch (s.cfgBusy), so they follow it too, or they stay greyed out
+    // after a fetch that ended while another page was open.
+    repaintPanel(s, 'backup');
     if (!s.cfgBody) return;
     clear(s.cfgBody);
     s.cfgStatus.textContent = s.target ? s.host : '';
@@ -9230,7 +9436,41 @@
   function aclRefresh(s) {
     if (!s.target) return Promise.resolve();
     s._aclFetchedAt = Date.now();
-    return refreshTables(s, ACL_TABLES);
+    return Promise.all([refreshTables(s, ACL_TABLES), aclUseRefresh(s)]);
+  }
+
+  // Where each list is used: the ports and VLANs it is bound to, read from
+  // the binding table's four list columns (rlQosIfPolicyTable, QOS_IFPOL).
+  // Kept on the session as s._aclUse, a Map of ACL index -> ["gi1/0/4 in"],
+  // or null when the switch did not answer; the panel then says only that
+  // the list is bound (rlQosAclIsBoundToInterface).
+  async function aclUseRefresh(s) {
+    const cols = [[QOS_IFPOL.aclIn, 'in'], [QOS_IFPOL.aclOut, 'out'], [QOS_IFPOL.v6In, 'in'], [QOS_IFPOL.v6Out, 'out']];
+    try {
+      const use = new Map();
+      const walks = await Promise.all(cols.map(([oid]) => apiPost('/api/snmp/walk', { target: s.target, oid, mode: 'getbulk' })));
+      walks.forEach((w, i) => {
+        if (!w || !w.ok || !w.body || w.body.error) throw new Error('no answer');
+        for (const r of (w.body.results || [])) {
+          const acl = parseInt(r.value, 10);
+          if (!(acl > 0)) continue;
+          const tail = String(r.oid || '').replace(/^\./, '').slice(cols[i][0].length + 1).split('.');
+          const ifIndex = tail[0], isVlan = String(tail[1]) === String(IFTYPE_VLAN);
+          const name = portNameOf(s, ifIndex);
+          const where = (isVlan ? 'VLAN ' + name.replace(/^vlan\s*/i, '') : name) + (isVlan ? '' : ' ' + cols[i][1]);
+          if (!use.has(String(acl))) use.set(String(acl), []);
+          if (use.get(String(acl)).indexOf(where) === -1) use.get(String(acl)).push(where);
+        }
+      });
+      s._aclUse = use;
+    } catch (e) { s._aclUse = null; }
+    repaintPanel(s, 'acl');
+  }
+  // "gi1/0/4 in, VLAN 20", or the plain fact when the places are not known.
+  function aclUsedOn(s, acl) {
+    const at = s._aclUse && s._aclUse.get(String(acl.idx));
+    if (at && at.length) return at.join(', ');
+    return acl.bound ? 'A port or VLAN' : 'Not used';
   }
   function ensureAclLoaded(s) {
     if (s._aclFetching || !s.target) return;
@@ -9623,7 +9863,7 @@
       return { key: 'l:' + acl.idx, cells: [
         { v: acl.name, mono: true },
         { v: ACL_FAMILY_WORD[acl.family] }, { v: String(acl.aceList.length) },
-        { v: acl.bound ? 'Bound to a port or VLAN' : 'Not used' },
+        { v: aclUsedOn(s, acl) },
         { cellNode: actGroup([actBtn(open ? 'Close' : 'Open', () => toggle(acl.idx), null, (open ? 'Hide' : 'Show') + ' the rules of ' + acl.name)]), sig: open ? 'o1' : 'o0' }] };
     }));
 
@@ -9638,7 +9878,8 @@
     for (const acl of shown) {
       if (!s._ktReconcile) {
         const slot = el('span', 'acl-list-acts');
-        const sh = subHead(acl.name, '', [headBtn('+ Add rule', () => openAclRuleForm(s, { aclIdx: acl.idx, aclName: acl.name, family: acl.family })), slot]);
+        const sh = subHead(acl.name, '', [headBtn('+ Add rule', () => openAclRuleForm(s, { aclIdx: acl.idx, aclName: acl.name, family: acl.family })),
+          headBtn('Use on a port or VLAN', () => openAclUse(s, acl), 'Choose the port or VLAN ' + acl.name + ' filters'), slot]);
         sh.node.querySelector('strong').classList.add('mono');
         body.appendChild(sh.node);
         p._aclNotes[acl.idx] = sh.note;
@@ -9646,7 +9887,7 @@
       }
       const note = p._aclNotes && p._aclNotes[acl.idx];
       if (note) note.textContent = ACL_FAMILY_WORD[acl.family] + ', ' + acl.aceList.length + (acl.aceList.length === 1 ? ' rule' : ' rules') +
-        ', checked in order' + (acl.bound ? '. Bound to a port or VLAN' : '');
+        ', checked in order. ' + (aclUsedOn(s, acl) === 'Not used' ? 'Not used yet: it filters nothing until it is put on a port or VLAN' : 'Used on ' + aclUsedOn(s, acl).replace(/^A /, 'a '));
       const delSlot = p._aclDel && p._aclDel[acl.idx];
       if (delSlot) paintAclDelete(s, delSlot, acl);
       if (!acl.aceList.length) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No rules yet.')); continue; }
@@ -9742,7 +9983,7 @@
     };
     const aclOptions = optionsFor(['ip', 'mac'], [bind.inAcl, bind.outAcl]);
     const v6Options = optionsFor(['ipv6'], [bind.v6In, bind.v6Out]);
-    const defOptions = [{ label: 'Deny Any', value: '1' }, { label: 'Permit Any (forward)', value: '2' }];
+    const defOptions = [{ label: 'Deny Any (drop it)', value: '1' }, { label: 'Permit Any (forward it)', value: '2' }];
 
     const form = el('div', 'snmp-form acl-form');
     const mkDir = (titleWord, aclOid, defOid, curAcl, curDef, v6Oid, curV6) => {
@@ -9756,7 +9997,14 @@
         sec.body.appendChild(field(opts.noDirection ? 'IPv6 ACL' : (titleWord + ' IPv6 ACL'), v6Sel));
       }
       const defSel = selectInput(defOptions, curDef === 2 ? '2' : '1');
-      sec.body.appendChild(field('Default action', defSel));
+      const defField = field('Default action', defSel);
+      sec.body.appendChild(defField);
+      // The default action is what happens to traffic no rule of the list
+      // matches, so it only means something once a list is chosen.
+      const defNote = el('div', 'card-sub', 'What happens to traffic that no rule of the list matches.');
+      sec.body.appendChild(defNote);
+      const syncDef = () => { const none = aclSel.value === '0' && (!v6Sel || v6Sel.value === '0'); defField.style.display = none ? 'none' : ''; defNote.style.display = none ? 'none' : ''; };
+      aclSel.addEventListener('change', syncDef); if (v6Sel) v6Sel.addEventListener('change', syncDef); syncDef();
       form.appendChild(sec.sec);
       return { aclSel, defSel, aclOid, defOid, v6Sel, v6Oid };
     };
@@ -9813,9 +10061,40 @@
           aclRefresh(s)
         ])
       });
+    }, {
+      // Taking every list off stops nothing, so that applies on the first tap.
+      when: () => controls.some((c) => c.aclSel.value !== '0' || (c.v6Sel && c.v6Sel.value !== '0')),
+      explain: () => (controls.some((c) => (c.aclSel.value !== '0' || (c.v6Sel && c.v6Sel.value !== '0')) && c.defSel.value === '1')
+        ? 'Traffic here that the list does not permit is dropped as soon as this applies. If this PC reaches the switch through here, check the list permits it.'
+        : 'Traffic here is filtered by the list as soon as this applies.')
     });
     form.appendChild(actions); form.appendChild(msg);
     pane.appendChild(form);
+  }
+
+  // Put a list to use: choose the port or VLAN, then its ACL settings open
+  // (the same form as the port's ACL tab and the VLAN's), with this list in
+  // mind. The switch binds a list from the interface's side, so the choice
+  // of direction and default action stays in that one form.
+  function openAclUse(s, acl) {
+    openTabbedPopout(s, 'Use ' + acl.name, [{ label: 'Use', fill: (pane, close) => {
+      const sec = formSection('Where');
+      const E = epPorts(s);
+      const opts = E.list.map((x) => ({ label: x.name, value: 'p:' + x.ifx }))
+        .concat(((s.health && s.health.vlans) || []).map((v) => ({ label: 'VLAN ' + vlanLabel(s, v.index), value: 'v:' + v.index })));
+      const sel = selectInput(opts, opts.length ? opts[0].value : '');
+      sec.body.appendChild(field('Port or VLAN', sel));
+      sec.body.appendChild(el('div', 'card-sub', 'Its ACL settings open next. Choose ' + acl.name + ' there, and what happens to traffic no rule matches.'));
+      pane.appendChild(sec.sec);
+      const { actions, apply } = applyActions('Open its ACL settings');
+      apply.addEventListener('click', () => {
+        const [kind, id] = sel.value.split(':');
+        close();
+        if (kind === 'p') { const x = E.list.find((y) => String(y.ifx) === id); if (x) openPortDetail(s, x.detail, { focus: 'acl' }); }
+        else { const v = ((s.health && s.health.vlans) || []).find((y) => String(y.index) === id); openVlanEditor(s, { id: Number(id), name: v ? cellValue(v.name) : '', untagged: v && cellValue(v.untagged), tagged: v && cellValue(v.tagged) }, 'ACL'); }
+      });
+      pane.appendChild(actions);
+    } }], []);
   }
 
   // ---- ACL writes (QoS tuple model) ----
@@ -10333,6 +10612,24 @@
     protoSel.addEventListener('change', syncVisible);
     if (familySel) familySel.addEventListener('change', () => { family = familySel.value; src.setFamily(family); dst.setFamily(family); syncVisible(); });
     syncVisible();
+
+    // A rule left at any source, any destination, any protocol matches
+    // everything: say so before it is made, since a list whose only rule
+    // permits everything filters nothing and one that denies everything
+    // stops all traffic where it is used.
+    const allNote = el('div', 'sw-warn');
+    allNote.setAttribute('role', 'status');
+    form.appendChild(allNote);
+    const syncAll = () => {
+      const all = src.any.checked && dst.any.checked && protoSel.value === 'any' && !vlanIn.value;
+      const permit = actionSel.value === '1' || actionSel.value === '5';
+      allNote.textContent = !all ? '' : (permit
+        ? 'As written, this rule permits all traffic. Narrow the source, destination or protocol, or the list filters nothing.'
+        : 'As written, this rule denies all traffic wherever the list is used.');
+      allNote.style.display = all ? '' : 'none';
+    };
+    form.addEventListener('change', syncAll); form.addEventListener('input', syncAll);
+    syncAll();
 
     // Adding is one tap; saving an edit replaces the rule, so it asks for a
     // second tap (standard B8: confirm only when the click is drastic).
@@ -14846,6 +15143,17 @@
   // and the Explorer default work from the first render (it is tiny).
   loadProducts();
 
+  // The skip link (the first Tab stop) jumps past the tabs and the section
+  // list to the page of the switch on screen.
+  const skip = document.getElementById('skip-link');
+  if (skip) skip.addEventListener('click', (e) => {
+    const main = document.querySelector('.switch-pane.active .main-col') || document.querySelector('main');
+    if (!main) return;
+    e.preventDefault();
+    main.setAttribute('tabindex', '-1');
+    main.focus();
+  });
+
   // Put back what was open last time; an empty first tab if there was
   // nothing, or nothing readable.
   restoreState().then((restored) => {
@@ -16670,14 +16978,13 @@
   function buildMirrorForm(s, ports, pane, close) {
     const sec = formSection('Copy traffic');
     pane.appendChild(sec.sec);
-    const src = el('select'); src.multiple = true; src.size = 8;
+    const src = checkPick(portOptions(s, ports), [], 'Copy these ports');
     const dst = el('select');
     for (const o of portOptions(s, ports)) {
-      const a = el('option', '', o.label); a.value = o.value; src.appendChild(a);
       const b = el('option', '', o.label); b.value = o.value; dst.appendChild(b);
     }
     const dir = selectInput([{ label: 'Both ways', value: 'both' }, { label: 'Received', value: 'rx' }, { label: 'Sent', value: 'tx' }], 'both');
-    sec.body.appendChild(field('Copy these ports', src));
+    sec.body.appendChild(field('Copy these ports', src.node));
     sec.body.appendChild(field('Traffic', dir));
     sec.body.appendChild(field('To port', dst));
     sec.body.appendChild(el('div', 'card-sub', 'Plug a computer running a packet capture into the port the copies go to. It carries only the copies while mirroring is on.'));
@@ -16685,7 +16992,7 @@
     apply.addEventListener('click', (e) => {
       const m = (s._ports.data && s._ports.data.mirror) || { destinations: [], sources: [] };
       const dest = Number(dst.value);
-      const list = Array.from(src.selectedOptions).map((o) => ({ ifIndex: Number(o.value), direction: dir.value }));
+      const list = src.values().map((v) => ({ ifIndex: Number(v), direction: dir.value }));
       if (!list.length) { toast('Choose at least one port to copy.'); return; }
       if (list.some((x) => x.ifIndex === dest)) { toast('A port cannot be copied to itself.'); return; }
       const done = () => { if (close) close(); };
@@ -16865,7 +17172,7 @@
       const sel = modeCtl.querySelector('select');
       sel.addEventListener('change', () => { fresh.disabled = sel.value === String(d.mode || ''); });
       withConfirm(fresh, (e) => panelWrite('stpsettings', e.currentTarget, s, '/api/stp/mode', { mode: sel.value }, 'Change the mode'),
-        { danger: true, confirmText: 'Tap again: traffic stops for a few seconds', label: 'Change the mode' });
+        { danger: true, confirmText: 'Tap again to change the mode', explain: 'Traffic stops for a few seconds while the switch works the tree out again.', label: 'Change the mode' });
     }
     mountSettings(body, s, p, 'stp:global', [
       settingRow('on', 'Spanning tree', 'Stops loops when two cables join the same switches. Leave it on unless you know there is no loop.',
@@ -17078,7 +17385,7 @@
       if (!steps.length) { toast('Nothing changed.', 'ok'); return; }
       panelWriteAll('security', e.currentTarget, s, steps, 'Apply', closePopoutOf(pane));
     }, { when: () => !ipsgOn && ipsg.value === '1', danger: true,
-      confirmText: 'Tap again: devices here with a fixed address lose their connection' });
+      confirmText: 'Tap again to apply', explain: 'Devices on this port with a fixed address lose their connection.' });
     sec.body.appendChild(actions);
     pane.appendChild(sec.sec);
     if (d.dhcp && !d.dhcp.enabled && d.arp && !d.arp.enabled) {
@@ -17762,6 +18069,9 @@
     s.shState.className = 'tag' + (st.sev ? ' ' + (st.sev === 'critical' ? 'crit' : (st.sev === 'warning' ? 'warn' : 'ok')) : '');
     s.shState.textContent = st.text;
     if (s.shEdit) s.shEdit.style.display = s.target && h ? '' : 'none';
+    // A tab that is not a switch yet has nothing to read.
+    if (s.refreshBtn) s.refreshBtn.style.display = s.target ? '' : 'none';
+    if (s.healthStatus) s.healthStatus.style.display = s.target ? '' : 'none';
     s.shState.style.display = st.text ? '' : 'none';
     paintTabState(s, st);
 
@@ -17833,6 +18143,38 @@
     }
     if (s.staleRetry) s.staleRetry.addEventListener('click', () => refreshAll(s));
     if (s.shEdit) s.shEdit.addEventListener('click', () => editSysIdentity(s));
+    // The state tag ("1 warning") opens what it counts: the checks on Health.
+    if (s.shState) s.shState.addEventListener('click', () => openChecks(s));
+  }
+
+  /** Health, at the Checks card: where a warning or fault is explained. */
+  function openChecks(s) {
+    showPage(s, 'home');
+    setTimeout(() => {
+      const card = document.getElementById('card-b_checks');
+      if (!card) return;
+      card.scrollIntoView({ block: 'start' });
+      const first = card.querySelector('button');
+      if (first) first.focus({ preventScroll: true });
+    }, 50);
+  }
+
+  /**
+   * A name, location or contact the switch just accepted, shown at once: the
+   * plate and the tab read them from the last collection, which a write does
+   * not re-run. `values` is { sysName, sysLocation, sysContact }, any of them.
+   */
+  function adoptIdentity(s, values) {
+    const sc = s.health && s.health.scalars;
+    if (!sc) return;
+    for (const k of Object.keys(values)) {
+      sc[k] = Object.assign({}, sc[k], { value: values[k], display: values[k] });
+    }
+    if (values.sysName !== undefined) {
+      s.sysName = String(values.sysName).trim();
+      if (s.label) s.label.textContent = s.sysName || s.host;
+    }
+    paintShell(s);
   }
 
   /** A tag at the right of a panel's header (Health's verdict, say). */
@@ -18189,7 +18531,7 @@
    * from aria-checked, so runButtonAction can spin and flash it like any
    * other button. `run(btn)` makes the change and returns its promise
    * (usually panelWrite). opts.danger asks for a second tap before turning
-   * the setting off (B8), opts.confirmText names what that tap does, and
+   * the setting off (B8), opts.confirmText names what that tap does (opts.explain its consequence), and
    * opts.disabled shows the state without letting it change.
    */
   function toggleSwitch(on, run, opts) {
@@ -18203,7 +18545,7 @@
     if (opts.title) b.title = opts.title;
     if (opts.disabled) { b.disabled = true; return b; }
     const go = (e) => { if (e) e.stopPropagation(); run(b); };
-    if (on && opts.danger) withConfirm(b, go, { label: 'On', danger: true, confirmText: opts.confirmText || 'Tap again to turn off' });
+    if (on && opts.danger) withConfirm(b, go, { label: 'On', danger: true, confirmText: opts.confirmText || 'Tap again to turn off', explain: opts.explain });
     else b.addEventListener('click', go);
     return b;
   }
@@ -18744,9 +19086,8 @@
       const mode = selectInput([{ label: 'Access: one VLAN, untagged', value: 'access' }, { label: 'Trunk: several VLANs, tagged', value: 'trunk' }], 'access');
       const acc = selectInput(vOpts, vOpts.length ? vOpts[0].value : '');
       const nat = selectInput(vOpts, vOpts.length ? vOpts[0].value : '');
-      const tag = el('select'); tag.multiple = true; tag.size = Math.min(6, Math.max(3, vOpts.length));
-      for (const o of vOpts) { const op = el('option', '', o.label); op.value = o.value; tag.appendChild(op); }
-      const fAcc = field('VLAN', acc), fNat = field('Native VLAN (untagged)', nat), fTag = field('Tagged VLANs', tag);
+      const tag = checkPick(vOpts, [], 'Tagged VLANs');
+      const fAcc = field('VLAN', acc), fNat = field('Native VLAN (untagged)', nat), fTag = field('Tagged VLANs', tag.node);
       const sync = () => { const t = mode.value === 'trunk'; fAcc.style.display = t ? 'none' : ''; fNat.style.display = t ? '' : 'none'; fTag.style.display = t ? '' : 'none'; };
       mode.addEventListener('change', sync);
       sec.body.appendChild(field('Mode', mode));
@@ -18754,20 +19095,20 @@
       sync();
       const routed = ports.filter((x) => (x.detail.sw || {}).l2l3 === 'L3');
       note('Each port changes on its own: if the switch refuses one, that port goes back as it was and the others still change.' +
-        (routed.length ? ' ' + routed.map((x) => x.name).join(', ') + (routed.length === 1 ? ' is a routed port and is' : ' are routed ports and are') + ' left out: change those in IP and routing.' : ''));
+        (routed.length ? ' ' + routed.map((x) => x.name).join(', ') + (routed.length === 1 ? ' is a routed port and is' : ' are routed ports and are') + ' left out: change those on IPv4 Interface.' : ''));
       withConfirm(apply, (e) => {
         const cfgOf = (x) => {
           const sw = x.detail.sw || {};
           const before = { mode: sw.mode, access: Number((sw.untagged || [])[0]), native: Number((sw.untagged || [])[0]), tagged: (sw.tagged || []).map(Number) };
           return mode.value === 'trunk'
-            ? { ifIndex: x.ifx, mode: 'trunk', native: Number(nat.value), tagged: Array.from(tag.selectedOptions).map((o) => Number(o.value)), wasRouted: false, before }
+            ? { ifIndex: x.ifx, mode: 'trunk', native: Number(nat.value), tagged: tag.values().map(Number), wasRouted: false, before }
             : { ifIndex: x.ifx, mode: 'access', access: Number(acc.value), wasRouted: false, before };
         };
         bulkRun(s, e.currentTarget, 'Change VLANs', ports, (x) => {
           if ((x.detail.sw || {}).l2l3 === 'L3') return Promise.resolve({ skip: true });
           return applySwitchportConfig(s, cfgOf(x)).then((r) => (r.ok ? { ok: true } : { ok: false, error: (r.restored ? 'put back as it was. ' : '') + (r.log || []).slice(-1)[0] }));
         }, () => refreshTables(s, ['interfaces', 'portModes', 'portL2L3', 'vlansCurrent', 'vlans', 'portAccessVlan', 'portNativeVlan']), done);
-      }, { danger: true, confirmText: 'Tap again: the links may drop' });
+      }, { danger: true, confirmText: 'Tap again to change the VLANs', explain: 'The links on these ports may drop for a moment.' });
       return finish();
     }
 
@@ -18834,7 +19175,7 @@
           }
           return { ok: true };
         }, () => Promise.all([panelLoad(s, 'portfeatures'), panelLoad(s, 'security'), refreshTables(s, ['dot1xPortCfg', 'dot1xHostMode'])]), done);
-      }, { when: () => !!ctl.value || lock.value === '1', danger: true, confirmText: 'Tap again: devices may lose access' });
+      }, { when: () => !!ctl.value || lock.value === '1', danger: true, confirmText: 'Tap again to apply', explain: 'Devices on these ports may lose access.' });
       return finish();
     }
 
@@ -19016,12 +19357,20 @@
 
   // ---------- the section list ----------
 
-  /** Draw the section list for the open page: groups, entries, and the open entry's pages. */
+  /**
+   * Draw the section list for the open page: groups, entries, and the pages
+   * of each open entry. An entry with pages under it only opens and closes
+   * (s._railOpen): a tap on it shows its pages and leaves the page on screen
+   * alone, so looking through the menu never changes what is open. The entry
+   * holding the open page opens by itself when that page is shown.
+   */
   function paintRail(s) {
     const rail = s.rail;
     if (!rail) return;
     const page = pageKey(s);
     const keep = rail.scrollTop;
+    s._railOpen = s._railOpen || new Set();
+    if (s._railPage !== page) { const at = navOf(page); if (at && at.item.kids) s._railOpen.add(at.item.title); s._railPage = page; }
     clear(rail);
     // Page names only, no counts: the tab's colour, the header and the
     // unsaved bar already say the switch's state, once each.
@@ -19040,12 +19389,25 @@
       const nav = el('div', 'rail-list');
       for (const it of g.items) {
         if (!it.kids) { nav.appendChild(item(it.key, it.title)); continue; }
-        const open = it.kids.some((k) => k[0] === page);
-        const parent = item(it.kids[0][0], it.title, open ? 'open' : '');
+        const open = s._railOpen.has(it.title);
+        const holds = it.kids.some((k) => k[0] === page);
+        const parent = el('button', 'rail-item' + (open || holds ? ' open' : ''));
+        parent.type = 'button';
+        parent.appendChild(el('span', 'rail-title', it.title));
         parent.setAttribute('aria-expanded', open ? 'true' : 'false');
         parent.dataset.pages = it.kids.map((k) => k[0]).join(' ');
-        delete parent.dataset.page;
-        if (parent.getAttribute('aria-current')) parent.removeAttribute('aria-current');
+        parent.addEventListener('click', () => {
+          if (open) s._railOpen.delete(it.title); else s._railOpen.add(it.title);
+          paintRail(s);
+          // Keep the keyboard on the entry, and bring its pages into view
+          // when they opened below the bottom of the list.
+          const again = Array.from(s.rail.querySelectorAll('.rail-item[aria-expanded]')).find((b) => b.dataset.pages === parent.dataset.pages);
+          if (!again) return;
+          again.focus({ preventScroll: true });
+          let last = again;
+          while (last.nextElementSibling && last.nextElementSibling.classList.contains('sub')) last = last.nextElementSibling;
+          if (last.scrollIntoView) { last.scrollIntoView({ block: 'nearest' }); again.scrollIntoView({ block: 'nearest' }); }
+        });
         nav.appendChild(parent);
         if (open) for (const [k, t] of it.kids) nav.appendChild(item(k, t, 'sub'));
       }
@@ -19599,7 +19961,7 @@
       const reset = el('button', 'btn danger', 'Put back the usual checks');
       reset.type = 'button';
       withConfirm(reset, (e) => save(e.currentTarget, { reset: true }, 'Put back the usual checks'),
-        { danger: true, confirmText: 'Tap again: every check goes back to its usual preset' });
+        { danger: true, confirmText: 'Tap again to put them back', explain: 'Every check goes back to its usual preset.' });
       const foot = el('div', 'pd-foot');
       foot.appendChild(reset);
       pane.appendChild(foot);
@@ -19646,7 +20008,7 @@
       paint();
       const reset = el('button', 'btn danger', 'Reset this page');
       reset.type = 'button';
-      withConfirm(reset, () => { resetLayout(s); if (pop) pop.close(); }, { danger: true, confirmText: 'Tap again: readings you added are removed' });
+      withConfirm(reset, () => { resetLayout(s); if (pop) pop.close(); }, { danger: true, confirmText: 'Tap again to reset this page', explain: 'Readings you added are removed.' });
       const foot = el('div', 'pd-foot');
       foot.appendChild(reset);
       pane.appendChild(foot);
@@ -19846,10 +20208,12 @@
       r.appendChild(a);
       body.appendChild(r);
     };
+    // A busy button keeps its own name and says why it waits in its title;
+    // the row says what is being fetched, once.
     const mk = (label, fn, cls, busy, title) => {
-      const b = el('button', 'btn ' + (cls || ''), busy || label);
+      const b = el('button', 'btn ' + (cls || ''), label);
       b.type = 'button';
-      if (title) b.title = title;
+      if (title || busy) b.title = busy || title;
       if (busy || !s.target) b.disabled = true; else b.addEventListener('click', fn);
       return b;
     };
@@ -19859,9 +20223,11 @@
       : 'Reads the file from the switch over TFTP and saves it on this computer. Running and startup are the same.', unsaved
       ? [mk('Download running-config', () => backupConfig(s, 'running'), 'primary', s.cfgBusy), mk('Download startup-config', () => backupConfig(s, 'startup'), '', s.cfgBusy)]
       : [mk('Download config', () => backupConfig(s, 'running'), 'primary', s.cfgBusy)]);
+    if (s.cfgBusy) { const w = el('div', 'card-sub', s.cfgBusy); w.setAttribute('role', 'status'); body.appendChild(w); }
     row('show tech-support', 'Everything the switch can report about itself, in one long text, read over SSH. Opens in a viewer you can search.',
       [mk(s.tech ? 'Read again' : 'Read and open', () => startTechCollect(s), s.tech ? '' : 'primary', s.techBusy, 'Runs show tech-support over SSH'),
         s.tech ? mk('Open', () => openOverlay(s, 'techOverlay'), 'primary') : null]);
+    if (s.techBusy) { const w = el('div', 'card-sub', s.techBusy); w.setAttribute('role', 'status'); body.appendChild(w); }
   }
 
   // ---------- Diagnostics: SNMP check from this PC ----------
@@ -19928,13 +20294,78 @@
 
   // ---------- Find (Ctrl K) ----------
 
+  // The words people type for a page that its own name does not hold: the
+  // command line's word, the other makers' word, the everyday word. Find
+  // matches them as whole words (findMatches); they are never shown.
+  const FIND_WORDS = {
+    home: 'dashboard status overview',
+    activity: 'syslog log server remote logging traps',
+    ports: 'interface speed duplex description shutdown mtu negotiation',
+    lag: 'port channel port-channel etherchannel lacp bundle',
+    vlanports: 'trunk access port switchport tagged untagged native',
+    vlans: 'vlan database create add new',
+    voice: 'phones',
+    stp: 'stp rstp mstp pvst root bridge',
+    mac: 'fdb forwarding database',
+    ipv4: 'ip address svi management',
+    ipv4routes: 'gateway',
+    dhcpsrv: 'option 82',
+    acl: 'acl ace access-list permit deny filter block',
+    qos: 'qos cos dscp priority queues trust',
+    snmp: 'community trap traps snmpv3',
+    dot1x: 'aaa nac',
+    users: 'password admin account username accounts',
+    system: 'clock ntp timezone date',
+    errrec: 'errdisable err-disable',
+    config: 'write memory copy running-config startup-config diff',
+    cfghist: 'rollback history backups',
+    cfgdl: 'export',
+    firmware: 'upgrade update image software',
+    reboot: 'restart reload',
+    mirror: 'mirror mirroring monitor session',
+    capture: 'pcap sniffer',
+    cli: 'terminal console ssh telnet',
+    connection: 'credentials'
+  };
+
+  /**
+   * Find's matching, best first (lower rank is better): the label itself,
+   * a label that starts with the words, a whole word of the label, the start
+   * of one, a whole search word (FIND_WORDS), every typed word somewhere, then
+   * the words inside a longer one ("ping" in "snooping") last.
+   */
+  function findMatches(all, q) {
+    const norm = (t) => String(t || '').toLowerCase();
+    const wordsOf = (t) => norm(t).split(/[^a-z0-9./+-]+/).filter(Boolean);
+    q = norm(q).trim();
+    if (!q) return all.filter((x) => !/^Port,/.test(x.where));
+    const toks = wordsOf(q);
+    const hits = [];
+    all.forEach((x, i) => {
+      const label = norm(x.label), lw = wordsOf(x.label);
+      const kw = wordsOf(x.words), ww = wordsOf(x.where);
+      const kwText = ' ' + kw.join(' ') + ' ';
+      let rank = -1;
+      if (label === q) rank = 0;
+      else if (label.startsWith(q)) rank = 1;
+      else if ((' ' + lw.join(' ') + ' ').includes(' ' + toks.join(' ') + ' ')) rank = 2;
+      else if (toks.every((t) => lw.some((w) => w.startsWith(t)))) rank = 3;
+      else if (kwText.includes(' ' + toks.join(' ') + ' ')) rank = 4;
+      else if (toks.every((t) => lw.concat(kw, ww).some((w) => w.startsWith(t)))) rank = 5;
+      else if ((label + ' ' + norm(x.where)).includes(q)) rank = 6;
+      if (rank >= 0) hits.push({ x, rank, i });
+    });
+    hits.sort((a, b) => a.rank - b.rank || a.i - b.i);
+    return hits.map((h) => h.x);
+  }
+
   /** Everything Find can go to on the open switch: pages, cards, ports and VLANs. */
   function findIndex(s) {
     const out = [];
     for (const g of NAV) for (const it of g.items) {
       const pages = it.kids ? it.kids : [[it.key, it.title]];
       for (const [k, t] of pages) {
-        out.push({ label: t, where: g.group + (it.kids ? ', ' + it.title : ''), go: () => showPage(s, k) });
+        out.push({ label: t, where: g.group + (it.kids ? ', ' + it.title : ''), words: FIND_WORDS[k], go: () => showPage(s, k) });
       }
     }
     for (const b of BUILTIN) {
@@ -19960,6 +20391,7 @@
       const where = (navOf(pg) || {}).label || PAGES[pg].title;
       if (!out.some((o) => o.label === t && o.where === where)) out.push({ label: t, where, go: () => showPage(s, pg) });
     }
+    out.push({ label: 'Name, location and contact', where: 'The switch', words: 'hostname system name rename identity', go: () => editSysIdentity(s) });
     if (s.health && (s.health.interfaces || []).length) {
       try {
         for (const x of epPorts(s).list) {
@@ -19992,15 +20424,24 @@
   })();
 
   function openFind() {
-    const s = activeId && switches.get(activeId);
-    const all = s && s.subMode === 'ready' ? findIndex(s) : [];
+    // The open switch; on a tab that is not a switch yet (a new one, the
+    // map), the first switch that is read, named in each result.
+    const open = activeId && switches.get(activeId);
+    let s = open && open.subMode === 'ready' ? open : null;
+    let all = s ? findIndex(s) : [];
+    if (!s) {
+      s = Array.from(switches.values()).find((x) => x.subMode === 'ready' && !closedSwitches.has(x.id)) || null;
+      if (s) {
+        const other = s, name = other.label.textContent;
+        all = findIndex(other).map((x) => Object.assign({}, x, { where: x.where + ' \u00b7 ' + name, go: () => { goToSwitch(other); x.go(); } }));
+      }
+    }
     let shown = [], at = 0;
     const paint = () => {
-      const q = findEl.input.value.trim().toLowerCase();
-      shown = (q ? all.filter((x) => (x.label + ' ' + x.where).toLowerCase().includes(q)) : all.filter((x) => !/^Port,/.test(x.where))).slice(0, 40);
+      shown = findMatches(all, findEl.input.value).slice(0, 40);
       at = Math.min(at, Math.max(0, shown.length - 1));
       clear(findEl.list);
-      if (!shown.length) { findEl.list.appendChild(el('li', 'none', all.length ? 'Nothing matches.' : 'Add a switch first.')); return; }
+      if (!shown.length) { findEl.list.appendChild(el('li', 'none', all.length ? 'Nothing matches. Try another word for it, or a port like gi1/0/3.' : 'Add a switch first.')); return; }
       shown.forEach((x, i) => {
         const li = el('li', i === at ? 'on' : null);
         li.setAttribute('role', 'option');
@@ -20107,7 +20548,7 @@
     mountSettings(body, s, p, 'dhcp:sw', [
       settingRow('r:on', 'DHCP relay', 'Passes DHCP requests from the VLANs below to your DHCP servers, so devices there get an address from a server on another network.',
         toggleCell(relay.enabled, (btn) => panelWrite('dhcp', btn, s, '/api/dhcp/relay', { enabled: !relay.enabled }, (relay.enabled ? 'Turn off' : 'Turn on') + ' DHCP relay'),
-          { danger: true, label: 'DHCP relay', confirmText: 'Tap again: devices on relayed VLANs stop getting addresses' }))
+          { danger: true, label: 'DHCP relay', confirmText: 'Tap again to turn off', explain: 'Devices on relayed VLANs stop getting addresses.' }))
     ]);
 
     // ---- servers ----
@@ -21350,7 +21791,7 @@
       pane.appendChild(sec.sec);
       const clearBtn = el('button', 'btn btn-small', 'Clear'); clearBtn.type = 'button';
       withConfirm(clearBtn, (e) => panelWrite('access', e.currentTarget, s, '/api/access/banner', { banner: kind, text: '' }, 'Clear the banner', closePopoutOf(pane)),
-        { label: 'Clear', danger: true, confirmText: 'Clear it?', explain: 'Removes this banner’s text from the switch.' });
+        { label: 'Clear', danger: true, confirmText: 'Tap again to clear', explain: 'Removes this banner’s text from the switch.' });
       const { actions, apply } = applyActions('Set banner', { extra: [b.text ? clearBtn : null] });
       apply.addEventListener('click', (e) => panelWrite('access', e.currentTarget, s, '/api/access/banner', { banner: kind, text: box.value },
         'Set the banner', closePopoutOf(pane)));
@@ -21382,7 +21823,7 @@
         days: Number(days.value), keyBits: Number(bits.value), inUse
       }, 'Make the certificate', closePopoutOf(pane));
       // Always two taps: the old key cannot be got back.
-      withConfirm(apply, run, { label: 'Make certificate', danger: true, confirmText: 'Replace it?',
+      withConfirm(apply, run, { label: 'Make certificate', danger: true, confirmText: 'Tap again to replace it',
         explain: 'A new key replaces certificate ' + id + '’s for good.' + (inUse ? ' HTTPS uses this one, so browsers will warn about the new certificate.' : '') });
       pane.appendChild(actions);
       pane.appendChild(el('div', 'card-sub', 'The switch makes a new RSA key and signs the certificate itself, which takes it a few seconds. ' +
@@ -21440,7 +21881,7 @@
       const { actions, apply } = applyActions('Install certificate');
       const run = (e) => panelWrite('access', e.currentTarget, s, '/api/access/certificate/import',
         { id, certificate: box.value, inUse }, 'Install the certificate', closePopoutOf(pane));
-      if (inUse) withConfirm(apply, run, { label: 'Install certificate', danger: true, confirmText: 'Install it?',
+      if (inUse) withConfirm(apply, run, { label: 'Install certificate', danger: true, confirmText: 'Tap again to install',
         explain: 'HTTPS uses certificate ' + id + ', so the switch’s web page switches to the new certificate at once.' });
       else apply.addEventListener('click', run);
       pane.appendChild(actions);
@@ -21504,9 +21945,9 @@
       cells: [{ v: 'RSA host key' }, { v: own ? 'The switch’s own, made automatically' : 'Made on request' },
         { cellNode: actGroup(off ? [] : [
           actBtnConfirm('Make new', run('new', 'Make a new SSH host key'), 'danger', 'Give the switch’s SSH server a new RSA host key',
-            { label: 'Make a new host key', confirmText: 'Replace the key?', explain: 'The switch makes a new RSA key, which takes a few seconds.' + warn }),
+            { label: 'Make a new host key', confirmText: 'Tap again to replace the key', explain: 'The switch makes a new RSA key, which takes a few seconds.' + warn }),
           own ? null : actBtnConfirm('Use the switch’s own', run('default', 'Go back to the switch’s own SSH host key'), 'danger', 'Delete the key made on request',
-            { label: 'Use the switch’s own key', confirmText: 'Replace the key?', explain: 'The switch drops the key made on request and makes a new one of its own (not the one it had before).' + warn })
+            { label: 'Use the switch’s own key', confirmText: 'Tap again to replace the key', explain: 'The switch drops the key made on request and makes a new one of its own (not the one it had before).' + warn })
         ]), sig: srv.defaultKeys + (off ? ':off' : '') }]
     };
   }
@@ -21678,7 +22119,7 @@
           const steps = SSH_KINDS.filter(([k]) => (algs[k] || []).some((n) => old.includes(n)))
             .map(([k]) => ['/api/access/ssh-algorithms', { kind: k, list: algs[k].filter((n) => !old.includes(n)) }]);
           panelWriteAll('access', e.currentTarget, s, steps, 'Turn off old SSH algorithms');
-        }, { label: 'Turn off old algorithms', confirmText: 'Turn them off?',
+        }, { label: 'Turn off old algorithms', confirmText: 'Tap again to turn them off',
           explain: 'SSH clients too old for SHA-2 (some from before 2016) will no longer connect. The app’s own terminal keeps working.' });
       }
       sub('SSH server', 'What the switch’s SSH server offers' + (srv.on === false ? ' (SSH is off)' : srv.port && srv.port !== 22 ? ' on port ' + srv.port : '') +

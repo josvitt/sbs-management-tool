@@ -58,6 +58,9 @@
     s.shState.className = 'tag' + (st.sev ? ' ' + (st.sev === 'critical' ? 'crit' : (st.sev === 'warning' ? 'warn' : 'ok')) : '');
     s.shState.textContent = st.text;
     if (s.shEdit) s.shEdit.style.display = s.target && h ? '' : 'none';
+    // A tab that is not a switch yet has nothing to read.
+    if (s.refreshBtn) s.refreshBtn.style.display = s.target ? '' : 'none';
+    if (s.healthStatus) s.healthStatus.style.display = s.target ? '' : 'none';
     s.shState.style.display = st.text ? '' : 'none';
     paintTabState(s, st);
 
@@ -129,6 +132,38 @@
     }
     if (s.staleRetry) s.staleRetry.addEventListener('click', () => refreshAll(s));
     if (s.shEdit) s.shEdit.addEventListener('click', () => editSysIdentity(s));
+    // The state tag ("1 warning") opens what it counts: the checks on Health.
+    if (s.shState) s.shState.addEventListener('click', () => openChecks(s));
+  }
+
+  /** Health, at the Checks card: where a warning or fault is explained. */
+  function openChecks(s) {
+    showPage(s, 'home');
+    setTimeout(() => {
+      const card = document.getElementById('card-b_checks');
+      if (!card) return;
+      card.scrollIntoView({ block: 'start' });
+      const first = card.querySelector('button');
+      if (first) first.focus({ preventScroll: true });
+    }, 50);
+  }
+
+  /**
+   * A name, location or contact the switch just accepted, shown at once: the
+   * plate and the tab read them from the last collection, which a write does
+   * not re-run. `values` is { sysName, sysLocation, sysContact }, any of them.
+   */
+  function adoptIdentity(s, values) {
+    const sc = s.health && s.health.scalars;
+    if (!sc) return;
+    for (const k of Object.keys(values)) {
+      sc[k] = Object.assign({}, sc[k], { value: values[k], display: values[k] });
+    }
+    if (values.sysName !== undefined) {
+      s.sysName = String(values.sysName).trim();
+      if (s.label) s.label.textContent = s.sysName || s.host;
+    }
+    paintShell(s);
   }
 
   /** A tag at the right of a panel's header (Health's verdict, say). */

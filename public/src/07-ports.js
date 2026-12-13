@@ -271,6 +271,9 @@
       duplexField.title = on ? 'Disable auto-negotiation to set a fixed duplex' : '';
     };
     autoSel.addEventListener('change', syncAuto); syncAuto();
+    // Has the user changed a setting that bounces the link? (Apply asks first.)
+    let linkTouched = false;
+    for (const c of [autoSel, speedSel, duplexSel]) c.addEventListener('change', () => { linkTouched = true; });
 
     // Flow control "auto-negotiation" (3) is in the MIB, but the switch
     // refuses it with WrongValue (C1300 4.1.9.92, scripts/switch-test-vlans.js;
@@ -281,7 +284,7 @@
     grid.appendChild(field('MDI/MDIX', mdixSel));
     box.appendChild(grid);
 
-    const { actions, apply, msg } = applyActions('Apply');
+    const { actions, apply, msg } = applyActions('Apply interface settings');
     const setOne = (oid, type, value) => snmpSet(s, { oid, type, value });
     // Build the ordered diff of changed fields -> SET steps. Returns [] when
     // nothing changed. Kept as a function so the no-changes case can short-circuit
@@ -306,8 +309,9 @@
       return steps;
     };
     const ctlByName = { autoneg: autoSel, speed: speedSel, duplex: duplexSel, flow: flowSel, mdix: mdixSel, alias: aliasIn };
-    // The write button: two-tap confirm (a speed/duplex change bounces the link),
-    // then runButtonAction owns the spinner->done/revert lifecycle (standard B6).
+    // The write button: a change to auto-negotiation, speed or duplex bounces
+    // the link, so that asks for a second tap and says why; a description,
+    // flow control or MDI/MDIX change applies on the first tap. Then runButtonAction owns the spinner->done/revert lifecycle (standard B6).
     // run() performs the ordered batch; settle() does the computed re-read and the
     // delayed row refreshes. The detailed per-field failure list still goes to the
     // inline msg div (more useful than a generic toast for a multi-field apply).
@@ -370,6 +374,9 @@
           mdixSel.value = String(st.mdix); aliasIn.value = st.alias || '';
 
           syncAuto();
+          // The description shows in the port tables at once.
+          const row = s.health && (s.health.interfaces || []).find((x) => String(x.index) === String(res.ix));
+          if (row) { row.rlifPresentAlias = { value: st.alias || '' }; portRowChanged(s, res.ix); }
           // Update just this port's row in the main table. A short delay lets the
           // link settle; a second read a few seconds later catches the final
           // negotiated speed after renegotiation.
@@ -377,6 +384,9 @@
           setTimeout(() => refreshOnePort(s, res.ix), 6000);
         }
       });
+    }, {
+      when: () => linkTouched && buildSteps(detail.ifIndex).some((x) => x[0] === 'autoneg' || x[0] === 'speed' || x[0] === 'duplex'),
+      explain: 'The link on ' + detail.name + ' drops for a moment while the port settles on the new speed.'
     });
     box.appendChild(actions); box.appendChild(msg);
     return box;
@@ -525,13 +535,9 @@
     grid.appendChild(natField);
 
     // Trunk tagged (multi).
-    const tagSel = el('select'); tagSel.multiple = true; tagSel.size = Math.min(6, Math.max(2, vlans.length));
-    for (const v of vlans) {
-      const o = el('option', '', String(v)); o.value = String(v);
-      if (sw.mode === 'trunk' && sw.tagged.indexOf(v) !== -1) o.selected = true;
-      tagSel.appendChild(o);
-    }
-    const tagField = field('Tagged VLANs (ctrl/cmd-click)', tagSel);
+    const tagPick = checkPick(vlans.map((v) => ({ label: vlanLabel(s, v), value: String(v) })),
+      sw.mode === 'trunk' ? sw.tagged : [], 'Tagged VLANs');
+    const tagField = field('Tagged VLANs', tagPick.node);
     grid.appendChild(tagField);
 
     box.appendChild(grid);
@@ -546,8 +552,8 @@
       natField.style.display = m === 'trunk' ? '' : 'none';
       tagField.style.display = m === 'trunk' ? '' : 'none';
       modeNote.textContent = m === 'routed'
-        ? (wasRouted ? 'Routed port: it has no VLANs. Set its address in IP addressing, on the Configuration page.'
-          : 'Applying makes this a routed port (no switchport): it leaves its VLANs, and its address is then set in IP addressing, on the Configuration page.')
+        ? (wasRouted ? 'Routed port: it has no VLANs. Set its address on IPv4 Interface (Configure, IPv4 Configuration).'
+          : 'Applying makes this a routed port (no switchport): it leaves its VLANs, and its address is then set on IPv4 Interface (Configure, IPv4 Configuration).')
         : (wasRouted ? 'Applying makes this a switchport again and removes the port’s IPv4 address.' : '');
       modeNote.style.display = modeNote.textContent ? '' : 'none';
     };
@@ -569,9 +575,12 @@
     // applies on the first tap, as before.
     const categoryChanges = () => (modeSel.value === 'routed') !== (sw.l2l3 === 'L3');
     const confirmText = () => {
-      if (modeSel.value !== 'routed') return 'Make switchport: removes its IPv4 address';
+      return modeSel.value !== 'routed' ? 'Tap again to make it a switchport' : 'Tap again to make it routed';
+    };
+    const confirmExplain = () => {
+      if (modeSel.value !== 'routed') return 'This removes the IPv4 address from ' + detail.name + '.';
       const vl = Array.from(new Set([].concat(sw.untagged || [], sw.tagged || []).map(String))).filter(Boolean);
-      return 'Make routed: removes ' + detail.name + (vl.length ? ' from VLAN ' + vl.join(', ') : ' from its VLANs');
+      return 'This removes ' + detail.name + (vl.length ? ' from VLAN ' + vl.join(', ') : ' from its VLANs') + '.';
     };
     withConfirm(save, (ev) => {
       const cfg = { ifIndex: detail.ifIndex, mode: modeSel.value, wasRouted: sw.l2l3 === 'L3', before: switchportBefore(s, detail) };
@@ -579,7 +588,7 @@
       if (cfg.mode === 'routed' && cfg.wasRouted) { msg.appendChild(el('div', 'card-sub', 'No changes.')); return; }
       if (cfg.mode === 'trunk') {
         cfg.native = parseInt(natSel.value, 10);
-        cfg.tagged = Array.from(tagSel.selectedOptions).map((o) => parseInt(o.value, 10)).filter(Number.isFinite);
+        cfg.tagged = tagPick.values().map((v) => parseInt(v, 10)).filter(Number.isFinite);
       } else if (cfg.mode === 'access') {
         cfg.access = parseInt(accSel.value, 10);
       }
@@ -618,7 +627,7 @@
         },
         settle: () => new Promise((res) => setTimeout(() => refreshTables(s, ['interfaces', 'portModes', 'portL2L3', 'vlansCurrent', 'vlans', 'sviAddrs', 'portAccessVlan', 'portNativeVlan']).then(res, res), 1200))
       });
-    }, { when: categoryChanges, confirmText, danger: true });
+    }, { when: categoryChanges, confirmText, explain: confirmExplain, danger: true });
 
     return box;
   }
@@ -1047,11 +1056,14 @@
         run: () => apiPost(url, Object.assign({ target: s.target }, body)),
         ok: (res) => res && res.ok && !(res.body && res.body.error),
         error: (res) => (res && res.body && res.body.error) || 'unknown',
-        onApplied: (res) => { appLog('info', 'Port action complete', Object.assign({ host: s.host, port: info.name }, res.body || {})); markConfigDirty(s); },
+        onApplied: (res) => {
+          appLog('info', 'Port action complete', Object.assign({ host: s.host, port: info.name }, res.body || {})); markConfigDirty(s);
+          if (hasIf && url === '/api/port/admin') adoptPortAdmin(s, info.ifIndex, res.body);
+        },
         settle: () => hasIf ? refreshOnePort(s, info.ifIndex).then(() => { setTimeout(() => refreshOnePort(s, info.ifIndex), 3000); }) : Promise.resolve(),
         // When there is no button to flash (shouldn't happen here) or the action
         // wasn't on the keyed table, fall back to the inline text summary.
-        onDone: (res) => { if (!btn) done(describe(res.body || {})); }
+        onDone: (res) => { if (!btn) done(describe(res.body || {})); if (info.onDone) info.onDone(); }
       }).catch(() => { /* toast already shown by the helper */ });
     };
 
@@ -1090,7 +1102,7 @@
           down ? 'danger' : '',
           (down ? 'Shut down ' : 'Turn on ') + info.name,
           risky ? {
-            confirmText: 'Shut down the uplink',
+            confirmText: 'Tap again to shut down the uplink',
             explain: info.name + ' faces ' + info.uplink + '. If this PC reaches the switch through it, the app loses the switch, and only the console or someone at the switch can turn the port back on.'
           } : null);
         group.push(b);

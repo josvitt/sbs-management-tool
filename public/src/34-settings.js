@@ -10,7 +10,7 @@
    * from aria-checked, so runButtonAction can spin and flash it like any
    * other button. `run(btn)` makes the change and returns its promise
    * (usually panelWrite). opts.danger asks for a second tap before turning
-   * the setting off (B8), opts.confirmText names what that tap does, and
+   * the setting off (B8), opts.confirmText names what that tap does (opts.explain its consequence), and
    * opts.disabled shows the state without letting it change.
    */
   function toggleSwitch(on, run, opts) {
@@ -24,7 +24,7 @@
     if (opts.title) b.title = opts.title;
     if (opts.disabled) { b.disabled = true; return b; }
     const go = (e) => { if (e) e.stopPropagation(); run(b); };
-    if (on && opts.danger) withConfirm(b, go, { label: 'On', danger: true, confirmText: opts.confirmText || 'Tap again to turn off' });
+    if (on && opts.danger) withConfirm(b, go, { label: 'On', danger: true, confirmText: opts.confirmText || 'Tap again to turn off', explain: opts.explain });
     else b.addEventListener('click', go);
     return b;
   }

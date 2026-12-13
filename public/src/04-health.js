@@ -193,7 +193,7 @@
     // On Unsaved changes the card shows no title: the page title says it.
     { key: 'cfgfiles', title: 'Running compared with startup', page: 'config', needs: () => true,
       pages: { config: { untitled: true }, cfghist: { title: 'Versions' } } },
-    { key: 'backup', title: 'Download and tech-support', page: 'cfgdl', needs: () => true },
+    { key: 'backup', title: 'Backup and tech-support', page: 'cfgdl', needs: () => true },
     // Firmware: the images and installing one (26-maint.js, key 'maint').
     { key: 'maint', title: 'Firmware Operations', page: 'firmware', needs: () => true },
     { key: 'flash', title: 'File Directory', page: 'flash', needs: () => true },
@@ -1202,15 +1202,31 @@
             ? { value: vb.value, display: vb.display } : { value: vb.value };
           changed = true;
         }
-        if (changed) {
-          // Reconcile the keyed interfaces panel so only this row's changed
-          // cells patch (the shut button flips in place); fall back to a full
-          // repaint if it isn't a keyed panel.
-          const ip = s.panels && s.panels.find((x) => x.kind === 'builtin' && x.key === 'interfaces' && x._body);
-          if (!ip || !reconcilePanelInPlace(s, ip)) repaintPanel(s, 'interfaces');
-        }
+        if (changed) portRowChanged(s, ifIndex);
       })
       .catch(() => {});
+  }
+
+  // One port's row in s.health.interfaces changed: show it everywhere the
+  // port is drawn. The keyed interfaces panel patches only that row (the shut
+  // button flips in place), the front panel is redrawn, and whoever is
+  // watching the port (its open popout, s._portWatch) is told.
+  function portRowChanged(s, ifIndex) {
+    const ip = s.panels && s.panels.find((x) => x.kind === 'builtin' && x.key === 'interfaces' && x._body);
+    if (!ip || !reconcilePanelInPlace(s, ip)) repaintPanel(s, 'interfaces');
+    repaintPanel(s, 'frontpanel');
+    for (const fn of Array.from(s._portWatch || [])) { try { fn(ifIndex); } catch (e) { /* a closed popout */ } }
+  }
+
+  // The switch just answered a shut down or turn on (/api/port/admin: admin
+  // 1 up, 2 down, and the link it reports): show that at once, before the
+  // re-read that follows, so the button and the front panel never lag the write.
+  function adoptPortAdmin(s, ifIndex, body) {
+    const row = s.health && Array.isArray(s.health.interfaces) && s.health.interfaces.find((x) => String(x.index) === String(ifIndex));
+    if (!row || !body || (body.admin !== 1 && body.admin !== 2)) return;
+    row.rlifPresentAdminStatus = { value: body.admin, display: body.admin === 1 ? 'up' : 'down' };
+    if (body.admin === 2) row.rlifPresentOperStatus = { value: 2, display: 'down' };
+    portRowChanged(s, ifIndex);
   }
 
   // Re-read specific SCALAR objects (by name -> base OID, instance .0) with a

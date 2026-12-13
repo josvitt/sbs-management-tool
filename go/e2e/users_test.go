@@ -17,8 +17,8 @@ func passwordRules() []testswitch.Varbind {
 
 func addUser(p *Page, name, password, again string) {
 	p.GetByRole("textbox", Name("user name")).Fill(name)
-	p.GetByRole("textbox", Name("password"), Exact()).Fill(password)
-	p.GetByRole("textbox", Name("again"), Exact()).Fill(again)
+	p.GetByRole("textbox", Name("Password"), Exact()).Fill(password)
+	p.GetByRole("textbox", Name("Password again")).Fill(again)
 	p.GetByRole("button", Name("Add user")).Click()
 }
 

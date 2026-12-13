@@ -397,9 +397,8 @@
       const mode = selectInput([{ label: 'Access: one VLAN, untagged', value: 'access' }, { label: 'Trunk: several VLANs, tagged', value: 'trunk' }], 'access');
       const acc = selectInput(vOpts, vOpts.length ? vOpts[0].value : '');
       const nat = selectInput(vOpts, vOpts.length ? vOpts[0].value : '');
-      const tag = el('select'); tag.multiple = true; tag.size = Math.min(6, Math.max(3, vOpts.length));
-      for (const o of vOpts) { const op = el('option', '', o.label); op.value = o.value; tag.appendChild(op); }
-      const fAcc = field('VLAN', acc), fNat = field('Native VLAN (untagged)', nat), fTag = field('Tagged VLANs', tag);
+      const tag = checkPick(vOpts, [], 'Tagged VLANs');
+      const fAcc = field('VLAN', acc), fNat = field('Native VLAN (untagged)', nat), fTag = field('Tagged VLANs', tag.node);
       const sync = () => { const t = mode.value === 'trunk'; fAcc.style.display = t ? 'none' : ''; fNat.style.display = t ? '' : 'none'; fTag.style.display = t ? '' : 'none'; };
       mode.addEventListener('change', sync);
       sec.body.appendChild(field('Mode', mode));
@@ -407,20 +406,20 @@
       sync();
       const routed = ports.filter((x) => (x.detail.sw || {}).l2l3 === 'L3');
       note('Each port changes on its own: if the switch refuses one, that port goes back as it was and the others still change.' +
-        (routed.length ? ' ' + routed.map((x) => x.name).join(', ') + (routed.length === 1 ? ' is a routed port and is' : ' are routed ports and are') + ' left out: change those in IP and routing.' : ''));
+        (routed.length ? ' ' + routed.map((x) => x.name).join(', ') + (routed.length === 1 ? ' is a routed port and is' : ' are routed ports and are') + ' left out: change those on IPv4 Interface.' : ''));
       withConfirm(apply, (e) => {
         const cfgOf = (x) => {
           const sw = x.detail.sw || {};
           const before = { mode: sw.mode, access: Number((sw.untagged || [])[0]), native: Number((sw.untagged || [])[0]), tagged: (sw.tagged || []).map(Number) };
           return mode.value === 'trunk'
-            ? { ifIndex: x.ifx, mode: 'trunk', native: Number(nat.value), tagged: Array.from(tag.selectedOptions).map((o) => Number(o.value)), wasRouted: false, before }
+            ? { ifIndex: x.ifx, mode: 'trunk', native: Number(nat.value), tagged: tag.values().map(Number), wasRouted: false, before }
             : { ifIndex: x.ifx, mode: 'access', access: Number(acc.value), wasRouted: false, before };
         };
         bulkRun(s, e.currentTarget, 'Change VLANs', ports, (x) => {
           if ((x.detail.sw || {}).l2l3 === 'L3') return Promise.resolve({ skip: true });
           return applySwitchportConfig(s, cfgOf(x)).then((r) => (r.ok ? { ok: true } : { ok: false, error: (r.restored ? 'put back as it was. ' : '') + (r.log || []).slice(-1)[0] }));
         }, () => refreshTables(s, ['interfaces', 'portModes', 'portL2L3', 'vlansCurrent', 'vlans', 'portAccessVlan', 'portNativeVlan']), done);
-      }, { danger: true, confirmText: 'Tap again: the links may drop' });
+      }, { danger: true, confirmText: 'Tap again to change the VLANs', explain: 'The links on these ports may drop for a moment.' });
       return finish();
     }
 
@@ -487,7 +486,7 @@
           }
           return { ok: true };
         }, () => Promise.all([panelLoad(s, 'portfeatures'), panelLoad(s, 'security'), refreshTables(s, ['dot1xPortCfg', 'dot1xHostMode'])]), done);
-      }, { when: () => !!ctl.value || lock.value === '1', danger: true, confirmText: 'Tap again: devices may lose access' });
+      }, { when: () => !!ctl.value || lock.value === '1', danger: true, confirmText: 'Tap again to apply', explain: 'Devices on these ports may lose access.' });
       return finish();
     }
 

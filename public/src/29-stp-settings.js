@@ -148,7 +148,7 @@
       const sel = modeCtl.querySelector('select');
       sel.addEventListener('change', () => { fresh.disabled = sel.value === String(d.mode || ''); });
       withConfirm(fresh, (e) => panelWrite('stpsettings', e.currentTarget, s, '/api/stp/mode', { mode: sel.value }, 'Change the mode'),
-        { danger: true, confirmText: 'Tap again: traffic stops for a few seconds', label: 'Change the mode' });
+        { danger: true, confirmText: 'Tap again to change the mode', explain: 'Traffic stops for a few seconds while the switch works the tree out again.', label: 'Change the mode' });
     }
     mountSettings(body, s, p, 'stp:global', [
       settingRow('on', 'Spanning tree', 'Stops loops when two cables join the same switches. Leave it on unless you know there is no loop.',

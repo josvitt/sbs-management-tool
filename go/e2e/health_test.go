@@ -64,7 +64,7 @@ func TestHealthEditChecks(t *testing.T) {
 
 	// A two-tap button: the first tap asks, the second does it.
 	dialog.GetByRole("button", Name("Put back the usual checks")).Click()
-	dialog.GetByRole("button", Name("Tap again: every check goes back to its usual preset")).Click()
+	dialog.GetByRole("button", Name("Tap again to put them back")).Click()
 	dialog.GetByText("6 checks").ToBeVisible()
 	dialog.GetByText("12 checks").ToBeVisible()
 }

@@ -68,7 +68,7 @@ func TestDropsResetStormAsksOnceMore(t *testing.T) {
 	openSection(p, "Drops and hardware", "")
 	storm := p.Locator("#card-b_stormdrops")
 	storm.GetByRole("button", Name("Reset to zero")).Click()
-	storm.GetByRole("button", Name("Confirm?")).Click()
+	storm.GetByRole("button", Name(R(`^Tap again to `))).Click()
 	storm.GetByRole("button", Name("Reset to zero")).ToBeVisible()
 	p.GetByText(R(`Reset storm control drops failed`)).ToHaveCount(0)
 }

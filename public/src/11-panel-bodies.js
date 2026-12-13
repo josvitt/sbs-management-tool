@@ -258,7 +258,9 @@
     return {
       name: String(name || r.index), ifIndex: r.index,
       fields: {
-        Description: dv(r.rlifPresentDescr), Alias: dv(r.rlifPresentAlias),
+        // The switch's own descr is only the port's long name. The description
+        // an admin typed (ifAlias) is the editable field under these.
+        'Full name': dv(r.rlifPresentDescr),
         'MAC address': dv(r.rlifPresentPhysAddress), MTU: dv(r.rlifPresentMtu),
         // The speed as Every port writes it, and only with a link: a port
         // with no link reports the speed it would run at, which read as a fact.
@@ -1275,14 +1277,14 @@
       const sec = formSection('Identity');
       sec.body.classList.add('acl-stack');
       const defs = [
-        ['name', 'System name', SYS_EDIT_OIDS.name, cur('sysName')],
-        ['location', 'Location', SYS_EDIT_OIDS.location, cur('sysLocation')],
-        ['contact', 'Contact', SYS_EDIT_OIDS.contact, cur('sysContact')]
+        ['sysName', 'System name', SYS_EDIT_OIDS.name, cur('sysName')],
+        ['sysLocation', 'Location', SYS_EDIT_OIDS.location, cur('sysLocation')],
+        ['sysContact', 'Contact', SYS_EDIT_OIDS.contact, cur('sysContact')]
       ];
       const inputs = {};
       for (const [key, label, oid, value] of defs) {
         const inp = textInput(value);
-        inputs[key] = { inp, oid, current: value, label };
+        inputs[key] = { inp, oid, current: value, label, key };
         sec.body.appendChild(field(label, inp));
       }
       form.appendChild(sec.sec);
@@ -1290,7 +1292,7 @@
       apply.addEventListener('click', (ev) => {
         clear(msg);
         const changes = Object.values(inputs).filter((f) => f.inp.value !== f.current)
-          .map((f) => ({ label: f.label, oid: f.oid, value: f.inp.value }));
+          .map((f) => ({ label: f.label, oid: f.oid, value: f.inp.value, key: f.key }));
         if (!changes.length) { close(); return; }
         runButtonAction(ev.currentTarget, {
           failLabel: 'Save identity', spinLabel: 'Saving\u2026',
@@ -1308,7 +1310,14 @@
           },
           ok: (r) => r && r.ok,
           error: (r) => { const e = (r && r.error) || 'failed'; msg.appendChild(el('div', 'sw-err', 'Save identity failed: ' + e)); return e; },
-          onApplied: () => markConfigDirty(s),
+          onApplied: () => {
+            markConfigDirty(s);
+            // The switch took them: the plate and the tab say so now.
+            const took = {};
+            for (const ch of changes) took[ch.key] = ch.value;
+            adoptIdentity(s, took);
+            toast('Saved. The switch is now ' + (s.sysName || s.host) + '.', 'ok');
+          },
           settle: () => {
             const panel = s.panels && s.panels.find((p) => p.kind === 'builtin' && p.key === 'summary');
             return Promise.resolve(panel ? refreshPanel(s, panel) : startHealth(s)).then(() => close());
@@ -1317,7 +1326,7 @@
       });
       form.appendChild(actions); form.appendChild(msg);
       pane.appendChild(form);
-      inputs.name.inp.focus();
+      inputs.sysName.inp.focus();
     } }], []);
   }
 
