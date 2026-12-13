@@ -1460,8 +1460,11 @@ Read on .253 (C1300-24MGP-4X, 4.1.9.92), 13 Dec 2026, lab probe
   runs of `aaa-settings` and `signin` (13 Dec 2026) .253 answered
   ResourceUnavailable with that reason to a SET that works at other times:
   once after a password recovery change, once after some eight AAA writes
-  inside a second (the delay, the history, the interim update). It held for
-  a few seconds and nothing was changed; the same SET a little later took.
+  inside a second (the delay, the history, the interim update). Lab tests
+  of other threads were writing to .253 at the same time, one of them
+  copying its configuration, which likely held the database. It held for a
+  few seconds and nothing was changed; the same SET a little later took, and
+  a third run with nothing else writing met no lock.
   Busy, not refused: every SET (`snmpx.Session.Set`) now sends a PDU so
   refused again, once a second, for up to about 30 seconds.
 - Also answered, not used: the RADIUS and TACACS+ default source addresses

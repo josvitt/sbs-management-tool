@@ -2,6 +2,7 @@ package snmpx
 
 import (
 	"fmt"
+	"log"
 	"regexp"
 	"strconv"
 	"strings"
@@ -177,6 +178,7 @@ func (s *Session) Set(vbs []SetVB) ([]Varbind, error) {
 		}
 		// Busy, not a refusal: the switch took nothing, so send it again.
 		if ok && se.Status == 13 && dbLocked.MatchString(se.SwitchSays+" "+se.Message) && try < lockedTries {
+			log.Printf("[snmp] %s: configuration database locked, SET sent again (try %d)", s.t.Host, try+2)
 			lockedPause()
 			continue
 		}
