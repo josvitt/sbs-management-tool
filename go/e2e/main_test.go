@@ -72,10 +72,16 @@ func open(t *testing.T, varbinds ...testswitch.Varbind) *Page {
 func openSection(p *Page, group, item string) {
 	p.t.Helper()
 	nav := p.GetByRole("navigation", Name("Sections"))
-	nav.GetByRole("button", Name(group), Exact()).Click()
-	if item != "" {
-		nav.GetByRole("button", Name(item), Exact()).Click()
+	if item == "" {
+		nav.GetByRole("button", Name(group), Exact()).Click()
+		return
 	}
+	// A group only opens and closes, so open it unless its pages already show.
+	g := nav.GetByRole("button", Name(group), Exact())
+	if g.Attr("aria-expanded") != "true" {
+		g.Click()
+	}
+	nav.GetByRole("button", Name(item), Exact()).Click()
 }
 
 // v is one value the recorded switch holds on top of the recording: an int

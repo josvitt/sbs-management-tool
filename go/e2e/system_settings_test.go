@@ -12,7 +12,7 @@ func openMgmtAccess(t *testing.T) *Page {
 func TestMgmtRuleAddAndRemove(t *testing.T) {
 	p := openMgmtAccess(t)
 	p.GetByRole("textbox", Name("List"), Exact()).Fill("e2e-mgmt")
-	p.GetByRole("textbox", Name("192.0.2.0/24 or blank for any")).Fill("192.0.2.0/24")
+	p.GetByRole("textbox", Name("From address")).Fill("192.0.2.0/24")
 	p.GetByRole("button", Name("Add rule")).Click()
 	row := p.GetByRole("row", Name(R(`^e2e-mgmt 1 Permit Any 192\.0\.2\.0\/24 Any`)))
 	row.ToBeVisible()
@@ -24,7 +24,7 @@ func TestMgmtRuleAddAndRemove(t *testing.T) {
 func TestMgmtRuleBadAddress(t *testing.T) {
 	p := openMgmtAccess(t)
 	p.GetByRole("textbox", Name("List"), Exact()).Fill("e2e-mgmt")
-	p.GetByRole("textbox", Name("192.0.2.0/24 or blank for any")).Fill("192.0.2.300")
+	p.GetByRole("textbox", Name("From address")).Fill("192.0.2.300")
 	p.GetByRole("button", Name("Add rule")).Click()
 	p.GetByText(R(`192\.0\.2\.300 is not a valid IPv4 or IPv6 address`)).ToBeVisible()
 	p.GetByRole("row", Name(R(`^e2e-mgmt `))).ToHaveCount(0)

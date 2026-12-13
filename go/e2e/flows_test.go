@@ -1,0 +1,149 @@
+package e2e
+
+import "testing"
+
+// The fixes from the flow audit: each test is one thing a person tripped on.
+
+func TestFindKnowsEverydayWords(t *testing.T) {
+	p := open(t)
+	p.Press("Control+k")
+	find := p.GetByRole("dialog", Name("Find"))
+	box := find.GetByRole("textbox", Name("Find"))
+	for word, first := range map[string]string{
+		"ping": `^Ping`, "rename": `^Name, location and contact`, "hostname": `^Name, location and contact`,
+		"firmware": `^Firmware Operations`, "mirror": `^SPAN & RSPAN`, "trunk": `^Port VLAN Membership`,
+	} {
+		box.Fill(word)
+		find.GetByRole("option").First().ToHaveAccessibleName(R(first))
+	}
+}
+
+func TestRenameShowsInTheHeaderAtOnce(t *testing.T) {
+	p := open(t)
+	p.GetByRole("button", Name("Edit name, location and contact")).Click()
+	pop := p.GetByRole("dialog", Name("Switch identity"))
+	pop.GetByRole("textbox", Name("System name")).Fill("e2e-core-1")
+	pop.GetByRole("button", Name("Save")).Click()
+	p.GetByRole("heading", Level(1)).ToHaveText("e2e-core-1")
+}
+
+func TestWarningTagOpensTheChecks(t *testing.T) {
+	p := open(t)
+	openSection(p, "Spanning Tree", "")
+	p.GetByRole("button", Name(R(`^\d+ (warning|problem)`))).Click()
+	p.GetByRole("heading", Name("Health"), Level(2)).ToBeVisible()
+	p.GetByRole("button", Name("Show every check")).ToBeFocused()
+}
+
+func TestArmedButtonSaysWhatItDoes(t *testing.T) {
+	p := open(t, dropsAndModules()...)
+	openSection(p, "Drops and hardware", "")
+	storm := p.Locator("#card-b_stormdrops")
+	storm.GetByRole("button", Name("Reset to zero")).Click()
+	storm.GetByRole("button", Name("Tap again to reset to zero")).ToBeVisible()
+}
+
+func TestAnErrorStaysUnderItsButton(t *testing.T) {
+	p := open(t, relay()...)
+	openSection(p, "IPv4 Configuration", "DHCP Snooping/Relay")
+	p.GetByRole("textbox", Name("Server address")).Fill("192.0.2.300")
+	p.GetByRole("button", Name("Add server")).Click()
+	said := p.GetByRole("alert").Filter(HasText("Give the server as an IPv4 address like 192.0.2.67."))
+	said.ToBeVisible()
+	said.ToHaveClass(R(`sw-err`))
+	// It goes when the next button is pressed, not on a timer.
+	p.GetByRole("textbox", Name("Server address")).Fill("192.0.2.67")
+	p.GetByRole("button", Name("Add server")).Click()
+	said.ToHaveCount(0)
+}
+
+func TestNewVLANLeadsToItsPorts(t *testing.T) {
+	p := open(t)
+	openSection(p, "VLAN Management", "VLAN Settings")
+	p.GetByRole("button", Name("+ New VLAN")).Click()
+	pop := p.GetByRole("dialog", Name("New VLAN"))
+	pop.GetByRole("spinbutton", Name("VLAN id")).Fill("77")
+	pop.GetByRole("button", Name("Create VLAN")).Click()
+	ed := p.GetByRole("dialog", Name(R(`^VLAN 77`)))
+	ed.GetByText("Untagged ports").ToBeVisible()
+	ed.GetByRole("button", Name("Open Port VLAN Membership")).Click()
+	ed.ToBeHidden()
+	p.GetByRole("heading", Name("Port VLAN Membership"), Level(2)).ToBeVisible()
+}
+
+func TestTrunkVLANsAreTickBoxes(t *testing.T) {
+	p := open(t)
+	p.GetByRole("button", Name("gi1/0/3, Up")).Click()
+	pop := p.GetByRole("dialog", Name("gi1/0/3"))
+	pop.GetByRole("button", Name("VLANs"), Exact()).Click()
+	pop.GetByRole("combobox", Name("Mode")).SelectOption("trunk")
+	group := pop.GetByRole("group", Name("Tagged VLANs"))
+	group.GetByRole("checkbox", Name("10"), Exact()).Check()
+	group.GetByRole("checkbox", Name("12"), Exact()).Check()
+	group.GetByRole("checkbox", Name("10"), Exact()).ToBeChecked()
+	pop.Locator("select[multiple]").ToHaveCount(0)
+}
+
+func TestPortActionsComeBeforeItsSettings(t *testing.T) {
+	p := open(t)
+	p.GetByRole("button", Name("gi1/0/3, Up")).Click()
+	pop := p.GetByRole("dialog", Name("gi1/0/3"))
+	shut := pop.GetByRole("button", Name("Shut down"))
+	apply := pop.GetByRole("button", Name("Apply interface settings"))
+	apply.ToBeVisible()
+	if shut.BoundingBox().Y >= apply.BoundingBox().Y {
+		t.Fatal("Shut down sits below Apply interface settings")
+	}
+}
+
+func TestMenuGroupOpensWithoutLeavingThePage(t *testing.T) {
+	p := open(t)
+	nav := p.GetByRole("navigation", Name("Sections"))
+	group := nav.GetByRole("button", Name("Administration"), Exact())
+	group.Click()
+	group.ToHaveAttribute("aria-expanded", "true")
+	nav.GetByRole("button", Name("User Accounts"), Exact()).ToBeVisible()
+	p.GetByRole("heading", Name("Health"), Level(2)).ToBeVisible()
+	group.Click()
+	group.ToHaveAttribute("aria-expanded", "false")
+	nav.GetByRole("button", Name("User Accounts"), Exact()).ToHaveCount(0)
+}
+
+func TestReviewChangesOffersSaveWhenTheFetchFails(t *testing.T) {
+	p := open(t)
+	unsavedBar(p).GetByRole("button", Name("Review changes")).Click()
+	p.GetByRole("alert").Filter(HasText("could not fetch the configurations")).ToBeVisible()
+	p.GetByText("What the switch said").ToBeVisible()
+	p.GetByRole("button", Name("Save running to startup")).ToBeVisible()
+}
+
+func TestAccessListSaysWhatAPermitAllRuleDoes(t *testing.T) {
+	p := open(t)
+	openSection(p, "Access Control", "")
+	p.GetByRole("button", Name("+ New access list")).Click()
+	pop := p.GetByRole("dialog")
+	pop.GetByText("As written, this rule permits all traffic.").ToBeVisible()
+	pop.GetByRole("combobox", Name("Action")).SelectOption("2")
+	pop.GetByText("As written, this rule denies all traffic wherever the list is used.").ToBeVisible()
+	pop.GetByRole("button", Name("Close")).Click()
+	p.GetByRole("row", Name(R(`^sbs-ref-ip`))).GetByRole("button", Name("Open")).Click()
+	p.GetByRole("button", Name("Use on a port or VLAN")).Click()
+	use := p.GetByRole("dialog", Name("Use sbs-ref-ip"))
+	use.GetByRole("combobox", Name("Port or VLAN")).SelectOption("gi1/0/4")
+	use.GetByRole("button", Name("Open its ACL settings")).Click()
+	p.GetByRole("dialog", Name("gi1/0/4")).GetByRole("button", Name("Apply binding")).ToBeVisible()
+}
+
+func TestSkipLinkIsTheFirstStop(t *testing.T) {
+	p := open(t)
+	p.Press("Tab")
+	p.GetByRole("link", Name("Skip to the page")).ToBeFocused()
+}
+
+func TestBackupButtonsAreReadyOnFirstVisit(t *testing.T) {
+	p := open(t)
+	openSection(p, "Configuration", "Backup and tech-support")
+	p.GetByRole("heading", Name("Backup and tech-support"), Level(2)).ToBeVisible()
+	p.GetByText("Download and tech-support").ToHaveCount(0)
+	p.GetByRole("button", Name("Download running-config")).ToBeEnabled()
+}
