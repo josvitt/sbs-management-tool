@@ -68,7 +68,11 @@ func afterSet(s *Switch, vbs []Varbind) {
 	s.sshKeysAfterSet(vbs)
 	s.certsAfterSet(vbs)
 	for _, vb := range vbs {
+		if vb.OID == sntpRestore && isNum(vb.Value, 1) {
+			s.restoreSntpServers()
+		}
 		s.relayAfterSet(vb)
+		s.qosFreeAfterSet(vb)
 		if t := trRe.FindStringSubmatch(vb.OID); t != nil && isNum(vb.Value, 4) {
 			// A traceroute, finished at once as .253 reported one to its
 			// gateway: one hop, three probes answered.
@@ -346,5 +350,60 @@ func (s *Switch) pnpAfterSet(vbs []Varbind) {
 		put(1, 2, 5)
 	case admin == 0:
 		put(0, 1, 1)
+	}
+}
+
+// rlSntpRestoreDefaultServers: every server added by hand removed and the
+// switch's own put back, which on .253 are the recording's servers.
+const sntpRestore = "1.3.6.1.4.1.9.6.1.101.92.2.2.19.0"
+
+var sntpServerTables = []string{"1.3.6.1.4.1.9.6.1.101.92.2.2.17.1.", "1.3.6.1.4.1.9.6.1.101.92.2.2.18.1."}
+
+func (s *Switch) restoreSntpServers() {
+	under := func(oid string) bool {
+		for _, t := range sntpServerTables {
+			if strings.HasPrefix(oid, t) {
+				return true
+			}
+		}
+		return false
+	}
+	recorded := map[string]Value{}
+	for _, vb := range s.rec {
+		if under(vb.OID) {
+			recorded[vb.OID] = vb.Value
+		}
+	}
+	var gone []string
+	for _, oid := range s.sorted {
+		if _, ok := recorded[oid]; under(oid) && !ok {
+			gone = append(gone, oid)
+		}
+	}
+	for _, oid := range gone {
+		s.remove(oid)
+	}
+	for oid, v := range recorded {
+		s.put(oid, v)
+	}
+}
+
+// qosFreeRe is a QoS row made with createAndGo: the ACL (7, status .4),
+// class map (9, .13), policer (10, .8) or policy map (11, .3) table. As
+// .253 did, the free index for that table (rlQosFreeIndexesTable) moves on
+// past the new row.
+var qosFreeRe = regexp.MustCompile(`^1\.3\.6\.1\.4\.1\.9\.6\.1\.101\.88\.(7\.1\.4|9\.1\.13|10\.1\.8|11\.1\.3)\.(\d+)$`)
+
+var qosFreeTable = map[string]string{"7.1.4": "4", "9.1.13": "5", "10.1.8": "7", "11.1.3": "6"}
+
+func (s *Switch) qosFreeAfterSet(vb Varbind) {
+	m := qosFreeRe.FindStringSubmatch(vb.OID)
+	if m == nil || !isNum(vb.Value, 4) {
+		return
+	}
+	ix, _ := strconv.ParseInt(m[2], 10, 64)
+	oid := "1.3.6.1.4.1.9.6.1.101.88.25.1.2." + qosFreeTable[m[1]]
+	if v, ok := s.get(oid); ok && v.Num() <= ix {
+		s.put(oid, integer(ix+1))
 	}
 }

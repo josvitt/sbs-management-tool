@@ -18,9 +18,10 @@
   //   bubble, fragments }] },
   //   signIn: { consoleIdleSec, sshIdleSec, telnetIdleSec, webIdleSec,
   //   webHttpsIdleSec, webMaxSec, webHttpsMaxSec, passwordDays, delaySec,
-  //   delayNowSec } | null (each 0 = off),
+  //   passwordHistory, delayNowSec } | null (each 0 = off),
   //   methods: { ways: [{ way, signIn: { list, methods }, enable }],
-  //   commands: [{ action, level, way, list, methods }] } | null }
+  //   commands: [{ action, level, way, list, methods }],
+  //   authorizeConsole, authorizeConfig } | null }
 
   // The sign-in settings, each one number with 0 for off: key, title, what it
   // does, the unit the box takes, seconds per unit, the box's limits (as the
@@ -34,14 +35,16 @@
     ['webMaxSec', 'Web session limit (HTTP)', 'Signs out of the web page this long after signing in, however busy. Read only here: the switch refuses a change from this app, so set it on the switch.', 'hours', 3600, 1, 168, true],
     ['webHttpsMaxSec', 'Web session limit (HTTPS)', 'The same, over HTTPS. Read only here, for the same reason.', 'hours', 3600, 1, 168, true],
     ['passwordDays', 'Password expiry', 'Local users must choose a new password after this many days.', 'days', 1, 1, 365],
-    ['delaySec', 'Delay after a failed sign-in', 'Makes the next try wait, which slows down password guessing.', 'seconds', 1, 1, 10]
+    ['delaySec', 'Delay after a failed sign-in', 'Makes the next try wait, which slows down password guessing.', 'seconds', 1, 1, 10],
+    ['passwordHistory', 'Password history', 'A new password may not be any of this many earlier ones.', 'passwords', 1, 1, 24]
   ];
   const WAY_NAME = { console: 'Console', ssh: 'SSH', telnet: 'Telnet', http: 'Web (HTTP)', https: 'Web (HTTPS)' };
 
   // A sign-in setting's value in words: "10 minutes", or what 0 means.
   function signInWords(key, v, unit, per) {
     if (v == null) return 'Not reported';
-    if (!v) return key === 'passwordDays' ? 'Never expire' : (key === 'delaySec' ? 'Off' : (/Max/.test(key) ? 'No limit' : 'Never'));
+    if (!v) return key === 'passwordDays' ? 'Never expire' : (key === 'delaySec' || key === 'passwordHistory' ? 'Off' : (/Max/.test(key) ? 'No limit' : 'Never'));
+    if (key === 'passwordHistory') return 'The last ' + nOf(v, 'password');
     return unit === 'days' ? nOf(v, 'day') : (v % per === 0 ? nOf(v / per, unit.slice(0, -1)) : durWords(v));
   }
 
@@ -71,8 +74,11 @@
     return none ? { v: 'No password', pill: 'warn' } : { v: m.methods.join(', then ') };
   }
 
-  // Command authorization and accounting in one line each: which methods, on which ways in.
-  function commandWords(cmds) {
+  // Command authorization and accounting in one line each: which methods, on
+  // which ways in; then whether authorization also covers the console port
+  // and configuration mode (me: the methods read).
+  function commandWords(me) {
+    const cmds = me.commands || [];
     const out = [];
     for (const action of ['authorization', 'accounting']) {
       const by = new Map();
@@ -84,6 +90,12 @@
       if (!by.size) continue;
       const parts = Array.from(by, ([m, ways]) => (m === 'none' ? 'none' : m) + ' (' + Array.from(ways).join(', ') + ')');
       out.push('Command ' + action + ': ' + parts.join('; ') + '.');
+    }
+    const also = [me.authorizeConsole && 'the console port', me.authorizeConfig && 'configuration mode'].filter(Boolean);
+    // Only worth saying where authorization asks a server at all.
+    const asks = cmds.some((c) => c.action === 'authorization' && c.methods && !(c.methods.length === 1 && c.methods[0] === 'none'));
+    if (asks && (me.authorizeConsole != null || me.authorizeConfig != null)) {
+      out.push(also.length ? 'Authorization also covers ' + also.join(' and ') + '.' : 'Authorization does not cover the console port or configuration mode.');
     }
     return out.join(' ');
   }
@@ -137,7 +149,7 @@
       pane.appendChild(sec.sec);
       const clearBtn = el('button', 'btn btn-small', 'Clear'); clearBtn.type = 'button';
       withConfirm(clearBtn, (e) => panelWrite('access', e.currentTarget, s, '/api/access/banner', { banner: kind, text: '' }, 'Clear the banner', closePopoutOf(pane)),
-        { label: 'Clear', danger: true, confirmText: 'Clear it?', explain: 'Removes this banner’s text from the switch.' });
+        { label: 'Clear', danger: true, confirmText: 'Tap again to clear', explain: 'Removes this banner’s text from the switch.' });
       const { actions, apply } = applyActions('Set banner', { extra: [b.text ? clearBtn : null] });
       apply.addEventListener('click', (e) => panelWrite('access', e.currentTarget, s, '/api/access/banner', { banner: kind, text: box.value },
         'Set the banner', closePopoutOf(pane)));
@@ -169,7 +181,7 @@
         days: Number(days.value), keyBits: Number(bits.value), inUse
       }, 'Make the certificate', closePopoutOf(pane));
       // Always two taps: the old key cannot be got back.
-      withConfirm(apply, run, { label: 'Make certificate', danger: true, confirmText: 'Replace it?',
+      withConfirm(apply, run, { label: 'Make certificate', danger: true, confirmText: 'Tap again to replace it',
         explain: 'A new key replaces certificate ' + id + '’s for good.' + (inUse ? ' HTTPS uses this one, so browsers will warn about the new certificate.' : '') });
       pane.appendChild(actions);
       pane.appendChild(el('div', 'card-sub', 'The switch makes a new RSA key and signs the certificate itself, which takes it a few seconds. ' +
@@ -227,7 +239,7 @@
       const { actions, apply } = applyActions('Install certificate');
       const run = (e) => panelWrite('access', e.currentTarget, s, '/api/access/certificate/import',
         { id, certificate: box.value, inUse }, 'Install the certificate', closePopoutOf(pane));
-      if (inUse) withConfirm(apply, run, { label: 'Install certificate', danger: true, confirmText: 'Install it?',
+      if (inUse) withConfirm(apply, run, { label: 'Install certificate', danger: true, confirmText: 'Tap again to install',
         explain: 'HTTPS uses certificate ' + id + ', so the switch’s web page switches to the new certificate at once.' });
       else apply.addEventListener('click', run);
       pane.appendChild(actions);
@@ -291,9 +303,9 @@
       cells: [{ v: 'RSA host key' }, { v: own ? 'The switch’s own, made automatically' : 'Made on request' },
         { cellNode: actGroup(off ? [] : [
           actBtnConfirm('Make new', run('new', 'Make a new SSH host key'), 'danger', 'Give the switch’s SSH server a new RSA host key',
-            { label: 'Make a new host key', confirmText: 'Replace the key?', explain: 'The switch makes a new RSA key, which takes a few seconds.' + warn }),
+            { label: 'Make a new host key', confirmText: 'Tap again to replace the key', explain: 'The switch makes a new RSA key, which takes a few seconds.' + warn }),
           own ? null : actBtnConfirm('Use the switch’s own', run('default', 'Go back to the switch’s own SSH host key'), 'danger', 'Delete the key made on request',
-            { label: 'Use the switch’s own key', confirmText: 'Replace the key?', explain: 'The switch drops the key made on request and makes a new one of its own (not the one it had before).' + warn })
+            { label: 'Use the switch’s own key', confirmText: 'Tap again to replace the key', explain: 'The switch drops the key made on request and makes a new one of its own (not the one it had before).' + warn })
         ]), sig: srv.defaultKeys + (off ? ':off' : '') }]
     };
   }
@@ -375,7 +387,7 @@
         cells: [{ v: WAY_NAME[w.way] || w.way }, methodWords(w.signIn) || { v: 'Not reported' },
           /^http/.test(w.way) ? { v: '' } : (methodWords(w.enable) || { v: 'Not reported' })]
       })));
-      const cw = commandWords(me.commands || []);
+      const cw = commandWords(me);
       if (cw && !s._ktReconcile) body.appendChild(el('div', 'card-sub', cw));
     } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch did not report its sign-in methods.'));
 
@@ -465,7 +477,7 @@
           const steps = SSH_KINDS.filter(([k]) => (algs[k] || []).some((n) => old.includes(n)))
             .map(([k]) => ['/api/access/ssh-algorithms', { kind: k, list: algs[k].filter((n) => !old.includes(n)) }]);
           panelWriteAll('access', e.currentTarget, s, steps, 'Turn off old SSH algorithms');
-        }, { label: 'Turn off old algorithms', confirmText: 'Turn them off?',
+        }, { label: 'Turn off old algorithms', confirmText: 'Tap again to turn them off',
           explain: 'SSH clients too old for SHA-2 (some from before 2016) will no longer connect. The app’s own terminal keeps working.' });
       }
       sub('SSH server', 'What the switch’s SSH server offers' + (srv.on === false ? ' (SSH is off)' : srv.port && srv.port !== 22 ? ' on port ' + srv.port : '') +

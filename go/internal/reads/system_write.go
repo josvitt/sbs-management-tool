@@ -404,15 +404,22 @@ func sntpOID(col int, address string) string {
 }
 
 // AddSntpServer is addSntpServer.
-func (r *R) AddSntpServer(address any) (M, error) {
+// keyID, when given, is the authentication key the server signs with (0 for none).
+func (r *R) AddSntpServer(address, keyID any) (M, error) {
 	a, err := checkSntpServer(address)
 	if err != nil {
 		return nil, err
 	}
+	key := 0
+	if keyID != nil {
+		if key, err = checkKeyID(keyID, true); err != nil {
+			return nil, err
+		}
+	}
 	if r.Int(sntpOID(10, a)) != nil {
 		return nil, Fail(a + " is already a time server.")
 	}
-	t, err := r.TryForms([]Form{{"polled, key 0 and createAndGo", [][]SetVBAlias{{I(sntpOID(3, a), 1), G(sntpOID(9, a), 0), I(sntpOID(10, a), RowCreateAndGo)}}}},
+	t, err := r.TryForms([]Form{{"polled, key 0 and createAndGo", [][]SetVBAlias{{I(sntpOID(3, a), 1), G(sntpOID(9, a), key), I(sntpOID(10, a), RowCreateAndGo)}}}},
 		func() (bool, error) { return IntIs(r.Int(sntpOID(10, a)), RowActive), nil },
 		func() {
 			if r.Int(sntpOID(10, a)) != nil {
@@ -820,6 +827,30 @@ func (r *R) SetService(service any, on bool) (M, error) {
 		return nil, err
 	}
 	return M{"service": key, "on": on}, nil
+}
+
+// SetPasswordRecovery turns the switch's password recovery on or off
+// (rlAAAPasswordRecoveryDisable, CLI "service password-recovery"). Off, a
+// password recovery from the console at boot erases the configuration.
+func (r *R) SetPasswordRecovery(on bool) (M, error) {
+	v := 1
+	if on {
+		v = 2
+	}
+	oid := V + ".79.70.0"
+	t, err := r.TryForms([]Form{{"one SET", [][]SetVBAlias{{I(oid, v)}}}}, func() (bool, error) {
+		s, err := r.GetScalars([]KV{{"off", oid}}, 0)
+		if err != nil {
+			return false, err
+		}
+		return numIs(s["off"], v), nil
+	}, nil, false)
+	if err != nil {
+		return nil, err
+	}
+	out := t.M()
+	out["on"] = on
+	return out, nil
 }
 
 // SetAutoProvision is setAutoProvision: 'config', 'firmware' or 'pnp'.

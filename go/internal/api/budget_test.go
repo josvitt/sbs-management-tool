@@ -20,11 +20,16 @@ import (
 // say why in the release notes. The history of each number is in the
 // release notes and in git (test/request-budget.test.js before 2.84.0).
 var budget = map[string]struct{ health, settings int64 }{
-	// C1300, 24 ports: the vendor interface table lists what exists.
-	"switch-253": {245, 330},
+	// C1300, 24 ports: the vendor interface table lists what exists. 2.105.0
+	// raised settings from 330: +10 for IPv6 first hop security, and the QoS
+	// read also takes the DSCP override and out of profile maps (64 rows
+	// each), iSCSI, TCP congestion avoidance, VLAN rate limits and the
+	// advanced mode tables (about 22 requests).
+	"switch-253": {245, 365},
 	// C1300X: no vendor interface table, so the list of ports comes from
 	// IF-MIB, which lists the whole stack's ifIndex space.
-	"switch-254": {360, 210},
+	// 2.105.0: 218 with the QoS additions and IPv6 first hop security together.
+	"switch-254": {360, 225},
 	// Two C1300 units as one stack: twice the ports, plus the stack's
 	// units, stacking ports and per-unit health (health/stack.go).
 	"switch-stack": {170, 540},

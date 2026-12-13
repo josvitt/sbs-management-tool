@@ -10,7 +10,7 @@
    * from aria-checked, so runButtonAction can spin and flash it like any
    * other button. `run(btn)` makes the change and returns its promise
    * (usually panelWrite). opts.danger asks for a second tap before turning
-   * the setting off (B8), opts.confirmText names what that tap does, and
+   * the setting off (B8), opts.confirmText names what that tap does (opts.explain its consequence), and
    * opts.disabled shows the state without letting it change.
    */
   function toggleSwitch(on, run, opts) {
@@ -24,7 +24,7 @@
     if (opts.title) b.title = opts.title;
     if (opts.disabled) { b.disabled = true; return b; }
     const go = (e) => { if (e) e.stopPropagation(); run(b); };
-    if (on && opts.danger) withConfirm(b, go, { label: 'On', danger: true, confirmText: opts.confirmText || 'Tap again to turn off' });
+    if (on && opts.danger) withConfirm(b, go, { label: 'On', danger: true, confirmText: opts.confirmText || 'Tap again to turn off', explain: opts.explain });
     else b.addEventListener('click', go);
     return b;
   }
@@ -141,9 +141,11 @@
   /**
    * A whole number with Set: the box shows the switch's value, and Set
    * turns on once it holds a different number within min..max.
-   * apply(n, btn) sends it.
+   * apply(n, btn) sends it. With `none` (its words, "No limit"), an empty
+   * box is a value too: the setting's "none", shown as the placeholder and
+   * sent as null; current null means the switch has it so.
    */
-  function numberSet(current, min, max, apply, label, unit) {
+  function numberSet(current, min, max, apply, label, unit, none) {
     const wrap = el('span', 'set-ctl');
     const box = el('input');
     box.type = 'number'; box.min = String(min); box.max = String(max); box.step = '1';
@@ -154,9 +156,15 @@
     btn.type = 'button';
     btn.dataset.restLabel = 'Set';
     btn.disabled = true;
-    const read = () => { const n = Number(box.value); return box.value !== '' && Number.isInteger(n) && n >= min && n <= max ? n : null; };
-    box.addEventListener('input', () => { const n = read(); btn.disabled = n === null || n === current; });
-    btn.addEventListener('click', () => { const n = read(); if (n !== null && n !== current) apply(n, btn); });
+    if (none) box.placeholder = none;
+    // undefined: not a value; null: none (only with `none`).
+    const read = () => {
+      if (box.value === '') return none ? null : undefined;
+      const n = Number(box.value);
+      return Number.isInteger(n) && n >= min && n <= max ? n : undefined;
+    };
+    box.addEventListener('input', () => { const n = read(); btn.disabled = n === undefined || n === current; });
+    btn.addEventListener('click', () => { const n = read(); if (n !== undefined && n !== current) apply(n, btn); });
     wrap.appendChild(box);
     if (unit) wrap.appendChild(el('span', 'set-unit', unit));
     wrap.appendChild(btn);

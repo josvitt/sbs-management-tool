@@ -125,11 +125,11 @@ test('Security holds 802.1X and sign-in servers, then Access Control; DHCP snoop
 
 test('Multicast snooping draws from the security reader, and a write there repaints both', () => {
   const fc = read('16-flash-capture.js');
-  assert.match(fc, /const SHARES_READER = \{ multicast: \['security'\], dos: \['security'\], reboot: \['maint'\], everyport: \['portfeatures', 'stpsettings', 'security', 'qos'\], mirror: \['portfeatures'\], rmon: \['monitor'\], sflow: \['monitor'\], swlog: \['logs'\], restarts: \['logs', 'flash'\], signins: \['logs'\], conns: \['logs'\], qdrops: \['watch'\], stormdrops: \['watch'\], tcam: \['watch'\], poedetail: \['portfeatures'\], poemain: \['phonepower'\], medpolicy: \['phonepower'\], nbchecks: \['neighbours'\], acldenies: \['watch'\] \};/);
+  assert.match(fc, /const SHARES_READER = \{ multicast: \['security'\], dos: \['security'\], reboot: \['maint'\], everyport: \['portfeatures', 'stpsettings', 'security', 'qos'\], mirror: \['portfeatures'\], rmon: \['monitor'\], sflow: \['monitor'\], swlog: \['logs'\], restarts: \['logs', 'flash'\], signins: \['logs'\], conns: \['logs'\], qdrops: \['watch'\], stormdrops: \['watch'\], tcam: \['watch'\], poedetail: \['portfeatures'\], poemain: \['phonepower'\], medpolicy: \['phonepower'\], nbchecks: \['neighbours'\], acldenies: \['watch'\], fhspol: \['fhs'\], fhsbind: \['fhs'\], fhsstats: \['fhs'\] \};/);
   assert.match(fc, /for \(const \[other, readers\] of Object\.entries\(SHARES_READER\)\) if \(readers\.includes\(key\)\) sideRepaintOne\(s, other\);/);
   assert.match(read('04-health.js'), /const readerKeys = p\.key === 'everyport' \? epView\(s\)\.readers : \(SHARES_READER\[p\.key\] \|\| \[p\.key\]\);/);
   assert.match(read('11-panel-bodies.js'), /if \(key === 'multicast'\) \{ paintMulticastPanel\(s, body, p\); return; \}/);
-  assert.match(read('06-panels.js'), /'security', 'multicast', 'qos', 'everyport', 'mirror', 'portchannels', 'flash', 'reboot', 'voice', 'dhcp', 'dos', 'rmon', 'sflow', 'arp', 'swlog', 'restarts', 'signins', 'conns', 'nbchecks', 'acldenies', 'qdrops', 'stormdrops', 'tcam', 'poedetail', 'access', 'poemain', 'medpolicy'\]\);/);
+  assert.match(read('06-panels.js'), /'security', 'multicast', 'qos', 'everyport', 'mirror', 'portchannels', 'flash', 'reboot', 'voice', 'dhcp', 'dos', 'fhs', 'fhspol', 'fhsbind', 'fhsstats', 'rmon', 'sflow', 'arp', 'swlog', 'restarts', 'signins', 'conns', 'nbchecks', 'acldenies', 'qdrops', 'stormdrops', 'tcam', 'poedetail', 'access', 'poemain', 'medpolicy'\]\);/);
 });
 
 test('the switch-wide security settings are setting rows with switches, not Turn on/off tables', () => {
@@ -256,7 +256,7 @@ test('changing several ports goes port by port, names the ones refused, and two-
   assert.match(ep, /failed\.push\(x\.name \+ ': ' \+ \(r\.error \|\| 'refused'\)\)/);
   assert.match(ep, /if \(good\) markConfigDirty\(s\);/);
   assert.match(ep, /\{ when: \(\) => adm\.value === 'down', danger: true, confirmText: 'Tap again to shut them down' \}/);
-  assert.match(ep, /\{ danger: true, confirmText: 'Tap again: the links may drop' \}/);
+  assert.match(ep, /\{ danger: true, confirmText: 'Tap again to change the VLANs', explain: 'The links on these ports may drop for a moment\.' \}/);
   assert.match(ep, /\{ label: 'Leave as it is', value: '' \}/);
 });
 
@@ -309,7 +309,7 @@ test('Spanning tree and QoS switch-wide settings are setting rows; a new STP mod
   const st = read('29-stp-settings.js');
   assert.doesNotMatch(st, /\['Setting', 'Now', ''\]/);
   assert.match(st, /mountSettings\(body, s, p, 'stp:global', \[/);
-  assert.match(st, /\{ danger: true, confirmText: 'Tap again: traffic stops for a few seconds', label: 'Change the mode' \}/);
+  assert.match(st, /\{ danger: true, confirmText: 'Tap again to change the mode', explain: 'Traffic stops for a few seconds while the switch works the tree out again\.', label: 'Change the mode' \}/);
   const q = read('32-qos.js');
   assert.match(q, /mountSettings\(body, s, p, 'qos:global', \[/);
   assert.match(q, /const QOS_MODE_WORDS = \{ disable: 'Off', basic: 'Basic', advanced: 'Advanced' \};/);

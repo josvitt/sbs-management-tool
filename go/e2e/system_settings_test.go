@@ -11,8 +11,8 @@ func openMgmtAccess(t *testing.T) *Page {
 
 func TestMgmtRuleAddAndRemove(t *testing.T) {
 	p := openMgmtAccess(t)
-	p.GetByRole("textbox", Name("list name")).Fill("e2e-mgmt")
-	p.GetByRole("textbox", Name("192.0.2.0/24 or blank for any")).Fill("192.0.2.0/24")
+	p.GetByRole("textbox", Name("List"), Exact()).Fill("e2e-mgmt")
+	p.GetByRole("textbox", Name("From address")).Fill("192.0.2.0/24")
 	p.GetByRole("button", Name("Add rule")).Click()
 	row := p.GetByRole("row", Name(R(`^e2e-mgmt 1 Permit Any 192\.0\.2\.0\/24 Any`)))
 	row.ToBeVisible()
@@ -23,8 +23,8 @@ func TestMgmtRuleAddAndRemove(t *testing.T) {
 
 func TestMgmtRuleBadAddress(t *testing.T) {
 	p := openMgmtAccess(t)
-	p.GetByRole("textbox", Name("list name")).Fill("e2e-mgmt")
-	p.GetByRole("textbox", Name("192.0.2.0/24 or blank for any")).Fill("192.0.2.300")
+	p.GetByRole("textbox", Name("List"), Exact()).Fill("e2e-mgmt")
+	p.GetByRole("textbox", Name("From address")).Fill("192.0.2.300")
 	p.GetByRole("button", Name("Add rule")).Click()
 	p.GetByText(R(`192\.0\.2\.300 is not a valid IPv4 or IPv6 address`)).ToBeVisible()
 	p.GetByRole("row", Name(R(`^e2e-mgmt `))).ToHaveCount(0)
@@ -91,4 +91,34 @@ func TestPlugAndPlaySettings(t *testing.T) {
 	pp.ToHaveText("On")
 	pp.Click()
 	pp.ToHaveText("Off")
+}
+
+// The SNTP settings beyond the server list, on the recording of .253: the
+// IPv4 multicast client turned on, the poll interval set, an authentication
+// key added and given to a server.
+func TestSntpMulticastIntervalAndKey(t *testing.T) {
+	p := open(t)
+	openSection(p, "Administration", "Time Settings")
+	sw := p.GetByRole("switch", Name("IPv4 multicast client"))
+	sw.ToHaveText("Off")
+	sw.Click()
+	sw.ToHaveText("On")
+	p.GetByRole("switch", Name("IPv6 multicast client")).ToHaveText("Off")
+
+	p.GetByRole("spinbutton", Name("Poll interval, seconds")).Fill("600")
+	p.GetByRole("row", Name(R(`^Poll interval`))).GetByRole("button", Name("Set"), Exact()).Click()
+	p.GetByRole("spinbutton", Name("Poll interval, seconds")).ToHaveValue("600")
+
+	p.GetByRole("spinbutton", Name("Key number")).Fill("7")
+	p.Locator(`input[aria-label="Authentication key"]`).Fill("Lab-Only-Key")
+	p.GetByRole("button", Name("Add key")).Click()
+	// Not SNMPv3 with privacy: a second tap sends the key.
+	p.GetByRole("button", Name("Tap again to send it as plain text")).Click()
+	p.GetByRole("row", Name(R(`^7 MD5`))).ToBeVisible()
+	p.GetByText("Lab-Only-Key").ToHaveCount(0)
+
+	row := p.GetByRole("row", Name(R(`^pool\.ntp\.org`)))
+	row.GetByRole("combobox", Name("Key for pool.ntp.org")).SelectOption("7")
+	row.GetByRole("button", Name("Set"), Exact()).Click()
+	row.GetByRole("combobox", Name("Key for pool.ntp.org")).ToHaveValue("7")
 }

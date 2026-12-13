@@ -933,5 +933,295 @@
     }
    ]
   ]
+ },
+ "POST /api/system/password-recovery": {
+  "body": {
+   "on": true
+  }
+ },
+ "POST /api/aaa/accounting": {
+  "body": {
+   "setting": "management",
+   "value": "none"
+  }
+ },
+ "POST /api/system/time": {
+  "body": {
+   "setting": "interval",
+   "value": 600
+  }
+ },
+ "POST /api/system/sntp/server/set": {
+  "body": {
+   "address": "pool.ntp.org",
+   "polled": false
+  }
+ },
+ "POST /api/system/sntp/restore-defaults": {
+  "body": {}
+ },
+ "POST /api/system/sntp/key/add": {
+  "body": {
+   "id": 7,
+   "key": "Lab-Only-Key",
+   "algorithm": "md5",
+   "trusted": true
+  }
+ },
+ "POST /api/system/sntp/key/trust": {
+  "body": {
+   "id": 7,
+   "trusted": false
+  },
+  "before": [
+   {
+    "route": "POST /api/system/sntp/key/add"
+   }
+  ]
+ },
+ "POST /api/system/sntp/key/delete": {
+  "body": {
+   "id": 7
+  },
+  "before": [
+   {
+    "route": "POST /api/system/sntp/key/add"
+   }
+  ]
+ },
+ "POST /api/fhs/clear-counters": {
+  "_why": "IPv6 first hop security counters, as the FHS Statistics card's Clear counters button sends it",
+  "body": {}
+ },
+ "POST /api/fhs/vlan": {
+  "_why": "RA guard on for VLAN 12, as the FHS Settings VLAN table sends it",
+  "body": {
+   "feature": "raGuard",
+   "vlan": 12,
+   "on": true
+  }
+ },
+ "POST /api/fhs/settings": {
+  "_why": "A binding limit and an RA guard flag check, as the settings rows send them",
+  "body": {
+   "set": {
+    "binding.maxPerVlan": 100,
+    "raGuard.managedFlag": "must-be-on"
+   }
+  }
+ },
+ "POST /api/qos/dscp-override": {
+  "body": {
+   "on": true
+  }
+ },
+ "POST /api/qos/dscp-remap": {
+  "body": {
+   "map": "override",
+   "dscp": 10,
+   "to": 12
+  }
+ },
+ "POST /api/qos/iscsi": {
+  "body": {
+   "on": true
+  }
+ },
+ "POST /api/qos/iscsi/profile": {
+  "body": {
+   "vpt": 5,
+   "dscp": 40,
+   "queue": 7
+  }
+ },
+ "POST /api/qos/iscsi/flow/add": {
+  "body": {
+   "port": 3270,
+   "address": "192.0.2.50"
+  }
+ },
+ "POST /api/qos/iscsi/flow/remove": {
+  "body": {
+   "port": 860,
+   "address": "any"
+  }
+ },
+ "POST /api/qos/tcp-congestion": {
+  "body": {
+   "on": true
+  }
+ },
+ "POST /api/qos/vlan-rate": {
+  "body": {
+   "vlan": 10,
+   "cir": 1000,
+   "cbs": 4096
+  }
+ },
+ "POST /api/qos/ports-trusted": {
+  "body": {
+   "on": true
+  },
+  "varbinds": [
+   [
+    "1.3.6.1.4.1.9.6.1.101.88.46.1.2.1",
+    2,
+    3
+   ]
+  ]
+ },
+ "POST /api/qos/policer/add": {
+  "body": {
+   "name": "voice-cap",
+   "cir": 2000,
+   "cbs": 8192,
+   "exceed": "drop"
+  },
+  "varbinds": [
+   [
+    "1.3.6.1.4.1.9.6.1.101.88.46.1.2.1",
+    2,
+    3
+   ]
+  ]
+ },
+ "POST /api/qos/policer/delete": {
+  "before": [
+   {
+    "route": "POST /api/qos/policer/add"
+   }
+  ],
+  "body": {
+   "index": 2
+  },
+  "varbinds": [
+   [
+    "1.3.6.1.4.1.9.6.1.101.88.46.1.2.1",
+    2,
+    3
+   ]
+  ]
+ },
+ "POST /api/qos/class/add": {
+  "body": {
+   "name": "voice",
+   "acls": [
+    "sbs-ref-ip"
+   ],
+   "matchAll": true
+  },
+  "varbinds": [
+   [
+    "1.3.6.1.4.1.9.6.1.101.88.46.1.2.1",
+    2,
+    3
+   ]
+  ]
+ },
+ "POST /api/qos/class/delete": {
+  "before": [
+   {
+    "route": "POST /api/qos/class/add"
+   }
+  ],
+  "body": {
+   "index": 1
+  },
+  "varbinds": [
+   [
+    "1.3.6.1.4.1.9.6.1.101.88.46.1.2.1",
+    2,
+    3
+   ]
+  ]
+ },
+ "POST /api/qos/policy/add": {
+  "body": {
+   "name": "edge-in"
+  },
+  "varbinds": [
+   [
+    "1.3.6.1.4.1.9.6.1.101.88.46.1.2.1",
+    2,
+    3
+   ]
+  ]
+ },
+ "POST /api/qos/policy/delete": {
+  "before": [
+   {
+    "route": "POST /api/qos/policy/add"
+   }
+  ],
+  "body": {
+   "index": 1
+  },
+  "varbinds": [
+   [
+    "1.3.6.1.4.1.9.6.1.101.88.46.1.2.1",
+    2,
+    3
+   ]
+  ]
+ },
+ "POST /api/qos/policy/class": {
+  "before": [
+   {
+    "route": "POST /api/qos/policy/add"
+   },
+   {
+    "route": "POST /api/qos/class/add"
+   }
+  ],
+  "body": {
+   "policy": 1,
+   "class": 1,
+   "action": "set-dscp",
+   "value": 46
+  },
+  "varbinds": [
+   [
+    "1.3.6.1.4.1.9.6.1.101.88.46.1.2.1",
+    2,
+    3
+   ]
+  ]
+ },
+ "POST /api/qos/policy/class/remove": {
+  "before": [
+   {
+    "route": "POST /api/qos/policy/add"
+   },
+   {
+    "route": "POST /api/qos/class/add"
+   },
+   {
+    "route": "POST /api/qos/policy/class"
+   }
+  ],
+  "body": {
+   "policy": 1,
+   "class": 1
+  },
+  "varbinds": [
+   [
+    "1.3.6.1.4.1.9.6.1.101.88.46.1.2.1",
+    2,
+    3
+   ]
+  ]
+ },
+ "POST /api/qos/policy/bind": {
+  "body": {
+   "port": 4,
+   "policy": 0
+  },
+  "varbinds": [
+   [
+    "1.3.6.1.4.1.9.6.1.101.88.46.1.2.1",
+    2,
+    3
+   ]
+  ]
  }
 }

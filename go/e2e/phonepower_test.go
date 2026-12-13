@@ -59,6 +59,6 @@ func TestPoliciesMakeAndDelete(t *testing.T) {
 	row := c.GetByRole("row", Name(R(`^1 Voice signaling`)))
 	row.ToContainText("gi1/0/4")
 	row.GetByRole("button", Name("Delete")).Click()
-	row.GetByRole("button", Name("Confirm?")).Click()
+	row.GetByRole("button", Name(R(`^Tap again to `))).Click()
 	c.GetByText("None. The voice policy comes from the voice VLAN.").ToBeVisible()
 }

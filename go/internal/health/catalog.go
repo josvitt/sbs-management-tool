@@ -23,6 +23,7 @@ var healthScalars = []string{
 	"rlAAARadiusEnabled.0", "rlAAATacacsEnabled.0",
 	"rlRadiusGlobalDefaultTimeout.0", "rlRadiusGlobalDefaultRetries.0", "rlRadiusGlobalDefaultDeadtime.0",
 	"rlTacacsGlobalDefaultTimeout.0",
+	"rlAAAAccountingMngMethod.0", "rlAAAAccountingDot1xMethod.0", "rlAAAAccountingDot1xInterimUpdateInterval.0",
 	"rlDot3adAggNumOfTrunks.0", "rlDot3adAggMaxPortsInTrunks.0",
 	"dot1xPaeSystemAuthControl.0",
 	"rldot1xGuestVlanVID.0", "rldot1xGuestVlanTimeInterval.0",

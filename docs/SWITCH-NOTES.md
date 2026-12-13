@@ -232,6 +232,42 @@ Read from a C1300 (25 Nov 2026, firmware 4.1.9.92):
   is also taken and shows in table 17 as well. Destroy removes a row.
   `addSntpServer` sends the one form and reads the row back; IPv6 servers
   (type 2) are not offered until a switch-made one is seen.
+- **The rest of Time Settings is one SET each** (probe `time-probe`, 13 Dec
+  2026, 4.1.9.92, every write read back, the running configuration fetched
+  after each, then put back, RESTORED OK). `rlTimeSyncMethod` (92.1.5) none(1)
+  is `no clock source sntp`, sntp(2) the default.
+  `rlAutomaticClockSetFromPCEnabled` (92.1.18) true is `clock source browser`.
+  `rlDhcpTimezoneOptionEnabled` (92.1.17) true is `clock dhcp timezone`; the
+  zone it learns is row 2 (dynamic) of `rlTimeZoneTable` (92.1.15.1), empty on
+  .253. `rlSntpUnicastPollState` (92.2.2.5) false is `no sntp unicast client
+  poll`. `rlSntpNtpConfigPollInterval` (92.2.1.4) took 60, 86400 and also 59,
+  below the CLI's range, so the app keeps to 60 to 86400. It has no CLI line
+  of its own: the running configuration shows it as `snmp-server set
+  rlSntpNtpConfigPollInterval rlSntpNtpConfigPollInterval 600` (lab test
+  `time`, 13 Dec 2026).
+  `rlSntpBroadcastAdminState` and `rlSntpAnycastAdminState` (92.2.2.3, .4):
+  enabled(1) is `sntp broadcast|anycast client enable both`,
+  ipv4OnlyEnabled(3) `... ipv4`, ipv6OnlyEnabled(4) `... ipv6`, disabled(2)
+  no line. `rlSntpAuthenticationState` (92.2.2.8) enabled is `sntp
+  authenticate`.
+- **SNTP authentication keys** (`rlSntpAuthenticationTable`, 92.2.2.13.1,
+  index the key number): a key made by the configuration line `sntp
+  authentication-key 4242 md5 ...` reads column 3 (state, enabled 1 is
+  trusted) 1, 4 (row status) 1, 5 (algorithm, md5 1 sha1 2 sha2-256 3
+  hmac-sha2-256 4) 1. Over SNMP the key, state, algorithm and createAndGo in
+  one PDU make the same row; state and algorithm change with one SET; destroy
+  removes it. A key made over SNMP shows in the running configuration only
+  as a `!` line, never as `sntp authentication-key`. Column 2, the key, is
+  never read. A server's key is column 9 of
+  the server table (Unsigned32, 0 none), taken in the create PDU or alone on
+  an active row: `sntp server 192.0.2.11 poll key 4242`; column 3 not polled
+  drops `poll`.
+- **Server stats in `rlSntpConfigServerInetTable`**: column 5 last response
+  and 11 last request are NTP timestamps (8 bytes, seconds since 1900, 32.32,
+  zero for never); 7 offset is 8 bytes 32.32, read as signed; 8 delay is 4
+  bytes signed 16.16 and reads negative at times (ffff8d2b, -0.45 s) on a
+  server that answers. `rlSntpRestoreDefaultServers` (92.2.2.19) true removes
+  the servers made by hand and puts the defaults back.
 - **Users are added and passwords changed over SNMP, but the switch answers
   CommitFailed when it has done it** (probe of 1 Dec 2026, 4.1.9.92, a strong
   random password, a sign-in over SSH as the check). A createAndGo of
@@ -888,6 +924,79 @@ recording.
   and DSCP 10 moved and put back (CoS with "Put back the defaults"), and
   the end state matched the start. Every write took its first form.
 
+- **DSCP override and out of profile DSCP** (13 Dec 2026, .253, 4.1.9.92,
+  `qos-acl-probe` and `qos-maps`). `qos map dscp-mutation 10 to 12` set
+  rlQosDscpMutationTable (V.88.15.1) .2.10 = 12, and `qos dscp-mutation`
+  (Override ingress DSCP) set rlQosDscpMutationEnable (V.88.46.1.6) to true
+  (1, false 2). Both tables have a row for every DSCP 0 to 63, each mapping
+  to itself by default. The out of profile table is rlQosDscpRemarkTable
+  (V.88.16.1): .2 the new DSCP when a policer's violate action remarks, .3
+  when its exceed action does. The switch refuses an out of profile value
+  in another queue with ResourceUnavailable, "The re-mapped dscp must be
+  mapped to the same queue as the mapped dscp" (10 to 8, queue 6 to queue
+  1); `qos map policed-dscp 10 to 8` was dropped from the merge for the same
+  reason. The app checks the DSCP to queue map first and the page offers
+  only values in the same queue. Override ingress DSCP is taken only in
+  basic mode with the trust on DSCP (the MIB says so); the app says so
+  rather than sending it otherwise.
+- **iSCSI** is CISCOSB-qosappl (V.232.1). rlIscsiQosEnable (.1.0, true 1 /
+  false 2); `iscsi enable` set it to 1. rlIscsiQosFlowTable (.2.1) has the
+  two default targets, TCP 860 and 3260 at any address, indexed
+  <port>.<flow type 1 ipv4>.<address type 1>.<4>.<a.b.c.d> with only the
+  RowStatus (.5) readable. The app adds a target with createAndGo on .5 and
+  removes it with destroy. rlIscsiQosProfileTable (.3.1) row 1 holds VPT
+  (.2), DSCP (.3) and queue (.4), 0, 0 and 7 on .253; one PDU of all three
+  is taken. `qos-maps` set them to 5, 40 and 8, added 198.18.99.5:3270,
+  turned iSCSI on and back, and put everything back.
+- **ACL binding and rule space.** Binding an ACL to gi1/0/4
+  (`service-acl input`) filled rlQosAclBoundIfTable (V.88.53.1) for that
+  ACL with the port list and VLAN lists, and rlQosIfAclIn (V.88.13.1.14.4.2)
+  with the ACL index. The classifier use (V.88.36) went from 86 to 96 rules
+  on unit 1; it counts rules differently from the TCAM pool the app shows
+  under Drops and hardware (122 of 938), so the app keeps the TCAM view.
+- **TCP congestion avoidance** is CISCOSB-wrandomtaildrop (V.146):
+  CurrentStatus (.1.0, read only) and StatusAfterReset (.2.0). The MIB's
+  enumeration is right: 0 is enabled, 1 disabled. `qos wrr-queue wrtd` set
+  StatusAfterReset from 1 to 0 and left CurrentStatus 1 (13 Dec 2026, .253,
+  4.1.9.92); the change takes effect at the next reboot.
+- **VLAN ingress rate limit** is rlPolicyVlanConfigurationTable
+  (V.59.6.8.1), index the VLAN: .2 on (TruthValue), .3 CIR, .4 CBS, .5
+  RowStatus. Empty on .253. The CLI forms `rate-limit 3999 1000`,
+  `rate-limit 3999 2000 burst 3000` and `rate-limit 3000` under `interface
+  vlan 3999` all left running and the table unchanged (13 Dec 2026).
+- **Advanced mode rows** (`qos-acl-probe`, 13 Dec 2026, .253, 4.1.9.92).
+  Each name gets the index rlQosFreeIndexesTable (V.88.25.1.2.<table>; 4
+  ACL, 5 class map, 6 policy map, 7 policer) names, which then moves on.
+  A class map (V.88.9.1) carries its matches as ACL indexes (Match1 .7,
+  Match2 .8, Match3 .14; Type .3 1 match-all, 2 match-any) and also the
+  action given to it inside its policy map: `set queue 3` wrote Action .4 =
+  4 and MarkValue .5 = 3, `set dscp 10` Action 3 and 10, and `police
+  aggregate` the policer's index in Policer .6. A `police` line inside the
+  class makes a single policer named Policer-cm-<class index> instead. An
+  aggregate policer (V.88.10.1) is Type .3 = 2, CIR .4 (kb/s), CBS .5
+  (bytes), Action .6 (1 none, 2 drop, 3 remark). A policy map (V.88.11.1) is
+  the name and status; the class joins it through
+  rlQosPolicyClassPriorityRefTable (V.88.39.1, index priority then a second
+  number that was the class and the policy map index both times; .2 class,
+  .3 policy map). `service-policy input` sets rlQosIfPolicyMapPointerIn
+  (V.88.13.1.3.<ifIndex>.2) and IsBoundToInterface (.88.11.1.4) reads 1.
+  `qos statistics aggregate-policer` made a row in V.88.35.3.
+- **Advanced mode tables need advanced mode.** In basic mode .253 refuses
+  every write to the policer, class map and policy map tables with
+  ResourceUnavailable ("Cannot access policer table while system is not in
+  QoS advance mode", the same for class-map and policy-map), and turning on
+  the trust of ports with no policy map (V.88.46.1.5) with WrongValue
+  ("Advanced port default trust state can be enabled, only in qos advanced
+  mode"); turning it off is taken. Reads work in either mode. The app
+  refuses first with that reason and shows the forms only in advanced mode
+  (`qos-advanced`, 13 Dec 2026, 4.1.9.92).
+- **VLAN rate limit over SNMP.** createAndGo of .2 true, .3, .4 and .5 in one
+  PDU made the row on .253, a plain SET of .2 to .4 changed it, and destroy
+  removed it. Running shows it only as a `snmp-server set
+  rlPolicyVlanConfigurationTable ...` line, so the CLI has no command of its
+  own for it, and the unit (the MIB says bits a second; the GUI says kb/s)
+  is not proven. The app writes the value as given in kb/s.
+
 ## RMON and sFlow (`switch-monitor.js`, `37-monitor.js`)
 
 Probed 2 Dec 2026 on .253 (C1300, 4.1.9.92) with
@@ -1422,6 +1531,56 @@ The reader walks column 4 only (ten rows of read-ahead land in column 5)
 and asks for column 18 by GET, row by row, so no request comes near them.
 A test checks it.
 
+### Passwords and accounting (v2.105)
+
+Read on .253 (C1300-24MGP-4X, 4.1.9.92), 13 Dec 2026, lab probe
+`aaa-password-probe` (read only; with `--aging` password expiry turned to
+365 days for a moment and back):
+
+- `rlAAAPasswordHistory` (V.79.75, 0..24): 0, off. The app sets it as the
+  sign-in setting `passwordHistory`, 1 to 24 or 0.
+- `rlAAAPasswordComplexityNotOldPasswordEnabled` (V.79.63, TruthValue): 1.
+  It only applies with password complexity on, so the app names it in the
+  password rules only then.
+- `rlAAAPasswordRecoveryDisable` (V.79.70, TruthValue): 2, false, so password
+  recovery from the console at boot works and keeps the configuration. True
+  makes a recovery erase the configuration (CLI `no service
+  password-recovery`). The app shows "Password recovery" on, the inverse.
+  Changing it once, then setting it back a second later, both took.
+- `rlAAAAccountingMngMethod` (V.79.55) and `rlAAAAccountingDot1xMethod`
+  (V.79.56), `RlAAAAccountingMethod` none(1), radius(2), tacacs(3): both 1.
+  `rlAAAAccountingDot1xInterimUpdateInterval` (V.79.89, minutes, 0 off): 0.
+  The app offers RADIUS or none for 802.1X, as the switch's RADIUS client
+  page does.
+- `rlAAACommandsAuthorizationConsoleEnable` and
+  `...ConfigContextEnable` (V.79.91, .92, TruthValue): both 2, false. Shown
+  under the sign-in methods only where command authorization asks a server.
+- `rlAAALocalUserTable` (V.79.17.1) column 9, the date the user's password
+  was set, is an OCTET STRING "08-Dec-2026"; column 8, its expiry date, is
+  empty until password expiry is on, then the set date plus the expiry days
+  ("08-Dec-2027" with 365 days); column 7 then holds the days. The app shows
+  both as yyyy-mm-dd. Columns 2, 10 and 11 (password, salt, hash) are never
+  read.
+- Password expiry changes only the local users: the enable passwords
+  (`rlAAASysPassStatTable` V.79.49, 15 levels) and the line passwords
+  (`rlAAALineTable` columns 21 to 27) kept 0 days and empty dates. Neither
+  is shown.
+- **"Configuration data-base could not be locked".** In the first two lab
+  runs of `aaa-settings` and `signin` (13 Dec 2026) .253 answered
+  ResourceUnavailable with that reason to a SET that works at other times:
+  once after a password recovery change, once after some eight AAA writes
+  inside a second (the delay, the history, the interim update). Lab tests
+  of other threads were writing to .253 at the same time, one of them
+  copying its configuration, which likely held the database. It held for a
+  few seconds and nothing was changed; the same SET a little later took, and
+  a third run with nothing else writing met no lock.
+  Busy, not refused: every SET (`snmpx.Session.Set`) now sends a PDU so
+  refused again, once a second, for up to about 30 seconds.
+- Also answered, not used: the RADIUS and TACACS+ default source addresses
+  (V.80.6, .80.9, V.79.40.6, .40.8, all zero), `rlAAARetries` 3, and the
+  older non-Inet server tables (V.80.7, V.79.40.7), which answer only with a
+  server set and duplicate the Inet tables the app uses.
+
 ## Auto-provisioning (`switch-system.js`, v2.24)
 
 Read on .253 (4.1.9.92), 3 Dec 2026, as it left the factory: DHCP option 67
@@ -1842,3 +2001,34 @@ so on a stack the history counted unit 1 alone every 30 s and both units at
 each full read (which adds every row), and the PoE graph jumped between the
 two. The probe now walks the column (one GETBULK, at most 8 rows) and records
 the total. The lab test `poe-total-probe` (read only) checks it on the switch.
+
+## IPv6 first hop security (`reads/fhs.go`, `44-fhs.js`, v2.105)
+
+`CISCOSB-IPV6FHS-MIB` (`rlIpv6Fhs`, `1.3.6.1.4.1.9.6.1.101.215`), proven on .253
+(C1300-24MGP-4X, 4.1.9.92) on 13 Dec 2026 with `fhs-probe` and the `fhs` lab
+test (43 of 43 checks, RESTORED OK).
+
+- Groups: 1 first hop security, 2 ND inspection, 3 RA guard, 4 neighbor binding
+  integrity, 5 DHCPv6 guard, 6 IPv6 source guard. In each, `.6.1` row 1 holds the
+  VLANs the feature is on for, as four 128-byte bit lists (columns 2 to 5: VLANs
+  1-1024, 1025-2048, 2049-3072, 3073-4094). Writing the whole list back with one
+  bit changed is taken, and reads back. With a feature on, the running config
+  shows it under `interface vlan N`.
+- One GET of all 24 lists is too big for the switch's answer (`tooBig`). The app
+  reads one feature (four lists) per GET.
+- Built-in policies: `port_default` and `vlan_default` in each feature (source
+  guard: `port_default` only); `vlan_default`'s VLAN lists are all ones. Writing a
+  policy's own VLAN list back is refused with "Policy port_default cannot be
+  attached". The app shows policies and their attachments read only.
+- Switch-wide settings (each set in its own PDU, read back): -1 is "inherit" and
+  only appears in policies; -2 is "no limit" for the binding limits and the
+  minimum ND security level and the DHCPv6 preference range. RA guard hop limits
+  use 0 for off; RA flags 0 off, 1 must be off, 2 must be on; router preference
+  0 off, 1 low, 2 medium, 3 high. The app refuses a minimum above its maximum
+  before sending anything, and raises the maximum first when both go up.
+- `.1.10` (clear the per-port counters, 0 = all ports) and `.1.12` (clear the
+  error counters, true) are taken. The per-port counters (`.1.8`, 41 columns,
+  one row per port) are read only while a feature is on, and only for present ports.
+- With RA guard, ND inspection and neighbor binding on for VLAN 1 for 30 s, no
+  bindings appeared in `.4.7`: the lab has no IPv6 hosts on that VLAN, so the
+  binding and prefix tables are proven empty, not proven with rows.

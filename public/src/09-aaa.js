@@ -397,6 +397,63 @@
     else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No sign-in servers yet. Without one, admin logins use the switch’s own users and 802.1X has no one to ask.'));
   }
 
+  // Accounting, from the switch's RADIUS Client and TACACS+ Client pages:
+  // which server type gets a record of each management session and of each
+  // 802.1X session, and how often an 802.1X session reports while it lasts
+  // (rlAAAAccountingMngMethod, rlAAAAccountingDot1xMethod: none(1),
+  // radius(2), tacacs(3); rlAAAAccountingDot1xInterimUpdateInterval, minutes).
+  const ACCT_SCALARS = {
+    rlAAAAccountingMngMethod: '1.3.6.1.4.1.9.6.1.101.79.55',
+    rlAAAAccountingDot1xMethod: '1.3.6.1.4.1.9.6.1.101.79.56',
+    rlAAAAccountingDot1xInterimUpdateInterval: '1.3.6.1.4.1.9.6.1.101.79.89'
+  };
+  const ACCT_METHOD = { 1: 'none', 2: 'radius', 3: 'tacacs' };
+  const ACCT_WORDS = { none: 'Off', radius: 'RADIUS', tacacs: 'TACACS+' };
+  // A scalar's number: "radius (2)", "2" or 2 -> 2; null when not reported.
+  function acctNum(cell) {
+    if (!cell) return null;
+    const str = String(cell.value != null && cell.value !== '' ? cell.value : cell.display).trim();
+    const m = str.match(/\((\d+)\)\s*$/) || str.match(/^(\d+)$/);
+    return m ? parseInt(m[1], 10) : null;
+  }
+  function acctWrite(s, btn, setting, value, failLabel) {
+    return runButtonAction(btn, {
+      failLabel,
+      run: () => aaaWrite(s, '/api/aaa/accounting', { setting, value }),
+      ok: (r) => r && r.ok,
+      error: (r) => (r && r.error) || 'the switch rejected it',
+      onApplied: () => markConfigDirty(s),
+      settle: () => refreshScalars(s, ACCT_SCALARS).then(() => repaintPanel(s, 'aaa'))
+    });
+  }
+  function buildAaaAccounting(s, body, h, p) {
+    const sc = (k) => (h.scalars && h.scalars[k]);
+    const mng = ACCT_METHOD[acctNum(sc('rlAAAAccountingMngMethod'))];
+    const d1x = ACCT_METHOD[acctNum(sc('rlAAAAccountingDot1xMethod'))];
+    const interim = acctNum(sc('rlAAAAccountingDot1xInterimUpdateInterval'));
+    if (!mng && !d1x && interim == null) return;
+    const editable = aaaEditable(s);
+    if (!s._ktReconcile) body.appendChild(subHead('Accounting', 'A record of each session, sent to the sign-in servers above.').node);
+    const methodCell = (cur, setting, choices, label) => {
+      if (!cur) return { v: 'Not reported' };
+      if (!editable) return { v: ACCT_WORDS[cur] };
+      return { cellNode: selectSet(choices.map((c) => ({ label: ACCT_WORDS[c], value: c })), cur,
+        (v, btn) => acctWrite(s, btn, setting, v, 'Set ' + label.toLowerCase()), label), sig: setting + ':' + cur + ':e' };
+    };
+    const rows = [
+      settingRow('mng', 'Management accounting', 'Records each sign-in to the switch itself: console, SSH, Telnet and the web page.',
+        methodCell(mng, 'management', ['none', 'radius', 'tacacs'], 'Management accounting')),
+      settingRow('d1x', '802.1X accounting', 'Records each device that signs in on a port, and when it leaves.',
+        methodCell(d1x, 'dot1x', ['none', 'radius'], '802.1X accounting'))
+    ];
+    if (interim != null) {
+      rows.push(settingRow('interim', 'Interim updates', 'How often, in minutes, an 802.1X session reports while it lasts. 0 sends none.',
+        editable ? { cellNode: numberSet(interim, 0, 65535, (n, btn) => acctWrite(s, btn, 'interim', n, 'Set interim updates'), 'Interim updates, in minutes', 'minutes'), sig: 'i:' + interim }
+          : { v: interim ? nOf(interim, 'minute') : 'Off' }));
+    }
+    mountSettings(body, s, p, 'aaa:acct', rows);
+  }
+
   // Open a server (addr) or the add form (addr null) in the standard pop-out,
   // read from the current tables so it always shows what the switch holds now.
   function openAaaServer(s, kind, addr) {
@@ -512,7 +569,7 @@
         onApplied: () => markConfigDirty(s),
         settle: () => aaaRefresh(s).then(() => close())
       });
-    }, { when: () => keyTyped() && !v3Priv && !warned, confirmText: 'Send key in cleartext?' });
+    }, { when: () => keyTyped() && !v3Priv && !warned, confirmText: 'Tap again to send the key as plain text' });
     apply.dataset.restLabel = cur ? 'Save' : 'Add server';
     form.appendChild(actions); form.appendChild(msg);
     pane.appendChild(form);

@@ -7,7 +7,8 @@ package reads
 var timeScalars = func() []KV {
 	want := map[string]bool{}
 	for _, k := range []string{"dateTime", "method", "zoneOffset", "zoneCode", "dstMode", "dstStart", "dstEnd", "dstOffset", "dstCode",
-		"totalOffset", "zoneName", "clockStatus", "sntpUnicast", "sntpPoll", "sntpAuth", "sntpPort", "sntpSinceSync", "ownStratum"} {
+		"totalOffset", "zoneName", "clockStatus", "sntpUnicast", "sntpPoll", "sntpAuth", "sntpPort", "sntpSinceSync", "ownStratum",
+		"sntpPollInterval", "sntpBroadcast", "sntpAnycast", "dhcpZone", "pcClock", "dynZoneOffset", "dynZoneCode", "dynZoneSource"} {
 		want[k] = true
 	}
 	var out []KV
@@ -30,7 +31,12 @@ func (r *R) ReadTime() (any, error) {
 		servers = L{}
 	}
 	synced, err := r.readSynced()
-	return timeFrom(s, servers, synced, err == nil), nil
+	haveSynced := err == nil
+	keys, err := r.readKeys()
+	if err != nil {
+		keys = L{}
+	}
+	return timeFrom(s, servers, synced, haveSynced, keys), nil
 }
 
 // ReadPortSecurity is readPortSecurity: port security alone.

@@ -158,6 +158,9 @@
     const { tab, label } = buildTab(id, 'New switch');
 
     const pane = switchTpl.content.cloneNode(true).querySelector('.switch-pane');
+    // Each copy of the template gets its labels tied to their own controls
+    // (ids must be unique across tabs, so the template cannot carry them).
+    for (const f of pane.querySelectorAll('.field')) tieLabel(f.querySelector('label'), f.querySelector('input, select, textarea'));
     switchesEl.appendChild(pane);
 
     const q = (sel) => pane.querySelector(sel);

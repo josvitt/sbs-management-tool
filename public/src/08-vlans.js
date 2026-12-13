@@ -91,7 +91,7 @@
       // InconsistentValue on delete usually means the VLAN is still in use
       // (member ports, or an IPv4 SVI). Make that actionable.
       let msg = e.message;
-      if (/InconsistentValue/i.test(msg)) msg = 'the switch refused it - the VLAN may still have member ports or an IPv4 interface. Remove those first (remove its address in IP addressing / unassign ports), then delete.';
+      if (/InconsistentValue/i.test(msg)) msg = 'the switch refused it - the VLAN may still have member ports or an IPv4 address. Remove those first (its address on IPv4 Interface, its ports on Port VLAN Membership), then delete.';
       out = { ok: false, error: msg };
     }
     if (ownsBusy) s.writeBusy = false;
@@ -147,10 +147,20 @@
     return null;
   }
 
-  // Edit a VLAN: rename and ACL binding (no direction). Its IPv4 address is
-  // set in the IPv4 Addressing panel.
-  function openVlanEditor(s, vlan) {
+  // "Open <page>" under a hint that names another page, so the page a
+  // sentence sends the reader to is one tap away. Closes the popout it is in.
+  function openPageLink(s, key, close) {
+    const go = el('button', 'link-btn', 'Open ' + PAGES[key].title); go.type = 'button';
+    go.addEventListener('click', () => { if (close) close(); showPage(s, key); });
+    return go;
+  }
+
+  // Edit a VLAN: rename, its ports, and ACL binding (no direction). Its ports
+  // are set on Port VLAN Membership and its IPv4 address on IPv4 Interface,
+  // as on the switch's own pages; the editor says so and opens them.
+  function openVlanEditor(s, vlan, startTab) {
     const tabs = [];
+    const portsOf = (t) => { t = String(t == null ? '' : t).trim(); return !t || /^\(none\)$/i.test(t) ? 'None' : t; };
 
     // ---- General tab: rename ----
     tabs.push({ label: 'General', fill: (pane) => {
@@ -176,16 +186,31 @@
       pane.appendChild(form);
     } });
 
+    // ---- Ports tab: which ports carry the VLAN, and where to change that ----
+    tabs.push({ label: 'Ports', fill: (pane, close) => {
+      const dl = el('dl', 'port-detail-grid');
+      dl.appendChild(el('dt', '', 'Untagged ports')); dl.appendChild(el('dd', '', portsOf(vlan.untagged)));
+      dl.appendChild(el('dt', '', 'Tagged ports')); dl.appendChild(el('dd', '', portsOf(vlan.tagged)));
+      pane.appendChild(dl);
+      pane.appendChild(el('div', 'card-sub', 'A port joins VLAN ' + vlan.id + ' from the port\u2019s side: make it an access port in this VLAN, or a trunk that carries it. Port VLAN Membership lists every port; pick one there, or several at once.'));
+      pane.appendChild(openPageLink(s, 'vlanports', close));
+    } });
+
     // ---- ACL tab: bind an ACL to the VLAN (default action only, no direction) ----
-    tabs.push({ label: 'ACL', fill: async (pane) => {
+    tabs.push({ label: 'ACL', fill: async (pane, close) => {
       pane.appendChild(el('div', 'card-sub', 'Reading ACL binding\u2026'));
       const ifx = await vlanSviIfIndex(s, vlan.id);
       clear(pane);
       if (ifx != null) buildIfAclBinding(s, { ifIndex: ifx }, pane, { ifType: IFTYPE_VLAN, noDirection: true });
-      else pane.appendChild(el('div', 'card-sub', 'This VLAN has no L3 interface yet. Add an IPv4 address to it in IP addressing first, then an ACL can be bound to it.'));
+      else {
+        pane.appendChild(el('div', 'card-sub', 'An ACL can be bound to this VLAN once it has an IPv4 address. Give it one on IPv4 Interface (Configure, IPv4 Configuration).'));
+        pane.appendChild(openPageLink(s, 'ipv4', close));
+      }
     } });
 
-    openTabbedPopout(s, 'VLAN ' + vlan.id + (vlan.name ? ' \u00b7 ' + vlan.name : ''), tabs, []);
+    const out = openTabbedPopout(s, 'VLAN ' + vlan.id + (vlan.name ? ' \u00b7 ' + vlan.name : ''), tabs, []);
+    const at = tabs.findIndex((t) => t.label === startTab);
+    if (at > 0) out.showTab(at);
   }
 
   // Refresh only the tables the VLAN view needs (the VLAN table, and the
@@ -218,7 +243,7 @@
       sec.body.appendChild(field('VLAN id', idIn));
       const nameIn = el('input'); nameIn.type = 'text'; nameIn.maxLength = 32; nameIn.placeholder = 'optional';
       sec.body.appendChild(field('Name', nameIn));
-      sec.body.appendChild(el('div', 'card-sub', 'After the VLAN is created, its editor opens so you can bind an ACL. Give it an IPv4 address in IP addressing.'));
+      sec.body.appendChild(el('div', 'card-sub', 'After the VLAN is created, its editor opens: from there you add its ports, give it an IPv4 address and bind an ACL.'));
       form.appendChild(sec.sec);
       const { actions, apply } = applyActions('Create VLAN');
       const msg = el('div', 'port-detail-msg');
@@ -236,7 +261,7 @@
           onApplied: () => {
             markConfigDirty(s); s._vlanFlash = id;
             close();
-            setTimeout(() => openVlanEditor(s, { id, name: nm }), 250);
+            setTimeout(() => openVlanEditor(s, { id, name: nm }, 'Ports'), 250);
           },
           settle: () => new Promise((res) => setTimeout(() => refreshVlanPanels(s).then(res, res), 1200))
         });
@@ -289,7 +314,7 @@
     if (info.id === 1) { td.appendChild(el('span', 'card-sub', '\u2014')); return; }
     const paint = () => {
       clear(td);
-      // Two-tap confirm: first tap arms ("Confirm?"), second deletes. The title
+      // Two-tap confirm: first tap arms ("Tap again to delete"), second deletes. The title
       // carries the warning about ports losing the VLAN.
       td.appendChild(actGroup([actBtnConfirm('Delete', () => {
         clear(td); td.appendChild(el('span', 'card-sub', 'Deleting\u2026'));
@@ -349,7 +374,7 @@
     const krows = h.vlans.map((r) => {
       const vid = Number(r.index);
       const svi = sviByVlan.get(String(r.index)) || null;
-      const open = s.target ? () => openVlanEditor(s, { id: vid, name: dv(r.name), svi }) : null;
+      const open = s.target ? () => openVlanEditor(s, { id: vid, name: dv(r.name), svi, untagged: dv(r.untagged), tagged: dv(r.tagged) }) : null;
       let cells = [
         { v: String(r.index), click: open ? { open } : undefined },
         { v: nameOf(dv(r.name)) }, { v: ports(dv(r.untagged)), mono: true }, { v: ports(dv(r.tagged)), mono: true }

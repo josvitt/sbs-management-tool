@@ -68,8 +68,8 @@ switch's Port Settings page, and on the app's.
   - Time Settings | Administration > Time Settings
     - System Time | Administration > Time Settings
     - SNTP Unicast | Administration > Time Settings
-    - SNTP Multicast/Anycast | **not in the app**
-    - SNTP Authentication | **not in the app**
+    - SNTP Multicast/Anycast | Administration > Time Settings
+    - SNTP Authentication | Administration > Time Settings
     - Time Range | **not in the app**
     - Recurring Range | **not in the app**
   - System Log | Watch > Events and logs
@@ -255,8 +255,8 @@ switch's Port Settings page, and on the app's.
 - Security | **not in the app**
   - General | **not in the app**
     - FIPS Properties | **not in the app**
-  - TACACS+ Client | Security > 802.1X Authentication (sign-in servers)
-  - RADIUS Client | Security > 802.1X Authentication (sign-in servers)
+  - TACACS+ Client | Security > 802.1X Authentication (sign-in servers, accounting)
+  - RADIUS Client | Security > 802.1X Authentication (sign-in servers, accounting)
   - RADIUS Server | **not in the app**
     - RADIUS Server Global Settings | **not in the app**
     - RADIUS Server Keys | **not in the app**
@@ -323,19 +323,19 @@ switch's Port Settings page, and on the app's.
     - ARP Access Control | IPv4 Configuration > DHCP Snooping/Relay (for now)
     - ARP Access Control Rules | **not in the app**
     - VLAN Settings | IPv4 Configuration > DHCP Snooping/Relay (for now)
-  - IPv6 First Hop Security | **not in the app**
-    - FHS Settings | **not in the app**
-    - RA Guard Settings | **not in the app**
-    - DHCPv6 Guard Settings | **not in the app**
-    - ND Inspection Settings | **not in the app**
-    - Neighbor Binding Settings | **not in the app**
-    - IPv6 Source Guard Settings | **not in the app**
-    - Policy Attachment (VLAN) | **not in the app**
-    - Policy Attachment (Port) | **not in the app**
-    - Neighbor Binding Table | **not in the app**
-    - Neighbor Prefix Table | **not in the app**
+  - IPv6 First Hop Security | Security > IPv6 First Hop Security
+    - FHS Settings | Security > IPv6 First Hop Security (FHS Settings)
+    - RA Guard Settings | Security > IPv6 First Hop Security (FHS Settings)
+    - DHCPv6 Guard Settings | Security > IPv6 First Hop Security (FHS Settings)
+    - ND Inspection Settings | Security > IPv6 First Hop Security (FHS Settings)
+    - Neighbor Binding Settings | Security > IPv6 First Hop Security (FHS Settings)
+    - IPv6 Source Guard Settings | Security > IPv6 First Hop Security (FHS Settings)
+    - Policy Attachment (VLAN) | Security > IPv6 First Hop Security (Policies; shown, not yet changed)
+    - Policy Attachment (Port) | Security > IPv6 First Hop Security (Policies; shown, not yet changed)
+    - Neighbor Binding Table | Security > IPv6 First Hop Security (Neighbor Binding Table)
+    - Neighbor Prefix Table | Security > IPv6 First Hop Security (Neighbor Binding Table)
     - FHS Status | **not in the app**
-    - FHS Statistics | **not in the app**
+    - FHS Statistics | Security > IPv6 First Hop Security (FHS Statistics)
   - Certificate Settings | **not in the app**
     - CA Certificate Settings | **not in the app**
     - CA Certificate Revocation List | **not in the app**
@@ -357,20 +357,20 @@ switch's Port Settings page, and on the app's.
     - DSCP to Queue | Quality of Service
     - Bandwidth | **not in the app**
     - Egress Shaping Per Queue | **not in the app**
-    - VLAN Ingress Rate Limit | **not in the app**
-    - iSCSI | **not in the app**
-    - TCP Congestion Avoidance | **not in the app**
+    - VLAN Ingress Rate Limit | Quality of Service (VLAN ingress rate limit)
+    - iSCSI | Quality of Service (iSCSI)
+    - TCP Congestion Avoidance | Quality of Service (TCP congestion avoidance)
   - QoS Basic Mode | Quality of Service
     - Global Settings | Quality of Service
     - Interface Settings | Quality of Service (Ports)
-  - QoS Advanced Mode | **not in the app**
-    - Global Settings | **not in the app**
-    - Out of Profile DSCP Mapping | **not in the app**
-    - Class Mapping | **not in the app**
-    - Aggregate Policer | **not in the app**
-    - Policy Table | **not in the app**
-    - Policy Class Maps | **not in the app**
-    - Policy Binding | **not in the app**
+  - QoS Advanced Mode | Quality of Service (Advanced mode)
+    - Global Settings | Quality of Service (Advanced mode)
+    - Out of Profile DSCP Mapping | Quality of Service (Out of profile DSCP)
+    - Class Mapping | Quality of Service (Class maps)
+    - Aggregate Policer | Quality of Service (Policers)
+    - Policy Table | Quality of Service (Policy maps)
+    - Policy Class Maps | Quality of Service (Policy class maps)
+    - Policy Binding | Quality of Service (Policy binding)
   - QoS Statistics | **not in the app**
     - Single Policer Statistics | **not in the app**
     - Aggregate Policer Statistics | **not in the app**

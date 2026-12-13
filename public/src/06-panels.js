@@ -8,7 +8,7 @@
   // has no mounted keyed tables yet (caller should fall back to a full repaint).
   // panelIsConverted lists the keys that use keyed tables for every table they
   // render; a converted panel is safe to reconcile without a full repaint.
-  const KEYED_PANELS = new Set(['interfaces', 'hardware', 'auth', 'aaa', 'vlans', 'connected', 'routing', 'acl', 'snmpcfg', 'stp', 'capture', 'maint', 'system', 'portfeatures', 'stpsettings', 'security', 'multicast', 'qos', 'everyport', 'mirror', 'portchannels', 'flash', 'reboot', 'voice', 'dhcp', 'dos', 'rmon', 'sflow', 'arp', 'swlog', 'restarts', 'signins', 'conns', 'nbchecks', 'acldenies', 'qdrops', 'stormdrops', 'tcam', 'poedetail', 'access', 'poemain', 'medpolicy']);
+  const KEYED_PANELS = new Set(['interfaces', 'hardware', 'auth', 'aaa', 'vlans', 'connected', 'routing', 'acl', 'snmpcfg', 'stp', 'capture', 'maint', 'system', 'portfeatures', 'stpsettings', 'security', 'multicast', 'qos', 'everyport', 'mirror', 'portchannels', 'flash', 'reboot', 'voice', 'dhcp', 'dos', 'fhs', 'fhspol', 'fhsbind', 'fhsstats', 'rmon', 'sflow', 'arp', 'swlog', 'restarts', 'signins', 'conns', 'nbchecks', 'acldenies', 'qdrops', 'stormdrops', 'tcam', 'poedetail', 'access', 'poemain', 'medpolicy']);
   // A converted panel may still have sections built on a full paint only (auth's
   // 802.1X editor). When a refresh changes a table those read, full-repaint
   // instead of reconciling.
@@ -331,7 +331,8 @@
     const names = el('div', 'pd-names');
     const h = names.appendChild(el('h3', '', title));
     if (opts.tag) { h.appendChild(document.createTextNode(' ')); h.appendChild(el('span', 'tag ' + opts.tag.cls, opts.tag.text)); }
-    if (opts.sub) names.appendChild(el('small', '', opts.sub));
+    const subLine = names.appendChild(el('small', '', opts.sub || ''));
+    if (!opts.sub) subLine.hidden = true;
     head.appendChild(names);
     const x = el('button', 'btn port-detail-x', 'Close'); x.type = 'button';
     x.addEventListener('click', close); head.appendChild(x);
@@ -360,7 +361,8 @@
     back.appendChild(pop);
     document.body.appendChild(back);
     setTimeout(() => { if (x.isConnected) x.focus(); }, 0);
-    return { close, showTab: show, panes };
+    const setSub = (text) => { subLine.textContent = text || ''; subLine.hidden = !text; };
+    return { close, showTab: show, panes, setSub, pop };
   }
 
   // The popout's tabs follow the switch web page's chapters: Port (Port
@@ -380,6 +382,7 @@
     // A front-panel port (not a VLAN or port channel) has the Features and QoS tabs.
     const front = hasIf && Number(detail.ifIndex) < 1000;
     const info = portActionInfo(s, detail);
+    let repaintActions = null;
 
     // ---- Port tab: identity fields, then physical settings below ----
     tabs.push({ key: 'port', label: 'Port', fill: (pane) => {
@@ -390,6 +393,22 @@
       // port that has no PoE tab, so it is said in one place.
       if (detail.poe && !front) { for (const k in detail.poe) addField('PoE ' + k, detail.poe[k]); }
       if (defs.children.length) pane.appendChild(defs);
+      // The port's own actions come first, before any settings: restart the power it gives, shut it down or
+      // turn it on (portActionsCell, 07-ports.js).
+      // Inside the popup the port is already open, so its actions leave out
+      // "Open port" (detail: null) and offer Shut down even on a faulted port.
+      const actOf = (i) => i && Object.assign({}, i, { detail: null, inPopup: true,
+        onDone: () => { const now = portActionInfo(s, detail); if (now && repaintActions) repaintActions(now); } });
+      if (info) {
+        pane.appendChild(el('div', 'port-detail-sub', 'Actions'));
+        const t = el('table', 'pd-acts');
+        const tr = el('tr');
+        tr.appendChild(portActionsCell(s, actOf(info)));
+        t.appendChild(tr);
+        pane.appendChild(t);
+        // After a shut down or turn on, the button names the other action.
+        repaintActions = (now) => { clear(tr); tr.appendChild(portActionsCell(s, actOf(now))); };
+      }
       // Physical interface settings (on-demand) stacked under the identity grid.
       if (hasIf) {
         pane.appendChild(el('div', 'port-detail-sub', 'Interface settings'));
@@ -403,19 +422,6 @@
       // Protected port (Port Settings on the switch), then, in the full
       // popout, loopback detection and UDLD (their own pages on the switch).
       if (front) portFeaturesTab(s, Number(detail.ifIndex), '', focus ? ['protected'] : ['protected', 'loopback', 'udld'], true).fill(pane.appendChild(el('div')));
-      // The port's own actions: restart the power it gives, shut it down or
-      // turn it on (portActionsCell, 07-ports.js).
-      // Inside the popup the port is already open, so its actions leave out
-      // "Open port" (detail: null) and offer Shut down even on a faulted port.
-      const act = info && Object.assign({}, info, { detail: null, inPopup: true });
-      if (act) {
-        pane.appendChild(el('div', 'port-detail-sub', 'Actions'));
-        const t = el('table', 'pd-acts');
-        const tr = el('tr');
-        tr.appendChild(portActionsCell(s, act));
-        t.appendChild(tr);
-        pane.appendChild(t);
-      }
     } });
 
 
@@ -513,18 +519,35 @@
     // or the part of one (PORT_FOCUS).
     const shown = focus ? portFocusTabs(s, detail, focus, tabs, dot1xTab) : tabs;
 
-    openTabbedPopout(s, (opts.title || detail.name), shown, popTimers, {
+    const out = openTabbedPopout(s, (opts.title || detail.name), shown, popTimers, {
       sub: info ? info.words : (opts.title ? '' : 'Interface'),
       // The uplink says so in a tag beside its name, before any action is near.
       tag: info && info.uplink ? { cls: 'warn', text: 'Uplink' } : null
     });
+    // The popout follows its port: when the port's row is re-read (after a
+    // shut down, a turn on, a link change), its state line and its actions
+    // say the new state (portRowChanged, 04-health.js).
+    if (info) {
+      if (!s._portWatch) s._portWatch = new Set();
+      const watch = (ifIndex) => {
+        if (!out.pop.isConnected) { s._portWatch.delete(watch); return; }
+        if (String(ifIndex) !== String(detail.ifIndex)) return;
+        const now = portActionInfo(s, detail);
+        if (!now) return;
+        out.setSub(now.words);
+        // Not while the pressed button is still spinning: its own onDone
+        // repaints the actions when the write has settled.
+        if (repaintActions && !out.pop.querySelector('.pd-acts [disabled]')) repaintActions(now);
+      };
+      s._portWatch.add(watch);
+    }
   }
 
   // What each Configure page's port table opens: the popout tab with that
   // page's settings, or the parts of one. Keyed by the Every port view or
   // the feature card's form.
   const PORT_FOCUS = {
-    status: { tab: 'port' }, poe: { tab: 'poe' }, vlans: { tab: 'vlans' }, stp: { tab: 'stp' }, qos: { tab: 'qos' },
+    status: { tab: 'port' }, acl: { tab: 'acl' }, poe: { tab: 'poe' }, vlans: { tab: 'vlans' }, stp: { tab: 'stp' }, qos: { tab: 'qos' },
     security: { parts: ['portsec', 'storm'], label: 'Port Security' }, trust: { trust: true }, dot1x: { dot1x: true }
   };
   function portFocusTabs(s, detail, focus, tabs, dot1xTab) {

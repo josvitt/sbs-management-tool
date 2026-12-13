@@ -14,6 +14,7 @@ func (s *Server) writeRoutes() {
 	s.systemWrites()
 	s.stpWrites()
 	s.dhcpWrites()
+	s.fhsWrites()
 	s.logsAndClearWrites()
 	s.monitorWrites()
 	s.phonePowerWrites()
@@ -48,7 +49,7 @@ func appAddress(b map[string]any) *string {
 }
 
 // routes/system.js
-var systemUserError = regexp.MustCompile(`must|is shown only|cannot|already|only admin|would leave|not a valid|not supported|Enter a|no user called|turned down|is not a time server|stop this app|is the list in use|has no rule|no list called|could not work out its own address`)
+var systemUserError = regexp.MustCompile(`must|is shown only|cannot|already|only admin|would leave|not a valid|not supported|Enter a|no user called|turned down|is not a time server|stop this app|is the list in use|has no rule|no list called|could not work out its own address|Say whether|is not on the switch|is already on the switch`)
 
 func (s *Server) systemWrites() {
 	w := func(path, what string, fn writeFn) { s.writeRoute("system", path, what, fn, systemUserError, nil) }
@@ -57,7 +58,15 @@ func (s *Server) systemWrites() {
 	w("/api/system/timezone", "Time zone set", func(r *R, b map[string]any) (M, error) { return r.SetTimeZone(b["offset"], b["code"]) })
 	w("/api/system/summer-time", "Summer time set", func(r *R, b map[string]any) (M, error) { return r.SetSummerTime(b) })
 	w("/api/system/sntp", "SNTP turned on or off", func(r *R, b map[string]any) (M, error) { return r.SetSntp(reads.Truthy(b["on"])) })
-	w("/api/system/sntp/server/add", "Time server added", func(r *R, b map[string]any) (M, error) { return r.AddSntpServer(b["address"]) })
+	w("/api/system/sntp/server/add", "Time server added", func(r *R, b map[string]any) (M, error) { return r.AddSntpServer(b["address"], b["keyId"]) })
+	w("/api/system/sntp/server/set", "Time server changed", func(r *R, b map[string]any) (M, error) { return r.SetSntpServer(b) })
+	w("/api/system/sntp/restore-defaults", "Default time servers put back", func(r *R, b map[string]any) (M, error) { return r.RestoreSntpServers() })
+	w("/api/system/sntp/key/add", "SNTP authentication key added", func(r *R, b map[string]any) (M, error) { return r.AddSntpKey(b) })
+	w("/api/system/sntp/key/trust", "SNTP authentication key trusted or not", func(r *R, b map[string]any) (M, error) {
+		return r.SetSntpKeyTrusted(b["id"], reads.Truthy(b["trusted"]))
+	})
+	w("/api/system/sntp/key/delete", "SNTP authentication key removed", func(r *R, b map[string]any) (M, error) { return r.DeleteSntpKey(b["id"]) })
+	w("/api/system/time", "Time setting changed", func(r *R, b map[string]any) (M, error) { return r.SetTimeSetting(b) })
 	w("/api/system/sntp/server/delete", "Time server removed", func(r *R, b map[string]any) (M, error) { return r.RemoveSntpServer(b["address"]) })
 	w("/api/system/clock", "Clock set", func(r *R, b map[string]any) (M, error) { return r.SetClock(b["local"]) })
 	w("/api/system/user/privilege", "Local user privilege changed", func(r *R, b map[string]any) (M, error) {
@@ -72,6 +81,9 @@ func (s *Server) systemWrites() {
 	})
 	w("/api/system/service", "Management service turned on or off", func(r *R, b map[string]any) (M, error) {
 		return r.SetService(b["service"], reads.Truthy(b["on"]))
+	})
+	w("/api/system/password-recovery", "Password recovery turned on or off", func(r *R, b map[string]any) (M, error) {
+		return r.SetPasswordRecovery(reads.Truthy(b["on"]))
 	})
 	w("/api/system/auto-provision", "Auto-provisioning turned on or off", func(r *R, b map[string]any) (M, error) {
 		return r.SetAutoProvision(b["what"], reads.Truthy(b["on"]))
@@ -134,6 +146,25 @@ func (s *Server) dhcpWrites() {
 	w("/api/dhcp/relay-server/remove", "DHCP relay server removed", func(r *R, b map[string]any) (M, error) { return r.RemoveRelayServer(b["ip"]) })
 	w("/api/dhcp/relay-vlan", "DHCP relay on a VLAN changed", func(r *R, b map[string]any) (M, error) {
 		return r.SetRelayVlan(b["vlan"], reads.Truthy(b["on"]))
+	})
+}
+
+// IPv6 First Hop Security (reads/fhs_write.go).
+var fhsUserError = regexp.MustCompile(`must|Name a|There is no|is more than`)
+
+func (s *Server) fhsWrites() {
+	w := func(path, what string, fn writeFn) { s.writeRoute("fhs", path, what, fn, fhsUserError, nil) }
+	type M = reads.M
+	type R = reads.R
+	w("/api/fhs/vlan", "IPv6 first hop security on a VLAN changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetFhsVlan(b["feature"], b["vlan"], reads.Truthy(b["on"]))
+	})
+	w("/api/fhs/settings", "IPv6 first hop security settings changed", func(r *R, b map[string]any) (M, error) {
+		set, _ := b["set"].(map[string]any)
+		return r.SetFhsSettings(set)
+	})
+	w("/api/fhs/clear-counters", "IPv6 first hop security counters cleared", func(r *R, b map[string]any) (M, error) {
+		return r.ClearFhsCounters()
 	})
 }
 
@@ -328,7 +359,39 @@ func (s *Server) qosWrites() {
 	})
 	w("/api/qos/cos-map", "CoS queue map changed", func(r *R, b map[string]any) (M, error) { return r.SetCosQueue(arg(b, "cos"), arg(b, "queue")) })
 	w("/api/qos/dscp-map", "DSCP queue map changed", func(r *R, b map[string]any) (M, error) { return r.SetDscpQueue(arg(b, "dscp"), arg(b, "queue")) })
-	w("/api/qos/restore-map", "QoS queue map put back to defaults", func(r *R, b map[string]any) (M, error) { return r.RestoreQosMap(b["map"]) })
+	w("/api/qos/dscp-override", "Override ingress DSCP changed", func(r *R, b map[string]any) (M, error) { return r.SetQosDscpOverride(reads.Truthy(b["on"])) })
+	w("/api/qos/dscp-remap", "DSCP map changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetQosDscpRemap(b["map"], arg(b, "dscp"), b["to"], b["exceed"])
+	})
+	w("/api/qos/iscsi", "iSCSI QoS turned on or off", func(r *R, b map[string]any) (M, error) { return r.SetIscsi(reads.Truthy(b["on"])) })
+	w("/api/qos/iscsi/profile", "iSCSI QoS settings changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetIscsiProfile(arg(b, "vpt"), arg(b, "dscp"), arg(b, "queue"))
+	})
+	w("/api/qos/iscsi/flow/add", "iSCSI target added", func(r *R, b map[string]any) (M, error) { return r.AddIscsiFlow(arg(b, "port"), b["address"]) })
+	w("/api/qos/iscsi/flow/remove", "iSCSI target removed", func(r *R, b map[string]any) (M, error) { return r.RemoveIscsiFlow(arg(b, "port"), b["address"]) })
+	w("/api/qos/tcp-congestion", "TCP congestion avoidance changed (from the next restart)", func(r *R, b map[string]any) (M, error) {
+		return r.SetTcpCongestion(reads.Truthy(b["on"]))
+	})
+	w("/api/qos/vlan-rate", "VLAN ingress rate limit changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetVlanRate(arg(b, "vlan"), arg(b, "cir"), arg(b, "cbs"))
+	})
+	w("/api/qos/ports-trusted", "Advanced mode port default changed", func(r *R, b map[string]any) (M, error) { return r.SetQosPortsTrusted(reads.Truthy(b["on"])) })
+	w("/api/qos/policer/add", "Aggregate policer added", func(r *R, b map[string]any) (M, error) {
+		return r.AddQosPolicer(b["name"], arg(b, "cir"), arg(b, "cbs"), b["exceed"])
+	})
+	w("/api/qos/policer/delete", "Aggregate policer deleted", func(r *R, b map[string]any) (M, error) { return r.DeleteQosPolicer(arg(b, "index")) })
+	w("/api/qos/class/add", "Class map added", func(r *R, b map[string]any) (M, error) { return r.AddQosClass(b["name"], b["acls"], b["matchAll"]) })
+	w("/api/qos/class/delete", "Class map deleted", func(r *R, b map[string]any) (M, error) { return r.DeleteQosClass(arg(b, "index")) })
+	w("/api/qos/policy/add", "Policy map added", func(r *R, b map[string]any) (M, error) { return r.AddQosPolicy(b["name"]) })
+	w("/api/qos/policy/delete", "Policy map deleted", func(r *R, b map[string]any) (M, error) { return r.DeleteQosPolicy(arg(b, "index")) })
+	w("/api/qos/policy/class", "Class map in a policy map set", func(r *R, b map[string]any) (M, error) {
+		return r.SetQosPolicyClass(arg(b, "policy"), arg(b, "class"), b["action"], arg(b, "value"), b["policer"])
+	})
+	w("/api/qos/policy/class/remove", "Class map taken out of a policy map", func(r *R, b map[string]any) (M, error) {
+		return r.RemoveQosPolicyClass(arg(b, "policy"), arg(b, "class"))
+	})
+	w("/api/qos/policy/bind", "Policy map on a port changed", func(r *R, b map[string]any) (M, error) { return r.BindQosPolicy(arg(b, "port"), arg(b, "policy")) })
+	w("/api/qos/restore-map", "QoS map put back to defaults", func(r *R, b map[string]any) (M, error) { return r.RestoreQosMap(b["map"]) })
 }
 
 // routes/port-features.js
@@ -451,6 +514,10 @@ func (s *Server) accessWrites() {
 		return r.SetLockout(M{"on": reads.Truthy(b["on"]), "attempts": arg(b, "attempts"), "withinSec": arg(b, "withinSec"), "blockSec": arg(b, "blockSec")})
 	})
 	w("/api/access/signin", "Sign-in setting set", func(r *R, b map[string]any) (M, error) { return r.SetSignInSetting(b["setting"], arg(b, "value")) })
+	// The accounting settings of the RADIUS and TACACS+ client pages.
+	s.writeRoute("aaa", "/api/aaa/accounting", "Accounting setting set", func(r *R, b map[string]any) (M, error) {
+		return r.SetAccounting(b["setting"], b["value"])
+	}, accessUserError, nil)
 	w("/api/access/lockout/end", "Sign-in block ended", func(r *R, b map[string]any) (M, error) { return r.EndBlock() })
 	wl("/api/access/certificate", "HTTPS certificate made", func(r *R, b map[string]any) (M, error) {
 		return r.GenerateCertificate(M(pick(b, "id", "commonName", "organization", "unit", "locality", "state", "country", "days", "keyBits", "inUse")))

@@ -2,9 +2,12 @@ package snmpx
 
 import (
 	"fmt"
+	"log"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/gosnmp/gosnmp"
 )
@@ -162,10 +165,22 @@ func (s *Session) Set(vbs []SetVB) ([]Varbind, error) {
 			diagMu.Unlock()
 		}
 	}
-	out, err := s.request(func() (*gosnmp.SnmpPacket, error) { return s.g.Set(pdus) })
-	if err != nil {
-		if se, ok := err.(*StatusError); ok && se.Status > 0 {
+	var out []Varbind
+	for try := 0; ; try++ {
+		var err error
+		out, err = s.request(func() (*gosnmp.SnmpPacket, error) { return s.g.Set(pdus) })
+		if err == nil {
+			break
+		}
+		se, ok := err.(*StatusError)
+		if ok && se.Status > 0 {
 			s.withSwitchReason(se)
+		}
+		// Busy, not a refusal: the switch took nothing, so send it again.
+		if ok && se.Status == 13 && dbLocked.MatchString(se.SwitchSays+" "+se.Message) && try < lockedTries {
+			log.Printf("[snmp] %s: configuration database locked, SET sent again (try %d)", s.t.Host, try+2)
+			lockedPause()
+			continue
 		}
 		return nil, err
 	}
@@ -179,6 +194,20 @@ func (s *Session) Set(vbs []SetVB) ([]Varbind, error) {
 	}
 	return out, nil
 }
+
+// dbLocked is a C1200/C1300 answer to a SET while its configuration
+// database is held: ResourceUnavailable, "Configuration data-base could not
+// be locked". On .253 (4.1.9.92, 13 Dec 2026) it came after a password
+// recovery change, and after some eight AAA writes in a second, and cleared
+// within seconds (docs/SWITCH-NOTES.md, Passwords and accounting).
+var dbLocked = regexp.MustCompile(`(?i)data-?base could not be locked`)
+
+// lockedTries and lockedPause: how often and how far apart a SET refused
+// as dbLocked is sent again, about 30 seconds in all.
+var (
+	lockedTries = 30
+	lockedPause = func() { time.Sleep(time.Second) }
+)
 
 func diagID(v any) string {
 	switch x := v.(type) {

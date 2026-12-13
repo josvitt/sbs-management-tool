@@ -638,14 +638,13 @@
   function buildMirrorForm(s, ports, pane, close) {
     const sec = formSection('Copy traffic');
     pane.appendChild(sec.sec);
-    const src = el('select'); src.multiple = true; src.size = 8;
+    const src = checkPick(portOptions(s, ports), [], 'Copy these ports');
     const dst = el('select');
     for (const o of portOptions(s, ports)) {
-      const a = el('option', '', o.label); a.value = o.value; src.appendChild(a);
       const b = el('option', '', o.label); b.value = o.value; dst.appendChild(b);
     }
     const dir = selectInput([{ label: 'Both ways', value: 'both' }, { label: 'Received', value: 'rx' }, { label: 'Sent', value: 'tx' }], 'both');
-    sec.body.appendChild(field('Copy these ports', src));
+    sec.body.appendChild(field('Copy these ports', src.node));
     sec.body.appendChild(field('Traffic', dir));
     sec.body.appendChild(field('To port', dst));
     sec.body.appendChild(el('div', 'card-sub', 'Plug a computer running a packet capture into the port the copies go to. It carries only the copies while mirroring is on.'));
@@ -653,7 +652,7 @@
     apply.addEventListener('click', (e) => {
       const m = (s._ports.data && s._ports.data.mirror) || { destinations: [], sources: [] };
       const dest = Number(dst.value);
-      const list = Array.from(src.selectedOptions).map((o) => ({ ifIndex: Number(o.value), direction: dir.value }));
+      const list = src.values().map((v) => ({ ifIndex: Number(v), direction: dir.value }));
       if (!list.length) { toast('Choose at least one port to copy.'); return; }
       if (list.some((x) => x.ifIndex === dest)) { toast('A port cannot be copied to itself.'); return; }
       const done = () => { if (close) close(); };

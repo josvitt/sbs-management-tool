@@ -256,11 +256,42 @@
     return el('div', 'sw-warn', 'This connection is not SNMPv3 with privacy, so ' + (what || 'the password') + ' crosses the network as plain text.');
   }
 
+  // The label is tied to its control (for/id), so a click on the label goes
+  // to the control and a screen reader says the label as the control's name.
+  let fieldSeq = 0;
+  function tieLabel(lab, control) {
+    const ctl = !control ? null : (control.matches && control.matches('input, select, textarea') ? control
+      : (control.querySelectorAll && control.querySelectorAll('input, select, textarea').length === 1 ? control.querySelector('input, select, textarea') : null));
+    if (!lab || !ctl || lab.htmlFor || ctl.getAttribute('aria-label')) return;
+    if (!ctl.id) { fieldSeq += 1; ctl.id = 'fld-' + fieldSeq; }
+    lab.htmlFor = ctl.id;
+  }
   function field(labelText, control, cls) {
     const f = el('div', cls || 'snmp-field');
-    f.appendChild(el('label', '', labelText));
+    const lab = el('label', '', labelText);
+    tieLabel(lab, control);
+    f.appendChild(lab);
     f.appendChild(control);
     return f;
+  }
+  // Pick several of a list: a group of tick boxes, one per option, so a tap
+  // adds or removes one without touching the rest (a multi-select list needs
+  // Ctrl held, and a slip of the finger drops every other choice).
+  // options: [{ label, value }]; selected: the values ticked to start with.
+  // Returns { node, values() } - values() is the ticked values, in order.
+  function checkPick(options, selected, groupLabel) {
+    const node = el('div', 'ch-members');
+    node.setAttribute('role', 'group');
+    if (groupLabel) node.setAttribute('aria-label', groupLabel);
+    const on = new Set((selected || []).map(String));
+    const boxes = [];
+    for (const o of options) {
+      const lab = el('label', 'ch-member');
+      const cb = el('input'); cb.type = 'checkbox'; cb.value = String(o.value); cb.checked = on.has(String(o.value));
+      lab.appendChild(cb); lab.appendChild(el('span', '', o.label));
+      node.appendChild(lab); boxes.push(cb);
+    }
+    return { node, values: () => boxes.filter((b) => b.checked).map((b) => b.value) };
   }
   // A text input, optionally pre-filled, with a placeholder.
   function textInput(value, placeholder) {
@@ -341,25 +372,70 @@
     return (body && body.results) || [];
   }
 
-  // A brief floating notice for actions whose result isn't shown in place -
-  // e.g. a table-row delete that failed (the row is still there and the user
-  // needs to know why). kind: 'error' | 'ok'. Auto-dismisses; stacks at the
-  // bottom-right; clicking it dismisses early.
+  // The button the user last pressed, so an error can be said beside it.
+  let lastPressed = null, lastPressedAt = 0;
+  if (typeof document !== 'undefined' && document.addEventListener) {
+    document.addEventListener('click', (e) => {
+      const b = e.target && e.target.closest ? e.target.closest('button, [role="button"]') : null;
+      if (!b) return;
+      // The next press starts over: the last press's error line goes away.
+      for (const old of document.querySelectorAll('.sw-err.said-here')) old.remove();
+      lastPressed = b; lastPressedAt = Date.now();
+    }, true);
+  }
+
+  // Say an error in place: a line under the row of buttons the user just
+  // pressed, announced to a screen reader, staying until the next press.
+  // Returns false when there is no such button on screen (the dialog closed,
+  // the row was redrawn), so the caller falls back to the floating notice.
+  function sayErrorHere(message) {
+    const b = lastPressed;
+    if (!b || !b.isConnected || Date.now() - lastPressedAt > 60000) return false;
+    const host = b.closest('.tbl-acts, .snmp-form-actions, .maint-row, .tbl-add, .set-ctl') || b;
+    if (!host.parentNode) return false;
+    const next = host.nextElementSibling;
+    // The caller already wrote its own error line here: don't say it twice.
+    if (next && next.classList && next.classList.contains('sw-err') && !next.classList.contains('said-here') && next.textContent) return true;
+    const line = el('div', 'sw-err said-here', message);
+    line.setAttribute('role', 'alert');
+    host.parentNode.insertBefore(line, host.nextSibling);
+    return true;
+  }
+
+  // A notice about an action. An error is said in place, under the button
+  // that was pressed (sayErrorHere), so it stays readable until the next
+  // press; it floats at the bottom-right only when that button is gone.
+  // A success ('ok') always floats, briefly. kind: 'error' | 'ok'. The
+  // floating notice is announced to a screen reader and dismisses on a click.
   function toast(message, kind) {
+    if (kind !== 'ok' && sayErrorHere(message)) return;
     let host = document.querySelector('.toast-host');
     if (!host) { host = el('div', 'toast-host'); document.body.appendChild(host); }
     const t = el('div', 'toast toast-' + (kind === 'ok' ? 'ok' : 'error'));
+    t.setAttribute('role', kind === 'ok' ? 'status' : 'alert');
     t.appendChild(el('span', 'toast-icon', kind === 'ok' ? '\u2713' : '\u26A0'));
     t.appendChild(el('span', 'toast-msg', message));
     host.appendChild(t);
     void t.offsetWidth; t.classList.add('toast-in');
     const dismiss = () => { t.classList.remove('toast-in'); setTimeout(() => t.remove(), 250); };
     t.addEventListener('click', dismiss);
-    setTimeout(dismiss, kind === 'ok' ? 2600 : 5000);
+    setTimeout(dismiss, kind === 'ok' ? 2600 : 9000);
+  }
+
+  // The words an armed button shows: always "Tap again to <what happens>",
+  // made from the button's own label ("Delete" -> "Tap again to delete").
+  function tapAgainText(label) {
+    const what = String(label || '').replace(/^\+\s*/, '').trim();
+    if (!what) return 'Tap again to confirm';
+    // Keep a leading acronym or name as written (PoE, SNMP, VLAN 10).
+    const first = what.split(/\s+/)[0];
+    const keep = /[A-Z].*[A-Z]|\d/.test(first);
+    return 'Tap again to ' + (keep ? what : what.charAt(0).toLowerCase() + what.slice(1));
   }
 
   // Two-tap confirmation, modern and inline: the first click arms the button
-  // (it morphs to "Confirm?" with a warning tint); a second click within a few
+  // (it morphs to "Tap again to <its label>" with a warning tint, see
+  // tapAgainText); a second click within a few
   // seconds runs the action; otherwise it disarms and returns to its label.
   // Wrap a click handler with this to require confirmation. `danger` tints red.
   // opts.when (optional) decides per click whether this click needs the
@@ -375,7 +451,7 @@
   function withConfirm(btn, run, opts) {
     opts = opts || {};
     const label = opts.label || btn.textContent;
-    const textOf = () => (typeof opts.confirmText === 'function' ? opts.confirmText() : opts.confirmText) || 'Confirm?';
+    const textOf = () => (typeof opts.confirmText === 'function' ? opts.confirmText() : opts.confirmText) || tapAgainText(label);
     const explainOf = () => (typeof opts.explain === 'function' ? opts.explain() : opts.explain) || '';
     const danger = opts.danger;
     btn._armed = false;
@@ -419,7 +495,7 @@
     return b;
   }
   // A table action button that requires a second tap to confirm (for deletes
-  // and other destructive actions). First tap -> "Confirm?"; second runs it.
+  // and other destructive actions). First tap -> "Tap again to ..."; second runs it.
   // confirm (optional) is passed on to withConfirm: { confirmText, explain }.
   function actBtnConfirm(label, onClick, variant, title, confirm) {
     const b = el('button', 'tbl-act-btn' + (variant ? ' ' + variant : ''), label);

@@ -26,7 +26,7 @@ func runSignin(k *labkit.Kit, a Args) int {
 		key   string
 		value int64
 	}{{"consoleIdleSec", 1800}, {"sshIdleSec", 1200}, {"telnetIdleSec", 1200}, {"webIdleSec", 1200}, {"webHttpsIdleSec", 1200},
-		{"passwordDays", 365}, {"delaySec", 2}}
+		{"passwordDays", 365}, {"delaySec", 2}, {"passwordHistory", 5}}
 	oidOf := map[string]string{}
 	var oids []string
 	for _, kv := range reads.SignIn() {

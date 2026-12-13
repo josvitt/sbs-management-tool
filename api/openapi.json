@@ -51,6 +51,86 @@
  },
  "openapi": "3.1.0",
  "paths": {
+  "/api/aaa/accounting": {
+   "post": {
+    "operationId": "post_api_aaa_accounting",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "setting": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         },
+         "value": {
+          "description": "management: none, radius or tacacs; dot1x: none or radius; interim: 0 to 65535 minutes"
+         }
+        },
+        "required": [
+         "setting",
+         "target",
+         "value"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "setting": {
+           "type": "string"
+          },
+          "value": {},
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "ok",
+          "refused",
+          "setting",
+          "value",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "setting": "management",
+      "target": {
+       "host": "192.0.2.10"
+      },
+      "value": "none"
+     },
+     "status": 200,
+     "url": "/api/aaa/accounting"
+    },
+    "x-writes-switch": true,
+    "x-verified": true
+   }
+  },
   "/api/aaa/radius": {
    "post": {
     "operationId": "post_api_aaa_radius",
@@ -2536,6 +2616,7 @@
                  "boolean",
                  "integer",
                  "null",
+                 "number",
                  "object",
                  "string"
                 ]
@@ -2762,6 +2843,7 @@
                "boolean",
                "integer",
                "null",
+               "number",
                "object",
                "string"
               ]
@@ -2928,6 +3010,7 @@
                 "boolean",
                 "integer",
                 "null",
+                "number",
                 "object",
                 "string"
                ]
@@ -2975,6 +3058,7 @@
              "array",
              "boolean",
              "integer",
+             "number",
              "object",
              "string"
             ]
@@ -3268,6 +3352,7 @@
                  "boolean",
                  "integer",
                  "null",
+                 "number",
                  "object",
                  "string"
                 ]
@@ -3512,6 +3597,7 @@
                "boolean",
                "integer",
                "null",
+               "number",
                "object",
                "string"
               ]
@@ -3679,6 +3765,7 @@
                 "boolean",
                 "integer",
                 "null",
+                "number",
                 "object",
                 "string"
                ]
@@ -3726,6 +3813,7 @@
              "array",
              "boolean",
              "integer",
+             "number",
              "object",
              "string"
             ]
@@ -5125,6 +5213,66 @@
      "url": "/api/events?host=192.0.2.10"
     },
     "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
+  "/api/fhs/clear-counters": {
+   "post": {
+    "operationId": "post_api_fhs_clear_counters",
+    "responses": {
+     "200": {
+      "description": "OK (not yet seen in a sample: the answer is not described)"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-verified": false,
+    "x-writes-switch": false
+   }
+  },
+  "/api/fhs/settings": {
+   "post": {
+    "operationId": "post_api_fhs_settings",
+    "responses": {
+     "200": {
+      "description": "OK (not yet seen in a sample: the answer is not described)"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-verified": false,
+    "x-writes-switch": false
+   }
+  },
+  "/api/fhs/status": {
+   "post": {
+    "operationId": "post_api_fhs_status",
+    "responses": {
+     "200": {
+      "description": "OK (not yet seen in a sample: the answer is not described)"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-verified": false,
+    "x-writes-switch": false
+   }
+  },
+  "/api/fhs/vlan": {
+   "post": {
+    "operationId": "post_api_fhs_vlan",
+    "responses": {
+     "200": {
+      "description": "OK (not yet seen in a sample: the answer is not described)"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-verified": false,
     "x-writes-switch": false
    }
   },
@@ -12560,6 +12708,205 @@
     "x-writes-switch": true
    }
   },
+  "/api/qos/class/add": {
+   "post": {
+    "operationId": "post_api_qos_class_add",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "name": {
+          "type": "string"
+         },
+         "acls": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "matchAll": {
+          "type": "boolean"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target",
+         "name",
+         "acls"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "index": {
+           "type": "integer"
+          },
+          "name": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "ok",
+          "index",
+          "name"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "name": "voice",
+      "acls": [
+       "sbs-ref-ip"
+      ],
+      "matchAll": true,
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/qos/class/add",
+     "varbinds": [
+      [
+       "1.3.6.1.4.1.9.6.1.101.88.46.1.2.1",
+       2,
+       3
+      ]
+     ]
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/qos/class/delete": {
+   "post": {
+    "operationId": "post_api_qos_class_delete",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "index": {
+          "type": "integer"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target",
+         "index"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "index": {
+           "type": "integer"
+          },
+          "ok": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "ok",
+          "index"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "index": 1,
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/qos/class/delete",
+     "varbinds": [
+      [
+       "1.3.6.1.4.1.9.6.1.101.88.9.1.2.1",
+       4,
+       {
+        "$buf": "766f696365"
+       }
+      ],
+      [
+       "1.3.6.1.4.1.9.6.1.101.88.9.1.3.1",
+       2,
+       1
+      ],
+      [
+       "1.3.6.1.4.1.9.6.1.101.88.9.1.4.1",
+       2,
+       1
+      ],
+      [
+       "1.3.6.1.4.1.9.6.1.101.88.9.1.5.1",
+       2,
+       0
+      ],
+      [
+       "1.3.6.1.4.1.9.6.1.101.88.9.1.6.1",
+       2,
+       0
+      ],
+      [
+       "1.3.6.1.4.1.9.6.1.101.88.9.1.7.1",
+       2,
+       99
+      ],
+      [
+       "1.3.6.1.4.1.9.6.1.101.88.9.1.13.1",
+       2,
+       1
+      ],
+      [
+       "1.3.6.1.4.1.9.6.1.101.88.46.1.2.1",
+       2,
+       3
+      ]
+     ]
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
   "/api/qos/cos-map": {
    "post": {
     "operationId": "post_api_qos_cos_map",
@@ -12708,6 +13055,458 @@
     "x-writes-switch": true
    }
   },
+  "/api/qos/dscp-override": {
+   "post": {
+    "operationId": "post_api_qos_dscp_override",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "on": {
+          "type": "boolean"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target",
+         "on"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "refused": {
+           "items": {},
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          },
+          "on": {
+           "type": "boolean"
+          },
+          "ok": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "ok",
+          "on",
+          "via",
+          "refused"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "on": true,
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/qos/dscp-override"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/qos/dscp-remap": {
+   "post": {
+    "operationId": "post_api_qos_dscp_remap",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "map": {
+          "type": "string"
+         },
+         "dscp": {
+          "type": "integer"
+         },
+         "to": {
+          "type": "integer"
+         },
+         "exceed": {
+          "type": "integer"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target",
+         "map",
+         "dscp"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "map": {
+           "type": "string"
+          },
+          "dscp": {
+           "type": "integer"
+          },
+          "to": {
+           "type": "integer"
+          },
+          "exceed": {
+           "type": [
+            "integer",
+            "null"
+           ]
+          },
+          "ok": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "ok",
+          "map",
+          "dscp",
+          "to",
+          "exceed"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "map": "override",
+      "dscp": 10,
+      "to": 12,
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/qos/dscp-remap"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/qos/iscsi": {
+   "post": {
+    "operationId": "post_api_qos_iscsi",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "on": {
+          "type": "boolean"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target",
+         "on"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "on": {
+           "type": "boolean"
+          },
+          "ok": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "ok",
+          "on"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "on": true,
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/qos/iscsi"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/qos/iscsi/flow/add": {
+   "post": {
+    "operationId": "post_api_qos_iscsi_flow_add",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "port": {
+          "type": "integer"
+         },
+         "address": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target",
+         "port"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "index": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "ok",
+          "index"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "port": 3270,
+      "address": "192.0.2.50",
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/qos/iscsi/flow/add"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/qos/iscsi/flow/remove": {
+   "post": {
+    "operationId": "post_api_qos_iscsi_flow_remove",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "port": {
+          "type": "integer"
+         },
+         "address": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target",
+         "port"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "index": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "ok",
+          "index"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "port": 860,
+      "address": "any",
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/qos/iscsi/flow/remove"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/qos/iscsi/profile": {
+   "post": {
+    "operationId": "post_api_qos_iscsi_profile",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "vpt": {
+          "type": "integer"
+         },
+         "dscp": {
+          "type": "integer"
+         },
+         "queue": {
+          "type": "integer"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target",
+         "vpt",
+         "dscp",
+         "queue"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "vpt": {
+           "type": "integer"
+          },
+          "dscp": {
+           "type": "integer"
+          },
+          "queue": {
+           "type": "integer"
+          },
+          "ok": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "ok",
+          "vpt",
+          "dscp",
+          "queue"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "vpt": 5,
+      "dscp": 40,
+      "queue": 7,
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/qos/iscsi/profile"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
   "/api/qos/mode": {
    "post": {
     "operationId": "post_api_qos_mode",
@@ -12776,6 +13575,823 @@
      },
      "status": 200,
      "url": "/api/qos/mode"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/qos/policer/add": {
+   "post": {
+    "operationId": "post_api_qos_policer_add",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "name": {
+          "type": "string"
+         },
+         "cir": {
+          "type": "integer"
+         },
+         "cbs": {
+          "type": "integer"
+         },
+         "exceed": {
+          "enum": [
+           "none",
+           "drop",
+           "remark"
+          ],
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target",
+         "name",
+         "cir",
+         "cbs",
+         "exceed"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "index": {
+           "type": "integer"
+          },
+          "name": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "ok",
+          "index",
+          "name"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "name": "voice-cap",
+      "cir": 2000,
+      "cbs": 8192,
+      "exceed": "drop",
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/qos/policer/add",
+     "varbinds": [
+      [
+       "1.3.6.1.4.1.9.6.1.101.88.46.1.2.1",
+       2,
+       3
+      ]
+     ]
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/qos/policer/delete": {
+   "post": {
+    "operationId": "post_api_qos_policer_delete",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "index": {
+          "type": "integer"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target",
+         "index"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "index": {
+           "type": "integer"
+          },
+          "ok": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "ok",
+          "index"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "index": 2,
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/qos/policer/delete",
+     "varbinds": [
+      [
+       "1.3.6.1.4.1.9.6.1.101.88.10.1.2.2",
+       4,
+       {
+        "$buf": "766f6963652d636170"
+       }
+      ],
+      [
+       "1.3.6.1.4.1.9.6.1.101.88.10.1.3.2",
+       2,
+       2
+      ],
+      [
+       "1.3.6.1.4.1.9.6.1.101.88.10.1.4.2",
+       66,
+       2000
+      ],
+      [
+       "1.3.6.1.4.1.9.6.1.101.88.10.1.5.2",
+       66,
+       8192
+      ],
+      [
+       "1.3.6.1.4.1.9.6.1.101.88.10.1.6.2",
+       2,
+       2
+      ],
+      [
+       "1.3.6.1.4.1.9.6.1.101.88.10.1.8.2",
+       2,
+       1
+      ],
+      [
+       "1.3.6.1.4.1.9.6.1.101.88.46.1.2.1",
+       2,
+       3
+      ]
+     ]
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/qos/policy/add": {
+   "post": {
+    "operationId": "post_api_qos_policy_add",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "name": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target",
+         "name"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "index": {
+           "type": "integer"
+          },
+          "name": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "ok",
+          "index",
+          "name"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "name": "edge-in",
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/qos/policy/add",
+     "varbinds": [
+      [
+       "1.3.6.1.4.1.9.6.1.101.88.46.1.2.1",
+       2,
+       3
+      ]
+     ]
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/qos/policy/bind": {
+   "post": {
+    "operationId": "post_api_qos_policy_bind",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "port": {
+          "type": "integer"
+         },
+         "policy": {
+          "type": "integer"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target",
+         "port",
+         "policy"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "refused": {
+           "items": {},
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          },
+          "port": {
+           "type": "integer"
+          },
+          "policy": {
+           "type": "integer"
+          },
+          "ok": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "ok",
+          "port",
+          "policy",
+          "via",
+          "refused"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "port": 4,
+      "policy": 0,
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/qos/policy/bind",
+     "varbinds": [
+      [
+       "1.3.6.1.4.1.9.6.1.101.88.46.1.2.1",
+       2,
+       3
+      ]
+     ]
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/qos/policy/class": {
+   "post": {
+    "operationId": "post_api_qos_policy_class",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "policy": {
+          "type": "integer"
+         },
+         "class": {
+          "type": "integer"
+         },
+         "action": {
+          "enum": [
+           "none",
+           "set-dscp",
+           "set-queue",
+           "set-cos",
+           "trust"
+          ],
+          "type": "string"
+         },
+         "value": {
+          "type": [
+           "integer",
+           "null"
+          ]
+         },
+         "policer": {
+          "type": [
+           "integer",
+           "null"
+          ]
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target",
+         "policy",
+         "class",
+         "action"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "refused": {
+           "items": {},
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          },
+          "policy": {
+           "type": "integer"
+          },
+          "class": {
+           "type": "integer"
+          },
+          "action": {
+           "type": "string"
+          },
+          "value": {
+           "type": "integer"
+          },
+          "policer": {
+           "type": "integer"
+          },
+          "ok": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "ok",
+          "policy",
+          "class",
+          "action",
+          "value",
+          "policer"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "policy": 1,
+      "class": 1,
+      "action": "set-dscp",
+      "value": 46,
+      "target": {
+       "host": "192.0.2.10"
+      },
+      "policer": 2
+     },
+     "status": 200,
+     "url": "/api/qos/policy/class",
+     "varbinds": [
+      [
+       "1.3.6.1.4.1.9.6.1.101.88.10.1.2.2",
+       4,
+       {
+        "$buf": "766f6963652d636170"
+       }
+      ],
+      [
+       "1.3.6.1.4.1.9.6.1.101.88.10.1.3.2",
+       2,
+       2
+      ],
+      [
+       "1.3.6.1.4.1.9.6.1.101.88.10.1.4.2",
+       66,
+       2000
+      ],
+      [
+       "1.3.6.1.4.1.9.6.1.101.88.10.1.5.2",
+       66,
+       8192
+      ],
+      [
+       "1.3.6.1.4.1.9.6.1.101.88.10.1.6.2",
+       2,
+       2
+      ],
+      [
+       "1.3.6.1.4.1.9.6.1.101.88.10.1.8.2",
+       2,
+       1
+      ],
+      [
+       "1.3.6.1.4.1.9.6.1.101.88.9.1.2.1",
+       4,
+       {
+        "$buf": "766f696365"
+       }
+      ],
+      [
+       "1.3.6.1.4.1.9.6.1.101.88.9.1.3.1",
+       2,
+       1
+      ],
+      [
+       "1.3.6.1.4.1.9.6.1.101.88.9.1.4.1",
+       2,
+       1
+      ],
+      [
+       "1.3.6.1.4.1.9.6.1.101.88.9.1.5.1",
+       2,
+       0
+      ],
+      [
+       "1.3.6.1.4.1.9.6.1.101.88.9.1.6.1",
+       2,
+       0
+      ],
+      [
+       "1.3.6.1.4.1.9.6.1.101.88.9.1.7.1",
+       2,
+       99
+      ],
+      [
+       "1.3.6.1.4.1.9.6.1.101.88.9.1.13.1",
+       2,
+       1
+      ],
+      [
+       "1.3.6.1.4.1.9.6.1.101.88.11.1.2.1",
+       4,
+       {
+        "$buf": "656467652d696e"
+       }
+      ],
+      [
+       "1.3.6.1.4.1.9.6.1.101.88.11.1.3.1",
+       2,
+       1
+      ],
+      [
+       "1.3.6.1.4.1.9.6.1.101.88.11.1.4.1",
+       2,
+       2
+      ],
+      [
+       "1.3.6.1.4.1.9.6.1.101.88.46.1.2.1",
+       2,
+       3
+      ]
+     ]
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/qos/policy/class/remove": {
+   "post": {
+    "operationId": "post_api_qos_policy_class_remove",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "policy": {
+          "type": "integer"
+         },
+         "class": {
+          "type": "integer"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target",
+         "policy",
+         "class"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "policy": {
+           "type": "integer"
+          },
+          "class": {
+           "type": "integer"
+          },
+          "ok": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "ok",
+          "policy",
+          "class"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "policy": 1,
+      "class": 1,
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/qos/policy/class/remove",
+     "varbinds": [
+      [
+       "1.3.6.1.4.1.9.6.1.101.88.9.1.2.1",
+       4,
+       {
+        "$buf": "766f696365"
+       }
+      ],
+      [
+       "1.3.6.1.4.1.9.6.1.101.88.9.1.3.1",
+       2,
+       1
+      ],
+      [
+       "1.3.6.1.4.1.9.6.1.101.88.9.1.4.1",
+       2,
+       1
+      ],
+      [
+       "1.3.6.1.4.1.9.6.1.101.88.9.1.5.1",
+       2,
+       0
+      ],
+      [
+       "1.3.6.1.4.1.9.6.1.101.88.9.1.6.1",
+       2,
+       0
+      ],
+      [
+       "1.3.6.1.4.1.9.6.1.101.88.9.1.7.1",
+       2,
+       99
+      ],
+      [
+       "1.3.6.1.4.1.9.6.1.101.88.9.1.13.1",
+       2,
+       1
+      ],
+      [
+       "1.3.6.1.4.1.9.6.1.101.88.11.1.2.1",
+       4,
+       {
+        "$buf": "656467652d696e"
+       }
+      ],
+      [
+       "1.3.6.1.4.1.9.6.1.101.88.11.1.3.1",
+       2,
+       1
+      ],
+      [
+       "1.3.6.1.4.1.9.6.1.101.88.11.1.4.1",
+       2,
+       2
+      ],
+      [
+       "1.3.6.1.4.1.9.6.1.101.88.39.1.2.1.1",
+       2,
+       1
+      ],
+      [
+       "1.3.6.1.4.1.9.6.1.101.88.39.1.3.1.1",
+       2,
+       1
+      ],
+      [
+       "1.3.6.1.4.1.9.6.1.101.88.39.1.4.1.1",
+       2,
+       1
+      ],
+      [
+       "1.3.6.1.4.1.9.6.1.101.88.46.1.2.1",
+       2,
+       3
+      ]
+     ]
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/qos/policy/delete": {
+   "post": {
+    "operationId": "post_api_qos_policy_delete",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "index": {
+          "type": "integer"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target",
+         "index"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "index": {
+           "type": "integer"
+          },
+          "ok": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "ok",
+          "index"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "index": 1,
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/qos/policy/delete",
+     "varbinds": [
+      [
+       "1.3.6.1.4.1.9.6.1.101.88.11.1.2.1",
+       4,
+       {
+        "$buf": "656467652d696e"
+       }
+      ],
+      [
+       "1.3.6.1.4.1.9.6.1.101.88.11.1.3.1",
+       2,
+       1
+      ],
+      [
+       "1.3.6.1.4.1.9.6.1.101.88.11.1.4.1",
+       2,
+       2
+      ],
+      [
+       "1.3.6.1.4.1.9.6.1.101.88.46.1.2.1",
+       2,
+       3
+      ]
+     ]
     },
     "x-verified": true,
     "x-writes-switch": true
@@ -12949,6 +14565,78 @@
      },
      "status": 200,
      "url": "/api/qos/port-trust"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/qos/ports-trusted": {
+   "post": {
+    "operationId": "post_api_qos_ports_trusted",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "on": {
+          "type": "boolean"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target",
+         "on"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "on": {
+           "type": "boolean"
+          },
+          "ok": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "ok",
+          "on"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "on": true,
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/qos/ports-trusted",
+     "varbinds": [
+      [
+       "1.3.6.1.4.1.9.6.1.101.88.46.1.2.1",
+       2,
+       3
+      ]
+     ]
     },
     "x-verified": true,
     "x-writes-switch": true
@@ -13354,10 +15042,14 @@
              },
              "trust": {
               "type": "boolean"
+             },
+             "policyIn": {
+              "type": "integer"
              }
             },
             "required": [
              "ifIndex",
+             "policyIn",
              "queueProfile",
              "queueShaper",
              "rateLimit",
@@ -13441,6 +15133,356 @@
             "type": "object"
            },
            "type": "array"
+          },
+          "dscpOverride": {
+           "type": [
+            "boolean",
+            "null"
+           ]
+          },
+          "advancedPortsTrusted": {
+           "type": [
+            "boolean",
+            "null"
+           ]
+          },
+          "dscpOverrideMap": {
+           "items": {
+            "properties": {
+             "dscp": {
+              "type": "integer"
+             },
+             "to": {
+              "type": "integer"
+             }
+            },
+            "required": [
+             "dscp",
+             "to"
+            ],
+            "type": "object"
+           },
+           "type": "array"
+          },
+          "policedDscpMap": {
+           "items": {
+            "properties": {
+             "dscp": {
+              "type": "integer"
+             },
+             "exceed": {
+              "type": "integer"
+             },
+             "violate": {
+              "type": "integer"
+             }
+            },
+            "required": [
+             "dscp",
+             "violate",
+             "exceed"
+            ],
+            "type": "object"
+           },
+           "type": "array"
+          },
+          "iscsi": {
+           "properties": {
+            "on": {
+             "type": "boolean"
+            },
+            "vpt": {
+             "type": "integer"
+            },
+            "dscp": {
+             "type": "integer"
+            },
+            "queue": {
+             "type": "integer"
+            },
+            "flows": {
+             "items": {
+              "properties": {
+               "port": {
+                "type": "integer"
+               },
+               "address": {
+                "type": "string"
+               },
+               "index": {
+                "type": "string"
+               }
+              },
+              "required": [
+               "port",
+               "address",
+               "index"
+              ],
+              "type": "object"
+             },
+             "type": "array"
+            }
+           },
+           "required": [
+            "on",
+            "flows",
+            "vpt",
+            "dscp",
+            "queue"
+           ],
+           "type": [
+            "null",
+            "object"
+           ]
+          },
+          "advanced": {
+           "properties": {
+            "classes": {
+             "items": {
+              "properties": {
+               "index": {
+                "type": "integer"
+               },
+               "name": {
+                "type": "string"
+               },
+               "matchAll": {
+                "type": "boolean"
+               },
+               "acls": {
+                "items": {
+                 "type": "string"
+                },
+                "type": "array"
+               },
+               "action": {
+                "type": [
+                 "string",
+                 "null"
+                ]
+               },
+               "value": {
+                "type": [
+                 "integer",
+                 "null"
+                ]
+               },
+               "policer": {
+                "type": [
+                 "integer",
+                 "null"
+                ]
+               }
+              },
+              "required": [
+               "index",
+               "name",
+               "matchAll",
+               "acls",
+               "action",
+               "value",
+               "policer"
+              ],
+              "type": "object"
+             },
+             "type": "array"
+            },
+            "policers": {
+             "items": {
+              "properties": {
+               "index": {
+                "type": "integer"
+               },
+               "name": {
+                "type": "string"
+               },
+               "type": {
+                "type": [
+                 "string",
+                 "null"
+                ]
+               },
+               "cir": {
+                "type": [
+                 "integer",
+                 "null"
+                ]
+               },
+               "cbs": {
+                "type": [
+                 "integer",
+                 "null"
+                ]
+               },
+               "exceed": {
+                "type": [
+                 "string",
+                 "null"
+                ]
+               },
+               "remark": {
+                "type": [
+                 "integer",
+                 "null"
+                ]
+               }
+              },
+              "required": [
+               "index",
+               "name",
+               "type",
+               "cir",
+               "cbs",
+               "exceed",
+               "remark"
+              ],
+              "type": "object"
+             },
+             "type": "array"
+            },
+            "policies": {
+             "items": {
+              "properties": {
+               "index": {
+                "type": "integer"
+               },
+               "name": {
+                "type": "string"
+               },
+               "bound": {
+                "type": "boolean"
+               },
+               "classes": {
+                "items": {
+                 "properties": {
+                  "priority": {
+                   "type": "integer"
+                  },
+                  "class": {
+                   "type": "integer"
+                  }
+                 },
+                 "required": [
+                  "priority",
+                  "class"
+                 ],
+                 "type": "object"
+                },
+                "type": "array"
+               }
+              },
+              "required": [
+               "index",
+               "name",
+               "bound",
+               "classes"
+              ],
+              "type": "object"
+             },
+             "type": "array"
+            },
+            "bindings": {
+             "items": {
+              "properties": {
+               "ifIndex": {
+                "type": "integer"
+               },
+               "policy": {
+                "type": "integer"
+               }
+              },
+              "required": [
+               "ifIndex",
+               "policy"
+              ],
+              "type": "object"
+             },
+             "type": "array"
+            },
+            "acls": {
+             "items": {
+              "properties": {
+               "index": {
+                "type": "integer"
+               },
+               "name": {
+                "type": "string"
+               },
+               "type": {
+                "type": [
+                 "string",
+                 "null"
+                ]
+               }
+              },
+              "required": [
+               "index",
+               "name",
+               "type"
+              ],
+              "type": "object"
+             },
+             "type": "array"
+            }
+           },
+           "required": [
+            "acls",
+            "bindings",
+            "classes",
+            "policers",
+            "policies"
+           ],
+           "type": "object"
+          },
+          "tcpCongestion": {
+           "properties": {
+            "on": {
+             "type": "boolean"
+            },
+            "afterReboot": {
+             "type": "boolean"
+            }
+           },
+           "required": [
+            "on",
+            "afterReboot"
+           ],
+           "type": [
+            "null",
+            "object"
+           ]
+          },
+          "vlanRates": {
+           "items": {
+            "properties": {
+             "vlan": {
+              "type": "integer"
+             },
+             "on": {
+              "type": "boolean"
+             },
+             "cir": {
+              "type": [
+               "integer",
+               "null"
+              ]
+             },
+             "cbs": {
+              "type": [
+               "integer",
+               "null"
+              ]
+             }
+            },
+            "required": [
+             "vlan",
+             "on",
+             "cir",
+             "cbs"
+            ],
+            "type": "object"
+           },
+           "type": "array"
           }
          },
          "required": [
@@ -13474,6 +15516,71 @@
     },
     "x-verified": true,
     "x-writes-switch": false
+   }
+  },
+  "/api/qos/tcp-congestion": {
+   "post": {
+    "operationId": "post_api_qos_tcp_congestion",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "on": {
+          "type": "boolean"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target",
+         "on"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "afterReboot": {
+           "type": "boolean"
+          },
+          "ok": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "ok",
+          "afterReboot"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "on": true,
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/qos/tcp-congestion"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
    }
   },
   "/api/qos/trust": {
@@ -13548,6 +15655,94 @@
      },
      "status": 200,
      "url": "/api/qos/trust"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/qos/vlan-rate": {
+   "post": {
+    "operationId": "post_api_qos_vlan_rate",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "vlan": {
+          "type": "integer"
+         },
+         "cir": {
+          "type": "integer"
+         },
+         "cbs": {
+          "type": "integer"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target",
+         "vlan",
+         "cir"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "refused": {
+           "items": {},
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          },
+          "vlan": {
+           "type": "integer"
+          },
+          "cir": {
+           "type": "integer"
+          },
+          "cbs": {
+           "type": "integer"
+          },
+          "ok": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "ok",
+          "vlan",
+          "cir"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "vlan": 10,
+      "cir": 1000,
+      "cbs": 4096,
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/qos/vlan-rate"
     },
     "x-verified": true,
     "x-writes-switch": true
@@ -18469,6 +20664,79 @@
     "x-writes-switch": true
    }
   },
+  "/api/system/password-recovery": {
+   "post": {
+    "operationId": "post_api_system_password_recovery",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "on": {
+          "type": "boolean"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target",
+         "on"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ok": {
+           "type": "boolean"
+          },
+          "on": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "ok",
+          "on",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "on": true,
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/system/password-recovery"
+    },
+    "x-writes-switch": true,
+    "x-verified": true
+   }
+  },
   "/api/system/pnp": {
    "post": {
     "operationId": "post_api_system_pnp",
@@ -18724,6 +20992,66 @@
     "x-writes-switch": true
    }
   },
+  "/api/system/sntp/key/add": {
+   "post": {
+    "operationId": "post_api_system_sntp_key_add",
+    "responses": {
+     "200": {
+      "description": "OK (not yet seen in a sample: the answer is not described)"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-verified": false,
+    "x-writes-switch": false
+   }
+  },
+  "/api/system/sntp/key/delete": {
+   "post": {
+    "operationId": "post_api_system_sntp_key_delete",
+    "responses": {
+     "200": {
+      "description": "OK (not yet seen in a sample: the answer is not described)"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-verified": false,
+    "x-writes-switch": false
+   }
+  },
+  "/api/system/sntp/key/trust": {
+   "post": {
+    "operationId": "post_api_system_sntp_key_trust",
+    "responses": {
+     "200": {
+      "description": "OK (not yet seen in a sample: the answer is not described)"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-verified": false,
+    "x-writes-switch": false
+   }
+  },
+  "/api/system/sntp/restore-defaults": {
+   "post": {
+    "operationId": "post_api_system_sntp_restore_defaults",
+    "responses": {
+     "200": {
+      "description": "OK (not yet seen in a sample: the answer is not described)"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-verified": false,
+    "x-writes-switch": false
+   }
+  },
   "/api/system/sntp/server/add": {
    "post": {
     "operationId": "post_api_system_sntp_server_add",
@@ -18868,6 +21196,21 @@
     },
     "x-verified": true,
     "x-writes-switch": true
+   }
+  },
+  "/api/system/sntp/server/set": {
+   "post": {
+    "operationId": "post_api_system_sntp_server_set",
+    "responses": {
+     "200": {
+      "description": "OK (not yet seen in a sample: the answer is not described)"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-verified": false,
+    "x-writes-switch": false
    }
   },
   "/api/system/status": {
@@ -19043,22 +21386,8 @@
             },
             "pnp": {
              "properties": {
-              "nextTrySec": {
-               "type": "number",
-               "description": "Seconds until the switch looks for its server again, while it waits."
-              },
-              "notReady": {
-               "type": [
-                "string",
-                "null"
-               ]
-              },
               "on": {
                "type": "boolean"
-              },
-              "pending": {
-               "type": "boolean",
-               "description": "On or off was changed and waits for the switch to finish its current look for its server."
               },
               "server": {
                "type": "string"
@@ -19068,177 +21397,170 @@
               },
               "timers": {
                "properties": {
-                "reconnect": {
+                "discoveryMax": {
                  "properties": {
-                  "value": {
-                   "type": "number"
+                  "default": {
+                   "type": "integer"
                   },
                   "manual": {
                    "type": "boolean"
                   },
-                  "default": {
+                  "max": {
                    "type": "integer"
                   },
                   "min": {
                    "type": "integer"
                   },
-                  "max": {
+                  "value": {
                    "type": "integer"
                   }
                  },
                  "required": [
-                  "value",
-                  "manual",
                   "default",
+                  "manual",
+                  "max",
                   "min",
-                  "max"
+                  "value"
                  ],
                  "type": "object"
                 },
                 "discoveryTimeout": {
                  "properties": {
-                  "value": {
-                   "type": "number"
+                  "default": {
+                   "type": "integer"
                   },
                   "manual": {
                    "type": "boolean"
                   },
-                  "default": {
+                  "max": {
                    "type": "integer"
                   },
                   "min": {
                    "type": "integer"
                   },
-                  "max": {
+                  "value": {
                    "type": "integer"
                   }
                  },
                  "required": [
-                  "value",
-                  "manual",
                   "default",
+                  "manual",
+                  "max",
                   "min",
-                  "max"
+                  "value"
                  ],
                  "type": "object"
                 },
                 "factor": {
                  "properties": {
-                  "value": {
-                   "type": "number"
+                  "default": {
+                   "type": "integer"
                   },
                   "manual": {
                    "type": "boolean"
                   },
-                  "default": {
+                  "max": {
                    "type": "integer"
                   },
                   "min": {
                    "type": "integer"
                   },
-                  "max": {
+                  "value": {
                    "type": "integer"
                   }
                  },
                  "required": [
-                  "value",
-                  "manual",
                   "default",
+                  "manual",
+                  "max",
                   "min",
-                  "max"
+                  "value"
                  ],
                  "type": "object"
                 },
-                "discoveryMax": {
+                "reconnect": {
                  "properties": {
-                  "value": {
-                   "type": "number"
+                  "default": {
+                   "type": "integer"
                   },
                   "manual": {
                    "type": "boolean"
                   },
-                  "default": {
+                  "max": {
                    "type": "integer"
                   },
                   "min": {
                    "type": "integer"
                   },
-                  "max": {
+                  "value": {
                    "type": "integer"
                   }
                  },
                  "required": [
-                  "value",
-                  "manual",
                   "default",
+                  "manual",
+                  "max",
                   "min",
-                  "max"
+                  "value"
                  ],
                  "type": "object"
                 },
                 "watchdog": {
                  "properties": {
-                  "value": {
-                   "type": "number"
+                  "default": {
+                   "type": "integer"
                   },
                   "manual": {
                    "type": "boolean"
                   },
-                  "default": {
+                  "max": {
                    "type": "integer"
                   },
                   "min": {
                    "type": "integer"
                   },
-                  "max": {
+                  "value": {
                    "type": "integer"
                   }
                  },
                  "required": [
-                  "value",
-                  "manual",
                   "default",
+                  "manual",
+                  "max",
                   "min",
-                  "max"
+                  "value"
                  ],
                  "type": "object"
                 }
                },
+               "required": [
+                "discoveryMax",
+                "discoveryTimeout",
+                "factor",
+                "reconnect",
+                "watchdog"
+               ],
                "type": "object"
               },
               "transport": {
                "properties": {
+                "kind": {
+                 "type": "string"
+                },
                 "manual": {
                  "type": "boolean"
                 },
-                "protocol": {
-                 "type": "string",
-                 "enum": [
-                  "http",
-                  "https"
-                 ]
-                },
                 "port": {
-                 "type": "number"
+                 "type": "integer"
+                },
+                "protocol": {
+                 "type": "string"
                 },
                 "server": {
                  "type": "string"
                 },
-                "kind": {
-                 "type": "string",
-                 "enum": [
-                  "ipv4",
-                  "ipv6",
-                  "linklocal",
-                  "name",
-                  ""
-                 ]
-                },
                 "vlan": {
-                 "type": [
-                  "integer",
-                  "null"
-                 ]
+                 "description": "Only seen as null in the samples, so its type is not described yet."
                 }
                },
                "required": [
@@ -19251,12 +21573,8 @@
                 "manual": {
                  "type": "boolean"
                 },
-                "name": {
-                 "type": "string"
-                },
                 "password": {
-                 "type": "boolean",
-                 "description": "Whether a password was set by hand; the password itself is never read."
+                 "type": "boolean"
                 }
                },
                "required": [
@@ -19269,7 +21587,10 @@
              "required": [
               "on",
               "server",
-              "state"
+              "state",
+              "timers",
+              "transport",
+              "user"
              ],
              "type": "object"
             }
@@ -19285,6 +21606,12 @@
            "properties": {
             "clock": {
              "type": "string"
+            },
+            "dhcpZone": {
+             "type": "boolean"
+            },
+            "dhcpZoneLearned": {
+             "description": "Only seen as null in the samples, so its type is not described yet."
             },
             "dst": {
              "properties": {
@@ -19382,14 +21709,35 @@
             "now": {
              "type": "string"
             },
+            "pcClock": {
+             "type": "boolean"
+            },
             "servers": {
              "items": {
               "properties": {
                "address": {
                 "type": "string"
                },
+               "delayMs": {
+                "type": "number"
+               },
+               "keyId": {
+                "type": "integer"
+               },
                "kind": {
                 "type": "string"
+               },
+               "lastRequest": {
+                "type": "string"
+               },
+               "lastResponse": {
+                "type": [
+                 "null",
+                 "string"
+                ]
+               },
+               "offsetMs": {
+                "type": "number"
                },
                "polled": {
                 "type": "boolean"
@@ -19403,7 +21751,12 @@
               },
               "required": [
                "address",
+               "delayMs",
+               "keyId",
                "kind",
+               "lastRequest",
+               "lastResponse",
+               "offsetMs",
                "polled",
                "status",
                "stratum"
@@ -19414,14 +21767,26 @@
             },
             "sntp": {
              "properties": {
+              "anycast": {
+               "type": "string"
+              },
               "auth": {
                "type": "boolean"
+              },
+              "broadcast": {
+               "type": "string"
+              },
+              "keys": {
+               "type": "array"
               },
               "ownStratum": {
                "type": "integer"
               },
               "poll": {
                "type": "boolean"
+              },
+              "pollIntervalSec": {
+               "type": "integer"
               },
               "port": {
                "type": "integer"
@@ -19453,9 +21818,13 @@
               }
              },
              "required": [
+              "anycast",
               "auth",
+              "broadcast",
+              "keys",
               "ownStratum",
               "poll",
+              "pollIntervalSec",
               "port",
               "sinceSyncSec",
               "synced",
@@ -19478,9 +21847,12 @@
            },
            "required": [
             "clock",
+            "dhcpZone",
+            "dhcpZoneLearned",
             "dst",
             "method",
             "now",
+            "pcClock",
             "servers",
             "sntp",
             "totalOffsetSec",
@@ -19724,6 +22096,21 @@
     },
     "x-verified": true,
     "x-writes-switch": true
+   }
+  },
+  "/api/system/time": {
+   "post": {
+    "operationId": "post_api_system_time",
+    "responses": {
+     "200": {
+      "description": "OK (not yet seen in a sample: the answer is not described)"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-verified": false,
+    "x-writes-switch": false
    }
   },
   "/api/system/timezone": {

@@ -177,7 +177,7 @@ func TestSSHKeysAddShowDelete(t *testing.T) {
 	row.ToContainText("RSA")
 	row.GetByRole("button", Name("Delete")).Click()
 	c.GetByText("joe will need a password to sign in over SSH.").ToBeVisible()
-	row.GetByRole("button", Name("Confirm?")).Click()
+	row.GetByRole("button", Name(R(`^Tap again to `))).Click()
 	c.GetByText("No user has a key on the switch.").ToBeVisible()
 }
 
@@ -200,7 +200,7 @@ func TestSSHServerTurnsOldAlgorithmsOff(t *testing.T) {
 	kex.ToContainText("diffie-hellman-group14-sha1 (old)")
 	c.GetByRole("button", Name("Turn off old algorithms")).Click()
 	p.GetByText(R(`SSH clients too old for SHA-2`)).ToBeVisible()
-	c.GetByRole("button", Name("Turn them off?")).Click()
+	c.GetByRole("button", Name("Tap again to turn them off")).Click()
 	kex.NotToContainText("(old)")
 	c.GetByRole("row", Name(R(`^Host key signature `))).ToHaveText(R(`rsa-sha2-512, rsa-sha2-256\s*Change`))
 }
@@ -231,5 +231,5 @@ func TestSSHServerHostKeyWarnsTwice(t *testing.T) {
 	row.GetByRole("button", Name("Use the switch’s own")).ToHaveCount(0)
 	row.GetByRole("button", Name("Make new")).Click()
 	p.GetByText(R(`The old key cannot be brought back`)).ToBeVisible()
-	row.GetByRole("button", Name("Replace the key?")).ToBeVisible()
+	row.GetByRole("button", Name("Tap again to replace the key")).ToBeVisible()
 }
