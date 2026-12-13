@@ -1482,7 +1482,7 @@
     // The stack, laid out as the switch's own Stack Management page (43-stack.js).
     { key: 'stackmgmt', title: 'Stack Management', page: 'stack', untitled: true, needs: () => true },
     { key: 'system', title: 'Clock and time servers', page: 'system', needs: () => true,
-      pages: { system: { title: 'System Time and SNTP', sections: ['Clock', 'Time servers'] },
+      pages: { system: { title: 'System Time and SNTP', sections: ['Clock', 'SNTP unicast', 'SNTP multicast and anycast', 'SNTP authentication'] },
         users: { title: 'User Accounts', sections: ['Local users'] },
         mgmtaccess: { title: 'Access Profiles and Profile Rules', sections: ['Management access', 'Management access rules'], hideRows: ['ssh', 'telnet', 'https', 'http'] },
         tcpudp: { title: 'TCP/UDP Services', sections: ['Management access'], hideRows: ['acl'] },
@@ -15722,19 +15722,82 @@
     return true;
   }
 
-  // Add a time server: an IPv4 address or a host name.
-  function addServerRow(s) {
+  // A time in milliseconds: "12 ms", "-0.4 ms", "1.25 s".
+  function msWords(ms) {
+    if (ms == null) return '—';
+    const a = Math.abs(ms);
+    if (a >= 1000) return (ms / 1000).toFixed(2).replace(/\.?0+$/, '') + ' s';
+    return (a >= 10 ? Math.round(ms) : Number(ms.toFixed(1))) + ' ms';
+  }
+
+  // When a server last answered, as time ago by the switch's own clock (UTC
+  // on both sides), else "Never".
+  function lastAnswerWords(utc, t) {
+    if (!utc) return 'Never';
+    const at = Date.parse(utc.replace(' ', 'T') + 'Z');
+    const nowLocal = t.now ? Date.parse(t.now.replace(' ', 'T') + 'Z') : NaN;
+    const nowUtc = nowLocal - (Number(t.totalOffsetSec) || 0) * 1000;
+    if (isNaN(at) || isNaN(nowUtc)) return utc + ' UTC';
+    const secs = Math.round((nowUtc - at) / 1000);
+    return secs < 0 ? utc + ' UTC' : agoWords(secs);
+  }
+
+  // Add a time server: an IPv4 address or a host name, and the key it signs with.
+  function addServerRow(s, p, keyOptions) {
     const row = el('div', 'maint-row');
     const addr = textInput('', 'time.example.com'); addr.size = 24; addr.autocomplete = 'off';
+    addr.setAttribute('aria-label', 'Time server');
+    const key = selectInput(keyOptions, '0');
+    key.setAttribute('aria-label', 'Key number for the new server');
+    p._sysServerKey = key; p._sysServerKeySeen = keyOptions.map((o) => o.value).join(',');
     const add = el('button', 'btn', 'Add server'); add.type = 'button';
     add.addEventListener('click', (e) => {
       if (!addr.value.trim()) { toast('Enter a time server address or host name.', 'error'); return; }
-      panelWrite('system', e.currentTarget, s, '/api/system/sntp/server/add', { address: addr.value.trim() }, 'Add time server',
+      panelWrite('system', e.currentTarget, s, '/api/system/sntp/server/add', { address: addr.value.trim(), keyId: Number(key.value) }, 'Add time server',
         () => { addr.value = ''; });
     });
     row.appendChild(field('Time server', addr));
+    row.appendChild(field('Key number', key));
     row.appendChild(add);
     return row;
+  }
+
+  // Add an SNTP authentication key: its number, the key, the algorithm, trusted.
+  const KEY_ALGORITHMS = [{ label: 'MD5', value: 'md5' }, { label: 'SHA-1', value: 'sha1' },
+    { label: 'SHA-256', value: 'sha2-256' }, { label: 'HMAC-SHA-256', value: 'hmac-sha2-256' }];
+  function addKeyRow(s) {
+    const wrap = el('div');
+    const warn = cleartextWarning(s, 'the key');
+    if (warn) wrap.appendChild(warn);
+    const row = el('div', 'maint-row');
+    const id = numberBox('', 1, 4294967295, 'Key number'); id.placeholder = '1';
+    const key = passwordBox('1 to 32 characters');
+    key.input.maxLength = 32; key.input.setAttribute('aria-label', 'Authentication key');
+    key.row.querySelector('button').setAttribute('aria-label', 'Show the authentication key');
+    const alg = selectInput(KEY_ALGORITHMS, 'md5'); alg.setAttribute('aria-label', 'Algorithm');
+    const trusted = selectInput([{ label: 'Trusted', value: '1' }, { label: 'Not trusted', value: '0' }], '1');
+    trusted.setAttribute('aria-label', 'Trust');
+    const add = el('button', 'btn', 'Add key'); add.type = 'button';
+    // A key typed without SNMPv3 privacy takes a second tap (B8).
+    withConfirm(add, (e) => {
+      if (!id.value) { toast('Enter a key number.', 'error'); return; }
+      if (!key.input.value) { toast('Enter the key.', 'error'); return; }
+      panelWrite('system', e.currentTarget, s, '/api/system/sntp/key/add',
+        { id: Number(id.value), key: key.input.value, algorithm: alg.value, trusted: trusted.value === '1' }, 'Add key',
+        () => { id.value = ''; key.input.value = ''; });
+    }, { label: 'Add key', when: () => !sessionHasPrivacy(s), confirmText: 'Tap again to send it as plain text' });
+    row.appendChild(field('Key number', id));
+    row.appendChild(field('Authentication key', key.row));
+    row.appendChild(field('Algorithm', alg));
+    row.appendChild(field('Trust', trusted));
+    row.appendChild(add);
+    wrap.appendChild(row);
+    return wrap;
+  }
+
+  // An algorithm's name as the add row shows it.
+  function keyAlgorithmWords(v) {
+    return (KEY_ALGORITHMS.find((a) => a.value === v) || { label: v ? String(v).toUpperCase() : '—' }).label;
   }
 
   // Add a local user: name, password twice, privilege.
@@ -15901,27 +15964,107 @@
         (t.dst && t.dst.rule && t.dst.rule.preset === 'custom' ? ' From ' + dstPointWords(t.dst.rule.start) + ' to ' + dstPointWords(t.dst.rule.end) + '.' : ''),
         { cellNode: actGroup([actBtn('Change', () => openTabbedPopout(s, 'Summer time', [summerTimeTab(s)], []), null, 'Change summer time')]),
           sig: 'dst:' + JSON.stringify(t.dst || {}) }),
-      settingRow('sntp', 'SNTP', 'Keeps the clock right from the time servers below.' +
-        (!sntp.sinceSyncSec ? '' : ' Last synchronized ' + agoWords(sntp.sinceSyncSec) + '.') +
-        (sntp.synced ? ' Following ' + sntp.synced.address + (sntp.synced.stratum ? ', stratum ' + sntp.synced.stratum : '') + '.'
-          : (sntp.unicast && sntp.synced === null ? ' Not following any server now.' : '')) + (sntp.auth ? ' Authentication is on.' : ''),
-        sntp.unicast == null ? { v: 'Not reported' } : toggleCell(!!sntp.unicast, (btn) => panelWrite('system', btn, s, '/api/system/sntp', { on: !sntp.unicast },
-          sntp.unicast ? 'Turn SNTP off' : 'Turn SNTP on'), { label: 'SNTP' }))
+      settingRow('source', 'Clock source', 'SNTP servers keep the clock right. Off, the switch runs on its own clock.',
+        t.method == null ? { v: 'Not reported' } : toggleCell(t.method === 'sntp', (btn) => panelWrite('system', btn, s, '/api/system/time', { setting: 'source', on: t.method !== 'sntp' },
+          t.method === 'sntp' ? 'Stop using SNTP as the clock source' : 'Use SNTP as the clock source'), { label: 'Clock source: SNTP servers' })),
+      settingRow('pcClock', 'Set from a browser', 'When the clock has no other source, the switch takes the time from the computer that signs in to its own web page.',
+        toggleCell(t.pcClock, (btn) => panelWrite('system', btn, s, '/api/system/time', { setting: 'pcClock', on: !t.pcClock },
+          t.pcClock ? 'Stop setting the clock from a browser' : 'Set the clock from a browser'), { label: 'Set the clock from a browser' })),
+      settingRow('dhcpZone', 'Time zone from DHCP', 'Takes the time zone and summer time from the DHCP server (option 100) instead of the settings above.' +
+        (t.dhcpZoneLearned ? ' Learned ' + utcOffsetWords({ zoneOffset: t.dhcpZoneLearned.offset, zoneCode: t.dhcpZoneLearned.code }) + '.' : ''),
+        toggleCell(t.dhcpZone, (btn) => panelWrite('system', btn, s, '/api/system/time', { setting: 'dhcpZone', on: !t.dhcpZone },
+          t.dhcpZone ? 'Stop taking the time zone from DHCP' : 'Take the time zone from DHCP'), { label: 'Time zone from DHCP' }))
     ]);
 
-    sub('Time servers', 'An IPv4 address or a host name. The switch asks each one it polls.');
+    // ---- SNTP Unicast (the switch's SNTP Unicast page) ----
+    if (!s._ktReconcile) {
+      const restore = el('button', 'btn head-btn', 'Restore default servers'); restore.type = 'button';
+      withConfirm(restore, (e) => panelWrite('system', e.currentTarget, s, '/api/system/sntp/restore-defaults', {}, 'Restore the default time servers'),
+        { label: 'Restore default servers', danger: true, confirmText: 'Tap again to restore',
+          explain: 'Removes every time server added by hand and puts back the switch’s own.' });
+      sub('SNTP unicast', 'An IPv4 address or a host name for each server. The switch asks each one it polls.', restore);
+    }
+    mountSettings(body, s, p, 'system:unicast', [
+      settingRow('sntp', 'SNTP client', 'Asks the time servers below.' +
+        (!sntp.sinceSyncSec ? '' : ' Last synchronized ' + agoWords(sntp.sinceSyncSec) + '.') +
+        (sntp.synced ? ' Following ' + sntp.synced.address + (sntp.synced.stratum ? ', stratum ' + sntp.synced.stratum : '') + '.'
+          : (sntp.unicast && sntp.synced === null ? ' Not following any server now.' : '')),
+        sntp.unicast == null ? { v: 'Not reported' } : toggleCell(!!sntp.unicast, (btn) => panelWrite('system', btn, s, '/api/system/sntp', { on: !sntp.unicast },
+          sntp.unicast ? 'Turn SNTP off' : 'Turn SNTP on'), { label: 'SNTP client' })),
+      settingRow('poll', 'Polling', 'Asks the servers again every poll interval. Off, it asks once, when the switch starts.',
+        toggleCell(sntp.poll, (btn) => panelWrite('system', btn, s, '/api/system/time', { setting: 'poll', on: !sntp.poll }, sntp.poll ? 'Turn polling off' : 'Turn polling on'), { label: 'Polling' })),
+      settingRow('interval', 'Poll interval', 'Seconds between polls, 60 to 86400. The switch’s default is 1024.',
+        sntp.pollIntervalSec == null ? { v: 'Not reported' } : { cellNode: numberSet(sntp.pollIntervalSec, 60, 86400,
+          (n, btn) => panelWrite('system', btn, s, '/api/system/time', { setting: 'interval', value: n }, 'Set the poll interval'), 'Poll interval, seconds', 's'), sig: 'iv:' + sntp.pollIntervalSec })
+    ]);
+
+    const keys = sntp.keys || [];
+    const keyOptions = [{ label: 'None', value: '0' }].concat(keys.map((k) => ({ label: 'Key ' + k.id, value: String(k.id) })));
     const servers = t.servers || [];
     if (servers.length) {
-      mountInto(body, s, p, 'system:sntp', ['Server', 'Asked', 'Stratum', 'Status', ''], servers.map((x) => ({
+      mountInto(body, s, p, 'system:sntp', ['Server', 'Polled', 'Stratum', 'Status', 'Last answer', 'Offset · delay', 'Key', ''], servers.map((x) => ({
         key: 'sntp:' + x.address,
-        cells: [{ v: x.address, mono: true }, { v: x.polled == null ? '—' : (x.polled ? 'Yes' : 'No') },
+        cells: [{ v: x.address, mono: true },
+          toggleCell(x.polled, (btn) => panelWrite('system', btn, s, '/api/system/sntp/server/set', { address: x.address, polled: !x.polled }, x.polled ? 'Stop polling ' + x.address : 'Poll ' + x.address),
+            { label: 'Poll ' + x.address }),
           { v: x.stratum == null ? '—' : String(x.stratum), mono: true },
           { pill: SERVER_PILL[x.status] || 'idle', v: { up: 'Answering', down: 'Not answering', inProcess: 'Asking' }[x.status] || sentenceCase(x.status || 'unknown') },
+          { v: lastAnswerWords(x.lastResponse, t) },
+          { v: x.offsetMs == null || !x.lastResponse ? '—' : msWords(x.offsetMs) + ' · ' + msWords(x.delayMs), mono: true },
+          { cellNode: selectSet(keyOptions.some((o) => o.value === String(x.keyId || 0)) ? keyOptions : keyOptions.concat([{ label: 'Key ' + x.keyId, value: String(x.keyId) }]),
+            String(x.keyId || 0), (v, btn) => panelWrite('system', btn, s, '/api/system/sntp/server/set', { address: x.address, keyId: Number(v) }, 'Set the key for ' + x.address), 'Key for ' + x.address),
+          sig: 'k:' + (x.keyId || 0) + ':' + keyOptions.map((o) => o.value).join(',') },
           { cellNode: actGroup([actBtnConfirm('Remove', (e) => panelWrite('system', e.currentTarget, s,
             '/api/system/sntp/server/delete', { address: x.address }, 'Remove time server'), 'danger', 'Stop using this time server')]), sig: 'del' }]
       })));
     } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No time server is set.'));
-    if (!s._ktReconcile) body.appendChild(addServerRow(s));
+    if (!s._ktReconcile) body.appendChild(addServerRow(s, p, keyOptions));
+    else if (p._sysServerKey && p._sysServerKeySeen !== keyOptions.map((o) => o.value).join(',')) {
+      // A key added or removed since the full paint: the new server's choices follow.
+      const was = p._sysServerKey.value;
+      clear(p._sysServerKey);
+      for (const o of keyOptions) { const opt = el('option', null, o.label); opt.value = o.value; p._sysServerKey.appendChild(opt); }
+      p._sysServerKey.value = keyOptions.some((o) => o.value === was) ? was : '0';
+      p._sysServerKeySeen = keyOptions.map((o) => o.value).join(',');
+    }
+
+    // ---- SNTP Multicast/Anycast ----
+    sub('SNTP multicast and anycast', 'Time the switch takes from servers that send to the whole network, without asking.');
+    const clientRow = (mode, fam, title, desc) => {
+      const cur = sntp[mode];
+      if (cur == null) return settingRow(mode + fam, title, desc, { v: 'Not reported' });
+      const v4 = cur === 'both' || cur === 'ipv4';
+      const v6 = cur === 'both' || cur === 'ipv6';
+      const on = fam === '4' ? v4 : v6;
+      const want = fam === '4' ? { ipv4: !v4, ipv6: v6 } : { ipv4: v4, ipv6: !v6 };
+      return settingRow(mode + fam, title, desc, toggleCell(on, (btn) => panelWrite('system', btn, s, '/api/system/time', Object.assign({ setting: mode }, want),
+        (on ? 'Turn off ' : 'Turn on ') + title.toLowerCase()), { label: title }));
+    };
+    mountSettings(body, s, p, 'system:multicast', [
+      clientRow('broadcast', '4', 'IPv4 multicast client', 'Takes the time from SNTP broadcasts on IPv4.'),
+      clientRow('broadcast', '6', 'IPv6 multicast client', 'Takes the time from SNTP multicasts on IPv6.'),
+      clientRow('anycast', '4', 'IPv4 anycast client', 'Finds a time server by asking the whole IPv4 network, then follows the first that answers.'),
+      clientRow('anycast', '6', 'IPv6 anycast client', 'Finds a time server by asking the whole IPv6 network, then follows the first that answers.')
+    ]);
+
+    // ---- SNTP Authentication ----
+    sub('SNTP authentication', 'Only trusts time from servers that sign it with one of these keys. Give a server its key in the list above.');
+    mountSettings(body, s, p, 'system:auth', [
+      settingRow('auth', 'Authentication', keys.some((k) => k.trusted) ? 'Time from a server without a trusted key is ignored.' : 'Add a trusted key before turning this on, or no server is trusted.',
+        toggleCell(sntp.auth, (btn) => panelWrite('system', btn, s, '/api/system/time', { setting: 'auth', on: !sntp.auth }, sntp.auth ? 'Turn SNTP authentication off' : 'Turn SNTP authentication on'),
+          { label: 'SNTP authentication' }))
+    ]);
+    if (keys.length) {
+      mountInto(body, s, p, 'system:keys', ['Key', 'Algorithm', 'Trusted', ''], keys.map((k) => ({
+        key: 'key:' + k.id,
+        cells: [{ v: String(k.id), mono: true }, { v: keyAlgorithmWords(k.algorithm) },
+          toggleCell(k.trusted, (btn) => panelWrite('system', btn, s, '/api/system/sntp/key/trust', { id: k.id, trusted: !k.trusted },
+            k.trusted ? 'Stop trusting key ' + k.id : 'Trust key ' + k.id), { label: 'Trust key ' + k.id }),
+          { cellNode: actGroup([actBtnConfirm('Remove', (e) => panelWrite('system', e.currentTarget, s,
+            '/api/system/sntp/key/delete', { id: k.id }, 'Remove key'), 'danger', 'Remove this key')]), sig: 'del' }]
+      })));
+    } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No authentication key is set.'));
+    if (!s._ktReconcile) body.appendChild(addKeyRow(s));
 
     // ---- Users ----
     sub('Local users', passwordRulesWords(d.users && d.users.rules));
@@ -20023,7 +20166,7 @@
       }
     }
     const extra = [['Save to startup', 'config'], ['Download the configuration', 'cfgdl'], ['show tech-support', 'cfgdl'], ['Install firmware', 'firmware'],
-      ['Time zone', 'system'], ['Summer time', 'system'], ['SNTP', 'system'], ['Local users', 'users'], ['Management access list', 'mgmtaccess'], ['Plug and Play', 'pnp'], ['Restore a configuration', 'cfghist'], ['SSH and Telnet', 'tcpudp'], ['Communities', 'snmp'], ['Notification recipients', 'snmp'],
+      ['Time zone', 'system'], ['Summer time', 'system'], ['SNTP', 'system'], ['Time servers', 'system'], ['Clock source', 'system'], ['Poll interval', 'system'], ['SNTP authentication', 'system'], ['SNTP multicast and anycast', 'system'], ['Local users', 'users'], ['Management access list', 'mgmtaccess'], ['Plug and Play', 'pnp'], ['Restore a configuration', 'cfghist'], ['SSH and Telnet', 'tcpudp'], ['Communities', 'snmp'], ['Notification recipients', 'snmp'],
       ['RADIUS', 'dot1x'], ['TACACS+', 'dot1x'], ['802.1X', 'dot1x'], ['PortFast', 'stp'], ['BPDU guard', 'stp'], ['Static routes', 'ipv4routes'], ['Routing table', 'ipv4fwd'], ['IPv6 routes', 'ipv6routes'], ['IPv6 addresses', 'ipv6addr'], ['Default gateway', 'ipv4'],
       ['Name servers', 'dns'], ['LLDP', 'neighbors'], ['CDP', 'cdp'], ['Energy saving (EEE)', 'green'], ['Error recovery', 'errrec'], ['Loopback detection', 'loopback'], ['Jumbo frames', 'ports'], ['MAC address table', 'mac'], ['Static MAC address', 'mac'], ['Storm control', 'portsec'], ['Port lock', 'portsec'], ['Port VLAN membership', 'vlanports'],
       ['IGMP snooping', 'mcast'], ['MLD snooping', 'mcast'], ['Phone makers (OUI)', 'voice'], ['Trusted ports', 'dhcpsrv'], ['ARP inspection', 'dhcpsrv'], ['DHCP snooping', 'dhcpsrv'], ['IP source guard', 'dhcpsrv'], ['DHCP relay', 'dhcpsrv'], ['DHCP servers', 'dhcpsrv'], ['SYN flood', 'dos'], ['Martian addresses', 'dos'],

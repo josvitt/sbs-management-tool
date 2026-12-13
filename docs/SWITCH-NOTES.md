@@ -232,6 +232,42 @@ Read from a C1300 (25 Nov 2026, firmware 4.1.9.92):
   is also taken and shows in table 17 as well. Destroy removes a row.
   `addSntpServer` sends the one form and reads the row back; IPv6 servers
   (type 2) are not offered until a switch-made one is seen.
+- **The rest of Time Settings is one SET each** (probe `time-probe`, 13 Dec
+  2026, 4.1.9.92, every write read back, the running configuration fetched
+  after each, then put back, RESTORED OK). `rlTimeSyncMethod` (92.1.5) none(1)
+  is `no clock source sntp`, sntp(2) the default.
+  `rlAutomaticClockSetFromPCEnabled` (92.1.18) true is `clock source browser`.
+  `rlDhcpTimezoneOptionEnabled` (92.1.17) true is `clock dhcp timezone`; the
+  zone it learns is row 2 (dynamic) of `rlTimeZoneTable` (92.1.15.1), empty on
+  .253. `rlSntpUnicastPollState` (92.2.2.5) false is `no sntp unicast client
+  poll`. `rlSntpNtpConfigPollInterval` (92.2.1.4) took 60, 86400 and also 59,
+  below the CLI's range, so the app keeps to 60 to 86400. It has no CLI line
+  of its own: the running configuration shows it as `snmp-server set
+  rlSntpNtpConfigPollInterval rlSntpNtpConfigPollInterval 600` (lab test
+  `time`, 13 Dec 2026).
+  `rlSntpBroadcastAdminState` and `rlSntpAnycastAdminState` (92.2.2.3, .4):
+  enabled(1) is `sntp broadcast|anycast client enable both`,
+  ipv4OnlyEnabled(3) `... ipv4`, ipv6OnlyEnabled(4) `... ipv6`, disabled(2)
+  no line. `rlSntpAuthenticationState` (92.2.2.8) enabled is `sntp
+  authenticate`.
+- **SNTP authentication keys** (`rlSntpAuthenticationTable`, 92.2.2.13.1,
+  index the key number): a key made by the configuration line `sntp
+  authentication-key 4242 md5 ...` reads column 3 (state, enabled 1 is
+  trusted) 1, 4 (row status) 1, 5 (algorithm, md5 1 sha1 2 sha2-256 3
+  hmac-sha2-256 4) 1. Over SNMP the key, state, algorithm and createAndGo in
+  one PDU make the same row; state and algorithm change with one SET; destroy
+  removes it. A key made over SNMP shows in the running configuration only
+  as a `!` line, never as `sntp authentication-key`. Column 2, the key, is
+  never read. A server's key is column 9 of
+  the server table (Unsigned32, 0 none), taken in the create PDU or alone on
+  an active row: `sntp server 192.0.2.11 poll key 4242`; column 3 not polled
+  drops `poll`.
+- **Server stats in `rlSntpConfigServerInetTable`**: column 5 last response
+  and 11 last request are NTP timestamps (8 bytes, seconds since 1900, 32.32,
+  zero for never); 7 offset is 8 bytes 32.32, read as signed; 8 delay is 4
+  bytes signed 16.16 and reads negative at times (ffff8d2b, -0.45 s) on a
+  server that answers. `rlSntpRestoreDefaultServers` (92.2.2.19) true removes
+  the servers made by hand and puts the defaults back.
 - **Users are added and passwords changed over SNMP, but the switch answers
   CommitFailed when it has done it** (probe of 1 Dec 2026, 4.1.9.92, a strong
   random password, a sign-in over SSH as the check). A createAndGo of

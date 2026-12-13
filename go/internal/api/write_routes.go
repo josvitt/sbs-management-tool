@@ -48,7 +48,7 @@ func appAddress(b map[string]any) *string {
 }
 
 // routes/system.js
-var systemUserError = regexp.MustCompile(`must|is shown only|cannot|already|only admin|would leave|not a valid|not supported|Enter a|no user called|turned down|is not a time server|stop this app|is the list in use|has no rule|no list called|could not work out its own address`)
+var systemUserError = regexp.MustCompile(`must|is shown only|cannot|already|only admin|would leave|not a valid|not supported|Enter a|no user called|turned down|is not a time server|stop this app|is the list in use|has no rule|no list called|could not work out its own address|Say whether|is not on the switch|is already on the switch`)
 
 func (s *Server) systemWrites() {
 	w := func(path, what string, fn writeFn) { s.writeRoute("system", path, what, fn, systemUserError, nil) }
@@ -57,7 +57,15 @@ func (s *Server) systemWrites() {
 	w("/api/system/timezone", "Time zone set", func(r *R, b map[string]any) (M, error) { return r.SetTimeZone(b["offset"], b["code"]) })
 	w("/api/system/summer-time", "Summer time set", func(r *R, b map[string]any) (M, error) { return r.SetSummerTime(b) })
 	w("/api/system/sntp", "SNTP turned on or off", func(r *R, b map[string]any) (M, error) { return r.SetSntp(reads.Truthy(b["on"])) })
-	w("/api/system/sntp/server/add", "Time server added", func(r *R, b map[string]any) (M, error) { return r.AddSntpServer(b["address"]) })
+	w("/api/system/sntp/server/add", "Time server added", func(r *R, b map[string]any) (M, error) { return r.AddSntpServer(b["address"], b["keyId"]) })
+	w("/api/system/sntp/server/set", "Time server changed", func(r *R, b map[string]any) (M, error) { return r.SetSntpServer(b) })
+	w("/api/system/sntp/restore-defaults", "Default time servers put back", func(r *R, b map[string]any) (M, error) { return r.RestoreSntpServers() })
+	w("/api/system/sntp/key/add", "SNTP authentication key added", func(r *R, b map[string]any) (M, error) { return r.AddSntpKey(b) })
+	w("/api/system/sntp/key/trust", "SNTP authentication key trusted or not", func(r *R, b map[string]any) (M, error) {
+		return r.SetSntpKeyTrusted(b["id"], reads.Truthy(b["trusted"]))
+	})
+	w("/api/system/sntp/key/delete", "SNTP authentication key removed", func(r *R, b map[string]any) (M, error) { return r.DeleteSntpKey(b["id"]) })
+	w("/api/system/time", "Time setting changed", func(r *R, b map[string]any) (M, error) { return r.SetTimeSetting(b) })
 	w("/api/system/sntp/server/delete", "Time server removed", func(r *R, b map[string]any) (M, error) { return r.RemoveSntpServer(b["address"]) })
 	w("/api/system/clock", "Clock set", func(r *R, b map[string]any) (M, error) { return r.SetClock(b["local"]) })
 	w("/api/system/user/privilege", "Local user privilege changed", func(r *R, b map[string]any) (M, error) {

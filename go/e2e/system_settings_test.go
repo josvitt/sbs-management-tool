@@ -92,3 +92,33 @@ func TestPlugAndPlaySettings(t *testing.T) {
 	pp.Click()
 	pp.ToHaveText("Off")
 }
+
+// The SNTP settings beyond the server list, on the recording of .253: the
+// IPv4 multicast client turned on, the poll interval set, an authentication
+// key added and given to a server.
+func TestSntpMulticastIntervalAndKey(t *testing.T) {
+	p := open(t)
+	openSection(p, "Administration", "Time Settings")
+	sw := p.GetByRole("switch", Name("IPv4 multicast client"))
+	sw.ToHaveText("Off")
+	sw.Click()
+	sw.ToHaveText("On")
+	p.GetByRole("switch", Name("IPv6 multicast client")).ToHaveText("Off")
+
+	p.GetByRole("spinbutton", Name("Poll interval, seconds")).Fill("600")
+	p.GetByRole("row", Name(R(`^Poll interval`))).GetByRole("button", Name("Set"), Exact()).Click()
+	p.GetByRole("spinbutton", Name("Poll interval, seconds")).ToHaveValue("600")
+
+	p.GetByRole("spinbutton", Name("Key number")).Fill("7")
+	p.Locator(`input[aria-label="Authentication key"]`).Fill("Lab-Only-Key")
+	p.GetByRole("button", Name("Add key")).Click()
+	// Not SNMPv3 with privacy: a second tap sends the key.
+	p.GetByRole("button", Name("Tap again to send it as plain text")).Click()
+	p.GetByRole("row", Name(R(`^7 MD5`))).ToBeVisible()
+	p.GetByText("Lab-Only-Key").ToHaveCount(0)
+
+	row := p.GetByRole("row", Name(R(`^pool\.ntp\.org`)))
+	row.GetByRole("combobox", Name("Key for pool.ntp.org")).SelectOption("7")
+	row.GetByRole("button", Name("Set"), Exact()).Click()
+	row.GetByRole("combobox", Name("Key for pool.ntp.org")).ToHaveValue("7")
+}

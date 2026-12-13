@@ -944,5 +944,49 @@
    "setting": "management",
    "value": "none"
   }
+ },
+ "POST /api/system/time": {
+  "body": {
+   "setting": "interval",
+   "value": 600
+  }
+ },
+ "POST /api/system/sntp/server/set": {
+  "body": {
+   "address": "pool.ntp.org",
+   "polled": false
+  }
+ },
+ "POST /api/system/sntp/restore-defaults": {
+  "body": {}
+ },
+ "POST /api/system/sntp/key/add": {
+  "body": {
+   "id": 7,
+   "key": "Lab-Only-Key",
+   "algorithm": "md5",
+   "trusted": true
+  }
+ },
+ "POST /api/system/sntp/key/trust": {
+  "body": {
+   "id": 7,
+   "trusted": false
+  },
+  "before": [
+   {
+    "route": "POST /api/system/sntp/key/add"
+   }
+  ]
+ },
+ "POST /api/system/sntp/key/delete": {
+  "body": {
+   "id": 7
+  },
+  "before": [
+   {
+    "route": "POST /api/system/sntp/key/add"
+   }
+  ]
  }
 }

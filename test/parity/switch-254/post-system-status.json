@@ -15,78 +15,85 @@
  "expect": {
   "status": 200,
   "body": {
-   "time": {
-    "now": "",
-    "method": null,
-    "clock": null,
-    "zoneOffset": null,
-    "zoneCode": null,
-    "zoneName": null,
-    "totalOffsetSec": null,
-    "dst": {
-     "mode": null,
-     "start": null,
-     "end": null,
-     "rule": null,
-     "offsetMin": null,
-     "code": null
-    },
-    "sntp": {
-     "unicast": null,
-     "poll": null,
-     "auth": null,
-     "port": null,
-     "sinceSyncSec": null,
-     "ownStratum": null,
-     "synced": null
-    },
-    "servers": []
-   },
-   "users": {
-    "localEnabled": null,
-    "list": [],
-    "rules": {
-     "minLength": 8,
-     "complexity": null,
-     "minClasses": null,
-     "maxRepeat": null,
-     "notUserName": null,
-     "notMaker": null,
-     "notSequence": null,
-     "excluded": [],
-     "notOld": null
-    },
-    "passwordRecovery": null
-   },
    "access": {
-    "telnet": false,
-    "ssh": null,
-    "sshPort": null,
-    "sshPassword": null,
-    "sshPubkey": null,
     "http": false,
     "httpPort": 80,
     "https": true,
     "httpsPort": 443,
     "mgmtAcl": {
-     "enabled": null,
      "active": null,
+     "enabled": null,
      "rules": []
-    }
+    },
+    "ssh": null,
+    "sshPassword": null,
+    "sshPort": null,
+    "sshPubkey": null,
+    "telnet": false
    },
    "autoProvision": {
     "config": {
-     "on": null,
-     "last": null
+     "last": null,
+     "on": null
     },
     "firmware": {
-     "on": null,
-     "last": null
+     "last": null,
+     "on": null
     },
     "pnp": {
      "on": null,
-     "state": null,
-     "server": null
+     "server": null,
+     "state": null
+    }
+   },
+   "time": {
+    "clock": null,
+    "dhcpZone": null,
+    "dhcpZoneLearned": null,
+    "dst": {
+     "code": null,
+     "end": null,
+     "mode": null,
+     "offsetMin": null,
+     "rule": null,
+     "start": null
+    },
+    "method": null,
+    "now": "",
+    "pcClock": null,
+    "servers": [],
+    "sntp": {
+     "anycast": null,
+     "auth": null,
+     "broadcast": null,
+     "keys": [],
+     "ownStratum": null,
+     "poll": null,
+     "pollIntervalSec": null,
+     "port": null,
+     "sinceSyncSec": null,
+     "synced": null,
+     "unicast": null
+    },
+    "totalOffsetSec": null,
+    "zoneCode": null,
+    "zoneName": null,
+    "zoneOffset": null
+   },
+   "users": {
+    "list": [],
+    "localEnabled": null,
+    "passwordRecovery": null,
+    "rules": {
+     "complexity": null,
+     "excluded": [],
+     "maxRepeat": null,
+     "minClasses": null,
+     "minLength": 8,
+     "notMaker": null,
+     "notOld": null,
+     "notSequence": null,
+     "notUserName": null
     }
    }
   }
