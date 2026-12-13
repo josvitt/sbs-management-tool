@@ -150,10 +150,21 @@
       withConfirm(fresh, (e) => panelWrite('stpsettings', e.currentTarget, s, '/api/stp/mode', { mode: sel.value }, 'Change the mode'),
         { danger: true, confirmText: 'Tap again to change the mode', explain: 'Traffic stops for a few seconds while the switch works the tree out again.', label: 'Change the mode' });
     }
-    mountSettings(body, s, p, 'stp:global', [
-      settingRow('on', 'Spanning tree', 'Stops loops when two cables join the same switches. Leave it on unless you know there is no loop.',
-        d.enabled == null ? { v: 'Not reported' } : toggleCell(d.enabled, (btn) => panelWrite('stpsettings', btn, s, '/api/stp/enabled', { on: !d.enabled },
-          (d.enabled ? 'Turn off' : 'Turn on') + ' spanning tree'), { danger: true, label: 'Spanning tree' })),
+    // Hidden until on (A5): with spanning tree off, its mode and bridge
+    // priorities are not drawn. The ports stay: BPDU guard works without it.
+    const stpOff = d.enabled === false;
+    const ownPri = (d.vlans || []).filter((v) => v.priority != null).length;
+    const stpKept = !stpOff ? [] : [d.mode && d.mode !== 'rstp' && 'mode ' + (STP_MODE_WORDS[d.mode] || d.mode),
+      d.priority != null && d.priority !== 32768 && 'bridge priority ' + d.priority, ownPri && nOf(ownPri, 'VLAN') + ' with its own priority'];
+    if (gateMoved(s, p, 'stp', [stpOff, stpKept])) return;
+    const onRow = settingRow('on', 'Spanning tree', 'Stops loops when two cables join the same switches. Leave it on unless you know there is no loop.',
+      d.enabled == null ? { v: 'Not reported' } : toggleCell(d.enabled, (btn) => panelWrite('stpsettings', btn, s, '/api/stp/enabled', { on: !d.enabled },
+        (d.enabled ? 'Turn off' : 'Turn on') + ' spanning tree'), { danger: true, label: 'Spanning tree' }));
+    if (stpOff) {
+      mountSettings(body, s, p, 'stp:global', [onRow]);
+      if (!s._ktReconcile) body.appendChild(offNote('Turn on spanning tree to set its mode and bridge priority', stpKept));
+    } else mountSettings(body, s, p, 'stp:global', [
+      onRow,
       settingRow('mode', 'Mode', 'Changing it makes every switch rebuild its tree, which stops traffic for a few seconds.',
         { cellNode: modeCtl, sig: 'm:' + d.mode }),
       settingRow('pri', per === 'none' ? 'Bridge priority' : (per === 'vlan' ? 'Bridge priority (the switch)' : 'Bridge priority (every instance)'),
@@ -167,7 +178,7 @@
     // removed over SNMP (switch-stp.js, setVlanPriority). VLAN 1 has none:
     // its priority is the switch's, above. Per MSTP instance it is not
     // written: there was no switch-made row to encode from.
-    if (per === 'vlan') {
+    if (stpOff) { /* the priorities are hidden with the mode (A5) */ } else if (per === 'vlan') {
       sub('Priority per VLAN', 'A VLAN set to "Same as the switch" uses the bridge priority above. VLAN 1 always does.');
       const own = new Map((d.vlans || []).filter((v) => v.priority != null).map((v) => [Number(v.vlan), v.priority]));
       const ids = Array.from(new Set([...((s.health && s.health.vlans) || []).map((v) => Number(v.index)), ...own.keys()]))

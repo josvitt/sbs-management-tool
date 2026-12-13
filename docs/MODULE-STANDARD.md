@@ -284,6 +284,28 @@ note it here), never as inline styles on a one-off node.
   danger setting asks twice to turn off. A choice from a list takes
   `selectSet(options, current, apply)`, whose Set stays off until the choice
   differs. Never a "Setting | Now | Turn on/off" table.
+- **Hidden until on** (`offNote`, `gateMoved`, 34-settings.js): when settings
+  only work while a feature is on (a switch-wide toggle, or a mode that can be
+  Off), they are not drawn while it is off: not greyed out, not "Not used
+  while off". The feature's own control stays, and one muted line under it
+  takes their place, `offNote(lead, kept)`: how to see them ("Turn on 802.1X
+  to set its guest VLAN, MAC authentication and traps") and, after "Kept for
+  when it is on:", what among them the switch still holds that is not its
+  default (a guest VLAN, 3 time servers, a changed limit), so hiding never
+  hides a surprise. The same goes for a mode's own parts (QoS: the DSCP
+  override map is basic mode's, class maps advanced mode's) and for a
+  feature turned on per VLAN (IPv6 first hop security: a check's settings
+  show while it is on for at least one VLAN). Call `gateMoved(s, p, name,
+  [on, kept])` before mounting, so turning the feature on or off repaints the
+  card. Two things stay visible while it is off: what must be set up before
+  it is turned on, or turning it on would cut something off (ARP
+  inspection's fixed-address lists, SNTP authentication keys, SSH keys), and
+  per-port or per-VLAN settings that also work without it (spanning tree's
+  ports, for BPDU guard). Today: DoS prevention, 802.1X, the SNTP client,
+  Plug and Play, QoS mode and iSCSI, IPv6 first hop security, DHCP snooping,
+  ARP inspection, DHCP relay, the IGMP snooping querier, spanning tree, UDLD,
+  loopback detection, SSH key sign-in, summer time and the voice VLAN's OUI
+  mode.
 - **Sub-heading** (`.sub-head`): a part of a card, `subHead(title, note, actions)`:
   the name, an explanation as a sentence on its own line (or a short count
   beside it) and, right after the name, its actions (`headBtn('+ Add server', fn)`).
@@ -864,6 +886,7 @@ on the periodic timer is a cost decision, not just a correctness one.
 | A tag in a panel's header | `setHeadTag(p, text, cls)` |
 | A category's Ports card / the front-panel picker | `paintFeatureCard(s, body, p)` / `openPortPicker(s, cfg, pre)` (36-pages.js) |
 | A setting row, its switch, a list of them | `settingRow(key, title, desc, control)`, `toggleCell(on, run, opts)` / `toggleSwitch(on, run, opts)`, `mountSettings(container, s, p, id, rows)` |
+| Settings hidden while their feature is off (A5) | `offNote(lead, kept)`, `gateMoved(s, p, name, sig)` |
 | A choice from a list with its Set button | `selectSet(options, current, apply, label)` |
 | A heading inside a card, a header button, actions in a card's header | `subHead(title, note, actions)`, `headBtn(label, fn, title)`, `setHeadActions(p, nodes)` |
 | A VLAN as tables show it ("999  guest") / a phrase in sentence case | `vlanLabel(s, vid)` / `sentenceCase(t)` |

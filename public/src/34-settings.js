@@ -53,6 +53,33 @@
   }
 
   /**
+   * Hidden until on (MODULE-STANDARD A5): the settings that only work while a
+   * feature is on are not drawn while it is off. This line stands in their
+   * place: how to see them, and what among them still holds something other
+   * than the switch's default, so hiding them never hides a surprise.
+   * offNote('Turn on 802.1X to set its guest VLAN', ['guest VLAN 20'])
+   */
+  function offNote(lead, kept) {
+    const k = (kept || []).filter(Boolean);
+    return el('div', 'card-sub set-foot off-note', asSentence(lead) +
+      (k.length ? ' Kept for when it is on: ' + k.join('; ') + '.' : ''));
+  }
+
+  /**
+   * Whether a hidden-until-on part of the card moved since the full paint
+   * (a feature turned on or off, or what offNote says changed). The parts
+   * and their sub-headings are drawn on a full paint only, so a reconcile
+   * that finds the gate moved asks for one (B2). Call it before mounting.
+   */
+  function gateMoved(s, p, name, sig) {
+    const key = '_gate_' + name;
+    const now = JSON.stringify(sig);
+    if (s._ktReconcile && p[key] !== now) { s._ktStructural = true; return true; }
+    p[key] = now;
+    return false;
+  }
+
+  /**
    * A heading inside a card: a name, a short muted note beside it and, right
    * after them, an action ("+ Add server"). Built on a full paint only; returns
    * { node, note } so the caller can refresh the note in place.

@@ -516,6 +516,10 @@
     const lb = d.loopback || { ports: [] };
     const ud = d.udld || {};
     const gr = d.green || {};
+    // Hidden until on (A5): UDLD's message time and loopback detection's
+    // interval show only while each is on.
+    const udOff = ud.mode === 'disabled', lbOff = lb.enabled === false;
+    if (gateMoved(s, p, 'pf', [udOff, lbOff, udOff && ud.messageTimeSec, lbOff && lb.intervalSec])) return;
 
     sub('LLDP', 'For every port. One port\u2019s own LLDP is on its Discovery tab.');
     mountSettings(body, s, p, 'ports:lldp', [
@@ -533,11 +537,14 @@
     mountSettings(body, s, p, 'ports:udld', [
       settingRow('udld', 'UDLD', 'Checks that each fibre link works in both directions. Normal reports a one-way link; aggressive also shuts the port down. Copper ports follow their own setting.',
         ud.mode == null ? { v: 'Not reported' } : { cellNode: selectSet(['normal', 'aggressive', 'disabled'].map((k) => ({ label: UDLD_WORDS[k], value: k })), ud.mode,
-          (v, btn) => panelWrite('portfeatures', btn, s, '/api/ports/udld', { mode: v }, 'Set UDLD'), 'UDLD for the whole switch'), sig: 'udld:' + ud.mode }),
+          (v, btn) => panelWrite('portfeatures', btn, s, '/api/ports/udld', { mode: v }, 'Set UDLD'), 'UDLD for the whole switch'), sig: 'udld:' + ud.mode })
+    ].concat(udOff ? [] : [
       settingRow('udld:time', 'UDLD message every', 'How often each port sends its UDLD probe.',
         ud.messageTimeSec == null ? { v: 'Not reported' } : { cellNode: selectSet(udSteps.sort((a, b) => a - b).map((n) => ({ label: n + ' s', value: String(n) })), ud.messageTimeSec,
           (v, btn) => panelWrite('portfeatures', btn, s, '/api/ports/udld', { messageTimeSec: Number(v) }, 'Set the UDLD message time'), 'UDLD message time'), sig: 'udldt:' + ud.messageTimeSec })
-    ]);
+    ]));
+    if (udOff && !s._ktReconcile) body.appendChild(offNote('Set UDLD to Normal or Aggressive to set how often it sends its probe',
+      [ud.messageTimeSec != null && ud.messageTimeSec !== 15 && 'a probe every ' + ud.messageTimeSec + ' s']));
     sub('Green Ethernet', 'For every port. One port\u2019s own energy saving and Green Ethernet are on its Green Ethernet tab.');
     mountSettings(body, s, p, 'ports:green', [
       settingRow('global:eee', 'Energy saving (EEE)', 'Copper ports sleep between packets. Turn it off if a device drops its link.',
@@ -558,11 +565,14 @@
     if (lb.intervalSec != null && lbdSteps.indexOf(lb.intervalSec) < 0) lbdSteps.push(lb.intervalSec);
     mountSettings(body, s, p, 'ports:loops', [
       settingRow('lbd', 'Loopback detection', 'Each port sends a test frame now and then. A port that gets its own frame back is in a loop, and the switch shuts it down.',
-        pfSwitch(lb.enabled, 'loopback detection', '/api/ports/loopback', {}, true)),
+        pfSwitch(lb.enabled, 'loopback detection', '/api/ports/loopback', {}, true))
+    ].concat(lbOff ? [] : [
       settingRow('lbd:int', 'Check every', 'How often each port sends its test frame.',
         lb.intervalSec == null ? { v: 'Not reported' } : { cellNode: selectSet(lbdSteps.sort((a, b) => a - b).map((n) => ({ label: n + ' s', value: String(n) })), lb.intervalSec,
           (v, btn) => panelWrite('portfeatures', btn, s, '/api/ports/loopback', { intervalSec: Number(v) }, 'Set the loopback check'), 'Loopback check interval'), sig: 'lbdint:' + lb.intervalSec })
-    ]);
+    ]));
+    if (lbOff && !s._ktReconcile) body.appendChild(offNote('Turn on loopback detection to set how often it checks',
+      [lb.intervalSec != null && lb.intervalSec !== 30 && 'a check every ' + lb.intervalSec + ' s']));
     const j = d.jumbo || {};
     sub('Jumbo frames', 'For every port.');
     mountSettings(body, s, p, 'ports:jumbo', [

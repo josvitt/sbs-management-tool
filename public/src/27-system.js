@@ -482,48 +482,57 @@
           explain: 'Removes every time server added by hand and puts back the switch’s own.' });
       sub('SNTP unicast', 'An IPv4 address or a host name for each server. The switch asks each one it polls.', restore);
     }
+    // Hidden until on (A5): with the SNTP client off, its polling and its
+    // servers are not drawn; the servers it keeps are named instead.
+    const sntpOff = sntp.unicast === false;
+    const keptSntp = !sntpOff ? [] : [(t.servers || []).length && nOf((t.servers || []).length, 'time server'),
+      sntp.pollIntervalSec != null && sntp.pollIntervalSec !== 1024 && 'poll every ' + sntp.pollIntervalSec + ' s'];
+    if (gateMoved(s, p, 'sntp', [sntpOff, keptSntp])) return;
     mountSettings(body, s, p, 'system:unicast', [
       settingRow('sntp', 'SNTP client', 'Asks the time servers below.' +
         (!sntp.sinceSyncSec ? '' : ' Last synchronized ' + agoWords(sntp.sinceSyncSec) + '.') +
         (sntp.synced ? ' Following ' + sntp.synced.address + (sntp.synced.stratum ? ', stratum ' + sntp.synced.stratum : '') + '.'
           : (sntp.unicast && sntp.synced === null ? ' Not following any server now.' : '')),
         sntp.unicast == null ? { v: 'Not reported' } : toggleCell(!!sntp.unicast, (btn) => panelWrite('system', btn, s, '/api/system/sntp', { on: !sntp.unicast },
-          sntp.unicast ? 'Turn SNTP off' : 'Turn SNTP on'), { label: 'SNTP client' })),
+          sntp.unicast ? 'Turn SNTP off' : 'Turn SNTP on'), { label: 'SNTP client' }))
+    ].concat(sntpOff ? [] : [
       settingRow('poll', 'Polling', 'Asks the servers again every poll interval. Off, it asks once, when the switch starts.',
         toggleCell(sntp.poll, (btn) => panelWrite('system', btn, s, '/api/system/time', { setting: 'poll', on: !sntp.poll }, sntp.poll ? 'Turn polling off' : 'Turn polling on'), { label: 'Polling' })),
       settingRow('interval', 'Poll interval', 'Seconds between polls, 60 to 86400. The switch’s default is 1024.',
         sntp.pollIntervalSec == null ? { v: 'Not reported' } : { cellNode: numberSet(sntp.pollIntervalSec, 60, 86400,
           (n, btn) => panelWrite('system', btn, s, '/api/system/time', { setting: 'interval', value: n }, 'Set the poll interval'), 'Poll interval, seconds', 's'), sig: 'iv:' + sntp.pollIntervalSec })
-    ]);
+    ]));
 
     const keys = sntp.keys || [];
     const keyOptions = [{ label: 'None', value: '0' }].concat(keys.map((k) => ({ label: 'Key ' + k.id, value: String(k.id) })));
-    const servers = t.servers || [];
-    if (servers.length) {
-      mountInto(body, s, p, 'system:sntp', ['Server', 'Polled', 'Stratum', 'Status', 'Last answer', 'Offset · delay', 'Key', ''], servers.map((x) => ({
-        key: 'sntp:' + x.address,
-        cells: [{ v: x.address, mono: true },
-          toggleCell(x.polled, (btn) => panelWrite('system', btn, s, '/api/system/sntp/server/set', { address: x.address, polled: !x.polled }, x.polled ? 'Stop polling ' + x.address : 'Poll ' + x.address),
-            { label: 'Poll ' + x.address }),
-          { v: x.stratum == null ? '—' : String(x.stratum), mono: true },
-          { pill: SERVER_PILL[x.status] || 'idle', v: { up: 'Answering', down: 'Not answering', inProcess: 'Asking' }[x.status] || sentenceCase(x.status || 'unknown') },
-          { v: lastAnswerWords(x.lastResponse, t) },
-          { v: x.offsetMs == null || !x.lastResponse ? '—' : msWords(x.offsetMs) + ' · ' + msWords(x.delayMs), mono: true },
-          { cellNode: selectSet(keyOptions.some((o) => o.value === String(x.keyId || 0)) ? keyOptions : keyOptions.concat([{ label: 'Key ' + x.keyId, value: String(x.keyId) }]),
-            String(x.keyId || 0), (v, btn) => panelWrite('system', btn, s, '/api/system/sntp/server/set', { address: x.address, keyId: Number(v) }, 'Set the key for ' + x.address), 'Key for ' + x.address),
-          sig: 'k:' + (x.keyId || 0) + ':' + keyOptions.map((o) => o.value).join(',') },
-          { cellNode: actGroup([actBtnConfirm('Remove', (e) => panelWrite('system', e.currentTarget, s,
-            '/api/system/sntp/server/delete', { address: x.address }, 'Remove time server'), 'danger', 'Stop using this time server')]), sig: 'del' }]
-      })));
-    } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No time server is set.'));
-    if (!s._ktReconcile) body.appendChild(addServerRow(s, p, keyOptions));
-    else if (p._sysServerKey && p._sysServerKeySeen !== keyOptions.map((o) => o.value).join(',')) {
-      // A key added or removed since the full paint: the new server's choices follow.
-      const was = p._sysServerKey.value;
-      clear(p._sysServerKey);
-      for (const o of keyOptions) { const opt = el('option', null, o.label); opt.value = o.value; p._sysServerKey.appendChild(opt); }
-      p._sysServerKey.value = keyOptions.some((o) => o.value === was) ? was : '0';
-      p._sysServerKeySeen = keyOptions.map((o) => o.value).join(',');
+    if (sntpOff) { if (!s._ktReconcile) body.appendChild(offNote('Turn on the SNTP client to see and change its time servers', keptSntp)); } else {
+      const servers = t.servers || [];
+      if (servers.length) {
+        mountInto(body, s, p, 'system:sntp', ['Server', 'Polled', 'Stratum', 'Status', 'Last answer', 'Offset · delay', 'Key', ''], servers.map((x) => ({
+          key: 'sntp:' + x.address,
+          cells: [{ v: x.address, mono: true },
+            toggleCell(x.polled, (btn) => panelWrite('system', btn, s, '/api/system/sntp/server/set', { address: x.address, polled: !x.polled }, x.polled ? 'Stop polling ' + x.address : 'Poll ' + x.address),
+              { label: 'Poll ' + x.address }),
+            { v: x.stratum == null ? '—' : String(x.stratum), mono: true },
+            { pill: SERVER_PILL[x.status] || 'idle', v: { up: 'Answering', down: 'Not answering', inProcess: 'Asking' }[x.status] || sentenceCase(x.status || 'unknown') },
+            { v: lastAnswerWords(x.lastResponse, t) },
+            { v: x.offsetMs == null || !x.lastResponse ? '—' : msWords(x.offsetMs) + ' · ' + msWords(x.delayMs), mono: true },
+            { cellNode: selectSet(keyOptions.some((o) => o.value === String(x.keyId || 0)) ? keyOptions : keyOptions.concat([{ label: 'Key ' + x.keyId, value: String(x.keyId) }]),
+              String(x.keyId || 0), (v, btn) => panelWrite('system', btn, s, '/api/system/sntp/server/set', { address: x.address, keyId: Number(v) }, 'Set the key for ' + x.address), 'Key for ' + x.address),
+            sig: 'k:' + (x.keyId || 0) + ':' + keyOptions.map((o) => o.value).join(',') },
+            { cellNode: actGroup([actBtnConfirm('Remove', (e) => panelWrite('system', e.currentTarget, s,
+              '/api/system/sntp/server/delete', { address: x.address }, 'Remove time server'), 'danger', 'Stop using this time server')]), sig: 'del' }]
+        })));
+      } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No time server is set.'));
+      if (!s._ktReconcile) body.appendChild(addServerRow(s, p, keyOptions));
+      else if (p._sysServerKey && p._sysServerKeySeen !== keyOptions.map((o) => o.value).join(',')) {
+        // A key added or removed since the full paint: the new server's choices follow.
+        const was = p._sysServerKey.value;
+        clear(p._sysServerKey);
+        for (const o of keyOptions) { const opt = el('option', null, o.label); opt.value = o.value; p._sysServerKey.appendChild(opt); }
+        p._sysServerKey.value = keyOptions.some((o) => o.value === was) ? was : '0';
+        p._sysServerKeySeen = keyOptions.map((o) => o.value).join(',');
+      }
     }
 
     // ---- SNTP Multicast/Anycast ----
@@ -635,14 +644,20 @@
 
     // ---- Cisco Plug and Play (the switch's PNP Settings page) ----
     const pnp = ap && ap.pnp;
-    const pnpShape = !pnp ? '' : (pnp.transport ? 'full' : 'onoff');
+    // Hidden until on (A5): with Plug and Play off, its transport, user and
+    // timers are not drawn; any set here rather than by DHCP is named.
+    const pnpOff = !!pnp && pnp.on === false;
+    const pnpKept = !pnpOff ? [] : [pnp.transport && pnp.transport.manual && 'transport ' + pnpTransportWords(pnp.transport),
+      pnp.user && pnp.user.manual && 'user ' + pnp.user.name,
+      ...PNP_TIMERS.filter(([key]) => ((pnp.timers || {})[key] || {}).manual).map(([key, title, unit]) => title.toLowerCase() + ' ' + pnpTimerWords(pnp.timers[key].value, unit))];
+    const pnpShape = !pnp ? '' : (pnpOff ? 'off:' + JSON.stringify(pnpKept) : (pnp.transport ? 'full' : 'onoff'));
     if (s._ktReconcile && p._pnpShape !== pnpShape) { s._ktStructural = true; return; }
     p._pnpShape = pnpShape;
     if (pnp) {
       sub('Plug and Play', 'Cisco Plug and Play: the switch asks a Plug and Play server for its configuration and firmware. ' +
         'On out of the box. Each setting below comes from DHCP option 43 unless it is set here.');
       const rows = [settingRow('pnp', 'Cisco Plug and Play', pnpStateWords(pnp), apCell('pnp', pnp, 'Cisco Plug and Play'))];
-      if (pnp.transport) {
+      if (pnp.transport && !pnpOff) {
         const change = (key, title, tab, sig, words) => settingRow(key, title, PNP_DESC[key], {
           cellNode: actGroup([el('span', 'set-value', words),
             actBtn('Change', () => openTabbedPopout(s, title, [tab], []), null, 'Change ' + title.toLowerCase())]), sig });
@@ -659,6 +674,7 @@
         }
       }
       mountSettings(body, s, p, 'system:pnp', rows);
+      if (pnpOff && !s._ktReconcile) body.appendChild(offNote('Turn on Plug and Play to set its transport, user and timers', pnpKept));
     }
 
     // ---- Management access list rules ----
