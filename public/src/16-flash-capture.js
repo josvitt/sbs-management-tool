@@ -27,7 +27,7 @@
   // Panels that draw from another panel's reader: panel key -> the reader's
   // keys. Multicast snooping sits with VLANs but is read with security;
   // Every port shows a column or two from each per-port reader.
-  const SHARES_READER = { multicast: ['security'], dos: ['security'], reboot: ['maint'], everyport: ['portfeatures', 'stpsettings', 'security', 'qos'], mirror: ['portfeatures'], rmon: ['monitor'], sflow: ['monitor'], swlog: ['logs'], restarts: ['logs', 'flash'], signins: ['logs'], conns: ['logs'], qdrops: ['watch'], stormdrops: ['watch'], tcam: ['watch'], poedetail: ['portfeatures'], poemain: ['phonepower'], medpolicy: ['phonepower'], nbchecks: ['neighbours'], acldenies: ['watch'] };
+  const SHARES_READER = { multicast: ['security'], dos: ['security'], reboot: ['maint'], everyport: ['portfeatures', 'stpsettings', 'security', 'qos'], mirror: ['portfeatures'], rmon: ['monitor'], sflow: ['monitor'], swlog: ['logs'], restarts: ['logs', 'flash'], signins: ['logs'], conns: ['logs'], qdrops: ['watch'], stormdrops: ['watch'], tcam: ['watch'], poedetail: ['portfeatures'], poemain: ['phonepower'], medpolicy: ['phonepower'], nbchecks: ['neighbours'], acldenies: ['watch'], fhspol: ['fhs'], fhsbind: ['fhs'], fhsstats: ['fhs'] };
 
   // Health-data panels that also draw a section from a reader: panel key ->
   // the reader's keys. Hardware shows the SFP modules from the watch reader.
@@ -70,6 +70,8 @@
     ipv6: { state: '_v6Set', url: '/api/ipv6/status', collected: 'ipv6', words: 'IPv6 settings' },
     qos: { state: '_qosSet', url: '/api/qos/status', collected: 'qos', words: 'QoS settings' },
     dhcp: { state: '_dhcpSet', url: '/api/dhcp/status', collected: 'dhcp', words: 'DHCP settings' },
+    // IPv6 First Hop Security; its policies, bindings and statistics cards draw from it too.
+    fhs: { state: '_fhs', url: '/api/fhs/status', collected: 'fhs', words: 'IPv6 first hop security settings' },
     // No panel of its own: RMON and sFlow both draw from it (SHARES_READER).
     monitor: { state: '_mon', url: '/api/monitor/status', collected: 'monitor', words: 'RMON and sFlow settings' },
     // No panel of its own: Switch log and Failed sign-ins draw from it.

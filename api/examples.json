@@ -933,5 +933,26 @@
     }
    ]
   ]
+ },
+ "POST /api/fhs/clear-counters": {
+  "_why": "IPv6 first hop security counters, as the FHS Statistics card's Clear counters button sends it",
+  "body": {}
+ },
+ "POST /api/fhs/vlan": {
+  "_why": "RA guard on for VLAN 12, as the FHS Settings VLAN table sends it",
+  "body": {
+   "feature": "raGuard",
+   "vlan": 12,
+   "on": true
+  }
+ },
+ "POST /api/fhs/settings": {
+  "_why": "A binding limit and an RA guard flag check, as the settings rows send them",
+  "body": {
+   "set": {
+    "binding.maxPerVlan": 100,
+    "raGuard.managedFlag": "must-be-on"
+   }
+  }
  }
 }

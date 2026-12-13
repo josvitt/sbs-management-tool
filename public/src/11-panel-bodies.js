@@ -361,6 +361,10 @@
     if (key === 'qos') { paintQosPanel(s, body, p); return; }
     if (key === 'dhcp') { paintDhcpPanel(s, body, p); return; }
     if (key === 'dos') { paintDosPanel(s, body, p); return; }
+    if (key === 'fhs') { paintFhsPanel(s, body, p); return; }
+    if (key === 'fhspol') { paintFhsPoliciesPanel(s, body, p); return; }
+    if (key === 'fhsbind') { paintFhsBindingsPanel(s, body, p); return; }
+    if (key === 'fhsstats') { paintFhsStatsPanel(s, body, p); return; }
     if (key === 'rmon') { paintRmonPanel(s, body, p); return; }
     if (key === 'sflow') { paintSflowPanel(s, body, p); return; }
     if (key === 'swlog') { paintSwitchLogPanel(s, body, p); return; }

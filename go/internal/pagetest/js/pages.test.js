@@ -46,7 +46,7 @@ test('the section list is Watch, Configure and Maintain; Configure is the switch
   assert.deepEqual(kids(1, 'VLAN Management'), ['VLAN Settings', 'Port VLAN Membership', 'Voice VLAN']);
   assert.deepEqual(kids(1, 'IPv4 Configuration'), ['IPv4 Interface', 'IPv4 Static Routes', 'IPv4 Forwarding Table', 'ARP', 'DHCP Snooping/Relay']);
   assert.deepEqual(kids(1, 'Security'), ['Login Settings', 'Who is signed in', 'Mgmt Access Method', 'Management Access Authentication',
-    'SSL Server', 'SSH Server', 'TCP/UDP Services', 'Port Security', '802.1X Authentication', 'Denial of Service Prevention']);
+    'SSL Server', 'SSH Server', 'TCP/UDP Services', 'Port Security', '802.1X Authentication', 'Denial of Service Prevention', 'IPv6 First Hop Security']);
   assert.deepEqual(kids(2, 'Diagnostics'), ['Onboard Packet Capture', 'SPAN & RSPAN', 'RMON', 'sFlow', 'Ping', 'Traceroute', 'Locate Device']);
 });
 

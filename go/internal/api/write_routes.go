@@ -14,6 +14,7 @@ func (s *Server) writeRoutes() {
 	s.systemWrites()
 	s.stpWrites()
 	s.dhcpWrites()
+	s.fhsWrites()
 	s.logsAndClearWrites()
 	s.monitorWrites()
 	s.phonePowerWrites()
@@ -134,6 +135,25 @@ func (s *Server) dhcpWrites() {
 	w("/api/dhcp/relay-server/remove", "DHCP relay server removed", func(r *R, b map[string]any) (M, error) { return r.RemoveRelayServer(b["ip"]) })
 	w("/api/dhcp/relay-vlan", "DHCP relay on a VLAN changed", func(r *R, b map[string]any) (M, error) {
 		return r.SetRelayVlan(b["vlan"], reads.Truthy(b["on"]))
+	})
+}
+
+// IPv6 First Hop Security (reads/fhs_write.go).
+var fhsUserError = regexp.MustCompile(`must|Name a|There is no|is more than`)
+
+func (s *Server) fhsWrites() {
+	w := func(path, what string, fn writeFn) { s.writeRoute("fhs", path, what, fn, fhsUserError, nil) }
+	type M = reads.M
+	type R = reads.R
+	w("/api/fhs/vlan", "IPv6 first hop security on a VLAN changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetFhsVlan(b["feature"], b["vlan"], reads.Truthy(b["on"]))
+	})
+	w("/api/fhs/settings", "IPv6 first hop security settings changed", func(r *R, b map[string]any) (M, error) {
+		set, _ := b["set"].(map[string]any)
+		return r.SetFhsSettings(set)
+	})
+	w("/api/fhs/clear-counters", "IPv6 first hop security counters cleared", func(r *R, b map[string]any) (M, error) {
+		return r.ClearFhsCounters()
 	})
 }
 
