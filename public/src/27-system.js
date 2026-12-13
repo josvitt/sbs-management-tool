@@ -263,7 +263,7 @@
     const row = el('div', 'maint-row');
     const id = numberBox('', 1, 4294967295, 'Key number'); id.placeholder = '1';
     const key = passwordBox('1 to 32 characters');
-    key.input.maxLength = 32;
+    key.input.maxLength = 32; key.input.setAttribute('aria-label', 'Authentication key');
     const alg = selectInput(KEY_ALGORITHMS, 'md5');
     const trusted = selectInput([{ label: 'Trusted', value: '1' }, { label: 'Not trusted', value: '0' }], '1');
     const add = el('button', 'btn', 'Add key'); add.type = 'button';

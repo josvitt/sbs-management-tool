@@ -68,8 +68,8 @@ switch's Port Settings page, and on the app's.
   - Time Settings | Administration > Time Settings
     - System Time | Administration > Time Settings
     - SNTP Unicast | Administration > Time Settings
-    - SNTP Multicast/Anycast | **not in the app**
-    - SNTP Authentication | **not in the app**
+    - SNTP Multicast/Anycast | Administration > Time Settings
+    - SNTP Authentication | Administration > Time Settings
     - Time Range | **not in the app**
     - Recurring Range | **not in the app**
   - System Log | Watch > Events and logs
