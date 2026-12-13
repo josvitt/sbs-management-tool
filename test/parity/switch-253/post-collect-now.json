@@ -32903,6 +32903,606 @@
        "queue": 6,
        "default": 6
       }
+     ],
+     "advancedPortsTrusted": false,
+     "dscpOverride": false,
+     "dscpOverrideMap": [
+      {
+       "dscp": 0,
+       "to": 0
+      },
+      {
+       "dscp": 1,
+       "to": 1
+      },
+      {
+       "dscp": 2,
+       "to": 2
+      },
+      {
+       "dscp": 3,
+       "to": 3
+      },
+      {
+       "dscp": 4,
+       "to": 4
+      },
+      {
+       "dscp": 5,
+       "to": 5
+      },
+      {
+       "dscp": 6,
+       "to": 6
+      },
+      {
+       "dscp": 7,
+       "to": 7
+      },
+      {
+       "dscp": 8,
+       "to": 8
+      },
+      {
+       "dscp": 9,
+       "to": 9
+      },
+      {
+       "dscp": 10,
+       "to": 10
+      },
+      {
+       "dscp": 11,
+       "to": 11
+      },
+      {
+       "dscp": 12,
+       "to": 12
+      },
+      {
+       "dscp": 13,
+       "to": 13
+      },
+      {
+       "dscp": 14,
+       "to": 14
+      },
+      {
+       "dscp": 15,
+       "to": 15
+      },
+      {
+       "dscp": 16,
+       "to": 16
+      },
+      {
+       "dscp": 17,
+       "to": 17
+      },
+      {
+       "dscp": 18,
+       "to": 18
+      },
+      {
+       "dscp": 19,
+       "to": 19
+      },
+      {
+       "dscp": 20,
+       "to": 20
+      },
+      {
+       "dscp": 21,
+       "to": 21
+      },
+      {
+       "dscp": 22,
+       "to": 22
+      },
+      {
+       "dscp": 23,
+       "to": 23
+      },
+      {
+       "dscp": 24,
+       "to": 24
+      },
+      {
+       "dscp": 25,
+       "to": 25
+      },
+      {
+       "dscp": 26,
+       "to": 26
+      },
+      {
+       "dscp": 27,
+       "to": 27
+      },
+      {
+       "dscp": 28,
+       "to": 28
+      },
+      {
+       "dscp": 29,
+       "to": 29
+      },
+      {
+       "dscp": 30,
+       "to": 30
+      },
+      {
+       "dscp": 31,
+       "to": 31
+      },
+      {
+       "dscp": 32,
+       "to": 32
+      },
+      {
+       "dscp": 33,
+       "to": 33
+      },
+      {
+       "dscp": 34,
+       "to": 34
+      },
+      {
+       "dscp": 35,
+       "to": 35
+      },
+      {
+       "dscp": 36,
+       "to": 36
+      },
+      {
+       "dscp": 37,
+       "to": 37
+      },
+      {
+       "dscp": 38,
+       "to": 38
+      },
+      {
+       "dscp": 39,
+       "to": 39
+      },
+      {
+       "dscp": 40,
+       "to": 40
+      },
+      {
+       "dscp": 41,
+       "to": 41
+      },
+      {
+       "dscp": 42,
+       "to": 42
+      },
+      {
+       "dscp": 43,
+       "to": 43
+      },
+      {
+       "dscp": 44,
+       "to": 44
+      },
+      {
+       "dscp": 45,
+       "to": 45
+      },
+      {
+       "dscp": 46,
+       "to": 46
+      },
+      {
+       "dscp": 47,
+       "to": 47
+      },
+      {
+       "dscp": 48,
+       "to": 48
+      },
+      {
+       "dscp": 49,
+       "to": 49
+      },
+      {
+       "dscp": 50,
+       "to": 50
+      },
+      {
+       "dscp": 51,
+       "to": 51
+      },
+      {
+       "dscp": 52,
+       "to": 52
+      },
+      {
+       "dscp": 53,
+       "to": 53
+      },
+      {
+       "dscp": 54,
+       "to": 54
+      },
+      {
+       "dscp": 55,
+       "to": 55
+      },
+      {
+       "dscp": 56,
+       "to": 56
+      },
+      {
+       "dscp": 57,
+       "to": 57
+      },
+      {
+       "dscp": 58,
+       "to": 58
+      },
+      {
+       "dscp": 59,
+       "to": 59
+      },
+      {
+       "dscp": 60,
+       "to": 60
+      },
+      {
+       "dscp": 61,
+       "to": 61
+      },
+      {
+       "dscp": 62,
+       "to": 62
+      },
+      {
+       "dscp": 63,
+       "to": 63
+      }
+     ],
+     "iscsi": {
+      "dscp": 0,
+      "flows": [
+       {
+        "address": "any",
+        "index": "860.1.1.4.0.0.0.0",
+        "port": 860
+       },
+       {
+        "address": "any",
+        "index": "3260.1.1.4.0.0.0.0",
+        "port": 3260
+       }
+      ],
+      "on": false,
+      "queue": 7,
+      "vpt": 0
+     },
+     "policedDscpMap": [
+      {
+       "dscp": 0,
+       "exceed": 0,
+       "violate": 0
+      },
+      {
+       "dscp": 1,
+       "exceed": 1,
+       "violate": 1
+      },
+      {
+       "dscp": 2,
+       "exceed": 2,
+       "violate": 2
+      },
+      {
+       "dscp": 3,
+       "exceed": 3,
+       "violate": 3
+      },
+      {
+       "dscp": 4,
+       "exceed": 4,
+       "violate": 4
+      },
+      {
+       "dscp": 5,
+       "exceed": 5,
+       "violate": 5
+      },
+      {
+       "dscp": 6,
+       "exceed": 6,
+       "violate": 6
+      },
+      {
+       "dscp": 7,
+       "exceed": 7,
+       "violate": 7
+      },
+      {
+       "dscp": 8,
+       "exceed": 8,
+       "violate": 8
+      },
+      {
+       "dscp": 9,
+       "exceed": 9,
+       "violate": 9
+      },
+      {
+       "dscp": 10,
+       "exceed": 10,
+       "violate": 10
+      },
+      {
+       "dscp": 11,
+       "exceed": 11,
+       "violate": 11
+      },
+      {
+       "dscp": 12,
+       "exceed": 12,
+       "violate": 12
+      },
+      {
+       "dscp": 13,
+       "exceed": 13,
+       "violate": 13
+      },
+      {
+       "dscp": 14,
+       "exceed": 14,
+       "violate": 14
+      },
+      {
+       "dscp": 15,
+       "exceed": 15,
+       "violate": 15
+      },
+      {
+       "dscp": 16,
+       "exceed": 16,
+       "violate": 16
+      },
+      {
+       "dscp": 17,
+       "exceed": 17,
+       "violate": 17
+      },
+      {
+       "dscp": 18,
+       "exceed": 18,
+       "violate": 18
+      },
+      {
+       "dscp": 19,
+       "exceed": 19,
+       "violate": 19
+      },
+      {
+       "dscp": 20,
+       "exceed": 20,
+       "violate": 20
+      },
+      {
+       "dscp": 21,
+       "exceed": 21,
+       "violate": 21
+      },
+      {
+       "dscp": 22,
+       "exceed": 22,
+       "violate": 22
+      },
+      {
+       "dscp": 23,
+       "exceed": 23,
+       "violate": 23
+      },
+      {
+       "dscp": 24,
+       "exceed": 24,
+       "violate": 24
+      },
+      {
+       "dscp": 25,
+       "exceed": 25,
+       "violate": 25
+      },
+      {
+       "dscp": 26,
+       "exceed": 26,
+       "violate": 26
+      },
+      {
+       "dscp": 27,
+       "exceed": 27,
+       "violate": 27
+      },
+      {
+       "dscp": 28,
+       "exceed": 28,
+       "violate": 28
+      },
+      {
+       "dscp": 29,
+       "exceed": 29,
+       "violate": 29
+      },
+      {
+       "dscp": 30,
+       "exceed": 30,
+       "violate": 30
+      },
+      {
+       "dscp": 31,
+       "exceed": 31,
+       "violate": 31
+      },
+      {
+       "dscp": 32,
+       "exceed": 32,
+       "violate": 32
+      },
+      {
+       "dscp": 33,
+       "exceed": 33,
+       "violate": 33
+      },
+      {
+       "dscp": 34,
+       "exceed": 34,
+       "violate": 34
+      },
+      {
+       "dscp": 35,
+       "exceed": 35,
+       "violate": 35
+      },
+      {
+       "dscp": 36,
+       "exceed": 36,
+       "violate": 36
+      },
+      {
+       "dscp": 37,
+       "exceed": 37,
+       "violate": 37
+      },
+      {
+       "dscp": 38,
+       "exceed": 38,
+       "violate": 38
+      },
+      {
+       "dscp": 39,
+       "exceed": 39,
+       "violate": 39
+      },
+      {
+       "dscp": 40,
+       "exceed": 40,
+       "violate": 40
+      },
+      {
+       "dscp": 41,
+       "exceed": 41,
+       "violate": 41
+      },
+      {
+       "dscp": 42,
+       "exceed": 42,
+       "violate": 42
+      },
+      {
+       "dscp": 43,
+       "exceed": 43,
+       "violate": 43
+      },
+      {
+       "dscp": 44,
+       "exceed": 44,
+       "violate": 44
+      },
+      {
+       "dscp": 45,
+       "exceed": 45,
+       "violate": 45
+      },
+      {
+       "dscp": 46,
+       "exceed": 46,
+       "violate": 46
+      },
+      {
+       "dscp": 47,
+       "exceed": 47,
+       "violate": 47
+      },
+      {
+       "dscp": 48,
+       "exceed": 48,
+       "violate": 48
+      },
+      {
+       "dscp": 49,
+       "exceed": 49,
+       "violate": 49
+      },
+      {
+       "dscp": 50,
+       "exceed": 50,
+       "violate": 50
+      },
+      {
+       "dscp": 51,
+       "exceed": 51,
+       "violate": 51
+      },
+      {
+       "dscp": 52,
+       "exceed": 52,
+       "violate": 52
+      },
+      {
+       "dscp": 53,
+       "exceed": 53,
+       "violate": 53
+      },
+      {
+       "dscp": 54,
+       "exceed": 54,
+       "violate": 54
+      },
+      {
+       "dscp": 55,
+       "exceed": 55,
+       "violate": 55
+      },
+      {
+       "dscp": 56,
+       "exceed": 56,
+       "violate": 56
+      },
+      {
+       "dscp": 57,
+       "exceed": 57,
+       "violate": 57
+      },
+      {
+       "dscp": 58,
+       "exceed": 58,
+       "violate": 58
+      },
+      {
+       "dscp": 59,
+       "exceed": 59,
+       "violate": 59
+      },
+      {
+       "dscp": 60,
+       "exceed": 60,
+       "violate": 60
+      },
+      {
+       "dscp": 61,
+       "exceed": 61,
+       "violate": 61
+      },
+      {
+       "dscp": 62,
+       "exceed": 62,
+       "violate": 62
+      },
+      {
+       "dscp": 63,
+       "exceed": 63,
+       "violate": 63
+      }
      ]
     },
     "dhcp": {

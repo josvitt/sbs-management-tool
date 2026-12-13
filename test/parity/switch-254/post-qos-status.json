@@ -20,7 +20,12 @@
    "shapeProfiles": [],
    "scheduling": [],
    "cosMap": [],
-   "dscpMap": []
+   "dscpMap": [],
+   "advancedPortsTrusted": null,
+   "dscpOverride": null,
+   "dscpOverrideMap": [],
+   "iscsi": null,
+   "policedDscpMap": []
   }
  }
 }

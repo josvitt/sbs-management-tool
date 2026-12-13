@@ -888,6 +888,37 @@ recording.
   and DSCP 10 moved and put back (CoS with "Put back the defaults"), and
   the end state matched the start. Every write took its first form.
 
+- **DSCP override and out of profile DSCP** (13 Dec 2026, .253, 4.1.9.92,
+  `qos-acl-probe` and `qos-maps`). `qos map dscp-mutation 10 to 12` set
+  rlQosDscpMutationTable (V.88.15.1) .2.10 = 12, and `qos dscp-mutation`
+  (Override ingress DSCP) set rlQosDscpMutationEnable (V.88.46.1.6) to true
+  (1, false 2). Both tables have a row for every DSCP 0 to 63, each mapping
+  to itself by default. The out of profile table is rlQosDscpRemarkTable
+  (V.88.16.1): .2 the new DSCP when a policer's violate action remarks, .3
+  when its exceed action does. The switch refuses an out of profile value
+  in another queue with ResourceUnavailable, "The re-mapped dscp must be
+  mapped to the same queue as the mapped dscp" (10 to 8, queue 6 to queue
+  1); `qos map policed-dscp 10 to 8` was dropped from the merge for the same
+  reason. The app checks the DSCP to queue map first and the page offers
+  only values in the same queue. Override ingress DSCP is taken only in
+  basic mode with the trust on DSCP (the MIB says so); the app says so
+  rather than sending it otherwise.
+- **iSCSI** is CISCOSB-qosappl (V.232.1). rlIscsiQosEnable (.1.0, true 1 /
+  false 2); `iscsi enable` set it to 1. rlIscsiQosFlowTable (.2.1) has the
+  two default targets, TCP 860 and 3260 at any address, indexed
+  <port>.<flow type 1 ipv4>.<address type 1>.<4>.<a.b.c.d> with only the
+  RowStatus (.5) readable. The app adds a target with createAndGo on .5 and
+  removes it with destroy. rlIscsiQosProfileTable (.3.1) row 1 holds VPT
+  (.2), DSCP (.3) and queue (.4), 0, 0 and 7 on .253; one PDU of all three
+  is taken. `qos-maps` set them to 5, 40 and 8, added 198.18.99.5:3270,
+  turned iSCSI on and back, and put everything back.
+- **ACL binding and rule space.** Binding an ACL to gi1/0/4
+  (`service-acl input`) filled rlQosAclBoundIfTable (V.88.53.1) for that
+  ACL with the port list and VLAN lists, and rlQosIfAclIn (V.88.13.1.14.4.2)
+  with the ACL index. The classifier use (V.88.36) went from 86 to 96 rules
+  on unit 1; it counts rules differently from the TCAM pool the app shows
+  under Drops and hardware (122 of 938), so the app keeps the TCAM view.
+
 ## RMON and sFlow (`switch-monitor.js`, `37-monitor.js`)
 
 Probed 2 Dec 2026 on .253 (C1300, 4.1.9.92) with

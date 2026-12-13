@@ -358,14 +358,14 @@ switch's Port Settings page, and on the app's.
     - Bandwidth | **not in the app**
     - Egress Shaping Per Queue | **not in the app**
     - VLAN Ingress Rate Limit | **not in the app**
-    - iSCSI | **not in the app**
+    - iSCSI | Quality of Service (iSCSI)
     - TCP Congestion Avoidance | **not in the app**
   - QoS Basic Mode | Quality of Service
     - Global Settings | Quality of Service
     - Interface Settings | Quality of Service (Ports)
   - QoS Advanced Mode | **not in the app**
     - Global Settings | **not in the app**
-    - Out of Profile DSCP Mapping | **not in the app**
+    - Out of Profile DSCP Mapping | Quality of Service (Out of profile DSCP)
     - Class Mapping | **not in the app**
     - Aggregate Policer | **not in the app**
     - Policy Table | **not in the app**
