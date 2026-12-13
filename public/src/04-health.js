@@ -68,7 +68,7 @@
     // The stack, laid out as the switch's own Stack Management page (43-stack.js).
     { key: 'stackmgmt', title: 'Stack Management', page: 'stack', untitled: true, needs: () => true },
     { key: 'system', title: 'Clock and time servers', page: 'system', needs: () => true,
-      pages: { system: { title: 'System Time and SNTP', sections: ['Clock', 'Time servers'] },
+      pages: { system: { title: 'System Time and SNTP', sections: ['Clock', 'SNTP unicast', 'SNTP multicast and anycast', 'SNTP authentication'] },
         users: { title: 'User Accounts', sections: ['Local users'] },
         mgmtaccess: { title: 'Access Profiles and Profile Rules', sections: ['Management access', 'Management access rules'], hideRows: ['ssh', 'telnet', 'https', 'http'] },
         tcpudp: { title: 'TCP/UDP Services', sections: ['Management access'], hideRows: ['acl'] },

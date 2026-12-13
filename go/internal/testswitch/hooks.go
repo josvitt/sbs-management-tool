@@ -68,6 +68,9 @@ func afterSet(s *Switch, vbs []Varbind) {
 	s.sshKeysAfterSet(vbs)
 	s.certsAfterSet(vbs)
 	for _, vb := range vbs {
+		if vb.OID == sntpRestore && isNum(vb.Value, 1) {
+			s.restoreSntpServers()
+		}
 		s.relayAfterSet(vb)
 		if t := trRe.FindStringSubmatch(vb.OID); t != nil && isNum(vb.Value, 4) {
 			// A traceroute, finished at once as .253 reported one to its
@@ -346,5 +349,40 @@ func (s *Switch) pnpAfterSet(vbs []Varbind) {
 		put(1, 2, 5)
 	case admin == 0:
 		put(0, 1, 1)
+	}
+}
+
+// rlSntpRestoreDefaultServers: every server added by hand removed and the
+// switch's own put back, which on .253 are the recording's servers.
+const sntpRestore = "1.3.6.1.4.1.9.6.1.101.92.2.2.19.0"
+
+var sntpServerTables = []string{"1.3.6.1.4.1.9.6.1.101.92.2.2.17.1.", "1.3.6.1.4.1.9.6.1.101.92.2.2.18.1."}
+
+func (s *Switch) restoreSntpServers() {
+	under := func(oid string) bool {
+		for _, t := range sntpServerTables {
+			if strings.HasPrefix(oid, t) {
+				return true
+			}
+		}
+		return false
+	}
+	recorded := map[string]Value{}
+	for _, vb := range s.rec {
+		if under(vb.OID) {
+			recorded[vb.OID] = vb.Value
+		}
+	}
+	var gone []string
+	for _, oid := range s.sorted {
+		if _, ok := recorded[oid]; under(oid) && !ok {
+			gone = append(gone, oid)
+		}
+	}
+	for _, oid := range gone {
+		s.remove(oid)
+	}
+	for oid, v := range recorded {
+		s.put(oid, v)
 	}
 }

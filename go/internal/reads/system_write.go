@@ -404,15 +404,22 @@ func sntpOID(col int, address string) string {
 }
 
 // AddSntpServer is addSntpServer.
-func (r *R) AddSntpServer(address any) (M, error) {
+// keyID, when given, is the authentication key the server signs with (0 for none).
+func (r *R) AddSntpServer(address, keyID any) (M, error) {
 	a, err := checkSntpServer(address)
 	if err != nil {
 		return nil, err
 	}
+	key := 0
+	if keyID != nil {
+		if key, err = checkKeyID(keyID, true); err != nil {
+			return nil, err
+		}
+	}
 	if r.Int(sntpOID(10, a)) != nil {
 		return nil, Fail(a + " is already a time server.")
 	}
-	t, err := r.TryForms([]Form{{"polled, key 0 and createAndGo", [][]SetVBAlias{{I(sntpOID(3, a), 1), G(sntpOID(9, a), 0), I(sntpOID(10, a), RowCreateAndGo)}}}},
+	t, err := r.TryForms([]Form{{"polled, key 0 and createAndGo", [][]SetVBAlias{{I(sntpOID(3, a), 1), G(sntpOID(9, a), key), I(sntpOID(10, a), RowCreateAndGo)}}}},
 		func() (bool, error) { return IntIs(r.Int(sntpOID(10, a)), RowActive), nil },
 		func() {
 			if r.Int(sntpOID(10, a)) != nil {

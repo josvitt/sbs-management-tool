@@ -1,11 +1,13 @@
 package reads
 
 import (
+	"math"
 	"net"
 	"regexp"
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"golang.org/x/text/collate"
 	"golang.org/x/text/language"
@@ -19,6 +21,7 @@ const (
 	sntpSync    = sntpNtp + ".16.1"
 	sntp        = V + ".92.2.2"
 	sntpServers = sntp + ".17.1"
+	sntpKeys    = sntp + ".13.1"
 	users       = V + ".79.17.1"
 	exclWords   = V + ".79.71.1"
 	mngACL      = V + ".89"
@@ -33,6 +36,10 @@ var systemScalars = []KV{
 	{"dstCode", sysTime + ".12.0"}, {"totalOffset", sysTime + ".13.0"}, {"zoneName", sysTime + ".14.0"}, {"clockStatus", sysTime + ".16.0"},
 	{"sntpUnicast", sntp + ".2.0"}, {"sntpPoll", sntp + ".5.0"}, {"sntpAuth", sntp + ".8.0"}, {"sntpPort", sntp + ".14.0"},
 	{"sntpSinceSync", sntp + ".20.0"}, {"ownStratum", sntpNtp + ".3.0"},
+	{"sntpPollInterval", sntpNtp + ".4.0"}, {"sntpBroadcast", sntp + ".3.0"}, {"sntpAnycast", sntp + ".4.0"},
+	{"dhcpZone", sysTime + ".17.0"}, {"pcClock", sysTime + ".18.0"},
+	// The time zone learned from DHCP: row 2 (dynamic) of rlTimeZoneTable.
+	{"dynZoneOffset", sysTime + ".15.1.3.2"}, {"dynZoneCode", sysTime + ".15.1.4.2"}, {"dynZoneSource", sysTime + ".15.1.14.2"},
 	{"localUsers", V + ".79.5.0"}, {"pwMinLength", V + ".79.42.0"}, {"pwComplexity", V + ".79.61.0"}, {"pwMinClasses", V + ".79.62.0"},
 	{"pwRepeat", V + ".79.64.0"}, {"pwNotName", V + ".79.65.0"}, {"pwNotMaker", V + ".79.66.0"}, {"pwNotSequence", V + ".79.88.0"},
 	{"telnet", V + ".58.7.0"}, {"sshPort", V + ".78.2.101.0"}, {"ssh", V + ".78.2.102.0"}, {"sshPubkey", V + ".78.2.103.0"},
@@ -59,7 +66,11 @@ var (
 	dstMode      = map[int]string{1: "recurring", 2: "date", 3: "none"}
 	clockStatus  = map[int]string{1: "invalid", 2: "manuallySet", 3: "synchronizedBySntp", 4: "setByRtc", 5: "setByPnP"}
 	serverStatus = map[int]string{1: "unknown", 2: "inProcess", 3: "up", 4: "down"}
-	aclService   = map[int]string{0: "any", 1: "telnet", 2: "snmp", 3: "http", 4: "https", 5: "ssh"}
+	// rlSntpBroadcastAdminState and rlSntpAnycastAdminState.
+	sntpClientMode = map[int]string{1: "both", 2: "off", 3: "ipv4", 4: "ipv6"}
+	keyAlgorithm   = map[int]string{1: "md5", 2: "sha1", 3: "sha2-256", 4: "hmac-sha2-256"}
+	dhcpSource     = map[int]string{1: "none", 2: "dhcpv4", 3: "dhcpv6"}
+	aclService     = map[int]string{0: "any", 1: "telnet", 2: "snmp", 3: "http", 4: "https", 5: "ssh"}
 )
 
 var collator = collate.New(language.Und)
@@ -267,9 +278,86 @@ func (r *R) readServers() (L, error) {
 				status = String(row.cols[6])
 			}
 		}
-		out = append(out, M{"address": a.address, "kind": kind, "polled": Truth(row.cols[3]), "stratum": Num(row.cols[4]), "status": status})
+		out = append(out, M{"address": a.address, "kind": kind, "polled": Truth(row.cols[3]), "stratum": Num(row.cols[4]), "status": status,
+			"keyId": Num(row.cols[9]), "lastResponse": ntpTime(row.cols[5]), "lastRequest": ntpTime(row.cols[11]),
+			"offsetMs": ntpOffsetMs(row.cols[7]), "delayMs": ntpDelayMs(row.cols[8])})
 	}
 	return out, nil
+}
+
+// readKeys is the SNTP authentication keys (rlSntpAuthenticationTable):
+// the key's number, whether it is trusted and its algorithm. Column 2, the
+// key itself, is never read.
+func (r *R) readKeys() (L, error) {
+	rows, err := r.WalkColumns(sntpKeys, []int{3, 4, 5})
+	if err != nil {
+		return nil, err
+	}
+	out := L{}
+	for _, row := range rows {
+		if len(row.Index) != 1 {
+			continue
+		}
+		out = append(out, M{"id": row.Index[0], "trusted": Truth(row.Cols[3]), "algorithm": NamedOrNil(keyAlgorithm, row.Cols[5])})
+	}
+	return out, nil
+}
+
+// ntpBytes is an NTP value's n bytes: a Buffer, or the text a walk gives.
+func ntpBytes(v any, n int) []byte {
+	b := BytesOf(v)
+	if b == nil {
+		if s, ok := v.(string); ok {
+			b = []byte(s)
+		}
+	}
+	if len(b) != n {
+		return nil
+	}
+	return b
+}
+
+// ntpEpoch is 1 January 1900 in Unix seconds.
+const ntpEpoch = 2208988800
+
+// ntpTime is an NTPTimeStamp (seconds since 1900, 32.32) as UTC
+// "YYYY-MM-DD hh:mm:ss", null for zero (never).
+func ntpTime(v any) any {
+	b := ntpBytes(v, 8)
+	if b == nil {
+		return nil
+	}
+	sec := int64(b[0])<<24 | int64(b[1])<<16 | int64(b[2])<<8 | int64(b[3])
+	if sec == 0 {
+		return nil
+	}
+	return time.Unix(sec-ntpEpoch, 0).UTC().Format("2006-01-02 15:04:05")
+}
+
+// ntpOffsetMs is rlSntpServerInetOffset in milliseconds: 64 bits, 32.32,
+// read as signed (the MIB calls it a timestamp, but it is the server's
+// clock less this one's, which can be negative).
+func ntpOffsetMs(v any) any {
+	b := ntpBytes(v, 8)
+	if b == nil {
+		return nil
+	}
+	var u uint64
+	for _, x := range b {
+		u = u<<8 | uint64(x)
+	}
+	return math.Round(float64(int64(u))/4294967296*1e6) / 1e3
+}
+
+// ntpDelayMs is rlSntpServerInetDelay (NTPSignedTimeValue, signed 16.16)
+// in milliseconds.
+func ntpDelayMs(v any) any {
+	b := ntpBytes(v, 4)
+	if b == nil {
+		return nil
+	}
+	u := uint32(b[0])<<24 | uint32(b[1])<<16 | uint32(b[2])<<8 | uint32(b[3])
+	return math.Round(float64(int32(u))/65536*1e6) / 1e3
 }
 
 func (r *R) readUsers() (L, error) {
@@ -397,26 +485,37 @@ func textOrEmpty(v any) string {
 	return Text(v)
 }
 
-func timeFrom(s M, servers L, synced any, haveSynced bool) M {
+func timeFrom(s M, servers L, synced any, haveSynced bool, keys L) M {
 	sn := M{
-		"unicast":      Truth(s["sntpUnicast"]),
-		"poll":         Truth(s["sntpPoll"]),
-		"auth":         Truth(s["sntpAuth"]),
-		"port":         Num(s["sntpPort"]),
-		"sinceSyncSec": Num(s["sntpSinceSync"]),
-		"ownStratum":   Num(s["ownStratum"]),
+		"unicast":         Truth(s["sntpUnicast"]),
+		"poll":            Truth(s["sntpPoll"]),
+		"auth":            Truth(s["sntpAuth"]),
+		"port":            Num(s["sntpPort"]),
+		"sinceSyncSec":    Num(s["sntpSinceSync"]),
+		"ownStratum":      Num(s["ownStratum"]),
+		"pollIntervalSec": Num(s["sntpPollInterval"]),
+		"broadcast":       NamedOrNil(sntpClientMode, s["sntpBroadcast"]),
+		"anycast":         NamedOrNil(sntpClientMode, s["sntpAnycast"]),
+		"keys":            keys,
+	}
+	var dyn any
+	if c := textOrEmpty(s["dynZoneCode"]); c != "" || Number(s["dynZoneSource"]) > 1 {
+		dyn = M{"offset": textOrNil(s["dynZoneOffset"]), "code": c, "source": NamedOrNil(dhcpSource, s["dynZoneSource"])}
 	}
 	if haveSynced {
 		sn["synced"] = synced
 	}
 	return M{
-		"now":            switchDateTime(Text(s["dateTime"])),
-		"method":         NamedOrNil(clockMethod, s["method"]),
-		"clock":          NamedOrNil(clockStatus, s["clockStatus"]),
-		"zoneOffset":     textOrNil(s["zoneOffset"]),
-		"zoneCode":       textOrNil(s["zoneCode"]),
-		"zoneName":       textOrNil(s["zoneName"]),
-		"totalOffsetSec": Num(s["totalOffset"]),
+		"now":             switchDateTime(Text(s["dateTime"])),
+		"method":          NamedOrNil(clockMethod, s["method"]),
+		"clock":           NamedOrNil(clockStatus, s["clockStatus"]),
+		"zoneOffset":      textOrNil(s["zoneOffset"]),
+		"zoneCode":        textOrNil(s["zoneCode"]),
+		"zoneName":        textOrNil(s["zoneName"]),
+		"totalOffsetSec":  Num(s["totalOffset"]),
+		"pcClock":         Truth(s["pcClock"]),
+		"dhcpZone":        Truth(s["dhcpZone"]),
+		"dhcpZoneLearned": dyn,
 		"dst": M{
 			"mode":      NamedOrNil(dstMode, s["dstMode"]),
 			"start":     textOrNil(s["dstStart"]),
@@ -700,6 +799,10 @@ func (r *R) ReadSystem() (any, error) {
 	}
 	synced, err := r.readSynced()
 	haveSynced := err == nil
+	keys, err := r.readKeys()
+	if err != nil {
+		keys = L{}
+	}
 	ul, err := r.readUsers()
 	if err != nil {
 		ul = L{}
@@ -713,7 +816,7 @@ func (r *R) ReadSystem() (any, error) {
 		excluded = L{}
 	}
 	return M{
-		"time":  timeFrom(s, servers, synced, haveSynced),
+		"time":  timeFrom(s, servers, synced, haveSynced, keys),
 		"users": M{"localEnabled": Truth(s["localUsers"]), "list": ul, "rules": passwordRules(s, excluded)},
 		"access": M{
 			"telnet": Truth(s["telnet"]),
