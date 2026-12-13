@@ -569,7 +569,7 @@
         onApplied: () => markConfigDirty(s),
         settle: () => aaaRefresh(s).then(() => close())
       });
-    }, { when: () => keyTyped() && !v3Priv && !warned, confirmText: 'Send key in cleartext?' });
+    }, { when: () => keyTyped() && !v3Priv && !warned, confirmText: 'Tap again to send the key as plain text' });
     apply.dataset.restLabel = cur ? 'Save' : 'Add server';
     form.appendChild(actions); form.appendChild(msg);
     pane.appendChild(form);

@@ -15,7 +15,7 @@ func TestPortPopupEveryTab(t *testing.T) {
 	popup := openPort3(p)
 	popup.ToBeVisible()
 	popup.GetByRole("definition").Filter(HasText("1 Gb/s")).ToBeVisible()
-	popup.GetByRole("button", Name("Apply"), Exact()).ToBeVisible()
+	popup.GetByRole("button", Name("Apply interface settings")).ToBeVisible()
 
 	// The tabs follow the switch web page's chapters.
 	for _, tab := range [][2]string{

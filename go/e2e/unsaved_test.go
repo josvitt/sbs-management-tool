@@ -36,9 +36,8 @@ func TestUnsavedAgainAfterAWrite(t *testing.T) {
 	saveToStartup(bar)
 	p.GetByRole("button", Name("gi1/0/3, Up")).Click()
 	popup := p.GetByRole("dialog", Name("gi1/0/3"))
-	popup.GetByRole("textbox", Name("port description")).Fill("e2e desk")
-	popup.GetByRole("button", Name("Apply"), Exact()).Click()
-	popup.GetByRole("button", Name("Confirm?")).Click()
+	popup.GetByRole("textbox", Name("Description")).Fill("e2e desk")
+	popup.GetByRole("button", Name("Apply interface settings")).Click()
 	bar.ToBeVisible()
 }
 

@@ -128,12 +128,20 @@
 
   // ---------- the section list ----------
 
-  /** Draw the section list for the open page: groups, entries, and the open entry's pages. */
+  /**
+   * Draw the section list for the open page: groups, entries, and the pages
+   * of each open entry. An entry with pages under it only opens and closes
+   * (s._railOpen): a tap on it shows its pages and leaves the page on screen
+   * alone, so looking through the menu never changes what is open. The entry
+   * holding the open page opens by itself when that page is shown.
+   */
   function paintRail(s) {
     const rail = s.rail;
     if (!rail) return;
     const page = pageKey(s);
     const keep = rail.scrollTop;
+    s._railOpen = s._railOpen || new Set();
+    if (s._railPage !== page) { const at = navOf(page); if (at && at.item.kids) s._railOpen.add(at.item.title); s._railPage = page; }
     clear(rail);
     // Page names only, no counts: the tab's colour, the header and the
     // unsaved bar already say the switch's state, once each.
@@ -152,12 +160,25 @@
       const nav = el('div', 'rail-list');
       for (const it of g.items) {
         if (!it.kids) { nav.appendChild(item(it.key, it.title)); continue; }
-        const open = it.kids.some((k) => k[0] === page);
-        const parent = item(it.kids[0][0], it.title, open ? 'open' : '');
+        const open = s._railOpen.has(it.title);
+        const holds = it.kids.some((k) => k[0] === page);
+        const parent = el('button', 'rail-item' + (open || holds ? ' open' : ''));
+        parent.type = 'button';
+        parent.appendChild(el('span', 'rail-title', it.title));
         parent.setAttribute('aria-expanded', open ? 'true' : 'false');
         parent.dataset.pages = it.kids.map((k) => k[0]).join(' ');
-        delete parent.dataset.page;
-        if (parent.getAttribute('aria-current')) parent.removeAttribute('aria-current');
+        parent.addEventListener('click', () => {
+          if (open) s._railOpen.delete(it.title); else s._railOpen.add(it.title);
+          paintRail(s);
+          // Keep the keyboard on the entry, and bring its pages into view
+          // when they opened below the bottom of the list.
+          const again = Array.from(s.rail.querySelectorAll('.rail-item[aria-expanded]')).find((b) => b.dataset.pages === parent.dataset.pages);
+          if (!again) return;
+          again.focus({ preventScroll: true });
+          let last = again;
+          while (last.nextElementSibling && last.nextElementSibling.classList.contains('sub')) last = last.nextElementSibling;
+          if (last.scrollIntoView) { last.scrollIntoView({ block: 'nearest' }); again.scrollIntoView({ block: 'nearest' }); }
+        });
         nav.appendChild(parent);
         if (open) for (const [k, t] of it.kids) nav.appendChild(item(k, t, 'sub'));
       }
@@ -711,7 +732,7 @@
       const reset = el('button', 'btn danger', 'Put back the usual checks');
       reset.type = 'button';
       withConfirm(reset, (e) => save(e.currentTarget, { reset: true }, 'Put back the usual checks'),
-        { danger: true, confirmText: 'Tap again: every check goes back to its usual preset' });
+        { danger: true, confirmText: 'Tap again to put them back', explain: 'Every check goes back to its usual preset.' });
       const foot = el('div', 'pd-foot');
       foot.appendChild(reset);
       pane.appendChild(foot);
@@ -758,7 +779,7 @@
       paint();
       const reset = el('button', 'btn danger', 'Reset this page');
       reset.type = 'button';
-      withConfirm(reset, () => { resetLayout(s); if (pop) pop.close(); }, { danger: true, confirmText: 'Tap again: readings you added are removed' });
+      withConfirm(reset, () => { resetLayout(s); if (pop) pop.close(); }, { danger: true, confirmText: 'Tap again to reset this page', explain: 'Readings you added are removed.' });
       const foot = el('div', 'pd-foot');
       foot.appendChild(reset);
       pane.appendChild(foot);
@@ -958,10 +979,12 @@
       r.appendChild(a);
       body.appendChild(r);
     };
+    // A busy button keeps its own name and says why it waits in its title;
+    // the row says what is being fetched, once.
     const mk = (label, fn, cls, busy, title) => {
-      const b = el('button', 'btn ' + (cls || ''), busy || label);
+      const b = el('button', 'btn ' + (cls || ''), label);
       b.type = 'button';
-      if (title) b.title = title;
+      if (title || busy) b.title = busy || title;
       if (busy || !s.target) b.disabled = true; else b.addEventListener('click', fn);
       return b;
     };
@@ -971,9 +994,11 @@
       : 'Reads the file from the switch over TFTP and saves it on this computer. Running and startup are the same.', unsaved
       ? [mk('Download running-config', () => backupConfig(s, 'running'), 'primary', s.cfgBusy), mk('Download startup-config', () => backupConfig(s, 'startup'), '', s.cfgBusy)]
       : [mk('Download config', () => backupConfig(s, 'running'), 'primary', s.cfgBusy)]);
+    if (s.cfgBusy) { const w = el('div', 'card-sub', s.cfgBusy); w.setAttribute('role', 'status'); body.appendChild(w); }
     row('show tech-support', 'Everything the switch can report about itself, in one long text, read over SSH. Opens in a viewer you can search.',
       [mk(s.tech ? 'Read again' : 'Read and open', () => startTechCollect(s), s.tech ? '' : 'primary', s.techBusy, 'Runs show tech-support over SSH'),
         s.tech ? mk('Open', () => openOverlay(s, 'techOverlay'), 'primary') : null]);
+    if (s.techBusy) { const w = el('div', 'card-sub', s.techBusy); w.setAttribute('role', 'status'); body.appendChild(w); }
   }
 
   // ---------- Diagnostics: SNMP check from this PC ----------
@@ -1040,13 +1065,78 @@
 
   // ---------- Find (Ctrl K) ----------
 
+  // The words people type for a page that its own name does not hold: the
+  // command line's word, the other makers' word, the everyday word. Find
+  // matches them as whole words (findMatches); they are never shown.
+  const FIND_WORDS = {
+    home: 'dashboard status overview',
+    activity: 'syslog log server remote logging traps',
+    ports: 'interface speed duplex description shutdown mtu negotiation',
+    lag: 'port channel port-channel etherchannel lacp bundle',
+    vlanports: 'trunk access port switchport tagged untagged native',
+    vlans: 'vlan database create add new',
+    voice: 'phones',
+    stp: 'stp rstp mstp pvst root bridge',
+    mac: 'fdb forwarding database',
+    ipv4: 'ip address svi management',
+    ipv4routes: 'gateway',
+    dhcpsrv: 'option 82',
+    acl: 'acl ace access-list permit deny filter block',
+    qos: 'qos cos dscp priority queues trust',
+    snmp: 'community trap traps snmpv3',
+    dot1x: 'aaa nac',
+    users: 'password admin account username accounts',
+    system: 'clock ntp timezone date',
+    errrec: 'errdisable err-disable',
+    config: 'write memory copy running-config startup-config diff',
+    cfghist: 'rollback history backups',
+    cfgdl: 'export',
+    firmware: 'upgrade update image software',
+    reboot: 'restart reload',
+    mirror: 'mirror mirroring monitor session',
+    capture: 'pcap sniffer',
+    cli: 'terminal console ssh telnet',
+    connection: 'credentials'
+  };
+
+  /**
+   * Find's matching, best first (lower rank is better): the label itself,
+   * a label that starts with the words, a whole word of the label, the start
+   * of one, a whole search word (FIND_WORDS), every typed word somewhere, then
+   * the words inside a longer one ("ping" in "snooping") last.
+   */
+  function findMatches(all, q) {
+    const norm = (t) => String(t || '').toLowerCase();
+    const wordsOf = (t) => norm(t).split(/[^a-z0-9./+-]+/).filter(Boolean);
+    q = norm(q).trim();
+    if (!q) return all.filter((x) => !/^Port,/.test(x.where));
+    const toks = wordsOf(q);
+    const hits = [];
+    all.forEach((x, i) => {
+      const label = norm(x.label), lw = wordsOf(x.label);
+      const kw = wordsOf(x.words), ww = wordsOf(x.where);
+      const kwText = ' ' + kw.join(' ') + ' ';
+      let rank = -1;
+      if (label === q) rank = 0;
+      else if (label.startsWith(q)) rank = 1;
+      else if ((' ' + lw.join(' ') + ' ').includes(' ' + toks.join(' ') + ' ')) rank = 2;
+      else if (toks.every((t) => lw.some((w) => w.startsWith(t)))) rank = 3;
+      else if (kwText.includes(' ' + toks.join(' ') + ' ')) rank = 4;
+      else if (toks.every((t) => lw.concat(kw, ww).some((w) => w.startsWith(t)))) rank = 5;
+      else if ((label + ' ' + norm(x.where)).includes(q)) rank = 6;
+      if (rank >= 0) hits.push({ x, rank, i });
+    });
+    hits.sort((a, b) => a.rank - b.rank || a.i - b.i);
+    return hits.map((h) => h.x);
+  }
+
   /** Everything Find can go to on the open switch: pages, cards, ports and VLANs. */
   function findIndex(s) {
     const out = [];
     for (const g of NAV) for (const it of g.items) {
       const pages = it.kids ? it.kids : [[it.key, it.title]];
       for (const [k, t] of pages) {
-        out.push({ label: t, where: g.group + (it.kids ? ', ' + it.title : ''), go: () => showPage(s, k) });
+        out.push({ label: t, where: g.group + (it.kids ? ', ' + it.title : ''), words: FIND_WORDS[k], go: () => showPage(s, k) });
       }
     }
     for (const b of BUILTIN) {
@@ -1072,6 +1162,7 @@
       const where = (navOf(pg) || {}).label || PAGES[pg].title;
       if (!out.some((o) => o.label === t && o.where === where)) out.push({ label: t, where, go: () => showPage(s, pg) });
     }
+    out.push({ label: 'Name, location and contact', where: 'The switch', words: 'hostname system name rename identity', go: () => editSysIdentity(s) });
     if (s.health && (s.health.interfaces || []).length) {
       try {
         for (const x of epPorts(s).list) {
@@ -1104,15 +1195,24 @@
   })();
 
   function openFind() {
-    const s = activeId && switches.get(activeId);
-    const all = s && s.subMode === 'ready' ? findIndex(s) : [];
+    // The open switch; on a tab that is not a switch yet (a new one, the
+    // map), the first switch that is read, named in each result.
+    const open = activeId && switches.get(activeId);
+    let s = open && open.subMode === 'ready' ? open : null;
+    let all = s ? findIndex(s) : [];
+    if (!s) {
+      s = Array.from(switches.values()).find((x) => x.subMode === 'ready' && !closedSwitches.has(x.id)) || null;
+      if (s) {
+        const other = s, name = other.label.textContent;
+        all = findIndex(other).map((x) => Object.assign({}, x, { where: x.where + ' \u00b7 ' + name, go: () => { goToSwitch(other); x.go(); } }));
+      }
+    }
     let shown = [], at = 0;
     const paint = () => {
-      const q = findEl.input.value.trim().toLowerCase();
-      shown = (q ? all.filter((x) => (x.label + ' ' + x.where).toLowerCase().includes(q)) : all.filter((x) => !/^Port,/.test(x.where))).slice(0, 40);
+      shown = findMatches(all, findEl.input.value).slice(0, 40);
       at = Math.min(at, Math.max(0, shown.length - 1));
       clear(findEl.list);
-      if (!shown.length) { findEl.list.appendChild(el('li', 'none', all.length ? 'Nothing matches.' : 'Add a switch first.')); return; }
+      if (!shown.length) { findEl.list.appendChild(el('li', 'none', all.length ? 'Nothing matches. Try another word for it, or a port like gi1/0/3.' : 'Add a switch first.')); return; }
       shown.forEach((x, i) => {
         const li = el('li', i === at ? 'on' : null);
         li.setAttribute('role', 'option');

@@ -149,7 +149,7 @@
       pane.appendChild(sec.sec);
       const clearBtn = el('button', 'btn btn-small', 'Clear'); clearBtn.type = 'button';
       withConfirm(clearBtn, (e) => panelWrite('access', e.currentTarget, s, '/api/access/banner', { banner: kind, text: '' }, 'Clear the banner', closePopoutOf(pane)),
-        { label: 'Clear', danger: true, confirmText: 'Clear it?', explain: 'Removes this banner’s text from the switch.' });
+        { label: 'Clear', danger: true, confirmText: 'Tap again to clear', explain: 'Removes this banner’s text from the switch.' });
       const { actions, apply } = applyActions('Set banner', { extra: [b.text ? clearBtn : null] });
       apply.addEventListener('click', (e) => panelWrite('access', e.currentTarget, s, '/api/access/banner', { banner: kind, text: box.value },
         'Set the banner', closePopoutOf(pane)));
@@ -181,7 +181,7 @@
         days: Number(days.value), keyBits: Number(bits.value), inUse
       }, 'Make the certificate', closePopoutOf(pane));
       // Always two taps: the old key cannot be got back.
-      withConfirm(apply, run, { label: 'Make certificate', danger: true, confirmText: 'Replace it?',
+      withConfirm(apply, run, { label: 'Make certificate', danger: true, confirmText: 'Tap again to replace it',
         explain: 'A new key replaces certificate ' + id + '’s for good.' + (inUse ? ' HTTPS uses this one, so browsers will warn about the new certificate.' : '') });
       pane.appendChild(actions);
       pane.appendChild(el('div', 'card-sub', 'The switch makes a new RSA key and signs the certificate itself, which takes it a few seconds. ' +
@@ -239,7 +239,7 @@
       const { actions, apply } = applyActions('Install certificate');
       const run = (e) => panelWrite('access', e.currentTarget, s, '/api/access/certificate/import',
         { id, certificate: box.value, inUse }, 'Install the certificate', closePopoutOf(pane));
-      if (inUse) withConfirm(apply, run, { label: 'Install certificate', danger: true, confirmText: 'Install it?',
+      if (inUse) withConfirm(apply, run, { label: 'Install certificate', danger: true, confirmText: 'Tap again to install',
         explain: 'HTTPS uses certificate ' + id + ', so the switch’s web page switches to the new certificate at once.' });
       else apply.addEventListener('click', run);
       pane.appendChild(actions);
@@ -303,9 +303,9 @@
       cells: [{ v: 'RSA host key' }, { v: own ? 'The switch’s own, made automatically' : 'Made on request' },
         { cellNode: actGroup(off ? [] : [
           actBtnConfirm('Make new', run('new', 'Make a new SSH host key'), 'danger', 'Give the switch’s SSH server a new RSA host key',
-            { label: 'Make a new host key', confirmText: 'Replace the key?', explain: 'The switch makes a new RSA key, which takes a few seconds.' + warn }),
+            { label: 'Make a new host key', confirmText: 'Tap again to replace the key', explain: 'The switch makes a new RSA key, which takes a few seconds.' + warn }),
           own ? null : actBtnConfirm('Use the switch’s own', run('default', 'Go back to the switch’s own SSH host key'), 'danger', 'Delete the key made on request',
-            { label: 'Use the switch’s own key', confirmText: 'Replace the key?', explain: 'The switch drops the key made on request and makes a new one of its own (not the one it had before).' + warn })
+            { label: 'Use the switch’s own key', confirmText: 'Tap again to replace the key', explain: 'The switch drops the key made on request and makes a new one of its own (not the one it had before).' + warn })
         ]), sig: srv.defaultKeys + (off ? ':off' : '') }]
     };
   }
@@ -477,7 +477,7 @@
           const steps = SSH_KINDS.filter(([k]) => (algs[k] || []).some((n) => old.includes(n)))
             .map(([k]) => ['/api/access/ssh-algorithms', { kind: k, list: algs[k].filter((n) => !old.includes(n)) }]);
           panelWriteAll('access', e.currentTarget, s, steps, 'Turn off old SSH algorithms');
-        }, { label: 'Turn off old algorithms', confirmText: 'Turn them off?',
+        }, { label: 'Turn off old algorithms', confirmText: 'Tap again to turn them off',
           explain: 'SSH clients too old for SHA-2 (some from before 2016) will no longer connect. The app’s own terminal keeps working.' });
       }
       sub('SSH server', 'What the switch’s SSH server offers' + (srv.on === false ? ' (SSH is off)' : srv.port && srv.port !== 22 ? ' on port ' + srv.port : '') +

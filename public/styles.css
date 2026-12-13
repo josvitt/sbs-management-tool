@@ -2147,7 +2147,11 @@ input, select, textarea { color: var(--ink); }
 .icon-btn, .icon-btn:hover { min-height: 36px; padding: 0 10px; border: 0; border-radius: var(--r-s); background: none; color: var(--ink-2); font-size: 14px; }
 .icon-btn:hover, .icon-btn.active { color: var(--ink); background: var(--sheet-2); }
 .icon-btn .badge { color: var(--sheet); }
-.icon-btn .badge-update { color: var(--sheet); }
+.icon-btn .badge-update { color: var(--ok); background: var(--ok-soft); border-color: transparent; }
+/* The first Tab stop: hidden until it has the keyboard, then on top (A6a). */
+.skip-link { position: absolute; left: 8px; top: -48px; z-index: 10000; padding: 8px 12px; border-radius: var(--r-s); background: var(--sheet); color: var(--ink); box-shadow: var(--shadow); font: 14px var(--font-ui); }
+.skip-link:focus { top: 8px; }
+.main-col:focus { outline: none; }
 .theme-btn { font-size: 16px; }
 .find-btn {
   display: flex; align-items: center; gap: 10px; min-height: 36px; min-width: 220px; padding: 0 10px; margin-right: 6px;
@@ -2176,6 +2180,9 @@ input, select, textarea { color: var(--ink); }
 .rail .rail-item[aria-current="true"] { background: var(--sheet); color: var(--ink); font-weight: 600; box-shadow: inset 3px 0 0 var(--cobalt); }
 .rail .rail-item.open { color: var(--ink); font-weight: 600; }
 .rail .rail-item.sub { padding-left: 24px; font-size: 13px; min-height: 30px; }
+/* An entry with pages under it shows which way it will go. */
+.rail .rail-item[aria-expanded]::after { content: ""; width: 6px; height: 6px; margin-right: 4px; flex: none; border-right: 1.5px solid var(--ink-3); border-bottom: 1.5px solid var(--ink-3); transform: rotate(-45deg); transition: transform var(--dur-micro) var(--ease-out); }
+.rail .rail-item[aria-expanded="true"]::after { transform: rotate(45deg); }
 .rail .count { font-size: 12px; color: var(--ink-3); font-weight: 400; }
 .rail .count.warn { color: var(--warn-c); } .rail .count.crit { color: var(--crit); }
 .main-col.scroll-body { min-width: 0; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 0 28px 48px; display: flex; flex-direction: column; }
@@ -2221,6 +2228,9 @@ input, select, textarea { color: var(--ink); }
 .tbl-act-btn:hover { border-color: var(--cobalt); color: var(--cobalt); background: var(--sheet); }
 .tbl-act-btn.danger { color: var(--crit); }
 .tag, .pill { border: 0; background: var(--sheet-2); color: var(--ink-2); padding: 1px 8px; line-height: 18px; }
+/* A tag that is a button (the header's "1 warning" opens the checks). */
+button.tag { font-family: inherit; cursor: pointer; }
+button.tag:hover { text-decoration: underline; }
 .tag.ok, .pill.good { background: var(--ok-soft); color: var(--ok); }
 .tag.warn, .pill.warn { background: var(--warn-soft); color: var(--warn-c); }
 .tag.crit, .pill.crit { background: var(--crit-soft); color: var(--crit); }
