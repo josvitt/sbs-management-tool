@@ -328,7 +328,17 @@ func (s *Server) qosWrites() {
 	})
 	w("/api/qos/cos-map", "CoS queue map changed", func(r *R, b map[string]any) (M, error) { return r.SetCosQueue(arg(b, "cos"), arg(b, "queue")) })
 	w("/api/qos/dscp-map", "DSCP queue map changed", func(r *R, b map[string]any) (M, error) { return r.SetDscpQueue(arg(b, "dscp"), arg(b, "queue")) })
-	w("/api/qos/restore-map", "QoS queue map put back to defaults", func(r *R, b map[string]any) (M, error) { return r.RestoreQosMap(b["map"]) })
+	w("/api/qos/dscp-override", "Override ingress DSCP changed", func(r *R, b map[string]any) (M, error) { return r.SetQosDscpOverride(reads.Truthy(b["on"])) })
+	w("/api/qos/dscp-remap", "DSCP map changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetQosDscpRemap(b["map"], arg(b, "dscp"), b["to"], b["exceed"])
+	})
+	w("/api/qos/iscsi", "iSCSI QoS turned on or off", func(r *R, b map[string]any) (M, error) { return r.SetIscsi(reads.Truthy(b["on"])) })
+	w("/api/qos/iscsi/profile", "iSCSI QoS settings changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetIscsiProfile(arg(b, "vpt"), arg(b, "dscp"), arg(b, "queue"))
+	})
+	w("/api/qos/iscsi/flow/add", "iSCSI target added", func(r *R, b map[string]any) (M, error) { return r.AddIscsiFlow(arg(b, "port"), b["address"]) })
+	w("/api/qos/iscsi/flow/remove", "iSCSI target removed", func(r *R, b map[string]any) (M, error) { return r.RemoveIscsiFlow(arg(b, "port"), b["address"]) })
+	w("/api/qos/restore-map", "QoS map put back to defaults", func(r *R, b map[string]any) (M, error) { return r.RestoreQosMap(b["map"]) })
 }
 
 // routes/port-features.js

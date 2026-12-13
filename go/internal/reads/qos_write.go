@@ -384,11 +384,131 @@ func (r *R) SetDscpQueue(dscp, queue any) (M, error) {
 	return M{"dscp": d, "queue": q}, nil
 }
 
-// RestoreQosMap is restoreMap: the CoS or DSCP map back to the switch's
-// defaults; only the entries that differ are written.
+// SetQosDscpOverride turns "Override ingress DSCP" (basic mode) on or off:
+// rlQosDscpMutationEnable. The MIB takes true only while the mode is basic
+// and the trust is DSCP, so a refusal then is reported as that.
+func (r *R) SetQosDscpOverride(on bool) (M, error) {
+	want := 2
+	if on {
+		want = 1
+	}
+	reads := func() (bool, error) { return IntIs(r.Int(qosCfg(6)), float64(want)), nil }
+	if ok, _ := reads(); ok {
+		return M{"on": on, "via": "already set", "refused": L{}}, nil
+	}
+	if on && !(IntIs(r.Int(qosCfg(2)), 2) && IntIs(r.Int(qosCfg(3)), 2)) {
+		return nil, Fail("Override ingress DSCP works only in basic mode with the trust set to DSCP.")
+	}
+	t, err := r.TryForms([]Form{
+		{"DscpMutationEnable", [][]SetVBAlias{{I(qosCfg(6), want)}}},
+		{"DscpMutationEnable with the row active", [][]SetVBAlias{{I(qosCfg(6), want), I(qosCfg(7), RowActive)}}},
+	}, reads, nil, false)
+	if err != nil {
+		return nil, err
+	}
+	out := t.M()
+	out["on"] = on
+	return out, nil
+}
+
+// SetQosDscpRemap sets one entry of a DSCP-to-DSCP table: which is
+// "override" (the DSCP override table, basic mode: to) or "policed" (out
+// of profile DSCP, advanced mode: to is the new DSCP when a policer's
+// violate action remarks, exceed when its exceed action does; nil leaves
+// that one as it is). One PDU, read back.
+func (r *R) SetQosDscpRemap(which, dscp, to, exceed any) (M, error) {
+	d, err := qosCheckInt(dscp, 0, 63, "The DSCP")
+	if err != nil {
+		return nil, err
+	}
+	table := qosDscpOverride
+	switch {
+	case jsSame(which, "override"):
+	case jsSame(which, "policed"):
+		table = qosPolicedDscp
+	default:
+		return nil, Fail("map must be override or policed.")
+	}
+	var vbs []SetVBAlias
+	want := map[string]int{}
+	add := func(v any, col int, what string) error {
+		if v == nil {
+			return nil
+		}
+		n, err := qosCheckInt(v, 0, 63, what)
+		if err != nil {
+			return err
+		}
+		oid := table + "." + strconv.Itoa(col) + "." + strconv.Itoa(d)
+		vbs = append(vbs, I(oid, n))
+		want[oid] = n
+		return nil
+	}
+	if err := add(to, 2, "The new DSCP"); err != nil {
+		return nil, err
+	}
+	if table == qosPolicedDscp {
+		if err := add(exceed, 3, "The exceed DSCP"); err != nil {
+			return nil, err
+		}
+	}
+	if len(vbs) == 0 {
+		return nil, Fail("Give the new DSCP.")
+	}
+	if err := r.SetVarbinds(vbs...); err != nil {
+		return nil, err
+	}
+	for oid, n := range want {
+		if !IntIs(r.Int(oid), float64(n)) {
+			return nil, Fail("The DSCP map did not change.")
+		}
+	}
+	return M{"map": which, "dscp": d, "to": to, "exceed": exceed}, nil
+}
+
+// restoreDscpIdentity puts a DSCP-to-DSCP table's columns back to their
+// default, every value to itself; only the entries that differ are written.
+func (r *R) restoreDscpIdentity(table string, cols []int) (int, error) {
+	cur, err := r.WalkColumns(table, cols)
+	if err != nil {
+		return 0, err
+	}
+	vbs := []SetVBAlias{}
+	for _, w := range cur {
+		if len(w.Index) != 1 {
+			continue
+		}
+		for _, c := range cols {
+			if v, ok := qnum(w.Cols[c]).(float64); ok && v != float64(w.Index[0]) {
+				vbs = append(vbs, I(table+"."+strconv.Itoa(c)+"."+strconv.Itoa(w.Index[0]), w.Index[0]))
+			}
+		}
+	}
+	for i := 0; i < len(vbs); i += 16 {
+		if err := r.SetVarbinds(vbs[i:min(len(vbs), i+16)]...); err != nil {
+			return 0, err
+		}
+	}
+	return len(vbs), nil
+}
+
+// RestoreQosMap is restoreMap: the CoS or DSCP queue map back to the
+// switch's defaults, or the DSCP override or out of profile DSCP map back
+// to every value mapping to itself; only the entries that differ are written.
 func (r *R) RestoreQosMap(which any) (M, error) {
+	if jsSame(which, "override") || jsSame(which, "policed") {
+		table, cols := qosDscpOverride, []int{2}
+		if jsSame(which, "policed") {
+			table, cols = qosPolicedDscp, []int{2, 3}
+		}
+		n, err := r.restoreDscpIdentity(table, cols)
+		if err != nil {
+			return nil, err
+		}
+		return M{"map": which, "changed": n}, nil
+	}
 	if !jsSame(which, "cos") && !jsSame(which, "dscp") {
-		return nil, Fail("map must be cos or dscp.")
+		return nil, Fail("map must be cos, dscp, override or policed.")
 	}
 	table, defT := qosCosQueue, qosCosDefault
 	if jsSame(which, "dscp") {

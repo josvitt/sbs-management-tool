@@ -80,22 +80,100 @@
     return { label: 'QoS', fill: (pane) => panelLoaded(s, 'qos', pane, () => buildQosPort(s, ifx, pane)) };
   }
 
-  // A "value to queue" row: pick the value and the queue, then Set; and a
-  // button that puts the whole map back to the switch's defaults.
-  function qosMapForm(s, body, which, values, label) {
+  // A map row: pick the value and what it maps to, then Set; and a button
+  // that puts the whole map back to the switch's defaults. spec: { label,
+  // key (the value's field in the rows and the request), values, rows,
+  // outs: [{ field, label, opts }], route, restore (the map's name for
+  // /api/qos/restore-map) }. Used by the queue maps and the DSCP maps.
+  function qosMapForm(s, body, spec) {
     const row = el('div', 'maint-row');
-    const val = selectInput(values.map((v) => ({ label: label + ' ' + v, value: String(v) })), String(values[0]));
-    const queue = selectInput(QUEUE_OPTS, '1');
-    const map = (s._qosSet.data[which === 'cos' ? 'cosMap' : 'dscpMap'] || []);
-    const fill = () => { const m = map.find((x) => String(x[which]) === val.value); if (m && m.queue) queue.value = String(m.queue); };
+    const val = selectInput(spec.values.map((v) => ({ label: spec.label + ' ' + v, value: String(v) })), String(spec.values[0]));
+    const outs = spec.outs.map((o) => ({ o, sel: selectInput(o.opts, o.opts[0].value) }));
+    const fill = () => {
+      const m = spec.rows.find((x) => String(x[spec.key]) === val.value);
+      for (const x of outs) if (m && m[x.o.field] != null) x.sel.value = String(m[x.o.field]);
+    };
     val.addEventListener('change', fill); fill();
     const go = el('button', 'btn', 'Set'); go.type = 'button';
-    go.addEventListener('click', (e) => panelWrite('qos', e.currentTarget, s, '/api/qos/' + which + '-map', { [which]: Number(val.value), queue: Number(queue.value) }, 'Set'));
-    row.appendChild(field(label, val));
-    row.appendChild(field('Goes to', queue));
+    go.addEventListener('click', (e) => {
+      const req = Object.assign({ [spec.key]: Number(val.value) }, spec.extra || {});
+      for (const x of outs) req[x.o.field] = Number(x.sel.value);
+      panelWrite('qos', e.currentTarget, s, spec.route, req, 'Set');
+    });
+    row.appendChild(field(spec.label, val));
+    for (const x of outs) row.appendChild(field(x.o.label, x.sel));
     row.appendChild(go);
-    row.appendChild(actGroup([actBtnConfirm('Put back the defaults', (e) => panelWrite('qos', e.currentTarget, s, '/api/qos/restore-map', { map: which }, 'Put back the defaults'), 'danger')]));
+    row.appendChild(actGroup([actBtnConfirm('Put back the defaults', (e) => panelWrite('qos', e.currentTarget, s, '/api/qos/restore-map', { map: spec.restore }, 'Put back the defaults'), 'danger')]));
     body.appendChild(row);
+  }
+
+  const DSCP_VALUES = Array.from({ length: 64 }, (_, i) => i);
+  const DSCP_OPTS = DSCP_VALUES.map((v) => ({ label: String(v), value: String(v) }));
+
+  // The DSCP to DSCP maps: the override map (basic mode) and the out of
+  // profile map (advanced mode). Every value maps to itself by default, so
+  // the table lists only the values that are changed.
+  function qosDscpRemap(s, body, p, spec) {
+    const rows = spec.rows || [];
+    const moved = rows.filter((m) => spec.outs.some((o) => m[o.field] != null && m[o.field] !== m.dscp));
+    if (!s._ktReconcile) body.appendChild(subHead(spec.title, !rows.length ? 'the switch did not report this map'
+      : moved.length ? spec.changedNote : spec.sameNote).node);
+    if (moved.length) {
+      mountInto(body, s, p, spec.id, ['DSCP in'].concat(spec.outs.map((o) => o.head)), moved.map((m) => ({
+        key: 'r:' + m.dscp,
+        cells: [{ v: String(m.dscp) }].concat(spec.outs.map((o) => (m[o.field] !== m.dscp ? { pill: 'idle', v: String(m[o.field]) } : { v: String(m[o.field]) })))
+      })));
+    }
+    if (!s._ktReconcile && rows.length) {
+      qosMapForm(s, body, { label: 'DSCP', key: 'dscp', values: DSCP_VALUES, rows,
+        outs: spec.outs.map((o) => ({ field: o.field, label: o.label, opts: DSCP_OPTS })),
+        route: '/api/qos/dscp-remap', extra: { map: spec.map }, restore: spec.map });
+    }
+  }
+
+  // ---- iSCSI (QoS > General > iSCSI on the switch) ----
+
+  // Storage traffic to the targets listed gets the VLAN priority, DSCP and
+  // queue set here, ahead of other traffic, while iSCSI is on.
+  function qosIscsi(s, body, p, i) {
+    if (!i) return;
+    if (!s._ktReconcile) body.appendChild(subHead('iSCSI', 'With iSCSI on, storage traffic to the targets below gets the priority set here, so it goes ahead of other traffic.').node);
+    const setProf = (field) => (v, btn) => panelWrite('qos', btn, s, '/api/qos/iscsi/profile',
+      Object.assign({ vpt: i.vpt, dscp: i.dscp, queue: i.queue }, { [field]: Number(v) }), 'Set');
+    mountSettings(body, s, p, 'qos:iscsi', [
+      settingRow('iscsi', 'iSCSI', 'Gives storage traffic its own priority.',
+        toggleCell(!!i.on, (btn) => panelWrite('qos', btn, s, '/api/qos/iscsi', { on: !i.on }, (i.on ? 'Turn off' : 'Turn on') + ' iSCSI'), { label: 'iSCSI' })),
+      settingRow('iscsi-vpt', 'VLAN priority (VPT)', 'The 802.1p priority, 0 to 7, given to tagged iSCSI frames.',
+        { cellNode: numberSet(i.vpt, 0, 7, setProf('vpt'), 'iSCSI VLAN priority'), sig: 'v:' + i.vpt }),
+      settingRow('iscsi-dscp', 'DSCP', 'The DSCP value, 0 to 63, given to iSCSI frames.',
+        { cellNode: numberSet(i.dscp, 0, 63, setProf('dscp'), 'iSCSI DSCP'), sig: 'd:' + i.dscp }),
+      settingRow('iscsi-queue', 'Queue', 'The egress queue iSCSI frames go to.',
+        { cellNode: selectSet(QUEUE_OPTS, String(i.queue), setProf('queue'), 'iSCSI queue'), sig: 'q:' + i.queue })
+    ]);
+    const flows = i.flows || [];
+    if (flows.length) {
+      mountInto(body, s, p, 'qos:iscsi-flows', ['TCP port', 'Target address', ''], flows.map((f) => ({
+        key: 'f:' + f.index,
+        cells: [{ v: String(f.port), mono: true }, { v: f.address === 'any' ? 'Any' : f.address, mono: f.address !== 'any' },
+          { cellNode: actGroup([actBtnConfirm('Remove', (e) => panelWrite('qos', e.currentTarget, s, '/api/qos/iscsi/flow/remove',
+            { port: f.port, address: f.address }, 'Remove iSCSI target'), 'danger', 'Stop treating this target as iSCSI')]), sig: 'del' }]
+      })));
+    } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No iSCSI target is listed.'));
+    if (!s._ktReconcile) {
+      const row = el('div', 'maint-row');
+      const port = textInput('3260', '3260'); port.size = 6;
+      const addr = textInput('', 'any'); addr.size = 16; addr.autocomplete = 'off';
+      const add = el('button', 'btn', 'Add target'); add.type = 'button';
+      add.addEventListener('click', (e) => {
+        if (!qosNumOk(port, 'The TCP port')) return;
+        panelWrite('qos', e.currentTarget, s, '/api/qos/iscsi/flow/add', { port: Number(port.value), address: addr.value.trim() || 'any' }, 'Add iSCSI target',
+          () => { addr.value = ''; });
+      });
+      row.appendChild(field('TCP port', port));
+      row.appendChild(field('Target address (empty for any)', addr));
+      row.appendChild(add);
+      body.appendChild(row);
+    }
   }
 
   // ---- the panel ----
@@ -129,6 +207,11 @@
           d.mode === 'disable' ? { v: 'Not used while QoS is off' }
             : { cellNode: selectSet(Object.keys(QOS_TRUST_WORDS).map((k) => ({ label: QOS_TRUST_WORDS[k], value: k })), nowTrust || '',
               (v, btn) => panelWrite('qos', btn, s, '/api/qos/trust', { trust: v }, 'Change the trust'), 'QoS trust'), sig: 't:' + d.mode + nowTrust }),
+        settingRow('override', 'Override ingress DSCP', 'In basic mode with the trust on DSCP, rewrites the DSCP value of frames coming in, using the DSCP override map below.',
+          d.dscpOverride == null ? { v: 'Not reported' }
+            : (d.mode !== 'basic' || d.basicTrust !== 'dscp') && !d.dscpOverride ? { v: 'Needs basic mode with the trust on DSCP' }
+              : toggleCell(!!d.dscpOverride, (btn) => panelWrite('qos', btn, s, '/api/qos/dscp-override', { on: !d.dscpOverride },
+                (d.dscpOverride ? 'Turn off' : 'Turn on') + ' Override ingress DSCP'), { label: 'Override ingress DSCP' })),
         settingRow('queues', 'Queues', 'Each frame goes to one of 8 queues on the way out.',
           { v: sched ? (allEf ? 'Strict priority: queue 8 first' : 'Some queues share the line by weight') : 'Not reported' })
       ]);
@@ -157,7 +240,10 @@
       key: 'c:' + m.cos,
       cells: [{ v: String(m.cos) }, (m.queue !== m.default ? { pill: 'idle', v: String(m.queue) } : { v: String(m.queue) }), { v: m.default == null ? '' : String(m.default) }]
     })));
-    if (!s._ktReconcile && cos.length) qosMapForm(s, body, 'cos', cos.map((m) => m.cos), 'CoS');
+    if (!s._ktReconcile && cos.length) {
+      qosMapForm(s, body, { label: 'CoS', key: 'cos', values: cos.map((m) => m.cos), rows: cos,
+        outs: [{ field: 'queue', label: 'Goes to', opts: QUEUE_OPTS }], route: '/api/qos/cos-map', restore: 'cos' });
+    }
 
     // ---- DSCP map ----
     const dscp = d.dscpMap || [];
@@ -171,5 +257,23 @@
         cells: [{ v: String(m.dscp) }, { pill: 'idle', v: String(m.queue) }, { v: String(m.default) }]
       })));
     }
-    if (!s._ktReconcile && dscp.length) qosMapForm(s, body, 'dscp', dscp.map((m) => m.dscp), 'DSCP');
+    if (!s._ktReconcile && dscp.length) {
+      qosMapForm(s, body, { label: 'DSCP', key: 'dscp', values: dscp.map((m) => m.dscp), rows: dscp,
+        outs: [{ field: 'queue', label: 'Goes to', opts: QUEUE_OPTS }], route: '/api/qos/dscp-map', restore: 'dscp' });
+    }
+
+    // ---- iSCSI ----
+    qosIscsi(s, body, p, d.iscsi);
+
+    // ---- DSCP override (basic mode) ----
+    qosDscpRemap(s, body, p, { title: 'DSCP override', id: 'qos:override', map: 'override', rows: d.dscpOverrideMap,
+      outs: [{ field: 'to', head: 'DSCP out', label: 'Becomes' }],
+      changedNote: 'With Override ingress DSCP on, a frame coming in with one of these DSCP values leaves with the new one. Every other value is kept.',
+      sameNote: 'every DSCP value is kept as it is' });
+
+    // ---- Out of profile DSCP (advanced mode) ----
+    qosDscpRemap(s, body, p, { title: 'Out of profile DSCP', id: 'qos:policed', map: 'policed', rows: d.policedDscpMap,
+      outs: [{ field: 'exceed', head: 'When it exceeds', label: 'When it exceeds' }, { field: 'violate', head: 'When it violates', label: 'When it violates' }],
+      changedNote: 'In advanced mode, a policer set to remark gives traffic over its rate the new DSCP value here. Every other value is kept.',
+      sameNote: 'a policer that remarks keeps every DSCP value as it is' });
   }

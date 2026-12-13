@@ -564,6 +564,42 @@
    "queue": 7
   }
  },
+ "POST /api/qos/dscp-override": {
+  "body": {
+   "on": true
+  }
+ },
+ "POST /api/qos/dscp-remap": {
+  "body": {
+   "map": "override",
+   "dscp": 10,
+   "to": 12
+  }
+ },
+ "POST /api/qos/iscsi": {
+  "body": {
+   "on": true
+  }
+ },
+ "POST /api/qos/iscsi/profile": {
+  "body": {
+   "vpt": 5,
+   "dscp": 40,
+   "queue": 7
+  }
+ },
+ "POST /api/qos/iscsi/flow/add": {
+  "body": {
+   "port": 3270,
+   "address": "192.0.2.50"
+  }
+ },
+ "POST /api/qos/iscsi/flow/remove": {
+  "body": {
+   "port": 860,
+   "address": "any"
+  }
+ },
  "POST /api/qos/restore-map": {
   "body": {
    "map": "cos"
