@@ -22,7 +22,7 @@ import (
 // settings are read (after a change, a reboot, a Refresh, or hourly).
 var (
 	everyCycle = []string{"captures", "logs", "watch"}
-	onSettings = []string{"snmpConfig", "flash", "maint", "system", "ports", "stp", "security", "ipv6", "qos", "dhcp", "monitor", "access", "phonepower", "neighbours"}
+	onSettings = []string{"snmpConfig", "flash", "maint", "system", "ports", "stp", "security", "ipv6", "qos", "dhcp", "fhs", "monitor", "access", "phonepower", "neighbours"}
 )
 
 func intsToStrings(xs []int) []string {

@@ -323,19 +323,19 @@ switch's Port Settings page, and on the app's.
     - ARP Access Control | IPv4 Configuration > DHCP Snooping/Relay (for now)
     - ARP Access Control Rules | **not in the app**
     - VLAN Settings | IPv4 Configuration > DHCP Snooping/Relay (for now)
-  - IPv6 First Hop Security | **not in the app**
-    - FHS Settings | **not in the app**
-    - RA Guard Settings | **not in the app**
-    - DHCPv6 Guard Settings | **not in the app**
-    - ND Inspection Settings | **not in the app**
-    - Neighbor Binding Settings | **not in the app**
-    - IPv6 Source Guard Settings | **not in the app**
-    - Policy Attachment (VLAN) | **not in the app**
-    - Policy Attachment (Port) | **not in the app**
-    - Neighbor Binding Table | **not in the app**
-    - Neighbor Prefix Table | **not in the app**
+  - IPv6 First Hop Security | Security > IPv6 First Hop Security
+    - FHS Settings | Security > IPv6 First Hop Security (FHS Settings)
+    - RA Guard Settings | Security > IPv6 First Hop Security (FHS Settings)
+    - DHCPv6 Guard Settings | Security > IPv6 First Hop Security (FHS Settings)
+    - ND Inspection Settings | Security > IPv6 First Hop Security (FHS Settings)
+    - Neighbor Binding Settings | Security > IPv6 First Hop Security (FHS Settings)
+    - IPv6 Source Guard Settings | Security > IPv6 First Hop Security (FHS Settings)
+    - Policy Attachment (VLAN) | Security > IPv6 First Hop Security (Policies; shown, not yet changed)
+    - Policy Attachment (Port) | Security > IPv6 First Hop Security (Policies; shown, not yet changed)
+    - Neighbor Binding Table | Security > IPv6 First Hop Security (Neighbor Binding Table)
+    - Neighbor Prefix Table | Security > IPv6 First Hop Security (Neighbor Binding Table)
     - FHS Status | **not in the app**
-    - FHS Statistics | **not in the app**
+    - FHS Statistics | Security > IPv6 First Hop Security (FHS Statistics)
   - Certificate Settings | **not in the app**
     - CA Certificate Settings | **not in the app**
     - CA Certificate Revocation List | **not in the app**

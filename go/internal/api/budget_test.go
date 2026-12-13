@@ -21,7 +21,7 @@ import (
 // release notes and in git (test/request-budget.test.js before 2.84.0).
 var budget = map[string]struct{ health, settings int64 }{
 	// C1300, 24 ports: the vendor interface table lists what exists.
-	"switch-253": {245, 330},
+	"switch-253": {245, 340}, // 2.105.0: +10 for IPv6 first hop security (327 to 337)
 	// C1300X: no vendor interface table, so the list of ports comes from
 	// IF-MIB, which lists the whole stack's ifIndex space.
 	"switch-254": {360, 210},

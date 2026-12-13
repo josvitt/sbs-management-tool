@@ -5216,6 +5216,66 @@
     "x-writes-switch": false
    }
   },
+  "/api/fhs/clear-counters": {
+   "post": {
+    "operationId": "post_api_fhs_clear_counters",
+    "responses": {
+     "200": {
+      "description": "OK (not yet seen in a sample: the answer is not described)"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-verified": false,
+    "x-writes-switch": false
+   }
+  },
+  "/api/fhs/settings": {
+   "post": {
+    "operationId": "post_api_fhs_settings",
+    "responses": {
+     "200": {
+      "description": "OK (not yet seen in a sample: the answer is not described)"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-verified": false,
+    "x-writes-switch": false
+   }
+  },
+  "/api/fhs/status": {
+   "post": {
+    "operationId": "post_api_fhs_status",
+    "responses": {
+     "200": {
+      "description": "OK (not yet seen in a sample: the answer is not described)"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-verified": false,
+    "x-writes-switch": false
+   }
+  },
+  "/api/fhs/vlan": {
+   "post": {
+    "operationId": "post_api_fhs_vlan",
+    "responses": {
+     "200": {
+      "description": "OK (not yet seen in a sample: the answer is not described)"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-verified": false,
+    "x-writes-switch": false
+   }
+  },
   "/api/firmware/install": {
    "post": {
     "operationId": "post_api_firmware_install",

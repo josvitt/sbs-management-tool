@@ -170,6 +170,12 @@
       needs: (s) => s.health && s.health.interfaces.length },
     // DoS prevention, drawn from the security reader (37-dhcp-dos.js).
     { key: 'dos', title: 'Denial of Service Prevention', page: 'dos', needs: () => true },
+    // IPv6 First Hop Security, read by the server-side `fhs` reader (44-fhs.js):
+    // the settings of each feature, its policies, the binding tables, the counters.
+    { key: 'fhs', title: 'Settings', page: 'fhs', needs: () => true },
+    { key: 'fhspol', title: 'Policies', page: 'fhs', needs: () => true },
+    { key: 'fhsbind', title: 'Neighbor Binding Table', page: 'fhs', needs: () => true },
+    { key: 'fhsstats', title: 'FHS Statistics', page: 'fhs', needs: () => true },
     // ---- Access Control ----
     { key: 'acl', title: 'Access lists', page: 'acl', needs: () => true },
     // What the deny rules dropped, from the Drops reader (39-drops.js).
@@ -1394,6 +1400,10 @@
     qos: ['interfaces'],
     dhcp: ['vlans'],
     dos: ['interfaces'],
+    fhs: ['vlans'],
+    fhspol: ['interfaces', 'vlans'],
+    fhsbind: ['interfaces'],
+    fhsstats: ['interfaces'],
     rmon: ['interfaces'],
     sflow: ['interfaces'],
     swlog: [],

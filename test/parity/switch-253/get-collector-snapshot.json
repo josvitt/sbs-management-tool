@@ -8,7 +8,7 @@
  "expect": {
   "status": 200,
   "body": {
-   "at": 1797140550467,
+   "at": 1797141129176,
    "checks": {
     "alerts": [
      {
@@ -18,7 +18,7 @@
       "severity": "warning"
      }
     ],
-    "at": "2026-12-13T05:42:30.467Z",
+    "at": "2026-12-13T05:52:09.176Z",
     "scalars": {},
     "tables": {}
    },
@@ -6677,7 +6677,7 @@
      "ok": true
     },
     "cdp": [],
-    "collectedAt": "2026-12-13T05:42:30.135Z",
+    "collectedAt": "2026-12-13T05:52:08.926Z",
     "complete": true,
     "dhcp": {
      "relay": {
@@ -7689,6 +7689,199 @@
       }
      }
     ],
+    "fhs": {
+     "bindingCount": 0,
+     "bindings": [],
+     "errors": {
+      "bindingTableFull": 0,
+      "prefixTableFull": 0,
+      "tcamFull": 0
+     },
+     "features": [
+      {
+       "key": "fhs",
+       "vlans": []
+      },
+      {
+       "key": "raGuard",
+       "vlans": []
+      },
+      {
+       "key": "dhcpGuard",
+       "vlans": []
+      },
+      {
+       "key": "ndInspection",
+       "vlans": []
+      },
+      {
+       "key": "binding",
+       "vlans": []
+      },
+      {
+       "key": "sourceGuard",
+       "vlans": []
+      }
+     ],
+     "policies": [
+      {
+       "builtin": true,
+       "feature": "fhs",
+       "name": "port_default",
+       "settings": {
+        "logDrop": "inherit"
+       }
+      },
+      {
+       "builtin": true,
+       "feature": "fhs",
+       "name": "vlan_default",
+       "settings": {
+        "logDrop": "inherit"
+       }
+      },
+      {
+       "builtin": true,
+       "feature": "raGuard",
+       "name": "port_default",
+       "settings": {
+        "hopLimitMax": -1,
+        "hopLimitMin": -1,
+        "managedFlag": "inherit",
+        "otherFlag": "inherit",
+        "prefMax": "inherit",
+        "prefMin": "inherit",
+        "role": "inherit"
+       }
+      },
+      {
+       "builtin": true,
+       "feature": "raGuard",
+       "name": "vlan_default",
+       "settings": {
+        "hopLimitMax": -1,
+        "hopLimitMin": -1,
+        "managedFlag": "inherit",
+        "otherFlag": "inherit",
+        "prefMax": "inherit",
+        "prefMin": "inherit",
+        "role": "inherit"
+       }
+      },
+      {
+       "builtin": true,
+       "feature": "dhcpGuard",
+       "name": "port_default",
+       "settings": {
+        "prefMax": -1,
+        "prefMin": -1,
+        "role": "inherit"
+       }
+      },
+      {
+       "builtin": true,
+       "feature": "dhcpGuard",
+       "name": "vlan_default",
+       "settings": {
+        "prefMax": -1,
+        "prefMin": -1,
+        "role": "inherit"
+       }
+      },
+      {
+       "builtin": true,
+       "feature": "ndInspection",
+       "name": "port_default",
+       "settings": {
+        "dropUnsecured": "inherit",
+        "role": "inherit",
+        "secLevelMin": -1,
+        "validateMac": "inherit"
+       }
+      },
+      {
+       "builtin": true,
+       "feature": "ndInspection",
+       "name": "vlan_default",
+       "settings": {
+        "dropUnsecured": "inherit",
+        "role": "inherit",
+        "secLevelMin": -1,
+        "validateMac": "inherit"
+       }
+      },
+      {
+       "builtin": true,
+       "feature": "binding",
+       "name": "port_default",
+       "settings": {
+        "addressConfig": "inherit",
+        "logBinding": "inherit",
+        "maxPerMac": -1,
+        "maxPerPort": -1,
+        "maxPerVlan": -1,
+        "prefixValidation": "inherit",
+        "role": "inherit"
+       }
+      },
+      {
+       "builtin": true,
+       "feature": "binding",
+       "name": "vlan_default",
+       "settings": {
+        "addressConfig": "inherit",
+        "logBinding": "inherit",
+        "maxPerMac": -1,
+        "maxPerPort": -1,
+        "maxPerVlan": -1,
+        "prefixValidation": "inherit",
+        "role": "inherit"
+       }
+      },
+      {
+       "builtin": true,
+       "feature": "sourceGuard",
+       "name": "port_default",
+       "settings": {
+        "trusted": "inherit"
+       }
+      }
+     ],
+     "portAttachments": [],
+     "prefixCount": 0,
+     "prefixes": [],
+     "settings": {
+      "binding": {
+       "addressConfig": "autoconfig-manual",
+       "lifetime": 300,
+       "logBinding": false,
+       "maxPerMac": null,
+       "maxPerPort": null,
+       "maxPerVlan": null,
+       "prefixValidation": false
+      },
+      "dhcpGuard": {
+       "prefMax": null,
+       "prefMin": null
+      },
+      "logDrop": false,
+      "ndInspection": {
+       "dropUnsecured": false,
+       "secLevelMin": null,
+       "validateMac": false
+      },
+      "raGuard": {
+       "hopLimitMax": 0,
+       "hopLimitMin": 0,
+       "managedFlag": "off",
+       "otherFlag": "off",
+       "prefMax": "off",
+       "prefMin": "off"
+      }
+     },
+     "supported": true,
+     "vlanAttachments": []
+    },
     "flash": {
      "files": [
       {
@@ -18932,7 +19125,7 @@
       ]
      }
     },
-    "previousElapsedMs": 565,
+    "previousElapsedMs": 465,
     "product": {
      "detected": true,
      "features": {
@@ -27660,8 +27853,8 @@
      }
     ],
     "readStats": {
-     "ms": 331,
-     "requests": 550,
+     "ms": 250,
+     "requests": 560,
      "settings": true
     },
     "routeTable": [

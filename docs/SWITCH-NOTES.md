@@ -1928,3 +1928,34 @@ so on a stack the history counted unit 1 alone every 30 s and both units at
 each full read (which adds every row), and the PoE graph jumped between the
 two. The probe now walks the column (one GETBULK, at most 8 rows) and records
 the total. The lab test `poe-total-probe` (read only) checks it on the switch.
+
+## IPv6 first hop security (`reads/fhs.go`, `44-fhs.js`, v2.105)
+
+`CISCOSB-IPV6FHS-MIB` (`rlIpv6Fhs`, `1.3.6.1.4.1.9.6.1.101.215`), proven on .253
+(C1300-24MGP-4X, 4.1.9.92) on 13 Dec 2026 with `fhs-probe` and the `fhs` lab
+test (43 of 43 checks, RESTORED OK).
+
+- Groups: 1 first hop security, 2 ND inspection, 3 RA guard, 4 neighbor binding
+  integrity, 5 DHCPv6 guard, 6 IPv6 source guard. In each, `.6.1` row 1 holds the
+  VLANs the feature is on for, as four 128-byte bit lists (columns 2 to 5: VLANs
+  1-1024, 1025-2048, 2049-3072, 3073-4094). Writing the whole list back with one
+  bit changed is taken, and reads back. With a feature on, the running config
+  shows it under `interface vlan N`.
+- One GET of all 24 lists is too big for the switch's answer (`tooBig`). The app
+  reads one feature (four lists) per GET.
+- Built-in policies: `port_default` and `vlan_default` in each feature (source
+  guard: `port_default` only); `vlan_default`'s VLAN lists are all ones. Writing a
+  policy's own VLAN list back is refused with "Policy port_default cannot be
+  attached". The app shows policies and their attachments read only.
+- Switch-wide settings (each set in its own PDU, read back): -1 is "inherit" and
+  only appears in policies; -2 is "no limit" for the binding limits and the
+  minimum ND security level and the DHCPv6 preference range. RA guard hop limits
+  use 0 for off; RA flags 0 off, 1 must be off, 2 must be on; router preference
+  0 off, 1 low, 2 medium, 3 high. The app refuses a minimum above its maximum
+  before sending anything, and raises the maximum first when both go up.
+- `.1.10` (clear the per-port counters, 0 = all ports) and `.1.12` (clear the
+  error counters, true) are taken. The per-port counters (`.1.8`, 41 columns,
+  one row per port) are read only while a feature is on, and only for present ports.
+- With RA guard, ND inspection and neighbor binding on for VLAN 1 for 30 s, no
+  bindings appeared in `.4.7`: the lab has no IPv6 hosts on that VLAN, so the
+  binding and prefix tables are proven empty, not proven with rows.

@@ -31,6 +31,7 @@ var readers = map[string]reader{
 	"ipv6":       func(r *reads.R, _ map[string]any) (any, error) { return r.ReadIpv6() },
 	"qos":        func(r *reads.R, _ map[string]any) (any, error) { return r.ReadQos() },
 	"dhcp":       func(r *reads.R, _ map[string]any) (any, error) { return r.ReadDhcp() },
+	"fhs":        func(r *reads.R, _ map[string]any) (any, error) { return r.ReadFhs() },
 	"monitor":    func(r *reads.R, _ map[string]any) (any, error) { return r.ReadMonitor() },
 	"logs":       func(r *reads.R, _ map[string]any) (any, error) { return r.ReadLogs() },
 	"watch":      func(r *reads.R, _ map[string]any) (any, error) { return r.ReadWatch() },
