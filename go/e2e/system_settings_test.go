@@ -112,6 +112,8 @@ func TestSntpMulticastIntervalAndKey(t *testing.T) {
 	p.GetByRole("spinbutton", Name("Key number")).Fill("7")
 	p.Locator(`input[aria-label="Authentication key"]`).Fill("Lab-Only-Key")
 	p.GetByRole("button", Name("Add key")).Click()
+	// Not SNMPv3 with privacy: a second tap sends the key.
+	p.GetByRole("button", Name("Tap again to send it as plain text")).Click()
 	p.GetByRole("row", Name(R(`^7 MD5`))).ToBeVisible()
 	p.GetByText("Lab-Only-Key").ToHaveCount(0)
 

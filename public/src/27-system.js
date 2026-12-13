@@ -240,10 +240,13 @@
   }
 
   // Add a time server: an IPv4 address or a host name, and the key it signs with.
-  function addServerRow(s, keyOptions) {
+  function addServerRow(s, p, keyOptions) {
     const row = el('div', 'maint-row');
     const addr = textInput('', 'time.example.com'); addr.size = 24; addr.autocomplete = 'off';
+    addr.setAttribute('aria-label', 'Time server');
     const key = selectInput(keyOptions, '0');
+    key.setAttribute('aria-label', 'Key number for the new server');
+    p._sysServerKey = key; p._sysServerKeySeen = keyOptions.map((o) => o.value).join(',');
     const add = el('button', 'btn', 'Add server'); add.type = 'button';
     add.addEventListener('click', (e) => {
       if (!addr.value.trim()) { toast('Enter a time server address or host name.', 'error'); return; }
@@ -251,7 +254,7 @@
         () => { addr.value = ''; });
     });
     row.appendChild(field('Time server', addr));
-    row.appendChild(field('Key', key));
+    row.appendChild(field('Key number', key));
     row.appendChild(add);
     return row;
   }
@@ -260,26 +263,38 @@
   const KEY_ALGORITHMS = [{ label: 'MD5', value: 'md5' }, { label: 'SHA-1', value: 'sha1' },
     { label: 'SHA-256', value: 'sha2-256' }, { label: 'HMAC-SHA-256', value: 'hmac-sha2-256' }];
   function addKeyRow(s) {
+    const wrap = el('div');
+    const warn = cleartextWarning(s, 'the key');
+    if (warn) wrap.appendChild(warn);
     const row = el('div', 'maint-row');
     const id = numberBox('', 1, 4294967295, 'Key number'); id.placeholder = '1';
     const key = passwordBox('1 to 32 characters');
     key.input.maxLength = 32; key.input.setAttribute('aria-label', 'Authentication key');
-    const alg = selectInput(KEY_ALGORITHMS, 'md5');
+    key.row.querySelector('button').setAttribute('aria-label', 'Show the authentication key');
+    const alg = selectInput(KEY_ALGORITHMS, 'md5'); alg.setAttribute('aria-label', 'Algorithm');
     const trusted = selectInput([{ label: 'Trusted', value: '1' }, { label: 'Not trusted', value: '0' }], '1');
+    trusted.setAttribute('aria-label', 'Trust');
     const add = el('button', 'btn', 'Add key'); add.type = 'button';
-    add.addEventListener('click', (e) => {
+    // A key typed without SNMPv3 privacy takes a second tap (B8).
+    withConfirm(add, (e) => {
       if (!id.value) { toast('Enter a key number.', 'error'); return; }
       if (!key.input.value) { toast('Enter the key.', 'error'); return; }
       panelWrite('system', e.currentTarget, s, '/api/system/sntp/key/add',
         { id: Number(id.value), key: key.input.value, algorithm: alg.value, trusted: trusted.value === '1' }, 'Add key',
         () => { id.value = ''; key.input.value = ''; });
-    });
+    }, { label: 'Add key', when: () => !sessionHasPrivacy(s), confirmText: 'Tap again to send it as plain text' });
     row.appendChild(field('Key number', id));
-    row.appendChild(field('Key', key.row));
+    row.appendChild(field('Authentication key', key.row));
     row.appendChild(field('Algorithm', alg));
     row.appendChild(field('Trust', trusted));
     row.appendChild(add);
-    return row;
+    wrap.appendChild(row);
+    return wrap;
+  }
+
+  // An algorithm's name as the add row shows it.
+  function keyAlgorithmWords(v) {
+    return (KEY_ALGORITHMS.find((a) => a.value === v) || { label: v ? String(v).toUpperCase() : '—' }).label;
   }
 
   // Add a local user: name, password twice, privilege.
@@ -459,9 +474,13 @@
     ]);
 
     // ---- SNTP Unicast (the switch's SNTP Unicast page) ----
-    sub('SNTP unicast', '', s._ktReconcile ? null : withConfirm(headBtn('Restore default servers', () => {}, 'Removes every server added by hand and puts back the switch’s own'),
-      (e) => panelWrite('system', e.currentTarget, s, '/api/system/sntp/restore-defaults', {}, 'Restore the default time servers'),
-      { label: 'Restore default servers', danger: true, confirmText: 'Remove the servers added here?' }));
+    if (!s._ktReconcile) {
+      const restore = el('button', 'btn head-btn', 'Restore default servers'); restore.type = 'button';
+      withConfirm(restore, (e) => panelWrite('system', e.currentTarget, s, '/api/system/sntp/restore-defaults', {}, 'Restore the default time servers'),
+        { label: 'Restore default servers', danger: true, confirmText: 'Tap again to restore',
+          explain: 'Removes every time server added by hand and puts back the switch’s own.' });
+      sub('SNTP unicast', 'An IPv4 address or a host name for each server. The switch asks each one it polls.', restore);
+    }
     mountSettings(body, s, p, 'system:unicast', [
       settingRow('sntp', 'SNTP client', 'Asks the time servers below.' +
         (!sntp.sinceSyncSec ? '' : ' Last synchronized ' + agoWords(sntp.sinceSyncSec) + '.') +
@@ -496,10 +515,18 @@
             '/api/system/sntp/server/delete', { address: x.address }, 'Remove time server'), 'danger', 'Stop using this time server')]), sig: 'del' }]
       })));
     } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No time server is set.'));
-    if (!s._ktReconcile) body.appendChild(addServerRow(s, keyOptions));
+    if (!s._ktReconcile) body.appendChild(addServerRow(s, p, keyOptions));
+    else if (p._sysServerKey && p._sysServerKeySeen !== keyOptions.map((o) => o.value).join(',')) {
+      // A key added or removed since the full paint: the new server's choices follow.
+      const was = p._sysServerKey.value;
+      clear(p._sysServerKey);
+      for (const o of keyOptions) { const opt = el('option', null, o.label); opt.value = o.value; p._sysServerKey.appendChild(opt); }
+      p._sysServerKey.value = keyOptions.some((o) => o.value === was) ? was : '0';
+      p._sysServerKeySeen = keyOptions.map((o) => o.value).join(',');
+    }
 
     // ---- SNTP Multicast/Anycast ----
-    sub('SNTP multicast and anycast', 'Times the switch takes from servers that send to the whole network, without asking.');
+    sub('SNTP multicast and anycast', 'Time the switch takes from servers that send to the whole network, without asking.');
     const clientRow = (mode, fam, title, desc) => {
       const cur = sntp[mode];
       if (cur == null) return settingRow(mode + fam, title, desc, { v: 'Not reported' });
@@ -514,7 +541,7 @@
       clientRow('broadcast', '4', 'IPv4 multicast client', 'Takes the time from SNTP broadcasts on IPv4.'),
       clientRow('broadcast', '6', 'IPv6 multicast client', 'Takes the time from SNTP multicasts on IPv6.'),
       clientRow('anycast', '4', 'IPv4 anycast client', 'Finds a time server by asking the whole IPv4 network, then follows the first that answers.'),
-      clientRow('anycast', '6', 'IPv6 anycast client', 'The same on IPv6.')
+      clientRow('anycast', '6', 'IPv6 anycast client', 'Finds a time server by asking the whole IPv6 network, then follows the first that answers.')
     ]);
 
     // ---- SNTP Authentication ----
@@ -527,7 +554,7 @@
     if (keys.length) {
       mountInto(body, s, p, 'system:keys', ['Key', 'Algorithm', 'Trusted', ''], keys.map((k) => ({
         key: 'key:' + k.id,
-        cells: [{ v: String(k.id), mono: true }, { v: k.algorithm ? k.algorithm.toUpperCase() : '—' },
+        cells: [{ v: String(k.id), mono: true }, { v: keyAlgorithmWords(k.algorithm) },
           toggleCell(k.trusted, (btn) => panelWrite('system', btn, s, '/api/system/sntp/key/trust', { id: k.id, trusted: !k.trusted },
             k.trusted ? 'Stop trusting key ' + k.id : 'Trust key ' + k.id), { label: 'Trust key ' + k.id }),
           { cellNode: actGroup([actBtnConfirm('Remove', (e) => panelWrite('system', e.currentTarget, s,
