@@ -13,6 +13,7 @@ package collector
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"log"
 	"math"
 	"os"
@@ -75,7 +76,9 @@ type Deps struct {
 	// FetchConfig pulls the running configuration (the config change gate)
 	// and stores it in the config history: its text and the stored version's
 	// id (nil when it matched the newest). nil when there is no TFTP receiver.
-	FetchConfig    func(target map[string]any) (text string, version any, err error)
+	// giveUp closes when a write to the switch starts: the pull stops at
+	// once and answers ErrPullDropped, so the write never waits for it.
+	FetchConfig    func(target map[string]any, giveUp <-chan struct{}) (text string, version any, err error)
 	SettingsTables []string
 	EveryCycle     []string
 	OnSettings     []string
@@ -180,6 +183,9 @@ func RedactTarget(t map[string]any) map[string]any {
 
 type flight struct{ done chan struct{} }
 
+// ErrPullDropped is Deps.FetchConfig's answer when its giveUp closed.
+var ErrPullDropped = errors.New("config pull dropped for a write")
+
 type writeMark struct{ at time.Time }
 
 // Collector is one server's collector.
@@ -190,6 +196,9 @@ type Collector struct {
 
 	timers   map[string]*schedule
 	inflight map[string]*flight
+	// pulls: the background config pull running on a host, as the channel
+	// that drops it when closed (HoldForWrite).
+	pulls map[string]chan struct{}
 
 	snapOrder []string
 	snapshots map[string]*Snapshot
@@ -208,7 +217,7 @@ type Collector struct {
 // New makes a collector; Start runs it.
 func New(d Deps) *Collector {
 	return &Collector{
-		d: d, timers: map[string]*schedule{}, inflight: map[string]*flight{},
+		d: d, timers: map[string]*schedule{}, inflight: map[string]*flight{}, pulls: map[string]chan struct{}{},
 		snapshots: map[string]*Snapshot{}, state: map[string]*swState{},
 		pendingConfigHosts: map[string]bool{}, writeHolds: map[string]time.Time{},
 		activeWrites: map[string]map[*writeMark]bool{}, targeted: map[string]*targetedRead{}, readbacks: map[string]*readBack{},
@@ -396,10 +405,31 @@ func (c *Collector) maybeConfigDiff(host string, target map[string]any, st *swSt
 		c.mu.Unlock()
 		return
 	}
+	// A write on its way in, or settling: the pull waits for the next read.
+	if c.heldForWriteLocked(host, now) {
+		st.configTripPending = true
+		c.mu.Unlock()
+		return
+	}
 	st.lastConfigPullAt = now
 	st.configTripPending = false
+	giveUp := make(chan struct{})
+	c.pulls[host] = giveUp
 	c.mu.Unlock()
-	text, version, err := c.d.FetchConfig(target)
+	text, version, err := c.d.FetchConfig(target, giveUp)
+	c.mu.Lock()
+	if c.pulls[host] == giveUp {
+		delete(c.pulls, host)
+	}
+	if errors.Is(err, ErrPullDropped) {
+		// Dropped for a write: owed again, at the next full read.
+		st.configTripPending = true
+		st.lastConfigPullAt = time.Time{}
+		c.mu.Unlock()
+		logf("Config pull for change-detection dropped for a write: host %s", host)
+		return
+	}
+	c.mu.Unlock()
 	if err != nil {
 		logf("Config pull for change-detection failed: host %s: %v", host, err)
 		return
@@ -1212,6 +1242,12 @@ func (c *Collector) HoldForWrite(host string) {
 	until := c.Now().Add(WriteQuiet)
 	if c.writeHolds[host].Before(until) {
 		c.writeHolds[host] = until
+	}
+	// The background config pull can wait a minute and a half for a file
+	// that never comes (a firewall): it is dropped, not waited for.
+	if giveUp, ok := c.pulls[host]; ok {
+		close(giveUp)
+		delete(c.pulls, host)
 	}
 	c.mu.Unlock()
 	stopAt := c.Now().Add(writeWaitMax)

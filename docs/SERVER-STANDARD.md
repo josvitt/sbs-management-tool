@@ -315,6 +315,12 @@ the server holds its own collection too:
 - A route that has the switch copy a file (config fetch, pcap fetch) is a
   write too: the copy is a SET on rlCopyTable.
 - A manual Refresh (`Nudge`) during a hold waits for the hold to end, then reads.
+- A write never waits for the background config pull (§4's change gate). That pull
+  can sit for 90 s on a file that never arrives (a firewall on the server's UDP 69),
+  so `HoldForWrite` drops it: the pull's `giveUp` channel closes, `cfgcopy.FetchConfig`
+  removes its copy row and answers `ErrGaveUp`, and the pull is owed again at the next
+  full read after the hold. No pull starts during a hold. A config fetch the user asked
+  for (backup, compare) is never dropped.
 - A new write route takes the hold too (use `writeRoute`). `go/internal/collector`'s tests cover it.
 
 ### 3e. The Health checks' presets (`go/internal/checks`, `checks.json`)

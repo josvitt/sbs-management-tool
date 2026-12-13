@@ -437,3 +437,63 @@ func TestDuplicateEntryFirstWins(t *testing.T) {
 		t.Fatalf("order %v, entry %v", order, m[order[0]])
 	}
 }
+
+// A write never waits for the background config pull: the pull is dropped
+// the moment the write asks for the switch, and is owed again afterwards.
+func TestWriteDropsBackgroundConfigPull(t *testing.T) {
+	WriteQuiet, writeWaitMax = 300*time.Millisecond, 5*time.Second
+	pulling := make(chan struct{}, 4)
+	var mu sync.Mutex
+	pulls := 0
+	c := New(Deps{Probe: up, Collect: emptyCollect,
+		FetchConfig: func(_ map[string]any, giveUp <-chan struct{}) (string, any, error) {
+			mu.Lock()
+			pulls++
+			n := pulls
+			mu.Unlock()
+			if n > 1 {
+				return "hostname lab\n", nil, nil
+			}
+			pulling <- struct{}{}
+			// A file that never comes: only giving up ends the wait.
+			<-giveUp
+			return "", nil, ErrPullDropped
+		}})
+	c.Start(false)
+	defer c.Stop()
+	host := "10.0.0.9"
+	polled := make(chan struct{})
+	go func() { c.Nudge(target(host)); close(polled) }()
+	select {
+	case <-pulling:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the first full read did not pull the configuration")
+	}
+	t0 := time.Now()
+	c.HoldForWrite(host)
+	if d := time.Since(t0); d > time.Second {
+		t.Fatalf("the write waited %v behind the background config pull", d)
+	}
+	<-polled
+	c.mu.Lock()
+	owed := len(c.state) == 1
+	for _, st := range c.state {
+		owed = owed && st.configTripPending && st.lastConfigPullAt.IsZero()
+	}
+	left := len(c.pulls)
+	c.mu.Unlock()
+	if !owed {
+		t.Fatal("the dropped pull is not owed again")
+	}
+	if left != 0 {
+		t.Fatal("the dropped pull is still listed as running")
+	}
+	// Once the write has settled, the next full read pulls again.
+	time.Sleep(WriteQuiet + 50*time.Millisecond)
+	c.Nudge(target(host))
+	mu.Lock()
+	defer mu.Unlock()
+	if pulls != 2 {
+		t.Fatalf("config pulls %d, want 2 (the dropped one, then its retry)", pulls)
+	}
+}
