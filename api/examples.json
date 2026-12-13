@@ -969,5 +969,113 @@
     }
    ]
   ]
+ },
+ "POST /api/qos/tcp-congestion": {
+  "body": {
+   "on": true
+  }
+ },
+ "POST /api/qos/vlan-rate": {
+  "body": {
+   "vlan": 10,
+   "cir": 1000,
+   "cbs": 4096
+  }
+ },
+ "POST /api/qos/ports-trusted": {
+  "body": {
+   "on": true
+  }
+ },
+ "POST /api/qos/policer/add": {
+  "body": {
+   "name": "voice-cap",
+   "cir": 2000,
+   "cbs": 8192,
+   "exceed": "drop"
+  }
+ },
+ "POST /api/qos/policer/delete": {
+  "before": [
+   {
+    "route": "POST /api/qos/policer/add"
+   }
+  ],
+  "body": {
+   "index": 2
+  }
+ },
+ "POST /api/qos/class/add": {
+  "body": {
+   "name": "voice",
+   "acls": [
+    "sbs-ref-ip"
+   ],
+   "matchAll": true
+  }
+ },
+ "POST /api/qos/class/delete": {
+  "before": [
+   {
+    "route": "POST /api/qos/class/add"
+   }
+  ],
+  "body": {
+   "index": 1
+  }
+ },
+ "POST /api/qos/policy/add": {
+  "body": {
+   "name": "edge-in"
+  }
+ },
+ "POST /api/qos/policy/delete": {
+  "before": [
+   {
+    "route": "POST /api/qos/policy/add"
+   }
+  ],
+  "body": {
+   "index": 1
+  }
+ },
+ "POST /api/qos/policy/class": {
+  "before": [
+   {
+    "route": "POST /api/qos/policy/add"
+   },
+   {
+    "route": "POST /api/qos/class/add"
+   }
+  ],
+  "body": {
+   "policy": 1,
+   "class": 1,
+   "action": "set-dscp",
+   "value": 46
+  }
+ },
+ "POST /api/qos/policy/class/remove": {
+  "before": [
+   {
+    "route": "POST /api/qos/policy/add"
+   },
+   {
+    "route": "POST /api/qos/class/add"
+   },
+   {
+    "route": "POST /api/qos/policy/class"
+   }
+  ],
+  "body": {
+   "policy": 1,
+   "class": 1
+  }
+ },
+ "POST /api/qos/policy/bind": {
+  "body": {
+   "port": 4,
+   "policy": 0
+  }
  }
 }

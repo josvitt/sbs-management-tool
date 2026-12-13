@@ -82,7 +82,7 @@ func (r *R) readQosAdvanced(ports L) M {
 			bound = append(bound, M{"ifIndex": p.(M)["ifIndex"], "policy": pm})
 		}
 	}
-	return M{"classes": classes, "policers": policers, "policies": policies, "bindings": bound}
+	return M{"acls": r.qosAclList(), "classes": classes, "policers": policers, "policies": policies, "bindings": bound}
 }
 
 // qosFree is the switch's next free index for one of its QoS tables

@@ -69,6 +69,7 @@ func afterSet(s *Switch, vbs []Varbind) {
 	s.certsAfterSet(vbs)
 	for _, vb := range vbs {
 		s.relayAfterSet(vb)
+		s.qosFreeAfterSet(vb)
 		if t := trRe.FindStringSubmatch(vb.OID); t != nil && isNum(vb.Value, 4) {
 			// A traceroute, finished at once as .253 reported one to its
 			// gateway: one hop, three probes answered.
@@ -346,5 +347,25 @@ func (s *Switch) pnpAfterSet(vbs []Varbind) {
 		put(1, 2, 5)
 	case admin == 0:
 		put(0, 1, 1)
+	}
+}
+
+// qosFreeRe is a QoS row made with createAndGo: the ACL (7, status .4),
+// class map (9, .13), policer (10, .8) or policy map (11, .3) table. As
+// .253 did, the free index for that table (rlQosFreeIndexesTable) moves on
+// past the new row.
+var qosFreeRe = regexp.MustCompile(`^1\.3\.6\.1\.4\.1\.9\.6\.1\.101\.88\.(7\.1\.4|9\.1\.13|10\.1\.8|11\.1\.3)\.(\d+)$`)
+
+var qosFreeTable = map[string]string{"7.1.4": "4", "9.1.13": "5", "10.1.8": "7", "11.1.3": "6"}
+
+func (s *Switch) qosFreeAfterSet(vb Varbind) {
+	m := qosFreeRe.FindStringSubmatch(vb.OID)
+	if m == nil || !isNum(vb.Value, 4) {
+		return
+	}
+	ix, _ := strconv.ParseInt(m[2], 10, 64)
+	oid := "1.3.6.1.4.1.9.6.1.101.88.25.1.2." + qosFreeTable[m[1]]
+	if v, ok := s.get(oid); ok && v.Num() <= ix {
+		s.put(oid, integer(ix+1))
 	}
 }

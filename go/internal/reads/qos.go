@@ -206,6 +206,8 @@ func (r *R) ReadQos() (any, error) {
 		"policedDscpMap":  dscpRemaps(policed, 2, "violate", 3, "exceed"),
 		"iscsi":           r.readIscsi(),
 		"advanced":        r.readQosAdvanced(ports),
+		"tcpCongestion":   r.readTcpCongestion(),
+		"vlanRates":       r.readVlanRates(),
 	}, nil
 }
 
