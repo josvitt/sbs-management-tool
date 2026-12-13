@@ -121,7 +121,15 @@ type Copier struct {
 	// closed when it arrives, and a cancel.
 	// Nil when there is no trap receiver.
 	CopyFinished func() (<-chan struct{}, func())
+	// GiveUp, when closed, ends a FetchConfig that is still waiting for the
+	// file: its copy row is removed and it returns ErrGaveUp. The background
+	// pull for change detection sets it, so a write from the page never
+	// waits for a file that may not come. Nil: never.
+	GiveUp <-chan struct{}
 }
+
+// ErrGaveUp is FetchConfig's error when GiveUp closed before the file came.
+var ErrGaveUp = errors.New("The configuration pull was dropped to let a change through.")
 
 // trapWait is the copy-finished trap's channel (nil: never) and its cancel.
 func (c *Copier) trapWait() (<-chan struct{}, func()) {
@@ -637,8 +645,18 @@ func (c *Copier) FetchConfig(kind string, timeout time.Duration) (reads.M, error
 	deadline := time.Now().Add(timeout)
 	var last *string
 	var outcome *tftp.Got
+	gaveUp := func() (reads.M, error) {
+		cleanup()
+		c.TFTP.Forget(fileName)
+		log.Printf("[config] Configuration pull dropped for a write: %s %s", c.Host, kind)
+		return nil, ErrGaveUp
+	}
 	for outcome == nil && time.Now().Before(deadline) {
-		time.Sleep(1500 * time.Millisecond)
+		select {
+		case <-c.GiveUp:
+			return gaveUp()
+		case <-time.After(1500 * time.Millisecond):
+		}
 		st := -1
 		if v, err := getValue(r, oid(colOperationState, index)); err == nil {
 			st = int(reads.Number(v))
@@ -660,8 +678,12 @@ func (c *Copier) FetchConfig(kind string, timeout time.Duration) (reads.M, error
 		}
 	}
 	if outcome == nil {
-		g := <-file
-		outcome = &g
+		select {
+		case g := <-file:
+			outcome = &g
+		case <-c.GiveUp:
+			return gaveUp()
+		}
 	}
 	cleanup()
 	if outcome.Err != nil {
