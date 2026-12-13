@@ -209,6 +209,10 @@ var (
 	lockedPause = func() { time.Sleep(time.Second) }
 )
 
+// LockedWait is how long Set keeps resending a SET refused as dbLocked. A
+// route that answers the page waits at least this much longer for a SET.
+const LockedWait = 30 * time.Second
+
 func diagID(v any) string {
 	switch x := v.(type) {
 	case int64:

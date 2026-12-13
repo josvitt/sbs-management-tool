@@ -91,7 +91,21 @@ func targetOf(b map[string]any) (map[string]any, bool) {
 // withDeadline runs fn, or answers 504 when the switch takes longer than
 // snmpResponder's 12 s.
 func withDeadline(w http.ResponseWriter, fn func() (int, any)) {
-	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+	withDeadlineOf(w, readDeadline, fn)
+}
+
+// readDeadline is snmpResponder's 12 s. setDeadline is a SET's: the same,
+// plus the time snmpx.Session.Set keeps resending a SET the switch refuses
+// while its configuration database is locked (snmpx.LockedWait). Without
+// that the page was told "did not reply in time" at 12 s while the SET was
+// still being resent and could yet land (.253, 13 Dec 2026).
+var (
+	readDeadline = 12 * time.Second
+	setDeadline  = readDeadline + snmpx.LockedWait
+)
+
+func withDeadlineOf(w http.ResponseWriter, d time.Duration, fn func() (int, any)) {
+	ctx, cancel := context.WithTimeout(context.Background(), d)
 	defer cancel()
 	type res struct {
 		st int
