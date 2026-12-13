@@ -65,6 +65,18 @@ func (r *R) qosGone(table string, statusCol, ix int, what string) (M, error) {
 	return M{"index": ix}, nil
 }
 
+// qosNeedAdvanced: .253 refuses every write to the policer, class map and
+// policy map tables, and turning on the trust of ports with no policy map,
+// unless QoS is in advanced mode ("Cannot access policer table while system
+// is not in QoS advance mode", qos-advanced, 13 Dec 2026, 4.1.9.92). The app
+// does not change the mode for the user: it says so first.
+func (r *R) qosNeedAdvanced() error {
+	if !IntIs(r.Int(qosCfg(2)), 3) {
+		return Fail("Set the QoS mode to Advanced first. The switch changes class maps, policers and policy maps only in advanced mode.")
+	}
+	return nil
+}
+
 func qosIndex(v any, what string) (int, error) { return qosCheckInt(v, 1, 1<<30, what) }
 
 // ---- aggregate policers ----
@@ -75,6 +87,9 @@ var qosExceedCode = map[string]int{"none": 1, "drop": 2, "remark": 3}
 // shared by every class that uses it, and what happens to traffic over it
 // (send anyway, drop, or remark its DSCP by the out of profile DSCP map).
 func (r *R) AddQosPolicer(name, cir, cbs, exceed any) (M, error) {
+	if err := r.qosNeedAdvanced(); err != nil {
+		return nil, err
+	}
 	n, err := qosName(name, "The policer name")
 	if err != nil {
 		return nil, err
@@ -110,6 +125,9 @@ func (r *R) AddQosPolicer(name, cir, cbs, exceed any) (M, error) {
 
 // DeleteQosPolicer removes a policer no class uses.
 func (r *R) DeleteQosPolicer(index any) (M, error) {
+	if err := r.qosNeedAdvanced(); err != nil {
+		return nil, err
+	}
 	ix, err := qosIndex(index, "The policer")
 	if err != nil {
 		return nil, err
@@ -129,6 +147,9 @@ var qosMatchCols = []int{7, 8, 14}
 // AddQosClass makes a class map: the traffic one to three ACLs match, all of
 // them (match all) or any one.
 func (r *R) AddQosClass(name any, acls any, matchAll any) (M, error) {
+	if err := r.qosNeedAdvanced(); err != nil {
+		return nil, err
+	}
 	n, err := qosName(name, "The class map name")
 	if err != nil {
 		return nil, err
@@ -196,6 +217,9 @@ func (r *R) qosMembers() []qosMember {
 
 // DeleteQosClass removes a class map that no policy map holds.
 func (r *R) DeleteQosClass(index any) (M, error) {
+	if err := r.qosNeedAdvanced(); err != nil {
+		return nil, err
+	}
 	ix, err := qosIndex(index, "The class map")
 	if err != nil {
 		return nil, err
@@ -212,6 +236,9 @@ func (r *R) DeleteQosClass(index any) (M, error) {
 
 // AddQosPolicy makes an empty policy map.
 func (r *R) AddQosPolicy(name any) (M, error) {
+	if err := r.qosNeedAdvanced(); err != nil {
+		return nil, err
+	}
 	n, err := qosName(name, "The policy map name")
 	if err != nil {
 		return nil, err
@@ -235,6 +262,9 @@ func (r *R) AddQosPolicy(name any) (M, error) {
 // DeleteQosPolicy removes a policy map bound to no port, with the class
 // maps it holds taken out of it first (the class maps stay).
 func (r *R) DeleteQosPolicy(index any) (M, error) {
+	if err := r.qosNeedAdvanced(); err != nil {
+		return nil, err
+	}
 	ix, err := qosIndex(index, "The policy map")
 	if err != nil {
 		return nil, err
@@ -274,6 +304,9 @@ func qosActionValue(action string, v any) (int, error) {
 // aggregate policer it goes through (0 for none). .253 keeps the action on
 // the class map row itself, so a class map is in one policy map at most.
 func (r *R) SetQosPolicyClass(policy, class, action, value, policer any) (M, error) {
+	if err := r.qosNeedAdvanced(); err != nil {
+		return nil, err
+	}
 	po, err := qosIndex(policy, "The policy map")
 	if err != nil {
 		return nil, err
@@ -375,6 +408,9 @@ func orInt(p *float64, def int) int {
 // RemoveQosPolicyClass takes a class map out of a policy map and clears what
 // it did there (no action, no policer); the class map stays.
 func (r *R) RemoveQosPolicyClass(policy, class any) (M, error) {
+	if err := r.qosNeedAdvanced(); err != nil {
+		return nil, err
+	}
 	po, err := qosIndex(policy, "The policy map")
 	if err != nil {
 		return nil, err
@@ -406,6 +442,9 @@ func (r *R) RemoveQosPolicyClass(policy, class any) (M, error) {
 // BindQosPolicy sets the policy map a port applies to traffic coming in
 // (rlQosIfPolicyMapPointerIn), or none with policy 0.
 func (r *R) BindQosPolicy(port, policy any) (M, error) {
+	if err := r.qosNeedAdvanced(); err != nil {
+		return nil, err
+	}
 	ifx, err := qosCheckInt(port, 1, 1<<20, "The port")
 	if err != nil {
 		return nil, err
@@ -442,6 +481,9 @@ func (r *R) SetQosPortsTrusted(on bool) (M, error) {
 	v := 2
 	if on {
 		v = 1
+		if err := r.qosNeedAdvanced(); err != nil {
+			return nil, err
+		}
 	}
 	if err := r.SetVarbinds(I(qosCfg(5), v)); err != nil {
 		return nil, err

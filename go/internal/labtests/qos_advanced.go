@@ -143,6 +143,15 @@ func runQosAdvanced(k *labkit.Kit, a Args) int {
 		if !k.Check("the ACL sbs-lab-ip is listed", d.J("advanced", "acls").Some(func(e labkit.J) bool { return e.G("name").S() == "sbs-lab-ip" })) {
 			return nil
 		}
+		// .253 changes these tables only in advanced mode, so the mode
+		// goes to advanced first and back at the end.
+		mode := d.J("mode").S()
+		if mode != "advanced" {
+			r := k.Post("/api/qos/policer/add", labkit.M{"name": "sbs-lab-x", "cir": 2000, "cbs": 8192, "exceed": "drop"})
+			k.Check("outside advanced mode the app refuses first", !r.HTTPOK && strings.Contains(r.Error(), "Advanced first"), r.Error())
+			step("QoS mode advanced", "/api/qos/mode", labkit.M{"mode": "advanced"}, func(d labkit.Reply) bool { return d.J("mode").S() == "advanced" })
+			defer step("QoS mode back to "+mode, "/api/qos/mode", labkit.M{"mode": mode}, func(d labkit.Reply) bool { return d.J("mode").S() == mode })
+		}
 		trusted := d.J("advancedPortsTrusted").B()
 		step("ports with no policy map flipped", "/api/qos/ports-trusted", labkit.M{"on": !trusted},
 			func(d labkit.Reply) bool { return d.J("advancedPortsTrusted").B() == !trusted })
@@ -183,10 +192,6 @@ func runQosAdvanced(k *labkit.Kit, a Args) int {
 			r := k.Post("/api/qos/policer/delete", labkit.M{"index": pol})
 			k.Check("a policer in use is not deleted", !r.HTTPOK && strings.Contains(r.Error(), "uses this policer"), r.Error())
 
-			mode := d.J("mode").S()
-			if mode != "advanced" {
-				step("QoS mode advanced", "/api/qos/mode", labkit.M{"mode": "advanced"}, func(d labkit.Reply) bool { return d.J("mode").S() == "advanced" })
-			}
 			step("policy map bound to "+port, "/api/qos/policy/bind", labkit.M{"port": ifx, "policy": po},
 				func(d labkit.Reply) bool {
 					return d.J("advanced", "bindings").Some(func(b labkit.J) bool { return b.G("ifIndex").Eq(ifx) && b.G("policy").Eq(po) })
@@ -198,9 +203,6 @@ func runQosAdvanced(k *labkit.Kit, a Args) int {
 				func(d labkit.Reply) bool {
 					return !d.J("advanced", "bindings").Some(func(b labkit.J) bool { return b.G("ifIndex").Eq(ifx) })
 				})
-			if mode != "advanced" && mode != "" {
-				step("QoS mode back to "+mode, "/api/qos/mode", labkit.M{"mode": mode}, func(d labkit.Reply) bool { return d.J("mode").S() == mode })
-			}
 			step("class map taken out of the policy map", "/api/qos/policy/class/remove", labkit.M{"policy": po, "class": cl},
 				func(d labkit.Reply) bool { return named(d, "policies", "sbs-lab-p").G("classes").Len() == 0 })
 		}

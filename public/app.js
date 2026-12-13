@@ -17739,13 +17739,17 @@
     const mode = d.mode;
     const classes = a.classes || [], policers = a.policers || [], policies = a.policies || [], acls = a.acls || [];
     const sub = (title, note) => { if (!s._ktReconcile) body.appendChild(subHead(title, note).node); };
-    sub('Advanced mode', 'Class maps, policers and policy maps take effect only with the mode set to Advanced' +
-      (mode === 'advanced' ? '.' : '. The mode is ' + (QOS_MODE_WORDS[mode] || 'not Advanced') + ' now.'));
+    // .253 refuses changes to these tables outside advanced mode, so the
+    // forms and delete buttons show only in it.
+    const edit = mode === 'advanced';
+    sub('Advanced mode', edit ? 'Class maps, policers and policy maps are in use while the mode is Advanced.'
+      : 'Class maps, policers and policy maps are used, and can be changed, only with the mode set to Advanced. The mode is ' + (QOS_MODE_WORDS[mode] || 'not Advanced') + ' now.');
     if (d.advancedPortsTrusted != null) {
       mountSettings(body, s, p, 'qos:adv-global', [
         settingRow('ports-trusted', 'Ports with no policy map', 'In advanced mode, a port with no policy map bound trusts the marks frames carry, or ignores them.',
           toggleCell(!!d.advancedPortsTrusted, (btn) => panelWrite('qos', btn, s, '/api/qos/ports-trusted', { on: !d.advancedPortsTrusted },
-            (d.advancedPortsTrusted ? 'Stop trusting' : 'Trust') + ' ports with no policy map'), { label: 'Trust ports with no policy map' }))
+            (d.advancedPortsTrusted ? 'Stop trusting' : 'Trust') + ' ports with no policy map'),
+            { label: 'Trust ports with no policy map', disabled: !edit && !d.advancedPortsTrusted }))
       ]);
     }
     const polBy = {}, classBy = {}, policyBy = {};
@@ -17762,10 +17766,10 @@
         key: 'p:' + x.index,
         cells: [{ v: x.name, mono: true }, { v: x.type === 'aggregate' ? 'Aggregate' : x.type === 'single' ? 'One class' : (x.type || '') },
           { v: polWords(x) }, { v: QOS_POLICER_OVER[x.exceed] || x.exceed || '' },
-          x.type === 'aggregate' ? qosDelBtn(s, '/api/qos/policer/delete', { index: x.index }, 'policer') : { v: '' }]
+          x.type === 'aggregate' && edit ? qosDelBtn(s, '/api/qos/policer/delete', { index: x.index }, 'policer') : { v: '' }]
       })));
     } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No policer is set up.'));
-    if (!s._ktReconcile) {
+    if (!s._ktReconcile && edit) {
       const name = textInput('', 'voice-cap'); name.size = 16; name.autocomplete = 'off';
       const cir = textInput('', '20000'); cir.size = 9;
       const cbs = textInput('4096', 'bytes'); cbs.size = 9;
@@ -17785,10 +17789,10 @@
         key: 'c:' + c.index,
         cells: [{ v: c.name, mono: true },
           { v: c.acls.length ? (c.acls.length > 1 ? (c.matchAll ? 'All of ' : 'Any of ') : '') + c.acls.join(', ') : 'Nothing' },
-          qosDelBtn(s, '/api/qos/class/delete', { index: c.index }, 'class map')]
+          edit ? qosDelBtn(s, '/api/qos/class/delete', { index: c.index }, 'class map') : { v: '' }]
       })));
     } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No class map is set up.'));
-    if (!s._ktReconcile) {
+    if (!s._ktReconcile && edit) {
       if (!acls.length) body.appendChild(el('div', 'card-sub', 'Make an ACL under Access Control first: a class map matches traffic by ACL.'));
       else {
         const name = textInput('', 'voice'); name.size = 16; name.autocomplete = 'off';
@@ -17812,10 +17816,10 @@
       mountInto(body, s, p, 'qos:policies', ['Policy map', 'Bound to', ''], policies.map((x) => ({
         key: 'm:' + x.index,
         cells: [{ v: x.name, mono: true }, { v: (portsOf[x.index] || []).join(', ') || 'No port', mono: !!portsOf[x.index] },
-          portsOf[x.index] ? { v: '' } : qosDelBtn(s, '/api/qos/policy/delete', { index: x.index }, 'policy map')]
+          portsOf[x.index] || !edit ? { v: '' } : qosDelBtn(s, '/api/qos/policy/delete', { index: x.index }, 'policy map')]
       })));
     } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No policy map is set up.'));
-    if (!s._ktReconcile) {
+    if (!s._ktReconcile && edit) {
       const name = textInput('', 'edge-in'); name.size = 16; name.autocomplete = 'off';
       qosAddRow(body, [['Name', name]], 'Add policy map', (btn) => {
         if (!name.value.trim()) { toast('Enter a policy map name.', 'error'); return; }
@@ -17836,12 +17840,12 @@
             cells: [{ v: policy.name, mono: true }, { v: c.name || 'Class ' + m.class, mono: true },
               { v: c.action && c.action !== 'none' ? (QOS_CLASS_ACTION[c.action] || c.action) + (c.action === 'trust' || c.value == null ? '' : ' ' + c.value) : 'Nothing' },
               { v: c.policer ? (polBy[c.policer] ? polBy[c.policer].name : 'Policer ' + c.policer) : 'None', mono: !!polBy[c.policer] },
-              { cellNode: actGroup([actBtnConfirm('Remove', (e) => panelWrite('qos', e.currentTarget, s, '/api/qos/policy/class/remove',
-                { policy: policy.index, class: m.class }, 'Take the class map out'), 'danger', 'Take this class map out of the policy map')]), sig: 'rm' }]
+              edit ? { cellNode: actGroup([actBtnConfirm('Remove', (e) => panelWrite('qos', e.currentTarget, s, '/api/qos/policy/class/remove',
+                { policy: policy.index, class: m.class }, 'Take the class map out'), 'danger', 'Take this class map out of the policy map')]), sig: 'rm' } : { v: '' }]
           };
         }));
       } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No policy map holds a class map yet.'));
-      if (!s._ktReconcile && classes.length) {
+      if (!s._ktReconcile && edit && classes.length) {
         const pol = selectInput(policies.map((x) => ({ label: x.name, value: String(x.index) })), String(policies[0].index));
         const cls = selectInput(classes.map((c) => ({ label: c.name, value: String(c.index) })), String(classes[0].index));
         const act = selectInput(QOS_ACTION_OPTS, 'set-dscp');
@@ -17857,7 +17861,7 @@
       }
 
       // ---- binding ----
-      if (!s._ktReconcile) {
+      if (!s._ktReconcile && edit) {
         const ports = d.ports || [];
         if (ports.length) {
           const port = selectInput(ports.map((r) => ({ label: portNameOf(s, r.ifIndex), value: String(r.ifIndex) })), String(ports[0].ifIndex));

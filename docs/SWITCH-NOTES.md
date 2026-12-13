@@ -945,6 +945,21 @@ recording.
   .3 policy map). `service-policy input` sets rlQosIfPolicyMapPointerIn
   (V.88.13.1.3.<ifIndex>.2) and IsBoundToInterface (.88.11.1.4) reads 1.
   `qos statistics aggregate-policer` made a row in V.88.35.3.
+- **Advanced mode tables need advanced mode.** In basic mode .253 refuses
+  every write to the policer, class map and policy map tables with
+  ResourceUnavailable ("Cannot access policer table while system is not in
+  QoS advance mode", the same for class-map and policy-map), and turning on
+  the trust of ports with no policy map (V.88.46.1.5) with WrongValue
+  ("Advanced port default trust state can be enabled, only in qos advanced
+  mode"); turning it off is taken. Reads work in either mode. The app
+  refuses first with that reason and shows the forms only in advanced mode
+  (`qos-advanced`, 13 Dec 2026, 4.1.9.92).
+- **VLAN rate limit over SNMP.** createAndGo of .2 true, .3, .4 and .5 in one
+  PDU made the row on .253, a plain SET of .2 to .4 changed it, and destroy
+  removed it. Running shows it only as a `snmp-server set
+  rlPolicyVlanConfigurationTable ...` line, so the CLI has no command of its
+  own for it, and the unit (the MIB says bits a second; the GUI says kb/s)
+  is not proven. The app writes the value as given in kb/s.
 
 ## RMON and sFlow (`switch-monitor.js`, `37-monitor.js`)
 

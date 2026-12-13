@@ -72,8 +72,7 @@ func TestQosReadsAdvancedModeTables(t *testing.T) {
 // through the policer), bound to gi1/0/4; then taken apart in order.
 func TestQosAdvancedWritesBuildAndTakeApartAPolicy(t *testing.T) {
 	r, sw := recorded(t, "switch-253")
-	acl := probeAdvancedRows()[:3]
-	sw.Reset(acl)
+	sw.Reset(append(probeAdvancedRows()[:3], advancedMode()))
 	must := func(m M, err error) M {
 		t.Helper()
 		if err != nil {
@@ -124,9 +123,34 @@ func TestQosAdvancedWritesBuildAndTakeApartAPolicy(t *testing.T) {
 	}
 }
 
+// advancedMode is QoS in advanced mode (rlQosModeGlobalCfgTable mode 3).
+func advancedMode() testswitch.Varbind {
+	return testswitch.Varbind{OID: qosCfg(2), Value: testswitch.Value{Type: testswitch.Integer, Int: 3}}
+}
+
+// .253 refuses these tables outside advanced mode; the app says so first
+// and sends nothing.
+func TestQosAdvancedWritesNeedAdvancedMode(t *testing.T) {
+	r, sw := recorded(t, "switch-253")
+	for _, err := range []error{
+		func() error { _, e := r.AddQosPolicer("x", 1000.0, 4096.0, "drop"); return e }(),
+		func() error { _, e := r.AddQosClass("x", []any{"sbs-ref-ip"}, true); return e }(),
+		func() error { _, e := r.AddQosPolicy("x"); return e }(),
+		func() error { _, e := r.BindQosPolicy(4.0, 0.0); return e }(),
+		func() error { _, e := r.SetQosPortsTrusted(true); return e }(),
+	} {
+		if err == nil || !strings.Contains(err.Error(), "Set the QoS mode to Advanced first") {
+			t.Errorf("in basic mode: %v", err)
+		}
+	}
+	if got := sent(sw); len(got) != 0 {
+		t.Errorf("sent in basic mode: %v", got)
+	}
+}
+
 func TestQosAdvancedWritesRefuseBadInput(t *testing.T) {
 	r, sw := recorded(t, "switch-253")
-	sw.Reset(probeAdvancedRows())
+	sw.Reset(append(probeAdvancedRows(), advancedMode()))
 	for _, c := range []struct {
 		name string
 		err  error

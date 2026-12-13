@@ -1,6 +1,15 @@
 {
  "name": "POST /api/qos/policy/bind",
  "recording": "switch-253",
+ "setup": {
+  "varbinds": [
+   [
+    "1.3.6.1.4.1.9.6.1.101.88.46.1.2.1",
+    2,
+    3
+   ]
+  ]
+ },
  "request": {
   "method": "POST",
   "url": "/api/qos/policy/bind",
