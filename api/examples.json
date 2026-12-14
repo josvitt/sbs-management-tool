@@ -393,6 +393,12 @@
    "action": "off"
   }
  },
+ "POST /api/ports/lldp": {
+  "body": {
+   "holdMultiplier": 4,
+   "chassisId": "mac"
+  }
+ },
  "POST /api/ports/discovery": {
   "body": {
    "ifIndex": 1,
@@ -664,6 +670,12 @@
  "POST /api/stp/mode": {
   "body": {
    "mode": "rstp"
+  }
+ },
+ "POST /api/stp/global": {
+  "body": {
+   "loopbackGuard": false,
+   "helloTime": 2
   }
  },
  "POST /api/stp/priority": {

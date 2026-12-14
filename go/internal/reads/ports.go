@@ -19,11 +19,15 @@ const (
 	swIf          = V + ".43.1.1"
 	storm         = V + ".77.12.1"
 	errdis        = V + ".128"
-	lldpPorts     = "1.0.8802.1.1.2.1.1.6.1"
+	lldpConfig    = "1.0.8802.1.1.2.1.1"
+	lldpPorts     = lldpConfig + ".6.1"
 	lldpDot3Ports = "1.0.8802.1.1.2.1.5.4623.1.1.1.1"
 	lldpMedPorts  = "1.0.8802.1.1.2.1.5.1.1.1.2.1"
 	cdpIf         = "1.3.6.1.4.1.9.9.23.1.1.1.1"
 	lldpMedLoc    = "1.0.8802.1.1.2.1.5.1.1.2.9.1"
+	// lldpXMedFastStartRepeatCount (LLDP-EXT-MED-MIB, under the arc the
+	// C1300 uses for LLDP-MED; docs/SWITCH-NOTES.md "What LLDP sends").
+	lldpMedFastStart = "1.0.8802.1.1.2.1.5.1.1.1.3.0"
 	eeePorts      = V + ".149.2.1"
 	spanDest      = V + ".219.2.1"
 	spanSrc       = V + ".219.3.1"
@@ -43,6 +47,14 @@ const (
 var portScalars = []KV{
 	{"errdisInterval", errdis + ".1.0"},
 	{"lldp", V + ".110.1.1.1.0"},
+	{"lldpTxInterval", lldpConfig + ".1.0"},
+	{"lldpHoldMultiplier", lldpConfig + ".2.0"},
+	{"lldpReinitDelay", lldpConfig + ".3.0"},
+	{"lldpTxDelay", lldpConfig + ".4.0"},
+	{"lldpNotifyInterval", lldpConfig + ".5.0"},
+	{"lldpFrames", V + ".110.1.1.3.0"},
+	{"lldpChassisId", V + ".110.1.1.5.0"},
+	{"lldpMedFastStart", lldpMedFastStart},
 	{"cdp", "1.3.6.1.4.1.9.9.23.1.3.1.0"},
 	{"eee", V + ".149.1.0"},
 	{"lbd", lbd + ".1.0"},
@@ -559,7 +571,13 @@ func (r *R) ReadPorts() (any, error) {
 	}
 	return M{
 		"ports": Ifs(ifs), "poe": poe, "security": security, "storm": stormL, "errdisable": errd,
-		"lldp":       M{"enabled": Truth(s["lldp"]), "ports": lldpL},
+		"lldp": M{"enabled": Truth(s["lldp"]), "ports": lldpL,
+			// The LLDP Properties page's settings (lldpConfiguration and
+			// CISCOSB-LLDP-MIB's rlLldpDuMode and rlLldpChassisIdSubtype).
+			"txInterval": Num(s["lldpTxInterval"]), "holdMultiplier": Num(s["lldpHoldMultiplier"]),
+			"reinitDelay": Num(s["lldpReinitDelay"]), "txDelay": Num(s["lldpTxDelay"]),
+			"notifyInterval": Num(s["lldpNotifyInterval"]), "frames": Named(lldpFrames, s["lldpFrames"]),
+			"chassisId": Named(lldpChassisId, s["lldpChassisId"]), "medFastStart": Num(s["lldpMedFastStart"])},
 		"cdp":        M{"enabled": Truth(s["cdp"]), "ports": cdpL},
 		"eee":        M{"enabled": Truth(s["eee"]), "ports": eeeL},
 		"mirror":     mirror,

@@ -113,12 +113,13 @@ func pageSource(root, kind string) (string, error) {
 			b(ipv4, "  const DNS_ROUTE = {", "  function paintRoutingPanel")
 			b(ipv4, "  // The SET that adds a nameserver", "  function openStaticRouteForm")
 			b("07-ports.js", "  // The SET steps that put a port", "  // 802.1X per-port editor:")
+			b("07-ports.js", "  // The Port Settings page's link fields", "  // Fetch this one port's physical settings")
 			// dnsV2ServerIndex reads an IPv6 nameserver with the ACL page's helper.
 			fn("14-acl.js", "hexToIpv6")
 			exports = `({ apiPost, snmpSet, snmpSetResult, rowStatusDelete, nameserverIndex, ipToOidIndex, dnsNameIndex,
 				dnsNameIndexParse, dnsV2ServerIndex, inetIndexToIp, SVI_IP, DHCP_CL, DNS_ROUTE, ifAddressVarbinds, removeIfAddress,
 				teardownSvi, nameserverVarbinds, dnsDomainVarbinds, dnsHostVarbinds, dnsHostIndex, staticRouteVarbinds,
-				planSwitchportChange, applySwitchportConfig })`
+				planSwitchportChange, applySwitchportConfig, LINK_OIDS, linkSettingsSteps, advertiseHex, advertiseWords, bitsOfHex })`
 		case "acl":
 			// The access-list writes (14-acl.js, loaded whole: its drawing
 			// code is only ever called, never run at load).
