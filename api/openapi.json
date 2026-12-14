@@ -19042,6 +19042,45 @@
     "x-writes-switch": false
    }
   },
+  "/api/stats/status": {
+   "post": {
+    "operationId": "post_api_stats_status",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
   "/api/stp/enabled": {
    "post": {
     "operationId": "post_api_stp_enabled",

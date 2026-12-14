@@ -2032,3 +2032,44 @@ test (43 of 43 checks, RESTORED OK).
 - With RA guard, ND inspection and neighbor binding on for VLAN 1 for 30 s, no
   bindings appeared in `.4.7`: the lab has no IPv6 hosts on that VLAN, so the
   binding and prefix tables are proven empty, not proven with rows.
+
+## Statistics under Watch (`reads/stats.go`, `health/collect.go`, `45-statistics.js`)
+
+From the full OID survey of .253 (C1300-24MGP-4X, 4.1.9.92, 11 to 13 Dec 2026),
+read with GET and GETNEXT only. These are the switch web page's Status and
+Statistics readings and its QoS Statistics; the app shows each on its own page
+under Watch > Statistics, named as the switch names it.
+
+- **Port Utilization** is not a table on the switch. The app works it out from
+  ifHCInOctets and ifHCOutOctets (ifXTable 6 and 10, read in the interfaces walk as
+  rlifPresent columns 28 and 32) of two full reads: change in bytes × 8 over the
+  seconds between them, over ifHighSpeed. A counter that went back, or a port with
+  no speed, shows no value.
+- **Interface** is ifXTable columns 6 to 13 (64-bit octets and unicast,
+  multicast and broadcast packets, in and out). Every table here answers for the
+  whole ifIndex space (424 rows), so the reader GETs the present ports and Po1 to
+  Po8 (ifIndex 1000 up) instead of walking.
+- **Etherlike** is dot3StatsTable columns 3, 4, 8, 9, 13 and 16 with
+  dot3PauseTable 3 and 4 (pause frames in and out).
+- **RMON Statistics**: etherStatsTable (RMON-MIB) has one row per interface,
+  indexed by the ifIndex itself; column 2 (the data source) is ifIndex.N. The
+  reader keeps a row only when that holds.
+- **802.1x EAP** is ieee8021XEapolStatsTable (1.3.111.2.802.1.1.15.1.5.1.1),
+  one row per port, read only while dot1xPaeSystemAuthControl.0 is 1. The last
+  frame's source (column 12) reads all zeros when no frame came; the app shows
+  nothing then.
+- **GVRP** is rlPortGvrpStatisticsTable (V.64.4.1, columns 1 to 6 received, 7 to
+  12 sent) and rlPortGvrpErrorStatisticsTable (V.64.5.1), by bridge port. Both
+  are empty while dot1qGvrpStatus.0 is 2 (off, as on .253), so the reader skips
+  them and the page says GVRP is off.
+- **sFlow Statistics**: rlSflowInterfaceStatisticsTable (V.147.1.1) has 416 rows,
+  index 11.ifIndex OID.port. The reader GETs columns 2 and 3 (packets sampled,
+  datagrams sent) for the present ports only. The sFlow pane under Monitor uses
+  the same read.
+- **Buffer Statistics** come from the capture points the app already reads: the
+  buffer size is in MB and the used size in KB, so 20 MB shows as 20,480 KB, as
+  the switch's page does.
+- **QoS Statistics**: rlQosSinglePolicerStatisticsTable (V.88.35.2.1, by ifIndex
+  and policer) and rlQosAggregatePolicerStatisticsTable (V.88.35.3.1) are empty in
+  basic QoS mode; the switch's page then says the device is not in advanced mode,
+  and so does the app. Rows with counters are not proven yet (rule 5).
