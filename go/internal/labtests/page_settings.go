@@ -88,7 +88,9 @@ func runPageSettings(k *labkit.Kit, a Args) int {
 	}
 	t0 := s0.J("timers")
 	h0, m0, f0 := t0.G("helloTime").I(), t0.G("maxAge").I(), t0.G("forwardDelay").I()
-	timer := func(key string) func(labkit.Reply) int { return func(d labkit.Reply) int { return d.J("timers", key).I() } }
+	timer := func(key string) func(labkit.Reply) int {
+		return func(d labkit.Reply) int { return d.J("timers", key).I() }
+	}
 	tstep := func(label string, body labkit.M) bool {
 		return glob(label, body, func(d labkit.Reply) bool {
 			for key, v := range body {
