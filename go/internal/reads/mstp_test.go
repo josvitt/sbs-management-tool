@@ -3,6 +3,7 @@ package reads
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestVlanRanges(t *testing.T) {
@@ -31,6 +32,8 @@ func mstpOf(t *testing.T, r *R) M {
 
 func TestMstpReadsAndWritesTheRecording(t *testing.T) {
 	r, sw := recorded(t, "switch-253")
+	defer func(w time.Duration) { MstpWait = w }(MstpWait)
+	MstpWait = 10 * time.Millisecond
 	m := mstpOf(t, r)
 	if m["name"] != "00:00:5e:00:53:01" || m["revision"] != 0.0 || m["maxHops"] != 20.0 || m["istMaster"] != "32768-00:00:5e:00:53:01" {
 		t.Errorf("region %v", m)
@@ -52,25 +55,25 @@ func TestMstpReadsAndWritesTheRecording(t *testing.T) {
 		t.Fatal(err)
 	}
 	got = sent(sw)
-	want := []string{V + ".57.6.18.1.3.5=4", V + ".57.6.13.0=2", V + ".57.6.6.1.3.10=1 " + V + ".57.6.6.1.3.11=1", V + ".57.6.13.0=1"}
+	want := []string{V + ".57.6.18.1.3.5=4", V + ".57.6.13.0=2", V + ".57.6.6.1.3.10=5 " + V + ".57.6.6.1.3.11=5", V + ".57.6.13.0=1"}
 	if strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Errorf("map %q", got)
 	}
 	in := mstpOf(t, r)["instances"].(L)
-	if len(in) != 1 || in[0].(M)["id"] != 5 || in[0].(M)["vlans"] != "10-11" || in[0].(M)["priority"] != 32768.0 || len(in[0].(M)["ports"].(L)) == 0 {
+	if len(in) != 1 || in[0].(M)["id"] != 5 || in[0].(M)["internal"] != 1 || in[0].(M)["vlans"] != "10-11" || in[0].(M)["priority"] != 32768.0 || len(in[0].(M)["ports"].(L)) == 0 {
 		t.Fatalf("instances %v", in)
 	}
 	if _, err := r.SetMstpInstancePriority(5, 4096); err != nil {
 		t.Fatal(err)
 	}
-	if got := sent(sw); len(got) != 1 || got[0] != V+".57.6.1.1.12.1=4096" {
+	if got := sent(sw); len(got) != 1 || got[0] != V+".57.6.1.1.12.5=4096" {
 		t.Errorf("priority %q", got)
 	}
 	port := in[0].(M)["ports"].(L)[0].(M)["port"].(int)
 	if _, err := r.SetMstpInstancePort(M{"instance": 5, "port": port, "priority": 32, "adminCost": 20000}); err != nil {
 		t.Fatal(err)
 	}
-	if got := sent(sw); len(got) != 1 || !strings.Contains(got[0], ".57.6.2.1.3.1.") || !strings.Contains(got[0], "=20000") {
+	if got := sent(sw); len(got) != 1 || !strings.Contains(got[0], ".57.6.2.1.3.5.") || !strings.Contains(got[0], "=20000") {
 		t.Errorf("port %q", got)
 	}
 	if _, err := r.UnmapMstpVlans(M{"instance": 5, "vlans": "10"}); err != nil {

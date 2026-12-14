@@ -71,7 +71,7 @@ func runMacTablesPages(k *labkit.Kit, a Args) int {
 		labkit.Wait(2 * time.Second)
 		k.Sayf("  merge: %s", orOK(errText(err)))
 		k.Say("  rows: " + rawWalk(k, mtReserved))
-		k.Say("  running: " + runningWith(k, "reserved"))
+		k.Say("  running: " + runningWith(k, "bridge multicast reserved-address"))
 		var undo []string
 		for _, l := range mtCliLines {
 			f := strings.Fields(l)
@@ -113,7 +113,7 @@ func runMacTablesPages(k *labkit.Kit, a Args) int {
 			k.Say("  taken as: " + via(x))
 		}
 		k.Say("  rows: " + rawWalk(k, mtReserved))
-		k.Say("  running: " + runningWith(k, "reserved"))
+		k.Say("  running: " + runningWith(k, "bridge multicast reserved-address"))
 		s := k.Post("/api/mac-tables/status", nil)
 		k.Say("  as read: " + s.J("reserved").String())
 		for _, row := range mtAppRows {
@@ -130,7 +130,7 @@ func runMacTablesPages(k *labkit.Kit, a Args) int {
 		ch["action"] = "bridge"
 		c := k.Post("/api/mac-tables/reserved/change", ch)
 		k.Check("action changed to bridge", c.HTTPOK, detail(c))
-		k.Say("  running: " + runningWith(k, "reserved"))
+		k.Say("  running: " + runningWith(k, "bridge multicast reserved-address"))
 		for _, row := range mtAppRows {
 			d := k.Post("/api/mac-tables/reserved/delete", row)
 			k.Check("deleted "+row["mac"].(string), d.HTTPOK, detail(d))
@@ -165,17 +165,34 @@ func firstN(s string, n int) string {
 	return strings.Join(f, " ")
 }
 
-// runningWith are the running config's lines that hold word anywhere.
-func runningWith(k *labkit.Kit, word string) string {
+// runningWith are the running config's lines that start with one of the
+// prefixes, secrets left out (linesStarting).
+func runningWith(k *labkit.Kit, prefixes ...string) string {
 	t, err := k.FetchConfig("running", 60*time.Second)
 	if err != nil {
 		return "fetch failed: " + err.Error()
 	}
-	var got []string
-	for _, l := range strings.Split(t, "\n") {
-		if strings.Contains(l, word) {
-			got = append(got, strings.TrimSpace(l))
+	return labkit.JSON(linesStarting(t, prefixes...))
+}
+
+// linesStarting is the configuration lines that start with one of the
+// prefixes (leading spaces ignored). A line that could carry a secret is
+// never kept, whatever it starts with.
+func linesStarting(config string, prefixes ...string) []string {
+	got := []string{}
+	for _, l := range strings.Split(config, "\n") {
+		l = strings.TrimSpace(l)
+		low := strings.ToLower(l)
+		if strings.Contains(low, "password") || strings.Contains(low, "secret") || strings.Contains(low, "key") ||
+			strings.Contains(low, "community") || strings.HasPrefix(low, "username") || strings.Contains(low, "encrypted") {
+			continue
+		}
+		for _, p := range prefixes {
+			if strings.HasPrefix(l, p) {
+				got = append(got, l)
+				break
+			}
 		}
 	}
-	return labkit.JSON(got)
+	return got
 }

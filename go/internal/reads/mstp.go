@@ -152,13 +152,21 @@ func (r *R) readMstp(s M, haveInstances bool, ifOf func(port int) any) M {
 	for _, w := range sw {
 		id := w.Index[0]
 		internal := int(Number(w.Cols[2]))
-		c := instOf[internal]
+		// The instance's rows are under its number on .253 (4.1.9.92: the
+		// row under the internal one was empty while instance 5 pointed at
+		// 1), under the internal one where the two are the same; take
+		// whichever has a row.
+		key := id
+		if instOf[id] == nil && instOf[internal] != nil {
+			key = internal
+		}
+		c := instOf[key]
 		if c == nil {
 			c = map[int]any{}
 		}
 		ip := L{}
 		for _, p := range ports {
-			if len(p.Index) != 2 || p.Index[0] != internal {
+			if len(p.Index) != 2 || p.Index[0] != key {
 				continue
 			}
 			var dport any
@@ -170,7 +178,7 @@ func (r *R) readMstp(s M, haveInstances bool, ifOf func(port int) any) M {
 				"role": NamedOrNil(mstpPortRole, p.Cols[13]), "designatedBridge": BridgeIDText(p.Cols[9]),
 				"designatedPort": dport, "designatedCost": Num(p.Cols[8]), "forwardTransitions": Num(p.Cols[11])})
 		}
-		list = append(list, M{"id": id, "internal": internal, "vlans": VlanRanges(vlansIn[internal]),
+		list = append(list, M{"id": id, "internal": internal, "vlans": VlanRanges(vlansIn[key]),
 			"priority": Num(c[12]), "designatedRoot": BridgeIDText(c[5]), "rootCost": Num(c[6]), "rootPort": Num(c[7]),
 			"remainingHops": Num(c[13]), "ports": ip})
 	}

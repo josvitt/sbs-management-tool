@@ -3,6 +3,7 @@ package labtests
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/josvitt/sbs-management-tool/go/internal/labkit"
 	"github.com/josvitt/sbs-management-tool/go/internal/snmpx"
@@ -65,7 +66,7 @@ func runMstpPages(k *labkit.Kit, a Args) int {
 		k.Check("region name, revision and max hops", x.HTTPOK, detail(x))
 		s := status()
 		k.Check("read back", s.G("name").S() == "sbs-lab-region" && s.G("revision").N() == 9 && s.G("maxHops").N() == 12, s.String())
-		k.Say("  running: " + runningWith(k, "spanning-tree") + " " + runningWith(k, "name") + " " + runningWith(k, "revision"))
+		k.Say("  running: " + runningWith(k, "spanning-tree", "name ", "revision "))
 		y := k.Post("/api/stp/mstp", labkit.M{"name": name, "revision": rev, "maxHops": st.G("maxHops").V})
 		k.Check("put back", y.HTTPOK, detail(y))
 		bad := k.Post("/api/stp/mstp", labkit.M{"maxHops": 41})
@@ -80,7 +81,11 @@ func runMstpPages(k *labkit.Kit, a Args) int {
 		in, ok := s.G("instances").Find(func(j labkit.J) bool { return j.G("id").N() == 5 })
 		k.Check("instance 5 read back with VLAN 11", ok && in.G("vlans").S() == "11", s.G("instances").String())
 		k.Sayf("  instance 5: internal %v, priority %v, root %v, %d ports", in.G("internal").V, in.G("priority").V, in.G("designatedRoot").V, in.G("ports").Len())
-		k.Say("  running: " + runningWith(k, "spanning-tree") + " " + runningWith(k, "instance"))
+		k.Say("  instance rows by priority column: " + rawWalk(k, msInst+".12") + " | SwId column: " + rawWalk(k, msInst+".14") +
+			" | VLAN list rows: " + rawWalk(k, msInstVlan+".2") + " | VLAN 11 active/pending: " + numText(k, msVlan+".2.11") + "/" + numText(k, msVlan+".3.11") +
+			" | digests: " + rawWalk(k, msBase+".16") + " " + rawWalk(k, msBase+".17"))
+		k.Say("  instance port rows (first 3): " + firstN(rawWalk(k, msInstPort+".3"), 3))
+		k.Say("  running: " + runningWith(k, "spanning-tree", "instance "))
 		p := k.Post("/api/stp/mstp/instance-priority", labkit.M{"instance": 5, "priority": 4096})
 		k.Check("instance 5 bridge priority 4096", p.HTTPOK, detail(p))
 		port, ok := in.G("ports").Find(func(j labkit.J) bool { return j.G("ifIndex").N() == 4 })
@@ -107,9 +112,13 @@ func runMstpPages(k *labkit.Kit, a Args) int {
 	// Put back by the objects whatever is left: VLAN 11 back in the CIST and
 	// instance 5 deleted, the region as found, the pending copy as found.
 	if g, _ := k.Num(msVlan + ".2.11"); g != 0 {
+		// The switch copies a moment after it answers, so each copy is
+		// given time before the next step.
 		e1 := k.Set(snmpx.SetVB{OID: msAction, Type: 2, Value: int64(2)})
+		time.Sleep(3 * time.Second)
 		e2 := k.Set(snmpx.SetVB{OID: msVlan + ".3.11", Type: 2, Value: int64(0)})
 		e3 := k.Set(snmpx.SetVB{OID: msAction, Type: 2, Value: int64(1)})
+		time.Sleep(3 * time.Second)
 		k.Sayf("  VLAN 11 left in group %d; put back: %s %s %s", g, orOK(errText(e1)), orOK(errText(e2)), orOK(errText(e3)))
 	}
 	if rows := rawWalk(k, msSwInst); rows != "(empty)" {
@@ -135,4 +144,11 @@ func runMstpPages(k *labkit.Kit, a Args) int {
 	}
 	k.Say(fmt.Sprintf("  as read at the end: %s", status().String()))
 	return finishRestored(k, final)
+}
+
+func numText(k *labkit.Kit, oid string) string {
+	if n, ok := k.Num(oid); ok {
+		return fmt.Sprint(n)
+	}
+	return "?"
 }

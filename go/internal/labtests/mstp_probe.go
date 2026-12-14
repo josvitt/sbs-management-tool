@@ -92,7 +92,7 @@ func runMstpProbe(k *labkit.Kit, a Args) int {
 		labkit.Wait(3e9)
 		k.Sayf("  merge: %s", orOK(errText(err)))
 		read("after the configuration lines")
-		k.Say("  running: " + runningWith(k, "spanning-tree") + " " + runningWith(k, "instance"))
+		k.Say("  running: " + runningWith(k, "spanning-tree", "instance "))
 		err = k.MergeRunning("spanning-tree mst configuration\nno instance 1 vlan 11\nexit")
 		labkit.Wait(3e9)
 		k.Sayf("  no instance 1 vlan 11: %s", orOK(errText(err)))
@@ -117,7 +117,7 @@ func runMstpProbe(k *labkit.Kit, a Args) int {
 		k.Check("copy pending to active", err == nil, errText(err))
 		labkit.Wait(3e9)
 		read("VLAN 11 in instance 1")
-		k.Say("  running: " + runningWith(k, "spanning-tree") + " " + runningWith(k, "instance"))
+		k.Say("  running: " + runningWith(k, "spanning-tree", "instance "))
 		// Back to the CIST: the sw instance row destroyed, then copy.
 		err = k.Set(snmpx.SetVB{OID: sw, Type: 2, Value: int64(6)})
 		k.Sayf("  sw instance 1 destroy: %s", orOK(errText(err)))

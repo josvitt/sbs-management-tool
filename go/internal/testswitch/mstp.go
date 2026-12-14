@@ -5,13 +5,16 @@ import (
 	"strings"
 )
 
-// MSTP as .253 did it (4.1.9.92, 14 Dec 2026, mstp-probe): making a row of
-// rldot1sMstpSwInstanceTable points it at the lowest free row of
-// rldot1sMstpInstanceTable (1 to 16), which appears with priority 32768;
-// copying pending to active (PendingAction 1) makes each VLAN's pending
-// group its active group, and the region name and revision active; copying
-// active to pending (2) does the reverse. Destroying an instance that still
-// has VLANs is refused (refuseMstp).
+// MSTP as .253 did it (4.1.9.92, 14 Dec 2026, mstp-probe and mstp-pages):
+// making a row of rldot1sMstpSwInstanceTable (the instance's number) points
+// it at the lowest free internal number (1 to 16, its SwInstanceId column),
+// and the instance, instance port and instance VLAN tables get rows under
+// the instance's number, the instance with priority 32768. A VLAN's group is
+// the instance's number. Copying pending to active (PendingAction 1) makes
+// each VLAN's pending group its active group, and the region name and
+// revision active; copying active to pending (2) does the reverse. A group
+// naming no instance, and destroying an instance that still has VLANs, are
+// refused (refuseMstp).
 
 const (
 	mstpRoot   = "1.3.6.1.4.1.9.6.1.101.57.6"
@@ -22,9 +25,9 @@ const (
 	mstpPortT  = mstpRoot + ".2.1"
 )
 
-func (s *Switch) mstpInternalOf(sw string) (int64, bool) {
-	v, ok := s.get(mstpSwRow + ".2." + sw)
-	return v.Num(), ok
+func (s *Switch) mstpHas(sw string) bool {
+	_, ok := s.get(mstpSwRow + ".2." + sw)
+	return ok
 }
 
 // refuseMstp is what the switch answers to a destroy of an instance that
@@ -32,7 +35,7 @@ func (s *Switch) mstpInternalOf(sw string) (int64, bool) {
 func (s *Switch) refuseMstp(vbs []Varbind) string {
 	for _, vb := range vbs {
 		if sw, ok := strings.CutPrefix(vb.OID, mstpSwRow+".3."); ok && isNum(vb.Value, 6) {
-			if n, ok := s.mstpInternalOf(sw); ok && len(s.mstpGroupVlans(2, n)) > 0 {
+			if s.mstpHas(sw) && len(s.mstpGroupVlans(2, atoi64(sw))) > 0 {
 				return "GeneralError: MSTP instance " + sw + " has associated Vlans."
 			}
 		}
@@ -40,7 +43,7 @@ func (s *Switch) refuseMstp(vbs []Varbind) string {
 			if vb.Int == 0 {
 				continue
 			}
-			if _, ok := s.get(mstpInstT + ".1." + strconv.FormatInt(vb.Int, 10)); !ok {
+			if !s.mstpHas(strconv.FormatInt(vb.Int, 10)) {
 				return "CommitFailed: MSTP instance " + strconv.FormatInt(vb.Int, 10) + " does not exist."
 			}
 		}
@@ -64,20 +67,20 @@ func (s *Switch) mstpAfterSet(vb Varbind) {
 		switch vb.Int {
 		case 4, 5:
 			used := map[int64]bool{}
-			for n := int64(1); n <= 16; n++ {
-				if _, ok := s.get(mstpInstT + ".1." + strconv.FormatInt(n, 10)); ok {
-					used[n] = true
+			for oid, v := range s.store {
+				if strings.HasPrefix(oid, mstpSwRow+".2.") {
+					used[v.Num()] = true
 				}
 			}
 			n := int64(1)
 			for used[n] {
 				n++
 			}
-			ns := strconv.FormatInt(n, 10)
+			ns := sw
 			s.put(mstpSwRow+".1."+sw, integer(atoi64(sw)))
 			s.put(mstpSwRow+".2."+sw, integer(n))
 			s.put(mstpSwRow+".3."+sw, integer(1))
-			for c, v := range map[int]Value{1: integer(n), 2: integer(1), 6: integer(0), 7: integer(0), 12: integer(32768), 13: integer(20), 14: integer(atoi64(sw)),
+			for c, v := range map[int]Value{1: integer(atoi64(sw)), 2: integer(1), 6: integer(0), 7: integer(0), 12: integer(32768), 13: integer(20), 14: integer(n),
 				5: octets([]byte{0x80, 0, 0, 0, 0x5e, 0, 0x53, 0x01})} {
 				s.put(mstpInstT+"."+strconv.Itoa(c)+"."+ns, v)
 			}
@@ -90,7 +93,7 @@ func (s *Switch) mstpAfterSet(vb Varbind) {
 				k := ns + "." + port
 				state, _ := s.get("1.3.6.1.2.1.17.2.15.1.3." + port)
 				cost, _ := s.get("1.3.6.1.2.1.17.2.15.1.5." + port)
-				for c, v := range map[int]Value{1: integer(n), 2: integer(atoi64(port)), 3: integer(128), 4: integer(state.Num()), 5: integer(1),
+				for c, v := range map[int]Value{1: integer(atoi64(sw)), 2: integer(atoi64(port)), 3: integer(128), 4: integer(state.Num()), 5: integer(1),
 					6: integer(cost.Num()), 8: integer(0), 9: octets([]byte{0x80, 0, 0, 0, 0x5e, 0, 0x53, 0x01}), 10: octets([]byte{128, byte(atoi64(port))}),
 					11: counter(0), 12: integer(0), 13: integer(5)} {
 					s.put(mstpPortT+"."+strconv.Itoa(c)+"."+k, v)
@@ -98,14 +101,14 @@ func (s *Switch) mstpAfterSet(vb Varbind) {
 			}
 			s.mstpLists()
 		case 6:
-			if n, ok := s.mstpInternalOf(sw); ok {
+			if s.mstpHas(sw) {
 				for c := 1; c <= 14; c++ {
-					s.remove(mstpInstT + "." + strconv.Itoa(c) + "." + strconv.FormatInt(n, 10))
+					s.remove(mstpInstT + "." + strconv.Itoa(c) + "." + sw)
 				}
 				prefix := mstpPortT + "."
 				for oid := range s.store {
 					if rest, ok := strings.CutPrefix(oid, prefix); ok {
-						if f := strings.Split(rest, "."); len(f) == 3 && f[1] == strconv.FormatInt(n, 10) {
+						if f := strings.Split(rest, "."); len(f) == 3 && f[1] == sw {
 							s.remove(oid)
 						}
 					}
@@ -145,15 +148,19 @@ func (s *Switch) mstpAfterSet(vb Varbind) {
 // rows (1 active, 2 pending) by instance row, 0 for the CIST.
 func (s *Switch) mstpLists() {
 	insts := []int64{0}
-	for n := int64(1); n <= 16; n++ {
-		if _, ok := s.get(mstpInstT + ".1." + strconv.FormatInt(n, 10)); ok {
-			insts = append(insts, n)
-		} else {
-			for db := 1; db <= 2; db++ {
+	prefix := mstpListsT + ".2."
+	for oid := range s.store {
+		if rest, ok := strings.CutPrefix(oid, prefix); ok {
+			if f := strings.Split(rest, "."); len(f) == 2 && f[1] != "0" && !s.mstpHas(f[1]) {
 				for c := 1; c <= 6; c++ {
-					s.remove(mstpListsT + "." + strconv.Itoa(c) + "." + strconv.Itoa(db) + "." + strconv.FormatInt(n, 10))
+					s.remove(mstpListsT + "." + strconv.Itoa(c) + "." + rest)
 				}
 			}
+		}
+	}
+	for oid := range s.store {
+		if sw, ok := strings.CutPrefix(oid, mstpSwRow+".2."); ok {
+			insts = append(insts, atoi64(sw))
 		}
 	}
 	for db := 1; db <= 2; db++ {

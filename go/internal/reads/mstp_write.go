@@ -1,8 +1,10 @@
 package reads
 
 import (
+	"bytes"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // The MSTP pages' writes (mstp.go). The region and the VLAN mapping go
@@ -15,12 +17,82 @@ const (
 	mstpCopyActiveToPending = 2
 )
 
-func (r *R) mstpFreshPending() error {
-	return r.SetVarbinds(I(mstpAction, mstpCopyActiveToPending))
+// MstpWait is how long a write waits for the switch to finish copying one
+// configuration to the other: .253 answers the SET at once and copies a
+// moment later (4.1.9.92, 14 Dec 2026). Tests shorten it.
+var MstpWait = 6 * time.Second
+
+// mstpUntil asks ok again every quarter second until it says yes or
+// MstpWait runs out.
+func mstpUntil(ok func() bool) bool {
+	end := time.Now().Add(MstpWait)
+	for {
+		if ok() {
+			return true
+		}
+		if time.Now().After(end) {
+			return false
+		}
+		time.Sleep(250 * time.Millisecond)
+	}
 }
 
-func (r *R) mstpApply() error {
-	return r.SetVarbinds(I(mstpAction, mstpCopyPendingToActive))
+// mstpDigestsSame says whether the active and pending configurations
+// carry the same digest, which they do once a copy has finished. A switch
+// that doesn't answer them isn't waited for.
+func (r *R) mstpDigestsSame() bool {
+	vbs, err := r.GetChunk([]string{mstpBase + ".16.0", mstpBase + ".17.0"})
+	if err != nil || len(vbs) != 2 {
+		return false
+	}
+	if vbs[0].IsErr() || vbs[1].IsErr() {
+		return true
+	}
+	return bytes.Equal(BytesOf(vbs[0].Value), BytesOf(vbs[1].Value))
+}
+
+// mstpCopy sets PendingAction and waits for the copy to finish.
+func (r *R) mstpCopy(action int) error {
+	if err := r.SetVarbinds(I(mstpAction, action)); err != nil {
+		return err
+	}
+	mstpUntil(r.mstpDigestsSame)
+	return nil
+}
+
+func (r *R) mstpFreshPending() error {
+	return r.mstpCopy(mstpCopyActiveToPending)
+}
+
+// mstpThroughPending copies the active configuration to the pending one,
+// waits for it, makes the changes there and copies it back to the active
+// one. (TryForms has no wait between steps, so these writes use
+// mstpPending instead.)
+func (r *R) mstpThroughPending(changes [][]SetVBAlias) error {
+	if err := r.mstpCopy(mstpCopyActiveToPending); err != nil {
+		return err
+	}
+	for _, step := range changes {
+		if err := r.SetVarbinds(step...); err != nil {
+			_ = r.mstpFreshPending()
+			return err
+		}
+	}
+	return r.mstpCopy(mstpCopyPendingToActive)
+}
+
+// mstpPending makes changes through the pending configuration and waits for
+// them to read back, as TryForms does with one form: a refusal or a change
+// that never reads back leaves the pending configuration as the active one.
+func (r *R) mstpPending(name string, changes [][]SetVBAlias, readsBack func() bool) (Tried, error) {
+	if err := r.mstpThroughPending(changes); err != nil {
+		return Tried{}, err
+	}
+	if !mstpUntil(readsBack) {
+		_ = r.mstpFreshPending()
+		return Tried{}, Fail("The switch took the change but it does not read back.")
+	}
+	return Tried{Via: name, Refused: []string{}}, nil
 }
 
 // SetMstpProperties sets the region name (1 to 32 characters), the revision
@@ -46,19 +118,15 @@ func (r *R) SetMstpProperties(b map[string]any) (M, error) {
 		pending = append(pending, I(mstpPendRev, int(n)))
 	}
 	if len(pending) > 0 {
-		t, err := r.TryForms([]Form{{"pending, then copied to active", [][]SetVBAlias{{I(mstpAction, mstpCopyActiveToPending)}, pending, {I(mstpAction, mstpCopyPendingToActive)}}}},
-			func() (bool, error) {
-				if hasName && name != nil {
-					vb := r.GetOne(mstpName)
-					if vb == nil || nameText(vb.Value) != name {
-						return false, nil
-					}
+		t, err := r.mstpPending("pending, then copied to active", [][]SetVBAlias{pending}, func() bool {
+			if hasName && name != nil {
+				vb := r.GetOne(mstpName)
+				if vb == nil || nameText(vb.Value) != name {
+					return false
 				}
-				if hasRev && rev != nil && !IntIs(r.Int(mstpRevision), Number(rev)) {
-					return false, nil
-				}
-				return true, nil
-			}, func() { _ = r.mstpFreshPending() }, false)
+			}
+			return !(hasRev && rev != nil && !IntIs(r.Int(mstpRevision), Number(rev)))
+		})
 		if err != nil {
 			return nil, Fail("The region: " + err.Error())
 		}
@@ -99,6 +167,21 @@ func (r *R) mstpInternal(id int) int {
 	return 0
 }
 
+// mstpKey is the index of an instance's rows in the instance, instance port
+// and instance VLAN tables: its number where the instance table has a row
+// under it, else the internal row its number points at (readMstp says why),
+// or 0 when the instance does not exist.
+func (r *R) mstpKey(id int) int {
+	internal := r.mstpInternal(id)
+	if internal == 0 {
+		return 0
+	}
+	if r.Int(mstpInst+".12."+strconv.Itoa(id)) != nil {
+		return id
+	}
+	return internal
+}
+
 // mstpActiveGroupsAre says whether each VLAN's active group is want.
 func (r *R) mstpActiveGroupsAre(vlans []int, want int) bool {
 	for i := 0; i < len(vlans); i += 30 {
@@ -132,7 +215,8 @@ func groupSteps(vlans []int, group int) [][]SetVBAlias {
 }
 
 // MapMstpVlans puts VLANs in an MSTP instance, making the instance first
-// when it is new.
+// when it is new. A VLAN's group is the instance's number (on .253 a group
+// naming the internal row is refused: "MSTP instance 1 does not exist").
 func (r *R) MapMstpVlans(b map[string]any) (M, error) {
 	id, err := checkMstInstance(b["instance"])
 	if err != nil {
@@ -149,21 +233,10 @@ func (r *R) MapMstpVlans(b map[string]any) (M, error) {
 		}
 		made = true
 	}
-	internal := r.mstpInternal(id)
-	if internal == 0 {
+	if r.mstpInternal(id) == 0 {
 		return nil, Fail("The switch did not make MSTP instance " + strconv.Itoa(id) + ".")
 	}
-	form := func(name string, group int) Form {
-		steps := [][]SetVBAlias{{I(mstpAction, mstpCopyActiveToPending)}}
-		steps = append(steps, groupSteps(vlans, group)...)
-		return Form{name, append(steps, []SetVBAlias{I(mstpAction, mstpCopyPendingToActive)})}
-	}
-	forms := []Form{form("the instance's row", internal)}
-	if id != internal {
-		forms = append(forms, form("the instance's number", id))
-	}
-	t, err := r.TryForms(forms, func() (bool, error) { return r.mstpActiveGroupsAre(vlans, internal), nil },
-		func() { _ = r.mstpFreshPending() }, false)
+	t, err := r.mstpPending("pending group, then copied to active", groupSteps(vlans, id), func() bool { return r.mstpActiveGroupsAre(vlans, id) })
 	if err != nil {
 		if made {
 			_ = r.SetVarbinds(I(mstpSwInst+".3."+strconv.Itoa(id), RowDestroy))
@@ -177,14 +250,16 @@ func (r *R) MapMstpVlans(b map[string]any) (M, error) {
 
 // UnmapMstpVlans takes VLANs out of an MSTP instance, back to the CIST
 // (instance 0). An instance left with no VLAN is deleted, since the switch
-// keeps none without one on its page.
+// keeps none without one on its page. The switch refuses to delete an
+// instance while the active configuration still maps a VLAN to it, so the
+// delete waits for the copy.
 func (r *R) UnmapMstpVlans(b map[string]any) (M, error) {
 	id, err := checkMstInstance(b["instance"])
 	if err != nil {
 		return nil, err
 	}
-	internal := r.mstpInternal(id)
-	if internal == 0 {
+	key := r.mstpKey(id)
+	if key == 0 {
 		return nil, Fail("There is no MSTP instance " + strconv.Itoa(id) + ".")
 	}
 	var vlans []int
@@ -193,36 +268,37 @@ func (r *R) UnmapMstpVlans(b map[string]any) (M, error) {
 			return nil, err
 		}
 	} else {
-		vlans = r.mstpVlansOf(internal)
+		vlans = r.mstpVlansOf(key)
 	}
 	out := M{"instance": id, "vlans": VlanRanges(vlans), "refused": L{}}
 	if len(vlans) > 0 {
-		steps := [][]SetVBAlias{{I(mstpAction, mstpCopyActiveToPending)}}
-		steps = append(steps, groupSteps(vlans, 0)...)
-		steps = append(steps, []SetVBAlias{I(mstpAction, mstpCopyPendingToActive)})
-		t, err := r.TryForms([]Form{{"pending group 0, then copied to active", steps}}, func() (bool, error) {
-			return r.mstpActiveGroupsAre(vlans, 0), nil
-		}, func() { _ = r.mstpFreshPending() }, false)
+		t, err := r.mstpPending("pending group 0, then copied to active", groupSteps(vlans, 0), func() bool { return r.mstpActiveGroupsAre(vlans, 0) })
 		if err != nil {
 			return nil, err
 		}
 		out = t.M()
 		out["instance"], out["vlans"] = id, VlanRanges(vlans)
 	}
-	if len(r.mstpVlansOf(internal)) == 0 {
+	if len(r.mstpVlansOf(key)) == 0 {
 		rs := mstpSwInst + ".3." + strconv.Itoa(id)
-		if err := r.SetVarbinds(I(rs, RowDestroy)); err != nil {
-			return nil, Fail("The VLANs left instance " + strconv.Itoa(id) + ", but the switch kept the instance: " + err.Error())
+		var last error
+		mstpUntil(func() bool {
+			last = r.SetVarbinds(I(rs, RowDestroy))
+			return last == nil
+		})
+		if last != nil {
+			return nil, Fail("The VLANs left instance " + strconv.Itoa(id) + ", but the switch kept the instance: " + last.Error())
 		}
 		out["deleted"] = r.mstpInternal(id) == 0
 	}
 	return out, nil
 }
 
-// mstpVlansOf is the VLANs an instance row holds in the active configuration.
-func (r *R) mstpVlansOf(internal int) []int {
-	vbs, err := r.GetChunk([]string{mstpInstVlans + ".3.1." + strconv.Itoa(internal), mstpInstVlans + ".4.1." + strconv.Itoa(internal),
-		mstpInstVlans + ".5.1." + strconv.Itoa(internal), mstpInstVlans + ".6.1." + strconv.Itoa(internal)})
+// mstpVlansOf is the VLANs an instance holds in the active configuration,
+// by its key (mstpKey).
+func (r *R) mstpVlansOf(key int) []int {
+	k := strconv.Itoa(key)
+	vbs, err := r.GetChunk([]string{mstpInstVlans + ".3.1." + k, mstpInstVlans + ".4.1." + k, mstpInstVlans + ".5.1." + k, mstpInstVlans + ".6.1." + k})
 	if err != nil || len(vbs) != 4 {
 		return nil
 	}
@@ -246,11 +322,11 @@ func (r *R) SetMstpInstancePriority(instance, priority any) (M, error) {
 	if err != nil {
 		return nil, err
 	}
-	internal := r.mstpInternal(id)
-	if internal == 0 {
+	key := r.mstpKey(id)
+	if key == 0 {
 		return nil, Fail("There is no MSTP instance " + strconv.Itoa(id) + ".")
 	}
-	oid := mstpInst + ".12." + strconv.Itoa(internal)
+	oid := mstpInst + ".12." + strconv.Itoa(key)
 	t, err := r.TryForms([]Form{{"priority", [][]SetVBAlias{{I(oid, n)}}}}, func() (bool, error) { return IntIs(r.Int(oid), float64(n)), nil }, nil, false)
 	if err != nil {
 		return nil, err
@@ -271,11 +347,11 @@ func (r *R) SetMstpInstancePort(b map[string]any) (M, error) {
 	if port != float64(int(port)) || port < 1 || port > 4096 {
 		return nil, Fail("The port must be a bridge port number.")
 	}
-	internal := r.mstpInternal(id)
-	if internal == 0 {
+	row := r.mstpKey(id)
+	if row == 0 {
 		return nil, Fail("There is no MSTP instance " + strconv.Itoa(id) + ".")
 	}
-	key := strconv.Itoa(internal) + "." + strconv.Itoa(int(port))
+	key := strconv.Itoa(row) + "." + strconv.Itoa(int(port))
 	var vbs []SetVBAlias
 	want := map[string]float64{}
 	if v, ok := b["priority"]; ok && v != nil {
