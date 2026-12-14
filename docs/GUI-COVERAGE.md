@@ -161,14 +161,14 @@ switch's Port Settings page, and on the app's.
     - CPE VLAN to VLAN | **not in the app**
     - Port Multicast VLAN Membership | **not in the app**
 - Spanning Tree | Spanning Tree
-  - STP Status & Global Settings | Spanning Tree
+  - STP Status & Global Settings | Spanning Tree > STP Status & Global Settings
   - STP Interface Settings | Spanning Tree (Ports)
   - RSTP Interface Settings | Spanning Tree (Ports)
-  - MSTP | **not in the app**
-    - MSTP Properties | **not in the app**
-    - MSTP Instance Settings | **not in the app**
-    - MSTP Interface Settings | **not in the app**
-    - VLAN to MSTP Instance | **not in the app**
+  - MSTP | Spanning Tree (the MSTP pages)
+    - MSTP Properties | Spanning Tree > MSTP Properties
+    - MSTP Instance Settings | Spanning Tree > MSTP Instance Settings
+    - MSTP Interface Settings | Spanning Tree > MSTP Interface Settings
+    - VLAN to MSTP Instance | Spanning Tree > VLAN to MSTP Instance
   - PVST | **not in the app**
     - PVST VLAN Settings | **not in the app**
     - PVST Interface Settings | **not in the app**

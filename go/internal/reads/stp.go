@@ -65,7 +65,7 @@ func (r *R) presentBridgePorts() ([]int, error) {
 
 // ReadStp is readStp: everything the Spanning tree panel shows.
 func (r *R) ReadStp() (any, error) {
-	s, err := r.GetScalars(stpScalars, 0)
+	s, err := r.GetScalars(append(append([]KV{}, stpScalars...), mstpScalars...), 0)
 	if err != nil {
 		return nil, err
 	}
@@ -159,5 +159,11 @@ func (r *R) ReadStp() (any, error) {
 		"loopbackGuard": Truth(s["loopbackGuard"]), "pathCostDefault": Num(s["pathCostDefault"]),
 		"timers": M{"maxAge": Num(s["maxAge"]), "helloTime": Num(s["helloTime"]), "forwardDelay": Num(s["forwardDelay"])},
 		"ports":  ports, "vlans": vlans, "instances": instances,
+		"mstp": r.readMstp(s, len(instRows) > 0, func(port int) any {
+			if c := colsOr(ifOf, strconv.Itoa(port)); c[2] != nil {
+				return jnum(Number(c[2]))
+			}
+			return nil
+		}),
 	}, nil
 }

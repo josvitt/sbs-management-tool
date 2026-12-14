@@ -136,7 +136,26 @@ func (s *Server) stpWrites() {
 		}
 		return r.SetStpPort(b["port"], p)
 	})
+	// The MSTP pages (reads/mstp_write.go).
+	m := func(path, what string, fn writeFn) { s.writeRoute("stp", path, what, fn, mstpUserError, nil) }
+	m("/api/stp/mstp", "MSTP properties changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetMstpProperties(pick(b, "name", "revision", "maxHops"))
+	})
+	m("/api/stp/mstp/vlans", "VLANs put in an MSTP instance", func(r *R, b map[string]any) (M, error) {
+		return r.MapMstpVlans(pick(b, "instance", "vlans"))
+	})
+	m("/api/stp/mstp/vlans/remove", "VLANs taken out of an MSTP instance", func(r *R, b map[string]any) (M, error) {
+		return r.UnmapMstpVlans(pick(b, "instance", "vlans"))
+	})
+	m("/api/stp/mstp/instance-priority", "MSTP instance priority changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetMstpInstancePriority(b["instance"], b["priority"])
+	})
+	m("/api/stp/mstp/port", "MSTP interface settings changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetMstpInstancePort(pick(b, "instance", "port", "priority", "adminCost"))
+	})
 }
+
+var mstpUserError = regexp.MustCompile(`must|Name a|There is no|is 0 to|Name at least`)
 
 // routes/dhcp-settings.js
 func (s *Server) dhcpWrites() {

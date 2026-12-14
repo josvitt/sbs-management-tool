@@ -142,6 +142,11 @@
     // The running tree, as each switch and port sees it now.
     { key: 'stp', title: 'The tree right now', page: 'stp',
       needs: (s) => s.health && (s.health.stpPorts.length || s.health.stpMode !== 'unknown') },
+    // MSTP: the region, the instances, their ports and their VLANs (47-mstp.js).
+    { key: 'mstpprops', title: 'MSTP Properties', page: 'mstpprops', needs: () => true },
+    { key: 'mstpinst', title: 'MSTP Instance Settings', page: 'mstpinst', untitled: true, needs: () => true },
+    { key: 'mstpif', title: 'MSTP Interface Settings', page: 'mstpif', untitled: true, needs: () => true },
+    { key: 'mstpvlan', title: 'VLAN to MSTP Instance', page: 'mstpvlan', untitled: true, needs: () => true },
 
     // ---- VLAN Management ----
     { key: 'vlans', title: 'VLANs', page: 'vlans',
@@ -1436,6 +1441,10 @@
     recurring: [],
     macaging: [],
     macreserved: [],
+    mstpprops: [],
+    mstpinst: [],
+    mstpif: [],
+    mstpvlan: [],
     access: []
   };
   function panelDependsOn(key, changedTables) {
