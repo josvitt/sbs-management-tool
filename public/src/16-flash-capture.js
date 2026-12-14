@@ -82,7 +82,9 @@
     // No panel of its own: PoE settings and Network policies for phones draw from it.
     phonepower: { state: '_phonepower', url: '/api/phonepower/status', collected: 'phonepower', words: 'the PoE and phone settings' },
     // No panel of its own: Neighbour checks draws from it.
-    neighbours: { state: '_nbr', url: '/api/neighbours/status', collected: 'neighbours', words: 'the neighbour checks' }
+    neighbours: { state: '_nbr', url: '/api/neighbours/status', collected: 'neighbours', words: 'the neighbour checks' },
+    // No panel of its own: GVRP Settings and the VLAN Groups pages draw from it.
+    vlanextras: { state: '_vlx', url: '/api/vlan-extras/status', collected: 'vlanExtras', words: 'the GVRP and VLAN group settings' }
   };
 
   // A settings reader's data for a card drawn from it (SHARES_READER), or
