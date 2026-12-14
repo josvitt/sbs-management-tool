@@ -2088,3 +2088,40 @@ of 18 checks, RESTORED OK, nothing saved).
   the hardware's action (1 forward, 2 drop, 3 trap); the app doesn't show it.
 - A merge of `bridge reserved-address 0180.c200.000f ...` lines (the older CLI
   form) made no rows.
+
+## MSTP pages (`reads/mstp.go`, `47-mstp.js`, v2.107)
+
+MSTP Properties, Instance Settings, Interface Settings and VLAN to MSTP Instance,
+proven on .253 (C1300-24MGP-4X, 4.1.9.92) on 14 Dec 2026 with the `mstp-pages`
+lab test (15 of 15 checks, RESTORED OK, nothing saved), after two `mstp-probe`
+runs. Everything is in `rldot1sMstp` (CISCOSB-bridgemibobjects, `.57.6`).
+
+- Two configurations, active and pending. The region name (`.11.0`), revision
+  (`.12.0`) and each VLAN's group (`rldot1sMstpPendingGroup`, `.6.1.3.<vid>`) are
+  set in the pending one; `rldot1sMstpPendingAction` (`.13.0`) 1 copies pending to
+  active, 2 active to pending. The switch answers the SET at once and copies a
+  moment later, so the app waits until the active and pending digests (`.16.0`,
+  `.17.0`) are equal before the next step. Max hops (`.3.0`) is set directly.
+- An instance is a row of `rldot1sMstpSwInstanceTable` (`.18.1`, indexed by the
+  instance's number, 1 to 4094): createAndGo on its status (column 3) alone makes
+  it, and column 2 reads the internal number the switch gave it (1 for the first,
+  whatever its number). The instance (`.1.1`), instance port (`.2.1`) and
+  instance VLAN (`.15.1`, db 1 active, 2 pending) tables then hold rows under the
+  instance's **number**, not the internal one; their SwId column reads 0.
+- A VLAN's group is the instance's number: a group with no instance of that number
+  is refused ("MSTP instance 1 does not exist"), and so is group 0 while no
+  instance exists ("Wrong MSTP instance number 0, valid instance: 1-16"). With
+  the instance there, pending group 0 and a copy take the VLAN back to the CIST.
+- Destroying an instance is refused while the active configuration still maps a
+  VLAN to it ("MSTP instance 5 has associated Vlans"); after the copy it is taken,
+  and the instance's rows and its port settings go with it.
+- `rldot1sMstpInstancePriority` (`.1.1.12.<number>`) and the instance port
+  priority (`.2.1.3`) and admin path cost (`.2.1.12`) are writable. Under the
+  internal number the priority answers NotWritable ("Get function was not bound
+  to variable ...57.2.2"), because that row doesn't exist.
+- The instance port table has a row for each of the 424 bridge port numbers; the
+  app reads only the ports the switch has.
+- Running shows `spanning-tree mst instance 5`, and under
+  `spanning-tree mst configuration` the lines `name …`, `revision …` and
+  `instance 5 vlan 11`, but only while the mode is MST (an instance line stays in
+  other modes).

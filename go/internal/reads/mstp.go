@@ -128,7 +128,7 @@ func mstpVlans(cols map[int]any) []int {
 // its VLANs, bridge values and ports. Instances are read only when ReadStp's
 // walk of rldot1sMstpInstanceTable found one (the table is empty until an
 // instance is made, 4.1.9.92), so a switch without one costs nothing more.
-func (r *R) readMstp(s M, haveInstances bool, ifOf func(port int) any) M {
+func (r *R) readMstp(s M, haveInstances bool, portKeys []string, ifOf func(port int) any) M {
 	out := M{"name": nameText(s["mstpName"]), "revision": Num(s["mstpRevision"]), "maxHops": Num(s["mstpMaxHops"]),
 		"istMaster": BridgeIDText(s["mstpRegionalRoot"]), "remainingHops": Num(s["mstpRemainingHops"]), "instances": L{}}
 	if !haveInstances {
@@ -147,7 +147,6 @@ func (r *R) readMstp(s M, haveInstances bool, ifOf func(port int) any) M {
 			vlansIn[w.Index[1]] = mstpVlans(w.Cols)
 		}
 	}
-	ports, _ := r.WalkColumns(mstpPort, []int{3, 4, 6, 8, 9, 10, 11, 12, 13})
 	list := L{}
 	for _, w := range sw {
 		id := w.Index[0]
@@ -164,6 +163,13 @@ func (r *R) readMstp(s M, haveInstances bool, ifOf func(port int) any) M {
 		if c == nil {
 			c = map[int]any{}
 		}
+		// Only the ports the switch has: the table holds a row for every
+		// bridge port number (424 on .253), most of them for no interface.
+		keys := make([]string, len(portKeys))
+		for i, k := range portKeys {
+			keys[i] = strconv.Itoa(key) + "." + k
+		}
+		ports, _ := r.GetRows(mstpPort, []int{3, 4, 6, 8, 9, 10, 11, 12, 13}, keys)
 		ip := L{}
 		for _, p := range ports {
 			if len(p.Index) != 2 || p.Index[0] != key {

@@ -23521,6 +23521,81 @@
     "x-verified": true,
     "x-writes-switch": false
    }
+  },
+  "/api/stp/mstp": {
+   "post": {
+    "operationId": "post_api_stp_mstp",
+    "responses": {
+     "200": {
+      "description": "OK (not yet seen in a sample: the answer is not described)"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-verified": false,
+    "x-writes-switch": false
+   }
+  },
+  "/api/stp/mstp/instance-priority": {
+   "post": {
+    "operationId": "post_api_stp_mstp_instance_priority",
+    "responses": {
+     "200": {
+      "description": "OK (not yet seen in a sample: the answer is not described)"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-verified": false,
+    "x-writes-switch": false
+   }
+  },
+  "/api/stp/mstp/port": {
+   "post": {
+    "operationId": "post_api_stp_mstp_port",
+    "responses": {
+     "200": {
+      "description": "OK (not yet seen in a sample: the answer is not described)"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-verified": false,
+    "x-writes-switch": false
+   }
+  },
+  "/api/stp/mstp/vlans": {
+   "post": {
+    "operationId": "post_api_stp_mstp_vlans",
+    "responses": {
+     "200": {
+      "description": "OK (not yet seen in a sample: the answer is not described)"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-verified": false,
+    "x-writes-switch": false
+   }
+  },
+  "/api/stp/mstp/vlans/remove": {
+   "post": {
+    "operationId": "post_api_stp_mstp_vlans_remove",
+    "responses": {
+     "200": {
+      "description": "OK (not yet seen in a sample: the answer is not described)"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-verified": false,
+    "x-writes-switch": false
+   }
   }
  }
 }

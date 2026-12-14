@@ -159,7 +159,7 @@ func (r *R) ReadStp() (any, error) {
 		"loopbackGuard": Truth(s["loopbackGuard"]), "pathCostDefault": Num(s["pathCostDefault"]),
 		"timers": M{"maxAge": Num(s["maxAge"]), "helloTime": Num(s["helloTime"]), "forwardDelay": Num(s["forwardDelay"])},
 		"ports":  ports, "vlans": vlans, "instances": instances,
-		"mstp": r.readMstp(s, len(instRows) > 0, func(port int) any {
+		"mstp": r.readMstp(s, len(instRows) > 0, keys, func(port int) any {
 			if c := colsOr(ifOf, strconv.Itoa(port)); c[2] != nil {
 				return jnum(Number(c[2]))
 			}
