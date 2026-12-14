@@ -8,7 +8,7 @@
  "expect": {
   "status": 200,
   "body": {
-   "at": 1797143160159,
+   "at": 1797284551936,
    "checks": {
     "alerts": [
      {
@@ -18,7 +18,7 @@
       "severity": "warning"
      }
     ],
-    "at": "2026-12-13T06:26:00.159Z",
+    "at": "2026-12-14T21:42:31.936Z",
     "scalars": {},
     "tables": {}
    },
@@ -9885,7 +9885,7 @@
      "ok": true
     },
     "cdp": [],
-    "collectedAt": "2026-12-13T06:25:59.973Z",
+    "collectedAt": "2026-12-14T21:42:31.719Z",
     "complete": true,
     "dhcp": {
      "relay": {
@@ -16722,7 +16722,7 @@
       "ports": []
      }
     },
-    "previousElapsedMs": 389,
+    "previousElapsedMs": 399,
     "product": {
      "detected": false,
      "features": {},
@@ -30367,8 +30367,8 @@
      }
     ],
     "readStats": {
-     "ms": 185,
-     "requests": 545,
+     "ms": 217,
+     "requests": 547,
      "settings": true
     },
     "routeTable": [
@@ -33326,6 +33326,22 @@
     },
     "tacacsServers": [],
     "telnetSessions": [],
+    "vlanExtras": {
+     "groups": {
+      "mac": [],
+      "protocol": [],
+      "subnet": []
+     },
+     "gvrp": {
+      "on": null,
+      "ports": []
+     },
+     "mappings": {
+      "mac": [],
+      "protocol": [],
+      "subnet": []
+     }
+    },
     "vlans": [
      {
       "index": "1",

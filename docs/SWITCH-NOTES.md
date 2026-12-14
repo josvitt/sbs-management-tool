@@ -134,6 +134,9 @@ gi1/0/4, every change put back (RESTORED OK):
   `switchport general map macs-group 7 vlan 1` under the interface.
 - destroy (6) on the status column removes any of these rows. The probe removed
   the mappings before the groups.
+- The `vlan-extras` lab test (same day, 28 of 28 checks, RESTORED OK) also made
+  LLC-SNAP (rfc1042, frame 2) 0x86dd and LLC (frame 5) 0xaaaa protocol groups the
+  same way, and changed a mapping's VLAN with a plain SET of col 2 on the active row.
 
 ## RADIUS, TACACS+, 802.1X, SNMP communities and syslog (`aaa.js`, `09-aaa.js`, `07-ports.js`, `snmp-config.js`, `syslog-config.js`)
 

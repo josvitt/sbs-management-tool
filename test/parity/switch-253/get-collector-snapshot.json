@@ -8,7 +8,7 @@
  "expect": {
   "status": 200,
   "body": {
-   "at": 1797142922056,
+   "at": 1797284300853,
    "checks": {
     "alerts": [
      {
@@ -18,7 +18,7 @@
       "severity": "warning"
      }
     ],
-    "at": "2026-12-13T06:22:02.056Z",
+    "at": "2026-12-14T21:38:20.853Z",
     "scalars": {},
     "tables": {}
    },
@@ -6677,7 +6677,7 @@
      "ok": true
     },
     "cdp": [],
-    "collectedAt": "2026-12-13T06:22:01.769Z",
+    "collectedAt": "2026-12-14T21:38:20.607Z",
     "complete": true,
     "dhcp": {
      "relay": {
@@ -19125,7 +19125,7 @@
       ]
      }
     },
-    "previousElapsedMs": 485,
+    "previousElapsedMs": 432,
     "product": {
      "detected": true,
      "features": {
@@ -28524,8 +28524,8 @@
      }
     ],
     "readStats": {
-     "ms": 287,
-     "requests": 582,
+     "ms": 246,
+     "requests": 576,
      "settings": true
     },
     "routeTable": [
@@ -32008,6 +32008,197 @@
      }
     ],
     "telnetSessions": [],
+    "vlanExtras": {
+     "groups": {
+      "mac": [],
+      "protocol": [],
+      "subnet": []
+     },
+     "gvrp": {
+      "on": false,
+      "ports": [
+       {
+        "dynamicCreation": true,
+        "gvrp": false,
+        "ifIndex": 1,
+        "registration": true
+       },
+       {
+        "dynamicCreation": true,
+        "gvrp": false,
+        "ifIndex": 2,
+        "registration": true
+       },
+       {
+        "dynamicCreation": true,
+        "gvrp": false,
+        "ifIndex": 3,
+        "registration": true
+       },
+       {
+        "dynamicCreation": true,
+        "gvrp": false,
+        "ifIndex": 4,
+        "registration": true
+       },
+       {
+        "dynamicCreation": true,
+        "gvrp": false,
+        "ifIndex": 5,
+        "registration": true
+       },
+       {
+        "dynamicCreation": true,
+        "gvrp": false,
+        "ifIndex": 6,
+        "registration": true
+       },
+       {
+        "dynamicCreation": true,
+        "gvrp": false,
+        "ifIndex": 7,
+        "registration": true
+       },
+       {
+        "dynamicCreation": true,
+        "gvrp": false,
+        "ifIndex": 8,
+        "registration": true
+       },
+       {
+        "dynamicCreation": true,
+        "gvrp": false,
+        "ifIndex": 9,
+        "registration": true
+       },
+       {
+        "dynamicCreation": true,
+        "gvrp": false,
+        "ifIndex": 10,
+        "registration": true
+       },
+       {
+        "dynamicCreation": true,
+        "gvrp": false,
+        "ifIndex": 11,
+        "registration": true
+       },
+       {
+        "dynamicCreation": true,
+        "gvrp": false,
+        "ifIndex": 12,
+        "registration": true
+       },
+       {
+        "dynamicCreation": true,
+        "gvrp": false,
+        "ifIndex": 13,
+        "registration": true
+       },
+       {
+        "dynamicCreation": true,
+        "gvrp": false,
+        "ifIndex": 14,
+        "registration": true
+       },
+       {
+        "dynamicCreation": true,
+        "gvrp": false,
+        "ifIndex": 15,
+        "registration": true
+       },
+       {
+        "dynamicCreation": true,
+        "gvrp": false,
+        "ifIndex": 16,
+        "registration": true
+       },
+       {
+        "dynamicCreation": true,
+        "gvrp": false,
+        "ifIndex": 17,
+        "registration": true
+       },
+       {
+        "dynamicCreation": true,
+        "gvrp": false,
+        "ifIndex": 18,
+        "registration": true
+       },
+       {
+        "dynamicCreation": true,
+        "gvrp": false,
+        "ifIndex": 19,
+        "registration": true
+       },
+       {
+        "dynamicCreation": true,
+        "gvrp": false,
+        "ifIndex": 20,
+        "registration": true
+       },
+       {
+        "dynamicCreation": true,
+        "gvrp": false,
+        "ifIndex": 21,
+        "registration": true
+       },
+       {
+        "dynamicCreation": true,
+        "gvrp": false,
+        "ifIndex": 22,
+        "registration": true
+       },
+       {
+        "dynamicCreation": true,
+        "gvrp": false,
+        "ifIndex": 23,
+        "registration": true
+       },
+       {
+        "dynamicCreation": true,
+        "gvrp": false,
+        "ifIndex": 24,
+        "registration": true
+       },
+       {
+        "dynamicCreation": true,
+        "gvrp": false,
+        "ifIndex": 49,
+        "registration": true
+       },
+       {
+        "dynamicCreation": true,
+        "gvrp": false,
+        "ifIndex": 50,
+        "registration": true
+       },
+       {
+        "dynamicCreation": true,
+        "gvrp": false,
+        "ifIndex": 51,
+        "registration": true
+       },
+       {
+        "dynamicCreation": true,
+        "gvrp": false,
+        "ifIndex": 52,
+        "registration": true
+       },
+       {
+        "dynamicCreation": true,
+        "gvrp": false,
+        "ifIndex": 1000,
+        "registration": true
+       }
+      ]
+     },
+     "mappings": {
+      "mac": [],
+      "protocol": [],
+      "subnet": []
+     }
+    },
     "vlans": [
      {
       "index": "1",

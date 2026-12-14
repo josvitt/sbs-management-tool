@@ -173,7 +173,9 @@ func (s *Server) fhsWrites() {
 var vlanExtrasUserError = regexp.MustCompile(`must|There is no|is 1 to|is 9 to|Nothing to change|already|remove that mapping`)
 
 func (s *Server) vlanExtrasWrites() {
-	w := func(path, what string, fn writeFn) { s.writeRoute("vlan-extras", path, what, fn, vlanExtrasUserError, nil) }
+	w := func(path, what string, fn writeFn) {
+		s.writeRoute("vlan-extras", path, what, fn, vlanExtrasUserError, nil)
+	}
 	type M = reads.M
 	type R = reads.R
 	w("/api/vlan-extras/gvrp", "GVRP turned on or off", func(r *R, b map[string]any) (M, error) {
