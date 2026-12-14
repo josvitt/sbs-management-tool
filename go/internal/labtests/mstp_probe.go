@@ -37,7 +37,7 @@ const (
 )
 
 func runMstpProbe(k *labkit.Kit, a Args) int {
-	spec := labkit.Spec{Objects: []string{msMode, msMaxHops, msPendName, msPendRev, msVlan + ".3.11", msVlan + ".3.10"},
+	spec := labkit.Spec{Objects: []string{msMode, msMaxHops, msName, msRev, msPendName, msPendRev, msAction, msVlan + ".2.11", msVlan + ".3.11", msVlan + ".3.10"},
 		Tables: []string{msInstVlan, msSwInst}}
 	before, err := k.Snapshot(spec)
 	if err != nil {
@@ -87,31 +87,57 @@ func runMstpProbe(k *labkit.Kit, a Args) int {
 		read("in MSTP, no instance mapped")
 		return nil
 	})
-	k.Section("2. VLAN 11 to instance 1", func() error {
-		err := k.Set(snmpx.SetVB{OID: msPendName, Type: 4, Value: []byte("sbs-lab")}, snmpx.SetVB{OID: msPendRev, Type: 2, Value: int64(7)},
-			snmpx.SetVB{OID: msVlan + ".3.11", Type: 2, Value: int64(1)})
-		k.Check("pending name, revision and VLAN 11's group, one PDU", err == nil, errText(err))
+	k.Section("2. VLAN 11 to instance 1 by configuration lines", func() error {
+		err := k.MergeRunning("spanning-tree mst configuration\ninstance 1 vlan 11\nname sbs-lab-cli\nrevision 5\nexit")
+		labkit.Wait(3e9)
+		k.Sayf("  merge: %s", orOK(errText(err)))
+		read("after the configuration lines")
+		k.Say("  running: " + runningWith(k, "spanning-tree") + " " + runningWith(k, "instance"))
+		err = k.MergeRunning("spanning-tree mst configuration\nno instance 1 vlan 11\nexit")
+		labkit.Wait(3e9)
+		k.Sayf("  no instance 1 vlan 11: %s", orOK(errText(err)))
+		read("after no instance 1 vlan 11")
+		return nil
+	})
+	k.Section("3. VLAN 11 to instance 1 over SNMP", func() error {
+		sw := msSwInst + ".3.1"
+		err := k.Set(snmpx.SetVB{OID: sw, Type: 2, Value: int64(4)})
+		k.Sayf("  sw instance 1 createAndGo: %s", orOK(errText(err)))
 		if err != nil {
-			for _, vb := range []snmpx.SetVB{{OID: msPendName, Type: 4, Value: []byte("sbs-lab")}, {OID: msPendRev, Type: 2, Value: int64(7)},
-				{OID: msVlan + ".3.11", Type: 2, Value: int64(1)}} {
-				e := k.Set(vb)
-				k.Sayf("  alone %s: %s", vb.OID, orOK(errText(e)))
-			}
+			e1 := k.Set(snmpx.SetVB{OID: sw, Type: 2, Value: int64(5)})
+			e2 := k.Set(snmpx.SetVB{OID: sw, Type: 2, Value: int64(1)})
+			k.Sayf("  createAndWait: %s; active: %s", orOK(errText(e1)), orOK(errText(e2)))
 		}
+		k.Say("  sw instances: " + first(msSwInst, 20) + " | instances: " + first(msInst, 30))
+		err = k.Set(snmpx.SetVB{OID: msVlan + ".3.11", Type: 2, Value: int64(1)})
+		k.Check("VLAN 11's pending group 1", err == nil, errText(err))
+		err = k.Set(snmpx.SetVB{OID: msPendName, Type: 4, Value: []byte("sbs-lab")}, snmpx.SetVB{OID: msPendRev, Type: 2, Value: int64(7)})
+		k.Check("pending name and revision", err == nil, errText(err))
 		err = k.Set(snmpx.SetVB{OID: msAction, Type: 2, Value: int64(1)})
 		k.Check("copy pending to active", err == nil, errText(err))
 		labkit.Wait(3e9)
 		read("VLAN 11 in instance 1")
-		k.Say("  running: " + runningWith(k, "spanning-tree"))
-		k.Say("  running mst lines: " + runningWith(k, "instance"))
+		k.Say("  running: " + runningWith(k, "spanning-tree") + " " + runningWith(k, "instance"))
+		// Back to the CIST: the sw instance row destroyed, then copy.
+		err = k.Set(snmpx.SetVB{OID: sw, Type: 2, Value: int64(6)})
+		k.Sayf("  sw instance 1 destroy: %s", orOK(errText(err)))
+		err = k.Set(snmpx.SetVB{OID: msAction, Type: 2, Value: int64(1)})
+		k.Sayf("  copy pending to active: %s", orOK(errText(err)))
+		labkit.Wait(3e9)
+		read("after destroying sw instance 1")
 		return nil
 	})
-	k.Section("3. put back", func() error {
-		err := k.Set(snmpx.SetVB{OID: msPendName, Type: 4, Value: []byte(pname)}, snmpx.SetVB{OID: msPendRev, Type: 2, Value: prev},
-			snmpx.SetVB{OID: msVlan + ".3.11", Type: 2, Value: int64(0)})
-		k.Check("pending configuration back", err == nil, errText(err))
+	k.Section("4. put back", func() error {
+		if g, _ := k.Num(msVlan + ".3.11"); g != 0 {
+			e := k.Set(snmpx.SetVB{OID: msSwInst + ".3.1", Type: 2, Value: int64(6)})
+			k.Sayf("  VLAN 11 still in group %d; sw instance 1 destroy: %s", g, orOK(errText(e)))
+		}
+		err := k.Set(snmpx.SetVB{OID: msPendName, Type: 4, Value: []byte(pname)}, snmpx.SetVB{OID: msPendRev, Type: 2, Value: prev})
+		k.Check("pending name and revision back", err == nil, errText(err))
 		err = k.Set(snmpx.SetVB{OID: msAction, Type: 2, Value: int64(1)})
 		k.Check("copy pending to active", err == nil, errText(err))
+		err = k.Set(snmpx.SetVB{OID: msAction, Type: 2, Value: int64(2)})
+		k.Check("copy active to pending (as found)", err == nil, errText(err))
 		err = k.Set(snmpx.SetVB{OID: msMode, Type: 2, Value: mode})
 		k.Check(fmt.Sprintf("mode back to %d", mode), err == nil, errText(err))
 		labkit.Wait(3e9)
