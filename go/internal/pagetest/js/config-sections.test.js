@@ -174,7 +174,7 @@ test('PoE sits on Health right under the front panel, and an older saved layout 
   const h = read('04-health.js');
   const keys = Array.from(h.matchAll(/\{ key: '(\w+)', title: '([^']*)', page: '(\w+)'/g)).map((m) => m.slice(1));
   const i = keys.findIndex((k) => k[0] === 'poedetail');
-  assert.deepEqual(keys[i], ['poedetail', 'PoE', 'home']);
+  assert.deepEqual(keys[i], ['poedetail', 'PoE Statistics', 'home']);
   assert.equal(keys[i - 1][0], 'frontpanel');
   assert.doesNotMatch(h, /PoE on every port/);
   assert.match(h, /\(pn\.v \|\| 0\) < 6/);
@@ -454,7 +454,7 @@ test('a sub-heading\'s explanation is a sentence on its own line; a count stays 
   assert.match(st, /if \(explains\) node\.appendChild\(el\('p', 'sub-desc', asSentence\(note\)\)\);/);
 });
 
-test('the SFP modules are a section of Health > Hardware, drawn from the watch reader', () => {
+test('the SFP modules (Optical Module Status) are a section of Health > Health and Power, drawn from the watch reader', () => {
   const fc = read('16-flash-capture.js');
   assert.match(fc, /const ALSO_READS = \{ hardware: \['watch'\] \};/);
   assert.match(fc, /for \(const \[other, readers\] of Object\.entries\(ALSO_READS\)\) if \(readers\.includes\(key\)\) sideRepaintOne\(s, other\);/);
