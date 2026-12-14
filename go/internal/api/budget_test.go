@@ -36,8 +36,9 @@ var budget = map[string]struct{ health, settings int64 }{
 	"switch-254": {360, 245},
 	// Two C1300 units as one stack: twice the ports, plus the stack's
 	// units, stacking ports and per-unit health (health/stack.go).
-	// The Watch > Statistics counters: +41.
-	"switch-stack": {170, 565},
+	// The Watch > Statistics counters: +41. GVRP and the VLAN groups
+	// (reads/vlanextras.go): +4.
+	"switch-stack": {170, 575},
 }
 
 func measure(t *testing.T, name string, read func(db *mib.DB, target map[string]any)) int64 {

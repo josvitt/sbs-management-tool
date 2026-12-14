@@ -102,6 +102,42 @@ Proven on a C1300-24MGP-4X (4.1.9.92), gi1/0/4, 2 Dec 2026, with
   it. Cause unknown; every port on the test switch reads off. The editor
   offers auto-negotiation only on a port that already holds it.
 
+### GVRP and VLAN groups (`reads/vlanextras.go`, `46-vlan-extras.js`)
+
+Proven on .253 (C1300-24MGP-4X, 4.1.9.92) by `vlan-extras-probe` on 14 Dec 2026,
+gi1/0/4, every change put back (RESTORED OK):
+
+- **GVRP:** the switch-wide status is `dot1qGvrpStatus` (1 on, 2 off). Per port,
+  the GUI's GVRP State is `dot1qPortGvrpStatus` (`17.7.1.4.5.1.4`), Dynamic VLAN
+  Creation is off when `dot1qPortRestrictedVlanRegistration` (`.7`) is true (1),
+  and GVRP Registration is off when `rlPortGvrpRegistrationModeForbidden`
+  (`V.64.8.1.1`) is true (1). The CLI lines `gvrp enable`,
+  `gvrp vlan-creation-forbid` and `gvrp registration-forbid` set exactly these
+  three, and their `no` forms put them back to 2. All three take a plain SNMP SET.
+  They are indexed by the bridge port, which is the ifIndex here (the survey
+  read 424 rows: 8 units of 52 ports and 8 LAGs).
+- **MAC-based groups** (`vlanMacBaseVlanGroupTable`, `V.48.45.1`): index the six
+  MAC bytes and the mask length (9 to 48); the group number (col 3) and
+  createAndGo (col 4) in one PDU make the row. Running shows
+  `map mac 00:00:5e:00:53:00 48 macs-group 7` under `vlan database`.
+- **Subnet-based groups** (`vlanSubnetRangeTable`, `V.48.49.1`): index the
+  address and the prefix length; same columns. `map subnet 192.0.2.0 24 subnets-group 8`.
+- **Protocol-based groups** (`dot1vProtocolGroupTable`, `17.7.1.5.1.1`): index
+  the frame type (1 Ethernet II) and the protocol value **as a length-prefixed
+  string** (0x0800 is `1.2.8.0`); the same index without the length is refused
+  with NoCreation ("Invalid object instance id"). `map protocol 0800 ethernet protocols-group 9`.
+- **Groups to VLAN:** each kind's port table (`V.48.46.1` MAC, `V.48.50.1`
+  subnet, `17.7.1.5.2.1` protocol) is indexed by the bridge port and the group,
+  col 2 the VLAN, col 3 RowStatus; the VLAN and createAndGo in one PDU. **The MAC
+  table refuses the VLAN as an Integer (WrongType) and takes it as Gauge32**
+  (it reads back as type 66); the other two take an Integer. Running shows
+  `switchport general map macs-group 7 vlan 1` under the interface.
+- destroy (6) on the status column removes any of these rows. The probe removed
+  the mappings before the groups.
+- The `vlan-extras` lab test (same day, 28 of 28 checks, RESTORED OK) also made
+  LLC-SNAP (rfc1042, frame 2) 0x86dd and LLC (frame 5) 0xaaaa protocol groups the
+  same way, and changed a mapping's VLAN with a plain SET of col 2 on the active row.
+
 ## RADIUS, TACACS+, 802.1X, SNMP communities and syslog (`aaa.js`, `09-aaa.js`, `07-ports.js`, `snmp-config.js`, `syslog-config.js`)
 
 Proven on the same switch, 2 Dec 2026, with `scripts/switch-test-aaa.js`

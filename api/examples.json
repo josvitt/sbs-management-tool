@@ -858,6 +858,69 @@
    ]
   ]
  },
+ "POST /api/vlan-extras/gvrp": {
+  "body": {
+   "on": true
+  }
+ },
+ "POST /api/vlan-extras/gvrp-port": {
+  "body": {
+   "ifIndex": 4,
+   "set": {
+    "gvrp": true,
+    "dynamicCreation": false,
+    "registration": true
+   }
+  }
+ },
+ "POST /api/vlan-extras/group/add": {
+  "body": {
+   "kind": "mac",
+   "mac": "00:00:5e:00:53:00",
+   "mask": 48,
+   "group": 7
+  }
+ },
+ "POST /api/vlan-extras/group/remove": {
+  "body": {
+   "kind": "mac",
+   "mac": "00:00:5e:00:53:00",
+   "mask": 48
+  },
+  "before": [
+   {
+    "route": "POST /api/vlan-extras/group/add"
+   }
+  ]
+ },
+ "POST /api/vlan-extras/map": {
+  "body": {
+   "kind": "mac",
+   "ifIndex": 4,
+   "group": 7,
+   "vlan": 1
+  },
+  "before": [
+   {
+    "route": "POST /api/vlan-extras/group/add"
+   }
+  ]
+ },
+ "POST /api/vlan-extras/map/remove": {
+  "body": {
+   "kind": "mac",
+   "ifIndex": 4,
+   "group": 7
+  },
+  "before": [
+   {
+    "route": "POST /api/vlan-extras/group/add"
+   },
+   {
+    "route": "POST /api/vlan-extras/map"
+   }
+  ]
+ },
  "POST /api/stack/locate": {
   "body": {
    "unit": 1,

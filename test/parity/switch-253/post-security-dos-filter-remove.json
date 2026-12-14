@@ -1,0 +1,54 @@
+{
+ "name": "POST /api/security/dos-filter/remove",
+ "recording": "switch-253",
+ "setup": {
+  "varbinds": [
+   [
+    "1.3.6.1.4.1.9.6.1.101.120.1.0",
+    2,
+    2
+   ]
+  ],
+  "before": [
+   {
+    "method": "POST",
+    "url": "/api/security/dos-filter/add",
+    "body": {
+     "ifIndex": 4,
+     "ip": "192.0.2.10",
+     "kind": "syn",
+     "mask": "255.255.255.255",
+     "port": 80,
+     "target": {
+      "host": "192.0.2.10"
+     }
+    }
+   }
+  ]
+ },
+ "request": {
+  "method": "POST",
+  "url": "/api/security/dos-filter/remove",
+  "body": {
+   "ifIndex": 4,
+   "ip": "192.0.2.10",
+   "kind": "syn",
+   "mask": "255.255.255.255",
+   "port": 80,
+   "target": {
+    "host": "192.0.2.10"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ifIndex": 4,
+   "ip": "192.0.2.10",
+   "kind": "syn",
+   "mask": "255.255.255.255",
+   "ok": true,
+   "port": 80
+  }
+ }
+}

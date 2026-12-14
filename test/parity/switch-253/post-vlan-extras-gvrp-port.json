@@ -1,0 +1,29 @@
+{
+ "name": "POST /api/vlan-extras/gvrp-port",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/vlan-extras/gvrp-port",
+  "body": {
+   "ifIndex": 4,
+   "set": {
+    "dynamicCreation": false,
+    "gvrp": true,
+    "registration": true
+   },
+   "target": {
+    "host": "192.0.2.10"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "dynamicCreation": false,
+   "gvrp": true,
+   "ifIndex": 4,
+   "ok": true,
+   "registration": true
+  }
+ }
+}
