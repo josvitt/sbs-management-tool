@@ -8,7 +8,7 @@
  "expect": {
   "status": 200,
   "body": {
-   "at": 1797143160159,
+   "at": 1797283364841,
    "checks": {
     "alerts": [
      {
@@ -18,7 +18,7 @@
       "severity": "warning"
      }
     ],
-    "at": "2026-12-13T06:26:00.159Z",
+    "at": "2026-12-14T21:22:44.841Z",
     "scalars": {},
     "tables": {}
    },
@@ -9501,6 +9501,18 @@
       "value": 1
      }
     ],
+    "admin": {
+     "console": {
+      "auto": null,
+      "baud": null
+     },
+     "host": {
+      "defaultName": null,
+      "name": "R5xxxxxxxxxxx",
+      "userDefined": true
+     },
+     "timeRanges": []
+    },
     "alerts": [
      {
       "area": "Config",
@@ -9885,7 +9897,7 @@
      "ok": true
     },
     "cdp": [],
-    "collectedAt": "2026-12-13T06:25:59.973Z",
+    "collectedAt": "2026-12-14T21:22:44.585Z",
     "complete": true,
     "dhcp": {
      "relay": {
@@ -15003,6 +15015,14 @@
       }
      }
     ],
+    "mactables": {
+     "aging": {
+      "max": null,
+      "min": null,
+      "seconds": null
+     },
+     "reserved": []
+    },
     "maint": {
      "reboot": {
       "inSeconds": null,
@@ -16722,7 +16742,7 @@
       "ports": []
      }
     },
-    "previousElapsedMs": 389,
+    "previousElapsedMs": 394,
     "product": {
      "detected": false,
      "features": {},
@@ -30367,8 +30387,8 @@
      }
     ],
     "readStats": {
-     "ms": 185,
-     "requests": 545,
+     "ms": 256,
+     "requests": 549,
      "settings": true
     },
     "routeTable": [
