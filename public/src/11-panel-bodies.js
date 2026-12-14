@@ -386,6 +386,8 @@
     if (key === 'medpolicy') { paintMedPolicyPanel(s, body, p); return; }
     if (key === 'sysset') { paintSysSettingsPanel(s, body, p); return; }
     if (key === 'consoleset') { paintConsolePanel(s, body, p); return; }
+    if (key === 'macaging') { paintAgingPanel(s, body, p); return; }
+    if (key === 'macreserved') { paintReservedPanel(s, body, p); return; }
     if (key === 'timerange') { paintTimeRangePanel(s, body, p); return; }
     if (key === 'recurring') { paintRecurringPanel(s, body, p); return; }
     const h = s.health;

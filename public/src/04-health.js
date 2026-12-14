@@ -72,6 +72,9 @@
     { key: 'consoleset', title: 'Console Settings', page: 'console', needs: () => true },
     { key: 'timerange', title: 'Time Range', page: 'timerange', untitled: true, needs: () => true },
     { key: 'recurring', title: 'Recurring Range', page: 'recurring', untitled: true, needs: () => true },
+    // MAC Address Tables: the aging time and the reserved addresses (46-mactables.js).
+    { key: 'macaging', title: 'Dynamic Address Settings', page: 'macaging', needs: () => true },
+    { key: 'macreserved', title: 'Reserved MAC Addresses', page: 'macreserved', untitled: true, needs: () => true },
     { key: 'stackmgmt', title: 'Stack Management', page: 'stack', untitled: true, needs: () => true },
     { key: 'system', title: 'Clock and time servers', page: 'system', needs: () => true,
       pages: { system: { title: 'System Time and SNTP', sections: ['Clock', 'SNTP unicast', 'SNTP multicast and anycast', 'SNTP authentication'] },
@@ -1431,6 +1434,8 @@
     consoleset: [],
     timerange: [],
     recurring: [],
+    macaging: [],
+    macreserved: [],
     access: []
   };
   function panelDependsOn(key, changedTables) {

@@ -174,10 +174,10 @@ switch's Port Settings page, and on the app's.
     - PVST Interface Settings | **not in the app**
     - PVST Inconsistent Ports | **not in the app**
 - MAC Address Tables | MAC Address Tables
-  - Static Addresses | MAC Address Tables (Static and Dynamic Addresses)
-  - Dynamic Address Settings | **not in the app**
-  - Dynamic Addresses | MAC Address Tables (Static and Dynamic Addresses)
-  - Reserved MAC Addresses | **not in the app**
+  - Static Addresses | MAC Address Tables > Dynamic Addresses (Static and Dynamic Addresses)
+  - Dynamic Address Settings | MAC Address Tables > Dynamic Address Settings
+  - Dynamic Addresses | MAC Address Tables > Dynamic Addresses (Static and Dynamic Addresses)
+  - Reserved MAC Addresses | MAC Address Tables > Reserved MAC Addresses
 - Multicast | Multicast
   - Properties | **not in the app**
   - MAC Group Address | **not in the app**

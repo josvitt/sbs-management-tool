@@ -46,44 +46,8 @@ func runAdminPages(k *labkit.Kit, a Args) int {
 	spec := labkit.Spec{Objects: []string{apConsole + ".3.0", apConsole + ".4.0", apLocation, apContact, apName, apDefault},
 		Tables: []string{apSysName, apTimeRange, apPeriodic}}
 	k.RefuseIfAppRunning("")
-	walk := func(base string) string {
-		vbs, err := k.Walk(base)
-		if err != nil {
-			return "walk failed: " + err.Error()
-		}
-		var out []string
-		for _, vb := range vbs {
-			v := fmt.Sprint(vb.Value)
-			if b, ok := vb.Value.([]byte); ok {
-				v = fmt.Sprintf("%x", b)
-				if printable(b) && len(b) > 0 {
-					v += "(" + string(b) + ")"
-				}
-			}
-			out = append(out, strings.TrimPrefix(vb.OID, base+".")+"="+v)
-		}
-		if len(out) == 0 {
-			return "(empty)"
-		}
-		return strings.Join(out, " ")
-	}
-	running := func(words ...string) string {
-		t, err := k.FetchConfig("running", 60*time.Second)
-		if err != nil {
-			return "fetch failed: " + err.Error()
-		}
-		var got []string
-		for _, l := range strings.Split(t, "\n") {
-			l = strings.TrimSpace(l)
-			for _, w := range words {
-				if strings.HasPrefix(l, w) {
-					got = append(got, l)
-					break
-				}
-			}
-		}
-		return labkit.JSON(got)
-	}
+	walk := func(base string) string { return rawWalk(k, base) }
+	running := func(words ...string) string { return runningLines(k, words...) }
 	before, err := k.Snapshot(spec)
 	if err != nil {
 		k.Check("read the switch before the test", false, err.Error())
@@ -210,4 +174,48 @@ func runAdminPages(k *labkit.Kit, a Args) int {
 		k.Sayf("unsaved after: %v", n)
 	}
 	return finishRestored(k, final)
+}
+
+// rawWalk is a table or subtree as the switch sends it, short and
+// printable where the bytes are text.
+func rawWalk(k *labkit.Kit, base string) string {
+	vbs, err := k.Walk(base)
+	if err != nil {
+		return "walk failed: " + err.Error()
+	}
+	var out []string
+	for _, vb := range vbs {
+		v := fmt.Sprint(vb.Value)
+		if b, ok := vb.Value.([]byte); ok {
+			v = fmt.Sprintf("%x", b)
+			if printable(b) && len(b) > 0 {
+				v += "(" + string(b) + ")"
+			}
+		}
+		out = append(out, strings.TrimPrefix(vb.OID, base+".")+"="+v)
+	}
+	if len(out) == 0 {
+		return "(empty)"
+	}
+	return strings.Join(out, " ")
+}
+
+// runningLines are the running config's lines that start with one of
+// words, fetched over TFTP.
+func runningLines(k *labkit.Kit, words ...string) string {
+	t, err := k.FetchConfig("running", 60*time.Second)
+	if err != nil {
+		return "fetch failed: " + err.Error()
+	}
+	var got []string
+	for _, l := range strings.Split(t, "\n") {
+		l = strings.TrimSpace(l)
+		for _, w := range words {
+			if strings.HasPrefix(l, w) {
+				got = append(got, l)
+				break
+			}
+		}
+	}
+	return labkit.JSON(got)
 }

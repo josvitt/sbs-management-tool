@@ -25,6 +25,7 @@ func (s *Server) writeRoutes() {
 	s.accessWrites()
 	s.stackWrites()
 	s.adminWrites()
+	s.macTableWrites()
 }
 
 // localAddressFor is this machine's own
@@ -582,4 +583,24 @@ func (s *Server) adminWrites() {
 		return r.AddRecurring(pick(b, "name", "days", "startDay", "startTime", "endDay", "endTime"))
 	})
 	w("/api/admin/recurring/delete", "Recurring range deleted", func(r *R, b map[string]any) (M, error) { return r.DeleteRecurring(pick(b, "name", "key")) })
+}
+
+// The MAC Address Tables pages: Dynamic Address Settings and Reserved MAC
+// Addresses (reads/mactables_write.go).
+var macTableUserError = regexp.MustCompile(`must|There is no|already`)
+
+func (s *Server) macTableWrites() {
+	w := func(path, what string, fn writeFn) { s.writeRoute("mactables", path, what, fn, macTableUserError, nil) }
+	type M = reads.M
+	type R = reads.R
+	w("/api/mac-tables/aging", "Aging time set", func(r *R, b map[string]any) (M, error) { return r.SetAgingTime(b["seconds"]) })
+	w("/api/mac-tables/reserved", "Reserved MAC address added", func(r *R, b map[string]any) (M, error) {
+		return r.AddReserved(pick(b, "mac", "frameType", "protocol", "action"))
+	})
+	w("/api/mac-tables/reserved/change", "Reserved MAC address changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetReservedAction(pick(b, "mac", "frameType", "protocol", "action"))
+	})
+	w("/api/mac-tables/reserved/delete", "Reserved MAC address deleted", func(r *R, b map[string]any) (M, error) {
+		return r.DeleteReserved(pick(b, "mac", "frameType", "protocol"))
+	})
 }
