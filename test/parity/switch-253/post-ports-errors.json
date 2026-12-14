@@ -17,7 +17,14 @@
   "status": 200,
   "body": {
    "ifIndex": 3,
-   "errors": {},
+   "errors": {
+    "excessiveCollision": 0,
+    "fcs": 0,
+    "lateCollision": 0,
+    "macReceive": 0,
+    "singleCollision": 0,
+    "tooLong": 0
+   },
    "queues": [
     {
      "queue": 1,

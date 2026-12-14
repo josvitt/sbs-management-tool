@@ -10,16 +10,17 @@ import (
 )
 
 // Previous is the last full collection of a switch, kept to turn error
-// counters into a rate.
+// counters into a rate and byte counters into each port's utilization.
 type Previous struct {
 	At         time.Time
 	Interfaces []PrevIf
 }
 
-// PrevIf is one interface's error counters then (nil: not read).
+// PrevIf is one interface's error and byte counters then (nil: not read).
 type PrevIf struct {
 	Index               string
 	InErrors, OutErrors any
+	InOctets, OutOctets any
 }
 
 // Opts are health.collect's options besides get and walk.
@@ -545,6 +546,7 @@ func (k *collector) collect() map[string]any {
 			prevErrors[r.Index] = orZero(jsNumber(r.InErrors)) + orZero(jsNumber(r.OutErrors))
 		}
 		k.h["previousElapsedMs"] = float64(time.Since(p.At).Milliseconds())
+		k.h["portUtilization"] = portUtilization(k.rows("interfaces"), p, time.Since(p.At))
 	}
 
 	decorateDiscovered(k.h)
@@ -881,4 +883,45 @@ func (k *collector) fetchPortInstances(mode string) ([]Row, map[string]any) {
 		stats["errors"] = errs
 	}
 	return pivot(results), stats
+}
+
+// portUtilization is Status and Statistics > Port Utilization: how much of
+// each interface's speed it received and sent, as a percentage, averaged
+// over the time since the previous full collection (the byte counters
+// rlifPresentHCInOctets/HCOutOctets, or IF-MIB's ifHCIn/OutOctets, against
+// rlifPresentHighSpeed in Mb/s). An interface that is down, has no speed,
+// was not read both times, or whose counters went back (cleared, or the
+// switch restarted) has no figure.
+func portUtilization(rows []Row, p *Previous, since time.Duration) map[string]any {
+	secs := since.Seconds()
+	out := []any{}
+	if secs <= 0 {
+		return map[string]any{"seconds": 0, "ports": out}
+	}
+	before := map[string]PrevIf{}
+	for _, x := range p.Interfaces {
+		before[x.Index] = x
+	}
+	for _, r := range rows {
+		b, ok := before[indexOf(r)]
+		speed := jsNumber(valOr(r, "rlifPresentHighSpeed"))
+		if !ok || !finite(speed) || speed <= 0 {
+			continue
+		}
+		pct := func(now, then any) any {
+			n, t := jsNumber(now), jsNumber(then)
+			if now == nil || then == nil || !finite(n) || !finite(t) || n < t {
+				return nil
+			}
+			v := (n - t) * 8 / secs / (speed * 1e6) * 100
+			return math.Round(math.Min(v, 100)*100) / 100
+		}
+		rx := pct(valOr(r, "rlifPresentHCInOctets"), b.InOctets)
+		tx := pct(valOr(r, "rlifPresentHCOutOctets"), b.OutOctets)
+		if rx == nil && tx == nil {
+			continue
+		}
+		out = append(out, map[string]any{"index": indexOf(r), "rx": rx, "tx": tx})
+	}
+	return map[string]any{"seconds": math.Round(secs), "ports": out}
 }

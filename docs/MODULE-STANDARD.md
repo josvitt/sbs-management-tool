@@ -412,7 +412,7 @@ the data/refresh mechanism (§B4–§B5). §B2–§B3 (keyed paint + `mountKeyed
 apply fully to every family: no panel rebuilds itself.
 
 **Where a panel sits: one page of the section list.** A switch has one page per
-entry in `NAV` (36-pages.js): Health, Events and logs, and Drops and hardware under Watch; the
+entry in `NAV` (36-pages.js): Health, Events and logs, Drops and hardware, and Statistics (the GUI's Status and Statistics readings, one page each, read by the `stats` module) under Watch; the
 switch web page's chapters under Configure (Administration, Port Management, VLAN
 Management, Spanning Tree, Multicast, IPv4 Configuration, IPv6 Configuration,
 General IP Configuration, Security, Access Control, Quality of Service, SNMP),
