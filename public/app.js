@@ -1519,24 +1519,30 @@
   // list (NAV, 36-pages.js), or on several when `pages` names them; there a
   // page shows only the parts and sub-headings it lists (pageFilter). Keys
   // stay as they were (routing, maint, ...) so saved layouts keep their place.
+  // A Watch card is named after the switch's own page it shows (Status and
+  // Statistics, mostly), so Find finds it by the name a switch user knows.
+  // `also` names more of the switch's pages it shows, which Find goes to it
+  // for; `words` are its older names, which Find still matches.
   const BUILTIN = [
     // ---- Watch: Health ----
     // The six 30-second readings: drawn bare at the top of Health (36-pages.js).
-    { key: 'metrics', title: 'Readings', page: 'home', bare: true, needs: () => true },
+    { key: 'metrics', title: 'Readings', page: 'home', bare: true, also: ['CPU Utilization', 'CPU Input Rate'], needs: () => true },
     // Every port as it sits on the switch, coloured by state (33-shell.js).
     { key: 'frontpanel', title: 'Front panel', page: 'home',
       needs: (s) => s.health && s.health.interfaces.length },
     // What each PoE port draws and the faults it has counted, under the
     // front panel (39-drops.js). Key kept from when it sat on Drops and
     // hardware; restoreLayout moves it here.
-    { key: 'poedetail', title: 'PoE', page: 'home', needs: (s) => !!(s.health && (s.health.poePorts || []).length) },
+    { key: 'poedetail', title: 'PoE Statistics', page: 'home', words: 'poe', needs: (s) => !!(s.health && (s.health.poePorts || []).length) },
     // Every check the readings above it do not already show, with its rule
     // and its reading (36-pages.js). It shows no title: its header holds only
     // its state and Edit checks; the title stays for screen readers.
     { key: 'checks', title: 'Checks', page: 'home', untitled: true, needs: () => true },
     // The box itself: inventory, supplies, fans, sensors, the SFP modules
-    // plugged in (from the watch reader, 39-drops.js) and the stack.
-    { key: 'hardware', title: 'Hardware', page: 'home', size: 'half',
+    // plugged in (Optical Module Status, from the watch reader, 39-drops.js)
+    // and the stack.
+    { key: 'hardware', title: 'Health and Power', page: 'home', size: 'half',
+      also: ['System Summary', 'Optical Module Status'], words: 'hardware',
       needs: (s) => s.health && (s.health.psus.length || s.health.fans.length ||
         s.health.sensors.length || s.health.stack.length || s.health.inventory.length ||
         sfpRows(s).length) },
@@ -1544,13 +1550,14 @@
     // ---- Watch: Events and logs ----
     { key: 'events', title: 'Events', page: 'activity', needs: () => true },
     // The switch's own log, read with every full collection (38-switch-log.js).
-    { key: 'swlog', title: 'Switch log', page: 'activity', needs: () => true },
+    { key: 'swlog', title: 'View Log', page: 'activity',
+      also: ['RAM Memory', 'Flash Memory', 'Log Settings'], words: 'switch log', needs: () => true },
     // Why and when it last restarted on its own, from the same reader.
     { key: 'restarts', title: 'Unexpected restarts', page: 'activity', needs: () => true },
     // ---- Watch: Drops and hardware (39-drops.js) ----
-    { key: 'qdrops', title: 'Queue drops', page: 'drops', needs: () => true },
-    { key: 'stormdrops', title: 'Storm control drops', page: 'drops', size: 'half', needs: () => true },
-    { key: 'tcam', title: 'Hardware tables', page: 'drops', size: 'half', needs: () => true },
+    { key: 'qdrops', title: 'Queue Statistics', page: 'drops', words: 'queue drops', needs: () => true },
+    { key: 'stormdrops', title: 'Storm Control Statistics', page: 'drops', words: 'storm control drops', size: 'half', needs: () => true },
+    { key: 'tcam', title: 'Hardware Resource Utilization', page: 'drops', words: 'hardware tables', size: 'half', needs: () => true },
 
     // ---- Configure (the switch's own chapters: 36-pages.js NAV) ----
     // ---- Administration ----
@@ -20999,7 +21006,7 @@
   const FIND_WORDS = {
     home: 'dashboard status overview',
     activity: 'syslog log server remote logging traps',
-    ports: 'interface speed duplex description shutdown mtu negotiation',
+    ports: 'interface speed duplex description shutdown mtu negotiation etherlike counters',
     lag: 'port channel port-channel etherchannel lacp bundle',
     vlanports: 'trunk access port switchport tagged untagged native',
     vlans: 'vlan database create add new',
@@ -21070,9 +21077,12 @@
     for (const b of BUILTIN) {
       const pages = b.pages ? Object.keys(b.pages) : [b.page];
       for (const pg of pages) {
+        if (!PAGES[pg]) continue;
         const t = (b.pages && b.pages[pg] && b.pages[pg].title) || b.title;
-        if (!PAGES[pg] || t === PAGES[pg].title) continue;
-        out.push({ label: t, where: (navOf(pg) || {}).label || PAGES[pg].title, go: () => { showPage(s, pg); setTimeout(() => { const c = document.getElementById('card-b_' + b.key); if (c) c.scrollIntoView({ block: 'start' }); }, 50); } });
+        const where = (navOf(pg) || {}).label || PAGES[pg].title;
+        const go = () => { showPage(s, pg); setTimeout(() => { const c = document.getElementById('card-b_' + b.key); if (c) c.scrollIntoView({ block: 'start' }); }, 50); };
+        if (t !== PAGES[pg].title) out.push({ label: t, where, words: b.words, go });
+        for (const a of b.also || []) out.push({ label: a, where, go });
       }
     }
     const extra = [['Save to startup', 'config'], ['Download the configuration', 'cfgdl'], ['show tech-support', 'cfgdl'], ['Install firmware', 'firmware'],
@@ -22098,11 +22108,12 @@
   // switch dropped and how full its hardware is: drops in each port's
   // queues, storm control drops and the hardware tables. The PoE card and
   // the SFP modules drawn here sit on Health: PoE under the front panel,
-  // the SFP modules as a section of Hardware.
+  // the SFP modules as a section of Health and Power.
   // =================================================================
 
   // Keyed panels with a server-side reader (standard B1 family b2). Queue
-  // drops, Storm control drops, Hardware tables and Hardware's SFP modules draw from
+  // Statistics, Storm Control Statistics, Hardware Resource Utilization and
+  // Health and Power's Optical Module Status draw from
   // SERVER_PANELS.watch (switch-watch.js), read with every full collection
   // because its counters move. PoE (on Health) draws from the Port
   // features reader (switch-ports.js readPoe), which already carries the
@@ -22144,7 +22155,7 @@
   // Ports in the switch's order, by ifIndex.
   const byIfIndex = (a, b) => a.ifIndex - b.ifIndex;
 
-  // ---- Queue drops ----
+  // ---- Queue Statistics ----
 
   // Every port that sent or dropped anything, with the packets each queue
   // dropped since the switch started. A port that dropped is listed first.
@@ -22181,7 +22192,7 @@
     return (pct < 1 ? pct.toFixed(2) : pct.toFixed(1)) + '%';
   }
 
-  // ---- Storm control drops ----
+  // ---- Storm Control Statistics ----
 
   // TRAFFIC kinds as storm control names them (switch-ports.js TRAFFIC).
   const STORM_TRAFFIC_WORDS = { broadcast: 'Broadcast', multicastRegistered: 'Known multicast', multicastUnregistered: 'Unknown multicast',
@@ -22293,14 +22304,14 @@
     if (s._ktReconcile && (p._sfpShape || '') !== shape) { s._ktStructural = true; return; }
     p._sfpShape = shape;
     if (!rows.length) return;
-    section('SFP modules', nOf(rows.length, 'module') + ' plugged in. One with no link or no diagnostics shows no readings.');
+    section('Optical Module Status', nOf(rows.length, 'module') + ' plugged in. One with no link or no diagnostics shows no readings.');
     mountInto(body, s, p, 'sfp', ['Port', 'Module'].concat(SFP_READINGS.map(([, t]) => t)), rows.map((r) => ({
       key: 'sfp:' + r.ifIndex,
       cells: [{ v: r.port || portNameOf(s, r.ifIndex) }, { v: sfpModuleWords(r.module) }].concat(SFP_READINGS.map(([k]) => sfpReadingCell(r[k])))
     })));
   }
 
-  // ---- Hardware tables ----
+  // ---- Hardware Resource Utilization ----
 
   const TCAM_POOL_WORDS = { router: 'Routing', iscsi: 'iSCSI', voip: 'Voice', misc: 'Access lists, QoS and the rest' };
   const ROUTE_TYPE_WORDS = { ipv4: 'IPv4 routes', ipv6: 'IPv6 routes', ipmv4: 'IPv4 multicast routes', ipmv6: 'IPv6 multicast routes',

@@ -50,17 +50,17 @@ func TestDropsAsRecorded(t *testing.T) {
 	p.GetByRole("row", Name(R(`Access lists, QoS and the rest.*122 of 938 \(13%\)`))).ToBeVisible()
 	p.GetByRole("row", Name(R(`IPv4 routes.*8 of 896`))).ToBeVisible()
 	// PoE is on Health now, under the front panel, and the SFP modules are
-	// a section of Health's Hardware card.
+	// a section of Health and Power on Health.
 	p.Locator("#card-b_poedetail").ToHaveCount(0)
 	p.Locator("#card-b_sfp").ToHaveCount(0)
 }
 
-// With no module plugged in, Hardware shows no SFP modules section at all.
+// With no module plugged in, Health and Power shows no Optical Module Status section at all.
 func TestHardwareShowsNoModulesWhenNoneIsIn(t *testing.T) {
 	p := open(t)
 	hw := p.Locator("#card-b_hardware")
 	hw.GetByText("Inventory", Exact()).ToBeVisible()
-	hw.GetByText("SFP modules").ToHaveCount(0)
+	hw.GetByText("Optical Module Status").ToHaveCount(0)
 }
 
 func TestDropsResetStormAsksOnceMore(t *testing.T) {
@@ -80,14 +80,14 @@ func TestDropsListsPorts(t *testing.T) {
 	queues.GetByRole("row").Nth(1).ToContainText("gi1/0/1")
 	queues.GetByRole("row").Nth(1).ToContainText("Q7 5,000")
 	p.GetByRole("row", Name(R(`gi1\/0\/5.*Broadcast.*64 KB.*03-12-2026 10:45:12`))).ToBeVisible()
-	p.GetByText("SFP modules").ToHaveCount(0)
+	p.GetByText("Optical Module Status").ToHaveCount(0)
 }
 
-// The SFP modules are a section of Health > Hardware, not a card of their own.
+// The SFP modules are a section of Health > Health and Power (Optical Module Status), not a card of their own.
 func TestHardwareListsModules(t *testing.T) {
 	p := open(t, dropsAndModules()...)
 	hw := p.Locator("#card-b_hardware")
-	hw.GetByText("SFP modules").ToBeVisible()
+	hw.GetByText("Optical Module Status").ToBeVisible()
 	hw.GetByText("3 modules plugged in").ToBeVisible()
 	sfp := hw.GetByRole("row", Name(R(`te1\/0\/1`)))
 	for _, s := range []string{"41 °C", "3.30 V", "-2.5 dBm", "too low", "10G BASE-SR, CISCO-AVAGO, serial AVA1727A59E"} {
