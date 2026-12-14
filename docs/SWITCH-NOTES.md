@@ -2045,6 +2045,10 @@ under Watch > Statistics, named as the switch names it.
   rlifPresent columns 28 and 32) of two full reads: change in bytes × 8 over the
   seconds between them, over ifHighSpeed. A counter that went back, or a port with
   no speed, shows no value.
+- The `statistics` lab test (14 Dec 2026) read /api/stats/status against direct
+  GETs of ifHCInOctets, ifHCInUcastPkts, ifHCOutOctets and etherStatsPkts: each
+  app value was at or just below the switch's own. .253 then listed 52 ports and
+  Po1 (53 interface rows), and Port Utilization came back for 54 interfaces.
 - **Interface** is ifXTable columns 6 to 13 (64-bit octets and unicast,
   multicast and broadcast packets, in and out). Every table here answers for the
   whole ifIndex space (424 rows), so the reader GETs the present ports and Po1 to
@@ -2061,7 +2065,9 @@ under Watch > Statistics, named as the switch names it.
 - **GVRP** is rlPortGvrpStatisticsTable (V.64.4.1, columns 1 to 6 received, 7 to
   12 sent) and rlPortGvrpErrorStatisticsTable (V.64.5.1), by bridge port. Both
   are empty while dot1qGvrpStatus.0 is 2 (off, as on .253), so the reader skips
-  them and the page says GVRP is off.
+  them and the page says GVRP is off. The `statistics` lab test (14 Dec 2026)
+  turned GVRP on, then also dot1qPortGvrpStatus for port 1: both tables stayed
+  empty (no GVRP neighbour in the lab), so the rows are Empty, not proven.
 - **sFlow Statistics**: rlSflowInterfaceStatisticsTable (V.147.1.1) has 416 rows,
   index 11.ifIndex OID.port. The reader GETs columns 2 and 3 (packets sampled,
   datagrams sent) for the present ports only. The sFlow pane under Monitor uses
