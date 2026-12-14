@@ -153,9 +153,9 @@
       settingRow('iscsi', 'iSCSI', 'Gives storage traffic its own priority.',
         toggleCell(!!i.on, (btn) => panelWrite('qos', btn, s, '/api/qos/iscsi', { on: !i.on }, (i.on ? 'Turn off' : 'Turn on') + ' iSCSI'), { label: 'iSCSI' }))
     ].concat(!i.on ? [] : [
-      settingRow('iscsi-vpt', 'CoS (802.1p)', 'The 802.1p priority (VPT), 0 to 7, given to tagged iSCSI frames.',
+      settingRow('iscsi-vpt', 'CoS (802.1p)', 'The 802.1p priority (VPT) given to tagged iSCSI frames.',
         { cellNode: numberSet(i.vpt, 0, 7, setProf('vpt'), 'iSCSI CoS'), sig: 'v:' + i.vpt }),
-      settingRow('iscsi-dscp', 'DSCP', 'The DSCP value, 0 to 63, given to iSCSI frames.',
+      settingRow('iscsi-dscp', 'DSCP', 'The DSCP value given to iSCSI frames.',
         { cellNode: numberSet(i.dscp, 0, 63, setProf('dscp'), 'iSCSI DSCP'), sig: 'd:' + i.dscp }),
       settingRow('iscsi-queue', 'Queue', 'The queue iSCSI frames go out on.',
         { cellNode: selectSet(QUEUE_OPTS, String(i.queue), setProf('queue'), 'iSCSI queue'), sig: 'q:' + i.queue })

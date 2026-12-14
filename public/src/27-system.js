@@ -183,25 +183,6 @@
     } };
   }
 
-  // One timer: a number, or back to its default.
-  function pnpTimerTab(s, key, title, unit) {
-    return { label: 'Setting', fill: (pane) => {
-      const t = ((((s._system.data || {}).autoProvision || {}).pnp || {}).timers || {})[key] || {};
-      const sec = formSection(title);
-      const box = numberBox(t.value, t.min, t.max, title + (unit ? ', in ' + unit : ''));
-      sec.body.appendChild(field(unit ? unit.charAt(0).toUpperCase() + unit.slice(1) : 'Factor', box));
-      pane.appendChild(sec.sec);
-      const def = el('button', 'btn btn-small', 'Use the default (' + pnpTimerWords(t.default, unit) + ')'); def.type = 'button';
-      const { actions, apply } = applyActions('Set', { extra: [def] });
-      apply.addEventListener('click', (e) => panelWrite('system', e.currentTarget, s, '/api/system/pnp',
-        { setting: key, value: Number(box.value) }, 'Set ' + title.toLowerCase(), closePopoutOf(pane)));
-      def.addEventListener('click', (e) => panelWrite('system', e.currentTarget, s, '/api/system/pnp',
-        { setting: key, value: null }, 'Set ' + title.toLowerCase() + ' to its default', closePopoutOf(pane)));
-      pane.appendChild(actions);
-      pane.appendChild(el('div', 'card-sub', PNP_DESC[key] + ' ' + t.min + ' to ' + t.max + (unit ? ' ' + unit : '') + '; the default is ' + t.default + '.'));
-    } };
-  }
-
   // A password box with a Show button; returns { row, input }.
   function passwordBox(placeholder) {
     const input = el('input'); input.type = 'password'; input.autocomplete = 'new-password';
@@ -498,9 +479,9 @@
     ].concat(sntpOff ? [] : [
       settingRow('poll', 'Polling', 'Asks the servers again every poll interval. Off, it asks once, when the switch starts.',
         toggleCell(sntp.poll, (btn) => panelWrite('system', btn, s, '/api/system/time', { setting: 'poll', on: !sntp.poll }, sntp.poll ? 'Turn polling off' : 'Turn polling on'), { label: 'Polling' })),
-      settingRow('interval', 'Poll interval', 'Seconds between polls, 60 to 86400. The switch’s default is 1024.',
+      settingRow('interval', 'Poll interval', 'Seconds between polls.',
         sntp.pollIntervalSec == null ? { v: 'Not reported' } : { cellNode: numberSet(sntp.pollIntervalSec, 60, 86400,
-          (n, btn) => panelWrite('system', btn, s, '/api/system/time', { setting: 'interval', value: n }, 'Set the poll interval'), 'Poll interval, seconds', 's'), sig: 'iv:' + sntp.pollIntervalSec })
+          (n, btn) => panelWrite('system', btn, s, '/api/system/time', { setting: 'interval', value: n }, 'Set the poll interval'), 'Poll interval, seconds', { unit: 's', dflt: 1024 }), sig: 'iv:' + sntp.pollIntervalSec })
     ]));
 
     const keys = sntp.keys || [];
@@ -575,6 +556,16 @@
 
     // ---- Users ----
     sub('Local users', passwordRulesWords(d.users && d.users.rules));
+    // Password recovery, before the users, as on the switch's User Accounts
+    // page (rlAAAPasswordRecoveryDisable).
+    const rec = d.users ? d.users.passwordRecovery : null;
+    if (rec != null) {
+      mountSettings(body, s, p, 'system:pwrecovery', [settingRow('recovery', 'Password recovery',
+        rec ? 'Someone at the console port can reset the passwords while the switch starts, and keep its configuration.'
+          : 'A password reset at the console port while the switch starts erases the whole configuration.',
+        toggleCell(rec, (btn) => panelWrite('system', btn, s, '/api/system/password-recovery', { on: !rec },
+          rec ? 'Turn password recovery off' : 'Turn password recovery on'), { label: 'Password recovery' }))]);
+    }
     if (users.length) {
       const admins = users.filter((u) => u.privilege === 15).length;
       mountInto(body, s, p, 'system:users', ['User', 'Privilege', 'Password set', 'Failed sign-ins', 'Status', ''], users.map((u) => {
@@ -595,16 +586,6 @@
       }));
     } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch did not list any local users.'));
     if (!s._ktReconcile) body.appendChild(addUserRow(s));
-    // Password recovery: on the switch's User Accounts page (rlAAAPasswordRecoveryDisable).
-    const rec = d.users ? d.users.passwordRecovery : null;
-    if (rec != null) {
-      mountSettings(body, s, p, 'system:pwrecovery', [settingRow('recovery', 'Password recovery',
-        rec ? 'Someone at the console port can reset the passwords while the switch starts, and keep its configuration.'
-          : 'A password reset at the console port while the switch starts erases the whole configuration.',
-        toggleCell(rec, (btn) => panelWrite('system', btn, s, '/api/system/password-recovery', { on: !rec },
-          rec ? 'Turn password recovery off' : 'Turn password recovery on'), { label: 'Password recovery' }))]);
-    }
-
     // ---- Management access (setting rows with switches) ----
     sub('Management access', 'This app uses SNMP, so turning these off does not disconnect it.');
     const svcOn = { ssh: a.ssh, telnet: a.telnet, https: a.https, http: a.http };
@@ -666,11 +647,18 @@
         const u = pnp.user || {};
         rows.push(change('user', 'User', pnpUserTab(s), 'user:' + JSON.stringify(u),
           u.manual ? u.name + (u.password ? ', with a password' : '') : 'From DHCP option 43'));
+        // The timers as the switch's PNP Settings page has them: a box with
+        // its range and default, and for the reconnection interval the
+        // switch's Use Default / User Defined pair (Use Default sends null).
         for (const [key, title, unit] of PNP_TIMERS) {
           const t = (pnp.timers || {})[key];
           if (!t) continue;
-          rows.push(change(key, title, pnpTimerTab(s, key, title, unit), key + ':' + t.value + ':' + t.manual,
-            pnpTimerWords(t.value, unit) + (t.manual ? '' : ' (default)')));
+          const send = (n, btn) => panelWrite('system', btn, s, '/api/system/pnp', { setting: key, value: n },
+            n == null ? 'Set ' + title.toLowerCase() + ' to its default' : 'Set ' + title.toLowerCase());
+          const pair = key === 'reconnect';
+          rows.push(settingRow(key, title, PNP_DESC[key], { cellNode: numberSet(pair && !t.manual ? null : t.value, t.min, t.max, send,
+            title + (unit ? ', in ' + unit : ''), { unit: unit === 'seconds' ? 's' : unit, dflt: t.default, preset: pair ? { label: 'Use Default', value: null } : null }),
+          sig: key + ':' + t.value + ':' + t.manual }));
         }
       }
       mountSettings(body, s, p, 'system:pnp', rows);

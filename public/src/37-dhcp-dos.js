@@ -147,9 +147,9 @@
       settingRow('synmode', 'SYN flood protection', 'What the switch does when a port sends it more TCP SYN packets a second than the limit below.',
         dos.synMode == null ? { v: 'Not reported' } : { cellNode: selectSet(SYN_MODE_OPTS, dos.synMode, (v, btn) => set({ synMode: v }, 'Set')(btn), 'SYN flood protection'), sig: 'sm:' + dos.synMode }),
       settingRow('synthr', 'SYN packets a second', 'Above this, a port counts as under attack.',
-        dos.synThreshold == null ? { v: 'Not reported' } : { cellNode: numberSet(dos.synThreshold, 1, 65535, (n, btn) => set({ synThreshold: n }, 'Set')(btn), 'SYN packets a second'), sig: 't:' + dos.synThreshold }),
+        dos.synThreshold == null ? { v: 'Not reported' } : { cellNode: numberSet(dos.synThreshold, 20, 200, (n, btn) => set({ synThreshold: n }, 'Set')(btn), 'SYN packets a second', { unit: 'pps', dflt: 80 }), sig: 't:' + dos.synThreshold }),
       settingRow('synrec', 'Seconds before a blocked port opens again', 'Used when protection blocks the port.',
-        dos.synRecovery == null ? { v: 'Not reported' } : { cellNode: numberSet(dos.synRecovery, 1, 65535, (n, btn) => set({ synRecovery: n }, 'Set')(btn), 'Recovery seconds', 's'), sig: 'r:' + dos.synRecovery })
+        dos.synRecovery == null ? { v: 'Not reported' } : { cellNode: numberSet(dos.synRecovery, 10, 600, (n, btn) => set({ synRecovery: n }, 'Set')(btn), 'Recovery seconds', { unit: 's', dflt: 60 }), sig: 'r:' + dos.synRecovery })
     ]);
 
     // ---- known attacks ----

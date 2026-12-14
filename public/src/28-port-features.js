@@ -581,8 +581,15 @@
         toggleCell(j.afterRestart, (btn) => panelWrite('portfeatures', btn, s, '/api/ports/jumbo', { on: !j.afterRestart },
           (j.afterRestart ? 'Turn off' : 'Turn on') + ' jumbo frames'), { label: 'Jumbo frames after restart' }))
     ]);
-    // A port shut down for a problem shows above the recovery settings; the
-    // sub-heading stays when none is, so the page says so.
+    // As on the switch's Error Recovery Settings page: the interval and the
+    // causes first, then the table of ports it has shut down.
+    sub('Automatic recovery', 'The problems a shut-down port recovers from by itself.');
+    mountSettings(body, s, p, 'ports:causes', [settingRow('interval', 'Wait before recovery', 'Seconds a shut-down port waits before the switch turns it back on.',
+      ed.intervalSec == null ? { v: 'Not reported' } : { cellNode: numberSet(ed.intervalSec, 30, 86400,
+        (n, btn) => panelWrite('portfeatures', btn, s, '/api/ports/errdisable/interval', { seconds: n }, 'Set the wait'),
+        'Wait before recovery, in seconds', { unit: 's', dflt: 300 }), sig: 'edint:' + ed.intervalSec })].concat(ed.causes.map((c) =>
+      settingRow('cause:' + c.id, CAUSE_WORDS[c.cause] || c.cause, 'Recovers by itself after the wait.', pfSwitch(c.recover, 'recovery', '/api/ports/errdisable/cause', { cause: c.cause })))));
+    // The sub-heading stays when no port is shut down, so the page says so.
     if (s._ktReconcile && p._edShape !== ed.ports.length > 0) { s._ktStructural = true; return; }
     p._edShape = ed.ports.length > 0;
     sub('Shut-down ports', ed.ports.length ? 'Ports the switch turned off because of a problem.' : 'None: the switch has not turned off any port because of a problem.');
@@ -593,20 +600,6 @@
           { v: x.recover ? (x.secondsLeft == null ? 'Yes' : 'In ' + x.secondsLeft + ' s') : 'No, turn it back on by hand' }]
       })));
     }
-    sub('Automatic recovery', 'The problems a shut-down port recovers from by itself.');
-    if (!s._ktReconcile) {
-      p._edInt = el('input'); p._edInt.type = 'number'; p._edInt.min = '30'; p._edInt.max = '86400';
-      p._edInt.value = ed.intervalSec == null ? '' : String(ed.intervalSec);
-      p._edInt.setAttribute('aria-label', 'Wait before recovery, in seconds');
-      p._edSet = el('button', 'btn head-btn', 'Set'); p._edSet.type = 'button'; p._edSet.dataset.restLabel = 'Set';
-      p._edSet.addEventListener('click', (e) => panelWrite('portfeatures', e.currentTarget, s, '/api/ports/errdisable/interval', { seconds: Number(p._edInt.value) }, 'Set the wait'));
-      p._edCtl = el('span', 'set-ctl'); p._edCtl.appendChild(p._edInt); p._edCtl.appendChild(p._edSet);
-    }
-    if (document.activeElement !== p._edInt && ed.intervalSec != null && p._edSeen !== ed.intervalSec) { p._edSeen = ed.intervalSec; p._edInt.value = String(ed.intervalSec); }
-    mountSettings(body, s, p, 'ports:causes', [settingRow('interval', 'Wait before recovery', 'Seconds a shut-down port waits before the switch turns it back on.',
-      { cellNode: p._edCtl, sig: 'edctl' })].concat(ed.causes.map((c) =>
-      settingRow('cause:' + c.id, CAUSE_WORDS[c.cause] || c.cause, 'Recovers by itself after the wait.', pfSwitch(c.recover, 'recovery', '/api/ports/errdisable/cause', { cause: c.cause })))));
-
   }
 
   // Port mirroring, under Diagnostics (design v3). Read with the port

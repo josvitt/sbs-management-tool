@@ -95,8 +95,8 @@
             (v, btn) => write({ mode: v }, 'Set the PoE power limit')(btn), 'PoE power limit'), sig: 'mode:' + g.mode }),
         settingRow('legacy', 'Older devices', 'Power devices made before the PoE standard. Off powers only standard devices.',
           toggleCell(g.legacy, write({ legacy: !g.legacy }, (g.legacy ? 'Stop' : 'Start') + ' powering older devices'), { label: 'Older devices' })),
-        settingRow('threshold', 'Warn at', 'The share of the power budget in use, 1 to 99 %, at which the switch logs a warning.',
-          g.thresholdPct == null ? { v: 'Not reported' } : { cellNode: numberSet(g.thresholdPct, 1, 99, (n, btn) => write({ thresholdPct: n }, 'Set the PoE warning')(btn), 'Warn at percent', '%'), sig: 'th:' + g.thresholdPct })
+        settingRow('threshold', 'Warn at', 'The share of the power budget in use at which the switch logs a warning.',
+          g.thresholdPct == null ? { v: 'Not reported' } : { cellNode: numberSet(g.thresholdPct, 1, 99, (n, btn) => write({ thresholdPct: n }, 'Set the PoE warning')(btn), 'Warn at percent', { unit: '%', dflt: 95 }), sig: 'th:' + g.thresholdPct })
       ];
       mountSettings(body, s, p, 'poemain:' + g.group, rows);
       if (!s._ktReconcile) {

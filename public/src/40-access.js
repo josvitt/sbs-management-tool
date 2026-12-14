@@ -55,7 +55,7 @@
       const cur = (((s._access.data || {}).signIn) || {})[key];
       const sec = formSection(title);
       const box = numberBox(cur == null ? '' : Math.round(cur / per), 0, max, title + ', in ' + unit);
-      sec.body.appendChild(field(unit.charAt(0).toUpperCase() + unit.slice(1) + ' (0 for off)', box));
+      sec.body.appendChild(numberField(unit.charAt(0).toUpperCase() + unit.slice(1) + ' (0 for off)', box));
       pane.appendChild(sec.sec);
       const { actions, apply } = applyActions('Set');
       apply.addEventListener('click', (e) => panelWrite('access', e.currentTarget, s, '/api/access/signin',
@@ -107,14 +107,6 @@
   ];
   const BANNER_WAYS = [['ssh', 'SSH'], ['telnet', 'Telnet'], ['console', 'Console']];
 
-  // A whole number box for a form, with its limits.
-  function numberBox(value, min, max, label) {
-    const i = el('input'); i.type = 'number'; i.min = String(min); i.max = String(max);
-    if (label) i.setAttribute('aria-label', label);
-    i.value = value == null ? '' : String(value);
-    return i;
-  }
-
   // The lockout's settings: failures, window and block, then Turn on.
   function lockoutTab(s) {
     return { label: 'Lockout', fill: (pane) => {
@@ -123,9 +115,9 @@
       const attempts = numberBox(lo.on ? lo.attempts : 5, 1, 100, 'Failed sign-ins');
       const within = numberBox(lo.on ? lo.withinSec : 60, 1, 3600, 'Within, in seconds');
       const block = numberBox(lo.on ? lo.blockSec : 300, 1, 65535, 'Refuse sign-ins for, in seconds');
-      sec.body.appendChild(field('Failed sign-ins', attempts));
-      sec.body.appendChild(field('Within (seconds)', within));
-      sec.body.appendChild(field('Then refuse sign-ins for (seconds)', block));
+      sec.body.appendChild(numberField('Failed sign-ins', attempts, 4));
+      sec.body.appendChild(numberField('Within (seconds)', within, 60));
+      sec.body.appendChild(numberField('Then refuse sign-ins for (seconds)', block, 300));
       pane.appendChild(sec.sec);
       const { actions, apply } = applyActions(lo.on ? 'Change lockout' : 'Turn lockout on');
       apply.addEventListener('click', (e) => panelWrite('access', e.currentTarget, s, '/api/access/lockout',
@@ -172,7 +164,7 @@
       sec.body.appendChild(field('Common name', cn));
       sec.body.appendChild(field('Organization', org));
       sec.body.appendChild(field('Country (two letters)', country));
-      sec.body.appendChild(field('Days valid', days));
+      sec.body.appendChild(numberField('Days valid', days));
       sec.body.appendChild(field('Key size', bits));
       pane.appendChild(sec.sec);
       const { actions, apply } = applyActions('Make certificate');

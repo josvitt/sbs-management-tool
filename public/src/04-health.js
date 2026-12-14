@@ -110,7 +110,7 @@
     { key: 'portfeatures', title: 'Port defaults', page: 'neighbors', needs: () => true,
       pages: { neighbors: { title: 'Properties', sections: ['LLDP'] },
         cdp: { title: 'Properties', sections: ['CDP'] },
-        errrec: { title: 'Error Recovery Settings', sections: ['Shut-down ports', 'Automatic recovery'] },
+        errrec: { title: 'Error Recovery Settings', sections: ['Automatic recovery', 'Shut-down ports'] },
         loopback: { title: 'Loopback Detection Settings', sections: ['Loopback detection'] },
         udld: { title: 'UDLD Global Settings', sections: ['UDLD'] },
         green: { title: 'Properties', sections: ['Green Ethernet'] },

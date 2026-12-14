@@ -77,18 +77,12 @@
     const gOpts = [{ label: 'None', value: '0' }].concat(vlanList.map((v) => ({ label: vlanLabel(s, v), value: String(v) })));
     // Keep the current value visible even if it's VLAN 1 or the voice VLAN (so state is honest).
     if (curGuest !== '0' && !vlanList.some((v) => String(v) === curGuest)) gOpts.push({ label: curGuest + (curGuest === voiceVid ? ' (voice)' : (curGuest === '1' ? ' (default)' : '')), value: curGuest });
-    const curTime = dvS('rldot1xGuestVlanTimeInterval') != null ? String(dvS('rldot1xGuestVlanTimeInterval')) : '';
-    const timeCtl = el('span', 'set-ctl');
-    const gtime = el('input'); gtime.type = 'number'; gtime.min = '0'; gtime.max = '180'; gtime.value = curTime;
-    gtime.setAttribute('aria-label', 'Guest VLAN timeout in seconds');
-    const tSet = el('button', 'btn head-btn', 'Set'); tSet.type = 'button'; tSet.dataset.restLabel = 'Set'; tSet.disabled = true;
-    gtime.addEventListener('input', () => { tSet.disabled = gtime.value === curTime; });
-    tSet.addEventListener('click', () => {
-      const n = parseInt(gtime.value, 10);
-      if (!Number.isFinite(n) || n < 0 || n > 180) { toast('The timeout is 0 to 180 seconds.', 'error'); return; }
-      d1xWrite(s, tSet, [{ oid: DOT1X_G.guestTime.oid + '.0', type: 'Integer', value: n }], 'Set the guest VLAN timeout');
-    });
-    timeCtl.appendChild(gtime); timeCtl.appendChild(tSet);
+    const rawTime = dvS('rldot1xGuestVlanTimeInterval');
+    const curTime = rawTime == null || !Number.isFinite(Number(rawTime)) ? null : Number(rawTime);
+    // The switch's own pair: Immediate (0) or a wait of 30 to 180 seconds.
+    const timeCtl = curTime == null ? null : numberSet(curTime, 30, 180,
+      (n, btn) => d1xWrite(s, btn, [{ oid: DOT1X_G.guestTime.oid + '.0', type: 'Integer', value: n }], 'Set the guest VLAN timeout'),
+      'Guest VLAN timeout in seconds', { unit: 's', preset: { label: 'Immediate', value: 0 } });
 
     // Turning port-based sign-in off opens every 802.1X port, so it asks twice (B8).
     const onRow = settingRow('on', 'Port-based sign-in (802.1X)', 'Devices must sign in before the port lets traffic through, on ports set to ask.',
@@ -111,7 +105,7 @@
         { cellNode: selectSet(gOpts, curGuest, (val, btn) => d1xWrite(s, btn, [{ oid: DOT1X_G.guestVid.oid + '.0', type: 'Gauge', value: parseInt(val, 10) }], 'Set the guest VLAN'), 'Guest VLAN'),
           sig: 'g:' + curGuest + ':' + gOpts.map((o) => o.value + o.label).join(',') }),
       settingRow('gtime', 'Guest VLAN timeout', 'Seconds a port waits for a sign-in before it puts the device in the guest VLAN.',
-        { cellNode: timeCtl, sig: 't:' + curTime })
+        timeCtl ? { cellNode: timeCtl, sig: 't:' + curTime } : { v: 'Not reported' })
     ]);
     if (s._ktReconcile) return true;
 
@@ -458,7 +452,7 @@
     ];
     if (interim != null) {
       rows.push(settingRow('interim', 'Interim updates', 'How often, in minutes, an 802.1X session reports while it lasts. 0 sends none.',
-        editable ? { cellNode: numberSet(interim, 0, 65535, (n, btn) => acctWrite(s, btn, 'interim', n, 'Set interim updates'), 'Interim updates, in minutes', 'minutes'), sig: 'i:' + interim }
+        editable ? { cellNode: numberSet(interim, 0, 65535, (n, btn) => acctWrite(s, btn, 'interim', n, 'Set interim updates'), 'Interim updates, in minutes', { unit: 'minutes' }), sig: 'i:' + interim }
           : { v: interim ? nOf(interim, 'minute') : 'Off' }));
     }
     mountSettings(body, s, p, 'aaa:acct', rows);

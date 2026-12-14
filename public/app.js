@@ -1603,7 +1603,7 @@
     { key: 'portfeatures', title: 'Port defaults', page: 'neighbors', needs: () => true,
       pages: { neighbors: { title: 'Properties', sections: ['LLDP'] },
         cdp: { title: 'Properties', sections: ['CDP'] },
-        errrec: { title: 'Error Recovery Settings', sections: ['Shut-down ports', 'Automatic recovery'] },
+        errrec: { title: 'Error Recovery Settings', sections: ['Automatic recovery', 'Shut-down ports'] },
         loopback: { title: 'Loopback Detection Settings', sections: ['Loopback detection'] },
         udld: { title: 'UDLD Global Settings', sections: ['UDLD'] },
         green: { title: 'Properties', sections: ['Green Ethernet'] },
@@ -5951,11 +5951,11 @@
         s.target ? { cellNode: selectSet([0, 1, 2, 3].map((v) => ({ label: VOICE_MODE[v], value: String(v) })), adm == null ? '' : String(adm),
           (v, btn) => setVoiceMode(Number(v), btn), 'Voice VLAN mode'), sig: 'vm:' + adm } : { v: VOICE_MODE[adm] || 'Not reported' }),
       settingRow('vid', 'VLAN', 'The VLAN phones put their calls on.',
-        s.target ? { cellNode: numberSet(vid, 1, 4094, setScalar(VOICE.adminVid, 'Set the voice VLAN'), 'Voice VLAN'), sig: 'vv:' + vid } : { v: vid == null ? 'Not reported' : String(vid) }),
-      settingRow('cos', 'CoS', 'The 802.1p priority, 0 to 7, the switch tells phones to mark calls with.',
-        s.target ? { cellNode: numberSet(scn('vlanVoiceAutoAdminVpt'), 0, 7, setScalar(VOICE.autoVpt, 'Set the voice CoS'), 'Voice CoS'), sig: 'vc:' + scn('vlanVoiceAutoAdminVpt') } : { v: String(scn('vlanVoiceAutoAdminVpt')) }),
-      settingRow('dscp', 'DSCP', 'The IP priority, 0 to 63, for the same calls.',
-        s.target ? { cellNode: numberSet(scn('vlanVoiceAutoAdminDscp'), 0, 63, setScalar(VOICE.autoDscp, 'Set the voice DSCP'), 'Voice DSCP'), sig: 'vd:' + scn('vlanVoiceAutoAdminDscp') } : { v: String(scn('vlanVoiceAutoAdminDscp')) })
+        s.target ? { cellNode: numberSet(vid, 1, 4094, setScalar(VOICE.adminVid, 'Set the voice VLAN'), 'Voice VLAN', { dflt: 1 }), sig: 'vv:' + vid } : { v: vid == null ? 'Not reported' : String(vid) }),
+      settingRow('cos', 'CoS', 'The 802.1p priority the switch tells phones to mark calls with.',
+        s.target ? { cellNode: numberSet(scn('vlanVoiceAutoAdminVpt'), 0, 7, setScalar(VOICE.autoVpt, 'Set the voice CoS'), 'Voice CoS', { dflt: 5 }), sig: 'vc:' + scn('vlanVoiceAutoAdminVpt') } : { v: String(scn('vlanVoiceAutoAdminVpt')) }),
+      settingRow('dscp', 'DSCP', 'The IP priority for the same calls.',
+        s.target ? { cellNode: numberSet(scn('vlanVoiceAutoAdminDscp'), 0, 63, setScalar(VOICE.autoDscp, 'Set the voice DSCP'), 'Voice DSCP', { dflt: 46 }), sig: 'vd:' + scn('vlanVoiceAutoAdminDscp') } : { v: String(scn('vlanVoiceAutoAdminDscp')) })
     ];
     mountSettings(body, s, p, 'voice:set', vRows);
 
@@ -5997,12 +5997,12 @@
     if (s.target) {
       const remark = scn('vlanVoiceOUIBasedAdminRemark');
       mountSettings(body, s, p, 'voice:oui', [
-        settingRow('ouicos', 'CoS for these phones', 'The 802.1p priority, 0 to 7, their calls get.',
+        settingRow('ouicos', 'CoS for these phones', 'The 802.1p priority their calls get.',
           { cellNode: numberSet(scn('vlanVoiceOUIBasedAdminPriority'), 0, 7, setScalar(VOICE.ouiPriority, 'Set the OUI CoS'), 'OUI CoS'), sig: 'oc:' + scn('vlanVoiceOUIBasedAdminPriority') }),
         settingRow('ouiremark', 'Rewrite their CoS', 'Replace whatever priority the phone marks with the one above.',
           toggleCell(remark === 1, (btn) => voiceWrite(btn, 'Rewrite CoS', () => snmpSetResult(s, { oid: VOICE.ouiRemark + '.0', type: 'Integer', value: remark === 1 ? 2 : 1 })), { label: 'Rewrite CoS' })),
         settingRow('ouiage', 'Forget a phone after', 'Minutes without traffic before a port leaves the voice VLAN.',
-          { cellNode: numberSet(scn('vlanVoiceOUIBasedAgingTimeout'), 1, 43200, setScalar(VOICE.ouiAging, 'Set the aging time'), 'Aging, minutes', 'min'), sig: 'oa:' + scn('vlanVoiceOUIBasedAgingTimeout') })
+          { cellNode: numberSet(scn('vlanVoiceOUIBasedAgingTimeout'), 1, 43200, setScalar(VOICE.ouiAging, 'Set the aging time'), 'Aging, minutes', { unit: 'min', dflt: 1440 }), sig: 'oa:' + scn('vlanVoiceOUIBasedAgingTimeout') })
       ]);
     }
   }
@@ -6086,18 +6086,12 @@
     const gOpts = [{ label: 'None', value: '0' }].concat(vlanList.map((v) => ({ label: vlanLabel(s, v), value: String(v) })));
     // Keep the current value visible even if it's VLAN 1 or the voice VLAN (so state is honest).
     if (curGuest !== '0' && !vlanList.some((v) => String(v) === curGuest)) gOpts.push({ label: curGuest + (curGuest === voiceVid ? ' (voice)' : (curGuest === '1' ? ' (default)' : '')), value: curGuest });
-    const curTime = dvS('rldot1xGuestVlanTimeInterval') != null ? String(dvS('rldot1xGuestVlanTimeInterval')) : '';
-    const timeCtl = el('span', 'set-ctl');
-    const gtime = el('input'); gtime.type = 'number'; gtime.min = '0'; gtime.max = '180'; gtime.value = curTime;
-    gtime.setAttribute('aria-label', 'Guest VLAN timeout in seconds');
-    const tSet = el('button', 'btn head-btn', 'Set'); tSet.type = 'button'; tSet.dataset.restLabel = 'Set'; tSet.disabled = true;
-    gtime.addEventListener('input', () => { tSet.disabled = gtime.value === curTime; });
-    tSet.addEventListener('click', () => {
-      const n = parseInt(gtime.value, 10);
-      if (!Number.isFinite(n) || n < 0 || n > 180) { toast('The timeout is 0 to 180 seconds.', 'error'); return; }
-      d1xWrite(s, tSet, [{ oid: DOT1X_G.guestTime.oid + '.0', type: 'Integer', value: n }], 'Set the guest VLAN timeout');
-    });
-    timeCtl.appendChild(gtime); timeCtl.appendChild(tSet);
+    const rawTime = dvS('rldot1xGuestVlanTimeInterval');
+    const curTime = rawTime == null || !Number.isFinite(Number(rawTime)) ? null : Number(rawTime);
+    // The switch's own pair: Immediate (0) or a wait of 30 to 180 seconds.
+    const timeCtl = curTime == null ? null : numberSet(curTime, 30, 180,
+      (n, btn) => d1xWrite(s, btn, [{ oid: DOT1X_G.guestTime.oid + '.0', type: 'Integer', value: n }], 'Set the guest VLAN timeout'),
+      'Guest VLAN timeout in seconds', { unit: 's', preset: { label: 'Immediate', value: 0 } });
 
     // Turning port-based sign-in off opens every 802.1X port, so it asks twice (B8).
     const onRow = settingRow('on', 'Port-based sign-in (802.1X)', 'Devices must sign in before the port lets traffic through, on ports set to ask.',
@@ -6120,7 +6114,7 @@
         { cellNode: selectSet(gOpts, curGuest, (val, btn) => d1xWrite(s, btn, [{ oid: DOT1X_G.guestVid.oid + '.0', type: 'Gauge', value: parseInt(val, 10) }], 'Set the guest VLAN'), 'Guest VLAN'),
           sig: 'g:' + curGuest + ':' + gOpts.map((o) => o.value + o.label).join(',') }),
       settingRow('gtime', 'Guest VLAN timeout', 'Seconds a port waits for a sign-in before it puts the device in the guest VLAN.',
-        { cellNode: timeCtl, sig: 't:' + curTime })
+        timeCtl ? { cellNode: timeCtl, sig: 't:' + curTime } : { v: 'Not reported' })
     ]);
     if (s._ktReconcile) return true;
 
@@ -6467,7 +6461,7 @@
     ];
     if (interim != null) {
       rows.push(settingRow('interim', 'Interim updates', 'How often, in minutes, an 802.1X session reports while it lasts. 0 sends none.',
-        editable ? { cellNode: numberSet(interim, 0, 65535, (n, btn) => acctWrite(s, btn, 'interim', n, 'Set interim updates'), 'Interim updates, in minutes', 'minutes'), sig: 'i:' + interim }
+        editable ? { cellNode: numberSet(interim, 0, 65535, (n, btn) => acctWrite(s, btn, 'interim', n, 'Set interim updates'), 'Interim updates, in minutes', { unit: 'minutes' }), sig: 'i:' + interim }
           : { v: interim ? nOf(interim, 'minute') : 'Off' }));
     }
     mountSettings(body, s, p, 'aaa:acct', rows);
@@ -16090,25 +16084,6 @@
     } };
   }
 
-  // One timer: a number, or back to its default.
-  function pnpTimerTab(s, key, title, unit) {
-    return { label: 'Setting', fill: (pane) => {
-      const t = ((((s._system.data || {}).autoProvision || {}).pnp || {}).timers || {})[key] || {};
-      const sec = formSection(title);
-      const box = numberBox(t.value, t.min, t.max, title + (unit ? ', in ' + unit : ''));
-      sec.body.appendChild(field(unit ? unit.charAt(0).toUpperCase() + unit.slice(1) : 'Factor', box));
-      pane.appendChild(sec.sec);
-      const def = el('button', 'btn btn-small', 'Use the default (' + pnpTimerWords(t.default, unit) + ')'); def.type = 'button';
-      const { actions, apply } = applyActions('Set', { extra: [def] });
-      apply.addEventListener('click', (e) => panelWrite('system', e.currentTarget, s, '/api/system/pnp',
-        { setting: key, value: Number(box.value) }, 'Set ' + title.toLowerCase(), closePopoutOf(pane)));
-      def.addEventListener('click', (e) => panelWrite('system', e.currentTarget, s, '/api/system/pnp',
-        { setting: key, value: null }, 'Set ' + title.toLowerCase() + ' to its default', closePopoutOf(pane)));
-      pane.appendChild(actions);
-      pane.appendChild(el('div', 'card-sub', PNP_DESC[key] + ' ' + t.min + ' to ' + t.max + (unit ? ' ' + unit : '') + '; the default is ' + t.default + '.'));
-    } };
-  }
-
   // A password box with a Show button; returns { row, input }.
   function passwordBox(placeholder) {
     const input = el('input'); input.type = 'password'; input.autocomplete = 'new-password';
@@ -16405,9 +16380,9 @@
     ].concat(sntpOff ? [] : [
       settingRow('poll', 'Polling', 'Asks the servers again every poll interval. Off, it asks once, when the switch starts.',
         toggleCell(sntp.poll, (btn) => panelWrite('system', btn, s, '/api/system/time', { setting: 'poll', on: !sntp.poll }, sntp.poll ? 'Turn polling off' : 'Turn polling on'), { label: 'Polling' })),
-      settingRow('interval', 'Poll interval', 'Seconds between polls, 60 to 86400. The switch’s default is 1024.',
+      settingRow('interval', 'Poll interval', 'Seconds between polls.',
         sntp.pollIntervalSec == null ? { v: 'Not reported' } : { cellNode: numberSet(sntp.pollIntervalSec, 60, 86400,
-          (n, btn) => panelWrite('system', btn, s, '/api/system/time', { setting: 'interval', value: n }, 'Set the poll interval'), 'Poll interval, seconds', 's'), sig: 'iv:' + sntp.pollIntervalSec })
+          (n, btn) => panelWrite('system', btn, s, '/api/system/time', { setting: 'interval', value: n }, 'Set the poll interval'), 'Poll interval, seconds', { unit: 's', dflt: 1024 }), sig: 'iv:' + sntp.pollIntervalSec })
     ]));
 
     const keys = sntp.keys || [];
@@ -16482,6 +16457,16 @@
 
     // ---- Users ----
     sub('Local users', passwordRulesWords(d.users && d.users.rules));
+    // Password recovery, before the users, as on the switch's User Accounts
+    // page (rlAAAPasswordRecoveryDisable).
+    const rec = d.users ? d.users.passwordRecovery : null;
+    if (rec != null) {
+      mountSettings(body, s, p, 'system:pwrecovery', [settingRow('recovery', 'Password recovery',
+        rec ? 'Someone at the console port can reset the passwords while the switch starts, and keep its configuration.'
+          : 'A password reset at the console port while the switch starts erases the whole configuration.',
+        toggleCell(rec, (btn) => panelWrite('system', btn, s, '/api/system/password-recovery', { on: !rec },
+          rec ? 'Turn password recovery off' : 'Turn password recovery on'), { label: 'Password recovery' }))]);
+    }
     if (users.length) {
       const admins = users.filter((u) => u.privilege === 15).length;
       mountInto(body, s, p, 'system:users', ['User', 'Privilege', 'Password set', 'Failed sign-ins', 'Status', ''], users.map((u) => {
@@ -16502,16 +16487,6 @@
       }));
     } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch did not list any local users.'));
     if (!s._ktReconcile) body.appendChild(addUserRow(s));
-    // Password recovery: on the switch's User Accounts page (rlAAAPasswordRecoveryDisable).
-    const rec = d.users ? d.users.passwordRecovery : null;
-    if (rec != null) {
-      mountSettings(body, s, p, 'system:pwrecovery', [settingRow('recovery', 'Password recovery',
-        rec ? 'Someone at the console port can reset the passwords while the switch starts, and keep its configuration.'
-          : 'A password reset at the console port while the switch starts erases the whole configuration.',
-        toggleCell(rec, (btn) => panelWrite('system', btn, s, '/api/system/password-recovery', { on: !rec },
-          rec ? 'Turn password recovery off' : 'Turn password recovery on'), { label: 'Password recovery' }))]);
-    }
-
     // ---- Management access (setting rows with switches) ----
     sub('Management access', 'This app uses SNMP, so turning these off does not disconnect it.');
     const svcOn = { ssh: a.ssh, telnet: a.telnet, https: a.https, http: a.http };
@@ -16573,11 +16548,18 @@
         const u = pnp.user || {};
         rows.push(change('user', 'User', pnpUserTab(s), 'user:' + JSON.stringify(u),
           u.manual ? u.name + (u.password ? ', with a password' : '') : 'From DHCP option 43'));
+        // The timers as the switch's PNP Settings page has them: a box with
+        // its range and default, and for the reconnection interval the
+        // switch's Use Default / User Defined pair (Use Default sends null).
         for (const [key, title, unit] of PNP_TIMERS) {
           const t = (pnp.timers || {})[key];
           if (!t) continue;
-          rows.push(change(key, title, pnpTimerTab(s, key, title, unit), key + ':' + t.value + ':' + t.manual,
-            pnpTimerWords(t.value, unit) + (t.manual ? '' : ' (default)')));
+          const send = (n, btn) => panelWrite('system', btn, s, '/api/system/pnp', { setting: key, value: n },
+            n == null ? 'Set ' + title.toLowerCase() + ' to its default' : 'Set ' + title.toLowerCase());
+          const pair = key === 'reconnect';
+          rows.push(settingRow(key, title, PNP_DESC[key], { cellNode: numberSet(pair && !t.manual ? null : t.value, t.min, t.max, send,
+            title + (unit ? ', in ' + unit : ''), { unit: unit === 'seconds' ? 's' : unit, dflt: t.default, preset: pair ? { label: 'Use Default', value: null } : null }),
+          sig: key + ':' + t.value + ':' + t.manual }));
         }
       }
       mountSettings(body, s, p, 'system:pnp', rows);
@@ -17254,8 +17236,15 @@
         toggleCell(j.afterRestart, (btn) => panelWrite('portfeatures', btn, s, '/api/ports/jumbo', { on: !j.afterRestart },
           (j.afterRestart ? 'Turn off' : 'Turn on') + ' jumbo frames'), { label: 'Jumbo frames after restart' }))
     ]);
-    // A port shut down for a problem shows above the recovery settings; the
-    // sub-heading stays when none is, so the page says so.
+    // As on the switch's Error Recovery Settings page: the interval and the
+    // causes first, then the table of ports it has shut down.
+    sub('Automatic recovery', 'The problems a shut-down port recovers from by itself.');
+    mountSettings(body, s, p, 'ports:causes', [settingRow('interval', 'Wait before recovery', 'Seconds a shut-down port waits before the switch turns it back on.',
+      ed.intervalSec == null ? { v: 'Not reported' } : { cellNode: numberSet(ed.intervalSec, 30, 86400,
+        (n, btn) => panelWrite('portfeatures', btn, s, '/api/ports/errdisable/interval', { seconds: n }, 'Set the wait'),
+        'Wait before recovery, in seconds', { unit: 's', dflt: 300 }), sig: 'edint:' + ed.intervalSec })].concat(ed.causes.map((c) =>
+      settingRow('cause:' + c.id, CAUSE_WORDS[c.cause] || c.cause, 'Recovers by itself after the wait.', pfSwitch(c.recover, 'recovery', '/api/ports/errdisable/cause', { cause: c.cause })))));
+    // The sub-heading stays when no port is shut down, so the page says so.
     if (s._ktReconcile && p._edShape !== ed.ports.length > 0) { s._ktStructural = true; return; }
     p._edShape = ed.ports.length > 0;
     sub('Shut-down ports', ed.ports.length ? 'Ports the switch turned off because of a problem.' : 'None: the switch has not turned off any port because of a problem.');
@@ -17266,20 +17255,6 @@
           { v: x.recover ? (x.secondsLeft == null ? 'Yes' : 'In ' + x.secondsLeft + ' s') : 'No, turn it back on by hand' }]
       })));
     }
-    sub('Automatic recovery', 'The problems a shut-down port recovers from by itself.');
-    if (!s._ktReconcile) {
-      p._edInt = el('input'); p._edInt.type = 'number'; p._edInt.min = '30'; p._edInt.max = '86400';
-      p._edInt.value = ed.intervalSec == null ? '' : String(ed.intervalSec);
-      p._edInt.setAttribute('aria-label', 'Wait before recovery, in seconds');
-      p._edSet = el('button', 'btn head-btn', 'Set'); p._edSet.type = 'button'; p._edSet.dataset.restLabel = 'Set';
-      p._edSet.addEventListener('click', (e) => panelWrite('portfeatures', e.currentTarget, s, '/api/ports/errdisable/interval', { seconds: Number(p._edInt.value) }, 'Set the wait'));
-      p._edCtl = el('span', 'set-ctl'); p._edCtl.appendChild(p._edInt); p._edCtl.appendChild(p._edSet);
-    }
-    if (document.activeElement !== p._edInt && ed.intervalSec != null && p._edSeen !== ed.intervalSec) { p._edSeen = ed.intervalSec; p._edInt.value = String(ed.intervalSec); }
-    mountSettings(body, s, p, 'ports:causes', [settingRow('interval', 'Wait before recovery', 'Seconds a shut-down port waits before the switch turns it back on.',
-      { cellNode: p._edCtl, sig: 'edctl' })].concat(ed.causes.map((c) =>
-      settingRow('cause:' + c.id, CAUSE_WORDS[c.cause] || c.cause, 'Recovers by itself after the wait.', pfSwitch(c.recover, 'recovery', '/api/ports/errdisable/cause', { cause: c.cause })))));
-
   }
 
   // Port mirroring, under Diagnostics (design v3). Read with the port
@@ -18362,9 +18337,9 @@
       settingRow('iscsi', 'iSCSI', 'Gives storage traffic its own priority.',
         toggleCell(!!i.on, (btn) => panelWrite('qos', btn, s, '/api/qos/iscsi', { on: !i.on }, (i.on ? 'Turn off' : 'Turn on') + ' iSCSI'), { label: 'iSCSI' }))
     ].concat(!i.on ? [] : [
-      settingRow('iscsi-vpt', 'CoS (802.1p)', 'The 802.1p priority (VPT), 0 to 7, given to tagged iSCSI frames.',
+      settingRow('iscsi-vpt', 'CoS (802.1p)', 'The 802.1p priority (VPT) given to tagged iSCSI frames.',
         { cellNode: numberSet(i.vpt, 0, 7, setProf('vpt'), 'iSCSI CoS'), sig: 'v:' + i.vpt }),
-      settingRow('iscsi-dscp', 'DSCP', 'The DSCP value, 0 to 63, given to iSCSI frames.',
+      settingRow('iscsi-dscp', 'DSCP', 'The DSCP value given to iSCSI frames.',
         { cellNode: numberSet(i.dscp, 0, 63, setProf('dscp'), 'iSCSI DSCP'), sig: 'd:' + i.dscp }),
       settingRow('iscsi-queue', 'Queue', 'The queue iSCSI frames go out on.',
         { cellNode: selectSet(QUEUE_OPTS, String(i.queue), setProf('queue'), 'iSCSI queue'), sig: 'q:' + i.queue })
@@ -19407,36 +19382,110 @@
   }
 
   /**
-   * A whole number with Set: the box shows the switch's value, and Set
-   * turns on once it holds a different number within min..max.
-   * apply(n, btn) sends it. With `none` (its words, "No limit"), an empty
-   * box is a value too: the setting's "none", shown as the placeholder and
-   * sent as null; current null means the switch has it so.
+   * The switch's own hint beside a number box, as its web page prints it:
+   * "(Range: 5 - 32768, Default: 30)". `dflt` is left out when the switch
+   * names none. Shared by numberSet and numberField, so every number box in
+   * the app says its limits the same way.
    */
-  function numberSet(current, min, max, apply, label, unit, none) {
+  function rangeHint(min, max, dflt) {
+    const parts = [];
+    if (min != null && max != null) parts.push('Range: ' + min + ' - ' + max);
+    if (dflt != null && dflt !== '') parts.push('Default: ' + dflt);
+    return parts.length ? el('span', 'set-hint', '(' + parts.join(', ') + ')') : null;
+  }
+
+  /**
+   * A whole number with Set, laid out as the switch's web page has it: the
+   * box, its unit, Set, then the range and default (rangeHint). The box
+   * shows the switch's value, and Set turns on once it holds a different
+   * number within min..max. apply(n, btn) sends it.
+   *
+   * opts (all optional):
+   *   unit   the unit after the box ("s", "min", "%").
+   *   dflt   the switch's default, shown in the hint.
+   *   preset the GUI's radio pair for a timer or a limit: a choice that
+   *          stands for one fixed value, and "User Defined", which opens the
+   *          box. { label: 'Use Default' | 'No Limitation' | 'Immediate',
+   *          value }: value null means "none" (sent as null). With
+   *          useDefault: true the preset is "Use Default", worth `dflt`.
+   *          The box is greyed while the preset is picked; Set sends the
+   *          preset's value.
+   */
+  function numberSet(current, min, max, apply, label, opts) {
+    opts = opts || {};
+    const preset = opts.preset || (opts.useDefault && opts.dflt != null ? { label: 'Use Default', value: opts.dflt } : null);
     const wrap = el('span', 'set-ctl');
     const box = el('input');
     box.type = 'number'; box.min = String(min); box.max = String(max); box.step = '1';
-    box.value = current == null ? '' : String(current);
     box.className = 'set-num';
     if (label) box.setAttribute('aria-label', label);
     const btn = el('button', 'btn head-btn', 'Set');
     btn.type = 'button';
     btn.dataset.restLabel = 'Set';
     btn.disabled = true;
-    if (none) box.placeholder = none;
-    // undefined: not a value; null: none (only with `none`).
+    // The pair: which of its two choices the switch's value is.
+    let usePreset = !!preset && (current === preset.value || current == null);
+    // While the preset is picked the greyed box shows the default, when the
+    // switch names one, else nothing ("No Limit" is not a number to show).
+    const presetShows = () => (opts.dflt != null ? String(opts.dflt) : '');
+    box.value = usePreset ? presetShows() : (current == null ? '' : String(current));
+    // undefined: not a value.
     const read = () => {
-      if (box.value === '') return none ? null : undefined;
+      if (usePreset) return preset.value;
+      if (box.value === '') return undefined;
       const n = Number(box.value);
       return Number.isInteger(n) && n >= min && n <= max ? n : undefined;
     };
-    box.addEventListener('input', () => { const n = read(); btn.disabled = n === undefined || n === current; });
+    const sync = () => { const n = read(); btn.disabled = n === undefined || n === current; };
+    if (preset) {
+      const seg = el('span', 'seg set-pair');
+      seg.setAttribute('role', 'group');
+      if (label) seg.setAttribute('aria-label', label);
+      const pick = (on) => {
+        usePreset = on;
+        box.disabled = on;
+        presetBtn.setAttribute('aria-pressed', String(on));
+        userBtn.setAttribute('aria-pressed', String(!on));
+        if (on) box.value = presetShows();
+        if (!on && box.value === '') box.value = String(opts.dflt != null ? opts.dflt : min);
+        sync();
+      };
+      const presetBtn = el('button', null, preset.label);
+      const userBtn = el('button', null, 'User Defined');
+      for (const b of [presetBtn, userBtn]) { b.type = 'button'; seg.appendChild(b); }
+      presetBtn.addEventListener('click', () => pick(true));
+      userBtn.addEventListener('click', () => { pick(false); box.focus(); });
+      wrap.appendChild(seg);
+      presetBtn.setAttribute('aria-pressed', String(usePreset));
+      userBtn.setAttribute('aria-pressed', String(!usePreset));
+      box.disabled = usePreset;
+    }
+    box.addEventListener('input', sync);
     btn.addEventListener('click', () => { const n = read(); if (n !== undefined && n !== current) apply(n, btn); });
     wrap.appendChild(box);
-    if (unit) wrap.appendChild(el('span', 'set-unit', unit));
+    if (opts.unit) wrap.appendChild(el('span', 'set-unit', opts.unit));
     wrap.appendChild(btn);
+    const hint = rangeHint(min, max, opts.dflt);
+    if (hint) wrap.appendChild(hint);
     return wrap;
+  }
+
+  /**
+   * A whole number box for a popout form, with its limits (min, max) and
+   * the switch's range and default hint under it, as numberSet has them.
+   */
+  function numberBox(value, min, max, label) {
+    const i = el('input'); i.type = 'number'; i.min = String(min); i.max = String(max); i.step = '1';
+    if (label) i.setAttribute('aria-label', label);
+    i.value = value == null ? '' : String(value);
+    return i;
+  }
+  /** field() for a numberBox: its label, the box, and the range and default hint. */
+  function numberField(labelText, box, dflt) {
+    const f = field(labelText, box);
+    const hint = rangeHint(box.min === '' ? null : box.min, box.max === '' ? null : box.max, dflt);
+    if (hint) f.appendChild(hint);
+    return f;
   }
 
   /** A phrase with its first letter in capitals ("delivering power" -> "Delivering power"). */
@@ -21423,9 +21472,9 @@
       settingRow('synmode', 'SYN flood protection', 'What the switch does when a port sends it more TCP SYN packets a second than the limit below.',
         dos.synMode == null ? { v: 'Not reported' } : { cellNode: selectSet(SYN_MODE_OPTS, dos.synMode, (v, btn) => set({ synMode: v }, 'Set')(btn), 'SYN flood protection'), sig: 'sm:' + dos.synMode }),
       settingRow('synthr', 'SYN packets a second', 'Above this, a port counts as under attack.',
-        dos.synThreshold == null ? { v: 'Not reported' } : { cellNode: numberSet(dos.synThreshold, 1, 65535, (n, btn) => set({ synThreshold: n }, 'Set')(btn), 'SYN packets a second'), sig: 't:' + dos.synThreshold }),
+        dos.synThreshold == null ? { v: 'Not reported' } : { cellNode: numberSet(dos.synThreshold, 20, 200, (n, btn) => set({ synThreshold: n }, 'Set')(btn), 'SYN packets a second', { unit: 'pps', dflt: 80 }), sig: 't:' + dos.synThreshold }),
       settingRow('synrec', 'Seconds before a blocked port opens again', 'Used when protection blocks the port.',
-        dos.synRecovery == null ? { v: 'Not reported' } : { cellNode: numberSet(dos.synRecovery, 1, 65535, (n, btn) => set({ synRecovery: n }, 'Set')(btn), 'Recovery seconds', 's'), sig: 'r:' + dos.synRecovery })
+        dos.synRecovery == null ? { v: 'Not reported' } : { cellNode: numberSet(dos.synRecovery, 10, 600, (n, btn) => set({ synRecovery: n }, 'Set')(btn), 'Recovery seconds', { unit: 's', dflt: 60 }), sig: 'r:' + dos.synRecovery })
     ]);
 
     // ---- known attacks ----
@@ -22507,7 +22556,7 @@
       const cur = (((s._access.data || {}).signIn) || {})[key];
       const sec = formSection(title);
       const box = numberBox(cur == null ? '' : Math.round(cur / per), 0, max, title + ', in ' + unit);
-      sec.body.appendChild(field(unit.charAt(0).toUpperCase() + unit.slice(1) + ' (0 for off)', box));
+      sec.body.appendChild(numberField(unit.charAt(0).toUpperCase() + unit.slice(1) + ' (0 for off)', box));
       pane.appendChild(sec.sec);
       const { actions, apply } = applyActions('Set');
       apply.addEventListener('click', (e) => panelWrite('access', e.currentTarget, s, '/api/access/signin',
@@ -22559,14 +22608,6 @@
   ];
   const BANNER_WAYS = [['ssh', 'SSH'], ['telnet', 'Telnet'], ['console', 'Console']];
 
-  // A whole number box for a form, with its limits.
-  function numberBox(value, min, max, label) {
-    const i = el('input'); i.type = 'number'; i.min = String(min); i.max = String(max);
-    if (label) i.setAttribute('aria-label', label);
-    i.value = value == null ? '' : String(value);
-    return i;
-  }
-
   // The lockout's settings: failures, window and block, then Turn on.
   function lockoutTab(s) {
     return { label: 'Lockout', fill: (pane) => {
@@ -22575,9 +22616,9 @@
       const attempts = numberBox(lo.on ? lo.attempts : 5, 1, 100, 'Failed sign-ins');
       const within = numberBox(lo.on ? lo.withinSec : 60, 1, 3600, 'Within, in seconds');
       const block = numberBox(lo.on ? lo.blockSec : 300, 1, 65535, 'Refuse sign-ins for, in seconds');
-      sec.body.appendChild(field('Failed sign-ins', attempts));
-      sec.body.appendChild(field('Within (seconds)', within));
-      sec.body.appendChild(field('Then refuse sign-ins for (seconds)', block));
+      sec.body.appendChild(numberField('Failed sign-ins', attempts, 4));
+      sec.body.appendChild(numberField('Within (seconds)', within, 60));
+      sec.body.appendChild(numberField('Then refuse sign-ins for (seconds)', block, 300));
       pane.appendChild(sec.sec);
       const { actions, apply } = applyActions(lo.on ? 'Change lockout' : 'Turn lockout on');
       apply.addEventListener('click', (e) => panelWrite('access', e.currentTarget, s, '/api/access/lockout',
@@ -22624,7 +22665,7 @@
       sec.body.appendChild(field('Common name', cn));
       sec.body.appendChild(field('Organization', org));
       sec.body.appendChild(field('Country (two letters)', country));
-      sec.body.appendChild(field('Days valid', days));
+      sec.body.appendChild(numberField('Days valid', days));
       sec.body.appendChild(field('Key size', bits));
       pane.appendChild(sec.sec);
       const { actions, apply } = applyActions('Make certificate');
@@ -23051,8 +23092,8 @@
             (v, btn) => write({ mode: v }, 'Set the PoE power limit')(btn), 'PoE power limit'), sig: 'mode:' + g.mode }),
         settingRow('legacy', 'Older devices', 'Power devices made before the PoE standard. Off powers only standard devices.',
           toggleCell(g.legacy, write({ legacy: !g.legacy }, (g.legacy ? 'Stop' : 'Start') + ' powering older devices'), { label: 'Older devices' })),
-        settingRow('threshold', 'Warn at', 'The share of the power budget in use, 1 to 99 %, at which the switch logs a warning.',
-          g.thresholdPct == null ? { v: 'Not reported' } : { cellNode: numberSet(g.thresholdPct, 1, 99, (n, btn) => write({ thresholdPct: n }, 'Set the PoE warning')(btn), 'Warn at percent', '%'), sig: 'th:' + g.thresholdPct })
+        settingRow('threshold', 'Warn at', 'The share of the power budget in use at which the switch logs a warning.',
+          g.thresholdPct == null ? { v: 'Not reported' } : { cellNode: numberSet(g.thresholdPct, 1, 99, (n, btn) => write({ thresholdPct: n }, 'Set the PoE warning')(btn), 'Warn at percent', { unit: '%', dflt: 95 }), sig: 'th:' + g.thresholdPct })
       ];
       mountSettings(body, s, p, 'poemain:' + g.group, rows);
       if (!s._ktReconcile) {
@@ -23694,10 +23735,10 @@
       // ---- RA Guard Settings ----
       sub('RA Guard Settings', fhsWhat('raGuard') + ' Where routers are allowed, an advertisement must also meet these limits.');
       mountSettings(body, s, p, 'fhs:ra', [
-        settingRow('hopmin', 'Minimum hop limit', '0 means the hop limit is not checked.',
-          ra.hopLimitMin == null ? { v: 'Not reported' } : { cellNode: numberSet(ra.hopLimitMin, 0, 255, (n, btn) => fhsSet(s, { 'raGuard.hopLimitMin': n }, 'Set')(btn), 'Minimum hop limit'), sig: 'hmin:' + ra.hopLimitMin }),
-        settingRow('hopmax', 'Maximum hop limit', '0 means the hop limit is not checked.',
-          ra.hopLimitMax == null ? { v: 'Not reported' } : { cellNode: numberSet(ra.hopLimitMax, 0, 255, (n, btn) => fhsSet(s, { 'raGuard.hopLimitMax': n }, 'Set')(btn), 'Maximum hop limit'), sig: 'hmax:' + ra.hopLimitMax }),
+        settingRow('hopmin', 'Minimum hop limit', 'The lowest hop limit an advertisement may carry.',
+          ra.hopLimitMin == null ? { v: 'Not reported' } : { cellNode: numberSet(ra.hopLimitMin, 1, 255, (n, btn) => fhsSet(s, { 'raGuard.hopLimitMin': n }, 'Set')(btn), 'Minimum hop limit', { preset: { label: 'No Limit', value: 0 } }), sig: 'hmin:' + ra.hopLimitMin }),
+        settingRow('hopmax', 'Maximum hop limit', 'The highest hop limit an advertisement may carry.',
+          ra.hopLimitMax == null ? { v: 'Not reported' } : { cellNode: numberSet(ra.hopLimitMax, 1, 255, (n, btn) => fhsSet(s, { 'raGuard.hopLimitMax': n }, 'Set')(btn), 'Maximum hop limit', { preset: { label: 'No Limit', value: 0 } }), sig: 'hmax:' + ra.hopLimitMax }),
         settingRow('managed', 'Managed address flag', 'The M flag, which tells hosts to get their address from DHCPv6.',
           ra.managedFlag == null ? { v: 'Not reported' } : { cellNode: selectSet(FHS_FLAG_OPTS, ra.managedFlag, (v, btn) => fhsSet(s, { 'raGuard.managedFlag': v }, 'Set')(btn), 'Managed address flag'), sig: 'm:' + ra.managedFlag }),
         settingRow('other', 'Other configuration flag', 'The O flag, which tells hosts to get other settings from DHCPv6.',
@@ -23711,12 +23752,12 @@
 
     if (shown.dhcpGuard) {
       // ---- DHCPv6 Guard Settings ----
-      sub('DHCPv6 Guard Settings', fhsWhat('dhcpGuard') + ' Where servers are allowed, an advertisement must carry a server preference in this range; empty (Off) means it is not checked.');
+      sub('DHCPv6 Guard Settings', fhsWhat('dhcpGuard') + ' Where servers are allowed, an advertisement must carry a server preference in this range.');
       mountSettings(body, s, p, 'fhs:dg', [
         settingRow('dgmin', 'Minimum preference', '',
-          { cellNode: numberSet(dg.prefMin, 0, 255, (n, btn) => fhsSet(s, { 'dhcpGuard.prefMin': n }, 'Set')(btn), 'Minimum preference', null, 'Off'), sig: 'dmin:' + dg.prefMin }),
+          { cellNode: numberSet(dg.prefMin, 0, 255, (n, btn) => fhsSet(s, { 'dhcpGuard.prefMin': n }, 'Set')(btn), 'Minimum preference', { preset: { label: 'No Verification', value: null } }), sig: 'dmin:' + dg.prefMin }),
         settingRow('dgmax', 'Maximum preference', '',
-          { cellNode: numberSet(dg.prefMax, 0, 255, (n, btn) => fhsSet(s, { 'dhcpGuard.prefMax': n }, 'Set')(btn), 'Maximum preference', null, 'Off'), sig: 'dmax:' + dg.prefMax })
+          { cellNode: numberSet(dg.prefMax, 0, 255, (n, btn) => fhsSet(s, { 'dhcpGuard.prefMax': n }, 'Set')(btn), 'Maximum preference', { preset: { label: 'No Verification', value: null } }), sig: 'dmax:' + dg.prefMax })
       ]);
     }
 
@@ -23728,8 +23769,8 @@
           toggleCell(nd.validateMac, fhsSet(s, { 'ndInspection.validateMac': !nd.validateMac }, (nd.validateMac ? 'Turn off' : 'Turn on') + ' the MAC check'), { label: 'Check the source MAC' })),
         settingRow('ndunsec', 'Drop unsecured messages', 'Drops messages without valid secure neighbor discovery (CGA and RSA) options.',
           toggleCell(nd.dropUnsecured, fhsSet(s, { 'ndInspection.dropUnsecured': !nd.dropUnsecured }, (nd.dropUnsecured ? 'Turn off' : 'Turn on') + ' dropping unsecured messages'), { label: 'Drop unsecured messages' })),
-        settingRow('ndsec', 'Minimum security level', 'For messages with CGA options, 0 to 7. Empty (Off) means the level is not checked.',
-          { cellNode: numberSet(nd.secLevelMin, 0, 7, (n, btn) => fhsSet(s, { 'ndInspection.secLevelMin': n }, 'Set')(btn), 'Minimum security level', null, 'Off'), sig: 'sl:' + nd.secLevelMin })
+        settingRow('ndsec', 'Minimum security level', 'For messages with CGA options.',
+          { cellNode: numberSet(nd.secLevelMin, 0, 7, (n, btn) => fhsSet(s, { 'ndInspection.secLevelMin': n }, 'Set')(btn), 'Minimum security level', { preset: { label: 'No Verification', value: null } }), sig: 'sl:' + nd.secLevelMin })
       ]);
     }
 
@@ -23738,19 +23779,19 @@
       sub('Neighbor Binding Settings', fhsWhat('binding') + ' IPv6 source guard drops what this table does not hold.');
       mountSettings(body, s, p, 'fhs:nb', [
         settingRow('life', 'Binding lifetime', 'How long a learned binding is kept without being seen again.',
-          nb.lifetime == null ? { v: 'Not reported' } : { cellNode: numberSet(nb.lifetime, 60, 3600, (n, btn) => fhsSet(s, { 'binding.lifetime': n }, 'Set')(btn), 'Binding lifetime', 's'), sig: 'lt:' + nb.lifetime }),
+          nb.lifetime == null ? { v: 'Not reported' } : { cellNode: numberSet(nb.lifetime, 60, 3600, (n, btn) => fhsSet(s, { 'binding.lifetime': n }, 'Set')(btn), 'Binding lifetime', { unit: 's', dflt: 300 }), sig: 'lt:' + nb.lifetime }),
         settingRow('log', 'Log binding events', 'Writes a line to the switch log when a binding is added, changed or removed.',
           toggleCell(nb.logBinding, fhsSet(s, { 'binding.logBinding': !nb.logBinding }, (nb.logBinding ? 'Turn off' : 'Turn on') + ' binding logging'), { label: 'Log binding events' })),
         settingRow('addr', 'Allowed address methods', 'The ways a host may get an address for the table to bind it.',
           nb.addressConfig == null ? { v: 'Not reported' } : { cellNode: selectSet(FHS_ADDR_OPTS, nb.addressConfig, (v, btn) => fhsSet(s, { 'binding.addressConfig': v }, 'Set')(btn), 'Allowed address methods'), sig: 'ac:' + nb.addressConfig }),
         settingRow('prefix', 'Prefix validation', 'Binds an address only when its prefix is in the neighbor prefix table.',
           toggleCell(nb.prefixValidation, fhsSet(s, { 'binding.prefixValidation': !nb.prefixValidation }, (nb.prefixValidation ? 'Turn off' : 'Turn on') + ' prefix validation'), { label: 'Prefix validation' })),
-        settingRow('maxvlan', 'Most entries per VLAN', 'Empty means no limit.',
-          { cellNode: numberSet(nb.maxPerVlan, 0, 65535, (n, btn) => fhsSet(s, { 'binding.maxPerVlan': n }, 'Set')(btn), 'Most entries per VLAN', null, 'No limit'), sig: 'mv:' + nb.maxPerVlan }),
-        settingRow('maxport', 'Most entries per port', 'Empty means no limit.',
-          { cellNode: numberSet(nb.maxPerPort, 0, 65535, (n, btn) => fhsSet(s, { 'binding.maxPerPort': n }, 'Set')(btn), 'Most entries per port', null, 'No limit'), sig: 'mp:' + nb.maxPerPort }),
-        settingRow('maxmac', 'Most entries per MAC address', 'Empty means no limit.',
-          { cellNode: numberSet(nb.maxPerMac, 0, 65535, (n, btn) => fhsSet(s, { 'binding.maxPerMac': n }, 'Set')(btn), 'Most entries per MAC address', null, 'No limit'), sig: 'mm:' + nb.maxPerMac })
+        settingRow('maxvlan', 'Most entries per VLAN', '',
+          { cellNode: numberSet(nb.maxPerVlan, 0, 65535, (n, btn) => fhsSet(s, { 'binding.maxPerVlan': n }, 'Set')(btn), 'Most entries per VLAN', { preset: { label: 'No Limit', value: null } }), sig: 'mv:' + nb.maxPerVlan }),
+        settingRow('maxport', 'Most entries per port', '',
+          { cellNode: numberSet(nb.maxPerPort, 0, 65535, (n, btn) => fhsSet(s, { 'binding.maxPerPort': n }, 'Set')(btn), 'Most entries per port', { preset: { label: 'No Limit', value: null } }), sig: 'mp:' + nb.maxPerPort }),
+        settingRow('maxmac', 'Most entries per MAC address', '',
+          { cellNode: numberSet(nb.maxPerMac, 0, 65535, (n, btn) => fhsSet(s, { 'binding.maxPerMac': n }, 'Set')(btn), 'Most entries per MAC address', { preset: { label: 'No Limit', value: null } }), sig: 'mm:' + nb.maxPerMac })
       ]);
     }
   }

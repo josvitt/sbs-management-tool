@@ -284,6 +284,31 @@ note it here), never as inline styles on a one-off node.
   danger setting asks twice to turn off. A choice from a list takes
   `selectSet(options, current, apply)`, whose Set stays off until the choice
   differs. Never a "Setting | Now | Turn on/off" table.
+- **Number setting** (`numberSet`, 34-settings.js): a whole number is
+  `numberSet(current, min, max, apply, label, { unit, dflt, preset })`: the
+  box, its unit, Set, then the switch's own hint, `(Range: 5 - 32768,
+  Default: 30)` (`rangeHint`, `.set-hint`), as the switch's web page prints
+  it beside every number box. `dflt` is the switch's default from
+  docs/GUI-PAGES.md; leave it out where the switch names none. The
+  description says what the setting does, not its range: the hint says that.
+  A number box in a popout form is `numberField(label, numberBox(value, min,
+  max, label), dflt)`, the same hint under it.
+- **Timer pair** (`numberSet`'s `preset`): where the switch offers "Use
+  Default" or "User Defined" (or "No Limit", "No Verification",
+  "Immediate"), the row has the same pair, a `.seg` of two buttons, and the
+  box is greyed until User Defined is picked. `preset: { label, value }`;
+  value null is the setting's "none", sent as null. `useDefault: true` is
+  the "Use Default" preset worth `dflt`.
+- **Settings first, table second**: within a part of a card (one sub-heading
+  to the next), the switch-wide setting rows come before the table, as on
+  every page of the switch's own. go/e2e/layout_test.go walks every Configure
+  page and fails on setting rows under a table, or a number box in a setting
+  row without its range.
+- **Port Settings edit form** (`portSettingsForm`, 35-every-port.js): the
+  ports picked on the face or in the table open the switch's Port Settings
+  Edit dialog: its fields in its order with its labels (`PORT_EDIT_FIELDS`),
+  each starting at "Leave as it is", with the Operational lines under their
+  settings when one port is picked.
 - **Hidden until on** (`offNote`, `gateMoved`, 34-settings.js): when settings
   only work while a feature is on (a switch-wide toggle, or a mode that can be
   Off), they are not drawn while it is off: not greyed out, not "Not used
@@ -888,6 +913,8 @@ on the periodic timer is a cost decision, not just a correctness one.
 | A setting row, its switch, a list of them | `settingRow(key, title, desc, control)`, `toggleCell(on, run, opts)` / `toggleSwitch(on, run, opts)`, `mountSettings(container, s, p, id, rows)` |
 | Settings hidden while their feature is off (A5) | `offNote(lead, kept)`, `gateMoved(s, p, name, sig)` |
 | A choice from a list with its Set button | `selectSet(options, current, apply, label)` |
+| A whole number with Set, its range and default, or the switch's Use Default / User Defined pair | `numberSet(current, min, max, apply, label, { unit, dflt, preset, useDefault })` |
+| The switch's "(Range: a - b, Default: d)" hint | `rangeHint(min, max, dflt)`; in a form, `numberField(label, numberBox(...), dflt)` |
 | A heading inside a card, a header button, actions in a card's header | `subHead(title, note, actions)`, `headBtn(label, fn, title)`, `setHeadActions(p, nodes)` |
 | A VLAN as tables show it ("999  guest") / a phrase in sentence case | `vlanLabel(s, vid)` / `sentenceCase(t)` |
 | A count with its noun ("1 port", "3 ports"; never "port(s)") | `nOf(n, one, many)` (01-core.js); `n` may be a formatted number |
