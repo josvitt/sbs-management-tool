@@ -139,10 +139,10 @@ Drops and hardware.
   - Interface Settings | VLAN Management > Port VLAN Membership
   - Port to VLAN | VLAN Management > Port VLAN Membership
   - Port VLAN Membership | VLAN Management > Port VLAN Membership
-  - VLAN Translation | **not in the app**
-    - VLAN Mapping | **not in the app**
-    - Protocol Handling | **not in the app**
-  - Private VLAN Settings | **not in the app**
+  - VLAN Translation | VLAN Management
+    - VLAN Mapping | VLAN Management > VLAN Mapping
+    - Protocol Handling | VLAN Management > Protocol Handling
+  - Private VLAN Settings | VLAN Management > Private VLAN Settings
   - GVRP Settings | VLAN Management > GVRP Settings
   - VLAN Groups | VLAN Management
     - MAC-Based Groups | VLAN Management > MAC-Based Groups
@@ -159,12 +159,12 @@ Drops and hardware.
   - Auto-Surveillance VLAN | **not in the app**
     - ASV General Settings | **not in the app**
     - ASV Interface Settings | **not in the app**
-  - Access Port Multicast TV VLAN | **not in the app**
-    - Multicast Group to VLAN | **not in the app**
-    - Port Multicast VLAN Membership | **not in the app**
-  - Customer Port Multicast TV VLAN | **not in the app**
-    - CPE VLAN to VLAN | **not in the app**
-    - Port Multicast VLAN Membership | **not in the app**
+  - Access Port Multicast TV VLAN | VLAN Management
+    - Multicast Group to VLAN | VLAN Management > Multicast Group to VLAN
+    - Port Multicast VLAN Membership | VLAN Management > Port Multicast VLAN Membership (access ports)
+  - Customer Port Multicast TV VLAN | VLAN Management
+    - CPE VLAN to VLAN | VLAN Management > CPE VLAN to VLAN
+    - Port Multicast VLAN Membership | VLAN Management > Port Multicast VLAN Membership (customer ports)
 - Spanning Tree | Spanning Tree
   - STP Status & Global Settings | Spanning Tree
   - STP Interface Settings | Spanning Tree (Ports)

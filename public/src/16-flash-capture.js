@@ -86,7 +86,8 @@
     // No panel of its own: the Statistics pages under Watch draw from it (45-statistics.js).
     stats: { state: '_stats', url: '/api/stats/status', collected: 'stats', words: 'the statistics' },
     // No panel of its own: GVRP Settings and the VLAN Groups pages draw from it.
-    vlanextras: { state: '_vlx', url: '/api/vlan-extras/status', collected: 'vlanExtras', words: 'the GVRP and VLAN group settings' }
+    vlanextras: { state: '_vlx', url: '/api/vlan-extras/status', collected: 'vlanExtras', words: 'the GVRP and VLAN group settings' },
+    vlanmore: { state: '_vlm', url: '/api/vlan-more/status', collected: 'vlanMore', words: 'the private VLAN, multicast TV VLAN and VLAN translation settings' }
   };
 
   // A settings reader's data for a card drawn from it (SHARES_READER), or

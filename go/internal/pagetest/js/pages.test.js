@@ -43,9 +43,10 @@ test('the section list is Watch, Configure and Maintain; Configure is the switch
   const kids = (g, t) => n[g].items.find((i) => i.title === t).kids.map((k) => k[1]);
   assert.deepEqual(kids(1, 'Administration'), ['Stack Management', 'User Accounts', 'Time Settings', 'PNP Settings', 'Discovery - LLDP', 'Discovery - CDP']);
   assert.deepEqual(kids(1, 'Port Management'), ['Port Settings', 'Error Recovery Settings', 'Loopback Detection Settings', 'Link Aggregation', 'UDLD', 'PoE', 'Green Ethernet']);
-  assert.deepEqual(kids(1, 'VLAN Management'), ['VLAN Settings', 'Port VLAN Membership', 'GVRP Settings',
+  assert.deepEqual(kids(1, 'VLAN Management'), ['VLAN Settings', 'Port VLAN Membership', 'VLAN Mapping', 'Protocol Handling', 'Private VLAN Settings', 'GVRP Settings',
     'MAC-Based Groups', 'MAC-Based Groups to VLAN', 'Subnet-Based Groups', 'Subnet-Based Groups to VLAN',
-    'Protocol-Based Groups', 'Protocol-Based Groups to VLAN', 'Voice VLAN']);
+    'Protocol-Based Groups', 'Protocol-Based Groups to VLAN', 'Voice VLAN',
+    'Multicast Group to VLAN', 'Port Multicast VLAN Membership', 'CPE VLAN to VLAN', 'Port Multicast VLAN Membership']);
   assert.deepEqual(kids(1, 'IPv4 Configuration'), ['IPv4 Interface', 'IPv4 Static Routes', 'IPv4 Forwarding Table', 'ARP', 'DHCP Snooping/Relay']);
   assert.deepEqual(kids(1, 'Security'), ['Login Settings', 'Who is signed in', 'Mgmt Access Method', 'Management Access Authentication',
     'SSL Server', 'SSH Server', 'TCP/UDP Services', 'Port Security', '802.1X Authentication', 'Denial of Service Prevention',
