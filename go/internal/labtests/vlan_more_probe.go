@@ -185,9 +185,21 @@ func runVlanMoreProbe(k *labkit.Kit, a Args) int {
 			return k.Finish("RESTORED OK", false, "")
 		}
 	}
-	if merge("vlan database\nvlan 3001-3004\nexit") != nil {
-		k.Check("make the test VLANs", false)
-		return k.Finish("NOT RESTORED", false, "")
+	// A merge can answer "did not finish in 30 s" and still take effect, so
+	// the VLANs' own status decides.
+	merge("vlan database\nvlan 3001-3004\nexit")
+	dropVlans := func() int {
+		gone := 0
+		for _, v := range vids {
+			if n, ok := k.Num(vmVlanStatus + "." + v); ok && n != 0 {
+				err := k.Set(i(vmVlanStatus+"."+v, 6))
+				k.Sayf("  destroy VLAN %s over SNMP: %v", v, err)
+			}
+			if n, ok := k.Num(vmVlanStatus + "." + v); !ok || n == 0 {
+				gone++
+			}
+		}
+		return gone
 	}
 	made := 0
 	for _, v := range vids {
@@ -196,6 +208,12 @@ func runVlanMoreProbe(k *labkit.Kit, a Args) int {
 		}
 	}
 	k.Check("test VLANs 3001 to 3004 made", made == 4, fmt.Sprintf("%d of 4", made))
+	if made != 4 {
+		gone := dropVlans()
+		ok := gone == 4 && values() == start
+		k.Check("the switch as before", ok)
+		return k.Finish(map[bool]string{true: "RESTORED OK", false: "NOT RESTORED"}[ok], false, "")
+	}
 
 	k.Section("Private VLAN", func() error {
 		merge("interface vlan 3002\nprivate-vlan isolated\nexit\ninterface vlan 3003\nprivate-vlan community\nexit\ninterface vlan 3001\nprivate-vlan primary\nprivate-vlan association add 3002-3003\nexit")
@@ -386,12 +404,7 @@ func runVlanMoreProbe(k *labkit.Kit, a Args) int {
 	})
 
 	merge("vlan database\nno vlan 3001-3004\nexit")
-	gone := 0
-	for _, v := range vids {
-		if n, ok := k.Num(vmVlanStatus + "." + v); !ok || n == 0 {
-			gone++
-		}
-	}
+	gone := dropVlans()
 	k.Check("test VLANs 3001 to 3004 removed", gone == 4, fmt.Sprintf("%d of 4", gone))
 	endPort := portSection()
 	k.Sayf("  end port section: %s", endPort)
