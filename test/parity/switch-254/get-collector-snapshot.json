@@ -8,7 +8,7 @@
  "expect": {
   "status": 200,
   "body": {
-   "at": 1797283364841,
+   "at": 1797286089937,
    "checks": {
     "alerts": [
      {
@@ -18,7 +18,7 @@
       "severity": "warning"
      }
     ],
-    "at": "2026-12-14T21:22:44.841Z",
+    "at": "2026-12-14T22:08:09.937Z",
     "scalars": {},
     "tables": {}
    },
@@ -9897,7 +9897,7 @@
      "ok": true
     },
     "cdp": [],
-    "collectedAt": "2026-12-14T21:22:44.585Z",
+    "collectedAt": "2026-12-14T22:08:09.715Z",
     "complete": true,
     "dhcp": {
      "relay": {
@@ -16742,7 +16742,7 @@
       "ports": []
      }
     },
-    "previousElapsedMs": 394,
+    "previousElapsedMs": 389,
     "product": {
      "detected": false,
      "features": {},
@@ -30387,8 +30387,8 @@
      }
     ],
     "readStats": {
-     "ms": 256,
-     "requests": 549,
+     "ms": 221,
+     "requests": 548,
      "settings": true
     },
     "routeTable": [
@@ -31260,6 +31260,14 @@
      "instances": [],
      "loopbackGuard": null,
      "mode": "rapid-pvst",
+     "mstp": {
+      "instances": [],
+      "istMaster": null,
+      "maxHops": 20,
+      "name": "00:00:5e:00:53:02",
+      "remainingHops": null,
+      "revision": 0
+     },
      "pathCostDefault": null,
      "ports": [
       {

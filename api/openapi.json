@@ -2109,120 +2109,827 @@
   "/api/admin/console": {
    "post": {
     "operationId": "post_api_admin_console",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "auto": {
+          "type": "boolean"
+         },
+         "baud": {
+          "type": "integer"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
     "responses": {
      "200": {
-      "description": "OK (not yet seen in a sample: the answer is not described)"
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "ok",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
      },
      "default": {
       "$ref": "#/components/responses/Error"
      }
     },
-    "x-verified": false,
+    "x-example": {
+     "body": {
+      "auto": false,
+      "baud": 9600,
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      }
+     },
+     "status": 200,
+     "url": "/api/admin/console"
+    },
+    "x-verified": true,
     "x-writes-switch": false
    }
   },
   "/api/admin/recurring": {
    "post": {
     "operationId": "post_api_admin_recurring",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "endDay": {
+          "type": "string"
+         },
+         "endTime": {
+          "type": "string"
+         },
+         "name": {
+          "type": "string"
+         },
+         "startDay": {
+          "type": "string"
+         },
+         "startTime": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
     "responses": {
      "200": {
-      "description": "OK (not yet seen in a sample: the answer is not described)"
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "key": {
+           "type": "string"
+          },
+          "name": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "key",
+          "name",
+          "ok",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
      },
      "default": {
       "$ref": "#/components/responses/Error"
      }
     },
-    "x-verified": false,
+    "x-example": {
+     "before": [
+      {
+       "body": {
+        "end": "",
+        "name": "office",
+        "start": "",
+        "target": {
+         "host": "192.0.2.10",
+         "port": 161,
+         "version": "2c"
+        }
+       },
+       "method": "POST",
+       "url": "/api/admin/time-range"
+      }
+     ],
+     "body": {
+      "endDay": "fri",
+      "endTime": "17:00",
+      "name": "office",
+      "startDay": "mon",
+      "startTime": "08:00",
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      }
+     },
+     "status": 200,
+     "url": "/api/admin/recurring"
+    },
+    "x-verified": true,
     "x-writes-switch": false
    }
   },
   "/api/admin/recurring/delete": {
    "post": {
     "operationId": "post_api_admin_recurring_delete",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "key": {
+          "type": "string"
+         },
+         "name": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
     "responses": {
      "200": {
-      "description": "OK (not yet seen in a sample: the answer is not described)"
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "deleted": {
+           "type": "boolean"
+          },
+          "key": {
+           "type": "string"
+          },
+          "name": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "deleted",
+          "key",
+          "name",
+          "ok",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
      },
      "default": {
       "$ref": "#/components/responses/Error"
      }
     },
-    "x-verified": false,
+    "x-example": {
+     "before": [
+      {
+       "body": {
+        "end": "",
+        "name": "office",
+        "start": "",
+        "target": {
+         "host": "192.0.2.10",
+         "port": 161,
+         "version": "2c"
+        }
+       },
+       "method": "POST",
+       "url": "/api/admin/time-range"
+      },
+      {
+       "body": {
+        "endDay": "fri",
+        "endTime": "17:00",
+        "name": "office",
+        "startDay": "mon",
+        "startTime": "08:00",
+        "target": {
+         "host": "192.0.2.10",
+         "port": 161,
+         "version": "2c"
+        }
+       },
+       "capture": {
+        "key": "key"
+       },
+       "method": "POST",
+       "url": "/api/admin/recurring"
+      }
+     ],
+     "body": {
+      "key": "<redacted>",
+      "name": "office",
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      }
+     },
+     "status": 200,
+     "url": "/api/admin/recurring/delete"
+    },
+    "x-verified": true,
     "x-writes-switch": false
    }
   },
   "/api/admin/status": {
    "post": {
     "operationId": "post_api_admin_status",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
     "responses": {
      "200": {
-      "description": "OK (not yet seen in a sample: the answer is not described)"
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "console": {
+           "properties": {
+            "auto": {
+             "type": "boolean"
+            },
+            "baud": {
+             "type": "integer"
+            }
+           },
+           "required": [
+            "auto",
+            "baud"
+           ],
+           "type": "object"
+          },
+          "host": {
+           "properties": {
+            "defaultName": {
+             "type": "string"
+            },
+            "name": {
+             "type": "string"
+            },
+            "userDefined": {
+             "type": "boolean"
+            }
+           },
+           "required": [
+            "defaultName",
+            "name",
+            "userDefined"
+           ],
+           "type": "object"
+          },
+          "timeRanges": {
+           "items": {
+            "properties": {
+             "active": {
+              "description": "Only seen as null in the samples, so its type is not described yet."
+             },
+             "end": {
+              "type": "string"
+             },
+             "name": {
+              "type": "string"
+             },
+             "recurring": {
+              "items": {
+               "properties": {
+                "days": {
+                 "type": "array"
+                },
+                "end": {
+                 "properties": {
+                  "day": {
+                   "type": "string"
+                  },
+                  "time": {
+                   "type": "string"
+                  }
+                 },
+                 "required": [
+                  "day",
+                  "time"
+                 ],
+                 "type": "object"
+                },
+                "key": {
+                 "type": "string"
+                },
+                "start": {
+                 "properties": {
+                  "day": {
+                   "type": "string"
+                  },
+                  "time": {
+                   "type": "string"
+                  }
+                 },
+                 "required": [
+                  "day",
+                  "time"
+                 ],
+                 "type": "object"
+                }
+               },
+               "required": [
+                "days",
+                "end",
+                "key",
+                "start"
+               ],
+               "type": "object"
+              },
+              "type": "array"
+             },
+             "start": {
+              "type": "string"
+             }
+            },
+            "required": [
+             "active",
+             "end",
+             "name",
+             "recurring",
+             "start"
+            ],
+            "type": "object"
+           },
+           "type": "array"
+          }
+         },
+         "required": [
+          "console",
+          "host",
+          "timeRanges"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
      },
      "default": {
       "$ref": "#/components/responses/Error"
      }
     },
-    "x-verified": false,
+    "x-example": {
+     "body": {
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      }
+     },
+     "status": 200,
+     "url": "/api/admin/status"
+    },
+    "x-verified": true,
     "x-writes-switch": false
    }
   },
   "/api/admin/system": {
    "post": {
     "operationId": "post_api_admin_system",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "hostDefault": {
+          "type": "boolean"
+         },
+         "hostName": {
+          "type": "string"
+         },
+         "location": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
     "responses": {
      "200": {
-      "description": "OK (not yet seen in a sample: the answer is not described)"
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "hostName": {
+           "properties": {
+            "refused": {
+             "type": "array"
+            },
+            "via": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "refused",
+            "via"
+           ],
+           "type": "object"
+          },
+          "location": {
+           "properties": {
+            "refused": {
+             "type": "array"
+            },
+            "via": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "refused",
+            "via"
+           ],
+           "type": "object"
+          },
+          "ok": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "ok"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
      },
      "default": {
       "$ref": "#/components/responses/Error"
      }
     },
-    "x-verified": false,
+    "x-example": {
+     "body": {
+      "location": "Rack 2, lab",
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      }
+     },
+     "status": 200,
+     "url": "/api/admin/system"
+    },
+    "x-verified": true,
     "x-writes-switch": false
    }
   },
   "/api/admin/time-range": {
    "post": {
     "operationId": "post_api_admin_time_range",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "end": {
+          "type": "string"
+         },
+         "name": {
+          "type": "string"
+         },
+         "start": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
     "responses": {
      "200": {
-      "description": "OK (not yet seen in a sample: the answer is not described)"
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "name": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "name",
+          "ok",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
      },
      "default": {
       "$ref": "#/components/responses/Error"
      }
     },
-    "x-verified": false,
+    "x-example": {
+     "body": {
+      "end": "",
+      "name": "office",
+      "start": "",
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      }
+     },
+     "status": 200,
+     "url": "/api/admin/time-range"
+    },
+    "x-verified": true,
     "x-writes-switch": false
    }
   },
   "/api/admin/time-range/change": {
    "post": {
     "operationId": "post_api_admin_time_range_change",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "end": {
+          "type": "string"
+         },
+         "name": {
+          "type": "string"
+         },
+         "start": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
     "responses": {
      "200": {
-      "description": "OK (not yet seen in a sample: the answer is not described)"
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "name": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "name",
+          "ok",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
      },
      "default": {
       "$ref": "#/components/responses/Error"
      }
     },
-    "x-verified": false,
+    "x-example": {
+     "before": [
+      {
+       "body": {
+        "end": "",
+        "name": "office",
+        "start": "",
+        "target": {
+         "host": "192.0.2.10",
+         "port": 161,
+         "version": "2c"
+        }
+       },
+       "method": "POST",
+       "url": "/api/admin/time-range"
+      }
+     ],
+     "body": {
+      "end": "2027-06-30 18:00",
+      "name": "office",
+      "start": "",
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/admin/time-range/change"
+    },
+    "x-verified": true,
     "x-writes-switch": false
    }
   },
   "/api/admin/time-range/delete": {
    "post": {
     "operationId": "post_api_admin_time_range_delete",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "name": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
     "responses": {
      "200": {
-      "description": "OK (not yet seen in a sample: the answer is not described)"
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "deleted": {
+           "type": "boolean"
+          },
+          "name": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "deleted",
+          "name",
+          "ok",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
      },
      "default": {
       "$ref": "#/components/responses/Error"
      }
     },
-    "x-verified": false,
+    "x-example": {
+     "body": {
+      "name": "office",
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      }
+     },
+     "status": 200,
+     "url": "/api/admin/time-range/delete"
+    },
+    "x-verified": true,
     "x-writes-switch": false
    }
   },
@@ -7403,75 +8110,454 @@
   "/api/mac-tables/aging": {
    "post": {
     "operationId": "post_api_mac_tables_aging",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "seconds": {
+          "type": "integer"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
     "responses": {
      "200": {
-      "description": "OK (not yet seen in a sample: the answer is not described)"
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "seconds": {
+           "type": "integer"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "ok",
+          "refused",
+          "seconds",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
      },
      "default": {
       "$ref": "#/components/responses/Error"
      }
     },
-    "x-verified": false,
+    "x-example": {
+     "body": {
+      "seconds": 120,
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      }
+     },
+     "status": 200,
+     "url": "/api/mac-tables/aging"
+    },
+    "x-verified": true,
     "x-writes-switch": false
    }
   },
   "/api/mac-tables/reserved": {
    "post": {
     "operationId": "post_api_mac_tables_reserved",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "action": {
+          "type": "string"
+         },
+         "frameType": {
+          "type": "string"
+         },
+         "mac": {
+          "type": "string"
+         },
+         "protocol": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
     "responses": {
      "200": {
-      "description": "OK (not yet seen in a sample: the answer is not described)"
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "action": {
+           "type": "string"
+          },
+          "mac": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "action",
+          "mac",
+          "ok",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
      },
      "default": {
       "$ref": "#/components/responses/Error"
      }
     },
-    "x-verified": false,
+    "x-example": {
+     "body": {
+      "action": "discard",
+      "frameType": "ethernet-v2",
+      "mac": "01:80:c2:00:00:0f",
+      "protocol": "0x88b5",
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      }
+     },
+     "status": 200,
+     "url": "/api/mac-tables/reserved"
+    },
+    "x-verified": true,
     "x-writes-switch": false
    }
   },
   "/api/mac-tables/reserved/change": {
    "post": {
     "operationId": "post_api_mac_tables_reserved_change",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "action": {
+          "type": "string"
+         },
+         "frameType": {
+          "type": "string"
+         },
+         "mac": {
+          "type": "string"
+         },
+         "protocol": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
     "responses": {
      "200": {
-      "description": "OK (not yet seen in a sample: the answer is not described)"
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "action": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "action",
+          "ok",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
      },
      "default": {
       "$ref": "#/components/responses/Error"
      }
     },
-    "x-verified": false,
+    "x-example": {
+     "before": [
+      {
+       "body": {
+        "action": "discard",
+        "frameType": "ethernet-v2",
+        "mac": "01:80:c2:00:00:0f",
+        "protocol": "0x88b5",
+        "target": {
+         "host": "192.0.2.10",
+         "port": 161,
+         "version": "2c"
+        }
+       },
+       "method": "POST",
+       "url": "/api/mac-tables/reserved"
+      }
+     ],
+     "body": {
+      "action": "bridge",
+      "frameType": "ethernet-v2",
+      "mac": "01:80:c2:00:00:0f",
+      "protocol": "0x88b5",
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      }
+     },
+     "status": 200,
+     "url": "/api/mac-tables/reserved/change"
+    },
+    "x-verified": true,
     "x-writes-switch": false
    }
   },
   "/api/mac-tables/reserved/delete": {
    "post": {
     "operationId": "post_api_mac_tables_reserved_delete",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "frameType": {
+          "type": "string"
+         },
+         "mac": {
+          "type": "string"
+         },
+         "protocol": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
     "responses": {
      "200": {
-      "description": "OK (not yet seen in a sample: the answer is not described)"
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "deleted": {
+           "type": "boolean"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "deleted",
+          "ok",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
      },
      "default": {
       "$ref": "#/components/responses/Error"
      }
     },
-    "x-verified": false,
+    "x-example": {
+     "body": {
+      "frameType": "ethernet-v2",
+      "mac": "01:80:c2:00:00:0f",
+      "protocol": "0x88b5",
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      }
+     },
+     "status": 200,
+     "url": "/api/mac-tables/reserved/delete"
+    },
+    "x-verified": true,
     "x-writes-switch": false
    }
   },
   "/api/mac-tables/status": {
    "post": {
     "operationId": "post_api_mac_tables_status",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
     "responses": {
      "200": {
-      "description": "OK (not yet seen in a sample: the answer is not described)"
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "aging": {
+           "properties": {
+            "max": {
+             "type": "integer"
+            },
+            "min": {
+             "type": "integer"
+            },
+            "seconds": {
+             "type": "integer"
+            }
+           },
+           "required": [
+            "max",
+            "min",
+            "seconds"
+           ],
+           "type": "object"
+          },
+          "reserved": {
+           "items": {
+            "properties": {
+             "action": {
+              "type": "string"
+             },
+             "frameType": {
+              "type": "string"
+             },
+             "key": {
+              "type": "string"
+             },
+             "mac": {
+              "type": "string"
+             },
+             "protocol": {
+              "type": "string"
+             }
+            },
+            "required": [
+             "action",
+             "frameType",
+             "key",
+             "mac",
+             "protocol"
+            ],
+            "type": "object"
+           },
+           "type": "array"
+          }
+         },
+         "required": [
+          "aging",
+          "reserved"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
      },
      "default": {
       "$ref": "#/components/responses/Error"
      }
     },
-    "x-verified": false,
+    "x-example": {
+     "body": {
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      }
+     },
+     "status": 200,
+     "url": "/api/mac-tables/status"
+    },
+    "x-verified": true,
     "x-writes-switch": false
    }
   },
@@ -23525,75 +24611,466 @@
   "/api/stp/mstp": {
    "post": {
     "operationId": "post_api_stp_mstp",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "name": {
+          "type": "string"
+         },
+         "revision": {
+          "type": "integer"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
     "responses": {
      "200": {
-      "description": "OK (not yet seen in a sample: the answer is not described)"
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ok": {
+           "type": "boolean"
+          },
+          "region": {
+           "properties": {
+            "refused": {
+             "type": "array"
+            },
+            "via": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "refused",
+            "via"
+           ],
+           "type": "object"
+          }
+         },
+         "required": [
+          "ok",
+          "region"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
      },
      "default": {
       "$ref": "#/components/responses/Error"
      }
     },
-    "x-verified": false,
+    "x-example": {
+     "body": {
+      "name": "lab-region",
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      }
+     },
+     "status": 200,
+     "url": "/api/stp/mstp"
+    },
+    "x-verified": true,
     "x-writes-switch": false
    }
   },
   "/api/stp/mstp/instance-priority": {
    "post": {
     "operationId": "post_api_stp_mstp_instance_priority",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "instance": {
+          "type": "integer"
+         },
+         "priority": {
+          "type": "integer"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
     "responses": {
      "200": {
-      "description": "OK (not yet seen in a sample: the answer is not described)"
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "instance": {
+           "type": "integer"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "priority": {
+           "type": "integer"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "instance",
+          "ok",
+          "priority",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
      },
      "default": {
       "$ref": "#/components/responses/Error"
      }
     },
-    "x-verified": false,
+    "x-example": {
+     "before": [
+      {
+       "body": {
+        "instance": 5,
+        "target": {
+         "host": "192.0.2.10",
+         "port": 161,
+         "version": "2c"
+        },
+        "vlans": "10-11"
+       },
+       "method": "POST",
+       "url": "/api/stp/mstp/vlans"
+      }
+     ],
+     "body": {
+      "instance": 5,
+      "priority": 4096,
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      }
+     },
+     "status": 200,
+     "url": "/api/stp/mstp/instance-priority"
+    },
+    "x-verified": true,
     "x-writes-switch": false
    }
   },
   "/api/stp/mstp/port": {
    "post": {
     "operationId": "post_api_stp_mstp_port",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "adminCost": {
+          "type": "integer"
+         },
+         "instance": {
+          "type": "integer"
+         },
+         "port": {
+          "type": "integer"
+         },
+         "priority": {
+          "type": "integer"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
     "responses": {
      "200": {
-      "description": "OK (not yet seen in a sample: the answer is not described)"
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "instance": {
+           "type": "integer"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "port": {
+           "type": "integer"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "instance",
+          "ok",
+          "port",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
      },
      "default": {
       "$ref": "#/components/responses/Error"
      }
     },
-    "x-verified": false,
+    "x-example": {
+     "before": [
+      {
+       "body": {
+        "instance": 5,
+        "target": {
+         "host": "192.0.2.10",
+         "port": 161,
+         "version": "2c"
+        },
+        "vlans": "10-11"
+       },
+       "method": "POST",
+       "url": "/api/stp/mstp/vlans"
+      }
+     ],
+     "body": {
+      "adminCost": 0,
+      "instance": 5,
+      "port": 1,
+      "priority": 32,
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      }
+     },
+     "status": 200,
+     "url": "/api/stp/mstp/port"
+    },
+    "x-verified": true,
     "x-writes-switch": false
    }
   },
   "/api/stp/mstp/vlans": {
    "post": {
     "operationId": "post_api_stp_mstp_vlans",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "instance": {
+          "type": "integer"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         },
+         "vlans": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
     "responses": {
      "200": {
-      "description": "OK (not yet seen in a sample: the answer is not described)"
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "instance": {
+           "type": "integer"
+          },
+          "made": {
+           "type": "boolean"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          },
+          "vlans": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "instance",
+          "made",
+          "ok",
+          "refused",
+          "via",
+          "vlans"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
      },
      "default": {
       "$ref": "#/components/responses/Error"
      }
     },
-    "x-verified": false,
+    "x-example": {
+     "body": {
+      "instance": 5,
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      },
+      "vlans": "10-11"
+     },
+     "status": 200,
+     "url": "/api/stp/mstp/vlans"
+    },
+    "x-verified": true,
     "x-writes-switch": false
    }
   },
   "/api/stp/mstp/vlans/remove": {
    "post": {
     "operationId": "post_api_stp_mstp_vlans_remove",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "instance": {
+          "type": "integer"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
     "responses": {
      "200": {
-      "description": "OK (not yet seen in a sample: the answer is not described)"
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "deleted": {
+           "type": "boolean"
+          },
+          "instance": {
+           "type": "integer"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          },
+          "vlans": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "deleted",
+          "instance",
+          "ok",
+          "refused",
+          "via",
+          "vlans"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
      },
      "default": {
       "$ref": "#/components/responses/Error"
      }
     },
-    "x-verified": false,
+    "x-example": {
+     "before": [
+      {
+       "body": {
+        "instance": 5,
+        "target": {
+         "host": "192.0.2.10",
+         "port": 161,
+         "version": "2c"
+        },
+        "vlans": "10-11"
+       },
+       "method": "POST",
+       "url": "/api/stp/mstp/vlans"
+      }
+     ],
+     "body": {
+      "instance": 5,
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      }
+     },
+     "status": 200,
+     "url": "/api/stp/mstp/vlans/remove"
+    },
+    "x-verified": true,
     "x-writes-switch": false
    }
   }
