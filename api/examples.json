@@ -819,6 +819,45 @@
    }
   ]
  },
+ "POST /api/security/dos-filter/add": {
+  "_why": "DoS prevention is set to all rules on top of the recording (off there): the app refuses a per-port filter otherwise.",
+  "body": {
+   "ifIndex": 4,
+   "kind": "syn",
+   "ip": "192.0.2.10",
+   "mask": "255.255.255.255",
+   "port": 80
+  },
+  "varbinds": [
+   [
+    "1.3.6.1.4.1.9.6.1.101.120.1.0",
+    2,
+    2
+   ]
+  ]
+ },
+ "POST /api/security/dos-filter/remove": {
+  "_why": "DoS prevention is set to all rules on top of the recording (off there): the app refuses a per-port filter otherwise.",
+  "body": {
+   "ifIndex": 4,
+   "kind": "syn",
+   "ip": "192.0.2.10",
+   "mask": "255.255.255.255",
+   "port": 80
+  },
+  "before": [
+   {
+    "route": "POST /api/security/dos-filter/add"
+   }
+  ],
+  "varbinds": [
+   [
+    "1.3.6.1.4.1.9.6.1.101.120.1.0",
+    2,
+    2
+   ]
+  ]
+ },
  "POST /api/stack/locate": {
   "body": {
    "unit": 1,

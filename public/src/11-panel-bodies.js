@@ -363,6 +363,7 @@
     if (key === 'qos') { paintQosPanel(s, body, p); return; }
     if (key === 'dhcp') { paintDhcpPanel(s, body, p); return; }
     if (key === 'dos') { paintDosPanel(s, body, p); return; }
+    if (DOS_FILTERS[key]) { paintDosFilterPanel(s, body, p, key); return; }
     if (key === 'fhs') { paintFhsPanel(s, body, p); return; }
     if (key === 'fhspol') { paintFhsPoliciesPanel(s, body, p); return; }
     if (key === 'fhsbind') { paintFhsBindingsPanel(s, body, p); return; }

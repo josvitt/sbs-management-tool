@@ -802,9 +802,31 @@ rsDHCP is V.38 (V = 1.3.6.1.4.1.9.6.1.101).
   back to 1 over SNMP). Undo switch-wide DoS values over SNMP, not with CLI
   "no" lines.
 - **Per-port rules** made from the CLI in "switch-wide rules only" mode
-  created nothing. The per-port tables (.7.1 SYN rate limits, .8.1 deny rules)
-  are read and shown, not written. The per-port SYN protection state table
-  (.13) has a row for ifIndex 1 to 416 and 1000 to 1007; the app never walks it.
+  created nothing. The per-port SYN protection state table (.13) has a row for
+  ifIndex 1 to 416 and 1000 to 1007; the app never walks it.
+- **Per-port filters** (the GUI's SYN Filtering, ICMP Filtering, IP Fragments
+  Filtering and SYN Rate Protection pages; dos-filters-probe and the
+  dos-filters lab test, .253, 4.1.9.92, 14 Dec 2026, both RESTORED OK). With
+  GlobalEnable at 2 (all rules):
+  - A filter is a row of rlSecuritySuiteDenyTypesTable (.8.1) indexed
+    ifIndex, type (1 SYN, 2 ICMP echo request, 3 fragments), address (4
+    arcs), mask (4 arcs), TCP port; RowStatus .6, createAndGo (4) alone in
+    the PDU, destroy (6) to remove. "All addresses" is 0.0.0.0 / 0.0.0.0. The
+    port is 0 for ICMP and fragments, and 0 is "all ports" for SYN: running
+    shows it as `security-suite deny syn add any any`. Port 65553 (the MIB's
+    "all ports") is taken too but makes a separate row that running shows
+    as port 65553, so the app sends 0.
+  - A SYN rate limit is a row of rlSecuritySuiteDoSSynAttackTable (.7.1)
+    indexed ifIndex, address, mask; the rate (.4) and createAndGo (.6) in one
+    PDU are taken. A row made from the CLI (`security-suite dos syn-attack
+    300 192.0.2.20 255.255.255.255` under the interface) has the same index
+    and values.
+  - Running writes the deny rules with `add` (`security-suite deny icmp add
+    192.0.2.0 255.255.255.0`); the same lines without `add`, merged over
+    TFTP, made nothing.
+  - The app refuses a filter while the mode is off or switch-wide rules only,
+    before anything is sent: the GUI shows these pages only with
+    System-Level and Interface-Level Prevention.
 
 ## IPv6 addressing (`switch-ipv6.js`, `31-ipv6-addressing.js`)
 

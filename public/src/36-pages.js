@@ -47,7 +47,8 @@
         { title: 'SSH Server', kids: [['ssh', 'SSH User Authentication'], ['sshalg', 'SSH Server Algorithm']] },
         ['tcpudp', 'TCP/UDP Services'], ['portsec', 'Port Security'],
         { title: '802.1X Authentication', kids: [['dot1x', 'Properties'], ['dot1xport', 'Port Authentication']] },
-        { title: 'Denial of Service Prevention', kids: [['dos', 'Security Suite Settings'], ['dosmartian', 'Martian Addresses']] },
+        { title: 'Denial of Service Prevention', kids: [['dos', 'Security Suite Settings'], ['dosmartian', 'Martian Addresses'],
+          ['dossyn', 'SYN Filtering'], ['dosrate', 'SYN Rate Protection'], ['dosicmp', 'ICMP Filtering'], ['dosfrag', 'IP Fragments Filtering']] },
         { title: 'IPv6 First Hop Security', kids: [['fhs', 'FHS Settings'], ['fhsbind', 'Neighbor Binding Table'], ['fhsstats', 'FHS Statistics']] }] },
       { title: 'Access Control', kids: [['aclmac', 'MAC-Based ACL'], ['acl', 'IPv4-Based ACL'], ['aclv6', 'IPv6-Based ACL']] },
       { title: 'Quality of Service', kids: [
@@ -126,6 +127,10 @@
     dot1xport: { title: 'Port Authentication' },
     dos: { title: 'Security Suite Settings' },
     dosmartian: { title: 'Martian Addresses' },
+    dossyn: { title: 'SYN Filtering' },
+    dosrate: { title: 'SYN Rate Protection' },
+    dosicmp: { title: 'ICMP Filtering' },
+    dosfrag: { title: 'IP Fragments Filtering' },
     fhs: { title: 'FHS Settings' },
     fhsbind: { title: 'Neighbor Binding Table' },
     fhsstats: { title: 'FHS Statistics' },
@@ -1190,7 +1195,7 @@
   const FIND_WORDS = {
     home: 'dashboard status overview',
     activity: 'syslog log server remote logging traps',
-    ports: 'interface speed duplex description shutdown mtu negotiation',
+    ports: 'interface speed duplex description shutdown mtu negotiation etherlike counters',
     lag: 'port channel port-channel etherchannel lacp bundle',
     vlanports: 'trunk access port switchport tagged untagged native',
     vlans: 'vlan database create add new',
@@ -1261,9 +1266,12 @@
     for (const b of BUILTIN) {
       const pages = b.pages ? Object.keys(b.pages) : [b.page];
       for (const pg of pages) {
+        if (!PAGES[pg]) continue;
         const t = (b.pages && b.pages[pg] && b.pages[pg].title) || b.title;
-        if (!PAGES[pg] || t === PAGES[pg].title) continue;
-        out.push({ label: t, where: (navOf(pg) || {}).label || PAGES[pg].title, go: () => { showPage(s, pg); setTimeout(() => { const c = document.getElementById('card-b_' + b.key); if (c) c.scrollIntoView({ block: 'start' }); }, 50); } });
+        const where = (navOf(pg) || {}).label || PAGES[pg].title;
+        const go = () => { showPage(s, pg); setTimeout(() => { const c = document.getElementById('card-b_' + b.key); if (c) c.scrollIntoView({ block: 'start' }); }, 50); };
+        if (t !== PAGES[pg].title) out.push({ label: t, where, words: b.words, go });
+        for (const a of b.also || []) out.push({ label: a, where, go });
       }
     }
     const extra = [['Save to startup', 'config'], ['Download the configuration', 'cfgdl'], ['show tech-support', 'cfgdl'], ['Install firmware', 'firmware'],

@@ -23,23 +23,23 @@ switch's Port Settings page, and on the app's.
 - Configuration Wizards | **not in the app**
 - Search | **not in the app**
 - Status and Statistics | **not in the app**
-  - System Summary | Watch > Health (Hardware card) and the switch plate
-  - CPU Utilization | Watch > Health (readings)
+  - System Summary | Watch > Health (Health and Power) and the switch plate
+  - CPU Utilization | Watch > Health (the CPU and CPU input rate readings)
   - Port Utilization | **not in the app**
   - Interface | Port Management > Port Settings (port detail counters)
   - Etherlike | Port Management > Port Settings (port detail counters)
   - GVRP | **not in the app**
   - 802.1x EAP | **not in the app**
   - ACL | Access Control > IPv4-Based ACL (Packets denied)
-  - Hardware Resource Utilization | Watch > Drops and hardware (Hardware tables)
-  - Health and Power | Watch > Health (Hardware card)
+  - Hardware Resource Utilization | Watch > Drops and hardware (Hardware Resource Utilization)
+  - Health and Power | Watch > Health (Health and Power)
   - SPAN & RSPAN | Maintain > Diagnostics > SPAN & RSPAN (local SPAN sessions)
     - RSPAN VLAN | **not in the app**
     - Session Destinations | Maintain > Diagnostics > SPAN & RSPAN
     - Session Sources | Maintain > Diagnostics > SPAN & RSPAN
   - Diagnostics | **not in the app**
     - Copper Test | Port detail, Diagnostics tab (cable test)
-    - Optical Module Status | Watch > Health (Hardware, SFP modules)
+    - Optical Module Status | Watch > Health (Health and Power, Optical Module Status)
     - Tech-Support Information | Maintain > Configuration > Backup and tech-support
   - Onboard Packet Capture | Maintain > Diagnostics > Onboard Packet Capture
     - Capture Point Settings | Maintain > Diagnostics > Onboard Packet Capture
@@ -54,9 +54,9 @@ switch's Port Settings page, and on the app's.
     - sFlow Receivers | Maintain > Diagnostics > sFlow
     - sFlow Interface Settings | Maintain > Diagnostics > sFlow
     - sFlow Statistics | **not in the app**
-  - View Log | Watch > Events and logs (Switch log)
-    - RAM Memory | Watch > Events and logs (Switch log)
-    - Flash Memory | Watch > Events and logs (Switch log, Unexpected restarts)
+  - View Log | Watch > Events and logs (View Log)
+    - RAM Memory | Watch > Events and logs (View Log)
+    - Flash Memory | Watch > Events and logs (View Log, Unexpected restarts)
 - Administration | **not in the app**
   - System Settings | The switch plate (name, location, contact)
   - IOS Configuration Conversion | **not in the app**
@@ -73,7 +73,7 @@ switch's Port Settings page, and on the app's.
     - Time Range | **not in the app**
     - Recurring Range | **not in the app**
   - System Log | Watch > Events and logs
-    - Log Settings | Watch > Events and logs
+    - Log Settings | Watch > Events and logs (View Log)
     - Remote Log Servers | Watch > Events and logs
   - File Management | Maintain > File Management
     - Firmware Operations | Maintain > File Management > Firmware Operations
@@ -85,7 +85,7 @@ switch's Port Settings page, and on the app's.
     - PNP Settings | Administration > PNP > PNP Settings (every setting)
     - PNP Session | Administration > PNP > PNP Settings (shown: what it is doing now and when it next looks)
   - Reboot | Maintain > Reboot
-  - Hardware Resources | Watch > Drops and hardware (Hardware tables, shown only)
+  - Hardware Resources | Watch > Drops and hardware (Hardware Resource Utilization, shown only)
   - Discovery - Bonjour | **not in the app**
   - Discovery - LLDP | Administration > Discovery - LLDP
     - Properties | Administration > Discovery - LLDP > Properties
@@ -121,7 +121,7 @@ switch's Port Settings page, and on the app's.
   - PoE | Port Management > PoE
     - Properties | Port Management > PoE > Properties
     - Settings | Port Management > PoE > Settings
-    - Statistics | Watch > Health (PoE, under the front panel)
+    - Statistics | Watch > Health (PoE Statistics, under the front panel)
   - Green Ethernet | Port Management > Green Ethernet
     - Properties | Port Management > Green Ethernet > Properties
     - Port Settings | Port detail, Green Ethernet tab
@@ -293,7 +293,7 @@ switch's Port Settings page, and on the app's.
   - TCP/UDP Services | Security > TCP/UDP Services
   - Storm Control | Security > Port Security; port detail, Security tab; Watch > Drops and hardware
     - Storm Control Settings | Security > Port Security; port detail, Security tab
-    - Storm Control Statistics | Watch > Drops and hardware (Storm control drops)
+    - Storm Control Statistics | Watch > Drops and hardware (Storm Control Statistics)
   - Port Security | Security > Port Security
   - 802.1X Authentication | Security > 802.1X Authentication
     - Properties | Security > 802.1X Authentication > Properties
@@ -309,10 +309,10 @@ switch's Port Settings page, and on the app's.
     - Security Suite Settings | Security > Denial of Service Prevention > Security Suite Settings
     - SYN Protection | Security > Denial of Service Prevention > Security Suite Settings
     - Martian Addresses | Security > Denial of Service Prevention > Martian Addresses
-    - SYN Filtering | **not in the app**
-    - SYN Rate Protection | **not in the app**
-    - ICMP Filtering | **not in the app**
-    - IP Fragments Filtering | **not in the app**
+    - SYN Filtering | Security > Denial of Service Prevention > SYN Filtering
+    - SYN Rate Protection | Security > Denial of Service Prevention > SYN Rate Protection
+    - ICMP Filtering | Security > Denial of Service Prevention > ICMP Filtering
+    - IP Fragments Filtering | Security > Denial of Service Prevention > IP Fragments Filtering
   - IP Source Guard | IPv4 Configuration > DHCP Snooping/Relay (for now)
     - Properties | IPv4 Configuration > DHCP Snooping/Relay (for now)
     - Interface Settings | IPv4 Configuration > DHCP Snooping/Relay (for now)
@@ -374,7 +374,7 @@ switch's Port Settings page, and on the app's.
   - QoS Statistics | **not in the app**
     - Single Policer Statistics | **not in the app**
     - Aggregate Policer Statistics | **not in the app**
-    - Queue Statistics | Watch > Drops and hardware (Queue drops)
+    - Queue Statistics | Watch > Drops and hardware (Queue Statistics)
 - SNMP | SNMP
   - Engine ID | **not in the app**
   - Views | SNMP > Groups (each group's views)

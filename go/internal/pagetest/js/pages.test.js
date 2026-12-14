@@ -67,6 +67,7 @@ test('the section list is Watch, Configure and Maintain; Configure is the switch
   assert.deepEqual(folder(1, 'Quality of Service'), ['General', 'QoS Basic Mode', 'QoS Advanced Mode']);
   assert.deepEqual(folder(1, 'SNMP'), ['Groups', 'Users', 'Communities', 'Notification Recipients SNMPv1,2']);
   assert.deepEqual(folder(2, 'Diagnostics'), ['Onboard Packet Capture', 'SPAN & RSPAN', 'RMON', 'sFlow', 'Ping', 'Traceroute', 'Locate Device']);
+  assert.deepEqual(folder(1, 'Security', 'Denial of Service Prevention'), ['Security Suite Settings', 'Martian Addresses', 'SYN Filtering', 'SYN Rate Protection', 'ICMP Filtering', 'IP Fragments Filtering']);
 });
 
 // The names the switch's own web page uses (docs/GUI-COVERAGE.md, read from
