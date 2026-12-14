@@ -10,10 +10,10 @@
   // Each page, by its card key: the switch's names for the page and its
   // table, the filter kind the server takes, and what the filter does.
   const DOS_FILTERS = {
-    dossyn: { kind: 'syn', page: 'SYN Filtering', table: 'SYN Filtering Table', what: 'Drops TCP connection requests (SYN) arriving on the interface for these addresses and TCP ports.' },
-    dosrate: { kind: 'rate', page: 'SYN Rate Protection', table: 'SYN Rate Protection Table', what: 'Limits how many TCP connection requests (SYN) a second the interface passes on to these addresses.' },
-    dosicmp: { kind: 'icmp', page: 'ICMP Filtering', table: 'ICMP Filtering Table', what: 'Drops ping requests (ICMP echo) arriving on the interface for these addresses.' },
-    dosfrag: { kind: 'fragmented', page: 'IP Fragments Filtering', table: 'IP Fragments Filtering Table', what: 'Drops fragmented IPv4 packets arriving on the interface for these addresses.' }
+    dossyn: { kind: 'syn', add: 'Add SYN filter', page: 'SYN Filtering', table: 'SYN Filtering Table', what: 'Drops TCP connection requests (SYN) arriving on the interface for these addresses and TCP ports.' },
+    dosrate: { kind: 'rate', add: 'Add SYN rate limit', page: 'SYN Rate Protection', table: 'SYN Rate Protection Table', what: 'Limits how many TCP connection requests (SYN) a second the interface passes on to these addresses.' },
+    dosicmp: { kind: 'icmp', add: 'Add ICMP filter', page: 'ICMP Filtering', table: 'ICMP Filtering Table', what: 'Drops ping requests (ICMP echo) arriving on the interface for these addresses.' },
+    dosfrag: { kind: 'fragmented', add: 'Add IP fragments filter', page: 'IP Fragments Filtering', table: 'IP Fragments Filtering Table', what: 'Drops fragmented IPv4 packets arriving on the interface for these addresses.' }
   };
   // The switch's Known ports, in its order.
   const DOS_KNOWN_PORTS = [['HTTP', 80], ['FTP-Control', 21], ['FTP-Data', 20], ['SSH', 22], ['Telnet', 23], ['SMTP', 25]];
@@ -35,7 +35,7 @@
   const dosPortWords = (n) => {
     if (!n) return 'All ports';
     const k = DOS_KNOWN_PORTS.find((x) => x[1] === n);
-    return k ? k[0] + ' (' + n + ')' : String(n);
+    return k ? n + ' (' + k[0] + ')' : String(n);
   };
 
   // A mask from "255.255.255.0" or a prefix length ("24" or "/24").
@@ -68,7 +68,7 @@
       return;
     }
     if (!s._ktReconcile) {
-      setHeadActions(p, headBtn('+ Add', () => openTabbedPopout(s, 'Add ' + def.page.replace(/ Protection$| Filtering$/, '') + ' filter',
+      setHeadActions(p, headBtn('+ Add', () => openTabbedPopout(s, def.add,
         [{ label: def.page, fill: (pane, close) => buildDosFilterForm(s, key, pane, close) }], []), 'Add a filter to the ' + def.table));
       body.appendChild(el('div', 'card-sub', def.what));
     }
