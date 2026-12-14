@@ -27,6 +27,9 @@ func TestReservedIndexDecoding(t *testing.T) {
 	if !ok || mac != "01:80:c2:00:00:0f" || encap != 2 || reservedProtocol(encap, proto) != "0x88cc" {
 		t.Errorf("%v %v %v %v", mac, encap, proto, ok)
 	}
+	if p := reservedProtocol(3, []int{66, 66, 0, 0, 0}); p != "0x4242" {
+		t.Errorf("llc first %v", p)
+	}
 	// With a length byte before the five protocol bytes.
 	_, encap, proto, ok = reservedOfIndex([]int{1, 128, 194, 0, 0, 15, 4, 5, 0, 0, 12, 32, 0})
 	if !ok || encap != 4 || reservedProtocol(encap, proto) != "0x00000c2000" {
@@ -54,7 +57,7 @@ func TestMacTablesWritesSendOnePDUEach(t *testing.T) {
 	if _, err := r.AddReserved(add); err != nil {
 		t.Fatal(err)
 	}
-	ix := "1.128.194.0.0.15.2.0.0.0.136.204"
+	ix := "1.128.194.0.0.15.2.136.204.0.0.0"
 	if got := sent(sw); len(got) != 1 || got[0] != V+".144.1.1.4."+ix+"=2 "+V+".144.1.1.5."+ix+"=4" {
 		t.Errorf("add %q", got)
 	}

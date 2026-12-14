@@ -70,7 +70,7 @@ func runMacTablesPages(k *labkit.Kit, a Args) int {
 		labkit.Wait(2 * time.Second)
 		k.Sayf("  merge: %s", orOK(errText(err)))
 		k.Say("  rows: " + rawWalk(k, mtReserved))
-		k.Say("  running: " + runningLines(k, "bridge reserved-address"))
+		k.Say("  running: " + runningWith(k, "reserved"))
 		var undo []string
 		for _, l := range mtCliLines {
 			f := strings.Fields(l)
@@ -112,7 +112,7 @@ func runMacTablesPages(k *labkit.Kit, a Args) int {
 			k.Say("  taken as: " + via(x))
 		}
 		k.Say("  rows: " + rawWalk(k, mtReserved))
-		k.Say("  running: " + runningLines(k, "bridge reserved-address"))
+		k.Say("  running: " + runningWith(k, "reserved"))
 		s := k.Post("/api/mac-tables/status", nil)
 		k.Say("  as read: " + s.J("reserved").String())
 		for _, row := range mtAppRows {
@@ -129,7 +129,7 @@ func runMacTablesPages(k *labkit.Kit, a Args) int {
 		ch["action"] = "bridge"
 		c := k.Post("/api/mac-tables/reserved/change", ch)
 		k.Check("action changed to bridge", c.HTTPOK, detail(c))
-		k.Say("  running: " + runningLines(k, "bridge reserved-address"))
+		k.Say("  running: " + runningWith(k, "reserved"))
 		for _, row := range mtAppRows {
 			d := k.Post("/api/mac-tables/reserved/delete", row)
 			k.Check("deleted "+row["mac"].(string), d.HTTPOK, detail(d))
@@ -162,4 +162,19 @@ func firstN(s string, n int) string {
 		f = append(f[:n], "…")
 	}
 	return strings.Join(f, " ")
+}
+
+// runningWith are the running config's lines that hold word anywhere.
+func runningWith(k *labkit.Kit, word string) string {
+	t, err := k.FetchConfig("running", 60*time.Second)
+	if err != nil {
+		return "fetch failed: " + err.Error()
+	}
+	var got []string
+	for _, l := range strings.Split(t, "\n") {
+		if strings.Contains(l, word) {
+			got = append(got, strings.TrimSpace(l))
+		}
+	}
+	return labkit.JSON(got)
 }

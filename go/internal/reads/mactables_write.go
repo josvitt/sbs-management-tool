@@ -38,7 +38,8 @@ func (r *R) SetAgingTime(v any) (M, error) {
 type reservedSpec struct {
 	mac    []byte
 	encap  int
-	proto  []byte // five bytes
+	proto  []byte // five bytes, a shorter id at the start
+	alt    []byte // the same id at the end of the five bytes, or nil
 	action int    // 1 bridge, 2 discard; 0 when not given
 }
 
@@ -76,7 +77,11 @@ func checkReserved(b map[string]any, needAction bool) (reservedSpec, error) {
 		if s.encap == 2 && (len(p) < 2 || p[0] < 0x06) {
 			return s, Fail("An Ethernet V2 protocol must be from 0x0600 to 0xffff.")
 		}
-		copy(s.proto[5-len(p):], p)
+		copy(s.proto, p)
+		if len(p) < 5 {
+			s.alt = make([]byte, 5)
+			copy(s.alt[5-len(p):], p)
+		}
 	}
 	switch strings.ToLower(jsOrEmpty(b["action"])) {
 	case "bridge":
@@ -91,12 +96,15 @@ func checkReserved(b map[string]any, needAction bool) (reservedSpec, error) {
 	return s, nil
 }
 
-// indexes are the row's index, as the MIB says (five protocol bytes with no
-// length) and with a length byte, which some agents add.
+// indexes are the row's index as the MIB says (five protocol bytes with no
+// length), a two-byte id first at the start of the five, then at their end.
 func (s reservedSpec) indexes() []string {
 	head := joinInts(bytesToInts(s.mac), ".") + "." + strconv.Itoa(s.encap) + "."
-	p := joinInts(bytesToInts(s.proto), ".")
-	return []string{head + p, head + "5." + p}
+	out := []string{head + joinInts(bytesToInts(s.proto), ".")}
+	if s.alt != nil {
+		out = append(out, head+joinInts(bytesToInts(s.alt), "."))
+	}
+	return out
 }
 
 // reservedRow is the row the switch holds for s, or nil.
@@ -134,7 +142,7 @@ func (r *R) AddReserved(b map[string]any) (M, error) {
 		col := func(c int) string { return reservedTable + "." + strconv.Itoa(c) + "." + ix }
 		suffix := ""
 		if i == 1 {
-			suffix = ", length-prefixed protocol"
+			suffix = ", the protocol at the end"
 		}
 		forms = append(forms,
 			Form{"createAndGo with the action" + suffix, [][]SetVBAlias{{I(col(4), s.action), I(col(5), RowCreateAndGo)}}},

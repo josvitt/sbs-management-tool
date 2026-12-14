@@ -39,14 +39,21 @@ func frameTypeName(code int) string {
 
 // reservedProtocol is the protocol id as the page shows it: 0x and the
 // bytes the frame type uses (0x88cc, 0x4242, 0x00000c2000), or nil for all.
+// A two-byte id sits in the first two of the five bytes (the switch answers
+// "The protocol ID is out of range" to one in the last two, 4.1.9.92), but
+// one in the last two is read too.
 func reservedProtocol(encap int, b []int) any {
 	n := reservedProtoBytes[encap]
 	if n == 0 || len(b) < n {
 		return nil
 	}
+	use := b[len(b)-n:]
+	if n < len(b) && (b[0] != 0 || b[1] != 0) {
+		use = b[:n]
+	}
 	var sb strings.Builder
 	sb.WriteString("0x")
-	for _, x := range b[len(b)-n:] {
+	for _, x := range use {
 		h := strconv.FormatInt(int64(x), 16)
 		if len(h) < 2 {
 			h = "0" + h
