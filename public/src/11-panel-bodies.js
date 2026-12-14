@@ -388,6 +388,9 @@
     if (key === 'consoleset') { paintConsolePanel(s, body, p); return; }
     if (key === 'macaging') { paintAgingPanel(s, body, p); return; }
     if (key === 'macreserved') { paintReservedPanel(s, body, p); return; }
+    if (key === 'cdpif') { paintCdpIfPanel(s, body, p); return; }
+    if (key === 'cdplocal') { paintCdpLocalPanel(s, body, p); return; }
+    if (key === 'cdpstats') { paintCdpStatsPanel(s, body, p); return; }
     if (key === 'mstpprops') { paintMstpPropsPanel(s, body, p); return; }
     if (key === 'mstpinst') { paintMstpInstPanel(s, body, p); return; }
     if (key === 'mstpif') { paintMstpIfPanel(s, body, p); return; }

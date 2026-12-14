@@ -24,15 +24,18 @@ var budget = map[string]struct{ health, settings int64 }{
 	// raised settings from 330: +10 for IPv6 first hop security, and the QoS
 	// read also takes the DSCP override and out of profile maps (64 rows
 	// each), iSCSI, TCP congestion avoidance, VLAN rate limits and the
-	// advanced mode tables (about 22 requests).
-	"switch-253": {245, 365},
+	// advanced mode tables (about 22 requests). 2.107.0 raised it to 380
+	// for the CDP pages: each port's CDP status, mismatch syslog choices
+	// and CDP packet counters (13 requests).
+	"switch-253": {245, 380},
 	// C1300X: no vendor interface table, so the list of ports comes from
 	// IF-MIB, which lists the whole stack's ifIndex space.
 	// 2.105.0: 218 with the QoS additions and IPv6 first hop security together.
 	"switch-254": {360, 225},
 	// Two C1300 units as one stack: twice the ports, plus the stack's
 	// units, stacking ports and per-unit health (health/stack.go).
-	"switch-stack": {170, 540},
+	// 2.107.0: +8 for the CDP pages.
+	"switch-stack": {170, 550},
 }
 
 func measure(t *testing.T, name string, read func(db *mib.DB, target map[string]any)) int64 {

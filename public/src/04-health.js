@@ -75,6 +75,10 @@
     // MAC Address Tables: the aging time and the reserved addresses (46-mactables.js).
     { key: 'macaging', title: 'Dynamic Address Settings', page: 'macaging', needs: () => true },
     { key: 'macreserved', title: 'Reserved MAC Addresses', page: 'macreserved', untitled: true, needs: () => true },
+    // Discovery - CDP: Interface Settings, CDP Local Information and CDP Statistics (48-cdp.js).
+    { key: 'cdpif', title: 'Interface Settings', page: 'cdpif', untitled: true, needs: () => true },
+    { key: 'cdplocal', title: 'CDP Local Information', page: 'cdplocal', untitled: true, needs: () => true },
+    { key: 'cdpstats', title: 'CDP Statistics', page: 'cdpstats', untitled: true, needs: () => true },
     { key: 'stackmgmt', title: 'Stack Management', page: 'stack', untitled: true, needs: () => true },
     { key: 'system', title: 'Clock and time servers', page: 'system', needs: () => true,
       pages: { system: { title: 'System Time and SNTP', sections: ['Clock', 'SNTP unicast', 'SNTP multicast and anycast', 'SNTP authentication'] },
@@ -1441,6 +1445,9 @@
     recurring: [],
     macaging: [],
     macreserved: [],
+    cdpif: ['cdp'],
+    cdplocal: [],
+    cdpstats: [],
     mstpprops: [],
     mstpinst: [],
     mstpif: [],

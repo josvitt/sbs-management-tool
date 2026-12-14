@@ -26,6 +26,7 @@ func (s *Server) writeRoutes() {
 	s.stackWrites()
 	s.adminWrites()
 	s.macTableWrites()
+	s.cdpWrites()
 }
 
 // localAddressFor is this machine's own
@@ -602,6 +603,19 @@ func (s *Server) adminWrites() {
 		return r.AddRecurring(pick(b, "name", "days", "startDay", "startTime", "endDay", "endTime"))
 	})
 	w("/api/admin/recurring/delete", "Recurring range deleted", func(r *R, b map[string]any) (M, error) { return r.DeleteRecurring(pick(b, "name", "key")) })
+}
+
+// The CDP pages: Interface Settings and CDP Statistics (reads/cdp_write.go).
+var cdpUserError = regexp.MustCompile(`Name a|outside|must`)
+
+func (s *Server) cdpWrites() {
+	w := func(path, what string, fn writeFn) { s.writeRoute("cdpsettings", path, what, fn, cdpUserError, nil) }
+	type M = reads.M
+	type R = reads.R
+	w("/api/cdp/interface", "CDP interface settings changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetCdpInterface(pick(b, "ifIndex", "enabled", "logVoice", "logNative", "logDuplex"))
+	})
+	w("/api/cdp/clear-counters", "CDP counters cleared", func(r *R, b map[string]any) (M, error) { return r.ClearCdpCounters(b["ifIndex"]) })
 }
 
 // The MAC Address Tables pages: Dynamic Address Settings and Reserved MAC
