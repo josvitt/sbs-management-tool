@@ -52,11 +52,11 @@ test('the section list is Watch, Configure and Maintain; Configure is the switch
     for (const t of path.slice(1)) it = it.kids.find((k) => !Array.isArray(k) && k.title === t);
     return entryNames(it.kids);
   };
-  assert.deepEqual(folder(1, 'Administration'), ['System Settings', 'Console Settings', 'Stack Management', 'Bluetooth Settings', 'User Accounts', 'Time Settings',
+  assert.deepEqual(folder(1, 'Administration'), ['System Settings', 'Console Settings', 'Stack Management', 'Bluetooth Settings', 'User Accounts', 'Idle Session Timeout', 'Time Settings',
     'Cisco Business Dashboard Settings', 'PNP', 'Discovery - Bonjour', 'Discovery - LLDP', 'Discovery - CDP']);
   assert.deepEqual(folder(1, 'Administration', 'Time Settings'), ['System Time', 'SNTP Unicast', 'SNTP Multicast/Anycast', 'SNTP Authentication', 'Time Range', 'Recurring Range']);
   assert.deepEqual(folder(1, 'Administration', 'Discovery - CDP'), ['Properties', 'Interface Settings', 'CDP Local Information', 'CDP Neighbor Information', 'CDP Statistics']);
-  assert.deepEqual(folder(1, 'Administration', 'Discovery - LLDP'), ['Properties', 'LLDP MED Network Policy', 'LLDP MED Port Settings', 'LLDP Port Status', 'LLDP Local Information', 'LLDP Neighbor Information', 'LLDP Statistics']);
+  assert.deepEqual(folder(1, 'Administration', 'Discovery - LLDP'), ['Properties', 'Port Settings', 'LLDP MED Network Policy', 'LLDP MED Port Settings', 'LLDP Port Status', 'LLDP Local Information', 'LLDP Neighbor Information', 'LLDP Statistics']);
   assert.deepEqual(folder(1, 'Port Management'), ['Port Settings', 'Error Recovery Settings', 'Loopback Detection Settings', 'Link Aggregation', 'UDLD', 'PoE', 'Green Ethernet']);
   assert.deepEqual(folder(1, 'Port Management', 'PoE'), ['Properties', 'Settings']);
   assert.deepEqual(folder(1, 'Smartport'), ['Properties', 'Smartport Type Settings', 'Interface Settings']);
@@ -65,10 +65,12 @@ test('the section list is Watch, Configure and Maintain; Configure is the switch
   assert.deepEqual(folder(1, 'VLAN Management', 'VLAN Translation'), ['VLAN Mapping', 'Protocol Handling']);
   assert.deepEqual(folder(1, 'VLAN Management', 'Access Port Multicast TV VLAN'), ['Multicast Group to VLAN', 'Port Multicast VLAN Membership']);
   assert.deepEqual(folder(1, 'VLAN Management', 'Customer Port Multicast TV VLAN'), ['CPE VLAN to VLAN', 'Port Multicast VLAN Membership']);
-  assert.deepEqual(folder(1, 'VLAN Management', 'Voice VLAN'), ['Properties', 'Auto Voice VLAN']);
+  assert.deepEqual(folder(1, 'VLAN Management', 'Voice VLAN'), ['Properties', 'Auto Voice VLAN', 'Telephony OUI Interface']);
   assert.deepEqual(folder(1, 'VLAN Management', 'Auto-Surveillance VLAN'), ['ASV General Settings', 'ASV Interface Settings']);
   assert.deepEqual(folder(1, 'VLAN Management', 'VLAN Groups'), ['MAC-Based Groups', 'MAC-Based Groups to VLAN', 'Subnet-Based Groups', 'Subnet-Based Groups to VLAN',
     'Protocol-Based Groups', 'Protocol-Based Groups to VLAN']);
+  assert.deepEqual(folder(1, 'Port Management', 'UDLD'), ['UDLD Global Settings', 'UDLD Interface Settings']);
+  assert.deepEqual(folder(1, 'Port Management', 'Green Ethernet'), ['Properties', 'Port Settings']);
   assert.deepEqual(folder(1, 'Spanning Tree'), ['STP Status & Global Settings', 'STP Interface Settings', 'MSTP', 'PVST']);
   assert.deepEqual(folder(1, 'Spanning Tree', 'MSTP'), ['MSTP Properties', 'MSTP Instance Settings', 'MSTP Interface Settings', 'VLAN to MSTP Instance']);
   assert.deepEqual(folder(1, 'Spanning Tree', 'PVST'), ['PVST VLAN Settings', 'PVST Interface Settings', 'PVST Inconsistent Ports']);
@@ -86,11 +88,14 @@ test('the section list is Watch, Configure and Maintain; Configure is the switch
   assert.deepEqual(folder(1, 'General IP Configuration', 'IPDT'), ['IP Device Tracking Mapping', 'IP Device Tracking Settings']);
   assert.deepEqual(folder(1, 'IPv4 Configuration', 'DHCP Snooping/Relay'), ['Properties', 'Option 82 Settings']);
   assert.deepEqual(folder(1, 'IPv4 Configuration', 'DHCP Server'), ['Properties', 'Network Pools', 'Excluded Addresses', 'Static Hosts', 'DHCP Options', 'Address Binding']);
-  assert.deepEqual(folder(1, 'Security'), ['General', 'RADIUS Server', 'Dynamic Authorization Server', 'Login Settings', 'Who is signed in',
+  assert.deepEqual(folder(1, 'Security'), ['General', 'TACACS+ Client', 'RADIUS Client', 'RADIUS Server', 'Dynamic Authorization Server', 'Login Settings', 'Login Protection Status', 'Who is signed in',
     'Key Management', 'Mgmt Access Method', 'Management Access Authentication', 'Secure Sensitive Data Management', 'SSL Server', 'SSH Server',
-    'SSH Client', 'TCP/UDP Services', 'Port Security', '802.1X Authentication', 'Denial of Service Prevention', 'IPv6 First Hop Security',
+    'SSH Client', 'TCP/UDP Services', 'Storm Control', 'Port Security', '802.1X Authentication', 'Denial of Service Prevention', 'IP Source Guard', 'ARP Inspection', 'IPv6 First Hop Security',
     'Certificate Settings']);
   assert.deepEqual(folder(1, 'Access Control'), ['MAC-Based ACL', 'IPv4-Based ACL', 'IPv6-Based ACL', 'IPv4 per Interface ACL']);
+  assert.deepEqual(folder(1, 'Security', '802.1X Authentication'), ['Properties', 'Port Authentication', 'Supplicant Credentials', 'Authenticated Hosts', 'Locked Clients', 'Web Authentication Customization', 'Authenticated Sessions']);
+  assert.deepEqual(folder(1, 'Security', 'IP Source Guard'), ['Properties', 'Interface Settings', 'Binding Database']);
+  assert.deepEqual(folder(1, 'Security', 'ARP Inspection'), ['Properties', 'Interface Settings', 'ARP Access Control', 'VLAN Settings']);
   assert.deepEqual(folder(1, 'Quality of Service'), ['General', 'QoS Basic Mode', 'QoS Advanced Mode']);
   assert.deepEqual(folder(1, 'SNMP'), ['Groups', 'Users', 'Communities', 'Notification Recipients SNMPv1,2', 'Notification Filter']);
   assert.deepEqual(folder(1, 'Quality of Service', 'General'), ['QoS Properties', 'CoS/802.1p to Queue', 'DSCP to Queue', 'Bandwidth', 'Egress Shaping Per Queue',
@@ -229,7 +234,8 @@ test('a Configure page’s port table opens only that page’s settings for the 
   const src = read('06-panels.js');
   const focus = slice(src, '  const PORT_FOCUS = {', '\n  };\n');
   for (const k of ['status', 'poe', 'vlans', 'stp', 'qos', 'security', 'trust', 'dot1x']) assert.ok(focus.includes(' ' + k + ': {'), k);
-  assert.match(focus, /security: \{ parts: \['portsec', 'storm'\], label: 'Port Security' \}/);
+  assert.match(focus, /security: \{ parts: \['portsec'\], label: 'Port Security' \}/);
+  assert.match(focus, /storm: \{ parts: \['storm'\], label: 'Storm Control' \}/);
   assert.match(read('35-every-port.js'), /click: \{ open: \(\) => openPortDetail\(s, x\.detail, \{ focus: view\.key \}\) \}/);
   assert.match(read('36-pages.js'), /click: \{ open: \(\) => openPortDetail\(s, x\.detail, \{ focus: cfg\.form \}\) \}/);
   // Every Every port view and feature card form has its focus.

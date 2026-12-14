@@ -91,6 +91,10 @@ var tableWalks = []spec{
 		"dot1qVlanStaticName", "dot1qVlanStaticEgressPorts", "dot1qVlanStaticUntaggedPorts"}},
 	{Key: "voiceOUI", Settings: true, OID: "vlanVoiceOUIBasedTable", MaxRows: 128, Columns: []string{
 		"vlanVoiceOUIBasedDescription", "vlanVoiceOUIBasedEntryRowStatus"}},
+	// Telephony OUI Interface: each port's part in the OUI voice VLAN.
+	{Key: "voicePorts", Settings: true, OID: "vlanVoiceOUIBasedPortTable", MaxRows: 1000, Columns: []string{
+		"vlanVoiceOUIBasedPortEnable", "vlanVoiceOUIBasedPortSecure", "vlanVoiceOUIBasedPortQosMode",
+		"vlanVoiceOUIBasedPortCurrentMembership"}},
 	{Key: "voiceLocalSrc", OID: "vlanVoiceUcDeviceTable", MaxRows: 256, Columns: []string{
 		"vlanVoiceUcDeviceType", "vlanVoiceUcDeviceMacAddress", "vlanVoiceUcDeviceInterface",
 		"vlanVoiceUcDeviceVid", "vlanVoiceUcDeviceVpt", "vlanVoiceUcDeviceDscp", "vlanVoiceUcDeviceIsBest"}},

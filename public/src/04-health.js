@@ -129,7 +129,7 @@
     { key: 'access', title: 'Sign-in and HTTPS', page: 'login', needs: () => true,
       pages: { login: { title: 'Login Settings', sections: ['Login Settings', 'Login Lockdown'] },
         sysset: { title: 'Custom Banner Settings', sections: ['Custom Banner Settings'] },
-        users: { title: 'Idle Session Timeout', sections: ['Idle Session Timeout'] },
+        idle: { title: 'Idle Session Timeout', sections: ['Idle Session Timeout'] },
         mgmtauth: { title: 'Management Access Authentication', sections: ['Management Access Authentication'] },
         ssl: { title: 'SSL Server Authentication Settings', sections: ['SSL Server Authentication Settings'] },
         ssh: { title: 'SSH User Authentication', sections: ['SSH User Authentication'] },
@@ -178,7 +178,12 @@
       pages: { ports: { title: 'Ports', view: 'status' },
         poeset: { title: 'Settings', view: 'poe' },
         vlanports: { title: 'Port VLAN Membership', view: 'vlans' },
-        portsec: { title: 'Port Security and Storm Control', view: 'security' } } },
+        portsec: { title: 'Port Security', view: 'security' },
+        storm: { title: 'Storm Control Settings', view: 'storm' },
+        lldpport: { title: 'Port Settings', view: 'lldp' },
+        udldport: { title: 'UDLD Interface Settings', view: 'udld' },
+        greenport: { title: 'Port Settings', view: 'green' },
+        ouiport: { title: 'Telephony OUI Interface', view: 'oui' } } },
     { key: 'portchannels', title: 'LAG Management', page: 'lag',
       needs: (s) => s.health && s.health.interfaces.length },
 
@@ -304,10 +309,28 @@
     { key: 'dhcpsbind', title: 'Address Binding', page: 'dhcpsbind', untitled: true, needs: () => true },
 
     // ---- Security ----
-    { key: 'aaa', title: '802.1X and sign-in servers', page: 'dot1x', needs: () => true },
+    // 802.1X's switch-wide settings, and the RADIUS and TACACS+ servers
+    // with accounting (09-aaa.js), each on the switch's page for it.
+    { key: 'aaa', title: '802.1X and sign-in servers', page: 'dot1x', needs: () => true,
+      pages: { dot1x: { title: 'Properties', sections: ['', 'More 802.1X settings'] },
+        tacacs: { title: 'TACACS+ Client', sections: ['TACACS+ Server Table', 'Accounting'], hideRows: ['d1x', 'interim'] },
+        radius: { title: 'RADIUS Client', sections: ['RADIUS Table', 'Accounting'] } } },
+    // The devices signed in on the ports, as on Who is signed in (11-panel-bodies.js).
+    { key: 'dot1xhosts', title: 'Authenticated Hosts', page: 'dot1xhosts', needs: () => true,
+      pages: { dot1xhosts: { title: 'Authenticated Hosts', view: 'hosts' }, dot1xsess: { title: 'Authenticated Sessions', view: 'sessions' } } },
     { key: 'dot1xports', title: 'Port Authentication', page: 'dot1xport', feature: true,
       needs: (s) => s.health && s.health.interfaces.length },
-    { key: 'security', title: 'DHCP snooping and ARP inspection', page: 'dhcpsrv', pages: { dhcpsrv: { title: 'DHCP snooping and ARP inspection', hide: ['Trusted ports'] } }, needs: () => true },
+    // DHCP snooping, ARP inspection and IP source guard: one reader
+    // (30-switch-security.js), each part on the switch's page for it.
+    { key: 'security', title: 'DHCP Snooping', page: 'dhcpsrv', needs: () => true,
+      pages: { dhcpsrv: { title: 'DHCP Snooping', sections: ['', 'By VLAN', 'Addresses handed out'] },
+        arpinsp: { title: 'ARP Inspection Properties', sections: ['ARP Inspection Properties'] },
+        arpif: { title: 'ARP Inspection Interface Settings', sections: ['ARP Inspection Interface Settings'] },
+        arpacl: { title: 'ARP Access Control', sections: ['ARP Access Control'] },
+        arpvlan: { title: 'ARP Inspection VLAN Settings', sections: ['ARP Inspection VLAN Settings'] },
+        ipsg: { title: 'IP Source Guard Properties', sections: ['IP Source Guard Properties'] },
+        ipsgif: { title: 'IP Source Guard Interface Settings', sections: ['IP Source Guard Interface Settings'] },
+        ipsgdb: { title: 'IP Source Guard Binding Database', sections: ['IP Source Guard Binding Database'] } } },
     { key: 'trustports', title: 'DHCP Snooping Trusted Interfaces', page: 'dhcpsrv', feature: true,
       needs: (s) => s.health && s.health.interfaces.length },
     // DoS prevention, drawn from the security reader (37-dhcp-dos.js).
@@ -363,7 +386,9 @@
     // sessions and the 802.1X hosts.
     { key: 'auth', title: 'Signed in now', page: 'who', needs: () => true },
     // The sign-ins the switch refused, from the switch log's reader (38-switch-log.js).
-    { key: 'signins', title: 'Failed sign-ins', page: 'who', needs: () => true },
+    // Also the switch's own Login Protection Status page.
+    { key: 'signins', title: 'Failed sign-ins', page: 'who', needs: () => true,
+      pages: { who: {}, loginprot: { title: 'Login Failure Table' } } },
     // What the switch has open: connections and listening ports (38-switch-log.js).
     { key: 'conns', title: 'Open connections', page: 'who', needs: () => true },
 
@@ -435,7 +460,7 @@
     hardware: ['psus', 'fans', 'sensors', 'stack', 'inventory'],
     interfaces: ['interfaces', 'poe', 'poePorts', 'vlans', 'vlansCurrent', 'portModes', 'portL2L3', 'dot1xPortCfg', 'dot1xHostMode', 'dot1xPortMethod',
       'lagCreation', 'lagAgg', 'lagMembers', 'lagPortKey'],
-    everyport: ['interfaces', 'poe', 'vlans', 'vlansCurrent', 'portModes', 'portL2L3', 'portAccessVlan', 'portNativeVlan', 'dot1xPortCfg', 'dot1xHostMode'],
+    everyport: ['interfaces', 'poe', 'vlans', 'vlansCurrent', 'portModes', 'portL2L3', 'portAccessVlan', 'portNativeVlan', 'dot1xPortCfg', 'dot1xHostMode', 'voicePorts'],
     portchannels: ['interfaces', 'lagCreation', 'lagAgg', 'lagMembers', 'lagPortKey', 'portModes'],
     connected: ['cdp', 'lldp', 'lldpMed', 'bridgePorts', 'macTable'],
     arp: ['arpTable', 'macTable', 'interfaces', 'bridgePorts', 'vlans'],
@@ -446,7 +471,8 @@
           'pvstPorts', 'pvstVlans', 'pvstInconsistencies', 'stpxInconsistencies'],
     // The panel's Refresh re-reads its own on-demand tables, not the whole switch.
     acl: ['aclNames', 'aclAces', 'aclTuples'],
-    voice: ['voiceOUI', 'voiceLocalSrc', 'scalars']
+    voice: ['voiceOUI', 'voiceLocalSrc', 'scalars'],
+    dot1xhosts: ['dot1xHosts', 'dot1xLocked', 'dot1xHostStats', 'dot1xHostDiag', 'dot1xHostSession', 'interfaces']
   };
   // Design v4 draws every card open; only Health can hide a card (Arrange
   // this page). The layout generation a saved layout was made under
@@ -1563,7 +1589,7 @@
     interfaces: ['interfaces', 'poe', 'lagAgg', 'lagMembers', 'lagCreation', 'lagPortKey', 'bridgePorts', 'dot1xPortCfg', 'dot1xPortMethod', 'dot1xHostMode', 'vlans', 'vlansCurrent', 'portModes', 'portL2L3', 'portAccessVlan', 'portNativeVlan', 'sviAddrs'],
     vlans: ['vlans', 'vlansCurrent', 'interfaces', 'sviAddrs', 'portModes', 'portL2L3'],
     voice: ['voiceOUI', 'voiceLocalSrc', 'scalars'],
-    everyport: ['interfaces', 'poe', 'vlans', 'vlansCurrent', 'portModes', 'portL2L3', 'portAccessVlan', 'portNativeVlan', 'dot1xPortCfg', 'dot1xPortMethod', 'dot1xHostMode', 'lagPortKey'],
+    everyport: ['interfaces', 'poe', 'vlans', 'vlansCurrent', 'portModes', 'portL2L3', 'portAccessVlan', 'portNativeVlan', 'dot1xPortCfg', 'dot1xPortMethod', 'dot1xHostMode', 'lagPortKey', 'voicePorts'],
     portchannels: ['interfaces', 'lagAgg', 'lagMembers', 'lagCreation', 'lagPortKey', 'portModes', 'portAccessVlan', 'portNativeVlan', 'scalars'],
     summary: ['vlans', 'interfaces', 'sviAddrs', 'scalars', 'poe'],
     auth: ['mgmtSessions', 'sshSessions', 'telnetSessions', 'dot1xHosts', 'dot1xLocked'],

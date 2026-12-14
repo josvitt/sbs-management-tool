@@ -101,9 +101,16 @@ func TestPortPopupConfigurePageOwnSettings(t *testing.T) {
 	openSection(p, "Security", "Port Security")
 	p.GetByRole("row", Name(R(`^Pick gi1\/0\/3 `))).GetByText("gi1/0/3", Exact()).Click()
 	popup.GetByText("Port security", Exact()).ToBeVisible()
-	popup.GetByText("Storm control", Exact()).ToBeVisible()
+	popup.GetByText("Storm control", Exact()).ToHaveCount(0)
 	popup.GetByText("Power over Ethernet", Exact()).ToHaveCount(0)
 	popup.GetByText("Trusted port", Exact()).ToHaveCount(0)
+	popup.GetByRole("button", Name("Close")).Click()
+
+	// Storm control is on the switch's own Storm Control Settings page.
+	openSection(p, "Security", "Storm Control", "Storm Control Settings")
+	p.GetByRole("row", Name(R(`^Pick gi1\/0\/3 `))).GetByText("gi1/0/3", Exact()).Click()
+	popup.GetByText("Storm control", Exact()).ToBeVisible()
+	popup.GetByText("Port security", Exact()).ToHaveCount(0)
 }
 
 // The PoE tab's Priority box: the one that offers "critical".

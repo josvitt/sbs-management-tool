@@ -195,28 +195,39 @@
   // A sub-heading, built on a full paint only.
   const secSub = (s, body, title, note, actions) => { if (!s._ktReconcile) body.appendChild(subHead(title, note, actions).node); };
 
+  // One reader, shown a part at a time (BUILTIN `pages`, 04-health.js) on
+  // the pages the switch's own web page has each part on: DHCP snooping on
+  // IPv4 Configuration > DHCP Snooping/Relay, ARP inspection on Security >
+  // ARP Inspection and IP source guard on Security > IP Source Guard. Each
+  // part is a sub-heading named as the switch's page for it.
   function paintSecurityPanel(s, body, p) {
     const d = secReady(s, body, p);
     if (!d) return;
     const dhcp = d.dhcp || {}, arp = d.arp || {}, ipsg = d.ipsg || {};
     const vlans = d.vlanIds || [];
-    const trusted = Array.from(new Set((dhcp.trusted || []).concat(arp.trusted || []))).sort((x, y) => x - y);
+    const page = pageKey(s);
 
     // The trusted ports, in the header: the one thing to get right first.
-    const tp = el('span');
-    tp.appendChild(document.createTextNode(trusted.length === 1 ? 'Trusted port: ' : 'Trusted ports: '));
-    tp.appendChild(el('span', 'mono', trusted.length ? trusted.map((x) => portNameOf(s, x)).join(', ') : 'none'));
-    setHeadActions(p, tp);
+    // On the DHCP page they are DHCP snooping's, on the ARP pages ARP
+    // inspection's; IP source guard has none.
+    const trusted = /^arp/.test(page) ? (arp.trusted || []) : (/^ipsg/.test(page) ? null : (dhcp.trusted || []));
+    if (trusted) {
+      const tp = el('span');
+      tp.appendChild(document.createTextNode(trusted.length === 1 ? 'Trusted port: ' : 'Trusted ports: '));
+      tp.appendChild(el('span', 'mono', trusted.length ? trusted.slice().sort((x, y) => x - y).map((x) => portNameOf(s, x)).join(', ') : 'none'));
+      setHeadActions(p, tp);
+    } else setHeadActions(p);
 
     // Hidden until on (A5): DHCP snooping's and ARP inspection's own
     // options show only while each is on. The fixed-address lists stay:
     // they are made before ARP inspection is turned on, or it cuts those
     // devices off.
     const dOff = dhcp.enabled === false, aOff = arp.enabled === false;
-    const offNames = [dOff && 'DHCP snooping', aOff && 'ARP inspection'].filter(Boolean);
-    const secKept = [dOff && dhcp.verifyMac === false && 'the client MAC is not checked', dOff && dhcp.file && 'bindings kept in a file on flash',
-      aOff && arp.validation && 'MAC and IP checked in each ARP packet'];
-    if (gateMoved(s, p, 'sec', [dOff, aOff, secKept])) return;
+    const dKept = [dOff && dhcp.verifyMac === false && 'the client MAC is not checked', dOff && dhcp.file && 'bindings kept in a file on flash'];
+    const aKept = [aOff && arp.validation && 'MAC and IP checked in each ARP packet'];
+    if (gateMoved(s, p, 'sec', [dOff, aOff, dKept, aKept])) return;
+
+    // ---- DHCP Snooping/Relay: DHCP snooping ----
     mountSettings(body, s, p, 'sec:sw', [
       secSwitchRow(s, 'd:on', 'DHCP snooping status', 'Only trusted ports may answer DHCP requests, which stops a rogue DHCP server.',
         dhcp.enabled, '/api/security/dhcp', 'enabled', 'DHCP snooping', true)
@@ -225,7 +236,26 @@
         dhcp.verifyMac, '/api/security/dhcp', 'verifyMac', 'the MAC check'),
       secSwitchRow(s, 'd:file', 'Backup database', 'Keeps the bindings in a file on flash, so the addresses handed out survive a restart.',
         dhcp.file, '/api/security/dhcp', 'file', 'the bindings file')
-    ]).concat([
+    ]));
+    if (dOff && !s._ktReconcile) body.appendChild(offNote('Turn on DHCP snooping to see its options', dKept));
+    const vlanChange = (v) => ({ cellNode: actGroup([actBtn('Change', () => openTabbedPopout(s, 'VLAN ' + v + ' · snooping', [secDvlanTab(s, v)], []))]), sig: 'chg' });
+    const dOn = new Set(dhcp.vlans || []);
+    secSub(s, body, 'By VLAN', 'DHCP snooping only applies to the VLANs turned on here.');
+    mountInto(body, s, p, 'sec:dvlans', ['VLAN', 'DHCP snooping', ''], vlans.map((v) => ({
+      key: 'v:' + v, cells: [{ v: vlanLabel(s, v) }, onOffCell(dOn.has(v)), vlanChange(v)]
+    })));
+    if ((dhcp.bindings || []).length) {
+      secSub(s, body, 'Addresses handed out', 'The DHCP snooping bindings.');
+      mountInto(body, s, p, 'sec:bind', ['VLAN', 'MAC address', 'IP address', 'Port', 'Kind', 'Lease'], dhcp.bindings.map((b) => ({
+        key: 'b:' + b.vlan + ':' + b.mac,
+        cells: [{ v: String(b.vlan) }, { v: b.mac }, { v: b.ip || '' }, { v: b.ifIndex ? portNameOf(s, b.ifIndex) : '' }, { v: b.type },
+          { v: b.lease == null || b.lease === 4294967295 ? 'Never ends' : durWords(b.lease) }]
+      })));
+    }
+
+    // ---- Security > ARP Inspection > Properties ----
+    secSub(s, body, 'ARP Inspection Properties', '');
+    mountSettings(body, s, p, 'sec:arp', [
       (() => {
         const why = !arp.enabled ? arpLockReason(s, d, { enabled: true }) : null;
         if (!why) return secSwitchRow(s, 'a:on', 'ARP inspection status', 'Drops ARP that claims an address the device wasn’t given.',
@@ -233,44 +263,32 @@
         return settingRow('a:on', 'ARP inspection status', 'Drops ARP that claims an address the device wasn’t given. ' + why,
           toggleCell(arp.enabled, () => {}, { disabled: true, title: why, label: 'ARP inspection status' }));
       })()
-    ]).concat(aOff ? [] : [
+    ].concat(aOff ? [] : [
       secSwitchRow(s, 'a:val', 'ARP packet validation', 'Also drops ARP whose addresses don’t match the packet around it.',
         arp.validation, '/api/security/arp', 'validation', 'the packet check'),
       settingRow('a:log', 'Log buffer interval', 'Seconds between the log messages about the ARP packets the switch drops.',
         { v: arp.logInterval == null ? 'Not reported' : String(arp.logInterval) })
-    ]).concat([
-      secSwitchRow(s, 'i:on', 'IP source guard', 'Drops traffic from an address DHCP snooping did not hand out, on the ports where it is on.',
-        ipsg.enabled, '/api/security/ipsg', 'enabled', 'IP source guard', true)
     ]));
-    if (offNames.length && !s._ktReconcile) body.appendChild(offNote('Turn on ' + offNames.join(' or ') + ' to see ' + (offNames.length > 1 ? 'their' : 'its') + ' options', secKept));
+    if (aOff && !s._ktReconcile) body.appendChild(offNote('Turn on ARP inspection to see its options', aKept));
 
-    // ---- by VLAN ----
-    secSub(s, body, 'By VLAN', 'The settings above only apply to the VLANs turned on here.');
-    const dOn = new Set(dhcp.vlans || []);
-    const aBy = new Map((arp.vlans || []).map((r) => [r.vlan, r]));
-    mountInto(body, s, p, 'sec:dvlans', ['VLAN', 'DHCP snooping', 'ARP inspection', 'Fixed-address list', 'Dropped', ''], vlans.map((v) => {
-      const a = aBy.get(v);
-      return {
-        key: 'v:' + v,
-        cells: [{ v: vlanLabel(s, v) }, onOffCell(dOn.has(v)), onOffCell(!!a), { v: a && a.list ? a.list : 'None' },
-          { v: !a ? 'Not checked' : (a.dropped == null ? 'Not reported' : String(a.dropped)) },
-          { cellNode: actGroup([actBtn('Change', () => openTabbedPopout(s, 'VLAN ' + v + ' · snooping', [secDvlanTab(s, v)], []))]), sig: 'chg' }]
-      };
-    }));
-
-    // ---- trusted ports ----
-    secSub(s, body, 'Trusted ports', trusted.length ? 'the ports toward your DHCP server and your other switches'
-      : 'none yet: trust the port toward your DHCP server on that port’s Security tab');
-    if (trusted.length) {
-      mountInto(body, s, p, 'sec:trusted', ['Port', 'DHCP snooping', 'ARP inspection', ''], trusted.map((ifx) => ({
+    // ---- Security > ARP Inspection > Interface Settings ----
+    const aTrusted = (arp.trusted || []).slice().sort((x, y) => x - y);
+    if (s._ktReconcile && p._arpTrusted !== aTrusted.join()) s._ktStructural = true;
+    p._arpTrusted = aTrusted.join();
+    secSub(s, body, 'ARP Inspection Interface Settings', '');
+    if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', aTrusted.length ? 'The ports trusted for ARP inspection: the ones toward your other switches and routers. ARP on any other port is checked.'
+      : 'No port is trusted for ARP inspection yet. Trust the port toward your other switches and routers on that port’s Security tab.'));
+    if (aTrusted.length) {
+      mountInto(body, s, p, 'sec:trusted', ['Port', 'ARP inspection', ''], aTrusted.map((ifx) => ({
         key: 't:' + ifx,
-        cells: [{ v: portNameOf(s, ifx) }, { v: (dhcp.trusted || []).includes(ifx) ? 'Trusted' : 'Not trusted' }, { v: (arp.trusted || []).includes(ifx) ? 'Trusted' : 'Not trusted' },
+        cells: [{ v: portNameOf(s, ifx) }, { v: 'Trusted' },
           { cellNode: actGroup([actBtn('Change', () => openTabbedPopout(s, portNameOf(s, ifx) + ' · security', [secPortTab(s, ifx)], []))]), sig: 'chg' }]
       })));
     }
 
-    // ---- fixed-address (ARP) lists ----
-    secSub(s, body, 'Fixed-address lists', 'Devices with a fixed address that pass ARP inspection without a DHCP binding.');
+    // ---- Security > ARP Inspection > ARP Access Control ----
+    secSub(s, body, 'ARP Access Control', '');
+    if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Devices with a fixed address that pass ARP inspection without a DHCP binding.'));
     if ((arp.lists || []).length) {
       mountInto(body, s, p, 'sec:alists', ['List', 'IP address', 'MAC address', ''], arp.lists.map((r) => ({
         key: 'l:' + r.name + ':' + r.ip,
@@ -295,34 +313,54 @@
       body.appendChild(row);
     }
 
-    // ---- IP source guard ----
+    // ---- Security > ARP Inspection > VLAN Settings ----
+    const aBy = new Map((arp.vlans || []).map((r) => [r.vlan, r]));
+    secSub(s, body, 'ARP Inspection VLAN Settings', '');
+    if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'ARP inspection only checks the VLANs turned on here, against the fixed-address list each names.'));
+    mountInto(body, s, p, 'sec:avlans', ['VLAN', 'ARP inspection', 'Fixed-address list', 'Forwarded', 'Dropped', 'Wrong MAC or IP', ''], vlans.map((v) => {
+      const a = aBy.get(v);
+      const n = (x) => (!a ? '' : (x == null ? 'Not reported' : String(x)));
+      return {
+        key: 'v:' + v,
+        cells: [{ v: vlanLabel(s, v) }, onOffCell(!!a), { v: a && a.list ? a.list : 'None' },
+          { v: n(a && a.forwarded) }, { v: n(a && a.dropped) }, { v: n(a && a.mismatched) }, vlanChange(v)]
+      };
+    }));
+
+    // ---- Security > IP Source Guard > Properties ----
+    secSub(s, body, 'IP Source Guard Properties', '');
+    mountSettings(body, s, p, 'sec:ipsgsw', [
+      secSwitchRow(s, 'i:on', 'IP source guard', 'Drops traffic from an address DHCP snooping did not hand out, on the ports where it is on.',
+        ipsg.enabled, '/api/security/ipsg', 'enabled', 'IP source guard', true)
+    ]);
+
+    // ---- Security > IP Source Guard > Interface Settings ----
     const gPorts = ipsg.ports || [];
-    // The heading names the ports and is drawn on a full paint only.
+    // The list of ports is drawn on a full paint only.
     if (s._ktReconcile && p._ipsgPorts !== gPorts.join()) s._ktStructural = true;
     p._ipsgPorts = gPorts.join();
-    secSub(s, body, 'IP source guard ports', gPorts.length ? secPorts(s, gPorts)
-      : 'none: turn it on for a port on that port’s Security tab');
-    if ((ipsg.bindings || []).length) {
-      mountInto(body, s, p, 'sec:ipsg', ['Port', 'IP address', 'VLAN', 'MAC address', 'Kind', 'Passing'], ipsg.bindings.map((b) => ({
-        key: 'i:' + b.ifIndex + ':' + b.ip + ':' + b.vlan,
-        cells: [{ v: portNameOf(s, b.ifIndex) }, { v: b.ip, mono: true }, { v: vlanLabel(s, b.vlan) }, { v: b.mac || '' }, { v: b.type },
-          b.active ? { pill: 'good', v: 'Yes' } : { pill: true, v: b.reason ? 'No: ' + b.reason : 'No' }]
+    secSub(s, body, 'IP Source Guard Interface Settings', '');
+    if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', gPorts.length ? 'IP source guard is on for these ports.'
+      : 'IP source guard is not on for any port yet. Turn it on for a port on that port’s Security tab.'));
+    if (gPorts.length) {
+      mountInto(body, s, p, 'sec:ipsgports', ['Port', 'IP source guard', ''], gPorts.map((ifx) => ({
+        key: 'g:' + ifx,
+        cells: [{ v: portNameOf(s, ifx) }, { v: 'On' },
+          { cellNode: actGroup([actBtn('Change', () => openTabbedPopout(s, portNameOf(s, ifx) + ' · security', [secPortTab(s, ifx)], []))]), sig: 'chg' }]
       })));
     }
 
-    // ---- what the switch has seen ----
-    if ((dhcp.bindings || []).length) {
-      secSub(s, body, 'Addresses handed out', 'The DHCP snooping bindings.');
-      mountInto(body, s, p, 'sec:bind', ['VLAN', 'MAC address', 'IP address', 'Port', 'Kind', 'Lease'], dhcp.bindings.map((b) => ({
-        key: 'b:' + b.vlan + ':' + b.mac,
-        cells: [{ v: String(b.vlan) }, { v: b.mac }, { v: b.ip || '' }, { v: b.ifIndex ? portNameOf(s, b.ifIndex) : '' }, { v: b.type },
-          { v: b.lease == null || b.lease === 4294967295 ? 'Never ends' : durWords(b.lease) }]
-      })));
-    }
-    if ((arp.vlans || []).length) {
-      secSub(s, body, 'ARP packets', 'Counted on each VLAN with ARP inspection on.');
-      mountInto(body, s, p, 'sec:acount', ['VLAN', 'Forwarded', 'Dropped', 'Wrong MAC or IP'], arp.vlans.map((a) => ({
-        key: 'c:' + a.vlan, cells: [{ v: vlanLabel(s, a.vlan) }, { v: a.forwarded == null ? '' : a.forwarded }, { v: a.dropped == null ? '' : a.dropped }, { v: a.mismatched == null ? '' : a.mismatched }]
+    // ---- Security > IP Source Guard > Binding Database ----
+    const binds = ipsg.bindings || [];
+    if (s._ktReconcile && !!p._ipsgBinds !== !!binds.length) s._ktStructural = true;
+    p._ipsgBinds = binds.length;
+    secSub(s, body, 'IP Source Guard Binding Database', '');
+    if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', binds.length ? 'The addresses each port with IP source guard lets through.' : 'No address is bound to a port yet.'));
+    if (binds.length) {
+      mountInto(body, s, p, 'sec:ipsg', ['Port', 'IP address', 'VLAN', 'MAC address', 'Kind', 'Passing'], binds.map((b) => ({
+        key: 'i:' + b.ifIndex + ':' + b.ip + ':' + b.vlan,
+        cells: [{ v: portNameOf(s, b.ifIndex) }, { v: b.ip, mono: true }, { v: vlanLabel(s, b.vlan) }, { v: b.mac || '' }, { v: b.type },
+          b.active ? { pill: 'good', v: 'Yes' } : { pill: true, v: b.reason ? 'No: ' + b.reason : 'No' }]
       })));
     }
   }

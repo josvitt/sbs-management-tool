@@ -15,7 +15,15 @@
     { key: 'poe', label: 'PoE', change: 'Change PoE', readers: ['portfeatures'] },
     { key: 'security', label: 'Security', change: 'Change security', readers: ['portfeatures', 'security'] },
     { key: 'stp', label: 'Spanning tree', change: 'Change spanning tree', readers: ['stpsettings'] },
-    { key: 'qos', label: 'QoS', change: 'Change QoS', readers: ['qos'] }
+    { key: 'qos', label: 'QoS', change: 'Change QoS', readers: ['qos'] },
+    // The per-port settings the switch's own web page has on a page of
+    // their own: Storm Control Settings, LLDP Port Settings, UDLD Interface
+    // Settings, Green Ethernet Port Settings and Telephony OUI Interface.
+    { key: 'storm', label: 'Storm control', change: 'Change storm control', readers: ['portfeatures'] },
+    { key: 'lldp', label: 'LLDP', change: 'Change LLDP', readers: ['portfeatures'] },
+    { key: 'udld', label: 'UDLD', change: 'Change UDLD', readers: ['portfeatures'] },
+    { key: 'green', label: 'Green Ethernet', change: 'Change Green Ethernet', readers: ['portfeatures'] },
+    { key: 'oui', label: 'Telephony OUI', change: 'Change Telephony OUI', readers: [] }
   ];
   // The view the card shows: the one its page names (BUILTIN `pages`).
   const epView = (s) => { const spec = pageSpecOf(s, 'everyport'); return EP_VIEWS.find((v) => v.key === (spec && spec.view)) || EP_VIEWS[0]; };
@@ -71,8 +79,14 @@
         pf: pf && {
           poe: (pf.poe || []).find((x) => x.port === ifx) || null,
           lock: (pf.security || []).find((x) => x.ifIndex === ifx) || null,
-          storm: (pf.storm || []).find((x) => x.ifIndex === ifx) || null
+          storm: (pf.storm || []).find((x) => x.ifIndex === ifx) || null,
+          lldp: ((pf.lldp && pf.lldp.ports) || []).find((x) => x.port === ifx) || null,
+          cdp: ((pf.cdp && pf.cdp.ports) || []).find((x) => x.ifIndex === ifx) || null,
+          udld: ((pf.udld && pf.udld.ports) || []).find((x) => x.ifIndex === ifx) || null,
+          green: ((pf.green && pf.green.ports) || []).find((x) => x.ifIndex === ifx) || null,
+          eee: ((pf.eee && pf.eee.ports) || []).find((x) => x.ifIndex === ifx) || null
         },
+        voice: (h.voicePorts || []).find((v) => String(v.index) === String(ifx)) || null,
         stp: stp && (stp.ports || []).find((x) => x.ifIndex === ifx),
         trust: sec && { dhcp: (sec.dhcp && sec.dhcp.trusted || []).includes(ifx), arp: (sec.arp && sec.arp.trusted || []).includes(ifx) },
         qos: qos && (qos.ports || []).find((x) => x.ifIndex === ifx)
@@ -119,9 +133,14 @@
       status: ['Link', 'Speed', 'VLAN', 'Plugged in'],
       vlans: ['Mode', 'VLAN', 'Tagged VLANs'],
       poe: ['PoE', 'Drawing', 'Priority', 'Limit'],
-      security: ['802.1X', 'Port lock', 'Storm control', 'DHCP snooping', 'ARP inspection'],
+      security: ['802.1X', 'Port lock', 'DHCP snooping', 'ARP inspection'],
       stp: ['STP', 'Edge port', 'Root guard', 'BPDU guard', 'BPDU handling', 'Port role', 'Path cost'],
-      qos: ['QoS state (trust)', 'Ingress rate limit', 'Egress shaping rate']
+      qos: ['QoS state (trust)', 'Ingress rate limit', 'Egress shaping rate'],
+      storm: ['Unknown unicast', 'Multicast', 'Broadcast'],
+      lldp: ['LLDP', 'LLDP sends', 'CDP'],
+      udld: ['UDLD', 'Now'],
+      green: ['Energy detect', 'Short reach', 'Energy saving (EEE)'],
+      oui: ['Telephony OUI', 'QoS mode', 'In the voice VLAN now']
     }[view];
   }
   function epCells(s, view, x) {
@@ -155,11 +174,9 @@
         const d1 = x.detail.dot1x || {};
         const ctl = d1.control ? (D1X_CONTROL_WORDS[d1.control] || sentenceCase(d1.control)) : '\u2014';
         const lock = !x.pf ? wait : (x.pf.lock ? { pill: x.pf.lock.locked ? 'warn' : 'idle', v: x.pf.lock.locked ? 'Locked' : 'Off' } : none);
-        const stormOn = x.pf && x.pf.storm ? Object.keys(x.pf.storm.traffic || {}).filter((k) => k !== 'all' && x.pf.storm.traffic[k].rate > 0) : null;
         return [
           { v: ctl + (d1.status ? ', ' + String(d1.status).toLowerCase() : '') },
           lock,
-          !x.pf ? wait : (stormOn ? { v: stormOn.length ? stormOn.join(', ') : 'Off' } : none),
           !x.trust ? wait : { v: x.trust.dhcp ? 'Trusted' : 'Not trusted' },
           !x.trust ? wait : { v: x.trust.arp ? 'Trusted' : 'Not trusted' }];
       }
@@ -175,6 +192,43 @@
           { v: STP_BPDU_WORDS[r.bpduHandling] || '\u2014' },
           { v: x.st.up ? sentenceCase(STP_ROLE_WORDS[r.role] || r.role || '') || '\u2014' : 'No link' },
           { v: r.cost == null ? '\u2014' : String(r.cost) + (r.adminCost ? '' : ' (auto)'), mono: true }];
+      }
+      case 'storm': {
+        if (!x.pf) return [wait, wait, wait];
+        const st = x.pf.storm;
+        if (!st) return [none, none, none];
+        const rate = (k) => { const t = (st.traffic || {})[k]; return { v: t && t.rate > 0 ? grouped(t.rate) + ' kb/s' : 'Off' }; };
+        return [rate('unknownUnicast'), rate('multicastAll'), rate('broadcast')];
+      }
+      case 'lldp': {
+        if (!x.pf) return [wait, wait, wait];
+        const l = x.pf.lldp, c = x.pf.cdp;
+        const sends = l && l.sends ? ['basic', 'dot3', 'med'].reduce((n, k) => n + ((l.sends[k] || []).length), 0) : null;
+        return [l ? { v: sentenceCase(LLDP_WORDS[l.admin] || l.admin || '') || '\u2014' } : none,
+          sends == null ? none : { v: sends ? nOf(sends, 'item') : 'Nothing extra' },
+          c ? onOffCell(!!c.on) : none];
+      }
+      case 'udld': {
+        if (!x.pf) return [wait, wait];
+        const u = x.pf.udld;
+        if (!u) return [{ v: 'No UDLD' }, none];
+        return [{ v: UDLD_WORDS[u.admin] || sentenceCase(u.admin || '') || '\u2014' },
+          { v: u.state ? sentenceCase(UDLD_STATE_WORDS[u.state] || u.state) : '\u2014', pill: u.state === 'shutdown' ? 'crit' : undefined }];
+      }
+      case 'green': {
+        if (!x.pf) return [wait, wait, wait];
+        const g = x.pf.green, e = x.pf.eee;
+        const kind = (k) => (g && g[k] ? { v: (g[k].admin ? 'On' : 'Off') + (g[k].admin && g[k].oper ? ', running' : '') } : none);
+        return [kind('energyDetect'), kind('shortReach'), e ? { v: (e.admin ? 'On' : 'Off') + (e.admin && e.oper ? ', running' : '') } : none];
+      }
+      case 'oui': {
+        const v = x.voice;
+        if (!v) return [none, none, none];
+        const on = Number(cellValue(v.vlanVoiceOUIBasedPortEnable)) === 1 || /true/i.test(String(cellValue(v.vlanVoiceOUIBasedPortEnable)));
+        const qos = Number(String(cellValue(v.vlanVoiceOUIBasedPortQosMode)).replace(/\D/g, ''));
+        const inNow = Number(String(cellValue(v.vlanVoiceOUIBasedPortCurrentMembership)).replace(/\D/g, ''));
+        return [onOffCell(on), { v: !on ? '\u2014' : (qos === 2 ? 'All traffic' : 'Phone traffic only') },
+          { v: !on ? '\u2014' : (inNow === 1 ? 'Yes' : 'No') }];
       }
       case 'qos': {
         if (x.qos === null) return [wait, wait, wait];
@@ -579,6 +633,121 @@
           return { ok: true };
         }, () => Promise.all([panelLoad(s, 'portfeatures'), panelLoad(s, 'security'), refreshTables(s, ['dot1xPortCfg', 'dot1xHostMode'])]), done);
       }, { when: () => !!ctl.value || lock.value === '1', danger: true, confirmText: 'Tap again to apply', explain: 'Devices on these ports may lose access.' });
+      return finish();
+    }
+
+    // Storm control: the rate each kind of flood may reach (kb/s, 0 = off).
+    if (key === 'storm') {
+      const kinds = [['unknownUnicast', 'Unknown unicast'], ['multicastAll', 'Multicast'], ['broadcast', 'Broadcast']];
+      const boxes = {};
+      for (const [k, label] of kinds) { boxes[k] = textInput('', 'leave as it is'); boxes[k].size = 12; sec.body.appendChild(field(label + ' (kb/s, 0 = off)', boxes[k])); }
+      note('Traffic of that kind above the rate is dropped. Leave a box empty to leave each port’s rate as it is.');
+      apply.addEventListener('click', (e) => {
+        const set = kinds.map(([k]) => [k, boxes[k].value.trim()]).filter(([, v]) => v !== '');
+        if (set.some(([, v]) => !/^\d+$/.test(v))) { toast('A rate must be a whole number of kb/s.', 'error'); return; }
+        if (!set.length) { nothing(); return; }
+        bulkRun(s, e.currentTarget, 'Change storm control', ports, async (x) => {
+          if (!(x.pf && x.pf.storm)) return { skip: true };
+          for (const [k, v] of set) {
+            const r = bulkOk(await sidePost('/api/ports/storm', { target: s.target, ifIndex: x.ifx, traffic: k, rate: Number(v) }));
+            if (!r.ok) return r;
+          }
+          return { ok: true };
+        }, () => panelLoad(s, 'portfeatures'), done);
+      });
+      return finish();
+    }
+
+    // LLDP and CDP on the port.
+    if (key === 'lldp') {
+      const lldp = leaveSelect(Object.keys(LLDP_WORDS).map((k) => ({ label: sentenceCase(LLDP_WORDS[k]), value: k })));
+      const cdp = leaveSelect([{ label: 'On', value: '1' }, { label: 'Off', value: '0' }]);
+      sec.body.appendChild(field('LLDP', lldp));
+      sec.body.appendChild(field('CDP', cdp));
+      note('Phones and other switches learn about this switch over LLDP and CDP. What LLDP sends on a port, and the location it gives phones, are on the port’s own Discovery tab.');
+      apply.addEventListener('click', (e) => {
+        if (!lldp.value && !cdp.value) { nothing(); return; }
+        bulkRun(s, e.currentTarget, 'Change LLDP', ports, (x) => {
+          const b = { target: s.target, ifIndex: x.ifx };
+          if (lldp.value && x.pf && x.pf.lldp) b.lldp = lldp.value;
+          if (cdp.value && x.pf && x.pf.cdp) b.cdp = cdp.value === '1';
+          if (Object.keys(b).length === 2) return Promise.resolve({ skip: true });
+          return sidePost('/api/ports/discovery', b).then(bulkOk);
+        }, () => panelLoad(s, 'portfeatures'), done);
+      });
+      return finish();
+    }
+
+    // UDLD on the port.
+    if (key === 'udld') {
+      const mode = leaveSelect(['default', 'normal', 'aggressive', 'disabled'].map((k) => ({ label: UDLD_WORDS[k], value: k })));
+      sec.body.appendChild(field('UDLD', mode));
+      note('Aggressive shuts the port down when the other end stops answering; normal only reports it. The other end must run UDLD too.');
+      apply.addEventListener('click', (e) => {
+        if (!mode.value) { nothing(); return; }
+        bulkRun(s, e.currentTarget, 'Change UDLD', ports, (x) => {
+          if (!(x.pf && x.pf.udld)) return Promise.resolve({ skip: true });
+          return sidePost('/api/ports/udld/port', { target: s.target, ifIndex: x.ifx, mode: mode.value }).then(bulkOk);
+        }, () => panelLoad(s, 'portfeatures'), done);
+      });
+      return finish();
+    }
+
+    // Green Ethernet on the port: energy detect, short reach and EEE.
+    if (key === 'green') {
+      const onOff = () => leaveSelect([{ label: 'On', value: '1' }, { label: 'Off', value: '0' }]);
+      const ed = onOff(), sr = onOff(), eee = onOff();
+      sec.body.appendChild(field('Energy detect', ed));
+      sec.body.appendChild(field('Short reach', sr));
+      sec.body.appendChild(field('Energy saving (EEE)', eee));
+      note('Energy detect powers a port down while nothing is plugged in; short reach uses less power on a short cable. Each also needs turning on for the whole switch, under Properties.');
+      apply.addEventListener('click', (e) => {
+        if (!ed.value && !sr.value && !eee.value) { nothing(); return; }
+        bulkRun(s, e.currentTarget, 'Change Green Ethernet', ports, async (x) => {
+          const g = x.pf && x.pf.green;
+          let did = false;
+          for (const [k, sel] of [['energyDetect', ed], ['shortReach', sr]]) {
+            if (!sel.value || !(g && g[k])) continue;
+            const r = bulkOk(await sidePost('/api/ports/green/port', { target: s.target, ifIndex: x.ifx, kind: k, on: sel.value === '1' }));
+            if (!r.ok) return r;
+            did = true;
+          }
+          if (eee.value && x.pf && x.pf.eee) {
+            const r = bulkOk(await sidePost('/api/ports/discovery', { target: s.target, ifIndex: x.ifx, eee: eee.value === '1' }));
+            if (!r.ok) return { ok: false, error: 'energy saving ' + r.error };
+            did = true;
+          }
+          return did ? { ok: true } : { skip: true };
+        }, () => panelLoad(s, 'portfeatures'), done);
+      });
+      return finish();
+    }
+
+    // Telephony OUI on the port (vlanVoiceOUIBasedPortTable), written as
+    // the port's Voice VLAN editor writes it: the whole row in one PDU.
+    if (key === 'oui') {
+      const on = leaveSelect([{ label: 'Enabled', value: '1' }, { label: 'Disabled', value: '2' }]);
+      const qos = leaveSelect([{ label: 'Phone traffic only', value: '1' }, { label: 'All traffic', value: '2' }]);
+      sec.body.appendChild(field('Telephony OUI', on));
+      sec.body.appendChild(field('QoS mode', qos));
+      note('A port with Telephony OUI joins the voice VLAN when a phone whose maker is on the Telephony OUI list plugs in.');
+      apply.addEventListener('click', (e) => {
+        if (!on.value && !qos.value) { nothing(); return; }
+        const vid = parseInt((s.health && s.health.scalars && (s.health.scalars.vlanVoiceAdminVid || {}).value), 10);
+        bulkRun(s, e.currentTarget, 'Change Telephony OUI', ports, (x) => {
+          if (!x.voice) return Promise.resolve({ skip: true });
+          const ix = x.ifx;
+          const wasOn = Number(String(cellValue(x.voice.vlanVoiceOUIBasedPortEnable)).replace(/\D/g, '')) === 1 || /true/i.test(String(cellValue(x.voice.vlanVoiceOUIBasedPortEnable)));
+          const enabling = on.value === '1' && !wasOn;
+          const vb = [];
+          if (enabling && Number.isFinite(vid) && vid >= 1 && vid <= 4094) vb.push({ oid: IFSET.voiceVlanIdx.oid + '.' + ix, type: 'Gauge', value: vid });
+          if (enabling) vb.push({ oid: IFSET.voiceSecure.oid + '.' + ix, type: 'Integer', value: 2 });
+          if (qos.value || enabling) vb.push({ oid: IFSET.voiceQos.oid + '.' + ix, type: 'Integer', value: Number(qos.value || 1) });
+          if (on.value && (on.value === '1') !== wasOn) vb.push({ oid: IFSET.voiceEnable.oid + '.' + ix, type: 'Integer', value: Number(on.value) });
+          if (!vb.length) return Promise.resolve({ skip: true });
+          return snmpSetResult(s, vb).then(bulkOk);
+        }, () => refreshTables(s, ['voicePorts']), done);
+      });
       return finish();
     }
 
