@@ -177,6 +177,11 @@
       needs: (s) => s.health && s.health.interfaces.length },
     // DoS prevention, drawn from the security reader (37-dhcp-dos.js).
     { key: 'dos', title: 'Denial of Service Prevention', page: 'dos', needs: () => true },
+    // The per-port DoS filters, one GUI page each, from the same reader (45-dos-filters.js).
+    { key: 'dossyn', title: 'SYN Filtering Table', page: 'dossyn', needs: () => true },
+    { key: 'dosrate', title: 'SYN Rate Protection Table', page: 'dosrate', needs: () => true },
+    { key: 'dosicmp', title: 'ICMP Filtering Table', page: 'dosicmp', needs: () => true },
+    { key: 'dosfrag', title: 'IP Fragments Filtering Table', page: 'dosfrag', needs: () => true },
     // IPv6 First Hop Security, read by the server-side `fhs` reader (44-fhs.js):
     // the settings of each feature, its policies, the binding tables, the counters.
     { key: 'fhs', title: 'Settings', page: 'fhs', needs: () => true },
@@ -1407,6 +1412,10 @@
     qos: ['interfaces'],
     dhcp: ['vlans'],
     dos: ['interfaces'],
+    dossyn: ['interfaces'],
+    dosrate: ['interfaces'],
+    dosicmp: ['interfaces'],
+    dosfrag: ['interfaces'],
     fhs: ['vlans'],
     fhspol: ['interfaces', 'vlans'],
     fhsbind: ['interfaces'],
