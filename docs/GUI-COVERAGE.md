@@ -309,10 +309,10 @@ switch's Port Settings page, and on the app's.
     - Security Suite Settings | Security > Denial of Service Prevention
     - SYN Protection | Security > Denial of Service Prevention
     - Martian Addresses | Security > Denial of Service Prevention
-    - SYN Filtering | **not in the app**
-    - SYN Rate Protection | **not in the app**
-    - ICMP Filtering | **not in the app**
-    - IP Fragments Filtering | **not in the app**
+    - SYN Filtering | Security > SYN Filtering
+    - SYN Rate Protection | Security > SYN Rate Protection
+    - ICMP Filtering | Security > ICMP Filtering
+    - IP Fragments Filtering | Security > IP Fragments Filtering
   - IP Source Guard | IPv4 Configuration > DHCP Snooping/Relay (for now)
     - Properties | IPv4 Configuration > DHCP Snooping/Relay (for now)
     - Interface Settings | IPv4 Configuration > DHCP Snooping/Relay (for now)

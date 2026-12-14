@@ -1663,6 +1663,11 @@
       needs: (s) => s.health && s.health.interfaces.length },
     // DoS prevention, drawn from the security reader (37-dhcp-dos.js).
     { key: 'dos', title: 'Denial of Service Prevention', page: 'dos', needs: () => true },
+    // The per-port DoS filters, one GUI page each, from the same reader (45-dos-filters.js).
+    { key: 'dossyn', title: 'SYN Filtering Table', page: 'dossyn', needs: () => true },
+    { key: 'dosrate', title: 'SYN Rate Protection Table', page: 'dosrate', needs: () => true },
+    { key: 'dosicmp', title: 'ICMP Filtering Table', page: 'dosicmp', needs: () => true },
+    { key: 'dosfrag', title: 'IP Fragments Filtering Table', page: 'dosfrag', needs: () => true },
     // IPv6 First Hop Security, read by the server-side `fhs` reader (44-fhs.js):
     // the settings of each feature, its policies, the binding tables, the counters.
     { key: 'fhs', title: 'Settings', page: 'fhs', needs: () => true },
@@ -2893,6 +2898,10 @@
     qos: ['interfaces'],
     dhcp: ['vlans'],
     dos: ['interfaces'],
+    dossyn: ['interfaces'],
+    dosrate: ['interfaces'],
+    dosicmp: ['interfaces'],
+    dosfrag: ['interfaces'],
     fhs: ['vlans'],
     fhspol: ['interfaces', 'vlans'],
     fhsbind: ['interfaces'],
@@ -3707,7 +3716,7 @@
   // has no mounted keyed tables yet (caller should fall back to a full repaint).
   // panelIsConverted lists the keys that use keyed tables for every table they
   // render; a converted panel is safe to reconcile without a full repaint.
-  const KEYED_PANELS = new Set(['interfaces', 'hardware', 'auth', 'aaa', 'vlans', 'connected', 'routing', 'acl', 'snmpcfg', 'stp', 'capture', 'maint', 'system', 'portfeatures', 'stpsettings', 'security', 'multicast', 'qos', 'everyport', 'mirror', 'portchannels', 'flash', 'reboot', 'voice', 'dhcp', 'dos', 'fhs', 'fhspol', 'fhsbind', 'fhsstats', 'rmon', 'sflow', 'arp', 'swlog', 'restarts', 'signins', 'conns', 'nbchecks', 'acldenies', 'qdrops', 'stormdrops', 'tcam', 'poedetail', 'access', 'poemain', 'medpolicy']);
+  const KEYED_PANELS = new Set(['interfaces', 'hardware', 'auth', 'aaa', 'vlans', 'connected', 'routing', 'acl', 'snmpcfg', 'stp', 'capture', 'maint', 'system', 'portfeatures', 'stpsettings', 'security', 'multicast', 'qos', 'everyport', 'mirror', 'portchannels', 'flash', 'reboot', 'voice', 'dhcp', 'dos', 'dossyn', 'dosrate', 'dosicmp', 'dosfrag', 'fhs', 'fhspol', 'fhsbind', 'fhsstats', 'rmon', 'sflow', 'arp', 'swlog', 'restarts', 'signins', 'conns', 'nbchecks', 'acldenies', 'qdrops', 'stormdrops', 'tcam', 'poedetail', 'access', 'poemain', 'medpolicy']);
   // A converted panel may still have sections built on a full paint only (auth's
   // 802.1X editor). When a refresh changes a table those read, full-repaint
   // instead of reconciling.
@@ -7343,6 +7352,7 @@
     if (key === 'qos') { paintQosPanel(s, body, p); return; }
     if (key === 'dhcp') { paintDhcpPanel(s, body, p); return; }
     if (key === 'dos') { paintDosPanel(s, body, p); return; }
+    if (DOS_FILTERS[key]) { paintDosFilterPanel(s, body, p, key); return; }
     if (key === 'fhs') { paintFhsPanel(s, body, p); return; }
     if (key === 'fhspol') { paintFhsPoliciesPanel(s, body, p); return; }
     if (key === 'fhsbind') { paintFhsBindingsPanel(s, body, p); return; }
@@ -11669,7 +11679,7 @@
   // Panels that draw from another panel's reader: panel key -> the reader's
   // keys. Multicast snooping sits with VLANs but is read with security;
   // Every port shows a column or two from each per-port reader.
-  const SHARES_READER = { multicast: ['security'], dos: ['security'], reboot: ['maint'], everyport: ['portfeatures', 'stpsettings', 'security', 'qos'], mirror: ['portfeatures'], rmon: ['monitor'], sflow: ['monitor'], swlog: ['logs'], restarts: ['logs', 'flash'], signins: ['logs'], conns: ['logs'], qdrops: ['watch'], stormdrops: ['watch'], tcam: ['watch'], poedetail: ['portfeatures'], poemain: ['phonepower'], medpolicy: ['phonepower'], nbchecks: ['neighbours'], acldenies: ['watch'], fhspol: ['fhs'], fhsbind: ['fhs'], fhsstats: ['fhs'] };
+  const SHARES_READER = { multicast: ['security'], dos: ['security'], dossyn: ['security'], dosrate: ['security'], dosicmp: ['security'], dosfrag: ['security'], reboot: ['maint'], everyport: ['portfeatures', 'stpsettings', 'security', 'qos'], mirror: ['portfeatures'], rmon: ['monitor'], sflow: ['monitor'], swlog: ['logs'], restarts: ['logs', 'flash'], signins: ['logs'], conns: ['logs'], qdrops: ['watch'], stormdrops: ['watch'], tcam: ['watch'], poedetail: ['portfeatures'], poemain: ['phonepower'], medpolicy: ['phonepower'], nbchecks: ['neighbours'], acldenies: ['watch'], fhspol: ['fhs'], fhsbind: ['fhs'], fhsstats: ['fhs'] };
 
   // Health-data panels that also draw a section from a reader: panel key ->
   // the reader's keys. Hardware shows the SFP modules from the watch reader.
@@ -19942,7 +19952,7 @@
       { title: 'IPv6 Configuration', kids: [['ipv6', 'IPv6 Interfaces'], ['ipv6addr', 'IPv6 Addresses'], ['ipv6routes', 'IPv6 Routes']] },
       { title: 'General IP Configuration', kids: [['dns', 'DNS']] },
       { title: 'Security', kids: [['login', 'Login Settings'], ['who', 'Who is signed in'], ['mgmtaccess', 'Mgmt Access Method'], ['mgmtauth', 'Management Access Authentication'],
-        ['ssl', 'SSL Server'], ['ssh', 'SSH Server'], ['tcpudp', 'TCP/UDP Services'], ['portsec', 'Port Security'], ['dot1x', '802.1X Authentication'], ['dos', 'Denial of Service Prevention'], ['fhs', 'IPv6 First Hop Security']] },
+        ['ssl', 'SSL Server'], ['ssh', 'SSH Server'], ['tcpudp', 'TCP/UDP Services'], ['portsec', 'Port Security'], ['dot1x', '802.1X Authentication'], ['dos', 'Denial of Service Prevention'], ['dossyn', 'SYN Filtering'], ['dosrate', 'SYN Rate Protection'], ['dosicmp', 'ICMP Filtering'], ['dosfrag', 'IP Fragments Filtering'], ['fhs', 'IPv6 First Hop Security']] },
       { key: 'acl', title: 'Access Control' },
       { key: 'qos', title: 'Quality of Service' },
       { key: 'snmp', title: 'SNMP' }] },
@@ -19998,6 +20008,10 @@
     portsec: { title: 'Port Security' },
     dot1x: { title: '802.1X Authentication' },
     dos: { title: 'Denial of Service Prevention' },
+    dossyn: { title: 'SYN Filtering' },
+    dosrate: { title: 'SYN Rate Protection' },
+    dosicmp: { title: 'ICMP Filtering' },
+    dosfrag: { title: 'IP Fragments Filtering' },
     fhs: { title: 'IPv6 First Hop Security' },
     acl: { title: 'Access Control' },
     qos: { title: 'Quality of Service' },
@@ -21281,7 +21295,6 @@
     { label: 'All rules', value: 'all' }
   ];
   const SYN_MODE_OPTS = [{ label: 'Off', value: 'off' }, { label: 'Report only', value: 'report' }, { label: 'Block the port', value: 'block' }];
-  const DENY_WORDS = { syn: 'TCP SYN', icmp: 'Ping (ICMP)', fragmented: 'Fragments' };
 
   function paintDosPanel(s, body, p) {
     const d = secReady(s, body, p);
@@ -21291,10 +21304,8 @@
     const set = (payload, label) => (btn) => panelWrite('security', btn, s, '/api/security/dos', payload, label);
     // Hidden until on (A5): with DoS prevention off, only its mode shows.
     const off = dos.mode === 'off';
-    const rules = (dos.denyRules || []).map((r) => ({ key: 'd:' + [r.ifIndex, r.type, r.ip, r.mask, r.port].join(':'),
-      cells: [{ v: portNameOf(s, r.ifIndex) }, { v: DENY_WORDS[r.type] || r.type }, { v: r.ip === '0.0.0.0' ? 'Any' : r.ip + ' / ' + r.mask, mono: true }, { v: r.port ? String(r.port) : 'Any' }] }));
-    const rates = (dos.synRates || []).map((r) => ({ key: 'r:' + [r.ifIndex, r.ip, r.mask].join(':'),
-      cells: [{ v: portNameOf(s, r.ifIndex) }, { v: 'SYN limit ' + r.rate + ' a second' }, { v: r.ip === '0.0.0.0' ? 'Any' : r.ip + ' / ' + r.mask, mono: true }, { v: '' }] }));
+    const rules = dos.denyRules || [];
+    const rates = dos.synRates || [];
     const mars = dos.martians || [];
     // What the switch keeps that is not its default (.253 out of the box,
     // SWITCH-NOTES): SYN-FIN dropped, SYN flood blocks at 80 a second for 60 s.
@@ -21306,7 +21317,7 @@
       dos.synRecovery != null && dos.synRecovery !== 60 && 'blocked ports open after ' + dos.synRecovery + ' s',
       ...(dos.known || []).filter((a) => a.on).map((a) => a.name + ' blocked'),
       mars.length && nOf(mars.length, 'dropped source range'),
-      rules.length + rates.length && nOf(rules.length + rates.length, 'per-port rule')
+      rules.length + rates.length && nOf(rules.length + rates.length, 'per-port filter')
     ];
     if (gateMoved(s, p, 'dos', [off, kept, (dos.known || []).length > 0, rules.length + rates.length > 0])) return;
 
@@ -21351,11 +21362,7 @@
       panelWrite('security', btn, s, '/api/security/martian/add', { ip, mask }, 'Add range');
     });
 
-    // ---- per-port rules, as the switch has them ----
-    if (rules.length || rates.length) {
-      sub('Per-port rules', 'Set on the switch for single ports. They apply while the mode includes per-port rules.');
-      mountInto(body, s, p, 'dos:rules', ['Port', 'Drops', 'To', 'TCP port'], rules.concat(rates));
-    }
+    // The per-port filters have their own pages (45-dos-filters.js).
   }
 
   // =================================================================
@@ -23756,5 +23763,157 @@
     ]);
     if (!s._ktReconcile) body.appendChild(subHead('Per port', rows.length ? '' : (anyOn ? 'nothing counted yet' : 'counted only on VLANs with a check turned on')).node);
     if (rows.length) mountInto(body, s, p, 'fhs:counts', ['Port', 'Message', 'Received', 'Dropped'], rows);
+  }
+
+  // =================================================================
+  // 45-dos-filters.js: the switch's per-port DoS filter pages, Security >
+  // Denial of Service Prevention > SYN Filtering, SYN Rate Protection,
+  // ICMP Filtering and IP Fragments Filtering. Each is a table of filters
+  // with Add and Delete, drawn from the `security` reader (dos.denyRules and
+  // dos.synRates) and written with /api/security/dos-filter/add and
+  // /remove (go/internal/reads/dos_filters_write.go).
+  // =================================================================
+
+  // Each page, by its card key: the switch's names for the page and its
+  // table, the filter kind the server takes, and what the filter does.
+  const DOS_FILTERS = {
+    dossyn: { kind: 'syn', page: 'SYN Filtering', table: 'SYN Filtering Table', what: 'Drops TCP connection requests (SYN) arriving on the interface for these addresses and TCP ports.' },
+    dosrate: { kind: 'rate', page: 'SYN Rate Protection', table: 'SYN Rate Protection Table', what: 'Limits how many TCP connection requests (SYN) a second the interface passes on to these addresses.' },
+    dosicmp: { kind: 'icmp', page: 'ICMP Filtering', table: 'ICMP Filtering Table', what: 'Drops ping requests (ICMP echo) arriving on the interface for these addresses.' },
+    dosfrag: { kind: 'fragmented', page: 'IP Fragments Filtering', table: 'IP Fragments Filtering Table', what: 'Drops fragmented IPv4 packets arriving on the interface for these addresses.' }
+  };
+  // The switch's Known ports, in its order.
+  const DOS_KNOWN_PORTS = [['HTTP', 80], ['FTP-Control', 21], ['FTP-Data', 20], ['SSH', 22], ['Telnet', 23], ['SMTP', 25]];
+
+  // The filters of one kind, from the reader.
+  function dosFiltersOf(dos, kind) {
+    if (kind === 'rate') return (dos.synRates || []).map((r) => Object.assign({ kind }, r));
+    return (dos.denyRules || []).filter((r) => r.type === kind).map((r) => Object.assign({ kind }, r));
+  }
+
+  // The interfaces a filter can go on: front ports, then LAGs.
+  function dosInterfaces(s) {
+    return ((s.health && s.health.interfaces) || []).map((r) => Number(r.index)).filter((i) => i > 0 && i < 2000)
+      .sort((a, b) => a - b).map((i) => ({ label: portNameOf(s, i), value: String(i) }));
+  }
+
+  const dosAddrWords = (r) => (r.ip === '0.0.0.0' && r.mask === '0.0.0.0' ? 'All addresses' : r.ip);
+  const dosMaskWords = (r) => (r.ip === '0.0.0.0' && r.mask === '0.0.0.0' ? '' : r.mask);
+  const dosPortWords = (n) => {
+    if (!n) return 'All ports';
+    const k = DOS_KNOWN_PORTS.find((x) => x[1] === n);
+    return k ? k[0] + ' (' + n + ')' : String(n);
+  };
+
+  // A mask from "255.255.255.0" or a prefix length ("24" or "/24").
+  function dosMaskOf(text) {
+    const t = String(text || '').trim().replace(/^\//, '');
+    if (/^\d{1,2}$/.test(t) && Number(t) <= 32) {
+      const n = Number(t);
+      const bits = n === 0 ? 0 : (0xffffffff << (32 - n)) >>> 0;
+      return [24, 16, 8, 0].map((sh) => (bits >>> sh) & 255).join('.');
+    }
+    return t;
+  }
+
+  function paintDosFilterPanel(s, body, p, key) {
+    const def = DOS_FILTERS[key];
+    const d = secReady(s, body, p);
+    if (!d) return;
+    const dos = d.dos || {};
+    const rows = dosFiltersOf(dos, def.kind);
+    // Hidden until on (A5): the switch applies per-port filters only while
+    // DoS prevention includes interface-level rules.
+    const on = dos.mode === 'all' || dos.mode === 'per-port';
+    const kept = on ? [] : [rows.length && nOf(rows.length, 'filter')];
+    if (gateMoved(s, p, key, [on, kept, rows.length > 0])) return;
+    if (!on) {
+      if (!s._ktReconcile) {
+        setHeadActions(p, []);
+        body.appendChild(offNote('Set DoS Prevention to System-Level and Interface-Level Prevention on the Denial of Service Prevention page to add ' + def.page + ' filters', kept));
+      }
+      return;
+    }
+    if (!s._ktReconcile) {
+      setHeadActions(p, headBtn('+ Add', () => openTabbedPopout(s, 'Add ' + def.page.replace(/ Protection$| Filtering$/, '') + ' filter',
+        [{ label: def.page, fill: (pane, close) => buildDosFilterForm(s, key, pane, close) }], []), 'Add a filter to the ' + def.table));
+      body.appendChild(el('div', 'card-sub', def.what));
+    }
+    const cols = def.kind === 'syn' ? ['Interface', 'IP Address', 'Mask', 'TCP Port', '']
+      : def.kind === 'rate' ? ['Interface', 'IP Address', 'Mask', 'SYN Rate Limit (PPS)', ''] : ['Interface', 'IPv4 Address', 'Mask', ''];
+    if (!rows.length) {
+      if (!s._ktReconcile) body.appendChild(el('div', 'empty-state', 'No filters. Add one to ' + def.what.charAt(0).toLowerCase() + def.what.slice(1, -1) + '.'));
+      return;
+    }
+    mountInto(body, s, p, key + ':rows', cols, rows.map((r) => {
+      const id = { ifIndex: r.ifIndex, kind: def.kind, ip: r.ip, mask: r.mask };
+      if (def.kind === 'syn') id.port = r.port;
+      const cells = [{ v: portNameOf(s, r.ifIndex) }, { v: dosAddrWords(r), mono: r.ip !== '0.0.0.0' }, { v: dosMaskWords(r), mono: true }];
+      if (def.kind === 'syn') cells.push({ v: dosPortWords(r.port) });
+      if (def.kind === 'rate') cells.push({ v: String(r.rate) });
+      cells.push({ cellNode: actGroup([actBtnConfirm('Delete', (e) => panelWrite('security', e.currentTarget, s, '/api/security/dos-filter/remove', id, 'Delete'), 'danger',
+        'Delete this filter', { confirmText: 'Tap again to delete' })]), sig: 'rm' });
+      return { key: [r.ifIndex, r.ip, r.mask, r.port || 0].join(':'), cells };
+    }));
+  }
+
+  // The Add form, as the switch's Add dialog: Interface, the address (User
+  // Defined or All addresses), the mask (a mask or a prefix length) and, for
+  // SYN Filtering the TCP port, for SYN Rate Protection the limit.
+  function buildDosFilterForm(s, key, pane, close) {
+    const def = DOS_FILTERS[key];
+    const sec = formSection(def.page);
+    pane.appendChild(sec.sec);
+    const ifs = dosInterfaces(s);
+    const iface = selectInput(ifs, ifs.length ? ifs[0].value : '');
+    const addrMode = selectInput([{ label: 'User Defined', value: 'user' }, { label: 'All addresses', value: 'all' }], 'user');
+    const ip = textInput('', '192.0.2.10'); ip.setAttribute('aria-label', 'IP address'); ip.size = 16;
+    const mask = textInput('', '255.255.255.255 or 32'); mask.setAttribute('aria-label', 'Network mask or prefix length'); mask.size = 18;
+    sec.body.appendChild(field('Interface', iface));
+    sec.body.appendChild(field('IP Address', addrMode));
+    const ipField = sec.body.appendChild(field('Address', ip));
+    const maskField = sec.body.appendChild(field('Network Mask', mask));
+    sec.body.appendChild(el('div', 'card-sub', 'A mask such as 255.255.255.0, or a prefix length from 0 to 32.'));
+    addrMode.addEventListener('change', () => { ipField.hidden = maskField.hidden = addrMode.value === 'all'; });
+    let portMode, port, portField, rate;
+    if (def.kind === 'syn') {
+      portMode = selectInput(DOS_KNOWN_PORTS.map(([n, v]) => ({ label: n + ' (' + v + ')', value: String(v) }))
+        .concat([{ label: 'User Defined', value: 'user' }, { label: 'All ports', value: 'all' }]), '80');
+      port = numberBox('', 1, 65535, 'TCP port');
+      sec.body.appendChild(field('TCP Port', portMode));
+      portField = sec.body.appendChild(field('Port (1 - 65535)', port));
+      portField.hidden = true;
+      portMode.addEventListener('change', () => { portField.hidden = portMode.value !== 'user'; });
+    }
+    if (def.kind === 'rate') {
+      rate = numberBox('', 199, 1000, 'SYN rate limit');
+      sec.body.appendChild(field('SYN Rate Limit (PPS, 199 - 1000)', rate));
+    }
+    const { actions, apply, msg } = applyActions('Apply');
+    apply.addEventListener('click', (e) => {
+      const body = { ifIndex: Number(iface.value), kind: def.kind };
+      if (addrMode.value === 'all') { body.ip = 'any'; } else {
+        const a = ip.value.trim();
+        const m = dosMaskOf(mask.value) || '255.255.255.255';
+        if (!isIpv4(a) || !isIpv4(m)) { toast('Give an IPv4 address like 192.0.2.10, and a mask like 255.255.255.0 or a prefix length like 24.', 'error'); return; }
+        body.ip = a; body.mask = m;
+      }
+      if (def.kind === 'syn') {
+        if (portMode.value === 'all') body.port = 0;
+        else if (portMode.value === 'user') {
+          const n = Number(port.value);
+          if (!Number.isInteger(n) || n < 1 || n > 65535) { toast('The TCP port is 1 to 65535.', 'error'); return; }
+          body.port = n;
+        } else body.port = Number(portMode.value);
+      }
+      if (def.kind === 'rate') {
+        const n = Number(rate.value);
+        if (!Number.isInteger(n) || n < 199 || n > 1000) { toast('The SYN rate limit is 199 to 1000 packets a second.', 'error'); return; }
+        body.rate = n;
+      }
+      panelWrite('security', e.currentTarget, s, '/api/security/dos-filter/add', body, 'Apply', () => { if (close) close(); });
+    });
+    sec.body.appendChild(actions);
+    sec.body.appendChild(msg);
   }
 })();
