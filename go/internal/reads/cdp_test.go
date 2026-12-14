@@ -51,3 +51,24 @@ func TestCdpReadsAndWritesTheRecording(t *testing.T) {
 		t.Errorf("clear %q", got)
 	}
 }
+
+func TestCdpAddrByType(t *testing.T) {
+	v6 := []byte{0xfe, 0x80, 0, 0, 0, 0, 0, 0, 0x02, 0x11, 0x22, 0xff, 0xfe, 0x33, 0x44, 0x55}
+	cases := []struct {
+		t    any
+		v    any
+		want any
+	}{
+		{1, []byte{192, 0, 2, 10}, "192.0.2.10"},
+		{2, v6, "fe80::211:22ff:fe33:4455"},
+		{4, append(append([]byte{}, v6...), 0, 0, 0, 5), "fe80::211:22ff:fe33:4455"},
+		{16, []byte{1, 2, 3}, "010203"},
+		{0, []byte{1, 2, 3, 4}, nil},
+		{1, []byte{}, nil},
+	}
+	for _, c := range cases {
+		if got := cdpAddr(c.t, c.v); got != c.want {
+			t.Errorf("cdpAddr(%v, % x) = %v, want %v", c.t, c.v, got, c.want)
+		}
+	}
+}

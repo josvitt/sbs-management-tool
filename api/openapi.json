@@ -25073,6 +25073,510 @@
     "x-verified": true,
     "x-writes-switch": false
    }
+  },
+  "/api/cdp/status": {
+   "post": {
+    "operationId": "post_api_cdp_status",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "enabled": {
+           "type": "boolean"
+          },
+          "logGlobal": {
+           "properties": {
+            "duplex": {
+             "type": "boolean"
+            },
+            "native": {
+             "type": "boolean"
+            },
+            "voice": {
+             "type": "boolean"
+            }
+           },
+           "required": [
+            "duplex",
+            "native",
+            "voice"
+           ],
+           "type": "object"
+          },
+          "ports": {
+           "items": {
+            "properties": {
+             "enabled": {
+              "type": "boolean"
+             },
+             "ifIndex": {
+              "type": "integer"
+             },
+             "logDuplex": {
+              "type": "boolean"
+             },
+             "logNative": {
+              "type": "boolean"
+             },
+             "logVoice": {
+              "type": "boolean"
+             },
+             "stats": {
+              "properties": {
+               "badChecksum": {
+                "type": "integer"
+               },
+               "in": {
+                "properties": {
+                 "total": {
+                  "type": "integer"
+                 },
+                 "v1": {
+                  "type": "integer"
+                 },
+                 "v2": {
+                  "type": "integer"
+                 }
+                },
+                "required": [
+                 "total",
+                 "v1",
+                 "v2"
+                ],
+                "type": "object"
+               },
+               "otherErrors": {
+                "type": "integer"
+               },
+               "out": {
+                "properties": {
+                 "total": {
+                  "type": "integer"
+                 },
+                 "v1": {
+                  "type": "integer"
+                 },
+                 "v2": {
+                  "type": "integer"
+                 }
+                },
+                "required": [
+                 "total",
+                 "v1",
+                 "v2"
+                ],
+                "type": "object"
+               },
+               "overMax": {
+                "type": "integer"
+               }
+              },
+              "required": [
+               "badChecksum",
+               "in",
+               "otherErrors",
+               "out",
+               "overMax"
+              ],
+              "type": "object"
+             }
+            },
+            "required": [
+             "enabled",
+             "ifIndex",
+             "logDuplex",
+             "logNative",
+             "logVoice",
+             "stats"
+            ],
+            "type": "object"
+           },
+           "type": "array"
+          }
+         },
+         "required": [
+          "enabled",
+          "logGlobal",
+          "ports"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      }
+     },
+     "status": 200,
+     "url": "/api/cdp/status"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
+  "/api/cdp/local": {
+   "post": {
+    "operationId": "post_api_cdp_local",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "ifIndex": {
+          "type": "integer"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "addresses": {
+           "items": {
+            "type": [
+             "null",
+             "string"
+            ]
+           },
+           "type": "array"
+          },
+          "applianceId": {
+           "type": "integer"
+          },
+          "applianceVlan": {
+           "type": "integer"
+          },
+          "capabilities": {
+           "items": {
+            "type": "string"
+           },
+           "type": "array"
+          },
+          "cosUntrusted": {
+           "type": "integer"
+          },
+          "deviceId": {
+           "type": "string"
+          },
+          "deviceIdType": {
+           "type": "string"
+          },
+          "duplex": {
+           "type": "string"
+          },
+          "enabled": {
+           "type": "boolean"
+          },
+          "extendedTrust": {
+           "type": "string"
+          },
+          "ifIndex": {
+           "type": "integer"
+          },
+          "nativeVlan": {
+           "type": "integer"
+          },
+          "platform": {
+           "type": "string"
+          },
+          "portId": {
+           "type": "string"
+          },
+          "power": {
+           "properties": {
+            "availableMw": {
+             "type": "integer"
+            },
+            "managementId": {
+             "type": "integer"
+            },
+            "managementLevel": {
+             "type": "integer"
+            },
+            "requestId": {
+             "type": "integer"
+            }
+           },
+           "required": [
+            "availableMw",
+            "managementId",
+            "managementLevel",
+            "requestId"
+           ],
+           "type": "object"
+          },
+          "sparePair": {
+           "properties": {
+            "detectionRequired": {
+             "type": "boolean"
+            },
+            "pdDesired": {
+             "type": "boolean"
+            },
+            "pdOperational": {
+             "type": "boolean"
+            },
+            "supported": {
+             "type": "boolean"
+            }
+           },
+           "required": [
+            "detectionRequired",
+            "pdDesired",
+            "pdOperational",
+            "supported"
+           ],
+           "type": "object"
+          },
+          "sysName": {
+           "type": "string"
+          },
+          "version": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "addresses",
+          "applianceId",
+          "applianceVlan",
+          "capabilities",
+          "cosUntrusted",
+          "deviceId",
+          "deviceIdType",
+          "duplex",
+          "enabled",
+          "extendedTrust",
+          "ifIndex",
+          "nativeVlan",
+          "platform",
+          "portId",
+          "power",
+          "sparePair",
+          "sysName",
+          "version"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "ifIndex": 1,
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      }
+     },
+     "status": 200,
+     "url": "/api/cdp/local"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
+  "/api/cdp/interface": {
+   "post": {
+    "operationId": "post_api_cdp_interface",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "enabled": {
+          "type": "boolean"
+         },
+         "ifIndex": {
+          "type": "integer"
+         },
+         "logVoice": {
+          "type": "boolean"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "enabled": {
+           "type": "boolean"
+          },
+          "ifIndex": {
+           "type": "integer"
+          },
+          "logVoice": {
+           "type": "boolean"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "enabled",
+          "ifIndex",
+          "logVoice",
+          "ok",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "enabled": false,
+      "ifIndex": 4,
+      "logVoice": false,
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      }
+     },
+     "status": 200,
+     "url": "/api/cdp/interface"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
+  "/api/cdp/clear-counters": {
+   "post": {
+    "operationId": "post_api_cdp_clear_counters",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "cleared": {
+           "type": "boolean"
+          },
+          "ifIndex": {
+           "type": "integer"
+          },
+          "ok": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "cleared",
+          "ifIndex",
+          "ok"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      }
+     },
+     "status": 200,
+     "url": "/api/cdp/clear-counters"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
   }
  }
 }

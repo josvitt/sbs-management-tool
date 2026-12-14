@@ -2089,7 +2089,7 @@ of 18 checks, RESTORED OK, nothing saved).
 - A merge of `bridge reserved-address 0180.c200.000f ...` lines (the older CLI
   form) made no rows.
 
-## MSTP pages (`reads/mstp.go`, `47-mstp.js`, v2.107)
+## MSTP pages (`reads/mstp.go`, `47-mstp.js`)
 
 MSTP Properties, Instance Settings, Interface Settings and VLAN to MSTP Instance,
 proven on .253 (C1300-24MGP-4X, 4.1.9.92) on 14 Dec 2026 with the `mstp-pages`
@@ -2125,3 +2125,29 @@ runs. Everything is in `rldot1sMstp` (CISCOSB-bridgemibobjects, `.57.6`).
   `spanning-tree mst configuration` the lines `name …`, `revision …` and
   `instance 5 vlan 11`, but only while the mode is MST (an instance line stays in
   other modes).
+
+## CDP pages (`reads/cdp.go`, `48-cdp.js`)
+
+Interface Settings, CDP Local Information and CDP Statistics, proven on .253
+(C1300-24MGP-4X, 4.1.9.92) on 14 Dec 2026 with the `cdp-pages` lab test on
+gi1/0/4 (10 of 10 checks, RESTORED OK, unsaved 2 before and after, nothing saved).
+
+- A port's CDP is `cdpInterfaceEnable` (CISCO-CDP-MIB `.1.1.1.1.2.<ifIndex>`,
+  1 on, 2 off). The three "Syslog mismatch" choices are port lists in rlCdp
+  (`…101.137`): `.3.0` duplex, `.10.0` voice VLAN, `.11.0` native VLAN, one bit
+  per ifIndex (bit 1 of byte 0 is port 1). The app flips one bit and writes the
+  whole list back; the read-back decides.
+- The global switches for the same three logs are `.13.0`, `.14.0` and `.15.0`;
+  the pages only show them.
+- What the switch sends by CDP on a port is `rlCdpTlvTable` (`.16.1`, by
+  ifIndex), read one port at a time when the page asks. The addresses are
+  InetAddress with their type in the column before. On .253 the third address
+  is not IPv4 and came through as raw bytes (most likely IPv6), so the app
+  formats each address by its type and length (IPv4, IPv6, zoned) and shows
+  anything else as hex.
+- Per-port counters are `rlCdpInterfaceCountersTable` (`.19.1`): v1, v2 and
+  total in and out, illegal checksum, other errors and "max neighbours
+  exceeded". `rlCdpCountersClear` (`.5.0`) = 1 clears every port;
+  `rlCdpInterfaceCountersClear` (`.20.0`) = an ifIndex clears that one port.
+- Running shows `no cdp enable` and `no cdp log mismatch duplex|native|voip`
+  under the interface for the settings that differ from the default.

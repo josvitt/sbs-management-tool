@@ -1,8 +1,13 @@
 package reads
 
-import "strconv"
+import (
+	"encoding/hex"
+	"net"
+	"strconv"
+	"strings"
+)
 
-// The CDP pages the app added in 2.107 (Administration > Discovery - CDP:
+// The CDP pages (Administration > Discovery - CDP:
 // Interface Settings, CDP Local Information, CDP Statistics), from
 // CISCO-CDP-MIB cdpInterfaceTable and CISCOSB-CDP-MIB rlCdp (vendor .137).
 // docs/SWITCH-NOTES.md, "CDP pages", says what was proven on which firmware.
@@ -103,7 +108,14 @@ func cdpAddr(t, v any) any {
 	if len(b) == 0 || Number(t) == 0 {
 		return nil
 	}
-	return ipOf(v)
+	switch {
+	case len(b) == 4, len(b) == 16:
+		return net.IP(b).String()
+	case len(b) == 8 && Number(t) == 3, len(b) == 20 && Number(t) == 4:
+		// A zoned address: the address, then a 4-byte zone index.
+		return net.IP(b[:len(b)-4]).String()
+	}
+	return strings.ToUpper(hex.EncodeToString(b))
 }
 
 // ReadCdpLocal is what the switch sends by CDP on one port (CDP Local

@@ -24,7 +24,7 @@ var budget = map[string]struct{ health, settings int64 }{
 	// raised settings from 330: +10 for IPv6 first hop security, and the QoS
 	// read also takes the DSCP override and out of profile maps (64 rows
 	// each), iSCSI, TCP congestion avoidance, VLAN rate limits and the
-	// advanced mode tables (about 22 requests). 2.107.0 raised it to 380
+	// advanced mode tables (about 22 requests). It rose to 380
 	// for the CDP pages: each port's CDP status, mismatch syslog choices
 	// and CDP packet counters (13 requests).
 	"switch-253": {245, 380},
@@ -34,7 +34,7 @@ var budget = map[string]struct{ health, settings int64 }{
 	"switch-254": {360, 225},
 	// Two C1300 units as one stack: twice the ports, plus the stack's
 	// units, stacking ports and per-unit health (health/stack.go).
-	// 2.107.0: +8 for the CDP pages.
+	// +8 for the CDP pages.
 	"switch-stack": {170, 550},
 }
 

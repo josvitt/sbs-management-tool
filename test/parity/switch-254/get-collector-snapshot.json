@@ -8,7 +8,7 @@
  "expect": {
   "status": 200,
   "body": {
-   "at": 1797286089937,
+   "at": 1797288381905,
    "checks": {
     "alerts": [
      {
@@ -18,7 +18,7 @@
       "severity": "warning"
      }
     ],
-    "at": "2026-12-14T22:08:09.937Z",
+    "at": "2026-12-14T22:46:21.905Z",
     "scalars": {},
     "tables": {}
    },
@@ -9897,7 +9897,16 @@
      "ok": true
     },
     "cdp": [],
-    "collectedAt": "2026-12-14T22:08:09.715Z",
+    "cdpsettings": {
+     "enabled": true,
+     "logGlobal": {
+      "duplex": null,
+      "native": null,
+      "voice": null
+     },
+     "ports": []
+    },
+    "collectedAt": "2026-12-14T22:46:21.697Z",
     "complete": true,
     "dhcp": {
      "relay": {
@@ -16742,7 +16751,7 @@
       "ports": []
      }
     },
-    "previousElapsedMs": 389,
+    "previousElapsedMs": 372,
     "product": {
      "detected": false,
      "features": {},
@@ -30387,8 +30396,8 @@
      }
     ],
     "readStats": {
-     "ms": 221,
-     "requests": 548,
+     "ms": 207,
+     "requests": 550,
      "settings": true
     },
     "routeTable": [
