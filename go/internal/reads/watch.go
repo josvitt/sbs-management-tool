@@ -129,18 +129,39 @@ type sfpModule struct {
 	vendor, kind, serial any
 }
 
+// readModules is the optical modules in rlComponentMapperTable (index unit,
+// type, n; type 5 is a module, n its ifIndex). The table also lists the
+// switch's chips, flash and software, whose model and serial columns are
+// mostly empty, so only the vendor column is walked; the model (5) and
+// serial (10) are then read for the module rows alone.
 func (r *R) readModules() ([]sfpModule, error) {
-	rows, err := r.WalkColumns(componentsT, []int{4, 5, 10})
+	rows, err := r.WalkColumns(componentsT, []int{4})
 	if err != nil {
 		return nil, err
 	}
-	var out []sfpModule
+	var keys []string
+	vendor := map[string]any{}
 	for _, w := range rows {
-		t, ifIndex := At(w.Index, 1), At(w.Index, 2)
-		if t != 5 || ifIndex <= 0 {
-			continue
+		if At(w.Index, 1) == 5 && At(w.Index, 2) > 0 {
+			keys = append(keys, w.Key)
+			vendor[w.Key] = w.Cols[4]
 		}
-		out = append(out, sfpModule{ifIndex, moduleText(w.Cols[4]), moduleText(w.Cols[5]), moduleText(w.Cols[10])})
+	}
+	if len(keys) == 0 {
+		return nil, nil
+	}
+	got, err := r.GetRows(componentsT, []int{5, 10}, keys)
+	if err != nil {
+		return nil, err
+	}
+	cols := map[string]map[int]any{}
+	for _, g := range got {
+		cols[g.Key] = g.Cols
+	}
+	out := make([]sfpModule, 0, len(keys))
+	for _, k := range keys {
+		c := cols[k]
+		out = append(out, sfpModule{At(Ints(k), 2), moduleText(vendor[k]), moduleText(c[5]), moduleText(c[10])})
 	}
 	return out, nil
 }
