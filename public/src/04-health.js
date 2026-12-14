@@ -65,6 +65,18 @@
     { key: 'qdrops', title: 'Queue Statistics', page: 'drops', words: 'queue drops', needs: () => true },
     { key: 'stormdrops', title: 'Storm Control Statistics', page: 'drops', words: 'storm control drops', size: 'half', needs: () => true },
     { key: 'tcam', title: 'Hardware Resource Utilization', page: 'drops', words: 'hardware tables', size: 'half', needs: () => true },
+    // ---- Watch: Statistics (45-statistics.js), one page per page of the
+    // switch's Status and Statistics, each card named as the switch names it ----
+    { key: 'portutil', title: 'Port Utilization', page: 'portutil', untitled: true, needs: () => true },
+    { key: 'ifstats', title: 'Interface', page: 'ifstats', untitled: true, needs: () => true },
+    { key: 'etherlike', title: 'Etherlike', page: 'etherlike', untitled: true, needs: () => true },
+    { key: 'gvrpstats', title: 'GVRP', page: 'gvrpstats', untitled: true, needs: () => true },
+    { key: 'eapstats', title: '802.1x EAP', page: 'eapstats', untitled: true, needs: () => true },
+    { key: 'rmonstats', title: 'RMON Statistics', page: 'rmonstats', untitled: true, needs: () => true },
+    { key: 'sflowstats', title: 'sFlow Statistics', page: 'sflowstats', untitled: true, needs: () => true },
+    { key: 'bufstats', title: 'Buffer Statistics', page: 'bufstats', untitled: true, needs: () => true },
+    { key: 'singlepol', title: 'Single Policer Statistics', page: 'qosstats', needs: () => true },
+    { key: 'aggpol', title: 'Aggregate Policer Statistics', page: 'qosstats', needs: () => true },
 
     // ---- Configure (the switch's own chapters: 36-pages.js NAV) ----
     // ---- Administration ----
@@ -154,6 +166,15 @@
     // ---- VLAN Management ----
     { key: 'vlans', title: 'VLANs', page: 'vlans',
       needs: (s) => s.health && s.health.vlans.length },
+    // GVRP Settings and the VLAN Groups pages (46-vlan-extras.js), read by
+    // the server-side `vlanextras` reader.
+    { key: 'gvrp', title: 'GVRP Settings', page: 'gvrp', needs: () => true },
+    { key: 'vgmac', title: 'MAC-Based Group Table', page: 'vgmac', needs: () => true },
+    { key: 'vgmacmap', title: 'Mapping Group to VLAN Table', page: 'vgmacmap', needs: () => true },
+    { key: 'vgsub', title: 'Subnet-Based Group Table', page: 'vgsub', needs: () => true },
+    { key: 'vgsubmap', title: 'Mapping Group to VLAN Table', page: 'vgsubmap', needs: () => true },
+    { key: 'vgproto', title: 'Protocol-Based Group Table', page: 'vgproto', needs: () => true },
+    { key: 'vgprotomap', title: 'Mapping Group to VLAN Table', page: 'vgprotomap', needs: () => true },
     { key: 'voice', title: 'Properties', page: 'voice',
       needs: (s) => s.health && s.health.scalars && s.health.scalars.vlanVoiceAdminState },
     // ---- Multicast ----
@@ -1449,6 +1470,13 @@
     dosrate: ['interfaces'],
     dosicmp: ['interfaces'],
     dosfrag: ['interfaces'],
+    gvrp: ['interfaces'],
+    vgmac: [],
+    vgmacmap: ['interfaces'],
+    vgsub: [],
+    vgsubmap: ['interfaces'],
+    vgproto: [],
+    vgprotomap: ['interfaces'],
     fhs: ['vlans'],
     fhspol: ['interfaces', 'vlans'],
     fhsbind: ['interfaces'],
@@ -1469,7 +1497,17 @@
     poedetail: [],
     poemain: [],
     medpolicy: [],
-    access: []
+    access: [],
+    portutil: ['interfaces', 'portUtilization'],
+    ifstats: ['interfaces'],
+    etherlike: ['interfaces'],
+    gvrpstats: ['interfaces'],
+    eapstats: ['interfaces'],
+    rmonstats: ['interfaces'],
+    sflowstats: ['interfaces'],
+    bufstats: [],
+    singlepol: ['interfaces'],
+    aggpol: []
   };
   function panelDependsOn(key, changedTables) {
     const deps = PANEL_TABLE_DEPS[key];

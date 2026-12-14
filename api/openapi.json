@@ -5505,12 +5505,38 @@
             }
            },
            "type": [
+            "array",
             "boolean",
             "null",
             "number",
             "object",
             "string"
-           ]
+           ],
+           "items": {
+            "properties": {
+             "index": {
+              "type": "string"
+             },
+             "rx": {
+              "type": [
+               "null",
+               "number"
+              ]
+             },
+             "tx": {
+              "type": [
+               "null",
+               "number"
+              ]
+             }
+            },
+            "required": [
+             "index",
+             "rx",
+             "tx"
+            ],
+            "type": "object"
+           }
           },
           "items": {
            "additionalProperties": {
@@ -19333,6 +19359,393 @@
     "x-writes-switch": false
    }
   },
+  "/api/stats/status": {
+   "post": {
+    "operationId": "post_api_stats_status",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "eap": {
+           "properties": {
+            "on": {
+             "type": "boolean"
+            },
+            "ports": {
+             "items": {
+              "properties": {
+               "announcementReqRx": {
+                "type": "integer"
+               },
+               "announcementReqTx": {
+                "type": "integer"
+               },
+               "announcementRx": {
+                "type": "integer"
+               },
+               "announcementTx": {
+                "type": "integer"
+               },
+               "authEapTx": {
+                "type": "integer"
+               },
+               "eapRx": {
+                "type": "integer"
+               },
+               "ifIndex": {
+                "type": "integer"
+               },
+               "invalidRx": {
+                "type": "integer"
+               },
+               "lastSource": {
+                "description": "Only seen as null in the samples, so its type is not described yet."
+               },
+               "lastVersion": {
+                "type": "integer"
+               },
+               "lengthErrorRx": {
+                "type": "integer"
+               },
+               "logoffRx": {
+                "type": "integer"
+               },
+               "logoffTx": {
+                "type": "integer"
+               },
+               "mkInvalidRx": {
+                "type": "integer"
+               },
+               "mkNoCknRx": {
+                "type": "integer"
+               },
+               "mkaNoCknTx": {
+                "type": "integer"
+               },
+               "startRx": {
+                "type": "integer"
+               },
+               "startTx": {
+                "type": "integer"
+               },
+               "suppEapTx": {
+                "type": "integer"
+               }
+              },
+              "required": [
+               "announcementReqRx",
+               "announcementReqTx",
+               "announcementRx",
+               "announcementTx",
+               "authEapTx",
+               "eapRx",
+               "ifIndex",
+               "invalidRx",
+               "lastSource",
+               "lastVersion",
+               "lengthErrorRx",
+               "logoffRx",
+               "logoffTx",
+               "mkInvalidRx",
+               "mkNoCknRx",
+               "mkaNoCknTx",
+               "startRx",
+               "startTx",
+               "suppEapTx"
+              ],
+              "type": "object"
+             },
+             "type": "array"
+            }
+           },
+           "required": [
+            "on",
+            "ports"
+           ],
+           "type": "object"
+          },
+          "etherlike": {
+           "items": {
+            "properties": {
+             "excessiveCollisions": {
+              "type": "integer"
+             },
+             "fcsErrors": {
+              "type": "integer"
+             },
+             "ifIndex": {
+              "type": "integer"
+             },
+             "lateCollisions": {
+              "type": "integer"
+             },
+             "macRxErrors": {
+              "type": "integer"
+             },
+             "oversize": {
+              "type": "integer"
+             },
+             "pauseRx": {
+              "type": "integer"
+             },
+             "pauseTx": {
+              "type": "integer"
+             },
+             "singleCollisions": {
+              "type": "integer"
+             }
+            },
+            "required": [
+             "excessiveCollisions",
+             "fcsErrors",
+             "ifIndex",
+             "lateCollisions",
+             "macRxErrors",
+             "oversize",
+             "pauseRx",
+             "pauseTx",
+             "singleCollisions"
+            ],
+            "type": "object"
+           },
+           "type": "array"
+          },
+          "gvrp": {
+           "properties": {
+            "on": {
+             "type": "boolean"
+            },
+            "ports": {
+             "type": "array"
+            }
+           },
+           "required": [
+            "on",
+            "ports"
+           ],
+           "type": "object"
+          },
+          "interfaces": {
+           "items": {
+            "properties": {
+             "ifIndex": {
+              "type": "integer"
+             },
+             "rxBroadcast": {
+              "type": "integer"
+             },
+             "rxErrors": {
+              "type": "integer"
+             },
+             "rxMulticast": {
+              "type": "integer"
+             },
+             "rxOctets": {
+              "type": "integer"
+             },
+             "rxUnicast": {
+              "type": "integer"
+             },
+             "txBroadcast": {
+              "type": "integer"
+             },
+             "txMulticast": {
+              "type": "integer"
+             },
+             "txOctets": {
+              "type": "integer"
+             },
+             "txUnicast": {
+              "type": "integer"
+             }
+            },
+            "required": [
+             "ifIndex",
+             "rxBroadcast",
+             "rxErrors",
+             "rxMulticast",
+             "rxOctets",
+             "rxUnicast",
+             "txBroadcast",
+             "txMulticast",
+             "txOctets",
+             "txUnicast"
+            ],
+            "type": "object"
+           },
+           "type": "array"
+          },
+          "policers": {
+           "properties": {
+            "aggregate": {
+             "type": "array"
+            },
+            "single": {
+             "type": "array"
+            }
+           },
+           "required": [
+            "aggregate",
+            "single"
+           ],
+           "type": "object"
+          },
+          "rmon": {
+           "items": {
+            "properties": {
+             "broadcast": {
+              "type": "integer"
+             },
+             "collisions": {
+              "type": "integer"
+             },
+             "crcAlign": {
+              "type": "integer"
+             },
+             "dropEvents": {
+              "type": "integer"
+             },
+             "fragments": {
+              "type": "integer"
+             },
+             "ifIndex": {
+              "type": "integer"
+             },
+             "jabbers": {
+              "type": "integer"
+             },
+             "multicast": {
+              "type": "integer"
+             },
+             "octets": {
+              "type": "integer"
+             },
+             "oversize": {
+              "type": "integer"
+             },
+             "packets": {
+              "type": "integer"
+             },
+             "pkts1024up": {
+              "type": "integer"
+             },
+             "pkts128to255": {
+              "type": "integer"
+             },
+             "pkts256to511": {
+              "type": "integer"
+             },
+             "pkts512to1023": {
+              "type": "integer"
+             },
+             "pkts64": {
+              "type": "integer"
+             },
+             "pkts65to127": {
+              "type": "integer"
+             },
+             "undersize": {
+              "type": "integer"
+             }
+            },
+            "required": [
+             "broadcast",
+             "collisions",
+             "crcAlign",
+             "dropEvents",
+             "fragments",
+             "ifIndex",
+             "jabbers",
+             "multicast",
+             "octets",
+             "oversize",
+             "packets",
+             "pkts1024up",
+             "pkts128to255",
+             "pkts256to511",
+             "pkts512to1023",
+             "pkts64",
+             "pkts65to127",
+             "undersize"
+            ],
+            "type": "object"
+           },
+           "type": "array"
+          },
+          "sflow": {
+           "items": {
+            "properties": {
+             "datagrams": {
+              "type": "integer"
+             },
+             "ifIndex": {
+              "type": "integer"
+             },
+             "samples": {
+              "type": "integer"
+             }
+            },
+            "required": [
+             "datagrams",
+             "ifIndex",
+             "samples"
+            ],
+            "type": "object"
+           },
+           "type": "array"
+          }
+         },
+         "required": [
+          "eap",
+          "etherlike",
+          "gvrp",
+          "interfaces",
+          "policers",
+          "rmon",
+          "sflow"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/stats/status"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
   "/api/stp/enabled": {
    "post": {
     "operationId": "post_api_stp_enabled",
@@ -23235,6 +23648,769 @@
      "body": null,
      "status": 200,
      "url": "/api/update/status"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
+  "/api/vlan-extras/group/add": {
+   "post": {
+    "operationId": "post_api_vlan_extras_group_add",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "group": {
+          "type": "integer"
+         },
+         "kind": {
+          "type": "string"
+         },
+         "mac": {
+          "type": "string"
+         },
+         "mask": {
+          "type": "integer"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         },
+         "ip": {
+          "type": "string"
+         },
+         "prefix": {
+          "type": "integer"
+         },
+         "frame": {
+          "type": "string"
+         },
+         "value": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "group",
+         "kind",
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "group": {
+           "type": "integer"
+          },
+          "kind": {
+           "type": "string"
+          },
+          "mac": {
+           "type": "string"
+          },
+          "mask": {
+           "type": "integer"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          },
+          "ip": {
+           "type": "string"
+          },
+          "prefix": {
+           "type": "integer"
+          },
+          "frame": {
+           "type": "string"
+          },
+          "value": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "group",
+          "kind",
+          "ok",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "group": 7,
+      "kind": "mac",
+      "mac": "00:00:5e:00:53:00",
+      "mask": 48,
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/vlan-extras/group/add"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/vlan-extras/group/remove": {
+   "post": {
+    "operationId": "post_api_vlan_extras_group_remove",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "kind": {
+          "type": "string"
+         },
+         "mac": {
+          "type": "string"
+         },
+         "mask": {
+          "type": "integer"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         },
+         "ip": {
+          "type": "string"
+         },
+         "prefix": {
+          "type": "integer"
+         },
+         "frame": {
+          "type": "string"
+         },
+         "value": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "kind",
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "group": {
+           "type": "integer"
+          },
+          "kind": {
+           "type": "string"
+          },
+          "mac": {
+           "type": "string"
+          },
+          "mask": {
+           "type": "integer"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "ip": {
+           "type": "string"
+          },
+          "prefix": {
+           "type": "integer"
+          },
+          "frame": {
+           "type": "string"
+          },
+          "value": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "group",
+          "kind",
+          "ok"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "before": [
+      {
+       "body": {
+        "group": 7,
+        "kind": "mac",
+        "mac": "00:00:5e:00:53:00",
+        "mask": 48,
+        "target": {
+         "host": "192.0.2.10"
+        }
+       },
+       "method": "POST",
+       "url": "/api/vlan-extras/group/add"
+      }
+     ],
+     "body": {
+      "kind": "mac",
+      "mac": "00:00:5e:00:53:00",
+      "mask": 48,
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/vlan-extras/group/remove"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/vlan-extras/gvrp": {
+   "post": {
+    "operationId": "post_api_vlan_extras_gvrp",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "on": {
+          "type": "boolean"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "on",
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ok": {
+           "type": "boolean"
+          },
+          "on": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "ok",
+          "on"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "on": true,
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/vlan-extras/gvrp"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/vlan-extras/gvrp-port": {
+   "post": {
+    "operationId": "post_api_vlan_extras_gvrp_port",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "ifIndex": {
+          "type": "integer"
+         },
+         "set": {
+          "properties": {
+           "dynamicCreation": {
+            "type": "boolean"
+           },
+           "gvrp": {
+            "type": "boolean"
+           },
+           "registration": {
+            "type": "boolean"
+           }
+          },
+          "required": [
+           "dynamicCreation",
+           "gvrp",
+           "registration"
+          ],
+          "type": "object"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "ifIndex",
+         "set",
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "dynamicCreation": {
+           "type": "boolean"
+          },
+          "gvrp": {
+           "type": "boolean"
+          },
+          "ifIndex": {
+           "type": "integer"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "registration": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "ifIndex",
+          "ok"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "ifIndex": 4,
+      "set": {
+       "dynamicCreation": false,
+       "gvrp": true,
+       "registration": true
+      },
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/vlan-extras/gvrp-port"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/vlan-extras/map": {
+   "post": {
+    "operationId": "post_api_vlan_extras_map",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "group": {
+          "type": "integer"
+         },
+         "ifIndex": {
+          "type": "integer"
+         },
+         "kind": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         },
+         "vlan": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "group",
+         "ifIndex",
+         "kind",
+         "target",
+         "vlan"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "group": {
+           "type": "integer"
+          },
+          "ifIndex": {
+           "type": "integer"
+          },
+          "kind": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          },
+          "vlan": {
+           "type": "integer"
+          }
+         },
+         "required": [
+          "group",
+          "ifIndex",
+          "kind",
+          "ok",
+          "refused",
+          "via",
+          "vlan"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "before": [
+      {
+       "body": {
+        "group": 7,
+        "kind": "mac",
+        "mac": "00:00:5e:00:53:00",
+        "mask": 48,
+        "target": {
+         "host": "192.0.2.10"
+        }
+       },
+       "method": "POST",
+       "url": "/api/vlan-extras/group/add"
+      }
+     ],
+     "body": {
+      "group": 7,
+      "ifIndex": 4,
+      "kind": "mac",
+      "target": {
+       "host": "192.0.2.10"
+      },
+      "vlan": 1
+     },
+     "status": 200,
+     "url": "/api/vlan-extras/map"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/vlan-extras/map/remove": {
+   "post": {
+    "operationId": "post_api_vlan_extras_map_remove",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "group": {
+          "type": "integer"
+         },
+         "ifIndex": {
+          "type": "integer"
+         },
+         "kind": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "group",
+         "ifIndex",
+         "kind",
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "group": {
+           "type": "integer"
+          },
+          "ifIndex": {
+           "type": "integer"
+          },
+          "kind": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "group",
+          "ifIndex",
+          "kind",
+          "ok"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "before": [
+      {
+       "body": {
+        "group": 7,
+        "kind": "mac",
+        "mac": "00:00:5e:00:53:00",
+        "mask": 48,
+        "target": {
+         "host": "192.0.2.10"
+        }
+       },
+       "method": "POST",
+       "url": "/api/vlan-extras/group/add"
+      },
+      {
+       "body": {
+        "group": 7,
+        "ifIndex": 4,
+        "kind": "mac",
+        "target": {
+         "host": "192.0.2.10"
+        },
+        "vlan": 1
+       },
+       "method": "POST",
+       "url": "/api/vlan-extras/map"
+      }
+     ],
+     "body": {
+      "group": 7,
+      "ifIndex": 4,
+      "kind": "mac",
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/vlan-extras/map/remove"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/vlan-extras/status": {
+   "post": {
+    "operationId": "post_api_vlan_extras_status",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "groups": {
+           "properties": {
+            "mac": {
+             "type": "array"
+            },
+            "protocol": {
+             "type": "array"
+            },
+            "subnet": {
+             "type": "array"
+            }
+           },
+           "required": [
+            "mac",
+            "protocol",
+            "subnet"
+           ],
+           "type": "object"
+          },
+          "gvrp": {
+           "properties": {
+            "on": {
+             "type": "boolean"
+            },
+            "ports": {
+             "items": {
+              "properties": {
+               "dynamicCreation": {
+                "type": "boolean"
+               },
+               "gvrp": {
+                "type": "boolean"
+               },
+               "ifIndex": {
+                "type": "integer"
+               },
+               "registration": {
+                "type": "boolean"
+               }
+              },
+              "required": [
+               "dynamicCreation",
+               "gvrp",
+               "ifIndex",
+               "registration"
+              ],
+              "type": "object"
+             },
+             "type": "array"
+            }
+           },
+           "required": [
+            "on",
+            "ports"
+           ],
+           "type": "object"
+          },
+          "mappings": {
+           "properties": {
+            "mac": {
+             "type": "array"
+            },
+            "protocol": {
+             "type": "array"
+            },
+            "subnet": {
+             "type": "array"
+            }
+           },
+           "required": [
+            "mac",
+            "protocol",
+            "subnet"
+           ],
+           "type": "object"
+          }
+         },
+         "required": [
+          "groups",
+          "gvrp",
+          "mappings"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/vlan-extras/status"
     },
     "x-verified": true,
     "x-writes-switch": false

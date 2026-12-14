@@ -102,6 +102,42 @@ Proven on a C1300-24MGP-4X (4.1.9.92), gi1/0/4, 2 Dec 2026, with
   it. Cause unknown; every port on the test switch reads off. The editor
   offers auto-negotiation only on a port that already holds it.
 
+### GVRP and VLAN groups (`reads/vlanextras.go`, `46-vlan-extras.js`)
+
+Proven on .253 (C1300-24MGP-4X, 4.1.9.92) by `vlan-extras-probe` on 14 Dec 2026,
+gi1/0/4, every change put back (RESTORED OK):
+
+- **GVRP:** the switch-wide status is `dot1qGvrpStatus` (1 on, 2 off). Per port,
+  the GUI's GVRP State is `dot1qPortGvrpStatus` (`17.7.1.4.5.1.4`), Dynamic VLAN
+  Creation is off when `dot1qPortRestrictedVlanRegistration` (`.7`) is true (1),
+  and GVRP Registration is off when `rlPortGvrpRegistrationModeForbidden`
+  (`V.64.8.1.1`) is true (1). The CLI lines `gvrp enable`,
+  `gvrp vlan-creation-forbid` and `gvrp registration-forbid` set exactly these
+  three, and their `no` forms put them back to 2. All three take a plain SNMP SET.
+  They are indexed by the bridge port, which is the ifIndex here (the survey
+  read 424 rows: 8 units of 52 ports and 8 LAGs).
+- **MAC-based groups** (`vlanMacBaseVlanGroupTable`, `V.48.45.1`): index the six
+  MAC bytes and the mask length (9 to 48); the group number (col 3) and
+  createAndGo (col 4) in one PDU make the row. Running shows
+  `map mac 00:00:5e:00:53:00 48 macs-group 7` under `vlan database`.
+- **Subnet-based groups** (`vlanSubnetRangeTable`, `V.48.49.1`): index the
+  address and the prefix length; same columns. `map subnet 192.0.2.0 24 subnets-group 8`.
+- **Protocol-based groups** (`dot1vProtocolGroupTable`, `17.7.1.5.1.1`): index
+  the frame type (1 Ethernet II) and the protocol value **as a length-prefixed
+  string** (0x0800 is `1.2.8.0`); the same index without the length is refused
+  with NoCreation ("Invalid object instance id"). `map protocol 0800 ethernet protocols-group 9`.
+- **Groups to VLAN:** each kind's port table (`V.48.46.1` MAC, `V.48.50.1`
+  subnet, `17.7.1.5.2.1` protocol) is indexed by the bridge port and the group,
+  col 2 the VLAN, col 3 RowStatus; the VLAN and createAndGo in one PDU. **The MAC
+  table refuses the VLAN as an Integer (WrongType) and takes it as Gauge32**
+  (it reads back as type 66); the other two take an Integer. Running shows
+  `switchport general map macs-group 7 vlan 1` under the interface.
+- destroy (6) on the status column removes any of these rows. The probe removed
+  the mappings before the groups.
+- The `vlan-extras` lab test (same day, 28 of 28 checks, RESTORED OK) also made
+  LLC-SNAP (rfc1042, frame 2) 0x86dd and LLC (frame 5) 0xaaaa protocol groups the
+  same way, and changed a mapping's VLAN with a plain SET of col 2 on the active row.
+
 ## RADIUS, TACACS+, 802.1X, SNMP communities and syslog (`aaa.js`, `09-aaa.js`, `07-ports.js`, `snmp-config.js`, `syslog-config.js`)
 
 Proven on the same switch, 2 Dec 2026, with `scripts/switch-test-aaa.js`
@@ -2054,3 +2090,50 @@ test (43 of 43 checks, RESTORED OK).
 - With RA guard, ND inspection and neighbor binding on for VLAN 1 for 30 s, no
   bindings appeared in `.4.7`: the lab has no IPv6 hosts on that VLAN, so the
   binding and prefix tables are proven empty, not proven with rows.
+
+## Statistics under Watch (`reads/stats.go`, `health/collect.go`, `45-statistics.js`)
+
+From the full OID survey of .253 (C1300-24MGP-4X, 4.1.9.92, 11 to 13 Dec 2026),
+read with GET and GETNEXT only. These are the switch web page's Status and
+Statistics readings and its QoS Statistics; the app shows each on its own page
+under Watch > Statistics, named as the switch names it.
+
+- **Port Utilization** is not a table on the switch. The app works it out from
+  ifHCInOctets and ifHCOutOctets (ifXTable 6 and 10, read in the interfaces walk as
+  rlifPresent columns 28 and 32) of two full reads: change in bytes × 8 over the
+  seconds between them, over ifHighSpeed. A counter that went back, or a port with
+  no speed, shows no value.
+- The `statistics` lab test (14 Dec 2026) read /api/stats/status against direct
+  GETs of ifHCInOctets, ifHCInUcastPkts, ifHCOutOctets and etherStatsPkts: each
+  app value was at or just below the switch's own. .253 then listed 52 ports and
+  Po1 (53 interface rows), and Port Utilization came back for 54 interfaces.
+- **Interface** is ifXTable columns 6 to 13 (64-bit octets and unicast,
+  multicast and broadcast packets, in and out). Every table here answers for the
+  whole ifIndex space (424 rows), so the reader GETs the present ports and Po1 to
+  Po8 (ifIndex 1000 up) instead of walking.
+- **Etherlike** is dot3StatsTable columns 3, 4, 8, 9, 13 and 16 with
+  dot3PauseTable 3 and 4 (pause frames in and out).
+- **RMON Statistics**: etherStatsTable (RMON-MIB) has one row per interface,
+  indexed by the ifIndex itself; column 2 (the data source) is ifIndex.N. The
+  reader keeps a row only when that holds.
+- **802.1x EAP** is ieee8021XEapolStatsTable (1.3.111.2.802.1.1.15.1.5.1.1),
+  one row per port, read only while dot1xPaeSystemAuthControl.0 is 1. The last
+  frame's source (column 12) reads all zeros when no frame came; the app shows
+  nothing then.
+- **GVRP** is rlPortGvrpStatisticsTable (V.64.4.1, columns 1 to 6 received, 7 to
+  12 sent) and rlPortGvrpErrorStatisticsTable (V.64.5.1), by bridge port. Both
+  are empty while dot1qGvrpStatus.0 is 2 (off, as on .253), so the reader skips
+  them and the page says GVRP is off. The `statistics` lab test (14 Dec 2026)
+  turned GVRP on, then also dot1qPortGvrpStatus for port 1: both tables stayed
+  empty (no GVRP neighbour in the lab), so the rows are Empty, not proven.
+- **sFlow Statistics**: rlSflowInterfaceStatisticsTable (V.147.1.1) has 416 rows,
+  index 11.ifIndex OID.port. The reader GETs columns 2 and 3 (packets sampled,
+  datagrams sent) for the present ports only. The sFlow pane under Monitor uses
+  the same read.
+- **Buffer Statistics** come from the capture points the app already reads: the
+  buffer size is in MB and the used size in KB, so 20 MB shows as 20,480 KB, as
+  the switch's page does.
+- **QoS Statistics**: rlQosSinglePolicerStatisticsTable (V.88.35.2.1, by ifIndex
+  and policer) and rlQosAggregatePolicerStatisticsTable (V.88.35.3.1) are empty in
+  basic QoS mode; the switch's page then says the device is not in advanced mode,
+  and so does the app. Rows with counters are not proven yet (rule 5).

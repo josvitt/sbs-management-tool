@@ -8,7 +8,7 @@
  "expect": {
   "status": 200,
   "body": {
-   "at": 1797142922056,
+   "at": 1797285230344,
    "checks": {
     "alerts": [
      {
@@ -18,7 +18,7 @@
       "severity": "warning"
      }
     ],
-    "at": "2026-12-13T06:22:02.056Z",
+    "at": "2026-12-14T21:53:50.344Z",
     "scalars": {},
     "tables": {}
    },
@@ -6677,7 +6677,7 @@
      "ok": true
     },
     "cdp": [],
-    "collectedAt": "2026-12-13T06:22:01.769Z",
+    "collectedAt": "2026-12-14T21:53:50.060Z",
     "complete": true,
     "dhcp": {
      "relay": {
@@ -7923,6 +7923,14 @@
       "rlifPresentDescr": {
        "value": "Rkxxxxxxxxxxxxxxxxxx"
       },
+      "rlifPresentHCInOctets": {
+       "display": "475,527,933",
+       "value": "475527933"
+      },
+      "rlifPresentHCOutOctets": {
+       "display": "729,757,953",
+       "value": "729757953"
+      },
       "rlifPresentHighSpeed": {
        "display": "1,000 Mbps",
        "value": 1000
@@ -7955,6 +7963,12 @@
       "rlifPresentDescr": {
        "value": "Rlxxxxxxxxxxxxxxxxxx"
       },
+      "rlifPresentHCInOctets": {
+       "value": "0"
+      },
+      "rlifPresentHCOutOctets": {
+       "value": "0"
+      },
       "rlifPresentHighSpeed": {
        "display": "1,000 Mbps",
        "value": 1000
@@ -7985,6 +7999,14 @@
       },
       "rlifPresentDescr": {
        "value": "Rmxxxxxxxxxxxxxxxxxx"
+      },
+      "rlifPresentHCInOctets": {
+       "display": "1,488,467,272",
+       "value": "1488467272"
+      },
+      "rlifPresentHCOutOctets": {
+       "display": "23,177,155,907",
+       "value": "23177155907"
       },
       "rlifPresentHighSpeed": {
        "display": "1,000 Mbps",
@@ -8017,6 +8039,12 @@
       "rlifPresentDescr": {
        "value": "Rnxxxxxxxxxxxxxxxxxx"
       },
+      "rlifPresentHCInOctets": {
+       "value": "0"
+      },
+      "rlifPresentHCOutOctets": {
+       "value": "0"
+      },
       "rlifPresentHighSpeed": {
        "display": "1,000 Mbps",
        "value": 1000
@@ -8047,6 +8075,12 @@
       },
       "rlifPresentDescr": {
        "value": "Roxxxxxxxxxxxxxxxxxx"
+      },
+      "rlifPresentHCInOctets": {
+       "value": "0"
+      },
+      "rlifPresentHCOutOctets": {
+       "value": "0"
       },
       "rlifPresentHighSpeed": {
        "display": "1,000 Mbps",
@@ -8079,6 +8113,12 @@
       "rlifPresentDescr": {
        "value": "Rpxxxxxxxxxxxxxxxxxx"
       },
+      "rlifPresentHCInOctets": {
+       "value": "0"
+      },
+      "rlifPresentHCOutOctets": {
+       "value": "0"
+      },
       "rlifPresentHighSpeed": {
        "display": "1,000 Mbps",
        "value": 1000
@@ -8109,6 +8149,12 @@
       },
       "rlifPresentDescr": {
        "value": "Rqxxxxxxxxxxxxxxxxxx"
+      },
+      "rlifPresentHCInOctets": {
+       "value": "0"
+      },
+      "rlifPresentHCOutOctets": {
+       "value": "0"
       },
       "rlifPresentHighSpeed": {
        "display": "1,000 Mbps",
@@ -8141,6 +8187,12 @@
       "rlifPresentDescr": {
        "value": "Rrxxxxxxxxxxxxxxxxxx"
       },
+      "rlifPresentHCInOctets": {
+       "value": "0"
+      },
+      "rlifPresentHCOutOctets": {
+       "value": "0"
+      },
       "rlifPresentHighSpeed": {
        "display": "1,000 Mbps",
        "value": 1000
@@ -8171,6 +8223,12 @@
       },
       "rlifPresentDescr": {
        "value": "Rsxxxxxxxxxxxxxxxxxx"
+      },
+      "rlifPresentHCInOctets": {
+       "value": "0"
+      },
+      "rlifPresentHCOutOctets": {
+       "value": "0"
       },
       "rlifPresentHighSpeed": {
        "display": "1,000 Mbps",
@@ -8203,6 +8261,12 @@
       "rlifPresentDescr": {
        "value": "Rtxxxxxxxxxxxxxxxxxxx"
       },
+      "rlifPresentHCInOctets": {
+       "value": "0"
+      },
+      "rlifPresentHCOutOctets": {
+       "value": "0"
+      },
       "rlifPresentHighSpeed": {
        "display": "1,000 Mbps",
        "value": 1000
@@ -8233,6 +8297,12 @@
       },
       "rlifPresentDescr": {
        "value": "Ruxxxxxxxxxxxxxxxxxxx"
+      },
+      "rlifPresentHCInOctets": {
+       "value": "0"
+      },
+      "rlifPresentHCOutOctets": {
+       "value": "0"
       },
       "rlifPresentHighSpeed": {
        "display": "1,000 Mbps",
@@ -8265,6 +8335,12 @@
       "rlifPresentDescr": {
        "value": "Rvxxxxxxxxxxxxxxxxxxx"
       },
+      "rlifPresentHCInOctets": {
+       "value": "0"
+      },
+      "rlifPresentHCOutOctets": {
+       "value": "0"
+      },
       "rlifPresentHighSpeed": {
        "display": "1,000 Mbps",
        "value": 1000
@@ -8295,6 +8371,12 @@
       },
       "rlifPresentDescr": {
        "value": "Rwxxxxxxxxxxxxxxxxxxx"
+      },
+      "rlifPresentHCInOctets": {
+       "value": "0"
+      },
+      "rlifPresentHCOutOctets": {
+       "value": "0"
       },
       "rlifPresentHighSpeed": {
        "display": "1,000 Mbps",
@@ -8327,6 +8409,12 @@
       "rlifPresentDescr": {
        "value": "Rxxxxxxxxxxxxxxxxxxxx"
       },
+      "rlifPresentHCInOctets": {
+       "value": "0"
+      },
+      "rlifPresentHCOutOctets": {
+       "value": "0"
+      },
       "rlifPresentHighSpeed": {
        "display": "1,000 Mbps",
        "value": 1000
@@ -8357,6 +8445,12 @@
       },
       "rlifPresentDescr": {
        "value": "Ryxxxxxxxxxxxxxxxxxxx"
+      },
+      "rlifPresentHCInOctets": {
+       "value": "0"
+      },
+      "rlifPresentHCOutOctets": {
+       "value": "0"
       },
       "rlifPresentHighSpeed": {
        "display": "1,000 Mbps",
@@ -8389,6 +8483,12 @@
       "rlifPresentDescr": {
        "value": "Rzxxxxxxxxxxxxxxxxxxx"
       },
+      "rlifPresentHCInOctets": {
+       "value": "0"
+      },
+      "rlifPresentHCOutOctets": {
+       "value": "0"
+      },
       "rlifPresentHighSpeed": {
        "display": "1,000 Mbps",
        "value": 1000
@@ -8419,6 +8519,12 @@
       },
       "rlifPresentDescr": {
        "value": "R10xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "rlifPresentHCInOctets": {
+       "value": "0"
+      },
+      "rlifPresentHCOutOctets": {
+       "value": "0"
       },
       "rlifPresentHighSpeed": {
        "display": "2,500 Mbps",
@@ -8451,6 +8557,12 @@
       "rlifPresentDescr": {
        "value": "R11xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
       },
+      "rlifPresentHCInOctets": {
+       "value": "0"
+      },
+      "rlifPresentHCOutOctets": {
+       "value": "0"
+      },
       "rlifPresentHighSpeed": {
        "display": "2,500 Mbps",
        "value": 2500
@@ -8481,6 +8593,12 @@
       },
       "rlifPresentDescr": {
        "value": "R12xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "rlifPresentHCInOctets": {
+       "value": "0"
+      },
+      "rlifPresentHCOutOctets": {
+       "value": "0"
       },
       "rlifPresentHighSpeed": {
        "display": "2,500 Mbps",
@@ -8513,6 +8631,12 @@
       "rlifPresentDescr": {
        "value": "R13xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
       },
+      "rlifPresentHCInOctets": {
+       "value": "0"
+      },
+      "rlifPresentHCOutOctets": {
+       "value": "0"
+      },
       "rlifPresentHighSpeed": {
        "display": "2,500 Mbps",
        "value": 2500
@@ -8543,6 +8667,12 @@
       },
       "rlifPresentDescr": {
        "value": "R14xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "rlifPresentHCInOctets": {
+       "value": "0"
+      },
+      "rlifPresentHCOutOctets": {
+       "value": "0"
       },
       "rlifPresentHighSpeed": {
        "display": "2,500 Mbps",
@@ -8575,6 +8705,12 @@
       "rlifPresentDescr": {
        "value": "R15xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
       },
+      "rlifPresentHCInOctets": {
+       "value": "0"
+      },
+      "rlifPresentHCOutOctets": {
+       "value": "0"
+      },
       "rlifPresentHighSpeed": {
        "display": "2,500 Mbps",
        "value": 2500
@@ -8606,6 +8742,12 @@
       "rlifPresentDescr": {
        "value": "R16xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
       },
+      "rlifPresentHCInOctets": {
+       "value": "0"
+      },
+      "rlifPresentHCOutOctets": {
+       "value": "0"
+      },
       "rlifPresentHighSpeed": {
        "display": "2,500 Mbps",
        "value": 2500
@@ -8636,6 +8778,14 @@
       },
       "rlifPresentDescr": {
        "value": "R17xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "rlifPresentHCInOctets": {
+       "display": "6,481,011,488",
+       "value": "6481011488"
+      },
+      "rlifPresentHCOutOctets": {
+       "display": "162,169,218",
+       "value": "162169218"
       },
       "rlifPresentHighSpeed": {
        "display": "1,000 Mbps",
@@ -8699,6 +8849,12 @@
       "rlifPresentDescr": {
        "value": "R19xxxxxxxxxxxxxxxxxxxx"
       },
+      "rlifPresentHCInOctets": {
+       "value": "0"
+      },
+      "rlifPresentHCOutOctets": {
+       "value": "0"
+      },
       "rlifPresentHighSpeed": {
        "display": "10,000 Mbps",
        "value": 10000
@@ -8761,6 +8917,12 @@
       "rlifPresentDescr": {
        "value": "R1bxxxxxxxxxxxxxxxxxxxx"
       },
+      "rlifPresentHCInOctets": {
+       "value": "0"
+      },
+      "rlifPresentHCOutOctets": {
+       "value": "0"
+      },
       "rlifPresentHighSpeed": {
        "display": "10,000 Mbps",
        "value": 10000
@@ -8791,6 +8953,14 @@
       },
       "rlifPresentDescr": {
        "value": "R1cxxxxxxxxxx"
+      },
+      "rlifPresentHCInOctets": {
+       "display": "27,588,467,562",
+       "value": "27588467562"
+      },
+      "rlifPresentHCOutOctets": {
+       "display": "156,843,051,702",
+       "value": "156843051702"
       },
       "rlifPresentHighSpeed": {
        "display": "10 Mbps",
@@ -8823,6 +8993,12 @@
       "rlifPresentDescr": {
        "value": "R1dxxxxxxxx"
       },
+      "rlifPresentHCInOctets": {
+       "value": "0"
+      },
+      "rlifPresentHCOutOctets": {
+       "value": "0"
+      },
       "rlifPresentHighSpeed": {
        "value": 0
       },
@@ -8852,6 +9028,12 @@
       },
       "rlifPresentDescr": {
        "value": "R1exxxxxx"
+      },
+      "rlifPresentHCInOctets": {
+       "value": "0"
+      },
+      "rlifPresentHCOutOctets": {
+       "value": "0"
       },
       "rlifPresentHighSpeed": {
        "display": "100 Mbps",
@@ -8884,6 +9066,12 @@
       "rlifPresentDescr": {
        "value": "R1fxxxxxxxxxxxxxxxxxxxxxxxxx"
       },
+      "rlifPresentHCInOctets": {
+       "value": "0"
+      },
+      "rlifPresentHCOutOctets": {
+       "value": "0"
+      },
       "rlifPresentHighSpeed": {
        "value": 0
       },
@@ -8913,6 +9101,12 @@
       },
       "rlifPresentDescr": {
        "value": "R1gxxxxxxx"
+      },
+      "rlifPresentHCInOctets": {
+       "value": "0"
+      },
+      "rlifPresentHCOutOctets": {
+       "value": "0"
       },
       "rlifPresentHighSpeed": {
        "value": 0
@@ -12765,7 +12959,148 @@
        }
       ],
       "samplers": [],
-      "stats": [],
+      "stats": [
+       {
+        "datagrams": 0,
+        "ifIndex": 1,
+        "samples": 0
+       },
+       {
+        "datagrams": 0,
+        "ifIndex": 2,
+        "samples": 0
+       },
+       {
+        "datagrams": 0,
+        "ifIndex": 3,
+        "samples": 0
+       },
+       {
+        "datagrams": 0,
+        "ifIndex": 4,
+        "samples": 0
+       },
+       {
+        "datagrams": 0,
+        "ifIndex": 5,
+        "samples": 0
+       },
+       {
+        "datagrams": 0,
+        "ifIndex": 6,
+        "samples": 0
+       },
+       {
+        "datagrams": 0,
+        "ifIndex": 7,
+        "samples": 0
+       },
+       {
+        "datagrams": 0,
+        "ifIndex": 8,
+        "samples": 0
+       },
+       {
+        "datagrams": 0,
+        "ifIndex": 9,
+        "samples": 0
+       },
+       {
+        "datagrams": 0,
+        "ifIndex": 10,
+        "samples": 0
+       },
+       {
+        "datagrams": 0,
+        "ifIndex": 11,
+        "samples": 0
+       },
+       {
+        "datagrams": 0,
+        "ifIndex": 12,
+        "samples": 0
+       },
+       {
+        "datagrams": 0,
+        "ifIndex": 13,
+        "samples": 0
+       },
+       {
+        "datagrams": 0,
+        "ifIndex": 14,
+        "samples": 0
+       },
+       {
+        "datagrams": 0,
+        "ifIndex": 15,
+        "samples": 0
+       },
+       {
+        "datagrams": 0,
+        "ifIndex": 16,
+        "samples": 0
+       },
+       {
+        "datagrams": 0,
+        "ifIndex": 17,
+        "samples": 0
+       },
+       {
+        "datagrams": 0,
+        "ifIndex": 18,
+        "samples": 0
+       },
+       {
+        "datagrams": 0,
+        "ifIndex": 19,
+        "samples": 0
+       },
+       {
+        "datagrams": 0,
+        "ifIndex": 20,
+        "samples": 0
+       },
+       {
+        "datagrams": 0,
+        "ifIndex": 21,
+        "samples": 0
+       },
+       {
+        "datagrams": 0,
+        "ifIndex": 22,
+        "samples": 0
+       },
+       {
+        "datagrams": 0,
+        "ifIndex": 23,
+        "samples": 0
+       },
+       {
+        "datagrams": 0,
+        "ifIndex": 24,
+        "samples": 0
+       },
+       {
+        "datagrams": 0,
+        "ifIndex": 49,
+        "samples": 0
+       },
+       {
+        "datagrams": 0,
+        "ifIndex": 50,
+        "samples": 0
+       },
+       {
+        "datagrams": 0,
+        "ifIndex": 51,
+        "samples": 0
+       },
+       {
+        "datagrams": 0,
+        "ifIndex": 52,
+        "samples": 0
+       }
+      ],
       "version": "1.3;Marvell Ltd.;750"
      }
     },
@@ -14796,6 +15131,151 @@
       }
      }
     ],
+    "portUtilization": {
+     "ports": [
+      {
+       "index": "1",
+       "rx": 0,
+       "tx": 0
+      },
+      {
+       "index": "2",
+       "rx": 0,
+       "tx": 0
+      },
+      {
+       "index": "3",
+       "rx": 0,
+       "tx": 0
+      },
+      {
+       "index": "4",
+       "rx": 0,
+       "tx": 0
+      },
+      {
+       "index": "5",
+       "rx": 0,
+       "tx": 0
+      },
+      {
+       "index": "6",
+       "rx": 0,
+       "tx": 0
+      },
+      {
+       "index": "7",
+       "rx": 0,
+       "tx": 0
+      },
+      {
+       "index": "8",
+       "rx": 0,
+       "tx": 0
+      },
+      {
+       "index": "9",
+       "rx": 0,
+       "tx": 0
+      },
+      {
+       "index": "10",
+       "rx": 0,
+       "tx": 0
+      },
+      {
+       "index": "11",
+       "rx": 0,
+       "tx": 0
+      },
+      {
+       "index": "12",
+       "rx": 0,
+       "tx": 0
+      },
+      {
+       "index": "13",
+       "rx": 0,
+       "tx": 0
+      },
+      {
+       "index": "14",
+       "rx": 0,
+       "tx": 0
+      },
+      {
+       "index": "15",
+       "rx": 0,
+       "tx": 0
+      },
+      {
+       "index": "16",
+       "rx": 0,
+       "tx": 0
+      },
+      {
+       "index": "17",
+       "rx": 0,
+       "tx": 0
+      },
+      {
+       "index": "18",
+       "rx": 0,
+       "tx": 0
+      },
+      {
+       "index": "19",
+       "rx": 0,
+       "tx": 0
+      },
+      {
+       "index": "20",
+       "rx": 0,
+       "tx": 0
+      },
+      {
+       "index": "21",
+       "rx": 0,
+       "tx": 0
+      },
+      {
+       "index": "22",
+       "rx": 0,
+       "tx": 0
+      },
+      {
+       "index": "23",
+       "rx": 0,
+       "tx": 0
+      },
+      {
+       "index": "24",
+       "rx": 0,
+       "tx": 0
+      },
+      {
+       "index": "50",
+       "rx": 0,
+       "tx": 0
+      },
+      {
+       "index": "52",
+       "rx": 0,
+       "tx": 0
+      },
+      {
+       "index": "1000",
+       "rx": 0,
+       "tx": 0
+      },
+      {
+       "index": "7000",
+       "rx": 0,
+       "tx": 0
+      }
+     ],
+     "seconds": 1
+    },
     "ports": {
      "cableTests": [
       {
@@ -19125,7 +19605,7 @@
       ]
      }
     },
-    "previousElapsedMs": 485,
+    "previousElapsedMs": 492,
     "product": {
      "detected": true,
      "features": {
@@ -28524,8 +29004,8 @@
      }
     ],
     "readStats": {
-     "ms": 287,
-     "requests": 582,
+     "ms": 283,
+     "requests": 639,
      "settings": true
     },
     "routeTable": [
@@ -29582,6 +30062,2004 @@
       }
      }
     ],
+    "stats": {
+     "eap": {
+      "on": true,
+      "ports": [
+       {
+        "announcementReqRx": 0,
+        "announcementReqTx": 0,
+        "announcementRx": 0,
+        "announcementTx": 0,
+        "authEapTx": 6,
+        "eapRx": 0,
+        "ifIndex": 1,
+        "invalidRx": 0,
+        "lastSource": null,
+        "lastVersion": 0,
+        "lengthErrorRx": 0,
+        "logoffRx": 0,
+        "logoffTx": 0,
+        "mkInvalidRx": 0,
+        "mkNoCknRx": 0,
+        "mkaNoCknTx": 0,
+        "startRx": 0,
+        "startTx": 0,
+        "suppEapTx": 0
+       },
+       {
+        "announcementReqRx": 0,
+        "announcementReqTx": 0,
+        "announcementRx": 0,
+        "announcementTx": 0,
+        "authEapTx": 0,
+        "eapRx": 0,
+        "ifIndex": 2,
+        "invalidRx": 0,
+        "lastSource": null,
+        "lastVersion": 0,
+        "lengthErrorRx": 0,
+        "logoffRx": 0,
+        "logoffTx": 0,
+        "mkInvalidRx": 0,
+        "mkNoCknRx": 0,
+        "mkaNoCknTx": 0,
+        "startRx": 0,
+        "startTx": 0,
+        "suppEapTx": 0
+       },
+       {
+        "announcementReqRx": 0,
+        "announcementReqTx": 0,
+        "announcementRx": 0,
+        "announcementTx": 0,
+        "authEapTx": 2,
+        "eapRx": 0,
+        "ifIndex": 3,
+        "invalidRx": 0,
+        "lastSource": null,
+        "lastVersion": 0,
+        "lengthErrorRx": 0,
+        "logoffRx": 0,
+        "logoffTx": 0,
+        "mkInvalidRx": 0,
+        "mkNoCknRx": 0,
+        "mkaNoCknTx": 0,
+        "startRx": 0,
+        "startTx": 0,
+        "suppEapTx": 0
+       },
+       {
+        "announcementReqRx": 0,
+        "announcementReqTx": 0,
+        "announcementRx": 0,
+        "announcementTx": 0,
+        "authEapTx": 0,
+        "eapRx": 0,
+        "ifIndex": 4,
+        "invalidRx": 0,
+        "lastSource": null,
+        "lastVersion": 0,
+        "lengthErrorRx": 0,
+        "logoffRx": 0,
+        "logoffTx": 0,
+        "mkInvalidRx": 0,
+        "mkNoCknRx": 0,
+        "mkaNoCknTx": 0,
+        "startRx": 0,
+        "startTx": 0,
+        "suppEapTx": 0
+       },
+       {
+        "announcementReqRx": 0,
+        "announcementReqTx": 0,
+        "announcementRx": 0,
+        "announcementTx": 0,
+        "authEapTx": 0,
+        "eapRx": 0,
+        "ifIndex": 5,
+        "invalidRx": 0,
+        "lastSource": null,
+        "lastVersion": 0,
+        "lengthErrorRx": 0,
+        "logoffRx": 0,
+        "logoffTx": 0,
+        "mkInvalidRx": 0,
+        "mkNoCknRx": 0,
+        "mkaNoCknTx": 0,
+        "startRx": 0,
+        "startTx": 0,
+        "suppEapTx": 0
+       },
+       {
+        "announcementReqRx": 0,
+        "announcementReqTx": 0,
+        "announcementRx": 0,
+        "announcementTx": 0,
+        "authEapTx": 0,
+        "eapRx": 0,
+        "ifIndex": 6,
+        "invalidRx": 0,
+        "lastSource": null,
+        "lastVersion": 0,
+        "lengthErrorRx": 0,
+        "logoffRx": 0,
+        "logoffTx": 0,
+        "mkInvalidRx": 0,
+        "mkNoCknRx": 0,
+        "mkaNoCknTx": 0,
+        "startRx": 0,
+        "startTx": 0,
+        "suppEapTx": 0
+       },
+       {
+        "announcementReqRx": 0,
+        "announcementReqTx": 0,
+        "announcementRx": 0,
+        "announcementTx": 0,
+        "authEapTx": 0,
+        "eapRx": 0,
+        "ifIndex": 7,
+        "invalidRx": 0,
+        "lastSource": null,
+        "lastVersion": 0,
+        "lengthErrorRx": 0,
+        "logoffRx": 0,
+        "logoffTx": 0,
+        "mkInvalidRx": 0,
+        "mkNoCknRx": 0,
+        "mkaNoCknTx": 0,
+        "startRx": 0,
+        "startTx": 0,
+        "suppEapTx": 0
+       },
+       {
+        "announcementReqRx": 0,
+        "announcementReqTx": 0,
+        "announcementRx": 0,
+        "announcementTx": 0,
+        "authEapTx": 0,
+        "eapRx": 0,
+        "ifIndex": 8,
+        "invalidRx": 0,
+        "lastSource": null,
+        "lastVersion": 0,
+        "lengthErrorRx": 0,
+        "logoffRx": 0,
+        "logoffTx": 0,
+        "mkInvalidRx": 0,
+        "mkNoCknRx": 0,
+        "mkaNoCknTx": 0,
+        "startRx": 0,
+        "startTx": 0,
+        "suppEapTx": 0
+       },
+       {
+        "announcementReqRx": 0,
+        "announcementReqTx": 0,
+        "announcementRx": 0,
+        "announcementTx": 0,
+        "authEapTx": 0,
+        "eapRx": 0,
+        "ifIndex": 9,
+        "invalidRx": 0,
+        "lastSource": null,
+        "lastVersion": 0,
+        "lengthErrorRx": 0,
+        "logoffRx": 0,
+        "logoffTx": 0,
+        "mkInvalidRx": 0,
+        "mkNoCknRx": 0,
+        "mkaNoCknTx": 0,
+        "startRx": 0,
+        "startTx": 0,
+        "suppEapTx": 0
+       },
+       {
+        "announcementReqRx": 0,
+        "announcementReqTx": 0,
+        "announcementRx": 0,
+        "announcementTx": 0,
+        "authEapTx": 0,
+        "eapRx": 0,
+        "ifIndex": 10,
+        "invalidRx": 0,
+        "lastSource": null,
+        "lastVersion": 0,
+        "lengthErrorRx": 0,
+        "logoffRx": 0,
+        "logoffTx": 0,
+        "mkInvalidRx": 0,
+        "mkNoCknRx": 0,
+        "mkaNoCknTx": 0,
+        "startRx": 0,
+        "startTx": 0,
+        "suppEapTx": 0
+       },
+       {
+        "announcementReqRx": 0,
+        "announcementReqTx": 0,
+        "announcementRx": 0,
+        "announcementTx": 0,
+        "authEapTx": 0,
+        "eapRx": 0,
+        "ifIndex": 11,
+        "invalidRx": 0,
+        "lastSource": null,
+        "lastVersion": 0,
+        "lengthErrorRx": 0,
+        "logoffRx": 0,
+        "logoffTx": 0,
+        "mkInvalidRx": 0,
+        "mkNoCknRx": 0,
+        "mkaNoCknTx": 0,
+        "startRx": 0,
+        "startTx": 0,
+        "suppEapTx": 0
+       },
+       {
+        "announcementReqRx": 0,
+        "announcementReqTx": 0,
+        "announcementRx": 0,
+        "announcementTx": 0,
+        "authEapTx": 0,
+        "eapRx": 0,
+        "ifIndex": 12,
+        "invalidRx": 0,
+        "lastSource": null,
+        "lastVersion": 0,
+        "lengthErrorRx": 0,
+        "logoffRx": 0,
+        "logoffTx": 0,
+        "mkInvalidRx": 0,
+        "mkNoCknRx": 0,
+        "mkaNoCknTx": 0,
+        "startRx": 0,
+        "startTx": 0,
+        "suppEapTx": 0
+       },
+       {
+        "announcementReqRx": 0,
+        "announcementReqTx": 0,
+        "announcementRx": 0,
+        "announcementTx": 0,
+        "authEapTx": 0,
+        "eapRx": 0,
+        "ifIndex": 13,
+        "invalidRx": 0,
+        "lastSource": null,
+        "lastVersion": 0,
+        "lengthErrorRx": 0,
+        "logoffRx": 0,
+        "logoffTx": 0,
+        "mkInvalidRx": 0,
+        "mkNoCknRx": 0,
+        "mkaNoCknTx": 0,
+        "startRx": 0,
+        "startTx": 0,
+        "suppEapTx": 0
+       },
+       {
+        "announcementReqRx": 0,
+        "announcementReqTx": 0,
+        "announcementRx": 0,
+        "announcementTx": 0,
+        "authEapTx": 0,
+        "eapRx": 0,
+        "ifIndex": 14,
+        "invalidRx": 0,
+        "lastSource": null,
+        "lastVersion": 0,
+        "lengthErrorRx": 0,
+        "logoffRx": 0,
+        "logoffTx": 0,
+        "mkInvalidRx": 0,
+        "mkNoCknRx": 0,
+        "mkaNoCknTx": 0,
+        "startRx": 0,
+        "startTx": 0,
+        "suppEapTx": 0
+       },
+       {
+        "announcementReqRx": 0,
+        "announcementReqTx": 0,
+        "announcementRx": 0,
+        "announcementTx": 0,
+        "authEapTx": 0,
+        "eapRx": 0,
+        "ifIndex": 15,
+        "invalidRx": 0,
+        "lastSource": null,
+        "lastVersion": 0,
+        "lengthErrorRx": 0,
+        "logoffRx": 0,
+        "logoffTx": 0,
+        "mkInvalidRx": 0,
+        "mkNoCknRx": 0,
+        "mkaNoCknTx": 0,
+        "startRx": 0,
+        "startTx": 0,
+        "suppEapTx": 0
+       },
+       {
+        "announcementReqRx": 0,
+        "announcementReqTx": 0,
+        "announcementRx": 0,
+        "announcementTx": 0,
+        "authEapTx": 0,
+        "eapRx": 0,
+        "ifIndex": 16,
+        "invalidRx": 0,
+        "lastSource": null,
+        "lastVersion": 0,
+        "lengthErrorRx": 0,
+        "logoffRx": 0,
+        "logoffTx": 0,
+        "mkInvalidRx": 0,
+        "mkNoCknRx": 0,
+        "mkaNoCknTx": 0,
+        "startRx": 0,
+        "startTx": 0,
+        "suppEapTx": 0
+       },
+       {
+        "announcementReqRx": 0,
+        "announcementReqTx": 0,
+        "announcementRx": 0,
+        "announcementTx": 0,
+        "authEapTx": 0,
+        "eapRx": 0,
+        "ifIndex": 17,
+        "invalidRx": 0,
+        "lastSource": null,
+        "lastVersion": 0,
+        "lengthErrorRx": 0,
+        "logoffRx": 0,
+        "logoffTx": 0,
+        "mkInvalidRx": 0,
+        "mkNoCknRx": 0,
+        "mkaNoCknTx": 0,
+        "startRx": 0,
+        "startTx": 0,
+        "suppEapTx": 0
+       },
+       {
+        "announcementReqRx": 0,
+        "announcementReqTx": 0,
+        "announcementRx": 0,
+        "announcementTx": 0,
+        "authEapTx": 0,
+        "eapRx": 0,
+        "ifIndex": 18,
+        "invalidRx": 0,
+        "lastSource": null,
+        "lastVersion": 0,
+        "lengthErrorRx": 0,
+        "logoffRx": 0,
+        "logoffTx": 0,
+        "mkInvalidRx": 0,
+        "mkNoCknRx": 0,
+        "mkaNoCknTx": 0,
+        "startRx": 0,
+        "startTx": 0,
+        "suppEapTx": 0
+       },
+       {
+        "announcementReqRx": 0,
+        "announcementReqTx": 0,
+        "announcementRx": 0,
+        "announcementTx": 0,
+        "authEapTx": 0,
+        "eapRx": 0,
+        "ifIndex": 19,
+        "invalidRx": 0,
+        "lastSource": null,
+        "lastVersion": 0,
+        "lengthErrorRx": 0,
+        "logoffRx": 0,
+        "logoffTx": 0,
+        "mkInvalidRx": 0,
+        "mkNoCknRx": 0,
+        "mkaNoCknTx": 0,
+        "startRx": 0,
+        "startTx": 0,
+        "suppEapTx": 0
+       },
+       {
+        "announcementReqRx": 0,
+        "announcementReqTx": 0,
+        "announcementRx": 0,
+        "announcementTx": 0,
+        "authEapTx": 0,
+        "eapRx": 0,
+        "ifIndex": 20,
+        "invalidRx": 0,
+        "lastSource": null,
+        "lastVersion": 0,
+        "lengthErrorRx": 0,
+        "logoffRx": 0,
+        "logoffTx": 0,
+        "mkInvalidRx": 0,
+        "mkNoCknRx": 0,
+        "mkaNoCknTx": 0,
+        "startRx": 0,
+        "startTx": 0,
+        "suppEapTx": 0
+       },
+       {
+        "announcementReqRx": 0,
+        "announcementReqTx": 0,
+        "announcementRx": 0,
+        "announcementTx": 0,
+        "authEapTx": 0,
+        "eapRx": 0,
+        "ifIndex": 21,
+        "invalidRx": 0,
+        "lastSource": null,
+        "lastVersion": 0,
+        "lengthErrorRx": 0,
+        "logoffRx": 0,
+        "logoffTx": 0,
+        "mkInvalidRx": 0,
+        "mkNoCknRx": 0,
+        "mkaNoCknTx": 0,
+        "startRx": 0,
+        "startTx": 0,
+        "suppEapTx": 0
+       },
+       {
+        "announcementReqRx": 0,
+        "announcementReqTx": 0,
+        "announcementRx": 0,
+        "announcementTx": 0,
+        "authEapTx": 0,
+        "eapRx": 0,
+        "ifIndex": 22,
+        "invalidRx": 0,
+        "lastSource": null,
+        "lastVersion": 0,
+        "lengthErrorRx": 0,
+        "logoffRx": 0,
+        "logoffTx": 0,
+        "mkInvalidRx": 0,
+        "mkNoCknRx": 0,
+        "mkaNoCknTx": 0,
+        "startRx": 0,
+        "startTx": 0,
+        "suppEapTx": 0
+       },
+       {
+        "announcementReqRx": 0,
+        "announcementReqTx": 0,
+        "announcementRx": 0,
+        "announcementTx": 0,
+        "authEapTx": 0,
+        "eapRx": 0,
+        "ifIndex": 23,
+        "invalidRx": 0,
+        "lastSource": null,
+        "lastVersion": 0,
+        "lengthErrorRx": 0,
+        "logoffRx": 0,
+        "logoffTx": 0,
+        "mkInvalidRx": 0,
+        "mkNoCknRx": 0,
+        "mkaNoCknTx": 0,
+        "startRx": 0,
+        "startTx": 0,
+        "suppEapTx": 0
+       },
+       {
+        "announcementReqRx": 0,
+        "announcementReqTx": 0,
+        "announcementRx": 0,
+        "announcementTx": 0,
+        "authEapTx": 2,
+        "eapRx": 0,
+        "ifIndex": 24,
+        "invalidRx": 0,
+        "lastSource": null,
+        "lastVersion": 0,
+        "lengthErrorRx": 0,
+        "logoffRx": 0,
+        "logoffTx": 0,
+        "mkInvalidRx": 0,
+        "mkNoCknRx": 0,
+        "mkaNoCknTx": 0,
+        "startRx": 0,
+        "startTx": 0,
+        "suppEapTx": 0
+       },
+       {
+        "announcementReqRx": 0,
+        "announcementReqTx": 0,
+        "announcementRx": 0,
+        "announcementTx": 0,
+        "authEapTx": 0,
+        "eapRx": 0,
+        "ifIndex": 49,
+        "invalidRx": 0,
+        "lastSource": null,
+        "lastVersion": 0,
+        "lengthErrorRx": 0,
+        "logoffRx": 0,
+        "logoffTx": 0,
+        "mkInvalidRx": 0,
+        "mkNoCknRx": 0,
+        "mkaNoCknTx": 0,
+        "startRx": 0,
+        "startTx": 0,
+        "suppEapTx": 0
+       },
+       {
+        "announcementReqRx": 0,
+        "announcementReqTx": 0,
+        "announcementRx": 0,
+        "announcementTx": 0,
+        "authEapTx": 0,
+        "eapRx": 0,
+        "ifIndex": 50,
+        "invalidRx": 0,
+        "lastSource": null,
+        "lastVersion": 0,
+        "lengthErrorRx": 0,
+        "logoffRx": 0,
+        "logoffTx": 0,
+        "mkInvalidRx": 0,
+        "mkNoCknRx": 0,
+        "mkaNoCknTx": 0,
+        "startRx": 0,
+        "startTx": 0,
+        "suppEapTx": 0
+       },
+       {
+        "announcementReqRx": 0,
+        "announcementReqTx": 0,
+        "announcementRx": 0,
+        "announcementTx": 0,
+        "authEapTx": 0,
+        "eapRx": 0,
+        "ifIndex": 51,
+        "invalidRx": 0,
+        "lastSource": null,
+        "lastVersion": 0,
+        "lengthErrorRx": 0,
+        "logoffRx": 0,
+        "logoffTx": 0,
+        "mkInvalidRx": 0,
+        "mkNoCknRx": 0,
+        "mkaNoCknTx": 0,
+        "startRx": 0,
+        "startTx": 0,
+        "suppEapTx": 0
+       },
+       {
+        "announcementReqRx": 0,
+        "announcementReqTx": 0,
+        "announcementRx": 0,
+        "announcementTx": 0,
+        "authEapTx": 0,
+        "eapRx": 0,
+        "ifIndex": 52,
+        "invalidRx": 0,
+        "lastSource": null,
+        "lastVersion": 0,
+        "lengthErrorRx": 0,
+        "logoffRx": 0,
+        "logoffTx": 0,
+        "mkInvalidRx": 0,
+        "mkNoCknRx": 0,
+        "mkaNoCknTx": 0,
+        "startRx": 0,
+        "startTx": 0,
+        "suppEapTx": 0
+       }
+      ]
+     },
+     "etherlike": [
+      {
+       "excessiveCollisions": 0,
+       "fcsErrors": 167,
+       "ifIndex": 1,
+       "lateCollisions": 0,
+       "macRxErrors": 0,
+       "oversize": 0,
+       "pauseRx": 0,
+       "pauseTx": 0,
+       "singleCollisions": 0
+      },
+      {
+       "excessiveCollisions": 0,
+       "fcsErrors": 0,
+       "ifIndex": 2,
+       "lateCollisions": 0,
+       "macRxErrors": 0,
+       "oversize": 0,
+       "pauseRx": 0,
+       "pauseTx": 0,
+       "singleCollisions": 0
+      },
+      {
+       "excessiveCollisions": 0,
+       "fcsErrors": 0,
+       "ifIndex": 3,
+       "lateCollisions": 0,
+       "macRxErrors": 0,
+       "oversize": 0,
+       "pauseRx": 0,
+       "pauseTx": 0,
+       "singleCollisions": 0
+      },
+      {
+       "excessiveCollisions": 0,
+       "fcsErrors": 0,
+       "ifIndex": 4,
+       "lateCollisions": 0,
+       "macRxErrors": 0,
+       "oversize": 0,
+       "pauseRx": 0,
+       "pauseTx": 0,
+       "singleCollisions": 0
+      },
+      {
+       "excessiveCollisions": 0,
+       "fcsErrors": 0,
+       "ifIndex": 5,
+       "lateCollisions": 0,
+       "macRxErrors": 0,
+       "oversize": 0,
+       "pauseRx": 0,
+       "pauseTx": 0,
+       "singleCollisions": 0
+      },
+      {
+       "excessiveCollisions": 0,
+       "fcsErrors": 0,
+       "ifIndex": 6,
+       "lateCollisions": 0,
+       "macRxErrors": 0,
+       "oversize": 0,
+       "pauseRx": 0,
+       "pauseTx": 0,
+       "singleCollisions": 0
+      },
+      {
+       "excessiveCollisions": 0,
+       "fcsErrors": 0,
+       "ifIndex": 7,
+       "lateCollisions": 0,
+       "macRxErrors": 0,
+       "oversize": 0,
+       "pauseRx": 0,
+       "pauseTx": 0,
+       "singleCollisions": 0
+      },
+      {
+       "excessiveCollisions": 0,
+       "fcsErrors": 0,
+       "ifIndex": 8,
+       "lateCollisions": 0,
+       "macRxErrors": 0,
+       "oversize": 0,
+       "pauseRx": 0,
+       "pauseTx": 0,
+       "singleCollisions": 0
+      },
+      {
+       "excessiveCollisions": 0,
+       "fcsErrors": 0,
+       "ifIndex": 9,
+       "lateCollisions": 0,
+       "macRxErrors": 0,
+       "oversize": 0,
+       "pauseRx": 0,
+       "pauseTx": 0,
+       "singleCollisions": 0
+      },
+      {
+       "excessiveCollisions": 0,
+       "fcsErrors": 0,
+       "ifIndex": 10,
+       "lateCollisions": 0,
+       "macRxErrors": 0,
+       "oversize": 0,
+       "pauseRx": 0,
+       "pauseTx": 0,
+       "singleCollisions": 0
+      },
+      {
+       "excessiveCollisions": 0,
+       "fcsErrors": 0,
+       "ifIndex": 11,
+       "lateCollisions": 0,
+       "macRxErrors": 0,
+       "oversize": 0,
+       "pauseRx": 0,
+       "pauseTx": 0,
+       "singleCollisions": 0
+      },
+      {
+       "excessiveCollisions": 0,
+       "fcsErrors": 0,
+       "ifIndex": 12,
+       "lateCollisions": 0,
+       "macRxErrors": 0,
+       "oversize": 0,
+       "pauseRx": 0,
+       "pauseTx": 0,
+       "singleCollisions": 0
+      },
+      {
+       "excessiveCollisions": 0,
+       "fcsErrors": 0,
+       "ifIndex": 13,
+       "lateCollisions": 0,
+       "macRxErrors": 0,
+       "oversize": 0,
+       "pauseRx": 0,
+       "pauseTx": 0,
+       "singleCollisions": 0
+      },
+      {
+       "excessiveCollisions": 0,
+       "fcsErrors": 0,
+       "ifIndex": 14,
+       "lateCollisions": 0,
+       "macRxErrors": 0,
+       "oversize": 0,
+       "pauseRx": 0,
+       "pauseTx": 0,
+       "singleCollisions": 0
+      },
+      {
+       "excessiveCollisions": 0,
+       "fcsErrors": 0,
+       "ifIndex": 15,
+       "lateCollisions": 0,
+       "macRxErrors": 0,
+       "oversize": 0,
+       "pauseRx": 0,
+       "pauseTx": 0,
+       "singleCollisions": 0
+      },
+      {
+       "excessiveCollisions": 0,
+       "fcsErrors": 0,
+       "ifIndex": 16,
+       "lateCollisions": 0,
+       "macRxErrors": 0,
+       "oversize": 0,
+       "pauseRx": 0,
+       "pauseTx": 0,
+       "singleCollisions": 0
+      },
+      {
+       "excessiveCollisions": 0,
+       "fcsErrors": 0,
+       "ifIndex": 17,
+       "lateCollisions": 0,
+       "macRxErrors": 0,
+       "oversize": 0,
+       "pauseRx": 0,
+       "pauseTx": 0,
+       "singleCollisions": 0
+      },
+      {
+       "excessiveCollisions": 0,
+       "fcsErrors": 0,
+       "ifIndex": 18,
+       "lateCollisions": 0,
+       "macRxErrors": 0,
+       "oversize": 0,
+       "pauseRx": 0,
+       "pauseTx": 0,
+       "singleCollisions": 0
+      },
+      {
+       "excessiveCollisions": 0,
+       "fcsErrors": 0,
+       "ifIndex": 19,
+       "lateCollisions": 0,
+       "macRxErrors": 0,
+       "oversize": 0,
+       "pauseRx": 0,
+       "pauseTx": 0,
+       "singleCollisions": 0
+      },
+      {
+       "excessiveCollisions": 0,
+       "fcsErrors": 0,
+       "ifIndex": 20,
+       "lateCollisions": 0,
+       "macRxErrors": 0,
+       "oversize": 0,
+       "pauseRx": 0,
+       "pauseTx": 0,
+       "singleCollisions": 0
+      },
+      {
+       "excessiveCollisions": 0,
+       "fcsErrors": 0,
+       "ifIndex": 21,
+       "lateCollisions": 0,
+       "macRxErrors": 0,
+       "oversize": 0,
+       "pauseRx": 0,
+       "pauseTx": 0,
+       "singleCollisions": 0
+      },
+      {
+       "excessiveCollisions": 0,
+       "fcsErrors": 0,
+       "ifIndex": 22,
+       "lateCollisions": 0,
+       "macRxErrors": 0,
+       "oversize": 0,
+       "pauseRx": 0,
+       "pauseTx": 0,
+       "singleCollisions": 0
+      },
+      {
+       "excessiveCollisions": 0,
+       "fcsErrors": 0,
+       "ifIndex": 23,
+       "lateCollisions": 0,
+       "macRxErrors": 0,
+       "oversize": 0,
+       "pauseRx": 0,
+       "pauseTx": 0,
+       "singleCollisions": 0
+      },
+      {
+       "excessiveCollisions": 0,
+       "fcsErrors": 0,
+       "ifIndex": 24,
+       "lateCollisions": 0,
+       "macRxErrors": 0,
+       "oversize": 0,
+       "pauseRx": 0,
+       "pauseTx": 0,
+       "singleCollisions": 0
+      },
+      {
+       "excessiveCollisions": 0,
+       "fcsErrors": 0,
+       "ifIndex": 49,
+       "lateCollisions": 0,
+       "macRxErrors": 0,
+       "oversize": 0,
+       "pauseRx": 0,
+       "pauseTx": 0,
+       "singleCollisions": 0
+      },
+      {
+       "excessiveCollisions": 0,
+       "fcsErrors": 0,
+       "ifIndex": 50,
+       "lateCollisions": 0,
+       "macRxErrors": 0,
+       "oversize": 0,
+       "pauseRx": 0,
+       "pauseTx": 0,
+       "singleCollisions": 0
+      },
+      {
+       "excessiveCollisions": 0,
+       "fcsErrors": 0,
+       "ifIndex": 51,
+       "lateCollisions": 0,
+       "macRxErrors": 0,
+       "oversize": 0,
+       "pauseRx": 0,
+       "pauseTx": 0,
+       "singleCollisions": 0
+      },
+      {
+       "excessiveCollisions": 0,
+       "fcsErrors": 0,
+       "ifIndex": 52,
+       "lateCollisions": 0,
+       "macRxErrors": 0,
+       "oversize": 0,
+       "pauseRx": 0,
+       "pauseTx": 0,
+       "singleCollisions": 0
+      },
+      {
+       "excessiveCollisions": 0,
+       "fcsErrors": 0,
+       "ifIndex": 1000,
+       "lateCollisions": 0,
+       "macRxErrors": 0,
+       "oversize": 0,
+       "pauseRx": 0,
+       "pauseTx": 0,
+       "singleCollisions": 0
+      }
+     ],
+     "gvrp": {
+      "on": false,
+      "ports": []
+     },
+     "interfaces": [
+      {
+       "ifIndex": 1,
+       "rxBroadcast": 5495,
+       "rxErrors": 166152,
+       "rxMulticast": 208,
+       "rxOctets": 473945375,
+       "rxUnicast": 651784,
+       "txBroadcast": 434,
+       "txMulticast": 5366,
+       "txOctets": 710600899,
+       "txUnicast": 735527
+      },
+      {
+       "ifIndex": 2,
+       "rxBroadcast": 0,
+       "rxErrors": 0,
+       "rxMulticast": 0,
+       "rxOctets": 0,
+       "rxUnicast": 0,
+       "txBroadcast": 0,
+       "txMulticast": 0,
+       "txOctets": 0,
+       "txUnicast": 0
+      },
+      {
+       "ifIndex": 3,
+       "rxBroadcast": 62,
+       "rxErrors": 0,
+       "rxMulticast": 2733,
+       "rxOctets": 1488467272,
+       "rxUnicast": 5910588,
+       "txBroadcast": 9844,
+       "txMulticast": 92502,
+       "txOctets": 23177155907,
+       "txUnicast": 18863073
+      },
+      {
+       "ifIndex": 4,
+       "rxBroadcast": 0,
+       "rxErrors": 0,
+       "rxMulticast": 0,
+       "rxOctets": 0,
+       "rxUnicast": 0,
+       "txBroadcast": 0,
+       "txMulticast": 0,
+       "txOctets": 0,
+       "txUnicast": 0
+      },
+      {
+       "ifIndex": 5,
+       "rxBroadcast": 0,
+       "rxErrors": 0,
+       "rxMulticast": 0,
+       "rxOctets": 0,
+       "rxUnicast": 0,
+       "txBroadcast": 0,
+       "txMulticast": 0,
+       "txOctets": 0,
+       "txUnicast": 0
+      },
+      {
+       "ifIndex": 6,
+       "rxBroadcast": 0,
+       "rxErrors": 0,
+       "rxMulticast": 0,
+       "rxOctets": 0,
+       "rxUnicast": 0,
+       "txBroadcast": 0,
+       "txMulticast": 0,
+       "txOctets": 0,
+       "txUnicast": 0
+      },
+      {
+       "ifIndex": 7,
+       "rxBroadcast": 0,
+       "rxErrors": 0,
+       "rxMulticast": 0,
+       "rxOctets": 0,
+       "rxUnicast": 0,
+       "txBroadcast": 0,
+       "txMulticast": 0,
+       "txOctets": 0,
+       "txUnicast": 0
+      },
+      {
+       "ifIndex": 8,
+       "rxBroadcast": 0,
+       "rxErrors": 0,
+       "rxMulticast": 0,
+       "rxOctets": 0,
+       "rxUnicast": 0,
+       "txBroadcast": 0,
+       "txMulticast": 0,
+       "txOctets": 0,
+       "txUnicast": 0
+      },
+      {
+       "ifIndex": 9,
+       "rxBroadcast": 0,
+       "rxErrors": 0,
+       "rxMulticast": 0,
+       "rxOctets": 0,
+       "rxUnicast": 0,
+       "txBroadcast": 0,
+       "txMulticast": 0,
+       "txOctets": 0,
+       "txUnicast": 0
+      },
+      {
+       "ifIndex": 10,
+       "rxBroadcast": 0,
+       "rxErrors": 0,
+       "rxMulticast": 0,
+       "rxOctets": 0,
+       "rxUnicast": 0,
+       "txBroadcast": 0,
+       "txMulticast": 0,
+       "txOctets": 0,
+       "txUnicast": 0
+      },
+      {
+       "ifIndex": 11,
+       "rxBroadcast": 0,
+       "rxErrors": 0,
+       "rxMulticast": 0,
+       "rxOctets": 0,
+       "rxUnicast": 0,
+       "txBroadcast": 0,
+       "txMulticast": 0,
+       "txOctets": 0,
+       "txUnicast": 0
+      },
+      {
+       "ifIndex": 12,
+       "rxBroadcast": 0,
+       "rxErrors": 0,
+       "rxMulticast": 0,
+       "rxOctets": 0,
+       "rxUnicast": 0,
+       "txBroadcast": 0,
+       "txMulticast": 0,
+       "txOctets": 0,
+       "txUnicast": 0
+      },
+      {
+       "ifIndex": 13,
+       "rxBroadcast": 0,
+       "rxErrors": 0,
+       "rxMulticast": 0,
+       "rxOctets": 0,
+       "rxUnicast": 0,
+       "txBroadcast": 0,
+       "txMulticast": 0,
+       "txOctets": 0,
+       "txUnicast": 0
+      },
+      {
+       "ifIndex": 14,
+       "rxBroadcast": 0,
+       "rxErrors": 0,
+       "rxMulticast": 0,
+       "rxOctets": 0,
+       "rxUnicast": 0,
+       "txBroadcast": 0,
+       "txMulticast": 0,
+       "txOctets": 0,
+       "txUnicast": 0
+      },
+      {
+       "ifIndex": 15,
+       "rxBroadcast": 0,
+       "rxErrors": 0,
+       "rxMulticast": 0,
+       "rxOctets": 0,
+       "rxUnicast": 0,
+       "txBroadcast": 0,
+       "txMulticast": 0,
+       "txOctets": 0,
+       "txUnicast": 0
+      },
+      {
+       "ifIndex": 16,
+       "rxBroadcast": 0,
+       "rxErrors": 0,
+       "rxMulticast": 0,
+       "rxOctets": 0,
+       "rxUnicast": 0,
+       "txBroadcast": 0,
+       "txMulticast": 0,
+       "txOctets": 0,
+       "txUnicast": 0
+      },
+      {
+       "ifIndex": 17,
+       "rxBroadcast": 0,
+       "rxErrors": 0,
+       "rxMulticast": 0,
+       "rxOctets": 0,
+       "rxUnicast": 0,
+       "txBroadcast": 0,
+       "txMulticast": 0,
+       "txOctets": 0,
+       "txUnicast": 0
+      },
+      {
+       "ifIndex": 18,
+       "rxBroadcast": 0,
+       "rxErrors": 0,
+       "rxMulticast": 0,
+       "rxOctets": 0,
+       "rxUnicast": 0,
+       "txBroadcast": 0,
+       "txMulticast": 0,
+       "txOctets": 0,
+       "txUnicast": 0
+      },
+      {
+       "ifIndex": 19,
+       "rxBroadcast": 0,
+       "rxErrors": 0,
+       "rxMulticast": 0,
+       "rxOctets": 0,
+       "rxUnicast": 0,
+       "txBroadcast": 0,
+       "txMulticast": 0,
+       "txOctets": 0,
+       "txUnicast": 0
+      },
+      {
+       "ifIndex": 20,
+       "rxBroadcast": 0,
+       "rxErrors": 0,
+       "rxMulticast": 0,
+       "rxOctets": 0,
+       "rxUnicast": 0,
+       "txBroadcast": 0,
+       "txMulticast": 0,
+       "txOctets": 0,
+       "txUnicast": 0
+      },
+      {
+       "ifIndex": 21,
+       "rxBroadcast": 0,
+       "rxErrors": 0,
+       "rxMulticast": 0,
+       "rxOctets": 0,
+       "rxUnicast": 0,
+       "txBroadcast": 0,
+       "txMulticast": 0,
+       "txOctets": 0,
+       "txUnicast": 0
+      },
+      {
+       "ifIndex": 22,
+       "rxBroadcast": 0,
+       "rxErrors": 0,
+       "rxMulticast": 0,
+       "rxOctets": 0,
+       "rxUnicast": 0,
+       "txBroadcast": 0,
+       "txMulticast": 0,
+       "txOctets": 0,
+       "txUnicast": 0
+      },
+      {
+       "ifIndex": 23,
+       "rxBroadcast": 0,
+       "rxErrors": 0,
+       "rxMulticast": 0,
+       "rxOctets": 0,
+       "rxUnicast": 0,
+       "txBroadcast": 0,
+       "txMulticast": 0,
+       "txOctets": 0,
+       "txUnicast": 0
+      },
+      {
+       "ifIndex": 24,
+       "rxBroadcast": 2304,
+       "rxErrors": 0,
+       "rxMulticast": 9736,
+       "rxOctets": 6453987104,
+       "rxUnicast": 54737458,
+       "txBroadcast": 2441,
+       "txMulticast": 67603,
+       "txOctets": 158604846,
+       "txUnicast": 590923
+      },
+      {
+       "ifIndex": 49,
+       "rxBroadcast": 0,
+       "rxErrors": 0,
+       "rxMulticast": 0,
+       "rxOctets": 0,
+       "rxUnicast": 0,
+       "txBroadcast": 0,
+       "txMulticast": 0,
+       "txOctets": 0,
+       "txUnicast": 0
+      },
+      {
+       "ifIndex": 50,
+       "rxBroadcast": 0,
+       "rxErrors": 0,
+       "rxMulticast": 0,
+       "rxOctets": 0,
+       "rxUnicast": 0,
+       "txBroadcast": 0,
+       "txMulticast": 0,
+       "txOctets": 0,
+       "txUnicast": 0
+      },
+      {
+       "ifIndex": 51,
+       "rxBroadcast": 0,
+       "rxErrors": 0,
+       "rxMulticast": 0,
+       "rxOctets": 0,
+       "rxUnicast": 0,
+       "txBroadcast": 0,
+       "txMulticast": 0,
+       "txOctets": 0,
+       "txUnicast": 0
+      },
+      {
+       "ifIndex": 52,
+       "rxBroadcast": 0,
+       "rxErrors": 0,
+       "rxMulticast": 0,
+       "rxOctets": 0,
+       "rxUnicast": 0,
+       "txBroadcast": 0,
+       "txMulticast": 0,
+       "txOctets": 0,
+       "txUnicast": 0
+      },
+      {
+       "ifIndex": 1000,
+       "rxBroadcast": 16529,
+       "rxErrors": 0,
+       "rxMulticast": 191082,
+       "rxOctets": 27561172030,
+       "rxUnicast": 71768959,
+       "txBroadcast": 2479,
+       "txMulticast": 80111,
+       "txOctets": 156522099429,
+       "txUnicast": 109840562
+      }
+     ],
+     "policers": {
+      "aggregate": [],
+      "single": []
+     },
+     "rmon": [
+      {
+       "broadcast": 5495,
+       "collisions": 0,
+       "crcAlign": 168,
+       "dropEvents": 0,
+       "fragments": 165996,
+       "ifIndex": 1,
+       "jabbers": 0,
+       "multicast": 204,
+       "octets": 473452300,
+       "oversize": 0,
+       "packets": 818882,
+       "pkts1024up": 290688,
+       "pkts128to255": 3486,
+       "pkts256to511": 7088,
+       "pkts512to1023": 8168,
+       "pkts64": 212986,
+       "pkts65to127": 131150,
+       "undersize": 0
+      },
+      {
+       "broadcast": 0,
+       "collisions": 0,
+       "crcAlign": 0,
+       "dropEvents": 0,
+       "fragments": 0,
+       "ifIndex": 2,
+       "jabbers": 0,
+       "multicast": 0,
+       "octets": 0,
+       "oversize": 0,
+       "packets": 0,
+       "pkts1024up": 0,
+       "pkts128to255": 0,
+       "pkts256to511": 0,
+       "pkts512to1023": 0,
+       "pkts64": 0,
+       "pkts65to127": 0,
+       "undersize": 0
+      },
+      {
+       "broadcast": 62,
+       "collisions": 0,
+       "crcAlign": 0,
+       "dropEvents": 0,
+       "fragments": 0,
+       "ifIndex": 3,
+       "jabbers": 0,
+       "multicast": 2733,
+       "octets": 1488467272,
+       "oversize": 0,
+       "packets": 5913383,
+       "pkts1024up": 676287,
+       "pkts128to255": 97871,
+       "pkts256to511": 243334,
+       "pkts512to1023": 263998,
+       "pkts64": 1932481,
+       "pkts65to127": 2699412,
+       "undersize": 0
+      },
+      {
+       "broadcast": 0,
+       "collisions": 0,
+       "crcAlign": 0,
+       "dropEvents": 0,
+       "fragments": 0,
+       "ifIndex": 4,
+       "jabbers": 0,
+       "multicast": 0,
+       "octets": 0,
+       "oversize": 0,
+       "packets": 0,
+       "pkts1024up": 0,
+       "pkts128to255": 0,
+       "pkts256to511": 0,
+       "pkts512to1023": 0,
+       "pkts64": 0,
+       "pkts65to127": 0,
+       "undersize": 0
+      },
+      {
+       "broadcast": 0,
+       "collisions": 0,
+       "crcAlign": 0,
+       "dropEvents": 0,
+       "fragments": 0,
+       "ifIndex": 5,
+       "jabbers": 0,
+       "multicast": 0,
+       "octets": 0,
+       "oversize": 0,
+       "packets": 0,
+       "pkts1024up": 0,
+       "pkts128to255": 0,
+       "pkts256to511": 0,
+       "pkts512to1023": 0,
+       "pkts64": 0,
+       "pkts65to127": 0,
+       "undersize": 0
+      },
+      {
+       "broadcast": 0,
+       "collisions": 0,
+       "crcAlign": 0,
+       "dropEvents": 0,
+       "fragments": 0,
+       "ifIndex": 6,
+       "jabbers": 0,
+       "multicast": 0,
+       "octets": 0,
+       "oversize": 0,
+       "packets": 0,
+       "pkts1024up": 0,
+       "pkts128to255": 0,
+       "pkts256to511": 0,
+       "pkts512to1023": 0,
+       "pkts64": 0,
+       "pkts65to127": 0,
+       "undersize": 0
+      },
+      {
+       "broadcast": 0,
+       "collisions": 0,
+       "crcAlign": 0,
+       "dropEvents": 0,
+       "fragments": 0,
+       "ifIndex": 7,
+       "jabbers": 0,
+       "multicast": 0,
+       "octets": 0,
+       "oversize": 0,
+       "packets": 0,
+       "pkts1024up": 0,
+       "pkts128to255": 0,
+       "pkts256to511": 0,
+       "pkts512to1023": 0,
+       "pkts64": 0,
+       "pkts65to127": 0,
+       "undersize": 0
+      },
+      {
+       "broadcast": 0,
+       "collisions": 0,
+       "crcAlign": 0,
+       "dropEvents": 0,
+       "fragments": 0,
+       "ifIndex": 8,
+       "jabbers": 0,
+       "multicast": 0,
+       "octets": 0,
+       "oversize": 0,
+       "packets": 0,
+       "pkts1024up": 0,
+       "pkts128to255": 0,
+       "pkts256to511": 0,
+       "pkts512to1023": 0,
+       "pkts64": 0,
+       "pkts65to127": 0,
+       "undersize": 0
+      },
+      {
+       "broadcast": 0,
+       "collisions": 0,
+       "crcAlign": 0,
+       "dropEvents": 0,
+       "fragments": 0,
+       "ifIndex": 9,
+       "jabbers": 0,
+       "multicast": 0,
+       "octets": 0,
+       "oversize": 0,
+       "packets": 0,
+       "pkts1024up": 0,
+       "pkts128to255": 0,
+       "pkts256to511": 0,
+       "pkts512to1023": 0,
+       "pkts64": 0,
+       "pkts65to127": 0,
+       "undersize": 0
+      },
+      {
+       "broadcast": 0,
+       "collisions": 0,
+       "crcAlign": 0,
+       "dropEvents": 0,
+       "fragments": 0,
+       "ifIndex": 10,
+       "jabbers": 0,
+       "multicast": 0,
+       "octets": 0,
+       "oversize": 0,
+       "packets": 0,
+       "pkts1024up": 0,
+       "pkts128to255": 0,
+       "pkts256to511": 0,
+       "pkts512to1023": 0,
+       "pkts64": 0,
+       "pkts65to127": 0,
+       "undersize": 0
+      },
+      {
+       "broadcast": 0,
+       "collisions": 0,
+       "crcAlign": 0,
+       "dropEvents": 0,
+       "fragments": 0,
+       "ifIndex": 11,
+       "jabbers": 0,
+       "multicast": 0,
+       "octets": 0,
+       "oversize": 0,
+       "packets": 0,
+       "pkts1024up": 0,
+       "pkts128to255": 0,
+       "pkts256to511": 0,
+       "pkts512to1023": 0,
+       "pkts64": 0,
+       "pkts65to127": 0,
+       "undersize": 0
+      },
+      {
+       "broadcast": 0,
+       "collisions": 0,
+       "crcAlign": 0,
+       "dropEvents": 0,
+       "fragments": 0,
+       "ifIndex": 12,
+       "jabbers": 0,
+       "multicast": 0,
+       "octets": 0,
+       "oversize": 0,
+       "packets": 0,
+       "pkts1024up": 0,
+       "pkts128to255": 0,
+       "pkts256to511": 0,
+       "pkts512to1023": 0,
+       "pkts64": 0,
+       "pkts65to127": 0,
+       "undersize": 0
+      },
+      {
+       "broadcast": 0,
+       "collisions": 0,
+       "crcAlign": 0,
+       "dropEvents": 0,
+       "fragments": 0,
+       "ifIndex": 13,
+       "jabbers": 0,
+       "multicast": 0,
+       "octets": 0,
+       "oversize": 0,
+       "packets": 0,
+       "pkts1024up": 0,
+       "pkts128to255": 0,
+       "pkts256to511": 0,
+       "pkts512to1023": 0,
+       "pkts64": 0,
+       "pkts65to127": 0,
+       "undersize": 0
+      },
+      {
+       "broadcast": 0,
+       "collisions": 0,
+       "crcAlign": 0,
+       "dropEvents": 0,
+       "fragments": 0,
+       "ifIndex": 14,
+       "jabbers": 0,
+       "multicast": 0,
+       "octets": 0,
+       "oversize": 0,
+       "packets": 0,
+       "pkts1024up": 0,
+       "pkts128to255": 0,
+       "pkts256to511": 0,
+       "pkts512to1023": 0,
+       "pkts64": 0,
+       "pkts65to127": 0,
+       "undersize": 0
+      },
+      {
+       "broadcast": 0,
+       "collisions": 0,
+       "crcAlign": 0,
+       "dropEvents": 0,
+       "fragments": 0,
+       "ifIndex": 15,
+       "jabbers": 0,
+       "multicast": 0,
+       "octets": 0,
+       "oversize": 0,
+       "packets": 0,
+       "pkts1024up": 0,
+       "pkts128to255": 0,
+       "pkts256to511": 0,
+       "pkts512to1023": 0,
+       "pkts64": 0,
+       "pkts65to127": 0,
+       "undersize": 0
+      },
+      {
+       "broadcast": 0,
+       "collisions": 0,
+       "crcAlign": 0,
+       "dropEvents": 0,
+       "fragments": 0,
+       "ifIndex": 16,
+       "jabbers": 0,
+       "multicast": 0,
+       "octets": 0,
+       "oversize": 0,
+       "packets": 0,
+       "pkts1024up": 0,
+       "pkts128to255": 0,
+       "pkts256to511": 0,
+       "pkts512to1023": 0,
+       "pkts64": 0,
+       "pkts65to127": 0,
+       "undersize": 0
+      },
+      {
+       "broadcast": 0,
+       "collisions": 0,
+       "crcAlign": 0,
+       "dropEvents": 0,
+       "fragments": 0,
+       "ifIndex": 17,
+       "jabbers": 0,
+       "multicast": 0,
+       "octets": 0,
+       "oversize": 0,
+       "packets": 0,
+       "pkts1024up": 0,
+       "pkts128to255": 0,
+       "pkts256to511": 0,
+       "pkts512to1023": 0,
+       "pkts64": 0,
+       "pkts65to127": 0,
+       "undersize": 0
+      },
+      {
+       "broadcast": 0,
+       "collisions": 0,
+       "crcAlign": 0,
+       "dropEvents": 0,
+       "fragments": 0,
+       "ifIndex": 18,
+       "jabbers": 0,
+       "multicast": 0,
+       "octets": 0,
+       "oversize": 0,
+       "packets": 0,
+       "pkts1024up": 0,
+       "pkts128to255": 0,
+       "pkts256to511": 0,
+       "pkts512to1023": 0,
+       "pkts64": 0,
+       "pkts65to127": 0,
+       "undersize": 0
+      },
+      {
+       "broadcast": 0,
+       "collisions": 0,
+       "crcAlign": 0,
+       "dropEvents": 0,
+       "fragments": 0,
+       "ifIndex": 19,
+       "jabbers": 0,
+       "multicast": 0,
+       "octets": 0,
+       "oversize": 0,
+       "packets": 0,
+       "pkts1024up": 0,
+       "pkts128to255": 0,
+       "pkts256to511": 0,
+       "pkts512to1023": 0,
+       "pkts64": 0,
+       "pkts65to127": 0,
+       "undersize": 0
+      },
+      {
+       "broadcast": 0,
+       "collisions": 0,
+       "crcAlign": 0,
+       "dropEvents": 0,
+       "fragments": 0,
+       "ifIndex": 20,
+       "jabbers": 0,
+       "multicast": 0,
+       "octets": 0,
+       "oversize": 0,
+       "packets": 0,
+       "pkts1024up": 0,
+       "pkts128to255": 0,
+       "pkts256to511": 0,
+       "pkts512to1023": 0,
+       "pkts64": 0,
+       "pkts65to127": 0,
+       "undersize": 0
+      },
+      {
+       "broadcast": 0,
+       "collisions": 0,
+       "crcAlign": 0,
+       "dropEvents": 0,
+       "fragments": 0,
+       "ifIndex": 21,
+       "jabbers": 0,
+       "multicast": 0,
+       "octets": 0,
+       "oversize": 0,
+       "packets": 0,
+       "pkts1024up": 0,
+       "pkts128to255": 0,
+       "pkts256to511": 0,
+       "pkts512to1023": 0,
+       "pkts64": 0,
+       "pkts65to127": 0,
+       "undersize": 0
+      },
+      {
+       "broadcast": 0,
+       "collisions": 0,
+       "crcAlign": 0,
+       "dropEvents": 0,
+       "fragments": 0,
+       "ifIndex": 22,
+       "jabbers": 0,
+       "multicast": 0,
+       "octets": 0,
+       "oversize": 0,
+       "packets": 0,
+       "pkts1024up": 0,
+       "pkts128to255": 0,
+       "pkts256to511": 0,
+       "pkts512to1023": 0,
+       "pkts64": 0,
+       "pkts65to127": 0,
+       "undersize": 0
+      },
+      {
+       "broadcast": 0,
+       "collisions": 0,
+       "crcAlign": 0,
+       "dropEvents": 0,
+       "fragments": 0,
+       "ifIndex": 23,
+       "jabbers": 0,
+       "multicast": 0,
+       "octets": 0,
+       "oversize": 0,
+       "packets": 0,
+       "pkts1024up": 0,
+       "pkts128to255": 0,
+       "pkts256to511": 0,
+       "pkts512to1023": 0,
+       "pkts64": 0,
+       "pkts65to127": 0,
+       "undersize": 0
+      },
+      {
+       "broadcast": 2304,
+       "collisions": 0,
+       "crcAlign": 0,
+       "dropEvents": 0,
+       "fragments": 0,
+       "ifIndex": 24,
+       "jabbers": 0,
+       "multicast": 9731,
+       "octets": 2150566094,
+       "oversize": 0,
+       "packets": 54705233,
+       "pkts1024up": 2051024,
+       "pkts128to255": 170541,
+       "pkts256to511": 67532,
+       "pkts512to1023": 121233,
+       "pkts64": 2065,
+       "pkts65to127": 52299024,
+       "undersize": 0
+      },
+      {
+       "broadcast": 0,
+       "collisions": 0,
+       "crcAlign": 0,
+       "dropEvents": 0,
+       "fragments": 0,
+       "ifIndex": 49,
+       "jabbers": 0,
+       "multicast": 0,
+       "octets": 0,
+       "oversize": 0,
+       "packets": 0,
+       "pkts1024up": 0,
+       "pkts128to255": 0,
+       "pkts256to511": 0,
+       "pkts512to1023": 0,
+       "pkts64": 0,
+       "pkts65to127": 0,
+       "undersize": 0
+      },
+      {
+       "broadcast": 0,
+       "collisions": 0,
+       "crcAlign": 0,
+       "dropEvents": 0,
+       "fragments": 0,
+       "ifIndex": 50,
+       "jabbers": 0,
+       "multicast": 0,
+       "octets": 0,
+       "oversize": 0,
+       "packets": 0,
+       "pkts1024up": 0,
+       "pkts128to255": 0,
+       "pkts256to511": 0,
+       "pkts512to1023": 0,
+       "pkts64": 0,
+       "pkts65to127": 0,
+       "undersize": 0
+      },
+      {
+       "broadcast": 0,
+       "collisions": 0,
+       "crcAlign": 0,
+       "dropEvents": 0,
+       "fragments": 0,
+       "ifIndex": 51,
+       "jabbers": 0,
+       "multicast": 0,
+       "octets": 0,
+       "oversize": 0,
+       "packets": 0,
+       "pkts1024up": 0,
+       "pkts128to255": 0,
+       "pkts256to511": 0,
+       "pkts512to1023": 0,
+       "pkts64": 0,
+       "pkts65to127": 0,
+       "undersize": 0
+      },
+      {
+       "broadcast": 0,
+       "collisions": 0,
+       "crcAlign": 0,
+       "dropEvents": 0,
+       "fragments": 0,
+       "ifIndex": 52,
+       "jabbers": 0,
+       "multicast": 0,
+       "octets": 0,
+       "oversize": 0,
+       "packets": 0,
+       "pkts1024up": 0,
+       "pkts128to255": 0,
+       "pkts256to511": 0,
+       "pkts512to1023": 0,
+       "pkts64": 0,
+       "pkts65to127": 0,
+       "undersize": 0
+      },
+      {
+       "broadcast": 16518,
+       "collisions": 0,
+       "crcAlign": 0,
+       "dropEvents": 0,
+       "fragments": 0,
+       "ifIndex": 1000,
+       "jabbers": 0,
+       "multicast": 190967,
+       "octets": 1782820934,
+       "oversize": 0,
+       "packets": 71931980,
+       "pkts1024up": 17684853,
+       "pkts128to255": 437284,
+       "pkts256to511": 534657,
+       "pkts512to1023": 520352,
+       "pkts64": 2678,
+       "pkts65to127": 52758413,
+       "undersize": 0
+      }
+     ],
+     "sflow": [
+      {
+       "datagrams": 0,
+       "ifIndex": 1,
+       "samples": 0
+      },
+      {
+       "datagrams": 0,
+       "ifIndex": 2,
+       "samples": 0
+      },
+      {
+       "datagrams": 0,
+       "ifIndex": 3,
+       "samples": 0
+      },
+      {
+       "datagrams": 0,
+       "ifIndex": 4,
+       "samples": 0
+      },
+      {
+       "datagrams": 0,
+       "ifIndex": 5,
+       "samples": 0
+      },
+      {
+       "datagrams": 0,
+       "ifIndex": 6,
+       "samples": 0
+      },
+      {
+       "datagrams": 0,
+       "ifIndex": 7,
+       "samples": 0
+      },
+      {
+       "datagrams": 0,
+       "ifIndex": 8,
+       "samples": 0
+      },
+      {
+       "datagrams": 0,
+       "ifIndex": 9,
+       "samples": 0
+      },
+      {
+       "datagrams": 0,
+       "ifIndex": 10,
+       "samples": 0
+      },
+      {
+       "datagrams": 0,
+       "ifIndex": 11,
+       "samples": 0
+      },
+      {
+       "datagrams": 0,
+       "ifIndex": 12,
+       "samples": 0
+      },
+      {
+       "datagrams": 0,
+       "ifIndex": 13,
+       "samples": 0
+      },
+      {
+       "datagrams": 0,
+       "ifIndex": 14,
+       "samples": 0
+      },
+      {
+       "datagrams": 0,
+       "ifIndex": 15,
+       "samples": 0
+      },
+      {
+       "datagrams": 0,
+       "ifIndex": 16,
+       "samples": 0
+      },
+      {
+       "datagrams": 0,
+       "ifIndex": 17,
+       "samples": 0
+      },
+      {
+       "datagrams": 0,
+       "ifIndex": 18,
+       "samples": 0
+      },
+      {
+       "datagrams": 0,
+       "ifIndex": 19,
+       "samples": 0
+      },
+      {
+       "datagrams": 0,
+       "ifIndex": 20,
+       "samples": 0
+      },
+      {
+       "datagrams": 0,
+       "ifIndex": 21,
+       "samples": 0
+      },
+      {
+       "datagrams": 0,
+       "ifIndex": 22,
+       "samples": 0
+      },
+      {
+       "datagrams": 0,
+       "ifIndex": 23,
+       "samples": 0
+      },
+      {
+       "datagrams": 0,
+       "ifIndex": 24,
+       "samples": 0
+      },
+      {
+       "datagrams": 0,
+       "ifIndex": 49,
+       "samples": 0
+      },
+      {
+       "datagrams": 0,
+       "ifIndex": 50,
+       "samples": 0
+      },
+      {
+       "datagrams": 0,
+       "ifIndex": 51,
+       "samples": 0
+      },
+      {
+       "datagrams": 0,
+       "ifIndex": 52,
+       "samples": 0
+      }
+     ]
+    },
     "stp": {
      "enabled": true,
      "filterBpdu": false,
@@ -32008,6 +34486,197 @@
      }
     ],
     "telnetSessions": [],
+    "vlanExtras": {
+     "groups": {
+      "mac": [],
+      "protocol": [],
+      "subnet": []
+     },
+     "gvrp": {
+      "on": false,
+      "ports": [
+       {
+        "dynamicCreation": true,
+        "gvrp": false,
+        "ifIndex": 1,
+        "registration": true
+       },
+       {
+        "dynamicCreation": true,
+        "gvrp": false,
+        "ifIndex": 2,
+        "registration": true
+       },
+       {
+        "dynamicCreation": true,
+        "gvrp": false,
+        "ifIndex": 3,
+        "registration": true
+       },
+       {
+        "dynamicCreation": true,
+        "gvrp": false,
+        "ifIndex": 4,
+        "registration": true
+       },
+       {
+        "dynamicCreation": true,
+        "gvrp": false,
+        "ifIndex": 5,
+        "registration": true
+       },
+       {
+        "dynamicCreation": true,
+        "gvrp": false,
+        "ifIndex": 6,
+        "registration": true
+       },
+       {
+        "dynamicCreation": true,
+        "gvrp": false,
+        "ifIndex": 7,
+        "registration": true
+       },
+       {
+        "dynamicCreation": true,
+        "gvrp": false,
+        "ifIndex": 8,
+        "registration": true
+       },
+       {
+        "dynamicCreation": true,
+        "gvrp": false,
+        "ifIndex": 9,
+        "registration": true
+       },
+       {
+        "dynamicCreation": true,
+        "gvrp": false,
+        "ifIndex": 10,
+        "registration": true
+       },
+       {
+        "dynamicCreation": true,
+        "gvrp": false,
+        "ifIndex": 11,
+        "registration": true
+       },
+       {
+        "dynamicCreation": true,
+        "gvrp": false,
+        "ifIndex": 12,
+        "registration": true
+       },
+       {
+        "dynamicCreation": true,
+        "gvrp": false,
+        "ifIndex": 13,
+        "registration": true
+       },
+       {
+        "dynamicCreation": true,
+        "gvrp": false,
+        "ifIndex": 14,
+        "registration": true
+       },
+       {
+        "dynamicCreation": true,
+        "gvrp": false,
+        "ifIndex": 15,
+        "registration": true
+       },
+       {
+        "dynamicCreation": true,
+        "gvrp": false,
+        "ifIndex": 16,
+        "registration": true
+       },
+       {
+        "dynamicCreation": true,
+        "gvrp": false,
+        "ifIndex": 17,
+        "registration": true
+       },
+       {
+        "dynamicCreation": true,
+        "gvrp": false,
+        "ifIndex": 18,
+        "registration": true
+       },
+       {
+        "dynamicCreation": true,
+        "gvrp": false,
+        "ifIndex": 19,
+        "registration": true
+       },
+       {
+        "dynamicCreation": true,
+        "gvrp": false,
+        "ifIndex": 20,
+        "registration": true
+       },
+       {
+        "dynamicCreation": true,
+        "gvrp": false,
+        "ifIndex": 21,
+        "registration": true
+       },
+       {
+        "dynamicCreation": true,
+        "gvrp": false,
+        "ifIndex": 22,
+        "registration": true
+       },
+       {
+        "dynamicCreation": true,
+        "gvrp": false,
+        "ifIndex": 23,
+        "registration": true
+       },
+       {
+        "dynamicCreation": true,
+        "gvrp": false,
+        "ifIndex": 24,
+        "registration": true
+       },
+       {
+        "dynamicCreation": true,
+        "gvrp": false,
+        "ifIndex": 49,
+        "registration": true
+       },
+       {
+        "dynamicCreation": true,
+        "gvrp": false,
+        "ifIndex": 50,
+        "registration": true
+       },
+       {
+        "dynamicCreation": true,
+        "gvrp": false,
+        "ifIndex": 51,
+        "registration": true
+       },
+       {
+        "dynamicCreation": true,
+        "gvrp": false,
+        "ifIndex": 52,
+        "registration": true
+       },
+       {
+        "dynamicCreation": true,
+        "gvrp": false,
+        "ifIndex": 1000,
+        "registration": true
+       }
+      ]
+     },
+     "mappings": {
+      "mac": [],
+      "protocol": [],
+      "subnet": []
+     }
+    },
     "vlans": [
      {
       "index": "1",
@@ -34900,6 +37569,7 @@
   "/at",
   "/checks/at",
   "/data/collectedAt",
+  "/data/portUtilization/seconds",
   "/data/ports/cableTests/*/at",
   "/data/previousElapsedMs",
   "/data/readStats",
