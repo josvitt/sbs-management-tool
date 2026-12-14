@@ -29,6 +29,7 @@ type Switch struct {
 	store  map[string]Value
 	sorted []string
 	sets   [][]Varbind
+	sent   []string
 }
 
 // Root is the repository's folder: the nearest one up from here that holds
@@ -88,6 +89,7 @@ func (s *Switch) Reset(extra []Varbind) {
 	}
 	sort.Slice(s.sorted, func(i, j int) bool { return Compare(s.sorted[i], s.sorted[j]) < 0 })
 	s.sets = nil
+	s.sent = nil
 	for _, vb := range extra {
 		s.put(vb.OID, vb.Value)
 	}
@@ -153,6 +155,7 @@ func (s *Switch) Get(oids []string) []Varbind {
 			out[i] = Varbind{oid, Value{Type: NoSuchInstance}}
 		}
 	}
+	s.note(out)
 	return out
 }
 
@@ -164,6 +167,7 @@ func (s *Switch) GetNext(oids []string) []Varbind {
 	for i, oid := range oids {
 		out[i] = s.after(oid)
 	}
+	s.note(out)
 	return out
 }
 
@@ -206,6 +210,24 @@ func (s *Switch) GetBulk(oids []string, nonRepeaters, maxRepetitions int) []Varb
 			}
 		}
 	}
+	s.note(out)
+	return out
+}
+
+// note keeps the OIDs of a read's answer for TakeSent (s.mu held).
+func (s *Switch) note(vbs []Varbind) {
+	for _, vb := range vbs {
+		s.sent = append(s.sent, vb.OID)
+	}
+}
+
+// TakeSent is the OID of every varbind the switch answered to a read
+// (GET, GETNEXT, GETBULK) since the last call, in order: what a read cost.
+func (s *Switch) TakeSent() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := s.sent
+	s.sent = nil
 	return out
 }
 

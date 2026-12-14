@@ -1,7 +1,9 @@
 package health
 
 import (
+	"math"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -188,6 +190,30 @@ func (k *collector) readTable(c *conn, key string, s spec) ([]Row, error) {
 		}
 	}
 	return k.fetchTable(c, s)
+}
+
+// portsOf is the indexes of the interfaces that the per-port tables (VLAN
+// port mode, bridge ports, 802.1X, LACP) have rows for: ports (type 6 below
+// ifIndex 1000) and port channels (type 161). A VLAN interface, loopback,
+// tunnel, stack-port or the Bluetooth interface (1800, type 6) has none, and
+// asking for one gets only noSuchInstance. An interface of unknown type is
+// kept.
+func portsOf(rows []Row) []string {
+	out := []string{}
+	for _, r := range rows {
+		i := indexOf(r)
+		if i == "" {
+			continue
+		}
+		if t := num(r, "rlifPresentType"); !math.IsNaN(t) {
+			n, _ := strconv.Atoi(i)
+			if !(t == 6 && n > 0 && n < 1000) && t != 161 {
+				continue
+			}
+		}
+		out = append(out, i)
+	}
+	return out
 }
 
 func indexesOf(rows []Row) []string {
@@ -479,7 +505,7 @@ func (k *collector) collect() map[string]any {
 	if k.stackSet {
 		k.h["stack"] = k.stackRead
 	}
-	k.present = indexesOf(k.rows("interfaces"))
+	k.present = portsOf(k.rows("interfaces"))
 	if len(k.present) > 0 {
 		if bl, err := k.resolveBridgePorts(k.c, k.present); err != nil {
 			k.fail("dot1dBasePortTable", err.Error())
@@ -708,7 +734,7 @@ func (k *collector) partial() map[string]any {
 				k.h["interfaces"] = rows
 			}
 			k.interfacesFromIfMib()
-			k.present = indexesOf(k.rows("interfaces"))
+			k.present = portsOf(k.rows("interfaces"))
 		} else if p := k.o.Previous; p != nil && len(p.Interfaces) > 0 {
 			k.present = nil
 			for _, r := range p.Interfaces {
