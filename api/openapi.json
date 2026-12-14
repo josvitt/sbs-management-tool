@@ -23675,13 +23675,23 @@
          },
          "target": {
           "$ref": "#/components/schemas/Target"
+         },
+         "ip": {
+          "type": "string"
+         },
+         "prefix": {
+          "type": "integer"
+         },
+         "frame": {
+          "type": "string"
+         },
+         "value": {
+          "type": "string"
          }
         },
         "required": [
          "group",
          "kind",
-         "mac",
-         "mask",
          "target"
         ],
         "type": "object"
@@ -23715,13 +23725,23 @@
           },
           "via": {
            "type": "string"
+          },
+          "ip": {
+           "type": "string"
+          },
+          "prefix": {
+           "type": "integer"
+          },
+          "frame": {
+           "type": "string"
+          },
+          "value": {
+           "type": "string"
           }
          },
          "required": [
           "group",
           "kind",
-          "mac",
-          "mask",
           "ok",
           "refused",
           "via"
@@ -23772,12 +23792,22 @@
          },
          "target": {
           "$ref": "#/components/schemas/Target"
+         },
+         "ip": {
+          "type": "string"
+         },
+         "prefix": {
+          "type": "integer"
+         },
+         "frame": {
+          "type": "string"
+         },
+         "value": {
+          "type": "string"
          }
         },
         "required": [
          "kind",
-         "mac",
-         "mask",
          "target"
         ],
         "type": "object"
@@ -23805,13 +23835,23 @@
           },
           "ok": {
            "type": "boolean"
+          },
+          "ip": {
+           "type": "string"
+          },
+          "prefix": {
+           "type": "integer"
+          },
+          "frame": {
+           "type": "string"
+          },
+          "value": {
+           "type": "string"
           }
          },
          "required": [
           "group",
           "kind",
-          "mac",
-          "mask",
           "ok"
          ],
          "type": "object"
@@ -23987,11 +24027,8 @@
           }
          },
          "required": [
-          "dynamicCreation",
-          "gvrp",
           "ifIndex",
-          "ok",
-          "registration"
+          "ok"
          ],
          "type": "object"
         }
