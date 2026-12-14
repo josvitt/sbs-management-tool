@@ -24,13 +24,13 @@ func TestAccessLoginSettingsAndSSLServer(t *testing.T) {
 	p := open(t)
 	openSection(p, "Security", "Login Settings")
 	c := accessCard(p)
-	c.GetByText("Sign-in lockout", Exact()).ToBeVisible()
-	c.GetByText("HTTPS certificates", Exact()).ToBeHidden()
+	c.GetByText("Login Lockdown", Exact()).ToBeVisible()
+	c.GetByText("SSL Server Authentication Settings", Exact()).ToBeHidden()
 	c.GetByText("Off.", Exact()).ToBeVisible()
-	c.GetByRole("row", Name(R(`^Before sign-in`))).ToContainText("None")
+	c.GetByRole("row", Name(R(`^Login banner`))).ToContainText("None")
 	openSection(p, "Security", "SSL Server")
-	c.GetByText("HTTPS certificates", Exact()).ToBeVisible()
-	c.GetByText("Sign-in lockout", Exact()).ToBeHidden()
+	c.GetByRole("heading", Name("SSL Server Authentication Settings"), Level(3)).ToBeVisible()
+	c.GetByText("Login Lockdown", Exact()).ToBeHidden()
 	c.GetByRole("row", Name(R(`^1 \(in use\)`))).ToContainText("2162-10-23 (later)")
 	c.GetByRole("row", Name(R(`^2 `))).ToContainText("2048-bit RSA")
 }
@@ -40,8 +40,8 @@ func TestAccessLockoutOn(t *testing.T) {
 	openSection(p, "Security", "Login Settings")
 	c := accessCard(p)
 	c.GetByRole("button", Name("Turn on"), Exact()).Click()
-	pop := p.GetByRole("dialog", Name("Sign-in lockout"))
-	pop.GetByRole("spinbutton", Name("Failed sign-ins")).Fill("4")
+	pop := p.GetByRole("dialog", Name("Quiet period enforcement"))
+	pop.GetByRole("spinbutton", Name("Triggering attempts")).Fill("4")
 	pop.GetByRole("button", Name("Turn lockout on")).Click()
 	pop.ToBeHidden()
 	c.GetByText(R(`^On: 4 failures within 60 seconds blocks sign-ins for 5 minutes\.$`)).ToBeVisible()
@@ -51,33 +51,34 @@ func TestAccessTimeoutsAndMethods(t *testing.T) {
 	p := open(t)
 	openSection(p, "Administration", "User Accounts")
 	c := accessCard(p)
-	c.GetByRole("row", Name(R(`^SSH idle sign-out`))).ToContainText("10 minutes")
-	c.GetByRole("row", Name(R(`^Console idle sign-out`))).ToContainText("Never")
-	c.GetByRole("row", Name(R(`^Password expiry`))).ToContainText("Never expire")
+	c.GetByRole("row", Name(R(`^SSH session timeout`))).ToContainText("10 minutes")
+	c.GetByRole("row", Name(R(`^Console session timeout`))).ToContainText("Never")
+	openSection(p, "Security", "Login Settings")
+	c.GetByRole("row", Name(R(`^Password aging time`))).ToContainText("Never expire")
 	openSection(p, "Security", "Management Access Authentication")
 	c.GetByRole("row", Name(R(`^Console local users enable password$`))).ToBeVisible()
-	c.GetByRole("row", Name(R(`^SSH local users No password$`))).ToBeVisible()
-	c.GetByText(R(`Command accounting: TACACS\+ \(Telnet, SSH, Console\)\.`)).ToBeVisible()
+	c.GetByRole("row", Name(R(`^Secure Telnet \(SSH\) local users No password$`))).ToBeVisible()
+	c.GetByText(R(`Command accounting: TACACS\+ \(Telnet, Secure Telnet \(SSH\), Console\)\.`)).ToBeVisible()
 }
 
 func TestAccessSSHIdleSignOut(t *testing.T) {
 	p := open(t)
 	openSection(p, "Administration", "User Accounts")
 	c := accessCard(p)
-	c.GetByRole("row", Name(R(`^SSH idle sign-out`))).GetByRole("button", Name("Change")).Click()
-	pop := p.GetByRole("dialog", Name("SSH idle sign-out"))
+	c.GetByRole("row", Name(R(`^SSH session timeout`))).GetByRole("button", Name("Change")).Click()
+	pop := p.GetByRole("dialog", Name("SSH session timeout"))
 	pop.GetByRole("spinbutton").Fill("15")
 	pop.GetByRole("button", Name("Set"), Exact()).Click()
 	pop.ToBeHidden()
-	c.GetByRole("row", Name(R(`^SSH idle sign-out`))).ToContainText("15 minutes")
+	c.GetByRole("row", Name(R(`^SSH session timeout`))).ToContainText("15 minutes")
 }
 
 func TestAccessHidesABannerOnTelnet(t *testing.T) {
 	p := open(t)
 	openSection(p, "Security", "Login Settings")
 	c := accessCard(p)
-	c.GetByRole("switch", Name("Before sign-in on Telnet")).Click()
-	c.GetByRole("switch", Name("Before sign-in on Telnet")).ToHaveText("Off")
+	c.GetByRole("switch", Name("Login banner on Telnet")).Click()
+	c.GetByRole("switch", Name("Login banner on Telnet")).ToHaveText("Off")
 }
 
 func certificate2(p *Page) Locator {
@@ -158,12 +159,12 @@ func sshServer(t *testing.T, what string) *Page {
 }
 
 func TestSSHKeysNone(t *testing.T) {
-	p := sshServer(t, "SSH keys")
+	p := sshServer(t, "SSH User Authentication")
 	accessCard(p).GetByText("No user has a key on the switch.").ToBeVisible()
 }
 
 func TestSSHKeysAddShowDelete(t *testing.T) {
-	p := sshServer(t, "SSH keys")
+	p := sshServer(t, "SSH User Authentication")
 	c := accessCard(p)
 	line, md5sum := rsaLine(t)
 	c.GetByRole("button", Name("+ Add key")).Click()
@@ -182,7 +183,7 @@ func TestSSHKeysAddShowDelete(t *testing.T) {
 }
 
 func TestSSHKeysRefusesAPrivateKey(t *testing.T) {
-	p := sshServer(t, "SSH keys")
+	p := sshServer(t, "SSH User Authentication")
 	accessCard(p).GetByRole("button", Name("+ Add key")).Click()
 	pop := p.GetByRole("dialog", Name("SSH key"))
 	pop.GetByRole("textbox", Name("user name")).Fill("joe")
@@ -194,7 +195,7 @@ func TestSSHKeysRefusesAPrivateKey(t *testing.T) {
 // SSH server algorithms: .253 offered every one the switch knows on 4 Dec
 // 2026, the old SHA-1 and DSA ones among them.
 func TestSSHServerTurnsOldAlgorithmsOff(t *testing.T) {
-	p := sshServer(t, "SSH server")
+	p := sshServer(t, "SSH Server Algorithm")
 	c := accessCard(p)
 	kex := c.GetByRole("row", Name(R(`^Key exchange `)))
 	kex.ToContainText("diffie-hellman-group14-sha1 (old)")
@@ -206,7 +207,7 @@ func TestSSHServerTurnsOldAlgorithmsOff(t *testing.T) {
 }
 
 func TestSSHServerChangesOneKind(t *testing.T) {
-	p := sshServer(t, "SSH server")
+	p := sshServer(t, "SSH Server Algorithm")
 	c := accessCard(p)
 	c.GetByRole("row", Name(R(`^Integrity`))).GetByRole("button", Name("Change")).Click()
 	pop := p.GetByRole("dialog", Name(R(`SSH integrity`)))
@@ -225,7 +226,7 @@ func TestSSHServerChangesOneKind(t *testing.T) {
 // The host key itself is changed only on the switch (the lab tests): here,
 // the row and the two-tap warning before anything is sent.
 func TestSSHServerHostKeyWarnsTwice(t *testing.T) {
-	p := sshServer(t, "SSH server")
+	p := sshServer(t, "SSH Server Algorithm")
 	row := accessCard(p).GetByRole("row", Name(R(`^RSA host key `)))
 	row.ToContainText("The switch’s own, made automatically")
 	row.GetByRole("button", Name("Use the switch’s own")).ToHaveCount(0)

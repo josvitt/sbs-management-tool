@@ -47,7 +47,7 @@ func TestUnsavedAfterASystemSetting(t *testing.T) {
 	bar := unsavedBar(p)
 	saveToStartup(bar)
 	openSection(p, "Administration", "PNP Settings")
-	pp := p.GetByRole("switch", Name("Cisco Plug and Play"))
+	pp := p.GetByRole("switch", Name("PNP state"))
 	pp.Click()
 	pp.ToHaveText("Off")
 	bar.ToBeVisible()

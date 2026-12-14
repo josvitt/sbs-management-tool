@@ -109,7 +109,7 @@ test('Versions shows the stored versions only, and opening it loads them', () =>
 test('an IPv6 name server is listed once, under IPv6 DNS servers', () => {
   const v4 = read('15-ipv4-addressing.js');
   assert.match(v4, /filter\(\(r\) => \{ const i = dnsV2ServerIndex\(r\.index\); return !\(i && i\.v6\); \}\)/);
-  assert.match(v4, /section\('IPv4 DNS servers'/);
+  assert.match(v4, /section\('DNS Server Table'/);
 });
 
 test('Health and Ports draw the front panel the same way', () => {

@@ -27,7 +27,7 @@ func TestSwitchLogSetsTheMemoryLog(t *testing.T) {
 	openSection(p, "Events and logs", "")
 	memory := p.GetByRole("combobox", Name("Severities kept in the memory log"))
 	memory.SelectOption("warning")
-	p.GetByRole("row", Name(R(`^Memory`))).GetByRole("button", Name("Set")).Click()
+	p.GetByRole("row", Name(R(`^RAM memory logging`))).GetByRole("button", Name("Set")).Click()
 	memory.ToHaveValue("warning")
 	p.GetByText(R(`Set what the memory log keeps failed`)).ToHaveCount(0)
 }

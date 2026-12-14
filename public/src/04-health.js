@@ -68,33 +68,34 @@
     // The stack, laid out as the switch's own Stack Management page (43-stack.js).
     { key: 'stackmgmt', title: 'Stack Management', page: 'stack', untitled: true, needs: () => true },
     { key: 'system', title: 'Clock and time servers', page: 'system', needs: () => true,
-      pages: { system: { title: 'System Time and SNTP', sections: ['Clock', 'SNTP unicast', 'SNTP multicast and anycast', 'SNTP authentication'] },
-        users: { title: 'User Accounts', sections: ['Local users'] },
-        mgmtaccess: { title: 'Access Profiles and Profile Rules', sections: ['Management access', 'Management access rules'], hideRows: ['ssh', 'telnet', 'https', 'http'] },
-        tcpudp: { title: 'TCP/UDP Services', sections: ['Management access'], hideRows: ['acl'] },
-        autoupd: { title: 'DHCP Auto Update', sections: ['Auto-provisioning'] },
-        pnp: { title: 'PNP Settings', sections: ['Plug and Play'] } } },
+      pages: { system: { title: 'System Time and SNTP', sections: ['Clock Source Settings', 'Manual Settings', 'Time Zone Settings', 'Daylight Savings Settings',
+          'SNTP Unicast', 'SNTP Multicast/Anycast', 'SNTP Authentication'] },
+        users: { title: 'User Accounts', sections: ['User Accounts'] },
+        mgmtaccess: { title: 'Access Profiles and Profile Rules', sections: ['Access Profiles', 'Profile Rules'] },
+        tcpudp: { title: 'TCP/UDP Services', sections: ['TCP/UDP Services'] },
+        autoupd: { title: 'DHCP Auto Update', sections: ['DHCP Auto Update'] },
+        pnp: { title: 'PNP Settings', sections: ['PNP Settings'] } } },
     // Sign-in lockout, timeouts, sign-in methods, login banners, the HTTPS
     // certificates and the SSH server (40-access.js), each on the page the
     // switch's own web page has it on.
     { key: 'access', title: 'Sign-in and HTTPS', page: 'login', needs: () => true,
-      pages: { login: { title: 'Login Settings', sections: ['Sign-in lockout', 'Login banners'] },
-        users: { title: 'Idle Session Timeout and passwords', sections: ['Timeouts and passwords'] },
-        mgmtauth: { title: 'Management Access Authentication', sections: ['Sign-in methods'] },
-        ssl: { title: 'SSL Server Authentication Settings', sections: ['HTTPS certificates'] },
-        ssh: { title: 'SSH Server', sections: ['SSH keys', 'SSH server'] } } },
+      pages: { login: { title: 'Login Settings', sections: ['Login Settings', 'Login Lockdown', 'Custom Banner Settings'] },
+        users: { title: 'Idle Session Timeout', sections: ['Idle Session Timeout'] },
+        mgmtauth: { title: 'Management Access Authentication', sections: ['Management Access Authentication'] },
+        ssl: { title: 'SSL Server Authentication Settings', sections: ['SSL Server Authentication Settings'] },
+        ssh: { title: 'SSH Server', sections: ['SSH User Authentication', 'SSH Server Algorithm'] } } },
     { key: 'snmpcfg', title: 'SNMP', page: 'snmp', needs: () => true },
     // The switch-wide port defaults (28-port-features.js), one sub-heading
     // for each page of the switch's that holds them: LLDP and CDP here, the
     // rest under Port Management. Jumbo frames sit on Port Settings, as on
     // the switch.
     { key: 'portfeatures', title: 'Port defaults', page: 'neighbors', needs: () => true,
-      pages: { neighbors: { title: 'Properties', sections: ['LLDP'] },
-        cdp: { title: 'Properties', sections: ['CDP'] },
-        errrec: { title: 'Error Recovery Settings', sections: ['Shut-down ports', 'Automatic recovery'] },
-        loopback: { title: 'Loopback Detection Settings', sections: ['Loopback detection'] },
-        udld: { title: 'UDLD Global Settings', sections: ['UDLD'] },
-        green: { title: 'Properties', sections: ['Green Ethernet'] },
+      pages: { neighbors: { title: 'Properties', sections: ['LLDP Properties'] },
+        cdp: { title: 'Properties', sections: ['CDP Properties'] },
+        errrec: { title: 'Error Recovery Settings', sections: ['Automatic ErrDisable Recovery', 'Suspended (errDisabled) Interface Table'] },
+        loopback: { title: 'Loopback Detection Settings', sections: ['Loopback Detection Settings'] },
+        udld: { title: 'UDLD Global Settings', sections: ['UDLD Global Settings', 'Fiber Port Settings'] },
+        green: { title: 'Properties', sections: ['Green Ethernet Properties'] },
         ports: { title: 'Jumbo frames', sections: ['Jumbo frames'] } } },
     // LLDP-MED network policies (41-phonepower.js).
     { key: 'medpolicy', title: 'LLDP MED Network Policy', page: 'neighbors', needs: () => true },
@@ -125,16 +126,16 @@
       needs: (s) => s.health && s.health.interfaces.length },
 
     // ---- Spanning Tree ----
-    { key: 'stpsettings', title: 'Settings', page: 'stp', needs: () => true,
-      pages: { stp: { hide: ['Ports'] } } },
-    { key: 'stpports', title: 'Ports', page: 'stp', feature: true,
+    { key: 'stpsettings', title: 'Global Settings', page: 'stp', needs: () => true,
+      pages: { stp: { hide: ['STP Interface Settings'] } } },
+    { key: 'stpports', title: 'STP Interface Settings', page: 'stp', feature: true,
       needs: (s) => s.health && s.health.interfaces.length },
     // The running tree, as each switch and port sees it now.
-    { key: 'stp', title: 'The tree right now', page: 'stp',
+    { key: 'stp', title: 'Designated Root', page: 'stp',
       needs: (s) => s.health && (s.health.stpPorts.length || s.health.stpMode !== 'unknown') },
 
     // ---- VLAN Management ----
-    { key: 'vlans', title: 'VLANs', page: 'vlans',
+    { key: 'vlans', title: 'VLAN Table', page: 'vlans',
       needs: (s) => s.health && s.health.vlans.length },
     { key: 'voice', title: 'Properties', page: 'voice',
       needs: (s) => s.health && s.health.scalars && s.health.scalars.vlanVoiceAdminState },
@@ -146,13 +147,13 @@
     // 31-ipv6-addressing.js); each page shows its own sub-headings.
     { key: 'routing', title: 'IPv4', page: 'ipv4', needs: () => true,
       pages: {
-        ipv4: { title: 'IPv4 Interface', parts: { IPv4: ['', 'IPv4 addresses'] }, hideRows: ['dns'] },
-        ipv4routes: { title: 'IPv4 Static Routes', parts: { IPv4: ['Static routes'] } },
-        ipv4fwd: { title: 'IPv4 Forwarding Table', parts: { IPv4: ['Routes in use'] } },
-        ipv6: { title: 'IPv6 Interfaces', parts: { IPv6: ['', 'IPv6 interfaces'] } },
-        ipv6addr: { title: 'IPv6 Addresses', parts: { IPv6: ['IPv6 addresses'] } },
-        ipv6routes: { title: 'IPv6 Routes', parts: { IPv6: ['IPv6 static routes'] } },
-        dns: { title: 'DNS Settings, Search List and Host Mapping', parts: { IPv4: ['', 'IPv4 DNS servers', 'Search domains', 'Host names'], IPv6: ['IPv6 DNS servers'] }, hideRows: ['routing'] } } },
+        ipv4: { title: 'IPv4 Interface', parts: { IPv4: ['', 'IPv4 Interface Table'] }, hideRows: ['dns'] },
+        ipv4routes: { title: 'IPv4 Static Routes', parts: { IPv4: ['IPv4 Static Routes Table'] } },
+        ipv4fwd: { title: 'IPv4 Forwarding Table', parts: { IPv4: ['IPv4 Forwarding Table'] } },
+        ipv6: { title: 'IPv6 Interfaces', parts: { IPv6: ['', 'IPv6 Interface Table'] } },
+        ipv6addr: { title: 'IPv6 Addresses', parts: { IPv6: ['IPv6 Address Table'] } },
+        ipv6routes: { title: 'IPv6 Routes', parts: { IPv6: ['IPv6 Forwarding Table'] } },
+        dns: { title: 'DNS Settings, Search List and Host Mapping', parts: { IPv4: ['', 'DNS Server Table', 'Domain Name Search List Table', 'Host Mapping Table'], IPv6: ['DNS Server Table (IPv6)'] }, hideRows: ['routing'] } } },
     // Which MAC answers for each IPv4 address, and on which port (37-diagnostics.js).
     { key: 'arp', title: 'ARP', page: 'arp', needs: () => true },
     // DHCP relay, read by the server-side `dhcp` reader (37-dhcp-dos.js),
@@ -189,9 +190,9 @@
     { key: 'conns', title: 'Open connections', page: 'who', needs: () => true },
 
     // ---- Quality of Service ----
-    { key: 'qos', title: 'Settings and queues', page: 'qos', needs: () => true,
-      pages: { qos: { hide: ['Ports'] } } },
-    { key: 'qosports', title: 'Ports', page: 'qos', feature: true,
+    { key: 'qos', title: 'General', page: 'qos', needs: () => true,
+      pages: { qos: { hide: ['Interface Settings'] } } },
+    { key: 'qosports', title: 'Interface Settings', page: 'qos', feature: true,
       needs: (s) => s.health && s.health.interfaces.length },
 
     // ---- Maintain ----

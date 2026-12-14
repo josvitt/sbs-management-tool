@@ -189,26 +189,7 @@
           .concat(editable ? [snmpDeleteCell(s, 'Remove', 'target-row-delete-apply', { key: { destroyOid: b.destroyOid } }, ['target-check'], 'Remove this broken recipient')] : []) })));
     }
 
-    // ---- Notification recipients ----
-    const rd = d.recips;
-    section('rcp', 'Notification recipients', 'Add recipient', () => openSnmpRecipientForm(s));
-    if (!rd || !rd.ok) { note('rcp', ''); emptyNote('Recipients unavailable.'); }
-    else {
-      const recips = rd.recipients || [];
-      note('rcp', count(recips.length, 'recipient', 'recipients'));
-      sub('rcp', rd.auth_failure_traps && rd.auth_failure_traps !== 'unknown' ? 'Traps for failed sign-ins: ' + (/^enabled$/i.test(rd.auth_failure_traps) ? 'on' : (/^disabled$/i.test(rd.auth_failure_traps) ? 'off' : rd.auth_failure_traps)) + '.' : '');
-      if (!recips.length) emptyNote('No one is sent notifications.');
-      else {
-        // Status only when a recipient is not working: "Active" on every row says nothing.
-        const odd = recips.some((r) => r.status && !/^active$/i.test(r.status));
-        mountInto(body, s, p, 'snmp:rcp', ['Address', 'Port', 'Type', 'Version', 'Community / user'].concat(odd ? ['Status'] : [], act),
-        recips.map((r) => ({ key: 'rcp:' + (r.key ? r.key.source + ':' + r.key.index : r.name), cells: [
-          { v: r.address, mono: true }, { v: r.port, mono: true }, { v: sentenceCase(r.type) }, { v: r.version }, { v: r.security_name, mono: true }]
-          .concat(odd ? [{ v: sentenceCase(r.status) }] : [])
-          .concat(editable ? [r.key ? snmpDeleteCell(s, 'Delete recipient', 'recipient-delete-apply', { key: r.key }, ['recipients'], 'Delete this recipient') : { v: '' }] : []) })));
-      }
-    }
-
+    // In the switch's order: Groups, Users, Communities, then Notification Recipients.
     // The credential this app connects with cannot be deleted (the switch
     // refuses, and it would cut the app off), so its row shows the standard
     // lock with the reason instead of offering Delete (B6).
@@ -218,6 +199,36 @@
       locked.title = 'This app connects to the switch with this credential, so it cannot be deleted here.';
       return { cellNode: locked, sig: 'locked' };
     };
+
+    // ---- SNMPv3 groups ----
+    const gd = d.groups;
+    section('grp', 'Groups', 'Add group', () => openSnmpGroupForm(s, null));
+    if (!gd || !gd.ok) { note('grp', ''); emptyNote('Groups unavailable.'); }
+    else {
+      const groups = gd.groups || [];
+      note('grp', count(groups.length, 'group', 'groups'));
+      const vcell = (views, lvl) => { const v = (views || {})[lvl]; if (!v) return '\u2014'; return [v.read, v.write, v.notify].map((x) => x || '\u2014').join(' / '); };
+      if (!groups.length) emptyNote('No SNMPv3 groups found.');
+      else mountInto(body, s, p, 'snmp:grp', ['Group name', 'No authentication (read / write / notify)', 'Authentication', 'Authentication and privacy', 'Members'],
+        groups.map((g) => ({ key: 'grp:' + g.group, cells: [
+          editable ? { v: g.group, click: { open: () => openSnmpGroupForm(s, g.group) } } : { v: g.group },
+          { v: vcell(g.views, 'noAuthNoPriv') }, { v: vcell(g.views, 'authNoPriv') }, { v: vcell(g.views, 'authPriv') }, { v: g.members }] })));
+    }
+
+    // ---- SNMPv3 users ----
+    const ud = d.users;
+    section('usr', 'Users');
+    if (!ud || !ud.ok) { note('usr', ''); emptyNote('Users unavailable.'); }
+    else {
+      const users = ud.users || [];
+      note('usr', count(users.length, 'user', 'users'));
+      sub('usr', 'Add SNMPv3 users on the switch\u2019s web page; here they can be deleted.');
+      if (!users.length) emptyNote('No SNMPv3 users found.');
+      else mountInto(body, s, p, 'snmp:usr', ['User name', 'Authentication method', 'Privacy method', 'Group name', 'Status'].concat(act),
+        users.map((u) => ({ key: 'usr:' + (u.key ? u.key.index : u.name), cells: [
+          { v: u.name, mono: true }, { v: sentenceCase(u.auth) }, { v: sentenceCase(u.priv) }, { v: u.group || '\u2014' }, { v: sentenceCase(u.status) }]
+          .concat(editable ? [inUseCell(u) || (u.key ? snmpDeleteCell(s, 'Delete user', 'user-delete-apply', { key: u.key }, ['users'], 'Delete this user') : { v: '' })] : []) })));
+    }
 
     // ---- Communities ----
     // Traps and Status are not shown: Traps is only filled for the legacy
@@ -230,43 +241,33 @@
       const comms = cd.communities || [];
       note('comm', count(comms.length, 'community', 'communities'));
       if (!comms.length) emptyNote('No communities found.');
-      else mountInto(body, s, p, 'snmp:comm', ['Community', 'From', 'Access', 'View'].concat(act),
+      else mountInto(body, s, p, 'snmp:comm', ['SNMP management station', 'Community string', 'Access mode', 'View name'].concat(act),
         comms.map((c) => {
           const key = 'comm:' + (c.key ? c.key.source + ':' + c.key.index : c.community);
           const first = (editable && c.key) ? { v: c.community, click: { open: () => openSnmpCommunityForm(s, key) } } : { v: c.community };
-          return { key, cells: [first, { v: sentenceCase(c.station || 'any') }, { v: c.access || '\u2014' }, { v: c.view || '\u2014' }]
+          return { key, cells: [{ v: sentenceCase(c.station || 'all') }, first, { v: c.access || '\u2014' }, { v: c.view || '\u2014' }]
             .concat(editable ? [inUseCell(c) || (c.key ? snmpDeleteCell(s, 'Delete community', 'community-delete-apply', { key: c.key }, ['communities'], 'Delete this community') : { v: '' })] : []) };
         }));
     }
 
-    // ---- SNMPv3 groups ----
-    const gd = d.groups;
-    section('grp', 'SNMPv3 groups', 'Add group', () => openSnmpGroupForm(s, null));
-    if (!gd || !gd.ok) { note('grp', ''); emptyNote('Groups unavailable.'); }
+    // ---- Notification recipients ----
+    const rd = d.recips;
+    section('rcp', 'Notification Recipients', 'Add recipient', () => openSnmpRecipientForm(s));
+    if (!rd || !rd.ok) { note('rcp', ''); emptyNote('Recipients unavailable.'); }
     else {
-      const groups = gd.groups || [];
-      note('grp', count(groups.length, 'group', 'groups'));
-      const vcell = (views, lvl) => { const v = (views || {})[lvl]; if (!v) return '\u2014'; return [v.read, v.write, v.notify].map((x) => x || '\u2014').join(' / '); };
-      if (!groups.length) emptyNote('No SNMPv3 groups found.');
-      else mountInto(body, s, p, 'snmp:grp', ['Group', 'No sign-in (read / write / notify)', 'Signed in', 'Signed in and encrypted', 'Members'],
-        groups.map((g) => ({ key: 'grp:' + g.group, cells: [
-          editable ? { v: g.group, click: { open: () => openSnmpGroupForm(s, g.group) } } : { v: g.group },
-          { v: vcell(g.views, 'noAuthNoPriv') }, { v: vcell(g.views, 'authNoPriv') }, { v: vcell(g.views, 'authPriv') }, { v: g.members }] })));
-    }
-
-    // ---- SNMPv3 users ----
-    const ud = d.users;
-    section('usr', 'SNMPv3 users');
-    if (!ud || !ud.ok) { note('usr', ''); emptyNote('Users unavailable.'); }
-    else {
-      const users = ud.users || [];
-      note('usr', count(users.length, 'user', 'users'));
-      sub('usr', 'Add SNMPv3 users on the switch\u2019s web page; here they can be deleted.');
-      if (!users.length) emptyNote('No SNMPv3 users found.');
-      else mountInto(body, s, p, 'snmp:usr', ['User', 'Auth', 'Privacy', 'Group', 'Status'].concat(act),
-        users.map((u) => ({ key: 'usr:' + (u.key ? u.key.index : u.name), cells: [
-          { v: u.name, mono: true }, { v: sentenceCase(u.auth) }, { v: sentenceCase(u.priv) }, { v: u.group || '\u2014' }, { v: sentenceCase(u.status) }]
-          .concat(editable ? [inUseCell(u) || (u.key ? snmpDeleteCell(s, 'Delete user', 'user-delete-apply', { key: u.key }, ['users'], 'Delete this user') : { v: '' })] : []) })));
+      const recips = rd.recipients || [];
+      note('rcp', count(recips.length, 'recipient', 'recipients'));
+      sub('rcp', rd.auth_failure_traps && rd.auth_failure_traps !== 'unknown' ? 'Traps for failed sign-ins: ' + (/^enabled$/i.test(rd.auth_failure_traps) ? 'on' : (/^disabled$/i.test(rd.auth_failure_traps) ? 'off' : rd.auth_failure_traps)) + '.' : '');
+      if (!recips.length) emptyNote('No one is sent notifications.');
+      else {
+        // Status only when a recipient is not working: "Active" on every row says nothing.
+        const odd = recips.some((r) => r.status && !/^active$/i.test(r.status));
+        mountInto(body, s, p, 'snmp:rcp', ['Recipient IP address', 'UDP port', 'Notification type', 'SNMP version', 'Community string / user name'].concat(odd ? ['Status'] : [], act),
+        recips.map((r) => ({ key: 'rcp:' + (r.key ? r.key.source + ':' + r.key.index : r.name), cells: [
+          { v: r.address, mono: true }, { v: r.port, mono: true }, { v: sentenceCase(r.type) }, { v: r.version }, { v: r.security_name, mono: true }]
+          .concat(odd ? [{ v: sentenceCase(r.status) }] : [])
+          .concat(editable ? [r.key ? snmpDeleteCell(s, 'Delete recipient', 'recipient-delete-apply', { key: r.key }, ['recipients'], 'Delete this recipient') : { v: '' }] : []) })));
+      }
     }
   }
 

@@ -8,24 +8,24 @@ import "testing"
 func TestUsersPasswordDateAndRecovery(t *testing.T) {
 	p := openUsers(t)
 	usersTable(p).GetByRole("row", Name(R(`the only admin`))).ToContainText("2026-12-08")
-	row := p.GetByRole("row", Name(R(`^Password recovery`)))
+	row := p.GetByRole("row", Name(R(`^Password recovery service`)))
 	row.ToContainText("keep its configuration")
-	row.GetByRole("switch", Name("Password recovery")).Click()
+	row.GetByRole("switch", Name("Password recovery service")).Click()
 	row.ToContainText("erases the whole configuration")
-	row.GetByRole("switch", Name("Password recovery")).ToHaveText("Off")
+	row.GetByRole("switch", Name("Password recovery service")).ToHaveText("Off")
 }
 
 func TestAccessPasswordHistory(t *testing.T) {
 	p := open(t)
-	openSection(p, "Administration", "User Accounts")
+	openSection(p, "Security", "Login Settings")
 	c := accessCard(p)
-	c.GetByRole("row", Name(R(`^Password history`))).ToContainText("Off")
-	c.GetByRole("row", Name(R(`^Password history`))).GetByRole("button", Name("Change")).Click()
-	pop := p.GetByRole("dialog", Name("Password history"))
+	c.GetByRole("row", Name(R(`^Password history count`))).ToContainText("Off")
+	c.GetByRole("row", Name(R(`^Password history count`))).GetByRole("button", Name("Change")).Click()
+	pop := p.GetByRole("dialog", Name("Password history count"))
 	pop.GetByRole("spinbutton").Fill("5")
 	pop.GetByRole("button", Name("Set"), Exact()).Click()
 	pop.ToBeHidden()
-	c.GetByRole("row", Name(R(`^Password history`))).ToContainText("The last 5 passwords")
+	c.GetByRole("row", Name(R(`^Password history count`))).ToContainText("The last 5 passwords")
 }
 
 func TestAaaAccounting(t *testing.T) {

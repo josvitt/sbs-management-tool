@@ -339,9 +339,16 @@
       }
       // One section left, named as the card: its heading would repeat the
       // card's title ("Jumbo frames" over "Jumbo frames").
+      // A heading that also carries a sentence or buttons keeps those and
+      // loses only its title.
       const heads = Array.from(box.children).filter((c) => isHead(c) && !c.hidden);
+      for (const h of heads) { const t = h.querySelector(':scope > .sub-title'); if (t) t.hidden = false; }
       const title = String(cardTitle(s, p) || '').trim().toLowerCase();
-      if (heads.length === 1 && titleOf(heads[0]).toLowerCase() === title) heads[0].hidden = true;
+      if (heads.length === 1 && titleOf(heads[0]).toLowerCase() === title) {
+        const h = heads[0], t = h.querySelector(':scope > .sub-title');
+        if (t && h.querySelector(':scope > .sub-desc, :scope > .sub-acts')) t.hidden = true;
+        else h.hidden = true;
+      }
     };
     if (spec.parts) {
       let cur = null;
@@ -794,7 +801,7 @@
   // the same change form as Ports > Every port (buildBulkForm).
   const FEATURE_CARDS = {
     stpports: { view: 'stp', form: 'stp', has: 'With a link', inUse: (x) => x.st.up, add: 'Change ports', verb: 'Change',
-      title: 'Change spanning tree on ports', lead: 'The tree as each port sees it. Change PortFast or BPDU guard, or turn spanning tree off, on any port.',
+      title: 'Change spanning tree on ports', lead: 'The tree as each port sees it. Change edge port or BPDU guard, or turn STP off, on any port.',
       risky: 'faces another switch. Turning spanning tree off or BPDU guard on there can cut this app off.' },
     qosports: { view: 'qos', form: 'qos', has: 'Changed from default', inUse: (x) => !!(x.qos && (x.qos.trust === false || x.qos.rateLimit || (x.qos.shaper && x.qos.shaper.on))),
       add: 'Change ports', verb: 'Change', title: 'Change QoS on ports', lead: 'Ports whose trust or rate limits differ from the switch default. Every port trusts the marks unless it is turned off here.' },

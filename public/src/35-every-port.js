@@ -120,7 +120,7 @@
       vlans: ['Mode', 'VLAN', 'Tagged VLANs'],
       poe: ['PoE', 'Drawing', 'Priority', 'Limit'],
       security: ['802.1X', 'Port lock', 'Storm control', 'DHCP snooping', 'ARP inspection'],
-      stp: ['Spanning tree', 'PortFast', 'BPDU guard', 'Cost', 'Role'],
+      stp: ['STP', 'Edge port', 'BPDU guard', 'Port role', 'Path cost'],
       qos: ['Trust', 'Rate limit in', 'Shaper out']
     }[view];
   }
@@ -171,8 +171,8 @@
           onOffCell(r.enabled !== false),
           { v: r.edge ? 'On' : (r.autoEdge ? 'Automatic' : 'Off') },
           onOffCell(!!r.bpduGuard),
-          { v: r.cost == null ? '\u2014' : String(r.cost) + (r.adminCost ? '' : ' (auto)'), mono: true },
-          { v: x.st.up ? sentenceCase(STP_ROLE_WORDS[r.role] || r.role || '') || '\u2014' : 'No link' }];
+          { v: x.st.up ? sentenceCase(STP_ROLE_WORDS[r.role] || r.role || '') || '\u2014' : 'No link' },
+          { v: r.cost == null ? '\u2014' : String(r.cost) + (r.adminCost ? '' : ' (auto)'), mono: true }];
       }
       case 'qos': {
         if (x.qos === null) return [wait, wait, wait];
@@ -494,10 +494,10 @@
       const on = leaveSelect([{ label: 'On', value: '1' }, { label: 'Off', value: '0' }]);
       const edge = leaveSelect([{ label: 'On', value: 'on' }, { label: 'Automatic', value: 'auto' }, { label: 'Off', value: 'off' }]);
       const guard = leaveSelect([{ label: 'On', value: '1' }, { label: 'Off', value: '0' }]);
-      sec.body.appendChild(field('Spanning tree', on));
-      sec.body.appendChild(field('PortFast', edge));
+      sec.body.appendChild(field('STP', on));
+      sec.body.appendChild(field('Edge port', edge));
       sec.body.appendChild(field('BPDU guard', guard));
-      note('PortFast and BPDU guard are for ports with a computer, phone or printer on them. Leave both off on links to other switches.');
+      note('An edge port (PortFast) and BPDU guard are for ports with a computer, phone or printer on them. Leave both off on links to other switches.');
       apply.addEventListener('click', (e) => {
         if (!on.value && !edge.value && !guard.value) { nothing(); return; }
         bulkRun(s, e.currentTarget, 'Change spanning tree', ports, (x) => {
