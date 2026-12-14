@@ -2032,3 +2032,59 @@ test (43 of 43 checks, RESTORED OK).
 - With RA guard, ND inspection and neighbor binding on for VLAN 1 for 30 s, no
   bindings appeared in `.4.7`: the lab has no IPv6 hosts on that VLAN, so the
   binding and prefix tables are proven empty, not proven with rows.
+
+## Administration pages (`reads/admin.go`, `45-admin.js`, v2.107)
+
+System Settings, Console Settings, Time Range and Recurring Range, proven on .253
+(C1300-24MGP-4X, 4.1.9.92) on 14 Dec 2026 with the `admin-pages` lab test (17 of
+17 checks, RESTORED OK, nothing saved).
+
+- Console (`CISCOSB-rs232`): `rlRs232AutoBaudRateStatusAfterReset` (`.104.3.0`, 1 on,
+  2 off) and `rlRs232BaudRate` (`.104.4.0`, 3 9600, 4 19200, 5 38400, 6 57600,
+  7 115200). Off and a speed in one PDU is taken; running then shows
+  `line console` / `speed 9600`. Auto back on is one varbind.
+- Location and contact: `sysLocation` and `sysContact`, one PDU each.
+- Host name: `sysName` set by hand is taken, and the switch keeps it in
+  `rlSysNameTable` row 3.1 (static). The switch holds that static row even for
+  its default name (`rlDefaultSysName`, `.1.21.0`, "switch" and the last three
+  bytes of its MAC address), so the app calls the name user defined only when it
+  differs from the default. Destroying row 3.1 empties the table and `sysName`
+  but leaves `hostname <name>` in the running config, so the page's Use Default
+  sets `sysName` to the default name instead, which running then shows.
+- Time ranges (`CISCOSB-tbi`, `.145`): `rlTBITimeRangeTable` is indexed by the
+  name (IMPLIED, no length byte); the absolute start and end are text
+  `"MM DD YY HH:MM"` (year 0-99 for 2000-2099), empty for immediate and infinite.
+  createAndGo with the start and end in one PDU is taken; changing both to empty
+  is one PDU. `rlTBIPeriodicTable` is indexed by the name, the weekday list
+  (BITS, Monday 0x80 to Sunday 0x02, one byte), the start and the end, each with
+  a length byte. The start and end are `"D HH:MM"`: D 1 Monday to 7 Sunday for
+  `periodic mon 08:00 to fri 17:30` (with an empty list, written as one zero
+  byte), or 0 with the days in the list for `periodic list 09:00 to 12:00 sat sun`
+  (list 0x06). A row is made by createAndGo on its RowStatus (column 5) alone and
+  deleted by destroy; deleting the time range takes its recurring ranges.
+- A configuration-line merge over TFTP reports "did not finish in 30 s" on this
+  firmware although the switch fetched and applied the file.
+
+## MAC Address Tables pages (`reads/mactables.go`, `46-mactables.js`, v2.107)
+
+Dynamic Address Settings and Reserved MAC Addresses, proven on .253
+(C1300-24MGP-4X, 4.1.9.92) on 14 Dec 2026 with the `mactables-pages` lab test (18
+of 18 checks, RESTORED OK, nothing saved).
+
+- Aging time: `dot1dTpAgingTime` (BRIDGE-MIB), with the range the switch reports
+  in `rldot1dTpAgingTimeMin`/`Max` (`.57.7.1.0`/`.2.0`, 10 and 375). One varbind;
+  running shows `mac address-table aging-time 120`.
+- Reserved MAC addresses (`CISCOSB-SpecialBpdu-MIB`, `rlSpecialBpduTable`,
+  `.144.1.1`): the index is the MAC address (6 bytes), the encapsulation (1 all,
+  2 Ethernet V2, 3 LLC, 4 LLC-SNAP) and the protocol id as five bytes with no
+  length byte. A two-byte EtherType or LLC DSAP/SSAP goes in the first two of the
+  five (`2.136.181.0.0.0` for 0x88b5); in the last two the switch answers
+  "The protocol ID is out of range". A SNAP id fills all five; "all" is five zeros.
+  createAndGo with the action (column 4, 1 bridge, 2 discard) in one PDU is
+  taken; createAndGo alone is refused ("Incompleteness error ... missing").
+  The action changes alone; destroy deletes. Running shows
+  `bridge multicast reserved-address 01:80:c2:00:00:0f ethernet-v2 88b5 discard`.
+- `rlSpecialBpduHwTable` (`.144.2.1`) answers for 01:80:c2:00:00:00 to :2f with
+  the hardware's action (1 forward, 2 drop, 3 trap); the app doesn't show it.
+- A merge of `bridge reserved-address 0180.c200.000f ...` lines (the older CLI
+  form) made no rows.

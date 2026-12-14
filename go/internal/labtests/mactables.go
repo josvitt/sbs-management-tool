@@ -34,10 +34,11 @@ const (
 // The configuration lines of section 0 and the rows section 2 adds.
 var (
 	mtCliLines = []string{
-		"bridge reserved-address 0180.c200.000f ethernet-v2 0x88b5 discard",
-		"bridge reserved-address 0180.c200.000e llc 0x4242 bridge",
-		"bridge reserved-address 0180.c200.000d llc-snap 0x00000c2000 discard",
-		"bridge reserved-address 0180.c200.000b discard",
+		// The running config's own form (4.1.9.92, 14 Dec 2026).
+		"bridge multicast reserved-address 01:80:c2:00:00:0f ethernet-v2 88b5 discard",
+		"bridge multicast reserved-address 01:80:c2:00:00:0e llc 4242 bridge",
+		"bridge multicast reserved-address 01:80:c2:00:00:0d llc-snap 00000c2000 discard",
+		"bridge multicast reserved-address 01:80:c2:00:00:0b discard",
 	}
 	mtAppRows = []labkit.M{
 		{"mac": "01:80:c2:00:00:0f", "frameType": "ethernet-v2", "protocol": "0x88b5", "action": "discard"},
