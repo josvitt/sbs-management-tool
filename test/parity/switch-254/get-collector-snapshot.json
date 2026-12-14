@@ -8,7 +8,7 @@
  "expect": {
   "status": 200,
   "body": {
-   "at": 1797143160159,
+   "at": 1797283046719,
    "checks": {
     "alerts": [
      {
@@ -18,7 +18,7 @@
       "severity": "warning"
      }
     ],
-    "at": "2026-12-13T06:26:00.159Z",
+    "at": "2026-12-14T21:17:26.719Z",
     "scalars": {},
     "tables": {}
    },
@@ -9885,7 +9885,7 @@
      "ok": true
     },
     "cdp": [],
-    "collectedAt": "2026-12-13T06:25:59.973Z",
+    "collectedAt": "2026-12-14T21:17:26.436Z",
     "complete": true,
     "dhcp": {
      "relay": {
@@ -16722,7 +16722,7 @@
       "ports": []
      }
     },
-    "previousElapsedMs": 389,
+    "previousElapsedMs": 503,
     "product": {
      "detected": false,
      "features": {},
@@ -30367,8 +30367,8 @@
      }
     ],
     "readStats": {
-     "ms": 185,
-     "requests": 545,
+     "ms": 283,
+     "requests": 572,
      "settings": true
     },
     "routeTable": [
@@ -33681,6 +33681,28 @@
      "sfp": [],
      "storm": [],
      "tcam": []
+    },
+    "portUtilization": {
+     "ports": [],
+     "seconds": 1
+    },
+    "stats": {
+     "eap": {
+      "on": true,
+      "ports": []
+     },
+     "etherlike": [],
+     "gvrp": {
+      "on": false,
+      "ports": []
+     },
+     "interfaces": [],
+     "policers": {
+      "aggregate": [],
+      "single": []
+     },
+     "rmon": [],
+     "sflow": []
     }
    },
    "host": "192.0.2.10",
@@ -33705,6 +33727,7 @@
   "/at",
   "/checks/at",
   "/data/collectedAt",
+  "/data/portUtilization/seconds",
   "/data/previousElapsedMs",
   "/data/readStats",
   "/data/readStats/ms",
