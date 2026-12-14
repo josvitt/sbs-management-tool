@@ -5505,12 +5505,38 @@
             }
            },
            "type": [
+            "array",
             "boolean",
             "null",
             "number",
             "object",
             "string"
-           ]
+           ],
+           "items": {
+            "properties": {
+             "index": {
+              "type": "string"
+             },
+             "rx": {
+              "type": [
+               "null",
+               "number"
+              ]
+             },
+             "tx": {
+              "type": [
+               "null",
+               "number"
+              ]
+             }
+            },
+            "required": [
+             "index",
+             "rx",
+             "tx"
+            ],
+            "type": "object"
+           }
           },
           "items": {
            "additionalProperties": {
@@ -19328,6 +19354,393 @@
      },
      "status": 200,
      "url": "/api/state"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
+  "/api/stats/status": {
+   "post": {
+    "operationId": "post_api_stats_status",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "eap": {
+           "properties": {
+            "on": {
+             "type": "boolean"
+            },
+            "ports": {
+             "items": {
+              "properties": {
+               "announcementReqRx": {
+                "type": "integer"
+               },
+               "announcementReqTx": {
+                "type": "integer"
+               },
+               "announcementRx": {
+                "type": "integer"
+               },
+               "announcementTx": {
+                "type": "integer"
+               },
+               "authEapTx": {
+                "type": "integer"
+               },
+               "eapRx": {
+                "type": "integer"
+               },
+               "ifIndex": {
+                "type": "integer"
+               },
+               "invalidRx": {
+                "type": "integer"
+               },
+               "lastSource": {
+                "description": "Only seen as null in the samples, so its type is not described yet."
+               },
+               "lastVersion": {
+                "type": "integer"
+               },
+               "lengthErrorRx": {
+                "type": "integer"
+               },
+               "logoffRx": {
+                "type": "integer"
+               },
+               "logoffTx": {
+                "type": "integer"
+               },
+               "mkInvalidRx": {
+                "type": "integer"
+               },
+               "mkNoCknRx": {
+                "type": "integer"
+               },
+               "mkaNoCknTx": {
+                "type": "integer"
+               },
+               "startRx": {
+                "type": "integer"
+               },
+               "startTx": {
+                "type": "integer"
+               },
+               "suppEapTx": {
+                "type": "integer"
+               }
+              },
+              "required": [
+               "announcementReqRx",
+               "announcementReqTx",
+               "announcementRx",
+               "announcementTx",
+               "authEapTx",
+               "eapRx",
+               "ifIndex",
+               "invalidRx",
+               "lastSource",
+               "lastVersion",
+               "lengthErrorRx",
+               "logoffRx",
+               "logoffTx",
+               "mkInvalidRx",
+               "mkNoCknRx",
+               "mkaNoCknTx",
+               "startRx",
+               "startTx",
+               "suppEapTx"
+              ],
+              "type": "object"
+             },
+             "type": "array"
+            }
+           },
+           "required": [
+            "on",
+            "ports"
+           ],
+           "type": "object"
+          },
+          "etherlike": {
+           "items": {
+            "properties": {
+             "excessiveCollisions": {
+              "type": "integer"
+             },
+             "fcsErrors": {
+              "type": "integer"
+             },
+             "ifIndex": {
+              "type": "integer"
+             },
+             "lateCollisions": {
+              "type": "integer"
+             },
+             "macRxErrors": {
+              "type": "integer"
+             },
+             "oversize": {
+              "type": "integer"
+             },
+             "pauseRx": {
+              "type": "integer"
+             },
+             "pauseTx": {
+              "type": "integer"
+             },
+             "singleCollisions": {
+              "type": "integer"
+             }
+            },
+            "required": [
+             "excessiveCollisions",
+             "fcsErrors",
+             "ifIndex",
+             "lateCollisions",
+             "macRxErrors",
+             "oversize",
+             "pauseRx",
+             "pauseTx",
+             "singleCollisions"
+            ],
+            "type": "object"
+           },
+           "type": "array"
+          },
+          "gvrp": {
+           "properties": {
+            "on": {
+             "type": "boolean"
+            },
+            "ports": {
+             "type": "array"
+            }
+           },
+           "required": [
+            "on",
+            "ports"
+           ],
+           "type": "object"
+          },
+          "interfaces": {
+           "items": {
+            "properties": {
+             "ifIndex": {
+              "type": "integer"
+             },
+             "rxBroadcast": {
+              "type": "integer"
+             },
+             "rxErrors": {
+              "type": "integer"
+             },
+             "rxMulticast": {
+              "type": "integer"
+             },
+             "rxOctets": {
+              "type": "integer"
+             },
+             "rxUnicast": {
+              "type": "integer"
+             },
+             "txBroadcast": {
+              "type": "integer"
+             },
+             "txMulticast": {
+              "type": "integer"
+             },
+             "txOctets": {
+              "type": "integer"
+             },
+             "txUnicast": {
+              "type": "integer"
+             }
+            },
+            "required": [
+             "ifIndex",
+             "rxBroadcast",
+             "rxErrors",
+             "rxMulticast",
+             "rxOctets",
+             "rxUnicast",
+             "txBroadcast",
+             "txMulticast",
+             "txOctets",
+             "txUnicast"
+            ],
+            "type": "object"
+           },
+           "type": "array"
+          },
+          "policers": {
+           "properties": {
+            "aggregate": {
+             "type": "array"
+            },
+            "single": {
+             "type": "array"
+            }
+           },
+           "required": [
+            "aggregate",
+            "single"
+           ],
+           "type": "object"
+          },
+          "rmon": {
+           "items": {
+            "properties": {
+             "broadcast": {
+              "type": "integer"
+             },
+             "collisions": {
+              "type": "integer"
+             },
+             "crcAlign": {
+              "type": "integer"
+             },
+             "dropEvents": {
+              "type": "integer"
+             },
+             "fragments": {
+              "type": "integer"
+             },
+             "ifIndex": {
+              "type": "integer"
+             },
+             "jabbers": {
+              "type": "integer"
+             },
+             "multicast": {
+              "type": "integer"
+             },
+             "octets": {
+              "type": "integer"
+             },
+             "oversize": {
+              "type": "integer"
+             },
+             "packets": {
+              "type": "integer"
+             },
+             "pkts1024up": {
+              "type": "integer"
+             },
+             "pkts128to255": {
+              "type": "integer"
+             },
+             "pkts256to511": {
+              "type": "integer"
+             },
+             "pkts512to1023": {
+              "type": "integer"
+             },
+             "pkts64": {
+              "type": "integer"
+             },
+             "pkts65to127": {
+              "type": "integer"
+             },
+             "undersize": {
+              "type": "integer"
+             }
+            },
+            "required": [
+             "broadcast",
+             "collisions",
+             "crcAlign",
+             "dropEvents",
+             "fragments",
+             "ifIndex",
+             "jabbers",
+             "multicast",
+             "octets",
+             "oversize",
+             "packets",
+             "pkts1024up",
+             "pkts128to255",
+             "pkts256to511",
+             "pkts512to1023",
+             "pkts64",
+             "pkts65to127",
+             "undersize"
+            ],
+            "type": "object"
+           },
+           "type": "array"
+          },
+          "sflow": {
+           "items": {
+            "properties": {
+             "datagrams": {
+              "type": "integer"
+             },
+             "ifIndex": {
+              "type": "integer"
+             },
+             "samples": {
+              "type": "integer"
+             }
+            },
+            "required": [
+             "datagrams",
+             "ifIndex",
+             "samples"
+            ],
+            "type": "object"
+           },
+           "type": "array"
+          }
+         },
+         "required": [
+          "eap",
+          "etherlike",
+          "gvrp",
+          "interfaces",
+          "policers",
+          "rmon",
+          "sflow"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/stats/status"
     },
     "x-verified": true,
     "x-writes-switch": false

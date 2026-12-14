@@ -385,6 +385,16 @@
     if (key === 'poedetail') { paintPoeDetailPanel(s, body, p); return; }
     if (key === 'poemain') { paintPoeMainPanel(s, body, p); return; }
     if (key === 'medpolicy') { paintMedPolicyPanel(s, body, p); return; }
+    if (key === 'portutil') { paintPortUtilPanel(s, body, p); return; }
+    if (key === 'ifstats') { paintIfStatsPanel(s, body, p); return; }
+    if (key === 'etherlike') { paintEtherlikePanel(s, body, p); return; }
+    if (key === 'gvrpstats') { paintGvrpStatsPanel(s, body, p); return; }
+    if (key === 'eapstats') { paintEapStatsPanel(s, body, p); return; }
+    if (key === 'rmonstats') { paintRmonStatsPanel(s, body, p); return; }
+    if (key === 'sflowstats') { paintSflowStatsPanel(s, body, p); return; }
+    if (key === 'bufstats') { paintBufStatsPanel(s, body, p); return; }
+    if (key === 'singlepol') { paintPolicerStatsPanel(s, body, p, 'single'); return; }
+    if (key === 'aggpol') { paintPolicerStatsPanel(s, body, p, 'aggregate'); return; }
     const h = s.health;
     if (!h) { body.appendChild(el('div', 'card-sub', 'No SNMP data yet.')); return; }
     const sc = (k) => (h.scalars[k] ? h.scalars[k].display : null);

@@ -17,6 +17,11 @@ Snooping/Relay's card. Energy saving (EEE) has no page of its own on the
 switch; the app shows it with Green Ethernet. Jumbo frames are on the
 switch's Port Settings page, and on the app's.
 
+Live readings stay under Watch, not under the switch's Status and
+Statistics chapter: its counter pages are Watch > Statistics, one page
+each with the switch's name for it. Queue Statistics stays on Watch >
+Drops and hardware.
+
 <!-- gui-menu -->
 - Getting Started | **not in the app**
 - Dashboard | Watch > Health
@@ -25,11 +30,11 @@ switch's Port Settings page, and on the app's.
 - Status and Statistics | **not in the app**
   - System Summary | Watch > Health (Health and Power) and the switch plate
   - CPU Utilization | Watch > Health (the CPU and CPU input rate readings)
-  - Port Utilization | **not in the app**
-  - Interface | Port Management > Port Settings (port detail counters)
-  - Etherlike | Port Management > Port Settings (port detail counters)
-  - GVRP | **not in the app**
-  - 802.1x EAP | **not in the app**
+  - Port Utilization | Watch > Statistics > Port Utilization
+  - Interface | Watch > Statistics > Interface; port detail counters
+  - Etherlike | Watch > Statistics > Etherlike; port detail counters
+  - GVRP | Watch > Statistics > GVRP
+  - 802.1x EAP | Watch > Statistics > 802.1x EAP
   - ACL | Access Control (Packets denied)
   - Hardware Resource Utilization | Watch > Drops and hardware (Hardware Resource Utilization)
   - Health and Power | Watch > Health (Health and Power)
@@ -44,16 +49,16 @@ switch's Port Settings page, and on the app's.
   - Onboard Packet Capture | Maintain > Diagnostics > Onboard Packet Capture
     - Capture Point Settings | Maintain > Diagnostics > Onboard Packet Capture
     - Buffer File Operation | Maintain > Diagnostics > Onboard Packet Capture
-    - Buffer Statistics | **not in the app**
+    - Buffer Statistics | Watch > Statistics > Buffer Statistics
   - RMON | Maintain > Diagnostics > RMON
-    - Statistics | **not in the app**
+    - Statistics | Watch > Statistics > RMON Statistics
     - History | Maintain > Diagnostics > RMON
     - Events | Maintain > Diagnostics > RMON
     - Alarms | Maintain > Diagnostics > RMON
   - sFlow | Maintain > Diagnostics > sFlow
     - sFlow Receivers | Maintain > Diagnostics > sFlow
     - sFlow Interface Settings | Maintain > Diagnostics > sFlow
-    - sFlow Statistics | **not in the app**
+    - sFlow Statistics | Watch > Statistics > sFlow Statistics
   - View Log | Watch > Events and logs (View Log)
     - RAM Memory | Watch > Events and logs (View Log)
     - Flash Memory | Watch > Events and logs (View Log, Unexpected restarts)
@@ -371,9 +376,9 @@ switch's Port Settings page, and on the app's.
     - Policy Table | Quality of Service (Policy maps)
     - Policy Class Maps | Quality of Service (Policy class maps)
     - Policy Binding | Quality of Service (Policy binding)
-  - QoS Statistics | **not in the app**
-    - Single Policer Statistics | **not in the app**
-    - Aggregate Policer Statistics | **not in the app**
+  - QoS Statistics | Watch > Statistics > QoS Statistics
+    - Single Policer Statistics | Watch > Statistics > QoS Statistics
+    - Aggregate Policer Statistics | Watch > Statistics > QoS Statistics
     - Queue Statistics | Watch > Drops and hardware (Queue Statistics)
 - SNMP | SNMP
   - Engine ID | SNMP
