@@ -195,7 +195,7 @@ test('the port defaults sit before the neighbours, PoE Properties before its Set
   assert.ok(at('portfeatures') < at('medpolicy') && at('medpolicy') < at('connected') && at('connected') < at('poemain') && at('poemain') < at('everyport') && at('everyport') < at('portchannels'));
   assert.match(h, /\{ key: 'poemain', title: 'Properties', page: 'poe'/);
   assert.match(h, /\{ key: 'portfeatures', title: 'Port defaults', page: 'neighbors'/);
-  for (const [pg, title, view] of [['ports', 'Ports', 'status'], ['poe', 'Settings', 'poe'], ['vlanports', 'Port VLAN Membership', 'vlans'], ['portsec', 'Port Security and Storm Control', 'security']]) {
+  for (const [pg, title, view] of [['ports', 'Ports', 'status'], ['poeset', 'Settings', 'poe'], ['vlanports', 'Port VLAN Membership', 'vlans'], ['portsec', 'Port Security and Storm Control', 'security']]) {
     assert.ok(h.includes(pg + ": { title: '" + title + "', view: '" + view + "' }"), pg);
   }
   assert.match(read('35-every-port.js'), /const epView = \(s\) => \{ const spec = pageSpecOf\(s, 'everyport'\);/);

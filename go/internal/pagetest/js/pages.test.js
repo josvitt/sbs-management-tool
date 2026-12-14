@@ -30,8 +30,15 @@ function nav() {
   return JSON.parse(JSON.stringify(ctx.NAV));
 }
 
+// A folder's pages are [key, title]; a folder in a folder is { title, kids },
+// as the switch's own menu nests them (Port Management, PoE, Properties).
+const leaves = (kids) => kids.flatMap((k) => (Array.isArray(k) ? [k] : leaves(k.kids)));
 // Every page key the section list can open.
-const navPages = () => nav().flatMap((g) => g.items.flatMap((it) => (it.kids ? it.kids.map((k) => k[0]) : [it.key])));
+const navPages = () => nav().flatMap((g) => g.items.flatMap((it) => (it.kids ? leaves(it.kids).map((k) => k[0]) : [it.key])));
+// A folder's entries as the list shows them: page names and folder names.
+const entryNames = (kids) => kids.map((k) => (Array.isArray(k) ? k[1] : k.title));
+// Every name in a folder, at every depth.
+const allNames = (kids) => kids.flatMap((k) => (Array.isArray(k) ? [k[1]] : [k.title].concat(allNames(k.kids))));
 
 test('the section list is Watch, Configure and Maintain; Configure is the switch web page’s chapters, in its order', () => {
   const n = nav();
@@ -40,14 +47,26 @@ test('the section list is Watch, Configure and Maintain; Configure is the switch
   assert.deepEqual(n[1].items.map((i) => i.title), ['Administration', 'Port Management', 'VLAN Management', 'Spanning Tree', 'MAC Address Tables', 'Multicast',
     'IPv4 Configuration', 'IPv6 Configuration', 'General IP Configuration', 'Security', 'Access Control', 'Quality of Service', 'SNMP']);
   assert.deepEqual(n[2].items.map((i) => i.title), ['Configuration', 'File Management', 'Reboot', 'Diagnostics', 'Command line', 'Connection']);
-  const kids = (g, t) => n[g].items.find((i) => i.title === t).kids.map((k) => k[1]);
-  assert.deepEqual(kids(1, 'Administration'), ['Stack Management', 'User Accounts', 'Time Settings', 'PNP Settings', 'Discovery - LLDP', 'Discovery - CDP']);
-  assert.deepEqual(kids(1, 'Port Management'), ['Port Settings', 'Error Recovery Settings', 'Loopback Detection Settings', 'Link Aggregation', 'UDLD', 'PoE', 'Green Ethernet']);
-  assert.deepEqual(kids(1, 'VLAN Management'), ['VLAN Settings', 'Port VLAN Membership', 'Voice VLAN']);
-  assert.deepEqual(kids(1, 'IPv4 Configuration'), ['IPv4 Interface', 'IPv4 Static Routes', 'IPv4 Forwarding Table', 'ARP', 'DHCP Snooping/Relay']);
-  assert.deepEqual(kids(1, 'Security'), ['Login Settings', 'Who is signed in', 'Mgmt Access Method', 'Management Access Authentication',
+  const folder = (g, ...path) => {
+    let it = n[g].items.find((i) => i.title === path[0]);
+    for (const t of path.slice(1)) it = it.kids.find((k) => !Array.isArray(k) && k.title === t);
+    return entryNames(it.kids);
+  };
+  assert.deepEqual(folder(1, 'Administration'), ['Stack Management', 'User Accounts', 'Time Settings', 'PNP', 'Discovery - LLDP', 'Discovery - CDP']);
+  assert.deepEqual(folder(1, 'Administration', 'Time Settings'), ['System Time', 'SNTP Unicast', 'SNTP Multicast/Anycast', 'SNTP Authentication']);
+  assert.deepEqual(folder(1, 'Administration', 'Discovery - LLDP'), ['Properties', 'LLDP MED Network Policy', 'LLDP Neighbor Information', 'LLDP Statistics']);
+  assert.deepEqual(folder(1, 'Port Management'), ['Port Settings', 'Error Recovery Settings', 'Loopback Detection Settings', 'Link Aggregation', 'UDLD', 'PoE', 'Green Ethernet']);
+  assert.deepEqual(folder(1, 'Port Management', 'PoE'), ['Properties', 'Settings']);
+  assert.deepEqual(folder(1, 'VLAN Management'), ['VLAN Settings', 'Port VLAN Membership', 'Voice VLAN']);
+  assert.deepEqual(folder(1, 'Spanning Tree'), ['STP Status & Global Settings', 'STP Interface Settings', 'PVST']);
+  assert.deepEqual(folder(1, 'Multicast'), ['IPv4 Multicast Configuration', 'IPv6 Multicast Configuration']);
+  assert.deepEqual(folder(1, 'IPv4 Configuration'), ['IPv4 Interface', 'IPv4 Static Routes', 'IPv4 Forwarding Table', 'ARP', 'DHCP Snooping/Relay']);
+  assert.deepEqual(folder(1, 'Security'), ['Login Settings', 'Who is signed in', 'Mgmt Access Method', 'Management Access Authentication',
     'SSL Server', 'SSH Server', 'TCP/UDP Services', 'Port Security', '802.1X Authentication', 'Denial of Service Prevention', 'IPv6 First Hop Security']);
-  assert.deepEqual(kids(2, 'Diagnostics'), ['Onboard Packet Capture', 'SPAN & RSPAN', 'RMON', 'sFlow', 'Ping', 'Traceroute', 'Locate Device']);
+  assert.deepEqual(folder(1, 'Access Control'), ['MAC-Based ACL', 'IPv4-Based ACL', 'IPv6-Based ACL']);
+  assert.deepEqual(folder(1, 'Quality of Service'), ['General', 'QoS Basic Mode', 'QoS Advanced Mode']);
+  assert.deepEqual(folder(1, 'SNMP'), ['Groups', 'Users', 'Communities', 'Notification Recipients SNMPv1,2']);
+  assert.deepEqual(folder(2, 'Diagnostics'), ['Onboard Packet Capture', 'SPAN & RSPAN', 'RMON', 'sFlow', 'Ping', 'Traceroute', 'Locate Device']);
 });
 
 // The names the switch's own web page uses (docs/GUI-COVERAGE.md, read from
@@ -61,7 +80,7 @@ test('every Configure chapter and page, and the switch pages under Maintain, car
     'Configuration', 'Unsaved changes', 'Versions', 'Backup and tech-support', 'Diagnostics', 'Command line', 'Connection']);
   const n = nav();
   for (const g of n.slice(1)) for (const it of g.items) {
-    for (const t of [it.title].concat((it.kids || []).map((k) => k[1]))) {
+    for (const t of [it.title].concat(allNames(it.kids || []))) {
       assert.ok(names.has(t) || appOwn.has(t), t + ' is not a name on the switch web page');
     }
   }
