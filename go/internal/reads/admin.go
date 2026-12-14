@@ -138,6 +138,11 @@ func (r *R) readTimeRanges() L {
 		byName[name] = tr
 		out = append(out, tr)
 	}
+	if len(out) == 0 {
+		// A recurring range lives under a time range, so with none there is
+		// nothing to walk (MODULE-STANDARD §B5a).
+		return out
+	}
 	per, _ := r.WalkColumns(periodicTable, []int{5})
 	for _, w := range per {
 		name, i, ok := lenString(w.Index, 0)
