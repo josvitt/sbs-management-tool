@@ -24,13 +24,14 @@ func runStatistics(k *labkit.Kit, a Args) int {
 	const saved = vendor + ".1.13.0"
 	const gvrpOn = "1.3.6.1.2.1.17.7.1.1.5.0"
 	const dot1xOn = "1.0.8802.1.1.1.1.1.1.0"
+	const portGvrp = "1.3.6.1.2.1.17.7.1.4.5.1.4.1" // dot1qPortGvrpStatus, bridge port 1
 	if b, _ := k.Get(saved); len(b) > 0 {
 		k.Sayf("  unsaved before: %s (1 saved, 2 unsaved)", valueWords(b[0].Value))
 	}
 	if d, _ := k.Text("1.3.6.1.2.1.1.1.0"); d != "" {
 		k.Sayf("  sysDescr: %s", d)
 	}
-	spec := labkit.Spec{Objects: []string{gvrpOn}}
+	spec := labkit.Spec{Objects: []string{portGvrp, gvrpOn}}
 	before, err := k.Snapshot(spec)
 	if !k.Check("record GVRP's state", err == nil, errText(err)) {
 		return k.Finish("RESTORED OK", true, "Nothing was written.")
@@ -131,17 +132,38 @@ func runStatistics(k *labkit.Kit, a Args) int {
 			return nil
 		}
 		labkit.Wait(5 * time.Second)
-		r := k.Post("/api/stats/status", nil)
-		k.Check("GVRP reads as on", r.J("gvrp", "on").IsTrue())
-		n := r.J("gvrp", "ports").Len()
-		k.Check("GVRP counter rows came back", n > 0, fmt.Sprintf("%d rows", n))
-		if n > 0 {
-			k.Sayf("  first row: %s", r.J("gvrp", "ports").L()[0].String())
+		look := func(when string) int {
+			for _, t := range []string{vendor + ".64.4.1.1", vendor + ".64.5.1.1"} {
+				vbs, err := k.Walk(t)
+				first := ""
+				if len(vbs) > 0 {
+					first = strings.TrimPrefix(vbs[0].OID, t+".")
+				}
+				k.Sayf("  %s: walk %s: %d rows, first index %q %s", when, t, len(vbs), first, errText(err))
+			}
+			r := k.Post("/api/stats/status", nil)
+			k.Check("GVRP reads as on ("+when+")", r.J("gvrp", "on").IsTrue())
+			n := r.J("gvrp", "ports").Len()
+			if n > 0 {
+				k.Sayf("  first row: %s", r.J("gvrp", "ports").L()[0].String())
+			}
+			return n
 		}
+		ps, _ := k.Num(portGvrp)
+		k.Sayf("  dot1qPortGvrpStatus.1: %d (1 on, 2 off)", ps)
+		n := look("GVRP on")
+		if n == 0 && ps != 1 {
+			// The counters may only exist where a port takes part in GVRP.
+			if err := k.Set(snmpx.SetVB{OID: portGvrp, Type: 2, Value: int64(1)}); k.Check("turn GVRP on for port 1", err == nil, errText(err)) {
+				labkit.Wait(5 * time.Second)
+				n = look("GVRP on for port 1")
+			}
+		}
+		k.Check("GVRP counter rows came back", n > 0, fmt.Sprintf("%d rows", n))
 		return nil
 	})
 
-	k.Restored(k.PutBack(before, gvrpOn))
+	k.Restored(k.PutBack(before, portGvrp, gvrpOn))
 	if b, _ := k.Get(saved); len(b) > 0 {
 		k.Sayf("  unsaved after: %s", valueWords(b[0].Value))
 	}
