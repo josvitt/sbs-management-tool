@@ -29,7 +29,7 @@
       { title: 'IPv6 Configuration', kids: [['ipv6', 'IPv6 Interfaces'], ['ipv6addr', 'IPv6 Addresses'], ['ipv6routes', 'IPv6 Routes']] },
       { title: 'General IP Configuration', kids: [['dns', 'DNS']] },
       { title: 'Security', kids: [['login', 'Login Settings'], ['who', 'Who is signed in'], ['mgmtaccess', 'Mgmt Access Method'], ['mgmtauth', 'Management Access Authentication'],
-        ['ssl', 'SSL Server'], ['ssh', 'SSH Server'], ['tcpudp', 'TCP/UDP Services'], ['portsec', 'Port Security'], ['dot1x', '802.1X Authentication'], ['dos', 'Denial of Service Prevention'], ['fhs', 'IPv6 First Hop Security']] },
+        ['ssl', 'SSL Server'], ['ssh', 'SSH Server'], ['tcpudp', 'TCP/UDP Services'], ['portsec', 'Port Security'], ['dot1x', '802.1X Authentication'], ['dos', 'Denial of Service Prevention'], ['dossyn', 'SYN Filtering'], ['dosrate', 'SYN Rate Protection'], ['dosicmp', 'ICMP Filtering'], ['dosfrag', 'IP Fragments Filtering'], ['fhs', 'IPv6 First Hop Security']] },
       { key: 'acl', title: 'Access Control' },
       { key: 'qos', title: 'Quality of Service' },
       { key: 'snmp', title: 'SNMP' }] },
@@ -85,6 +85,10 @@
     portsec: { title: 'Port Security' },
     dot1x: { title: '802.1X Authentication' },
     dos: { title: 'Denial of Service Prevention' },
+    dossyn: { title: 'SYN Filtering' },
+    dosrate: { title: 'SYN Rate Protection' },
+    dosicmp: { title: 'ICMP Filtering' },
+    dosfrag: { title: 'IP Fragments Filtering' },
     fhs: { title: 'IPv6 First Hop Security' },
     acl: { title: 'Access Control' },
     qos: { title: 'Quality of Service' },
@@ -1079,7 +1083,7 @@
   const FIND_WORDS = {
     home: 'dashboard status overview',
     activity: 'syslog log server remote logging traps',
-    ports: 'interface speed duplex description shutdown mtu negotiation',
+    ports: 'interface speed duplex description shutdown mtu negotiation etherlike counters',
     lag: 'port channel port-channel etherchannel lacp bundle',
     vlanports: 'trunk access port switchport tagged untagged native',
     vlans: 'vlan database create add new',
@@ -1150,9 +1154,12 @@
     for (const b of BUILTIN) {
       const pages = b.pages ? Object.keys(b.pages) : [b.page];
       for (const pg of pages) {
+        if (!PAGES[pg]) continue;
         const t = (b.pages && b.pages[pg] && b.pages[pg].title) || b.title;
-        if (!PAGES[pg] || t === PAGES[pg].title) continue;
-        out.push({ label: t, where: (navOf(pg) || {}).label || PAGES[pg].title, go: () => { showPage(s, pg); setTimeout(() => { const c = document.getElementById('card-b_' + b.key); if (c) c.scrollIntoView({ block: 'start' }); }, 50); } });
+        const where = (navOf(pg) || {}).label || PAGES[pg].title;
+        const go = () => { showPage(s, pg); setTimeout(() => { const c = document.getElementById('card-b_' + b.key); if (c) c.scrollIntoView({ block: 'start' }); }, 50); };
+        if (t !== PAGES[pg].title) out.push({ label: t, where, words: b.words, go });
+        for (const a of b.also || []) out.push({ label: a, where, go });
       }
     }
     const extra = [['Save to startup', 'config'], ['Download the configuration', 'cfgdl'], ['show tech-support', 'cfgdl'], ['Install firmware', 'firmware'],

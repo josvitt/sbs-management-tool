@@ -333,6 +333,12 @@ func (s *Server) securityWrites() {
 		return r.AddMartian(b["ip"], b["mask"], ownAddresses())
 	})
 	w("/api/security/martian/remove", "Dropped source range removed", func(r *R, b map[string]any) (M, error) { return r.RemoveMartian(b["ip"], b["mask"]) })
+	w("/api/security/dos-filter/add", "DoS filter added", func(r *R, b map[string]any) (M, error) {
+		return r.AddDosFilter(pick(b, "ifIndex", "kind", "ip", "mask", "port", "rate"))
+	})
+	w("/api/security/dos-filter/remove", "DoS filter removed", func(r *R, b map[string]any) (M, error) {
+		return r.RemoveDosFilter(pick(b, "ifIndex", "kind", "ip", "mask", "port"))
+	})
 	w("/api/security/arp-list/remove", "ARP inspection list entry removed", func(r *R, b map[string]any) (M, error) {
 		return r.RemoveArpListEntry(b["name"], b["ip"])
 	})

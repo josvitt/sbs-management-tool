@@ -107,7 +107,6 @@
     { label: 'Interface-level prevention', value: 'per-port' }
   ];
   const SYN_MODE_OPTS = [{ label: 'Disable', value: 'off' }, { label: 'Report', value: 'report' }, { label: 'Block and report', value: 'block' }];
-  const DENY_WORDS = { syn: 'TCP SYN', icmp: 'Ping (ICMP)', fragmented: 'Fragments' };
 
   function paintDosPanel(s, body, p) {
     const d = secReady(s, body, p);
@@ -117,10 +116,8 @@
     const set = (payload, label) => (btn) => panelWrite('security', btn, s, '/api/security/dos', payload, label);
     // Hidden until on (A5): with DoS prevention off, only its mode shows.
     const off = dos.mode === 'off';
-    const rules = (dos.denyRules || []).map((r) => ({ key: 'd:' + [r.ifIndex, r.type, r.ip, r.mask, r.port].join(':'),
-      cells: [{ v: portNameOf(s, r.ifIndex) }, { v: DENY_WORDS[r.type] || r.type }, { v: r.ip === '0.0.0.0' ? 'Any' : r.ip + ' / ' + r.mask, mono: true }, { v: r.port ? String(r.port) : 'Any' }] }));
-    const rates = (dos.synRates || []).map((r) => ({ key: 'r:' + [r.ifIndex, r.ip, r.mask].join(':'),
-      cells: [{ v: portNameOf(s, r.ifIndex) }, { v: 'SYN limit ' + r.rate + ' a second' }, { v: r.ip === '0.0.0.0' ? 'Any' : r.ip + ' / ' + r.mask, mono: true }, { v: '' }] }));
+    const rules = dos.denyRules || [];
+    const rates = dos.synRates || [];
     const mars = dos.martians || [];
     // What the switch keeps that is not its default (.253 out of the box,
     // SWITCH-NOTES): SYN-FIN dropped, SYN flood blocks at 80 a second for 60 s.
@@ -132,7 +129,7 @@
       dos.synRecovery != null && dos.synRecovery !== 60 && 'blocked ports open after ' + dos.synRecovery + ' s',
       ...(dos.known || []).filter((a) => a.on).map((a) => a.name + ' blocked'),
       mars.length && nOf(mars.length, 'dropped source range'),
-      rules.length + rates.length && nOf(rules.length + rates.length, 'per-port rule')
+      rules.length + rates.length && nOf(rules.length + rates.length, 'per-port filter')
     ];
     if (gateMoved(s, p, 'dos', [off, kept, (dos.known || []).length > 0, rules.length + rates.length > 0])) return;
 
@@ -180,9 +177,5 @@
       panelWrite('security', btn, s, '/api/security/martian/add', { ip, mask }, 'Add range');
     });
 
-    // ---- per-port rules, as the switch has them ----
-    if (rules.length || rates.length) {
-      sub('Per-port rules', 'Set on the switch for single ports. They apply while the mode includes per-port rules.');
-      mountInto(body, s, p, 'dos:rules', ['Port', 'Drops', 'To', 'TCP port'], rules.concat(rates));
-    }
+    // The per-port filters have their own pages (45-dos-filters.js).
   }
