@@ -384,6 +384,10 @@
     if (key === 'poedetail') { paintPoeDetailPanel(s, body, p); return; }
     if (key === 'poemain') { paintPoeMainPanel(s, body, p); return; }
     if (key === 'medpolicy') { paintMedPolicyPanel(s, body, p); return; }
+    if (key === 'sysset') { paintSysSettingsPanel(s, body, p); return; }
+    if (key === 'consoleset') { paintConsolePanel(s, body, p); return; }
+    if (key === 'timerange') { paintTimeRangePanel(s, body, p); return; }
+    if (key === 'recurring') { paintRecurringPanel(s, body, p); return; }
     const h = s.health;
     if (!h) { body.appendChild(el('div', 'card-sub', 'No SNMP data yet.')); return; }
     const sc = (k) => (h.scalars[k] ? h.scalars[k].display : null);

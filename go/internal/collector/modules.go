@@ -38,6 +38,7 @@ var readers = map[string]reader{
 	"access":     func(r *reads.R, _ map[string]any) (any, error) { return r.ReadAccess() },
 	"phonepower": func(r *reads.R, _ map[string]any) (any, error) { return r.ReadPhonePower() },
 	"neighbours": func(r *reads.R, _ map[string]any) (any, error) { return r.ReadNeighbours() },
+	"admin":      func(r *reads.R, _ map[string]any) (any, error) { return r.ReadAdmin() },
 }
 
 // One part of a module, read on its own for a trap ("module.part").

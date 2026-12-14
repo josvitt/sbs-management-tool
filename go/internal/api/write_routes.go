@@ -24,6 +24,7 @@ func (s *Server) writeRoutes() {
 	s.portWrites()
 	s.accessWrites()
 	s.stackWrites()
+	s.adminWrites()
 }
 
 // localAddressFor is this machine's own
@@ -560,4 +561,25 @@ func (s *Server) stackWrites() {
 	w("/api/stack/make-active", "Stack unit made active", func(r *R, b map[string]any) (M, error) { return r.MakeActive(b["unit"]) })
 	w("/api/stack/ports", "Stack ports chosen", func(r *R, b map[string]any) (M, error) { return r.SetStackPorts(b["unit"], b["ports"]) })
 	w("/api/stack/renumber", "Stack unit renumbered", func(r *R, b map[string]any) (M, error) { return r.RenumberUnit(b["unit"], b["to"]) })
+}
+
+// The Administration pages: System Settings, Console Settings and the time
+// ranges (reads/admin_write.go).
+var adminUserError = regexp.MustCompile(`must|Name a|There is no|already|is more than|is not on`)
+
+func (s *Server) adminWrites() {
+	w := func(path, what string, fn writeFn) { s.writeRoute("admin", path, what, fn, adminUserError, nil) }
+	type M = reads.M
+	type R = reads.R
+	w("/api/admin/console", "Console speed set", func(r *R, b map[string]any) (M, error) { return r.SetConsole(reads.Truthy(b["auto"]), b["baud"]) })
+	w("/api/admin/system", "System settings set", func(r *R, b map[string]any) (M, error) {
+		return r.SetSystemSettings(pick(b, "location", "contact", "hostName", "hostDefault"))
+	})
+	w("/api/admin/time-range", "Time range made", func(r *R, b map[string]any) (M, error) { return r.SetTimeRange(pick(b, "name", "start", "end"), false) })
+	w("/api/admin/time-range/change", "Time range changed", func(r *R, b map[string]any) (M, error) { return r.SetTimeRange(pick(b, "name", "start", "end"), true) })
+	w("/api/admin/time-range/delete", "Time range deleted", func(r *R, b map[string]any) (M, error) { return r.DeleteTimeRange(b["name"]) })
+	w("/api/admin/recurring", "Recurring range added", func(r *R, b map[string]any) (M, error) {
+		return r.AddRecurring(pick(b, "name", "days", "startDay", "startTime", "endDay", "endTime"))
+	})
+	w("/api/admin/recurring/delete", "Recurring range deleted", func(r *R, b map[string]any) (M, error) { return r.DeleteRecurring(pick(b, "name", "key")) })
 }

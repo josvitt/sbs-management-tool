@@ -58,9 +58,9 @@ switch's Port Settings page, and on the app's.
     - RAM Memory | Watch > Events and logs (Switch log)
     - Flash Memory | Watch > Events and logs (Switch log, Unexpected restarts)
 - Administration | **not in the app**
-  - System Settings | The switch plate (name, location, contact)
+  - System Settings | Administration > System Settings (also the switch plate's name, location and contact)
   - IOS Configuration Conversion | **not in the app**
-  - Console Settings | **not in the app**
+  - Console Settings | Administration > Console Settings
   - Stack Management | Administration > Stack Management
   - Bluetooth Settings | **not in the app**
   - User Accounts | Administration > User Accounts
@@ -70,8 +70,8 @@ switch's Port Settings page, and on the app's.
     - SNTP Unicast | Administration > Time Settings
     - SNTP Multicast/Anycast | Administration > Time Settings
     - SNTP Authentication | Administration > Time Settings
-    - Time Range | **not in the app**
-    - Recurring Range | **not in the app**
+    - Time Range | Administration > Time Range
+    - Recurring Range | Administration > Recurring Range
   - System Log | Watch > Events and logs
     - Log Settings | Watch > Events and logs
     - Remote Log Servers | Watch > Events and logs

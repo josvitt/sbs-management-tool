@@ -1285,6 +1285,10 @@ input:-webkit-autofill, input:-webkit-autofill:focus {
 .ch-members { display: grid; grid-template-columns: repeat(auto-fill, minmax(90px, 1fr)); gap: 4px 10px; margin: 6px 0; }
 .ch-member { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; white-space: nowrap; }
 .ch-member input:disabled + span { opacity: 0.4; }
+/* radioPick: one choice of a few, one per line, a choice's own control after its label. */
+.radio-list { display: flex; flex-direction: column; gap: 6px; margin: 6px 0; }
+.radio-item { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; }
+.radio-item input:disabled { opacity: 0.5; }
 
 /* 802.1X global settings section. */
 .d1xg { margin: 4px 0 12px; }

@@ -66,6 +66,12 @@
     // list on Security, Mgmt Access Method, the services on TCP/UDP Services
     // and auto-provisioning on File Management, DHCP Auto Update.
     // The stack, laid out as the switch's own Stack Management page (43-stack.js).
+    // System Settings, Console Settings, Time Range and Recurring Range, from
+    // the admin reader (45-admin.js).
+    { key: 'sysset', title: 'System Settings', page: 'sysset', needs: () => true },
+    { key: 'consoleset', title: 'Console Settings', page: 'console', needs: () => true },
+    { key: 'timerange', title: 'Time Range', page: 'timerange', untitled: true, needs: () => true },
+    { key: 'recurring', title: 'Recurring Range', page: 'recurring', untitled: true, needs: () => true },
     { key: 'stackmgmt', title: 'Stack Management', page: 'stack', untitled: true, needs: () => true },
     { key: 'system', title: 'Clock and time servers', page: 'system', needs: () => true,
       pages: { system: { title: 'System Time and SNTP', sections: ['Clock', 'SNTP unicast', 'SNTP multicast and anycast', 'SNTP authentication'] },
@@ -79,6 +85,7 @@
     // switch's own web page has it on.
     { key: 'access', title: 'Sign-in and HTTPS', page: 'login', needs: () => true,
       pages: { login: { title: 'Login Settings', sections: ['Sign-in lockout', 'Login banners'] },
+        sysset: { title: 'Custom Banner Settings', sections: ['Login banners'] },
         users: { title: 'Idle Session Timeout and passwords', sections: ['Timeouts and passwords'] },
         mgmtauth: { title: 'Management Access Authentication', sections: ['Sign-in methods'] },
         ssl: { title: 'SSL Server Authentication Settings', sections: ['HTTPS certificates'] },
@@ -1420,6 +1427,10 @@
     poedetail: [],
     poemain: [],
     medpolicy: [],
+    sysset: ['scalars'],
+    consoleset: [],
+    timerange: [],
+    recurring: [],
     access: []
   };
   function panelDependsOn(key, changedTables) {
