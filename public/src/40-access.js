@@ -41,6 +41,7 @@
     ['passwordHistory', 'Password history count', 'A new password may not be any of this many earlier ones.', 'passwords', 1, 1, 24],
     ['delaySec', 'Response delay period', 'Makes the next try wait after a failed sign-in, which slows down password guessing.', 'seconds', 1, 1, 10]
   ];
+  const IDLE_CHOICES = [1, 5, 10, 30].map((m) => ({ label: m + (m === 1 ? ' minute' : ' minutes'), value: String(m * 60) })).concat([{ label: 'Never', value: '0' }]);
   const SIGNIN_PARTS = { passwordDays: 'login', passwordHistory: 'login', delaySec: 'lockdown' };
   // The switch's Application names.
   const WAY_NAME = { console: 'Console', ssh: 'Secure Telnet (SSH)', telnet: 'Telnet', http: 'HTTP', https: 'Secure HTTP (HTTPS)' };
@@ -352,6 +353,13 @@
       const v = si[key];
       const words = signInWords(key, v, unit, per) + (key === 'delaySec' && si.delayNowSec != null && si.delayNowSec !== v ? ' (' + (si.delayNowSec ? si.delayNowSec + ' seconds' : 'off') + ' in force now)' : '');
       if (row[7] && v != null) return settingRow(key, title, desc, { v: words });
+      // The switch's Idle Session Timeout choices: 1, 5, 10 or 30 minutes, or
+      // never; a time set elsewhere stays in the list.
+      if (/IdleSec$/.test(key) && v != null) {
+        const opts = IDLE_CHOICES.concat(IDLE_CHOICES.some((o) => o.value === String(v)) ? [] : [{ label: signInWords(key, v, unit, per), value: String(v) }]);
+        return settingRow(key, title, desc, { cellNode: selectSet(opts, String(v), (nv, btn) => panelWrite('access', btn, s, '/api/access/signin',
+          { setting: key, value: Number(nv) }, 'Set ' + title.toLowerCase()), title), sig: key + ':' + v });
+      }
       return settingRow(key, title, desc, v == null ? { v: 'Not reported' } : {
         cellNode: actGroup([el('span', 'set-value', words),
           actBtn('Change', () => openTabbedPopout(s, title, [signInTab(s, row)], []), null, 'Change ' + title.toLowerCase())]),
@@ -463,9 +471,9 @@
     const keyOff = ssh.keyAuth === false;
     if (gateMoved(s, p, 'sshkey', [keyOff, !!ssh.keyAlone])) return;
     mountSettings(body, s, p, 'access:sshopts', [
-      settingRow('keyAuth', 'SSH user authentication by public key', 'SSH tries the user’s key first, then asks for the password.', keyOpt('keyAuth', ssh.keyAuth, 'key sign-in'))
+      settingRow('keyAuth', 'SSH user authentication by public key', 'SSH tries the user’s key first, then asks for the password.', keyOpt('keyAuth', ssh.keyAuth, 'SSH user authentication by public key'))
     ].concat(keyOff ? [] : [
-      settingRow('keyAlone', 'Automatic login', 'A user whose key matches and who is a local user is signed in without the password.', keyOpt('keyAlone', ssh.keyAlone, 'signing in on the key alone'))
+      settingRow('keyAlone', 'Automatic login', 'A user whose key matches and who is a local user is signed in without the password.', keyOpt('keyAlone', ssh.keyAlone, 'Automatic login'))
     ]));
     if (keyOff && !s._ktReconcile) body.appendChild(offNote('Turn on SSH user authentication by public key to choose whether a key alone signs a user in', [ssh.keyAlone && 'a key alone signs a user in']));
     if (keys.length) {

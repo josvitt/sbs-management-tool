@@ -121,7 +121,7 @@
       poe: ['PoE', 'Drawing', 'Priority', 'Limit'],
       security: ['802.1X', 'Port lock', 'Storm control', 'DHCP snooping', 'ARP inspection'],
       stp: ['STP', 'Edge port', 'BPDU guard', 'Port role', 'Path cost'],
-      qos: ['Trust', 'Rate limit in', 'Shaper out']
+      qos: ['QoS state (trust)', 'Ingress rate limit', 'Egress shaping rate']
     }[view];
   }
   function epCells(s, view, x) {
@@ -515,8 +515,8 @@
     if (key === 'qos') {
       const trust = leaveSelect([{ label: 'On', value: '1' }, { label: 'Off', value: '0' }]);
       const limit = textInput('', 'leave as it is'); limit.size = 12;
-      sec.body.appendChild(field('Trust', trust));
-      sec.body.appendChild(field('Rate limit in (kb/s, 0 = off)', limit));
+      sec.body.appendChild(field('QoS state (trust)', trust));
+      sec.body.appendChild(field('Ingress rate limit (kb/s, 0 = off)', limit));
       note('The rate limit drops what comes in above the rate. Rates are 64 kb/s or more. Leave the box empty to leave each port\u2019s limit as it is.');
       apply.addEventListener('click', (e) => {
         const lv = limit.value.trim();

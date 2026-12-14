@@ -14,7 +14,7 @@ func TestMgmtRuleAddAndRemove(t *testing.T) {
 	p.GetByRole("textbox", Name("Access profile name"), Exact()).Fill("e2e-mgmt")
 	p.GetByRole("textbox", Name("Source IP address")).Fill("192.0.2.0/24")
 	p.GetByRole("button", Name("Add rule")).Click()
-	row := p.GetByRole("row", Name(R(`^e2e-mgmt 1 Permit Any 192\.0\.2\.0\/24 Any`)))
+	row := p.GetByRole("row", Name(R(`^e2e-mgmt 1 Any Permit Any 192\.0\.2\.0\/24`)))
 	row.ToBeVisible()
 	row.GetByRole("button", Name("Remove")).Click()
 	row.GetByRole("button", Name(R(`Remove|Tap again|Confirm`))).Click()
@@ -56,7 +56,7 @@ func TestAutoProvisioning(t *testing.T) {
 	p := open(t)
 	openSection(p, "File Management", "DHCP Auto Update")
 	p.GetByRole("row", Name(R(`^Auto configuration via DHCP`))).ToBeVisible()
-	sw := p.GetByRole("switch", Name("configuration from DHCP"))
+	sw := p.GetByRole("switch", Name("Auto configuration via DHCP"))
 	sw.ToHaveText("On")
 	sw.Click()
 	sw.ToHaveText("Off")
@@ -114,7 +114,7 @@ func TestSntpMulticastIntervalAndKey(t *testing.T) {
 	p.GetByRole("button", Name("Add key")).Click()
 	// Not SNMPv3 with privacy: a second tap sends the key.
 	p.GetByRole("button", Name("Tap again to send it as plain text")).Click()
-	p.GetByRole("row", Name(R(`^7 MD5`))).ToBeVisible()
+	p.GetByRole("row", Name(R(`^7 .*MD5`))).ToBeVisible()
 	p.GetByText("Lab-Only-Key").ToHaveCount(0)
 
 	row := p.GetByRole("row", Name(R(`^pool\.ntp\.org`)))

@@ -16279,7 +16279,7 @@
       const off = textInput(String(d.offsetMin || 60), '60'); off.size = 4;
       const code = textInput(d.code || '', 'MDT'); code.size = 5;
       extra.body.appendChild(field('Time set offset (minutes)', off));
-      extra.body.appendChild(field('Short name', code));
+      extra.body.appendChild(field('Time zone acronym', code));
       pane.appendChild(extra.sec);
       const sync = () => {
         start.sec.hidden = end.sec.hidden = mode.value !== 'custom';
@@ -16412,18 +16412,18 @@
     if (sntpOff) { if (!s._ktReconcile) body.appendChild(offNote('Turn on the SNTP client to see and change its time servers', keptSntp)); } else {
       const servers = t.servers || [];
       if (servers.length) {
-        mountInto(body, s, p, 'system:sntp', ['SNTP server', 'Poll', 'Stratum level', 'Status', 'Last response', 'Offset · delay', 'Authentication key ID', ''], servers.map((x) => ({
+        mountInto(body, s, p, 'system:sntp', ['SNTP server', 'Poll interval', 'Authentication key ID', 'Stratum level', 'Status', 'Last response', 'Offset · delay', ''], servers.map((x) => ({
           key: 'sntp:' + x.address,
           cells: [{ v: x.address, mono: true },
             toggleCell(x.polled, (btn) => panelWrite('system', btn, s, '/api/system/sntp/server/set', { address: x.address, polled: !x.polled }, x.polled ? 'Stop polling ' + x.address : 'Poll ' + x.address),
               { label: 'Poll ' + x.address }),
+            { cellNode: selectSet(keyOptions.some((o) => o.value === String(x.keyId || 0)) ? keyOptions : keyOptions.concat([{ label: 'Key ' + x.keyId, value: String(x.keyId) }]),
+              String(x.keyId || 0), (v, btn) => panelWrite('system', btn, s, '/api/system/sntp/server/set', { address: x.address, keyId: Number(v) }, 'Set the key for ' + x.address), 'Key for ' + x.address),
+            sig: 'k:' + (x.keyId || 0) + ':' + keyOptions.map((o) => o.value).join(',') },
             { v: x.stratum == null ? '—' : String(x.stratum), mono: true },
             { pill: SERVER_PILL[x.status] || 'idle', v: { up: 'Answering', down: 'Not answering', inProcess: 'Asking' }[x.status] || sentenceCase(x.status || 'unknown') },
             { v: lastAnswerWords(x.lastResponse, t) },
             { v: x.offsetMs == null || !x.lastResponse ? '—' : msWords(x.offsetMs) + ' · ' + msWords(x.delayMs), mono: true },
-            { cellNode: selectSet(keyOptions.some((o) => o.value === String(x.keyId || 0)) ? keyOptions : keyOptions.concat([{ label: 'Key ' + x.keyId, value: String(x.keyId) }]),
-              String(x.keyId || 0), (v, btn) => panelWrite('system', btn, s, '/api/system/sntp/server/set', { address: x.address, keyId: Number(v) }, 'Set the key for ' + x.address), 'Key for ' + x.address),
-            sig: 'k:' + (x.keyId || 0) + ':' + keyOptions.map((o) => o.value).join(',') },
             { cellNode: actGroup([actBtnConfirm('Remove', (e) => panelWrite('system', e.currentTarget, s,
               '/api/system/sntp/server/delete', { address: x.address }, 'Remove time server'), 'danger', 'Stop using this time server')]), sig: 'del' }]
         })));
@@ -16466,11 +16466,12 @@
           { label: 'SNTP authentication' }))
     ]);
     if (keys.length) {
-      mountInto(body, s, p, 'system:keys', ['Authentication key ID', 'Authentication method', 'Trusted key', ''], keys.map((k) => ({
+      mountInto(body, s, p, 'system:keys', ['Authentication key ID', 'Trusted key', 'Authentication method', ''], keys.map((k) => ({
         key: 'key:' + k.id,
-        cells: [{ v: String(k.id), mono: true }, { v: keyAlgorithmWords(k.algorithm) },
+        cells: [{ v: String(k.id), mono: true },
           toggleCell(k.trusted, (btn) => panelWrite('system', btn, s, '/api/system/sntp/key/trust', { id: k.id, trusted: !k.trusted },
             k.trusted ? 'Stop trusting key ' + k.id : 'Trust key ' + k.id), { label: 'Trust key ' + k.id }),
+          { v: keyAlgorithmWords(k.algorithm) },
           { cellNode: actGroup([actBtnConfirm('Remove', (e) => panelWrite('system', e.currentTarget, s,
             '/api/system/sntp/key/delete', { id: k.id }, 'Remove key'), 'danger', 'Remove this key')]), sig: 'del' }]
       })));
@@ -16545,8 +16546,8 @@
         'Handy for a new switch; once it is set up, anyone who can answer it on the network could push it a configuration.');
       const last = (x) => (x.last ? ' Last try: ' + x.last + '.' : '');
       mountSettings(body, s, p, 'system:autoprov', [
-        settingRow('config', 'Auto configuration via DHCP', 'Loads a configuration file a DHCP server names (option 67), then saves it.' + last(ap.config), apCell('config', ap.config, 'configuration from DHCP')),
-        settingRow('firmware', 'Image auto update via DHCP', 'Loads a firmware image a DHCP server names.' + last(ap.firmware), apCell('firmware', ap.firmware, 'firmware from DHCP'))
+        settingRow('config', 'Auto configuration via DHCP', 'Loads a configuration file a DHCP server names (option 67), then saves it.' + last(ap.config), apCell('config', ap.config, 'Auto configuration via DHCP')),
+        settingRow('firmware', 'Image auto update via DHCP', 'Loads a firmware image a DHCP server names.' + last(ap.firmware), apCell('firmware', ap.firmware, 'Image auto update via DHCP'))
       ]);
     }
 
@@ -16591,18 +16592,18 @@
     const rules = acl.rules || [];
     const lists = Array.from(new Set(rules.map((r) => r.list)));
     if (rules.length) {
-      mountInto(body, s, p, 'system:mgmtacl', ['Access profile name', 'Priority', 'Action', 'Management method', 'Source IP address', 'Interface', ''], rules.map((r) => {
+      mountInto(body, s, p, 'system:mgmtacl', ['Access profile name', 'Priority', 'Management method', 'Action', 'Interface', 'Source IP address', ''], rules.map((r) => {
         const inUse = !!acl.enabled && acl.active === r.list;
         return {
           key: 'mng:' + r.list + ':' + r.priority,
           cells: [{ v: r.list + (inUse ? ' (in use)' : ''), mono: true }, { v: String(r.priority), mono: true },
-            { pill: r.action === 'deny' ? 'crit' : 'good', v: sentenceCase(r.action) },
             { v: r.service === 'any' ? 'Any' : r.service.toUpperCase() },
-            { v: mgmtFrom(r), mono: !!r.address },
+            { pill: r.action === 'deny' ? 'crit' : 'good', v: sentenceCase(r.action) },
             { v: r.portIfIndex ? portNameOf(s, r.portIfIndex) : 'Any', mono: !!r.portIfIndex },
+            { v: mgmtFrom(r), mono: !!r.address },
             r.list === 'console-only' ? { v: 'The switch’s own list' }
               : { cellNode: actGroup([actBtnConfirm('Remove', (e) => panelWrite('system', e.currentTarget, s,
-                '/api/system/mgmt-acl/rule/delete', { list: r.list, priority: r.priority }, 'Remove management access rule'), 'danger', 'Remove this rule')]), sig: 'del' }]
+                '/api/system/mgmt-acl/rule/delete', { list: r.list, priority: r.priority }, 'Remove profile rule'), 'danger', 'Remove this rule')]), sig: 'del' }]
         };
       }));
       if (!s._ktReconcile) {
@@ -16612,12 +16613,12 @@
           const row = el('div', 'maint-row');
           const pick = selectInput(spare.map((n) => ({ label: n, value: n })), spare[0]);
           row.appendChild(field('Access profile name', pick));
-          row.appendChild(actBtnConfirm('Delete list', (e) => panelWrite('system', e.currentTarget, s, '/api/system/mgmt-acl/list/delete',
-            { list: pick.value }, 'Delete management access list'), 'danger', 'Delete every rule of this list'));
+          row.appendChild(actBtnConfirm('Delete profile', (e) => panelWrite('system', e.currentTarget, s, '/api/system/mgmt-acl/list/delete',
+            { list: pick.value }, 'Delete access profile'), 'danger', 'Delete every rule of this profile'));
           body.appendChild(row);
         }
       }
-    } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No management access list is set up.'));
+    } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No access profile is set up.'));
     if (!s._ktReconcile) body.appendChild(addMgmtRuleRow(s, lists));
   }
 
@@ -16632,7 +16633,7 @@
     if (!names.length) return { v: 'Off', pill: 'idle' };
     const opts = [{ label: 'None', value: '' }].concat(names.map((n) => ({ label: n, value: n })));
     return { cellNode: selectSet(opts, current, (v, btn) => panelWrite('system', btn, s, '/api/system/mgmt-acl/active', { list: v },
-      v ? 'Put ' + v + ' in use' : 'Turn the management access list off'), 'Management access list in use'), sig: 'acl:' + current + ':' + names.join(',') };
+      v ? 'Put ' + v + ' in use' : 'Turn the access profile off'), 'Active access profile'), sig: 'acl:' + current + ':' + names.join(',') };
   }
 
   // Where a management access rule applies from, in words.
@@ -16661,13 +16662,13 @@
       if (!list.value.trim()) { toast('Enter a list name.', 'error'); return; }
       panelWrite('system', e.currentTarget, s, '/api/system/mgmt-acl/rule/add',
         { list: list.value.trim(), rule: { action: action.value, service: service.value, address: addr.value.trim(), portIfIndex: Number(port.value) } },
-        'Add management access rule', () => { addr.value = ''; });
+        'Add profile rule', () => { addr.value = ''; });
     });
     row.appendChild(field('Access profile name', list));
-    row.appendChild(field('Action', action));
     row.appendChild(field('Management method', service));
-    row.appendChild(field('Source IP address', addr));
+    row.appendChild(field('Action', action));
     row.appendChild(field('Interface', port));
+    row.appendChild(field('Source IP address', addr));
     row.appendChild(add);
     return row;
   }
@@ -17540,7 +17541,7 @@
       settingRow('pri', per === 'none' ? 'Priority' : (per === 'vlan' ? 'Priority (the switch)' : 'Priority (every instance)'),
         'The switch with the lowest priority becomes the root bridge. 32768 is the default.' + (per === 'vlan' ? ' VLAN 1, and every VLAN without its own priority below, uses it.' : ''),
         { cellNode: selectSet(bridgePriorityOptions(), String(d.priority == null ? '' : d.priority),
-          (v, btn) => panelWrite('stpsettings', btn, s, '/api/stp/priority', { priority: Number(v) }, 'Set the priority'), 'Bridge priority'), sig: 'p:' + d.priority })
+          (v, btn) => panelWrite('stpsettings', btn, s, '/api/stp/priority', { priority: Number(v) }, 'Set the priority'), 'Priority'), sig: 'p:' + d.priority })
     ]);
 
     // ---- per VLAN or per instance ----
@@ -18248,10 +18249,10 @@
     const limit = textInput(String(row.rateLimit || 0), '0'); limit.size = 10;
     const shape = textInput(String(row.shaper.on ? row.shaper.cir : 0), '0'); shape.size = 10;
     const burst = textInput(String(row.shaper.cbs || 128000), '128000'); burst.size = 10;
-    sec.body.appendChild(field('Trust', trust));
-    sec.body.appendChild(field('Rate limit in (kb/s, 0 = off)', limit));
-    sec.body.appendChild(field('Shaper out (kb/s, 0 = off)', shape));
-    sec.body.appendChild(field('Shaper burst (bytes)', burst));
+    sec.body.appendChild(field('QoS state (trust)', trust));
+    sec.body.appendChild(field('Ingress rate limit (kb/s, 0 = off)', limit));
+    sec.body.appendChild(field('Egress shaping rate (kb/s, 0 = off)', shape));
+    sec.body.appendChild(field('Egress shaping burst (bytes)', burst));
     sec.body.appendChild(el('div', 'card-sub', 'Trust lets the port use the priority marked in each frame (basic mode). ' +
       'The rate limit drops what comes in above the rate. The shaper holds what goes out to the rate. Rates are 64 kb/s or more.'));
     const { actions, apply } = applyActions('Apply');
@@ -18365,7 +18366,7 @@
       Object.assign({ vpt: i.vpt, dscp: i.dscp, queue: i.queue }, { [field]: Number(v) }), 'Set');
     mountSettings(body, s, p, 'qos:iscsi', [
       settingRow('iscsi', 'iSCSI status', 'Gives storage traffic its own priority.',
-        toggleCell(!!i.on, (btn) => panelWrite('qos', btn, s, '/api/qos/iscsi', { on: !i.on }, (i.on ? 'Turn off' : 'Turn on') + ' iSCSI'), { label: 'iSCSI' }))
+        toggleCell(!!i.on, (btn) => panelWrite('qos', btn, s, '/api/qos/iscsi', { on: !i.on }, (i.on ? 'Turn off' : 'Turn on') + ' iSCSI'), { label: 'iSCSI status' }))
     ].concat(!i.on ? [] : [
       settingRow('iscsi-vpt', 'VPT assignment', 'The 802.1p priority (VPT), 0 to 7, given to tagged iSCSI frames.',
         { cellNode: numberSet(i.vpt, 0, 7, setProf('vpt'), 'iSCSI CoS'), sig: 'v:' + i.vpt }),
@@ -19633,7 +19634,7 @@
       poe: ['PoE', 'Drawing', 'Priority', 'Limit'],
       security: ['802.1X', 'Port lock', 'Storm control', 'DHCP snooping', 'ARP inspection'],
       stp: ['STP', 'Edge port', 'BPDU guard', 'Port role', 'Path cost'],
-      qos: ['Trust', 'Rate limit in', 'Shaper out']
+      qos: ['QoS state (trust)', 'Ingress rate limit', 'Egress shaping rate']
     }[view];
   }
   function epCells(s, view, x) {
@@ -20027,8 +20028,8 @@
     if (key === 'qos') {
       const trust = leaveSelect([{ label: 'On', value: '1' }, { label: 'Off', value: '0' }]);
       const limit = textInput('', 'leave as it is'); limit.size = 12;
-      sec.body.appendChild(field('Trust', trust));
-      sec.body.appendChild(field('Rate limit in (kb/s, 0 = off)', limit));
+      sec.body.appendChild(field('QoS state (trust)', trust));
+      sec.body.appendChild(field('Ingress rate limit (kb/s, 0 = off)', limit));
       note('The rate limit drops what comes in above the rate. Rates are 64 kb/s or more. Leave the box empty to leave each port\u2019s limit as it is.');
       apply.addEventListener('click', (e) => {
         const lv = limit.value.trim();
@@ -22551,6 +22552,7 @@
     ['passwordHistory', 'Password history count', 'A new password may not be any of this many earlier ones.', 'passwords', 1, 1, 24],
     ['delaySec', 'Response delay period', 'Makes the next try wait after a failed sign-in, which slows down password guessing.', 'seconds', 1, 1, 10]
   ];
+  const IDLE_CHOICES = [1, 5, 10, 30].map((m) => ({ label: m + (m === 1 ? ' minute' : ' minutes'), value: String(m * 60) })).concat([{ label: 'Never', value: '0' }]);
   const SIGNIN_PARTS = { passwordDays: 'login', passwordHistory: 'login', delaySec: 'lockdown' };
   // The switch's Application names.
   const WAY_NAME = { console: 'Console', ssh: 'Secure Telnet (SSH)', telnet: 'Telnet', http: 'HTTP', https: 'Secure HTTP (HTTPS)' };
@@ -22862,6 +22864,13 @@
       const v = si[key];
       const words = signInWords(key, v, unit, per) + (key === 'delaySec' && si.delayNowSec != null && si.delayNowSec !== v ? ' (' + (si.delayNowSec ? si.delayNowSec + ' seconds' : 'off') + ' in force now)' : '');
       if (row[7] && v != null) return settingRow(key, title, desc, { v: words });
+      // The switch's Idle Session Timeout choices: 1, 5, 10 or 30 minutes, or
+      // never; a time set elsewhere stays in the list.
+      if (/IdleSec$/.test(key) && v != null) {
+        const opts = IDLE_CHOICES.concat(IDLE_CHOICES.some((o) => o.value === String(v)) ? [] : [{ label: signInWords(key, v, unit, per), value: String(v) }]);
+        return settingRow(key, title, desc, { cellNode: selectSet(opts, String(v), (nv, btn) => panelWrite('access', btn, s, '/api/access/signin',
+          { setting: key, value: Number(nv) }, 'Set ' + title.toLowerCase()), title), sig: key + ':' + v });
+      }
       return settingRow(key, title, desc, v == null ? { v: 'Not reported' } : {
         cellNode: actGroup([el('span', 'set-value', words),
           actBtn('Change', () => openTabbedPopout(s, title, [signInTab(s, row)], []), null, 'Change ' + title.toLowerCase())]),
@@ -22973,9 +22982,9 @@
     const keyOff = ssh.keyAuth === false;
     if (gateMoved(s, p, 'sshkey', [keyOff, !!ssh.keyAlone])) return;
     mountSettings(body, s, p, 'access:sshopts', [
-      settingRow('keyAuth', 'SSH user authentication by public key', 'SSH tries the user’s key first, then asks for the password.', keyOpt('keyAuth', ssh.keyAuth, 'key sign-in'))
+      settingRow('keyAuth', 'SSH user authentication by public key', 'SSH tries the user’s key first, then asks for the password.', keyOpt('keyAuth', ssh.keyAuth, 'SSH user authentication by public key'))
     ].concat(keyOff ? [] : [
-      settingRow('keyAlone', 'Automatic login', 'A user whose key matches and who is a local user is signed in without the password.', keyOpt('keyAlone', ssh.keyAlone, 'signing in on the key alone'))
+      settingRow('keyAlone', 'Automatic login', 'A user whose key matches and who is a local user is signed in without the password.', keyOpt('keyAlone', ssh.keyAlone, 'Automatic login'))
     ]));
     if (keyOff && !s._ktReconcile) body.appendChild(offNote('Turn on SSH user authentication by public key to choose whether a key alone signs a user in', [ssh.keyAlone && 'a key alone signs a user in']));
     if (keys.length) {
