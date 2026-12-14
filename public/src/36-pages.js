@@ -794,7 +794,7 @@
   // the same change form as Ports > Every port (buildBulkForm).
   const FEATURE_CARDS = {
     stpports: { view: 'stp', form: 'stp', has: 'With a link', inUse: (x) => x.st.up, add: 'Change ports', verb: 'Change',
-      title: 'Change spanning tree on ports', lead: 'The tree as each port sees it. Change PortFast or BPDU guard, or turn spanning tree off, on any port.',
+      title: 'Change spanning tree on ports', lead: 'The tree as each port sees it. Change PortFast, BPDU guard, root guard or BPDU handling, or turn spanning tree off, on any port.',
       risky: 'faces another switch. Turning spanning tree off or BPDU guard on there can cut this app off.' },
     qosports: { view: 'qos', form: 'qos', has: 'Changed from default', inUse: (x) => !!(x.qos && (x.qos.trust === false || x.qos.rateLimit || (x.qos.shaper && x.qos.shaper.on))),
       add: 'Change ports', verb: 'Change', title: 'Change QoS on ports', lead: 'Ports whose trust or rate limits differ from the switch default. Every port trusts the marks unless it is turned off here.' },

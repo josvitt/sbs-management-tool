@@ -222,6 +222,7 @@
   function advertiseWords(hex) {
     const bits = bitsOfHex(hex);
     if (bits.has(ADV_MAX)) return 'Max Capability';
+    if (bits.has(1)) return 'not known while the link is down';
     const w = ADV_BITS.filter(([k]) => bits.has(k)).map(([, label]) => label);
     return w.length ? w.join(', ') : 'none';
   }
@@ -387,7 +388,17 @@
     const prefSel = st.msPref == null ? null : sel([{ label: 'Slave', value: 2 }, { label: 'Master', value: 1 }], st.msPref);
     if (prefSel) grid.appendChild(field('Preference Mode', prefSel));
     const bpSel = st.backPressure == null ? null : sel(onOffOpts, st.backPressure);
-    if (bpSel) grid.appendChild(field('Back Pressure', bpSel));
+    if (bpSel) {
+      // The switch refuses back pressure while Energy Efficient Ethernet is
+      // on for the port (SWITCH-NOTES, "Port Settings link fields").
+      const eee = ((((s._ports || {}).data || {}).eee || {}).ports || []).find((x) => x.ifIndex === detail.ifIndex);
+      const f = field('Back Pressure', bpSel);
+      if (eee && eee.admin && st.backPressure !== 1) {
+        bpSel.disabled = true;
+        f.appendChild(el('div', 'card-sub', 'Turn off energy saving (EEE) on this port first: the switch takes back pressure only without it.'));
+      }
+      grid.appendChild(f);
+    }
 
     // Flow control "auto-negotiation" (3) is in the MIB, but the switch
     // refuses it with WrongValue (C1300 4.1.9.92, scripts/switch-test-vlans.js;

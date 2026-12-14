@@ -242,11 +242,40 @@ func runPageSettings(k *labkit.Kit, a Args) int {
 		return func() (bool, string) { n := num(key); return n == want, key + " reads " + itoa(n) }
 	}
 	other := func(v int) int { return 3 - v }
-	for _, f := range []struct{ key, name string }{{"linkTrap", "Link Status SNMP Traps"}, {"msPref", "Preference Mode"}, {"backPressure", "Back Pressure"}} {
+	for _, f := range []struct{ key, name string }{{"linkTrap", "Link Status SNMP Traps"}, {"msPref", "Preference Mode"}} {
 		v0 := was[f.key].(int)
 		apply(f.name+" "+itoa(other(v0)), labkit.M{f.key: other(v0)}, intIs(f.key, other(v0)))
 		if !apply(f.name+" back to "+itoa(v0), labkit.M{f.key: v0}, intIs(f.key, v0)) {
 			restored = false
+		}
+	}
+	// Back Pressure: the switch refuses it while Energy Efficient Ethernet
+	// is on on the port ("EEE Enable prevents executing BackPressure
+	// Enable", 14 Dec 2026). With EEE on, that refusal is checked, then EEE
+	// is turned off for the change and turned on again after.
+	{
+		bp0 := was["backPressure"].(int)
+		eeeOn := false
+		if e, ok := k.Post("/api/ports/status", nil).J("eee", "ports").Find(func(x labkit.J) bool { return x.G("ifIndex").I() == ifx }); ok {
+			eeeOn = e.G("admin").IsTrue()
+		}
+		k.Say("  port " + itoa(ifx) + " EEE on: " + onOff(eeeOn))
+		if eeeOn && bp0 == 2 {
+			v, _ := w.Call("linkSettingsSteps", ifx, was, labkit.M{"backPressure": 1})
+			e := set(w, s, (labkit.J{V: v}).L()[0].L()[1].V)
+			k.Check("Back Pressure refused while EEE is on", strings.Contains(e, "EEE") && num("backPressure") == 2, e)
+			r := k.Post("/api/ports/discovery", labkit.M{"ifIndex": ifx, "eee": false})
+			k.Check("EEE off on the port", r.HTTPOK, r.Error())
+		}
+		apply("Back Pressure "+itoa(other(bp0)), labkit.M{"backPressure": other(bp0)}, intIs("backPressure", other(bp0)))
+		k.Say("  back pressure running " + itoa(int(func() int64 { v, _ := k.Num(vendor + ".43.1.1.19." + itoa(ifx)); return v }())))
+		if !apply("Back Pressure back to "+itoa(bp0), labkit.M{"backPressure": bp0}, intIs("backPressure", bp0)) {
+			restored = false
+		}
+		if eeeOn && bp0 == 2 {
+			r := k.Post("/api/ports/discovery", labkit.M{"ifIndex": ifx, "eee": true})
+			e, _ := k.Post("/api/ports/status", nil).J("eee", "ports").Find(func(x labkit.J) bool { return x.G("ifIndex").I() == ifx })
+			put("EEE back on on the port", r.HTTPOK && e.G("admin").IsTrue(), r.Error())
 		}
 	}
 	adv0 := was["advertise"].(string)

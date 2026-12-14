@@ -27,7 +27,9 @@ test('the advertisement .253 holds reads back as Max Capability, and Max writes 
   // admin value bd0000 (the same with the default bit) on a copper port.
   assert.equal(api.advertiseWords('bd 00 00'), 'Max Capability');
   assert.equal(api.advertiseHex(true, null, '3d0000'), 'bd0000');
-  assert.equal(api.advertiseWords('400000'), 'none');
+  // The operational value of a port with no link is the unknown bit alone.
+  assert.equal(api.advertiseWords('400000'), 'not known while the link is down');
+  assert.equal(api.advertiseWords('000000'), 'none');
 });
 
 test('chosen speeds are their bits only, three bytes long', () => {

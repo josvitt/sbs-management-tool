@@ -13,7 +13,7 @@
  "expect": {
   "status": 200,
   "body": {
-   "at": 1797142921542,
+   "at": 1797282133176,
    "checks": {
     "alerts": [
      {
@@ -23,7 +23,7 @@
       "severity": "warning"
      }
     ],
-    "at": "2026-12-13T06:22:01.542Z",
+    "at": "2026-12-14T21:02:13.176Z",
     "scalars": {},
     "tables": {}
    },
@@ -6682,7 +6682,7 @@
      "ok": true
     },
     "cdp": [],
-    "collectedAt": "2026-12-13T06:22:01.279Z",
+    "collectedAt": "2026-12-14T21:02:12.926Z",
     "complete": true,
     "dhcp": {
      "relay": {
@@ -15871,7 +15871,12 @@
       "now": false
      },
      "lldp": {
+      "chassisId": "mac",
       "enabled": true,
+      "frames": "filtering",
+      "holdMultiplier": 4,
+      "medFastStart": 3,
+      "notifyInterval": 5,
       "ports": [
        {
         "admin": "txAndRx",
@@ -16601,7 +16606,10 @@
          ]
         }
        }
-      ]
+      ],
+      "reinitDelay": 2,
+      "txDelay": 2,
+      "txInterval": 30
      },
      "loopback": {
       "enabled": null,
@@ -19130,7 +19138,7 @@
       ]
      }
     },
-    "previousElapsedMs": 269,
+    "previousElapsedMs": 282,
     "product": {
      "detected": true,
      "features": {
@@ -28529,8 +28537,8 @@
      }
     ],
     "readStats": {
-     "ms": 263,
-     "requests": 582,
+     "ms": 249,
+     "requests": 572,
      "settings": true
     },
     "routeTable": [
@@ -29593,12 +29601,14 @@
      "instances": [],
      "loopbackGuard": false,
      "mode": "rapid-pvst",
+     "pathCost": "long",
      "pathCostDefault": 2,
      "ports": [
       {
        "adminCost": 0,
        "autoEdge": true,
        "bpduGuard": false,
+       "bpduHandling": "global",
        "cost": 20000,
        "edge": false,
        "enabled": true,
@@ -29616,6 +29626,7 @@
        "adminCost": 0,
        "autoEdge": true,
        "bpduGuard": false,
+       "bpduHandling": "global",
        "cost": 20000,
        "edge": false,
        "enabled": true,
@@ -29633,6 +29644,7 @@
        "adminCost": 0,
        "autoEdge": true,
        "bpduGuard": false,
+       "bpduHandling": "global",
        "cost": 2000000,
        "edge": false,
        "enabled": true,
@@ -29650,6 +29662,7 @@
        "adminCost": 0,
        "autoEdge": true,
        "bpduGuard": false,
+       "bpduHandling": "global",
        "cost": 2000000,
        "edge": false,
        "enabled": true,
@@ -29667,6 +29680,7 @@
        "adminCost": 0,
        "autoEdge": true,
        "bpduGuard": false,
+       "bpduHandling": "global",
        "cost": 2000000,
        "edge": false,
        "enabled": true,
@@ -29684,6 +29698,7 @@
        "adminCost": 0,
        "autoEdge": true,
        "bpduGuard": false,
+       "bpduHandling": "global",
        "cost": 2000000,
        "edge": false,
        "enabled": true,
@@ -29701,6 +29716,7 @@
        "adminCost": 0,
        "autoEdge": true,
        "bpduGuard": false,
+       "bpduHandling": "global",
        "cost": 2000000,
        "edge": false,
        "enabled": true,
@@ -29718,6 +29734,7 @@
        "adminCost": 0,
        "autoEdge": true,
        "bpduGuard": false,
+       "bpduHandling": "global",
        "cost": 2000000,
        "edge": false,
        "enabled": true,
@@ -29735,6 +29752,7 @@
        "adminCost": 0,
        "autoEdge": true,
        "bpduGuard": false,
+       "bpduHandling": "global",
        "cost": 2000000,
        "edge": false,
        "enabled": true,
@@ -29752,6 +29770,7 @@
        "adminCost": 0,
        "autoEdge": true,
        "bpduGuard": false,
+       "bpduHandling": "global",
        "cost": 2000000,
        "edge": false,
        "enabled": true,
@@ -29769,6 +29788,7 @@
        "adminCost": 0,
        "autoEdge": true,
        "bpduGuard": false,
+       "bpduHandling": "global",
        "cost": 2000000,
        "edge": false,
        "enabled": true,
@@ -29786,6 +29806,7 @@
        "adminCost": 0,
        "autoEdge": true,
        "bpduGuard": false,
+       "bpduHandling": "global",
        "cost": 2000000,
        "edge": false,
        "enabled": false,
@@ -29803,6 +29824,7 @@
        "adminCost": 0,
        "autoEdge": true,
        "bpduGuard": false,
+       "bpduHandling": "global",
        "cost": 2000000,
        "edge": false,
        "enabled": true,
@@ -29820,6 +29842,7 @@
        "adminCost": 0,
        "autoEdge": true,
        "bpduGuard": false,
+       "bpduHandling": "global",
        "cost": 2000000,
        "edge": false,
        "enabled": true,
@@ -29837,6 +29860,7 @@
        "adminCost": 0,
        "autoEdge": true,
        "bpduGuard": false,
+       "bpduHandling": "global",
        "cost": 2000000,
        "edge": false,
        "enabled": true,
@@ -29854,6 +29878,7 @@
        "adminCost": 0,
        "autoEdge": true,
        "bpduGuard": false,
+       "bpduHandling": "global",
        "cost": 2000000,
        "edge": false,
        "enabled": true,
@@ -29871,6 +29896,7 @@
        "adminCost": 0,
        "autoEdge": true,
        "bpduGuard": false,
+       "bpduHandling": "global",
        "cost": 2000000,
        "edge": false,
        "enabled": true,
@@ -29888,6 +29914,7 @@
        "adminCost": 0,
        "autoEdge": true,
        "bpduGuard": false,
+       "bpduHandling": "global",
        "cost": 2000000,
        "edge": false,
        "enabled": true,
@@ -29905,6 +29932,7 @@
        "adminCost": 0,
        "autoEdge": true,
        "bpduGuard": false,
+       "bpduHandling": "global",
        "cost": 2000000,
        "edge": false,
        "enabled": true,
@@ -29922,6 +29950,7 @@
        "adminCost": 0,
        "autoEdge": true,
        "bpduGuard": false,
+       "bpduHandling": "global",
        "cost": 2000000,
        "edge": false,
        "enabled": true,
@@ -29939,6 +29968,7 @@
        "adminCost": 0,
        "autoEdge": true,
        "bpduGuard": false,
+       "bpduHandling": "global",
        "cost": 2000000,
        "edge": false,
        "enabled": true,
@@ -29956,6 +29986,7 @@
        "adminCost": 0,
        "autoEdge": true,
        "bpduGuard": false,
+       "bpduHandling": "global",
        "cost": 2000000,
        "edge": false,
        "enabled": true,
@@ -29973,6 +30004,7 @@
        "adminCost": 0,
        "autoEdge": true,
        "bpduGuard": false,
+       "bpduHandling": "global",
        "cost": 2000000,
        "edge": false,
        "enabled": true,
@@ -29990,6 +30022,7 @@
        "adminCost": 0,
        "autoEdge": true,
        "bpduGuard": false,
+       "bpduHandling": "global",
        "cost": 2000000,
        "edge": false,
        "enabled": true,
@@ -30007,6 +30040,7 @@
        "adminCost": 0,
        "autoEdge": true,
        "bpduGuard": false,
+       "bpduHandling": "global",
        "cost": 2000000,
        "edge": false,
        "enabled": true,
@@ -30024,6 +30058,7 @@
        "adminCost": 0,
        "autoEdge": true,
        "bpduGuard": false,
+       "bpduHandling": "global",
        "cost": 2000000,
        "edge": false,
        "enabled": true,
@@ -30041,6 +30076,7 @@
        "adminCost": 0,
        "autoEdge": true,
        "bpduGuard": false,
+       "bpduHandling": "global",
        "cost": 2000000,
        "edge": false,
        "enabled": true,
@@ -30058,6 +30094,7 @@
        "adminCost": 0,
        "autoEdge": true,
        "bpduGuard": false,
+       "bpduHandling": "global",
        "cost": 2000000,
        "edge": false,
        "enabled": true,
@@ -30075,6 +30112,7 @@
        "adminCost": 0,
        "autoEdge": true,
        "bpduGuard": false,
+       "bpduHandling": "global",
        "cost": 20000,
        "edge": false,
        "enabled": true,
@@ -30092,9 +30130,9 @@
      "priority": 32768,
      "supportedType": 3,
      "timers": {
-      "forwardDelay": 1500,
-      "helloTime": 200,
-      "maxAge": 2000
+      "forwardDelay": 15,
+      "helloTime": 2,
+      "maxAge": 20
      },
      "type": null,
      "vlans": []
