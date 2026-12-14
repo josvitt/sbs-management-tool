@@ -152,7 +152,11 @@ func runAdminPages(k *labkit.Kit, a Args) int {
 		k.Say("  host name rows: " + walk(apSysName) + "; sysName " + walk(apName) + "; running: " + running("hostname"))
 		s2 := k.Post("/api/admin/status", nil)
 		k.Say("  as read now: " + s2.J("host").String())
-		if h.G("userDefined").IsTrue() {
+		def := h.G("defaultName").S()
+		run := running("hostname")
+		k.Check("running config has the default host name", strings.Contains(run, "hostname "+def) || !strings.Contains(run, "hostname"), run)
+		k.Check("the page reads the default", !s2.J("host").G("userDefined").IsTrue(), s2.J("host").String())
+		if now, _ := k.Text(apName); now != name {
 			b := k.Post("/api/admin/system", labkit.M{"hostName": name})
 			k.Check("host name put back to "+name, b.HTTPOK, detail(b))
 			k.Say("  host name rows: " + walk(apSysName) + "; running: " + running("hostname"))

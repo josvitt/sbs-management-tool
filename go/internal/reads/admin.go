@@ -16,9 +16,6 @@ const (
 	// rlRs232AutoBaudRateStatusAfterReset (1 on, 2 off) and rlRs232BaudRate.
 	consoleAuto = V + ".104.3.0"
 	consoleBaud = V + ".104.4.0"
-	// rlSysNameTable: the static host name is row 3 (static).1 (rlSysNameIfIndex 1).
-	sysNameTable  = V + ".1.19.1"
-	sysNameStatic = "3.1"
 	// rlDefaultSysName: the name the switch takes without one ("switch" and
 	// the last three bytes of its MAC address).
 	defaultSysName = V + ".1.21.0"
@@ -167,7 +164,7 @@ func (r *R) readTimeRanges() L {
 // name's source and the time ranges.
 func (r *R) ReadAdmin() (any, error) {
 	s, err := r.GetScalars([]KV{{"auto", consoleAuto}, {"baud", consoleBaud}, {"defaultName", defaultSysName},
-		{"staticStatus", sysNameTable + ".4." + sysNameStatic}, {"staticName", sysNameTable + ".3." + sysNameStatic}}, 0)
+		{"name", sysNameOID}}, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -178,8 +175,11 @@ func (r *R) ReadAdmin() (any, error) {
 		}
 	}
 	console := M{"auto": Truth(s["auto"]), "baud": baud}
-	host := M{"defaultName": nilIfEmpty(Text(s["defaultName"])), "userDefined": s["staticStatus"] != nil && Number(s["staticStatus"]) == 1,
-		"name": nilIfEmpty(Text(s["staticName"]))}
+	// The switch keeps a static name row (rlSysNameTable 3.1) even for its
+	// default name, so the name is the user's own only when it differs from
+	// the default.
+	def, name := Text(s["defaultName"]), Text(s["name"])
+	host := M{"defaultName": nilIfEmpty(def), "userDefined": name != "" && name != def, "name": nilIfEmpty(name)}
 	return M{"console": console, "host": host, "timeRanges": r.readTimeRanges()}, nil
 }
 

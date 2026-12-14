@@ -45,7 +45,7 @@ func TestAdminReadsTheRecording(t *testing.T) {
 		t.Errorf("console %v", c)
 	}
 	h := m["host"].(M)
-	if h["userDefined"] != true || h["defaultName"] == nil {
+	if h["userDefined"] != false || h["defaultName"] == nil || h["name"] != h["defaultName"] {
 		t.Errorf("host %v", h)
 	}
 	if l := m["timeRanges"].(L); len(l) != 0 {

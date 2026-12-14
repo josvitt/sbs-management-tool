@@ -85,11 +85,20 @@ func (r *R) SetSystemSettings(b map[string]any) (M, error) {
 		return nil, err
 	}
 	if Truthy(b["hostDefault"]) {
-		rs := sysNameTable + ".4." + sysNameStatic
-		def := r.GetOne(defaultSysName)
-		t, err := r.TryForms([]Form{{"destroy the static name", [][]SetVBAlias{{I(rs, RowDestroy)}}}}, func() (bool, error) {
+		// Destroying the static name row empties the table and sysName but
+		// leaves "hostname" in the running config (4.1.9.92, 14 Dec 2026), so
+		// the default goes back the way the switch's own page does it: the
+		// default name, set as the name.
+		def := ""
+		if vb := r.GetOne(defaultSysName); vb != nil {
+			def = Text(vb.Value)
+		}
+		if def == "" {
+			return nil, Fail("The host name: the switch does not say what its default name is.")
+		}
+		t, err := r.TryForms([]Form{{"sysName set to the default", [][]SetVBAlias{{OCT(sysNameOID, def)}}}}, func() (bool, error) {
 			vb := r.GetOne(sysNameOID)
-			return r.GetOne(rs) == nil && vb != nil && def != nil && Text(vb.Value) == Text(def.Value), nil
+			return vb != nil && Text(vb.Value) == def, nil
 		}, nil, false)
 		if err != nil {
 			return nil, Fail("The host name: " + err.Error())
