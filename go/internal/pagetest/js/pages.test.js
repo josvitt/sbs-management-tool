@@ -36,7 +36,7 @@ const navPages = () => nav().flatMap((g) => g.items.flatMap((it) => (it.kids ? i
 test('the section list is Watch, Configure and Maintain; Configure is the switch web page’s chapters, in its order', () => {
   const n = nav();
   assert.deepEqual(n.map((g) => g.group), ['Watch', 'Configure', 'Maintain']);
-  assert.deepEqual(n[0].items.map((i) => i.title), ['Health', 'Events and logs', 'Drops and hardware']);
+  assert.deepEqual(n[0].items.map((i) => i.title), ['Health', 'Events and logs', 'Drops and hardware', 'Statistics']);
   assert.deepEqual(n[1].items.map((i) => i.title), ['Administration', 'Port Management', 'VLAN Management', 'Spanning Tree', 'MAC Address Tables', 'Multicast',
     'IPv4 Configuration', 'IPv6 Configuration', 'General IP Configuration', 'Security', 'Access Control', 'Quality of Service', 'SNMP']);
   assert.deepEqual(n[2].items.map((i) => i.title), ['Configuration', 'File Management', 'Reboot', 'Diagnostics', 'Command line', 'Connection']);
@@ -50,6 +50,8 @@ test('the section list is Watch, Configure and Maintain; Configure is the switch
   assert.deepEqual(kids(1, 'Security'), ['Login Settings', 'Who is signed in', 'Mgmt Access Method', 'Management Access Authentication',
     'SSL Server', 'SSH Server', 'TCP/UDP Services', 'Port Security', '802.1X Authentication', 'Denial of Service Prevention',
     'SYN Filtering', 'SYN Rate Protection', 'ICMP Filtering', 'IP Fragments Filtering', 'IPv6 First Hop Security']);
+  // The switch's Status and Statistics readings, under Watch with the switch's names.
+  assert.deepEqual(kids(0, 'Statistics'), ['Port Utilization', 'Interface', 'Etherlike', 'GVRP', '802.1x EAP', 'RMON Statistics', 'sFlow Statistics', 'Buffer Statistics', 'QoS Statistics']);
   assert.deepEqual(kids(2, 'Diagnostics'), ['Onboard Packet Capture', 'SPAN & RSPAN', 'RMON', 'sFlow', 'Ping', 'Traceroute', 'Locate Device']);
 });
 

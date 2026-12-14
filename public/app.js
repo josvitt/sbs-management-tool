@@ -1558,6 +1558,18 @@
     { key: 'qdrops', title: 'Queue Statistics', page: 'drops', words: 'queue drops', needs: () => true },
     { key: 'stormdrops', title: 'Storm Control Statistics', page: 'drops', words: 'storm control drops', size: 'half', needs: () => true },
     { key: 'tcam', title: 'Hardware Resource Utilization', page: 'drops', words: 'hardware tables', size: 'half', needs: () => true },
+    // ---- Watch: Statistics (45-statistics.js), one page per page of the
+    // switch's Status and Statistics, each card named as the switch names it ----
+    { key: 'portutil', title: 'Port Utilization', page: 'portutil', untitled: true, needs: () => true },
+    { key: 'ifstats', title: 'Interface', page: 'ifstats', untitled: true, needs: () => true },
+    { key: 'etherlike', title: 'Etherlike', page: 'etherlike', untitled: true, needs: () => true },
+    { key: 'gvrpstats', title: 'GVRP', page: 'gvrpstats', untitled: true, needs: () => true },
+    { key: 'eapstats', title: '802.1x EAP', page: 'eapstats', untitled: true, needs: () => true },
+    { key: 'rmonstats', title: 'RMON Statistics', page: 'rmonstats', untitled: true, needs: () => true },
+    { key: 'sflowstats', title: 'sFlow Statistics', page: 'sflowstats', untitled: true, needs: () => true },
+    { key: 'bufstats', title: 'Buffer Statistics', page: 'bufstats', untitled: true, needs: () => true },
+    { key: 'singlepol', title: 'Single Policer Statistics', page: 'qosstats', needs: () => true },
+    { key: 'aggpol', title: 'Aggregate Policer Statistics', page: 'qosstats', needs: () => true },
 
     // ---- Configure (the switch's own chapters: 36-pages.js NAV) ----
     // ---- Administration ----
@@ -2945,7 +2957,17 @@
     poedetail: [],
     poemain: [],
     medpolicy: [],
-    access: []
+    access: [],
+    portutil: ['interfaces', 'portUtilization'],
+    ifstats: ['interfaces'],
+    etherlike: ['interfaces'],
+    gvrpstats: ['interfaces'],
+    eapstats: ['interfaces'],
+    rmonstats: ['interfaces'],
+    sflowstats: ['interfaces'],
+    bufstats: [],
+    singlepol: ['interfaces'],
+    aggpol: []
   };
   function panelDependsOn(key, changedTables) {
     const deps = PANEL_TABLE_DEPS[key];
@@ -3739,7 +3761,7 @@
   // has no mounted keyed tables yet (caller should fall back to a full repaint).
   // panelIsConverted lists the keys that use keyed tables for every table they
   // render; a converted panel is safe to reconcile without a full repaint.
-  const KEYED_PANELS = new Set(['interfaces', 'hardware', 'auth', 'aaa', 'vlans', 'connected', 'routing', 'acl', 'snmpcfg', 'stp', 'capture', 'maint', 'system', 'portfeatures', 'stpsettings', 'security', 'multicast', 'qos', 'everyport', 'mirror', 'portchannels', 'flash', 'reboot', 'voice', 'dhcp', 'dos', 'fhs', 'fhspol', 'fhsbind', 'fhsstats', 'rmon', 'sflow', 'arp', 'swlog', 'restarts', 'signins', 'conns', 'nbchecks', 'acldenies', 'qdrops', 'stormdrops', 'tcam', 'poedetail', 'access', 'poemain', 'medpolicy']);
+  const KEYED_PANELS = new Set(['interfaces', 'hardware', 'auth', 'aaa', 'vlans', 'connected', 'routing', 'acl', 'snmpcfg', 'stp', 'capture', 'maint', 'system', 'portfeatures', 'stpsettings', 'security', 'multicast', 'qos', 'everyport', 'mirror', 'portchannels', 'flash', 'reboot', 'voice', 'dhcp', 'dos', 'fhs', 'fhspol', 'fhsbind', 'fhsstats', 'rmon', 'sflow', 'arp', 'swlog', 'restarts', 'signins', 'conns', 'nbchecks', 'acldenies', 'qdrops', 'stormdrops', 'tcam', 'poedetail', 'access', 'poemain', 'medpolicy', 'portutil', 'ifstats', 'etherlike', 'gvrpstats', 'eapstats', 'rmonstats', 'sflowstats', 'bufstats', 'singlepol', 'aggpol']);
   // A converted panel may still have sections built on a full paint only (auth's
   // 802.1X editor). When a refresh changes a table those read, full-repaint
   // instead of reconciling.
@@ -7399,6 +7421,16 @@
     if (key === 'poedetail') { paintPoeDetailPanel(s, body, p); return; }
     if (key === 'poemain') { paintPoeMainPanel(s, body, p); return; }
     if (key === 'medpolicy') { paintMedPolicyPanel(s, body, p); return; }
+    if (key === 'portutil') { paintPortUtilPanel(s, body, p); return; }
+    if (key === 'ifstats') { paintIfStatsPanel(s, body, p); return; }
+    if (key === 'etherlike') { paintEtherlikePanel(s, body, p); return; }
+    if (key === 'gvrpstats') { paintGvrpStatsPanel(s, body, p); return; }
+    if (key === 'eapstats') { paintEapStatsPanel(s, body, p); return; }
+    if (key === 'rmonstats') { paintRmonStatsPanel(s, body, p); return; }
+    if (key === 'sflowstats') { paintSflowStatsPanel(s, body, p); return; }
+    if (key === 'bufstats') { paintBufStatsPanel(s, body, p); return; }
+    if (key === 'singlepol') { paintPolicerStatsPanel(s, body, p, 'single'); return; }
+    if (key === 'aggpol') { paintPolicerStatsPanel(s, body, p, 'aggregate'); return; }
     const h = s.health;
     if (!h) { body.appendChild(el('div', 'card-sub', 'No SNMP data yet.')); return; }
     const sc = (k) => (h.scalars[k] ? h.scalars[k].display : null);
@@ -11704,7 +11736,7 @@
   // Panels that draw from another panel's reader: panel key -> the reader's
   // keys. Multicast snooping sits with VLANs but is read with security;
   // Every port shows a column or two from each per-port reader.
-  const SHARES_READER = { multicast: ['security'], dos: ['security'], reboot: ['maint'], everyport: ['portfeatures', 'stpsettings', 'security', 'qos'], mirror: ['portfeatures'], rmon: ['monitor'], sflow: ['monitor'], swlog: ['logs'], restarts: ['logs', 'flash'], signins: ['logs'], conns: ['logs'], qdrops: ['watch'], stormdrops: ['watch'], tcam: ['watch'], poedetail: ['portfeatures'], poemain: ['phonepower'], medpolicy: ['phonepower'], nbchecks: ['neighbours'], acldenies: ['watch'], fhspol: ['fhs'], fhsbind: ['fhs'], fhsstats: ['fhs'] };
+  const SHARES_READER = { multicast: ['security'], dos: ['security'], reboot: ['maint'], everyport: ['portfeatures', 'stpsettings', 'security', 'qos'], mirror: ['portfeatures'], rmon: ['monitor'], sflow: ['monitor'], swlog: ['logs'], restarts: ['logs', 'flash'], signins: ['logs'], conns: ['logs'], qdrops: ['watch'], stormdrops: ['watch'], tcam: ['watch'], poedetail: ['portfeatures'], poemain: ['phonepower'], medpolicy: ['phonepower'], nbchecks: ['neighbours'], acldenies: ['watch'], fhspol: ['fhs'], fhsbind: ['fhs'], fhsstats: ['fhs'], ifstats: ['stats'], etherlike: ['stats'], gvrpstats: ['stats'], eapstats: ['stats'], rmonstats: ['stats'], sflowstats: ['stats'], bufstats: ['capture'], singlepol: ['stats', 'qos'], aggpol: ['stats', 'qos'] };
 
   // Health-data panels that also draw a section from a reader: panel key ->
   // the reader's keys. Hardware shows the SFP modules from the watch reader.
@@ -11760,6 +11792,8 @@
     phonepower: { state: '_phonepower', url: '/api/phonepower/status', collected: 'phonepower', words: 'the PoE and phone settings' },
     // No panel of its own: Neighbour checks draws from it.
     neighbours: { state: '_nbr', url: '/api/neighbours/status', collected: 'neighbours', words: 'the neighbour checks' },
+    // No panel of its own: the Statistics pages under Watch draw from it (45-statistics.js).
+    stats: { state: '_stats', url: '/api/stats/status', collected: 'stats', words: 'the statistics' },
     // No panel of its own: GVRP Settings and the VLAN Groups pages draw from it.
     vlanextras: { state: '_vlx', url: '/api/vlan-extras/status', collected: 'vlanExtras', words: 'the GVRP and VLAN group settings' }
   };
@@ -19966,7 +20000,11 @@
     { group: 'Watch', items: [
       { key: 'home', title: 'Health' },
       { key: 'activity', title: 'Events and logs' },
-      { key: 'drops', title: 'Drops and hardware' }] },
+      { key: 'drops', title: 'Drops and hardware' },
+      // The switch's Status and Statistics readings, each a page of its own
+      // with the switch's name for it (45-statistics.js).
+      { title: 'Statistics', kids: [['portutil', 'Port Utilization'], ['ifstats', 'Interface'], ['etherlike', 'Etherlike'], ['gvrpstats', 'GVRP'],
+        ['eapstats', '802.1x EAP'], ['rmonstats', 'RMON Statistics'], ['sflowstats', 'sFlow Statistics'], ['bufstats', 'Buffer Statistics'], ['qosstats', 'QoS Statistics']] }] },
     { group: 'Configure', items: [
       { title: 'Administration', kids: [['stack', 'Stack Management'], ['users', 'User Accounts'], ['system', 'Time Settings'], ['pnp', 'PNP Settings'], ['neighbors', 'Discovery - LLDP'], ['cdp', 'Discovery - CDP']] },
       { title: 'Port Management', kids: [['ports', 'Port Settings'], ['errrec', 'Error Recovery Settings'], ['loopback', 'Loopback Detection Settings'],
@@ -20000,6 +20038,15 @@
     home: { title: 'Health' },
     activity: { title: 'Events and logs' },
     drops: { title: 'Drops and hardware' },
+    portutil: { title: 'Port Utilization' },
+    ifstats: { title: 'Interface' },
+    etherlike: { title: 'Etherlike' },
+    gvrpstats: { title: 'GVRP' },
+    eapstats: { title: '802.1x EAP' },
+    rmonstats: { title: 'RMON Statistics' },
+    sflowstats: { title: 'sFlow Statistics' },
+    bufstats: { title: 'Buffer Statistics' },
+    qosstats: { title: 'QoS Statistics' },
     stack: { title: 'Stack Management' },
     users: { title: 'User Accounts' },
     system: { title: 'Time Settings' },
@@ -23958,6 +24005,271 @@
     });
     sec.body.appendChild(actions);
     sec.body.appendChild(msg);
+  }
+
+  // =================================================================
+  // 45-statistics.js: Watch > Statistics. The counters the switch's own
+  // web page shows under Status and Statistics (Port Utilization,
+  // Interface, Etherlike, GVRP, 802.1x EAP, RMON > Statistics, sFlow >
+  // sFlow Statistics, Onboard Packet Capture > Buffer Statistics) and
+  // Quality of Service > QoS Statistics (Single and Aggregate Policer
+  // Statistics). Live readings stay under Watch, so each sits here as a
+  // page named after the switch's page, with the switch's labels.
+  // =================================================================
+
+  // Keyed panels drawn from server-side readers (standard B1 family b2):
+  // the counters from SERVER_PANELS.stats (go/internal/reads/stats.go),
+  // read with every full collection because they move. Port Utilization
+  // is a health-data panel: health.Collect works it out from each port's
+  // byte counters between two full reads (s.health.portUtilization).
+  // Buffer Statistics draws from the capture list (s._capture), the policer
+  // cards also read the QoS mode (SERVER_PANELS.qos).
+  //
+  // s._stats = { data, fetchedAt, loading, liveAt, collected }
+  // data = { interfaces: [{ ifIndex, rxOctets, rxUnicast, rxMulticast, rxBroadcast, rxErrors, txOctets, ... }],
+  //   etherlike: [{ ifIndex, fcsErrors, singleCollisions, lateCollisions, excessiveCollisions, oversize, macRxErrors, pauseRx, pauseTx }],
+  //   rmon: [{ ifIndex, octets, dropEvents, packets, ..., pkts64, ..., pkts1024up }],
+  //   eap: { on, ports: [{ ifIndex, eapRx, ..., lastVersion, lastSource, ..., mkaNoCknTx }] },
+  //   gvrp: { on, ports: [{ ifIndex, rx: {...}, tx: {...}, errors: {...} }] },
+  //   sflow: [{ ifIndex, samples, datagrams }],
+  //   policers: { single: [{ ifIndex, policer, inProfile, outProfile }], aggregate: [{ policer, inProfile, outProfile }] } }
+
+  // A counter as the switch's page shows it: the whole number, grouped.
+  const countCell = (v) => ({ v: v == null ? '—' : grouped(v), mono: true });
+
+  // One table of counters, a row per interface: [label, field] columns.
+  function statTable(s, body, p, id, rows, cols, pick) {
+    return mountInto(body, s, p, id, ['Interface'].concat(cols.map((c) => c[0])), rows.map((r) => ({
+      key: id + ':' + r.ifIndex,
+      cells: [{ v: portNameOf(s, r.ifIndex) }].concat(cols.map((c) => countCell((pick ? pick(r) : r)[c[1]])))
+    })), { pageSize: 30 });
+  }
+
+  // The rows for one card, in ifIndex order, or a note when there are none
+  // (noteOrTable, 39-drops.js), with the lead that says what they count.
+  function statCard(s, body, p, rows, empty, lead, tables) {
+    noteOrTable(s, body, p, rows.slice().sort(byIfIndex), empty, lead, tables);
+  }
+
+  // ---- Port Utilization ----
+
+  function paintPortUtilPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const u = s.health && s.health.portUtilization;
+    const shape = !u ? 'wait' : 'ready';
+    if (s._ktReconcile && p._puShape !== shape) { s._ktStructural = true; return; }
+    p._puShape = shape;
+    if (!u) {
+      if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Port Utilization needs two full reads of the switch: it is worked out from the bytes each port moved between them. It shows after the next full read.'));
+      return;
+    }
+    const rows = (u.ports || []).map((r) => Object.assign({ ifIndex: Number(r.index) }, r));
+    const mins = Math.max(1, Math.round((u.seconds || 0) / 60));
+    const pct = (v) => (v == null ? { v: '—' } : { v: (v >= 10 ? v.toFixed(0) : v.toFixed(1)) + '%', mono: true, pill: v >= 80 ? 'warn' : undefined });
+    statCard(s, body, p, rows, 'No port with a link moved traffic between the last two full reads.',
+      'How much of each port’s speed it sent (Tx) and received (Rx), averaged over the ' + nOf(mins, 'minute') + ' between the last two full reads. A port that is down is not listed.',
+      () => mountInto(body, s, p, 'stats:util', ['Interface', 'Tx Utilization', 'Rx Utilization'], rows.sort(byIfIndex).map((r) => ({
+        key: 'pu:' + r.ifIndex,
+        cells: [{ v: portNameOf(s, r.ifIndex) }, pct(r.tx), pct(r.rx)]
+      })), { pageSize: 30 }));
+  }
+
+  // ---- Interface ----
+
+  const IF_RX = [['Rx Total Bytes', 'rxOctets'], ['Rx Unicast', 'rxUnicast'], ['Rx Multicast', 'rxMulticast'], ['Rx Broadcast', 'rxBroadcast'], ['Rx Packets with Errors', 'rxErrors']];
+  const IF_TX = [['Tx Total Bytes', 'txOctets'], ['Tx Unicast', 'txUnicast'], ['Tx Multicast', 'txMulticast'], ['Tx Broadcast', 'txBroadcast']];
+
+  function paintIfStatsPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = readerReady(s, body, p, 'stats', 'the interface counters');
+    if (!d) return;
+    const rows = d.interfaces || [];
+    const sub = (t, n) => { if (!s._ktReconcile) body.appendChild(subHead(t, n).node); };
+    statCard(s, body, p, rows, 'The switch reports no interface counters.',
+      'What each port and port channel received and sent since the switch started or its counters were cleared (in port detail, Diagnostics).',
+      () => {
+        sub('Receive Statistics', '');
+        statTable(s, body, p, 'stats:ifrx', rows.slice().sort(byIfIndex), IF_RX);
+        sub('Transmit Statistics', '');
+        statTable(s, body, p, 'stats:iftx', rows.slice().sort(byIfIndex), IF_TX);
+      });
+  }
+
+  // ---- Etherlike ----
+
+  const ETHERLIKE = [['Frame Check Sequence (FCS) Errors', 'fcsErrors'], ['Single Collision Frames', 'singleCollisions'],
+    ['Late Collisions', 'lateCollisions'], ['Excessive Collisions', 'excessiveCollisions'], ['Oversize Packets', 'oversize'],
+    ['Internal MAC Receive Errors', 'macRxErrors'], ['Pause Frames Received', 'pauseRx'], ['Pause Frames Transmitted', 'pauseTx']];
+
+  function paintEtherlikePanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = readerReady(s, body, p, 'stats', 'the Etherlike counters');
+    if (!d) return;
+    const rows = d.etherlike || [];
+    statCard(s, body, p, rows, 'The switch reports no Etherlike counters.',
+      'Ethernet errors and pause frames on each port. FCS errors usually mean a bad cable or connector; collisions only happen at half duplex.',
+      () => statTable(s, body, p, 'stats:ether', rows.slice().sort(byIfIndex), ETHERLIKE));
+  }
+
+  // ---- GVRP ----
+
+  const GVRP_MSG = [['Join Empty', 'joinEmpty'], ['Empty', 'empty'], ['Leave Empty', 'leaveEmpty'], ['Join In', 'joinIn'], ['Leave In', 'leaveIn'], ['Leave All', 'leaveAll']];
+  const GVRP_ERR = [['Invalid Protocol ID', 'invalidProtocolId'], ['Invalid Attribute Type', 'invalidAttributeType'],
+    ['Invalid Attribute Value', 'invalidAttributeValue'], ['Invalid Attribute Length', 'invalidAttributeLength'], ['Invalid Event', 'invalidEvent']];
+
+  function paintGvrpStatsPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = readerReady(s, body, p, 'stats', 'the GVRP counters');
+    if (!d) return;
+    const g = d.gvrp || {};
+    const rows = g.on ? (g.ports || []) : [];
+    const sub = (t) => { if (!s._ktReconcile) body.appendChild(subHead(t, '').node); };
+    statCard(s, body, p, rows, g.on ? 'The switch reports no GVRP counters.' : 'GVRP is currently disabled, so the switch counts no GVRP messages.',
+      'GVRP messages each port received and transmitted, and the bad ones it threw away.',
+      () => {
+        const sorted = rows.slice().sort(byIfIndex);
+        sub('Received');
+        statTable(s, body, p, 'stats:gvrx', sorted, GVRP_MSG, (r) => r.rx || {});
+        sub('Transmitted');
+        statTable(s, body, p, 'stats:gvtx', sorted, GVRP_MSG, (r) => r.tx || {});
+        sub('GVRP Error Statistics');
+        statTable(s, body, p, 'stats:gverr', sorted, GVRP_ERR, (r) => r.errors || {});
+      });
+  }
+
+  // ---- 802.1x EAP ----
+
+  const EAP_RX = [['EAPOL EAP Frames Received', 'eapRx'], ['EAPOL Start Frames Received', 'startRx'], ['EAPOL Logoff Frames Received', 'logoffRx'],
+    ['EAPOL Announcement Frames Received', 'announcementRx'], ['EAPOL Announcement Request Frames Received', 'announcementReqRx'],
+    ['EAPOL Invalid Frames Received', 'invalidRx'], ['EAPOL EAP Length Error Frames Received', 'lengthErrorRx'],
+    ['MKPDU Frames with unrecognized CKN Received', 'mkNoCknRx'], ['MKPDU Invalid Frames Received', 'mkInvalidRx']];
+  const EAP_TX = [['EAPOL EAP Supplicant Frames Transmitted', 'suppEapTx'], ['EAPOL Start Frames Transmitted', 'startTx'],
+    ['EAPOL Logoff Frames Transmitted', 'logoffTx'], ['EAPOL Announcement Frames Transmitted', 'announcementTx'],
+    ['EAPOL Announcement Request Frames Transmitted', 'announcementReqTx'], ['EAPOL EAP Authenticator Frames Transmitted', 'authEapTx'],
+    ['EAPOL MKA Frames with No CKN Transmitted', 'mkaNoCknTx']];
+
+  function paintEapStatsPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = readerReady(s, body, p, 'stats', 'the 802.1x EAP counters');
+    if (!d) return;
+    const e = d.eap || {};
+    const rows = e.on ? (e.ports || []) : [];
+    const sub = (t) => { if (!s._ktReconcile) body.appendChild(subHead(t, '').node); };
+    statCard(s, body, p, rows, e.on ? 'The switch reports no EAPOL counters.' : '802.1X authentication is off on this switch, so its EAPOL counters are not read. Turn it on under Security, 802.1X Authentication.',
+      'The 802.1X frames (EAPOL) each port received and transmitted.',
+      () => {
+        const sorted = rows.slice().sort(byIfIndex);
+        sub('Received');
+        mountInto(body, s, p, 'stats:eaprx', ['Interface'].concat(EAP_RX.map((c) => c[0]), ['Last EAPOL Frame Version', 'Last EAPOL Frame Source']), sorted.map((r) => ({
+          key: 'er:' + r.ifIndex,
+          cells: [{ v: portNameOf(s, r.ifIndex) }].concat(EAP_RX.map((c) => countCell(r[c[1]])),
+            [{ v: r.lastVersion ? String(r.lastVersion) : '—', mono: true }, { v: r.lastSource || '—', mono: true }])
+        })), { pageSize: 30 });
+        sub('Transmitted');
+        statTable(s, body, p, 'stats:eaptx', sorted, EAP_TX);
+      });
+  }
+
+  // ---- RMON Statistics ----
+
+  const RMON_PKTS = [['Bytes Received', 'octets'], ['Drop Events', 'dropEvents'], ['Packets Received', 'packets'],
+    ['Broadcast Packets Received', 'broadcast'], ['Multicast Packets Received', 'multicast'], ['CRC & Align Errors', 'crcAlign'],
+    ['Undersize Packets', 'undersize'], ['Oversize Packets', 'oversize'], ['Fragments', 'fragments'], ['Jabbers', 'jabbers'], ['Collisions', 'collisions']];
+  const RMON_SIZES = [['Frames of 64 Bytes', 'pkts64'], ['Frames of 65 to 127 Bytes', 'pkts65to127'], ['Frames of 128 to 255 Bytes', 'pkts128to255'],
+    ['Frames of 256 to 511 Bytes', 'pkts256to511'], ['Frames of 512 to 1023 Bytes', 'pkts512to1023'], ['Frames of 1024 Bytes or More', 'pkts1024up']];
+
+  function paintRmonStatsPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = readerReady(s, body, p, 'stats', 'the RMON statistics');
+    if (!d) return;
+    const rows = d.rmon || [];
+    const sub = (t, n) => { if (!s._ktReconcile) body.appendChild(subHead(t, n).node); };
+    statCard(s, body, p, rows, 'The switch reports no RMON statistics.',
+      'What RMON counted on each port: everything received, with errors and frame sizes. History, Events and Alarms are under Maintain, Diagnostics, RMON.',
+      () => {
+        const sorted = rows.slice().sort(byIfIndex);
+        sub('Packets and errors', '');
+        statTable(s, body, p, 'stats:rmon', sorted, RMON_PKTS);
+        sub('Frame sizes', 'Frames received and sent, by size.');
+        statTable(s, body, p, 'stats:rmonsz', sorted, RMON_SIZES);
+      });
+  }
+
+  // ---- sFlow Statistics ----
+
+  function paintSflowStatsPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = readerReady(s, body, p, 'stats', 'the sFlow statistics');
+    if (!d) return;
+    const rows = d.sflow || [];
+    statCard(s, body, p, rows, 'The switch reports no sFlow statistics.',
+      'Packets each port sampled for sFlow and the datagrams it sent to the receiver. A port samples only once it is set to, under Maintain, Diagnostics, sFlow.',
+      () => statTable(s, body, p, 'stats:sflow', rows.slice().sort(byIfIndex), [['Packets Sampled', 'samples'], ['Datagrams Sent to Receiver', 'datagrams']]));
+  }
+
+  // ---- Buffer Statistics ----
+
+  // From the capture list (16-flash-capture.js), read with every full
+  // collection: the buffer size is in MB and the use in KB (the switch's
+  // page shows both in KB).
+  function paintBufStatsPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    if (!s.target) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Connect with SNMP to see the capture buffers.')); return; }
+    s._capture = s._capture || {};
+    if (!s._ktReconcile) sideEnsure(s, s._capture, captureLoad);
+    const d = s._capture.data;
+    const caps = (d && !d.error && d.captures) || [];
+    const shape = !d ? 'wait' : (d.error ? 'error' : (caps.length ? 'list' : 'empty'));
+    if (s._ktReconcile && p._bsShape !== shape) { s._ktStructural = true; return; }
+    p._bsShape = shape;
+    if (shape === 'wait') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Waiting for data…')); return; }
+    if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', 'Could not read the capture buffers: ' + d.error)); return; }
+    if (shape === 'empty') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No capture point is set up. Set one up under Maintain, Diagnostics, Onboard Packet Capture.')); return; }
+    if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'How full each capture point’s buffer is and what it captured.'));
+    const kb = (v, mul) => (v == null || v === '' ? { v: '—' } : { v: grouped(Number(v) * mul), mono: true });
+    mountInto(body, s, p, 'stats:buf', ['Capture Point Name', 'Buffer State', 'Buffer Mode', 'Buffer Size (KB)', 'Captured Packets',
+      'Buffer Used (KB)', 'Packet Capture Rate per Second', 'Packets Dropped'], caps.map((c) => ({
+      key: 'bs:' + c.name,
+      cells: [{ v: c.name, mono: true }, { pill: true, v: c.stateText || '' }, { v: sentenceCase(c.bufferTypeText || '') },
+        kb(c.bufferSize, 1024), countCell(c.packets), kb(c.bufferUsed, 1), countCell(c.pps), countCell(c.dropped)]
+    })));
+  }
+
+  // ---- QoS Statistics: Single and Aggregate Policer Statistics ----
+
+  // The counts exist only in QoS advanced mode, for policers the switch is
+  // told to count; the switch's page says so outside advanced mode.
+  function policerName(qos, index) {
+    const pol = ((qos && qos.advanced && qos.advanced.policers) || []).find((x) => Number(x.index) === Number(index));
+    return pol && pol.name ? pol.name : 'Policer ' + index;
+  }
+
+  function paintPolicerStatsPanel(s, body, p, which) {
+    if (!s._ktReconcile) clear(body);
+    const d = readerReady(s, body, p, 'stats', 'the policer statistics');
+    if (!d) return;
+    s._qosSet = s._qosSet || {};
+    if (!s._ktReconcile) panelEnsure(s, 'qos');
+    const q = s._qosSet.data && !s._qosSet.data.error ? s._qosSet.data : null;
+    const advanced = !!(q && q.mode === 'advanced');
+    const rows = ((d.policers || {})[which] || []).map((r) => Object.assign({ ifIndex: r.ifIndex || 0 }, r));
+    const shape = (advanced ? 'a' : 'b') + (rows.length ? 't' : '');
+    if (s._ktReconcile && p._polShape !== shape) { s._ktStructural = true; return; }
+    p._polShape = shape;
+    if (!advanced && !rows.length) {
+      if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The device is currently not in CoS/QoS Advanced mode. Policers, and their statistics, are used only in that mode (Quality of Service, Mode).'));
+      return;
+    }
+    if (!rows.length) {
+      if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No policer is counting traffic. The switch counts a policer once statistics are turned on for it (qos statistics).'));
+      return;
+    }
+    if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Bytes each policer let through (in profile) and held back or remarked (out of profile).'));
+    const head = (which === 'single' ? ['Interface'] : []).concat(['Policer', 'In-Profile Bytes', 'Out-of-Profile Bytes']);
+    mountInto(body, s, p, 'stats:pol:' + which, head, rows.map((r) => ({
+      key: 'pl:' + r.ifIndex + ':' + r.policer,
+      cells: (which === 'single' ? [{ v: portNameOf(s, r.ifIndex) }] : []).concat([{ v: policerName(q, r.policer) }, countCell(r.inProfile), countCell(r.outProfile)])
+    })), { pageSize: 30 });
   }
 
   // =================================================================

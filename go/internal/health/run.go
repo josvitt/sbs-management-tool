@@ -55,6 +55,12 @@ func Collect(db *mib.DB, target map[string]any, mode string, o Opts) (map[string
 			if c := cellOf(r, "rlifPresentOutErrors"); c != nil {
 				p.OutErrors = jsNumber(c["value"])
 			}
+			if c := cellOf(r, "rlifPresentHCInOctets"); c != nil {
+				p.InOctets = jsNumber(c["value"])
+			}
+			if c := cellOf(r, "rlifPresentHCOutOctets"); c != nil {
+				p.OutOctets = jsNumber(c["value"])
+			}
 			prev.Interfaces = append(prev.Interfaces, p)
 		}
 		lastMu.Lock()
