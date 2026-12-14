@@ -10,7 +10,7 @@
   // The views. `readers` are the settings readers (SERVER_PANELS) a view
   // needs; Status and VLANs come from the collection itself.
   const EP_VIEWS = [
-    { key: 'status', label: 'Status', change: 'Turn on or off', readers: [] },
+    { key: 'status', label: 'Port Settings', change: 'Change settings', readers: [] },
     { key: 'vlans', label: 'VLANs', change: 'Change VLANs', readers: [] },
     { key: 'poe', label: 'PoE', change: 'Change PoE', readers: ['portfeatures'] },
     { key: 'security', label: 'Security', change: 'Change security', readers: ['portfeatures', 'security'] },
@@ -361,6 +361,97 @@
   // A select whose first choice leaves the setting as each port has it.
   const leaveSelect = (options) => selectInput([{ label: 'Leave as it is', value: '' }].concat(options), '');
 
+  // The switch's Port Settings Edit dialog, field by field, in its order and
+  // with its labels (docs/GUI-PAGES.md, Port Management > Port Settings).
+  // Only the fields this app can write are listed; each starts at "Leave as
+  // it is", so a field left alone is not sent. With one port picked, each
+  // choice's first line says what the port has now, and the read-only
+  // Operational lines sit under their settings, as in the switch's dialog.
+  const PORT_EDIT_FIELDS = [
+    { id: 'alias', label: 'Port Description', one: true },
+    { id: 'admin', label: 'Administrative Status', opts: [['up', 'Up'], ['down', 'Down']], live: 'Operational Status' },
+    { id: 'autoneg', label: 'Auto Negotiation', opts: [['1', 'Enable'], ['2', 'Disable']] },
+    { id: 'speed', label: 'Administrative Port Speed', opts: [['100', '100M'], ['1000', '1000M'], ['2500', '2.5G'], ['5000', '5G'], ['10', '10G']], live: 'Operational Port Speed' },
+    { id: 'duplex', label: 'Administrative Duplex Mode', opts: [['2', 'Half'], ['3', 'Full']] },
+    { id: 'flow', label: 'Flow Control', opts: [['1', 'Enable'], ['2', 'Disable']] },
+    { id: 'mdix', label: 'MDI/MDIX', opts: [['1', 'MDIX'], ['2', 'MDI'], ['3', 'Auto']] },
+    { id: 'protected', label: 'Protected Port', opts: [['1', 'Enable'], ['0', 'Disable']] }
+  ];
+  // The fields written to the port's swIfTable columns (IFSET, 07-ports.js), auto negotiation first.
+  const PORT_EDIT_IF = ['autoneg', 'speed', 'duplex', 'flow', 'mdix'];
+
+  function portSettingsForm(s, ports, sec, note, apply, nothing, finish, done) {
+    const one = ports.length === 1 ? ports[0] : null;
+    const ctl = {};
+    sec.body.classList.add('form-col');
+    for (const f of PORT_EDIT_FIELDS) {
+      if (f.one && !one) continue;
+      if (f.id === 'alias') {
+        ctl.alias = textInput(String(cellValue(one.r.rlifPresentAlias) || ''), 'what is plugged in here');
+        ctl.alias.maxLength = 64;
+        sec.body.appendChild(field(f.label, ctl.alias));
+        continue;
+      }
+      ctl[f.id] = leaveSelect(f.opts.map(([value, label]) => ({ value, label })));
+      sec.body.appendChild(field(f.label, ctl[f.id]));
+      if (f.live && one) {
+        const now = f.id === 'admin' ? (one.st.cls === 'shut' ? 'Down (shut down)' : (one.st.up ? 'Up' : 'Down (no link)'))
+          : (one.st.up ? speedWords(one.r.rlifPresentHighSpeed) : '—');
+        sec.body.appendChild(field(f.live, el('span', 'set-value', now)));
+      }
+    }
+    // A fixed speed and duplex only apply with auto negotiation off: greyed
+    // while Enable is picked, as in the switch's dialog.
+    const syncAuto = () => { const on = ctl.autoneg.value === '1'; ctl.speed.disabled = on; ctl.duplex.disabled = on; };
+    ctl.autoneg.addEventListener('change', syncAuto);
+    // One port: say what it has now on each "Leave as it is".
+    if (one) {
+      fetchIfSettings(s, one.ifx).then((st) => {
+        for (const k of PORT_EDIT_IF) {
+          const f = PORT_EDIT_FIELDS.find((x) => x.id === k);
+          const hit = f.opts.find(([v]) => Number(v) === st[k]);
+          if (hit && ctl[k].options && ctl[k].options[0]) ctl[k].options[0].textContent = 'Leave as it is: ' + hit[1];
+        }
+        if (st.autoneg === 1 && !ctl.autoneg.value) { ctl.speed.disabled = true; ctl.duplex.disabled = true; }
+      }).catch(() => {});
+    }
+    const up = ports.filter((x) => x.uplink);
+    note('A port set Down drops whatever is plugged in until it is set Up again. A new speed, duplex or auto negotiation makes the link drop for a moment. ' +
+      'A protected port sends nothing to other protected ports.' +
+      (up.length ? ' ' + up.map((x) => x.name).join(', ') + (up.length === 1 ? ' faces' : ' face') + ' another switch: setting it Down may cut this PC off, and it is not made a protected port here.' : ''));
+    const picked = () => {
+      const out = {};
+      for (const k of Object.keys(ctl)) if (k !== 'alias' && ctl[k].value && !ctl[k].disabled) out[k] = ctl[k].value;
+      if (ctl.alias && ctl.alias.value !== String(cellValue(one.r.rlifPresentAlias) || '')) out.alias = ctl.alias.value;
+      return out;
+    };
+    withConfirm(apply, (e) => {
+      const want = picked();
+      if (!Object.keys(want).length) { nothing(); return; }
+      if (want.admin || want.autoneg || want.speed || want.duplex) s._ifWriteUntil = Date.now() + 12000;
+      bulkRun(s, e.currentTarget, 'Change port settings', ports, async (x) => {
+        const step = async (what, res) => { const r = bulkOk(await res); return r.ok ? null : { ok: false, error: what + ' ' + r.error }; };
+        let bad;
+        if (want.alias != null && (bad = await step('description', snmpSetResult(s, { oid: IFSET.alias.oid + '.' + x.ifx, type: 'OctetString', value: want.alias })))) return bad;
+        if (want.admin && (bad = await step('status', apiPost('/api/port/admin', { target: s.target, ifIndex: x.ifx, action: want.admin })))) return bad;
+        // Auto negotiation first: it decides whether a speed and duplex hold.
+        for (const k of PORT_EDIT_IF) {
+          if (!want[k]) continue;
+          const label = PORT_EDIT_FIELDS.find((f) => f.id === k).label.toLowerCase();
+          if ((bad = await step(label, snmpSetResult(s, { oid: IFSET[k].oid + '.' + x.ifx, type: 'Integer', value: Number(want[k]) })))) return bad;
+        }
+        if (want.protected) {
+          if (want.protected === '1' && x.uplink) return { ok: false, error: 'faces ' + x.uplink + ', so it is not made a protected port here' };
+          if ((bad = await step('protected port', sidePost('/api/ports/protected', { target: s.target, ifIndex: x.ifx, on: want.protected === '1' })))) return bad;
+        }
+        return { ok: true };
+      }, () => Promise.all([refreshTables(s, ['interfaces']), want.protected ? panelLoad(s, 'portfeatures') : null]), done);
+    }, { when: () => { const w = picked(); return w.admin === 'down' || !!(w.autoneg || w.speed || w.duplex); }, danger: true,
+      confirmText: () => (picked().admin === 'down' ? 'Tap again to set them Down' : 'Tap again to apply'),
+      explain: 'The links on these ports drop while the change is made.' });
+    return finish();
+  }
+
   function openBulkChange(s, view, ports) {
     const title = view.change + ' on ' + ports.length + (ports.length === 1 ? ' port' : ' ports');
     openTabbedPopout(s, title, [{ label: view.label, fill: (pane, close) => buildBulkForm(s, view.key, ports, pane, close) }], []);
@@ -375,21 +466,7 @@
     const finish = () => { sec.body.appendChild(actions); sec.body.appendChild(msg); };
     const nothing = () => { toast('Nothing to change: every choice is "Leave as it is".', 'ok'); };
 
-    if (key === 'status') {
-      const adm = leaveSelect([{ label: 'Turn on', value: 'up' }, { label: 'Shut down', value: 'down' }]);
-      sec.body.appendChild(field('Port', adm));
-      const up = ports.filter((x) => x.uplink);
-      note('A shut-down port drops whatever is plugged in until it is turned on again.' +
-        (up.length ? ' ' + up.map((x) => x.name).join(', ') + (up.length === 1 ? ' faces' : ' face') + ' another switch: shutting it down may cut this PC off.' : ''));
-      withConfirm(apply, (e) => {
-        if (!adm.value) { nothing(); return; }
-        s._ifWriteUntil = Date.now() + 12000;
-        bulkRun(s, e.currentTarget, 'Turn ports on or off', ports,
-          (x) => apiPost('/api/port/admin', { target: s.target, ifIndex: x.ifx, action: adm.value }).then(bulkOk),
-          () => refreshTables(s, ['interfaces']), done);
-      }, { when: () => adm.value === 'down', danger: true, confirmText: 'Tap again to shut them down' });
-      return finish();
-    }
+    if (key === 'status') return portSettingsForm(s, ports, sec, note, apply, nothing, finish, done);
 
     if (key === 'vlans') {
       const vids = ((s.health && s.health.vlans) || []).map((v) => Number(v.index)).filter(Number.isFinite).sort((a, b) => a - b);

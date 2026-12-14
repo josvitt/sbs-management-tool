@@ -211,7 +211,7 @@ test('the port defaults sit before the neighbours, PoE Properties before its Set
 test('Every port has six views, each naming the readers it needs and its change', () => {
   const ctx = everyPortCtx();
   const views = JSON.parse(JSON.stringify(ctx.EP_VIEWS || vm.runInContext('EP_VIEWS', ctx)));
-  assert.deepEqual(views.map((v) => v.label), ['Status', 'VLANs', 'PoE', 'Security', 'Spanning tree', 'QoS']);
+  assert.deepEqual(views.map((v) => v.label), ['Port Settings', 'VLANs', 'PoE', 'Security', 'Spanning tree', 'QoS']);
   assert.deepEqual(views.find((v) => v.key === 'stp').readers, ['stpsettings']);
   assert.equal(views.find((v) => v.key === 'stp').change, 'Change spanning tree');
   assert.deepEqual(JSON.parse(JSON.stringify(vm.runInContext("epColumns('stp')", ctx))), ['Spanning tree', 'PortFast', 'BPDU guard', 'Cost', 'Role']);
@@ -256,7 +256,7 @@ test('changing several ports goes port by port, names the ones refused, and two-
   const ep = read('35-every-port.js');
   assert.match(ep, /failed\.push\(x\.name \+ ': ' \+ \(r\.error \|\| 'refused'\)\)/);
   assert.match(ep, /if \(good\) markConfigDirty\(s\);/);
-  assert.match(ep, /\{ when: \(\) => adm\.value === 'down', danger: true, confirmText: 'Tap again to shut them down' \}/);
+  assert.match(ep, /\{ when: \(\) => \{ const w = picked\(\); return w\.admin === 'down' \|\| !!\(w\.autoneg \|\| w\.speed \|\| w\.duplex\); \}, danger: true,/);
   assert.match(ep, /\{ danger: true, confirmText: 'Tap again to change the VLANs', explain: 'The links on these ports may drop for a moment\.' \}/);
   assert.match(ep, /\{ label: 'Leave as it is', value: '' \}/);
 });
