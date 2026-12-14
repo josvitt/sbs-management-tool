@@ -15,6 +15,9 @@
     dosicmp: { kind: 'icmp', add: 'Add ICMP filter', page: 'ICMP Filtering', table: 'ICMP Filtering Table', what: 'Drops ping requests (ICMP echo) arriving on the interface for these addresses.' },
     dosfrag: { kind: 'fragmented', add: 'Add IP fragments filter', page: 'IP Fragments Filtering', table: 'IP Fragments Filtering Table', what: 'Drops fragmented IPv4 packets arriving on the interface for these addresses.' }
   };
+  // Each page draws from the security reader (a write there repaints them all).
+  for (const k of Object.keys(DOS_FILTERS)) { SHARES_READER[k] = ['security']; KEYED_PANELS.add(k); }
+
   // The switch's Known ports, in its order.
   const DOS_KNOWN_PORTS = [['HTTP', 80], ['FTP-Control', 21], ['FTP-Data', 20], ['SSH', 22], ['Telnet', 23], ['SMTP', 25]];
 

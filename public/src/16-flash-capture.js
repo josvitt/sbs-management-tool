@@ -27,7 +27,7 @@
   // Panels that draw from another panel's reader: panel key -> the reader's
   // keys. Multicast snooping sits with VLANs but is read with security;
   // Every port shows a column or two from each per-port reader.
-  const SHARES_READER = { multicast: ['security'], dos: ['security'], dossyn: ['security'], dosrate: ['security'], dosicmp: ['security'], dosfrag: ['security'], reboot: ['maint'], everyport: ['portfeatures', 'stpsettings', 'security', 'qos'], mirror: ['portfeatures'], rmon: ['monitor'], sflow: ['monitor'], swlog: ['logs'], restarts: ['logs', 'flash'], signins: ['logs'], conns: ['logs'], qdrops: ['watch'], stormdrops: ['watch'], tcam: ['watch'], poedetail: ['portfeatures'], poemain: ['phonepower'], medpolicy: ['phonepower'], nbchecks: ['neighbours'], acldenies: ['watch'], fhspol: ['fhs'], fhsbind: ['fhs'], fhsstats: ['fhs'] };
+  const SHARES_READER = { multicast: ['security'], dos: ['security'], reboot: ['maint'], everyport: ['portfeatures', 'stpsettings', 'security', 'qos'], mirror: ['portfeatures'], rmon: ['monitor'], sflow: ['monitor'], swlog: ['logs'], restarts: ['logs', 'flash'], signins: ['logs'], conns: ['logs'], qdrops: ['watch'], stormdrops: ['watch'], tcam: ['watch'], poedetail: ['portfeatures'], poemain: ['phonepower'], medpolicy: ['phonepower'], nbchecks: ['neighbours'], acldenies: ['watch'], fhspol: ['fhs'], fhsbind: ['fhs'], fhsstats: ['fhs'] };
 
   // Health-data panels that also draw a section from a reader: panel key ->
   // the reader's keys. Hardware shows the SFP modules from the watch reader.

@@ -103,7 +103,7 @@ func runVlanExtrasProbe(k *labkit.Kit, a Args) int {
 			}
 		}
 	}
-	gvrpObjs := []string{gvrpPort + "." + x, rlGvrp + ".6.1.1." + x, rlGvrp + ".8.1.1." + x, rlGvrp + ".1.1.1." + x, rlGvrp + ".1.1.4." + x}
+	gvrpObjs := []string{gvrpPort + "." + x, "1.3.6.1.2.1.17.7.1.4.5.1.7." + x, rlGvrp + ".6.1.1." + x, rlGvrp + ".8.1.1." + x, rlGvrp + ".1.1.1." + x, rlGvrp + ".1.1.4." + x}
 	values := func() string {
 		vb, err := k.Get(append([]string{gvrpGlobal}, gvrpObjs...)...)
 		return fmt.Sprint(vb, err)
@@ -160,11 +160,31 @@ func runVlanExtrasProbe(k *labkit.Kit, a Args) int {
 			{"protocol group 9: Ethernet II 0x0800 (frame 1, length-prefixed value)", []snmpx.SetVB{i(protoGroup+".3.1.2.8.0", 9), i(protoGroup+".4.1.2.8.0", 4)}, protoGroup + ".4.1.2.8.0"},
 			{"protocol group 9: Ethernet II 0x0800 (frame 1, value without length)", []snmpx.SetVB{i(protoGroup+".3.1.8.0", 9), i(protoGroup+".4.1.8.0", 4)}, protoGroup + ".4.1.8.0"},
 			{"MAC group 7 to VLAN 1 on the port", []snmpx.SetVB{i(macPort+".2."+x+".7", 1), i(macPort+".3."+x+".7", 4)}, macPort + ".3." + x + ".7"},
+			{"MAC group 7 to VLAN 1 on the port (VLAN as Gauge32)", []snmpx.SetVB{{OID: macPort + ".2." + x + ".7", Type: 66, Value: int64(1)}, i(macPort+".3."+x+".7", 4)}, macPort + ".3." + x + ".7"},
+			{"MAC group 7 to VLAN 1 on the port (VLAN as Unsigned32 in its own PDU after createAndWait)", nil, ""},
 			{"subnet group 8 to VLAN 1 on the port", []snmpx.SetVB{i(subnetPort+".2."+x+".8", 1), i(subnetPort+".3."+x+".8", 4)}, subnetPort + ".3." + x + ".8"},
 			{"protocol group 9 to VLAN 1 on the port", []snmpx.SetVB{i(protoPort+".2."+x+".9", 1), i(protoPort+".3."+x+".9", 4)}, protoPort + ".3." + x + ".9"},
 		}
 		var made []string
 		for _, s := range steps {
+			if s.vbs == nil {
+				st := macPort + ".3." + x + ".7"
+				if v, _ := k.Num(st); v == 1 {
+					k.Sayf("  skip %s: the row is already made", s.what)
+					continue
+				}
+				err := k.Set(i(st, 5))
+				k.Sayf("  createAndWait %s: %v", st, err)
+				if err != nil {
+					continue
+				}
+				made = append(made, st)
+				err = k.Set(snmpx.SetVB{OID: macPort + ".2." + x + ".7", Type: 66, Value: int64(1)})
+				k.Sayf("  set the VLAN: %v", err)
+				err = k.Set(i(st, 1))
+				k.Sayf("  active: %v", err)
+				continue
+			}
 			err := k.Set(s.vbs...)
 			k.Sayf("  create %s: %v", s.what, err)
 			if err == nil {
