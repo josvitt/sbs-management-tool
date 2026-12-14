@@ -52,10 +52,14 @@ func runTrimmedReadsProbe(k *labkit.Kit, a Args) int {
 	db := mib.Load(filepath.Join(k.Root, "public", "mib", "oid-db.json"))
 	h, err := health.Collect(db, map[string]any(k.TargetJSON()), "", health.Opts{})
 	if k.Check("full collection", err == nil, errText(err)) {
+		// The collection's interface rows leave the type out by the time
+		// they are returned, so the types are read from the switch.
 		var want []string
-		for _, r := range asRows(h["interfaces"]) {
-			t := cellNum(r["rlifPresentType"])
-			i := fmt.Sprint(r["index"])
+		types, err := k.Walk("1.3.6.1.4.1.9.6.1.101.54.43.1.3")
+		k.Check("walk rlifPresentType", err == nil && len(types) > 0, errText(err))
+		for _, v := range types {
+			i := v.OID[strings.LastIndex(v.OID, ".")+1:]
+			t := labkit.Num(v.Value)
 			n := 0
 			fmt.Sscan(i, &n)
 			if (t == 6 && n > 0 && n < 1000) || t == 161 {
@@ -63,6 +67,7 @@ func runTrimmedReadsProbe(k *labkit.Kit, a Args) int {
 			}
 		}
 		k.Sayf("  %d ports and port channels present", len(want))
+		k.Check("found the ports", len(want) > 0)
 		for _, key := range []string{"portModes", "portAccessVlan", "portL2L3", "bridgePorts", "dot1xPortCfg", "lagPortKey"} {
 			have := map[string]bool{}
 			for _, r := range asRows(h[key]) {
@@ -98,12 +103,4 @@ func asRows(v any) []map[string]any {
 		}
 	}
 	return out
-}
-
-func cellNum(c any) float64 {
-	m, ok := c.(map[string]any)
-	if !ok {
-		return -1
-	}
-	return labkit.Num(m["value"])
 }
