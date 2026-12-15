@@ -25453,7 +25453,7 @@
     const name = textInput(pol ? pol.name : '', 'e.g. router-port'); name.maxLength = 32; name.size = 24;
     name.setAttribute('aria-label', 'Policy name');
     if (pol) name.disabled = true;
-    const fieldsAt = el('div');
+    const fieldsAt = el('div', 'acl-fsec-body form-col');
     let readers = {};
     const fill = () => {
       clear(fieldsAt);
@@ -25553,6 +25553,7 @@
   function fhsAttachPortForm(s, d, a, pane) {
     const sec = formSection('Policy Attachment');
     pane.appendChild(sec.sec);
+    sec.body.appendChild(el('div', 'sw-warn field-wide', FHS_PORT_WARN));
     const ports = ((s.health && s.health.interfaces) || []).map((x) => Number(x.index)).filter((i) => i > 0 && i < 2000).sort((x, y) => x - y);
     const port = selectInput(ports.map((i) => ({ value: String(i), label: portNameOf(s, i) })), a ? String(a.ifIndex) : String(ports[0]));
     port.setAttribute('aria-label', 'Interface');
@@ -25596,11 +25597,10 @@
     pane.appendChild(actions);
   }
 
-  // Port attachments stay read-only: on .253 (4.1.9.92) the switch applies a
-  // port attachment made over SNMP but leaves it out of its running
-  // configuration in every form tried, so a Save would drop it (SWITCH-NOTES).
-  const FHS_PORT_WRITES = false;
-  const FHS_PORT_WHY = 'Read-only here: the switch applies a port attachment made by this app but leaves it out of its configuration, so it would be lost when the switch restarts, even after Save. Attach policies to ports in the switch’s own web page or CLI. The MIB supports this write; the cause is unknown.';
+  // On .253 (4.1.9.92) the switch applies a port attachment made over SNMP
+  // but leaves it out of its running configuration in every form tried, so a
+  // Save does not keep it (SWITCH-NOTES). Joe chose editable with a warning.
+  const FHS_PORT_WARN = 'A port attachment made here works at once, but the switch leaves it out of its configuration, so it is lost when the switch restarts, even after Save. To keep one, attach it in the switch’s own web page or CLI.';
 
   function paintFhsAttachPanel(s, body, p, key) {
     if (!s._ktReconcile) clear(body);
@@ -25611,19 +25611,18 @@
     const rows = vlanPage
       ? (d.policies || []).filter((pol) => !pol.builtin && (pol.vlans || []).length).map((pol) => ({ feature: pol.feature, name: pol.name, vlans: pol.vlans }))
       : (d.portAttachments || []).map((a) => Object.assign({ allVlans: (a.vlans || []).length >= 4094 }, a));
-    const canWrite = vlanPage || FHS_PORT_WRITES;
     if (!s._ktReconcile) {
       const title = vlanPage ? 'Attach a policy to VLANs' : 'Attach a policy to a port';
-      setHeadActions(p, s.target && canWrite ? headBtn('+ Add', () => openTabbedPopout(s, 'Add Policy Attachment',
+      setHeadActions(p, s.target ? headBtn('+ Add', () => openTabbedPopout(s, 'Add Policy Attachment',
         [{ label: 'Policy Attachment', fill: (pane) => (vlanPage ? fhsAttachVlanForm : fhsAttachPortForm)(s, d, null, pane) }], []), title) : null);
     }
     if (gateMoved(s, p, key, [rows.length > 0])) return;
-    if (!canWrite && !s._ktReconcile) body.appendChild(el('div', 'card-sub', FHS_PORT_WHY));
+    if (!vlanPage && !s._ktReconcile) body.appendChild(el('div', 'sw-warn', FHS_PORT_WARN));
     if (!rows.length) {
       if (!s._ktReconcile) {
         body.appendChild(el('div', 'empty-state', vlanPage
           ? 'No policy is attached to a VLAN: the built-in vlan_default applies on every VLAN. Add a policy on FHS Settings, then attach it here.'
-          : 'No policy is attached to a port: each port takes its VLAN’s policy.'));
+          : 'No policy is attached to a port: each port takes its VLAN’s policy. Add a policy on FHS Settings, then attach it here.'));
       }
       return;
     }
@@ -25640,16 +25639,16 @@
       })));
       return;
     }
-    mountInto(body, s, p, 'fhs:attport', ['Interface', 'Policy Type', 'Policy Name', 'VLAN List'].concat(canWrite ? [''] : []), rows.map((a) => ({
+    mountInto(body, s, p, 'fhs:attport', ['Interface', 'Policy Type', 'Policy Name', 'VLAN List', ''], rows.map((a) => ({
       key: a.feature + ':' + a.ifIndex + ':' + a.policy,
       cells: [{ v: portNameOf(s, a.ifIndex) }, { v: FHS_TYPE_WORDS[a.feature] }, { v: a.policy, mono: true },
         { v: a.allVlans ? 'All VLANs' : vlanRangeText(a.vlans) },
-        canWrite ? { cellNode: actGroup([
+        { cellNode: actGroup([
           actBtn('Edit', () => openTabbedPopout(s, FHS_TYPE_WORDS[a.feature] + ' policy ' + a.policy + ' on ' + portNameOf(s, a.ifIndex),
             [{ label: 'Policy Attachment', fill: (pane) => fhsAttachPortForm(s, d, a, pane) }], []), null, 'Change the VLANs'),
           actBtnConfirm('Delete', (e) => panelWrite('fhs', e.currentTarget, s, '/api/fhs/port-policy/remove', { feature: a.feature, ifIndex: a.ifIndex, name: a.policy }, 'Delete'),
             'danger', 'Detach this policy from the port', { confirmText: 'Tap again to detach' })]),
-        sig: 'ap:' + (a.allVlans ? 'all' : vlanRangeText(a.vlans)) } : null].filter(Boolean)
+        sig: 'ap:' + (a.allVlans ? 'all' : vlanRangeText(a.vlans)) }]
     })));
   }
 

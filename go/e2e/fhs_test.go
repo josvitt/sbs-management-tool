@@ -90,15 +90,25 @@ func TestFHSAddsAPolicyAndAttachesItToAVLAN(t *testing.T) {
 }
 
 // Port attachments made over SNMP never reach .253's running config
-// (fhs-attach-probe, 15 Dec 2026), so the page lists them and says why it
-// can't change them.
-func TestFHSPortAttachmentsAreReadOnly(t *testing.T) {
+// (fhs-attach-probe, 15 Dec 2026): the page warns, then attaches.
+func TestFHSAttachesAPolicyToAPortWithAWarning(t *testing.T) {
 	p := open(t)
+	openSection(p, "Security", "IPv6 First Hop Security", "FHS Settings")
+	p.Locator("#card-b_fhspol").GetByRole("button", Name("+ Add")).Click()
+	pop := p.GetByRole("dialog", Name("Add Policy"))
+	pop.GetByRole("textbox", Name("Policy name")).Fill("sbsdoc")
+	pop.GetByRole("button", Name("Add"), Exact()).Click()
+	pop.ToBeHidden()
+
 	openSection(p, "Security", "IPv6 First Hop Security", "Policy Attachment (Port)")
 	c := p.Locator("#card-b_fhsattport")
-	c.GetByText(R(`^Read-only here: the switch applies`)).ToBeVisible()
-	c.GetByText(R(`^No policy is attached to a port`)).ToBeVisible()
-	c.GetByRole("button", Name("+ Add")).ToHaveCount(0)
+	c.GetByText(R(`lost when the switch restarts, even after Save`)).ToBeVisible()
+	c.GetByRole("button", Name("+ Add")).Click()
+	pop = p.GetByRole("dialog", Name("Add Policy Attachment"))
+	pop.GetByText(R(`lost when the switch restarts, even after Save`)).ToBeVisible()
+	pop.GetByRole("button", Name("Add"), Exact()).Click()
+	pop.ToBeHidden()
+	c.GetByRole("row", Name(R(`sbsdoc\s+All VLANs`))).ToBeVisible()
 }
 
 // FHS Status: with no policy anywhere, each check of gi1/0/1 in VLAN 1

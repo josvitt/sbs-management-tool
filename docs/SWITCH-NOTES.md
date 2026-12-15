@@ -2160,7 +2160,9 @@ throwaway VLAN 3990.
   table shows the port policy. A CLI-made attachment (`ipv6 nd raguard
   attach-policy NAME vlan 3990` under the interface) does show in running and has
   the same SNMP row bytes. The MIB supports this write; the switch leaves it out of
-  its configuration; cause unknown. The app shows port attachments read only.
+  its configuration; cause unknown. Not yet proven with a save and reboot
+  (the lab rules keep .253 unsaved). Joe chose (15 Dec 2026) to keep port
+  attachments editable, with a warning on the page and in the dialog.
 - FHS Status reads the active tables `.N.7` (neighbor binding: `.4.9`; `.4.7` is the
   binding table), index ifIndex.VLAN: column 3 the port policy, 4 the VLAN policy,
   then value and "from" pairs (1 default, 2 global, 3 VLAN policy, 4 port policy).
