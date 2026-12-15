@@ -27,7 +27,7 @@ import (
 // Only the test port (--port, default ifIndex 4, gi1/0/4) and the throwaway
 // VLAN are used. Nothing is saved.
 func init() {
-	register(Test{Name: "fhs-attach-probe", Usage: "[--port=4] [--vlan=3990]", Run: runFhsAttachProbe, Minutes: 10,
+	register(Test{Name: "fhs-attach-probe", Usage: "[--port=4] [--vlan=3990] [--phase=2]", Run: runFhsAttachProbe, Minutes: 10,
 		NotInAll: "a read-out for decoding the FHS Status and Policy Attachment tables, not a test of the app"})
 }
 
@@ -49,6 +49,9 @@ func runFhsAttachProbe(k *labkit.Kit, a Args) int {
 		k.Sayf("unsaved before: %d (1 = saved, 2 = unsaved changes)", n)
 	}
 	k.Sayf("port ifIndex %d is %s", port, textOr(k, fmt.Sprintf("1.3.6.1.2.1.31.1.1.1.1.%d", port)))
+	if a.Flags["phase"] == "2" {
+		return fhsAttachProbe2(k, port, vlan)
+	}
 	name := "sbslab"
 	nix := asciiIx(name)
 	f := func(n int, rest string, a ...any) string {
@@ -232,4 +235,102 @@ func runFhsAttachProbe(k *labkit.Kit, a Args) int {
 		return k.Finish("RESTORED OK", true, "")
 	}
 	return k.Finish("RESTORED OK", true, "Rows left by a step were removed at the end.")
+}
+
+// fhsAttachProbe2: whether a port attachment made over SNMP reaches the
+// running configuration in each way of making it, the neighbor binding
+// active table (.4.9), and what attaching a second policy to a VLAN that
+// has one does.
+func fhsAttachProbe2(k *labkit.Kit, port, vlan int) int {
+	f := func(n int, rest string, a ...any) string { return fmt.Sprintf("%s.%d.%s", fapBase, n, fmt.Sprintf(rest, a...)) }
+	nix, nix2 := asciiIx("sbslab"), asciiIx("sbslab2")
+	pix := fmt.Sprintf("%d.%s", port, nix)
+	part, off := (vlan-1)/1024, (vlan-1)%1024
+	only := func() []snmpx.SetVB {
+		var vbs []snmpx.SetVB
+		for p := 0; p < 4; p++ {
+			b := make([]byte, 128)
+			if p == part {
+				b[off/8] |= 0x80 >> (off % 8)
+			}
+			vbs = append(vbs, snmpx.SetVB{OID: f(3, "2.1.%d.%s", 3+p, pix), Type: 4, Value: b})
+		}
+		return vbs
+	}
+	run := func() string { return runningWith(k, "ipv6 nd raguard", "interface GigabitEthernet1/0/4", "device-role") }
+	k.Sayf("  .4.9 for port %d VLAN 1: %s", port, rawGetCols(k, f(4, "9.1"), fmt.Sprintf("%d.1", port), 3, 20))
+	made, undoVlan, err := k.EnsureVlan(vlan)
+	if err != nil {
+		k.Check("the throwaway VLAN made", false, err.Error())
+		return k.Finish("NOT STARTED", false, "-")
+	}
+	k.Sayf("VLAN %d made here: %v", vlan, made)
+	k.Section("port attachment and the running configuration", func() error {
+		st := f(3, "1.1.13.%s", nix)
+		k.Say("  policy sbslab: " + orOK(errText(k.Set(snmpx.SetVB{OID: f(3, "1.1.2.%s", nix), Type: 2, Value: int64(2)}, snmpx.SetVB{OID: st, Type: 2, Value: int64(4)}))))
+		ps := f(3, "2.1.7.%s", pix)
+		k.Say("  A. lists + createAndGo in one PDU: " + orOK(errText(k.Set(append(only(), snmpx.SetVB{OID: ps, Type: 2, Value: int64(4)})...))))
+		k.Say("     row: " + rawGetCols(k, f(3, "2.1"), pix, 6, 7))
+		k.Say("     running: " + run())
+		k.Say("     destroy: " + orOK(errText(k.Set(snmpx.SetVB{OID: ps, Type: 2, Value: int64(6)}))))
+		k.Say("  B. createAndGo alone (all VLANs): " + orOK(errText(k.Set(snmpx.SetVB{OID: ps, Type: 2, Value: int64(4)}))))
+		k.Say("     running: " + run())
+		k.Say("  C. then the lists to the VLAN: " + orOK(errText(k.Set(only()...))))
+		k.Say("     running: " + run())
+		k.Say("     destroy: " + orOK(errText(k.Set(snmpx.SetVB{OID: ps, Type: 2, Value: int64(6)}))))
+		k.Say("     running after: " + run())
+		// A second policy on a VLAN that has one.
+		st2 := f(3, "1.1.13.%s", nix2)
+		k.Say("  policy sbslab2: " + orOK(errText(k.Set(snmpx.SetVB{OID: st2, Type: 2, Value: int64(4)}))))
+		b := make([]byte, 128)
+		b[off/8] |= 0x80 >> (off % 8)
+		k.Say("  sbslab on the VLAN: " + orOK(errText(k.Set(snmpx.SetVB{OID: f(3, "5.1.%d.%s", 2+part, nix), Type: 4, Value: b}))))
+		k.Say("  sbslab2 on the same VLAN: " + orOK(errText(k.Set(snmpx.SetVB{OID: f(3, "5.1.%d.%s", 2+part, nix2), Type: 4, Value: b}))))
+		k.Say("  .3.4: " + rawWalkColsN(k, f(3, "4.1"), 4, 2))
+		k.Say("  .3.5 col: " + rawWalkColsN(k, f(3, "5.1"), 4, 2+part))
+		k.Say("  delete sbslab while attached to the VLAN: " + orOK(errText(k.Set(snmpx.SetVB{OID: st, Type: 2, Value: int64(6)}))))
+		k.Say("  .3.4 after: " + rawWalkColsN(k, f(3, "4.1"), 4, 2))
+		for _, o := range []string{f(3, "5.1.%d.%s", 2+part, nix), f(3, "5.1.%d.%s", 2+part, nix2)} {
+			_ = k.Set(snmpx.SetVB{OID: o, Type: 4, Value: make([]byte, 128)})
+		}
+		for _, o := range []string{st, st2} {
+			_ = k.Set(snmpx.SetVB{OID: o, Type: 2, Value: int64(6)})
+		}
+		return nil
+	})
+	left := 0
+	for _, t := range []string{f(3, "4.1.3"), f(3, "2.1.7"), f(3, "1.1.13")} {
+		vbs, _ := k.Walk(t)
+		for _, vb := range vbs {
+			ix := strings.TrimPrefix(vb.OID, t+".")
+			if strings.Contains(ix, asciiIx("sbs")) || ix == fmt.Sprint(vlan) {
+				left++
+				k.Sayf("  %s left, destroyed: %s", vb.OID, orOK(errText(k.Set(snmpx.SetVB{OID: vb.OID, Type: 2, Value: int64(6)}))))
+			}
+		}
+	}
+	undoVlan()
+	k.Say("  running at the end: " + run())
+	if n, ok := k.Num(vendor + ".1.13.0"); ok {
+		k.Sayf("unsaved after: %d", n)
+	}
+	k.Check("nothing of the probe's left behind", left == 0, fmt.Sprint(left, " rows removed at the end"))
+	return k.Finish("RESTORED OK", true, "")
+}
+
+// rawGetCols is columns lo..hi of one row, read by GET.
+func rawGetCols(k *labkit.Kit, entry, ix string, lo, hi int) string {
+	var oids []string
+	for c := lo; c <= hi; c++ {
+		oids = append(oids, fmt.Sprintf("%s.%d.%s", entry, c, ix))
+	}
+	vbs, err := k.Get(oids...)
+	if err != nil {
+		return "GET failed: " + err.Error()
+	}
+	var out []string
+	for i, vb := range vbs {
+		out = append(out, fmt.Sprintf("%d=%s", lo+i, asShow(vb)))
+	}
+	return strings.Join(out, " ")
 }
