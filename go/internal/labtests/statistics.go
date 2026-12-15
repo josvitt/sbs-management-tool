@@ -172,3 +172,28 @@ func runStatistics(k *labkit.Kit, a Args) int {
 	}
 	return k.Finish("", true, "GVRP was turned on for a few seconds and put back; nothing was saved.")
 }
+
+// valueWords is a raw SNMP value as text: bytes as hex, with the text too
+// when it is printable.
+func valueWords(v any) string {
+	if b, ok := v.([]byte); ok {
+		w := fmt.Sprintf("hex %x", b)
+		if printable(b) {
+			w += " (" + string(b) + ")"
+		}
+		return w
+	}
+	return fmt.Sprint(v)
+}
+
+func printable(b []byte) bool {
+	if len(b) == 0 {
+		return false
+	}
+	for _, c := range b {
+		if c < 0x20 || c > 0x7e {
+			return false
+		}
+	}
+	return true
+}

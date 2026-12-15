@@ -491,9 +491,16 @@
       }
       // One section left, named as the card: its heading would repeat the
       // card's title ("Jumbo frames" over "Jumbo frames").
+      // A heading that also carries a sentence or buttons keeps those and
+      // loses only its title.
       const heads = Array.from(box.children).filter((c) => isHead(c) && !c.hidden);
+      for (const h of heads) { const t = h.querySelector(':scope > .sub-title'); if (t) t.hidden = false; }
       const title = String(cardTitle(s, p) || '').trim().toLowerCase();
-      if (heads.length === 1 && titleOf(heads[0]).toLowerCase() === title) heads[0].hidden = true;
+      if (heads.length === 1 && titleOf(heads[0]).toLowerCase() === title) {
+        const h = heads[0], t = h.querySelector(':scope > .sub-title');
+        if (t && h.querySelector(':scope > .sub-desc, :scope > .sub-acts')) t.hidden = true;
+        else h.hidden = true;
+      }
     };
     if (spec.parts) {
       let cur = null;
@@ -953,7 +960,7 @@
   // the same change form as Ports > Every port (buildBulkForm).
   const FEATURE_CARDS = {
     stpports: { view: 'stp', form: 'stp', has: 'With a link', inUse: (x) => x.st.up, add: 'Change ports', verb: 'Change',
-      title: 'Change spanning tree on ports', lead: 'The tree as each port sees it. Change PortFast, BPDU guard, root guard or BPDU handling, or turn spanning tree off, on any port.',
+      title: 'Change spanning tree on ports', lead: 'The tree as each port sees it. Change edge port, root guard, BPDU guard or BPDU handling, or turn STP off, on any port.',
       risky: 'faces another switch. Turning spanning tree off or BPDU guard on there can cut this app off.' },
     qosports: { view: 'qos', form: 'qos', has: 'Changed from default', inUse: (x) => !!(x.qos && (x.qos.trust === false || x.qos.rateLimit || (x.qos.shaper && x.qos.shaper.on))),
       add: 'Change ports', verb: 'Change', title: 'Change QoS on ports', lead: 'Ports whose trust or rate limits differ from the switch default. Every port trusts the marks unless it is turned off here.' },
@@ -1319,7 +1326,7 @@
       ['SNMP sign-in', 'connection'], ['How often the switch is read', 'connection'], ['PoE', 'poe'], ['Shut down a port', 'ports'],
       ['Logging levels', 'activity'], ['Log buffer', 'activity'], ['Failed sign-ins', 'who'], ['UDLD', 'udld'], ['Green Ethernet', 'green'], ['Protected ports', 'ports'],
       ['TCAM', 'drops'], ['Dropped packets', 'drops'], ['SFP modules', 'home'], ['SFP light levels', 'home'], ['Transceiver temperature', 'home'], ['PoE faults', 'home'], ['Routes in hardware', 'drops'],
-      ['PoE power limit', 'poe'], ['LLDP-MED network policies', 'voice'], ['Login banners', 'login'], ['Sign-in lockout', 'login'], ['HTTPS certificate', 'ssl'], ['Sign-in methods', 'mgmtauth'], ['Idle timeout', 'users'],
+      ['PoE power limit', 'poe'], ['LLDP-MED network policies', 'voice'], ['Login banners', 'sysset'], ['Sign-in lockout', 'login'], ['HTTPS certificate', 'ssl'], ['Sign-in methods', 'mgmtauth'], ['Idle timeout', 'users'],
       ['SSH keys', 'ssh'], ['Public key sign-in', 'ssh'], ['Traceroute', 'traceroute'], ['Crash history', 'activity']];
     for (const [t, pg] of extra) {
       const where = (navOf(pg) || {}).label || PAGES[pg].title;

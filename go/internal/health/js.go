@@ -3,7 +3,6 @@ package health
 import (
 	"math"
 	"math/big"
-	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -234,6 +233,3 @@ func (s *orderedSet) del(k string) {
 }
 
 func (s *orderedSet) size() int { return len(s.list) }
-
-// re is a compiled pattern, kept.
-func re(p string) *regexp.Regexp { return regexp.MustCompile(p) }

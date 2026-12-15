@@ -35,13 +35,16 @@
     ['postcode', 'Postcode', ''], ['street', 'Street', ''], ['number', 'House number', ''], ['building', 'Building', ''],
     ['floor', 'Floor', ''], ['room', 'Room', ''], ['extra', 'More detail', 'such as a desk or wing']];
   const LLDP_WORDS = { txAndRx: 'send and receive', txOnly: 'send only', rxOnly: 'receive only', disabled: 'off' };
+  // The switch's names for why it shut a port down, in its order (Error
+  // Recovery Settings); CAUSE_ORDER sorts the recovery rows the same way.
   const CAUSE_WORDS = {
-    'loopback-detection': 'Loopback detected', 'port-security': 'Port security violation', 'dot1x-src-address': '802.1X source address',
-    'acl-deny': 'ACL deny', 'stp-bpdu-guard': 'STP BPDU guard', 'stp-loopback-guard': 'STP loop guard', 'pcb-overheat': 'Board overheat',
-    udld: 'UDLD', 'storm-control': 'Storm control', 'link-flapping': 'Link flapping', 'link-state-group': 'Link state group'
+    'port-security': 'Port security', 'dot1x-src-address': '802.1x single host violation', 'acl-deny': 'ACL deny',
+    'stp-bpdu-guard': 'STP BPDU guard', 'stp-loopback-guard': 'STP loopback guard', udld: 'UDLD', 'loopback-detection': 'Loopback detection',
+    'storm-control': 'Storm control', 'link-flapping': 'Link flap prevention', 'pcb-overheat': 'PCB overheat', 'link-state-group': 'Link state group'
   };
+  const CAUSE_ORDER = Object.keys(CAUSE_WORDS);
   // UDLD: a port's mode ('default' follows the switch-wide one) and what it found.
-  const UDLD_WORDS = { normal: 'Normal', aggressive: 'Aggressive', disabled: 'Off', default: 'As the switch' };
+  const UDLD_WORDS = { normal: 'Normal', aggressive: 'Aggressive', disabled: 'Disabled', default: 'As the switch' };
   const UDLD_STATE_WORDS = { shutdown: 'shut down: the link was found to work one way only', idle: 'idle', detection: 'checking the link',
     undetermined: 'could not tell whether the link works both ways', bidirectional: 'the link works both ways' };
   // Why a kind of Green Ethernet saving is not running on a port (the
@@ -62,12 +65,6 @@
     return String(r.result);
   }
 
-  // Jumbo frames now, and after the next restart when that differs.
-  function jumboWords(j) {
-    if (!j || j.now == null) return 'Not reported';
-    const now = j.now ? 'On' : 'Off';
-    return j.afterRestart != null && j.afterRestart !== j.now ? now + ', ' + (j.afterRestart ? 'on' : 'off') + ' after a restart' : now;
-  }
   const LBD_WORDS = { inactive: 'not checking', active: 'checking, no loop', loopDetected: 'loop found' };
 
   // ---- the port popout's PoE tab ----
@@ -522,7 +519,7 @@
     const llGate = d.lldp && d.lldp.enabled === false;
     if (gateMoved(s, p, 'pf', [udOff, lbOff, udOff && ud.messageTimeSec, lbOff && lb.intervalSec, llGate, llGate && [d.lldp.txInterval, d.lldp.holdMultiplier, d.lldp.chassisId]])) return;
 
-    sub('LLDP', 'For every port. One port\u2019s own LLDP is on its Discovery tab.');
+    sub('LLDP Properties', 'For every port. One port\u2019s own LLDP is on its Discovery tab.');
     // The rest of the LLDP Properties page: Frames Handling counts only
     // while LLDP is off (the switch's page greys it while on), the timers,
     // chassis ID and LLDP-MED fast start only while it is on (A5).
@@ -532,53 +529,58 @@
     const llNum = (key, title, desc, min, max, def, unit) => settingRow('lldp:' + key, title, desc + ' Range ' + min + ' to ' + max + ', default ' + def + '.',
       ll[key] == null ? { v: 'Not reported' } : { cellNode: numberSet(ll[key], min, max, llWrite((n) => ({ [key]: n }), 'Set ' + title.toLowerCase()), title, unit), sig: key + ':' + ll[key] });
     mountSettings(body, s, p, 'ports:lldp', [
-      settingRow('global:lldp', 'LLDP', 'Tells the devices on each port what this switch is, and learns what they are.',
-        pfSwitch(d.lldp && d.lldp.enabled, 'LLDP', '/api/ports/global', { feature: 'lldp' }, true))
+      settingRow('global:lldp', 'LLDP status', 'Tells the devices on each port what this switch is, and learns what they are.',
+        pfSwitch(d.lldp && d.lldp.enabled, 'LLDP status', '/api/ports/global', { feature: 'lldp' }, true))
     ].concat(llOff ? [
-      settingRow('lldp:frames', 'LLDP Frames Handling', 'With LLDP off, Filtering drops the LLDP frames devices send; Flooding passes them on to the other ports.',
-        ll.frames == null ? { v: 'Not reported' } : { cellNode: selectSet([{ label: 'Filtering', value: 'filtering' }, { label: 'Flooding', value: 'flooding' }], ll.frames,
+      settingRow('lldp:frames', 'LLDP frames handling', 'With LLDP off, Filtering drops the LLDP frames devices send; Flooding passes them on to the other ports.',
+        ll.frames == null ? { v: 'Not reported' } : { cellNode: choiceSet([{ label: 'Filtering', value: 'filtering' }, { label: 'Flooding', value: 'flooding' }], ll.frames,
           llWrite((v) => ({ frames: v }), 'Set LLDP frames handling'), 'LLDP frames handling'), sig: 'fr:' + ll.frames })
     ] : [
-      llNum('txInterval', 'TLV Advertise Interval', 'How often each port sends what LLDP tells about this switch.', 5, 32768, 30, 's'),
-      llNum('notifyInterval', 'Topology Change SNMP Notification Interval', 'The least time between two SNMP notices that a port\u2019s neighbours changed.', 5, 3600, 5, 's'),
-      llNum('holdMultiplier', 'Hold Multiplier', 'How many intervals a neighbour keeps what this switch told it before it forgets it.', 2, 10, 4),
-      llNum('reinitDelay', 'Reinitializing Delay', 'How long a port waits after LLDP is turned off on it before it can start again.', 1, 10, 2, 's'),
-      llNum('txDelay', 'Transmit Delay', 'The least time between two LLDP frames on a port when something changes. At most a quarter of the TLV Advertise Interval.', 1, 8192, 2, 's'),
-      settingRow('lldp:chassis', 'Chassis ID Advertisement', 'What LLDP sends as this switch\u2019s ID: its MAC address (the default) or its host name.',
-        ll.chassisId == null ? { v: 'Not reported' } : { cellNode: selectSet([{ label: 'MAC Address', value: 'mac' }, { label: 'Host Name', value: 'hostName' }], ll.chassisId,
+      llNum('txInterval', 'TLV advertise interval', 'How often each port sends what LLDP tells about this switch.', 5, 32768, 30, 's'),
+      llNum('notifyInterval', 'Topology change SNMP notification interval', 'The least time between two SNMP notices that a port\u2019s neighbours changed.', 5, 3600, 5, 's'),
+      llNum('holdMultiplier', 'Hold multiplier', 'How many intervals a neighbour keeps what this switch told it before it forgets it.', 2, 10, 4),
+      llNum('reinitDelay', 'Reinitializing delay', 'How long a port waits after LLDP is turned off on it before it can start again.', 1, 10, 2, 's'),
+      llNum('txDelay', 'Transmit delay', 'The least time between two LLDP frames on a port when something changes. At most a quarter of the TLV advertise interval.', 1, 8192, 2, 's'),
+      settingRow('lldp:chassis', 'Chassis ID advertisement', 'What LLDP sends as this switch\u2019s ID: its MAC address (the default) or its host name.',
+        ll.chassisId == null ? { v: 'Not reported' } : { cellNode: choiceSet([{ label: 'MAC address', value: 'mac' }, { label: 'Host name', value: 'hostName' }], ll.chassisId,
           llWrite((v) => ({ chassisId: v }), 'Set the chassis ID'), 'Chassis ID advertisement'), sig: 'ch:' + ll.chassisId }),
-      llNum('medFastStart', 'Fast Start Repeat Count', 'LLDP-MED: how many frames a port sends, one a second, when a phone or other LLDP-MED device is plugged in.', 1, 10, 3, 'times')
+      llNum('medFastStart', 'Fast start repeat count', 'LLDP-MED: how many frames a port sends, one a second, when a phone or other LLDP-MED device is plugged in.', 1, 10, 3, 'times')
     ]));
     if (llOff && !s._ktReconcile) body.appendChild(offNote('Turn on LLDP to set its timers, chassis ID and LLDP-MED fast start',
       [ll.txInterval != null && ll.txInterval !== 30 && 'advertise every ' + ll.txInterval + ' s', ll.holdMultiplier != null && ll.holdMultiplier !== 4 && 'hold multiplier ' + ll.holdMultiplier,
         ll.chassisId === 'hostName' && 'host name as chassis ID']));
-    sub('CDP', 'For every port.');
+    sub('CDP Properties', 'For every port.');
     mountSettings(body, s, p, 'ports:cdp', [
-      settingRow('global:cdp', 'CDP', 'The same as LLDP, in Cisco\u2019s own protocol. IP phones use it to find the voice VLAN.',
-        pfSwitch(d.cdp && d.cdp.enabled, 'CDP', '/api/ports/global', { feature: 'cdp' }, true))
+      settingRow('global:cdp', 'CDP status', 'The same as LLDP, in Cisco\u2019s own protocol. IP phones use it to find the voice VLAN.',
+        pfSwitch(d.cdp && d.cdp.enabled, 'CDP status', '/api/ports/global', { feature: 'cdp' }, true))
     ]);
     const udSteps = [7, 15, 30, 60];
     if (ud.messageTimeSec != null && udSteps.indexOf(ud.messageTimeSec) < 0) udSteps.push(ud.messageTimeSec);
-    sub('UDLD', 'For every port. One port\u2019s own UDLD is on its Port tab.');
-    mountSettings(body, s, p, 'ports:udld', [
-      settingRow('udld', 'UDLD', 'Checks that each fibre link works in both directions. Normal reports a one-way link; aggressive also shuts the port down. Copper ports follow their own setting.',
-        ud.mode == null ? { v: 'Not reported' } : { cellNode: selectSet(['normal', 'aggressive', 'disabled'].map((k) => ({ label: UDLD_WORDS[k], value: k })), ud.mode,
-          (v, btn) => panelWrite('portfeatures', btn, s, '/api/ports/udld', { mode: v }, 'Set UDLD'), 'UDLD for the whole switch'), sig: 'udld:' + ud.mode })
-    ].concat(udOff ? [] : [
-      settingRow('udld:time', 'UDLD message every', 'How often each port sends its UDLD probe.',
-        ud.messageTimeSec == null ? { v: 'Not reported' } : { cellNode: selectSet(udSteps.sort((a, b) => a - b).map((n) => ({ label: n + ' s', value: String(n) })), ud.messageTimeSec,
-          (v, btn) => panelWrite('portfeatures', btn, s, '/api/ports/udld', { messageTimeSec: Number(v) }, 'Set the UDLD message time'), 'UDLD message time'), sig: 'udldt:' + ud.messageTimeSec })
-    ]));
-    if (udOff && !s._ktReconcile) body.appendChild(offNote('Set UDLD to Normal or Aggressive to set how often it sends its probe',
+    // The switch's UDLD Global Settings: Message Time, then Fiber Port
+    // Settings with the default state as its three radio buttons.
+    sub('UDLD Global Settings', 'For every port. One port\u2019s own UDLD is on its Port tab.');
+    if (!udOff) {
+      mountSettings(body, s, p, 'ports:udldtime', [
+        settingRow('udld:time', 'Message time', 'How often each port sends its UDLD probe.',
+          ud.messageTimeSec == null ? { v: 'Not reported' } : { cellNode: selectSet(udSteps.sort((a, b) => a - b).map((n) => ({ label: n + ' s', value: String(n) })), ud.messageTimeSec,
+            (v, btn) => panelWrite('portfeatures', btn, s, '/api/ports/udld', { messageTimeSec: Number(v) }, 'Set the UDLD message time'), 'UDLD message time'), sig: 'udldt:' + ud.messageTimeSec })
+      ]);
+    } else if (!s._ktReconcile) body.appendChild(offNote('Set the fiber port UDLD default state to Normal or Aggressive to set how often it sends its probe',
       [ud.messageTimeSec != null && ud.messageTimeSec !== 15 && 'a probe every ' + ud.messageTimeSec + ' s']));
-    sub('Green Ethernet', 'For every port. One port\u2019s own energy saving and Green Ethernet are on its Green Ethernet tab.');
+    sub('Fiber Port Settings', '');
+    mountSettings(body, s, p, 'ports:udld', [
+      settingRow('udld', 'Fiber port UDLD default state', 'Checks that each fibre link works in both directions. Normal reports a one-way link; aggressive also shuts the port down. Copper ports follow their own setting.',
+        ud.mode == null ? { v: 'Not reported' } : { cellNode: choiceSet(['disabled', 'normal', 'aggressive'].map((k) => ({ label: UDLD_WORDS[k], value: k })), ud.mode,
+          (v, btn) => panelWrite('portfeatures', btn, s, '/api/ports/udld', { mode: v }, 'Set UDLD'), 'Fiber port UDLD default state'), sig: 'udld:' + ud.mode })
+    ]);
+    sub('Green Ethernet Properties', 'For every port. One port\u2019s own energy saving and Green Ethernet are on its Green Ethernet tab.');
     mountSettings(body, s, p, 'ports:green', [
-      settingRow('global:eee', 'Energy saving (EEE)', 'Copper ports sleep between packets. Turn it off if a device drops its link.',
-        pfSwitch(d.eee && d.eee.enabled, 'energy saving', '/api/ports/global', { feature: 'eee' })),
-      settingRow('green:ed', 'Energy detect', 'Ports with nothing plugged in power down.',
-        pfSwitch(gr.energyDetect, 'energy detect', '/api/ports/green', {}, false, 'energyDetect')),
+      settingRow('green:ed', 'Energy detect mode', 'Ports with nothing plugged in power down.',
+        pfSwitch(gr.energyDetect, 'energy detect mode', '/api/ports/green', {}, false, 'energyDetect')),
       settingRow('green:sr', 'Short reach', 'Ports on a short cable use less power. Each port\u2019s own setting decides where it applies.',
-        pfSwitch(gr.shortReach, 'short reach', '/api/ports/green', {}, false, 'shortReach'))
+        pfSwitch(gr.shortReach, 'short reach', '/api/ports/green', {}, false, 'shortReach')),
+      settingRow('global:eee', '802.3 Energy Efficient Ethernet (EEE)', 'Copper ports sleep between packets. Turn it off if a device drops its link.',
+        pfSwitch(d.eee && d.eee.enabled, '802.3 Energy Efficient Ethernet (EEE)', '/api/ports/global', { feature: 'eee' }))
     ]);
     // rlGreenEthCurrentMaxEnergyConsumption is the most the ports could use
     // without Green Ethernet, not a measurement, so no saving is worked out
@@ -586,16 +588,14 @@
     if (!s._ktReconcile && gr.powerNowMw != null) body.appendChild(el('div', 'card-sub', 'The ports use ' + watts(gr.powerNowMw) + ' now' +
       (gr.powerWithoutMw ? '; the switch puts the most they could use without Green Ethernet at ' + watts(gr.powerWithoutMw) : '') +
       (gr.savedWh != null ? '. Saved by Green Ethernet so far: ' + grouped(gr.savedWh) + ' Wh' : '') + '.'));
-    sub('Loopback detection', 'For every port. One port\u2019s own loopback detection is on its Port tab.');
-    const lbdSteps = [5, 10, 15, 20, 30, 45, 60];
-    if (lb.intervalSec != null && lbdSteps.indexOf(lb.intervalSec) < 0) lbdSteps.push(lb.intervalSec);
+    sub('Loopback Detection Settings', 'For every port. One port\u2019s own loopback detection is on its Port tab.');
     mountSettings(body, s, p, 'ports:loops', [
       settingRow('lbd', 'Loopback detection', 'Each port sends a test frame now and then. A port that gets its own frame back is in a loop, and the switch shuts it down.',
         pfSwitch(lb.enabled, 'loopback detection', '/api/ports/loopback', {}, true))
     ].concat(lbOff ? [] : [
-      settingRow('lbd:int', 'Check every', 'How often each port sends its test frame.',
-        lb.intervalSec == null ? { v: 'Not reported' } : { cellNode: selectSet(lbdSteps.sort((a, b) => a - b).map((n) => ({ label: n + ' s', value: String(n) })), lb.intervalSec,
-          (v, btn) => panelWrite('portfeatures', btn, s, '/api/ports/loopback', { intervalSec: Number(v) }, 'Set the loopback check'), 'Loopback check interval'), sig: 'lbdint:' + lb.intervalSec })
+      settingRow('lbd:int', 'Detection interval', 'How often each port sends its test frame, 5 to 60 seconds. The switch\u2019s default is 30.',
+        lb.intervalSec == null ? { v: 'Not reported' } : { cellNode: numberSet(lb.intervalSec, 5, 60,
+          (n, btn) => panelWrite('portfeatures', btn, s, '/api/ports/loopback', { intervalSec: n }, 'Set the detection interval'), 'Detection interval, seconds', 's'), sig: 'lbdint:' + lb.intervalSec })
     ]));
     if (lbOff && !s._ktReconcile) body.appendChild(offNote('Turn on loopback detection to set how often it checks',
       [lb.intervalSec != null && lb.intervalSec !== 30 && 'a check every ' + lb.intervalSec + ' s']));
@@ -607,31 +607,33 @@
         toggleCell(j.afterRestart, (btn) => panelWrite('portfeatures', btn, s, '/api/ports/jumbo', { on: !j.afterRestart },
           (j.afterRestart ? 'Turn off' : 'Turn on') + ' jumbo frames'), { label: 'Jumbo frames after restart' }))
     ]);
-    // A port shut down for a problem shows above the recovery settings; the
-    // sub-heading stays when none is, so the page says so.
+    // The switch's Error Recovery Settings, in its order: the interval and
+    // the causes that recover by themselves, then the shut-down ports.
+    sub('Automatic ErrDisable Recovery', 'The problems a shut-down port recovers from by itself.');
+    if (!s._ktReconcile) {
+      p._edInt = el('input'); p._edInt.type = 'number'; p._edInt.min = '30'; p._edInt.max = '86400';
+      p._edInt.value = ed.intervalSec == null ? '' : String(ed.intervalSec);
+      p._edInt.setAttribute('aria-label', 'Automatic recovery interval, in seconds');
+      p._edSet = el('button', 'btn head-btn', 'Set'); p._edSet.type = 'button'; p._edSet.dataset.restLabel = 'Set';
+      p._edSet.addEventListener('click', (e) => panelWrite('portfeatures', e.currentTarget, s, '/api/ports/errdisable/interval', { seconds: Number(p._edInt.value) }, 'Set the interval'));
+      p._edCtl = el('span', 'set-ctl'); p._edCtl.appendChild(p._edInt); p._edCtl.appendChild(p._edSet);
+    }
+    if (document.activeElement !== p._edInt && ed.intervalSec != null && p._edSeen !== ed.intervalSec) { p._edSeen = ed.intervalSec; p._edInt.value = String(ed.intervalSec); }
+    const causeRank = (c) => { const i = CAUSE_ORDER.indexOf(c.cause); return i < 0 ? CAUSE_ORDER.length : i; };
+    mountSettings(body, s, p, 'ports:causes', [settingRow('interval', 'Automatic recovery interval', 'Seconds a shut-down port waits before the switch turns it back on, 30 to 86400. The switch\u2019s default is 300.',
+      { cellNode: p._edCtl, sig: 'edctl' })].concat(ed.causes.slice().sort((a, b) => causeRank(a) - causeRank(b)).map((c) =>
+      settingRow('cause:' + c.id, CAUSE_WORDS[c.cause] || c.cause, 'Recovers by itself after the wait.', pfSwitch(c.recover, 'recovery', '/api/ports/errdisable/cause', { cause: c.cause })))));
+    // The shut-down ports: the sub-heading stays when none is, so the page says so.
     if (s._ktReconcile && p._edShape !== ed.ports.length > 0) { s._ktStructural = true; return; }
     p._edShape = ed.ports.length > 0;
-    sub('Shut-down ports', ed.ports.length ? 'Ports the switch turned off because of a problem.' : 'None: the switch has not turned off any port because of a problem.');
+    sub('Suspended (errDisabled) Interface Table', ed.ports.length ? 'Ports the switch turned off because of a problem.' : 'None: the switch has not turned off any port because of a problem.');
     if (ed.ports.length) {
-      mountInto(body, s, p, 'ports:errdis', ['Port', 'Reason', 'Comes back'], ed.ports.map((x) => ({
+      mountInto(body, s, p, 'ports:errdis', ['Interface', 'Suspension reason', 'Comes back'], ed.ports.map((x) => ({
         key: 'ed:' + x.ifIndex,
         cells: [{ v: portNameOf(s, x.ifIndex), mono: true }, { pill: 'crit', v: CAUSE_WORDS[x.reason] || x.reason || '' },
           { v: x.recover ? (x.secondsLeft == null ? 'Yes' : 'In ' + x.secondsLeft + ' s') : 'No, turn it back on by hand' }]
       })));
     }
-    sub('Automatic recovery', 'The problems a shut-down port recovers from by itself.');
-    if (!s._ktReconcile) {
-      p._edInt = el('input'); p._edInt.type = 'number'; p._edInt.min = '30'; p._edInt.max = '86400';
-      p._edInt.value = ed.intervalSec == null ? '' : String(ed.intervalSec);
-      p._edInt.setAttribute('aria-label', 'Wait before recovery, in seconds');
-      p._edSet = el('button', 'btn head-btn', 'Set'); p._edSet.type = 'button'; p._edSet.dataset.restLabel = 'Set';
-      p._edSet.addEventListener('click', (e) => panelWrite('portfeatures', e.currentTarget, s, '/api/ports/errdisable/interval', { seconds: Number(p._edInt.value) }, 'Set the wait'));
-      p._edCtl = el('span', 'set-ctl'); p._edCtl.appendChild(p._edInt); p._edCtl.appendChild(p._edSet);
-    }
-    if (document.activeElement !== p._edInt && ed.intervalSec != null && p._edSeen !== ed.intervalSec) { p._edSeen = ed.intervalSec; p._edInt.value = String(ed.intervalSec); }
-    mountSettings(body, s, p, 'ports:causes', [settingRow('interval', 'Wait before recovery', 'Seconds a shut-down port waits before the switch turns it back on.',
-      { cellNode: p._edCtl, sig: 'edctl' })].concat(ed.causes.map((c) =>
-      settingRow('cause:' + c.id, CAUSE_WORDS[c.cause] || c.cause, 'Recovers by itself after the wait.', pfSwitch(c.recover, 'recovery', '/api/ports/errdisable/cause', { cause: c.cause })))));
 
   }
 

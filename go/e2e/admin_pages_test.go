@@ -20,7 +20,7 @@ func TestSystemSettingsShowsAndSetsTheLocation(t *testing.T) {
 	pop.ToBeHidden()
 	c.GetByRole("row", Name(R(`^System Location`))).ToContainText("Rack 2, lab")
 	// The login and welcome banners sit on the same page, as on the switch.
-	p.GetByText("Custom Banner Settings", Exact()).ToBeVisible()
+	p.GetByRole("heading", Name("Custom Banner Settings")).ToBeVisible()
 }
 
 func TestSystemSettingsHostNameBackToDefault(t *testing.T) {

@@ -118,7 +118,7 @@
         turnOn.appendChild(sel); turnOn.appendChild(go);
       }
     }
-    sub('IPv6 interfaces', 'The switch answers on IPv6 only where it is turned on. ' + (d.forwarding ? 'It routes IPv6 between them.' : 'It does not route IPv6 between them.'), turnOn);
+    sub('IPv6 Interface Table', 'The switch answers on IPv6 only where it is turned on. ' + (d.forwarding ? 'It routes IPv6 between them.' : 'It does not route IPv6 between them.'), turnOn);
     const addrRows = [];
     mountInto(body, s, p, 'v6:ifs', ['Interface', 'IPv6', 'Link-local address', 'Global addresses', 'Autoconfig', 'DHCPv6', ''], summary.map((r) => ({
       key: 'i:' + r.ifIndex,
@@ -129,7 +129,7 @@
     })));
     for (const r of summary) for (const g of r.global) addrRows.push(Object.assign({ ifIndex: r.ifIndex }, g));
     if (addrRows.length) {
-      sub('IPv6 addresses', 'The switch\u2019s own global addresses.');
+      sub('IPv6 Address Table', 'The switch\u2019s own global addresses.');
       mountInto(body, s, p, 'v6:addrs', ['Interface', 'Address', 'From', ''], addrRows.map((a) => {
         const locked = mgmt && a.address === mgmt;
         return {
@@ -144,7 +144,7 @@
     }
     // ---- static routes ----
     const routes = d.staticRoutes || [];
-    sub('IPv6 static routes', routes.length ? 'set by hand; a route is used once its next hop answers' : 'none yet');
+    sub('IPv6 Forwarding Table', routes.length ? 'set by hand; a route is used once its next hop answers' : 'none yet');
     if (routes.length) {
       mountInto(body, s, p, 'v6:routes', ['Destination', 'Next hop', 'Interface', 'Metric', 'Status', ''], routes.map((r) => ({
         key: 'r:' + r.index,
@@ -184,7 +184,7 @@
 
     // ---- DNS servers ----
     const dns = d.dnsServers || [];
-    sub('IPv6 DNS servers', dns.length ? 'the switch asks these to look up names' : 'none yet');
+    sub('DNS Server Table (IPv6)', dns.length ? 'the switch asks these to look up names' : 'none yet');
     if (dns.length) {
       mountInto(body, s, p, 'v6:dns', ['Address', 'From', ''], dns.map((r) => ({
         key: 'd:' + r.index,

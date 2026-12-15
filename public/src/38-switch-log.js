@@ -73,7 +73,7 @@
       .filter(([n]) => n).map(([n, w]) => grouped(n) + ' ' + w) : [];
     p._slSwitch.textContent = 'In memory now.' + (counted.length ? ' The switch\u2019s own counters since it started: ' + counted.join(', ') + '.' : '');
 
-    sub('What the switch keeps', 'The lowest severity it writes to each place. Changing it changes the running configuration.');
+    sub('Log Settings', 'The lowest severity it writes to each place. Changing it changes the running configuration.');
     const lv = d.levels || {};
     const opts = LOG_LEVELS.map(([value, label]) => ({ label, value }));
     const levelCell = (key, what) => (lv[key] == null ? { v: 'Not reported' } : {
@@ -81,9 +81,9 @@
       sig: 'lvl:' + key + ':' + lv[key]
     });
     mountSettings(body, s, p, 'logs:levels', [
-      settingRow('lvl:buffer', 'Memory', 'The messages listed below. Cleared when the switch restarts.', levelCell('buffer', 'memory log')),
-      settingRow('lvl:flash', 'Flash', 'A log file that survives a restart' + (d.file && d.file.logged != null ? '; ' + grouped(d.file.logged) + ' messages written so far' : '') + '.', levelCell('flash', 'flash log')),
-      settingRow('lvl:console', 'Console', 'The serial console. Set from the command line.', { v: LOG_LEVEL_WORDS[lv.console] || 'Not reported' })
+      settingRow('lvl:buffer', 'RAM memory logging', 'The messages listed below. Cleared when the switch restarts.', levelCell('buffer', 'memory log')),
+      settingRow('lvl:flash', 'Flash memory logging', 'A log file that survives a restart' + (d.file && d.file.logged != null ? '; ' + grouped(d.file.logged) + ' messages written so far' : '') + '.', levelCell('flash', 'flash log')),
+      settingRow('lvl:console', 'Console logging', 'The serial console. Set from the command line.', { v: LOG_LEVEL_WORDS[lv.console] || 'Not reported' })
     ]);
 
     sub('Messages', entries.length ? nOf(entries.length, 'message', 'messages') + ', newest first. Times are the switch’s clock.' : '');

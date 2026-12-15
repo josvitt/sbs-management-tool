@@ -2038,7 +2038,8 @@ and `stack-actions`, section 3d):
   put back is accepted too. The app reads them into `stackOrder`: a top
   unit set on the switch starts the stack picture, which otherwise follows
   the stack cables (v2.99). Since v2.99 the app does not set them (Joe: not
-  needed); `stack-probe --order` still tries them.
+  needed). The one-off lab probe that tried them (`stack-probe --order`)
+  was removed in the 15 Dec 2026 cleanup; it is in git history.
 - Setting them changes nothing else that SNMP shows: `rlPhdStackOrderTable`
   (`.53.6`) stays empty and `rlPhdStackOrderPermutation` (`.53.18.0`) stays
   `01 02 ff 00`.
@@ -2058,7 +2059,8 @@ budget). The 30-second probe used to GET `pethMainPseConsumptionPower.1` only,
 so on a stack the history counted unit 1 alone every 30 s and both units at
 each full read (which adds every row), and the PoE graph jumped between the
 two. The probe now walks the column (one GETBULK, at most 8 rows) and records
-the total. The lab test `poe-total-probe` (read only) checks it on the switch.
+the total. The read-only lab probe `poe-total-probe` checked it on the switch
+(removed in the 15 Dec 2026 cleanup; it is in git history).
 
 ## IPv6 first hop security (`reads/fhs.go`, `44-fhs.js`, v2.105)
 

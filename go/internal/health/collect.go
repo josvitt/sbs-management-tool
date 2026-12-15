@@ -455,15 +455,6 @@ func (k *collector) modeDetail(mode string) {
 	}
 }
 
-func contains(list []string, s string) bool {
-	for _, x := range list {
-		if x == s {
-			return true
-		}
-	}
-	return false
-}
-
 // collect is health.collect.
 func (k *collector) collect() map[string]any {
 	k.h = newHealth()

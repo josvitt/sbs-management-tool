@@ -166,6 +166,58 @@
   }
 
   /**
+   * A choice from a short fixed list, drawn as the switch's own radio
+   * buttons are: every choice in view, in the switch's order, one picked
+   * (a segmented control, `.seg-pick`, of real radio buttons, so arrow keys
+   * move between them). Returns { node, value(), onChange(fn) }. Use it in
+   * a form where the switch's page has radio buttons; choiceSet is the
+   * same with Set, for a setting row.
+   */
+  let choiceSeq = 0;
+  function choicePick(options, current, label) {
+    const group = el('span', 'seg-pick');
+    group.setAttribute('role', 'radiogroup');
+    if (label) group.setAttribute('aria-label', label);
+    const name = 'choice-' + (++choiceSeq);
+    const radios = options.map((o) => {
+      const lab = el('label', 'seg-opt');
+      const r = el('input');
+      r.type = 'radio'; r.name = name; r.value = String(o.value);
+      r.checked = String(o.value) === String(current);
+      lab.appendChild(r);
+      lab.appendChild(el('span', null, o.label));
+      group.appendChild(lab);
+      return r;
+    });
+    const value = () => { const r = radios.find((x) => x.checked); return r ? r.value : String(current); };
+    return { node: group, value, onChange: (fn) => { for (const r of radios) r.addEventListener('change', () => fn(value())); } };
+  }
+
+  /**
+   * choicePick with its Set button, for a setting row (same arguments as
+   * selectSet): Set stays off until the choice differs from `current`. Use
+   * it where the switch's page offers the choices as radio buttons; a long
+   * list stays a select (selectSet). `opts.confirm` makes Set ask twice
+   * (withConfirm's options), for a change that disturbs the network.
+   */
+  function choiceSet(options, current, apply, label, opts) {
+    opts = opts || {};
+    const wrap = el('span', 'set-ctl');
+    const pick = choicePick(options, current, label);
+    const btn = el('button', 'btn head-btn', 'Set');
+    btn.type = 'button';
+    btn.dataset.restLabel = 'Set';
+    btn.disabled = true;
+    pick.onChange((v) => { btn.disabled = v === String(current); });
+    const go = (e) => { const v = pick.value(); if (v !== String(current)) apply(v, e && e.currentTarget ? e.currentTarget : btn); };
+    if (opts.confirm) withConfirm(btn, go, Object.assign({ label: 'Set' }, opts.confirm));
+    else btn.addEventListener('click', go);
+    wrap.appendChild(pick.node);
+    wrap.appendChild(btn);
+    return wrap;
+  }
+
+  /**
    * A whole number with Set: the box shows the switch's value, and Set
    * turns on once it holds a different number within min..max.
    * apply(n, btn) sends it. With `none` (its words, "No limit"), an empty

@@ -11,7 +11,7 @@ func TestMstpPropertiesSetsTheRegion(t *testing.T) {
 	p := open(t)
 	openSection(p, "Spanning Tree", "MSTP", "MSTP Properties")
 	c := p.Locator("#card-b_mstpprops")
-	c.GetByText(R(`^The switch runs Rapid PVST\+`)).ToBeVisible()
+	c.GetByText(R(`^The switch runs Rapid Per VLAN STP`)).ToBeVisible()
 	c.GetByRole("row", Name(R(`^IST Master`))).ToContainText("32768-00:00:5e:00:53:01")
 	c.GetByRole("row", Name(R(`^Region Name`))).GetByRole("button", Name("Change")).Click()
 	pop := p.GetByRole("dialog", Name("Region Name"))

@@ -219,3 +219,11 @@ func runningLines(k *labkit.Kit, words ...string) string {
 	}
 	return labkit.JSON(got)
 }
+
+// orOK is a write's error text, or "ok" when it has none.
+func orOK(s string) string {
+	if s == "" {
+		return "ok"
+	}
+	return s
+}
