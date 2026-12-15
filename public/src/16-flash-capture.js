@@ -92,6 +92,7 @@
     mactables: { state: '_mactables', url: '/api/mac-tables/status', collected: 'mactables', words: 'the MAC address table settings' },
     // No panel of its own: the CDP Interface Settings, Local Information and Statistics pages draw from it.
     cdpsettings: { state: '_cdp', url: '/api/cdp/status', collected: 'cdpsettings', words: 'the CDP settings' },
+    vlanmore: { state: '_vlm', url: '/api/vlan-more/status', collected: 'vlanMore', words: 'the private VLAN, multicast TV VLAN and VLAN translation settings' },
     // No panel of its own: the Smartport Properties, Smartport Type Settings and Interface Settings pages draw from it.
     smartport: { state: '_smartport', url: '/api/smartport/status', collected: 'smartport', words: 'the Smartport settings' }
   };

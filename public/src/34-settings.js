@@ -245,36 +245,111 @@
   }
 
   /**
-   * A whole number with Set: the box shows the switch's value, and Set
-   * turns on once it holds a different number within min..max.
-   * apply(n, btn) sends it. With `none` (its words, "No limit"), an empty
-   * box is a value too: the setting's "none", shown as the placeholder and
-   * sent as null; current null means the switch has it so.
+   * The switch's own hint beside a number box, as its web page prints it:
+   * "(Range: 5 - 32768, Default: 30)". `dflt` is left out when the switch
+   * names none. Shared by numberSet and numberField, so every number box in
+   * the app says its limits the same way.
    */
-  function numberSet(current, min, max, apply, label, unit, none) {
+  function rangeHint(min, max, dflt) {
+    const parts = [];
+    if (min != null && max != null) parts.push('Range: ' + min + ' - ' + max);
+    if (dflt != null && dflt !== '') parts.push('Default: ' + dflt);
+    return parts.length ? el('span', 'set-hint', '(' + parts.join(', ') + ')') : null;
+  }
+
+  /**
+   * A whole number with Set, laid out as the switch's web page has it: the
+   * box, its unit, Set, then the range and default (rangeHint). The box
+   * shows the switch's value, and Set turns on once it holds a different
+   * number within min..max. apply(n, btn) sends it.
+   *
+   * opts (all optional):
+   *   unit   the unit after the box ("s", "min", "%").
+   *   dflt   the switch's default, shown in the hint.
+   *   preset the GUI's radio pair for a timer or a limit: a choice that
+   *          stands for one fixed value, and "User Defined", which opens the
+   *          box. { label: 'Use Default' | 'No Limitation' | 'Immediate',
+   *          value }: value null means "none" (sent as null). With
+   *          useDefault: true the preset is "Use Default", worth `dflt`.
+   *          The box is greyed while the preset is picked; Set sends the
+   *          preset's value.
+   */
+  function numberSet(current, min, max, apply, label, opts) {
+    // A bare string is the unit, as callers wrote it before opts.
+    opts = typeof opts === 'string' ? { unit: opts } : (opts || {});
+    const preset = opts.preset || (opts.useDefault && opts.dflt != null ? { label: 'Use Default', value: opts.dflt } : null);
     const wrap = el('span', 'set-ctl');
     const box = el('input');
     box.type = 'number'; box.min = String(min); box.max = String(max); box.step = '1';
-    box.value = current == null ? '' : String(current);
     box.className = 'set-num';
     if (label) box.setAttribute('aria-label', label);
     const btn = el('button', 'btn head-btn', 'Set');
     btn.type = 'button';
     btn.dataset.restLabel = 'Set';
     btn.disabled = true;
-    if (none) box.placeholder = none;
-    // undefined: not a value; null: none (only with `none`).
+    // The pair: which of its two choices the switch's value is.
+    let usePreset = !!preset && (current === preset.value || current == null);
+    // While the preset is picked the greyed box shows the default, when the
+    // switch names one, else nothing ("No Limit" is not a number to show).
+    const presetShows = () => (opts.dflt != null ? String(opts.dflt) : '');
+    box.value = usePreset ? presetShows() : (current == null ? '' : String(current));
+    // undefined: not a value.
     const read = () => {
-      if (box.value === '') return none ? null : undefined;
+      if (usePreset) return preset.value;
+      if (box.value === '') return undefined;
       const n = Number(box.value);
       return Number.isInteger(n) && n >= min && n <= max ? n : undefined;
     };
-    box.addEventListener('input', () => { const n = read(); btn.disabled = n === undefined || n === current; });
+    const sync = () => { const n = read(); btn.disabled = n === undefined || n === current; };
+    if (preset) {
+      const seg = el('span', 'seg set-pair');
+      seg.setAttribute('role', 'group');
+      if (label) seg.setAttribute('aria-label', label);
+      const pick = (on) => {
+        usePreset = on;
+        box.disabled = on;
+        presetBtn.setAttribute('aria-pressed', String(on));
+        userBtn.setAttribute('aria-pressed', String(!on));
+        if (on) box.value = presetShows();
+        if (!on && box.value === '') box.value = String(opts.dflt != null ? opts.dflt : min);
+        sync();
+      };
+      const presetBtn = el('button', null, preset.label);
+      const userBtn = el('button', null, 'User Defined');
+      for (const b of [presetBtn, userBtn]) { b.type = 'button'; seg.appendChild(b); }
+      presetBtn.addEventListener('click', () => pick(true));
+      userBtn.addEventListener('click', () => { pick(false); box.focus(); });
+      wrap.appendChild(seg);
+      presetBtn.setAttribute('aria-pressed', String(usePreset));
+      userBtn.setAttribute('aria-pressed', String(!usePreset));
+      box.disabled = usePreset;
+    }
+    box.addEventListener('input', sync);
     btn.addEventListener('click', () => { const n = read(); if (n !== undefined && n !== current) apply(n, btn); });
     wrap.appendChild(box);
-    if (unit) wrap.appendChild(el('span', 'set-unit', unit));
+    if (opts.unit) wrap.appendChild(el('span', 'set-unit', opts.unit));
     wrap.appendChild(btn);
+    const hint = rangeHint(min, max, opts.dflt);
+    if (hint) wrap.appendChild(hint);
     return wrap;
+  }
+
+  /**
+   * A whole number box for a popout form, with its limits (min, max) and
+   * the switch's range and default hint under it, as numberSet has them.
+   */
+  function numberBox(value, min, max, label) {
+    const i = el('input'); i.type = 'number'; i.min = String(min); i.max = String(max); i.step = '1';
+    if (label) i.setAttribute('aria-label', label);
+    i.value = value == null ? '' : String(value);
+    return i;
+  }
+  /** field() for a numberBox: its label, the box, and the range and default hint. */
+  function numberField(labelText, box, dflt) {
+    const f = field(labelText, box);
+    const hint = rangeHint(box.min === '' ? null : box.min, box.max === '' ? null : box.max, dflt);
+    if (hint) f.appendChild(hint);
+    return f;
   }
 
   /** A phrase with its first letter in capitals ("delivering power" -> "Delivering power"). */

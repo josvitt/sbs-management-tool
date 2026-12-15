@@ -1,0 +1,38 @@
+{
+ "name": "POST /api/smartport/properties",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/smartport/properties",
+  "body": {
+   "detect": {
+    "ap": true,
+    "host": true,
+    "ipPhone": true,
+    "ipPhoneDesktop": true,
+    "router": false,
+    "switch": true
+   },
+   "target": {
+    "host": "192.0.2.10",
+    "port": 161,
+    "version": "2c"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "detect": {
+    "ap": true,
+    "host": true,
+    "ipPhone": true,
+    "ipPhoneDesktop": true,
+    "router": false,
+    "switch": true
+   },
+   "ok": true,
+   "refused": []
+  }
+ }
+}

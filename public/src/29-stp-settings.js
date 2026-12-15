@@ -193,18 +193,18 @@
       // out while it is the root. 802.1D holds them to 2 x (Forward Delay - 1)
       // >= Max Age >= 2 x (Hello Time + 1); the server checks that before sending.
       const tm = d.timers || {};
-      const timer = (key, title, desc, min, max) => settingRow('t:' + key, title, desc + ' Range ' + min + ' to ' + max + ' seconds.',
+      const timer = (key, title, desc, min, max, dflt) => settingRow('t:' + key, title, desc,
         tm[key] == null ? { v: 'Not reported' } : { cellNode: numberSet(tm[key], min, max,
-          (n, btn) => panelWrite('stpsettings', btn, s, '/api/stp/global', { [key]: n }, 'Set ' + title.toLowerCase()), title, 's'), sig: key + ':' + tm[key] });
+          (n, btn) => panelWrite('stpsettings', btn, s, '/api/stp/global', { [key]: n }, 'Set ' + title.toLowerCase()), title, { unit: 's', dflt }), sig: key + ':' + tm[key] });
       sub('Bridge Settings', 'Used by every switch in the tree while this one is the root.');
       mountSettings(body, s, p, 'stp:bridge', [
         settingRow('pri', per === 'none' ? 'Priority' : (per === 'vlan' ? 'Priority (the switch)' : 'Priority (every instance)'),
           'The switch with the lowest priority becomes the root bridge. 32768 is the default.' + (per === 'vlan' ? ' VLAN 1, and every VLAN without its own priority below, uses it.' : ''),
           { cellNode: selectSet(bridgePriorityOptions(), String(d.priority == null ? '' : d.priority),
             (v, btn) => panelWrite('stpsettings', btn, s, '/api/stp/priority', { priority: Number(v) }, 'Set the priority'), 'Priority'), sig: 'p:' + d.priority }),
-        timer('helloTime', 'Hello time', 'How often the root sends its spanning tree frames. Default 2.', 1, 10),
-        timer('maxAge', 'Max age', 'How long a switch keeps the root\u2019s last frame before it looks for a new path. Default 20; at least 2 \u00d7 (hello time + 1).', 6, 40),
-        timer('forwardDelay', 'Forward delay', 'How long a port listens, then learns, before it forwards. Default 15; max age is at most 2 \u00d7 (forward delay \u2212 1).', 4, 30)
+        timer('helloTime', 'Hello time', 'How often the root sends its spanning tree frames.', 1, 10, 2),
+        timer('maxAge', 'Max age', 'How long a switch keeps the root\u2019s last frame before it looks for a new path. At least 2 \u00d7 (hello time + 1).', 6, 40, 20),
+        timer('forwardDelay', 'Forward delay', 'How long a port listens, then learns, before it forwards. Max age is at most 2 \u00d7 (forward delay \u2212 1).', 4, 30, 15)
       ]);
     }
 

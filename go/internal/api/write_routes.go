@@ -16,6 +16,7 @@ func (s *Server) writeRoutes() {
 	s.dhcpWrites()
 	s.fhsWrites()
 	s.vlanExtrasWrites()
+	s.vlanMoreWrites()
 	s.logsAndClearWrites()
 	s.monitorWrites()
 	s.phonePowerWrites()
@@ -226,6 +227,45 @@ func (s *Server) vlanExtrasWrites() {
 	})
 	w("/api/vlan-extras/map/remove", "VLAN group mapping removed", func(r *R, b map[string]any) (M, error) {
 		return r.RemoveVlanGroupMap(pick(b, "kind", "ifIndex", "group"))
+	})
+}
+
+// Private VLAN Settings, both Multicast TV VLAN folders and Protocol
+// Handling (reads/vlanmore_write.go).
+var vlanMoreUserError = regexp.MustCompile(`must|There is no|is 0 to|is 1 to|already|can have only|can't be|is not a`)
+
+func (s *Server) vlanMoreWrites() {
+	w := func(path, what string, fn writeFn) {
+		s.writeRoute("vlan-more", path, what, fn, vlanMoreUserError, nil)
+	}
+	type M = reads.M
+	type R = reads.R
+	w("/api/vlan-more/private", "Private VLAN set", func(r *R, b map[string]any) (M, error) {
+		return r.SetPrivateVlan(pick(b, "primary", "isolated", "shared"))
+	})
+	w("/api/vlan-more/private/remove", "Private VLAN removed", func(r *R, b map[string]any) (M, error) {
+		return r.RemovePrivateVlan(pick(b, "primary"))
+	})
+	w("/api/vlan-more/tv-group/add", "Multicast groups mapped to a multicast TV VLAN", func(r *R, b map[string]any) (M, error) {
+		return r.AddTvGroup(pick(b, "vlan", "start", "size", "end"))
+	})
+	w("/api/vlan-more/tv-group/remove", "Multicast groups unmapped from a multicast TV VLAN", func(r *R, b map[string]any) (M, error) {
+		return r.RemoveTvGroup(pick(b, "vlan", "start"))
+	})
+	w("/api/vlan-more/tv-access", "Multicast TV VLAN of an access port set", func(r *R, b map[string]any) (M, error) {
+		return r.SetAccessTvVlan(pick(b, "ifIndex", "vlan"))
+	})
+	w("/api/vlan-more/cpe/add", "CPE VLAN mapped to a multicast TV VLAN", func(r *R, b map[string]any) (M, error) {
+		return r.AddCpeVlan(pick(b, "cpe", "vlan"))
+	})
+	w("/api/vlan-more/cpe/remove", "CPE VLAN mapping removed", func(r *R, b map[string]any) (M, error) {
+		return r.RemoveCpeVlan(pick(b, "cpe"))
+	})
+	w("/api/vlan-more/tv-customer", "Multicast TV VLANs of a customer port set", func(r *R, b map[string]any) (M, error) {
+		return r.SetCustomerTvVlans(pick(b, "ifIndex", "vlans"))
+	})
+	w("/api/vlan-more/tunnel-cos", "Default tunneling CoS set", func(r *R, b map[string]any) (M, error) {
+		return r.SetTunnelCos(pick(b, "cos"))
 	})
 }
 

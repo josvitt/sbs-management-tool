@@ -1,0 +1,57 @@
+{
+ "name": "POST /api/cdp/local",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/cdp/local",
+  "body": {
+   "ifIndex": 1,
+   "target": {
+    "host": "192.0.2.10",
+    "port": 161,
+    "version": "2c"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "addresses": [
+    "192.0.2.10",
+    null,
+    null
+   ],
+   "applianceId": 0,
+   "applianceVlan": 0,
+   "capabilities": [
+    "Router",
+    "Switch",
+    "IGMP"
+   ],
+   "cosUntrusted": 0,
+   "deviceId": "R1uxxxxxxxxx",
+   "deviceIdType": "MAC address",
+   "duplex": "full",
+   "enabled": true,
+   "extendedTrust": "no extended trust",
+   "ifIndex": 1,
+   "nativeVlan": 11,
+   "platform": "Cisco C1300-24MGP-4X (PID:C1300-24MGP-4X)-VSD",
+   "portId": "gi1/0/1",
+   "power": {
+    "availableMw": 30000,
+    "managementId": 32656,
+    "managementLevel": 4294967295,
+    "requestId": 0
+   },
+   "sparePair": {
+    "detectionRequired": false,
+    "pdDesired": false,
+    "pdOperational": false,
+    "supported": false
+   },
+   "sysName": "R9xxxxxxxxxxxxxxxx",
+   "version": "4.1.9.92"
+  }
+ }
+}
