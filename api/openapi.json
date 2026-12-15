@@ -32508,6 +32508,682 @@
     "x-verified": true,
     "x-writes-switch": false
    }
+  },
+  "/api/stp/pvst-ports": {
+   "post": {
+    "operationId": "post_api_stp_pvst_ports",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         },
+         "vlan": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ports": {
+           "items": {
+            "properties": {
+             "designatedBridge": {
+              "anyOf": [
+               {
+                "type": "string"
+               },
+               {
+                "type": "null"
+               }
+              ]
+             },
+             "designatedCost": {
+              "anyOf": [
+               {
+                "type": "integer"
+               },
+               {
+                "type": "null"
+               }
+              ]
+             },
+             "designatedPort": {
+              "anyOf": [
+               {
+                "type": "string"
+               },
+               {
+                "type": "null"
+               }
+              ]
+             },
+             "edge": {
+              "anyOf": [
+               {
+                "type": "boolean"
+               },
+               {
+                "type": "null"
+               }
+              ]
+             },
+             "enabled": {
+              "anyOf": [
+               {
+                "type": "boolean"
+               },
+               {
+                "type": "null"
+               }
+              ]
+             },
+             "forwardTransitions": {
+              "anyOf": [
+               {
+                "type": "integer"
+               },
+               {
+                "type": "null"
+               }
+              ]
+             },
+             "ifIndex": {
+              "type": "integer"
+             },
+             "mode": {
+              "anyOf": [
+               {
+                "type": "string"
+               },
+               {
+                "type": "null"
+               }
+              ]
+             },
+             "pathCost": {
+              "anyOf": [
+               {
+                "type": "integer"
+               },
+               {
+                "type": "null"
+               }
+              ]
+             },
+             "priority": {
+              "anyOf": [
+               {
+                "type": "integer"
+               },
+               {
+                "type": "null"
+               }
+              ]
+             },
+             "role": {
+              "anyOf": [
+               {
+                "type": "string"
+               },
+               {
+                "type": "null"
+               }
+              ]
+             },
+             "state": {
+              "anyOf": [
+               {
+                "type": "string"
+               },
+               {
+                "type": "null"
+               }
+              ]
+             }
+            },
+            "required": [
+             "designatedBridge",
+             "designatedCost",
+             "designatedPort",
+             "edge",
+             "enabled",
+             "forwardTransitions",
+             "ifIndex",
+             "mode",
+             "pathCost",
+             "priority",
+             "role",
+             "state"
+            ],
+            "type": "object"
+           },
+           "type": "array"
+          },
+          "vlan": {
+           "type": "integer"
+          }
+         },
+         "required": [
+          "ports",
+          "vlan"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "target": {
+       "host": "192.0.2.10"
+      },
+      "vlan": 1
+     },
+     "status": 200,
+     "url": "/api/stp/pvst-ports"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
+  "/api/mcast-groups/status": {
+   "post": {
+    "operationId": "post_api_mcast_groups_status",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "filtering": {
+           "anyOf": [
+            {
+             "type": "boolean"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "ip": {
+           "type": "array"
+          },
+          "mac": {
+           "type": "array"
+          },
+          "vlans": {
+           "items": {
+            "properties": {
+             "ipv4": {
+              "anyOf": [
+               {
+                "type": "string"
+               },
+               {
+                "type": "null"
+               }
+              ]
+             },
+             "ipv6": {
+              "anyOf": [
+               {
+                "type": "string"
+               },
+               {
+                "type": "null"
+               }
+              ]
+             },
+             "vlan": {
+              "type": "integer"
+             }
+            },
+            "required": [
+             "ipv4",
+             "ipv6",
+             "vlan"
+            ],
+            "type": "object"
+           },
+           "type": "array"
+          }
+         },
+         "required": [
+          "filtering",
+          "ip",
+          "mac",
+          "vlans"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/mcast-groups/status"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
+  "/api/mcast-groups/mac": {
+   "post": {
+    "operationId": "post_api_mcast_groups_mac",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "mac": {
+          "type": "string"
+         },
+         "static": {
+          "items": {
+           "type": "integer"
+          },
+          "type": "array"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         },
+         "vlan": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "mac",
+         "static",
+         "target",
+         "vlan"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "changed": {
+           "type": "boolean"
+          },
+          "mac": {
+           "type": "string"
+          },
+          "made": {
+           "type": "boolean"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "vlan": {
+           "type": "integer"
+          }
+         },
+         "required": [
+          "changed",
+          "mac",
+          "made",
+          "ok",
+          "vlan"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "mac": "01:00:5e:7f:00:fa",
+      "static": [
+       4
+      ],
+      "target": {
+       "host": "192.0.2.10"
+      },
+      "vlan": 1
+     },
+     "status": 200,
+     "url": "/api/mcast-groups/mac"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/mcast-groups/mac/remove": {
+   "post": {
+    "operationId": "post_api_mcast_groups_mac_remove",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "mac": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         },
+         "vlan": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "mac",
+         "target",
+         "vlan"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "mac": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "vlan": {
+           "type": "integer"
+          }
+         },
+         "required": [
+          "mac",
+          "ok",
+          "vlan"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "before": [
+      {
+       "body": {
+        "mac": "01:00:5e:7f:00:fa",
+        "static": [
+         4
+        ],
+        "target": {
+         "host": "192.0.2.10"
+        },
+        "vlan": 1
+       },
+       "method": "POST",
+       "url": "/api/mcast-groups/mac"
+      }
+     ],
+     "body": {
+      "mac": "01:00:5e:7f:00:fa",
+      "target": {
+       "host": "192.0.2.10"
+      },
+      "vlan": 1
+     },
+     "status": 200,
+     "url": "/api/mcast-groups/mac/remove"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/mcast-groups/ip": {
+   "post": {
+    "operationId": "post_api_mcast_groups_ip",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "group": {
+          "type": "string"
+         },
+         "static": {
+          "items": {
+           "type": "integer"
+          },
+          "type": "array"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         },
+         "vlan": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "group",
+         "static",
+         "target",
+         "vlan"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "changed": {
+           "type": "boolean"
+          },
+          "group": {
+           "type": "string"
+          },
+          "made": {
+           "type": "boolean"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "source": {
+           "type": "string"
+          },
+          "vlan": {
+           "type": "integer"
+          }
+         },
+         "required": [
+          "changed",
+          "group",
+          "made",
+          "ok",
+          "source",
+          "vlan"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "group": "239.255.0.250",
+      "static": [
+       4
+      ],
+      "target": {
+       "host": "192.0.2.10"
+      },
+      "vlan": 1
+     },
+     "status": 200,
+     "url": "/api/mcast-groups/ip"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/mcast-groups/ip/remove": {
+   "post": {
+    "operationId": "post_api_mcast_groups_ip_remove",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "group": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         },
+         "vlan": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "group",
+         "target",
+         "vlan"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "group": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "source": {
+           "type": "string"
+          },
+          "vlan": {
+           "type": "integer"
+          }
+         },
+         "required": [
+          "group",
+          "ok",
+          "source",
+          "vlan"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "before": [
+      {
+       "body": {
+        "group": "239.255.0.250",
+        "static": [
+         4
+        ],
+        "target": {
+         "host": "192.0.2.10"
+        },
+        "vlan": 1
+       },
+       "method": "POST",
+       "url": "/api/mcast-groups/ip"
+      }
+     ],
+     "body": {
+      "group": "239.255.0.250",
+      "target": {
+       "host": "192.0.2.10"
+      },
+      "vlan": 1
+     },
+     "status": 200,
+     "url": "/api/mcast-groups/ip/remove"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
   }
  }
 }

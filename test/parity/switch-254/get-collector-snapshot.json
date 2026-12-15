@@ -8,7 +8,7 @@
  "expect": {
   "status": 200,
   "body": {
-   "at": 1797314996279,
+   "at": 1797316000791,
    "checks": {
     "alerts": [
      {
@@ -18,7 +18,7 @@
       "severity": "warning"
      }
     ],
-    "at": "2026-12-15T06:09:56.279Z",
+    "at": "2026-12-15T06:26:40.791Z",
     "scalars": {},
     "tables": {}
    },
@@ -9917,7 +9917,7 @@
      },
      "ports": []
     },
-    "collectedAt": "2026-12-15T06:09:56.087Z",
+    "collectedAt": "2026-12-15T06:26:40.512Z",
     "complete": true,
     "dhcp": {
      "relay": {
@@ -15068,6 +15068,18 @@
      },
      "units": []
     },
+    "mcastGroups": {
+     "filtering": false,
+     "ip": [],
+     "mac": [],
+     "vlans": [
+      {
+       "ipv4": null,
+       "ipv6": null,
+       "vlan": 1
+      }
+     ]
+    },
     "mgmtSessions": [],
     "model": null,
     "modelPoe": null,
@@ -16719,7 +16731,7 @@
     ],
     "portUtilization": {
      "ports": [],
-     "seconds": 0
+     "seconds": 1
     },
     "ports": {
      "cableTests": [],
@@ -16791,7 +16803,7 @@
       "ports": []
      }
     },
-    "previousElapsedMs": 356,
+    "previousElapsedMs": 538,
     "product": {
      "detected": false,
      "features": {},
@@ -30436,8 +30448,8 @@
      }
     ],
     "readStats": {
-     "ms": 191,
-     "requests": 588,
+     "ms": 279,
+     "requests": 592,
      "settings": true
     },
     "routeTable": [

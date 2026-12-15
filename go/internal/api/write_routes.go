@@ -17,6 +17,7 @@ func (s *Server) writeRoutes() {
 	s.fhsWrites()
 	s.vlanExtrasWrites()
 	s.vlanMoreWrites()
+	s.mcastGroupWrites()
 	s.logsAndClearWrites()
 	s.monitorWrites()
 	s.phonePowerWrites()
@@ -235,6 +236,30 @@ func (s *Server) vlanExtrasWrites() {
 // Private VLAN Settings, both Multicast TV VLAN folders and Protocol
 // Handling (reads/vlanmore_write.go).
 var vlanMoreUserError = regexp.MustCompile(`must|There is no|is 0 to|is 1 to|already|can have only|can't be|is not a`)
+
+var mcastGroupUserError = regexp.MustCompile(`must|There is no|can have only|can't be|did not keep|still has`)
+
+// The Multicast > MAC Group Address and IP Multicast Group Address writes
+// (reads/mcastgroups_write.go).
+func (s *Server) mcastGroupWrites() {
+	w := func(path, what string, fn writeFn) {
+		s.writeRoute("mcast-groups", path, what, fn, mcastGroupUserError, nil)
+	}
+	type M = reads.M
+	type R = reads.R
+	w("/api/mcast-groups/mac", "MAC multicast group set", func(r *R, b map[string]any) (M, error) {
+		return r.SetMacGroup(pick(b, "vlan", "mac", "static", "forbidden"))
+	})
+	w("/api/mcast-groups/mac/remove", "MAC multicast group removed", func(r *R, b map[string]any) (M, error) {
+		return r.RemoveMacGroup(pick(b, "vlan", "mac"))
+	})
+	w("/api/mcast-groups/ip", "IP multicast group set", func(r *R, b map[string]any) (M, error) {
+		return r.SetIpGroup(pick(b, "vlan", "group", "source", "static", "forbidden"))
+	})
+	w("/api/mcast-groups/ip/remove", "IP multicast group removed", func(r *R, b map[string]any) (M, error) {
+		return r.RemoveIpGroup(pick(b, "vlan", "group", "source"))
+	})
+}
 
 func (s *Server) vlanMoreWrites() {
 	w := func(path, what string, fn writeFn) {

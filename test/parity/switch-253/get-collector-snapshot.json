@@ -8,7 +8,7 @@
  "expect": {
   "status": 200,
   "body": {
-   "at": 1797314665261,
+   "at": 1797315541486,
    "checks": {
     "alerts": [
      {
@@ -18,7 +18,7 @@
       "severity": "warning"
      }
     ],
-    "at": "2026-12-15T06:04:25.261Z",
+    "at": "2026-12-15T06:19:01.486Z",
     "scalars": {},
     "tables": {}
    },
@@ -7354,7 +7354,7 @@
       }
      ]
     },
-    "collectedAt": "2026-12-15T06:04:25.016Z",
+    "collectedAt": "2026-12-15T06:19:01.120Z",
     "complete": true,
     "dhcp": {
      "relay": {
@@ -13637,6 +13637,48 @@
       }
      ]
     },
+    "mcastGroups": {
+     "filtering": false,
+     "ip": [],
+     "mac": [],
+     "vlans": [
+      {
+       "ipv4": "mac-group",
+       "ipv6": "mac-group",
+       "vlan": 1
+      },
+      {
+       "ipv4": "mac-group",
+       "ipv6": "mac-group",
+       "vlan": 10
+      },
+      {
+       "ipv4": "mac-group",
+       "ipv6": "mac-group",
+       "vlan": 11
+      },
+      {
+       "ipv4": "mac-group",
+       "ipv6": "mac-group",
+       "vlan": 12
+      },
+      {
+       "ipv4": "mac-group",
+       "ipv6": "mac-group",
+       "vlan": 123
+      },
+      {
+       "ipv4": "mac-group",
+       "ipv6": "mac-group",
+       "vlan": 998
+      },
+      {
+       "ipv4": "mac-group",
+       "ipv6": "mac-group",
+       "vlan": 999
+      }
+     ]
+    },
     "mgmtSessions": [],
     "model": "C1300-24MGP-4X",
     "modelPoe": {
@@ -16034,7 +16076,7 @@
        "tx": 0
       }
      ],
-     "seconds": 0
+     "seconds": 1
     },
     "ports": {
      "cableTests": [
@@ -20401,7 +20443,7 @@
       ]
      }
     },
-    "previousElapsedMs": 449,
+    "previousElapsedMs": 724,
     "product": {
      "detected": true,
      "features": {
@@ -29800,8 +29842,8 @@
      }
     ],
     "readStats": {
-     "ms": 245,
-     "requests": 680,
+     "ms": 365,
+     "requests": 684,
      "settings": true
     },
     "routeTable": [
@@ -38966,7 +39008,7 @@
     "configSaved": false,
     "cpu": 7,
     "cpuPps": 1,
-    "ms": 0,
+    "ms": 3,
     "poeW": 13,
     "reachable": true,
     "uptime": 239218000
