@@ -8,7 +8,7 @@
  "expect": {
   "status": 200,
   "body": {
-   "at": 1797313918630,
+   "at": 1797314647972,
    "checks": {
     "alerts": [
      {
@@ -18,7 +18,7 @@
       "severity": "warning"
      }
     ],
-    "at": "2026-12-15T05:51:58.630Z",
+    "at": "2026-12-15T06:04:07.972Z",
     "scalars": {},
     "tables": {}
    },
@@ -7354,7 +7354,7 @@
       }
      ]
     },
-    "collectedAt": "2026-12-15T05:51:58.353Z",
+    "collectedAt": "2026-12-15T06:04:07.702Z",
     "complete": true,
     "dhcp": {
      "relay": {
@@ -7366,8 +7366,94 @@
       "vlans": []
      },
      "server": {
-      "enabled": null,
-      "supported": null
+      "enabled": false,
+      "supported": true
+     }
+    },
+    "dhcpserver": {
+     "bindings": [],
+     "codeTypes": {
+      "10": "ip-list",
+      "11": "ip-list",
+      "128": "ip",
+      "129": "ip",
+      "13": "integer",
+      "130": "ascii",
+      "131": "ip",
+      "132": "integer",
+      "133": "integer",
+      "134": "integer",
+      "135": "ip",
+      "136": "ip",
+      "14": "ascii",
+      "150": "ip-list",
+      "16": "ip",
+      "17": "ascii",
+      "18": "ascii",
+      "19": "boolean",
+      "2": "integer",
+      "20": "boolean",
+      "209": "ascii",
+      "210": "ascii",
+      "211": "integer",
+      "22": "integer",
+      "23": "integer",
+      "24": "integer",
+      "25": "integer",
+      "26": "integer",
+      "27": "boolean",
+      "28": "ip",
+      "29": "boolean",
+      "30": "boolean",
+      "31": "boolean",
+      "32": "ip",
+      "33": "ip-list",
+      "34": "boolean",
+      "35": "integer",
+      "36": "boolean",
+      "37": "integer",
+      "38": "integer",
+      "39": "boolean",
+      "40": "ascii",
+      "41": "ip-list",
+      "42": "ip-list",
+      "43": "ascii",
+      "45": "ip-list",
+      "48": "ip-list",
+      "49": "ip-list",
+      "5": "ip-list",
+      "64": "ascii",
+      "65": "ip-list",
+      "68": "ip-list",
+      "69": "ip-list",
+      "7": "ip-list",
+      "70": "ip-list",
+      "71": "ip-list",
+      "72": "ip-list",
+      "73": "ip-list",
+      "74": "ip-list",
+      "75": "ip-list",
+      "76": "ip-list",
+      "8": "ip-list",
+      "9": "ip-list"
+     },
+     "excluded": [],
+     "hosts": [],
+     "option82": {
+      "circuitId": "",
+      "circuitIdLength": 8,
+      "insertion": false,
+      "remoteId": "",
+      "remoteIdLength": 6,
+      "tokenFormat": "hex"
+     },
+     "options": [],
+     "pools": [],
+     "relays": [],
+     "server": {
+      "enabled": false,
+      "maxClients": 1024,
+      "supported": true
      }
     },
     "dnsDomains": [],
@@ -20326,7 +20412,7 @@
       ]
      }
     },
-    "previousElapsedMs": 519,
+    "previousElapsedMs": 509,
     "product": {
      "detected": true,
      "features": {
@@ -29725,8 +29811,8 @@
      }
     ],
     "readStats": {
-     "ms": 277,
-     "requests": 676,
+     "ms": 271,
+     "requests": 682,
      "settings": true
     },
     "routeTable": [
