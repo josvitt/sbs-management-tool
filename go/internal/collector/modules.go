@@ -44,6 +44,7 @@ var readers = map[string]reader{
 	"mactables":   func(r *reads.R, _ map[string]any) (any, error) { return r.ReadMacTables() },
 	"cdpsettings": func(r *reads.R, _ map[string]any) (any, error) { return r.ReadCdp() },
 	"vlanMore":    func(r *reads.R, _ map[string]any) (any, error) { return r.ReadVlanMore() },
+	"ipv6cfg":     func(r *reads.R, _ map[string]any) (any, error) { return r.ReadIpv6Config() },
 }
 
 // One part of a module, read on its own for a trap ("module.part").
