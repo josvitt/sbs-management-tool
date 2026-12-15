@@ -151,7 +151,11 @@ func runFhsPortPersist(k *labkit.Kit, a Args) int {
 			got := attached()
 			k.Say("  after the reboot, port attachments: " + labkit.JSON(got))
 			for _, f := range features {
-				k.Check(f+": the port attachment survived the save and reboot", got[f], "gone")
+				why := "still attached"
+				if !got[f] {
+					why = "gone"
+				}
+				k.Check(f+": the port attachment survived the save and reboot", got[f], why)
 			}
 			k.Say("  running after the reboot: " + labkit.JSON(lines("running")))
 		}
@@ -181,7 +185,10 @@ func runFhsPortPersist(k *labkit.Kit, a Args) int {
 	st2, _ := k.Num(savedOID)
 	k.Sayf("unsaved state after: %d", st2)
 	if same && st2 == 1 {
-		return k.Finish("RESTORED OK", true, "Startup is the copy read at the start, and running is saved.")
+		if haveText {
+			return k.Finish("RESTORED OK", true, "Startup is the copy read at the start, and running is saved.")
+		}
+		return k.Finish("RESTORED OK", true, "Nothing the test made is left, and running is saved (startup was not read: no TFTP).")
 	}
 	return k.Finish("NOT RESTORED", false, "Startup differs from the copy read at the start.")
 }

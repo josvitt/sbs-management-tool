@@ -89,9 +89,9 @@ func TestFHSAddsAPolicyAndAttachesItToAVLAN(t *testing.T) {
 	v.GetByRole("row", Name(R(`sbsdoc\s+12\b`))).ToBeVisible()
 }
 
-// Port attachments made over SNMP never reach .253's running config
-// (fhs-attach-probe, 15 Dec 2026): the page warns, then attaches.
-func TestFHSAttachesAPolicyToAPortWithAWarning(t *testing.T) {
+// A port attachment for all VLANs (it survives a save and reboot:
+// fhs-port-persist on .254, 15 Dec 2026).
+func TestFHSAttachesAPolicyToAPort(t *testing.T) {
 	p := open(t)
 	openSection(p, "Security", "IPv6 First Hop Security", "FHS Settings")
 	p.Locator("#card-b_fhspol").GetByRole("button", Name("+ Add")).Click()
@@ -102,10 +102,8 @@ func TestFHSAttachesAPolicyToAPortWithAWarning(t *testing.T) {
 
 	openSection(p, "Security", "IPv6 First Hop Security", "Policy Attachment (Port)")
 	c := p.Locator("#card-b_fhsattport")
-	c.GetByText(R(`Save to startup does not keep it`)).ToBeVisible()
 	c.GetByRole("button", Name("+ Add")).Click()
 	pop = p.GetByRole("dialog", Name("Add Policy Attachment"))
-	pop.GetByText(R(`Save to startup does not keep it`)).ToBeVisible()
 	pop.GetByRole("button", Name("Add"), Exact()).Click()
 	pop.ToBeHidden()
 	c.GetByRole("row", Name(R(`sbsdoc\s+All VLANs`))).ToBeVisible()

@@ -2182,15 +2182,16 @@ throwaway VLAN 3990.
   `createAndGo` in one PDU are taken; `createAndWait` with the lists is refused
   (WrongValue), then lists and `active` are taken. A built-in policy on a port is
   refused ("Policy vlan_default cannot be attached").
-- **A port attachment made over SNMP never reaches the running config**, in all five
-  forms tried (one PDU; create alone; create then lists; createAndWait, lists,
-  active; and with a VLAN attachment present). The switch applies it: the active
-  table shows the port policy. A CLI-made attachment (`ipv6 nd raguard
-  attach-policy NAME vlan 3990` under the interface) does show in running and has
-  the same SNMP row bytes. The MIB supports this write; the switch leaves it out of
-  its configuration; cause unknown. Not yet proven with a save and reboot
-  (the lab rules keep .253 unsaved). Joe chose (15 Dec 2026) to keep port
-  attachments editable, with a warning on the page and in the dialog.
+- **A port attachment made over SNMP does not show in the running config text**
+  on .253, in all five forms tried (one PDU; create alone; create then lists;
+  createAndWait, lists, active; and with a VLAN attachment present), though the
+  switch applies it (the active table shows the port policy). A CLI-made one does
+  show there, with the same SNMP row bytes. **It is still kept:** `fhs-port-persist`
+  on .254 (15 Dec 2026) attached RA guard and DHCPv6 guard policies to gi1/0/4
+  over SNMP, saved, rebooted (back in 166 s), and both attachments were still
+  there; the test then removed them and saved (RESTORED OK). TFTP from .254 to the
+  lab PC does not arrive, so .254's config text was not read. The app keeps port
+  attachments editable with no warning.
 - FHS Status reads the active tables `.N.7` (neighbor binding: `.4.9`; `.4.7` is the
   binding table), index ifIndex.VLAN: column 3 the port policy, 4 the VLAN policy,
   then value and "from" pairs (1 default, 2 global, 3 VLAN policy, 4 port policy).
