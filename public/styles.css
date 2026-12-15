@@ -1285,6 +1285,11 @@ input:-webkit-autofill, input:-webkit-autofill:focus {
 .ch-members { display: grid; grid-template-columns: repeat(auto-fill, minmax(90px, 1fr)); gap: 4px 10px; margin: 6px 0; }
 .ch-member { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; white-space: nowrap; }
 .ch-member input:disabled + span { opacity: 0.4; }
+/* The port channel's member picker: the front panel, kept inside its form (scrolls sideways on a phone). */
+.ch-face { min-width: 0; max-width: 100%; }
+/* The member picker shows the whole front panel where the dialog has room. */
+.acl-form:has(.ch-face) { max-width: none; }
+.ch-face .fp-face { max-width: 100%; box-sizing: border-box; }
 /* radioPick: one choice of a few, one per line, a choice's own control after its label. */
 .radio-list { display: flex; flex-direction: column; gap: 6px; margin: 6px 0; }
 .radio-item { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; }

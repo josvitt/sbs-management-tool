@@ -187,3 +187,28 @@ func TestWideTableScrollsFromTheKeyboard(t *testing.T) {
 	openSection(p, "Administration", "User Accounts")
 	p.Locator(".main-col .table-scroll[tabindex]").ToHaveCount(0)
 }
+
+func TestAccessListNamesWhereASignInUsesIt(t *testing.T) {
+	p := open(t)
+	openSection(p, "Access Control", "IPv4-Based ACL")
+	p.GetByRole("row", Name(R(`^xACSACLx`))).GetByText("gi1/0/2 by sign-in").ToBeVisible()
+	p.GetByRole("row", Name(R(`^Auth-Default-ACL`))).GetByText("The switch, for sign-in").ToBeVisible()
+	p.GetByText("A port or VLAN", Exact()).ToHaveCount(0)
+}
+
+func TestPortChannelMembersArePickedOnTheFrontPanel(t *testing.T) {
+	p := open(t)
+	openSection(p, "Port Management", "Link Aggregation", "LAG Management")
+	p.GetByRole("button", Name("+ New port channel")).Click()
+	pop := p.GetByRole("dialog")
+	pop.GetByText("No member ports picked.").ToBeVisible()
+	pop.GetByRole("checkbox").ToHaveCount(0)
+	nine := pop.GetByRole("button", Name("Pick gi1/0/9"))
+	nine.ToHaveAttribute("aria-pressed", "false")
+	nine.Click()
+	nine.ToHaveAttribute("aria-pressed", "true")
+	pop.GetByRole("button", Name("Pick gi1/0/10")).Click()
+	pop.GetByText("Members: gi1/0/9, gi1/0/10").ToBeVisible()
+	nine.Click()
+	pop.GetByText("Members: gi1/0/10").ToBeVisible()
+}

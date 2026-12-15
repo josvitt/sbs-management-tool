@@ -65,15 +65,30 @@
     repaintPanel(s, 'acl');
     repaintPanel(s, 'aclif');
   }
-  // "gi1/0/4 in, VLAN 20", or the plain fact when the places are not known.
+  // "gi1/0/4 in, VLAN 20, gi1/0/2 by sign-in", or the plain fact when the
+  // places are not known. A list a sign-in (802.1X or MAC authentication)
+  // put on a port is in rlQosDynamicAclClientTable, not the binding table.
   function aclUsedOn(s, acl) {
-    const at = s._aclUse && s._aclUse.get(String(acl.idx));
-    if (at && at.length) return at.join(', ');
-    return acl.bound ? 'A port or VLAN' : 'Not used';
+    const at = ((s._aclUse && s._aclUse.get(String(acl.idx))) || []).slice();
+    if (s._aclDynOnIf) {
+      for (const [ifIndex, lists] of s._aclDynOnIf) {
+        if (lists.indexOf(String(acl.idx)) !== -1) at.push(portNameOf(s, ifIndex) + ' by sign-in');
+      }
+    }
+    if (at.length) return at.join(', ');
+    if (!acl.bound) return 'Not used';
+    if (acl.origin === 2) return 'A sign-in (no port has it now)';
+    if (acl.origin === 3) return 'The switch, for sign-in';
+    return 'A port or VLAN';
   }
   function ensureAclLoaded(s) {
     if (s._aclFetching || !s.target) return;
-    if (s.health && s.health.complete) return;      // the full collection carries the ACL tables
+    // The full collection carries the ACL tables but not where each list is
+    // used (bindings and sign-ins), so read those once per 30 s visit.
+    if (s.health && s.health.complete) {
+      if (s._aclUse === undefined || Date.now() - (s._aclIfAt || 0) > 30000) { s._aclIfAt = Date.now(); aclUseRefresh(s); }
+      return;
+    }
     if (Date.now() - (s._aclFetchedAt || 0) < 30000) return;
     s._aclFetching = true;
     aclRefresh(s).then(() => { s._aclFetching = false; }, () => { s._aclFetching = false; });
@@ -490,7 +505,7 @@
       }
       const note = p._aclNotes && p._aclNotes[acl.idx];
       if (note) note.textContent = ACL_FAMILY_WORD[acl.family] + ', ' + acl.aceList.length + (acl.aceList.length === 1 ? ' rule' : ' rules') +
-        ', checked in order. ' + (aclUsedOn(s, acl) === 'Not used' ? 'Not used yet: it filters nothing until it is put on a port or VLAN' : 'Used on ' + aclUsedOn(s, acl).replace(/^A /, 'a '));
+        ', checked in order. ' + (aclUsedOn(s, acl) === 'Not used' ? 'Not used yet: it filters nothing until it is put on a port or VLAN' : 'Used on ' + aclUsedOn(s, acl).replace(/^(A|The) /, (m) => m.toLowerCase()));
       const delSlot = p._aclDel && p._aclDel[acl.idx];
       if (delSlot) paintAclDelete(s, delSlot, acl);
       if (!acl.aceList.length) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No rules yet.')); continue; }
