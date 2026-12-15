@@ -7850,6 +7850,12 @@
              "reconfigure": {
               "type": "integer"
              },
+             "refreshMinSec": {
+              "type": "integer"
+             },
+             "refreshSec": {
+              "type": "integer"
+             },
              "stateless": {
               "type": "integer"
              }
@@ -7858,6 +7864,8 @@
              "ifIndex",
              "pd",
              "reconfigure",
+             "refreshMinSec",
+             "refreshSec",
              "stateless"
             ],
             "type": "object"
@@ -7887,16 +7895,19 @@
              }
             },
             "required": [
-             "index",
              "address",
-             "source",
              "ifIndex",
+             "index",
              "preference",
-             "rowStatus"
+             "rowStatus",
+             "source"
             ],
             "type": "object"
            },
            "type": "array"
+          },
+          "duid": {
+           "type": "string"
           },
           "forwarding": {
            "type": "boolean"
@@ -7929,6 +7940,9 @@
             "type": "object"
            },
            "type": "array"
+          },
+          "llZone": {
+           "type": "integer"
           },
           "prefixes": {
            "type": "array"
@@ -8078,14 +8092,14 @@
              }
             },
             "required": [
-             "index",
-             "dest",
-             "nextHop",
-             "ifIndex",
+             "active",
              "cost",
-             "type",
+             "dest",
+             "ifIndex",
+             "index",
+             "nextHop",
              "rowStatus",
-             "active"
+             "type"
             ],
             "type": "object"
            },
@@ -8115,8 +8129,8 @@
                },
                "required": [
                 "address",
-                "prefixLength",
-                "origin"
+                "origin",
+                "prefixLength"
                ],
                "type": "object"
               },
@@ -8150,20 +8164,22 @@
           }
          },
          "required": [
+          "addresses",
+          "defaultRouters",
+          "dhcpClients",
+          "dnsServers",
+          "duid",
           "forwarding",
           "hopLimit",
-          "summary",
           "interfaces",
-          "rlInterfaces",
-          "addresses",
-          "rlAddresses",
+          "llZone",
           "prefixes",
+          "raPrefixes",
+          "rlAddresses",
+          "rlInterfaces",
           "routes",
           "staticRoutes",
-          "defaultRouters",
-          "raPrefixes",
-          "dhcpClients",
-          "dnsServers"
+          "summary"
          ],
          "type": "object"
         }
@@ -14014,7 +14030,25 @@
           },
           "cdp": {
            "properties": {
+            "deviceIdFormat": {
+             "type": "string"
+            },
             "enabled": {
+             "type": "boolean"
+            },
+            "frames": {
+             "description": "Only seen as null in the samples, so its type is not described yet."
+            },
+            "holdTime": {
+             "type": "integer"
+            },
+            "logDuplex": {
+             "type": "boolean"
+            },
+            "logNative": {
+             "type": "boolean"
+            },
+            "logVoice": {
              "type": "boolean"
             },
             "ports": {
@@ -14034,11 +14068,37 @@
               "type": "object"
              },
              "type": "array"
+            },
+            "sourceIfIndex": {
+             "description": "Only seen as null in the samples, so its type is not described yet."
+            },
+            "txRate": {
+             "type": "integer"
+            },
+            "validateTlvs": {
+             "description": "Only seen as null in the samples, so its type is not described yet."
+            },
+            "version": {
+             "description": "Only seen as null in the samples, so its type is not described yet."
+            },
+            "voiceAdvert": {
+             "description": "Only seen as null in the samples, so its type is not described yet."
             }
            },
            "required": [
+            "deviceIdFormat",
             "enabled",
-            "ports"
+            "frames",
+            "holdTime",
+            "logDuplex",
+            "logNative",
+            "logVoice",
+            "ports",
+            "sourceIfIndex",
+            "txRate",
+            "validateTlvs",
+            "version",
+            "voiceAdvert"
            ],
            "type": "object"
           },
@@ -14612,6 +14672,9 @@
              "detection": {
               "type": "string"
              },
+             "forceOn": {
+              "description": "Only seen as null in the samples, so its type is not described yet."
+             },
              "group": {
               "type": "integer"
              },
@@ -14647,6 +14710,7 @@
              "admin",
              "bt",
              "detection",
+             "forceOn",
              "group",
              "limitMw",
              "negotiatedBy",
@@ -14919,6 +14983,9 @@
             "ports"
            ],
            "type": "object"
+          },
+          "vlanIf": {
+           "type": "array"
           }
          },
          "required": [
@@ -14937,7 +15004,8 @@
           "protected",
           "security",
           "storm",
-          "udld"
+          "udld",
+          "vlanIf"
          ],
          "type": "object"
         }
@@ -23692,6 +23760,79 @@
     "x-writes-switch": true
    }
   },
+  "/api/system/auto-update": {
+   "post": {
+    "operationId": "post_api_system_auto_update",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "protocol": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "protocol",
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ok": {
+           "type": "boolean"
+          },
+          "protocol": {
+           "type": "string"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "ok",
+          "protocol",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "protocol": "auto",
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/system/auto-update"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
   "/api/system/clock": {
    "post": {
     "operationId": "post_api_system_clock",
@@ -25045,12 +25186,20 @@
               "user"
              ],
              "type": "object"
+            },
+            "protocol": {
+             "description": "Only seen as null in the samples, so its type is not described yet."
+            },
+            "scpExtension": {
+             "description": "Only seen as null in the samples, so its type is not described yet."
             }
            },
            "required": [
             "config",
             "firmware",
-            "pnp"
+            "pnp",
+            "protocol",
+            "scpExtension"
            ],
            "type": "object"
           },
@@ -25069,6 +25218,9 @@
              "properties": {
               "code": {
                "type": "string"
+              },
+              "dates": {
+               "description": "Only seen as null in the samples, so its type is not described yet."
               },
               "end": {
                "type": "string"
@@ -25147,6 +25299,7 @@
              },
              "required": [
               "code",
+              "dates",
               "end",
               "mode",
               "offsetMin",
@@ -25229,6 +25382,25 @@
                "type": "string"
               },
               "keys": {
+               "items": {
+                "properties": {
+                 "algorithm": {
+                  "type": "string"
+                 },
+                 "id": {
+                  "type": "integer"
+                 },
+                 "trusted": {
+                  "type": "boolean"
+                 }
+                },
+                "required": [
+                 "algorithm",
+                 "id",
+                 "trusted"
+                ],
+                "type": "object"
+               },
                "type": "array"
               },
               "ownStratum": {
@@ -25334,6 +25506,15 @@
                "name": {
                 "type": "string"
                },
+               "passwordExpires": {
+                "description": "Only seen as null in the samples, so its type is not described yet."
+               },
+               "passwordSet": {
+                "type": [
+                 "null",
+                 "string"
+                ]
+               },
                "privilege": {
                 "type": "integer"
                }
@@ -25342,6 +25523,8 @@
                "failedLogins",
                "locked",
                "name",
+               "passwordExpires",
+               "passwordSet",
                "privilege"
               ],
               "type": "object"
@@ -25349,6 +25532,9 @@
              "type": "array"
             },
             "localEnabled": {
+             "type": "boolean"
+            },
+            "passwordRecovery": {
              "type": "boolean"
             },
             "rules": {
@@ -25383,6 +25569,12 @@
                 "null"
                ]
               },
+              "notOld": {
+               "type": [
+                "boolean",
+                "null"
+               ]
+              },
               "notSequence": {
                "type": [
                 "boolean",
@@ -25403,6 +25595,7 @@
               "minClasses",
               "minLength",
               "notMaker",
+              "notOld",
               "notSequence",
               "notUserName"
              ],
@@ -25412,6 +25605,7 @@
            "required": [
             "list",
             "localEnabled",
+            "passwordRecovery",
             "rules"
            ],
            "type": "object"
