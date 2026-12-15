@@ -13,7 +13,7 @@
  "expect": {
   "status": 200,
   "body": {
-   "at": 1797313007286,
+   "at": 1797312598420,
    "checks": {
     "alerts": [
      {
@@ -23,7 +23,7 @@
       "severity": "warning"
      }
     ],
-    "at": "2026-12-15T05:36:47.286Z",
+    "at": "2026-12-15T05:29:58.420Z",
     "scalars": {},
     "tables": {}
    },
@@ -6503,6 +6503,45 @@
      },
      "timeRanges": []
     },
+    "adminExtras": {
+     "bluetooth": {
+      "address": null,
+      "description": "",
+      "deviceName": "",
+      "donglePresent": false,
+      "ifIndex": 1800,
+      "service": true,
+      "state": "not ready"
+     },
+     "bonjour": {
+      "enabled": true,
+      "include": true,
+      "interfaces": [
+       100000
+      ]
+     },
+     "dashboard": {
+      "address": "",
+      "connected": false,
+      "connection": false,
+      "errorCode": "unavailable",
+      "errorMessage": "unavailable",
+      "keyIdSet": false,
+      "logLevel": "info",
+      "logModules": {
+       "callHome": true,
+       "discovery": true,
+       "northbound": true,
+       "services": true,
+       "southbound": true,
+       "system": true
+      },
+      "port": 443,
+      "probe": false,
+      "probeActive": false,
+      "version": "2.10.1.20250619"
+     }
+    },
     "alerts": [
      {
       "area": "Config",
@@ -7320,7 +7359,7 @@
       }
      ]
     },
-    "collectedAt": "2026-12-15T05:36:47.076Z",
+    "collectedAt": "2026-12-15T05:29:58.220Z",
     "complete": true,
     "dhcp": {
      "relay": {
@@ -11569,81 +11608,6 @@
        "on": true
       }
      ]
-    },
-    "ipv6cfg": {
-     "accessLists": [],
-     "defaultRouters": [],
-     "isatap": {
-      "robustness": 3,
-      "solicitationInterval": 10
-     },
-     "neighbors": [],
-     "prefixLists": [],
-     "prefixes": [
-      {
-       "advertise": true,
-       "autoconfig": true,
-       "enabled": true,
-       "ifIndex": 100000,
-       "isDefault": true,
-       "key": "100000.1.2.16.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0",
-       "length": null,
-       "preferred": 604800,
-       "prefix": null,
-       "status": "onlink",
-       "valid": 2592000
-      },
-      {
-       "advertise": true,
-       "autoconfig": true,
-       "enabled": true,
-       "ifIndex": 100998,
-       "isDefault": true,
-       "key": "100998.1.2.16.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0",
-       "length": null,
-       "preferred": 604800,
-       "prefix": null,
-       "status": "onlink",
-       "valid": 2592000
-      }
-     ],
-     "relay": {
-      "global": [],
-      "interfaces": []
-     },
-     "routerAdvert": [
-      {
-       "hopLimit": 64,
-       "hopLimitSet": false,
-       "ifIndex": 100000,
-       "intervalOption": false,
-       "lifetime": 1800,
-       "managed": false,
-       "maxInterval": 600,
-       "minInterval": 198,
-       "nsInterval": 0,
-       "other": false,
-       "preference": "medium",
-       "reachable": 0,
-       "suppress": false
-      },
-      {
-       "hopLimit": 64,
-       "hopLimitSet": false,
-       "ifIndex": 100998,
-       "intervalOption": false,
-       "lifetime": 1800,
-       "managed": false,
-       "maxInterval": 600,
-       "minInterval": 198,
-       "nsInterval": 0,
-       "other": false,
-       "preference": "medium",
-       "reachable": 0,
-       "suppress": false
-      }
-     ],
-     "tunnel": null
     },
     "lagAgg": [
      {
@@ -20367,7 +20331,7 @@
       ]
      }
     },
-    "previousElapsedMs": 220,
+    "previousElapsedMs": 208,
     "product": {
      "detected": true,
      "features": {
@@ -29766,7 +29730,7 @@
      }
     ],
     "readStats": {
-     "ms": 209,
+     "ms": 200,
      "requests": 666,
      "settings": true
     },
@@ -38523,7 +38487,7 @@
     "configSaved": false,
     "cpu": 7,
     "cpuPps": 1,
-    "ms": 1,
+    "ms": 0,
     "poeW": 13,
     "reachable": true,
     "uptime": 239218000

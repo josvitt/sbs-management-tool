@@ -67,7 +67,7 @@ Drops and hardware.
   - IOS Configuration Conversion | **not in the app**
   - Console Settings | Administration > Console Settings
   - Stack Management | Administration > Stack Management
-  - Bluetooth Settings | **not in the app**
+  - Bluetooth Settings | Administration > Bluetooth Settings
   - User Accounts | Administration > User Accounts
   - Idle Session Timeout | Administration > User Accounts (Idle Session Timeout and passwords)
   - Time Settings | Administration > Time Settings
@@ -85,13 +85,13 @@ Drops and hardware.
     - File Operations | Maintain > Configuration (Backup and tech-support, Versions)
     - File Directory | Maintain > File Management > File Directory
     - DHCP Auto Update | Maintain > File Management > DHCP Auto Update
-  - Cisco Business Dashboard Settings | **not in the app**
+  - Cisco Business Dashboard Settings | Administration > Cisco Business Dashboard Settings
   - PNP | Administration > PNP
     - PNP Settings | Administration > PNP > PNP Settings (every setting)
     - PNP Session | Administration > PNP > PNP Settings (shown: what it is doing now and when it next looks)
   - Reboot | Maintain > Reboot
   - Hardware Resources | Watch > Drops and hardware (Hardware Resource Utilization, shown only)
-  - Discovery - Bonjour | **not in the app**
+  - Discovery - Bonjour | Administration > Discovery - Bonjour
   - Discovery - LLDP | Administration > Discovery - LLDP
     - Properties | Administration > Discovery - LLDP > Properties
     - Port Settings | Port detail, Discovery tab
