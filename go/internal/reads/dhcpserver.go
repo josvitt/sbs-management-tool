@@ -205,7 +205,7 @@ func (r *R) ReadDhcpServer() (any, error) {
 		if len(w.Index) < 2 {
 			continue
 		}
-		options = append(options, M{"pool": dsrvIndexName(w.Index[:len(w.Index)-1]), "code": w.Index[len(w.Index)-1], "type": NamedOrNil(dsrvOptTypes, w.Cols[3]),
+		options = append(options, M{"pool": dsrvIndexName(w.Index[:len(w.Index)-1]), "code": float64(w.Index[len(w.Index)-1]), "type": NamedOrNil(dsrvOptTypes, w.Cols[3]),
 			"value": Text(w.Cols[4]), "description": Text(w.Cols[5])})
 	}
 	relays := L{}
@@ -213,7 +213,7 @@ func (r *R) ReadDhcpServer() (any, error) {
 		if len(w.Index) != 9 {
 			continue
 		}
-		relays = append(relays, M{"port": w.Index[0], "source": joinInts(w.Index[1:5], "."), "destination": joinInts(w.Index[5:9], ".")})
+		relays = append(relays, M{"port": float64(w.Index[0]), "source": joinInts(w.Index[1:5], "."), "destination": joinInts(w.Index[5:9], ".")})
 	}
 	var o82 any
 	if s["o82"] != nil {

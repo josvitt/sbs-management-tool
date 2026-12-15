@@ -41,13 +41,17 @@ func ip4Text(n uint32) string {
 
 // dsrvMask is a network mask of 8 to 30 bits.
 func dsrvMask(v any) (string, error) {
-	m, err := checkRelayIP(v)
-	if err != nil {
-		if s := jsTrim(strOr(v)); s == "255.255.255.255" || s == "0.0.0.0" {
-			return "", Fail("The mask must be from 255.0.0.0 to 255.255.255.252.")
-		}
+	d := dottedRe.FindStringSubmatch(jsTrim(strOr(v)))
+	if d == nil {
 		return "", Fail("The mask must be like 255.255.255.0.")
 	}
+	var a [4]int
+	for i := range a {
+		if a[i], _ = strconv.Atoi(d[i+1]); a[i] > 255 {
+			return "", Fail("The mask must be like 255.255.255.0.")
+		}
+	}
+	m := joinInts(a[:], ".")
 	n := ip4(m)
 	bits := 0
 	for n&0x80000000 != 0 {
