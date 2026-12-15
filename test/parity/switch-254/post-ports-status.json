@@ -145,7 +145,8 @@
     "messageTimeSec": null,
     "mode": null,
     "ports": []
-   }
+   },
+   "vlanIf": []
   }
  }
 }

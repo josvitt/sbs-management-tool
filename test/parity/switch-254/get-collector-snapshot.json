@@ -8,7 +8,7 @@
  "expect": {
   "status": 200,
   "body": {
-   "at": 1797374304220,
+   "at": 1797377187785,
    "checks": {
     "alerts": [
      {
@@ -18,7 +18,7 @@
       "severity": "warning"
      }
     ],
-    "at": "2026-12-15T22:38:24.220Z",
+    "at": "2026-12-15T23:26:27.785Z",
     "scalars": {},
     "tables": {}
    },
@@ -10009,7 +10009,7 @@
      },
      "ports": []
     },
-    "collectedAt": "2026-12-15T22:38:23.921Z",
+    "collectedAt": "2026-12-15T23:26:27.502Z",
     "complete": true,
     "dhcp": {
      "relay": {
@@ -13815,9 +13815,11 @@
      "defaultRouters": [],
      "dhcpClients": [],
      "dnsServers": [],
+     "duid": null,
      "forwarding": null,
      "hopLimit": null,
      "interfaces": [],
+     "llZone": null,
      "prefixes": [],
      "raPrefixes": [],
      "rlAddresses": [],
@@ -17002,7 +17004,7 @@
     ],
     "portUtilization": {
      "ports": [],
-     "seconds": 0
+     "seconds": 1
     },
     "ports": {
      "cableTests": [],
@@ -17135,9 +17137,10 @@
       "messageTimeSec": null,
       "mode": null,
       "ports": []
-     }
+     },
+     "vlanIf": []
     },
-    "previousElapsedMs": 488,
+    "previousElapsedMs": 534,
     "product": {
      "detected": false,
      "features": {},
@@ -30795,8 +30798,8 @@
      }
     ],
     "readStats": {
-     "ms": 299,
-     "requests": 662,
+     "ms": 282,
+     "requests": 663,
      "settings": true
     },
     "routeTable": [
@@ -33751,7 +33754,9 @@
        "on": null,
        "server": null,
        "state": null
-      }
+      },
+      "protocol": null,
+      "scpExtension": null
      },
      "time": {
       "clock": null,
