@@ -65,7 +65,7 @@
     const alarms = r.alarms.filter((a) => a.status === 'valid');
     const history = r.history.filter((h) => h.status === 'valid');
     const evBy = new Map(r.events.map((e) => [e.index, e]));
-    const shape = [alarms.length ? 'a' : '', history.length ? 'h' : '', r.log.length ? 'l' : ''].join('');
+    const shape = [alarms.length ? 'a' : '', history.length ? 'h' : '', r.events.some((e) => e.status === 'valid') ? 'e' : '', r.log.length ? 'l' : ''].join('');
     if (s._ktReconcile && p._rmShape !== shape) { s._ktStructural = true; return; }
     p._rmShape = shape;
     const sub = (title, note, acts) => { if (!s._ktReconcile) body.appendChild(subHead(title, note, acts).node); };
@@ -100,6 +100,18 @@
             actBtnConfirm('Remove', (e) => panelWrite('monitor', e.currentTarget, s, '/api/monitor/history/remove', { index: h.index }, 'Stop keeping history'), 'danger', 'Stop keeping this history')]), sig: 'rm' }]
       })));
     } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No port history is kept. The switch can keep a port’s traffic, errors and load for each interval, for looking back at.'));
+
+    // The switch's Event Table: what each alarm does when it fires. The app
+    // makes one with each alarm, so it is listed here, not edited.
+    const events = r.events.filter((e) => e.status === 'valid');
+    if (events.length) {
+      sub('Event Table', 'What each alarm does when it fires. An event is made and removed with its alarm.');
+      mountInto(body, s, p, 'rmon:events', ['Event entry no.', 'Community', 'Description', 'Notification type', 'Last sent', 'Owner'], events.map((e) => ({
+        key: 'ev:' + e.index,
+        cells: [{ v: String(e.index), mono: true }, { v: e.community || '\u2014' }, { v: e.description || '\u2014' }, { v: EVENT_ACTION[e.type] || e.type || '\u2014' },
+          { v: e.lastSent ? upWords(e.lastSent) + ' after start' : 'Never' }, { v: e.owner || '\u2014' }]
+      })));
+    }
 
     if (r.log.length) {
       sub('Log', 'What the alarms logged, newest first. Times are from when the switch last started.');
@@ -249,7 +261,7 @@
         const n = st.get(x.ifIndex);
         return {
           key: 'sp:' + x.ifIndex,
-          cells: [{ v: portNameOf(s, x.ifIndex), mono: true }, { v: x.fs ? '1 in ' + grouped(x.fs.rate) : 'Off' },
+          cells: [{ v: portNameOf(s, x.ifIndex), mono: true }, { v: x.fs ? '1 in ' + grouped(x.fs.rate) + (x.fs.headerSize ? ', ' + x.fs.headerSize + '-byte headers' : '') : 'Off' },
             { v: x.cp ? 'Every ' + x.cp.intervalSec + ' s' : 'Off' }, { v: String(rc || ''), mono: true },
             { v: n && n.samples != null ? grouped(n.samples) + ' packets' : '' },
             { cellNode: actGroup([actBtnConfirm('Stop', (e) => panelWrite('monitor', e.currentTarget, s, '/api/monitor/sflow/port/stop',
@@ -288,17 +300,19 @@
     const rc = selectInput(receivers.map((r) => ({ label: r.index + '  ' + r.address, value: String(r.index) })), String(receivers[0].index));
     const rate = textInput('4096', '4096'); rate.size = 8;
     const every = textInput('30', '30'); every.size = 6;
+    const header = textInput('128', '128'); header.size = 5; header.inputMode = 'numeric';
     sec.body.appendChild(field('Ports', pick));
     sec.body.appendChild(field('Collector', rc));
     sec.body.appendChild(field('Sample 1 packet in', rate));
     sec.body.appendChild(field('Send counters every (seconds, 0 = never)', every));
+    sec.body.appendChild(field('Maximum header size (bytes, 20 to 256)', header));
     sec.body.appendChild(el('div', 'card-sub', 'One in a few thousand suits a busy port; a quiet port can sample more often. Sampling costs the switch little.'));
     const { actions, apply, msg } = applyActions('Sample ports');
     apply.addEventListener('click', (e) => {
       const list = Array.from(pick.selectedOptions).map((o) => Number(o.value));
       if (!list.length) { toast('Choose at least one port.', 'error'); return; }
       panelWrite('monitor', e.currentTarget, s, '/api/monitor/sflow/port', { ifIndexes: list, receiver: Number(rc.value),
-        rate: Number(rate.value), intervalSec: Number(every.value) }, 'Sample ports', () => { if (close) close(); });
+        rate: Number(rate.value), intervalSec: Number(every.value), headerSize: Number(header.value) || 128 }, 'Sample ports', () => { if (close) close(); });
     });
     pane.appendChild(actions);
     pane.appendChild(msg);

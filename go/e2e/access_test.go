@@ -44,9 +44,10 @@ func TestAccessLockoutOn(t *testing.T) {
 	c.GetByRole("button", Name("Turn on"), Exact()).Click()
 	pop := p.GetByRole("dialog", Name("Quiet period enforcement"))
 	pop.GetByRole("spinbutton", Name("Triggering attempts")).Fill("4")
+	pop.GetByRole("combobox", Name("Quiet period access profile")).ToHaveValue("console-only")
 	pop.GetByRole("button", Name("Turn lockout on")).Click()
 	pop.ToBeHidden()
-	c.GetByText(R(`^On: 4 failures within 60 seconds blocks sign-ins for 5 minutes\.$`)).ToBeVisible()
+	c.GetByText(R(`^On: 4 failures within 60 seconds blocks sign-ins for 5 minutes\. While it blocks, only the access profile “console-only” may sign in\.$`)).ToBeVisible()
 }
 
 func TestAccessTimeoutsAndMethods(t *testing.T) {

@@ -1332,3 +1332,90 @@ func (r *R) SetLacp(p M) (M, error) {
 	}
 	return out, nil
 }
+
+// SetCdpGlobal is the CDP Properties page, all but CDP Status (SetGlobal):
+// frames handling, voice VLAN advertisement, mandatory TLV validation, the
+// version, hold time and transmission rate, the device ID format, the source
+// interface (0 for the default) and the three mismatch syslog switches. The
+// read-back decides.
+func (r *R) SetCdpGlobal(p M) (M, error) {
+	type one struct {
+		key, scalar string
+		names       map[int]string
+		lo, hi      int
+		truth       bool
+	}
+	fields := []one{
+		{key: "frames", scalar: "cdpFrames", names: cdpFrames},
+		{key: "voiceAdvert", scalar: "cdpVoiceAdvert", truth: true},
+		{key: "validateTlvs", scalar: "cdpValidate", truth: true},
+		{key: "version", scalar: "cdpVersion", names: cdpVersion},
+		{key: "holdTime", scalar: "cdpHoldTime", lo: 10, hi: 255},
+		{key: "txRate", scalar: "cdpTxRate", lo: 5, hi: 254},
+		{key: "deviceIdFormat", scalar: "cdpIdFormat", names: cdpIdFormat},
+		{key: "sourceIfIndex", scalar: "cdpSource", lo: 0, hi: 1 << 30},
+		{key: "logVoice", scalar: "cdpLogVoice", truth: true},
+		{key: "logNative", scalar: "cdpLogNative", truth: true},
+		{key: "logDuplex", scalar: "cdpLogDuplex", truth: true},
+	}
+	var vbs []SetVBAlias
+	var asked []one
+	for _, f := range fields {
+		if !is(p, f.key) {
+			continue
+		}
+		v := 0
+		switch {
+		case f.truth:
+			v = tvOf(p[f.key])
+		case f.names != nil:
+			v = keyOfName(f.names, p[f.key])
+			if v == 0 {
+				return nil, Fail(f.key + " is not one of the switch's choices.")
+			}
+		default:
+			n, ok := whole(p[f.key])
+			if !ok || int(n) < f.lo || int(n) > f.hi {
+				return nil, Fail(f.key + " is " + itoa(f.lo) + " to " + itoa(f.hi) + ".")
+			}
+			v = int(n)
+		}
+		vbs = append(vbs, I(portScalar(f.scalar), v))
+		asked = append(asked, f)
+	}
+	if len(vbs) == 0 {
+		return nil, Fail("Nothing to change.")
+	}
+	if err := r.SetVarbinds(vbs...); err != nil {
+		return nil, err
+	}
+	var kv []KV
+	for _, f := range asked {
+		kv = append(kv, KV{f.key, portScalar(f.scalar)})
+	}
+	back, err := r.GetScalars(kv, 0)
+	if err != nil {
+		return nil, err
+	}
+	out := M{}
+	for _, f := range asked {
+		var now any
+		switch {
+		case f.truth:
+			now = Truth(back[f.key])
+		case f.names != nil:
+			now = Named(f.names, back[f.key])
+		default:
+			now = Num(back[f.key])
+		}
+		want := p[f.key]
+		if f.truth {
+			want = Truthy(want)
+		}
+		if !jsSame(now, want) {
+			return nil, Fail("The switch took the change but " + f.key + " reads " + String(now) + ".")
+		}
+		out[f.key] = now
+	}
+	return out, nil
+}

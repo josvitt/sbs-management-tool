@@ -295,6 +295,7 @@
         usage: RADIUS_USAGE[Number(aaaDv(r.rlRadiusServerInetUsage))] || aaaDv(r.rlRadiusServerInetUsage),
         timeout: aaaDv(r.rlRadiusServerInetTimeout), retries: aaaDv(r.rlRadiusServerInetRetries),
         deadtime: aaaDv(r.rlRadiusServerInetDeadtime), source: aaaDv(r.rlRadiusServerInetSource),
+        forceMsgAuth: r.rlRadiusServerInetMessageAuthForceValidation == null ? null : /true|^1$/i.test(String(aaaDv(r.rlRadiusServerInetMessageAuthForceValidation))),
         key: aaaKeyStatus(r.rlRadiusServerInetUseGlobalDefaultKey, r.rlRadiusServerInetKey),
         useGlobalKey: /true|1|yes/i.test(String(aaaDv(r.rlRadiusServerInetUseGlobalDefaultKey))),
         stats: stats.get(String(addr)) || null };
@@ -304,6 +305,7 @@
       return { addr: aaaInetAddr(r.rlTacacsServerInetAddress), port: aaaDv(r.rlTacacsServerInetPortNumber),
         status: statusRaw, connected: /connected\(0\)|^0$|^connected$/i.test(statusRaw) && !/not/i.test(statusRaw),
         type: aaaDv(r.rlTacacsServerInetConnectionType), priority: aaaDv(r.rlTacacsServerInetPriority),
+        single: r.rlTacacsServerInetConnectionType == null ? null : /single|^0$/i.test(String(aaaDv(r.rlTacacsServerInetConnectionType))),
         timeout: aaaDv(r.rlTacacsServerInetTimeout),
         key: aaaKeyStatus(r.rlTacacsServerInetUseGlobalDefaultKey, r.rlTacacsServerInetKey),
         useGlobalKey: /true|1|yes/i.test(String(aaaDv(r.rlTacacsServerInetUseGlobalDefaultKey))) };
@@ -537,6 +539,12 @@
     } else {
       port = num(cur ? cur.port : 49); sec.body.appendChild(field('Port', port));
     }
+    // RADIUS: Force Message Authenticator; TACACS+: Single Connection.
+    const extraBox = el('input'); extraBox.type = 'checkbox';
+    extraBox.checked = kind === 'radius' ? !!(cur && cur.forceMsgAuth) : !!(cur && cur.single);
+    const extraWrap = el('label', 'snmp-field-check'); extraWrap.appendChild(extraBox);
+    extraWrap.appendChild(el('span', '', kind === 'radius' ? 'Force message authenticator' : 'Single connection'));
+    sec.body.appendChild(extraWrap);
     const prio = num(cur ? cur.priority : 0); sec.body.appendChild(field('Priority', prio));
     const timeout = num(cur ? cur.timeout : '', 'optional'); sec.body.appendChild(field('Timeout (s)', timeout));
     form.appendChild(sec.sec);
@@ -568,8 +576,8 @@
         timeout: timeout.value === '' ? undefined : parseInt(timeout.value, 10),
         useGlobalKey: gk.checked, key: gk.checked ? undefined : (key.value || undefined),
         confirm: warned || (keyTyped() && !v3Priv) };
-      if (kind === 'radius') Object.assign(payload, { authPort: parseInt(authPort.value, 10) || 1812, acctPort: parseInt(acctPort.value, 10) || 1813, usage: usageSel.value });
-      else payload.port = parseInt(port.value, 10) || 49;
+      if (kind === 'radius') Object.assign(payload, { authPort: parseInt(authPort.value, 10) || 1812, acctPort: parseInt(acctPort.value, 10) || 1813, usage: usageSel.value, forceMsgAuth: extraBox.checked });
+      else Object.assign(payload, { port: parseInt(port.value, 10) || 49, singleConnection: extraBox.checked });
       const label = (cur ? 'Save ' : 'Add ') + (kind === 'radius' ? 'RADIUS' : 'TACACS+') + ' server';
       runButtonAction(ev.currentTarget, {
         failLabel: label, spinLabel: cur ? 'Saving\u2026' : 'Adding\u2026',

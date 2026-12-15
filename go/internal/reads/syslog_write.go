@@ -106,7 +106,11 @@ func (r *R) syslogRows(t SyslogTable) []M {
 			}
 			switch key {
 			case "address":
-				row["address"] = decodeInetAddress(vb.Value)
+				if b, isBytes := vb.Value.([]byte); isBytes && Number(row["addressType"]) == 16 {
+					row["address"] = strings.TrimRight(utf8Text(b), "\x00") // a DNS name, even of four letters
+				} else {
+					row["address"] = decodeInetAddress(vb.Value)
+				}
 			case "description":
 				if b, ok := vb.Value.([]byte); ok {
 					row["description"] = utf8Text(b)
@@ -171,6 +175,26 @@ func (r *R) ReadSyslogCollectors(ourAddress string) M {
 // syslogTryTable is a collector row in one table,
 // by the three row-creation forms in turn.
 func (r *R) syslogTryTable(t SyslogTable, host, address string, port, severity int, portType int) (M, error) {
+	var addr []byte
+	for _, p := range strings.Split(address, ".") {
+		n, _ := strconv.Atoi(p)
+		addr = append(addr, byte(n))
+	}
+	return r.syslogTryRow(t, host, syslogRowSpec{addrType: 1, addr: addr, port: port, severity: severity, portType: portType, description: "sbs-management-tool"})
+}
+
+// syslogRowSpec is one collector row's columns: the address (type 1 IPv4,
+// 16 a DNS name), port, severity, facility (0 leaves the switch's default)
+// and description.
+type syslogRowSpec struct {
+	addrType, port, severity, portType, facility int
+	addr                                         []byte
+	description                                  string
+}
+
+// syslogTryRow is a collector row in one table, by the three row-creation
+// forms in turn.
+func (r *R) syslogTryRow(t SyslogTable, host string, c syslogRowSpec) (M, error) {
 	existing := r.syslogRows(t)
 	index := 0
 	if t.NextIndex != "" {
@@ -196,22 +220,20 @@ func (r *R) syslogTryTable(t SyslogTable, host, address string, port, severity i
 		return nil, Fail("all eight collector slots are in use")
 	}
 	at := func(key string) string { return fmt.Sprintf("%s.%d.%d", t.Entry, t.Cols[key], index) }
-	var addr []byte
-	for _, p := range strings.Split(address, ".") {
-		n, _ := strconv.Atoi(p)
-		addr = append(addr, byte(n))
-	}
 	columns := []snmpx.SetVB{}
 	add := func(key string, vb snmpx.SetVB) {
 		if _, ok := t.Cols[key]; ok {
 			columns = append(columns, vb)
 		}
 	}
-	add("addressType", I(at("addressType"), 1))
-	add("address", OCT(at("address"), addr))
-	add("udpPort", snmpx.SetVB{OID: at("udpPort"), Type: portType, Value: int64(port)})
-	add("severity", I(at("severity"), severity))
-	add("description", OCT(at("description"), "sbs-management-tool"))
+	add("addressType", I(at("addressType"), c.addrType))
+	add("address", OCT(at("address"), c.addr))
+	add("udpPort", snmpx.SetVB{OID: at("udpPort"), Type: c.portType, Value: int64(c.port)})
+	add("severity", I(at("severity"), c.severity))
+	if c.facility > 0 {
+		add("facility", I(at("facility"), c.facility))
+	}
+	add("description", OCT(at("description"), c.description))
 	rs := func(v int) snmpx.SetVB { return I(at("rowStatus"), v) }
 
 	attempts := []struct {
@@ -319,4 +341,120 @@ func (r *R) AddSyslogCollector(host, address string, port int, severity any) (M,
 		out[k] = v
 	}
 	return out, nil
+}
+
+// SyslogFacilities is SyslogFacility local0(16) to local7(23).
+var SyslogFacilities = map[int]string{16: "local0", 17: "local1", 18: "local2", 19: "local3", 20: "local4", 21: "local5", 22: "local6", 23: "local7"}
+
+var syslogHostName = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$`)
+
+// AddSyslogServer is Remote Log Servers' Add: any server, by IPv4 address
+// or by name, with its UDP port (default 514), facility (default local7),
+// description and minimum severity (default info). It goes in
+// snmpSyslogCollectorTable, the one table with every column.
+func (r *R) AddSyslogServer(p M) (M, error) {
+	server := jsTrim(String(p["server"]))
+	c := syslogRowSpec{port: 514, severity: 6, facility: 23, description: jsTrim(String(p["description"])), portType: 66}
+	switch {
+	case dottedQuad.MatchString(server):
+		for _, part := range strings.Split(server, ".") {
+			n, _ := strconv.Atoi(part)
+			if n > 255 {
+				return nil, Fail("The server must be an IPv4 address or a host name.")
+			}
+			c.addr = append(c.addr, byte(n))
+		}
+		c.addrType = 1
+	case server != "" && len(server) <= 158 && syslogHostName.MatchString(server):
+		c.addr, c.addrType = []byte(server), 16
+	default:
+		return nil, Fail("The server must be an IPv4 address or a host name.")
+	}
+	if p["port"] != nil && p["port"] != "" {
+		n, ok := whole(p["port"])
+		if !ok || n < 1 || n > 65535 {
+			return nil, Fail("The UDP port must be 1 to 65535.")
+		}
+		c.port = int(n)
+	}
+	if p["facility"] != nil && p["facility"] != "" {
+		if c.facility = keyOfName(SyslogFacilities, p["facility"]); c.facility == 0 {
+			return nil, Fail("The facility must be local0 to local7.")
+		}
+	}
+	if p["severity"] != nil && p["severity"] != "" {
+		c.severity = -1
+		for i, n := range SyslogSeverityNames {
+			if n == String(p["severity"]) {
+				c.severity = i
+			}
+		}
+		if c.severity < 0 {
+			return nil, Fail("The minimum severity must be one of " + strings.Join(SyslogSeverityNames, ", ") + ".")
+		}
+	}
+	if len(c.description) > 64 {
+		return nil, Fail("The description is at most 64 characters.")
+	}
+	if c.description == "" {
+		c.description = server
+	}
+	t := SyslogTables[0]
+	var created M
+	var err error
+	for _, pt := range []int{66, 2} {
+		c.portType = pt
+		if created, err = r.syslogTryRow(t, "", c); err == nil || !wrongType.MatchString(err.Error()) {
+			break
+		}
+	}
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range r.syslogRows(t) {
+		if String(row["index"]) == String(created["index"]) {
+			if row["address"] != server || Number(row["udpPort"]) != float64(c.port) {
+				return nil, Fail("The switch made the row but it reads " + String(row["address"]) + ":" + String(row["udpPort"]) + ".")
+			}
+			out := M{"server": server, "port": c.port, "facility": SyslogFacilities[c.facility], "severity": SyslogSeverityNames[c.severity]}
+			for k, v := range created {
+				out[k] = v
+			}
+			return out, nil
+		}
+	}
+	return nil, Fail("The switch took the new server but does not list it.")
+}
+
+var syslogIndexRe = regexp.MustCompile(`^\d{1,9}$`)
+
+// DeleteSyslogServer is Remote Log Servers' Delete: the collector row in
+// the named table (snmpSyslogCollectorTable when none) destroyed, then read
+// again to prove it gone.
+func (r *R) DeleteSyslogServer(table, index any) (M, error) {
+	t := SyslogTables[0]
+	if name := String(table); table != nil && name != "" {
+		found := false
+		for _, x := range SyslogTables {
+			if x.Name == name {
+				t, found = x, true
+			}
+		}
+		if !found {
+			return nil, Fail("table must be one of the switch's collector tables.")
+		}
+	}
+	ix := String(index)
+	if !syslogIndexRe.MatchString(ix) {
+		return nil, Fail("index must be a row number.")
+	}
+	if err := r.SetVarbinds(I(fmt.Sprintf("%s.%d.%s", t.Entry, t.Cols["rowStatus"], ix), RowDestroy)); err != nil {
+		return nil, err
+	}
+	for _, row := range r.syslogRows(t) {
+		if String(row["index"]) == ix && hasAddress(row) {
+			return nil, Fail("The switch still lists that server.")
+		}
+	}
+	return M{"removed": ix, "table": t.Name}, nil
 }

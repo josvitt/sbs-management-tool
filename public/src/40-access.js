@@ -125,14 +125,19 @@
       sec.body.appendChild(numberField('Quiet period length (seconds)', block, 300));
       sec.body.appendChild(numberField('Triggering attempts', attempts, 4));
       sec.body.appendChild(numberField('Triggering interval (seconds)', within, 60));
+      // The GUI's Quiet Period Access Profile: who may still sign in while it blocks.
+      const rules = ((((s._system || {}).data || {}).access || {}).mgmtAcl || {}).rules || [];
+      const names = Array.from(new Set(['console-only'].concat(rules.map((r) => r.list), lo.accessList ? [lo.accessList] : []))).filter(Boolean);
+      const profile = selectInput(names.map((n) => ({ label: n === 'console-only' ? 'console-only (the console port alone)' : n, value: n })),
+        lo.accessList || 'console-only');
+      sec.body.appendChild(field('Quiet period access profile', profile));
       pane.appendChild(sec.sec);
       const { actions, apply } = applyActions(lo.on ? 'Change lockout' : 'Turn lockout on');
       apply.addEventListener('click', (e) => panelWrite('access', e.currentTarget, s, '/api/access/lockout',
-        { on: true, attempts: Number(attempts.value), withinSec: Number(within.value), blockSec: Number(block.value) },
+        { on: true, attempts: Number(attempts.value), withinSec: Number(within.value), blockSec: Number(block.value), accessList: profile.value },
         'Set the sign-in lockout', closePopoutOf(pane)));
       pane.appendChild(actions);
-      pane.appendChild(el('div', 'card-sub', 'Counts failures from every user and address together. While it blocks, the switch lets in only what ' +
-        (lo.accessList ? 'the access list \u201c' + lo.accessList + '\u201d' : 'its access list') + ' allows' + (lo.accessList === 'console-only' ? ', which is the console port alone' : '') + '.'));
+      pane.appendChild(el('div', 'card-sub', 'Counts failures from every user and address together. While it blocks, the switch lets in only what the quiet period access profile allows.'));
     } };
   }
 
@@ -374,13 +379,14 @@
     const lo = d.lockout || {};
     sub('Login Lockdown', 'After too many failed sign-ins in a short time, the switch refuses every sign-in for a while. SNMP is not a sign-in, so this app keeps working.');
     const loWords = lo.on == null ? 'Not reported' : (lo.on
-      ? 'On: ' + nOf(lo.attempts, 'failure', 'failures') + ' within ' + durWords(lo.withinSec) + ' blocks sign-ins for ' + durWords(lo.blockSec) + '.'
+      ? 'On: ' + nOf(lo.attempts, 'failure', 'failures') + ' within ' + durWords(lo.withinSec) + ' blocks sign-ins for ' + durWords(lo.blockSec) + '.' +
+        (lo.accessList ? ' While it blocks, only the access profile \u201c' + lo.accessList + '\u201d may sign in.' : '')
       : 'Off.');
     const loCtl = lo.on == null ? { v: 'Not reported' } : {
       cellNode: actGroup([
         actBtn(lo.on ? 'Change' : 'Turn on', () => openTabbedPopout(s, 'Quiet period enforcement', [lockoutTab(s)], []), null, 'Set the quiet period'),
         lo.on ? actBtnConfirm('Turn off', (e) => panelWrite('access', e.currentTarget, s, '/api/access/lockout', { on: false }, 'Turn the lockout off'), null, 'Stop blocking sign-ins after failures') : null]),
-      sig: 'lo:' + JSON.stringify([lo.on, lo.attempts, lo.withinSec, lo.blockSec])
+      sig: 'lo:' + JSON.stringify([lo.on, lo.attempts, lo.withinSec, lo.blockSec, lo.accessList])
     };
     const rows = (si ? signInPart('lockdown') : []).concat([settingRow('lockout', 'Quiet period enforcement', loWords, loCtl)]);
     if (lo.blocking) {
@@ -436,6 +442,11 @@
       (h.on === false ? ', but HTTPS is off' : (h.port && h.port !== 443 ? ', on port ' + h.port : '')) + '.' +
       (certs.length && certs.every((c) => c.selfSigned) ? ' ' + (certs.length > 1 ? 'Both are' : 'It is') + ' self-signed, so browsers warn about ' + (certs.length > 1 ? 'them' : 'it') + '.' : '') +
       (certs.some((c) => Date.parse(String(c.validFrom).replace(' ', 'T') + 'Z') > Date.now()) ? ' A start date after today means the switch\u2019s clock was wrong when it was made.' : ''));
+    mountSettings(body, s, p, 'access:https', [
+      settingRow('httpsLog', 'HTTPS session logging', 'Writes a log message when a web session opens and closes. Default: off.',
+        toggleCell(h.logging, (btn) => panelWrite('access', btn, s, '/api/access/ssh-key/option', { option: 'httpsLogging', on: !h.logging },
+          (h.logging ? 'Turn off ' : 'Turn on ') + 'HTTPS session logging'), { label: 'HTTPS session logging' }))
+    ]);
     if (certs.length) {
       mountInto(body, s, p, 'access:certs', ['Certificate ID', 'Common name', 'Valid from', 'Valid to', 'Key', 'Fingerprint', ''], certs.map((c) => {
         const inUse = h.certificate === c.id;
@@ -450,7 +461,9 @@
             c.whyNot ? { v: day(c.validTo) + ' (' + c.whyNot + ')', pill: 'warn' } : { v: day(c.validTo), mono: true },
             { v: (c.keyBits ? c.keyBits + '-bit ' : '') + (/rsa/i.test(c.signature) ? 'RSA' : (c.signature || '')) },
             { v: c.fingerprint, mono: true },
-            { cellNode: actGroup([actBtn('New', () => openTabbedPopout(s, 'Certificate ' + c.id, [certificateTab(s, c.id, inUse), certificateRequestTab(s, c.id), certificateImportTab(s, c.id, inUse)], []), null,
+            { cellNode: actGroup([inUse ? null : actBtnConfirm('Make active', (e) => panelWrite('access', e.currentTarget, s, '/api/access/https-certificate', { certificate: c.id }, 'Use certificate ' + c.id),
+              '', 'Use this certificate for the switch\u2019s web page', { explain: 'Browsers open to the switch see the new certificate the next time they connect.' }),
+              actBtn('New', () => openTabbedPopout(s, 'Certificate ' + c.id, [certificateTab(s, c.id, inUse), certificateRequestTab(s, c.id), certificateImportTab(s, c.id, inUse)], []), null,
               'Make a new certificate, a signing request, or install one a CA signed')]), sig: 'new:' + inUse }]
         };
       }));
@@ -470,6 +483,13 @@
     // sign-in. The keys stay: they are added before it is turned on.
     const keyOff = ssh.keyAuth === false;
     if (gateMoved(s, p, 'sshkey', [keyOff, !!ssh.keyAlone])) return;
+    const srv0 = ssh.server || {};
+    const srvOpt = (option, on, label) => toggleCell(on, (btn) => panelWrite('access', btn, s, '/api/access/ssh-key/option', { option, on: !on },
+      (on ? 'Turn off ' : 'Turn on ') + label), { label });
+    mountSettings(body, s, p, 'access:sshsrv', [
+      settingRow('sshPw', 'SSH user authentication by password', 'Users may sign in over SSH with their password. Default: on.', srvOpt('passwordAuth', srv0.passwordAuth, 'SSH user authentication by password')),
+      settingRow('sshLog', 'SSH session logging', 'Writes a log message when an SSH session opens and closes. Default: off.', srvOpt('sshLogging', srv0.logging, 'SSH session logging'))
+    ]);
     mountSettings(body, s, p, 'access:sshopts', [
       settingRow('keyAuth', 'SSH user authentication by public key', 'SSH tries the user’s key first, then asks for the password.', keyOpt('keyAuth', ssh.keyAuth, 'SSH user authentication by public key'))
     ].concat(keyOff ? [] : [
@@ -486,6 +506,19 @@
             'danger', 'Remove this user’s key', { explain: k.user + ' will need a password to sign in over SSH.' })]), sig: 'del' }]
       })));
     } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No user has a key on the switch.'));
+
+    // ---- SSH Active User Table ----
+    const sess = ssh.sessions || [];
+    const sessShape = sess.length ? 's' : '';
+    if (s._ktReconcile && p._ssShape !== sessShape) { s._ktStructural = true; return; }
+    p._ssShape = sessShape;
+    sub('SSH Active User Table', 'Who is signed in to the switch over SSH now.');
+    if (sess.length) {
+      mountInto(body, s, p, 'access:sshsess', ['IP address', 'SSH user name', 'SSH version', 'Cipher', 'Authentication code'], sess.map((x, i) => ({
+        key: 'sess:' + x.address + ':' + x.user + ':' + i,
+        cells: [{ v: x.address || '\u2014', mono: true }, { v: x.user || '\u2014', mono: true }, { v: x.version || '\u2014' }, { v: x.cipher || '\u2014', mono: true }, { v: x.mac || '\u2014', mono: true }]
+      })));
+    } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No one is signed in over SSH.'));
 
     // ---- SSH Server Authentication: the host keys ----
     const srv = ssh.server || {};

@@ -166,7 +166,7 @@ var tableWalks = []spec{
 		"rlRadiusServerInetAddress", "rlRadiusServerInetAuthPortNumber", "rlRadiusServerInetAcctPortNumber",
 		"rlRadiusServerInetTimeout", "rlRadiusServerInetRetries", "rlRadiusServerInetDeadtime",
 		"rlRadiusServerInetPriority", "rlRadiusServerInetUsage", "rlRadiusServerInetUseGlobalDefaultKey",
-		"rlRadiusServerInetKey", "rlRadiusServerInetSource"}},
+		"rlRadiusServerInetKey", "rlRadiusServerInetSource", "rlRadiusServerInetMessageAuthForceValidation"}},
 	{Key: "radiusStats", OID: "radiusAuthServerTable", MaxRows: 64, Columns: []string{
 		"radiusAuthServerAddress", "radiusAuthClientServerPortNumber", "radiusAuthClientRoundTripTime",
 		"radiusAuthClientAccessRequests", "radiusAuthClientAccessRetransmissions", "radiusAuthClientAccessAccepts",

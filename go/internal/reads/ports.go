@@ -66,6 +66,19 @@ var portScalars = []KV{
 	{"lldpChassisId", V + ".110.1.1.5.0"},
 	{"lldpMedFastStart", lldpMedFastStart},
 	{"cdp", "1.3.6.1.4.1.9.9.23.1.3.1.0"},
+	// The rest of the CDP Properties page (CISCO-CDP-MIB cdpGlobal and
+	// CISCOSB-CDP-MIB rlCdp, vendor .137).
+	{"cdpTxRate", "1.3.6.1.4.1.9.9.23.1.3.2.0"},
+	{"cdpHoldTime", "1.3.6.1.4.1.9.9.23.1.3.3.0"},
+	{"cdpIdFormat", "1.3.6.1.4.1.9.9.23.1.3.7.0"},
+	{"cdpVersion", V + ".137.1.0"},
+	{"cdpSource", V + ".137.2.0"},
+	{"cdpFrames", V + ".137.9.0"},
+	{"cdpVoiceAdvert", V + ".137.17.0"},
+	{"cdpValidate", V + ".137.18.0"},
+	{"cdpLogVoice", V + ".137.14.0"},
+	{"cdpLogNative", V + ".137.15.0"},
+	{"cdpLogDuplex", V + ".137.13.0"},
 	{"eee", V + ".149.1.0"},
 	{"lbd", lbd + ".1.0"},
 	{"lbdInterval", lbd + ".2.0"},
@@ -117,6 +130,9 @@ var (
 	phyType      = map[int]string{2: "cableStatus", 3: "cableFault", 4: "cableLength", 13: "pair1", 14: "pair2", 15: "pair3", 16: "pair4",
 		17: "polarity1", 18: "polarity2", 19: "polarity3", 20: "polarity4", 21: "skew1", 22: "skew2", 23: "skew3", 24: "skew4"}
 	traffic     = map[int]string{1: "broadcast", 2: "multicastRegistered", 3: "multicastUnregistered", 4: "multicastAll", 5: "unknownUnicast", 6: "all"}
+	cdpFrames   = map[int]string{1: "filtering", 2: "bridging", 3: "flooding"}
+	cdpVersion  = map[int]string{1: "v1", 2: "v2"}
+	cdpIdFormat = map[int]string{1: "serialNumber", 2: "mac", 3: "hostName"}
 	lbdMode     = map[int]string{1: "source-mac-addr", 2: "base-mac-addr", 3: "broadcast-mac-addr", 4: "predefined-multicast-mac-addr", 5: "user-defined-mac-addr"}
 	lbdOper     = map[int]string{1: "inactive", 2: "active", 3: "loopDetected"}
 	udldGlobal  = map[int]string{1: "normal", 2: "aggressive", 3: "disabled"}
@@ -633,7 +649,12 @@ func (r *R) ReadPorts() (any, error) {
 			"reinitDelay": Num(s["lldpReinitDelay"]), "txDelay": Num(s["lldpTxDelay"]),
 			"notifyInterval": Num(s["lldpNotifyInterval"]), "frames": Named(lldpFrames, s["lldpFrames"]),
 			"chassisId": Named(lldpChassisId, s["lldpChassisId"]), "medFastStart": Num(s["lldpMedFastStart"])},
-		"cdp":        M{"enabled": Truth(s["cdp"]), "ports": cdpL},
+		"cdp": M{"enabled": Truth(s["cdp"]), "ports": cdpL,
+			"frames": Named(cdpFrames, s["cdpFrames"]), "voiceAdvert": Truth(s["cdpVoiceAdvert"]),
+			"validateTlvs": Truth(s["cdpValidate"]), "version": Named(cdpVersion, s["cdpVersion"]),
+			"holdTime": Num(s["cdpHoldTime"]), "txRate": Num(s["cdpTxRate"]),
+			"deviceIdFormat": Named(cdpIdFormat, s["cdpIdFormat"]), "sourceIfIndex": Num(s["cdpSource"]),
+			"logVoice": Truth(s["cdpLogVoice"]), "logNative": Truth(s["cdpLogNative"]), "logDuplex": Truth(s["cdpLogDuplex"])},
 		"eee":        M{"enabled": Truth(s["eee"]), "ports": eeeL},
 		"mirror":     mirror,
 		"cableTests": cable,

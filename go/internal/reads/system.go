@@ -508,6 +508,32 @@ func dstRule(mode float64, start, end string) any {
 	return M{"preset": preset, "start": a.m(), "end": b.m()}
 }
 
+var dstDateRe = regexp.MustCompile(`^(\d\d) (\d\d) (\d{2}|\d{4}) (\d\d:\d\d)$`)
+
+// dstDates is the By dates rule (mode 2) as "YYYY-MM-DD HH:MM" for the
+// start and end, from "month day year hh:mm" with a 4- or 2-digit year.
+func dstDates(mode float64, start, end string) any {
+	if mode != 2 {
+		return nil
+	}
+	one := func(t string) any {
+		m := dstDateRe.FindStringSubmatch(strings.TrimSpace(t))
+		if m == nil {
+			return nil
+		}
+		y := m[3]
+		if len(y) == 2 {
+			y = "20" + y
+		}
+		return y + "-" + m[1] + "-" + m[2] + " " + m[4]
+	}
+	a, b := one(start), one(end)
+	if a == nil || b == nil {
+		return nil
+	}
+	return M{"start": a, "end": b}
+}
+
 func textOrNil(v any) any {
 	if v == nil {
 		return nil
@@ -558,6 +584,7 @@ func timeFrom(s M, servers L, synced any, haveSynced bool, keys L) M {
 			"start":     textOrNil(s["dstStart"]),
 			"end":       textOrNil(s["dstEnd"]),
 			"rule":      dstRule(Number(s["dstMode"]), textOrEmpty(s["dstStart"]), textOrEmpty(s["dstEnd"])),
+			"dates":     dstDates(Number(s["dstMode"]), textOrEmpty(s["dstStart"]), textOrEmpty(s["dstEnd"])),
 			"offsetMin": Num(s["dstOffset"]),
 			"code":      textOrNil(s["dstCode"]),
 		},

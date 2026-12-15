@@ -2550,5 +2550,55 @@
   "body": {
    "systemPriority": 1
   }
+ },
+ "POST /api/ports/cdp": {
+  "body": {
+   "holdTime": 180
+  }
+ },
+ "POST /api/lldp/statistics": {
+  "body": {}
+ },
+ "POST /api/arp/age": {
+  "body": {
+   "ageSec": 60000
+  }
+ },
+ "POST /api/arp/clear": {
+  "body": {
+   "what": "dynamic"
+  }
+ },
+ "POST /api/logs/settings": {
+  "body": {
+   "aggregator": false
+  }
+ },
+ "POST /api/syslog/servers/add": {
+  "body": {
+   "server": "192.0.2.55"
+  }
+ },
+ "POST /api/syslog/servers/delete": {
+  "before": [
+   {
+    "route": "POST /api/syslog/servers/add",
+    "capture": {
+     "table": "table",
+     "index": "index"
+    }
+   }
+  ]
+ },
+ "POST /api/access/https-certificate": {
+  "body": {
+   "certificate": 1
+  }
+ },
+ "POST /api/advsec/vlan-auth": {
+  "body": {
+   "vlan": 1,
+   "on": true
+  }
  }
 }

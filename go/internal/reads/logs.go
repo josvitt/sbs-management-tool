@@ -22,15 +22,22 @@ var (
 		{"badSecurityLevel", "1.3.6.1.6.3.15.1.1.1.0"}, {"notInTime", "1.3.6.1.6.3.15.1.1.2.0"}, {"unknownUser", "1.3.6.1.6.3.15.1.1.3.0"},
 		{"unknownEngine", "1.3.6.1.6.3.15.1.1.4.0"}, {"wrongDigest", "1.3.6.1.6.3.15.1.1.5.0"}, {"decryption", "1.3.6.1.6.3.15.1.1.6.0"}}
 	logScalars = []KV{{"console", syslogT + ".2.0"}, {"flash", syslogT + ".3.0"}, {"buffer", syslogT + ".4.0"},
-		{"fileIgnored", syslogT + ".11.0"}, {"fileLogged", syslogT + ".12.0"}, {"restarted", syslogT + ".27.0"}}
-	severities = []string{"emergency", "alert", "critical", "error", "warning", "notice", "info", "debug"}
-	severity   = map[int]string{0: "emergency", 1: "alert", 2: "critical", 3: "error", 4: "warning", 5: "notice", 6: "info", 7: "debug", 8: "off"}
-	logService = map[int]string{0: "any", 1: "Telnet", 2: "HTTP", 3: "SSH", 4: "HTTPS", 5: "SNMP", 6: "SSH key", 7: "debug"}
-	tcpState   = map[int]string{1: "closed", 2: "listening", 3: "opening", 4: "opening", 5: "open", 6: "closing", 7: "closing", 8: "closing", 9: "closing", 10: "closing", 11: "closing"}
-	months     = map[string]time.Month{"Jan": 1, "Feb": 2, "Mar": 3, "Apr": 4, "May": 5, "Jun": 6, "Jul": 7, "Aug": 8, "Sep": 9, "Oct": 10, "Nov": 11, "Dec": 12}
-	crlfRe     = regexp.MustCompile(`[\r\n]+`)
-	logTimeRe  = regexp.MustCompile(`^(\d{1,2})-([A-Za-z]{3})-(\d{4}) (\d{1,2}):(\d{2}):(\d{2})`)
-	nulToEndRe = regexp.MustCompile(`\x00[\s\S]*$`)
+		{"fileIgnored", syslogT + ".11.0"}, {"fileLogged", syslogT + ".12.0"}, {"restarted", syslogT + ".27.0"},
+		// Log Settings: the syslog aggregator and its time, the flash
+		// threshold (0 is off), the originator and the timestamp.
+		{"aggregator", syslogT + ".14.0"}, {"aggregationSec", syslogT + ".15.0"}, {"flashThreshold", syslogT + ".29.0"},
+		{"origin", syslogT + ".18.0"}, {"originText", syslogT + ".19.0"}, {"msec", syslogT + ".32.0"},
+		{"showZone", syslogT + ".33.0"}, {"timeMode", syslogT + ".34.0"}}
+	logOrigin   = map[int]string{1: "none", 2: "hostname", 3: "ipv4", 4: "ipv6", 5: "text"}
+	logTimeMode = map[int]string{1: "local", 2: "utc"}
+	severities  = []string{"emergency", "alert", "critical", "error", "warning", "notice", "info", "debug"}
+	severity    = map[int]string{0: "emergency", 1: "alert", 2: "critical", 3: "error", 4: "warning", 5: "notice", 6: "info", 7: "debug", 8: "off"}
+	logService  = map[int]string{0: "any", 1: "Telnet", 2: "HTTP", 3: "SSH", 4: "HTTPS", 5: "SNMP", 6: "SSH key", 7: "debug"}
+	tcpState    = map[int]string{1: "closed", 2: "listening", 3: "opening", 4: "opening", 5: "open", 6: "closing", 7: "closing", 8: "closing", 9: "closing", 10: "closing", 11: "closing"}
+	months      = map[string]time.Month{"Jan": 1, "Feb": 2, "Mar": 3, "Apr": 4, "May": 5, "Jun": 6, "Jul": 7, "Aug": 8, "Sep": 9, "Oct": 10, "Nov": 11, "Dec": 12}
+	crlfRe      = regexp.MustCompile(`[\r\n]+`)
+	logTimeRe   = regexp.MustCompile(`^(\d{1,2})-([A-Za-z]{3})-(\d{4}) (\d{1,2}):(\d{2}):(\d{2})`)
+	nulToEndRe  = regexp.MustCompile(`\x00[\s\S]*$`)
 )
 
 func (r *R) readEntries(table string) L {
@@ -198,13 +205,18 @@ func (r *R) ReadLogs() (any, error) {
 		auth = nil
 	}
 	return M{
-		"levels":        M{"buffer": Named(severity, s["buffer"]), "flash": Named(severity, s["flash"]), "console": Named(severity, s["console"])},
-		"file":          M{"logged": Num(s["fileLogged"]), "ignored": Num(s["fileIgnored"])},
+		"levels": M{"buffer": Named(severity, s["buffer"]), "flash": Named(severity, s["flash"]), "console": Named(severity, s["console"])},
+		"file":   M{"logged": Num(s["fileLogged"]), "ignored": Num(s["fileIgnored"])},
+		"settings": M{"aggregator": Truth(s["aggregator"]), "aggregationSec": Num(s["aggregationSec"]), "flashThreshold": Num(s["flashThreshold"]),
+			"origin": Named(logOrigin, s["origin"]), "originText": textOrNil(s["originText"]), "milliseconds": Truth(s["msec"]),
+			"showZone": Truth(s["showZone"]), "timestamp": Named(logTimeMode, s["timeMode"])},
 		"counts":        r.readCounts(),
 		"entries":       r.readEntries(logT),
 		"restarts":      M{"pending": Truth(s["restarted"]), "entries": r.readEntries(restartsT)},
 		"failedSignins": r.readFailedSignins(),
 		"snmpAuth":      auth,
 		"connections":   r.readConnections(),
+		// Remote Log Servers: every collector row the switch lists.
+		"servers": r.ReadSyslogCollectors("")["collectors"],
 	}, nil
 }

@@ -11,7 +11,8 @@
   SHARES_READER.lldpmedport = ['portfeatures', 'phonepower'];
   SHARES_READER.lldplocal = ['portfeatures'];
   SHARES_READER.lldpstatus = ['portfeatures'];
-  for (const k of ['lldpmedport', 'lldpstatus', 'lldplocal']) KEYED_PANELS.add(k);
+  SHARES_READER.lldpstatistics = ['portfeatures'];
+  for (const k of ['lldpmedport', 'lldpstatus', 'lldplocal', 'lldpstatistics']) KEYED_PANELS.add(k);
 
   const lldpNA = (v) => (v == null || v === '' ? 'N/A' : String(v));
   const lldpYes = (v) => (v == null ? 'N/A' : (v ? 'Yes' : 'No'));
@@ -159,6 +160,27 @@
             { v: lldpPoeWords(r.localPoe) }, { v: lldpPoeWords(r.remotePoe) }, { v: String(r.neighbours || 0) }, { v: (r.neighbourCaps || []).join(', ') }]
         })));
       box.appendChild(el('div', 'card-sub', 'PoE: power type, source, priority and value, as LLDP-MED reports them.'));
+    });
+  }
+
+  // The LLDP Statistics Table (/api/lldp/statistics), read when shown.
+  function paintLldpStatisticsPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = readerReady(s, body, p, 'portfeatures', 'the LLDP statistics');
+    if (!d) return;
+    if (!s._ktReconcile) { p._lldpStatsBox = el('div', 'lldp-stats'); body.appendChild(p._lldpStatsBox); }
+    const box = p._lldpStatsBox;
+    lldpFetch(s, p, '_lldpStats', '/api/lldp/statistics', {}, box, 'the LLDP statistics', (x) => {
+      clear(box);
+      if (!x) { box.appendChild(el('div', 'card-sub', 'Could not read the LLDP statistics.')); return; }
+      const n = (v) => ({ v: v == null ? 'N/A' : grouped(v), mono: true });
+      mountInto(box, s, p, 'lldp:stats', ['Interface', 'Tx frames total', 'Rx frames total', 'Rx frames discarded', 'Rx frames errors',
+        'Rx TLVs discarded', 'Rx TLVs unrecognized', 'Neighbor\u2019s information deletion count'],
+      (x.ports || []).map((r) => ({
+        key: 'lst:' + r.ifIndex,
+        cells: [{ v: portNameOf(s, r.ifIndex) }, n(r.txTotal), n(r.rxTotal), n(r.rxDiscarded), n(r.rxErrors), n(r.tlvsDiscarded), n(r.tlvsUnrecognized), n(r.deletions)]
+      })));
+      box.appendChild(el('div', 'card-sub', 'Counted since the switch started. A neighbour\u2019s information is deleted when it stops sending before its hold time runs out.'));
     });
   }
 

@@ -21,6 +21,7 @@ import (
 var (
 	bannerClear    = V + ".133.3.0"
 	quietEnd       = V + ".79.84.0"
+	quietAclName   = V + ".79.81.0" // rlAAALoginFailedAttemptsQuietActiveAccessClassName
 	certGen        = V + ".100.1.1"
 	certExportText = V + ".100.2.1.4"
 	certImport     = V + ".100.6.1"
@@ -30,6 +31,11 @@ var (
 	httpsCertOID   = V + ".66.26.0"
 	sshKeyAuthOID  = V + ".78.2.103.0"
 	sshKeyAloneOID = V + ".78.2.107.0"
+	// SSH User Authentication by Password, SSH and HTTPS Session Logging.
+	sshPasswordOID  = V + ".78.2.108.0"
+	sshLoggingOID   = V + ".78.2.109.0"
+	httpsLoggingOID = V + ".66.33.0"
+	httpsActiveCert = V + ".66.26.0" // rlEmWebHttpsActiveCertificateId
 )
 
 const (
@@ -293,11 +299,12 @@ func (r *R) DeleteSshKey(name any) (M, error) {
 
 // SetSshKeyOption is setSshKeyOption.
 func (r *R) SetSshKeyOption(option any, on bool) (M, error) {
-	k, ok := own([]string{"keyAuth", "keyAlone"}, option)
+	k, ok := own([]string{"keyAuth", "keyAlone", "passwordAuth", "sshLogging", "httpsLogging"}, option)
 	if !ok {
-		return nil, Fail("option must be one of keyAuth, keyAlone.")
+		return nil, Fail("option must be one of keyAuth, keyAlone, passwordAuth, sshLogging, httpsLogging.")
 	}
-	oid := map[string]string{"keyAuth": sshKeyAuthOID, "keyAlone": sshKeyAloneOID}[k]
+	oid := map[string]string{"keyAuth": sshKeyAuthOID, "keyAlone": sshKeyAloneOID, "passwordAuth": sshPasswordOID,
+		"sshLogging": sshLoggingOID, "httpsLogging": httpsLoggingOID}[k]
 	if err := r.SetVarbinds(I(oid, map[bool]int{true: 1, false: 2}[on])); err != nil {
 		return nil, err
 	}
@@ -310,6 +317,24 @@ func (r *R) SetSshKeyOption(option any, on bool) (M, error) {
 		return nil, Fail("The switch took the change but it reads back as " + onOff(Truthy(now)) + ".")
 	}
 	return M{"option": option, "on": on}, nil
+}
+
+// SetHttpsCertificate is SSL Server Authentication Settings' active
+// certificate number: which certificate (1 or 2) the web server uses.
+func (r *R) SetHttpsCertificate(id any) (M, error) {
+	n, ok := whole(id)
+	if !ok || n < 1 || n > 2 {
+		return nil, Fail("The certificate must be 1 or 2.")
+	}
+	t, err := r.TryForms([]Form{{"active certificate", [][]SetVBAlias{{I(httpsActiveCert, int(n))}}}}, func() (bool, error) {
+		return IntIs(r.Int(httpsActiveCert), n), nil
+	}, nil, false)
+	if err != nil {
+		return nil, err
+	}
+	out := t.M()
+	out["certificate"] = n
+	return out, nil
 }
 
 // ---- Banners ----
@@ -425,7 +450,10 @@ func (r *R) SetBannerShown(name, way any, on bool) (M, error) {
 
 // ---- Sign-in lockout ----
 
-// SetLockout is setLockout: p has on, attempts, withinSec and blockSec.
+// SetLockout is setLockout: p has on, attempts, withinSec and blockSec, and
+// optionally accessList, the management access profile that still lets
+// people in while the quiet period blocks (the GUI's Quiet Period Access
+// Profile).
 func (r *R) SetLockout(p M) (M, error) {
 	col := func(c, v int) SetVBAlias { return I(quietT+"."+strconv.Itoa(c)+".1", v) }
 	now := func() (M, error) {
@@ -466,6 +494,18 @@ func (r *R) SetLockout(p M) (M, error) {
 	if err != nil {
 		return nil, err
 	}
+	list, setList := "", false
+	if v, ok := p["accessList"]; ok && v != nil {
+		list, setList = strings.TrimSpace(Text(v)), true
+		if list == "" || len(list) > 32 {
+			return nil, Fail("The access profile must be a name of 1 to 32 characters.")
+		}
+	}
+	if setList {
+		if err := r.SetVarbinds(OCT(quietAclName, list)); err != nil {
+			return nil, err
+		}
+	}
 	values := []SetVBAlias{col(2, withinSec), col(3, attempts), col(4, blockSec)}
 	t, err := r.TryForms([]Form{
 		{"one PDU", [][]SetVBAlias{append(append([]SetVBAlias{}, values...), col(7, 1))}},
@@ -475,14 +515,24 @@ func (r *R) SetLockout(p M) (M, error) {
 		if err != nil {
 			return false, err
 		}
-		return x["on"] == true && numIs(x["attempts"], attempts) && numIs(x["withinSec"], withinSec) && numIs(x["blockSec"], blockSec), nil
+		return x["on"] == true && numIs(x["attempts"], attempts) && numIs(x["withinSec"], withinSec) && numIs(x["blockSec"], blockSec) &&
+			(!setList || r.quietListIs(list)), nil
 	}, nil, false)
 	if err != nil {
 		return nil, err
 	}
 	out := t.M()
 	out["on"], out["attempts"], out["withinSec"], out["blockSec"] = true, attempts, withinSec, blockSec
+	if setList {
+		out["accessList"] = list
+	}
 	return out, nil
+}
+
+// quietListIs reads back the quiet period's access profile.
+func (r *R) quietListIs(list string) bool {
+	s, err := r.GetScalars([]KV{{"quietAcl", quietAclName}}, 0)
+	return err == nil && Text(s["quietAcl"]) == list
 }
 
 // EndBlock is endBlock.

@@ -32,12 +32,14 @@ var (
 	secDosMart = secDOS + ".6.1"
 
 	secScalar = map[string]string{
-		"igmpEnable":         secIGMP + ".2.0",
-		"igmpQuerierEnable":  secIGMP + ".13.0",
-		"mldEnable":          secMLD + ".1.0",
-		"dhcpEnable":         secDHCP + ".2.0",
-		"dhcpFile":           secDHCP + ".3.0",
-		"dhcpVerifyMac":      secDHCP + ".6.0",
+		"igmpEnable":        secIGMP + ".2.0",
+		"igmpQuerierEnable": secIGMP + ".13.0",
+		"mldEnable":         secMLD + ".1.0",
+		"dhcpEnable":        secDHCP + ".2.0",
+		"dhcpFile":          secDHCP + ".3.0",
+		"dhcpVerifyMac":     secDHCP + ".6.0",
+		// rlIpDhcpOpt82RxOnUntrustedEnable: Option 82 Pass Through.
+		"dhcpPassThrough":    secDHCP + ".9.0",
 		"arpEnable":          secARP + ".2.0",
 		"arpLogInterval":     secARP + ".3.0",
 		"arpValidation":      secARP + ".4.0",
@@ -229,6 +231,9 @@ func (r *R) SetSecDhcp(p M) (M, error) {
 	}
 	if set(p, "verifyMac") {
 		vbs = append(vbs, I(secScalar["dhcpVerifyMac"], tvOf(p["verifyMac"])))
+	}
+	if set(p, "passThrough") {
+		vbs = append(vbs, I(secScalar["dhcpPassThrough"], tvOf(p["passThrough"])))
 	}
 	if set(p, "file") {
 		vbs = append(vbs, I(secScalar["dhcpFile"], tvOf(p["file"])))

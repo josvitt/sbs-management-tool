@@ -316,3 +316,39 @@ func (r *R) ReadLldpLocal(ifIndex any) (M, error) {
 	out["policies"] = pol
 	return out, nil
 }
+
+// The LLDP Statistics page (LLDP-MIB lldpStatsTxPortTable and
+// lldpStatsRxPortTable, indexed by the port's ifIndex on these switches).
+const (
+	lldpStatsTx = "1.0.8802.1.1.2.1.2.6.1"
+	lldpStatsRx = "1.0.8802.1.1.2.1.2.7.1"
+)
+
+// ReadLldpStatistics is the LLDP Statistics table: for each front port the
+// frames sent, the frames received (total, discarded, with errors), the
+// TLVs received that were discarded or not recognised, and how many
+// neighbours aged out.
+func (r *R) ReadLldpStatistics() (M, error) {
+	ports, err := r.PresentPorts()
+	if err != nil {
+		return nil, err
+	}
+	sort.Ints(ports)
+	var front []int
+	for _, p := range ports {
+		if p < 1000 {
+			front = append(front, p)
+		}
+	}
+	keys := Keys(front)
+	tx := byIndex(orEmpty(r.GetRows(lldpStatsTx, []int{2}, keys)))
+	rx := byIndex(orEmpty(r.GetRows(lldpStatsRx, []int{2, 3, 4, 5, 6, 7}, keys)))
+	out := L{}
+	for _, p := range front {
+		out = append(out, M{"ifIndex": p, "txTotal": CounterValue(colOf(tx, p, 2)),
+			"rxTotal": CounterValue(colOf(rx, p, 4)), "rxDiscarded": CounterValue(colOf(rx, p, 2)), "rxErrors": CounterValue(colOf(rx, p, 3)),
+			"tlvsDiscarded": CounterValue(colOf(rx, p, 5)), "tlvsUnrecognized": CounterValue(colOf(rx, p, 6)),
+			"deletions": CounterValue(colOf(rx, p, 7))})
+	}
+	return M{"ports": out}, nil
+}

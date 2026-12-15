@@ -38,7 +38,7 @@ const (
 var securityScalars = []KV{
 	{"igmpEnable", igmp + ".2.0"}, {"igmpHostAging", igmp + ".3.0"}, {"igmpRouterAging", igmp + ".4.0"},
 	{"igmpQuerierEnable", igmp + ".13.0"}, {"mldEnable", mld + ".1.0"}, {"dhcpEnable", dhcpSnoop + ".2.0"},
-	{"dhcpFile", dhcpSnoop + ".3.0"}, {"dhcpVerifyMac", dhcpSnoop + ".6.0"}, {"dhcpEntries", dhcpSnoop + ".7.0"},
+	{"dhcpFile", dhcpSnoop + ".3.0"}, {"dhcpVerifyMac", dhcpSnoop + ".6.0"}, {"dhcpPassThrough", dhcpSnoop + ".9.0"}, {"dhcpEntries", dhcpSnoop + ".7.0"},
 	{"arpEnable", arpInsp + ".2.0"}, {"arpLogInterval", arpInsp + ".3.0"}, {"arpValidation", arpInsp + ".4.0"},
 	{"ipsgEnable", ipsg + ".2.0"}, {"dosMode", dos + ".1.0"}, {"dosReservedMartian", dos + ".4.0"},
 	{"dosSynFin", dos + ".9.0"}, {"dosSynMode", dos + ".10.0"}, {"dosSynThreshold", dos + ".11.0"}, {"dosSynRecovery", dos + ".12.0"},
@@ -355,7 +355,7 @@ func (r *R) ReadSecurity() (any, error) {
 		"igmp": M{"enabled": Truth(s["igmpEnable"]), "querier": Truth(s["igmpQuerierEnable"]), "hostAging": Num(s["igmpHostAging"]),
 			"routerAging": Num(s["igmpRouterAging"]), "vlans": igmpVlans, "queriers": queriers, "groups": groups4},
 		"mld": M{"enabled": Truth(s["mldEnable"]), "vlans": mldVlans, "groups": groups6},
-		"dhcp": M{"enabled": Truth(s["dhcpEnable"]), "file": eqOrNil(s["dhcpFile"], 1), "verifyMac": eqOrNil(s["dhcpVerifyMac"], 1),
+		"dhcp": M{"enabled": Truth(s["dhcpEnable"]), "file": eqOrNil(s["dhcpFile"], 1), "verifyMac": eqOrNil(s["dhcpVerifyMac"], 1), "passThrough": eqOrNil(s["dhcpPassThrough"], 1),
 			"entries": Num(s["dhcpEntries"]), "vlans": dhcpVlans, "trusted": dhcpTrusted, "bindings": bindings},
 		"arp": M{"enabled": Truth(s["arpEnable"]), "logInterval": Num(s["arpLogInterval"]), "validation": eqOrNil(s["arpValidation"], 1),
 			"vlans": arpVlans, "trusted": arpTrusted, "lists": arpLists},

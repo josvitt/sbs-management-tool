@@ -348,6 +348,15 @@ func (s *Server) logsAndClearWrites() {
 	s.writeRoute("logs", "/api/logs/levels", "Switch log levels set", func(r *R, b map[string]any) (M, error) {
 		return r.SetLogLevels(pick(b, "buffer", "flash"))
 	}, regexp.MustCompile(`must be one of|Nothing to change`), nil)
+	s.writeRoute("logs", "/api/logs/settings", "Log settings changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetLogSettings(pick(b, "aggregator", "aggregationSec", "flashThreshold", "origin", "originText", "timestamp", "milliseconds", "showZone"))
+	}, regexp.MustCompile(`must be|is at most|Nothing to change`), nil)
+	s.writeRoute("logs", "/api/syslog/servers/add", "Remote log server added", func(r *R, b map[string]any) (M, error) {
+		return r.AddSyslogServer(pick(b, "server", "port", "facility", "description", "severity"))
+	}, regexp.MustCompile(`must be|is at most`), nil)
+	s.writeRoute("logs", "/api/syslog/servers/delete", "Remote log server deleted", func(r *R, b map[string]any) (M, error) {
+		return r.DeleteSyslogServer(b["table"], b["index"])
+	}, regexp.MustCompile(`must be`), nil)
 	clearErr := regexp.MustCompile(`must be|Name the ports`)
 	s.writeRoute("clear", "/api/clear/counters", "Counters cleared", func(r *R, b map[string]any) (M, error) {
 		return r.ClearCounters(b["what"], pick(b, "ifIndex", "ports"))
@@ -447,7 +456,7 @@ func (s *Server) securityWrites() {
 		return r.SetQuerier(b["vlan"], pick(b, "enabled", "address", "version", "election"))
 	})
 	w("/api/security/dhcp", "DHCP snooping changed", func(r *R, b map[string]any) (M, error) {
-		return r.SetSecDhcp(pick(b, "enabled", "verifyMac", "file"))
+		return r.SetSecDhcp(pick(b, "enabled", "verifyMac", "passThrough", "file"))
 	})
 	w("/api/security/dhcp-vlan", "DHCP snooping on a VLAN changed", func(r *R, b map[string]any) (M, error) {
 		return r.SetDhcpVlan(b["vlan"], reads.Truthy(b["on"]))
@@ -578,6 +587,9 @@ func (s *Server) portWrites() {
 	w("/api/ports/global", "Port feature turned on or off", func(r *R, b map[string]any) (M, error) {
 		return r.SetGlobal(b["feature"], on(b))
 	})
+	w("/api/ports/cdp", "CDP properties changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetCdpGlobal(reads.PickKeys(b, "frames", "voiceAdvert", "validateTlvs", "version", "holdTime", "txRate", "deviceIdFormat", "sourceIfIndex", "logVoice", "logNative", "logDuplex"))
+	})
 	w("/api/ports/lldp", "LLDP properties changed", func(r *R, b map[string]any) (M, error) {
 		return r.SetLldpGlobal(reads.PickKeys(b, "frames", "chassisId", "txInterval", "notifyInterval", "holdMultiplier", "reinitDelay", "txDelay", "medFastStart"))
 	})
@@ -679,7 +691,11 @@ func (s *Server) accessWrites() {
 		return r.SetBannerShown(b["banner"], b["way"], reads.Truthy(b["on"]))
 	})
 	w("/api/access/lockout", "Sign-in lockout set", func(r *R, b map[string]any) (M, error) {
-		return r.SetLockout(M{"on": reads.Truthy(b["on"]), "attempts": arg(b, "attempts"), "withinSec": arg(b, "withinSec"), "blockSec": arg(b, "blockSec")})
+		p := M{"on": reads.Truthy(b["on"]), "attempts": arg(b, "attempts"), "withinSec": arg(b, "withinSec"), "blockSec": arg(b, "blockSec")}
+		if v, ok := b["accessList"]; ok {
+			p["accessList"] = v
+		}
+		return r.SetLockout(p)
 	})
 	w("/api/access/signin", "Sign-in setting set", func(r *R, b map[string]any) (M, error) { return r.SetSignInSetting(b["setting"], arg(b, "value")) })
 	// The accounting settings of the RADIUS and TACACS+ client pages.
@@ -717,6 +733,7 @@ func (s *Server) accessWrites() {
 	w("/api/access/ssh-algorithms", "SSH server algorithms set", func(r *R, b map[string]any) (M, error) { return r.SetSshAlgorithms(b["kind"], b["list"]) })
 	w("/api/access/ssh-key", "SSH key added", func(r *R, b map[string]any) (M, error) { return r.AddSshKey(b["user"], b["key"]) })
 	w("/api/access/ssh-key/delete", "SSH key deleted", func(r *R, b map[string]any) (M, error) { return r.DeleteSshKey(b["user"]) })
+	w("/api/access/https-certificate", "HTTPS certificate chosen", func(r *R, b map[string]any) (M, error) { return r.SetHttpsCertificate(b["certificate"]) })
 	w("/api/access/ssh-key/option", "SSH key sign-in set", func(r *R, b map[string]any) (M, error) {
 		return r.SetSshKeyOption(b["option"], reads.Truthy(b["on"]))
 	})
@@ -979,6 +996,8 @@ func (s *Server) ipRoutingWrites() {
 	w("/api/rip/interface/delete", "RIP turned off for an interface", func(r *R, b map[string]any) (M, error) { return r.DeleteRipInterface(b["ip"]) })
 	w("/api/rip/clear-statistics", "RIP counters cleared", func(r *R, b map[string]any) (M, error) { return r.ClearRipStatistics() })
 	w("/api/arp-proxy", "ARP proxy set", func(r *R, b map[string]any) (M, error) { return r.SetArpProxy(b["on"]) })
+	w("/api/arp/age", "ARP entry age out set", func(r *R, b map[string]any) (M, error) { return r.SetArpAge(b["ageSec"]) })
+	w("/api/arp/clear", "ARP table entries cleared", func(r *R, b map[string]any) (M, error) { return r.ClearArp(b["what"]) })
 	w("/api/access-list/rule", "Access list rule added", func(r *R, b map[string]any) (M, error) {
 		return r.AddAccessRule(pick(b, "name", "action", "source"))
 	})
@@ -1100,6 +1119,9 @@ func (s *Server) advsecWrites() {
 	w := func(path, what string, fn writeFn) { s.writeRoute("advsec", path, what, fn, advsecUserError, nil) }
 	type M = reads.M
 	type R = reads.R
+	w("/api/advsec/vlan-auth", "802.1X VLAN authentication set", func(r *R, b map[string]any) (M, error) {
+		return r.SetVlanAuth(pick(b, "vlan", "on"))
+	})
 	w("/api/advsec/radius-server", "RADIUS server settings changed", func(r *R, b map[string]any) (M, error) {
 		return r.SetRadiusServerGlobal(pick(b, "enabled", "authPort", "acctPort", "trapAccounting", "trapAuthFailure", "trapAuthSuccess"))
 	})

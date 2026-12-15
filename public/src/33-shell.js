@@ -85,6 +85,8 @@
       const fw = chassis && chassis.entPhysicalSoftwareRev &&
         (chassis.entPhysicalSoftwareRev.display !== undefined ? chassis.entPhysicalSoftwareRev.display : chassis.entPhysicalSoftwareRev.value);
       fact('Firmware', fw);
+      // System Summary's Base MAC Address: the bridge's own address.
+      fact('Base MAC address', scalarText(s, 'dot1dBaseBridgeAddress'));
       fact('Up for', scalarText(s, 'sysUpTime'));
       fact('Location', scalarText(s, 'sysLocation'));
     } else if (s.host) {

@@ -1,6 +1,7 @@
 package reads
 
 import (
+	"net"
 	"regexp"
 	"sort"
 	"strconv"
@@ -17,15 +18,17 @@ var (
 	sshKeysT    = V + ".78.2.3.1"
 	sshPrintsT  = V + ".78.2.5.1"
 	sshHostFpT  = V + ".78.2.2.1"
-	delayNow    = V + ".79.80.0"
-	methodLists = V + ".79.15.1"
-	aaaLines    = V + ".79.16.1"
-	cmdLists    = V + ".79.93.1"
-	cmdLines    = V + ".79.94.1"
+	// rlSshServerSessionInetTable: the SSH Active User Table.
+	sshSessionsT = V + ".78.2.7.1"
+	delayNow     = V + ".79.80.0"
+	methodLists  = V + ".79.15.1"
+	aaaLines     = V + ".79.16.1"
+	cmdLists     = V + ".79.93.1"
+	cmdLines     = V + ".79.94.1"
 
 	accessScalars = []KV{
 		{"quietAcl", V + ".79.81.0"}, {"quietMode", V + ".79.82.0"}, {"quietRemain", V + ".79.83.0"},
-		{"httpsPort", V + ".66.12.0"}, {"https", V + ".66.13.0"}, {"httpsCert", V + ".66.26.0"},
+		{"httpsPort", V + ".66.12.0"}, {"https", V + ".66.13.0"}, {"httpsCert", V + ".66.26.0"}, {"httpsLogging", V + ".66.33.0"},
 		{"sshKeyAuth", V + ".78.2.103.0"}, {"sshKeyAlone", V + ".78.2.107.0"}, {"sshPort", V + ".78.2.101.0"},
 		{"sshOn", V + ".78.2.102.0"}, {"sshDefaultKeys", V + ".78.2.105.0"}, {"sshPassword", V + ".78.2.108.0"},
 		{"sshLogging", V + ".78.2.109.0"}, {"sshMac", V + ".78.2.110.0"}, {"sshEnc", V + ".78.2.111.0"},
@@ -286,6 +289,21 @@ func (r *R) readSshKeys() (L, error) {
 // which host keys are the switch's own (made automatically).
 var hostKeyOwn = map[int]map[string]bool{1: {"RSA": true}, 2: {"DSA": true}, 3: {"RSA": true, "DSA": true}, 99: {"RSA": true, "DSA": true}, 100: {}}
 
+// readSshSessions is the SSH Active User Table: who is signed in over SSH
+// now, from where, with which client version, cipher and MAC.
+func (r *R) readSshSessions() L {
+	out := L{}
+	for _, w := range noErr(r.WalkColumns(sshSessionsT, []int{3, 5, 6, 7, 8})) {
+		var addr any = ipOf(w.Cols[3])
+		if b, ok := w.Cols[3].([]byte); ok && len(b) == 16 {
+			addr = net.IP(b).String()
+		}
+		out = append(out, M{"address": addr, "user": Text(w.Cols[6]), "version": Text(w.Cols[5]),
+			"cipher": Text(w.Cols[7]), "mac": Text(w.Cols[8])})
+	}
+	return out
+}
+
 // readSshHostKeys is the SSH Server Authentication table: each host key the
 // switch has (rlSshServerHostPublicKeyFingerprintTable, indexed by key
 // algorithm and digest format: 0 the MD5 hex digest, 1 bubble babble), and
@@ -526,9 +544,9 @@ func (r *R) ReadAccess() (any, error) {
 	return M{
 		"banners":      banners,
 		"lockout":      lockout,
-		"https":        M{"on": Truth(s["https"]), "port": Num(s["httpsPort"]), "certificate": Num(s["httpsCert"])},
+		"https":        M{"on": Truth(s["https"]), "port": Num(s["httpsPort"]), "certificate": Num(s["httpsCert"]), "logging": Truth(s["httpsLogging"])},
 		"certificates": certs,
-		"ssh":          M{"keyAuth": Truth(s["sshKeyAuth"]), "keyAlone": Truth(s["sshKeyAlone"]), "keys": keys, "server": sshServerOf(s), "hostKeys": r.readSshHostKeys(s["sshDefaultKeys"])},
+		"ssh":          M{"keyAuth": Truth(s["sshKeyAuth"]), "keyAlone": Truth(s["sshKeyAlone"]), "keys": keys, "server": sshServerOf(s), "hostKeys": r.readSshHostKeys(s["sshDefaultKeys"]), "sessions": r.readSshSessions()},
 		"signIn":       signInS,
 		"methods":      methods,
 	}, nil

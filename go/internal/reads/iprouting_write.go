@@ -369,6 +369,40 @@ func (r *R) SetArpProxy(v any) (M, error) {
 	return out, nil
 }
 
+// SetArpAge is ARP Entry Age Out: how long, in seconds (1 to 40000000), an
+// ARP entry stays without a new ARP request.
+func (r *R) SetArpAge(v any) (M, error) {
+	n, ok := whole(v)
+	if !ok || n < 1 || n > 40000000 {
+		return nil, Fail("The ARP entry age out is 1 to 40000000 seconds.")
+	}
+	t, err := r.TryForms([]Form{{"ARP entry age out", [][]SetVBAlias{{G(arpAgeOID, int(n))}}}}, func() (bool, error) {
+		return IntIs(r.Int(arpAgeOID), n), nil
+	}, nil, false)
+	if err != nil {
+		return nil, err
+	}
+	out := t.M()
+	out["arpAgeSec"] = n
+	return out, nil
+}
+
+// arpClear is Clear ARP Table Entries in rsArpDeleteTable's values.
+var arpClear = map[int]string{1: "all", 2: "dynamic", 3: "static"}
+
+// ClearArp is Clear ARP Table Entries: all, dynamic or static. The object
+// is an action, so it reads back as noAction(0) and nothing is read back.
+func (r *R) ClearArp(kind any) (M, error) {
+	code := keyOfName(arpClear, kind)
+	if code == 0 {
+		return nil, Fail("What to clear must be all, dynamic or static.")
+	}
+	if err := r.SetVarbinds(I(arpClearOID, code)); err != nil {
+		return nil, err
+	}
+	return M{"cleared": arpClear[code]}, nil
+}
+
 // ---- Access List ----
 
 // stdAcl is the named standard access list's rules, or nil.

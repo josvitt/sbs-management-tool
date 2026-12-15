@@ -129,6 +129,97 @@ func logOID(name string) string {
 	panic(name)
 }
 
+// SetLogSettings is the rest of Log Settings: aggregator (on/off),
+// aggregationSec (15-3600), flashThreshold (0 off, 1-99 percent), origin
+// (none, hostname, ipv4, ipv6, text) with originText, timestamp (local,
+// utc), milliseconds and showZone. One PDU, then the read-back decides.
+func (r *R) SetLogSettings(p M) (M, error) {
+	var vbs []SetVBAlias
+	var keys []string
+	var wants []any
+	add := func(key string, vb SetVBAlias, want any) {
+		vbs, keys, wants = append(vbs, vb), append(keys, key), append(wants, want)
+	}
+	num := func(key string, lo, hi float64) (int, error) {
+		n, ok := whole(p[key])
+		if !ok || n < lo || n > hi {
+			return 0, Fail(key + " must be " + itoa(int(lo)) + " to " + itoa(int(hi)) + ".")
+		}
+		return int(n), nil
+	}
+	if is(p, "aggregator") {
+		add("aggregator", I(logOID("aggregator"), tvOf(p["aggregator"])), tvOf(p["aggregator"]))
+	}
+	if is(p, "aggregationSec") {
+		n, err := num("aggregationSec", 15, 3600)
+		if err != nil {
+			return nil, err
+		}
+		add("aggregationSec", G(logOID("aggregationSec"), n), n)
+	}
+	if is(p, "flashThreshold") {
+		n, err := num("flashThreshold", 0, 99)
+		if err != nil {
+			return nil, err
+		}
+		add("flashThreshold", I(logOID("flashThreshold"), n), n)
+	}
+	if is(p, "originText") {
+		t := jsTrim(String(p["originText"]))
+		if len(t) > 160 {
+			return nil, Fail("The originator text is at most 160 characters.")
+		}
+		add("originText", OCT(logOID("originText"), t), t)
+	}
+	if is(p, "origin") {
+		c := keyOfName(logOrigin, p["origin"])
+		if c == 0 {
+			return nil, Fail("origin must be none, hostname, ipv4, ipv6 or text.")
+		}
+		add("origin", I(logOID("origin"), c), c)
+	}
+	if is(p, "timestamp") {
+		c := keyOfName(logTimeMode, p["timestamp"])
+		if c == 0 {
+			return nil, Fail("timestamp must be local or utc.")
+		}
+		add("timeMode", I(logOID("timeMode"), c), c)
+	}
+	if is(p, "milliseconds") {
+		add("msec", I(logOID("msec"), tvOf(p["milliseconds"])), tvOf(p["milliseconds"]))
+	}
+	if is(p, "showZone") {
+		add("showZone", I(logOID("showZone"), tvOf(p["showZone"])), tvOf(p["showZone"]))
+	}
+	if len(vbs) == 0 {
+		return nil, Fail("Nothing to change.")
+	}
+	if err := r.SetVarbinds(vbs...); err != nil {
+		return nil, err
+	}
+	var kv []KV
+	for _, k := range keys {
+		kv = append(kv, KV{k, logOID(k)})
+	}
+	back, err := r.GetScalars(kv, 0)
+	if err != nil {
+		return nil, err
+	}
+	for i, k := range keys {
+		want, got := wants[i], back[k]
+		if t, isText := want.(string); isText {
+			if Text(got) != t {
+				return nil, Fail("The switch took the change but the originator text reads " + Text(got) + ".")
+			}
+			continue
+		}
+		if got == nil || Number(got) != float64(want.(int)) {
+			return nil, Fail("The switch took the change but " + k + " reads " + String(got) + ".")
+		}
+	}
+	return M{"set": p}, nil
+}
+
 // SetLogLevels is setLevels: the lowest severity kept in memory (buffer)
 // and in the flash file (flash), or 'off'; one PDU, then read back.
 func (r *R) SetLogLevels(levels map[string]any) (M, error) {
@@ -188,7 +279,9 @@ const (
 	clearLldp         = V + ".110.1.1.8.0"
 	clearACLDenies    = V + ".88.44.0"
 	clearMacs         = V + ".54.17.0"
-	poeAll            = 0x0FFFFFFF
+	// rlsFlowStatisticsReset: clear(2) zeroes every port's sFlow counters.
+	clearSflow = V + ".147.2.0"
+	poeAll     = 0x0FFFFFFF
 )
 
 func clearPort(ifx any, allOk bool) (int, error) {
@@ -236,8 +329,8 @@ func sortFloats(a []float64) {
 	}
 }
 
-// ClearCounters is clearCounters: what is queues, storm, poe, lldp or
-// aclDenies; ifIndex one port, or 0 / none for every port (storm and LLDP
+// ClearCounters is clearCounters: what is queues, storm, poe, lldp, sflow
+// (every port) or aclDenies; ifIndex one port, or 0 / none for every port (storm and LLDP
 // take a list: ports).
 func (r *R) ClearCounters(what any, o map[string]any) (M, error) {
 	w, _ := what.(string)
@@ -272,6 +365,10 @@ func (r *R) ClearCounters(what any, o map[string]any) (M, error) {
 			oid = clearACLDenies
 		}
 		if err := r.SetVarbinds(I(oid, p)); err != nil {
+			return nil, err
+		}
+	case "sflow":
+		if err := r.SetVarbinds(I(clearSflow, 2)); err != nil {
 			return nil, err
 		}
 	case "poe":

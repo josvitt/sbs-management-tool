@@ -57,6 +57,7 @@
     // ---- Watch: Events and logs ----
     { key: 'events', title: 'Events', page: 'activity', needs: () => true },
     // The switch's own log, read with every full collection (38-switch-log.js).
+    { key: 'logservers', title: 'Remote Log Servers', page: 'activity', needs: () => true },
     { key: 'swlog', title: 'View Log', page: 'activity',
       also: ['RAM Memory', 'Flash Memory', 'Log Settings'], words: 'switch log', needs: () => true },
     // Why and when it last restarted on its own, from the same reader.
@@ -99,6 +100,7 @@
     { key: 'lldpmedport', title: 'LLDP MED Port Settings', page: 'lldpmedport', untitled: true, needs: () => true },
     { key: 'lldpstatus', title: 'LLDP Port Status', page: 'lldpstatus', untitled: true, needs: () => true },
     { key: 'lldplocal', title: 'LLDP Local Information', page: 'lldplocal', untitled: true, needs: () => true },
+    { key: 'lldpstatistics', title: 'LLDP Statistics Table', page: 'lldpstats', needs: () => true },
     // LLDP Overloading and UDLD Neighbors, read when shown (51-link-pages.js).
     { key: 'lldpovl', title: 'LLDP Overloading Table', page: 'lldpovl', needs: () => true },
     { key: 'udldnbr', title: 'UDLD Neighbor Table', page: 'udldnbr', needs: () => true },
@@ -285,7 +287,8 @@
     { key: 'v6relayg', title: 'Global Destinations', page: 'v6relayg', needs: () => true },
     { key: 'v6relayif', title: 'Interface Settings', page: 'v6relayif', needs: () => true },
     // Which MAC answers for each IPv4 address, and on which port (37-diagnostics.js).
-    { key: 'arp', title: 'ARP', page: 'arp', needs: () => true },
+    { key: 'arpset', title: 'ARP', page: 'arp', needs: () => true },
+    { key: 'arp', title: 'ARP Table', page: 'arp', needs: () => true },
     // The IPv4 routing pages, one card each, from the iprouting reader (49-iprouting.js).
     { key: 'ripprops', title: 'RIPv2 Properties', page: 'ripprops', needs: () => true },
     { key: 'ripset', title: 'RIPv2 Settings', page: 'ripset', untitled: true, needs: () => true },
@@ -384,6 +387,7 @@
     { key: 'webauth', title: 'Web Authentication Customization', page: 'webauth', needs: () => true },
     { key: 'cacert', title: 'CA Certificate Settings', page: 'cacert', needs: () => true },
     { key: 'carevoke', title: 'CA Certificate Revocation List', page: 'carevoke', needs: () => true },
+    { key: 'd1xvlan', title: 'VLAN Authentication', page: 'dot1x', needs: () => true },
     // ---- Access Control ----
     // One card, one page for each kind of list (14-acl.js reads `family`).
     { key: 'acl', title: 'Access lists', page: 'acl', needs: () => true,
@@ -1670,6 +1674,7 @@
     rmon: ['interfaces'],
     sflow: ['interfaces'],
     swlog: [],
+    logservers: [],
     restarts: [],
     signins: [],
     conns: [],
@@ -1706,6 +1711,7 @@
     lldpmedport: [],
     lldpstatus: ['lldp'],
     lldplocal: [],
+    lldpstatistics: [],
     lldpovl: [],
     udldnbr: [],
     rspan: [],
@@ -1726,6 +1732,7 @@
     stdacl: [],
     stdaclsrc: [],
     arpproxy: [],
+    arpset: [],
     routemaps: [],
     rmbind: [],
     pbroutes: [],
@@ -1781,7 +1788,8 @@
     locked: [],
     webauth: [],
     cacert: [],
-    carevoke: []
+    carevoke: [],
+    d1xvlan: []
   };
   function panelDependsOn(key, changedTables) {
     const deps = PANEL_TABLE_DEPS[key];

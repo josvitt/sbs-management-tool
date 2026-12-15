@@ -183,6 +183,9 @@ func (r *R) SetSummerTime(b map[string]any) (M, error) {
 		}
 		return M{"mode": "none"}, nil
 	}
+	if b["dates"] != nil {
+		return r.setSummerDates(b)
+	}
 	var rule dstRuleSet
 	if Truthy(b["preset"]) {
 		found := false
@@ -896,3 +899,93 @@ func (r *R) SetAutoProvision(what any, on bool) (M, error) {
 
 // pnpStaticNext is column col of rlPNPStaticParamsTable's "next" row.
 func pnpStaticNext(col int) string { return V + ".234.6.1." + strconv.Itoa(col) + ".1" }
+
+var dstDateIn = regexp.MustCompile(`^(\d{4})-(\d{2})-(\d{2}) (\d{2}:\d{2})$`)
+
+// setSummerDates is Daylight Savings Type "By dates": summer time from one
+// date and time to another (rlDaylightSavingTimeMode date(2)). The MIB
+// gives the date form as "month day year hh:mm" in 14 bytes; the switch's
+// own row decides between a 4-digit and a 2-digit year, so both are tried
+// and the read-back decides (docs/SWITCH-NOTES.md).
+func (r *R) setSummerDates(b map[string]any) (M, error) {
+	mode, start0, end0 := sysOID("dstMode"), sysOID("dstStart"), sysOID("dstEnd")
+	offOID, codeOID := sysOID("dstOffset"), sysOID("dstCode")
+	d, _ := b["dates"].(map[string]any)
+	parse := func(k string) ([]string, error) {
+		m := dstDateIn.FindStringSubmatch(jsTrim(String(d[k])))
+		if m == nil {
+			return nil, Fail("The " + k + " must be a date and time such as 2027-03-28 02:00.")
+		}
+		return m[1:], nil
+	}
+	a, err := parse("start")
+	if err != nil {
+		return nil, err
+	}
+	z, err := parse("end")
+	if err != nil {
+		return nil, err
+	}
+	if a[0]+a[1]+a[2]+a[3] >= z[0]+z[1]+z[2]+z[3] {
+		return nil, Fail("The end must come after the start.")
+	}
+	offset := 60.0
+	if b["offsetMin"] != nil && b["offsetMin"] != "" {
+		offset = Number(b["offsetMin"])
+	}
+	if !isWhole(offset) || offset < 1 || offset > 1440 {
+		return nil, Fail("The summer time offset must be 1 to 1440 minutes.")
+	}
+	code := ""
+	if b["code"] != nil {
+		code = jsTrim(String(b["code"]))
+	}
+	if code != "" && !zoneCodeRe.MatchString(code) {
+		return nil, Fail("The summer time name must be 1 to 4 letters, such as MDT.")
+	}
+	long := func(p []string) string { return p[1] + " " + p[2] + " " + p[0] + " " + p[3] }
+	short := func(p []string) string { return p[1] + " " + p[2] + " " + p[0][2:] + " " + p[3] }
+	wasMode, wasStart, wasEnd, wasOffset := r.Int(mode), r.GetBytes(start0), r.GetBytes(end0), r.Int(offOID)
+	form := func(name string, st, en string) Form {
+		return Form{name, [][]SetVBAlias{{I(mode, 2)}, {OCT(start0, st)}, {OCT(end0, en)}, {I(offOID, int(offset))}, {OCT(codeOID, code)}}}
+	}
+	var took string
+	readsBack := func() (bool, error) {
+		if !IntIs(r.Int(mode), 2) || !IntIs(r.Int(offOID), offset) || String(r.GetBytes(codeOID)) != code {
+			return false, nil
+		}
+		st, en := bytesStr(r.GetBytes(start0)), bytesStr(r.GetBytes(end0))
+		for _, f := range [][2]string{{long(a), long(z)}, {short(a), short(z)}} {
+			if st == f[0] && en == f[1] {
+				took = st
+				return true, nil
+			}
+		}
+		return false, nil
+	}
+	undo := func() {
+		if wasMode == nil {
+			return
+		}
+		if IntIs(wasMode, 3) {
+			_ = r.SetVarbinds(I(mode, 3))
+			return
+		}
+		pdus := [][]SetVBAlias{{I(mode, int(*wasMode))}}
+		if wasStart != nil && wasEnd != nil {
+			pdus = append(pdus, []SetVBAlias{OCT(start0, wasStart)}, []SetVBAlias{OCT(end0, wasEnd)})
+		}
+		if wasOffset != nil && *wasOffset != 0 {
+			pdus = append(pdus, []SetVBAlias{I(offOID, int(*wasOffset))})
+		}
+		for _, pdu := range pdus {
+			_ = r.SetVarbinds(pdu...)
+		}
+	}
+	t, err := r.TryForms([]Form{form("month day year (4 digits)", long(a), long(z)), form("month day year (2 digits)", short(a), short(z))}, readsBack, undo, false)
+	if err != nil {
+		return nil, Fail("The switch did not take the summer time dates. " + err.Error())
+	}
+	_ = took
+	return M{"mode": "date", "start": bytesStr(r.GetBytes(start0)), "end": bytesStr(r.GetBytes(end0)), "offsetMin": offset, "code": code, "via": t.Via, "refused": t.Refused}, nil
+}
