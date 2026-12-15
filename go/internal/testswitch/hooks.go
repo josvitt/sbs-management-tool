@@ -79,6 +79,7 @@ func afterSet(s *Switch, vbs []Varbind) {
 		s.qosFreeAfterSet(vb)
 		s.mstpAfterSet(vb)
 		s.ipdtAfterSet(vb)
+		s.ipAddrAfterSet(vb)
 		if t := trRe.FindStringSubmatch(vb.OID); t != nil && isNum(vb.Value, 4) {
 			// A traceroute, finished at once as .253 reported one to its
 			// gateway: one hop, three probes answered.
@@ -456,4 +457,19 @@ func contiguous(b []byte) bool {
 		}
 	}
 	return len(b) == 4
+}
+
+// rsIpAdEntStatus (CISCOSB-ip, rsIpAddressTable) set to invalid(2) takes
+// the address away: .253 lists no row for it afterwards (admin-extras-probe,
+// 15 Dec 2026, the Bluetooth interface's address).
+const ipAdStatus = "1.3.6.1.4.1.9.6.1.101.26.1.1.6."
+
+func (s *Switch) ipAddrAfterSet(vb Varbind) {
+	if !strings.HasPrefix(vb.OID, ipAdStatus) || !isNum(vb.Value, 2) {
+		return
+	}
+	ip := strings.TrimPrefix(vb.OID, ipAdStatus)
+	for c := 1; c <= 12; c++ {
+		s.remove("1.3.6.1.4.1.9.6.1.101.26.1.1." + strconv.Itoa(c) + "." + ip)
+	}
 }

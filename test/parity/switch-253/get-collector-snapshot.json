@@ -8,7 +8,7 @@
  "expect": {
   "status": 200,
   "body": {
-   "at": 1797312878839,
+   "at": 1797314230813,
    "checks": {
     "alerts": [
      {
@@ -18,7 +18,7 @@
       "severity": "warning"
      }
     ],
-    "at": "2026-12-15T05:34:38.839Z",
+    "at": "2026-12-15T05:57:10.813Z",
     "scalars": {},
     "tables": {}
    },
@@ -6498,6 +6498,45 @@
      },
      "timeRanges": []
     },
+    "adminExtras": {
+     "bluetooth": {
+      "address": null,
+      "description": "",
+      "deviceName": "",
+      "donglePresent": false,
+      "ifIndex": 1800,
+      "service": true,
+      "state": "not ready"
+     },
+     "bonjour": {
+      "enabled": true,
+      "include": true,
+      "interfaces": [
+       100000
+      ]
+     },
+     "dashboard": {
+      "address": "",
+      "connected": false,
+      "connection": false,
+      "errorCode": "unavailable",
+      "errorMessage": "unavailable",
+      "keyIdSet": false,
+      "logLevel": "info",
+      "logModules": {
+       "callHome": true,
+       "discovery": true,
+       "northbound": true,
+       "services": true,
+       "southbound": true,
+       "system": true
+      },
+      "port": 443,
+      "probe": false,
+      "probeActive": false,
+      "version": "2.10.1.20250619"
+     }
+    },
     "alerts": [
      {
       "area": "Config",
@@ -7315,7 +7354,7 @@
       }
      ]
     },
-    "collectedAt": "2026-12-15T05:34:38.436Z",
+    "collectedAt": "2026-12-15T05:57:10.555Z",
     "complete": true,
     "dhcp": {
      "relay": {
@@ -17326,6 +17365,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 1,
         "sends": {
          "basic": null,
@@ -17352,6 +17392,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 2,
         "sends": {
          "basic": null,
@@ -17378,6 +17419,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 3,
         "sends": {
          "basic": null,
@@ -17404,6 +17446,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 4,
         "sends": {
          "basic": null,
@@ -17430,6 +17473,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 5,
         "sends": {
          "basic": null,
@@ -17456,6 +17500,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 6,
         "sends": {
          "basic": null,
@@ -17482,6 +17527,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 7,
         "sends": {
          "basic": null,
@@ -17508,6 +17554,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 8,
         "sends": {
          "basic": null,
@@ -17534,6 +17581,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 9,
         "sends": {
          "basic": null,
@@ -17560,6 +17608,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 10,
         "sends": {
          "basic": null,
@@ -17586,6 +17635,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 11,
         "sends": {
          "basic": null,
@@ -17612,6 +17662,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 12,
         "sends": {
          "basic": null,
@@ -17638,6 +17689,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 13,
         "sends": {
          "basic": null,
@@ -17664,6 +17716,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 14,
         "sends": {
          "basic": null,
@@ -17690,6 +17743,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 15,
         "sends": {
          "basic": null,
@@ -17716,6 +17770,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 16,
         "sends": {
          "basic": null,
@@ -17742,6 +17797,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 17,
         "sends": {
          "basic": null,
@@ -17768,6 +17824,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 18,
         "sends": {
          "basic": null,
@@ -17794,6 +17851,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 19,
         "sends": {
          "basic": null,
@@ -17820,6 +17878,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 20,
         "sends": {
          "basic": null,
@@ -17846,6 +17905,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 21,
         "sends": {
          "basic": null,
@@ -17872,6 +17932,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 22,
         "sends": {
          "basic": null,
@@ -17898,6 +17959,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 23,
         "sends": {
          "basic": null,
@@ -17924,6 +17986,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 24,
         "sends": {
          "basic": null,
@@ -17950,6 +18013,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 49,
         "sends": {
          "basic": null,
@@ -17976,6 +18040,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 50,
         "sends": {
          "basic": null,
@@ -18002,6 +18067,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 51,
         "sends": {
          "basic": null,
@@ -18028,6 +18094,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 52,
         "sends": {
          "basic": null,
@@ -20579,7 +20646,7 @@
       ]
      }
     },
-    "previousElapsedMs": 685,
+    "previousElapsedMs": 517,
     "product": {
      "detected": true,
      "features": {
@@ -29978,8 +30045,8 @@
      }
     ],
     "readStats": {
-     "ms": 403,
-     "requests": 678,
+     "ms": 257,
+     "requests": 683,
      "settings": true
     },
     "routeTable": [

@@ -402,6 +402,9 @@
     if (key === 'consoleset') { paintConsolePanel(s, body, p); return; }
     if (key === 'macaging') { paintAgingPanel(s, body, p); return; }
     if (key === 'macreserved') { paintReservedPanel(s, body, p); return; }
+    if (key === 'lldpmedport') { paintLldpMedPortPanel(s, body, p); return; }
+    if (key === 'lldpstatus') { paintLldpStatusPanel(s, body, p); return; }
+    if (key === 'lldplocal') { paintLldpLocalPanel(s, body, p); return; }
     if (key === 'cdpif') { paintCdpIfPanel(s, body, p); return; }
     if (key === 'cdplocal') { paintCdpLocalPanel(s, body, p); return; }
     if (key === 'cdpstats') { paintCdpStatsPanel(s, body, p); return; }
@@ -423,6 +426,9 @@
     if (key === 'pbroutes') { paintPbRoutesPanel(s, body, p); return; }
     if (key === 'ipdtmap') { paintIpdtMapPanel(s, body, p); return; }
     if (key === 'ipdtset') { paintIpdtSetPanel(s, body, p); return; }
+    if (key === 'bluetooth') { paintBluetoothPanel(s, body, p); return; }
+    if (key === 'cbd') { paintCbdPanel(s, body, p); return; }
+    if (key === 'bonjour') { paintBonjourPanel(s, body, p); return; }
     const h = s.health;
     if (!h) { body.appendChild(el('div', 'card-sub', 'No SNMP data yet.')); return; }
     const sc = (k) => (h.scalars[k] ? h.scalars[k].display : null);

@@ -1620,9 +1620,18 @@
     { key: 'macaging', title: 'Dynamic Address Settings', page: 'macaging', needs: () => true },
     { key: 'macreserved', title: 'Reserved MAC Addresses', page: 'macreserved', untitled: true, needs: () => true },
     // Discovery - CDP: Interface Settings, CDP Local Information and CDP Statistics (48-cdp.js).
+    // Discovery - LLDP: LLDP MED Port Settings, LLDP Port Status and LLDP Local Information (49-lldp.js).
+    { key: 'lldpmedport', title: 'LLDP MED Port Settings', page: 'lldpmedport', untitled: true, needs: () => true },
+    { key: 'lldpstatus', title: 'LLDP Port Status', page: 'lldpstatus', untitled: true, needs: () => true },
+    { key: 'lldplocal', title: 'LLDP Local Information', page: 'lldplocal', untitled: true, needs: () => true },
     { key: 'cdpif', title: 'Interface Settings', page: 'cdpif', untitled: true, needs: () => true },
     { key: 'cdplocal', title: 'CDP Local Information', page: 'cdplocal', untitled: true, needs: () => true },
     { key: 'cdpstats', title: 'CDP Statistics', page: 'cdpstats', untitled: true, needs: () => true },
+    // Bluetooth Settings, Cisco Business Dashboard Settings and Discovery -
+    // Bonjour, from the adminextras reader (49-admin-extras.js).
+    { key: 'bluetooth', title: 'Bluetooth Settings', page: 'bluetooth', needs: () => true },
+    { key: 'cbd', title: 'Cisco Business Dashboard Settings', page: 'cbd', needs: () => true },
+    { key: 'bonjour', title: 'Discovery - Bonjour', page: 'bonjour', needs: () => true },
     { key: 'stackmgmt', title: 'Stack Management', page: 'stack', untitled: true, needs: () => true },
     { key: 'system', title: 'Clock and time servers', page: 'system', needs: () => true,
       pages: { system: { title: 'System Time', sections: ['Clock Source Settings', 'Manual Settings', 'Time Zone Settings', 'Daylight Savings Settings'] },
@@ -3087,6 +3096,9 @@
     recurring: [],
     macaging: [],
     macreserved: [],
+    lldpmedport: [],
+    lldpstatus: ['lldp'],
+    lldplocal: [],
     cdpif: ['cdp'],
     cdplocal: [],
     cdpstats: [],
@@ -3105,7 +3117,10 @@
     rmbind: [],
     pbroutes: [],
     ipdtmap: [],
-    ipdtset: []
+    ipdtset: [],
+    bluetooth: [],
+    cbd: [],
+    bonjour: ['sviAddrs', 'interfaces']
   };
   function panelDependsOn(key, changedTables) {
     const deps = PANEL_TABLE_DEPS[key];
@@ -3899,7 +3914,7 @@
   // has no mounted keyed tables yet (caller should fall back to a full repaint).
   // panelIsConverted lists the keys that use keyed tables for every table they
   // render; a converted panel is safe to reconcile without a full repaint.
-  const KEYED_PANELS = new Set(['interfaces', 'hardware', 'auth', 'aaa', 'vlans', 'connected', 'routing', 'acl', 'snmpcfg', 'stp', 'capture', 'maint', 'system', 'portfeatures', 'stpsettings', 'security', 'multicast', 'qos', 'everyport', 'mirror', 'portchannels', 'flash', 'reboot', 'voice', 'dhcp', 'dos', 'fhs', 'fhspol', 'fhsbind', 'fhsstats', 'rmon', 'sflow', 'arp', 'swlog', 'restarts', 'signins', 'conns', 'nbchecks', 'acldenies', 'qdrops', 'stormdrops', 'tcam', 'poedetail', 'access', 'poemain', 'medpolicy', 'portutil', 'ifstats', 'etherlike', 'gvrpstats', 'eapstats', 'rmonstats', 'sflowstats', 'bufstats', 'singlepol', 'aggpol', 'sysset', 'consoleset', 'timerange', 'recurring', 'macaging', 'macreserved', 'cdpif', 'cdplocal', 'cdpstats', 'mstpprops', 'mstpinst', 'mstpif', 'mstpvlan', 'ripprops', 'ripset', 'ripstats', 'rippeers', 'stdacl', 'stdaclsrc', 'arpproxy', 'routemaps', 'rmbind', 'pbroutes', 'ipdtmap', 'ipdtset']);
+  const KEYED_PANELS = new Set(['interfaces', 'hardware', 'auth', 'aaa', 'vlans', 'connected', 'routing', 'acl', 'snmpcfg', 'stp', 'capture', 'maint', 'system', 'portfeatures', 'stpsettings', 'security', 'multicast', 'qos', 'everyport', 'mirror', 'portchannels', 'flash', 'reboot', 'voice', 'dhcp', 'dos', 'fhs', 'fhspol', 'fhsbind', 'fhsstats', 'rmon', 'sflow', 'arp', 'swlog', 'restarts', 'signins', 'conns', 'nbchecks', 'acldenies', 'qdrops', 'stormdrops', 'tcam', 'poedetail', 'access', 'poemain', 'medpolicy', 'portutil', 'ifstats', 'etherlike', 'gvrpstats', 'eapstats', 'rmonstats', 'sflowstats', 'bufstats', 'singlepol', 'aggpol', 'sysset', 'consoleset', 'timerange', 'recurring', 'macaging', 'macreserved', 'cdpif', 'cdplocal', 'cdpstats', 'mstpprops', 'mstpinst', 'mstpif', 'mstpvlan', 'ripprops', 'ripset', 'ripstats', 'rippeers', 'stdacl', 'stdaclsrc', 'arpproxy', 'routemaps', 'rmbind', 'pbroutes', 'ipdtmap', 'ipdtset', 'bluetooth', 'cbd', 'bonjour']);
   // A converted panel may still have sections built on a full paint only (auth's
   // 802.1X editor). When a refresh changes a table those read, full-repaint
   // instead of reconciling.
@@ -7734,6 +7749,9 @@
     if (key === 'consoleset') { paintConsolePanel(s, body, p); return; }
     if (key === 'macaging') { paintAgingPanel(s, body, p); return; }
     if (key === 'macreserved') { paintReservedPanel(s, body, p); return; }
+    if (key === 'lldpmedport') { paintLldpMedPortPanel(s, body, p); return; }
+    if (key === 'lldpstatus') { paintLldpStatusPanel(s, body, p); return; }
+    if (key === 'lldplocal') { paintLldpLocalPanel(s, body, p); return; }
     if (key === 'cdpif') { paintCdpIfPanel(s, body, p); return; }
     if (key === 'cdplocal') { paintCdpLocalPanel(s, body, p); return; }
     if (key === 'cdpstats') { paintCdpStatsPanel(s, body, p); return; }
@@ -7755,6 +7773,9 @@
     if (key === 'pbroutes') { paintPbRoutesPanel(s, body, p); return; }
     if (key === 'ipdtmap') { paintIpdtMapPanel(s, body, p); return; }
     if (key === 'ipdtset') { paintIpdtSetPanel(s, body, p); return; }
+    if (key === 'bluetooth') { paintBluetoothPanel(s, body, p); return; }
+    if (key === 'cbd') { paintCbdPanel(s, body, p); return; }
+    if (key === 'bonjour') { paintBonjourPanel(s, body, p); return; }
     const h = s.health;
     if (!h) { body.appendChild(el('div', 'card-sub', 'No SNMP data yet.')); return; }
     const sc = (k) => (h.scalars[k] ? h.scalars[k].display : null);
@@ -12065,7 +12086,7 @@
   // Panels that draw from another panel's reader: panel key -> the reader's
   // keys. Multicast snooping sits with VLANs but is read with security;
   // Every port shows a column or two from each per-port reader.
-  const SHARES_READER = { multicast: ['security'], dos: ['security'], reboot: ['maint'], everyport: ['portfeatures', 'stpsettings', 'security', 'qos'], mirror: ['portfeatures'], rmon: ['monitor'], sflow: ['monitor'], swlog: ['logs'], restarts: ['logs', 'flash'], signins: ['logs'], conns: ['logs'], qdrops: ['watch'], stormdrops: ['watch'], tcam: ['watch'], poedetail: ['portfeatures'], poemain: ['phonepower'], medpolicy: ['phonepower'], nbchecks: ['neighbours'], acldenies: ['watch'], fhspol: ['fhs'], fhsbind: ['fhs'], fhsstats: ['fhs'], ifstats: ['stats'], etherlike: ['stats'], gvrpstats: ['stats'], eapstats: ['stats'], rmonstats: ['stats'], sflowstats: ['stats'], bufstats: ['capture'], singlepol: ['stats', 'qos'], aggpol: ['stats', 'qos'], sysset: ['admin'], consoleset: ['admin'], timerange: ['admin'], recurring: ['admin'], macaging: ['mactables'], macreserved: ['mactables'], cdpif: ['cdpsettings'], cdplocal: ['cdpsettings'], cdpstats: ['cdpsettings'], mstpprops: ['stpsettings'], mstpinst: ['stpsettings'], mstpif: ['stpsettings'], mstpvlan: ['stpsettings'], ripprops: ['iprouting'], ripset: ['iprouting'], ripstats: ['iprouting'], rippeers: ['iprouting'], stdacl: ['iprouting'], stdaclsrc: ['iprouting'], arpproxy: ['iprouting'], routemaps: ['iprouting'], rmbind: ['iprouting'], pbroutes: ['iprouting'], ipdtmap: ['iprouting'], ipdtset: ['iprouting'] };
+  const SHARES_READER = { multicast: ['security'], dos: ['security'], reboot: ['maint'], everyport: ['portfeatures', 'stpsettings', 'security', 'qos'], mirror: ['portfeatures'], rmon: ['monitor'], sflow: ['monitor'], swlog: ['logs'], restarts: ['logs', 'flash'], signins: ['logs'], conns: ['logs'], qdrops: ['watch'], stormdrops: ['watch'], tcam: ['watch'], poedetail: ['portfeatures'], poemain: ['phonepower'], medpolicy: ['phonepower'], nbchecks: ['neighbours'], acldenies: ['watch'], fhspol: ['fhs'], fhsbind: ['fhs'], fhsstats: ['fhs'], ifstats: ['stats'], etherlike: ['stats'], gvrpstats: ['stats'], eapstats: ['stats'], rmonstats: ['stats'], sflowstats: ['stats'], bufstats: ['capture'], singlepol: ['stats', 'qos'], aggpol: ['stats', 'qos'], sysset: ['admin'], consoleset: ['admin'], timerange: ['admin'], recurring: ['admin'], macaging: ['mactables'], macreserved: ['mactables'], cdpif: ['cdpsettings'], cdplocal: ['cdpsettings'], cdpstats: ['cdpsettings'], mstpprops: ['stpsettings'], mstpinst: ['stpsettings'], mstpif: ['stpsettings'], mstpvlan: ['stpsettings'], ripprops: ['iprouting'], ripset: ['iprouting'], ripstats: ['iprouting'], rippeers: ['iprouting'], stdacl: ['iprouting'], stdaclsrc: ['iprouting'], arpproxy: ['iprouting'], routemaps: ['iprouting'], rmbind: ['iprouting'], pbroutes: ['iprouting'], ipdtmap: ['iprouting'], ipdtset: ['iprouting'], bluetooth: ['adminextras'], cbd: ['adminextras'], bonjour: ['adminextras'] };
 
   // Health-data panels that also draw a section from a reader: panel key ->
   // the reader's keys. Hardware shows the SFP modules from the watch reader.
@@ -12131,6 +12152,8 @@
     // No panel of its own: the CDP Interface Settings, Local Information and Statistics pages draw from it.
     cdpsettings: { state: '_cdp', url: '/api/cdp/status', collected: 'cdpsettings', words: 'the CDP settings' },
     vlanmore: { state: '_vlm', url: '/api/vlan-more/status', collected: 'vlanMore', words: 'the private VLAN, multicast TV VLAN and VLAN translation settings' },
+    // No panel of its own: Bluetooth Settings, Cisco Business Dashboard Settings and Discovery - Bonjour draw from it.
+    adminextras: { state: '_adminx', url: '/api/admin-extras/status', collected: 'adminExtras', words: 'the Bluetooth, Dashboard and Bonjour settings' },
     // No panel of its own: the RIPv2, Access List, ARP Proxy, Policy Based Routing and IPDT pages draw from it.
     iprouting: { state: '_iprt', url: '/api/ip-routing/status', collected: 'iprouting', words: 'the IPv4 routing settings' }
   };
@@ -12206,8 +12229,8 @@
   // the config is marked unsaved and the panel re-reads; onApplied gets the
   // last reply. Every settings write changes the running config, so every one
   // marks it unsaved - except the few in CLEAN_WRITES, which change something
-  // the config does not hold (the clock).
-  const CLEAN_WRITES = ['/api/system/clock'];
+  // the config does not hold (the clock, the dashboard probe's database).
+  const CLEAN_WRITES = ['/api/system/clock', '/api/dashboard/clear-probe'];
   function panelWriteAll(key, btn, s, steps, failLabel, onApplied) {
     return runButtonAction(btn, {
       failLabel,
@@ -20670,10 +20693,12 @@
       { title: 'Statistics', kids: [['portutil', 'Port Utilization'], ['ifstats', 'Interface'], ['etherlike', 'Etherlike'], ['gvrpstats', 'GVRP'],
         ['eapstats', '802.1x EAP'], ['rmonstats', 'RMON Statistics'], ['sflowstats', 'sFlow Statistics'], ['bufstats', 'Buffer Statistics'], ['qosstats', 'QoS Statistics']] }] },
     { group: 'Configure', items: [
-      { title: 'Administration', kids: [['sysset', 'System Settings'], ['console', 'Console Settings'], ['stack', 'Stack Management'], ['users', 'User Accounts'],
+      { title: 'Administration', kids: [['sysset', 'System Settings'], ['console', 'Console Settings'], ['stack', 'Stack Management'], ['bluetooth', 'Bluetooth Settings'], ['users', 'User Accounts'],
         { title: 'Time Settings', kids: [['system', 'System Time'], ['sntpuni', 'SNTP Unicast'], ['sntpmulti', 'SNTP Multicast/Anycast'], ['sntpauth', 'SNTP Authentication'], ['timerange', 'Time Range'], ['recurring', 'Recurring Range']] },
+        ['cbd', 'Cisco Business Dashboard Settings'],
         { title: 'PNP', kids: [['pnp', 'PNP Settings']] },
-        { title: 'Discovery - LLDP', kids: [['neighbors', 'Properties'], ['lldpmed', 'LLDP MED Network Policy'], ['lldpnbr', 'LLDP Neighbor Information'], ['lldpstats', 'LLDP Statistics']] },
+        ['bonjour', 'Discovery - Bonjour'],
+        { title: 'Discovery - LLDP', kids: [['neighbors', 'Properties'], ['lldpmed', 'LLDP MED Network Policy'], ['lldpmedport', 'LLDP MED Port Settings'], ['lldpstatus', 'LLDP Port Status'], ['lldplocal', 'LLDP Local Information'], ['lldpnbr', 'LLDP Neighbor Information'], ['lldpstats', 'LLDP Statistics']] },
         { title: 'Discovery - CDP', kids: [['cdp', 'Properties'], ['cdpif', 'Interface Settings'], ['cdplocal', 'CDP Local Information'], ['cdpnbr', 'CDP Neighbor Information'], ['cdpstats', 'CDP Statistics']] }] },
       { title: 'Port Management', kids: [['ports', 'Port Settings'], ['errrec', 'Error Recovery Settings'], ['loopback', 'Loopback Detection Settings'],
         { title: 'Link Aggregation', kids: [['lag', 'LAG Management']] },
@@ -20749,6 +20774,9 @@
     sysset: { title: 'System Settings' },
     console: { title: 'Console Settings' },
     stack: { title: 'Stack Management' },
+    bluetooth: { title: 'Bluetooth Settings' },
+    cbd: { title: 'Cisco Business Dashboard Settings' },
+    bonjour: { title: 'Discovery - Bonjour' },
     users: { title: 'User Accounts' },
     system: { title: 'System Time' },
     sntpuni: { title: 'SNTP Unicast' },
@@ -20758,6 +20786,9 @@
     recurring: { title: 'Recurring Range' },
     neighbors: { title: 'Properties' },
     lldpmed: { title: 'LLDP MED Network Policy' },
+    lldpmedport: { title: 'LLDP MED Port Settings' },
+    lldpstatus: { title: 'LLDP Port Status' },
+    lldplocal: { title: 'LLDP Local Information' },
     lldpnbr: { title: 'LLDP Neighbor Information' },
     lldpstats: { title: 'LLDP Statistics' },
     cdp: { title: 'Properties' },
@@ -26379,6 +26410,283 @@
   }
 
   // =================================================================
+  // 49-admin-extras.js: three Administration pages the switch's own web
+  // page has, now in the app too: Bluetooth Settings, Cisco Business
+  // Dashboard Settings and Discovery - Bonjour. Drawn from one server-side
+  // reader (SERVER_PANELS `adminextras`, reads/adminextras.go).
+  // =================================================================
+
+  // s._adminx = { data, ... }
+  // data = { bluetooth: { ifIndex, service, deviceName, description,
+  //   address: { ip, mask } | null, donglePresent, state },
+  //   dashboard: { probe, probeActive, version, logLevel, logModules: { callHome,
+  //   discovery, northbound, services, southbound, system }, connection,
+  //   connected, errorCode, errorMessage, address, port, keyIdSet },
+  //   bonjour: { enabled, include, interfaces: [ifIndex] } }
+  // A part is missing when the switch does not have it.
+
+  // The switch page's logging threshold choices and module boxes, in its order.
+  const CBD_LEVELS = [{ value: 'info', label: 'Information' }, { value: 'debug', label: 'Debug' }, { value: 'warning', label: 'Warning' }, { value: 'error', label: 'Error' }];
+  const CBD_MODULES = [['callHome', 'Call Home'], ['discovery', 'Discovery'], ['services', 'Services'], ['system', 'System'], ['northbound', 'Northbound'], ['southbound', 'Southbound']];
+
+  const adminxWrite = (s, btn, url, payload, failLabel, onApplied) => panelWrite('adminextras', btn, s, url, payload, failLabel, onApplied);
+
+  // A setting row whose value changes in a popout (adminChangeRow's shape).
+  function adminxChangeRow(s, key, title, desc, words, tab, sig) {
+    return settingRow(key, title, desc, { cellNode: actGroup([el('span', 'set-value', words),
+      actBtn('Change', () => openTabbedPopout(s, title, [tab], []), null, 'Change the ' + title.toLowerCase())]), sig });
+  }
+
+  // A part the switch does not answer: say so in place of the card's rows.
+  function adminxMissing(s, body, what) {
+    if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'This switch does not report ' + what + '.'));
+  }
+
+  // ---- Bluetooth Settings ----
+
+  // The PIN: four digits, written only (the switch never reads it back).
+  function btPinTab(s) {
+    return { label: 'PIN', fill: (pane) => {
+      const warn = cleartextWarning(s, 'the PIN');
+      if (warn) pane.appendChild(warn);
+      const sec = formSection('PIN');
+      const box = el('input'); box.type = 'password'; box.inputMode = 'numeric'; box.maxLength = 4; box.size = 6; box.autocomplete = 'new-password';
+      box.pattern = '[0-9]{4}';
+      sec.body.appendChild(field('PIN (4 digits)', box));
+      pane.appendChild(sec.sec);
+      const { actions, apply } = applyActions('Set PIN');
+      apply.addEventListener('click', (e) => {
+        if (!/^[0-9]{4}$/.test(box.value)) { toast('The PIN must be 4 digits.', 'error'); return; }
+        adminxWrite(s, e.currentTarget, '/api/bluetooth', { pin: box.value }, 'Set the Bluetooth PIN', closePopoutOf(pane));
+      });
+      pane.appendChild(actions);
+      pane.appendChild(el('div', 'card-sub', 'A phone or laptop pairing with the switch over Bluetooth asks for this PIN. The switch never shows it again.'));
+    } };
+  }
+
+  // The device name: the switch's host name, or one set here.
+  function btNameTab(s, bt) {
+    return { label: 'Bluetooth device name', fill: (pane) => {
+      const sec = formSection('Bluetooth device name');
+      const box = textInput(bt.deviceName || '', 'switch-bt'); box.maxLength = 20; box.size = 24;
+      box.setAttribute('aria-label', 'User defined name, up to 20 characters');
+      const pick = radioPick([{ value: 'host', label: 'Switch Host Name' }, { value: 'user', label: 'User Defined', extra: box }],
+        bt.deviceName ? 'user' : 'host', 'Bluetooth device name');
+      sec.body.appendChild(pick.node);
+      pane.appendChild(sec.sec);
+      const { actions, apply } = applyActions('Set name');
+      apply.addEventListener('click', (e) => {
+        const name = pick.value() === 'user' ? box.value.trim() : '';
+        if (pick.value() === 'user' && !name) { toast('Enter a name, or pick Switch Host Name.', 'error'); return; }
+        adminxWrite(s, e.currentTarget, '/api/bluetooth', { deviceName: name }, 'Set the Bluetooth device name', closePopoutOf(pane));
+      });
+      pane.appendChild(actions);
+      pane.appendChild(el('div', 'card-sub', 'The name a phone or laptop sees when it looks for the switch over Bluetooth.'));
+    } };
+  }
+
+  function btDescTab(s, bt) {
+    return { label: 'BT interface description', fill: (pane) => {
+      const sec = formSection('BT interface description');
+      const box = textInput(bt.description || ''); box.maxLength = 64; box.size = 40;
+      sec.body.appendChild(field('BT interface description (up to 64 characters)', box));
+      pane.appendChild(sec.sec);
+      const { actions, apply } = applyActions('Set');
+      apply.addEventListener('click', (e) => adminxWrite(s, e.currentTarget, '/api/bluetooth', { description: box.value }, 'Set the BT interface description', closePopoutOf(pane)));
+      pane.appendChild(actions);
+    } };
+  }
+
+  // The Bluetooth interface's IPv4 address: none, or one set here with a
+  // network mask or a prefix length (8 to 30), as the switch's page asks.
+  function btAddressTab(s, bt) {
+    return { label: 'BT IP interface', fill: (pane) => {
+      const a = bt.address || {};
+      const sec = formSection('BT IP interface');
+      const ip = textInput(a.ip || '', '192.0.2.1'); ip.size = 16; ip.setAttribute('aria-label', 'BT IP address');
+      const mask = textInput(a.mask || '', '255.255.255.0'); mask.size = 16; mask.setAttribute('aria-label', 'Network mask');
+      const pref = numberBox(a.mask ? maskToPref(a.mask) : '', 8, 30, 'Prefix length');
+      const maskPick = radioPick([{ value: 'mask', label: 'Network Mask', extra: mask }, { value: 'prefix', label: 'Prefix Length (8 to 30)', extra: pref }], 'mask', 'BT IP mask');
+      const addrPart = el('div');
+      addrPart.appendChild(field('BT IP address', ip));
+      addrPart.appendChild(field('BT IP mask', maskPick.node));
+      const mode = radioPick([{ value: 'none', label: 'None' }, { value: 'user', label: 'User Defined' }], bt.address ? 'user' : 'none', 'BT IP interface');
+      mode.onChange(() => { addrPart.hidden = mode.value() !== 'user'; });
+      sec.body.appendChild(mode.node);
+      sec.body.appendChild(addrPart);
+      pane.appendChild(sec.sec);
+      const { actions, apply } = applyActions('Set');
+      apply.addEventListener('click', (e) => {
+        if (mode.value() === 'none') {
+          adminxWrite(s, e.currentTarget, '/api/bluetooth', { address: null }, 'Take away the BT IP address', closePopoutOf(pane));
+          return;
+        }
+        const m = maskPick.value() === 'prefix' ? String(pref.value) : mask.value.trim();
+        if (!isRealIp(ip.value.trim())) { toast('Enter an IPv4 address such as 192.0.2.1.', 'error'); return; }
+        adminxWrite(s, e.currentTarget, '/api/bluetooth', { address: { ip: ip.value.trim(), mask: m } }, 'Set the BT IP address', closePopoutOf(pane));
+      });
+      pane.appendChild(actions);
+      pane.appendChild(el('div', 'card-sub', 'A device paired over Bluetooth reaches the switch’s web page and command line at this address.'));
+    } };
+  }
+
+  function paintBluetoothPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = readerReady(s, body, p, 'adminextras', 'the Bluetooth settings');
+    if (!d) return;
+    const bt = d.bluetooth;
+    if (!bt) { adminxMissing(s, body, 'a Bluetooth interface'); return; }
+    const addr = bt.address ? bt.address.ip + ' / ' + bt.address.mask : 'None';
+    mountSettings(body, s, p, 'bt:rows', [
+      settingRow('service', 'Bluetooth service', 'Lets a phone or laptop manage the switch over a Bluetooth dongle plugged into its USB port.',
+        toggleCell(bt.service, (btn) => adminxWrite(s, btn, '/api/bluetooth', { service: !bt.service }, (bt.service ? 'Turn off' : 'Turn on') + ' Bluetooth'),
+          { label: 'Bluetooth service' })),
+      adminxChangeRow(s, 'pin', 'PIN', 'The 4-digit PIN a device gives to pair with the switch.', 'Not shown', btPinTab(s), 'pin'),
+      adminxChangeRow(s, 'name', 'Bluetooth device name', 'The name devices see. Default: the switch’s host name.',
+        bt.deviceName || 'Switch host name', btNameTab(s, bt), 'name:' + bt.deviceName),
+      adminxChangeRow(s, 'desc', 'BT interface description', 'A note on the Bluetooth interface, up to 64 characters.',
+        bt.description || 'None', btDescTab(s, bt), 'desc:' + bt.description),
+      adminxChangeRow(s, 'addr', 'BT IP interface', 'The switch’s IPv4 address on the Bluetooth link.', addr, btAddressTab(s, bt), 'addr:' + addr),
+      settingRow('dongle', 'Dongle present', 'Whether a Bluetooth dongle is plugged into the switch.', { v: bt.donglePresent ? 'Yes' : 'No' }),
+      settingRow('state', 'State', 'What the Bluetooth link is doing now.', { v: sentenceCase(bt.state || 'Not reported') })
+    ]);
+  }
+
+  // ---- Cisco Business Dashboard Settings ----
+
+  function cbdStatusWords(c) {
+    if (c.connected) return 'Connected';
+    const why = [c.errorCode, c.errorMessage].filter((x) => x && x !== 'no-error');
+    return 'Disconnected' + (why.length ? ' (' + why.join(' - ') + ')' : '');
+  }
+
+  function cbdPortTab(s, c) {
+    return { label: 'Dashboard port', fill: (pane) => {
+      const sec = formSection('Dashboard port');
+      const box = numberBox(c.port === 443 ? '' : c.port, 1, 65535, 'User defined port');
+      const pick = radioPick([{ value: 'default', label: 'Use Default (443)' }, { value: 'user', label: 'User Defined (1 to 65535)', extra: box }],
+        c.port === 443 ? 'default' : 'user', 'Dashboard port');
+      sec.body.appendChild(pick.node);
+      pane.appendChild(sec.sec);
+      const { actions, apply } = applyActions('Set port');
+      apply.addEventListener('click', (e) => adminxWrite(s, e.currentTarget, '/api/dashboard',
+        { port: pick.value() === 'user' ? Number(box.value) : null }, 'Set the dashboard port', closePopoutOf(pane)));
+      pane.appendChild(actions);
+    } };
+  }
+
+  function paintCbdPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = readerReady(s, body, p, 'adminextras', 'the Cisco Business Dashboard settings');
+    if (!d) return;
+    const c = d.dashboard;
+    if (!c) { adminxMissing(s, body, 'a Cisco Business Dashboard probe'); return; }
+    // The switch clears the probe's database only while the probe is off
+    // (admin-extras-forms-probe, 15 Dec 2026), so the button follows it.
+    if (gateMoved(s, p, 'cbdprobe', !!c.probe)) return;
+    if (!s._ktReconcile) {
+      const clearBtn = headBtn('Clear Probe Database', (e) => adminxWrite(s, e.currentTarget, '/api/dashboard/clear-probe', {}, 'Clear the probe database'),
+        c.probe ? 'Turn off Probe operation first: the switch clears the database only while the probe is off' : 'Forget what the probe has learned about the network');
+      clearBtn.disabled = !!c.probe;
+      setHeadActions(p, [clearBtn]);
+    }
+    const mods = c.logModules || {};
+    const allOn = CBD_MODULES.every(([k]) => mods[k]);
+    const setMods = (btn, on, keys, what) => {
+      const m = {};
+      for (const k of keys) m[k] = on;
+      return adminxWrite(s, btn, '/api/dashboard', { logModules: m }, (on ? 'Turn on ' : 'Turn off ') + what);
+    };
+    const rows = [
+      settingRow('probe', 'Probe operation', 'The probe finds the devices on this network for Cisco Business Dashboard.',
+        toggleCell(c.probe, (btn) => adminxWrite(s, btn, '/api/dashboard', { probe: !c.probe }, (c.probe ? 'Turn off' : 'Turn on') + ' the probe'), { label: 'Probe operation' })),
+      settingRow('pstatus', 'Probe status', 'Whether the probe is running now.', { v: c.probeActive ? 'Active' : 'Inactive', sig: 'ps:' + c.probeActive }),
+      settingRow('pver', 'Probe version', 'The probe software in this firmware.', { v: c.version || 'Not reported' }),
+      settingRow('level', 'Logging threshold', 'The least severe probe message the switch logs.', { cellNode: selectSet(CBD_LEVELS, c.logLevel,
+        (v, btn) => adminxWrite(s, btn, '/api/dashboard', { logLevel: v }, 'Set the logging threshold'), 'Logging threshold'), sig: 'lvl:' + c.logLevel }),
+      settingRow('modall', 'All module logging', 'Logs from every part of the probe.',
+        toggleCell(allOn, (btn) => setMods(btn, !allOn, CBD_MODULES.map(([k]) => k), 'logging for every module'), { label: 'All module logging' }))
+    ];
+    for (const [k, word] of CBD_MODULES) {
+      rows.push(settingRow('mod-' + k, word + ' logging', 'Logs from the probe’s ' + word.toLowerCase() + ' module.',
+        toggleCell(mods[k], (btn) => setMods(btn, !mods[k], [k], word.toLowerCase() + ' logging'), { label: word + ' logging' })));
+    }
+    rows.push(
+      settingRow('conn', 'Dashboard connection', 'Lets the switch connect to a Cisco Business Dashboard. It needs the dashboard’s address and an access key first.',
+        toggleCell(c.connection, (btn) => adminxWrite(s, btn, '/api/dashboard', { connection: !c.connection }, (c.connection ? 'Turn off' : 'Turn on') + ' the dashboard connection'),
+          { label: 'Dashboard connection' })),
+      settingRow('cstatus', 'Dashboard status', 'Whether the switch is talking to the dashboard now.', { v: cbdStatusWords(c) }),
+      settingRow('addr', 'IP address/name', 'The dashboard the switch connects to. Set it on the switch with cbd address: the switch refuses it from here.', { v: c.address || 'Not set' }),
+      adminxChangeRow(s, 'port', 'Dashboard port', 'The dashboard’s TCP port. Default: 443.', String(c.port) + (c.port === 443 ? ' (default)' : ''), cbdPortTab(s, c), 'port:' + c.port),
+      settingRow('key', 'Access key', 'The key ID and secret the switch signs in to the dashboard with. Set them on the switch with cbd key id. Never shown.',
+        { v: c.keyIdSet ? 'Key ID set' : 'Not set' })
+    );
+    mountSettings(body, s, p, 'cbd:rows', rows);
+  }
+
+  // ---- Discovery - Bonjour ----
+
+  // The IP interfaces Bonjour can advertise on: the user addresses' interfaces.
+  function bonjourCandidates(s, listed) {
+    const seen = new Set(listed.map(Number));
+    const out = [];
+    for (const a of ipv4Addresses(s)) {
+      if (!a.real || seen.has(a.ifIndex) || a.ifIndex === 1800) continue;
+      seen.add(a.ifIndex);
+      out.push({ value: String(a.ifIndex), label: l3Iface(s, a.ifIndex).name + ' (' + a.ip + ')' });
+    }
+    return out;
+  }
+
+  function bonjourAddTab(s, bj) {
+    return { label: 'Add', fill: (pane) => {
+      const opts = bonjourCandidates(s, bj.interfaces || []);
+      const sec = formSection('Add an interface');
+      if (!opts.length) {
+        sec.body.appendChild(el('div', 'card-sub', 'Every IP interface is already in the table. Give a VLAN an address on ' + PAGES.ipv4.title + ' to add it here.'));
+        pane.appendChild(sec.sec);
+        return;
+      }
+      const sel = selectInput(opts, opts[0].value);
+      sec.body.appendChild(field('Interface', sel));
+      pane.appendChild(sec.sec);
+      const { actions, apply } = applyActions('Add');
+      apply.addEventListener('click', (e) => adminxWrite(s, e.currentTarget, '/api/bonjour/interface', { ifIndex: Number(sel.value) },
+        'Add the interface to Bonjour', closePopoutOf(pane)));
+      pane.appendChild(actions);
+    } };
+  }
+
+  function paintBonjourPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = readerReady(s, body, p, 'adminextras', 'the Bonjour settings');
+    if (!d) return;
+    const bj = d.bonjour;
+    if (!bj) { adminxMissing(s, body, 'Bonjour'); return; }
+    mountSettings(body, s, p, 'bj:rows', [
+      settingRow('on', 'Discovery', 'The switch advertises its web page, SSH and other services by Bonjour, so computers on the network find it by name.',
+        toggleCell(bj.enabled, (btn) => adminxWrite(s, btn, '/api/bonjour', { enabled: !bj.enabled }, (bj.enabled ? 'Turn off' : 'Turn on') + ' Bonjour discovery'),
+          { label: 'Discovery' }))
+    ]);
+    if (!s._ktReconcile) {
+      body.appendChild(subHead('Bonjour Discovery Interface Control Table', '', s.target
+        ? [headBtn('+ Add interface', () => openTabbedPopout(s, 'Add a Bonjour interface', [bonjourAddTab(s, bj)], []))] : []).node);
+    }
+    const addrOf = {};
+    for (const a of ipv4Addresses(s)) if (!addrOf[a.ifIndex]) addrOf[a.ifIndex] = a.ip;
+    mountInto(body, s, p, 'bj:list', ['Interface Name', 'IP Address', ''], (bj.interfaces || []).map((ifx) => {
+      const name = l3Iface(s, ifx).name;
+      return {
+        key: 'bj:' + ifx,
+        cells: [{ v: name }, { v: addrOf[ifx] || 'No address', mono: !!addrOf[ifx] },
+          { cellNode: actGroup([actBtnConfirm('Delete', (e) => adminxWrite(s, e.currentTarget, '/api/bonjour/interface/delete', { ifIndex: ifx }, 'Take ' + name + ' out of Bonjour'),
+            'danger', 'Stop advertising on ' + name)]), sig: 'bjd:' + ifx }]
+      };
+    }));
+    if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Bonjour will only advertise on the IP interfaces configured in the Bonjour Discovery Interface Control Table.'));
+  }
+
+  // =================================================================
   // 49-iprouting.js: the IPv4 routing pages the switch's own web page has.
   // IPv4 Configuration > RIPv2 (Properties, Settings, Statistics, Peer
   // Router Database), Access List (Access List Settings, Source IPv4
@@ -26970,5 +27278,230 @@
       };
     }));
     if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'A port is tracked while its tracking is on, or while 802.1X needs it (Application).'));
+  }
+
+  // =================================================================
+  // 49-lldp.js: the LLDP pages the switch's own web page has under
+  // Administration > Discovery - LLDP, now in the app too: LLDP MED Port
+  // Settings (drawn from the port features and phone readers), LLDP Port
+  // Status and LLDP Local Information (read when shown: /api/lldp/status
+  // and /api/lldp/local, reads/lldp.go).
+  // =================================================================
+
+  // MED Port Settings draws from the ports reader (what LLDP-MED sends on
+  // each port) and the phone reader (the network policies).
+  SHARES_READER.lldpmedport = ['portfeatures', 'phonepower'];
+  SHARES_READER.lldplocal = ['portfeatures'];
+  SHARES_READER.lldpstatus = ['portfeatures'];
+  for (const k of ['lldpmedport', 'lldpstatus', 'lldplocal']) KEYED_PANELS.add(k);
+
+  const lldpNA = (v) => (v == null || v === '' ? 'N/A' : String(v));
+  const lldpYes = (v) => (v == null ? 'N/A' : (v ? 'Yes' : 'No'));
+  const lldpOnOff = (v) => (v == null ? '' : (v ? 'Enabled' : 'Disabled'));
+  const LLDP_ADMIN_WORDS = { txAndRx: 'Tx & Rx', txOnly: 'Tx only', rxOnly: 'Rx only', disabled: 'Disabled' };
+  // The optional LLDP-MED TLVs the switch's dialog offers, by the MIB's names.
+  const MED_OPTIONAL = [['location', 'Location'], ['extendedPSE', 'PoE-PSE'], ['inventory', 'Inventory']];
+
+  // The network policies that list a port.
+  const policiesOn = (pols, ifx) => (pols || []).filter((x) => (x.ports || []).includes(ifx));
+
+  function lldpMedPortTab(s, row, name, pols, auto) {
+    return { label: 'LLDP MED Port Settings', fill: (pane) => {
+      const med = (row.sends && row.sends.med) || [];
+      const sup = row.sends && row.sends.medSupported;
+      const sec = formSection(name);
+      const status = checkPick([{ value: 'on', label: 'Enable' }], med.includes('capabilities') ? ['on'] : [], 'LLDP MED Status');
+      sec.body.appendChild(field('LLDP MED Status', status.node));
+      const notify = checkPick([{ value: 'on', label: 'Enable' }], row.medNotify ? ['on'] : [], 'SNMP Notification');
+      sec.body.appendChild(field('SNMP Notification', notify.node));
+      const opts = MED_OPTIONAL.filter(([k]) => !sup || sup.includes(k));
+      const optional = checkPick(opts.map(([value, label]) => ({ value, label })), opts.map(([k]) => k).filter((k) => med.includes(k)), 'Optional TLVs');
+      sec.body.appendChild(field('Optional TLVs', optional.node));
+      const on = policiesOn(pols, row.port).map((x) => String(x.number));
+      const polPick = pols.length ? checkPick(pols.map((x) => ({ value: String(x.number),
+        label: x.number + ': ' + medApp(x.app) + (x.vlan ? ', VLAN ' + x.vlan : '') })), on, 'Network Policies') : null;
+      sec.body.appendChild(field('Network Policies', polPick ? polPick.node : el('span', 'card-sub', 'None made yet (LLDP MED Network Policy).')));
+      const loc = row.location || {};
+      const coord = textInput(loc.coordinate, '32 hex digits');
+      coord.setAttribute('aria-label', 'Location Coordinate');
+      sec.body.appendChild(field('Location Coordinate', coord));
+      const elin = textInput(loc.elin, '10 to 25 digits');
+      elin.setAttribute('aria-label', 'Location ECS ELIN'); elin.inputMode = 'numeric';
+      sec.body.appendChild(field('Location ECS ELIN', elin));
+      pane.appendChild(sec.sec);
+      const { actions, apply } = applyActions('Apply');
+      apply.addEventListener('click', (e) => {
+        const steps = [];
+        const ifx = row.port;
+        const wantOn = status.values().length > 0;
+        const picked = polPick ? polPick.values() : on;
+        const same = (a, b) => a.slice().sort().join() === b.slice().sort().join();
+        // The Network Policy TLV stays as it was unless the picked policies change.
+        const polTlv = picked.length > 0 || (med.includes('networkPolicy') && same(picked, on));
+        const sends = !wantOn ? [] : ['capabilities'].concat(polTlv ? ['networkPolicy'] : [], optional.values())
+          .filter((k) => !sup || sup.includes(k));
+        if (!same(sends, med.filter((k) => k === 'capabilities' || k === 'networkPolicy' || MED_OPTIONAL.some(([o]) => o === k)))) {
+          steps.push(['/api/ports/lldp-tlvs', { ifIndex: ifx, med: sends }]);
+        }
+        const n = notify.values().length > 0;
+        if (n !== !!row.medNotify) steps.push(['/api/lldp/med-notify', { ifIndex: ifx, on: n }]);
+        for (const x of pols) {
+          const had = on.includes(String(x.number)); const has = picked.includes(String(x.number));
+          if (had === has) continue;
+          const ports = (x.ports || []).filter((p) => p !== ifx).concat(has ? [ifx] : []).sort((a, b) => a - b);
+          steps.push(['/api/phonepower/policy/change', { number: x.number, app: x.app, vlan: x.vlan, priority: x.priority, dscp: x.dscp, tagged: !!x.tagged, ports }]);
+        }
+        if (coord.value.trim().toLowerCase() !== (loc.coordinate || '')) steps.push(['/api/ports/lldp-location', { ifIndex: ifx, kind: 'coordinate', value: coord.value.trim() || null }]);
+        if (elin.value.trim() !== (loc.elin || '')) steps.push(['/api/ports/lldp-location', { ifIndex: ifx, kind: 'elin', value: elin.value.trim() || null }]);
+        if (!steps.length) { closePopoutOf(pane)(); return; }
+        runButtonAction(e.currentTarget, {
+          failLabel: 'Change LLDP MED on ' + name,
+          run: async () => {
+            s.writeBusy = true;
+            try {
+              let r = { ok: true };
+              for (const [url, payload] of steps) {
+                r = await sidePost(url, Object.assign({ target: s.target }, payload));
+                if (!r || !r.ok) return r;
+              }
+              return r;
+            } finally { s.writeBusy = false; }
+          },
+          ok: (r) => r && r.ok, error: (r) => (r && r.error) || 'unknown error',
+          onApplied: () => { markConfigDirty(s); closePopoutOf(pane)(); },
+          settle: () => Promise.all([panelLoad(s, 'portfeatures'), steps.some(([u]) => u.startsWith('/api/phonepower/')) ? panelLoad(s, 'phonepower') : null])
+        });
+      });
+      pane.appendChild(actions);
+      if (auto) pane.appendChild(el('div', 'card-sub', 'LLDP MED Network Policy for Voice Application is in Auto mode: the voice policy follows the voice VLAN.'));
+      pane.appendChild(el('div', 'card-sub', 'The civic address is set on the port’s own page (Phone location). Turning LLDP MED off stops every LLDP-MED TLV on the port.'));
+    } };
+  }
+
+  function paintLldpMedPortPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = readerReady(s, body, p, 'portfeatures', 'the LLDP MED port settings');
+    if (!d) return;
+    const ph = (s._phonepower || {}).data || {};
+    const pols = ph.policies || [];
+    if (!s._ktReconcile && ph.voiceAuto) body.appendChild(el('div', 'card-sub', 'LLDP MED Network Policy for Voice Application is in Auto mode.'));
+    const rows = ((d.lldp && d.lldp.ports) || []).filter((r) => r.port < 1000 && r.sends && r.sends.med);
+    mountInto(body, s, p, 'lldp:medport', ['Port', 'LLDP MED Status', 'SNMP Notification', 'Network Policy', 'Location', 'PoE', 'Inventory', ''], rows.map((r) => {
+      const name = portNameOf(s, r.port);
+      const med = r.sends.med;
+      const mine = policiesOn(pols, r.port);
+      const loc = r.location || {};
+      return {
+        key: 'lm:' + r.port,
+        cells: [{ v: name }, { pill: med.includes('capabilities') ? 'ok' : 'idle', v: lldpOnOff(med.includes('capabilities')) }, { v: lldpOnOff(r.medNotify) },
+          { v: mine.length ? mine.map((x) => x.number + ' (' + medApp(x.app) + ')').join(', ') : 'None' },
+          { v: lldpYes(med.includes('location') && !!(loc.civic || loc.elin || loc.coordinate)) }, { v: lldpYes(med.includes('extendedPSE')) }, { v: lldpYes(med.includes('inventory')) },
+          { cellNode: actGroup([actBtn('Edit', () => openTabbedPopout(s, name + ' · LLDP MED', [lldpMedPortTab(s, r, name, pols, !!ph.voiceAuto)], []), null, 'Change LLDP MED on ' + name)]),
+            sig: 'lm:' + JSON.stringify([med, r.medNotify, mine.map((x) => x.number), loc]) }]
+      };
+    }));
+  }
+
+  // The switch's own LLDP identity, the top of LLDP Port Status and of LLDP Local Information.
+  function lldpGlobalRows(g) {
+    return [['Chassis ID Subtype', lldpNA(g.chassisIdSubtype)], ['Chassis ID', lldpNA(g.chassisId)], ['System Name', lldpNA(g.sysName)],
+      ['System Description', lldpNA(g.sysDesc)], ['Supported System Capabilities', (g.capSupported || []).join(', ') || 'N/A'],
+      ['Enabled System Capabilities', (g.capEnabled || []).join(', ') || 'N/A'], ['Port ID Subtype', lldpNA(g.portIdSubtype)]];
+  }
+  const lldpPoeWords = (x) => (x ? [x.type, x.source, x.priority, x.valueW == null ? null : x.valueW + ' W'].map(lldpNA).join(', ') : 'N/A');
+
+  // Read a page's LLDP answer once while it is shown; draw(null) on failure.
+  function lldpFetch(s, p, slot, url, payload, box, words, draw) {
+    const want = JSON.stringify(payload);
+    if (p[slot] && p[slot].want === want) { if (!s._ktReconcile) draw(p[slot].data); return; }
+    clear(box);
+    box.appendChild(el('div', 'card-sub', 'Reading ' + words + '…'));
+    apiPost(url, Object.assign({ target: s.target }, payload)).then(({ ok, body: b }) => {
+      p[slot] = { want, data: ok ? b : null };
+      if (JSON.stringify(payload) === want) draw(p[slot].data);
+    }).catch(() => draw(null));
+  }
+
+  function paintLldpStatusPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = readerReady(s, body, p, 'portfeatures', 'the LLDP port status');
+    if (!d) return;
+    if (!s._ktReconcile) { p._lldpStatusBox = el('div', 'lldp-status'); body.appendChild(p._lldpStatusBox); }
+    const box = p._lldpStatusBox;
+    lldpFetch(s, p, '_lldpStatus', '/api/lldp/status', {}, box, 'the LLDP port status', (x) => {
+      clear(box);
+      if (!x) { box.appendChild(el('div', 'card-sub', 'Could not read the LLDP port status.')); return; }
+      box.appendChild(subHead('LLDP Port Status Global Information').node);
+      mountSettings(box, s, p, 'lldp:status:global', lldpGlobalRows(x.global || {}).map(([label, v]) => settingRow('lg:' + label, label, '', { v })));
+      box.appendChild(subHead('LLDP Port Status Table').node);
+      mountInto(box, s, p, 'lldp:status', ['Interface', 'LLDP Status', 'LLDP MED Status', 'Local PoE', 'Remote PoE', '# of Neighbors', 'Neighbor Capability of 1st Device'],
+        (x.ports || []).map((r) => ({
+          key: 'ls:' + r.ifIndex,
+          cells: [{ v: portNameOf(s, r.ifIndex) }, { v: LLDP_ADMIN_WORDS[r.admin] || lldpNA(r.admin) }, { v: lldpOnOff(r.med) },
+            { v: lldpPoeWords(r.localPoe) }, { v: lldpPoeWords(r.remotePoe) }, { v: String(r.neighbours || 0) }, { v: (r.neighbourCaps || []).join(', ') }]
+        })));
+      box.appendChild(el('div', 'card-sub', 'PoE: power type, source, priority and value, as LLDP-MED reports them.'));
+    });
+  }
+
+  function lldpLocalSections(x) {
+    const m = x.management || {}; const mp = x.macPhy || {}; const ag = x.aggregation || {}; const ee = x.eee || {};
+    const md = x.mdiPower || {}; const fw = x.fourWire || {}; const med = x.med || {}; const ps = x.pse || {};
+    const inv = x.inventory || {}; const loc = x.location || {};
+    const tf = (v) => (v == null ? 'N/A' : (v ? 'True' : 'False'));
+    const civic = loc.civic ? Object.keys(loc.civic).filter((k) => k !== 'other').map((k) => loc.civic[k]).join(', ') : null;
+    return [
+      ['Global', lldpGlobalRows(x.global || {}).concat([['Port ID', lldpNA(x.portId)], ['Port Description', lldpNA(x.portDesc)]])],
+      ['Management Address', [['IPv4 Address', lldpNA(m.ipv4)], ['IPv6 Global Address', lldpNA(m.ipv6Global)], ['IPv6 Link Local Address', lldpNA(m.ipv6LinkLocal)]]],
+      ['MAC/PHY Details', [['Auto-Negotiation Supported', tf(mp.autonegSupported)], ['Auto-Negotiation Enabled', tf(mp.autonegEnabled)],
+        ['Auto-Negotiation Advertised Capabilities', (mp.advertised || []).join(', ') || 'N/A'], ['Operational MAU Type', lldpNA(mp.mauWords || mp.mau)]]],
+      ['802.3 Details', [['802.3 Maximum Frame Size', lldpNA(x.maxFrame)]]],
+      ['802.3 Link Aggregation', [['Aggregation Capability', ag.capable ? 'Capable' : 'Not capable'], ['Aggregation Status', ag.enabled ? 'Aggregated' : 'Not aggregated'],
+        ['Aggregation Port ID', lldpNA(ag.portId)]]],
+      ['802.3 Energy Efficient Ethernet (EEE)', [['Local Tx', lldpNA(ee.tx)], ['Local Rx', lldpNA(ee.rx)], ['Remote Tx Echo', lldpNA(ee.remoteTxEcho)], ['Remote Rx Echo', lldpNA(ee.remoteRxEcho)]]],
+      ['802.3 Power via MDI', [['MDI Power Support Port Class', lldpNA(md.portClass)], ['PSE MDI Power Support', lldpYes(md.supported)], ['PSE MDI Power State', lldpOnOff(md.enabled) || 'N/A'],
+        ['PSE Power Pair Control Ability', lldpYes(md.pairControl)], ['PSE Power Pair', lldpNA(md.pairs)], ['PSE Power Class', lldpNA(md.class)]]],
+      ['4-Wire Power via MDI', [['4-Pair PoE Supported', lldpYes(fw.supported)], ['Spare Pair Detection/Classification Required', lldpYes(fw.detectionRequired)],
+        ['PD Spare Pair Desired State', fw.pdDesired ? 'Enabled' : 'Disabled'], ['PD Spare Pair Operational State', fw.pdOperational ? 'Enabled' : 'Disabled']]],
+      ['MED Details', [['Capabilities Supported', (med.supported || []).join(', ') || 'N/A'], ['Current Capabilities', (med.current || []).join(', ') || 'N/A'], ['Device Class', lldpNA(med.deviceClass)]]],
+      ['Extended PSE Information', [['PoE Device Type', lldpNA(ps.type)], ['PoE Power Source', lldpNA(ps.source)], ['PoE Power Priority', lldpNA(ps.priority)],
+        ['PoE Power Value', ps.valueW == null ? 'N/A' : ps.valueW + ' Watts']]],
+      ['Inventory Information', [['Hardware Revision', lldpNA(inv.hardware)], ['Firmware Revision', lldpNA(inv.firmware)], ['Software Revision', lldpNA(inv.software)],
+        ['Serial Number', lldpNA(inv.serial)], ['Manufacturer Name', lldpNA(inv.manufacturer)], ['Model Name', lldpNA(inv.model)], ['Asset ID', lldpNA(inv.asset)]]],
+      ['Location Information', [['Civic', lldpNA(civic)], ['Coordinates', lldpNA(loc.coordinate)], ['ECS ELIN', lldpNA(loc.elin)]]]
+    ];
+  }
+
+  function paintLldpLocalPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = readerReady(s, body, p, 'portfeatures', 'the LLDP ports');
+    if (!d) return;
+    const ports = ((d.lldp && d.lldp.ports) || []).filter((r) => r.port < 1000);
+    if (!ports.length) { body.appendChild(el('div', 'card-sub', 'The switch reported no LLDP ports.')); return; }
+    if (!p._lldpPort || !ports.some((r) => String(r.port) === p._lldpPort)) p._lldpPort = String(ports[0].port);
+    if (!s._ktReconcile) {
+      const sel = selectInput(ports.map((r) => ({ value: String(r.port), label: portNameOf(s, r.port) })), p._lldpPort);
+      sel.setAttribute('aria-label', 'Interface');
+      sel.addEventListener('change', () => { p._lldpPort = sel.value; repaintPanel(s, p.key); });
+      body.appendChild(field('Interface', sel));
+      p._lldpLocalBox = el('div', 'lldp-local');
+      body.appendChild(p._lldpLocalBox);
+    }
+    const box = p._lldpLocalBox;
+    const ifx = Number(p._lldpPort);
+    lldpFetch(s, p, '_lldpLocal', '/api/lldp/local', { ifIndex: ifx }, box, 'what ' + portNameOf(s, ifx) + ' advertises', (x) => {
+      if (Number(p._lldpPort) !== ifx) return;
+      clear(box);
+      if (!x) { box.appendChild(el('div', 'card-sub', 'Could not read what this port advertises.')); return; }
+      for (const [title, list] of lldpLocalSections(x)) {
+        box.appendChild(subHead(title).node);
+        mountSettings(box, s, p, 'lldp:local:' + title, list.map(([label, v]) => settingRow('ll:' + label, label, '', { v })));
+      }
+      const pol = x.policies || [];
+      box.appendChild(subHead('Network Policy Table').node);
+      mountInto(box, s, p, 'lldp:local:policies', ['Application Type', 'VLAN ID', 'VLAN Type', 'User Priority', 'DSCP'], pol.map((r, i) => ({
+        key: 'lp:' + i, cells: [{ v: r.app }, { v: lldpNA(r.vlan) }, { v: r.vlanType }, { v: lldpNA(r.priority) }, { v: lldpNA(r.dscp) }]
+      })));
+    });
   }
 })();

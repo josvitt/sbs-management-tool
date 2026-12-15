@@ -30,6 +30,7 @@ func (s *Server) writeRoutes() {
 	s.macTableWrites()
 	s.cdpWrites()
 	s.ipRoutingWrites()
+	s.adminExtrasWrites()
 }
 
 // localAddressFor is this machine's own
@@ -502,7 +503,7 @@ func (s *Server) qosWrites() {
 }
 
 // routes/port-features.js
-var portsUserError = regexp.MustCompile(`must|cannot|already|is required|is in use|Nothing to change|Name what to send|Unknown|Choose|is not in session|only port in the session|already in the session|is 0 to|is 1 to|is 30 to| is \d+ to \d+|There is no|in milliwatts|The test is|loopback check interval|is too long|10 to 25 digits|16 bytes`)
+var portsUserError = regexp.MustCompile(`must|Say on as|cannot|already|is required|is in use|Nothing to change|Name what to send|Unknown|Choose|is not in session|only port in the session|already in the session|is 0 to|is 1 to|is 30 to| is \d+ to \d+|There is no|in milliwatts|The test is|loopback check interval|is too long|10 to 25 digits|16 bytes`)
 
 func (s *Server) portWrites() {
 	w := func(path, what string, fn writeFn) { s.writeRoute("ports", path, what, fn, portsUserError, nil) }
@@ -560,6 +561,9 @@ func (s *Server) portWrites() {
 			return nil, reads.Fail("Nothing to change.")
 		}
 		return out, nil
+	})
+	w("/api/lldp/med-notify", "LLDP MED SNMP notification on a port changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetLldpMedNotify(b["ifIndex"], b["on"])
 	})
 	w("/api/ports/lldp-tlvs", "What LLDP sends on a port changed", func(r *R, b map[string]any) (M, error) {
 		return r.SetLldpTlvs(b["ifIndex"], M(pick(b, "basic", "dot3", "med")))
@@ -771,4 +775,26 @@ func (s *Server) ipRoutingWrites() {
 		return r.SetIpdtPort(pick(b, "ifIndex", "enabled", "maxHosts", "probeCount", "probeInterval"))
 	})
 	w("/api/ipdt/clear", "IP device tracking table cleared", func(r *R, b map[string]any) (M, error) { return r.ClearIpdt(b["ifIndex"]) })
+}
+
+// The Bluetooth Settings, Cisco Business Dashboard Settings and Discovery -
+// Bonjour pages (reads/adminextras_write.go).
+var adminExtrasUserError = regexp.MustCompile(`must|Name a|There is no|already|is more than`)
+
+func (s *Server) adminExtrasWrites() {
+	w := func(path, what string, fn writeFn) {
+		s.writeRoute("adminExtras", path, what, fn, adminExtrasUserError, nil)
+	}
+	type M = reads.M
+	type R = reads.R
+	w("/api/bluetooth", "Bluetooth settings changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetBluetooth(reads.PickKeys(b, "service", "deviceName", "description", "address", "pin"))
+	})
+	w("/api/dashboard", "Dashboard settings changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetDashboard(reads.PickKeys(b, "probe", "logLevel", "logModules", "port", "connection"))
+	})
+	w("/api/dashboard/clear-probe", "Probe database cleared", func(r *R, b map[string]any) (M, error) { return r.ClearProbeDatabase() })
+	w("/api/bonjour", "Bonjour discovery changed", func(r *R, b map[string]any) (M, error) { return r.SetBonjour(b["enabled"]) })
+	w("/api/bonjour/interface", "Bonjour interface added", func(r *R, b map[string]any) (M, error) { return r.AddBonjourInterface(b["ifIndex"]) })
+	w("/api/bonjour/interface/delete", "Bonjour interface deleted", func(r *R, b map[string]any) (M, error) { return r.DeleteBonjourInterface(b["ifIndex"]) })
 }
