@@ -917,7 +917,7 @@ on the periodic timer is a cost decision, not just a correctness one.
 | A category's Ports card / the front-panel picker | `paintFeatureCard(s, body, p)` / `openPortPicker(s, cfg, pre)` (36-pages.js) |
 | A setting row, its switch, a list of them | `settingRow(key, title, desc, control)`, `toggleCell(on, run, opts)` / `toggleSwitch(on, run, opts)`, `mountSettings(container, s, p, id, rows)` |
 | Settings hidden while their feature is off (A5) | `offNote(lead, kept)`, `gateMoved(s, p, name, sig)` |
-| A choice from a list with its Set button | `selectSet(options, current, apply, label)` |
+| A choice from a list with its Set button | `selectSet(options, current, apply, label)`; the switch's radio choices: `choiceSet(options, current, apply, label, opts)`; its tick boxes under one label: `checksSet(options, current, apply, label, opts)`. `opts.confirm` makes Set ask twice |
 | A whole number with Set, its range and default, or the switch's Use Default / User Defined pair | `numberSet(current, min, max, apply, label, { unit, dflt, preset, useDefault })` |
 | The switch's "(Range: a - b, Default: d)" hint | `rangeHint(min, max, dflt)`; in a form, `numberField(label, numberBox(...), dflt)` |
 | A heading inside a card, a header button, actions in a card's header | `subHead(title, note, actions)`, `headBtn(label, fn, title)`, `setHeadActions(p, nodes)` |

@@ -1516,6 +1516,19 @@
  "POST /api/admin-extras/status": {
   "body": {}
  },
+ "POST /api/smartport/reapply": {
+  "body": {
+   "which": "switch"
+  }
+ },
+ "POST /api/smartport/type": {
+  "body": {
+   "type": "printer",
+   "params": {
+    "$native_vlan": "11"
+   }
+  }
+ },
  "POST /api/advsec/radius-server": {
   "body": {
    "trapAuthSuccess": true

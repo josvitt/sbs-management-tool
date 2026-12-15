@@ -8,7 +8,7 @@
  "expect": {
   "status": 200,
   "body": {
-   "at": 1797313973763,
+   "at": 1797313918630,
    "checks": {
     "alerts": [
      {
@@ -18,7 +18,7 @@
       "severity": "warning"
      }
     ],
-    "at": "2026-12-15T05:52:53.763Z",
+    "at": "2026-12-15T05:51:58.630Z",
     "scalars": {},
     "tables": {}
    },
@@ -6537,114 +6537,6 @@
       "version": "2.10.1.20250619"
      }
     },
-    "advsec": {
-     "das": {
-      "clients": [],
-      "defaultKeyMd5": "",
-      "delimiter": "@",
-      "enforceServerKey": true,
-      "enforceTimestamp": false,
-      "handleBouncePort": true,
-      "handleDisablePort": true,
-      "port": 1700,
-      "stripping": "none"
-     },
-     "fips": "disabled",
-     "keyChains": [],
-     "locked": [],
-     "radiusServer": {
-      "accounting": [],
-      "acctPort": 1813,
-      "authPort": 1812,
-      "defaultKeyMd5": "",
-      "enabled": false,
-      "groups": [],
-      "nas": [],
-      "rejected": [],
-      "traps": {
-       "accounting": false,
-       "authFailure": false,
-       "authSuccess": false
-      },
-      "unknownNas": [],
-      "users": []
-     },
-     "radiusStats": {
-      "accepts": 0,
-      "acctBadAuthenticators": 0,
-      "acctDropped": 0,
-      "acctDuplicates": 0,
-      "acctMalformed": 0,
-      "acctNoRecord": 0,
-      "acctRequests": 0,
-      "acctResponses": 0,
-      "acctUnknownAddresses": 0,
-      "acctUnknownTypes": 0,
-      "authBadAuthenticators": 0,
-      "authDropped": 0,
-      "authDuplicates": 0,
-      "authMalformed": 0,
-      "authRequests": 0,
-      "authUnknownAddresses": 0,
-      "authUnknownTypes": 0,
-      "challenges": 0,
-      "rejects": 0
-     },
-     "revocations": [],
-     "ssd": {
-      "rules": [],
-      "shared": false
-     },
-     "sshClient": {
-      "algorithms": {
-       "enc": [
-        "aes128-ctr",
-        "aes192-ctr",
-        "aes256-ctr",
-        "chacha20-poly1305@openssh.com",
-        "aes128-gcm@openssh.com",
-        "aes256-gcm@openssh.com"
-       ],
-       "hostkey": [],
-       "kex": [
-        "diffie-hellman-group16-sha512",
-        "diffie-hellman-group14-sha1"
-       ],
-       "mac": [
-        "hmac-sha2-256",
-        "hmac-sha2-512",
-        "hmac-sha1"
-       ]
-      },
-      "keys": [
-       {
-        "bubbleBabble": "xenop-zobav-nanen-myfac-syban-podot-tuzyh-musad-dicyr-pysor-bixix",
-        "md5": "MD5:e1:1b:de:78:97:90:2d:18:fa:fe:75:e1:5a:c5:65:9c",
-        "source": "Auto Generated",
-        "type": "RSA"
-       },
-       {
-        "bubbleBabble": "xuvok-zidir-ryvym-pilag-movok-tofah-vonoh-syhil-cohac-tezok-soxix",
-        "md5": "MD5:37:b1:08:7c:5d:1e:70:2a:e4:53:2e:fe:7a:02:eb:eb",
-        "source": "Auto Generated",
-        "type": "DSA"
-       }
-      ],
-      "method": "password",
-      "serverAuth": false,
-      "source": {
-       "v4": 0,
-       "v6": 0
-      },
-      "trusted": [],
-      "username": "anonymous"
-     },
-     "supplicants": [],
-     "wba": {
-      "customText": false,
-      "images": []
-     }
-    },
     "alerts": [
      {
       "area": "Config",
@@ -7462,7 +7354,7 @@
       }
      ]
     },
-    "collectedAt": "2026-12-15T05:52:53.461Z",
+    "collectedAt": "2026-12-15T05:51:58.353Z",
     "complete": true,
     "dhcp": {
      "relay": {
@@ -20434,7 +20326,7 @@
       ]
      }
     },
-    "previousElapsedMs": 549,
+    "previousElapsedMs": 519,
     "product": {
      "detected": true,
      "features": {
@@ -29833,8 +29725,8 @@
      }
     ],
     "readStats": {
-     "ms": 301,
-     "requests": 689,
+     "ms": 277,
+     "requests": 676,
      "settings": true
     },
     "routeTable": [
@@ -30668,6 +30560,415 @@
       "index": "68420485"
      }
     ],
+    "smartport": {
+     "admin": "disabled",
+     "busy": false,
+     "cdpOn": false,
+     "learning": {
+      "cdp": true,
+      "lldp": true
+     },
+     "lldpOn": true,
+     "oper": false,
+     "ports": [
+      {
+       "auto": true,
+       "ifIndex": 1,
+       "learnt": "default",
+       "method": "default",
+       "persistent": true,
+       "type": "default"
+      },
+      {
+       "auto": true,
+       "ifIndex": 2,
+       "learnt": "default",
+       "method": "default",
+       "persistent": true,
+       "type": "default"
+      },
+      {
+       "auto": true,
+       "ifIndex": 3,
+       "learnt": "default",
+       "method": "default",
+       "persistent": true,
+       "type": "default"
+      },
+      {
+       "auto": true,
+       "ifIndex": 4,
+       "learnt": "default",
+       "method": "default",
+       "persistent": true,
+       "type": "default"
+      },
+      {
+       "auto": true,
+       "ifIndex": 5,
+       "learnt": "default",
+       "method": "default",
+       "persistent": true,
+       "type": "default"
+      },
+      {
+       "auto": true,
+       "ifIndex": 6,
+       "learnt": "default",
+       "method": "default",
+       "persistent": true,
+       "type": "default"
+      },
+      {
+       "auto": true,
+       "ifIndex": 7,
+       "learnt": "default",
+       "method": "default",
+       "persistent": true,
+       "type": "default"
+      },
+      {
+       "auto": true,
+       "ifIndex": 8,
+       "learnt": "default",
+       "method": "default",
+       "persistent": true,
+       "type": "default"
+      },
+      {
+       "auto": true,
+       "ifIndex": 9,
+       "learnt": "default",
+       "method": "default",
+       "persistent": true,
+       "type": "default"
+      },
+      {
+       "auto": true,
+       "ifIndex": 10,
+       "learnt": "default",
+       "method": "default",
+       "persistent": true,
+       "type": "default"
+      },
+      {
+       "auto": true,
+       "ifIndex": 11,
+       "learnt": "default",
+       "method": "default",
+       "persistent": true,
+       "type": "default"
+      },
+      {
+       "auto": true,
+       "ifIndex": 12,
+       "learnt": "default",
+       "method": "default",
+       "persistent": true,
+       "type": "default"
+      },
+      {
+       "auto": true,
+       "ifIndex": 13,
+       "learnt": "default",
+       "method": "default",
+       "persistent": true,
+       "type": "default"
+      },
+      {
+       "auto": true,
+       "ifIndex": 14,
+       "learnt": "default",
+       "method": "default",
+       "persistent": true,
+       "type": "default"
+      },
+      {
+       "auto": true,
+       "ifIndex": 15,
+       "learnt": "default",
+       "method": "default",
+       "persistent": true,
+       "type": "default"
+      },
+      {
+       "auto": true,
+       "ifIndex": 16,
+       "learnt": "default",
+       "method": "default",
+       "persistent": true,
+       "type": "default"
+      },
+      {
+       "auto": true,
+       "ifIndex": 17,
+       "learnt": "default",
+       "method": "default",
+       "persistent": true,
+       "type": "default"
+      },
+      {
+       "auto": true,
+       "ifIndex": 18,
+       "learnt": "default",
+       "method": "default",
+       "persistent": true,
+       "type": "default"
+      },
+      {
+       "auto": true,
+       "ifIndex": 19,
+       "learnt": "default",
+       "method": "default",
+       "persistent": true,
+       "type": "default"
+      },
+      {
+       "auto": true,
+       "ifIndex": 20,
+       "learnt": "default",
+       "method": "default",
+       "persistent": true,
+       "type": "default"
+      },
+      {
+       "auto": true,
+       "ifIndex": 21,
+       "learnt": "default",
+       "method": "default",
+       "persistent": true,
+       "type": "default"
+      },
+      {
+       "auto": true,
+       "ifIndex": 22,
+       "learnt": "default",
+       "method": "default",
+       "persistent": true,
+       "type": "default"
+      },
+      {
+       "auto": true,
+       "ifIndex": 23,
+       "learnt": "default",
+       "method": "default",
+       "persistent": true,
+       "type": "default"
+      },
+      {
+       "auto": true,
+       "ifIndex": 24,
+       "learnt": "default",
+       "method": "default",
+       "persistent": true,
+       "type": "default"
+      },
+      {
+       "auto": true,
+       "ifIndex": 49,
+       "learnt": "default",
+       "method": "default",
+       "persistent": true,
+       "type": "default"
+      },
+      {
+       "auto": true,
+       "ifIndex": 50,
+       "learnt": "default",
+       "method": "default",
+       "persistent": true,
+       "type": "default"
+      },
+      {
+       "auto": true,
+       "ifIndex": 51,
+       "learnt": "default",
+       "method": "default",
+       "persistent": true,
+       "type": "default"
+      },
+      {
+       "auto": true,
+       "ifIndex": 52,
+       "learnt": "default",
+       "method": "default",
+       "persistent": true,
+       "type": "default"
+      },
+      {
+       "auto": true,
+       "ifIndex": 1000,
+       "learnt": "switch",
+       "method": "default",
+       "persistent": true,
+       "type": "default"
+      }
+     ],
+     "supported": true,
+     "telephonyOui": false,
+     "types": [
+      {
+       "builtin": true,
+       "macro": "printer",
+       "params": [
+        {
+         "name": "$native_vlan",
+         "value": "1"
+        }
+       ],
+       "status": "default",
+       "type": "printer"
+      },
+      {
+       "builtin": true,
+       "macro": "desktop",
+       "params": [
+        {
+         "name": "$native_vlan",
+         "value": "1"
+        },
+        {
+         "name": "$max_hosts",
+         "value": "10"
+        }
+       ],
+       "status": "default",
+       "type": "desktop"
+      },
+      {
+       "builtin": true,
+       "macro": "guest",
+       "params": [
+        {
+         "name": "$native_vlan",
+         "value": "1"
+        }
+       ],
+       "status": "default",
+       "type": "guest"
+      },
+      {
+       "builtin": true,
+       "macro": "server",
+       "params": [
+        {
+         "name": "$native_vlan",
+         "value": "1"
+        },
+        {
+         "name": "$max_hosts",
+         "value": "10"
+        }
+       ],
+       "status": "default",
+       "type": "server"
+      },
+      {
+       "builtin": true,
+       "macro": "host",
+       "params": [
+        {
+         "name": "$native_vlan",
+         "value": "1"
+        },
+        {
+         "name": "$max_hosts",
+         "value": "10"
+        }
+       ],
+       "status": "disabled",
+       "type": "host"
+      },
+      {
+       "builtin": true,
+       "macro": "ip_camera",
+       "params": [
+        {
+         "name": "$native_vlan",
+         "value": "1"
+        }
+       ],
+       "status": "default",
+       "type": "ipCamera"
+      },
+      {
+       "builtin": true,
+       "macro": "ip_phone",
+       "params": [
+        {
+         "name": "$native_vlan",
+         "value": "1"
+        },
+        {
+         "name": "$voice_vlan",
+         "value": "1"
+        },
+        {
+         "name": "$max_hosts",
+         "value": "10"
+        }
+       ],
+       "status": "enabled",
+       "type": "ipPhone"
+      },
+      {
+       "builtin": true,
+       "macro": "ip_phone_desktop",
+       "params": [
+        {
+         "name": "$native_vlan",
+         "value": "1"
+        },
+        {
+         "name": "$voice_vlan",
+         "value": "1"
+        },
+        {
+         "name": "$max_hosts",
+         "value": "10"
+        }
+       ],
+       "status": "enabled",
+       "type": "ipPhoneDesktop"
+      },
+      {
+       "builtin": true,
+       "macro": "switch",
+       "params": [
+        {
+         "name": "$native_vlan",
+         "value": "1"
+        }
+       ],
+       "status": "enabled",
+       "type": "switch"
+      },
+      {
+       "builtin": true,
+       "macro": "router",
+       "params": [
+        {
+         "name": "$native_vlan",
+         "value": "1"
+        }
+       ],
+       "status": "disabled",
+       "type": "router"
+      },
+      {
+       "builtin": true,
+       "macro": "ap",
+       "params": [
+        {
+         "name": "$native_vlan",
+         "value": "1"
+        }
+       ],
+       "status": "enabled",
+       "type": "ap"
+      }
+     ]
+    },
     "snmpConfig": {
      "access": {
       "detail": "could not resolve this credential’s group",

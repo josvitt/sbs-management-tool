@@ -245,6 +245,9 @@ func (s *Switch) Set(vbs []Varbind) error {
 	if why := s.refuseMstp(vbs); why != "" {
 		return errors.New(why)
 	}
+	if why := s.refuseSmartport(vbs); why != "" {
+		return errors.New(why)
+	}
 	type step struct {
 		vb    Varbind
 		entry *mib.Entry
