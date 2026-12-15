@@ -25506,8 +25506,9 @@
   }
 
   /** The lab's own policies of a feature, as choices. */
-  function fhsPolicyChoices(d, feature, builtins) {
-    return (d.policies || []).filter((pol) => pol.feature === feature && (builtins || !pol.builtin)).map((pol) => ({ label: pol.name, value: pol.name }));
+  // The user policies of a feature: the switch's built-in ones attach themselves.
+  function fhsPolicyChoices(d, feature) {
+    return (d.policies || []).filter((pol) => pol.feature === feature && !pol.builtin).map((pol) => ({ label: pol.name, value: pol.name }));
   }
 
   // The Add (a null) or Edit dialog of a VLAN attachment: the policy's VLAN list.
@@ -25565,7 +25566,7 @@
     let name = null;
     const fillNames = () => {
       clear(nameAt);
-      const opts = fhsPolicyChoices(d, type, true);
+      const opts = fhsPolicyChoices(d, type);
       name = opts.length ? selectInput(opts, a ? a.policy : opts[0].value) : null;
       if (name) { name.setAttribute('aria-label', 'Policy name'); if (a) name.disabled = true; nameAt.appendChild(name); }
       else nameAt.appendChild(el('span', 'card-sub', 'No ' + FHS_TYPE_WORDS[type] + ' policy yet: add one on FHS Settings.'));
