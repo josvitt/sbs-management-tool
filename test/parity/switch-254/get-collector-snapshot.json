@@ -17036,7 +17036,7 @@
      "mirror": {
       "destinations": [],
       "sources": [],
-      "rspanVlan": 0
+      "rspanVlan": null
      },
      "poe": [],
      "ports": [
