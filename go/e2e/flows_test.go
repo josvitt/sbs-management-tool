@@ -147,3 +147,43 @@ func TestBackupButtonsAreReadyOnFirstVisit(t *testing.T) {
 	p.GetByText("Download and tech-support").ToHaveCount(0)
 	p.GetByRole("button", Name("Download running-config")).ToBeEnabled()
 }
+
+// Saving from the Unsaved changes page, when the comparison cannot be
+// fetched, ends with the page saying so (it used to read "Saving..." until
+// you left it).
+func TestSaveFromUnsavedChangesSaysSaved(t *testing.T) {
+	p := open(t)
+	openSection(p, "Configuration", "Unsaved changes")
+	main := p.Locator(".main-col")
+	main.GetByText("The app could not fetch the configurations, so it cannot show which lines changed.").ToBeVisible()
+	main.GetByRole("button", Name("Save running to startup")).Click()
+	main.GetByRole("button", Name("Tap again to overwrite startup")).Click()
+	main.GetByRole("status").Filter(HasText("Saved. Startup now matches running.")).ToBeVisible()
+	main.GetByText("Saving the running configuration to startup").ToHaveCount(0)
+}
+
+// A version the switch could not send says why in plain words and offers
+// the button again (it used to show only the switch's refusal, and no button).
+func TestStoreAVersionFailedOffersTryAgain(t *testing.T) {
+	p := open(t)
+	openSection(p, "Configuration", "Versions")
+	main := p.Locator(".main-col")
+	main.GetByRole("button", Name("Store a version now")).Click()
+	main.GetByRole("alert").Filter(HasText("The switch did not send its configuration, so no version was stored.")).ToBeVisible()
+	main.GetByText(R(`UDP port 69`)).ToBeVisible()
+	main.GetByText("What the switch said").ToBeVisible()
+	main.GetByRole("button", Name("Try again")).ToBeVisible()
+}
+
+// A table wider than the page can be scrolled from the keyboard: its box is
+// a named region in the Tab order. A table that fits stays out of it.
+func TestWideTableScrollsFromTheKeyboard(t *testing.T) {
+	p := open(t)
+	openSection(p, "Statistics", "Etherlike")
+	box := p.GetByRole("region", Name("Etherlike table"))
+	box.ToHaveAttribute("tabindex", "0")
+	box.Press("ArrowRight")
+	box.ToBeFocused()
+	openSection(p, "Administration", "User Accounts")
+	p.Locator(".main-col .table-scroll[tabindex]").ToHaveCount(0)
+}

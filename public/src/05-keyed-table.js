@@ -172,6 +172,37 @@
     }
   }
 
+  // A table wider than its page scrolls sideways in its .table-scroll box. A
+  // keyboard can scroll that box only if it can take focus, so a box that
+  // overflows becomes a named region in the Tab order (the arrow keys then
+  // scroll it), and a box that fits stays out of it. Every table builder
+  // makes the same box, so one watcher covers them all: it looks again after
+  // the page changes and when the window is resized.
+  function markScrollRegions() {
+    for (const box of document.querySelectorAll('.table-scroll')) {
+      const wide = box.offsetParent !== null && box.scrollWidth > box.clientWidth + 1;
+      if (wide && !box.hasAttribute('tabindex')) {
+        const card = box.closest('.card');
+        const head = (card && card.querySelector('h3, h2')) || document.querySelector('.main-col h2');
+        box.tabIndex = 0;
+        box.setAttribute('role', 'region');
+        box.setAttribute('aria-label', head ? head.textContent.trim() + ' table' : 'Table');
+      } else if (!wide && box.getAttribute('role') === 'region') {
+        box.removeAttribute('tabindex'); box.removeAttribute('role'); box.removeAttribute('aria-label');
+      }
+    }
+  }
+  let scrollRegionsQueued = false;
+  function queueScrollRegions() {
+    if (scrollRegionsQueued) return;
+    scrollRegionsQueued = true;
+    requestAnimationFrame(() => { scrollRegionsQueued = false; markScrollRegions(); });
+  }
+  if (typeof MutationObserver === 'function' && document.body) {
+    new MutationObserver(queueScrollRegions).observe(document.body, { childList: true, subtree: true });
+    window.addEventListener('resize', queueScrollRegions);
+  }
+
   // Create a keyed, reconcilable table. Returns { node, reconcile(newRows) }.
   //   cols     : header labels (array)
   //   rows     : array of { key, cells:[...] }
