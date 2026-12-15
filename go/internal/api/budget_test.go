@@ -43,10 +43,12 @@ var budget = map[string]struct{ health, settings int64 }{
 	// The static multicast groups (reads/mcastgroups.go): +4 (the VLAN
 	// list, one GET of filtering and each VLAN's forwarding method, and a
 	// walk of each group table).
+	// The Auto-Surveillance VLAN pages, the notification filters and the
+	// rate limit's burst: +6 (reads/asv.go, reads/snmpfilter.go).
 	// The DHCP Server, Option 82 and UDP Relay pages: +6, one GET of the
 	// server and option 82 scalars and one GETNEXT for each of its five
 	// tables (reads/dhcpserver.go), which are empty here.
-	"switch-253": {245, 474},
+	"switch-253": {245, 480},
 	// C1300X: no vendor interface table, so the list of ports comes from
 	// IF-MIB, which lists the whole stack's ifIndex space.
 	// 2.105.0: 218 with the QoS additions and IPv6 first hop security together.
@@ -55,9 +57,10 @@ var budget = map[string]struct{ health, settings int64 }{
 	// VLAN, multicast TV VLAN and VLAN translation (reads/vlanmore.go): +2.
 	// The Smartport pages: +1 (its recording holds no Smartport rows, so one GET).
 	// The IPv6 Configuration pages: +2.
+	// The Auto-Surveillance VLAN pages, notification filters and burst: +4.
 	// The static multicast groups (reads/mcastgroups.go): +4.
 	// The DHCP Server, Option 82 and UDP Relay pages: +6.
-	"switch-254": {360, 267},
+	"switch-254": {360, 271},
 	// Two C1300 units as one stack: twice the ports, plus the stack's
 	// units, stacking ports and per-unit health (health/stack.go).
 	// The Watch > Statistics counters: +41. GVRP and the VLAN groups
@@ -67,9 +70,11 @@ var budget = map[string]struct{ health, settings int64 }{
 	// VLAN translation (reads/vlanmore.go): +5. The LLDP pages: +2. Bluetooth, Dashboard and Bonjour: +3.
 	// The Smartport pages: +14, mostly each port's type for twice the ports.
 	// The IPv6 Configuration pages: +3.
+	// The Auto-Surveillance VLAN pages, notification filters and burst: +9,
+	// most of it the ASV port table.
 	// The static multicast groups (reads/mcastgroups.go): +4.
 	// The DHCP Server, Option 82 and UDP Relay pages: +6.
-	"switch-stack": {170, 633},
+	"switch-stack": {170, 642},
 }
 
 func measure(t *testing.T, name string, read func(db *mib.DB, target map[string]any)) int64 {

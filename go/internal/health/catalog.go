@@ -18,6 +18,7 @@ var healthScalars = []string{
 	"vlanVoiceAdminVid.0", "vlanVoiceOperVid.0",
 	"vlanVoiceAutoAdminVpt.0", "vlanVoiceAutoAdminDscp.0",
 	"vlanVoiceAutoOperVpt.0", "vlanVoiceAutoOperDscp.0",
+	"vlanVoiceAutoOperSource.0", "vlanVoiceAutoOperPriority.0", "vlanVoiceAutoAgreedVlanLastChange.0",
 	"vlanVoiceOUIBasedAdminPriority.0", "vlanVoiceOUIBasedAdminRemark.0",
 	"vlanVoiceOUIBasedAgingTimeout.0",
 	"rlAAARadiusEnabled.0", "rlAAATacacsEnabled.0",

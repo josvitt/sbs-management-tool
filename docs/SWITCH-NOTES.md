@@ -2608,3 +2608,48 @@ C1300-24MGP-4X (.253), firmware 4.1.9.92, 15 Dec 2026, lab tests `mcast-groups`,
   - **IPv6 groups: the switch makes the row but never lists it.** A create for ff15::fa returns no error, running shows `ipv6 mld snooping vlan 1 static ff15::fa interface gi1/0/4`, and a GET of the exact OID answers (col 8 = 1). But GETNEXT from any point before or inside the row, and GETBULK, skip straight to V.116.6.1, so no walk ever returns an IPv6 static row. The app therefore refuses IPv6 groups (it could not show or remove them); the IP page is IPv4 only. Remove still accepts an IPv6 group by its address.
 - The forwarding method per VLAN is V.117.2.1.3.vlan.family (family 1 IPv4, 2 IPv6): 1 MAC group address, 2 IP group address, 3 source-specific IP group address. Bridge Multicast Filtering is V.55.1.0 (1 on, 2 off). Both read 1 and 2 (off) on .253; groups are kept with filtering off and take effect only when it is on.
 - **PVST interface columns** (`rlBrgPvstOperPortTable` V.57.9.4.1) answer GET only; a walk returns nothing. .253 now runs RSTP (dot1dStpVersion 2), so every PVST object there is NoSuchInstance. The Mode column's values (pvstBpduType 1 stp, 2 rstp, 3 pvst, 4 rapid-pvst) follow the MIB and are not yet seen on the switch, because turning PVST on would move the uplink's spanning tree.
+
+## Auto Voice VLAN, Auto-Surveillance VLAN, Bandwidth and Notification Filter (`reads/asv.go`, `reads/snmpfilter.go`, `08-vlans.js`, `49-*.js`)
+
+Read and written on .253 (C1300-24MGP-4X, 4.1.9.92) on 15 Dec 2026 with the
+`gui-extras-probe` lab test (PASSED, RESTORED OK, unsaved 2 before and after,
+pre-existing, nothing saved).
+
+- Auto Voice VLAN: `vlanVoiceAutoOperSource` (`…101.48.54.11.2.3.0`, the MAC
+  of the switch whose voice VLAN is in use), `vlanVoiceAutoOperPriority`
+  (`.11.2.4.0`: 0 static active, 1 static inactive, 2 UC active, 3 UC inactive,
+  6 default, 10 disabled; .253 reads 10) and `vlanVoiceAutoAgreedVlanLastChange`
+  (`.11.4.0`, DDMMYYHHMMSS; `000000000000` before any change, shown as N/A).
+  "Restart Auto Voice VLAN" is `vlanVoiceAutoRefresh` (`.11.3.0`) = 1; the
+  switch takes it and reads 2 again at once.
+- Auto-Surveillance VLAN (CISCOSB-vlan, `…101.48`): `.80.0` VLAN (0 = none),
+  `.81.0` CoS (.253: 5), `.82.0` aging in minutes, 1 to 43200 (.253: 1440).
+  The three go in one PDU. The source table `.83.1` is indexed by a 6-byte
+  MAC with no length byte, then IsOUI (1 OUI, 2 MAC): an OUI `00:11:aa` is
+  `0.17.170.0.0.0.1`. Columns: 3 description, 4 active, 5 active ports, 6
+  RowStatus. The switch took createAndGo with the description in one PDU,
+  and createAndGo alone for a MAC; destroy removes the row. Running shows
+  them as `surveillance-vlan traffic-source oui 00:11:aa description "…"`
+  and `… mac 00:11:aa:01:02:03`, and the VLAN as `surveillance-vlan vlan-id 11`.
+  The interface table `.84.1` (by ifIndex): column 1 enable, 2 active
+  (TruthValue). Enabling port 4 was taken; active stayed 2 with no camera.
+  `.85.0` (restore default OUIs) was not used.
+- Rate limit burst: `rlStormCtrlRateLimCfgBurst`, column 5 of the storm table
+  `…101.77.12.1` (index ifIndex.traffic, 6 = all). It reads 128000 on the
+  "all" row and 0 on the others. Rate (column 2) and burst in one PDU were
+  taken (64000 / 5000); rate 0 turns the limit off and leaves the burst, so
+  a burst is put back with a non-zero rate first. Running shows the SNMP-made
+  row as `rate-limit 64000 burst 5000` under the interface, the CLI's own form.
+- Notification filters: SNMP-NOTIFICATION-MIB `snmpNotifyFilterTable`
+  (`1.3.6.1.6.3.13.1.3.1`), index the profile name (length first) then the
+  subtree (IMPLIED, no length). Columns: 2 mask, 3 type (1 included, 2
+  excluded), 4 storage (the switch makes it 3, nonVolatile), 5 RowStatus.
+  Type and createAndGo in one PDU were taken; the row read back with an empty
+  mask. Destroy removes it. Running shows it as the CLI writes it:
+  `snmp-server filter sbslab ip excluded`.
+- The `gui-extras-pages` lab test (15 Dec 2026, .253, 26 of 26 checks,
+  RESTORED OK, unsaved 2 before and after) drove all of these through the
+  app's routes: ASV settings via "together", sources via "createAndGo with the
+  description", description change, delete via "destroy", gi1/0/4 membership,
+  rate limit with burst, filter add via "type and createAndGo", change, delete.
+  Running showed `surveillance-vlan aging-timeout 60`, `surveillance-vlan cos 4`.
