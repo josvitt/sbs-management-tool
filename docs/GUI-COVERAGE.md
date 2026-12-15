@@ -130,10 +130,10 @@ Drops and hardware.
   - Green Ethernet | Port Management > Green Ethernet
     - Properties | Port Management > Green Ethernet > Properties
     - Port Settings | Port detail, Green Ethernet tab
-- Smartport | **not in the app**
-  - Properties | **not in the app**
-  - Smartport Type Settings | **not in the app**
-  - Interface Settings | **not in the app**
+- Smartport | Smartport
+  - Properties | Smartport > Properties
+  - Smartport Type Settings | Smartport > Smartport Type Settings
+  - Interface Settings | Smartport > Interface Settings
 - VLAN Management | **not in the app**
   - VLAN Settings | VLAN Management > VLAN Settings
   - Interface Settings | VLAN Management > Port VLAN Membership

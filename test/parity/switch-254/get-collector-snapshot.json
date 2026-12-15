@@ -8,7 +8,7 @@
  "expect": {
   "status": 200,
   "body": {
-   "at": 1797314047804,
+   "at": 1797314237871,
    "checks": {
     "alerts": [
      {
@@ -18,7 +18,7 @@
       "severity": "warning"
      }
     ],
-    "at": "2026-12-15T05:54:07.804Z",
+    "at": "2026-12-15T05:57:17.871Z",
     "scalars": {},
     "tables": {}
    },
@@ -9917,7 +9917,7 @@
      },
      "ports": []
     },
-    "collectedAt": "2026-12-15T05:54:07.634Z",
+    "collectedAt": "2026-12-15T05:57:17.667Z",
     "complete": true,
     "dhcp": {
      "relay": {
@@ -13634,23 +13634,6 @@
       }
      ]
     },
-    "ipv6cfg": {
-     "accessLists": [],
-     "defaultRouters": [],
-     "isatap": {
-      "robustness": null,
-      "solicitationInterval": null
-     },
-     "neighbors": [],
-     "prefixLists": [],
-     "prefixes": [],
-     "relay": {
-      "global": [],
-      "interfaces": []
-     },
-     "routerAdvert": [],
-     "tunnel": null
-    },
     "lagAgg": [
      {
       "dot3adAggActorAdminKey": {
@@ -16791,7 +16774,7 @@
       "ports": []
      }
     },
-    "previousElapsedMs": 302,
+    "previousElapsedMs": 371,
     "product": {
      "detected": false,
      "features": {},
@@ -30436,8 +30419,8 @@
      }
     ],
     "readStats": {
-     "ms": 169,
-     "requests": 587,
+     "ms": 204,
+     "requests": 586,
      "settings": true
     },
     "routeTable": [
@@ -31107,6 +31090,11 @@
       "index": "68420484"
      }
     ],
+    "smartport": {
+     "ports": [],
+     "supported": false,
+     "types": []
+    },
     "snmpConfig": {
      "access": {
       "detail": "could not resolve this credential’s group",

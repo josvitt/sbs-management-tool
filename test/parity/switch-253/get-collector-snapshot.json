@@ -8,7 +8,7 @@
  "expect": {
   "status": 200,
   "body": {
-   "at": 1797313732287,
+   "at": 1797313918630,
    "checks": {
     "alerts": [
      {
@@ -18,7 +18,7 @@
       "severity": "warning"
      }
     ],
-    "at": "2026-12-15T05:48:52.287Z",
+    "at": "2026-12-15T05:51:58.630Z",
     "scalars": {},
     "tables": {}
    },
@@ -7354,7 +7354,7 @@
       }
      ]
     },
-    "collectedAt": "2026-12-15T05:48:52.068Z",
+    "collectedAt": "2026-12-15T05:51:58.353Z",
     "complete": true,
     "dhcp": {
      "relay": {
@@ -11603,81 +11603,6 @@
        "on": true
       }
      ]
-    },
-    "ipv6cfg": {
-     "accessLists": [],
-     "defaultRouters": [],
-     "isatap": {
-      "robustness": 3,
-      "solicitationInterval": 10
-     },
-     "neighbors": [],
-     "prefixLists": [],
-     "prefixes": [
-      {
-       "advertise": true,
-       "autoconfig": true,
-       "enabled": true,
-       "ifIndex": 100000,
-       "isDefault": true,
-       "key": "100000.1.2.16.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0",
-       "length": null,
-       "preferred": 604800,
-       "prefix": null,
-       "status": "onlink",
-       "valid": 2592000
-      },
-      {
-       "advertise": true,
-       "autoconfig": true,
-       "enabled": true,
-       "ifIndex": 100998,
-       "isDefault": true,
-       "key": "100998.1.2.16.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0",
-       "length": null,
-       "preferred": 604800,
-       "prefix": null,
-       "status": "onlink",
-       "valid": 2592000
-      }
-     ],
-     "relay": {
-      "global": [],
-      "interfaces": []
-     },
-     "routerAdvert": [
-      {
-       "hopLimit": 64,
-       "hopLimitSet": false,
-       "ifIndex": 100000,
-       "intervalOption": false,
-       "lifetime": 1800,
-       "managed": false,
-       "maxInterval": 600,
-       "minInterval": 198,
-       "nsInterval": 0,
-       "other": false,
-       "preference": "medium",
-       "reachable": 0,
-       "suppress": false
-      },
-      {
-       "hopLimit": 64,
-       "hopLimitSet": false,
-       "ifIndex": 100998,
-       "intervalOption": false,
-       "lifetime": 1800,
-       "managed": false,
-       "maxInterval": 600,
-       "minInterval": 198,
-       "nsInterval": 0,
-       "other": false,
-       "preference": "medium",
-       "reachable": 0,
-       "suppress": false
-      }
-     ],
-     "tunnel": null
     },
     "lagAgg": [
      {
@@ -16034,7 +15959,7 @@
        "tx": 0
       }
      ],
-     "seconds": 0
+     "seconds": 1
     },
     "ports": {
      "cableTests": [
@@ -20401,7 +20326,7 @@
       ]
      }
     },
-    "previousElapsedMs": 418,
+    "previousElapsedMs": 519,
     "product": {
      "detected": true,
      "features": {
@@ -29800,8 +29725,8 @@
      }
     ],
     "readStats": {
-     "ms": 218,
-     "requests": 670,
+     "ms": 277,
+     "requests": 676,
      "settings": true
     },
     "routeTable": [
@@ -30635,6 +30560,415 @@
       "index": "68420485"
      }
     ],
+    "smartport": {
+     "admin": "disabled",
+     "busy": false,
+     "cdpOn": false,
+     "learning": {
+      "cdp": true,
+      "lldp": true
+     },
+     "lldpOn": true,
+     "oper": false,
+     "ports": [
+      {
+       "auto": true,
+       "ifIndex": 1,
+       "learnt": "default",
+       "method": "default",
+       "persistent": true,
+       "type": "default"
+      },
+      {
+       "auto": true,
+       "ifIndex": 2,
+       "learnt": "default",
+       "method": "default",
+       "persistent": true,
+       "type": "default"
+      },
+      {
+       "auto": true,
+       "ifIndex": 3,
+       "learnt": "default",
+       "method": "default",
+       "persistent": true,
+       "type": "default"
+      },
+      {
+       "auto": true,
+       "ifIndex": 4,
+       "learnt": "default",
+       "method": "default",
+       "persistent": true,
+       "type": "default"
+      },
+      {
+       "auto": true,
+       "ifIndex": 5,
+       "learnt": "default",
+       "method": "default",
+       "persistent": true,
+       "type": "default"
+      },
+      {
+       "auto": true,
+       "ifIndex": 6,
+       "learnt": "default",
+       "method": "default",
+       "persistent": true,
+       "type": "default"
+      },
+      {
+       "auto": true,
+       "ifIndex": 7,
+       "learnt": "default",
+       "method": "default",
+       "persistent": true,
+       "type": "default"
+      },
+      {
+       "auto": true,
+       "ifIndex": 8,
+       "learnt": "default",
+       "method": "default",
+       "persistent": true,
+       "type": "default"
+      },
+      {
+       "auto": true,
+       "ifIndex": 9,
+       "learnt": "default",
+       "method": "default",
+       "persistent": true,
+       "type": "default"
+      },
+      {
+       "auto": true,
+       "ifIndex": 10,
+       "learnt": "default",
+       "method": "default",
+       "persistent": true,
+       "type": "default"
+      },
+      {
+       "auto": true,
+       "ifIndex": 11,
+       "learnt": "default",
+       "method": "default",
+       "persistent": true,
+       "type": "default"
+      },
+      {
+       "auto": true,
+       "ifIndex": 12,
+       "learnt": "default",
+       "method": "default",
+       "persistent": true,
+       "type": "default"
+      },
+      {
+       "auto": true,
+       "ifIndex": 13,
+       "learnt": "default",
+       "method": "default",
+       "persistent": true,
+       "type": "default"
+      },
+      {
+       "auto": true,
+       "ifIndex": 14,
+       "learnt": "default",
+       "method": "default",
+       "persistent": true,
+       "type": "default"
+      },
+      {
+       "auto": true,
+       "ifIndex": 15,
+       "learnt": "default",
+       "method": "default",
+       "persistent": true,
+       "type": "default"
+      },
+      {
+       "auto": true,
+       "ifIndex": 16,
+       "learnt": "default",
+       "method": "default",
+       "persistent": true,
+       "type": "default"
+      },
+      {
+       "auto": true,
+       "ifIndex": 17,
+       "learnt": "default",
+       "method": "default",
+       "persistent": true,
+       "type": "default"
+      },
+      {
+       "auto": true,
+       "ifIndex": 18,
+       "learnt": "default",
+       "method": "default",
+       "persistent": true,
+       "type": "default"
+      },
+      {
+       "auto": true,
+       "ifIndex": 19,
+       "learnt": "default",
+       "method": "default",
+       "persistent": true,
+       "type": "default"
+      },
+      {
+       "auto": true,
+       "ifIndex": 20,
+       "learnt": "default",
+       "method": "default",
+       "persistent": true,
+       "type": "default"
+      },
+      {
+       "auto": true,
+       "ifIndex": 21,
+       "learnt": "default",
+       "method": "default",
+       "persistent": true,
+       "type": "default"
+      },
+      {
+       "auto": true,
+       "ifIndex": 22,
+       "learnt": "default",
+       "method": "default",
+       "persistent": true,
+       "type": "default"
+      },
+      {
+       "auto": true,
+       "ifIndex": 23,
+       "learnt": "default",
+       "method": "default",
+       "persistent": true,
+       "type": "default"
+      },
+      {
+       "auto": true,
+       "ifIndex": 24,
+       "learnt": "default",
+       "method": "default",
+       "persistent": true,
+       "type": "default"
+      },
+      {
+       "auto": true,
+       "ifIndex": 49,
+       "learnt": "default",
+       "method": "default",
+       "persistent": true,
+       "type": "default"
+      },
+      {
+       "auto": true,
+       "ifIndex": 50,
+       "learnt": "default",
+       "method": "default",
+       "persistent": true,
+       "type": "default"
+      },
+      {
+       "auto": true,
+       "ifIndex": 51,
+       "learnt": "default",
+       "method": "default",
+       "persistent": true,
+       "type": "default"
+      },
+      {
+       "auto": true,
+       "ifIndex": 52,
+       "learnt": "default",
+       "method": "default",
+       "persistent": true,
+       "type": "default"
+      },
+      {
+       "auto": true,
+       "ifIndex": 1000,
+       "learnt": "switch",
+       "method": "default",
+       "persistent": true,
+       "type": "default"
+      }
+     ],
+     "supported": true,
+     "telephonyOui": false,
+     "types": [
+      {
+       "builtin": true,
+       "macro": "printer",
+       "params": [
+        {
+         "name": "$native_vlan",
+         "value": "1"
+        }
+       ],
+       "status": "default",
+       "type": "printer"
+      },
+      {
+       "builtin": true,
+       "macro": "desktop",
+       "params": [
+        {
+         "name": "$native_vlan",
+         "value": "1"
+        },
+        {
+         "name": "$max_hosts",
+         "value": "10"
+        }
+       ],
+       "status": "default",
+       "type": "desktop"
+      },
+      {
+       "builtin": true,
+       "macro": "guest",
+       "params": [
+        {
+         "name": "$native_vlan",
+         "value": "1"
+        }
+       ],
+       "status": "default",
+       "type": "guest"
+      },
+      {
+       "builtin": true,
+       "macro": "server",
+       "params": [
+        {
+         "name": "$native_vlan",
+         "value": "1"
+        },
+        {
+         "name": "$max_hosts",
+         "value": "10"
+        }
+       ],
+       "status": "default",
+       "type": "server"
+      },
+      {
+       "builtin": true,
+       "macro": "host",
+       "params": [
+        {
+         "name": "$native_vlan",
+         "value": "1"
+        },
+        {
+         "name": "$max_hosts",
+         "value": "10"
+        }
+       ],
+       "status": "disabled",
+       "type": "host"
+      },
+      {
+       "builtin": true,
+       "macro": "ip_camera",
+       "params": [
+        {
+         "name": "$native_vlan",
+         "value": "1"
+        }
+       ],
+       "status": "default",
+       "type": "ipCamera"
+      },
+      {
+       "builtin": true,
+       "macro": "ip_phone",
+       "params": [
+        {
+         "name": "$native_vlan",
+         "value": "1"
+        },
+        {
+         "name": "$voice_vlan",
+         "value": "1"
+        },
+        {
+         "name": "$max_hosts",
+         "value": "10"
+        }
+       ],
+       "status": "enabled",
+       "type": "ipPhone"
+      },
+      {
+       "builtin": true,
+       "macro": "ip_phone_desktop",
+       "params": [
+        {
+         "name": "$native_vlan",
+         "value": "1"
+        },
+        {
+         "name": "$voice_vlan",
+         "value": "1"
+        },
+        {
+         "name": "$max_hosts",
+         "value": "10"
+        }
+       ],
+       "status": "enabled",
+       "type": "ipPhoneDesktop"
+      },
+      {
+       "builtin": true,
+       "macro": "switch",
+       "params": [
+        {
+         "name": "$native_vlan",
+         "value": "1"
+        }
+       ],
+       "status": "enabled",
+       "type": "switch"
+      },
+      {
+       "builtin": true,
+       "macro": "router",
+       "params": [
+        {
+         "name": "$native_vlan",
+         "value": "1"
+        }
+       ],
+       "status": "disabled",
+       "type": "router"
+      },
+      {
+       "builtin": true,
+       "macro": "ap",
+       "params": [
+        {
+         "name": "$native_vlan",
+         "value": "1"
+        }
+       ],
+       "status": "enabled",
+       "type": "ap"
+      }
+     ]
+    },
     "snmpConfig": {
      "access": {
       "detail": "could not resolve this credential’s group",
