@@ -28,6 +28,7 @@ func (s *Server) writeRoutes() {
 	s.adminWrites()
 	s.macTableWrites()
 	s.cdpWrites()
+	s.adminExtrasWrites()
 }
 
 // localAddressFor is this machine's own
@@ -683,4 +684,26 @@ func (s *Server) macTableWrites() {
 	w("/api/mac-tables/reserved/delete", "Reserved MAC address deleted", func(r *R, b map[string]any) (M, error) {
 		return r.DeleteReserved(pick(b, "mac", "frameType", "protocol"))
 	})
+}
+
+// The Bluetooth Settings, Cisco Business Dashboard Settings and Discovery -
+// Bonjour pages (reads/adminextras_write.go).
+var adminExtrasUserError = regexp.MustCompile(`must|Name a|There is no|already|is more than`)
+
+func (s *Server) adminExtrasWrites() {
+	w := func(path, what string, fn writeFn) {
+		s.writeRoute("adminExtras", path, what, fn, adminExtrasUserError, nil)
+	}
+	type M = reads.M
+	type R = reads.R
+	w("/api/bluetooth", "Bluetooth settings changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetBluetooth(reads.PickKeys(b, "service", "deviceName", "description", "address", "pin"))
+	})
+	w("/api/dashboard", "Dashboard settings changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetDashboard(reads.PickKeys(b, "probe", "logLevel", "logModules", "port", "connection"))
+	})
+	w("/api/dashboard/clear-probe", "Probe database cleared", func(r *R, b map[string]any) (M, error) { return r.ClearProbeDatabase() })
+	w("/api/bonjour", "Bonjour discovery changed", func(r *R, b map[string]any) (M, error) { return r.SetBonjour(b["enabled"]) })
+	w("/api/bonjour/interface", "Bonjour interface added", func(r *R, b map[string]any) (M, error) { return r.AddBonjourInterface(b["ifIndex"]) })
+	w("/api/bonjour/interface/delete", "Bonjour interface deleted", func(r *R, b map[string]any) (M, error) { return r.DeleteBonjourInterface(b["ifIndex"]) })
 }
