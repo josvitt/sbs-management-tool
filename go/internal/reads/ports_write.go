@@ -1144,8 +1144,9 @@ func (r *R) SetLldpGlobal(p M) (M, error) {
 
 // SetRspanVlan is the RSPAN VLAN page: which VLAN carries the copies of a
 // remote mirroring session between switches (rlRspanRemoteVlan), 0 for
-// none. The VLAN must already be in the VLAN database; the switch refuses
-// one that is not. The switch holds one RSPAN VLAN and refuses a second
+// none. The VLAN must already be in the VLAN database (the MIB says so),
+// but .253 takes one that is not, so the app checks first
+// (dot1qVlanStaticRowStatus). The switch holds one RSPAN VLAN and refuses a second
 // while one is set (4.1.9.92), so a change from one VLAN to another goes
 // through none, and a refused second step puts the first VLAN back. The
 // read-back decides.
@@ -1158,6 +1159,9 @@ func (r *R) SetRspanVlan(vlan any) (M, error) {
 		return nil, Fail("The RSPAN VLAN must be 2 to 4094, or 0 for none.")
 	}
 	want := int(n)
+	if want != 0 && r.Int(vlanStaticRowStatus+"."+strconv.Itoa(want)) == nil {
+		return nil, Fail("There is no VLAN " + strconv.Itoa(want) + ". Add it in VLAN Settings first.")
+	}
 	forms := []Form{{"one PDU", [][]SetVBAlias{{I(rspanVlan, want)}}}}
 	var undo func()
 	if cur := r.Int(rspanVlan); cur != nil && *cur != 0 && want != 0 && int(*cur) != want {

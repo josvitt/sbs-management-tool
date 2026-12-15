@@ -101,7 +101,7 @@ func TestRspanVlanWrite(t *testing.T) {
 	if got := rspan(); got != 0.0 {
 		t.Errorf("after none: %v", got)
 	}
-	for _, bad := range []any{1, 4095, -1, 2.5, "x"} {
+	for _, bad := range []any{1, 4095, -1, 2.5, "x", 3996} {
 		if _, err := r.SetRspanVlan(bad); err == nil {
 			t.Errorf("%v was taken", bad)
 		}

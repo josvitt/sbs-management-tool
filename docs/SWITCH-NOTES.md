@@ -2851,7 +2851,10 @@ Proven on .253 (C1300-24MGP-4X, 4.1.9.92) on 15 Dec 2026 by the lab test
   VLAN**: a SET of another VLAN while one is set is refused ("VLAN n: cannot
   define as remote SPAN VLAN, since another remote SPAN VLAN is already
   defined."), so the app goes through 0 and puts the old VLAN back if the
-  second step is refused. The page does not offer VLAN 1 or the VLAN the app
+  second step is refused. **The switch takes a VLAN that does not exist**
+  (3996 read back as the RSPAN VLAN), though the MIB says it must be in the
+  static VLAN table, so the app refuses a VLAN with no
+  `dot1qVlanStaticRowStatus` row. The page does not offer VLAN 1 or the VLAN the app
   reaches the switch on.
 - LLDP Overloading: `rlLldpTLVsTxOverloadingSizeTable` (`…101.110.1.3.2.1`,
   by port: `.2` bytes in use, `.3` overloading TruthValue, `.4` bytes left)

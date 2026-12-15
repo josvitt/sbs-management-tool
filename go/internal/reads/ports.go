@@ -33,18 +33,20 @@ const (
 	spanSrc          = V + ".219.3.1"
 	// rlRspanRemoteVlan (CISCOSB-vlan): the VLAN that carries RSPAN copies
 	// between switches, 0 for none (docs/SWITCH-NOTES.md, "RSPAN VLAN").
-	rspanVlan  = V + ".48.73.0"
-	phyGet     = V + ".90.1.2.1"
-	lbd        = V + ".127"
-	lbdPorts   = lbd + ".4.1"
-	jumbo      = V + ".91"
-	protectedT = V + ".132.1.1"
-	udld       = V + ".218"
-	udldPorts  = udld + ".1.1"
-	green      = V + ".134"
-	greenPorts = green + ".8.1"
-	dot3       = "1.3.6.1.2.1.10.7.2.1"
-	queueStats = V + ".233.2.1"
+	rspanVlan = V + ".48.73.0"
+	// dot1qVlanStaticRowStatus: a VLAN in the VLAN database answers it.
+	vlanStaticRowStatus = "1.3.6.1.2.1.17.7.1.4.3.1.5"
+	phyGet              = V + ".90.1.2.1"
+	lbd                 = V + ".127"
+	lbdPorts            = lbd + ".4.1"
+	jumbo               = V + ".91"
+	protectedT          = V + ".132.1.1"
+	udld                = V + ".218"
+	udldPorts           = udld + ".1.1"
+	green               = V + ".134"
+	greenPorts          = green + ".8.1"
+	dot3                = "1.3.6.1.2.1.10.7.2.1"
+	queueStats          = V + ".233.2.1"
 )
 
 var portScalars = []KV{

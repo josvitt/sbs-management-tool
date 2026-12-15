@@ -14,7 +14,7 @@ import (
 //     rlUdldNeighborTable.
 //  3. RSPAN VLAN: a throwaway VLAN 3997 is made (no ports), set as the
 //     RSPAN VLAN, read back, then None again; VLAN 1 is refused by the app
-//     and a VLAN that does not exist (3996) by the switch. A change
+//     and so is a VLAN that does not exist (3996): the switch would take it. A change
 //     straight from 3997 to a second throwaway VLAN 3998 and back. The
 //     test VLANs are removed at the end.
 //
@@ -126,7 +126,7 @@ func runLinkPages(k *labkit.Kit, a Args) int {
 		}
 		k.Post("/api/ports/rspan-vlan", labkit.M{"vlan": 0})
 		none := k.Post("/api/ports/rspan-vlan", labkit.M{"vlan": lpNoVlan})
-		k.Check("with none set, a VLAN that does not exist (3996) not taken", !none.HTTPOK, detail(none))
+		k.Check("with none set, a VLAN that does not exist (3996) refused by the app", none.Status == 400, detail(none))
 		k.Check("still none after that", rspan().N() == 0, rspan().String())
 		y := k.Post("/api/ports/rspan-vlan", labkit.M{"vlan": was})
 		k.Check("put back", y.HTTPOK, detail(y))
