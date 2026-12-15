@@ -25554,7 +25554,7 @@
   function fhsAttachPortForm(s, d, a, pane) {
     const sec = formSection('Policy Attachment');
     pane.appendChild(sec.sec);
-    sec.body.appendChild(el('div', 'sw-warn field-wide', FHS_PORT_WARN));
+    sec.body.appendChild(el('div', 'sw-warn', FHS_PORT_WARN));
     const ports = ((s.health && s.health.interfaces) || []).map((x) => Number(x.index)).filter((i) => i > 0 && i < 2000).sort((x, y) => x - y);
     const port = selectInput(ports.map((i) => ({ value: String(i), label: portNameOf(s, i) })), a ? String(a.ifIndex) : String(ports[0]));
     port.setAttribute('aria-label', 'Interface');
@@ -25601,7 +25601,7 @@
   // On .253 (4.1.9.92) the switch applies a port attachment made over SNMP
   // but leaves it out of its running configuration in every form tried, so a
   // Save does not keep it (SWITCH-NOTES). Joe chose editable with a warning.
-  const FHS_PORT_WARN = 'A port attachment made here works at once, but the switch leaves it out of its configuration, so it is lost when the switch restarts, even after Save. To keep one, attach it in the switch’s own web page or CLI.';
+  const FHS_PORT_WARN = 'A port attachment made here works at once, but the switch leaves it out of its running configuration, so Save to startup does not keep it and it is gone after a restart. To keep one, attach it in the switch’s own web page or CLI.';
 
   function paintFhsAttachPanel(s, body, p, key) {
     if (!s._ktReconcile) clear(body);

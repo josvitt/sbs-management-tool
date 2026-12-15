@@ -102,10 +102,10 @@ func TestFHSAttachesAPolicyToAPortWithAWarning(t *testing.T) {
 
 	openSection(p, "Security", "IPv6 First Hop Security", "Policy Attachment (Port)")
 	c := p.Locator("#card-b_fhsattport")
-	c.GetByText(R(`lost when the switch restarts, even after Save`)).ToBeVisible()
+	c.GetByText(R(`Save to startup does not keep it`)).ToBeVisible()
 	c.GetByRole("button", Name("+ Add")).Click()
 	pop = p.GetByRole("dialog", Name("Add Policy Attachment"))
-	pop.GetByText(R(`lost when the switch restarts, even after Save`)).ToBeVisible()
+	pop.GetByText(R(`Save to startup does not keep it`)).ToBeVisible()
 	pop.GetByRole("button", Name("Add"), Exact()).Click()
 	pop.ToBeHidden()
 	c.GetByRole("row", Name(R(`sbsdoc\s+All VLANs`))).ToBeVisible()
