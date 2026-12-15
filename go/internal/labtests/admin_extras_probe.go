@@ -241,3 +241,111 @@ func configOnly(a, b string) []string {
 	}
 	return out
 }
+
+// admin-extras-forms-probe: the forms the first read-out left open. Which
+// encoding rlFinditInetAddress takes (the switch refused 192.0.2.10 as
+// text and as four bytes), whether the dashboard connection turns on once
+// an address and a key ID are set, what each rlSyslogFindItLogModule bit
+// is, what the Bluetooth PIN and Clear Probe Database do, each seen in the
+// running configuration. Everything is put back; nothing is saved.
+func init() {
+	register(Test{Name: "admin-extras-forms-probe", Run: runAdminExtrasFormsProbe, Minutes: 10,
+		NotInAll: "a read-out for decoding the Dashboard and Bluetooth writes, not a test of the app"})
+}
+
+func runAdminExtrasFormsProbe(k *labkit.Kit, a Args) int {
+	fi := func(c int) string { return axFiTable + "." + strconv.Itoa(c) + ".1" }
+	spec := labkit.Spec{Objects: []string{axFi + ".1.0", fi(4), fi(5), fi(6), fi(9), axFiLevel, axFiModule, axBt + ".3.1800"}}
+	before, err := k.Snapshot(spec)
+	if err != nil {
+		k.Check("read the switch before the test", false, err.Error())
+		return k.Finish("NOT STARTED", false, "-")
+	}
+	if n, ok := k.Num(vendor + ".1.13.0"); ok {
+		k.Sayf("unsaved before: %v (1 saved, 2 unsaved)", n)
+	}
+	try := func(what string, vbs ...snmpx.SetVB) bool {
+		err := k.Set(vbs...)
+		k.Sayf("  %s: %s", what, orOK(errText(err)))
+		return err == nil
+	}
+	running := func() string {
+		t, err := k.FetchConfig("running", 60*time.Second)
+		if err != nil {
+			return "fetch failed: " + err.Error()
+		}
+		return labkit.JSON(linesStarting(t, "cbd", "logging cbd", "bluetooth", "no cbd"))
+	}
+	k.Say("  running as found: " + running())
+
+	k.Section("1. the dashboard address", func() error {
+		forms := []struct {
+			what string
+			v    []byte
+		}{
+			{"4 bytes 10.20.30.40", []byte{10, 20, 30, 40}},
+			{"text 10.20.30.40", []byte("10.20.30.40")},
+			{"name cbd.example.com", []byte("cbd.example.com")},
+			{"type 1 + 4 bytes", []byte{1, 10, 20, 30, 40}},
+			{"type 1, length 4, 4 bytes", []byte{1, 4, 10, 20, 30, 40}},
+			{"16 bytes 2001:db8::40", []byte{0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x40}},
+		}
+		for _, f := range forms {
+			if try("address as "+f.what, snmpx.SetVB{OID: fi(4), Type: 4, Value: f.v}) {
+				k.Say("    reads back as " + k.Hex(fi(4)) + "; running " + running())
+			}
+		}
+		// The address with the port in one PDU, as a page would send them.
+		try("address 10.20.30.40 with port 443 in one PDU", snmpx.SetVB{OID: fi(4), Type: 4, Value: []byte{10, 20, 30, 40}},
+			snmpx.SetVB{OID: fi(5), Type: 2, Value: int64(443)})
+		return nil
+	})
+	k.Section("2. key ID and the connection", func() error {
+		try("key ID sbslabkeyid", snmpx.SetVB{OID: fi(6), Type: 4, Value: []byte("sbslabkeyid")})
+		k.Say("  key ID set now: " + nonEmpty(k, fi(6)))
+		try("connection on (address and key ID set)", snmpx.SetVB{OID: fi(9), Type: 2, Value: int64(1)})
+		labkit.Wait(3e9)
+		k.Say("  connection/status: " + rawWalkCols(k, axFiTable, 1, 9) + " | " + rawWalkCols(k, axFiStatus, 1, 2, 3, 4))
+		k.Say("  running: " + running())
+		try("connection off", snmpx.SetVB{OID: fi(9), Type: 2, Value: int64(2)})
+		try("key ID cleared", snmpx.SetVB{OID: fi(6), Type: 4, Value: []byte{}})
+		try("address cleared (empty)", snmpx.SetVB{OID: fi(4), Type: 4, Value: []byte{}})
+		k.Say("  running after clearing: " + running())
+		return nil
+	})
+	k.Section("3. the log module bits", func() error {
+		for _, v := range []int64{1, 2, 4, 8, 16, 32, 0} {
+			if try(fmt.Sprintf("module %d", v), snmpx.SetVB{OID: axFiModule, Type: 66, Value: v}) {
+				k.Say("    running: " + running())
+			}
+		}
+		return nil
+	})
+	k.Section("4. Clear Probe Database", func() error {
+		try("probe on", snmpx.SetVB{OID: axFi + ".1.0", Type: 2, Value: int64(1)})
+		labkit.Wait(2e9)
+		try("rlFinditProbeMemoryClear true(1)", snmpx.SetVB{OID: axFi + ".7.0", Type: 2, Value: int64(1)})
+		k.Say("  memory clear reads " + numText(k, axFi+".7.0") + ", probe " + numText(k, axFi+".1.0") + ", oper " + numText(k, axFi+".2.0"))
+		try("probe off", snmpx.SetVB{OID: axFi + ".1.0", Type: 2, Value: int64(2)})
+		try("rlFinditProbeMemoryClear with the probe off", snmpx.SetVB{OID: axFi + ".7.0", Type: 2, Value: int64(1)})
+		return nil
+	})
+	k.Section("5. the Bluetooth PIN", func() error {
+		k.Say("  PIN column answers: " + nonEmpty(k, axBt+".2.1800"))
+		if try("PIN 4321", snmpx.SetVB{OID: axBt + ".2.1800", Type: 4, Value: []byte("4321")}) {
+			k.Say("  PIN column answers now: " + nonEmpty(k, axBt+".2.1800") + "; running " + running())
+		}
+		try("PIN 12345 (five digits)", snmpx.SetVB{OID: axBt + ".2.1800", Type: 4, Value: []byte("12345")})
+		try("PIN abcd", snmpx.SetVB{OID: axBt + ".2.1800", Type: 4, Value: []byte("abcd")})
+		if try("PIN empty (back to none)", snmpx.SetVB{OID: axBt + ".2.1800", Type: 4, Value: []byte{}}) {
+			k.Say("  running " + running())
+		}
+		return nil
+	})
+	final := k.PutBackChanged(before, spec)
+	k.Say("  running at the end: " + running())
+	if n, ok := k.Num(vendor + ".1.13.0"); ok {
+		k.Sayf("unsaved after: %v", n)
+	}
+	return finishRestored(k, final)
+}
