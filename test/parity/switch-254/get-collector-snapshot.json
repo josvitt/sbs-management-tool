@@ -8,7 +8,7 @@
  "expect": {
   "status": 200,
   "body": {
-   "at": 1797300318433,
+   "at": 1797298166118,
    "checks": {
     "alerts": [
      {
@@ -18,7 +18,7 @@
       "severity": "warning"
      }
     ],
-    "at": "2026-12-15T02:05:18.433Z",
+    "at": "2026-12-15T01:29:26.118Z",
     "scalars": {},
     "tables": {}
    },
@@ -9513,17 +9513,6 @@
      },
      "timeRanges": []
     },
-    "adminExtras": {
-     "bluetooth": {
-      "address": null,
-      "description": "",
-      "deviceName": "",
-      "donglePresent": false,
-      "ifIndex": 1800,
-      "service": true,
-      "state": "not ready"
-     }
-    },
     "alerts": [
      {
       "area": "Config",
@@ -9917,7 +9906,7 @@
      },
      "ports": []
     },
-    "collectedAt": "2026-12-15T02:05:18.239Z",
+    "collectedAt": "2026-12-15T01:29:25.893Z",
     "complete": true,
     "dhcp": {
      "relay": {
@@ -16774,7 +16763,7 @@
       "ports": []
      }
     },
-    "previousElapsedMs": 351,
+    "previousElapsedMs": 392,
     "product": {
      "detected": false,
      "features": {},
@@ -30419,8 +30408,8 @@
      }
     ],
     "readStats": {
-     "ms": 193,
-     "requests": 583,
+     "ms": 224,
+     "requests": 582,
      "settings": true
     },
     "routeTable": [
@@ -33429,6 +33418,73 @@
       "protocol": [],
       "subnet": []
      }
+    },
+    "vlanMore": {
+     "mapping": {
+      "cos": null,
+      "max": null,
+      "maxAfterReset": null,
+      "oneToOne": [],
+      "tunnel": []
+     },
+     "private": {
+      "unassociated": [],
+      "vlans": []
+     },
+     "tv": {
+      "cpe": [],
+      "groups": [],
+      "ports": [
+       {
+        "ifIndex": 1,
+        "mode": 11,
+        "tvVlan": 0
+       },
+       {
+        "ifIndex": 2,
+        "mode": 11,
+        "tvVlan": 0
+       },
+       {
+        "ifIndex": 3,
+        "mode": 11,
+        "tvVlan": 0
+       },
+       {
+        "ifIndex": 4,
+        "mode": 11,
+        "tvVlan": 0
+       },
+       {
+        "ifIndex": 5,
+        "mode": 11,
+        "tvVlan": 0
+       },
+       {
+        "ifIndex": 6,
+        "mode": 11,
+        "tvVlan": 0
+       },
+       {
+        "ifIndex": 7,
+        "mode": 11,
+        "tvVlan": null
+       },
+       {
+        "ifIndex": 8,
+        "mode": 11,
+        "tvVlan": null
+       },
+       {
+        "ifIndex": 9,
+        "mode": 11,
+        "tvVlan": null
+       }
+      ]
+     },
+     "vlans": [
+      1
+     ]
     },
     "vlans": [
      {

@@ -1,0 +1,37 @@
+{
+ "name": "POST /api/vlan-more/private/remove",
+ "recording": "switch-253",
+ "setup": {
+  "before": [
+   {
+    "method": "POST",
+    "url": "/api/vlan-more/private",
+    "body": {
+     "isolated": 11,
+     "primary": 10,
+     "shared": "12",
+     "target": {
+      "host": "192.0.2.10"
+     }
+    }
+   }
+  ]
+ },
+ "request": {
+  "method": "POST",
+  "url": "/api/vlan-more/private/remove",
+  "body": {
+   "primary": 10,
+   "target": {
+    "host": "192.0.2.10"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "primary": 10
+  }
+ }
+}

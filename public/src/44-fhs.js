@@ -122,10 +122,10 @@
       // ---- RA Guard Settings ----
       sub('RA Guard Settings', fhsWhat('raGuard') + ' Where routers are allowed, an advertisement must also meet these limits.');
       mountSettings(body, s, p, 'fhs:ra', [
-        settingRow('hopmin', 'Minimum hop limit', '0 means the hop limit is not checked.',
-          ra.hopLimitMin == null ? { v: 'Not reported' } : { cellNode: numberSet(ra.hopLimitMin, 0, 255, (n, btn) => fhsSet(s, { 'raGuard.hopLimitMin': n }, 'Set')(btn), 'Minimum hop limit'), sig: 'hmin:' + ra.hopLimitMin }),
-        settingRow('hopmax', 'Maximum hop limit', '0 means the hop limit is not checked.',
-          ra.hopLimitMax == null ? { v: 'Not reported' } : { cellNode: numberSet(ra.hopLimitMax, 0, 255, (n, btn) => fhsSet(s, { 'raGuard.hopLimitMax': n }, 'Set')(btn), 'Maximum hop limit'), sig: 'hmax:' + ra.hopLimitMax }),
+        settingRow('hopmin', 'Minimum hop limit', 'The lowest hop limit an advertisement may carry.',
+          ra.hopLimitMin == null ? { v: 'Not reported' } : { cellNode: numberSet(ra.hopLimitMin, 1, 255, (n, btn) => fhsSet(s, { 'raGuard.hopLimitMin': n }, 'Set')(btn), 'Minimum hop limit', { preset: { label: 'No Limit', value: 0 } }), sig: 'hmin:' + ra.hopLimitMin }),
+        settingRow('hopmax', 'Maximum hop limit', 'The highest hop limit an advertisement may carry.',
+          ra.hopLimitMax == null ? { v: 'Not reported' } : { cellNode: numberSet(ra.hopLimitMax, 1, 255, (n, btn) => fhsSet(s, { 'raGuard.hopLimitMax': n }, 'Set')(btn), 'Maximum hop limit', { preset: { label: 'No Limit', value: 0 } }), sig: 'hmax:' + ra.hopLimitMax }),
         settingRow('managed', 'Managed address flag', 'The M flag, which tells hosts to get their address from DHCPv6.',
           ra.managedFlag == null ? { v: 'Not reported' } : { cellNode: selectSet(FHS_FLAG_OPTS, ra.managedFlag, (v, btn) => fhsSet(s, { 'raGuard.managedFlag': v }, 'Set')(btn), 'Managed address flag'), sig: 'm:' + ra.managedFlag }),
         settingRow('other', 'Other configuration flag', 'The O flag, which tells hosts to get other settings from DHCPv6.',
@@ -139,12 +139,12 @@
 
     if (shown.dhcpGuard) {
       // ---- DHCPv6 Guard Settings ----
-      sub('DHCPv6 Guard Settings', fhsWhat('dhcpGuard') + ' Where servers are allowed, an advertisement must carry a server preference in this range; empty (Off) means it is not checked.');
+      sub('DHCPv6 Guard Settings', fhsWhat('dhcpGuard') + ' Where servers are allowed, an advertisement must carry a server preference in this range.');
       mountSettings(body, s, p, 'fhs:dg', [
         settingRow('dgmin', 'Minimum preference', '',
-          { cellNode: numberSet(dg.prefMin, 0, 255, (n, btn) => fhsSet(s, { 'dhcpGuard.prefMin': n }, 'Set')(btn), 'Minimum preference', null, 'Off'), sig: 'dmin:' + dg.prefMin }),
+          { cellNode: numberSet(dg.prefMin, 0, 255, (n, btn) => fhsSet(s, { 'dhcpGuard.prefMin': n }, 'Set')(btn), 'Minimum preference', { preset: { label: 'No Verification', value: null } }), sig: 'dmin:' + dg.prefMin }),
         settingRow('dgmax', 'Maximum preference', '',
-          { cellNode: numberSet(dg.prefMax, 0, 255, (n, btn) => fhsSet(s, { 'dhcpGuard.prefMax': n }, 'Set')(btn), 'Maximum preference', null, 'Off'), sig: 'dmax:' + dg.prefMax })
+          { cellNode: numberSet(dg.prefMax, 0, 255, (n, btn) => fhsSet(s, { 'dhcpGuard.prefMax': n }, 'Set')(btn), 'Maximum preference', { preset: { label: 'No Verification', value: null } }), sig: 'dmax:' + dg.prefMax })
       ]);
     }
 
@@ -156,8 +156,8 @@
           toggleCell(nd.validateMac, fhsSet(s, { 'ndInspection.validateMac': !nd.validateMac }, (nd.validateMac ? 'Turn off' : 'Turn on') + ' the MAC check'), { label: 'Check the source MAC' })),
         settingRow('ndunsec', 'Drop unsecured messages', 'Drops messages without valid secure neighbor discovery (CGA and RSA) options.',
           toggleCell(nd.dropUnsecured, fhsSet(s, { 'ndInspection.dropUnsecured': !nd.dropUnsecured }, (nd.dropUnsecured ? 'Turn off' : 'Turn on') + ' dropping unsecured messages'), { label: 'Drop unsecured messages' })),
-        settingRow('ndsec', 'Minimum security level', 'For messages with CGA options, 0 to 7. Empty (Off) means the level is not checked.',
-          { cellNode: numberSet(nd.secLevelMin, 0, 7, (n, btn) => fhsSet(s, { 'ndInspection.secLevelMin': n }, 'Set')(btn), 'Minimum security level', null, 'Off'), sig: 'sl:' + nd.secLevelMin })
+        settingRow('ndsec', 'Minimum security level', 'For messages with CGA options.',
+          { cellNode: numberSet(nd.secLevelMin, 0, 7, (n, btn) => fhsSet(s, { 'ndInspection.secLevelMin': n }, 'Set')(btn), 'Minimum security level', { preset: { label: 'No Verification', value: null } }), sig: 'sl:' + nd.secLevelMin })
       ]);
     }
 
@@ -166,19 +166,19 @@
       sub('Neighbor Binding Settings', fhsWhat('binding') + ' IPv6 source guard drops what this table does not hold.');
       mountSettings(body, s, p, 'fhs:nb', [
         settingRow('life', 'Binding lifetime', 'How long a learned binding is kept without being seen again.',
-          nb.lifetime == null ? { v: 'Not reported' } : { cellNode: numberSet(nb.lifetime, 60, 3600, (n, btn) => fhsSet(s, { 'binding.lifetime': n }, 'Set')(btn), 'Binding lifetime', 's'), sig: 'lt:' + nb.lifetime }),
+          nb.lifetime == null ? { v: 'Not reported' } : { cellNode: numberSet(nb.lifetime, 60, 3600, (n, btn) => fhsSet(s, { 'binding.lifetime': n }, 'Set')(btn), 'Binding lifetime', { unit: 's', dflt: 300 }), sig: 'lt:' + nb.lifetime }),
         settingRow('log', 'Log binding events', 'Writes a line to the switch log when a binding is added, changed or removed.',
           toggleCell(nb.logBinding, fhsSet(s, { 'binding.logBinding': !nb.logBinding }, (nb.logBinding ? 'Turn off' : 'Turn on') + ' binding logging'), { label: 'Log binding events' })),
         settingRow('addr', 'Allowed address methods', 'The ways a host may get an address for the table to bind it.',
           nb.addressConfig == null ? { v: 'Not reported' } : { cellNode: selectSet(FHS_ADDR_OPTS, nb.addressConfig, (v, btn) => fhsSet(s, { 'binding.addressConfig': v }, 'Set')(btn), 'Allowed address methods'), sig: 'ac:' + nb.addressConfig }),
         settingRow('prefix', 'Prefix validation', 'Binds an address only when its prefix is in the neighbor prefix table.',
           toggleCell(nb.prefixValidation, fhsSet(s, { 'binding.prefixValidation': !nb.prefixValidation }, (nb.prefixValidation ? 'Turn off' : 'Turn on') + ' prefix validation'), { label: 'Prefix validation' })),
-        settingRow('maxvlan', 'Most entries per VLAN', 'Empty means no limit.',
-          { cellNode: numberSet(nb.maxPerVlan, 0, 65535, (n, btn) => fhsSet(s, { 'binding.maxPerVlan': n }, 'Set')(btn), 'Most entries per VLAN', null, 'No limit'), sig: 'mv:' + nb.maxPerVlan }),
-        settingRow('maxport', 'Most entries per port', 'Empty means no limit.',
-          { cellNode: numberSet(nb.maxPerPort, 0, 65535, (n, btn) => fhsSet(s, { 'binding.maxPerPort': n }, 'Set')(btn), 'Most entries per port', null, 'No limit'), sig: 'mp:' + nb.maxPerPort }),
-        settingRow('maxmac', 'Most entries per MAC address', 'Empty means no limit.',
-          { cellNode: numberSet(nb.maxPerMac, 0, 65535, (n, btn) => fhsSet(s, { 'binding.maxPerMac': n }, 'Set')(btn), 'Most entries per MAC address', null, 'No limit'), sig: 'mm:' + nb.maxPerMac })
+        settingRow('maxvlan', 'Most entries per VLAN', '',
+          { cellNode: numberSet(nb.maxPerVlan, 0, 65535, (n, btn) => fhsSet(s, { 'binding.maxPerVlan': n }, 'Set')(btn), 'Most entries per VLAN', { preset: { label: 'No Limit', value: null } }), sig: 'mv:' + nb.maxPerVlan }),
+        settingRow('maxport', 'Most entries per port', '',
+          { cellNode: numberSet(nb.maxPerPort, 0, 65535, (n, btn) => fhsSet(s, { 'binding.maxPerPort': n }, 'Set')(btn), 'Most entries per port', { preset: { label: 'No Limit', value: null } }), sig: 'mp:' + nb.maxPerPort }),
+        settingRow('maxmac', 'Most entries per MAC address', '',
+          { cellNode: numberSet(nb.maxPerMac, 0, 65535, (n, btn) => fhsSet(s, { 'binding.maxPerMac': n }, 'Set')(btn), 'Most entries per MAC address', { preset: { label: 'No Limit', value: null } }), sig: 'mm:' + nb.maxPerMac })
       ]);
     }
   }
