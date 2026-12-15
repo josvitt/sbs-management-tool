@@ -30,8 +30,9 @@ var budget = map[string]struct{ health, settings int64 }{
 	// while 802.1x is on, sFlow), since each table spans all 424 ifIndexes.
 	// The Administration, MAC Address Tables, MSTP and CDP pages added 15,
 	// most of it (13) for CDP: each port's CDP status, mismatch syslog
-	// choices and CDP packet counters (reads/cdp.go).
-	"switch-253": {245, 440},
+	// choices and CDP packet counters (reads/cdp.go). The LLDP pages: +1,
+	// each port's LLDP MED SNMP notification.
+	"switch-253": {245, 441},
 	// C1300X: no vendor interface table, so the list of ports comes from
 	// IF-MIB, which lists the whole stack's ifIndex space.
 	// 2.105.0: 218 with the QoS additions and IPv6 first hop security together.
@@ -43,8 +44,8 @@ var budget = map[string]struct{ health, settings int64 }{
 	// The Watch > Statistics counters: +41. GVRP and the VLAN groups
 	// (reads/vlanextras.go): +4.
 	// The Administration, MAC Address Tables, MSTP and CDP pages: +21,
-	// mostly CDP for twice the ports.
-	"switch-stack": {170, 596},
+	// mostly CDP for twice the ports. The LLDP pages: +2.
+	"switch-stack": {170, 598},
 }
 
 func measure(t *testing.T, name string, read func(db *mib.DB, target map[string]any)) int64 {
