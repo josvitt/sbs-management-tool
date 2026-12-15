@@ -1,0 +1,29 @@
+{
+ "name": "POST /api/mac-tables/reserved",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/mac-tables/reserved",
+  "body": {
+   "action": "discard",
+   "frameType": "ethernet-v2",
+   "mac": "01:80:c2:00:00:0f",
+   "protocol": "0x88b5",
+   "target": {
+    "host": "192.0.2.10",
+    "port": 161,
+    "version": "2c"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "action": "discard",
+   "mac": "01:80:c2:00:00:0f",
+   "ok": true,
+   "refused": [],
+   "via": "createAndGo with the action"
+  }
+ }
+}
