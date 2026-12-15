@@ -98,7 +98,7 @@ Drops and hardware.
     - LLDP Port Status | Administration > Discovery - LLDP > LLDP Port Status
     - LLDP Local Information | Administration > Discovery - LLDP > LLDP Local Information
     - LLDP Neighbor Information | Administration > Discovery - LLDP > LLDP Neighbor Information
-    - LLDP Statistics | Administration > Discovery - LLDP > LLDP Statistics (Neighbour checks)
+    - LLDP Statistics | Administration > Discovery - LLDP > LLDP Statistics (LLDP Statistics Table, Neighbour checks)
     - LLDP Overloading | Administration > Discovery - LLDP > LLDP Overloading
   - Discovery - CDP | Administration > Discovery - CDP
     - Properties | Administration > Discovery - CDP > Properties

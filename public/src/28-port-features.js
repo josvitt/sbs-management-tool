@@ -563,7 +563,9 @@
     // interval show only while each is on.
     const udOff = ud.mode === 'disabled', lbOff = lb.enabled === false;
     const llGate = d.lldp && d.lldp.enabled === false;
-    if (gateMoved(s, p, 'pf', [udOff, lbOff, udOff && ud.messageTimeSec, lbOff && lb.intervalSec, llGate, llGate && [d.lldp.txInterval, d.lldp.holdMultiplier, d.lldp.chassisId]])) return;
+    const cdGate = d.cdp && d.cdp.enabled === false;
+    if (gateMoved(s, p, 'pf', [udOff, lbOff, udOff && ud.messageTimeSec, lbOff && lb.intervalSec, llGate, llGate && [d.lldp.txInterval, d.lldp.holdMultiplier, d.lldp.chassisId],
+      cdGate, cdGate && [d.cdp.holdTime, d.cdp.txRate]])) return;
 
     sub('LLDP Properties', 'For every port. One port\u2019s own LLDP is on its Discovery tab.');
     // The rest of the LLDP Properties page: Frames Handling counts only
@@ -596,10 +598,43 @@
       [ll.txInterval != null && ll.txInterval !== 30 && 'advertise every ' + ll.txInterval + ' s', ll.holdMultiplier != null && ll.holdMultiplier !== 4 && 'hold multiplier ' + ll.holdMultiplier,
         ll.chassisId === 'hostName' && 'host name as chassis ID']));
     sub('CDP Properties', 'For every port.');
+    // The rest of the CDP Properties page, in its order. Frames Handling
+    // counts only while CDP is off (the switch's page greys it while on);
+    // the rest only while it is on (A5).
+    const cd = d.cdp || {};
+    const cdOff = cd.enabled === false;
+    const cdWrite = (body2, label) => (v, btn) => panelWrite('portfeatures', btn, s, '/api/ports/cdp', body2(v), label);
+    const cdSwitch = (key, label) => pfSwitch(cd[key], label, '/api/ports/cdp', {}, false, key);
+    const ports4 = ((s.health && s.health.interfaces) || []).filter((r) => Number(r.index) < 1000).map((r) => ({ label: portNameOf(s, r.index), value: String(r.index) }));
     mountSettings(body, s, p, 'ports:cdp', [
       settingRow('global:cdp', 'CDP status', 'The same as LLDP, in Cisco\u2019s own protocol. IP phones use it to find the voice VLAN.',
         pfSwitch(d.cdp && d.cdp.enabled, 'CDP status', '/api/ports/global', { feature: 'cdp' }, true))
-    ]);
+    ].concat(cdOff ? [
+      settingRow('cdp:frames', 'CDP frames handling', 'With CDP off: Bridging passes CDP frames on within their VLAN, Filtering drops them, Flooding sends them to every port.',
+        cd.frames == null ? { v: 'Not reported' } : { cellNode: choiceSet([{ label: 'Bridging', value: 'bridging' }, { label: 'Filtering', value: 'filtering' }, { label: 'Flooding', value: 'flooding' }], cd.frames,
+          cdWrite((v) => ({ frames: v }), 'Set CDP frames handling'), 'CDP frames handling'), sig: 'cfr:' + cd.frames })
+    ] : [
+      settingRow('cdp:voice', 'CDP voice VLAN advertisement', 'Tells Cisco IP phones the voice VLAN on the ports where the voice VLAN is set.', cdSwitch('voiceAdvert', 'CDP voice VLAN advertisement')),
+      settingRow('cdp:tlv', 'CDP mandatory TLVs validation', 'Drops CDP frames that lack any of the required fields.', cdSwitch('validateTlvs', 'CDP mandatory TLVs validation')),
+      settingRow('cdp:ver', 'CDP version', 'The CDP version this switch sends.',
+        cd.version == null ? { v: 'Not reported' } : { cellNode: choiceSet([{ label: 'Version 1', value: 'v1' }, { label: 'Version 2', value: 'v2' }], cd.version,
+          cdWrite((v) => ({ version: v }), 'Set the CDP version'), 'CDP version'), sig: 'cv:' + cd.version }),
+      settingRow('cdp:hold', 'CDP hold time', 'How long a neighbour keeps what this switch told it.',
+        cd.holdTime == null ? { v: 'Not reported' } : { cellNode: numberSet(cd.holdTime, 10, 255, cdWrite((n) => ({ holdTime: n }), 'Set the CDP hold time'), 'CDP hold time, seconds', { unit: 's', dflt: 180, useDefault: true }), sig: 'ch:' + cd.holdTime }),
+      settingRow('cdp:rate', 'CDP transmission rate', 'How often each port sends CDP.',
+        cd.txRate == null ? { v: 'Not reported' } : { cellNode: numberSet(cd.txRate, 5, 254, cdWrite((n) => ({ txRate: n }), 'Set the CDP transmission rate'), 'CDP transmission rate, seconds', { unit: 's', dflt: 60, useDefault: true }), sig: 'cr:' + cd.txRate }),
+      settingRow('cdp:id', 'Device ID format', 'What CDP sends as this switch\u2019s name.',
+        cd.deviceIdFormat == null ? { v: 'Not reported' } : { cellNode: choiceSet([{ label: 'MAC address', value: 'mac' }, { label: 'Serial number', value: 'serialNumber' }, { label: 'Hostname', value: 'hostName' }], cd.deviceIdFormat,
+          cdWrite((v) => ({ deviceIdFormat: v }), 'Set the device ID format'), 'Device ID format'), sig: 'cid:' + cd.deviceIdFormat }),
+      settingRow('cdp:src', 'Source interface', 'Whose IP address CDP sends. Use Default lets the switch pick.',
+        cd.sourceIfIndex == null ? { v: 'Not reported' } : { cellNode: selectSet([{ label: 'Use Default', value: '0' }].concat(ports4), cd.sourceIfIndex,
+          cdWrite((v) => ({ sourceIfIndex: Number(v) }), 'Set the CDP source interface'), 'Source interface'), sig: 'csrc:' + cd.sourceIfIndex + ':' + ports4.length }),
+      settingRow('cdp:logv', 'Syslog voice VLAN mismatch', 'Logs a message when a neighbour reports a different voice VLAN.', cdSwitch('logVoice', 'syslog voice VLAN mismatch')),
+      settingRow('cdp:logn', 'Syslog native VLAN mismatch', 'Logs a message when a neighbour reports a different native VLAN.', cdSwitch('logNative', 'syslog native VLAN mismatch')),
+      settingRow('cdp:logd', 'Syslog duplex mismatch', 'Logs a message when a neighbour reports a different duplex.', cdSwitch('logDuplex', 'syslog duplex mismatch'))
+    ]));
+    if (cdOff && !s._ktReconcile) body.appendChild(offNote('Turn on CDP to set its version, timers, device ID and syslog messages',
+      [cd.holdTime != null && cd.holdTime !== 180 && 'hold time ' + cd.holdTime + ' s', cd.txRate != null && cd.txRate !== 60 && 'sent every ' + cd.txRate + ' s']));
     const udSteps = [7, 15, 30, 60];
     if (ud.messageTimeSec != null && udSteps.indexOf(ud.messageTimeSec) < 0) udSteps.push(ud.messageTimeSec);
     // The switch's UDLD Global Settings: Message Time, then Fiber Port

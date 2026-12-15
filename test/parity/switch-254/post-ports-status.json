@@ -17,8 +17,19 @@
   "body": {
    "cableTests": [],
    "cdp": {
+    "deviceIdFormat": "mac",
     "enabled": true,
-    "ports": []
+    "frames": null,
+    "holdTime": 180,
+    "logDuplex": null,
+    "logNative": null,
+    "logVoice": null,
+    "ports": [],
+    "sourceIfIndex": null,
+    "txRate": 60,
+    "validateTlvs": null,
+    "version": null,
+    "voiceAdvert": null
    },
    "eee": {
     "enabled": null,

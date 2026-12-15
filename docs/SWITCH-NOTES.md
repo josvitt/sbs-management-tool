@@ -2990,3 +2990,24 @@ Proven on .253 (C1300-24MGP-4X) on 15 Dec 2026 by the lab test `port-gaps`
 - The GUI's LAG load balance (MAC, or IP and MAC) is not built: the only
   candidate, `rlDot3adAggBalanceLayer` (V.65.2.1.2), is per channel, and a
   probe would have to write Po1's row, the lab switch's uplink.
+## CDP Properties, LLDP Statistics, daylight saving by dates, sFlow clear, ARP, MRouter learning and option 82 pass through
+
+Added 15 Dec 2026 from the field-by-field GUI check. Lab test `discovery-gaps` proves each on the switch.
+
+- CDP Properties: CISCO-CDP-MIB cdpGlobalMessageInterval (`9.9.23.1.3.2.0`, 5-254 s), cdpGlobalHoldTime (`.3.0`, 10-255 s), cdpGlobalDeviceIdFormat (`.7.0`: 1 serial number, 2 MAC, 3 hostname) and rlCdp (`101.137`): `.1.0` version (1 v1, 2 v2), `.2.0` source interface ifIndex (0 the default), `.9.0` frames handling while CDP is off (1 filtering, 2 bridging, 3 flooding), `.13.0`/`.14.0`/`.15.0` duplex, voice VLAN and native VLAN mismatch syslog, `.17.0` voice VLAN advertisement, `.18.0` mandatory TLV validation. TruthValue 1 true, 2 false.
+- LLDP Statistics Table: LLDP-MIB lldpStatsTxPortTable (`1.0.8802.1.1.2.1.2.6.1` col 2) and lldpStatsRxPortTable (`.7.1` cols 2-7). Read only.
+- Daylight Savings Type "By dates": rlDaylightSavingTimeMode (`101.92.1.8.0`) date(2) with the start and end in `.9.0` and `.10.0` as "MM DD YYYY HH:MM". The write tries the 4-digit year first and the 2-digit year second; the lab test logs which the switch took.
+- sFlow Statistics Clear: rlsFlowStatisticsReset (`101.147.2.0`) = 2.
+- ARP Entry Age Out: rsArpInactiveTimeOut (`101.26.4.2.0`, Unsigned32, seconds, default 60000). Clear ARP Table Entries: rsArpDeleteTable (`101.26.4.1.0`): 1 all, 2 dynamic, 3 static; it reads back 0.
+- MRouter Ports Auto Learn: rlIgmpMldSnoopVlanRouterLearn (`101.55.5.5.1.4.<1 IPv4 | 2 IPv6>.<vlan>`).
+- Option 82 Pass Through: rlIpDhcpOpt82RxOnUntrustedEnable (`101.112.1.9.0`, 1 enable, 2 disable), the one DHCP snooping scalar the Properties page had left; the CLI calls it `ip dhcp information option allowed-untrusted`.
+- Not built: the IPv4 Forwarding Table's Administrative Distance (the switch keeps distances per protocol in rlInetRoutingDistanceTable `101.26.29`, not per route) and System Object ID.
+- Log Settings (`101.82.2`): `.14.0` syslog aggregator (TruthValue), `.15.0` max. aggregation time (Unsigned32, 15-3600 s), `.29.0` flash logging threshold (0 off, 1-99 %), `.18.0` originator (1 none, 2 hostname, 3 IPv4, 4 IPv6, 5 user defined) with the text in `.19.0`, `.32.0` milliseconds, `.33.0` show timezone, `.34.0` timestamp (1 local, 2 UTC).
+- Remote Log Servers: any server goes in snmpSyslogCollectorTable (`101.82.1.2.4.1`), the one collector table with description (2), facility (6, local0 16 to local7 23) and severity (7). A server by name is address type dns(16) with the name as the address bytes; the MIB says name support is optional, and the lab test logs whether this firmware takes it.
+- RADIUS Force Message Authenticator: rlRadiusServerInetMessageAuthForceValidation (`101.80.8.1.15`, TruthValue). TACACS+ Single Connection: rlTacacsServerInetConnectionType (`101.79.40.9.1.4`): 0 single, 1 per session.
+- sFlow maximum header size: sFlowFsMaximumHeaderSize (`14706.1.1.5.1.5`), set with the sampler's receiver and rate in one PDU.
+- Proven on .253 (C1300-24MGP-4X, 4.1.9.92), 15 Dec 2026: summer time "by dates" took the 2-digit year ("MM DD YY HH:MM"); the 4-digit form was refused with WrongLength. With the mode back at none, `.9.0` and `.10.0` read 14 zero bytes and refuse writes over SNMP as NotWritable ("SSD: Read Access changing is not supported on current management channel"), so summer time goes back off through the mode alone.
+- Active HTTPS certificate (`101.66.26.0`): the SET answers at once, but the switch reads the new number only some seconds later. The write waits up to 30 s for it.
+- 802.1X VLAN Authentication (rldot1xUnAuthenticatedVlanTable `101.95.7.1`, a row = authentication off): the switch refuses createAndGo on a VLAN that has untagged ports ("VLAN 998 has UnTagged Ports."). The lab test uses a VLAN with no ports.
+- Quiet period access profile (`101.79.81.0`): takes only an existing management access list or `console-only`; any other name is refused with CommitFailed.
+- Remote log server by name (address type 16): the switch takes it.

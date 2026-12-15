@@ -38,6 +38,7 @@
    "certificates": [],
    "https": {
     "certificate": 1,
+    "logging": null,
     "on": true,
     "port": 443
    },
@@ -94,7 +95,8 @@
      "on": null,
      "passwordAuth": null,
      "port": null
-    }
+    },
+    "sessions": []
    }
   }
  }

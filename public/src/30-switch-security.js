@@ -79,13 +79,16 @@
       const sec = formSection('MLD snooping (IPv6)');
       const on = onOffSelect(v6.enabled);
       const leave = onOffSelect(v6.immediateLeave);
+      const learn = onOffSelect(v6.routerLearn);
       sec.body.appendChild(field('Snooping', on));
       sec.body.appendChild(field('Immediate leave', leave));
+      sec.body.appendChild(field('Learn router ports', learn));
       const { actions, apply } = applyActions('Apply');
       apply.addEventListener('click', (e) => {
         const body = { family: 'ipv6', vlan };
         if ((on.value === '1') !== !!v6.enabled) body.enabled = on.value === '1';
         if ((leave.value === '1') !== !!v6.immediateLeave) body.immediateLeave = leave.value === '1';
+        if ((learn.value === '1') !== !!v6.routerLearn) body.routerLearn = learn.value === '1';
         if (Object.keys(body).length === 2) { toast('Nothing changed.', 'ok'); return; }
         panelWrite('security', e.currentTarget, s, '/api/security/snoop-vlan', body, 'Apply', done);
       });
@@ -223,7 +226,7 @@
     // they are made before ARP inspection is turned on, or it cuts those
     // devices off.
     const dOff = dhcp.enabled === false, aOff = arp.enabled === false;
-    const dKept = [dOff && dhcp.verifyMac === false && 'the client MAC is not checked', dOff && dhcp.file && 'bindings kept in a file on flash'];
+    const dKept = [dOff && dhcp.verifyMac === false && 'the client MAC is not checked', dOff && dhcp.file && 'bindings kept in a file on flash', dOff && dhcp.passThrough && 'option 82 passed through'];
     const aKept = [aOff && arp.validation && 'MAC and IP checked in each ARP packet'];
     if (gateMoved(s, p, 'sec', [dOff, aOff, dKept, aKept])) return;
 
@@ -234,6 +237,8 @@
     ].concat(dOff ? [] : [
       secSwitchRow(s, 'd:mac', 'Verify MAC address', 'Drops a DHCP request whose client address does not match the sender.',
         dhcp.verifyMac, '/api/security/dhcp', 'verifyMac', 'the MAC check'),
+      secSwitchRow(s, 'd:o82', 'Option 82 pass through', 'Keeps option 82 information another switch already added when passing a DHCP request on, and accepts such requests on untrusted ports.',
+        dhcp.passThrough, '/api/security/dhcp', 'passThrough', 'option 82 pass through'),
       secSwitchRow(s, 'd:file', 'Backup database', 'Keeps the bindings in a file on flash, so the addresses handed out survive a restart.',
         dhcp.file, '/api/security/dhcp', 'file', 'the bindings file')
     ]));
@@ -389,7 +394,7 @@
     const v6By = new Map((mld.vlans || []).map((r) => [r.vlan, r]));
     const qBy = new Map((igmp.queriers || []).map((r) => [r.vlan, r]));
     secSub(s, body, 'By VLAN', 'Snooping works on a VLAN when it is on for both the switch and that VLAN.');
-    mountInto(body, s, p, 'sec:mvlans', ['VLAN', 'IGMP snooping', 'Immediate leave', 'Querier', 'MLD snooping', 'Router ports', ''], vlans
+    mountInto(body, s, p, 'sec:mvlans', ['VLAN', 'IGMP snooping', 'Immediate leave', 'MRouter ports auto learn', 'Querier', 'MLD snooping', 'Router ports', ''], vlans
       .filter((v) => v4By.has(v) || v6By.has(v) || qBy.has(v))
       .map((v) => {
         const a = v4By.get(v) || {}, b = v6By.get(v) || {}, q = qBy.get(v);
@@ -397,6 +402,7 @@
         return {
           key: 'v:' + v,
           cells: [{ v: vlanLabel(s, v) }, onOffCell(a.enabled), { v: onOffWord(a.immediateLeave) },
+            { v: onOffWord(a.routerLearn) + (b.routerLearn != null && !!b.routerLearn !== !!a.routerLearn ? ' (MLD: ' + onOffWord(b.routerLearn) + ')' : '') },
             { pill: q && q.enabled ? 'good' : true, v: qText }, onOffCell(b.enabled),
             { v: secPorts(s, (a.routerPorts || []).concat(b.routerPorts || []).filter((x, i, l) => l.indexOf(x) === i)) || 'None' },
             { cellNode: actGroup([actBtn('Change', () => openTabbedPopout(s, 'VLAN ' + v + ' · multicast', [secVlanTab(s, v)], []))]), sig: 'chg' }]

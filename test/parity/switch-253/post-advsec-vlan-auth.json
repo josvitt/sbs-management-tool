@@ -1,0 +1,26 @@
+{
+ "name": "POST /api/advsec/vlan-auth",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/advsec/vlan-auth",
+  "body": {
+   "on": true,
+   "target": {
+    "host": "192.0.2.10"
+   },
+   "vlan": 1
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "deleted": true,
+   "ok": true,
+   "on": true,
+   "refused": [],
+   "via": "not there",
+   "vlan": 1
+  }
+ }
+}

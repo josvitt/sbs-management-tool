@@ -80,6 +80,58 @@
       cellNode: selectSet(opts, lv[key], (v, btn) => panelWrite('logs', btn, s, '/api/logs/levels', { [key]: v }, 'Set what the ' + what + ' keeps'), 'Severities kept in the ' + what),
       sig: 'lvl:' + key + ':' + lv[key]
     });
+    // The rest of the switch's Log Settings: aggregation, the flash
+    // threshold, the originator and the timestamp (reads/logs.go settings).
+    const ls = d.settings || {};
+    const lsWrite = (payload, what) => (btn) => panelWrite('logs', btn, s, '/api/logs/settings', payload, what);
+    const lsSwitch = (key, label) => toggleCell(ls[key], (btn) => lsWrite({ [key]: !ls[key] }, (ls[key] ? 'Turn off ' : 'Turn on ') + label)(btn), { label });
+    const originBox = el('span', 'set-ctl');
+    if (ls.origin != null) {
+      const ORIGINS = [{ label: 'None', value: 'none' }, { label: 'Hostname', value: 'hostname' }, { label: 'IPv4 address', value: 'ipv4' }, { label: 'IPv6 address', value: 'ipv6' }, { label: 'User defined', value: 'text' }];
+      const pick = selectInput(ORIGINS, ls.origin);
+      pick.setAttribute('aria-label', 'Originator identifier');
+      const txt = textInput(ls.originText || '', 'text the messages carry');
+      txt.maxLength = 160;
+      txt.setAttribute('aria-label', 'User defined originator, up to 160 characters');
+      const go = el('button', 'btn head-btn', 'Set');
+      go.type = 'button';
+      go.dataset.restLabel = 'Set';
+      const sync = () => {
+        txt.hidden = pick.value !== 'text';
+        go.disabled = pick.value === ls.origin && (pick.value !== 'text' || txt.value.trim() === (ls.originText || ''));
+      };
+      pick.addEventListener('change', sync);
+      txt.addEventListener('input', sync);
+      sync();
+      go.addEventListener('click', (e) => {
+        const body2 = { origin: pick.value };
+        if (pick.value === 'text') {
+          if (!txt.value.trim()) { toast('Enter the text for the originator.', 'warn'); return; }
+          body2.originText = txt.value.trim();
+        }
+        lsWrite(body2, 'Set the originator identifier')(e.currentTarget);
+      });
+      originBox.appendChild(pick);
+      originBox.appendChild(txt);
+      originBox.appendChild(go);
+    }
+    const agOff = ls.aggregator === false;
+    if (gateMoved(s, p, 'logagg', [agOff])) return;
+    mountSettings(body, s, p, 'logs:settings', [
+      settingRow('ls:agg', 'Syslog aggregator', 'Folds repeats of the same message into one, with a count. Default: off.', lsSwitch('aggregator', 'the syslog aggregator'))
+    ].concat(agOff ? [] : [
+      settingRow('ls:aggsec', 'Max. aggregation time', 'How long repeats are folded together before the message is written. Default: 300 seconds.',
+        ls.aggregationSec == null ? { v: 'Not reported' } : { cellNode: numberSet(ls.aggregationSec, 15, 3600, (v, btn) => lsWrite({ aggregationSec: v }, 'Set the aggregation time')(btn), 'Max. aggregation time, seconds', { unit: 's', dflt: 300, useDefault: true }), sig: 'aggsec:' + ls.aggregationSec })
+    ]).concat([
+      settingRow('ls:thr', 'Flash memory logging threshold', 'Warns when the flash log file is this full. Off when not set.',
+        ls.flashThreshold == null ? { v: 'Not reported' } : { cellNode: numberSet(ls.flashThreshold, 1, 99, (v, btn) => lsWrite({ flashThreshold: v }, 'Set the flash log threshold')(btn), 'Flash memory logging threshold, percent', { unit: '%', preset: { label: 'Off', value: 0 } }), sig: 'thr:' + ls.flashThreshold }),
+      settingRow('ls:origin', 'Originator identifier', 'What each message sent to a log server names as its source.' + (ls.origin === 'text' && ls.originText ? ' Now: ' + ls.originText + '.' : ''),
+        ls.origin == null ? { v: 'Not reported' } : { cellNode: originBox, sig: 'origin:' + ls.origin + ':' + (ls.originText || '') }),
+      settingRow('ls:tz', 'Log timestamp timezone', 'The clock the time in each message is written in.',
+        ls.timestamp == null ? { v: 'Not reported' } : { cellNode: choiceSet([{ label: 'Local time', value: 'local' }, { label: 'UTC', value: 'utc' }], ls.timestamp, (v, btn) => lsWrite({ timestamp: v }, 'Set the log timestamp')(btn), 'Log timestamp timezone'), sig: 'tz:' + ls.timestamp }),
+      settingRow('ls:ms', 'Include milliseconds', 'Adds milliseconds to each message\u2019s time. Default: off.', lsSwitch('milliseconds', 'milliseconds in the time')),
+      settingRow('ls:zone', 'Show timezone', 'Adds the timezone to each message\u2019s time. Default: off.', lsSwitch('showZone', 'the timezone in the time'))
+    ]));
     mountSettings(body, s, p, 'logs:levels', [
       settingRow('lvl:buffer', 'RAM memory logging', 'The messages listed below. Cleared when the switch restarts.', levelCell('buffer', 'memory log')),
       settingRow('lvl:flash', 'Flash memory logging', 'A log file that survives a restart' + (d.file && d.file.logged != null ? '; ' + grouped(d.file.logged) + ' messages written so far' : '') + '.', levelCell('flash', 'flash log')),
@@ -196,6 +248,58 @@
   // s._fatal = { name, text, error }
   const fatalFile = (s) => (((s._flash && s._flash.data && s._flash.data.files) || [])
     .find((f) => !f.isDir && /^fatal/i.test(String(f.name || '').replace(/^flash:(\/\/)?/i, ''))) || null);
+
+  // ---- Remote Log Servers ----
+
+  const FACILITIES = ['local0', 'local1', 'local2', 'local3', 'local4', 'local5', 'local6', 'local7'];
+  const FACILITY_BY_CODE = { 16: 'local0', 17: 'local1', 18: 'local2', 19: 'local3', 20: 'local4', 21: 'local5', 22: 'local6', 23: 'local7' };
+
+  function openLogServerForm(s) {
+    openTabbedPopout(s, 'Add remote log server', [{ label: 'Add remote log server', fill: (pane, close) => {
+      const form = el('div', 'snmp-form acl-form');
+      const sec = formSection('Remote log server');
+      const server = textInput('', '192.0.2.10 or logs.example.com'); server.setAttribute('aria-label', 'Log server IP address or name');
+      const port = textInput('514', '514'); port.inputMode = 'numeric'; port.size = 6; port.setAttribute('aria-label', 'UDP port');
+      const fac = selectInput(FACILITIES.map((f) => ({ label: f.replace('local', 'Local '), value: f })), 'local7'); fac.setAttribute('aria-label', 'Facility');
+      const desc = textInput('', 'optional'); desc.maxLength = 64; desc.setAttribute('aria-label', 'Description, up to 64 characters');
+      const sev = selectInput(LOG_LEVELS.filter(([v]) => v !== 'off').map(([value, label]) => ({ label, value })), 'info'); sev.setAttribute('aria-label', 'Minimum severity');
+      sec.body.appendChild(field('Log server IP address/name', server));
+      sec.body.appendChild(field('UDP port', port));
+      sec.body.appendChild(field('Facility', fac));
+      sec.body.appendChild(field('Description', desc));
+      sec.body.appendChild(field('Minimum severity', sev));
+      form.appendChild(sec.sec);
+      const { actions, apply } = applyActions('Add server');
+      const msg = el('div', 'port-detail-msg');
+      apply.addEventListener('click', (e) => {
+        clear(msg);
+        if (!server.value.trim()) { msg.appendChild(el('div', 'sw-err', 'Enter the server\u2019s IPv4 address or name.')); return; }
+        panelWrite('logs', e.currentTarget, s, '/api/syslog/servers/add', { server: server.value.trim(), port: Number(port.value) || 514,
+          facility: fac.value, description: desc.value.trim(), severity: sev.value }, 'Add remote log server', () => close());
+      });
+      form.appendChild(actions); form.appendChild(msg);
+      pane.appendChild(form);
+      server.focus();
+    } }], []);
+  }
+
+  function paintLogServersPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = readerReady(s, body, p, 'logs', 'the remote log servers');
+    if (!d) return;
+    setHeadActions(p, s.target ? headBtn('+ Add', () => openLogServerForm(s), 'Add a remote log server') : null);
+    const rows = (d.servers || []).filter((x) => x.table === 'snmpSyslogCollectorTable' || x.address);
+    noteOrTable(s, body, p, rows, 'The switch sends its log to no server.',
+      'The servers the switch sends its log messages to.',
+      () => mountInto(body, s, p, 'logs:servers', ['Log server', 'UDP port', 'Facility', 'Description', 'Minimum severity', ''], rows.map((x) => ({
+        key: 'srv:' + x.table + ':' + x.index,
+        cells: [{ v: x.address, mono: true }, { v: x.udpPort != null ? String(x.udpPort) : '514', mono: true },
+          { v: FACILITY_BY_CODE[x.facility] ? FACILITY_BY_CODE[x.facility].replace('local', 'Local ') : '\u2014' },
+          { v: x.description || '\u2014' }, { v: SEVERITY_WORDS[x.severityName] || '\u2014' },
+          { cellNode: actGroup([actBtnConfirm('Delete', (e) => panelWrite('logs', e.currentTarget, s, '/api/syslog/servers/delete', { table: x.table, index: x.index }, 'Delete ' + x.address), 'danger',
+            'Stop sending the log to ' + x.address)]), sig: 'del' }]
+      }))));
+  }
 
   function paintRestartsPanel(s, body, p) {
     if (!s._ktReconcile) clear(body);

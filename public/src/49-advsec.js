@@ -23,7 +23,7 @@
     sshcalg: (s, b, p) => paintSshcAlgPanel(s, b, p), fips: (s, b, p) => paintFipsPanel(s, b, p),
     supplicant: (s, b, p) => paintSupplicantPanel(s, b, p), locked: (s, b, p) => paintLockedPanel(s, b, p),
     webauth: (s, b, p) => paintWebAuthPanel(s, b, p), cacert: (s, b, p) => paintCaCertPanel(s, b, p),
-    carevoke: (s, b, p) => paintCaRevokePanel(s, b, p)
+    carevoke: (s, b, p) => paintCaRevokePanel(s, b, p), d1xvlan: (s, b, p) => paintVlanAuthPanel(s, b, p)
   };
   for (const k of Object.keys(ADVSEC_PAGES)) { SHARES_READER[k] = ['advsec']; KEYED_PANELS.add(k); }
 
@@ -688,6 +688,26 @@
       key: 'lk:' + r.key, cells: [{ v: portNameOf(s, r.ifIndex) }, { v: asOr(r.mac), mono: true }, { v: asOr(r.remainingSec) }]
     })));
     asNone(body, s, p, '_lkNone', 'No client is locked out. A client that fails web authentication too often waits out its quiet period here.', !list.length);
+  }
+
+  // 802.1X Properties' VLAN Authentication Table: every VLAN asks for
+  // 802.1X unless the switch lists it as unauthenticated.
+  function paintVlanAuthPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = asData(s, body, p, 'the VLAN authentication table');
+    if (!d) return;
+    if (d.vlansNoAuth == null) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch does not report its VLAN authentication table.')); return; }
+    const off = new Set(d.vlansNoAuth.map(String));
+    const vlans = ((s.health && s.health.vlans) || []).map((v) => ({ id: Number(v.index), name: v.name != null ? String(cellValue(v.name)).trim() : '' }))
+      .filter((v) => Number.isFinite(v.id)).sort((a, b) => a.id - b.id);
+    if (!s._ktReconcile) body.appendChild(subHead('VLAN Authentication Table', 'Off lets devices on that VLAN through without signing in, even on ports set to ask. The switch turns it off only on a VLAN with no untagged ports.').node);
+    mountInto(body, s, p, 'd1xvlan:list', ['VLAN ID', 'VLAN Name', 'Authentication'], vlans.map((v) => {
+      const on = !off.has(String(v.id));
+      return { key: 'va:' + v.id, cells: [{ v: String(v.id) }, { v: v.name },
+        toggleCell(on, (btn) => asWrite(s, btn, '/api/advsec/vlan-auth', { vlan: v.id, on: !on }, (on ? 'Turn off' : 'Turn on') + ' authentication on VLAN ' + v.id),
+          { label: 'Authentication on VLAN ' + v.id })] };
+    }));
+    asNone(body, s, p, '_vaNone', 'The switch reports no VLANs yet.', !vlans.length);
   }
 
   function paintWebAuthPanel(s, body, p) {

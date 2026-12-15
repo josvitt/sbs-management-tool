@@ -233,6 +233,39 @@ func (r *R) deleteRow(statusOID, what string) (M, error) {
 	return out, nil
 }
 
+// SetVlanAuth is the VLAN Authentication Table's Edit: on means 802.1X asks
+// on that VLAN (the switch's default, no row); off adds the VLAN to
+// rldot1xUnAuthenticatedVlanTable.
+func (r *R) SetVlanAuth(b map[string]any) (M, error) {
+	vid, err := wholeIn(b["vlan"], 1, 4094, "The VLAN")
+	if err != nil {
+		return nil, err
+	}
+	status := unauthVlans + ".1." + strconv.Itoa(vid)
+	if Truthy(b["on"]) {
+		out, err := r.deleteRow(status, "Authentication on VLAN "+strconv.Itoa(vid))
+		if err != nil {
+			return nil, err
+		}
+		out["vlan"], out["on"] = vid, true
+		return out, nil
+	}
+	active := func() bool { v := r.Int(status); return v != nil && *v == RowActive }
+	if active() {
+		return M{"vlan": vid, "on": false, "via": "already off", "refused": L{}}, nil
+	}
+	t, err := r.TryForms([]Form{
+		{"createAndGo", [][]SetVBAlias{{I(status, RowCreateAndGo)}}},
+		{"createAndWait, then active", [][]SetVBAlias{{I(status, RowCreateAndWait)}, {I(status, RowActive)}}},
+	}, func() (bool, error) { return active(), nil }, nil, false)
+	if err != nil {
+		return nil, Fail("Authentication off on VLAN " + strconv.Itoa(vid) + ": " + err.Error())
+	}
+	out := t.M()
+	out["vlan"], out["on"] = vid, false
+	return out, nil
+}
+
 // SetRadiusServerNas adds or changes a NAS secret key row (RADIUS Server
 // Keys' Secret Key Table): its address and its key, or the default key.
 func (r *R) SetRadiusServerNas(b map[string]any) (M, error) {

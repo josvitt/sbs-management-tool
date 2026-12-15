@@ -64,6 +64,7 @@ func (s *Server) readRoutes() {
 	s.readRoute("/api/lldp/overloading/port", func(r *reads.R, b map[string]any) (any, error) { return r.ReadLldpOverloadingPort(b["ifIndex"]) })
 	s.readRoute("/api/ports/udld/neighbours", func(r *reads.R, b map[string]any) (any, error) { return r.ReadUdldNeighbours() })
 	s.readRoute("/api/lldp/status", func(r *reads.R, b map[string]any) (any, error) { return r.ReadLldpStatus() })
+	s.readRoute("/api/lldp/statistics", func(r *reads.R, b map[string]any) (any, error) { return r.ReadLldpStatistics() })
 	s.readRoute("/api/lldp/local", func(r *reads.R, b map[string]any) (any, error) { return r.ReadLldpLocal(b["ifIndex"]) })
 	s.readRoute("/api/neighbours/status", func(r *reads.R, b map[string]any) (any, error) { return r.ReadNeighbours() })
 	s.readRoute("/api/vlan-extras/status", func(r *reads.R, b map[string]any) (any, error) { return r.ReadVlanExtras() })

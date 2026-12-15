@@ -198,8 +198,8 @@ func runAaa(k *labkit.Kit, a Args) int {
 	k.Section("RADIUS server", func() error {
 		key := "sbs-" + randHex(6)
 		row := func() map[string]any {
-			r := nums(radCol(7, radIP), radCol(8, radIP), radCol(12, radIP), radCol(13, radIP), radCol(14, radIP), radCol(5, radIP))
-			return map[string]any{"deadtime": r[0], "useGlobal": r[1], "priority": r[2], "status": r[3], "usage": r[4], "timeout": r[5]}
+			r := nums(radCol(7, radIP), radCol(8, radIP), radCol(12, radIP), radCol(13, radIP), radCol(14, radIP), radCol(5, radIP), radCol(15, radIP))
+			return map[string]any{"deadtime": r[0], "useGlobal": r[1], "priority": r[2], "status": r[3], "usage": r[4], "timeout": r[5], "forceMsgAuth": r[6]}
 		}
 		ports := labkit.M{"authPort": 1812, "acctPort": 1813}
 		with := func(m labkit.M) labkit.M {
@@ -216,6 +216,12 @@ func runAaa(k *labkit.Kit, a Args) int {
 		r = k.Post("/api/aaa/radius", with(labkit.M{"edit": true, "priority": 8, "timeout": 4, "useGlobalKey": false, "confirm": true, "usage": "all"}))
 		x = row()
 		k.Check("edit it: priority 8, timeout 4, used for all", r.HTTPOK && r.J("ok").B() && is1(x["status"], 1) && is1(x["priority"], 8) && is1(x["timeout"], 4) && is1(x["usage"], 3), orStr(r.Error(), labkit.JSON(x)))
+		r = k.Post("/api/aaa/radius", with(labkit.M{"edit": true, "useGlobalKey": false, "confirm": true, "forceMsgAuth": true}))
+		x = row()
+		k.Check("edit it: force message authenticator on", r.HTTPOK && r.J("ok").B() && is1(x["forceMsgAuth"], 1), orStr(r.Error(), labkit.JSON(x)))
+		r = k.Post("/api/aaa/radius", with(labkit.M{"edit": true, "useGlobalKey": false, "confirm": true, "forceMsgAuth": false}))
+		x = row()
+		k.Check("edit it: force message authenticator off", r.HTTPOK && r.J("ok").B() && is1(x["forceMsgAuth"], 2), orStr(r.Error(), labkit.JSON(x)))
 		r = k.Post("/api/aaa/radius/delete", with(labkit.M{}))
 		x = row()
 		k.Check("delete it", r.HTTPOK && r.J("ok").B() && x["status"] == nil, orStr(r.Error(), gone(x["status"])))
@@ -231,8 +237,8 @@ func runAaa(k *labkit.Kit, a Args) int {
 	k.Section("TACACS+ server", func() error {
 		key := "sbs-" + randHex(6)
 		row := func() map[string]any {
-			r := nums(tacCol(3, tacIP), tacCol(6, tacIP), tacCol(7, tacIP), tacCol(11, tacIP), tacCol(12, tacIP))
-			return map[string]any{"port": r[0], "timeout": r[1], "useGlobal": r[2], "priority": r[3], "status": r[4]}
+			r := nums(tacCol(3, tacIP), tacCol(6, tacIP), tacCol(7, tacIP), tacCol(11, tacIP), tacCol(12, tacIP), tacCol(4, tacIP))
+			return map[string]any{"port": r[0], "timeout": r[1], "useGlobal": r[2], "priority": r[3], "status": r[4], "connType": r[5]}
 		}
 		r := k.Post("/api/aaa/tacacs", labkit.M{"address": tacIP, "edit": false, "priority": 7, "timeout": 5, "useGlobalKey": false, "key": key, "confirm": true, "port": 49})
 		x := row()
@@ -240,6 +246,12 @@ func runAaa(k *labkit.Kit, a Args) int {
 		r = k.Post("/api/aaa/tacacs", labkit.M{"address": tacIP, "edit": true, "priority": 6, "timeout": 6, "useGlobalKey": false, "confirm": true, "port": 4949})
 		x = row()
 		k.Check("edit it: priority 6, timeout 6, port 4949", r.HTTPOK && r.J("ok").B() && is1(x["status"], 1) && is1(x["priority"], 6) && is1(x["timeout"], 6) && is1(x["port"], 4949), orStr(r.Error(), labkit.JSON(x)))
+		for _, single := range []bool{true, false} {
+			r = k.Post("/api/aaa/tacacs", labkit.M{"address": tacIP, "edit": true, "useGlobalKey": false, "confirm": true, "port": 4949, "singleConnection": single})
+			x = row()
+			want := map[bool]float64{true: 0, false: 1}[single]
+			k.Check("edit it: single connection "+onOff(single), r.HTTPOK && r.J("ok").B() && is1(x["connType"], want), orStr(r.Error(), labkit.JSON(x)))
+		}
 		r = k.Post("/api/aaa/tacacs/delete", labkit.M{"address": tacIP})
 		x = row()
 		k.Check("delete it", r.HTTPOK && r.J("ok").B() && x["status"] == nil, orStr(r.Error(), gone(x["status"])))

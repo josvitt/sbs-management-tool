@@ -1431,6 +1431,7 @@
     reboot: 'restart reload',
     mirror: 'mirror mirroring monitor session rspan remote span vlan',
     lldpovl: 'lldp overload overloaded tlv frame size',
+    arp: 'arp table age out aging clear entries mac ip neighbour',
     udldnbr: 'udld neighbour neighbours neighbor unidirectional',
     capture: 'pcap sniffer',
     cli: 'terminal console ssh telnet',

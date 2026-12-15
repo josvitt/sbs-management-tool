@@ -64,7 +64,13 @@ var budget = map[string]struct{ health, settings int64 }{
 	// names (reads/snmpengine.go).
 	// The port settings gaps (LACP, loopback, port security action, PoE unit
 	// table, port LEDs): +6.
-	"switch-253": {245, 544},
+	// The GUI field gaps (15 Dec 2026): the Remote Log Servers table walks
+	// the three syslog collector tables, Log Settings adds its scalars to
+	// the log read, and CDP Properties, ARP age out, option 82 pass through
+	// and storm control's bytes passed ride existing reads. The SSH Active
+	// User Table: +1, a walk of the SSH sessions. The 802.1X VLAN
+	// Authentication Table: +1.
+	"switch-253": {245, 556},
 	// C1300X: no vendor interface table, so the list of ports comes from
 	// IF-MIB, which lists the whole stack's ifIndex space.
 	// 2.105.0: 218 with the QoS additions and IPv6 first hop security together.
@@ -81,7 +87,13 @@ var budget = map[string]struct{ health, settings int64 }{
 	// The advanced Security pages: +23.
 	// The port settings gaps (LACP, loopback, port security action, PoE unit
 	// table, port LEDs): +3.
-	"switch-254": {360, 321},
+	// The GUI field gaps (15 Dec 2026): the Remote Log Servers table walks
+	// the three syslog collector tables, Log Settings adds its scalars to
+	// the log read, and CDP Properties, ARP age out, option 82 pass through
+	// and storm control's bytes passed ride existing reads. The SSH Active
+	// User Table: +1, a walk of the SSH sessions. The 802.1X VLAN
+	// Authentication Table: +1.
+	"switch-254": {360, 329},
 	// Two C1300 units as one stack: twice the ports, plus the stack's
 	// units, stacking ports and per-unit health (health/stack.go).
 	// The Watch > Statistics counters: +41. GVRP and the VLAN groups
@@ -100,7 +112,13 @@ var budget = map[string]struct{ health, settings int64 }{
 	// The advanced Security pages: +23.
 	// The port settings gaps (LACP, loopback, port security action, PoE unit
 	// table, port LEDs): +10.
-	"switch-stack": {170, 710},
+	// The GUI field gaps (15 Dec 2026): the Remote Log Servers table walks
+	// the three syslog collector tables, Log Settings adds its scalars to
+	// the log read, and CDP Properties, ARP age out, option 82 pass through
+	// and storm control's bytes passed ride existing reads. The SSH Active
+	// User Table: +1, a walk of the SSH sessions. The 802.1X VLAN
+	// Authentication Table: +1.
+	"switch-stack": {170, 726},
 }
 
 func measure(t *testing.T, name string, read func(db *mib.DB, target map[string]any)) int64 {

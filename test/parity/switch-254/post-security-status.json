@@ -15,57 +15,58 @@
  "expect": {
   "status": 200,
   "body": {
-   "vlanIds": [
-    1
-   ],
-   "ipsg": {
+   "arp": {
     "enabled": null,
-    "ports": [],
-    "bindings": []
+    "lists": [],
+    "logInterval": null,
+    "trusted": [],
+    "validation": null,
+    "vlans": []
+   },
+   "dhcp": {
+    "bindings": [],
+    "enabled": null,
+    "entries": null,
+    "file": null,
+    "passThrough": null,
+    "trusted": [],
+    "verifyMac": null,
+    "vlans": []
    },
    "dos": {
+    "denyRules": [],
+    "known": [],
+    "martians": [],
     "mode": null,
     "reservedMartian": null,
     "synFin": null,
     "synMode": null,
-    "synThreshold": null,
-    "synRecovery": null,
-    "known": [],
-    "martians": [],
     "synRates": [],
-    "denyRules": []
+    "synRecovery": null,
+    "synThreshold": null
    },
    "igmp": {
     "enabled": false,
-    "querier": null,
+    "groups": [],
     "hostAging": null,
-    "routerAging": null,
-    "vlans": [],
+    "querier": null,
     "queriers": [],
-    "groups": []
+    "routerAging": null,
+    "vlans": []
+   },
+   "ipsg": {
+    "bindings": [],
+    "enabled": null,
+    "ports": []
    },
    "mld": {
     "enabled": null,
-    "vlans": [],
-    "groups": []
+    "groups": [],
+    "vlans": []
    },
-   "dhcp": {
-    "enabled": null,
-    "file": null,
-    "verifyMac": null,
-    "entries": null,
-    "vlans": [],
-    "trusted": [],
-    "bindings": []
-   },
-   "arp": {
-    "enabled": null,
-    "logInterval": null,
-    "validation": null,
-    "vlans": [],
-    "trusted": [],
-    "lists": []
-   }
+   "vlanIds": [
+    1
+   ]
   }
  }
 }

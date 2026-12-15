@@ -391,6 +391,12 @@ func (r *R) SetPortSampling(p map[string]any) (M, error) {
 	if err != nil {
 		return nil, err
 	}
+	header := 0
+	if p["headerSize"] != nil && p["headerSize"] != "" {
+		if header, err = wholeNumber(p["headerSize"], "The maximum header size", 20, 256); err != nil {
+			return nil, err
+		}
+	}
 	f := r.readSflow()
 	var rc M
 	for _, x := range f["receivers"].(L) {
@@ -417,7 +423,11 @@ func (r *R) SetPortSampling(p map[string]any) (M, error) {
 			failure = Fail("ifIndex " + itoa(ifx) + " has no sFlow sampler on this switch.")
 			break
 		}
-		if err := r.SetVarbinds(I(sfFS+".3."+k, receiver), I(sfFS+".4."+k, rate)); err != nil {
+		vbs := []SetVBAlias{I(sfFS+".3."+k, receiver), I(sfFS+".4."+k, rate)}
+		if header != 0 {
+			vbs = append(vbs, I(sfFS+".5."+k, header))
+		}
+		if err := r.SetVarbinds(vbs...); err != nil {
 			failure = err
 			break
 		}
@@ -433,6 +443,9 @@ func (r *R) SetPortSampling(p map[string]any) (M, error) {
 		for _, d := range done {
 			k := samplerKey(d.(int))
 			was, wasCp := before[k], beforeCp[k]
+			if header != 0 && was != nil && Number(was["headerSize"]) > 0 {
+				_ = r.SetVarbinds(I(sfFS+".5."+k, int(Number(was["headerSize"]))))
+			}
 			if was != nil && Truthy(was["receiver"]) {
 				_ = r.SetVarbinds(I(sfFS+".3."+k, int(Number(was["receiver"]))), I(sfFS+".4."+k, int(Number(was["rate"]))))
 			} else {
@@ -448,7 +461,11 @@ func (r *R) SetPortSampling(p map[string]any) (M, error) {
 		}
 		return nil, Fail("The switch refused sampling, so the ports set before it were put back (" + failure.Error() + ").")
 	}
-	return M{"ifIndexes": done, "receiver": receiver, "rate": rate, "intervalSec": interval}, nil
+	out := M{"ifIndexes": done, "receiver": receiver, "rate": rate, "intervalSec": interval}
+	if header != 0 {
+		out["headerSize"] = header
+	}
+	return out, nil
 }
 
 // StopPortSampling is stopPortSampling.

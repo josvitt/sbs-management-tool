@@ -321,6 +321,28 @@
     ]);
   }
 
+  // ---- ARP: Entry Age Out and Clear ARP Table Entries ----
+
+  const ARP_CLEAR_CHOICES = [{ value: 'dynamic', label: 'Dynamic' }, { value: 'static', label: 'Static' }, { value: 'all', label: 'All' }];
+
+  function paintArpSettingsPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = readerReady(s, body, p, IPRT, 'the ARP settings');
+    if (!d) return;
+    const pick = selectInput(ARP_CLEAR_CHOICES, 'dynamic');
+    pick.setAttribute('aria-label', 'Which ARP entries to clear');
+    const go = actBtnConfirm('Clear', (e) => ripWrite(e.currentTarget, s, '/api/arp/clear', { what: pick.value }, 'Clear the ' + pick.value + ' ARP entries'), 'danger',
+      'Remove ARP entries from the switch now', { explain: 'The switch asks again with ARP the next time it needs to reach a device, usually within a second. Static entries you clear are gone until you add them again.' });
+    const clearBox = el('span', 'set-ctl');
+    clearBox.appendChild(pick);
+    clearBox.appendChild(go);
+    mountSettings(body, s, p, 'arpset:rows', [
+      settingRow('arpage', 'ARP entry age out', 'How long the switch keeps an ARP entry it has not heard from again. Default: 60000 seconds.',
+        d.arpAgeSec == null ? { v: 'Not reported' } : { cellNode: numberSet(d.arpAgeSec, 1, 40000000, (v, btn) => ripWrite(btn, s, '/api/arp/age', { ageSec: v }, 'Set the ARP entry age out'), 'ARP entry age out, seconds', { unit: 's', dflt: 60000, useDefault: true }), sig: 'age:' + d.arpAgeSec }),
+      settingRow('arpclear', 'Clear ARP table entries', 'Remove the dynamic, static or all entries from the ARP table now.', { cellNode: clearBox, sig: 'clear' })
+    ]);
+  }
+
   // ---- Policy Based Routing ----
 
   const pbrData = (d) => d.pbr || {};

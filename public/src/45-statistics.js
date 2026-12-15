@@ -193,9 +193,11 @@
     const d = readerReady(s, body, p, 'stats', 'the sFlow statistics');
     if (!d) return;
     const rows = d.sflow || [];
-    statCard(s, body, p, rows, 'The switch reports no sFlow statistics.',
+    // Clear All Interfaces Counters (rlsFlowStatisticsReset) is the reset.
+    noteOrTable(s, body, p, rows.slice().sort(byIfIndex), 'The switch reports no sFlow statistics.',
       'Packets each port sampled for sFlow and the datagrams it sent to the receiver. A port samples only once it is set to, under Maintain, Diagnostics, sFlow.',
-      () => statTable(s, body, p, 'stats:sflow', rows.slice().sort(byIfIndex), [['Packets Sampled', 'samples'], ['Datagrams Sent to Receiver', 'datagrams']]));
+      () => statTable(s, body, p, 'stats:sflow', rows.slice().sort(byIfIndex), [['Packets Sampled', 'samples'], ['Datagrams Sent to Receiver', 'datagrams']]),
+      () => resetBtn(s, 'stats', { what: 'sflow' }, 'every port\u2019s sFlow counters'));
   }
 
   // ---- Buffer Statistics ----

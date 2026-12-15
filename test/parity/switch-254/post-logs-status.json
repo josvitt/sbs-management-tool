@@ -15,36 +15,47 @@
  "expect": {
   "status": 200,
   "body": {
-   "levels": {
-    "buffer": null,
-    "flash": null,
-    "console": null
-   },
-   "file": {
-    "logged": null,
-    "ignored": null
-   },
-   "counts": null,
-   "entries": [],
-   "restarts": {
-    "pending": null,
-    "entries": []
-   },
-   "failedSignins": [],
-   "snmpAuth": {
-    "badCommunity": null,
-    "badCommunityUse": null,
-    "parseErrors": null,
-    "badSecurityLevel": 0,
-    "notInTime": 735,
-    "unknownUser": null,
-    "unknownEngine": null,
-    "wrongDigest": null,
-    "decryption": null
-   },
    "connections": {
     "tcp": [],
     "udp": []
+   },
+   "counts": null,
+   "entries": [],
+   "failedSignins": [],
+   "file": {
+    "ignored": null,
+    "logged": null
+   },
+   "levels": {
+    "buffer": null,
+    "console": null,
+    "flash": null
+   },
+   "restarts": {
+    "entries": [],
+    "pending": null
+   },
+   "servers": [],
+   "settings": {
+    "aggregationSec": null,
+    "aggregator": null,
+    "flashThreshold": null,
+    "milliseconds": null,
+    "origin": null,
+    "originText": null,
+    "showZone": null,
+    "timestamp": null
+   },
+   "snmpAuth": {
+    "badCommunity": null,
+    "badCommunityUse": null,
+    "badSecurityLevel": 0,
+    "decryption": null,
+    "notInTime": 735,
+    "parseErrors": null,
+    "unknownEngine": null,
+    "unknownUser": null,
+    "wrongDigest": null
    }
   }
  }

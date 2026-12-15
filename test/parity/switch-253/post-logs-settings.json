@@ -1,0 +1,23 @@
+{
+ "name": "POST /api/logs/settings",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/logs/settings",
+  "body": {
+   "aggregator": false,
+   "target": {
+    "host": "192.0.2.10"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "set": {
+    "aggregator": false
+   }
+  }
+ }
+}

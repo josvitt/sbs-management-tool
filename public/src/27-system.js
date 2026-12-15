@@ -42,7 +42,8 @@
   function dstWords(d) {
     if (!d || !d.mode) return 'not reported';
     if (d.mode === 'none') return 'off';
-    const how = d.mode === 'recurring' ? (d.rule && d.rule.preset === 'eu' ? 'EU rule' : (d.rule && d.rule.preset === 'usa' ? 'US rule' : 'every year')) : 'on set dates';
+    const how = d.mode === 'recurring' ? (d.rule && d.rule.preset === 'eu' ? 'EU rule' : (d.rule && d.rule.preset === 'usa' ? 'US rule' : 'every year'))
+      : (d.dates ? 'from ' + d.dates.start + ' to ' + d.dates.end : 'on set dates');
     return 'on, ' + how + (d.offsetMin ? ', ' + d.offsetMin + ' min' : '') + (d.code ? ' (' + d.code + ')' : '');
   }
 
@@ -361,10 +362,11 @@
       const d = ((s._system.data || {}).time || {}).dst || {};
       const rule = d.rule || null;
       const ruleSec = formSection('Rule');
-      // The switch's Daylight Savings Type choices, in its order (By dates is not offered yet).
+      // The switch's Daylight Savings Type choices, in its order.
       const mode = selectInput([{ label: 'Off', value: 'off' }, { label: 'USA: second Sunday of March to first Sunday of November', value: 'usa' },
-        { label: 'European: last Sunday of March to last Sunday of October', value: 'eu' }, { label: 'Recurring: my own rule', value: 'custom' }],
-      d.mode === 'none' ? 'off' : (rule ? rule.preset : 'off'));
+        { label: 'European: last Sunday of March to last Sunday of October', value: 'eu' }, { label: 'By dates: from one date to another', value: 'dates' },
+        { label: 'Recurring: my own rule', value: 'custom' }],
+      d.mode === 'none' ? 'off' : (d.mode === 'date' ? 'dates' : (rule ? rule.preset : 'off')));
       ruleSec.body.appendChild(field('Daylight savings type', mode));
       pane.appendChild(ruleSec.sec);
       // One section each for the start and the end, as a grid of fields.
@@ -380,6 +382,19 @@
         pane.appendChild(sec.sec);
         return { sec: sec.sec, value: () => ({ week: Number(w.value), day: Number(dd.value), month: Number(mm.value), time: t.value.trim() }) };
       };
+      // By dates: From and To, each a date and a time.
+      const dates = d.dates || {};
+      const datePoint = (title, at) => {
+        const sec = formSection(title);
+        const [dv, tv] = String(at || '').split(' ');
+        const day = el('input'); day.type = 'date'; day.value = dv || ''; day.setAttribute('aria-label', title + ' date');
+        const t = textInput(tv || '02:00', '02:00'); t.size = 5; t.setAttribute('aria-label', title + ' time');
+        sec.body.appendChild(field('Date', day)); sec.body.appendChild(field('Time', t));
+        pane.appendChild(sec.sec);
+        return { sec: sec.sec, value: () => day.value + ' ' + t.value.trim() };
+      };
+      const dStart = datePoint('From', dates.start);
+      const dEnd = datePoint('To', dates.end);
       const start = point('From', rule && rule.start, { week: 2, day: 1, month: 3, time: '02:00' });
       const end = point('To', rule && rule.end, { week: 1, day: 1, month: 11, time: '02:00' });
       const extra = formSection('While it is on');
@@ -390,6 +405,7 @@
       pane.appendChild(extra.sec);
       const sync = () => {
         start.sec.hidden = end.sec.hidden = mode.value !== 'custom';
+        dStart.sec.hidden = dEnd.sec.hidden = mode.value !== 'dates';
         extra.sec.hidden = mode.value === 'off';
       };
       mode.addEventListener('change', sync); sync();
@@ -397,11 +413,12 @@
       apply.addEventListener('click', (e) => {
         const on = mode.value !== 'off';
         const body = !on ? { on: false } : Object.assign({ on: true, offsetMin: Number(off.value), code: code.value.trim() },
-          mode.value === 'custom' ? { start: start.value(), end: end.value() } : { preset: mode.value });
+          mode.value === 'custom' ? { start: start.value(), end: end.value() }
+            : (mode.value === 'dates' ? { dates: { start: dStart.value(), end: dEnd.value() } } : { preset: mode.value }));
         panelWrite('system', e.currentTarget, s, '/api/system/summer-time', body, 'Set daylight savings', closePopoutOf(pane));
       });
       pane.appendChild(actions);
-      pane.appendChild(el('div', 'card-sub', 'Times are the switch’s local time. A rule that changes on set dates instead of every year is not offered here yet.'));
+      pane.appendChild(el('div', 'card-sub', 'Times are the switch’s local time. By dates applies once, between the two dates; the other types repeat every year.'));
     } };
   }
 

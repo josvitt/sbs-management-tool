@@ -28,6 +28,8 @@ const (
 	ripDefInf   = V + ".26.3.7.0" // rlRip2GlobalDefInfOriginate
 	ripEnable   = V + ".26.9.0"   // rsRipEnable
 	arpProxyOID = V + ".26.4.3.0" // rsArpProxy
+	arpAgeOID   = V + ".26.4.2.0" // rsArpInactiveTimeOut, seconds (Unsigned32)
+	arpClearOID = V + ".26.4.1.0" // rsArpDeleteTable
 	stdAclTable = V + ".207.1.1"
 	stdAclFree  = V + ".207.2.0"
 	routeMapTbl = V + ".227.1.1"
@@ -89,7 +91,7 @@ func ipIndex(ix []int, i int) (string, bool) {
 func (r *R) ReadIpRouting() (any, error) {
 	s, err := r.GetScalars([]KV{{"rip", ripEnable}, {"passive", ripPassive}, {"defInf", ripDefInf}, {"defMetric", ripDefMet},
 		{"arpProxy", arpProxyOID}, {"ipdt", ipdtRoot + ".1.0"}, {"ipdtCount", ipdtRoot + ".2.0"},
-		{"ipdtInterval", ipdtRoot + ".3.0"}, {"ipdtDelay", ipdtRoot + ".4.0"}, {"pbrMax", V + ".29.8.28.9.0"}}, 0)
+		{"ipdtInterval", ipdtRoot + ".3.0"}, {"ipdtDelay", ipdtRoot + ".4.0"}, {"pbrMax", V + ".29.8.28.9.0"}, {"arpAge", arpAgeOID}}, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -110,7 +112,7 @@ func (r *R) ReadIpRouting() (any, error) {
 		return nil, err
 	}
 	pbr["maxRoutes"] = Num(s["pbrMax"])
-	return M{"rip": rip, "arpProxy": Named(map[int]string{1: "on", 2: "off"}, s["arpProxy"]) == "on",
+	return M{"rip": rip, "arpProxy": Named(map[int]string{1: "on", 2: "off"}, s["arpProxy"]) == "on", "arpAgeSec": Num(s["arpAge"]),
 		"accessLists": acls, "pbr": pbr, "ipdt": ipdt}, nil
 }
 

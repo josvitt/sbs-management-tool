@@ -145,6 +145,14 @@ func aaaPlan(b map[string]any, radius bool) ([]any, bool, error) {
 			vbs = append(vbs, integer(col["usage"], float64(v)))
 		}
 	}
+	// Force Message Authenticator (RADIUS, TruthValue) and Single
+	// Connection (TACACS+, rlTacacsSingleConnection 0, per session 1).
+	if v, has := b["forceMsgAuth"]; radius && has && v != nil {
+		vbs = append(vbs, integer(15, map[bool]float64{true: 1, false: 2}[reads.Truthy(v)]))
+	}
+	if v, has := b["singleConnection"]; !radius && has && v != nil {
+		vbs = append(vbs, integer(4, map[bool]float64{true: 0, false: 1}[reads.Truthy(v)]))
+	}
 	if reads.Truthy(b["useGlobalKey"]) {
 		vbs = append(vbs, integer(col["useGlobalKey"], 1))
 	} else if key, has := b["key"]; has && key != nil && key != "" {

@@ -46,6 +46,8 @@ const (
 	suppActive   = V + ".95.33.1"  // INDEX { name }
 	suppActivate = V + ".95.31.0"
 	lockedTable  = V + ".95.28.1" // INDEX { port, MAC }
+	unauthVlans  = V + ".95.7.1"  // rldot1xUnAuthenticatedVlanTable, INDEX { VLAN }: a row = no 802.1X on that VLAN
+	unauthVlanOK = V + ".95.6.0"  // rldot1xUnAuthenticatedVlanSupported
 	wbaImageInfo = V + ".230.4.1"
 	wbaData      = V + ".230.3.1"
 )
@@ -430,11 +432,28 @@ func (r *R) readWba() M {
 }
 
 // ReadAdvsec is the advanced Security pages' reader.
+// readUnauthVlans is the VLAN Authentication Table's exceptions: the VLANs
+// where 802.1X does not ask (Authentication off). Every other VLAN asks.
+// Nil when the switch does not have the table.
+func (r *R) readUnauthVlans(supported any) any {
+	if supported != nil && Number(supported) != 1 {
+		return nil
+	}
+	out := L{}
+	rows, _ := r.WalkColumns(unauthVlans, []int{1})
+	for _, w := range rows {
+		if len(w.Index) == 1 && Number(w.Cols[1]) == RowActive {
+			out = append(out, w.Index[0])
+		}
+	}
+	return out
+}
+
 func (r *R) ReadAdvsec() (any, error) {
-	fips, _ := r.GetScalars([]KV{{"fips", fipsModeOID}}, 0)
+	fips, _ := r.GetScalars([]KV{{"fips", fipsModeOID}, {"unauthOK", unauthVlanOK}}, 0)
 	return M{"radiusServer": r.readRadiusServer(), "radiusStats": r.readRadiusStats(), "das": r.readDas(),
 		"keyChains": r.readKeyChains(), "sshClient": r.readSshClient(), "supplicants": r.readSupplicants(),
-		"locked": r.readLocked(), "revocations": r.readRevocations(), "ssd": r.readSsd(), "wba": r.readWba(),
+		"locked": r.readLocked(), "vlansNoAuth": r.readUnauthVlans(fips["unauthOK"]), "revocations": r.readRevocations(), "ssd": r.readSsd(), "wba": r.readWba(),
 		"fips": NamedOrNil(map[int]string{1: "enabled", 2: "disabled"}, fips["fips"])}, nil
 }
 

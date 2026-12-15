@@ -308,14 +308,14 @@ func runMonitor(k *labkit.Kit, a Args) int {
 			d = "via " + via(r1)
 		}
 		k.Check("collector "+idx.S()+" set", r1.HTTPOK && r1.J("address").S() == "192.0.2.60", d)
-		r2 := k.Post("/api/monitor/sflow/port", labkit.M{"ifIndexes": []any{p}, "receiver": idx.V, "rate": 4096, "intervalSec": 30})
+		r2 := k.Post("/api/monitor/sflow/port", labkit.M{"ifIndexes": []any{p}, "receiver": idx.V, "rate": 4096, "intervalSec": 30, "headerSize": 96})
 		s2 := k.Post("/api/monitor/status", nil)
 		fsx, cpx := byIf(s2.J("sflow", "samplers")), byIf(s2.J("sflow", "pollers"))
 		d = r2.Error()
 		if d == "" {
 			d = labkit.JSON(labkit.M{"fsx": fsx.V, "cpx": cpx.V})
 		}
-		k.Check("gi1/0/"+ps+" samples to it", r2.HTTPOK && fsx.G("receiver").Eq(idx.V) && fsx.G("rate").Eq(4096) && cpx.G("receiver").Eq(idx.V) && cpx.G("intervalSec").Eq(30), d)
+		k.Check("gi1/0/"+ps+" samples to it", r2.HTTPOK && fsx.G("receiver").Eq(idx.V) && fsx.G("rate").Eq(4096) && fsx.G("headerSize").Eq(96) && cpx.G("receiver").Eq(idx.V) && cpx.G("intervalSec").Eq(30), d)
 		lines := area()
 		var sl []string
 		sampling := 0

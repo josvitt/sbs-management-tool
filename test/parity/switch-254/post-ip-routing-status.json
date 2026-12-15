@@ -16,6 +16,7 @@
   "status": 200,
   "body": {
    "accessLists": [],
+   "arpAgeSec": null,
    "arpProxy": false,
    "ipdt": {
     "autoSource": null,

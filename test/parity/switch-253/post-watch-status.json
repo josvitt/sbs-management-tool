@@ -15,49 +15,166 @@
  "expect": {
   "status": 200,
   "body": {
+   "aclDenies": {
+    "other": 0,
+    "ports": [
+     {
+      "denied": 0,
+      "ifIndex": 1
+     },
+     {
+      "denied": 0,
+      "ifIndex": 2
+     },
+     {
+      "denied": 0,
+      "ifIndex": 3
+     },
+     {
+      "denied": 0,
+      "ifIndex": 4
+     },
+     {
+      "denied": 0,
+      "ifIndex": 5
+     },
+     {
+      "denied": 0,
+      "ifIndex": 6
+     },
+     {
+      "denied": 0,
+      "ifIndex": 7
+     },
+     {
+      "denied": 0,
+      "ifIndex": 8
+     },
+     {
+      "denied": 0,
+      "ifIndex": 9
+     },
+     {
+      "denied": 0,
+      "ifIndex": 10
+     },
+     {
+      "denied": 0,
+      "ifIndex": 11
+     },
+     {
+      "denied": 0,
+      "ifIndex": 12
+     },
+     {
+      "denied": 0,
+      "ifIndex": 13
+     },
+     {
+      "denied": 0,
+      "ifIndex": 14
+     },
+     {
+      "denied": 0,
+      "ifIndex": 15
+     },
+     {
+      "denied": 0,
+      "ifIndex": 16
+     },
+     {
+      "denied": 0,
+      "ifIndex": 17
+     },
+     {
+      "denied": 0,
+      "ifIndex": 18
+     },
+     {
+      "denied": 0,
+      "ifIndex": 19
+     },
+     {
+      "denied": 0,
+      "ifIndex": 20
+     },
+     {
+      "denied": 0,
+      "ifIndex": 21
+     },
+     {
+      "denied": 0,
+      "ifIndex": 22
+     },
+     {
+      "denied": 0,
+      "ifIndex": 23
+     },
+     {
+      "denied": 0,
+      "ifIndex": 24
+     },
+     {
+      "denied": 0,
+      "ifIndex": 49
+     },
+     {
+      "denied": 0,
+      "ifIndex": 50
+     },
+     {
+      "denied": 0,
+      "ifIndex": 51
+     },
+     {
+      "denied": 0,
+      "ifIndex": 52
+     }
+    ]
+   },
    "queues": [
     {
      "ifIndex": 1,
      "queues": [
       {
+       "droppedPackets": 0,
        "queue": 1,
-       "txPackets": 75742,
-       "droppedPackets": 0
+       "txPackets": 75742
       },
       {
+       "droppedPackets": 0,
        "queue": 2,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 3,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 4,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 5,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 6,
-       "txPackets": 1411,
-       "droppedPackets": 0
+       "txPackets": 1411
       },
       {
+       "droppedPackets": 0,
        "queue": 7,
-       "txPackets": 133832,
-       "droppedPackets": 0
+       "txPackets": 133832
       },
       {
+       "droppedPackets": 0,
        "queue": 8,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       }
      ]
     },
@@ -65,44 +182,44 @@
      "ifIndex": 2,
      "queues": [
       {
+       "droppedPackets": 0,
        "queue": 1,
-       "txPackets": 10921,
-       "droppedPackets": 0
+       "txPackets": 10921
       },
       {
+       "droppedPackets": 0,
        "queue": 2,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 3,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 4,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 5,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 6,
-       "txPackets": 288,
-       "droppedPackets": 0
+       "txPackets": 288
       },
       {
+       "droppedPackets": 0,
        "queue": 7,
-       "txPackets": 134648,
-       "droppedPackets": 0
+       "txPackets": 134648
       },
       {
+       "droppedPackets": 0,
        "queue": 8,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       }
      ]
     },
@@ -110,44 +227,44 @@
      "ifIndex": 3,
      "queues": [
       {
+       "droppedPackets": 0,
        "queue": 1,
-       "txPackets": 35033493,
-       "droppedPackets": 0
+       "txPackets": 35033493
       },
       {
+       "droppedPackets": 0,
        "queue": 2,
-       "txPackets": 44,
-       "droppedPackets": 0
+       "txPackets": 44
       },
       {
+       "droppedPackets": 0,
        "queue": 3,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 4,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 5,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 6,
-       "txPackets": 2621250,
-       "droppedPackets": 0
+       "txPackets": 2621250
       },
       {
+       "droppedPackets": 0,
        "queue": 7,
-       "txPackets": 132827,
-       "droppedPackets": 0
+       "txPackets": 132827
       },
       {
+       "droppedPackets": 0,
        "queue": 8,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       }
      ]
     },
@@ -155,44 +272,44 @@
      "ifIndex": 4,
      "queues": [
       {
+       "droppedPackets": 0,
        "queue": 1,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 2,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 3,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 4,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 5,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 6,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 7,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 8,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       }
      ]
     },
@@ -200,44 +317,44 @@
      "ifIndex": 5,
      "queues": [
       {
+       "droppedPackets": 0,
        "queue": 1,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 2,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 3,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 4,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 5,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 6,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 7,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 8,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       }
      ]
     },
@@ -245,44 +362,44 @@
      "ifIndex": 6,
      "queues": [
       {
+       "droppedPackets": 0,
        "queue": 1,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 2,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 3,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 4,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 5,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 6,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 7,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 8,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       }
      ]
     },
@@ -290,44 +407,44 @@
      "ifIndex": 7,
      "queues": [
       {
+       "droppedPackets": 0,
        "queue": 1,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 2,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 3,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 4,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 5,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 6,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 7,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 8,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       }
      ]
     },
@@ -335,44 +452,44 @@
      "ifIndex": 8,
      "queues": [
       {
+       "droppedPackets": 0,
        "queue": 1,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 2,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 3,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 4,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 5,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 6,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 7,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 8,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       }
      ]
     },
@@ -380,44 +497,44 @@
      "ifIndex": 9,
      "queues": [
       {
+       "droppedPackets": 0,
        "queue": 1,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 2,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 3,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 4,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 5,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 6,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 7,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 8,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       }
      ]
     },
@@ -425,44 +542,44 @@
      "ifIndex": 10,
      "queues": [
       {
+       "droppedPackets": 0,
        "queue": 1,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 2,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 3,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 4,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 5,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 6,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 7,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 8,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       }
      ]
     },
@@ -470,44 +587,44 @@
      "ifIndex": 11,
      "queues": [
       {
+       "droppedPackets": 0,
        "queue": 1,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 2,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 3,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 4,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 5,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 6,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 7,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 8,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       }
      ]
     },
@@ -515,44 +632,44 @@
      "ifIndex": 12,
      "queues": [
       {
+       "droppedPackets": 0,
        "queue": 1,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 2,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 3,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 4,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 5,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 6,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 7,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 8,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       }
      ]
     },
@@ -560,44 +677,44 @@
      "ifIndex": 13,
      "queues": [
       {
+       "droppedPackets": 0,
        "queue": 1,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 2,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 3,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 4,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 5,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 6,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 7,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 8,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       }
      ]
     },
@@ -605,44 +722,44 @@
      "ifIndex": 14,
      "queues": [
       {
+       "droppedPackets": 0,
        "queue": 1,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 2,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 3,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 4,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 5,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 6,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 7,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 8,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       }
      ]
     },
@@ -650,44 +767,44 @@
      "ifIndex": 15,
      "queues": [
       {
+       "droppedPackets": 0,
        "queue": 1,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 2,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 3,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 4,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 5,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 6,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 7,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 8,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       }
      ]
     },
@@ -695,44 +812,44 @@
      "ifIndex": 16,
      "queues": [
       {
+       "droppedPackets": 0,
        "queue": 1,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 2,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 3,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 4,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 5,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 6,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 7,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 8,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       }
      ]
     },
@@ -740,44 +857,44 @@
      "ifIndex": 17,
      "queues": [
       {
+       "droppedPackets": 0,
        "queue": 1,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 2,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 3,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 4,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 5,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 6,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 7,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 8,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       }
      ]
     },
@@ -785,44 +902,44 @@
      "ifIndex": 18,
      "queues": [
       {
+       "droppedPackets": 0,
        "queue": 1,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 2,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 3,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 4,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 5,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 6,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 7,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 8,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       }
      ]
     },
@@ -830,44 +947,44 @@
      "ifIndex": 19,
      "queues": [
       {
+       "droppedPackets": 0,
        "queue": 1,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 2,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 3,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 4,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 5,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 6,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 7,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 8,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       }
      ]
     },
@@ -875,44 +992,44 @@
      "ifIndex": 20,
      "queues": [
       {
+       "droppedPackets": 0,
        "queue": 1,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 2,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 3,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 4,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 5,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 6,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 7,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 8,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       }
      ]
     },
@@ -920,44 +1037,44 @@
      "ifIndex": 21,
      "queues": [
       {
+       "droppedPackets": 0,
        "queue": 1,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 2,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 3,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 4,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 5,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 6,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 7,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 8,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       }
      ]
     },
@@ -965,44 +1082,44 @@
      "ifIndex": 22,
      "queues": [
       {
+       "droppedPackets": 0,
        "queue": 1,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 2,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 3,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 4,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 5,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 6,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 7,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 8,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       }
      ]
     },
@@ -1010,44 +1127,44 @@
      "ifIndex": 23,
      "queues": [
       {
+       "droppedPackets": 0,
        "queue": 1,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 2,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 3,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 4,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 5,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 6,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 7,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 8,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       }
      ]
     },
@@ -1055,44 +1172,44 @@
      "ifIndex": 24,
      "queues": [
       {
+       "droppedPackets": 0,
        "queue": 1,
-       "txPackets": 13667902,
-       "droppedPackets": 0
+       "txPackets": 13667902
       },
       {
+       "droppedPackets": 0,
        "queue": 2,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 3,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 4,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 5,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 6,
-       "txPackets": 4542,
-       "droppedPackets": 0
+       "txPackets": 4542
       },
       {
+       "droppedPackets": 0,
        "queue": 7,
-       "txPackets": 441673,
-       "droppedPackets": 0
+       "txPackets": 441673
       },
       {
+       "droppedPackets": 0,
        "queue": 8,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       }
      ]
     },
@@ -1100,44 +1217,44 @@
      "ifIndex": 49,
      "queues": [
       {
+       "droppedPackets": 0,
        "queue": 1,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 2,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 3,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 4,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 5,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 6,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 7,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 8,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       }
      ]
     },
@@ -1145,44 +1262,44 @@
      "ifIndex": 50,
      "queues": [
       {
+       "droppedPackets": 0,
        "queue": 1,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 2,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 3,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 4,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 5,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 6,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 7,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 8,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       }
      ]
     },
@@ -1190,44 +1307,44 @@
      "ifIndex": 51,
      "queues": [
       {
+       "droppedPackets": 0,
        "queue": 1,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 2,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 3,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 4,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 5,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 6,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 7,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 8,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       }
      ]
     },
@@ -1235,1259 +1352,1310 @@
      "ifIndex": 52,
      "queues": [
       {
+       "droppedPackets": 0,
        "queue": 1,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 2,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 3,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 4,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 5,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 6,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 7,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       },
       {
+       "droppedPackets": 0,
        "queue": 8,
-       "txPackets": 0,
-       "droppedPackets": 0
+       "txPackets": 0
       }
      ]
-    }
-   ],
-   "storm": [
-    {
-     "ifIndex": 1,
-     "traffic": "broadcast",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 1,
-     "traffic": "multicastRegistered",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 1,
-     "traffic": "multicastUnregistered",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 1,
-     "traffic": "multicastAll",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 1,
-     "traffic": "unknownUnicast",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 1,
-     "traffic": "all",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 2,
-     "traffic": "broadcast",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 2,
-     "traffic": "multicastRegistered",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 2,
-     "traffic": "multicastUnregistered",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 2,
-     "traffic": "multicastAll",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 2,
-     "traffic": "unknownUnicast",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 2,
-     "traffic": "all",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 3,
-     "traffic": "broadcast",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 3,
-     "traffic": "multicastRegistered",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 3,
-     "traffic": "multicastUnregistered",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 3,
-     "traffic": "multicastAll",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 3,
-     "traffic": "unknownUnicast",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 3,
-     "traffic": "all",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 4,
-     "traffic": "broadcast",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 4,
-     "traffic": "multicastRegistered",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 4,
-     "traffic": "multicastUnregistered",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 4,
-     "traffic": "multicastAll",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 4,
-     "traffic": "unknownUnicast",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 4,
-     "traffic": "all",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 5,
-     "traffic": "broadcast",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 5,
-     "traffic": "multicastRegistered",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 5,
-     "traffic": "multicastUnregistered",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 5,
-     "traffic": "multicastAll",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 5,
-     "traffic": "unknownUnicast",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 5,
-     "traffic": "all",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 6,
-     "traffic": "broadcast",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 6,
-     "traffic": "multicastRegistered",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 6,
-     "traffic": "multicastUnregistered",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 6,
-     "traffic": "multicastAll",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 6,
-     "traffic": "unknownUnicast",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 6,
-     "traffic": "all",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 7,
-     "traffic": "broadcast",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 7,
-     "traffic": "multicastRegistered",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 7,
-     "traffic": "multicastUnregistered",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 7,
-     "traffic": "multicastAll",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 7,
-     "traffic": "unknownUnicast",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 7,
-     "traffic": "all",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 8,
-     "traffic": "broadcast",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 8,
-     "traffic": "multicastRegistered",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 8,
-     "traffic": "multicastUnregistered",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 8,
-     "traffic": "multicastAll",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 8,
-     "traffic": "unknownUnicast",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 8,
-     "traffic": "all",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 9,
-     "traffic": "broadcast",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 9,
-     "traffic": "multicastRegistered",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 9,
-     "traffic": "multicastUnregistered",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 9,
-     "traffic": "multicastAll",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 9,
-     "traffic": "unknownUnicast",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 9,
-     "traffic": "all",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 10,
-     "traffic": "broadcast",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 10,
-     "traffic": "multicastRegistered",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 10,
-     "traffic": "multicastUnregistered",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 10,
-     "traffic": "multicastAll",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 10,
-     "traffic": "unknownUnicast",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 10,
-     "traffic": "all",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 11,
-     "traffic": "broadcast",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 11,
-     "traffic": "multicastRegistered",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 11,
-     "traffic": "multicastUnregistered",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 11,
-     "traffic": "multicastAll",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 11,
-     "traffic": "unknownUnicast",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 11,
-     "traffic": "all",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 12,
-     "traffic": "broadcast",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 12,
-     "traffic": "multicastRegistered",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 12,
-     "traffic": "multicastUnregistered",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 12,
-     "traffic": "multicastAll",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 12,
-     "traffic": "unknownUnicast",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 12,
-     "traffic": "all",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 13,
-     "traffic": "broadcast",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 13,
-     "traffic": "multicastRegistered",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 13,
-     "traffic": "multicastUnregistered",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 13,
-     "traffic": "multicastAll",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 13,
-     "traffic": "unknownUnicast",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 13,
-     "traffic": "all",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 14,
-     "traffic": "broadcast",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 14,
-     "traffic": "multicastRegistered",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 14,
-     "traffic": "multicastUnregistered",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 14,
-     "traffic": "multicastAll",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 14,
-     "traffic": "unknownUnicast",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 14,
-     "traffic": "all",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 15,
-     "traffic": "broadcast",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 15,
-     "traffic": "multicastRegistered",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 15,
-     "traffic": "multicastUnregistered",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 15,
-     "traffic": "multicastAll",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 15,
-     "traffic": "unknownUnicast",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 15,
-     "traffic": "all",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 16,
-     "traffic": "broadcast",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 16,
-     "traffic": "multicastRegistered",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 16,
-     "traffic": "multicastUnregistered",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 16,
-     "traffic": "multicastAll",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 16,
-     "traffic": "unknownUnicast",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 16,
-     "traffic": "all",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 17,
-     "traffic": "broadcast",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 17,
-     "traffic": "multicastRegistered",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 17,
-     "traffic": "multicastUnregistered",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 17,
-     "traffic": "multicastAll",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 17,
-     "traffic": "unknownUnicast",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 17,
-     "traffic": "all",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 18,
-     "traffic": "broadcast",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 18,
-     "traffic": "multicastRegistered",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 18,
-     "traffic": "multicastUnregistered",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 18,
-     "traffic": "multicastAll",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 18,
-     "traffic": "unknownUnicast",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 18,
-     "traffic": "all",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 19,
-     "traffic": "broadcast",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 19,
-     "traffic": "multicastRegistered",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 19,
-     "traffic": "multicastUnregistered",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 19,
-     "traffic": "multicastAll",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 19,
-     "traffic": "unknownUnicast",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 19,
-     "traffic": "all",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 20,
-     "traffic": "broadcast",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 20,
-     "traffic": "multicastRegistered",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 20,
-     "traffic": "multicastUnregistered",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 20,
-     "traffic": "multicastAll",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 20,
-     "traffic": "unknownUnicast",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 20,
-     "traffic": "all",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 21,
-     "traffic": "broadcast",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 21,
-     "traffic": "multicastRegistered",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 21,
-     "traffic": "multicastUnregistered",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 21,
-     "traffic": "multicastAll",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 21,
-     "traffic": "unknownUnicast",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 21,
-     "traffic": "all",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 22,
-     "traffic": "broadcast",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 22,
-     "traffic": "multicastRegistered",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 22,
-     "traffic": "multicastUnregistered",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 22,
-     "traffic": "multicastAll",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 22,
-     "traffic": "unknownUnicast",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 22,
-     "traffic": "all",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 23,
-     "traffic": "broadcast",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 23,
-     "traffic": "multicastRegistered",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 23,
-     "traffic": "multicastUnregistered",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 23,
-     "traffic": "multicastAll",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 23,
-     "traffic": "unknownUnicast",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 23,
-     "traffic": "all",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 24,
-     "traffic": "broadcast",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 24,
-     "traffic": "multicastRegistered",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 24,
-     "traffic": "multicastUnregistered",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 24,
-     "traffic": "multicastAll",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 24,
-     "traffic": "unknownUnicast",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 24,
-     "traffic": "all",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 49,
-     "traffic": "broadcast",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 49,
-     "traffic": "multicastRegistered",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 49,
-     "traffic": "multicastUnregistered",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 49,
-     "traffic": "multicastAll",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 49,
-     "traffic": "unknownUnicast",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 49,
-     "traffic": "all",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 50,
-     "traffic": "broadcast",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 50,
-     "traffic": "multicastRegistered",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 50,
-     "traffic": "multicastUnregistered",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 50,
-     "traffic": "multicastAll",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 50,
-     "traffic": "unknownUnicast",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 50,
-     "traffic": "all",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 51,
-     "traffic": "broadcast",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 51,
-     "traffic": "multicastRegistered",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 51,
-     "traffic": "multicastUnregistered",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 51,
-     "traffic": "multicastAll",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 51,
-     "traffic": "unknownUnicast",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 51,
-     "traffic": "all",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 52,
-     "traffic": "broadcast",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 52,
-     "traffic": "multicastRegistered",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 52,
-     "traffic": "multicastUnregistered",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 52,
-     "traffic": "multicastAll",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 52,
-     "traffic": "unknownUnicast",
-     "droppedBytes": 0,
-     "lastDrop": null
-    },
-    {
-     "ifIndex": 52,
-     "traffic": "all",
-     "droppedBytes": 0,
-     "lastDrop": null
-    }
-   ],
-   "sfp": [],
-   "tcam": [
-    {
-     "profile": "tcam0",
-     "pool": "misc",
-     "minimum": 0,
-     "fixed": 36,
-     "inUse": 122,
-     "size": 938
-    },
-    {
-     "profile": "tcam1",
-     "pool": "router",
-     "minimum": 36,
-     "fixed": 0,
-     "inUse": 8,
-     "size": 132
     }
    ],
    "routes": [
     {
-     "type": "ipv4",
      "inUse": 8,
      "inUseHw": 8,
      "max": 896,
-     "maxHw": 896
+     "maxHw": 896,
+     "type": "ipv4"
     },
     {
-     "type": "ipv6",
      "inUse": 0,
      "inUseHw": 0,
      "max": 224,
-     "maxHw": 896
+     "maxHw": 896,
+     "type": "ipv6"
     },
     {
-     "type": "ipmv4",
      "inUse": 0,
      "inUseHw": 0,
      "max": 448,
-     "maxHw": 896
+     "maxHw": 896,
+     "type": "ipmv4"
     },
     {
-     "type": "ipmv6",
      "inUse": 0,
      "inUseHw": 0,
      "max": 112,
-     "maxHw": 896
+     "maxHw": 896,
+     "type": "ipmv6"
     },
     {
-     "type": "nonIp",
      "inUse": 36,
      "inUseHw": 36,
      "max": 938,
-     "maxHw": 938
+     "maxHw": 938,
+     "type": "nonIp"
     },
     {
-     "type": "ipv4Policy",
      "inUse": 0,
      "inUseHw": 0,
      "max": 12,
-     "maxHw": 48
+     "maxHw": 48,
+     "type": "ipv4Policy"
     },
     {
-     "type": "ipv6Policy",
      "inUse": 0,
      "inUseHw": 0,
      "max": 12,
-     "maxHw": 48
+     "maxHw": 48,
+     "type": "ipv6Policy"
     },
     {
-     "type": "vlanMapping",
      "inUse": 0,
      "inUseHw": 0,
      "max": 0,
-     "maxHw": 0
+     "maxHw": 0,
+     "type": "vlanMapping"
     },
     {
-     "type": "totalCount",
      "inUse": 8,
      "inUseHw": 8,
      "max": 896,
-     "maxHw": 896
+     "maxHw": 896,
+     "type": "totalCount"
     }
    ],
-   "aclDenies": {
-    "ports": [
-     {
-      "ifIndex": 1,
-      "denied": 0
-     },
-     {
-      "ifIndex": 2,
-      "denied": 0
-     },
-     {
-      "ifIndex": 3,
-      "denied": 0
-     },
-     {
-      "ifIndex": 4,
-      "denied": 0
-     },
-     {
-      "ifIndex": 5,
-      "denied": 0
-     },
-     {
-      "ifIndex": 6,
-      "denied": 0
-     },
-     {
-      "ifIndex": 7,
-      "denied": 0
-     },
-     {
-      "ifIndex": 8,
-      "denied": 0
-     },
-     {
-      "ifIndex": 9,
-      "denied": 0
-     },
-     {
-      "ifIndex": 10,
-      "denied": 0
-     },
-     {
-      "ifIndex": 11,
-      "denied": 0
-     },
-     {
-      "ifIndex": 12,
-      "denied": 0
-     },
-     {
-      "ifIndex": 13,
-      "denied": 0
-     },
-     {
-      "ifIndex": 14,
-      "denied": 0
-     },
-     {
-      "ifIndex": 15,
-      "denied": 0
-     },
-     {
-      "ifIndex": 16,
-      "denied": 0
-     },
-     {
-      "ifIndex": 17,
-      "denied": 0
-     },
-     {
-      "ifIndex": 18,
-      "denied": 0
-     },
-     {
-      "ifIndex": 19,
-      "denied": 0
-     },
-     {
-      "ifIndex": 20,
-      "denied": 0
-     },
-     {
-      "ifIndex": 21,
-      "denied": 0
-     },
-     {
-      "ifIndex": 22,
-      "denied": 0
-     },
-     {
-      "ifIndex": 23,
-      "denied": 0
-     },
-     {
-      "ifIndex": 24,
-      "denied": 0
-     },
-     {
-      "ifIndex": 49,
-      "denied": 0
-     },
-     {
-      "ifIndex": 50,
-      "denied": 0
-     },
-     {
-      "ifIndex": 51,
-      "denied": 0
-     },
-     {
-      "ifIndex": 52,
-      "denied": 0
-     }
-    ],
-    "other": 0
-   }
+   "sfp": [],
+   "storm": [
+    {
+     "droppedBytes": 0,
+     "ifIndex": 1,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "broadcast"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 1,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastRegistered"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 1,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastUnregistered"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 1,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastAll"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 1,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "unknownUnicast"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 1,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "all"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 2,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "broadcast"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 2,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastRegistered"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 2,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastUnregistered"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 2,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastAll"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 2,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "unknownUnicast"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 2,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "all"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 3,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "broadcast"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 3,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastRegistered"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 3,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastUnregistered"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 3,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastAll"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 3,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "unknownUnicast"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 3,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "all"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 4,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "broadcast"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 4,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastRegistered"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 4,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastUnregistered"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 4,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastAll"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 4,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "unknownUnicast"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 4,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "all"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 5,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "broadcast"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 5,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastRegistered"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 5,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastUnregistered"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 5,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastAll"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 5,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "unknownUnicast"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 5,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "all"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 6,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "broadcast"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 6,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastRegistered"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 6,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastUnregistered"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 6,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastAll"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 6,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "unknownUnicast"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 6,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "all"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 7,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "broadcast"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 7,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastRegistered"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 7,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastUnregistered"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 7,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastAll"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 7,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "unknownUnicast"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 7,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "all"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 8,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "broadcast"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 8,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastRegistered"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 8,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastUnregistered"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 8,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastAll"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 8,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "unknownUnicast"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 8,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "all"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 9,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "broadcast"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 9,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastRegistered"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 9,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastUnregistered"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 9,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastAll"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 9,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "unknownUnicast"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 9,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "all"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 10,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "broadcast"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 10,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastRegistered"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 10,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastUnregistered"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 10,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastAll"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 10,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "unknownUnicast"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 10,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "all"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 11,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "broadcast"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 11,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastRegistered"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 11,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastUnregistered"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 11,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastAll"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 11,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "unknownUnicast"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 11,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "all"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 12,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "broadcast"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 12,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastRegistered"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 12,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastUnregistered"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 12,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastAll"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 12,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "unknownUnicast"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 12,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "all"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 13,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "broadcast"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 13,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastRegistered"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 13,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastUnregistered"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 13,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastAll"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 13,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "unknownUnicast"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 13,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "all"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 14,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "broadcast"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 14,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastRegistered"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 14,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastUnregistered"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 14,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastAll"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 14,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "unknownUnicast"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 14,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "all"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 15,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "broadcast"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 15,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastRegistered"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 15,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastUnregistered"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 15,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastAll"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 15,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "unknownUnicast"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 15,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "all"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 16,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "broadcast"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 16,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastRegistered"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 16,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastUnregistered"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 16,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastAll"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 16,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "unknownUnicast"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 16,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "all"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 17,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "broadcast"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 17,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastRegistered"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 17,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastUnregistered"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 17,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastAll"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 17,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "unknownUnicast"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 17,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "all"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 18,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "broadcast"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 18,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastRegistered"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 18,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastUnregistered"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 18,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastAll"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 18,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "unknownUnicast"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 18,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "all"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 19,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "broadcast"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 19,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastRegistered"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 19,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastUnregistered"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 19,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastAll"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 19,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "unknownUnicast"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 19,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "all"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 20,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "broadcast"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 20,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastRegistered"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 20,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastUnregistered"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 20,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastAll"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 20,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "unknownUnicast"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 20,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "all"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 21,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "broadcast"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 21,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastRegistered"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 21,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastUnregistered"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 21,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastAll"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 21,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "unknownUnicast"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 21,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "all"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 22,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "broadcast"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 22,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastRegistered"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 22,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastUnregistered"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 22,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastAll"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 22,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "unknownUnicast"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 22,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "all"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 23,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "broadcast"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 23,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastRegistered"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 23,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastUnregistered"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 23,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastAll"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 23,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "unknownUnicast"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 23,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "all"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 24,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "broadcast"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 24,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastRegistered"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 24,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastUnregistered"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 24,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastAll"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 24,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "unknownUnicast"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 24,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "all"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 49,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "broadcast"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 49,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastRegistered"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 49,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastUnregistered"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 49,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastAll"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 49,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "unknownUnicast"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 49,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "all"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 50,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "broadcast"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 50,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastRegistered"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 50,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastUnregistered"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 50,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastAll"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 50,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "unknownUnicast"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 50,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "all"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 51,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "broadcast"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 51,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastRegistered"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 51,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastUnregistered"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 51,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastAll"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 51,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "unknownUnicast"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 51,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "all"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 52,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "broadcast"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 52,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastRegistered"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 52,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastUnregistered"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 52,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "multicastAll"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 52,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "unknownUnicast"
+    },
+    {
+     "droppedBytes": 0,
+     "ifIndex": 52,
+     "lastDrop": null,
+     "passedBytes": null,
+     "traffic": "all"
+    }
+   ],
+   "tcam": [
+    {
+     "fixed": 36,
+     "inUse": 122,
+     "minimum": 0,
+     "pool": "misc",
+     "profile": "tcam0",
+     "size": 938
+    },
+    {
+     "fixed": 0,
+     "inUse": 8,
+     "minimum": 36,
+     "pool": "router",
+     "profile": "tcam1",
+     "size": 132
+    }
+   ]
   }
  }
 }

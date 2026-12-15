@@ -68,7 +68,7 @@ func (r *R) readStormDrops(ifs []int) (L, error) {
 			keys = append(keys, strconv.Itoa(i)+"."+strconv.Itoa(t))
 		}
 	}
-	rows, err := r.GetRows(stormOper, []int{2}, keys)
+	rows, err := r.GetRows(stormOper, []int{1, 2}, keys)
 	if err != nil {
 		return nil, err
 	}
@@ -79,7 +79,7 @@ func (r *R) readStormDrops(ifs []int) (L, error) {
 		if t == "" {
 			t = arcStr(w.Index, 1)
 		}
-		out[i] = M{"ifIndex": w.Index[0], "traffic": t, "droppedBytes": CounterValue(w.Cols[2]), "lastDrop": nil}
+		out[i] = M{"ifIndex": w.Index[0], "traffic": t, "droppedBytes": CounterValue(w.Cols[2]), "passedBytes": CounterValue(w.Cols[1]), "lastDrop": nil}
 		if f, ok := out[i]["droppedBytes"].(float64); ok && f > 0 {
 			dropped = append(dropped, i)
 		}

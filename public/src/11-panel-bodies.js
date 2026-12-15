@@ -381,6 +381,7 @@
     if (key === 'rmon') { paintRmonPanel(s, body, p); return; }
     if (key === 'sflow') { paintSflowPanel(s, body, p); return; }
     if (key === 'swlog') { paintSwitchLogPanel(s, body, p); return; }
+    if (key === 'logservers') { paintLogServersPanel(s, body, p); return; }
     if (key === 'restarts') { paintRestartsPanel(s, body, p); return; }
     if (key === 'signins') { paintSigninsPanel(s, body, p); return; }
     if (key === 'conns') { paintConnectionsPanel(s, body, p); return; }
@@ -411,6 +412,7 @@
     if (key === 'macreserved') { paintReservedPanel(s, body, p); return; }
     if (key === 'lldpmedport') { paintLldpMedPortPanel(s, body, p); return; }
     if (key === 'lldpstatus') { paintLldpStatusPanel(s, body, p); return; }
+    if (key === 'lldpstatistics') { paintLldpStatisticsPanel(s, body, p); return; }
     if (key === 'lldplocal') { paintLldpLocalPanel(s, body, p); return; }
     if (key === 'lldpovl') { paintLldpOverloadingPanel(s, body, p); return; }
     if (key === 'udldnbr') { paintUdldNeighboursPanel(s, body, p); return; }
@@ -457,6 +459,7 @@
     if (key === 'stdacl') { paintStdAclPanel(s, body, p); return; }
     if (key === 'stdaclsrc') { paintStdAclSrcPanel(s, body, p); return; }
     if (key === 'arpproxy') { paintArpProxyPanel(s, body, p); return; }
+    if (key === 'arpset') { paintArpSettingsPanel(s, body, p); return; }
     if (key === 'routemaps') { paintRouteMapsPanel(s, body, p); return; }
     if (key === 'rmbind') { paintRmBindPanel(s, body, p); return; }
     if (key === 'pbroutes') { paintPbRoutesPanel(s, body, p); return; }
