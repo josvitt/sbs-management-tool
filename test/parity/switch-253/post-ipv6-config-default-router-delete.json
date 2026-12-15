@@ -1,0 +1,42 @@
+{
+ "name": "POST /api/ipv6-config/default-router/delete",
+ "recording": "switch-253",
+ "setup": {
+  "before": [
+   {
+    "method": "POST",
+    "url": "/api/ipv6-config/default-router",
+    "body": {
+     "address": "fe80::1",
+     "ifIndex": 100000,
+     "metric": 300,
+     "target": {
+      "host": "192.0.2.10"
+     }
+    },
+    "capture": {
+     "key": "index"
+    }
+   }
+  ]
+ },
+ "request": {
+  "method": "POST",
+  "url": "/api/ipv6-config/default-router/delete",
+  "body": {
+   "key": "<redacted>",
+   "target": {
+    "host": "192.0.2.10",
+    "port": 161,
+    "version": "2c"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "index": "2.16.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.4.20.254.128.0.0.0.0.0.0.0.0.0.0.0.0.0.1.0.1.134.160.100000",
+   "ok": true
+  }
+ }
+}

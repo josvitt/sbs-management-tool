@@ -13,7 +13,7 @@
  "expect": {
   "status": 200,
   "body": {
-   "at": 1797313918110,
+   "at": 1797314664806,
    "checks": {
     "alerts": [
      {
@@ -23,7 +23,7 @@
       "severity": "warning"
      }
     ],
-    "at": "2026-12-15T05:51:58.110Z",
+    "at": "2026-12-15T06:04:24.806Z",
     "scalars": {},
     "tables": {}
    },
@@ -7359,7 +7359,7 @@
       }
      ]
     },
-    "collectedAt": "2026-12-15T05:51:57.834Z",
+    "collectedAt": "2026-12-15T06:04:24.560Z",
     "complete": true,
     "dhcp": {
      "relay": {
@@ -11608,6 +11608,81 @@
        "on": true
       }
      ]
+    },
+    "ipv6cfg": {
+     "accessLists": [],
+     "defaultRouters": [],
+     "isatap": {
+      "robustness": 3,
+      "solicitationInterval": 10
+     },
+     "neighbors": [],
+     "prefixLists": [],
+     "prefixes": [
+      {
+       "advertise": true,
+       "autoconfig": true,
+       "enabled": true,
+       "ifIndex": 100000,
+       "isDefault": true,
+       "key": "100000.1.2.16.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0",
+       "length": null,
+       "preferred": 604800,
+       "prefix": null,
+       "status": "onlink",
+       "valid": 2592000
+      },
+      {
+       "advertise": true,
+       "autoconfig": true,
+       "enabled": true,
+       "ifIndex": 100998,
+       "isDefault": true,
+       "key": "100998.1.2.16.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0",
+       "length": null,
+       "preferred": 604800,
+       "prefix": null,
+       "status": "onlink",
+       "valid": 2592000
+      }
+     ],
+     "relay": {
+      "global": [],
+      "interfaces": []
+     },
+     "routerAdvert": [
+      {
+       "hopLimit": 64,
+       "hopLimitSet": false,
+       "ifIndex": 100000,
+       "intervalOption": false,
+       "lifetime": 1800,
+       "managed": false,
+       "maxInterval": 600,
+       "minInterval": 198,
+       "nsInterval": 0,
+       "other": false,
+       "preference": "medium",
+       "reachable": 0,
+       "suppress": false
+      },
+      {
+       "hopLimit": 64,
+       "hopLimitSet": false,
+       "ifIndex": 100998,
+       "intervalOption": false,
+       "lifetime": 1800,
+       "managed": false,
+       "maxInterval": 600,
+       "minInterval": 198,
+       "nsInterval": 0,
+       "other": false,
+       "preference": "medium",
+       "reachable": 0,
+       "suppress": false
+      }
+     ],
+     "tunnel": null
     },
     "lagAgg": [
      {
@@ -20331,7 +20406,7 @@
       ]
      }
     },
-    "previousElapsedMs": 288,
+    "previousElapsedMs": 262,
     "product": {
      "detected": true,
      "features": {
@@ -29730,8 +29805,8 @@
      }
     ],
     "readStats": {
-     "ms": 275,
-     "requests": 676,
+     "ms": 245,
+     "requests": 680,
      "settings": true
     },
     "routeTable": [
@@ -38896,7 +38971,7 @@
     "configSaved": false,
     "cpu": 7,
     "cpuPps": 1,
-    "ms": 3,
+    "ms": 0,
     "poeW": 13,
     "reachable": true,
     "uptime": 239218000
