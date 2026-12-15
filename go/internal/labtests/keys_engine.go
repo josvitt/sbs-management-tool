@@ -18,6 +18,7 @@ import (
 //     key cannot be brought back, so its fingerprint ends different; the
 //     app never uses it, and the default key flag must be as found. The RSA
 //     key (the one SSH clients and the app's terminal use) is never touched.
+//     The DSA change runs only with --dsa, once Joe has said yes to it.
 //  2. Engine ID, local: user defined, default and none, each read back by
 //     the app's reader; then put back as found (by the CLI line "no
 //     snmp-server engineid local" if the app's none form did not take).
@@ -31,7 +32,7 @@ import (
 // only matters to SNMPv3, and .253 has no SNMPv3 user (checked first).
 func init() {
 	register(Test{Name: "keys-engine-pages", Run: runKeysEnginePages, Minutes: 10,
-		NotInAll: "makes a new DSA host key, which cannot be brought back"})
+		NotInAll: "changes the local engine ID; with --dsa it makes a new DSA host key, which cannot be brought back"})
 }
 
 func runKeysEnginePages(k *labkit.Kit, a Args) int {
@@ -78,6 +79,10 @@ func runKeysEnginePages(k *labkit.Kit, a Args) int {
 			row, ok := keys.Find(func(x labkit.J) bool { return x.G("type").S() == t.name })
 			k.Check("the app lists the "+t.name+" key with the switch's fingerprint", ok && row.G("fingerprint").S() == textOr(k, fpTable+"."+t.alg+".0"), row.String())
 			k.Check("the "+t.name+" key is the switch's own (Auto Generated)", ok && row.G("source").S() == "Auto Generated", row.G("source").S())
+		}
+		if !a.Flag("dsa") {
+			k.Say("  the DSA key is left alone (it cannot be brought back): run with --dsa to make a new one")
+			return nil
 		}
 		dsa0 := textOr(k, fpTable+".2.0")
 		x := k.Post("/api/access/ssh-dsa-key", labkit.M{"action": "default"})
