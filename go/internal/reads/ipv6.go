@@ -235,7 +235,8 @@ func (r *R) ReadIpv6() (any, error) {
 		var full any
 		// rlIpAddressCompleteAddr: the 16 address bytes, then (on .253,
 		// 4.1.9.92) the 4-byte ifIndex.
-		if b, ok := w.Cols[14].([]byte); ok && len(b) >= 16 {
+		// A walk hands binary octets over as spaced hex ("20 01 0d b8 ...").
+		if b := octetsOf(w.Cols[14]); len(b) >= 16 {
 			full = v6Text(bytesToInts(b[:16]))
 		}
 		rlAddrs = append(rlAddrs, rlAddr{ifx, a, rest, pl, full})
@@ -454,4 +455,24 @@ func hexOrNil(v any) any {
 		}
 	}
 	return strings.Join(parts, ":")
+}
+
+// octetsOf is an OCTET STRING value as bytes, whether it came as bytes or
+// as the spaced hex a walk gives for binary octets.
+func octetsOf(v any) []byte {
+	switch x := v.(type) {
+	case []byte:
+		return x
+	case string:
+		var out []byte
+		for _, f := range strings.Fields(x) {
+			n, err := strconv.ParseUint(f, 16, 8)
+			if err != nil || len(f) != 2 {
+				return nil
+			}
+			out = append(out, byte(n))
+		}
+		return out
+	}
+	return nil
 }
