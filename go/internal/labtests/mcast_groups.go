@@ -134,6 +134,23 @@ func runMcastGroups(k *labkit.Kit, a Args) int {
 				vbs, err := k.Get(mcInetRS[:len(mcInetRS)-1] + c + "." + ix)
 				k.Sayf("  GET col %s: %+v %v", c, vbs, err)
 			}
+			// Where does GETNEXT go from points before and inside the row?
+			if ss, err := k.Session(); err == nil {
+				for _, from := range []string{mcInetRS, mcInetRS + ".1", mcInetRS + ".1.2", mcInetRS + ".1.2.16", mcInetRS + ".1.2.16.255", mcInetRS + ".1.1.4.239"} {
+					vbs, err := ss.GetNext([]string{from})
+					out := ""
+					for _, vb := range vbs {
+						out += fmt.Sprintf("%s (%v) ", vb.OID, vb.Type)
+					}
+					k.Sayf("  GETNEXT %s -> %s %v", strings.TrimPrefix(from, mcInetRS), out, err)
+				}
+				vbs, err := ss.GetBulk([]string{mcInetRS}, 5)
+				for _, vb := range vbs {
+					k.Sayf("  GETBULK -> %s", vb.OID)
+				}
+				k.Sayf("  GETBULK err %v", err)
+				ss.Close()
+			}
 			err := k.MergeRunning(fmt.Sprintf("interface vlan %d\nbridge multicast ipv6 ip-address ff15::fa add gi1/0/%d\nexit", vlan, ifx))
 			k.Sayf("  config line merged: %v; running: %s", err, lines())
 			rows()
