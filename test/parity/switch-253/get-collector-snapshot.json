@@ -18780,7 +18780,8 @@
         "session": 1,
         "type": "port"
        }
-      ]
+      ],
+      "rspanVlan": 0
      },
      "poe": [
       {
