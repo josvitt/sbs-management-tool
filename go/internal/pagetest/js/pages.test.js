@@ -86,8 +86,10 @@ test('the section list is Watch, Configure and Maintain; Configure is the switch
   assert.deepEqual(folder(1, 'General IP Configuration', 'IPDT'), ['IP Device Tracking Mapping', 'IP Device Tracking Settings']);
   assert.deepEqual(folder(1, 'IPv4 Configuration', 'DHCP Snooping/Relay'), ['Properties', 'Option 82 Settings']);
   assert.deepEqual(folder(1, 'IPv4 Configuration', 'DHCP Server'), ['Properties', 'Network Pools', 'Excluded Addresses', 'Static Hosts', 'DHCP Options', 'Address Binding']);
-  assert.deepEqual(folder(1, 'Security'), ['Login Settings', 'Who is signed in', 'Mgmt Access Method', 'Management Access Authentication',
-    'SSL Server', 'SSH Server', 'TCP/UDP Services', 'Port Security', '802.1X Authentication', 'Denial of Service Prevention', 'IPv6 First Hop Security']);
+  assert.deepEqual(folder(1, 'Security'), ['General', 'RADIUS Server', 'Dynamic Authorization Server', 'Login Settings', 'Who is signed in',
+    'Key Management', 'Mgmt Access Method', 'Management Access Authentication', 'Secure Sensitive Data Management', 'SSL Server', 'SSH Server',
+    'SSH Client', 'TCP/UDP Services', 'Port Security', '802.1X Authentication', 'Denial of Service Prevention', 'IPv6 First Hop Security',
+    'Certificate Settings']);
   assert.deepEqual(folder(1, 'Access Control'), ['MAC-Based ACL', 'IPv4-Based ACL', 'IPv6-Based ACL', 'IPv4 per Interface ACL']);
   assert.deepEqual(folder(1, 'Quality of Service'), ['General', 'QoS Basic Mode', 'QoS Advanced Mode']);
   assert.deepEqual(folder(1, 'SNMP'), ['Groups', 'Users', 'Communities', 'Notification Recipients SNMPv1,2', 'Notification Filter']);

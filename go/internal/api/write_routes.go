@@ -38,6 +38,7 @@ func (s *Server) writeRoutes() {
 	s.asvWrites()
 	s.snmpFilterWrites()
 	s.multicastWrites()
+	s.advsecWrites()
 }
 
 // localAddressFor is this machine's own
@@ -1037,4 +1038,89 @@ func (s *Server) ipv6ConfigWrites() {
 	w("/api/ipv6-config/relay/interface/delete", "DHCPv6 relay interface deleted", func(r *R, b map[string]any) (M, error) {
 		return r.DeleteRelayInterface(pick(b, "ifIndex", "key"))
 	})
+}
+
+// The advanced Security pages: RADIUS Server, Dynamic Authorization Server,
+// Key Management, SSH Client, Supplicant Credentials and the CA
+// Certificate Revocation List (reads/advsec_write.go).
+var advsecUserError = regexp.MustCompile(`Name a|must|Give |needs|no such|There is no|not both|kind must|what must`)
+
+func (s *Server) advsecWrites() {
+	w := func(path, what string, fn writeFn) { s.writeRoute("advsec", path, what, fn, advsecUserError, nil) }
+	type M = reads.M
+	type R = reads.R
+	w("/api/advsec/radius-server", "RADIUS server settings changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetRadiusServerGlobal(pick(b, "enabled", "authPort", "acctPort", "trapAccounting", "trapAuthFailure", "trapAuthSuccess"))
+	})
+	w("/api/advsec/radius-server/default-key", "RADIUS server default key changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetRadiusServerDefaultKey(pick(b, "key", "none"))
+	})
+	w("/api/advsec/radius-server/nas", "RADIUS server NAS key set", func(r *R, b map[string]any) (M, error) {
+		return r.SetRadiusServerNas(pick(b, "address", "key", "useDefault"))
+	})
+	w("/api/advsec/radius-server/nas/delete", "RADIUS server NAS key deleted", func(r *R, b map[string]any) (M, error) {
+		return r.DeleteRadiusServerNas(pick(b, "address"))
+	})
+	w("/api/advsec/radius-server/group", "RADIUS server group set", func(r *R, b map[string]any) (M, error) {
+		return r.SetRadiusServerGroup(pickAll(b, "name", "privilege", "timeRange", "vlan", "vlanName"))
+	})
+	w("/api/advsec/radius-server/group/delete", "RADIUS server group deleted", func(r *R, b map[string]any) (M, error) {
+		return r.DeleteRadiusServerGroup(pick(b, "name"))
+	})
+	w("/api/advsec/radius-server/user", "RADIUS server user set", func(r *R, b map[string]any) (M, error) {
+		return r.SetRadiusServerUser(pick(b, "name", "group", "password"))
+	})
+	w("/api/advsec/radius-server/user/delete", "RADIUS server user deleted", func(r *R, b map[string]any) (M, error) {
+		return r.DeleteRadiusServerUser(pick(b, "name"))
+	})
+	w("/api/advsec/radius-server/clear", "RADIUS server log or counters cleared", func(r *R, b map[string]any) (M, error) { return r.ClearRadiusServer(b["what"]) })
+	w("/api/advsec/das", "Dynamic Authorization Server settings changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetDas(pickAll(b, "enforceServerKey", "enforceTimestamp", "handleDisablePort", "handleBouncePort", "port", "stripping", "delimiter", "key", "noKey"))
+	})
+	w("/api/advsec/das/client", "Dynamic Authorization client set", func(r *R, b map[string]any) (M, error) {
+		return r.SetDasClient(pick(b, "address", "key", "ignoreNasId"))
+	})
+	w("/api/advsec/das/client/delete", "Dynamic Authorization client deleted", func(r *R, b map[string]any) (M, error) {
+		return r.DeleteDasClient(pick(b, "address"))
+	})
+	w("/api/advsec/key", "Key chain key set", func(r *R, b map[string]any) (M, error) {
+		return r.AddKey(pick(b, "chain", "id", "keyString", "accept", "send"))
+	})
+	w("/api/advsec/key/delete", "Key chain key deleted", func(r *R, b map[string]any) (M, error) { return r.DeleteKey(pick(b, "chain", "id")) })
+	w("/api/advsec/ssh-client", "SSH client settings changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetSshClient(pick(b, "method", "username", "password"))
+	})
+	w("/api/advsec/ssh-client/server-auth", "SSH client server authentication changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetSshClientServerAuth(pick(b, "enabled", "sourceV4", "sourceV6"))
+	})
+	w("/api/advsec/ssh-client/algorithms", "SSH client algorithms changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetSshClientAlgorithms(b["kind"], b["list"])
+	})
+	w("/api/advsec/ssh-client/change-password", "Password change on an SSH server asked", func(r *R, b map[string]any) (M, error) {
+		return r.ChangeSshServerPassword(pick(b, "address", "username", "oldPassword", "newPassword"))
+	})
+	w("/api/advsec/supplicant", "Supplicant credential set", func(r *R, b map[string]any) (M, error) {
+		return r.SetSupplicant(pick(b, "name", "username", "description", "password"))
+	})
+	w("/api/advsec/supplicant/delete", "Supplicant credential deleted", func(r *R, b map[string]any) (M, error) {
+		return r.DeleteSupplicant(pick(b, "name"))
+	})
+	w("/api/advsec/revocation", "CA certificate revoked", func(r *R, b map[string]any) (M, error) {
+		return r.AddRevocation(pick(b, "issuer", "serial"))
+	})
+	w("/api/advsec/revocation/delete", "CA certificate revocation deleted", func(r *R, b map[string]any) (M, error) {
+		return r.DeleteRevocation(pick(b, "issuer", "serial"))
+	})
+}
+
+// pickAll is pick, but a key given as null or "" is kept (it means
+// "clear this").
+func pickAll(b map[string]any, keys ...string) map[string]any {
+	out := map[string]any{}
+	for _, k := range keys {
+		if v, ok := b[k]; ok {
+			out[k] = v
+		}
+	}
+	return out
 }

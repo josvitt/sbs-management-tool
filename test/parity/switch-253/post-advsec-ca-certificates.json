@@ -1,0 +1,82 @@
+{
+ "name": "POST /api/advsec/ca-certificates",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/advsec/ca-certificates",
+  "body": {
+   "target": {
+    "host": "192.0.2.10",
+    "port": 161,
+    "version": "2c"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "certificates": [
+    {
+     "caType": "N/A",
+     "key": "1.6.115.105.103.110.101.114.6.115.105.103.110.101.114",
+     "name": "signer",
+     "owner": "signer",
+     "status": "Valid",
+     "type": "signer",
+     "validFrom": "2011-08-24 18:29:55",
+     "validTo": "2033-11-18 21:59:46"
+    },
+    {
+     "caType": "Root",
+     "key": "3.3.112.110.112.21.67.105.115.99.111.67.111.114.101.68.111.119.110.108.111.97.100.101.100.95.48",
+     "name": "CiscoCoreDownloaded_0",
+     "owner": "pnp",
+     "status": "Valid",
+     "type": "Dynamic",
+     "validFrom": "2013-08-01 12:00:00",
+     "validTo": "2038-01-15 12:00:00"
+    },
+    {
+     "caType": "Root",
+     "key": "3.3.112.110.112.21.67.105.115.99.111.67.111.114.101.68.111.119.110.108.111.97.100.101.100.95.49",
+     "name": "CiscoCoreDownloaded_1",
+     "owner": "pnp",
+     "status": "Valid",
+     "type": "Dynamic",
+     "validFrom": "2012-11-13 00:00:00",
+     "validTo": "2038-01-19 03:14:07"
+    },
+    {
+     "caType": "Root",
+     "key": "3.3.112.110.112.21.67.105.115.99.111.67.111.114.101.68.111.119.110.108.111.97.100.101.100.95.50",
+     "name": "CiscoCoreDownloaded_2",
+     "owner": "pnp",
+     "status": "Valid",
+     "type": "Dynamic",
+     "validFrom": "2014-01-16 17:53:32",
+     "validTo": "2034-01-16 17:53:32"
+    },
+    {
+     "caType": "Root",
+     "key": "3.3.112.110.112.21.67.105.115.99.111.67.111.114.101.68.111.119.110.108.111.97.100.101.100.95.51",
+     "name": "CiscoCoreDownloaded_3",
+     "owner": "pnp",
+     "status": "Valid",
+     "type": "Dynamic",
+     "validFrom": "2006-11-10 00:00:00",
+     "validTo": "2031-11-10 00:00:00"
+    },
+    {
+     "caType": "Root",
+     "key": "3.3.112.110.112.21.67.105.115.99.111.67.111.114.101.68.111.119.110.108.111.97.100.101.100.95.52",
+     "name": "CiscoCoreDownloaded_4",
+     "owner": "pnp",
+     "status": "Valid",
+     "type": "Dynamic",
+     "validFrom": "2017-05-26 19:19:29",
+     "validTo": "2099-05-26 19:19:29"
+    }
+   ]
+  }
+ }
+}

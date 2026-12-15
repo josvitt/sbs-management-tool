@@ -1,0 +1,39 @@
+{
+ "name": "POST /api/advsec/revocation/delete",
+ "recording": "switch-253",
+ "setup": {
+  "before": [
+   {
+    "method": "POST",
+    "url": "/api/advsec/revocation",
+    "body": {
+     "issuer": "Example CA",
+     "serial": "0a1b",
+     "target": {
+      "host": "192.0.2.10"
+     }
+    }
+   }
+  ]
+ },
+ "request": {
+  "method": "POST",
+  "url": "/api/advsec/revocation/delete",
+  "body": {
+   "issuer": "Example CA",
+   "serial": "0a1b",
+   "target": {
+    "host": "192.0.2.10"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "deleted": true,
+   "ok": true,
+   "refused": [],
+   "via": "destroy"
+  }
+ }
+}

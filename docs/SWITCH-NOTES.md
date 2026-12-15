@@ -2776,3 +2776,61 @@ pre-existing, nothing saved).
   description", description change, delete via "destroy", gi1/0/4 membership,
   rate limit with burst, filter add via "type and createAndGo", change, delete.
   Running showed `surveillance-vlan aging-timeout 60`, `surveillance-vlan cos 4`.
+
+## Advanced Security pages (`reads/advsec.go`, `49-advsec.js`)
+
+RADIUS Server (eight pages), Dynamic Authorization Server, Key Management,
+Secure Sensitive Data Management, SSH Client, FIPS Properties, Supplicant
+Credentials, Locked Clients, Web Authentication Customization and
+Certificate Settings, proven on .253 (C1300-24MGP-4X, 4.1.9.92) on 15 Dec
+2026 with the `advsec-pages` lab test (38 of 38 checks, RESTORED OK, unsaved 2
+before and after, nothing saved). `advsec-probe` is the read-out the decoding
+came from.
+
+- RADIUS server (`rlRadiusServ`, `…101.226`): `.1.0` status, `.2.0`
+  accounting port, `.3.0` authentication port, `.4.0` default key (write
+  only; `.5.0` shows its MD5 as 32 hex characters), `.6.0`-`.8.0` traps.
+  Groups (`.9.1`) and users (`.10.1`) are indexed by the **name's bytes
+  alone**, though the MIB does not say IMPLIED: with a length byte first
+  the switch makes a group named "\x06sbslab" (running shows it so) and
+  refuses a user in it ("Cannot add user because group sbslab does not
+  exist"). A group with users can't be deleted ("Can not remove group …
+  because of bound users"). NAS keys (`.11.1`) are indexed by
+  InetAddressType and address; `.6` is "use the default key".
+  The logs are `.17.1` rejected users, `.18.1` accounting, `.19.1` unknown
+  NAS; `.12.0`, `.13.0`, `.14.0` and `.20.0` = 1 clear accounting, rejected
+  users, statistics and unknown NAS. Statistics are RADIUS-AUTH-SERVER-MIB
+  and RADIUS-ACC-SERVER-MIB scalars.
+- Dynamic Authorization Server (`rlRadiusCoA`, `…101.247`): `.4.0` port,
+  `.5.0` default key (`.6.0` its digest), `.7.0` ignore server key, `.8.0`
+  drop on event timestamp, `.9.0`/`.10.0` domain stripping and delimiter,
+  `.11.0`/`.12.0` ignore disable-port and bounce-port commands (the page
+  shows them as "Handle …", so the opposite). Clients are `.1.1` by
+  InetAddressType and address, with counters in `.2.1`.
+- Key chains (`rlKeyChainMng`, `…101.86.2.1`) are indexed by length-prefixed
+  name and key ID; `.4` key string (at most 16 characters, never read),
+  `.5`-`.8` accept and send life times as DateAndTime (all 0 for "from
+  now", all 0xff for "infinite"), `.11` RowStatus.
+- Supplicant credentials are made in the pending table (`…101.95.32.1`,
+  length-prefixed name) and take effect when `.95.31.0` = 1; the active
+  table (`.95.33.1`) is what the switch uses. The first form can take ~35 s.
+- CA certificate revocations (`…101.100.14.1`, issuer and serial, both
+  length-prefixed): a createAndGo of the RowStatus alone makes the row.
+- SSH client (`…101.78.3`): `.1.0` user name, `.5.0` method, `.6.0` password
+  (write only; the default is "anonymous"), `.11.0` server
+  authentication, `.13.0`-`.16.0` algorithm lists as in the SSH server.
+  **Trusted servers (`.10.1`) can't be changed over SNMP**: a createAndGo
+  is refused "SSD: Read Access changing is not supported on current
+  management channel" (fingerprint with colons) or InconsistentValue
+  (without). The page shows them and names the CLI command. A password
+  change on a remote server (`.7.1`, columns 3 user, 4 old, 5 new) makes
+  the switch connect before it answers, so the SET times out for a server
+  that is not there; status `.6` (1 in progress, 2 done, 3 failed) and
+  reason `.7` tell the outcome. 20 s after asking 192.0.2.13 it was still
+  in progress.
+- Secure Sensitive Data settings (`…101.209.3`, `.4`, `.6`, `.7`) answer
+  noSuchInstance and the rules table is empty over SNMP, so the SSD pages
+  say so and point to `show ssd`. FIPS mode (`…101.100.17.0`) is read-only.
+  Web authentication customization has no language table over SNMP: the
+  page shows only its image list. Locked clients (`…101.95.28.1`) are
+  shown; the lab could not make one.

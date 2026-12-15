@@ -38598,6 +38598,2488 @@
     "x-verified": true,
     "x-writes-switch": false
    }
+  },
+  "/api/advsec/ca-certificates": {
+   "post": {
+    "operationId": "post_api_advsec_ca_certificates",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "certificates": {
+           "items": {
+            "properties": {
+             "caType": {
+              "type": "string"
+             },
+             "key": {
+              "type": "string"
+             },
+             "name": {
+              "type": "string"
+             },
+             "owner": {
+              "type": "string"
+             },
+             "status": {
+              "type": "string"
+             },
+             "type": {
+              "type": "string"
+             },
+             "validFrom": {
+              "type": "string"
+             },
+             "validTo": {
+              "type": "string"
+             }
+            },
+            "required": [
+             "caType",
+             "key",
+             "name",
+             "owner",
+             "status",
+             "type",
+             "validFrom",
+             "validTo"
+            ],
+            "type": "object"
+           },
+           "type": "array"
+          }
+         },
+         "required": [
+          "certificates"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      }
+     },
+     "status": 200,
+     "url": "/api/advsec/ca-certificates"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
+  "/api/advsec/das": {
+   "post": {
+    "operationId": "post_api_advsec_das",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "port": {
+          "type": "integer"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "port",
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "ok",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "port": 3799,
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/advsec/das"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/advsec/das/client": {
+   "post": {
+    "operationId": "post_api_advsec_das_client",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "address": {
+          "type": "string"
+         },
+         "ignoreNasId": {
+          "type": "boolean"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         },
+         "useDefault": {
+          "type": "boolean"
+         }
+        },
+        "required": [
+         "address",
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "address": {
+           "type": "string"
+          },
+          "created": {
+           "type": "boolean"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "address",
+          "created",
+          "ok",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "address": "192.0.2.11",
+      "ignoreNasId": false,
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      }
+     },
+     "status": 200,
+     "url": "/api/advsec/das/client"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/advsec/das/client/delete": {
+   "post": {
+    "operationId": "post_api_advsec_das_client_delete",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "address": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "address",
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "deleted": {
+           "type": "boolean"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "deleted",
+          "ok",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "before": [
+      {
+       "body": {
+        "address": "192.0.2.11",
+        "target": {
+         "host": "192.0.2.10"
+        },
+        "useDefault": true
+       },
+       "method": "POST",
+       "url": "/api/advsec/das/client"
+      }
+     ],
+     "body": {
+      "address": "192.0.2.11",
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/advsec/das/client/delete"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/advsec/key": {
+   "post": {
+    "operationId": "post_api_advsec_key",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "accept": {
+          "properties": {
+           "end": {
+            "type": "string"
+           },
+           "start": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "end",
+           "start"
+          ],
+          "type": "object"
+         },
+         "chain": {
+          "type": "string"
+         },
+         "id": {
+          "type": "integer"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         },
+         "keyString": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "accept",
+         "chain",
+         "id",
+         "keyString",
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "chain": {
+           "type": "string"
+          },
+          "created": {
+           "type": "boolean"
+          },
+          "id": {
+           "type": "integer"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "chain",
+          "created",
+          "id",
+          "ok",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "accept": {
+       "end": "infinite",
+       "start": "2026-01-01 00:00:00"
+      },
+      "chain": "ospf",
+      "id": 1,
+      "target": {
+       "host": "192.0.2.10"
+      },
+      "keyString": "example"
+     },
+     "status": 200,
+     "url": "/api/advsec/key"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/advsec/key/delete": {
+   "post": {
+    "operationId": "post_api_advsec_key_delete",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "chain": {
+          "type": "string"
+         },
+         "id": {
+          "type": "integer"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "chain",
+         "id",
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "chain": {
+           "type": "string"
+          },
+          "deleted": {
+           "type": "boolean"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "chain",
+          "deleted",
+          "ok",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "before": [
+      {
+       "body": {
+        "accept": {
+         "end": "infinite",
+         "start": "2026-01-01 00:00:00"
+        },
+        "chain": "ospf",
+        "id": 1,
+        "target": {
+         "host": "192.0.2.10"
+        },
+        "keyString": "example"
+       },
+       "method": "POST",
+       "url": "/api/advsec/key"
+      }
+     ],
+     "body": {
+      "chain": "ospf",
+      "id": 1,
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/advsec/key/delete"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/advsec/radius-server": {
+   "post": {
+    "operationId": "post_api_advsec_radius_server",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "enabled": {
+          "type": "boolean"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         },
+         "trapAuthSuccess": {
+          "type": "boolean"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "ok",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "enabled": true,
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      }
+     },
+     "status": 200,
+     "url": "/api/advsec/radius-server"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/advsec/radius-server/clear": {
+   "post": {
+    "operationId": "post_api_advsec_radius_server_clear",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         },
+         "what": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "target",
+         "what"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "cleared": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "cleared",
+          "ok"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "target": {
+       "host": "192.0.2.10"
+      },
+      "what": "rejected"
+     },
+     "status": 200,
+     "url": "/api/advsec/radius-server/clear"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/advsec/radius-server/default-key": {
+   "post": {
+    "operationId": "post_api_advsec_radius_server_default_key",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "none": {
+          "type": "boolean"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "none",
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "keySet": {
+           "type": "boolean"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "keySet",
+          "ok",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "none": true,
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/advsec/radius-server/default-key"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/advsec/radius-server/group": {
+   "post": {
+    "operationId": "post_api_advsec_radius_server_group",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "name": {
+          "type": "string"
+         },
+         "privilege": {
+          "type": "integer"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         },
+         "timeRange": {
+          "type": "string"
+         },
+         "vlan": {
+          "type": "integer"
+         },
+         "vlanName": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "name",
+         "privilege",
+         "target",
+         "vlan"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "created": {
+           "type": "boolean"
+          },
+          "name": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "created",
+          "name",
+          "ok",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "name": "staff",
+      "privilege": 7,
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      },
+      "timeRange": "",
+      "vlan": 0,
+      "vlanName": ""
+     },
+     "status": 200,
+     "url": "/api/advsec/radius-server/group"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/advsec/radius-server/group/delete": {
+   "post": {
+    "operationId": "post_api_advsec_radius_server_group_delete",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "name": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "name",
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "deleted": {
+           "type": "boolean"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "deleted",
+          "ok",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "before": [
+      {
+       "body": {
+        "name": "staff",
+        "privilege": 7,
+        "target": {
+         "host": "192.0.2.10"
+        },
+        "vlan": 1
+       },
+       "method": "POST",
+       "url": "/api/advsec/radius-server/group"
+      }
+     ],
+     "body": {
+      "name": "staff",
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/advsec/radius-server/group/delete"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/advsec/radius-server/nas": {
+   "post": {
+    "operationId": "post_api_advsec_radius_server_nas",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "address": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         },
+         "useDefault": {
+          "type": "boolean"
+         }
+        },
+        "required": [
+         "address",
+         "target",
+         "useDefault"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "address": {
+           "type": "string"
+          },
+          "created": {
+           "type": "boolean"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "address",
+          "created",
+          "ok",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "address": "192.0.2.10",
+      "target": {
+       "host": "192.0.2.10"
+      },
+      "useDefault": true
+     },
+     "status": 200,
+     "url": "/api/advsec/radius-server/nas"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/advsec/radius-server/nas/delete": {
+   "post": {
+    "operationId": "post_api_advsec_radius_server_nas_delete",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "address": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "address",
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "deleted": {
+           "type": "boolean"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "deleted",
+          "ok",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "before": [
+      {
+       "body": {
+        "address": "192.0.2.10",
+        "target": {
+         "host": "192.0.2.10"
+        },
+        "useDefault": true
+       },
+       "method": "POST",
+       "url": "/api/advsec/radius-server/nas"
+      }
+     ],
+     "body": {
+      "address": "192.0.2.10",
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/advsec/radius-server/nas/delete"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/advsec/radius-server/user": {
+   "post": {
+    "operationId": "post_api_advsec_radius_server_user",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "group": {
+          "type": "string"
+         },
+         "name": {
+          "type": "string"
+         },
+         "password": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "group",
+         "name",
+         "password",
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "created": {
+           "type": "boolean"
+          },
+          "name": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "created",
+          "name",
+          "ok",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "before": [
+      {
+       "body": {
+        "name": "staff",
+        "privilege": 7,
+        "target": {
+         "host": "192.0.2.10"
+        },
+        "vlan": 1
+       },
+       "method": "POST",
+       "url": "/api/advsec/radius-server/group"
+      }
+     ],
+     "body": {
+      "group": "staff",
+      "name": "alice",
+      "password": "<redacted>",
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      }
+     },
+     "status": 200,
+     "url": "/api/advsec/radius-server/user"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/advsec/radius-server/user/delete": {
+   "post": {
+    "operationId": "post_api_advsec_radius_server_user_delete",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "name": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "name",
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "deleted": {
+           "type": "boolean"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "deleted",
+          "ok",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "before": [
+      {
+       "body": {
+        "name": "staff",
+        "privilege": 7,
+        "target": {
+         "host": "192.0.2.10"
+        },
+        "vlan": 1
+       },
+       "method": "POST",
+       "url": "/api/advsec/radius-server/group"
+      },
+      {
+       "body": {
+        "group": "staff",
+        "name": "alice",
+        "password": "example-pw",
+        "target": {
+         "host": "192.0.2.10"
+        }
+       },
+       "method": "POST",
+       "url": "/api/advsec/radius-server/user"
+      }
+     ],
+     "body": {
+      "name": "alice",
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/advsec/radius-server/user/delete"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/advsec/revocation": {
+   "post": {
+    "operationId": "post_api_advsec_revocation",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "issuer": {
+          "type": "string"
+         },
+         "serial": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "issuer",
+         "serial",
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "issuer": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "serial": {
+           "type": "string"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "issuer",
+          "ok",
+          "refused",
+          "serial",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "issuer": "Example CA",
+      "serial": "0a1b",
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/advsec/revocation"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/advsec/revocation/delete": {
+   "post": {
+    "operationId": "post_api_advsec_revocation_delete",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "issuer": {
+          "type": "string"
+         },
+         "serial": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "issuer",
+         "serial",
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "deleted": {
+           "type": "boolean"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "deleted",
+          "ok",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "before": [
+      {
+       "body": {
+        "issuer": "Example CA",
+        "serial": "0a1b",
+        "target": {
+         "host": "192.0.2.10"
+        }
+       },
+       "method": "POST",
+       "url": "/api/advsec/revocation"
+      }
+     ],
+     "body": {
+      "issuer": "Example CA",
+      "serial": "0a1b",
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/advsec/revocation/delete"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/advsec/ssh-client": {
+   "post": {
+    "operationId": "post_api_advsec_ssh_client",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         },
+         "username": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "target",
+         "username"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "ok",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "target": {
+       "host": "192.0.2.10"
+      },
+      "username": "backup"
+     },
+     "status": 200,
+     "url": "/api/advsec/ssh-client"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/advsec/ssh-client/algorithms": {
+   "post": {
+    "operationId": "post_api_advsec_ssh_client_algorithms",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "kind": {
+          "type": "string"
+         },
+         "list": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "kind",
+         "list",
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "algorithms": {
+           "items": {
+            "type": "string"
+           },
+           "type": "array"
+          },
+          "kind": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "algorithms",
+          "kind",
+          "ok",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "kind": "mac",
+      "list": [
+       "hmac-sha2-512",
+       "hmac-sha2-256"
+      ],
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/advsec/ssh-client/algorithms"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/advsec/ssh-client/change-password": {
+   "post": {
+    "operationId": "post_api_advsec_ssh_client_change_password",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "address": {
+          "type": "string"
+         },
+         "newPassword": {
+          "type": "string"
+         },
+         "oldPassword": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         },
+         "username": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "address",
+         "newPassword",
+         "oldPassword",
+         "target",
+         "username"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "address": {
+           "type": "string"
+          },
+          "changed": {
+           "type": "boolean"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "reason": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "address",
+          "changed",
+          "ok",
+          "reason"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "address": "192.0.2.13",
+      "newPassword": "<redacted>",
+      "oldPassword": "<redacted>",
+      "target": {
+       "host": "192.0.2.10"
+      },
+      "username": "backup"
+     },
+     "status": 200,
+     "url": "/api/advsec/ssh-client/change-password"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/advsec/ssh-client/server-auth": {
+   "post": {
+    "operationId": "post_api_advsec_ssh_client_server_auth",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "enabled": {
+          "type": "boolean"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "enabled",
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "ok",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "enabled": true,
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/advsec/ssh-client/server-auth"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/advsec/status": {
+   "post": {
+    "operationId": "post_api_advsec_status",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "das": {
+           "properties": {
+            "clients": {
+             "items": {
+              "properties": {
+               "address": {
+                "type": "string"
+               },
+               "ignoreNasId": {
+                "type": "boolean"
+               },
+               "key": {
+                "type": "string"
+               },
+               "keyMd5": {
+                "type": "string"
+               }
+              },
+              "required": [
+               "address",
+               "ignoreNasId",
+               "key",
+               "keyMd5"
+              ],
+              "type": "object"
+             },
+             "type": "array"
+            },
+            "defaultKeyMd5": {
+             "type": "string"
+            },
+            "delimiter": {
+             "type": "string"
+            },
+            "enforceServerKey": {
+             "type": "boolean"
+            },
+            "enforceTimestamp": {
+             "type": "boolean"
+            },
+            "handleBouncePort": {
+             "type": "boolean"
+            },
+            "handleDisablePort": {
+             "type": "boolean"
+            },
+            "port": {
+             "type": "integer"
+            },
+            "stripping": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "clients",
+            "defaultKeyMd5",
+            "delimiter",
+            "enforceServerKey",
+            "enforceTimestamp",
+            "handleBouncePort",
+            "handleDisablePort",
+            "port",
+            "stripping"
+           ],
+           "type": "object"
+          },
+          "fips": {
+           "type": "string"
+          },
+          "keyChains": {
+           "type": "array"
+          },
+          "locked": {
+           "type": "array"
+          },
+          "radiusServer": {
+           "properties": {
+            "accounting": {
+             "type": "array"
+            },
+            "acctPort": {
+             "type": "integer"
+            },
+            "authPort": {
+             "type": "integer"
+            },
+            "defaultKeyMd5": {
+             "type": "string"
+            },
+            "enabled": {
+             "type": "boolean"
+            },
+            "groups": {
+             "items": {
+              "properties": {
+               "key": {
+                "type": "string"
+               },
+               "name": {
+                "type": "string"
+               },
+               "privilege": {
+                "type": "integer"
+               },
+               "timeRange": {
+                "type": "string"
+               },
+               "vlan": {
+                "description": "Only seen as null in the samples, so its type is not described yet."
+               },
+               "vlanName": {
+                "type": "string"
+               }
+              },
+              "required": [
+               "key",
+               "name",
+               "privilege",
+               "timeRange",
+               "vlan",
+               "vlanName"
+              ],
+              "type": "object"
+             },
+             "type": "array"
+            },
+            "nas": {
+             "type": "array"
+            },
+            "rejected": {
+             "type": "array"
+            },
+            "traps": {
+             "properties": {
+              "accounting": {
+               "type": "boolean"
+              },
+              "authFailure": {
+               "type": "boolean"
+              },
+              "authSuccess": {
+               "type": "boolean"
+              }
+             },
+             "required": [
+              "accounting",
+              "authFailure",
+              "authSuccess"
+             ],
+             "type": "object"
+            },
+            "unknownNas": {
+             "type": "array"
+            },
+            "users": {
+             "items": {
+              "properties": {
+               "group": {
+                "type": "string"
+               },
+               "key": {
+                "type": "string"
+               },
+               "name": {
+                "type": "string"
+               },
+               "passwordMd5": {
+                "type": "string"
+               }
+              },
+              "required": [
+               "group",
+               "key",
+               "name",
+               "passwordMd5"
+              ],
+              "type": "object"
+             },
+             "type": "array"
+            }
+           },
+           "required": [
+            "accounting",
+            "acctPort",
+            "authPort",
+            "defaultKeyMd5",
+            "enabled",
+            "groups",
+            "nas",
+            "rejected",
+            "traps",
+            "unknownNas",
+            "users"
+           ],
+           "type": "object"
+          },
+          "radiusStats": {
+           "properties": {
+            "accepts": {
+             "type": "integer"
+            },
+            "acctBadAuthenticators": {
+             "type": "integer"
+            },
+            "acctDropped": {
+             "type": "integer"
+            },
+            "acctDuplicates": {
+             "type": "integer"
+            },
+            "acctMalformed": {
+             "type": "integer"
+            },
+            "acctNoRecord": {
+             "type": "integer"
+            },
+            "acctRequests": {
+             "type": "integer"
+            },
+            "acctResponses": {
+             "type": "integer"
+            },
+            "acctUnknownAddresses": {
+             "type": "integer"
+            },
+            "acctUnknownTypes": {
+             "type": "integer"
+            },
+            "authBadAuthenticators": {
+             "type": "integer"
+            },
+            "authDropped": {
+             "type": "integer"
+            },
+            "authDuplicates": {
+             "type": "integer"
+            },
+            "authMalformed": {
+             "type": "integer"
+            },
+            "authRequests": {
+             "type": "integer"
+            },
+            "authUnknownAddresses": {
+             "type": "integer"
+            },
+            "authUnknownTypes": {
+             "type": "integer"
+            },
+            "challenges": {
+             "type": "integer"
+            },
+            "rejects": {
+             "type": "integer"
+            }
+           },
+           "required": [
+            "accepts",
+            "acctBadAuthenticators",
+            "acctDropped",
+            "acctDuplicates",
+            "acctMalformed",
+            "acctNoRecord",
+            "acctRequests",
+            "acctResponses",
+            "acctUnknownAddresses",
+            "acctUnknownTypes",
+            "authBadAuthenticators",
+            "authDropped",
+            "authDuplicates",
+            "authMalformed",
+            "authRequests",
+            "authUnknownAddresses",
+            "authUnknownTypes",
+            "challenges",
+            "rejects"
+           ],
+           "type": "object"
+          },
+          "revocations": {
+           "type": "array"
+          },
+          "ssd": {
+           "properties": {
+            "rules": {
+             "type": "array"
+            },
+            "shared": {
+             "type": "boolean"
+            }
+           },
+           "required": [
+            "rules",
+            "shared"
+           ],
+           "type": "object"
+          },
+          "sshClient": {
+           "properties": {
+            "algorithms": {
+             "properties": {
+              "enc": {
+               "items": {
+                "type": "string"
+               },
+               "type": "array"
+              },
+              "hostkey": {
+               "type": "array"
+              },
+              "kex": {
+               "items": {
+                "type": "string"
+               },
+               "type": "array"
+              },
+              "mac": {
+               "items": {
+                "type": "string"
+               },
+               "type": "array"
+              }
+             },
+             "required": [
+              "enc",
+              "hostkey",
+              "kex",
+              "mac"
+             ],
+             "type": "object"
+            },
+            "keys": {
+             "items": {
+              "properties": {
+               "bubbleBabble": {
+                "type": "string"
+               },
+               "md5": {
+                "type": "string"
+               },
+               "source": {
+                "type": "string"
+               },
+               "type": {
+                "type": "string"
+               }
+              },
+              "required": [
+               "bubbleBabble",
+               "md5",
+               "source",
+               "type"
+              ],
+              "type": "object"
+             },
+             "type": "array"
+            },
+            "method": {
+             "type": "string"
+            },
+            "serverAuth": {
+             "type": "boolean"
+            },
+            "source": {
+             "properties": {
+              "v4": {
+               "type": "integer"
+              },
+              "v6": {
+               "type": "integer"
+              }
+             },
+             "required": [
+              "v4",
+              "v6"
+             ],
+             "type": "object"
+            },
+            "trusted": {
+             "items": {
+              "properties": {
+               "address": {
+                "type": "string"
+               },
+               "fingerprint": {
+                "type": "string"
+               },
+               "key": {
+                "type": "string"
+               }
+              },
+              "required": [
+               "address",
+               "fingerprint",
+               "key"
+              ],
+              "type": "object"
+             },
+             "type": "array"
+            },
+            "username": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "algorithms",
+            "keys",
+            "method",
+            "serverAuth",
+            "source",
+            "trusted",
+            "username"
+           ],
+           "type": "object"
+          },
+          "supplicants": {
+           "type": "array"
+          },
+          "wba": {
+           "properties": {
+            "customText": {
+             "type": "boolean"
+            },
+            "images": {
+             "type": "array"
+            }
+           },
+           "required": [
+            "customText",
+            "images"
+           ],
+           "type": "object"
+          }
+         },
+         "required": [
+          "das",
+          "fips",
+          "keyChains",
+          "locked",
+          "radiusServer",
+          "radiusStats",
+          "revocations",
+          "ssd",
+          "sshClient",
+          "supplicants",
+          "wba"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      }
+     },
+     "status": 200,
+     "url": "/api/advsec/status"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
+  "/api/advsec/supplicant": {
+   "post": {
+    "operationId": "post_api_advsec_supplicant",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "description": {
+          "type": "string"
+         },
+         "name": {
+          "type": "string"
+         },
+         "password": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         },
+         "username": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "description",
+         "name",
+         "password",
+         "target",
+         "username"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "created": {
+           "type": "boolean"
+          },
+          "name": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "created",
+          "name",
+          "ok",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "description": "Lab credential",
+      "name": "lab",
+      "password": "<redacted>",
+      "target": {
+       "host": "192.0.2.10"
+      },
+      "username": "lab"
+     },
+     "status": 200,
+     "url": "/api/advsec/supplicant"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/advsec/supplicant/delete": {
+   "post": {
+    "operationId": "post_api_advsec_supplicant_delete",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "name": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "name",
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "deleted": {
+           "type": "boolean"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "deleted",
+          "ok",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "before": [
+      {
+       "body": {
+        "description": "Lab credential",
+        "name": "lab",
+        "password": "example-pw",
+        "target": {
+         "host": "192.0.2.10"
+        },
+        "username": "lab"
+       },
+       "method": "POST",
+       "url": "/api/advsec/supplicant"
+      }
+     ],
+     "body": {
+      "name": "lab",
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/advsec/supplicant/delete"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
   }
  }
 }

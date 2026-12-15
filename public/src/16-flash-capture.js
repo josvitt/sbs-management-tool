@@ -108,7 +108,8 @@
     // No panel of its own: the Multicast pages beside IGMP and MLD Snooping draw from it (49-multicast.js).
     mcastcfg: { state: '_mcast', url: '/api/multicast/status', collected: 'mcastcfg', words: 'the multicast settings' },
     // No panel of its own: the DHCP Server pages, Option 82 Settings and UDP Relay/IP Helper draw from it (49-dhcp-server.js).
-    dhcpserver: { state: '_dhcpServer', url: '/api/dhcp-server/status', collected: 'dhcpserver', words: 'the DHCP server settings' }
+    dhcpserver: { state: '_dhcpServer', url: '/api/dhcp-server/status', collected: 'dhcpserver', words: 'the DHCP server settings' },
+    advsec: { state: '_advsec', url: '/api/advsec/status', collected: 'advsec', words: 'the advanced security settings' }
   };
 
   // A settings reader's data for a card drawn from it (SHARES_READER), or

@@ -882,6 +882,22 @@ var appSshAlgorithms = map[string][]string{
 
 // SetSshAlgorithms is setSshAlgorithms.
 func (r *R) SetSshAlgorithms(kind, list any) (M, error) {
+	for _, a := range sshAlgorithms {
+		if a.kind == jsOrEmpty(kind) {
+			for _, kv := range accessScalars {
+				if kv.Name == a.scalar {
+					return r.setSshAlgorithmsAt(kind, list, kv.OID, true)
+				}
+			}
+		}
+	}
+	return nil, Fail("kind must be one of mac, enc, kex, hostkey.")
+}
+
+// setSshAlgorithmsAt writes one kind of SSH algorithm list to oid (the SSH
+// server's or the SSH client's). For the server, at least one must be one
+// the app itself speaks, so it can still sign in.
+func (r *R) setSshAlgorithmsAt(kind, list any, oid string, appMustSpeak bool) (M, error) {
 	k, ok := own([]string{"mac", "enc", "kex", "hostkey"}, kind)
 	if !ok {
 		return nil, Fail("kind must be one of mac, enc, kex, hostkey.")
@@ -934,7 +950,7 @@ func (r *R) SetSshAlgorithms(kind, list any) (M, error) {
 			any_ = true
 		}
 	}
-	if !any_ {
+	if !any_ && appMustSpeak {
 		var can []string
 		for _, c := range codesInOrder {
 			if speaks(def.names[c]) {
@@ -942,12 +958,6 @@ func (r *R) SetSshAlgorithms(kind, list any) (M, error) {
 			}
 		}
 		return nil, Fail("Keep at least one the app can use too: " + strings.Join(can, ", ") + ".")
-	}
-	var oid string
-	for _, kv := range accessScalars {
-		if kv.Name == def.scalar {
-			oid = kv.OID
-		}
 	}
 	t, err := r.TryForms([]Form{{"one SET", [][]SetVBAlias{{OCT(oid, codes)}}}}, func() (bool, error) {
 		s, err := r.GetScalars([]KV{{"v", oid}}, 0)
