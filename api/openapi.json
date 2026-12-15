@@ -29489,6 +29489,556 @@
     "x-writes-switch": false
    }
   },
+  "/api/smartport/interface": {
+   "post": {
+    "operationId": "post_api_smartport_interface",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "application": {
+          "type": "string"
+         },
+         "ifIndex": {
+          "type": "integer"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "application": {
+           "type": "string"
+          },
+          "ifIndex": {
+           "type": "integer"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "application",
+          "ifIndex",
+          "ok",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "application": "printer",
+      "ifIndex": 4,
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      }
+     },
+     "status": 200,
+     "url": "/api/smartport/interface"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
+  "/api/smartport/properties": {
+   "post": {
+    "operationId": "post_api_smartport_properties",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "detect": {
+          "properties": {
+           "ap": {
+            "type": "boolean"
+           },
+           "host": {
+            "type": "boolean"
+           },
+           "ipPhone": {
+            "type": "boolean"
+           },
+           "ipPhoneDesktop": {
+            "type": "boolean"
+           },
+           "router": {
+            "type": "boolean"
+           },
+           "switch": {
+            "type": "boolean"
+           }
+          },
+          "required": [
+           "ap",
+           "host",
+           "ipPhone",
+           "ipPhoneDesktop",
+           "router",
+           "switch"
+          ],
+          "type": "object"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "detect": {
+           "properties": {
+            "ap": {
+             "type": "boolean"
+            },
+            "host": {
+             "type": "boolean"
+            },
+            "ipPhone": {
+             "type": "boolean"
+            },
+            "ipPhoneDesktop": {
+             "type": "boolean"
+            },
+            "router": {
+             "type": "boolean"
+            },
+            "switch": {
+             "type": "boolean"
+            }
+           },
+           "required": [
+            "ap",
+            "host",
+            "ipPhone",
+            "ipPhoneDesktop",
+            "router",
+            "switch"
+           ],
+           "type": "object"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          }
+         },
+         "required": [
+          "detect",
+          "ok",
+          "refused"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "detect": {
+       "ap": true,
+       "host": true,
+       "ipPhone": true,
+       "ipPhoneDesktop": true,
+       "router": false,
+       "switch": true
+      },
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      }
+     },
+     "status": 200,
+     "url": "/api/smartport/properties"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
+  "/api/smartport/reapply": {
+   "post": {
+    "operationId": "post_api_smartport_reapply",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         },
+         "which": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ok": {
+           "type": "boolean"
+          },
+          "reapplied": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "ok",
+          "reapplied"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "target": {
+       "host": "192.0.2.10"
+      },
+      "which": "switch"
+     },
+     "status": 200,
+     "url": "/api/smartport/reapply"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
+  "/api/smartport/status": {
+   "post": {
+    "operationId": "post_api_smartport_status",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "admin": {
+           "type": "string"
+          },
+          "busy": {
+           "type": "boolean"
+          },
+          "cdpOn": {
+           "type": "boolean"
+          },
+          "learning": {
+           "properties": {
+            "cdp": {
+             "type": "boolean"
+            },
+            "lldp": {
+             "type": "boolean"
+            }
+           },
+           "required": [
+            "cdp",
+            "lldp"
+           ],
+           "type": "object"
+          },
+          "lldpOn": {
+           "type": "boolean"
+          },
+          "oper": {
+           "type": "boolean"
+          },
+          "ports": {
+           "items": {
+            "properties": {
+             "auto": {
+              "type": "boolean"
+             },
+             "ifIndex": {
+              "type": "integer"
+             },
+             "learnt": {
+              "type": "string"
+             },
+             "method": {
+              "type": "string"
+             },
+             "persistent": {
+              "type": "boolean"
+             },
+             "type": {
+              "type": "string"
+             }
+            },
+            "required": [
+             "auto",
+             "ifIndex",
+             "learnt",
+             "method",
+             "persistent",
+             "type"
+            ],
+            "type": "object"
+           },
+           "type": "array"
+          },
+          "supported": {
+           "type": "boolean"
+          },
+          "telephonyOui": {
+           "type": "boolean"
+          },
+          "types": {
+           "items": {
+            "properties": {
+             "builtin": {
+              "type": "boolean"
+             },
+             "macro": {
+              "type": "string"
+             },
+             "params": {
+              "items": {
+               "properties": {
+                "name": {
+                 "type": "string"
+                },
+                "value": {
+                 "type": "string"
+                }
+               },
+               "required": [
+                "name",
+                "value"
+               ],
+               "type": "object"
+              },
+              "type": "array"
+             },
+             "status": {
+              "type": "string"
+             },
+             "type": {
+              "type": "string"
+             }
+            },
+            "required": [
+             "builtin",
+             "macro",
+             "params",
+             "status",
+             "type"
+            ],
+            "type": "object"
+           },
+           "type": "array"
+          }
+         },
+         "required": [
+          "admin",
+          "busy",
+          "cdpOn",
+          "learning",
+          "lldpOn",
+          "oper",
+          "ports",
+          "supported",
+          "telephonyOui",
+          "types"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      }
+     },
+     "status": 200,
+     "url": "/api/smartport/status"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
+  "/api/smartport/type": {
+   "post": {
+    "operationId": "post_api_smartport_type",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "params": {
+          "properties": {
+           "$native_vlan": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "$native_vlan"
+          ],
+          "type": "object"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         },
+         "type": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ok": {
+           "type": "boolean"
+          },
+          "params": {
+           "properties": {
+            "$native_vlan": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "$native_vlan"
+           ],
+           "type": "object"
+          },
+          "type": {
+           "type": "string"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "ok",
+          "params",
+          "type",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "params": {
+       "$native_vlan": "11"
+      },
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      },
+      "type": "printer"
+     },
+     "status": 200,
+     "url": "/api/smartport/type"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
   "/api/ip-routing/status": {
    "post": {
     "operationId": "post_api_ip_routing_status",

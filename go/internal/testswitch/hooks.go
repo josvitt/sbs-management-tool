@@ -80,6 +80,7 @@ func afterSet(s *Switch, vbs []Varbind) {
 		s.mstpAfterSet(vb)
 		s.ipdtAfterSet(vb)
 		s.ipAddrAfterSet(vb)
+		s.smartportAfterSet(vb)
 		if t := trRe.FindStringSubmatch(vb.OID); t != nil && isNum(vb.Value, 4) {
 			// A traceroute, finished at once as .253 reported one to its
 			// gateway: one hop, three probes answered.

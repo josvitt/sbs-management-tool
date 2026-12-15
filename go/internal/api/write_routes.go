@@ -31,6 +31,7 @@ func (s *Server) writeRoutes() {
 	s.cdpWrites()
 	s.ipRoutingWrites()
 	s.adminExtrasWrites()
+	s.smartportWrites()
 }
 
 // localAddressFor is this machine's own
@@ -708,6 +709,28 @@ func (s *Server) cdpWrites() {
 		return r.SetCdpInterface(pick(b, "ifIndex", "enabled", "logVoice", "logNative", "logDuplex"))
 	})
 	w("/api/cdp/clear-counters", "CDP counters cleared", func(r *R, b map[string]any) (M, error) { return r.ClearCdpCounters(b["ifIndex"]) })
+}
+
+// The Smartport pages: Properties, Smartport Type Settings and Interface
+// Settings (reads/smartport_write.go).
+var smartportUserError = regexp.MustCompile(`Name a|must|has no`)
+
+func (s *Server) smartportWrites() {
+	w := func(path, what string, fn writeFn) {
+		s.writeRoute("smartport", path, what, fn, smartportUserError, nil)
+	}
+	type M = reads.M
+	type R = reads.R
+	w("/api/smartport/properties", "Smartport properties changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetSmartportProperties(pick(b, "admin", "learning", "detect"))
+	})
+	w("/api/smartport/type", "Smartport type settings changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetSmartportType(pick(b, "type", "params", "restore"))
+	})
+	w("/api/smartport/interface", "Smartport interface settings changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetSmartportInterface(pick(b, "ifIndex", "application", "persistent"))
+	})
+	w("/api/smartport/reapply", "Smartport macros reapplied", func(r *R, b map[string]any) (M, error) { return r.ReapplySmartport(b["which"]) })
 }
 
 // The MAC Address Tables pages: Dynamic Address Settings and Reserved MAC
