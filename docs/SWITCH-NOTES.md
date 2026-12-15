@@ -472,6 +472,16 @@ Read from a C1300 (25 Nov 2026, firmware 4.1.9.92):
 - **The address the switch uploads to is worked out per request** from the
   route to that switch (`localAddressFor`). A fixed address is wrong on a PC
   with more than one network.
+- **A switch that routes for the PC's network sends from its address there.**
+  Lab .254 (C1300X-24T-4X) is the gateway of the lab PC's network
+  (192.168.10.1/24 among its interfaces), so its TFTP copies to the PC come
+  from 192.168.10.1, not from 192.168.98.254, the address the app manages it
+  by. A Windows Firewall rule that lets in UDP 69 from 192.168.98.254 alone
+  drops them, and the copy sits at uploadInProgress (`tftp-path-probe`,
+  15 Dec 2026). .253 has one address and reaches the PC through .254, so its
+  copies come from 192.168.98.253. When a copy fails, the app reads
+  `ipAddrTable` and names the switch's address on the PC's network
+  (`cfgcopy.SendsFrom`) in the error, for the firewall rule.
 - **The switch always uses UDP 69.** `TFTP_PORT` moves the receiver, but the
   switch can't be told to use another port. TFTP is cleartext and has no
   authentication, and a config contains secrets. So a received file is only
@@ -2190,7 +2200,8 @@ throwaway VLAN 3990.
   on .254 (15 Dec 2026) attached RA guard and DHCPv6 guard policies to gi1/0/4
   over SNMP, saved, rebooted (back in 166 s), and both attachments were still
   there; the test then removed them and saved (RESTORED OK). TFTP from .254 to the
-  lab PC does not arrive, so .254's config text was not read. The app keeps port
+  lab PC did not arrive (its copies come from 192.168.10.1, see "Fetching
+  configuration"), so .254's config text was not read. The app keeps port
   attachments editable with no warning.
 - FHS Status reads the active tables `.N.7` (neighbor binding: `.4.9`; `.4.7` is the
   binding table), index ifIndex.VLAN: column 3 the port policy, 4 the VLAN policy,

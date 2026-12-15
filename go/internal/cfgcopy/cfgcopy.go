@@ -106,6 +106,83 @@ func LocalAddressFor(host string) (string, error) {
 	return "", errors.New("Could not determine a local address reachable from " + host)
 }
 
+// SendsFrom is the switch's own address on this machine's network
+// (localIP), when it has one and it is not host: a switch that routes for
+// that network sends its TFTP copies from that interface, so a firewall
+// rule that lets in UDP 69 from host alone drops them (lab .254, 15 Dec
+// 2026). "" when the switch has no interface there, or it is host.
+func SendsFrom(r *reads.R, host, localIP string) string {
+	rows, err := r.WalkSubtree(ipAdEntNetMask, 64)
+	if err != nil {
+		return ""
+	}
+	var ifs []Iface
+	for _, vb := range rows {
+		addr := net.ParseIP(strings.TrimPrefix(vb.OID, ipAdEntNetMask+"."))
+		mask := asIP(vb.Value)
+		if addr != nil && mask != nil {
+			ifs = append(ifs, Iface{Addr: addr, Mask: mask})
+		}
+	}
+	return sendsFrom(ifs, host, localIP)
+}
+
+// ipAdEntNetMask is ipAddrTable's mask column, indexed by the address.
+const ipAdEntNetMask = "1.3.6.1.2.1.4.20.1.3"
+
+// Iface is one of the switch's IP interfaces.
+type Iface struct{ Addr, Mask net.IP }
+
+func sendsFrom(ifs []Iface, host, localIP string) string {
+	local := net.ParseIP(localIP).To4()
+	if local == nil {
+		return ""
+	}
+	for _, f := range ifs {
+		a, m := f.Addr.To4(), f.Mask.To4()
+		if a == nil || m == nil || a.Equal(local) {
+			continue
+		}
+		n := &net.IPNet{IP: a.Mask(net.IPMask(m)), Mask: net.IPMask(m)}
+		if n.Contains(local) {
+			if a.String() == host {
+				return ""
+			}
+			return a.String()
+		}
+	}
+	return ""
+}
+
+func asIP(v any) net.IP {
+	switch x := v.(type) {
+	case string:
+		return net.ParseIP(x)
+	case []byte:
+		if len(x) == 4 {
+			return net.IP(x)
+		}
+		return net.ParseIP(string(x))
+	case net.IP:
+		return x
+	}
+	return nil
+}
+
+// reachHint is the end of a copy's error when the switch's file never
+// came or it never read ours: what must reach this machine, and from where.
+func (c *Copier) reachHint(r *reads.R, localIP string, port int) string {
+	msg := "The switch must be able to reach this machine on UDP " + strconv.Itoa(port) + "."
+	if r == nil {
+		return msg
+	}
+	if from := SendsFrom(r, c.Host, localIP); from != "" {
+		msg += " It sends from " + from + ", its own address on this machine's network, not from " + c.Host +
+			": a firewall rule must let in UDP " + strconv.Itoa(port) + " from " + from + "."
+	}
+	return msg
+}
+
 // Opener opens one SNMP session to the switch (buildSession): a read over
 // it, and the close.
 type Opener func() (*reads.R, error)
@@ -691,7 +768,7 @@ func (c *Copier) FetchConfig(kind string, timeout time.Duration) (reads.M, error
 		if last != nil {
 			ls = *last
 		}
-		return nil, fmt.Errorf("%s. Last reported copy state: %s. The switch must be able to reach this machine on UDP %d.", outcome.Err.Error(), ls, port)
+		return nil, fmt.Errorf("%s. Last reported copy state: %s. %s", outcome.Err.Error(), ls, c.reachHint(r, localIP, port))
 	}
 	c.TFTP.Forget(fileName)
 	if len(outcome.Buf) > MaxConfigBytes {
@@ -1003,7 +1080,7 @@ func (c *Copier) PushFile(p Push) (reads.M, error) {
 			}
 			msg := "The switch reported " + s + " copying the file"
 			if !served {
-				msg += ". It never read the file: it must reach this machine on UDP " + strconv.Itoa(port)
+				return nil, errors.New(msg + ". It never read the file. " + c.reachHint(r, localIP, port))
 			}
 			return nil, errors.New(msg + ".")
 		}
@@ -1265,7 +1342,7 @@ func (c *Copier) FetchFlashFile(flashFileName string, unit int, timeout time.Dur
 		if last != nil {
 			ls = *last
 		}
-		return nil, nil, fmt.Errorf("%s. Last copy state: %s. The switch must be able to reach this machine on UDP %d.", outcome.Err.Error(), ls, port)
+		return nil, nil, fmt.Errorf("%s. Last copy state: %s. %s", outcome.Err.Error(), ls, c.reachHint(r, localIP, port))
 	}
 	c.TFTP.Forget(destName)
 	buf := outcome.Buf
