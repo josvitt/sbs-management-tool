@@ -52,9 +52,16 @@ func v6cGiven(b map[string]any, k string) bool {
 // ---- IPv6 Tunnel (ISATAP)
 
 func (r *R) tunnelSourceVBs(b map[string]any, ifx string) ([]SetVBAlias, error) {
+	// Leaving a manual source: .253 refuses the new source type unless the
+	// manual local address goes back to 0.0.0.0 in the same PDU ("Tunnel
+	// local address should be zero if it's not manually configured").
+	var zero []SetVBAlias
+	if c := r.Int(v6cTunnel + ".2." + ifx); c != nil && *c == 1 {
+		zero = []SetVBAlias{I(v6cTunnelStd+".8."+ifx, 1), OCT(v6cTunnelStd+".9."+ifx, []byte{0, 0, 0, 0})}
+	}
 	switch strings.ToLower(jsOrEmpty(b["source"])) {
 	case "", "auto":
-		return []SetVBAlias{I(v6cTunnel+".2."+ifx, 2)}, nil
+		return append([]SetVBAlias{I(v6cTunnel+".2."+ifx, 2)}, zero...), nil
 	case "manual":
 		a := strings.TrimSpace(jsOrEmpty(b["address"]))
 		ip := ipv4Bytes(a)
@@ -67,7 +74,7 @@ func (r *R) tunnelSourceVBs(b map[string]any, ifx string) ([]SetVBAlias, error) 
 		if err != nil {
 			return nil, Fail("Name the interface whose IPv4 address the tunnel uses.")
 		}
-		return []SetVBAlias{I(v6cTunnel+".2."+ifx, 3), G(v6cTunnel+".3."+ifx, src)}, nil
+		return append([]SetVBAlias{I(v6cTunnel+".2."+ifx, 3), G(v6cTunnel+".3."+ifx, src)}, zero...), nil
 	}
 	return nil, Fail("The source must be auto, manual or interface.")
 }
@@ -213,6 +220,14 @@ func (r *R) SetRouterAdvert(b map[string]any) (M, error) {
 		steps = append(steps, []SetVBAlias{vb})
 		wants = append(wants, want{vb.OID, v})
 	}
+	// The maximum and minimum intervals go last, together in one PDU: on
+	// .253 a minimum set in its own PDU after the maximum read back as a
+	// third of the maximum once the other settings were sent.
+	var interval []SetVBAlias
+	addInterval := func(vb SetVBAlias, v float64) {
+		interval = append(interval, vb)
+		wants = append(wants, want{vb.OID, v})
+	}
 	boolean := func(k string, oid string, invert bool) error {
 		if !v6cGiven(b, k) {
 			return nil
@@ -235,7 +250,11 @@ func (r *R) SetRouterAdvert(b map[string]any) (M, error) {
 	_ = boolean("intervalOption", rl(1), false)
 	_ = boolean("managed", std(5), false)
 	_ = boolean("other", std(6), false)
+	var numTo func(put func(SetVBAlias, float64), k, what string, c int, lo, hi float64, def float64, zeroOK bool) error
 	num := func(k, what string, c int, lo, hi float64, def float64, zeroOK bool) error {
+		return numTo(add, k, what, c, lo, hi, def, zeroOK)
+	}
+	numTo = func(put func(SetVBAlias, float64), k, what string, c int, lo, hi float64, def float64, zeroOK bool) error {
 		if _, ok := b[k]; !ok {
 			return nil
 		}
@@ -255,12 +274,12 @@ func (r *R) SetRouterAdvert(b map[string]any) (M, error) {
 				n = float64(m)
 			}
 		}
-		add(G(std(c), int(n)), n)
+		put(G(std(c), int(n)), n)
 		return nil
 	}
 	maxI := Number(b["maxInterval"])
 	if v6cGiven(b, "maxInterval") {
-		if err := num("maxInterval", "maximum interval", 3, 4, 1800, 600, false); err != nil {
+		if err := numTo(addInterval, "maxInterval", "maximum interval", 3, 4, 1800, 600, false); err != nil {
 			return nil, err
 		}
 	} else if p := r.Int(std(3)); p != nil {
@@ -269,13 +288,13 @@ func (r *R) SetRouterAdvert(b map[string]any) (M, error) {
 	if _, ok := b["minInterval"]; ok {
 		if v6cGiven(b, "minInterval") && !jsSame(b["minInterval"], "default") {
 			hi := min(1350, 0.75*maxI)
-			if err := num("minInterval", "minimum interval", 4, 3, float64(int(hi)), 0, false); err != nil {
+			if err := numTo(addInterval, "minInterval", "minimum interval", 4, 3, float64(int(hi)), 0, false); err != nil {
 				return nil, err
 			}
 		} else {
 			// Its default, a third of the maximum (as the switch sets it).
 			n := float64(int(maxI * 0.33))
-			add(G(std(4), int(n)), n)
+			addInterval(G(std(4), int(n)), n)
 		}
 	}
 	if err := num("lifetime", "router advertisement lifetime", 11, 4, 9000, 1800, true); err != nil {
@@ -308,7 +327,7 @@ func (r *R) SetRouterAdvert(b map[string]any) (M, error) {
 		hn := n
 		wants = append(wants, want{std(10), hn})
 	}
-	if len(steps) == 0 && hopForms == nil {
+	if len(steps) == 0 && hopForms == nil && interval == nil {
 		return nil, Fail("Nothing to change was sent.")
 	}
 	readsBack := func() (bool, error) {
@@ -321,11 +340,27 @@ func (r *R) SetRouterAdvert(b map[string]any) (M, error) {
 	}
 	var forms []Form
 	if hopForms == nil {
-		forms = []Form{{"the router advertisement settings, one at a time", steps}}
-	} else {
-		for _, h := range hopForms {
-			forms = append(forms, Form{"the settings, then the " + h.Name, append(append([][]SetVBAlias{}, steps...), h.Steps...)})
+		hopForms = []Form{{"", nil}}
+	}
+	for _, h := range hopForms {
+		f := append(append([][]SetVBAlias{}, steps...), h.Steps...)
+		name := "the settings"
+		if h.Name != "" {
+			name += ", then the " + h.Name
 		}
+		if interval != nil {
+			f = append(f, interval)
+			name += ", then the intervals together"
+		}
+		forms = append(forms, Form{name, f})
+	}
+	if len(interval) > 1 {
+		f := append([][]SetVBAlias{}, steps...)
+		f = append(f, hopForms[0].Steps...)
+		for _, vb := range interval {
+			f = append(f, []SetVBAlias{vb})
+		}
+		forms = append(forms, Form{"the settings, then the intervals one at a time", f})
 	}
 	t, err := r.TryForms(forms, readsBack, nil, false)
 	if err != nil {
@@ -809,8 +844,18 @@ func (r *R) AddIpv6AccessRule(b map[string]any) (M, error) {
 	}
 	k := NameIndex(name) + "." + strconv.Itoa(int(*free))
 	c := func(n int) string { return v6cStdAcl + "." + strconv.Itoa(n) + "." + k }
-	cols := []SetVBAlias{I(c(3), 3), I(c(7), 3), I(c(11), action)}
-	if !Truthy(b["any"]) {
+	st := c(12)
+	var forms []Form
+	if Truthy(b["any"]) {
+		// .253 refused class any (3) alone: "Incompatible combination of
+		// class type and inet address type". Name the IPv6 type with it, or
+		// fall back to the prefix ::/0.
+		forms = []Form{
+			{"createAndGo with class any and type IPv6", [][]SetVBAlias{{I(st, RowCreateAndGo), I(c(3), 3), I(c(4), 2), I(c(7), 3), I(c(11), action)}}},
+			{"createAndGo with the prefix ::/0", [][]SetVBAlias{{I(st, RowCreateAndGo), I(c(3), 4), I(c(4), 2), OCT(c(5), make([]byte, 16)), G(c(6), 0), I(c(7), 3), I(c(11), action)}}},
+			{"createAndGo with class any alone", [][]SetVBAlias{{I(st, RowCreateAndGo), I(c(3), 3), I(c(7), 3), I(c(11), action)}}},
+		}
+	} else {
 		p, err := checkV6(b["prefix"], "source")
 		if err != nil {
 			return nil, err
@@ -819,10 +864,9 @@ func (r *R) AddIpv6AccessRule(b map[string]any) (M, error) {
 		if err != nil {
 			return nil, err
 		}
-		cols = []SetVBAlias{I(c(3), 4), I(c(4), 2), OCT(c(5), intsToBytes(p)), G(c(6), l), I(c(7), 3), I(c(11), action)}
+		forms = []Form{{"createAndGo with the rule", [][]SetVBAlias{{I(st, RowCreateAndGo), I(c(3), 4), I(c(4), 2), OCT(c(5), intsToBytes(p)), G(c(6), l), I(c(7), 3), I(c(11), action)}}}}
 	}
-	st := c(12)
-	t, err := r.TryForms([]Form{{"createAndGo with the rule", [][]SetVBAlias{append([]SetVBAlias{I(st, RowCreateAndGo)}, cols...)}}},
+	t, err := r.TryForms(forms,
 		func() (bool, error) { return r.RowStatusIs(st, RowActive), nil }, r.UndoPDU(I(st, RowDestroy)), false)
 	if err != nil {
 		return nil, err
@@ -891,7 +935,7 @@ func (r *R) AddRelayGlobal(b map[string]any) (M, error) {
 	}
 	st := v6cRelayGlob + ".4." + k
 	t, err := r.TryForms([]Form{{"createAndGo", [][]SetVBAlias{{I(st, RowCreateAndGo)}}}},
-		func() (bool, error) { return r.RowStatusIs(st, RowActive), nil }, r.UndoPDU(I(st, RowDestroy)), false)
+		func() (bool, error) { return r.v6cRelayRowThere(v6cRelayGlob, 4, k), nil }, r.UndoPDU(I(st, RowDestroy)), false)
 	if err != nil {
 		return nil, err
 	}
@@ -902,6 +946,24 @@ func (r *R) AddRelayGlobal(b map[string]any) (M, error) {
 
 var v6cRelayKey = regexp.MustCompile(`^2\.16(\.\d+){17}$`)
 var v6cRelayIfKey = regexp.MustCompile(`^\d+\.2\.16(\.\d+){17}$`)
+
+// v6cRelayRowThere: a DHCPv6 relay row the switch has taken. On .253 these
+// rows did not read back active by a GET of their status after the
+// createAndGo, so a walk of the status column also counts, with any status
+// but notInService, notReady or destroy.
+func (r *R) v6cRelayRowThere(table string, col int, key string) bool {
+	if v := r.Int(table + "." + strconv.Itoa(col) + "." + key); v != nil && *v != 2 && *v != 3 && *v != 6 {
+		return true
+	}
+	rows, _ := r.WalkColumns(table, []int{col})
+	for _, w := range rows {
+		if w.Key == key {
+			v := dnumA(w.Cols[col])
+			return v != 2 && v != 3 && v != 6
+		}
+	}
+	return false
+}
 
 // DeleteRelayGlobal removes a global destination by its key.
 func (r *R) DeleteRelayGlobal(key any) (M, error) {
@@ -927,7 +989,7 @@ func (r *R) AddRelayInterface(b map[string]any) (M, error) {
 	var made []SetVBAlias
 	if r.Int(listSt) == nil {
 		t, err := r.TryForms([]Form{{"the interface createAndGo", [][]SetVBAlias{{I(listSt, RowCreateAndGo)}}}},
-			func() (bool, error) { return r.RowStatusIs(listSt, RowActive), nil }, r.UndoPDU(I(listSt, RowDestroy)), false)
+			func() (bool, error) { return r.v6cRelayRowThere(v6cRelayIf, 2, x), nil }, r.UndoPDU(I(listSt, RowDestroy)), false)
 		if err != nil {
 			return nil, err
 		}
@@ -948,7 +1010,7 @@ func (r *R) AddRelayInterface(b map[string]any) (M, error) {
 	}
 	st := v6cRelayIfDst + ".5." + x + "." + k
 	t, err := r.TryForms([]Form{{"the destination createAndGo", [][]SetVBAlias{{I(st, RowCreateAndGo)}}}},
-		func() (bool, error) { return r.RowStatusIs(st, RowActive), nil }, r.UndoPDU(I(st, RowDestroy)), false)
+		func() (bool, error) { return r.v6cRelayRowThere(v6cRelayIfDst, 5, x+"."+k), nil }, r.UndoPDU(I(st, RowDestroy)), false)
 	if err != nil {
 		if len(made) > 0 {
 			_ = r.SetVarbinds(made...)

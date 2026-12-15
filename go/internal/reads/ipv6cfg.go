@@ -380,8 +380,9 @@ func (r *R) ReadIpv6Config() (any, error) {
 		if v6cInt(x.Cols[11]) == 2 {
 			action = "permit"
 		}
-		ace := M{"ace": x.Index[next], "action": action, "any": class != 4, "prefix": nil, "length": nil}
-		if class == 4 {
+		any := class != 4 || (num(x.Cols[6]) == float64(0) && v6cAddr(x.Cols[5]) == "::")
+		ace := M{"ace": x.Index[next], "action": action, "any": any, "prefix": nil, "length": nil}
+		if !any {
 			ace["prefix"], ace["length"] = v6cAddr(x.Cols[5]), num(x.Cols[6])
 		}
 		al.aces = append(al.aces, ace)

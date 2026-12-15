@@ -164,11 +164,15 @@ func runIpv6CfgPages(k *labkit.Kit, a Args) int {
 
 	k.Section("4. IPv6 Default Router List", func() error {
 		post("fe80::1 on VLAN 1, metric 300", "/api/ipv6-config/default-router", labkit.M{"ifIndex": v6pIfx, "address": "fe80::1", "metric": 300})
-		post("2001:db8::1, interface Auto", "/api/ipv6-config/default-router", labkit.M{"ifIndex": 0, "address": "2001:db8::1", "metric": 1})
+		// A global next hop must be on a subnet the switch is on: the lab has
+		// no global IPv6 subnet, so the switch's refusal is the expected answer.
+		g := k.Post("/api/ipv6-config/default-router", labkit.M{"ifIndex": 0, "address": "2001:db8::1", "metric": 1})
+		gOK := g.HTTPOK
+		k.Check("2001:db8::1, interface Auto: taken, or refused as not directly connected", gOK || strings.Contains(g.Error(), "directly connected"), via(g))
 		s := status()
 		ll, okL := s.G("defaultRouters").Find(func(j labkit.J) bool { return j.G("address").S() == "fe80::1" })
 		gl, okG := s.G("defaultRouters").Find(func(j labkit.J) bool { return j.G("address").S() == "2001:db8::1" })
-		k.Check("read back: both static", okL && okG && ll.G("type").S() == "static" && ll.G("metric").N() == 300 && ll.G("ifIndex").I() == v6pIfx, s.G("defaultRouters").String())
+		k.Check("read back: static", okL && okG == gOK && ll.G("type").S() == "static" && ll.G("metric").N() == 300 && ll.G("ifIndex").I() == v6pIfx, s.G("defaultRouters").String())
 		for _, x := range []labkit.J{ll, gl} {
 			if !x.Nil() {
 				post("deleted "+x.G("address").S(), "/api/ipv6-config/default-router/delete", labkit.M{"key": x.G("key").V})

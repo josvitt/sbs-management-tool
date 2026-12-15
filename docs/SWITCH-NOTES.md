@@ -2338,3 +2338,54 @@ gi1/0/4 (10 of 10 checks, RESTORED OK, unsaved 2 before and after, nothing saved
   `rlCdpInterfaceCountersClear` (`.20.0`) = an ifIndex clears that one port.
 - Running shows `no cdp enable` and `no cdp log mismatch duplex|native|voip`
   under the interface for the settings that differ from the default.
+
+## IPv6 Configuration pages (`reads/ipv6cfg.go`, `49-ipv6-config.js`)
+
+Proven on .253 (C1300-24MGP-4X, 4.1.9.92) by `ipv6cfg-probe` on 15 Dec 2026
+(every change put back, RESTORED OK), then through the app's own routes by
+`ipv6cfg-pages`. One walk reads every table's columns (2000 rows at most) and
+one GET reads the ISATAP scalars.
+
+- **ISATAP tunnel** is tunnel 1, ifIndex 3000, in `rlTunnelTable`
+  (`V.122.11.1.1`): createAndGo (col 5) with the type 13 (ISATAP, col 1) and
+  the source (col 2: 1 manual, 2 auto, 3 an interface, whose ifIndex is col 3).
+  A manual source is the standard `tunnelIfLocalInetAddress`
+  (`1.3.6.1.2.1.10.131.1.1.1.1.8/.9`). The switch makes the ISATAP row
+  (`V.122.12.1.1.1`, router name col 1, "ISATAP") itself: createAndGo on it is
+  WrongValue, so the name is a plain SET. Solicitation interval and robustness
+  are the scalars `V.122.12.1.11.0` and `.12.0` (Gauge32). Remove the ISATAP
+  row, then the tunnel (the CLI needs `no tunnel mode ipv6ip` first).
+- **Router advertisement** is the standard `ipv6RouterAdvertTable` (`4.39.1`):
+  col 2 send (suppress is its opposite), 3 max, 4 min, 5 managed, 6 other,
+  8 reachable, 9 retransmit, 10 hop limit, 11 lifetime. **The hop limit reads
+  back 64 until `rlIpv6RouterAdvertTable` col 3 (user configured) is 1**, sent
+  in the same PDU. Preference and the interval option are cols 2 and 1 of
+  `rlIpv6RouterAdvertTable` (`V.129.7.1`). The min is clamped to 0.75 x max: set
+  the max first; a min of 250 set before a max of 700 read 231.
+- **Prefixes** are `rlIpv6RaPrefixTable` (`V.129.6.1`), index
+  ifIndex.type.addrType.16.bytes.length; the Default row (type 1, all zeros,
+  length 0) is always there. createAndGo on col 12 with the columns in the
+  same PDU works. Lifetimes 4294967295 are Infinite.
+- **Default routers** the switch is given are `::/0` routes in
+  `rlInetStaticRouteTable`: a link-local next hop needs type ipv6z (4), length
+  20 and the zone (the ifIndex) in the index. They don't show in
+  `ipDefaultRouterTable`, which lists only the learnt ones (Dynamic).
+- **Neighbors:** `ipNetToPhysicalTable` (`4.35.1`), createAndGo with the MAC
+  (col 4) and type static (col 6, 4). A link-local address needs the ipv6z
+  index ("Link local address must have an IPv6z type"); leaving out the type
+  is InconsistentValue. Clear Table is `V.129.10.1.2.0` (1 all, 2 dynamic,
+  3 static).
+- **Prefix lists:** `rlIpPrefListTable` (`V.212.1.1`), index
+  2.name(length+bytes).seq: cols 4 entry type (1 rule, 2 description), 6
+  bytes, 7 length, 8 action (2 permit, 1 deny), 9 ge, 10 le, 11 description,
+  13 status. The info table gives the next free sequence number (`.5`).
+- **IPv6 access lists** are standard ACEs in `rlIpStdAclTable` (`V.207.1.1`)
+  at the free index `rlIpStdAclFreeAceIndex` (`V.207.2.0`): source class 4
+  (prefix) or 3 (any), type 2, bytes, length (Gauge32), destination class 3,
+  action col 11, status col 12. The name table stays empty.
+- **DHCPv6 relay:** global destinations `V.214.3.2.1` (index
+  2.16.bytes.outIfIndex, createAndGo on col 4); an interface's relay is
+  `V.214.3.1.1` (col 2) and its destinations `V.214.3.3.1` (col 5). **On VLAN 1
+  the interface row is CommitFailed: "DHCPv6 Client feature prevents executing
+  DHCPv6 Relay feature."** A link-local or multicast server needs the
+  interface it is reached through.
