@@ -2298,3 +2298,62 @@ gi1/0/4 (10 of 10 checks, RESTORED OK, unsaved 2 before and after, nothing saved
   `rlCdpInterfaceCountersClear` (`.20.0`) = an ifIndex clears that one port.
 - Running shows `no cdp enable` and `no cdp log mismatch duplex|native|voip`
   under the interface for the settings that differ from the default.
+
+## DHCP Server, Option 82 and UDP Relay pages (`reads/dhcpserver.go`, `49-dhcp-server.js`)
+
+Decoded on .253 (C1300-24MGP-4X, 4.1.9.92) on 15 Dec 2026 with the
+`dhcpsrv-probe` and `dhcp-server-pages` lab tests, all in 198.51.100.0/24
+(a documentation range) so nothing was handed out on the lab network.
+
+- The DHCP server lives in rsDHCP (`…101.38`): `rlDhcpSrvEnable` `.30.0`,
+  `rlDhcpSrvExists` `.31.0`, `rlDhcpSrvMaxNumOfClients` `.33.0` (1024 on .253).
+  Turning it on is refused while any interface is a DHCP client: "DHCP server
+  cannot be configured. To enable the DHCP server, remove DHCP clients on all
+  interfaces." The lab's management address comes by DHCP, so the test only
+  proves the refusal reaches the page; it never changes the client.
+- Every table here is indexed by a name, length-prefixed (`NameIndex`).
+  The switch answers GETNEXT on these tables out of OID order (a walk of the
+  pool table after a CLI change returned one excluded range's first column
+  and missed a pool), so the app reads them with `looseRows`: a GETNEXT chain
+  that keeps every row it has not seen and stops on a repeat, then a GET of
+  the columns.
+- Network pools are `rlDhcpSrvDynamicTable` (`.46.1`): 2 from, 3 to, 4 mask,
+  5 lease (Gauge32 seconds, 4294967295 is infinite), 9 the options row's name,
+  10 RowStatus, 13 addresses in use. createAndGo works with the range in the
+  same PDU.
+- An excluded range is a row of the same table named
+  `<start>-<end>`, lease 0 and mask 255.255.255.255; that is how the CLI's
+  `ip dhcp excluded-address` shows over SNMP. The app makes them the same way,
+  and running then shows `ip dhcp excluded-address <start> <end>`.
+- A pool's or host's options are `rlDhcpSrvConfParamsTable` (`.47.1`) under the
+  same name: 2 next server, 3 its name, 4 boot file, 5 routers, 6 time
+  servers, 7 DNS, 8 domain, 9 NetBIOS servers, 10 node type (1 b, 2 p, 4 m,
+  8 h; 8 is the default), 14 RowStatus, 15 auto default router (1 on). The
+  address lists are text with `;` between. The row must be made (createAndGo
+  alone) before its pool or host, and its routers are refused ("Pool name X
+  is not exist") until the pool or host exists, so the app makes the row,
+  then the pool, then sets the options; if the options fail a new pool goes
+  again with its row. A CLI-made pool with a router still reads auto default
+  router 1.
+- Static hosts and bindings are `rlDhcpSrvIpAddrTable` (`.45.1`, index the
+  address): mechanism (col 6) 1 static, 2 automatic, 3 dynamic; a static host
+  has its name in col 8 (pool) and col 9 (options row), identifier type 1 MAC
+  (col 3, 6 bytes) or 2 client identifier, lease col 11, state col 12, age
+  col 7. Changing a host's address makes the new row before the old one goes.
+- Pool options are `rlDhcpSrvOptionParamsTable` (`.57.1`, index name then
+  code): 3 type (1 boolean, 2 integer, 3 ASCII, 4 IP, 5 hex, 6 IP list),
+  4 value as text, 5 description, 6 RowStatus. The switch fixes the type of
+  the well-known codes (`dsrvCodeTypes`, from the survey); option 150 must be
+  an IP list ("code 150 must be from other type"), and the page offers only
+  the allowed type.
+- UDP relay is `rsUdpRelayTable` (`…101.42.1.1`, index port, source, then
+  destination). "All IP interfaces" is the source 255.255.255.255. Only
+  createAndGo with `rsUdpRelayUserInfo` (col 5) = 0 in the same PDU is taken.
+  Running shows `ip helper-address all <dest> <port>`; `no ip helper-address
+  all <dest> <port>` did not remove it on 4.1.9.92, destroying the row does.
+  Ports 67 and 68 belong to DHCP Relay and the app refuses them.
+- Option 82: `rlIpDhcpOpt82InsertionEnable` (`…101.112.1.8.0`) and row 1 of
+  `rlIpDhcpOpt82SuboptionConfigTable` (`.112.5.2.1`): 2 and 4 the circuit-ID
+  and remote-ID payload lengths (the switch works them out), 3 and 5 the
+  templates (`$int-ifindex$$vlan-id$` and the like), 6 numeric token format
+  1 hex, 2 ASCII. Running shows `ip dhcp information option …` lines.
