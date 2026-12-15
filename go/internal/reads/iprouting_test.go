@@ -128,16 +128,20 @@ func TestArpProxySendsOneObject(t *testing.T) {
 func TestBadIpRoutingBodiesAreRefusedBeforeTheSwitch(t *testing.T) {
 	r, sw := recorded(t, "switch-253")
 	for name, do := range map[string]func() (M, error){
-		"count 0":        func() (M, error) { return r.SetIpdt(M{"probeCount": 0.0}) },
-		"interval 29":    func() (M, error) { return r.SetIpdt(M{"probeInterval": 29.0}) },
-		"delay 121":      func() (M, error) { return r.SetIpdt(M{"probeDelay": 121.0}) },
-		"no port":        func() (M, error) { return r.SetIpdtPort(M{"ifIndex": 999.0, "enabled": true}) },
-		"hosts":          func() (M, error) { return r.SetIpdtPort(M{"ifIndex": 1.0, "maxHosts": 65536.0}) },
-		"rip metric":     func() (M, error) { return r.SetRipProperties(M{"defaultMetric": 16.0}) },
-		"rule address":   func() (M, error) { return r.AddAccessRule(M{"name": "a", "action": "permit", "source": "10.0.0.300/8"}) },
-		"rule action":    func() (M, error) { return r.AddAccessRule(M{"name": "a", "action": "allow", "source": "any"}) },
-		"rule name":      func() (M, error) { return r.AddAccessRule(M{"name": "", "action": "permit", "source": "any"}) },
-		"route map seq":  func() (M, error) { return r.AddRouteMap(M{"name": "m", "seq": 0.0, "acl": "a", "nextHop": "192.0.2.1"}) },
+		"count 0":     func() (M, error) { return r.SetIpdt(M{"probeCount": 0.0}) },
+		"interval 29": func() (M, error) { return r.SetIpdt(M{"probeInterval": 29.0}) },
+		"delay 121":   func() (M, error) { return r.SetIpdt(M{"probeDelay": 121.0}) },
+		"no port":     func() (M, error) { return r.SetIpdtPort(M{"ifIndex": 999.0, "enabled": true}) },
+		"hosts":       func() (M, error) { return r.SetIpdtPort(M{"ifIndex": 1.0, "maxHosts": 65536.0}) },
+		"rip metric":  func() (M, error) { return r.SetRipProperties(M{"defaultMetric": 16.0}) },
+		"rule address": func() (M, error) {
+			return r.AddAccessRule(M{"name": "a", "action": "permit", "source": "10.0.0.300/8"})
+		},
+		"rule action": func() (M, error) { return r.AddAccessRule(M{"name": "a", "action": "allow", "source": "any"}) },
+		"rule name":   func() (M, error) { return r.AddAccessRule(M{"name": "", "action": "permit", "source": "any"}) },
+		"route map seq": func() (M, error) {
+			return r.AddRouteMap(M{"name": "m", "seq": 0.0, "acl": "a", "nextHop": "192.0.2.1"})
+		},
 		"nothing to set": func() (M, error) { return r.SetIpdt(M{}) },
 	} {
 		if _, err := do(); err == nil {
