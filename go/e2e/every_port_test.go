@@ -62,10 +62,11 @@ func TestEveryPortPoEPriorityOnTwo(t *testing.T) {
 // Operational lines under their settings.
 func TestPortSettingsEditFollowsTheSwitchDialog(t *testing.T) {
 	// The recording holds no swIfTable: gi1/0/3's settings as the lab switch
-	// has them (auto negotiation on, full duplex, flow control off, MDI/MDIX auto).
+	// has them (auto negotiation on, full duplex, flow control off, MDI/MDIX
+	// auto, back pressure off).
 	sw := "1.3.6.1.4.1.9.6.1.101.43.1.1."
 	p := open(t, v(sw+"16.3", testswitch.Integer, 1), v(sw+"15.3", testswitch.Integer, 0), v(sw+"3.3", testswitch.Integer, 3),
-		v(sw+"14.3", testswitch.Integer, 2), v(sw+"28.3", testswitch.Integer, 3))
+		v(sw+"14.3", testswitch.Integer, 2), v(sw+"28.3", testswitch.Integer, 3), v(sw+"5.3", testswitch.Integer, 2))
 	openSection(p, "Port Management", "Port Settings")
 	p.GetByRole("checkbox", Name("Pick gi1/0/3")).Check()
 	p.GetByRole("button", Name("Change settings on 1 port")).Click()
@@ -75,8 +76,9 @@ func TestPortSettingsEditFollowsTheSwitchDialog(t *testing.T) {
 	if err := p.eval(`[...document.querySelectorAll('[role="dialog"] .snmp-field > label')].map((l) => l.textContent)`, &labels); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"Port Description", "Administrative Status", "Operational Status", "Auto Negotiation", "Administrative Port Speed",
-		"Operational Port Speed", "Administrative Duplex Mode", "Flow Control", "MDI/MDIX", "Protected Port"}
+	want := []string{"Port Description", "Administrative Status", "Operational Status", "Link Status SNMP Traps", "Auto Negotiation",
+		"Administrative Port Speed", "Operational Port Speed", "Administrative Duplex Mode", "Preference Mode", "Back Pressure",
+		"Flow Control", "MDI/MDIX", "Protected Port"}
 	if strings.Join(labels, "|") != strings.Join(want, "|") {
 		t.Fatalf("the form's fields are %q, want the switch's order %q", labels, want)
 	}
@@ -84,6 +86,7 @@ func TestPortSettingsEditFollowsTheSwitchDialog(t *testing.T) {
 	// negotiation on the fixed speed and duplex are greyed, as on the switch.
 	editor.GetByRole("combobox", Name("Flow Control")).Locator("option").First().ToHaveText("Leave as it is: Disable")
 	editor.GetByRole("combobox", Name("MDI/MDIX")).Locator("option").First().ToHaveText("Leave as it is: Auto")
+	editor.GetByRole("combobox", Name("Back Pressure")).Locator("option").First().ToHaveText("Leave as it is: Disable")
 	editor.GetByRole("combobox", Name("Administrative Duplex Mode")).ToBeDisabled()
 	editor.GetByRole("combobox", Name("Auto Negotiation")).SelectOption("2")
 	editor.GetByRole("combobox", Name("Administrative Duplex Mode")).ToBeEnabled()

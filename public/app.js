@@ -1648,7 +1648,7 @@
 
     // ---- Spanning Tree ----
     { key: 'stpsettings', title: 'Settings', page: 'stp', needs: () => true,
-      pages: { stp: { sections: [''] },
+      pages: { stp: { sections: ['', 'Bridge Settings'] },
         pvstvlan: { title: 'PVST VLAN Settings', sections: ['Priority per VLAN'], empty: 'Bridge priority per VLAN is set here while the spanning tree mode is PVST or Rapid PVST.' } } },
     { key: 'stpports', title: 'STP Interface Settings', page: 'stpif', feature: true,
       needs: (s) => s.health && s.health.interfaces.length },
@@ -4534,6 +4534,78 @@
   const FLOW_OPTS = [{ label: 'on', value: 1 }, { label: 'off', value: 2 }, { label: 'auto-negotiation', value: 3 }];
   const MDIX_OPTS = [{ label: 'auto', value: 3 }, { label: 'normal', value: 2 }, { label: 'cross', value: 1 }];
 
+  // The Port Settings page's link fields beyond speed, duplex, flow control
+  // and MDI/MDIX (docs/GUI-PAGES.md, Port Management > Port Settings > Edit):
+  // Link Status SNMP Traps (ifLinkUpDownTrapEnable), Auto Advertisement
+  // (swIfAdminSpeedDuplexAutoNegotiationLocalCapabilities, BITS), Preference
+  // Mode (swIfAutoNegotiationMasterSlavePreference) and Back Pressure
+  // (swIfBackPressureMode). Encoded from what .253 holds (SWITCH-NOTES,
+  // "Port Settings link fields").
+  const LINK_OIDS = {
+    linkTrap: '1.3.6.1.2.1.31.1.1.1.14',               // enabled(1) / disabled(2)
+    advertise: '1.3.6.1.4.1.9.6.1.101.43.1.1.40',      // AutoNegCapabilitiesBits
+    advertiseOper: '1.3.6.1.4.1.9.6.1.101.43.1.1.41',  // read only
+    msPref: '1.3.6.1.4.1.9.6.1.101.43.1.1.45',         // preferMaster(1) / preferSlave(2)
+    backPressure: '1.3.6.1.4.1.9.6.1.101.43.1.1.5'     // enable(1) / disable(2)
+  };
+  // AutoNegCapabilitiesBits positions, in the switch's page's order. Bit 0
+  // (default) is Max Capability: the port offers every speed it has.
+  const ADV_BITS = [[3, '10 Full'], [5, '100 Full'], [2, '10 Half'], [4, '100 Half'], [7, '1000 Full'], [10, '2500 Full'], [9, '5000 Full'], [8, '10G Full']];
+  const ADV_MAX = 0;
+
+  /** The bit positions set in a BITS value given as hex ("bd0000"). */
+  function bitsOfHex(hex) {
+    const out = new Set();
+    const h = String(hex || '').replace(/[^0-9a-f]/gi, '');
+    for (let i = 0; i + 1 < h.length; i += 2) {
+      const b = parseInt(h.substr(i, 2), 16);
+      for (let k = 0; k < 8; k++) if (b & (0x80 >> k)) out.add((i / 2) * 8 + k);
+    }
+    return out;
+  }
+
+  /** A BITS value as hex, `bytes` long (the switch's are 3 bytes). */
+  function hexOfBits(bits, bytes) {
+    const b = new Array(bytes).fill(0);
+    for (const k of bits) if (k >> 3 < bytes) b[k >> 3] |= 0x80 >> (k & 7);
+    return b.map((x) => x.toString(16).padStart(2, '0')).join('');
+  }
+
+  /**
+   * The value Auto Advertisement sends: Max Capability is the default bit
+   * with every speed the port has (what the switch holds for it, "bd0000"
+   * on a 1G copper port); otherwise only the speeds chosen. `caps` is the
+   * port's swIfPortCapabilities as hex.
+   */
+  function advertiseHex(max, chosen, caps) {
+    const bytes = Math.max(3, String(caps || '').replace(/[^0-9a-f]/gi, '').length / 2);
+    if (max) { const all = bitsOfHex(caps); all.add(ADV_MAX); return hexOfBits(all, bytes); }
+    return hexOfBits(chosen, bytes);
+  }
+
+  /** The advertisement in words: "Max Capability" or "100 Full, 1000 Full". */
+  function advertiseWords(hex) {
+    const bits = bitsOfHex(hex);
+    if (bits.has(ADV_MAX)) return 'Max Capability';
+    if (bits.has(1)) return 'not known while the link is down';
+    const w = ADV_BITS.filter(([k]) => bits.has(k)).map(([, label]) => label);
+    return w.length ? w.join(', ') : 'none';
+  }
+
+  /**
+   * The SETs for the link fields that changed, one varbind a step, in the
+   * order the editor applies them: [name, varbind]. was and want hold
+   * linkTrap, msPref and backPressure (numbers) and advertise (hex).
+   */
+  function linkSettingsSteps(ix, was, want) {
+    const steps = [];
+    for (const k of ['linkTrap', 'msPref', 'backPressure']) {
+      if (want[k] != null && want[k] !== was[k]) steps.push([k, { oid: LINK_OIDS[k] + '.' + ix, type: 'Integer', value: want[k] }]);
+    }
+    if (want.advertise != null && want.advertise !== was.advertise) steps.push(['advertise', { oid: LINK_OIDS.advertise + '.' + ix, type: 'OctetString', valueHex: want.advertise }]);
+    return steps;
+  }
+
   // Fetch this one port's physical settings + alias on demand (not polled in
   // bulk). Returns { speed, duplex, autoneg, flow, mdix, alias }.
   // Decode a swIfPortCapabilities BITS varbind into a Set of supported speed
@@ -4581,16 +4653,21 @@
     const all = { speed: IFSET.speed.oid, duplex: IFSET.duplex.oid, autoneg: IFSET.autoneg.oid,
       flow: IFSET.flow.oid, mdix: IFSET.mdix.oid, alias: IFSET.alias.oid, caps: IFSET.caps.oid,
       voiceEnable: IFSET.voiceEnable.oid, voiceSecure: IFSET.voiceSecure.oid,
-      voiceMembership: IFSET.voiceMembership.oid, voiceQos: IFSET.voiceQos.oid };
+      voiceMembership: IFSET.voiceMembership.oid, voiceQos: IFSET.voiceQos.oid,
+      linkTrap: LINK_OIDS.linkTrap, advertise: LINK_OIDS.advertise, advertiseOper: LINK_OIDS.advertiseOper,
+      msPref: LINK_OIDS.msPref, backPressure: LINK_OIDS.backPressure };
     const oids = Object.entries(all).filter(([k]) => !want || want.has(k)).map(([, oid]) => oid + '.' + ifx);
     const { body: b } = await apiPost('/api/snmp/get', { target: s.target, oids });
     const out = { speed: null, duplex: null, autoneg: null, flow: null, mdix: null, alias: '', speeds: null,
-      voiceEnable: null, voiceSecure: null, voiceMembership: null, voiceQos: null };
+      voiceEnable: null, voiceSecure: null, voiceMembership: null, voiceQos: null,
+      linkTrap: null, advertise: null, advertiseOper: null, msPref: null, backPressure: null, capsHex: null };
     const col = (oid) => oid.split('.').slice(0, -1).join('.');
     const map = { [IFSET.speed.oid]: 'speed', [IFSET.duplex.oid]: 'duplex', [IFSET.autoneg.oid]: 'autoneg',
       [IFSET.flow.oid]: 'flow', [IFSET.mdix.oid]: 'mdix', [IFSET.alias.oid]: 'alias', [IFSET.caps.oid]: 'caps',
       [IFSET.voiceEnable.oid]: 'voiceEnable', [IFSET.voiceSecure.oid]: 'voiceSecure',
       [IFSET.voiceMembership.oid]: 'voiceMembership', [IFSET.voiceQos.oid]: 'voiceQos' };
+    for (const k of ['linkTrap', 'advertise', 'advertiseOper', 'msPref', 'backPressure']) map[LINK_OIDS[k]] = k;
+    const hexOf = (v) => String(v == null ? '' : v).replace(/[^0-9a-f]/gi, '').toLowerCase();
     for (const vb of ((b && b.results) || [])) {
       if (vb.error) continue;
       const k = map[col(String(vb.oid || ''))];
@@ -4600,7 +4677,9 @@
         // Decode the BITS value into the set of supported speeds. The value may
         // arrive as a hex string, a byte array, or a number; handle each.
         out.speeds = decodeCapsToSpeeds(vb);
-      } else { const n = parseInt(vb.value, 10); out[k] = Number.isFinite(n) ? n : null; }
+        out.capsHex = hexOf(vb.value);
+      } else if (k === 'advertise' || k === 'advertiseOper') out[k] = hexOf(vb.value);
+      else { const n = parseInt(vb.value, 10); out[k] = Number.isFinite(n) ? n : null; }
     }
     return out;
   }
@@ -4615,6 +4694,9 @@
     aliasIn.value = detail.alias != null ? detail.alias : '';
     aliasIn.placeholder = 'port description';
     grid.appendChild(field('Port Description', aliasIn));
+    const onOffOpts = [{ label: 'Enable', value: 1 }, { label: 'Disable', value: 2 }];
+    const trapSel = st.linkTrap == null ? null : sel(onOffOpts, st.linkTrap);
+    if (trapSel) grid.appendChild(field('Link Status SNMP Traps', trapSel));
 
     const autoSel = sel(AUTONEG_OPTS, st.autoneg);
     grid.appendChild(field('Auto Negotiation', autoSel));
@@ -4640,6 +4722,49 @@
     let linkTouched = false;
     for (const c of [autoSel, speedSel, duplexSel]) c.addEventListener('change', () => { linkTouched = true; });
 
+    // Auto Advertisement: Max Capability, or the speeds the port offers when
+    // it negotiates (only those it has, from swIfPortCapabilities). Greyed
+    // while auto-negotiation is off, as on the switch's own page.
+    const capBits = bitsOfHex(st.capsHex);
+    const advNow = bitsOfHex(st.advertise);
+    const advOpts = [{ label: 'Max Capability', value: 'max' }].concat(ADV_BITS.filter(([k]) => capBits.has(k) || advNow.has(k)).map(([k, label]) => ({ label, value: String(k) })));
+    const adv = st.advertise == null ? null : checkPick(advOpts, advNow.has(ADV_MAX) ? ['max'] : Array.from(advNow).map(String), 'Auto Advertisement');
+    const advBoxes = adv ? Array.from(adv.node.querySelectorAll('input')) : [];
+    const syncAdv = () => {
+      if (!adv) return;
+      const neg = parseInt(autoSel.value, 10) === 1;
+      const max = advBoxes[0].checked;
+      advBoxes.forEach((b, i) => { b.disabled = !neg || (i > 0 && max); });
+    };
+    if (adv) {
+      const f = field('Auto Advertisement', adv.node);
+      if (st.advertiseOper != null) f.appendChild(el('div', 'card-sub', 'Operational Advertisement: ' + advertiseWords(st.advertiseOper)));
+      grid.appendChild(f);
+      advBoxes[0].addEventListener('change', syncAdv);
+      autoSel.addEventListener('change', syncAdv);
+      syncAdv();
+    }
+    const advWant = () => {
+      if (!adv) return null;
+      const v = adv.values();
+      if (v.indexOf('max') >= 0) return advertiseHex(true, null, st.capsHex);
+      return advertiseHex(false, new Set(v.map(Number)), st.capsHex);
+    };
+    const prefSel = st.msPref == null ? null : sel([{ label: 'Slave', value: 2 }, { label: 'Master', value: 1 }], st.msPref);
+    if (prefSel) grid.appendChild(field('Preference Mode', prefSel));
+    const bpSel = st.backPressure == null ? null : sel(onOffOpts, st.backPressure);
+    if (bpSel) {
+      // The switch refuses back pressure while Energy Efficient Ethernet is
+      // on for the port (SWITCH-NOTES, "Port Settings link fields").
+      const eee = ((((s._ports || {}).data || {}).eee || {}).ports || []).find((x) => x.ifIndex === detail.ifIndex);
+      const f = field('Back Pressure', bpSel);
+      if (eee && eee.admin && st.backPressure !== 1) {
+        bpSel.disabled = true;
+        f.appendChild(el('div', 'card-sub', 'Turn off energy saving (EEE) on this port first: the switch takes back pressure only without it.'));
+      }
+      grid.appendChild(f);
+    }
+
     // Flow control "auto-negotiation" (3) is in the MIB, but the switch
     // refuses it with WrongValue (C1300 4.1.9.92, scripts/switch-test-vlans.js;
     // on and off both work). Offered only on a port that already holds it.
@@ -4650,7 +4775,7 @@
     box.appendChild(grid);
 
     const { actions, apply, msg } = applyActions('Apply interface settings');
-    const setOne = (oid, type, value) => snmpSet(s, { oid, type, value });
+    const setOne = (oid, type, value) => snmpSet(s, type === 'OctetString' && oid.startsWith(LINK_OIDS.advertise + '.') ? { oid, type, valueHex: value } : { oid, type, value });
     // Build the ordered diff of changed fields -> SET steps. Returns [] when
     // nothing changed. Kept as a function so the no-changes case can short-circuit
     // before the action runs.
@@ -4671,9 +4796,18 @@
       if (newFlow !== st.flow) steps.push(['flow', IFSET.flow.oid + '.' + ix, 'Integer', newFlow, newFlow]);
       if (newMdix !== st.mdix) steps.push(['mdix', IFSET.mdix.oid + '.' + ix, 'Integer', newMdix, newMdix]);
       if (newAlias !== (detail.alias != null ? detail.alias : '')) steps.push(['alias', IFSET.alias.oid + '.' + ix, 'OctetString', newAlias, newAlias]);
+      // The link fields: one varbind each (linkSettingsSteps), as
+      // [name, oid, type, value, newState] like the rest.
+      const want = { linkTrap: trapSel && parseInt(trapSel.value, 10), msPref: prefSel && parseInt(prefSel.value, 10),
+        backPressure: bpSel && parseInt(bpSel.value, 10), advertise: parseInt(autoSel.value, 10) === 1 ? advWant() : null };
+      if (want.advertise === '' || (want.advertise != null && !bitsOfHex(want.advertise).size)) want.advertise = null;
+      for (const [name, vb] of linkSettingsSteps(ix, st, want)) {
+        steps.push([name, vb.oid, vb.type, vb.valueHex != null ? vb.valueHex : vb.value, vb.valueHex != null ? vb.valueHex : vb.value]);
+      }
       return steps;
     };
-    const ctlByName = { autoneg: autoSel, speed: speedSel, duplex: duplexSel, flow: flowSel, mdix: mdixSel, alias: aliasIn };
+    const ctlByName = { autoneg: autoSel, speed: speedSel, duplex: duplexSel, flow: flowSel, mdix: mdixSel, alias: aliasIn,
+      linkTrap: trapSel, msPref: prefSel, backPressure: bpSel, advertise: adv && adv.node };
     // The write button: a change to auto-negotiation, speed or duplex bounces
     // the link, so that asks for a second tap and says why; a description,
     // flow control or MDI/MDIX change applies on the first tap. Then runButtonAction owns the spinner->done/revert lifecycle (standard B6).
@@ -4709,11 +4843,15 @@
           if (changed.has('flow')) st.flow = steps.find((x) => x[0] === 'flow')[4];
           if (changed.has('mdix')) st.mdix = steps.find((x) => x[0] === 'mdix')[4];
           if (changed.has('alias')) { const a = steps.find((x) => x[0] === 'alias')[4]; st.alias = a; detail.alias = a; }
+          for (const k of ['linkTrap', 'msPref', 'backPressure', 'advertise']) if (changed.has(k)) st[k] = steps.find((x) => x[0] === k)[4];
 
           const reread = new Set();
           if (changed.has('autoneg')) { reread.add('speed'); reread.add('duplex'); }
           if (changed.has('speed')) reread.add('speed');
           if (changed.has('duplex')) reread.add('duplex');
+          // What the port advertises now follows a new advertisement or preference.
+          if (changed.has('advertise') || changed.has('msPref') || changed.has('autoneg')) { reread.add('advertise'); reread.add('advertiseOper'); }
+          if (changed.has('backPressure')) reread.add('backPressure');
           return { ok: failures.length === 0, failures: failures,
             changedControls: steps.map((x) => ctlByName[x[0]]).filter(Boolean),
             reread: Array.from(reread), ix: ix };
@@ -4737,6 +4875,16 @@
           autoSel.value = String(st.autoneg); speedSel.value = String(st.speed);
           duplexSel.value = String(st.duplex); flowSel.value = String(st.flow);
           mdixSel.value = String(st.mdix); aliasIn.value = st.alias || '';
+          if (trapSel) trapSel.value = String(st.linkTrap);
+          if (prefSel) prefSel.value = String(st.msPref);
+          if (bpSel) bpSel.value = String(st.backPressure);
+          if (adv) {
+            const now = bitsOfHex(st.advertise);
+            advBoxes.forEach((b, i) => { b.checked = i === 0 ? now.has(ADV_MAX) : (!now.has(ADV_MAX) && now.has(Number(b.value))); });
+            syncAdv();
+            const op = adv.node.parentNode && adv.node.parentNode.querySelector('.card-sub');
+            if (op && st.advertiseOper != null) op.textContent = 'Operational Advertisement: ' + advertiseWords(st.advertiseOper);
+          }
 
           syncAuto();
           // The description shows in the port tables at once.
@@ -4750,7 +4898,7 @@
         }
       });
     }, {
-      when: () => linkTouched && buildSteps(detail.ifIndex).some((x) => x[0] === 'autoneg' || x[0] === 'speed' || x[0] === 'duplex'),
+      when: () => buildSteps(detail.ifIndex).some((x) => (linkTouched && (x[0] === 'autoneg' || x[0] === 'speed' || x[0] === 'duplex')) || x[0] === 'advertise' || x[0] === 'msPref'),
       explain: 'The link on ' + detail.name + ' drops for a moment while the port settles on the new speed.'
     });
     box.appendChild(actions); box.appendChild(msg);
@@ -17211,13 +17359,39 @@
     // Hidden until on (A5): UDLD's message time and loopback detection's
     // interval show only while each is on.
     const udOff = ud.mode === 'disabled', lbOff = lb.enabled === false;
-    if (gateMoved(s, p, 'pf', [udOff, lbOff, udOff && ud.messageTimeSec, lbOff && lb.intervalSec])) return;
+    const llGate = d.lldp && d.lldp.enabled === false;
+    if (gateMoved(s, p, 'pf', [udOff, lbOff, udOff && ud.messageTimeSec, lbOff && lb.intervalSec, llGate, llGate && [d.lldp.txInterval, d.lldp.holdMultiplier, d.lldp.chassisId]])) return;
 
     sub('LLDP', 'For every port. One port\u2019s own LLDP is on its Discovery tab.');
+    // The rest of the LLDP Properties page: Frames Handling counts only
+    // while LLDP is off (the switch's page greys it while on), the timers,
+    // chassis ID and LLDP-MED fast start only while it is on (A5).
+    const ll = d.lldp || {};
+    const llOff = ll.enabled === false;
+    const llWrite = (body2, label) => (v, btn) => panelWrite('portfeatures', btn, s, '/api/ports/lldp', body2(v), label);
+    const llNum = (key, title, desc, min, max, def, unit) => settingRow('lldp:' + key, title, desc,
+      ll[key] == null ? { v: 'Not reported' } : { cellNode: numberSet(ll[key], min, max, llWrite((n) => ({ [key]: n }), 'Set ' + title.toLowerCase()), title, { unit, dflt: def }), sig: key + ':' + ll[key] });
     mountSettings(body, s, p, 'ports:lldp', [
       settingRow('global:lldp', 'LLDP', 'Tells the devices on each port what this switch is, and learns what they are.',
         pfSwitch(d.lldp && d.lldp.enabled, 'LLDP', '/api/ports/global', { feature: 'lldp' }, true))
-    ]);
+    ].concat(llOff ? [
+      settingRow('lldp:frames', 'LLDP Frames Handling', 'With LLDP off, Filtering drops the LLDP frames devices send; Flooding passes them on to the other ports.',
+        ll.frames == null ? { v: 'Not reported' } : { cellNode: selectSet([{ label: 'Filtering', value: 'filtering' }, { label: 'Flooding', value: 'flooding' }], ll.frames,
+          llWrite((v) => ({ frames: v }), 'Set LLDP frames handling'), 'LLDP frames handling'), sig: 'fr:' + ll.frames })
+    ] : [
+      llNum('txInterval', 'TLV Advertise Interval', 'How often each port sends what LLDP tells about this switch.', 5, 32768, 30, 's'),
+      llNum('notifyInterval', 'Topology Change SNMP Notification Interval', 'The least time between two SNMP notices that a port\u2019s neighbours changed.', 5, 3600, 5, 's'),
+      llNum('holdMultiplier', 'Hold Multiplier', 'How many intervals a neighbour keeps what this switch told it before it forgets it.', 2, 10, 4),
+      llNum('reinitDelay', 'Reinitializing Delay', 'How long a port waits after LLDP is turned off on it before it can start again.', 1, 10, 2, 's'),
+      llNum('txDelay', 'Transmit Delay', 'The least time between two LLDP frames on a port when something changes. At most a quarter of the TLV Advertise Interval.', 1, 8192, 2, 's'),
+      settingRow('lldp:chassis', 'Chassis ID Advertisement', 'What LLDP sends as this switch\u2019s ID: its MAC address (the default) or its host name.',
+        ll.chassisId == null ? { v: 'Not reported' } : { cellNode: selectSet([{ label: 'MAC Address', value: 'mac' }, { label: 'Host Name', value: 'hostName' }], ll.chassisId,
+          llWrite((v) => ({ chassisId: v }), 'Set the chassis ID'), 'Chassis ID advertisement'), sig: 'ch:' + ll.chassisId }),
+      llNum('medFastStart', 'Fast Start Repeat Count', 'LLDP-MED: how many frames a port sends, one a second, when a phone or other LLDP-MED device is plugged in.', 1, 10, 3, 'times')
+    ]));
+    if (llOff && !s._ktReconcile) body.appendChild(offNote('Turn on LLDP to set its timers, chassis ID and LLDP-MED fast start',
+      [ll.txInterval != null && ll.txInterval !== 30 && 'advertise every ' + ll.txInterval + ' s', ll.holdMultiplier != null && ll.holdMultiplier !== 4 && 'hold multiplier ' + ll.holdMultiplier,
+        ll.chassisId === 'hostName' && 'host name as chassis ID']));
     sub('CDP', 'For every port.');
     mountSettings(body, s, p, 'ports:cdp', [
       settingRow('global:cdp', 'CDP', 'The same as LLDP, in Cisco\u2019s own protocol. IP phones use it to find the voice VLAN.',
@@ -17406,6 +17580,8 @@
   const bridgePriorityOptions = () => Array.from({ length: 16 }, (_, k) => ({ label: String(k * 4096), value: String(k * 4096) }));
   const portPriorityOptions = () => Array.from({ length: 16 }, (_, k) => ({ label: String(k * 16), value: String(k * 16) }));
   const stpPerVlan = (mode) => mode === 'pvst' || mode === 'rapid-pvst';
+  // A port's BPDU Handling (rldot1dStpPortFilterBpdu), in the switch's words.
+  const STP_BPDU_WORDS = { global: 'Use global settings', filtering: 'Filtering', flooding: 'Flooding' };
   const edgeWord = (r) => (r.edge ? 'on' : (r.autoEdge ? 'auto' : 'off'));
 
   // ---- the port popout's Spanning tree tab ----
@@ -17424,13 +17600,18 @@
     const cost = textInput(r.adminCost == null ? '0' : String(r.adminCost), '0'); cost.size = 10;
     const edge = selectInput([{ label: 'On', value: 'on' }, { label: 'Automatic', value: 'auto' }, { label: 'Off', value: 'off' }], edgeWord(r));
     const guard = selectInput([{ label: 'On', value: '1' }, { label: 'Off', value: '0' }], r.bpduGuard ? '1' : '0');
+    const rootGuard = selectInput([{ label: 'On', value: '1' }, { label: 'Off', value: '0' }], r.rootGuard ? '1' : '0');
+    const bpdu = r.bpduHandling ? selectInput(Object.keys(STP_BPDU_WORDS).map((k) => ({ label: STP_BPDU_WORDS[k], value: k })), r.bpduHandling) : null;
     sec.body.appendChild(field('Spanning tree', on));
     sec.body.appendChild(field('Port priority', pri));
     sec.body.appendChild(field('Cost (0 = automatic)', cost));
     sec.body.appendChild(field('PortFast (edge port)', edge));
     sec.body.appendChild(field('BPDU guard', guard));
+    sec.body.appendChild(field('Root Guard', rootGuard));
+    if (bpdu) sec.body.appendChild(field('BPDU Handling', bpdu));
     sec.body.appendChild(el('div', 'card-sub', 'PortFast is for ports with a computer, phone or printer on them. ' +
-      'BPDU guard shuts the port down if a switch is plugged into it.'));
+      'BPDU guard shuts the port down if a switch is plugged into it. Root guard keeps the root of the tree from being reached through this port. ' +
+      'BPDU handling says what the port does with spanning tree frames while spanning tree is off on it.'));
     const { actions, apply } = applyActions('Apply');
     apply.addEventListener('click', (e) => {
       const c = Number(cost.value);
@@ -17441,6 +17622,8 @@
       if (c !== (r.adminCost == null ? 0 : r.adminCost)) body.cost = c;
       if (edge.value !== edgeWord(r)) { body.edge = edge.value === 'on'; body.autoEdge = edge.value === 'auto'; }
       if ((guard.value === '1') !== !!r.bpduGuard) body.bpduGuard = guard.value === '1';
+      if ((rootGuard.value === '1') !== !!r.rootGuard) body.rootGuard = rootGuard.value === '1';
+      if (bpdu && bpdu.value !== r.bpduHandling) body.bpduHandling = bpdu.value;
       if (Object.keys(body).length === 1) { toast('Nothing changed.', 'ok'); return; }
       panelWrite('stpsettings', e.currentTarget, s, '/api/stp/port', body, 'Apply', done);
     });
@@ -17534,14 +17717,23 @@
     const stpOff = d.enabled === false;
     const ownPri = (d.vlans || []).filter((v) => v.priority != null).length;
     const stpKept = !stpOff ? [] : [d.mode && d.mode !== 'rstp' && 'mode ' + (STP_MODE_WORDS[d.mode] || d.mode),
-      d.priority != null && d.priority !== 32768 && 'bridge priority ' + d.priority, ownPri && nOf(ownPri, 'VLAN') + ' with its own priority'];
+      d.priority != null && d.priority !== 32768 && 'bridge priority ' + d.priority, ownPri && nOf(ownPri, 'VLAN') + ' with its own priority',
+      d.loopbackGuard && 'loopback guard on', d.pathCost === 'short' && 'short path costs',
+      ...[['helloTime', 'hello time', 2], ['maxAge', 'max age', 20], ['forwardDelay', 'forward delay', 15]]
+        .filter(([k, , def]) => (d.timers || {})[k] != null && d.timers[k] !== def).map(([k, w]) => w + ' ' + d.timers[k] + ' s')];
     if (gateMoved(s, p, 'stp', [stpOff, stpKept])) return;
     const onRow = settingRow('on', 'Spanning tree', 'Stops loops when two cables join the same switches. Leave it on unless you know there is no loop.',
       d.enabled == null ? { v: 'Not reported' } : toggleCell(d.enabled, (btn) => panelWrite('stpsettings', btn, s, '/api/stp/enabled', { on: !d.enabled },
         (d.enabled ? 'Turn off' : 'Turn on') + ' spanning tree'), { danger: true, label: 'Spanning tree' }));
+    // BPDU Handling: what the switch does with BPDUs while spanning tree
+    // is off, so it shows only then (the switch's own page greys it while
+    // spanning tree is on).
+    const bpduRow = settingRow('bpdu', 'BPDU Handling', 'With spanning tree off, Filtering drops the spanning tree frames other switches send; Flooding passes them on like any other frame.',
+      d.filterBpdu == null ? { v: 'Not reported' } : { cellNode: selectSet([{ label: 'Filtering', value: '1' }, { label: 'Flooding', value: '0' }], d.filterBpdu ? '1' : '0',
+        (v, btn) => panelWrite('stpsettings', btn, s, '/api/stp/global', { filterBpdu: v === '1' }, 'Set BPDU handling'), 'BPDU handling'), sig: 'fb:' + d.filterBpdu });
     if (stpOff) {
-      mountSettings(body, s, p, 'stp:global', [onRow]);
-      if (!s._ktReconcile) body.appendChild(offNote('Turn on spanning tree to set its mode and bridge priority', stpKept));
+      mountSettings(body, s, p, 'stp:global', [onRow, bpduRow]);
+      if (!s._ktReconcile) body.appendChild(offNote('Turn on spanning tree to set its mode, bridge priority, loopback guard, path costs and timers', stpKept));
     } else mountSettings(body, s, p, 'stp:global', [
       onRow,
       settingRow('mode', 'Mode', 'Changing it makes every switch rebuild its tree, which stops traffic for a few seconds.',
@@ -17549,8 +17741,29 @@
       settingRow('pri', per === 'none' ? 'Bridge priority' : (per === 'vlan' ? 'Bridge priority (the switch)' : 'Bridge priority (every instance)'),
         'The switch with the lowest priority becomes the root bridge. 32768 is the default.' + (per === 'vlan' ? ' VLAN 1, and every VLAN without its own priority below, uses it.' : ''),
         { cellNode: selectSet(bridgePriorityOptions(), String(d.priority == null ? '' : d.priority),
-          (v, btn) => panelWrite('stpsettings', btn, s, '/api/stp/priority', { priority: Number(v) }, 'Set the priority'), 'Bridge priority'), sig: 'p:' + d.priority })
+          (v, btn) => panelWrite('stpsettings', btn, s, '/api/stp/priority', { priority: Number(v) }, 'Set the priority'), 'Bridge priority'), sig: 'p:' + d.priority }),
+      settingRow('lbg', 'STP Loopback Guard', 'A port that stops hearing the switch on the other end is held blocked instead of forwarding, so a one-way link cannot make a loop. Off by default.',
+        toggleCell(d.loopbackGuard, (btn) => panelWrite('stpsettings', btn, s, '/api/stp/global', { loopbackGuard: !d.loopbackGuard },
+          (d.loopbackGuard ? 'Turn off' : 'Turn on') + ' loopback guard'), { label: 'STP Loopback Guard' })),
+      settingRow('cost', 'Path Cost Default Values', 'How an automatic port cost is worked out from its speed. Long (the default) tells 1, 10 and 25 Gb/s apart; Short is for a network of older switches that use it.',
+        d.pathCost == null ? { v: 'Not reported' } : { cellNode: selectSet([{ label: 'Short', value: 'short' }, { label: 'Long', value: 'long' }], d.pathCost,
+          (v, btn) => panelWrite('stpsettings', btn, s, '/api/stp/global', { pathCost: v }, 'Set the path cost'), 'Path cost default values'), sig: 'pc:' + d.pathCost })
     ]);
+    // ---- Bridge Settings: the timers this switch hands out while it is
+    // the root. 802.1D holds them to 2 x (Forward Delay - 1) >= Max Age >=
+    // 2 x (Hello Time + 1); the server checks that before sending.
+    if (!stpOff) {
+      const tm = d.timers || {};
+      const timer = (key, title, desc, min, max, dflt) => settingRow('t:' + key, title, desc,
+        tm[key] == null ? { v: 'Not reported' } : { cellNode: numberSet(tm[key], min, max,
+          (n, btn) => panelWrite('stpsettings', btn, s, '/api/stp/global', { [key]: n }, 'Set ' + title.toLowerCase()), title, { unit: 's', dflt }), sig: key + ':' + tm[key] });
+      sub('Bridge Settings', 'Used by every switch in the tree while this one is the root.');
+      mountSettings(body, s, p, 'stp:bridge', [
+        timer('helloTime', 'Hello Time', 'How often the root sends its spanning tree frames.', 1, 10, 2),
+        timer('maxAge', 'Max Age', 'How long a switch keeps the root\u2019s last frame before it looks for a new path. At least 2 \u00d7 (Hello Time + 1).', 6, 40, 20),
+        timer('forwardDelay', 'Forward Delay', 'How long a port listens, then learns, before it forwards. Max Age is at most 2 \u00d7 (Forward Delay \u2212 1).', 4, 30, 15)
+      ]);
+    }
 
     // ---- per VLAN or per instance ----
     // Per VLAN (PVST): a VLAN's own priority is a row of its own, made and
@@ -17582,14 +17795,14 @@
     // ---- per port ----
     sub('Ports', 'To change PortFast, BPDU guard or on and off for many ports at once, use Ports > Every port.');
     const ports = d.ports || [];
-    mountInto(body, s, p, 'stp:ports', ['Port', 'Spanning tree', 'Priority', 'Cost', 'PortFast', 'BPDU guard', ''], ports.map((r) => {
+    mountInto(body, s, p, 'stp:ports', ['Port', 'Spanning tree', 'Priority', 'Cost', 'PortFast', 'BPDU guard', 'Root guard', 'BPDU handling', ''], ports.map((r) => {
       const name = r.ifIndex == null ? 'port ' + r.port : portNameOf(s, r.ifIndex);
       return {
         key: 'p:' + r.port,
         cells: [{ v: name, mono: true }, onOffCell(r.enabled), { v: r.priority == null ? '\u2014' : String(r.priority), mono: true },
           { v: r.adminCost ? String(r.adminCost) : (r.cost == null ? 'Automatic' : r.cost + ' (auto)'), mono: true },
           { v: r.edge ? 'On' : (r.autoEdge ? 'Automatic' : 'Off') },
-          onOffCell(r.bpduGuard),
+          onOffCell(r.bpduGuard), onOffCell(r.rootGuard), { v: STP_BPDU_WORDS[r.bpduHandling] || '\u2014' },
           r.ifIndex == null ? { v: '' } : { cellNode: actGroup([actBtn('Change', () => openTabbedPopout(s, name + ' · spanning tree', [stpPortTab(s, r.ifIndex)], []))]), sig: 'chg' }]
       };
     }));
@@ -19449,7 +19662,8 @@
    *          preset's value.
    */
   function numberSet(current, min, max, apply, label, opts) {
-    opts = opts || {};
+    // A bare string is the unit, as callers wrote it before opts.
+    opts = typeof opts === 'string' ? { unit: opts } : (opts || {});
     const preset = opts.preset || (opts.useDefault && opts.dflt != null ? { label: 'Use Default', value: opts.dflt } : null);
     const wrap = el('span', 'set-ctl');
     const box = el('input');
@@ -19650,7 +19864,7 @@
       vlans: ['Mode', 'VLAN', 'Tagged VLANs'],
       poe: ['PoE', 'Drawing', 'Priority', 'Limit'],
       security: ['802.1X', 'Port lock', 'Storm control', 'DHCP snooping', 'ARP inspection'],
-      stp: ['Spanning tree', 'PortFast', 'BPDU guard', 'Cost', 'Role'],
+      stp: ['Spanning tree', 'PortFast', 'BPDU guard', 'Root guard', 'BPDU handling', 'Cost', 'Role'],
       qos: ['Trust', 'Rate limit in', 'Shaper out']
     }[view];
   }
@@ -19694,13 +19908,15 @@
           !x.trust ? wait : { v: x.trust.arp ? 'Trusted' : 'Not trusted' }];
       }
       case 'stp': {
-        if (x.stp === null) return [wait, wait, wait, wait, wait];
+        if (x.stp === null) return [wait, wait, wait, wait, wait, wait, wait];
         const r = x.stp;
-        if (!r) return [{ v: 'Not in the tree' }, none, none, none, none];
+        if (!r) return [{ v: 'Not in the tree' }, none, none, none, none, none, none];
         return [
           onOffCell(r.enabled !== false),
           { v: r.edge ? 'On' : (r.autoEdge ? 'Automatic' : 'Off') },
           onOffCell(!!r.bpduGuard),
+          onOffCell(!!r.rootGuard),
+          { v: STP_BPDU_WORDS[r.bpduHandling] || '\u2014' },
           { v: r.cost == null ? '\u2014' : String(r.cost) + (r.adminCost ? '' : ' (auto)'), mono: true },
           { v: x.st.up ? sentenceCase(STP_ROLE_WORDS[r.role] || r.role || '') || '\u2014' : 'No link' }];
       }
@@ -19900,15 +20116,22 @@
   const PORT_EDIT_FIELDS = [
     { id: 'alias', label: 'Port Description', one: true },
     { id: 'admin', label: 'Administrative Status', opts: [['up', 'Up'], ['down', 'Down']], live: 'Operational Status' },
+    { id: 'linkTrap', label: 'Link Status SNMP Traps', opts: [['1', 'Enable'], ['2', 'Disable']] },
     { id: 'autoneg', label: 'Auto Negotiation', opts: [['1', 'Enable'], ['2', 'Disable']] },
     { id: 'speed', label: 'Administrative Port Speed', opts: [['100', '100M'], ['1000', '1000M'], ['2500', '2.5G'], ['5000', '5G'], ['10', '10G']], live: 'Operational Port Speed' },
     { id: 'duplex', label: 'Administrative Duplex Mode', opts: [['2', 'Half'], ['3', 'Full']] },
+    { id: 'msPref', label: 'Preference Mode', opts: [['2', 'Slave'], ['1', 'Master']] },
+    { id: 'backPressure', label: 'Back Pressure', opts: [['1', 'Enable'], ['2', 'Disable']] },
     { id: 'flow', label: 'Flow Control', opts: [['1', 'Enable'], ['2', 'Disable']] },
     { id: 'mdix', label: 'MDI/MDIX', opts: [['1', 'MDIX'], ['2', 'MDI'], ['3', 'Auto']] },
     { id: 'protected', label: 'Protected Port', opts: [['1', 'Enable'], ['0', 'Disable']] }
   ];
   // The fields written to the port's swIfTable columns (IFSET, 07-ports.js), auto negotiation first.
   const PORT_EDIT_IF = ['autoneg', 'speed', 'duplex', 'flow', 'mdix'];
+  // The link fields written to their own columns (LINK_OIDS, 07-ports.js).
+  // Auto Advertisement depends on each port's speeds, so it stays on the
+  // port's own editor.
+  const PORT_EDIT_LINK = ['linkTrap', 'msPref', 'backPressure'];
 
   function portSettingsForm(s, ports, sec, note, apply, nothing, finish, done) {
     const one = ports.length === 1 ? ports[0] : null;
@@ -19937,7 +20160,7 @@
     // One port: say what it has now on each "Leave as it is".
     if (one) {
       fetchIfSettings(s, one.ifx).then((st) => {
-        for (const k of PORT_EDIT_IF) {
+        for (const k of PORT_EDIT_IF.concat(PORT_EDIT_LINK)) {
           const f = PORT_EDIT_FIELDS.find((x) => x.id === k);
           const hit = f.opts.find(([v]) => Number(v) === st[k]);
           if (hit && ctl[k].options && ctl[k].options[0]) ctl[k].options[0].textContent = 'Leave as it is: ' + hit[1];
@@ -19947,7 +20170,8 @@
     }
     const up = ports.filter((x) => x.uplink);
     note('A port set Down drops whatever is plugged in until it is set Up again. A new speed, duplex or auto negotiation makes the link drop for a moment. ' +
-      'A protected port sends nothing to other protected ports.' +
+      'A protected port sends nothing to other protected ports. The switch takes back pressure only on a port with energy saving (EEE) off. ' +
+      'Auto Advertisement is on each port\'s own settings.' +
       (up.length ? ' ' + up.map((x) => x.name).join(', ') + (up.length === 1 ? ' faces' : ' face') + ' another switch: setting it Down may cut this PC off, and it is not made a protected port here.' : ''));
     const picked = () => {
       const out = {};
@@ -19969,6 +20193,11 @@
           if (!want[k]) continue;
           const label = PORT_EDIT_FIELDS.find((f) => f.id === k).label.toLowerCase();
           if ((bad = await step(label, snmpSetResult(s, { oid: IFSET[k].oid + '.' + x.ifx, type: 'Integer', value: Number(want[k]) })))) return bad;
+        }
+        for (const k of PORT_EDIT_LINK) {
+          if (!want[k]) continue;
+          const label = PORT_EDIT_FIELDS.find((f) => f.id === k).label.toLowerCase();
+          if ((bad = await step(label, snmpSetResult(s, { oid: LINK_OIDS[k] + '.' + x.ifx, type: 'Integer', value: Number(want[k]) })))) return bad;
         }
         if (want.protected) {
           if (want.protected === '1' && x.uplink) return { ok: false, error: 'faces ' + x.uplink + ', so it is not made a protected port here' };
@@ -20103,16 +20332,23 @@
       const guard = leaveSelect([{ label: 'On', value: '1' }, { label: 'Off', value: '0' }]);
       sec.body.appendChild(field('Spanning tree', on));
       sec.body.appendChild(field('PortFast', edge));
+      const rootGuard = leaveSelect([{ label: 'On', value: '1' }, { label: 'Off', value: '0' }]);
+      const bpdu = leaveSelect(Object.keys(STP_BPDU_WORDS).map((k) => ({ label: STP_BPDU_WORDS[k], value: k })));
       sec.body.appendChild(field('BPDU guard', guard));
-      note('PortFast and BPDU guard are for ports with a computer, phone or printer on them. Leave both off on links to other switches.');
+      sec.body.appendChild(field('Root Guard', rootGuard));
+      sec.body.appendChild(field('BPDU Handling', bpdu));
+      note('PortFast and BPDU guard are for ports with a computer, phone or printer on them. Leave both off on links to other switches. ' +
+        'Root guard goes on ports toward switches that must never become the root. BPDU handling applies while spanning tree is off on the port.');
       apply.addEventListener('click', (e) => {
-        if (!on.value && !edge.value && !guard.value) { nothing(); return; }
+        if (!on.value && !edge.value && !guard.value && !rootGuard.value && !bpdu.value) { nothing(); return; }
         bulkRun(s, e.currentTarget, 'Change spanning tree', ports, (x) => {
           if (!x.stp) return Promise.resolve({ skip: true });
           const b = { target: s.target, port: x.stp.port };
           if (on.value) b.enabled = on.value === '1';
           if (edge.value) { b.edge = edge.value === 'on'; b.autoEdge = edge.value === 'auto'; }
           if (guard.value) b.bpduGuard = guard.value === '1';
+          if (rootGuard.value) b.rootGuard = rootGuard.value === '1';
+          if (bpdu.value) b.bpduHandling = bpdu.value;
           return sidePost('/api/stp/port', b).then(bulkOk);
         }, () => panelLoad(s, 'stpsettings'), done);
       });
@@ -21086,7 +21322,7 @@
   // the same change form as Ports > Every port (buildBulkForm).
   const FEATURE_CARDS = {
     stpports: { view: 'stp', form: 'stp', has: 'With a link', inUse: (x) => x.st.up, add: 'Change ports', verb: 'Change',
-      title: 'Change spanning tree on ports', lead: 'The tree as each port sees it. Change PortFast or BPDU guard, or turn spanning tree off, on any port.',
+      title: 'Change spanning tree on ports', lead: 'The tree as each port sees it. Change PortFast, BPDU guard, root guard or BPDU handling, or turn spanning tree off, on any port.',
       risky: 'faces another switch. Turning spanning tree off or BPDU guard on there can cut this app off.' },
     qosports: { view: 'qos', form: 'qos', has: 'Changed from default', inUse: (x) => !!(x.qos && (x.qos.trust === false || x.qos.rateLimit || (x.qos.shaper && x.qos.shaper.on))),
       add: 'Change ports', verb: 'Change', title: 'Change QoS on ports', lead: 'Ports whose trust or rate limits differ from the switch default. Every port trusts the marks unless it is turned off here.' },

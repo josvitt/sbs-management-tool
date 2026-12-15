@@ -196,7 +196,8 @@
    *          preset's value.
    */
   function numberSet(current, min, max, apply, label, opts) {
-    opts = opts || {};
+    // A bare string is the unit, as callers wrote it before opts.
+    opts = typeof opts === 'string' ? { unit: opts } : (opts || {});
     const preset = opts.preset || (opts.useDefault && opts.dflt != null ? { label: 'Use Default', value: opts.dflt } : null);
     const wrap = el('span', 'set-ctl');
     const box = el('input');
