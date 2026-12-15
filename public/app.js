@@ -1519,24 +1519,30 @@
   // list (NAV, 36-pages.js), or on several when `pages` names them; there a
   // page shows only the parts and sub-headings it lists (pageFilter). Keys
   // stay as they were (routing, maint, ...) so saved layouts keep their place.
+  // A Watch card is named after the switch's own page it shows (Status and
+  // Statistics, mostly), so Find finds it by the name a switch user knows.
+  // `also` names more of the switch's pages it shows, which Find goes to it
+  // for; `words` are its older names, which Find still matches.
   const BUILTIN = [
     // ---- Watch: Health ----
     // The six 30-second readings: drawn bare at the top of Health (36-pages.js).
-    { key: 'metrics', title: 'Readings', page: 'home', bare: true, needs: () => true },
+    { key: 'metrics', title: 'Readings', page: 'home', bare: true, also: ['CPU Utilization', 'CPU Input Rate'], needs: () => true },
     // Every port as it sits on the switch, coloured by state (33-shell.js).
     { key: 'frontpanel', title: 'Front panel', page: 'home',
       needs: (s) => s.health && s.health.interfaces.length },
     // What each PoE port draws and the faults it has counted, under the
     // front panel (39-drops.js). Key kept from when it sat on Drops and
     // hardware; restoreLayout moves it here.
-    { key: 'poedetail', title: 'PoE', page: 'home', needs: (s) => !!(s.health && (s.health.poePorts || []).length) },
+    { key: 'poedetail', title: 'PoE Statistics', page: 'home', words: 'poe', needs: (s) => !!(s.health && (s.health.poePorts || []).length) },
     // Every check the readings above it do not already show, with its rule
     // and its reading (36-pages.js). It shows no title: its header holds only
     // its state and Edit checks; the title stays for screen readers.
     { key: 'checks', title: 'Checks', page: 'home', untitled: true, needs: () => true },
     // The box itself: inventory, supplies, fans, sensors, the SFP modules
-    // plugged in (from the watch reader, 39-drops.js) and the stack.
-    { key: 'hardware', title: 'Hardware', page: 'home', size: 'half',
+    // plugged in (Optical Module Status, from the watch reader, 39-drops.js)
+    // and the stack.
+    { key: 'hardware', title: 'Health and Power', page: 'home', size: 'half',
+      also: ['System Summary', 'Optical Module Status'], words: 'hardware',
       needs: (s) => s.health && (s.health.psus.length || s.health.fans.length ||
         s.health.sensors.length || s.health.stack.length || s.health.inventory.length ||
         sfpRows(s).length) },
@@ -1544,13 +1550,26 @@
     // ---- Watch: Events and logs ----
     { key: 'events', title: 'Events', page: 'activity', needs: () => true },
     // The switch's own log, read with every full collection (38-switch-log.js).
-    { key: 'swlog', title: 'Switch log', page: 'activity', needs: () => true },
+    { key: 'swlog', title: 'View Log', page: 'activity',
+      also: ['RAM Memory', 'Flash Memory', 'Log Settings'], words: 'switch log', needs: () => true },
     // Why and when it last restarted on its own, from the same reader.
     { key: 'restarts', title: 'Unexpected restarts', page: 'activity', needs: () => true },
     // ---- Watch: Drops and hardware (39-drops.js) ----
-    { key: 'qdrops', title: 'Queue drops', page: 'drops', needs: () => true },
-    { key: 'stormdrops', title: 'Storm control drops', page: 'drops', size: 'half', needs: () => true },
-    { key: 'tcam', title: 'Hardware tables', page: 'drops', size: 'half', needs: () => true },
+    { key: 'qdrops', title: 'Queue Statistics', page: 'drops', words: 'queue drops', needs: () => true },
+    { key: 'stormdrops', title: 'Storm Control Statistics', page: 'drops', words: 'storm control drops', size: 'half', needs: () => true },
+    { key: 'tcam', title: 'Hardware Resource Utilization', page: 'drops', words: 'hardware tables', size: 'half', needs: () => true },
+    // ---- Watch: Statistics (45-statistics.js), one page per page of the
+    // switch's Status and Statistics, each card named as the switch names it ----
+    { key: 'portutil', title: 'Port Utilization', page: 'portutil', untitled: true, needs: () => true },
+    { key: 'ifstats', title: 'Interface', page: 'ifstats', untitled: true, needs: () => true },
+    { key: 'etherlike', title: 'Etherlike', page: 'etherlike', untitled: true, needs: () => true },
+    { key: 'gvrpstats', title: 'GVRP', page: 'gvrpstats', untitled: true, needs: () => true },
+    { key: 'eapstats', title: '802.1x EAP', page: 'eapstats', untitled: true, needs: () => true },
+    { key: 'rmonstats', title: 'RMON Statistics', page: 'rmonstats', untitled: true, needs: () => true },
+    { key: 'sflowstats', title: 'sFlow Statistics', page: 'sflowstats', untitled: true, needs: () => true },
+    { key: 'bufstats', title: 'Buffer Statistics', page: 'bufstats', untitled: true, needs: () => true },
+    { key: 'singlepol', title: 'Single Policer Statistics', page: 'qosstats', needs: () => true },
+    { key: 'aggpol', title: 'Aggregate Policer Statistics', page: 'qosstats', needs: () => true },
 
     // ---- Configure (the switch's own chapters: 36-pages.js NAV) ----
     // ---- Administration ----
@@ -1629,6 +1648,15 @@
     // ---- VLAN Management ----
     { key: 'vlans', title: 'VLANs', page: 'vlans',
       needs: (s) => s.health && s.health.vlans.length },
+    // GVRP Settings and the VLAN Groups pages (46-vlan-extras.js), read by
+    // the server-side `vlanextras` reader.
+    { key: 'gvrp', title: 'GVRP Settings', page: 'gvrp', needs: () => true },
+    { key: 'vgmac', title: 'MAC-Based Group Table', page: 'vgmac', needs: () => true },
+    { key: 'vgmacmap', title: 'Mapping Group to VLAN Table', page: 'vgmacmap', needs: () => true },
+    { key: 'vgsub', title: 'Subnet-Based Group Table', page: 'vgsub', needs: () => true },
+    { key: 'vgsubmap', title: 'Mapping Group to VLAN Table', page: 'vgsubmap', needs: () => true },
+    { key: 'vgproto', title: 'Protocol-Based Group Table', page: 'vgproto', needs: () => true },
+    { key: 'vgprotomap', title: 'Mapping Group to VLAN Table', page: 'vgprotomap', needs: () => true },
     { key: 'voice', title: 'Properties', page: 'voice',
       needs: (s) => s.health && s.health.scalars && s.health.scalars.vlanVoiceAdminState },
     // ---- Multicast ----
@@ -1663,6 +1691,11 @@
       needs: (s) => s.health && s.health.interfaces.length },
     // DoS prevention, drawn from the security reader (37-dhcp-dos.js).
     { key: 'dos', title: 'Denial of Service Prevention', page: 'dos', needs: () => true },
+    // The per-port DoS filters, one GUI page each, from the same reader (45-dos-filters.js).
+    { key: 'dossyn', title: 'SYN Filtering Table', page: 'dossyn', needs: () => true },
+    { key: 'dosrate', title: 'SYN Rate Protection Table', page: 'dosrate', needs: () => true },
+    { key: 'dosicmp', title: 'ICMP Filtering Table', page: 'dosicmp', needs: () => true },
+    { key: 'dosfrag', title: 'IP Fragments Filtering Table', page: 'dosfrag', needs: () => true },
     // IPv6 First Hop Security, read by the server-side `fhs` reader (44-fhs.js):
     // the settings of each feature, its policies, the binding tables, the counters.
     { key: 'fhs', title: 'Settings', page: 'fhs', needs: () => true },
@@ -2893,6 +2926,17 @@
     qos: ['interfaces'],
     dhcp: ['vlans'],
     dos: ['interfaces'],
+    dossyn: ['interfaces'],
+    dosrate: ['interfaces'],
+    dosicmp: ['interfaces'],
+    dosfrag: ['interfaces'],
+    gvrp: ['interfaces'],
+    vgmac: [],
+    vgmacmap: ['interfaces'],
+    vgsub: [],
+    vgsubmap: ['interfaces'],
+    vgproto: [],
+    vgprotomap: ['interfaces'],
     fhs: ['vlans'],
     fhspol: ['interfaces', 'vlans'],
     fhsbind: ['interfaces'],
@@ -2913,7 +2957,17 @@
     poedetail: [],
     poemain: [],
     medpolicy: [],
-    access: []
+    access: [],
+    portutil: ['interfaces', 'portUtilization'],
+    ifstats: ['interfaces'],
+    etherlike: ['interfaces'],
+    gvrpstats: ['interfaces'],
+    eapstats: ['interfaces'],
+    rmonstats: ['interfaces'],
+    sflowstats: ['interfaces'],
+    bufstats: [],
+    singlepol: ['interfaces'],
+    aggpol: []
   };
   function panelDependsOn(key, changedTables) {
     const deps = PANEL_TABLE_DEPS[key];
@@ -3707,7 +3761,7 @@
   // has no mounted keyed tables yet (caller should fall back to a full repaint).
   // panelIsConverted lists the keys that use keyed tables for every table they
   // render; a converted panel is safe to reconcile without a full repaint.
-  const KEYED_PANELS = new Set(['interfaces', 'hardware', 'auth', 'aaa', 'vlans', 'connected', 'routing', 'acl', 'snmpcfg', 'stp', 'capture', 'maint', 'system', 'portfeatures', 'stpsettings', 'security', 'multicast', 'qos', 'everyport', 'mirror', 'portchannels', 'flash', 'reboot', 'voice', 'dhcp', 'dos', 'fhs', 'fhspol', 'fhsbind', 'fhsstats', 'rmon', 'sflow', 'arp', 'swlog', 'restarts', 'signins', 'conns', 'nbchecks', 'acldenies', 'qdrops', 'stormdrops', 'tcam', 'poedetail', 'access', 'poemain', 'medpolicy']);
+  const KEYED_PANELS = new Set(['interfaces', 'hardware', 'auth', 'aaa', 'vlans', 'connected', 'routing', 'acl', 'snmpcfg', 'stp', 'capture', 'maint', 'system', 'portfeatures', 'stpsettings', 'security', 'multicast', 'qos', 'everyport', 'mirror', 'portchannels', 'flash', 'reboot', 'voice', 'dhcp', 'dos', 'fhs', 'fhspol', 'fhsbind', 'fhsstats', 'rmon', 'sflow', 'arp', 'swlog', 'restarts', 'signins', 'conns', 'nbchecks', 'acldenies', 'qdrops', 'stormdrops', 'tcam', 'poedetail', 'access', 'poemain', 'medpolicy', 'portutil', 'ifstats', 'etherlike', 'gvrpstats', 'eapstats', 'rmonstats', 'sflowstats', 'bufstats', 'singlepol', 'aggpol']);
   // A converted panel may still have sections built on a full paint only (auth's
   // 802.1X editor). When a refresh changes a table those read, full-repaint
   // instead of reconciling.
@@ -7491,6 +7545,9 @@
     if (key === 'qos') { paintQosPanel(s, body, p); return; }
     if (key === 'dhcp') { paintDhcpPanel(s, body, p); return; }
     if (key === 'dos') { paintDosPanel(s, body, p); return; }
+    if (DOS_FILTERS[key]) { paintDosFilterPanel(s, body, p, key); return; }
+    if (key === 'gvrp') { paintGvrpPanel(s, body, p); return; }
+    if (VLAN_GROUP_PAGES[key]) { paintVlanGroupPanel(s, body, p, key); return; }
     if (key === 'fhs') { paintFhsPanel(s, body, p); return; }
     if (key === 'fhspol') { paintFhsPoliciesPanel(s, body, p); return; }
     if (key === 'fhsbind') { paintFhsBindingsPanel(s, body, p); return; }
@@ -7512,6 +7569,16 @@
     if (key === 'poedetail') { paintPoeDetailPanel(s, body, p); return; }
     if (key === 'poemain') { paintPoeMainPanel(s, body, p); return; }
     if (key === 'medpolicy') { paintMedPolicyPanel(s, body, p); return; }
+    if (key === 'portutil') { paintPortUtilPanel(s, body, p); return; }
+    if (key === 'ifstats') { paintIfStatsPanel(s, body, p); return; }
+    if (key === 'etherlike') { paintEtherlikePanel(s, body, p); return; }
+    if (key === 'gvrpstats') { paintGvrpStatsPanel(s, body, p); return; }
+    if (key === 'eapstats') { paintEapStatsPanel(s, body, p); return; }
+    if (key === 'rmonstats') { paintRmonStatsPanel(s, body, p); return; }
+    if (key === 'sflowstats') { paintSflowStatsPanel(s, body, p); return; }
+    if (key === 'bufstats') { paintBufStatsPanel(s, body, p); return; }
+    if (key === 'singlepol') { paintPolicerStatsPanel(s, body, p, 'single'); return; }
+    if (key === 'aggpol') { paintPolicerStatsPanel(s, body, p, 'aggregate'); return; }
     const h = s.health;
     if (!h) { body.appendChild(el('div', 'card-sub', 'No SNMP data yet.')); return; }
     const sc = (k) => (h.scalars[k] ? h.scalars[k].display : null);
@@ -11817,7 +11884,7 @@
   // Panels that draw from another panel's reader: panel key -> the reader's
   // keys. Multicast snooping sits with VLANs but is read with security;
   // Every port shows a column or two from each per-port reader.
-  const SHARES_READER = { multicast: ['security'], dos: ['security'], reboot: ['maint'], everyport: ['portfeatures', 'stpsettings', 'security', 'qos'], mirror: ['portfeatures'], rmon: ['monitor'], sflow: ['monitor'], swlog: ['logs'], restarts: ['logs', 'flash'], signins: ['logs'], conns: ['logs'], qdrops: ['watch'], stormdrops: ['watch'], tcam: ['watch'], poedetail: ['portfeatures'], poemain: ['phonepower'], medpolicy: ['phonepower'], nbchecks: ['neighbours'], acldenies: ['watch'], fhspol: ['fhs'], fhsbind: ['fhs'], fhsstats: ['fhs'] };
+  const SHARES_READER = { multicast: ['security'], dos: ['security'], reboot: ['maint'], everyport: ['portfeatures', 'stpsettings', 'security', 'qos'], mirror: ['portfeatures'], rmon: ['monitor'], sflow: ['monitor'], swlog: ['logs'], restarts: ['logs', 'flash'], signins: ['logs'], conns: ['logs'], qdrops: ['watch'], stormdrops: ['watch'], tcam: ['watch'], poedetail: ['portfeatures'], poemain: ['phonepower'], medpolicy: ['phonepower'], nbchecks: ['neighbours'], acldenies: ['watch'], fhspol: ['fhs'], fhsbind: ['fhs'], fhsstats: ['fhs'], ifstats: ['stats'], etherlike: ['stats'], gvrpstats: ['stats'], eapstats: ['stats'], rmonstats: ['stats'], sflowstats: ['stats'], bufstats: ['capture'], singlepol: ['stats', 'qos'], aggpol: ['stats', 'qos'] };
 
   // Health-data panels that also draw a section from a reader: panel key ->
   // the reader's keys. Hardware shows the SFP modules from the watch reader.
@@ -11872,7 +11939,11 @@
     // No panel of its own: PoE settings and Network policies for phones draw from it.
     phonepower: { state: '_phonepower', url: '/api/phonepower/status', collected: 'phonepower', words: 'the PoE and phone settings' },
     // No panel of its own: Neighbour checks draws from it.
-    neighbours: { state: '_nbr', url: '/api/neighbours/status', collected: 'neighbours', words: 'the neighbour checks' }
+    neighbours: { state: '_nbr', url: '/api/neighbours/status', collected: 'neighbours', words: 'the neighbour checks' },
+    // No panel of its own: the Statistics pages under Watch draw from it (45-statistics.js).
+    stats: { state: '_stats', url: '/api/stats/status', collected: 'stats', words: 'the statistics' },
+    // No panel of its own: GVRP Settings and the VLAN Groups pages draw from it.
+    vlanextras: { state: '_vlx', url: '/api/vlan-extras/status', collected: 'vlanExtras', words: 'the GVRP and VLAN group settings' }
   };
 
   // A settings reader's data for a card drawn from it (SHARES_READER), or
@@ -20151,12 +20222,18 @@
     { group: 'Watch', items: [
       { key: 'home', title: 'Health' },
       { key: 'activity', title: 'Events and logs' },
-      { key: 'drops', title: 'Drops and hardware' }] },
+      { key: 'drops', title: 'Drops and hardware' },
+      // The switch's Status and Statistics readings, each a page of its own
+      // with the switch's name for it (45-statistics.js).
+      { title: 'Statistics', kids: [['portutil', 'Port Utilization'], ['ifstats', 'Interface'], ['etherlike', 'Etherlike'], ['gvrpstats', 'GVRP'],
+        ['eapstats', '802.1x EAP'], ['rmonstats', 'RMON Statistics'], ['sflowstats', 'sFlow Statistics'], ['bufstats', 'Buffer Statistics'], ['qosstats', 'QoS Statistics']] }] },
     { group: 'Configure', items: [
       { title: 'Administration', kids: [['stack', 'Stack Management'], ['users', 'User Accounts'], ['system', 'Time Settings'], ['pnp', 'PNP Settings'], ['neighbors', 'Discovery - LLDP'], ['cdp', 'Discovery - CDP']] },
       { title: 'Port Management', kids: [['ports', 'Port Settings'], ['errrec', 'Error Recovery Settings'], ['loopback', 'Loopback Detection Settings'],
         ['lag', 'Link Aggregation'], ['udld', 'UDLD'], ['poe', 'PoE'], ['green', 'Green Ethernet']] },
-      { title: 'VLAN Management', kids: [['vlans', 'VLAN Settings'], ['vlanports', 'Port VLAN Membership'], ['voice', 'Voice VLAN']] },
+      { title: 'VLAN Management', kids: [['vlans', 'VLAN Settings'], ['vlanports', 'Port VLAN Membership'], ['gvrp', 'GVRP Settings'],
+        ['vgmac', 'MAC-Based Groups'], ['vgmacmap', 'MAC-Based Groups to VLAN'], ['vgsub', 'Subnet-Based Groups'], ['vgsubmap', 'Subnet-Based Groups to VLAN'],
+        ['vgproto', 'Protocol-Based Groups'], ['vgprotomap', 'Protocol-Based Groups to VLAN'], ['voice', 'Voice VLAN']] },
       { key: 'stp', title: 'Spanning Tree' },
       { key: 'mac', title: 'MAC Address Tables' },
       { key: 'mcast', title: 'Multicast' },
@@ -20164,7 +20241,7 @@
       { title: 'IPv6 Configuration', kids: [['ipv6', 'IPv6 Interfaces'], ['ipv6addr', 'IPv6 Addresses'], ['ipv6routes', 'IPv6 Routes']] },
       { title: 'General IP Configuration', kids: [['dns', 'DNS']] },
       { title: 'Security', kids: [['login', 'Login Settings'], ['who', 'Who is signed in'], ['mgmtaccess', 'Mgmt Access Method'], ['mgmtauth', 'Management Access Authentication'],
-        ['ssl', 'SSL Server'], ['ssh', 'SSH Server'], ['tcpudp', 'TCP/UDP Services'], ['portsec', 'Port Security'], ['dot1x', '802.1X Authentication'], ['dos', 'Denial of Service Prevention'], ['fhs', 'IPv6 First Hop Security']] },
+        ['ssl', 'SSL Server'], ['ssh', 'SSH Server'], ['tcpudp', 'TCP/UDP Services'], ['portsec', 'Port Security'], ['dot1x', '802.1X Authentication'], ['dos', 'Denial of Service Prevention'], ['dossyn', 'SYN Filtering'], ['dosrate', 'SYN Rate Protection'], ['dosicmp', 'ICMP Filtering'], ['dosfrag', 'IP Fragments Filtering'], ['fhs', 'IPv6 First Hop Security']] },
       { key: 'acl', title: 'Access Control' },
       { key: 'qos', title: 'Quality of Service' },
       { key: 'snmp', title: 'SNMP' }] },
@@ -20183,6 +20260,15 @@
     home: { title: 'Health' },
     activity: { title: 'Events and logs' },
     drops: { title: 'Drops and hardware' },
+    portutil: { title: 'Port Utilization' },
+    ifstats: { title: 'Interface' },
+    etherlike: { title: 'Etherlike' },
+    gvrpstats: { title: 'GVRP' },
+    eapstats: { title: '802.1x EAP' },
+    rmonstats: { title: 'RMON Statistics' },
+    sflowstats: { title: 'sFlow Statistics' },
+    bufstats: { title: 'Buffer Statistics' },
+    qosstats: { title: 'QoS Statistics' },
     stack: { title: 'Stack Management' },
     users: { title: 'User Accounts' },
     system: { title: 'Time Settings' },
@@ -20197,6 +20283,13 @@
     green: { title: 'Green Ethernet' },
     vlans: { title: 'VLAN Settings' },
     vlanports: { title: 'Port VLAN Membership' },
+    gvrp: { title: 'GVRP Settings' },
+    vgmac: { title: 'MAC-Based Groups' },
+    vgmacmap: { title: 'MAC-Based Groups to VLAN' },
+    vgsub: { title: 'Subnet-Based Groups' },
+    vgsubmap: { title: 'Subnet-Based Groups to VLAN' },
+    vgproto: { title: 'Protocol-Based Groups' },
+    vgprotomap: { title: 'Protocol-Based Groups to VLAN' },
     voice: { title: 'Voice VLAN' },
     stp: { title: 'Spanning Tree' },
     mac: { title: 'MAC Address Tables' },
@@ -20220,6 +20313,10 @@
     portsec: { title: 'Port Security' },
     dot1x: { title: '802.1X Authentication' },
     dos: { title: 'Denial of Service Prevention' },
+    dossyn: { title: 'SYN Filtering' },
+    dosrate: { title: 'SYN Rate Protection' },
+    dosicmp: { title: 'ICMP Filtering' },
+    dosfrag: { title: 'IP Fragments Filtering' },
     fhs: { title: 'IPv6 First Hop Security' },
     acl: { title: 'Access Control' },
     qos: { title: 'Quality of Service' },
@@ -21207,7 +21304,7 @@
   const FIND_WORDS = {
     home: 'dashboard status overview',
     activity: 'syslog log server remote logging traps',
-    ports: 'interface speed duplex description shutdown mtu negotiation',
+    ports: 'interface speed duplex description shutdown mtu negotiation etherlike counters',
     lag: 'port channel port-channel etherchannel lacp bundle',
     vlanports: 'trunk access port switchport tagged untagged native',
     vlans: 'vlan database create add new',
@@ -21278,9 +21375,12 @@
     for (const b of BUILTIN) {
       const pages = b.pages ? Object.keys(b.pages) : [b.page];
       for (const pg of pages) {
+        if (!PAGES[pg]) continue;
         const t = (b.pages && b.pages[pg] && b.pages[pg].title) || b.title;
-        if (!PAGES[pg] || t === PAGES[pg].title) continue;
-        out.push({ label: t, where: (navOf(pg) || {}).label || PAGES[pg].title, go: () => { showPage(s, pg); setTimeout(() => { const c = document.getElementById('card-b_' + b.key); if (c) c.scrollIntoView({ block: 'start' }); }, 50); } });
+        const where = (navOf(pg) || {}).label || PAGES[pg].title;
+        const go = () => { showPage(s, pg); setTimeout(() => { const c = document.getElementById('card-b_' + b.key); if (c) c.scrollIntoView({ block: 'start' }); }, 50); };
+        if (t !== PAGES[pg].title) out.push({ label: t, where, words: b.words, go });
+        for (const a of b.also || []) out.push({ label: a, where, go });
       }
     }
     const extra = [['Save to startup', 'config'], ['Download the configuration', 'cfgdl'], ['show tech-support', 'cfgdl'], ['Install firmware', 'firmware'],
@@ -21503,7 +21603,6 @@
     { label: 'All rules', value: 'all' }
   ];
   const SYN_MODE_OPTS = [{ label: 'Off', value: 'off' }, { label: 'Report only', value: 'report' }, { label: 'Block the port', value: 'block' }];
-  const DENY_WORDS = { syn: 'TCP SYN', icmp: 'Ping (ICMP)', fragmented: 'Fragments' };
 
   function paintDosPanel(s, body, p) {
     const d = secReady(s, body, p);
@@ -21513,10 +21612,8 @@
     const set = (payload, label) => (btn) => panelWrite('security', btn, s, '/api/security/dos', payload, label);
     // Hidden until on (A5): with DoS prevention off, only its mode shows.
     const off = dos.mode === 'off';
-    const rules = (dos.denyRules || []).map((r) => ({ key: 'd:' + [r.ifIndex, r.type, r.ip, r.mask, r.port].join(':'),
-      cells: [{ v: portNameOf(s, r.ifIndex) }, { v: DENY_WORDS[r.type] || r.type }, { v: r.ip === '0.0.0.0' ? 'Any' : r.ip + ' / ' + r.mask, mono: true }, { v: r.port ? String(r.port) : 'Any' }] }));
-    const rates = (dos.synRates || []).map((r) => ({ key: 'r:' + [r.ifIndex, r.ip, r.mask].join(':'),
-      cells: [{ v: portNameOf(s, r.ifIndex) }, { v: 'SYN limit ' + r.rate + ' a second' }, { v: r.ip === '0.0.0.0' ? 'Any' : r.ip + ' / ' + r.mask, mono: true }, { v: '' }] }));
+    const rules = dos.denyRules || [];
+    const rates = dos.synRates || [];
     const mars = dos.martians || [];
     // What the switch keeps that is not its default (.253 out of the box,
     // SWITCH-NOTES): SYN-FIN dropped, SYN flood blocks at 80 a second for 60 s.
@@ -21528,7 +21625,7 @@
       dos.synRecovery != null && dos.synRecovery !== 60 && 'blocked ports open after ' + dos.synRecovery + ' s',
       ...(dos.known || []).filter((a) => a.on).map((a) => a.name + ' blocked'),
       mars.length && nOf(mars.length, 'dropped source range'),
-      rules.length + rates.length && nOf(rules.length + rates.length, 'per-port rule')
+      rules.length + rates.length && nOf(rules.length + rates.length, 'per-port filter')
     ];
     if (gateMoved(s, p, 'dos', [off, kept, (dos.known || []).length > 0, rules.length + rates.length > 0])) return;
 
@@ -21573,11 +21670,7 @@
       panelWrite('security', btn, s, '/api/security/martian/add', { ip, mask }, 'Add range');
     });
 
-    // ---- per-port rules, as the switch has them ----
-    if (rules.length || rates.length) {
-      sub('Per-port rules', 'Set on the switch for single ports. They apply while the mode includes per-port rules.');
-      mountInto(body, s, p, 'dos:rules', ['Port', 'Drops', 'To', 'TCP port'], rules.concat(rates));
-    }
+    // The per-port filters have their own pages (45-dos-filters.js).
   }
 
   // =================================================================
@@ -22313,11 +22406,12 @@
   // switch dropped and how full its hardware is: drops in each port's
   // queues, storm control drops and the hardware tables. The PoE card and
   // the SFP modules drawn here sit on Health: PoE under the front panel,
-  // the SFP modules as a section of Hardware.
+  // the SFP modules as a section of Health and Power.
   // =================================================================
 
   // Keyed panels with a server-side reader (standard B1 family b2). Queue
-  // drops, Storm control drops, Hardware tables and Hardware's SFP modules draw from
+  // Statistics, Storm Control Statistics, Hardware Resource Utilization and
+  // Health and Power's Optical Module Status draw from
   // SERVER_PANELS.watch (switch-watch.js), read with every full collection
   // because its counters move. PoE (on Health) draws from the Port
   // features reader (switch-ports.js readPoe), which already carries the
@@ -22359,7 +22453,7 @@
   // Ports in the switch's order, by ifIndex.
   const byIfIndex = (a, b) => a.ifIndex - b.ifIndex;
 
-  // ---- Queue drops ----
+  // ---- Queue Statistics ----
 
   // Every port that sent or dropped anything, with the packets each queue
   // dropped since the switch started. A port that dropped is listed first.
@@ -22396,7 +22490,7 @@
     return (pct < 1 ? pct.toFixed(2) : pct.toFixed(1)) + '%';
   }
 
-  // ---- Storm control drops ----
+  // ---- Storm Control Statistics ----
 
   // TRAFFIC kinds as storm control names them (switch-ports.js TRAFFIC).
   const STORM_TRAFFIC_WORDS = { broadcast: 'Broadcast', multicastRegistered: 'Known multicast', multicastUnregistered: 'Unknown multicast',
@@ -22508,14 +22602,14 @@
     if (s._ktReconcile && (p._sfpShape || '') !== shape) { s._ktStructural = true; return; }
     p._sfpShape = shape;
     if (!rows.length) return;
-    section('SFP modules', nOf(rows.length, 'module') + ' plugged in. One with no link or no diagnostics shows no readings.');
+    section('Optical Module Status', nOf(rows.length, 'module') + ' plugged in. One with no link or no diagnostics shows no readings.');
     mountInto(body, s, p, 'sfp', ['Port', 'Module'].concat(SFP_READINGS.map(([, t]) => t)), rows.map((r) => ({
       key: 'sfp:' + r.ifIndex,
       cells: [{ v: r.port || portNameOf(s, r.ifIndex) }, { v: sfpModuleWords(r.module) }].concat(SFP_READINGS.map(([k]) => sfpReadingCell(r[k])))
     })));
   }
 
-  // ---- Hardware tables ----
+  // ---- Hardware Resource Utilization ----
 
   const TCAM_POOL_WORDS = { router: 'Routing', iscsi: 'iSCSI', voip: 'Voice', misc: 'Access lists, QoS and the rest' };
   const ROUTE_TYPE_WORDS = { ipv4: 'IPv4 routes', ipv6: 'IPv6 routes', ipmv4: 'IPv4 multicast routes', ipmv6: 'IPv6 multicast routes',
@@ -23978,5 +24072,660 @@
     ]);
     if (!s._ktReconcile) body.appendChild(subHead('Per port', rows.length ? '' : (anyOn ? 'nothing counted yet' : 'counted only on VLANs with a check turned on')).node);
     if (rows.length) mountInto(body, s, p, 'fhs:counts', ['Port', 'Message', 'Received', 'Dropped'], rows);
+  }
+
+  // =================================================================
+  // 45-dos-filters.js: the switch's per-port DoS filter pages, Security >
+  // Denial of Service Prevention > SYN Filtering, SYN Rate Protection,
+  // ICMP Filtering and IP Fragments Filtering. Each is a table of filters
+  // with Add and Delete, drawn from the `security` reader (dos.denyRules and
+  // dos.synRates) and written with /api/security/dos-filter/add and
+  // /remove (go/internal/reads/dos_filters_write.go).
+  // =================================================================
+
+  // Each page, by its card key: the switch's names for the page and its
+  // table, the filter kind the server takes, and what the filter does.
+  const DOS_FILTERS = {
+    dossyn: { kind: 'syn', add: 'Add SYN filter', page: 'SYN Filtering', table: 'SYN Filtering Table', what: 'Drops TCP connection requests (SYN) arriving on the interface for these addresses and TCP ports.' },
+    dosrate: { kind: 'rate', add: 'Add SYN rate limit', page: 'SYN Rate Protection', table: 'SYN Rate Protection Table', what: 'Limits how many TCP connection requests (SYN) a second the interface passes on to these addresses.' },
+    dosicmp: { kind: 'icmp', add: 'Add ICMP filter', page: 'ICMP Filtering', table: 'ICMP Filtering Table', what: 'Drops ping requests (ICMP echo) arriving on the interface for these addresses.' },
+    dosfrag: { kind: 'fragmented', add: 'Add IP fragments filter', page: 'IP Fragments Filtering', table: 'IP Fragments Filtering Table', what: 'Drops fragmented IPv4 packets arriving on the interface for these addresses.' }
+  };
+  // Each page draws from the security reader (a write there repaints them all).
+  for (const k of Object.keys(DOS_FILTERS)) { SHARES_READER[k] = ['security']; KEYED_PANELS.add(k); }
+
+  // The switch's Known ports, in its order.
+  const DOS_KNOWN_PORTS = [['HTTP', 80], ['FTP-Control', 21], ['FTP-Data', 20], ['SSH', 22], ['Telnet', 23], ['SMTP', 25]];
+
+  // The filters of one kind, from the reader.
+  function dosFiltersOf(dos, kind) {
+    if (kind === 'rate') return (dos.synRates || []).map((r) => Object.assign({ kind }, r));
+    return (dos.denyRules || []).filter((r) => r.type === kind).map((r) => Object.assign({ kind }, r));
+  }
+
+  // The interfaces a filter can go on: front ports, then LAGs.
+  function dosInterfaces(s) {
+    return ((s.health && s.health.interfaces) || []).map((r) => Number(r.index)).filter((i) => i > 0 && i < 2000)
+      .sort((a, b) => a - b).map((i) => ({ label: portNameOf(s, i), value: String(i) }));
+  }
+
+  const dosAddrWords = (r) => (r.ip === '0.0.0.0' && r.mask === '0.0.0.0' ? 'All addresses' : r.ip);
+  const dosMaskWords = (r) => (r.ip === '0.0.0.0' && r.mask === '0.0.0.0' ? '' : r.mask);
+  const dosPortWords = (n) => {
+    if (!n) return 'All ports';
+    const k = DOS_KNOWN_PORTS.find((x) => x[1] === n);
+    return k ? n + ' (' + k[0] + ')' : String(n);
+  };
+
+  // A mask from "255.255.255.0" or a prefix length ("24" or "/24").
+  function dosMaskOf(text) {
+    const t = String(text || '').trim().replace(/^\//, '');
+    if (/^\d{1,2}$/.test(t) && Number(t) <= 32) {
+      const n = Number(t);
+      const bits = n === 0 ? 0 : (0xffffffff << (32 - n)) >>> 0;
+      return [24, 16, 8, 0].map((sh) => (bits >>> sh) & 255).join('.');
+    }
+    return t;
+  }
+
+  function paintDosFilterPanel(s, body, p, key) {
+    const def = DOS_FILTERS[key];
+    const d = secReady(s, body, p);
+    if (!d) return;
+    const dos = d.dos || {};
+    const rows = dosFiltersOf(dos, def.kind);
+    // Hidden until on (A5): the switch applies per-port filters only while
+    // DoS prevention includes interface-level rules.
+    const on = dos.mode === 'all' || dos.mode === 'per-port';
+    const kept = on ? [] : [rows.length && nOf(rows.length, 'filter')];
+    if (gateMoved(s, p, key, [on, kept, rows.length > 0])) return;
+    if (!on) {
+      if (!s._ktReconcile) {
+        setHeadActions(p, []);
+        body.appendChild(offNote('Set DoS Prevention to System-Level and Interface-Level Prevention on the Denial of Service Prevention page to add ' + def.page + ' filters', kept));
+      }
+      return;
+    }
+    if (!s._ktReconcile) {
+      setHeadActions(p, headBtn('+ Add', () => openTabbedPopout(s, def.add,
+        [{ label: def.page, fill: (pane, close) => buildDosFilterForm(s, key, pane, close) }], []), 'Add a filter to the ' + def.table));
+      body.appendChild(el('div', 'card-sub', def.what));
+    }
+    const cols = def.kind === 'syn' ? ['Interface', 'IP Address', 'Mask', 'TCP Port', '']
+      : def.kind === 'rate' ? ['Interface', 'IP Address', 'Mask', 'SYN Rate Limit (PPS)', ''] : ['Interface', 'IPv4 Address', 'Mask', ''];
+    if (!rows.length) {
+      if (!s._ktReconcile) body.appendChild(el('div', 'empty-state', 'No filters. Add one to ' + def.what.charAt(0).toLowerCase() + def.what.slice(1, -1) + '.'));
+      return;
+    }
+    mountInto(body, s, p, key + ':rows', cols, rows.map((r) => {
+      const id = { ifIndex: r.ifIndex, kind: def.kind, ip: r.ip, mask: r.mask };
+      if (def.kind === 'syn') id.port = r.port;
+      const cells = [{ v: portNameOf(s, r.ifIndex) }, { v: dosAddrWords(r), mono: r.ip !== '0.0.0.0' }, { v: dosMaskWords(r), mono: true }];
+      if (def.kind === 'syn') cells.push({ v: dosPortWords(r.port) });
+      if (def.kind === 'rate') cells.push({ v: String(r.rate) });
+      cells.push({ cellNode: actGroup([actBtnConfirm('Delete', (e) => panelWrite('security', e.currentTarget, s, '/api/security/dos-filter/remove', id, 'Delete'), 'danger',
+        'Delete this filter', { confirmText: 'Tap again to delete' })]), sig: 'rm' });
+      return { key: [r.ifIndex, r.ip, r.mask, r.port || 0].join(':'), cells };
+    }));
+  }
+
+  // The Add form, as the switch's Add dialog: Interface, the address (User
+  // Defined or All addresses), the mask (a mask or a prefix length) and, for
+  // SYN Filtering the TCP port, for SYN Rate Protection the limit.
+  function buildDosFilterForm(s, key, pane, close) {
+    const def = DOS_FILTERS[key];
+    const sec = formSection(def.page);
+    pane.appendChild(sec.sec);
+    const ifs = dosInterfaces(s);
+    const iface = selectInput(ifs, ifs.length ? ifs[0].value : '');
+    const addrMode = selectInput([{ label: 'User Defined', value: 'user' }, { label: 'All addresses', value: 'all' }], 'user');
+    const ip = textInput('', '192.0.2.10'); ip.setAttribute('aria-label', 'IP address'); ip.size = 16;
+    const mask = textInput('', '255.255.255.255 or 32'); mask.setAttribute('aria-label', 'Network mask or prefix length'); mask.size = 18;
+    sec.body.appendChild(field('Interface', iface));
+    sec.body.appendChild(field('IP Address', addrMode));
+    const ipField = sec.body.appendChild(field('Address', ip));
+    const maskField = sec.body.appendChild(field('Network Mask', mask));
+    sec.body.appendChild(el('div', 'card-sub', 'A mask such as 255.255.255.0, or a prefix length from 0 to 32.'));
+    addrMode.addEventListener('change', () => { ipField.hidden = maskField.hidden = addrMode.value === 'all'; });
+    let portMode, port, portField, rate;
+    if (def.kind === 'syn') {
+      portMode = selectInput(DOS_KNOWN_PORTS.map(([n, v]) => ({ label: n + ' (' + v + ')', value: String(v) }))
+        .concat([{ label: 'User Defined', value: 'user' }, { label: 'All ports', value: 'all' }]), '80');
+      port = numberBox('', 1, 65535, 'TCP port');
+      sec.body.appendChild(field('TCP Port', portMode));
+      portField = sec.body.appendChild(field('Port (1 - 65535)', port));
+      portField.hidden = true;
+      portMode.addEventListener('change', () => { portField.hidden = portMode.value !== 'user'; });
+    }
+    if (def.kind === 'rate') {
+      rate = numberBox('', 199, 1000, 'SYN rate limit');
+      sec.body.appendChild(field('SYN Rate Limit (PPS, 199 - 1000)', rate));
+    }
+    const { actions, apply, msg } = applyActions('Apply');
+    apply.addEventListener('click', (e) => {
+      const body = { ifIndex: Number(iface.value), kind: def.kind };
+      if (addrMode.value === 'all') { body.ip = 'any'; } else {
+        const a = ip.value.trim();
+        const m = dosMaskOf(mask.value) || '255.255.255.255';
+        if (!isIpv4(a) || !isIpv4(m)) { toast('Give an IPv4 address like 192.0.2.10, and a mask like 255.255.255.0 or a prefix length like 24.', 'error'); return; }
+        body.ip = a; body.mask = m;
+      }
+      if (def.kind === 'syn') {
+        if (portMode.value === 'all') body.port = 0;
+        else if (portMode.value === 'user') {
+          const n = Number(port.value);
+          if (!Number.isInteger(n) || n < 1 || n > 65535) { toast('The TCP port is 1 to 65535.', 'error'); return; }
+          body.port = n;
+        } else body.port = Number(portMode.value);
+      }
+      if (def.kind === 'rate') {
+        const n = Number(rate.value);
+        if (!Number.isInteger(n) || n < 199 || n > 1000) { toast('The SYN rate limit is 199 to 1000 packets a second.', 'error'); return; }
+        body.rate = n;
+      }
+      panelWrite('security', e.currentTarget, s, '/api/security/dos-filter/add', body, 'Apply', () => { if (close) close(); });
+    });
+    sec.body.appendChild(actions);
+    sec.body.appendChild(msg);
+  }
+
+  // =================================================================
+  // 45-statistics.js: Watch > Statistics. The counters the switch's own
+  // web page shows under Status and Statistics (Port Utilization,
+  // Interface, Etherlike, GVRP, 802.1x EAP, RMON > Statistics, sFlow >
+  // sFlow Statistics, Onboard Packet Capture > Buffer Statistics) and
+  // Quality of Service > QoS Statistics (Single and Aggregate Policer
+  // Statistics). Live readings stay under Watch, so each sits here as a
+  // page named after the switch's page, with the switch's labels.
+  // =================================================================
+
+  // Keyed panels drawn from server-side readers (standard B1 family b2):
+  // the counters from SERVER_PANELS.stats (go/internal/reads/stats.go),
+  // read with every full collection because they move. Port Utilization
+  // is a health-data panel: health.Collect works it out from each port's
+  // byte counters between two full reads (s.health.portUtilization).
+  // Buffer Statistics draws from the capture list (s._capture), the policer
+  // cards also read the QoS mode (SERVER_PANELS.qos).
+  //
+  // s._stats = { data, fetchedAt, loading, liveAt, collected }
+  // data = { interfaces: [{ ifIndex, rxOctets, rxUnicast, rxMulticast, rxBroadcast, rxErrors, txOctets, ... }],
+  //   etherlike: [{ ifIndex, fcsErrors, singleCollisions, lateCollisions, excessiveCollisions, oversize, macRxErrors, pauseRx, pauseTx }],
+  //   rmon: [{ ifIndex, octets, dropEvents, packets, ..., pkts64, ..., pkts1024up }],
+  //   eap: { on, ports: [{ ifIndex, eapRx, ..., lastVersion, lastSource, ..., mkaNoCknTx }] },
+  //   gvrp: { on, ports: [{ ifIndex, rx: {...}, tx: {...}, errors: {...} }] },
+  //   sflow: [{ ifIndex, samples, datagrams }],
+  //   policers: { single: [{ ifIndex, policer, inProfile, outProfile }], aggregate: [{ policer, inProfile, outProfile }] } }
+
+  // A counter as the switch's page shows it: the whole number, grouped.
+  const countCell = (v) => ({ v: v == null ? '—' : grouped(v), mono: true });
+
+  // One table of counters, a row per interface: [label, field] columns.
+  function statTable(s, body, p, id, rows, cols, pick) {
+    return mountInto(body, s, p, id, ['Interface'].concat(cols.map((c) => c[0])), rows.map((r) => ({
+      key: id + ':' + r.ifIndex,
+      cells: [{ v: portNameOf(s, r.ifIndex) }].concat(cols.map((c) => countCell((pick ? pick(r) : r)[c[1]])))
+    })), { pageSize: 30 });
+  }
+
+  // The rows for one card, in ifIndex order, or a note when there are none
+  // (noteOrTable, 39-drops.js), with the lead that says what they count.
+  function statCard(s, body, p, rows, empty, lead, tables) {
+    noteOrTable(s, body, p, rows.slice().sort(byIfIndex), empty, lead, tables);
+  }
+
+  // ---- Port Utilization ----
+
+  function paintPortUtilPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const u = s.health && s.health.portUtilization;
+    const shape = !u ? 'wait' : 'ready';
+    if (s._ktReconcile && p._puShape !== shape) { s._ktStructural = true; return; }
+    p._puShape = shape;
+    if (!u) {
+      if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Port Utilization needs two full reads of the switch: it is worked out from the bytes each port moved between them. It shows after the next full read.'));
+      return;
+    }
+    const rows = (u.ports || []).map((r) => Object.assign({ ifIndex: Number(r.index) }, r));
+    const mins = Math.max(1, Math.round((u.seconds || 0) / 60));
+    const pct = (v) => (v == null ? { v: '—' } : { v: (v >= 10 ? v.toFixed(0) : v.toFixed(1)) + '%', mono: true, pill: v >= 80 ? 'warn' : undefined });
+    statCard(s, body, p, rows, 'No port with a link moved traffic between the last two full reads.',
+      'How much of each port’s speed it sent (Tx) and received (Rx), averaged over the ' + nOf(mins, 'minute') + ' between the last two full reads. A port that is down is not listed.',
+      () => mountInto(body, s, p, 'stats:util', ['Interface', 'Tx Utilization', 'Rx Utilization'], rows.sort(byIfIndex).map((r) => ({
+        key: 'pu:' + r.ifIndex,
+        cells: [{ v: portNameOf(s, r.ifIndex) }, pct(r.tx), pct(r.rx)]
+      })), { pageSize: 30 }));
+  }
+
+  // ---- Interface ----
+
+  const IF_RX = [['Rx Total Bytes', 'rxOctets'], ['Rx Unicast', 'rxUnicast'], ['Rx Multicast', 'rxMulticast'], ['Rx Broadcast', 'rxBroadcast'], ['Rx Packets with Errors', 'rxErrors']];
+  const IF_TX = [['Tx Total Bytes', 'txOctets'], ['Tx Unicast', 'txUnicast'], ['Tx Multicast', 'txMulticast'], ['Tx Broadcast', 'txBroadcast']];
+
+  function paintIfStatsPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = readerReady(s, body, p, 'stats', 'the interface counters');
+    if (!d) return;
+    const rows = d.interfaces || [];
+    const sub = (t, n) => { if (!s._ktReconcile) body.appendChild(subHead(t, n).node); };
+    statCard(s, body, p, rows, 'The switch reports no interface counters.',
+      'What each port and port channel received and sent since the switch started or its counters were cleared (in port detail, Diagnostics).',
+      () => {
+        sub('Receive Statistics', '');
+        statTable(s, body, p, 'stats:ifrx', rows.slice().sort(byIfIndex), IF_RX);
+        sub('Transmit Statistics', '');
+        statTable(s, body, p, 'stats:iftx', rows.slice().sort(byIfIndex), IF_TX);
+      });
+  }
+
+  // ---- Etherlike ----
+
+  const ETHERLIKE = [['Frame Check Sequence (FCS) Errors', 'fcsErrors'], ['Single Collision Frames', 'singleCollisions'],
+    ['Late Collisions', 'lateCollisions'], ['Excessive Collisions', 'excessiveCollisions'], ['Oversize Packets', 'oversize'],
+    ['Internal MAC Receive Errors', 'macRxErrors'], ['Pause Frames Received', 'pauseRx'], ['Pause Frames Transmitted', 'pauseTx']];
+
+  function paintEtherlikePanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = readerReady(s, body, p, 'stats', 'the Etherlike counters');
+    if (!d) return;
+    const rows = d.etherlike || [];
+    statCard(s, body, p, rows, 'The switch reports no Etherlike counters.',
+      'Ethernet errors and pause frames on each port. FCS errors usually mean a bad cable or connector; collisions only happen at half duplex.',
+      () => statTable(s, body, p, 'stats:ether', rows.slice().sort(byIfIndex), ETHERLIKE));
+  }
+
+  // ---- GVRP ----
+
+  const GVRP_MSG = [['Join Empty', 'joinEmpty'], ['Empty', 'empty'], ['Leave Empty', 'leaveEmpty'], ['Join In', 'joinIn'], ['Leave In', 'leaveIn'], ['Leave All', 'leaveAll']];
+  const GVRP_ERR = [['Invalid Protocol ID', 'invalidProtocolId'], ['Invalid Attribute Type', 'invalidAttributeType'],
+    ['Invalid Attribute Value', 'invalidAttributeValue'], ['Invalid Attribute Length', 'invalidAttributeLength'], ['Invalid Event', 'invalidEvent']];
+
+  function paintGvrpStatsPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = readerReady(s, body, p, 'stats', 'the GVRP counters');
+    if (!d) return;
+    const g = d.gvrp || {};
+    const rows = g.on ? (g.ports || []) : [];
+    const sub = (t) => { if (!s._ktReconcile) body.appendChild(subHead(t, '').node); };
+    statCard(s, body, p, rows, g.on ? 'The switch reports no GVRP counters.' : 'GVRP is currently disabled, so the switch counts no GVRP messages.',
+      'GVRP messages each port received and transmitted, and the bad ones it threw away.',
+      () => {
+        const sorted = rows.slice().sort(byIfIndex);
+        sub('Received');
+        statTable(s, body, p, 'stats:gvrx', sorted, GVRP_MSG, (r) => r.rx || {});
+        sub('Transmitted');
+        statTable(s, body, p, 'stats:gvtx', sorted, GVRP_MSG, (r) => r.tx || {});
+        sub('GVRP Error Statistics');
+        statTable(s, body, p, 'stats:gverr', sorted, GVRP_ERR, (r) => r.errors || {});
+      });
+  }
+
+  // ---- 802.1x EAP ----
+
+  const EAP_RX = [['EAPOL EAP Frames Received', 'eapRx'], ['EAPOL Start Frames Received', 'startRx'], ['EAPOL Logoff Frames Received', 'logoffRx'],
+    ['EAPOL Announcement Frames Received', 'announcementRx'], ['EAPOL Announcement Request Frames Received', 'announcementReqRx'],
+    ['EAPOL Invalid Frames Received', 'invalidRx'], ['EAPOL EAP Length Error Frames Received', 'lengthErrorRx'],
+    ['MKPDU Frames with unrecognized CKN Received', 'mkNoCknRx'], ['MKPDU Invalid Frames Received', 'mkInvalidRx']];
+  const EAP_TX = [['EAPOL EAP Supplicant Frames Transmitted', 'suppEapTx'], ['EAPOL Start Frames Transmitted', 'startTx'],
+    ['EAPOL Logoff Frames Transmitted', 'logoffTx'], ['EAPOL Announcement Frames Transmitted', 'announcementTx'],
+    ['EAPOL Announcement Request Frames Transmitted', 'announcementReqTx'], ['EAPOL EAP Authenticator Frames Transmitted', 'authEapTx'],
+    ['EAPOL MKA Frames with No CKN Transmitted', 'mkaNoCknTx']];
+
+  function paintEapStatsPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = readerReady(s, body, p, 'stats', 'the 802.1x EAP counters');
+    if (!d) return;
+    const e = d.eap || {};
+    const rows = e.on ? (e.ports || []) : [];
+    const sub = (t) => { if (!s._ktReconcile) body.appendChild(subHead(t, '').node); };
+    statCard(s, body, p, rows, e.on ? 'The switch reports no EAPOL counters.' : '802.1X authentication is off on this switch, so its EAPOL counters are not read. Turn it on under Security, 802.1X Authentication.',
+      'The 802.1X frames (EAPOL) each port received and transmitted.',
+      () => {
+        const sorted = rows.slice().sort(byIfIndex);
+        sub('Received');
+        mountInto(body, s, p, 'stats:eaprx', ['Interface'].concat(EAP_RX.map((c) => c[0]), ['Last EAPOL Frame Version', 'Last EAPOL Frame Source']), sorted.map((r) => ({
+          key: 'er:' + r.ifIndex,
+          cells: [{ v: portNameOf(s, r.ifIndex) }].concat(EAP_RX.map((c) => countCell(r[c[1]])),
+            [{ v: r.lastVersion ? String(r.lastVersion) : '—', mono: true }, { v: r.lastSource || '—', mono: true }])
+        })), { pageSize: 30 });
+        sub('Transmitted');
+        statTable(s, body, p, 'stats:eaptx', sorted, EAP_TX);
+      });
+  }
+
+  // ---- RMON Statistics ----
+
+  const RMON_PKTS = [['Bytes Received', 'octets'], ['Drop Events', 'dropEvents'], ['Packets Received', 'packets'],
+    ['Broadcast Packets Received', 'broadcast'], ['Multicast Packets Received', 'multicast'], ['CRC & Align Errors', 'crcAlign'],
+    ['Undersize Packets', 'undersize'], ['Oversize Packets', 'oversize'], ['Fragments', 'fragments'], ['Jabbers', 'jabbers'], ['Collisions', 'collisions']];
+  const RMON_SIZES = [['Frames of 64 Bytes', 'pkts64'], ['Frames of 65 to 127 Bytes', 'pkts65to127'], ['Frames of 128 to 255 Bytes', 'pkts128to255'],
+    ['Frames of 256 to 511 Bytes', 'pkts256to511'], ['Frames of 512 to 1023 Bytes', 'pkts512to1023'], ['Frames of 1024 Bytes or More', 'pkts1024up']];
+
+  function paintRmonStatsPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = readerReady(s, body, p, 'stats', 'the RMON statistics');
+    if (!d) return;
+    const rows = d.rmon || [];
+    const sub = (t, n) => { if (!s._ktReconcile) body.appendChild(subHead(t, n).node); };
+    statCard(s, body, p, rows, 'The switch reports no RMON statistics.',
+      'What RMON counted on each port: everything received, with errors and frame sizes. History, Events and Alarms are under Maintain, Diagnostics, RMON.',
+      () => {
+        const sorted = rows.slice().sort(byIfIndex);
+        sub('Packets and errors', '');
+        statTable(s, body, p, 'stats:rmon', sorted, RMON_PKTS);
+        sub('Frame sizes', 'Frames received and sent, by size.');
+        statTable(s, body, p, 'stats:rmonsz', sorted, RMON_SIZES);
+      });
+  }
+
+  // ---- sFlow Statistics ----
+
+  function paintSflowStatsPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = readerReady(s, body, p, 'stats', 'the sFlow statistics');
+    if (!d) return;
+    const rows = d.sflow || [];
+    statCard(s, body, p, rows, 'The switch reports no sFlow statistics.',
+      'Packets each port sampled for sFlow and the datagrams it sent to the receiver. A port samples only once it is set to, under Maintain, Diagnostics, sFlow.',
+      () => statTable(s, body, p, 'stats:sflow', rows.slice().sort(byIfIndex), [['Packets Sampled', 'samples'], ['Datagrams Sent to Receiver', 'datagrams']]));
+  }
+
+  // ---- Buffer Statistics ----
+
+  // From the capture list (16-flash-capture.js), read with every full
+  // collection: the buffer size is in MB and the use in KB (the switch's
+  // page shows both in KB).
+  function paintBufStatsPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    if (!s.target) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Connect with SNMP to see the capture buffers.')); return; }
+    s._capture = s._capture || {};
+    if (!s._ktReconcile) sideEnsure(s, s._capture, captureLoad);
+    const d = s._capture.data;
+    const caps = (d && !d.error && d.captures) || [];
+    const shape = !d ? 'wait' : (d.error ? 'error' : (caps.length ? 'list' : 'empty'));
+    if (s._ktReconcile && p._bsShape !== shape) { s._ktStructural = true; return; }
+    p._bsShape = shape;
+    if (shape === 'wait') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Waiting for data…')); return; }
+    if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', 'Could not read the capture buffers: ' + d.error)); return; }
+    if (shape === 'empty') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No capture point is set up. Set one up under Maintain, Diagnostics, Onboard Packet Capture.')); return; }
+    if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'How full each capture point’s buffer is and what it captured.'));
+    const kb = (v, mul) => (v == null || v === '' ? { v: '—' } : { v: grouped(Number(v) * mul), mono: true });
+    mountInto(body, s, p, 'stats:buf', ['Capture Point Name', 'Buffer State', 'Buffer Mode', 'Buffer Size (KB)', 'Captured Packets',
+      'Buffer Used (KB)', 'Packet Capture Rate per Second', 'Packets Dropped'], caps.map((c) => ({
+      key: 'bs:' + c.name,
+      cells: [{ v: c.name, mono: true }, { pill: true, v: c.stateText || '' }, { v: sentenceCase(c.bufferTypeText || '') },
+        kb(c.bufferSize, 1024), countCell(c.packets), kb(c.bufferUsed, 1), countCell(c.pps), countCell(c.dropped)]
+    })));
+  }
+
+  // ---- QoS Statistics: Single and Aggregate Policer Statistics ----
+
+  // The counts exist only in QoS advanced mode, for policers the switch is
+  // told to count; the switch's page says so outside advanced mode.
+  function policerName(qos, index) {
+    const pol = ((qos && qos.advanced && qos.advanced.policers) || []).find((x) => Number(x.index) === Number(index));
+    return pol && pol.name ? pol.name : 'Policer ' + index;
+  }
+
+  function paintPolicerStatsPanel(s, body, p, which) {
+    if (!s._ktReconcile) clear(body);
+    const d = readerReady(s, body, p, 'stats', 'the policer statistics');
+    if (!d) return;
+    s._qosSet = s._qosSet || {};
+    if (!s._ktReconcile) panelEnsure(s, 'qos');
+    const q = s._qosSet.data && !s._qosSet.data.error ? s._qosSet.data : null;
+    const advanced = !!(q && q.mode === 'advanced');
+    const rows = ((d.policers || {})[which] || []).map((r) => Object.assign({ ifIndex: r.ifIndex || 0 }, r));
+    const shape = (advanced ? 'a' : 'b') + (rows.length ? 't' : '');
+    if (s._ktReconcile && p._polShape !== shape) { s._ktStructural = true; return; }
+    p._polShape = shape;
+    if (!advanced && !rows.length) {
+      if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The device is currently not in CoS/QoS Advanced mode. Policers, and their statistics, are used only in that mode (Quality of Service, Mode).'));
+      return;
+    }
+    if (!rows.length) {
+      if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No policer is counting traffic. The switch counts a policer once statistics are turned on for it (qos statistics).'));
+      return;
+    }
+    if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Bytes each policer let through (in profile) and held back or remarked (out of profile).'));
+    const head = (which === 'single' ? ['Interface'] : []).concat(['Policer', 'In-Profile Bytes', 'Out-of-Profile Bytes']);
+    mountInto(body, s, p, 'stats:pol:' + which, head, rows.map((r) => ({
+      key: 'pl:' + r.ifIndex + ':' + r.policer,
+      cells: (which === 'single' ? [{ v: portNameOf(s, r.ifIndex) }] : []).concat([{ v: policerName(q, r.policer) }, countCell(r.inProfile), countCell(r.outProfile)])
+    })), { pageSize: 30 });
+  }
+
+  // =================================================================
+  // 46-vlan-extras.js: the switch's VLAN Management pages GVRP Settings and
+  // VLAN Groups (MAC-Based, Subnet-Based and Protocol-Based Groups, and each
+  // kind's Groups to VLAN). All draw from the `vlanextras` reader
+  // (/api/vlan-extras/status) and write through /api/vlan-extras/*
+  // (go/internal/reads/vlanextras_write.go).
+  // =================================================================
+
+  // The six VLAN Groups pages, by card key: the group kind, whether the page
+  // is the groups or their mapping to VLANs, and the switch's names.
+  const VLAN_GROUP_PAGES = {
+    vgmac: { kind: 'mac', page: 'MAC-Based Groups', table: 'MAC-Based Group Table', add: 'Add MAC-based group' },
+    vgmacmap: { kind: 'mac', map: true, page: 'MAC-Based Groups to VLAN', table: 'Mapping Group to VLAN Table', add: 'Map a MAC-based group to a VLAN', groups: 'vgmac' },
+    vgsub: { kind: 'subnet', page: 'Subnet-Based Groups', table: 'Subnet-Based Group Table', add: 'Add subnet-based group' },
+    vgsubmap: { kind: 'subnet', map: true, page: 'Subnet-Based Groups to VLAN', table: 'Mapping Group to VLAN Table', add: 'Map a subnet-based group to a VLAN', groups: 'vgsub' },
+    vgproto: { kind: 'protocol', page: 'Protocol-Based Groups', table: 'Protocol-Based Group Table', add: 'Add protocol-based group' },
+    vgprotomap: { kind: 'protocol', map: true, page: 'Protocol-Based Groups to VLAN', table: 'Mapping Group to VLAN Table', add: 'Map a protocol-based group to a VLAN', groups: 'vgproto' }
+  };
+  // Every page draws from the one reader (a write there repaints them all).
+  for (const k of ['gvrp'].concat(Object.keys(VLAN_GROUP_PAGES))) { SHARES_READER[k] = ['vlanextras']; KEYED_PANELS.add(k); }
+
+  // What each kind of group matches, for the empty state and the page.
+  const VLAN_GROUP_WHAT = {
+    mac: 'Untagged frames from these MAC addresses go to the VLAN their group is mapped to on the port they arrive on.',
+    subnet: 'Untagged IPv4 frames from these subnets go to the VLAN their group is mapped to on the port they arrive on.',
+    protocol: 'Untagged frames of these protocols go to the VLAN their group is mapped to on the port they arrive on.'
+  };
+
+  // The switch's encapsulations and its Ethernet types, in its order.
+  const VG_FRAMES = [['ethernet', 'Ethernet V2'], ['rfc1042', 'LLC-SNAP (rfc1042)'], ['llc', 'LLC']];
+  const VG_ETHER_TYPES = [['0800', 'IP'], ['8137', 'IPX'], ['86dd', 'IPv6'], ['0806', 'ARP']];
+  const vgFrameWords = (f) => { const x = VG_FRAMES.find((v) => v[0] === f); return x ? x[1] : f; };
+
+  function vlanExtrasReady(s, body, p, what) {
+    if (!s._ktReconcile) clear(body);
+    return readerReady(s, body, p, 'vlanextras', what);
+  }
+
+  // The interfaces a setting can go on: ports, then LAGs.
+  function vgInterfaces(s) {
+    return ((s.health && s.health.interfaces) || []).map((r) => Number(r.index)).filter((i) => i > 0 && i < 2000)
+      .sort((a, b) => a - b).map((i) => ({ label: portNameOf(s, i), value: String(i) }));
+  }
+
+  // ---- GVRP Settings ----
+
+  function paintGvrpPanel(s, body, p) {
+    const d = vlanExtrasReady(s, body, p, 'the GVRP settings');
+    if (!d) return;
+    const g = d.gvrp || {};
+    const ports = g.ports || [];
+    const portWrite = (btn, ifx, setting, on) => panelWrite('vlanextras', btn, s, '/api/vlan-extras/gvrp-port',
+      { ifIndex: ifx, set: { [setting]: on } }, on ? 'On' : 'Off');
+    mountSettings(body, s, p, 'gvrp:global', [
+      settingRow('on', 'GVRP Global Status', 'Lets the switch learn and announce VLANs with neighbouring switches over GVRP.',
+        toggleCell(g.on, (btn) => panelWrite('vlanextras', btn, s, '/api/vlan-extras/gvrp', { on: !g.on }, g.on ? 'On' : 'Off'),
+          { label: 'GVRP Global Status', danger: true, confirmText: 'Tap again to turn GVRP off', explain: 'VLANs learned over GVRP are dropped.' }))
+    ]);
+    // Hidden until on (A5): the per-port settings do nothing while GVRP is off.
+    const on = g.on === true;
+    const gvrpPorts = ports.filter((x) => x.gvrp).length;
+    const kept = on || !gvrpPorts ? [] : [nOf(gvrpPorts, 'port with GVRP on', 'ports with GVRP on')];
+    if (gateMoved(s, p, 'gvrp', [on, kept])) return;
+    if (!on) {
+      if (!s._ktReconcile) body.appendChild(offNote('Turn on GVRP Global Status to set GVRP on each port', kept));
+      return;
+    }
+    if (!s._ktReconcile) body.appendChild(subHead('GVRP Setting Table', 'Dynamic VLAN Creation lets a port add VLANs it learns; GVRP Registration lets it join them.').node);
+    mountInto(body, s, p, 'gvrp:ports', ['Interface', 'GVRP State', 'Dynamic VLAN Creation', 'GVRP Registration'], ports.map((x) => ({
+      key: String(x.ifIndex),
+      cells: [{ v: portNameOf(s, x.ifIndex) },
+        toggleCell(x.gvrp, (btn) => portWrite(btn, x.ifIndex, 'gvrp', !x.gvrp), { label: 'GVRP State on ' + portNameOf(s, x.ifIndex) }),
+        toggleCell(x.dynamicCreation, (btn) => portWrite(btn, x.ifIndex, 'dynamicCreation', !x.dynamicCreation), { label: 'Dynamic VLAN Creation on ' + portNameOf(s, x.ifIndex) }),
+        toggleCell(x.registration, (btn) => portWrite(btn, x.ifIndex, 'registration', !x.registration), { label: 'GVRP Registration on ' + portNameOf(s, x.ifIndex) })]
+    })));
+  }
+
+  // ---- VLAN Groups ----
+
+  function paintVlanGroupPanel(s, body, p, key) {
+    const def = VLAN_GROUP_PAGES[key];
+    const d = vlanExtrasReady(s, body, p, 'the VLAN groups');
+    if (!d) return;
+    const groups = ((d.groups || {})[def.kind]) || [];
+    const maps = ((d.mappings || {})[def.kind]) || [];
+    if (def.map) { paintVlanGroupMaps(s, body, p, key, def, groups, maps); return; }
+    if (!s._ktReconcile) {
+      setHeadActions(p, headBtn('+ Add', () => openTabbedPopout(s, def.add,
+        [{ label: def.page, fill: (pane, close) => buildVlanGroupForm(s, def, pane, close) }], []), 'Add a row to the ' + def.table));
+      body.appendChild(el('div', 'card-sub', VLAN_GROUP_WHAT[def.kind]));
+    }
+    if (gateMoved(s, p, key, [groups.length > 0])) return;
+    if (!groups.length) {
+      if (!s._ktReconcile) body.appendChild(el('div', 'empty-state', 'No groups yet. Add one, then map it to a VLAN on a port on the ' + def.page + ' to VLAN page.'));
+      return;
+    }
+    const cols = def.kind === 'mac' ? ['MAC Address', 'Prefix Mask', 'Group ID', '']
+      : def.kind === 'subnet' ? ['IP Address', 'Prefix Mask', 'Group ID', ''] : ['Encapsulation', 'Protocol value (Hex)', 'Group ID', ''];
+    mountInto(body, s, p, key + ':rows', cols, groups.map((g) => {
+      const id = def.kind === 'mac' ? { kind: 'mac', mac: g.mac, mask: g.mask }
+        : def.kind === 'subnet' ? { kind: 'subnet', ip: g.ip, prefix: g.prefix } : { kind: 'protocol', frame: g.frame, value: g.value };
+      const cells = def.kind === 'mac' ? [{ v: g.mac, mono: true }, { v: g.mask === 48 ? 'Host (48)' : String(g.mask) }]
+        : def.kind === 'subnet' ? [{ v: g.ip, mono: true }, { v: String(g.prefix) }]
+        : [{ v: vgFrameWords(g.frame) }, { v: '0x' + g.value, mono: true }];
+      cells.push({ v: String(g.group) });
+      cells.push({ cellNode: actGroup([actBtnConfirm('Delete', (e) => panelWrite('vlanextras', e.currentTarget, s, '/api/vlan-extras/group/remove', id, 'Delete'), 'danger',
+        'Delete this group row', { confirmText: 'Tap again to delete' })]), sig: 'rm' });
+      return { key: Object.values(id).join(':'), cells };
+    }));
+  }
+
+  function paintVlanGroupMaps(s, body, p, key, def, groups, maps) {
+    const ids = [...new Set(groups.map((g) => g.group))].sort((a, b) => a - b);
+    if (gateMoved(s, p, key, [ids.length > 0, maps.length > 0])) return;
+    if (!s._ktReconcile) {
+      setHeadActions(p, ids.length ? headBtn('+ Add', () => openTabbedPopout(s, def.add,
+        [{ label: def.page, fill: (pane, close) => buildVlanGroupMapForm(s, def, ids, null, pane, close) }], []), 'Map a group to a VLAN on a port') : []);
+      body.appendChild(el('div', 'card-sub', VLAN_GROUP_WHAT[def.kind]));
+    }
+    if (!maps.length) {
+      if (!s._ktReconcile) {
+        body.appendChild(el('div', 'empty-state', ids.length ? 'No group is mapped to a VLAN yet. Add a mapping to use the groups on a port.'
+          : 'There are no groups to map yet. Add one on the ' + VLAN_GROUP_PAGES[def.groups].page + ' page first.'));
+      }
+      return;
+    }
+    mountInto(body, s, p, key + ':rows', ['Interface', 'Group ID', 'VLAN ID', ''], maps.map((m) => {
+      const id = { kind: def.kind, ifIndex: m.ifIndex, group: m.group };
+      return {
+        key: m.ifIndex + ':' + m.group,
+        cells: [{ v: portNameOf(s, m.ifIndex) }, { v: String(m.group) }, { v: String(m.vlan) },
+          { cellNode: actGroup([
+            actBtn('Edit', () => openTabbedPopout(s, 'Change the VLAN of group ' + m.group + ' on ' + portNameOf(s, m.ifIndex),
+              [{ label: def.page, fill: (pane, close) => buildVlanGroupMapForm(s, def, ids, m, pane, close) }], []), null, 'Change the VLAN of this mapping'),
+            actBtnConfirm('Delete', (e) => panelWrite('vlanextras', e.currentTarget, s, '/api/vlan-extras/map/remove', id, 'Delete'), 'danger',
+              'Delete this mapping', { confirmText: 'Tap again to delete' })]), sig: 'acts' }]
+      };
+    }));
+  }
+
+  // The Add form of a groups page, as the switch's Add dialog.
+  function buildVlanGroupForm(s, def, pane, close) {
+    const sec = formSection(def.page);
+    pane.appendChild(sec.sec);
+    const group = numberBox('', 1, 2147483647, 'Group ID');
+    const body = { kind: def.kind };
+    let check;
+    if (def.kind === 'mac') {
+      const mac = textInput('', '00:00:5e:00:53:00'); mac.setAttribute('aria-label', 'MAC address'); mac.size = 18;
+      const maskMode = selectInput([{ label: 'Host (48)', value: 'host' }, { label: 'Length', value: 'len' }], 'host');
+      const len = numberBox('', 9, 48, 'Prefix mask length');
+      sec.body.appendChild(field('MAC Address', mac));
+      sec.body.appendChild(field('Prefix Mask', maskMode));
+      const lenField = sec.body.appendChild(field('Length (9 - 48)', len));
+      lenField.hidden = true;
+      maskMode.addEventListener('change', () => { lenField.hidden = maskMode.value !== 'len'; });
+      check = () => {
+        if (!/^([0-9a-f]{2}[:-]?){5}[0-9a-f]{2}$/i.test(mac.value.trim())) return 'Give a MAC address like 00:00:5e:00:53:00.';
+        const n = maskMode.value === 'host' ? 48 : Number(len.value);
+        if (!Number.isInteger(n) || n < 9 || n > 48) return 'The prefix mask is 9 to 48.';
+        body.mac = mac.value.trim(); body.mask = n;
+        return '';
+      };
+    } else if (def.kind === 'subnet') {
+      const ip = textInput('', '192.0.2.0'); ip.setAttribute('aria-label', 'IP address'); ip.size = 16;
+      const prefix = numberBox('', 1, 32, 'Prefix mask');
+      sec.body.appendChild(field('IP Address', ip));
+      sec.body.appendChild(field('Prefix Mask (1 - 32)', prefix));
+      check = () => {
+        const n = Number(prefix.value);
+        if (!isIpv4(ip.value.trim())) return 'Give an IPv4 address like 192.0.2.0.';
+        if (!Number.isInteger(n) || n < 1 || n > 32) return 'The prefix mask is 1 to 32.';
+        body.ip = ip.value.trim(); body.prefix = n;
+        return '';
+      };
+    } else {
+      const frame = selectInput(VG_FRAMES.map(([v, l]) => ({ label: l, value: v })), 'ethernet');
+      const type = selectInput(VG_ETHER_TYPES.map(([v, l]) => ({ label: l + ' (0x' + v + ')', value: v })).concat([{ label: 'User Defined', value: 'user' }]), '0800');
+      const value = textInput('', '0x0800'); value.setAttribute('aria-label', 'Protocol value'); value.size = 8;
+      sec.body.appendChild(field('Encapsulation', frame));
+      const typeField = sec.body.appendChild(field('Ethernet Type', type));
+      const valueField = sec.body.appendChild(field('Protocol Value (0x0600 - 0xFFFF)', value));
+      const sync = () => {
+        typeField.hidden = frame.value !== 'ethernet';
+        valueField.hidden = frame.value === 'ethernet' && type.value !== 'user';
+      };
+      sync();
+      frame.addEventListener('change', sync);
+      type.addEventListener('change', sync);
+      check = () => {
+        const h = (frame.value === 'ethernet' && type.value !== 'user' ? type.value : value.value.trim().replace(/^0x/i, '')).toLowerCase();
+        if (!/^[0-9a-f]{4}$/.test(h)) return 'The protocol value is four hex digits, like 0x0800.';
+        if (frame.value !== 'llc' && parseInt(h, 16) < 0x600) return 'The protocol value is 0x0600 to 0xFFFF.';
+        body.frame = frame.value; body.value = h;
+        return '';
+      };
+    }
+    sec.body.appendChild(field('Group ID (1 - 2147483647)', group));
+    const { actions, apply, msg } = applyActions('Apply');
+    apply.addEventListener('click', (e) => {
+      const bad = check();
+      const n = Number(group.value);
+      if (bad) { toast(bad, 'error'); return; }
+      if (!Number.isInteger(n) || n < 1 || n > 2147483647) { toast('The group ID is 1 to 2147483647.', 'error'); return; }
+      body.group = n;
+      panelWrite('vlanextras', e.currentTarget, s, '/api/vlan-extras/group/add', body, 'Apply', () => { if (close) close(); });
+    });
+    sec.body.appendChild(actions);
+    sec.body.appendChild(msg);
+  }
+
+  // The Add (and Edit) form of a Groups to VLAN page: Interface, Group ID
+  // and VLAN ID; Edit changes only the VLAN.
+  function buildVlanGroupMapForm(s, def, ids, m, pane, close) {
+    const sec = formSection(def.page);
+    pane.appendChild(sec.sec);
+    const ifs = vgInterfaces(s);
+    const iface = selectInput(ifs, m ? String(m.ifIndex) : (ifs.length ? ifs[0].value : ''));
+    const group = selectInput(ids.map((g) => ({ label: String(g), value: String(g) })), m ? String(m.group) : String(ids[0]));
+    const vlan = numberBox(m ? m.vlan : 1, 1, 4094, 'VLAN ID');
+    if (m) { iface.disabled = true; group.disabled = true; }
+    sec.body.appendChild(field('Interface', iface));
+    sec.body.appendChild(field('Group ID', group));
+    sec.body.appendChild(field('VLAN ID (1 - 4094)', vlan));
+    const { actions, apply, msg } = applyActions('Apply');
+    apply.addEventListener('click', (e) => {
+      const v = Number(vlan.value);
+      if (!Number.isInteger(v) || v < 1 || v > 4094) { toast('The VLAN ID is 1 to 4094.', 'error'); return; }
+      panelWrite('vlanextras', e.currentTarget, s, '/api/vlan-extras/map',
+        { kind: def.kind, ifIndex: Number(iface.value), group: Number(group.value), vlan: v }, 'Apply', () => { if (close) close(); });
+    });
+    sec.body.appendChild(actions);
+    sec.body.appendChild(msg);
   }
 })();

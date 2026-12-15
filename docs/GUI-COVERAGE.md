@@ -17,46 +17,51 @@ Snooping/Relay's card. Energy saving (EEE) has no page of its own on the
 switch; the app shows it with Green Ethernet. Jumbo frames are on the
 switch's Port Settings page, and on the app's.
 
+Live readings stay under Watch, not under the switch's Status and
+Statistics chapter: its counter pages are Watch > Statistics, one page
+each with the switch's name for it. Queue Statistics stays on Watch >
+Drops and hardware.
+
 <!-- gui-menu -->
 - Getting Started | **not in the app**
 - Dashboard | Watch > Health
 - Configuration Wizards | **not in the app**
 - Search | **not in the app**
 - Status and Statistics | **not in the app**
-  - System Summary | Watch > Health (Hardware card) and the switch plate
-  - CPU Utilization | Watch > Health (readings)
-  - Port Utilization | **not in the app**
-  - Interface | Port Management > Port Settings (port detail counters)
-  - Etherlike | Port Management > Port Settings (port detail counters)
-  - GVRP | **not in the app**
-  - 802.1x EAP | **not in the app**
+  - System Summary | Watch > Health (Health and Power) and the switch plate
+  - CPU Utilization | Watch > Health (the CPU and CPU input rate readings)
+  - Port Utilization | Watch > Statistics > Port Utilization
+  - Interface | Watch > Statistics > Interface; port detail counters
+  - Etherlike | Watch > Statistics > Etherlike; port detail counters
+  - GVRP | Watch > Statistics > GVRP
+  - 802.1x EAP | Watch > Statistics > 802.1x EAP
   - ACL | Access Control (Packets denied)
-  - Hardware Resource Utilization | Watch > Drops and hardware (Hardware tables)
-  - Health and Power | Watch > Health (Hardware card)
+  - Hardware Resource Utilization | Watch > Drops and hardware (Hardware Resource Utilization)
+  - Health and Power | Watch > Health (Health and Power)
   - SPAN & RSPAN | Maintain > Diagnostics > SPAN & RSPAN (local SPAN sessions)
     - RSPAN VLAN | **not in the app**
     - Session Destinations | Maintain > Diagnostics > SPAN & RSPAN
     - Session Sources | Maintain > Diagnostics > SPAN & RSPAN
   - Diagnostics | **not in the app**
     - Copper Test | Port detail, Diagnostics tab (cable test)
-    - Optical Module Status | Watch > Health (Hardware, SFP modules)
+    - Optical Module Status | Watch > Health (Health and Power, Optical Module Status)
     - Tech-Support Information | Maintain > Configuration > Backup and tech-support
   - Onboard Packet Capture | Maintain > Diagnostics > Onboard Packet Capture
     - Capture Point Settings | Maintain > Diagnostics > Onboard Packet Capture
     - Buffer File Operation | Maintain > Diagnostics > Onboard Packet Capture
-    - Buffer Statistics | **not in the app**
+    - Buffer Statistics | Watch > Statistics > Buffer Statistics
   - RMON | Maintain > Diagnostics > RMON
-    - Statistics | **not in the app**
+    - Statistics | Watch > Statistics > RMON Statistics
     - History | Maintain > Diagnostics > RMON
     - Events | Maintain > Diagnostics > RMON
     - Alarms | Maintain > Diagnostics > RMON
   - sFlow | Maintain > Diagnostics > sFlow
     - sFlow Receivers | Maintain > Diagnostics > sFlow
     - sFlow Interface Settings | Maintain > Diagnostics > sFlow
-    - sFlow Statistics | **not in the app**
-  - View Log | Watch > Events and logs (Switch log)
-    - RAM Memory | Watch > Events and logs (Switch log)
-    - Flash Memory | Watch > Events and logs (Switch log, Unexpected restarts)
+    - sFlow Statistics | Watch > Statistics > sFlow Statistics
+  - View Log | Watch > Events and logs (View Log)
+    - RAM Memory | Watch > Events and logs (View Log)
+    - Flash Memory | Watch > Events and logs (View Log, Unexpected restarts)
 - Administration | **not in the app**
   - System Settings | The switch plate (name, location, contact)
   - IOS Configuration Conversion | **not in the app**
@@ -73,7 +78,7 @@ switch's Port Settings page, and on the app's.
     - Time Range | **not in the app**
     - Recurring Range | **not in the app**
   - System Log | Watch > Events and logs
-    - Log Settings | Watch > Events and logs
+    - Log Settings | Watch > Events and logs (View Log)
     - Remote Log Servers | Watch > Events and logs
   - File Management | Maintain > File Management
     - Firmware Operations | Maintain > File Management > Firmware Operations
@@ -85,7 +90,7 @@ switch's Port Settings page, and on the app's.
     - PNP Settings | Administration > PNP Settings (every setting)
     - PNP Session | Administration > PNP Settings (shown: what it is doing now and when it next looks)
   - Reboot | Maintain > Reboot
-  - Hardware Resources | Watch > Drops and hardware (Hardware tables, shown only)
+  - Hardware Resources | Watch > Drops and hardware (Hardware Resource Utilization, shown only)
   - Discovery - Bonjour | **not in the app**
   - Discovery - LLDP | Administration > Discovery - LLDP
     - Properties | Administration > Discovery - LLDP (Properties)
@@ -121,7 +126,7 @@ switch's Port Settings page, and on the app's.
   - PoE | Port Management > PoE
     - Properties | Port Management > PoE
     - Settings | Port Management > PoE (Settings)
-    - Statistics | Watch > Health (PoE, under the front panel)
+    - Statistics | Watch > Health (PoE Statistics, under the front panel)
   - Green Ethernet | Port Management > Green Ethernet
     - Properties | Port Management > Green Ethernet
     - Port Settings | Port detail, Green Ethernet tab
@@ -138,14 +143,14 @@ switch's Port Settings page, and on the app's.
     - VLAN Mapping | **not in the app**
     - Protocol Handling | **not in the app**
   - Private VLAN Settings | **not in the app**
-  - GVRP Settings | **not in the app**
-  - VLAN Groups | **not in the app**
-    - MAC-Based Groups | **not in the app**
-    - MAC-Based Groups to VLAN | **not in the app**
-    - Subnet-Based Groups | **not in the app**
-    - Subnet-Based Groups to VLAN | **not in the app**
-    - Protocol-Based Groups | **not in the app**
-    - Protocol-Based Groups to VLAN | **not in the app**
+  - GVRP Settings | VLAN Management > GVRP Settings
+  - VLAN Groups | VLAN Management
+    - MAC-Based Groups | VLAN Management > MAC-Based Groups
+    - MAC-Based Groups to VLAN | VLAN Management > MAC-Based Groups to VLAN
+    - Subnet-Based Groups | VLAN Management > Subnet-Based Groups
+    - Subnet-Based Groups to VLAN | VLAN Management > Subnet-Based Groups to VLAN
+    - Protocol-Based Groups | VLAN Management > Protocol-Based Groups
+    - Protocol-Based Groups to VLAN | VLAN Management > Protocol-Based Groups to VLAN
   - Voice VLAN | VLAN Management > Voice VLAN
     - Properties | VLAN Management > Voice VLAN
     - Auto Voice VLAN | **not in the app**
@@ -293,7 +298,7 @@ switch's Port Settings page, and on the app's.
   - TCP/UDP Services | Security > TCP/UDP Services
   - Storm Control | Security > Port Security; port detail, Security tab; Watch > Drops and hardware
     - Storm Control Settings | Security > Port Security; port detail, Security tab
-    - Storm Control Statistics | Watch > Drops and hardware (Storm control drops)
+    - Storm Control Statistics | Watch > Drops and hardware (Storm Control Statistics)
   - Port Security | Security > Port Security
   - 802.1X Authentication | Security > 802.1X Authentication
     - Properties | Security > 802.1X Authentication
@@ -309,10 +314,10 @@ switch's Port Settings page, and on the app's.
     - Security Suite Settings | Security > Denial of Service Prevention
     - SYN Protection | Security > Denial of Service Prevention
     - Martian Addresses | Security > Denial of Service Prevention
-    - SYN Filtering | **not in the app**
-    - SYN Rate Protection | **not in the app**
-    - ICMP Filtering | **not in the app**
-    - IP Fragments Filtering | **not in the app**
+    - SYN Filtering | Security > SYN Filtering
+    - SYN Rate Protection | Security > SYN Rate Protection
+    - ICMP Filtering | Security > ICMP Filtering
+    - IP Fragments Filtering | Security > IP Fragments Filtering
   - IP Source Guard | IPv4 Configuration > DHCP Snooping/Relay (for now)
     - Properties | IPv4 Configuration > DHCP Snooping/Relay (for now)
     - Interface Settings | IPv4 Configuration > DHCP Snooping/Relay (for now)
@@ -371,10 +376,10 @@ switch's Port Settings page, and on the app's.
     - Policy Table | Quality of Service (Policy maps)
     - Policy Class Maps | Quality of Service (Policy class maps)
     - Policy Binding | Quality of Service (Policy binding)
-  - QoS Statistics | **not in the app**
-    - Single Policer Statistics | **not in the app**
-    - Aggregate Policer Statistics | **not in the app**
-    - Queue Statistics | Watch > Drops and hardware (Queue drops)
+  - QoS Statistics | Watch > Statistics > QoS Statistics
+    - Single Policer Statistics | Watch > Statistics > QoS Statistics
+    - Aggregate Policer Statistics | Watch > Statistics > QoS Statistics
+    - Queue Statistics | Watch > Drops and hardware (Queue Statistics)
 - SNMP | SNMP
   - Engine ID | SNMP
   - Views | SNMP

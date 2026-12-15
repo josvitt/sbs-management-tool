@@ -13,7 +13,7 @@ import (
 func TestSwitchLogCountsLevelsMessages(t *testing.T) {
 	p := open(t)
 	openSection(p, "Events and logs", "")
-	p.GetByRole("heading", Name("Switch log"), Level(3)).ToBeVisible()
+	p.GetByRole("heading", Name("View Log"), Level(3)).ToBeVisible()
 	p.GetByText("73 messages, newest first.").ToBeVisible()
 	// 71 alert or emergency messages in memory, which the switch's own counters leave out
 	p.GetByRole("definition").Filter(HasText(R(`^71$`))).ToBeVisible()

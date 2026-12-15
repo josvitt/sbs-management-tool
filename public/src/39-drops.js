@@ -3,11 +3,12 @@
   // switch dropped and how full its hardware is: drops in each port's
   // queues, storm control drops and the hardware tables. The PoE card and
   // the SFP modules drawn here sit on Health: PoE under the front panel,
-  // the SFP modules as a section of Hardware.
+  // the SFP modules as a section of Health and Power.
   // =================================================================
 
   // Keyed panels with a server-side reader (standard B1 family b2). Queue
-  // drops, Storm control drops, Hardware tables and Hardware's SFP modules draw from
+  // Statistics, Storm Control Statistics, Hardware Resource Utilization and
+  // Health and Power's Optical Module Status draw from
   // SERVER_PANELS.watch (switch-watch.js), read with every full collection
   // because its counters move. PoE (on Health) draws from the Port
   // features reader (switch-ports.js readPoe), which already carries the
@@ -49,7 +50,7 @@
   // Ports in the switch's order, by ifIndex.
   const byIfIndex = (a, b) => a.ifIndex - b.ifIndex;
 
-  // ---- Queue drops ----
+  // ---- Queue Statistics ----
 
   // Every port that sent or dropped anything, with the packets each queue
   // dropped since the switch started. A port that dropped is listed first.
@@ -86,7 +87,7 @@
     return (pct < 1 ? pct.toFixed(2) : pct.toFixed(1)) + '%';
   }
 
-  // ---- Storm control drops ----
+  // ---- Storm Control Statistics ----
 
   // TRAFFIC kinds as storm control names them (switch-ports.js TRAFFIC).
   const STORM_TRAFFIC_WORDS = { broadcast: 'Broadcast', multicastRegistered: 'Known multicast', multicastUnregistered: 'Unknown multicast',
@@ -198,14 +199,14 @@
     if (s._ktReconcile && (p._sfpShape || '') !== shape) { s._ktStructural = true; return; }
     p._sfpShape = shape;
     if (!rows.length) return;
-    section('SFP modules', nOf(rows.length, 'module') + ' plugged in. One with no link or no diagnostics shows no readings.');
+    section('Optical Module Status', nOf(rows.length, 'module') + ' plugged in. One with no link or no diagnostics shows no readings.');
     mountInto(body, s, p, 'sfp', ['Port', 'Module'].concat(SFP_READINGS.map(([, t]) => t)), rows.map((r) => ({
       key: 'sfp:' + r.ifIndex,
       cells: [{ v: r.port || portNameOf(s, r.ifIndex) }, { v: sfpModuleWords(r.module) }].concat(SFP_READINGS.map(([k]) => sfpReadingCell(r[k])))
     })));
   }
 
-  // ---- Hardware tables ----
+  // ---- Hardware Resource Utilization ----
 
   const TCAM_POOL_WORDS = { router: 'Routing', iscsi: 'iSCSI', voip: 'Voice', misc: 'Access lists, QoS and the rest' };
   const ROUTE_TYPE_WORDS = { ipv4: 'IPv4 routes', ipv6: 'IPv6 routes', ipmv4: 'IPv4 multicast routes', ipmv6: 'IPv6 multicast routes',

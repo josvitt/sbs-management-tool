@@ -271,9 +271,9 @@ server-side views, not health tables. `collector.CollectModules(db, target, keys
 them over one session, one after another, with the same functions their routes
 use (`snmpConfig.readAll`, `listFlash`, `listCaptures`, `readMaint`,
 `readSystem`, `readPorts`, `readStp`, `readSecurity`, `readIpv6`, `readQos`,
-`readDhcp`, `readMonitor`, `readLogs`, `readWatch`), and the collector attaches them to the full
+`readDhcp`, `readMonitor`, `readLogs`, `readWatch`, `ReadStats`), and the collector attaches them to the full
 collection as `snmpConfig`, `flash`, `captures`, `maint`, `system`, `ports`,
-`stp`, `security`, `ipv6`, `qos`, `dhcp`, `monitor`, `logs` and `watch` (`deps.modules`): `captures`, `logs` and `watch` (drop counters and hardware table use, which move) on every full collection, the rest under the
+`stp`, `security`, `ipv6`, `qos`, `dhcp`, `monitor`, `logs`, `watch` and `stats` (`deps.modules`): `captures`, `logs`, `watch` (drop counters and hardware table use, which move) and `stats` (the Watch > Statistics counters) on every full collection, the rest under the
 settings rule (§3), otherwise carried from the previous collection.
 
 When the collector records the modules for a later read-back (`raw`), the list of present interfaces (`presentTypes`, read once per session and shared) is read first and its answers start every module's recording, so a reader that found the list already cached still has it when §3f replays it.

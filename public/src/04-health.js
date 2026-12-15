@@ -26,24 +26,30 @@
   // list (NAV, 36-pages.js), or on several when `pages` names them; there a
   // page shows only the parts and sub-headings it lists (pageFilter). Keys
   // stay as they were (routing, maint, ...) so saved layouts keep their place.
+  // A Watch card is named after the switch's own page it shows (Status and
+  // Statistics, mostly), so Find finds it by the name a switch user knows.
+  // `also` names more of the switch's pages it shows, which Find goes to it
+  // for; `words` are its older names, which Find still matches.
   const BUILTIN = [
     // ---- Watch: Health ----
     // The six 30-second readings: drawn bare at the top of Health (36-pages.js).
-    { key: 'metrics', title: 'Readings', page: 'home', bare: true, needs: () => true },
+    { key: 'metrics', title: 'Readings', page: 'home', bare: true, also: ['CPU Utilization', 'CPU Input Rate'], needs: () => true },
     // Every port as it sits on the switch, coloured by state (33-shell.js).
     { key: 'frontpanel', title: 'Front panel', page: 'home',
       needs: (s) => s.health && s.health.interfaces.length },
     // What each PoE port draws and the faults it has counted, under the
     // front panel (39-drops.js). Key kept from when it sat on Drops and
     // hardware; restoreLayout moves it here.
-    { key: 'poedetail', title: 'PoE', page: 'home', needs: (s) => !!(s.health && (s.health.poePorts || []).length) },
+    { key: 'poedetail', title: 'PoE Statistics', page: 'home', words: 'poe', needs: (s) => !!(s.health && (s.health.poePorts || []).length) },
     // Every check the readings above it do not already show, with its rule
     // and its reading (36-pages.js). It shows no title: its header holds only
     // its state and Edit checks; the title stays for screen readers.
     { key: 'checks', title: 'Checks', page: 'home', untitled: true, needs: () => true },
     // The box itself: inventory, supplies, fans, sensors, the SFP modules
-    // plugged in (from the watch reader, 39-drops.js) and the stack.
-    { key: 'hardware', title: 'Hardware', page: 'home', size: 'half',
+    // plugged in (Optical Module Status, from the watch reader, 39-drops.js)
+    // and the stack.
+    { key: 'hardware', title: 'Health and Power', page: 'home', size: 'half',
+      also: ['System Summary', 'Optical Module Status'], words: 'hardware',
       needs: (s) => s.health && (s.health.psus.length || s.health.fans.length ||
         s.health.sensors.length || s.health.stack.length || s.health.inventory.length ||
         sfpRows(s).length) },
@@ -51,13 +57,26 @@
     // ---- Watch: Events and logs ----
     { key: 'events', title: 'Events', page: 'activity', needs: () => true },
     // The switch's own log, read with every full collection (38-switch-log.js).
-    { key: 'swlog', title: 'Switch log', page: 'activity', needs: () => true },
+    { key: 'swlog', title: 'View Log', page: 'activity',
+      also: ['RAM Memory', 'Flash Memory', 'Log Settings'], words: 'switch log', needs: () => true },
     // Why and when it last restarted on its own, from the same reader.
     { key: 'restarts', title: 'Unexpected restarts', page: 'activity', needs: () => true },
     // ---- Watch: Drops and hardware (39-drops.js) ----
-    { key: 'qdrops', title: 'Queue drops', page: 'drops', needs: () => true },
-    { key: 'stormdrops', title: 'Storm control drops', page: 'drops', size: 'half', needs: () => true },
-    { key: 'tcam', title: 'Hardware tables', page: 'drops', size: 'half', needs: () => true },
+    { key: 'qdrops', title: 'Queue Statistics', page: 'drops', words: 'queue drops', needs: () => true },
+    { key: 'stormdrops', title: 'Storm Control Statistics', page: 'drops', words: 'storm control drops', size: 'half', needs: () => true },
+    { key: 'tcam', title: 'Hardware Resource Utilization', page: 'drops', words: 'hardware tables', size: 'half', needs: () => true },
+    // ---- Watch: Statistics (45-statistics.js), one page per page of the
+    // switch's Status and Statistics, each card named as the switch names it ----
+    { key: 'portutil', title: 'Port Utilization', page: 'portutil', untitled: true, needs: () => true },
+    { key: 'ifstats', title: 'Interface', page: 'ifstats', untitled: true, needs: () => true },
+    { key: 'etherlike', title: 'Etherlike', page: 'etherlike', untitled: true, needs: () => true },
+    { key: 'gvrpstats', title: 'GVRP', page: 'gvrpstats', untitled: true, needs: () => true },
+    { key: 'eapstats', title: '802.1x EAP', page: 'eapstats', untitled: true, needs: () => true },
+    { key: 'rmonstats', title: 'RMON Statistics', page: 'rmonstats', untitled: true, needs: () => true },
+    { key: 'sflowstats', title: 'sFlow Statistics', page: 'sflowstats', untitled: true, needs: () => true },
+    { key: 'bufstats', title: 'Buffer Statistics', page: 'bufstats', untitled: true, needs: () => true },
+    { key: 'singlepol', title: 'Single Policer Statistics', page: 'qosstats', needs: () => true },
+    { key: 'aggpol', title: 'Aggregate Policer Statistics', page: 'qosstats', needs: () => true },
 
     // ---- Configure (the switch's own chapters: 36-pages.js NAV) ----
     // ---- Administration ----
@@ -136,6 +155,15 @@
     // ---- VLAN Management ----
     { key: 'vlans', title: 'VLANs', page: 'vlans',
       needs: (s) => s.health && s.health.vlans.length },
+    // GVRP Settings and the VLAN Groups pages (46-vlan-extras.js), read by
+    // the server-side `vlanextras` reader.
+    { key: 'gvrp', title: 'GVRP Settings', page: 'gvrp', needs: () => true },
+    { key: 'vgmac', title: 'MAC-Based Group Table', page: 'vgmac', needs: () => true },
+    { key: 'vgmacmap', title: 'Mapping Group to VLAN Table', page: 'vgmacmap', needs: () => true },
+    { key: 'vgsub', title: 'Subnet-Based Group Table', page: 'vgsub', needs: () => true },
+    { key: 'vgsubmap', title: 'Mapping Group to VLAN Table', page: 'vgsubmap', needs: () => true },
+    { key: 'vgproto', title: 'Protocol-Based Group Table', page: 'vgproto', needs: () => true },
+    { key: 'vgprotomap', title: 'Mapping Group to VLAN Table', page: 'vgprotomap', needs: () => true },
     { key: 'voice', title: 'Properties', page: 'voice',
       needs: (s) => s.health && s.health.scalars && s.health.scalars.vlanVoiceAdminState },
     // ---- Multicast ----
@@ -170,6 +198,11 @@
       needs: (s) => s.health && s.health.interfaces.length },
     // DoS prevention, drawn from the security reader (37-dhcp-dos.js).
     { key: 'dos', title: 'Denial of Service Prevention', page: 'dos', needs: () => true },
+    // The per-port DoS filters, one GUI page each, from the same reader (45-dos-filters.js).
+    { key: 'dossyn', title: 'SYN Filtering Table', page: 'dossyn', needs: () => true },
+    { key: 'dosrate', title: 'SYN Rate Protection Table', page: 'dosrate', needs: () => true },
+    { key: 'dosicmp', title: 'ICMP Filtering Table', page: 'dosicmp', needs: () => true },
+    { key: 'dosfrag', title: 'IP Fragments Filtering Table', page: 'dosfrag', needs: () => true },
     // IPv6 First Hop Security, read by the server-side `fhs` reader (44-fhs.js):
     // the settings of each feature, its policies, the binding tables, the counters.
     { key: 'fhs', title: 'Settings', page: 'fhs', needs: () => true },
@@ -1400,6 +1433,17 @@
     qos: ['interfaces'],
     dhcp: ['vlans'],
     dos: ['interfaces'],
+    dossyn: ['interfaces'],
+    dosrate: ['interfaces'],
+    dosicmp: ['interfaces'],
+    dosfrag: ['interfaces'],
+    gvrp: ['interfaces'],
+    vgmac: [],
+    vgmacmap: ['interfaces'],
+    vgsub: [],
+    vgsubmap: ['interfaces'],
+    vgproto: [],
+    vgprotomap: ['interfaces'],
     fhs: ['vlans'],
     fhspol: ['interfaces', 'vlans'],
     fhsbind: ['interfaces'],
@@ -1420,7 +1464,17 @@
     poedetail: [],
     poemain: [],
     medpolicy: [],
-    access: []
+    access: [],
+    portutil: ['interfaces', 'portUtilization'],
+    ifstats: ['interfaces'],
+    etherlike: ['interfaces'],
+    gvrpstats: ['interfaces'],
+    eapstats: ['interfaces'],
+    rmonstats: ['interfaces'],
+    sflowstats: ['interfaces'],
+    bufstats: [],
+    singlepol: ['interfaces'],
+    aggpol: []
   };
   function panelDependsOn(key, changedTables) {
     const deps = PANEL_TABLE_DEPS[key];

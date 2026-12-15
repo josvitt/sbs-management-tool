@@ -15,6 +15,7 @@ func (s *Server) writeRoutes() {
 	s.stpWrites()
 	s.dhcpWrites()
 	s.fhsWrites()
+	s.vlanExtrasWrites()
 	s.logsAndClearWrites()
 	s.monitorWrites()
 	s.phonePowerWrites()
@@ -172,6 +173,36 @@ func (s *Server) fhsWrites() {
 	})
 	w("/api/fhs/clear-counters", "IPv6 first hop security counters cleared", func(r *R, b map[string]any) (M, error) {
 		return r.ClearFhsCounters()
+	})
+}
+
+// GVRP Settings and the VLAN Groups pages (reads/vlanextras_write.go).
+var vlanExtrasUserError = regexp.MustCompile(`must|There is no|is 1 to|is 9 to|Nothing to change|already|remove that mapping`)
+
+func (s *Server) vlanExtrasWrites() {
+	w := func(path, what string, fn writeFn) {
+		s.writeRoute("vlan-extras", path, what, fn, vlanExtrasUserError, nil)
+	}
+	type M = reads.M
+	type R = reads.R
+	w("/api/vlan-extras/gvrp", "GVRP turned on or off", func(r *R, b map[string]any) (M, error) {
+		return r.SetGvrp(reads.Truthy(b["on"]))
+	})
+	w("/api/vlan-extras/gvrp-port", "GVRP settings of a port changed", func(r *R, b map[string]any) (M, error) {
+		set, _ := b["set"].(map[string]any)
+		return r.SetGvrpPort(b["ifIndex"], set)
+	})
+	w("/api/vlan-extras/group/add", "VLAN group added", func(r *R, b map[string]any) (M, error) {
+		return r.AddVlanGroup(pick(b, "kind", "mac", "mask", "ip", "prefix", "frame", "value", "group"))
+	})
+	w("/api/vlan-extras/group/remove", "VLAN group removed", func(r *R, b map[string]any) (M, error) {
+		return r.RemoveVlanGroup(pick(b, "kind", "mac", "mask", "ip", "prefix", "frame", "value"))
+	})
+	w("/api/vlan-extras/map", "VLAN group mapped to a VLAN on a port", func(r *R, b map[string]any) (M, error) {
+		return r.SetVlanGroupMap(pick(b, "kind", "ifIndex", "group", "vlan"))
+	})
+	w("/api/vlan-extras/map/remove", "VLAN group mapping removed", func(r *R, b map[string]any) (M, error) {
+		return r.RemoveVlanGroupMap(pick(b, "kind", "ifIndex", "group"))
 	})
 }
 
@@ -340,6 +371,12 @@ func (s *Server) securityWrites() {
 		return r.AddMartian(b["ip"], b["mask"], ownAddresses())
 	})
 	w("/api/security/martian/remove", "Dropped source range removed", func(r *R, b map[string]any) (M, error) { return r.RemoveMartian(b["ip"], b["mask"]) })
+	w("/api/security/dos-filter/add", "DoS filter added", func(r *R, b map[string]any) (M, error) {
+		return r.AddDosFilter(pick(b, "ifIndex", "kind", "ip", "mask", "port", "rate"))
+	})
+	w("/api/security/dos-filter/remove", "DoS filter removed", func(r *R, b map[string]any) (M, error) {
+		return r.RemoveDosFilter(pick(b, "ifIndex", "kind", "ip", "mask", "port"))
+	})
 	w("/api/security/arp-list/remove", "ARP inspection list entry removed", func(r *R, b map[string]any) (M, error) {
 		return r.RemoveArpListEntry(b["name"], b["ip"])
 	})

@@ -16,12 +16,18 @@
     { group: 'Watch', items: [
       { key: 'home', title: 'Health' },
       { key: 'activity', title: 'Events and logs' },
-      { key: 'drops', title: 'Drops and hardware' }] },
+      { key: 'drops', title: 'Drops and hardware' },
+      // The switch's Status and Statistics readings, each a page of its own
+      // with the switch's name for it (45-statistics.js).
+      { title: 'Statistics', kids: [['portutil', 'Port Utilization'], ['ifstats', 'Interface'], ['etherlike', 'Etherlike'], ['gvrpstats', 'GVRP'],
+        ['eapstats', '802.1x EAP'], ['rmonstats', 'RMON Statistics'], ['sflowstats', 'sFlow Statistics'], ['bufstats', 'Buffer Statistics'], ['qosstats', 'QoS Statistics']] }] },
     { group: 'Configure', items: [
       { title: 'Administration', kids: [['stack', 'Stack Management'], ['users', 'User Accounts'], ['system', 'Time Settings'], ['pnp', 'PNP Settings'], ['neighbors', 'Discovery - LLDP'], ['cdp', 'Discovery - CDP']] },
       { title: 'Port Management', kids: [['ports', 'Port Settings'], ['errrec', 'Error Recovery Settings'], ['loopback', 'Loopback Detection Settings'],
         ['lag', 'Link Aggregation'], ['udld', 'UDLD'], ['poe', 'PoE'], ['green', 'Green Ethernet']] },
-      { title: 'VLAN Management', kids: [['vlans', 'VLAN Settings'], ['vlanports', 'Port VLAN Membership'], ['voice', 'Voice VLAN']] },
+      { title: 'VLAN Management', kids: [['vlans', 'VLAN Settings'], ['vlanports', 'Port VLAN Membership'], ['gvrp', 'GVRP Settings'],
+        ['vgmac', 'MAC-Based Groups'], ['vgmacmap', 'MAC-Based Groups to VLAN'], ['vgsub', 'Subnet-Based Groups'], ['vgsubmap', 'Subnet-Based Groups to VLAN'],
+        ['vgproto', 'Protocol-Based Groups'], ['vgprotomap', 'Protocol-Based Groups to VLAN'], ['voice', 'Voice VLAN']] },
       { key: 'stp', title: 'Spanning Tree' },
       { key: 'mac', title: 'MAC Address Tables' },
       { key: 'mcast', title: 'Multicast' },
@@ -29,7 +35,7 @@
       { title: 'IPv6 Configuration', kids: [['ipv6', 'IPv6 Interfaces'], ['ipv6addr', 'IPv6 Addresses'], ['ipv6routes', 'IPv6 Routes']] },
       { title: 'General IP Configuration', kids: [['dns', 'DNS']] },
       { title: 'Security', kids: [['login', 'Login Settings'], ['who', 'Who is signed in'], ['mgmtaccess', 'Mgmt Access Method'], ['mgmtauth', 'Management Access Authentication'],
-        ['ssl', 'SSL Server'], ['ssh', 'SSH Server'], ['tcpudp', 'TCP/UDP Services'], ['portsec', 'Port Security'], ['dot1x', '802.1X Authentication'], ['dos', 'Denial of Service Prevention'], ['fhs', 'IPv6 First Hop Security']] },
+        ['ssl', 'SSL Server'], ['ssh', 'SSH Server'], ['tcpudp', 'TCP/UDP Services'], ['portsec', 'Port Security'], ['dot1x', '802.1X Authentication'], ['dos', 'Denial of Service Prevention'], ['dossyn', 'SYN Filtering'], ['dosrate', 'SYN Rate Protection'], ['dosicmp', 'ICMP Filtering'], ['dosfrag', 'IP Fragments Filtering'], ['fhs', 'IPv6 First Hop Security']] },
       { key: 'acl', title: 'Access Control' },
       { key: 'qos', title: 'Quality of Service' },
       { key: 'snmp', title: 'SNMP' }] },
@@ -48,6 +54,15 @@
     home: { title: 'Health' },
     activity: { title: 'Events and logs' },
     drops: { title: 'Drops and hardware' },
+    portutil: { title: 'Port Utilization' },
+    ifstats: { title: 'Interface' },
+    etherlike: { title: 'Etherlike' },
+    gvrpstats: { title: 'GVRP' },
+    eapstats: { title: '802.1x EAP' },
+    rmonstats: { title: 'RMON Statistics' },
+    sflowstats: { title: 'sFlow Statistics' },
+    bufstats: { title: 'Buffer Statistics' },
+    qosstats: { title: 'QoS Statistics' },
     stack: { title: 'Stack Management' },
     users: { title: 'User Accounts' },
     system: { title: 'Time Settings' },
@@ -62,6 +77,13 @@
     green: { title: 'Green Ethernet' },
     vlans: { title: 'VLAN Settings' },
     vlanports: { title: 'Port VLAN Membership' },
+    gvrp: { title: 'GVRP Settings' },
+    vgmac: { title: 'MAC-Based Groups' },
+    vgmacmap: { title: 'MAC-Based Groups to VLAN' },
+    vgsub: { title: 'Subnet-Based Groups' },
+    vgsubmap: { title: 'Subnet-Based Groups to VLAN' },
+    vgproto: { title: 'Protocol-Based Groups' },
+    vgprotomap: { title: 'Protocol-Based Groups to VLAN' },
     voice: { title: 'Voice VLAN' },
     stp: { title: 'Spanning Tree' },
     mac: { title: 'MAC Address Tables' },
@@ -85,6 +107,10 @@
     portsec: { title: 'Port Security' },
     dot1x: { title: '802.1X Authentication' },
     dos: { title: 'Denial of Service Prevention' },
+    dossyn: { title: 'SYN Filtering' },
+    dosrate: { title: 'SYN Rate Protection' },
+    dosicmp: { title: 'ICMP Filtering' },
+    dosfrag: { title: 'IP Fragments Filtering' },
     fhs: { title: 'IPv6 First Hop Security' },
     acl: { title: 'Access Control' },
     qos: { title: 'Quality of Service' },
@@ -1072,7 +1098,7 @@
   const FIND_WORDS = {
     home: 'dashboard status overview',
     activity: 'syslog log server remote logging traps',
-    ports: 'interface speed duplex description shutdown mtu negotiation',
+    ports: 'interface speed duplex description shutdown mtu negotiation etherlike counters',
     lag: 'port channel port-channel etherchannel lacp bundle',
     vlanports: 'trunk access port switchport tagged untagged native',
     vlans: 'vlan database create add new',
@@ -1143,9 +1169,12 @@
     for (const b of BUILTIN) {
       const pages = b.pages ? Object.keys(b.pages) : [b.page];
       for (const pg of pages) {
+        if (!PAGES[pg]) continue;
         const t = (b.pages && b.pages[pg] && b.pages[pg].title) || b.title;
-        if (!PAGES[pg] || t === PAGES[pg].title) continue;
-        out.push({ label: t, where: (navOf(pg) || {}).label || PAGES[pg].title, go: () => { showPage(s, pg); setTimeout(() => { const c = document.getElementById('card-b_' + b.key); if (c) c.scrollIntoView({ block: 'start' }); }, 50); } });
+        const where = (navOf(pg) || {}).label || PAGES[pg].title;
+        const go = () => { showPage(s, pg); setTimeout(() => { const c = document.getElementById('card-b_' + b.key); if (c) c.scrollIntoView({ block: 'start' }); }, 50); };
+        if (t !== PAGES[pg].title) out.push({ label: t, where, words: b.words, go });
+        for (const a of b.also || []) out.push({ label: a, where, go });
       }
     }
     const extra = [['Save to startup', 'config'], ['Download the configuration', 'cfgdl'], ['show tech-support', 'cfgdl'], ['Install firmware', 'firmware'],

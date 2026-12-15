@@ -21,8 +21,8 @@ import (
 // The server-side panels: read with every full collection, or when the
 // settings are read (after a change, a reboot, a Refresh, or hourly).
 var (
-	everyCycle = []string{"captures", "logs", "watch"}
-	onSettings = []string{"snmpConfig", "flash", "maint", "system", "ports", "stp", "security", "ipv6", "qos", "dhcp", "fhs", "monitor", "access", "phonepower", "neighbours"}
+	everyCycle = []string{"captures", "logs", "watch", "stats"}
+	onSettings = []string{"snmpConfig", "flash", "maint", "system", "ports", "stp", "security", "ipv6", "qos", "dhcp", "fhs", "monitor", "access", "phonepower", "neighbours", "vlanExtras"}
 )
 
 func intsToStrings(xs []int) []string {

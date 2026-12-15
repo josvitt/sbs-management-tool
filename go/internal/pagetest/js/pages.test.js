@@ -36,17 +36,22 @@ const navPages = () => nav().flatMap((g) => g.items.flatMap((it) => (it.kids ? i
 test('the section list is Watch, Configure and Maintain; Configure is the switch web page’s chapters, in its order', () => {
   const n = nav();
   assert.deepEqual(n.map((g) => g.group), ['Watch', 'Configure', 'Maintain']);
-  assert.deepEqual(n[0].items.map((i) => i.title), ['Health', 'Events and logs', 'Drops and hardware']);
+  assert.deepEqual(n[0].items.map((i) => i.title), ['Health', 'Events and logs', 'Drops and hardware', 'Statistics']);
   assert.deepEqual(n[1].items.map((i) => i.title), ['Administration', 'Port Management', 'VLAN Management', 'Spanning Tree', 'MAC Address Tables', 'Multicast',
     'IPv4 Configuration', 'IPv6 Configuration', 'General IP Configuration', 'Security', 'Access Control', 'Quality of Service', 'SNMP']);
   assert.deepEqual(n[2].items.map((i) => i.title), ['Configuration', 'File Management', 'Reboot', 'Diagnostics', 'Command line', 'Connection']);
   const kids = (g, t) => n[g].items.find((i) => i.title === t).kids.map((k) => k[1]);
   assert.deepEqual(kids(1, 'Administration'), ['Stack Management', 'User Accounts', 'Time Settings', 'PNP Settings', 'Discovery - LLDP', 'Discovery - CDP']);
   assert.deepEqual(kids(1, 'Port Management'), ['Port Settings', 'Error Recovery Settings', 'Loopback Detection Settings', 'Link Aggregation', 'UDLD', 'PoE', 'Green Ethernet']);
-  assert.deepEqual(kids(1, 'VLAN Management'), ['VLAN Settings', 'Port VLAN Membership', 'Voice VLAN']);
+  assert.deepEqual(kids(1, 'VLAN Management'), ['VLAN Settings', 'Port VLAN Membership', 'GVRP Settings',
+    'MAC-Based Groups', 'MAC-Based Groups to VLAN', 'Subnet-Based Groups', 'Subnet-Based Groups to VLAN',
+    'Protocol-Based Groups', 'Protocol-Based Groups to VLAN', 'Voice VLAN']);
   assert.deepEqual(kids(1, 'IPv4 Configuration'), ['IPv4 Interface', 'IPv4 Static Routes', 'IPv4 Forwarding Table', 'ARP', 'DHCP Snooping/Relay']);
   assert.deepEqual(kids(1, 'Security'), ['Login Settings', 'Who is signed in', 'Mgmt Access Method', 'Management Access Authentication',
-    'SSL Server', 'SSH Server', 'TCP/UDP Services', 'Port Security', '802.1X Authentication', 'Denial of Service Prevention', 'IPv6 First Hop Security']);
+    'SSL Server', 'SSH Server', 'TCP/UDP Services', 'Port Security', '802.1X Authentication', 'Denial of Service Prevention',
+    'SYN Filtering', 'SYN Rate Protection', 'ICMP Filtering', 'IP Fragments Filtering', 'IPv6 First Hop Security']);
+  // The switch's Status and Statistics readings, under Watch with the switch's names.
+  assert.deepEqual(kids(0, 'Statistics'), ['Port Utilization', 'Interface', 'Etherlike', 'GVRP', '802.1x EAP', 'RMON Statistics', 'sFlow Statistics', 'Buffer Statistics', 'QoS Statistics']);
   assert.deepEqual(kids(2, 'Diagnostics'), ['Onboard Packet Capture', 'SPAN & RSPAN', 'RMON', 'sFlow', 'Ping', 'Traceroute', 'Locate Device']);
 });
 

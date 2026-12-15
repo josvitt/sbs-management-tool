@@ -21,10 +21,10 @@ func TestHealthShowsTheSwitch(t *testing.T) {
 	p.GetByText("Expected: time synchronized").ToBeVisible()
 }
 
-// PoE sits right under the front panel, titled just PoE.
+// PoE sits right under the front panel, titled after the switch's PoE > Statistics page.
 func TestHealthShowsPoEUnderTheFrontPanel(t *testing.T) {
 	p := open(t)
-	p.GetByRole("heading", Name(R(`^PoE$`)), Level(3)).ToBeVisible()
+	p.GetByRole("heading", Name(R(`^PoE Statistics$`)), Level(3)).ToBeVisible()
 	p.Locator("#card-b_frontpanel + #card-b_poedetail").ToBeVisible()
 	p.Locator("#card-b_poedetail").GetByRole("row", Name(RI(`^gi1\/0\/1 .*Delivering power`))).ToBeVisible()
 	p.GetByText("PoE on every port").ToHaveCount(0)

@@ -46,7 +46,8 @@ var recordings = []struct {
 // history grows with the time the app has run, an update check depends on
 // GitHub, a ping's time is the network's, the serial ports and the app's
 // own address are the machine's, and how many requests a full read took
-// counts every request the switch saw while it ran.
+// counts every request the switch saw while it ran, and the port use is
+// over the whole seconds since the previous collection (0 or 1 here).
 var updateCheck = []string{"/available", "/checkError", "/checkedAt", "/current", "/latest"}
 var alwaysIgnore = map[string][]string{
 	"GET /api/history":            {"/samples"},
@@ -57,8 +58,8 @@ var alwaysIgnore = map[string][]string{
 	"GET /api/serial/ports":       {"/error", "/ports"},
 	"POST /api/syslog/collectors": {"/ourAddress"},
 	"POST /api/syslog/configure":  {"/address"},
-	"GET /api/collector/snapshot": {"/data/readStats"},
-	"POST /api/collect/now":       {"/data/readStats"},
+	"GET /api/collector/snapshot": {"/data/readStats", "/data/portUtilization/seconds"},
+	"POST /api/collect/now":       {"/data/readStats", "/data/portUtilization/seconds"},
 }
 
 // Keys that hold a time or a duration wherever they appear.

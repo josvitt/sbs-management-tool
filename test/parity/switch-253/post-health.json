@@ -13,7 +13,7 @@
  "expect": {
   "status": 200,
   "body": {
-   "collectedAt": "2026-12-04T23:01:23.341Z",
+   "collectedAt": "2026-12-14T21:12:25.997Z",
    "scalars": {
     "sysDescr": {
      "value": "Catalyst 1300 Series Managed Switch, 8-port 2.5GE, 16-port GE, PoE, 4x10G SFP+ (C1300-24MGP-4X)",
@@ -1480,6 +1480,14 @@
      },
      "rlifPresentOutErrors": {
       "value": "0"
+     },
+     "rlifPresentHCInOctets": {
+      "display": "475,527,933",
+      "value": "475527933"
+     },
+     "rlifPresentHCOutOctets": {
+      "display": "729,757,953",
+      "value": "729757953"
      }
     },
     {
@@ -1510,6 +1518,12 @@
       "value": "0"
      },
      "rlifPresentOutErrors": {
+      "value": "0"
+     },
+     "rlifPresentHCInOctets": {
+      "value": "0"
+     },
+     "rlifPresentHCOutOctets": {
       "value": "0"
      }
     },
@@ -1542,6 +1556,14 @@
      },
      "rlifPresentOutErrors": {
       "value": "0"
+     },
+     "rlifPresentHCInOctets": {
+      "display": "1,488,467,272",
+      "value": "1488467272"
+     },
+     "rlifPresentHCOutOctets": {
+      "display": "23,177,155,907",
+      "value": "23177155907"
      }
     },
     {
@@ -1572,6 +1594,12 @@
       "value": "0"
      },
      "rlifPresentOutErrors": {
+      "value": "0"
+     },
+     "rlifPresentHCInOctets": {
+      "value": "0"
+     },
+     "rlifPresentHCOutOctets": {
       "value": "0"
      }
     },
@@ -1604,6 +1632,12 @@
      },
      "rlifPresentOutErrors": {
       "value": "0"
+     },
+     "rlifPresentHCInOctets": {
+      "value": "0"
+     },
+     "rlifPresentHCOutOctets": {
+      "value": "0"
      }
     },
     {
@@ -1634,6 +1668,12 @@
       "value": "0"
      },
      "rlifPresentOutErrors": {
+      "value": "0"
+     },
+     "rlifPresentHCInOctets": {
+      "value": "0"
+     },
+     "rlifPresentHCOutOctets": {
       "value": "0"
      }
     },
@@ -1666,6 +1706,12 @@
      },
      "rlifPresentOutErrors": {
       "value": "0"
+     },
+     "rlifPresentHCInOctets": {
+      "value": "0"
+     },
+     "rlifPresentHCOutOctets": {
+      "value": "0"
      }
     },
     {
@@ -1696,6 +1742,12 @@
       "value": "0"
      },
      "rlifPresentOutErrors": {
+      "value": "0"
+     },
+     "rlifPresentHCInOctets": {
+      "value": "0"
+     },
+     "rlifPresentHCOutOctets": {
       "value": "0"
      }
     },
@@ -1728,6 +1780,12 @@
      },
      "rlifPresentOutErrors": {
       "value": "0"
+     },
+     "rlifPresentHCInOctets": {
+      "value": "0"
+     },
+     "rlifPresentHCOutOctets": {
+      "value": "0"
      }
     },
     {
@@ -1758,6 +1816,12 @@
       "value": "0"
      },
      "rlifPresentOutErrors": {
+      "value": "0"
+     },
+     "rlifPresentHCInOctets": {
+      "value": "0"
+     },
+     "rlifPresentHCOutOctets": {
       "value": "0"
      }
     },
@@ -1790,6 +1854,12 @@
      },
      "rlifPresentOutErrors": {
       "value": "0"
+     },
+     "rlifPresentHCInOctets": {
+      "value": "0"
+     },
+     "rlifPresentHCOutOctets": {
+      "value": "0"
      }
     },
     {
@@ -1820,6 +1890,12 @@
       "value": "0"
      },
      "rlifPresentOutErrors": {
+      "value": "0"
+     },
+     "rlifPresentHCInOctets": {
+      "value": "0"
+     },
+     "rlifPresentHCOutOctets": {
       "value": "0"
      }
     },
@@ -1852,6 +1928,12 @@
      },
      "rlifPresentOutErrors": {
       "value": "0"
+     },
+     "rlifPresentHCInOctets": {
+      "value": "0"
+     },
+     "rlifPresentHCOutOctets": {
+      "value": "0"
      }
     },
     {
@@ -1882,6 +1964,12 @@
       "value": "0"
      },
      "rlifPresentOutErrors": {
+      "value": "0"
+     },
+     "rlifPresentHCInOctets": {
+      "value": "0"
+     },
+     "rlifPresentHCOutOctets": {
       "value": "0"
      }
     },
@@ -1914,6 +2002,12 @@
      },
      "rlifPresentOutErrors": {
       "value": "0"
+     },
+     "rlifPresentHCInOctets": {
+      "value": "0"
+     },
+     "rlifPresentHCOutOctets": {
+      "value": "0"
      }
     },
     {
@@ -1944,6 +2038,12 @@
       "value": "0"
      },
      "rlifPresentOutErrors": {
+      "value": "0"
+     },
+     "rlifPresentHCInOctets": {
+      "value": "0"
+     },
+     "rlifPresentHCOutOctets": {
       "value": "0"
      }
     },
@@ -1976,6 +2076,12 @@
      },
      "rlifPresentOutErrors": {
       "value": "0"
+     },
+     "rlifPresentHCInOctets": {
+      "value": "0"
+     },
+     "rlifPresentHCOutOctets": {
+      "value": "0"
      }
     },
     {
@@ -2006,6 +2112,12 @@
       "value": "0"
      },
      "rlifPresentOutErrors": {
+      "value": "0"
+     },
+     "rlifPresentHCInOctets": {
+      "value": "0"
+     },
+     "rlifPresentHCOutOctets": {
       "value": "0"
      }
     },
@@ -2038,6 +2150,12 @@
      },
      "rlifPresentOutErrors": {
       "value": "0"
+     },
+     "rlifPresentHCInOctets": {
+      "value": "0"
+     },
+     "rlifPresentHCOutOctets": {
+      "value": "0"
      }
     },
     {
@@ -2068,6 +2186,12 @@
       "value": "0"
      },
      "rlifPresentOutErrors": {
+      "value": "0"
+     },
+     "rlifPresentHCInOctets": {
+      "value": "0"
+     },
+     "rlifPresentHCOutOctets": {
       "value": "0"
      }
     },
@@ -2100,6 +2224,12 @@
      },
      "rlifPresentOutErrors": {
       "value": "0"
+     },
+     "rlifPresentHCInOctets": {
+      "value": "0"
+     },
+     "rlifPresentHCOutOctets": {
+      "value": "0"
      }
     },
     {
@@ -2130,6 +2260,12 @@
       "value": "0"
      },
      "rlifPresentOutErrors": {
+      "value": "0"
+     },
+     "rlifPresentHCInOctets": {
+      "value": "0"
+     },
+     "rlifPresentHCOutOctets": {
       "value": "0"
      }
     },
@@ -2162,6 +2298,12 @@
      },
      "rlifPresentOutErrors": {
       "value": "0"
+     },
+     "rlifPresentHCInOctets": {
+      "value": "0"
+     },
+     "rlifPresentHCOutOctets": {
+      "value": "0"
      }
     },
     {
@@ -2193,6 +2335,14 @@
      },
      "rlifPresentOutErrors": {
       "value": "0"
+     },
+     "rlifPresentHCInOctets": {
+      "display": "6,481,011,488",
+      "value": "6481011488"
+     },
+     "rlifPresentHCOutOctets": {
+      "display": "162,169,218",
+      "value": "162169218"
      }
     },
     {
@@ -2254,6 +2404,12 @@
       "value": "0"
      },
      "rlifPresentOutErrors": {
+      "value": "0"
+     },
+     "rlifPresentHCInOctets": {
+      "value": "0"
+     },
+     "rlifPresentHCOutOctets": {
       "value": "0"
      }
     },
@@ -2317,6 +2473,12 @@
      },
      "rlifPresentOutErrors": {
       "value": "0"
+     },
+     "rlifPresentHCInOctets": {
+      "value": "0"
+     },
+     "rlifPresentHCOutOctets": {
+      "value": "0"
      }
     },
     {
@@ -2348,6 +2510,14 @@
      },
      "rlifPresentOutErrors": {
       "value": "0"
+     },
+     "rlifPresentHCInOctets": {
+      "display": "27,588,467,562",
+      "value": "27588467562"
+     },
+     "rlifPresentHCOutOctets": {
+      "display": "156,843,051,702",
+      "value": "156843051702"
      }
     },
     {
@@ -2377,6 +2547,12 @@
       "value": "0"
      },
      "rlifPresentOutErrors": {
+      "value": "0"
+     },
+     "rlifPresentHCInOctets": {
+      "value": "0"
+     },
+     "rlifPresentHCOutOctets": {
       "value": "0"
      }
     },
@@ -2409,6 +2585,12 @@
      },
      "rlifPresentOutErrors": {
       "value": "0"
+     },
+     "rlifPresentHCInOctets": {
+      "value": "0"
+     },
+     "rlifPresentHCOutOctets": {
+      "value": "0"
      }
     },
     {
@@ -2439,6 +2621,12 @@
      },
      "rlifPresentOutErrors": {
       "value": "0"
+     },
+     "rlifPresentHCInOctets": {
+      "value": "0"
+     },
+     "rlifPresentHCOutOctets": {
+      "value": "0"
      }
     },
     {
@@ -2468,6 +2656,12 @@
       "value": "0"
      },
      "rlifPresentOutErrors": {
+      "value": "0"
+     },
+     "rlifPresentHCInOctets": {
+      "value": "0"
+     },
+     "rlifPresentHCOutOctets": {
       "value": "0"
      }
     },
@@ -23003,7 +23197,7 @@
     "requested": 1421,
     "truncated": false
    },
-   "previousElapsedMs": 582,
+   "previousElapsedMs": 378,
    "model": "C1300-24MGP-4X",
    "modelPoe": {
     "watts": 375,
@@ -23096,6 +23290,151 @@
     "maxTempC": 51,
     "flashFreePct": 54.3,
     "worstSeverity": "warning"
+   },
+   "portUtilization": {
+    "ports": [
+     {
+      "index": "1",
+      "rx": 0,
+      "tx": 0
+     },
+     {
+      "index": "2",
+      "rx": 0,
+      "tx": 0
+     },
+     {
+      "index": "3",
+      "rx": 0,
+      "tx": 0
+     },
+     {
+      "index": "4",
+      "rx": 0,
+      "tx": 0
+     },
+     {
+      "index": "5",
+      "rx": 0,
+      "tx": 0
+     },
+     {
+      "index": "6",
+      "rx": 0,
+      "tx": 0
+     },
+     {
+      "index": "7",
+      "rx": 0,
+      "tx": 0
+     },
+     {
+      "index": "8",
+      "rx": 0,
+      "tx": 0
+     },
+     {
+      "index": "9",
+      "rx": 0,
+      "tx": 0
+     },
+     {
+      "index": "10",
+      "rx": 0,
+      "tx": 0
+     },
+     {
+      "index": "11",
+      "rx": 0,
+      "tx": 0
+     },
+     {
+      "index": "12",
+      "rx": 0,
+      "tx": 0
+     },
+     {
+      "index": "13",
+      "rx": 0,
+      "tx": 0
+     },
+     {
+      "index": "14",
+      "rx": 0,
+      "tx": 0
+     },
+     {
+      "index": "15",
+      "rx": 0,
+      "tx": 0
+     },
+     {
+      "index": "16",
+      "rx": 0,
+      "tx": 0
+     },
+     {
+      "index": "17",
+      "rx": 0,
+      "tx": 0
+     },
+     {
+      "index": "18",
+      "rx": 0,
+      "tx": 0
+     },
+     {
+      "index": "19",
+      "rx": 0,
+      "tx": 0
+     },
+     {
+      "index": "20",
+      "rx": 0,
+      "tx": 0
+     },
+     {
+      "index": "21",
+      "rx": 0,
+      "tx": 0
+     },
+     {
+      "index": "22",
+      "rx": 0,
+      "tx": 0
+     },
+     {
+      "index": "23",
+      "rx": 0,
+      "tx": 0
+     },
+     {
+      "index": "24",
+      "rx": 0,
+      "tx": 0
+     },
+     {
+      "index": "50",
+      "rx": 0,
+      "tx": 0
+     },
+     {
+      "index": "52",
+      "rx": 0,
+      "tx": 0
+     },
+     {
+      "index": "1000",
+      "rx": 0,
+      "tx": 0
+     },
+     {
+      "index": "7000",
+      "rx": 0,
+      "tx": 0
+     }
+    ],
+    "seconds": 0
    }
   }
  },

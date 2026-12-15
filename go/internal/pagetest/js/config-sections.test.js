@@ -125,11 +125,11 @@ test('Security holds 802.1X and sign-in servers, then Access Control; DHCP snoop
 
 test('Multicast snooping draws from the security reader, and a write there repaints both', () => {
   const fc = read('16-flash-capture.js');
-  assert.match(fc, /const SHARES_READER = \{ multicast: \['security'\], dos: \['security'\], reboot: \['maint'\], everyport: \['portfeatures', 'stpsettings', 'security', 'qos'\], mirror: \['portfeatures'\], rmon: \['monitor'\], sflow: \['monitor'\], swlog: \['logs'\], restarts: \['logs', 'flash'\], signins: \['logs'\], conns: \['logs'\], qdrops: \['watch'\], stormdrops: \['watch'\], tcam: \['watch'\], poedetail: \['portfeatures'\], poemain: \['phonepower'\], medpolicy: \['phonepower'\], nbchecks: \['neighbours'\], acldenies: \['watch'\], fhspol: \['fhs'\], fhsbind: \['fhs'\], fhsstats: \['fhs'\] \};/);
+  assert.match(fc, /const SHARES_READER = \{ multicast: \['security'\], dos: \['security'\], reboot: \['maint'\], everyport: \['portfeatures', 'stpsettings', 'security', 'qos'\], mirror: \['portfeatures'\], rmon: \['monitor'\], sflow: \['monitor'\], swlog: \['logs'\], restarts: \['logs', 'flash'\], signins: \['logs'\], conns: \['logs'\], qdrops: \['watch'\], stormdrops: \['watch'\], tcam: \['watch'\], poedetail: \['portfeatures'\], poemain: \['phonepower'\], medpolicy: \['phonepower'\], nbchecks: \['neighbours'\], acldenies: \['watch'\], fhspol: \['fhs'\], fhsbind: \['fhs'\], fhsstats: \['fhs'\], ifstats: \['stats'\], etherlike: \['stats'\], gvrpstats: \['stats'\], eapstats: \['stats'\], rmonstats: \['stats'\], sflowstats: \['stats'\], bufstats: \['capture'\], singlepol: \['stats', 'qos'\], aggpol: \['stats', 'qos'\] \};/);
   assert.match(fc, /for \(const \[other, readers\] of Object\.entries\(SHARES_READER\)\) if \(readers\.includes\(key\)\) sideRepaintOne\(s, other\);/);
   assert.match(read('04-health.js'), /const readerKeys = p\.key === 'everyport' \? epView\(s\)\.readers : \(SHARES_READER\[p\.key\] \|\| \[p\.key\]\);/);
   assert.match(read('11-panel-bodies.js'), /if \(key === 'multicast'\) \{ paintMulticastPanel\(s, body, p\); return; \}/);
-  assert.match(read('06-panels.js'), /'security', 'multicast', 'qos', 'everyport', 'mirror', 'portchannels', 'flash', 'reboot', 'voice', 'dhcp', 'dos', 'fhs', 'fhspol', 'fhsbind', 'fhsstats', 'rmon', 'sflow', 'arp', 'swlog', 'restarts', 'signins', 'conns', 'nbchecks', 'acldenies', 'qdrops', 'stormdrops', 'tcam', 'poedetail', 'access', 'poemain', 'medpolicy'\]\);/);
+  assert.match(read('06-panels.js'), /'security', 'multicast', 'qos', 'everyport', 'mirror', 'portchannels', 'flash', 'reboot', 'voice', 'dhcp', 'dos', 'fhs', 'fhspol', 'fhsbind', 'fhsstats', 'rmon', 'sflow', 'arp', 'swlog', 'restarts', 'signins', 'conns', 'nbchecks', 'acldenies', 'qdrops', 'stormdrops', 'tcam', 'poedetail', 'access', 'poemain', 'medpolicy', 'portutil', 'ifstats', 'etherlike', 'gvrpstats', 'eapstats', 'rmonstats', 'sflowstats', 'bufstats', 'singlepol', 'aggpol'\]\);/);
 });
 
 test('the switch-wide security settings are setting rows with switches, not Turn on/off tables', () => {
@@ -174,7 +174,7 @@ test('PoE sits on Health right under the front panel, and an older saved layout 
   const h = read('04-health.js');
   const keys = Array.from(h.matchAll(/\{ key: '(\w+)', title: '([^']*)', page: '(\w+)'/g)).map((m) => m.slice(1));
   const i = keys.findIndex((k) => k[0] === 'poedetail');
-  assert.deepEqual(keys[i], ['poedetail', 'PoE', 'home']);
+  assert.deepEqual(keys[i], ['poedetail', 'PoE Statistics', 'home']);
   assert.equal(keys[i - 1][0], 'frontpanel');
   assert.doesNotMatch(h, /PoE on every port/);
   assert.match(h, /\(pn\.v \|\| 0\) < 6/);
@@ -213,7 +213,7 @@ test('Every port has six views, each naming the readers it needs and its change'
   assert.deepEqual(views.map((v) => v.label), ['Status', 'VLANs', 'PoE', 'Security', 'Spanning tree', 'QoS']);
   assert.deepEqual(views.find((v) => v.key === 'stp').readers, ['stpsettings']);
   assert.equal(views.find((v) => v.key === 'stp').change, 'Change spanning tree');
-  assert.deepEqual(JSON.parse(JSON.stringify(vm.runInContext("epColumns('stp')", ctx))), ['Spanning tree', 'PortFast', 'BPDU guard', 'Cost', 'Role']);
+  assert.deepEqual(JSON.parse(JSON.stringify(vm.runInContext("epColumns('stp')", ctx))), ['Spanning tree', 'PortFast', 'BPDU guard', 'Root guard', 'BPDU handling', 'Cost', 'Role']);
 });
 
 test('a speed reads in Gb/s or Mb/s, from a number or the collection’s cell', () => {
@@ -454,7 +454,7 @@ test('a sub-heading\'s explanation is a sentence on its own line; a count stays 
   assert.match(st, /if \(explains\) node\.appendChild\(el\('p', 'sub-desc', asSentence\(note\)\)\);/);
 });
 
-test('the SFP modules are a section of Health > Hardware, drawn from the watch reader', () => {
+test('the SFP modules (Optical Module Status) are a section of Health > Health and Power, drawn from the watch reader', () => {
   const fc = read('16-flash-capture.js');
   assert.match(fc, /const ALSO_READS = \{ hardware: \['watch'\] \};/);
   assert.match(fc, /for \(const \[other, readers\] of Object\.entries\(ALSO_READS\)\) if \(readers\.includes\(key\)\) sideRepaintOne\(s, other\);/);

@@ -8,7 +8,7 @@
  "expect": {
   "status": 200,
   "body": {
-   "at": 1797282377073,
+   "at": 1797288759794,
    "checks": {
     "alerts": [
      {
@@ -18,7 +18,7 @@
       "severity": "warning"
      }
     ],
-    "at": "2026-12-14T21:06:17.073Z",
+    "at": "2026-12-14T22:52:39.794Z",
     "scalars": {},
     "tables": {}
    },
@@ -9885,7 +9885,7 @@
      "ok": true
     },
     "cdp": [],
-    "collectedAt": "2026-12-14T21:06:16.796Z",
+    "collectedAt": "2026-12-14T22:52:39.597Z",
     "complete": true,
     "dhcp": {
      "relay": {
@@ -16660,6 +16660,10 @@
       }
      }
     ],
+    "portUtilization": {
+     "ports": [],
+     "seconds": 0
+    },
     "ports": {
      "cableTests": [],
      "cdp": {
@@ -16730,7 +16734,7 @@
       "ports": []
      }
     },
-    "previousElapsedMs": 485,
+    "previousElapsedMs": 377,
     "product": {
      "detected": false,
      "features": {},
@@ -30375,8 +30379,8 @@
      }
     ],
     "readStats": {
-     "ms": 277,
-     "requests": 544,
+     "ms": 197,
+     "requests": 575,
      "settings": true
     },
     "routeTable": [
@@ -31242,6 +31246,24 @@
       }
      }
     ],
+    "stats": {
+     "eap": {
+      "on": true,
+      "ports": []
+     },
+     "etherlike": [],
+     "gvrp": {
+      "on": false,
+      "ports": []
+     },
+     "interfaces": [],
+     "policers": {
+      "aggregate": [],
+      "single": []
+     },
+     "rmon": [],
+     "sflow": []
+    },
     "stp": {
      "enabled": null,
      "filterBpdu": null,
@@ -33344,6 +33366,22 @@
     },
     "tacacsServers": [],
     "telnetSessions": [],
+    "vlanExtras": {
+     "groups": {
+      "mac": [],
+      "protocol": [],
+      "subnet": []
+     },
+     "gvrp": {
+      "on": null,
+      "ports": []
+     },
+     "mappings": {
+      "mac": [],
+      "protocol": [],
+      "subnet": []
+     }
+    },
     "vlans": [
      {
       "index": "1",
@@ -33723,6 +33761,7 @@
   "/at",
   "/checks/at",
   "/data/collectedAt",
+  "/data/portUtilization/seconds",
   "/data/previousElapsedMs",
   "/data/readStats",
   "/data/readStats/ms",

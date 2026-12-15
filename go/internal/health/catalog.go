@@ -77,7 +77,8 @@ var tableWalks = []spec{
 	{Key: "interfaces", OID: "rlifPresentTable", Columns: []string{
 		"rlifPresentName", "rlifPresentDescr", "rlifPresentAlias", "rlifPresentAdminStatus",
 		"rlifPresentOperStatus", "rlifPresentHighSpeed", "rlifPresentInErrors", "rlifPresentOutErrors",
-		"rlifPresentPhysAddress", "rlifPresentMtu", "rlifPresentType", "rlifPresentLastChange"}},
+		"rlifPresentPhysAddress", "rlifPresentMtu", "rlifPresentType", "rlifPresentLastChange",
+		"rlifPresentHCInOctets", "rlifPresentHCOutOctets"}},
 	{Key: "portModes", PerPort: "ifIndex", OID: "vlanPortModeTable", MaxRows: 1000, Columns: []string{"vlanPortModeState"}},
 	{Key: "portAccessVlan", PerPort: "ifIndex", OID: "vlanAccessPortModeTable", MaxRows: 1000, Columns: []string{"vlanAccessPortModeVlanId"}},
 	{Key: "portNativeVlan", PerPort: "ifIndex", OID: "vlanTrunkPortModeTable", MaxRows: 1000, Columns: []string{"vlanTrunkPortModeNativeVlanId"}},
@@ -219,6 +220,8 @@ var ifMibFallback = []struct{ Col, OID string }{
 	{"rlifPresentHighSpeed", "1.3.6.1.2.1.31.1.1.1.15"},
 	{"rlifPresentInErrors", "1.3.6.1.2.1.2.2.1.14"},
 	{"rlifPresentOutErrors", "1.3.6.1.2.1.2.2.1.20"},
+	{"rlifPresentHCInOctets", "1.3.6.1.2.1.31.1.1.1.6"},
+	{"rlifPresentHCOutOctets", "1.3.6.1.2.1.31.1.1.1.10"},
 }
 
 var ifMibList = []string{"rlifPresentName", "rlifPresentDescr", "rlifPresentOperStatus"}
