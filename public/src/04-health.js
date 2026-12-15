@@ -26,33 +26,57 @@
   // list (NAV, 36-pages.js), or on several when `pages` names them; there a
   // page shows only the parts and sub-headings it lists (pageFilter). Keys
   // stay as they were (routing, maint, ...) so saved layouts keep their place.
+  // A Watch card is named after the switch's own page it shows (Status and
+  // Statistics, mostly), so Find finds it by the name a switch user knows.
+  // `also` names more of the switch's pages it shows, which Find goes to it
+  // for; `words` are its older names, which Find still matches.
   const BUILTIN = [
     // ---- Watch: Health ----
     // The six 30-second readings: drawn bare at the top of Health (36-pages.js).
-    { key: 'metrics', title: 'Readings', page: 'home', bare: true, needs: () => true },
+    { key: 'metrics', title: 'Readings', page: 'home', bare: true, also: ['CPU Utilization', 'CPU Input Rate'], needs: () => true },
     // Every port as it sits on the switch, coloured by state (33-shell.js).
     { key: 'frontpanel', title: 'Front panel', page: 'home',
       needs: (s) => s.health && s.health.interfaces.length },
+    // What each PoE port draws and the faults it has counted, under the
+    // front panel (39-drops.js). Key kept from when it sat on Drops and
+    // hardware; restoreLayout moves it here.
+    { key: 'poedetail', title: 'PoE Statistics', page: 'home', words: 'poe', needs: (s) => !!(s.health && (s.health.poePorts || []).length) },
     // Every check the readings above it do not already show, with its rule
     // and its reading (36-pages.js). It shows no title: its header holds only
     // its state and Edit checks; the title stays for screen readers.
     { key: 'checks', title: 'Checks', page: 'home', untitled: true, needs: () => true },
-    { key: 'hardware', title: 'Hardware', page: 'home', size: 'half',
+    // The box itself: inventory, supplies, fans, sensors, the SFP modules
+    // plugged in (Optical Module Status, from the watch reader, 39-drops.js)
+    // and the stack.
+    { key: 'hardware', title: 'Health and Power', page: 'home', size: 'half',
+      also: ['System Summary', 'Optical Module Status'], words: 'hardware',
       needs: (s) => s.health && (s.health.psus.length || s.health.fans.length ||
-        s.health.sensors.length || s.health.stack.length || s.health.inventory.length) },
+        s.health.sensors.length || s.health.stack.length || s.health.inventory.length ||
+        sfpRows(s).length) },
     { key: 'recent', title: 'Recent events', page: 'home', size: 'half', needs: () => true },
     // ---- Watch: Events and logs ----
     { key: 'events', title: 'Events', page: 'activity', needs: () => true },
     // The switch's own log, read with every full collection (38-switch-log.js).
-    { key: 'swlog', title: 'Switch log', page: 'activity', needs: () => true },
+    { key: 'swlog', title: 'View Log', page: 'activity',
+      also: ['RAM Memory', 'Flash Memory', 'Log Settings'], words: 'switch log', needs: () => true },
     // Why and when it last restarted on its own, from the same reader.
     { key: 'restarts', title: 'Unexpected restarts', page: 'activity', needs: () => true },
     // ---- Watch: Drops and hardware (39-drops.js) ----
-    { key: 'qdrops', title: 'Queue drops', page: 'drops', needs: () => true },
-    { key: 'stormdrops', title: 'Storm control drops', page: 'drops', size: 'half', needs: () => true },
-    { key: 'tcam', title: 'Hardware tables', page: 'drops', size: 'half', needs: () => true },
-    { key: 'poedetail', title: 'PoE on every port', page: 'drops', needs: (s) => !!(s.health && (s.health.poePorts || []).length) },
-    { key: 'sfp', title: 'SFP modules', page: 'drops', needs: () => true },
+    { key: 'qdrops', title: 'Queue Statistics', page: 'drops', words: 'queue drops', needs: () => true },
+    { key: 'stormdrops', title: 'Storm Control Statistics', page: 'drops', words: 'storm control drops', size: 'half', needs: () => true },
+    { key: 'tcam', title: 'Hardware Resource Utilization', page: 'drops', words: 'hardware tables', size: 'half', needs: () => true },
+    // ---- Watch: Statistics (45-statistics.js), one page per page of the
+    // switch's Status and Statistics, each card named as the switch names it ----
+    { key: 'portutil', title: 'Port Utilization', page: 'portutil', untitled: true, needs: () => true },
+    { key: 'ifstats', title: 'Interface', page: 'ifstats', untitled: true, needs: () => true },
+    { key: 'etherlike', title: 'Etherlike', page: 'etherlike', untitled: true, needs: () => true },
+    { key: 'gvrpstats', title: 'GVRP', page: 'gvrpstats', untitled: true, needs: () => true },
+    { key: 'eapstats', title: '802.1x EAP', page: 'eapstats', untitled: true, needs: () => true },
+    { key: 'rmonstats', title: 'RMON Statistics', page: 'rmonstats', untitled: true, needs: () => true },
+    { key: 'sflowstats', title: 'sFlow Statistics', page: 'sflowstats', untitled: true, needs: () => true },
+    { key: 'bufstats', title: 'Buffer Statistics', page: 'bufstats', untitled: true, needs: () => true },
+    { key: 'singlepol', title: 'Single Policer Statistics', page: 'qosstats', needs: () => true },
+    { key: 'aggpol', title: 'Aggregate Policer Statistics', page: 'qosstats', needs: () => true },
 
     // ---- Configure (the switch's own chapters: 36-pages.js NAV) ----
     // ---- Administration ----
@@ -60,45 +84,58 @@
     // Accounts, the clock and SNTP on Time Settings, the management access
     // list on Security, Mgmt Access Method, the services on TCP/UDP Services
     // and auto-provisioning on File Management, DHCP Auto Update.
+    // The stack, laid out as the switch's own Stack Management page (43-stack.js).
+    { key: 'stackmgmt', title: 'Stack Management', page: 'stack', untitled: true, needs: () => true },
     { key: 'system', title: 'Clock and time servers', page: 'system', needs: () => true,
-      pages: { system: { title: 'System Time and SNTP', sections: ['Clock', 'Time servers'] },
-        users: { title: 'User Accounts', sections: ['Local users'] },
-        mgmtaccess: { title: 'Access Profiles and Profile Rules', sections: ['Management access', 'Management access rules'], hideRows: ['ssh', 'telnet', 'https', 'http'] },
-        tcpudp: { title: 'TCP/UDP Services', sections: ['Management access'], hideRows: ['acl'] },
-        autoupd: { title: 'DHCP Auto Update', sections: ['Auto-provisioning'] } } },
+      pages: { system: { title: 'System Time', sections: ['Clock Source Settings', 'Manual Settings', 'Time Zone Settings', 'Daylight Savings Settings'] },
+        sntpuni: { title: 'SNTP Unicast', sections: ['SNTP Unicast'] },
+        sntpmulti: { title: 'SNTP Multicast/Anycast', sections: ['SNTP Multicast/Anycast'] },
+        sntpauth: { title: 'SNTP Authentication', sections: ['SNTP Authentication'] },
+        users: { title: 'User Accounts', sections: ['User Accounts'] },
+        mgmtaccess: { title: 'Access Profiles', sections: ['Access Profiles'] },
+        mgmtrules: { title: 'Profile Rules', sections: ['Profile Rules'] },
+        tcpudp: { title: 'TCP/UDP Services', sections: ['TCP/UDP Services'] },
+        autoupd: { title: 'DHCP Auto Update', sections: ['DHCP Auto Update'] },
+        pnp: { title: 'PNP Settings', sections: ['PNP Settings'] } } },
     // Sign-in lockout, timeouts, sign-in methods, login banners, the HTTPS
     // certificates and the SSH server (40-access.js), each on the page the
     // switch's own web page has it on.
     { key: 'access', title: 'Sign-in and HTTPS', page: 'login', needs: () => true,
-      pages: { login: { title: 'Login Settings', sections: ['Sign-in lockout', 'Login banners'] },
-        users: { title: 'Idle Session Timeout and passwords', sections: ['Timeouts and passwords'] },
-        mgmtauth: { title: 'Management Access Authentication', sections: ['Sign-in methods'] },
-        ssl: { title: 'SSL Server Authentication Settings', sections: ['HTTPS certificates'] },
-        ssh: { title: 'SSH Server', sections: ['SSH keys', 'SSH server'] } } },
-    { key: 'snmpcfg', title: 'SNMP', page: 'snmp', needs: () => true },
+      pages: { login: { title: 'Login Settings', sections: ['Login Settings', 'Login Lockdown', 'Custom Banner Settings'] },
+        users: { title: 'Idle Session Timeout', sections: ['Idle Session Timeout'] },
+        mgmtauth: { title: 'Management Access Authentication', sections: ['Management Access Authentication'] },
+        ssl: { title: 'SSL Server Authentication Settings', sections: ['SSL Server Authentication Settings'] },
+        ssh: { title: 'SSH User Authentication', sections: ['SSH User Authentication'] },
+        sshalg: { title: 'SSH Server Algorithm', sections: ['SSH Server Algorithm'] } } },
+    // SNMP, one reader (17-snmp-config.js), each part on the switch's page for it.
+    { key: 'snmpcfg', title: 'SNMP', page: 'snmp', needs: () => true,
+      pages: { snmpgroups: { title: 'Groups', sections: ['Groups'] },
+        snmpusers: { title: 'Users', sections: ['Users'] },
+        snmp: { title: 'Communities', sections: ['Communities'] },
+        snmpnotify: { title: 'Notification Recipients SNMPv1,2', sections: ['Broken notification recipients', 'Notification Recipients'] } } },
     // The switch-wide port defaults (28-port-features.js), one sub-heading
     // for each page of the switch's that holds them: LLDP and CDP here, the
     // rest under Port Management. Jumbo frames sit on Port Settings, as on
     // the switch.
     { key: 'portfeatures', title: 'Port defaults', page: 'neighbors', needs: () => true,
-      pages: { neighbors: { title: 'Properties', sections: ['LLDP'] },
-        cdp: { title: 'Properties', sections: ['CDP'] },
-        errrec: { title: 'Error Recovery Settings', sections: ['Shut-down ports', 'Automatic recovery'] },
-        loopback: { title: 'Loopback Detection Settings', sections: ['Loopback detection'] },
-        udld: { title: 'UDLD Global Settings', sections: ['UDLD'] },
-        green: { title: 'Properties', sections: ['Green Ethernet'] },
+      pages: { neighbors: { title: 'Properties', sections: ['LLDP Properties'] },
+        cdp: { title: 'Properties', sections: ['CDP Properties'] },
+        errrec: { title: 'Error Recovery Settings', sections: ['Automatic ErrDisable Recovery', 'Suspended (errDisabled) Interface Table'] },
+        loopback: { title: 'Loopback Detection Settings', sections: ['Loopback Detection Settings'] },
+        udld: { title: 'UDLD Global Settings', sections: ['UDLD Global Settings', 'Fiber Port Settings'] },
+        green: { title: 'Properties', sections: ['Green Ethernet Properties'] },
         ports: { title: 'Jumbo frames', sections: ['Jumbo frames'] } } },
     // LLDP-MED network policies (41-phonepower.js).
-    { key: 'medpolicy', title: 'LLDP MED Network Policy', page: 'neighbors', needs: () => true },
+    { key: 'medpolicy', title: 'LLDP MED Network Policy', page: 'lldpmed', needs: () => true },
     // Who the switch sees on its ports: LLDP and CDP neighbours on both
     // Discovery pages, and the MAC table on MAC Address Tables.
     { key: 'connected', title: 'Devices on the ports', page: 'neighbors',
       needs: (s) => s.health && (s.health.cdp.length || s.health.lldp.length || s.health.macTable.length),
-      pages: { neighbors: { title: 'LLDP and CDP Neighbor Information', sections: ['Neighbours'] },
-        cdp: { title: 'LLDP and CDP Neighbor Information', sections: ['Neighbours'] },
+      pages: { lldpnbr: { title: 'LLDP Neighbor Information', sections: ['Neighbours'] },
+        cdpnbr: { title: 'CDP Neighbor Information', sections: ['Neighbours'] },
         mac: { title: 'Static and Dynamic Addresses', sections: ['MAC address table'] } } },
     // What each end of a link told the other over LLDP (42-neighbours.js).
-    { key: 'nbchecks', title: 'Neighbour checks', page: 'neighbors', needs: () => true },
+    { key: 'nbchecks', title: 'Neighbour checks', page: 'lldpstats', needs: () => true },
 
     // ---- Port Management, and the per-port tables elsewhere ----
     // The switch-wide PoE settings (41-phonepower.js), before the
@@ -110,41 +147,56 @@
     { key: 'everyport', title: 'Ports', page: 'ports',
       needs: (s) => s.health && s.health.interfaces.length,
       pages: { ports: { title: 'Ports', view: 'status' },
-        poe: { title: 'Settings', view: 'poe' },
+        poeset: { title: 'Settings', view: 'poe' },
         vlanports: { title: 'Port VLAN Membership', view: 'vlans' },
         portsec: { title: 'Port Security and Storm Control', view: 'security' } } },
     { key: 'portchannels', title: 'LAG Management', page: 'lag',
       needs: (s) => s.health && s.health.interfaces.length },
 
     // ---- Spanning Tree ----
-    { key: 'stpsettings', title: 'Settings', page: 'stp', needs: () => true,
-      pages: { stp: { hide: ['Ports'] } } },
-    { key: 'stpports', title: 'Ports', page: 'stp', feature: true,
+    { key: 'stpsettings', title: 'Global Settings', page: 'stp', needs: () => true,
+      pages: { stp: { sections: ['', 'Bridge Settings'] },
+        pvstvlan: { title: 'PVST VLAN Settings', sections: ['PVST VLAN Settings'], empty: 'Bridge priority per VLAN is set here while the STP operation mode is Per VLAN STP or Rapid Per VLAN STP.' } } },
+    { key: 'stpports', title: 'STP Interface Settings', page: 'stpif', feature: true,
       needs: (s) => s.health && s.health.interfaces.length },
     // The running tree, as each switch and port sees it now.
-    { key: 'stp', title: 'The tree right now', page: 'stp',
+    { key: 'stp', title: 'Designated Root', page: 'stp',
       needs: (s) => s.health && (s.health.stpPorts.length || s.health.stpMode !== 'unknown') },
 
     // ---- VLAN Management ----
-    { key: 'vlans', title: 'VLANs', page: 'vlans',
+    { key: 'vlans', title: 'VLAN Table', page: 'vlans',
       needs: (s) => s.health && s.health.vlans.length },
+    // GVRP Settings and the VLAN Groups pages (46-vlan-extras.js), read by
+    // the server-side `vlanextras` reader.
+    { key: 'gvrp', title: 'GVRP Settings', page: 'gvrp', needs: () => true },
+    { key: 'vgmac', title: 'MAC-Based Group Table', page: 'vgmac', needs: () => true },
+    { key: 'vgmacmap', title: 'Mapping Group to VLAN Table', page: 'vgmacmap', needs: () => true },
+    { key: 'vgsub', title: 'Subnet-Based Group Table', page: 'vgsub', needs: () => true },
+    { key: 'vgsubmap', title: 'Mapping Group to VLAN Table', page: 'vgsubmap', needs: () => true },
+    { key: 'vgproto', title: 'Protocol-Based Group Table', page: 'vgproto', needs: () => true },
+    { key: 'vgprotomap', title: 'Mapping Group to VLAN Table', page: 'vgprotomap', needs: () => true },
     { key: 'voice', title: 'Properties', page: 'voice',
       needs: (s) => s.health && s.health.scalars && s.health.scalars.vlanVoiceAdminState },
     // ---- Multicast ----
-    { key: 'multicast', title: 'IGMP and MLD Snooping', page: 'mcast', needs: () => true },
+    // One reader; each page leaves out the other protocol's switch-wide rows.
+    { key: 'multicast', title: 'IGMP and MLD Snooping', page: 'mcast', needs: () => true,
+      pages: { mcast: { title: 'IGMP Snooping', hideRows: ['g:mld'] },
+        mld: { title: 'MLD Snooping', hideRows: ['g:igmp', 'g:querier'] } } },
 
     // ---- IPv4 Configuration, IPv6 Configuration, General IP Configuration ----
     // One panel, two parts (IPv4 from 15-ipv4-addressing.js, IPv6 from
     // 31-ipv6-addressing.js); each page shows its own sub-headings.
     { key: 'routing', title: 'IPv4', page: 'ipv4', needs: () => true,
       pages: {
-        ipv4: { title: 'IPv4 Interface', parts: { IPv4: ['', 'IPv4 addresses'] }, hideRows: ['dns'] },
-        ipv4routes: { title: 'IPv4 Static Routes', parts: { IPv4: ['Static routes'] } },
-        ipv4fwd: { title: 'IPv4 Forwarding Table', parts: { IPv4: ['Routes in use'] } },
-        ipv6: { title: 'IPv6 Interfaces', parts: { IPv6: ['', 'IPv6 interfaces'] } },
-        ipv6addr: { title: 'IPv6 Addresses', parts: { IPv6: ['IPv6 addresses'] } },
-        ipv6routes: { title: 'IPv6 Routes', parts: { IPv6: ['IPv6 static routes'] } },
-        dns: { title: 'DNS Settings, Search List and Host Mapping', parts: { IPv4: ['', 'IPv4 DNS servers', 'Search domains', 'Host names'], IPv6: ['IPv6 DNS servers'] }, hideRows: ['routing'] } } },
+        ipv4: { title: 'IPv4 Interface', parts: { IPv4: ['', 'IPv4 Interface Table'] }, hideRows: ['dns'] },
+        ipv4routes: { title: 'IPv4 Static Routes', parts: { IPv4: ['IPv4 Static Routes Table'] } },
+        ipv4fwd: { title: 'IPv4 Forwarding Table', parts: { IPv4: ['IPv4 Forwarding Table'] } },
+        ipv6: { title: 'IPv6 Interfaces', parts: { IPv6: ['', 'IPv6 Interface Table'] } },
+        ipv6addr: { title: 'IPv6 Addresses', parts: { IPv6: ['IPv6 Address Table'] } },
+        ipv6routes: { title: 'IPv6 Routes', parts: { IPv6: ['IPv6 Forwarding Table'] } },
+        dns: { title: 'DNS Settings', parts: { IPv4: ['', 'DNS Server Table'], IPv6: ['DNS Server Table (IPv6)'] }, hideRows: ['routing'] },
+        dnssearch: { title: 'Search List', parts: { IPv4: ['Domain Name Search List Table'] } },
+        dnshosts: { title: 'Host Mapping', parts: { IPv4: ['Host Mapping Table'] } } } },
     // Which MAC answers for each IPv4 address, and on which port (37-diagnostics.js).
     { key: 'arp', title: 'ARP', page: 'arp', needs: () => true },
     // DHCP relay, read by the server-side `dhcp` reader (37-dhcp-dos.js),
@@ -155,15 +207,30 @@
 
     // ---- Security ----
     { key: 'aaa', title: '802.1X and sign-in servers', page: 'dot1x', needs: () => true },
-    { key: 'dot1xports', title: 'Ports that ask devices to sign in', page: 'dot1x', feature: true,
+    { key: 'dot1xports', title: 'Port Authentication', page: 'dot1xport', feature: true,
       needs: (s) => s.health && s.health.interfaces.length },
     { key: 'security', title: 'DHCP snooping and ARP inspection', page: 'dhcpsrv', pages: { dhcpsrv: { title: 'DHCP snooping and ARP inspection', hide: ['Trusted ports'] } }, needs: () => true },
     { key: 'trustports', title: 'DHCP Snooping Trusted Interfaces', page: 'dhcpsrv', feature: true,
       needs: (s) => s.health && s.health.interfaces.length },
     // DoS prevention, drawn from the security reader (37-dhcp-dos.js).
-    { key: 'dos', title: 'Denial of Service Prevention', page: 'dos', needs: () => true },
+    { key: 'dos', title: 'Denial of Service Prevention', page: 'dos', needs: () => true,
+      pages: { dos: { title: 'Security Suite Settings', hide: ['Martian Addresses'] },
+        dosmartian: { title: 'Martian Addresses', sections: ['Martian Addresses'] } } },
+    // The per-port DoS filters, one GUI page each, from the same reader (45-dos-filters.js).
+    { key: 'dossyn', title: 'SYN Filtering Table', page: 'dossyn', needs: () => true },
+    { key: 'dosrate', title: 'SYN Rate Protection Table', page: 'dosrate', needs: () => true },
+    { key: 'dosicmp', title: 'ICMP Filtering Table', page: 'dosicmp', needs: () => true },
+    { key: 'dosfrag', title: 'IP Fragments Filtering Table', page: 'dosfrag', needs: () => true },
+    // IPv6 First Hop Security, read by the server-side `fhs` reader (44-fhs.js):
+    // the settings of each feature, its policies, the binding tables, the counters.
+    { key: 'fhs', title: 'FHS Settings', page: 'fhs', needs: () => true },
+    { key: 'fhspol', title: 'Policies', page: 'fhs', needs: () => true },
+    { key: 'fhsbind', title: 'Neighbor Binding Table', page: 'fhsbind', needs: () => true },
+    { key: 'fhsstats', title: 'FHS Statistics', page: 'fhsstats', needs: () => true },
     // ---- Access Control ----
-    { key: 'acl', title: 'Access lists', page: 'acl', needs: () => true },
+    // One card, one page for each kind of list (14-acl.js reads `family`).
+    { key: 'acl', title: 'Access lists', page: 'acl', needs: () => true,
+      pages: { aclmac: { title: 'MAC-Based ACL', family: 'mac' }, acl: { title: 'IPv4-Based ACL', family: 'ip' }, aclv6: { title: 'IPv6-Based ACL', family: 'ipv6' } } },
     // What the deny rules dropped, from the Drops reader (39-drops.js).
     { key: 'acldenies', title: 'Packets denied', page: 'acl', size: 'half', needs: () => true },
     // Who is on the switch now: this app's sessions, the switch's management
@@ -175,9 +242,22 @@
     { key: 'conns', title: 'Open connections', page: 'who', needs: () => true },
 
     // ---- Quality of Service ----
+    // One reader (32-qos.js); each of the switch's QoS pages shows its part.
+    // A part the switch's mode leaves out says why on its page.
     { key: 'qos', title: 'Settings and queues', page: 'qos', needs: () => true,
-      pages: { qos: { hide: ['Ports'] } } },
-    { key: 'qosports', title: 'Ports', page: 'qos', feature: true,
+      pages: { qos: { title: 'QoS Properties', sections: ['QoS Properties', 'Queue', 'TCP Congestion Avoidance'] },
+        qoscos: { title: 'CoS/802.1p to Queue', sections: ['CoS/802.1p to Queue'], empty: 'Shown while QoS is on. Change the mode on QoS Properties.' },
+        qosdscp: { title: 'DSCP to Queue', sections: ['DSCP to Queue'], empty: 'Shown while QoS is on. Change the mode on QoS Properties.' },
+        qosvlanrate: { title: 'VLAN Ingress Rate Limit', sections: ['VLAN Ingress Rate Limit'] },
+        qosiscsi: { title: 'iSCSI', sections: ['iSCSI'] },
+        qosbasic: { title: 'Global Settings', sections: ['Global Settings', 'DSCP Override Table'], empty: 'The trust mode and DSCP override are set here while the QoS mode is Basic. Change the mode on QoS Properties.' },
+        qosadv: { title: 'Global Settings', sections: ['QoS Advanced Mode', 'Out of Profile DSCP Mapping'], empty: 'Shown while the QoS mode is Advanced. Change the mode on QoS Properties.' },
+        qosclass: { title: 'Class Mapping', sections: ['Class Mapping'], empty: 'Shown while the QoS mode is Advanced. Change the mode on QoS Properties.' },
+        qospolicer: { title: 'Aggregate Policer', sections: ['Aggregate Policer'], empty: 'Shown while the QoS mode is Advanced. Change the mode on QoS Properties.' },
+        qospolicy: { title: 'Policy Table', sections: ['Policy Table'], empty: 'Shown while the QoS mode is Advanced. Change the mode on QoS Properties.' },
+        qospolclass: { title: 'Policy Class Maps', sections: ['Policy Class Maps'], empty: 'Shown while the QoS mode is Advanced. Change the mode on QoS Properties.' },
+        qosbind: { title: 'Policy Binding', sections: ['Policy Binding'], empty: 'Shown while the QoS mode is Advanced. Change the mode on QoS Properties.' } } },
+    { key: 'qosports', title: 'Interface Settings', page: 'qosports', feature: true,
       needs: (s) => s.health && s.health.interfaces.length },
 
     // ---- Maintain ----
@@ -185,7 +265,7 @@
     // On Unsaved changes the card shows no title: the page title says it.
     { key: 'cfgfiles', title: 'Running compared with startup', page: 'config', needs: () => true,
       pages: { config: { untitled: true }, cfghist: { title: 'Versions' } } },
-    { key: 'backup', title: 'Download and tech-support', page: 'cfgdl', needs: () => true },
+    { key: 'backup', title: 'Backup and tech-support', page: 'cfgdl', needs: () => true },
     // Firmware: the images and installing one (26-maint.js, key 'maint').
     { key: 'maint', title: 'Firmware Operations', page: 'firmware', needs: () => true },
     { key: 'flash', title: 'File Directory', page: 'flash', needs: () => true },
@@ -203,7 +283,9 @@
     // run from this app's PC (36-pages.js).
     { key: 'swping', title: 'Ping from the switch', page: 'ping', needs: () => true },
     { key: 'traceroute', title: 'Traceroute from the switch', page: 'traceroute', needs: () => true },
-    { key: 'ping', title: 'SNMP check from this PC', page: 'ping', needs: () => true }
+    { key: 'ping', title: 'SNMP check from this PC', page: 'ping', needs: () => true },
+    // Blink a unit's lights to find it in the rack (43-stack.js).
+    { key: 'locate', title: 'Locate Device', page: 'locate', untitled: true, needs: () => true }
   ];
 
   // The page a panel sits on. Custom OID panels are Overview's.
@@ -240,8 +322,9 @@
   // Design v4 draws every card open; only Health can hide a card (Arrange
   // this page). The layout generation a saved layout was made under
   // (restoreLayout): 3 is the v3 Overview (v1.19), 4 the rebuilt
-  // Configuration (v1.20), 5 the section list (v2.0).
-  const LAYOUT_V = 5;
+  // Configuration (v1.20), 5 the section list (v2.0), 6 PoE on Health
+  // under the front panel (v2.92).
+  const LAYOUT_V = 6;
 
   function defaultPanels() {
     return BUILTIN.map((b) => ({
@@ -451,6 +534,7 @@
     const t = buildTarget(s);
     if (!t.host) { showErr(s.targetError, 'Host is required.'); return; }
     showErr(s.targetError, '');
+    if (sendToExistingTab(s, t)) return;
     // Verify the credentials are accepted before committing to the switch: one
     // SNMP GET of sysUpTime with the entered credentials. A bad community or
     // wrong v3 auth fails here, so the user gets an immediate, clear error
@@ -476,6 +560,9 @@
 
   // Commit to the switch once its credentials are verified.
   function proceedHealth(s, t) {
+    // Checked again: another tab may have added the same switch while this
+    // one was waiting for its answer.
+    if (sendToExistingTab(s, t)) return;
     s.target = t; s.host = t.host;
     s.sshHost.value = t.host;
     setTab(s, 'connecting', t.host);
@@ -517,9 +604,16 @@
     // Adding a switch fires several of these in a row; one write will do.
     stateSaveTimer = setTimeout(() => {
       const list = [];
+      const keys = new Set();
       for (const sw of allSwitches()) {
         if (sw.forgotten) continue;
-        if (!sw.target && !sw.consoleTarget) continue;
+        // Only a switch the app can reach over SNMP is remembered. A tab
+        // that never got that far (a console session on a new tab, say)
+        // was only ever a sign-in form, and opening it again next time
+        // would just be a blank tab that will not go away.
+        const key = switchKey(sw.target);
+        if (!key || keys.has(key)) continue;
+        keys.add(key);
         list.push({
           id: sw.savedId || undefined,
           host: sw.host || null,
@@ -620,9 +714,36 @@
     });
   }
 
-  /** Put back what was open last time. */
+  /**
+   * The page was opened without the dashboard key (go/internal/dashkey):
+   * every API call is refused, so say how to open it with the key instead
+   * of showing an app that cannot do anything.
+   */
+  function showLockedOut() {
+    const main = document.querySelector('main');
+    if (!main) return;
+    clear(main);
+    const box = el('div', 'empty-state locked-out');
+    box.setAttribute('role', 'alert');
+    box.appendChild(el('h1', '', 'Open the dashboard from the app'));
+    box.appendChild(el('p', '', 'This browser does not have the app\'s key yet, so the dashboard cannot load. ' +
+      'Open it from the SBS Management Tool icon by the clock (Open the dashboard), or double-click the program again.'));
+    box.appendChild(el('p', '', 'On a server, or for another computer: run the program with -link and open the address it prints.'));
+    main.appendChild(box);
+    const add = document.getElementById('new-switch');
+    if (add) add.disabled = true;
+  }
+
+  /** Put back what was open last time. Resolves to 'locked' with no key. */
   function restoreState() {
-    return fetch('/api/state').then((r) => r.json()).then((body) => {
+    return fetch('/api/state').then((r) => {
+      if (r.status === 401) return null;
+      return r.json();
+    }).then((body) => {
+      if (body === null) {
+        showLockedOut();
+        return 'locked';
+      }
       storageInfo = body.storage || null;
       for (const sw of switches.values()) if (sw.storagePaint) sw.storagePaint();
       if (body.unreadable) {
@@ -631,6 +752,8 @@
       }
       const saved = body.state;
       if (!saved || !Array.isArray(saved.switches) || !saved.switches.length) return false;
+      // The server serves only switches with SNMP details, each once
+      // (keepable, go/internal/api/state.go).
       for (const entry of saved.switches) {
         const sw = createSwitch();
         if (entry.ssh) {
@@ -643,30 +766,26 @@
         sw.savedSecrets = entry.saved || {};
         showSavedSecrets(sw);
         if (entry.console) sw.consoleTarget = entry.console;
-        if (entry.target) {
-          sw.target = entry.target;
-          sw.host = entry.host || entry.target.host;
-          applyTargetToForm(sw, entry.target);
-          setTab(sw, '', sw.host);
-          // createSwitch has already run initHealth. Running it again wired a
-          // second Save and connect handler, so changing a saved switch's
-          // community or keys checked and saved everything twice.
-          // The per-switch interval drives the server's poll rate for this
-          // switch, so restore it from saved state (overriding the default
-          // initHealth set) and reflect it in the control.
-          if (Number.isFinite(entry.interval)) {
-            sw.interval = entry.interval;
-            if (sw.intervalInput) sw.intervalInput.value = entry.interval;
-          }
-          if (entry.productOverride) { sw.productOverride = entry.productOverride; if (sw.productPaint) sw.productPaint(); }
-          setSubtabMode(sw, 'ready');
-          startProbe(sw);
-          // Reopen = display the server's last poll (no SNMP); syncView
-          // auto-polls only if there is no snapshot for this switch yet.
-          restoreLayout(sw).then(() => syncView(sw).then(() => { if (!sw.autoTimer) startAuto(sw); }).catch(() => { if (!sw.autoTimer) startAuto(sw); }));
-        } else {
-          applyConsoleChoice(sw);
+        sw.target = entry.target;
+        sw.host = entry.host || entry.target.host;
+        applyTargetToForm(sw, entry.target);
+        setTab(sw, '', sw.host);
+        // createSwitch has already run initHealth. Running it again wired a
+        // second Save and connect handler, so changing a saved switch's
+        // community or keys checked and saved everything twice.
+        // The per-switch interval drives the server's poll rate for this
+        // switch, so restore it from saved state (overriding the default
+        // initHealth set) and reflect it in the control.
+        if (Number.isFinite(entry.interval)) {
+          sw.interval = entry.interval;
+          if (sw.intervalInput) sw.intervalInput.value = entry.interval;
         }
+        if (entry.productOverride) { sw.productOverride = entry.productOverride; if (sw.productPaint) sw.productPaint(); }
+        setSubtabMode(sw, 'ready');
+        startProbe(sw);
+        // Reopen = display the server's last poll (no SNMP); syncView
+        // auto-polls only if there is no snapshot for this switch yet.
+        restoreLayout(sw).then(() => syncView(sw).then(() => { if (!sw.autoTimer) startAuto(sw); }).catch(() => { if (!sw.autoTimer) startAuto(sw); }));
       }
       appLog('info', 'Restored the previous session', { switches: saved.switches.length });
       return true;
@@ -774,6 +893,17 @@
           appLog('info', 'Added a panel that postdates the saved layout',
             { host: s.host, panel: b.title });
         });
+        // Before v2.92 PoE sat on Drops and hardware: a layout saved then
+        // has it after Health's own cards. Put it under the front panel once;
+        // a layout saved since keeps wherever it was arranged.
+        if (s.panels.some((pn) => pn.kind === 'builtin' && (pn.v || 0) < 6)) {
+          const i = s.panels.findIndex((pn) => pn.key === 'poedetail');
+          const f = s.panels.findIndex((pn) => pn.key === 'frontpanel');
+          if (i >= 0 && f >= 0) {
+            const [poe] = s.panels.splice(i, 1);
+            s.panels.splice(s.panels.findIndex((pn) => pn.key === 'frontpanel') + 1, 0, poe);
+          }
+        }
         if (l.refresh && l.refresh.interval) {
           s.interval = l.refresh.interval;
           if (s.intervalInput) s.intervalInput.value = l.refresh.interval;
@@ -1144,15 +1274,31 @@
             ? { value: vb.value, display: vb.display } : { value: vb.value };
           changed = true;
         }
-        if (changed) {
-          // Reconcile the keyed interfaces panel so only this row's changed
-          // cells patch (the shut button flips in place); fall back to a full
-          // repaint if it isn't a keyed panel.
-          const ip = s.panels && s.panels.find((x) => x.kind === 'builtin' && x.key === 'interfaces' && x._body);
-          if (!ip || !reconcilePanelInPlace(s, ip)) repaintPanel(s, 'interfaces');
-        }
+        if (changed) portRowChanged(s, ifIndex);
       })
       .catch(() => {});
+  }
+
+  // One port's row in s.health.interfaces changed: show it everywhere the
+  // port is drawn. The keyed interfaces panel patches only that row (the shut
+  // button flips in place), the front panel is redrawn, and whoever is
+  // watching the port (its open popout, s._portWatch) is told.
+  function portRowChanged(s, ifIndex) {
+    const ip = s.panels && s.panels.find((x) => x.kind === 'builtin' && x.key === 'interfaces' && x._body);
+    if (!ip || !reconcilePanelInPlace(s, ip)) repaintPanel(s, 'interfaces');
+    repaintPanel(s, 'frontpanel');
+    for (const fn of Array.from(s._portWatch || [])) { try { fn(ifIndex); } catch (e) { /* a closed popout */ } }
+  }
+
+  // The switch just answered a shut down or turn on (/api/port/admin: admin
+  // 1 up, 2 down, and the link it reports): show that at once, before the
+  // re-read that follows, so the button and the front panel never lag the write.
+  function adoptPortAdmin(s, ifIndex, body) {
+    const row = s.health && Array.isArray(s.health.interfaces) && s.health.interfaces.find((x) => String(x.index) === String(ifIndex));
+    if (!row || !body || (body.admin !== 1 && body.admin !== 2)) return;
+    row.rlifPresentAdminStatus = { value: body.admin, display: body.admin === 1 ? 'up' : 'down' };
+    if (body.admin === 2) row.rlifPresentOperStatus = { value: 2, display: 'down' };
+    portRowChanged(s, ifIndex);
   }
 
   // Re-read specific SCALAR objects (by name -> base OID, instance .0) with a
@@ -1320,6 +1466,21 @@
     qos: ['interfaces'],
     dhcp: ['vlans'],
     dos: ['interfaces'],
+    dossyn: ['interfaces'],
+    dosrate: ['interfaces'],
+    dosicmp: ['interfaces'],
+    dosfrag: ['interfaces'],
+    gvrp: ['interfaces'],
+    vgmac: [],
+    vgmacmap: ['interfaces'],
+    vgsub: [],
+    vgsubmap: ['interfaces'],
+    vgproto: [],
+    vgprotomap: ['interfaces'],
+    fhs: ['vlans'],
+    fhspol: ['interfaces', 'vlans'],
+    fhsbind: ['interfaces'],
+    fhsstats: ['interfaces'],
     rmon: ['interfaces'],
     sflow: ['interfaces'],
     swlog: [],
@@ -1327,6 +1488,8 @@
     signins: [],
     conns: [],
     nbchecks: ['lldp', 'interfaces'],
+    stackmgmt: ['stack', 'interfaces'],
+    locate: ['stack'],
     acldenies: ['interfaces'],
     qdrops: [],
     stormdrops: [],
@@ -1334,8 +1497,17 @@
     poedetail: [],
     poemain: [],
     medpolicy: [],
-    sfp: [],
-    access: []
+    access: [],
+    portutil: ['interfaces', 'portUtilization'],
+    ifstats: ['interfaces'],
+    etherlike: ['interfaces'],
+    gvrpstats: ['interfaces'],
+    eapstats: ['interfaces'],
+    rmonstats: ['interfaces'],
+    sflowstats: ['interfaces'],
+    bufstats: [],
+    singlepol: ['interfaces'],
+    aggpol: []
   };
   function panelDependsOn(key, changedTables) {
     const deps = PANEL_TABLE_DEPS[key];
@@ -1669,6 +1841,7 @@
       if (host !== p.key) continue;
       if (SERVER_PANELS[part]) panelLoad(s, part); else if (part === 'flash') flashLoad(s);
     }
+    for (const k of ALSO_READS[p.key] || []) panelLoad(s, k);
     // A panel that shares readers re-reads each of them (only those its
     // view shows, for Every port).
     const readerKeys = p.key === 'everyport' ? epView(s).readers : (SHARES_READER[p.key] || [p.key]);

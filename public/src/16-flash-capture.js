@@ -27,12 +27,19 @@
   // Panels that draw from another panel's reader: panel key -> the reader's
   // keys. Multicast snooping sits with VLANs but is read with security;
   // Every port shows a column or two from each per-port reader.
-  const SHARES_READER = { multicast: ['security'], dos: ['security'], reboot: ['maint'], everyport: ['portfeatures', 'stpsettings', 'security', 'qos'], mirror: ['portfeatures'], rmon: ['monitor'], sflow: ['monitor'], swlog: ['logs'], restarts: ['logs', 'flash'], signins: ['logs'], conns: ['logs'], qdrops: ['watch'], stormdrops: ['watch'], tcam: ['watch'], sfp: ['watch'], poedetail: ['portfeatures'], poemain: ['phonepower'], medpolicy: ['phonepower'], nbchecks: ['neighbours'], acldenies: ['watch'] };
+  const SHARES_READER = { multicast: ['security'], dos: ['security'], reboot: ['maint'], everyport: ['portfeatures', 'stpsettings', 'security', 'qos'], mirror: ['portfeatures'], rmon: ['monitor'], sflow: ['monitor'], swlog: ['logs'], restarts: ['logs', 'flash'], signins: ['logs'], conns: ['logs'], qdrops: ['watch'], stormdrops: ['watch'], tcam: ['watch'], poedetail: ['portfeatures'], poemain: ['phonepower'], medpolicy: ['phonepower'], nbchecks: ['neighbours'], acldenies: ['watch'], fhspol: ['fhs'], fhsbind: ['fhs'], fhsstats: ['fhs'], ifstats: ['stats'], etherlike: ['stats'], gvrpstats: ['stats'], eapstats: ['stats'], rmonstats: ['stats'], sflowstats: ['stats'], bufstats: ['capture'], singlepol: ['stats', 'qos'], aggpol: ['stats', 'qos'] };
+
+  // Health-data panels that also draw a section from a reader: panel key ->
+  // the reader's keys. Hardware shows the SFP modules from the watch reader.
+  // The panel repaints when that reader lands, and its Refresh re-reads the
+  // reader as well as its own tables (refreshPanel).
+  const ALSO_READS = { hardware: ['watch'] };
 
   // Reconcile a b2 panel after its loader or a write, or repaint it when the
   // pass is structural. Does nothing when the panel is closed or collapsed.
   function sideRepaint(s, key) {
     for (const [other, readers] of Object.entries(SHARES_READER)) if (readers.includes(key)) sideRepaintOne(s, other);
+    for (const [other, readers] of Object.entries(ALSO_READS)) if (readers.includes(key)) sideRepaintOne(s, other);
     sideRepaintOne(s, key);
   }
   function sideRepaintOne(s, key) {
@@ -56,24 +63,30 @@
   // them all (standard §B8).
   const SERVER_PANELS = {
     maint: { state: '_maint', url: '/api/maint/status', collected: 'maint', words: 'reboot and firmware settings' },
-    system: { state: '_system', url: '/api/system/status', collected: 'system', words: 'system settings', clean: true },
+    system: { state: '_system', url: '/api/system/status', collected: 'system', words: 'system settings' },
     portfeatures: { state: '_ports', url: '/api/ports/status', collected: 'ports', words: 'port feature settings' },
     stpsettings: { state: '_stpSet', url: '/api/stp/status', collected: 'stp', words: 'spanning tree settings' },
     security: { state: '_secSet', url: '/api/security/status', collected: 'security', words: 'switching security settings' },
     ipv6: { state: '_v6Set', url: '/api/ipv6/status', collected: 'ipv6', words: 'IPv6 settings' },
     qos: { state: '_qosSet', url: '/api/qos/status', collected: 'qos', words: 'QoS settings' },
     dhcp: { state: '_dhcpSet', url: '/api/dhcp/status', collected: 'dhcp', words: 'DHCP settings' },
+    // IPv6 First Hop Security; its policies, bindings and statistics cards draw from it too.
+    fhs: { state: '_fhs', url: '/api/fhs/status', collected: 'fhs', words: 'IPv6 first hop security settings' },
     // No panel of its own: RMON and sFlow both draw from it (SHARES_READER).
     monitor: { state: '_mon', url: '/api/monitor/status', collected: 'monitor', words: 'RMON and sFlow settings' },
     // No panel of its own: Switch log and Failed sign-ins draw from it.
     logs: { state: '_logs', url: '/api/logs/status', collected: 'logs', words: 'the switch\u2019s log' },
-    // No panel of its own: the Drops and hardware cards draw from it.
+    // No panel of its own: the Drops and hardware cards, and Hardware's SFP modules, draw from it.
     watch: { state: '_watch', url: '/api/watch/status', collected: 'watch', words: 'drops and hardware use' },
     access: { state: '_access', url: '/api/access/status', collected: 'access', words: 'the sign-in settings' },
     // No panel of its own: PoE settings and Network policies for phones draw from it.
     phonepower: { state: '_phonepower', url: '/api/phonepower/status', collected: 'phonepower', words: 'the PoE and phone settings' },
     // No panel of its own: Neighbour checks draws from it.
-    neighbours: { state: '_nbr', url: '/api/neighbours/status', collected: 'neighbours', words: 'the neighbour checks' }
+    neighbours: { state: '_nbr', url: '/api/neighbours/status', collected: 'neighbours', words: 'the neighbour checks' },
+    // No panel of its own: the Statistics pages under Watch draw from it (45-statistics.js).
+    stats: { state: '_stats', url: '/api/stats/status', collected: 'stats', words: 'the statistics' },
+    // No panel of its own: GVRP Settings and the VLAN Groups pages draw from it.
+    vlanextras: { state: '_vlx', url: '/api/vlan-extras/status', collected: 'vlanExtras', words: 'the GVRP and VLAN group settings' }
   };
 
   // A settings reader's data for a card drawn from it (SHARES_READER), or
@@ -144,10 +157,12 @@
 
   // Writes from one Apply, one after another, through runButtonAction: steps
   // is [[url, payload], ...] and the first refusal stops them. When they land
-  // the config is marked unsaved (except for a panel marked `clean`) and the
-  // panel re-reads; onApplied gets the last reply.
+  // the config is marked unsaved and the panel re-reads; onApplied gets the
+  // last reply. Every settings write changes the running config, so every one
+  // marks it unsaved - except the few in CLEAN_WRITES, which change something
+  // the config does not hold (the clock).
+  const CLEAN_WRITES = ['/api/system/clock'];
   function panelWriteAll(key, btn, s, steps, failLabel, onApplied) {
-    const def = SERVER_PANELS[key];
     return runButtonAction(btn, {
       failLabel,
       run: async () => {
@@ -163,7 +178,7 @@
       },
       ok: (r) => r && r.ok,
       error: (r) => (r && r.error) || 'unknown error',
-      onApplied: (r) => { if (!def.clean) markConfigDirty(s); if (onApplied) onApplied(r); },
+      onApplied: (r) => { if (steps.some(([url]) => CLEAN_WRITES.indexOf(url) < 0)) markConfigDirty(s); if (onApplied) onApplied(r); },
       settle: () => panelLoad(s, key)
     });
   }

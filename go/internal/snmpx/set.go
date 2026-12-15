@@ -2,9 +2,12 @@ package snmpx
 
 import (
 	"fmt"
+	"log"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/gosnmp/gosnmp"
 )
@@ -34,7 +37,6 @@ var (
 	listeners []func(host string, oids []string)
 )
 
-// OnSwitchWrite is snmp-core.js onSwitchWrite.
 func OnSwitchWrite(fn func(host string, oids []string)) {
 	listenMu.Lock()
 	listeners = append(listeners, fn)
@@ -50,7 +52,6 @@ var testTables = []string{
 	"1.3.6.1.4.1.9.6.1.101.90.1.1.1.1.", // rlPhyTestSetType (cable test)
 }
 
-// StartsATest is snmp-core.js startsATest.
 func StartsATest(oids []string) bool {
 	if len(oids) == 0 {
 		return false
@@ -70,7 +71,7 @@ func StartsATest(oids []string) bool {
 	return true
 }
 
-// DiagLast is snmp-core.js DIAG_LAST: the request id and the text of the
+// DiagLast is the request id and the text of the
 // switch's last refused request.
 var DiagLast = []string{"1.3.6.1.4.1.9.6.1.101.29.4.1.1.4294967295", "1.3.6.1.4.1.9.6.1.101.29.4.1.4.4294967295"}
 
@@ -164,10 +165,22 @@ func (s *Session) Set(vbs []SetVB) ([]Varbind, error) {
 			diagMu.Unlock()
 		}
 	}
-	out, err := s.request(func() (*gosnmp.SnmpPacket, error) { return s.g.Set(pdus) })
-	if err != nil {
-		if se, ok := err.(*StatusError); ok && se.Status > 0 {
+	var out []Varbind
+	for try := 0; ; try++ {
+		var err error
+		out, err = s.request(func() (*gosnmp.SnmpPacket, error) { return s.g.Set(pdus) })
+		if err == nil {
+			break
+		}
+		se, ok := err.(*StatusError)
+		if ok && se.Status > 0 {
 			s.withSwitchReason(se)
+		}
+		// Busy, not a refusal: the switch took nothing, so send it again.
+		if ok && se.Status == 13 && dbLocked.MatchString(se.SwitchSays+" "+se.Message) && try < lockedTries {
+			log.Printf("[snmp] %s: configuration database locked, SET sent again (try %d)", s.t.Host, try+2)
+			lockedPause()
+			continue
 		}
 		return nil, err
 	}
@@ -182,6 +195,24 @@ func (s *Session) Set(vbs []SetVB) ([]Varbind, error) {
 	return out, nil
 }
 
+// dbLocked is a C1200/C1300 answer to a SET while its configuration
+// database is held: ResourceUnavailable, "Configuration data-base could not
+// be locked". On .253 (4.1.9.92, 13 Dec 2026) it came after a password
+// recovery change, and after some eight AAA writes in a second, and cleared
+// within seconds (docs/SWITCH-NOTES.md, Passwords and accounting).
+var dbLocked = regexp.MustCompile(`(?i)data-?base could not be locked`)
+
+// lockedTries and lockedPause: how often and how far apart a SET refused
+// as dbLocked is sent again, about 30 seconds in all.
+var (
+	lockedTries = 30
+	lockedPause = func() { time.Sleep(time.Second) }
+)
+
+// LockedWait is how long Set keeps resending a SET refused as dbLocked. A
+// route that answers the page waits at least this much longer for a SET.
+const LockedWait = 30 * time.Second
+
 func diagID(v any) string {
 	switch x := v.(type) {
 	case int64:
@@ -194,7 +225,6 @@ func diagID(v any) string {
 	return fmt.Sprint(v)
 }
 
-// withSwitchReason is snmp-core.js withSwitchReason.
 func (s *Session) withSwitchReason(se *StatusError) {
 	got, err := s.request(func() (*gosnmp.SnmpPacket, error) { return s.g.Get(DiagLast) })
 	if err != nil || len(got) < 2 || got[0].IsError() || got[1].IsError() {

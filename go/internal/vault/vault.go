@@ -38,7 +38,7 @@ type Vault struct {
 	size  int64
 	state *State
 	bad   bool
-	// keySource is vault.js keySource: passphrase, key file, key file (new).
+	// keySource is passphrase, key file, key file (new).
 	keySource string
 	// logged is the number of switches last logged as restored.
 	logged int
@@ -243,7 +243,7 @@ func (v *Vault) keyLocked() ([]byte, error) {
 	return nil, err
 }
 
-// Encrypt is vault.js encrypt: AES-256-GCM, iv (12) | tag (16) | ciphertext.
+// Encrypt is AES-256-GCM, iv (12) | tag (16) | ciphertext.
 func Encrypt(key, plain []byte) ([]byte, error) {
 	block, err := aes.NewCipher(key)
 	if err != nil {

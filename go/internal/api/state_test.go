@@ -122,11 +122,10 @@ func TestStateRoutes(t *testing.T) {
 
 func TestLayoutRoutes(t *testing.T) {
 	dir := t.TempDir()
-	_ = os.MkdirAll(filepath.Join(dir, "routes"), 0o755)
-	_ = os.WriteFile(filepath.Join(dir, "routes", "layouts.json"), []byte(`{"old":{"panels":[1]}}`), 0o644)
+	_ = os.WriteFile(filepath.Join(dir, "layouts.json"), []byte(`{"old":{"panels":[1]}}`), 0o644)
 	s := New(dir)
 	if w := call(s, "GET", "/api/layout/old", "", nil); strings.TrimSpace(w.Body.String()) != `{"layout":{"panels":[1]}}` {
-		t.Fatalf("the old file was not adopted: %s", w.Body)
+		t.Fatalf("the saved file was not read: %s", w.Body)
 	}
 	if w := call(s, "PUT", "/api/layout/sw1", "", map[string]any{"panels": "x"}); w.Code != 400 || !strings.Contains(w.Body.String(), "panels array required") {
 		t.Fatalf("%d %s", w.Code, w.Body)
@@ -152,5 +151,112 @@ func TestLayoutRoutes(t *testing.T) {
 	}
 	if w := call(s, "GET", "/api/layout/__proto__", "", nil); strings.TrimSpace(w.Body.String()) != `{"layout":null}` {
 		t.Fatalf("%s", w.Body)
+	}
+}
+
+// Only switches with an SNMP host are saved, each once: a tab with no SNMP
+// details is not kept, and neither is a second entry for one switch.
+func TestStateKeepsOneEntryPerSwitch(t *testing.T) {
+	s := New(t.TempDir())
+	list := []any{
+		map[string]any{"target": map[string]any{"host": "192.0.2.1", "community": "c1"}},
+		map[string]any{"console": map[string]any{"path": "COM3", "baudRate": 9600}},
+		map[string]any{"target": map[string]any{"host": " 192.0.2.1 ", "port": 161}},
+		map[string]any{"target": map[string]any{"host": ""}},
+		map[string]any{"target": map[string]any{"host": "192.0.2.1", "port": 1161}},
+		"not a switch",
+	}
+	if w := call(s, "PUT", "/api/state", "", map[string]any{"switches": list}); w.Code != 200 {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	st, _ := s.Vault.Load()
+	var got []string
+	for _, sw := range st.Switches {
+		got = append(got, snmpKey(sw["target"].(map[string]any)))
+	}
+	if !reflect.DeepEqual(got, []string{"192.0.2.1:161", "192.0.2.1:1161"}) {
+		t.Fatalf("saved %v", got)
+	} // A list saved before this, with both kinds in it, is served without them.
+	if !s.Vault.Save(map[string]any{"switches": list[:5]}) {
+		t.Fatal("save")
+	}
+	w := call(s, "GET", "/api/state", "", nil)
+	var served struct {
+		State struct {
+			Switches []map[string]any `json:"switches"`
+		} `json:"state"`
+	}
+	_ = json.Unmarshal(w.Body.Bytes(), &served)
+	if len(served.State.Switches) != 2 || strings.Contains(w.Body.String(), "COM3") {
+		t.Fatalf("served %s", w.Body)
+	}
+}
+
+// An unreadable layouts.json is moved aside, not overwritten by the next
+// save, so the other switches' layouts can still be got back.
+func TestUnreadableLayoutsKept(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "layouts.json")
+	_ = os.WriteFile(file, []byte(`{"old":{"panels":[1]`), 0o644)
+	s := New(dir)
+	if w := call(s, "PUT", "/api/layout/sw1", "", map[string]any{"panels": []any{}}); w.Code != 200 {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	kept, _ := filepath.Glob(file + ".unreadable-*")
+	if len(kept) != 1 {
+		t.Fatalf("kept %v", kept)
+	}
+	if b, _ := os.ReadFile(kept[0]); string(b) != `{"old":{"panels":[1]` {
+		t.Fatalf("kept %q", b)
+	}
+}
+
+// The collector is given the same switches the page restores: one entry
+// per switch, the first, whatever the host's case or spaces.
+func TestCollectorSwitchesKeepable(t *testing.T) {
+	got := keepableSwitches([]map[string]any{
+		{"id": "a", "target": map[string]any{"host": "Switch.lan"}},
+		{"id": "b", "target": map[string]any{"host": " switch.lan ", "port": 161}},
+		{"id": "c", "console": map[string]any{"path": "COM3"}},
+		{"id": "d", "target": map[string]any{"host": "192.0.2.1"}},
+	})
+	var ids []any
+	for _, sw := range got {
+		ids = append(ids, sw["id"])
+	}
+	if !reflect.DeepEqual(ids, []any{"a", "d"}) {
+		t.Fatalf("kept %v", ids)
+	}
+}
+
+// A saved SSH password is filled in only for the host it was saved for, read
+// the same way when it is saved and when it is filled in.
+func TestSavedSshPasswordFollowsOneHostRule(t *testing.T) {
+	s := New(t.TempDir())
+	sw := func(sshHost any) map[string]any {
+		return map[string]any{"target": map[string]any{"host": "192.0.2.1"},
+			"ssh": map[string]any{"host": sshHost, "username": "admin", "password": "pw"}}
+	}
+	for _, h := range []any{false, 0.0, nil, ""} {
+		if !s.Vault.Save(map[string]any{"switches": []any{sw(h)}}) {
+			t.Fatal("save")
+		}
+		if got := s.resolveSsh(map[string]any{"host": "192.0.2.1", "username": "admin"})["password"]; got != "pw" {
+			t.Errorf("ssh.host %v: the switch's own host got %v", h, got)
+		}
+		for _, other := range []any{"false", "0", false, "null", ""} {
+			if got := s.resolveSsh(map[string]any{"host": other, "username": "admin"})["password"]; got != nil {
+				t.Errorf("ssh.host %v: host %#v got the password", h, other)
+			}
+		}
+	}
+	if !s.Vault.Save(map[string]any{"switches": []any{sw(" SW1.lan ")}}) {
+		t.Fatal("save")
+	}
+	if got := s.resolveSsh(map[string]any{"host": "sw1.LAN", "username": "admin"})["password"]; got != "pw" {
+		t.Errorf("named host got %v", got)
+	}
+	if sshKey(sw(false)["ssh"].(map[string]any), sw(false)["target"].(map[string]any)) != "192.0.2.1:22:admin" {
+		t.Error("sshKey disagrees")
 	}
 }

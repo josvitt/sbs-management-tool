@@ -7,9 +7,7 @@
 # Install:
 #   1. Put the program somewhere stable, e.g. as
 #      /opt/sbs-management-tool/sbs-management-tool (the downloaded
-#      sbs-management-tool-linux-amd64, renamed, chmod +x). Node is not
-#      needed. A folder install from before 2.79.0 runs
-#      bin/sbs-server-linux-amd64 instead: keep that ExecStart.
+#      sbs-management-tool-linux-amd64, renamed, chmod +x).
 #   2. Create the account and give it the app directory:
 #        sudo useradd --system --home-dir /opt/sbs-management-tool --shell /usr/sbin/nologin sbs
 #        sudo chown -R sbs:sbs /opt/sbs-management-tool
@@ -20,7 +18,11 @@
 #   4. sudo cp sbs-management-tool.service /etc/systemd/system/
 #      sudo systemctl daemon-reload
 #      sudo systemctl enable --now sbs-management-tool
-#   5. Open http://localhost:3000 on this machine and add your switches there.
+#   5. Print the dashboard's address, with its key:
+#        sudo -u sbs /opt/sbs-management-tool/sbs-management-tool -link -app /opt/sbs-management-tool
+#      open it in a browser on this machine and add your switches there. The
+#      browser keeps the key; open the printed address again in any other
+#      browser.
 #
 # Like the Windows service, this runs headless, starts on boot, restarts on
 # failure, and keeps collecting with no browser open. The vault key and state

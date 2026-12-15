@@ -1,0 +1,25 @@
+{
+ "name": "POST /api/aaa/accounting",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/aaa/accounting",
+  "body": {
+   "setting": "management",
+   "target": {
+    "host": "192.0.2.10"
+   },
+   "value": "none"
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "refused": [],
+   "setting": "management",
+   "value": "none",
+   "via": "one SET"
+  }
+ }
+}

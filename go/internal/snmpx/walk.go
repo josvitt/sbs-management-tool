@@ -13,7 +13,23 @@ const (
 	maxRows        = 10000
 	maxOIDLength   = 128
 	maxVarbinds    = 40
+	// maxWalkBytes stops one subtree's walk once its values hold this
+	// much. A row count alone is no bound: each value can be up to a
+	// datagram long, and a broken or hostile agent can answer every row so.
+	maxWalkBytes = 16 << 20
 )
+
+// varbindBytes is about what a varbind holds.
+func varbindBytes(vb Varbind) int {
+	n := 64 + len(vb.OID)
+	switch v := vb.Value.(type) {
+	case []byte:
+		n += len(v)
+	case string:
+		n += len(v)
+	}
+	return n
+}
 
 // WalkOpts are boundedWalk's options: mode "next" walks with GETNEXT, and
 // MaxRows (0: 10000) stops a long walk.
@@ -48,7 +64,7 @@ func truncNote(depth bool, rows int) string {
 // take applies the walk's rules to one varbind of one column (takeVarbind):
 // "next" when it was kept and the column goes on, "end", or "truncated" with
 // the note.
-func take(vb Varbind, base, current string, o WalkOpts, rows *[]Varbind) (string, string) {
+func take(vb Varbind, base, current string, o WalkOpts, rows *[]Varbind, size *int) (string, string) {
 	if vb.Type == EndOfMibView || vb.Type == NoSuchObject || vb.Type == NoSuchInstance {
 		return "end", ""
 	}
@@ -65,6 +81,9 @@ func take(vb Varbind, base, current string, o WalkOpts, rows *[]Varbind) (string
 	if len(*rows) >= o.rows() {
 		return "truncated", truncNote(false, o.rows())
 	}
+	if *size += varbindBytes(vb); *size >= maxWalkBytes {
+		return "truncated", fmt.Sprintf("Stopped after %d rows: the answers passed %d MB.", len(*rows), maxWalkBytes>>20)
+	}
 	return "next", ""
 }
 
@@ -76,6 +95,7 @@ func take(vb Varbind, base, current string, o WalkOpts, rows *[]Varbind) (string
 func WalkRaw(s *Session, base string, o WalkOpts) ([]Varbind, string, error) {
 	useBulk := o.Mode != "next" && !s.V1()
 	var results []Varbind
+	size := 0
 	current := base
 	reps := maxRepetitions
 	if o.MaxRepetitions > 0 {
@@ -100,7 +120,7 @@ func WalkRaw(s *Session, base string, o WalkOpts) ([]Varbind, string, error) {
 			return results, "", nil
 		}
 		for _, vb := range vbs {
-			res, note := take(vb, base, current, o, &results)
+			res, note := take(vb, base, current, o, &results, &size)
 			if res == "next" {
 				current = vb.OID
 				continue
@@ -158,6 +178,7 @@ func WalkColumns(s *Session, bases []string, o WalkOpts) ([]Varbind, string, err
 	type col struct {
 		base, current string
 		rows          []Varbind
+		size          int
 		open          bool
 	}
 	cols := make([]*col, len(bases))
@@ -215,7 +236,7 @@ func WalkColumns(s *Session, bases []string, o WalkOpts) ([]Varbind, string, err
 		for j, c := range open {
 			for k := j; k < len(vbs); k += len(open) {
 				vb := vbs[k]
-				res, n := take(vb, c.base, c.current, o, &c.rows)
+				res, n := take(vb, c.base, c.current, o, &c.rows, &c.size)
 				if res == "next" {
 					c.current = vb.OID
 					continue

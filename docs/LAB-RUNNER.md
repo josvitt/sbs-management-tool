@@ -46,6 +46,9 @@ undone. Name it to run it. A list is comma-separated, for example
 `vlans,ports`. The one-off probes and recording tools of the Node days were
 removed in 2.84.0; the last commit that had them is
 [04e42b4](https://github.com/josvitt/sbs-management-tool/tree/04e42b4342179595feb523f5addc080f18c71bd0/scripts).
+The Go read-out probes (`*-probe`, each used once to decode a feature that
+has since shipped) were removed on 15 Dec 2026; the last commit that had them
+is [0f718e2](https://github.com/josvitt/sbs-management-tool/tree/0f718e294388a588e62e8568e53ebc675f837446/go/internal/labtests).
 
 ## Starting a run
 

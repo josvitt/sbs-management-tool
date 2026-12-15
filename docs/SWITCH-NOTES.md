@@ -102,6 +102,42 @@ Proven on a C1300-24MGP-4X (4.1.9.92), gi1/0/4, 2 Dec 2026, with
   it. Cause unknown; every port on the test switch reads off. The editor
   offers auto-negotiation only on a port that already holds it.
 
+### GVRP and VLAN groups (`reads/vlanextras.go`, `46-vlan-extras.js`)
+
+Proven on .253 (C1300-24MGP-4X, 4.1.9.92) by `vlan-extras-probe` on 14 Dec 2026,
+gi1/0/4, every change put back (RESTORED OK):
+
+- **GVRP:** the switch-wide status is `dot1qGvrpStatus` (1 on, 2 off). Per port,
+  the GUI's GVRP State is `dot1qPortGvrpStatus` (`17.7.1.4.5.1.4`), Dynamic VLAN
+  Creation is off when `dot1qPortRestrictedVlanRegistration` (`.7`) is true (1),
+  and GVRP Registration is off when `rlPortGvrpRegistrationModeForbidden`
+  (`V.64.8.1.1`) is true (1). The CLI lines `gvrp enable`,
+  `gvrp vlan-creation-forbid` and `gvrp registration-forbid` set exactly these
+  three, and their `no` forms put them back to 2. All three take a plain SNMP SET.
+  They are indexed by the bridge port, which is the ifIndex here (the survey
+  read 424 rows: 8 units of 52 ports and 8 LAGs).
+- **MAC-based groups** (`vlanMacBaseVlanGroupTable`, `V.48.45.1`): index the six
+  MAC bytes and the mask length (9 to 48); the group number (col 3) and
+  createAndGo (col 4) in one PDU make the row. Running shows
+  `map mac 00:00:5e:00:53:00 48 macs-group 7` under `vlan database`.
+- **Subnet-based groups** (`vlanSubnetRangeTable`, `V.48.49.1`): index the
+  address and the prefix length; same columns. `map subnet 192.0.2.0 24 subnets-group 8`.
+- **Protocol-based groups** (`dot1vProtocolGroupTable`, `17.7.1.5.1.1`): index
+  the frame type (1 Ethernet II) and the protocol value **as a length-prefixed
+  string** (0x0800 is `1.2.8.0`); the same index without the length is refused
+  with NoCreation ("Invalid object instance id"). `map protocol 0800 ethernet protocols-group 9`.
+- **Groups to VLAN:** each kind's port table (`V.48.46.1` MAC, `V.48.50.1`
+  subnet, `17.7.1.5.2.1` protocol) is indexed by the bridge port and the group,
+  col 2 the VLAN, col 3 RowStatus; the VLAN and createAndGo in one PDU. **The MAC
+  table refuses the VLAN as an Integer (WrongType) and takes it as Gauge32**
+  (it reads back as type 66); the other two take an Integer. Running shows
+  `switchport general map macs-group 7 vlan 1` under the interface.
+- destroy (6) on the status column removes any of these rows. The probe removed
+  the mappings before the groups.
+- The `vlan-extras` lab test (same day, 28 of 28 checks, RESTORED OK) also made
+  LLC-SNAP (rfc1042, frame 2) 0x86dd and LLC (frame 5) 0xaaaa protocol groups the
+  same way, and changed a mapping's VLAN with a plain SET of col 2 on the active row.
+
 ## RADIUS, TACACS+, 802.1X, SNMP communities and syslog (`aaa.js`, `09-aaa.js`, `07-ports.js`, `snmp-config.js`, `syslog-config.js`)
 
 Proven on the same switch, 2 Dec 2026, with `scripts/switch-test-aaa.js`
@@ -232,6 +268,42 @@ Read from a C1300 (25 Nov 2026, firmware 4.1.9.92):
   is also taken and shows in table 17 as well. Destroy removes a row.
   `addSntpServer` sends the one form and reads the row back; IPv6 servers
   (type 2) are not offered until a switch-made one is seen.
+- **The rest of Time Settings is one SET each** (probe `time-probe`, 13 Dec
+  2026, 4.1.9.92, every write read back, the running configuration fetched
+  after each, then put back, RESTORED OK). `rlTimeSyncMethod` (92.1.5) none(1)
+  is `no clock source sntp`, sntp(2) the default.
+  `rlAutomaticClockSetFromPCEnabled` (92.1.18) true is `clock source browser`.
+  `rlDhcpTimezoneOptionEnabled` (92.1.17) true is `clock dhcp timezone`; the
+  zone it learns is row 2 (dynamic) of `rlTimeZoneTable` (92.1.15.1), empty on
+  .253. `rlSntpUnicastPollState` (92.2.2.5) false is `no sntp unicast client
+  poll`. `rlSntpNtpConfigPollInterval` (92.2.1.4) took 60, 86400 and also 59,
+  below the CLI's range, so the app keeps to 60 to 86400. It has no CLI line
+  of its own: the running configuration shows it as `snmp-server set
+  rlSntpNtpConfigPollInterval rlSntpNtpConfigPollInterval 600` (lab test
+  `time`, 13 Dec 2026).
+  `rlSntpBroadcastAdminState` and `rlSntpAnycastAdminState` (92.2.2.3, .4):
+  enabled(1) is `sntp broadcast|anycast client enable both`,
+  ipv4OnlyEnabled(3) `... ipv4`, ipv6OnlyEnabled(4) `... ipv6`, disabled(2)
+  no line. `rlSntpAuthenticationState` (92.2.2.8) enabled is `sntp
+  authenticate`.
+- **SNTP authentication keys** (`rlSntpAuthenticationTable`, 92.2.2.13.1,
+  index the key number): a key made by the configuration line `sntp
+  authentication-key 4242 md5 ...` reads column 3 (state, enabled 1 is
+  trusted) 1, 4 (row status) 1, 5 (algorithm, md5 1 sha1 2 sha2-256 3
+  hmac-sha2-256 4) 1. Over SNMP the key, state, algorithm and createAndGo in
+  one PDU make the same row; state and algorithm change with one SET; destroy
+  removes it. A key made over SNMP shows in the running configuration only
+  as a `!` line, never as `sntp authentication-key`. Column 2, the key, is
+  never read. A server's key is column 9 of
+  the server table (Unsigned32, 0 none), taken in the create PDU or alone on
+  an active row: `sntp server 192.0.2.11 poll key 4242`; column 3 not polled
+  drops `poll`.
+- **Server stats in `rlSntpConfigServerInetTable`**: column 5 last response
+  and 11 last request are NTP timestamps (8 bytes, seconds since 1900, 32.32,
+  zero for never); 7 offset is 8 bytes 32.32, read as signed; 8 delay is 4
+  bytes signed 16.16 and reads negative at times (ffff8d2b, -0.45 s) on a
+  server that answers. `rlSntpRestoreDefaultServers` (92.2.2.19) true removes
+  the servers made by hand and puts the defaults back.
 - **Users are added and passwords changed over SNMP, but the switch answers
   CommitFailed when it has done it** (probe of 1 Dec 2026, 4.1.9.92, a strong
   random password, a sign-in over SSH as the check). A createAndGo of
@@ -340,6 +412,23 @@ Read from a C1300 (25 Nov 2026, firmware 4.1.9.92):
   order: single-PDU `createAndGo`, then `createAndGo` and populate, then
   `createAndWait`, populate and `active`. The syslog collector write uses the
   same forms.
+- **A stack goes silent while it saves** (.253, two C1300 units, 4.1.9.92,
+  Joe's log of 10 Dec 2026). The SET that starts `copy running-config
+  startup-config` timed out, the switch answered nothing for about 30 s,
+  then sent `rlCopyFinished` twice (one for each unit, it seems) and the
+  save had happened. Retrying the other row forms during the silence got
+  `InconsistentValue` ("Incompleteness error: variable ...17 missing") and
+  then `WrongValue`/`ResourceUnavailable` with the switch saying "The copy
+  utility is being used by NMS." That answer means busy, not read-only.
+  Since v2.102.0 (`cfgcopy` `starter`): an unanswered SET is waited out
+  (the row there, the trap, or the saved flag says it started; only a
+  switch that answers with none of them gets the next form); "being used"
+  is retried every 3 s for up to 2 minutes; the app runs one copy per
+  switch at a time (a page fetch sent during a save waits for it); a save
+  may take 120 s; and only an answer such as `NoAccess` or `NotWritable`
+  is blamed on read-only credentials. A trap alone does not mark a save
+  done: the saved flag decides, and the trap counts only when the switch
+  never answers the flag. Lab test `stack-save`.
 - **The address the switch uploads to is worked out per request** from the
   route to that switch (`localAddressFor`). A fixed address is wrong on a PC
   with more than one network.
@@ -749,9 +838,31 @@ rsDHCP is V.38 (V = 1.3.6.1.4.1.9.6.1.101).
   back to 1 over SNMP). Undo switch-wide DoS values over SNMP, not with CLI
   "no" lines.
 - **Per-port rules** made from the CLI in "switch-wide rules only" mode
-  created nothing. The per-port tables (.7.1 SYN rate limits, .8.1 deny rules)
-  are read and shown, not written. The per-port SYN protection state table
-  (.13) has a row for ifIndex 1 to 416 and 1000 to 1007; the app never walks it.
+  created nothing. The per-port SYN protection state table (.13) has a row for
+  ifIndex 1 to 416 and 1000 to 1007; the app never walks it.
+- **Per-port filters** (the GUI's SYN Filtering, ICMP Filtering, IP Fragments
+  Filtering and SYN Rate Protection pages; dos-filters-probe and the
+  dos-filters lab test, .253, 4.1.9.92, 14 Dec 2026, both RESTORED OK). With
+  GlobalEnable at 2 (all rules):
+  - A filter is a row of rlSecuritySuiteDenyTypesTable (.8.1) indexed
+    ifIndex, type (1 SYN, 2 ICMP echo request, 3 fragments), address (4
+    arcs), mask (4 arcs), TCP port; RowStatus .6, createAndGo (4) alone in
+    the PDU, destroy (6) to remove. "All addresses" is 0.0.0.0 / 0.0.0.0. The
+    port is 0 for ICMP and fragments, and 0 is "all ports" for SYN: running
+    shows it as `security-suite deny syn add any any`. Port 65553 (the MIB's
+    "all ports") is taken too but makes a separate row that running shows
+    as port 65553, so the app sends 0.
+  - A SYN rate limit is a row of rlSecuritySuiteDoSSynAttackTable (.7.1)
+    indexed ifIndex, address, mask; the rate (.4) and createAndGo (.6) in one
+    PDU are taken. A row made from the CLI (`security-suite dos syn-attack
+    300 192.0.2.20 255.255.255.255` under the interface) has the same index
+    and values.
+  - Running writes the deny rules with `add` (`security-suite deny icmp add
+    192.0.2.0 255.255.255.0`); the same lines without `add`, merged over
+    TFTP, made nothing.
+  - The app refuses a filter while the mode is off or switch-wide rules only,
+    before anything is sent: the GUI shows these pages only with
+    System-Level and Interface-Level Prevention.
 
 ## IPv6 addressing (`switch-ipv6.js`, `31-ipv6-addressing.js`)
 
@@ -870,6 +981,79 @@ recording.
   back, a new shape profile made for queue 5 on gi1/0/5 and removed, CoS 5
   and DSCP 10 moved and put back (CoS with "Put back the defaults"), and
   the end state matched the start. Every write took its first form.
+
+- **DSCP override and out of profile DSCP** (13 Dec 2026, .253, 4.1.9.92,
+  `qos-acl-probe` and `qos-maps`). `qos map dscp-mutation 10 to 12` set
+  rlQosDscpMutationTable (V.88.15.1) .2.10 = 12, and `qos dscp-mutation`
+  (Override ingress DSCP) set rlQosDscpMutationEnable (V.88.46.1.6) to true
+  (1, false 2). Both tables have a row for every DSCP 0 to 63, each mapping
+  to itself by default. The out of profile table is rlQosDscpRemarkTable
+  (V.88.16.1): .2 the new DSCP when a policer's violate action remarks, .3
+  when its exceed action does. The switch refuses an out of profile value
+  in another queue with ResourceUnavailable, "The re-mapped dscp must be
+  mapped to the same queue as the mapped dscp" (10 to 8, queue 6 to queue
+  1); `qos map policed-dscp 10 to 8` was dropped from the merge for the same
+  reason. The app checks the DSCP to queue map first and the page offers
+  only values in the same queue. Override ingress DSCP is taken only in
+  basic mode with the trust on DSCP (the MIB says so); the app says so
+  rather than sending it otherwise.
+- **iSCSI** is CISCOSB-qosappl (V.232.1). rlIscsiQosEnable (.1.0, true 1 /
+  false 2); `iscsi enable` set it to 1. rlIscsiQosFlowTable (.2.1) has the
+  two default targets, TCP 860 and 3260 at any address, indexed
+  <port>.<flow type 1 ipv4>.<address type 1>.<4>.<a.b.c.d> with only the
+  RowStatus (.5) readable. The app adds a target with createAndGo on .5 and
+  removes it with destroy. rlIscsiQosProfileTable (.3.1) row 1 holds VPT
+  (.2), DSCP (.3) and queue (.4), 0, 0 and 7 on .253; one PDU of all three
+  is taken. `qos-maps` set them to 5, 40 and 8, added 198.18.99.5:3270,
+  turned iSCSI on and back, and put everything back.
+- **ACL binding and rule space.** Binding an ACL to gi1/0/4
+  (`service-acl input`) filled rlQosAclBoundIfTable (V.88.53.1) for that
+  ACL with the port list and VLAN lists, and rlQosIfAclIn (V.88.13.1.14.4.2)
+  with the ACL index. The classifier use (V.88.36) went from 86 to 96 rules
+  on unit 1; it counts rules differently from the TCAM pool the app shows
+  under Drops and hardware (122 of 938), so the app keeps the TCAM view.
+- **TCP congestion avoidance** is CISCOSB-wrandomtaildrop (V.146):
+  CurrentStatus (.1.0, read only) and StatusAfterReset (.2.0). The MIB's
+  enumeration is right: 0 is enabled, 1 disabled. `qos wrr-queue wrtd` set
+  StatusAfterReset from 1 to 0 and left CurrentStatus 1 (13 Dec 2026, .253,
+  4.1.9.92); the change takes effect at the next reboot.
+- **VLAN ingress rate limit** is rlPolicyVlanConfigurationTable
+  (V.59.6.8.1), index the VLAN: .2 on (TruthValue), .3 CIR, .4 CBS, .5
+  RowStatus. Empty on .253. The CLI forms `rate-limit 3999 1000`,
+  `rate-limit 3999 2000 burst 3000` and `rate-limit 3000` under `interface
+  vlan 3999` all left running and the table unchanged (13 Dec 2026).
+- **Advanced mode rows** (`qos-acl-probe`, 13 Dec 2026, .253, 4.1.9.92).
+  Each name gets the index rlQosFreeIndexesTable (V.88.25.1.2.<table>; 4
+  ACL, 5 class map, 6 policy map, 7 policer) names, which then moves on.
+  A class map (V.88.9.1) carries its matches as ACL indexes (Match1 .7,
+  Match2 .8, Match3 .14; Type .3 1 match-all, 2 match-any) and also the
+  action given to it inside its policy map: `set queue 3` wrote Action .4 =
+  4 and MarkValue .5 = 3, `set dscp 10` Action 3 and 10, and `police
+  aggregate` the policer's index in Policer .6. A `police` line inside the
+  class makes a single policer named Policer-cm-<class index> instead. An
+  aggregate policer (V.88.10.1) is Type .3 = 2, CIR .4 (kb/s), CBS .5
+  (bytes), Action .6 (1 none, 2 drop, 3 remark). A policy map (V.88.11.1) is
+  the name and status; the class joins it through
+  rlQosPolicyClassPriorityRefTable (V.88.39.1, index priority then a second
+  number that was the class and the policy map index both times; .2 class,
+  .3 policy map). `service-policy input` sets rlQosIfPolicyMapPointerIn
+  (V.88.13.1.3.<ifIndex>.2) and IsBoundToInterface (.88.11.1.4) reads 1.
+  `qos statistics aggregate-policer` made a row in V.88.35.3.
+- **Advanced mode tables need advanced mode.** In basic mode .253 refuses
+  every write to the policer, class map and policy map tables with
+  ResourceUnavailable ("Cannot access policer table while system is not in
+  QoS advance mode", the same for class-map and policy-map), and turning on
+  the trust of ports with no policy map (V.88.46.1.5) with WrongValue
+  ("Advanced port default trust state can be enabled, only in qos advanced
+  mode"); turning it off is taken. Reads work in either mode. The app
+  refuses first with that reason and shows the forms only in advanced mode
+  (`qos-advanced`, 13 Dec 2026, 4.1.9.92).
+- **VLAN rate limit over SNMP.** createAndGo of .2 true, .3, .4 and .5 in one
+  PDU made the row on .253, a plain SET of .2 to .4 changed it, and destroy
+  removed it. Running shows it only as a `snmp-server set
+  rlPolicyVlanConfigurationTable ...` line, so the CLI has no command of its
+  own for it, and the unit (the MIB says bits a second; the GUI says kb/s)
+  is not proven. The app writes the value as given in kb/s.
 
 ## RMON and sFlow (`switch-monitor.js`, `37-monitor.js`)
 
@@ -1004,6 +1188,14 @@ Read on .253 (C1300-24MGP-4X, 4.1.9.92), 2 Dec 2026, with GET and GETNEXT only.
 - **PoE 802.3bt** is rlPethPseBtPortTable (V.151.1.1), one row per PoE port
   (24 on .253): pair set A from column 2, pair set B from column 11, the
   method in column 19, status text in columns 20 and 21.
+- **PoE allocated by negotiation** is rlPethPsePortTable (V.108.1.1)
+  column 17 (rlPethPsePortNegotiationAllocatedPower, mW) and column 18 (the
+  protocol: 0 none, 1 CDP, 2 LLDP, 3 and 4 the same expired). Read on .253
+  on 9 Dec 2026 by the lab test `poe-alloc-probe`: the one powered device
+  (a phone on port 53) read 6700 mW by CDP, with an operational limit
+  (column 9) of 7000 mW from its class 2; every other port read 0 and 0.
+  Health's PoE card shows column 17 as Allocated, and the operational limit
+  "by class" for a port delivering power with no negotiation.
 - **Port errors** are dot3StatsTable (1.3.6.1.2.1.10.7.2.1), answered as
   Counter64, all zero on .253. Column 2 (alignment errors) does not answer.
 - **Queue statistics** are V.233.2.1, indexed ifIndex.queue(1 to 8).1, Counter64
@@ -1397,6 +1589,56 @@ The reader walks column 4 only (ten rows of read-ahead land in column 5)
 and asks for column 18 by GET, row by row, so no request comes near them.
 A test checks it.
 
+### Passwords and accounting (v2.105)
+
+Read on .253 (C1300-24MGP-4X, 4.1.9.92), 13 Dec 2026, lab probe
+`aaa-password-probe` (read only; with `--aging` password expiry turned to
+365 days for a moment and back):
+
+- `rlAAAPasswordHistory` (V.79.75, 0..24): 0, off. The app sets it as the
+  sign-in setting `passwordHistory`, 1 to 24 or 0.
+- `rlAAAPasswordComplexityNotOldPasswordEnabled` (V.79.63, TruthValue): 1.
+  It only applies with password complexity on, so the app names it in the
+  password rules only then.
+- `rlAAAPasswordRecoveryDisable` (V.79.70, TruthValue): 2, false, so password
+  recovery from the console at boot works and keeps the configuration. True
+  makes a recovery erase the configuration (CLI `no service
+  password-recovery`). The app shows "Password recovery" on, the inverse.
+  Changing it once, then setting it back a second later, both took.
+- `rlAAAAccountingMngMethod` (V.79.55) and `rlAAAAccountingDot1xMethod`
+  (V.79.56), `RlAAAAccountingMethod` none(1), radius(2), tacacs(3): both 1.
+  `rlAAAAccountingDot1xInterimUpdateInterval` (V.79.89, minutes, 0 off): 0.
+  The app offers RADIUS or none for 802.1X, as the switch's RADIUS client
+  page does.
+- `rlAAACommandsAuthorizationConsoleEnable` and
+  `...ConfigContextEnable` (V.79.91, .92, TruthValue): both 2, false. Shown
+  under the sign-in methods only where command authorization asks a server.
+- `rlAAALocalUserTable` (V.79.17.1) column 9, the date the user's password
+  was set, is an OCTET STRING "08-Dec-2026"; column 8, its expiry date, is
+  empty until password expiry is on, then the set date plus the expiry days
+  ("08-Dec-2027" with 365 days); column 7 then holds the days. The app shows
+  both as yyyy-mm-dd. Columns 2, 10 and 11 (password, salt, hash) are never
+  read.
+- Password expiry changes only the local users: the enable passwords
+  (`rlAAASysPassStatTable` V.79.49, 15 levels) and the line passwords
+  (`rlAAALineTable` columns 21 to 27) kept 0 days and empty dates. Neither
+  is shown.
+- **"Configuration data-base could not be locked".** In the first two lab
+  runs of `aaa-settings` and `signin` (13 Dec 2026) .253 answered
+  ResourceUnavailable with that reason to a SET that works at other times:
+  once after a password recovery change, once after some eight AAA writes
+  inside a second (the delay, the history, the interim update). Lab tests
+  of other threads were writing to .253 at the same time, one of them
+  copying its configuration, which likely held the database. It held for a
+  few seconds and nothing was changed; the same SET a little later took, and
+  a third run with nothing else writing met no lock.
+  Busy, not refused: every SET (`snmpx.Session.Set`) now sends a PDU so
+  refused again, once a second, for up to about 30 seconds.
+- Also answered, not used: the RADIUS and TACACS+ default source addresses
+  (V.80.6, .80.9, V.79.40.6, .40.8, all zero), `rlAAARetries` 3, and the
+  older non-Inet server tables (V.80.7, V.79.40.7), which answer only with a
+  server set and duplicate the Inet tables the app uses.
+
 ## Auto-provisioning (`switch-system.js`, v2.24)
 
 Read on .253 (4.1.9.92), 3 Dec 2026, as it left the factory: DHCP option 67
@@ -1411,16 +1653,63 @@ Set on .253 (4.1.9.92), 4 Dec 2026, `scripts/switch-test-autoprov.js`:
 option 67 and auto-update each took one SET to off, read back, and were put
 back on.
 
-Plug and Play is shown only. The MIB's only writable admin state is in the
-static table (V.234.6.1 column 28, enable 0 / disable 1, owner column 29).
-On .253: row 2 (current) answered wrongValue, alone and with owner static
-(2). Row 1 (next) took disable without an error, but read enable (0) again
-at once and for the 30 s after, and the state in force (V.234.1.1.28) and
-`rlPNPState` (discovery) did not change (`scripts/switch-probe-pnp.js`).
-`rlPNPResume` (V.234.2) answered commitFailed: "PnP resume cannot be
-configured in the middle of session or discovery states". The MIB supports
-the write; the switch does not keep it; cause unknown. The CLI's
-`no pnp enable` is the way to turn it off.
+Plug and Play on and off (v2.93), proven on .253 (4.1.9.92, two-unit stack),
+9 Dec 2026, with the lab probe `pnp-probe`: the only
+writable admin state is in the static table (V.234.6.1 column 28, enable 0 /
+disable 1, owner column 29, `RlOwnerType` default 1 / static 2).
+- **Off**: row 1 (next) column 28 = 1 **with** column 29 = 2 (owner static)
+  in one PDU. Taken at once: both rows of both tables read disable, owner
+  static, `rlPNPState` disabled (5), still so 5 s later, and running shows
+  `no pnp enable`. This is exactly the row the switch's own `no pnp enable`
+  leaves (merged into running in the same probe, as the oracle).
+- Refused or ignored: column 28 = 1 alone on row 1 (taken, nothing changes:
+  the 4 Dec finding); adding rowStatus active (1) to either form (taken,
+  the static row reads disable, nothing in force changes); anything on row 2
+  (current): wrongValue; `rlPNPResume` = 1 during discovery: commitFailed;
+  `rlPNPAdminStateOwner` (V.234.1.1.29) notWritable.
+- **On**: row 1 column 28 = 0 alone. PnP goes back to discovery (1) at once
+  and the owner columns read default (1) again.
+The 4 Dec note that the switch "does not keep it" was the missing owner.
+On and off waits for the look in progress: while `rlPNPState` is discovery
+(1), the off write lands at once in the static table, in
+`rlPNPParamsTable` row 1 (next) and in running (`no pnp enable`), but row 2
+(current) and `rlPNPState` follow only when that look ends: 0 to more than
+20 s on .253 (9 Dec, `pnp-settings-probe --dhcp`). Between sessions it is
+immediate. So the app reads on and off from row 1 and shows "Turning off"
+until row 2 agrees.
+
+The other Plug and Play settings (the PNP Settings page), proven on
+.253 (4.1.9.92, two-unit stack), 9 Dec 2026, with the lab probe
+`pnp-settings-probe` (and `--revert`, `--verify`), all on the static table's
+row 1 (next); the switch copies each to row 2 and to `rlPNPParamsTable` at once
+(a timer's row 2 in force only after the session ends):
+- **Set by hand**: the value **with its owner column static (2)** in one PDU.
+  Unsigned32 columns (ports, timers) take Gauge32 only (Integer: wrongType).
+  Running then shows the switch's own command: `pnp transport http|https
+  <server> [port <n>]`, `pnp discovery timeout <t> <factor> <max>`,
+  `pnp reconnect interval <s>`, `pnp watchdog timeout <s>`.
+- **Back to the default** (from DHCP option 43): the default value **with
+  its owner delete (5)** in one PDU. The owner then reads default (1), the
+  value reads the default and the running line is gone. Owner delete alone
+  resets the table but leaves running as it was; the value alone clears
+  running but leaves the owner static; any PDU with owner default (1) is
+  taken and ignored by the table while its value still reaches running. So
+  only value + owner delete leaves the two agreeing.
+- **Transport**: protocol column 5 (http 0, https 1), its port (7 HTTP or 9
+  HTTPS) and owners 6, 8 or 10; the server is columns 2 and 3 as an
+  InetAddress: ipv4 (1), ipv6 (2), ipv6z (4: the 16 bytes and the VLAN
+  interface's ifIndex, 100000 + VLAN - 1, shown as `fe80::10%vlan1`) or dns
+  (16). Default: dns "pnpserver", http, 80 and 443, each owner delete; the
+  static row then reads type 0 and an empty address (owner column 4 keeps
+  reading static, so the app tells set-by-hand from the type).
+- **User**: name column 11 with owner 12, password column 13 with owner 14
+  (written, never read). The switch's own `pnp device username ... password
+  ...` (merged into running in the probe as the oracle) leaves exactly the
+  row the SNMP write does, and neither shows a line in the running
+  configuration. Default: empty values with owners delete, as `no pnp
+  device` leaves it.
+- `rlPNPTimerRemainder` (V.234.5) counts down the seconds to the next look
+  while PnP waits; the app shows it.
 
 ## What LLDP sends (`switch-ports.js`, v2.25)
 
@@ -1628,6 +1917,18 @@ what the reader asks).
   rlPhyTestGetTable has no rows for ifIndex 49 to 52 (`show fiber-ports
   optical-transceiver` printed N/A for each). ifOperStatus is down(2), the
   same as an empty port.
+- **SFP modules on a stack, and the PID** (9 Dec 2026, `lab sfp-probe`, read
+  only). .253 as a stack had a Cisco SFP-10G-SR in te1/0/1 (row 1.5.49) and
+  in te2/0/1 (row 2.5.101), both ports in use for stacking. Stacking ports are
+  not in rlifPresentTable, so the page's port list cannot name them; IF-MIB
+  ifName (te1/0/1, te2/0/1) can, so the reader GETs it for each module's port.
+  ProductNumber (column 9) and PartNumber (column 11) differ between the two
+  identical modules (66b40c6d558fac / 07b0eeb6919de5, 0b8f8996 / 31cd02e0),
+  so neither holds the PID. A walk of mib-2 (89,557 objects) found no value
+  holding "SFP-10G", "GLC-", the PID or a serial number. A walk of
+  enterprises (149,706 objects) found none either, though it also missed the
+  serial numbers the parts list holds, so that walk ended early. The PID
+  `show inventory` prints is still not found over SNMP.
 - **Hardware tables** are rlSysmngTcamAllocationsTable (V.204.1.1.1), indexed
   by the profile name (length-prefixed) and the pool (router 1, iscsi 2,
   voip 3, misc 4): tcam0/misc 122 in use of 938 (36 set by configuration),
@@ -1636,3 +1937,245 @@ what the reader asks).
   non-IP 36 of 938. Columns 8 to 11 are next hops (991 at most, 2 in use) and
   are not shown. rlSysmngResourcePerUnitTable (V.204.5) repeats the same per
   unit and is not read.
+
+## Stacks (`go/internal/health/stack.go`, `33-shell.js`, `11-panel-bodies.js`, v2.87)
+
+Read-only recording of .253 as a stack of two C1300-24MGP-4X on firmware
+4.1.9.92, 8 Dec 2026 (the lab test `stack-record`, kept as
+`test/fixtures/live/switch-stack-agent.json`):
+
+- Every unit has 52 ifIndexes: unit 1 is 1-52, unit 2 is 53-104 (gi2/0/1 is
+  53, te2/0/1 is 101). IF-MIB lists all eight possible units (up to 416);
+  `rlifPresentTable` keeps the absent units' rows as notPresent, and the
+  collection drops them as before. A port's bridge port is still its
+  ifIndex, so every port list bitmap works unchanged.
+- The ports in use for stacking are not in `rlifPresentTable` at all
+  (te1/0/1-2 and te2/0/1-2 here), so they never show as ports. IF-MIB
+  `ifName` still names them.
+- `rlPhdStackTable` has one row per fitted unit (product, software, MAC).
+  `rlPhdModuleTable` gives each unit's role (`rlPhdModuleRole`: 2 controller,
+  the active unit; 3 backup, the standby) and first ifIndex. Its first index
+  arc was 1 for both units, so the unit is taken from the starting port's
+  name.
+- `rlCascadeTable` (by ifIndex) gives each stacking port's state (the MIB's
+  CascadePortState: 3 active, 2 down), speed and the unit and port at the
+  other end: te1/0/1 to te2/0/1 at 10G here. `rlStackTopology.0` is 1, chain.
+- `rlPhdUnitEnvParamTable` (by unit) gives each unit's temperature with its
+  own warning and critical thresholds (74/79 °C on unit 1, 112/116 °C on
+  unit 2), its supply, fan and uptime. `rlEnvMonFanStatusTable` and
+  `rlEnvMonSupplyStatusTable` name their rows per unit (fan1_unit2).
+- entPhysical indexes carry the unit in their top bits (unit << 26):
+  sensors 68420481-5 are unit 1's, 135529345-9 unit 2's.
+- PoE: `pethMainPseTable` has a row per possible unit (8); the two real ones
+  are 375 W each, so the budget shown is 750 W. `pethPsePortTable` is indexed
+  unit.ifIndex (2.53 is gi2/0/1).
+- Firmware: `rndImageInfoTable` and `rndActiveSoftwareFileTable` answer for
+  unit 1 only on the stack; the units share one image.
+
+### More stack reads and the stack's actions (`reads/stack_write.go`, v2.88)
+
+Same stack and firmware, 8 Dec 2026 (the read-only recording and the lab
+test `stack-actions`):
+
+- Reads: `rlPhdUnitGenParamTable` (by unit) gives the serial, hardware
+  version and boot version (2.0.18 on both units);
+  `rlPhdUnitEnvParamFan1Speed` is the fan in rpm (2250 and 2025), not a data
+  rate as the formatter reads the name; `rlPhdUnitStackPortTable` (unit.ifIndex)
+  lists the ports that can stack (te N/0/1-4); `rlStackActiveUnitIdAfterReset`
+  (by the unit's number now) is its number after its next restart.
+- Flash a unit's lights: `rlPhdPhyLedStackUnit`, `rlPhdPhyLedPattern` 1
+  (blink) and `rlPhdPhyLedTimeout` (2-60 s) in one PDU. The switch takes it;
+  `rlPhdPhyLedTimeRemaining` reads the seconds left and is 0 once they run out.
+- Renumber: `rlStackActiveUnitIdAfterReset.2` = 8 was taken and read back,
+  then put back to 2. It was not left in place across a restart.
+- Restart one unit: `rlPhdStackReloadUnit` = 2 restarted unit 2 only. The
+  stack kept answering through the active unit, and unit 2 was back as
+  standby after about 90 s.
+- Make a unit active: `rlPhdForceControllerUnit` = 2. The switch stopped
+  answering for parts of the next 6 minutes (unit 1 restarted) and settled
+  with unit 2 active and unit 1 standby. Moving it back to unit 1 took about
+  2 minutes. Nothing was lost from the running configuration.
+- `rlIfClearStackPortsCounters` (`.101.54.16.0`, TruthValue, read-write in
+  the MIB) is refused: NotWritable, "Set function was not bound to variable".
+  Tried with the value 1 (true) only, the one value that asks for the clear.
+  The MIB supports it; this firmware has no setter for it. The app does not
+  offer it; `stack-actions` tries it each run and says whether that changed.
+  The stacking ports' IF-MIB counters read 0 octets in, so they carry no
+  traffic counts to clear.
+- Stack order: built in v2.98, see below.
+
+### Stack ports and automatic numbering (v2.89)
+
+Same stack and firmware, 8 Dec 2026 (the lab test `stack-probe`, after Joe
+chose te1 and te3 for both units in the switch's web page):
+
+- `rlCascadeAdminIndexList` (`rlCascadeAdminTable`, by unit; "after reset"
+  in the MIB) read 00000000000003000000000000000000 with te1 and te2 chosen,
+  and 00000000000005000000000000000000 with te1 and te3. It is a bit map of
+  the unit's own port numbers, the lowest bit of each byte first: port p is
+  bit p-1 (te1 is port 49, bit 48, byte 6 bit 0). Unit 2 uses the same bits
+  for its own te1 to te4 (ifIndex 101 to 104), so the ifIndex is the unit's
+  first ifIndex (`rlPhdModuleStartingPort`) plus the bit.
+  `rlCascadeSupportedPortList` in the same table is an ordinary PortList
+  (highest bit first, by ifIndex): f0 in byte 6 on unit 1, 0f in byte 12 on
+  unit 2.
+- `rlCascadeAdminUnitId` 0 means every unit, by the MIB; the app sets each
+  unit's row instead, all in one PDU.
+- `rlStackActiveUnitIdAfterReset` took 0 and read it back: 0 is the auto
+  setting in the MIB's range (0..255). Joe: unit numbers must all be
+  different, or all auto; two units on one number do not form a stack.
+- The locator's lights are green (Joe, at the switch). The app only sets the
+  pattern (blink); there is no colour object to set.
+
+### Stack order (v2.98)
+
+Same stack, firmware 4.1.9.92, 9 Dec 2026 (lab tests `stack-probe --order`
+and `stack-actions`, section 3d):
+
+- `rlPhdStackOrderTopUnit` (`.101.53.16.0`) and `rlPhdStackOrderBottomUnit`
+  (`.101.53.17.0`) read 0 and 0 (not set). Setting top 2 and bottom 1 is
+  accepted, together in one PDU or one at a time, and reads back; 0 and 0
+  put back is accepted too. The app reads them into `stackOrder`: a top
+  unit set on the switch starts the stack picture, which otherwise follows
+  the stack cables (v2.99). Since v2.99 the app does not set them (Joe: not
+  needed). The one-off lab probe that tried them (`stack-probe --order`)
+  was removed in the 15 Dec 2026 cleanup; it is in git history.
+- Setting them changes nothing else that SNMP shows: `rlPhdStackOrderTable`
+  (`.53.6`) stays empty and `rlPhdStackOrderPermutation` (`.53.18.0`) stays
+  `01 02 ff 00`.
+- `rlPhdStackReorder` (`.53.7.0`) = 1 and a write of the permutation
+  (`02 01 ff 00`) are both refused: NotWritable, "Set function was not bound
+  to variable". The MIB has them read-write; this firmware has no setter.
+  The app does not use them.
+
+
+## PoE power over time on a stack (`collector/probe.go`, v2.103)
+
+`pethMainPseTable` has one row per PSE group, and a stack has a group for each
+unit: the recorded two-unit stack (.253, 4.1.9.92) answers eight rows, groups
+1 and 2 at 375 W and groups 3 to 8 at 1 W with oper status faulty(3) and 0 W
+drawn (the units not fitted; `dropSmallPse` already leaves them out of the
+budget). The 30-second probe used to GET `pethMainPseConsumptionPower.1` only,
+so on a stack the history counted unit 1 alone every 30 s and both units at
+each full read (which adds every row), and the PoE graph jumped between the
+two. The probe now walks the column (one GETBULK, at most 8 rows) and records
+the total. The read-only lab probe `poe-total-probe` checked it on the switch
+(removed in the 15 Dec 2026 cleanup; it is in git history).
+
+## IPv6 first hop security (`reads/fhs.go`, `44-fhs.js`, v2.105)
+
+`CISCOSB-IPV6FHS-MIB` (`rlIpv6Fhs`, `1.3.6.1.4.1.9.6.1.101.215`), proven on .253
+(C1300-24MGP-4X, 4.1.9.92) on 13 Dec 2026 with `fhs-probe` and the `fhs` lab
+test (43 of 43 checks, RESTORED OK).
+
+- Groups: 1 first hop security, 2 ND inspection, 3 RA guard, 4 neighbor binding
+  integrity, 5 DHCPv6 guard, 6 IPv6 source guard. In each, `.6.1` row 1 holds the
+  VLANs the feature is on for, as four 128-byte bit lists (columns 2 to 5: VLANs
+  1-1024, 1025-2048, 2049-3072, 3073-4094). Writing the whole list back with one
+  bit changed is taken, and reads back. With a feature on, the running config
+  shows it under `interface vlan N`.
+- One GET of all 24 lists is too big for the switch's answer (`tooBig`). The app
+  reads one feature (four lists) per GET.
+- Built-in policies: `port_default` and `vlan_default` in each feature (source
+  guard: `port_default` only); `vlan_default`'s VLAN lists are all ones. Writing a
+  policy's own VLAN list back is refused with "Policy port_default cannot be
+  attached". The app shows policies and their attachments read only.
+- Switch-wide settings (each set in its own PDU, read back): -1 is "inherit" and
+  only appears in policies; -2 is "no limit" for the binding limits and the
+  minimum ND security level and the DHCPv6 preference range. RA guard hop limits
+  use 0 for off; RA flags 0 off, 1 must be off, 2 must be on; router preference
+  0 off, 1 low, 2 medium, 3 high. The app refuses a minimum above its maximum
+  before sending anything, and raises the maximum first when both go up.
+- `.1.10` (clear the per-port counters, 0 = all ports) and `.1.12` (clear the
+  error counters, true) are taken. The per-port counters (`.1.8`, 41 columns,
+  one row per port) are read only while a feature is on, and only for present ports.
+- With RA guard, ND inspection and neighbor binding on for VLAN 1 for 30 s, no
+  bindings appeared in `.4.7`: the lab has no IPv6 hosts on that VLAN, so the
+  binding and prefix tables are proven empty, not proven with rows.
+
+## STP global and bridge settings, LLDP Properties and Port Settings link fields
+
+Proven on .253 (C1300-24MGP-4X, 4.1.9.92) on 14 Dec 2026 with the
+`page-settings` lab test (45 of 45 checks, RESTORED OK, nothing saved, no reboot). The running
+config had unsaved changes before the test (pre-existing) and after.
+
+- STP global (`rlStp` `.57.2`): `.25` loopback guard and `.21` BPDU handling
+  while STP is off (TruthValue: 1 filtering, 2 flooding) are taken and read back.
+  `dot1dStpPathCostDefault` (`17.2.18`: 1 short, 2 long) is taken.
+- Bridge timers (`17.2.12` max age, `.13` hello, `.14` forward delay) are in
+  hundredths of a second. The app holds the 802.1D rule
+  2 x (forward delay - 1) >= max age >= 2 x (hello + 1) itself, against the
+  current values, before sending (a max age of 40 is stopped by the app; what
+  the switch answers to it was not tried). All changed timers go in one PDU:
+  max age 18 with forward delay 14, from 20 and 16, is taken in one PDU.
+- STP per port (`rlStpPort` `.57.2.13.1`, indexed by bridge port): column 9 root
+  guard (TruthValue) and column 4 BPDU handling (0 flooding, 1 filtering,
+  2 use global) are taken.
+- LLDP (`lldpConfig` 1.0.8802.1.1.2.1.1): `.1` TLV advertise interval 5-32768,
+  `.2` hold multiplier 2-10, `.3` reinit delay 1-10, `.4` transmit delay 1-8192,
+  `.5` notification interval 5-3600. The app stops a transmit delay above a
+  quarter of the advertise interval before sending (802.1AB rule; the switch's
+  own answer was not tried). Interval 40 with delay 10 is taken in one PDU. `rlLldp`
+  `.110.1.1.3` frames handling while LLDP is off (1 filtering, 2 flooding),
+  `.110.1.1.5` chassis ID (4 MAC address, 7 host name) and
+  `lldpXMedFastStartRepeatCount` (Unsigned32, 1-10) are taken.
+- Port Settings link fields (`swIfTable` `.43.1.1`, by ifIndex):
+  - `.45` preference mode (1 master, 2 slave) and `ifLinkUpDownTrapEnable`
+    (1 on, 2 off) are taken.
+  - `.40` auto advertisement is a 3-byte bit list (bit 0 = default / max
+    capability, then 10 half, 10 full, 100 half, 100 full, 1000 full, ...). The
+    switch's own value on a port is `bd0000` (default plus every speed the port
+    has, `.46` = `3d0000`). Writing `800000` (default alone) is taken and reads
+    back as `bd0000`. A single speed (`050000`) is taken and reads back as sent.
+    `.41` (operational advertisement) reads `400000` (unknown) while the link is down.
+  - `.5` back pressure (1 on, 2 off): refused with GeneralError while EEE is on
+    for the port ("EEE Enable prevents executing BackPressure Enable"). With
+    EEE off on the port, back pressure 1 and back to 2 are taken. The app
+    locks the field with that reason while the port's EEE is on.
+
+## Statistics under Watch (`reads/stats.go`, `health/collect.go`, `45-statistics.js`)
+
+From the full OID survey of .253 (C1300-24MGP-4X, 4.1.9.92, 11 to 13 Dec 2026),
+read with GET and GETNEXT only. These are the switch web page's Status and
+Statistics readings and its QoS Statistics; the app shows each on its own page
+under Watch > Statistics, named as the switch names it.
+
+- **Port Utilization** is not a table on the switch. The app works it out from
+  ifHCInOctets and ifHCOutOctets (ifXTable 6 and 10, read in the interfaces walk as
+  rlifPresent columns 28 and 32) of two full reads: change in bytes × 8 over the
+  seconds between them, over ifHighSpeed. A counter that went back, or a port with
+  no speed, shows no value.
+- The `statistics` lab test (14 Dec 2026) read /api/stats/status against direct
+  GETs of ifHCInOctets, ifHCInUcastPkts, ifHCOutOctets and etherStatsPkts: each
+  app value was at or just below the switch's own. .253 then listed 52 ports and
+  Po1 (53 interface rows), and Port Utilization came back for 54 interfaces.
+- **Interface** is ifXTable columns 6 to 13 (64-bit octets and unicast,
+  multicast and broadcast packets, in and out). Every table here answers for the
+  whole ifIndex space (424 rows), so the reader GETs the present ports and Po1 to
+  Po8 (ifIndex 1000 up) instead of walking.
+- **Etherlike** is dot3StatsTable columns 3, 4, 8, 9, 13 and 16 with
+  dot3PauseTable 3 and 4 (pause frames in and out).
+- **RMON Statistics**: etherStatsTable (RMON-MIB) has one row per interface,
+  indexed by the ifIndex itself; column 2 (the data source) is ifIndex.N. The
+  reader keeps a row only when that holds.
+- **802.1x EAP** is ieee8021XEapolStatsTable (1.3.111.2.802.1.1.15.1.5.1.1),
+  one row per port, read only while dot1xPaeSystemAuthControl.0 is 1. The last
+  frame's source (column 12) reads all zeros when no frame came; the app shows
+  nothing then.
+- **GVRP** is rlPortGvrpStatisticsTable (V.64.4.1, columns 1 to 6 received, 7 to
+  12 sent) and rlPortGvrpErrorStatisticsTable (V.64.5.1), by bridge port. Both
+  are empty while dot1qGvrpStatus.0 is 2 (off, as on .253), so the reader skips
+  them and the page says GVRP is off. The `statistics` lab test (14 Dec 2026)
+  turned GVRP on, then also dot1qPortGvrpStatus for port 1: both tables stayed
+  empty (no GVRP neighbour in the lab), so the rows are Empty, not proven.
+- **sFlow Statistics**: rlSflowInterfaceStatisticsTable (V.147.1.1) has 416 rows,
+  index 11.ifIndex OID.port. The reader GETs columns 2 and 3 (packets sampled,
+  datagrams sent) for the present ports only. The sFlow pane under Monitor uses
+  the same read.
+- **Buffer Statistics** come from the capture points the app already reads: the
+  buffer size is in MB and the used size in KB, so 20 MB shows as 20,480 KB, as
+  the switch's page does.
+- **QoS Statistics**: rlQosSinglePolicerStatisticsTable (V.88.35.2.1, by ifIndex
+  and policer) and rlQosAggregatePolicerStatisticsTable (V.88.35.3.1) are empty in
+  basic QoS mode; the switch's page then says the device is not in advanced mode,
+  and so does the app. Rows with counters are not proven yet (rule 5).

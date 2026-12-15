@@ -1,7 +1,6 @@
-// Package api is the pilot's HTTP server: the request guard and security
-// headers every answer gets (request-guard.js, security-headers.js), saved
-// credentials filled into a request's target (credentials.js), and the
-// pilot routes.
+// Package api is the app's HTTP server: the request guard and security
+// headers every answer gets, saved credentials filled into a request's
+// target, and every route.
 package api
 
 import (
@@ -9,6 +8,7 @@ import (
 	"encoding/json"
 	"github.com/josvitt/sbs-management-tool/go/internal/appfiles"
 	"github.com/josvitt/sbs-management-tool/go/internal/collector"
+	"github.com/josvitt/sbs-management-tool/go/internal/dashkey"
 	"github.com/josvitt/sbs-management-tool/go/internal/store"
 	"io"
 	"log"
@@ -48,6 +48,59 @@ type Server struct {
 	Updater    *updater.Updater    // updater.js
 
 	restart chan int // the updater's exit code 75
+
+	key string // the dashboard key, once RequireKey is called (internal/dashkey)
+}
+
+// RequireKey makes every API, terminal and stream call carry key, in the
+// dashboard's cookie or the X-SBS-Key header. The page and its files stay
+// open, so a browser without the key can say how to open the dashboard.
+func (s *Server) RequireKey(key string) { s.key = key }
+
+// keyCookieAge is how long the browser keeps the key: 400 days, the most
+// Chromium keeps any cookie. Each open of the page starts it again.
+const keyCookieAge = 400 * 24 * 60 * 60
+
+func (s *Server) setKeyCookie(w http.ResponseWriter) {
+	http.SetCookie(w, &http.Cookie{Name: dashkey.CookieName(s.key), Value: s.key, Path: "/",
+		MaxAge: keyCookieAge, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+}
+
+// keyGate answers a request the key decides, and says whether it did: an
+// address with ?key= sets the cookie and goes on to the same address
+// without it; an API, terminal or stream call without the key is refused.
+func (s *Server) keyGate(w http.ResponseWriter, r *http.Request) bool {
+	if s.key == "" {
+		return false
+	}
+	q := r.URL.Query()
+	if got, ok := q[dashkey.Query]; ok && (r.Method == http.MethodGet || r.Method == http.MethodHead) && !strings.HasPrefix(r.URL.Path, "/api/") {
+		if len(got) == 1 && dashkey.Equal(got[0], s.key) {
+			s.setKeyCookie(w)
+		} else {
+			log.Printf("[guard] Wrong dashboard key in the address of %s", r.URL.Path)
+		}
+		q.Del(dashkey.Query)
+		to := r.URL.Path
+		if e := q.Encode(); e != "" {
+			to += "?" + e
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		http.Redirect(w, r, to, http.StatusSeeOther)
+		return true
+	}
+	ok := dashkey.FromRequest(r, s.key)
+	if !ok && (strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/internal/") || terminal.IsUpgrade(r)) {
+		w.Header().Set("Cache-Control", "no-store")
+		fail(w, http.StatusUnauthorized, "This needs the dashboard key. Open the dashboard from the app's icon by the clock, "+
+			"or run the program with -link to print the address to open.")
+		return true
+	}
+	if ok && r.URL.Path == "/" && r.Method == http.MethodGet {
+		// The page opened with the key: keep it another 400 days.
+		s.setKeyCookie(w)
+	}
+	return false
 }
 
 // New makes the server for an install folder.
@@ -95,6 +148,35 @@ func hostOnly(h string) string {
 	return h
 }
 
+// localSuffixes are the domains this computer's name may carry and still be
+// accepted without SBS_ALLOWED_HOSTS. Each is reserved for local use and
+// cannot be registered on the public internet, so a page cannot rebind a
+// name under it to this server. Any other domain, such as the company's own,
+// goes in SBS_ALLOWED_HOSTS: accepting "<name>.<anything>" would let
+// "<name>.attacker.example" through.
+var localSuffixes = []string{"local", "lan", "home", "home.arpa", "internal", "localdomain"}
+
+// isOwnName reports whether host is this computer's name me, alone or under
+// one of localSuffixes.
+func isOwnName(host, me string) bool {
+	if me == "" {
+		return false
+	}
+	if host == me {
+		return true
+	}
+	rest, ok := strings.CutPrefix(host, me+".")
+	if !ok {
+		return false
+	}
+	for _, s := range localSuffixes {
+		if rest == s {
+			return true
+		}
+	}
+	return false
+}
+
 func isAllowedHost(hostHeader string) bool {
 	host := hostOnly(hostHeader)
 	if host == "" {
@@ -106,11 +188,8 @@ func isAllowedHost(hostHeader string) bool {
 	if host == "localhost" || strings.HasSuffix(host, ".localhost") {
 		return true
 	}
-	if me, err := os.Hostname(); err == nil {
-		me = strings.ToLower(me)
-		if host == me || strings.HasPrefix(host, me+".") {
-			return true
-		}
+	if me, err := os.Hostname(); err == nil && isOwnName(host, strings.ToLower(me)) {
+		return true
 	}
 	for _, x := range strings.Split(os.Getenv("SBS_ALLOWED_HOSTS"), ",") {
 		if x = strings.ToLower(strings.TrimSpace(x)); x != "" && x == host {
@@ -120,7 +199,7 @@ func isAllowedHost(hostHeader string) bool {
 	return false
 }
 
-// refusal is request-guard.js refusal: why a request is refused, or "".
+// refusal is why a request is refused, or "".
 func refusal(r *http.Request) string {
 	if !isAllowedHost(r.Host) {
 		return `Host "` + hostOnly(r.Host) + `" is not a name for this server. ` +
@@ -162,6 +241,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.Set("Cross-Origin-Opener-Policy", "same-origin")
 	h.Set("Cross-Origin-Resource-Policy", "same-origin")
 	h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()")
+	if s.keyGate(w, r) {
+		return
+	}
 	if terminal.IsUpgrade(r) {
 		s.Terminals.ServeHTTP(w, r)
 		return

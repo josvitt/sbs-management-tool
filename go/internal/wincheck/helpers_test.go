@@ -4,6 +4,7 @@ package wincheck
 
 import (
 	"encoding/json"
+	"github.com/josvitt/sbs-management-tool/go/internal/dashkey"
 	"io"
 	"net"
 	"net/http"
@@ -35,6 +36,24 @@ type reply struct {
 func get(url string) *reply {
 	c := http.Client{Timeout: 3 * time.Second}
 	r, err := c.Get(url)
+	if err != nil {
+		return nil
+	}
+	defer r.Body.Close()
+	b, _ := io.ReadAll(r.Body)
+	return &reply{r.StatusCode, string(b)}
+}
+
+// getAPI is one GET to the API of the app in dir, with its dashboard key
+// (internal/dashkey); nil when nothing answers.
+func getAPI(dir, url string) *reply {
+	req, err := http.NewRequest("GET", url, nil)
+	if err != nil {
+		return nil
+	}
+	req.Header.Set(dashkey.Header, dashkey.Find(dir, nil))
+	c := http.Client{Timeout: 3 * time.Second}
+	r, err := c.Do(req)
 	if err != nil {
 		return nil
 	}

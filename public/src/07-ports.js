@@ -169,6 +169,78 @@
   const FLOW_OPTS = [{ label: 'on', value: 1 }, { label: 'off', value: 2 }, { label: 'auto-negotiation', value: 3 }];
   const MDIX_OPTS = [{ label: 'auto', value: 3 }, { label: 'normal', value: 2 }, { label: 'cross', value: 1 }];
 
+  // The Port Settings page's link fields beyond speed, duplex, flow control
+  // and MDI/MDIX (docs/GUI-PAGES.md, Port Management > Port Settings > Edit):
+  // Link Status SNMP Traps (ifLinkUpDownTrapEnable), Auto Advertisement
+  // (swIfAdminSpeedDuplexAutoNegotiationLocalCapabilities, BITS), Preference
+  // Mode (swIfAutoNegotiationMasterSlavePreference) and Back Pressure
+  // (swIfBackPressureMode). Encoded from what .253 holds (SWITCH-NOTES,
+  // "Port Settings link fields").
+  const LINK_OIDS = {
+    linkTrap: '1.3.6.1.2.1.31.1.1.1.14',               // enabled(1) / disabled(2)
+    advertise: '1.3.6.1.4.1.9.6.1.101.43.1.1.40',      // AutoNegCapabilitiesBits
+    advertiseOper: '1.3.6.1.4.1.9.6.1.101.43.1.1.41',  // read only
+    msPref: '1.3.6.1.4.1.9.6.1.101.43.1.1.45',         // preferMaster(1) / preferSlave(2)
+    backPressure: '1.3.6.1.4.1.9.6.1.101.43.1.1.5'     // enable(1) / disable(2)
+  };
+  // AutoNegCapabilitiesBits positions, in the switch's page's order. Bit 0
+  // (default) is Max Capability: the port offers every speed it has.
+  const ADV_BITS = [[3, '10 Full'], [5, '100 Full'], [2, '10 Half'], [4, '100 Half'], [7, '1000 Full'], [10, '2500 Full'], [9, '5000 Full'], [8, '10G Full']];
+  const ADV_MAX = 0;
+
+  /** The bit positions set in a BITS value given as hex ("bd0000"). */
+  function bitsOfHex(hex) {
+    const out = new Set();
+    const h = String(hex || '').replace(/[^0-9a-f]/gi, '');
+    for (let i = 0; i + 1 < h.length; i += 2) {
+      const b = parseInt(h.substr(i, 2), 16);
+      for (let k = 0; k < 8; k++) if (b & (0x80 >> k)) out.add((i / 2) * 8 + k);
+    }
+    return out;
+  }
+
+  /** A BITS value as hex, `bytes` long (the switch's are 3 bytes). */
+  function hexOfBits(bits, bytes) {
+    const b = new Array(bytes).fill(0);
+    for (const k of bits) if (k >> 3 < bytes) b[k >> 3] |= 0x80 >> (k & 7);
+    return b.map((x) => x.toString(16).padStart(2, '0')).join('');
+  }
+
+  /**
+   * The value Auto Advertisement sends: Max Capability is the default bit
+   * with every speed the port has (what the switch holds for it, "bd0000"
+   * on a 1G copper port); otherwise only the speeds chosen. `caps` is the
+   * port's swIfPortCapabilities as hex.
+   */
+  function advertiseHex(max, chosen, caps) {
+    const bytes = Math.max(3, String(caps || '').replace(/[^0-9a-f]/gi, '').length / 2);
+    if (max) { const all = bitsOfHex(caps); all.add(ADV_MAX); return hexOfBits(all, bytes); }
+    return hexOfBits(chosen, bytes);
+  }
+
+  /** The advertisement in words: "Max Capability" or "100 Full, 1000 Full". */
+  function advertiseWords(hex) {
+    const bits = bitsOfHex(hex);
+    if (bits.has(ADV_MAX)) return 'Max Capability';
+    if (bits.has(1)) return 'not known while the link is down';
+    const w = ADV_BITS.filter(([k]) => bits.has(k)).map(([, label]) => label);
+    return w.length ? w.join(', ') : 'none';
+  }
+
+  /**
+   * The SETs for the link fields that changed, one varbind a step, in the
+   * order the editor applies them: [name, varbind]. was and want hold
+   * linkTrap, msPref and backPressure (numbers) and advertise (hex).
+   */
+  function linkSettingsSteps(ix, was, want) {
+    const steps = [];
+    for (const k of ['linkTrap', 'msPref', 'backPressure']) {
+      if (want[k] != null && want[k] !== was[k]) steps.push([k, { oid: LINK_OIDS[k] + '.' + ix, type: 'Integer', value: want[k] }]);
+    }
+    if (want.advertise != null && want.advertise !== was.advertise) steps.push(['advertise', { oid: LINK_OIDS.advertise + '.' + ix, type: 'OctetString', valueHex: want.advertise }]);
+    return steps;
+  }
+
   // Fetch this one port's physical settings + alias on demand (not polled in
   // bulk). Returns { speed, duplex, autoneg, flow, mdix, alias }.
   // Decode a swIfPortCapabilities BITS varbind into a Set of supported speed
@@ -216,16 +288,21 @@
     const all = { speed: IFSET.speed.oid, duplex: IFSET.duplex.oid, autoneg: IFSET.autoneg.oid,
       flow: IFSET.flow.oid, mdix: IFSET.mdix.oid, alias: IFSET.alias.oid, caps: IFSET.caps.oid,
       voiceEnable: IFSET.voiceEnable.oid, voiceSecure: IFSET.voiceSecure.oid,
-      voiceMembership: IFSET.voiceMembership.oid, voiceQos: IFSET.voiceQos.oid };
+      voiceMembership: IFSET.voiceMembership.oid, voiceQos: IFSET.voiceQos.oid,
+      linkTrap: LINK_OIDS.linkTrap, advertise: LINK_OIDS.advertise, advertiseOper: LINK_OIDS.advertiseOper,
+      msPref: LINK_OIDS.msPref, backPressure: LINK_OIDS.backPressure };
     const oids = Object.entries(all).filter(([k]) => !want || want.has(k)).map(([, oid]) => oid + '.' + ifx);
     const { body: b } = await apiPost('/api/snmp/get', { target: s.target, oids });
     const out = { speed: null, duplex: null, autoneg: null, flow: null, mdix: null, alias: '', speeds: null,
-      voiceEnable: null, voiceSecure: null, voiceMembership: null, voiceQos: null };
+      voiceEnable: null, voiceSecure: null, voiceMembership: null, voiceQos: null,
+      linkTrap: null, advertise: null, advertiseOper: null, msPref: null, backPressure: null, capsHex: null };
     const col = (oid) => oid.split('.').slice(0, -1).join('.');
     const map = { [IFSET.speed.oid]: 'speed', [IFSET.duplex.oid]: 'duplex', [IFSET.autoneg.oid]: 'autoneg',
       [IFSET.flow.oid]: 'flow', [IFSET.mdix.oid]: 'mdix', [IFSET.alias.oid]: 'alias', [IFSET.caps.oid]: 'caps',
       [IFSET.voiceEnable.oid]: 'voiceEnable', [IFSET.voiceSecure.oid]: 'voiceSecure',
       [IFSET.voiceMembership.oid]: 'voiceMembership', [IFSET.voiceQos.oid]: 'voiceQos' };
+    for (const k of ['linkTrap', 'advertise', 'advertiseOper', 'msPref', 'backPressure']) map[LINK_OIDS[k]] = k;
+    const hexOf = (v) => String(v == null ? '' : v).replace(/[^0-9a-f]/gi, '').toLowerCase();
     for (const vb of ((b && b.results) || [])) {
       if (vb.error) continue;
       const k = map[col(String(vb.oid || ''))];
@@ -235,7 +312,9 @@
         // Decode the BITS value into the set of supported speeds. The value may
         // arrive as a hex string, a byte array, or a number; handle each.
         out.speeds = decodeCapsToSpeeds(vb);
-      } else { const n = parseInt(vb.value, 10); out[k] = Number.isFinite(n) ? n : null; }
+        out.capsHex = hexOf(vb.value);
+      } else if (k === 'advertise' || k === 'advertiseOper') out[k] = hexOf(vb.value);
+      else { const n = parseInt(vb.value, 10); out[k] = Number.isFinite(n) ? n : null; }
     }
     return out;
   }
@@ -250,6 +329,9 @@
     aliasIn.value = detail.alias != null ? detail.alias : '';
     aliasIn.placeholder = 'port description';
     grid.appendChild(field('Description', aliasIn));
+    const onOffOpts = [{ label: 'Enable', value: 1 }, { label: 'Disable', value: 2 }];
+    const trapSel = st.linkTrap == null ? null : sel(onOffOpts, st.linkTrap);
+    if (trapSel) grid.appendChild(field('Link Status SNMP Traps', trapSel));
 
     const autoSel = sel(AUTONEG_OPTS, st.autoneg);
     grid.appendChild(field('Auto-negotiation', autoSel));
@@ -271,6 +353,52 @@
       duplexField.title = on ? 'Disable auto-negotiation to set a fixed duplex' : '';
     };
     autoSel.addEventListener('change', syncAuto); syncAuto();
+    // Has the user changed a setting that bounces the link? (Apply asks first.)
+    let linkTouched = false;
+    for (const c of [autoSel, speedSel, duplexSel]) c.addEventListener('change', () => { linkTouched = true; });
+
+    // Auto Advertisement: Max Capability, or the speeds the port offers when
+    // it negotiates (only those it has, from swIfPortCapabilities). Greyed
+    // while auto-negotiation is off, as on the switch's own page.
+    const capBits = bitsOfHex(st.capsHex);
+    const advNow = bitsOfHex(st.advertise);
+    const advOpts = [{ label: 'Max Capability', value: 'max' }].concat(ADV_BITS.filter(([k]) => capBits.has(k) || advNow.has(k)).map(([k, label]) => ({ label, value: String(k) })));
+    const adv = st.advertise == null ? null : checkPick(advOpts, advNow.has(ADV_MAX) ? ['max'] : Array.from(advNow).map(String), 'Auto Advertisement');
+    const advBoxes = adv ? Array.from(adv.node.querySelectorAll('input')) : [];
+    const syncAdv = () => {
+      if (!adv) return;
+      const neg = parseInt(autoSel.value, 10) === 1;
+      const max = advBoxes[0].checked;
+      advBoxes.forEach((b, i) => { b.disabled = !neg || (i > 0 && max); });
+    };
+    if (adv) {
+      const f = field('Auto Advertisement', adv.node);
+      if (st.advertiseOper != null) f.appendChild(el('div', 'card-sub', 'Operational Advertisement: ' + advertiseWords(st.advertiseOper)));
+      grid.appendChild(f);
+      advBoxes[0].addEventListener('change', syncAdv);
+      autoSel.addEventListener('change', syncAdv);
+      syncAdv();
+    }
+    const advWant = () => {
+      if (!adv) return null;
+      const v = adv.values();
+      if (v.indexOf('max') >= 0) return advertiseHex(true, null, st.capsHex);
+      return advertiseHex(false, new Set(v.map(Number)), st.capsHex);
+    };
+    const prefSel = st.msPref == null ? null : sel([{ label: 'Slave', value: 2 }, { label: 'Master', value: 1 }], st.msPref);
+    if (prefSel) grid.appendChild(field('Preference Mode', prefSel));
+    const bpSel = st.backPressure == null ? null : sel(onOffOpts, st.backPressure);
+    if (bpSel) {
+      // The switch refuses back pressure while Energy Efficient Ethernet is
+      // on for the port (SWITCH-NOTES, "Port Settings link fields").
+      const eee = ((((s._ports || {}).data || {}).eee || {}).ports || []).find((x) => x.ifIndex === detail.ifIndex);
+      const f = field('Back Pressure', bpSel);
+      if (eee && eee.admin && st.backPressure !== 1) {
+        bpSel.disabled = true;
+        f.appendChild(el('div', 'card-sub', 'Turn off energy saving (EEE) on this port first: the switch takes back pressure only without it.'));
+      }
+      grid.appendChild(f);
+    }
 
     // Flow control "auto-negotiation" (3) is in the MIB, but the switch
     // refuses it with WrongValue (C1300 4.1.9.92, scripts/switch-test-vlans.js;
@@ -281,8 +409,8 @@
     grid.appendChild(field('MDI/MDIX', mdixSel));
     box.appendChild(grid);
 
-    const { actions, apply, msg } = applyActions('Apply');
-    const setOne = (oid, type, value) => snmpSet(s, { oid, type, value });
+    const { actions, apply, msg } = applyActions('Apply interface settings');
+    const setOne = (oid, type, value) => snmpSet(s, type === 'OctetString' && oid.startsWith(LINK_OIDS.advertise + '.') ? { oid, type, valueHex: value } : { oid, type, value });
     // Build the ordered diff of changed fields -> SET steps. Returns [] when
     // nothing changed. Kept as a function so the no-changes case can short-circuit
     // before the action runs.
@@ -303,11 +431,21 @@
       if (newFlow !== st.flow) steps.push(['flow', IFSET.flow.oid + '.' + ix, 'Integer', newFlow, newFlow]);
       if (newMdix !== st.mdix) steps.push(['mdix', IFSET.mdix.oid + '.' + ix, 'Integer', newMdix, newMdix]);
       if (newAlias !== (detail.alias != null ? detail.alias : '')) steps.push(['alias', IFSET.alias.oid + '.' + ix, 'OctetString', newAlias, newAlias]);
+      // The link fields: one varbind each (linkSettingsSteps), as
+      // [name, oid, type, value, newState] like the rest.
+      const want = { linkTrap: trapSel && parseInt(trapSel.value, 10), msPref: prefSel && parseInt(prefSel.value, 10),
+        backPressure: bpSel && parseInt(bpSel.value, 10), advertise: parseInt(autoSel.value, 10) === 1 ? advWant() : null };
+      if (want.advertise === '' || (want.advertise != null && !bitsOfHex(want.advertise).size)) want.advertise = null;
+      for (const [name, vb] of linkSettingsSteps(ix, st, want)) {
+        steps.push([name, vb.oid, vb.type, vb.valueHex != null ? vb.valueHex : vb.value, vb.valueHex != null ? vb.valueHex : vb.value]);
+      }
       return steps;
     };
-    const ctlByName = { autoneg: autoSel, speed: speedSel, duplex: duplexSel, flow: flowSel, mdix: mdixSel, alias: aliasIn };
-    // The write button: two-tap confirm (a speed/duplex change bounces the link),
-    // then runButtonAction owns the spinner->done/revert lifecycle (standard B6).
+    const ctlByName = { autoneg: autoSel, speed: speedSel, duplex: duplexSel, flow: flowSel, mdix: mdixSel, alias: aliasIn,
+      linkTrap: trapSel, msPref: prefSel, backPressure: bpSel, advertise: adv && adv.node };
+    // The write button: a change to auto-negotiation, speed or duplex bounces
+    // the link, so that asks for a second tap and says why; a description,
+    // flow control or MDI/MDIX change applies on the first tap. Then runButtonAction owns the spinner->done/revert lifecycle (standard B6).
     // run() performs the ordered batch; settle() does the computed re-read and the
     // delayed row refreshes. The detailed per-field failure list still goes to the
     // inline msg div (more useful than a generic toast for a multi-field apply).
@@ -340,11 +478,15 @@
           if (changed.has('flow')) st.flow = steps.find((x) => x[0] === 'flow')[4];
           if (changed.has('mdix')) st.mdix = steps.find((x) => x[0] === 'mdix')[4];
           if (changed.has('alias')) { const a = steps.find((x) => x[0] === 'alias')[4]; st.alias = a; detail.alias = a; }
+          for (const k of ['linkTrap', 'msPref', 'backPressure', 'advertise']) if (changed.has(k)) st[k] = steps.find((x) => x[0] === k)[4];
 
           const reread = new Set();
           if (changed.has('autoneg')) { reread.add('speed'); reread.add('duplex'); }
           if (changed.has('speed')) reread.add('speed');
           if (changed.has('duplex')) reread.add('duplex');
+          // What the port advertises now follows a new advertisement or preference.
+          if (changed.has('advertise') || changed.has('msPref') || changed.has('autoneg')) { reread.add('advertise'); reread.add('advertiseOper'); }
+          if (changed.has('backPressure')) reread.add('backPressure');
           return { ok: failures.length === 0, failures: failures,
             changedControls: steps.map((x) => ctlByName[x[0]]).filter(Boolean),
             reread: Array.from(reread), ix: ix };
@@ -368,8 +510,21 @@
           autoSel.value = String(st.autoneg); speedSel.value = String(st.speed);
           duplexSel.value = String(st.duplex); flowSel.value = String(st.flow);
           mdixSel.value = String(st.mdix); aliasIn.value = st.alias || '';
+          if (trapSel) trapSel.value = String(st.linkTrap);
+          if (prefSel) prefSel.value = String(st.msPref);
+          if (bpSel) bpSel.value = String(st.backPressure);
+          if (adv) {
+            const now = bitsOfHex(st.advertise);
+            advBoxes.forEach((b, i) => { b.checked = i === 0 ? now.has(ADV_MAX) : (!now.has(ADV_MAX) && now.has(Number(b.value))); });
+            syncAdv();
+            const op = adv.node.parentNode && adv.node.parentNode.querySelector('.card-sub');
+            if (op && st.advertiseOper != null) op.textContent = 'Operational Advertisement: ' + advertiseWords(st.advertiseOper);
+          }
 
           syncAuto();
+          // The description shows in the port tables at once.
+          const row = s.health && (s.health.interfaces || []).find((x) => String(x.index) === String(res.ix));
+          if (row) { row.rlifPresentAlias = { value: st.alias || '' }; portRowChanged(s, res.ix); }
           // Update just this port's row in the main table. A short delay lets the
           // link settle; a second read a few seconds later catches the final
           // negotiated speed after renegotiation.
@@ -377,6 +532,9 @@
           setTimeout(() => refreshOnePort(s, res.ix), 6000);
         }
       });
+    }, {
+      when: () => buildSteps(detail.ifIndex).some((x) => (linkTouched && (x[0] === 'autoneg' || x[0] === 'speed' || x[0] === 'duplex')) || x[0] === 'advertise' || x[0] === 'msPref'),
+      explain: 'The link on ' + detail.name + ' drops for a moment while the port settles on the new speed.'
     });
     box.appendChild(actions); box.appendChild(msg);
     return box;
@@ -525,13 +683,9 @@
     grid.appendChild(natField);
 
     // Trunk tagged (multi).
-    const tagSel = el('select'); tagSel.multiple = true; tagSel.size = Math.min(6, Math.max(2, vlans.length));
-    for (const v of vlans) {
-      const o = el('option', '', String(v)); o.value = String(v);
-      if (sw.mode === 'trunk' && sw.tagged.indexOf(v) !== -1) o.selected = true;
-      tagSel.appendChild(o);
-    }
-    const tagField = field('Tagged VLANs (ctrl/cmd-click)', tagSel);
+    const tagPick = checkPick(vlans.map((v) => ({ label: vlanLabel(s, v), value: String(v) })),
+      sw.mode === 'trunk' ? sw.tagged : [], 'Tagged VLANs');
+    const tagField = field('Tagged VLANs', tagPick.node);
     grid.appendChild(tagField);
 
     box.appendChild(grid);
@@ -546,8 +700,8 @@
       natField.style.display = m === 'trunk' ? '' : 'none';
       tagField.style.display = m === 'trunk' ? '' : 'none';
       modeNote.textContent = m === 'routed'
-        ? (wasRouted ? 'Routed port: it has no VLANs. Set its address in IP addressing, on the Configuration page.'
-          : 'Applying makes this a routed port (no switchport): it leaves its VLANs, and its address is then set in IP addressing, on the Configuration page.')
+        ? (wasRouted ? 'Routed port: it has no VLANs. Set its address on IPv4 Interface (Configure, IPv4 Configuration).'
+          : 'Applying makes this a routed port (no switchport): it leaves its VLANs, and its address is then set on IPv4 Interface (Configure, IPv4 Configuration).')
         : (wasRouted ? 'Applying makes this a switchport again and removes the port’s IPv4 address.' : '');
       modeNote.style.display = modeNote.textContent ? '' : 'none';
     };
@@ -569,9 +723,12 @@
     // applies on the first tap, as before.
     const categoryChanges = () => (modeSel.value === 'routed') !== (sw.l2l3 === 'L3');
     const confirmText = () => {
-      if (modeSel.value !== 'routed') return 'Make switchport: removes its IPv4 address';
+      return modeSel.value !== 'routed' ? 'Tap again to make it a switchport' : 'Tap again to make it routed';
+    };
+    const confirmExplain = () => {
+      if (modeSel.value !== 'routed') return 'This removes the IPv4 address from ' + detail.name + '.';
       const vl = Array.from(new Set([].concat(sw.untagged || [], sw.tagged || []).map(String))).filter(Boolean);
-      return 'Make routed: removes ' + detail.name + (vl.length ? ' from VLAN ' + vl.join(', ') : ' from its VLANs');
+      return 'This removes ' + detail.name + (vl.length ? ' from VLAN ' + vl.join(', ') : ' from its VLANs') + '.';
     };
     withConfirm(save, (ev) => {
       const cfg = { ifIndex: detail.ifIndex, mode: modeSel.value, wasRouted: sw.l2l3 === 'L3', before: switchportBefore(s, detail) };
@@ -579,7 +736,7 @@
       if (cfg.mode === 'routed' && cfg.wasRouted) { msg.appendChild(el('div', 'card-sub', 'No changes.')); return; }
       if (cfg.mode === 'trunk') {
         cfg.native = parseInt(natSel.value, 10);
-        cfg.tagged = Array.from(tagSel.selectedOptions).map((o) => parseInt(o.value, 10)).filter(Number.isFinite);
+        cfg.tagged = tagPick.values().map((v) => parseInt(v, 10)).filter(Number.isFinite);
       } else if (cfg.mode === 'access') {
         cfg.access = parseInt(accSel.value, 10);
       }
@@ -618,7 +775,7 @@
         },
         settle: () => new Promise((res) => setTimeout(() => refreshTables(s, ['interfaces', 'portModes', 'portL2L3', 'vlansCurrent', 'vlans', 'sviAddrs', 'portAccessVlan', 'portNativeVlan']).then(res, res), 1200))
       });
-    }, { when: categoryChanges, confirmText, danger: true });
+    }, { when: categoryChanges, confirmText, explain: confirmExplain, danger: true });
 
     return box;
   }
@@ -1047,11 +1204,14 @@
         run: () => apiPost(url, Object.assign({ target: s.target }, body)),
         ok: (res) => res && res.ok && !(res.body && res.body.error),
         error: (res) => (res && res.body && res.body.error) || 'unknown',
-        onApplied: (res) => { appLog('info', 'Port action complete', Object.assign({ host: s.host, port: info.name }, res.body || {})); markConfigDirty(s); },
+        onApplied: (res) => {
+          appLog('info', 'Port action complete', Object.assign({ host: s.host, port: info.name }, res.body || {})); markConfigDirty(s);
+          if (hasIf && url === '/api/port/admin') adoptPortAdmin(s, info.ifIndex, res.body);
+        },
         settle: () => hasIf ? refreshOnePort(s, info.ifIndex).then(() => { setTimeout(() => refreshOnePort(s, info.ifIndex), 3000); }) : Promise.resolve(),
         // When there is no button to flash (shouldn't happen here) or the action
         // wasn't on the keyed table, fall back to the inline text summary.
-        onDone: (res) => { if (!btn) done(describe(res.body || {})); }
+        onDone: (res) => { if (!btn) done(describe(res.body || {})); if (info.onDone) info.onDone(); }
       }).catch(() => { /* toast already shown by the helper */ });
     };
 
@@ -1090,7 +1250,7 @@
           down ? 'danger' : '',
           (down ? 'Shut down ' : 'Turn on ') + info.name,
           risky ? {
-            confirmText: 'Shut down the uplink',
+            confirmText: 'Tap again to shut down the uplink',
             explain: info.name + ' faces ' + info.uplink + '. If this PC reaches the switch through it, the app loses the switch, and only the console or someone at the switch can turn the port back on.'
           } : null);
         group.push(b);

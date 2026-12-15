@@ -148,12 +148,7 @@ func (r *R) readSflow() M {
 		m["key"], m["receiver"], m["intervalSec"] = w.Key, Num(w.Cols[3]), Num(w.Cols[4])
 		pollers = append(pollers, m)
 	}
-	stats := L{}
-	for _, w := range noErr(r.WalkColumns(sfStats, []int{1, 2, 3})) {
-		if ifx := ifIndexOfSource(w.Cols[1]); ifx != nil {
-			stats = append(stats, M{"ifIndex": ifx, "samples": Num(w.Cols[2]), "datagrams": Num(w.Cols[3])})
-		}
-	}
+	stats := r.readSflowStats()
 	return M{"version": textOrEmpty(s["sflowVersion"]), "agent": monInetText(s["sflowAgentType"], s["sflowAgent"]),
 		"receivers": receivers, "samplers": samplers, "pollers": pollers, "stats": stats}
 }

@@ -134,7 +134,7 @@ func or(v, fallback any) any {
 }
 
 // strOr is `(v || ”)` where JavaScript then calls .trim(): ok false for
-// a value that is not text (the TypeError Node answers).
+// a value that is not text (refused).
 func textOr(v any) (string, bool) {
 	if !Truthy(v) {
 		return "", true
@@ -194,11 +194,10 @@ func accessMode(access any) (def string, write bool) {
 	return "Default", false
 }
 
-// SnmpConfigNeedsNode says the request takes a path in snmp-config.js that
-// Go does not follow (a value JavaScript reads as an object's property, or
-// calls a string method on, or a number net-snmp refuses as it writes the
-// message): the Node server answers it as it came.
-func SnmpConfigNeedsNode(action string, body map[string]any) bool {
+// SnmpConfigUnsupported says the request holds a value the app does not
+// write (a value JavaScript reads as an object's property, or calls a
+// string method on, or a number too big to write): it is refused with a 400.
+func SnmpConfigUnsupported(action string, body map[string]any) bool {
 	cfg, key := obj(body["cfg"]), obj(body["key"])
 	str := func(m map[string]any, ks ...string) bool {
 		for _, k := range ks {

@@ -19,30 +19,42 @@ const (
 	swIf          = V + ".43.1.1"
 	storm         = V + ".77.12.1"
 	errdis        = V + ".128"
-	lldpPorts     = "1.0.8802.1.1.2.1.1.6.1"
+	lldpConfig    = "1.0.8802.1.1.2.1.1"
+	lldpPorts     = lldpConfig + ".6.1"
 	lldpDot3Ports = "1.0.8802.1.1.2.1.5.4623.1.1.1.1"
 	lldpMedPorts  = "1.0.8802.1.1.2.1.5.1.1.1.2.1"
 	cdpIf         = "1.3.6.1.4.1.9.9.23.1.1.1.1"
 	lldpMedLoc    = "1.0.8802.1.1.2.1.5.1.1.2.9.1"
-	eeePorts      = V + ".149.2.1"
-	spanDest      = V + ".219.2.1"
-	spanSrc       = V + ".219.3.1"
-	phyGet        = V + ".90.1.2.1"
-	lbd           = V + ".127"
-	lbdPorts      = lbd + ".4.1"
-	jumbo         = V + ".91"
-	protectedT    = V + ".132.1.1"
-	udld          = V + ".218"
-	udldPorts     = udld + ".1.1"
-	green         = V + ".134"
-	greenPorts    = green + ".8.1"
-	dot3          = "1.3.6.1.2.1.10.7.2.1"
-	queueStats    = V + ".233.2.1"
+	// lldpXMedFastStartRepeatCount (LLDP-EXT-MED-MIB, under the arc the
+	// C1300 uses for LLDP-MED; docs/SWITCH-NOTES.md "What LLDP sends").
+	lldpMedFastStart = "1.0.8802.1.1.2.1.5.1.1.1.3.0"
+	eeePorts         = V + ".149.2.1"
+	spanDest         = V + ".219.2.1"
+	spanSrc          = V + ".219.3.1"
+	phyGet           = V + ".90.1.2.1"
+	lbd              = V + ".127"
+	lbdPorts         = lbd + ".4.1"
+	jumbo            = V + ".91"
+	protectedT       = V + ".132.1.1"
+	udld             = V + ".218"
+	udldPorts        = udld + ".1.1"
+	green            = V + ".134"
+	greenPorts       = green + ".8.1"
+	dot3             = "1.3.6.1.2.1.10.7.2.1"
+	queueStats       = V + ".233.2.1"
 )
 
 var portScalars = []KV{
 	{"errdisInterval", errdis + ".1.0"},
 	{"lldp", V + ".110.1.1.1.0"},
+	{"lldpTxInterval", lldpConfig + ".1.0"},
+	{"lldpHoldMultiplier", lldpConfig + ".2.0"},
+	{"lldpReinitDelay", lldpConfig + ".3.0"},
+	{"lldpTxDelay", lldpConfig + ".4.0"},
+	{"lldpNotifyInterval", lldpConfig + ".5.0"},
+	{"lldpFrames", V + ".110.1.1.3.0"},
+	{"lldpChassisId", V + ".110.1.1.5.0"},
+	{"lldpMedFastStart", lldpMedFastStart},
 	{"cdp", "1.3.6.1.4.1.9.9.23.1.3.1.0"},
 	{"eee", V + ".149.1.0"},
 	{"lbd", lbd + ".1.0"},
@@ -76,6 +88,7 @@ var (
 	btClass      = map[int]string{1: "none", 2: "1", 3: "2", 4: "3", 5: "4", 6: "5", 7: "6", 8: "7", 9: "8"}
 	btMethod     = map[int]string{1: "regular", 2: "autoclass"}
 	poeDetect    = map[int]string{1: "disabled", 2: "searching", 3: "deliveringPower", 4: "fault", 5: "test", 6: "otherFault"}
+	poeNegOwner  = map[int]string{0: "none", 1: "cdp", 2: "lldp", 3: "cdpExpired", 4: "lldpExpired"}
 	poeType      = map[int]string{1: "none", 2: "poe", 3: "poeplus", 4: "poe60w", 5: "poeBTtype3", 6: "poeBTtype4", 7: "poeBTtype32pair"}
 	lockMode     = map[int]string{1: "disabled", 2: "dynamic", 3: "secure-permanent", 4: "secure-delete-on-reset"}
 	lldpAdmin    = map[int]string{1: "txOnly", 2: "rxOnly", 3: "txAndRx", 4: "disabled"}
@@ -131,7 +144,7 @@ func (r *R) readPoe() (L, error) {
 	if err != nil {
 		return nil, err
 	}
-	rlRows, err := r.WalkColumns(rlPeth, []int{5, 6, 9, 13})
+	rlRows, err := r.WalkColumns(rlPeth, []int{5, 6, 9, 13, 17, 18})
 	if err != nil {
 		return nil, err
 	}
@@ -167,6 +180,11 @@ func (r *R) readPoe() (L, error) {
 			"limitMw":     Num(x[6]),
 			"operLimitMw": Num(x[9]),
 			"poeType":     Named(poeType, x[13]),
+			// The power the switch allocated to the port through LLDP or CDP
+			// power negotiation (rlPethPsePortNegotiationAllocatedPower), and
+			// which protocol did it (rlPethPsePortNegotiationProtocolOwner).
+			"negotiatedMw": Num(x[17]),
+			"negotiatedBy": Named(poeNegOwner, x[18]),
 		})
 	}
 	return out, nil
@@ -319,8 +337,14 @@ func BitNames(v any, names []string) any {
 	return out
 }
 
+// maxCivicBytes is the longest civic address read. LLDP-MED's civic LCI is
+// at most 256 bytes (its length is one byte); a longer value, from a broken
+// or hostile agent, is not one, and each of its two-byte entries would cost
+// a map.
+const maxCivicBytes = 257
+
 func civicOf(b []byte) any {
-	if len(b) == 0 {
+	if len(b) == 0 || len(b) > maxCivicBytes {
 		return nil
 	}
 	i := 0
@@ -547,7 +571,13 @@ func (r *R) ReadPorts() (any, error) {
 	}
 	return M{
 		"ports": Ifs(ifs), "poe": poe, "security": security, "storm": stormL, "errdisable": errd,
-		"lldp":       M{"enabled": Truth(s["lldp"]), "ports": lldpL},
+		"lldp": M{"enabled": Truth(s["lldp"]), "ports": lldpL,
+			// The LLDP Properties page's settings (lldpConfiguration and
+			// CISCOSB-LLDP-MIB's rlLldpDuMode and rlLldpChassisIdSubtype).
+			"txInterval": Num(s["lldpTxInterval"]), "holdMultiplier": Num(s["lldpHoldMultiplier"]),
+			"reinitDelay": Num(s["lldpReinitDelay"]), "txDelay": Num(s["lldpTxDelay"]),
+			"notifyInterval": Num(s["lldpNotifyInterval"]), "frames": Named(lldpFrames, s["lldpFrames"]),
+			"chassisId": Named(lldpChassisId, s["lldpChassisId"]), "medFastStart": Num(s["lldpMedFastStart"])},
 		"cdp":        M{"enabled": Truth(s["cdp"]), "ports": cdpL},
 		"eee":        M{"enabled": Truth(s["eee"]), "ports": eeeL},
 		"mirror":     mirror,
@@ -578,7 +608,6 @@ func CounterValue(v any) any {
 	return jnum(Number(v))
 }
 
-// CheckIfIndex is snmp-write.js checkIfIndex.
 func CheckIfIndex(v any, frontPanel bool) (int, error) {
 	n := Number(v)
 	if v == nil {

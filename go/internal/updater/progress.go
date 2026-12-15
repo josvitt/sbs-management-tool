@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// ---- update-progress.js: where an update is, for the Updates window ----
+// ---- where an update is, for the Updates window ----
 //
 // A run is kept as the JSON update-progress.js makes, so the version that
 // starts after the restart can read last-run.json back.

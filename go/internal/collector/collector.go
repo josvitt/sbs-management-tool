@@ -13,11 +13,11 @@ package collector
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"log"
 	"math"
 	"os"
 	"regexp"
-	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -62,7 +62,7 @@ type CollectOpts struct {
 	Reuse     map[string]any
 }
 
-// Deps is what the collector is given (node-server.js startCollector).
+// Deps is what the collector is given.
 type Deps struct {
 	Probe        func(target map[string]any, plan *checks.Plan) *Probe
 	Plan         func() *checks.Plan // nil: no Health checks module
@@ -75,7 +75,9 @@ type Deps struct {
 	// FetchConfig pulls the running configuration (the config change gate)
 	// and stores it in the config history: its text and the stored version's
 	// id (nil when it matched the newest). nil when there is no TFTP receiver.
-	FetchConfig    func(target map[string]any) (text string, version any, err error)
+	// giveUp closes when a write to the switch starts: the pull stops at
+	// once and answers ErrPullDropped, so the write never waits for it.
+	FetchConfig    func(target map[string]any, giveUp <-chan struct{}) (text string, version any, err error)
 	SettingsTables []string
 	EveryCycle     []string
 	OnSettings     []string
@@ -180,6 +182,9 @@ func RedactTarget(t map[string]any) map[string]any {
 
 type flight struct{ done chan struct{} }
 
+// ErrPullDropped is Deps.FetchConfig's answer when its giveUp closed.
+var ErrPullDropped = errors.New("config pull dropped for a write")
+
 type writeMark struct{ at time.Time }
 
 // Collector is one server's collector.
@@ -188,8 +193,11 @@ type Collector struct {
 	mu      sync.Mutex
 	running bool
 
-	timers   map[string]*time.Timer
+	timers   map[string]*schedule
 	inflight map[string]*flight
+	// pulls: the background config pull running on a host, as the channel
+	// that drops it when closed (HoldForWrite).
+	pulls map[string]chan struct{}
 
 	snapOrder []string
 	snapshots map[string]*Snapshot
@@ -208,7 +216,7 @@ type Collector struct {
 // New makes a collector; Start runs it.
 func New(d Deps) *Collector {
 	return &Collector{
-		d: d, timers: map[string]*time.Timer{}, inflight: map[string]*flight{},
+		d: d, timers: map[string]*schedule{}, inflight: map[string]*flight{}, pulls: map[string]chan struct{}{},
 		snapshots: map[string]*Snapshot{}, state: map[string]*swState{},
 		pendingConfigHosts: map[string]bool{}, writeHolds: map[string]time.Time{},
 		activeWrites: map[string]map[*writeMark]bool{}, targeted: map[string]*targetedRead{}, readbacks: map[string]*readBack{},
@@ -396,10 +404,31 @@ func (c *Collector) maybeConfigDiff(host string, target map[string]any, st *swSt
 		c.mu.Unlock()
 		return
 	}
+	// A write on its way in, or settling: the pull waits for the next read.
+	if c.heldForWriteLocked(host, now) {
+		st.configTripPending = true
+		c.mu.Unlock()
+		return
+	}
 	st.lastConfigPullAt = now
 	st.configTripPending = false
+	giveUp := make(chan struct{})
+	c.pulls[host] = giveUp
 	c.mu.Unlock()
-	text, version, err := c.d.FetchConfig(target)
+	text, version, err := c.d.FetchConfig(target, giveUp)
+	c.mu.Lock()
+	if c.pulls[host] == giveUp {
+		delete(c.pulls, host)
+	}
+	if errors.Is(err, ErrPullDropped) {
+		// Dropped for a write: owed again, at the next full read.
+		st.configTripPending = true
+		st.lastConfigPullAt = time.Time{}
+		c.mu.Unlock()
+		logf("Config pull for change-detection dropped for a write: host %s", host)
+		return
+	}
+	c.mu.Unlock()
 	if err != nil {
 		logf("Config pull for change-detection failed: host %s: %v", host, err)
 		return
@@ -886,10 +915,13 @@ func (c *Collector) entries() ([]string, map[string]map[string]any) {
 		if t == nil || hostOf(t) == "" {
 			continue
 		}
+		// A second entry for one switch (a list saved before keepable)
+		// is left out, as GET /api/state leaves it out: the first wins.
 		k := KeyOf(t)
-		if _, ok := m[k]; !ok {
-			order = append(order, k)
+		if _, ok := m[k]; ok {
+			continue
 		}
+		order = append(order, k)
 		m[k] = e
 	}
 	return order, m
@@ -928,10 +960,20 @@ func (c *Collector) endFlight(key string, f *flight) {
 	close(f.done)
 }
 
+// schedule is one switch's chain of ticks. A switch removed and saved
+// again while its tick runs gets a new schedule; the old chain sees it is
+// no longer the one in c.timers and ends, so the switch is never polled
+// by two chains.
+type schedule struct{ t *time.Timer }
+
+func (c *Collector) armLocked(key string, me *schedule, after time.Duration) {
+	me.t = time.AfterFunc(after, func() { c.tick(key, me) })
+}
+
 // tick probes one switch (and collects when due), then schedules the next.
-func (c *Collector) tick(key string) {
+func (c *Collector) tick(key string, me *schedule) {
 	c.mu.Lock()
-	if !c.running {
+	if !c.running || c.timers[key] != me {
 		c.mu.Unlock()
 		return
 	}
@@ -940,7 +982,9 @@ func (c *Collector) tick(key string) {
 	entry, ok := m[key]
 	c.mu.Lock()
 	if !ok {
-		delete(c.timers, key)
+		if c.timers[key] == me {
+			delete(c.timers, key)
+		}
 		c.mu.Unlock()
 		return
 	}
@@ -959,10 +1003,10 @@ func (c *Collector) tick(key string) {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if !c.running {
+	if !c.running || c.timers[key] != me {
 		return
 	}
-	c.timers[key] = time.AfterFunc(MetricProbe, func() { c.tick(key) })
+	c.armLocked(key, me, MetricProbe)
 }
 
 // ensureScheduled reconciles the schedule with the saved switches.
@@ -972,7 +1016,7 @@ func (c *Collector) ensureScheduled(initial bool) {
 	defer c.mu.Unlock()
 	for k, t := range c.timers {
 		if _, ok := m[k]; !ok {
-			t.Stop()
+			t.t.Stop()
 			delete(c.timers, k)
 		}
 	}
@@ -986,8 +1030,9 @@ func (c *Collector) ensureScheduled(initial bool) {
 		if _, ok := c.timers[k]; ok {
 			continue
 		}
-		key := k
-		c.timers[k] = time.AfterFunc(base+time.Duration(i)*SwitchPace, func() { c.tick(key) })
+		me := &schedule{}
+		c.timers[k] = me
+		c.armLocked(k, me, base+time.Duration(i)*SwitchPace)
 		i++
 	}
 }
@@ -1015,9 +1060,9 @@ func (c *Collector) Stop() {
 	defer c.mu.Unlock()
 	c.running = false
 	for _, t := range c.timers {
-		t.Stop()
+		t.t.Stop()
 	}
-	c.timers = map[string]*time.Timer{}
+	c.timers = map[string]*schedule{}
 	for _, t := range c.targeted {
 		if t.timer != nil {
 			t.timer.Stop()
@@ -1197,6 +1242,12 @@ func (c *Collector) HoldForWrite(host string) {
 	if c.writeHolds[host].Before(until) {
 		c.writeHolds[host] = until
 	}
+	// The background config pull can wait a minute and a half for a file
+	// that never comes (a firewall): it is dropped, not waited for.
+	if giveUp, ok := c.pulls[host]; ok {
+		close(giveUp)
+		delete(c.pulls, host)
+	}
 	c.mu.Unlock()
 	stopAt := c.Now().Add(writeWaitMax)
 	for {
@@ -1310,16 +1361,6 @@ func (c *Collector) Status() []map[string]any {
 		out = append(out, map[string]any{"host": s.Host, "at": s.At, "reachable": s.Error == nil || *s.Error == "",
 			"error": errv, "worst": worst, "alerts": alerts, "probeMs": probeMs, "uptime": uptime})
 	}
-	return out
-}
-
-// sortedKeys is a map's keys in order (tests and logs).
-func sortedKeys(m map[string]any) []string {
-	out := make([]string, 0, len(m))
-	for k := range m {
-		out = append(out, k)
-	}
-	sort.Strings(out)
 	return out
 }
 

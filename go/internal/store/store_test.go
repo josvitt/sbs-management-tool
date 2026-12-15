@@ -75,3 +75,47 @@ func TestEventsFileAndRecent(t *testing.T) {
 		t.Fatal("key order")
 	}
 }
+
+// The generations count comes from a query string; a huge one must not make
+// ReadLines build a name for every generation before it reads anything.
+func TestRecentIgnoresAHugeGenerationCount(t *testing.T) {
+	e := NewEvents(t.TempDir())
+	e.Record("10.0.0.1", Obj{{K: "type", V: "reboot"}})
+	done := make(chan int, 1)
+	go func() { done <- len(e.Recent("10.0.0.1", RecentOpts{Generations: 1e10})) }()
+	select {
+	case n := <-done:
+		if n != 1 {
+			t.Fatalf("got %d events", n)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Recent did not return with generations=1e10")
+	}
+	if n := len(ReadLines(e.FileFor("10.0.0.1"), 0, 1e10)); n != 1 {
+		t.Fatalf("ReadLines got %d lines", n)
+	}
+}
+
+func TestTrimDirDeletesOldestFirst(t *testing.T) {
+	dir := t.TempDir()
+	base := time.Now().Add(-time.Hour)
+	for i, name := range []string{"a.log", "b.log", "c.log", "d.log"} {
+		f := filepath.Join(dir, name)
+		if err := os.WriteFile(f, make([]byte, 100), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		at := base.Add(time.Duration(i) * time.Minute)
+		_ = os.Chtimes(f, at, at)
+	}
+	if n := TrimDir(dir, 250); n != 2 {
+		t.Fatalf("deleted %d", n)
+	}
+	for name, want := range map[string]bool{"a.log": false, "b.log": false, "c.log": true, "d.log": true} {
+		if _, err := os.Stat(filepath.Join(dir, name)); (err == nil) != want {
+			t.Errorf("%s kept=%v", name, err == nil)
+		}
+	}
+	if n := TrimDir(dir, 250); n != 0 {
+		t.Fatalf("deleted %d within the limit", n)
+	}
+}

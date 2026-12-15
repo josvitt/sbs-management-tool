@@ -73,7 +73,7 @@ func (c *conn) walk(names []string, o walkOpts) ([]Row, error) {
 	return out, nil
 }
 
-// pivot groups walk results into rows by index (health.js pivot).
+// pivot groups walk results into rows by index.
 func pivot(results []Row) []Row {
 	rows := []Row{}
 	at := map[string]Row{}

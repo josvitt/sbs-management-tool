@@ -1,6 +1,8 @@
 package api
 
 import (
+	"errors"
+	"github.com/josvitt/sbs-management-tool/go/internal/collector"
 	"log"
 	"net/http"
 	"os"
@@ -62,8 +64,13 @@ func (s *Server) recordConfig(host, text string) any {
 
 // collectorFetch is the collector's config pull: the running config over
 // the TFTP receiver, offered to the history.
-func (s *Server) collectorFetch(t map[string]any) (string, any, error) {
-	out, err := s.copier(t, tftpPort(nil)).FetchConfig("running", 0)
+func (s *Server) collectorFetch(t map[string]any, giveUp <-chan struct{}) (string, any, error) {
+	c := s.copier(t, tftpPort(nil))
+	c.GiveUp = giveUp
+	out, err := c.FetchConfig("running", 0)
+	if errors.Is(err, cfgcopy.ErrGaveUp) {
+		return "", nil, collector.ErrPullDropped
+	}
 	if err != nil {
 		return "", nil, err
 	}

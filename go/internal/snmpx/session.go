@@ -1,5 +1,4 @@
-// Package snmpx is the SNMP layer the pilot routes use, as snmp-core.js
-// does it: one session per request, every request through a per-switch
+// Package snmpx is the app's SNMP layer: one session per request, every request through a per-switch
 // gate (pacing and the never-read rules), the bounded walk, and each value
 // described with the MIB database.
 package snmpx
@@ -32,7 +31,7 @@ type Target struct {
 	TimeoutMs int
 }
 
-// clampInt is snmp-core.js clampInt: a number from the request kept in range.
+// clampInt is a number from the request kept in range.
 func clampInt(v any, lo, hi, dflt int) int {
 	var n float64
 	switch x := v.(type) {
@@ -105,7 +104,7 @@ type rule struct {
 var neverRead []rule
 
 // LoadRules reads rules/never-read.json from the install folder. Without it
-// the pilot will not talk to a switch at all.
+// the server will not talk to a switch at all.
 func LoadRules(appDir string) error {
 	raw, err := appfiles.ReadFile(appDir, "rules/never-read.json")
 	if err != nil {
@@ -418,7 +417,11 @@ func (s *Session) Get(oids []string) ([]Varbind, error) {
 	if r := neverReadHit(oids); r != nil {
 		return nil, fmt.Errorf("The app never reads %s: reading it has crashed a switch (docs/SWITCH-NOTES.md).", r.Name)
 	}
-	return s.request(func() (*gosnmp.SnmpPacket, error) { return s.g.Get(oids) })
+	vbs, err := s.request(func() (*gosnmp.SnmpPacket, error) { return s.g.Get(oids) })
+	// An agent answers a GET with one varbind per OID asked; a longer
+	// answer, from a broken or hostile agent, is cut to that, so what a
+	// caller holds is bounded by what it asked for.
+	return vbs[:min(len(vbs), len(oids))], err
 }
 
 // GetNext is a GETNEXT, moved past any never-read range.
@@ -427,7 +430,8 @@ func (s *Session) GetNext(oids []string) ([]Varbind, error) {
 	for i, o := range oids {
 		moved[i] = neverReadNext(o)
 	}
-	return s.request(func() (*gosnmp.SnmpPacket, error) { return s.g.GetNext(moved) })
+	vbs, err := s.request(func() (*gosnmp.SnmpPacket, error) { return s.g.GetNext(moved) })
+	return vbs[:min(len(vbs), len(oids))], err // as in Get
 }
 
 // GetBulk is a GETBULK with no non-repeaters, moved past any never-read

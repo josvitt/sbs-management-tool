@@ -7,8 +7,7 @@ import (
 	"github.com/josvitt/sbs-management-tool/go/internal/snmpx"
 )
 
-// One port's status and speed, read after a link trap that names it
-// (collection.js readPortRows).
+// One port's status and speed, read after a link trap that names it.
 
 type portCol struct{ Name, OID string }
 

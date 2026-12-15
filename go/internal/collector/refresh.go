@@ -62,7 +62,7 @@ func emptyWant() *want {
 	return &want{newOset(), newOset(), newOset(), newOset(), newOset(), false}
 }
 
-// Parts is a refresh's request (trap-refresh.js).
+// Parts is a refresh's request.
 type Parts struct {
 	Tables, Modules, PortNames, PortTables []string
 	Ports                                  []float64

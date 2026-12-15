@@ -47,7 +47,7 @@ func sysOID(name string) string {
 	panic("no system scalar " + name)
 }
 
-// stringIndex is switch-system.js stringIndex: length, '.', the bytes ("0."
+// stringIndex is length, '.', the bytes ("0."
 // for an empty string).
 func strIndex(s string) string {
 	b := []byte(s)
@@ -404,15 +404,22 @@ func sntpOID(col int, address string) string {
 }
 
 // AddSntpServer is addSntpServer.
-func (r *R) AddSntpServer(address any) (M, error) {
+// keyID, when given, is the authentication key the server signs with (0 for none).
+func (r *R) AddSntpServer(address, keyID any) (M, error) {
 	a, err := checkSntpServer(address)
 	if err != nil {
 		return nil, err
 	}
+	key := 0
+	if keyID != nil {
+		if key, err = checkKeyID(keyID, true); err != nil {
+			return nil, err
+		}
+	}
 	if r.Int(sntpOID(10, a)) != nil {
 		return nil, Fail(a + " is already a time server.")
 	}
-	t, err := r.TryForms([]Form{{"polled, key 0 and createAndGo", [][]SetVBAlias{{I(sntpOID(3, a), 1), G(sntpOID(9, a), 0), I(sntpOID(10, a), RowCreateAndGo)}}}},
+	t, err := r.TryForms([]Form{{"polled, key 0 and createAndGo", [][]SetVBAlias{{I(sntpOID(3, a), 1), G(sntpOID(9, a), key), I(sntpOID(10, a), RowCreateAndGo)}}}},
 		func() (bool, error) { return IntIs(r.Int(sntpOID(10, a)), RowActive), nil },
 		func() {
 			if r.Int(sntpOID(10, a)) != nil {
@@ -822,8 +829,35 @@ func (r *R) SetService(service any, on bool) (M, error) {
 	return M{"service": key, "on": on}, nil
 }
 
-// SetAutoProvision is setAutoProvision: 'config' or 'firmware' ('pnp' is
-// refused: shown only).
+// SetPasswordRecovery turns the switch's password recovery on or off
+// (rlAAAPasswordRecoveryDisable, CLI "service password-recovery"). Off, a
+// password recovery from the console at boot erases the configuration.
+func (r *R) SetPasswordRecovery(on bool) (M, error) {
+	v := 1
+	if on {
+		v = 2
+	}
+	oid := V + ".79.70.0"
+	t, err := r.TryForms([]Form{{"one SET", [][]SetVBAlias{{I(oid, v)}}}}, func() (bool, error) {
+		s, err := r.GetScalars([]KV{{"off", oid}}, 0)
+		if err != nil {
+			return false, err
+		}
+		return numIs(s["off"], v), nil
+	}, nil, false)
+	if err != nil {
+		return nil, err
+	}
+	out := t.M()
+	out["on"] = on
+	return out, nil
+}
+
+// SetAutoProvision is setAutoProvision: 'config', 'firmware' or 'pnp'.
+// Plug and Play is written on the static table's "next" row (row 1): off
+// is admin disable (1) with its owner static (2) in one PDU, as the
+// switch's own "no pnp enable" leaves the row; disable alone is taken and
+// ignored, and the "current" row (2) refuses the write (SWITCH-NOTES).
 func (r *R) SetAutoProvision(what any, on bool) (M, error) {
 	w, _ := what.(string)
 	v := 2
@@ -837,7 +871,11 @@ func (r *R) SetAutoProvision(what any, on bool) (M, error) {
 	case "firmware":
 		forms = []Form{{"one SET", [][]SetVBAlias{{I(sysOID("autoUpdate"), v)}}}}
 	case "pnp":
-		return nil, Fail("Plug and Play is shown only: the switch takes the change over SNMP but does not keep it.")
+		if on {
+			forms = []Form{{"next row enable", [][]SetVBAlias{{I(pnpStaticNext(28), 0)}}}}
+		} else {
+			forms = []Form{{"next row disable, owner static", [][]SetVBAlias{{I(pnpStaticNext(28), 1), I(pnpStaticNext(29), 2)}}}}
+		}
 	default:
 		return nil, Fail("what must be config, firmware or pnp.")
 	}
@@ -855,3 +893,6 @@ func (r *R) SetAutoProvision(what any, on bool) (M, error) {
 	out["what"], out["on"] = w, on
 	return out, nil
 }
+
+// pnpStaticNext is column col of rlPNPStaticParamsTable's "next" row.
+func pnpStaticNext(col int) string { return V + ".234.6.1." + strconv.Itoa(col) + ".1" }

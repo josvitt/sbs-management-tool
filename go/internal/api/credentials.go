@@ -24,7 +24,7 @@ func numOr(v any, d float64) float64 {
 	return d
 }
 
-// snmpKey is credentials.js snmpKey: "host:port", lowercased.
+// snmpKey is "host:port", lowercased.
 func snmpKey(t map[string]any) string {
 	h, _ := t["host"].(string)
 	if h == "" {
@@ -97,7 +97,7 @@ func missingSecret(into, from map[string]any) bool {
 	return false
 }
 
-// resolveTarget is credentials.js resolveTarget: missing secrets filled from
+// resolveTarget is missing secrets filled from
 // the saved switch at the same host:port, never sent to another address.
 func resolveTarget(target map[string]any, st *vault.State) (map[string]any, error) {
 	key := snmpKey(target)

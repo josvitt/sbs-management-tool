@@ -272,8 +272,14 @@ func (r *R) SetVlanPort(vlan, port any, p map[string]any) (M, error) {
 	return M{"vlan": v, "port": n, "cost": gc, "priority": gp}, nil
 }
 
+// stpPortBpdu is rldot1dStpPortFilterBpdu: a port's BPDU Handling while
+// spanning tree is off on it (the STP Interface Settings page), or the
+// switch's global choice.
+var stpPortBpdu = map[int]string{0: "flooding", 1: "filtering", 2: "global"}
+
 // SetStpPort is setPort: any of enabled, priority, cost (0 automatic),
-// edge, autoEdge and bpduGuard, one SET each.
+// edge, autoEdge, bpduGuard, rootGuard and bpduHandling ("global",
+// "filtering" or "flooding"), one SET each.
 func (r *R) SetStpPort(port any, p map[string]any) (M, error) {
 	n, err := checkPort(port)
 	if err != nil {
@@ -307,6 +313,21 @@ func (r *R) SetStpPort(port any, p map[string]any) (M, error) {
 	if p["bpduGuard"] != nil {
 		vbs = append(vbs, I(bpduGuard+".1"+ix, tv(Truthy(p["bpduGuard"]))))
 	}
+	if p["rootGuard"] != nil {
+		vbs = append(vbs, I(rlStpPort+".9"+ix, tv(Truthy(p["rootGuard"]))))
+	}
+	if p["bpduHandling"] != nil {
+		v := -1
+		for k, name := range stpPortBpdu {
+			if p["bpduHandling"] == name {
+				v = k
+			}
+		}
+		if v < 0 {
+			return nil, Fail("bpduHandling must be global, filtering or flooding.")
+		}
+		vbs = append(vbs, I(rlStpPort+".4"+ix, v))
+	}
 	if len(vbs) == 0 {
 		return nil, Fail("Nothing to change.")
 	}
@@ -339,4 +360,122 @@ func joinStrs(s []string, sep string) string {
 		out += x
 	}
 	return out
+}
+
+// The STP Status & Global Settings page's settings beyond on, mode and
+// priority (docs/GUI-PAGES.md): STP Loopback Guard, BPDU Handling (what
+// the switch does with BPDUs while spanning tree is off), Path Cost
+// Default Values and the Bridge Settings timers. The timers go to the
+// switch in hundredths of a second (Timeout), as dot1dStpBridge* hold them.
+var stpPathCost = map[int]string{1: "short", 2: "long"}
+
+// stpTimerLimits are the Bridge Settings ranges the switch's page gives:
+// Hello Time 1-10, Max Age 6-40, Forward Delay 4-30 seconds.
+var stpTimerLimits = map[string][2]int{"helloTime": {1, 10}, "maxAge": {6, 40}, "forwardDelay": {4, 30}}
+
+// StpTimersFit is 802.1D's rule for the three timers, which the switch
+// also holds them to: 2 x (Forward Delay - 1) >= Max Age >= 2 x (Hello
+// Time + 1). "" when they fit, else why not, in words.
+func StpTimersFit(hello, maxAge, fwd int) string {
+	if maxAge > 2*(fwd-1) {
+		return "Max Age must be at most 2 x (Forward Delay - 1): with Forward Delay " + itoa(fwd) + " s, at most " + itoa(2*(fwd-1)) + " s."
+	}
+	if maxAge < 2*(hello+1) {
+		return "Max Age must be at least 2 x (Hello Time + 1): with Hello Time " + itoa(hello) + " s, at least " + itoa(2*(hello+1)) + " s."
+	}
+	return ""
+}
+
+// SetStpGlobal changes any of loopbackGuard, filterBpdu (true: filtering,
+// false: flooding), pathCost ("short" or "long") and the timers helloTime,
+// maxAge and forwardDelay (seconds). The timers go in one PDU, checked
+// against each other with the ones not given as the switch has them.
+// Everything given is read back.
+func (r *R) SetStpGlobal(p M) (M, error) {
+	var vbs []SetVBAlias
+	if is(p, "loopbackGuard") {
+		vbs = append(vbs, I(stpOID("loopbackGuard"), tvOf(p["loopbackGuard"])))
+	}
+	if is(p, "filterBpdu") {
+		vbs = append(vbs, I(stpOID("filterBpdu"), tvOf(p["filterBpdu"])))
+	}
+	if is(p, "pathCost") {
+		v := 0
+		for k, name := range stpPathCost {
+			if p["pathCost"] == name {
+				v = k
+			}
+		}
+		if v == 0 {
+			return nil, Fail("pathCost must be short or long.")
+		}
+		vbs = append(vbs, I(stpOID("pathCostDefault"), v))
+	}
+	timers := map[string]int{}
+	for _, k := range []string{"helloTime", "maxAge", "forwardDelay"} {
+		if !is(p, k) {
+			continue
+		}
+		n, ok := whole(p[k])
+		lim := stpTimerLimits[k]
+		if !ok || int(n) < lim[0] || int(n) > lim[1] {
+			return nil, Fail(map[string]string{"helloTime": "Hello Time", "maxAge": "Max Age", "forwardDelay": "Forward Delay"}[k] +
+				" is " + itoa(lim[0]) + " to " + itoa(lim[1]) + " seconds.")
+		}
+		timers[k] = int(n)
+	}
+	if len(timers) > 0 {
+		now, err := r.GetScalars([]KV{{"helloTime", stpOID("helloTime")}, {"maxAge", stpOID("maxAge")}, {"forwardDelay", stpOID("forwardDelay")}}, 0)
+		if err != nil {
+			return nil, err
+		}
+		all := map[string]int{}
+		for k := range stpTimerLimits {
+			if v, ok := timers[k]; ok {
+				all[k] = v
+			} else if x := Num(now[k]); x != nil {
+				all[k] = int(Number(x)) / 100
+			} else {
+				return nil, Fail("The switch did not report its " + k + ".")
+			}
+		}
+		if why := StpTimersFit(all["helloTime"], all["maxAge"], all["forwardDelay"]); why != "" {
+			return nil, Fail(why)
+		}
+		for _, k := range []string{"helloTime", "maxAge", "forwardDelay"} {
+			if v, ok := timers[k]; ok {
+				vbs = append(vbs, I(stpOID(k), v*100))
+			}
+		}
+	}
+	if len(vbs) == 0 {
+		return nil, Fail("Nothing to change.")
+	}
+	if err := r.SetVarbinds(vbs...); err != nil {
+		return nil, err
+	}
+	back, err := r.GetScalars(stpScalars, 0)
+	if err != nil {
+		return nil, err
+	}
+	out := M{"loopbackGuard": Truth(back["loopbackGuard"]), "filterBpdu": Truth(back["filterBpdu"]), "pathCost": Named(stpPathCost, back["pathCostDefault"])}
+	for k := range stpTimerLimits {
+		if x := Num(back[k]); x != nil {
+			out[k] = int(Number(x)) / 100
+		}
+	}
+	for _, k := range []string{"loopbackGuard", "filterBpdu"} {
+		if is(p, k) && !jsSame(out[k], Truthy(p[k])) {
+			return nil, Fail("The switch took the change but " + k + " reads " + String(out[k]) + ".")
+		}
+	}
+	if is(p, "pathCost") && !jsSame(out["pathCost"], p["pathCost"]) {
+		return nil, Fail("The switch took the change but the path cost default reads " + String(out["pathCost"]) + ".")
+	}
+	for k, v := range timers {
+		if out[k] != v {
+			return nil, Fail("The switch took the change but " + k + " reads " + String(out[k]) + " s.")
+		}
+	}
+	return out, nil
 }
