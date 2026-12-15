@@ -543,7 +543,7 @@ func (r *R) AddIpv6Neighbor(b map[string]any) (M, error) {
 		return nil, err
 	}
 	out := t.M()
-	out["ifIndex"], out["address"], out["mac"] = ifx, v6Text(a), secMacOf(mac)
+	out["ifIndex"], out["address"], out["mac"], out["key"] = ifx, v6Text(a), secMacOf(mac), k
 	return out, nil
 }
 
@@ -657,12 +657,12 @@ func (r *R) SetPrefixListRule(b map[string]any, change bool) (M, error) {
 	}
 	ge, le := 0, 0
 	if v6cGiven(b, "ge") {
-		if ge, err = v6cWhole(b["ge"], "greater than length", 1, 128); err != nil {
+		if ge, err = v6cWhole(b["ge"], "greater than length (0 for no limit)", 0, 128); err != nil {
 			return nil, err
 		}
 	}
 	if v6cGiven(b, "le") {
-		if le, err = v6cWhole(b["le"], "lower than length", 1, 128); err != nil {
+		if le, err = v6cWhole(b["le"], "lower than length (0 for no limit)", 0, 128); err != nil {
 			return nil, err
 		}
 	}
@@ -896,7 +896,7 @@ func (r *R) AddRelayGlobal(b map[string]any) (M, error) {
 		return nil, err
 	}
 	res := t.M()
-	res["address"], res["outIfIndex"] = v6Text(a), out
+	res["address"], res["outIfIndex"], res["key"] = v6Text(a), out, k
 	return res, nil
 }
 
@@ -956,7 +956,7 @@ func (r *R) AddRelayInterface(b map[string]any) (M, error) {
 		return nil, err
 	}
 	res := t.M()
-	res["ifIndex"], res["address"], res["outIfIndex"] = ifx, v6Text(a), o
+	res["ifIndex"], res["address"], res["outIfIndex"], res["key"] = ifx, v6Text(a), o, x+"."+k
 	return res, nil
 }
 

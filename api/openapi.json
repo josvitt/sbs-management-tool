@@ -28164,6 +28164,351 @@
     "x-verified": true,
     "x-writes-switch": false
    }
+  },
+  "/api/ipv6-config/access-list": {
+   "post": {
+    "operationId": "post_api_ipv6_config_access_list",
+    "responses": {
+     "200": {
+      "description": "OK (not yet seen in a sample: the answer is not described)"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-verified": false,
+    "x-writes-switch": false
+   }
+  },
+  "/api/ipv6-config/access-list/delete": {
+   "post": {
+    "operationId": "post_api_ipv6_config_access_list_delete",
+    "responses": {
+     "200": {
+      "description": "OK (not yet seen in a sample: the answer is not described)"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-verified": false,
+    "x-writes-switch": false
+   }
+  },
+  "/api/ipv6-config/default-router": {
+   "post": {
+    "operationId": "post_api_ipv6_config_default_router",
+    "responses": {
+     "200": {
+      "description": "OK (not yet seen in a sample: the answer is not described)"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-verified": false,
+    "x-writes-switch": false
+   }
+  },
+  "/api/ipv6-config/default-router/delete": {
+   "post": {
+    "operationId": "post_api_ipv6_config_default_router_delete",
+    "responses": {
+     "200": {
+      "description": "OK (not yet seen in a sample: the answer is not described)"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-verified": false,
+    "x-writes-switch": false
+   }
+  },
+  "/api/ipv6-config/neighbor": {
+   "post": {
+    "operationId": "post_api_ipv6_config_neighbor",
+    "responses": {
+     "200": {
+      "description": "OK (not yet seen in a sample: the answer is not described)"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-verified": false,
+    "x-writes-switch": false
+   }
+  },
+  "/api/ipv6-config/neighbor/clear": {
+   "post": {
+    "operationId": "post_api_ipv6_config_neighbor_clear",
+    "responses": {
+     "200": {
+      "description": "OK (not yet seen in a sample: the answer is not described)"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-verified": false,
+    "x-writes-switch": false
+   }
+  },
+  "/api/ipv6-config/neighbor/delete": {
+   "post": {
+    "operationId": "post_api_ipv6_config_neighbor_delete",
+    "responses": {
+     "200": {
+      "description": "OK (not yet seen in a sample: the answer is not described)"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-verified": false,
+    "x-writes-switch": false
+   }
+  },
+  "/api/ipv6-config/prefix": {
+   "post": {
+    "operationId": "post_api_ipv6_config_prefix",
+    "responses": {
+     "200": {
+      "description": "OK (not yet seen in a sample: the answer is not described)"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-verified": false,
+    "x-writes-switch": false
+   }
+  },
+  "/api/ipv6-config/prefix-list": {
+   "post": {
+    "operationId": "post_api_ipv6_config_prefix_list",
+    "responses": {
+     "200": {
+      "description": "OK (not yet seen in a sample: the answer is not described)"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-verified": false,
+    "x-writes-switch": false
+   }
+  },
+  "/api/ipv6-config/prefix-list/change": {
+   "post": {
+    "operationId": "post_api_ipv6_config_prefix_list_change",
+    "responses": {
+     "200": {
+      "description": "OK (not yet seen in a sample: the answer is not described)"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-verified": false,
+    "x-writes-switch": false
+   }
+  },
+  "/api/ipv6-config/prefix-list/delete": {
+   "post": {
+    "operationId": "post_api_ipv6_config_prefix_list_delete",
+    "responses": {
+     "200": {
+      "description": "OK (not yet seen in a sample: the answer is not described)"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-verified": false,
+    "x-writes-switch": false
+   }
+  },
+  "/api/ipv6-config/prefix-list/description": {
+   "post": {
+    "operationId": "post_api_ipv6_config_prefix_list_description",
+    "responses": {
+     "200": {
+      "description": "OK (not yet seen in a sample: the answer is not described)"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-verified": false,
+    "x-writes-switch": false
+   }
+  },
+  "/api/ipv6-config/prefix/change": {
+   "post": {
+    "operationId": "post_api_ipv6_config_prefix_change",
+    "responses": {
+     "200": {
+      "description": "OK (not yet seen in a sample: the answer is not described)"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-verified": false,
+    "x-writes-switch": false
+   }
+  },
+  "/api/ipv6-config/prefix/delete": {
+   "post": {
+    "operationId": "post_api_ipv6_config_prefix_delete",
+    "responses": {
+     "200": {
+      "description": "OK (not yet seen in a sample: the answer is not described)"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-verified": false,
+    "x-writes-switch": false
+   }
+  },
+  "/api/ipv6-config/relay/global": {
+   "post": {
+    "operationId": "post_api_ipv6_config_relay_global",
+    "responses": {
+     "200": {
+      "description": "OK (not yet seen in a sample: the answer is not described)"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-verified": false,
+    "x-writes-switch": false
+   }
+  },
+  "/api/ipv6-config/relay/global/delete": {
+   "post": {
+    "operationId": "post_api_ipv6_config_relay_global_delete",
+    "responses": {
+     "200": {
+      "description": "OK (not yet seen in a sample: the answer is not described)"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-verified": false,
+    "x-writes-switch": false
+   }
+  },
+  "/api/ipv6-config/relay/interface": {
+   "post": {
+    "operationId": "post_api_ipv6_config_relay_interface",
+    "responses": {
+     "200": {
+      "description": "OK (not yet seen in a sample: the answer is not described)"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-verified": false,
+    "x-writes-switch": false
+   }
+  },
+  "/api/ipv6-config/relay/interface/delete": {
+   "post": {
+    "operationId": "post_api_ipv6_config_relay_interface_delete",
+    "responses": {
+     "200": {
+      "description": "OK (not yet seen in a sample: the answer is not described)"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-verified": false,
+    "x-writes-switch": false
+   }
+  },
+  "/api/ipv6-config/router-advert": {
+   "post": {
+    "operationId": "post_api_ipv6_config_router_advert",
+    "responses": {
+     "200": {
+      "description": "OK (not yet seen in a sample: the answer is not described)"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-verified": false,
+    "x-writes-switch": false
+   }
+  },
+  "/api/ipv6-config/status": {
+   "post": {
+    "operationId": "post_api_ipv6_config_status",
+    "responses": {
+     "200": {
+      "description": "OK (not yet seen in a sample: the answer is not described)"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-verified": false,
+    "x-writes-switch": false
+   }
+  },
+  "/api/ipv6-config/tunnel": {
+   "post": {
+    "operationId": "post_api_ipv6_config_tunnel",
+    "responses": {
+     "200": {
+      "description": "OK (not yet seen in a sample: the answer is not described)"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-verified": false,
+    "x-writes-switch": false
+   }
+  },
+  "/api/ipv6-config/tunnel/change": {
+   "post": {
+    "operationId": "post_api_ipv6_config_tunnel_change",
+    "responses": {
+     "200": {
+      "description": "OK (not yet seen in a sample: the answer is not described)"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-verified": false,
+    "x-writes-switch": false
+   }
+  },
+  "/api/ipv6-config/tunnel/delete": {
+   "post": {
+    "operationId": "post_api_ipv6_config_tunnel_delete",
+    "responses": {
+     "200": {
+      "description": "OK (not yet seen in a sample: the answer is not described)"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-verified": false,
+    "x-writes-switch": false
+   }
   }
  }
 }
