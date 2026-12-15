@@ -27,6 +27,8 @@ func TestAccessLoginSettingsAndSSLServer(t *testing.T) {
 	c.GetByText("Login Lockdown", Exact()).ToBeVisible()
 	c.GetByText("SSL Server Authentication Settings", Exact()).ToBeHidden()
 	c.GetByText("Off.", Exact()).ToBeVisible()
+	c.GetByText("Custom Banner Settings", Exact()).ToBeHidden()
+	openSection(p, "Administration", "System Settings")
 	c.GetByRole("row", Name(R(`^Login banner`))).ToContainText("None")
 	openSection(p, "Security", "SSL Server", "SSL Server Authentication Settings")
 	c.GetByText("Certificate ID", Exact()).ToBeVisible()
@@ -76,7 +78,8 @@ func TestAccessSSHIdleSignOut(t *testing.T) {
 
 func TestAccessHidesABannerOnTelnet(t *testing.T) {
 	p := open(t)
-	openSection(p, "Security", "Login Settings")
+	// The banners sit under Custom Banner Settings on System Settings, as on the switch.
+	openSection(p, "Administration", "System Settings")
 	c := accessCard(p)
 	c.GetByRole("switch", Name("Login banner on Telnet")).Click()
 	c.GetByRole("switch", Name("Login banner on Telnet")).ToHaveText("Off")

@@ -52,15 +52,18 @@ test('the section list is Watch, Configure and Maintain; Configure is the switch
     for (const t of path.slice(1)) it = it.kids.find((k) => !Array.isArray(k) && k.title === t);
     return entryNames(it.kids);
   };
-  assert.deepEqual(folder(1, 'Administration'), ['Stack Management', 'User Accounts', 'Time Settings', 'PNP', 'Discovery - LLDP', 'Discovery - CDP']);
-  assert.deepEqual(folder(1, 'Administration', 'Time Settings'), ['System Time', 'SNTP Unicast', 'SNTP Multicast/Anycast', 'SNTP Authentication']);
+  assert.deepEqual(folder(1, 'Administration'), ['System Settings', 'Console Settings', 'Stack Management', 'User Accounts', 'Time Settings', 'PNP', 'Discovery - LLDP', 'Discovery - CDP']);
+  assert.deepEqual(folder(1, 'Administration', 'Time Settings'), ['System Time', 'SNTP Unicast', 'SNTP Multicast/Anycast', 'SNTP Authentication', 'Time Range', 'Recurring Range']);
+  assert.deepEqual(folder(1, 'Administration', 'Discovery - CDP'), ['Properties', 'Interface Settings', 'CDP Local Information', 'CDP Neighbor Information', 'CDP Statistics']);
   assert.deepEqual(folder(1, 'Administration', 'Discovery - LLDP'), ['Properties', 'LLDP MED Network Policy', 'LLDP Neighbor Information', 'LLDP Statistics']);
   assert.deepEqual(folder(1, 'Port Management'), ['Port Settings', 'Error Recovery Settings', 'Loopback Detection Settings', 'Link Aggregation', 'UDLD', 'PoE', 'Green Ethernet']);
   assert.deepEqual(folder(1, 'Port Management', 'PoE'), ['Properties', 'Settings']);
   assert.deepEqual(folder(1, 'VLAN Management'), ['VLAN Settings', 'Port VLAN Membership', 'GVRP Settings', 'VLAN Groups', 'Voice VLAN']);
   assert.deepEqual(folder(1, 'VLAN Management', 'VLAN Groups'), ['MAC-Based Groups', 'MAC-Based Groups to VLAN', 'Subnet-Based Groups', 'Subnet-Based Groups to VLAN',
     'Protocol-Based Groups', 'Protocol-Based Groups to VLAN']);
-  assert.deepEqual(folder(1, 'Spanning Tree'), ['STP Status & Global Settings', 'STP Interface Settings', 'PVST']);
+  assert.deepEqual(folder(1, 'Spanning Tree'), ['STP Status & Global Settings', 'STP Interface Settings', 'MSTP', 'PVST']);
+  assert.deepEqual(folder(1, 'Spanning Tree', 'MSTP'), ['MSTP Properties', 'MSTP Instance Settings', 'MSTP Interface Settings', 'VLAN to MSTP Instance']);
+  assert.deepEqual(folder(1, 'MAC Address Tables'), ['Dynamic Address Settings', 'Dynamic Addresses', 'Reserved MAC Addresses']);
   assert.deepEqual(folder(1, 'Multicast'), ['IPv4 Multicast Configuration', 'IPv6 Multicast Configuration']);
   assert.deepEqual(folder(1, 'IPv4 Configuration'), ['IPv4 Interface', 'IPv4 Static Routes', 'IPv4 Forwarding Table', 'ARP', 'DHCP Snooping/Relay']);
   assert.deepEqual(folder(1, 'Security'), ['Login Settings', 'Who is signed in', 'Mgmt Access Method', 'Management Access Authentication',

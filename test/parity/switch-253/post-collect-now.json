@@ -13,7 +13,7 @@
  "expect": {
   "status": 200,
   "body": {
-   "at": 1797288507146,
+   "at": 1797294681345,
    "checks": {
     "alerts": [
      {
@@ -23,7 +23,7 @@
       "severity": "warning"
      }
     ],
-    "at": "2026-12-14T22:48:27.146Z",
+    "at": "2026-12-15T00:31:21.345Z",
     "scalars": {},
     "tables": {}
    },
@@ -6491,6 +6491,18 @@
       "value": 1
      }
     ],
+    "admin": {
+     "console": {
+      "auto": true,
+      "baud": 115200
+     },
+     "host": {
+      "defaultName": "R9xxxxxxxxxxxxxxxx",
+      "name": "R9xxxxxxxxxxxxxxxx",
+      "userDefined": false
+     },
+     "timeRanges": []
+    },
     "alerts": [
      {
       "area": "Config",
@@ -6682,7 +6694,633 @@
      "ok": true
     },
     "cdp": [],
-    "collectedAt": "2026-12-14T22:48:26.906Z",
+    "cdpsettings": {
+     "enabled": false,
+     "logGlobal": {
+      "duplex": true,
+      "native": true,
+      "voice": true
+     },
+     "ports": [
+      {
+       "enabled": true,
+       "ifIndex": 1,
+       "logDuplex": true,
+       "logNative": true,
+       "logVoice": true,
+       "stats": {
+        "badChecksum": 0,
+        "in": {
+         "total": 0,
+         "v1": 0,
+         "v2": 0
+        },
+        "otherErrors": 0,
+        "out": {
+         "total": 42,
+         "v1": 0,
+         "v2": 42
+        },
+        "overMax": 0
+       }
+      },
+      {
+       "enabled": true,
+       "ifIndex": 2,
+       "logDuplex": true,
+       "logNative": true,
+       "logVoice": true,
+       "stats": {
+        "badChecksum": 0,
+        "in": {
+         "total": 0,
+         "v1": 0,
+         "v2": 0
+        },
+        "otherErrors": 0,
+        "out": {
+         "total": 0,
+         "v1": 0,
+         "v2": 0
+        },
+        "overMax": 0
+       }
+      },
+      {
+       "enabled": true,
+       "ifIndex": 3,
+       "logDuplex": true,
+       "logNative": true,
+       "logVoice": true,
+       "stats": {
+        "badChecksum": 0,
+        "in": {
+         "total": 0,
+         "v1": 0,
+         "v2": 0
+        },
+        "otherErrors": 0,
+        "out": {
+         "total": 0,
+         "v1": 0,
+         "v2": 0
+        },
+        "overMax": 0
+       }
+      },
+      {
+       "enabled": true,
+       "ifIndex": 4,
+       "logDuplex": true,
+       "logNative": true,
+       "logVoice": true,
+       "stats": {
+        "badChecksum": 0,
+        "in": {
+         "total": 0,
+         "v1": 0,
+         "v2": 0
+        },
+        "otherErrors": 0,
+        "out": {
+         "total": 0,
+         "v1": 0,
+         "v2": 0
+        },
+        "overMax": 0
+       }
+      },
+      {
+       "enabled": true,
+       "ifIndex": 5,
+       "logDuplex": true,
+       "logNative": true,
+       "logVoice": true,
+       "stats": {
+        "badChecksum": 0,
+        "in": {
+         "total": 0,
+         "v1": 0,
+         "v2": 0
+        },
+        "otherErrors": 0,
+        "out": {
+         "total": 0,
+         "v1": 0,
+         "v2": 0
+        },
+        "overMax": 0
+       }
+      },
+      {
+       "enabled": true,
+       "ifIndex": 6,
+       "logDuplex": true,
+       "logNative": true,
+       "logVoice": true,
+       "stats": {
+        "badChecksum": 0,
+        "in": {
+         "total": 0,
+         "v1": 0,
+         "v2": 0
+        },
+        "otherErrors": 0,
+        "out": {
+         "total": 0,
+         "v1": 0,
+         "v2": 0
+        },
+        "overMax": 0
+       }
+      },
+      {
+       "enabled": true,
+       "ifIndex": 7,
+       "logDuplex": true,
+       "logNative": true,
+       "logVoice": true,
+       "stats": {
+        "badChecksum": 0,
+        "in": {
+         "total": 0,
+         "v1": 0,
+         "v2": 0
+        },
+        "otherErrors": 0,
+        "out": {
+         "total": 0,
+         "v1": 0,
+         "v2": 0
+        },
+        "overMax": 0
+       }
+      },
+      {
+       "enabled": true,
+       "ifIndex": 8,
+       "logDuplex": true,
+       "logNative": true,
+       "logVoice": true,
+       "stats": {
+        "badChecksum": 0,
+        "in": {
+         "total": 0,
+         "v1": 0,
+         "v2": 0
+        },
+        "otherErrors": 0,
+        "out": {
+         "total": 0,
+         "v1": 0,
+         "v2": 0
+        },
+        "overMax": 0
+       }
+      },
+      {
+       "enabled": true,
+       "ifIndex": 9,
+       "logDuplex": true,
+       "logNative": true,
+       "logVoice": true,
+       "stats": {
+        "badChecksum": 0,
+        "in": {
+         "total": 0,
+         "v1": 0,
+         "v2": 0
+        },
+        "otherErrors": 0,
+        "out": {
+         "total": 0,
+         "v1": 0,
+         "v2": 0
+        },
+        "overMax": 0
+       }
+      },
+      {
+       "enabled": true,
+       "ifIndex": 10,
+       "logDuplex": true,
+       "logNative": true,
+       "logVoice": true,
+       "stats": {
+        "badChecksum": 0,
+        "in": {
+         "total": 0,
+         "v1": 0,
+         "v2": 0
+        },
+        "otherErrors": 0,
+        "out": {
+         "total": 0,
+         "v1": 0,
+         "v2": 0
+        },
+        "overMax": 0
+       }
+      },
+      {
+       "enabled": true,
+       "ifIndex": 11,
+       "logDuplex": true,
+       "logNative": true,
+       "logVoice": true,
+       "stats": {
+        "badChecksum": 0,
+        "in": {
+         "total": 0,
+         "v1": 0,
+         "v2": 0
+        },
+        "otherErrors": 0,
+        "out": {
+         "total": 0,
+         "v1": 0,
+         "v2": 0
+        },
+        "overMax": 0
+       }
+      },
+      {
+       "enabled": true,
+       "ifIndex": 12,
+       "logDuplex": true,
+       "logNative": true,
+       "logVoice": true,
+       "stats": {
+        "badChecksum": 0,
+        "in": {
+         "total": 0,
+         "v1": 0,
+         "v2": 0
+        },
+        "otherErrors": 0,
+        "out": {
+         "total": 0,
+         "v1": 0,
+         "v2": 0
+        },
+        "overMax": 0
+       }
+      },
+      {
+       "enabled": true,
+       "ifIndex": 13,
+       "logDuplex": true,
+       "logNative": true,
+       "logVoice": true,
+       "stats": {
+        "badChecksum": 0,
+        "in": {
+         "total": 0,
+         "v1": 0,
+         "v2": 0
+        },
+        "otherErrors": 0,
+        "out": {
+         "total": 0,
+         "v1": 0,
+         "v2": 0
+        },
+        "overMax": 0
+       }
+      },
+      {
+       "enabled": true,
+       "ifIndex": 14,
+       "logDuplex": true,
+       "logNative": true,
+       "logVoice": true,
+       "stats": {
+        "badChecksum": 0,
+        "in": {
+         "total": 0,
+         "v1": 0,
+         "v2": 0
+        },
+        "otherErrors": 0,
+        "out": {
+         "total": 0,
+         "v1": 0,
+         "v2": 0
+        },
+        "overMax": 0
+       }
+      },
+      {
+       "enabled": true,
+       "ifIndex": 15,
+       "logDuplex": true,
+       "logNative": true,
+       "logVoice": true,
+       "stats": {
+        "badChecksum": 0,
+        "in": {
+         "total": 0,
+         "v1": 0,
+         "v2": 0
+        },
+        "otherErrors": 0,
+        "out": {
+         "total": 0,
+         "v1": 0,
+         "v2": 0
+        },
+        "overMax": 0
+       }
+      },
+      {
+       "enabled": true,
+       "ifIndex": 16,
+       "logDuplex": true,
+       "logNative": true,
+       "logVoice": true,
+       "stats": {
+        "badChecksum": 0,
+        "in": {
+         "total": 0,
+         "v1": 0,
+         "v2": 0
+        },
+        "otherErrors": 0,
+        "out": {
+         "total": 0,
+         "v1": 0,
+         "v2": 0
+        },
+        "overMax": 0
+       }
+      },
+      {
+       "enabled": true,
+       "ifIndex": 17,
+       "logDuplex": true,
+       "logNative": true,
+       "logVoice": true,
+       "stats": {
+        "badChecksum": 0,
+        "in": {
+         "total": 0,
+         "v1": 0,
+         "v2": 0
+        },
+        "otherErrors": 0,
+        "out": {
+         "total": 0,
+         "v1": 0,
+         "v2": 0
+        },
+        "overMax": 0
+       }
+      },
+      {
+       "enabled": true,
+       "ifIndex": 18,
+       "logDuplex": true,
+       "logNative": true,
+       "logVoice": true,
+       "stats": {
+        "badChecksum": 0,
+        "in": {
+         "total": 0,
+         "v1": 0,
+         "v2": 0
+        },
+        "otherErrors": 0,
+        "out": {
+         "total": 0,
+         "v1": 0,
+         "v2": 0
+        },
+        "overMax": 0
+       }
+      },
+      {
+       "enabled": true,
+       "ifIndex": 19,
+       "logDuplex": true,
+       "logNative": true,
+       "logVoice": true,
+       "stats": {
+        "badChecksum": 0,
+        "in": {
+         "total": 0,
+         "v1": 0,
+         "v2": 0
+        },
+        "otherErrors": 0,
+        "out": {
+         "total": 0,
+         "v1": 0,
+         "v2": 0
+        },
+        "overMax": 0
+       }
+      },
+      {
+       "enabled": true,
+       "ifIndex": 20,
+       "logDuplex": true,
+       "logNative": true,
+       "logVoice": true,
+       "stats": {
+        "badChecksum": 0,
+        "in": {
+         "total": 0,
+         "v1": 0,
+         "v2": 0
+        },
+        "otherErrors": 0,
+        "out": {
+         "total": 0,
+         "v1": 0,
+         "v2": 0
+        },
+        "overMax": 0
+       }
+      },
+      {
+       "enabled": true,
+       "ifIndex": 21,
+       "logDuplex": true,
+       "logNative": true,
+       "logVoice": true,
+       "stats": {
+        "badChecksum": 0,
+        "in": {
+         "total": 0,
+         "v1": 0,
+         "v2": 0
+        },
+        "otherErrors": 0,
+        "out": {
+         "total": 0,
+         "v1": 0,
+         "v2": 0
+        },
+        "overMax": 0
+       }
+      },
+      {
+       "enabled": true,
+       "ifIndex": 22,
+       "logDuplex": true,
+       "logNative": true,
+       "logVoice": true,
+       "stats": {
+        "badChecksum": 0,
+        "in": {
+         "total": 0,
+         "v1": 0,
+         "v2": 0
+        },
+        "otherErrors": 0,
+        "out": {
+         "total": 0,
+         "v1": 0,
+         "v2": 0
+        },
+        "overMax": 0
+       }
+      },
+      {
+       "enabled": true,
+       "ifIndex": 23,
+       "logDuplex": true,
+       "logNative": true,
+       "logVoice": true,
+       "stats": {
+        "badChecksum": 0,
+        "in": {
+         "total": 0,
+         "v1": 0,
+         "v2": 0
+        },
+        "otherErrors": 0,
+        "out": {
+         "total": 0,
+         "v1": 0,
+         "v2": 0
+        },
+        "overMax": 0
+       }
+      },
+      {
+       "enabled": true,
+       "ifIndex": 24,
+       "logDuplex": true,
+       "logNative": true,
+       "logVoice": true,
+       "stats": {
+        "badChecksum": 0,
+        "in": {
+         "total": 1957,
+         "v1": 0,
+         "v2": 1957
+        },
+        "otherErrors": 0,
+        "out": {
+         "total": 1958,
+         "v1": 0,
+         "v2": 1958
+        },
+        "overMax": 0
+       }
+      },
+      {
+       "enabled": true,
+       "ifIndex": 49,
+       "logDuplex": true,
+       "logNative": true,
+       "logVoice": true,
+       "stats": {
+        "badChecksum": 0,
+        "in": {
+         "total": 0,
+         "v1": 0,
+         "v2": 0
+        },
+        "otherErrors": 0,
+        "out": {
+         "total": 0,
+         "v1": 0,
+         "v2": 0
+        },
+        "overMax": 0
+       }
+      },
+      {
+       "enabled": true,
+       "ifIndex": 50,
+       "logDuplex": true,
+       "logNative": true,
+       "logVoice": true,
+       "stats": {
+        "badChecksum": 0,
+        "in": {
+         "total": 0,
+         "v1": 0,
+         "v2": 0
+        },
+        "otherErrors": 0,
+        "out": {
+         "total": 0,
+         "v1": 0,
+         "v2": 0
+        },
+        "overMax": 0
+       }
+      },
+      {
+       "enabled": true,
+       "ifIndex": 51,
+       "logDuplex": true,
+       "logNative": true,
+       "logVoice": true,
+       "stats": {
+        "badChecksum": 0,
+        "in": {
+         "total": 0,
+         "v1": 0,
+         "v2": 0
+        },
+        "otherErrors": 0,
+        "out": {
+         "total": 0,
+         "v1": 0,
+         "v2": 0
+        },
+        "overMax": 0
+       }
+      },
+      {
+       "enabled": true,
+       "ifIndex": 52,
+       "logDuplex": true,
+       "logNative": true,
+       "logVoice": true,
+       "stats": {
+        "badChecksum": 0,
+        "in": {
+         "total": 0,
+         "v1": 0,
+         "v2": 0
+        },
+        "otherErrors": 0,
+        "out": {
+         "total": 0,
+         "v1": 0,
+         "v2": 0
+        },
+        "overMax": 0
+       }
+      }
+     ]
+    },
+    "collectedAt": "2026-12-15T00:31:21.066Z",
     "complete": true,
     "dhcp": {
      "relay": {
@@ -12854,6 +13492,14 @@
       }
      }
     ],
+    "mactables": {
+     "aging": {
+      "max": 375,
+      "min": 10,
+      "seconds": 300
+     },
+     "reserved": []
+    },
     "maint": {
      "reboot": {
       "inSeconds": null,
@@ -19618,7 +20264,7 @@
       ]
      }
     },
-    "previousElapsedMs": 227,
+    "previousElapsedMs": 315,
     "product": {
      "detected": true,
      "features": {
@@ -29017,8 +29663,8 @@
      }
     ],
     "readStats": {
-     "ms": 240,
-     "requests": 639,
+     "ms": 278,
+     "requests": 657,
      "settings": true
     },
     "routeTable": [
@@ -32079,6 +32725,14 @@
      "instances": [],
      "loopbackGuard": false,
      "mode": "rapid-pvst",
+     "mstp": {
+      "instances": [],
+      "istMaster": "32768-00:00:5e:00:53:01",
+      "maxHops": 20,
+      "name": "00:00:5e:00:53:01",
+      "remainingHops": 20,
+      "revision": 0
+     },
      "pathCost": "long",
      "pathCostDefault": 2,
      "ports": [
