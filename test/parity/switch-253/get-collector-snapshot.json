@@ -8,7 +8,7 @@
  "expect": {
   "status": 200,
   "body": {
-   "at": 1797312551665,
+   "at": 1797311137133,
    "checks": {
     "alerts": [
      {
@@ -18,7 +18,7 @@
       "severity": "warning"
      }
     ],
-    "at": "2026-12-15T05:29:11.665Z",
+    "at": "2026-12-15T05:05:37.133Z",
     "scalars": {},
     "tables": {}
    },
@@ -7315,7 +7315,7 @@
       }
      ]
     },
-    "collectedAt": "2026-12-15T05:29:11.399Z",
+    "collectedAt": "2026-12-15T05:05:36.846Z",
     "complete": true,
     "dhcp": {
      "relay": {
@@ -13523,171 +13523,6 @@
       }
      ]
     },
-    "mcastcfg": {
-     "bridgeFiltering": false,
-     "igmp": {
-      "defaults": {
-       "lastMemberInterval": 1000,
-       "maxResponse": 10,
-       "queryInterval": 125,
-       "robustness": 2,
-       "version": 3
-      },
-      "interfaces": [],
-      "proxies": [],
-      "proxyRouting": false,
-      "routerMode": 1
-     },
-     "mld": {
-      "defaults": {
-       "lastMemberInterval": 1000,
-       "maxResponse": 10,
-       "queryInterval": 125,
-       "robustness": 2,
-       "version": 2
-      },
-      "interfaces": [],
-      "proxies": [],
-      "proxyRouting": false,
-      "routerMode": 1
-     },
-     "unregFiltering": [],
-     "vlans": [
-      {
-       "forwardAll": {
-        "forbidden": [],
-        "static": []
-       },
-       "ipv4": {
-        "forwarding": "mac-group",
-        "routerForbidden": [],
-        "routerLearned": [],
-        "routerStatic": []
-       },
-       "ipv6": {
-        "forwarding": "mac-group",
-        "routerForbidden": [],
-        "routerLearned": [],
-        "routerStatic": []
-       },
-       "vlan": 1
-      },
-      {
-       "forwardAll": {
-        "forbidden": [],
-        "static": []
-       },
-       "ipv4": {
-        "forwarding": "mac-group",
-        "routerForbidden": [],
-        "routerLearned": [],
-        "routerStatic": []
-       },
-       "ipv6": {
-        "forwarding": "mac-group",
-        "routerForbidden": [],
-        "routerLearned": [],
-        "routerStatic": []
-       },
-       "vlan": 10
-      },
-      {
-       "forwardAll": {
-        "forbidden": [],
-        "static": []
-       },
-       "ipv4": {
-        "forwarding": "mac-group",
-        "routerForbidden": [],
-        "routerLearned": [],
-        "routerStatic": []
-       },
-       "ipv6": {
-        "forwarding": "mac-group",
-        "routerForbidden": [],
-        "routerLearned": [],
-        "routerStatic": []
-       },
-       "vlan": 11
-      },
-      {
-       "forwardAll": {
-        "forbidden": [],
-        "static": []
-       },
-       "ipv4": {
-        "forwarding": "mac-group",
-        "routerForbidden": [],
-        "routerLearned": [],
-        "routerStatic": []
-       },
-       "ipv6": {
-        "forwarding": "mac-group",
-        "routerForbidden": [],
-        "routerLearned": [],
-        "routerStatic": []
-       },
-       "vlan": 12
-      },
-      {
-       "forwardAll": {
-        "forbidden": [],
-        "static": []
-       },
-       "ipv4": {
-        "forwarding": "mac-group",
-        "routerForbidden": [],
-        "routerLearned": [],
-        "routerStatic": []
-       },
-       "ipv6": {
-        "forwarding": "mac-group",
-        "routerForbidden": [],
-        "routerLearned": [],
-        "routerStatic": []
-       },
-       "vlan": 123
-      },
-      {
-       "forwardAll": {
-        "forbidden": [],
-        "static": []
-       },
-       "ipv4": {
-        "forwarding": "mac-group",
-        "routerForbidden": [],
-        "routerLearned": [],
-        "routerStatic": []
-       },
-       "ipv6": {
-        "forwarding": "mac-group",
-        "routerForbidden": [],
-        "routerLearned": [],
-        "routerStatic": []
-       },
-       "vlan": 998
-      },
-      {
-       "forwardAll": {
-        "forbidden": [],
-        "static": []
-       },
-       "ipv4": {
-        "forwarding": "mac-group",
-        "routerForbidden": [],
-        "routerLearned": [],
-        "routerStatic": []
-       },
-       "ipv6": {
-        "forwarding": "mac-group",
-        "routerForbidden": [],
-        "routerLearned": [],
-        "routerStatic": []
-       },
-       "vlan": 999
-      }
-     ]
-    },
     "mgmtSessions": [],
     "model": "C1300-24MGP-4X",
     "modelPoe": {
@@ -17171,6 +17006,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 1,
         "sends": {
          "basic": null,
@@ -17197,6 +17033,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 2,
         "sends": {
          "basic": null,
@@ -17223,6 +17060,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 3,
         "sends": {
          "basic": null,
@@ -17249,6 +17087,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 4,
         "sends": {
          "basic": null,
@@ -17275,6 +17114,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 5,
         "sends": {
          "basic": null,
@@ -17301,6 +17141,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 6,
         "sends": {
          "basic": null,
@@ -17327,6 +17168,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 7,
         "sends": {
          "basic": null,
@@ -17353,6 +17195,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 8,
         "sends": {
          "basic": null,
@@ -17379,6 +17222,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 9,
         "sends": {
          "basic": null,
@@ -17405,6 +17249,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 10,
         "sends": {
          "basic": null,
@@ -17431,6 +17276,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 11,
         "sends": {
          "basic": null,
@@ -17457,6 +17303,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 12,
         "sends": {
          "basic": null,
@@ -17483,6 +17330,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 13,
         "sends": {
          "basic": null,
@@ -17509,6 +17357,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 14,
         "sends": {
          "basic": null,
@@ -17535,6 +17384,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 15,
         "sends": {
          "basic": null,
@@ -17561,6 +17411,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 16,
         "sends": {
          "basic": null,
@@ -17587,6 +17438,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 17,
         "sends": {
          "basic": null,
@@ -17613,6 +17465,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 18,
         "sends": {
          "basic": null,
@@ -17639,6 +17492,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 19,
         "sends": {
          "basic": null,
@@ -17665,6 +17519,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 20,
         "sends": {
          "basic": null,
@@ -17691,6 +17546,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 21,
         "sends": {
          "basic": null,
@@ -17717,6 +17573,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 22,
         "sends": {
          "basic": null,
@@ -17743,6 +17600,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 23,
         "sends": {
          "basic": null,
@@ -17769,6 +17627,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 24,
         "sends": {
          "basic": null,
@@ -17795,6 +17654,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 49,
         "sends": {
          "basic": null,
@@ -17821,6 +17681,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 50,
         "sends": {
          "basic": null,
@@ -17847,6 +17708,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 51,
         "sends": {
          "basic": null,
@@ -17873,6 +17735,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 52,
         "sends": {
          "basic": null,
@@ -20424,7 +20287,7 @@
       ]
      }
     },
-    "previousElapsedMs": 525,
+    "previousElapsedMs": 556,
     "product": {
      "detected": true,
      "features": {
@@ -29823,8 +29686,8 @@
      }
     ],
     "readStats": {
-     "ms": 265,
-     "requests": 675,
+     "ms": 286,
+     "requests": 662,
      "settings": true
     },
     "routeTable": [

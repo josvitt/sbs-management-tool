@@ -29223,6 +29223,654 @@
     "x-verified": true,
     "x-writes-switch": false
    }
+  },
+  "/api/lldp/status": {
+   "post": {
+    "operationId": "post_api_lldp_status",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "global": {
+           "properties": {
+            "capEnabled": {
+             "items": {
+              "type": "string"
+             },
+             "type": "array"
+            },
+            "capSupported": {
+             "items": {
+              "type": "string"
+             },
+             "type": "array"
+            },
+            "chassisId": {
+             "type": "string"
+            },
+            "chassisIdSubtype": {
+             "type": "string"
+            },
+            "portIdSubtype": {
+             "type": "string"
+            },
+            "sysDesc": {
+             "type": "string"
+            },
+            "sysName": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "capEnabled",
+            "capSupported",
+            "chassisId",
+            "chassisIdSubtype",
+            "portIdSubtype",
+            "sysDesc",
+            "sysName"
+           ],
+           "type": "object"
+          },
+          "ports": {
+           "items": {
+            "properties": {
+             "admin": {
+              "type": "string"
+             },
+             "ifIndex": {
+              "type": "integer"
+             },
+             "localPoe": {
+              "properties": {
+               "priority": {
+                "type": "string"
+               },
+               "source": {
+                "type": "string"
+               },
+               "type": {
+                "type": "string"
+               },
+               "valueW": {
+                "type": "number"
+               }
+              },
+              "required": [
+               "priority",
+               "source",
+               "type",
+               "valueW"
+              ],
+              "type": "object"
+             },
+             "med": {
+              "type": "boolean"
+             },
+             "neighbourCaps": {
+              "items": {
+               "type": "string"
+              },
+              "type": "array"
+             },
+             "neighbours": {
+              "type": "integer"
+             },
+             "remotePoe": {
+              "properties": {
+               "priority": {
+                "type": "string"
+               },
+               "source": {
+                "type": "string"
+               },
+               "type": {
+                "type": "string"
+               },
+               "valueW": {
+                "type": "number"
+               }
+              },
+              "required": [
+               "priority",
+               "source",
+               "type",
+               "valueW"
+              ],
+              "type": "object"
+             }
+            },
+            "required": [
+             "admin",
+             "ifIndex",
+             "localPoe",
+             "med",
+             "neighbourCaps",
+             "neighbours"
+            ],
+            "type": "object"
+           },
+           "type": "array"
+          }
+         },
+         "required": [
+          "global",
+          "ports"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      }
+     },
+     "status": 200,
+     "url": "/api/lldp/status"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
+  "/api/lldp/local": {
+   "post": {
+    "operationId": "post_api_lldp_local",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "ifIndex": {
+          "type": "integer"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "aggregation": {
+           "properties": {
+            "capable": {
+             "type": "boolean"
+            },
+            "enabled": {
+             "type": "boolean"
+            },
+            "portId": {
+             "type": "integer"
+            }
+           },
+           "required": [
+            "capable",
+            "enabled",
+            "portId"
+           ],
+           "type": "object"
+          },
+          "eee": {
+           "properties": {
+            "remoteRxEcho": {
+             "type": [
+              "integer",
+              "null"
+             ]
+            },
+            "remoteTxEcho": {
+             "type": [
+              "integer",
+              "null"
+             ]
+            },
+            "rx": {
+             "type": [
+              "integer",
+              "null"
+             ]
+            },
+            "tx": {
+             "type": [
+              "integer",
+              "null"
+             ]
+            }
+           },
+           "required": [
+            "remoteRxEcho",
+            "remoteTxEcho",
+            "rx",
+            "tx"
+           ],
+           "type": "object"
+          },
+          "fourWire": {
+           "properties": {
+            "detectionRequired": {
+             "type": "boolean"
+            },
+            "pdDesired": {
+             "type": "boolean"
+            },
+            "pdOperational": {
+             "type": "boolean"
+            },
+            "supported": {
+             "type": "boolean"
+            }
+           },
+           "required": [
+            "detectionRequired",
+            "pdDesired",
+            "pdOperational",
+            "supported"
+           ],
+           "type": "object"
+          },
+          "global": {
+           "properties": {
+            "capEnabled": {
+             "items": {
+              "type": "string"
+             },
+             "type": "array"
+            },
+            "capSupported": {
+             "items": {
+              "type": "string"
+             },
+             "type": "array"
+            },
+            "chassisId": {
+             "type": "string"
+            },
+            "chassisIdSubtype": {
+             "type": "string"
+            },
+            "portIdSubtype": {
+             "type": "string"
+            },
+            "sysDesc": {
+             "type": "string"
+            },
+            "sysName": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "capEnabled",
+            "capSupported",
+            "chassisId",
+            "chassisIdSubtype",
+            "portIdSubtype",
+            "sysDesc",
+            "sysName"
+           ],
+           "type": "object"
+          },
+          "ifIndex": {
+           "type": "integer"
+          },
+          "inventory": {
+           "properties": {
+            "asset": {
+             "type": "string"
+            },
+            "firmware": {
+             "type": "string"
+            },
+            "hardware": {
+             "type": "string"
+            },
+            "manufacturer": {
+             "type": "string"
+            },
+            "model": {
+             "type": "string"
+            },
+            "serial": {
+             "type": "string"
+            },
+            "software": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "asset",
+            "firmware",
+            "hardware",
+            "manufacturer",
+            "model",
+            "serial",
+            "software"
+           ],
+           "type": "object"
+          },
+          "location": {
+           "properties": {
+            "civic": {
+             "description": "Only seen as null in the samples, so its type is not described yet."
+            },
+            "coordinate": {
+             "description": "Only seen as null in the samples, so its type is not described yet."
+            },
+            "elin": {
+             "description": "Only seen as null in the samples, so its type is not described yet."
+            }
+           },
+           "required": [
+            "civic",
+            "coordinate",
+            "elin"
+           ],
+           "type": "object"
+          },
+          "macPhy": {
+           "properties": {
+            "advertised": {
+             "items": {
+              "type": "string"
+             },
+             "type": "array"
+            },
+            "autonegEnabled": {
+             "type": "boolean"
+            },
+            "autonegSupported": {
+             "type": "boolean"
+            },
+            "mau": {
+             "type": "integer"
+            },
+            "mauWords": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "advertised",
+            "autonegEnabled",
+            "autonegSupported",
+            "mau",
+            "mauWords"
+           ],
+           "type": "object"
+          },
+          "management": {
+           "properties": {
+            "ipv4": {
+             "type": "string"
+            },
+            "ipv6Global": {
+             "description": "Only seen as null in the samples, so its type is not described yet."
+            },
+            "ipv6LinkLocal": {
+             "description": "Only seen as null in the samples, so its type is not described yet."
+            }
+           },
+           "required": [
+            "ipv4",
+            "ipv6Global",
+            "ipv6LinkLocal"
+           ],
+           "type": "object"
+          },
+          "maxFrame": {
+           "type": "integer"
+          },
+          "mdiPower": {
+           "properties": {
+            "class": {
+             "description": "Only seen as null in the samples, so its type is not described yet."
+            },
+            "enabled": {
+             "description": "Only seen as null in the samples, so its type is not described yet."
+            },
+            "pairControl": {
+             "description": "Only seen as null in the samples, so its type is not described yet."
+            },
+            "pairs": {
+             "description": "Only seen as null in the samples, so its type is not described yet."
+            },
+            "portClass": {
+             "description": "Only seen as null in the samples, so its type is not described yet."
+            },
+            "supported": {
+             "description": "Only seen as null in the samples, so its type is not described yet."
+            }
+           },
+           "required": [
+            "class",
+            "enabled",
+            "pairControl",
+            "pairs",
+            "portClass",
+            "supported"
+           ],
+           "type": "object"
+          },
+          "med": {
+           "properties": {
+            "current": {
+             "items": {
+              "type": "string"
+             },
+             "type": "array"
+            },
+            "deviceClass": {
+             "type": "string"
+            },
+            "supported": {
+             "items": {
+              "type": "string"
+             },
+             "type": "array"
+            }
+           },
+           "required": [
+            "current",
+            "deviceClass",
+            "supported"
+           ],
+           "type": "object"
+          },
+          "policies": {
+           "type": "array"
+          },
+          "portDesc": {
+           "type": "string"
+          },
+          "portId": {
+           "type": "string"
+          },
+          "pse": {
+           "properties": {
+            "priority": {
+             "type": "string"
+            },
+            "source": {
+             "type": "string"
+            },
+            "type": {
+             "type": "string"
+            },
+            "valueW": {
+             "type": "number"
+            }
+           },
+           "required": [
+            "priority",
+            "source",
+            "type",
+            "valueW"
+           ],
+           "type": "object"
+          }
+         },
+         "required": [
+          "aggregation",
+          "eee",
+          "fourWire",
+          "global",
+          "ifIndex",
+          "inventory",
+          "location",
+          "macPhy",
+          "management",
+          "maxFrame",
+          "mdiPower",
+          "med",
+          "policies",
+          "portDesc",
+          "portId",
+          "pse"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "ifIndex": 1,
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      }
+     },
+     "status": 200,
+     "url": "/api/lldp/local"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
+  "/api/lldp/med-notify": {
+   "post": {
+    "operationId": "post_api_lldp_med_notify",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "ifIndex": {
+          "type": "integer"
+         },
+         "on": {
+          "type": "boolean"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ifIndex": {
+           "type": "integer"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "on": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "ifIndex",
+          "ok",
+          "on",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "ifIndex": 4,
+      "on": true,
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      }
+     },
+     "status": 200,
+     "url": "/api/lldp/med-notify"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
   }
  }
 }

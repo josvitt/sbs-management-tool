@@ -96,9 +96,9 @@ Drops and hardware.
     - Properties | Administration > Discovery - LLDP > Properties
     - Port Settings | Port detail, Discovery tab
     - LLDP MED Network Policy | Administration > Discovery - LLDP > LLDP MED Network Policy
-    - LLDP MED Port Settings | **not in the app**
-    - LLDP Port Status | **not in the app**
-    - LLDP Local Information | **not in the app**
+    - LLDP MED Port Settings | Administration > Discovery - LLDP > LLDP MED Port Settings
+    - LLDP Port Status | Administration > Discovery - LLDP > LLDP Port Status
+    - LLDP Local Information | Administration > Discovery - LLDP > LLDP Local Information
     - LLDP Neighbor Information | Administration > Discovery - LLDP > LLDP Neighbor Information
     - LLDP Statistics | Administration > Discovery - LLDP > LLDP Statistics (Neighbour checks)
     - LLDP Overloading | **not in the app**

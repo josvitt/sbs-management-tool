@@ -487,7 +487,7 @@ func (r *R) ReadPorts() (any, error) {
 		dot3Tlvs[w.Index[0]] = w.Cols[1]
 	}
 	medTlvs := map[int]map[int]any{}
-	for _, w := range orEmpty(r.GetRows(lldpMedPorts, []int{1, 2}, Keys(front))) {
+	for _, w := range orEmpty(r.GetRows(lldpMedPorts, []int{1, 2, 3}, Keys(front))) {
 		medTlvs[w.Index[0]] = w.Cols
 	}
 	locations := map[int]M{}
@@ -545,7 +545,8 @@ func (r *R) ReadPorts() (any, error) {
 				"med":          BitNames(med[2], lldpTlvMed),
 				"medSupported": BitNames(med[1], lldpTlvMed),
 			},
-			"location": loc,
+			"location":  loc,
+			"medNotify": Truth(med[3]),
 		})
 	}
 	cdpL := L{}

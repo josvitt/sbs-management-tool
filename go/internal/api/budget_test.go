@@ -33,12 +33,13 @@ var budget = map[string]struct{ health, settings int64 }{
 	// choices and CDP packet counters (reads/cdp.go).
 	// Private VLAN, multicast TV VLAN and VLAN translation
 	// (reads/vlanmore.go): +5 (a walk of its tables, and GETs for each
-	// port's mode and multicast TV VLAN).
+	// port's mode and multicast TV VLAN). The LLDP pages: +1, each port's
+	// LLDP MED SNMP notification.
 	// The Multicast pages (reads/multicast.go, multicast_router.go): +14,
 	// the bridge settings, each VLAN's forwarding method, router port and
 	// Forward All lists (a few VLANs a request, as more is tooBig), and the
 	// IGMP and MLD router and proxy rows.
-	"switch-253": {245, 459},
+	"switch-253": {245, 460},
 	// C1300X: no vendor interface table, so the list of ports comes from
 	// IF-MIB, which lists the whole stack's ifIndex space.
 	// 2.105.0: 218 with the QoS additions and IPv6 first hop security together.
@@ -53,9 +54,9 @@ var budget = map[string]struct{ health, settings int64 }{
 	// (reads/vlanextras.go): +4.
 	// The Administration, MAC Address Tables, MSTP and CDP pages: +21,
 	// mostly CDP for twice the ports. Private VLAN, multicast TV VLAN and
-	// VLAN translation (reads/vlanmore.go): +5. The
+	// VLAN translation (reads/vlanmore.go): +5. The LLDP pages: +2. The
 	// Multicast pages: +8.
-	"switch-stack": {170, 609},
+	"switch-stack": {170, 611},
 }
 
 func measure(t *testing.T, name string, read func(db *mib.DB, target map[string]any)) int64 {
