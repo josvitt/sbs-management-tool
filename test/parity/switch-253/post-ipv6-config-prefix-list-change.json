@@ -1,0 +1,49 @@
+{
+ "name": "POST /api/ipv6-config/prefix-list/change",
+ "recording": "switch-253",
+ "setup": {
+  "before": [
+   {
+    "method": "POST",
+    "url": "/api/ipv6-config/prefix-list",
+    "body": {
+     "action": "permit",
+     "ge": 48,
+     "le": 64,
+     "length": 32,
+     "name": "sbs-lab",
+     "prefix": "2001:db8::",
+     "target": {
+      "host": "192.0.2.10"
+     }
+    }
+   }
+  ]
+ },
+ "request": {
+  "method": "POST",
+  "url": "/api/ipv6-config/prefix-list/change",
+  "body": {
+   "action": "deny",
+   "ge": 0,
+   "le": 0,
+   "length": 32,
+   "name": "sbs-lab",
+   "prefix": "2001:db8::",
+   "seq": 5,
+   "target": {
+    "host": "192.0.2.10"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "name": "sbs-lab",
+   "ok": true,
+   "refused": [],
+   "seq": 5,
+   "via": "the rule's columns"
+  }
+ }
+}

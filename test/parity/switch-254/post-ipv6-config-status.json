@@ -1,0 +1,35 @@
+{
+ "name": "POST /api/ipv6-config/status",
+ "recording": "switch-254",
+ "request": {
+  "method": "POST",
+  "url": "/api/ipv6-config/status",
+  "body": {
+   "target": {
+    "host": "192.0.2.10",
+    "port": 161,
+    "version": "2c"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "accessLists": [],
+   "defaultRouters": [],
+   "isatap": {
+    "robustness": null,
+    "solicitationInterval": null
+   },
+   "neighbors": [],
+   "prefixLists": [],
+   "prefixes": [],
+   "relay": {
+    "global": [],
+    "interfaces": []
+   },
+   "routerAdvert": [],
+   "tunnel": null
+  }
+ }
+}

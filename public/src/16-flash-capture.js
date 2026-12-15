@@ -97,6 +97,7 @@
     adminextras: { state: '_adminx', url: '/api/admin-extras/status', collected: 'adminExtras', words: 'the Bluetooth, Dashboard and Bonjour settings' },
     // No panel of its own: the Smartport Properties, Smartport Type Settings and Interface Settings pages draw from it.
     smartport: { state: '_smartport', url: '/api/smartport/status', collected: 'smartport', words: 'the Smartport settings' },
+    ipv6cfg: { state: '_v6cfg', url: '/api/ipv6-config/status', collected: 'ipv6cfg', words: 'the IPv6 configuration' },
     // No panel of its own: ASV General Settings and ASV Interface Settings draw from it (49-asv.js).
     asv: { state: '_asv', url: '/api/asv/status', collected: 'asv', words: 'the Auto-Surveillance VLAN settings' },
     // No panel of its own: Notification Filter draws from it (49-snmp-filter.js).

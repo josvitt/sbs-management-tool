@@ -1,0 +1,36 @@
+{
+ "name": "POST /api/ipv6-config/relay/interface/delete",
+ "recording": "switch-253",
+ "setup": {
+  "before": [
+   {
+    "method": "POST",
+    "url": "/api/ipv6-config/relay/interface",
+    "body": {
+     "address": "2001:db8::548",
+     "ifIndex": 100998,
+     "target": {
+      "host": "192.0.2.10"
+     }
+    }
+   }
+  ]
+ },
+ "request": {
+  "method": "POST",
+  "url": "/api/ipv6-config/relay/interface/delete",
+  "body": {
+   "ifIndex": 100998,
+   "target": {
+    "host": "192.0.2.10"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ifIndex": 100998,
+   "ok": true
+  }
+ }
+}

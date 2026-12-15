@@ -229,22 +229,22 @@ Drops and hardware.
     - Static Hosts | **not in the app**
     - DHCP Options | **not in the app**
     - Address Binding | **not in the app**
-- IPv6 Configuration | **not in the app**
+- IPv6 Configuration | IPv6 Configuration
   - IPv6 Global Configuration | IPv6 Configuration > IPv6 Interfaces
   - IPv6 Interfaces | IPv6 Configuration > IPv6 Interfaces
-  - IPv6 Tunnel | **not in the app**
+  - IPv6 Tunnel | IPv6 Configuration > IPv6 Tunnel
   - IPv6 Addresses | IPv6 Configuration > IPv6 Addresses
-  - IPv6 Router Configuration | **not in the app**
-    - Router Advertisement | **not in the app**
-    - IPv6 Prefixes | **not in the app**
-  - IPv6 Default Router List | **not in the app**
-  - IPv6 Neighbors | **not in the app**
-  - IPv6 Prefix List | **not in the app**
-  - IPv6 Access List | **not in the app**
+  - IPv6 Router Configuration | IPv6 Configuration > IPv6 Router Configuration
+    - Router Advertisement | IPv6 Configuration > IPv6 Router Configuration > Router Advertisement
+    - IPv6 Prefixes | IPv6 Configuration > IPv6 Router Configuration > IPv6 Prefixes
+  - IPv6 Default Router List | IPv6 Configuration > IPv6 Default Router List
+  - IPv6 Neighbors | IPv6 Configuration > IPv6 Neighbors
+  - IPv6 Prefix List | IPv6 Configuration > IPv6 Prefix List
+  - IPv6 Access List | IPv6 Configuration > IPv6 Access List
   - IPv6 Routes | IPv6 Configuration > IPv6 Routes
-  - DHCPv6 Relay | **not in the app**
-    - Global Destinations | **not in the app**
-    - Interface Settings | **not in the app**
+  - DHCPv6 Relay | IPv6 Configuration > DHCPv6 Relay
+    - Global Destinations | IPv6 Configuration > DHCPv6 Relay > Global Destinations
+    - Interface Settings | IPv6 Configuration > DHCPv6 Relay > Interface Settings
 - General IP Configuration | **not in the app**
   - Policy Based Routing | **not in the app**
     - Route Maps | **not in the app**

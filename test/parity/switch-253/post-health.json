@@ -6286,7 +6286,7 @@
     }
    ],
    "cdp": [],
-   "collectedAt": "2026-12-15T06:07:02.590Z",
+   "collectedAt": "2026-12-15T06:23:13.705Z",
    "complete": true,
    "dnsDomains": [],
    "dnsHosts": [],
@@ -12790,7 +12790,7 @@
     ],
     "seconds": 0
    },
-   "previousElapsedMs": 233,
+   "previousElapsedMs": 242,
    "product": {
     "detected": true,
     "features": {
