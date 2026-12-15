@@ -31,10 +31,13 @@ var budget = map[string]struct{ health, settings int64 }{
 	// The Administration, MAC Address Tables, MSTP and CDP pages added 15,
 	// most of it (13) for CDP: each port's CDP status, mismatch syslog
 	// choices and CDP packet counters (reads/cdp.go).
-	// Private VLAN, multicast TV VLAN and VLAN translation
-	// (reads/vlanmore.go): +5 (a walk of its tables, and GETs for each
-	// port's mode and multicast TV VLAN). The LLDP pages: +1, each port's
-	// LLDP MED SNMP notification.
+	// The IPv4 routing pages (RIPv2, Access List, ARP Proxy, Policy Based
+	// Routing, IPDT) added 17: most (about 10) for each port's and LAG's
+	// IP device tracking settings by GET, the rest one walk per table
+	// (reads/iprouting.go). Private VLAN, multicast TV VLAN and VLAN
+	// translation (reads/vlanmore.go): +5 (a walk of its tables, and GETs
+	// for each port's mode and multicast TV VLAN). The LLDP pages: +1, each
+	// port's LLDP MED SNMP notification.
 	// The Bluetooth, Dashboard and Bonjour pages (reads/adminextras.go): +4.
 	// The Smartport pages: +10 (Auto Smartport's settings, the eleven types,
 	// their macro parameters and each port's and LAG's type, reads/smartport.go).
@@ -45,7 +48,8 @@ var budget = map[string]struct{ health, settings int64 }{
 	// walk of each group table).
 	// The Auto-Surveillance VLAN pages, the notification filters and the
 	// rate limit's burst: +6 (reads/asv.go, reads/snmpfilter.go).
-	"switch-253": {245, 474},
+	// The IPv4 routing pages: +17.
+	"switch-253": {245, 491},
 	// C1300X: no vendor interface table, so the list of ports comes from
 	// IF-MIB, which lists the whole stack's ifIndex space.
 	// 2.105.0: 218 with the QoS additions and IPv6 first hop security together.
@@ -55,7 +59,8 @@ var budget = map[string]struct{ health, settings int64 }{
 	// The Smartport pages: +1 (its recording holds no Smartport rows, so one GET).
 	// The IPv6 Configuration pages: +2.
 	// The Auto-Surveillance VLAN pages, notification filters and burst: +4.
-	"switch-254": {360, 265},
+	// The IPv4 routing pages: +13.
+	"switch-254": {360, 278},
 	// The static multicast groups (reads/mcastgroups.go): +4.
 	// Two C1300 units as one stack: twice the ports, plus the stack's
 	// units, stacking ports and per-unit health (health/stack.go).
@@ -68,7 +73,8 @@ var budget = map[string]struct{ health, settings int64 }{
 	// The IPv6 Configuration pages: +3.
 	// The Auto-Surveillance VLAN pages, notification filters and burst: +9,
 	// most of it the ASV port table.
-	"switch-stack": {170, 636},
+	// The IPv4 routing pages: +23, mostly IPDT for twice the ports.
+	"switch-stack": {170, 659},
 	// The static multicast groups (reads/mcastgroups.go): +4.
 }
 

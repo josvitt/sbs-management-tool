@@ -8,7 +8,7 @@
  "expect": {
   "status": 200,
   "body": {
-   "at": 1797316820295,
+   "at": 1797318345080,
    "checks": {
     "alerts": [
      {
@@ -18,7 +18,7 @@
       "severity": "warning"
      }
     ],
-    "at": "2026-12-15T06:40:20.295Z",
+    "at": "2026-12-15T07:05:45.080Z",
     "scalars": {},
     "tables": {}
    },
@@ -9924,7 +9924,7 @@
      },
      "ports": []
     },
-    "collectedAt": "2026-12-15T06:40:20.141Z",
+    "collectedAt": "2026-12-15T07:05:44.865Z",
     "complete": true,
     "dhcp": {
      "relay": {
@@ -13616,6 +13616,35 @@
       "index": "536871168"
      }
     ],
+    "iprouting": {
+     "accessLists": [],
+     "arpProxy": false,
+     "ipdt": {
+      "autoSource": null,
+      "enabled": null,
+      "hosts": [],
+      "hostsCapped": false,
+      "ports": [],
+      "probeCount": null,
+      "probeDelay": null,
+      "probeInterval": null
+     },
+     "pbr": {
+      "bindings": [],
+      "maxRoutes": null,
+      "routeMaps": [],
+      "routes": []
+     },
+     "rip": {
+      "advertise": false,
+      "defaultMetric": null,
+      "defaultRoute": null,
+      "interfaces": [],
+      "peers": [],
+      "state": null,
+      "stats": []
+     }
+    },
     "ipv6": {
      "addresses": [],
      "defaultRouters": [],
@@ -16822,7 +16851,7 @@
       "ports": []
      }
     },
-    "previousElapsedMs": 282,
+    "previousElapsedMs": 334,
     "product": {
      "detected": false,
      "features": {},
@@ -30476,8 +30505,8 @@
      }
     ],
     "readStats": {
-     "ms": 153,
-     "requests": 596,
+     "ms": 215,
+     "requests": 609,
      "settings": true
     },
     "routeTable": [

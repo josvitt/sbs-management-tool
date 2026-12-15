@@ -34079,6 +34079,1464 @@
     "x-verified": true,
     "x-writes-switch": false
    }
+  },
+  "/api/ip-routing/status": {
+   "post": {
+    "operationId": "post_api_ip_routing_status",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "accessLists": {
+           "type": "array"
+          },
+          "arpProxy": {
+           "type": "boolean"
+          },
+          "ipdt": {
+           "properties": {
+            "autoSource": {
+             "properties": {
+              "ip": {
+               "type": "string"
+              },
+              "mask": {
+               "type": "string"
+              }
+             },
+             "required": [
+              "ip",
+              "mask"
+             ],
+             "type": [
+              "null",
+              "object"
+             ]
+            },
+            "enabled": {
+             "type": "boolean"
+            },
+            "hosts": {
+             "type": "array"
+            },
+            "hostsCapped": {
+             "type": "boolean"
+            },
+            "ports": {
+             "items": {
+              "properties": {
+               "apps": {
+                "type": "array"
+               },
+               "countSet": {
+                "type": "boolean"
+               },
+               "enabled": {
+                "type": "boolean"
+               },
+               "ifIndex": {
+                "type": "integer"
+               },
+               "intervalSet": {
+                "type": "boolean"
+               },
+               "maxHosts": {
+                "type": "integer"
+               },
+               "probeCount": {
+                "type": "integer"
+               },
+               "probeInterval": {
+                "type": "integer"
+               }
+              },
+              "required": [
+               "apps",
+               "countSet",
+               "enabled",
+               "ifIndex",
+               "intervalSet",
+               "maxHosts",
+               "probeCount",
+               "probeInterval"
+              ],
+              "type": "object"
+             },
+             "type": "array"
+            },
+            "probeCount": {
+             "type": "integer"
+            },
+            "probeDelay": {
+             "type": "integer"
+            },
+            "probeInterval": {
+             "type": "integer"
+            }
+           },
+           "required": [
+            "autoSource",
+            "enabled",
+            "hosts",
+            "hostsCapped",
+            "ports",
+            "probeCount",
+            "probeDelay",
+            "probeInterval"
+           ],
+           "type": "object"
+          },
+          "pbr": {
+           "properties": {
+            "bindings": {
+             "type": "array"
+            },
+            "maxRoutes": {
+             "type": "integer"
+            },
+            "routeMaps": {
+             "type": "array"
+            },
+            "routes": {
+             "type": "array"
+            }
+           },
+           "required": [
+            "bindings",
+            "maxRoutes",
+            "routeMaps",
+            "routes"
+           ],
+           "type": "object"
+          },
+          "rip": {
+           "properties": {
+            "advertise": {
+             "type": "boolean"
+            },
+            "defaultMetric": {
+             "type": "integer"
+            },
+            "defaultRoute": {
+             "type": "string"
+            },
+            "interfaces": {
+             "type": "array"
+            },
+            "peers": {
+             "type": "array"
+            },
+            "state": {
+             "type": "string"
+            },
+            "stats": {
+             "type": "array"
+            }
+           },
+           "required": [
+            "advertise",
+            "defaultMetric",
+            "defaultRoute",
+            "interfaces",
+            "peers",
+            "state",
+            "stats"
+           ],
+           "type": "object"
+          }
+         },
+         "required": [
+          "accessLists",
+          "arpProxy",
+          "ipdt",
+          "pbr",
+          "rip"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      }
+     },
+     "status": 200,
+     "url": "/api/ip-routing/status"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
+  "/api/rip/properties": {
+   "post": {
+    "operationId": "post_api_rip_properties",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "defaultRoute": {
+          "type": "boolean"
+         },
+         "state": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "rip": {
+           "properties": {
+            "advertise": {
+             "type": "boolean"
+            },
+            "defaultMetric": {
+             "type": "integer"
+            },
+            "defaultRoute": {
+             "type": "string"
+            },
+            "interfaces": {
+             "type": "array"
+            },
+            "peers": {
+             "type": "array"
+            },
+            "state": {
+             "type": "string"
+            },
+            "stats": {
+             "type": "array"
+            }
+           },
+           "required": [
+            "advertise",
+            "defaultMetric",
+            "defaultRoute",
+            "interfaces",
+            "peers",
+            "state",
+            "stats"
+           ],
+           "type": "object"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "ok",
+          "refused",
+          "rip",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "defaultRoute": true,
+      "state": "enable",
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/rip/properties"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/rip/interface": {
+   "post": {
+    "operationId": "post_api_rip_interface",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "ip": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ip": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "items": {
+            "type": "string"
+           },
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "ip",
+          "ok",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "ip": "192.0.2.253",
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/rip/interface"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/rip/interface/change": {
+   "post": {
+    "operationId": "post_api_rip_interface_change",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "ip": {
+          "type": "string"
+         },
+         "offset": {
+          "type": "integer"
+         },
+         "passive": {
+          "type": "boolean"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ip": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "ip",
+          "ok",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "before": [
+      {
+       "body": {
+        "ip": "192.0.2.253",
+        "target": {
+         "host": "192.0.2.10"
+        }
+       },
+       "method": "POST",
+       "url": "/api/rip/interface"
+      }
+     ],
+     "body": {
+      "ip": "192.0.2.253",
+      "offset": 3,
+      "passive": true,
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/rip/interface/change"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/rip/interface/delete": {
+   "post": {
+    "operationId": "post_api_rip_interface_delete",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "ip": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "deleted": {
+           "type": "boolean"
+          },
+          "ip": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "deleted",
+          "ip",
+          "ok",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "before": [
+      {
+       "body": {
+        "ip": "192.0.2.253",
+        "target": {
+         "host": "192.0.2.10"
+        }
+       },
+       "method": "POST",
+       "url": "/api/rip/interface"
+      }
+     ],
+     "body": {
+      "ip": "192.0.2.253",
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/rip/interface/delete"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/rip/clear-statistics": {
+   "post": {
+    "operationId": "post_api_rip_clear_statistics",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "cleared": {
+           "type": "boolean"
+          },
+          "ok": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "cleared",
+          "ok"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/rip/clear-statistics"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/arp-proxy": {
+   "post": {
+    "operationId": "post_api_arp_proxy",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "on": {
+          "type": "boolean"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ok": {
+           "type": "boolean"
+          },
+          "on": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "ok",
+          "on",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "on": true,
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      }
+     },
+     "status": 200,
+     "url": "/api/arp-proxy"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/access-list/rule": {
+   "post": {
+    "operationId": "post_api_access_list_rule",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "action": {
+          "type": "string"
+         },
+         "name": {
+          "type": "string"
+         },
+         "source": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "index": {
+           "type": "integer"
+          },
+          "name": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "source": {
+           "type": "string"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "index",
+          "name",
+          "ok",
+          "refused",
+          "source",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "action": "permit",
+      "name": "lab-std",
+      "source": "198.18.99.0/24",
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/access-list/rule"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/access-list/delete": {
+   "post": {
+    "operationId": "post_api_access_list_delete",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "name": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "deleted": {
+           "type": "boolean"
+          },
+          "name": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "deleted",
+          "name",
+          "ok",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "before": [
+      {
+       "body": {
+        "action": "permit",
+        "name": "lab-std",
+        "source": "198.18.99.0/24",
+        "target": {
+         "host": "192.0.2.10"
+        }
+       },
+       "method": "POST",
+       "url": "/api/access-list/rule"
+      }
+     ],
+     "body": {
+      "name": "lab-std",
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/access-list/delete"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/route-map": {
+   "post": {
+    "operationId": "post_api_route_map",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "acl": {
+          "type": "string"
+         },
+         "name": {
+          "type": "string"
+         },
+         "nextHop": {
+          "type": "string"
+         },
+         "seq": {
+          "type": "integer"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "name": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "seq": {
+           "type": "integer"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "name",
+          "ok",
+          "refused",
+          "seq",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "before": [
+      {
+       "body": {
+        "action": "permit",
+        "name": "lab-std",
+        "source": "198.18.99.0/24",
+        "target": {
+         "host": "192.0.2.10"
+        }
+       },
+       "method": "POST",
+       "url": "/api/access-list/rule"
+      }
+     ],
+     "body": {
+      "acl": "lab-std",
+      "name": "lab-map",
+      "nextHop": "192.0.2.254",
+      "seq": 10,
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/route-map"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/route-map/delete": {
+   "post": {
+    "operationId": "post_api_route_map_delete",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "name": {
+          "type": "string"
+         },
+         "seq": {
+          "type": "integer"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "deleted": {
+           "type": "boolean"
+          },
+          "name": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "seq": {
+           "type": "integer"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "deleted",
+          "name",
+          "ok",
+          "refused",
+          "seq",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "before": [
+      {
+       "body": {
+        "action": "permit",
+        "name": "lab-std",
+        "source": "198.18.99.0/24",
+        "target": {
+         "host": "192.0.2.10"
+        }
+       },
+       "method": "POST",
+       "url": "/api/access-list/rule"
+      },
+      {
+       "body": {
+        "acl": "lab-std",
+        "name": "lab-map",
+        "nextHop": "192.0.2.254",
+        "seq": 10,
+        "target": {
+         "host": "192.0.2.10"
+        }
+       },
+       "method": "POST",
+       "url": "/api/route-map"
+      }
+     ],
+     "body": {
+      "name": "lab-map",
+      "seq": 10,
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/route-map/delete"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/route-map/binding": {
+   "post": {
+    "operationId": "post_api_route_map_binding",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "ifIndex": {
+          "type": "integer"
+         },
+         "ipv4": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ifIndex": {
+           "type": "integer"
+          },
+          "ipv4": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "ifIndex",
+          "ipv4",
+          "ok",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "before": [
+      {
+       "body": {
+        "action": "permit",
+        "name": "lab-std",
+        "source": "198.18.99.0/24",
+        "target": {
+         "host": "192.0.2.10"
+        }
+       },
+       "method": "POST",
+       "url": "/api/access-list/rule"
+      },
+      {
+       "body": {
+        "acl": "lab-std",
+        "name": "lab-map",
+        "nextHop": "192.0.2.254",
+        "seq": 10,
+        "target": {
+         "host": "192.0.2.10"
+        }
+       },
+       "method": "POST",
+       "url": "/api/route-map"
+      }
+     ],
+     "body": {
+      "ifIndex": 100009,
+      "ipv4": "lab-map",
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/route-map/binding"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/ipdt": {
+   "post": {
+    "operationId": "post_api_ipdt",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "autoSource": {
+          "properties": {
+           "ip": {
+            "type": "string"
+           },
+           "mask": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "ip",
+           "mask"
+          ],
+          "type": "object"
+         },
+         "probeCount": {
+          "type": "integer"
+         },
+         "probeDelay": {
+          "type": "integer"
+         },
+         "probeInterval": {
+          "type": "integer"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "ok",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "probeCount": 5,
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      }
+     },
+     "status": 200,
+     "url": "/api/ipdt"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/ipdt/port": {
+   "post": {
+    "operationId": "post_api_ipdt_port",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "enabled": {
+          "type": "boolean"
+         },
+         "ifIndex": {
+          "type": "integer"
+         },
+         "maxHosts": {
+          "type": "integer"
+         },
+         "probeCount": {
+          "type": "integer"
+         },
+         "probeInterval": {
+          "type": "integer"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ifIndex": {
+           "type": "integer"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "ifIndex",
+          "ok",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "enabled": true,
+      "ifIndex": 4,
+      "maxHosts": 10,
+      "probeCount": 6,
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      }
+     },
+     "status": 200,
+     "url": "/api/ipdt/port"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/ipdt/clear": {
+   "post": {
+    "operationId": "post_api_ipdt_clear",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "ifIndex": {
+          "type": "integer"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "cleared": {
+           "type": "boolean"
+          },
+          "ifIndex": {
+           "type": "integer"
+          },
+          "ok": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "cleared",
+          "ifIndex",
+          "ok"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/ipdt/clear"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
   }
  }
 }

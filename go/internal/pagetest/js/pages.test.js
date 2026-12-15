@@ -78,7 +78,12 @@ test('the section list is Watch, Configure and Maintain; Configure is the switch
     'IPv6 Neighbors', 'IPv6 Prefix List', 'IPv6 Access List', 'IPv6 Routes', 'DHCPv6 Relay']);
   assert.deepEqual(folder(1, 'IPv6 Configuration', 'IPv6 Router Configuration'), ['Router Advertisement', 'IPv6 Prefixes']);
   assert.deepEqual(folder(1, 'IPv6 Configuration', 'DHCPv6 Relay'), ['Global Destinations', 'Interface Settings']);
-  assert.deepEqual(folder(1, 'IPv4 Configuration'), ['IPv4 Interface', 'IPv4 Static Routes', 'IPv4 Forwarding Table', 'ARP', 'DHCP Snooping/Relay']);
+  assert.deepEqual(folder(1, 'IPv4 Configuration'), ['IPv4 Interface', 'IPv4 Static Routes', 'IPv4 Forwarding Table', 'RIPv2', 'Access List', 'ARP', 'ARP Proxy', 'DHCP Snooping/Relay']);
+  assert.deepEqual(folder(1, 'IPv4 Configuration', 'RIPv2'), ['RIPv2 Properties', 'RIPv2 Settings', 'RIPv2 Statistics', 'RIPv2 Peer Router Database']);
+  assert.deepEqual(folder(1, 'IPv4 Configuration', 'Access List'), ['Access List Settings', 'Source IPv4 Address List']);
+  assert.deepEqual(folder(1, 'General IP Configuration'), ['Policy Based Routing', 'DNS', 'IPDT']);
+  assert.deepEqual(folder(1, 'General IP Configuration', 'Policy Based Routing'), ['Route Maps', 'Route Map Binding', 'Policy Based Routes']);
+  assert.deepEqual(folder(1, 'General IP Configuration', 'IPDT'), ['IP Device Tracking Mapping', 'IP Device Tracking Settings']);
   assert.deepEqual(folder(1, 'Security'), ['Login Settings', 'Who is signed in', 'Mgmt Access Method', 'Management Access Authentication',
     'SSL Server', 'SSH Server', 'TCP/UDP Services', 'Port Security', '802.1X Authentication', 'Denial of Service Prevention', 'IPv6 First Hop Security']);
   assert.deepEqual(folder(1, 'Access Control'), ['MAC-Based ACL', 'IPv4-Based ACL', 'IPv6-Based ACL', 'IPv4 per Interface ACL']);

@@ -205,16 +205,16 @@ Drops and hardware.
   - IPv4 Interface | IPv4 Configuration > IPv4 Interface
   - IPv4 Static Routes | IPv4 Configuration > IPv4 Static Routes
   - IPv4 Forwarding Table | IPv4 Configuration > IPv4 Forwarding Table
-  - RIPv2 | **not in the app**
-    - RIPv2 Properties | **not in the app**
-    - RIPv2 Settings | **not in the app**
-    - RIPv2 Statistics | **not in the app**
-    - RIPv2 Peer Router Database | **not in the app**
-  - Access List | **not in the app**
-    - Access List Settings | **not in the app**
-    - Source IPv4 Address List | **not in the app**
+  - RIPv2 | IPv4 Configuration > RIPv2
+    - RIPv2 Properties | IPv4 Configuration > RIPv2 > RIPv2 Properties
+    - RIPv2 Settings | IPv4 Configuration > RIPv2 > RIPv2 Settings
+    - RIPv2 Statistics | IPv4 Configuration > RIPv2 > RIPv2 Statistics
+    - RIPv2 Peer Router Database | IPv4 Configuration > RIPv2 > RIPv2 Peer Router Database
+  - Access List | IPv4 Configuration > Access List
+    - Access List Settings | IPv4 Configuration > Access List > Access List Settings
+    - Source IPv4 Address List | IPv4 Configuration > Access List > Source IPv4 Address List
   - ARP | IPv4 Configuration > ARP
-  - ARP Proxy | **not in the app**
+  - ARP Proxy | IPv4 Configuration > ARP Proxy
   - UDP Relay/IP Helper | **not in the app**
   - DHCP Snooping/Relay | IPv4 Configuration > DHCP Snooping/Relay
     - Properties | IPv4 Configuration > DHCP Snooping/Relay
@@ -246,17 +246,17 @@ Drops and hardware.
     - Global Destinations | IPv6 Configuration > DHCPv6 Relay > Global Destinations
     - Interface Settings | IPv6 Configuration > DHCPv6 Relay > Interface Settings
 - General IP Configuration | **not in the app**
-  - Policy Based Routing | **not in the app**
-    - Route Maps | **not in the app**
-    - Route Map Binding | **not in the app**
-    - Policy Based Routes | **not in the app**
+  - Policy Based Routing | General IP Configuration > Policy Based Routing
+    - Route Maps | General IP Configuration > Policy Based Routing > Route Maps
+    - Route Map Binding | General IP Configuration > Policy Based Routing > Route Map Binding
+    - Policy Based Routes | General IP Configuration > Policy Based Routing > Policy Based Routes
   - DNS | General IP Configuration > DNS
     - DNS Settings | General IP Configuration > DNS > DNS Settings
     - Search List | General IP Configuration > DNS > Search List
     - Host Mapping | General IP Configuration > DNS > Host Mapping
-  - IPDT | **not in the app**
-    - IP Device Tracking Mapping | **not in the app**
-    - IP Device Tracking Settings | **not in the app**
+  - IPDT | General IP Configuration > IPDT
+    - IP Device Tracking Mapping | General IP Configuration > IPDT > IP Device Tracking Mapping
+    - IP Device Tracking Settings | General IP Configuration > IPDT > IP Device Tracking Settings
 - Security | **not in the app**
   - General | **not in the app**
     - FIPS Properties | **not in the app**

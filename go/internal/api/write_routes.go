@@ -30,6 +30,7 @@ func (s *Server) writeRoutes() {
 	s.adminWrites()
 	s.macTableWrites()
 	s.cdpWrites()
+	s.ipRoutingWrites()
 	s.adminExtrasWrites()
 	s.smartportWrites()
 	s.ipv6ConfigWrites()
@@ -817,6 +818,53 @@ func (s *Server) macTableWrites() {
 	w("/api/mac-tables/reserved/delete", "Reserved MAC address deleted", func(r *R, b map[string]any) (M, error) {
 		return r.DeleteReserved(pick(b, "mac", "frameType", "protocol"))
 	})
+}
+
+// The IPv4 routing pages: RIPv2, Access List, ARP Proxy, Policy Based
+// Routing and IPDT (reads/iprouting_write.go).
+var ipRoutingUserError = regexp.MustCompile(`must|Name a|Name the|There is no|already|is not on|Give the|takes no|does not change`)
+
+func (s *Server) ipRoutingWrites() {
+	w := func(path, what string, fn writeFn) {
+		s.writeRoute("iprouting", path, what, fn, ipRoutingUserError, nil)
+	}
+	type M = reads.M
+	type R = reads.R
+	w("/api/rip/properties", "RIP properties set", func(r *R, b map[string]any) (M, error) {
+		return r.SetRipProperties(pick(b, "state", "advertise", "defaultRoute", "defaultMetric", "static", "connected"))
+	})
+	ripIf := func(b map[string]any) map[string]any {
+		return pick(b, "ip", "shutdown", "passive", "offset", "defaultRoute", "auth", "in", "out")
+	}
+	w("/api/rip/interface", "RIP turned on for an interface", func(r *R, b map[string]any) (M, error) { return r.AddRipInterface(ripIf(b)) })
+	w("/api/rip/interface/change", "RIP interface settings changed", func(r *R, b map[string]any) (M, error) { return r.SetRipInterface(ripIf(b)) })
+	w("/api/rip/interface/delete", "RIP turned off for an interface", func(r *R, b map[string]any) (M, error) { return r.DeleteRipInterface(b["ip"]) })
+	w("/api/rip/clear-statistics", "RIP counters cleared", func(r *R, b map[string]any) (M, error) { return r.ClearRipStatistics() })
+	w("/api/arp-proxy", "ARP proxy set", func(r *R, b map[string]any) (M, error) { return r.SetArpProxy(b["on"]) })
+	w("/api/access-list/rule", "Access list rule added", func(r *R, b map[string]any) (M, error) {
+		return r.AddAccessRule(pick(b, "name", "action", "source"))
+	})
+	w("/api/access-list/delete", "Access list rule deleted", func(r *R, b map[string]any) (M, error) {
+		return r.DeleteAccessRule(pick(b, "name", "index"))
+	})
+	w("/api/route-map", "Route map added", func(r *R, b map[string]any) (M, error) {
+		return r.AddRouteMap(pick(b, "name", "seq", "acl", "nextHop"))
+	})
+	w("/api/route-map/delete", "Route map deleted", func(r *R, b map[string]any) (M, error) { return r.DeleteRouteMap(pick(b, "name", "seq")) })
+	w("/api/route-map/binding", "Route map binding set", func(r *R, b map[string]any) (M, error) {
+		return r.SetRouteMapBinding(pick(b, "ifIndex", "ipv4", "ipv6"))
+	})
+	w("/api/ipdt", "IP device tracking set", func(r *R, b map[string]any) (M, error) {
+		p := pick(b, "probeCount", "probeInterval", "probeDelay")
+		if v, ok := b["autoSource"]; ok {
+			p["autoSource"] = v
+		}
+		return r.SetIpdt(p)
+	})
+	w("/api/ipdt/port", "IP device tracking port set", func(r *R, b map[string]any) (M, error) {
+		return r.SetIpdtPort(pick(b, "ifIndex", "enabled", "maxHosts", "probeCount", "probeInterval"))
+	})
+	w("/api/ipdt/clear", "IP device tracking table cleared", func(r *R, b map[string]any) (M, error) { return r.ClearIpdt(b["ifIndex"]) })
 }
 
 // The Bluetooth Settings, Cisco Business Dashboard Settings and Discovery -
