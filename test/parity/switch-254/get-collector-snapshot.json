@@ -8,7 +8,7 @@
  "expect": {
   "status": 200,
   "body": {
-   "at": 1797313527766,
+   "at": 1797316000791,
    "checks": {
     "alerts": [
      {
@@ -18,7 +18,7 @@
       "severity": "warning"
      }
     ],
-    "at": "2026-12-15T05:45:27.766Z",
+    "at": "2026-12-15T06:26:40.791Z",
     "scalars": {},
     "tables": {}
    },
@@ -9513,6 +9513,17 @@
      },
      "timeRanges": []
     },
+    "adminExtras": {
+     "bluetooth": {
+      "address": null,
+      "description": "",
+      "deviceName": "",
+      "donglePresent": false,
+      "ifIndex": 1800,
+      "service": true,
+      "state": "not ready"
+     }
+    },
     "alerts": [
      {
       "area": "Config",
@@ -9906,7 +9917,7 @@
      },
      "ports": []
     },
-    "collectedAt": "2026-12-15T05:45:27.487Z",
+    "collectedAt": "2026-12-15T06:26:40.512Z",
     "complete": true,
     "dhcp": {
      "relay": {
@@ -13623,6 +13634,23 @@
       }
      ]
     },
+    "ipv6cfg": {
+     "accessLists": [],
+     "defaultRouters": [],
+     "isatap": {
+      "robustness": null,
+      "solicitationInterval": null
+     },
+     "neighbors": [],
+     "prefixLists": [],
+     "prefixes": [],
+     "relay": {
+      "global": [],
+      "interfaces": []
+     },
+     "routerAdvert": [],
+     "tunnel": null
+    },
     "lagAgg": [
      {
       "dot3adAggActorAdminKey": {
@@ -15040,49 +15068,14 @@
      },
      "units": []
     },
-    "mcastcfg": {
-     "bridgeFiltering": false,
-     "igmp": {
-      "defaults": {
-       "lastMemberInterval": 1000,
-       "maxResponse": 10,
-       "queryInterval": 125,
-       "robustness": 2,
-       "version": 3
-      },
-      "interfaces": [],
-      "proxies": [],
-      "proxyRouting": null,
-      "routerMode": null
-     },
-     "mld": {
-      "defaults": {
-       "lastMemberInterval": 1000,
-       "maxResponse": 10,
-       "queryInterval": 125,
-       "robustness": 2,
-       "version": 2
-      },
-      "interfaces": [],
-      "proxies": [],
-      "proxyRouting": null,
-      "routerMode": null
-     },
-     "unregFiltering": [],
+    "mcastGroups": {
+     "filtering": false,
+     "ip": [],
+     "mac": [],
      "vlans": [
       {
-       "ipv4": {
-        "forwarding": null,
-        "routerForbidden": [],
-        "routerLearned": [],
-        "routerStatic": []
-       },
-       "ipv6": {
-        "forwarding": null,
-        "routerForbidden": [],
-        "routerLearned": [],
-        "routerStatic": []
-       },
+       "ipv4": null,
+       "ipv6": null,
        "vlan": 1
       }
      ]
@@ -16810,7 +16803,7 @@
       "ports": []
      }
     },
-    "previousElapsedMs": 521,
+    "previousElapsedMs": 538,
     "product": {
      "detected": false,
      "features": {},
@@ -30455,8 +30448,8 @@
      }
     ],
     "readStats": {
-     "ms": 278,
-     "requests": 589,
+     "ms": 279,
+     "requests": 592,
      "settings": true
     },
     "routeTable": [
@@ -31126,6 +31119,11 @@
       "index": "68420484"
      }
     ],
+    "smartport": {
+     "ports": [],
+     "supported": false,
+     "types": []
+    },
     "snmpConfig": {
      "access": {
       "detail": "could not resolve this credential’s group",

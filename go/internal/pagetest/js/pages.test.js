@@ -44,7 +44,7 @@ test('the section list is Watch, Configure and Maintain; Configure is the switch
   const n = nav();
   assert.deepEqual(n.map((g) => g.group), ['Watch', 'Configure', 'Maintain']);
   assert.deepEqual(n[0].items.map((i) => i.title), ['Health', 'Events and logs', 'Drops and hardware', 'Statistics']);
-  assert.deepEqual(n[1].items.map((i) => i.title), ['Administration', 'Port Management', 'VLAN Management', 'Spanning Tree', 'MAC Address Tables', 'Multicast',
+  assert.deepEqual(n[1].items.map((i) => i.title), ['Administration', 'Port Management', 'Smartport', 'VLAN Management', 'Spanning Tree', 'MAC Address Tables', 'Multicast',
     'IPv4 Configuration', 'IPv6 Configuration', 'General IP Configuration', 'Security', 'Access Control', 'Quality of Service', 'SNMP']);
   assert.deepEqual(n[2].items.map((i) => i.title), ['Configuration', 'File Management', 'Reboot', 'Diagnostics', 'Command line', 'Connection']);
   const folder = (g, ...path) => {
@@ -52,12 +52,14 @@ test('the section list is Watch, Configure and Maintain; Configure is the switch
     for (const t of path.slice(1)) it = it.kids.find((k) => !Array.isArray(k) && k.title === t);
     return entryNames(it.kids);
   };
-  assert.deepEqual(folder(1, 'Administration'), ['System Settings', 'Console Settings', 'Stack Management', 'User Accounts', 'Time Settings', 'PNP', 'Discovery - LLDP', 'Discovery - CDP']);
+  assert.deepEqual(folder(1, 'Administration'), ['System Settings', 'Console Settings', 'Stack Management', 'Bluetooth Settings', 'User Accounts', 'Time Settings',
+    'Cisco Business Dashboard Settings', 'PNP', 'Discovery - Bonjour', 'Discovery - LLDP', 'Discovery - CDP']);
   assert.deepEqual(folder(1, 'Administration', 'Time Settings'), ['System Time', 'SNTP Unicast', 'SNTP Multicast/Anycast', 'SNTP Authentication', 'Time Range', 'Recurring Range']);
   assert.deepEqual(folder(1, 'Administration', 'Discovery - CDP'), ['Properties', 'Interface Settings', 'CDP Local Information', 'CDP Neighbor Information', 'CDP Statistics']);
   assert.deepEqual(folder(1, 'Administration', 'Discovery - LLDP'), ['Properties', 'LLDP MED Network Policy', 'LLDP MED Port Settings', 'LLDP Port Status', 'LLDP Local Information', 'LLDP Neighbor Information', 'LLDP Statistics']);
   assert.deepEqual(folder(1, 'Port Management'), ['Port Settings', 'Error Recovery Settings', 'Loopback Detection Settings', 'Link Aggregation', 'UDLD', 'PoE', 'Green Ethernet']);
   assert.deepEqual(folder(1, 'Port Management', 'PoE'), ['Properties', 'Settings']);
+  assert.deepEqual(folder(1, 'Smartport'), ['Properties', 'Smartport Type Settings', 'Interface Settings']);
   assert.deepEqual(folder(1, 'VLAN Management'), ['VLAN Settings', 'Port VLAN Membership', 'VLAN Translation', 'Private VLAN Settings', 'GVRP Settings', 'VLAN Groups', 'Voice VLAN',
     'Access Port Multicast TV VLAN', 'Customer Port Multicast TV VLAN']);
   assert.deepEqual(folder(1, 'VLAN Management', 'VLAN Translation'), ['VLAN Mapping', 'Protocol Handling']);
@@ -67,12 +69,17 @@ test('the section list is Watch, Configure and Maintain; Configure is the switch
     'Protocol-Based Groups', 'Protocol-Based Groups to VLAN']);
   assert.deepEqual(folder(1, 'Spanning Tree'), ['STP Status & Global Settings', 'STP Interface Settings', 'MSTP', 'PVST']);
   assert.deepEqual(folder(1, 'Spanning Tree', 'MSTP'), ['MSTP Properties', 'MSTP Instance Settings', 'MSTP Interface Settings', 'VLAN to MSTP Instance']);
+  assert.deepEqual(folder(1, 'Spanning Tree', 'PVST'), ['PVST VLAN Settings', 'PVST Interface Settings', 'PVST Inconsistent Ports']);
   assert.deepEqual(folder(1, 'MAC Address Tables'), ['Dynamic Address Settings', 'Dynamic Addresses', 'Reserved MAC Addresses']);
-  assert.deepEqual(folder(1, 'Multicast'), ['Properties', 'IPv4 Multicast Configuration', 'IPv6 Multicast Configuration', 'Multicast Router Port', 'Forward All', 'Unregistered Multicast']);
+  assert.deepEqual(folder(1, 'Multicast'), ['Properties', 'MAC Group Address', 'IP Multicast Group Address', 'IPv4 Multicast Configuration', 'IPv6 Multicast Configuration', 'Multicast Router Port', 'Forward All', 'Unregistered Multicast']);
+  assert.deepEqual(folder(1, 'IPv6 Configuration'), ['IPv6 Interfaces', 'IPv6 Tunnel', 'IPv6 Addresses', 'IPv6 Router Configuration', 'IPv6 Default Router List',
+    'IPv6 Neighbors', 'IPv6 Prefix List', 'IPv6 Access List', 'IPv6 Routes', 'DHCPv6 Relay']);
+  assert.deepEqual(folder(1, 'IPv6 Configuration', 'IPv6 Router Configuration'), ['Router Advertisement', 'IPv6 Prefixes']);
+  assert.deepEqual(folder(1, 'IPv6 Configuration', 'DHCPv6 Relay'), ['Global Destinations', 'Interface Settings']);
   assert.deepEqual(folder(1, 'IPv4 Configuration'), ['IPv4 Interface', 'IPv4 Static Routes', 'IPv4 Forwarding Table', 'ARP', 'DHCP Snooping/Relay']);
   assert.deepEqual(folder(1, 'Security'), ['Login Settings', 'Who is signed in', 'Mgmt Access Method', 'Management Access Authentication',
     'SSL Server', 'SSH Server', 'TCP/UDP Services', 'Port Security', '802.1X Authentication', 'Denial of Service Prevention', 'IPv6 First Hop Security']);
-  assert.deepEqual(folder(1, 'Access Control'), ['MAC-Based ACL', 'IPv4-Based ACL', 'IPv6-Based ACL']);
+  assert.deepEqual(folder(1, 'Access Control'), ['MAC-Based ACL', 'IPv4-Based ACL', 'IPv6-Based ACL', 'IPv4 per Interface ACL']);
   assert.deepEqual(folder(1, 'Quality of Service'), ['General', 'QoS Basic Mode', 'QoS Advanced Mode']);
   assert.deepEqual(folder(1, 'SNMP'), ['Groups', 'Users', 'Communities', 'Notification Recipients SNMPv1,2']);
   assert.deepEqual(folder(2, 'Diagnostics'), ['Onboard Packet Capture', 'SPAN & RSPAN', 'RMON', 'sFlow', 'Ping', 'Traceroute', 'Locate Device']);

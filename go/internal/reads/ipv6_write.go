@@ -310,18 +310,29 @@ func (r *R) AddIpv6Route(dest, prefixLength, nextHop, ifIndex, cost any) (M, err
 	if err != nil {
 		return nil, err
 	}
-	ifx, err := CheckIfIndex(ifIndex, false)
-	if err != nil {
-		return nil, err
+	// A global next hop may leave the interface to the switch (Auto, 0); a
+	// link-local one is reached through a named interface, and is indexed
+	// with its zone (type ipv6z), as .253 lists one it made.
+	ifx := 0
+	if isLinkLocal(nh) || (ifIndex != nil && !jsSame(ifIndex, "") && Number(ifIndex) != 0) {
+		if ifx, err = CheckIfIndex(ifIndex, false); err != nil {
+			if isLinkLocal(nh) {
+				return nil, Fail("A link-local next hop needs the interface it is reached through.")
+			}
+			return nil, err
+		}
 	}
 	c := 1.0
 	if cost != nil && !jsSame(cost, "") {
 		c = Number(cost)
 	}
-	if !isWhole(c) || c < 1 || c > 255 {
-		return nil, Fail("The metric is 1 to 255.")
+	if !isWhole(c) || c < 1 || c > 65535 {
+		return nil, Fail("The metric is 1 to 65535.")
 	}
 	k := v6RouteIndex(d, l, nh, ifx)
+	if isLinkLocal(nh) {
+		k = v6InetIdx(d) + "." + strconv.Itoa(l) + "." + v6cZoneIdx(nh, ifx) + "." + strconv.Itoa(ifx)
+	}
 	st := v6RlStatic + ".10." + k
 	cols := []SetVBAlias{I(v6RlStatic+".8."+k, 4), G(v6RlStatic+".7."+k, int(c))} // remote, the metric
 	t, err := r.TryForms([]Form{
@@ -335,6 +346,7 @@ func (r *R) AddIpv6Route(dest, prefixLength, nextHop, ifIndex, cost any) (M, err
 	out := t.M()
 	out["dest"] = v6Text(d) + "/" + strconv.Itoa(l)
 	out["nextHop"], out["ifIndex"], out["cost"] = v6Text(nh), ifx, jnum(c)
+	out["index"] = k
 	return out, nil
 }
 

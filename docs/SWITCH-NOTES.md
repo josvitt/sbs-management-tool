@@ -2417,3 +2417,182 @@ one PDU each.
   only when the port's EEE is operating. 4-wire power is `rlLldpLoc4WirePower`
   (`…101.110.1.5.1.1`). Link aggregation and MDI power are the 802.3 extension
   tables (`.5.4623.1.2.3.1`, `.5.4623.1.2.2.1`).
+
+## Bluetooth, Dashboard and Bonjour pages (`reads/adminextras.go`, `49-admin-extras.js`)
+
+Bluetooth Settings, Cisco Business Dashboard Settings and Discovery - Bonjour,
+read out on .253 (C1300-24MGP-4X, 4.1.9.92) on 15 Dec 2026 with the
+`admin-extras-probe`, `admin-extras-forms-probe` and `admin-extras-cbd-probe`
+read-outs (RESTORED OK, unsaved 2 before and after, nothing saved).
+
+- Bluetooth is one row of rlBlthIfTable (`…101.246.1.1`), ifIndex 1800
+  ("interface bluetooth 0"). "Bluetooth Service" is that ifIndex's
+  `ifAdminStatus` (`shutdown` under the interface), the "BT Interface
+  Description" its `ifAlias`, and the device name `rlBlthDeviceName` (col 3,
+  "" for the host name; `bluetooth device-name` in running). Col 5 is 1 when a
+  dongle is plugged in, col 7 the state (0 not ready, 1 discoverable,
+  2 connected, 3 shut down).
+- The PIN (col 2) takes any value (4321, 12345, abcd and "" were all accepted)
+  and never answers a read, and nothing shows it in running. The app only
+  sends 4 digits, as the switch's GUI asks, and never shows it.
+- The BT IP address is an rsIpAddressTable row (`…101.26.1.1`, by address):
+  status (col 6) 1 with ifIndex 1800 (col 2) and the mask (col 3) in one PDU
+  makes it (`ip address 192.0.2.77 255.255.255.0` under the interface);
+  status 2 takes it away.
+- The probe is `rlFinditState` (`…101.235.1.0`, 1 on, 2 off; `cbd probe
+  enable`). `rlFinditOperState` (`.2.0`) has no instance while the probe is
+  off. The probe's version is col 8 of the `.3.1` row 1. Clear Probe Database
+  (`rlFinditProbeMemoryClear` `.7.0` = 1) is refused with CommitFailed while
+  the probe runs, as the CLI guide says (`clear cbd probe database` only with
+  the probe off).
+- The logging threshold is `rlSyslogFindItLogLevel` (`…101.82.2.24.0`: 0 info,
+  1 debug, 2 warning, 3 error; `logging cbd level debug`); the modules are
+  `rlSyslogFindItLogModule` (`.82.2.25.0`, Unsigned32 bits: 1 call-home,
+  2 discovery, 4 northbound, 8 services, 16 southbound, 32 system; 0 is
+  `logging cbd module none`).
+- The dashboard port is col 5 of the `.3.1` row 1 (443 by default; `cbd
+  address … port 8443`). The connection switch (col 9) is refused with
+  GeneralError ("make sure … dashboard address and key") until the address,
+  key, organization and network are set, as the CLI guide says.
+- Bonjour is `rlBonjourPublish` (`…101.114.1.0`, 1 on, 2 off; `no bonjour
+  enable`). The interface control table is `.4.1` with a RowStatus in col 2
+  by ifIndex; createAndGo makes a row and destroy takes it out (`bonjour
+  interface range vlan 1,998`).
+- The dashboard address (col 4 of the `.3.1` row 1) is raw bytes: 4 bytes for
+  an IPv4 address (`0a141e28` for `cbd address 10.20.30.40`), the name in ASCII
+  for `cbd address cbd.example.com`; empty after `no cbd address`. Writing
+  those same bytes back over SNMP is refused with InconsistentValue ("out of
+  range or of unsupported IP address type"), and so were seven other forms
+  (`admin-extras-forms-probe`). The MIB supports this; the switch refuses it;
+  cause unknown. The page shows the address read-only and names the command.
+- `cbd key id … secret …` fills the key ID (col 6, ASCII hex); the secret
+  (col 7) never reads back and the key is not in running. The page shows only
+  whether a key ID is set. With the address and key set by command, the
+  connection switch (col 9) works over SNMP (`cbd connection enable`).
+- Proven through the app's routes with the `admin-extras-pages` lab test on
+  15 Dec 2026 (20 of 20 checks, RESTORED OK, unsaved 2 before and after):
+  every write took one PDU with no refusals.
+
+## Smartport pages (`reads/smartport.go`, `50-smartport.js`)
+
+Properties, Smartport Type Settings and Interface Settings, from
+CISCOSB-autosmartports-MIB `rlAutoSmartportsMib` (`…101.150.1`). Read on .253
+(C1300-24MGP-4X, 4.1.9.92) on 15 Dec 2026 with `smartport-probe`.
+
+**Never turn Auto Smartport on on the lab switch.** `rlAutoSmartPortAdminStatus`
+(`.1.0`: 1 enabled, 2 disabled, 3 controlled, the page's "Enable by Auto Voice
+VLAN") = 1 made the switch apply the Switch macro at once to Po1, whose learnt
+type (`.8.1.5.1000`) is Switch because the uplink's neighbour says so over
+CDP/LLDP. The uplink's configuration changed and the lab lost the switch for
+about five minutes, until Joe put the uplink back by hand. The app asks twice,
+with that warning, before it changes this setting or reapplies the macros.
+
+- `.2.0` operational status (1 on, 2 off); `.5.0` the detection methods, BITS
+  `c0` = CDP (`80`) and LLDP (`40`); `.11.0` busy.
+- `rlAutoSmartPortTypesTable` (`.6.1`, by type 1 to 13: unknown, default,
+  printer, desktop, guest, server, host, ip camera, ip phone, ip phone +
+  desktop, switch, router, ap). Column 2 is the type's status: on .253 the
+  six types Properties can tick (host, ip phone, ip phone + desktop, switch,
+  router, ap) read 1 (detected) or 2 (not: host and router), the others 3
+  (default). Column 3 is the macro's name (`printer` … `ap`), column 6 1 for
+  built-in. Columns 4 and 5 (revert macro, revert parameters) read 2; 5 = 1 is
+  Restore Defaults and was taken.
+- `rlAutoSmartPortMacrosParamTable` (`.7.1`): index type . macro type (1
+  built-in) . the parameter name's bytes, **with no length before them**
+  (`3.1.36.110.97…` is printer's `$native_vlan`). Column 4 is the value as
+  text (`1`, `10`), column 3 the order (3, middle, on every row). Built-in
+  parameters: `$native_vlan` on every type (1), `$max_hosts` (10) on desktop,
+  server, host and both phone types, `$voice_vlan` (1) on the phone types.
+  A value write could not be tried (the switch was cut off at the time).
+- `rlAutoSmartPortPortsTable` (`.8.1`) has a row for all 424 ifIndexes; the app
+  reads the present ports and LAGs only. Column 2 the port's Auto Smartport
+  (1 on, the default), 3 its type, 4 persistence (1 persistent on every port),
+  5 the learnt type, 6 how the type came (1 default, 2 configuration, 3
+  persistency, 4 learning), 7 the last macro run, 8 the failed command number.
+- On gi1/0/4: column 3 = 3 (printer) ran the printer macro and set column 6 to
+  2 and column 7 to `printer`. Column 3 = 2 (default) is refused ("Only unknown
+  type can be changed to default manually") and = 1 is refused ("Smart port
+  type Unknown is not user configurable"). Going back is
+  `rlAutoSmartPortSetLearntPortType` (column 9) = 1: the type became the learnt
+  type (default), column 6 went back to 1 and column 7 to `no_printer`.
+  Column 2 = 2 then 1 was taken (column 6 became 4). Column 4 = 2 was refused:
+  "SSD: Access is not allowed, Permit Access on current management channel is
+  lower then plaintext" (over SNMPv2c; the cause is the switch's secure
+  sensitive data rules, not the MIB). Column 4 = 1 was taken.
+- `rlAutoSmartPortParamsTable` (`.9.1`) is empty and its value column answers
+  NotWritable, so the app sets no per-port parameters.
+- Reapply is `rlAutoSmartTrunkRefreshTable` (`.10.1`, index type . ifIndex):
+  createAndGo on `.3.11.0` and `.3.1.0` (switch, and all three types, every
+  port) was taken and the row is gone at once.
+## IPv6 Configuration pages (`reads/ipv6cfg.go`, `49-ipv6-config.js`)
+
+Proven on .253 (C1300-24MGP-4X, 4.1.9.92) by `ipv6cfg-probe` on 15 Dec 2026
+(every change put back, RESTORED OK), then through the app's own routes by
+`ipv6cfg-pages` (third run: 70 of 70 checks, RESTORED OK). One walk reads every table's columns (2000 rows at most) and
+one GET reads the ISATAP scalars.
+
+- **ISATAP tunnel** is tunnel 1, ifIndex 3000, in `rlTunnelTable`
+  (`V.122.11.1.1`): createAndGo (col 5) with the type 13 (ISATAP, col 1) and
+  the source (col 2: 1 manual, 2 auto, 3 an interface, whose ifIndex is col 3).
+  A manual source is the standard `tunnelIfLocalInetAddress`
+  (`1.3.6.1.2.1.10.131.1.1.1.1.8/.9`). The switch makes the ISATAP row
+  (`V.122.12.1.1.1`, router name col 1, "ISATAP") itself: createAndGo on it is
+  WrongValue, so the name is a plain SET. Solicitation interval and robustness
+  are the scalars `V.122.12.1.11.0` and `.12.0` (Gauge32). **Leaving a manual
+  source needs the manual address back to 0.0.0.0 in the same PDU, and leaving
+  an interface source needs col 3 back to 0** ("Tunnel local address should be
+  zero if it's not manually configured", "Tunnel local interface index should
+  be zero if address source is not interface"). Remove the ISATAP
+  row, then the tunnel (the CLI needs `no tunnel mode ipv6ip` first).
+- **Router advertisement** is the standard `ipv6RouterAdvertTable` (`4.39.1`):
+  col 2 send (suppress is its opposite), 3 max, 4 min, 5 managed, 6 other,
+  8 reachable, 9 retransmit, 10 hop limit, 11 lifetime. **The hop limit reads
+  back 64 until `rlIpv6RouterAdvertTable` col 3 (user configured) is 1**, sent
+  in the same PDU. Preference and the interval option are cols 2 and 1 of
+  `rlIpv6RouterAdvertTable` (`V.129.7.1`). **Send the max and min together, in
+  one PDU after the rest**: a min sent in its own PDU read back as a third of
+  the max. The min is at most 0.75 x max.
+- **Prefixes** are `rlIpv6RaPrefixTable` (`V.129.6.1`), index
+  ifIndex.type.addrType.16.bytes.length; the Default row (type 1, all zeros,
+  length 0) is always there. createAndGo on col 12 with the columns in the
+  same PDU works. Lifetimes 4294967295 are Infinite.
+- **Default routers** the switch is given are `::/0` routes in
+  `rlInetStaticRouteTable`: a link-local next hop needs type ipv6z (4), length
+  20 and the zone (the ifIndex) in the index. A global next hop must be on a
+  subnet the switch has ("Only a directly connected router can be defined as
+  the gateway"). They don't show in
+  `ipDefaultRouterTable`, which lists only the learnt ones (Dynamic).
+- **Neighbors:** `ipNetToPhysicalTable` (`4.35.1`), createAndGo with the MAC
+  (col 4) and type static (col 6, 4). A link-local address needs the ipv6z
+  index ("Link local address must have an IPv6z type"); leaving out the type
+  is InconsistentValue. Clear Table is `V.129.10.1.2.0` (1 all, 2 dynamic,
+  3 static).
+- **Prefix lists:** `rlIpPrefListTable` (`V.212.1.1`), index
+  2.name(length+bytes).seq: cols 4 entry type (1 rule, 2 description), 6
+  bytes, 7 length, 8 action (2 permit, 1 deny), 9 ge, 10 le, 11 description,
+  13 status. The info table gives the next free sequence number (`.5`).
+- **IPv6 access lists** are standard ACEs in `rlIpStdAclTable` (`V.207.1.1`)
+  at the free index `rlIpStdAclFreeAceIndex` (`V.207.2.0`): source class 4
+  (prefix) or 3 (any), type 2, bytes, length (Gauge32), destination class 3,
+  action col 11, status col 12. The name table stays empty. **Any is the prefix
+  ::/0 (class 4, length 0)**: class any (3) is refused alone and with type IPv6.
+- **DHCPv6 relay:** global destinations `V.214.3.2.1` (index
+  2.16.bytes.outIfIndex, createAndGo on col 4; the rows are confirmed by a
+  walk of the status column, as a GET of it did not read back active); an
+  interface's relay is
+  `V.214.3.1.1` (col 2) and its destinations `V.214.3.3.1` (col 5). **On VLAN 1
+  the interface row is CommitFailed: "DHCPv6 Client feature prevents executing
+  DHCPv6 Relay feature."** A link-local or multicast server needs the
+  interface it is reached through.
+
+
+## Multicast group address tables and PVST interface columns (`reads/mcastgroups*.go`, `reads/pvst.go`)
+
+C1300-24MGP-4X (.253), firmware 4.1.9.92, 15 Dec 2026, lab tests `mcast-groups`, `mcast-groups-probe` and `pvst-ports-probe`.
+
+- **MAC Group Address** is the standard `dot1qStaticMulticastTable` (1.3.6.1.2.1.17.7.1.3.2.1, index vlan . 6 MAC octets). A create sends the static (col 3) and forbidden (col 4) port lists with status permanent(3) in one PDU; status invalid(2) removes the row. Running shows `bridge multicast address <mac> add gi1/0/N` under `interface vlan N`.
+- **IP Multicast Group Address** is `rlBrgStaticInetMulticastTable` (V.116.5.1, index vlan . InetAddress group . InetAddress source, each as type . length . octets; no source is 0.0.0.0 or :: with the full length, never length 0). Col 6 static and col 7 forbidden port lists, col 8 RowStatus. A create without both lists and createAndGo(4) in the same PDU is refused with "Incompleteness error". Destroy(6) removes.
+  - Running shows an IPv4 group without a source as `ip igmp snooping vlan N static <group> interface gi1/0/N`, and one with a source as `bridge multicast source <src> group <group> add gi1/0/N`.
+  - **IPv6 groups: the switch makes the row but never lists it.** A create for ff15::fa returns no error, running shows `ipv6 mld snooping vlan 1 static ff15::fa interface gi1/0/4`, and a GET of the exact OID answers (col 8 = 1). But GETNEXT from any point before or inside the row, and GETBULK, skip straight to V.116.6.1, so no walk ever returns an IPv6 static row. The app therefore refuses IPv6 groups (it could not show or remove them); the IP page is IPv4 only. Remove still accepts an IPv6 group by its address.
+- The forwarding method per VLAN is V.117.2.1.3.vlan.family (family 1 IPv4, 2 IPv6): 1 MAC group address, 2 IP group address, 3 source-specific IP group address. Bridge Multicast Filtering is V.55.1.0 (1 on, 2 off). Both read 1 and 2 (off) on .253; groups are kept with filtering off and take effect only when it is on.
+- **PVST interface columns** (`rlBrgPvstOperPortTable` V.57.9.4.1) answer GET only; a walk returns nothing. .253 now runs RSTP (dot1dStpVersion 2), so every PVST object there is NoSuchInstance. The Mode column's values (pvstBpduType 1 stp, 2 rstp, 3 pvst, 4 rapid-pvst) follow the MIB and are not yet seen on the switch, because turning PVST on would move the uplink's spanning tree.

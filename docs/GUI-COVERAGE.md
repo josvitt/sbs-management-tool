@@ -67,7 +67,7 @@ Drops and hardware.
   - IOS Configuration Conversion | **not in the app**
   - Console Settings | Administration > Console Settings
   - Stack Management | Administration > Stack Management
-  - Bluetooth Settings | **not in the app**
+  - Bluetooth Settings | Administration > Bluetooth Settings
   - User Accounts | Administration > User Accounts
   - Idle Session Timeout | Administration > User Accounts (Idle Session Timeout and passwords)
   - Time Settings | Administration > Time Settings
@@ -85,13 +85,13 @@ Drops and hardware.
     - File Operations | Maintain > Configuration (Backup and tech-support, Versions)
     - File Directory | Maintain > File Management > File Directory
     - DHCP Auto Update | Maintain > File Management > DHCP Auto Update
-  - Cisco Business Dashboard Settings | **not in the app**
+  - Cisco Business Dashboard Settings | Administration > Cisco Business Dashboard Settings
   - PNP | Administration > PNP
     - PNP Settings | Administration > PNP > PNP Settings (every setting)
     - PNP Session | Administration > PNP > PNP Settings (shown: what it is doing now and when it next looks)
   - Reboot | Maintain > Reboot
   - Hardware Resources | Watch > Drops and hardware (Hardware Resource Utilization, shown only)
-  - Discovery - Bonjour | **not in the app**
+  - Discovery - Bonjour | Administration > Discovery - Bonjour
   - Discovery - LLDP | Administration > Discovery - LLDP
     - Properties | Administration > Discovery - LLDP > Properties
     - Port Settings | Port detail, Discovery tab
@@ -130,10 +130,10 @@ Drops and hardware.
   - Green Ethernet | Port Management > Green Ethernet
     - Properties | Port Management > Green Ethernet > Properties
     - Port Settings | Port detail, Green Ethernet tab
-- Smartport | **not in the app**
-  - Properties | **not in the app**
-  - Smartport Type Settings | **not in the app**
-  - Interface Settings | **not in the app**
+- Smartport | Smartport
+  - Properties | Smartport > Properties
+  - Smartport Type Settings | Smartport > Smartport Type Settings
+  - Interface Settings | Smartport > Interface Settings
 - VLAN Management | **not in the app**
   - VLAN Settings | VLAN Management > VLAN Settings
   - Interface Settings | VLAN Management > Port VLAN Membership
@@ -176,8 +176,8 @@ Drops and hardware.
     - VLAN to MSTP Instance | Spanning Tree > MSTP > VLAN to MSTP Instance
   - PVST | Spanning Tree > PVST
     - PVST VLAN Settings | Spanning Tree > PVST > PVST VLAN Settings
-    - PVST Interface Settings | **not in the app**
-    - PVST Inconsistent Ports | **not in the app**
+    - PVST Interface Settings | Spanning Tree > PVST > PVST Interface Settings
+    - PVST Inconsistent Ports | Spanning Tree > PVST > PVST Inconsistent Ports
 - MAC Address Tables | MAC Address Tables
   - Static Addresses | MAC Address Tables > Dynamic Addresses (Static and Dynamic Addresses)
   - Dynamic Address Settings | MAC Address Tables > Dynamic Address Settings
@@ -185,8 +185,8 @@ Drops and hardware.
   - Reserved MAC Addresses | MAC Address Tables > Reserved MAC Addresses
 - Multicast | Multicast
   - Properties | Multicast > Properties
-  - MAC Group Address | **not in the app**
-  - IP Multicast Group Address | **not in the app**
+  - MAC Group Address | Multicast > MAC Group Address
+  - IP Multicast Group Address | Multicast > IP Multicast Group Address
   - IPv4 Multicast Configuration | Multicast > IPv4 Multicast Configuration
     - IGMP Snooping | Multicast > IPv4 Multicast Configuration > IGMP Snooping
     - IGMP Interface Settings | Multicast > IPv4 Multicast Configuration > IGMP Interface Settings
@@ -229,22 +229,22 @@ Drops and hardware.
     - Static Hosts | **not in the app**
     - DHCP Options | **not in the app**
     - Address Binding | **not in the app**
-- IPv6 Configuration | **not in the app**
+- IPv6 Configuration | IPv6 Configuration
   - IPv6 Global Configuration | IPv6 Configuration > IPv6 Interfaces
   - IPv6 Interfaces | IPv6 Configuration > IPv6 Interfaces
-  - IPv6 Tunnel | **not in the app**
+  - IPv6 Tunnel | IPv6 Configuration > IPv6 Tunnel
   - IPv6 Addresses | IPv6 Configuration > IPv6 Addresses
-  - IPv6 Router Configuration | **not in the app**
-    - Router Advertisement | **not in the app**
-    - IPv6 Prefixes | **not in the app**
-  - IPv6 Default Router List | **not in the app**
-  - IPv6 Neighbors | **not in the app**
-  - IPv6 Prefix List | **not in the app**
-  - IPv6 Access List | **not in the app**
+  - IPv6 Router Configuration | IPv6 Configuration > IPv6 Router Configuration
+    - Router Advertisement | IPv6 Configuration > IPv6 Router Configuration > Router Advertisement
+    - IPv6 Prefixes | IPv6 Configuration > IPv6 Router Configuration > IPv6 Prefixes
+  - IPv6 Default Router List | IPv6 Configuration > IPv6 Default Router List
+  - IPv6 Neighbors | IPv6 Configuration > IPv6 Neighbors
+  - IPv6 Prefix List | IPv6 Configuration > IPv6 Prefix List
+  - IPv6 Access List | IPv6 Configuration > IPv6 Access List
   - IPv6 Routes | IPv6 Configuration > IPv6 Routes
-  - DHCPv6 Relay | **not in the app**
-    - Global Destinations | **not in the app**
-    - Interface Settings | **not in the app**
+  - DHCPv6 Relay | IPv6 Configuration > DHCPv6 Relay
+    - Global Destinations | IPv6 Configuration > DHCPv6 Relay > Global Destinations
+    - Interface Settings | IPv6 Configuration > DHCPv6 Relay > Interface Settings
 - General IP Configuration | **not in the app**
   - Policy Based Routing | **not in the app**
     - Route Maps | **not in the app**
@@ -353,7 +353,7 @@ Drops and hardware.
   - IPv6-Based ACE | Access Control > IPv6-Based ACL (Open a list)
   - ACL Binding (VLAN) | Access Control (VLAN Settings (Use on a port or VLAN))
   - ACL Binding (Port) | Access Control (port detail (Use on a port or VLAN))
-  - IPv4 per Interface ACL | **not in the app**
+  - IPv4 per Interface ACL | Access Control > IPv4 per Interface ACL
 - Quality of Service | Quality of Service
   - General | Quality of Service
     - QoS Properties | Quality of Service > General > QoS Properties

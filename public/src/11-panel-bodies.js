@@ -339,6 +339,7 @@
     if (paintPagePart(s, key, body, p)) return;
     if (key === 'snmpcfg') { paintSnmpPanel(s, body, p); return; }
     if (key === 'acl') { paintAclPanel(s, body, p); return; }
+    if (key === 'aclif') { paintAclIfPanel(s, body, p); return; }
     if (key === 'arp') { paintArpPanel(s, body, p); return; }
     if (key === 'routing') { paintParts(s, body, p, [['IPv4', paintRoutingPanel], ['IPv6', paintIpv6Panel]]); return; }
     if (key === 'vlans') { paintVlanPanel(s, body, p); return; }
@@ -366,7 +367,9 @@
     if (DOS_FILTERS[key]) { paintDosFilterPanel(s, body, p, key); return; }
     if (key === 'gvrp') { paintGvrpPanel(s, body, p); return; }
     if (VLAN_GROUP_PAGES[key]) { paintVlanGroupPanel(s, body, p, key); return; }
+    if (MCAST_GROUP_PAGES.includes(key)) { paintMcastGroupsPanel(s, body, p, key); return; }
     if (VLAN_MORE_PAGES.includes(key)) { paintVlanMorePanel(s, body, p, key); return; }
+    if (V6CFG_PAGES.includes(key)) { paintIpv6ConfigPanel(s, body, p, key); return; }
     if (key === 'fhs') { paintFhsPanel(s, body, p); return; }
     if (key === 'fhspol') { paintFhsPoliciesPanel(s, body, p); return; }
     if (key === 'fhsbind') { paintFhsBindingsPanel(s, body, p); return; }
@@ -408,10 +411,15 @@
     if (key === 'cdpif') { paintCdpIfPanel(s, body, p); return; }
     if (key === 'cdplocal') { paintCdpLocalPanel(s, body, p); return; }
     if (key === 'cdpstats') { paintCdpStatsPanel(s, body, p); return; }
+    if (key === 'sptprops') { paintSmartportPropsPanel(s, body, p); return; }
+    if (key === 'spttypes') { paintSmartportTypesPanel(s, body, p); return; }
+    if (key === 'sptif') { paintSmartportIfPanel(s, body, p); return; }
     if (key === 'mstpprops') { paintMstpPropsPanel(s, body, p); return; }
     if (key === 'mstpinst') { paintMstpInstPanel(s, body, p); return; }
     if (key === 'mstpif') { paintMstpIfPanel(s, body, p); return; }
     if (key === 'mstpvlan') { paintMstpVlanPanel(s, body, p); return; }
+    if (key === 'pvstif') { paintPvstIfPanel(s, body, p); return; }
+    if (key === 'pvstincon') { paintPvstInconPanel(s, body, p); return; }
     if (key === 'mcprops') { paintMcPropsPanel(s, body, p); return; }
     if (key === 'mcrouter') { paintMcRouterPanel(s, body, p); return; }
     if (key === 'mcfwdall') { paintMcFwdAllPanel(s, body, p); return; }
@@ -420,6 +428,9 @@
     if (key === 'igmpproxy' || key === 'mldproxy') { paintMcProxyPanel(s, body, p, key === 'igmpproxy' ? 'igmp' : 'mld'); return; }
     if (key === 'timerange') { paintTimeRangePanel(s, body, p); return; }
     if (key === 'recurring') { paintRecurringPanel(s, body, p); return; }
+    if (key === 'bluetooth') { paintBluetoothPanel(s, body, p); return; }
+    if (key === 'cbd') { paintCbdPanel(s, body, p); return; }
+    if (key === 'bonjour') { paintBonjourPanel(s, body, p); return; }
     const h = s.health;
     if (!h) { body.appendChild(el('div', 'card-sub', 'No SNMP data yet.')); return; }
     const sc = (k) => (h.scalars[k] ? h.scalars[k].display : null);
