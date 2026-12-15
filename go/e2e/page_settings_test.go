@@ -7,7 +7,7 @@ import "testing"
 
 func TestSTPBridgeSettingsTimers(t *testing.T) {
 	p := open(t)
-	openSection(p, "Spanning Tree", "")
+	openSection(p, "Spanning Tree", "STP Status & Global Settings")
 	p.GetByText("Bridge Settings", Exact()).ToBeVisible()
 	box := p.GetByRole("spinbutton", Name("Forward Delay"))
 	box.ToHaveValue("15")
@@ -21,7 +21,7 @@ func TestSTPBridgeSettingsTimers(t *testing.T) {
 
 func TestLLDPPropertiesHoldMultiplier(t *testing.T) {
 	p := open(t)
-	openSection(p, "Administration", "Discovery - LLDP")
+	openSection(p, "Administration", "Discovery - LLDP", "Properties")
 	box := p.GetByRole("spinbutton", Name("Hold Multiplier"))
 	box.ToHaveValue("4")
 	box.Fill("5")

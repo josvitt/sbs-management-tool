@@ -1648,7 +1648,7 @@
 
     // ---- Spanning Tree ----
     { key: 'stpsettings', title: 'Settings', page: 'stp', needs: () => true,
-      pages: { stp: { sections: [''] },
+      pages: { stp: { sections: ['', 'Bridge Settings'] },
         pvstvlan: { title: 'PVST VLAN Settings', sections: ['Priority per VLAN'], empty: 'Bridge priority per VLAN is set here while the spanning tree mode is PVST or Rapid PVST.' } } },
     { key: 'stpports', title: 'STP Interface Settings', page: 'stpif', feature: true,
       needs: (s) => s.health && s.health.interfaces.length },
