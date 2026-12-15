@@ -536,15 +536,6 @@
     })));
   }
 
-  function trustedTab(s) {
-    return asFormTab(s, 'Trusted server', 'New trusted SSH server', (form) => {
-      const addr = textInput('', '192.0.2.30 or files.example.com'); addr.maxLength = 160;
-      form.appendChild(field('Server IP Address/Name', addr));
-      const fp = textInput('', '00:11:22:33:44:55:66:77:88:99:aa:bb:cc:dd:ee:ff'); fp.maxLength = 47; fp.size = 48;
-      form.appendChild(field('Fingerprint (16 pairs of hexadecimal characters)', fp));
-      return () => ({ url: '/api/advsec/ssh-client/trusted', payload: { address: addr.value.trim(), fingerprint: fp.value.trim() }, label: 'Add a trusted SSH server' });
-    }, 'The MD5 fingerprint of the server’s host key, as “ssh-keygen -l -E md5 -f” shows it.');
-  }
 
   function paintSshcServerPanel(s, body, p) {
     if (!s._ktReconcile) clear(body);
@@ -563,14 +554,16 @@
       srcRow('sourceV4', 'IPv4 Source Interface', src.v4), srcRow('sourceV6', 'IPv6 Source Interface', src.v6)
     ]);
     const list = c.trusted || [];
-    if (!s._ktReconcile) body.appendChild(subHead('Trusted SSH Servers Table', '', s.target ? [headBtn('+ Add', () => asOpen(s, 'Add trusted server', trustedTab(s)))] : []).node);
-    mountInto(body, s, p, 'sshc:trusted', ['Server IP Address/Name', 'Fingerprint', ''], list.map((r) => ({
-      key: 'ts:' + r.key,
-      cells: [{ v: r.address, mono: true }, { v: r.fingerprint, mono: true },
-        { cellNode: actGroup([actBtnConfirm('Delete', (e) => asWrite(s, e.currentTarget, '/api/advsec/ssh-client/trusted/delete', { address: r.address, fingerprint: r.fingerprint }, 'Delete trusted server ' + r.address), 'danger', 'Delete this server')]),
-          sig: r.key }]
+    if (!s._ktReconcile) body.appendChild(subHead('Trusted SSH Servers Table').node);
+    mountInto(body, s, p, 'sshc:trusted', ['Server IP Address/Name', 'Fingerprint'], list.map((r) => ({
+      key: 'ts:' + r.key, cells: [{ v: r.address, mono: true }, { v: r.fingerprint, mono: true }]
     })));
     asNone(body, s, p, '_tsNone', 'No trusted server yet.', !list.length);
+    if (!s._ktReconcile) {
+      const note = el('div', 'card-sub', 'The switch refuses changes to this table over SNMP (its Secure Sensitive Data rules). Add a server with “ip ssh-client server fingerprint <address> <fingerprint>” and remove it with “no ip ssh-client server fingerprint <address>” on the ');
+      note.appendChild(openPageLink(s, 'cli'));
+      body.appendChild(note);
+    }
   }
 
   function paintSshcPasswordPanel(s, body, p) {

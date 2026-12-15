@@ -269,7 +269,7 @@ func (r *R) SetRadiusServerGroup(b map[string]any) (M, error) {
 	if err != nil {
 		return nil, err
 	}
-	ix := NameIndex(name)
+	ix := impliedIndex(name)
 	col := func(c int) string { return radServGroup + "." + strconv.Itoa(c) + "." + ix }
 	exists := r.RowStatusIs(col(8), RowActive)
 	var vbs []SetVBAlias
@@ -361,7 +361,7 @@ func (r *R) DeleteRadiusServerGroup(b map[string]any) (M, error) {
 	if err != nil {
 		return nil, err
 	}
-	return r.deleteRow(radServGroup+".8."+NameIndex(name), "Delete group "+name)
+	return r.deleteRow(radServGroup+".8."+impliedIndex(name), "Delete group "+name)
 }
 
 // SetRadiusServerUser adds a RADIUS server user, or changes a user's group
@@ -371,7 +371,7 @@ func (r *R) SetRadiusServerUser(b map[string]any) (M, error) {
 	if err != nil {
 		return nil, err
 	}
-	ix := NameIndex(name)
+	ix := impliedIndex(name)
 	col := func(c int) string { return radServUser + "." + strconv.Itoa(c) + "." + ix }
 	exists := r.RowStatusIs(col(5), RowActive)
 	pw, err := secretText(b["password"], "The password", 64)
@@ -446,7 +446,7 @@ func (r *R) DeleteRadiusServerUser(b map[string]any) (M, error) {
 	if err != nil {
 		return nil, err
 	}
-	return r.deleteRow(radServUser+".5."+NameIndex(name), "Delete user "+name)
+	return r.deleteRow(radServUser+".5."+impliedIndex(name), "Delete user "+name)
 }
 
 // RadiusServerClears are the RADIUS server's clear actions by the page's
@@ -809,79 +809,6 @@ func (r *R) SetSshClientServerAuth(b map[string]any) (M, error) {
 	return r.setScalars(sets)
 }
 
-var fingerprintRe = regexp.MustCompile(`^[0-9a-fA-F]{2}(:?[0-9a-fA-F]{2}){15}$`)
-
-// fingerprintText is an MD5 fingerprint as the switch writes it: 16 pairs
-// of hexadecimal digits joined by colons, lower case.
-func fingerprintText(v any) (string, error) {
-	s := strings.TrimSpace(jsOrEmpty(v))
-	if !fingerprintRe.MatchString(s) {
-		return "", Fail("The fingerprint must be 16 pairs of hexadecimal digits, like 00:11:...:ff.")
-	}
-	h := strings.ToLower(strings.ReplaceAll(s, ":", ""))
-	var p []string
-	for i := 0; i < len(h); i += 2 {
-		p = append(p, h[i:i+2])
-	}
-	return strings.Join(p, ":"), nil
-}
-
-// AddSshTrustedServer adds a trusted SSH server: its address or name and
-// its fingerprint.
-func (r *R) AddSshTrustedServer(b map[string]any) (M, error) {
-	ix, addr, err := secInetIdx(b["address"], true)
-	if err != nil {
-		return nil, err
-	}
-	fp, err := fingerprintText(b["fingerprint"])
-	if err != nil {
-		return nil, err
-	}
-	forms := []Form{}
-	var keys []string
-	for _, f := range []string{fp, strings.ReplaceAll(fp, ":", "")} {
-		k := ix + "." + NameIndex(f)
-		keys = append(keys, k)
-		forms = append(forms, Form{"createAndGo, fingerprint " + map[bool]string{true: "with colons", false: "without colons"}[strings.Contains(f, ":")],
-			[][]SetVBAlias{{I(sshTrusted+".4."+k, RowCreateAndGo)}}})
-	}
-	t, err := r.TryForms(forms, func() (bool, error) {
-		for _, x := range r.readSshClient()["trusted"].(L) {
-			m := x.(M)
-			if m["address"] == addr && strings.ReplaceAll(strings.ToLower(m["fingerprint"].(string)), ":", "") == strings.ReplaceAll(fp, ":", "") {
-				return true, nil
-			}
-		}
-		return false, nil
-	}, func() {
-		for _, k := range keys {
-			_ = r.SetVarbinds(I(sshTrusted+".4."+k, RowDestroy))
-		}
-	}, false)
-	if err != nil {
-		return nil, Fail("Trusted server " + addr + ": " + err.Error())
-	}
-	out := t.M()
-	out["address"], out["fingerprint"] = addr, fp
-	return out, nil
-}
-
-// DeleteSshTrustedServer deletes a trusted SSH server row: its address
-// (or host name) and fingerprint, as the table shows them.
-func (r *R) DeleteSshTrustedServer(b map[string]any) (M, error) {
-	addr := strings.TrimSpace(jsOrEmpty(b["address"]))
-	fp, err := fingerprintText(b["fingerprint"])
-	if err != nil {
-		return nil, err
-	}
-	for _, x := range r.readSshClient()["trusted"].(L) {
-		if m := x.(M); m["address"] == addr && strings.EqualFold(jsOrEmpty(m["fingerprint"]), fp) {
-			return r.deleteRow(sshTrusted+".4."+jsOrEmpty(m["key"]), "Delete the trusted server")
-		}
-	}
-	return nil, Fail("There is no such trusted server.")
-}
-
 // SetSshClientAlgorithms sets one kind of the SSH client's algorithms, as
 // SetSshAlgorithms does the server's.
 func (r *R) SetSshClientAlgorithms(kind, list any) (M, error) {
@@ -917,7 +844,10 @@ func (r *R) ChangeSshServerPassword(b map[string]any) (M, error) {
 		return nil, Fail("Give the old and the new password.")
 	}
 	col := func(c int) string { return sshPwChange + "." + strconv.Itoa(c) + "." + ix }
-	if err := r.SetVarbinds(OCT(col(3), []byte(user)), OCT(col(4), []byte(oldPw)), OCT(col(5), []byte(newPw))); err != nil {
+	// The switch connects to the server before it answers the SET, so a
+	// server that does not answer times the request out; its status
+	// column still tells how it ended.
+	if err := r.SetVarbinds(OCT(col(3), []byte(user)), OCT(col(4), []byte(oldPw)), OCT(col(5), []byte(newPw))); err != nil && !strings.Contains(err.Error(), "timed out") {
 		return nil, Fail("The switch refused the change: " + err.Error())
 	}
 	// rlSshClientPasswordChangeStatus: 1 inProgress, 2 succeeded, 3 failed.

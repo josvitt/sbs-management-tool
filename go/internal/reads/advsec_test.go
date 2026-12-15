@@ -159,19 +159,6 @@ func TestAdvsecDasKeysSshAndSupplicants(t *testing.T) {
 	}
 
 	sent(sw)
-	if _, err := r.AddSshTrustedServer(M{"address": "192.0.2.12", "fingerprint": "00112233445566778899AABBCCDDEEFF"}); err != nil {
-		t.Fatal(err)
-	}
-	tr := advsec(t, r)["sshClient"].(M)["trusted"].(L)
-	if len(tr) != 1 || tr[0].(M)["address"] != "192.0.2.12" || tr[0].(M)["fingerprint"] != "00:11:22:33:44:55:66:77:88:99:aa:bb:cc:dd:ee:ff" {
-		t.Fatalf("trusted %v", tr)
-	}
-	if _, err := r.DeleteSshTrustedServer(M{"address": "192.0.2.12", "fingerprint": "00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF"}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := r.AddSshTrustedServer(M{"address": "192.0.2.12", "fingerprint": "00:11"}); err == nil {
-		t.Error("short fingerprint accepted")
-	}
 	sent(sw)
 	if _, err := r.SetSshClientAlgorithms("mac", []any{"hmac-sha2-512", "hmac-sha2-256"}); err != nil {
 		t.Fatal(err)

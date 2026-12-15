@@ -114,6 +114,12 @@ func md5Text(v any) string {
 	return hex.EncodeToString(b)
 }
 
+// impliedIndex is a string as its bytes alone, with no length first: the
+// RADIUS server's group and user tables are indexed so on .253 (4.1.9.92),
+// though their MIB does not say IMPLIED. Given a length first, the switch
+// takes the length byte as the name's first character.
+func impliedIndex(s string) string { return joinInts(bytesToInts([]byte(s)), ".") }
+
 func printable(b []byte) bool {
 	for _, c := range b {
 		if c < 0x20 || c > 0x7e {
@@ -172,10 +178,7 @@ func (r *R) readRadiusServer() M {
 	groups := L{}
 	rows, _ = r.WalkColumns(radServGroup, []int{2, 3, 6, 7, 8})
 	for _, w := range rows {
-		name, _, ok := lenString(w.Index, 0)
-		if !ok {
-			continue
-		}
+		name := string(intsToBytes(w.Index))
 		g := M{"key": w.Key, "name": name, "privilege": Num(w.Cols[6]), "timeRange": Text(w.Cols[7]), "vlan": nil, "vlanName": Text(w.Cols[3])}
 		if v := intOr0(w.Cols[2]); v > 0 {
 			g["vlan"] = v
@@ -185,10 +188,7 @@ func (r *R) readRadiusServer() M {
 	users := L{}
 	rows, _ = r.WalkColumns(radServUser, []int{3, 4, 5})
 	for _, w := range rows {
-		name, _, ok := lenString(w.Index, 0)
-		if !ok {
-			continue
-		}
+		name := string(intsToBytes(w.Index))
 		users = append(users, M{"key": w.Key, "name": name, "group": Text(w.Cols[4]), "passwordMd5": md5Text(w.Cols[3])})
 	}
 	acct := L{}

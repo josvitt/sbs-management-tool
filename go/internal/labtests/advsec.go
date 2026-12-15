@@ -1,6 +1,9 @@
 package labtests
 
 import (
+	"strings"
+	"time"
+
 	"github.com/josvitt/sbs-management-tool/go/internal/labkit"
 )
 
@@ -17,8 +20,9 @@ import (
 //  2. Dynamic Authorization Server: the port and a client.
 //  3. Key Management: a key chain with one key, then deleted.
 //  4. SSH client: the user name and the MAC algorithms changed and put
-//     back; a trusted server added and deleted; a password change asked
-//     of a server that is not there, which must fail with a reason.
+//     back; its password set to the switch's default (anonymous); a
+//     password change asked of a server that is not there, which must
+//     fail with a reason. Trusted servers can't be changed over SNMP (SSD).
 //  5. A supplicant credential, and a revoked CA certificate.
 func init() {
 	register(Test{Name: "advsec-pages", Run: runAdvsecPages, Minutes: 10})
@@ -74,6 +78,7 @@ func runAdvsecPages(k *labkit.Kit, a Args) int {
 		k.Check("group, user and NAS key read back", has(r.G("groups"), "name", "sbslab") && has(r.G("users"), "name", "sbslabusr") &&
 			has(r.G("nas"), "address", "192.0.2.10"), r.String())
 		k.Say("  running: " + runningWith(k, "radius server"))
+		k.Say("  user rows: " + rawWalkColsN(k, asRad+".10.1", 3, 4, 5))
 		b := k.Post("/api/advsec/radius-server/group/delete", labkit.M{"name": "sbslab"})
 		k.Say("  delete the group while a user is in it: " + detail(b))
 		ok("user deleted", k.Post("/api/advsec/radius-server/user/delete", labkit.M{"name": "sbslabusr"}))
@@ -97,7 +102,7 @@ func runAdvsecPages(k *labkit.Kit, a Args) int {
 			"accept": labkit.M{"start": "2026-01-01 00:00:00", "end": "2027-01-01 00:00:00"}}))
 		kc := status().G("keyChains")
 		k.Check("read back", has(kc, "chain", "sbslab"), kc.String())
-		k.Say("  running: " + runningWith(k, "key chain", "key ", "key-string", "accept-lifetime", "send-lifetime"))
+		k.Say("  running: " + runningNames(k, "key chain ", "dot1x credentials ", "radius server group ", "radius server user "))
 		ok("chain deleted", k.Post("/api/advsec/key/delete", labkit.M{"chain": "sbslab"}))
 		k.Check("gone", !has(status().G("keyChains"), "chain", "sbslab"), "")
 		return nil
@@ -110,10 +115,7 @@ func runAdvsecPages(k *labkit.Kit, a Args) int {
 		ok("MAC algorithms: hmac-sha2-512 only", k.Post("/api/advsec/ssh-client/algorithms", labkit.M{"kind": "mac", "list": []string{"hmac-sha2-512"}}))
 		k.Check("read back", status().G("sshClient").G("algorithms").G("mac").String() == `["hmac-sha2-512"]`, status().G("sshClient").G("algorithms").String())
 		ok("MAC algorithms put back", k.Post("/api/advsec/ssh-client/algorithms", labkit.M{"kind": "mac", "list": mac.V}))
-		fp := "00:11:22:33:44:55:66:77:88:99:aa:bb:cc:dd:ee:ff"
-		ok("trusted server 192.0.2.12", k.Post("/api/advsec/ssh-client/trusted", labkit.M{"address": "192.0.2.12", "fingerprint": fp}))
-		k.Check("read back", has(status().G("sshClient").G("trusted"), "address", "192.0.2.12"), status().G("sshClient").G("trusted").String())
-		ok("trusted server deleted", k.Post("/api/advsec/ssh-client/trusted/delete", labkit.M{"address": "192.0.2.12", "fingerprint": fp}))
+		ok("password set to the switch's default, anonymous", k.Post("/api/advsec/ssh-client", labkit.M{"password": "anonymous"}))
 		x := k.Post("/api/advsec/ssh-client/change-password", labkit.M{"address": "192.0.2.13", "username": "sbslab", "oldPassword": "sbslab-old", "newPassword": "sbslab-new"})
 		k.Check("a password change on a server that is not there answers, not changed", x.HTTPOK && !x.J().G("changed").IsTrue(), detail(x))
 		k.Say("  answer: " + x.J().String())
@@ -122,6 +124,7 @@ func runAdvsecPages(k *labkit.Kit, a Args) int {
 	k.Section("5. Supplicant credential and CA revocation", func() error {
 		ok("credential sbslab", k.Post("/api/advsec/supplicant", labkit.M{"name": "sbslab", "username": "sbslab", "password": "sbslab-pw", "description": "sbslab test"}))
 		k.Check("read back", has(status().G("supplicants"), "name", "sbslab"), status().G("supplicants").String())
+		k.Say("  running: " + runningNames(k, "dot1x credentials "))
 		ok("credential deleted", k.Post("/api/advsec/supplicant/delete", labkit.M{"name": "sbslab"}))
 		ok("revoke CN=sbslab 0a0b0c", k.Post("/api/advsec/revocation", labkit.M{"issuer": "CN=sbslab", "serial": "0a0b0c"}))
 		k.Check("read back", has(status().G("revocations"), "issuer", "CN=sbslab"), status().G("revocations").String())
@@ -138,4 +141,26 @@ func runAdvsecPages(k *labkit.Kit, a Args) int {
 		k.Sayf("unsaved after: %v", n)
 	}
 	return finishRestored(k, final)
+}
+
+// runningNames is the running config's lines that start with one of the
+// prefixes, cut after the name that follows (so no key or password shows).
+func runningNames(k *labkit.Kit, prefixes ...string) string {
+	t, err := k.FetchConfig("running", 60*time.Second)
+	if err != nil {
+		return "fetch failed: " + err.Error()
+	}
+	got := []string{}
+	for _, l := range strings.Split(t, "\n") {
+		l = strings.TrimSpace(l)
+		for _, p := range prefixes {
+			if strings.HasPrefix(l, p) {
+				name := strings.Fields(strings.TrimPrefix(l, p) + " ")
+				if len(name) > 0 {
+					got = append(got, p+name[0])
+				}
+			}
+		}
+	}
+	return labkit.JSON(got)
 }

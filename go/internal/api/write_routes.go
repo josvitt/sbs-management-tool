@@ -779,12 +779,6 @@ func (s *Server) advsecWrites() {
 	w("/api/advsec/ssh-client/server-auth", "SSH client server authentication changed", func(r *R, b map[string]any) (M, error) {
 		return r.SetSshClientServerAuth(pick(b, "enabled", "sourceV4", "sourceV6"))
 	})
-	w("/api/advsec/ssh-client/trusted", "Trusted SSH server added", func(r *R, b map[string]any) (M, error) {
-		return r.AddSshTrustedServer(pick(b, "address", "fingerprint"))
-	})
-	w("/api/advsec/ssh-client/trusted/delete", "Trusted SSH server deleted", func(r *R, b map[string]any) (M, error) {
-		return r.DeleteSshTrustedServer(pick(b, "address", "fingerprint"))
-	})
 	w("/api/advsec/ssh-client/algorithms", "SSH client algorithms changed", func(r *R, b map[string]any) (M, error) {
 		return r.SetSshClientAlgorithms(b["kind"], b["list"])
 	})
