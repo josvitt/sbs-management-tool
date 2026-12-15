@@ -26,6 +26,9 @@ func init() {
 	register(Test{Name: "mcast-groups", Usage: "[port ifIndex] [results folder]", SNMP: &labkit.Options{Timeout: 8 * time.Second, Retries: 1}, Run: runMcastGroups, Minutes: 8})
 }
 
+// mcInetRS is the IP group table's row status column, for the read-out.
+const mcInetRS = "1.3.6.1.4.1.9.6.1.101.116.5.1.8"
+
 func runMcastGroups(k *labkit.Kit, a Args) int {
 	ifx := portArg(k, a, 4)
 	if err := k.StartApp(); err != nil {
@@ -110,8 +113,26 @@ func runMcastGroups(k *labkit.Kit, a Args) int {
 
 		r = k.Post("/api/mcast-groups/ip", labkit.M{"vlan": vlan, "group": "ff15::fa", "static": []int{ifx}})
 		g = findIP(read(), "ff15::fa", "")
-		k.Check("IPv6 group made", r.HTTPOK && g.G("static").String() == one && g.G("family").S() == "ipv6", r.Error()+" "+g.String())
+		made := k.Check("IPv6 group made", r.HTTPOK && g.G("static").String() == one && g.G("family").S() == "ipv6", r.Error()+" "+g.String())
 		k.Sayf("  running: %s", lines())
+		if !made {
+			// Read-out for the decode: the app's whole reply, the rows the
+			// switch holds, then the same group made by a config line.
+			k.Sayf("  reply %d: %v", r.Status, r.M)
+			k.Sayf("  VLAN %d ipv6 forwarding method: %v", vlan, read().J("vlans").String())
+			rows := func() {
+				vbs, err := k.Walk(mcInetRS)
+				k.Sayf("  rows (%d, %v):", len(vbs), err)
+				for _, vb := range vbs {
+					k.Sayf("    %s = %v", strings.TrimPrefix(vb.OID, mcInetRS+"."), vb.Value)
+				}
+			}
+			rows()
+			err := k.MergeRunning(fmt.Sprintf("interface vlan %d\nbridge multicast ipv6 ip-address ff15::fa add gi1/0/%d\nexit", vlan, ifx))
+			k.Sayf("  config line merged: %v; running: %s", err, lines())
+			rows()
+			k.Sayf("  app reads: %s", read().J("ip").String())
+		}
 		r = k.Post("/api/mcast-groups/ip/remove", labkit.M{"vlan": vlan, "group": "ff15::fa"})
 		k.Check("and removed", r.HTTPOK && findIP(read(), "ff15::fa", "").Nil(), r.Error())
 		return nil
