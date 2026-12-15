@@ -55,20 +55,27 @@ func (r *R) tunnelSourceVBs(b map[string]any, ifx string) ([]SetVBAlias, error) 
 	// Leaving a manual source: .253 refuses the new source type unless the
 	// manual local address goes back to 0.0.0.0 in the same PDU ("Tunnel
 	// local address should be zero if it's not manually configured").
-	var zero []SetVBAlias
-	if c := r.Int(v6cTunnel + ".2." + ifx); c != nil && *c == 1 {
+	// Leaving an interface source likewise needs the interface index back to
+	// 0 ("Tunnel local interface index should be zero if address source is
+	// not interface").
+	var zero, noIf []SetVBAlias
+	cur := r.Int(v6cTunnel + ".2." + ifx)
+	if cur != nil && *cur == 1 {
 		zero = []SetVBAlias{I(v6cTunnelStd+".8."+ifx, 1), OCT(v6cTunnelStd+".9."+ifx, []byte{0, 0, 0, 0})}
+	}
+	if cur != nil && *cur == 3 {
+		noIf = []SetVBAlias{G(v6cTunnel+".3."+ifx, 0)}
 	}
 	switch strings.ToLower(jsOrEmpty(b["source"])) {
 	case "", "auto":
-		return append([]SetVBAlias{I(v6cTunnel+".2."+ifx, 2)}, zero...), nil
+		return append(append([]SetVBAlias{I(v6cTunnel+".2."+ifx, 2)}, zero...), noIf...), nil
 	case "manual":
 		a := strings.TrimSpace(jsOrEmpty(b["address"]))
 		ip := ipv4Bytes(a)
 		if ip == nil {
 			return nil, Fail("The source IPv4 address must be an address like 192.168.1.1.")
 		}
-		return []SetVBAlias{I(v6cTunnel+".2."+ifx, 1), I(v6cTunnelStd+".8."+ifx, 1), OCT(v6cTunnelStd+".9."+ifx, ip)}, nil
+		return append([]SetVBAlias{I(v6cTunnel+".2."+ifx, 1), I(v6cTunnelStd+".8."+ifx, 1), OCT(v6cTunnelStd+".9."+ifx, ip)}, noIf...), nil
 	case "interface":
 		src, err := CheckIfIndex(b["sourceIfIndex"], false)
 		if err != nil {
@@ -847,12 +854,13 @@ func (r *R) AddIpv6AccessRule(b map[string]any) (M, error) {
 	st := c(12)
 	var forms []Form
 	if Truthy(b["any"]) {
-		// .253 refused class any (3) alone: "Incompatible combination of
-		// class type and inet address type". Name the IPv6 type with it, or
-		// fall back to the prefix ::/0.
+		// .253 takes Any as the prefix ::/0. Class any (3) was refused alone
+		// ("Incompatible combination of class type and inet address type")
+		// and with the IPv6 type ("out of range or of unsupported IP address
+		// type"); they stay as fallbacks.
 		forms = []Form{
-			{"createAndGo with class any and type IPv6", [][]SetVBAlias{{I(st, RowCreateAndGo), I(c(3), 3), I(c(4), 2), I(c(7), 3), I(c(11), action)}}},
 			{"createAndGo with the prefix ::/0", [][]SetVBAlias{{I(st, RowCreateAndGo), I(c(3), 4), I(c(4), 2), OCT(c(5), make([]byte, 16)), G(c(6), 0), I(c(7), 3), I(c(11), action)}}},
+			{"createAndGo with class any and type IPv6", [][]SetVBAlias{{I(st, RowCreateAndGo), I(c(3), 3), I(c(4), 2), I(c(7), 3), I(c(11), action)}}},
 			{"createAndGo with class any alone", [][]SetVBAlias{{I(st, RowCreateAndGo), I(c(3), 3), I(c(7), 3), I(c(11), action)}}},
 		}
 	} else {
