@@ -97,11 +97,15 @@ func TestIpGroupWrites(t *testing.T) {
 func TestBadMulticastGroupsAreRefusedBeforeTheSwitch(t *testing.T) {
 	r, sw := recorded(t, "switch-253")
 	for name, do := range map[string]func() (M, error){
-		"unicast MAC":       func() (M, error) { return r.SetMacGroup(M{"vlan": 1.0, "mac": "00:11:22:33:44:55"}) },
-		"short MAC":         func() (M, error) { return r.SetMacGroup(M{"vlan": 1.0, "mac": "01:00:5e"}) },
-		"no such VLAN":      func() (M, error) { return r.SetMacGroup(M{"vlan": 3999.0, "mac": "01:00:5e:00:00:01"}) },
-		"both lists":        func() (M, error) { return r.SetMacGroup(M{"vlan": 1.0, "mac": "01:00:5e:00:00:01", "static": []any{4.0}, "forbidden": []any{4.0}}) },
-		"no such port":      func() (M, error) { return r.SetMacGroup(M{"vlan": 1.0, "mac": "01:00:5e:00:00:01", "static": []any{777.0}}) },
+		"unicast MAC":  func() (M, error) { return r.SetMacGroup(M{"vlan": 1.0, "mac": "00:11:22:33:44:55"}) },
+		"short MAC":    func() (M, error) { return r.SetMacGroup(M{"vlan": 1.0, "mac": "01:00:5e"}) },
+		"no such VLAN": func() (M, error) { return r.SetMacGroup(M{"vlan": 3999.0, "mac": "01:00:5e:00:00:01"}) },
+		"both lists": func() (M, error) {
+			return r.SetMacGroup(M{"vlan": 1.0, "mac": "01:00:5e:00:00:01", "static": []any{4.0}, "forbidden": []any{4.0}})
+		},
+		"no such port": func() (M, error) {
+			return r.SetMacGroup(M{"vlan": 1.0, "mac": "01:00:5e:00:00:01", "static": []any{777.0}})
+		},
 		"unicast group":     func() (M, error) { return r.SetIpGroup(M{"vlan": 1.0, "group": "10.0.0.1"}) },
 		"multicast source":  func() (M, error) { return r.SetIpGroup(M{"vlan": 1.0, "group": "239.1.1.1", "source": "239.1.1.2"}) },
 		"mixed families":    func() (M, error) { return r.SetIpGroup(M{"vlan": 1.0, "group": "ff15::1", "source": "192.0.2.1"}) },

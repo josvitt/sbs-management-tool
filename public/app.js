@@ -25958,8 +25958,10 @@
     return '';
   }
 
-  function pvstPortTab(s, d, vlan, r, name) {
+  function pvstPortTab(s, d0, vlan, r, name) {
     return { label: 'Interface Settings', fill: (pane) => {
+      // The settings as read now: the button may be older than the last change.
+      const d = (s[SERVER_PANELS.stpsettings.state] || {}).data || d0;
       const sec = formSection(name + ' in VLAN ' + vlan);
       const set = (d.ports || []).find((x) => Number(x.ifIndex) === Number(r.ifIndex)) || {};
       const vrow = (d.vlans || []).find((v) => Number(v.vlan) === vlan);

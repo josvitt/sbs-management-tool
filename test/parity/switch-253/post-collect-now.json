@@ -13,7 +13,7 @@
  "expect": {
   "status": 200,
   "body": {
-   "at": 1797297849236,
+   "at": 1797299975172,
    "checks": {
     "alerts": [
      {
@@ -23,7 +23,7 @@
       "severity": "warning"
      }
     ],
-    "at": "2026-12-15T01:24:09.236Z",
+    "at": "2026-12-15T01:59:35.172Z",
     "scalars": {},
     "tables": {}
    },
@@ -7320,7 +7320,7 @@
       }
      ]
     },
-    "collectedAt": "2026-12-15T01:24:08.905Z",
+    "collectedAt": "2026-12-15T01:59:34.845Z",
     "complete": true,
     "dhcp": {
      "relay": {
@@ -13525,6 +13525,48 @@
        ],
        "nextBoot": "image2",
        "unit": 1
+      }
+     ]
+    },
+    "mcastGroups": {
+     "filtering": false,
+     "ip": [],
+     "mac": [],
+     "vlans": [
+      {
+       "ipv4": "mac-group",
+       "ipv6": "mac-group",
+       "vlan": 1
+      },
+      {
+       "ipv4": "mac-group",
+       "ipv6": "mac-group",
+       "vlan": 10
+      },
+      {
+       "ipv4": "mac-group",
+       "ipv6": "mac-group",
+       "vlan": 11
+      },
+      {
+       "ipv4": "mac-group",
+       "ipv6": "mac-group",
+       "vlan": 12
+      },
+      {
+       "ipv4": "mac-group",
+       "ipv6": "mac-group",
+       "vlan": 123
+      },
+      {
+       "ipv4": "mac-group",
+       "ipv6": "mac-group",
+       "vlan": 998
+      },
+      {
+       "ipv4": "mac-group",
+       "ipv6": "mac-group",
+       "vlan": 999
       }
      ]
     },
@@ -20264,7 +20306,7 @@
       ]
      }
     },
-    "previousElapsedMs": 381,
+    "previousElapsedMs": 327,
     "product": {
      "detected": true,
      "features": {
@@ -29663,8 +29705,8 @@
      }
     ],
     "readStats": {
-     "ms": 331,
-     "requests": 662,
+     "ms": 326,
+     "requests": 666,
      "settings": true
     },
     "routeTable": [

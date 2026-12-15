@@ -8,7 +8,7 @@
  "expect": {
   "status": 200,
   "body": {
-   "at": 1797298166118,
+   "at": 1797300297776,
    "checks": {
     "alerts": [
      {
@@ -18,7 +18,7 @@
       "severity": "warning"
      }
     ],
-    "at": "2026-12-15T01:29:26.118Z",
+    "at": "2026-12-15T02:04:57.776Z",
     "scalars": {},
     "tables": {}
    },
@@ -9906,7 +9906,7 @@
      },
      "ports": []
     },
-    "collectedAt": "2026-12-15T01:29:25.893Z",
+    "collectedAt": "2026-12-15T02:04:57.561Z",
     "complete": true,
     "dhcp": {
      "relay": {
@@ -15040,6 +15040,18 @@
      },
      "units": []
     },
+    "mcastGroups": {
+     "filtering": false,
+     "ip": [],
+     "mac": [],
+     "vlans": [
+      {
+       "ipv4": null,
+       "ipv6": null,
+       "vlan": 1
+      }
+     ]
+    },
     "mgmtSessions": [],
     "model": null,
     "modelPoe": null,
@@ -16763,7 +16775,7 @@
       "ports": []
      }
     },
-    "previousElapsedMs": 392,
+    "previousElapsedMs": 378,
     "product": {
      "detected": false,
      "features": {},
@@ -30408,8 +30420,8 @@
      }
     ],
     "readStats": {
-     "ms": 224,
-     "requests": 582,
+     "ms": 215,
+     "requests": 586,
      "settings": true
     },
     "routeTable": [
