@@ -1706,6 +1706,9 @@
     { key: 'mstpinst', title: 'MSTP Instance Settings', page: 'mstpinst', untitled: true, needs: () => true },
     { key: 'mstpif', title: 'MSTP Interface Settings', page: 'mstpif', untitled: true, needs: () => true },
     { key: 'mstpvlan', title: 'VLAN to MSTP Instance', page: 'mstpvlan', untitled: true, needs: () => true },
+    // PVST: each port in one VLAN, and the ports PVST blocked (47-pvst.js).
+    { key: 'pvstif', title: 'PVST Interface Settings', page: 'pvstif', untitled: true, needs: () => true },
+    { key: 'pvstincon', title: 'Inconsistent Port Table', page: 'pvstincon', needs: () => true },
 
     // ---- VLAN Management ----
     { key: 'vlans', title: 'VLAN Table', page: 'vlans',
@@ -1786,6 +1789,8 @@
       pages: { aclmac: { title: 'MAC-Based ACL', family: 'mac' }, acl: { title: 'IPv4-Based ACL', family: 'ip' }, aclv6: { title: 'IPv6-Based ACL', family: 'ipv6' } } },
     // What the deny rules dropped, from the Drops reader (39-drops.js).
     { key: 'acldenies', title: 'Packets denied', page: 'acl', size: 'half', needs: () => true },
+    // The IPv4 rules in force on one port (49-acl-if.js).
+    { key: 'aclif', title: 'IPv4 per interface ACL table', page: 'aclif', needs: () => true },
     // Who is on the switch now: this app's sessions, the switch's management
     // sessions and the 802.1X hosts.
     { key: 'auth', title: 'Signed in now', page: 'who', needs: () => true },
@@ -3051,6 +3056,7 @@
     stackmgmt: ['stack', 'interfaces'],
     locate: ['stack'],
     acldenies: ['interfaces'],
+    aclif: ['aclNames', 'aclAces', 'aclTuples', 'interfaces'],
     qdrops: [],
     stormdrops: [],
     tcam: [],
@@ -3080,7 +3086,9 @@
     mstpprops: [],
     mstpinst: [],
     mstpif: [],
-    mstpvlan: []
+    mstpvlan: [],
+    pvstif: ['pvstVlans', 'pvstInconsistencies', 'vlans', 'interfaces'],
+    pvstincon: ['pvstInconsistencies', 'interfaces']
   };
   function panelDependsOn(key, changedTables) {
     const deps = PANEL_TABLE_DEPS[key];
@@ -7646,6 +7654,7 @@
     if (paintPagePart(s, key, body, p)) return;
     if (key === 'snmpcfg') { paintSnmpPanel(s, body, p); return; }
     if (key === 'acl') { paintAclPanel(s, body, p); return; }
+    if (key === 'aclif') { paintAclIfPanel(s, body, p); return; }
     if (key === 'arp') { paintArpPanel(s, body, p); return; }
     if (key === 'routing') { paintParts(s, body, p, [['IPv4', paintRoutingPanel], ['IPv6', paintIpv6Panel]]); return; }
     if (key === 'vlans') { paintVlanPanel(s, body, p); return; }
@@ -7716,6 +7725,8 @@
     if (key === 'mstpinst') { paintMstpInstPanel(s, body, p); return; }
     if (key === 'mstpif') { paintMstpIfPanel(s, body, p); return; }
     if (key === 'mstpvlan') { paintMstpVlanPanel(s, body, p); return; }
+    if (key === 'pvstif') { paintPvstIfPanel(s, body, p); return; }
+    if (key === 'pvstincon') { paintPvstInconPanel(s, body, p); return; }
     if (key === 'timerange') { paintTimeRangePanel(s, body, p); return; }
     if (key === 'recurring') { paintRecurringPanel(s, body, p); return; }
     const h = s.health;
@@ -9884,6 +9895,8 @@
     const cols = [[QOS_IFPOL.aclIn, 'in'], [QOS_IFPOL.aclOut, 'out'], [QOS_IFPOL.v6In, 'in'], [QOS_IFPOL.v6Out, 'out']];
     try {
       const use = new Map();
+      // And per port: ifIndex -> [{ acl, dir, v6 }] (IPv4 per Interface ACL).
+      const onIf = new Map();
       const walks = await Promise.all(cols.map(([oid]) => apiPost('/api/snmp/walk', { target: s.target, oid, mode: 'getbulk' })));
       walks.forEach((w, i) => {
         if (!w || !w.ok || !w.body || w.body.error) throw new Error('no answer');
@@ -9894,13 +9907,35 @@
           const ifIndex = tail[0], isVlan = String(tail[1]) === String(IFTYPE_VLAN);
           const name = portNameOf(s, ifIndex);
           const where = (isVlan ? 'VLAN ' + name.replace(/^vlan\s*/i, '') : name) + (isVlan ? '' : ' ' + cols[i][1]);
+          if (!isVlan) {
+            if (!onIf.has(String(ifIndex))) onIf.set(String(ifIndex), []);
+            onIf.get(String(ifIndex)).push({ acl: String(acl), dir: cols[i][1], v6: i >= 2 });
+          }
           if (!use.has(String(acl))) use.set(String(acl), []);
           if (use.get(String(acl)).indexOf(where) === -1) use.get(String(acl)).push(where);
         }
       });
       s._aclUse = use;
-    } catch (e) { s._aclUse = null; }
+      s._aclOnIf = onIf;
+    } catch (e) { s._aclUse = null; s._aclOnIf = null; }
+    // The lists a sign-in (802.1X or MAC authentication) put on a port:
+    // rlQosDynamicAclClientTable, indexed ifIndex.MAC.address; empty when
+    // no client has one.
+    try {
+      const w = await apiPost('/api/snmp/walk', { target: s.target, oid: QOS_DYNACL_CLIENT, mode: 'getbulk' });
+      if (!w || !w.ok || !w.body || w.body.error) throw new Error('no answer');
+      const dyn = new Map();
+      for (const r of (w.body.results || [])) {
+        const acl = parseInt(r.value, 10);
+        if (!(acl > 0)) continue;
+        const ifIndex = String(r.oid || '').replace(/^\./, '').slice(QOS_DYNACL_CLIENT.length + 1).split('.')[0];
+        if (!dyn.has(ifIndex)) dyn.set(ifIndex, []);
+        if (dyn.get(ifIndex).indexOf(String(acl)) === -1) dyn.get(ifIndex).push(String(acl));
+      }
+      s._aclDynOnIf = dyn;
+    } catch (e) { s._aclDynOnIf = null; }
     repaintPanel(s, 'acl');
+    repaintPanel(s, 'aclif');
   }
   // "gi1/0/4 in, VLAN 20", or the plain fact when the places are not known.
   function aclUsedOn(s, acl) {
@@ -10365,6 +10400,8 @@
     rowStatus: '1.3.6.1.4.1.9.6.1.101.88.13.1.13'  // rlQosIfPolicyMapStatus (RowStatus)
   };
   const IFTYPE_PORT = 2, IFTYPE_VLAN = 1;
+  // rlQosDynamicAclClientAclIndex: the ACL a client's sign-in put on a port.
+  const QOS_DYNACL_CLIENT = '1.3.6.1.4.1.9.6.1.101.249.2.1.6';
 
   // Read the current binding for an interface (ifIndex + ifType). Returns
   // { inAcl, outAcl, defIn, defOut, v6In, v6Out } as numbers (ACL index /
@@ -20651,7 +20688,7 @@
         { title: 'Customer Port Multicast TV VLAN', kids: [['cpevlan', 'CPE VLAN to VLAN'], ['tvcustomer', 'Port Multicast VLAN Membership']] }] },
       { title: 'Spanning Tree', kids: [['stp', 'STP Status & Global Settings'], ['stpif', 'STP Interface Settings'],
         { title: 'MSTP', kids: [['mstpprops', 'MSTP Properties'], ['mstpinst', 'MSTP Instance Settings'], ['mstpif', 'MSTP Interface Settings'], ['mstpvlan', 'VLAN to MSTP Instance']] },
-        { title: 'PVST', kids: [['pvstvlan', 'PVST VLAN Settings']] }] },
+        { title: 'PVST', kids: [['pvstvlan', 'PVST VLAN Settings'], ['pvstif', 'PVST Interface Settings'], ['pvstincon', 'PVST Inconsistent Ports']] }] },
       { title: 'MAC Address Tables', kids: [['macaging', 'Dynamic Address Settings'], ['mac', 'Dynamic Addresses'], ['macreserved', 'Reserved MAC Addresses']] },
       { title: 'Multicast', kids: [
         { title: 'IPv4 Multicast Configuration', kids: [['mcast', 'IGMP Snooping']] },
@@ -20670,7 +20707,7 @@
         { title: 'Denial of Service Prevention', kids: [['dos', 'Security Suite Settings'], ['dosmartian', 'Martian Addresses'],
           ['dossyn', 'SYN Filtering'], ['dosrate', 'SYN Rate Protection'], ['dosicmp', 'ICMP Filtering'], ['dosfrag', 'IP Fragments Filtering']] },
         { title: 'IPv6 First Hop Security', kids: [['fhs', 'FHS Settings'], ['fhsbind', 'Neighbor Binding Table'], ['fhsstats', 'FHS Statistics']] }] },
-      { title: 'Access Control', kids: [['aclmac', 'MAC-Based ACL'], ['acl', 'IPv4-Based ACL'], ['aclv6', 'IPv6-Based ACL']] },
+      { title: 'Access Control', kids: [['aclmac', 'MAC-Based ACL'], ['acl', 'IPv4-Based ACL'], ['aclv6', 'IPv6-Based ACL'], ['aclif', 'IPv4 per Interface ACL']] },
       { title: 'Quality of Service', kids: [
         { title: 'General', kids: [['qos', 'QoS Properties'], ['qoscos', 'CoS/802.1p to Queue'], ['qosdscp', 'DSCP to Queue'],
           ['qosvlanrate', 'VLAN Ingress Rate Limit'], ['qosiscsi', 'iSCSI']] },
@@ -20753,6 +20790,8 @@
     mstpif: { title: 'MSTP Interface Settings' },
     mstpvlan: { title: 'VLAN to MSTP Instance' },
     pvstvlan: { title: 'PVST VLAN Settings' },
+    pvstif: { title: 'PVST Interface Settings' },
+    pvstincon: { title: 'PVST Inconsistent Ports' },
     macaging: { title: 'Dynamic Address Settings' },
     mac: { title: 'Dynamic Addresses' },
     macreserved: { title: 'Reserved MAC Addresses' },
@@ -20793,6 +20832,7 @@
     aclmac: { title: 'MAC-Based ACL' },
     acl: { title: 'IPv4-Based ACL' },
     aclv6: { title: 'IPv6-Based ACL' },
+    aclif: { title: 'IPv4 per Interface ACL' },
     qos: { title: 'QoS Properties' },
     qoscos: { title: 'CoS/802.1p to Queue' },
     qosdscp: { title: 'DSCP to Queue' },
@@ -21871,6 +21911,9 @@
     acl: 'acl ace access-list permit deny filter block',
     aclmac: 'acl ace access-list permit deny filter block mac',
     aclv6: 'acl ace access-list permit deny filter block ipv6',
+    aclif: 'acl ace access-list permit deny filter interface port rules',
+    pvstif: 'pvst stp spanning tree port cost priority designated',
+    pvstincon: 'pvst stp spanning tree inconsistent blocked',
     stpif: 'stp portfast bpdu guard edge port cost',
     qos: 'qos cos dscp priority queues trust',
     snmp: 'community trap traps snmpv3',
@@ -25857,6 +25900,156 @@
   }
 
   // =================================================================
+  // 47-pvst.js: Spanning Tree > PVST, the two pages the switch's own web
+  // page has beside PVST VLAN Settings: PVST Interface Settings (every
+  // port's spanning tree in one VLAN, read when the page shows that VLAN
+  // from /api/stp/pvst-ports, reads/pvst.go) and PVST Inconsistent Ports
+  // (the health read's rlBrgPvstInconsistencyPortTable).
+  // =================================================================
+
+  // s._pvstPorts = { vlan, data: { vlan, ports: [{ ifIndex, enabled,
+  //   pathCost, priority, state, role, mode, designatedCost,
+  //   designatedBridge, designatedPort, forwardTransitions, edge }] },
+  //   loading }
+  SHARES_READER.pvstif = ['stpsettings'];
+  KEYED_PANELS.add('pvstif');
+  KEYED_PANELS.add('pvstincon');
+
+  // A health cell's raw value (its display is for people).
+  const pvstRaw = (c) => (c == null ? '' : (typeof c === 'object' ? c.value : c));
+  const PVST_MODE_WORDS = { stp: 'STP', rstp: 'RSTP', pvst: 'PVST', rpvst: 'RPVST' };
+
+  // The VLANs PVST runs in: the switch's own list (rlBrgPvstOperVlanTable),
+  // else the VLANs the switch has.
+  function pvstVlanIds(s) {
+    const h = s.health || {};
+    let ids = (h.pvstVlans || []).map((v) => Number(pvstRaw(v.rlBrgPvstOperVlanId) || v.index));
+    if (!ids.length) ids = (h.vlans || []).map((v) => Number(v.index));
+    return Array.from(new Set(ids.filter((n) => Number.isInteger(n) && n >= 1))).sort((a, b) => a - b);
+  }
+
+  // One VLAN's ports, read once when the page shows it and again after a
+  // change. Resolves when it lands, then repaints the card.
+  function pvstPortsLoad(s, vlan) {
+    const st = s._pvstPorts = s._pvstPorts && s._pvstPorts.vlan === vlan ? s._pvstPorts : { vlan };
+    if (st.loading) return st.loading;
+    st.loading = sidePost('/api/stp/pvst-ports', { target: s.target, vlan })
+      .then((b) => { st.data = (b && !b.error) ? b : { error: (b && b.error) || 'no answer' }; })
+      .finally(() => { st.loading = null; repaintPanel(s, 'pvstif'); });
+    return st.loading;
+  }
+
+  // Each port's inconsistency in a VLAN, from the health read.
+  function pvstInconsistencyOf(s, vlan, ifIndex) {
+    for (const r of (s.health && s.health.pvstInconsistencies) || []) {
+      if (Number(pvstRaw(r.vlan)) === vlan && Number(pvstRaw(r.port)) === Number(ifIndex)) return String(cellValue(r.state));
+    }
+    return '';
+  }
+
+  function pvstPortTab(s, d, vlan, r, name) {
+    return { label: 'Interface Settings', fill: (pane) => {
+      const sec = formSection(name + ' in VLAN ' + vlan);
+      const set = (d.ports || []).find((x) => Number(x.ifIndex) === Number(r.ifIndex)) || {};
+      const vrow = (d.vlans || []).find((v) => Number(v.vlan) === vlan);
+      const own = vrow && (vrow.ports || []).find((x) => Number(x.port) === Number(set.port));
+      const curPri = vlan === 1 ? set.priority : (own ? own.priority : null);
+      const curCost = vlan === 1 ? set.adminCost : (own ? own.cost : null);
+      const pri = selectInput(portPriorityOptions(), String(curPri == null ? (r.priority == null ? 128 : r.priority) : curPri));
+      pri.setAttribute('aria-label', 'Interface priority');
+      const cost = textInput(curCost ? String(curCost) : '', 'e.g. 20000'); cost.size = 10;
+      cost.setAttribute('aria-label', 'Port cost');
+      sec.body.appendChild(field('Interface Priority', pri));
+      sec.body.appendChild(field(vlan === 1 ? 'Port Cost (0 is automatic)' : 'Port Cost', cost));
+      sec.body.appendChild(el('div', 'card-sub', vlan === 1
+        ? 'For VLAN 1 these are the port’s own spanning tree settings, the ones STP Interface Settings shows.'
+        : (own ? 'The port has its own cost and priority in this VLAN.' : 'The port uses its own settings in this VLAN until a cost and priority are set here.')));
+      const close = closePopoutOf(pane);
+      const after = () => { close(); if (s._pvstPorts) s._pvstPorts.data = null; pvstPortsLoad(s, vlan); };
+      const { actions, apply } = applyActions('Apply');
+      apply.addEventListener('click', (e) => {
+        const c = cost.value.trim() === '' ? 0 : Number(cost.value);
+        if (vlan === 1) {
+          if (!Number.isInteger(c) || c < 0 || c > 200000000) { toast('The port cost is a whole number from 0 to 200000000; 0 means automatic.', 'error'); return; }
+          panelWrite('stpsettings', e.currentTarget, s, '/api/stp/port', { port: set.port, priority: Number(pri.value), cost: c }, 'Apply', after);
+          return;
+        }
+        if (!Number.isInteger(c) || c < 1 || c > 200000000) { toast('The port cost is a whole number from 1 to 200000000.', 'error'); return; }
+        panelWrite('stpsettings', e.currentTarget, s, '/api/stp/vlan-port', { vlan, port: set.port, cost: c, priority: Number(pri.value) }, 'Apply', after);
+      });
+      if (vlan !== 1 && own) {
+        const back = actBtnConfirm('Use the port’s settings', (e) => panelWrite('stpsettings', e.currentTarget, s, '/api/stp/vlan-port',
+          { vlan, port: set.port, clear: true }, 'Use the port’s settings', after), 'danger', 'Remove ' + name + '’s own cost and priority in VLAN ' + vlan);
+        actions.appendChild(back);
+      }
+      sec.body.appendChild(actions);
+      pane.appendChild(sec.sec);
+    } };
+  }
+
+  function paintPvstIfPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = readerReady(s, body, p, 'stpsettings', 'the PVST interface settings');
+    if (!d) return;
+    const ids = pvstVlanIds(s);
+    if (ids.length && !ids.includes(p._pvstVlan)) p._pvstVlan = ids[0];
+    const vlan = p._pvstVlan;
+    const st = s._pvstPorts && s._pvstPorts.vlan === vlan ? s._pvstPorts : null;
+    const got = st && st.data;
+    const shape = !ids.length ? 'none' : ids.join(',') + '|' + vlan + '|' + (!got ? 'wait' : (got.error ? 'error' : 'ready')) + '|' + d.mode;
+    if (gateMoved(s, p, 'pvstif', shape)) return;
+    if (!ids.length) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch reports no VLAN.')); return; }
+    if (!s._ktReconcile) {
+      if (d.mode !== 'pvst' && d.mode !== 'rapid-pvst') {
+        const note = el('div', 'card-sub', 'The switch runs ' + (STP_MODE_WORDS[d.mode] || d.mode || 'another mode') +
+          '. These settings are kept and take effect when the spanning tree mode is Per VLAN STP or Rapid Per VLAN STP. ');
+        note.appendChild(openPageLink(s, 'stp'));
+        body.appendChild(note);
+      }
+      const sel = selectInput(ids.map((n) => ({ value: String(n), label: String(n) })), String(vlan));
+      sel.setAttribute('aria-label', 'VLAN ID');
+      sel.addEventListener('change', () => { p._pvstVlan = Number(sel.value); repaintPanel(s, p.key); });
+      body.appendChild(field('VLAN ID equals to', sel));
+      if (!got || (Date.now() - (st.at || 0) > 30000 && !st.loading)) {
+        if (st) st.at = Date.now(); else s._pvstPorts = { vlan, at: Date.now() };
+        pvstPortsLoad(s, vlan);
+      }
+    }
+    if (!got) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Reading VLAN ' + vlan + '’s ports…')); return; }
+    if (got.error) { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', 'Could not read VLAN ' + vlan + '’s ports: ' + got.error)); return; }
+    const n = (v) => (v == null ? '' : String(v));
+    mountInto(body, s, p, 'pvst:if:' + vlan, ['Interface', 'Priority', 'Port Cost', 'State', 'Role', 'Mode', 'Inconsistency',
+      'Designated Bridge ID', 'Designated Port ID', 'Designated Cost', 'Forward Transitions', ''], (got.ports || []).map((r) => {
+      const name = portNameOf(s, r.ifIndex);
+      return {
+        key: 'pv:' + vlan + ':' + r.ifIndex,
+        cells: [{ v: name }, { v: n(r.priority) }, { v: n(r.pathCost) },
+          { v: MSTP_STATE_WORDS[r.state] || n(r.state) }, { v: MSTP_ROLE_WORDS[r.role] || n(r.role) },
+          { v: PVST_MODE_WORDS[r.mode] || n(r.mode) }, { v: pvstInconsistencyOf(s, vlan, r.ifIndex) },
+          { v: n(r.designatedBridge), mono: true }, { v: n(r.designatedPort), mono: true },
+          { v: n(r.designatedCost) }, { v: n(r.forwardTransitions) },
+          { cellNode: actGroup([actBtn('Edit', () => openTabbedPopout(s, name + ' · VLAN ' + vlan, [pvstPortTab(s, d, vlan, r, name)], []), null,
+            'Change ' + name + ' in VLAN ' + vlan)]), sig: 'pe:' + JSON.stringify([r.priority, r.pathCost]) }]
+      };
+    }));
+    if (!s._ktReconcile && vlan === 1) body.appendChild(el('div', 'card-sub', 'For VLAN 1, these settings use the port’s classic STP values.'));
+  }
+
+  function paintPvstInconPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const rows = (s.health && s.health.pvstInconsistencies) || [];
+    if (gateMoved(s, p, 'pvstincon', rows.length ? 'rows' : 'none')) return;
+    if (!rows.length) {
+      if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No port is inconsistent: PVST has blocked no port for a port type or PVID mismatch.'));
+      return;
+    }
+    mountInto(body, s, p, 'pvst:incon', ['VLAN ID', 'Interface Name', 'Inconsistency'], rows.map((r, i) => ({
+      key: 'pi:' + pvstRaw(r.vlan) + ':' + pvstRaw(r.port) + ':' + i,
+      cells: [{ v: String(pvstRaw(r.vlan)) }, { v: portNameOf(s, pvstRaw(r.port)) }, { v: String(cellValue(r.state)) }]
+    })));
+  }
+
+  // =================================================================
   // 47-vlan-more.js: the switch's VLAN Management pages VLAN Translation
   // (VLAN Mapping, Protocol Handling), Private VLAN Settings, Access Port
   // Multicast TV VLAN and Customer Port Multicast TV VLAN. All draw from the
@@ -26320,5 +26513,87 @@
             'Clear the CDP counters of ' + name), '', 'Clear ' + name + '’s CDP counters')]), sig: 'cs:' + JSON.stringify(t) }]
       };
     }));
+  }
+
+  // =================================================================
+  // 49-acl-if.js: Access Control > IPv4 per Interface ACL, as the switch's
+  // own web page has it: pick a port or LAG and see the IPv4 rules in force
+  // there, from the list bound to it (rlQosIfPolicyTable) and any list a
+  // sign-in put on it (rlQosDynamicAclClientTable). Read-only; the lists
+  // are changed on IPv4-Based ACL and bound from a port's ACL tab.
+  // =================================================================
+
+  KEYED_PANELS.add('aclif');
+
+  const ACL_DIR_WORDS = { in: 'Ingress', out: 'Egress' };
+
+  // The ports and LAGs, for the picker.
+  function aclIfOptions(s) {
+    const ids = ((s.health && s.health.interfaces) || []).map((x) => Number(x.index)).filter((i) => i > 0 && i < 2000).sort((x, y) => x - y);
+    return ids.map((i) => ({ label: portNameOf(s, i), value: String(i) }));
+  }
+
+  // The IPv4 lists on one interface: [{ acl, dir, from }] where from is
+  // 'bound' or 'sign-in'.
+  function aclIfLists(s, ifIndex) {
+    const out = [];
+    for (const x of (s._aclOnIf && s._aclOnIf.get(String(ifIndex))) || []) if (!x.v6) out.push({ acl: x.acl, dir: x.dir, from: 'bound' });
+    for (const a of (s._aclDynOnIf && s._aclDynOnIf.get(String(ifIndex))) || []) out.push({ acl: a, dir: 'in', from: 'sign-in' });
+    return out;
+  }
+
+  function paintAclIfPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    if (!s.target) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Add SNMP credentials for this switch first.')); return; }
+    if (!s._ktReconcile && (s._aclOnIf === undefined || Date.now() - (s._aclIfAt || 0) > 30000)) {
+      s._aclIfAt = Date.now();
+      if (!aclLoaded(s)) ensureAclLoaded(s);
+      aclUseRefresh(s);
+    }
+    const opts = aclIfOptions(s);
+    if (opts.length && !opts.some((o) => o.value === p._aclIf)) p._aclIf = opts[0].value;
+    const ready = aclLoaded(s) && s._aclOnIf !== undefined;
+    const lists = ready ? aclIfLists(s, p._aclIf) : [];
+    const shape = (ready ? (s._aclOnIf === null ? 'error' : 'ready') : 'wait') + '|' + opts.length + '|' + p._aclIf + '|' + lists.length;
+    if (gateMoved(s, p, 'aclif', shape)) return;
+    if (!opts.length) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch reports no ports.')); return; }
+    if (!s._ktReconcile) {
+      const sel = selectInput(opts, p._aclIf);
+      sel.setAttribute('aria-label', 'Interface');
+      sel.addEventListener('change', () => { p._aclIf = sel.value; repaintPanel(s, p.key); });
+      body.appendChild(field('Interface equals to', sel));
+    }
+    if (!ready) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Waiting for data…')); return; }
+    if (s._aclOnIf === null) { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', 'Could not read which lists the ports use.')); return; }
+    const name = portNameOf(s, p._aclIf);
+    if (!lists.length) {
+      if (!s._ktReconcile) {
+        const none = el('div', 'card-sub', 'No IPv4 access list filters ' + name + '. A list is put on a port from the port’s ACL tab, or on a VLAN from VLAN Settings. ');
+        none.appendChild(openPageLink(s, 'acl'));
+        body.appendChild(none);
+      }
+      return;
+    }
+    const model = aclModel(s.health);
+    const rows = [];
+    for (const x of lists) {
+      const acl = model.byIdx.get(x.acl);
+      const aclName = acl ? acl.name : 'list ' + x.acl;
+      const where = ACL_DIR_WORDS[x.dir] + (x.from === 'sign-in' ? ' (from a sign-in)' : '');
+      if (!acl || !acl.aceList.length) {
+        rows.push({ key: 'ai:' + x.acl + ':' + x.dir + ':none', cells: [{ v: aclName, mono: true }, { v: where }, { v: '' }, { v: acl ? 'No rules' : 'Not read' }, { v: '' }, { v: '' }, { v: '' }, { v: '' }] });
+        continue;
+      }
+      for (const ace of acl.aceList) {
+        const v = aclRuleView(ace, model.tupleMap);
+        rows.push({ key: 'ai:' + x.acl + ':' + x.dir + ':' + ace.idx, cells: [
+          { v: aclName, mono: true }, { v: where }, { v: String(ace.idx) },
+          { cellNode: el('span', 'pill ' + (v.isPermit ? 'good' : 'idle'), v.action), sig: 'a:' + v.action },
+          { v: v.proto }, { v: v.src }, { v: v.dst }, { v: v.extra.join(', ') || '—' }] });
+      }
+    }
+    mountInto(body, s, p, 'aclif:' + p._aclIf, ['ACL Name', 'Direction', 'Priority', 'Action', 'Protocol', 'Source', 'Destination', 'Other'], rows);
+    if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The rules are checked in priority order; a packet no rule matches gets the list’s default action. ' +
+      'Change the rules on IPv4-Based ACL.'));
   }
 })();

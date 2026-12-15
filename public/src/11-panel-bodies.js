@@ -339,6 +339,7 @@
     if (paintPagePart(s, key, body, p)) return;
     if (key === 'snmpcfg') { paintSnmpPanel(s, body, p); return; }
     if (key === 'acl') { paintAclPanel(s, body, p); return; }
+    if (key === 'aclif') { paintAclIfPanel(s, body, p); return; }
     if (key === 'arp') { paintArpPanel(s, body, p); return; }
     if (key === 'routing') { paintParts(s, body, p, [['IPv4', paintRoutingPanel], ['IPv6', paintIpv6Panel]]); return; }
     if (key === 'vlans') { paintVlanPanel(s, body, p); return; }
@@ -409,6 +410,8 @@
     if (key === 'mstpinst') { paintMstpInstPanel(s, body, p); return; }
     if (key === 'mstpif') { paintMstpIfPanel(s, body, p); return; }
     if (key === 'mstpvlan') { paintMstpVlanPanel(s, body, p); return; }
+    if (key === 'pvstif') { paintPvstIfPanel(s, body, p); return; }
+    if (key === 'pvstincon') { paintPvstInconPanel(s, body, p); return; }
     if (key === 'timerange') { paintTimeRangePanel(s, body, p); return; }
     if (key === 'recurring') { paintRecurringPanel(s, body, p); return; }
     const h = s.health;

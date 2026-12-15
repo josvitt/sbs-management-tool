@@ -23,6 +23,8 @@
     const cols = [[QOS_IFPOL.aclIn, 'in'], [QOS_IFPOL.aclOut, 'out'], [QOS_IFPOL.v6In, 'in'], [QOS_IFPOL.v6Out, 'out']];
     try {
       const use = new Map();
+      // And per port: ifIndex -> [{ acl, dir, v6 }] (IPv4 per Interface ACL).
+      const onIf = new Map();
       const walks = await Promise.all(cols.map(([oid]) => apiPost('/api/snmp/walk', { target: s.target, oid, mode: 'getbulk' })));
       walks.forEach((w, i) => {
         if (!w || !w.ok || !w.body || w.body.error) throw new Error('no answer');
@@ -33,13 +35,35 @@
           const ifIndex = tail[0], isVlan = String(tail[1]) === String(IFTYPE_VLAN);
           const name = portNameOf(s, ifIndex);
           const where = (isVlan ? 'VLAN ' + name.replace(/^vlan\s*/i, '') : name) + (isVlan ? '' : ' ' + cols[i][1]);
+          if (!isVlan) {
+            if (!onIf.has(String(ifIndex))) onIf.set(String(ifIndex), []);
+            onIf.get(String(ifIndex)).push({ acl: String(acl), dir: cols[i][1], v6: i >= 2 });
+          }
           if (!use.has(String(acl))) use.set(String(acl), []);
           if (use.get(String(acl)).indexOf(where) === -1) use.get(String(acl)).push(where);
         }
       });
       s._aclUse = use;
-    } catch (e) { s._aclUse = null; }
+      s._aclOnIf = onIf;
+    } catch (e) { s._aclUse = null; s._aclOnIf = null; }
+    // The lists a sign-in (802.1X or MAC authentication) put on a port:
+    // rlQosDynamicAclClientTable, indexed ifIndex.MAC.address; empty when
+    // no client has one.
+    try {
+      const w = await apiPost('/api/snmp/walk', { target: s.target, oid: QOS_DYNACL_CLIENT, mode: 'getbulk' });
+      if (!w || !w.ok || !w.body || w.body.error) throw new Error('no answer');
+      const dyn = new Map();
+      for (const r of (w.body.results || [])) {
+        const acl = parseInt(r.value, 10);
+        if (!(acl > 0)) continue;
+        const ifIndex = String(r.oid || '').replace(/^\./, '').slice(QOS_DYNACL_CLIENT.length + 1).split('.')[0];
+        if (!dyn.has(ifIndex)) dyn.set(ifIndex, []);
+        if (dyn.get(ifIndex).indexOf(String(acl)) === -1) dyn.get(ifIndex).push(String(acl));
+      }
+      s._aclDynOnIf = dyn;
+    } catch (e) { s._aclDynOnIf = null; }
     repaintPanel(s, 'acl');
+    repaintPanel(s, 'aclif');
   }
   // "gi1/0/4 in, VLAN 20", or the plain fact when the places are not known.
   function aclUsedOn(s, acl) {
@@ -504,6 +528,8 @@
     rowStatus: '1.3.6.1.4.1.9.6.1.101.88.13.1.13'  // rlQosIfPolicyMapStatus (RowStatus)
   };
   const IFTYPE_PORT = 2, IFTYPE_VLAN = 1;
+  // rlQosDynamicAclClientAclIndex: the ACL a client's sign-in put on a port.
+  const QOS_DYNACL_CLIENT = '1.3.6.1.4.1.9.6.1.101.249.2.1.6';
 
   // Read the current binding for an interface (ifIndex + ifType). Returns
   // { inAcl, outAcl, defIn, defOut, v6In, v6Out } as numbers (ACL index /
