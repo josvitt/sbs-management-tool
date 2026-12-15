@@ -1,0 +1,48 @@
+{
+ "name": "POST /api/admin/recurring",
+ "recording": "switch-253",
+ "setup": {
+  "before": [
+   {
+    "method": "POST",
+    "url": "/api/admin/time-range",
+    "body": {
+     "end": "",
+     "name": "office",
+     "start": "",
+     "target": {
+      "host": "192.0.2.10",
+      "port": 161,
+      "version": "2c"
+     }
+    }
+   }
+  ]
+ },
+ "request": {
+  "method": "POST",
+  "url": "/api/admin/recurring",
+  "body": {
+   "endDay": "fri",
+   "endTime": "17:00",
+   "name": "office",
+   "startDay": "mon",
+   "startTime": "08:00",
+   "target": {
+    "host": "192.0.2.10",
+    "port": 161,
+    "version": "2c"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "key": "6.111.102.102.105.99.101.1.0.7.49.32.48.56.58.48.48.7.53.32.49.55.58.48.48",
+   "name": "office",
+   "ok": true,
+   "refused": [],
+   "via": "from a day and time to a day and time"
+  }
+ }
+}

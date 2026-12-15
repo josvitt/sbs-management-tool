@@ -85,45 +85,59 @@
     // list on Security, Mgmt Access Method, the services on TCP/UDP Services
     // and auto-provisioning on File Management, DHCP Auto Update.
     // The stack, laid out as the switch's own Stack Management page (43-stack.js).
+    // System Settings, Console Settings, Time Range and Recurring Range, from
+    // the admin reader (45-admin.js).
+    { key: 'sysset', title: 'System Settings', page: 'sysset', needs: () => true },
+    { key: 'consoleset', title: 'Console Settings', page: 'console', needs: () => true },
+    { key: 'timerange', title: 'Time Range', page: 'timerange', untitled: true, needs: () => true },
+    { key: 'recurring', title: 'Recurring Range', page: 'recurring', untitled: true, needs: () => true },
+    // MAC Address Tables: the aging time and the reserved addresses (46-mactables.js).
+    { key: 'macaging', title: 'Dynamic Address Settings', page: 'macaging', needs: () => true },
+    { key: 'macreserved', title: 'Reserved MAC Addresses', page: 'macreserved', untitled: true, needs: () => true },
+    // Discovery - CDP: Interface Settings, CDP Local Information and CDP Statistics (48-cdp.js).
+    { key: 'cdpif', title: 'Interface Settings', page: 'cdpif', untitled: true, needs: () => true },
+    { key: 'cdplocal', title: 'CDP Local Information', page: 'cdplocal', untitled: true, needs: () => true },
+    { key: 'cdpstats', title: 'CDP Statistics', page: 'cdpstats', untitled: true, needs: () => true },
     { key: 'stackmgmt', title: 'Stack Management', page: 'stack', untitled: true, needs: () => true },
     { key: 'system', title: 'Clock and time servers', page: 'system', needs: () => true,
-      pages: { system: { title: 'System Time', sections: ['Clock'] },
-        sntpuni: { title: 'SNTP Unicast', sections: ['SNTP unicast'] },
-        sntpmulti: { title: 'SNTP Multicast/Anycast', sections: ['SNTP multicast and anycast'] },
-        sntpauth: { title: 'SNTP Authentication', sections: ['SNTP authentication'] },
-        users: { title: 'User Accounts', sections: ['Local users'] },
-        mgmtaccess: { title: 'Access Profiles', sections: ['Management access'], hideRows: ['ssh', 'telnet', 'https', 'http'] },
-        mgmtrules: { title: 'Profile Rules', sections: ['Management access rules'] },
-        tcpudp: { title: 'TCP/UDP Services', sections: ['Management access'], hideRows: ['acl'] },
-        autoupd: { title: 'DHCP Auto Update', sections: ['Auto-provisioning'] },
-        pnp: { title: 'PNP Settings', sections: ['Plug and Play'] } } },
+      pages: { system: { title: 'System Time', sections: ['Clock Source Settings', 'Manual Settings', 'Time Zone Settings', 'Daylight Savings Settings'] },
+        sntpuni: { title: 'SNTP Unicast', sections: ['SNTP Unicast'] },
+        sntpmulti: { title: 'SNTP Multicast/Anycast', sections: ['SNTP Multicast/Anycast'] },
+        sntpauth: { title: 'SNTP Authentication', sections: ['SNTP Authentication'] },
+        users: { title: 'User Accounts', sections: ['User Accounts'] },
+        mgmtaccess: { title: 'Access Profiles', sections: ['Access Profiles'] },
+        mgmtrules: { title: 'Profile Rules', sections: ['Profile Rules'] },
+        tcpudp: { title: 'TCP/UDP Services', sections: ['TCP/UDP Services'] },
+        autoupd: { title: 'DHCP Auto Update', sections: ['DHCP Auto Update'] },
+        pnp: { title: 'PNP Settings', sections: ['PNP Settings'] } } },
     // Sign-in lockout, timeouts, sign-in methods, login banners, the HTTPS
     // certificates and the SSH server (40-access.js), each on the page the
     // switch's own web page has it on.
     { key: 'access', title: 'Sign-in and HTTPS', page: 'login', needs: () => true,
-      pages: { login: { title: 'Login Settings', sections: ['Sign-in lockout', 'Login banners'] },
-        users: { title: 'Idle Session Timeout and passwords', sections: ['Timeouts and passwords'] },
-        mgmtauth: { title: 'Management Access Authentication', sections: ['Sign-in methods'] },
-        ssl: { title: 'SSL Server Authentication Settings', sections: ['HTTPS certificates'] },
-        ssh: { title: 'SSH User Authentication', sections: ['SSH keys'] },
-        sshalg: { title: 'SSH Server Algorithm', sections: ['SSH server'] } } },
+      pages: { login: { title: 'Login Settings', sections: ['Login Settings', 'Login Lockdown'] },
+        sysset: { title: 'Custom Banner Settings', sections: ['Custom Banner Settings'] },
+        users: { title: 'Idle Session Timeout', sections: ['Idle Session Timeout'] },
+        mgmtauth: { title: 'Management Access Authentication', sections: ['Management Access Authentication'] },
+        ssl: { title: 'SSL Server Authentication Settings', sections: ['SSL Server Authentication Settings'] },
+        ssh: { title: 'SSH User Authentication', sections: ['SSH User Authentication'] },
+        sshalg: { title: 'SSH Server Algorithm', sections: ['SSH Server Algorithm'] } } },
     // SNMP, one reader (17-snmp-config.js), each part on the switch's page for it.
     { key: 'snmpcfg', title: 'SNMP', page: 'snmp', needs: () => true,
-      pages: { snmpgroups: { title: 'Groups', sections: ['SNMPv3 groups'] },
-        snmpusers: { title: 'Users', sections: ['SNMPv3 users'] },
+      pages: { snmpgroups: { title: 'Groups', sections: ['Groups'] },
+        snmpusers: { title: 'Users', sections: ['Users'] },
         snmp: { title: 'Communities', sections: ['Communities'] },
-        snmpnotify: { title: 'Notification Recipients SNMPv1,2', sections: ['Broken notification recipients', 'Notification recipients'] } } },
+        snmpnotify: { title: 'Notification Recipients SNMPv1,2', sections: ['Broken notification recipients', 'Notification Recipients'] } } },
     // The switch-wide port defaults (28-port-features.js), one sub-heading
     // for each page of the switch's that holds them: LLDP and CDP here, the
     // rest under Port Management. Jumbo frames sit on Port Settings, as on
     // the switch.
     { key: 'portfeatures', title: 'Port defaults', page: 'neighbors', needs: () => true,
-      pages: { neighbors: { title: 'Properties', sections: ['LLDP'] },
-        cdp: { title: 'Properties', sections: ['CDP'] },
-        errrec: { title: 'Error Recovery Settings', sections: ['Shut-down ports', 'Automatic recovery'] },
-        loopback: { title: 'Loopback Detection Settings', sections: ['Loopback detection'] },
-        udld: { title: 'UDLD Global Settings', sections: ['UDLD'] },
-        green: { title: 'Properties', sections: ['Green Ethernet'] },
+      pages: { neighbors: { title: 'Properties', sections: ['LLDP Properties'] },
+        cdp: { title: 'Properties', sections: ['CDP Properties'] },
+        errrec: { title: 'Error Recovery Settings', sections: ['Automatic ErrDisable Recovery', 'Suspended (errDisabled) Interface Table'] },
+        loopback: { title: 'Loopback Detection Settings', sections: ['Loopback Detection Settings'] },
+        udld: { title: 'UDLD Global Settings', sections: ['UDLD Global Settings', 'Fiber Port Settings'] },
+        green: { title: 'Properties', sections: ['Green Ethernet Properties'] },
         ports: { title: 'Jumbo frames', sections: ['Jumbo frames'] } } },
     // LLDP-MED network policies (41-phonepower.js).
     { key: 'medpolicy', title: 'LLDP MED Network Policy', page: 'lldpmed', needs: () => true },
@@ -154,17 +168,22 @@
       needs: (s) => s.health && s.health.interfaces.length },
 
     // ---- Spanning Tree ----
-    { key: 'stpsettings', title: 'Settings', page: 'stp', needs: () => true,
-      pages: { stp: { sections: [''] },
-        pvstvlan: { title: 'PVST VLAN Settings', sections: ['Priority per VLAN'], empty: 'Bridge priority per VLAN is set here while the spanning tree mode is PVST or Rapid PVST.' } } },
+    { key: 'stpsettings', title: 'Global Settings', page: 'stp', needs: () => true,
+      pages: { stp: { sections: ['', 'Bridge Settings'] },
+        pvstvlan: { title: 'PVST VLAN Settings', sections: ['PVST VLAN Settings'], empty: 'Bridge priority per VLAN is set here while the STP operation mode is Per VLAN STP or Rapid Per VLAN STP.' } } },
     { key: 'stpports', title: 'STP Interface Settings', page: 'stpif', feature: true,
       needs: (s) => s.health && s.health.interfaces.length },
     // The running tree, as each switch and port sees it now.
-    { key: 'stp', title: 'The tree right now', page: 'stp',
+    { key: 'stp', title: 'Designated Root', page: 'stp',
       needs: (s) => s.health && (s.health.stpPorts.length || s.health.stpMode !== 'unknown') },
+    // MSTP: the region, the instances, their ports and their VLANs (47-mstp.js).
+    { key: 'mstpprops', title: 'MSTP Properties', page: 'mstpprops', needs: () => true },
+    { key: 'mstpinst', title: 'MSTP Instance Settings', page: 'mstpinst', untitled: true, needs: () => true },
+    { key: 'mstpif', title: 'MSTP Interface Settings', page: 'mstpif', untitled: true, needs: () => true },
+    { key: 'mstpvlan', title: 'VLAN to MSTP Instance', page: 'mstpvlan', untitled: true, needs: () => true },
 
     // ---- VLAN Management ----
-    { key: 'vlans', title: 'VLANs', page: 'vlans',
+    { key: 'vlans', title: 'VLAN Table', page: 'vlans',
       needs: (s) => s.health && s.health.vlans.length },
     // GVRP Settings and the VLAN Groups pages (46-vlan-extras.js), read by
     // the server-side `vlanextras` reader.
@@ -197,15 +216,15 @@
     // 31-ipv6-addressing.js); each page shows its own sub-headings.
     { key: 'routing', title: 'IPv4', page: 'ipv4', needs: () => true,
       pages: {
-        ipv4: { title: 'IPv4 Interface', parts: { IPv4: ['', 'IPv4 addresses'] }, hideRows: ['dns'] },
-        ipv4routes: { title: 'IPv4 Static Routes', parts: { IPv4: ['Static routes'] } },
-        ipv4fwd: { title: 'IPv4 Forwarding Table', parts: { IPv4: ['Routes in use'] } },
-        ipv6: { title: 'IPv6 Interfaces', parts: { IPv6: ['', 'IPv6 interfaces'] } },
-        ipv6addr: { title: 'IPv6 Addresses', parts: { IPv6: ['IPv6 addresses'] } },
-        ipv6routes: { title: 'IPv6 Routes', parts: { IPv6: ['IPv6 static routes'] } },
-        dns: { title: 'DNS Settings', parts: { IPv4: ['', 'IPv4 DNS servers'], IPv6: ['IPv6 DNS servers'] }, hideRows: ['routing'] },
-        dnssearch: { title: 'Search List', parts: { IPv4: ['Search domains'] } },
-        dnshosts: { title: 'Host Mapping', parts: { IPv4: ['Host names'] } } } },
+        ipv4: { title: 'IPv4 Interface', parts: { IPv4: ['', 'IPv4 Interface Table'] }, hideRows: ['dns'] },
+        ipv4routes: { title: 'IPv4 Static Routes', parts: { IPv4: ['IPv4 Static Routes Table'] } },
+        ipv4fwd: { title: 'IPv4 Forwarding Table', parts: { IPv4: ['IPv4 Forwarding Table'] } },
+        ipv6: { title: 'IPv6 Interfaces', parts: { IPv6: ['', 'IPv6 Interface Table'] } },
+        ipv6addr: { title: 'IPv6 Addresses', parts: { IPv6: ['IPv6 Address Table'] } },
+        ipv6routes: { title: 'IPv6 Routes', parts: { IPv6: ['IPv6 Forwarding Table'] } },
+        dns: { title: 'DNS Settings', parts: { IPv4: ['', 'DNS Server Table'], IPv6: ['DNS Server Table (IPv6)'] }, hideRows: ['routing'] },
+        dnssearch: { title: 'Search List', parts: { IPv4: ['Domain Name Search List Table'] } },
+        dnshosts: { title: 'Host Mapping', parts: { IPv4: ['Host Mapping Table'] } } } },
     // Which MAC answers for each IPv4 address, and on which port (37-diagnostics.js).
     { key: 'arp', title: 'ARP', page: 'arp', needs: () => true },
     // DHCP relay, read by the server-side `dhcp` reader (37-dhcp-dos.js),
@@ -223,8 +242,8 @@
       needs: (s) => s.health && s.health.interfaces.length },
     // DoS prevention, drawn from the security reader (37-dhcp-dos.js).
     { key: 'dos', title: 'Denial of Service Prevention', page: 'dos', needs: () => true,
-      pages: { dos: { title: 'Security Suite Settings', hide: ['Dropped source ranges'] },
-        dosmartian: { title: 'Martian Addresses', sections: ['Dropped source ranges'] } } },
+      pages: { dos: { title: 'Security Suite Settings', hide: ['Martian Addresses'] },
+        dosmartian: { title: 'Martian Addresses', sections: ['Martian Addresses'] } } },
     // The per-port DoS filters, one GUI page each, from the same reader (45-dos-filters.js).
     { key: 'dossyn', title: 'SYN Filtering Table', page: 'dossyn', needs: () => true },
     { key: 'dosrate', title: 'SYN Rate Protection Table', page: 'dosrate', needs: () => true },
@@ -254,18 +273,18 @@
     // One reader (32-qos.js); each of the switch's QoS pages shows its part.
     // A part the switch's mode leaves out says why on its page.
     { key: 'qos', title: 'Settings and queues', page: 'qos', needs: () => true,
-      pages: { qos: { title: 'QoS Properties', sections: [''] },
-        qoscos: { title: 'CoS/802.1p to Queue', sections: ['CoS to queue'], empty: 'Shown while QoS is on. Change the mode on QoS Properties.' },
-        qosdscp: { title: 'DSCP to Queue', sections: ['DSCP to queue'], empty: 'Shown while QoS is on. Change the mode on QoS Properties.' },
-        qosvlanrate: { title: 'VLAN Ingress Rate Limit', sections: ['VLAN ingress rate limit'] },
+      pages: { qos: { title: 'QoS Properties', sections: ['QoS Properties', 'Queue', 'TCP Congestion Avoidance'] },
+        qoscos: { title: 'CoS/802.1p to Queue', sections: ['CoS/802.1p to Queue'], empty: 'Shown while QoS is on. Change the mode on QoS Properties.' },
+        qosdscp: { title: 'DSCP to Queue', sections: ['DSCP to Queue'], empty: 'Shown while QoS is on. Change the mode on QoS Properties.' },
+        qosvlanrate: { title: 'VLAN Ingress Rate Limit', sections: ['VLAN Ingress Rate Limit'] },
         qosiscsi: { title: 'iSCSI', sections: ['iSCSI'] },
-        qosbasic: { title: 'Global Settings', sections: ['DSCP override'], empty: 'The DSCP override is set here while the QoS mode is Basic. Change the mode on QoS Properties.' },
-        qosadv: { title: 'Global Settings', sections: ['Advanced mode', 'Out of profile DSCP'], empty: 'Shown while the QoS mode is Advanced. Change the mode on QoS Properties.' },
-        qosclass: { title: 'Class Mapping', sections: ['Class maps'], empty: 'Shown while the QoS mode is Advanced. Change the mode on QoS Properties.' },
-        qospolicer: { title: 'Aggregate Policer', sections: ['Policers'], empty: 'Shown while the QoS mode is Advanced. Change the mode on QoS Properties.' },
-        qospolicy: { title: 'Policy Table', sections: ['Policy maps'], empty: 'Shown while the QoS mode is Advanced. Change the mode on QoS Properties.' },
-        qospolclass: { title: 'Policy Class Maps', sections: ['Policy class maps'], empty: 'Shown while the QoS mode is Advanced. Change the mode on QoS Properties.' },
-        qosbind: { title: 'Policy Binding', sections: ['Policy binding'], empty: 'Shown while the QoS mode is Advanced. Change the mode on QoS Properties.' } } },
+        qosbasic: { title: 'Global Settings', sections: ['Global Settings', 'DSCP Override Table'], empty: 'The trust mode and DSCP override are set here while the QoS mode is Basic. Change the mode on QoS Properties.' },
+        qosadv: { title: 'Global Settings', sections: ['QoS Advanced Mode', 'Out of Profile DSCP Mapping'], empty: 'Shown while the QoS mode is Advanced. Change the mode on QoS Properties.' },
+        qosclass: { title: 'Class Mapping', sections: ['Class Mapping'], empty: 'Shown while the QoS mode is Advanced. Change the mode on QoS Properties.' },
+        qospolicer: { title: 'Aggregate Policer', sections: ['Aggregate Policer'], empty: 'Shown while the QoS mode is Advanced. Change the mode on QoS Properties.' },
+        qospolicy: { title: 'Policy Table', sections: ['Policy Table'], empty: 'Shown while the QoS mode is Advanced. Change the mode on QoS Properties.' },
+        qospolclass: { title: 'Policy Class Maps', sections: ['Policy Class Maps'], empty: 'Shown while the QoS mode is Advanced. Change the mode on QoS Properties.' },
+        qosbind: { title: 'Policy Binding', sections: ['Policy Binding'], empty: 'Shown while the QoS mode is Advanced. Change the mode on QoS Properties.' } } },
     { key: 'qosports', title: 'Interface Settings', page: 'qosports', feature: true,
       needs: (s) => s.health && s.health.interfaces.length },
 
@@ -1523,7 +1542,20 @@
     sflowstats: ['interfaces'],
     bufstats: [],
     singlepol: ['interfaces'],
-    aggpol: []
+    aggpol: [],
+    sysset: ['scalars'],
+    consoleset: [],
+    timerange: [],
+    recurring: [],
+    macaging: [],
+    macreserved: [],
+    cdpif: ['cdp'],
+    cdplocal: [],
+    cdpstats: [],
+    mstpprops: [],
+    mstpinst: [],
+    mstpif: [],
+    mstpvlan: []
   };
   function panelDependsOn(key, changedTables) {
     const deps = PANEL_TABLE_DEPS[key];

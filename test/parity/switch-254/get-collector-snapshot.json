@@ -8,7 +8,7 @@
  "expect": {
   "status": 200,
   "body": {
-   "at": 1797288573927,
+   "at": 1797298166118,
    "checks": {
     "alerts": [
      {
@@ -18,7 +18,7 @@
       "severity": "warning"
      }
     ],
-    "at": "2026-12-14T22:49:33.927Z",
+    "at": "2026-12-15T01:29:26.118Z",
     "scalars": {},
     "tables": {}
    },
@@ -9501,6 +9501,18 @@
       "value": 1
      }
     ],
+    "admin": {
+     "console": {
+      "auto": null,
+      "baud": null
+     },
+     "host": {
+      "defaultName": null,
+      "name": "R5xxxxxxxxxxx",
+      "userDefined": true
+     },
+     "timeRanges": []
+    },
     "alerts": [
      {
       "area": "Config",
@@ -9885,7 +9897,16 @@
      "ok": true
     },
     "cdp": [],
-    "collectedAt": "2026-12-14T22:49:33.739Z",
+    "cdpsettings": {
+     "enabled": true,
+     "logGlobal": {
+      "duplex": null,
+      "native": null,
+      "voice": null
+     },
+     "ports": []
+    },
+    "collectedAt": "2026-12-15T01:29:25.893Z",
     "complete": true,
     "dhcp": {
      "relay": {
@@ -15003,6 +15024,14 @@
       }
      }
     ],
+    "mactables": {
+     "aging": {
+      "max": null,
+      "min": null,
+      "seconds": null
+     },
+     "reserved": []
+    },
     "maint": {
      "reboot": {
       "inSeconds": null,
@@ -16692,8 +16721,16 @@
       "now": null
      },
      "lldp": {
+      "chassisId": null,
       "enabled": null,
-      "ports": []
+      "frames": null,
+      "holdMultiplier": null,
+      "medFastStart": null,
+      "notifyInterval": null,
+      "ports": [],
+      "reinitDelay": null,
+      "txDelay": null,
+      "txInterval": null
      },
      "loopback": {
       "enabled": null,
@@ -16726,7 +16763,7 @@
       "ports": []
      }
     },
-    "previousElapsedMs": 353,
+    "previousElapsedMs": 392,
     "product": {
      "detected": false,
      "features": {},
@@ -30371,8 +30408,8 @@
      }
     ],
     "readStats": {
-     "ms": 188,
-     "requests": 577,
+     "ms": 224,
+     "requests": 582,
      "settings": true
     },
     "routeTable": [
@@ -31262,12 +31299,22 @@
      "instances": [],
      "loopbackGuard": null,
      "mode": "rapid-pvst",
+     "mstp": {
+      "instances": [],
+      "istMaster": null,
+      "maxHops": 20,
+      "name": "00:00:5e:00:53:02",
+      "remainingHops": null,
+      "revision": 0
+     },
+     "pathCost": null,
      "pathCostDefault": null,
      "ports": [
       {
        "adminCost": 0,
        "autoEdge": null,
        "bpduGuard": null,
+       "bpduHandling": null,
        "cost": 2000000,
        "edge": null,
        "enabled": true,
@@ -31285,6 +31332,7 @@
        "adminCost": 0,
        "autoEdge": null,
        "bpduGuard": null,
+       "bpduHandling": null,
        "cost": 2000000,
        "edge": null,
        "enabled": true,
@@ -31302,6 +31350,7 @@
        "adminCost": 0,
        "autoEdge": null,
        "bpduGuard": null,
+       "bpduHandling": null,
        "cost": 2000000,
        "edge": null,
        "enabled": true,
@@ -31319,6 +31368,7 @@
        "adminCost": 0,
        "autoEdge": null,
        "bpduGuard": null,
+       "bpduHandling": null,
        "cost": 2000000,
        "edge": null,
        "enabled": true,
@@ -31336,6 +31386,7 @@
        "adminCost": 0,
        "autoEdge": null,
        "bpduGuard": null,
+       "bpduHandling": null,
        "cost": 2000000,
        "edge": null,
        "enabled": true,
@@ -31353,6 +31404,7 @@
        "adminCost": 0,
        "autoEdge": null,
        "bpduGuard": null,
+       "bpduHandling": null,
        "cost": 2000000,
        "edge": null,
        "enabled": true,
@@ -31370,6 +31422,7 @@
        "adminCost": 0,
        "autoEdge": null,
        "bpduGuard": null,
+       "bpduHandling": null,
        "cost": 2000000,
        "edge": null,
        "enabled": true,
@@ -31387,6 +31440,7 @@
        "adminCost": 0,
        "autoEdge": null,
        "bpduGuard": null,
+       "bpduHandling": null,
        "cost": 2000000,
        "edge": null,
        "enabled": true,
@@ -31404,6 +31458,7 @@
        "adminCost": 0,
        "autoEdge": null,
        "bpduGuard": null,
+       "bpduHandling": null,
        "cost": 2000000,
        "edge": null,
        "enabled": true,

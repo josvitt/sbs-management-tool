@@ -293,6 +293,38 @@
     }
     return { node, values: () => boxes.filter((b) => b.checked).map((b) => b.value) };
   }
+  // Pick one of a few fixed choices, as the switch's own page offers them
+  // with radio buttons ("Use Default" or "User Defined"): one per line, in
+  // the switch's order. options: [{ label, value, extra }], where extra is a
+  // control that belongs to that choice (a box, a date) and is on only
+  // while it is picked. Returns { node, value(), onChange(fn) }.
+  let radioSeq = 0;
+  function radioPick(options, value, groupLabel) {
+    radioSeq += 1;
+    const name = 'rp-' + radioSeq;
+    const node = el('div', 'radio-list');
+    node.setAttribute('role', 'radiogroup');
+    if (groupLabel) node.setAttribute('aria-label', groupLabel);
+    const items = [];
+    const subs = [];
+    const sync = () => { for (const it of items) for (const c of it.extras) c.disabled = !it.r.checked; for (const f of subs) f(); };
+    for (const o of options) {
+      const lab = el('label', 'radio-item');
+      const r = el('input'); r.type = 'radio'; r.name = name; r.value = String(o.value); r.checked = String(o.value) === String(value);
+      r.addEventListener('change', sync);
+      lab.appendChild(r); lab.appendChild(el('span', '', o.label));
+      const extras = [];
+      for (const x of [].concat(o.extra || [])) {
+        lab.appendChild(x);
+        for (const c of (x.matches && x.matches('input, select') ? [x] : Array.from(x.querySelectorAll('input, select')))) extras.push(c);
+      }
+      node.appendChild(lab);
+      items.push({ r, extras });
+    }
+    sync();
+    return { node, value: () => { const it = items.find((x) => x.r.checked); return it ? it.r.value : null; },
+      onChange: (fn) => { subs.push(fn); fn(); } };
+  }
   // A text input, optionally pre-filled, with a placeholder.
   function textInput(value, placeholder) {
     const i = el('input'); i.type = 'text'; if (value != null) i.value = value; if (placeholder) i.placeholder = placeholder;

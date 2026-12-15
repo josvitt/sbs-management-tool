@@ -1,0 +1,28 @@
+{
+ "name": "POST /api/stp/mstp/vlans",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/stp/mstp/vlans",
+  "body": {
+   "instance": 5,
+   "target": {
+    "host": "192.0.2.10",
+    "port": 161,
+    "version": "2c"
+   },
+   "vlans": "10-11"
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "instance": 5,
+   "made": true,
+   "ok": true,
+   "refused": [],
+   "via": "pending group, then copied to active",
+   "vlans": "10-11"
+  }
+ }
+}

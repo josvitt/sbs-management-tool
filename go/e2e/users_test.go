@@ -36,7 +36,7 @@ func openUsers(t *testing.T, vb ...testswitch.Varbind) *Page {
 func TestUsersAdd(t *testing.T) {
 	p := openUsers(t)
 	addUser(p, "e2e-tech", "Fine-pass7", "Fine-pass7")
-	usersTable(p).GetByRole("row", Name(R(`^e2e-tech 1: read-only`))).ToBeVisible()
+	usersTable(p).GetByRole("row", Name(R(`^e2e-tech Read-Only CLI Access \(1\)`))).ToBeVisible()
 	p.GetByRole("textbox", Name("user name")).ToHaveValue("")
 }
 

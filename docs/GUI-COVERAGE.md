@@ -63,9 +63,9 @@ Drops and hardware.
     - RAM Memory | Watch > Events and logs (View Log)
     - Flash Memory | Watch > Events and logs (View Log, Unexpected restarts)
 - Administration | **not in the app**
-  - System Settings | The switch plate (name, location, contact)
+  - System Settings | Administration > System Settings (also the switch plate's name, location and contact)
   - IOS Configuration Conversion | **not in the app**
-  - Console Settings | **not in the app**
+  - Console Settings | Administration > Console Settings
   - Stack Management | Administration > Stack Management
   - Bluetooth Settings | **not in the app**
   - User Accounts | Administration > User Accounts
@@ -75,8 +75,8 @@ Drops and hardware.
     - SNTP Unicast | Administration > Time Settings > SNTP Unicast
     - SNTP Multicast/Anycast | Administration > Time Settings > SNTP Multicast/Anycast
     - SNTP Authentication | Administration > Time Settings > SNTP Authentication
-    - Time Range | **not in the app**
-    - Recurring Range | **not in the app**
+    - Time Range | Administration > Time Settings > Time Range
+    - Recurring Range | Administration > Time Settings > Recurring Range
   - System Log | Watch > Events and logs
     - Log Settings | Watch > Events and logs (View Log)
     - Remote Log Servers | Watch > Events and logs
@@ -104,10 +104,10 @@ Drops and hardware.
     - LLDP Overloading | **not in the app**
   - Discovery - CDP | Administration > Discovery - CDP
     - Properties | Administration > Discovery - CDP > Properties
-    - Interface Settings | **not in the app**
-    - CDP Local Information | **not in the app**
+    - Interface Settings | Administration > Discovery - CDP > Interface Settings
+    - CDP Local Information | Administration > Discovery - CDP > CDP Local Information
     - CDP Neighbor Information | Administration > Discovery - CDP > CDP Neighbor Information
-    - CDP Statistics | **not in the app**
+    - CDP Statistics | Administration > Discovery - CDP > CDP Statistics
   - Locate Device | Maintain > Diagnostics > Locate Device (flash a unit's lights)
   - Ping | Maintain > Diagnostics > Ping
   - Traceroute | Maintain > Diagnostics > Traceroute
@@ -169,20 +169,20 @@ Drops and hardware.
   - STP Status & Global Settings | Spanning Tree > STP Status & Global Settings
   - STP Interface Settings | Spanning Tree > STP Interface Settings
   - RSTP Interface Settings | Spanning Tree > STP Interface Settings
-  - MSTP | **not in the app**
-    - MSTP Properties | **not in the app**
-    - MSTP Instance Settings | **not in the app**
-    - MSTP Interface Settings | **not in the app**
-    - VLAN to MSTP Instance | **not in the app**
+  - MSTP | Spanning Tree > MSTP
+    - MSTP Properties | Spanning Tree > MSTP > MSTP Properties
+    - MSTP Instance Settings | Spanning Tree > MSTP > MSTP Instance Settings
+    - MSTP Interface Settings | Spanning Tree > MSTP > MSTP Interface Settings
+    - VLAN to MSTP Instance | Spanning Tree > MSTP > VLAN to MSTP Instance
   - PVST | Spanning Tree > PVST
     - PVST VLAN Settings | Spanning Tree > PVST > PVST VLAN Settings
     - PVST Interface Settings | **not in the app**
     - PVST Inconsistent Ports | **not in the app**
 - MAC Address Tables | MAC Address Tables
-  - Static Addresses | MAC Address Tables (Static and Dynamic Addresses)
-  - Dynamic Address Settings | **not in the app**
-  - Dynamic Addresses | MAC Address Tables (Static and Dynamic Addresses)
-  - Reserved MAC Addresses | **not in the app**
+  - Static Addresses | MAC Address Tables > Dynamic Addresses (Static and Dynamic Addresses)
+  - Dynamic Address Settings | MAC Address Tables > Dynamic Address Settings
+  - Dynamic Addresses | MAC Address Tables > Dynamic Addresses (Static and Dynamic Addresses)
+  - Reserved MAC Addresses | MAC Address Tables > Reserved MAC Addresses
 - Multicast | Multicast
   - Properties | **not in the app**
   - MAC Group Address | **not in the app**

@@ -65,7 +65,7 @@ func (r *R) presentBridgePorts() ([]int, error) {
 
 // ReadStp is readStp: everything the Spanning tree panel shows.
 func (r *R) ReadStp() (any, error) {
-	s, err := r.GetScalars(stpScalars, 0)
+	s, err := r.GetScalars(append(append([]KV{}, stpScalars...), mstpScalars...), 0)
 	if err != nil {
 		return nil, err
 	}
@@ -112,7 +112,7 @@ func (r *R) ReadStp() (any, error) {
 			"enabled": Truth(w.Cols[4]), "priority": Num(w.Cols[2]), "cost": Num(w.Cols[5]),
 			"adminCost": Num(x[6]), "edge": Truth(x[2]), "autoEdge": Truth(y[10]), "operEdge": Truth(x[3]),
 			"p2p": Named(stpP2P, x[4]), "bpduGuard": Truth(g[1]), "rootGuard": Truth(y[9]), "tcnGuard": Truth(y[13]),
-			"filterBpdu": Num(y[4]), "role": Named(stpRole, y[7]),
+			"filterBpdu": Num(y[4]), "bpduHandling": Named(stpPortBpdu, y[4]), "role": Named(stpRole, y[7]),
 		})
 	}
 	pvstPorts, _ := r.WalkColumns(pvstPort, []int{3, 4, 5})
@@ -156,8 +156,23 @@ func (r *R) ReadStp() (any, error) {
 	return M{
 		"enabled": Truth(s["enable"]), "mode": Named(stpMode, s["version"]), "priority": Num(s["priority"]),
 		"type": Num(s["type"]), "supportedType": Num(s["supportedType"]), "filterBpdu": Truth(s["filterBpdu"]),
-		"loopbackGuard": Truth(s["loopbackGuard"]), "pathCostDefault": Num(s["pathCostDefault"]),
-		"timers": M{"maxAge": Num(s["maxAge"]), "helloTime": Num(s["helloTime"]), "forwardDelay": Num(s["forwardDelay"])},
+		"loopbackGuard": Truth(s["loopbackGuard"]), "pathCostDefault": Num(s["pathCostDefault"]), "pathCost": Named(stpPathCost, s["pathCostDefault"]),
+		// The Bridge Settings timers in seconds (the switch holds hundredths).
+		"timers": M{"maxAge": centi(s["maxAge"]), "helloTime": centi(s["helloTime"]), "forwardDelay": centi(s["forwardDelay"])},
 		"ports":  ports, "vlans": vlans, "instances": instances,
+		"mstp": r.readMstp(s, len(instRows) > 0, keys, func(port int) any {
+			if c := colsOr(ifOf, strconv.Itoa(port)); c[2] != nil {
+				return jnum(Number(c[2]))
+			}
+			return nil
+		}),
 	}, nil
+}
+
+// centi is a Timeout (hundredths of a second) in whole seconds, or nil.
+func centi(v any) any {
+	if x := Num(v); x != nil {
+		return jnum(float64(int(Number(x)) / 100))
+	}
+	return nil
 }

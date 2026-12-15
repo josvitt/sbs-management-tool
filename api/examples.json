@@ -393,6 +393,12 @@
    "action": "off"
   }
  },
+ "POST /api/ports/lldp": {
+  "body": {
+   "holdMultiplier": 4,
+   "chassisId": "mac"
+  }
+ },
  "POST /api/ports/discovery": {
   "body": {
    "ifIndex": 1,
@@ -664,6 +670,12 @@
  "POST /api/stp/mode": {
   "body": {
    "mode": "rstp"
+  }
+ },
+ "POST /api/stp/global": {
+  "body": {
+   "loopbackGuard": false,
+   "helloTime": 2
   }
  },
  "POST /api/stp/priority": {
@@ -1400,5 +1412,92 @@
   "body": {
    "cos": 3
   }
+ },
+ "POST /api/admin/time-range/change": {
+  "body": {
+   "name": "office",
+   "start": "",
+   "end": "2027-06-30 18:00"
+  },
+  "before": [
+   {
+    "route": "POST /api/admin/time-range",
+    "body": {
+     "name": "office",
+     "start": "2027-01-04 08:00",
+     "end": ""
+    }
+   }
+  ]
+ },
+ "POST /api/admin/recurring": {
+  "before": [
+   {
+    "route": "POST /api/admin/time-range",
+    "body": {
+     "name": "office",
+     "start": "2027-01-04 08:00",
+     "end": ""
+    }
+   }
+  ]
+ },
+ "POST /api/admin/recurring/delete": {
+  "before": [
+   {
+    "route": "POST /api/admin/time-range",
+    "body": {
+     "name": "office",
+     "start": "2027-01-04 08:00",
+     "end": ""
+    }
+   },
+   {
+    "route": "POST /api/admin/recurring",
+    "capture": {
+     "key": "key"
+    }
+   }
+  ]
+ },
+ "POST /api/mac-tables/reserved/change": {
+  "before": [
+   {
+    "route": "POST /api/mac-tables/reserved"
+   }
+  ]
+ },
+ "POST /api/stp/mstp/instance-priority": {
+  "before": [
+   {
+    "route": "POST /api/stp/mstp/vlans",
+    "body": {
+     "instance": 5,
+     "vlans": "10-11"
+    }
+   }
+  ]
+ },
+ "POST /api/stp/mstp/port": {
+  "before": [
+   {
+    "route": "POST /api/stp/mstp/vlans",
+    "body": {
+     "instance": 5,
+     "vlans": "10-11"
+    }
+   }
+  ]
+ },
+ "POST /api/stp/mstp/vlans/remove": {
+  "before": [
+   {
+    "route": "POST /api/stp/mstp/vlans",
+    "body": {
+     "instance": 5,
+     "vlans": "10-11"
+    }
+   }
+  ]
  }
 }

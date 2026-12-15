@@ -262,13 +262,6 @@ func (r *R) getAll(oids []string) (map[string]any, error) {
 	return got, nil
 }
 
-// portBit says whether a PortList has the port (port 1 the top bit of the
-// first octet).
-func portBit(b []byte, port int) bool {
-	i := (port - 1) / 8
-	return port >= 1 && i < len(b) && b[i]&(0x80>>uint((port-1)%8)) != 0
-}
-
 func uint32ToIP(n uint32) string {
 	return strconv.Itoa(int(n>>24)) + "." + strconv.Itoa(int(n>>16&255)) + "." + strconv.Itoa(int(n>>8&255)) + "." + strconv.Itoa(int(n&255))
 }
