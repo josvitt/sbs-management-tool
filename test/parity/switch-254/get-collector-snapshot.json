@@ -8,7 +8,7 @@
  "expect": {
   "status": 200,
   "body": {
-   "at": 1797316000791,
+   "at": 1797316948727,
    "checks": {
     "alerts": [
      {
@@ -18,7 +18,7 @@
       "severity": "warning"
      }
     ],
-    "at": "2026-12-15T06:26:40.791Z",
+    "at": "2026-12-15T06:42:28.727Z",
     "scalars": {},
     "tables": {}
    },
@@ -9917,7 +9917,7 @@
      },
      "ports": []
     },
-    "collectedAt": "2026-12-15T06:26:40.512Z",
+    "collectedAt": "2026-12-15T06:42:28.488Z",
     "complete": true,
     "dhcp": {
      "relay": {
@@ -15080,6 +15080,53 @@
       }
      ]
     },
+    "mcastcfg": {
+     "bridgeFiltering": false,
+     "igmp": {
+      "defaults": {
+       "lastMemberInterval": 1000,
+       "maxResponse": 10,
+       "queryInterval": 125,
+       "robustness": 2,
+       "version": 3
+      },
+      "interfaces": [],
+      "proxies": [],
+      "proxyRouting": null,
+      "routerMode": null
+     },
+     "mld": {
+      "defaults": {
+       "lastMemberInterval": 1000,
+       "maxResponse": 10,
+       "queryInterval": 125,
+       "robustness": 2,
+       "version": 2
+      },
+      "interfaces": [],
+      "proxies": [],
+      "proxyRouting": null,
+      "routerMode": null
+     },
+     "unregFiltering": [],
+     "vlans": [
+      {
+       "ipv4": {
+        "forwarding": null,
+        "routerForbidden": [],
+        "routerLearned": [],
+        "routerStatic": []
+       },
+       "ipv6": {
+        "forwarding": null,
+        "routerForbidden": [],
+        "routerLearned": [],
+        "routerStatic": []
+       },
+       "vlan": 1
+      }
+     ]
+    },
     "mgmtSessions": [],
     "model": null,
     "modelPoe": null,
@@ -16731,7 +16778,7 @@
     ],
     "portUtilization": {
      "ports": [],
-     "seconds": 1
+     "seconds": 0
     },
     "ports": {
      "cableTests": [],
@@ -16803,7 +16850,7 @@
       "ports": []
      }
     },
-    "previousElapsedMs": 538,
+    "previousElapsedMs": 400,
     "product": {
      "detected": false,
      "features": {},
@@ -30448,8 +30495,8 @@
      }
     ],
     "readStats": {
-     "ms": 279,
-     "requests": 592,
+     "ms": 238,
+     "requests": 599,
      "settings": true
     },
     "routeTable": [
