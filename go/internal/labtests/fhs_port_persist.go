@@ -15,7 +15,9 @@ import (
 // STARTUP and REBOOTS, so it runs only on a switch whose running config is
 // already saved, and puts startup back to the copy read at the start.
 //
-//  1. Stops unless running and startup are equal; reads startup.
+//  1. Stops unless running and startup are equal (--save-first saves running
+//     to startup first, for a switch whose owner chose to keep its unsaved
+//     changes); reads startup.
 //  2. Makes policy sbslab in RA guard and DHCPv6 guard and attaches each to
 //     the port (--port, default ifIndex 4) for all VLANs, through the app.
 //  3. Reads running and startup for the attach-policy lines, saves, reads
@@ -23,7 +25,7 @@ import (
 //  4. Reboots, waits, and reads the port attachments and running again.
 //  5. Removes what it made, saves, and checks startup is the copy from 1.
 func init() {
-	register(Test{Name: "fhs-port-persist", Usage: "[--port=4]", Minutes: 25,
+	register(Test{Name: "fhs-port-persist", Usage: "[--port=4] [--save-first]", Minutes: 25,
 		NotInAll: "saves to startup and reboots the switch",
 		SNMP:     &labkit.Options{Timeout: 8 * time.Second, Retries: 1}, Run: runFhsPortPersist})
 }
@@ -41,6 +43,12 @@ func runFhsPortPersist(k *labkit.Kit, a Args) int {
 	const savedOID, uptimeOID = "1.3.6.1.4.1.9.6.1.101.1.13.0", "1.3.6.1.2.1.1.3.0"
 	st, ok := k.Num(savedOID)
 	k.Sayf("unsaved state before: %d (1 = saved, 2 = unsaved changes)", st)
+	if ok && st == 2 && a.Flag("save-first") {
+		err := k.Copy(func(c *cfgcopy.Copier) error { _, err := c.CopyConfig("running", "startup", 1, 0); return err })
+		k.Check("--save-first: save the switch's own unsaved changes to startup", err == nil, errText(err))
+		st, ok = k.Num(savedOID)
+		k.Sayf("unsaved state after that save: %d", st)
+	}
 	if !ok || st != 1 {
 		k.Say("STOPPED: running has unsaved changes (or the state did not read); a save and reboot would change startup or lose them.")
 		return k.Finish("NOT STARTED", false, "-")
