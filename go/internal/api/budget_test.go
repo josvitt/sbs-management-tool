@@ -123,8 +123,9 @@ var budget = map[string]struct{ health, settings int64 }{
 	// User Table: +1, a walk of the SSH sessions. The 802.1X VLAN
 	// Authentication Table: +1.
 	// VLAN Interface Settings (frame type and ingress filtering per port)
-	// and the IPv6 global scalars: +4.
-	"switch-stack": {170, 730},
+	// and the IPv6 global scalars: +4. PoE Force Power: +1 on the stack,
+	// where the PoE column walk takes one more page.
+	"switch-stack": {170, 732},
 }
 
 func measure(t *testing.T, name string, read func(db *mib.DB, target map[string]any)) int64 {

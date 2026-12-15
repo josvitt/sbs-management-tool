@@ -1,6 +1,7 @@
 package labtests
 
 import (
+	"strings"
 	"time"
 
 	"github.com/josvitt/sbs-management-tool/go/internal/labkit"
@@ -163,6 +164,8 @@ func runIpv6VlanGaps(k *labkit.Kit, a Args) int {
 	g := globalOf()
 	_, has := g.Find(func(y labkit.J) bool { return y.G("origin").S() == "eui64" })
 	k.Check("EUI-64 address 2001:db8:3991::/64 added", r.HTTPOK && has, g.String())
+	e, _ := g.Find(func(y labkit.J) bool { return y.G("origin").S() == "eui64" })
+	k.Check("the EUI-64 address reads with its interface ID", strings.HasPrefix(e.G("complete").S(), "2001:db8:3991:") && e.G("complete").S() != "2001:db8:3991::", e.String())
 	if r.HTTPOK {
 		r = k.Post("/api/ipv6/address/remove", labkit.M{"address": "2001:db8:3991::", "eui64": true})
 		_, still := globalOf().Find(func(y labkit.J) bool { return y.G("origin").S() == "eui64" })

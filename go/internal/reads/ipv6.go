@@ -233,8 +233,10 @@ func (r *R) ReadIpv6() (any, error) {
 		ifx := dnumA(w.Cols[5])
 		pl := dnumA(w.Cols[13])
 		var full any
-		if b, ok := w.Cols[14].([]byte); ok && len(b) == 16 {
-			full = v6Text(bytesToInts(b))
+		// rlIpAddressCompleteAddr: the 16 address bytes, then (on .253,
+		// 4.1.9.92) the 4-byte ifIndex.
+		if b, ok := w.Cols[14].([]byte); ok && len(b) >= 16 {
+			full = v6Text(bytesToInts(b[:16]))
 		}
 		rlAddrs = append(rlAddrs, rlAddr{ifx, a, rest, pl, full})
 		rlAddresses = append(rlAddresses, M{"index": w.Key, "address": a, "rest": rest, "ifIndex": ifx, "extdType": dnumA(w.Cols[6]),
