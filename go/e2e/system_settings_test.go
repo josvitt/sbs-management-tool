@@ -1,6 +1,9 @@
 package e2e
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func openMgmtAccess(t *testing.T) *Page {
 	p := open(t)
@@ -70,16 +73,30 @@ func TestPlugAndPlaySettings(t *testing.T) {
 	openSection(p, "Administration", "PNP", "PNP Settings")
 	p.GetByRole("row", Name(R(`^PNP state`))).ToContainText("Now looking for its server.")
 	p.GetByRole("row", Name(R(`^PNP transport`))).ToContainText("From DHCP option 43")
+	// The switch's own pair: Use Default, or User Defined, which opens the box.
 	re := p.GetByRole("row", Name(R(`^Reconnection interval`)))
-	re.ToContainText("30 seconds (default)")
-	re.GetByRole("button", Name("Change")).Click()
-	pop := p.GetByRole("dialog", Name("Reconnection interval"))
-	pop.GetByRole("spinbutton", Name("Reconnection interval, in seconds")).Fill("45")
-	pop.GetByRole("button", Name("Set"), Exact()).Click()
-	re.ToContainText("45 seconds")
-	re.GetByRole("button", Name("Change")).Click()
-	p.GetByRole("dialog", Name("Reconnection interval")).GetByRole("button", Name(R(`^Use the default`))).Click()
-	re.ToContainText("30 seconds (default)")
+	re.ToContainText("(Range: 1 - 2000000, Default: 30)")
+	re.GetByRole("button", Name("Use Default")).ToHaveAttribute("aria-pressed", "true")
+	box := re.GetByRole("spinbutton", Name("Reconnection interval, in seconds"))
+	box.ToBeDisabled()
+	re.GetByRole("button", Name("User Defined")).Click()
+	box.Fill("45")
+	re.GetByRole("button", Name("Set"), Exact()).Click()
+	// Once the switch reads back 45, Use Default puts it back.
+	p.Eventually(10*time.Second, func() {
+		re.GetByRole("button", Name("User Defined")).Within(300*time.Millisecond).ToHaveAttribute("aria-pressed", "true")
+		box.Within(300 * time.Millisecond).ToHaveValue("45")
+		re.GetByRole("button", Name("Use Default")).Click()
+		re.GetByRole("button", Name("Set"), Exact()).Within(300 * time.Millisecond).ToBeEnabled()
+	})
+	re.GetByRole("button", Name("Set"), Exact()).Click()
+	p.Eventually(10*time.Second, func() {
+		re.GetByRole("button", Name("Use Default")).Within(300*time.Millisecond).ToHaveAttribute("aria-pressed", "true")
+		re.GetByRole("button", Name("Set"), Exact()).Within(300 * time.Millisecond).ToBeDisabled()
+	})
+	box.ToHaveValue("30")
+	// A plain timer: its box, with the range and default beside it.
+	p.GetByRole("row", Name(R(`^Watchdog timeout`))).ToContainText("(Range: 1 - 180, Default: 60)")
 	p.GetByRole("row", Name(R(`^PNP transport`))).GetByRole("button", Name("Change")).Click()
 	tp := p.GetByRole("dialog", Name("Transport"))
 	tp.GetByRole("combobox", Name("Transport settings")).SelectOption("manual")

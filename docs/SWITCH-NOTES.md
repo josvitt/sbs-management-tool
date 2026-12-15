@@ -138,6 +138,46 @@ gi1/0/4, every change put back (RESTORED OK):
   LLC-SNAP (rfc1042, frame 2) 0x86dd and LLC (frame 5) 0xaaaa protocol groups the
   same way, and changed a mapping's VLAN with a plain SET of col 2 on the active row.
 
+### Private VLAN, Multicast TV VLAN and VLAN Translation (`reads/vlanmore.go`, `47-vlan-more.js`)
+
+Proven on .253 (C1300-24MGP-4X, 4.1.9.92) by `vlan-more-probe` on 14 Dec 2026,
+test VLANs 3001 to 3004 and gi1/0/4, every change put back (11 of 11 checks,
+RESTORED OK). Each row was made once with config lines, walked, removed, then
+made again over SNMP:
+
+- **Private VLANs** (`vlanPrivateTable`, `V.48.59.1`, by VLAN): col 2 the type
+  (1 primary, 2 isolated, 3 community) and createAndGo (col 4) in one PDU make
+  the row; col 3 reads back the primary (Gauge32). Each association is
+  `vlanPrivateMapTable` (`V.48.60.1`, indexed primary.secondary), createAndGo
+  on col 7 alone; its port lists (cols 3 to 6) read as 126 zero octets. Running
+  shows `private-vlan primary`, `private-vlan isolated`, `private-vlan community`
+  and `private-vlan association add 3002-3003` under `interface vlan N`. Destroy
+  the associations, then the rows.
+- **Multicast TV groups:** the older `rlIgmpSnoopMulticastTvTable` (`V.55.2.10.1`,
+  indexed by the TV VLAN and the first group's four bytes) takes the count (col 4,
+  Integer) and createAndGo (col 3) in one PDU; status alone makes a count of 1.
+  Running shows `ip igmp snooping vlan 3001 multicast-tv 239.255.0.17 count 2`.
+  **The newer `rlIgmpMldSnoopMulticastTvTable` (`V.55.5.6.1`) refuses with
+  NotWritable, "Set function was not bound"**; the MIB lists it read-create.
+- **An access port's multicast TV VLAN** is `vlanAccessPortModeMcstTvVlanId`
+  (`V.48.62.1.2`, by ifIndex), a plain SET as Gauge32, 0 for none; the CLI's
+  `switchport access multicast-tv vlan 3001` sets the same object.
+- **CPE VLAN to VLAN** is `vlanTriplePlayTable` (`V.48.51.1`, by the CPE VLAN):
+  the TV VLAN (col 2, Gauge32) and createAndGo (col 3) in one PDU. Running shows
+  `ip igmp snooping map cpe vlan 3004 multicast-tv vlan 3001`.
+- **Customer ports:** `switchport mode customer` reads 15 in `vlanPortModeState`
+  (access is 11). A customer port's TV VLANs show as its bit in
+  `vlanTriplePlayMulticastTvMulticastTvPortList` (`V.48.52.1.2`, by VLAN; port 1
+  the top bit of the first octet). `rlPortVlanTriplePlayMulticastTvList`
+  (`V.48.71.1`) has no instance for the port and refuses SETs ("not bound").
+- **VLAN Translation:** `rsMaxVlanMapping` is 0 on .253 (no TCAM room), so no
+  mapping can be made; the GUI also says VLAN Mapping can't be on with IPv4
+  routing. Protocol Handling's Default Tunneling CoS is `vlanMappingCosValue`
+  (`V.48.79.0`, default 5), a plain SET; running shows
+  `switchport vlan-mapping tunnel l2protocol cos 3` while it is not 5.
+- Every config-line merge in these runs answered "did not finish in 30 s" and
+  still took effect, so the lab tests decide by reading the objects.
+
 ## RADIUS, TACACS+, 802.1X, SNMP communities and syslog (`aaa.js`, `09-aaa.js`, `07-ports.js`, `snmp-config.js`, `syslog-config.js`)
 
 Proven on the same switch, 2 Dec 2026, with `scripts/switch-test-aaa.js`
@@ -2323,6 +2363,11 @@ OID survey of 11-12 Dec 2026.
   contiguous from the high order bit. eg 0.0.0.1 255.255.255.0". The GUI calls
   the field a wildcard mask, but the switch takes a network mask
   (255.255.255.0). The app refuses a non-contiguous mask before the switch.
+  The address is a fallback host part: 198.18.99.5 / 255.255.255.0 made the row
+  and read back as 0.0.0.5 (column 3 00000005), shown in the running config as
+  `ip device tracking probe auto-source fallback 0.0.0.5 255.255.255.0
+  override`; 0.0.0.1 read back as 0.0.0.1. The app sends only the bits outside
+  the mask and the page says so.
 - ARP proxy: `rsArpProxy` 1 (on) and 2 (off) both take a plain SET.
 - Rows the switch made from its own command line (15 Dec 2026, VLAN 3999 with
   198.18.99.1/24). The C1300 CLI's standard list is one line a rule,
@@ -2364,3 +2409,8 @@ OID survey of 11-12 Dec 2026.
   CommitFailed while RIP was on. The MIB supports these; the switch neither
   reports nor applies them over SNMP; cause unknown. The app shows the
   default metric read-only and redistribution as not reported.
+- RIP put-back order: with RIP already off, a SET of
+  rlRip2GlobalDefInfOriginate back to 1 was refused ("SSD: Access is not
+  allowed, Permit Access on current management channel is lower then
+  plaintext"). The app changes RIP's state last when it turns RIP off, and
+  that order put both back.

@@ -80,7 +80,8 @@ func TestIpdtWritesSendWhatTheSwitchTook(t *testing.T) {
 
 // .253 refuses a wildcard mask for the auto source ("The mask must be
 // contiguous from the high order bit", 15 Dec 2026), so the app refuses it
-// before the switch; a network mask goes in one createAndGo.
+// before the switch; a network mask goes in one createAndGo, with only the
+// address's host part, which is all the switch keeps.
 func TestIpdtAutoSourceTakesANetworkMask(t *testing.T) {
 	r, sw := recorded(t, "switch-253")
 	if _, err := r.SetIpdt(M{"autoSource": M{"ip": "198.18.99.5", "mask": "0.0.0.255"}}); err == nil {
@@ -96,7 +97,7 @@ func TestIpdtAutoSourceTakesANetworkMask(t *testing.T) {
 		t.Errorf("auto source sent %q", got)
 	}
 	a, _ := ipdtOf(r.readOne())["autoSource"].(M)
-	if a == nil || a["ip"] != "198.18.99.5" || a["mask"] != "255.255.255.0" {
+	if a == nil || a["ip"] != "0.0.0.5" || a["mask"] != "255.255.255.0" {
 		t.Errorf("auto source read back %v", a)
 	}
 	if _, err := r.SetIpdt(M{"autoSource": nil}); err != nil {

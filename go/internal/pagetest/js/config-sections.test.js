@@ -25,6 +25,7 @@ function fakeDom() {
     getAttribute(k) { return this.attrs[k]; }
     addEventListener(t, f) { (this.listeners[t] = this.listeners[t] || []).push(f); }
     click() { for (const f of this.listeners.click || []) f({ stopPropagation() {}, currentTarget: this }); }
+    focus() {}
   }
   const el = (tag, cls, text) => { const n = new Node(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
   return { el };
@@ -210,7 +211,7 @@ test('the port defaults sit before the neighbours, PoE Properties before its Set
 test('Every port has six views, each naming the readers it needs and its change', () => {
   const ctx = everyPortCtx();
   const views = JSON.parse(JSON.stringify(ctx.EP_VIEWS || vm.runInContext('EP_VIEWS', ctx)));
-  assert.deepEqual(views.map((v) => v.label), ['Status', 'VLANs', 'PoE', 'Security', 'Spanning tree', 'QoS']);
+  assert.deepEqual(views.map((v) => v.label), ['Port Settings', 'VLANs', 'PoE', 'Security', 'Spanning tree', 'QoS']);
   assert.deepEqual(views.find((v) => v.key === 'stp').readers, ['stpsettings']);
   assert.equal(views.find((v) => v.key === 'stp').change, 'Change spanning tree');
   assert.deepEqual(JSON.parse(JSON.stringify(vm.runInContext("epColumns('stp')", ctx))), ['STP', 'Edge port', 'Root guard', 'BPDU guard', 'BPDU handling', 'Port role', 'Path cost']);
@@ -255,7 +256,7 @@ test('changing several ports goes port by port, names the ones refused, and two-
   const ep = read('35-every-port.js');
   assert.match(ep, /failed\.push\(x\.name \+ ': ' \+ \(r\.error \|\| 'refused'\)\)/);
   assert.match(ep, /if \(good\) markConfigDirty\(s\);/);
-  assert.match(ep, /\{ when: \(\) => adm\.value === 'down', danger: true, confirmText: 'Tap again to shut them down' \}/);
+  assert.match(ep, /\{ when: \(\) => \{ const w = picked\(\); return w\.admin === 'down' \|\| !!\(w\.autoneg \|\| w\.speed \|\| w\.duplex\); \}, danger: true,/);
   assert.match(ep, /\{ danger: true, confirmText: 'Tap again to change the VLANs', explain: 'The links on these ports may drop for a moment\.' \}/);
   assert.match(ep, /\{ label: 'Leave as it is', value: '' \}/);
 });
@@ -293,6 +294,63 @@ test('a number setting keeps Set off until the box holds a different whole numbe
   assert.equal(btn.disabled, false);
   btn.click();
   assert.equal(sent, 20);
+});
+
+test('a number setting says its range and the switch default, as the switch page does', () => {
+  const { el } = fakeDom();
+  const ctx = vm.createContext({ el, clear() {}, selectInput() {}, withConfirm() {}, mountInto() {}, cellValue: (c) => c });
+  vm.runInContext(read('34-settings.js'), ctx);
+  const w = ctx.numberSet(300, 30, 86400, () => {}, 'Wait', { unit: 's', dflt: 300 });
+  const kids = w.children.map((c) => c.className || c.tagName);
+  assert.deepEqual(kids, ['set-num', 'set-unit', 'btn head-btn', 'set-hint']);
+  assert.equal(w.children[3].textContent, '(Range: 30 - 86400, Default: 300)');
+  // No default known: the range alone.
+  assert.equal(ctx.numberSet(1, 0, 7, () => {}, 'CoS').children[2].textContent, '(Range: 0 - 7)');
+  const f = ctx.rangeHint(1, 99, null);
+  assert.equal(f.textContent, '(Range: 1 - 99)');
+});
+
+test('a timer is the switch\'s pair: the preset, or User Defined, which opens the box', () => {
+  const { el } = fakeDom();
+  const ctx = vm.createContext({ el, clear() {}, selectInput() {}, withConfirm() {}, mountInto() {}, cellValue: (c) => c });
+  vm.runInContext(read('34-settings.js'), ctx);
+  let sent;
+  // The switch holds Immediate (0): the preset is picked and the box is greyed.
+  const w = ctx.numberSet(0, 30, 180, (n) => { sent = n; }, 'Guest VLAN timeout', { unit: 's', preset: { label: 'Immediate', value: 0 } });
+  const [pair, box, , btn, hint] = w.children;
+  const [preset, user] = pair.children;
+  assert.equal(pair.className, 'seg set-pair');
+  assert.equal(preset.textContent, 'Immediate');
+  assert.equal(user.textContent, 'User Defined');
+  assert.equal(preset.getAttribute('aria-pressed'), 'true');
+  assert.equal(box.disabled, true);
+  assert.equal(btn.disabled, true);
+  assert.equal(hint.textContent, '(Range: 30 - 180)');
+  user.click();
+  assert.equal(box.disabled, false);
+  assert.equal(user.getAttribute('aria-pressed'), 'true');
+  box.value = '60'; for (const f of box.listeners.input) f();
+  assert.equal(btn.disabled, false);
+  btn.click();
+  assert.equal(sent, 60);
+  // A user value back to the preset: Set sends the preset's value.
+  const w2 = ctx.numberSet(90, 30, 180, (n) => { sent = n; }, 'T', { preset: { label: 'Immediate', value: 0 } });
+  assert.equal(w2.children[1].disabled, false);
+  w2.children[0].children[0].click();
+  assert.equal(w2.children[1].disabled, true);
+  assert.equal(w2.children[2].disabled, false);
+  w2.children[2].click();
+  assert.equal(sent, 0);
+  // Use Default names the default, and "none" presets send null.
+  const w3 = ctx.numberSet(30, 5, 32768, () => {}, 'TLV', { unit: 's', dflt: 30, useDefault: true });
+  assert.equal(w3.children[0].children[0].textContent, 'Use Default');
+  assert.equal(w3.children[4].textContent, '(Range: 5 - 32768, Default: 30)');
+  const w4 = ctx.numberSet(null, 0, 65535, (n) => { sent = n; }, 'Most', { preset: { label: 'No Limit', value: null } });
+  assert.equal(w4.children[1].value, '');
+  w4.children[0].children[1].click();
+  assert.equal(w4.children[1].value, '0');
+  w4.children[0].children[0].click();
+  assert.equal(w4.children[2].disabled, true);
 });
 
 test('VLANs: + New VLAN in the header, words for none and unnamed, Voice VLAN as setting rows', () => {

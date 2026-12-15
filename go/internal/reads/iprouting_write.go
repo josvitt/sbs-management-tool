@@ -719,6 +719,13 @@ func (r *R) SetIpdt(b map[string]any) (M, error) {
 			if ones, bits := net.IPMask(mask).Size(); bits == 0 && ones == 0 {
 				return nil, Fail("The auto source mask must be a network mask that starts with ones, like 255.255.255.0.")
 			}
+			// The address is a fallback host part: the switch keeps only the
+			// bits outside the mask (198.18.99.5 / 255.255.255.0 reads back as
+			// 0.0.0.5, "probe auto-source fallback 0.0.0.5 255.255.255.0
+			// override", .253 15 Dec 2026), so the app sends that part.
+			for i := range ip {
+				ip[i] &^= mask[i]
+			}
 			cols := []SetVBAlias{I(col(2), 1), OCT(col(3), ip), I(col(4), 1), OCT(col(5), mask)}
 			ipT, maskT := net.IP(ip).String(), net.IP(mask).String()
 			forms := []Form{{"createAndGo", [][]SetVBAlias{append(append([]SetVBAlias{}, cols...), I(col(6), RowCreateAndGo))}}}

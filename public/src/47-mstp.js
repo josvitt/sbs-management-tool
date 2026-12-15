@@ -58,10 +58,10 @@
     mountSettings(body, s, p, 'mstp:props', [
       settingRow('name', 'Region Name', 'The MST region this switch belongs to, up to 32 characters.',
         { cellNode: actGroup([el('span', 'set-value', m.name || ''), actBtn('Change', () => openTabbedPopout(s, 'Region Name', [mstpRegionTab(s, m)], []), null, 'Change the region name')]), sig: 'name:' + m.name }),
-      settingRow('revision', 'Revision', 'Range: 0 to 65535. Default: 0.',
-        m.revision == null ? { v: 'Not reported' } : { cellNode: numberSet(m.revision, 0, 65535, set('revision', 'revision'), 'Revision'), sig: 'rev:' + m.revision }),
-      settingRow('hops', 'Max Hops', 'How many switches the region’s BPDUs cross before they are dropped. Range: 1 to 40. Default: 20.',
-        m.maxHops == null ? { v: 'Not reported' } : { cellNode: numberSet(m.maxHops, 1, 40, set('maxHops', 'max hops'), 'Max hops'), sig: 'hops:' + m.maxHops }),
+      settingRow('revision', 'Revision', 'The region\u2019s revision number. Every switch in the region needs the same one.',
+        m.revision == null ? { v: 'Not reported' } : { cellNode: numberSet(m.revision, 0, 65535, set('revision', 'revision'), 'Revision', { dflt: 0 }), sig: 'rev:' + m.revision }),
+      settingRow('hops', 'Max Hops', 'How many switches the region’s BPDUs cross before they are dropped.',
+        m.maxHops == null ? { v: 'Not reported' } : { cellNode: numberSet(m.maxHops, 1, 40, set('maxHops', 'max hops'), 'Max hops', { dflt: 20 }), sig: 'hops:' + m.maxHops }),
       settingRow('master', 'IST Master', 'The bridge the region’s internal spanning tree is rooted at.', { v: m.istMaster || 'Not reported', mono: true })
     ]);
   }

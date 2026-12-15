@@ -50,5 +50,5 @@ func TestIpdtAutoSourceRefusesAWildcardMask(t *testing.T) {
 	pop.GetByRole("textbox", Name("Auto Source IP Wildcard Mask")).Fill("255.255.255.0")
 	pop.GetByRole("button", Name("Apply")).Click()
 	pop.ToBeHidden()
-	c.GetByRole("row", Name(R(`^Auto Source IP Address`))).ToContainText("198.18.99.5 / 255.255.255.0")
+	c.GetByRole("row", Name(R(`^Auto Source IP Address`))).ToContainText("0.0.0.5 / 255.255.255.0")
 }

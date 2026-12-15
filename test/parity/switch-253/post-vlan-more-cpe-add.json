@@ -1,0 +1,25 @@
+{
+ "name": "POST /api/vlan-more/cpe/add",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/vlan-more/cpe/add",
+  "body": {
+   "cpe": 300,
+   "target": {
+    "host": "192.0.2.10"
+   },
+   "vlan": 10
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "cpe": 300,
+   "ok": true,
+   "refused": [],
+   "via": "createAndGo",
+   "vlan": 10
+  }
+ }
+}

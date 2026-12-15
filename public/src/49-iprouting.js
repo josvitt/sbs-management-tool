@@ -513,7 +513,7 @@
       const mask = textInput(a.mask || '', '255.255.255.0'); mask.maxLength = 15;
       sec.body.appendChild(field('Auto Source IP Address Value', addr));
       const maskField = field('Auto Source IP Wildcard Mask', mask);
-      maskField.appendChild(el('div', 'panel-note', 'The switch takes a network mask that starts with ones, such as 255.255.255.0, and refuses 0.0.0.255.'));
+      maskField.appendChild(el('div', 'panel-note', 'The switch takes a network mask that starts with ones, such as 255.255.255.0, and refuses 0.0.0.255. It keeps only the address bits outside the mask: 198.18.99.5 with 255.255.255.0 becomes 0.0.0.5, the host part each probe uses in the probed host’s own subnet.'));
       sec.body.appendChild(maskField);
       pane.appendChild(sec.sec);
       const { actions, apply } = applyActions('Apply');
@@ -572,7 +572,7 @@
         ip.probeInterval == null ? { v: 'Not reported' } : { cellNode: numberSet(ip.probeInterval, 30, 1814400, set('probeInterval', 'default probe interval'), 'Default probe interval', 'sec'), sig: 'i:' + ip.probeInterval }),
       settingRow('delay', 'Probe Delay Interval', 'How long the switch waits after a port comes up before it probes. Range: 0 to 120 seconds. Default: 0.',
         ip.probeDelay == null ? { v: 'Not reported' } : { cellNode: numberSet(ip.probeDelay, 0, 120, set('probeDelay', 'probe delay interval'), 'Probe delay interval', 'sec'), sig: 'd:' + ip.probeDelay }),
-      settingRow('auto', 'Auto Source IP Address', 'The source address of the ARP probes, with its network mask, or the switch’s own choice when not set.',
+      settingRow('auto', 'Auto Source IP Address', 'The host part of the ARP probes’ source address, used in each probed host’s subnet, with its network mask; the switch’s own choice when not set.',
         { cellNode: actGroup([el('span', 'set-value', a ? a.ip + ' / ' + a.mask : 'Not set'),
           actBtn('Change', () => openTabbedPopout(s, 'Auto Source IP Address', [ipdtAutoTab(s, ip)], []), null, 'Change the auto source')]), sig: 'a:' + JSON.stringify(a) }),
       settingRow('total', 'Total number of interfaces enabled', '', { v: String(ports.filter((x) => x.enabled).length) })

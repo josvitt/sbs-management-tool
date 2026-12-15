@@ -1,0 +1,29 @@
+{
+ "name": "POST /api/cdp/interface",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/cdp/interface",
+  "body": {
+   "enabled": false,
+   "ifIndex": 4,
+   "logVoice": false,
+   "target": {
+    "host": "192.0.2.10",
+    "port": 161,
+    "version": "2c"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "enabled": false,
+   "ifIndex": 4,
+   "logVoice": false,
+   "ok": true,
+   "refused": [],
+   "via": "CDP status"
+  }
+ }
+}

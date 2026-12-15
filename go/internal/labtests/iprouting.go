@@ -131,7 +131,8 @@ func runIpRoutingPages(k *labkit.Kit, a Args) int {
 		k.Check("a wildcard auto source mask refused by the app", w.Status == 400, detail(w))
 		x = k.Post("/api/ipdt", labkit.M{"autoSource": labkit.M{"ip": "198.18.99.5", "mask": "255.255.255.0"}})
 		as := status().G("ipdt").G("autoSource")
-		k.Check("auto source 198.18.99.5 / 255.255.255.0", x.HTTPOK && as.G("ip").S() == "198.18.99.5" && as.G("mask").S() == "255.255.255.0", detail(x))
+		// The switch keeps only the host part under the mask.
+		k.Check("auto source 198.18.99.5 / 255.255.255.0 kept as 0.0.0.5", x.HTTPOK && as.G("ip").S() == "0.0.0.5" && as.G("mask").S() == "255.255.255.0", detail(x))
 		k.Say("  running: " + runningWith(k, "ip device tracking"))
 		x = k.Post("/api/ipdt", labkit.M{"autoSource": nil})
 		k.Check("auto source removed", x.HTTPOK && status().G("ipdt").G("autoSource").V == nil, detail(x))
