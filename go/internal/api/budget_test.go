@@ -58,7 +58,11 @@ var budget = map[string]struct{ health, settings int64 }{
 	// tables (reads/dhcpserver.go), which are empty here.
 	// The advanced Security pages (reads/advsec.go): +23, a walk of each of
 	// their 16 tables (empty on most switches) and 7 GETs of their settings.
-	"switch-253": {245, 534},
+	// SSH Server Authentication and Engine ID: +4, a walk of the host key
+	// fingerprints (reads/access.go), and for the Engine ID one GET of the
+	// local ID, a walk of the remote engine IDs and one of the SNMPv3 user
+	// names (reads/snmpengine.go).
+	"switch-253": {245, 538},
 	// C1300X: no vendor interface table, so the list of ports comes from
 	// IF-MIB, which lists the whole stack's ifIndex space.
 	// 2.105.0: 218 with the QoS additions and IPv6 first hop security together.
@@ -73,7 +77,7 @@ var budget = map[string]struct{ health, settings int64 }{
 	// The Multicast pages: +7.
 	// The DHCP Server, Option 82 and UDP Relay pages: +6.
 	// The advanced Security pages: +23.
-	"switch-254": {360, 314},
+	"switch-254": {360, 318},
 	// Two C1300 units as one stack: twice the ports, plus the stack's
 	// units, stacking ports and per-unit health (health/stack.go).
 	// The Watch > Statistics counters: +41. GVRP and the VLAN groups
@@ -90,7 +94,7 @@ var budget = map[string]struct{ health, settings int64 }{
 	// The Multicast pages: +8.
 	// The DHCP Server, Option 82 and UDP Relay pages: +6.
 	// The advanced Security pages: +23.
-	"switch-stack": {170, 696},
+	"switch-stack": {170, 700},
 }
 
 func measure(t *testing.T, name string, read func(db *mib.DB, target map[string]any)) int64 {

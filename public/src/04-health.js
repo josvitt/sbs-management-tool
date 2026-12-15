@@ -136,6 +136,7 @@
         mgmtauth: { title: 'Management Access Authentication', sections: ['Management Access Authentication'] },
         ssl: { title: 'SSL Server Authentication Settings', sections: ['SSL Server Authentication Settings'] },
         ssh: { title: 'SSH User Authentication', sections: ['SSH User Authentication'] },
+        sshsrvauth: { title: 'SSH Server Authentication', sections: ['SSH Server Authentication'] },
         sshalg: { title: 'SSH Server Algorithm', sections: ['SSH Server Algorithm'] } } },
     // SNMP, one reader (17-snmp-config.js), each part on the switch's page for it.
     { key: 'snmpcfg', title: 'SNMP', page: 'snmp', needs: () => true,
@@ -145,6 +146,8 @@
         snmpnotify: { title: 'Notification Recipients SNMPv1,2', sections: ['Broken notification recipients', 'Notification Recipients'] } } },
     // SNMP > Notification Filter, a reader of its own (49-snmp-filter.js).
     { key: 'snmpfilter', title: 'Notification Filter', page: 'snmpfilter', untitled: true, needs: () => true },
+    // SNMP > Engine ID, a reader of its own (49-snmp-engine.js).
+    { key: 'snmpengine', title: 'Engine ID', page: 'snmpengine', untitled: true, needs: () => true },
     // The switch-wide port defaults (28-port-features.js), one sub-heading
     // for each page of the switch's that holds them: LLDP and CDP here, the
     // rest under Port Management. Jumbo frames sit on Port Settings, as on
@@ -1738,6 +1741,7 @@
     qosbw: ['interfaces'],
     qosqshape: [],
     snmpfilter: [],
+    snmpengine: [],
     mcprops: [],
     mcrouter: ['interfaces'],
     mcfwdall: ['interfaces'],

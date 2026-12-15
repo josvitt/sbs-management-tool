@@ -435,6 +435,7 @@
     if (key === 'qosbw') { paintBandwidthPanel(s, body, p); return; }
     if (key === 'qosqshape') { paintQueueShapePanel(s, body, p); return; }
     if (key === 'snmpfilter') { paintSnmpFilterPanel(s, body, p); return; }
+    if (key === 'snmpengine') { paintSnmpEnginePanel(s, body, p); return; }
     if (key === 'mstpprops') { paintMstpPropsPanel(s, body, p); return; }
     if (key === 'mstpinst') { paintMstpInstPanel(s, body, p); return; }
     if (key === 'mstpif') { paintMstpIfPanel(s, body, p); return; }

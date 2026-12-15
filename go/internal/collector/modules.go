@@ -53,6 +53,7 @@ var readers = map[string]reader{
 	"mcastGroups": func(r *reads.R, _ map[string]any) (any, error) { return r.ReadMcastGroups() },
 	"asv":         func(r *reads.R, _ map[string]any) (any, error) { return r.ReadAsv() },
 	"snmpfilters": func(r *reads.R, _ map[string]any) (any, error) { return r.ReadSnmpFilters() },
+	"snmpengine":  func(r *reads.R, _ map[string]any) (any, error) { return r.ReadSnmpEngine() },
 	"mcastcfg":    func(r *reads.R, _ map[string]any) (any, error) { return r.ReadMulticast() },
 }
 

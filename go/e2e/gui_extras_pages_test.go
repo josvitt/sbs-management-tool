@@ -69,3 +69,33 @@ func TestNotificationFilterAddsARow(t *testing.T) {
 	pop.ToBeHidden()
 	c.GetByRole("row", Name(R(`^sbslab `))).ToContainText("Included")
 }
+
+// SNMP > Engine ID: the recording's local engine ID is the switch's default,
+// with no remote engine IDs.
+func TestEngineIDAddsARemoteEngine(t *testing.T) {
+	p := open(t)
+	openSection(p, "SNMP", "Engine ID")
+	c := p.Locator("#card-b_snmpengine")
+	c.GetByRole("row", Name(R(`^Local Engine ID`))).ToContainText("Use Default: 800000090300005E005301")
+	c.GetByText("No remote engine ID yet.").ToBeVisible()
+	c.GetByRole("button", Name("+ Add")).Click()
+	pop := p.GetByRole("dialog", Name("Add remote engine ID"))
+	pop.GetByRole("textbox", Name("Server IP Address")).Fill("192.0.2.50")
+	pop.GetByRole("textbox", Name("Engine ID")).Fill("80000009047362736c616231")
+	pop.GetByRole("button", Name("Add")).Click()
+	pop.ToBeHidden()
+	c.GetByRole("row", Name(R(`^192\.0\.2\.50 `))).ToContainText("80000009047362736C616231")
+	c.GetByText("No remote engine ID yet.").ToBeHidden()
+}
+
+func TestEngineIDRefusesAnAllZeroID(t *testing.T) {
+	p := open(t)
+	openSection(p, "SNMP", "Engine ID")
+	c := p.Locator("#card-b_snmpengine")
+	c.GetByRole("row", Name(R(`^Local Engine ID`))).GetByRole("button", Name("Change")).Click()
+	pop := p.GetByRole("dialog", Name("Local Engine ID"))
+	pop.GetByRole("radio", Name("User Defined")).Check()
+	pop.GetByRole("textbox", Name("User Defined engine ID")).Fill("0000000000")
+	pop.GetByRole("button", Name("Apply")).Click()
+	p.GetByText(R(`cannot be all zeros`)).First().ToBeVisible()
+}

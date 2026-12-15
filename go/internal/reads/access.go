@@ -16,6 +16,7 @@ var (
 	certsT      = V + ".100.16.1"
 	sshKeysT    = V + ".78.2.3.1"
 	sshPrintsT  = V + ".78.2.5.1"
+	sshHostFpT  = V + ".78.2.2.1"
 	delayNow    = V + ".79.80.0"
 	methodLists = V + ".79.15.1"
 	aaaLines    = V + ".79.16.1"
@@ -281,6 +282,52 @@ func (r *R) readSshKeys() (L, error) {
 	return out, nil
 }
 
+// hostKeyOwn is, for each default key flag (rlSshServerDefaultKeyFlag),
+// which host keys are the switch's own (made automatically).
+var hostKeyOwn = map[int]map[string]bool{1: {"RSA": true}, 2: {"DSA": true}, 3: {"RSA": true, "DSA": true}, 99: {"RSA": true, "DSA": true}, 100: {}}
+
+// readSshHostKeys is the SSH Server Authentication table: each host key the
+// switch has (rlSshServerHostPublicKeyFingerprintTable, indexed by key
+// algorithm and digest format: 0 the MD5 hex digest, 1 bubble babble), and
+// whether it is the switch's own or one made on request.
+func (r *R) readSshHostKeys(flag any) L {
+	rows, _ := r.WalkColumns(sshHostFpT, []int{3})
+	keys := map[string]M{}
+	order := []string{}
+	own := map[string]bool(nil)
+	if f, ok := Num(flag).(float64); ok {
+		own = hostKeyOwn[int(f)]
+	}
+	for _, w := range rows {
+		if len(w.Index) != 2 {
+			continue
+		}
+		name := map[int]string{0: "RSA1", 1: "RSA", 2: "DSA", 3: "EC"}[w.Index[0]]
+		if name == "" {
+			continue
+		}
+		k := keys[name]
+		if k == nil {
+			k = M{"type": name, "source": nil}
+			if own != nil {
+				k["source"] = map[bool]string{true: "Auto Generated", false: "User Defined"}[own[name]]
+			}
+			keys[name] = k
+			order = append(order, name)
+		}
+		if w.Index[1] == 0 {
+			k["fingerprint"] = Text(w.Cols[3])
+		} else {
+			k["bubble"] = Text(w.Cols[3])
+		}
+	}
+	out := L{}
+	for _, n := range order {
+		out = append(out, keys[n])
+	}
+	return out
+}
+
 func sshServerOf(s M) M {
 	algs := M{}
 	for _, a := range sshAlgorithms {
@@ -481,7 +528,7 @@ func (r *R) ReadAccess() (any, error) {
 		"lockout":      lockout,
 		"https":        M{"on": Truth(s["https"]), "port": Num(s["httpsPort"]), "certificate": Num(s["httpsCert"])},
 		"certificates": certs,
-		"ssh":          M{"keyAuth": Truth(s["sshKeyAuth"]), "keyAlone": Truth(s["sshKeyAlone"]), "keys": keys, "server": sshServerOf(s)},
+		"ssh":          M{"keyAuth": Truth(s["sshKeyAuth"]), "keyAlone": Truth(s["sshKeyAlone"]), "keys": keys, "server": sshServerOf(s), "hostKeys": r.readSshHostKeys(s["sshDefaultKeys"])},
 		"signIn":       signInS,
 		"methods":      methods,
 	}, nil

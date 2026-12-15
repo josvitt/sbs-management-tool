@@ -97,7 +97,7 @@ test('the section list is Watch, Configure and Maintain; Configure is the switch
   assert.deepEqual(folder(1, 'Security', 'IP Source Guard'), ['Properties', 'Interface Settings', 'Binding Database']);
   assert.deepEqual(folder(1, 'Security', 'ARP Inspection'), ['Properties', 'Interface Settings', 'ARP Access Control', 'VLAN Settings']);
   assert.deepEqual(folder(1, 'Quality of Service'), ['General', 'QoS Basic Mode', 'QoS Advanced Mode']);
-  assert.deepEqual(folder(1, 'SNMP'), ['Groups', 'Users', 'Communities', 'Notification Recipients SNMPv1,2', 'Notification Filter']);
+  assert.deepEqual(folder(1, 'SNMP'), ['Engine ID', 'Groups', 'Users', 'Communities', 'Notification Recipients SNMPv1,2', 'Notification Filter']);
   assert.deepEqual(folder(1, 'Quality of Service', 'General'), ['QoS Properties', 'CoS/802.1p to Queue', 'DSCP to Queue', 'Bandwidth', 'Egress Shaping Per Queue',
     'VLAN Ingress Rate Limit', 'iSCSI']);
   assert.deepEqual(folder(2, 'Diagnostics'), ['Onboard Packet Capture', 'SPAN & RSPAN', 'RMON', 'sFlow', 'Ping', 'Traceroute', 'Locate Device']);

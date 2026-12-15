@@ -1,6 +1,7 @@
 package api
 
 import (
+	"fmt"
 	"net"
 	"regexp"
 	"time"
@@ -37,6 +38,7 @@ func (s *Server) writeRoutes() {
 	s.ipv6ConfigWrites()
 	s.asvWrites()
 	s.snmpFilterWrites()
+	s.snmpEngineWrites()
 	s.multicastWrites()
 	s.advsecWrites()
 }
@@ -660,7 +662,7 @@ func (s *Server) portWrites() {
 }
 
 // routes/access.js
-var accessUserError = regexp.MustCompile(`must be|is \d+ to \d+|\(off\) or \d+ to \d+|is shown only|Enter a|two letters|at most|is the one HTTPS uses|Paste the public key|private key|cut off|already has a key|has no key|ECDSA key|Paste the certificate|not a certificate the app|different key|Nothing to change|Keep at least one|Unknown SSH algorithm|listed once|kind must be|Turn SSH on first|already the switch's own|presents a different key`)
+var accessUserError = regexp.MustCompile(`must be|is \d+ to \d+|\(off\) or \d+ to \d+|is shown only|Enter a|two letters|at most|is the one HTTPS uses|Paste the public key|private key|cut off|already has a key|has no key|ECDSA key|Paste the certificate|not a certificate the app|different key|Nothing to change|Keep at least one|Unknown SSH algorithm|listed once|kind must be|Turn SSH on first|already the switch's own|has no DSA host key|presents a different key`)
 
 func (s *Server) accessWrites() {
 	w := func(path, what string, fn writeFn) { s.writeRoute("access", path, what, fn, accessUserError, nil) }
@@ -703,6 +705,11 @@ func (s *Server) accessWrites() {
 			Trust:      func(h string, p int, fp string) error { return sshhost.Trust(file, h, p, fp) },
 			Sleep:      time.Sleep, EveryMs: 2000, ForMs: 60000,
 		})
+	})
+	// { action: 'new' | 'default' }: a new DSA host key, or back to the
+	// switch's own (SSH Server Authentication); the fingerprint decides.
+	wl("/api/access/ssh-dsa-key", "SSH DSA host key replaced", func(r *R, b map[string]any) (M, error) {
+		return r.ReplaceSshDsaKey(b["action"], time.Sleep, 2000, 60000)
 	})
 	w("/api/access/ssh-algorithms", "SSH server algorithms set", func(r *R, b map[string]any) (M, error) { return r.SetSshAlgorithms(b["kind"], b["list"]) })
 	w("/api/access/ssh-key", "SSH key added", func(r *R, b map[string]any) (M, error) { return r.AddSshKey(b["user"], b["key"]) })
@@ -801,6 +808,30 @@ func (s *Server) asvWrites() {
 	w("/api/asv/source/delete", "Surveillance traffic source deleted", func(r *R, b map[string]any) (M, error) { return r.DeleteAsvSource(pick(b, "key")) })
 	w("/api/asv/interface", "Auto Surveillance VLAN membership changed", func(r *R, b map[string]any) (M, error) {
 		return r.SetAsvInterface(pick(b, "ifIndex", "enabled"))
+	})
+}
+
+// SNMP > Engine ID (reads/snmpengine_write.go).
+var snmpEngineUserError = regexp.MustCompile(`must|Enter|There is no|already has|cannot be|not taken|does not take|cut it off`)
+
+func (s *Server) snmpEngineWrites() {
+	w := func(path, what string, fn writeFn) {
+		s.writeRoute("snmpengine", path, what, fn, snmpEngineUserError, nil)
+	}
+	type M = reads.M
+	type R = reads.R
+	w("/api/snmp/engine/local", "Local engine ID set", func(r *R, b map[string]any) (M, error) {
+		t, _ := targetOf(b)
+		return r.SetLocalEngineID(b["mode"], b["engineId"], t != nil && fmt.Sprint(t["version"]) == "3")
+	})
+	w("/api/snmp/engine/remote", "Remote engine ID added", func(r *R, b map[string]any) (M, error) {
+		return r.AddRemoteEngine(pick(b, "address", "engineId"))
+	})
+	w("/api/snmp/engine/remote/change", "Remote engine ID changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetRemoteEngine(pick(b, "key", "engineId"))
+	})
+	w("/api/snmp/engine/remote/delete", "Remote engine ID deleted", func(r *R, b map[string]any) (M, error) {
+		return r.DeleteRemoteEngine(pick(b, "key"))
 	})
 }
 
