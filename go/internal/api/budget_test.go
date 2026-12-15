@@ -30,26 +30,32 @@ var budget = map[string]struct{ health, settings int64 }{
 	// while 802.1x is on, sFlow), since each table spans all 424 ifIndexes.
 	// The Administration, MAC Address Tables, MSTP and CDP pages added 15,
 	// most of it (13) for CDP: each port's CDP status, mismatch syslog
-	// choices and CDP packet counters (reads/cdp.go). The Multicast pages
-	// (reads/multicast.go, multicast_router.go) added 14: the bridge
-	// settings, each VLAN's forwarding method, router port and Forward All
-	// lists (a few VLANs a request, as more is tooBig), and the IGMP and MLD
-	// router and proxy rows.
-	"switch-253": {245, 454},
+	// choices and CDP packet counters (reads/cdp.go).
+	// Private VLAN, multicast TV VLAN and VLAN translation
+	// (reads/vlanmore.go): +5 (a walk of its tables, and GETs for each
+	// port's mode and multicast TV VLAN).
+	// The Multicast pages (reads/multicast.go, multicast_router.go): +14,
+	// the bridge settings, each VLAN's forwarding method, router port and
+	// Forward All lists (a few VLANs a request, as more is tooBig), and the
+	// IGMP and MLD router and proxy rows.
+	"switch-253": {245, 459},
 	// C1300X: no vendor interface table, so the list of ports comes from
 	// IF-MIB, which lists the whole stack's ifIndex space.
 	// 2.105.0: 218 with the QoS additions and IPv6 first hop security together.
 	// The Watch > Statistics counters: +23 (802.1x is off here). The
-	// Administration, MAC Address Tables, MSTP and CDP pages: +4. The
+	// Administration, MAC Address Tables, MSTP and CDP pages: +4. Private
+	// VLAN, multicast TV VLAN and VLAN translation (reads/vlanmore.go): +2. The
 	// Multicast pages: +7.
-	"switch-254": {360, 256},
+	"switch-254": {360, 258},
 	// Two C1300 units as one stack: twice the ports, plus the stack's
 	// units, stacking ports and per-unit health (health/stack.go).
 	// The Watch > Statistics counters: +41. GVRP and the VLAN groups
 	// (reads/vlanextras.go): +4.
 	// The Administration, MAC Address Tables, MSTP and CDP pages: +21,
-	// mostly CDP for twice the ports. The Multicast pages: +8.
-	"switch-stack": {170, 604},
+	// mostly CDP for twice the ports. Private VLAN, multicast TV VLAN and
+	// VLAN translation (reads/vlanmore.go): +5. The
+	// Multicast pages: +8.
+	"switch-stack": {170, 609},
 }
 
 func measure(t *testing.T, name string, read func(db *mib.DB, target map[string]any)) int64 {

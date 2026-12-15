@@ -328,13 +328,13 @@
     const aliasIn = el('input'); aliasIn.type = 'text'; aliasIn.maxLength = 64;
     aliasIn.value = detail.alias != null ? detail.alias : '';
     aliasIn.placeholder = 'port description';
-    grid.appendChild(field('Description', aliasIn));
+    grid.appendChild(field('Port Description', aliasIn));
     const onOffOpts = [{ label: 'Enable', value: 1 }, { label: 'Disable', value: 2 }];
     const trapSel = st.linkTrap == null ? null : sel(onOffOpts, st.linkTrap);
     if (trapSel) grid.appendChild(field('Link Status SNMP Traps', trapSel));
 
     const autoSel = sel(AUTONEG_OPTS, st.autoneg);
-    grid.appendChild(field('Auto-negotiation', autoSel));
+    grid.appendChild(field('Auto Negotiation', autoSel));
     // Offer only speeds the port actually supports (from swIfPortCapabilities).
     // Always keep 'auto/unset' (0) and the current value, even if the caps read
     // failed or didn't include it, so the dropdown never hides the real state.
@@ -342,9 +342,9 @@
     const speedOpts = SPEED_OPTS.filter((o) => o.value === 0 || o.value === st.speed ||
       !supported || supported.has(o.value));
     const speedSel = sel(speedOpts, st.speed);
-    const speedField = field('Speed', speedSel); grid.appendChild(speedField);
+    const speedField = field('Administrative Port Speed', speedSel); grid.appendChild(speedField);
     const duplexSel = sel(DUPLEX_OPTS, st.duplex);
-    const duplexField = field('Duplex', duplexSel); grid.appendChild(duplexField);
+    const duplexField = field('Administrative Duplex Mode', duplexSel); grid.appendChild(duplexField);
     // Speed/duplex only apply when auto-neg is disabled.
     const syncAuto = () => {
       const on = parseInt(autoSel.value, 10) === 1;
@@ -404,7 +404,7 @@
     // refuses it with WrongValue (C1300 4.1.9.92, scripts/switch-test-vlans.js;
     // on and off both work). Offered only on a port that already holds it.
     const flowSel = sel(FLOW_OPTS.filter((o) => o.value !== 3 || st.flow === 3), st.flow);
-    grid.appendChild(field('Flow control', flowSel));
+    grid.appendChild(field('Flow Control', flowSel));
     const mdixSel = sel(MDIX_OPTS, st.mdix);
     grid.appendChild(field('MDI/MDIX', mdixSel));
     box.appendChild(grid);

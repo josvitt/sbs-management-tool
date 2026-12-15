@@ -8,7 +8,7 @@
  "expect": {
   "status": 200,
   "body": {
-   "at": 1797311731670,
+   "at": 1797298166118,
    "checks": {
     "alerts": [
      {
@@ -18,7 +18,7 @@
       "severity": "warning"
      }
     ],
-    "at": "2026-12-15T05:15:31.670Z",
+    "at": "2026-12-15T01:29:26.118Z",
     "scalars": {},
     "tables": {}
    },
@@ -9906,7 +9906,7 @@
      },
      "ports": []
     },
-    "collectedAt": "2026-12-15T05:15:31.459Z",
+    "collectedAt": "2026-12-15T01:29:25.893Z",
     "complete": true,
     "dhcp": {
      "relay": {
@@ -15040,53 +15040,6 @@
      },
      "units": []
     },
-    "mcastcfg": {
-     "bridgeFiltering": false,
-     "igmp": {
-      "defaults": {
-       "lastMemberInterval": 1000,
-       "maxResponse": 10,
-       "queryInterval": 125,
-       "robustness": 2,
-       "version": 3
-      },
-      "interfaces": [],
-      "proxies": [],
-      "proxyRouting": null,
-      "routerMode": null
-     },
-     "mld": {
-      "defaults": {
-       "lastMemberInterval": 1000,
-       "maxResponse": 10,
-       "queryInterval": 125,
-       "robustness": 2,
-       "version": 2
-      },
-      "interfaces": [],
-      "proxies": [],
-      "proxyRouting": null,
-      "routerMode": null
-     },
-     "unregFiltering": [],
-     "vlans": [
-      {
-       "ipv4": {
-        "forwarding": null,
-        "routerForbidden": [],
-        "routerLearned": [],
-        "routerStatic": []
-       },
-       "ipv6": {
-        "forwarding": null,
-        "routerForbidden": [],
-        "routerLearned": [],
-        "routerStatic": []
-       },
-       "vlan": 1
-      }
-     ]
-    },
     "mgmtSessions": [],
     "model": null,
     "modelPoe": null,
@@ -16810,7 +16763,7 @@
       "ports": []
      }
     },
-    "previousElapsedMs": 414,
+    "previousElapsedMs": 392,
     "product": {
      "detected": false,
      "features": {},
@@ -30455,8 +30408,8 @@
      }
     ],
     "readStats": {
-     "ms": 210,
-     "requests": 587,
+     "ms": 224,
+     "requests": 582,
      "settings": true
     },
     "routeTable": [
@@ -33465,6 +33418,73 @@
       "protocol": [],
       "subnet": []
      }
+    },
+    "vlanMore": {
+     "mapping": {
+      "cos": null,
+      "max": null,
+      "maxAfterReset": null,
+      "oneToOne": [],
+      "tunnel": []
+     },
+     "private": {
+      "unassociated": [],
+      "vlans": []
+     },
+     "tv": {
+      "cpe": [],
+      "groups": [],
+      "ports": [
+       {
+        "ifIndex": 1,
+        "mode": 11,
+        "tvVlan": 0
+       },
+       {
+        "ifIndex": 2,
+        "mode": 11,
+        "tvVlan": 0
+       },
+       {
+        "ifIndex": 3,
+        "mode": 11,
+        "tvVlan": 0
+       },
+       {
+        "ifIndex": 4,
+        "mode": 11,
+        "tvVlan": 0
+       },
+       {
+        "ifIndex": 5,
+        "mode": 11,
+        "tvVlan": 0
+       },
+       {
+        "ifIndex": 6,
+        "mode": 11,
+        "tvVlan": 0
+       },
+       {
+        "ifIndex": 7,
+        "mode": 11,
+        "tvVlan": null
+       },
+       {
+        "ifIndex": 8,
+        "mode": 11,
+        "tvVlan": null
+       },
+       {
+        "ifIndex": 9,
+        "mode": 11,
+        "tvVlan": null
+       }
+      ]
+     },
+     "vlans": [
+      1
+     ]
     },
     "vlans": [
      {

@@ -64,22 +64,6 @@ func (r *R) SetForwardingMethod(b map[string]any) (M, error) {
 	return out, nil
 }
 
-// withPortBit is list with ifx's bit set or cleared (bit 1 of byte 0 is
-// port 1), grown to reach it when the switch sent a shorter list.
-func withPortBit(list []byte, ifx int, on bool) []byte {
-	out := append([]byte{}, list...)
-	i := (ifx - 1) / 8
-	for len(out) <= i {
-		out = append(out, 0)
-	}
-	if on {
-		out[i] |= 0x80 >> ((ifx - 1) % 8)
-	} else {
-		out[i] &^= 0x80 >> ((ifx - 1) % 8)
-	}
-	return out
-}
-
 // mcPortState checks a body's ifIndex and state (static, forbidden or
 // none).
 func mcPortState(b map[string]any) (int, string, error) {
