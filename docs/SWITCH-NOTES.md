@@ -2298,3 +2298,50 @@ gi1/0/4 (10 of 10 checks, RESTORED OK, unsaved 2 before and after, nothing saved
   `rlCdpInterfaceCountersClear` (`.20.0`) = an ifIndex clears that one port.
 - Running shows `no cdp enable` and `no cdp log mismatch duplex|native|voip`
   under the interface for the settings that differ from the default.
+
+## Multicast pages (`reads/multicast.go`, `multicast_router.go`, `49-multicast.js`)
+
+Properties, Multicast Router Port, Forward All, Unregistered Multicast, IGMP
+and MLD Interface Settings and IGMP and MLD Proxy. Decoded on .253
+(C1300-24MGP-4X, 4.1.9.92) on 15 Dec 2026 with the `multicast-probe` read-out,
+all over SNMP, put back each time.
+
+- Bridge Multicast Filtering Status is `rlMacMulticastEnable` (`…101.55.1.0`,
+  1 on, 2 off); running shows `bridge multicast filtering`.
+- Each VLAN's forwarding method is `rlBrgMulticastInetManagerTable`
+  (`…101.117.2.1`, INDEX {1 IPv4 | 2 IPv6, VLAN}), column 3: 1 MAC group,
+  2 IP group, 3 source specific IP group. A plain SET works; running shows
+  `bridge multicast mode ipv4-group` under the VLAN and
+  `bridge multicast ipv6 mode ip-src-group`. Column 4 (in use) reads 3 on every
+  VLAN while filtering is off, so the pages don't show it. The older table
+  `…117.1.1` mirrors IPv4.
+- Multicast router ports are `rlIgmpMldSnoopVlanTable` (`…101.55.5.5.1`, same
+  index): column 10 learned, 11 static, 12 forbidden. The switch sends empty
+  lists; a one-byte SET is taken and reads back 126 bytes. A port leaves one
+  list before it joins the other.
+- Forward All is `dot1qForwardAllTable` (Q-BRIDGE `…17.7.1.2.4.1`, by VLAN):
+  column 1 every Forward All port (read-only, a static port shows there too),
+  2 static, 3 forbidden.
+- Unregistered Multicast is `rlMacMulticastUnregFilterEnable`
+  (`…101.55.4.1.0`): one 126-byte port list, a bit set for Filtering.
+- The IGMP and MLD router settings are MGMD-STD-MIB's
+  `mgmdRouterInterfaceTable` (`1.3.6.1.2.1.185.1.2.1`, INDEX {ifIndex,
+  1 IGMP | 2 MLD}). The switch has rows only for an interface whose settings
+  were set (CLI `ip igmp …` lines make them too); every other interface runs
+  the defaults. createAndGo alone makes a row with the defaults: query interval
+  125 s (column 4), version 3 (6), max response 100 tenths (7), no proxy (12),
+  robustness 2 (14), last member interval 10 tenths (15). Each column takes a
+  Gauge SET. The version is RFC 5519's: an MLD row's 2 is MLDv1 and 3 MLDv2.
+  Destroy (6) removes the row. The app makes the row first when the interface
+  has none and destroys it again if the settings are refused.
+- The proxy is on while `rlIpmRouterEnable` (`…101.46.1.0`; MLD
+  `rlIpmv6RouterEnable` `.46.8.0`) is 3 (igmp-proxy; 1 off, 2 PIM). A
+  downstream interface is a router row whose column 12 names the upstream
+  ifIndex: createAndGo with column 12 in one PDU works, 12 = 0 takes it out.
+  Its Downstream Protection is `rlMgmdInterfaceExtTable` (`…101.225.1.1`, same
+  index) column 18: -1 use global, 1 enabled, 2 disabled; it reads -1 again
+  once the upstream is cleared.
+- Not in 4.1.9.92's agent (noSuchObject): the global Downstream Protection and
+  SSM settings (`…225.2` to `.5`), the Multicast TTL Threshold and the IPv4
+  and IPv6 MRoute tables. The pages say so instead of showing them.
+- A VLAN's ifIndex is 99999 + the VLAN ID (VLAN 1 is 100000), as elsewhere.

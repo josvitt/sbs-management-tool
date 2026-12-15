@@ -12,7 +12,7 @@
   // data = { bridgeFiltering, unregFiltering: [ifIndex],
   //   vlans: [{ vlan, ipv4: { forwarding, routerLearned,
   //     routerStatic, routerForbidden }, ipv6: { ... },
-  //     forwardAll: { ports, static, forbidden } }],
+  //     forwardAll: { static, forbidden } }],
   //   igmp: { proxyRouting, routerMode, defaults: {...},
   //     interfaces: [{ ifIndex, version, robustness, queryInterval,
   //       maxResponse, lastMemberInterval }],
@@ -195,8 +195,9 @@
         i.value = cur[k] == null ? '' : String(cur[k]);
         i.setAttribute('aria-label', label);
         const def = ((((s._mcast || {}).data || {})[fam] || {}).defaults || {})[k];
-        sec.body.appendChild(field(label + (unit ? ' (' + unit + ')' : ''), i));
-        sec.body.appendChild(el('div', 'card-sub', 'Range: ' + lo + ' to ' + hi + (step ? ', in multiples of ' + step : '') + (def != null ? '. Default: ' + def + '.' : '.')));
+        const f = field(label + (unit ? ' (' + unit + ')' : ''), i);
+        f.appendChild(el('div', 'card-sub', 'Range: ' + lo + ' to ' + hi + (step ? ', in multiples of ' + step : '') + (def != null ? '. Default: ' + def + '.' : '.')));
+        sec.body.appendChild(f);
         ins[k] = i;
       }
       pane.appendChild(sec.sec);

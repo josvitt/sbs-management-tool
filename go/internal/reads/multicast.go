@@ -39,6 +39,21 @@ func mcForwardingName(v any) any {
 	return nil
 }
 
+// mcListGet is how many port lists (126 or 128 bytes each) one GET asks
+// for: 21 Forward All lists in one GET went unanswered on .253 (tooBig,
+// 4.1.9.92, 15 Dec 2026), as FHS's 24 VLAN lists did.
+const mcListGet = 8
+
+// mcListRows is GetRows for columns of port lists, a few rows a request.
+func (r *R) mcListRows(table string, cols []int, keys []string) []Row {
+	per := max(1, mcListGet/len(cols))
+	var out []Row
+	for i := 0; i < len(keys); i += per {
+		out = append(out, noErr(r.GetRows(table, cols, keys[i:min(len(keys), i+per)]))...)
+	}
+	return out
+}
+
 // ReadMulticast is the Multicast pages' reader: the bridge's multicast
 // filtering, each VLAN's forwarding method, router ports and Forward All
 // ports for IPv4 and IPv6, the ports that filter unregistered multicast,
@@ -61,11 +76,11 @@ func (r *R) ReadMulticast() (any, error) {
 		fwd[w.Key] = w
 	}
 	snoop := map[string]Row{}
-	for _, w := range noErr(r.GetRows(mcSnoopTable, []int{10, 11, 12}, keys)) {
+	for _, w := range r.mcListRows(mcSnoopTable, []int{10, 11, 12}, keys) {
 		snoop[w.Key] = w
 	}
 	all := map[int]Row{}
-	for _, w := range noErr(r.GetRows(mcFwdAllTable, []int{1, 2, 3}, Keys(vlanIds))) {
+	for _, w := range r.mcListRows(mcFwdAllTable, []int{2, 3}, Keys(vlanIds)) {
 		all[w.Index[0]] = w
 	}
 	vlans := L{}
@@ -77,7 +92,7 @@ func (r *R) ReadMulticast() (any, error) {
 			row[fam] = M{"forwarding": mcForwardingName(f.Cols[3]), "routerLearned": PortList(sn.Cols[10]), "routerStatic": PortList(sn.Cols[11]), "routerForbidden": PortList(sn.Cols[12])}
 		}
 		if a, ok := all[v]; ok {
-			row["forwardAll"] = M{"ports": PortList(a.Cols[1]), "static": PortList(a.Cols[2]), "forbidden": PortList(a.Cols[3])}
+			row["forwardAll"] = M{"static": PortList(a.Cols[2]), "forbidden": PortList(a.Cols[3])}
 		}
 		vlans = append(vlans, row)
 	}
