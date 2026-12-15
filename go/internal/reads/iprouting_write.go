@@ -56,19 +56,6 @@ func (r *R) readOne() M {
 
 // ---- RIPv2 Properties ----
 
-// metricChoice is a redistribution metric from the page: "default",
-// "transparent" or a number from 1 to 15.
-func metricChoice(v any) (string, int, error) {
-	switch strings.ToLower(jsOrEmpty(v)) {
-	case "default":
-		return "default", 0, nil
-	case "transparent":
-		return "transparent", 0, nil
-	}
-	n, err := checkRange(v, 1, 15, "The metric")
-	return "user", n, err
-}
-
 // SetRipProperties sets RIP's global settings (RIPv2 Properties). Only the
 // fields given change: state (enable, disable, shutdown), advertise,
 // defaultRoute, defaultMetric (1 to 15), static and connected ({ on,
@@ -106,54 +93,15 @@ func (r *R) SetRipProperties(b map[string]any) (M, error) {
 		}
 		steps = append(steps, step{"default route advertisement", []SetVBAlias{I(ripDefInf, code)}, func(m M) bool { return rip(m)["defaultRoute"] == want }})
 	}
-	if v, ok := b["defaultMetric"]; ok && v != nil {
-		n, err := checkRange(v, 1, 15, "The default metric")
-		if err != nil {
-			return nil, err
+	// The default metric and the static and connected redistribution are
+	// not written: on .253 (4.1.9.92, 15 Dec 2026) a SET of
+	// rlRip2RedistDefaultMetric failed (CommitFailed), and the redistribution
+	// objects took a SET and read it back without changing the running
+	// configuration, which they do not follow either (SWITCH-NOTES).
+	for _, k := range []string{"defaultMetric", "static", "connected"} {
+		if v, ok := b[k]; ok && v != nil {
+			return nil, Fail("The switch does not change " + map[string]string{"defaultMetric": "the default metric", "static": "static route redistribution", "connected": "connected route redistribution"}[k] + " over SNMP.")
 		}
-		steps = append(steps, step{"default metric", []SetVBAlias{G(ripDefMet, n)}, func(m M) bool { return Number(rip(m)["defaultMetric"]) == float64(n) }})
-	}
-	redist := func(key string, onOID string, onCode func(bool) int, trOID, metOID string) error {
-		x, ok := b[key].(map[string]any)
-		if !ok {
-			return nil
-		}
-		on := Truthy(x["on"])
-		vbs := []SetVBAlias{I(onOID, onCode(on))}
-		kind, n := "default", 0
-		if on && x["metric"] != nil {
-			var err error
-			if kind, n, err = metricChoice(x["metric"]); err != nil {
-				return err
-			}
-			if kind == "user" && metOID == "" {
-				return Fail("The switch takes no metric of its own for static routes: pick default or transparent.")
-			}
-			vbs = append(vbs, I(trOID, tv(kind == "transparent")))
-			if metOID != "" {
-				vbs = append(vbs, G(metOID, n))
-			}
-		}
-		steps = append(steps, step{"redistribute " + key, vbs, func(m M) bool {
-			got, _ := rip(m)[key].(M)
-			if got == nil || got["on"] != on {
-				return false
-			}
-			if !on || x["metric"] == nil {
-				return true
-			}
-			if kind == "user" {
-				return Number(got["metric"]) == float64(n)
-			}
-			return got["metric"] == kind
-		}})
-		return nil
-	}
-	if err := redist("static", ripLeakSt, func(on bool) int { return map[bool]int{true: 1, false: 2}[on] }, ripStTransp, ""); err != nil {
-		return nil, err
-	}
-	if err := redist("connected", ripConn, tv, ripConnTr, ripConnMet); err != nil {
-		return nil, err
 	}
 	if len(steps) == 0 {
 		return nil, Fail("Name a setting to change.")
@@ -476,7 +424,9 @@ func (r *R) AddAccessRule(b map[string]any) (M, error) {
 	var cols []SetVBAlias
 	want := "any"
 	if addr == nil {
-		cols = []SetVBAlias{I(col(3), 1), I(col(7), 1), I(col(11), action)}
+		// As the switch made "deny any" (15 Dec 2026): class any, an IPv4
+		// zero address with length 0, any destination.
+		cols = []SetVBAlias{I(col(3), 1), I(col(4), 1), OCT(col(5), []byte{0, 0, 0, 0}), G(col(6), 0), I(col(7), 1), I(col(11), action)}
 	} else {
 		cols = []SetVBAlias{I(col(3), 2), I(col(4), 1), OCT(col(5), addr), G(col(6), plen), I(col(7), 1), I(col(11), action)}
 		want = net.IP(addr).String() + "/" + strconv.Itoa(plen)

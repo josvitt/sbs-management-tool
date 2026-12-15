@@ -25952,41 +25952,12 @@
 
   // ---- RIPv2 Properties ----
 
-  // A redistribution metric: "default", "transparent" or a number.
-  const metricWords = (m) => (m === 'transparent' ? 'Transparent' : (m === 'default' || m == null ? 'Default Metric' : 'User Defined, ' + m));
-
-  function ripMetricTab(s, key, title, cur, userDefined) {
-    return { label: title, fill: (pane) => {
-      const sec = formSection(title);
-      const box = el('input'); box.type = 'number'; box.min = '1'; box.max = '15'; box.step = '1'; box.className = 'set-num';
-      box.value = typeof cur.metric === 'number' ? String(cur.metric) : '1';
-      box.setAttribute('aria-label', 'User defined metric, 1 to 15');
-      const opts = [{ value: 'default', label: 'Default Metric' }, { value: 'transparent', label: 'Transparent' }];
-      if (userDefined) opts.push({ value: 'user', label: 'User Defined Metric (1 - 15)', extra: box });
-      const pick = radioPick(opts, typeof cur.metric === 'number' ? 'user' : (cur.metric || 'default'), title);
-      sec.body.appendChild(pick.node);
-      pane.appendChild(sec.sec);
-      const { actions, apply } = applyActions('Apply');
-      apply.addEventListener('click', (e) => {
-        const v = pick.value();
-        ripWrite(e.currentTarget, s, '/api/rip/properties', { [key]: { on: true, metric: v === 'user' ? Number(box.value) : v } }, 'Set the ' + title.toLowerCase(), closePopoutOf(pane));
-      });
-      pane.appendChild(actions);
-      if (!userDefined) pane.appendChild(el('div', 'card-sub', 'Default Metric uses the Default Metric setting; Transparent keeps each route’s own metric.'));
-    } };
-  }
-
   function paintRipPropsPanel(s, body, p) {
     if (!s._ktReconcile) clear(body);
     const d = readerReady(s, body, p, IPRT, 'the RIP settings');
     if (!d) return;
     const r = d.rip || {};
-    const st = r.static || {}, cn = r.connected || {};
     const props = (payload, what) => (btn) => ripWrite(btn, s, '/api/rip/properties', payload, what);
-    const metricRow = (key, title, cur, user) => settingRow(key + 'metric', title, 'The metric the redistributed routes carry into RIP.',
-      { cellNode: actGroup([el('span', 'set-value', metricWords(cur.metric)),
-        actBtn('Change', () => openTabbedPopout(s, title, [ripMetricTab(s, key, title, cur, user)], []), null, 'Change the ' + title.toLowerCase())]),
-      sig: key + ':' + JSON.stringify(cur) });
     const rows = [
       settingRow('state', 'RIP', 'Enable runs RIP on the interfaces set on RIPv2 Settings; Shutdown stops it and keeps its settings; Disable stops it.',
         r.state == null ? { v: 'Not reported' } : { cellNode: choiceSet([{ value: 'enable', label: 'Enable' }, { value: 'disable', label: 'Disable' }, { value: 'shutdown', label: 'Shutdown' }],
@@ -25995,16 +25966,13 @@
         toggleCell(r.advertise, props({ advertise: !r.advertise }, 'Set RIP advertisement'), { label: 'RIP Advertisement' })),
       settingRow('defroute', 'Default Route Advertisement', 'Advertise this switch as the way to the default route.',
         toggleCell(r.defaultRoute == null ? null : r.defaultRoute === 'enabled', props({ defaultRoute: r.defaultRoute !== 'enabled' }, 'Set default route advertisement'), { label: 'Default Route Advertisement' })),
-      settingRow('defmetric', 'Default Metric', 'The metric of redistributed routes that use the default. Range: 1 to 15. Default: 1.',
-        r.defaultMetric == null ? { v: 'Not reported' } : { cellNode: numberSet(r.defaultMetric, 1, 15, (v, btn) => ripWrite(btn, s, '/api/rip/properties', { defaultMetric: v }, 'Set the default metric'), 'Default metric'), sig: 'dm:' + r.defaultMetric }),
-      settingRow('static', 'Redistribute Static Route', 'Advertise the static routes into RIP.',
-        toggleCell(st.on, props({ static: { on: !st.on } }, 'Set static route redistribution'), { label: 'Redistribute Static Route' }))
+      settingRow('defmetric', 'Default Metric', 'The metric of redistributed routes that use the default. Range: 1 to 15. Default: 1. Set it on the switch’s command line (default-metric): the switch refuses it over SNMP.',
+        { v: r.defaultMetric == null ? 'Not reported' : String(r.defaultMetric) }),
+      settingRow('static', 'Redistribute Static Route', 'Advertise the static routes into RIP. The switch neither reports nor changes this over SNMP: use its command line (redistribute static).',
+        { v: 'Not reported by the switch' }),
+      settingRow('connected', 'Redistribute Connected Route', 'Advertise the subnets of the switch’s own interfaces into RIP. The switch neither reports nor changes this over SNMP: use its command line (redistribute connected).',
+        { v: 'Not reported by the switch' })
     ];
-    if (st.on) rows.push(metricRow('static', 'Redistribute Static Metric', st, false));
-    rows.push(settingRow('connected', 'Redistribute Connected Route', 'Advertise the subnets of the switch’s own interfaces into RIP.',
-      toggleCell(cn.on, props({ connected: { on: !cn.on } }, 'Set connected route redistribution'), { label: 'Redistribute Connected Route' })));
-    if (cn.on) rows.push(metricRow('connected', 'Redistribute Connected Metric', cn, true));
-    gateMoved(s, p, 'ripredist', [!!st.on, !!cn.on]);
     mountSettings(body, s, p, 'rip:props', rows);
   }
 

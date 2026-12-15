@@ -23,14 +23,9 @@ const (
 	rip2Peer    = "1.3.6.1.2.1.23.4.1"
 	rsRip2Conf  = V + ".26.3.1.1"
 	ripDefMet   = V + ".26.3.3.0" // rlRip2RedistDefaultMetric
-	ripStTransp = V + ".26.3.4.0" // rlRip2RedistStaticTransparent
 	ripClear    = V + ".26.3.5.0" // rlRip2ClearStatistics
 	ripPassive  = V + ".26.3.6.0" // rlRip2IfConfGlobalPassiveInterface
 	ripDefInf   = V + ".26.3.7.0" // rlRip2GlobalDefInfOriginate
-	ripConn     = V + ".26.3.8.0" // rlRip2RedistConnected
-	ripConnTr   = V + ".26.3.9.0" // rlRip2RedistConnectedTransparent
-	ripConnMet  = V + ".26.3.10.0"
-	ripLeakSt   = V + ".26.7.1.0" // ipLeakStaticToRip
 	ripEnable   = V + ".26.9.0"   // rsRipEnable
 	arpProxyOID = V + ".26.4.3.0" // rsArpProxy
 	stdAclTable = V + ".207.1.1"
@@ -90,23 +85,10 @@ func ipIndex(ix []int, i int) (string, bool) {
 	return joinInts(ix[i:i+4], "."), true
 }
 
-// metricOf is a redistribution's metric as the page shows it: "transparent",
-// "default", or the metric.
-func metricOf(transparent, metric any) any {
-	switch {
-	case Truthy(Truth(transparent)):
-		return "transparent"
-	case metric == nil || Number(metric) == 0:
-		return "default"
-	}
-	return Num(metric)
-}
-
 // ReadIpRouting is the IPv4 routing pages' data.
 func (r *R) ReadIpRouting() (any, error) {
 	s, err := r.GetScalars([]KV{{"rip", ripEnable}, {"passive", ripPassive}, {"defInf", ripDefInf}, {"defMetric", ripDefMet},
-		{"leakStatic", ripLeakSt}, {"staticTransparent", ripStTransp}, {"connected", ripConn}, {"connTransparent", ripConnTr},
-		{"connMetric", ripConnMet}, {"arpProxy", arpProxyOID}, {"ipdt", ipdtRoot + ".1.0"}, {"ipdtCount", ipdtRoot + ".2.0"},
+		{"arpProxy", arpProxyOID}, {"ipdt", ipdtRoot + ".1.0"}, {"ipdtCount", ipdtRoot + ".2.0"},
 		{"ipdtInterval", ipdtRoot + ".3.0"}, {"ipdtDelay", ipdtRoot + ".4.0"}, {"pbrMax", V + ".29.8.28.9.0"}}, 0)
 	if err != nil {
 		return nil, err
@@ -184,11 +166,8 @@ func (r *R) readRip(s M) (M, error) {
 			pl = append(pl, M{"ip": ip, "lastUpdate": Num(w.Cols[3]), "version": Num(w.Cols[4]), "badPackets": Num(w.Cols[5]), "badRoutes": Num(w.Cols[6])})
 		}
 	}
-	staticMetric := metricOf(s["staticTransparent"], nil)
 	return M{"state": NamedOrNil(RipStates, s["rip"]), "advertise": s["passive"] != nil && Number(s["passive"]) == 2,
 		"defaultRoute": NamedOrNil(ripGlobalDefInf, s["defInf"]), "defaultMetric": Num(s["defMetric"]),
-		"static":     M{"on": Number(s["leakStatic"]) == 1, "metric": staticMetric},
-		"connected":  M{"on": Number(s["connected"]) == 1, "metric": metricOf(s["connTransparent"], s["connMetric"])},
 		"interfaces": ifs, "stats": st, "peers": pl}, nil
 }
 
