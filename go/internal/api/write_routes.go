@@ -526,7 +526,7 @@ func (s *Server) qosWrites() {
 }
 
 // routes/port-features.js
-var portsUserError = regexp.MustCompile(`must|cannot|already|is required|is in use|Nothing to change|Name what to send|Unknown|Choose|is not in session|only port in the session|already in the session|is 0 to|is 1 to|is 30 to| is \d+ to \d+|There is no|in milliwatts|The test is|loopback check interval|is too long|10 to 25 digits|16 bytes`)
+var portsUserError = regexp.MustCompile(`must|Say on as|cannot|already|is required|is in use|Nothing to change|Name what to send|Unknown|Choose|is not in session|only port in the session|already in the session|is 0 to|is 1 to|is 30 to| is \d+ to \d+|There is no|in milliwatts|The test is|loopback check interval|is too long|10 to 25 digits|16 bytes`)
 
 func (s *Server) portWrites() {
 	w := func(path, what string, fn writeFn) { s.writeRoute("ports", path, what, fn, portsUserError, nil) }
@@ -584,6 +584,9 @@ func (s *Server) portWrites() {
 			return nil, reads.Fail("Nothing to change.")
 		}
 		return out, nil
+	})
+	w("/api/lldp/med-notify", "LLDP MED SNMP notification on a port changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetLldpMedNotify(b["ifIndex"], b["on"])
 	})
 	w("/api/ports/lldp-tlvs", "What LLDP sends on a port changed", func(r *R, b map[string]any) (M, error) {
 		return r.SetLldpTlvs(b["ifIndex"], M(pick(b, "basic", "dot3", "med")))
