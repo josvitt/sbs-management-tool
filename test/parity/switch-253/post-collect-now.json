@@ -13,7 +13,7 @@
  "expect": {
   "status": 200,
   "body": {
-   "at": 1797297849236,
+   "at": 1797311698779,
    "checks": {
     "alerts": [
      {
@@ -23,7 +23,7 @@
       "severity": "warning"
      }
     ],
-    "at": "2026-12-15T01:24:09.236Z",
+    "at": "2026-12-15T05:14:58.779Z",
     "scalars": {},
     "tables": {}
    },
@@ -6503,6 +6503,45 @@
      },
      "timeRanges": []
     },
+    "adminExtras": {
+     "bluetooth": {
+      "address": null,
+      "description": "",
+      "deviceName": "",
+      "donglePresent": false,
+      "ifIndex": 1800,
+      "service": true,
+      "state": "not ready"
+     },
+     "bonjour": {
+      "enabled": true,
+      "include": true,
+      "interfaces": [
+       100000
+      ]
+     },
+     "dashboard": {
+      "address": "",
+      "connected": false,
+      "connection": false,
+      "errorCode": "unavailable",
+      "errorMessage": "unavailable",
+      "keyIdSet": false,
+      "logLevel": "info",
+      "logModules": {
+       "callHome": true,
+       "discovery": true,
+       "northbound": true,
+       "services": true,
+       "southbound": true,
+       "system": true
+      },
+      "port": 443,
+      "probe": false,
+      "probeActive": false,
+      "version": "2.10.1.20250619"
+     }
+    },
     "alerts": [
      {
       "area": "Config",
@@ -7320,7 +7359,7 @@
       }
      ]
     },
-    "collectedAt": "2026-12-15T01:24:08.905Z",
+    "collectedAt": "2026-12-15T05:14:58.465Z",
     "complete": true,
     "dhcp": {
      "relay": {
@@ -20264,7 +20303,7 @@
       ]
      }
     },
-    "previousElapsedMs": 381,
+    "previousElapsedMs": 305,
     "product": {
      "detected": true,
      "features": {
@@ -29663,8 +29702,8 @@
      }
     ],
     "readStats": {
-     "ms": 331,
-     "requests": 662,
+     "ms": 314,
+     "requests": 666,
      "settings": true
     },
     "routeTable": [
