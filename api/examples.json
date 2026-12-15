@@ -1987,5 +1987,71 @@
   "body": {
    "ifIndex": 4
   }
+ },
+ "POST /api/multicast/bridge-filtering": {
+  "body": {
+   "enabled": true
+  }
+ },
+ "POST /api/multicast/forwarding": {
+  "body": {
+   "vlan": 11,
+   "family": "ipv6",
+   "method": "ip-group"
+  }
+ },
+ "POST /api/multicast/router-port": {
+  "body": {
+   "vlan": 11,
+   "family": "ipv4",
+   "ifIndex": 4,
+   "state": "static"
+  }
+ },
+ "POST /api/multicast/forward-all": {
+  "body": {
+   "vlan": 11,
+   "ifIndex": 4,
+   "state": "forbidden"
+  }
+ },
+ "POST /api/multicast/unregistered": {
+  "body": {
+   "ifIndex": 4,
+   "mode": "filtering"
+  }
+ },
+ "POST /api/multicast/interface": {
+  "body": {
+   "family": "igmp",
+   "ifIndex": 4,
+   "version": 2,
+   "queryInterval": 200
+  }
+ },
+ "POST /api/multicast/proxy-routing": {
+  "body": {
+   "family": "igmp",
+   "enabled": true
+  }
+ },
+ "POST /api/multicast/proxy": {
+  "body": {
+   "family": "igmp",
+   "upstream": 100000,
+   "downstream": 4,
+   "protection": "disabled"
+  }
+ },
+ "POST /api/multicast/proxy/delete": {
+  "body": {
+   "family": "igmp",
+   "downstream": 4
+  },
+  "before": [
+   {
+    "route": "POST /api/multicast/proxy"
+   }
+  ]
  }
 }

@@ -426,6 +426,12 @@
     if (key === 'mstpvlan') { paintMstpVlanPanel(s, body, p); return; }
     if (key === 'pvstif') { paintPvstIfPanel(s, body, p); return; }
     if (key === 'pvstincon') { paintPvstInconPanel(s, body, p); return; }
+    if (key === 'mcprops') { paintMcPropsPanel(s, body, p); return; }
+    if (key === 'mcrouter') { paintMcRouterPanel(s, body, p); return; }
+    if (key === 'mcfwdall') { paintMcFwdAllPanel(s, body, p); return; }
+    if (key === 'mcunreg') { paintMcUnregPanel(s, body, p); return; }
+    if (key === 'igmpif' || key === 'mldif') { paintMcInterfacePanel(s, body, p, key === 'igmpif' ? 'igmp' : 'mld'); return; }
+    if (key === 'igmpproxy' || key === 'mldproxy') { paintMcProxyPanel(s, body, p, key === 'igmpproxy' ? 'igmp' : 'mld'); return; }
     if (key === 'timerange') { paintTimeRangePanel(s, body, p); return; }
     if (key === 'recurring') { paintRecurringPanel(s, body, p); return; }
     if (key === 'ripprops') { paintRipPropsPanel(s, body, p); return; }

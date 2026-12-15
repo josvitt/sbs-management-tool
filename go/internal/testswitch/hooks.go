@@ -71,6 +71,7 @@ func afterSet(s *Switch, vbs []Varbind) {
 	s.pnpAfterSet(vbs)
 	s.sshKeysAfterSet(vbs)
 	s.certsAfterSet(vbs)
+	s.mgmdAfterSet(vbs)
 	for _, vb := range vbs {
 		if vb.OID == sntpRestore && isNum(vb.Value, 1) {
 			s.restoreSntpServers()

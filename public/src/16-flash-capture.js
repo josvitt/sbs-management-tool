@@ -104,7 +104,9 @@
     // No panel of its own: Notification Filter draws from it (49-snmp-filter.js).
     snmpfilters: { state: '_snmpFilters', url: '/api/snmp/filters', collected: 'snmpfilters', words: 'the notification filters' },
     // No panel of its own: the RIPv2, Access List, ARP Proxy, Policy Based Routing and IPDT pages draw from it.
-    iprouting: { state: '_iprt', url: '/api/ip-routing/status', collected: 'iprouting', words: 'the IPv4 routing settings' }
+    iprouting: { state: '_iprt', url: '/api/ip-routing/status', collected: 'iprouting', words: 'the IPv4 routing settings' },
+    // No panel of its own: the Multicast pages beside IGMP and MLD Snooping draw from it (49-multicast.js).
+    mcastcfg: { state: '_mcast', url: '/api/multicast/status', collected: 'mcastcfg', words: 'the multicast settings' }
   };
 
   // A settings reader's data for a card drawn from it (SHARES_READER), or
