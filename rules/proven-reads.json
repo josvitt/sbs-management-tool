@@ -1617,7 +1617,16 @@
     ["rlLldpLoc4WirePowerPseSpPairOpStEn","1.3.6.1.4.1.9.6.1.101.110.1.5.1.1.4"],
     ["rlLldpV2AutoAdvManAddrOwnerIfId","1.3.6.1.4.1.9.6.1.101.110.1.7.1.1.4"],
     ["rlEeePortLldpLocalRx","1.3.6.1.4.1.9.6.1.101.149.4.1.5"],
-    ["rlEeePortLldpLocalRxEcho","1.3.6.1.4.1.9.6.1.101.149.4.1.6"]
+    ["rlEeePortLldpLocalRxEcho","1.3.6.1.4.1.9.6.1.101.149.4.1.6"],
+    ["vlanVoiceAutoOperSource","1.3.6.1.4.1.9.6.1.101.48.54.11.2.3"],
+    ["vlanVoiceAutoOperPriority","1.3.6.1.4.1.9.6.1.101.48.54.11.2.4"],
+    ["vlanVoiceAutoAgreedVlanLastChange","1.3.6.1.4.1.9.6.1.101.48.54.11.4"],
+    ["vlanAutoSurveillanceVlanId","1.3.6.1.4.1.9.6.1.101.48.80"],
+    ["vlanAutoSurveillanceAdminPriority","1.3.6.1.4.1.9.6.1.101.48.81"],
+    ["vlanAutoSurveillanceAgingTimeout","1.3.6.1.4.1.9.6.1.101.48.82"],
+    ["vlanAutoSurveillanceInterfaceEnable","1.3.6.1.4.1.9.6.1.101.48.84.1.1"],
+    ["vlanAutoSurveillanceInterfaceIsActive","1.3.6.1.4.1.9.6.1.101.48.84.1.2"],
+    ["rlStormCtrlRateLimCfgBurst","1.3.6.1.4.1.9.6.1.101.77.12.1.5"]
    ],
    "notProven": [
     ["rlSntpAuthenticationKeyState","1.3.6.1.4.1.9.6.1.101.92.2.2.13.1.3"],
@@ -1883,7 +1892,13 @@
     ["rlIpTrackingIpMappingVlanId","1.3.6.1.4.1.9.6.1.101.251.7.1.5"],
     ["rlIpTrackingIpMappingProbeTimeOut","1.3.6.1.4.1.9.6.1.101.251.7.1.6"],
     ["rlIpTrackingIpMappingEntryState","1.3.6.1.4.1.9.6.1.101.251.7.1.7"],
-    ["rlIpTrackingIpMappingSourceApp","1.3.6.1.4.1.9.6.1.101.251.7.1.8"]
+    ["rlIpTrackingIpMappingSourceApp","1.3.6.1.4.1.9.6.1.101.251.7.1.8"],
+    ["vlanAutoSurveillanceTrafficSourceDescription","1.3.6.1.4.1.9.6.1.101.48.83.1.3"],
+    ["vlanAutoSurveillanceTrafficSourceIsActive","1.3.6.1.4.1.9.6.1.101.48.83.1.4"],
+    ["vlanAutoSurveillanceTrafficSourceInterfaces","1.3.6.1.4.1.9.6.1.101.48.83.1.5"],
+    ["vlanAutoSurveillanceTrafficSourceRowStatus","1.3.6.1.4.1.9.6.1.101.48.83.1.6"],
+    ["snmpNotifyFilterMask","1.3.6.1.6.3.13.1.3.1.2"],
+    ["snmpNotifyFilterType","1.3.6.1.6.3.13.1.3.1.3"]
    ]
   },
   "C1300X": {
@@ -3069,7 +3084,22 @@
     ["rlQosSinglePolicerStatisticsInProfileCounterValue","1.3.6.1.4.1.9.6.1.101.88.35.2.1.1"],
     ["rlQosSinglePolicerStatisticsOutProfileCounterValue","1.3.6.1.4.1.9.6.1.101.88.35.2.1.3"],
     ["rlQosAggregatePolicerStatisticsInProfileCounterValue","1.3.6.1.4.1.9.6.1.101.88.35.3.1.1"],
-    ["rlQosAggregatePolicerStatisticsOutProfileCounterValue","1.3.6.1.4.1.9.6.1.101.88.35.3.1.3"]
+    ["rlQosAggregatePolicerStatisticsOutProfileCounterValue","1.3.6.1.4.1.9.6.1.101.88.35.3.1.3"],
+    ["vlanVoiceAutoOperSource","1.3.6.1.4.1.9.6.1.101.48.54.11.2.3"],
+    ["vlanVoiceAutoOperPriority","1.3.6.1.4.1.9.6.1.101.48.54.11.2.4"],
+    ["vlanVoiceAutoAgreedVlanLastChange","1.3.6.1.4.1.9.6.1.101.48.54.11.4"],
+    ["vlanAutoSurveillanceVlanId","1.3.6.1.4.1.9.6.1.101.48.80"],
+    ["vlanAutoSurveillanceAdminPriority","1.3.6.1.4.1.9.6.1.101.48.81"],
+    ["vlanAutoSurveillanceAgingTimeout","1.3.6.1.4.1.9.6.1.101.48.82"],
+    ["vlanAutoSurveillanceInterfaceEnable","1.3.6.1.4.1.9.6.1.101.48.84.1.1"],
+    ["vlanAutoSurveillanceInterfaceIsActive","1.3.6.1.4.1.9.6.1.101.48.84.1.2"],
+    ["rlStormCtrlRateLimCfgBurst","1.3.6.1.4.1.9.6.1.101.77.12.1.5"],
+    ["vlanAutoSurveillanceTrafficSourceDescription","1.3.6.1.4.1.9.6.1.101.48.83.1.3"],
+    ["vlanAutoSurveillanceTrafficSourceIsActive","1.3.6.1.4.1.9.6.1.101.48.83.1.4"],
+    ["vlanAutoSurveillanceTrafficSourceInterfaces","1.3.6.1.4.1.9.6.1.101.48.83.1.5"],
+    ["vlanAutoSurveillanceTrafficSourceRowStatus","1.3.6.1.4.1.9.6.1.101.48.83.1.6"],
+    ["snmpNotifyFilterMask","1.3.6.1.6.3.13.1.3.1.2"],
+    ["snmpNotifyFilterType","1.3.6.1.6.3.13.1.3.1.3"]
    ]
   }
  }

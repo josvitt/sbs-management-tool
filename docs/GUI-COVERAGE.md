@@ -153,12 +153,12 @@ Drops and hardware.
     - Protocol-Based Groups to VLAN | VLAN Management > VLAN Groups > Protocol-Based Groups to VLAN
   - Voice VLAN | VLAN Management > Voice VLAN
     - Properties | VLAN Management > Voice VLAN > Properties
-    - Auto Voice VLAN | **not in the app**
+    - Auto Voice VLAN | VLAN Management > Voice VLAN > Auto Voice VLAN
     - Telephony OUI | VLAN Management > Voice VLAN > Properties
     - Telephony OUI Interface | Port detail
-  - Auto-Surveillance VLAN | **not in the app**
-    - ASV General Settings | **not in the app**
-    - ASV Interface Settings | **not in the app**
+  - Auto-Surveillance VLAN | VLAN Management > Auto-Surveillance VLAN
+    - ASV General Settings | VLAN Management > Auto-Surveillance VLAN > ASV General Settings
+    - ASV Interface Settings | VLAN Management > Auto-Surveillance VLAN > ASV Interface Settings
   - Access Port Multicast TV VLAN | VLAN Management > Access Port Multicast TV VLAN
     - Multicast Group to VLAN | VLAN Management > Access Port Multicast TV VLAN > Multicast Group to VLAN
     - Port Multicast VLAN Membership | VLAN Management > Access Port Multicast TV VLAN > Port Multicast VLAN Membership
@@ -360,8 +360,8 @@ Drops and hardware.
     - Queue | Quality of Service > General > QoS Properties
     - CoS/802.1p to Queue | Quality of Service > General > CoS/802.1p to Queue
     - DSCP to Queue | Quality of Service > General > DSCP to Queue
-    - Bandwidth | **not in the app**
-    - Egress Shaping Per Queue | **not in the app**
+    - Bandwidth | Quality of Service > General > Bandwidth
+    - Egress Shaping Per Queue | Quality of Service > General > Egress Shaping Per Queue
     - VLAN Ingress Rate Limit | Quality of Service > General > VLAN Ingress Rate Limit
     - iSCSI | Quality of Service > General > iSCSI
     - TCP Congestion Avoidance | Quality of Service > General > QoS Properties (TCP congestion avoidance)
@@ -389,5 +389,5 @@ Drops and hardware.
   - Trap Settings | SNMP > Notification Recipients SNMPv1,2 (traps for failed sign-ins)
   - Notification Recipients SNMPv1,2 | SNMP > Notification Recipients SNMPv1,2
   - Notification Recipients SNMPv3 | SNMP > Notification Recipients SNMPv1,2 (the same list)
-  - Notification Filter | **not in the app**
+  - Notification Filter | SNMP > Notification Filter
 <!-- /gui-menu -->

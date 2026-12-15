@@ -1,0 +1,28 @@
+{
+ "name": "POST /api/asv/source",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/asv/source",
+  "body": {
+   "description": "cameras",
+   "source": "00:11:aa",
+   "target": {
+    "host": "192.0.2.10"
+   },
+   "type": "oui"
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "description": "cameras",
+   "key": "0.17.170.0.0.0.1",
+   "ok": true,
+   "refused": [],
+   "source": "00:11:aa",
+   "type": "oui",
+   "via": "createAndGo with the description"
+  }
+ }
+}

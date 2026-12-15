@@ -547,7 +547,8 @@
  "POST /api/qos/rate-limit": {
   "body": {
    "ifIndex": 1,
-   "rate": 100000
+   "rate": 100000,
+   "burst": 5000
   }
  },
  "POST /api/qos/queue-shaper": {
@@ -1791,6 +1792,81 @@
     "route": "POST /api/mcast-groups/ip"
    }
   ]
+ },
+ "POST /api/asv/settings": {
+  "body": {
+   "vlan": 1,
+   "cos": 4,
+   "aging": 60
+  }
+ },
+ "POST /api/asv/source": {
+  "body": {
+   "type": "oui",
+   "source": "00:11:aa",
+   "description": "cameras"
+  }
+ },
+ "POST /api/asv/source/change": {
+  "before": [
+   {
+    "route": "POST /api/asv/source",
+    "capture": {
+     "key": "key"
+    }
+   }
+  ],
+  "body": {
+   "description": "door"
+  }
+ },
+ "POST /api/asv/source/delete": {
+  "before": [
+   {
+    "route": "POST /api/asv/source",
+    "capture": {
+     "key": "key"
+    }
+   }
+  ],
+  "body": {}
+ },
+ "POST /api/asv/interface": {
+  "body": {
+   "ifIndex": 4,
+   "enabled": true
+  }
+ },
+ "POST /api/snmp/filter": {
+  "body": {
+   "name": "sbslab",
+   "subtree": "ip",
+   "included": true
+  }
+ },
+ "POST /api/snmp/filter/change": {
+  "before": [
+   {
+    "route": "POST /api/snmp/filter",
+    "capture": {
+     "key": "key"
+    }
+   }
+  ],
+  "body": {
+   "included": false
+  }
+ },
+ "POST /api/snmp/filter/delete": {
+  "before": [
+   {
+    "route": "POST /api/snmp/filter",
+    "capture": {
+     "key": "key"
+    }
+   }
+  ],
+  "body": {}
  },
  "POST /api/rip/properties": {
   "body": {
