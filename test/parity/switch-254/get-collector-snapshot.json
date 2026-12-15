@@ -8,7 +8,7 @@
  "expect": {
   "status": 200,
   "body": {
-   "at": 1797294975256,
+   "at": 1797311731670,
    "checks": {
     "alerts": [
      {
@@ -18,7 +18,7 @@
       "severity": "warning"
      }
     ],
-    "at": "2026-12-15T00:36:15.256Z",
+    "at": "2026-12-15T05:15:31.670Z",
     "scalars": {},
     "tables": {}
    },
@@ -9906,7 +9906,7 @@
      },
      "ports": []
     },
-    "collectedAt": "2026-12-15T00:36:14.963Z",
+    "collectedAt": "2026-12-15T05:15:31.459Z",
     "complete": true,
     "dhcp": {
      "relay": {
@@ -15040,6 +15040,53 @@
      },
      "units": []
     },
+    "mcastcfg": {
+     "bridgeFiltering": false,
+     "igmp": {
+      "defaults": {
+       "lastMemberInterval": 1000,
+       "maxResponse": 10,
+       "queryInterval": 125,
+       "robustness": 2,
+       "version": 3
+      },
+      "interfaces": [],
+      "proxies": [],
+      "proxyRouting": null,
+      "routerMode": null
+     },
+     "mld": {
+      "defaults": {
+       "lastMemberInterval": 1000,
+       "maxResponse": 10,
+       "queryInterval": 125,
+       "robustness": 2,
+       "version": 2
+      },
+      "interfaces": [],
+      "proxies": [],
+      "proxyRouting": null,
+      "routerMode": null
+     },
+     "unregFiltering": [],
+     "vlans": [
+      {
+       "ipv4": {
+        "forwarding": null,
+        "routerForbidden": [],
+        "routerLearned": [],
+        "routerStatic": []
+       },
+       "ipv6": {
+        "forwarding": null,
+        "routerForbidden": [],
+        "routerLearned": [],
+        "routerStatic": []
+       },
+       "vlan": 1
+      }
+     ]
+    },
     "mgmtSessions": [],
     "model": null,
     "modelPoe": null,
@@ -16763,7 +16810,7 @@
       "ports": []
      }
     },
-    "previousElapsedMs": 493,
+    "previousElapsedMs": 414,
     "product": {
      "detected": false,
      "features": {},
@@ -30408,8 +30455,8 @@
      }
     ],
     "readStats": {
-     "ms": 293,
-     "requests": 580,
+     "ms": 210,
+     "requests": 587,
      "settings": true
     },
     "routeTable": [
