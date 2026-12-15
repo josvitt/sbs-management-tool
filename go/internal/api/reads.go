@@ -49,6 +49,8 @@ func (s *Server) readRoutes() {
 	s.readRoute("/api/ipv6-config/status", func(r *reads.R, b map[string]any) (any, error) { return r.ReadIpv6Config() })
 	s.readRoute("/api/cdp/status", func(r *reads.R, b map[string]any) (any, error) { return r.ReadCdp() })
 	s.readRoute("/api/cdp/local", func(r *reads.R, b map[string]any) (any, error) { return r.ReadCdpLocal(b["ifIndex"]) })
+	s.readRoute("/api/lldp/status", func(r *reads.R, b map[string]any) (any, error) { return r.ReadLldpStatus() })
+	s.readRoute("/api/lldp/local", func(r *reads.R, b map[string]any) (any, error) { return r.ReadLldpLocal(b["ifIndex"]) })
 	s.readRoute("/api/neighbours/status", func(r *reads.R, b map[string]any) (any, error) { return r.ReadNeighbours() })
 	s.readRoute("/api/vlan-extras/status", func(r *reads.R, b map[string]any) (any, error) { return r.ReadVlanExtras() })
 	s.readRoute("/api/vlan-more/status", func(r *reads.R, b map[string]any) (any, error) { return r.ReadVlanMore() })
