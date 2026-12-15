@@ -5482,6 +5482,15 @@
       "content": {
        "application/json": {
         "schema": {
+         "type": "object",
+         "properties": {
+          "keys": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          }
+         },
          "additionalProperties": {
           "additionalProperties": {
            "properties": {
@@ -5570,8 +5579,7 @@
            "object",
            "string"
           ]
-         },
-         "type": "object"
+         }
         }
        }
       },
