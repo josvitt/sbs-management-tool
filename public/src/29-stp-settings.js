@@ -27,6 +27,8 @@
   const bridgePriorityOptions = () => Array.from({ length: 16 }, (_, k) => ({ label: String(k * 4096), value: String(k * 4096) }));
   const portPriorityOptions = () => Array.from({ length: 16 }, (_, k) => ({ label: String(k * 16), value: String(k * 16) }));
   const stpPerVlan = (mode) => mode === 'pvst' || mode === 'rapid-pvst';
+  // A port's BPDU Handling (rldot1dStpPortFilterBpdu), in the switch's words.
+  const STP_BPDU_WORDS = { global: 'Use global settings', filtering: 'Filtering', flooding: 'Flooding' };
   const edgeWord = (r) => (r.edge ? 'on' : (r.autoEdge ? 'auto' : 'off'));
 
   // ---- the port popout's Spanning tree tab ----
@@ -45,13 +47,18 @@
     const cost = textInput(r.adminCost == null ? '0' : String(r.adminCost), '0'); cost.size = 10;
     const edge = selectInput([{ label: 'On', value: 'on' }, { label: 'Automatic', value: 'auto' }, { label: 'Off', value: 'off' }], edgeWord(r));
     const guard = selectInput([{ label: 'On', value: '1' }, { label: 'Off', value: '0' }], r.bpduGuard ? '1' : '0');
+    const rootGuard = selectInput([{ label: 'On', value: '1' }, { label: 'Off', value: '0' }], r.rootGuard ? '1' : '0');
+    const bpdu = r.bpduHandling ? selectInput(Object.keys(STP_BPDU_WORDS).map((k) => ({ label: STP_BPDU_WORDS[k], value: k })), r.bpduHandling) : null;
     sec.body.appendChild(field('Spanning tree', on));
     sec.body.appendChild(field('Port priority', pri));
     sec.body.appendChild(field('Cost (0 = automatic)', cost));
     sec.body.appendChild(field('PortFast (edge port)', edge));
     sec.body.appendChild(field('BPDU guard', guard));
+    sec.body.appendChild(field('Root Guard', rootGuard));
+    if (bpdu) sec.body.appendChild(field('BPDU Handling', bpdu));
     sec.body.appendChild(el('div', 'card-sub', 'PortFast is for ports with a computer, phone or printer on them. ' +
-      'BPDU guard shuts the port down if a switch is plugged into it.'));
+      'BPDU guard shuts the port down if a switch is plugged into it. Root guard keeps the root of the tree from being reached through this port. ' +
+      'BPDU handling says what the port does with spanning tree frames while spanning tree is off on it.'));
     const { actions, apply } = applyActions('Apply');
     apply.addEventListener('click', (e) => {
       const c = Number(cost.value);
@@ -62,6 +69,8 @@
       if (c !== (r.adminCost == null ? 0 : r.adminCost)) body.cost = c;
       if (edge.value !== edgeWord(r)) { body.edge = edge.value === 'on'; body.autoEdge = edge.value === 'auto'; }
       if ((guard.value === '1') !== !!r.bpduGuard) body.bpduGuard = guard.value === '1';
+      if ((rootGuard.value === '1') !== !!r.rootGuard) body.rootGuard = rootGuard.value === '1';
+      if (bpdu && bpdu.value !== r.bpduHandling) body.bpduHandling = bpdu.value;
       if (Object.keys(body).length === 1) { toast('Nothing changed.', 'ok'); return; }
       panelWrite('stpsettings', e.currentTarget, s, '/api/stp/port', body, 'Apply', done);
     });
@@ -155,14 +164,23 @@
     const stpOff = d.enabled === false;
     const ownPri = (d.vlans || []).filter((v) => v.priority != null).length;
     const stpKept = !stpOff ? [] : [d.mode && d.mode !== 'rstp' && 'mode ' + (STP_MODE_WORDS[d.mode] || d.mode),
-      d.priority != null && d.priority !== 32768 && 'bridge priority ' + d.priority, ownPri && nOf(ownPri, 'VLAN') + ' with its own priority'];
+      d.priority != null && d.priority !== 32768 && 'bridge priority ' + d.priority, ownPri && nOf(ownPri, 'VLAN') + ' with its own priority',
+      d.loopbackGuard && 'loopback guard on', d.pathCost === 'short' && 'short path costs',
+      ...[['helloTime', 'hello time', 2], ['maxAge', 'max age', 20], ['forwardDelay', 'forward delay', 15]]
+        .filter(([k, , def]) => (d.timers || {})[k] != null && d.timers[k] !== def).map(([k, w]) => w + ' ' + d.timers[k] + ' s')];
     if (gateMoved(s, p, 'stp', [stpOff, stpKept])) return;
     const onRow = settingRow('on', 'Spanning tree', 'Stops loops when two cables join the same switches. Leave it on unless you know there is no loop.',
       d.enabled == null ? { v: 'Not reported' } : toggleCell(d.enabled, (btn) => panelWrite('stpsettings', btn, s, '/api/stp/enabled', { on: !d.enabled },
         (d.enabled ? 'Turn off' : 'Turn on') + ' spanning tree'), { danger: true, label: 'Spanning tree' }));
+    // BPDU Handling: what the switch does with BPDUs while spanning tree
+    // is off, so it shows only then (the switch's own page greys it while
+    // spanning tree is on).
+    const bpduRow = settingRow('bpdu', 'BPDU Handling', 'With spanning tree off, Filtering drops the spanning tree frames other switches send; Flooding passes them on like any other frame.',
+      d.filterBpdu == null ? { v: 'Not reported' } : { cellNode: selectSet([{ label: 'Filtering', value: '1' }, { label: 'Flooding', value: '0' }], d.filterBpdu ? '1' : '0',
+        (v, btn) => panelWrite('stpsettings', btn, s, '/api/stp/global', { filterBpdu: v === '1' }, 'Set BPDU handling'), 'BPDU handling'), sig: 'fb:' + d.filterBpdu });
     if (stpOff) {
-      mountSettings(body, s, p, 'stp:global', [onRow]);
-      if (!s._ktReconcile) body.appendChild(offNote('Turn on spanning tree to set its mode and bridge priority', stpKept));
+      mountSettings(body, s, p, 'stp:global', [onRow, bpduRow]);
+      if (!s._ktReconcile) body.appendChild(offNote('Turn on spanning tree to set its mode, bridge priority, loopback guard, path costs and timers', stpKept));
     } else mountSettings(body, s, p, 'stp:global', [
       onRow,
       settingRow('mode', 'Mode', 'Changing it makes every switch rebuild its tree, which stops traffic for a few seconds.',
@@ -170,8 +188,29 @@
       settingRow('pri', per === 'none' ? 'Bridge priority' : (per === 'vlan' ? 'Bridge priority (the switch)' : 'Bridge priority (every instance)'),
         'The switch with the lowest priority becomes the root bridge. 32768 is the default.' + (per === 'vlan' ? ' VLAN 1, and every VLAN without its own priority below, uses it.' : ''),
         { cellNode: selectSet(bridgePriorityOptions(), String(d.priority == null ? '' : d.priority),
-          (v, btn) => panelWrite('stpsettings', btn, s, '/api/stp/priority', { priority: Number(v) }, 'Set the priority'), 'Bridge priority'), sig: 'p:' + d.priority })
+          (v, btn) => panelWrite('stpsettings', btn, s, '/api/stp/priority', { priority: Number(v) }, 'Set the priority'), 'Bridge priority'), sig: 'p:' + d.priority }),
+      settingRow('lbg', 'STP Loopback Guard', 'A port that stops hearing the switch on the other end is held blocked instead of forwarding, so a one-way link cannot make a loop. Off by default.',
+        toggleCell(d.loopbackGuard, (btn) => panelWrite('stpsettings', btn, s, '/api/stp/global', { loopbackGuard: !d.loopbackGuard },
+          (d.loopbackGuard ? 'Turn off' : 'Turn on') + ' loopback guard'), { label: 'STP Loopback Guard' })),
+      settingRow('cost', 'Path Cost Default Values', 'How an automatic port cost is worked out from its speed. Long (the default) tells 1, 10 and 25 Gb/s apart; Short is for a network of older switches that use it.',
+        d.pathCost == null ? { v: 'Not reported' } : { cellNode: selectSet([{ label: 'Short', value: 'short' }, { label: 'Long', value: 'long' }], d.pathCost,
+          (v, btn) => panelWrite('stpsettings', btn, s, '/api/stp/global', { pathCost: v }, 'Set the path cost'), 'Path cost default values'), sig: 'pc:' + d.pathCost })
     ]);
+    // ---- Bridge Settings: the timers this switch hands out while it is
+    // the root. 802.1D holds them to 2 x (Forward Delay - 1) >= Max Age >=
+    // 2 x (Hello Time + 1); the server checks that before sending.
+    if (!stpOff) {
+      const tm = d.timers || {};
+      const timer = (key, title, desc, min, max) => settingRow('t:' + key, title, desc + ' Range ' + min + ' to ' + max + ' seconds.',
+        tm[key] == null ? { v: 'Not reported' } : { cellNode: numberSet(tm[key], min, max,
+          (n, btn) => panelWrite('stpsettings', btn, s, '/api/stp/global', { [key]: n }, 'Set ' + title.toLowerCase()), title, 's'), sig: key + ':' + tm[key] });
+      sub('Bridge Settings', 'Used by every switch in the tree while this one is the root.');
+      mountSettings(body, s, p, 'stp:bridge', [
+        timer('helloTime', 'Hello Time', 'How often the root sends its spanning tree frames. Default 2.', 1, 10),
+        timer('maxAge', 'Max Age', 'How long a switch keeps the root\u2019s last frame before it looks for a new path. Default 20; at least 2 \u00d7 (Hello Time + 1).', 6, 40),
+        timer('forwardDelay', 'Forward Delay', 'How long a port listens, then learns, before it forwards. Default 15; Max Age is at most 2 \u00d7 (Forward Delay \u2212 1).', 4, 30)
+      ]);
+    }
 
     // ---- per VLAN or per instance ----
     // Per VLAN (PVST): a VLAN's own priority is a row of its own, made and
@@ -203,14 +242,14 @@
     // ---- per port ----
     sub('Ports', 'To change PortFast, BPDU guard or on and off for many ports at once, use Ports > Every port.');
     const ports = d.ports || [];
-    mountInto(body, s, p, 'stp:ports', ['Port', 'Spanning tree', 'Priority', 'Cost', 'PortFast', 'BPDU guard', ''], ports.map((r) => {
+    mountInto(body, s, p, 'stp:ports', ['Port', 'Spanning tree', 'Priority', 'Cost', 'PortFast', 'BPDU guard', 'Root guard', 'BPDU handling', ''], ports.map((r) => {
       const name = r.ifIndex == null ? 'port ' + r.port : portNameOf(s, r.ifIndex);
       return {
         key: 'p:' + r.port,
         cells: [{ v: name, mono: true }, onOffCell(r.enabled), { v: r.priority == null ? '\u2014' : String(r.priority), mono: true },
           { v: r.adminCost ? String(r.adminCost) : (r.cost == null ? 'Automatic' : r.cost + ' (auto)'), mono: true },
           { v: r.edge ? 'On' : (r.autoEdge ? 'Automatic' : 'Off') },
-          onOffCell(r.bpduGuard),
+          onOffCell(r.bpduGuard), onOffCell(r.rootGuard), { v: STP_BPDU_WORDS[r.bpduHandling] || '\u2014' },
           r.ifIndex == null ? { v: '' } : { cellNode: actGroup([actBtn('Change', () => openTabbedPopout(s, name + ' · spanning tree', [stpPortTab(s, r.ifIndex)], []))]), sig: 'chg' }]
       };
     }));

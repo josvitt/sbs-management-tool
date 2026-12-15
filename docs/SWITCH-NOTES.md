@@ -2091,6 +2091,46 @@ test (43 of 43 checks, RESTORED OK).
   bindings appeared in `.4.7`: the lab has no IPv6 hosts on that VLAN, so the
   binding and prefix tables are proven empty, not proven with rows.
 
+## STP global and bridge settings, LLDP Properties and Port Settings link fields
+
+Proven on .253 (C1300-24MGP-4X, 4.1.9.92) on 14 Dec 2026 with the
+`page-settings` lab test (45 of 45 checks, RESTORED OK, nothing saved, no reboot). The running
+config had unsaved changes before the test (pre-existing) and after.
+
+- STP global (`rlStp` `.57.2`): `.25` loopback guard and `.21` BPDU handling
+  while STP is off (TruthValue: 1 filtering, 2 flooding) are taken and read back.
+  `dot1dStpPathCostDefault` (`17.2.18`: 1 short, 2 long) is taken.
+- Bridge timers (`17.2.12` max age, `.13` hello, `.14` forward delay) are in
+  hundredths of a second. The app holds the 802.1D rule
+  2 x (forward delay - 1) >= max age >= 2 x (hello + 1) itself, against the
+  current values, before sending (a max age of 40 is stopped by the app; what
+  the switch answers to it was not tried). All changed timers go in one PDU:
+  max age 18 with forward delay 14, from 20 and 16, is taken in one PDU.
+- STP per port (`rlStpPort` `.57.2.13.1`, indexed by bridge port): column 9 root
+  guard (TruthValue) and column 4 BPDU handling (0 flooding, 1 filtering,
+  2 use global) are taken.
+- LLDP (`lldpConfig` 1.0.8802.1.1.2.1.1): `.1` TLV advertise interval 5-32768,
+  `.2` hold multiplier 2-10, `.3` reinit delay 1-10, `.4` transmit delay 1-8192,
+  `.5` notification interval 5-3600. The app stops a transmit delay above a
+  quarter of the advertise interval before sending (802.1AB rule; the switch's
+  own answer was not tried). Interval 40 with delay 10 is taken in one PDU. `rlLldp`
+  `.110.1.1.3` frames handling while LLDP is off (1 filtering, 2 flooding),
+  `.110.1.1.5` chassis ID (4 MAC address, 7 host name) and
+  `lldpXMedFastStartRepeatCount` (Unsigned32, 1-10) are taken.
+- Port Settings link fields (`swIfTable` `.43.1.1`, by ifIndex):
+  - `.45` preference mode (1 master, 2 slave) and `ifLinkUpDownTrapEnable`
+    (1 on, 2 off) are taken.
+  - `.40` auto advertisement is a 3-byte bit list (bit 0 = default / max
+    capability, then 10 half, 10 full, 100 half, 100 full, 1000 full, ...). The
+    switch's own value on a port is `bd0000` (default plus every speed the port
+    has, `.46` = `3d0000`). Writing `800000` (default alone) is taken and reads
+    back as `bd0000`. A single speed (`050000`) is taken and reads back as sent.
+    `.41` (operational advertisement) reads `400000` (unknown) while the link is down.
+  - `.5` back pressure (1 on, 2 off): refused with GeneralError while EEE is on
+    for the port ("EEE Enable prevents executing BackPressure Enable"). With
+    EEE off on the port, back pressure 1 and back to 2 are taken. The app
+    locks the field with that reason while the port's EEE is on.
+
 ## Statistics under Watch (`reads/stats.go`, `health/collect.go`, `45-statistics.js`)
 
 From the full OID survey of .253 (C1300-24MGP-4X, 4.1.9.92, 11 to 13 Dec 2026),
