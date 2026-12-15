@@ -65,7 +65,7 @@ func (r *R) presentBridgePorts() ([]int, error) {
 
 // ReadStp is readStp: everything the Spanning tree panel shows.
 func (r *R) ReadStp() (any, error) {
-	s, err := r.GetScalars(stpScalars, 0)
+	s, err := r.GetScalars(append(append([]KV{}, stpScalars...), mstpScalars...), 0)
 	if err != nil {
 		return nil, err
 	}
@@ -160,6 +160,12 @@ func (r *R) ReadStp() (any, error) {
 		// The Bridge Settings timers in seconds (the switch holds hundredths).
 		"timers": M{"maxAge": centi(s["maxAge"]), "helloTime": centi(s["helloTime"]), "forwardDelay": centi(s["forwardDelay"])},
 		"ports":  ports, "vlans": vlans, "instances": instances,
+		"mstp": r.readMstp(s, len(instRows) > 0, keys, func(port int) any {
+			if c := colsOr(ifOf, strconv.Itoa(port)); c[2] != nil {
+				return jnum(Number(c[2]))
+			}
+			return nil
+		}),
 	}, nil
 }
 
