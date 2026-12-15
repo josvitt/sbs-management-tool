@@ -2650,6 +2650,10 @@ with that warning, before it changes this setting or reapplies the macros.
   type Unknown is not user configurable"). Going back is
   `rlAutoSmartPortSetLearntPortType` (column 9) = 1: the type became the learnt
   type (default), column 6 went back to 1 and column 7 to `no_printer`.
+  The switch answers SetLearnt before the `no_printer` macro has run: for
+  about a second column 6 still reads 2, and a write to column 2 then is
+  refused ResourceUnavailable (lab run, 15 Dec 2026). The app waits up to
+  10 s for column 6 to leave 2 and writes column 2 only when it is not 1.
   Column 2 = 2 then 1 was taken (column 6 became 4). Column 4 = 2 was refused:
   "SSD: Access is not allowed, Permit Access on current management channel is
   lower then plaintext" (over SNMPv2c; the cause is the switch's secure
