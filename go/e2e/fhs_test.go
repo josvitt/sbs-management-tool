@@ -36,19 +36,26 @@ func TestFHSSetsALimitAndTakesItOff(t *testing.T) {
 	p := open(t)
 	openSection(p, "Security", "IPv6 First Hop Security", "FHS Settings")
 	p.GetByRole("switch", Name("Neighbor binding on VLAN 12"), Exact()).Click()
-	box := p.GetByRole("spinbutton", Name("Most entries per VLAN"))
-	box.ToHaveValue("")
-	box.Fill("100")
+	// The switch's own pair: No Limit, or User Defined, which opens the box.
 	row := p.GetByRole("row", Name(R(`^Most entries per VLAN`)))
+	box := row.GetByRole("spinbutton", Name("Most entries per VLAN"))
+	row.GetByRole("button", Name("No Limit")).ToHaveAttribute("aria-pressed", "true")
+	box.ToBeDisabled()
+	row.GetByRole("button", Name("User Defined")).Click()
+	box.Fill("100")
 	row.GetByRole("button", Name("Set")).Click()
-	// Once the switch reads back 100, an empty box is "No limit" again.
+	// Once the switch reads back 100, No Limit takes it off again.
 	p.Eventually(10*time.Second, func() {
-		box.Fill("")
+		row.GetByRole("button", Name("User Defined")).Within(300*time.Millisecond).ToHaveAttribute("aria-pressed", "true")
+		row.GetByRole("button", Name("No Limit")).Click()
 		row.GetByRole("button", Name("Set")).Within(300 * time.Millisecond).ToBeEnabled()
 	})
 	row.GetByRole("button", Name("Set")).Click()
-	row.GetByRole("button", Name("Set")).ToBeDisabled()
-	box.ToHaveValue("")
+	p.Eventually(10*time.Second, func() {
+		row.GetByRole("button", Name("No Limit")).Within(300*time.Millisecond).ToHaveAttribute("aria-pressed", "true")
+		row.GetByRole("button", Name("Set")).Within(300 * time.Millisecond).ToBeDisabled()
+	})
+	box.ToBeDisabled()
 }
 
 func TestFHSSetsTheManagedFlagCheck(t *testing.T) {

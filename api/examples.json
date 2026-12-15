@@ -1338,6 +1338,81 @@
    ]
   ]
  },
+ "POST /api/vlan-more/private": {
+  "body": {
+   "primary": 10,
+   "isolated": 11,
+   "shared": "12"
+  }
+ },
+ "POST /api/vlan-more/private/remove": {
+  "body": {
+   "primary": 10
+  },
+  "before": [
+   {
+    "route": "POST /api/vlan-more/private"
+   }
+  ]
+ },
+ "POST /api/vlan-more/tv-group/add": {
+  "body": {
+   "vlan": 10,
+   "start": "239.255.0.1",
+   "size": 4
+  }
+ },
+ "POST /api/vlan-more/tv-group/remove": {
+  "body": {
+   "vlan": 10,
+   "start": "239.255.0.1"
+  },
+  "before": [
+   {
+    "route": "POST /api/vlan-more/tv-group/add"
+   }
+  ]
+ },
+ "POST /api/vlan-more/tv-access": {
+  "body": {
+   "ifIndex": 4,
+   "vlan": 10
+  }
+ },
+ "POST /api/vlan-more/cpe/add": {
+  "body": {
+   "cpe": 300,
+   "vlan": 10
+  }
+ },
+ "POST /api/vlan-more/cpe/remove": {
+  "body": {
+   "cpe": 300
+  },
+  "before": [
+   {
+    "route": "POST /api/vlan-more/cpe/add"
+   }
+  ]
+ },
+ "POST /api/vlan-more/tv-customer": {
+  "body": {
+   "ifIndex": 4,
+   "vlans": "10"
+  },
+  "varbinds": [
+   [
+    "1.3.6.1.4.1.9.6.1.101.48.22.1.1.4",
+    2,
+    15
+   ]
+  ]
+ },
+ "POST /api/vlan-more/tunnel-cos": {
+  "body": {
+   "cos": 3
+  }
+ },
  "POST /api/admin/time-range/change": {
   "body": {
    "name": "office",

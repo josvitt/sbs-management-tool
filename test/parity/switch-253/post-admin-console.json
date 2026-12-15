@@ -1,0 +1,25 @@
+{
+ "name": "POST /api/admin/console",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/admin/console",
+  "body": {
+   "auto": false,
+   "baud": 9600,
+   "target": {
+    "host": "192.0.2.10",
+    "port": 161,
+    "version": "2c"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "refused": [],
+   "via": "one PDU"
+  }
+ }
+}

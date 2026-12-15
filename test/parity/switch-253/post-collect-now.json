@@ -13,7 +13,7 @@
  "expect": {
   "status": 200,
   "body": {
-   "at": 1797298520604,
+   "at": 1797311136589,
    "checks": {
     "alerts": [
      {
@@ -23,7 +23,7 @@
       "severity": "warning"
      }
     ],
-    "at": "2026-12-15T01:35:20.604Z",
+    "at": "2026-12-15T05:05:36.589Z",
     "scalars": {},
     "tables": {}
    },
@@ -7320,7 +7320,7 @@
       }
      ]
     },
-    "collectedAt": "2026-12-15T01:35:20.344Z",
+    "collectedAt": "2026-12-15T05:05:36.301Z",
     "complete": true,
     "dhcp": {
      "relay": {
@@ -20292,7 +20292,7 @@
       ]
      }
     },
-    "previousElapsedMs": 267,
+    "previousElapsedMs": 294,
     "product": {
      "detected": true,
      "features": {
@@ -29691,8 +29691,8 @@
      }
     ],
     "readStats": {
-     "ms": 260,
-     "requests": 657,
+     "ms": 288,
+     "requests": 663,
      "settings": true
     },
     "routeTable": [
@@ -35402,6 +35402,177 @@
       "subnet": []
      }
     },
+    "vlanMore": {
+     "mapping": {
+      "cos": 5,
+      "max": 0,
+      "maxAfterReset": 0,
+      "oneToOne": [],
+      "tunnel": []
+     },
+     "private": {
+      "unassociated": [],
+      "vlans": []
+     },
+     "tv": {
+      "cpe": [],
+      "groups": [],
+      "ports": [
+       {
+        "ifIndex": 1,
+        "mode": 11,
+        "tvVlan": 0
+       },
+       {
+        "ifIndex": 2,
+        "mode": 11,
+        "tvVlan": 0
+       },
+       {
+        "ifIndex": 3,
+        "mode": 11,
+        "tvVlan": 0
+       },
+       {
+        "ifIndex": 4,
+        "mode": 11,
+        "tvVlan": 0
+       },
+       {
+        "ifIndex": 5,
+        "mode": 11,
+        "tvVlan": 0
+       },
+       {
+        "ifIndex": 6,
+        "mode": 11,
+        "tvVlan": 0
+       },
+       {
+        "ifIndex": 7,
+        "mode": 11,
+        "tvVlan": 0
+       },
+       {
+        "ifIndex": 8,
+        "mode": 11,
+        "tvVlan": 0
+       },
+       {
+        "ifIndex": 9,
+        "mode": 11,
+        "tvVlan": 0
+       },
+       {
+        "ifIndex": 10,
+        "mode": 11,
+        "tvVlan": 0
+       },
+       {
+        "ifIndex": 11,
+        "mode": 11,
+        "tvVlan": 0
+       },
+       {
+        "ifIndex": 12,
+        "mode": 11,
+        "tvVlan": 0
+       },
+       {
+        "ifIndex": 13,
+        "mode": 11,
+        "tvVlan": 0
+       },
+       {
+        "ifIndex": 14,
+        "mode": 11,
+        "tvVlan": 0
+       },
+       {
+        "ifIndex": 15,
+        "mode": 11,
+        "tvVlan": 0
+       },
+       {
+        "ifIndex": 16,
+        "mode": 11,
+        "tvVlan": 0
+       },
+       {
+        "ifIndex": 17,
+        "mode": 11,
+        "tvVlan": 0
+       },
+       {
+        "ifIndex": 18,
+        "mode": 11,
+        "tvVlan": 0
+       },
+       {
+        "ifIndex": 19,
+        "mode": 11,
+        "tvVlan": 0
+       },
+       {
+        "ifIndex": 20,
+        "mode": 11,
+        "tvVlan": 0
+       },
+       {
+        "ifIndex": 21,
+        "mode": 11,
+        "tvVlan": 0
+       },
+       {
+        "ifIndex": 22,
+        "mode": 11,
+        "tvVlan": 0
+       },
+       {
+        "ifIndex": 23,
+        "mode": 12
+       },
+       {
+        "ifIndex": 24,
+        "mode": 12
+       },
+       {
+        "ifIndex": 49,
+        "mode": 11,
+        "tvVlan": 0
+       },
+       {
+        "ifIndex": 50,
+        "mode": 11,
+        "tvVlan": 0
+       },
+       {
+        "ifIndex": 51,
+        "mode": 11,
+        "tvVlan": 0
+       },
+       {
+        "ifIndex": 52,
+        "mode": 11,
+        "tvVlan": 0
+       },
+       {
+        "ifIndex": 1000,
+        "mode": 11,
+        "tvVlan": 0
+       }
+      ]
+     },
+     "vlans": [
+      1,
+      10,
+      11,
+      12,
+      123,
+      998,
+      999
+     ]
+    },
     "vlans": [
      {
       "index": "1",
@@ -38277,7 +38448,7 @@
     "configSaved": false,
     "cpu": 7,
     "cpuPps": 1,
-    "ms": 3,
+    "ms": 0,
     "poeW": 13,
     "reachable": true,
     "uptime": 239218000
