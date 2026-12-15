@@ -2426,6 +2426,58 @@ read-outs (RESTORED OK, unsaved 2 before and after, nothing saved).
   15 Dec 2026 (20 of 20 checks, RESTORED OK, unsaved 2 before and after):
   every write took one PDU with no refusals.
 
+## Smartport pages (`reads/smartport.go`, `50-smartport.js`)
+
+Properties, Smartport Type Settings and Interface Settings, from
+CISCOSB-autosmartports-MIB `rlAutoSmartportsMib` (`…101.150.1`). Read on .253
+(C1300-24MGP-4X, 4.1.9.92) on 15 Dec 2026 with `smartport-probe`.
+
+**Never turn Auto Smartport on on the lab switch.** `rlAutoSmartPortAdminStatus`
+(`.1.0`: 1 enabled, 2 disabled, 3 controlled, the page's "Enable by Auto Voice
+VLAN") = 1 made the switch apply the Switch macro at once to Po1, whose learnt
+type (`.8.1.5.1000`) is Switch because the uplink's neighbour says so over
+CDP/LLDP. The uplink's configuration changed and the lab lost the switch for
+about five minutes, until Joe put the uplink back by hand. The app asks twice,
+with that warning, before it changes this setting or reapplies the macros.
+
+- `.2.0` operational status (1 on, 2 off); `.5.0` the detection methods, BITS
+  `c0` = CDP (`80`) and LLDP (`40`); `.11.0` busy.
+- `rlAutoSmartPortTypesTable` (`.6.1`, by type 1 to 13: unknown, default,
+  printer, desktop, guest, server, host, ip camera, ip phone, ip phone +
+  desktop, switch, router, ap). Column 2 is the type's status: on .253 the
+  six types Properties can tick (host, ip phone, ip phone + desktop, switch,
+  router, ap) read 1 (detected) or 2 (not: host and router), the others 3
+  (default). Column 3 is the macro's name (`printer` … `ap`), column 6 1 for
+  built-in. Columns 4 and 5 (revert macro, revert parameters) read 2; 5 = 1 is
+  Restore Defaults and was taken.
+- `rlAutoSmartPortMacrosParamTable` (`.7.1`): index type . macro type (1
+  built-in) . the parameter name's bytes, **with no length before them**
+  (`3.1.36.110.97…` is printer's `$native_vlan`). Column 4 is the value as
+  text (`1`, `10`), column 3 the order (3, middle, on every row). Built-in
+  parameters: `$native_vlan` on every type (1), `$max_hosts` (10) on desktop,
+  server, host and both phone types, `$voice_vlan` (1) on the phone types.
+  A value write could not be tried (the switch was cut off at the time).
+- `rlAutoSmartPortPortsTable` (`.8.1`) has a row for all 424 ifIndexes; the app
+  reads the present ports and LAGs only. Column 2 the port's Auto Smartport
+  (1 on, the default), 3 its type, 4 persistence (1 persistent on every port),
+  5 the learnt type, 6 how the type came (1 default, 2 configuration, 3
+  persistency, 4 learning), 7 the last macro run, 8 the failed command number.
+- On gi1/0/4: column 3 = 3 (printer) ran the printer macro and set column 6 to
+  2 and column 7 to `printer`. Column 3 = 2 (default) is refused ("Only unknown
+  type can be changed to default manually") and = 1 is refused ("Smart port
+  type Unknown is not user configurable"). Going back is
+  `rlAutoSmartPortSetLearntPortType` (column 9) = 1: the type became the learnt
+  type (default), column 6 went back to 1 and column 7 to `no_printer`.
+  Column 2 = 2 then 1 was taken (column 6 became 4). Column 4 = 2 was refused:
+  "SSD: Access is not allowed, Permit Access on current management channel is
+  lower then plaintext" (over SNMPv2c; the cause is the switch's secure
+  sensitive data rules, not the MIB). Column 4 = 1 was taken.
+- `rlAutoSmartPortParamsTable` (`.9.1`) is empty and its value column answers
+  NotWritable, so the app sets no per-port parameters.
+- Reapply is `rlAutoSmartTrunkRefreshTable` (`.10.1`, index type . ifIndex):
+  createAndGo on `.3.11.0` and `.3.1.0` (switch, and all three types, every
+  port) was taken and the row is gone at once.
+
 ## Multicast group address tables and PVST interface columns (`reads/mcastgroups*.go`, `reads/pvst.go`)
 
 C1300-24MGP-4X (.253), firmware 4.1.9.92, 15 Dec 2026, lab tests `mcast-groups`, `mcast-groups-probe` and `pvst-ports-probe`.
