@@ -223,6 +223,16 @@
     // page puts them together. ARP inspection and IP source guard ride the
     // same card for now.
     { key: 'dhcp', title: 'DHCP Relay', page: 'dhcpsrv', needs: () => true },
+    // DHCP Snooping/Relay's Option 82 Settings, UDP Relay/IP Helper and the
+    // DHCP Server pages, from the dhcpserver reader (49-dhcp-server.js).
+    { key: 'opt82', title: 'Option 82 Settings', page: 'opt82', needs: () => true },
+    { key: 'udprelay', title: 'UDP Relay/IP Helper', page: 'udprelay', untitled: true, needs: () => true },
+    { key: 'dhcpsprops', title: 'Properties', page: 'dhcpsprops', needs: () => true },
+    { key: 'dhcpspools', title: 'Network Pools', page: 'dhcpspools', untitled: true, needs: () => true },
+    { key: 'dhcpsexcl', title: 'Excluded Addresses', page: 'dhcpsexcl', untitled: true, needs: () => true },
+    { key: 'dhcpshosts', title: 'Static Hosts', page: 'dhcpshosts', untitled: true, needs: () => true },
+    { key: 'dhcpsopts', title: 'DHCP Options', page: 'dhcpsopts', untitled: true, needs: () => true },
+    { key: 'dhcpsbind', title: 'Address Binding', page: 'dhcpsbind', untitled: true, needs: () => true },
 
     // ---- Security ----
     { key: 'aaa', title: '802.1X and sign-in servers', page: 'dot1x', needs: () => true },
@@ -1539,7 +1549,15 @@
     mstpprops: [],
     mstpinst: [],
     mstpif: [],
-    mstpvlan: []
+    mstpvlan: [],
+    opt82: [],
+    udprelay: ['sviAddrs'],
+    dhcpsprops: [],
+    dhcpspools: [],
+    dhcpsexcl: [],
+    dhcpshosts: [],
+    dhcpsopts: [],
+    dhcpsbind: []
   };
   function panelDependsOn(key, changedTables) {
     const deps = PANEL_TABLE_DEPS[key];

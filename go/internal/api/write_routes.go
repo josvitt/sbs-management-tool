@@ -28,6 +28,7 @@ func (s *Server) writeRoutes() {
 	s.adminWrites()
 	s.macTableWrites()
 	s.cdpWrites()
+	s.dhcpServerWrites()
 }
 
 // localAddressFor is this machine's own
@@ -683,4 +684,50 @@ func (s *Server) macTableWrites() {
 	w("/api/mac-tables/reserved/delete", "Reserved MAC address deleted", func(r *R, b map[string]any) (M, error) {
 		return r.DeleteReserved(pick(b, "mac", "frameType", "protocol"))
 	})
+}
+
+// The DHCP Server pages, Option 82 Settings and UDP Relay/IP Helper
+// (reads/dhcpserver_write.go).
+var dhcpServerUserError = regexp.MustCompile(`must|There is no|already|Give |not bound|belongs to|is not excluded|Name a|relayed by`)
+
+func (s *Server) dhcpServerWrites() {
+	w := func(path, what string, fn writeFn) {
+		s.writeRoute("dhcpserver", path, what, fn, dhcpServerUserError, nil)
+	}
+	type M = reads.M
+	type R = reads.R
+	poolKeys := []string{"name", "subnet", "mask", "start", "end", "lease", "router", "routerIp", "dns", "domain", "netbios", "nodeType", "timeServer", "nextServer", "nextServerName", "bootfile"}
+	hostKeys := []string{"name", "ip", "mask", "idType", "id", "clientName", "router", "routerIp", "dns", "domain", "netbios", "nodeType", "timeServer", "nextServer", "nextServerName", "bootfile"}
+	w("/api/dhcp-server/enable", "DHCP server turned on or off", func(r *R, b map[string]any) (M, error) { return r.SetDhcpServerEnabled(reads.Truthy(b["enabled"])) })
+	w("/api/dhcp-server/pool", "DHCP network pool added", func(r *R, b map[string]any) (M, error) { return r.SetDhcpPool(pool(b, poolKeys), false) })
+	w("/api/dhcp-server/pool/change", "DHCP network pool changed", func(r *R, b map[string]any) (M, error) { return r.SetDhcpPool(pool(b, poolKeys), true) })
+	w("/api/dhcp-server/pool/delete", "DHCP network pool deleted", func(r *R, b map[string]any) (M, error) { return r.DeleteDhcpPool(b["name"]) })
+	w("/api/dhcp-server/excluded", "DHCP excluded range added", func(r *R, b map[string]any) (M, error) { return r.AddDhcpExcluded(pick(b, "start", "end")) })
+	w("/api/dhcp-server/excluded/delete", "DHCP excluded range deleted", func(r *R, b map[string]any) (M, error) { return r.DeleteDhcpExcluded(pick(b, "start", "end")) })
+	w("/api/dhcp-server/host", "DHCP static host added", func(r *R, b map[string]any) (M, error) { return r.SetDhcpHost(pick(b, hostKeys...), false) })
+	w("/api/dhcp-server/host/change", "DHCP static host changed", func(r *R, b map[string]any) (M, error) { return r.SetDhcpHost(pick(b, hostKeys...), true) })
+	w("/api/dhcp-server/host/delete", "DHCP static host deleted", func(r *R, b map[string]any) (M, error) { return r.DeleteDhcpHost(b["name"]) })
+	w("/api/dhcp-server/option", "DHCP option added", func(r *R, b map[string]any) (M, error) {
+		return r.AddDhcpOption(pick(b, "pool", "code", "type", "value", "description"))
+	})
+	w("/api/dhcp-server/option/delete", "DHCP option deleted", func(r *R, b map[string]any) (M, error) { return r.DeleteDhcpOption(pick(b, "pool", "code")) })
+	w("/api/dhcp-server/binding/delete", "DHCP address binding deleted", func(r *R, b map[string]any) (M, error) { return r.DeleteDhcpBinding(b["ip"]) })
+	w("/api/dhcp-server/option82", "Option 82 settings changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetOption82(pick(b, "insertion", "tokenFormat", "circuitId", "remoteId"))
+	})
+	w("/api/udp-relay", "UDP relay added", func(r *R, b map[string]any) (M, error) {
+		return r.AddUdpRelay(pick(b, "source", "port", "destination"))
+	})
+	w("/api/udp-relay/delete", "UDP relay deleted", func(r *R, b map[string]any) (M, error) {
+		return r.DeleteUdpRelay(pick(b, "source", "port", "destination"))
+	})
+}
+
+// pool is pick, keeping a lease of null (infinite) as given.
+func pool(b map[string]any, keys []string) map[string]any {
+	out := pick(b, keys...)
+	if v, ok := b["lease"]; ok {
+		out["lease"] = v
+	}
+	return out
 }

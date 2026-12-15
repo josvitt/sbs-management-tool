@@ -40,7 +40,7 @@ func dos() []testswitch.Varbind {
 
 func TestDHCPRelayAddsAServerAndAVLAN(t *testing.T) {
 	p := open(t, relay()...)
-	openSection(p, "IPv4 Configuration", "DHCP Snooping/Relay")
+	openSection(p, "IPv4 Configuration", "DHCP Snooping/Relay", "Properties")
 	p.GetByRole("row", Name(R(`^192\.0\.2\.3`))).ToBeVisible()
 	p.GetByRole("textbox", Name("DHCP server IP address")).Fill("192.0.2.67")
 	p.GetByRole("button", Name("Add server")).Click()
@@ -53,7 +53,7 @@ func TestDHCPRelayAddsAServerAndAVLAN(t *testing.T) {
 
 func TestDHCPRelayRefusesABadServer(t *testing.T) {
 	p := open(t, relay()...)
-	openSection(p, "IPv4 Configuration", "DHCP Snooping/Relay")
+	openSection(p, "IPv4 Configuration", "DHCP Snooping/Relay", "Properties")
 	p.GetByRole("textbox", Name("DHCP server IP address")).Fill("192.0.2.300")
 	p.GetByRole("button", Name("Add server")).Click()
 	p.GetByText("Give the server as an IPv4 address like 192.0.2.67.").ToBeVisible()
@@ -90,7 +90,7 @@ func TestDoSOffNamesWhatItKeeps(t *testing.T) {
 // With DHCP relay off, its servers and VLANs are hidden and counted.
 func TestDHCPRelayOffHidesItsServers(t *testing.T) {
 	p := open(t, over(relay(), v(vendor+".38.25.0", tInt, 2))...)
-	openSection(p, "IPv4 Configuration", "DHCP Snooping/Relay")
+	openSection(p, "IPv4 Configuration", "DHCP Snooping/Relay", "Properties")
 	p.GetByText(R(`Turn on DHCP relay to choose its servers .* Kept for when it is on: 1 server; 1 VLAN set to relay\.`)).ToBeVisible()
 	p.GetByRole("textbox", Name("DHCP server IP address")).ToHaveCount(0)
 	p.GetByRole("switch", Name("DHCP relay")).Click()

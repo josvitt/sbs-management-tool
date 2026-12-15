@@ -91,7 +91,9 @@
     admin: { state: '_admin', url: '/api/admin/status', collected: 'admin', words: 'the administration settings' },
     mactables: { state: '_mactables', url: '/api/mac-tables/status', collected: 'mactables', words: 'the MAC address table settings' },
     // No panel of its own: the CDP Interface Settings, Local Information and Statistics pages draw from it.
-    cdpsettings: { state: '_cdp', url: '/api/cdp/status', collected: 'cdpsettings', words: 'the CDP settings' }
+    cdpsettings: { state: '_cdp', url: '/api/cdp/status', collected: 'cdpsettings', words: 'the CDP settings' },
+    // No panel of its own: the DHCP Server pages, Option 82 Settings and UDP Relay/IP Helper draw from it (49-dhcp-server.js).
+    dhcpserver: { state: '_dhcpServer', url: '/api/dhcp-server/status', collected: 'dhcpserver', words: 'the DHCP server settings' }
   };
 
   // A settings reader's data for a card drawn from it (SHARES_READER), or
