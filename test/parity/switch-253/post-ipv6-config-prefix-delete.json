@@ -1,0 +1,46 @@
+{
+ "name": "POST /api/ipv6-config/prefix/delete",
+ "recording": "switch-253",
+ "setup": {
+  "before": [
+   {
+    "method": "POST",
+    "url": "/api/ipv6-config/prefix",
+    "body": {
+     "advertise": true,
+     "autoconfig": true,
+     "ifIndex": 100000,
+     "length": 64,
+     "preferred": 43200,
+     "prefix": "2001:db8:6::",
+     "status": "onlink",
+     "target": {
+      "host": "192.0.2.10"
+     },
+     "valid": 86400
+    }
+   }
+  ]
+ },
+ "request": {
+  "method": "POST",
+  "url": "/api/ipv6-config/prefix/delete",
+  "body": {
+   "ifIndex": 100000,
+   "length": 64,
+   "prefix": "2001:db8:6::",
+   "target": {
+    "host": "192.0.2.10",
+    "port": 161,
+    "version": "2c"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "key": "100000.2.2.16.32.1.13.184.0.6.0.0.0.0.0.0.0.0.0.0.64",
+   "ok": true
+  }
+ }
+}
