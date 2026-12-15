@@ -123,7 +123,15 @@
     const sec = formSection('Private VLAN');
     pane.appendChild(sec.sec);
     const mgmt = typeof managementVlan === 'function' ? managementVlan(s) : null;
-    const skip = [1].concat(mgmt != null ? [mgmt] : []);
+    // VLANs already in another private VLAN are not offered either.
+    const used = [];
+    for (const o of ((d.private || {}).vlans) || []) {
+      if (v && o.primary === v.primary) continue;
+      used.push(o.primary);
+      if (o.isolated) used.push(o.isolated);
+      used.push(...(o.shared || []));
+    }
+    const skip = [1].concat(mgmt != null ? [mgmt] : [], used);
     const prim = selectInput(vlanChoices(d, null, skip), v ? String(v.primary) : '');
     const iso = selectInput(vlanChoices(d, { label: 'None', value: '' }, skip), v && v.isolated ? String(v.isolated) : '');
     const comm = textInput(v ? vlanRangeText(v.shared) : '', '3003,3005-3007'); comm.setAttribute('aria-label', 'Community VLANs'); comm.size = 20;
