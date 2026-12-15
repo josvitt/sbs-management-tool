@@ -8,7 +8,7 @@
  "expect": {
   "status": 200,
   "body": {
-   "at": 1797285484770,
+   "at": 1797293871435,
    "checks": {
     "alerts": [
      {
@@ -18,7 +18,7 @@
       "severity": "warning"
      }
     ],
-    "at": "2026-12-14T21:58:04.770Z",
+    "at": "2026-12-15T00:17:51.435Z",
     "scalars": {},
     "tables": {}
    },
@@ -9501,6 +9501,18 @@
       "value": 1
      }
     ],
+    "admin": {
+     "console": {
+      "auto": null,
+      "baud": null
+     },
+     "host": {
+      "defaultName": null,
+      "name": "R5xxxxxxxxxxx",
+      "userDefined": true
+     },
+     "timeRanges": []
+    },
     "alerts": [
      {
       "area": "Config",
@@ -9885,7 +9897,16 @@
      "ok": true
     },
     "cdp": [],
-    "collectedAt": "2026-12-14T21:58:04.573Z",
+    "cdpsettings": {
+     "enabled": true,
+     "logGlobal": {
+      "duplex": null,
+      "native": null,
+      "voice": null
+     },
+     "ports": []
+    },
+    "collectedAt": "2026-12-15T00:17:51.259Z",
     "complete": true,
     "dhcp": {
      "relay": {
@@ -15003,6 +15024,14 @@
       }
      }
     ],
+    "mactables": {
+     "aging": {
+      "max": null,
+      "min": null,
+      "seconds": null
+     },
+     "reserved": []
+    },
     "maint": {
      "reboot": {
       "inSeconds": null,
@@ -16662,7 +16691,7 @@
     ],
     "portUtilization": {
      "ports": [],
-     "seconds": 1
+     "seconds": 0
     },
     "ports": {
      "cableTests": [],
@@ -16726,7 +16755,7 @@
       "ports": []
      }
     },
-    "previousElapsedMs": 378,
+    "previousElapsedMs": 336,
     "product": {
      "detected": false,
      "features": {},
@@ -30371,8 +30400,8 @@
      }
     ],
     "readStats": {
-     "ms": 197,
-     "requests": 575,
+     "ms": 176,
+     "requests": 580,
      "settings": true
     },
     "routeTable": [
@@ -31262,6 +31291,14 @@
      "instances": [],
      "loopbackGuard": null,
      "mode": "rapid-pvst",
+     "mstp": {
+      "instances": [],
+      "istMaster": null,
+      "maxHops": 20,
+      "name": "00:00:5e:00:53:02",
+      "remainingHops": null,
+      "revision": 0
+     },
      "pathCostDefault": null,
      "ports": [
       {
