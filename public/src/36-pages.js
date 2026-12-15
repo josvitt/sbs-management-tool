@@ -78,7 +78,7 @@
         ['mgmtauth', 'Management Access Authentication'],
         { title: 'Secure Sensitive Data Management', kids: [['ssdprops', 'Properties'], ['ssdrules', 'SSD Rules']] },
         { title: 'SSL Server', kids: [['ssl', 'SSL Server Authentication Settings']] },
-        { title: 'SSH Server', kids: [['ssh', 'SSH User Authentication'], ['sshalg', 'SSH Server Algorithm']] },
+        { title: 'SSH Server', kids: [['ssh', 'SSH User Authentication'], ['sshsrvauth', 'SSH Server Authentication'], ['sshalg', 'SSH Server Algorithm']] },
         { title: 'SSH Client', kids: [['sshcauth', 'SSH User Authentication'], ['sshcserver', 'SSH Server Authentication'],
           ['sshcpw', 'Change User Password on SSH Server'], ['sshcalg', 'SSH Client Algorithm']] },
         ['tcpudp', 'TCP/UDP Services'],
@@ -99,7 +99,7 @@
         { title: 'QoS Basic Mode', kids: [['qosbasic', 'Global Settings'], ['qosports', 'Interface Settings']] },
         { title: 'QoS Advanced Mode', kids: [['qosadv', 'Global Settings'], ['qosclass', 'Class Mapping'], ['qospolicer', 'Aggregate Policer'],
           ['qospolicy', 'Policy Table'], ['qospolclass', 'Policy Class Maps'], ['qosbind', 'Policy Binding']] }] },
-      { title: 'SNMP', kids: [['snmpgroups', 'Groups'], ['snmpusers', 'Users'], ['snmp', 'Communities'], ['snmpnotify', 'Notification Recipients SNMPv1,2'], ['snmpfilter', 'Notification Filter']] }] },
+      { title: 'SNMP', kids: [['snmpengine', 'Engine ID'], ['snmpgroups', 'Groups'], ['snmpusers', 'Users'], ['snmp', 'Communities'], ['snmpnotify', 'Notification Recipients SNMPv1,2'], ['snmpfilter', 'Notification Filter']] }] },
     { group: 'Maintain', items: [
       { title: 'Configuration', kids: [['config', 'Unsaved changes'], ['cfghist', 'Versions'], ['cfgdl', 'Backup and tech-support']] },
       { title: 'File Management', kids: [['firmware', 'Firmware Operations'], ['flash', 'File Directory'], ['autoupd', 'DHCP Auto Update']] },
@@ -259,6 +259,7 @@
     mgmtauth: { title: 'Management Access Authentication' },
     ssl: { title: 'SSL Server Authentication Settings' },
     ssh: { title: 'SSH User Authentication' },
+    sshsrvauth: { title: 'SSH Server Authentication' },
     sshalg: { title: 'SSH Server Algorithm' },
     tcpudp: { title: 'TCP/UDP Services' },
     storm: { title: 'Storm Control Settings' },
@@ -332,6 +333,7 @@
     snmp: { title: 'Communities' },
     snmpnotify: { title: 'Notification Recipients SNMPv1,2' },
     snmpfilter: { title: 'Notification Filter' },
+    snmpengine: { title: 'Engine ID' },
     config: { title: 'Unsaved changes' },
     cfghist: { title: 'Versions' },
     cfgdl: { title: 'Backup and tech-support' },
@@ -1484,7 +1486,7 @@
       ['Logging levels', 'activity'], ['Log buffer', 'activity'], ['Failed sign-ins', 'who'], ['UDLD', 'udld'], ['Green Ethernet', 'green'], ['Protected ports', 'ports'],
       ['TCAM', 'drops'], ['Dropped packets', 'drops'], ['SFP modules', 'home'], ['SFP light levels', 'home'], ['Transceiver temperature', 'home'], ['PoE faults', 'home'], ['Routes in hardware', 'drops'],
       ['PoE power limit', 'poe'], ['LLDP-MED network policies', 'voice'], ['Login banners', 'sysset'], ['Sign-in lockout', 'login'], ['HTTPS certificate', 'ssl'], ['Sign-in methods', 'mgmtauth'], ['Idle timeout', 'idle'],
-      ['SSH keys', 'ssh'], ['Public key sign-in', 'ssh'], ['Traceroute', 'traceroute'], ['Crash history', 'activity']];
+      ['SSH keys', 'ssh'], ['SSH host keys', 'sshsrvauth'], ['Public key sign-in', 'ssh'], ['Traceroute', 'traceroute'], ['Crash history', 'activity']];
     for (const [t, pg] of extra) {
       const where = (navOf(pg) || {}).label || PAGES[pg].title;
       if (!out.some((o) => o.label === t && o.where === where)) out.push({ label: t, where, go: () => showPage(s, pg) });

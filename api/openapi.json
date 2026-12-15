@@ -1811,6 +1811,12 @@
           },
           "methods": {
            "properties": {
+            "authorizeConfig": {
+             "type": "boolean"
+            },
+            "authorizeConsole": {
+             "type": "boolean"
+            },
             "commands": {
              "items": {
               "properties": {
@@ -1898,6 +1904,8 @@
             }
            },
            "required": [
+            "authorizeConfig",
+            "authorizeConsole",
             "commands",
             "ways"
            ],
@@ -1915,6 +1923,9 @@
              "type": "integer"
             },
             "passwordDays": {
+             "type": "integer"
+            },
+            "passwordHistory": {
              "type": "integer"
             },
             "sshIdleSec": {
@@ -1941,6 +1952,7 @@
             "delayNowSec",
             "delaySec",
             "passwordDays",
+            "passwordHistory",
             "sshIdleSec",
             "telnetIdleSec",
             "webHttpsIdleSec",
@@ -1952,6 +1964,32 @@
           },
           "ssh": {
            "properties": {
+            "hostKeys": {
+             "items": {
+              "properties": {
+               "bubble": {
+                "type": "string"
+               },
+               "fingerprint": {
+                "type": "string"
+               },
+               "source": {
+                "type": "string"
+               },
+               "type": {
+                "type": "string"
+               }
+              },
+              "required": [
+               "bubble",
+               "fingerprint",
+               "source",
+               "type"
+              ],
+              "type": "object"
+             },
+             "type": "array"
+            },
             "keyAlone": {
              "type": "boolean"
             },
@@ -2064,6 +2102,7 @@
             }
            },
            "required": [
+            "hostKeys",
             "keyAlone",
             "keyAuth",
             "keys",
@@ -41076,6 +41115,473 @@
      },
      "status": 200,
      "url": "/api/advsec/supplicant/delete"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/access/ssh-dsa-key": {
+   "post": {
+    "operationId": "post_api_access_ssh_dsa_key",
+    "responses": {
+     "200": {
+      "description": "OK (not yet seen in a sample: the answer is not described)"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-verified": false,
+    "x-writes-switch": true
+   }
+  },
+  "/api/snmp/engine": {
+   "post": {
+    "operationId": "post_api_snmp_engine",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "engineId": {
+           "type": "string"
+          },
+          "localId": {
+           "type": "string"
+          },
+          "remote": {
+           "items": {
+            "properties": {
+             "address": {
+              "type": "string"
+             },
+             "engineId": {
+              "type": "string"
+             },
+             "key": {
+              "type": "string"
+             }
+            },
+            "required": [
+             "address",
+             "engineId",
+             "key"
+            ],
+            "type": "object"
+           },
+           "type": "array"
+          },
+          "state": {
+           "type": "string"
+          },
+          "v3Users": {
+           "type": "integer"
+          }
+         },
+         "required": [
+          "engineId",
+          "localId",
+          "remote",
+          "state",
+          "v3Users"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      }
+     },
+     "status": 200,
+     "url": "/api/snmp/engine"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
+  "/api/snmp/engine/local": {
+   "post": {
+    "operationId": "post_api_snmp_engine_local",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "engineId": {
+          "type": "string"
+         },
+         "mode": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "mode",
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "localId": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "state": {
+           "type": "string"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "localId",
+          "ok",
+          "refused",
+          "state",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "mode": "default",
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/snmp/engine/local"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/snmp/engine/remote": {
+   "post": {
+    "operationId": "post_api_snmp_engine_remote",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "address": {
+          "type": "string"
+         },
+         "engineId": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "address",
+         "engineId",
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "address": {
+           "type": "string"
+          },
+          "engineId": {
+           "type": "string"
+          },
+          "key": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "address",
+          "engineId",
+          "key",
+          "ok",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "address": "192.0.2.50",
+      "engineId": "80000009047362736c616231",
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      }
+     },
+     "status": 200,
+     "url": "/api/snmp/engine/remote"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/snmp/engine/remote/change": {
+   "post": {
+    "operationId": "post_api_snmp_engine_remote_change",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "engineId": {
+          "type": "string"
+         },
+         "key": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "engineId",
+         "key",
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "engineId": {
+           "type": "string"
+          },
+          "key": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "engineId",
+          "key",
+          "ok",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "before": [
+      {
+       "body": {
+        "address": "192.0.2.50",
+        "engineId": "80000009047362736c616231",
+        "target": {
+         "host": "192.0.2.10"
+        }
+       },
+       "capture": {
+        "key": "key"
+       },
+       "method": "POST",
+       "url": "/api/snmp/engine/remote"
+      }
+     ],
+     "body": {
+      "engineId": "80000009047362736c616232",
+      "key": "<redacted>",
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/snmp/engine/remote/change"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/snmp/engine/remote/delete": {
+   "post": {
+    "operationId": "post_api_snmp_engine_remote_delete",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "key": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "key",
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "deleted": {
+           "type": "boolean"
+          },
+          "key": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "deleted",
+          "key",
+          "ok",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "before": [
+      {
+       "body": {
+        "address": "192.0.2.50",
+        "engineId": "80000009047362736c616231",
+        "target": {
+         "host": "192.0.2.10"
+        }
+       },
+       "capture": {
+        "key": "key"
+       },
+       "method": "POST",
+       "url": "/api/snmp/engine/remote"
+      }
+     ],
+     "body": {
+      "key": "<redacted>",
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/snmp/engine/remote/delete"
     },
     "x-verified": true,
     "x-writes-switch": true

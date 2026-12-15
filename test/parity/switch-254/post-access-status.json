@@ -16,84 +16,85 @@
   "status": 200,
   "body": {
    "banners": {
-    "motd": {
-     "text": "",
+    "exec": {
+     "console": null,
      "ssh": null,
      "telnet": null,
-     "console": null
+     "text": ""
     },
     "login": {
-     "text": "",
+     "console": null,
      "ssh": null,
      "telnet": null,
-     "console": null
+     "text": ""
     },
-    "exec": {
-     "text": "",
+    "motd": {
+     "console": null,
      "ssh": null,
      "telnet": null,
-     "console": null
+     "text": ""
     }
    },
-   "lockout": {
-    "on": null,
-    "attempts": null,
-    "withinSec": null,
-    "blockSec": null,
-    "windowLeftSec": null,
-    "failuresNow": null,
-    "blocking": null,
-    "blockLeftSec": null,
-    "accessList": null
-   },
-   "https": {
-    "on": true,
-    "port": 443,
-    "certificate": 1
-   },
    "certificates": [],
+   "https": {
+    "certificate": 1,
+    "on": true,
+    "port": 443
+   },
+   "lockout": {
+    "accessList": null,
+    "attempts": null,
+    "blockLeftSec": null,
+    "blockSec": null,
+    "blocking": null,
+    "failuresNow": null,
+    "on": null,
+    "windowLeftSec": null,
+    "withinSec": null
+   },
+   "methods": {
+    "authorizeConfig": null,
+    "authorizeConsole": null,
+    "commands": [],
+    "ways": []
+   },
+   "signIn": {
+    "consoleIdleSec": null,
+    "delayNowSec": null,
+    "delaySec": null,
+    "passwordDays": null,
+    "passwordHistory": null,
+    "sshIdleSec": null,
+    "telnetIdleSec": null,
+    "webHttpsIdleSec": 600,
+    "webHttpsMaxSec": null,
+    "webIdleSec": 600,
+    "webMaxSec": null
+   },
    "ssh": {
-    "keyAuth": null,
+    "hostKeys": [],
     "keyAlone": null,
+    "keyAuth": null,
     "keys": [],
     "server": {
-     "on": null,
-     "port": null,
-     "passwordAuth": null,
-     "logging": null,
-     "defaultKeys": null,
      "algorithms": {
-      "mac": null,
       "enc": null,
+      "hostkey": null,
       "kex": null,
-      "hostkey": null
+      "mac": null
      },
+     "defaultKeys": null,
+     "logging": null,
      "old": [
       "hmac-sha1",
       "diffie-hellman-group14-sha1",
       "ssh-rsa",
       "ssh-dss"
-     ]
+     ],
+     "on": null,
+     "passwordAuth": null,
+     "port": null
     }
-   },
-   "signIn": {
-    "consoleIdleSec": null,
-    "sshIdleSec": null,
-    "telnetIdleSec": null,
-    "webIdleSec": 600,
-    "webHttpsIdleSec": 600,
-    "webMaxSec": null,
-    "webHttpsMaxSec": null,
-    "passwordDays": null,
-    "delaySec": null,
-    "delayNowSec": null,
-    "passwordHistory": null
-   },
-   "methods": {
-    "ways": [],
-    "commands": [],
-    "authorizeConfig": null,
-    "authorizeConsole": null
    }
   }
  }

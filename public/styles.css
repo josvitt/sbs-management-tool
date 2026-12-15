@@ -2003,6 +2003,7 @@ html, body { overflow-x: clip; }
 }
 .switch-pane .panel-resize, .switch-pane .panel-resize-x, .switch-pane .panel-resize-y { display: none; }
 td.mono, .data-table td.mono { font-family: var(--mono); font-size: 13px; color: var(--text); }
+.data-table.wrap-mono td.mono { overflow-wrap: anywhere; }
 
 /* ---------- v1.21: Every port, port channels, port defaults (35-every-port.js) ---------- */
 .ep-find {

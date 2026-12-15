@@ -286,27 +286,35 @@
     } };
   }
 
-  // The RSA host key: the switch's own (made automatically) or one made on
-  // request (v2.29). Making a new one, or going back to the switch's own,
-  // cannot be undone, so each asks twice; the app then reads the new key over
-  // SSH without signing in and trusts it, so its terminal keeps working.
-  const RSA_DEFAULT = ['rsa', 'rsa and dsa', 'all'];
-  function sshHostKeyRow(s, srv) {
-    const own = RSA_DEFAULT.includes(srv.defaultKeys);
-    const done = (r) => { if (r && r.after) toast('The switch now presents ' + r.after + '. The app trusts it; other SSH clients will warn once.', 'ok'); };
-    const run = (action, label) => (e) => panelWrite('access', e.currentTarget, s, '/api/access/ssh-host-key', { action }, label, done);
-    const warn = ' The old key cannot be brought back. PuTTY and other SSH clients will warn that the key changed the next time they connect; the app’s own terminal is updated for you. Save the switch’s config to keep it after a restart.';
+  // SSH Server Authentication: the switch's own host keys (RSA and DSA), as
+  // its GUI lists them, each the switch's own (Auto Generated) or one made
+  // on request (User Defined). Generate makes a new one; Delete drops one
+  // made on request, and the switch makes a new one of its own. Neither can
+  // bring an old key back, so each asks twice. After an RSA change the app
+  // reads the new key over SSH without signing in and trusts it, so its
+  // terminal keeps working (v2.29); the DSA key is never used by the app.
+  function sshHostKeyRows(s, srv, keys) {
+    const warn = ' The old key cannot be brought back. PuTTY and other SSH clients that use this key will warn that it changed the next time they connect' +
+      '. Save the switch’s config to keep it after a restart.';
     const off = srv.on === false;
-    return {
-      key: 'sshhostkey',
-      cells: [{ v: 'RSA host key' }, { v: own ? 'The switch’s own, made automatically' : 'Made on request' },
-        { cellNode: actGroup(off ? [] : [
-          actBtnConfirm('Make new', run('new', 'Make a new SSH host key'), 'danger', 'Give the switch’s SSH server a new RSA host key',
-            { label: 'Make a new host key', confirmText: 'Tap again to replace the key', explain: 'The switch makes a new RSA key, which takes a few seconds.' + warn }),
-          own ? null : actBtnConfirm('Use the switch’s own', run('default', 'Go back to the switch’s own SSH host key'), 'danger', 'Delete the key made on request',
-            { label: 'Use the switch’s own key', confirmText: 'Tap again to replace the key', explain: 'The switch drops the key made on request and makes a new one of its own (not the one it had before).' + warn })
-        ]), sig: srv.defaultKeys + (off ? ':off' : '') }]
-    };
+    return keys.map((k) => {
+      const rsa = k.type === 'RSA';
+      const own = k.source === 'Auto Generated';
+      const done = (r) => { if (r && r.after) toast(rsa ? 'The switch now presents ' + r.after + '. The app trusts it; other SSH clients will warn once.' : 'The DSA key is now ' + r.after + '.', 'ok'); };
+      const run = (action, label) => (e) => panelWrite('access', e.currentTarget, s, rsa ? '/api/access/ssh-host-key' : '/api/access/ssh-dsa-key', { action }, label, done);
+      const extra = rsa ? ' The app’s own terminal is updated for you.' : '';
+      const acts = !s.target || (rsa && off) || !(rsa || k.type === 'DSA') ? [] : [
+        actBtnConfirm('Generate', run('new', 'Generate a new SSH ' + k.type + ' host key'), 'danger', 'Give the switch’s SSH server a new ' + k.type + ' host key',
+          { label: 'Generate a new ' + k.type + ' key', confirmText: 'Tap again to replace the key', explain: 'The switch makes a new ' + k.type + ' key, which takes a few seconds.' + warn + extra }),
+        own ? null : actBtnConfirm('Delete', run('default', 'Delete the SSH ' + k.type + ' host key made on request'), 'danger', 'Delete the key made on request',
+          { label: 'Delete the ' + k.type + ' key', confirmText: 'Tap again to delete the key', explain: 'The switch drops the key made on request and makes a new one of its own (not the one it had before).' + warn + extra })
+      ];
+      return {
+        key: 'hostkey:' + k.type,
+        cells: [{ v: k.type }, { v: k.source || 'Not reported' }, { v: k.fingerprint || k.bubble || '', mono: true },
+          { cellNode: actGroup(acts), sig: [k.source, k.fingerprint, off, !!s.target].join('|') }]
+      };
+    });
   }
 
   // A user's SSH public key: the user name and the one line from the .pub file.
@@ -479,8 +487,19 @@
       })));
     } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No user has a key on the switch.'));
 
-    // ---- SSH server algorithms (v2.28) ----
+    // ---- SSH Server Authentication: the host keys ----
     const srv = ssh.server || {};
+    const hostKeys = ssh.hostKeys || [];
+    const hkShape = (hostKeys.length ? 'h' : '') + (srv.on === false ? ':off' : '');
+    if (s._ktReconcile && p._hkShape !== hkShape) { s._ktStructural = true; return; }
+    p._hkShape = hkShape;
+    sub('SSH Server Authentication', 'The keys the switch’s SSH server proves itself with. An SSH client remembers the fingerprint and warns if it changes.' +
+      (srv.on === false ? ' SSH is off.' : ''));
+    if (hostKeys.length) {
+      mountInto(body, s, p, 'access:hostkeys', ['Key Type', 'Key Source', 'Fingerprint', ''], sshHostKeyRows(s, srv, hostKeys), { cls: 'wrap-mono' });
+    } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch did not list its host keys.'));
+
+    // ---- SSH server algorithms (v2.28) ----
     const algs = srv.algorithms || {};
     const algShape = SSH_KINDS.some(([k]) => algs[k]) ? 'a' : '';
     if (s._ktReconcile && p._saShape !== algShape) { s._ktStructural = true; return; }
@@ -499,7 +518,7 @@
       }
       sub('SSH Server Algorithm', 'What the switch’s SSH server offers' + (srv.on === false ? ' (SSH is off)' : srv.port && srv.port !== 22 ? ' on port ' + srv.port : '') +
         ', strongest first. ' + (anyOld ? 'Old ones, which current OpenSSH no longer uses, are marked.' : 'None of the old SHA-1 or DSA ones are offered.') +
-        (srv.defaultKeys && srv.defaultKeys !== 'none' ? ' The host keys are the ones the switch made itself.' : ''), tighten ? [tighten] : null);
+        '', tighten ? [tighten] : null);
       mountInto(body, s, p, 'access:sshalgs', ['Kind', 'Offered', ''], SSH_KINDS.map(([k, label]) => {
         const list = algs[k] || [];
         return {
@@ -509,6 +528,6 @@
             { cellNode: actGroup([actBtn('Change', () => openTabbedPopout(s, 'SSH ' + label.toLowerCase(), [sshAlgorithmsTab(s, k, label, list, old)], []), null,
               'Choose which ' + label.toLowerCase() + ' algorithms the switch offers')]), sig: list.join() }]
         };
-      }).concat(srv.defaultKeys ? [sshHostKeyRow(s, srv)] : []));
+      }));
     }
   }

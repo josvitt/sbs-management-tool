@@ -471,7 +471,8 @@
 
   // ---- Secure Sensitive Data Management ----
   function ssdNotShared(s, body) {
-    const n = el('div', 'card-sub', 'The switch does not share its Secure Sensitive Data settings over SNMP (it answers “no such instance” for them, firmware 4.1.9). See them with “show ssd” on ');
+    const n = el('div', 'card-sub', 'The switch keeps its Secure Sensitive Data settings away from SNMP (firmware 4.1.9): it answers “no such instance” when they are read and refuses every change (“Permit Access on current management channel is lower then plaintext”). ' +
+      'See them with “show ssd”, and change them with “ssd config” or on the switch’s own web page, on ');
     n.appendChild(openPageLink(s, 'cli'));
     body.appendChild(n);
   }

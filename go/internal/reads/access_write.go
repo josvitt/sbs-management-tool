@@ -1064,3 +1064,49 @@ func (r *R) ReplaceSshHostKey(action, hostIn any, k HostKeys) (M, error) {
 	}
 	return M{"action": action, "before": before, "after": after, "trusted": true, "defaultKeys": def}, nil
 }
+
+// ReplaceSshDsaKey is the DSA host key's Generate ('new', rlSshServerRegenerateHostKey
+// = dsa) and Delete ('default', rlSshServerDeleteSelfKey = dsa, after which the
+// switch makes one of its own): one SET never retried or undone; then the
+// key's MD5 fingerprint is read until it changes, which decides. The app's
+// own terminal never uses the DSA key, so nothing is trusted here.
+func (r *R) ReplaceSshDsaKey(action any, sleep func(time.Duration), everyMs, forMs int) (M, error) {
+	if action != "new" && action != "default" {
+		return nil, Fail("action must be new or default.")
+	}
+	fp := func() string {
+		v, err := r.GetScalars([]KV{{"fp", sshHostFpT + ".3.2.0"}}, 0)
+		if err != nil || v["fp"] == nil {
+			return ""
+		}
+		return jsTrim(Text(v["fp"]))
+	}
+	s, err := r.GetScalars([]KV{{"defaults", V + ".78.2.105.0"}}, 0)
+	if err != nil {
+		return nil, err
+	}
+	before := fp()
+	if before == "" {
+		return nil, Fail("The switch has no DSA host key to replace.")
+	}
+	if f, ok := Num(s["defaults"]).(float64); ok && action == "default" && hostKeyOwn[int(f)]["DSA"] {
+		return nil, Fail("Nothing to change: the DSA host key is already the switch's own.")
+	}
+	oid := sshRegenerate
+	if action == "default" {
+		oid = sshDeleteSelf
+	}
+	if err := r.SetVarbinds(I(oid, 2)); err != nil {
+		return nil, err
+	}
+	after := fp()
+	until := time.Now().Add(time.Duration(forMs) * time.Millisecond)
+	for (after == before || after == "") && time.Now().Before(until) {
+		sleep(time.Duration(everyMs) * time.Millisecond)
+		after = fp()
+	}
+	if after == before || after == "" {
+		return nil, Fail("The switch took the change but still lists the old DSA key after " + strconv.Itoa(int(math.Round(float64(forMs)/1000))) + " seconds.")
+	}
+	return M{"action": action, "before": before, "after": after}, nil
+}

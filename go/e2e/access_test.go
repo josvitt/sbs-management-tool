@@ -227,14 +227,25 @@ func TestSSHServerChangesOneKind(t *testing.T) {
 	c.GetByRole("row", Name(R(`^Integrity`))).NotToContainText("hmac-sha1")
 }
 
-// The host key itself is changed only on the switch (the lab tests): here,
-// the row and the two-tap warning before anything is sent.
-func TestSSHServerHostKeyWarnsTwice(t *testing.T) {
-	p := sshServer(t, "SSH Server Algorithm")
-	row := accessCard(p).GetByRole("row", Name(R(`^RSA host key `)))
-	row.ToContainText("The switch’s own, made automatically")
-	row.GetByRole("button", Name("Use the switch’s own")).ToHaveCount(0)
-	row.GetByRole("button", Name("Make new")).Click()
+// SSH Server Authentication: the recording's RSA and DSA host keys, both the
+// switch's own. The keys themselves are changed only on the switch (the lab
+// tests): here, the rows and the two-tap warning before anything is sent.
+func TestSSHServerAuthenticationListsTheHostKeys(t *testing.T) {
+	p := sshServer(t, "SSH Server Authentication")
+	c := accessCard(p)
+	rsa := c.GetByRole("row", Name(R(`^RSA Auto Generated `)))
+	rsa.ToContainText("MD5:50:63:8a:cc")
+	c.GetByRole("row", Name(R(`^DSA Auto Generated `))).ToContainText("MD5:bc:9f:a5:1a")
+	rsa.GetByRole("button", Name("Delete")).ToHaveCount(0)
+	rsa.GetByRole("button", Name("Generate")).Click()
 	p.GetByText(R(`The old key cannot be brought back`)).ToBeVisible()
-	row.GetByRole("button", Name("Tap again to replace the key")).ToBeVisible()
+	rsa.GetByRole("button", Name("Tap again to replace the key")).ToBeVisible()
+}
+
+// The host keys moved from SSH Server Algorithm to their own page.
+func TestSSHServerAlgorithmHasNoHostKeyRow(t *testing.T) {
+	p := sshServer(t, "SSH Server Algorithm")
+	c := accessCard(p)
+	c.GetByRole("row", Name(R(`^Key exchange `))).ToBeVisible()
+	c.GetByRole("button", Name("Generate")).ToHaveCount(0)
 }

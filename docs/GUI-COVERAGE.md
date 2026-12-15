@@ -286,7 +286,7 @@ Drops and hardware.
     - SSL Server Authentication Settings | Security > SSL Server > SSL Server Authentication Settings
   - SSH Server | Security > SSH Server
     - SSH User Authentication | Security > SSH Server > SSH User Authentication
-    - SSH Server Authentication | **not in the app**
+    - SSH Server Authentication | Security > SSH Server > SSH Server Authentication
     - SSH Server Algorithm | Security > SSH Server > SSH Server Algorithm
   - SSH Client | Security > SSH Client
     - SSH User Authentication | Security > SSH Client > SSH User Authentication
@@ -379,7 +379,7 @@ Drops and hardware.
     - Aggregate Policer Statistics | Watch > Statistics > QoS Statistics
     - Queue Statistics | Watch > Drops and hardware (Queue Statistics)
 - SNMP | SNMP
-  - Engine ID | **not in the app**
+  - Engine ID | SNMP > Engine ID
   - Views | SNMP > Groups (each group's views)
   - Groups | SNMP > Groups
   - Users | SNMP > Users
