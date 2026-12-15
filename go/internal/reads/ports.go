@@ -46,7 +46,11 @@ const (
 	green               = V + ".134"
 	greenPorts          = green + ".8.1"
 	dot3                = "1.3.6.1.2.1.10.7.2.1"
-	queueStats          = V + ".233.2.1"
+	// dot3adAggPortTable (IEEE8023-LAG-MIB): each port's LACP port priority
+	// (15) and actor admin state (20, bit 1 = short LACP timeout).
+	lacpPorts   = "1.2.840.10006.300.43.1.2.1.1"
+	lacpSysPrio = V + ".65.11.0"
+	queueStats  = V + ".233.2.1"
 )
 
 var portScalars = []KV{
@@ -75,6 +79,10 @@ var portScalars = []KV{
 	{"greenPowerNowMw", green + ".3.0"},
 	{"greenPowerWithoutMw", green + ".4.0"},
 	{"greenSavedWh", green + ".5.0"},
+	// rlGreenEthMaskLedStatus: the Green Ethernet Properties page's Port LEDs.
+	{"greenLeds", green + ".10.0"},
+	// rlDot3adAggLacpSystemPriority: the LACP page's system priority.
+	{"lacpSystemPriority", lacpSysPrio},
 }
 
 var (
@@ -96,6 +104,9 @@ var (
 	poeDetect    = map[int]string{1: "disabled", 2: "searching", 3: "deliveringPower", 4: "fault", 5: "test", 6: "otherFault"}
 	poeNegOwner  = map[int]string{0: "none", 1: "cdp", 2: "lldp", 3: "cdpExpired", 4: "lldpExpired"}
 	poeType      = map[int]string{1: "none", 2: "poe", 3: "poeplus", 4: "poe60w", 5: "poeBTtype3", 6: "poeBTtype4", 7: "poeBTtype32pair"}
+	lockAction   = map[int]string{1: "discard", 2: "forward", 3: "shutdown"}
+	stormUnit    = map[int]string{1: "kbps", 2: "percent"}
+	stormAction  = map[int]string{1: "none", 2: "trap", 3: "shutdown", 4: "trapAndShutdown"}
 	lockMode     = map[int]string{1: "disabled", 2: "dynamic", 3: "secure-permanent", 4: "secure-delete-on-reset"}
 	lldpAdmin    = map[int]string{1: "txOnly", 2: "rxOnly", 3: "txAndRx", 4: "disabled"}
 	errCauses    = map[int]string{1: "loopback-detection", 2: "port-security", 3: "dot1x-src-address", 4: "acl-deny", 5: "stp-bpdu-guard", 6: "stp-loopback-guard", 7: "pcb-overheat", 8: "udld", 9: "storm-control", 10: "link-flapping", 11: "link-state-group"}
@@ -212,7 +223,7 @@ func eqOrNil(v any, n float64) any {
 }
 
 func (r *R) readSecurity(ifs []int) (L, error) {
-	rows, err := r.GetRows(swIf, []int{8, 9, 37, 38, 39}, Keys(ifs))
+	rows, err := r.GetRows(swIf, []int{8, 9, 20, 22, 26, 37, 38, 39}, Keys(ifs))
 	if err != nil {
 		return nil, err
 	}
@@ -225,6 +236,12 @@ func (r *R) readSecurity(ifs []int) (L, error) {
 			"mode":       Named(lockMode, w.Cols[37]),
 			"maxMacs":    Num(w.Cols[38]),
 			"macCount":   Num(w.Cols[39]),
+			// swIfAdminLockAction, swIfAdminLockTrapEnable and
+			// swIfLockAdminTrapFrequency: what a locked port does with a
+			// frame from a device it has not learned.
+			"action":      Named(lockAction, w.Cols[20]),
+			"trap":        Truth(w.Cols[22]),
+			"trapFreqSec": Num(w.Cols[26]),
 		})
 	}
 	return out, nil
@@ -255,7 +272,9 @@ func (r *R) readStorm(ifs []int) (L, error) {
 		if name == "" {
 			name = strconv.Itoa(t)
 		}
-		p["traffic"].(M)[name] = M{"rate": Num(w.Cols[2]), "unit": Num(w.Cols[3]), "action": Num(w.Cols[4])}
+		// rlStormCtrlRateLimCfgUnit and ...Action (RADLAN-STORMCTRL-MIB):
+		// kbit/s or percent, and none, trap, shutdown or both.
+		p["traffic"].(M)[name] = M{"rate": Num(w.Cols[2]), "unit": Named(stormUnit, w.Cols[3]), "action": Named(stormAction, w.Cols[4])}
 	}
 	return out, nil
 }
@@ -412,6 +431,26 @@ func locationOf(kind string, v any) any {
 	return hex.EncodeToString(b)
 }
 
+func ledsOf(v any) any {
+	if v == nil {
+		return nil
+	}
+	return Number(v) == 0
+}
+
+// lacpTimeoutOf reads dot3adAggPortActorAdminState's lacpTimeout bit (bit
+// 1, 0x40 in the first byte): set is the short (fast) timeout.
+func lacpTimeoutOf(v any) any {
+	b, ok := v.([]byte)
+	if !ok || len(b) == 0 {
+		return nil
+	}
+	if b[0]&0x40 != 0 {
+		return "short"
+	}
+	return "long"
+}
+
 func (r *R) greenOf(s M, rows []Row) M {
 	ports := L{}
 	at := map[int]M{}
@@ -442,7 +481,10 @@ func (r *R) greenOf(s M, rows []Row) M {
 		"powerNowMw":     Num(s["greenPowerNowMw"]),
 		"powerWithoutMw": Num(s["greenPowerWithoutMw"]),
 		"savedWh":        Num(s["greenSavedWh"]),
-		"ports":          ports,
+		// rlGreenEthMaskLedStatus masks the port lights: off (0) is the
+		// GUI's Port LEDs enabled.
+		"portLeds": ledsOf(s["greenLeds"]),
+		"ports":    ports,
 	}
 }
 
@@ -532,6 +574,7 @@ func (r *R) ReadPorts() (any, error) {
 	protRows := orEmpty(r.GetRows(protectedT, []int{1}, Keys(front)))
 	udldRows := orEmpty(r.GetRows(udldPorts, []int{2, 3, 5, 6}, Keys(front)))
 	greenRows := orEmpty(r.WalkColumns(greenPorts, []int{2, 3, 4, 5}))
+	lacpRows := orEmpty(r.GetRows(lacpPorts, []int{15, 20}, Keys(front)))
 
 	lldpL := L{}
 	for _, w := range lldpRows {
@@ -572,6 +615,10 @@ func (r *R) ReadPorts() (any, error) {
 	for _, w := range protRows {
 		protL = append(protL, M{"ifIndex": w.Index[0], "on": Number(w.Cols[1]) == 2})
 	}
+	lacpL := L{}
+	for _, w := range lacpRows {
+		lacpL = append(lacpL, M{"ifIndex": w.Index[0], "priority": Num(w.Cols[15]), "timeout": lacpTimeoutOf(w.Cols[20])})
+	}
 	udldL := L{}
 	for _, w := range udldRows {
 		udldL = append(udldL, M{"ifIndex": w.Index[0], "admin": Named(udldPort, w.Cols[2]), "oper": Named(udldPort, w.Cols[3]),
@@ -597,6 +644,7 @@ func (r *R) ReadPorts() (any, error) {
 		"udld": M{"mode": Named(udldGlobal, s["udldMode"]), "messageTimeSec": Num(s["udldMessageTime"]),
 			"ports": udldL},
 		"green": r.greenOf(s, greenRows),
+		"lacp":  M{"systemPriority": Num(s["lacpSystemPriority"]), "ports": lacpL},
 	}, nil
 }
 

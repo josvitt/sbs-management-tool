@@ -49,6 +49,9 @@
     const edge = selectInput([{ label: 'On', value: 'on' }, { label: 'Automatic', value: 'auto' }, { label: 'Off', value: 'off' }], edgeWord(r));
     const guard = selectInput([{ label: 'On', value: '1' }, { label: 'Off', value: '0' }], r.bpduGuard ? '1' : '0');
     const rootGuard = selectInput([{ label: 'On', value: '1' }, { label: 'Off', value: '0' }], r.rootGuard ? '1' : '0');
+    // RSTP Interface Settings' Point to Point Administrative Status
+    // (dot1dStpPortAdminPointToPoint).
+    const p2p = r.p2p ? selectInput([{ label: 'Enabled', value: 'on' }, { label: 'Disabled', value: 'off' }, { label: 'Auto', value: 'auto' }], r.p2p) : null;
     const bpdu = r.bpduHandling ? selectInput(Object.keys(STP_BPDU_WORDS).map((k) => ({ label: STP_BPDU_WORDS[k], value: k })), r.bpduHandling) : null;
     // In the switch's order (STP Interface Settings).
     sec.body.appendChild(field('STP', on));
@@ -58,9 +61,11 @@
     if (bpdu) sec.body.appendChild(field('BPDU handling', bpdu));
     sec.body.appendChild(field('Path cost (0 = automatic)', cost));
     sec.body.appendChild(field('Priority', pri));
+    if (p2p) sec.body.appendChild(field('Point to point administrative status', p2p));
     sec.body.appendChild(el('div', 'card-sub', 'An edge port (PortFast) is for a computer, phone or printer. ' +
       'BPDU guard shuts the port down if a switch is plugged into it. Root guard keeps the root of the tree from being reached through this port. ' +
-      'BPDU handling says what the port does with STP frames while STP is off on it.'));
+      'BPDU handling says what the port does with STP frames while STP is off on it. ' +
+      'Point to point tells RSTP the port links straight to one other switch, so it can start forwarding at once; Auto decides from the duplex.'));
     const { actions, apply } = applyActions('Apply');
     apply.addEventListener('click', (e) => {
       const c = Number(cost.value);
@@ -73,6 +78,7 @@
       if ((guard.value === '1') !== !!r.bpduGuard) body.bpduGuard = guard.value === '1';
       if ((rootGuard.value === '1') !== !!r.rootGuard) body.rootGuard = rootGuard.value === '1';
       if (bpdu && bpdu.value !== r.bpduHandling) body.bpduHandling = bpdu.value;
+      if (p2p && p2p.value !== r.p2p) body.p2p = p2p.value;
       if (Object.keys(body).length === 1) { toast('Nothing changed.', 'ok'); return; }
       panelWrite('stpsettings', e.currentTarget, s, '/api/stp/port', body, 'Apply', done);
     });

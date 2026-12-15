@@ -225,7 +225,7 @@ func (r *R) SetQosRateLimit(ifIndex, rate, burst any) (M, error) {
 		}
 	}
 	if b < 0 {
-		if _, err := r.SetStorm(ifx, "all", n); err != nil {
+		if _, err := r.SetStorm(ifx, "all", n, nil); err != nil {
 			return nil, err
 		}
 	} else if err := r.SetVarbinds(G(rateOID, n), G(burstOID, b)); err != nil {

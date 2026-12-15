@@ -8,6 +8,7 @@ import "strings"
 var (
 	rlPse        = V + ".108.2.1"
 	pseT         = "1.3.6.1.2.1.105.1.3.1.1"
+	pseNotify    = "1.3.6.1.2.1.105.1.4.1.1"
 	medPolicy    = V + ".110.1.2.1.1"
 	medVoiceMode = V + ".110.1.2.2.0"
 	medAdvert    = "1.0.8802.1.1.2.1.5.1.1.2.1.1"
@@ -26,12 +27,26 @@ func nameOfOrNil(m map[int]string, v any) any {
 	return NamedOrNil(m, v)
 }
 
+// trimmedText is a DisplayString with its trailing NULs (the switch pads
+// rlPethMainPseSwVersion to 20 bytes) and spaces dropped; nil when empty.
+func trimmedText(v any) any {
+	if v == nil {
+		return nil
+	}
+	t := strings.TrimRight(String(v), "\x00 ")
+	if t == "" {
+		return nil
+	}
+	return t
+}
+
 func (r *R) readPoeMain() (L, error) {
-	rl, err := r.WalkColumns(rlPse, []int{4, 5, 6, 7, 8, 9, 10})
+	rl, err := r.WalkColumns(rlPse, []int{2, 3, 4, 5, 6, 7, 8, 9, 10})
 	if err != nil {
 		return nil, err
 	}
 	std := byKey(noErr(r.WalkColumns(pseT, []int{2, 3, 4, 5})))
+	notify := byKey(noErr(r.WalkColumns(pseNotify, []int{2})))
 	out := L{}
 	for _, w := range rl {
 		c := w.Cols
@@ -47,6 +62,10 @@ func (r *R) readPoeMain() (L, error) {
 			"group": w.Index[0], "mode": nameOfOrNil(poeMode, c[6]), "disconnect": nameOfOrNil(disconnect, c[7]),
 			"legacy": eqOrNil(c[10], 0), "inrushTest": eqOrNil(c[9], 0), "guardBandW": Num(c[5]), "temperatureC": temp,
 			"powerW": Num(x[2]), "status": nameOfOrNil(pseOper, x[3]), "usedW": Num(x[4]), "thresholdPct": Num(x[5]),
+			// The PoE Properties table's software version and chipset
+			// (rlPethMainPseSwVersion, ...HwVersion), and the Traps setting
+			// (pethNotificationControlEnable, per group).
+			"swVersion": trimmedText(c[2]), "hwVersion": trimmedText(c[3]), "traps": Truth(colsOr(notify, w.Key)[2]),
 		})
 	}
 	return out, nil

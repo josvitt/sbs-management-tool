@@ -36,23 +36,56 @@ func keyOfName(m map[int]string, name any) int {
 
 // SetStorm is setStorm: the storm control rate of one kind of traffic on
 // one port (0 turns it off).
-func (r *R) SetStorm(ifIndex, kind, rate any) (M, error) {
+func (r *R) SetStorm(ifIndex, kind, rate any, p M) (M, error) {
 	ifx, err := checkFront(ifIndex)
 	if err != nil {
 		return nil, err
 	}
 	t := keyOfName(traffic, kind)
-	if t != 1 && t != 4 && t != 5 && t != 6 {
-		return nil, Fail("traffic must be broadcast, multicastAll, unknownUnicast or all.")
+	if t == 0 {
+		return nil, Fail("traffic must be broadcast, multicastRegistered, multicastUnregistered, multicastAll, unknownUnicast or all.")
 	}
-	n := Number(rate)
-	if !isWhole(n) || n < 0 || n > 10000000 {
-		return nil, Fail("The rate must be 0 to 10000000.")
+	ix := strconv.Itoa(ifx) + "." + strconv.Itoa(t)
+	var vbs []SetVBAlias
+	unit := 1
+	if is(p, "unit") {
+		unit = keyOfName(stormUnit, p["unit"])
+		if unit == 0 {
+			return nil, Fail("unit must be kbps or percent.")
+		}
+		vbs = append(vbs, I(storm+".3."+ix, unit))
 	}
-	if err := r.SetVarbinds(G(storm+".2."+strconv.Itoa(ifx)+"."+strconv.Itoa(t), int(n))); err != nil {
+	out := M{"ifIndex": ifx, "traffic": kind}
+	if rate != nil {
+		n := Number(rate)
+		hi := 10000000.0
+		if unit == 2 {
+			hi = 100
+		}
+		if !isWhole(n) || n < 0 || n > hi {
+			return nil, Fail("The rate must be 0 to " + strconv.Itoa(int(hi)) + ".")
+		}
+		vbs = append(vbs, G(storm+".2."+ix, int(n)))
+		out["rate"] = int(n)
+	}
+	if is(p, "action") {
+		a := keyOfName(stormAction, p["action"])
+		if a == 0 {
+			return nil, Fail("action must be none, trap, shutdown or trapAndShutdown.")
+		}
+		vbs = append(vbs, I(storm+".4."+ix, a))
+		out["action"] = p["action"]
+	}
+	if len(vbs) == 0 {
+		return nil, Fail("Nothing to change.")
+	}
+	if err := r.SetVarbinds(vbs...); err != nil {
 		return nil, err
 	}
-	return M{"ifIndex": ifx, "traffic": kind, "rate": int(n)}, nil
+	if is(p, "unit") {
+		out["unit"] = p["unit"]
+	}
+	return out, nil
 }
 
 // PickKeys is the route's { a: b.a, ... }: the keys the body has, null kept
@@ -136,6 +169,23 @@ func (r *R) SetPortSecurity(ifIndex any, p M) (M, error) {
 			return nil, Fail("The address limit is 0 to 256.")
 		}
 		vbs = append(vbs, I(swIf+".38."+s, int(m)))
+	}
+	if is(p, "action") {
+		v := keyOfName(lockAction, p["action"])
+		if v == 0 {
+			return nil, Fail("action must be discard, forward or shutdown.")
+		}
+		vbs = append(vbs, I(swIf+".20."+s, v))
+	}
+	if is(p, "trap") {
+		vbs = append(vbs, I(swIf+".22."+s, tvOf(p["trap"])))
+	}
+	if is(p, "trapFreqSec") {
+		f := Number(p["trapFreqSec"])
+		if !isWhole(f) || f < 1 || f > 1000000 {
+			return nil, Fail("The trap frequency is 1 to 1000000 seconds.")
+		}
+		vbs = append(vbs, I(swIf+".26."+s, int(f)))
 	}
 	if is(p, "locked") {
 		vbs = append(vbs, I(swIf+".8."+s, tvOf(p["locked"])))
@@ -640,7 +690,8 @@ func (r *R) SetUdldPort(ifIndex, mode any) (M, error) {
 	return M{"ifIndex": ifx, "udld": back}, nil
 }
 
-// SetGreen is setGreen: energyDetect and/or shortReach, read back.
+// SetGreen is setGreen: energyDetect, shortReach and portLeds, read back,
+// and resetSaved, which sets the energy saving meter back to 0.
 func (r *R) SetGreen(p M) (M, error) {
 	vbs := []SetVBAlias{}
 	if is(p, "energyDetect") {
@@ -649,13 +700,25 @@ func (r *R) SetGreen(p M) (M, error) {
 	if is(p, "shortReach") {
 		vbs = append(vbs, I(green+".2.0", tvOf(p["shortReach"])))
 	}
+	if Truthy(p["resetSaved"]) {
+		// rlGreenEthCumulativePowerSaveMeterReset: true sets the meter to 0.
+		vbs = append(vbs, I(green+".7.0", 1))
+	}
+	if is(p, "portLeds") {
+		// rlGreenEthMaskLedStatus: 1 masks (turns off) the port lights.
+		v := 1
+		if Truthy(p["portLeds"]) {
+			v = 0
+		}
+		vbs = append(vbs, I(green+".10.0", v))
+	}
 	if len(vbs) == 0 {
 		return nil, Fail("Nothing to change.")
 	}
 	if err := r.SetVarbinds(vbs...); err != nil {
 		return nil, err
 	}
-	back, err := r.GetScalars([]KV{{"ed", green + ".1.0"}, {"sr", green + ".2.0"}}, 0)
+	back, err := r.GetScalars([]KV{{"ed", green + ".1.0"}, {"sr", green + ".2.0"}, {"leds", green + ".10.0"}}, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -666,7 +729,11 @@ func (r *R) SetGreen(p M) (M, error) {
 	if is(p, "shortReach") && !jsSame(sr, Truthy(p["shortReach"])) {
 		return nil, Fail("The switch took the change but short reach reads " + onOff(Truthy(sr)) + ".")
 	}
-	return M{"energyDetect": ed, "shortReach": sr}, nil
+	leds := ledsOf(back["leds"])
+	if is(p, "portLeds") && !jsSame(leds, Truthy(p["portLeds"])) {
+		return nil, Fail("The switch took the change but the port LEDs read " + onOff(Truthy(leds)) + ".")
+	}
+	return M{"energyDetect": ed, "shortReach": sr, "portLeds": leds}, nil
 }
 
 // SetGreenPort is setGreenPort.
@@ -1174,5 +1241,94 @@ func (r *R) SetRspanVlan(vlan any) (M, error) {
 	}
 	out := t.M()
 	out["rspanVlan"] = want
+	return out, nil
+}
+
+// SetLacp is the LACP page: the system priority (rlDot3adAggLacpSystemPriority)
+// and, for one port, its LACP port priority (dot3adAggPortActorPortPriority)
+// and timeout (the lacpTimeout bit of dot3adAggPortActorAdminState, kept
+// with the state's other bits). The read-back decides.
+func (r *R) SetLacp(p M) (M, error) {
+	var vbs []SetVBAlias
+	if is(p, "systemPriority") {
+		n := Number(p["systemPriority"])
+		if !isWhole(n) || n < 1 || n > 65535 {
+			return nil, Fail("The LACP system priority is 1 to 65535.")
+		}
+		vbs = append(vbs, I(lacpSysPrio, int(n)))
+	}
+	ix := ""
+	if is(p, "priority") || is(p, "timeout") {
+		ifx, err := checkFront(p["ifIndex"])
+		if err != nil {
+			return nil, err
+		}
+		ix = "." + strconv.Itoa(ifx)
+	}
+	if is(p, "priority") {
+		n := Number(p["priority"])
+		if !isWhole(n) || n < 1 || n > 65535 {
+			return nil, Fail("The LACP port priority is 1 to 65535.")
+		}
+		vbs = append(vbs, I(lacpPorts+".15"+ix, int(n)))
+	}
+	if is(p, "timeout") {
+		t := String(p["timeout"])
+		if t != "short" && t != "long" {
+			return nil, Fail("timeout must be short or long.")
+		}
+		vb, err := r.GetChunk([]string{lacpPorts + ".20" + ix})
+		if err != nil {
+			return nil, err
+		}
+		var state []byte
+		if len(vb) > 0 && !vb[0].IsErr() {
+			state, _ = vb[0].Value.([]byte)
+		}
+		if len(state) == 0 {
+			return nil, Fail("The switch did not report this port's LACP state.")
+		}
+		b := append([]byte{}, state...)
+		if t == "short" {
+			b[0] |= 0x40
+		} else {
+			b[0] &^= 0x40
+		}
+		vbs = append(vbs, OCT(lacpPorts+".20"+ix, b))
+	}
+	if len(vbs) == 0 {
+		return nil, Fail("Nothing to change.")
+	}
+	if err := r.SetVarbinds(vbs...); err != nil {
+		return nil, err
+	}
+	out := M{}
+	for _, vb := range vbs {
+		got, err := r.GetChunk([]string{vb.OID})
+		if err != nil {
+			return nil, err
+		}
+		if len(got) == 0 || got[0].IsErr() {
+			return nil, Fail("The switch took the change but did not read it back (" + vb.OID + ").")
+		}
+		switch {
+		case vb.OID == lacpSysPrio:
+			if Number(got[0].Value) != Number(p["systemPriority"]) {
+				return nil, Fail("The switch took the change but the system priority reads " + String(got[0].Value) + ".")
+			}
+			out["systemPriority"] = Num(got[0].Value)
+		case strings.HasPrefix(vb.OID, lacpPorts+".15."):
+			if Number(got[0].Value) != Number(p["priority"]) {
+				return nil, Fail("The switch took the change but the port priority reads " + String(got[0].Value) + ".")
+			}
+			out["priority"] = Num(got[0].Value)
+		default:
+			now := lacpTimeoutOf(got[0].Value)
+			if now != p["timeout"] {
+				return nil, Fail("The switch took the change but the LACP timeout reads " + String(now) + ".")
+			}
+			out["timeout"] = now
+		}
+	}
 	return out, nil
 }

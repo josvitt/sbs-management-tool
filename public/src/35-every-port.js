@@ -133,7 +133,7 @@
       status: ['Link', 'Speed', 'VLAN', 'Plugged in'],
       vlans: ['Mode', 'VLAN', 'Tagged VLANs'],
       poe: ['PoE', 'Drawing', 'Priority', 'Limit'],
-      security: ['802.1X', 'Port lock', 'DHCP snooping', 'ARP inspection'],
+      security: ['802.1X', 'Port lock', 'Action on violation', 'DHCP snooping', 'ARP inspection'],
       stp: ['STP', 'Edge port', 'Root guard', 'BPDU guard', 'BPDU handling', 'Port role', 'Path cost'],
       qos: ['QoS state (trust)', 'Ingress rate limit', 'Egress shaping rate'],
       storm: ['Unknown unicast', 'Multicast', 'Broadcast'],
@@ -174,9 +174,10 @@
         const d1 = x.detail.dot1x || {};
         const ctl = d1.control ? (D1X_CONTROL_WORDS[d1.control] || sentenceCase(d1.control)) : '\u2014';
         const lock = !x.pf ? wait : (x.pf.lock ? { pill: x.pf.lock.locked ? 'warn' : 'idle', v: x.pf.lock.locked ? 'Locked' : 'Off' } : none);
+        const act = !x.pf ? wait : (x.pf.lock && x.pf.lock.locked ? { v: (LOCK_ACTION_WORDS[x.pf.lock.action] || '\u2014') + (x.pf.lock.trap ? ', trap' : '') } : none);
         return [
           { v: ctl + (d1.status ? ', ' + String(d1.status).toLowerCase() : '') },
-          lock,
+          lock, act,
           !x.trust ? wait : { v: x.trust.dhcp ? 'Trusted' : 'Not trusted' },
           !x.trust ? wait : { v: x.trust.arp ? 'Trusted' : 'Not trusted' }];
       }
@@ -197,8 +198,14 @@
         if (!x.pf) return [wait, wait, wait];
         const st = x.pf.storm;
         if (!st) return [none, none, none];
-        const rate = (k) => { const t = (st.traffic || {})[k]; return { v: t && t.rate > 0 ? grouped(t.rate) + ' kb/s' : 'Off' }; };
-        return [rate('unknownUnicast'), rate('multicastAll'), rate('broadcast')];
+        const rate = (...ks) => {
+          const k = ks.find((n) => ((st.traffic || {})[n] || {}).rate > 0) || ks[0];
+          const t = (st.traffic || {})[k];
+          if (!(t && t.rate > 0)) return { v: 'Off' };
+          const acts = STORM_ACTION_WORDS[t.action];
+          return { v: grouped(t.rate) + (t.unit === 'percent' ? '%' : ' kb/s') + (ks.length > 1 && k !== ks[0] ? ' (' + STORM_MCAST_WORDS[k] + ')' : '') + (acts ? ', ' + acts : '') };
+        };
+        return [rate('unknownUnicast'), rate('multicastAll', 'multicastRegistered', 'multicastUnregistered'), rate('broadcast')];
       }
       case 'lldp': {
         if (!x.pf) return [wait, wait, wait];

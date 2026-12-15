@@ -151,7 +151,7 @@ func (s *Server) stpWrites() {
 	})
 	w("/api/stp/port", "Spanning tree port settings changed", func(r *R, b map[string]any) (M, error) {
 		p := map[string]any{}
-		for _, k := range []string{"enabled", "priority", "cost", "edge", "autoEdge", "bpduGuard", "rootGuard", "bpduHandling"} {
+		for _, k := range []string{"enabled", "priority", "cost", "edge", "p2p", "autoEdge", "bpduGuard", "rootGuard", "bpduHandling"} {
 			if v, ok := b[k]; ok {
 				p[k] = v
 			}
@@ -379,7 +379,7 @@ func (s *Server) phonePowerWrites() {
 	type R = reads.R
 	policy := []string{"number", "app", "vlan", "priority", "dscp", "tagged", "ports"}
 	w("/api/phonepower/poe", "PoE settings set", func(r *R, b map[string]any) (M, error) {
-		return r.SetPoeMain(b["group"], pick(b, "mode", "legacy", "thresholdPct"))
+		return r.SetPoeMain(b["group"], pick(b, "mode", "legacy", "traps", "thresholdPct"))
 	})
 	w("/api/phonepower/voice-auto", "Voice policy mode set", func(r *R, b map[string]any) (M, error) { return r.SetVoiceAuto(reads.Truthy(b["auto"])) })
 	w("/api/phonepower/policy", "Network policy made", func(r *R, b map[string]any) (M, error) { return r.AddPolicy(pick(b, policy...)) })
@@ -564,10 +564,10 @@ func (s *Server) portWrites() {
 		return r.SetPoe(b["group"], b["port"], reads.PickKeys(b, "admin", "priority", "limitMw"))
 	})
 	w("/api/ports/security", "Port security changed", func(r *R, b map[string]any) (M, error) {
-		return r.SetPortSecurity(b["ifIndex"], reads.PickKeys(b, "locked", "mode", "maxMacs"))
+		return r.SetPortSecurity(b["ifIndex"], reads.PickKeys(b, "locked", "mode", "maxMacs", "action", "trap", "trapFreqSec"))
 	})
 	w("/api/ports/storm", "Storm control changed", func(r *R, b map[string]any) (M, error) {
-		return r.SetStorm(b["ifIndex"], b["traffic"], arg(b, "rate"))
+		return r.SetStorm(b["ifIndex"], b["traffic"], b["rate"], reads.PickKeys(b, "unit", "action"))
 	})
 	w("/api/ports/errdisable/interval", "Errdisable recovery interval set", func(r *R, b map[string]any) (M, error) {
 		return r.SetErrdisableInterval(arg(b, "seconds"))
@@ -650,8 +650,11 @@ func (s *Server) portWrites() {
 	w("/api/ports/udld/port", "Port UDLD changed", func(r *R, b map[string]any) (M, error) {
 		return r.SetUdldPort(b["ifIndex"], b["mode"])
 	})
+	w("/api/ports/lacp", "LACP settings changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetLacp(reads.PickKeys(b, "systemPriority", "ifIndex", "priority", "timeout"))
+	})
 	w("/api/ports/green", "Green Ethernet changed", func(r *R, b map[string]any) (M, error) {
-		return r.SetGreen(reads.PickKeys(b, "energyDetect", "shortReach"))
+		return r.SetGreen(reads.PickKeys(b, "energyDetect", "shortReach", "portLeds", "resetSaved"))
 	})
 	w("/api/ports/green/port", "Port Green Ethernet changed", func(r *R, b map[string]any) (M, error) {
 		return r.SetGreenPort(b["ifIndex"], b["kind"], on(b))
