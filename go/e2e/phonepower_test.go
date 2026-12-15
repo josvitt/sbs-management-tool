@@ -10,21 +10,21 @@ func openPoE(t *testing.T) (*Page, Locator) {
 	p := open(t)
 	openSection(p, "Port Management", "PoE", "Properties")
 	c := p.Locator("#card-b_poemain")
-	c.GetByText("Power limit", Exact()).ToBeVisible()
+	c.GetByText("Power mode", Exact()).ToBeVisible()
 	return p, c
 }
 
 func TestPoEBudgetAndSettings(t *testing.T) {
 	_, c := openPoE(t)
 	c.GetByText("13 W of 375 W in use, 49 °C").ToBeVisible()
-	c.GetByRole("combobox", Name("PoE power limit")).ToHaveValue("class")
-	c.GetByRole("switch", Name("Older devices")).ToHaveText("On")
+	c.GetByRole("radio", Name("Class limit")).ToBeChecked()
+	c.GetByRole("switch", Name("Legacy devices")).ToHaveText("On")
 }
 
 func TestPoEChangesThePowerLimit(t *testing.T) {
 	_, c := openPoE(t)
-	c.GetByRole("combobox", Name("PoE power limit")).SelectOption("port")
-	c.GetByRole("row", Name(R(`^Power limit`))).GetByRole("button", Name("Set")).Click()
+	c.GetByRole("radio", Name("Port limit")).Check()
+	c.GetByRole("row", Name(R(`^Power mode`))).GetByRole("button", Name("Set")).Click()
 	c.GetByText("Each port may draw up to its own limit.").ToBeVisible()
 }
 
@@ -38,7 +38,7 @@ func openPolicies(t *testing.T) (*Page, Locator) {
 
 func TestPoliciesShowTheVoicePolicy(t *testing.T) {
 	_, c := openPolicies(t)
-	c.GetByRole("switch", Name("Voice policy from the voice VLAN")).ToHaveText("On")
+	c.GetByRole("switch", Name("LLDP MED network policy for voice application, auto")).ToHaveText("On")
 	c.GetByRole("row", Name(R(`23`))).ToContainText("11")
 	c.GetByRole("row", Name(R(`23`))).ToContainText("46")
 }
