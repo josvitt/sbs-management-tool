@@ -8,7 +8,7 @@
  "expect": {
   "status": 200,
   "body": {
-   "at": 1797317632998,
+   "at": 1797319189088,
    "checks": {
     "alerts": [
      {
@@ -18,7 +18,7 @@
       "severity": "warning"
      }
     ],
-    "at": "2026-12-15T06:53:52.998Z",
+    "at": "2026-12-15T07:19:49.088Z",
     "scalars": {},
     "tables": {}
    },
@@ -7507,7 +7507,7 @@
       }
      ]
     },
-    "collectedAt": "2026-12-15T06:53:52.756Z",
+    "collectedAt": "2026-12-15T07:19:48.759Z",
     "complete": true,
     "dhcp": {
      "relay": {
@@ -7519,94 +7519,8 @@
       "vlans": []
      },
      "server": {
-      "enabled": false,
-      "supported": true
-     }
-    },
-    "dhcpserver": {
-     "bindings": [],
-     "codeTypes": {
-      "10": "ip-list",
-      "11": "ip-list",
-      "128": "ip",
-      "129": "ip",
-      "13": "integer",
-      "130": "ascii",
-      "131": "ip",
-      "132": "integer",
-      "133": "integer",
-      "134": "integer",
-      "135": "ip",
-      "136": "ip",
-      "14": "ascii",
-      "150": "ip-list",
-      "16": "ip",
-      "17": "ascii",
-      "18": "ascii",
-      "19": "boolean",
-      "2": "integer",
-      "20": "boolean",
-      "209": "ascii",
-      "210": "ascii",
-      "211": "integer",
-      "22": "integer",
-      "23": "integer",
-      "24": "integer",
-      "25": "integer",
-      "26": "integer",
-      "27": "boolean",
-      "28": "ip",
-      "29": "boolean",
-      "30": "boolean",
-      "31": "boolean",
-      "32": "ip",
-      "33": "ip-list",
-      "34": "boolean",
-      "35": "integer",
-      "36": "boolean",
-      "37": "integer",
-      "38": "integer",
-      "39": "boolean",
-      "40": "ascii",
-      "41": "ip-list",
-      "42": "ip-list",
-      "43": "ascii",
-      "45": "ip-list",
-      "48": "ip-list",
-      "49": "ip-list",
-      "5": "ip-list",
-      "64": "ascii",
-      "65": "ip-list",
-      "68": "ip-list",
-      "69": "ip-list",
-      "7": "ip-list",
-      "70": "ip-list",
-      "71": "ip-list",
-      "72": "ip-list",
-      "73": "ip-list",
-      "74": "ip-list",
-      "75": "ip-list",
-      "76": "ip-list",
-      "8": "ip-list",
-      "9": "ip-list"
-     },
-     "excluded": [],
-     "hosts": [],
-     "option82": {
-      "circuitId": "",
-      "circuitIdLength": 8,
-      "insertion": false,
-      "remoteId": "",
-      "remoteIdLength": 6,
-      "tokenFormat": "hex"
-     },
-     "options": [],
-     "pools": [],
-     "relays": [],
-     "server": {
-      "enabled": false,
-      "maxClients": 1024,
-      "supported": true
+      "enabled": null,
+      "supported": null
      }
     },
     "dnsDomains": [],
@@ -11645,6 +11559,326 @@
       "index": "536871168"
      }
     ],
+    "iprouting": {
+     "accessLists": [],
+     "arpProxy": false,
+     "ipdt": {
+      "autoSource": null,
+      "enabled": true,
+      "hosts": [],
+      "hostsCapped": false,
+      "ports": [
+       {
+        "apps": [],
+        "countSet": false,
+        "enabled": false,
+        "ifIndex": 1,
+        "intervalSet": false,
+        "maxHosts": 65535,
+        "probeCount": 3,
+        "probeInterval": 30
+       },
+       {
+        "apps": [],
+        "countSet": false,
+        "enabled": false,
+        "ifIndex": 2,
+        "intervalSet": false,
+        "maxHosts": 65535,
+        "probeCount": 3,
+        "probeInterval": 30
+       },
+       {
+        "apps": [],
+        "countSet": false,
+        "enabled": false,
+        "ifIndex": 3,
+        "intervalSet": false,
+        "maxHosts": 65535,
+        "probeCount": 3,
+        "probeInterval": 30
+       },
+       {
+        "apps": [],
+        "countSet": false,
+        "enabled": false,
+        "ifIndex": 4,
+        "intervalSet": false,
+        "maxHosts": 65535,
+        "probeCount": 3,
+        "probeInterval": 30
+       },
+       {
+        "apps": [],
+        "countSet": false,
+        "enabled": false,
+        "ifIndex": 5,
+        "intervalSet": false,
+        "maxHosts": 65535,
+        "probeCount": 3,
+        "probeInterval": 30
+       },
+       {
+        "apps": [],
+        "countSet": false,
+        "enabled": false,
+        "ifIndex": 6,
+        "intervalSet": false,
+        "maxHosts": 65535,
+        "probeCount": 3,
+        "probeInterval": 30
+       },
+       {
+        "apps": [],
+        "countSet": false,
+        "enabled": false,
+        "ifIndex": 7,
+        "intervalSet": false,
+        "maxHosts": 65535,
+        "probeCount": 3,
+        "probeInterval": 30
+       },
+       {
+        "apps": [],
+        "countSet": false,
+        "enabled": false,
+        "ifIndex": 8,
+        "intervalSet": false,
+        "maxHosts": 65535,
+        "probeCount": 3,
+        "probeInterval": 30
+       },
+       {
+        "apps": [],
+        "countSet": false,
+        "enabled": false,
+        "ifIndex": 9,
+        "intervalSet": false,
+        "maxHosts": 65535,
+        "probeCount": 3,
+        "probeInterval": 30
+       },
+       {
+        "apps": [],
+        "countSet": false,
+        "enabled": false,
+        "ifIndex": 10,
+        "intervalSet": false,
+        "maxHosts": 65535,
+        "probeCount": 3,
+        "probeInterval": 30
+       },
+       {
+        "apps": [],
+        "countSet": false,
+        "enabled": false,
+        "ifIndex": 11,
+        "intervalSet": false,
+        "maxHosts": 65535,
+        "probeCount": 3,
+        "probeInterval": 30
+       },
+       {
+        "apps": [],
+        "countSet": false,
+        "enabled": false,
+        "ifIndex": 12,
+        "intervalSet": false,
+        "maxHosts": 65535,
+        "probeCount": 3,
+        "probeInterval": 30
+       },
+       {
+        "apps": [],
+        "countSet": false,
+        "enabled": false,
+        "ifIndex": 13,
+        "intervalSet": false,
+        "maxHosts": 65535,
+        "probeCount": 3,
+        "probeInterval": 30
+       },
+       {
+        "apps": [],
+        "countSet": false,
+        "enabled": false,
+        "ifIndex": 14,
+        "intervalSet": false,
+        "maxHosts": 65535,
+        "probeCount": 3,
+        "probeInterval": 30
+       },
+       {
+        "apps": [],
+        "countSet": false,
+        "enabled": false,
+        "ifIndex": 15,
+        "intervalSet": false,
+        "maxHosts": 65535,
+        "probeCount": 3,
+        "probeInterval": 30
+       },
+       {
+        "apps": [],
+        "countSet": false,
+        "enabled": false,
+        "ifIndex": 16,
+        "intervalSet": false,
+        "maxHosts": 65535,
+        "probeCount": 3,
+        "probeInterval": 30
+       },
+       {
+        "apps": [],
+        "countSet": false,
+        "enabled": false,
+        "ifIndex": 17,
+        "intervalSet": false,
+        "maxHosts": 65535,
+        "probeCount": 3,
+        "probeInterval": 30
+       },
+       {
+        "apps": [],
+        "countSet": false,
+        "enabled": false,
+        "ifIndex": 18,
+        "intervalSet": false,
+        "maxHosts": 65535,
+        "probeCount": 3,
+        "probeInterval": 30
+       },
+       {
+        "apps": [],
+        "countSet": false,
+        "enabled": false,
+        "ifIndex": 19,
+        "intervalSet": false,
+        "maxHosts": 65535,
+        "probeCount": 3,
+        "probeInterval": 30
+       },
+       {
+        "apps": [],
+        "countSet": false,
+        "enabled": false,
+        "ifIndex": 20,
+        "intervalSet": false,
+        "maxHosts": 65535,
+        "probeCount": 3,
+        "probeInterval": 30
+       },
+       {
+        "apps": [],
+        "countSet": false,
+        "enabled": false,
+        "ifIndex": 21,
+        "intervalSet": false,
+        "maxHosts": 65535,
+        "probeCount": 3,
+        "probeInterval": 30
+       },
+       {
+        "apps": [],
+        "countSet": false,
+        "enabled": false,
+        "ifIndex": 22,
+        "intervalSet": false,
+        "maxHosts": 65535,
+        "probeCount": 3,
+        "probeInterval": 30
+       },
+       {
+        "apps": [],
+        "countSet": false,
+        "enabled": false,
+        "ifIndex": 23,
+        "intervalSet": false,
+        "maxHosts": 65535,
+        "probeCount": 3,
+        "probeInterval": 30
+       },
+       {
+        "apps": [],
+        "countSet": false,
+        "enabled": false,
+        "ifIndex": 24,
+        "intervalSet": false,
+        "maxHosts": 65535,
+        "probeCount": 3,
+        "probeInterval": 30
+       },
+       {
+        "apps": [],
+        "countSet": false,
+        "enabled": false,
+        "ifIndex": 49,
+        "intervalSet": false,
+        "maxHosts": 65535,
+        "probeCount": 3,
+        "probeInterval": 30
+       },
+       {
+        "apps": [],
+        "countSet": false,
+        "enabled": false,
+        "ifIndex": 50,
+        "intervalSet": false,
+        "maxHosts": 65535,
+        "probeCount": 3,
+        "probeInterval": 30
+       },
+       {
+        "apps": [],
+        "countSet": false,
+        "enabled": false,
+        "ifIndex": 51,
+        "intervalSet": false,
+        "maxHosts": 65535,
+        "probeCount": 3,
+        "probeInterval": 30
+       },
+       {
+        "apps": [],
+        "countSet": false,
+        "enabled": false,
+        "ifIndex": 52,
+        "intervalSet": false,
+        "maxHosts": 65535,
+        "probeCount": 3,
+        "probeInterval": 30
+       },
+       {
+        "apps": [],
+        "countSet": false,
+        "enabled": false,
+        "ifIndex": 1000,
+        "intervalSet": false,
+        "maxHosts": 65535,
+        "probeCount": 3,
+        "probeInterval": 30
+       }
+      ],
+      "probeCount": 3,
+      "probeDelay": 0,
+      "probeInterval": 30
+     },
+     "pbr": {
+      "bindings": [],
+      "maxRoutes": 12,
+      "routeMaps": [],
+      "routes": []
+     },
+     "rip": {
+      "advertise": true,
+      "defaultMetric": 1,
+      "defaultRoute": "disabled",
+      "interfaces": [],
+      "peers": [],
+      "state": "disable",
+      "stats": []
+     }
+    },
     "ipv6": {
      "addresses": [
       {
@@ -13914,6 +14148,171 @@
       {
        "ipv4": "mac-group",
        "ipv6": "mac-group",
+       "vlan": 999
+      }
+     ]
+    },
+    "mcastcfg": {
+     "bridgeFiltering": false,
+     "igmp": {
+      "defaults": {
+       "lastMemberInterval": 1000,
+       "maxResponse": 10,
+       "queryInterval": 125,
+       "robustness": 2,
+       "version": 3
+      },
+      "interfaces": [],
+      "proxies": [],
+      "proxyRouting": false,
+      "routerMode": 1
+     },
+     "mld": {
+      "defaults": {
+       "lastMemberInterval": 1000,
+       "maxResponse": 10,
+       "queryInterval": 125,
+       "robustness": 2,
+       "version": 2
+      },
+      "interfaces": [],
+      "proxies": [],
+      "proxyRouting": false,
+      "routerMode": 1
+     },
+     "unregFiltering": [],
+     "vlans": [
+      {
+       "forwardAll": {
+        "forbidden": [],
+        "static": []
+       },
+       "ipv4": {
+        "forwarding": "mac-group",
+        "routerForbidden": [],
+        "routerLearned": [],
+        "routerStatic": []
+       },
+       "ipv6": {
+        "forwarding": "mac-group",
+        "routerForbidden": [],
+        "routerLearned": [],
+        "routerStatic": []
+       },
+       "vlan": 1
+      },
+      {
+       "forwardAll": {
+        "forbidden": [],
+        "static": []
+       },
+       "ipv4": {
+        "forwarding": "mac-group",
+        "routerForbidden": [],
+        "routerLearned": [],
+        "routerStatic": []
+       },
+       "ipv6": {
+        "forwarding": "mac-group",
+        "routerForbidden": [],
+        "routerLearned": [],
+        "routerStatic": []
+       },
+       "vlan": 10
+      },
+      {
+       "forwardAll": {
+        "forbidden": [],
+        "static": []
+       },
+       "ipv4": {
+        "forwarding": "mac-group",
+        "routerForbidden": [],
+        "routerLearned": [],
+        "routerStatic": []
+       },
+       "ipv6": {
+        "forwarding": "mac-group",
+        "routerForbidden": [],
+        "routerLearned": [],
+        "routerStatic": []
+       },
+       "vlan": 11
+      },
+      {
+       "forwardAll": {
+        "forbidden": [],
+        "static": []
+       },
+       "ipv4": {
+        "forwarding": "mac-group",
+        "routerForbidden": [],
+        "routerLearned": [],
+        "routerStatic": []
+       },
+       "ipv6": {
+        "forwarding": "mac-group",
+        "routerForbidden": [],
+        "routerLearned": [],
+        "routerStatic": []
+       },
+       "vlan": 12
+      },
+      {
+       "forwardAll": {
+        "forbidden": [],
+        "static": []
+       },
+       "ipv4": {
+        "forwarding": "mac-group",
+        "routerForbidden": [],
+        "routerLearned": [],
+        "routerStatic": []
+       },
+       "ipv6": {
+        "forwarding": "mac-group",
+        "routerForbidden": [],
+        "routerLearned": [],
+        "routerStatic": []
+       },
+       "vlan": 123
+      },
+      {
+       "forwardAll": {
+        "forbidden": [],
+        "static": []
+       },
+       "ipv4": {
+        "forwarding": "mac-group",
+        "routerForbidden": [],
+        "routerLearned": [],
+        "routerStatic": []
+       },
+       "ipv6": {
+        "forwarding": "mac-group",
+        "routerForbidden": [],
+        "routerLearned": [],
+        "routerStatic": []
+       },
+       "vlan": 998
+      },
+      {
+       "forwardAll": {
+        "forbidden": [],
+        "static": []
+       },
+       "ipv4": {
+        "forwarding": "mac-group",
+        "routerForbidden": [],
+        "routerLearned": [],
+        "routerStatic": []
+       },
+       "ipv6": {
+        "forwarding": "mac-group",
+        "routerForbidden": [],
+        "routerLearned": [],
+        "routerStatic": []
+       },
        "vlan": 999
       }
      ]
@@ -20682,7 +21081,7 @@
       ]
      }
     },
-    "previousElapsedMs": 515,
+    "previousElapsedMs": 618,
     "product": {
      "detected": true,
      "features": {
@@ -30109,8 +30508,8 @@
      }
     ],
     "readStats": {
-     "ms": 242,
-     "requests": 696,
+     "ms": 329,
+     "requests": 721,
      "settings": true
     },
     "routeTable": [

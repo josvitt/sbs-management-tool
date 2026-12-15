@@ -44,6 +44,7 @@ var readers = map[string]reader{
 	"mactables":   func(r *reads.R, _ map[string]any) (any, error) { return r.ReadMacTables() },
 	"cdpsettings": func(r *reads.R, _ map[string]any) (any, error) { return r.ReadCdp() },
 	"vlanMore":    func(r *reads.R, _ map[string]any) (any, error) { return r.ReadVlanMore() },
+	"iprouting":   func(r *reads.R, _ map[string]any) (any, error) { return r.ReadIpRouting() },
 	"adminExtras": func(r *reads.R, _ map[string]any) (any, error) { return r.ReadAdminExtras() },
 	"smartport":   func(r *reads.R, _ map[string]any) (any, error) { return r.ReadSmartport() },
 	"ipv6cfg":     func(r *reads.R, _ map[string]any) (any, error) { return r.ReadIpv6Config() },
@@ -51,6 +52,7 @@ var readers = map[string]reader{
 	"mcastGroups": func(r *reads.R, _ map[string]any) (any, error) { return r.ReadMcastGroups() },
 	"asv":         func(r *reads.R, _ map[string]any) (any, error) { return r.ReadAsv() },
 	"snmpfilters": func(r *reads.R, _ map[string]any) (any, error) { return r.ReadSnmpFilters() },
+	"mcastcfg":    func(r *reads.R, _ map[string]any) (any, error) { return r.ReadMulticast() },
 }
 
 // One part of a module, read on its own for a trap ("module.part").

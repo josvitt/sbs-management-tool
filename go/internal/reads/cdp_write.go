@@ -43,17 +43,11 @@ func (r *R) SetCdpInterface(b map[string]any) (M, error) {
 		if vb == nil || vb.IsErr() {
 			return nil, Fail("The switch did not answer its mismatch list (" + kv.Name + ").")
 		}
-		list := append([]byte{}, BytesOf(vb.Value)...)
-		i := (ifx - 1) / 8
-		if i >= len(list) {
+		before := BytesOf(vb.Value)
+		if (ifx-1)/8 >= len(before) {
 			return nil, Fail("The port is outside the switch's mismatch list.")
 		}
-		if on {
-			list[i] |= 0x80 >> ((ifx - 1) % 8)
-		} else {
-			list[i] &^= 0x80 >> ((ifx - 1) % 8)
-		}
-		before := BytesOf(vb.Value)
+		list := withPortBit(before, ifx, on)
 		_, err := r.TryForms([]Form{{"the port's bit in the list", [][]SetVBAlias{{OCT(kv.OID, list)}}}}, func() (bool, error) {
 			now := r.GetOne(kv.OID)
 			return now != nil && !now.IsErr() && portBit(now.Value, ifx) == on, nil

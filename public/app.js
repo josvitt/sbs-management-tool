@@ -1761,6 +1761,16 @@
     { key: 'multicast', title: 'IGMP and MLD Snooping', page: 'mcast', needs: () => true,
       pages: { mcast: { title: 'IGMP Snooping', hideRows: ['g:mld'] },
         mld: { title: 'MLD Snooping', hideRows: ['g:igmp', 'g:querier'] } } },
+    // Properties, Multicast Router Port, Forward All and Unregistered
+    // Multicast, from the `mcastcfg` reader (49-multicast.js).
+    { key: 'mcprops', title: 'Properties', page: 'mcprops', untitled: true, needs: () => true },
+    { key: 'mcrouter', title: 'Multicast Router Port', page: 'mcrouter', untitled: true, needs: () => true },
+    { key: 'mcfwdall', title: 'Forward All', page: 'mcfwdall', untitled: true, needs: () => true },
+    { key: 'mcunreg', title: 'Unregistered Multicast', page: 'mcunreg', untitled: true, needs: () => true },
+    { key: 'igmpif', title: 'IGMP Interface Settings', page: 'igmpif', untitled: true, needs: () => true },
+    { key: 'igmpproxy', title: 'IGMP Proxy', page: 'igmpproxy', untitled: true, needs: () => true },
+    { key: 'mldif', title: 'MLD Interface Settings', page: 'mldif', untitled: true, needs: () => true },
+    { key: 'mldproxy', title: 'MLD Proxy', page: 'mldproxy', untitled: true, needs: () => true },
 
     // ---- IPv4 Configuration, IPv6 Configuration, General IP Configuration ----
     // One panel, two parts (IPv4 from 15-ipv4-addressing.js, IPv6 from
@@ -1789,6 +1799,19 @@
     { key: 'v6relayif', title: 'Interface Settings', page: 'v6relayif', needs: () => true },
     // Which MAC answers for each IPv4 address, and on which port (37-diagnostics.js).
     { key: 'arp', title: 'ARP', page: 'arp', needs: () => true },
+    // The IPv4 routing pages, one card each, from the iprouting reader (49-iprouting.js).
+    { key: 'ripprops', title: 'RIPv2 Properties', page: 'ripprops', needs: () => true },
+    { key: 'ripset', title: 'RIPv2 Settings', page: 'ripset', untitled: true, needs: () => true },
+    { key: 'ripstats', title: 'RIPv2 Statistics', page: 'ripstats', untitled: true, needs: () => true },
+    { key: 'rippeers', title: 'RIPv2 Peer Router Database', page: 'rippeers', untitled: true, needs: () => true },
+    { key: 'stdacl', title: 'Access List Settings', page: 'stdacl', untitled: true, needs: () => true },
+    { key: 'stdaclsrc', title: 'Source IPv4 Address List', page: 'stdaclsrc', untitled: true, needs: () => true },
+    { key: 'arpproxy', title: 'ARP Proxy', page: 'arpproxy', needs: () => true },
+    { key: 'routemaps', title: 'Route Maps', page: 'routemaps', untitled: true, needs: () => true },
+    { key: 'rmbind', title: 'Route Map Binding', page: 'rmbind', untitled: true, needs: () => true },
+    { key: 'pbroutes', title: 'Policy Based Routes', page: 'pbroutes', untitled: true, needs: () => true },
+    { key: 'ipdtmap', title: 'IP Device Tracking Mapping', page: 'ipdtmap', untitled: true, needs: () => true },
+    { key: 'ipdtset', title: 'IP Device Tracking Settings', page: 'ipdtset', needs: () => true },
     // DHCP relay, read by the server-side `dhcp` reader (37-dhcp-dos.js),
     // with DHCP snooping, its trusted ports and bindings: the switch's own
     // page puts them together. ARP inspection and IP source guard ride the
@@ -3151,6 +3174,18 @@
     mstpinst: [],
     mstpif: [],
     mstpvlan: [],
+    ripprops: [],
+    ripset: [],
+    ripstats: [],
+    rippeers: [],
+    stdacl: [],
+    stdaclsrc: [],
+    arpproxy: [],
+    routemaps: [],
+    rmbind: [],
+    pbroutes: [],
+    ipdtmap: [],
+    ipdtset: [],
     pvstif: ['pvstVlans', 'pvstInconsistencies', 'vlans', 'interfaces'],
     pvstincon: ['pvstInconsistencies', 'interfaces'],
     bluetooth: [],
@@ -3162,6 +3197,14 @@
     qosbw: ['interfaces'],
     qosqshape: [],
     snmpfilter: [],
+    mcprops: [],
+    mcrouter: ['interfaces'],
+    mcfwdall: ['interfaces'],
+    mcunreg: ['interfaces'],
+    igmpif: ['interfaces'],
+    mldif: ['interfaces'],
+    igmpproxy: ['interfaces'],
+    mldproxy: ['interfaces'],
     opt82: [],
     udprelay: ['sviAddrs'],
     dhcpsprops: [],
@@ -3963,7 +4006,7 @@
   // has no mounted keyed tables yet (caller should fall back to a full repaint).
   // panelIsConverted lists the keys that use keyed tables for every table they
   // render; a converted panel is safe to reconcile without a full repaint.
-  const KEYED_PANELS = new Set(['interfaces', 'hardware', 'auth', 'aaa', 'vlans', 'connected', 'routing', 'acl', 'snmpcfg', 'stp', 'capture', 'maint', 'system', 'portfeatures', 'stpsettings', 'security', 'multicast', 'qos', 'everyport', 'mirror', 'portchannels', 'flash', 'reboot', 'voice', 'dhcp', 'dos', 'fhs', 'fhspol', 'fhsbind', 'fhsstats', 'rmon', 'sflow', 'arp', 'swlog', 'restarts', 'signins', 'conns', 'nbchecks', 'acldenies', 'qdrops', 'stormdrops', 'tcam', 'poedetail', 'access', 'poemain', 'medpolicy', 'portutil', 'ifstats', 'etherlike', 'gvrpstats', 'eapstats', 'rmonstats', 'sflowstats', 'bufstats', 'singlepol', 'aggpol', 'sysset', 'consoleset', 'timerange', 'recurring', 'macaging', 'macreserved', 'cdpif', 'cdplocal', 'cdpstats', 'sptprops', 'spttypes', 'sptif', 'mstpprops', 'mstpinst', 'mstpif', 'mstpvlan', 'bluetooth', 'cbd', 'bonjour', 'autovoice', 'asvgen', 'asvif', 'qosbw', 'qosqshape', 'snmpfilter', 'opt82', 'udprelay', 'dhcpsprops', 'dhcpspools', 'dhcpsexcl', 'dhcpshosts', 'dhcpsopts', 'dhcpsbind']);
+  const KEYED_PANELS = new Set(['interfaces', 'hardware', 'auth', 'aaa', 'vlans', 'connected', 'routing', 'acl', 'snmpcfg', 'stp', 'capture', 'maint', 'system', 'portfeatures', 'stpsettings', 'security', 'multicast', 'qos', 'everyport', 'mirror', 'portchannels', 'flash', 'reboot', 'voice', 'dhcp', 'dos', 'fhs', 'fhspol', 'fhsbind', 'fhsstats', 'rmon', 'sflow', 'arp', 'swlog', 'restarts', 'signins', 'conns', 'nbchecks', 'acldenies', 'qdrops', 'stormdrops', 'tcam', 'poedetail', 'access', 'poemain', 'medpolicy', 'portutil', 'ifstats', 'etherlike', 'gvrpstats', 'eapstats', 'rmonstats', 'sflowstats', 'bufstats', 'singlepol', 'aggpol', 'sysset', 'consoleset', 'timerange', 'recurring', 'macaging', 'macreserved', 'cdpif', 'cdplocal', 'cdpstats', 'sptprops', 'spttypes', 'sptif', 'mstpprops', 'mstpinst', 'mstpif', 'mstpvlan', 'bluetooth', 'cbd', 'bonjour', 'autovoice', 'asvgen', 'asvif', 'qosbw', 'qosqshape', 'snmpfilter', 'ripprops', 'ripset', 'ripstats', 'rippeers', 'stdacl', 'stdaclsrc', 'arpproxy', 'routemaps', 'rmbind', 'pbroutes', 'ipdtmap', 'ipdtset', 'opt82', 'udprelay', 'dhcpsprops', 'dhcpspools', 'dhcpsexcl', 'dhcpshosts', 'dhcpsopts', 'dhcpsbind']);
   // A converted panel may still have sections built on a full paint only (auth's
   // 802.1X editor). When a refresh changes a table those read, full-repaint
   // instead of reconciling.
@@ -7879,8 +7922,26 @@
     if (key === 'mstpvlan') { paintMstpVlanPanel(s, body, p); return; }
     if (key === 'pvstif') { paintPvstIfPanel(s, body, p); return; }
     if (key === 'pvstincon') { paintPvstInconPanel(s, body, p); return; }
+    if (key === 'mcprops') { paintMcPropsPanel(s, body, p); return; }
+    if (key === 'mcrouter') { paintMcRouterPanel(s, body, p); return; }
+    if (key === 'mcfwdall') { paintMcFwdAllPanel(s, body, p); return; }
+    if (key === 'mcunreg') { paintMcUnregPanel(s, body, p); return; }
+    if (key === 'igmpif' || key === 'mldif') { paintMcInterfacePanel(s, body, p, key === 'igmpif' ? 'igmp' : 'mld'); return; }
+    if (key === 'igmpproxy' || key === 'mldproxy') { paintMcProxyPanel(s, body, p, key === 'igmpproxy' ? 'igmp' : 'mld'); return; }
     if (key === 'timerange') { paintTimeRangePanel(s, body, p); return; }
     if (key === 'recurring') { paintRecurringPanel(s, body, p); return; }
+    if (key === 'ripprops') { paintRipPropsPanel(s, body, p); return; }
+    if (key === 'ripset') { paintRipSetPanel(s, body, p); return; }
+    if (key === 'ripstats') { paintRipStatsPanel(s, body, p); return; }
+    if (key === 'rippeers') { paintRipPeersPanel(s, body, p); return; }
+    if (key === 'stdacl') { paintStdAclPanel(s, body, p); return; }
+    if (key === 'stdaclsrc') { paintStdAclSrcPanel(s, body, p); return; }
+    if (key === 'arpproxy') { paintArpProxyPanel(s, body, p); return; }
+    if (key === 'routemaps') { paintRouteMapsPanel(s, body, p); return; }
+    if (key === 'rmbind') { paintRmBindPanel(s, body, p); return; }
+    if (key === 'pbroutes') { paintPbRoutesPanel(s, body, p); return; }
+    if (key === 'ipdtmap') { paintIpdtMapPanel(s, body, p); return; }
+    if (key === 'ipdtset') { paintIpdtSetPanel(s, body, p); return; }
     if (key === 'bluetooth') { paintBluetoothPanel(s, body, p); return; }
     if (key === 'cbd') { paintCbdPanel(s, body, p); return; }
     if (key === 'bonjour') { paintBonjourPanel(s, body, p); return; }
@@ -12220,7 +12281,7 @@
   // Panels that draw from another panel's reader: panel key -> the reader's
   // keys. Multicast snooping sits with VLANs but is read with security;
   // Every port shows a column or two from each per-port reader.
-  const SHARES_READER = { multicast: ['security'], dos: ['security'], reboot: ['maint'], everyport: ['portfeatures', 'stpsettings', 'security', 'qos'], mirror: ['portfeatures'], rmon: ['monitor'], sflow: ['monitor'], swlog: ['logs'], restarts: ['logs', 'flash'], signins: ['logs'], conns: ['logs'], qdrops: ['watch'], stormdrops: ['watch'], tcam: ['watch'], poedetail: ['portfeatures'], poemain: ['phonepower'], medpolicy: ['phonepower'], nbchecks: ['neighbours'], acldenies: ['watch'], fhspol: ['fhs'], fhsbind: ['fhs'], fhsstats: ['fhs'], ifstats: ['stats'], etherlike: ['stats'], gvrpstats: ['stats'], eapstats: ['stats'], rmonstats: ['stats'], sflowstats: ['stats'], bufstats: ['capture'], singlepol: ['stats', 'qos'], aggpol: ['stats', 'qos'], sysset: ['admin'], consoleset: ['admin'], timerange: ['admin'], recurring: ['admin'], macaging: ['mactables'], macreserved: ['mactables'], cdpif: ['cdpsettings'], cdplocal: ['cdpsettings'], cdpstats: ['cdpsettings'], sptprops: ['smartport'], spttypes: ['smartport'], sptif: ['smartport'], mstpprops: ['stpsettings'], mstpinst: ['stpsettings'], mstpif: ['stpsettings'], mstpvlan: ['stpsettings'], bluetooth: ['adminextras'], cbd: ['adminextras'], bonjour: ['adminextras'], asvgen: ['asv'], asvif: ['asv'], qosbw: ['qos'], qosqshape: ['qos'], snmpfilter: ['snmpfilters'], dhcpsprops: ['dhcpserver'], dhcpspools: ['dhcpserver'], dhcpsexcl: ['dhcpserver'], dhcpshosts: ['dhcpserver'], dhcpsopts: ['dhcpserver'], dhcpsbind: ['dhcpserver'], opt82: ['dhcpserver'], udprelay: ['dhcpserver'] };
+  const SHARES_READER = { multicast: ['security'], dos: ['security'], reboot: ['maint'], everyport: ['portfeatures', 'stpsettings', 'security', 'qos'], mirror: ['portfeatures'], rmon: ['monitor'], sflow: ['monitor'], swlog: ['logs'], restarts: ['logs', 'flash'], signins: ['logs'], conns: ['logs'], qdrops: ['watch'], stormdrops: ['watch'], tcam: ['watch'], poedetail: ['portfeatures'], poemain: ['phonepower'], medpolicy: ['phonepower'], nbchecks: ['neighbours'], acldenies: ['watch'], fhspol: ['fhs'], fhsbind: ['fhs'], fhsstats: ['fhs'], ifstats: ['stats'], etherlike: ['stats'], gvrpstats: ['stats'], eapstats: ['stats'], rmonstats: ['stats'], sflowstats: ['stats'], bufstats: ['capture'], singlepol: ['stats', 'qos'], aggpol: ['stats', 'qos'], sysset: ['admin'], consoleset: ['admin'], timerange: ['admin'], recurring: ['admin'], macaging: ['mactables'], macreserved: ['mactables'], cdpif: ['cdpsettings'], cdplocal: ['cdpsettings'], cdpstats: ['cdpsettings'], sptprops: ['smartport'], spttypes: ['smartport'], sptif: ['smartport'], mstpprops: ['stpsettings'], mstpinst: ['stpsettings'], mstpif: ['stpsettings'], mstpvlan: ['stpsettings'], bluetooth: ['adminextras'], cbd: ['adminextras'], bonjour: ['adminextras'], asvgen: ['asv'], asvif: ['asv'], qosbw: ['qos'], qosqshape: ['qos'], snmpfilter: ['snmpfilters'], ripprops: ['iprouting'], ripset: ['iprouting'], ripstats: ['iprouting'], rippeers: ['iprouting'], stdacl: ['iprouting'], stdaclsrc: ['iprouting'], arpproxy: ['iprouting'], routemaps: ['iprouting'], rmbind: ['iprouting'], pbroutes: ['iprouting'], ipdtmap: ['iprouting'], ipdtset: ['iprouting'], dhcpsprops: ['dhcpserver'], dhcpspools: ['dhcpserver'], dhcpsexcl: ['dhcpserver'], dhcpshosts: ['dhcpserver'], dhcpsopts: ['dhcpserver'], dhcpsbind: ['dhcpserver'], opt82: ['dhcpserver'], udprelay: ['dhcpserver'] };
 
   // Health-data panels that also draw a section from a reader: panel key ->
   // the reader's keys. Hardware shows the SFP modules from the watch reader.
@@ -12296,6 +12357,10 @@
     asv: { state: '_asv', url: '/api/asv/status', collected: 'asv', words: 'the Auto-Surveillance VLAN settings' },
     // No panel of its own: Notification Filter draws from it (49-snmp-filter.js).
     snmpfilters: { state: '_snmpFilters', url: '/api/snmp/filters', collected: 'snmpfilters', words: 'the notification filters' },
+    // No panel of its own: the RIPv2, Access List, ARP Proxy, Policy Based Routing and IPDT pages draw from it.
+    iprouting: { state: '_iprt', url: '/api/ip-routing/status', collected: 'iprouting', words: 'the IPv4 routing settings' },
+    // No panel of its own: the Multicast pages beside IGMP and MLD Snooping draw from it (49-multicast.js).
+    mcastcfg: { state: '_mcast', url: '/api/multicast/status', collected: 'mcastcfg', words: 'the multicast settings' },
     // No panel of its own: the DHCP Server pages, Option 82 Settings and UDP Relay/IP Helper draw from it (49-dhcp-server.js).
     dhcpserver: { state: '_dhcpServer', url: '/api/dhcp-server/status', collected: 'dhcpserver', words: 'the DHCP server settings' }
   };
@@ -20888,10 +20953,14 @@
         { title: 'MSTP', kids: [['mstpprops', 'MSTP Properties'], ['mstpinst', 'MSTP Instance Settings'], ['mstpif', 'MSTP Interface Settings'], ['mstpvlan', 'VLAN to MSTP Instance']] },
         { title: 'PVST', kids: [['pvstvlan', 'PVST VLAN Settings'], ['pvstif', 'PVST Interface Settings'], ['pvstincon', 'PVST Inconsistent Ports']] }] },
       { title: 'MAC Address Tables', kids: [['macaging', 'Dynamic Address Settings'], ['mac', 'Dynamic Addresses'], ['macreserved', 'Reserved MAC Addresses']] },
-      { title: 'Multicast', kids: [['mcmac', 'MAC Group Address'], ['mcip', 'IP Multicast Group Address'],
-        { title: 'IPv4 Multicast Configuration', kids: [['mcast', 'IGMP Snooping']] },
-        { title: 'IPv6 Multicast Configuration', kids: [['mld', 'MLD Snooping']] }] },
-      { title: 'IPv4 Configuration', kids: [['ipv4', 'IPv4 Interface'], ['ipv4routes', 'IPv4 Static Routes'], ['ipv4fwd', 'IPv4 Forwarding Table'], ['arp', 'ARP'], ['udprelay', 'UDP Relay/IP Helper'],
+      { title: 'Multicast', kids: [['mcprops', 'Properties'], ['mcmac', 'MAC Group Address'], ['mcip', 'IP Multicast Group Address'],
+        { title: 'IPv4 Multicast Configuration', kids: [['mcast', 'IGMP Snooping'], ['igmpif', 'IGMP Interface Settings'], ['igmpproxy', 'IGMP Proxy']] },
+        { title: 'IPv6 Multicast Configuration', kids: [['mld', 'MLD Snooping'], ['mldif', 'MLD Interface Settings'], ['mldproxy', 'MLD Proxy']] },
+        ['mcrouter', 'Multicast Router Port'], ['mcfwdall', 'Forward All'], ['mcunreg', 'Unregistered Multicast']] },
+      { title: 'IPv4 Configuration', kids: [['ipv4', 'IPv4 Interface'], ['ipv4routes', 'IPv4 Static Routes'], ['ipv4fwd', 'IPv4 Forwarding Table'],
+        { title: 'RIPv2', kids: [['ripprops', 'RIPv2 Properties'], ['ripset', 'RIPv2 Settings'], ['ripstats', 'RIPv2 Statistics'], ['rippeers', 'RIPv2 Peer Router Database']] },
+        { title: 'Access List', kids: [['stdacl', 'Access List Settings'], ['stdaclsrc', 'Source IPv4 Address List']] },
+        ['arp', 'ARP'], ['arpproxy', 'ARP Proxy'], ['udprelay', 'UDP Relay/IP Helper'],
         { title: 'DHCP Snooping/Relay', kids: [['dhcpsrv', 'Properties'], ['opt82', 'Option 82 Settings']] },
         { title: 'DHCP Server', kids: [['dhcpsprops', 'Properties'], ['dhcpspools', 'Network Pools'], ['dhcpsexcl', 'Excluded Addresses'], ['dhcpshosts', 'Static Hosts'],
           ['dhcpsopts', 'DHCP Options'], ['dhcpsbind', 'Address Binding']] }] },
@@ -20900,7 +20969,9 @@
         ['v6defrtr', 'IPv6 Default Router List'], ['v6nbr', 'IPv6 Neighbors'], ['v6preflist', 'IPv6 Prefix List'], ['v6acl', 'IPv6 Access List'], ['ipv6routes', 'IPv6 Routes'],
         { title: 'DHCPv6 Relay', kids: [['v6relayg', 'Global Destinations'], ['v6relayif', 'Interface Settings']] }] },
       { title: 'General IP Configuration', kids: [
-        { title: 'DNS', kids: [['dns', 'DNS Settings'], ['dnssearch', 'Search List'], ['dnshosts', 'Host Mapping']] }] },
+        { title: 'Policy Based Routing', kids: [['routemaps', 'Route Maps'], ['rmbind', 'Route Map Binding'], ['pbroutes', 'Policy Based Routes']] },
+        { title: 'DNS', kids: [['dns', 'DNS Settings'], ['dnssearch', 'Search List'], ['dnshosts', 'Host Mapping']] },
+        { title: 'IPDT', kids: [['ipdtmap', 'IP Device Tracking Mapping'], ['ipdtset', 'IP Device Tracking Settings']] }] },
       { title: 'Security', kids: [['login', 'Login Settings'], ['who', 'Who is signed in'],
         { title: 'Mgmt Access Method', kids: [['mgmtaccess', 'Access Profiles'], ['mgmtrules', 'Profile Rules']] },
         ['mgmtauth', 'Management Access Authentication'],
@@ -21013,10 +21084,25 @@
     macreserved: { title: 'Reserved MAC Addresses' },
     mcast: { title: 'IGMP Snooping' },
     mld: { title: 'MLD Snooping' },
+    mcprops: { title: 'Properties' },
+    mcrouter: { title: 'Multicast Router Port' },
+    mcfwdall: { title: 'Forward All' },
+    mcunreg: { title: 'Unregistered Multicast' },
+    igmpif: { title: 'IGMP Interface Settings' },
+    igmpproxy: { title: 'IGMP Proxy' },
+    mldif: { title: 'MLD Interface Settings' },
+    mldproxy: { title: 'MLD Proxy' },
     ipv4: { title: 'IPv4 Interface' },
     ipv4routes: { title: 'IPv4 Static Routes' },
     ipv4fwd: { title: 'IPv4 Forwarding Table' },
+    ripprops: { title: 'RIPv2 Properties' },
+    ripset: { title: 'RIPv2 Settings' },
+    ripstats: { title: 'RIPv2 Statistics' },
+    rippeers: { title: 'RIPv2 Peer Router Database' },
+    stdacl: { title: 'Access List Settings' },
+    stdaclsrc: { title: 'Source IPv4 Address List' },
     arp: { title: 'ARP' },
+    arpproxy: { title: 'ARP Proxy' },
     udprelay: { title: 'UDP Relay/IP Helper' },
     dhcpsrv: { title: 'Properties' },
     opt82: { title: 'Option 82 Settings' },
@@ -21029,6 +21115,9 @@
     ipv6: { title: 'IPv6 Interfaces' },
     ipv6addr: { title: 'IPv6 Addresses' },
     ipv6routes: { title: 'IPv6 Routes' },
+    routemaps: { title: 'Route Maps' },
+    rmbind: { title: 'Route Map Binding' },
+    pbroutes: { title: 'Policy Based Routes' },
     v6tunnel: { title: 'IPv6 Tunnel' },
     v6ra: { title: 'Router Advertisement' },
     v6prefix: { title: 'IPv6 Prefixes' },
@@ -21041,6 +21130,8 @@
     dns: { title: 'DNS Settings' },
     dnssearch: { title: 'Search List' },
     dnshosts: { title: 'Host Mapping' },
+    ipdtmap: { title: 'IP Device Tracking Mapping' },
+    ipdtset: { title: 'IP Device Tracking Settings' },
     login: { title: 'Login Settings' },
     who: { title: 'Who is signed in' },
     mgmtaccess: { title: 'Access Profiles' },
@@ -27872,6 +27963,600 @@
   }
 
   // =================================================================
+  // 49-iprouting.js: the IPv4 routing pages the switch's own web page has.
+  // IPv4 Configuration > RIPv2 (Properties, Settings, Statistics, Peer
+  // Router Database), Access List (Access List Settings, Source IPv4
+  // Address List) and ARP Proxy; General IP Configuration > Policy Based
+  // Routing (Route Maps, Route Map Binding, Policy Based Routes) and IPDT
+  // (IP Device Tracking Mapping and Settings). Twelve cards drawn from one
+  // server-side reader (SERVER_PANELS `iprouting`, reads/iprouting.go).
+  // =================================================================
+
+  // s._iprt = { data, ... }
+  // data = { rip: { state, advertise, defaultRoute, defaultMetric,
+  //   static: { on, metric }, connected: { on, metric }, interfaces: [{ ip,
+  //   shutdown, passive, offset, defaultRoute: { state, metric }, auth: {
+  //   mode, keyChain }, in: { type, list }, out: { type, list } }], stats:
+  //   [{ ip, badPackets, badRoutes, updates }], peers: [{ ip, lastUpdate,
+  //   version, badPackets, badRoutes }] }, arpProxy, accessLists: [{ name,
+  //   rules: [{ index, source, action }] }], pbr: { maxRoutes, routeMaps:
+  //   [{ name, seq, type, acl, nextHop, ifIndex }], bindings: [{ ifIndex,
+  //   type, routeMap, status }], routes: [{ type, ifIndex, routeMap, seq, acl,
+  //   nextHop, nextHopStatus }] }, ipdt: { enabled, probeCount, probeInterval,
+  //   probeDelay, autoSource: { ip, mask } | null, ports: [{ ifIndex, enabled,
+  //   maxHosts, probeCount, countSet, probeInterval, intervalSet, apps }],
+  //   hosts: [{ ifIndex, mac, ip, vlan, probeTimeout, active, source }] } }
+
+  const IPRT = 'iprouting';
+  const ripWrite = (btn, s, url, payload, what, done) => panelWrite(IPRT, btn, s, url, payload, what, done);
+  const yesNo = (v) => (v ? 'Enabled' : 'Disabled');
+  const nOr = (v) => (v == null ? '' : String(v));
+  const RIP_DEF_WORDS = { global: 'Global', disabled: 'Disabled', enabled: 'Enabled', 'passive-only': 'Passive Only' };
+  const RIP_AUTH_WORDS = { none: 'None', text: 'Text', md5: 'MD5' };
+
+  // The IPv4 interfaces (address and ifIndex) the switch has, by address.
+  function ripIpInterfaces(s) {
+    return ipv4Addresses(s).filter((a) => a.real).map((a) => ({ ip: a.ip, ifIndex: a.ifIndex, name: l3Iface(s, a.ifIndex).name }));
+  }
+  // An IP interface's address as the tables show it, with its interface.
+  function ripIfLabel(s, ip) {
+    const a = ripIpInterfaces(s).find((x) => x.ip === ip);
+    return a ? ip + ' (' + a.name + ')' : ip;
+  }
+  // A list name with the switch's "*" when no list of that name exists.
+  function listRef(d, name) {
+    if (!name) return '';
+    return (d.accessLists || []).some((l) => l.name === name) ? name : name + ' *';
+  }
+
+  // ---- RIPv2 Properties ----
+
+  function paintRipPropsPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = readerReady(s, body, p, IPRT, 'the RIP settings');
+    if (!d) return;
+    const r = d.rip || {};
+    const props = (payload, what) => (btn) => ripWrite(btn, s, '/api/rip/properties', payload, what);
+    const rows = [
+      settingRow('state', 'RIP', 'Enable runs RIP on the interfaces set on RIPv2 Settings; Shutdown stops it and keeps its settings; Disable stops it.',
+        r.state == null ? { v: 'Not reported' } : { cellNode: choiceSet([{ value: 'enable', label: 'Enable' }, { value: 'disable', label: 'Disable' }, { value: 'shutdown', label: 'Shutdown' }],
+          r.state, (v, btn) => ripWrite(btn, s, '/api/rip/properties', { state: v }, 'Set RIP'), 'RIP'), sig: 'state:' + r.state }),
+      settingRow('adv', 'RIP Advertisement', 'Send RIP updates on every RIP interface. Off makes every interface passive: it listens and sends nothing.',
+        toggleCell(r.advertise, props({ advertise: !r.advertise }, 'Set RIP advertisement'), { label: 'RIP Advertisement' })),
+      settingRow('defroute', 'Default Route Advertisement', 'Advertise this switch as the way to the default route.',
+        toggleCell(r.defaultRoute == null ? null : r.defaultRoute === 'enabled', props({ defaultRoute: r.defaultRoute !== 'enabled' }, 'Set default route advertisement'), { label: 'Default Route Advertisement' })),
+      settingRow('defmetric', 'Default Metric', 'The metric of redistributed routes that use the default. Range: 1 to 15. Default: 1. Set it on the switch’s command line (default-metric): the switch refuses it over SNMP.',
+        { v: r.defaultMetric == null ? 'Not reported' : String(r.defaultMetric) }),
+      settingRow('static', 'Redistribute Static Route', 'Advertise the static routes into RIP. The switch neither reports nor changes this over SNMP: use its command line (redistribute static).',
+        { v: 'Not reported by the switch' }),
+      settingRow('connected', 'Redistribute Connected Route', 'Advertise the subnets of the switch’s own interfaces into RIP. The switch neither reports nor changes this over SNMP: use its command line (redistribute connected).',
+        { v: 'Not reported by the switch' })
+    ];
+    mountSettings(body, s, p, 'rip:props', rows);
+  }
+
+  // ---- RIPv2 Settings ----
+
+  // The RIP interface form: a new interface's address, or an existing one's settings.
+  function ripIfTab(s, d, row) {
+    return { label: 'RIP Settings', fill: (pane) => {
+      const sec = formSection(row ? 'RIP on ' + ripIfLabel(s, row.ip) : 'Turn on RIP for an IP interface');
+      const used = new Set(((d.rip || {}).interfaces || []).map((x) => x.ip));
+      const free = ripIpInterfaces(s).filter((a) => row || !used.has(a.ip));
+      const ip = selectInput((row ? [{ ip: row.ip, name: '' }] : free).map((a) => ({ value: a.ip, label: a.name ? a.ip + ' (' + a.name + ')' : a.ip })), row ? row.ip : (free[0] && free[0].ip));
+      ip.setAttribute('aria-label', 'IP Address');
+      if (row) ip.disabled = true;
+      sec.body.appendChild(field('IP Address', ip));
+      const r = row || { shutdown: false, passive: false, offset: 1, defaultRoute: { state: 'global', metric: 1 }, auth: { mode: 'none', keyChain: '' }, in: { type: 'none', list: '' }, out: { type: 'none', list: '' } };
+      const shut = checkPick([{ value: 'on', label: 'Enable' }], r.shutdown ? ['on'] : [], 'Shutdown');
+      sec.body.appendChild(field('Shutdown', shut.node));
+      const passive = checkPick([{ value: 'on', label: 'Enable' }], r.passive ? ['on'] : [], 'Passive');
+      sec.body.appendChild(field('Passive', passive.node));
+      const offset = el('input'); offset.type = 'number'; offset.min = '1'; offset.max = '15'; offset.step = '1'; offset.className = 'set-num';
+      offset.value = String(r.offset || 1);
+      sec.body.appendChild(field('Offset (Range: 1 - 15, Default: 1)', offset));
+      const dmetric = el('input'); dmetric.type = 'number'; dmetric.min = '1'; dmetric.max = '15'; dmetric.step = '1'; dmetric.className = 'set-num';
+      dmetric.value = String((r.defaultRoute && r.defaultRoute.metric) || 1);
+      dmetric.setAttribute('aria-label', 'Default route metric, 1 to 15');
+      const defRoute = radioPick([{ value: 'global', label: 'Global' }, { value: 'disabled', label: 'Disable' },
+        { value: 'enabled', label: 'Enable, metric', extra: dmetric }, { value: 'passive-only', label: 'Passive Only' }], (r.defaultRoute && r.defaultRoute.state) || 'global', 'Default Route Advertisement');
+      sec.body.appendChild(field('Default Route Advertisement', defRoute.node));
+      const chain = textInput(r.auth.keyChain || '', 'key-chain name'); chain.maxLength = 32;
+      chain.setAttribute('aria-label', 'Key chain');
+      const key = el('input'); key.type = 'password'; key.maxLength = 16; key.autocomplete = 'new-password';
+      key.setAttribute('aria-label', 'Password, up to 16 characters');
+      const auth = radioPick([{ value: 'none', label: 'None' }, { value: 'text', label: 'Text, password', extra: key }, { value: 'md5', label: 'MD5, key chain', extra: chain }],
+        r.auth.mode || 'none', 'Authentication Mode');
+      sec.body.appendChild(field('Authentication Mode', auth.node));
+      const warn = cleartextWarning(s, 'the RIP password');
+      if (warn) sec.body.appendChild(warn);
+      const lists = (d.accessLists || []).map((l) => ({ value: l.name, label: l.name }));
+      const listPick = (dir, cur) => {
+        const opts = [{ value: '', label: 'None' }].concat(lists);
+        if (cur.list && !lists.some((o) => o.value === cur.list)) opts.push({ value: cur.list, label: cur.list + ' *' });
+        const sel = selectInput(opts, cur.type === 'access-list' ? cur.list : '');
+        sel.setAttribute('aria-label', 'Distribute-list ' + dir + ', access list');
+        sec.body.appendChild(field('Distribute-list ' + dir + ' (Access List)', sel));
+        return sel;
+      };
+      const inSel = listPick('In', r.in || {});
+      const outSel = listPick('Out', r.out || {});
+      pane.appendChild(sec.sec);
+      const { actions, apply } = applyActions(row ? 'Apply' : 'Turn on RIP');
+      apply.addEventListener('click', (e) => {
+        const body = { ip: ip.value };
+        const sh = shut.values().length > 0, pa = passive.values().length > 0;
+        if (!row || sh !== !!r.shutdown) body.shutdown = sh;
+        if (!row || pa !== !!r.passive) body.passive = pa;
+        if (Number(offset.value) !== Number(r.offset || 1)) body.offset = Number(offset.value);
+        const dr = defRoute.value();
+        if (dr !== r.defaultRoute.state || (dr === 'enabled' && Number(dmetric.value) !== Number(r.defaultRoute.metric))) {
+          body.defaultRoute = { state: dr }; if (dr === 'enabled') body.defaultRoute.metric = Number(dmetric.value);
+        }
+        const am = auth.value();
+        if (am !== r.auth.mode || (am === 'md5' && chain.value.trim() !== (r.auth.keyChain || '')) || (am === 'text' && key.value)) {
+          body.auth = { mode: am }; if (am === 'md5') body.auth.keyChain = chain.value.trim(); if (am === 'text') body.auth.key = key.value;
+        }
+        const was = (x) => (x && x.type === 'access-list' ? x.list : '');
+        if (inSel.value !== was(r.in)) body.in = { list: inSel.value };
+        if (outSel.value !== was(r.out)) body.out = { list: outSel.value };
+        if (row && Object.keys(body).length === 1) { closePopoutOf(pane)(); return; }
+        if (!row) { delete body.shutdown; if (!pa) delete body.passive; }
+        ripWrite(e.currentTarget, s, row ? '/api/rip/interface/change' : '/api/rip/interface', body, row ? 'Change RIP on ' + ip.value : 'Turn on RIP for ' + ip.value, closePopoutOf(pane));
+      });
+      if (!row && !free.length) apply.disabled = true;
+      pane.appendChild(actions);
+      if (!row && !free.length) pane.appendChild(el('div', 'card-sub', 'Every IPv4 interface already runs RIP, or the switch has none. Add an address on IPv4 Interface first.'));
+      pane.appendChild(el('div', 'card-sub', 'A distribute-list takes a standard access list (Access List Settings): routes it denies are not learned (In) or not advertised (Out).'));
+    } };
+  }
+
+  function paintRipSetPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = readerReady(s, body, p, IPRT, 'the RIP interfaces');
+    if (!d) return;
+    const list = (d.rip && d.rip.interfaces) || [];
+    if (!s._ktReconcile) {
+      body.appendChild(subHead('RIP Settings Table', '', s.target ? [headBtn('+ Add', () => openTabbedPopout(s, 'Add RIP interface', [ripIfTab(s, d, null)], []))] : []).node);
+    }
+    // The GUI's column groups, one cell each: Default Route Advertisement
+    // (state, metric), Authentication (mode, key chain), Distribute-list In
+    // and Out (state, list).
+    const listCell = (f) => (f.type === 'access-list' ? listRef(d, f.list) : 'Disabled');
+    mountInto(body, s, p, 'rip:if', ['IP Address', 'Shutdown', 'Passive', 'Offset', 'Default Route Advertisement', 'Authentication',
+      'Distribute-list In', 'Distribute-list Out', ''], list.map((r) => {
+      const dr = r.defaultRoute || {}, au = r.auth || {}, fi = r.in || {}, fo = r.out || {};
+      const drWords = RIP_DEF_WORDS[dr.state] || nOr(dr.state);
+      return {
+        key: 'ri:' + r.ip,
+        cells: [{ v: ripIfLabel(s, r.ip), mono: true }, { v: r.shutdown ? 'Yes' : 'No' }, { v: r.passive ? 'Yes' : 'No' }, { v: nOr(r.offset) },
+          { v: dr.state === 'enabled' ? drWords + ', metric ' + nOr(dr.metric) : drWords },
+          { v: (RIP_AUTH_WORDS[au.mode] || nOr(au.mode)) + (au.mode === 'md5' && au.keyChain ? ', key chain ' + au.keyChain : '') },
+          { v: listCell(fi) }, { v: listCell(fo) },
+          { cellNode: actGroup([actBtn('Edit', () => openTabbedPopout(s, 'RIP on ' + r.ip, [ripIfTab(s, d, r)], []), null, 'Change RIP on ' + r.ip),
+            actBtnConfirm('Delete', (e) => ripWrite(e.currentTarget, s, '/api/rip/interface/delete', { ip: r.ip }, 'Turn off RIP for ' + r.ip), 'danger', 'Turn off RIP for ' + r.ip)]),
+          sig: 'ri:' + JSON.stringify(r) }]
+      };
+    }));
+    if (!s._ktReconcile) {
+      p._riNone = el('div', 'card-sub', 'RIP is not on for any IP interface yet.');
+      body.appendChild(p._riNone);
+      body.appendChild(el('div', 'card-sub', 'An * indicates that the corresponding RIP configuration is inactive because the associated access list no longer exists.'));
+    }
+    if (p._riNone) p._riNone.hidden = list.length > 0;
+  }
+
+  // ---- RIPv2 Statistics and Peer Router Database ----
+
+  const ripClearBtn = (s) => headBtn('Clear All Interface Counters', (e) => ripWrite(e.currentTarget, s, '/api/rip/clear-statistics', {}, 'Clear the RIP counters'));
+
+  function paintRipStatsPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = readerReady(s, body, p, IPRT, 'the RIP counters');
+    if (!d) return;
+    const list = (d.rip && d.rip.stats) || [];
+    if (!s._ktReconcile) body.appendChild(subHead('RIP Statistics Table', 'Counted since RIP started or the counters were last cleared.', s.target ? [ripClearBtn(s)] : []).node);
+    mountInto(body, s, p, 'rip:stats', ['IP Interface', 'Bad Packets Received', 'Bad Routes Received', 'Update Sent'], list.map((r) => ({
+      key: 'rs:' + r.ip, cells: [{ v: ripIfLabel(s, r.ip), mono: true }, { v: nOr(r.badPackets) }, { v: nOr(r.badRoutes) }, { v: nOr(r.updates) }]
+    })));
+    if (!s._ktReconcile) { p._rsNone = el('div', 'card-sub', 'No RIP interface is counting yet.'); body.appendChild(p._rsNone); }
+    if (p._rsNone) p._rsNone.hidden = list.length > 0;
+  }
+
+  function paintRipPeersPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = readerReady(s, body, p, IPRT, 'the RIP peers');
+    if (!d) return;
+    const list = (d.rip && d.rip.peers) || [];
+    if (!s._ktReconcile) body.appendChild(subHead('RIPv2 Peer Router Database Table', 'The routers this switch has heard RIP updates from.', s.target ? [ripClearBtn(s)] : []).node);
+    const now = uptimeTicks(s);
+    mountInto(body, s, p, 'rip:peers', ['Router IP Address', 'Bad Packets Received', 'Bad Routes Received', 'Last Updated'], list.map((r) => ({
+      key: 'rp:' + r.ip,
+      cells: [{ v: r.ip, mono: true }, { v: nOr(r.badPackets) }, { v: nOr(r.badRoutes) },
+        { v: now != null && r.lastUpdate != null && now >= r.lastUpdate ? agoWords(Math.round((now - r.lastUpdate) / 100)) : '' }]
+    })));
+    if (!s._ktReconcile) { p._rpNone = el('div', 'card-sub', 'No RIP router has been heard from.'); body.appendChild(p._rpNone); }
+    if (p._rpNone) p._rpNone.hidden = list.length > 0;
+  }
+
+  // ---- Access List ----
+
+  // The Add form of both Access List pages: a new list (name) or a rule for
+  // an existing one (names), its source and action.
+  function stdAclTab(s, d, newList) {
+    return { label: newList ? 'Access List' : 'Source IPv4 Address', fill: (pane) => {
+      const sec = formSection(newList ? 'New access list' : 'New source IPv4 address');
+      const names = (d.accessLists || []).map((l) => ({ value: l.name, label: l.name }));
+      let name;
+      if (newList) { name = textInput('', 'rip-in'); name.maxLength = 32; sec.body.appendChild(field('Name (up to 32 characters)', name)); }
+      else { name = selectInput(names, s._stdaclPick || (names[0] && names[0].value)); name.setAttribute('aria-label', 'Access List Name'); sec.body.appendChild(field('Access List Name', name)); }
+      const addr = textInput('', '192.168.1.0'); addr.maxLength = 15; addr.setAttribute('aria-label', 'Source IPv4 address');
+      const src = radioPick([{ value: 'any', label: 'Any' }, { value: 'user', label: 'User defined', extra: addr }], 'any', 'Source IPv4 Address');
+      sec.body.appendChild(field('Source IPv4 Address', src.node));
+      const mask = textInput('', '255.255.255.0'); mask.maxLength = 15; mask.setAttribute('aria-label', 'Network mask');
+      const plen = el('input'); plen.type = 'number'; plen.min = '0'; plen.max = '32'; plen.className = 'set-num'; plen.value = '24'; plen.setAttribute('aria-label', 'Prefix length');
+      const maskPick = radioPick([{ value: 'mask', label: 'Network mask', extra: mask }, { value: 'len', label: 'Prefix length', extra: plen }], 'len', 'Source IPv4 Mask');
+      const maskField = field('Source IPv4 Mask', maskPick.node);
+      sec.body.appendChild(maskField);
+      src.onChange(() => { maskField.hidden = src.value() !== 'user'; });
+      const action = radioPick([{ value: 'permit', label: 'Permit' }, { value: 'deny', label: 'Deny' }], 'permit', 'Action');
+      sec.body.appendChild(field('Action', action.node));
+      pane.appendChild(sec.sec);
+      const { actions, apply } = applyActions(newList ? 'Add access list' : 'Add source IPv4 address');
+      if (!newList && !names.length) apply.disabled = true;
+      apply.addEventListener('click', (e) => {
+        const n = newList ? name.value.trim() : name.value;
+        const source = src.value() === 'any' ? 'any' : addr.value.trim() + '/' + (maskPick.value() === 'mask' ? mask.value.trim() : plen.value);
+        ripWrite(e.currentTarget, s, '/api/access-list/rule', { name: n, source, action: action.value() }, newList ? 'Add access list ' + n : 'Add a source address to ' + n, closePopoutOf(pane));
+      });
+      pane.appendChild(actions);
+      pane.appendChild(el('div', 'card-sub', newList ? 'A standard access list matches by source address alone. RIP’s distribute-lists use it. More addresses go on Source IPv4 Address List.'
+        : 'The rules are checked in the order they were added; the first that matches decides.'));
+    } };
+  }
+
+  function paintStdAclPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = readerReady(s, body, p, IPRT, 'the access lists');
+    if (!d) return;
+    const list = d.accessLists || [];
+    if (!s._ktReconcile) {
+      const go = el('div', 'card-sub');
+      go.appendChild(openPageLink(s, 'stdaclsrc'));
+      body.appendChild(go);
+      body.appendChild(subHead('Access List Table', '', s.target ? [headBtn('+ Add', () => openTabbedPopout(s, 'Add access list', [stdAclTab(s, d, true)], []))] : []).node);
+    }
+    const usedBy = (name) => ((d.rip && d.rip.interfaces) || []).filter((r) => (r.in && r.in.list === name) || (r.out && r.out.list === name)).map((r) => 'RIP on ' + r.ip);
+    mountInto(body, s, p, 'stdacl:list', ['Name', 'Rules', 'Used By', ''], list.map((l) => ({
+      key: 'sa:' + l.name,
+      cells: [{ v: l.name }, { v: String((l.rules || []).length) }, { v: usedBy(l.name).join(', ') || 'Not used' },
+        { cellNode: actGroup([actBtnConfirm('Delete', (e) => ripWrite(e.currentTarget, s, '/api/access-list/delete', { name: l.name }, 'Delete access list ' + l.name), 'danger', 'Delete access list ' + l.name)]),
+          sig: 'sa:' + JSON.stringify(l) }]
+    })));
+    if (!s._ktReconcile) { p._saNone = el('div', 'card-sub', 'No standard access list yet.'); body.appendChild(p._saNone); }
+    if (p._saNone) p._saNone.hidden = list.length > 0;
+  }
+
+  function paintStdAclSrcPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = readerReady(s, body, p, IPRT, 'the access lists');
+    if (!d) return;
+    const lists = d.accessLists || [];
+    const names = lists.map((l) => l.name);
+    if (p._saFilter && names.indexOf(p._saFilter) < 0) p._saFilter = '';
+    if (gateMoved(s, p, 'stdaclnames', names)) return;
+    if (!s._ktReconcile) {
+      const go = el('div', 'card-sub');
+      go.appendChild(openPageLink(s, 'stdacl'));
+      body.appendChild(go);
+      body.appendChild(subHead('Source IPv4 Address Table', '', s.target ? [headBtn('+ Add', () => { s._stdaclPick = p._saFilter; openTabbedPopout(s, 'Add source IPv4 address', [stdAclTab(s, d, false)], []); })] : []).node);
+      const sel = selectInput([{ value: '', label: 'All lists' }].concat(names.map((n) => ({ value: n, label: n }))), p._saFilter || '');
+      sel.setAttribute('aria-label', 'Access List Name equals to');
+      sel.addEventListener('change', () => { p._saFilter = sel.value; repaintPanel(s, p.key); });
+      body.appendChild(field('Access List Name equals to', sel));
+    }
+    const rows = [];
+    for (const l of lists) {
+      if (p._saFilter && l.name !== p._saFilter) continue;
+      for (const r of l.rules || []) {
+        const [ip, len] = r.source === 'any' ? ['Any', ''] : r.source.split('/');
+        rows.push({
+          key: 'sr:' + l.name + ':' + r.index,
+          cells: [{ v: l.name }, { v: ip, mono: r.source !== 'any' }, { v: len }, { pill: r.action === 'deny' ? 'warn' : 'idle', v: r.action === 'deny' ? 'Deny' : 'Permit' },
+            { cellNode: actGroup([actBtnConfirm('Delete', (e) => ripWrite(e.currentTarget, s, '/api/access-list/delete', { name: l.name, index: r.index },
+              'Delete the rule from ' + l.name), 'danger', 'Delete this rule')]), sig: 'sr:' + JSON.stringify(r) }]
+        });
+      }
+    }
+    mountInto(body, s, p, 'stdacl:src', ['Access List Name', 'IPv4 Address', 'Prefix Length', 'Action', ''], rows);
+    if (!s._ktReconcile) { p._srNone = el('div', 'card-sub', lists.length ? 'No source address in this list.' : 'No standard access list yet. Add one on Access List Settings.'); body.appendChild(p._srNone); }
+    if (p._srNone) p._srNone.hidden = rows.length > 0;
+  }
+
+  // ---- ARP Proxy ----
+
+  function paintArpProxyPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = readerReady(s, body, p, IPRT, 'the ARP proxy setting');
+    if (!d) return;
+    mountSettings(body, s, p, 'arpproxy:rows', [
+      settingRow('arpproxy', 'ARP Proxy', 'Answer ARP requests for addresses in another subnet the switch can route to, with its own MAC address. Default: off.',
+        toggleCell(d.arpProxy, (btn) => ripWrite(btn, s, '/api/arp-proxy', { on: !d.arpProxy }, (d.arpProxy ? 'Turn off' : 'Turn on') + ' ARP proxy'), { label: 'ARP Proxy' }))
+    ]);
+  }
+
+  // ---- Policy Based Routing ----
+
+  const pbrData = (d) => d.pbr || {};
+  // The extended IPv4 access lists a route map can match (Access Control > IPv4-Based ACL).
+  function ipv4AclNames(s) {
+    return aclModel(s.health).acls.filter((a) => a.family === 'ip').map((a) => a.name);
+  }
+
+  function routeMapTab(s, d) {
+    return { label: 'Route Map', fill: (pane) => {
+      const sec = formSection('New route map entry');
+      const existing = Array.from(new Set((pbrData(d).routeMaps || []).filter((m) => m.type === 'ipv4').map((m) => m.name)));
+      const pickName = selectInput(existing.map((n) => ({ value: n, label: n })), existing[0]); pickName.setAttribute('aria-label', 'Existing route map');
+      const newName = textInput('', 'to-isp-b'); newName.maxLength = 32; newName.setAttribute('aria-label', 'New route map name, up to 32 characters');
+      const opts = [];
+      if (existing.length) opts.push({ value: 'old', label: 'Use existing map', extra: pickName });
+      opts.push({ value: 'new', label: 'Create new map', extra: newName });
+      const how = radioPick(opts, 'new', 'Route Map Name');
+      sec.body.appendChild(field('Route Map Name', how.node));
+      const seq = el('input'); seq.type = 'number'; seq.min = '1'; seq.max = '4294967295'; seq.step = '1'; seq.className = 'set-num'; seq.value = '10';
+      sec.body.appendChild(field('Sequence Number (Range: 1 - 4294967295)', seq));
+      const acls = ipv4AclNames(s);
+      const acl = selectInput(acls.map((n) => ({ value: n, label: n })), acls[0]); acl.setAttribute('aria-label', 'Match ACL');
+      sec.body.appendChild(field('Match ACL', acl));
+      const nh = textInput('', '192.168.2.1'); nh.maxLength = 15;
+      sec.body.appendChild(field('Next Hop', nh));
+      pane.appendChild(sec.sec);
+      const { actions, apply } = applyActions('Add route map');
+      if (!acls.length) apply.disabled = true;
+      apply.addEventListener('click', (e) => {
+        const name = how.value() === 'old' ? pickName.value : newName.value.trim();
+        ripWrite(e.currentTarget, s, '/api/route-map', { name, seq: Number(seq.value), acl: acl.value, nextHop: nh.value.trim() }, 'Add route map ' + name, closePopoutOf(pane));
+      });
+      pane.appendChild(actions);
+      const note = el('div', 'card-sub', acls.length ? 'Traffic the access list permits is sent to the next hop instead of by the routing table. The route map works once it is bound to an interface (Route Map Binding).'
+        : 'Make an IPv4 access list first: ');
+      if (!acls.length) note.appendChild(openPageLink(s, 'acl', closePopoutOf(pane)));
+      pane.appendChild(note);
+    } };
+  }
+
+  function paintRouteMapsPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = readerReady(s, body, p, IPRT, 'the route maps');
+    if (!d) return;
+    const list = pbrData(d).routeMaps || [];
+    if (!s._ktReconcile) {
+      body.appendChild(subHead('Route Map Table', '', s.target ? [headBtn('+ Add', () => openTabbedPopout(s, 'Add route map', [routeMapTab(s, d)], []))] : []).node);
+    }
+    mountInto(body, s, p, 'pbr:maps', ['Route Map Name', 'Sequence Number', 'IP Type', 'Match ACL', 'Next Hop', ''], list.map((m) => ({
+      key: 'rm:' + m.name + ':' + m.seq + ':' + m.type,
+      cells: [{ v: m.name }, { v: String(m.seq) }, { v: m.type === 'ipv6' ? 'IPv6' : 'IPv4' }, { v: m.acl || '' }, { v: m.nextHop || '', mono: true },
+        { cellNode: actGroup([actBtnConfirm('Delete', (e) => ripWrite(e.currentTarget, s, '/api/route-map/delete', { name: m.name, seq: m.seq }, 'Delete route map ' + m.name + ' ' + m.seq), 'danger', 'Delete this route map entry')]),
+          sig: 'rm:' + JSON.stringify(m) }]
+    })));
+    if (!s._ktReconcile) {
+      p._rmNone = el('div', 'card-sub', 'No route map yet.'); body.appendChild(p._rmNone);
+      const max = pbrData(d).maxRoutes;
+      if (max != null) body.appendChild(el('div', 'card-sub', 'The switch has room for ' + max + ' IPv4 policy based routes.'));
+    }
+    if (p._rmNone) p._rmNone.hidden = list.length > 0;
+  }
+
+  // The IP interfaces a route map can be bound to; the one carrying this
+  // app's connection is left out (MODULE-STANDARD §B6).
+  function pbrInterfaces(s) {
+    const seen = new Set();
+    const out = [];
+    for (const a of ipv4Addresses(s)) {
+      if (seen.has(a.ifIndex) || isManagementIf(s, a.ifIndex)) continue;
+      seen.add(a.ifIndex);
+      out.push({ value: String(a.ifIndex), label: l3Iface(s, a.ifIndex).name });
+    }
+    return out;
+  }
+
+  function rmBindTab(s, d, row) {
+    return { label: 'Route Map Binding', fill: (pane) => {
+      const sec = formSection(row ? 'Route maps on ' + l3Iface(s, row.ifIndex).name : 'Bind route maps to an interface');
+      const bound = new Set((pbrData(d).bindings || []).map((b) => String(b.ifIndex)));
+      const ifs = row ? [{ value: String(row.ifIndex), label: l3Iface(s, row.ifIndex).name }] : pbrInterfaces(s).filter((x) => !bound.has(x.value));
+      const iface = selectInput(ifs, ifs[0] && ifs[0].value); iface.setAttribute('aria-label', 'Interface');
+      if (row) iface.disabled = true;
+      sec.body.appendChild(field('Interface', iface));
+      const maps = (type) => [{ value: '', label: '[None]' }].concat(Array.from(new Set((pbrData(d).routeMaps || []).filter((m) => m.type === type).map((m) => m.name))).map((n) => ({ value: n, label: n })));
+      const v4 = selectInput(maps('ipv4'), row ? row.ipv4 : ''); v4.setAttribute('aria-label', 'Bound IPv4 Route Map');
+      const v6 = selectInput(maps('ipv6'), row ? row.ipv6 : ''); v6.setAttribute('aria-label', 'Bound IPv6 Route Map');
+      sec.body.appendChild(field('Bound IPv4 Route Map', v4));
+      sec.body.appendChild(field('Bound IPv6 Route Map', v6));
+      pane.appendChild(sec.sec);
+      const { actions, apply } = applyActions(row ? 'Apply' : 'Bind');
+      if (!ifs.length) apply.disabled = true;
+      apply.addEventListener('click', (e) => {
+        const body = { ifIndex: Number(iface.value) };
+        if (!row || v4.value !== row.ipv4) body.ipv4 = v4.value;
+        if (!row || v6.value !== row.ipv6) body.ipv6 = v6.value;
+        if (!row && !v4.value && !v6.value) return;
+        ripWrite(e.currentTarget, s, '/api/route-map/binding', body, 'Bind route maps to ' + l3Iface(s, Number(iface.value)).name, closePopoutOf(pane));
+      });
+      pane.appendChild(actions);
+      pane.appendChild(el('div', 'card-sub', 'The interface that carries this app’s connection to the switch is not offered: a route map there could send that traffic elsewhere.'));
+    } };
+  }
+
+  function paintRmBindPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = readerReady(s, body, p, IPRT, 'the route map bindings');
+    if (!d) return;
+    const by = new Map();
+    for (const b of pbrData(d).bindings || []) {
+      const r = by.get(b.ifIndex) || { ifIndex: b.ifIndex, ipv4: '', ipv6: '' };
+      r[b.type === 'ipv6' ? 'ipv6' : 'ipv4'] = b.routeMap;
+      by.set(b.ifIndex, r);
+    }
+    const list = Array.from(by.values());
+    if (!s._ktReconcile) {
+      body.appendChild(subHead('Route Map Binding Table', '', s.target ? [headBtn('+ Add', () => openTabbedPopout(s, 'Add route map binding', [rmBindTab(s, d, null)], []))] : []).node);
+    }
+    mountInto(body, s, p, 'pbr:bind', ['Interface Name', 'IPv4 Route Map', 'IPv6 Route Map', ''], list.map((r) => {
+      const name = l3Iface(s, r.ifIndex).name;
+      const acts = isManagementIf(s, r.ifIndex)
+        ? (() => { const t = el('span', 'pill idle', 'Locked'); t.title = 'This interface carries this app’s connection to the switch, so its route maps are not changed here.'; return { cellNode: t, sig: 'locked' }; })()
+        : { cellNode: actGroup([actBtn('Edit', () => openTabbedPopout(s, 'Route maps on ' + name, [rmBindTab(s, d, r)], []), null, 'Change the route maps on ' + name),
+          actBtnConfirm('Delete', (e) => ripWrite(e.currentTarget, s, '/api/route-map/binding', { ifIndex: r.ifIndex, ipv4: '', ipv6: '' }, 'Unbind the route maps from ' + name), 'danger', 'Unbind the route maps from ' + name)]),
+        sig: 'rb:' + JSON.stringify(r) };
+      return { key: 'rb:' + r.ifIndex, cells: [{ v: name }, { v: r.ipv4 }, { v: r.ipv6 }, acts] };
+    }));
+    if (!s._ktReconcile) { p._rbNone = el('div', 'card-sub', 'No route map is bound to an interface.'); body.appendChild(p._rbNone); }
+    if (p._rbNone) p._rbNone.hidden = list.length > 0;
+  }
+
+  const PBR_STATUS_WORDS = { active: 'Active', 'no IP address': 'No IP Address', 'interface down': 'Interface Down', 'not reachable': 'Not Reachable', 'not direct': 'Not Direct' };
+
+  function paintPbRoutesPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = readerReady(s, body, p, IPRT, 'the policy based routes');
+    if (!d) return;
+    const pb = pbrData(d);
+    const status = (r) => { const b = (pb.bindings || []).find((x) => x.ifIndex === r.ifIndex && x.type === r.type); return b ? b.status : null; };
+    const list = pb.routes || [];
+    if (!s._ktReconcile) body.appendChild(subHead('Policy Based Routes Table', 'What the switch made of each bound route map.').node);
+    mountInto(body, s, p, 'pbr:routes', ['Interface Name', 'Route Map Name', 'Route Map Status', 'ACL Name', 'Next Hop', 'Next Hop Status'], list.map((r) => ({
+      key: 'pr:' + r.type + ':' + r.ifIndex + ':' + r.routeMap + ':' + r.seq,
+      cells: [{ v: l3Iface(s, r.ifIndex).name }, { v: r.routeMap + ' ' + r.seq }, { v: PBR_STATUS_WORDS[status(r)] || nOr(status(r)) }, { v: r.acl || '' },
+        { v: r.nextHop || '', mono: true }, { pill: r.nextHopStatus === 'active' ? 'ok' : 'warn', v: PBR_STATUS_WORDS[r.nextHopStatus] || nOr(r.nextHopStatus) }]
+    })));
+    if (!s._ktReconcile) { p._prNone = el('div', 'card-sub', 'No policy based route yet. Bind a route map to an interface on Route Map Binding.'); body.appendChild(p._prNone); }
+    if (p._prNone) p._prNone.hidden = list.length > 0;
+  }
+
+  // ---- IPDT ----
+
+  const ipdtData = (d) => d.ipdt || {};
+
+  function paintIpdtMapPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = readerReady(s, body, p, IPRT, 'the IP device tracking table');
+    if (!d) return;
+    const ip = ipdtData(d);
+    const hosts = ip.hosts || [];
+    const ports = Array.from(new Set(hosts.map((h) => h.ifIndex))).sort((a, b) => a - b);
+    if (p._idFilter && ports.indexOf(Number(p._idFilter)) < 0) p._idFilter = '';
+    if (gateMoved(s, p, 'ipdtports', ports)) return;
+    if (!s._ktReconcile) {
+      body.appendChild(subHead('IP Device Tracking Mapping table', ip.hostsCapped ? 'The first 500 hosts.' : '', s.target ? [headBtn('Clear Table', (e) => ripWrite(e.currentTarget, s, '/api/ipdt/clear',
+        p._idFilter ? { ifIndex: Number(p._idFilter) } : {}, 'Clear the IP device tracking table'))] : []).node);
+      const sel = selectInput([{ value: '', label: 'All ports' }].concat(ports.map((x) => ({ value: String(x), label: portNameOf(s, x) }))), p._idFilter || '');
+      sel.setAttribute('aria-label', 'Interface equals to');
+      sel.addEventListener('change', () => { p._idFilter = sel.value; repaintPanel(s, p.key); });
+      body.appendChild(field('Interface equals to', sel));
+    }
+    const rows = hosts.filter((h) => !p._idFilter || String(h.ifIndex) === p._idFilter).map((h) => ({
+      key: 'ih:' + h.ifIndex + ':' + h.mac + ':' + h.ip,
+      cells: [{ v: h.ip || '', mono: true }, { v: h.mac || '', mono: true }, { v: nOr(h.vlan) }, { v: portNameOf(s, h.ifIndex) },
+        { v: h.probeTimeout == null ? '' : h.probeTimeout + ' sec' }, { pill: h.active ? 'ok' : 'idle', v: h.active ? 'Active' : 'Inactive' }, { v: h.source || '' }]
+    }));
+    mountInto(body, s, p, 'ipdt:hosts', ['IP Address', 'MAC Address', 'VLAN', 'Port', 'Probe Interval', 'State', 'Source'], rows);
+    if (!s._ktReconcile) {
+      p._ihNone = el('div', 'card-sub', 'No host is tracked. Turn tracking on for the ports on IP Device Tracking Settings.');
+      body.appendChild(p._ihNone);
+    }
+    if (p._ihNone) p._ihNone.hidden = rows.length > 0;
+  }
+
+  function ipdtAutoTab(s, ip) {
+    return { label: 'Auto Source', fill: (pane) => {
+      const sec = formSection('Auto Source');
+      const a = ip.autoSource || {};
+      const addr = textInput(a.ip || '', '0.0.0.0'); addr.maxLength = 15;
+      const mask = textInput(a.mask || '', '255.255.255.0'); mask.maxLength = 15;
+      sec.body.appendChild(field('Auto Source IP Address Value', addr));
+      const maskField = field('Auto Source IP Wildcard Mask', mask);
+      maskField.appendChild(el('div', 'panel-note', 'The switch takes a network mask that starts with ones, such as 255.255.255.0, and refuses 0.0.0.255. It keeps only the address bits outside the mask: 198.18.99.5 with 255.255.255.0 becomes 0.0.0.5, the host part each probe uses in the probed host’s own subnet.'));
+      sec.body.appendChild(maskField);
+      pane.appendChild(sec.sec);
+      const { actions, apply } = applyActions('Apply');
+      apply.addEventListener('click', (e) => {
+        const v = addr.value.trim() || mask.value.trim() ? { ip: addr.value.trim(), mask: mask.value.trim() } : null;
+        ripWrite(e.currentTarget, s, '/api/ipdt', { autoSource: v }, 'Set the IPDT auto source', closePopoutOf(pane));
+      });
+      pane.appendChild(actions);
+      pane.appendChild(el('div', 'card-sub', 'The source address of the switch’s ARP probes. Leave both empty for the switch’s own choice.'));
+    } };
+  }
+
+  function ipdtPortTab(s, ip, r) {
+    const name = portNameOf(s, r.ifIndex);
+    return { label: 'IP Device Tracking', fill: (pane) => {
+      const sec = formSection(name);
+      const on = checkPick([{ value: 'on', label: 'Enable' }], r.enabled ? ['on'] : [], 'Administrative Status');
+      sec.body.appendChild(field('Administrative Status', on.node));
+      const max = el('input'); max.type = 'number'; max.min = '0'; max.max = '65535'; max.step = '1'; max.className = 'set-num'; max.value = nOr(r.maxHosts);
+      sec.body.appendChild(field('Maximum Hosts (Range: 0 - 65535, Default: 65535)', max));
+      const num = (lo, hi, v, lab) => { const b = el('input'); b.type = 'number'; b.min = String(lo); b.max = String(hi); b.step = '1'; b.className = 'set-num'; b.value = nOr(v); b.setAttribute('aria-label', lab); return b; };
+      const cnt = num(1, 255, r.probeCount, 'Probe count, 1 to 255');
+      const cntPick = radioPick([{ value: 'global', label: 'Use Global (' + nOr(ip.probeCount) + ')' }, { value: 'user', label: 'User Defined', extra: cnt }], r.countSet ? 'user' : 'global', 'Probe Count');
+      sec.body.appendChild(field('Probe Count', cntPick.node));
+      const ivl = num(30, 1814400, r.probeInterval, 'Probe interval, 30 to 1814400 seconds');
+      const ivlPick = radioPick([{ value: 'global', label: 'Use Global (' + nOr(ip.probeInterval) + ' sec)' }, { value: 'user', label: 'User Defined', extra: ivl }], r.intervalSet ? 'user' : 'global', 'Probe Interval');
+      sec.body.appendChild(field('Probe Interval (sec)', ivlPick.node));
+      pane.appendChild(sec.sec);
+      const { actions, apply } = applyActions('Apply');
+      apply.addEventListener('click', (e) => {
+        const body = { ifIndex: r.ifIndex };
+        const en = on.values().length > 0;
+        if (en !== !!r.enabled) body.enabled = en;
+        if (Number(max.value) !== Number(r.maxHosts)) body.maxHosts = Number(max.value);
+        if (cntPick.value() === 'global') { if (r.countSet) body.probeCount = 'global'; } else if (!r.countSet || Number(cnt.value) !== r.probeCount) body.probeCount = Number(cnt.value);
+        if (ivlPick.value() === 'global') { if (r.intervalSet) body.probeInterval = 'global'; } else if (!r.intervalSet || Number(ivl.value) !== r.probeInterval) body.probeInterval = Number(ivl.value);
+        if (Object.keys(body).length === 1) { closePopoutOf(pane)(); return; }
+        ripWrite(e.currentTarget, s, '/api/ipdt/port', body, 'Change IP device tracking on ' + name, closePopoutOf(pane));
+      });
+      pane.appendChild(actions);
+    } };
+  }
+
+  function paintIpdtSetPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = readerReady(s, body, p, IPRT, 'the IP device tracking settings');
+    if (!d) return;
+    const ip = ipdtData(d);
+    const set = (key, what) => (v, btn) => ripWrite(btn, s, '/api/ipdt', { [key]: v }, 'Set the ' + what);
+    const a = ip.autoSource;
+    const ports = ip.ports || [];
+    mountSettings(body, s, p, 'ipdt:globals', [
+      settingRow('count', 'Default Probe Count', 'ARP probes sent before a silent host leaves the table. Range: 1 to 255. Default: 3.',
+        ip.probeCount == null ? { v: 'Not reported' } : { cellNode: numberSet(ip.probeCount, 1, 255, set('probeCount', 'default probe count'), 'Default probe count'), sig: 'c:' + ip.probeCount }),
+      settingRow('interval', 'Default Probe Interval', 'How long a host may stay silent before it is probed. Range: 30 to 1814400 seconds. Default: 30.',
+        ip.probeInterval == null ? { v: 'Not reported' } : { cellNode: numberSet(ip.probeInterval, 30, 1814400, set('probeInterval', 'default probe interval'), 'Default probe interval', 'sec'), sig: 'i:' + ip.probeInterval }),
+      settingRow('delay', 'Probe Delay Interval', 'How long the switch waits after a port comes up before it probes. Range: 0 to 120 seconds. Default: 0.',
+        ip.probeDelay == null ? { v: 'Not reported' } : { cellNode: numberSet(ip.probeDelay, 0, 120, set('probeDelay', 'probe delay interval'), 'Probe delay interval', 'sec'), sig: 'd:' + ip.probeDelay }),
+      settingRow('auto', 'Auto Source IP Address', 'The host part of the ARP probes’ source address, used in each probed host’s subnet, with its network mask; the switch’s own choice when not set.',
+        { cellNode: actGroup([el('span', 'set-value', a ? a.ip + ' / ' + a.mask : 'Not set'),
+          actBtn('Change', () => openTabbedPopout(s, 'Auto Source IP Address', [ipdtAutoTab(s, ip)], []), null, 'Change the auto source')]), sig: 'a:' + JSON.stringify(a) }),
+      settingRow('total', 'Total number of interfaces enabled', '', { v: String(ports.filter((x) => x.enabled).length) })
+    ]);
+    if (!s._ktReconcile) body.appendChild(subHead('IP Device Tracking Settings Table').node);
+    mountInto(body, s, p, 'ipdt:ports', ['Port', 'Administrative Status', 'Operational Status', 'Maximum Hosts', 'Application', 'Probe Count', 'Probe Interval', ''], ports.map((r) => {
+      const name = portNameOf(s, r.ifIndex);
+      const oper = r.enabled || (r.apps || []).length > 0;
+      return {
+        key: 'ip:' + r.ifIndex,
+        cells: [{ v: name }, { v: yesNo(r.enabled) }, { pill: oper ? 'ok' : 'idle', v: yesNo(oper) }, { v: nOr(r.maxHosts) }, { v: (r.apps || []).join(', ') },
+          { v: r.countSet ? nOr(r.probeCount) : nOr(ip.probeCount) + ' (global)' }, { v: (r.intervalSet ? nOr(r.probeInterval) : nOr(ip.probeInterval)) + ' sec' + (r.intervalSet ? '' : ' (global)') },
+          { cellNode: actGroup([actBtn('Edit', () => openTabbedPopout(s, name + ' · IP Device Tracking', [ipdtPortTab(s, ip, r)], []), null, 'Change IP device tracking on ' + name)]),
+            sig: 'ip:' + JSON.stringify(r) + ':' + ip.probeCount + ':' + ip.probeInterval }]
+      };
+    }));
+    if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'A port is tracked while its tracking is on, or while 802.1X needs it (Application).'));
+  }
+
+  // =================================================================
   // 49-ipv6-config.js: the switch's IPv6 Configuration pages IPv6 Tunnel,
   // Router Advertisement, IPv6 Prefixes, IPv6 Default Router List, IPv6
   // Neighbors, IPv6 Prefix List, IPv6 Access List and both DHCPv6 Relay
@@ -28886,6 +29571,318 @@
     if (!d) return;
     if (key === 'mcmac') paintMcMac(s, body, p, d);
     else paintMcIp(s, body, p, d);
+  }
+
+  // =================================================================
+  // 49-multicast.js: the switch's Multicast pages that sit beside IGMP and
+  // MLD Snooping: Properties, Multicast Router Port, Forward All and
+  // Unregistered Multicast (the bridge's), and IGMP and MLD Interface
+  // Settings and Proxy (the multicast router's). All draw from the
+  // `mcastcfg` reader (/api/multicast/status) and write through
+  // /api/multicast/* (go/internal/reads/multicast_write.go,
+  // multicast_router_write.go).
+  // =================================================================
+
+  // s._mcast = { data, ... }
+  // data = { bridgeFiltering, unregFiltering: [ifIndex],
+  //   vlans: [{ vlan, ipv4: { forwarding, routerLearned,
+  //     routerStatic, routerForbidden }, ipv6: { ... },
+  //     forwardAll: { static, forbidden } }],
+  //   igmp: { proxyRouting, routerMode, defaults: {...},
+  //     interfaces: [{ ifIndex, version, robustness, queryInterval,
+  //       maxResponse, lastMemberInterval }],
+  //     proxies: [{ upstream, downstream, protection }] }, mld: { ... } }
+
+  const MC_PAGES = ['mcprops', 'mcrouter', 'mcfwdall', 'mcunreg', 'igmpif', 'mldif', 'igmpproxy', 'mldproxy'];
+  for (const k of MC_PAGES) { SHARES_READER[k] = ['mcastcfg']; KEYED_PANELS.add(k); }
+
+  // The forwarding methods, in the switch's order and words.
+  const MC_FORWARDING = [['mac-group', 'MAC Group Address'], ['ip-group', 'IP Group Address'], ['ip-src-group', 'Source Specific IP Group Address']];
+  const mcForwardingWord = (m) => (MC_FORWARDING.find((x) => x[0] === m) || [m, m == null ? 'Not reported' : m])[1];
+  const MC_FAMILIES = [['ipv4', 'Version 4'], ['ipv6', 'Version 6']];
+
+  function mcastReady(s, body, p, what) {
+    if (!s._ktReconcile) clear(body);
+    return readerReady(s, body, p, 'mcastcfg', what);
+  }
+
+  // A note where a page's settings wait on Bridge Multicast Filtering.
+  function mcFilteringNote(body, d) {
+    if (d.bridgeFiltering === false) {
+      body.appendChild(el('div', 'card-sub', 'Bridge Multicast Filtering is off (Multicast, Properties). These settings take effect once it is on.'));
+    }
+  }
+
+  // The filter a page keeps (VLAN ID, IP Version): a select drawn on a full
+  // paint, its choice kept on the card, a change repainting the card.
+  function mcFilter(s, body, p, prop, label, options) {
+    if (!options.length) return null;
+    if (!options.some((o) => o.value === p[prop])) p[prop] = options[0].value;
+    if (!s._ktReconcile) {
+      const sel = selectInput(options, p[prop]);
+      sel.setAttribute('aria-label', label);
+      sel.addEventListener('change', () => { p[prop] = sel.value; repaintPanel(s, p.key); });
+      body.appendChild(field(label, sel));
+    }
+    return p[prop];
+  }
+  const mcVlanOptions = (d) => (d.vlans || []).map((v) => ({ value: String(v.vlan), label: String(v.vlan) }));
+
+  // ---- Properties ----
+
+  function mcForwardingTab(s, v) {
+    return { label: 'Properties', fill: (pane) => {
+      const sec = formSection('VLAN ' + v.vlan);
+      const picks = {};
+      for (const [fam, word] of [['ipv6', 'IPv6'], ['ipv4', 'IPv4']]) {
+        const cur = (v[fam] || {}).forwarding || 'mac-group';
+        picks[fam] = { cur, pick: choicePick(MC_FORWARDING.map(([value, label]) => ({ value, label })), cur, 'Forwarding Method for ' + word) };
+        sec.body.appendChild(field('Forwarding Method for ' + word, picks[fam].pick.node));
+      }
+      pane.appendChild(sec.sec);
+      const { actions, apply } = applyActions('Apply');
+      apply.addEventListener('click', (e) => {
+        const steps = [];
+        for (const fam of ['ipv6', 'ipv4']) {
+          const want = picks[fam].pick.value();
+          if (want !== picks[fam].cur) steps.push(['/api/multicast/forwarding', { vlan: v.vlan, family: fam, method: want }]);
+        }
+        if (!steps.length) { closePopoutOf(pane)(); return; }
+        panelWriteAll('mcastcfg', e.currentTarget, s, steps, 'Change the forwarding method of VLAN ' + v.vlan, closePopoutOf(pane));
+      });
+      pane.appendChild(actions);
+      pane.appendChild(el('div', 'card-sub', 'MAC Group Address forwards by the multicast MAC address alone. IP Group Address forwards by the group’s IP address; Source Specific IP Group Address by the group and its sender too, for IGMPv3 and MLDv2.'));
+    } };
+  }
+
+  function paintMcPropsPanel(s, body, p) {
+    const d = mcastReady(s, body, p, 'the multicast properties');
+    if (!d) return;
+    const on = d.bridgeFiltering;
+    mountSettings(body, s, p, 'mcprops:global', [
+      settingRow('bridge', 'Bridge Multicast Filtering Status', 'Sends multicast only to the ports that asked for it, by the forwarding method each VLAN uses. Off, multicast goes to every port of its VLAN.',
+        toggleCell(on, (btn) => panelWrite('mcastcfg', btn, s, '/api/multicast/bridge-filtering', { enabled: !on }, on ? 'Turn off bridge multicast filtering' : 'Turn on bridge multicast filtering'),
+          { label: 'Bridge Multicast Filtering Status', danger: true, confirmText: 'Tap again to turn filtering off', explain: 'Multicast floods every port of its VLAN again.' }))
+    ]);
+    if (!s._ktReconcile) body.appendChild(subHead('Forwarding Method', 'How each VLAN tells multicast streams apart.').node);
+    mountInto(body, s, p, 'mcprops:vlans', ['VLAN ID', 'Forwarding Method for IPv6', 'Forwarding Method for IPv4', ''], (d.vlans || []).map((v) => ({
+      key: 'fv:' + v.vlan,
+      cells: [{ v: String(v.vlan) }, { v: mcForwardingWord((v.ipv6 || {}).forwarding) }, { v: mcForwardingWord((v.ipv4 || {}).forwarding) },
+        { cellNode: actGroup([actBtn('Edit', () => openTabbedPopout(s, 'VLAN ' + v.vlan + ' · forwarding method', [mcForwardingTab(s, v)], []), null,
+          'Change how VLAN ' + v.vlan + ' forwards multicast')]), sig: 'fv:' + JSON.stringify([(v.ipv6 || {}).forwarding, (v.ipv4 || {}).forwarding]) }]
+    })));
+  }
+
+  // ---- Multicast Router Port, Forward All, Unregistered Multicast ----
+
+  // One port's row: its name, its state and the choice that changes it.
+  function mcPortRows(s, ports, stateOf, choices, write, what) {
+    return ports.map((x) => {
+      const ifx = Number(x.value);
+      const st = stateOf(ifx);
+      const cur = st.choice;
+      return {
+        key: 'p:' + ifx,
+        cells: [{ v: x.label }, { v: st.words, pill: st.pill },
+          { cellNode: choiceSet(choices.map(([value, label]) => ({ value, label })), cur, (v, btn) => write(btn, ifx, v), what + ' on ' + x.label), sig: 'c:' + cur }]
+      };
+    });
+  }
+  const mcHas = (list, ifx) => (list || []).indexOf(ifx) >= 0;
+
+  function paintMcRouterPanel(s, body, p) {
+    const d = mcastReady(s, body, p, 'the multicast router ports');
+    if (!d) return;
+    if (!s._ktReconcile) mcFilteringNote(body, d);
+    const vlan = mcFilter(s, body, p, '_mcVlan', 'VLAN ID', mcVlanOptions(d));
+    const fam = mcFilter(s, body, p, '_mcFam', 'IP Version', MC_FAMILIES.map(([value, label]) => ({ value, label })));
+    if (vlan == null) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch reported no VLANs.')); return; }
+    const row = ((d.vlans || []).find((v) => String(v.vlan) === vlan) || {})[fam] || {};
+    const stateOf = (ifx) => {
+      if (mcHas(row.routerStatic, ifx)) return { choice: 'static', words: 'Static', pill: 'ok' };
+      if (mcHas(row.routerForbidden, ifx)) return { choice: 'forbidden', words: 'Forbidden', pill: 'warn' };
+      if (mcHas(row.routerLearned, ifx)) return { choice: 'none', words: 'Dynamic', pill: 'ok' };
+      return { choice: 'none', words: 'None', pill: 'idle' };
+    };
+    const write = (btn, ifx, state) => panelWrite('mcastcfg', btn, s, '/api/multicast/router-port', { vlan: Number(vlan), family: fam, ifIndex: ifx, state },
+      'Change the multicast router port ' + portNameOf(s, ifx));
+    mountInto(body, s, p, 'mcrouter:' + vlan + ':' + fam, ['Interface', 'Status', ''],
+      mcPortRows(s, vgInterfaces(s), stateOf, [['static', 'Static'], ['forbidden', 'Forbidden'], ['none', 'None']], write, 'Multicast router port'));
+    if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'A multicast router port gets every multicast stream of its VLAN. Static makes the port one; Forbidden keeps it from becoming one; Dynamic means the switch learned a router there.'));
+  }
+
+  function paintMcFwdAllPanel(s, body, p) {
+    const d = mcastReady(s, body, p, 'the Forward All ports');
+    if (!d) return;
+    if (!s._ktReconcile) mcFilteringNote(body, d);
+    const vlan = mcFilter(s, body, p, '_mcVlan', 'VLAN ID', mcVlanOptions(d));
+    if (vlan == null) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch reported no VLANs.')); return; }
+    const fa = ((d.vlans || []).find((v) => String(v.vlan) === vlan) || {}).forwardAll || {};
+    const stateOf = (ifx) => {
+      if (mcHas(fa.static, ifx)) return { choice: 'static', words: 'Static', pill: 'ok' };
+      if (mcHas(fa.forbidden, ifx)) return { choice: 'forbidden', words: 'Forbidden', pill: 'warn' };
+      return { choice: 'none', words: 'None', pill: 'idle' };
+    };
+    const write = (btn, ifx, state) => panelWrite('mcastcfg', btn, s, '/api/multicast/forward-all', { vlan: Number(vlan), ifIndex: ifx, state },
+      'Change Forward All on ' + portNameOf(s, ifx));
+    mountInto(body, s, p, 'mcfwdall:' + vlan, ['Interface', 'Status', ''],
+      mcPortRows(s, vgInterfaces(s), stateOf, [['static', 'Static'], ['forbidden', 'Forbidden'], ['none', 'None']], write, 'Forward All'));
+    if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'A Static port gets every multicast stream of the VLAN, as if it had joined them all. Forbidden keeps it from getting them that way.'));
+  }
+
+  function paintMcUnregPanel(s, body, p) {
+    const d = mcastReady(s, body, p, 'the unregistered multicast settings');
+    if (!d) return;
+    const stateOf = (ifx) => (mcHas(d.unregFiltering, ifx) ? { choice: 'filtering', words: 'Filtering', pill: 'warn' } : { choice: 'forwarding', words: 'Forwarding', pill: 'idle' });
+    const write = (btn, ifx, mode) => panelWrite('mcastcfg', btn, s, '/api/multicast/unregistered', { ifIndex: ifx, mode },
+      'Change unregistered multicast on ' + portNameOf(s, ifx));
+    mountInto(body, s, p, 'mcunreg', ['Interface', 'Unregistered Multicast', ''],
+      mcPortRows(s, vgInterfaces(s), stateOf, [['forwarding', 'Forwarding'], ['filtering', 'Filtering']], write, 'Unregistered multicast'));
+    if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Unregistered multicast is a stream no port on the switch has asked for. Forwarding sends it out of the port; Filtering keeps it off.'));
+  }
+
+  // ---- IGMP and MLD Interface Settings ----
+
+  // The protocol's words, for the IGMP and MLD twins of a page.
+  const MC_PROTO = {
+    igmp: { name: 'IGMP', ip: 'IPv4', versions: ['v1', 'v2', 'v3'] },
+    mld: { name: 'MLD', ip: 'IPv6', versions: ['v1', 'v2'] }
+  };
+  // The settings of the Edit dialog, in the GUI's order, with its ranges.
+  const MC_IF_FIELDS = [
+    ['robustness', 'Query Robustness', 1, 7, ''],
+    ['queryInterval', 'Query Interval', 30, 18000, 'sec'],
+    ['maxResponse', 'Query Max Response Interval', 5, 20, 'sec'],
+    ['lastMemberInterval', 'Last Member Query Interval', 100, 25500, 'mS', 100]
+  ];
+  // An interface's settings: its row on the switch, or the defaults.
+  const mcIfSettings = (fd, ifx) => (fd.interfaces || []).find((x) => x.ifIndex === ifx) || Object.assign({ isDefault: true }, fd.defaults || {});
+
+  function mcInterfaceTab(s, fam, ifx, cur) {
+    const pr = MC_PROTO[fam];
+    return { label: pr.name + ' Settings', fill: (pane) => {
+      const sec = formSection(portNameOf(s, ifx));
+      const ver = choicePick(pr.versions.map((v, i) => ({ value: String(i + 1), label: v })), String(cur.version), 'Router ' + pr.name + ' Version');
+      sec.body.appendChild(field('Router ' + pr.name + ' Version', ver.node));
+      const ins = {};
+      for (const [k, label, lo, hi, unit, step] of MC_IF_FIELDS) {
+        const i = el('input'); i.type = 'number'; i.min = String(lo); i.max = String(hi); i.step = String(step || 1);
+        i.value = cur[k] == null ? '' : String(cur[k]);
+        i.setAttribute('aria-label', label);
+        const def = ((((s._mcast || {}).data || {})[fam] || {}).defaults || {})[k];
+        const f = field(label + (unit ? ' (' + unit + ')' : ''), i);
+        f.appendChild(el('div', 'card-sub', 'Range: ' + lo + ' to ' + hi + (step ? ', in multiples of ' + step : '') + (def != null ? '. Default: ' + def + '.' : '.')));
+        sec.body.appendChild(f);
+        ins[k] = i;
+      }
+      pane.appendChild(sec.sec);
+      const { actions, apply } = applyActions('Apply');
+      apply.addEventListener('click', (e) => {
+        const body = { family: fam, ifIndex: ifx };
+        if (Number(ver.value()) !== cur.version) body.version = Number(ver.value());
+        for (const [k] of MC_IF_FIELDS) {
+          const v = ins[k].value.trim();
+          if (v !== '' && Number(v) !== cur[k]) body[k] = Number(v);
+        }
+        if (Object.keys(body).length === 2) { closePopoutOf(pane)(); return; }
+        panelWrite('mcastcfg', e.currentTarget, s, '/api/multicast/interface', body, 'Change the ' + pr.name + ' settings of ' + portNameOf(s, ifx), closePopoutOf(pane));
+      });
+      pane.appendChild(actions);
+      pane.appendChild(el('div', 'card-sub', 'These settings apply when the switch is the ' + pr.name + ' querier or proxy on the interface. The Multicast TTL Threshold is not offered: the switch does not answer for it over SNMP.'));
+    } };
+  }
+
+  function paintMcInterfacePanel(s, body, p, fam) {
+    const pr = MC_PROTO[fam];
+    const d = mcastReady(s, body, p, 'the ' + pr.name + ' interface settings');
+    if (!d) return;
+    const fd = d[fam] || {};
+    const all = vgInterfaces(s);
+    const kinds = [{ value: 'port', label: 'Port' }, { value: 'lag', label: 'LAG' }].filter((k) => all.some((x) => (Number(x.value) >= 1000) === (k.value === 'lag')));
+    const kind = mcFilter(s, body, p, '_mcKind', 'Interface Type equals to', kinds);
+    if (!s._ktReconcile) body.appendChild(subHead(pr.name + ' Settings Table', '').node);
+    const list = all.filter((x) => (Number(x.value) >= 1000) === (kind === 'lag'));
+    mountInto(body, s, p, fam + 'if:' + kind, ['Interface Name', 'Router ' + pr.name + ' Version', 'Query Robustness', 'Query Interval (sec)',
+      'Query Max Response Interval (sec)', 'Last Member Query Interval (msec)', ''], list.map((x) => {
+      const ifx = Number(x.value);
+      const c = mcIfSettings(fd, ifx);
+      const num = (v) => (v == null ? '' : String(v));
+      return {
+        key: fam + ':' + ifx,
+        cells: [{ v: x.label }, { v: c.version ? pr.versions[c.version - 1] || ('version ' + c.version) : '' }, { v: num(c.robustness) }, { v: num(c.queryInterval) },
+          { v: num(c.maxResponse) }, { v: num(c.lastMemberInterval) },
+          { cellNode: actGroup([actBtn('Edit', () => openTabbedPopout(s, x.label + ' · ' + pr.name, [mcInterfaceTab(s, fam, ifx, c)], []), null,
+            'Change the ' + pr.name + ' settings of ' + x.label)]), sig: fam + 'if:' + JSON.stringify(c) }]
+      };
+    }));
+  }
+
+  // ---- IGMP and MLD Proxy ----
+
+  const MC_PROTECTION = [['global', 'Use global'], ['disabled', 'Disable'], ['enabled', 'Enable']];
+  // The interfaces a proxy names: ports and LAGs, then the VLANs (whose
+  // interface number is 99999 + the VLAN ID on these switches).
+  function mcProxyInterfaces(s, d) {
+    return vgInterfaces(s).concat((d.vlans || []).map((v) => ({ value: String(99999 + v.vlan), label: 'VLAN ' + v.vlan })));
+  }
+  const mcIfName = (s, ifx) => (ifx >= 100000 ? 'VLAN ' + (ifx - 99999) : portNameOf(s, ifx));
+
+  function mcProxyTab(s, fam, d) {
+    const pr = MC_PROTO[fam];
+    return { label: 'Add', fill: (pane) => {
+      const sec = formSection(pr.name + ' proxy');
+      const opts = mcProxyInterfaces(s, d);
+      const up = selectInput(opts, opts.length ? opts[0].value : '');
+      up.setAttribute('aria-label', 'Upstream Interface');
+      sec.body.appendChild(field('Upstream Interface', up));
+      const down = selectInput(opts, opts.length > 1 ? opts[1].value : '');
+      down.setAttribute('aria-label', 'Downstream Interface');
+      sec.body.appendChild(field('Downstream Interface', down));
+      const prot = choicePick(MC_PROTECTION.map(([value, label]) => ({ value, label })), 'global', 'Downstream Protection');
+      sec.body.appendChild(field('Downstream Protection', prot.node));
+      pane.appendChild(sec.sec);
+      const { actions, apply } = applyActions('Apply');
+      apply.addEventListener('click', (e) => panelWrite('mcastcfg', e.currentTarget, s, '/api/multicast/proxy',
+        { family: fam, upstream: Number(up.value), downstream: Number(down.value), protection: prot.value() },
+        'Add an ' + pr.name + ' proxy downstream interface', closePopoutOf(pane)));
+      pane.appendChild(actions);
+      pane.appendChild(el('div', 'card-sub', 'The proxy joins groups on the upstream interface for the hosts it hears on the downstream interface, and forwards their streams down. Downstream Protection drops multicast that hosts send up through a downstream interface.'));
+    } };
+  }
+
+  function paintMcProxyPanel(s, body, p, fam) {
+    const pr = MC_PROTO[fam];
+    const d = mcastReady(s, body, p, 'the ' + pr.name + ' proxy');
+    if (!d) return;
+    const fd = d[fam] || {};
+    const on = fd.proxyRouting;
+    if (!s._ktReconcile) {
+      body.appendChild(el('div', 'card-sub', pr.name + ' Proxy is only operational if ' + pr.ip + ' routing is enabled.'));
+      body.appendChild(subHead('Global ' + pr.name + ' Proxy Settings', '').node);
+    }
+    const what = pr.name + ' Multicast Routing';
+    mountSettings(body, s, p, fam + 'proxy:global', [
+      settingRow('routing', what, 'Runs the ' + pr.name + ' proxy, which forwards multicast between the upstream and downstream interfaces below.',
+        on == null ? { v: 'Not reported' } : toggleCell(on, (btn) => panelWrite('mcastcfg', btn, s, '/api/multicast/proxy-routing', { family: fam, enabled: !on },
+          (on ? 'Turn off ' : 'Turn on ') + pr.name + ' multicast routing'),
+        { label: what, danger: true, confirmText: 'Tap again to turn the proxy off', explain: 'Hosts behind the downstream interfaces stop getting their streams.' }))
+    ]);
+    const list = fd.proxies || [];
+    if (!s._ktReconcile) {
+      body.appendChild(el('div', 'card-sub', 'Downstream Protection and Source Specific Multicast for the whole switch, and the ' + pr.ip + ' MRoute Table, are not offered: the switch does not answer for them over SNMP.'));
+      body.appendChild(subHead(pr.name + ' Proxy Table', '', s.target ? [headBtn('+ Add', () => openTabbedPopout(s, 'Add ' + pr.name + ' proxy', [mcProxyTab(s, fam, d)], []),
+        'Add a downstream interface to the ' + pr.name + ' proxy')] : []).node);
+    }
+    const protWord = (v) => (MC_PROTECTION.find((x) => x[0] === v) || [v, 'Use global'])[1];
+    mountInto(body, s, p, fam + 'proxy:list', ['Upstream Interface', 'Downstream Interface', 'Downstream Protection', ''], list.map((x) => ({
+      key: 'px:' + x.downstream,
+      cells: [{ v: mcIfName(s, x.upstream) }, { v: mcIfName(s, x.downstream) }, { v: protWord(x.protection) },
+        { cellNode: actGroup([actBtnConfirm('Delete', (e) => panelWrite('mcastcfg', e.currentTarget, s, '/api/multicast/proxy/delete', { family: fam, downstream: x.downstream },
+          'Remove ' + mcIfName(s, x.downstream) + ' from the ' + pr.name + ' proxy'), 'danger', 'Remove this downstream interface', { explain: 'Its hosts stop getting streams through the proxy.' })]),
+        sig: 'px:' + JSON.stringify(x) }]
+    })));
+    if (!s._ktReconcile) { p._pxNone = el('div', 'card-sub', '0 results found.'); body.appendChild(p._pxNone); }
+    if (p._pxNone) p._pxNone.hidden = list.length > 0;
   }
 
   // =================================================================

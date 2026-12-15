@@ -1868,6 +1868,192 @@
   ],
   "body": {}
  },
+ "POST /api/rip/properties": {
+  "body": {
+   "state": "enable",
+   "defaultRoute": true
+  }
+ },
+ "POST /api/rip/interface": {
+  "body": {
+   "ip": "192.0.2.253"
+  }
+ },
+ "POST /api/rip/interface/change": {
+  "body": {
+   "ip": "192.0.2.253",
+   "offset": 3,
+   "passive": true
+  },
+  "before": [
+   {
+    "route": "POST /api/rip/interface"
+   }
+  ]
+ },
+ "POST /api/rip/interface/delete": {
+  "body": {
+   "ip": "192.0.2.253"
+  },
+  "before": [
+   {
+    "route": "POST /api/rip/interface"
+   }
+  ]
+ },
+ "POST /api/rip/clear-statistics": {
+  "body": {}
+ },
+ "POST /api/arp-proxy": {
+  "body": {
+   "on": true
+  }
+ },
+ "POST /api/access-list/rule": {
+  "body": {
+   "name": "lab-std",
+   "action": "permit",
+   "source": "198.18.99.0/24"
+  }
+ },
+ "POST /api/access-list/delete": {
+  "body": {
+   "name": "lab-std"
+  },
+  "before": [
+   {
+    "route": "POST /api/access-list/rule"
+   }
+  ]
+ },
+ "POST /api/route-map": {
+  "body": {
+   "name": "lab-map",
+   "seq": 10,
+   "acl": "lab-std",
+   "nextHop": "192.0.2.254"
+  },
+  "before": [
+   {
+    "route": "POST /api/access-list/rule"
+   }
+  ]
+ },
+ "POST /api/route-map/delete": {
+  "body": {
+   "name": "lab-map",
+   "seq": 10
+  },
+  "before": [
+   {
+    "route": "POST /api/access-list/rule"
+   },
+   {
+    "route": "POST /api/route-map"
+   }
+  ]
+ },
+ "POST /api/route-map/binding": {
+  "body": {
+   "ifIndex": 100009,
+   "ipv4": "lab-map"
+  },
+  "before": [
+   {
+    "route": "POST /api/access-list/rule"
+   },
+   {
+    "route": "POST /api/route-map"
+   }
+  ]
+ },
+ "POST /api/ipdt": {
+  "body": {
+   "probeCount": 5,
+   "probeInterval": 90,
+   "probeDelay": 7
+  }
+ },
+ "POST /api/ipdt/port": {
+  "body": {
+   "ifIndex": 4,
+   "enabled": true,
+   "maxHosts": 10,
+   "probeCount": 6,
+   "probeInterval": 120
+  }
+ },
+ "POST /api/ipdt/clear": {
+  "body": {
+   "ifIndex": 4
+  }
+ },
+ "POST /api/multicast/bridge-filtering": {
+  "body": {
+   "enabled": true
+  }
+ },
+ "POST /api/multicast/forwarding": {
+  "body": {
+   "vlan": 11,
+   "family": "ipv6",
+   "method": "ip-group"
+  }
+ },
+ "POST /api/multicast/router-port": {
+  "body": {
+   "vlan": 11,
+   "family": "ipv4",
+   "ifIndex": 4,
+   "state": "static"
+  }
+ },
+ "POST /api/multicast/forward-all": {
+  "body": {
+   "vlan": 11,
+   "ifIndex": 4,
+   "state": "forbidden"
+  }
+ },
+ "POST /api/multicast/unregistered": {
+  "body": {
+   "ifIndex": 4,
+   "mode": "filtering"
+  }
+ },
+ "POST /api/multicast/interface": {
+  "body": {
+   "family": "igmp",
+   "ifIndex": 4,
+   "version": 2,
+   "queryInterval": 200
+  }
+ },
+ "POST /api/multicast/proxy-routing": {
+  "body": {
+   "family": "igmp",
+   "enabled": true
+  }
+ },
+ "POST /api/multicast/proxy": {
+  "body": {
+   "family": "igmp",
+   "upstream": 100000,
+   "downstream": 4,
+   "protection": "disabled"
+  }
+ },
+ "POST /api/multicast/proxy/delete": {
+  "body": {
+   "family": "igmp",
+   "downstream": 4
+  },
+  "before": [
+   {
+    "route": "POST /api/multicast/proxy"
+   }
+  ]
+ },
  "POST /api/dhcp-server/enable": {
   "body": {
    "enabled": true

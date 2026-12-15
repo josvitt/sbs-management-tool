@@ -73,12 +73,17 @@ test('the section list is Watch, Configure and Maintain; Configure is the switch
   assert.deepEqual(folder(1, 'Spanning Tree', 'MSTP'), ['MSTP Properties', 'MSTP Instance Settings', 'MSTP Interface Settings', 'VLAN to MSTP Instance']);
   assert.deepEqual(folder(1, 'Spanning Tree', 'PVST'), ['PVST VLAN Settings', 'PVST Interface Settings', 'PVST Inconsistent Ports']);
   assert.deepEqual(folder(1, 'MAC Address Tables'), ['Dynamic Address Settings', 'Dynamic Addresses', 'Reserved MAC Addresses']);
-  assert.deepEqual(folder(1, 'Multicast'), ['MAC Group Address', 'IP Multicast Group Address', 'IPv4 Multicast Configuration', 'IPv6 Multicast Configuration']);
+  assert.deepEqual(folder(1, 'Multicast'), ['Properties', 'MAC Group Address', 'IP Multicast Group Address', 'IPv4 Multicast Configuration', 'IPv6 Multicast Configuration', 'Multicast Router Port', 'Forward All', 'Unregistered Multicast']);
   assert.deepEqual(folder(1, 'IPv6 Configuration'), ['IPv6 Interfaces', 'IPv6 Tunnel', 'IPv6 Addresses', 'IPv6 Router Configuration', 'IPv6 Default Router List',
     'IPv6 Neighbors', 'IPv6 Prefix List', 'IPv6 Access List', 'IPv6 Routes', 'DHCPv6 Relay']);
   assert.deepEqual(folder(1, 'IPv6 Configuration', 'IPv6 Router Configuration'), ['Router Advertisement', 'IPv6 Prefixes']);
   assert.deepEqual(folder(1, 'IPv6 Configuration', 'DHCPv6 Relay'), ['Global Destinations', 'Interface Settings']);
-  assert.deepEqual(folder(1, 'IPv4 Configuration'), ['IPv4 Interface', 'IPv4 Static Routes', 'IPv4 Forwarding Table', 'ARP', 'UDP Relay/IP Helper', 'DHCP Snooping/Relay', 'DHCP Server']);
+  assert.deepEqual(folder(1, 'IPv4 Configuration'), ['IPv4 Interface', 'IPv4 Static Routes', 'IPv4 Forwarding Table', 'RIPv2', 'Access List', 'ARP', 'ARP Proxy', 'UDP Relay/IP Helper', 'DHCP Snooping/Relay', 'DHCP Server']);
+  assert.deepEqual(folder(1, 'IPv4 Configuration', 'RIPv2'), ['RIPv2 Properties', 'RIPv2 Settings', 'RIPv2 Statistics', 'RIPv2 Peer Router Database']);
+  assert.deepEqual(folder(1, 'IPv4 Configuration', 'Access List'), ['Access List Settings', 'Source IPv4 Address List']);
+  assert.deepEqual(folder(1, 'General IP Configuration'), ['Policy Based Routing', 'DNS', 'IPDT']);
+  assert.deepEqual(folder(1, 'General IP Configuration', 'Policy Based Routing'), ['Route Maps', 'Route Map Binding', 'Policy Based Routes']);
+  assert.deepEqual(folder(1, 'General IP Configuration', 'IPDT'), ['IP Device Tracking Mapping', 'IP Device Tracking Settings']);
   assert.deepEqual(folder(1, 'IPv4 Configuration', 'DHCP Snooping/Relay'), ['Properties', 'Option 82 Settings']);
   assert.deepEqual(folder(1, 'IPv4 Configuration', 'DHCP Server'), ['Properties', 'Network Pools', 'Excluded Addresses', 'Static Hosts', 'DHCP Options', 'Address Binding']);
   assert.deepEqual(folder(1, 'Security'), ['Login Settings', 'Who is signed in', 'Mgmt Access Method', 'Management Access Authentication',
