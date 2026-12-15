@@ -76,10 +76,10 @@ test('shutting down the uplink says what happens, in words beside the button', (
 test('settings pages have no fact strip; watching pages keep theirs', () => {
   const src = read('36-pages.js');
   const strip = fnSrc(src, 'pageStrip');
-  for (const gone of ['system', 'users', 'snmp', 'ports', 'vlans', 'voice', 'ipv4', 'dns', 'config', 'reboot', 'firmware']) {
+  for (const gone of ['neighbors', 'system', 'users', 'snmp', 'ports', 'vlans', 'voice', 'ipv4', 'dns', 'config', 'reboot', 'firmware']) {
     assert.doesNotMatch(strip, new RegExp("case '" + gone + "'"), gone);
   }
-  for (const kept of ['neighbors', 'stp', 'who', 'cfghist', 'flash']) assert.match(strip, new RegExp("case '" + kept + "'"), kept);
+  for (const kept of ['lldpnbr', 'cdpnbr', 'stp', 'who', 'cfghist', 'flash']) assert.match(strip, new RegExp("case '" + kept + "'"), kept);
   // The spanning-tree mode is said once, as the Mode select says it.
   assert.doesNotMatch(strip, /\['Mode'/);
   assert.match(read('11-panel-bodies.js'), /stpModeWords\(s, MODE_LABEL\[mode\] \|\| mode\)/);

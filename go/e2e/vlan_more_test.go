@@ -34,7 +34,7 @@ func TestPrivateVlanAddEditDelete(t *testing.T) {
 
 func TestMulticastGroupsMapToAVlan(t *testing.T) {
 	p := open(t)
-	openSection(p, "VLAN Management", "Multicast Group to VLAN")
+	openSection(p, "VLAN Management", "Access Port Multicast TV VLAN", "Multicast Group to VLAN")
 	p.GetByRole("button", Name("+ Add"), Exact()).Click()
 	dlg := p.GetByRole("dialog", Name("Map multicast groups to a VLAN"))
 	dlg.GetByRole("combobox", Name("Multicast TV VLAN")).SelectOption("10")
@@ -53,9 +53,7 @@ func TestMulticastGroupsMapToAVlan(t *testing.T) {
 
 func TestAccessPortJoinsAMulticastTvVlan(t *testing.T) {
 	p := open(t)
-	openSection(p, "VLAN Management", "VLAN Settings")
-	// The access ports' page comes first; the customer ports' page has the same name.
-	p.GetByRole("navigation", Name("Sections")).GetByRole("button", Name("Port Multicast VLAN Membership"), Exact()).Nth(0).Click()
+	openSection(p, "VLAN Management", "Access Port Multicast TV VLAN", "Port Multicast VLAN Membership")
 	row := p.GetByRole("row", Name(R(`^gi1/0/4\s+None`)))
 	row.GetByRole("button", Name("Edit")).Click()
 	dlg := p.GetByRole("dialog", Name("Multicast TV VLAN of gi1/0/4"))
@@ -66,7 +64,7 @@ func TestAccessPortJoinsAMulticastTvVlan(t *testing.T) {
 
 func TestCpeVlanMapsAndCustomerPortJoins(t *testing.T) {
 	p := open(t, v(vendor+".48.22.1.1.4", tInt, 15))
-	openSection(p, "VLAN Management", "CPE VLAN to VLAN")
+	openSection(p, "VLAN Management", "Customer Port Multicast TV VLAN", "CPE VLAN to VLAN")
 	p.GetByRole("button", Name("+ Add"), Exact()).Click()
 	dlg := p.GetByRole("dialog", Name("Map a CPE VLAN to a VLAN"))
 	dlg.GetByRole("spinbutton", Name("CPE VLAN")).Fill("300")
@@ -75,8 +73,7 @@ func TestCpeVlanMapsAndCustomerPortJoins(t *testing.T) {
 	row := p.GetByRole("row", Name(R(`^300\s+10`)))
 	row.ToBeVisible()
 
-	nav := p.GetByRole("navigation", Name("Sections"))
-	nav.GetByRole("button", Name("Port Multicast VLAN Membership"), Exact()).Nth(1).Click()
+	openSection(p, "VLAN Management", "Customer Port Multicast TV VLAN", "Port Multicast VLAN Membership")
 	port := p.GetByRole("row", Name(R(`^gi1/0/4\s+None`)))
 	port.GetByRole("button", Name("Edit")).Click()
 	ed := p.GetByRole("dialog", Name("Multicast TV VLANs of gi1/0/4"))
@@ -87,9 +84,9 @@ func TestCpeVlanMapsAndCustomerPortJoins(t *testing.T) {
 
 func TestVlanTranslationPages(t *testing.T) {
 	p := open(t)
-	openSection(p, "VLAN Management", "VLAN Mapping")
+	openSection(p, "VLAN Management", "VLAN Translation", "VLAN Mapping")
 	p.GetByText(R(`no hardware room for VLAN mapping: Maximum VLAN Mapping Entries is 0`)).ToBeVisible()
-	openSection(p, "VLAN Management", "Protocol Handling")
+	openSection(p, "VLAN Management", "VLAN Translation", "Protocol Handling")
 	p.GetByRole("row", Name(R(`^Default Tunneling CoS`))).GetByRole("button", Name("Change")).Click()
 	dlg := p.GetByRole("dialog", Name("Default Tunneling CoS"))
 	dlg.GetByRole("spinbutton", Name("Default Tunneling CoS")).Fill("3")

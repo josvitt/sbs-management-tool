@@ -61,7 +61,7 @@ func TestDHCPRelayRefusesABadServer(t *testing.T) {
 
 func TestDoSProtectionModeAndRange(t *testing.T) {
 	p := open(t, dos()...)
-	openSection(p, "Security", "Denial of Service Prevention")
+	openSection(p, "Security", "Denial of Service Prevention", "Security Suite Settings")
 	// Hidden until on (MODULE-STANDARD A5): with DoS prevention off, only its mode shows.
 	p.GetByText("Choose which rules DoS prevention applies to see and change them.").ToBeVisible()
 	p.GetByRole("switch", Name("Drop SYN and FIN")).ToHaveCount(0)
@@ -71,6 +71,8 @@ func TestDoSProtectionModeAndRange(t *testing.T) {
 	p.GetByText("Choose which rules DoS prevention applies to see and change them.").ToBeHidden()
 	p.GetByRole("switch", Name("Drop SYN and FIN")).ToBeVisible()
 
+	// The dropped source ranges are the switch's Martian Addresses page.
+	openSection(p, "Security", "Denial of Service Prevention", "Martian Addresses")
 	p.GetByRole("textbox", Name("Address"), Exact()).Fill("203.0.113.0")
 	p.GetByRole("textbox", Name("Mask")).Fill("255.255.255.0")
 	p.GetByRole("button", Name("Add range")).Click()
@@ -80,7 +82,7 @@ func TestDoSProtectionModeAndRange(t *testing.T) {
 // A rule the switch keeps while DoS prevention is off is named, not hidden away.
 func TestDoSOffNamesWhatItKeeps(t *testing.T) {
 	p := open(t, over(dos(), v(vendor+".120.10.0", tInt, 2), v(vendor+".120.2.1.2.1", tInt, 1))...)
-	openSection(p, "Security", "Denial of Service Prevention")
+	openSection(p, "Security", "Denial of Service Prevention", "Security Suite Settings")
 	p.GetByText(R(`Kept for when it is on: SYN flood protection report only; Stacheldraht blocked\.`)).ToBeVisible()
 	p.GetByRole("combobox", Name("SYN flood protection")).ToHaveCount(0)
 }
