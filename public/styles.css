@@ -2044,6 +2044,10 @@ td.tbl-act:has(> input[type=checkbox]) { text-align: left; width: 40px; }
 .set-unit { font-size: 13px; color: var(--muted); }
 .set-foot { margin: 10px 0 4px; }
 .set-ctl input[size] { min-width: 0; width: auto; }
+/* Tick boxes beside a setting's label (checksSet): in a row, wrapping, not drawn as text boxes. */
+.set-ctl .ch-members { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; }
+.set-ctl .ch-member { font-size: 13px; color: var(--text); }
+.set-ctl input[type="checkbox"] { min-width: 0; min-height: 0; padding: 0; width: 18px; height: 18px; }
 
 
 /* ---------- v1.27: a sub-heading's explanation, on its own line ---------- */

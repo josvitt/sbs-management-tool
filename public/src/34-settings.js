@@ -218,6 +218,33 @@
   }
 
   /**
+   * Several on/off choices that share one setting row, drawn as the
+   * switch's own tick boxes (checkPick) with Set, for a row where the
+   * switch's page lists check boxes under one label. Set stays off until
+   * the ticks differ from `current` (the values ticked); apply(values, btn)
+   * sends the values ticked, in the options' order. `opts.confirm` makes
+   * Set ask twice (withConfirm's options), as in choiceSet.
+   */
+  function checksSet(options, current, apply, label, opts) {
+    opts = opts || {};
+    const wrap = el('span', 'set-ctl');
+    const pick = checkPick(options, current, label);
+    const btn = el('button', 'btn head-btn', 'Set');
+    btn.type = 'button';
+    btn.dataset.restLabel = 'Set';
+    btn.disabled = true;
+    const now = () => pick.values().join(',');
+    const was = options.map((o) => String(o.value)).filter((v) => (current || []).map(String).indexOf(v) >= 0).join(',');
+    pick.node.addEventListener('change', () => { btn.disabled = now() === was; });
+    const go = (e) => { if (now() !== was) apply(pick.values(), e && e.currentTarget ? e.currentTarget : btn); };
+    if (opts.confirm) withConfirm(btn, go, Object.assign({ label: 'Set' }, opts.confirm));
+    else btn.addEventListener('click', go);
+    wrap.appendChild(pick.node);
+    wrap.appendChild(btn);
+    return wrap;
+  }
+
+  /**
    * A whole number with Set: the box shows the switch's value, and Set
    * turns on once it holds a different number within min..max.
    * apply(n, btn) sends it. With `none` (its words, "No limit"), an empty

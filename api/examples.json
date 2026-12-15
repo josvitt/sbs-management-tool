@@ -1424,5 +1424,18 @@
     }
    }
   ]
+ },
+ "POST /api/smartport/reapply": {
+  "body": {
+   "which": "switch"
+  }
+ },
+ "POST /api/smartport/type": {
+  "body": {
+   "type": "printer",
+   "params": {
+    "$native_vlan": "11"
+   }
+  }
  }
 }

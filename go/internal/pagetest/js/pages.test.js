@@ -44,7 +44,7 @@ test('the section list is Watch, Configure and Maintain; Configure is the switch
   const n = nav();
   assert.deepEqual(n.map((g) => g.group), ['Watch', 'Configure', 'Maintain']);
   assert.deepEqual(n[0].items.map((i) => i.title), ['Health', 'Events and logs', 'Drops and hardware', 'Statistics']);
-  assert.deepEqual(n[1].items.map((i) => i.title), ['Administration', 'Port Management', 'VLAN Management', 'Spanning Tree', 'MAC Address Tables', 'Multicast',
+  assert.deepEqual(n[1].items.map((i) => i.title), ['Administration', 'Port Management', 'Smartport', 'VLAN Management', 'Spanning Tree', 'MAC Address Tables', 'Multicast',
     'IPv4 Configuration', 'IPv6 Configuration', 'General IP Configuration', 'Security', 'Access Control', 'Quality of Service', 'SNMP']);
   assert.deepEqual(n[2].items.map((i) => i.title), ['Configuration', 'File Management', 'Reboot', 'Diagnostics', 'Command line', 'Connection']);
   const folder = (g, ...path) => {
@@ -58,6 +58,7 @@ test('the section list is Watch, Configure and Maintain; Configure is the switch
   assert.deepEqual(folder(1, 'Administration', 'Discovery - LLDP'), ['Properties', 'LLDP MED Network Policy', 'LLDP Neighbor Information', 'LLDP Statistics']);
   assert.deepEqual(folder(1, 'Port Management'), ['Port Settings', 'Error Recovery Settings', 'Loopback Detection Settings', 'Link Aggregation', 'UDLD', 'PoE', 'Green Ethernet']);
   assert.deepEqual(folder(1, 'Port Management', 'PoE'), ['Properties', 'Settings']);
+  assert.deepEqual(folder(1, 'Smartport'), ['Properties', 'Smartport Type Settings', 'Interface Settings']);
   assert.deepEqual(folder(1, 'VLAN Management'), ['VLAN Settings', 'Port VLAN Membership', 'GVRP Settings', 'VLAN Groups', 'Voice VLAN']);
   assert.deepEqual(folder(1, 'VLAN Management', 'VLAN Groups'), ['MAC-Based Groups', 'MAC-Based Groups to VLAN', 'Subnet-Based Groups', 'Subnet-Based Groups to VLAN',
     'Protocol-Based Groups', 'Protocol-Based Groups to VLAN']);

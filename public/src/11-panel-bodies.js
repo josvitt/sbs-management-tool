@@ -404,6 +404,9 @@
     if (key === 'cdpif') { paintCdpIfPanel(s, body, p); return; }
     if (key === 'cdplocal') { paintCdpLocalPanel(s, body, p); return; }
     if (key === 'cdpstats') { paintCdpStatsPanel(s, body, p); return; }
+    if (key === 'sptprops') { paintSmartportPropsPanel(s, body, p); return; }
+    if (key === 'spttypes') { paintSmartportTypesPanel(s, body, p); return; }
+    if (key === 'sptif') { paintSmartportIfPanel(s, body, p); return; }
     if (key === 'mstpprops') { paintMstpPropsPanel(s, body, p); return; }
     if (key === 'mstpinst') { paintMstpInstPanel(s, body, p); return; }
     if (key === 'mstpif') { paintMstpIfPanel(s, body, p); return; }

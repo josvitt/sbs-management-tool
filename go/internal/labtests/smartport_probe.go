@@ -6,16 +6,16 @@ import (
 	"time"
 
 	"github.com/josvitt/sbs-management-tool/go/internal/labkit"
-	"github.com/josvitt/sbs-management-tool/go/internal/snmpx"
 )
 
 // smartport-probe: what the Smartport tables (CISCOSB-autosmartports-MIB
-// rlAutoSmartportsMib, vendor .150) hold and which writes the switch takes,
-// for the Smartport pages (Properties, Smartport Type Settings, Interface
-// Settings; MODULE-STANDARD rules 5 and 6). It reads everything, then tries
-// each write the pages need on gi1/0/4 and on the Host and Printer types,
-// reads back after each, and puts everything back by the same objects.
-// Nothing is saved.
+// rlAutoSmartportsMib, vendor .150) hold, for the Smartport pages
+// (Properties, Smartport Type Settings, Interface Settings; MODULE-STANDARD
+// rules 5 and 6). Read-only. Its first version also tried writes, and its
+// first write, Auto Smartport on for the whole switch, put the Switch macro
+// on the uplink (Po1) and cut the lab off (15 Dec 2026, docs/SWITCH-NOTES.md
+// "Smartport pages"). Never turn Auto Smartport on, and never reapply the
+// macros, on the lab switch.
 func init() {
 	register(Test{Name: "smartport-probe", Run: runSmartportProbe, Minutes: 10,
 		NotInAll: "a read-out for decoding the Smartport tables, not a test of the app"})
@@ -94,14 +94,6 @@ func runSmartportProbe(k *labkit.Kit, a Args) int {
 		k.Say("  running macro lines (" + when + "): " + labkit.JSON(linesStarting(t, "macro")))
 		k.Say("  running gi1/0/4 (" + when + "): " + labkit.JSON(interfaceBlock(t, "gi1/0/4", "GigabitEthernet1/0/4")))
 	}
-	try := func(label string, vbs ...snmpx.SetVB) {
-		err := k.Set(vbs...)
-		k.Sayf("  %s: %s", label, orOK(errText(err)))
-		labkit.Wait(2 * time.Second)
-	}
-	i := func(oid string, v int) snmpx.SetVB { return snmpx.SetVB{OID: oid, Type: 2, Value: int64(v)} }
-	oct := func(oid string, b []byte) snmpx.SetVB { return snmpx.SetVB{OID: oid, Type: 4, Value: b} }
-
 	k.Section("0. as found", func() error {
 		scalars()
 		types()
@@ -118,96 +110,12 @@ func runSmartportProbe(k *labkit.Kit, a Args) int {
 		iface("as found")
 		return nil
 	})
-	k.Section("1. Properties", func() error {
-		try("admin enabled(1)", i(spAdmin, 1))
-		scalars()
-		try("admin controlled(3)", i(spAdmin, 3))
-		scalars()
-		try("admin disabled(2)", i(spAdmin, 2))
-		try("learning cdp only (80)", oct(spLearn, []byte{0x80}))
-		try("learning lldp only (40)", oct(spLearn, []byte{0x40}))
-		scalars()
-		try("learning both (c0)", oct(spLearn, []byte{0xc0}))
-		return nil
-	})
-	k.Section("2. Device detection (type status)", func() error {
-		try("host(7) status disabled(2)", i(spTypes+".2.7", 2))
-		k.Say("  types col 2: " + rawWalk(k, spTypes+".2"))
-		try("host(7) status enabled(1)", i(spTypes+".2.7", 1))
-		try("printer(3) status disabled(2)", i(spTypes+".2.3", 2))
-		k.Say("  types col 2: " + rawWalk(k, spTypes+".2"))
-		return nil
-	})
-	k.Section("3. Type macro parameters", func() error {
-		nv := spMacroPar + ".4.3.1." + nameIdx("$native_vlan")
-		no := spMacroPar + ".3.3.1." + nameIdx("$native_vlan")
-		try("printer $native_vlan 11, value alone", oct(nv, []byte("11")))
-		params()
-		try("printer $native_vlan 12, order single(1) + value", i(no, 1), oct(nv, []byte("12")))
-		params()
-		hv := spMacroPar + ".4.6.1." + nameIdx("$max_hosts")
-		try("server $max_hosts 20, value alone", oct(hv, []byte("20")))
-		params()
-		try("printer revert to default params", i(spTypes+".5.3", 1))
-		try("server revert to default params", i(spTypes+".5.6", 1))
-		params()
-		types()
-		return nil
-	})
-	k.Section("4. gi1/0/4", func() error {
-		k.Say("  before: " + port(spPort))
-		try("persistency not-persistent(2)", i(fmt.Sprintf("%s.4.%d", spPorts, spPort), 2))
-		k.Say("  now: " + port(spPort))
-		try("persistency persistent(1)", i(fmt.Sprintf("%s.4.%d", spPorts, spPort), 1))
-		k.Say("  now: " + port(spPort))
-		try("port status disabled(2)", i(fmt.Sprintf("%s.2.%d", spPorts, spPort), 2))
-		k.Say("  now: " + port(spPort))
-		try("port status enabled(1)", i(fmt.Sprintf("%s.2.%d", spPorts, spPort), 1))
-		k.Say("  now: " + port(spPort))
-		try("type printer(3)", i(fmt.Sprintf("%s.3.%d", spPorts, spPort), 3))
-		k.Say("  now: " + port(spPort))
-		k.Say("  port params table: " + rawWalk(k, spPortPar))
-		iface("printer")
-		try("type default(2)", i(fmt.Sprintf("%s.3.%d", spPorts, spPort), 2))
-		k.Say("  now: " + port(spPort))
-		try("type unknown(1)", i(fmt.Sprintf("%s.3.%d", spPorts, spPort), 1))
-		k.Say("  now: " + port(spPort))
-		try("type default(2) after unknown", i(fmt.Sprintf("%s.3.%d", spPorts, spPort), 2))
-		k.Say("  now: " + port(spPort))
-		// A type with parameters: the port params table rows first (order
-		// single), then the type.
-		pv := fmt.Sprintf("%s.4.%d.%s", spPortPar, spPort, nameIdx("$native_vlan"))
-		po := fmt.Sprintf("%s.3.%d.%s", spPortPar, spPort, nameIdx("$native_vlan"))
-		try("port param $native_vlan 1 (order single + value) and type printer", i(po, 1), oct(pv, []byte("1")), i(fmt.Sprintf("%s.3.%d", spPorts, spPort), 3))
-		k.Say("  now: " + port(spPort))
-		k.Say("  port params table: " + rawWalk(k, spPortPar))
-		try("set learnt type (true)", i(fmt.Sprintf("%s.9.%d", spPorts, spPort), 1))
-		k.Say("  now: " + port(spPort))
-		iface("after set learnt")
-		return nil
-	})
-	k.Section("5. Reapply (trunk refresh)", func() error {
-		try("refresh switch(11) all ports", i(spRefresh+".3.11.0", 4))
-		k.Say("  table: " + rawWalk(k, spRefresh))
-		try("refresh default(1) all ports", i(spRefresh+".3.1.0", 4))
-		k.Say("  table: " + rawWalk(k, spRefresh))
-		return nil
-	})
-	k.Section("6. put back", func() error {
-		if v, ok := before[fmt.Sprintf("%s.3.%d", spPorts, spPort)]; ok {
-			n := labkit.Num(v.Value)
-			if cur, _ := k.Num(fmt.Sprintf("%s.3.%d", spPorts, spPort)); float64(cur) != n {
-				try("type unknown(1)", i(fmt.Sprintf("%s.3.%d", spPorts, spPort), 1))
-				try(fmt.Sprintf("type back to %v", n), i(fmt.Sprintf("%s.3.%d", spPorts, spPort), int(n)))
-			}
-		}
-		try("printer revert to default params", i(spTypes+".5.3", 1))
-		try("server revert to default params", i(spTypes+".5.6", 1))
-		k.Say("  now: " + port(spPort))
-		iface("put back")
-		return nil
-	})
-	final := k.PutBackChanged(before, spec)
+	// Read-only: nothing is written back, only compared.
+	now, err := k.Snapshot(spec)
+	final := labkit.Differences(before, now)
+	if err != nil {
+		final = append(final, err.Error())
+	}
 	if n, ok := k.Num(vendor + ".1.13.0"); ok {
 		k.Sayf("unsaved after: %v", n)
 	}
