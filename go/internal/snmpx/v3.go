@@ -7,10 +7,9 @@ import (
 	"github.com/gosnmp/gosnmp"
 )
 
-// SNMPv3 (snmp-core.js buildRawSession, snmp-crypto.js): the user, its
-// methods and the security level they make. The AES-192 and AES-256 keys
-// are extended as Cisco does (Reeder) unless the Blumenthal variant is
-// chosen, as in the Node server.
+// SNMPv3: the user, its methods and the security level they make. The
+// AES-192 and AES-256 keys are extended as Cisco does (Reeder) unless the
+// Blumenthal variant is chosen.
 
 // V3 is a target's v3 object.
 type V3 struct {

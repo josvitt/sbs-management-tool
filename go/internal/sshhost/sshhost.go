@@ -1,4 +1,4 @@
-// Package sshhost is the SSH host key a switch presents (ssh-hostkey.js)
+// Package sshhost is the SSH host key a switch presents
 // and the keys the app trusts (known-hosts.json, docs/STORAGE.md).
 package sshhost
 
@@ -297,7 +297,7 @@ func render(list []entry) []byte {
 // knownMu keeps one check or trust at a time on the file.
 var knownMu sync.Mutex
 
-// Check is known-hosts.js check: trust on first use. A host:port not met
+// Check is trust on first use. A host:port not met
 // before has its key remembered ("new"); the remembered key again is
 // "match"; another key is "changed", with the one expected.
 func Check(file, host string, port int, key ssh.PublicKey) (result, fp, expected string) {

@@ -42,7 +42,7 @@ func one(f float64) *float64 { return &f }
 func startInstall(p *Page) {
 	p.GetByRole("button", Name(R(`^Updates`))).Click()
 	p.GetByRole("button", Name("Install "+updTo+" and restart")).Click()
-	p.GetByRole("button", Name("Confirm?")).Click()
+	p.GetByRole("button", Name(R(`^Tap again to `))).Click()
 }
 
 func TestUpdateInstallShowsStepsLogAndNewVersion(t *testing.T) {

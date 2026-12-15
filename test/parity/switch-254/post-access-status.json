@@ -86,11 +86,14 @@
     "webHttpsMaxSec": null,
     "passwordDays": null,
     "delaySec": null,
-    "delayNowSec": null
+    "delayNowSec": null,
+    "passwordHistory": null
    },
    "methods": {
     "ways": [],
-    "commands": []
+    "commands": [],
+    "authorizeConfig": null,
+    "authorizeConsole": null
    }
   }
  }

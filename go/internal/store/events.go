@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// The event log (events.js): one rotating JSONL file per switch under
+// The event log: one rotating JSONL file per switch under
 // logs/events/.
 const (
 	eventsMaxBytes = 5 * 1024 * 1024
@@ -60,7 +60,9 @@ type RecentOpts struct {
 
 // Recent is recent: a host's events, oldest first.
 func (e *Events) Recent(host string, o RecentOpts) []json.RawMessage {
-	lines := ReadLines(e.FileFor(host), 5000, o.Generations)
+	// No more generations exist than the log keeps; the count comes from a
+	// query string, so a larger one only costs memory.
+	lines := ReadLines(e.FileFor(host), 5000, min(o.Generations, eventsKeep))
 	out := []json.RawMessage{}
 	for _, ln := range lines {
 		var rec map[string]any

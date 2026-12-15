@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-// The flash file system (routes/flash.js listFlash).
+// The flash file system.
 const (
 	flashFileT     = "1.3.6.1.4.1.9.6.1.101.96.2.1" // rlFileEntry
 	flashTotalOID  = "1.3.6.1.4.1.9.6.1.101.96.4.0"

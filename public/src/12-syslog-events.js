@@ -270,6 +270,7 @@
       o.value = value; o.textContent = label;
       sev.appendChild(o);
     }
+    sev.setAttribute('aria-label', 'Show severities');
     sev.value = s.syslogSeverity || '';
     sev.addEventListener('change', () => {
       s.syslogSeverity = sev.value;
@@ -282,6 +283,7 @@
     search.type = 'search';
     search.className = 'search-input';
     search.placeholder = 'Search events\u2026';
+    search.setAttribute('aria-label', 'Search events');
     search.value = s.syslogSearch || '';
     search.addEventListener('input', () => {
       s.syslogSearch = search.value;
@@ -368,6 +370,7 @@
       sev.appendChild(o);
     }
     sev.value = '6';
+    sev.setAttribute('aria-label', 'Send which severities');
     row.appendChild(el('span', 'card-sub', 'Send'));
     row.appendChild(sev);
 

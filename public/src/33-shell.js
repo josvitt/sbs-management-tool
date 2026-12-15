@@ -29,6 +29,26 @@
     return { sev: 'ok', text: 'OK' };
   }
 
+  /**
+   * The switch's tab says its state by colour: yellow with warnings, red
+   * with faults or when it stops answering, plain when all is well. The
+   * header beside it already says the words, so the tab does not repeat
+   * them; they stay in the tab for a screen reader and in its tooltip.
+   * The dot takes the same verdict, so it can never read green on a tab
+   * that is yellow.
+   */
+  function paintTabState(s, st) {
+    if (!s.tab) return;
+    s.tab.classList.toggle('sev-warning', st.sev === 'warning');
+    s.tab.classList.toggle('sev-critical', st.sev === 'critical');
+    if (s.tabState) {
+      s.tabState.textContent = st.text;
+      s.tabState.className = 'tab-state' + (st.sev ? ' ' + st.sev : '');
+    }
+    s.tab.title = st.text && st.sev !== 'ok' ? st.text : '';
+    if (s.dot && st.sev) s.dot.className = 'tab-dot ' + st.sev;
+  }
+
   /** The header: the switch's name, its state, and the facts about it. */
   function paintSwitchHeader(s) {
     if (!s.shName) return;
@@ -38,11 +58,11 @@
     s.shState.className = 'tag' + (st.sev ? ' ' + (st.sev === 'critical' ? 'crit' : (st.sev === 'warning' ? 'warn' : 'ok')) : '');
     s.shState.textContent = st.text;
     if (s.shEdit) s.shEdit.style.display = s.target && h ? '' : 'none';
+    // A tab that is not a switch yet has nothing to read.
+    if (s.refreshBtn) s.refreshBtn.style.display = s.target ? '' : 'none';
+    if (s.healthStatus) s.healthStatus.style.display = s.target ? '' : 'none';
     s.shState.style.display = st.text ? '' : 'none';
-    if (s.tabState) {
-      s.tabState.textContent = st.text;
-      s.tabState.className = 'tab-state' + (st.sev ? ' ' + st.sev : '');
-    }
+    paintTabState(s, st);
 
     clear(s.shFacts);
     const fact = (label, value) => {
@@ -54,6 +74,12 @@
     };
     if (h) {
       fact('Model', h.summary && h.summary.model);
+      // A stack: how many units, and which one is in charge.
+      const units = h.stackUnits || [];
+      if (units.length > 1) {
+        const active = units.find((u) => cellValue(u.role) === 'Active');
+        fact('Stack', units.length + ' units' + (active ? ', unit ' + cellValue(active.unit) + ' active' : ''));
+      }
       fact('Address', s.host);
       const chassis = (h.inventory || []).find((r) => /chassis/i.test((r.entPhysicalClass && r.entPhysicalClass.display) || ''));
       const fw = chassis && chassis.entPhysicalSoftwareRev &&
@@ -97,10 +123,6 @@
     paintSwitchHeader(s);
     paintUnsavedBar(s);
     paintStaleBar(s);
-    // The section list says the same two things (the state count on Health,
-    // "Unsaved" on Configuration). Rebuilt only when they change, not on
-    // every reading, so an item in it keeps keyboard focus.
-    if (s._railSig !== railSig(s)) paintRail(s);
   }
 
   function initShell(s) {
@@ -110,6 +132,38 @@
     }
     if (s.staleRetry) s.staleRetry.addEventListener('click', () => refreshAll(s));
     if (s.shEdit) s.shEdit.addEventListener('click', () => editSysIdentity(s));
+    // The state tag ("1 warning") opens what it counts: the checks on Health.
+    if (s.shState) s.shState.addEventListener('click', () => openChecks(s));
+  }
+
+  /** Health, at the Checks card: where a warning or fault is explained. */
+  function openChecks(s) {
+    showPage(s, 'home');
+    setTimeout(() => {
+      const card = document.getElementById('card-b_checks');
+      if (!card) return;
+      card.scrollIntoView({ block: 'start' });
+      const first = card.querySelector('button');
+      if (first) first.focus({ preventScroll: true });
+    }, 50);
+  }
+
+  /**
+   * A name, location or contact the switch just accepted, shown at once: the
+   * plate and the tab read them from the last collection, which a write does
+   * not re-run. `values` is { sysName, sysLocation, sysContact }, any of them.
+   */
+  function adoptIdentity(s, values) {
+    const sc = s.health && s.health.scalars;
+    if (!sc) return;
+    for (const k of Object.keys(values)) {
+      sc[k] = Object.assign({}, sc[k], { value: values[k], display: values[k] });
+    }
+    if (values.sysName !== undefined) {
+      s.sysName = String(values.sysName).trim();
+      if (s.label) s.label.textContent = s.sysName || s.host;
+    }
+    paintShell(s);
   }
 
   /** A tag at the right of a panel's header (Health's verdict, say). */
@@ -322,27 +376,39 @@
   }
 
 
+  /** The stack unit in a port's name: gi2/0/12 is 2; 0 when it names none. */
+  const portUnit = (name) => { const m = String(name).match(/^[a-z]+(\d+)\/\d+\/\d+$/i); return m ? Number(m[1]) : 0; };
+
   /**
    * The ports on the box, in the blocks they sit in: named unit/slot/port
    * (gi1/0/12, te1/0/1). The interface list also holds loopbacks, tunnels
    * and the out-of-band port, which have no place on the face. Copper
    * families that reuse numbers keep their own blocks; the fibre cages are
-   * the last block. Used by the Front panel and the port picker.
+   * the last block. A stack has one face per unit (units: [{ unit, blocks }],
+   * in unit order), since every unit numbers its ports from 1 again
+   * (gi1/0/1 and gi2/0/1); ports and blocks list them all, unit by unit.
+   * Used by the Front panel and the port picker.
    */
   function facePorts(D) {
     const dv = cellValue;
     const ON_FACE = /^[a-z]+\d+\/\d+\/\d+$/i;
     const onFace = D.ports.filter((r) => ON_FACE.test(String(dv(r.rlifPresentName) || '')));
-    const ports = onFace.length ? onFace : D.ports;
+    const all = onFace.length ? onFace : D.ports;
     const nameOf = (r) => String(dv(r.rlifPresentName) || r.index);
     const byNum = (a, b) => portNumber(nameOf(a)) - portNumber(nameOf(b));
-    const copper = ports.filter((r) => !isFibre(nameOf(r))).sort(byNum);
-    const fibre = ports.filter((r) => isFibre(nameOf(r))).sort(byNum);
-    const nums = copper.map((r) => portNumber(nameOf(r)));
-    const blocks = new Set(nums).size === nums.length ? [copper] :
-      [...new Set(copper.map((r) => portFamily(nameOf(r))))].map((f) => copper.filter((r) => portFamily(nameOf(r)) === f));
-    if (fibre.length) blocks.push(fibre);
-    return { ports: [].concat(...blocks), blocks };
+    const unitNums = [...new Set(all.map((r) => portUnit(nameOf(r))))].sort((a, b) => a - b);
+    const units = unitNums.map((unit) => {
+      const ports = all.filter((r) => portUnit(nameOf(r)) === unit);
+      const copper = ports.filter((r) => !isFibre(nameOf(r))).sort(byNum);
+      const fibre = ports.filter((r) => isFibre(nameOf(r))).sort(byNum);
+      const nums = copper.map((r) => portNumber(nameOf(r)));
+      const blocks = new Set(nums).size === nums.length ? [copper] :
+        [...new Set(copper.map((r) => portFamily(nameOf(r))))].map((f) => copper.filter((r) => portFamily(nameOf(r)) === f));
+      if (fibre.length) blocks.push(fibre);
+      return { unit, blocks: blocks.filter((b) => b.length) };
+    });
+    const blocks = [].concat(...units.map((u) => u.blocks));
+    return { ports: [].concat(...blocks), blocks, units };
   }
   /** Where a port's button sits in its block: copper odd numbers on top; fibre X1, X2 on top, X3, X4 below. */
   function placeOnFace(b, name, list, r) {
@@ -385,12 +451,25 @@
     const h = s.health;
     clear(body);
     const D = derivePorts(s, h);
-    const { ports, blocks } = facePorts(D);
+    const { ports, blocks, units } = facePorts(D);
     const nameOf = (r) => String(dv(r.rlifPresentName) || r.index);
 
     let upCount = 0, faults = 0;
-    const face = el('div', 'fp-face');
+    // A stack draws one face per unit, under the unit's number and role.
+    const stacked = units.length > 1;
+    const roles = new Map(((h.stackUnits) || []).map((u) => [String(u.index), String(dv(u.role) || '')]));
+    let face = el('div', 'fp-face');
+    let unitAt = -1;
     for (const list of blocks) {
+      const unit = list.length ? portUnit(nameOf(list[0])) : 0;
+      if (stacked && unit !== unitAt) {
+        if (unitAt !== -1) body.appendChild(face);
+        unitAt = unit;
+        const title = el('div', 'section-title', 'Unit ' + unit);
+        if (roles.get(String(unit))) title.appendChild(el('span', 'st-note', roles.get(String(unit))));
+        body.appendChild(title);
+        face = el('div', 'fp-face');
+      }
       const block = el('div', 'fp-block');
       for (const r of list) {
         const name = nameOf(r);

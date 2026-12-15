@@ -21,7 +21,7 @@ import (
 	"github.com/josvitt/sbs-management-tool/go/internal/applog"
 )
 
-// ---- web.js: the page and its files, compressed ----
+// ---- the page and its files, compressed ----
 //
 // The files under public/ as express.static serves them (index.html for a
 // folder, a weak ETag of size and time, dotfiles ignored), and the text
@@ -235,7 +235,7 @@ func notFound(w http.ResponseWriter, r *http.Request) {
 		html.EscapeString(r.Method), html.EscapeString(r.URL.Path))
 }
 
-// ---- web.js: API answers of 8 KB or more gzipped for a browser that takes it ----
+// ---- API answers of 8 KB or more gzipped for a browser that takes it ----
 
 type gzipJSON struct {
 	http.ResponseWriter

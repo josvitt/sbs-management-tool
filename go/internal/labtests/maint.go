@@ -432,6 +432,7 @@ func runMaint(k *labkit.Kit, a Args) int {
 		name := filepath.Base(imagePath)
 		req, _ := http.NewRequest("POST", k.Base+"/api/firmware/stage?name="+url.QueryEscape(name), bytes.NewReader(image))
 		req.Header.Set("Content-Type", "application/octet-stream")
+		k.Authorize(req)
 		staged := labkit.Reply{M: labkit.M{}}
 		if r, err := http.DefaultClient.Do(req); err == nil {
 			raw, _ := io.ReadAll(r.Body)

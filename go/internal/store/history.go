@@ -54,7 +54,7 @@ func (s *Sample) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// History is the metric history (history.js): per switch, samples kept at
+// History is the metric history: per switch, samples kept at
 // full resolution for a week, one per five minutes to a month, one an hour
 // beyond. Written to history.json, batched.
 type History struct {

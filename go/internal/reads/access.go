@@ -29,6 +29,9 @@ var (
 		{"sshOn", V + ".78.2.102.0"}, {"sshDefaultKeys", V + ".78.2.105.0"}, {"sshPassword", V + ".78.2.108.0"},
 		{"sshLogging", V + ".78.2.109.0"}, {"sshMac", V + ".78.2.110.0"}, {"sshEnc", V + ".78.2.111.0"},
 		{"sshKex", V + ".78.2.112.0"}, {"sshHostkey", V + ".78.2.113.0"},
+		// Command authorization also on the console, and in configuration
+		// mode (rlAAACommandsAuthorizationConsoleEnable, ...ConfigContextEnable).
+		{"cmdAuthConsole", V + ".79.91.0"}, {"cmdAuthConfig", V + ".79.92.0"},
 	}
 	sshAlgorithms = []struct {
 		kind, scalar string
@@ -46,7 +49,8 @@ var (
 	keyName         = map[string]string{"ssh-rsa": "RSA", "ssh-dss": "DSA", "ssh-ed25519": "Ed25519", "ecdsa-sha2-nistp256": "ECDSA", "ecdsa-sha2-nistp384": "ECDSA", "ecdsa-sha2-nistp521": "ECDSA"}
 	signIn          = []KV{{"consoleIdleSec", V + ".74.2.0"}, {"sshIdleSec", V + ".74.6.0"}, {"telnetIdleSec", V + ".74.7.0"},
 		{"webIdleSec", V + ".66.7.0"}, {"webHttpsIdleSec", V + ".66.29.0"}, {"webMaxSec", V + ".66.31.0"},
-		{"webHttpsMaxSec", V + ".66.32.0"}, {"passwordDays", V + ".79.67.0"}, {"delaySec", V + ".79.79.0"}}
+		{"webHttpsMaxSec", V + ".66.32.0"}, {"passwordDays", V + ".79.67.0"}, {"delaySec", V + ".79.79.0"},
+		{"passwordHistory", V + ".79.75.0"}}
 	aaaMethod = map[int]string{0: "deny", 1: "line password", 2: "enable password", 3: "local users", 4: "RADIUS", 5: "TACACS+", 6: "none", 7: "already signed in"}
 	lineWay   = map[string]string{"1.0.1": "telnet", "1.0.2": "http", "1.0.3": "ssh", "1.0.4": "https", "2.0.0": "console"}
 	wayOrder  = []string{"console", "ssh", "telnet", "http", "https"}
@@ -468,6 +472,9 @@ func (r *R) ReadAccess() (any, error) {
 	methods, err := r.readSignInMethods()
 	if err != nil {
 		methods = nil
+	}
+	if m, ok := methods.(M); ok {
+		m["authorizeConsole"], m["authorizeConfig"] = Truth(s["cmdAuthConsole"]), Truth(s["cmdAuthConfig"])
 	}
 	return M{
 		"banners":      banners,

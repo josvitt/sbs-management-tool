@@ -437,15 +437,15 @@
 
     // ---- switch-wide: routing and the DNS client, as setting rows ----
     mountSettings(body, s, p, 'ip:global', [
-      settingRow('routing', 'IP routing', 'Whether the switch passes traffic between its VLANs and routed ports.',
+      settingRow('routing', 'IPv4 routing', 'Whether the switch passes traffic between its VLANs and routed ports.',
         { pill: fwd === 1 ? 'good' : 'idle', v: fwd === 1 ? 'On' : (fwd === 2 ? 'Off' : 'Not reported') }),
-      settingRow('dns', 'DNS client', 'Lets the switch look up names, for example in ping or for an NTP server given by name.',
+      settingRow('dns', 'DNS', 'Lets the switch look up names, for example in ping or for an NTP server given by name.',
         dnsOn == null ? { v: 'Not reported' } : (s.target ? toggleCell(dnsOn === 1, (btn) => runButtonAction(btn, {
           failLabel: (dnsOn === 1 ? 'Turn off' : 'Turn on') + ' the DNS client',
           run: () => snmpSetResult(s, { oid: DNS_ROUTE.dnsEnable + '.0', type: 'Integer', value: dnsOn === 1 ? 2 : 1 }),
           ok: (res) => res && res.ok && !(res.body && res.body.error),
           onApplied: () => markConfigDirty(s), settle: () => refresh()
-        }), { label: 'DNS client' }) : onOffCell(dnsOn === 1)))
+        }), { label: 'DNS' }) : onOffCell(dnsOn === 1)))
     ]);
     const emptyNote = (msg) => { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', msg)); };
     const refresh = () => routingRefresh(s);   // single shared refresh (standard §5)
@@ -455,7 +455,7 @@
     // that interface's editor (static or DHCP); Delete removes the address or
     // turns its DHCP client off. The management interface is locked (§B6).
     const addrs = ipv4Addresses(s);
-    section('IPv4 addresses', 'The switch\u2019s own address on each VLAN or routed port.', 'Add address', () => openIpv4AddForm(s));
+    section('IPv4 Interface Table', 'The switch\u2019s own address on each VLAN or routed port.', 'Add address', () => openIpv4AddForm(s));
     if (addrs.length) {
       const arows = addrs.map((a) => {
         const iface = l3Iface(s, a.ifIndex);
@@ -488,7 +488,7 @@
 
     // ---- Routing table (read-only, paginated) ----
     const routes = (h.routeTable || []);
-    section('Routes in use', 'The routes the switch is using now, from every source.');
+    section('IPv4 Forwarding Table', 'The routes the switch is using now, from every source.');
     if (routes.length) {
       const rrows = routes.map((r) => {
         const dest = dv(r.ipCidrRouteDest), mask = dv(r.ipCidrRouteMask), nh = dv(r.ipCidrRouteNextHop);
@@ -503,7 +503,7 @@
 
     // ---- Static routes (editable) ----
     const statics = (h.staticRoutes || []);
-    section('Static routes', 'Routes added by hand.', 'Add route', () => openStaticRouteForm(s));
+    section('IPv4 Static Routes Table', 'Routes added by hand.', 'Add route', () => openStaticRouteForm(s));
     if (statics.length) {
       const srows = statics.map((r) => {
         const dest = dv(r.rlIpStaticRouteDest), mask = dv(r.rlIpStaticRouteMask), nh = dv(r.rlIpStaticRouteNextHop);
@@ -536,32 +536,7 @@
       mountInto(body, s, p, 'staticRoutes', cols, srows);
     } else { emptyNote('No static routes configured.'); }
 
-    // ---- DNS domains / search suffixes (editable) ----
-    const domains = (h.dnsDomains || []);
-    section('Search domains', domains.length ? 'added to a short name when the switch looks it up' : 'none', 'Add domain', () => openDnsDomainForm(s));
-    if (domains.length) {
-      const drows = domains.map((r) => {
-        const name = dnsNameIndexToStr(dv(r.index));   // domain name is the DnsNameAsIndex
-        const cells = [{ v: name }];
-        if (s.target && r.index) {
-          // Delete by the row's authoritative index (what the switch stores),
-          // consistent with the host and nameserver deletes.
-          const del = actGroup([actBtnConfirm('Delete', (e) => {
-            runButtonAction(e.currentTarget, {
-              failLabel: 'Delete domain',
-              run: () => rowStatusDelete(s, DNS_ROUTE.domRowStatus + '.' + r.index),
-              ok: (res) => res && res.ok && !(res.body && res.body.error),
-              onApplied: () => markConfigDirty(s), settle: () => routingRefresh(s)
-            });
-          }, 'danger', 'Delete domain ' + name)]);
-          cells.push({ cellNode: del, sig: 'del' });
-        }
-        return { key: 'dom:' + (r.index || name), cells: cells };
-      });
-      mountInto(body, s, p, 'dnsDomains', ['Domain'].concat(s.target ? [''] : []), drows);
-    }
-
-    // ---- Nameservers (static sbelt + DHCP-learned) ----
+    // The switch's DNS pages in its order: DNS Settings' server table, Search List, Host Mapping.
     // Nameservers come from the DNS-client-v2 servers table (93.15) - the table
     // the CLI "ip name-server" uses and the only one whose RowStatus delete the
     // switch accepts. Everything is in the row index (address, source 1=static /
@@ -569,7 +544,7 @@
     // The table holds IPv6 servers too; those are listed (and removed) once,
     // under IPv6 DNS servers, which writes them the way IPv6 needs.
     const serversV2 = (h.dnsServersV2 || []).filter((r) => { const i = dnsV2ServerIndex(r.index); return !(i && i.v6); });
-    section('IPv4 DNS servers', 'The servers the switch asks to look up names.', 'Add server', () => openNameserverForm(s));
+    section('DNS Server Table', 'The servers the switch asks to look up names.', 'Add server', () => openNameserverForm(s));
     if (serversV2.length) {
       const nrows = [];
       serversV2.forEach((r, i) => {
@@ -601,9 +576,35 @@
       mountInto(body, s, p, 'nameservers', cols, nrows);
     } else { emptyNote('No DNS server is set or learned.'); }
 
+    // ---- DNS domains / search suffixes (editable) ----
+    const domains = (h.dnsDomains || []);
+    section('Domain Name Search List Table', domains.length ? 'added to a short name when the switch looks it up' : 'none', 'Add domain', () => openDnsDomainForm(s));
+    if (domains.length) {
+      const drows = domains.map((r) => {
+        const name = dnsNameIndexToStr(dv(r.index));   // domain name is the DnsNameAsIndex
+        const cells = [{ v: name }];
+        if (s.target && r.index) {
+          // Delete by the row's authoritative index (what the switch stores),
+          // consistent with the host and nameserver deletes.
+          const del = actGroup([actBtnConfirm('Delete', (e) => {
+            runButtonAction(e.currentTarget, {
+              failLabel: 'Delete domain',
+              run: () => rowStatusDelete(s, DNS_ROUTE.domRowStatus + '.' + r.index),
+              ok: (res) => res && res.ok && !(res.body && res.body.error),
+              onApplied: () => markConfigDirty(s), settle: () => routingRefresh(s)
+            });
+          }, 'danger', 'Delete domain ' + name)]);
+          cells.push({ cellNode: del, sig: 'del' });
+        }
+        return { key: 'dom:' + (r.index || name), cells: cells };
+      });
+      mountInto(body, s, p, 'dnsDomains', ['Domain'].concat(s.target ? [''] : []), drows);
+    }
+
+    // ---- Nameservers (static sbelt + DHCP-learned) ----
     // ---- Static host mappings (editable) ----
     const hosts = (h.dnsHosts || []);
-    section('Host names', hosts.length ? 'names the switch knows without asking a server' : 'none', 'Add host name', () => openDnsHostForm(s));
+    section('Host Mapping Table', hosts.length ? 'names the switch knows without asking a server' : 'none', 'Add host name', () => openDnsHostForm(s));
     if (hosts.length) {
       const hrows = hosts.map((r) => {
         // The row's full index (DnsNameAsIndex . Owner . Index) is authoritative -

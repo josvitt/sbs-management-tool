@@ -1,5 +1,5 @@
 // Package terminal is the SSH and serial-console terminals over the
-// WebSocket (routes/terminal.js, serial.js): one socket per browser tab,
+// WebSocket: one socket per browser tab,
 // carrying one session, SSH or console, and the show tech-support capture
 // run in it.
 package terminal
@@ -106,7 +106,7 @@ func iso(t time.Time) string { return t.UTC().Format("2006-01-02T15:04:05.000Z")
 // IsUpgrade says whether a request asks for a WebSocket.
 func IsUpgrade(r *http.Request) bool { return websocket.IsWebSocketUpgrade(r) }
 
-// The request guard has already run (request-guard.js verifyClient): the
+// The request guard has already run: the
 // Host is one of this server's names and any Origin is this server.
 var upgrader = websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}
 
@@ -206,7 +206,7 @@ var (
 	ansiEsc = regexp.MustCompile(`\x1b.`)
 )
 
-// StripAnsiAndControls is routes/terminal.js stripAnsiAndControls: the
+// StripAnsiAndControls is the
 // escape sequences out, and a backspace taking the character before it.
 func StripAnsiAndControls(s string) string {
 	if s == "" {

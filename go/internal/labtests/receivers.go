@@ -43,9 +43,14 @@ type sseStream struct {
 	resp   *http.Response
 }
 
-func openSSE(u string) *sseStream {
+func openSSE(k *labkit.Kit, u string) *sseStream {
 	s := &sseStream{}
-	r, err := http.Get(u)
+	req, err := http.NewRequest("GET", u, nil)
+	if err != nil {
+		return s
+	}
+	k.Authorize(req)
+	r, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return s
 	}
@@ -182,7 +187,7 @@ func runReceivers(k *labkit.Kit, a Args) int {
 		}
 
 		// ---- 3. a change the switch reports
-		stream = openSSE(k.Base + "/api/traps/stream?host=" + url.QueryEscape(k.Host))
+		stream = openSSE(k, k.Base+"/api/traps/stream?host="+url.QueryEscape(k.Host))
 		zone := func() labkit.J {
 			r := k.Post("/api/system/status", nil)
 			if r.Status == 200 {

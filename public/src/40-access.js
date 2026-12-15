@@ -18,30 +18,39 @@
   //   bubble, fragments }] },
   //   signIn: { consoleIdleSec, sshIdleSec, telnetIdleSec, webIdleSec,
   //   webHttpsIdleSec, webMaxSec, webHttpsMaxSec, passwordDays, delaySec,
-  //   delayNowSec } | null (each 0 = off),
+  //   passwordHistory, delayNowSec } | null (each 0 = off),
   //   methods: { ways: [{ way, signIn: { list, methods }, enable }],
-  //   commands: [{ action, level, way, list, methods }] } | null }
+  //   commands: [{ action, level, way, list, methods }],
+  //   authorizeConsole, authorizeConfig } | null }
 
   // The sign-in settings, each one number with 0 for off: key, title, what it
   // does, the unit the box takes, seconds per unit, the box's limits (as the
   // server checks them, in the box's unit), and whether it is shown only.
+  // In the switch's order: Idle Session Timeout (HTTP, HTTPS, Console,
+  // Telnet, SSH), then Login Settings' password aging and history, then its
+  // Login Lockdown response delay. SIGNIN_PARTS says which section each is in.
   const SIGNIN_ROWS = [
-    ['consoleIdleSec', 'Console idle sign-out', 'Signs out of the console port after this long without typing.', 'minutes', 60, 1, 65535],
-    ['sshIdleSec', 'SSH idle sign-out', 'Signs out of an SSH session after this long without typing.', 'minutes', 60, 1, 65535],
-    ['telnetIdleSec', 'Telnet idle sign-out', 'Signs out of a Telnet session after this long without typing.', 'minutes', 60, 1, 65535],
-    ['webIdleSec', 'Web page idle sign-out (HTTP)', 'Signs out of the switch\u2019s web page after this long without a click.', 'minutes', 60, 1, 65535],
-    ['webHttpsIdleSec', 'Web page idle sign-out (HTTPS)', 'The same, over HTTPS.', 'minutes', 60, 1, 65535],
+    ['webIdleSec', 'HTTP session timeout', 'Signs out of the switch\u2019s web page after this long without a click.', 'minutes', 60, 1, 65535],
+    ['webHttpsIdleSec', 'HTTPS session timeout', 'The same, over HTTPS.', 'minutes', 60, 1, 65535],
+    ['consoleIdleSec', 'Console session timeout', 'Signs out of the console port after this long without typing.', 'minutes', 60, 1, 65535],
+    ['telnetIdleSec', 'Telnet session timeout', 'Signs out of a Telnet session after this long without typing.', 'minutes', 60, 1, 65535],
+    ['sshIdleSec', 'SSH session timeout', 'Signs out of an SSH session after this long without typing.', 'minutes', 60, 1, 65535],
     ['webMaxSec', 'Web session limit (HTTP)', 'Signs out of the web page this long after signing in, however busy. Read only here: the switch refuses a change from this app, so set it on the switch.', 'hours', 3600, 1, 168, true],
     ['webHttpsMaxSec', 'Web session limit (HTTPS)', 'The same, over HTTPS. Read only here, for the same reason.', 'hours', 3600, 1, 168, true],
-    ['passwordDays', 'Password expiry', 'Local users must choose a new password after this many days.', 'days', 1, 1, 365],
-    ['delaySec', 'Delay after a failed sign-in', 'Makes the next try wait, which slows down password guessing.', 'seconds', 1, 1, 10]
+    ['passwordDays', 'Password aging time', 'Local users must choose a new password after this many days.', 'days', 1, 1, 365],
+    ['passwordHistory', 'Password history count', 'A new password may not be any of this many earlier ones.', 'passwords', 1, 1, 24],
+    ['delaySec', 'Response delay period', 'Makes the next try wait after a failed sign-in, which slows down password guessing.', 'seconds', 1, 1, 10]
   ];
-  const WAY_NAME = { console: 'Console', ssh: 'SSH', telnet: 'Telnet', http: 'Web (HTTP)', https: 'Web (HTTPS)' };
+  const IDLE_CHOICES = [1, 5, 10, 30].map((m) => ({ label: m + (m === 1 ? ' minute' : ' minutes'), value: String(m * 60) })).concat([{ label: 'Never', value: '0' }]);
+  const SIGNIN_PARTS = { passwordDays: 'login', passwordHistory: 'login', delaySec: 'lockdown' };
+  // The switch's Application names.
+  const WAY_NAME = { console: 'Console', ssh: 'Secure Telnet (SSH)', telnet: 'Telnet', http: 'HTTP', https: 'Secure HTTP (HTTPS)' };
 
   // A sign-in setting's value in words: "10 minutes", or what 0 means.
   function signInWords(key, v, unit, per) {
     if (v == null) return 'Not reported';
-    if (!v) return key === 'passwordDays' ? 'Never expire' : (key === 'delaySec' ? 'Off' : (/Max/.test(key) ? 'No limit' : 'Never'));
+    if (!v) return key === 'passwordDays' ? 'Never expire' : (key === 'delaySec' || key === 'passwordHistory' ? 'Off' : (/Max/.test(key) ? 'No limit' : 'Never'));
+    if (key === 'passwordHistory') return 'The last ' + nOf(v, 'password');
     return unit === 'days' ? nOf(v, 'day') : (v % per === 0 ? nOf(v / per, unit.slice(0, -1)) : durWords(v));
   }
 
@@ -71,8 +80,11 @@
     return none ? { v: 'No password', pill: 'warn' } : { v: m.methods.join(', then ') };
   }
 
-  // Command authorization and accounting in one line each: which methods, on which ways in.
-  function commandWords(cmds) {
+  // Command authorization and accounting in one line each: which methods, on
+  // which ways in; then whether authorization also covers the console port
+  // and configuration mode (me: the methods read).
+  function commandWords(me) {
+    const cmds = me.commands || [];
     const out = [];
     for (const action of ['authorization', 'accounting']) {
       const by = new Map();
@@ -85,13 +97,19 @@
       const parts = Array.from(by, ([m, ways]) => (m === 'none' ? 'none' : m) + ' (' + Array.from(ways).join(', ') + ')');
       out.push('Command ' + action + ': ' + parts.join('; ') + '.');
     }
+    const also = [me.authorizeConsole && 'the console port', me.authorizeConfig && 'configuration mode'].filter(Boolean);
+    // Only worth saying where authorization asks a server at all.
+    const asks = cmds.some((c) => c.action === 'authorization' && c.methods && !(c.methods.length === 1 && c.methods[0] === 'none'));
+    if (asks && (me.authorizeConsole != null || me.authorizeConfig != null)) {
+      out.push(also.length ? 'Authorization also covers ' + also.join(' and ') + '.' : 'Authorization does not cover the console port or configuration mode.');
+    }
     return out.join(' ');
   }
 
   const BANNER_KINDS = [
-    ['login', 'Before sign-in', 'Shown before the user name prompt.'],
-    ['motd', 'Message of the day', 'Shown as soon as someone connects, before the sign-in banner.'],
-    ['exec', 'After sign-in', 'Shown once someone has signed in.']
+    ['login', 'Login banner', 'Shown before the user name prompt.'],
+    ['motd', 'Message of the day', 'Shown as soon as someone connects, before the login banner.'],
+    ['exec', 'Welcome banner', 'Shown once someone has signed in.']
   ];
   const BANNER_WAYS = [['ssh', 'SSH'], ['telnet', 'Telnet'], ['console', 'Console']];
 
@@ -108,12 +126,13 @@
     return { label: 'Lockout', fill: (pane) => {
       const lo = ((s._access.data || {}).lockout) || {};
       const sec = formSection('Block sign-ins after failures');
-      const attempts = numberBox(lo.on ? lo.attempts : 5, 1, 100, 'Failed sign-ins');
-      const within = numberBox(lo.on ? lo.withinSec : 60, 1, 3600, 'Within, in seconds');
-      const block = numberBox(lo.on ? lo.blockSec : 300, 1, 65535, 'Refuse sign-ins for, in seconds');
-      sec.body.appendChild(field('Failed sign-ins', attempts));
-      sec.body.appendChild(field('Within (seconds)', within));
-      sec.body.appendChild(field('Then refuse sign-ins for (seconds)', block));
+      const attempts = numberBox(lo.on ? lo.attempts : 5, 1, 100, 'Triggering attempts');
+      const within = numberBox(lo.on ? lo.withinSec : 60, 1, 3600, 'Triggering interval, in seconds');
+      const block = numberBox(lo.on ? lo.blockSec : 300, 1, 65535, 'Quiet period length, in seconds');
+      // In the switch's order: quiet period, then what triggers it.
+      sec.body.appendChild(field('Quiet period length (seconds)', block));
+      sec.body.appendChild(field('Triggering attempts', attempts));
+      sec.body.appendChild(field('Triggering interval (seconds)', within));
       pane.appendChild(sec.sec);
       const { actions, apply } = applyActions(lo.on ? 'Change lockout' : 'Turn lockout on');
       apply.addEventListener('click', (e) => panelWrite('access', e.currentTarget, s, '/api/access/lockout',
@@ -137,7 +156,7 @@
       pane.appendChild(sec.sec);
       const clearBtn = el('button', 'btn btn-small', 'Clear'); clearBtn.type = 'button';
       withConfirm(clearBtn, (e) => panelWrite('access', e.currentTarget, s, '/api/access/banner', { banner: kind, text: '' }, 'Clear the banner', closePopoutOf(pane)),
-        { label: 'Clear', danger: true, confirmText: 'Clear it?', explain: 'Removes this banner’s text from the switch.' });
+        { label: 'Clear', danger: true, confirmText: 'Tap again to clear', explain: 'Removes this banner’s text from the switch.' });
       const { actions, apply } = applyActions('Set banner', { extra: [b.text ? clearBtn : null] });
       apply.addEventListener('click', (e) => panelWrite('access', e.currentTarget, s, '/api/access/banner', { banner: kind, text: box.value },
         'Set the banner', closePopoutOf(pane)));
@@ -169,7 +188,7 @@
         days: Number(days.value), keyBits: Number(bits.value), inUse
       }, 'Make the certificate', closePopoutOf(pane));
       // Always two taps: the old key cannot be got back.
-      withConfirm(apply, run, { label: 'Make certificate', danger: true, confirmText: 'Replace it?',
+      withConfirm(apply, run, { label: 'Make certificate', danger: true, confirmText: 'Tap again to replace it',
         explain: 'A new key replaces certificate ' + id + '’s for good.' + (inUse ? ' HTTPS uses this one, so browsers will warn about the new certificate.' : '') });
       pane.appendChild(actions);
       pane.appendChild(el('div', 'card-sub', 'The switch makes a new RSA key and signs the certificate itself, which takes it a few seconds. ' +
@@ -227,7 +246,7 @@
       const { actions, apply } = applyActions('Install certificate');
       const run = (e) => panelWrite('access', e.currentTarget, s, '/api/access/certificate/import',
         { id, certificate: box.value, inUse }, 'Install the certificate', closePopoutOf(pane));
-      if (inUse) withConfirm(apply, run, { label: 'Install certificate', danger: true, confirmText: 'Install it?',
+      if (inUse) withConfirm(apply, run, { label: 'Install certificate', danger: true, confirmText: 'Tap again to install',
         explain: 'HTTPS uses certificate ' + id + ', so the switch’s web page switches to the new certificate at once.' });
       else apply.addEventListener('click', run);
       pane.appendChild(actions);
@@ -291,9 +310,9 @@
       cells: [{ v: 'RSA host key' }, { v: own ? 'The switch’s own, made automatically' : 'Made on request' },
         { cellNode: actGroup(off ? [] : [
           actBtnConfirm('Make new', run('new', 'Make a new SSH host key'), 'danger', 'Give the switch’s SSH server a new RSA host key',
-            { label: 'Make a new host key', confirmText: 'Replace the key?', explain: 'The switch makes a new RSA key, which takes a few seconds.' + warn }),
+            { label: 'Make a new host key', confirmText: 'Tap again to replace the key', explain: 'The switch makes a new RSA key, which takes a few seconds.' + warn }),
           own ? null : actBtnConfirm('Use the switch’s own', run('default', 'Go back to the switch’s own SSH host key'), 'danger', 'Delete the key made on request',
-            { label: 'Use the switch’s own key', confirmText: 'Replace the key?', explain: 'The switch drops the key made on request and makes a new one of its own (not the one it had before).' + warn })
+            { label: 'Use the switch’s own key', confirmText: 'Tap again to replace the key', explain: 'The switch drops the key made on request and makes a new one of its own (not the one it had before).' + warn })
         ]), sig: srv.defaultKeys + (off ? ':off' : '') }]
     };
   }
@@ -326,19 +345,44 @@
     if (!d) return;
     const sub = (title, note, acts) => { if (!s._ktReconcile) body.appendChild(subHead(title, note, acts).node); };
 
-    // ---- Sign-in lockout ----
+    // ---- Login Settings, Login Lockdown and Idle Session Timeout ----
+    // (the switch's Login Settings and Idle Session Timeout pages)
+    const si = d.signIn;
+    const signInRow = (row) => {
+      const [key, title, desc, unit, per] = row;
+      const v = si[key];
+      const words = signInWords(key, v, unit, per) + (key === 'delaySec' && si.delayNowSec != null && si.delayNowSec !== v ? ' (' + (si.delayNowSec ? si.delayNowSec + ' seconds' : 'off') + ' in force now)' : '');
+      if (row[7] && v != null) return settingRow(key, title, desc, { v: words });
+      // The switch's Idle Session Timeout choices: 1, 5, 10 or 30 minutes, or
+      // never; a time set elsewhere stays in the list.
+      if (/IdleSec$/.test(key) && v != null) {
+        const opts = IDLE_CHOICES.concat(IDLE_CHOICES.some((o) => o.value === String(v)) ? [] : [{ label: signInWords(key, v, unit, per), value: String(v) }]);
+        return settingRow(key, title, desc, { cellNode: selectSet(opts, String(v), (nv, btn) => panelWrite('access', btn, s, '/api/access/signin',
+          { setting: key, value: Number(nv) }, 'Set ' + title.toLowerCase()), title), sig: key + ':' + v });
+      }
+      return settingRow(key, title, desc, v == null ? { v: 'Not reported' } : {
+        cellNode: actGroup([el('span', 'set-value', words),
+          actBtn('Change', () => openTabbedPopout(s, title, [signInTab(s, row)], []), null, 'Change ' + title.toLowerCase())]),
+        sig: key + ':' + v + ':' + si.delayNowSec
+      });
+    };
+    const signInPart = (part) => SIGNIN_ROWS.filter((r) => (SIGNIN_PARTS[r[0]] || 'idle') === part).map(signInRow);
+    sub('Login Settings', 'How often passwords must change, and how many earlier ones may not come back. 0 turns each off.');
+    if (si) mountSettings(body, s, p, 'access:passwords', signInPart('login'));
+    else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch did not report its password settings.'));
+
     const lo = d.lockout || {};
-    sub('Sign-in lockout', 'After too many failed sign-ins in a short time, the switch refuses every sign-in for a while. SNMP is not a sign-in, so this app keeps working.');
+    sub('Login Lockdown', 'After too many failed sign-ins in a short time, the switch refuses every sign-in for a while. SNMP is not a sign-in, so this app keeps working.');
     const loWords = lo.on == null ? 'Not reported' : (lo.on
       ? 'On: ' + nOf(lo.attempts, 'failure', 'failures') + ' within ' + durWords(lo.withinSec) + ' blocks sign-ins for ' + durWords(lo.blockSec) + '.'
       : 'Off.');
     const loCtl = lo.on == null ? { v: 'Not reported' } : {
       cellNode: actGroup([
-        actBtn(lo.on ? 'Change' : 'Turn on', () => openTabbedPopout(s, 'Sign-in lockout', [lockoutTab(s)], []), null, 'Set the sign-in lockout'),
+        actBtn(lo.on ? 'Change' : 'Turn on', () => openTabbedPopout(s, 'Quiet period enforcement', [lockoutTab(s)], []), null, 'Set the quiet period'),
         lo.on ? actBtnConfirm('Turn off', (e) => panelWrite('access', e.currentTarget, s, '/api/access/lockout', { on: false }, 'Turn the lockout off'), null, 'Stop blocking sign-ins after failures') : null]),
       sig: 'lo:' + JSON.stringify([lo.on, lo.attempts, lo.withinSec, lo.blockSec])
     };
-    const rows = [settingRow('lockout', 'Lockout', loWords, loCtl)];
+    const rows = (si ? signInPart('lockdown') : []).concat([settingRow('lockout', 'Quiet period enforcement', loWords, loCtl)]);
     if (lo.blocking) {
       rows.push(settingRow('blocking', 'Blocking now', 'Sign-ins are refused' + (lo.blockLeftSec ? ' for ' + durWords(lo.blockLeftSec) + ' more' : '') + '.',
         { cellNode: actGroup([actBtnConfirm('End the block', (e) => panelWrite('access', e.currentTarget, s, '/api/access/lockout/end', {}, 'End the block'), 'danger',
@@ -346,41 +390,28 @@
     }
     mountSettings(body, s, p, 'access:lockout', rows);
 
-    // ---- Session timeouts and password expiry ----
-    const si = d.signIn;
-    sub('Timeouts and passwords', 'How long a session may sit idle, how long a web session may last, and how often passwords must change. 0 turns each off.');
-    if (si) {
-      mountSettings(body, s, p, 'access:signin', SIGNIN_ROWS.map((row) => {
-        const [key, title, desc, unit, per] = row;
-        const v = si[key];
-        const words = signInWords(key, v, unit, per) + (key === 'delaySec' && si.delayNowSec != null && si.delayNowSec !== v ? ' (' + (si.delayNowSec ? si.delayNowSec + ' seconds' : 'off') + ' in force now)' : '');
-        if (row[7] && v != null) return settingRow(key, title, desc, { v: words });
-        return settingRow(key, title, desc, v == null ? { v: 'Not reported' } : {
-          cellNode: actGroup([el('span', 'set-value', words),
-            actBtn('Change', () => openTabbedPopout(s, title, [signInTab(s, row)], []), null, 'Change ' + title.toLowerCase())]),
-          sig: key + ':' + v + ':' + si.delayNowSec
-        });
-      }));
-    } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch did not report its timeouts.'));
+    sub('Idle Session Timeout', 'How long a session may sit idle, and how long a web session may last. 0 turns each off.');
+    if (si) mountSettings(body, s, p, 'access:signin', signInPart('idle'));
+    else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch did not report its timeouts.'));
 
     // ---- Sign-in methods per way in (read only) ----
     const me = d.methods;
     const meShape = me && me.ways.length ? 'm' : '';
     if (s._ktReconcile && p._meShape !== meShape) { s._ktStructural = true; return; }
     p._meShape = meShape;
-    sub('Sign-in methods', 'What each way in checks a password against, in the order the switch tries. Read only here; change them on the switch.');
+    sub('Management Access Authentication', 'What each way in checks a password against, in the order the switch tries. Read only here; change them on the switch.');
     if (me && me.ways.length) {
-      mountInto(body, s, p, 'access:methods', ['Way in', 'Sign in', 'Enable (privileged)'], me.ways.map((w) => ({
+      mountInto(body, s, p, 'access:methods', ['Application', 'Selected methods', 'Enable (privileged)'], me.ways.map((w) => ({
         key: 'way:' + w.way,
         cells: [{ v: WAY_NAME[w.way] || w.way }, methodWords(w.signIn) || { v: 'Not reported' },
           /^http/.test(w.way) ? { v: '' } : (methodWords(w.enable) || { v: 'Not reported' })]
       })));
-      const cw = commandWords(me.commands || []);
+      const cw = commandWords(me);
       if (cw && !s._ktReconcile) body.appendChild(el('div', 'card-sub', cw));
     } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch did not report its sign-in methods.'));
 
     // ---- Login banners ----
-    sub('Login banners', 'Text the switch shows on its command line. Each one can be shown or hidden on SSH, Telnet and the console port.');
+    sub('Custom Banner Settings', 'Text the switch shows on its command line. Each one can be shown or hidden on SSH, Telnet and the console port.');
     const banners = d.banners;
     if (banners) {
       mountInto(body, s, p, 'access:banners', ['Banner', 'Text', 'SSH', 'Telnet', 'Console', ''], BANNER_KINDS.map(([kind, title, desc]) => {
@@ -401,12 +432,12 @@
     // ---- HTTPS certificates ----
     const h = d.https || {};
     const certs = d.certificates || [];
-    sub('HTTPS certificates', 'The switch’s web page uses ' + (h.certificate ? 'certificate ' + h.certificate : 'one of these') +
+    sub('SSL Server Authentication Settings', 'The switch’s web page uses ' + (h.certificate ? 'certificate ' + h.certificate : 'one of these') +
       (h.on === false ? ', but HTTPS is off' : (h.port && h.port !== 443 ? ', on port ' + h.port : '')) + '.' +
       (certs.length && certs.every((c) => c.selfSigned) ? ' ' + (certs.length > 1 ? 'Both are' : 'It is') + ' self-signed, so browsers warn about ' + (certs.length > 1 ? 'them' : 'it') + '.' : '') +
       (certs.some((c) => Date.parse(String(c.validFrom).replace(' ', 'T') + 'Z') > Date.now()) ? ' A start date after today means the switch\u2019s clock was wrong when it was made.' : ''));
     if (certs.length) {
-      mountInto(body, s, p, 'access:certs', ['Certificate', 'Name', 'Valid from', 'Valid until', 'Key', 'Fingerprint', ''], certs.map((c) => {
+      mountInto(body, s, p, 'access:certs', ['Certificate ID', 'Common name', 'Valid from', 'Valid to', 'Key', 'Fingerprint', ''], certs.map((c) => {
         const inUse = h.certificate === c.id;
         const name = (c.subject && c.subject.CN) || '';
         // A start after today: the switch's clock was wrong when it was made.
@@ -431,16 +462,22 @@
     const keyShape = keys.length ? 'k' : '';
     if (s._ktReconcile && p._skShape !== keyShape) { s._ktStructural = true; return; }
     p._skShape = keyShape;
-    sub('SSH keys', 'Sign in to the switch’s command line with a key instead of typing a password.',
+    sub('SSH User Authentication', 'Sign in to the switch’s command line with a key instead of typing a password.',
       s.target ? [headBtn('+ Add key', () => openTabbedPopout(s, 'SSH key', [sshKeyTab(s)], []), 'Give a user an SSH public key')] : null);
     const keyOpt = (option, on, label) => toggleCell(on, (btn) => panelWrite('access', btn, s, '/api/access/ssh-key/option', { option, on: !on },
       (on ? 'Turn off ' : 'Turn on ') + label), { label });
+    // Hidden until on (A5): "no password after a key" is part of key
+    // sign-in. The keys stay: they are added before it is turned on.
+    const keyOff = ssh.keyAuth === false;
+    if (gateMoved(s, p, 'sshkey', [keyOff, !!ssh.keyAlone])) return;
     mountSettings(body, s, p, 'access:sshopts', [
-      settingRow('keyAuth', 'Key sign-in', 'SSH tries the user’s key first, then asks for the password.', keyOpt('keyAuth', ssh.keyAuth, 'key sign-in')),
-      settingRow('keyAlone', 'No password after a key', 'A user whose key matches and who is a local user is signed in without the password.', keyOpt('keyAlone', ssh.keyAlone, 'signing in on the key alone'))
-    ]);
+      settingRow('keyAuth', 'SSH user authentication by public key', 'SSH tries the user’s key first, then asks for the password.', keyOpt('keyAuth', ssh.keyAuth, 'SSH user authentication by public key'))
+    ].concat(keyOff ? [] : [
+      settingRow('keyAlone', 'Automatic login', 'A user whose key matches and who is a local user is signed in without the password.', keyOpt('keyAlone', ssh.keyAlone, 'Automatic login'))
+    ]));
+    if (keyOff && !s._ktReconcile) body.appendChild(offNote('Turn on SSH user authentication by public key to choose whether a key alone signs a user in', [ssh.keyAlone && 'a key alone signs a user in']));
     if (keys.length) {
-      mountInto(body, s, p, 'access:sshkeys', ['User', 'Key', 'Fingerprint', ''], keys.map((k) => ({
+      mountInto(body, s, p, 'access:sshkeys', ['SSH user name', 'Key type', 'Fingerprint', ''], keys.map((k) => ({
         key: 'sshkey:' + k.user,
         cells: [{ v: k.user, mono: true },
           k.fingerprint || k.bubble ? { v: k.algorithm || k.type || 'Unknown' } : { v: 'Not read by the switch', pill: 'warn' },
@@ -465,10 +502,10 @@
           const steps = SSH_KINDS.filter(([k]) => (algs[k] || []).some((n) => old.includes(n)))
             .map(([k]) => ['/api/access/ssh-algorithms', { kind: k, list: algs[k].filter((n) => !old.includes(n)) }]);
           panelWriteAll('access', e.currentTarget, s, steps, 'Turn off old SSH algorithms');
-        }, { label: 'Turn off old algorithms', confirmText: 'Turn them off?',
+        }, { label: 'Turn off old algorithms', confirmText: 'Tap again to turn them off',
           explain: 'SSH clients too old for SHA-2 (some from before 2016) will no longer connect. The app’s own terminal keeps working.' });
       }
-      sub('SSH server', 'What the switch’s SSH server offers' + (srv.on === false ? ' (SSH is off)' : srv.port && srv.port !== 22 ? ' on port ' + srv.port : '') +
+      sub('SSH Server Algorithm', 'What the switch’s SSH server offers' + (srv.on === false ? ' (SSH is off)' : srv.port && srv.port !== 22 ? ' on port ' + srv.port : '') +
         ', strongest first. ' + (anyOld ? 'Old ones, which current OpenSSH no longer uses, are marked.' : 'None of the old SHA-1 or DSA ones are offered.') +
         (srv.defaultKeys && srv.defaultKeys !== 'none' ? ' The host keys are the ones the switch made itself.' : ''), tighten ? [tighten] : null);
       mountInto(body, s, p, 'access:sshalgs', ['Kind', 'Offered', ''], SSH_KINDS.map(([k, label]) => {

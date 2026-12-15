@@ -17,12 +17,14 @@ var (
 	qosDscpQueue    = V + ".88.18.1"
 	qosCosDefault   = V + ".88.29.1"
 	qosDscpDefault  = V + ".88.33.1"
+	qosDscpOverride = V + ".88.15.1" // rlQosDscpMutationTable: in DSCP -> new DSCP
+	qosPolicedDscp  = V + ".88.16.1" // rlQosDscpRemarkTable: in DSCP -> violate (.2), exceed (.3)
 
 	qosMode  = map[int]string{1: "disable", 2: "basic", 3: "advanced"}
 	qosTrust = map[int]string{1: "cos", 2: "dscp", 3: "cos-dscp"}
 )
 
-// qnum is switch-qos.js num: null for bytes and for what is not a finite number.
+// qnum is null for bytes and for what is not a finite number.
 func qnum(v any) any {
 	if v == nil {
 		return nil
@@ -96,7 +98,7 @@ func enumOrNil(m map[int]string, v any) any {
 
 // ReadQos is readQos: everything the QoS panel shows.
 func (r *R) ReadQos() (any, error) {
-	cfgRows := noErr(r.WalkColumns(qosModeCfg, []int{2, 3, 4, 7}))
+	cfgRows := noErr(r.WalkColumns(qosModeCfg, []int{2, 3, 4, 5, 6, 7}))
 	ifs, err := r.PresentPorts()
 	if err != nil {
 		ifs = []int{}
@@ -106,7 +108,7 @@ func (r *R) ReadQos() (any, error) {
 		pk = append(pk, strconv.Itoa(i)+".2")
 		rk = append(rk, strconv.Itoa(i)+".6")
 	}
-	policy := noErr(r.GetRows(qosIfPolicy, []int{5, 6, 7, 8, 10, 11}, pk))
+	policy := noErr(r.GetRows(qosIfPolicy, []int{3, 5, 6, 7, 8, 10, 11}, pk))
 	rates := noErr(r.GetRows(storm, []int{2}, rk))
 	shapes := noErr(r.WalkColumns(qosShapeProfile, seq(2, 17)))
 	profiles := noErr(r.WalkColumns(qosQueueProfile, seq(2, 16)))
@@ -114,6 +116,8 @@ func (r *R) ReadQos() (any, error) {
 	dscp := noErr(r.WalkColumns(qosDscpQueue, []int{2}))
 	cosDef := noErr(r.WalkColumns(qosCosDefault, []int{1, 2}))
 	dscpDef := noErr(r.WalkColumns(qosDscpDefault, []int{1, 2}))
+	override := noErr(r.WalkColumns(qosDscpOverride, []int{2}))
+	policed := noErr(r.WalkColumns(qosPolicedDscp, []int{2, 3}))
 
 	shapeBy := map[int]L{}
 	for _, w := range shapes {
@@ -151,6 +155,7 @@ func (r *R) ReadQos() (any, error) {
 			"rateLimit":    rate,
 			"queueProfile": prof,
 			"queueShaper":  qs,
+			"policyIn":     int(orZero(qnum(c[3])).(float64)),
 		})
 	}
 	mapOf := func(rows, defs []Row, field string) L {
@@ -186,14 +191,51 @@ func (r *R) ReadQos() (any, error) {
 	for _, w := range shapes {
 		shapeProfiles = append(shapeProfiles, M{"index": w.Index[0], "queues": shapeBy[w.Index[0]]})
 	}
-	var mode, basic, adv any
+	var mode, basic, adv, overrideOn, advTrusted any
 	if len(cfgRows) > 0 {
 		c := cfgRows[0].Cols
 		mode, basic, adv = enumOrNil(qosMode, qnum(c[2])), enumOrNil(qosTrust, qnum(c[3])), enumOrNil(qosTrust, qnum(c[4]))
+		overrideOn, advTrusted = truthOrNil(c[6]), truthOrNil(c[5])
 	}
 	return M{
 		"mode": mode, "basicTrust": basic, "advancedTrust": adv,
+		"dscpOverride": overrideOn, "advancedPortsTrusted": advTrusted,
 		"ports": ports, "shapeProfiles": shapeProfiles, "scheduling": sched,
 		"cosMap": mapOf(cos, cosDef, "cos"), "dscpMap": mapOf(dscp, dscpDef, "dscp"),
+		"dscpOverrideMap": dscpRemaps(override, 2, "to"),
+		"policedDscpMap":  dscpRemaps(policed, 2, "violate", 3, "exceed"),
+		"iscsi":           r.readIscsi(),
+		"advanced":        r.readQosAdvanced(ports),
+		"tcpCongestion":   r.readTcpCongestion(),
+		"vlanRates":       r.readVlanRates(),
 	}, nil
+}
+
+// truthOrNil is a TruthValue (1 true, 2 false) as a bool, or nil.
+func truthOrNil(v any) any {
+	switch {
+	case qnumIs(v, 1):
+		return true
+	case qnumIs(v, 2):
+		return false
+	}
+	return nil
+}
+
+// dscpRemaps is a DSCP-indexed map table (the override and the out of
+// profile tables) as one entry a DSCP value: {dscp, <name>: new DSCP, ...}
+// for each column/name pair. Every value maps to itself by default.
+func dscpRemaps(rows []Row, colNames ...any) L {
+	out := L{}
+	for _, w := range rows {
+		if len(w.Index) != 1 {
+			continue
+		}
+		m := M{"dscp": w.Index[0]}
+		for i := 0; i+1 < len(colNames); i += 2 {
+			m[colNames[i+1].(string)] = qnum(w.Cols[colNames[i].(int)])
+		}
+		out = append(out, m)
+	}
+	return out
 }

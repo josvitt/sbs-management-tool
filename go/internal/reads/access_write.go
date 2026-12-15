@@ -66,7 +66,7 @@ func lat1(b []byte) string {
 
 func numIs(v any, n int) bool { return v != nil && Number(v) == float64(n) }
 
-// enabled is switch-access.js enabled: null, or the value is 1.
+// enabled is null, or the value is 1.
 func enabled(v any) any {
 	if v == nil {
 		return nil
@@ -507,7 +507,7 @@ type signInSpec struct {
 	words   string
 }
 
-var signInKeys = []string{"consoleIdleSec", "sshIdleSec", "telnetIdleSec", "webIdleSec", "webHttpsIdleSec", "webMaxSec", "webHttpsMaxSec", "passwordDays", "delaySec"}
+var signInKeys = []string{"consoleIdleSec", "sshIdleSec", "telnetIdleSec", "webIdleSec", "webHttpsIdleSec", "webMaxSec", "webHttpsMaxSec", "passwordDays", "delaySec", "passwordHistory"}
 var signInSpecs = map[string]signInSpec{
 	"consoleIdleSec":  {V + ".74.2.0", true, 60, 3932159, false, "The console idle time"},
 	"sshIdleSec":      {V + ".74.6.0", true, 60, 3932159, false, "The SSH idle time"},
@@ -518,6 +518,8 @@ var signInSpecs = map[string]signInSpec{
 	"webHttpsMaxSec":  {V + ".66.32.0", false, 300, 604800, true, "The HTTPS session limit"},
 	"passwordDays":    {V + ".79.67.0", false, 1, 365, false, "Password expiry"},
 	"delaySec":        {V + ".79.79.0", false, 1, 10, false, "The sign-in delay"},
+	// rlAAAPasswordHistory: how many earlier passwords a new one may not repeat.
+	"passwordHistory": {V + ".79.75.0", false, 1, 24, false, "Password history"},
 }
 
 // SetSignInSetting is setSignInSetting.
@@ -979,8 +981,8 @@ var (
 )
 
 // HostKeys is what replaceSshHostKey uses beyond the switch: the key it
-// presents over SSH (ssh-hostkey.js) and the keys the app trusts
-// (known-hosts.js); EveryMs and ForMs are its wait for the new key.
+// presents over SSH and the keys the app trusts;
+// EveryMs and ForMs are its wait for the new key.
 type HostKeys struct {
 	Presented  func(host string, port int) (string, error)
 	Remembered func(host string, port int) string

@@ -6,8 +6,8 @@ import (
 	"github.com/josvitt/sbs-management-tool/go/internal/snmpx"
 )
 
-// The panels whose data is a server-side view rather than health tables
-// (module-collection.js): read over one session, one after another, each by
+// The panels whose data is a server-side view rather than health tables:
+// read over one session, one after another, each by
 // the same function its route uses. A module that fails is
 // { ok: false, error } and does not stop the others.
 
@@ -31,12 +31,15 @@ var readers = map[string]reader{
 	"ipv6":       func(r *reads.R, _ map[string]any) (any, error) { return r.ReadIpv6() },
 	"qos":        func(r *reads.R, _ map[string]any) (any, error) { return r.ReadQos() },
 	"dhcp":       func(r *reads.R, _ map[string]any) (any, error) { return r.ReadDhcp() },
+	"fhs":        func(r *reads.R, _ map[string]any) (any, error) { return r.ReadFhs() },
 	"monitor":    func(r *reads.R, _ map[string]any) (any, error) { return r.ReadMonitor() },
 	"logs":       func(r *reads.R, _ map[string]any) (any, error) { return r.ReadLogs() },
 	"watch":      func(r *reads.R, _ map[string]any) (any, error) { return r.ReadWatch() },
+	"stats":      func(r *reads.R, _ map[string]any) (any, error) { return r.ReadStats() },
 	"access":     func(r *reads.R, _ map[string]any) (any, error) { return r.ReadAccess() },
 	"phonepower": func(r *reads.R, _ map[string]any) (any, error) { return r.ReadPhonePower() },
 	"neighbours": func(r *reads.R, _ map[string]any) (any, error) { return r.ReadNeighbours() },
+	"vlanExtras": func(r *reads.R, _ map[string]any) (any, error) { return r.ReadVlanExtras() },
 }
 
 // One part of a module, read on its own for a trap ("module.part").

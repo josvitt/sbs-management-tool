@@ -67,7 +67,7 @@ test('shutting down the uplink says what happens, in words beside the button', (
   assert.match(core, /opts\.explain/);
   assert.match(core, /setAttribute\('role', 'alert'\)/);
   const ports = read('07-ports.js');
-  assert.match(ports, /confirmText: 'Shut down the uplink'/);
+  assert.match(ports, /confirmText: 'Tap again to shut down the uplink'/);
   assert.match(ports, /only the console or someone at the switch can turn the port back on/);
   // The popup names the uplink before any action is near.
   assert.match(read('06-panels.js'), /tag: info && info\.uplink \? \{ cls: 'warn', text: 'Uplink' \}/);
@@ -76,10 +76,10 @@ test('shutting down the uplink says what happens, in words beside the button', (
 test('settings pages have no fact strip; watching pages keep theirs', () => {
   const src = read('36-pages.js');
   const strip = fnSrc(src, 'pageStrip');
-  for (const gone of ['system', 'users', 'snmp', 'ports', 'vlans', 'voice', 'ipv4', 'dns', 'config', 'reboot', 'firmware']) {
+  for (const gone of ['neighbors', 'system', 'users', 'snmp', 'ports', 'vlans', 'voice', 'ipv4', 'dns', 'config', 'reboot', 'firmware']) {
     assert.doesNotMatch(strip, new RegExp("case '" + gone + "'"), gone);
   }
-  for (const kept of ['neighbors', 'stp', 'who', 'cfghist', 'flash']) assert.match(strip, new RegExp("case '" + kept + "'"), kept);
+  for (const kept of ['lldpnbr', 'cdpnbr', 'stp', 'who', 'cfghist', 'flash']) assert.match(strip, new RegExp("case '" + kept + "'"), kept);
   // The spanning-tree mode is said once, as the Mode select says it.
   assert.doesNotMatch(strip, /\['Mode'/);
   assert.match(read('11-panel-bodies.js'), /stpModeWords\(s, MODE_LABEL\[mode\] \|\| mode\)/);
@@ -109,7 +109,7 @@ test('Versions shows the stored versions only, and opening it loads them', () =>
 test('an IPv6 name server is listed once, under IPv6 DNS servers', () => {
   const v4 = read('15-ipv4-addressing.js');
   assert.match(v4, /filter\(\(r\) => \{ const i = dnsV2ServerIndex\(r\.index\); return !\(i && i\.v6\); \}\)/);
-  assert.match(v4, /section\('IPv4 DNS servers'/);
+  assert.match(v4, /section\('DNS Server Table'/);
 });
 
 test('Health and Ports draw the front panel the same way', () => {

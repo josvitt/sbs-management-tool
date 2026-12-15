@@ -3,6 +3,7 @@ package labtests
 import (
 	"encoding/json"
 	"errors"
+	"github.com/josvitt/sbs-management-tool/go/internal/dashkey"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -45,9 +46,9 @@ type term struct {
 	text   strings.Builder
 }
 
-func openTerm(base string) (*term, error) {
+func openTerm(base, key string) (*term, error) {
 	u := "ws" + strings.TrimPrefix(base, "http") + "/"
-	h := map[string][]string{"Origin": {base}}
+	h := map[string][]string{"Origin": {base}, dashkey.Header: {key}}
 	c, _, err := websocket.DefaultDialer.Dial(u, h)
 	if err != nil {
 		return nil, err
@@ -103,14 +104,16 @@ func (t *term) dump() string {
 func (t *term) until(pred func(frame) bool, d time.Duration) frame {
 	end := time.Now().Add(d)
 	for {
+		// pred may read the terminal itself (Text), so it runs on a copy,
+		// without the lock held.
 		t.mu.Lock()
-		for _, f := range t.frames {
+		frames := append([]frame(nil), t.frames...)
+		t.mu.Unlock()
+		for _, f := range frames {
 			if pred(f) {
-				t.mu.Unlock()
 				return f
 			}
 		}
-		t.mu.Unlock()
 		if time.Now().After(end) {
 			return nil
 		}
@@ -175,7 +178,7 @@ func runTerminal(k *labkit.Kit, a Args) int {
 		}
 
 		// ---- 2. sign in
-		ta, err := openTerm(k.Base)
+		ta, err := openTerm(k.Base, k.Key)
 		if err != nil {
 			return err
 		}
@@ -239,7 +242,7 @@ func runTerminal(k *labkit.Kit, a Args) int {
 		k.Check("a capture without keepOpen closes the session by itself", done2 != nil && ended != nil, d)
 
 		// ---- 4. again, and a wrong password
-		tb, err := openTerm(k.Base)
+		tb, err := openTerm(k.Base, k.Key)
 		if err != nil {
 			return err
 		}
@@ -253,7 +256,7 @@ func runTerminal(k *labkit.Kit, a Args) int {
 		tb.send(frame{"type": "disconnect"})
 		eb := tb.until(isType("ended"), 15*time.Second)
 		k.Check("disconnect ends it", eb != nil, labkit.Str(eb["message"]))
-		tc, err := openTerm(k.Base)
+		tc, err := openTerm(k.Base, k.Key)
 		if err != nil {
 			return err
 		}
