@@ -201,6 +201,12 @@
     { key: 'multicast', title: 'IGMP and MLD Snooping', page: 'mcast', needs: () => true,
       pages: { mcast: { title: 'IGMP Snooping', hideRows: ['g:mld'] },
         mld: { title: 'MLD Snooping', hideRows: ['g:igmp', 'g:querier'] } } },
+    // Properties, Multicast Router Port, Forward All and Unregistered
+    // Multicast, from the `mcastcfg` reader (49-multicast.js).
+    { key: 'mcprops', title: 'Properties', page: 'mcprops', untitled: true, needs: () => true },
+    { key: 'mcrouter', title: 'Multicast Router Port', page: 'mcrouter', untitled: true, needs: () => true },
+    { key: 'mcfwdall', title: 'Forward All', page: 'mcfwdall', untitled: true, needs: () => true },
+    { key: 'mcunreg', title: 'Unregistered Multicast', page: 'mcunreg', untitled: true, needs: () => true },
 
     // ---- IPv4 Configuration, IPv6 Configuration, General IP Configuration ----
     // One panel, two parts (IPv4 from 15-ipv4-addressing.js, IPv6 from
@@ -1539,7 +1545,11 @@
     mstpprops: [],
     mstpinst: [],
     mstpif: [],
-    mstpvlan: []
+    mstpvlan: [],
+    mcprops: [],
+    mcrouter: ['interfaces'],
+    mcfwdall: ['interfaces'],
+    mcunreg: ['interfaces']
   };
   function panelDependsOn(key, changedTables) {
     const deps = PANEL_TABLE_DEPS[key];

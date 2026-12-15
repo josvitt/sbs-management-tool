@@ -408,6 +408,10 @@
     if (key === 'mstpinst') { paintMstpInstPanel(s, body, p); return; }
     if (key === 'mstpif') { paintMstpIfPanel(s, body, p); return; }
     if (key === 'mstpvlan') { paintMstpVlanPanel(s, body, p); return; }
+    if (key === 'mcprops') { paintMcPropsPanel(s, body, p); return; }
+    if (key === 'mcrouter') { paintMcRouterPanel(s, body, p); return; }
+    if (key === 'mcfwdall') { paintMcFwdAllPanel(s, body, p); return; }
+    if (key === 'mcunreg') { paintMcUnregPanel(s, body, p); return; }
     if (key === 'timerange') { paintTimeRangePanel(s, body, p); return; }
     if (key === 'recurring') { paintRecurringPanel(s, body, p); return; }
     const h = s.health;

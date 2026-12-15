@@ -28,6 +28,7 @@ func (s *Server) writeRoutes() {
 	s.adminWrites()
 	s.macTableWrites()
 	s.cdpWrites()
+	s.multicastWrites()
 }
 
 // localAddressFor is this machine's own
@@ -682,5 +683,31 @@ func (s *Server) macTableWrites() {
 	})
 	w("/api/mac-tables/reserved/delete", "Reserved MAC address deleted", func(r *R, b map[string]any) (M, error) {
 		return r.DeleteReserved(pick(b, "mac", "frameType", "protocol"))
+	})
+}
+
+// The Multicast pages: Properties, Multicast Router Port, Forward All,
+// Unregistered Multicast, IGMP and MLD Interface Settings and Proxy
+// (reads/multicast_write.go, reads/multicast_router_write.go).
+var multicastUserError = regexp.MustCompile(`must|There is no|already|Say whether|Name a`)
+
+func (s *Server) multicastWrites() {
+	w := func(path, what string, fn writeFn) { s.writeRoute("mcastcfg", path, what, fn, multicastUserError, nil) }
+	type M = reads.M
+	type R = reads.R
+	w("/api/multicast/bridge-filtering", "Bridge multicast filtering changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetBridgeFiltering(b["enabled"])
+	})
+	w("/api/multicast/forwarding", "Multicast forwarding method changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetForwardingMethod(pick(b, "vlan", "family", "method"))
+	})
+	w("/api/multicast/router-port", "Multicast router port changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetRouterPort(pick(b, "vlan", "family", "ifIndex", "state"))
+	})
+	w("/api/multicast/forward-all", "Forward All port changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetForwardAll(pick(b, "vlan", "ifIndex", "state"))
+	})
+	w("/api/multicast/unregistered", "Unregistered multicast changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetUnregistered(pick(b, "ifIndex", "mode"))
 	})
 }

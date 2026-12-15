@@ -91,7 +91,9 @@
     admin: { state: '_admin', url: '/api/admin/status', collected: 'admin', words: 'the administration settings' },
     mactables: { state: '_mactables', url: '/api/mac-tables/status', collected: 'mactables', words: 'the MAC address table settings' },
     // No panel of its own: the CDP Interface Settings, Local Information and Statistics pages draw from it.
-    cdpsettings: { state: '_cdp', url: '/api/cdp/status', collected: 'cdpsettings', words: 'the CDP settings' }
+    cdpsettings: { state: '_cdp', url: '/api/cdp/status', collected: 'cdpsettings', words: 'the CDP settings' },
+    // No panel of its own: the Multicast pages beside IGMP and MLD Snooping draw from it (49-multicast.js).
+    mcastcfg: { state: '_mcast', url: '/api/multicast/status', collected: 'mcastcfg', words: 'the multicast settings' }
   };
 
   // A settings reader's data for a card drawn from it (SHARES_READER), or

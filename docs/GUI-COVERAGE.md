@@ -184,7 +184,7 @@ Drops and hardware.
   - Dynamic Addresses | MAC Address Tables > Dynamic Addresses (Static and Dynamic Addresses)
   - Reserved MAC Addresses | MAC Address Tables > Reserved MAC Addresses
 - Multicast | Multicast
-  - Properties | **not in the app**
+  - Properties | Multicast > Properties
   - MAC Group Address | **not in the app**
   - IP Multicast Group Address | **not in the app**
   - IPv4 Multicast Configuration | Multicast > IPv4 Multicast Configuration
@@ -198,9 +198,9 @@ Drops and hardware.
     - MLD VLAN Settings | Multicast > IPv6 Multicast Configuration > MLD Snooping (By VLAN)
     - MLD Proxy | **not in the app**
   - IGMP/MLD Snooping IP Multicast Group | Multicast (Groups)
-  - Multicast Router Port | **not in the app**
-  - Forward All | **not in the app**
-  - Unregistered Multicast | **not in the app**
+  - Multicast Router Port | Multicast > Multicast Router Port
+  - Forward All | Multicast > Forward All
+  - Unregistered Multicast | Multicast > Unregistered Multicast
 - IPv4 Configuration | **not in the app**
   - IPv4 Interface | IPv4 Configuration > IPv4 Interface
   - IPv4 Static Routes | IPv4 Configuration > IPv4 Static Routes

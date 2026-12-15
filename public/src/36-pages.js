@@ -40,9 +40,10 @@
         { title: 'MSTP', kids: [['mstpprops', 'MSTP Properties'], ['mstpinst', 'MSTP Instance Settings'], ['mstpif', 'MSTP Interface Settings'], ['mstpvlan', 'VLAN to MSTP Instance']] },
         { title: 'PVST', kids: [['pvstvlan', 'PVST VLAN Settings']] }] },
       { title: 'MAC Address Tables', kids: [['macaging', 'Dynamic Address Settings'], ['mac', 'Dynamic Addresses'], ['macreserved', 'Reserved MAC Addresses']] },
-      { title: 'Multicast', kids: [
+      { title: 'Multicast', kids: [['mcprops', 'Properties'],
         { title: 'IPv4 Multicast Configuration', kids: [['mcast', 'IGMP Snooping']] },
-        { title: 'IPv6 Multicast Configuration', kids: [['mld', 'MLD Snooping']] }] },
+        { title: 'IPv6 Multicast Configuration', kids: [['mld', 'MLD Snooping']] },
+        ['mcrouter', 'Multicast Router Port'], ['mcfwdall', 'Forward All'], ['mcunreg', 'Unregistered Multicast']] },
       { title: 'IPv4 Configuration', kids: [['ipv4', 'IPv4 Interface'], ['ipv4routes', 'IPv4 Static Routes'], ['ipv4fwd', 'IPv4 Forwarding Table'], ['arp', 'ARP'], ['dhcpsrv', 'DHCP Snooping/Relay']] },
       { title: 'IPv6 Configuration', kids: [['ipv6', 'IPv6 Interfaces'], ['ipv6addr', 'IPv6 Addresses'], ['ipv6routes', 'IPv6 Routes']] },
       { title: 'General IP Configuration', kids: [
@@ -138,6 +139,10 @@
     macreserved: { title: 'Reserved MAC Addresses' },
     mcast: { title: 'IGMP Snooping' },
     mld: { title: 'MLD Snooping' },
+    mcprops: { title: 'Properties' },
+    mcrouter: { title: 'Multicast Router Port' },
+    mcfwdall: { title: 'Forward All' },
+    mcunreg: { title: 'Unregistered Multicast' },
     ipv4: { title: 'IPv4 Interface' },
     ipv4routes: { title: 'IPv4 Static Routes' },
     ipv4fwd: { title: 'IPv4 Forwarding Table' },
