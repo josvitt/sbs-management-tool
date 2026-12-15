@@ -143,14 +143,14 @@ Drops and hardware.
     - VLAN Mapping | **not in the app**
     - Protocol Handling | **not in the app**
   - Private VLAN Settings | **not in the app**
-  - GVRP Settings | **not in the app**
-  - VLAN Groups | **not in the app**
-    - MAC-Based Groups | **not in the app**
-    - MAC-Based Groups to VLAN | **not in the app**
-    - Subnet-Based Groups | **not in the app**
-    - Subnet-Based Groups to VLAN | **not in the app**
-    - Protocol-Based Groups | **not in the app**
-    - Protocol-Based Groups to VLAN | **not in the app**
+  - GVRP Settings | VLAN Management > GVRP Settings
+  - VLAN Groups | VLAN Management
+    - MAC-Based Groups | VLAN Management > MAC-Based Groups
+    - MAC-Based Groups to VLAN | VLAN Management > MAC-Based Groups to VLAN
+    - Subnet-Based Groups | VLAN Management > Subnet-Based Groups
+    - Subnet-Based Groups to VLAN | VLAN Management > Subnet-Based Groups to VLAN
+    - Protocol-Based Groups | VLAN Management > Protocol-Based Groups
+    - Protocol-Based Groups to VLAN | VLAN Management > Protocol-Based Groups to VLAN
   - Voice VLAN | VLAN Management > Voice VLAN
     - Properties | VLAN Management > Voice VLAN
     - Auto Voice VLAN | **not in the app**

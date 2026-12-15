@@ -84,7 +84,9 @@
     // No panel of its own: Neighbour checks draws from it.
     neighbours: { state: '_nbr', url: '/api/neighbours/status', collected: 'neighbours', words: 'the neighbour checks' },
     // No panel of its own: the Statistics pages under Watch draw from it (45-statistics.js).
-    stats: { state: '_stats', url: '/api/stats/status', collected: 'stats', words: 'the statistics' }
+    stats: { state: '_stats', url: '/api/stats/status', collected: 'stats', words: 'the statistics' },
+    // No panel of its own: GVRP Settings and the VLAN Groups pages draw from it.
+    vlanextras: { state: '_vlx', url: '/api/vlan-extras/status', collected: 'vlanExtras', words: 'the GVRP and VLAN group settings' }
   };
 
   // A settings reader's data for a card drawn from it (SHARES_READER), or

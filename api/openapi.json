@@ -23653,6 +23653,769 @@
     "x-writes-switch": false
    }
   },
+  "/api/vlan-extras/group/add": {
+   "post": {
+    "operationId": "post_api_vlan_extras_group_add",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "group": {
+          "type": "integer"
+         },
+         "kind": {
+          "type": "string"
+         },
+         "mac": {
+          "type": "string"
+         },
+         "mask": {
+          "type": "integer"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         },
+         "ip": {
+          "type": "string"
+         },
+         "prefix": {
+          "type": "integer"
+         },
+         "frame": {
+          "type": "string"
+         },
+         "value": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "group",
+         "kind",
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "group": {
+           "type": "integer"
+          },
+          "kind": {
+           "type": "string"
+          },
+          "mac": {
+           "type": "string"
+          },
+          "mask": {
+           "type": "integer"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          },
+          "ip": {
+           "type": "string"
+          },
+          "prefix": {
+           "type": "integer"
+          },
+          "frame": {
+           "type": "string"
+          },
+          "value": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "group",
+          "kind",
+          "ok",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "group": 7,
+      "kind": "mac",
+      "mac": "00:00:5e:00:53:00",
+      "mask": 48,
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/vlan-extras/group/add"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/vlan-extras/group/remove": {
+   "post": {
+    "operationId": "post_api_vlan_extras_group_remove",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "kind": {
+          "type": "string"
+         },
+         "mac": {
+          "type": "string"
+         },
+         "mask": {
+          "type": "integer"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         },
+         "ip": {
+          "type": "string"
+         },
+         "prefix": {
+          "type": "integer"
+         },
+         "frame": {
+          "type": "string"
+         },
+         "value": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "kind",
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "group": {
+           "type": "integer"
+          },
+          "kind": {
+           "type": "string"
+          },
+          "mac": {
+           "type": "string"
+          },
+          "mask": {
+           "type": "integer"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "ip": {
+           "type": "string"
+          },
+          "prefix": {
+           "type": "integer"
+          },
+          "frame": {
+           "type": "string"
+          },
+          "value": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "group",
+          "kind",
+          "ok"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "before": [
+      {
+       "body": {
+        "group": 7,
+        "kind": "mac",
+        "mac": "00:00:5e:00:53:00",
+        "mask": 48,
+        "target": {
+         "host": "192.0.2.10"
+        }
+       },
+       "method": "POST",
+       "url": "/api/vlan-extras/group/add"
+      }
+     ],
+     "body": {
+      "kind": "mac",
+      "mac": "00:00:5e:00:53:00",
+      "mask": 48,
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/vlan-extras/group/remove"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/vlan-extras/gvrp": {
+   "post": {
+    "operationId": "post_api_vlan_extras_gvrp",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "on": {
+          "type": "boolean"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "on",
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ok": {
+           "type": "boolean"
+          },
+          "on": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "ok",
+          "on"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "on": true,
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/vlan-extras/gvrp"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/vlan-extras/gvrp-port": {
+   "post": {
+    "operationId": "post_api_vlan_extras_gvrp_port",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "ifIndex": {
+          "type": "integer"
+         },
+         "set": {
+          "properties": {
+           "dynamicCreation": {
+            "type": "boolean"
+           },
+           "gvrp": {
+            "type": "boolean"
+           },
+           "registration": {
+            "type": "boolean"
+           }
+          },
+          "required": [
+           "dynamicCreation",
+           "gvrp",
+           "registration"
+          ],
+          "type": "object"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "ifIndex",
+         "set",
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "dynamicCreation": {
+           "type": "boolean"
+          },
+          "gvrp": {
+           "type": "boolean"
+          },
+          "ifIndex": {
+           "type": "integer"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "registration": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "ifIndex",
+          "ok"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "ifIndex": 4,
+      "set": {
+       "dynamicCreation": false,
+       "gvrp": true,
+       "registration": true
+      },
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/vlan-extras/gvrp-port"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/vlan-extras/map": {
+   "post": {
+    "operationId": "post_api_vlan_extras_map",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "group": {
+          "type": "integer"
+         },
+         "ifIndex": {
+          "type": "integer"
+         },
+         "kind": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         },
+         "vlan": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "group",
+         "ifIndex",
+         "kind",
+         "target",
+         "vlan"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "group": {
+           "type": "integer"
+          },
+          "ifIndex": {
+           "type": "integer"
+          },
+          "kind": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          },
+          "vlan": {
+           "type": "integer"
+          }
+         },
+         "required": [
+          "group",
+          "ifIndex",
+          "kind",
+          "ok",
+          "refused",
+          "via",
+          "vlan"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "before": [
+      {
+       "body": {
+        "group": 7,
+        "kind": "mac",
+        "mac": "00:00:5e:00:53:00",
+        "mask": 48,
+        "target": {
+         "host": "192.0.2.10"
+        }
+       },
+       "method": "POST",
+       "url": "/api/vlan-extras/group/add"
+      }
+     ],
+     "body": {
+      "group": 7,
+      "ifIndex": 4,
+      "kind": "mac",
+      "target": {
+       "host": "192.0.2.10"
+      },
+      "vlan": 1
+     },
+     "status": 200,
+     "url": "/api/vlan-extras/map"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/vlan-extras/map/remove": {
+   "post": {
+    "operationId": "post_api_vlan_extras_map_remove",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "group": {
+          "type": "integer"
+         },
+         "ifIndex": {
+          "type": "integer"
+         },
+         "kind": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "group",
+         "ifIndex",
+         "kind",
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "group": {
+           "type": "integer"
+          },
+          "ifIndex": {
+           "type": "integer"
+          },
+          "kind": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "group",
+          "ifIndex",
+          "kind",
+          "ok"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "before": [
+      {
+       "body": {
+        "group": 7,
+        "kind": "mac",
+        "mac": "00:00:5e:00:53:00",
+        "mask": 48,
+        "target": {
+         "host": "192.0.2.10"
+        }
+       },
+       "method": "POST",
+       "url": "/api/vlan-extras/group/add"
+      },
+      {
+       "body": {
+        "group": 7,
+        "ifIndex": 4,
+        "kind": "mac",
+        "target": {
+         "host": "192.0.2.10"
+        },
+        "vlan": 1
+       },
+       "method": "POST",
+       "url": "/api/vlan-extras/map"
+      }
+     ],
+     "body": {
+      "group": 7,
+      "ifIndex": 4,
+      "kind": "mac",
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/vlan-extras/map/remove"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/vlan-extras/status": {
+   "post": {
+    "operationId": "post_api_vlan_extras_status",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "groups": {
+           "properties": {
+            "mac": {
+             "type": "array"
+            },
+            "protocol": {
+             "type": "array"
+            },
+            "subnet": {
+             "type": "array"
+            }
+           },
+           "required": [
+            "mac",
+            "protocol",
+            "subnet"
+           ],
+           "type": "object"
+          },
+          "gvrp": {
+           "properties": {
+            "on": {
+             "type": "boolean"
+            },
+            "ports": {
+             "items": {
+              "properties": {
+               "dynamicCreation": {
+                "type": "boolean"
+               },
+               "gvrp": {
+                "type": "boolean"
+               },
+               "ifIndex": {
+                "type": "integer"
+               },
+               "registration": {
+                "type": "boolean"
+               }
+              },
+              "required": [
+               "dynamicCreation",
+               "gvrp",
+               "ifIndex",
+               "registration"
+              ],
+              "type": "object"
+             },
+             "type": "array"
+            }
+           },
+           "required": [
+            "on",
+            "ports"
+           ],
+           "type": "object"
+          },
+          "mappings": {
+           "properties": {
+            "mac": {
+             "type": "array"
+            },
+            "protocol": {
+             "type": "array"
+            },
+            "subnet": {
+             "type": "array"
+            }
+           },
+           "required": [
+            "mac",
+            "protocol",
+            "subnet"
+           ],
+           "type": "object"
+          }
+         },
+         "required": [
+          "groups",
+          "gvrp",
+          "mappings"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/vlan-extras/status"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
   "/api/watch/status": {
    "post": {
     "operationId": "post_api_watch_status",
