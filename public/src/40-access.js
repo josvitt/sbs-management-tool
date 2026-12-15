@@ -496,7 +496,7 @@
     sub('SSH Server Authentication', 'The keys the switch’s SSH server proves itself with. An SSH client remembers the fingerprint and warns if it changes.' +
       (srv.on === false ? ' SSH is off.' : ''));
     if (hostKeys.length) {
-      mountInto(body, s, p, 'access:hostkeys', ['Key Type', 'Key Source', 'Fingerprint', ''], sshHostKeyRows(s, srv, hostKeys));
+      mountInto(body, s, p, 'access:hostkeys', ['Key Type', 'Key Source', 'Fingerprint', ''], sshHostKeyRows(s, srv, hostKeys), { cls: 'wrap-mono' });
     } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch did not list its host keys.'));
 
     // ---- SSH server algorithms (v2.28) ----

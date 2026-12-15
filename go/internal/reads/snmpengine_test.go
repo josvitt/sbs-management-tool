@@ -52,7 +52,7 @@ func TestRemoteEngineChangeMakesTheRowAgain(t *testing.T) {
 }
 
 func TestEngineIDChecks(t *testing.T) {
-	for _, bad := range []string{"", "0000000000", "ffffffffff", "0000000001", "123", "80000009zz", "8000000904"+"00000000000000000000000000000000000000000000000000000000"} {
+	for _, bad := range []string{"", "0000000000", "ffffffffff", "0000000001", "123", "80000009zz", "8000000904" + "00000000000000000000000000000000000000000000000000000000"} {
 		if _, err := engineIDOf(bad); err == nil {
 			t.Errorf("%q was taken", bad)
 		}

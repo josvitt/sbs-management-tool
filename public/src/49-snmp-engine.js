@@ -86,7 +86,7 @@
           actBtn('Edit', () => openTabbedPopout(s, 'Remote engine ' + r.address, [remoteEngineTab(s, r)], []), null, 'Change this server’s engine ID'),
           actBtnConfirm('Delete', (e) => panelWrite('snmpengine', e.currentTarget, s, '/api/snmp/engine/remote/delete', { key: r.key }, 'Delete the engine ID of ' + r.address), 'danger', 'Delete this row')]),
           sig: 're:' + JSON.stringify(r) }]
-    })));
+    })), { cls: 'wrap-mono' });
     if (!s._ktReconcile) { p._reNone = el('div', 'card-sub', 'No remote engine ID yet.'); body.appendChild(p._reNone); }
     if (p._reNone) p._reNone.hidden = list.length > 0;
   }

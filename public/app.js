@@ -24528,7 +24528,7 @@
     sub('SSH Server Authentication', 'The keys the switch’s SSH server proves itself with. An SSH client remembers the fingerprint and warns if it changes.' +
       (srv.on === false ? ' SSH is off.' : ''));
     if (hostKeys.length) {
-      mountInto(body, s, p, 'access:hostkeys', ['Key Type', 'Key Source', 'Fingerprint', ''], sshHostKeyRows(s, srv, hostKeys));
+      mountInto(body, s, p, 'access:hostkeys', ['Key Type', 'Key Source', 'Fingerprint', ''], sshHostKeyRows(s, srv, hostKeys), { cls: 'wrap-mono' });
     } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch did not list its host keys.'));
 
     // ---- SSH server algorithms (v2.28) ----
@@ -28124,7 +28124,8 @@
 
   // ---- Secure Sensitive Data Management ----
   function ssdNotShared(s, body) {
-    const n = el('div', 'card-sub', 'The switch does not share its Secure Sensitive Data settings over SNMP (it answers “no such instance” for them, firmware 4.1.9). See them with “show ssd” on ');
+    const n = el('div', 'card-sub', 'The switch keeps its Secure Sensitive Data settings away from SNMP (firmware 4.1.9): it answers “no such instance” when they are read and refuses every change (“Permit Access on current management channel is lower then plaintext”). ' +
+      'See them with “show ssd”, and change them with “ssd config” or on the switch’s own web page, on ');
     n.appendChild(openPageLink(s, 'cli'));
     body.appendChild(n);
   }
@@ -31172,7 +31173,7 @@
           actBtn('Edit', () => openTabbedPopout(s, 'Remote engine ' + r.address, [remoteEngineTab(s, r)], []), null, 'Change this server’s engine ID'),
           actBtnConfirm('Delete', (e) => panelWrite('snmpengine', e.currentTarget, s, '/api/snmp/engine/remote/delete', { key: r.key }, 'Delete the engine ID of ' + r.address), 'danger', 'Delete this row')]),
           sig: 're:' + JSON.stringify(r) }]
-    })));
+    })), { cls: 'wrap-mono' });
     if (!s._ktReconcile) { p._reNone = el('div', 'card-sub', 'No remote engine ID yet.'); body.appendChild(p._reNone); }
     if (p._reNone) p._reNone.hidden = list.length > 0;
   }

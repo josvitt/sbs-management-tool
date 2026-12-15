@@ -1882,6 +1882,34 @@ and records whether the switch's own key afterwards is the one it had before.
   switch presented a NEW key of its own, not the one it had before. So
   neither step can bring a key back; the old one is gone either way.
 
+## SSH Server Authentication and Engine ID (`reads/access.go`, `reads/snmpengine.go`)
+
+Proven on .253 (C1300-24MGP-4X, 4.1.9.92) on 15 Dec 2026 with
+`keys-engine-probe`, `keys-engine-probe2` and `keys-engine-pages`.
+
+- Host keys: rlSshServerHostPublicKeyFingerprintTable (`…78.2.2.1`, INDEX
+  key algorithm (1 rsa, 2 dsa) and digest format (0 MD5 hex "MD5:..", 1
+  bubble babble)) reads over SNMPv2c; the public key fragments (`.78.2.1`)
+  too. The key pair export table (`.78.2.8`) lists 17 RSA and 12 DSA rows,
+  each of length 0 over SNMPv2c, so a key can't be saved and put back.
+  Key Source comes from rlSshServerDefaultKeyFlag (rsa 1, dsa 2, both 3
+  or 99). The DSA key is changed like the RSA one (`.104`/`.106` = dsa 2),
+  and the fingerprint read back decides.
+- Local engine ID (rlSnmpEngineID `…98.1.3.0`, state `.98.1.9.0`: none 1,
+  default 2, user 3). .253 had none (reads 00 00 00 00 01). Five zero bytes
+  set the default (8000000903 + MAC, running "snmp-server engineid local
+  default"); 00 00 00 00 01 sets none; any other 5 to 32 bytes set a user
+  ID. Refused: an empty or one-byte value (WrongLength), all ff
+  (WrongValue). The app refuses the change when it reaches the switch over
+  SNMPv3 itself.
+- Remote engine IDs (rlInet2EngineIdTable `…98.1.6.1`, INDEX InetAddressType
+  and the address with its length): ID (`.3`) and createAndGo (`.4`) in
+  one PDU, IPv4 and IPv6 (running "snmp-server engineid remote <addr>
+  <hex>"); destroy removes it. A new ID on an existing row is refused
+  ("SNMP IP to engine id mapping already exists"), so a change destroys
+  the row and makes it again. The described walk of column 3 came back
+  empty on .253, so the reader walks the whole entry raw.
+
 ## MIB databases
 
 `public/mib/oid-db.json` (C1200/C1300) and `oid-db-c1300x.json` (C1300X) are
@@ -2834,7 +2862,17 @@ came from.
   in progress.
 - Secure Sensitive Data settings (`…101.209.3`, `.4`, `.6`, `.7`) answer
   noSuchInstance and the rules table is empty over SNMP, so the SSD pages
-  say so and point to `show ssd`. FIPS mode (`…101.100.17.0`) is read-only.
+  say so and point to `show ssd`. **They can't be changed over SNMPv2c
+  either** (keys-engine-pages, 15 Dec 2026, each SET with the value .253
+  already has): `.7` (file integrity) and `.6` (file passphrase control)
+  answer NotWritable "SSD: Access is not allowed, Permit Access on current
+  management channel is lower then plaintext", `.3` (session read mode)
+  GeneralError "SSD: Read Access changing is not supported on current
+  management channel". The MIB says they are read-write; the switch's own
+  SSD rules shut SNMP out (the default rule for insecure SNMP is Exclude).
+  SNMPv3 could not be tried: a v3 user line copied into running over TFTP
+  is dropped (the group line is taken), and the app has no other way to
+  make one. So the SSD pages stay view-only and name `ssd config`. FIPS mode (`…101.100.17.0`) is read-only.
   Web authentication customization has no language table over SNMP: the
   page shows only its image list. Locked clients (`…101.95.28.1`) are
   shown; the lab could not make one.

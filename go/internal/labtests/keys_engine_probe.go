@@ -208,7 +208,8 @@ func runKeysEngineProbe(k *labkit.Kit, a Args) int {
 		case 3:
 			try("local engine ID back to "+fmt.Sprintf("%x", eng0), snmpx.SetVB{OID: kepEngine, Type: 4, Value: eng0})
 		case 1:
-			try("local engine ID back to none", snmpx.SetVB{OID: kepEngine, Type: 4, Value: []byte{}})
+			// SNMP refuses an empty value (WrongLength): the CLI line puts none back.
+			k.Say("  put back by CLI: " + orOK(errText(k.MergeRunning("no snmp-server engineid local"))))
 		}
 		if t, err := k.FetchConfig("running", 60*time.Second); err == nil {
 			k.Say("  running engine lines now: " + labkit.JSON(linesStarting(t, "snmp-server engine")))
