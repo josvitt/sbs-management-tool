@@ -338,7 +338,13 @@
     }
    ],
    "cdp": {
+    "deviceIdFormat": "mac",
     "enabled": false,
+    "frames": null,
+    "holdTime": 180,
+    "logDuplex": true,
+    "logNative": true,
+    "logVoice": true,
     "ports": [
      {
       "ifIndex": 1,
@@ -452,7 +458,12 @@
       "ifIndex": 52,
       "on": true
      }
-    ]
+    ],
+    "sourceIfIndex": null,
+    "txRate": 60,
+    "validateTlvs": null,
+    "version": null,
+    "voiceAdvert": null
    },
    "eee": {
     "enabled": true,

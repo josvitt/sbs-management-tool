@@ -52,6 +52,7 @@
     "dhcpZoneLearned": null,
     "dst": {
      "code": null,
+     "dates": null,
      "end": null,
      "mode": null,
      "offsetMin": null,

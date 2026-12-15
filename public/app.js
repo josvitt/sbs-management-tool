@@ -24567,7 +24567,8 @@
       pane.appendChild(sec.sec);
       const { actions, apply } = applyActions(lo.on ? 'Change lockout' : 'Turn lockout on');
       apply.addEventListener('click', (e) => panelWrite('access', e.currentTarget, s, '/api/access/lockout',
-        { on: true, attempts: Number(attempts.value), withinSec: Number(within.value), blockSec: Number(block.value), accessList: profile.value },
+        Object.assign({ on: true, attempts: Number(attempts.value), withinSec: Number(within.value), blockSec: Number(block.value) },
+          profile.value !== (lo.accessList || 'console-only') ? { accessList: profile.value } : {}),
         'Set the sign-in lockout', closePopoutOf(pane)));
       pane.appendChild(actions);
       pane.appendChild(el('div', 'card-sub', 'Counts failures from every user and address together. While it blocks, the switch lets in only what the quiet period access profile allows.'));

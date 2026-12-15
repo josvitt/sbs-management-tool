@@ -90,6 +90,7 @@
     "username": ""
    },
    "supplicants": [],
+   "vlansNoAuth": [],
    "wba": {
     "customText": false,
     "images": []

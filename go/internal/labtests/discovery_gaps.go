@@ -33,7 +33,7 @@ import (
 //     with the profile console-only, then a name with no rules (reported
 //     only); the lockout put back through the route, the rest by snapshot.
 func init() {
-	register(Test{Name: "discovery-gaps", Usage: "", SNMP: &labkit.Options{Timeout: 8 * time.Second, Retries: 1}, Run: runDiscoveryGaps})
+	register(Test{Name: "discovery-gaps", Usage: "[--lockout]", SNMP: &labkit.Options{Timeout: 8 * time.Second, Retries: 1}, Run: runDiscoveryGaps})
 }
 
 const (
@@ -113,7 +113,9 @@ func runDiscoveryGaps(k *labkit.Kit, a Args) int {
 			}
 		}
 		r := k.Post("/api/ports/cdp", back)
-		k.Check("CDP properties put back through the app", r.HTTPOK && cdpNow().String() == c0.String(), r.Error()+" "+cdpNow().String())
+		// The switch settles a few seconds after the write (15 Dec 2026).
+		got := settled(10*time.Second, func() string { return cdpNow().String() }, c0.String())
+		k.Check("CDP properties put back through the app", r.HTTPOK && got == c0.String(), r.Error()+" "+got)
 	}
 
 	// ---- 2. LLDP Statistics Table
@@ -154,7 +156,9 @@ func runDiscoveryGaps(k *labkit.Kit, a Args) int {
 			k.Say("  summer time put back in one PDU refused: " + err.Error())
 		}
 	}
-	k.Check("summer time reads as before", sysNow().String() == d0.String(), sysNow().String())
+	// The code clears a few seconds after the mode (15 Dec 2026).
+	dNow := settled(10*time.Second, func() string { return sysNow().String() }, d0.String())
+	k.Check("summer time reads as before", dNow == d0.String(), dNow)
 
 	// ---- 4. sFlow Statistics: Clear
 	r = k.Post("/api/clear/counters", labkit.M{"what": "sflow"})
@@ -286,10 +290,15 @@ func runDiscoveryGaps(k *labkit.Kit, a Args) int {
 
 	// ---- 11. Quiet period access profile (lockout on with 50 failures in
 	// 10 s, so a stray failure cannot block anyone; then put back)
+	// Only with --lockout: on 15 Dec 2026 .253 reloaded itself (warm
+	// startup, no crash recorded) 5 s after this write took 57 s; two other
+	// runs took 2 s with no reload.
 	lo0 := acc().J("lockout")
 	k.Say("  lockout: " + lo0.String())
-	if k.Check("the switch reports the lockout", !lo0.Nil() && !lo0.G("on").Nil(), "") {
-		for _, list := range []string{"console-only", "sbs-lab-test"} {
+	if _, on := a.Flags["lockout"]; !on {
+		k.Say("  quiet period access profile not written (run with --lockout to include it)")
+	} else if k.Check("the switch reports the lockout", !lo0.Nil() && !lo0.G("on").Nil(), "") {
+		for _, list := range []string{"console-only"} {
 			r = k.Post("/api/access/lockout", labkit.M{"on": true, "attempts": 50, "withinSec": 10, "blockSec": 10, "accessList": list})
 			got := acc().J("lockout", "accessList")
 			if list == "console-only" {
@@ -346,4 +355,17 @@ func runDiscoveryGaps(k *labkit.Kit, a Args) int {
 		closing = "NOT RESTORED"
 	}
 	return k.Finish(closing, true, "")
+}
+
+// settled reads until the answer is want or d has passed, and returns the
+// last answer.
+func settled(d time.Duration, read func() string, want string) string {
+	end := time.Now().Add(d)
+	for {
+		got := read()
+		if got == want || time.Now().After(end) {
+			return got
+		}
+		time.Sleep(2 * time.Second)
+	}
 }

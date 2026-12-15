@@ -117,6 +117,7 @@
     "username": "anonymous"
    },
    "supplicants": [],
+   "vlansNoAuth": [],
    "wba": {
     "customText": false,
     "images": []

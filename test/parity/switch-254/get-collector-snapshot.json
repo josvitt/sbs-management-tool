@@ -8,7 +8,7 @@
  "expect": {
   "status": 200,
   "body": {
-   "at": 1797370573761,
+   "at": 1797374304220,
    "checks": {
     "alerts": [
      {
@@ -18,7 +18,7 @@
       "severity": "warning"
      }
     ],
-    "at": "2026-12-15T21:36:13.761Z",
+    "at": "2026-12-15T22:38:24.220Z",
     "scalars": {},
     "tables": {}
    },
@@ -47,6 +47,7 @@
      "certificates": [],
      "https": {
       "certificate": 1,
+      "logging": null,
       "on": true,
       "port": 443
      },
@@ -103,7 +104,8 @@
        "on": null,
        "passwordAuth": null,
        "port": null
-      }
+      },
+      "sessions": []
      }
     },
     "aclAces": [
@@ -9601,6 +9603,7 @@
       "username": ""
      },
      "supplicants": [],
+     "vlansNoAuth": [],
      "wba": {
       "customText": false,
       "images": []
@@ -10006,7 +10009,7 @@
      },
      "ports": []
     },
-    "collectedAt": "2026-12-15T21:36:13.516Z",
+    "collectedAt": "2026-12-15T22:38:23.921Z",
     "complete": true,
     "dhcp": {
      "relay": {
@@ -13779,6 +13782,7 @@
     ],
     "iprouting": {
      "accessLists": [],
+     "arpAgeSec": null,
      "arpProxy": false,
      "ipdt": {
       "autoSource": null,
@@ -14986,6 +14990,17 @@
      "restarts": {
       "entries": [],
       "pending": null
+     },
+     "servers": [],
+     "settings": {
+      "aggregationSec": null,
+      "aggregator": null,
+      "flashThreshold": null,
+      "milliseconds": null,
+      "origin": null,
+      "originText": null,
+      "showZone": null,
+      "timestamp": null
      },
      "snmpAuth": {
       "badCommunity": null,
@@ -16992,8 +17007,19 @@
     "ports": {
      "cableTests": [],
      "cdp": {
+      "deviceIdFormat": "mac",
       "enabled": true,
-      "ports": []
+      "frames": null,
+      "holdTime": 180,
+      "logDuplex": null,
+      "logNative": null,
+      "logVoice": null,
+      "ports": [],
+      "sourceIfIndex": null,
+      "txRate": 60,
+      "validateTlvs": null,
+      "version": null,
+      "voiceAdvert": null
      },
      "eee": {
       "enabled": null,
@@ -17111,7 +17137,7 @@
       "ports": []
      }
     },
-    "previousElapsedMs": 434,
+    "previousElapsedMs": 488,
     "product": {
      "detected": false,
      "features": {},
@@ -30682,6 +30708,10 @@
        "display": "(empty)",
        "value": ""
       },
+      "rlRadiusServerInetMessageAuthForceValidation": {
+       "display": "true (1)",
+       "value": 1
+      },
       "rlRadiusServerInetPriority": {
        "value": 0
       },
@@ -30765,8 +30795,8 @@
      }
     ],
     "readStats": {
-     "ms": 245,
-     "requests": 654,
+     "ms": 299,
+     "requests": 662,
      "settings": true
     },
     "routeTable": [
@@ -31263,6 +31293,7 @@
       "enabled": null,
       "entries": null,
       "file": null,
+      "passThrough": null,
       "trusted": [],
       "verifyMac": null,
       "vlans": []
@@ -33728,6 +33759,7 @@
       "dhcpZoneLearned": null,
       "dst": {
        "code": null,
+       "dates": null,
        "end": null,
        "mode": null,
        "offsetMin": null,

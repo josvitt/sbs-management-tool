@@ -15,6 +15,260 @@
  "expect": {
   "status": 200,
   "body": {
+   "arp": {
+    "enabled": true,
+    "lists": [
+     {
+      "ip": "192.0.2.10",
+      "mac": "00:00:5e:00:53:23",
+      "name": "sbs-ref-arp"
+     }
+    ],
+    "logInterval": 5,
+    "trusted": [
+     4
+    ],
+    "validation": false,
+    "vlans": [
+     {
+      "dropped": 0,
+      "forwarded": 0,
+      "list": "sbs-ref-arp",
+      "mismatched": 0,
+      "vlan": 999
+     }
+    ]
+   },
+   "dhcp": {
+    "bindings": [],
+    "enabled": true,
+    "entries": 0,
+    "file": false,
+    "passThrough": null,
+    "trusted": [
+     4
+    ],
+    "verifyMac": true,
+    "vlans": [
+     999
+    ]
+   },
+   "dos": {
+    "denyRules": [],
+    "known": [],
+    "martians": [],
+    "mode": null,
+    "reservedMartian": null,
+    "synFin": null,
+    "synMode": null,
+    "synRates": [],
+    "synRecovery": null,
+    "synThreshold": null
+   },
+   "igmp": {
+    "enabled": true,
+    "groups": [],
+    "hostAging": null,
+    "querier": true,
+    "queriers": [
+     {
+      "active": false,
+      "activeAddress": "0.0.0.0",
+      "activeVersion": 2,
+      "address": "255.255.255.255",
+      "election": true,
+      "enabled": false,
+      "version": 2,
+      "vlan": 1
+     },
+     {
+      "active": false,
+      "activeAddress": "0.0.0.0",
+      "activeVersion": 2,
+      "address": "255.255.255.255",
+      "election": true,
+      "enabled": false,
+      "version": 2,
+      "vlan": 10
+     },
+     {
+      "active": false,
+      "activeAddress": "0.0.0.0",
+      "activeVersion": 2,
+      "address": "255.255.255.255",
+      "election": true,
+      "enabled": false,
+      "version": 2,
+      "vlan": 11
+     },
+     {
+      "active": false,
+      "activeAddress": "0.0.0.0",
+      "activeVersion": 2,
+      "address": "255.255.255.255",
+      "election": true,
+      "enabled": false,
+      "version": 2,
+      "vlan": 12
+     },
+     {
+      "active": false,
+      "activeAddress": "0.0.0.0",
+      "activeVersion": 2,
+      "address": "255.255.255.255",
+      "election": true,
+      "enabled": false,
+      "version": 2,
+      "vlan": 123
+     },
+     {
+      "active": false,
+      "activeAddress": "192.0.2.253",
+      "activeVersion": 2,
+      "address": "255.255.255.255",
+      "election": true,
+      "enabled": false,
+      "version": 2,
+      "vlan": 998
+     },
+     {
+      "active": false,
+      "activeAddress": "0.0.0.0",
+      "activeVersion": 2,
+      "address": "255.255.255.255",
+      "election": true,
+      "enabled": true,
+      "version": 2,
+      "vlan": 999
+     }
+    ],
+    "routerAging": null,
+    "vlans": [
+     {
+      "enabled": false,
+      "immediateLeave": false,
+      "routerLearn": true,
+      "routerPorts": [],
+      "version": 3,
+      "vlan": 1
+     },
+     {
+      "enabled": false,
+      "immediateLeave": false,
+      "routerLearn": true,
+      "routerPorts": [],
+      "version": 3,
+      "vlan": 10
+     },
+     {
+      "enabled": false,
+      "immediateLeave": false,
+      "routerLearn": true,
+      "routerPorts": [],
+      "version": 3,
+      "vlan": 11
+     },
+     {
+      "enabled": false,
+      "immediateLeave": false,
+      "routerLearn": true,
+      "routerPorts": [],
+      "version": 3,
+      "vlan": 12
+     },
+     {
+      "enabled": false,
+      "immediateLeave": false,
+      "routerLearn": true,
+      "routerPorts": [],
+      "version": 3,
+      "vlan": 123
+     },
+     {
+      "enabled": false,
+      "immediateLeave": false,
+      "routerLearn": true,
+      "routerPorts": [],
+      "version": 3,
+      "vlan": 998
+     },
+     {
+      "enabled": true,
+      "immediateLeave": false,
+      "routerLearn": true,
+      "routerPorts": [],
+      "version": 3,
+      "vlan": 999
+     }
+    ]
+   },
+   "ipsg": {
+    "bindings": [],
+    "enabled": false,
+    "ports": []
+   },
+   "mld": {
+    "enabled": false,
+    "groups": [],
+    "vlans": [
+     {
+      "enabled": false,
+      "immediateLeave": false,
+      "routerLearn": true,
+      "routerPorts": [],
+      "version": 2,
+      "vlan": 1
+     },
+     {
+      "enabled": false,
+      "immediateLeave": false,
+      "routerLearn": true,
+      "routerPorts": [],
+      "version": 2,
+      "vlan": 10
+     },
+     {
+      "enabled": false,
+      "immediateLeave": false,
+      "routerLearn": true,
+      "routerPorts": [],
+      "version": 2,
+      "vlan": 11
+     },
+     {
+      "enabled": false,
+      "immediateLeave": false,
+      "routerLearn": true,
+      "routerPorts": [],
+      "version": 2,
+      "vlan": 12
+     },
+     {
+      "enabled": false,
+      "immediateLeave": false,
+      "routerLearn": true,
+      "routerPorts": [],
+      "version": 2,
+      "vlan": 123
+     },
+     {
+      "enabled": false,
+      "immediateLeave": false,
+      "routerLearn": true,
+      "routerPorts": [],
+      "version": 2,
+      "vlan": 998
+     },
+     {
+      "enabled": false,
+      "immediateLeave": false,
+      "routerLearn": true,
+      "routerPorts": [],
+      "version": 2,
+      "vlan": 999
+     }
+    ]
+   },
    "vlanIds": [
     1,
     10,
@@ -23,260 +277,7 @@
     123,
     998,
     999
-   ],
-   "ipsg": {
-    "enabled": false,
-    "ports": [],
-    "bindings": []
-   },
-   "dos": {
-    "mode": null,
-    "reservedMartian": null,
-    "synFin": null,
-    "synMode": null,
-    "synThreshold": null,
-    "synRecovery": null,
-    "known": [],
-    "martians": [],
-    "synRates": [],
-    "denyRules": []
-   },
-   "igmp": {
-    "enabled": true,
-    "querier": true,
-    "hostAging": null,
-    "routerAging": null,
-    "vlans": [
-     {
-      "vlan": 1,
-      "enabled": false,
-      "routerLearn": true,
-      "version": 3,
-      "routerPorts": [],
-      "immediateLeave": false
-     },
-     {
-      "vlan": 10,
-      "enabled": false,
-      "routerLearn": true,
-      "version": 3,
-      "routerPorts": [],
-      "immediateLeave": false
-     },
-     {
-      "vlan": 11,
-      "enabled": false,
-      "routerLearn": true,
-      "version": 3,
-      "routerPorts": [],
-      "immediateLeave": false
-     },
-     {
-      "vlan": 12,
-      "enabled": false,
-      "routerLearn": true,
-      "version": 3,
-      "routerPorts": [],
-      "immediateLeave": false
-     },
-     {
-      "vlan": 123,
-      "enabled": false,
-      "routerLearn": true,
-      "version": 3,
-      "routerPorts": [],
-      "immediateLeave": false
-     },
-     {
-      "vlan": 998,
-      "enabled": false,
-      "routerLearn": true,
-      "version": 3,
-      "routerPorts": [],
-      "immediateLeave": false
-     },
-     {
-      "vlan": 999,
-      "enabled": true,
-      "routerLearn": true,
-      "version": 3,
-      "routerPorts": [],
-      "immediateLeave": false
-     }
-    ],
-    "queriers": [
-     {
-      "vlan": 1,
-      "enabled": false,
-      "active": false,
-      "address": "255.255.255.255",
-      "activeAddress": "0.0.0.0",
-      "version": 2,
-      "activeVersion": 2,
-      "election": true
-     },
-     {
-      "vlan": 10,
-      "enabled": false,
-      "active": false,
-      "address": "255.255.255.255",
-      "activeAddress": "0.0.0.0",
-      "version": 2,
-      "activeVersion": 2,
-      "election": true
-     },
-     {
-      "vlan": 11,
-      "enabled": false,
-      "active": false,
-      "address": "255.255.255.255",
-      "activeAddress": "0.0.0.0",
-      "version": 2,
-      "activeVersion": 2,
-      "election": true
-     },
-     {
-      "vlan": 12,
-      "enabled": false,
-      "active": false,
-      "address": "255.255.255.255",
-      "activeAddress": "0.0.0.0",
-      "version": 2,
-      "activeVersion": 2,
-      "election": true
-     },
-     {
-      "vlan": 123,
-      "enabled": false,
-      "active": false,
-      "address": "255.255.255.255",
-      "activeAddress": "0.0.0.0",
-      "version": 2,
-      "activeVersion": 2,
-      "election": true
-     },
-     {
-      "vlan": 998,
-      "enabled": false,
-      "active": false,
-      "address": "255.255.255.255",
-      "activeAddress": "192.0.2.253",
-      "version": 2,
-      "activeVersion": 2,
-      "election": true
-     },
-     {
-      "vlan": 999,
-      "enabled": true,
-      "active": false,
-      "address": "255.255.255.255",
-      "activeAddress": "0.0.0.0",
-      "version": 2,
-      "activeVersion": 2,
-      "election": true
-     }
-    ],
-    "groups": []
-   },
-   "mld": {
-    "enabled": false,
-    "vlans": [
-     {
-      "vlan": 1,
-      "enabled": false,
-      "routerLearn": true,
-      "version": 2,
-      "routerPorts": [],
-      "immediateLeave": false
-     },
-     {
-      "vlan": 10,
-      "enabled": false,
-      "routerLearn": true,
-      "version": 2,
-      "routerPorts": [],
-      "immediateLeave": false
-     },
-     {
-      "vlan": 11,
-      "enabled": false,
-      "routerLearn": true,
-      "version": 2,
-      "routerPorts": [],
-      "immediateLeave": false
-     },
-     {
-      "vlan": 12,
-      "enabled": false,
-      "routerLearn": true,
-      "version": 2,
-      "routerPorts": [],
-      "immediateLeave": false
-     },
-     {
-      "vlan": 123,
-      "enabled": false,
-      "routerLearn": true,
-      "version": 2,
-      "routerPorts": [],
-      "immediateLeave": false
-     },
-     {
-      "vlan": 998,
-      "enabled": false,
-      "routerLearn": true,
-      "version": 2,
-      "routerPorts": [],
-      "immediateLeave": false
-     },
-     {
-      "vlan": 999,
-      "enabled": false,
-      "routerLearn": true,
-      "version": 2,
-      "routerPorts": [],
-      "immediateLeave": false
-     }
-    ],
-    "groups": []
-   },
-   "dhcp": {
-    "enabled": true,
-    "file": false,
-    "verifyMac": true,
-    "entries": 0,
-    "vlans": [
-     999
-    ],
-    "trusted": [
-     4
-    ],
-    "bindings": []
-   },
-   "arp": {
-    "enabled": true,
-    "logInterval": 5,
-    "validation": false,
-    "vlans": [
-     {
-      "vlan": 999,
-      "list": "sbs-ref-arp",
-      "forwarded": 0,
-      "dropped": 0,
-      "mismatched": 0
-     }
-    ],
-    "trusted": [
-     4
-    ],
-    "lists": [
-     {
-      "name": "sbs-ref-arp",
-      "ip": "192.0.2.10",
-      "mac": "00:00:5e:00:53:23"
-     }
-    ]
-   }
+   ]
   }
  }
 }

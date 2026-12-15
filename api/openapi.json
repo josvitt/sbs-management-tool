@@ -934,6 +934,79 @@
     "x-writes-switch": true
    }
   },
+  "/api/access/https-certificate": {
+   "post": {
+    "operationId": "post_api_access_https_certificate",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "certificate": {
+          "type": "integer"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "certificate",
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "certificate": {
+           "type": "integer"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "certificate",
+          "ok",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "certificate": 1,
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/access/https-certificate"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
   "/api/access/lockout": {
    "post": {
     "operationId": "post_api_access_lockout",
@@ -2970,6 +3043,230 @@
     },
     "x-verified": true,
     "x-writes-switch": false
+   }
+  },
+  "/api/advsec/vlan-auth": {
+   "post": {
+    "operationId": "post_api_advsec_vlan_auth",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "on": {
+          "type": "boolean"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         },
+         "vlan": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "on",
+         "target",
+         "vlan"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "deleted": {
+           "type": "boolean"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "on": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          },
+          "vlan": {
+           "type": "integer"
+          }
+         },
+         "required": [
+          "deleted",
+          "ok",
+          "on",
+          "refused",
+          "via",
+          "vlan"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "on": true,
+      "target": {
+       "host": "192.0.2.10"
+      },
+      "vlan": 1
+     },
+     "status": 200,
+     "url": "/api/advsec/vlan-auth"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/arp/age": {
+   "post": {
+    "operationId": "post_api_arp_age",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "ageSec": {
+          "type": "integer"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "ageSec",
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "arpAgeSec": {
+           "type": "integer"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "arpAgeSec",
+          "ok",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "ageSec": 60000,
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/arp/age"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/arp/clear": {
+   "post": {
+    "operationId": "post_api_arp_clear",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         },
+         "what": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "target",
+         "what"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "cleared": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "cleared",
+          "ok"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "target": {
+       "host": "192.0.2.10"
+      },
+      "what": "dynamic"
+     },
+     "status": 200,
+     "url": "/api/arp/clear"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
    }
   },
   "/api/checks": {
@@ -7860,6 +8157,103 @@
     "x-writes-switch": false
    }
   },
+  "/api/lldp/statistics": {
+   "post": {
+    "operationId": "post_api_lldp_statistics",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ports": {
+           "items": {
+            "properties": {
+             "deletions": {
+              "type": "integer"
+             },
+             "ifIndex": {
+              "type": "integer"
+             },
+             "rxDiscarded": {
+              "type": "integer"
+             },
+             "rxErrors": {
+              "type": "integer"
+             },
+             "rxTotal": {
+              "type": "integer"
+             },
+             "tlvsDiscarded": {
+              "type": "integer"
+             },
+             "tlvsUnrecognized": {
+              "type": "integer"
+             },
+             "txTotal": {
+              "type": "integer"
+             }
+            },
+            "required": [
+             "deletions",
+             "ifIndex",
+             "rxDiscarded",
+             "rxErrors",
+             "rxTotal",
+             "tlvsDiscarded",
+             "tlvsUnrecognized",
+             "txTotal"
+            ],
+            "type": "object"
+           },
+           "type": "array"
+          }
+         },
+         "required": [
+          "ports"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      }
+     },
+     "status": 200,
+     "url": "/api/lldp/statistics"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
   "/api/logs/levels": {
    "post": {
     "operationId": "post_api_logs_levels",
@@ -7934,6 +8328,79 @@
      },
      "status": 200,
      "url": "/api/logs/levels"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/logs/settings": {
+   "post": {
+    "operationId": "post_api_logs_settings",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "aggregator": {
+          "type": "boolean"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "aggregator",
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ok": {
+           "type": "boolean"
+          },
+          "set": {
+           "properties": {
+            "aggregator": {
+             "type": "boolean"
+            }
+           },
+           "required": [
+            "aggregator"
+           ],
+           "type": "object"
+          }
+         },
+         "required": [
+          "ok",
+          "set"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "aggregator": false,
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/logs/settings"
     },
     "x-verified": true,
     "x-writes-switch": true
@@ -11287,6 +11754,71 @@
      }
     },
     "x-verified": false,
+    "x-writes-switch": true
+   }
+  },
+  "/api/ports/cdp": {
+   "post": {
+    "operationId": "post_api_ports_cdp",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "holdTime": {
+          "type": "integer"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "holdTime",
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "holdTime": {
+           "type": "integer"
+          },
+          "ok": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "holdTime",
+          "ok"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "holdTime": 180,
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/ports/cdp"
+    },
+    "x-verified": true,
     "x-writes-switch": true
    }
   },
@@ -22575,6 +23107,110 @@
   "/api/syslog/remove": {
    "post": {
     "operationId": "post_api_syslog_remove",
+    "responses": {
+     "200": {
+      "description": "OK (not yet seen in a sample: the answer is not described)"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-verified": false,
+    "x-writes-switch": true
+   }
+  },
+  "/api/syslog/servers/add": {
+   "post": {
+    "operationId": "post_api_syslog_servers_add",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "server": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "server",
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "facility": {
+           "type": "string"
+          },
+          "index": {
+           "type": "integer"
+          },
+          "method": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "port": {
+           "type": "integer"
+          },
+          "server": {
+           "type": "string"
+          },
+          "severity": {
+           "type": "string"
+          },
+          "table": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "facility",
+          "index",
+          "method",
+          "ok",
+          "port",
+          "server",
+          "severity",
+          "table"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "server": "192.0.2.55",
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/syslog/servers/add"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/syslog/servers/delete": {
+   "post": {
+    "operationId": "post_api_syslog_servers_delete",
     "responses": {
      "200": {
       "description": "OK (not yet seen in a sample: the answer is not described)"
@@ -42241,591 +42877,6 @@
      }
     },
     "x-verified": false,
-    "x-writes-switch": true
-   }
-  },
-  "/api/ports/cdp": {
-   "post": {
-    "operationId": "post_api_ports_cdp",
-    "requestBody": {
-     "content": {
-      "application/json": {
-       "schema": {
-        "properties": {
-         "systemPriority": {
-          "type": "integer"
-         },
-         "target": {
-          "$ref": "#/components/schemas/Target"
-         }
-        },
-        "required": [
-         "systemPriority",
-         "target"
-        ],
-        "type": "object"
-       }
-      }
-     }
-    },
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "properties": {
-          "ok": {
-           "type": "boolean"
-          },
-          "systemPriority": {
-           "type": "integer"
-          }
-         },
-         "required": [
-          "ok",
-          "systemPriority"
-         ],
-         "type": "object"
-        }
-       }
-      },
-      "description": "OK"
-     },
-     "default": {
-      "$ref": "#/components/responses/Error"
-     }
-    },
-    "x-example": {
-     "body": {
-      "systemPriority": 1,
-      "target": {
-       "host": "192.0.2.10"
-      }
-     },
-     "status": 200,
-     "url": "/api/ports/cdp"
-    },
-    "x-verified": true,
-    "x-writes-switch": true
-   }
-  },
-  "/api/lldp/statistics": {
-   "post": {
-    "operationId": "post_api_lldp_statistics",
-    "requestBody": {
-     "content": {
-      "application/json": {
-       "schema": {
-        "properties": {
-         "systemPriority": {
-          "type": "integer"
-         },
-         "target": {
-          "$ref": "#/components/schemas/Target"
-         }
-        },
-        "required": [
-         "systemPriority",
-         "target"
-        ],
-        "type": "object"
-       }
-      }
-     }
-    },
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "properties": {
-          "ok": {
-           "type": "boolean"
-          },
-          "systemPriority": {
-           "type": "integer"
-          }
-         },
-         "required": [
-          "ok",
-          "systemPriority"
-         ],
-         "type": "object"
-        }
-       }
-      },
-      "description": "OK"
-     },
-     "default": {
-      "$ref": "#/components/responses/Error"
-     }
-    },
-    "x-example": {
-     "body": {
-      "systemPriority": 1,
-      "target": {
-       "host": "192.0.2.10"
-      }
-     },
-     "status": 200,
-     "url": "/api/lldp/statistics"
-    },
-    "x-verified": true,
-    "x-writes-switch": true
-   }
-  },
-  "/api/arp/age": {
-   "post": {
-    "operationId": "post_api_arp_age",
-    "requestBody": {
-     "content": {
-      "application/json": {
-       "schema": {
-        "properties": {
-         "systemPriority": {
-          "type": "integer"
-         },
-         "target": {
-          "$ref": "#/components/schemas/Target"
-         }
-        },
-        "required": [
-         "systemPriority",
-         "target"
-        ],
-        "type": "object"
-       }
-      }
-     }
-    },
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "properties": {
-          "ok": {
-           "type": "boolean"
-          },
-          "systemPriority": {
-           "type": "integer"
-          }
-         },
-         "required": [
-          "ok",
-          "systemPriority"
-         ],
-         "type": "object"
-        }
-       }
-      },
-      "description": "OK"
-     },
-     "default": {
-      "$ref": "#/components/responses/Error"
-     }
-    },
-    "x-example": {
-     "body": {
-      "systemPriority": 1,
-      "target": {
-       "host": "192.0.2.10"
-      }
-     },
-     "status": 200,
-     "url": "/api/arp/age"
-    },
-    "x-verified": true,
-    "x-writes-switch": true
-   }
-  },
-  "/api/arp/clear": {
-   "post": {
-    "operationId": "post_api_arp_clear",
-    "requestBody": {
-     "content": {
-      "application/json": {
-       "schema": {
-        "properties": {
-         "systemPriority": {
-          "type": "integer"
-         },
-         "target": {
-          "$ref": "#/components/schemas/Target"
-         }
-        },
-        "required": [
-         "systemPriority",
-         "target"
-        ],
-        "type": "object"
-       }
-      }
-     }
-    },
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "properties": {
-          "ok": {
-           "type": "boolean"
-          },
-          "systemPriority": {
-           "type": "integer"
-          }
-         },
-         "required": [
-          "ok",
-          "systemPriority"
-         ],
-         "type": "object"
-        }
-       }
-      },
-      "description": "OK"
-     },
-     "default": {
-      "$ref": "#/components/responses/Error"
-     }
-    },
-    "x-example": {
-     "body": {
-      "systemPriority": 1,
-      "target": {
-       "host": "192.0.2.10"
-      }
-     },
-     "status": 200,
-     "url": "/api/arp/clear"
-    },
-    "x-verified": true,
-    "x-writes-switch": true
-   }
-  },
-  "/api/logs/settings": {
-   "post": {
-    "operationId": "post_api_logs_settings",
-    "requestBody": {
-     "content": {
-      "application/json": {
-       "schema": {
-        "properties": {
-         "systemPriority": {
-          "type": "integer"
-         },
-         "target": {
-          "$ref": "#/components/schemas/Target"
-         }
-        },
-        "required": [
-         "systemPriority",
-         "target"
-        ],
-        "type": "object"
-       }
-      }
-     }
-    },
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "properties": {
-          "ok": {
-           "type": "boolean"
-          },
-          "systemPriority": {
-           "type": "integer"
-          }
-         },
-         "required": [
-          "ok",
-          "systemPriority"
-         ],
-         "type": "object"
-        }
-       }
-      },
-      "description": "OK"
-     },
-     "default": {
-      "$ref": "#/components/responses/Error"
-     }
-    },
-    "x-example": {
-     "body": {
-      "systemPriority": 1,
-      "target": {
-       "host": "192.0.2.10"
-      }
-     },
-     "status": 200,
-     "url": "/api/logs/settings"
-    },
-    "x-verified": true,
-    "x-writes-switch": true
-   }
-  },
-  "/api/syslog/servers/add": {
-   "post": {
-    "operationId": "post_api_syslog_servers_add",
-    "requestBody": {
-     "content": {
-      "application/json": {
-       "schema": {
-        "properties": {
-         "systemPriority": {
-          "type": "integer"
-         },
-         "target": {
-          "$ref": "#/components/schemas/Target"
-         }
-        },
-        "required": [
-         "systemPriority",
-         "target"
-        ],
-        "type": "object"
-       }
-      }
-     }
-    },
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "properties": {
-          "ok": {
-           "type": "boolean"
-          },
-          "systemPriority": {
-           "type": "integer"
-          }
-         },
-         "required": [
-          "ok",
-          "systemPriority"
-         ],
-         "type": "object"
-        }
-       }
-      },
-      "description": "OK"
-     },
-     "default": {
-      "$ref": "#/components/responses/Error"
-     }
-    },
-    "x-example": {
-     "body": {
-      "systemPriority": 1,
-      "target": {
-       "host": "192.0.2.10"
-      }
-     },
-     "status": 200,
-     "url": "/api/syslog/servers/add"
-    },
-    "x-verified": true,
-    "x-writes-switch": true
-   }
-  },
-  "/api/syslog/servers/delete": {
-   "post": {
-    "operationId": "post_api_syslog_servers_delete",
-    "requestBody": {
-     "content": {
-      "application/json": {
-       "schema": {
-        "properties": {
-         "systemPriority": {
-          "type": "integer"
-         },
-         "target": {
-          "$ref": "#/components/schemas/Target"
-         }
-        },
-        "required": [
-         "systemPriority",
-         "target"
-        ],
-        "type": "object"
-       }
-      }
-     }
-    },
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "properties": {
-          "ok": {
-           "type": "boolean"
-          },
-          "systemPriority": {
-           "type": "integer"
-          }
-         },
-         "required": [
-          "ok",
-          "systemPriority"
-         ],
-         "type": "object"
-        }
-       }
-      },
-      "description": "OK"
-     },
-     "default": {
-      "$ref": "#/components/responses/Error"
-     }
-    },
-    "x-example": {
-     "body": {
-      "systemPriority": 1,
-      "target": {
-       "host": "192.0.2.10"
-      }
-     },
-     "status": 200,
-     "url": "/api/syslog/servers/delete"
-    },
-    "x-verified": true,
-    "x-writes-switch": true
-   }
-  },
-  "/api/access/https-certificate": {
-   "post": {
-    "operationId": "post_api_access_https_certificate",
-    "requestBody": {
-     "content": {
-      "application/json": {
-       "schema": {
-        "properties": {
-         "systemPriority": {
-          "type": "integer"
-         },
-         "target": {
-          "$ref": "#/components/schemas/Target"
-         }
-        },
-        "required": [
-         "systemPriority",
-         "target"
-        ],
-        "type": "object"
-       }
-      }
-     }
-    },
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "properties": {
-          "ok": {
-           "type": "boolean"
-          },
-          "systemPriority": {
-           "type": "integer"
-          }
-         },
-         "required": [
-          "ok",
-          "systemPriority"
-         ],
-         "type": "object"
-        }
-       }
-      },
-      "description": "OK"
-     },
-     "default": {
-      "$ref": "#/components/responses/Error"
-     }
-    },
-    "x-example": {
-     "body": {
-      "systemPriority": 1,
-      "target": {
-       "host": "192.0.2.10"
-      }
-     },
-     "status": 200,
-     "url": "/api/access/https-certificate"
-    },
-    "x-verified": true,
-    "x-writes-switch": true
-   }
-  },
-  "/api/advsec/vlan-auth": {
-   "post": {
-    "operationId": "post_api_advsec_vlan_auth",
-    "requestBody": {
-     "content": {
-      "application/json": {
-       "schema": {
-        "properties": {
-         "systemPriority": {
-          "type": "integer"
-         },
-         "target": {
-          "$ref": "#/components/schemas/Target"
-         }
-        },
-        "required": [
-         "systemPriority",
-         "target"
-        ],
-        "type": "object"
-       }
-      }
-     }
-    },
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "properties": {
-          "ok": {
-           "type": "boolean"
-          },
-          "systemPriority": {
-           "type": "integer"
-          }
-         },
-         "required": [
-          "ok",
-          "systemPriority"
-         ],
-         "type": "object"
-        }
-       }
-      },
-      "description": "OK"
-     },
-     "default": {
-      "$ref": "#/components/responses/Error"
-     }
-    },
-    "x-example": {
-     "body": {
-      "systemPriority": 1,
-      "target": {
-       "host": "192.0.2.10"
-      }
-     },
-     "status": 200,
-     "url": "/api/advsec/vlan-auth"
-    },
-    "x-verified": true,
     "x-writes-switch": true
    }
   }
