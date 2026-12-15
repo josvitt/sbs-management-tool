@@ -46,7 +46,7 @@ func runMcastGroups(k *labkit.Kit, a Args) int {
 		}
 		var out []string
 		for _, l := range strings.Split(t, "\n") {
-			if strings.Contains(l, "bridge multicast") {
+			if strings.Contains(l, "bridge multicast") || strings.Contains(l, "239.255.0.25") || strings.Contains(l, "ff15::fa") {
 				out = append(out, strings.TrimSpace(l))
 			}
 		}
@@ -128,6 +128,12 @@ func runMcastGroups(k *labkit.Kit, a Args) int {
 				}
 			}
 			rows()
+			// The row the app made, by GET: 1.ipv6(2).16 octets.ipv6(2).16 zeros.
+			ix := fmt.Sprintf("%d.2.16.255.21.0.0.0.0.0.0.0.0.0.0.0.0.0.250.2.16.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0", vlan)
+			for _, c := range []string{"6", "7", "8"} {
+				vbs, err := k.Get(mcInetRS[:len(mcInetRS)-1] + c + "." + ix)
+				k.Sayf("  GET col %s: %+v %v", c, vbs, err)
+			}
 			err := k.MergeRunning(fmt.Sprintf("interface vlan %d\nbridge multicast ipv6 ip-address ff15::fa add gi1/0/%d\nexit", vlan, ifx))
 			k.Sayf("  config line merged: %v; running: %s", err, lines())
 			rows()
