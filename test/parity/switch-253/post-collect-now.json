@@ -13,7 +13,7 @@
  "expect": {
   "status": 200,
   "body": {
-   "at": 1797312598420,
+   "at": 1797313973218,
    "checks": {
     "alerts": [
      {
@@ -23,7 +23,7 @@
       "severity": "warning"
      }
     ],
-    "at": "2026-12-15T05:29:58.420Z",
+    "at": "2026-12-15T05:52:53.218Z",
     "scalars": {},
     "tables": {}
    },
@@ -6542,6 +6542,114 @@
       "version": "2.10.1.20250619"
      }
     },
+    "advsec": {
+     "das": {
+      "clients": [],
+      "defaultKeyMd5": "",
+      "delimiter": "@",
+      "enforceServerKey": true,
+      "enforceTimestamp": false,
+      "handleBouncePort": true,
+      "handleDisablePort": true,
+      "port": 1700,
+      "stripping": "none"
+     },
+     "fips": "disabled",
+     "keyChains": [],
+     "locked": [],
+     "radiusServer": {
+      "accounting": [],
+      "acctPort": 1813,
+      "authPort": 1812,
+      "defaultKeyMd5": "",
+      "enabled": false,
+      "groups": [],
+      "nas": [],
+      "rejected": [],
+      "traps": {
+       "accounting": false,
+       "authFailure": false,
+       "authSuccess": false
+      },
+      "unknownNas": [],
+      "users": []
+     },
+     "radiusStats": {
+      "accepts": 0,
+      "acctBadAuthenticators": 0,
+      "acctDropped": 0,
+      "acctDuplicates": 0,
+      "acctMalformed": 0,
+      "acctNoRecord": 0,
+      "acctRequests": 0,
+      "acctResponses": 0,
+      "acctUnknownAddresses": 0,
+      "acctUnknownTypes": 0,
+      "authBadAuthenticators": 0,
+      "authDropped": 0,
+      "authDuplicates": 0,
+      "authMalformed": 0,
+      "authRequests": 0,
+      "authUnknownAddresses": 0,
+      "authUnknownTypes": 0,
+      "challenges": 0,
+      "rejects": 0
+     },
+     "revocations": [],
+     "ssd": {
+      "rules": [],
+      "shared": false
+     },
+     "sshClient": {
+      "algorithms": {
+       "enc": [
+        "aes128-ctr",
+        "aes192-ctr",
+        "aes256-ctr",
+        "chacha20-poly1305@openssh.com",
+        "aes128-gcm@openssh.com",
+        "aes256-gcm@openssh.com"
+       ],
+       "hostkey": [],
+       "kex": [
+        "diffie-hellman-group16-sha512",
+        "diffie-hellman-group14-sha1"
+       ],
+       "mac": [
+        "hmac-sha2-256",
+        "hmac-sha2-512",
+        "hmac-sha1"
+       ]
+      },
+      "keys": [
+       {
+        "bubbleBabble": "xenop-zobav-nanen-myfac-syban-podot-tuzyh-musad-dicyr-pysor-bixix",
+        "md5": "MD5:e1:1b:de:78:97:90:2d:18:fa:fe:75:e1:5a:c5:65:9c",
+        "source": "Auto Generated",
+        "type": "RSA"
+       },
+       {
+        "bubbleBabble": "xuvok-zidir-ryvym-pilag-movok-tofah-vonoh-syhil-cohac-tezok-soxix",
+        "md5": "MD5:37:b1:08:7c:5d:1e:70:2a:e4:53:2e:fe:7a:02:eb:eb",
+        "source": "Auto Generated",
+        "type": "DSA"
+       }
+      ],
+      "method": "password",
+      "serverAuth": false,
+      "source": {
+       "v4": 0,
+       "v6": 0
+      },
+      "trusted": [],
+      "username": "anonymous"
+     },
+     "supplicants": [],
+     "wba": {
+      "customText": false,
+      "images": []
+     }
+    },
     "alerts": [
      {
       "area": "Config",
@@ -7359,7 +7467,7 @@
       }
      ]
     },
-    "collectedAt": "2026-12-15T05:29:58.220Z",
+    "collectedAt": "2026-12-15T05:52:52.944Z",
     "complete": true,
     "dhcp": {
      "relay": {
@@ -20331,7 +20439,7 @@
       ]
      }
     },
-    "previousElapsedMs": 208,
+    "previousElapsedMs": 283,
     "product": {
      "detected": true,
      "features": {
@@ -29730,8 +29838,8 @@
      }
     ],
     "readStats": {
-     "ms": 200,
-     "requests": 666,
+     "ms": 274,
+     "requests": 689,
      "settings": true
     },
     "routeTable": [
