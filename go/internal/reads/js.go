@@ -218,9 +218,6 @@ func NamedOrNil(m map[int]string, v any) any {
 // Is12 is `v == null ? null : Number(v) === 1`.
 func Is12(v any) any { return Truth(v) }
 
-// Eq is Number(v) === n.
-func Eq(v any, n float64) bool { return Number(v) == n }
-
 // Bytes is the value when it is a Buffer.
 func Bytes(v any) ([]byte, bool) {
 	b, ok := v.([]byte)

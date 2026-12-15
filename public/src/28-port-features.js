@@ -65,12 +65,6 @@
     return String(r.result);
   }
 
-  // Jumbo frames now, and after the next restart when that differs.
-  function jumboWords(j) {
-    if (!j || j.now == null) return 'Not reported';
-    const now = j.now ? 'On' : 'Off';
-    return j.afterRestart != null && j.afterRestart !== j.now ? now + ', ' + (j.afterRestart ? 'on' : 'off') + ' after a restart' : now;
-  }
   const LBD_WORDS = { inactive: 'not checking', active: 'checking, no loop', loopDetected: 'loop found' };
 
   // ---- the port popout's PoE tab ----

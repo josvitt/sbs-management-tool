@@ -6,10 +6,6 @@ import "testing"
 // class limit, older devices powered, warning at 95 %; the voice policy
 // from the voice VLAN, no policies made, ports 23 and 24 telling phones
 // voice VLAN 11, priority 5, DSCP 46.
-func cardTitled(p *Page, title string) Locator {
-	return p.Locator(".panel").Filter(Has(p.GetByText(title, Exact())))
-}
-
 func openPoE(t *testing.T) (*Page, Locator) {
 	p := open(t)
 	openSection(p, "Port Management", "PoE", "Properties")
