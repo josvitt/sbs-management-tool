@@ -71,7 +71,7 @@ var (
 	ssdPermitWords   = map[int]string{1: "Exclude", 2: "Encrypted Only", 3: "Plaintext Only", 4: "Both"}
 )
 
-// inetIndex reads an InetAddressType and a length-prefixed InetAddress out
+// parseInetIndex reads an InetAddressType and a length-prefixed InetAddress out
 // of an index at i: the address as text, its type and where it ends.
 func parseInetIndex(ix []int, i int) (string, int, int, bool) {
 	if i+1 >= len(ix) {
