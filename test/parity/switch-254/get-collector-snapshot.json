@@ -8,7 +8,7 @@
  "expect": {
   "status": 200,
   "body": {
-   "at": 1797315825792,
+   "at": 1797317242211,
    "checks": {
     "alerts": [
      {
@@ -18,7 +18,7 @@
       "severity": "warning"
      }
     ],
-    "at": "2026-12-15T06:23:45.792Z",
+    "at": "2026-12-15T06:47:22.211Z",
     "scalars": {},
     "tables": {}
    },
@@ -9917,7 +9917,7 @@
      },
      "ports": []
     },
-    "collectedAt": "2026-12-15T06:23:45.555Z",
+    "collectedAt": "2026-12-15T06:47:21.959Z",
     "complete": true,
     "dhcp": {
      "relay": {
@@ -13663,6 +13663,23 @@
       }
      ]
     },
+    "ipv6cfg": {
+     "accessLists": [],
+     "defaultRouters": [],
+     "isatap": {
+      "robustness": null,
+      "solicitationInterval": null
+     },
+     "neighbors": [],
+     "prefixLists": [],
+     "prefixes": [],
+     "relay": {
+      "global": [],
+      "interfaces": []
+     },
+     "routerAdvert": [],
+     "tunnel": null
+    },
     "lagAgg": [
      {
       "dot3adAggActorAdminKey": {
@@ -15079,6 +15096,18 @@
       "scheduled": false
      },
      "units": []
+    },
+    "mcastGroups": {
+     "filtering": false,
+     "ip": [],
+     "mac": [],
+     "vlans": [
+      {
+       "ipv4": null,
+       "ipv6": null,
+       "vlan": 1
+      }
+     ]
     },
     "mgmtSessions": [],
     "model": null,
@@ -16803,7 +16832,7 @@
       "ports": []
      }
     },
-    "previousElapsedMs": 413,
+    "previousElapsedMs": 410,
     "product": {
      "detected": false,
      "features": {},
@@ -30448,8 +30477,8 @@
      }
     ],
     "readStats": {
-     "ms": 237,
-     "requests": 599,
+     "ms": 252,
+     "requests": 605,
      "settings": true
     },
     "routeTable": [

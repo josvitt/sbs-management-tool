@@ -17,6 +17,7 @@ func (s *Server) writeRoutes() {
 	s.fhsWrites()
 	s.vlanExtrasWrites()
 	s.vlanMoreWrites()
+	s.mcastGroupWrites()
 	s.logsAndClearWrites()
 	s.monitorWrites()
 	s.phonePowerWrites()
@@ -32,6 +33,7 @@ func (s *Server) writeRoutes() {
 	s.ipRoutingWrites()
 	s.adminExtrasWrites()
 	s.smartportWrites()
+	s.ipv6ConfigWrites()
 }
 
 // localAddressFor is this machine's own
@@ -235,6 +237,30 @@ func (s *Server) vlanExtrasWrites() {
 // Private VLAN Settings, both Multicast TV VLAN folders and Protocol
 // Handling (reads/vlanmore_write.go).
 var vlanMoreUserError = regexp.MustCompile(`must|There is no|is 0 to|is 1 to|already|can have only|can't be|is not a`)
+
+var mcastGroupUserError = regexp.MustCompile(`must|There is no|can have only|can't be|did not keep|still has`)
+
+// The Multicast > MAC Group Address and IP Multicast Group Address writes
+// (reads/mcastgroups_write.go).
+func (s *Server) mcastGroupWrites() {
+	w := func(path, what string, fn writeFn) {
+		s.writeRoute("mcast-groups", path, what, fn, mcastGroupUserError, nil)
+	}
+	type M = reads.M
+	type R = reads.R
+	w("/api/mcast-groups/mac", "MAC multicast group set", func(r *R, b map[string]any) (M, error) {
+		return r.SetMacGroup(pick(b, "vlan", "mac", "static", "forbidden"))
+	})
+	w("/api/mcast-groups/mac/remove", "MAC multicast group removed", func(r *R, b map[string]any) (M, error) {
+		return r.RemoveMacGroup(pick(b, "vlan", "mac"))
+	})
+	w("/api/mcast-groups/ip", "IP multicast group set", func(r *R, b map[string]any) (M, error) {
+		return r.SetIpGroup(pick(b, "vlan", "group", "source", "static", "forbidden"))
+	})
+	w("/api/mcast-groups/ip/remove", "IP multicast group removed", func(r *R, b map[string]any) (M, error) {
+		return r.RemoveIpGroup(pick(b, "vlan", "group", "source"))
+	})
+}
 
 func (s *Server) vlanMoreWrites() {
 	w := func(path, what string, fn writeFn) {
@@ -820,4 +846,68 @@ func (s *Server) adminExtrasWrites() {
 	w("/api/bonjour", "Bonjour discovery changed", func(r *R, b map[string]any) (M, error) { return r.SetBonjour(b["enabled"]) })
 	w("/api/bonjour/interface", "Bonjour interface added", func(r *R, b map[string]any) (M, error) { return r.AddBonjourInterface(b["ifIndex"]) })
 	w("/api/bonjour/interface/delete", "Bonjour interface deleted", func(r *R, b map[string]any) (M, error) { return r.DeleteBonjourInterface(b["ifIndex"]) })
+}
+
+// The IPv6 Configuration pages: IPv6 Tunnel, Router Advertisement, IPv6
+// Prefixes, IPv6 Default Router List, IPv6 Neighbors, IPv6 Prefix List,
+// IPv6 Access List and DHCPv6 Relay (reads/ipv6cfg_write.go).
+var ipv6ConfigUserError = regexp.MustCompile(`must|Name a|Name the|There is no|already|needs|Nothing to change|cannot be|always there`)
+
+func (s *Server) ipv6ConfigWrites() {
+	w := func(path, what string, fn writeFn) { s.writeRoute("ipv6cfg", path, what, fn, ipv6ConfigUserError, nil) }
+	type M = reads.M
+	type R = reads.R
+	w("/api/ipv6-config/tunnel", "ISATAP tunnel created", func(r *R, b map[string]any) (M, error) {
+		return r.CreateIsatapTunnel(pick(b, "source", "address", "sourceIfIndex"))
+	})
+	w("/api/ipv6-config/tunnel/change", "ISATAP tunnel changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetIsatapTunnel(pick(b, "source", "address", "sourceIfIndex", "routerName", "solicitationInterval", "robustness"))
+	})
+	w("/api/ipv6-config/tunnel/delete", "ISATAP tunnel deleted", func(r *R, b map[string]any) (M, error) { return r.DeleteIsatapTunnel() })
+	w("/api/ipv6-config/router-advert", "Router advertisement changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetRouterAdvert(pick(b, "ifIndex", "suppress", "preference", "intervalOption", "hopLimit", "managed", "other",
+			"nsInterval", "maxInterval", "minInterval", "lifetime", "reachable"))
+	})
+	pf := func(b map[string]any) map[string]any {
+		return pick(b, "ifIndex", "isDefault", "prefix", "length", "advertise", "valid", "preferred", "autoconfig", "status")
+	}
+	w("/api/ipv6-config/prefix", "IPv6 prefix added", func(r *R, b map[string]any) (M, error) { return r.AddRaPrefix(pf(b)) })
+	w("/api/ipv6-config/prefix/change", "IPv6 prefix changed", func(r *R, b map[string]any) (M, error) { return r.ChangeRaPrefix(pf(b)) })
+	w("/api/ipv6-config/prefix/delete", "IPv6 prefix deleted", func(r *R, b map[string]any) (M, error) { return r.DeleteRaPrefix(pf(b)) })
+	w("/api/ipv6-config/default-router", "IPv6 default router added", func(r *R, b map[string]any) (M, error) {
+		return r.AddIpv6DefaultRouter(pick(b, "ifIndex", "address", "metric"))
+	})
+	w("/api/ipv6-config/default-router/delete", "IPv6 default router deleted", func(r *R, b map[string]any) (M, error) { return r.RemoveIpv6Route(b["key"]) })
+	w("/api/ipv6-config/neighbor", "IPv6 neighbor added", func(r *R, b map[string]any) (M, error) {
+		return r.AddIpv6Neighbor(pick(b, "ifIndex", "address", "mac"))
+	})
+	w("/api/ipv6-config/neighbor/delete", "IPv6 neighbor deleted", func(r *R, b map[string]any) (M, error) { return r.DeleteIpv6Neighbor(b["key"]) })
+	w("/api/ipv6-config/neighbor/clear", "IPv6 neighbor table cleared", func(r *R, b map[string]any) (M, error) { return r.ClearIpv6Neighbors(b["scope"]) })
+	pl := func(b map[string]any) map[string]any {
+		return pick(b, "name", "seq", "action", "prefix", "length", "ge", "le")
+	}
+	w("/api/ipv6-config/prefix-list", "IPv6 prefix list rule added", func(r *R, b map[string]any) (M, error) { return r.SetPrefixListRule(pl(b), false) })
+	w("/api/ipv6-config/prefix-list/change", "IPv6 prefix list rule changed", func(r *R, b map[string]any) (M, error) { return r.SetPrefixListRule(pl(b), true) })
+	w("/api/ipv6-config/prefix-list/description", "IPv6 prefix list description set", func(r *R, b map[string]any) (M, error) {
+		return r.SetPrefixListDescription(pick(b, "name", "description"))
+	})
+	w("/api/ipv6-config/prefix-list/delete", "IPv6 prefix list entry deleted", func(r *R, b map[string]any) (M, error) {
+		return r.DeletePrefixListEntries(pick(b, "name", "seq"))
+	})
+	w("/api/ipv6-config/access-list", "IPv6 access list rule added", func(r *R, b map[string]any) (M, error) {
+		return r.AddIpv6AccessRule(pick(b, "name", "any", "prefix", "length", "action"))
+	})
+	w("/api/ipv6-config/access-list/delete", "IPv6 access list rule deleted", func(r *R, b map[string]any) (M, error) {
+		return r.DeleteIpv6AccessRules(pick(b, "name", "ace"))
+	})
+	w("/api/ipv6-config/relay/global", "DHCPv6 relay destination added", func(r *R, b map[string]any) (M, error) {
+		return r.AddRelayGlobal(pick(b, "address", "outIfIndex"))
+	})
+	w("/api/ipv6-config/relay/global/delete", "DHCPv6 relay destination deleted", func(r *R, b map[string]any) (M, error) { return r.DeleteRelayGlobal(b["key"]) })
+	w("/api/ipv6-config/relay/interface", "DHCPv6 relay interface added", func(r *R, b map[string]any) (M, error) {
+		return r.AddRelayInterface(pick(b, "ifIndex", "globalOnly", "address", "outIfIndex"))
+	})
+	w("/api/ipv6-config/relay/interface/delete", "DHCPv6 relay interface deleted", func(r *R, b map[string]any) (M, error) {
+		return r.DeleteRelayInterface(pick(b, "ifIndex", "key"))
+	})
 }

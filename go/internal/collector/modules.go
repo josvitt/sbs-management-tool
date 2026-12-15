@@ -47,6 +47,8 @@ var readers = map[string]reader{
 	"iprouting":   func(r *reads.R, _ map[string]any) (any, error) { return r.ReadIpRouting() },
 	"adminExtras": func(r *reads.R, _ map[string]any) (any, error) { return r.ReadAdminExtras() },
 	"smartport":   func(r *reads.R, _ map[string]any) (any, error) { return r.ReadSmartport() },
+	"ipv6cfg":     func(r *reads.R, _ map[string]any) (any, error) { return r.ReadIpv6Config() },
+	"mcastGroups": func(r *reads.R, _ map[string]any) (any, error) { return r.ReadMcastGroups() },
 }
 
 // One part of a module, read on its own for a trap ("module.part").

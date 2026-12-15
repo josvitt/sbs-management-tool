@@ -7023,11 +7023,11 @@
          }
         },
         "required": [
-         "target",
          "dest",
-         "prefixLength",
+         "ifIndex",
          "nextHop",
-         "ifIndex"
+         "prefixLength",
+         "target"
         ],
         "type": "object"
        }
@@ -7049,6 +7049,9 @@
           "ifIndex": {
            "type": "integer"
           },
+          "index": {
+           "type": "string"
+          },
           "nextHop": {
            "type": "string"
           },
@@ -7063,13 +7066,14 @@
           }
          },
          "required": [
-          "ok",
-          "dest",
-          "nextHop",
-          "ifIndex",
           "cost",
-          "via",
-          "refused"
+          "dest",
+          "ifIndex",
+          "index",
+          "nextHop",
+          "ok",
+          "refused",
+          "via"
          ],
          "type": "object"
         }
@@ -30037,6 +30041,3148 @@
     },
     "x-verified": true,
     "x-writes-switch": false
+   }
+  },
+  "/api/ipv6-config/access-list": {
+   "post": {
+    "operationId": "post_api_ipv6_config_access_list",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "action": {
+          "type": "string"
+         },
+         "length": {
+          "type": "integer"
+         },
+         "name": {
+          "type": "string"
+         },
+         "prefix": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ace": {
+           "type": "integer"
+          },
+          "name": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "ace",
+          "name",
+          "ok",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "action": "deny",
+      "length": 48,
+      "name": "sbs-lab-acl",
+      "prefix": "2001:db8::",
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      }
+     },
+     "status": 200,
+     "url": "/api/ipv6-config/access-list"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
+  "/api/ipv6-config/access-list/delete": {
+   "post": {
+    "operationId": "post_api_ipv6_config_access_list_delete",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "name": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "name": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "removed": {
+           "type": "integer"
+          }
+         },
+         "required": [
+          "name",
+          "ok",
+          "removed"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "before": [
+      {
+       "body": {
+        "action": "permit",
+        "length": 48,
+        "name": "sbs-lab-acl",
+        "prefix": "2001:db8::",
+        "target": {
+         "host": "192.0.2.10"
+        }
+       },
+       "method": "POST",
+       "url": "/api/ipv6-config/access-list"
+      }
+     ],
+     "body": {
+      "name": "sbs-lab-acl",
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/ipv6-config/access-list/delete"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
+  "/api/ipv6-config/default-router": {
+   "post": {
+    "operationId": "post_api_ipv6_config_default_router",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "address": {
+          "type": "string"
+         },
+         "ifIndex": {
+          "type": "integer"
+         },
+         "metric": {
+          "type": "integer"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "cost": {
+           "type": "integer"
+          },
+          "dest": {
+           "type": "string"
+          },
+          "ifIndex": {
+           "type": "integer"
+          },
+          "index": {
+           "type": "string"
+          },
+          "nextHop": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "cost",
+          "dest",
+          "ifIndex",
+          "index",
+          "nextHop",
+          "ok",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "address": "fe80::1",
+      "ifIndex": 100000,
+      "metric": 300,
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      }
+     },
+     "status": 200,
+     "url": "/api/ipv6-config/default-router"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
+  "/api/ipv6-config/default-router/delete": {
+   "post": {
+    "operationId": "post_api_ipv6_config_default_router_delete",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "key": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "index": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "index",
+          "ok"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "before": [
+      {
+       "body": {
+        "address": "fe80::1",
+        "ifIndex": 100000,
+        "metric": 300,
+        "target": {
+         "host": "192.0.2.10"
+        }
+       },
+       "capture": {
+        "key": "index"
+       },
+       "method": "POST",
+       "url": "/api/ipv6-config/default-router"
+      }
+     ],
+     "body": {
+      "key": "<redacted>",
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      }
+     },
+     "status": 200,
+     "url": "/api/ipv6-config/default-router/delete"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
+  "/api/ipv6-config/neighbor": {
+   "post": {
+    "operationId": "post_api_ipv6_config_neighbor",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "address": {
+          "type": "string"
+         },
+         "ifIndex": {
+          "type": "integer"
+         },
+         "mac": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "address": {
+           "type": "string"
+          },
+          "ifIndex": {
+           "type": "integer"
+          },
+          "key": {
+           "type": "string"
+          },
+          "mac": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "address",
+          "ifIndex",
+          "key",
+          "mac",
+          "ok",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "address": "fe80::98",
+      "ifIndex": 100000,
+      "mac": "00:11:22:33:44:98",
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      }
+     },
+     "status": 200,
+     "url": "/api/ipv6-config/neighbor"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
+  "/api/ipv6-config/neighbor/clear": {
+   "post": {
+    "operationId": "post_api_ipv6_config_neighbor_clear",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "scope": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ok": {
+           "type": "boolean"
+          },
+          "scope": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "ok",
+          "scope"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "scope": "dynamic",
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/ipv6-config/neighbor/clear"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
+  "/api/ipv6-config/neighbor/delete": {
+   "post": {
+    "operationId": "post_api_ipv6_config_neighbor_delete",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "key": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "key": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "key",
+          "ok"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "before": [
+      {
+       "body": {
+        "address": "fe80::98",
+        "ifIndex": 100000,
+        "mac": "00:11:22:33:44:98",
+        "target": {
+         "host": "192.0.2.10"
+        }
+       },
+       "capture": {
+        "key": "key"
+       },
+       "method": "POST",
+       "url": "/api/ipv6-config/neighbor"
+      }
+     ],
+     "body": {
+      "key": "<redacted>",
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/ipv6-config/neighbor/delete"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
+  "/api/ipv6-config/prefix": {
+   "post": {
+    "operationId": "post_api_ipv6_config_prefix",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "advertise": {
+          "type": "boolean"
+         },
+         "autoconfig": {
+          "type": "boolean"
+         },
+         "ifIndex": {
+          "type": "integer"
+         },
+         "length": {
+          "type": "integer"
+         },
+         "preferred": {
+          "type": "integer"
+         },
+         "prefix": {
+          "type": "string"
+         },
+         "status": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         },
+         "valid": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ifIndex": {
+           "type": "integer"
+          },
+          "length": {
+           "type": "integer"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "prefix": {
+           "type": "string"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "ifIndex",
+          "length",
+          "ok",
+          "prefix",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "advertise": true,
+      "autoconfig": true,
+      "ifIndex": 100000,
+      "length": 64,
+      "preferred": 604800,
+      "prefix": "2001:db8:6::",
+      "status": "onlink",
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      },
+      "valid": 2592000
+     },
+     "status": 200,
+     "url": "/api/ipv6-config/prefix"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
+  "/api/ipv6-config/prefix-list": {
+   "post": {
+    "operationId": "post_api_ipv6_config_prefix_list",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "action": {
+          "type": "string"
+         },
+         "ge": {
+          "type": "integer"
+         },
+         "le": {
+          "type": "integer"
+         },
+         "length": {
+          "type": "integer"
+         },
+         "name": {
+          "type": "string"
+         },
+         "prefix": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "name": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "seq": {
+           "type": "integer"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "name",
+          "ok",
+          "refused",
+          "seq",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "action": "permit",
+      "ge": 0,
+      "le": 0,
+      "length": 32,
+      "name": "sbs-lab",
+      "prefix": "2001:db8::",
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      }
+     },
+     "status": 200,
+     "url": "/api/ipv6-config/prefix-list"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
+  "/api/ipv6-config/prefix-list/change": {
+   "post": {
+    "operationId": "post_api_ipv6_config_prefix_list_change",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "action": {
+          "type": "string"
+         },
+         "ge": {
+          "type": "integer"
+         },
+         "le": {
+          "type": "integer"
+         },
+         "length": {
+          "type": "integer"
+         },
+         "name": {
+          "type": "string"
+         },
+         "prefix": {
+          "type": "string"
+         },
+         "seq": {
+          "type": "integer"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "name": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "seq": {
+           "type": "integer"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "name",
+          "ok",
+          "refused",
+          "seq",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "before": [
+      {
+       "body": {
+        "action": "permit",
+        "ge": 48,
+        "le": 64,
+        "length": 32,
+        "name": "sbs-lab",
+        "prefix": "2001:db8::",
+        "target": {
+         "host": "192.0.2.10"
+        }
+       },
+       "method": "POST",
+       "url": "/api/ipv6-config/prefix-list"
+      }
+     ],
+     "body": {
+      "action": "deny",
+      "ge": 0,
+      "le": 0,
+      "length": 32,
+      "name": "sbs-lab",
+      "prefix": "2001:db8::",
+      "seq": 5,
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/ipv6-config/prefix-list/change"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
+  "/api/ipv6-config/prefix-list/delete": {
+   "post": {
+    "operationId": "post_api_ipv6_config_prefix_list_delete",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "name": {
+          "type": "string"
+         },
+         "seq": {
+          "type": "integer"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "name": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "removed": {
+           "type": "integer"
+          }
+         },
+         "required": [
+          "name",
+          "ok",
+          "removed"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "before": [
+      {
+       "body": {
+        "action": "permit",
+        "ge": 48,
+        "le": 64,
+        "length": 32,
+        "name": "sbs-lab",
+        "prefix": "2001:db8::",
+        "target": {
+         "host": "192.0.2.10"
+        }
+       },
+       "method": "POST",
+       "url": "/api/ipv6-config/prefix-list"
+      }
+     ],
+     "body": {
+      "name": "sbs-lab",
+      "seq": 5,
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      }
+     },
+     "status": 200,
+     "url": "/api/ipv6-config/prefix-list/delete"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
+  "/api/ipv6-config/prefix-list/description": {
+   "post": {
+    "operationId": "post_api_ipv6_config_prefix_list_description",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "description": {
+          "type": "string"
+         },
+         "name": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "name": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "seq": {
+           "type": "integer"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "name",
+          "ok",
+          "refused",
+          "seq",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "before": [
+      {
+       "body": {
+        "action": "permit",
+        "ge": 48,
+        "le": 64,
+        "length": 32,
+        "name": "sbs-lab",
+        "prefix": "2001:db8::",
+        "target": {
+         "host": "192.0.2.10"
+        }
+       },
+       "method": "POST",
+       "url": "/api/ipv6-config/prefix-list"
+      }
+     ],
+     "body": {
+      "description": "Lab prefixes",
+      "name": "sbs-lab",
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/ipv6-config/prefix-list/description"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
+  "/api/ipv6-config/prefix/change": {
+   "post": {
+    "operationId": "post_api_ipv6_config_prefix_change",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "advertise": {
+          "type": "boolean"
+         },
+         "autoconfig": {
+          "type": "boolean"
+         },
+         "ifIndex": {
+          "type": "integer"
+         },
+         "length": {
+          "type": "integer"
+         },
+         "preferred": {
+          "type": "string"
+         },
+         "prefix": {
+          "type": "string"
+         },
+         "status": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         },
+         "valid": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "ok",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "before": [
+      {
+       "body": {
+        "advertise": true,
+        "autoconfig": true,
+        "ifIndex": 100000,
+        "length": 64,
+        "preferred": 43200,
+        "prefix": "2001:db8:6::",
+        "status": "onlink",
+        "target": {
+         "host": "192.0.2.10"
+        },
+        "valid": 86400
+       },
+       "method": "POST",
+       "url": "/api/ipv6-config/prefix"
+      }
+     ],
+     "body": {
+      "advertise": true,
+      "autoconfig": true,
+      "ifIndex": 100000,
+      "length": 64,
+      "preferred": "infinite",
+      "prefix": "2001:db8:6::",
+      "status": "offlink",
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      },
+      "valid": "infinite"
+     },
+     "status": 200,
+     "url": "/api/ipv6-config/prefix/change"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
+  "/api/ipv6-config/prefix/delete": {
+   "post": {
+    "operationId": "post_api_ipv6_config_prefix_delete",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "ifIndex": {
+          "type": "integer"
+         },
+         "length": {
+          "type": "integer"
+         },
+         "prefix": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "key": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "key",
+          "ok"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "before": [
+      {
+       "body": {
+        "advertise": true,
+        "autoconfig": true,
+        "ifIndex": 100000,
+        "length": 64,
+        "preferred": 43200,
+        "prefix": "2001:db8:6::",
+        "status": "onlink",
+        "target": {
+         "host": "192.0.2.10"
+        },
+        "valid": 86400
+       },
+       "method": "POST",
+       "url": "/api/ipv6-config/prefix"
+      }
+     ],
+     "body": {
+      "ifIndex": 100000,
+      "length": 64,
+      "prefix": "2001:db8:6::",
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      }
+     },
+     "status": 200,
+     "url": "/api/ipv6-config/prefix/delete"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
+  "/api/ipv6-config/relay/global": {
+   "post": {
+    "operationId": "post_api_ipv6_config_relay_global",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "address": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "address": {
+           "type": "string"
+          },
+          "key": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "outIfIndex": {
+           "type": "integer"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "address",
+          "key",
+          "ok",
+          "outIfIndex",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "address": "2001:db8::547",
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      }
+     },
+     "status": 200,
+     "url": "/api/ipv6-config/relay/global"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
+  "/api/ipv6-config/relay/global/delete": {
+   "post": {
+    "operationId": "post_api_ipv6_config_relay_global_delete",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "key": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "key": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "key",
+          "ok"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "before": [
+      {
+       "body": {
+        "address": "2001:db8::547",
+        "target": {
+         "host": "192.0.2.10"
+        }
+       },
+       "capture": {
+        "key": "key"
+       },
+       "method": "POST",
+       "url": "/api/ipv6-config/relay/global"
+      }
+     ],
+     "body": {
+      "key": "<redacted>",
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      }
+     },
+     "status": 200,
+     "url": "/api/ipv6-config/relay/global/delete"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
+  "/api/ipv6-config/relay/interface": {
+   "post": {
+    "operationId": "post_api_ipv6_config_relay_interface",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "address": {
+          "type": "string"
+         },
+         "globalOnly": {
+          "type": "boolean"
+         },
+         "ifIndex": {
+          "type": "integer"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "address": {
+           "type": "string"
+          },
+          "ifIndex": {
+           "type": "integer"
+          },
+          "key": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "outIfIndex": {
+           "type": "integer"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "ifIndex",
+          "ok",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "globalOnly": true,
+      "ifIndex": 100998,
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      }
+     },
+     "status": 200,
+     "url": "/api/ipv6-config/relay/interface"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
+  "/api/ipv6-config/relay/interface/delete": {
+   "post": {
+    "operationId": "post_api_ipv6_config_relay_interface_delete",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "ifIndex": {
+          "type": "integer"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ifIndex": {
+           "type": "integer"
+          },
+          "ok": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "ifIndex",
+          "ok"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "before": [
+      {
+       "body": {
+        "address": "2001:db8::548",
+        "ifIndex": 100998,
+        "target": {
+         "host": "192.0.2.10"
+        }
+       },
+       "method": "POST",
+       "url": "/api/ipv6-config/relay/interface"
+      }
+     ],
+     "body": {
+      "ifIndex": 100998,
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/ipv6-config/relay/interface/delete"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
+  "/api/ipv6-config/router-advert": {
+   "post": {
+    "operationId": "post_api_ipv6_config_router_advert",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "hopLimit": {
+          "type": "integer"
+         },
+         "ifIndex": {
+          "type": "integer"
+         },
+         "intervalOption": {
+          "type": "boolean"
+         },
+         "lifetime": {
+          "type": "integer"
+         },
+         "managed": {
+          "type": "boolean"
+         },
+         "maxInterval": {
+          "type": "integer"
+         },
+         "minInterval": {
+          "type": "string"
+         },
+         "nsInterval": {
+          "type": "integer"
+         },
+         "other": {
+          "type": "boolean"
+         },
+         "preference": {
+          "type": "string"
+         },
+         "reachable": {
+          "type": "integer"
+         },
+         "suppress": {
+          "type": "boolean"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ifIndex": {
+           "type": "integer"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "ifIndex",
+          "ok",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "ifIndex": 100000,
+      "maxInterval": 700,
+      "preference": "high",
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      }
+     },
+     "status": 200,
+     "url": "/api/ipv6-config/router-advert"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
+  "/api/ipv6-config/status": {
+   "post": {
+    "operationId": "post_api_ipv6_config_status",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "accessLists": {
+           "items": {
+            "properties": {
+             "aces": {
+              "items": {
+               "properties": {
+                "ace": {
+                 "type": "integer"
+                },
+                "action": {
+                 "type": "string"
+                },
+                "any": {
+                 "type": "boolean"
+                },
+                "length": {
+                 "type": "integer"
+                },
+                "prefix": {
+                 "type": "string"
+                }
+               },
+               "required": [
+                "ace",
+                "action",
+                "any",
+                "length",
+                "prefix"
+               ],
+               "type": "object"
+              },
+              "type": "array"
+             },
+             "name": {
+              "type": "string"
+             }
+            },
+            "required": [
+             "aces",
+             "name"
+            ],
+            "type": "object"
+           },
+           "type": "array"
+          },
+          "defaultRouters": {
+           "items": {
+            "properties": {
+             "active": {
+              "type": "boolean"
+             },
+             "address": {
+              "type": "string"
+             },
+             "ifIndex": {
+              "type": "integer"
+             },
+             "key": {
+              "type": "string"
+             },
+             "linkLocal": {
+              "type": "boolean"
+             },
+             "metric": {
+              "type": "integer"
+             },
+             "type": {
+              "type": "string"
+             }
+            },
+            "required": [
+             "active",
+             "address",
+             "ifIndex",
+             "key",
+             "linkLocal",
+             "metric",
+             "type"
+            ],
+            "type": "object"
+           },
+           "type": "array"
+          },
+          "isatap": {
+           "properties": {
+            "robustness": {
+             "type": "integer"
+            },
+            "solicitationInterval": {
+             "type": "integer"
+            }
+           },
+           "required": [
+            "robustness",
+            "solicitationInterval"
+           ],
+           "type": "object"
+          },
+          "neighbors": {
+           "items": {
+            "properties": {
+             "address": {
+              "type": "string"
+             },
+             "ifIndex": {
+              "type": "integer"
+             },
+             "key": {
+              "type": "string"
+             },
+             "mac": {
+              "type": "string"
+             },
+             "router": {
+              "description": "Only seen as null in the samples, so its type is not described yet."
+             },
+             "state": {
+              "description": "Only seen as null in the samples, so its type is not described yet."
+             },
+             "type": {
+              "type": "string"
+             }
+            },
+            "required": [
+             "address",
+             "ifIndex",
+             "key",
+             "mac",
+             "router",
+             "state",
+             "type"
+            ],
+            "type": "object"
+           },
+           "type": "array"
+          },
+          "prefixLists": {
+           "items": {
+            "properties": {
+             "description": {
+              "description": "Only seen as null in the samples, so its type is not described yet."
+             },
+             "descriptionSeq": {
+              "type": "integer"
+             },
+             "name": {
+              "type": "string"
+             },
+             "rules": {
+              "items": {
+               "properties": {
+                "action": {
+                 "type": "string"
+                },
+                "ge": {
+                 "description": "Only seen as null in the samples, so its type is not described yet."
+                },
+                "le": {
+                 "description": "Only seen as null in the samples, so its type is not described yet."
+                },
+                "length": {
+                 "type": "integer"
+                },
+                "prefix": {
+                 "type": "string"
+                },
+                "seq": {
+                 "type": "integer"
+                }
+               },
+               "required": [
+                "action",
+                "ge",
+                "le",
+                "length",
+                "prefix",
+                "seq"
+               ],
+               "type": "object"
+              },
+              "type": "array"
+             }
+            },
+            "required": [
+             "description",
+             "descriptionSeq",
+             "name",
+             "rules"
+            ],
+            "type": "object"
+           },
+           "type": "array"
+          },
+          "prefixes": {
+           "items": {
+            "properties": {
+             "advertise": {
+              "type": "boolean"
+             },
+             "autoconfig": {
+              "type": "boolean"
+             },
+             "enabled": {
+              "type": [
+               "boolean",
+               "null"
+              ]
+             },
+             "ifIndex": {
+              "type": "integer"
+             },
+             "isDefault": {
+              "type": "boolean"
+             },
+             "key": {
+              "type": "string"
+             },
+             "length": {
+              "type": [
+               "integer",
+               "null"
+              ]
+             },
+             "preferred": {
+              "type": "integer"
+             },
+             "prefix": {
+              "type": [
+               "null",
+               "string"
+              ]
+             },
+             "status": {
+              "type": "string"
+             },
+             "valid": {
+              "type": "integer"
+             }
+            },
+            "required": [
+             "advertise",
+             "autoconfig",
+             "enabled",
+             "ifIndex",
+             "isDefault",
+             "key",
+             "length",
+             "preferred",
+             "prefix",
+             "status",
+             "valid"
+            ],
+            "type": "object"
+           },
+           "type": "array"
+          },
+          "relay": {
+           "properties": {
+            "global": {
+             "items": {
+              "properties": {
+               "address": {
+                "type": "string"
+               },
+               "ifIndex": {
+                "description": "Only seen as null in the samples, so its type is not described yet."
+               },
+               "key": {
+                "type": "string"
+               }
+              },
+              "required": [
+               "address",
+               "ifIndex",
+               "key"
+              ],
+              "type": "object"
+             },
+             "type": "array"
+            },
+            "interfaces": {
+             "items": {
+              "properties": {
+               "destinations": {
+                "type": "array"
+               },
+               "ifIndex": {
+                "type": "integer"
+               },
+               "listed": {
+                "type": "boolean"
+               }
+              },
+              "required": [
+               "destinations",
+               "ifIndex",
+               "listed"
+              ],
+              "type": "object"
+             },
+             "type": "array"
+            }
+           },
+           "required": [
+            "global",
+            "interfaces"
+           ],
+           "type": "object"
+          },
+          "routerAdvert": {
+           "items": {
+            "properties": {
+             "hopLimit": {
+              "type": "integer"
+             },
+             "hopLimitSet": {
+              "type": "boolean"
+             },
+             "ifIndex": {
+              "type": "integer"
+             },
+             "intervalOption": {
+              "type": "boolean"
+             },
+             "lifetime": {
+              "type": "integer"
+             },
+             "managed": {
+              "type": "boolean"
+             },
+             "maxInterval": {
+              "type": "integer"
+             },
+             "minInterval": {
+              "type": "integer"
+             },
+             "nsInterval": {
+              "type": "integer"
+             },
+             "other": {
+              "type": "boolean"
+             },
+             "preference": {
+              "type": "string"
+             },
+             "reachable": {
+              "type": "integer"
+             },
+             "suppress": {
+              "type": "boolean"
+             }
+            },
+            "required": [
+             "hopLimit",
+             "hopLimitSet",
+             "ifIndex",
+             "intervalOption",
+             "lifetime",
+             "managed",
+             "maxInterval",
+             "minInterval",
+             "nsInterval",
+             "other",
+             "preference",
+             "reachable",
+             "suppress"
+            ],
+            "type": "object"
+           },
+           "type": "array"
+          },
+          "tunnel": {
+           "properties": {
+            "ifIndex": {
+             "type": "integer"
+            },
+            "isatap": {
+             "type": "boolean"
+            },
+            "localAddress": {
+             "description": "Only seen as null in the samples, so its type is not described yet."
+            },
+            "manualAddress": {
+             "description": "Only seen as null in the samples, so its type is not described yet."
+            },
+            "number": {
+             "type": "integer"
+            },
+            "routerName": {
+             "type": "string"
+            },
+            "source": {
+             "type": "string"
+            },
+            "sourceIfIndex": {
+             "description": "Only seen as null in the samples, so its type is not described yet."
+            }
+           },
+           "required": [
+            "ifIndex",
+            "isatap",
+            "localAddress",
+            "manualAddress",
+            "number",
+            "routerName",
+            "source",
+            "sourceIfIndex"
+           ],
+           "type": [
+            "null",
+            "object"
+           ]
+          }
+         },
+         "required": [
+          "accessLists",
+          "defaultRouters",
+          "isatap",
+          "neighbors",
+          "prefixLists",
+          "prefixes",
+          "relay",
+          "routerAdvert",
+          "tunnel"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      }
+     },
+     "status": 200,
+     "url": "/api/ipv6-config/status"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
+  "/api/ipv6-config/tunnel": {
+   "post": {
+    "operationId": "post_api_ipv6_config_tunnel",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "source": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ifIndex": {
+           "type": "integer"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "ifIndex",
+          "ok",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "source": "auto",
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      }
+     },
+     "status": 200,
+     "url": "/api/ipv6-config/tunnel"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
+  "/api/ipv6-config/tunnel/change": {
+   "post": {
+    "operationId": "post_api_ipv6_config_tunnel_change",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "robustness": {
+          "type": "integer"
+         },
+         "routerName": {
+          "type": "string"
+         },
+         "solicitationInterval": {
+          "type": "integer"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "ok",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "before": [
+      {
+       "body": {
+        "source": "auto",
+        "target": {
+         "host": "192.0.2.10"
+        }
+       },
+       "method": "POST",
+       "url": "/api/ipv6-config/tunnel"
+      }
+     ],
+     "body": {
+      "routerName": "ISATAP-LAB",
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      }
+     },
+     "status": 200,
+     "url": "/api/ipv6-config/tunnel/change"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
+  "/api/ipv6-config/tunnel/delete": {
+   "post": {
+    "operationId": "post_api_ipv6_config_tunnel_delete",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ifIndex": {
+           "type": "integer"
+          },
+          "ok": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "ifIndex",
+          "ok"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "before": [
+      {
+       "body": {
+        "source": "auto",
+        "target": {
+         "host": "192.0.2.10"
+        }
+       },
+       "method": "POST",
+       "url": "/api/ipv6-config/tunnel"
+      }
+     ],
+     "body": {
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      }
+     },
+     "status": 200,
+     "url": "/api/ipv6-config/tunnel/delete"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
+  "/api/stp/pvst-ports": {
+   "post": {
+    "operationId": "post_api_stp_pvst_ports",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         },
+         "vlan": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ports": {
+           "items": {
+            "properties": {
+             "designatedBridge": {
+              "anyOf": [
+               {
+                "type": "string"
+               },
+               {
+                "type": "null"
+               }
+              ]
+             },
+             "designatedCost": {
+              "anyOf": [
+               {
+                "type": "integer"
+               },
+               {
+                "type": "null"
+               }
+              ]
+             },
+             "designatedPort": {
+              "anyOf": [
+               {
+                "type": "string"
+               },
+               {
+                "type": "null"
+               }
+              ]
+             },
+             "edge": {
+              "anyOf": [
+               {
+                "type": "boolean"
+               },
+               {
+                "type": "null"
+               }
+              ]
+             },
+             "enabled": {
+              "anyOf": [
+               {
+                "type": "boolean"
+               },
+               {
+                "type": "null"
+               }
+              ]
+             },
+             "forwardTransitions": {
+              "anyOf": [
+               {
+                "type": "integer"
+               },
+               {
+                "type": "null"
+               }
+              ]
+             },
+             "ifIndex": {
+              "type": "integer"
+             },
+             "mode": {
+              "anyOf": [
+               {
+                "type": "string"
+               },
+               {
+                "type": "null"
+               }
+              ]
+             },
+             "pathCost": {
+              "anyOf": [
+               {
+                "type": "integer"
+               },
+               {
+                "type": "null"
+               }
+              ]
+             },
+             "priority": {
+              "anyOf": [
+               {
+                "type": "integer"
+               },
+               {
+                "type": "null"
+               }
+              ]
+             },
+             "role": {
+              "anyOf": [
+               {
+                "type": "string"
+               },
+               {
+                "type": "null"
+               }
+              ]
+             },
+             "state": {
+              "anyOf": [
+               {
+                "type": "string"
+               },
+               {
+                "type": "null"
+               }
+              ]
+             }
+            },
+            "required": [
+             "designatedBridge",
+             "designatedCost",
+             "designatedPort",
+             "edge",
+             "enabled",
+             "forwardTransitions",
+             "ifIndex",
+             "mode",
+             "pathCost",
+             "priority",
+             "role",
+             "state"
+            ],
+            "type": "object"
+           },
+           "type": "array"
+          },
+          "vlan": {
+           "type": "integer"
+          }
+         },
+         "required": [
+          "ports",
+          "vlan"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "target": {
+       "host": "192.0.2.10"
+      },
+      "vlan": 1
+     },
+     "status": 200,
+     "url": "/api/stp/pvst-ports"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
+  "/api/mcast-groups/status": {
+   "post": {
+    "operationId": "post_api_mcast_groups_status",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "filtering": {
+           "anyOf": [
+            {
+             "type": "boolean"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "ip": {
+           "type": "array"
+          },
+          "mac": {
+           "type": "array"
+          },
+          "vlans": {
+           "items": {
+            "properties": {
+             "ipv4": {
+              "anyOf": [
+               {
+                "type": "string"
+               },
+               {
+                "type": "null"
+               }
+              ]
+             },
+             "ipv6": {
+              "anyOf": [
+               {
+                "type": "string"
+               },
+               {
+                "type": "null"
+               }
+              ]
+             },
+             "vlan": {
+              "type": "integer"
+             }
+            },
+            "required": [
+             "ipv4",
+             "ipv6",
+             "vlan"
+            ],
+            "type": "object"
+           },
+           "type": "array"
+          }
+         },
+         "required": [
+          "filtering",
+          "ip",
+          "mac",
+          "vlans"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/mcast-groups/status"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
+  "/api/mcast-groups/mac": {
+   "post": {
+    "operationId": "post_api_mcast_groups_mac",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "mac": {
+          "type": "string"
+         },
+         "static": {
+          "items": {
+           "type": "integer"
+          },
+          "type": "array"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         },
+         "vlan": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "mac",
+         "static",
+         "target",
+         "vlan"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "changed": {
+           "type": "boolean"
+          },
+          "mac": {
+           "type": "string"
+          },
+          "made": {
+           "type": "boolean"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "vlan": {
+           "type": "integer"
+          }
+         },
+         "required": [
+          "changed",
+          "mac",
+          "made",
+          "ok",
+          "vlan"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "mac": "01:00:5e:7f:00:fa",
+      "static": [
+       4
+      ],
+      "target": {
+       "host": "192.0.2.10"
+      },
+      "vlan": 1
+     },
+     "status": 200,
+     "url": "/api/mcast-groups/mac"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/mcast-groups/mac/remove": {
+   "post": {
+    "operationId": "post_api_mcast_groups_mac_remove",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "mac": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         },
+         "vlan": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "mac",
+         "target",
+         "vlan"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "mac": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "vlan": {
+           "type": "integer"
+          }
+         },
+         "required": [
+          "mac",
+          "ok",
+          "vlan"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "before": [
+      {
+       "body": {
+        "mac": "01:00:5e:7f:00:fa",
+        "static": [
+         4
+        ],
+        "target": {
+         "host": "192.0.2.10"
+        },
+        "vlan": 1
+       },
+       "method": "POST",
+       "url": "/api/mcast-groups/mac"
+      }
+     ],
+     "body": {
+      "mac": "01:00:5e:7f:00:fa",
+      "target": {
+       "host": "192.0.2.10"
+      },
+      "vlan": 1
+     },
+     "status": 200,
+     "url": "/api/mcast-groups/mac/remove"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/mcast-groups/ip": {
+   "post": {
+    "operationId": "post_api_mcast_groups_ip",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "group": {
+          "type": "string"
+         },
+         "static": {
+          "items": {
+           "type": "integer"
+          },
+          "type": "array"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         },
+         "vlan": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "group",
+         "static",
+         "target",
+         "vlan"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "changed": {
+           "type": "boolean"
+          },
+          "group": {
+           "type": "string"
+          },
+          "made": {
+           "type": "boolean"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "source": {
+           "type": "string"
+          },
+          "vlan": {
+           "type": "integer"
+          }
+         },
+         "required": [
+          "changed",
+          "group",
+          "made",
+          "ok",
+          "source",
+          "vlan"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "group": "239.255.0.250",
+      "static": [
+       4
+      ],
+      "target": {
+       "host": "192.0.2.10"
+      },
+      "vlan": 1
+     },
+     "status": 200,
+     "url": "/api/mcast-groups/ip"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/mcast-groups/ip/remove": {
+   "post": {
+    "operationId": "post_api_mcast_groups_ip_remove",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "group": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         },
+         "vlan": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "group",
+         "target",
+         "vlan"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "group": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "source": {
+           "type": "string"
+          },
+          "vlan": {
+           "type": "integer"
+          }
+         },
+         "required": [
+          "group",
+          "ok",
+          "source",
+          "vlan"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "before": [
+      {
+       "body": {
+        "group": "239.255.0.250",
+        "static": [
+         4
+        ],
+        "target": {
+         "host": "192.0.2.10"
+        },
+        "vlan": 1
+       },
+       "method": "POST",
+       "url": "/api/mcast-groups/ip"
+      }
+     ],
+     "body": {
+      "group": "239.255.0.250",
+      "target": {
+       "host": "192.0.2.10"
+      },
+      "vlan": 1
+     },
+     "status": 200,
+     "url": "/api/mcast-groups/ip/remove"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
    }
   },
   "/api/ip-routing/status": {

@@ -194,6 +194,9 @@
     { key: 'mstpinst', title: 'MSTP Instance Settings', page: 'mstpinst', untitled: true, needs: () => true },
     { key: 'mstpif', title: 'MSTP Interface Settings', page: 'mstpif', untitled: true, needs: () => true },
     { key: 'mstpvlan', title: 'VLAN to MSTP Instance', page: 'mstpvlan', untitled: true, needs: () => true },
+    // PVST: each port in one VLAN, and the ports PVST blocked (47-pvst.js).
+    { key: 'pvstif', title: 'PVST Interface Settings', page: 'pvstif', untitled: true, needs: () => true },
+    { key: 'pvstincon', title: 'Inconsistent Port Table', page: 'pvstincon', needs: () => true },
 
     // ---- VLAN Management ----
     { key: 'vlans', title: 'VLAN Table', page: 'vlans',
@@ -220,6 +223,9 @@
       needs: (s) => s.health && s.health.scalars && s.health.scalars.vlanVoiceAdminState },
     // ---- Multicast ----
     // One reader; each page leaves out the other protocol's switch-wide rows.
+    // The static multicast groups (49-mcast-groups.js).
+    { key: 'mcmac', title: 'MAC Group Address Table', page: 'mcmac', needs: () => true },
+    { key: 'mcip', title: 'IP Multicast Group Address Table', page: 'mcip', needs: () => true },
     { key: 'multicast', title: 'IGMP and MLD Snooping', page: 'mcast', needs: () => true,
       pages: { mcast: { title: 'IGMP Snooping', hideRows: ['g:mld'] },
         mld: { title: 'MLD Snooping', hideRows: ['g:igmp', 'g:querier'] } } },
@@ -238,6 +244,17 @@
         dns: { title: 'DNS Settings', parts: { IPv4: ['', 'DNS Server Table'], IPv6: ['DNS Server Table (IPv6)'] }, hideRows: ['routing'] },
         dnssearch: { title: 'Search List', parts: { IPv4: ['Domain Name Search List Table'] } },
         dnshosts: { title: 'Host Mapping', parts: { IPv4: ['Host Mapping Table'] } } } },
+    // The IPv6 Configuration pages beyond interfaces, addresses and routes
+    // (49-ipv6-config.js), read by the server-side `ipv6cfg` reader.
+    { key: 'v6tunnel', title: 'IPv6 Tunnel', page: 'v6tunnel', needs: () => true },
+    { key: 'v6ra', title: 'Router Advertisement', page: 'v6ra', needs: () => true },
+    { key: 'v6prefix', title: 'IPv6 Prefixes', page: 'v6prefix', needs: () => true },
+    { key: 'v6defrtr', title: 'IPv6 Default Router List', page: 'v6defrtr', needs: () => true },
+    { key: 'v6nbr', title: 'IPv6 Neighbors', page: 'v6nbr', needs: () => true },
+    { key: 'v6preflist', title: 'IPv6 Prefix List', page: 'v6preflist', needs: () => true },
+    { key: 'v6acl', title: 'IPv6 Access List', page: 'v6acl', needs: () => true },
+    { key: 'v6relayg', title: 'Global Destinations', page: 'v6relayg', needs: () => true },
+    { key: 'v6relayif', title: 'Interface Settings', page: 'v6relayif', needs: () => true },
     // Which MAC answers for each IPv4 address, and on which port (37-diagnostics.js).
     { key: 'arp', title: 'ARP', page: 'arp', needs: () => true },
     // The IPv4 routing pages, one card each, from the iprouting reader (49-iprouting.js).
@@ -287,6 +304,8 @@
       pages: { aclmac: { title: 'MAC-Based ACL', family: 'mac' }, acl: { title: 'IPv4-Based ACL', family: 'ip' }, aclv6: { title: 'IPv6-Based ACL', family: 'ipv6' } } },
     // What the deny rules dropped, from the Drops reader (39-drops.js).
     { key: 'acldenies', title: 'Packets denied', page: 'acl', size: 'half', needs: () => true },
+    // The IPv4 rules in force on one port (49-acl-if.js).
+    { key: 'aclif', title: 'IPv4 per interface ACL table', page: 'aclif', needs: () => true },
     // Who is on the switch now: this app's sessions, the switch's management
     // sessions and the 802.1X hosts.
     { key: 'auth', title: 'Signed in now', page: 'who', needs: () => true },
@@ -1538,6 +1557,15 @@
     tvaccess: ['interfaces'],
     cpevlan: [],
     tvcustomer: ['interfaces'],
+    v6tunnel: ['interfaces', 'vlans', 'sviAddrs'],
+    v6ra: ['interfaces', 'vlans'],
+    v6prefix: ['interfaces', 'vlans', 'portL2L3'],
+    v6defrtr: ['interfaces', 'vlans', 'portL2L3'],
+    v6nbr: ['interfaces', 'vlans', 'portL2L3'],
+    v6preflist: [],
+    v6acl: [],
+    v6relayg: ['interfaces', 'vlans', 'portL2L3'],
+    v6relayif: ['interfaces', 'vlans', 'portL2L3'],
     fhs: ['vlans'],
     fhspol: ['interfaces', 'vlans'],
     fhsbind: ['interfaces'],
@@ -1552,6 +1580,9 @@
     stackmgmt: ['stack', 'interfaces'],
     locate: ['stack'],
     acldenies: ['interfaces'],
+    aclif: ['aclNames', 'aclAces', 'aclTuples', 'interfaces'],
+    mcmac: ['interfaces'],
+    mcip: ['interfaces'],
     qdrops: [],
     stormdrops: [],
     tcam: [],
@@ -1600,6 +1631,8 @@
     pbroutes: [],
     ipdtmap: [],
     ipdtset: [],
+    pvstif: ['pvstVlans', 'pvstInconsistencies', 'vlans', 'interfaces'],
+    pvstincon: ['pvstInconsistencies', 'interfaces'],
     bluetooth: [],
     cbd: [],
     bonjour: ['sviAddrs', 'interfaces']

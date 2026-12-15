@@ -1719,6 +1719,9 @@
     { key: 'mstpinst', title: 'MSTP Instance Settings', page: 'mstpinst', untitled: true, needs: () => true },
     { key: 'mstpif', title: 'MSTP Interface Settings', page: 'mstpif', untitled: true, needs: () => true },
     { key: 'mstpvlan', title: 'VLAN to MSTP Instance', page: 'mstpvlan', untitled: true, needs: () => true },
+    // PVST: each port in one VLAN, and the ports PVST blocked (47-pvst.js).
+    { key: 'pvstif', title: 'PVST Interface Settings', page: 'pvstif', untitled: true, needs: () => true },
+    { key: 'pvstincon', title: 'Inconsistent Port Table', page: 'pvstincon', needs: () => true },
 
     // ---- VLAN Management ----
     { key: 'vlans', title: 'VLAN Table', page: 'vlans',
@@ -1745,6 +1748,9 @@
       needs: (s) => s.health && s.health.scalars && s.health.scalars.vlanVoiceAdminState },
     // ---- Multicast ----
     // One reader; each page leaves out the other protocol's switch-wide rows.
+    // The static multicast groups (49-mcast-groups.js).
+    { key: 'mcmac', title: 'MAC Group Address Table', page: 'mcmac', needs: () => true },
+    { key: 'mcip', title: 'IP Multicast Group Address Table', page: 'mcip', needs: () => true },
     { key: 'multicast', title: 'IGMP and MLD Snooping', page: 'mcast', needs: () => true,
       pages: { mcast: { title: 'IGMP Snooping', hideRows: ['g:mld'] },
         mld: { title: 'MLD Snooping', hideRows: ['g:igmp', 'g:querier'] } } },
@@ -1763,6 +1769,17 @@
         dns: { title: 'DNS Settings', parts: { IPv4: ['', 'DNS Server Table'], IPv6: ['DNS Server Table (IPv6)'] }, hideRows: ['routing'] },
         dnssearch: { title: 'Search List', parts: { IPv4: ['Domain Name Search List Table'] } },
         dnshosts: { title: 'Host Mapping', parts: { IPv4: ['Host Mapping Table'] } } } },
+    // The IPv6 Configuration pages beyond interfaces, addresses and routes
+    // (49-ipv6-config.js), read by the server-side `ipv6cfg` reader.
+    { key: 'v6tunnel', title: 'IPv6 Tunnel', page: 'v6tunnel', needs: () => true },
+    { key: 'v6ra', title: 'Router Advertisement', page: 'v6ra', needs: () => true },
+    { key: 'v6prefix', title: 'IPv6 Prefixes', page: 'v6prefix', needs: () => true },
+    { key: 'v6defrtr', title: 'IPv6 Default Router List', page: 'v6defrtr', needs: () => true },
+    { key: 'v6nbr', title: 'IPv6 Neighbors', page: 'v6nbr', needs: () => true },
+    { key: 'v6preflist', title: 'IPv6 Prefix List', page: 'v6preflist', needs: () => true },
+    { key: 'v6acl', title: 'IPv6 Access List', page: 'v6acl', needs: () => true },
+    { key: 'v6relayg', title: 'Global Destinations', page: 'v6relayg', needs: () => true },
+    { key: 'v6relayif', title: 'Interface Settings', page: 'v6relayif', needs: () => true },
     // Which MAC answers for each IPv4 address, and on which port (37-diagnostics.js).
     { key: 'arp', title: 'ARP', page: 'arp', needs: () => true },
     // The IPv4 routing pages, one card each, from the iprouting reader (49-iprouting.js).
@@ -1812,6 +1829,8 @@
       pages: { aclmac: { title: 'MAC-Based ACL', family: 'mac' }, acl: { title: 'IPv4-Based ACL', family: 'ip' }, aclv6: { title: 'IPv6-Based ACL', family: 'ipv6' } } },
     // What the deny rules dropped, from the Drops reader (39-drops.js).
     { key: 'acldenies', title: 'Packets denied', page: 'acl', size: 'half', needs: () => true },
+    // The IPv4 rules in force on one port (49-acl-if.js).
+    { key: 'aclif', title: 'IPv4 per interface ACL table', page: 'aclif', needs: () => true },
     // Who is on the switch now: this app's sessions, the switch's management
     // sessions and the 802.1X hosts.
     { key: 'auth', title: 'Signed in now', page: 'who', needs: () => true },
@@ -3063,6 +3082,15 @@
     tvaccess: ['interfaces'],
     cpevlan: [],
     tvcustomer: ['interfaces'],
+    v6tunnel: ['interfaces', 'vlans', 'sviAddrs'],
+    v6ra: ['interfaces', 'vlans'],
+    v6prefix: ['interfaces', 'vlans', 'portL2L3'],
+    v6defrtr: ['interfaces', 'vlans', 'portL2L3'],
+    v6nbr: ['interfaces', 'vlans', 'portL2L3'],
+    v6preflist: [],
+    v6acl: [],
+    v6relayg: ['interfaces', 'vlans', 'portL2L3'],
+    v6relayif: ['interfaces', 'vlans', 'portL2L3'],
     fhs: ['vlans'],
     fhspol: ['interfaces', 'vlans'],
     fhsbind: ['interfaces'],
@@ -3077,6 +3105,9 @@
     stackmgmt: ['stack', 'interfaces'],
     locate: ['stack'],
     acldenies: ['interfaces'],
+    aclif: ['aclNames', 'aclAces', 'aclTuples', 'interfaces'],
+    mcmac: ['interfaces'],
+    mcip: ['interfaces'],
     qdrops: [],
     stormdrops: [],
     tcam: [],
@@ -3125,6 +3156,8 @@
     pbroutes: [],
     ipdtmap: [],
     ipdtset: [],
+    pvstif: ['pvstVlans', 'pvstInconsistencies', 'vlans', 'interfaces'],
+    pvstincon: ['pvstInconsistencies', 'interfaces'],
     bluetooth: [],
     cbd: [],
     bonjour: ['sviAddrs', 'interfaces']
@@ -7693,6 +7726,7 @@
     if (paintPagePart(s, key, body, p)) return;
     if (key === 'snmpcfg') { paintSnmpPanel(s, body, p); return; }
     if (key === 'acl') { paintAclPanel(s, body, p); return; }
+    if (key === 'aclif') { paintAclIfPanel(s, body, p); return; }
     if (key === 'arp') { paintArpPanel(s, body, p); return; }
     if (key === 'routing') { paintParts(s, body, p, [['IPv4', paintRoutingPanel], ['IPv6', paintIpv6Panel]]); return; }
     if (key === 'vlans') { paintVlanPanel(s, body, p); return; }
@@ -7720,7 +7754,9 @@
     if (DOS_FILTERS[key]) { paintDosFilterPanel(s, body, p, key); return; }
     if (key === 'gvrp') { paintGvrpPanel(s, body, p); return; }
     if (VLAN_GROUP_PAGES[key]) { paintVlanGroupPanel(s, body, p, key); return; }
+    if (MCAST_GROUP_PAGES.includes(key)) { paintMcastGroupsPanel(s, body, p, key); return; }
     if (VLAN_MORE_PAGES.includes(key)) { paintVlanMorePanel(s, body, p, key); return; }
+    if (V6CFG_PAGES.includes(key)) { paintIpv6ConfigPanel(s, body, p, key); return; }
     if (key === 'fhs') { paintFhsPanel(s, body, p); return; }
     if (key === 'fhspol') { paintFhsPoliciesPanel(s, body, p); return; }
     if (key === 'fhsbind') { paintFhsBindingsPanel(s, body, p); return; }
@@ -7769,6 +7805,8 @@
     if (key === 'mstpinst') { paintMstpInstPanel(s, body, p); return; }
     if (key === 'mstpif') { paintMstpIfPanel(s, body, p); return; }
     if (key === 'mstpvlan') { paintMstpVlanPanel(s, body, p); return; }
+    if (key === 'pvstif') { paintPvstIfPanel(s, body, p); return; }
+    if (key === 'pvstincon') { paintPvstInconPanel(s, body, p); return; }
     if (key === 'timerange') { paintTimeRangePanel(s, body, p); return; }
     if (key === 'recurring') { paintRecurringPanel(s, body, p); return; }
     if (key === 'ripprops') { paintRipPropsPanel(s, body, p); return; }
@@ -9952,6 +9990,8 @@
     const cols = [[QOS_IFPOL.aclIn, 'in'], [QOS_IFPOL.aclOut, 'out'], [QOS_IFPOL.v6In, 'in'], [QOS_IFPOL.v6Out, 'out']];
     try {
       const use = new Map();
+      // And per port: ifIndex -> [{ acl, dir, v6 }] (IPv4 per Interface ACL).
+      const onIf = new Map();
       const walks = await Promise.all(cols.map(([oid]) => apiPost('/api/snmp/walk', { target: s.target, oid, mode: 'getbulk' })));
       walks.forEach((w, i) => {
         if (!w || !w.ok || !w.body || w.body.error) throw new Error('no answer');
@@ -9962,13 +10002,35 @@
           const ifIndex = tail[0], isVlan = String(tail[1]) === String(IFTYPE_VLAN);
           const name = portNameOf(s, ifIndex);
           const where = (isVlan ? 'VLAN ' + name.replace(/^vlan\s*/i, '') : name) + (isVlan ? '' : ' ' + cols[i][1]);
+          if (!isVlan) {
+            if (!onIf.has(String(ifIndex))) onIf.set(String(ifIndex), []);
+            onIf.get(String(ifIndex)).push({ acl: String(acl), dir: cols[i][1], v6: i >= 2 });
+          }
           if (!use.has(String(acl))) use.set(String(acl), []);
           if (use.get(String(acl)).indexOf(where) === -1) use.get(String(acl)).push(where);
         }
       });
       s._aclUse = use;
-    } catch (e) { s._aclUse = null; }
+      s._aclOnIf = onIf;
+    } catch (e) { s._aclUse = null; s._aclOnIf = null; }
+    // The lists a sign-in (802.1X or MAC authentication) put on a port:
+    // rlQosDynamicAclClientTable, indexed ifIndex.MAC.address; empty when
+    // no client has one.
+    try {
+      const w = await apiPost('/api/snmp/walk', { target: s.target, oid: QOS_DYNACL_CLIENT, mode: 'getbulk' });
+      if (!w || !w.ok || !w.body || w.body.error) throw new Error('no answer');
+      const dyn = new Map();
+      for (const r of (w.body.results || [])) {
+        const acl = parseInt(r.value, 10);
+        if (!(acl > 0)) continue;
+        const ifIndex = String(r.oid || '').replace(/^\./, '').slice(QOS_DYNACL_CLIENT.length + 1).split('.')[0];
+        if (!dyn.has(ifIndex)) dyn.set(ifIndex, []);
+        if (dyn.get(ifIndex).indexOf(String(acl)) === -1) dyn.get(ifIndex).push(String(acl));
+      }
+      s._aclDynOnIf = dyn;
+    } catch (e) { s._aclDynOnIf = null; }
     repaintPanel(s, 'acl');
+    repaintPanel(s, 'aclif');
   }
   // "gi1/0/4 in, VLAN 20", or the plain fact when the places are not known.
   function aclUsedOn(s, acl) {
@@ -10433,6 +10495,8 @@
     rowStatus: '1.3.6.1.4.1.9.6.1.101.88.13.1.13'  // rlQosIfPolicyMapStatus (RowStatus)
   };
   const IFTYPE_PORT = 2, IFTYPE_VLAN = 1;
+  // rlQosDynamicAclClientAclIndex: the ACL a client's sign-in put on a port.
+  const QOS_DYNACL_CLIENT = '1.3.6.1.4.1.9.6.1.101.249.2.1.6';
 
   // Read the current binding for an interface (ifIndex + ifType). Returns
   // { inAcl, outAcl, defIn, defOut, v6In, v6Out } as numbers (ACL index /
@@ -12162,10 +12226,12 @@
     // No panel of its own: the CDP Interface Settings, Local Information and Statistics pages draw from it.
     cdpsettings: { state: '_cdp', url: '/api/cdp/status', collected: 'cdpsettings', words: 'the CDP settings' },
     vlanmore: { state: '_vlm', url: '/api/vlan-more/status', collected: 'vlanMore', words: 'the private VLAN, multicast TV VLAN and VLAN translation settings' },
+    mcastgroups: { state: '_mcg', url: '/api/mcast-groups/status', collected: 'mcastGroups', words: 'the static multicast groups' },
     // No panel of its own: Bluetooth Settings, Cisco Business Dashboard Settings and Discovery - Bonjour draw from it.
     adminextras: { state: '_adminx', url: '/api/admin-extras/status', collected: 'adminExtras', words: 'the Bluetooth, Dashboard and Bonjour settings' },
     // No panel of its own: the Smartport Properties, Smartport Type Settings and Interface Settings pages draw from it.
     smartport: { state: '_smartport', url: '/api/smartport/status', collected: 'smartport', words: 'the Smartport settings' },
+    ipv6cfg: { state: '_v6cfg', url: '/api/ipv6-config/status', collected: 'ipv6cfg', words: 'the IPv6 configuration' },
     // No panel of its own: the RIPv2, Access List, ARP Proxy, Policy Based Routing and IPDT pages draw from it.
     iprouting: { state: '_iprt', url: '/api/ip-routing/status', collected: 'iprouting', words: 'the IPv4 routing settings' }
   };
@@ -20755,16 +20821,19 @@
         { title: 'Customer Port Multicast TV VLAN', kids: [['cpevlan', 'CPE VLAN to VLAN'], ['tvcustomer', 'Port Multicast VLAN Membership']] }] },
       { title: 'Spanning Tree', kids: [['stp', 'STP Status & Global Settings'], ['stpif', 'STP Interface Settings'],
         { title: 'MSTP', kids: [['mstpprops', 'MSTP Properties'], ['mstpinst', 'MSTP Instance Settings'], ['mstpif', 'MSTP Interface Settings'], ['mstpvlan', 'VLAN to MSTP Instance']] },
-        { title: 'PVST', kids: [['pvstvlan', 'PVST VLAN Settings']] }] },
+        { title: 'PVST', kids: [['pvstvlan', 'PVST VLAN Settings'], ['pvstif', 'PVST Interface Settings'], ['pvstincon', 'PVST Inconsistent Ports']] }] },
       { title: 'MAC Address Tables', kids: [['macaging', 'Dynamic Address Settings'], ['mac', 'Dynamic Addresses'], ['macreserved', 'Reserved MAC Addresses']] },
-      { title: 'Multicast', kids: [
+      { title: 'Multicast', kids: [['mcmac', 'MAC Group Address'], ['mcip', 'IP Multicast Group Address'],
         { title: 'IPv4 Multicast Configuration', kids: [['mcast', 'IGMP Snooping']] },
         { title: 'IPv6 Multicast Configuration', kids: [['mld', 'MLD Snooping']] }] },
       { title: 'IPv4 Configuration', kids: [['ipv4', 'IPv4 Interface'], ['ipv4routes', 'IPv4 Static Routes'], ['ipv4fwd', 'IPv4 Forwarding Table'],
         { title: 'RIPv2', kids: [['ripprops', 'RIPv2 Properties'], ['ripset', 'RIPv2 Settings'], ['ripstats', 'RIPv2 Statistics'], ['rippeers', 'RIPv2 Peer Router Database']] },
         { title: 'Access List', kids: [['stdacl', 'Access List Settings'], ['stdaclsrc', 'Source IPv4 Address List']] },
         ['arp', 'ARP'], ['arpproxy', 'ARP Proxy'], ['dhcpsrv', 'DHCP Snooping/Relay']] },
-      { title: 'IPv6 Configuration', kids: [['ipv6', 'IPv6 Interfaces'], ['ipv6addr', 'IPv6 Addresses'], ['ipv6routes', 'IPv6 Routes']] },
+      { title: 'IPv6 Configuration', kids: [['ipv6', 'IPv6 Interfaces'], ['v6tunnel', 'IPv6 Tunnel'], ['ipv6addr', 'IPv6 Addresses'],
+        { title: 'IPv6 Router Configuration', kids: [['v6ra', 'Router Advertisement'], ['v6prefix', 'IPv6 Prefixes']] },
+        ['v6defrtr', 'IPv6 Default Router List'], ['v6nbr', 'IPv6 Neighbors'], ['v6preflist', 'IPv6 Prefix List'], ['v6acl', 'IPv6 Access List'], ['ipv6routes', 'IPv6 Routes'],
+        { title: 'DHCPv6 Relay', kids: [['v6relayg', 'Global Destinations'], ['v6relayif', 'Interface Settings']] }] },
       { title: 'General IP Configuration', kids: [
         { title: 'Policy Based Routing', kids: [['routemaps', 'Route Maps'], ['rmbind', 'Route Map Binding'], ['pbroutes', 'Policy Based Routes']] },
         { title: 'DNS', kids: [['dns', 'DNS Settings'], ['dnssearch', 'Search List'], ['dnshosts', 'Host Mapping']] },
@@ -20779,7 +20848,7 @@
         { title: 'Denial of Service Prevention', kids: [['dos', 'Security Suite Settings'], ['dosmartian', 'Martian Addresses'],
           ['dossyn', 'SYN Filtering'], ['dosrate', 'SYN Rate Protection'], ['dosicmp', 'ICMP Filtering'], ['dosfrag', 'IP Fragments Filtering']] },
         { title: 'IPv6 First Hop Security', kids: [['fhs', 'FHS Settings'], ['fhsbind', 'Neighbor Binding Table'], ['fhsstats', 'FHS Statistics']] }] },
-      { title: 'Access Control', kids: [['aclmac', 'MAC-Based ACL'], ['acl', 'IPv4-Based ACL'], ['aclv6', 'IPv6-Based ACL']] },
+      { title: 'Access Control', kids: [['aclmac', 'MAC-Based ACL'], ['acl', 'IPv4-Based ACL'], ['aclv6', 'IPv6-Based ACL'], ['aclif', 'IPv4 per Interface ACL']] },
       { title: 'Quality of Service', kids: [
         { title: 'General', kids: [['qos', 'QoS Properties'], ['qoscos', 'CoS/802.1p to Queue'], ['qosdscp', 'DSCP to Queue'],
           ['qosvlanrate', 'VLAN Ingress Rate Limit'], ['qosiscsi', 'iSCSI']] },
@@ -20871,6 +20940,8 @@
     mstpif: { title: 'MSTP Interface Settings' },
     mstpvlan: { title: 'VLAN to MSTP Instance' },
     pvstvlan: { title: 'PVST VLAN Settings' },
+    pvstif: { title: 'PVST Interface Settings' },
+    pvstincon: { title: 'PVST Inconsistent Ports' },
     macaging: { title: 'Dynamic Address Settings' },
     mac: { title: 'Dynamic Addresses' },
     macreserved: { title: 'Reserved MAC Addresses' },
@@ -20894,6 +20965,15 @@
     routemaps: { title: 'Route Maps' },
     rmbind: { title: 'Route Map Binding' },
     pbroutes: { title: 'Policy Based Routes' },
+    v6tunnel: { title: 'IPv6 Tunnel' },
+    v6ra: { title: 'Router Advertisement' },
+    v6prefix: { title: 'IPv6 Prefixes' },
+    v6defrtr: { title: 'IPv6 Default Router List' },
+    v6nbr: { title: 'IPv6 Neighbors' },
+    v6preflist: { title: 'IPv6 Prefix List' },
+    v6acl: { title: 'IPv6 Access List' },
+    v6relayg: { title: 'Global Destinations' },
+    v6relayif: { title: 'Interface Settings' },
     dns: { title: 'DNS Settings' },
     dnssearch: { title: 'Search List' },
     dnshosts: { title: 'Host Mapping' },
@@ -20923,6 +21003,9 @@
     aclmac: { title: 'MAC-Based ACL' },
     acl: { title: 'IPv4-Based ACL' },
     aclv6: { title: 'IPv6-Based ACL' },
+    aclif: { title: 'IPv4 per Interface ACL' },
+    mcmac: { title: 'MAC Group Address' },
+    mcip: { title: 'IP Multicast Group Address' },
     qos: { title: 'QoS Properties' },
     qoscos: { title: 'CoS/802.1p to Queue' },
     qosdscp: { title: 'DSCP to Queue' },
@@ -22001,6 +22084,11 @@
     acl: 'acl ace access-list permit deny filter block',
     aclmac: 'acl ace access-list permit deny filter block mac',
     aclv6: 'acl ace access-list permit deny filter block ipv6',
+    aclif: 'acl ace access-list permit deny filter interface port rules',
+    pvstif: 'pvst stp spanning tree port cost priority designated',
+    pvstincon: 'pvst stp spanning tree inconsistent blocked',
+    mcmac: 'multicast static group mac bridge',
+    mcip: 'multicast static group ip igmp bridge',
     stpif: 'stp portfast bpdu guard edge port cost',
     qos: 'qos cos dscp priority queues trust',
     snmp: 'community trap traps snmpv3',
@@ -22069,7 +22157,7 @@
     }
     const extra = [['Save to startup', 'config'], ['Download the configuration', 'cfgdl'], ['show tech-support', 'cfgdl'], ['Install firmware', 'firmware'],
       ['Time zone', 'system'], ['Summer time', 'system'], ['SNTP', 'sntpuni'], ['Time servers', 'sntpuni'], ['Clock source', 'system'], ['Poll interval', 'sntpuni'], ['SNTP authentication', 'sntpauth'], ['SNTP multicast and anycast', 'sntpmulti'], ['Local users', 'users'], ['Management access list', 'mgmtrules'], ['Plug and Play', 'pnp'], ['Restore a configuration', 'cfghist'], ['SSH and Telnet', 'tcpudp'], ['Communities', 'snmp'], ['Notification recipients', 'snmpnotify'], ['SNMPv3 users', 'snmpusers'], ['SNMPv3 groups', 'snmpgroups'],
-      ['RADIUS', 'dot1x'], ['TACACS+', 'dot1x'], ['802.1X', 'dot1x'], ['PortFast', 'stpif'], ['BPDU guard', 'stpif'], ['Static routes', 'ipv4routes'], ['Routing table', 'ipv4fwd'], ['IPv6 routes', 'ipv6routes'], ['IPv6 addresses', 'ipv6addr'], ['Default gateway', 'ipv4'],
+      ['RADIUS', 'dot1x'], ['TACACS+', 'dot1x'], ['802.1X', 'dot1x'], ['PortFast', 'stpif'], ['BPDU guard', 'stpif'], ['Static routes', 'ipv4routes'], ['Routing table', 'ipv4fwd'], ['IPv6 routes', 'ipv6routes'], ['IPv6 addresses', 'ipv6addr'], ['ISATAP', 'v6tunnel'], ['DHCPv6 relay', 'v6relayg'], ['Neighbor discovery', 'v6nbr'], ['Default gateway', 'ipv4'],
       ['Name servers', 'dns'], ['LLDP', 'neighbors'], ['CDP', 'cdp'], ['Energy saving (EEE)', 'green'], ['Error recovery', 'errrec'], ['Loopback detection', 'loopback'], ['Jumbo frames', 'ports'], ['MAC address table', 'mac'], ['Static MAC address', 'mac'], ['Storm control', 'portsec'], ['Port lock', 'portsec'], ['Port VLAN membership', 'vlanports'],
       ['IGMP snooping', 'mcast'], ['MLD snooping', 'mld'], ['Phone makers (OUI)', 'voice'], ['Trusted ports', 'dhcpsrv'], ['ARP inspection', 'dhcpsrv'], ['DHCP snooping', 'dhcpsrv'], ['IP source guard', 'dhcpsrv'], ['DHCP relay', 'dhcpsrv'], ['DHCP servers', 'dhcpsrv'], ['SYN flood', 'dos'], ['Martian addresses', 'dosmartian'], ['RA guard', 'fhs'], ['DHCPv6 guard', 'fhs'], ['ND inspection', 'fhs'], ['Neighbor binding', 'fhs'], ['IPv6 source guard', 'fhs'],
       ['CoS to queue', 'qoscos'], ['DSCP to queue', 'qosdscp'], ['Rate limit', 'qosvlanrate'], ['Class maps', 'qosclass'], ['Policy maps', 'qospolicy'], ['Policers', 'qospolicer'], ['Reboot later', 'reboot'], ['Wireshark capture', 'capture'], ['RMON alarms', 'monitor'], ['Port history', 'monitor'], ['sFlow', 'sflow'], ['SSH', 'connection'], ['Console cable', 'connection'],
@@ -25987,6 +26075,158 @@
   }
 
   // =================================================================
+  // 47-pvst.js: Spanning Tree > PVST, the two pages the switch's own web
+  // page has beside PVST VLAN Settings: PVST Interface Settings (every
+  // port's spanning tree in one VLAN, read when the page shows that VLAN
+  // from /api/stp/pvst-ports, reads/pvst.go) and PVST Inconsistent Ports
+  // (the health read's rlBrgPvstInconsistencyPortTable).
+  // =================================================================
+
+  // s._pvstPorts = { vlan, data: { vlan, ports: [{ ifIndex, enabled,
+  //   pathCost, priority, state, role, mode, designatedCost,
+  //   designatedBridge, designatedPort, forwardTransitions, edge }] },
+  //   loading }
+  SHARES_READER.pvstif = ['stpsettings'];
+  KEYED_PANELS.add('pvstif');
+  KEYED_PANELS.add('pvstincon');
+
+  // A health cell's raw value (its display is for people).
+  const pvstRaw = (c) => (c == null ? '' : (typeof c === 'object' ? c.value : c));
+  const PVST_MODE_WORDS = { stp: 'STP', rstp: 'RSTP', pvst: 'PVST', rpvst: 'RPVST' };
+
+  // The VLANs PVST runs in: the switch's own list (rlBrgPvstOperVlanTable),
+  // else the VLANs the switch has.
+  function pvstVlanIds(s) {
+    const h = s.health || {};
+    let ids = (h.pvstVlans || []).map((v) => Number(pvstRaw(v.rlBrgPvstOperVlanId) || v.index));
+    if (!ids.length) ids = (h.vlans || []).map((v) => Number(v.index));
+    return Array.from(new Set(ids.filter((n) => Number.isInteger(n) && n >= 1))).sort((a, b) => a - b);
+  }
+
+  // One VLAN's ports, read once when the page shows it and again after a
+  // change. Resolves when it lands, then repaints the card.
+  function pvstPortsLoad(s, vlan) {
+    const st = s._pvstPorts = s._pvstPorts && s._pvstPorts.vlan === vlan ? s._pvstPorts : { vlan };
+    if (st.loading) return st.loading;
+    st.loading = sidePost('/api/stp/pvst-ports', { target: s.target, vlan })
+      .then((b) => { st.data = (b && !b.error) ? b : { error: (b && b.error) || 'no answer' }; })
+      .finally(() => { st.loading = null; repaintPanel(s, 'pvstif'); });
+    return st.loading;
+  }
+
+  // Each port's inconsistency in a VLAN, from the health read.
+  function pvstInconsistencyOf(s, vlan, ifIndex) {
+    for (const r of (s.health && s.health.pvstInconsistencies) || []) {
+      if (Number(pvstRaw(r.vlan)) === vlan && Number(pvstRaw(r.port)) === Number(ifIndex)) return String(cellValue(r.state));
+    }
+    return '';
+  }
+
+  function pvstPortTab(s, d0, vlan, r, name) {
+    return { label: 'Interface Settings', fill: (pane) => {
+      // The settings as read now: the button may be older than the last change.
+      const d = (s[SERVER_PANELS.stpsettings.state] || {}).data || d0;
+      const sec = formSection(name + ' in VLAN ' + vlan);
+      const set = (d.ports || []).find((x) => Number(x.ifIndex) === Number(r.ifIndex)) || {};
+      const vrow = (d.vlans || []).find((v) => Number(v.vlan) === vlan);
+      const own = vrow && (vrow.ports || []).find((x) => Number(x.port) === Number(set.port));
+      const curPri = vlan === 1 ? set.priority : (own ? own.priority : null);
+      const curCost = vlan === 1 ? set.adminCost : (own ? own.cost : null);
+      const pri = selectInput(portPriorityOptions(), String(curPri == null ? (r.priority == null ? 128 : r.priority) : curPri));
+      pri.setAttribute('aria-label', 'Interface priority');
+      const cost = textInput(curCost ? String(curCost) : '', 'e.g. 20000'); cost.size = 10;
+      cost.setAttribute('aria-label', 'Port cost');
+      sec.body.appendChild(field('Interface Priority', pri));
+      sec.body.appendChild(field(vlan === 1 ? 'Port Cost (0 is automatic)' : 'Port Cost', cost));
+      sec.body.appendChild(el('div', 'card-sub', vlan === 1
+        ? 'For VLAN 1 these are the port’s own spanning tree settings, the ones STP Interface Settings shows.'
+        : (own ? 'The port has its own cost and priority in this VLAN.' : 'The port uses its own settings in this VLAN until a cost and priority are set here.')));
+      const close = closePopoutOf(pane);
+      const after = () => { close(); if (s._pvstPorts) s._pvstPorts.data = null; pvstPortsLoad(s, vlan); };
+      const { actions, apply } = applyActions('Apply');
+      apply.addEventListener('click', (e) => {
+        const c = cost.value.trim() === '' ? 0 : Number(cost.value);
+        if (vlan === 1) {
+          if (!Number.isInteger(c) || c < 0 || c > 200000000) { toast('The port cost is a whole number from 0 to 200000000; 0 means automatic.', 'error'); return; }
+          panelWrite('stpsettings', e.currentTarget, s, '/api/stp/port', { port: set.port, priority: Number(pri.value), cost: c }, 'Apply', after);
+          return;
+        }
+        if (!Number.isInteger(c) || c < 1 || c > 200000000) { toast('The port cost is a whole number from 1 to 200000000.', 'error'); return; }
+        panelWrite('stpsettings', e.currentTarget, s, '/api/stp/vlan-port', { vlan, port: set.port, cost: c, priority: Number(pri.value) }, 'Apply', after);
+      });
+      if (vlan !== 1 && own) {
+        const back = actBtnConfirm('Use the port’s settings', (e) => panelWrite('stpsettings', e.currentTarget, s, '/api/stp/vlan-port',
+          { vlan, port: set.port, clear: true }, 'Use the port’s settings', after), 'danger', 'Remove ' + name + '’s own cost and priority in VLAN ' + vlan);
+        actions.appendChild(back);
+      }
+      sec.body.appendChild(actions);
+      pane.appendChild(sec.sec);
+    } };
+  }
+
+  function paintPvstIfPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = readerReady(s, body, p, 'stpsettings', 'the PVST interface settings');
+    if (!d) return;
+    const ids = pvstVlanIds(s);
+    if (ids.length && !ids.includes(p._pvstVlan)) p._pvstVlan = ids[0];
+    const vlan = p._pvstVlan;
+    const st = s._pvstPorts && s._pvstPorts.vlan === vlan ? s._pvstPorts : null;
+    const got = st && st.data;
+    const shape = !ids.length ? 'none' : ids.join(',') + '|' + vlan + '|' + (!got ? 'wait' : (got.error ? 'error' : 'ready')) + '|' + d.mode;
+    if (gateMoved(s, p, 'pvstif', shape)) return;
+    if (!ids.length) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch reports no VLAN.')); return; }
+    if (!s._ktReconcile) {
+      if (d.mode !== 'pvst' && d.mode !== 'rapid-pvst') {
+        const note = el('div', 'card-sub', 'The switch runs ' + (STP_MODE_WORDS[d.mode] || d.mode || 'another mode') +
+          '. These settings are kept and take effect when the spanning tree mode is Per VLAN STP or Rapid Per VLAN STP. ');
+        note.appendChild(openPageLink(s, 'stp'));
+        body.appendChild(note);
+      }
+      const sel = selectInput(ids.map((n) => ({ value: String(n), label: String(n) })), String(vlan));
+      sel.setAttribute('aria-label', 'VLAN ID');
+      sel.addEventListener('change', () => { p._pvstVlan = Number(sel.value); repaintPanel(s, p.key); });
+      body.appendChild(field('VLAN ID equals to', sel));
+      if (!got || (Date.now() - (st.at || 0) > 30000 && !st.loading)) {
+        if (st) st.at = Date.now(); else s._pvstPorts = { vlan, at: Date.now() };
+        pvstPortsLoad(s, vlan);
+      }
+    }
+    if (!got) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Reading VLAN ' + vlan + '’s ports…')); return; }
+    if (got.error) { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', 'Could not read VLAN ' + vlan + '’s ports: ' + got.error)); return; }
+    const n = (v) => (v == null ? '' : String(v));
+    mountInto(body, s, p, 'pvst:if:' + vlan, ['Interface', 'Priority', 'Port Cost', 'State', 'Role', 'Mode', 'Inconsistency',
+      'Designated Bridge ID', 'Designated Port ID', 'Designated Cost', 'Forward Transitions', ''], (got.ports || []).map((r) => {
+      const name = portNameOf(s, r.ifIndex);
+      return {
+        key: 'pv:' + vlan + ':' + r.ifIndex,
+        cells: [{ v: name }, { v: n(r.priority) }, { v: n(r.pathCost) },
+          { v: MSTP_STATE_WORDS[r.state] || n(r.state) }, { v: MSTP_ROLE_WORDS[r.role] || n(r.role) },
+          { v: PVST_MODE_WORDS[r.mode] || n(r.mode) }, { v: pvstInconsistencyOf(s, vlan, r.ifIndex) },
+          { v: n(r.designatedBridge), mono: true }, { v: n(r.designatedPort), mono: true },
+          { v: n(r.designatedCost) }, { v: n(r.forwardTransitions) },
+          { cellNode: actGroup([actBtn('Edit', () => openTabbedPopout(s, name + ' · VLAN ' + vlan, [pvstPortTab(s, d, vlan, r, name)], []), null,
+            'Change ' + name + ' in VLAN ' + vlan)]), sig: 'pe:' + JSON.stringify([r.priority, r.pathCost]) }]
+      };
+    }));
+    if (!s._ktReconcile && vlan === 1) body.appendChild(el('div', 'card-sub', 'For VLAN 1, these settings use the port’s classic STP values.'));
+  }
+
+  function paintPvstInconPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const rows = (s.health && s.health.pvstInconsistencies) || [];
+    if (gateMoved(s, p, 'pvstincon', rows.length ? 'rows' : 'none')) return;
+    if (!rows.length) {
+      if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No port is inconsistent: PVST has blocked no port for a port type or PVID mismatch.'));
+      return;
+    }
+    mountInto(body, s, p, 'pvst:incon', ['VLAN ID', 'Interface Name', 'Inconsistency'], rows.map((r, i) => ({
+      key: 'pi:' + pvstRaw(r.vlan) + ':' + pvstRaw(r.port) + ':' + i,
+      cells: [{ v: String(pvstRaw(r.vlan)) }, { v: portNameOf(s, pvstRaw(r.port)) }, { v: String(cellValue(r.state)) }]
+    })));
+  }
+
+  // =================================================================
   // 47-vlan-more.js: the switch's VLAN Management pages VLAN Translation
   // (VLAN Mapping, Protocol Handling), Private VLAN Settings, Access Port
   // Multicast TV VLAN and Customer Port Multicast TV VLAN. All draw from the
@@ -26450,6 +26690,88 @@
             'Clear the CDP counters of ' + name), '', 'Clear ' + name + '’s CDP counters')]), sig: 'cs:' + JSON.stringify(t) }]
       };
     }));
+  }
+
+  // =================================================================
+  // 49-acl-if.js: Access Control > IPv4 per Interface ACL, as the switch's
+  // own web page has it: pick a port or LAG and see the IPv4 rules in force
+  // there, from the list bound to it (rlQosIfPolicyTable) and any list a
+  // sign-in put on it (rlQosDynamicAclClientTable). Read-only; the lists
+  // are changed on IPv4-Based ACL and bound from a port's ACL tab.
+  // =================================================================
+
+  KEYED_PANELS.add('aclif');
+
+  const ACL_DIR_WORDS = { in: 'Ingress', out: 'Egress' };
+
+  // The ports and LAGs, for the picker.
+  function aclIfOptions(s) {
+    const ids = ((s.health && s.health.interfaces) || []).map((x) => Number(x.index)).filter((i) => i > 0 && i < 2000).sort((x, y) => x - y);
+    return ids.map((i) => ({ label: portNameOf(s, i), value: String(i) }));
+  }
+
+  // The IPv4 lists on one interface: [{ acl, dir, from }] where from is
+  // 'bound' or 'sign-in'.
+  function aclIfLists(s, ifIndex) {
+    const out = [];
+    for (const x of (s._aclOnIf && s._aclOnIf.get(String(ifIndex))) || []) if (!x.v6) out.push({ acl: x.acl, dir: x.dir, from: 'bound' });
+    for (const a of (s._aclDynOnIf && s._aclDynOnIf.get(String(ifIndex))) || []) out.push({ acl: a, dir: 'in', from: 'sign-in' });
+    return out;
+  }
+
+  function paintAclIfPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    if (!s.target) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Add SNMP credentials for this switch first.')); return; }
+    if (!s._ktReconcile && (s._aclOnIf === undefined || Date.now() - (s._aclIfAt || 0) > 30000)) {
+      s._aclIfAt = Date.now();
+      if (!aclLoaded(s)) ensureAclLoaded(s);
+      aclUseRefresh(s);
+    }
+    const opts = aclIfOptions(s);
+    if (opts.length && !opts.some((o) => o.value === p._aclIf)) p._aclIf = opts[0].value;
+    const ready = aclLoaded(s) && s._aclOnIf !== undefined;
+    const lists = ready ? aclIfLists(s, p._aclIf) : [];
+    const shape = (ready ? (s._aclOnIf === null ? 'error' : 'ready') : 'wait') + '|' + opts.length + '|' + p._aclIf + '|' + lists.length;
+    if (gateMoved(s, p, 'aclif', shape)) return;
+    if (!opts.length) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch reports no ports.')); return; }
+    if (!s._ktReconcile) {
+      const sel = selectInput(opts, p._aclIf);
+      sel.setAttribute('aria-label', 'Interface');
+      sel.addEventListener('change', () => { p._aclIf = sel.value; repaintPanel(s, p.key); });
+      body.appendChild(field('Interface equals to', sel));
+    }
+    if (!ready) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Waiting for data…')); return; }
+    if (s._aclOnIf === null) { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', 'Could not read which lists the ports use.')); return; }
+    const name = portNameOf(s, p._aclIf);
+    if (!lists.length) {
+      if (!s._ktReconcile) {
+        const none = el('div', 'card-sub', 'No IPv4 access list filters ' + name + '. A list is put on a port from the port’s ACL tab, or on a VLAN from VLAN Settings. ');
+        none.appendChild(openPageLink(s, 'acl'));
+        body.appendChild(none);
+      }
+      return;
+    }
+    const model = aclModel(s.health);
+    const rows = [];
+    for (const x of lists) {
+      const acl = model.byIdx.get(x.acl);
+      const aclName = acl ? acl.name : 'list ' + x.acl;
+      const where = ACL_DIR_WORDS[x.dir] + (x.from === 'sign-in' ? ' (from a sign-in)' : '');
+      if (!acl || !acl.aceList.length) {
+        rows.push({ key: 'ai:' + x.acl + ':' + x.dir + ':none', cells: [{ v: aclName, mono: true }, { v: where }, { v: '' }, { v: acl ? 'No rules' : 'Not read' }, { v: '' }, { v: '' }, { v: '' }, { v: '' }] });
+        continue;
+      }
+      for (const ace of acl.aceList) {
+        const v = aclRuleView(ace, model.tupleMap);
+        rows.push({ key: 'ai:' + x.acl + ':' + x.dir + ':' + ace.idx, cells: [
+          { v: aclName, mono: true }, { v: where }, { v: String(ace.idx) },
+          { cellNode: el('span', 'pill ' + (v.isPermit ? 'good' : 'idle'), v.action), sig: 'a:' + v.action },
+          { v: v.proto }, { v: v.src }, { v: v.dst }, { v: v.extra.join(', ') || '—' }] });
+      }
+    }
+    mountInto(body, s, p, 'aclif:' + p._aclIf, ['ACL Name', 'Direction', 'Priority', 'Action', 'Protocol', 'Source', 'Destination', 'Other'], rows);
+    if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The rules are checked in priority order; a packet no rule matches gets the list’s default action. ' +
+      'Change the rules on IPv4-Based ACL.'));
   }
 
   // =================================================================
@@ -27324,6 +27646,634 @@
   }
 
   // =================================================================
+  // 49-ipv6-config.js: the switch's IPv6 Configuration pages IPv6 Tunnel,
+  // Router Advertisement, IPv6 Prefixes, IPv6 Default Router List, IPv6
+  // Neighbors, IPv6 Prefix List, IPv6 Access List and both DHCPv6 Relay
+  // pages (Global Destinations, Interface Settings). All draw from the
+  // `ipv6cfg` reader (/api/ipv6-config/status) and write through
+  // /api/ipv6-config/* (go/internal/reads/ipv6cfg_write.go).
+  // =================================================================
+
+  const V6CFG_PAGES = ['v6tunnel', 'v6ra', 'v6prefix', 'v6defrtr', 'v6nbr', 'v6preflist', 'v6acl', 'v6relayg', 'v6relayif'];
+  for (const k of V6CFG_PAGES) { SHARES_READER[k] = ['ipv6cfg']; KEYED_PANELS.add(k); }
+
+  // The ISATAP tunnel's ifIndex: tunnel 1 (the switch has only the one).
+  const V6C_TUNNEL = 3000;
+  const V6C_INFINITE = 4294967295;
+  const v6cName = (s, ifx) => (Number(ifx) === V6C_TUNNEL ? 'ISATAP Tunnel 1' : l3Iface(s, ifx).name);
+  const v6cWrite = (btn, s, path, body, label, done) => panelWrite('ipv6cfg', btn, s, '/api/ipv6-config/' + path, body, label, done);
+  const v6cYes = (on, yes, no) => (on == null ? 'Not reported' : (on ? yes : no));
+
+  function paintIpv6ConfigPanel(s, body, p, key) {
+    if (!s._ktReconcile) clear(body);
+    const d = readerReady(s, body, p, 'ipv6cfg', 'the IPv6 configuration');
+    if (!d) return;
+    if (key === 'v6tunnel') paintV6Tunnel(s, body, p, d);
+    else if (key === 'v6ra') paintV6RouterAdvert(s, body, p, d);
+    else if (key === 'v6prefix') paintV6Prefixes(s, body, p, d);
+    else if (key === 'v6defrtr') paintV6DefaultRouters(s, body, p, d);
+    else if (key === 'v6nbr') paintV6Neighbors(s, body, p, d);
+    else if (key === 'v6preflist') paintV6PrefixLists(s, body, p, d);
+    else if (key === 'v6acl') paintV6AccessLists(s, body, p, d);
+    else if (key === 'v6relayg') paintV6RelayGlobal(s, body, p, d);
+    else if (key === 'v6relayif') paintV6RelayInterfaces(s, body, p, d);
+  }
+
+  // The interfaces an IPv6 form offers: VLAN interfaces and routed ports,
+  // and the ISATAP tunnel when there is one.
+  function v6cIfaces(s, d, tunnel) {
+    const out = v6Interfaces(s).map((x) => ({ label: x.name, value: String(x.ifIndex) }));
+    if (tunnel && d.tunnel) out.push({ label: 'ISATAP Tunnel 1', value: String(V6C_TUNNEL) });
+    return out;
+  }
+
+  // A popout with one tab, the form `fill(sec, pane, close)` builds into
+  // a section named `title`.
+  function v6cForm(s, title, tab, fill) {
+    openTabbedPopout(s, title, [{ label: tab, fill: (pane, close) => {
+      const sec = formSection(tab);
+      pane.appendChild(sec.sec);
+      fill(sec, pane, close || closePopoutOf(pane));
+    } }], []);
+  }
+  // The form's Apply button and message line; run(btn) on a click.
+  function v6cApply(sec, run) {
+    const { actions, apply, msg } = applyActions('Apply');
+    apply.addEventListener('click', (e) => run(e.currentTarget));
+    sec.body.appendChild(actions);
+    sec.body.appendChild(msg);
+  }
+  // One "Enable" tick box, as the switch's forms have them.
+  function v6cTick(on, label) {
+    return checkPick([{ label: 'Enable', value: '1' }], on ? ['1'] : [], label);
+  }
+  // A radio pair as the switch's forms have it: a preset ("Use Default",
+  // "Infinite", "No Limit") worth `preset`, or User Defined with a box.
+  // value() is the preset, a whole number in min..max, or undefined.
+  function v6cPair(label, presetLabel, preset, current, min, max, dflt) {
+    const box = numberBox(current === preset || current == null ? (dflt != null ? dflt : '') : current, min, max, label);
+    const pick = radioPick([{ value: 'preset', label: presetLabel }, { value: 'user', label: 'User Defined', extra: box }],
+      current === preset || current == null ? 'preset' : 'user', label);
+    const f = field(label, pick.node);
+    const hint = rangeHint(min, max, dflt);
+    if (hint) f.appendChild(hint);
+    const value = () => {
+      if (pick.value() === 'preset') return preset;
+      const n = Number(box.value);
+      return box.value !== '' && Number.isInteger(n) && n >= min && n <= max ? n : undefined;
+    };
+    return { node: f, value, user: () => pick.value() === 'user' };
+  }
+  // A list name: one of the lists there are, or a new one.
+  function v6cListPick(names, current, what) {
+    const sel = selectInput(names.map((n) => ({ label: n, value: n })), current || names[0] || '');
+    sel.setAttribute('aria-label', 'Existing list');
+    const box = textInput('', ''); box.maxLength = 32; box.size = 24; box.setAttribute('aria-label', 'New list name');
+    const opts = [];
+    if (names.length) opts.push({ value: 'old', label: 'Use existing list', extra: sel });
+    opts.push({ value: 'new', label: 'Create new list', extra: box });
+    const pick = radioPick(opts, names.length ? 'old' : 'new', what);
+    return { node: pick.node, value: () => (pick.value() === 'old' ? sel.value : box.value.trim()) };
+  }
+  function v6cEmpty(s, body, text) { if (!s._ktReconcile) body.appendChild(el('div', 'empty-state', text)); }
+
+  // ---- IPv6 Tunnel ----
+
+  function v6cTunnelSource(t) {
+    if (!t) return '';
+    if (t.source === 'manual') return 'Manual: ' + (t.manualAddress || t.localAddress || '');
+    return 'Auto' + (t.localAddress && t.localAddress !== '0.0.0.0' ? ' (' + t.localAddress + ')' : '');
+  }
+
+  function paintV6Tunnel(s, body, p, d) {
+    const t = d.tunnel;
+    const isa = d.isatap || {};
+    if (gateMoved(s, p, 'v6tunnel', [!!t])) return;
+    const rows = [];
+    if (!t) {
+      rows.push(settingRow('create', 'ISATAP tunnel', 'Carries IPv6 across an IPv4 network to ISATAP hosts. The switch has one, tunnel 1; there is none yet.',
+        { cellNode: actGroup([actBtn('Create ISATAP Tunnel', () => v6cTunnelForm(s, d, null), null, 'Create the ISATAP tunnel')]), sig: 'none' }));
+    } else {
+      const src = t.source === 'interface' ? 'Interface: ' + l3Iface(s, t.sourceIfIndex).name : v6cTunnelSource(t);
+      rows.push(settingRow('num', 'Tunnel number', 'The switch has one ISATAP tunnel.', { v: '1' }));
+      rows.push(settingRow('type', 'Tunnel type', 'ISATAP: IPv6 inside IPv4, to hosts that find the router by its name.', { v: 'ISATAP' }));
+      rows.push(settingRow('src', 'Source IPv4 address', 'The IPv4 address the tunnel’s packets leave from: picked by the switch (Auto), typed in, or that of an interface.',
+        { cellNode: actGroup([el('span', 'set-value', src), actBtn('Edit', () => v6cTunnelForm(s, d, t), null, 'Change the tunnel')]), sig: 'src:' + src }));
+      rows.push(settingRow('name', 'ISATAP router name', 'The name ISATAP hosts look up in DNS to find this router.',
+        { v: t.routerName || 'ISATAP', sig: 'n:' + t.routerName }));
+      rows.push(settingRow('del', 'Delete tunnel', 'Removes the ISATAP tunnel and its IPv6 settings.',
+        { cellNode: actGroup([actBtnConfirm('Delete', (e) => v6cWrite(e.currentTarget, s, 'tunnel/delete', {}, 'Delete the ISATAP tunnel'), 'danger',
+          'Delete the ISATAP tunnel', { confirmText: 'Tap again to delete' })]), sig: 'del' }));
+    }
+    mountSettings(body, s, p, 'v6tunnel:rows', rows);
+    if (!s._ktReconcile) body.appendChild(subHead('Parameters', '').node);
+    mountSettings(body, s, p, 'v6tunnel:params', [
+      settingRow('rs', 'ISATAP solicitation interval', 'How often the tunnel asks the ISATAP routers for router advertisements.',
+        { cellNode: numberSet(isa.solicitationInterval, 10, 3600, (n, btn) => v6cWrite(btn, s, 'tunnel/change', { solicitationInterval: n }, 'Set the solicitation interval'),
+          'ISATAP Solicitation Interval', { unit: 'sec', dflt: 10, useDefault: true }), sig: 'rs:' + isa.solicitationInterval }),
+      settingRow('rob', 'ISATAP robustness', 'How many times a solicitation is sent before the tunnel gives up on a router.',
+        { cellNode: numberSet(isa.robustness, 1, 20, (n, btn) => v6cWrite(btn, s, 'tunnel/change', { robustness: n }, 'Set the robustness'),
+          'ISATAP Robustness', { dflt: 3, useDefault: true }), sig: 'rob:' + isa.robustness })
+    ]);
+  }
+
+  // The Create ISATAP Tunnel form, and its Edit: source and router name.
+  function v6cTunnelForm(s, d, t) {
+    v6cForm(s, t ? 'ISATAP tunnel 1' : 'Create ISATAP Tunnel', 'IPv6 Tunnel', (sec, pane, close) => {
+      sec.body.appendChild(field('Tunnel Number', el('span', 'set-value', '1')));
+      sec.body.appendChild(field('Tunnel Type', el('span', 'set-value', 'ISATAP')));
+      const manual = textInput(t && t.manualAddress ? t.manualAddress : '', '192.168.1.1'); manual.size = 16; manual.setAttribute('aria-label', 'Manual source address');
+      const seen = new Set();
+      const v4 = [];
+      for (const a of ipv4Addresses(s)) if (!seen.has(a.ifIndex)) { seen.add(a.ifIndex); v4.push({ label: l3Iface(s, a.ifIndex).name, value: String(a.ifIndex) }); }
+      const iface = selectInput(v4, t && t.sourceIfIndex ? String(t.sourceIfIndex) : (v4[0] ? v4[0].value : ''));
+      iface.setAttribute('aria-label', 'Source interface');
+      const opts = [{ value: 'auto', label: 'Auto' }, { value: 'manual', label: 'Manual', extra: manual }];
+      if (v4.length) opts.push({ value: 'interface', label: 'Interface', extra: iface });
+      const src = radioPick(opts, t ? t.source : 'auto', 'Source IPv4 Address');
+      sec.body.appendChild(field('Source IPv4 Address', src.node));
+      const name = textInput(t && t.routerName && t.routerName !== 'ISATAP' ? t.routerName : '', 'ISATAP'); name.maxLength = 160; name.size = 24;
+      name.setAttribute('aria-label', 'ISATAP router name');
+      const userName = t && t.routerName && t.routerName !== 'ISATAP';
+      const np = radioPick([{ value: 'default', label: 'Use Default' }, { value: 'user', label: 'User Defined', extra: name }], userName ? 'user' : 'default', 'ISATAP Router Name');
+      const nf = field('ISATAP Router Name', np.node);
+      nf.appendChild(el('span', 'set-hint', '(Default: ISATAP)'));
+      sec.body.appendChild(nf);
+      v6cApply(sec, (btn) => {
+        const b = { source: src.value() };
+        if (b.source === 'manual') {
+          if (!isIpv4(manual.value.trim())) { toast('Type the source IPv4 address, such as 192.168.1.1.', 'error'); return; }
+          b.address = manual.value.trim();
+        }
+        if (b.source === 'interface') b.sourceIfIndex = Number(iface.value);
+        const rn = np.value() === 'user' ? name.value.trim() : '';
+        if (np.value() === 'user' && !rn) { toast('Type the ISATAP router name, or pick Use Default.', 'error'); return; }
+        const steps = [];
+        if (t) steps.push(['/api/ipv6-config/tunnel/change', Object.assign({}, b, { routerName: rn })]);
+        else {
+          steps.push(['/api/ipv6-config/tunnel', b]);
+          if (rn) steps.push(['/api/ipv6-config/tunnel/change', { routerName: rn }]);
+        }
+        panelWriteAll('ipv6cfg', btn, s, steps, t ? 'Change the ISATAP tunnel' : 'Create the ISATAP tunnel', close);
+      });
+    });
+  }
+
+  // ---- Router Advertisement ----
+
+  const V6C_PREF = [{ value: 'low', label: 'Low' }, { value: 'medium', label: 'Medium' }, { value: 'high', label: 'High' }];
+
+  function paintV6RouterAdvert(s, body, p, d) {
+    const list = d.routerAdvert || [];
+    if (gateMoved(s, p, 'v6ra', [list.length > 0])) return;
+    if (!s._ktReconcile) body.appendChild(subHead('Router Advertisement Table', '').node);
+    if (!list.length) { v6cEmpty(s, body, 'No interface has IPv6 on. Turn IPv6 on for an interface on the IPv6 Interfaces page.'); return; }
+    const pref = (v) => (V6C_PREF.find((x) => x.value === v) || { label: v || '' }).label;
+    mountInto(body, s, p, 'v6ra:rows', ['Interface', 'Suppress Router Advertisement', 'Router Preference', 'Advertisement Interval Option', 'Hop Limit',
+      'Managed Address Configuration Flag', 'Other Stateful Configuration Flag', 'Neighbor Solicitation Retransmissions Interval (mS)',
+      'Maximum Router Advertisement Interval (Sec)', 'Minimum Router Advertisement Interval (Sec)', 'Router Advertisement Lifetime (Sec)', 'Reachable Time (mS)', ''],
+    list.map((r) => ({
+      key: String(r.ifIndex),
+      cells: [{ v: v6cName(s, r.ifIndex) }, { v: v6cYes(r.suppress, 'Yes', 'No') }, { v: pref(r.preference) }, { v: v6cYes(r.intervalOption, 'Enabled', 'Disabled') },
+        { v: String(r.hopLimit) }, { v: v6cYes(r.managed, 'True', 'False') }, { v: v6cYes(r.other, 'True', 'False') },
+        { v: r.nsInterval ? String(r.nsInterval) : '1000' }, { v: String(r.maxInterval) }, { v: String(r.minInterval) }, { v: String(r.lifetime) }, { v: String(r.reachable) },
+        { cellNode: actGroup([actBtn('Edit', () => v6cRaForm(s, r), null, 'Change the router advertisement of this interface')]), sig: 'e:' + JSON.stringify(r) }]
+    })));
+  }
+
+  function v6cRaForm(s, r) {
+    v6cForm(s, 'Router advertisement on ' + v6cName(s, r.ifIndex), 'Router Advertisement', (sec, pane, close) => {
+      sec.body.appendChild(field('Interface', el('span', 'set-value', v6cName(s, r.ifIndex))));
+      const yn = [{ value: 'true', label: 'Yes' }, { value: 'false', label: 'No' }];
+      const tf = [{ value: 'true', label: 'True' }, { value: 'false', label: 'False' }];
+      const sup = radioPick(yn, String(!!r.suppress), 'Suppress Router Advertisement');
+      sec.body.appendChild(field('Suppress Router Advertisement', sup.node));
+      const pref = radioPick(V6C_PREF, r.preference || 'medium', 'Router Preference');
+      sec.body.appendChild(field('Router Preference', pref.node));
+      const opt = v6cTick(r.intervalOption, 'Include Advertisement Interval Option');
+      sec.body.appendChild(field('Include Advertisement Interval Option', opt.node));
+      const hop = numberBox(r.hopLimit, 1, 255, 'Hop Limit');
+      sec.body.appendChild(numberField('Hop Limit', hop, 64));
+      const man = radioPick(tf, String(!!r.managed), 'Managed Address Configuration Flag');
+      sec.body.appendChild(field('Managed Address Configuration Flag', man.node));
+      const oth = radioPick(tf, String(!!r.other), 'Other Stateful Configuration Flag');
+      sec.body.appendChild(field('Other Stateful Configuration Flag', oth.node));
+      const ns = v6cPair('Neighbor Solicitation Retransmissions Interval (mS)', 'Use Default', 0, r.nsInterval, 1000, 3600000, 1000);
+      sec.body.appendChild(ns.node);
+      const max = numberBox(r.maxInterval, 4, 1800, 'Maximum Router Advertisement Interval');
+      sec.body.appendChild(numberField('Maximum Router Advertisement Interval (Sec)', max, 600));
+      const min = v6cPair('Minimum Router Advertisement Interval (Sec)', 'Use Default', 'default', r.minInterval, 3, 1350, '33% of Maximum Interval');
+      sec.body.appendChild(min.node);
+      const life = numberBox(r.lifetime, 0, 9000, 'Router Advertisement Lifetime');
+      const lf = field('Router Advertisement Lifetime (Sec)', life);
+      lf.appendChild(el('span', 'set-hint', '(Range: 0,4 - 9000, Default: 1800)'));
+      sec.body.appendChild(lf);
+      const reach = v6cPair('Reachable Time (mS)', 'Use Default', 0, r.reachable, 0, 3600000, 0);
+      sec.body.appendChild(reach.node);
+      v6cApply(sec, (btn) => {
+        const whole = (box, lo, hi) => { const n = Number(box.value); return box.value !== '' && Number.isInteger(n) && n >= lo && n <= hi ? n : undefined; };
+        const b = { ifIndex: r.ifIndex };
+        const put = (k, v, was) => { if (v !== was) b[k] = v; };
+        put('suppress', sup.value() === 'true', !!r.suppress);
+        put('preference', pref.value(), r.preference);
+        put('intervalOption', opt.values().length > 0, !!r.intervalOption);
+        const h = whole(hop, 1, 255);
+        if (h === undefined) { toast('The hop limit is 1 to 255.', 'error'); return; }
+        put('hopLimit', h, r.hopLimit);
+        put('managed', man.value() === 'true', !!r.managed);
+        put('other', oth.value() === 'true', !!r.other);
+        const n = ns.value();
+        if (n === undefined) { toast('The neighbor solicitation interval is 1000 to 3600000 mS.', 'error'); return; }
+        put('nsInterval', n, r.nsInterval);
+        const mx = whole(max, 4, 1800);
+        if (mx === undefined) { toast('The maximum interval is 4 to 1800 seconds.', 'error'); return; }
+        put('maxInterval', mx, r.maxInterval);
+        const mn = min.value();
+        if (mn === undefined) { toast('The minimum interval is 3 to 1350 seconds.', 'error'); return; }
+        if (mn === 'default') { if (min.user() || mx !== r.maxInterval) b.minInterval = 'default'; } else put('minInterval', mn, r.minInterval);
+        const lt = whole(life, 0, 9000);
+        if (lt === undefined || (lt > 0 && lt < 4)) { toast('The lifetime is 0, or 4 to 9000 seconds.', 'error'); return; }
+        put('lifetime', lt, r.lifetime);
+        const rc = reach.value();
+        if (rc === undefined) { toast('The reachable time is 0 to 3600000 mS.', 'error'); return; }
+        put('reachable', rc, r.reachable);
+        if (Object.keys(b).length === 1) { close(); return; }
+        v6cWrite(btn, s, 'router-advert', b, 'Change the router advertisement', close);
+      });
+    });
+  }
+
+  // ---- IPv6 Prefixes ----
+
+  const V6C_STATUS = [{ value: 'onlink', label: 'Onlink' }, { value: 'no-onlink', label: 'No-Onlink' }, { value: 'offlink', label: 'Offlink' }];
+  const v6cLife = (n) => (n === V6C_INFINITE ? 'Infinite' : String(n));
+
+  function paintV6Prefixes(s, body, p, d) {
+    const list = d.prefixes || [];
+    if (!s._ktReconcile) {
+      body.appendChild(subHead('Prefix Table', '', s.target ? [headBtn('+ Add', () => v6cPrefixForm(s, d, null), 'Add a prefix to advertise')] : []).node);
+    }
+    if (gateMoved(s, p, 'v6prefix', [list.length > 0])) return;
+    if (!list.length) { v6cEmpty(s, body, 'No interface has IPv6 on, so there is no prefix to advertise.'); return; }
+    mountInto(body, s, p, 'v6prefix:rows', ['Interface', 'IPv6 Prefix', 'Prefix Length', 'Prefix Advertisement', 'Valid Lifetime (Sec)', 'Preferred Lifetime (Sec)',
+      'Auto Configuration', 'Prefix Status', ''], list.map((x) => ({
+      key: x.key,
+      cells: [{ v: v6cName(s, x.ifIndex) }, { v: x.isDefault ? 'Default' : x.prefix, mono: !x.isDefault }, { v: x.isDefault ? 'N/A' : String(x.length) },
+        { v: v6cYes(x.advertise, 'Enabled', 'Disabled') }, { v: v6cLife(x.valid) }, { v: v6cLife(x.preferred) }, { v: v6cYes(x.autoconfig, 'Enable', 'Disable') },
+        { v: (V6C_STATUS.find((o) => o.value === x.status) || { label: x.status || '' }).label },
+        { cellNode: actGroup([actBtn('Edit', () => v6cPrefixForm(s, d, x), null, 'Change this prefix'),
+          x.isDefault ? null : actBtnConfirm('Delete', (e) => v6cWrite(e.currentTarget, s, 'prefix/delete', { ifIndex: x.ifIndex, prefix: x.prefix, length: x.length },
+            'Delete the prefix'), 'danger', 'Delete this prefix', { confirmText: 'Tap again to delete' })]), sig: 'a:' + JSON.stringify(x) }]
+    })));
+    if (!s._ktReconcile) body.appendChild(el('div', 'card-sub set-foot', 'The Default row is what each interface advertises for its own addresses’ prefixes; it can be changed but not deleted.'));
+  }
+
+  function v6cPrefixForm(s, d, x) {
+    v6cForm(s, x ? 'IPv6 prefix on ' + v6cName(s, x.ifIndex) : 'Add IPv6 prefix', 'IPv6 Prefixes', (sec, pane, close) => {
+      const ifs = v6cIfaces(s, d, false);
+      const iface = selectInput(ifs, x ? String(x.ifIndex) : (ifs[0] ? ifs[0].value : ''));
+      if (x) iface.disabled = true;
+      sec.body.appendChild(field('Interface', iface));
+      const addr = textInput(x ? (x.isDefault ? 'Default' : x.prefix) : '', '2001:db8:1::'); addr.size = 30; addr.maxLength = 45;
+      const len = numberBox(x && !x.isDefault ? x.length : 64, 0, 128, 'Prefix Length');
+      if (x) { addr.disabled = true; len.disabled = true; }
+      sec.body.appendChild(field('Prefix Address', addr));
+      sec.body.appendChild(field('Prefix Length', len));
+      const adv = v6cTick(x ? x.advertise : true, 'Prefix Advertisement');
+      sec.body.appendChild(field('Prefix Advertisement', adv.node));
+      const valid = v6cPair('Valid Lifetime (Sec)', 'Infinite', 'infinite', x ? (x.valid === V6C_INFINITE ? 'infinite' : x.valid) : 2592000, 1, 4294967294);
+      sec.body.appendChild(valid.node);
+      const pref = v6cPair('Preferred Lifetime (Sec)', 'Infinite', 'infinite', x ? (x.preferred === V6C_INFINITE ? 'infinite' : x.preferred) : 604800, 1, 4294967294);
+      sec.body.appendChild(pref.node);
+      const auto = v6cTick(x ? x.autoconfig : true, 'Auto Configuration');
+      sec.body.appendChild(field('Auto Configuration', auto.node));
+      const st = radioPick(V6C_STATUS, x ? x.status : 'onlink', 'Prefix Status');
+      sec.body.appendChild(field('Prefix Status', st.node));
+      v6cApply(sec, (btn) => {
+        const vl = valid.value(), pl = pref.value();
+        if (vl === undefined || pl === undefined) { toast('A lifetime is Infinite or 1 to 4294967294 seconds.', 'error'); return; }
+        if (vl !== 'infinite' && (pl === 'infinite' || pl > vl)) { toast('The preferred lifetime cannot be longer than the valid lifetime.', 'error'); return; }
+        const b = { ifIndex: Number(iface.value), advertise: adv.values().length > 0, valid: vl, preferred: pl, autoconfig: auto.values().length > 0, status: st.value() };
+        if (x && x.isDefault) b.isDefault = true;
+        else { b.prefix = x ? x.prefix : addr.value.trim(); b.length = x ? x.length : Number(len.value); }
+        if (!b.isDefault && !b.prefix) { toast('Type the prefix address, such as 2001:db8:1::.', 'error'); return; }
+        v6cWrite(btn, s, x ? 'prefix/change' : 'prefix', b, x ? 'Change the prefix' : 'Add the prefix', close);
+      });
+    });
+  }
+
+  // ---- IPv6 Default Router List ----
+
+  function paintV6DefaultRouters(s, body, p, d) {
+    const list = d.defaultRouters || [];
+    if (!s._ktReconcile) {
+      body.appendChild(subHead('IPv6 Default Router Table', '', s.target ? [headBtn('+ Add', () => v6cDefaultRouterForm(s, d), 'Add a default router')] : []).node);
+    }
+    if (gateMoved(s, p, 'v6defrtr', [list.length > 0])) return;
+    if (!list.length) { v6cEmpty(s, body, 'No default router yet. The switch also learns them from router advertisements; those show here as Dynamic.'); return; }
+    mountInto(body, s, p, 'v6defrtr:rows', ['Outgoing Interface', 'Default Router IPv6 Address', 'Type', 'Metric', ''], list.map((r) => ({
+      key: r.key,
+      cells: [{ v: r.ifIndex ? v6cName(s, r.ifIndex) : 'Auto' }, { v: r.address, mono: true }, { v: r.type === 'dynamic' ? 'Dynamic' : 'Static' }, { v: r.metric == null ? '' : String(r.metric) },
+        { cellNode: r.type === 'dynamic' ? el('span') : actGroup([actBtnConfirm('Delete', (e) => v6cWrite(e.currentTarget, s, 'default-router/delete', { key: r.key },
+          'Delete the default router'), 'danger', 'Delete this default router', { confirmText: 'Tap again to delete' })]), sig: 'd:' + r.type }]
+    })));
+  }
+
+  function v6cDefaultRouterForm(s, d) {
+    v6cForm(s, 'Add default router', 'IPv6 Default Router List', (sec, pane, close) => {
+      const type = radioPick([{ value: 'global', label: 'Global' }, { value: 'link', label: 'Link Local' }], 'global', 'Next Hop Type');
+      sec.body.appendChild(field('Next Hop Type', type.node));
+      const ifs = v6cIfaces(s, d, true);
+      const iface = selectInput([{ label: 'Auto', value: '0' }].concat(ifs), '0');
+      sec.body.appendChild(field('Outgoing Interface', iface));
+      const addr = textInput('', '2001:db8::1'); addr.size = 30; addr.maxLength = 45;
+      sec.body.appendChild(field('Default Router IPv6 Address', addr));
+      const metric = numberBox(1, 1, 65535, 'Metric');
+      sec.body.appendChild(numberField('Metric', metric, 1));
+      type.onChange(() => {
+        const link = type.value() === 'link';
+        iface.options[0].disabled = link;
+        if (link && iface.value === '0' && ifs[0]) iface.value = ifs[0].value;
+        addr.placeholder = link ? 'fe80::1' : '2001:db8::1';
+      });
+      v6cApply(sec, (btn) => {
+        const m = Number(metric.value);
+        if (!Number.isInteger(m) || m < 1 || m > 65535) { toast('The metric is 1 to 65535.', 'error'); return; }
+        if (!addr.value.trim()) { toast('Type the default router’s IPv6 address.', 'error'); return; }
+        v6cWrite(btn, s, 'default-router', { ifIndex: Number(iface.value), address: addr.value.trim(), metric: m }, 'Add the default router', close);
+      });
+    });
+  }
+
+  // ---- IPv6 Neighbors ----
+
+  const V6C_CLEAR = [{ value: 'static', label: 'Static Only' }, { value: 'dynamic', label: 'Dynamic Only' }, { value: 'all', label: 'All Dynamic & Static' }];
+
+  function paintV6Neighbors(s, body, p, d) {
+    const list = d.neighbors || [];
+    if (!s._ktReconcile) {
+      const wrap = el('span', 'set-ctl');
+      const pick = choicePick(V6C_CLEAR, 'dynamic', 'Clear Table');
+      const btn = el('button', 'btn head-btn', 'Clear');
+      btn.type = 'button';
+      btn.dataset.restLabel = 'Clear';
+      withConfirm(btn, () => v6cWrite(btn, s, 'neighbor/clear', { scope: pick.value() }, 'Clear the neighbor table'),
+        { label: 'Clear', danger: true, confirmText: 'Tap again to clear' });
+      wrap.appendChild(pick.node);
+      wrap.appendChild(btn);
+      mountSettings(body, s, p, 'v6nbr:clear', [settingRow('clear', 'Clear table', 'Removes neighbors from the table: the ones added by hand, the ones the switch learnt, or both.',
+        { cellNode: wrap, sig: 'clear' })]);
+      body.appendChild(subHead('IPv6 Neighbor Table', '', s.target ? [headBtn('+ Add', () => v6cNeighborForm(s, d), 'Add a static neighbor')] : []).node);
+    }
+    if (gateMoved(s, p, 'v6nbr', [list.length > 0])) return;
+    if (!list.length) { v6cEmpty(s, body, 'No IPv6 neighbors yet.'); return; }
+    const word = (t) => sentenceCase(String(t || ''));
+    mountInto(body, s, p, 'v6nbr:rows', ['Interface', 'IPv6 Address', 'MAC Address', 'Type', 'State', 'Router', ''], list.map((n) => ({
+      key: n.key,
+      cells: [{ v: v6cName(s, n.ifIndex) }, { v: n.address, mono: true }, { v: n.mac || '', mono: true }, { v: word(n.type) }, { v: word(n.state) }, { v: v6cYes(n.router, 'Yes', 'No') },
+        { cellNode: n.type === 'static' ? actGroup([actBtnConfirm('Delete', (e) => v6cWrite(e.currentTarget, s, 'neighbor/delete', { key: n.key }, 'Delete the neighbor'),
+          'danger', 'Delete this neighbor', { confirmText: 'Tap again to delete' })]) : el('span'), sig: 't:' + n.type }]
+    })));
+  }
+
+  function v6cNeighborForm(s, d) {
+    v6cForm(s, 'Add IPv6 neighbor', 'IPv6 Neighbors', (sec, pane, close) => {
+      const ifs = v6cIfaces(s, d, false);
+      const iface = selectInput(ifs, ifs[0] ? ifs[0].value : '');
+      sec.body.appendChild(field('Interface', iface));
+      const addr = textInput('', 'fe80::2'); addr.size = 30; addr.maxLength = 45;
+      sec.body.appendChild(field('IPv6 Address', addr));
+      const mac = textInput('', '00:11:22:33:44:55'); mac.size = 20; mac.maxLength = 17;
+      sec.body.appendChild(field('MAC Address', mac));
+      v6cApply(sec, (btn) => {
+        if (!iface.value) { toast('Turn IPv6 on for an interface first, on the IPv6 Interfaces page.', 'error'); return; }
+        if (!addr.value.trim() || !mac.value.trim()) { toast('Type the neighbor’s IPv6 address and MAC address.', 'error'); return; }
+        v6cWrite(btn, s, 'neighbor', { ifIndex: Number(iface.value), address: addr.value.trim(), mac: mac.value.trim() }, 'Add the neighbor', close);
+      });
+    });
+  }
+
+  // ---- IPv6 Prefix List ----
+
+  function paintV6PrefixLists(s, body, p, d) {
+    const lists = d.prefixLists || [];
+    if (!s._ktReconcile) {
+      body.appendChild(subHead('IPv6 Prefix List Table', '', s.target ? [headBtn('+ Add', () => v6cPrefixListForm(s, d, null, null), 'Add a rule or a description')] : []).node);
+    }
+    const rows = [];
+    for (const l of lists) {
+      if (l.description) rows.push({ list: l, desc: true, seq: l.descriptionSeq });
+      for (const r of l.rules || []) rows.push({ list: l, rule: r, seq: r.seq });
+    }
+    if (gateMoved(s, p, 'v6preflist', [rows.length > 0])) return;
+    if (!rows.length) { v6cEmpty(s, body, 'No IPv6 prefix lists yet. Route maps and routing filters pick prefixes with them.'); return; }
+    const lim = (n) => (n ? String(n) : 'No Limit');
+    mountInto(body, s, p, 'v6preflist:rows', ['List Name', 'Sequence Number', 'Rule Type', 'IPv6 Prefix/Description', 'Prefix Length', 'Greater Than', 'Lower Than', ''], rows.map((x) => {
+      const name = x.list.name;
+      if (x.desc) {
+        return { key: name + ':d', cells: [{ v: name }, { v: String(x.seq || '') }, { v: 'Description' }, { v: x.list.description }, { v: '' }, { v: '' }, { v: '' },
+          { cellNode: actGroup([actBtnConfirm('Delete', (e) => v6cWrite(e.currentTarget, s, 'prefix-list/description', { name, description: '' }, 'Delete the description'),
+            'danger', 'Delete this description', { confirmText: 'Tap again to delete' })]), sig: 'd' }] };
+      }
+      const r = x.rule;
+      return { key: name + ':' + r.seq, cells: [{ v: name }, { v: String(r.seq) }, { v: r.action === 'permit' ? 'Permit' : 'Deny' }, { v: r.prefix, mono: true }, { v: String(r.length) },
+        { v: lim(r.ge) }, { v: lim(r.le) },
+        { cellNode: actGroup([actBtn('Edit', () => v6cPrefixListForm(s, d, x.list, r), null, 'Change this rule'),
+          actBtnConfirm('Delete', (e) => v6cWrite(e.currentTarget, s, 'prefix-list/delete', { name, seq: r.seq }, 'Delete the rule'),
+            'danger', 'Delete this rule', { confirmText: 'Tap again to delete' })]), sig: 'r:' + JSON.stringify(r) }] };
+    }));
+  }
+
+  function v6cPrefixListForm(s, d, list, r) {
+    const names = (d.prefixLists || []).map((l) => l.name);
+    v6cForm(s, r ? 'Rule ' + r.seq + ' of ' + list.name : 'Add to an IPv6 prefix list', 'IPv6 Prefix List', (sec, pane, close) => {
+      let name;
+      if (r) sec.body.appendChild(field('List Name', el('span', 'set-value', list.name)));
+      else { name = v6cListPick(names, null, 'List Name'); sec.body.appendChild(field('List Name', name.node)); }
+      const seq = v6cPair('Sequence Number', 'Auto Numbering', 'auto', r ? r.seq : 'auto', 1, 4294967294);
+      if (r) seq.node.querySelectorAll('input').forEach((i) => { i.disabled = true; });
+      sec.body.appendChild(seq.node);
+      const types = [{ value: 'permit', label: 'Permit' }, { value: 'deny', label: 'Deny' }];
+      if (!r) types.push({ value: 'description', label: 'Description' });
+      const type = radioPick(types, r ? r.action : 'permit', 'Rule Type');
+      sec.body.appendChild(field('Rule Type', type.node));
+      const prefix = textInput(r ? r.prefix : '', '2001:db8::'); prefix.size = 30; prefix.maxLength = 45;
+      const pf = sec.body.appendChild(field('IPv6 Prefix', prefix));
+      const len = numberBox(r ? r.length : 32, 0, 128, 'Prefix Length');
+      const lf = sec.body.appendChild(numberField('Prefix Length', len));
+      const ge = v6cPair('Greater Than', 'No Limit', 0, r ? r.ge : 0, 1, 128);
+      const le = v6cPair('Lower Than', 'No Limit', 0, r ? r.le : 0, 1, 128);
+      sec.body.appendChild(ge.node);
+      sec.body.appendChild(le.node);
+      const desc = textInput('', ''); desc.maxLength = 80; desc.size = 30; desc.setAttribute('aria-label', 'Description');
+      const df = sec.body.appendChild(field('Description', desc));
+      const sync = () => { const dsc = type.value() === 'description'; pf.hidden = dsc; lf.hidden = dsc; ge.node.hidden = dsc; le.node.hidden = dsc; df.hidden = !dsc; seq.node.hidden = dsc; };
+      type.onChange(sync);
+      v6cApply(sec, (btn) => {
+        const nm = r ? list.name : name.value();
+        if (!nm) { toast('Pick a list, or type a name for a new one.', 'error'); return; }
+        if (type.value() === 'description') {
+          v6cWrite(btn, s, 'prefix-list/description', { name: nm, description: desc.value.trim() }, 'Set the description', close);
+          return;
+        }
+        const sq = seq.value(), g = ge.value(), l = le.value();
+        if (sq === undefined) { toast('The sequence number is 1 to 4294967294.', 'error'); return; }
+        if (g === undefined || l === undefined) { toast('Greater Than and Lower Than are 1 to 128, or No Limit.', 'error'); return; }
+        const n = Number(len.value);
+        if (len.value === '' || !Number.isInteger(n) || n < 0 || n > 128) { toast('The prefix length is 0 to 128.', 'error'); return; }
+        if (!prefix.value.trim()) { toast('Type the IPv6 prefix, such as 2001:db8::.', 'error'); return; }
+        const b = { name: nm, action: type.value(), prefix: prefix.value.trim(), length: n, ge: g, le: l };
+        if (sq !== 'auto') b.seq = sq;
+        v6cWrite(btn, s, r ? 'prefix-list/change' : 'prefix-list', b, r ? 'Change the rule' : 'Add the rule', close);
+      });
+    });
+  }
+
+  // ---- IPv6 Access List ----
+
+  function paintV6AccessLists(s, body, p, d) {
+    const lists = d.accessLists || [];
+    if (!s._ktReconcile) {
+      body.appendChild(subHead('IPv6 Access List Table', '', s.target ? [headBtn('+ Add', () => v6cAccessListForm(s, d), 'Add a rule')] : []).node);
+    }
+    const rows = [];
+    for (const l of lists) for (const a of l.aces || []) rows.push({ name: l.name, a });
+    if (gateMoved(s, p, 'v6acl', [rows.length > 0])) return;
+    if (!rows.length) { v6cEmpty(s, body, 'No IPv6 access lists yet. They pick the IPv6 sources other settings allow, such as SNMP or route maps.'); return; }
+    mountInto(body, s, p, 'v6acl:rows', ['Access List Name', 'Source IPv6 Address', 'Prefix Length', 'Action', ''], rows.map((x) => ({
+      key: x.name + ':' + x.a.ace,
+      cells: [{ v: x.name }, { v: x.a.any ? 'Any' : x.a.prefix, mono: !x.a.any }, { v: x.a.any ? '' : String(x.a.length) }, { v: x.a.action === 'permit' ? 'Permit' : 'Deny' },
+        { cellNode: actGroup([actBtnConfirm('Delete', (e) => v6cWrite(e.currentTarget, s, 'access-list/delete', { name: x.name, ace: x.a.ace }, 'Delete the rule'),
+          'danger', 'Delete this rule', { confirmText: 'Tap again to delete' })]), sig: 'a:' + JSON.stringify(x.a) }]
+    })));
+  }
+
+  function v6cAccessListForm(s, d) {
+    const names = (d.accessLists || []).map((l) => l.name);
+    v6cForm(s, 'Add to an IPv6 access list', 'IPv6 Access List', (sec, pane, close) => {
+      const name = v6cListPick(names, null, 'Access List Name');
+      sec.body.appendChild(field('Access List Name', name.node));
+      const addr = textInput('', '2001:db8::'); addr.size = 30; addr.maxLength = 45; addr.setAttribute('aria-label', 'Source IPv6 address');
+      const src = radioPick([{ value: 'any', label: 'Any' }, { value: 'user', label: 'User Defined', extra: addr }], 'any', 'Source IPv6 Address');
+      sec.body.appendChild(field('Source IPv6 Address', src.node));
+      const len = numberBox(64, 1, 128, 'Prefix length');
+      const lf = sec.body.appendChild(numberField('Prefix length', len));
+      src.onChange(() => { len.disabled = src.value() === 'any' });
+      const act = radioPick([{ value: 'permit', label: 'Permit' }, { value: 'deny', label: 'Deny' }], 'permit', 'Action');
+      sec.body.appendChild(field('Action', act.node));
+      v6cApply(sec, (btn) => {
+        const nm = name.value();
+        if (!nm) { toast('Pick a list, or type a name for a new one.', 'error'); return; }
+        const b = { name: nm, action: act.value() };
+        if (src.value() === 'any') b.any = true;
+        else {
+          const n = Number(len.value);
+          if (!addr.value.trim()) { toast('Type the source IPv6 address, or pick Any.', 'error'); return; }
+          if (!Number.isInteger(n) || n < 1 || n > 128) { toast('The prefix length is 1 to 128.', 'error'); return; }
+          b.prefix = addr.value.trim(); b.length = n;
+        }
+        v6cWrite(btn, s, 'access-list', b, 'Add the rule', close);
+      });
+    });
+  }
+
+  // ---- DHCPv6 Relay ----
+
+  const V6C_ADDR_TYPES = [{ value: 'link', label: 'Link Local' }, { value: 'global', label: 'Global' }, { value: 'multicast', label: 'Multicast' }];
+
+  // The address type, server address and interface fields both relay forms
+  // share. value() is { address, outIfIndex } or a message to show.
+  function v6cRelayDest(s, d, sec, labels) {
+    const type = radioPick(V6C_ADDR_TYPES, 'global', 'IPv6 Address Type');
+    const tf = sec.body.appendChild(field('IPv6 Address Type', type.node));
+    const addr = textInput('', '2001:db8::547'); addr.size = 30; addr.maxLength = 45;
+    const af = sec.body.appendChild(field('DHCPv6 Server IP Address', addr));
+    const ifs = v6cIfaces(s, d, false);
+    const iface = selectInput(ifs, ifs[0] ? ifs[0].value : '');
+    const iff = sec.body.appendChild(field(labels.iface, iface));
+    type.onChange(() => {
+      const g = type.value() === 'global';
+      iface.disabled = g;
+      addr.placeholder = g ? '2001:db8::547' : (type.value() === 'link' ? 'fe80::547' : 'ff02::1:2');
+    });
+    return {
+      fields: [tf, af, iff],
+      value: () => {
+        const a = addr.value.trim();
+        if (!a) return 'Type the DHCPv6 server’s IPv6 address.';
+        if (type.value() === 'global') return { address: a };
+        if (!iface.value) return 'Turn IPv6 on for an interface first: a link-local or multicast server is reached through one.';
+        return { address: a, outIfIndex: Number(iface.value) };
+      }
+    };
+  }
+
+  function paintV6RelayGlobal(s, body, p, d) {
+    const list = (d.relay || {}).global || [];
+    if (!s._ktReconcile) {
+      body.appendChild(subHead('DHCPv6 Relay Server Table', '', s.target ? [headBtn('+ Add', () => v6cForm(s, 'Add DHCPv6 relay destination', 'Global Destinations', (sec, pane, close) => {
+        const dest = v6cRelayDest(s, d, sec, { iface: 'IPv6 Interface' });
+        v6cApply(sec, (btn) => {
+          const v = dest.value();
+          if (typeof v === 'string') { toast(v, 'error'); return; }
+          v6cWrite(btn, s, 'relay/global', v, 'Add the relay destination', close);
+        });
+      }), 'Add a DHCPv6 server every relaying interface forwards to')] : []).node);
+    }
+    if (gateMoved(s, p, 'v6relayg', [list.length > 0])) return;
+    if (!list.length) { v6cEmpty(s, body, 'No global DHCPv6 relay destinations yet. Interfaces set to relay on the Interface Settings page forward to these.'); return; }
+    mountInto(body, s, p, 'v6relayg:rows', ['DHCPv6 Server IP Address', 'Destination IPv6 Interface', ''], list.map((r) => ({
+      key: r.key,
+      cells: [{ v: r.address, mono: true }, { v: r.ifIndex ? v6cName(s, r.ifIndex) : '' },
+        { cellNode: actGroup([actBtnConfirm('Delete', (e) => v6cWrite(e.currentTarget, s, 'relay/global/delete', { key: r.key }, 'Delete the relay destination'),
+          'danger', 'Delete this destination', { confirmText: 'Tap again to delete' })]), sig: 'd' }]
+    })));
+  }
+
+  function paintV6RelayInterfaces(s, body, p, d) {
+    const ifs = (d.relay || {}).interfaces || [];
+    if (!s._ktReconcile) {
+      body.appendChild(subHead('DHCPv6 Relay Interface Settings Table', '', s.target ? [headBtn('+ Add', () => v6cRelayIfForm(s, d), 'Relay DHCPv6 on an interface')] : []).node);
+    }
+    const rows = [];
+    for (const x of ifs) {
+      if (!(x.destinations || []).length) rows.push({ x, dst: null });
+      for (const dst of x.destinations || []) rows.push({ x, dst });
+    }
+    if (gateMoved(s, p, 'v6relayif', [rows.length > 0])) return;
+    if (!rows.length) { v6cEmpty(s, body, 'No interface relays DHCPv6 yet.'); return; }
+    mountInto(body, s, p, 'v6relayif:rows', ['Interface', 'DHCPv6 Server IP Address', 'Destination IPv6 Interface', ''], rows.map(({ x, dst }) => ({
+      key: dst ? dst.key : String(x.ifIndex),
+      cells: [{ v: v6cName(s, x.ifIndex) }, { v: dst ? dst.address : 'Global destinations only', mono: !!dst }, { v: dst && dst.ifIndex ? v6cName(s, dst.ifIndex) : '' },
+        { cellNode: actGroup([actBtnConfirm('Delete', (e) => v6cWrite(e.currentTarget, s, 'relay/interface/delete', dst ? { key: x.ifIndex + '.' + dst.key } : { ifIndex: x.ifIndex },
+          'Delete the relay setting'), 'danger', dst ? 'Delete this destination' : 'Stop relaying on this interface', { confirmText: 'Tap again to delete' })]), sig: 'd' }]
+    })));
+  }
+
+  function v6cRelayIfForm(s, d) {
+    v6cForm(s, 'Relay DHCPv6 on an interface', 'Interface Settings', (sec, pane, close) => {
+      const ifs = v6cIfaces(s, d, true);
+      const src = selectInput(ifs, ifs[0] ? ifs[0].value : '');
+      sec.body.appendChild(field('Source Interface', src));
+      const only = v6cTick(false, 'Use Global Destinations Only');
+      sec.body.appendChild(field('Use Global Destinations Only', only.node));
+      const dest = v6cRelayDest(s, d, sec, { iface: 'Destination IPv6 Interface' });
+      only.node.addEventListener('change', () => { const on = only.values().length > 0; for (const f of dest.fields) f.hidden = on; });
+      v6cApply(sec, (btn) => {
+        if (!src.value) { toast('Turn IPv6 on for an interface first, on the IPv6 Interfaces page.', 'error'); return; }
+        const b = { ifIndex: Number(src.value) };
+        if (only.values().length) b.globalOnly = true;
+        else {
+          const v = dest.value();
+          if (typeof v === 'string') { toast(v, 'error'); return; }
+          Object.assign(b, v);
+        }
+        v6cWrite(btn, s, 'relay/interface', b, 'Relay DHCPv6 on the interface', close);
+      });
+    });
+  }
+
+  // =================================================================
   // 49-lldp.js: the LLDP pages the switch's own web page has under
   // Administration > Discovery - LLDP, now in the app too: LLDP MED Port
   // Settings (drawn from the port features and phone readers), LLDP Port
@@ -27546,6 +28496,170 @@
         key: 'lp:' + i, cells: [{ v: r.app }, { v: lldpNA(r.vlan) }, { v: r.vlanType }, { v: lldpNA(r.priority) }, { v: lldpNA(r.dscp) }]
       })));
     });
+  }
+
+  // =================================================================
+  // 49-mcast-groups.js: Multicast > MAC Group Address and IP Multicast
+  // Group Address, the static multicast groups, as the switch's own web
+  // page has them. One server-side reader (SERVER_PANELS `mcastgroups`,
+  // reads/mcastgroups.go) and four writes (/api/mcast-groups/...).
+  // =================================================================
+
+  // d = { filtering, vlans: [{ vlan, ipv4, ipv6 }], mac: [{ vlan, mac,
+  //   static: [ifIndex], forbidden: [ifIndex] }], ip: [{ vlan, family, group,
+  //   source, static, forbidden }] }
+  const MCAST_GROUP_PAGES = ['mcmac', 'mcip'];
+  for (const k of MCAST_GROUP_PAGES) { SHARES_READER[k] = ['mcastgroups']; KEYED_PANELS.add(k); }
+
+  const MC_METHOD_WORDS = { 'mac-group': 'MAC Group Address', 'ip-group': 'IP Group Address', 'ip-src-group': 'Source Specific IP Group Address' };
+
+  // Port names in the switch's order, or None.
+  const mcPortsText = (s, list) => ((list || []).length ? list.map((i) => portNameOf(s, i)).join(', ') : 'None');
+
+  // Ports and LAGs, for the membership table.
+  function mcPortIds(s) {
+    return ((s.health && s.health.interfaces) || []).map((x) => Number(x.index)).filter((i) => i > 0 && i < 2000).sort((a, b) => a - b);
+  }
+
+  // The group's ports: one row per port with Static, Forbidden or None, as
+  // the switch's page sets them. Returns a reader of { static, forbidden }.
+  function mcMembership(s, pane, g) {
+    const sec = formSection('Interfaces');
+    pane.appendChild(sec.sec);
+    const pick = new Map();
+    const rows = mcPortIds(s).map((i) => {
+      const cur = (g && g.static || []).includes(i) ? 'static' : ((g && g.forbidden || []).includes(i) ? 'forbidden' : '');
+      const sel = selectInput([{ label: 'None', value: '' }, { label: 'Static', value: 'static' }, { label: 'Forbidden', value: 'forbidden' }], cur);
+      sel.setAttribute('aria-label', portNameOf(s, i) + ' membership');
+      pick.set(i, sel);
+      return [{ v: portNameOf(s, i) }, { cellNode: sel }];
+    });
+    sec.body.appendChild(plainTable(s, ['Interface', 'Membership'], rows));
+    sec.body.appendChild(el('div', 'card-sub', 'Static: the group is always sent out of the port. Forbidden: never, even when a host on the port joins it. None: as IGMP or MLD snooping learns.'));
+    return () => {
+      const out = { static: [], forbidden: [] };
+      for (const [i, sel] of pick) if (sel.value) out[sel.value].push(i);
+      return out;
+    };
+  }
+
+  function mcVlanChoices(d) {
+    return (d.vlans || []).map((v) => ({ label: String(v.vlan), value: String(v.vlan) }));
+  }
+
+  // ---- MAC Group Address ----
+
+  function mcMacForm(s, d, g, pane) {
+    const sec = formSection('MAC Group Address');
+    pane.appendChild(sec.sec);
+    const vlan = selectInput(mcVlanChoices(d), g ? String(g.vlan) : '');
+    vlan.setAttribute('aria-label', 'VLAN ID');
+    const mac = textInput(g ? g.mac : '', '01:00:5e:7f:00:fa'); mac.maxLength = 17; mac.size = 20;
+    mac.setAttribute('aria-label', 'MAC Group Address');
+    if (g) { vlan.disabled = true; mac.disabled = true; }
+    sec.body.appendChild(field('VLAN ID', vlan));
+    sec.body.appendChild(field('MAC Group Address', mac));
+    const members = mcMembership(s, pane, g);
+    const { actions, apply } = applyActions(g ? 'Apply' : 'Add');
+    apply.addEventListener('click', (e) => {
+      const m = mac.value.trim();
+      if (!/^([0-9a-f]{2}[:-]?){5}[0-9a-f]{2}$/i.test(m)) { toast('The MAC group address is six octets, such as 01:00:5e:7f:00:fa.', 'error'); return; }
+      if (!(parseInt(m.slice(0, 2), 16) & 1)) { toast('That is not a multicast address: its first octet must be odd, such as 01.', 'error'); return; }
+      panelWrite('mcastgroups', e.currentTarget, s, '/api/mcast-groups/mac', Object.assign({ vlan: Number(vlan.value), mac: m }, members()),
+        g ? 'Apply' : 'Add the MAC group', closePopoutOf(pane));
+    });
+    pane.appendChild(actions);
+  }
+
+  function paintMcMac(s, body, p, d) {
+    const list = d.mac || [];
+    if (!s._ktReconcile) setHeadActions(p, headBtn('+ Add', () => openTabbedPopout(s, 'Add MAC Group Address',
+      [{ label: 'MAC Group Address', fill: (pane) => mcMacForm(s, d, null, pane) }], []), 'Add a MAC group address'));
+    if (gateMoved(s, p, 'mcmac', [list.length > 0])) return;
+    if (!list.length) {
+      if (!s._ktReconcile) body.appendChild(el('div', 'empty-state', 'No MAC group addresses yet. Add one to send a multicast MAC address to set ports in a VLAN.'));
+      return;
+    }
+    mountInto(body, s, p, 'mcmac:rows', ['VLAN ID', 'MAC Group Address', 'Static Ports', 'Forbidden Ports', ''], list.map((g) => ({
+      key: g.vlan + ':' + g.mac,
+      cells: [{ v: String(g.vlan) }, { v: g.mac, mono: true }, { v: mcPortsText(s, g.static) }, { v: mcPortsText(s, g.forbidden) },
+        { cellNode: actGroup([
+          actBtn('Edit', () => openTabbedPopout(s, 'MAC group ' + g.mac + ' in VLAN ' + g.vlan,
+            [{ label: 'MAC Group Address', fill: (pane) => mcMacForm(s, d, g, pane) }], []), null, 'Change this group’s ports'),
+          actBtnConfirm('Delete', (e) => panelWrite('mcastgroups', e.currentTarget, s, '/api/mcast-groups/mac/remove', { vlan: g.vlan, mac: g.mac }, 'Delete'),
+            'danger', 'Delete this MAC group address', { confirmText: 'Tap again to delete' })]),
+        sig: 'm:' + JSON.stringify([g.static, g.forbidden]) }]
+    })));
+  }
+
+  // ---- IP Multicast Group Address ----
+
+  function mcIpForm(s, d, g, pane) {
+    const sec = formSection('IP Multicast Group Address');
+    pane.appendChild(sec.sec);
+    const vlan = selectInput(mcVlanChoices(d), g ? String(g.vlan) : '');
+    vlan.setAttribute('aria-label', 'VLAN ID');
+    const group = textInput(g ? g.group : '', '239.255.0.250'); group.size = 24;
+    group.setAttribute('aria-label', 'IP Multicast Group Address');
+    const src = textInput(g ? g.source : '', 'Any'); src.size = 24;
+    src.setAttribute('aria-label', 'Source IP Address');
+    if (g) { vlan.disabled = true; group.disabled = true; src.disabled = true; }
+    sec.body.appendChild(field('VLAN ID', vlan));
+    sec.body.appendChild(field('IP Multicast Group Address', group));
+    sec.body.appendChild(field('Source IP Address (blank for any)', src));
+    sec.body.appendChild(el('div', 'card-sub', 'A source takes effect when the VLAN forwards by Source Specific IP Group Address (Multicast > Properties).'));
+    if (!g) sec.body.appendChild(el('div', 'card-sub', 'IPv4 groups only. The switch makes IPv6 groups but never lists them over SNMP, so the app could not show or remove them.'));
+    const members = mcMembership(s, pane, g);
+    const { actions, apply } = applyActions(g ? 'Apply' : 'Add');
+    apply.addEventListener('click', (e) => {
+      if (!group.value.trim()) { toast('Enter the IP multicast group address.', 'error'); return; }
+      panelWrite('mcastgroups', e.currentTarget, s, '/api/mcast-groups/ip',
+        Object.assign({ vlan: Number(vlan.value), group: group.value.trim(), source: src.value.trim() }, members()),
+        g ? 'Apply' : 'Add the IP group', closePopoutOf(pane));
+    });
+    pane.appendChild(actions);
+  }
+
+  function paintMcIp(s, body, p, d) {
+    const list = d.ip || [];
+    if (!s._ktReconcile) {
+      setHeadActions(p, headBtn('+ Add', () => openTabbedPopout(s, 'Add IP Multicast Group Address',
+        [{ label: 'IP Multicast Group Address', fill: (pane) => mcIpForm(s, d, null, pane) }], []), 'Add an IP multicast group address'));
+    }
+    if (gateMoved(s, p, 'mcip', [list.length > 0, d.filtering])) return;
+    if (!s._ktReconcile && d.filtering === false) {
+      const note = el('div', 'warnline', 'Bridge Multicast Filtering is off. For IP multicast groups to take effect, turn it on in Multicast > Properties' +
+        ' and set the VLAN to forward by IP Group Address. ');
+      if (typeof PAGES === 'object' && PAGES.mcprops) note.appendChild(openPageLink(s, 'mcprops'));
+      body.appendChild(note);
+    }
+    if (!list.length) {
+      if (!s._ktReconcile) body.appendChild(el('div', 'empty-state', 'No IP multicast group addresses yet.'));
+      return;
+    }
+    const method = (g) => {
+      const v = (d.vlans || []).find((x) => x.vlan === g.vlan);
+      return v ? (MC_METHOD_WORDS[g.family === 'ipv6' ? v.ipv6 : v.ipv4] || '') : '';
+    };
+    mountInto(body, s, p, 'mcip:rows', ['VLAN ID', 'IP Multicast Group Address', 'Source IP Address', 'Static Ports', 'Forbidden Ports', 'VLAN Forwards By', ''], list.map((g) => ({
+      key: g.vlan + ':' + g.group + ':' + g.source,
+      cells: [{ v: String(g.vlan) }, { v: g.group, mono: true }, { v: g.source || 'Any', mono: !!g.source },
+        { v: mcPortsText(s, g.static) }, { v: mcPortsText(s, g.forbidden) }, { v: method(g) },
+        { cellNode: actGroup([
+          actBtn('Edit', () => openTabbedPopout(s, 'IP group ' + g.group + ' in VLAN ' + g.vlan,
+            [{ label: 'IP Multicast Group Address', fill: (pane) => mcIpForm(s, d, g, pane) }], []), null, 'Change this group’s ports'),
+          actBtnConfirm('Delete', (e) => panelWrite('mcastgroups', e.currentTarget, s, '/api/mcast-groups/ip/remove',
+            { vlan: g.vlan, group: g.group, source: g.source }, 'Delete'), 'danger', 'Delete this IP multicast group address', { confirmText: 'Tap again to delete' })]),
+        sig: 'i:' + JSON.stringify([g.static, g.forbidden]) }]
+    })));
+  }
+
+  function paintMcastGroupsPanel(s, body, p, key) {
+    if (!s._ktReconcile) clear(body);
+    const d = readerReady(s, body, p, 'mcastgroups', 'the static multicast groups');
+    if (!d) return;
+    if (key === 'mcmac') paintMcMac(s, body, p, d);
+    else paintMcIp(s, body, p, d);
   }
 
   // =================================================================

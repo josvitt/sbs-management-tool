@@ -339,6 +339,7 @@
     if (paintPagePart(s, key, body, p)) return;
     if (key === 'snmpcfg') { paintSnmpPanel(s, body, p); return; }
     if (key === 'acl') { paintAclPanel(s, body, p); return; }
+    if (key === 'aclif') { paintAclIfPanel(s, body, p); return; }
     if (key === 'arp') { paintArpPanel(s, body, p); return; }
     if (key === 'routing') { paintParts(s, body, p, [['IPv4', paintRoutingPanel], ['IPv6', paintIpv6Panel]]); return; }
     if (key === 'vlans') { paintVlanPanel(s, body, p); return; }
@@ -366,7 +367,9 @@
     if (DOS_FILTERS[key]) { paintDosFilterPanel(s, body, p, key); return; }
     if (key === 'gvrp') { paintGvrpPanel(s, body, p); return; }
     if (VLAN_GROUP_PAGES[key]) { paintVlanGroupPanel(s, body, p, key); return; }
+    if (MCAST_GROUP_PAGES.includes(key)) { paintMcastGroupsPanel(s, body, p, key); return; }
     if (VLAN_MORE_PAGES.includes(key)) { paintVlanMorePanel(s, body, p, key); return; }
+    if (V6CFG_PAGES.includes(key)) { paintIpv6ConfigPanel(s, body, p, key); return; }
     if (key === 'fhs') { paintFhsPanel(s, body, p); return; }
     if (key === 'fhspol') { paintFhsPoliciesPanel(s, body, p); return; }
     if (key === 'fhsbind') { paintFhsBindingsPanel(s, body, p); return; }
@@ -415,6 +418,8 @@
     if (key === 'mstpinst') { paintMstpInstPanel(s, body, p); return; }
     if (key === 'mstpif') { paintMstpIfPanel(s, body, p); return; }
     if (key === 'mstpvlan') { paintMstpVlanPanel(s, body, p); return; }
+    if (key === 'pvstif') { paintPvstIfPanel(s, body, p); return; }
+    if (key === 'pvstincon') { paintPvstInconPanel(s, body, p); return; }
     if (key === 'timerange') { paintTimeRangePanel(s, body, p); return; }
     if (key === 'recurring') { paintRecurringPanel(s, body, p); return; }
     if (key === 'ripprops') { paintRipPropsPanel(s, body, p); return; }
