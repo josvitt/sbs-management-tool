@@ -367,6 +367,7 @@
     if (DOS_FILTERS[key]) { paintDosFilterPanel(s, body, p, key); return; }
     if (key === 'gvrp') { paintGvrpPanel(s, body, p); return; }
     if (VLAN_GROUP_PAGES[key]) { paintVlanGroupPanel(s, body, p, key); return; }
+    if (MCAST_GROUP_PAGES.includes(key)) { paintMcastGroupsPanel(s, body, p, key); return; }
     if (VLAN_MORE_PAGES.includes(key)) { paintVlanMorePanel(s, body, p, key); return; }
     if (key === 'fhs') { paintFhsPanel(s, body, p); return; }
     if (key === 'fhspol') { paintFhsPoliciesPanel(s, body, p); return; }

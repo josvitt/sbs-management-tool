@@ -185,8 +185,8 @@ Drops and hardware.
   - Reserved MAC Addresses | MAC Address Tables > Reserved MAC Addresses
 - Multicast | Multicast
   - Properties | **not in the app**
-  - MAC Group Address | **not in the app**
-  - IP Multicast Group Address | **not in the app**
+  - MAC Group Address | Multicast > MAC Group Address
+  - IP Multicast Group Address | Multicast > IP Multicast Group Address
   - IPv4 Multicast Configuration | Multicast > IPv4 Multicast Configuration
     - IGMP Snooping | Multicast > IPv4 Multicast Configuration > IGMP Snooping
     - IGMP Interface Settings | **not in the app**

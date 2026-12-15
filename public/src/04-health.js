@@ -210,6 +210,9 @@
       needs: (s) => s.health && s.health.scalars && s.health.scalars.vlanVoiceAdminState },
     // ---- Multicast ----
     // One reader; each page leaves out the other protocol's switch-wide rows.
+    // The static multicast groups (49-mcast-groups.js).
+    { key: 'mcmac', title: 'MAC Group Address Table', page: 'mcmac', needs: () => true },
+    { key: 'mcip', title: 'IP Multicast Group Address Table', page: 'mcip', needs: () => true },
     { key: 'multicast', title: 'IGMP and MLD Snooping', page: 'mcast', needs: () => true,
       pages: { mcast: { title: 'IGMP Snooping', hideRows: ['g:mld'] },
         mld: { title: 'MLD Snooping', hideRows: ['g:igmp', 'g:querier'] } } },
@@ -1532,6 +1535,8 @@
     locate: ['stack'],
     acldenies: ['interfaces'],
     aclif: ['aclNames', 'aclAces', 'aclTuples', 'interfaces'],
+    mcmac: ['interfaces'],
+    mcip: ['interfaces'],
     qdrops: [],
     stormdrops: [],
     tcam: [],

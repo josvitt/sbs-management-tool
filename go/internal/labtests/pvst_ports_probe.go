@@ -18,17 +18,25 @@ func init() {
 
 func runPvstPortsProbe(k *labkit.Kit, a Args) int {
 	const v = "1.3.6.1.4.1.9.6.1.101.57.9"
-	vlans, err := k.Walk(v + ".2.1.1")
+	mode, _ := k.Num("1.3.6.1.2.1.17.2.16.0")
+	k.Sayf("  dot1dStpVersion %d", mode)
+	vlans, err := k.Walk("1.3.6.1.2.1.17.7.1.4.3.1.5")
 	if err != nil {
-		k.Check("the PVST VLANs read", false, err.Error())
+		k.Check("the VLANs read", false, err.Error())
 		return k.Finish("RESTORED OK", true, "-")
 	}
-	k.Sayf("  PVST VLANs (rlBrgPvstOperVlanId): %d", len(vlans))
+	k.Sayf("  VLANs: %d", len(vlans))
 	for n, vl := range vlans {
 		if n >= 3 {
 			break
 		}
-		id := fmt.Sprint(vl.Value)
+		id := vl.OID[strings.LastIndex(vl.OID, ".")+1:]
+		show := []string{v + ".2.1.1." + id, v + ".2.1.2." + id, v + ".2.1.14." + id}
+		if vb, err := k.Get(show...); err == nil {
+			for _, x := range vb {
+				k.Sayf("  VLAN %s %s = %v %s", id, x.OID, x.Value, x.Missing)
+			}
+		}
 		for _, port := range []string{"1", "2", "4", "24", "1000"} {
 			var oids []string
 			for c := 1; c <= 16; c++ {
