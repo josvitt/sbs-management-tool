@@ -1869,6 +1869,7 @@
       "session": 1
      }
     ],
+    "rspanVlan": 0,
     "sources": [
      {
       "direction": "both",

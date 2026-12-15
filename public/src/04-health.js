@@ -99,6 +99,9 @@
     { key: 'lldpmedport', title: 'LLDP MED Port Settings', page: 'lldpmedport', untitled: true, needs: () => true },
     { key: 'lldpstatus', title: 'LLDP Port Status', page: 'lldpstatus', untitled: true, needs: () => true },
     { key: 'lldplocal', title: 'LLDP Local Information', page: 'lldplocal', untitled: true, needs: () => true },
+    // LLDP Overloading and UDLD Neighbors, read when shown (51-link-pages.js).
+    { key: 'lldpovl', title: 'LLDP Overloading Table', page: 'lldpovl', needs: () => true },
+    { key: 'udldnbr', title: 'UDLD Neighbor Table', page: 'udldnbr', needs: () => true },
     { key: 'cdpif', title: 'Interface Settings', page: 'cdpif', untitled: true, needs: () => true },
     { key: 'cdplocal', title: 'CDP Local Information', page: 'cdplocal', untitled: true, needs: () => true },
     { key: 'cdpstats', title: 'CDP Statistics', page: 'cdpstats', untitled: true, needs: () => true },
@@ -430,7 +433,9 @@
     { key: 'reboot', title: 'Reboot', page: 'reboot', needs: () => true },
     // Packet capture: driven by writes rather than the health poll.
     { key: 'capture', title: 'Capture Point Settings', page: 'capture', needs: () => true },
-    // Port mirroring, read with the port defaults (28-port-features.js).
+    // The RSPAN VLAN, then the port mirroring sessions, both read with the
+    // port defaults (51-link-pages.js, 28-port-features.js).
+    { key: 'rspan', title: 'RSPAN VLAN', page: 'mirror', needs: () => true },
     { key: 'mirror', title: 'SPAN Sessions', page: 'mirror', needs: () => true },
     // RMON and sFlow, one reader (37-monitor.js, switch-monitor.js), each on
     // its own page as on the switch.
@@ -1697,6 +1702,9 @@
     lldpmedport: [],
     lldpstatus: ['lldp'],
     lldplocal: [],
+    lldpovl: [],
+    udldnbr: [],
+    rspan: [],
     cdpif: ['cdp'],
     cdplocal: [],
     cdpstats: [],

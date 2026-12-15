@@ -412,6 +412,9 @@
     if (key === 'lldpmedport') { paintLldpMedPortPanel(s, body, p); return; }
     if (key === 'lldpstatus') { paintLldpStatusPanel(s, body, p); return; }
     if (key === 'lldplocal') { paintLldpLocalPanel(s, body, p); return; }
+    if (key === 'lldpovl') { paintLldpOverloadingPanel(s, body, p); return; }
+    if (key === 'udldnbr') { paintUdldNeighboursPanel(s, body, p); return; }
+    if (key === 'rspan') { paintRspanPanel(s, body, p); return; }
     if (key === 'cdpif') { paintCdpIfPanel(s, body, p); return; }
     if (key === 'opt82') { paintOpt82Panel(s, body, p); return; }
     if (key === 'udprelay') { paintUdpRelayPanel(s, body, p); return; }

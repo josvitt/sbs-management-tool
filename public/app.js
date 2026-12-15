@@ -1624,6 +1624,9 @@
     { key: 'lldpmedport', title: 'LLDP MED Port Settings', page: 'lldpmedport', untitled: true, needs: () => true },
     { key: 'lldpstatus', title: 'LLDP Port Status', page: 'lldpstatus', untitled: true, needs: () => true },
     { key: 'lldplocal', title: 'LLDP Local Information', page: 'lldplocal', untitled: true, needs: () => true },
+    // LLDP Overloading and UDLD Neighbors, read when shown (51-link-pages.js).
+    { key: 'lldpovl', title: 'LLDP Overloading Table', page: 'lldpovl', needs: () => true },
+    { key: 'udldnbr', title: 'UDLD Neighbor Table', page: 'udldnbr', needs: () => true },
     { key: 'cdpif', title: 'Interface Settings', page: 'cdpif', untitled: true, needs: () => true },
     { key: 'cdplocal', title: 'CDP Local Information', page: 'cdplocal', untitled: true, needs: () => true },
     { key: 'cdpstats', title: 'CDP Statistics', page: 'cdpstats', untitled: true, needs: () => true },
@@ -1955,7 +1958,9 @@
     { key: 'reboot', title: 'Reboot', page: 'reboot', needs: () => true },
     // Packet capture: driven by writes rather than the health poll.
     { key: 'capture', title: 'Capture Point Settings', page: 'capture', needs: () => true },
-    // Port mirroring, read with the port defaults (28-port-features.js).
+    // The RSPAN VLAN, then the port mirroring sessions, both read with the
+    // port defaults (51-link-pages.js, 28-port-features.js).
+    { key: 'rspan', title: 'RSPAN VLAN', page: 'mirror', needs: () => true },
     { key: 'mirror', title: 'SPAN Sessions', page: 'mirror', needs: () => true },
     // RMON and sFlow, one reader (37-monitor.js, switch-monitor.js), each on
     // its own page as on the switch.
@@ -3222,6 +3227,9 @@
     lldpmedport: [],
     lldpstatus: ['lldp'],
     lldplocal: [],
+    lldpovl: [],
+    udldnbr: [],
+    rspan: [],
     cdpif: ['cdp'],
     cdplocal: [],
     cdpstats: [],
@@ -7994,6 +8002,9 @@
     if (key === 'lldpmedport') { paintLldpMedPortPanel(s, body, p); return; }
     if (key === 'lldpstatus') { paintLldpStatusPanel(s, body, p); return; }
     if (key === 'lldplocal') { paintLldpLocalPanel(s, body, p); return; }
+    if (key === 'lldpovl') { paintLldpOverloadingPanel(s, body, p); return; }
+    if (key === 'udldnbr') { paintUdldNeighboursPanel(s, body, p); return; }
+    if (key === 'rspan') { paintRspanPanel(s, body, p); return; }
     if (key === 'cdpif') { paintCdpIfPanel(s, body, p); return; }
     if (key === 'opt82') { paintOpt82Panel(s, body, p); return; }
     if (key === 'udprelay') { paintUdpRelayPanel(s, body, p); return; }
@@ -21292,11 +21303,11 @@
         ['cbd', 'Cisco Business Dashboard Settings'],
         { title: 'PNP', kids: [['pnp', 'PNP Settings']] },
         ['bonjour', 'Discovery - Bonjour'],
-        { title: 'Discovery - LLDP', kids: [['neighbors', 'Properties'], ['lldpport', 'Port Settings'], ['lldpmed', 'LLDP MED Network Policy'], ['lldpmedport', 'LLDP MED Port Settings'], ['lldpstatus', 'LLDP Port Status'], ['lldplocal', 'LLDP Local Information'], ['lldpnbr', 'LLDP Neighbor Information'], ['lldpstats', 'LLDP Statistics']] },
+        { title: 'Discovery - LLDP', kids: [['neighbors', 'Properties'], ['lldpport', 'Port Settings'], ['lldpmed', 'LLDP MED Network Policy'], ['lldpmedport', 'LLDP MED Port Settings'], ['lldpstatus', 'LLDP Port Status'], ['lldplocal', 'LLDP Local Information'], ['lldpnbr', 'LLDP Neighbor Information'], ['lldpstats', 'LLDP Statistics'], ['lldpovl', 'LLDP Overloading']] },
         { title: 'Discovery - CDP', kids: [['cdp', 'Properties'], ['cdpif', 'Interface Settings'], ['cdplocal', 'CDP Local Information'], ['cdpnbr', 'CDP Neighbor Information'], ['cdpstats', 'CDP Statistics']] }] },
       { title: 'Port Management', kids: [['ports', 'Port Settings'], ['errrec', 'Error Recovery Settings'], ['loopback', 'Loopback Detection Settings'],
         { title: 'Link Aggregation', kids: [['lag', 'LAG Management']] },
-        { title: 'UDLD', kids: [['udld', 'UDLD Global Settings'], ['udldport', 'UDLD Interface Settings']] },
+        { title: 'UDLD', kids: [['udld', 'UDLD Global Settings'], ['udldport', 'UDLD Interface Settings'], ['udldnbr', 'UDLD Neighbors']] },
         { title: 'PoE', kids: [['poe', 'Properties'], ['poeset', 'Settings']] },
         { title: 'Green Ethernet', kids: [['green', 'Properties'], ['greenport', 'Port Settings']] }] },
       { title: 'Smartport', kids: [['sptprops', 'Properties'], ['spttypes', 'Smartport Type Settings'], ['sptif', 'Interface Settings']] },
@@ -21410,6 +21421,7 @@
     lldpmedport: { title: 'LLDP MED Port Settings' },
     lldpstatus: { title: 'LLDP Port Status' },
     lldplocal: { title: 'LLDP Local Information' },
+    lldpovl: { title: 'LLDP Overloading' },
     lldpnbr: { title: 'LLDP Neighbor Information' },
     lldpstats: { title: 'LLDP Statistics' },
     cdp: { title: 'Properties' },
@@ -21423,6 +21435,7 @@
     lag: { title: 'LAG Management' },
     udld: { title: 'UDLD Global Settings' },
     udldport: { title: 'UDLD Interface Settings' },
+    udldnbr: { title: 'UDLD Neighbors' },
     poe: { title: 'Properties' },
     poeset: { title: 'Settings' },
     green: { title: 'Properties' },
@@ -22688,7 +22701,9 @@
     cfgdl: 'export',
     firmware: 'upgrade update image software',
     reboot: 'restart reload',
-    mirror: 'mirror mirroring monitor session',
+    mirror: 'mirror mirroring monitor session rspan remote span vlan',
+    lldpovl: 'lldp overload overloaded tlv frame size',
+    udldnbr: 'udld neighbour neighbours neighbor unidirectional',
     capture: 'pcap sniffer',
     cli: 'terminal console ssh telnet',
     connection: 'credentials'
@@ -31711,5 +31726,116 @@
             sig: 'si:' + JSON.stringify([r.auto, r.type, r.method, r.persistent]) }]
       };
     }));
+  }
+
+  // =================================================================
+  // 51-link-pages.js: three pages of the switch's own web page that the
+  // app lacked. RSPAN VLAN (a card on Maintain > Diagnostics > SPAN &
+  // RSPAN, read with the port defaults: d.mirror.rspanVlan), LLDP
+  // Overloading (Administration > Discovery - LLDP) and UDLD Neighbors
+  // (Port Management > UDLD), both read when shown (/api/lldp/overloading,
+  // /api/ports/udld/neighbours; reads/linkpages.go).
+  // =================================================================
+
+  SHARES_READER.rspan = ['portfeatures'];
+  SHARES_READER.lldpovl = ['portfeatures'];
+  SHARES_READER.udldnbr = ['portfeatures'];
+  for (const k of ['rspan', 'lldpovl', 'udldnbr']) KEYED_PANELS.add(k);
+
+  // The switch's names for the LLDPDU's TLV groups (rlLldpTxOverloadingGroupId).
+  const LLDP_OVL_GROUPS = { mandatory: 'Mandatory TLVs', optional: 'LLDP Optional TLVs', medCap: 'LLDP MED Capabilities',
+    medLocation: 'LLDP MED Location', medNetPolicy: 'LLDP MED Network Policy', medPoe: 'LLDP MED Extended Power via MDI',
+    medInventory: 'LLDP MED Inventory', xDot3: '802.3 TLVs', xDot1: '802.1 TLVs', dcbx: 'DCBX TLVs', cisco: 'Cisco TLVs' };
+  const UDLD_NBR_STATE = { disabled: 'Disabled', enabled: 'Enabled', undefined: 'Undefined', bidirectional: 'Bidirectional' };
+
+  // RSPAN VLAN: the VLAN that carries mirrored traffic to another switch.
+  // VLAN 1 and the VLAN this app reaches the switch on are not offered: an
+  // RSPAN VLAN carries only mirrored copies, so the app would be cut off.
+  function paintRspanPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = pfReady(s, body, p, 'the RSPAN VLAN');
+    if (!d) return;
+    const cur = d.mirror ? d.mirror.rspanVlan : null;
+    const mgmt = typeof managementVlan === 'function' ? managementVlan(s) : null;
+    const vids = ((s.health && s.health.vlans) || []).map((v) => Number(v.index)).filter((n) => n > 1 && n !== mgmt).sort((a, b) => a - b);
+    if (cur && vids.indexOf(cur) < 0) vids.push(cur);
+    const opts = [{ value: '0', label: 'None' }].concat(vids.map((v) => ({ value: String(v), label: vlanLabel(s, v) })));
+    mountSettings(body, s, p, 'rspan:vlan', [
+      settingRow('rspan', 'RSPAN VLAN', 'The VLAN that carries mirrored traffic between switches for a remote mirroring session. A VLAN must be in VLAN Settings before it can be chosen.' +
+        (mgmt ? ' VLAN ' + mgmt + ' is left out: this app reaches the switch through it.' : ''),
+        cur == null ? { v: 'Not reported' } : { cellNode: selectSet(opts, String(cur || 0),
+          (v, btn) => panelWrite('portfeatures', btn, s, '/api/ports/rspan-vlan', { vlan: Number(v) }, 'Set the RSPAN VLAN'), 'RSPAN VLAN'), sig: 'rspan:' + cur + ':' + vids.join(',') })
+    ]);
+  }
+
+  // Read a page's answer once while it is shown (lldpFetch, 49-lldp.js),
+  // again after the card's refresh.
+  function linkFetch(s, p, slot, url, box, words, draw) {
+    if (!s._ktReconcile) p[slot] = null;
+    lldpFetch(s, p, slot, url, {}, box, words, draw);
+  }
+
+  function paintLldpOverloadingPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = pfReady(s, body, p, 'LLDP overloading');
+    if (!d) return;
+    if (!s._ktReconcile) { p._lldpOvlBox = el('div', 'lldp-ovl'); body.appendChild(p._lldpOvlBox); }
+    const box = p._lldpOvlBox;
+    linkFetch(s, p, '_lldpOvl', '/api/lldp/overloading', box, 'the LLDP overloading table', (x) => {
+      clear(box);
+      if (!x) { box.appendChild(el('div', 'card-sub', 'Could not read the LLDP overloading table.')); return; }
+      const ports = x.ports || [];
+      mountInto(box, s, p, 'lldp:ovl', ['Interface', 'Total Bytes In-Use', 'Available Bytes Left', 'Status', ''], ports.map((r) => ({
+        key: 'lo:' + r.ifIndex,
+        cells: [{ v: portNameOf(s, r.ifIndex) }, { v: lldpNA(r.inUseBytes) }, { v: lldpNA(r.leftBytes) },
+          { pill: r.overloading ? 'warn' : 'ok', v: r.overloading ? 'Overloading' : 'Not Overloading' },
+          { cellNode: actGroup([actBtn('Details', () => openLldpOvlDetails(s, r), null, 'The TLV groups this port sends and their sizes')]), sig: 'd' }]
+      })));
+      box.appendChild(el('div', 'card-sub', ports.length ? 'An LLDP frame holds about 1500 bytes. When the TLVs a port is set to send do not fit, the switch leaves out the groups that come last and the port shows Overloading.'
+        : 'The switch reported no ports.'));
+    });
+  }
+
+  // One port's details: each TLV group in the order it goes into the frame.
+  function openLldpOvlDetails(s, row) {
+    const name = portNameOf(s, row.ifIndex);
+    openTabbedPopout(s, 'LLDP Overloading: ' + name, [{ label: 'Details', fill: (pane) => {
+      pane.appendChild(el('div', 'card-sub', 'Reading what ' + name + ' sends…'));
+      apiPost('/api/lldp/overloading/port', { target: s.target, ifIndex: row.ifIndex }).then(({ ok, body: b }) => {
+        clear(pane);
+        if (!ok || !b) { pane.appendChild(el('div', 'card-sub', 'Could not read the TLV groups of ' + name + '.')); return; }
+        const sec = formSection(name);
+        sec.body.appendChild(field('Total Bytes In-Use', el('span', null, lldpNA(row.inUseBytes))));
+        sec.body.appendChild(field('Available Bytes Left', el('span', null, lldpNA(row.leftBytes))));
+        sec.body.appendChild(field('Status', el('span', null, row.overloading ? 'Overloading' : 'Not Overloading')));
+        pane.appendChild(sec.sec);
+        const groups = b.groups || [];
+        pane.appendChild(groups.length ? plainTable(s, ['TLV Group', 'Size (Bytes)', 'Status'], groups.map((g) => [
+          { v: LLDP_OVL_GROUPS[g.group] || lldpNA(g.group) }, { v: lldpNA(g.sizeBytes) },
+          { pill: g.overloading ? 'warn' : 'ok', v: g.overloading ? 'Overloading' : 'Transmitted' }]))
+          : el('div', 'card-sub', 'The switch listed no TLV groups for this port.'));
+      }).catch(() => { clear(pane); pane.appendChild(el('div', 'card-sub', 'Could not read the TLV groups of ' + name + '.')); });
+    } }], []);
+  }
+
+  function paintUdldNeighboursPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = pfReady(s, body, p, 'the UDLD neighbors');
+    if (!d) return;
+    if (!s._ktReconcile) { p._udldNbrBox = el('div', 'udld-nbr'); body.appendChild(p._udldNbrBox); }
+    const box = p._udldNbrBox;
+    linkFetch(s, p, '_udldNbr', '/api/ports/udld/neighbours', box, 'the UDLD neighbors', (x) => {
+      clear(box);
+      if (!x) { box.appendChild(el('div', 'card-sub', 'Could not read the UDLD neighbors.')); return; }
+      const list = x.neighbours || [];
+      mountInto(box, s, p, 'udld:nbr', ['Interface Name', 'Device ID', 'Device Name', 'Port ID', 'State', 'Neighbor Expiration Time (Sec.)', 'Neighbor Message Time (Sec.)'],
+        list.map((r) => ({
+          key: 'un:' + r.ifIndex + ':' + r.deviceId + ':' + r.portId,
+          cells: [{ v: portNameOf(s, r.ifIndex) }, { v: r.deviceId, mono: true }, { v: r.deviceName || '' }, { v: r.portId },
+            { pill: r.state === 'bidirectional' ? 'ok' : 'idle', v: UDLD_NBR_STATE[r.state] || lldpNA(r.state) },
+            { v: lldpNA(r.expiresSec) }, { v: lldpNA(r.messageTimeSec) }]
+        })));
+      if (!list.length) box.appendChild(el('div', 'card-sub', 'No UDLD neighbor. A port lists the switch at its other end once UDLD runs on both ends of the link (UDLD Interface Settings).'));
+    });
   }
 })();
