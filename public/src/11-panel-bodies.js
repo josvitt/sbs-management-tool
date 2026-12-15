@@ -397,6 +397,19 @@
     if (key === 'bufstats') { paintBufStatsPanel(s, body, p); return; }
     if (key === 'singlepol') { paintPolicerStatsPanel(s, body, p, 'single'); return; }
     if (key === 'aggpol') { paintPolicerStatsPanel(s, body, p, 'aggregate'); return; }
+    if (key === 'sysset') { paintSysSettingsPanel(s, body, p); return; }
+    if (key === 'consoleset') { paintConsolePanel(s, body, p); return; }
+    if (key === 'macaging') { paintAgingPanel(s, body, p); return; }
+    if (key === 'macreserved') { paintReservedPanel(s, body, p); return; }
+    if (key === 'cdpif') { paintCdpIfPanel(s, body, p); return; }
+    if (key === 'cdplocal') { paintCdpLocalPanel(s, body, p); return; }
+    if (key === 'cdpstats') { paintCdpStatsPanel(s, body, p); return; }
+    if (key === 'mstpprops') { paintMstpPropsPanel(s, body, p); return; }
+    if (key === 'mstpinst') { paintMstpInstPanel(s, body, p); return; }
+    if (key === 'mstpif') { paintMstpIfPanel(s, body, p); return; }
+    if (key === 'mstpvlan') { paintMstpVlanPanel(s, body, p); return; }
+    if (key === 'timerange') { paintTimeRangePanel(s, body, p); return; }
+    if (key === 'recurring') { paintRecurringPanel(s, body, p); return; }
     const h = s.health;
     if (!h) { body.appendChild(el('div', 'card-sub', 'No SNMP data yet.')); return; }
     const sc = (k) => (h.scalars[k] ? h.scalars[k].display : null);

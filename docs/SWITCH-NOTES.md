@@ -2179,3 +2179,122 @@ under Watch > Statistics, named as the switch names it.
   and policer) and rlQosAggregatePolicerStatisticsTable (V.88.35.3.1) are empty in
   basic QoS mode; the switch's page then says the device is not in advanced mode,
   and so does the app. Rows with counters are not proven yet (rule 5).
+
+## Administration pages (`reads/admin.go`, `45-admin.js`)
+
+System Settings, Console Settings, Time Range and Recurring Range, proven on .253
+(C1300-24MGP-4X, 4.1.9.92) on 14 Dec 2026 with the `admin-pages` lab test (17 of
+17 checks, RESTORED OK, nothing saved).
+
+- Console (`CISCOSB-rs232`): `rlRs232AutoBaudRateStatusAfterReset` (`.104.3.0`, 1 on,
+  2 off) and `rlRs232BaudRate` (`.104.4.0`, 3 9600, 4 19200, 5 38400, 6 57600,
+  7 115200). Off and a speed in one PDU is taken; running then shows
+  `line console` / `speed 9600`. Auto back on is one varbind.
+- Location and contact: `sysLocation` and `sysContact`, one PDU each.
+- Host name: `sysName` set by hand is taken, and the switch keeps it in
+  `rlSysNameTable` row 3.1 (static). The switch holds that static row even for
+  its default name (`rlDefaultSysName`, `.1.21.0`, "switch" and the last three
+  bytes of its MAC address), so the app calls the name user defined only when it
+  differs from the default. Destroying row 3.1 empties the table and `sysName`
+  but leaves `hostname <name>` in the running config, so the page's Use Default
+  sets `sysName` to the default name instead, which running then shows.
+- Time ranges (`CISCOSB-tbi`, `.145`): `rlTBITimeRangeTable` is indexed by the
+  name (IMPLIED, no length byte); the absolute start and end are text
+  `"MM DD YY HH:MM"` (year 0-99 for 2000-2099), empty for immediate and infinite.
+  createAndGo with the start and end in one PDU is taken; changing both to empty
+  is one PDU. `rlTBIPeriodicTable` is indexed by the name, the weekday list
+  (BITS, Monday 0x80 to Sunday 0x02, one byte), the start and the end, each with
+  a length byte. The start and end are `"D HH:MM"`: D 1 Monday to 7 Sunday for
+  `periodic mon 08:00 to fri 17:30` (with an empty list, written as one zero
+  byte), or 0 with the days in the list for `periodic list 09:00 to 12:00 sat sun`
+  (list 0x06). A row is made by createAndGo on its RowStatus (column 5) alone and
+  deleted by destroy; deleting the time range takes its recurring ranges.
+- A configuration-line merge over TFTP reports "did not finish in 30 s" on this
+  firmware although the switch fetched and applied the file.
+
+## MAC Address Tables pages (`reads/mactables.go`, `46-mactables.js`)
+
+Dynamic Address Settings and Reserved MAC Addresses, proven on .253
+(C1300-24MGP-4X, 4.1.9.92) on 14 Dec 2026 with the `mactables-pages` lab test (18
+of 18 checks, RESTORED OK, nothing saved).
+
+- Aging time: `dot1dTpAgingTime` (BRIDGE-MIB), with the range the switch reports
+  in `rldot1dTpAgingTimeMin`/`Max` (`.57.7.1.0`/`.2.0`, 10 and 375). One varbind;
+  running shows `mac address-table aging-time 120`.
+- Reserved MAC addresses (`CISCOSB-SpecialBpdu-MIB`, `rlSpecialBpduTable`,
+  `.144.1.1`): the index is the MAC address (6 bytes), the encapsulation (1 all,
+  2 Ethernet V2, 3 LLC, 4 LLC-SNAP) and the protocol id as five bytes with no
+  length byte. A two-byte EtherType or LLC DSAP/SSAP goes in the first two of the
+  five (`2.136.181.0.0.0` for 0x88b5); in the last two the switch answers
+  "The protocol ID is out of range". A SNAP id fills all five; "all" is five zeros.
+  createAndGo with the action (column 4, 1 bridge, 2 discard) in one PDU is
+  taken; createAndGo alone is refused ("Incompleteness error ... missing").
+  The action changes alone; destroy deletes. Running shows
+  `bridge multicast reserved-address 01:80:c2:00:00:0f ethernet-v2 88b5 discard`.
+- `rlSpecialBpduHwTable` (`.144.2.1`) answers for 01:80:c2:00:00:00 to :2f with
+  the hardware's action (1 forward, 2 drop, 3 trap); the app doesn't show it.
+- A merge of `bridge reserved-address 0180.c200.000f ...` lines (the older CLI
+  form) made no rows.
+
+## MSTP pages (`reads/mstp.go`, `47-mstp.js`)
+
+MSTP Properties, Instance Settings, Interface Settings and VLAN to MSTP Instance,
+proven on .253 (C1300-24MGP-4X, 4.1.9.92) on 14 Dec 2026 with the `mstp-pages`
+lab test (15 of 15 checks, RESTORED OK, nothing saved), after two `mstp-probe`
+runs. Everything is in `rldot1sMstp` (CISCOSB-bridgemibobjects, `.57.6`).
+
+- Two configurations, active and pending. The region name (`.11.0`), revision
+  (`.12.0`) and each VLAN's group (`rldot1sMstpPendingGroup`, `.6.1.3.<vid>`) are
+  set in the pending one; `rldot1sMstpPendingAction` (`.13.0`) 1 copies pending to
+  active, 2 active to pending. The switch answers the SET at once and copies a
+  moment later, so the app waits until the active and pending digests (`.16.0`,
+  `.17.0`) are equal before the next step. Max hops (`.3.0`) is set directly.
+- An instance is a row of `rldot1sMstpSwInstanceTable` (`.18.1`, indexed by the
+  instance's number, 1 to 4094): createAndGo on its status (column 3) alone makes
+  it, and column 2 reads the internal number the switch gave it (1 for the first,
+  whatever its number). The instance (`.1.1`), instance port (`.2.1`) and
+  instance VLAN (`.15.1`, db 1 active, 2 pending) tables then hold rows under the
+  instance's **number**, not the internal one; their SwId column reads 0.
+- A VLAN's group is the instance's number: a group with no instance of that number
+  is refused ("MSTP instance 1 does not exist"), and so is group 0 while no
+  instance exists ("Wrong MSTP instance number 0, valid instance: 1-16"). With
+  the instance there, pending group 0 and a copy take the VLAN back to the CIST.
+- Destroying an instance is refused while the active configuration still maps a
+  VLAN to it ("MSTP instance 5 has associated Vlans"); after the copy it is taken,
+  and the instance's rows and its port settings go with it.
+- `rldot1sMstpInstancePriority` (`.1.1.12.<number>`) and the instance port
+  priority (`.2.1.3`) and admin path cost (`.2.1.12`) are writable. Under the
+  internal number the priority answers NotWritable ("Get function was not bound
+  to variable ...57.2.2"), because that row doesn't exist.
+- The instance port table has a row for each of the 424 bridge port numbers; the
+  app reads only the ports the switch has.
+- Running shows `spanning-tree mst instance 5`, and under
+  `spanning-tree mst configuration` the lines `name …`, `revision …` and
+  `instance 5 vlan 11`, but only while the mode is MST (an instance line stays in
+  other modes).
+
+## CDP pages (`reads/cdp.go`, `48-cdp.js`)
+
+Interface Settings, CDP Local Information and CDP Statistics, proven on .253
+(C1300-24MGP-4X, 4.1.9.92) on 14 Dec 2026 with the `cdp-pages` lab test on
+gi1/0/4 (10 of 10 checks, RESTORED OK, unsaved 2 before and after, nothing saved).
+
+- A port's CDP is `cdpInterfaceEnable` (CISCO-CDP-MIB `.1.1.1.1.2.<ifIndex>`,
+  1 on, 2 off). The three "Syslog mismatch" choices are port lists in rlCdp
+  (`…101.137`): `.3.0` duplex, `.10.0` voice VLAN, `.11.0` native VLAN, one bit
+  per ifIndex (bit 1 of byte 0 is port 1). The app flips one bit and writes the
+  whole list back; the read-back decides.
+- The global switches for the same three logs are `.13.0`, `.14.0` and `.15.0`;
+  the pages only show them.
+- What the switch sends by CDP on a port is `rlCdpTlvTable` (`.16.1`, by
+  ifIndex), read one port at a time when the page asks. The addresses are
+  InetAddress with their type in the column before. On .253 the third address
+  is not IPv4 and came through as raw bytes (most likely IPv6), so the app
+  formats each address by its type and length (IPv4, IPv6, zoned) and shows
+  anything else as hex.
+- Per-port counters are `rlCdpInterfaceCountersTable` (`.19.1`): v1, v2 and
+  total in and out, illegal checksum, other errors and "max neighbours
+  exceeded". `rlCdpCountersClear` (`.5.0`) = 1 clears every port;
+  `rlCdpInterfaceCountersClear` (`.20.0`) = an ifIndex clears that one port.
+- Running shows `no cdp enable` and `no cdp log mismatch duplex|native|voip`
+  under the interface for the settings that differ from the default.
