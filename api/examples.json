@@ -1500,6 +1500,22 @@
    }
   ]
  },
+ "POST /api/bonjour": {
+  "body": {
+   "enabled": false
+  }
+ },
+ "POST /api/bonjour/interface/delete": {
+  "body": {
+   "ifIndex": 100000
+  }
+ },
+ "POST /api/dashboard/clear-probe": {
+  "body": {}
+ },
+ "POST /api/admin-extras/status": {
+  "body": {}
+ },
  "POST /api/stp/pvst-ports": {
   "body": {
    "vlan": 1

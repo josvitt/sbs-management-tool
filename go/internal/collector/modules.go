@@ -44,6 +44,7 @@ var readers = map[string]reader{
 	"mactables":   func(r *reads.R, _ map[string]any) (any, error) { return r.ReadMacTables() },
 	"cdpsettings": func(r *reads.R, _ map[string]any) (any, error) { return r.ReadCdp() },
 	"vlanMore":    func(r *reads.R, _ map[string]any) (any, error) { return r.ReadVlanMore() },
+	"adminExtras": func(r *reads.R, _ map[string]any) (any, error) { return r.ReadAdminExtras() },
 	"mcastGroups": func(r *reads.R, _ map[string]any) (any, error) { return r.ReadMcastGroups() },
 }
 
