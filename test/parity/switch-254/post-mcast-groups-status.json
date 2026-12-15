@@ -1,0 +1,28 @@
+{
+ "name": "POST /api/mcast-groups/status",
+ "recording": "switch-254",
+ "request": {
+  "method": "POST",
+  "url": "/api/mcast-groups/status",
+  "body": {
+   "target": {
+    "host": "192.0.2.10"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "filtering": false,
+   "ip": [],
+   "mac": [],
+   "vlans": [
+    {
+     "ipv4": null,
+     "ipv6": null,
+     "vlan": 1
+    }
+   ]
+  }
+ }
+}

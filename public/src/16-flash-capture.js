@@ -93,6 +93,7 @@
     // No panel of its own: the CDP Interface Settings, Local Information and Statistics pages draw from it.
     cdpsettings: { state: '_cdp', url: '/api/cdp/status', collected: 'cdpsettings', words: 'the CDP settings' },
     vlanmore: { state: '_vlm', url: '/api/vlan-more/status', collected: 'vlanMore', words: 'the private VLAN, multicast TV VLAN and VLAN translation settings' },
+    mcastgroups: { state: '_mcg', url: '/api/mcast-groups/status', collected: 'mcastGroups', words: 'the static multicast groups' },
     // No panel of its own: Bluetooth Settings, Cisco Business Dashboard Settings and Discovery - Bonjour draw from it.
     adminextras: { state: '_adminx', url: '/api/admin-extras/status', collected: 'adminExtras', words: 'the Bluetooth, Dashboard and Bonjour settings' },
     // No panel of its own: the Smartport Properties, Smartport Type Settings and Interface Settings pages draw from it.

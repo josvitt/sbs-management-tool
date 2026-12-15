@@ -13,7 +13,7 @@
  "expect": {
   "status": 200,
   "body": {
-   "at": 1797315480969,
+   "at": 1797315540739,
    "checks": {
     "alerts": [
      {
@@ -23,7 +23,7 @@
       "severity": "warning"
      }
     ],
-    "at": "2026-12-15T06:18:00.969Z",
+    "at": "2026-12-15T06:19:00.739Z",
     "scalars": {},
     "tables": {}
    },
@@ -7359,7 +7359,7 @@
       }
      ]
     },
-    "collectedAt": "2026-12-15T06:18:00.660Z",
+    "collectedAt": "2026-12-15T06:19:00.401Z",
     "complete": true,
     "dhcp": {
      "relay": {
@@ -7371,94 +7371,8 @@
       "vlans": []
      },
      "server": {
-      "enabled": false,
-      "supported": true
-     }
-    },
-    "dhcpserver": {
-     "bindings": [],
-     "codeTypes": {
-      "10": "ip-list",
-      "11": "ip-list",
-      "128": "ip",
-      "129": "ip",
-      "13": "integer",
-      "130": "ascii",
-      "131": "ip",
-      "132": "integer",
-      "133": "integer",
-      "134": "integer",
-      "135": "ip",
-      "136": "ip",
-      "14": "ascii",
-      "150": "ip-list",
-      "16": "ip",
-      "17": "ascii",
-      "18": "ascii",
-      "19": "boolean",
-      "2": "integer",
-      "20": "boolean",
-      "209": "ascii",
-      "210": "ascii",
-      "211": "integer",
-      "22": "integer",
-      "23": "integer",
-      "24": "integer",
-      "25": "integer",
-      "26": "integer",
-      "27": "boolean",
-      "28": "ip",
-      "29": "boolean",
-      "30": "boolean",
-      "31": "boolean",
-      "32": "ip",
-      "33": "ip-list",
-      "34": "boolean",
-      "35": "integer",
-      "36": "boolean",
-      "37": "integer",
-      "38": "integer",
-      "39": "boolean",
-      "40": "ascii",
-      "41": "ip-list",
-      "42": "ip-list",
-      "43": "ascii",
-      "45": "ip-list",
-      "48": "ip-list",
-      "49": "ip-list",
-      "5": "ip-list",
-      "64": "ascii",
-      "65": "ip-list",
-      "68": "ip-list",
-      "69": "ip-list",
-      "7": "ip-list",
-      "70": "ip-list",
-      "71": "ip-list",
-      "72": "ip-list",
-      "73": "ip-list",
-      "74": "ip-list",
-      "75": "ip-list",
-      "76": "ip-list",
-      "8": "ip-list",
-      "9": "ip-list"
-     },
-     "excluded": [],
-     "hosts": [],
-     "option82": {
-      "circuitId": "",
-      "circuitIdLength": 8,
-      "insertion": false,
-      "remoteId": "",
-      "remoteIdLength": 6,
-      "tokenFormat": "hex"
-     },
-     "options": [],
-     "pools": [],
-     "relays": [],
-     "server": {
-      "enabled": false,
-      "maxClients": 1024,
-      "supported": true
+      "enabled": null,
+      "supported": null
      }
     },
     "dnsDomains": [],
@@ -13725,6 +13639,48 @@
        ],
        "nextBoot": "image2",
        "unit": 1
+      }
+     ]
+    },
+    "mcastGroups": {
+     "filtering": false,
+     "ip": [],
+     "mac": [],
+     "vlans": [
+      {
+       "ipv4": "mac-group",
+       "ipv6": "mac-group",
+       "vlan": 1
+      },
+      {
+       "ipv4": "mac-group",
+       "ipv6": "mac-group",
+       "vlan": 10
+      },
+      {
+       "ipv4": "mac-group",
+       "ipv6": "mac-group",
+       "vlan": 11
+      },
+      {
+       "ipv4": "mac-group",
+       "ipv6": "mac-group",
+       "vlan": 12
+      },
+      {
+       "ipv4": "mac-group",
+       "ipv6": "mac-group",
+       "vlan": 123
+      },
+      {
+       "ipv4": "mac-group",
+       "ipv6": "mac-group",
+       "vlan": 998
+      },
+      {
+       "ipv4": "mac-group",
+       "ipv6": "mac-group",
+       "vlan": 999
       }
      ]
     },
@@ -20492,7 +20448,7 @@
       ]
      }
     },
-    "previousElapsedMs": 303,
+    "previousElapsedMs": 385,
     "product": {
      "detected": true,
      "features": {
@@ -29891,8 +29847,8 @@
      }
     ],
     "readStats": {
-     "ms": 309,
-     "requests": 687,
+     "ms": 338,
+     "requests": 685,
      "settings": true
     },
     "routeTable": [

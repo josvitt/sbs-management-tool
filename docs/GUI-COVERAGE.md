@@ -176,8 +176,8 @@ Drops and hardware.
     - VLAN to MSTP Instance | Spanning Tree > MSTP > VLAN to MSTP Instance
   - PVST | Spanning Tree > PVST
     - PVST VLAN Settings | Spanning Tree > PVST > PVST VLAN Settings
-    - PVST Interface Settings | **not in the app**
-    - PVST Inconsistent Ports | **not in the app**
+    - PVST Interface Settings | Spanning Tree > PVST > PVST Interface Settings
+    - PVST Inconsistent Ports | Spanning Tree > PVST > PVST Inconsistent Ports
 - MAC Address Tables | MAC Address Tables
   - Static Addresses | MAC Address Tables > Dynamic Addresses (Static and Dynamic Addresses)
   - Dynamic Address Settings | MAC Address Tables > Dynamic Address Settings
@@ -185,8 +185,8 @@ Drops and hardware.
   - Reserved MAC Addresses | MAC Address Tables > Reserved MAC Addresses
 - Multicast | Multicast
   - Properties | **not in the app**
-  - MAC Group Address | **not in the app**
-  - IP Multicast Group Address | **not in the app**
+  - MAC Group Address | Multicast > MAC Group Address
+  - IP Multicast Group Address | Multicast > IP Multicast Group Address
   - IPv4 Multicast Configuration | Multicast > IPv4 Multicast Configuration
     - IGMP Snooping | Multicast > IPv4 Multicast Configuration > IGMP Snooping
     - IGMP Interface Settings | **not in the app**
@@ -353,7 +353,7 @@ Drops and hardware.
   - IPv6-Based ACE | Access Control > IPv6-Based ACL (Open a list)
   - ACL Binding (VLAN) | Access Control (VLAN Settings (Use on a port or VLAN))
   - ACL Binding (Port) | Access Control (port detail (Use on a port or VLAN))
-  - IPv4 per Interface ACL | **not in the app**
+  - IPv4 per Interface ACL | Access Control > IPv4 per Interface ACL
 - Quality of Service | Quality of Service
   - General | Quality of Service
     - QoS Properties | Quality of Service > General > QoS Properties

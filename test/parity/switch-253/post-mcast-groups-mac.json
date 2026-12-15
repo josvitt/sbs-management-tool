@@ -1,0 +1,28 @@
+{
+ "name": "POST /api/mcast-groups/mac",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/mcast-groups/mac",
+  "body": {
+   "mac": "01:00:5e:7f:00:fa",
+   "static": [
+    4
+   ],
+   "target": {
+    "host": "192.0.2.10"
+   },
+   "vlan": 1
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "changed": true,
+   "mac": "01:00:5e:7f:00:fa",
+   "made": true,
+   "ok": true,
+   "vlan": 1
+  }
+ }
+}
