@@ -8,7 +8,7 @@
  "expect": {
   "status": 200,
   "body": {
-   "at": 1797358717440,
+   "at": 1797370573761,
    "checks": {
     "alerts": [
      {
@@ -18,7 +18,7 @@
       "severity": "warning"
      }
     ],
-    "at": "2026-12-15T18:18:37.440Z",
+    "at": "2026-12-15T21:36:13.761Z",
     "scalars": {},
     "tables": {}
    },
@@ -10006,7 +10006,7 @@
      },
      "ports": []
     },
-    "collectedAt": "2026-12-15T18:18:37.221Z",
+    "collectedAt": "2026-12-15T21:36:13.516Z",
     "complete": true,
     "dhcp": {
      "relay": {
@@ -17006,6 +17006,7 @@
      },
      "green": {
       "energyDetect": null,
+      "portLeds": null,
       "ports": [],
       "powerNowMw": null,
       "powerWithoutMw": null,
@@ -17015,6 +17016,56 @@
      "jumbo": {
       "afterRestart": null,
       "now": null
+     },
+     "lacp": {
+      "ports": [
+       {
+        "ifIndex": 1,
+        "priority": null,
+        "timeout": "long"
+       },
+       {
+        "ifIndex": 2,
+        "priority": null,
+        "timeout": "long"
+       },
+       {
+        "ifIndex": 3,
+        "priority": null,
+        "timeout": "long"
+       },
+       {
+        "ifIndex": 4,
+        "priority": null,
+        "timeout": "long"
+       },
+       {
+        "ifIndex": 5,
+        "priority": null,
+        "timeout": "long"
+       },
+       {
+        "ifIndex": 6,
+        "priority": null,
+        "timeout": "long"
+       },
+       {
+        "ifIndex": 7,
+        "priority": null,
+        "timeout": "long"
+       },
+       {
+        "ifIndex": 8,
+        "priority": null,
+        "timeout": "long"
+       },
+       {
+        "ifIndex": 9,
+        "priority": null,
+        "timeout": "long"
+       }
+      ],
+      "systemPriority": 1
      },
      "lldp": {
       "chassisId": null,
@@ -17036,8 +17087,8 @@
      },
      "mirror": {
       "destinations": [],
-      "sources": [],
-      "rspanVlan": null
+      "rspanVlan": null,
+      "sources": []
      },
      "poe": [],
      "ports": [
@@ -17060,7 +17111,7 @@
       "ports": []
      }
     },
-    "previousElapsedMs": 416,
+    "previousElapsedMs": 434,
     "product": {
      "detected": false,
      "features": {},
@@ -30714,8 +30765,8 @@
      }
     ],
     "readStats": {
-     "ms": 218,
-     "requests": 651,
+     "ms": 245,
+     "requests": 654,
      "settings": true
     },
     "routeTable": [

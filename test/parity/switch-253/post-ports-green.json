@@ -14,8 +14,9 @@
  "expect": {
   "status": 200,
   "body": {
-   "ok": true,
    "energyDetect": true,
+   "ok": true,
+   "portLeds": true,
    "shortReach": false
   }
  }

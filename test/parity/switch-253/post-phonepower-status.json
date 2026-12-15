@@ -15,43 +15,46 @@
  "expect": {
   "status": 200,
   "body": {
-   "poe": [
-    {
-     "group": 1,
-     "mode": "class",
-     "disconnect": "next-port",
-     "legacy": true,
-     "inrushTest": true,
-     "guardBandW": 2,
-     "temperatureC": 49,
-     "powerW": 375,
-     "status": "on",
-     "usedW": 13,
-     "thresholdPct": 95
-    }
-   ],
-   "voiceAuto": true,
-   "policies": [],
    "advertised": [
     {
-     "port": 23,
      "app": "voice",
-     "vlan": 11,
-     "priority": 5,
      "dscp": 46,
+     "port": 23,
+     "priority": 5,
+     "tagged": true,
      "unknown": false,
-     "tagged": true
+     "vlan": 11
     },
     {
-     "port": 24,
      "app": "voice",
-     "vlan": 11,
-     "priority": 5,
      "dscp": 46,
+     "port": 24,
+     "priority": 5,
+     "tagged": true,
      "unknown": false,
-     "tagged": true
+     "vlan": 11
     }
-   ]
+   ],
+   "poe": [
+    {
+     "disconnect": "next-port",
+     "group": 1,
+     "guardBandW": 2,
+     "hwVersion": null,
+     "inrushTest": true,
+     "legacy": true,
+     "mode": "class",
+     "powerW": 375,
+     "status": "on",
+     "swVersion": "0.4.4.80",
+     "temperatureC": 49,
+     "thresholdPct": 95,
+     "traps": false,
+     "usedW": 13
+    }
+   ],
+   "policies": [],
+   "voiceAuto": true
   }
  }
 }
