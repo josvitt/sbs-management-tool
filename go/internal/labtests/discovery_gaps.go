@@ -134,16 +134,25 @@ func runDiscoveryGaps(k *labkit.Kit, a Args) int {
 	k.Say("  form the switch took: " + r.J("via").S() + "  refused: " + r.J("refused").String())
 	k.Check("summer time by dates 2027-03-28 02:00 to 2027-10-31 03:00", r.HTTPOK && x.G("dates", "start").S() == "2027-03-28 02:00" && x.G("dates", "end").S() == "2027-10-31 03:00",
 		r.Error()+" "+x.String())
-	// Put the five summer time objects back in one PDU, so the mode and its
-	// dates never disagree on the way.
-	var vbs []snmpx.SetVB
-	for _, col := range []string{".8.0", ".9.0", ".10.0", ".11.0", ".12.0"} {
-		if v, ok := before[dstBase+col]; ok {
-			vbs = append(vbs, snmpx.SetVB{OID: dstBase + col, Type: v.Type, Value: v.Value})
+	// Put summer time back. Off goes through the app (the switch refuses
+	// the date objects over this management channel once the mode is off,
+	// 15 Dec 2026); otherwise the five objects in one PDU, so the mode and
+	// its dates never disagree on the way.
+	if d0.G("mode").S() == "none" {
+		r = k.Post("/api/system/summer-time", labkit.M{"on": false})
+		if !r.HTTPOK {
+			k.Say("  summer time off through the app refused: " + r.Error())
 		}
-	}
-	if err := k.Set(vbs...); err != nil {
-		k.Say("  summer time put back in one PDU refused: " + err.Error())
+	} else {
+		var vbs []snmpx.SetVB
+		for _, col := range []string{".8.0", ".9.0", ".10.0", ".11.0", ".12.0"} {
+			if v, ok := before[dstBase+col]; ok {
+				vbs = append(vbs, snmpx.SetVB{OID: dstBase + col, Type: v.Type, Value: v.Value})
+			}
+		}
+		if err := k.Set(vbs...); err != nil {
+			k.Say("  summer time put back in one PDU refused: " + err.Error())
+		}
 	}
 	k.Check("summer time reads as before", sysNow().String() == d0.String(), sysNow().String())
 
@@ -301,19 +310,32 @@ func runDiscoveryGaps(k *labkit.Kit, a Args) int {
 		k.Check("lockout put back", r.HTTPOK, r.Error())
 	}
 
-	// ---- 12. 802.1X VLAN Authentication: off on a test VLAN, then on again
+	// ---- 12. 802.1X VLAN Authentication: the switch turns it off only on
+	// a VLAN with no untagged ports (VLAN 998 was refused, 15 Dec 2026), so
+	// a throwaway VLAN 3991 with no ports is made for it and removed after.
 	vlansOff := func() labkit.J { return k.Post("/api/advsec/status", nil).J("vlansNoAuth") }
 	v0 := vlansOff()
 	k.Say("  VLANs with 802.1X authentication off: " + v0.String())
 	if k.Check("the switch reports its VLAN authentication table", v0.IsArr(), v0.String()) {
-		vid := 998
-		_, wasOff := v0.Find(func(x labkit.J) bool { return x.I() == vid })
-		has := func() bool { _, ok := vlansOff().Find(func(x labkit.J) bool { return x.I() == vid }); return ok }
-		r = k.Post("/api/advsec/vlan-auth", labkit.M{"vlan": vid, "on": wasOff})
-		k.Say("  taken as: " + via(r))
-		k.Check("authentication "+onOff(wasOff)+" on VLAN 998", r.HTTPOK && has() == !wasOff, r.Error())
-		r = k.Post("/api/advsec/vlan-auth", labkit.M{"vlan": vid, "on": !wasOff})
-		k.Check("authentication back "+onOff(!wasOff)+" on VLAN 998", r.HTTPOK && has() == wasOff, r.Error())
+		r = k.Post("/api/advsec/vlan-auth", labkit.M{"vlan": 998, "on": false})
+		k.Say("  VLAN 998, which has untagged ports: HTTP ok " + strconv.FormatBool(r.HTTPOK) + " " + r.Error())
+		if r.HTTPOK {
+			r = k.Post("/api/advsec/vlan-auth", labkit.M{"vlan": 998, "on": true})
+			k.Check("authentication back on on VLAN 998", r.HTTPOK, r.Error())
+		}
+		vid := 3991
+		made, undo, err := k.EnsureVlan(vid)
+		if k.Check("a VLAN with no ports for the test", err == nil, errText(err)) {
+			has := func() bool { _, ok := vlansOff().Find(func(x labkit.J) bool { return x.I() == vid }); return ok }
+			r = k.Post("/api/advsec/vlan-auth", labkit.M{"vlan": vid, "on": false})
+			k.Say("  taken as: " + via(r))
+			k.Check("authentication off on VLAN 3991", r.HTTPOK && has(), r.Error())
+			r = k.Post("/api/advsec/vlan-auth", labkit.M{"vlan": vid, "on": true})
+			k.Check("authentication back on on VLAN 3991", r.HTTPOK && !has(), r.Error())
+			if made {
+				undo()
+			}
+		}
 	}
 
 	final := k.PutBackChanged(before, spec)

@@ -326,8 +326,18 @@ func (r *R) SetHttpsCertificate(id any) (M, error) {
 	if !ok || n < 1 || n > 2 {
 		return nil, Fail("The certificate must be 1 or 2.")
 	}
+	// The switch takes the new number some seconds after the SET answers
+	// (.253, 15 Dec 2026), so the read-back waits for it.
 	t, err := r.TryForms([]Form{{"active certificate", [][]SetVBAlias{{I(httpsActiveCert, int(n))}}}}, func() (bool, error) {
-		return IntIs(r.Int(httpsActiveCert), n), nil
+		for i := 0; ; i++ {
+			if IntIs(r.Int(httpsActiveCert), n) {
+				return true, nil
+			}
+			if i == 15 {
+				return false, nil
+			}
+			time.Sleep(2 * time.Second)
+		}
 	}, nil, false)
 	if err != nil {
 		return nil, err

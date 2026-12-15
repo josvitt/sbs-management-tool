@@ -700,7 +700,7 @@
     const off = new Set(d.vlansNoAuth.map(String));
     const vlans = ((s.health && s.health.vlans) || []).map((v) => ({ id: Number(v.index), name: v.name != null ? String(cellValue(v.name)).trim() : '' }))
       .filter((v) => Number.isFinite(v.id)).sort((a, b) => a.id - b.id);
-    if (!s._ktReconcile) body.appendChild(subHead('VLAN Authentication Table', 'Off lets devices on that VLAN through without signing in, even on ports set to ask.').node);
+    if (!s._ktReconcile) body.appendChild(subHead('VLAN Authentication Table', 'Off lets devices on that VLAN through without signing in, even on ports set to ask. The switch turns it off only on a VLAN with no untagged ports.').node);
     mountInto(body, s, p, 'd1xvlan:list', ['VLAN ID', 'VLAN Name', 'Authentication'], vlans.map((v) => {
       const on = !off.has(String(v.id));
       return { key: 'va:' + v.id, cells: [{ v: String(v.id) }, { v: v.name },
