@@ -51,7 +51,9 @@ func runFhsAttachProbe(k *labkit.Kit, a Args) int {
 	k.Sayf("port ifIndex %d is %s", port, textOr(k, fmt.Sprintf("1.3.6.1.2.1.31.1.1.1.1.%d", port)))
 	name := "sbslab"
 	nix := asciiIx(name)
-	f := func(n int, rest string, a ...any) string { return fmt.Sprintf("%s.%d.%s", fapBase, n, fmt.Sprintf(rest, a...)) }
+	f := func(n int, rest string, a ...any) string {
+		return fmt.Sprintf("%s.%d.%s", fapBase, n, fmt.Sprintf(rest, a...))
+	}
 	vlanBytes := func(v int) (part int, b []byte) {
 		b = make([]byte, 128)
 		off := (v - 1) % 1024
