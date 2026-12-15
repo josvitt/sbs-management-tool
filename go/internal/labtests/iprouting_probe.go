@@ -47,15 +47,17 @@ const (
 var irCliOn = []string{
 	"vlan database", "vlan " + irCliVlan, "exit",
 	"interface vlan " + irCliVlan, "ip address " + irCliIfAddr + " 255.255.255.0", "exit",
-	"ip access-list sbs-probe-std", "permit 198.18.99.0/24", "deny 198.18.98.7/32", "deny any", "exit",
-	"ip access-list sbs-probe-wild", "permit 198.18.99.0 0.0.0.255", "exit",
+	// The C1300 CLI guide: a standard list is one line a rule, prefix or any.
+	"ip access-list sbs-probe-std permit 198.18.99.0/24", "ip access-list sbs-probe-std deny 198.18.98.7",
+	"ip access-list sbs-probe-std deny any", "ip access-list sbs-probe-out permit 198.18.100.0/22",
 	"ip access-list extended sbs-probe-ip", "permit ip any 198.19.0.0 0.0.0.255", "exit",
-	"route-map sbs-probe permit 10", "match ip address access-list sbs-probe-ip", "set ip next-hop 198.18.99.2", "exit",
+	// route-map map-tag [sequence-number]: no permit or deny.
+	"route-map sbs-probe 10", "match ip address access-list sbs-probe-ip", "set ip next-hop 198.18.99.2", "exit",
 	"interface vlan " + irCliVlan, "ip policy route-map sbs-probe", "exit",
 	"router rip", "network " + irCliIfAddr, "default-information originate", "redistribute static metric transparent",
 	"redistribute connected metric 5", "default-metric 3", "exit",
 	"interface ip " + irCliIfAddr, "ip rip offset 3", "ip rip passive-interface", "ip rip default-information originate 2",
-	"ip rip distribute-list in access-list sbs-probe-std", "ip rip distribute-list out access-list sbs-probe-wild", "exit",
+	"ip rip distribute-list access sbs-probe-std in", "ip rip distribute-list access sbs-probe-out out", "exit",
 }
 
 var irCliOff = []string{
@@ -64,7 +66,7 @@ var irCliOff = []string{
 	"no router rip",
 	"interface vlan " + irCliVlan, "no ip policy route-map sbs-probe", "exit",
 	"no route-map sbs-probe",
-	"no ip access-list extended sbs-probe-ip", "no ip access-list sbs-probe-std", "no ip access-list sbs-probe-wild",
+	"no ip access-list extended sbs-probe-ip", "no ip access-list sbs-probe-std", "no ip access-list sbs-probe-out",
 	"interface vlan " + irCliVlan, "no ip address " + irCliIfAddr, "exit",
 	"vlan database", "no vlan " + irCliVlan, "exit",
 }
@@ -145,6 +147,27 @@ func runIpRoutingProbe(k *labkit.Kit, a Args) int {
 		read("after the configuration lines")
 		k.Say("  running: " + runningWith(k, "router rip", "network", "default-information", "redistribute", "default-metric", "ip rip", "interface ip",
 			"ip access-list", "permit", "deny", "route-map", "match", "set ip", "ip policy", "passive"))
+		return nil
+	})
+
+	k.Section("1b. RIP redistribution over SNMP", func() error {
+		// The redistribution lines did not show in these objects on 15 Dec
+		// 2026: see whether a SET of each shows in the running config.
+		for _, x := range []struct {
+			what string
+			vbs  []snmpx.SetVB
+		}{
+			{"rlRip2RedistConnected 1, metric 7", []snmpx.SetVB{{OID: irRsRip + ".8.0", Type: 2, Value: int64(1)}, {OID: irRsRip + ".10.0", Type: 66, Value: uint32(7)}}},
+			{"rlRip2RedistConnectedTransparent 1", []snmpx.SetVB{{OID: irRsRip + ".9.0", Type: 2, Value: int64(1)}}},
+			{"ipLeakStaticToRip 1", []snmpx.SetVB{{OID: irLeakSt, Type: 2, Value: int64(1)}}},
+			{"rlRip2RedistStaticTransparent 1", []snmpx.SetVB{{OID: irRsRip + ".4.0", Type: 2, Value: int64(1)}}},
+			{"rlRip2RedistDefaultMetric 9", []snmpx.SetVB{{OID: irRsRip + ".3.0", Type: 66, Value: uint32(9)}}},
+		} {
+			e := k.Set(x.vbs...)
+			k.Sayf("  %s: %s", x.what, orOK(errText(e)))
+			k.Say("    rsRip2 scalars: " + first(irRsRip+".3", 2) + " " + first(irRsRip+".4", 2) + " " + first(irRsRip+".8", 2) + " " + first(irRsRip+".9", 2) + " " + first(irRsRip+".10", 2) + " leak " + first(vendor+".26.7.1", 2))
+			k.Say("    running: " + runningWith(k, "redistribute", "default-metric"))
+		}
 		return nil
 	})
 
