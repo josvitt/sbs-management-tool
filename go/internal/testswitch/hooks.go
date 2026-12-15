@@ -64,10 +64,15 @@ func refuse(vbs []Varbind) string {
 }
 
 func afterSet(s *Switch, vbs []Varbind) {
+	s.pnpAfterSet(vbs)
 	s.sshKeysAfterSet(vbs)
 	s.certsAfterSet(vbs)
 	for _, vb := range vbs {
+		if vb.OID == sntpRestore && isNum(vb.Value, 1) {
+			s.restoreSntpServers()
+		}
 		s.relayAfterSet(vb)
+		s.qosFreeAfterSet(vb)
 		if t := trRe.FindStringSubmatch(vb.OID); t != nil && isNum(vb.Value, 4) {
 			// A traceroute, finished at once as .253 reported one to its
 			// gateway: one hop, three probes answered.
@@ -279,5 +284,126 @@ func (s *Switch) certsAfterSet(vbs []Varbind) {
 			}
 			s.putPEM(slot, 2, b.String())
 		}
+	}
+}
+
+// Cisco Plug and Play, as .253 did on 9 Dec 2026 (4.1.9.92): the static
+// "next" row's admin state disable (1) with its owner static (2) in one PDU
+// turns PnP off at once (both rows of both tables read disable, owner
+// static, and rlPNPState disabled); disable alone is taken and changes
+// nothing in force; enable (0) turns it back on, owner default, looking for
+// its server again.
+const (
+	pnpParams = "1.3.6.1.4.1.9.6.1.101.234.1.1"
+	pnpStatic = "1.3.6.1.4.1.9.6.1.101.234.6.1"
+	pnpState  = "1.3.6.1.4.1.9.6.1.101.234.4.0"
+)
+
+var pnpSettingRe = regexp.MustCompile(`^1\.3\.6\.1\.4\.1\.9\.6\.1\.101\.234\.6\.1\.([2-9]|1[0-9]|2[0-7])\.1$`)
+
+func (s *Switch) pnpAfterSet(vbs []Varbind) {
+	admin, owner := int64(-1), int64(-1)
+	for _, vb := range vbs {
+		// A setting on row 1 (next): the switch shows it on row 2 and in
+		// both rows of the table in force at once (as .253 did between
+		// sessions). Owner delete (5) is the default again: owner default
+		// (1), and a transport owner delete empties the server.
+		if m := pnpSettingRe.FindStringSubmatch(vb.OID); m != nil && m[1] != "13" {
+			col, _ := strconv.Atoi(m[1])
+			v := vb.Value
+			if col%2 == 0 && col != 2 && isNum(v, 5) {
+				v = integer(1)
+				if col == 4 {
+					s.put(pnpStatic+".2.1", integer(0))
+					s.put(pnpStatic+".2.2", integer(0))
+					s.put(pnpStatic+".3.1", octets(nil))
+					s.put(pnpStatic+".3.2", octets(nil))
+				}
+				if col == 12 {
+					s.put(pnpStatic+".11.1", octets(nil))
+					s.put(pnpStatic+".11.2", octets(nil))
+				}
+			}
+			s.put(pnpStatic+"."+m[1]+".1", v)
+			s.put(pnpStatic+"."+m[1]+".2", v)
+			s.put(pnpParams+"."+m[1]+".1", v)
+			s.put(pnpParams+"."+m[1]+".2", v)
+		}
+		switch vb.OID {
+		case pnpStatic + ".28.1":
+			admin = vb.Value.Num()
+		case pnpStatic + ".29.1":
+			owner = vb.Value.Num()
+		}
+	}
+	put := func(a, o, st int64) {
+		for _, t := range []string{pnpParams, pnpStatic} {
+			for _, row := range []string{".1", ".2"} {
+				s.put(t+".28"+row, integer(a))
+				s.put(t+".29"+row, integer(o))
+			}
+		}
+		s.put(pnpState, integer(st))
+	}
+	switch {
+	case admin == 1 && owner == 2:
+		put(1, 2, 5)
+	case admin == 0:
+		put(0, 1, 1)
+	}
+}
+
+// rlSntpRestoreDefaultServers: every server added by hand removed and the
+// switch's own put back, which on .253 are the recording's servers.
+const sntpRestore = "1.3.6.1.4.1.9.6.1.101.92.2.2.19.0"
+
+var sntpServerTables = []string{"1.3.6.1.4.1.9.6.1.101.92.2.2.17.1.", "1.3.6.1.4.1.9.6.1.101.92.2.2.18.1."}
+
+func (s *Switch) restoreSntpServers() {
+	under := func(oid string) bool {
+		for _, t := range sntpServerTables {
+			if strings.HasPrefix(oid, t) {
+				return true
+			}
+		}
+		return false
+	}
+	recorded := map[string]Value{}
+	for _, vb := range s.rec {
+		if under(vb.OID) {
+			recorded[vb.OID] = vb.Value
+		}
+	}
+	var gone []string
+	for _, oid := range s.sorted {
+		if _, ok := recorded[oid]; under(oid) && !ok {
+			gone = append(gone, oid)
+		}
+	}
+	for _, oid := range gone {
+		s.remove(oid)
+	}
+	for oid, v := range recorded {
+		s.put(oid, v)
+	}
+}
+
+// qosFreeRe is a QoS row made with createAndGo: the ACL (7, status .4),
+// class map (9, .13), policer (10, .8) or policy map (11, .3) table. As
+// .253 did, the free index for that table (rlQosFreeIndexesTable) moves on
+// past the new row.
+var qosFreeRe = regexp.MustCompile(`^1\.3\.6\.1\.4\.1\.9\.6\.1\.101\.88\.(7\.1\.4|9\.1\.13|10\.1\.8|11\.1\.3)\.(\d+)$`)
+
+var qosFreeTable = map[string]string{"7.1.4": "4", "9.1.13": "5", "10.1.8": "7", "11.1.3": "6"}
+
+func (s *Switch) qosFreeAfterSet(vb Varbind) {
+	m := qosFreeRe.FindStringSubmatch(vb.OID)
+	if m == nil || !isNum(vb.Value, 4) {
+		return
+	}
+	ix, _ := strconv.ParseInt(m[2], 10, 64)
+	oid := "1.3.6.1.4.1.9.6.1.101.88.25.1.2." + qosFreeTable[m[1]]
+	if v, ok := s.get(oid); ok && v.Num() <= ix {
+		s.put(oid, integer(ix+1))
 	}
 }

@@ -8,7 +8,7 @@ import "testing"
 // and voice signalling policies it has not been given.
 func TestNeighbourChecks(t *testing.T) {
 	p := open(t)
-	openSection(p, "Administration", "Discovery - LLDP")
+	openSection(p, "Administration", "Discovery - LLDP", "LLDP Statistics")
 	p.GetByRole("heading", Name("Neighbour checks"), Level(3)).ToBeVisible()
 	p.GetByText("1 link differs between the two ends.").ToBeVisible()
 	p.GetByRole("row", Name(R(`gi1\/0\/1 .*Speed negotiation is off here and on at the other end`))).ToBeVisible()
@@ -26,9 +26,9 @@ func TestNeighbourLACPMemberAndDeny(t *testing.T) {
 	p := open(t, v(s+".1.5", tCnt, 120), v(s+".5.5", tCnt, 0), v(s+".6.5", tCnt, 121),
 		v(d+".3.5", tInt, 2), v(d+".11.5", tCnt, 1), v(d+".12.5", tCnt, 4),
 		v(vendor+".88.42.1.2.3", tInt, 37))
-	openSection(p, "Administration", "Discovery - LLDP")
+	openSection(p, "Administration", "Discovery - LLDP", "LLDP Statistics")
 	p.GetByRole("row", Name(R(`^gi1\/0\/5 Waiting 120 \/ 121 0 1 4$`))).ToBeVisible()
-	openSection(p, "Access Control", "")
+	openSection(p, "Access Control", "IPv4-Based ACL")
 	p.GetByRole("heading", Name("Packets denied"), Level(3)).ToBeVisible()
 	p.GetByRole("row", Name(R(`^gi1\/0\/3 37$`))).ToBeVisible()
 }

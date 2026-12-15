@@ -1,9 +1,9 @@
 // Package streams is the app's receivers for what a switch sends without
-// being asked: syslog (syslog.js) and SNMP traps and informs (traps.js),
-// with the part of the switch a trap makes stale (trap-refresh.js).
+// being asked: syslog and SNMP traps and informs,
+// with the part of the switch a trap makes stale.
 //
 // Messages are held in memory, in a bounded ring per source, and the server
-// also writes each one to logs/<kind>/<source>.log (routes/streams.js).
+// also writes each one to logs/<kind>/<source>.log.
 package streams
 
 import (
@@ -66,7 +66,7 @@ var (
 // severityLetter is the switch's own severity letter, when there is no PRI.
 var severityLetter = map[string]int{"F": 0, "M": 0, "A": 1, "C": 2, "E": 3, "W": 4, "N": 5, "P": 5, "I": 6, "D": 7}
 
-// ParseMessage is syslog.js parseMessage: RFC 3164 or RFC 5424, and the
+// ParseMessage is RFC 3164 or RFC 5424, and the
 // switch's %FACILITY-S-MNEMONIC marker inside the message.
 func ParseMessage(text, from string) Entry {
 	raw := strings.TrimSpace(trailNul.ReplaceAllString(strings.ToValidUTF8(text, "�"), ""))
@@ -127,9 +127,20 @@ type syslogBucket struct {
 	messages        []Entry
 	total           int
 	firstAt, lastAt string
+	bytes           int    // what messages cost, by entryBytes
+	seen            uint64 // the receiver's count when it last heard this source
 }
 
-// Syslog is the syslog receiver (syslog.js).
+// entryBytes is about what an entry holds in memory: its texts and fields.
+func entryBytes(e Entry) int {
+	n := 256 + len(e.Raw) + len(e.From) + len(e.At)
+	if e.Message != "" && !strings.Contains(e.Raw, e.Message) {
+		n += len(e.Message)
+	}
+	return n
+}
+
+// Syslog is the syslog receiver.
 type Syslog struct {
 	mu        sync.Mutex
 	conn      *net.UDPConn
@@ -164,9 +175,10 @@ func (s *Syslog) Subscribe(fn func(e Entry, total int)) func() {
 func (s *Syslog) Record(e Entry) {
 	s.mu.Lock()
 	_, known := s.by[e.From]
-	if !s.limit.admit(known, len(s.by), e.From) {
-		s.mu.Unlock()
-		return
+	if s.limit.full(known, len(s.by), e.From) {
+		old := leastRecent(s.by, func(b *syslogBucket) uint64 { return b.seen })
+		delete(s.by, old)
+		s.order = without(s.order, old)
 	}
 	s.received++
 	b := s.by[e.From]
@@ -179,12 +191,17 @@ func (s *Syslog) Record(e Entry) {
 	b.messages = append(b.messages, e)
 	b.total++
 	b.lastAt = e.At
-	if n := len(b.messages); n > syslogPerSource {
-		// Dropped from the front without copying: append moves the
-		// kept ones to a new array only when this one is full, so a busy
-		// source costs no copy of the whole buffer per message.
-		b.messages = b.messages[n-syslogPerSource:]
+	b.seen = uint64(s.received)
+	b.bytes += entryBytes(e)
+	// Dropped from the front, by count and by bytes, without copying:
+	// append moves the kept ones to a new array only when this one is
+	// full, so a busy source costs no copy of the whole buffer per message.
+	drop := 0
+	for n := len(b.messages); drop < n-1 && (n-drop > syslogPerSource || b.bytes > sourceBytes); drop++ {
+		b.bytes -= entryBytes(b.messages[drop])
+		b.messages[drop] = Entry{} // let the dropped texts go now
 	}
+	b.messages = b.messages[drop:]
 	total := b.total
 	subs := make([]func(Entry, int), 0, len(s.subs))
 	for _, fn := range s.subs {
@@ -266,7 +283,7 @@ func (s *Syslog) serve(conn *net.UDPConn) {
 		if v4 := from.IP.To4(); v4 != nil {
 			ip = v4.String()
 		}
-		s.Record(ParseMessage(string(buf[:n]), ip))
+		s.Record(ParseMessage(string(buf[:min(n, maxSyslogBytes)]), ip))
 	}
 }
 
@@ -290,7 +307,6 @@ type SourceStatus struct {
 	LastAt  string `json:"lastAt"`
 }
 
-// SyslogStatus is syslog.js status().
 type SyslogStatus struct {
 	Listening bool           `json:"listening"`
 	Port      *int           `json:"port"`
@@ -352,7 +368,7 @@ func listLimit(v any) int {
 	return int(n)
 }
 
-// MessagesFor is syslog.js messagesFor: one source's messages, newest
+// MessagesFor is one source's messages, newest
 // first, filtered by severity and text.
 func (s *Syslog) MessagesFor(host string, limit, maxSeverity, search any) map[string]any {
 	s.mu.Lock()

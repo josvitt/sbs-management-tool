@@ -13,7 +13,7 @@ import (
 	"github.com/josvitt/sbs-management-tool/go/internal/snmpx"
 )
 
-// ---- reboot and the next boot image (routes/maint.js, switch-maint.js) ----
+// ---- reboot and the next boot image ----
 
 const (
 	rebootDelayOID = "1.3.6.1.4.1.9.6.1.101.1.10.0" // rlRebootDelay (TimeTicks)
@@ -117,7 +117,7 @@ func setNextBoot(b map[string]any, r *reads.R) (reads.M, error) {
 }
 
 // nextBoot is POST /api/maint/next-boot; a unit number that makes no OID
-// goes to Node as it came.
+// is refused with a 400.
 func (s *Server) nextBoot(w http.ResponseWriter, r *http.Request) {
 	s.post(func(w http.ResponseWriter, b map[string]any) {
 		u := reads.Number(arg(b, "unit"))
@@ -131,7 +131,7 @@ func (s *Server) nextBoot(w http.ResponseWriter, r *http.Request) {
 	})(w, r)
 }
 
-// flashDelete is POST /api/flash/delete (routes/flash.js): rlFileRowStatus
+// flashDelete is POST /api/flash/delete: rlFileRowStatus
 // destroy, indexed by the file name's bytes (latin1, as Node's Buffer).
 func (s *Server) flashDelete(w http.ResponseWriter, b map[string]any) {
 	t, ok := targetOf(b)

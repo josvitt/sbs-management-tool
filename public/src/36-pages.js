@@ -16,28 +16,59 @@
     { group: 'Watch', items: [
       { key: 'home', title: 'Health' },
       { key: 'activity', title: 'Events and logs' },
-      { key: 'drops', title: 'Drops and hardware' }] },
+      { key: 'drops', title: 'Drops and hardware' },
+      // The switch's Status and Statistics readings, each a page of its own
+      // with the switch's name for it (45-statistics.js).
+      { title: 'Statistics', kids: [['portutil', 'Port Utilization'], ['ifstats', 'Interface'], ['etherlike', 'Etherlike'], ['gvrpstats', 'GVRP'],
+        ['eapstats', '802.1x EAP'], ['rmonstats', 'RMON Statistics'], ['sflowstats', 'sFlow Statistics'], ['bufstats', 'Buffer Statistics'], ['qosstats', 'QoS Statistics']] }] },
     { group: 'Configure', items: [
-      { title: 'Administration', kids: [['users', 'User Accounts'], ['system', 'Time Settings'], ['neighbors', 'Discovery - LLDP'], ['cdp', 'Discovery - CDP']] },
+      { title: 'Administration', kids: [['stack', 'Stack Management'], ['users', 'User Accounts'],
+        { title: 'Time Settings', kids: [['system', 'System Time'], ['sntpuni', 'SNTP Unicast'], ['sntpmulti', 'SNTP Multicast/Anycast'], ['sntpauth', 'SNTP Authentication']] },
+        { title: 'PNP', kids: [['pnp', 'PNP Settings']] },
+        { title: 'Discovery - LLDP', kids: [['neighbors', 'Properties'], ['lldpmed', 'LLDP MED Network Policy'], ['lldpnbr', 'LLDP Neighbor Information'], ['lldpstats', 'LLDP Statistics']] },
+        { title: 'Discovery - CDP', kids: [['cdp', 'Properties'], ['cdpnbr', 'CDP Neighbor Information']] }] },
       { title: 'Port Management', kids: [['ports', 'Port Settings'], ['errrec', 'Error Recovery Settings'], ['loopback', 'Loopback Detection Settings'],
-        ['lag', 'Link Aggregation'], ['udld', 'UDLD'], ['poe', 'PoE'], ['green', 'Green Ethernet']] },
-      { title: 'VLAN Management', kids: [['vlans', 'VLAN Settings'], ['vlanports', 'Port VLAN Membership'], ['voice', 'Voice VLAN']] },
-      { key: 'stp', title: 'Spanning Tree' },
+        { title: 'Link Aggregation', kids: [['lag', 'LAG Management']] },
+        { title: 'UDLD', kids: [['udld', 'UDLD Global Settings']] },
+        { title: 'PoE', kids: [['poe', 'Properties'], ['poeset', 'Settings']] },
+        { title: 'Green Ethernet', kids: [['green', 'Properties']] }] },
+      { title: 'VLAN Management', kids: [['vlans', 'VLAN Settings'], ['vlanports', 'Port VLAN Membership'], ['gvrp', 'GVRP Settings'],
+        { title: 'VLAN Groups', kids: [['vgmac', 'MAC-Based Groups'], ['vgmacmap', 'MAC-Based Groups to VLAN'], ['vgsub', 'Subnet-Based Groups'], ['vgsubmap', 'Subnet-Based Groups to VLAN'],
+          ['vgproto', 'Protocol-Based Groups'], ['vgprotomap', 'Protocol-Based Groups to VLAN']] },
+        { title: 'Voice VLAN', kids: [['voice', 'Properties']] }] },
+      { title: 'Spanning Tree', kids: [['stp', 'STP Status & Global Settings'], ['stpif', 'STP Interface Settings'],
+        { title: 'PVST', kids: [['pvstvlan', 'PVST VLAN Settings']] }] },
       { key: 'mac', title: 'MAC Address Tables' },
-      { key: 'mcast', title: 'Multicast' },
+      { title: 'Multicast', kids: [
+        { title: 'IPv4 Multicast Configuration', kids: [['mcast', 'IGMP Snooping']] },
+        { title: 'IPv6 Multicast Configuration', kids: [['mld', 'MLD Snooping']] }] },
       { title: 'IPv4 Configuration', kids: [['ipv4', 'IPv4 Interface'], ['ipv4routes', 'IPv4 Static Routes'], ['ipv4fwd', 'IPv4 Forwarding Table'], ['arp', 'ARP'], ['dhcpsrv', 'DHCP Snooping/Relay']] },
       { title: 'IPv6 Configuration', kids: [['ipv6', 'IPv6 Interfaces'], ['ipv6addr', 'IPv6 Addresses'], ['ipv6routes', 'IPv6 Routes']] },
-      { title: 'General IP Configuration', kids: [['dns', 'DNS']] },
-      { title: 'Security', kids: [['login', 'Login Settings'], ['who', 'Who is signed in'], ['mgmtaccess', 'Mgmt Access Method'], ['mgmtauth', 'Management Access Authentication'],
-        ['ssl', 'SSL Server'], ['ssh', 'SSH Server'], ['tcpudp', 'TCP/UDP Services'], ['portsec', 'Port Security'], ['dot1x', '802.1X Authentication'], ['dos', 'Denial of Service Prevention']] },
-      { key: 'acl', title: 'Access Control' },
-      { key: 'qos', title: 'Quality of Service' },
-      { key: 'snmp', title: 'SNMP' }] },
+      { title: 'General IP Configuration', kids: [
+        { title: 'DNS', kids: [['dns', 'DNS Settings'], ['dnssearch', 'Search List'], ['dnshosts', 'Host Mapping']] }] },
+      { title: 'Security', kids: [['login', 'Login Settings'], ['who', 'Who is signed in'],
+        { title: 'Mgmt Access Method', kids: [['mgmtaccess', 'Access Profiles'], ['mgmtrules', 'Profile Rules']] },
+        ['mgmtauth', 'Management Access Authentication'],
+        { title: 'SSL Server', kids: [['ssl', 'SSL Server Authentication Settings']] },
+        { title: 'SSH Server', kids: [['ssh', 'SSH User Authentication'], ['sshalg', 'SSH Server Algorithm']] },
+        ['tcpudp', 'TCP/UDP Services'], ['portsec', 'Port Security'],
+        { title: '802.1X Authentication', kids: [['dot1x', 'Properties'], ['dot1xport', 'Port Authentication']] },
+        { title: 'Denial of Service Prevention', kids: [['dos', 'Security Suite Settings'], ['dosmartian', 'Martian Addresses'],
+          ['dossyn', 'SYN Filtering'], ['dosrate', 'SYN Rate Protection'], ['dosicmp', 'ICMP Filtering'], ['dosfrag', 'IP Fragments Filtering']] },
+        { title: 'IPv6 First Hop Security', kids: [['fhs', 'FHS Settings'], ['fhsbind', 'Neighbor Binding Table'], ['fhsstats', 'FHS Statistics']] }] },
+      { title: 'Access Control', kids: [['aclmac', 'MAC-Based ACL'], ['acl', 'IPv4-Based ACL'], ['aclv6', 'IPv6-Based ACL']] },
+      { title: 'Quality of Service', kids: [
+        { title: 'General', kids: [['qos', 'QoS Properties'], ['qoscos', 'CoS/802.1p to Queue'], ['qosdscp', 'DSCP to Queue'],
+          ['qosvlanrate', 'VLAN Ingress Rate Limit'], ['qosiscsi', 'iSCSI']] },
+        { title: 'QoS Basic Mode', kids: [['qosbasic', 'Global Settings'], ['qosports', 'Interface Settings']] },
+        { title: 'QoS Advanced Mode', kids: [['qosadv', 'Global Settings'], ['qosclass', 'Class Mapping'], ['qospolicer', 'Aggregate Policer'],
+          ['qospolicy', 'Policy Table'], ['qospolclass', 'Policy Class Maps'], ['qosbind', 'Policy Binding']] }] },
+      { title: 'SNMP', kids: [['snmpgroups', 'Groups'], ['snmpusers', 'Users'], ['snmp', 'Communities'], ['snmpnotify', 'Notification Recipients SNMPv1,2']] }] },
     { group: 'Maintain', items: [
       { title: 'Configuration', kids: [['config', 'Unsaved changes'], ['cfghist', 'Versions'], ['cfgdl', 'Backup and tech-support']] },
       { title: 'File Management', kids: [['firmware', 'Firmware Operations'], ['flash', 'File Directory'], ['autoupd', 'DHCP Auto Update']] },
       { key: 'reboot', title: 'Reboot' },
-      { title: 'Diagnostics', kids: [['capture', 'Onboard Packet Capture'], ['mirror', 'SPAN & RSPAN'], ['monitor', 'RMON'], ['sflow', 'sFlow'], ['ping', 'Ping'], ['traceroute', 'Traceroute']] },
+      { title: 'Diagnostics', kids: [['capture', 'Onboard Packet Capture'], ['mirror', 'SPAN & RSPAN'], ['monitor', 'RMON'], ['sflow', 'sFlow'], ['ping', 'Ping'], ['traceroute', 'Traceroute'], ['locate', 'Locate Device']] },
       { key: 'cli', title: 'Command line' },
       { key: 'connection', title: 'Connection' }] }
   ];
@@ -48,23 +79,51 @@
     home: { title: 'Health' },
     activity: { title: 'Events and logs' },
     drops: { title: 'Drops and hardware' },
+    portutil: { title: 'Port Utilization' },
+    ifstats: { title: 'Interface' },
+    etherlike: { title: 'Etherlike' },
+    gvrpstats: { title: 'GVRP' },
+    eapstats: { title: '802.1x EAP' },
+    rmonstats: { title: 'RMON Statistics' },
+    sflowstats: { title: 'sFlow Statistics' },
+    bufstats: { title: 'Buffer Statistics' },
+    qosstats: { title: 'QoS Statistics' },
+    stack: { title: 'Stack Management' },
     users: { title: 'User Accounts' },
-    system: { title: 'Time Settings' },
-    neighbors: { title: 'Discovery - LLDP' },
-    cdp: { title: 'Discovery - CDP' },
+    system: { title: 'System Time' },
+    sntpuni: { title: 'SNTP Unicast' },
+    sntpmulti: { title: 'SNTP Multicast/Anycast' },
+    sntpauth: { title: 'SNTP Authentication' },
+    neighbors: { title: 'Properties' },
+    lldpmed: { title: 'LLDP MED Network Policy' },
+    lldpnbr: { title: 'LLDP Neighbor Information' },
+    lldpstats: { title: 'LLDP Statistics' },
+    cdp: { title: 'Properties' },
+    cdpnbr: { title: 'CDP Neighbor Information' },
     ports: { title: 'Port Settings' },
     errrec: { title: 'Error Recovery Settings' },
     loopback: { title: 'Loopback Detection Settings' },
-    lag: { title: 'Link Aggregation' },
-    udld: { title: 'UDLD' },
-    poe: { title: 'PoE' },
-    green: { title: 'Green Ethernet' },
+    lag: { title: 'LAG Management' },
+    udld: { title: 'UDLD Global Settings' },
+    poe: { title: 'Properties' },
+    poeset: { title: 'Settings' },
+    green: { title: 'Properties' },
     vlans: { title: 'VLAN Settings' },
     vlanports: { title: 'Port VLAN Membership' },
-    voice: { title: 'Voice VLAN' },
-    stp: { title: 'Spanning Tree' },
+    gvrp: { title: 'GVRP Settings' },
+    vgmac: { title: 'MAC-Based Groups' },
+    vgmacmap: { title: 'MAC-Based Groups to VLAN' },
+    vgsub: { title: 'Subnet-Based Groups' },
+    vgsubmap: { title: 'Subnet-Based Groups to VLAN' },
+    vgproto: { title: 'Protocol-Based Groups' },
+    vgprotomap: { title: 'Protocol-Based Groups to VLAN' },
+    voice: { title: 'Properties' },
+    stp: { title: 'STP Status & Global Settings' },
+    stpif: { title: 'STP Interface Settings' },
+    pvstvlan: { title: 'PVST VLAN Settings' },
     mac: { title: 'MAC Address Tables' },
-    mcast: { title: 'Multicast' },
+    mcast: { title: 'IGMP Snooping' },
+    mld: { title: 'MLD Snooping' },
     ipv4: { title: 'IPv4 Interface' },
     ipv4routes: { title: 'IPv4 Static Routes' },
     ipv4fwd: { title: 'IPv4 Forwarding Table' },
@@ -73,26 +132,57 @@
     ipv6: { title: 'IPv6 Interfaces' },
     ipv6addr: { title: 'IPv6 Addresses' },
     ipv6routes: { title: 'IPv6 Routes' },
-    dns: { title: 'DNS' },
+    dns: { title: 'DNS Settings' },
+    dnssearch: { title: 'Search List' },
+    dnshosts: { title: 'Host Mapping' },
     login: { title: 'Login Settings' },
     who: { title: 'Who is signed in' },
-    mgmtaccess: { title: 'Mgmt Access Method' },
+    mgmtaccess: { title: 'Access Profiles' },
+    mgmtrules: { title: 'Profile Rules' },
     mgmtauth: { title: 'Management Access Authentication' },
-    ssl: { title: 'SSL Server' },
-    ssh: { title: 'SSH Server' },
+    ssl: { title: 'SSL Server Authentication Settings' },
+    ssh: { title: 'SSH User Authentication' },
+    sshalg: { title: 'SSH Server Algorithm' },
     tcpudp: { title: 'TCP/UDP Services' },
     portsec: { title: 'Port Security' },
-    dot1x: { title: '802.1X Authentication' },
-    dos: { title: 'Denial of Service Prevention' },
-    acl: { title: 'Access Control' },
-    qos: { title: 'Quality of Service' },
-    snmp: { title: 'SNMP' },
+    dot1x: { title: 'Properties' },
+    dot1xport: { title: 'Port Authentication' },
+    dos: { title: 'Security Suite Settings' },
+    dosmartian: { title: 'Martian Addresses' },
+    dossyn: { title: 'SYN Filtering' },
+    dosrate: { title: 'SYN Rate Protection' },
+    dosicmp: { title: 'ICMP Filtering' },
+    dosfrag: { title: 'IP Fragments Filtering' },
+    fhs: { title: 'FHS Settings' },
+    fhsbind: { title: 'Neighbor Binding Table' },
+    fhsstats: { title: 'FHS Statistics' },
+    aclmac: { title: 'MAC-Based ACL' },
+    acl: { title: 'IPv4-Based ACL' },
+    aclv6: { title: 'IPv6-Based ACL' },
+    qos: { title: 'QoS Properties' },
+    qoscos: { title: 'CoS/802.1p to Queue' },
+    qosdscp: { title: 'DSCP to Queue' },
+    qosvlanrate: { title: 'VLAN Ingress Rate Limit' },
+    qosiscsi: { title: 'iSCSI' },
+    qosbasic: { title: 'Global Settings' },
+    qosports: { title: 'Interface Settings' },
+    qosadv: { title: 'Global Settings' },
+    qosclass: { title: 'Class Mapping' },
+    qospolicer: { title: 'Aggregate Policer' },
+    qospolicy: { title: 'Policy Table' },
+    qospolclass: { title: 'Policy Class Maps' },
+    qosbind: { title: 'Policy Binding' },
+    snmpgroups: { title: 'Groups' },
+    snmpusers: { title: 'Users' },
+    snmp: { title: 'Communities' },
+    snmpnotify: { title: 'Notification Recipients SNMPv1,2' },
     config: { title: 'Unsaved changes' },
     cfghist: { title: 'Versions' },
     cfgdl: { title: 'Backup and tech-support' },
     firmware: { title: 'Firmware Operations' },
     flash: { title: 'File Directory' },
     autoupd: { title: 'DHCP Auto Update' },
+    pnp: { title: 'PNP Settings' },
     reboot: { title: 'Reboot' },
     capture: { title: 'Onboard Packet Capture' },
     mirror: { title: 'SPAN & RSPAN' },
@@ -100,6 +190,7 @@
     sflow: { title: 'sFlow' },
     ping: { title: 'Ping' },
     traceroute: { title: 'Traceroute' },
+    locate: { title: 'Locate Device' },
     cli: { title: 'Command line', own: true },
     connection: { title: 'Connection', own: true }
   };
@@ -113,61 +204,122 @@
   /** The page open on a switch: its own, or Health. */
   function pageKey(s) { return s && PAGES[s.page] ? s.page : 'home'; }
 
-  /** The NAV entry (and its group) a page sits under. */
-  function navOf(page) {
+  /**
+   * Every page of the section list, in order, with the folders above it:
+   * [{ key, title, group, item (the chapter), path (folder titles, chapter
+   * first) }]. A folder's kids are pages ([key, title]) or folders of their
+   * own ({ title, kids }), as the switch's own menu nests them.
+   */
+  function navLeaves() {
+    const out = [];
+    const walk = (kids, g, item, path) => {
+      for (const k of kids) {
+        if (Array.isArray(k)) out.push({ key: k[0], title: k[1], group: g.group, item, path });
+        else walk(k.kids, g, item, path.concat(k.title));
+      }
+    };
     for (const g of NAV) for (const it of g.items) {
-      if (it.key === page) return { group: g.group, item: it, label: it.title };
-      const kid = (it.kids || []).find((k) => k[0] === page);
-      if (kid) return { group: g.group, item: it, label: it.title + ', ' + kid[1] };
+      if (it.kids) walk(it.kids, g, it, [it.title]);
+      else out.push({ key: it.key, title: it.title, group: g.group, item: it, path: [] });
     }
-    return null;
+    return out;
+  }
+
+  /** The NAV entry (and its group) a page sits under, and its place: "Port Management, PoE, Settings". */
+  function navOf(page) {
+    const at = navLeaves().find((x) => x.key === page);
+    if (!at) return null;
+    return { group: at.group, item: at.item, path: at.path, label: at.path.concat(at.title).join(', ') };
+  }
+
+  // A page name that says little on its own ("Properties") takes its
+  // folder's name in a link that opens it: "Open PoE Properties".
+  const BARE_PAGE_NAMES = new Set(['Properties', 'Settings', 'Global Settings']);
+  /** A page's name for a link to it, away from the section list. */
+  function pageName(page) {
+    const P = PAGES[page];
+    if (!P) return '';
+    const at = navOf(page);
+    return at && at.path.length && BARE_PAGE_NAMES.has(P.title) ? at.path[at.path.length - 1] + ' ' + P.title : P.title;
   }
 
   // ---------- the section list ----------
 
-  // What the section list shows besides the page names: the state count on
-  // Health and "Unsaved" on Configuration (paintShell compares it).
-  function railSig(s) {
-    return stateWords(s).text + '|' + (!!s.health && switchSaysUnsaved(s));
-  }
-
-  /** Draw the section list for the open page: groups, entries, and the open entry's pages. */
+  /**
+   * Draw the section list for the open page: groups, entries, and the pages
+   * of each open entry. An entry with pages under it only opens and closes
+   * (s._railOpen, by its folder path): a tap on it shows its pages and
+   * leaves the page on screen alone, so looking through the menu never
+   * changes what is open. Folders nest as the switch's menu does (Port
+   * Management, PoE, Properties); each folder's pages sit in a group named
+   * after it. The folders holding the open page open by themselves when
+   * that page is shown.
+   */
   function paintRail(s) {
     const rail = s.rail;
     if (!rail) return;
     const page = pageKey(s);
     const keep = rail.scrollTop;
+    s._railOpen = s._railOpen || new Set();
+    if (s._railPage !== page) {
+      const at = navOf(page);
+      if (at) at.path.forEach((_, i) => s._railOpen.add(at.path.slice(0, i + 1).join('/')));
+      s._railPage = page;
+    }
     clear(rail);
-    s._railSig = railSig(s);
-    const st = stateWords(s);
-    const unsaved = !!s.health && switchSaysUnsaved(s);
-    const item = (key, title, cls, count) => {
-      const b = el('button', 'rail-item' + (cls ? ' ' + cls : ''));
+    // Page names only, no counts: the tab's colour, the header and the
+    // unsaved bar already say the switch's state, once each.
+    const item = (key, title, depth) => {
+      const b = el('button', 'rail-item' + (depth ? ' sub d' + depth : ''));
       b.type = 'button';
       b.dataset.page = key;
       b.appendChild(el('span', 'rail-title', title));
-      if (count) b.appendChild(el('span', 'count ' + (count.cls || ''), count.text));
       if (key === page) b.setAttribute('aria-current', 'true');
       b.addEventListener('click', () => showPage(s, key));
       return b;
+    };
+    const leavesOf = (kids) => kids.flatMap((k) => (Array.isArray(k) ? [k[0]] : leavesOf(k.kids)));
+    const folder = (box, f, path, depth) => {
+      const id = path.join('/');
+      const open = s._railOpen.has(id);
+      const pages = leavesOf(f.kids);
+      const parent = el('button', 'rail-item' + (depth ? ' sub d' + depth : '') + (open || pages.includes(page) ? ' open' : ''));
+      parent.type = 'button';
+      parent.appendChild(el('span', 'rail-title', f.title));
+      parent.setAttribute('aria-expanded', open ? 'true' : 'false');
+      parent.dataset.folder = id;
+      parent.dataset.pages = pages.join(' ');
+      parent.addEventListener('click', () => {
+        if (open) s._railOpen.delete(id); else s._railOpen.add(id);
+        paintRail(s);
+        // Keep the keyboard on the entry, and bring its pages into view
+        // when they opened below the bottom of the list.
+        const again = Array.from(s.rail.querySelectorAll('.rail-item[aria-expanded]')).find((b) => b.dataset.folder === id);
+        if (!again) return;
+        again.focus({ preventScroll: true });
+        const kids = again.nextElementSibling;
+        if (kids && kids.classList.contains('rail-kids') && kids.lastElementChild && kids.lastElementChild.scrollIntoView) {
+          kids.lastElementChild.scrollIntoView({ block: 'nearest' }); again.scrollIntoView({ block: 'nearest' });
+        }
+      });
+      box.appendChild(parent);
+      if (!open) return;
+      const list = el('div', 'rail-kids');
+      list.setAttribute('role', 'group');
+      list.setAttribute('aria-label', f.title);
+      for (const k of f.kids) {
+        if (Array.isArray(k)) list.appendChild(item(k[0], k[1], depth + 1));
+        else folder(list, k, path.concat(k.title), depth + 1);
+      }
+      box.appendChild(list);
     };
     for (const g of NAV) {
       const sec = el('div', 'rail-group');
       sec.appendChild(el('h2', null, g.group));
       const nav = el('div', 'rail-list');
       for (const it of g.items) {
-        let count = null;
-        if (it.key === 'home' && st.sev && st.sev !== 'ok') count = { text: st.text.replace(/ (faults?|warnings?)$/, ''), cls: st.sev === 'critical' ? 'crit' : 'warn' };
-        if (it.title === 'Configuration' && unsaved) count = { text: 'Unsaved', cls: 'warn' };
-        if (!it.kids) { nav.appendChild(item(it.key, it.title, null, count)); continue; }
-        const open = it.kids.some((k) => k[0] === page);
-        const parent = item(it.kids[0][0], it.title, open ? 'open' : '', count);
-        parent.setAttribute('aria-expanded', open ? 'true' : 'false');
-        parent.dataset.pages = it.kids.map((k) => k[0]).join(' ');
-        delete parent.dataset.page;
-        if (parent.getAttribute('aria-current')) parent.removeAttribute('aria-current');
-        nav.appendChild(parent);
-        if (open) for (const [k, t] of it.kids) nav.appendChild(item(k, t, 'sub'));
+        if (!it.kids) nav.appendChild(item(it.key, it.title, 0));
+        else folder(nav, it, [it.title], 0);
       }
       sec.appendChild(nav);
       rail.appendChild(sec);
@@ -278,7 +430,7 @@
     // could disagree with the card under it); the unsaved state and the
     // up-time are in the bar and the plate on every page.
     switch (page) {
-      case 'neighbors': return [['Neighbors', String(sm.neighbourCount || 0), [sm.cdpCount ? sm.cdpCount + ' by CDP' : '', sm.lldpCount ? sm.lldpCount + ' by LLDP' : ''].filter(Boolean).join(', ') || 'By CDP and LLDP'],
+      case 'lldpnbr': case 'cdpnbr': return [['Neighbors', String(sm.neighbourCount || 0), [sm.cdpCount ? sm.cdpCount + ' by CDP' : '', sm.lldpCount ? sm.lldpCount + ' by LLDP' : ''].filter(Boolean).join(', ') || 'By CDP and LLDP'],
         ['MAC addresses learned', String(sm.macCount || 0), 'In the forwarding table']];
       case 'stp': return [['Ports forwarding', sm.stpPorts ? (sm.stpForwarding || 0) + ' of ' + sm.stpPorts : null, sm.stpBlocked ? sm.stpBlocked + ' blocked' : 'None blocked'],
         ['Topology changes', sm.stpTopologyChanges != null ? groupNum(sm.stpTopologyChanges) + ' since boot' : null, null]];
@@ -325,9 +477,16 @@
       }
       // One section left, named as the card: its heading would repeat the
       // card's title ("Jumbo frames" over "Jumbo frames").
+      // A heading that also carries a sentence or buttons keeps those and
+      // loses only its title.
       const heads = Array.from(box.children).filter((c) => isHead(c) && !c.hidden);
+      for (const h of heads) { const t = h.querySelector(':scope > .sub-title'); if (t) t.hidden = false; }
       const title = String(cardTitle(s, p) || '').trim().toLowerCase();
-      if (heads.length === 1 && titleOf(heads[0]).toLowerCase() === title) heads[0].hidden = true;
+      if (heads.length === 1 && titleOf(heads[0]).toLowerCase() === title) {
+        const h = heads[0], t = h.querySelector(':scope > .sub-title');
+        if (t && h.querySelector(':scope > .sub-desc, :scope > .sub-acts')) t.hidden = true;
+        else h.hidden = true;
+      }
     };
     if (spec.parts) {
       let cur = null;
@@ -340,6 +499,13 @@
     } else if (spec.sections) filterSections(p._body, spec.sections);
     else if (spec.hide) filterSections(p._body, true);
     if (spec.hideRows) for (const tr of p._body.querySelectorAll('tr')) { if (spec.hideRows.includes(String(tr._ktKey))) tr.hidden = true; }
+    // A page whose part the switch is not showing now (QoS Advanced Mode
+    // while the mode is Basic) says why, rather than standing empty.
+    const was = p._body.querySelector(':scope > .page-empty');
+    if (was) was.remove();
+    if (spec.empty && p._body.children.length && Array.from(p._body.children).every((c) => c.hidden)) {
+      p._body.appendChild(el('div', 'card-sub page-empty', spec.empty));
+    }
   }
 
   // ---------- the pages' own cards ----------
@@ -446,7 +612,7 @@
       level: t.pps.level === 'good' ? '' : t.pps.level, graph: 'cpuPps', spark: last('cpuPps') });
     else out.push({ key: 'pps', label: 'CPU input rate', value: '—', line: 'Not reported' });
     out.push({ key: 'saved', label: 'Configuration', value: h ? (unsaved ? 'Unsaved' : 'Saved') : '—',
-      line: unsaved ? 'Running differs from startup' : 'Running matches startup', level: unsaved ? 'warn' : '', go: 'config' });
+      line: unsaved ? 'Running differs from startup' : 'Running matches startup', level: '', go: 'config' });
     // A restart in the last day, in its largest whole unit. Otherwise the
     // header's "Up for" says it, and a second tile would only repeat it.
     // Information only, so it opens nothing.
@@ -454,7 +620,7 @@
     const upNum = uptimeNumber(up);
     out.push({ key: 'uptime', label: 'Uptime', value: upNum ? upNum[0] : '—', unit: upNum ? upNum[1] : '',
       line: up == null ? 'Up-time not reported' : (fresh ? 'Restarted ' + upWords(up) + ' ago' : 'Up ' + upWords(up)),
-      level: fresh ? 'warn' : '', quiet: !fresh });
+      level: '', quiet: !fresh });
     return out;
   }
 
@@ -475,7 +641,7 @@
       const b = el(clickable ? 'button' : 'div', 'reading' + (r.level ? ' ' + r.level : ''));
       if (clickable) {
         b.type = 'button';
-        b.title = r.graph ? 'Open ' + r.label.toLowerCase() + ' over time' : 'Open ' + PAGES[r.go].title;
+        b.title = r.graph ? 'Open ' + r.label.toLowerCase() + ' over time' : 'Open ' + pageName(r.go);
         b.addEventListener('click', () => (r.graph ? openGraph(s, r.graph) : showPage(s, r.go)));
       }
       const k = el('div', 'k');
@@ -647,7 +813,7 @@
       d.appendChild(el('span', 'r', r.value == null ? '—' : String(r.value)));
       const fix = checkFixPage(r);
       if (fix && r.level) {
-        const go = el('button', 'link-btn check-go', 'Open ' + PAGES[fix].title);
+        const go = el('button', 'link-btn check-go', 'Open ' + pageName(fix));
         go.type = 'button';
         go.addEventListener('click', () => showPage(s, fix));
         mid.appendChild(go);
@@ -660,7 +826,7 @@
     if (p) {
       const acts = [];
       if (need) {
-        acts.push(el('span', 'head-meta warn', nOf(need, 'needs a look', 'need a look')));
+        acts.push(el('span', 'head-meta', nOf(need, 'needs a look', 'need a look')));
         acts.push(headBtn(showAll ? 'Show only those' : 'Show every check', () => { s.checksShowAll = !showAll; paintChecks(s, body, p); }));
       } else acts.push(el('span', 'head-meta', 'All passing'));
       acts.push(headBtn('Edit checks', () => openEditChecks(s)));
@@ -670,7 +836,7 @@
 
   /** The page where what a check found is changed, or null. */
   function checkFixPage(r) {
-    return ({ saved: 'config', clock: 'system', poeFaults: 'poe', poeBudget: 'poe', stp: 'stp', dot1x: 'who',
+    return ({ saved: 'config', clock: 'system', poeFaults: 'poeset', poeBudget: 'poe', stp: 'stp', dot1x: 'who',
       portErrors: 'ports', flash: 'flash' })[r.id] || null;
   }
 
@@ -719,7 +885,7 @@
       const reset = el('button', 'btn danger', 'Put back the usual checks');
       reset.type = 'button';
       withConfirm(reset, (e) => save(e.currentTarget, { reset: true }, 'Put back the usual checks'),
-        { danger: true, confirmText: 'Tap again: every check goes back to its usual preset' });
+        { danger: true, confirmText: 'Tap again to put them back', explain: 'Every check goes back to its usual preset.' });
       const foot = el('div', 'pd-foot');
       foot.appendChild(reset);
       pane.appendChild(foot);
@@ -766,7 +932,7 @@
       paint();
       const reset = el('button', 'btn danger', 'Reset this page');
       reset.type = 'button';
-      withConfirm(reset, () => { resetLayout(s); if (pop) pop.close(); }, { danger: true, confirmText: 'Tap again: readings you added are removed' });
+      withConfirm(reset, () => { resetLayout(s); if (pop) pop.close(); }, { danger: true, confirmText: 'Tap again to reset this page', explain: 'Readings you added are removed.' });
       const foot = el('div', 'pd-foot');
       foot.appendChild(reset);
       pane.appendChild(foot);
@@ -780,7 +946,7 @@
   // the same change form as Ports > Every port (buildBulkForm).
   const FEATURE_CARDS = {
     stpports: { view: 'stp', form: 'stp', has: 'With a link', inUse: (x) => x.st.up, add: 'Change ports', verb: 'Change',
-      title: 'Change spanning tree on ports', lead: 'The tree as each port sees it. Change PortFast or BPDU guard, or turn spanning tree off, on any port.',
+      title: 'Change spanning tree on ports', lead: 'The tree as each port sees it. Change edge port, root guard, BPDU guard or BPDU handling, or turn STP off, on any port.',
       risky: 'faces another switch. Turning spanning tree off or BPDU guard on there can cut this app off.' },
     qosports: { view: 'qos', form: 'qos', has: 'Changed from default', inUse: (x) => !!(x.qos && (x.qos.trust === false || x.qos.rateLimit || (x.qos.shaper && x.qos.shaper.on))),
       add: 'Change ports', verb: 'Change', title: 'Change QoS on ports', lead: 'Ports whose trust or rate limits differ from the switch default. Every port trusts the marks unless it is turned off here.' },
@@ -966,10 +1132,12 @@
       r.appendChild(a);
       body.appendChild(r);
     };
+    // A busy button keeps its own name and says why it waits in its title;
+    // the row says what is being fetched, once.
     const mk = (label, fn, cls, busy, title) => {
-      const b = el('button', 'btn ' + (cls || ''), busy || label);
+      const b = el('button', 'btn ' + (cls || ''), label);
       b.type = 'button';
-      if (title) b.title = title;
+      if (title || busy) b.title = busy || title;
       if (busy || !s.target) b.disabled = true; else b.addEventListener('click', fn);
       return b;
     };
@@ -979,9 +1147,11 @@
       : 'Reads the file from the switch over TFTP and saves it on this computer. Running and startup are the same.', unsaved
       ? [mk('Download running-config', () => backupConfig(s, 'running'), 'primary', s.cfgBusy), mk('Download startup-config', () => backupConfig(s, 'startup'), '', s.cfgBusy)]
       : [mk('Download config', () => backupConfig(s, 'running'), 'primary', s.cfgBusy)]);
+    if (s.cfgBusy) { const w = el('div', 'card-sub', s.cfgBusy); w.setAttribute('role', 'status'); body.appendChild(w); }
     row('show tech-support', 'Everything the switch can report about itself, in one long text, read over SSH. Opens in a viewer you can search.',
       [mk(s.tech ? 'Read again' : 'Read and open', () => startTechCollect(s), s.tech ? '' : 'primary', s.techBusy, 'Runs show tech-support over SSH'),
         s.tech ? mk('Open', () => openOverlay(s, 'techOverlay'), 'primary') : null]);
+    if (s.techBusy) { const w = el('div', 'card-sub', s.techBusy); w.setAttribute('role', 'status'); body.appendChild(w); }
   }
 
   // ---------- Diagnostics: SNMP check from this PC ----------
@@ -1048,38 +1218,107 @@
 
   // ---------- Find (Ctrl K) ----------
 
+  // The words people type for a page that its own name does not hold: the
+  // command line's word, the other makers' word, the everyday word. Find
+  // matches them as whole words (findMatches); they are never shown.
+  const FIND_WORDS = {
+    home: 'dashboard status overview',
+    activity: 'syslog log server remote logging traps',
+    ports: 'interface speed duplex description shutdown mtu negotiation etherlike counters',
+    lag: 'port channel port-channel etherchannel lacp bundle',
+    vlanports: 'trunk access port switchport tagged untagged native',
+    vlans: 'vlan database create add new',
+    voice: 'phones',
+    stp: 'stp rstp mstp pvst root bridge',
+    mac: 'fdb forwarding database',
+    ipv4: 'ip address svi management',
+    ipv4routes: 'gateway',
+    dhcpsrv: 'option 82',
+    acl: 'acl ace access-list permit deny filter block',
+    aclmac: 'acl ace access-list permit deny filter block mac',
+    aclv6: 'acl ace access-list permit deny filter block ipv6',
+    stpif: 'stp portfast bpdu guard edge port cost',
+    qos: 'qos cos dscp priority queues trust',
+    snmp: 'community trap traps snmpv3',
+    dot1x: 'aaa nac',
+    users: 'password admin account username accounts',
+    system: 'clock ntp timezone date',
+    errrec: 'errdisable err-disable',
+    config: 'write memory copy running-config startup-config diff',
+    cfghist: 'rollback history backups',
+    cfgdl: 'export',
+    firmware: 'upgrade update image software',
+    reboot: 'restart reload',
+    mirror: 'mirror mirroring monitor session',
+    capture: 'pcap sniffer',
+    cli: 'terminal console ssh telnet',
+    connection: 'credentials'
+  };
+
+  /**
+   * Find's matching, best first (lower rank is better): the label itself,
+   * a label that starts with the words, a whole word of the label, the start
+   * of one, a whole search word (FIND_WORDS), every typed word somewhere, then
+   * the words inside a longer one ("ping" in "snooping") last.
+   */
+  function findMatches(all, q) {
+    const norm = (t) => String(t || '').toLowerCase();
+    const wordsOf = (t) => norm(t).split(/[^a-z0-9./+-]+/).filter(Boolean);
+    q = norm(q).trim();
+    if (!q) return all.filter((x) => !/^Port,/.test(x.where));
+    const toks = wordsOf(q);
+    const hits = [];
+    all.forEach((x, i) => {
+      const label = norm(x.label), lw = wordsOf(x.label);
+      const kw = wordsOf(x.words), ww = wordsOf(x.where);
+      const kwText = ' ' + kw.join(' ') + ' ';
+      let rank = -1;
+      if (label === q) rank = 0;
+      else if (label.startsWith(q)) rank = 1;
+      else if ((' ' + lw.join(' ') + ' ').includes(' ' + toks.join(' ') + ' ')) rank = 2;
+      else if (toks.every((t) => lw.some((w) => w.startsWith(t)))) rank = 3;
+      else if (kwText.includes(' ' + toks.join(' ') + ' ')) rank = 4;
+      else if (toks.every((t) => lw.concat(kw, ww).some((w) => w.startsWith(t)))) rank = 5;
+      else if ((label + ' ' + norm(x.where)).includes(q)) rank = 6;
+      if (rank >= 0) hits.push({ x, rank, i });
+    });
+    hits.sort((a, b) => a.rank - b.rank || a.i - b.i);
+    return hits.map((h) => h.x);
+  }
+
   /** Everything Find can go to on the open switch: pages, cards, ports and VLANs. */
   function findIndex(s) {
     const out = [];
-    for (const g of NAV) for (const it of g.items) {
-      const pages = it.kids ? it.kids : [[it.key, it.title]];
-      for (const [k, t] of pages) {
-        out.push({ label: t, where: g.group + (it.kids ? ', ' + it.title : ''), go: () => showPage(s, k) });
-      }
+    for (const x of navLeaves()) {
+      out.push({ label: x.title, where: [x.group].concat(x.path).join(', '), words: FIND_WORDS[x.key], go: () => showPage(s, x.key) });
     }
     for (const b of BUILTIN) {
       const pages = b.pages ? Object.keys(b.pages) : [b.page];
       for (const pg of pages) {
+        if (!PAGES[pg]) continue;
         const t = (b.pages && b.pages[pg] && b.pages[pg].title) || b.title;
-        if (!PAGES[pg] || t === PAGES[pg].title) continue;
-        out.push({ label: t, where: (navOf(pg) || {}).label || PAGES[pg].title, go: () => { showPage(s, pg); setTimeout(() => { const c = document.getElementById('card-b_' + b.key); if (c) c.scrollIntoView({ block: 'start' }); }, 50); } });
+        const where = (navOf(pg) || {}).label || PAGES[pg].title;
+        const go = () => { showPage(s, pg); setTimeout(() => { const c = document.getElementById('card-b_' + b.key); if (c) c.scrollIntoView({ block: 'start' }); }, 50); };
+        if (t !== PAGES[pg].title) out.push({ label: t, where, words: b.words, go });
+        for (const a of b.also || []) out.push({ label: a, where, go });
       }
     }
     const extra = [['Save to startup', 'config'], ['Download the configuration', 'cfgdl'], ['show tech-support', 'cfgdl'], ['Install firmware', 'firmware'],
-      ['Time zone', 'system'], ['Summer time', 'system'], ['SNTP', 'system'], ['Local users', 'users'], ['Management access list', 'mgmtaccess'], ['Plug and Play', 'autoupd'], ['Restore a configuration', 'cfghist'], ['SSH and Telnet', 'tcpudp'], ['Communities', 'snmp'], ['Notification recipients', 'snmp'],
-      ['RADIUS', 'dot1x'], ['TACACS+', 'dot1x'], ['802.1X', 'dot1x'], ['PortFast', 'stp'], ['BPDU guard', 'stp'], ['Static routes', 'ipv4routes'], ['Routing table', 'ipv4fwd'], ['IPv6 routes', 'ipv6routes'], ['IPv6 addresses', 'ipv6addr'], ['Default gateway', 'ipv4'],
+      ['Time zone', 'system'], ['Summer time', 'system'], ['SNTP', 'sntpuni'], ['Time servers', 'sntpuni'], ['Clock source', 'system'], ['Poll interval', 'sntpuni'], ['SNTP authentication', 'sntpauth'], ['SNTP multicast and anycast', 'sntpmulti'], ['Local users', 'users'], ['Management access list', 'mgmtrules'], ['Plug and Play', 'pnp'], ['Restore a configuration', 'cfghist'], ['SSH and Telnet', 'tcpudp'], ['Communities', 'snmp'], ['Notification recipients', 'snmpnotify'], ['SNMPv3 users', 'snmpusers'], ['SNMPv3 groups', 'snmpgroups'],
+      ['RADIUS', 'dot1x'], ['TACACS+', 'dot1x'], ['802.1X', 'dot1x'], ['PortFast', 'stpif'], ['BPDU guard', 'stpif'], ['Static routes', 'ipv4routes'], ['Routing table', 'ipv4fwd'], ['IPv6 routes', 'ipv6routes'], ['IPv6 addresses', 'ipv6addr'], ['Default gateway', 'ipv4'],
       ['Name servers', 'dns'], ['LLDP', 'neighbors'], ['CDP', 'cdp'], ['Energy saving (EEE)', 'green'], ['Error recovery', 'errrec'], ['Loopback detection', 'loopback'], ['Jumbo frames', 'ports'], ['MAC address table', 'mac'], ['Static MAC address', 'mac'], ['Storm control', 'portsec'], ['Port lock', 'portsec'], ['Port VLAN membership', 'vlanports'],
-      ['IGMP snooping', 'mcast'], ['MLD snooping', 'mcast'], ['Phone makers (OUI)', 'voice'], ['Trusted ports', 'dhcpsrv'], ['ARP inspection', 'dhcpsrv'], ['DHCP snooping', 'dhcpsrv'], ['IP source guard', 'dhcpsrv'], ['DHCP relay', 'dhcpsrv'], ['DHCP servers', 'dhcpsrv'], ['SYN flood', 'dos'], ['Martian addresses', 'dos'],
-      ['CoS to queue', 'qos'], ['DSCP to queue', 'qos'], ['Rate limit', 'qos'], ['Reboot later', 'reboot'], ['Wireshark capture', 'capture'], ['RMON alarms', 'monitor'], ['Port history', 'monitor'], ['sFlow', 'sflow'], ['SSH', 'connection'], ['Console cable', 'connection'],
+      ['IGMP snooping', 'mcast'], ['MLD snooping', 'mld'], ['Phone makers (OUI)', 'voice'], ['Trusted ports', 'dhcpsrv'], ['ARP inspection', 'dhcpsrv'], ['DHCP snooping', 'dhcpsrv'], ['IP source guard', 'dhcpsrv'], ['DHCP relay', 'dhcpsrv'], ['DHCP servers', 'dhcpsrv'], ['SYN flood', 'dos'], ['Martian addresses', 'dosmartian'], ['RA guard', 'fhs'], ['DHCPv6 guard', 'fhs'], ['ND inspection', 'fhs'], ['Neighbor binding', 'fhs'], ['IPv6 source guard', 'fhs'],
+      ['CoS to queue', 'qoscos'], ['DSCP to queue', 'qosdscp'], ['Rate limit', 'qosvlanrate'], ['Class maps', 'qosclass'], ['Policy maps', 'qospolicy'], ['Policers', 'qospolicer'], ['Reboot later', 'reboot'], ['Wireshark capture', 'capture'], ['RMON alarms', 'monitor'], ['Port history', 'monitor'], ['sFlow', 'sflow'], ['SSH', 'connection'], ['Console cable', 'connection'],
       ['SNMP sign-in', 'connection'], ['How often the switch is read', 'connection'], ['PoE', 'poe'], ['Shut down a port', 'ports'],
       ['Logging levels', 'activity'], ['Log buffer', 'activity'], ['Failed sign-ins', 'who'], ['UDLD', 'udld'], ['Green Ethernet', 'green'], ['Protected ports', 'ports'],
-      ['TCAM', 'drops'], ['Dropped packets', 'drops'], ['SFP light levels', 'drops'], ['Transceiver temperature', 'drops'], ['PoE faults', 'drops'], ['Routes in hardware', 'drops'],
+      ['TCAM', 'drops'], ['Dropped packets', 'drops'], ['SFP modules', 'home'], ['SFP light levels', 'home'], ['Transceiver temperature', 'home'], ['PoE faults', 'home'], ['Routes in hardware', 'drops'],
       ['PoE power limit', 'poe'], ['LLDP-MED network policies', 'voice'], ['Login banners', 'login'], ['Sign-in lockout', 'login'], ['HTTPS certificate', 'ssl'], ['Sign-in methods', 'mgmtauth'], ['Idle timeout', 'users'],
       ['SSH keys', 'ssh'], ['Public key sign-in', 'ssh'], ['Traceroute', 'traceroute'], ['Crash history', 'activity']];
     for (const [t, pg] of extra) {
       const where = (navOf(pg) || {}).label || PAGES[pg].title;
       if (!out.some((o) => o.label === t && o.where === where)) out.push({ label: t, where, go: () => showPage(s, pg) });
     }
+    out.push({ label: 'Name, location and contact', where: 'The switch', words: 'hostname system name rename identity', go: () => editSysIdentity(s) });
     if (s.health && (s.health.interfaces || []).length) {
       try {
         for (const x of epPorts(s).list) {
@@ -1112,15 +1351,24 @@
   })();
 
   function openFind() {
-    const s = activeId && switches.get(activeId);
-    const all = s && s.subMode === 'ready' ? findIndex(s) : [];
+    // The open switch; on a tab that is not a switch yet (a new one, the
+    // map), the first switch that is read, named in each result.
+    const open = activeId && switches.get(activeId);
+    let s = open && open.subMode === 'ready' ? open : null;
+    let all = s ? findIndex(s) : [];
+    if (!s) {
+      s = Array.from(switches.values()).find((x) => x.subMode === 'ready' && !closedSwitches.has(x.id)) || null;
+      if (s) {
+        const other = s, name = other.label.textContent;
+        all = findIndex(other).map((x) => Object.assign({}, x, { where: x.where + ' \u00b7 ' + name, go: () => { goToSwitch(other); x.go(); } }));
+      }
+    }
     let shown = [], at = 0;
     const paint = () => {
-      const q = findEl.input.value.trim().toLowerCase();
-      shown = (q ? all.filter((x) => (x.label + ' ' + x.where).toLowerCase().includes(q)) : all.filter((x) => !/^Port,/.test(x.where))).slice(0, 40);
+      shown = findMatches(all, findEl.input.value).slice(0, 40);
       at = Math.min(at, Math.max(0, shown.length - 1));
       clear(findEl.list);
-      if (!shown.length) { findEl.list.appendChild(el('li', 'none', all.length ? 'Nothing matches.' : 'Add a switch first.')); return; }
+      if (!shown.length) { findEl.list.appendChild(el('li', 'none', all.length ? 'Nothing matches. Try another word for it, or a port like gi1/0/3.' : 'Add a switch first.')); return; }
       shown.forEach((x, i) => {
         const li = el('li', i === at ? 'on' : null);
         li.setAttribute('role', 'option');

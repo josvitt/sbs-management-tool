@@ -11,7 +11,41 @@
   function aclRefresh(s) {
     if (!s.target) return Promise.resolve();
     s._aclFetchedAt = Date.now();
-    return refreshTables(s, ACL_TABLES);
+    return Promise.all([refreshTables(s, ACL_TABLES), aclUseRefresh(s)]);
+  }
+
+  // Where each list is used: the ports and VLANs it is bound to, read from
+  // the binding table's four list columns (rlQosIfPolicyTable, QOS_IFPOL).
+  // Kept on the session as s._aclUse, a Map of ACL index -> ["gi1/0/4 in"],
+  // or null when the switch did not answer; the panel then says only that
+  // the list is bound (rlQosAclIsBoundToInterface).
+  async function aclUseRefresh(s) {
+    const cols = [[QOS_IFPOL.aclIn, 'in'], [QOS_IFPOL.aclOut, 'out'], [QOS_IFPOL.v6In, 'in'], [QOS_IFPOL.v6Out, 'out']];
+    try {
+      const use = new Map();
+      const walks = await Promise.all(cols.map(([oid]) => apiPost('/api/snmp/walk', { target: s.target, oid, mode: 'getbulk' })));
+      walks.forEach((w, i) => {
+        if (!w || !w.ok || !w.body || w.body.error) throw new Error('no answer');
+        for (const r of (w.body.results || [])) {
+          const acl = parseInt(r.value, 10);
+          if (!(acl > 0)) continue;
+          const tail = String(r.oid || '').replace(/^\./, '').slice(cols[i][0].length + 1).split('.');
+          const ifIndex = tail[0], isVlan = String(tail[1]) === String(IFTYPE_VLAN);
+          const name = portNameOf(s, ifIndex);
+          const where = (isVlan ? 'VLAN ' + name.replace(/^vlan\s*/i, '') : name) + (isVlan ? '' : ' ' + cols[i][1]);
+          if (!use.has(String(acl))) use.set(String(acl), []);
+          if (use.get(String(acl)).indexOf(where) === -1) use.get(String(acl)).push(where);
+        }
+      });
+      s._aclUse = use;
+    } catch (e) { s._aclUse = null; }
+    repaintPanel(s, 'acl');
+  }
+  // "gi1/0/4 in, VLAN 20", or the plain fact when the places are not known.
+  function aclUsedOn(s, acl) {
+    const at = s._aclUse && s._aclUse.get(String(acl.idx));
+    if (at && at.length) return at.join(', ');
+    return acl.bound ? 'A port or VLAN' : 'Not used';
   }
   function ensureAclLoaded(s) {
     if (s._aclFetching || !s.target) return;
@@ -389,9 +423,13 @@
     if (s._ktReconcile && p._aclWaiting) { s._ktStructural = true; return; }
     p._aclWaiting = false;
 
-    const model = aclModel(s.health);
-    setHeadActions(p, s.target ? headBtn('+ New access list', () => openAclRuleForm(s, { newAcl: true })) : null);
-    if (!model.acls.length) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No access lists yet.')); p._aclEmpty = true; return; }
+    // Each page of Access Control shows one kind of list (BUILTIN `pages`):
+    // MAC-Based ACL, IPv4-Based ACL or IPv6-Based ACL.
+    const all = aclModel(s.health);
+    const family = (pageSpecOf(s, 'acl') || {}).family || null;
+    const model = Object.assign({}, all, { acls: family ? all.acls.filter((a) => a.family === family) : all.acls });
+    setHeadActions(p, s.target ? headBtn('+ New access list', () => openAclRuleForm(s, family ? { newAcl: true, family } : { newAcl: true })) : null);
+    if (!model.acls.length) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', family ? 'No ' + ACL_FAMILY_WORD[family] + ' access lists yet.' : 'No access lists yet.')); p._aclEmpty = true; return; }
     if (s._ktReconcile && p._aclEmpty) { s._ktStructural = true; return; }
     p._aclEmpty = false;
 
@@ -404,7 +442,7 @@
       return { key: 'l:' + acl.idx, cells: [
         { v: acl.name, mono: true },
         { v: ACL_FAMILY_WORD[acl.family] }, { v: String(acl.aceList.length) },
-        { v: acl.bound ? 'Bound to a port or VLAN' : 'Not used' },
+        { v: aclUsedOn(s, acl) },
         { cellNode: actGroup([actBtn(open ? 'Close' : 'Open', () => toggle(acl.idx), null, (open ? 'Hide' : 'Show') + ' the rules of ' + acl.name)]), sig: open ? 'o1' : 'o0' }] };
     }));
 
@@ -419,7 +457,8 @@
     for (const acl of shown) {
       if (!s._ktReconcile) {
         const slot = el('span', 'acl-list-acts');
-        const sh = subHead(acl.name, '', [headBtn('+ Add rule', () => openAclRuleForm(s, { aclIdx: acl.idx, aclName: acl.name, family: acl.family })), slot]);
+        const sh = subHead(acl.name, '', [headBtn('+ Add rule', () => openAclRuleForm(s, { aclIdx: acl.idx, aclName: acl.name, family: acl.family })),
+          headBtn('Use on a port or VLAN', () => openAclUse(s, acl), 'Choose the port or VLAN ' + acl.name + ' filters'), slot]);
         sh.node.querySelector('strong').classList.add('mono');
         body.appendChild(sh.node);
         p._aclNotes[acl.idx] = sh.note;
@@ -427,7 +466,7 @@
       }
       const note = p._aclNotes && p._aclNotes[acl.idx];
       if (note) note.textContent = ACL_FAMILY_WORD[acl.family] + ', ' + acl.aceList.length + (acl.aceList.length === 1 ? ' rule' : ' rules') +
-        ', checked in order' + (acl.bound ? '. Bound to a port or VLAN' : '');
+        ', checked in order. ' + (aclUsedOn(s, acl) === 'Not used' ? 'Not used yet: it filters nothing until it is put on a port or VLAN' : 'Used on ' + aclUsedOn(s, acl).replace(/^A /, 'a '));
       const delSlot = p._aclDel && p._aclDel[acl.idx];
       if (delSlot) paintAclDelete(s, delSlot, acl);
       if (!acl.aceList.length) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No rules yet.')); continue; }
@@ -445,7 +484,7 @@
         }, 'danger', 'Delete rule ' + ace.idx)]);
         return { key: 'ace:' + acl.idx + '.' + ace.idx, cells: [
           { v: ace.idx, click: { open: () => openAclRuleEditor(s, acl.idx, ace.idx) } },
-          { cellNode: el('span', 'pill ' + (v.isPermit ? 'good' : 'warn'), v.action), sig: 'a:' + v.action },
+          { cellNode: el('span', 'pill ' + (v.isPermit ? 'good' : 'idle'), v.action), sig: 'a:' + v.action },
           { v: v.proto }, { v: v.src }, { v: v.dst }, { v: v.extra.join(', ') || '—' },
           { cellNode: del, sig: 'del' } ] };
       });
@@ -523,7 +562,7 @@
     };
     const aclOptions = optionsFor(['ip', 'mac'], [bind.inAcl, bind.outAcl]);
     const v6Options = optionsFor(['ipv6'], [bind.v6In, bind.v6Out]);
-    const defOptions = [{ label: 'Deny Any', value: '1' }, { label: 'Permit Any (forward)', value: '2' }];
+    const defOptions = [{ label: 'Deny Any (drop it)', value: '1' }, { label: 'Permit Any (forward it)', value: '2' }];
 
     const form = el('div', 'snmp-form acl-form');
     const mkDir = (titleWord, aclOid, defOid, curAcl, curDef, v6Oid, curV6) => {
@@ -537,7 +576,14 @@
         sec.body.appendChild(field(opts.noDirection ? 'IPv6 ACL' : (titleWord + ' IPv6 ACL'), v6Sel));
       }
       const defSel = selectInput(defOptions, curDef === 2 ? '2' : '1');
-      sec.body.appendChild(field('Default action', defSel));
+      const defField = field('Default action', defSel);
+      sec.body.appendChild(defField);
+      // The default action is what happens to traffic no rule of the list
+      // matches, so it only means something once a list is chosen.
+      const defNote = el('div', 'card-sub', 'What happens to traffic that no rule of the list matches.');
+      sec.body.appendChild(defNote);
+      const syncDef = () => { const none = aclSel.value === '0' && (!v6Sel || v6Sel.value === '0'); defField.style.display = none ? 'none' : ''; defNote.style.display = none ? 'none' : ''; };
+      aclSel.addEventListener('change', syncDef); if (v6Sel) v6Sel.addEventListener('change', syncDef); syncDef();
       form.appendChild(sec.sec);
       return { aclSel, defSel, aclOid, defOid, v6Sel, v6Oid };
     };
@@ -594,9 +640,40 @@
           aclRefresh(s)
         ])
       });
+    }, {
+      // Taking every list off stops nothing, so that applies on the first tap.
+      when: () => controls.some((c) => c.aclSel.value !== '0' || (c.v6Sel && c.v6Sel.value !== '0')),
+      explain: () => (controls.some((c) => (c.aclSel.value !== '0' || (c.v6Sel && c.v6Sel.value !== '0')) && c.defSel.value === '1')
+        ? 'Traffic here that the list does not permit is dropped as soon as this applies. If this PC reaches the switch through here, check the list permits it.'
+        : 'Traffic here is filtered by the list as soon as this applies.')
     });
     form.appendChild(actions); form.appendChild(msg);
     pane.appendChild(form);
+  }
+
+  // Put a list to use: choose the port or VLAN, then its ACL settings open
+  // (the same form as the port's ACL tab and the VLAN's), with this list in
+  // mind. The switch binds a list from the interface's side, so the choice
+  // of direction and default action stays in that one form.
+  function openAclUse(s, acl) {
+    openTabbedPopout(s, 'Use ' + acl.name, [{ label: 'Use', fill: (pane, close) => {
+      const sec = formSection('Where');
+      const E = epPorts(s);
+      const opts = E.list.map((x) => ({ label: x.name, value: 'p:' + x.ifx }))
+        .concat(((s.health && s.health.vlans) || []).map((v) => ({ label: 'VLAN ' + vlanLabel(s, v.index), value: 'v:' + v.index })));
+      const sel = selectInput(opts, opts.length ? opts[0].value : '');
+      sec.body.appendChild(field('Port or VLAN', sel));
+      sec.body.appendChild(el('div', 'card-sub', 'Its ACL settings open next. Choose ' + acl.name + ' there, and what happens to traffic no rule matches.'));
+      pane.appendChild(sec.sec);
+      const { actions, apply } = applyActions('Open its ACL settings');
+      apply.addEventListener('click', () => {
+        const [kind, id] = sel.value.split(':');
+        close();
+        if (kind === 'p') { const x = E.list.find((y) => String(y.ifx) === id); if (x) openPortDetail(s, x.detail, { focus: 'acl' }); }
+        else { const v = ((s.health && s.health.vlans) || []).find((y) => String(y.index) === id); openVlanEditor(s, { id: Number(id), name: v ? cellValue(v.name) : '', untagged: v && cellValue(v.untagged), tagged: v && cellValue(v.tagged) }, 'ACL'); }
+      });
+      pane.appendChild(actions);
+    } }], []);
   }
 
   // ---- ACL writes (QoS tuple model) ----
@@ -1114,6 +1191,24 @@
     protoSel.addEventListener('change', syncVisible);
     if (familySel) familySel.addEventListener('change', () => { family = familySel.value; src.setFamily(family); dst.setFamily(family); syncVisible(); });
     syncVisible();
+
+    // A rule left at any source, any destination, any protocol matches
+    // everything: say so before it is made, since a list whose only rule
+    // permits everything filters nothing and one that denies everything
+    // stops all traffic where it is used.
+    const allNote = el('div', 'sw-warn');
+    allNote.setAttribute('role', 'status');
+    form.appendChild(allNote);
+    const syncAll = () => {
+      const all = src.any.checked && dst.any.checked && protoSel.value === 'any' && !vlanIn.value;
+      const permit = actionSel.value === '1' || actionSel.value === '5';
+      allNote.textContent = !all ? '' : (permit
+        ? 'As written, this rule permits all traffic. Narrow the source, destination or protocol, or the list filters nothing.'
+        : 'As written, this rule denies all traffic wherever the list is used.');
+      allNote.style.display = all ? '' : 'none';
+    };
+    form.addEventListener('change', syncAll); form.addEventListener('input', syncAll);
+    syncAll();
 
     // Adding is one tap; saving an edit replaces the rule, so it asks for a
     // second tap (standard B8: confirm only when the click is drastic).

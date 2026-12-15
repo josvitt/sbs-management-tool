@@ -138,6 +138,12 @@ func secondsFromTimeout(raw any) (string, bool) {
 }
 
 // decodePortList is a PortList's ports, from text or a hex dump.
+// maxPortBitmapBytes is the longest port bitmap read: 4096 ports, far more
+// than any switch this app manages has. A longer value, from a broken or
+// hostile agent, is read only that far, since each set bit becomes a port
+// name in every list built from it.
+const maxPortBitmapBytes = 512
+
 func decodePortList(value any, ok bool) []int {
 	if !ok || value == nil {
 		return nil
@@ -153,6 +159,7 @@ func decodePortList(value any, ok bool) []int {
 	} else {
 		bytes = latin1(s)
 	}
+	bytes = bytes[:min(len(bytes), maxPortBitmapBytes)]
 	var ports []int
 	for i, b := range bytes {
 		for bit := 0; bit < 8; bit++ {

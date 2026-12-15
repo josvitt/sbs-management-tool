@@ -31,7 +31,7 @@ var (
 // All is every check, in the order the Health page lists them.
 var All = []Check{
 	{ID: "reach", Label: "Answering", Rule: "Responds to SNMP", Place: "fast", Fixed: true},
-	{ID: "restart", Label: "Uptime", Rule: "Time since the switch last started; amber under a day", Place: "fast", Fixed: true},
+	{ID: "restart", Label: "Uptime", Rule: "Time since the switch last started", Place: "fast", Fixed: true},
 	{ID: "cpu", Label: "CPU", Rule: "Load on the switch’s processor", Place: "fast", Probe: "cpu"},
 	{ID: "poe", Label: "PoE power", Rule: "Power drawn by devices", Place: "fast", Probe: "poeW"},
 	{ID: "pps", Label: "CPU input rate", Rule: "Packets sent to the CPU", Place: "fast", Probe: "cpuPps"},
@@ -129,7 +129,6 @@ type Plan struct {
 	Fast, Full, Off map[string]bool
 }
 
-// MakePlan is checks.js plan().
 func MakePlan(appDir string) Plan {
 	now := Places(appDir)
 	p := Plan{Probe: map[string]bool{}, Scalars: []string{}, Tables: []string{}, Fast: map[string]bool{}, Full: map[string]bool{}, Off: map[string]bool{}}
@@ -213,7 +212,7 @@ func tagged(a map[string]any, id string) map[string]any {
 	return c
 }
 
-// Item is one check as the page lists it (checks.js list()).
+// Item is one check as the page lists it.
 type Item struct {
 	ID       string `json:"id"`
 	Label    string `json:"label"`

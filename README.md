@@ -10,10 +10,10 @@ What it does:
 - **One page per job, for each switch.** Each switch gets a chip in the
   strip across the top, and the menu down the left has three parts:
   - **Watch:** Health (six readings checked every 30 seconds, the front
-    panel, every check the app makes, hardware and recent events), Events
-    and logs, and Drops and hardware (queue and storm control drops, PoE
-    on every port, the SFP modules plugged in and their readings, and how full the hardware tables
-    are). **Edit checks** chooses which checks run every
+    panel, PoE on every port, every check the app makes, hardware with the
+    SFP modules plugged in and their readings, and recent events), Events
+    and logs, and Drops and hardware (queue and storm control drops and how
+    full the hardware tables are). **Edit checks** chooses which checks run every
     30 seconds and which wait for the full read.
   - **Configure:** System (name and time, users and access, SNMP), Ports,
     Spanning tree, VLANs (with Voice VLAN and multicast snooping), IP and
@@ -57,6 +57,12 @@ be installed on the PC: no Node, no npm and no runtime of any kind.
    the service can't open those folders.
 3. Double-click it.
 
+The first time it starts, the app makes its folder private to you and the
+PC's administrators, so other people signed in to the same PC can't read
+your saved switch passwords or swap the program. If someone else's files
+are already in the folder, the app says which and doesn't start. Delete
+any you don't recognise, or start again in a new folder.
+
 The dashboard opens in your browser. No window stays open: the app runs in
 the background with a small **sbs** icon in the notification area, by the
 clock (it may be under the **^** arrow; drag it onto the taskbar to keep it
@@ -74,8 +80,8 @@ Your switches, logs and history are kept in the same folder as the program.
 
 **On Linux**, download `sbs-management-tool-linux-amd64` (or `-arm64` on
 Arm), rename it `sbs-management-tool`, make it executable
-(`chmod +x sbs-management-tool`) and run it, then open
-`http://localhost:3000`.
+(`chmod +x sbs-management-tool`) and run it. The dashboard opens in your
+browser, and the address to open it with is printed in the terminal.
 
 **From the source:** clone the repository, install [Go](https://go.dev/dl/)
 and build the server once:
@@ -106,7 +112,10 @@ starts again after a reboot, before anyone signs in.
 
    Or open a command prompt **as administrator** and run
    `start /wait C:\sbs-management-tool\sbs-management-tool.exe install-service`.
-3. Open the dashboard at `http://localhost:3000` and add your switches there.
+3. The dashboard opens in your browser once the service runs. Add your
+   switches there. Later, double-click the program to open the dashboard
+   again. If you installed from the command prompt, open the address it
+   printed.
 
 The service is called "SBS Management Tool". It runs with no window under
 Windows' limited **LocalService** account.
@@ -115,13 +124,17 @@ Windows' limited **LocalService** account.
 the service itself can open it, because it holds your saved switch
 passwords, the key that encrypts them and your configuration backups. To
 look at the logs, open the folder as an administrator: Windows offers a
-**Continue** button that gives your account access. A folder inside
-`C:\Users` is already private to its owner and is left as it is.
+**Continue** button that gives your account access. Installing also makes
+Administrators the owner of everything in the folder. It refuses to install
+while the folder holds files that belong to another account, and lists
+them. The service can't be installed in a folder inside `C:\Users`, even
+with `SBS_SERVICE_ACCOUNT=LocalSystem`.
 
 To remove the service, run
 `start /wait C:\sbs-management-tool\sbs-management-tool.exe uninstall-service` as
-administrator. Uninstalling gives the
-folder its usual permissions back. Your switches, history and logs stay.
+administrator. Uninstalling makes the folder private to the account that
+removed the service and to administrators. Your switches, history and logs
+stay.
 
 **Linux:** use the `sbs-management-tool.service` systemd unit. The comments
 at the top of that file give the setup steps.
@@ -129,25 +142,6 @@ at the top of that file give the setup steps.
 Pick one way of running it, either the service or the program with its icon
 by the clock, and keep to it. Saved switches belong to the account that saved
 them.
-
-### Moving from an older install
-
-- **Service installed before 2.73.0 (the one that ran through Node):**
-  since 2.80.0 the app has no Node code at all, so that service can no
-  longer update. Run `sbs-management-tool.exe install-service` as
-  administrator once to replace it, then uninstall Node.
-- **Service installed before 2.76.0:** run the install once more as
-  administrator to make the folder private.
-- **The folder download (`start.bat` and a `bin` folder):** on Windows, the
-  first update after 2.78.0 turns the folder into the single program. The
-  update leaves `sbs-management-tool.exe` beside your data, and moves `bin`,
-  `public`, the batch files and the rest to `updates\backup` so that
-  **Go back** can bring them back. Double-click `sbs-management-tool.exe`
-  from then on; "Start when I sign in" is moved over by itself. A folder
-  whose service was installed before 2.75.0 stays a folder until you
-  install the service again.
-
-Your saved switches, history and logs are kept either way.
 
 ## Updates
 
@@ -198,9 +192,17 @@ On Linux, ports below 1024 need the systemd unit's permission or root.
 - **Only this PC can open the dashboard.** The web server listens on
   `localhost` only. The receivers above listen on every network interface,
   because the switches have to reach them.
-- **There is no sign-in and no HTTPS.** If you open the dashboard to other
-  PCs with `SBS_BIND=0.0.0.0`, anyone who can reach port 3000 can use it,
-  see the saved switches and change their configuration.
+- **Only the dashboard can use the app.** The app makes a secret key the
+  first time it starts (`.dashboard-key`). The icon by the clock opens the
+  dashboard with it, and the browser keeps it, so other programs and other
+  people signed in to the same PC can't use the app. If the page says
+  "Open the dashboard from the app", open it from the icon by the clock, or
+  run the program with `-link` and open the address it prints (as
+  administrator for a Windows service).
+- **There is no HTTPS.** If you open the dashboard to other PCs with
+  `SBS_BIND=0.0.0.0`, open it there with the address `-link` prints (with
+  this PC's name or address in place of `localhost`). The key then crosses
+  the network unencrypted, so do this only on a network you trust.
 - **Saved credentials only go to the switch they were saved for.** If you
   change a saved switch's address, type its community or keys again.
 - **Saved credentials are encrypted** in `state.enc`. The key is kept in
@@ -210,8 +212,10 @@ On Linux, ports below 1024 need the systemd unit's permission or root.
   written to disk, but you must supply the passphrase every time the app
   starts.
 - **Other websites and DNS tricks are blocked.** A page from another site
-  can't call the app. If you open the dashboard by a DNS alias, add the
-  alias to `SBS_ALLOWED_HOSTS`.
+  can't call the app. The dashboard opens by IP address, `localhost`, this
+  computer's name, or that name under a local-only domain such as `.local`
+  or `.lan`. If you open it by any other name, such as your company's own
+  domain, add that name to `SBS_ALLOWED_HOSTS`.
 - **SSH host keys are checked.** If a switch's key changes, the app refuses
   to connect until you confirm the new key in Settings.
 - **Passwords are kept out of the logs.**
@@ -225,12 +229,13 @@ You don't need to change any of these. Set them as environment variables.
 | `PORT` | 3000 | Dashboard port |
 | `SBS_BIND` | `127.0.0.1` | Address the dashboard listens on |
 | `SBS_ALLOWED_HOSTS` | | Extra host names allowed to open the dashboard, comma-separated |
+| `SBS_DASHBOARD_KEY` | | Use this dashboard key (16 characters or more) instead of `.dashboard-key` |
 | `SBS_PASSPHRASE` | | Derive the vault key from a passphrase instead of `.state-key` (`SWITCH_CONSOLE_PASSPHRASE` also works) |
 | `TFTP_PORT`, `SYSLOG_PORT`, `TRAP_PORT` | 69, 514, 162 | Receiver ports |
 | `SNMP_MAX_RPS` | 100 | Most SNMP requests per second sent to one switch |
-| `SNMP_PACE_MS` | 0 | Pause between requests when reading a table, for a switch that needs gentler traffic |
 | `SESSION_IDLE_MS` | 300000 | Close an idle SSH or console session after this long |
 | `SBS_CONFIG_HISTORY_KEEP` | 50 | Config versions kept per switch |
+| `SBS_STREAM_LOG_MAX_MB` | 1024 | Most disk space `logs/syslog` and `logs/traps` may each use |
 
 Collection timing and other tuning settings are described in
 [docs/SERVER-STANDARD.md](docs/SERVER-STANDARD.md).
@@ -242,6 +247,7 @@ All of these are in the app folder. None of them are replaced by an update.
 | File | Contents |
 | --- | --- |
 | `state.enc`, `.state-key` | Saved switches and credentials (encrypted) |
+| `.dashboard-key` | The key the dashboard opens with |
 | `config-history/` | Past running configs (encrypted) |
 | `history.json` | Metric history for the graphs |
 | `layouts.json` | Dashboard layout per switch |
@@ -292,6 +298,8 @@ repository uses Node or npm.
 
 ## Other documents
 
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) is the short map: how the
+  program starts, where the code is, and how it is checked.
 - [docs/SERVER-STANDARD.md](docs/SERVER-STANDARD.md) covers how the server
   works: collection, events, storage, the service, product support, shared
   helpers and self-update.

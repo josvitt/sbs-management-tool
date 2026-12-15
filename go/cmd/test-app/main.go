@@ -22,6 +22,7 @@ import (
 	"strconv"
 	"syscall"
 
+	"github.com/josvitt/sbs-management-tool/go/internal/dashkey"
 	"github.com/josvitt/sbs-management-tool/go/internal/testapp"
 	"github.com/josvitt/sbs-management-tool/go/internal/testswitch"
 )
@@ -73,6 +74,8 @@ func main() {
 		}
 	}()
 	fmt.Printf("Test app on %d, answering from %s; reset on %d. Copy: %s\n", app.Port, name, *control, app.Dir)
+	// The dashboard needs the app's key (dashkey): open this link.
+	fmt.Println("Open: " + dashkey.Link("http://localhost:"+strconv.Itoa(app.Port)+"/", app.Key))
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
 	<-stop

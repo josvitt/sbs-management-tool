@@ -149,12 +149,17 @@ func buildAlerts(h map[string]any, previousErrors map[string]float64) []Alert {
 		if !ok {
 			continue
 		}
+		name := "Sensor " + indexOf(s)
+		if u := valOr(s, "unit"); u != nil {
+			name = "Unit " + jsString(u) + " sensor " + indexOf(s)
+		}
 		if v >= tempCrit {
-			add("critical", "Temperature", "Sensor "+indexOf(s)+" at "+numStr(v)+"°C.")
+			add("critical", "Temperature", name+" at "+numStr(v)+"°C.")
 		} else if v >= tempWarn {
-			add("warning", "Temperature", "Sensor "+indexOf(s)+" at "+numStr(v)+"°C.")
+			add("warning", "Temperature", name+" at "+numStr(v)+"°C.")
 		}
 	}
+	stackAlerts(h, add)
 
 	linkUp := map[string]bool{}
 	for _, i := range rowsOf(h, "interfaces") {

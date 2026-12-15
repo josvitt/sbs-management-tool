@@ -11,6 +11,7 @@ code to this page.
 | --- | --- | --- | --- |
 | `state.enc` | The saved switches and how to reach them | encrypted JSON | yes |
 | `.state-key` | The key `state.enc` and `config-history/` are encrypted with | 32 raw bytes | yes |
+| `.dashboard-key` | The dashboard key every API, terminal and stream call must carry (`go/internal/dashkey`) | 64 hex characters and a newline | yes |
 | `state.enc.unreadable-<time>` | A state file that could not be decrypted, kept aside | as `state.enc` | yes |
 | `config-history/<host>/<id>.enc` | Each running-config a switch had | encrypted text | yes |
 | `history.json` | Metric samples over time | JSON | no |
@@ -21,7 +22,7 @@ code to this page.
 | `logs/events/<host>.log` | What happened to a switch | JSON lines | no |
 | `logs/traps/<host>.log`, `logs/syslog/<host>.log` | Traps and syslog messages received | JSON lines | no |
 | `updates/` | The self-update's own files | `docs/UPDATE-PROTOCOL.md` | no |
-| `daemon/` | The Windows service: `sbs-service.exe` and its log `sbs-service.log` (since 2.73.0, `go/internal/service`), or node-windows' wrapper before | program, text lines | no |
+| `daemon/` | The Windows service: `sbs-service.exe` and its log `sbs-service.log` (`go/internal/service`) | program, text lines | no |
 
 Times are ISO 8601 in UTC with milliseconds (`2026-12-04T10:45:12.123Z`)
 unless a field says epoch milliseconds. JSON is UTF-8.
@@ -46,6 +47,27 @@ unless a field says epoch milliseconds. JSON is UTF-8.
   of only dots does.
 - **A missing or unreadable file** is an empty store, never a reason not to
   start. `state.enc` is the exception: see below.
+
+## .dashboard-key (who may call the API)
+
+64 lowercase hex characters (32 random bytes) and a newline, mode 0600,
+made the first time the server starts when it is missing, empty or shorter
+than 16 characters. `SBS_DASHBOARD_KEY` (16 characters or more) is used
+instead when set, and nothing is written.
+
+Every request under `/api/` and `/internal/`, and every WebSocket upgrade,
+must carry the key: in the `X-SBS-Key` header (a program), or in the cookie
+`sbs_key_<first 8 hex of SHA-256(key)>` (the browser). Without it the
+answer is 401 with `{"error": ...}`. The page and its files are served
+without it. `GET /?key=<key>` (any path but `/api/`) sets that cookie
+(HttpOnly, SameSite=Strict, Path=/, 400 days) and answers 303 to the same
+address without `key`; a wrong key goes on with no cookie.
+
+A Windows service install closes the folder to everyone but administrators
+and the service, so `-service install` also writes a copy of the key for
+the person installing to
+`%AppData%\SBS Management Tool\dashboard-key-<first 12 hex of SHA-256(lower-cased folder)>`,
+the file the tray and `-link` read when the folder's own is closed to them.
 
 ## state.enc and .state-key (the vault)
 
@@ -101,7 +123,7 @@ overwritten.
 | --- | --- |
 | `switches[].id` | 16 hex characters, random, given when the switch is first saved. |
 | `host` | The address shown for the switch. |
-| `target` | SNMP: `host`, `port` (161), `version` (`"1"`, `"2c"` or `"3"`). v1/v2c carry `community`. v3 carries `v3`: `{ username, authProtocol, authKey, privProtocol, privKey }`. `null` for a switch reached only by console. |
+| `target` | SNMP: `host`, `port` (161), `version` (`"1"`, `"2c"` or `"3"`). v1/v2c carry `community`. v3 carries `v3`: `{ username, authProtocol, authKey, privProtocol, privKey }`. Every saved switch has one with a `host`: a tab with no SNMP details (one used only for a console session, say) is not saved, and a switch (`host:port`) is saved once (`keepable`, go/internal/api/state.go). A file written before that rule is served without those entries, and the next save drops them. |
 | `interval` | Seconds between full reads (the collector's cadence for this switch). |
 | `productOverride` | A product line from `public/mib/products.json` chosen by hand, or `null` to detect it. |
 | `ssh` | `{ host, port, username, password }`, or `null`. |
@@ -132,8 +154,7 @@ deletes the rest. A file whose name does not match
 `^\d{8}T\d{9}Z-[0-9a-f]{12}\.enc$` is not a version. `SBS_CONFIG_HISTORY_DIR`
 moves the folder.
 
-Written by config-history.js and, since 2.59.0, by the Go server
-(`go/internal/confighist`), which reads and writes the same files.
+Written by `go/internal/confighist`.
 
 ## history.json
 
@@ -173,6 +194,9 @@ seconds, and when the app stops.
 }
 ```
 
+A layouts.json that is not valid JSON is moved aside to
+`layouts.json.unreadable-<time>` (logged), not overwritten by the next save.
+
 Keyed by the switch's host. `panels` and `refresh` are the browser's own
 and the server keeps them as sent (`PUT /api/layout/:host`). `console` is
 `{ path, baudRate }` (115200 when none was given) or `null`. Written with two
@@ -189,7 +213,7 @@ spaces of indent.
 Only the checks moved from their usual preset are listed. A check is
 `"fast"` (every collector tick, about 30 s), `"full"` (with the full read)
 or `"off"`. The checks, their usual preset and which ones may not move or
-be turned off are in `checks.js` `CHECKS`; an entry the list does not allow
+be turned off are in `go/internal/checks`; an entry the list does not allow
 is ignored when read. `SBS_CHECKS_FILE` moves the file.
 
 ## known-hosts.json
@@ -209,9 +233,8 @@ Keyed by `<host>:<port>`, the host in lower case. `fingerprint` is
 removed, as OpenSSH prints it. `trustedAt` is there only once the user
 accepted a changed key. A key not in the file is remembered on first
 connection; a different key for a known host is refused until the user
-trusts it. `SBS_KNOWN_HOSTS_FILE` moves the file. Both servers write it
-(the Go server when it replaces a switch's host key); known-hosts.js reads
-it again whenever its modification time changed.
+trusts it. `SBS_KNOWN_HOSTS_FILE` moves the file. `go/internal/sshhost`
+reads and writes it.
 
 ## logs/
 
@@ -241,4 +264,7 @@ JSON object a line, `{ at, host, type, ... }`:
 **`logs/traps/<host>.log` and `logs/syslog/<host>.log`**, capped at 5 MB,
 10 rolled files kept. One message a line, as JSON, in the shape the API
 serves it (`/api/traps/messages`, `/api/syslog/messages` in `api/openapi.json`). `<host>` is
-the address the message came from.
+the address the message came from. That address is the packet's own and
+easily forged, so each folder as a whole is also kept to 1 GB
+(`SBS_STREAM_LOG_MAX_MB`): past it, the files changed longest ago are deleted,
+when the receivers start and at most once a minute while messages arrive.

@@ -21,7 +21,7 @@ import (
 
 // ---- routes/state.js and credentials.js: the saved switches ----
 
-// stripTarget is credentials.js stripTarget: the target without its
+// stripTarget is the target without its
 // secrets, and which of them were there.
 func stripTarget(t map[string]any, saved map[string]any) map[string]any {
 	target := copyMap(t)
@@ -45,7 +45,7 @@ func stripTarget(t map[string]any, saved map[string]any) map[string]any {
 	return target
 }
 
-// publicState is credentials.js publicState: the saved state with every
+// publicState is the saved state with every
 // secret removed and a saved map in its place.
 func publicState(doc map[string]any) map[string]any {
 	list, ok := doc["switches"].([]any)
@@ -80,16 +80,23 @@ func publicState(doc map[string]any) map[string]any {
 	return out
 }
 
-// sshKey is credentials.js sshKey: host:port:username of an SSH entry.
+// sshHost is the host an SSH entry connects to: its own host when that is
+// a name, else its switch's. Saving a password and filling it in both read
+// the host here, so the two cannot disagree about which host a password is
+// bound to (a host of false or 0 once meant "the switch's" to one and the
+// text "false" to the other).
+func sshHost(ssh, target map[string]any) string {
+	h, _ := ssh["host"].(string)
+	if h = strings.ToLower(strings.TrimSpace(h)); h == "" && target != nil {
+		h, _ = target["host"].(string)
+		h = strings.ToLower(strings.TrimSpace(h))
+	}
+	return h
+}
+
+// sshKey is host:port:username of an SSH entry.
 func sshKey(ssh, target map[string]any) string {
-	h := ssh["host"]
-	if !reads.Truthy(h) && target != nil {
-		h = target["host"]
-	}
-	host := ""
-	if reads.Truthy(h) {
-		host = reads.String(h)
-	}
+	host := sshHost(ssh, target)
 	user := ""
 	if reads.Truthy(ssh["username"]) {
 		user = reads.String(ssh["username"])
@@ -98,7 +105,7 @@ func sshKey(ssh, target map[string]any) string {
 	if math.IsNaN(port) || port == 0 {
 		port = 22
 	}
-	return strings.ToLower(strings.TrimSpace(host)) + ":" + reads.String(port) + ":" + user
+	return host + ":" + reads.String(port) + ":" + user
 }
 
 func newID() string {
@@ -107,7 +114,7 @@ func newID() string {
 	return hex.EncodeToString(b)
 }
 
-// mergeForSave is credentials.js mergeForSave: the switches to store, with
+// mergeForSave is the switches to store, with
 // stored secrets kept where none was sent, and only for the address they
 // were saved for.
 func mergeForSave(incoming []any, stored *vault.State) []any {
@@ -158,6 +165,44 @@ func mergeForSave(incoming []any, stored *vault.State) []any {
 	return out
 }
 
+// keepable is the switches worth saving: each needs an SNMP target with a
+// host, and a switch (snmpKey) is saved once, the first time it is listed.
+// A tab that never got SNMP details is not a switch to bring back, and a
+// second entry for one switch would come back as a second tab for it.
+func keepable(list []any) []any {
+	out := make([]any, 0, len(list))
+	seen := map[string]bool{}
+	for _, x := range list {
+		sw, ok := x.(map[string]any)
+		if !ok {
+			continue
+		}
+		t, _ := sw["target"].(map[string]any)
+		k := snmpKey(t)
+		if k == "" || seen[k] {
+			continue
+		}
+		seen[k] = true
+		out = append(out, sw)
+	}
+	return out
+}
+
+// keepableSwitches is keepable for the vault's typed list: the collector
+// polls the same switches, with the same entry for each, that the page
+// restores.
+func keepableSwitches(list []map[string]any) []map[string]any {
+	in := make([]any, len(list))
+	for i, sw := range list {
+		in[i] = sw
+	}
+	out := []map[string]any{}
+	for _, x := range keepable(in) {
+		out = append(out, x.(map[string]any))
+	}
+	return out
+}
+
 func nowISO() string { return time.Now().UTC().Format("2006-01-02T15:04:05.000Z") }
 
 func (s *Server) stateRoutes() {
@@ -167,7 +212,14 @@ func (s *Server) stateRoutes() {
 		st, bad := s.Vault.Load()
 		var state any
 		if st != nil && !bad {
-			state = publicState(st.Doc)
+			// A list saved before keepable existed may still hold a tab with
+			// no SNMP details or a second entry for one switch: not served.
+			doc := st.Doc
+			if list, ok := doc["switches"].([]any); ok {
+				doc = copyMap(doc)
+				doc["switches"] = keepable(list)
+			}
+			state = publicState(doc)
 		}
 		writeJSON(w, 200, map[string]any{"state": state, "unreadable": bad, "storage": s.Vault.Describe()})
 	})
@@ -189,7 +241,7 @@ func (s *Server) stateRoutes() {
 		if !reads.Truthy(active) {
 			active = nil
 		}
-		saved := s.Vault.Save(map[string]any{"switches": mergeForSave(list, stored), "activeId": active, "savedAt": nowISO()})
+		saved := s.Vault.Save(map[string]any{"switches": mergeForSave(keepable(list), stored), "activeId": active, "savedAt": nowISO()})
 		// The collector polls whatever is saved; it picks up an add or a
 		// removal at once rather than at the next cycle.
 		if s.Collector != nil {
@@ -203,7 +255,7 @@ func (s *Server) stateRoutes() {
 	})
 }
 
-// ---- routes/layouts.js: per-switch dashboard layouts (layouts.json) ----
+// ---- per-switch dashboard layouts (layouts.json) ----
 
 type layouts struct {
 	mu   sync.Mutex
@@ -218,7 +270,16 @@ func (l *layouts) load() map[string]any {
 	l.all = map[string]any{}
 	if raw, err := os.ReadFile(l.file); err == nil {
 		var m map[string]any
-		if json.Unmarshal(raw, &m) == nil && m != nil {
+		if err := json.Unmarshal(raw, &m); err != nil {
+			// Moved aside, not overwritten by the next save, as state.enc is:
+			// the other switches' layouts can still be got back from it.
+			kept := l.file + ".unreadable-" + strings.NewReplacer(":", "-", ".", "-").Replace(nowISO())
+			if os.Rename(l.file, kept) == nil {
+				log.Printf("[layout] Kept the unreadable layouts.json instead of overwriting it: %s", kept)
+			} else {
+				log.Printf("[layout] layouts.json is unreadable: %s", err.Error())
+			}
+		} else if m != nil {
 			l.all = m
 		}
 	}
@@ -240,15 +301,8 @@ func (l *layouts) save() {
 }
 
 func (s *Server) layoutRoutes() {
-	// In the install folder beside state.enc. Versions before 1.2.0 wrote it
-	// under routes/; it is moved here once.
+	// In the install folder beside state.enc.
 	l := &layouts{file: filepath.Join(s.AppDir, "layouts.json")}
-	legacy := filepath.Join(s.AppDir, "routes", "layouts.json")
-	if _, err := os.Stat(legacy); err == nil {
-		if _, err := os.Stat(l.file); os.IsNotExist(err) {
-			_ = os.Rename(legacy, l.file)
-		}
-	}
 
 	s.mux.HandleFunc("GET /api/layout/{host}", func(w http.ResponseWriter, r *http.Request) {
 		l.mu.Lock()

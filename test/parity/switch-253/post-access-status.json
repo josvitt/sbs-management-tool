@@ -142,7 +142,8 @@
     "webHttpsMaxSec": 0,
     "passwordDays": 0,
     "delaySec": 0,
-    "delayNowSec": 0
+    "delayNowSec": 0,
+    "passwordHistory": 0
    },
    "methods": {
     "ways": [
@@ -385,7 +386,9 @@
        "TACACS+"
       ]
      }
-    ]
+    ],
+    "authorizeConfig": false,
+    "authorizeConsole": false
    }
   }
  }

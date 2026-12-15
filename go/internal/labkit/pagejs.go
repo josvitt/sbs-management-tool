@@ -113,12 +113,13 @@ func pageSource(root, kind string) (string, error) {
 			b(ipv4, "  const DNS_ROUTE = {", "  function paintRoutingPanel")
 			b(ipv4, "  // The SET that adds a nameserver", "  function openStaticRouteForm")
 			b("07-ports.js", "  // The SET steps that put a port", "  // 802.1X per-port editor:")
+			b("07-ports.js", "  // The Port Settings page's link fields", "  // Fetch this one port's physical settings")
 			// dnsV2ServerIndex reads an IPv6 nameserver with the ACL page's helper.
 			fn("14-acl.js", "hexToIpv6")
 			exports = `({ apiPost, snmpSet, snmpSetResult, rowStatusDelete, nameserverIndex, ipToOidIndex, dnsNameIndex,
 				dnsNameIndexParse, dnsV2ServerIndex, inetIndexToIp, SVI_IP, DHCP_CL, DNS_ROUTE, ifAddressVarbinds, removeIfAddress,
 				teardownSvi, nameserverVarbinds, dnsDomainVarbinds, dnsHostVarbinds, dnsHostIndex, staticRouteVarbinds,
-				planSwitchportChange, applySwitchportConfig })`
+				planSwitchportChange, applySwitchportConfig, LINK_OIDS, linkSettingsSteps, advertiseHex, advertiseWords, bitsOfHex })`
 		case "acl":
 			// The access-list writes (14-acl.js, loaded whole: its drawing
 			// code is only ever called, never run at load).
@@ -211,7 +212,7 @@ func (k *Kit) LoadPageWrites(kind, extra string) (*PageWrites, error) {
 	errc := make(chan error, 1)
 	p.loop.RunOnLoop(func(rt *goja.Runtime) {
 		errc <- func() error {
-			rt.Set("fetch", p.fetch(rt, k.Base))
+			rt.Set("fetch", p.fetch(rt, k))
 			if _, err := rt.RunString(pagePrelude); err != nil {
 				return err
 			}
@@ -238,7 +239,7 @@ func (k *Kit) LoadPageWrites(kind, extra string) (*PageWrites, error) {
 
 // fetch is the page's fetch: path on the app at base, init's method,
 // headers and body.
-func (p *PageWrites) fetch(rt *goja.Runtime, base string) func(goja.FunctionCall) goja.Value {
+func (p *PageWrites) fetch(rt *goja.Runtime, k *Kit) func(goja.FunctionCall) goja.Value {
 	return func(call goja.FunctionCall) goja.Value {
 		path := call.Argument(0).String()
 		method, body := "GET", ""
@@ -261,7 +262,7 @@ func (p *PageWrites) fetch(rt *goja.Runtime, base string) func(goja.FunctionCall
 		promise, resolve, reject := rt.NewPromise()
 		url := path
 		if !strings.HasPrefix(path, "http") {
-			url = base + path
+			url = k.Base + path
 		}
 		go func() {
 			var rd io.Reader
@@ -274,6 +275,9 @@ func (p *PageWrites) fetch(rt *goja.Runtime, base string) func(goja.FunctionCall
 			if err == nil {
 				for key, v := range headers {
 					req.Header.Set(key, v)
+				}
+				if strings.HasPrefix(url, k.Base) {
+					k.Authorize(req)
 				}
 				c := http.Client{Timeout: 10 * time.Minute}
 				var r *http.Response

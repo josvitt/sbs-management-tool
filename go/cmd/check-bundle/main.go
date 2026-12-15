@@ -8,9 +8,8 @@
 //	 2. The updater's own reader (updater.ExtractTarGz) unpacks it whole:
 //	    nothing skipped, so no file is lost on the PC.
 //	 3. package.json says the version the file name says.
-//	 4. It holds only what a release needs: package.json, the program for
-//	    each machine in bin/, and the empty node_modules/.package-lock.json
-//	    the updater of 2.79.0 and earlier asks for.
+//	 4. It holds only what a release needs: package.json and the program
+//	    for each machine in bin/.
 //	 5. The program for this machine passes -check in the unpacked folder, as
 //	    the updater checks a release, and says the version.
 //	 6. That program runs there, answers the page and /api/state, and stops
@@ -20,11 +19,13 @@
 package main
 
 import (
+	"crypto/rand"
 	"crypto/sha256"
 	"debug/pe"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/josvitt/sbs-management-tool/go/internal/dashkey"
 	"io"
 	"io/fs"
 	"net"
@@ -100,7 +101,7 @@ func main() {
 	}
 
 	// 4.
-	want := []string{"node_modules/.package-lock.json", "package.json"}
+	want := []string{"package.json"}
 	for _, p := range programs {
 		want = append(want, "bin/"+p)
 	}
@@ -116,10 +117,6 @@ func main() {
 	sort.Strings(have)
 	if strings.Join(have, " ") != strings.Join(want, " ") {
 		fail("the bundle holds %v, not %v", have, want)
-	}
-	lock := updater.ReadJSON(filepath.Join(dir, "node_modules", ".package-lock.json"))
-	if pk, ok := lock["packages"].(map[string]any); !ok || len(pk) != 0 {
-		fail("node_modules/.package-lock.json must list no packages: %v", lock)
 	}
 
 	// 5.
@@ -170,15 +167,19 @@ func freePort() int {
 }
 
 // startCheck starts prog as the starter does (SBS_LAUNCHED=1, its stdin a
-// pipe) on free ports, checks the page and /api/state, then closes its
-// stdin and waits for it to end.
+// pipe) on free ports, checks the page and /api/state (refused without
+// the dashboard key, answered with it), then closes its stdin and waits for
+// it to end.
 func startCheck(prog, dir string) {
 	port := freePort()
+	kb := make([]byte, 32)
+	_, _ = rand.Read(kb)
+	key := hex.EncodeToString(kb)
 	c := exec.Command(prog, "-app", dir)
 	c.Dir = dir
 	c.Env = append(os.Environ(), "PORT="+strconv.Itoa(port), "SBS_LAUNCHED=1",
 		"SYSLOG_PORT="+strconv.Itoa(freePort()), "TRAP_PORT="+strconv.Itoa(freePort()), "TFTP_PORT="+strconv.Itoa(freePort()),
-		"SBS_COLLECTOR=0")
+		"SBS_COLLECTOR=0", dashkey.EnvName+"="+key)
 	var logs strings.Builder
 	c.Stdout, c.Stderr = &logs, &logs
 	stdin, err := c.StdinPipe()
@@ -191,9 +192,16 @@ func startCheck(prog, dir string) {
 	ended := make(chan error, 1)
 	go func() { ended <- c.Wait() }()
 	base := "http://127.0.0.1:" + strconv.Itoa(port)
-	get := func(p string) (int, string) {
+	get := func(p string, h ...string) (int, string) {
 		cl := http.Client{Timeout: 5 * time.Second}
-		r, err := cl.Get(base + p)
+		req, err := http.NewRequest("GET", base+p, nil)
+		if err != nil {
+			return 0, ""
+		}
+		if len(h) == 2 {
+			req.Header.Set(h[0], h[1])
+		}
+		r, err := cl.Do(req)
 		if err != nil {
 			return 0, ""
 		}
@@ -220,7 +228,10 @@ func startCheck(prog, dir string) {
 	if !strings.Contains(strings.ToLower(page), "<html") {
 		fail("the page is not HTML")
 	}
-	code, body := get("/api/state")
+	if code, _ := get("/api/state"); code != http.StatusUnauthorized {
+		fail("/api/state without the dashboard key answered %d, not 401", code)
+	}
+	code, body := get("/api/state", dashkey.Header, key)
 	if code != 200 || !json.Valid([]byte(body)) {
 		fail("/api/state answered %d", code)
 	}

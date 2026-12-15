@@ -21,12 +21,12 @@ const DefaultTrapPort = 162
 const trapsPerSource = 1000
 
 // RLCopyFinishedOID is the rlCopyFinished trap: any rlCopyTable copy sends
-// it when it is done (snmp-core.js copyFinishedWaiter).
+// it when it is done.
 const RLCopyFinishedOID = "1.3.6.1.4.1.9.6.1.101.0.180"
 
 type wellKnown struct{ name, severity string }
 
-// trapWellKnown is traps.js WELL_KNOWN: the common notifications by name.
+// trapWellKnown is the common notifications by name.
 var trapWellKnown = map[string]wellKnown{
 	"1.3.6.1.6.3.1.1.5.1": {"coldStart", "warning"},
 	"1.3.6.1.6.3.1.1.5.2": {"warmStart", "warning"},
@@ -42,7 +42,6 @@ var trapWellKnown = map[string]wellKnown{
 
 var badName = regexp.MustCompile(`(?i)fail|error|down|denied|lost|violation|fault|critical|reject`)
 
-// severityFor is traps.js severityFor.
 func severityFor(oid, name string) string {
 	if k, ok := trapWellKnown[oid]; ok {
 		return k.severity
@@ -111,7 +110,7 @@ func valueText(p gosnmp.SnmpPDU) (string, bool) {
 	return fmt.Sprint(p.Value), true
 }
 
-// describe is routes/streams.js describe: an OID's MIB name and, given a
+// describe is an OID's MIB name and, given a
 // value, the value as a person reads it ("down (2)", "30 seconds").
 func describe(db *mib.DB, oid string, value string, hasValue bool) (string, string) {
 	name := ""
@@ -137,23 +136,24 @@ func describe(db *mib.DB, oid string, value string, hasValue bool) (string, stri
 	return name, display
 }
 
-// Shape is traps.js shape: a notification's identity as a name, and its
+// Shape is a notification's identity as a name, and its
 // varbinds named and shown.
 func Shape(p *gosnmp.SnmpPacket, source string, db *mib.DB) Trap {
 	vbs := []TrapVarbind{}
 	trapOID := ""
 	for _, vb := range p.Variables {
-		oid := strings.TrimPrefix(vb.Name, ".")
+		oid := clip(strings.TrimPrefix(vb.Name, "."), maxTrapValueBytes)
 		if oid == "1.3.6.1.6.3.1.1.4.1.0" {
 			trapOID, _ = valueText(vb)
+			trapOID = clip(trapOID, maxTrapValueBytes)
 			continue
 		}
 		if oid == "1.3.6.1.2.1.1.3.0" {
 			continue
 		}
 		raw, has := valueText(vb)
-		name, display := describe(db, oid, raw, has)
-		vbs = append(vbs, TrapVarbind{OID: oid, Name: name, Value: display})
+		name, display := describe(db, oid, clip(raw, maxTrapValueBytes), has)
+		vbs = append(vbs, TrapVarbind{OID: oid, Name: clip(name, maxTrapValueBytes), Value: clip(display, maxTrapValueBytes)})
 	}
 	// v1 traps carry their identity in the PDU header rather than a varbind.
 	if trapOID == "" && p.Enterprise != "" {
@@ -175,16 +175,32 @@ func Shape(p *gosnmp.SnmpPacket, source string, db *mib.DB) Trap {
 type trapBucket struct {
 	messages []Trap
 	total    int
+	bytes    int    // what messages cost, by trapBytes
+	seen     uint64 // the receiver's count when it last heard this source
 }
 
-// TrapState is traps.js state.
+// trapBytes is about what a trap holds in memory: its texts and fields.
+func trapBytes(m Trap) int {
+	n := 256 + len(m.At) + len(m.Source) + len(m.Name) + len(m.Severity)
+	if m.OID != nil {
+		n += len(*m.OID)
+	}
+	for _, v := range m.Varbinds {
+		n += 64 + len(v.OID) + len(v.Name) + len(v.Value)
+	}
+	if m.Refresh != nil {
+		n += 512
+	}
+	return n
+}
+
 type TrapState struct {
 	Listening bool    `json:"listening"`
 	Port      *int    `json:"port"`
 	Error     *string `json:"error"`
 }
 
-// Traps is the trap and inform receiver (traps.js).
+// Traps is the trap and inform receiver.
 type Traps struct {
 	mu       sync.Mutex
 	db       *mib.DB
@@ -196,6 +212,7 @@ type Traps struct {
 	nextSub  int
 	limit    *limiter
 	annotate func(*Trap)
+	received uint64
 }
 
 // NewTraps is a receiver that names what arrives from db. annotate may add
@@ -218,10 +235,12 @@ func (t *Traps) Subscribe(fn func(Trap)) func() {
 func (t *Traps) Record(m Trap) {
 	t.mu.Lock()
 	_, known := t.by[m.Source]
-	if !t.limit.admit(known, len(t.by), m.Source) {
-		t.mu.Unlock()
-		return
+	if t.limit.full(known, len(t.by), m.Source) {
+		old := leastRecent(t.by, func(b *trapBucket) uint64 { return b.seen })
+		delete(t.by, old)
+		t.order = without(t.order, old)
 	}
+	t.received++
 	b := t.by[m.Source]
 	if b == nil {
 		b = &trapBucket{}
@@ -230,12 +249,17 @@ func (t *Traps) Record(m Trap) {
 	}
 	b.messages = append(b.messages, m)
 	b.total++
-	if n := len(b.messages); n > trapsPerSource {
-		// Dropped from the front without copying: append moves the
-		// kept ones to a new array only when this one is full, so a busy
-		// source costs no copy of the whole buffer per message.
-		b.messages = b.messages[n-trapsPerSource:]
+	b.seen = t.received
+	b.bytes += trapBytes(m)
+	// Dropped from the front, by count and by bytes, without copying:
+	// append moves the kept ones to a new array only when this one is
+	// full, so a busy source costs no copy of the whole buffer per message.
+	drop := 0
+	for n := len(b.messages); drop < n-1 && (n-drop > trapsPerSource || b.bytes > sourceBytes); drop++ {
+		b.bytes -= trapBytes(b.messages[drop])
+		b.messages[drop] = Trap{} // let the dropped texts go now
 	}
+	b.messages = b.messages[drop:]
 	subs := make([]func(Trap), 0, len(t.subs))
 	for _, fn := range t.subs {
 		subs = append(subs, fn)
@@ -318,7 +342,6 @@ func (t *Traps) Stop() {
 	}
 }
 
-// TrapStatus is traps.js status().
 type TrapStatus struct {
 	TrapState
 	Sources []string `json:"sources"`
@@ -331,7 +354,7 @@ func (t *Traps) Status() TrapStatus {
 	return TrapStatus{t.state, append([]string{}, t.order...)}
 }
 
-// MessagesFor is traps.js messagesFor: one source's traps, newest first,
+// MessagesFor is one source's traps, newest first,
 // filtered by text in the name or a varbind.
 func (t *Traps) MessagesFor(source string, limit, search any) map[string]any {
 	t.mu.Lock()

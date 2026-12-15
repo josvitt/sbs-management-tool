@@ -154,7 +154,7 @@
       if (!steps.length) { toast('Nothing changed.', 'ok'); return; }
       panelWriteAll('security', e.currentTarget, s, steps, 'Apply', closePopoutOf(pane));
     }, { when: () => !ipsgOn && ipsg.value === '1', danger: true,
-      confirmText: 'Tap again: devices here with a fixed address lose their connection' });
+      confirmText: 'Tap again to apply', explain: 'Devices on this port with a fixed address lose their connection.' });
     sec.body.appendChild(actions);
     pane.appendChild(sec.sec);
     if (d.dhcp && !d.dhcp.enabled && d.arp && !d.arp.enabled) {
@@ -208,27 +208,41 @@
     tp.appendChild(el('span', 'mono', trusted.length ? trusted.map((x) => portNameOf(s, x)).join(', ') : 'none'));
     setHeadActions(p, tp);
 
+    // Hidden until on (A5): DHCP snooping's and ARP inspection's own
+    // options show only while each is on. The fixed-address lists stay:
+    // they are made before ARP inspection is turned on, or it cuts those
+    // devices off.
+    const dOff = dhcp.enabled === false, aOff = arp.enabled === false;
+    const offNames = [dOff && 'DHCP snooping', aOff && 'ARP inspection'].filter(Boolean);
+    const secKept = [dOff && dhcp.verifyMac === false && 'the client MAC is not checked', dOff && dhcp.file && 'bindings kept in a file on flash',
+      aOff && arp.validation && 'MAC and IP checked in each ARP packet'];
+    if (gateMoved(s, p, 'sec', [dOff, aOff, secKept])) return;
     mountSettings(body, s, p, 'sec:sw', [
-      secSwitchRow(s, 'd:on', 'DHCP snooping', 'Only trusted ports may answer DHCP requests, which stops a rogue DHCP server.',
-        dhcp.enabled, '/api/security/dhcp', 'enabled', 'DHCP snooping', true),
-      secSwitchRow(s, 'd:mac', 'Check the client MAC address', 'Drops a DHCP request whose client address does not match the sender.',
+      secSwitchRow(s, 'd:on', 'DHCP snooping status', 'Only trusted ports may answer DHCP requests, which stops a rogue DHCP server.',
+        dhcp.enabled, '/api/security/dhcp', 'enabled', 'DHCP snooping', true)
+    ].concat(dOff ? [] : [
+      secSwitchRow(s, 'd:mac', 'Verify MAC address', 'Drops a DHCP request whose client address does not match the sender.',
         dhcp.verifyMac, '/api/security/dhcp', 'verifyMac', 'the MAC check'),
-      secSwitchRow(s, 'd:file', 'Keep bindings in a file on flash', 'The addresses handed out survive a restart.',
-        dhcp.file, '/api/security/dhcp', 'file', 'the bindings file'),
+      secSwitchRow(s, 'd:file', 'Backup database', 'Keeps the bindings in a file on flash, so the addresses handed out survive a restart.',
+        dhcp.file, '/api/security/dhcp', 'file', 'the bindings file')
+    ]).concat([
       (() => {
         const why = !arp.enabled ? arpLockReason(s, d, { enabled: true }) : null;
-        if (!why) return secSwitchRow(s, 'a:on', 'ARP inspection', 'Drops ARP that claims an address the device wasn’t given.',
+        if (!why) return secSwitchRow(s, 'a:on', 'ARP inspection status', 'Drops ARP that claims an address the device wasn’t given.',
           arp.enabled, '/api/security/arp', 'enabled', 'ARP inspection', true);
-        return settingRow('a:on', 'ARP inspection', 'Drops ARP that claims an address the device wasn’t given. ' + why,
-          toggleCell(arp.enabled, () => {}, { disabled: true, title: why, label: 'ARP inspection' }));
-      })(),
-      secSwitchRow(s, 'a:val', 'Check MAC and IP in each packet', 'Also drops ARP whose addresses don’t match the packet around it.',
+        return settingRow('a:on', 'ARP inspection status', 'Drops ARP that claims an address the device wasn’t given. ' + why,
+          toggleCell(arp.enabled, () => {}, { disabled: true, title: why, label: 'ARP inspection status' }));
+      })()
+    ]).concat(aOff ? [] : [
+      secSwitchRow(s, 'a:val', 'ARP packet validation', 'Also drops ARP whose addresses don’t match the packet around it.',
         arp.validation, '/api/security/arp', 'validation', 'the packet check'),
-      settingRow('a:log', 'Seconds between log messages', 'How often the switch logs the ARP packets it drops.',
-        { v: arp.logInterval == null ? 'Not reported' : String(arp.logInterval) }),
+      settingRow('a:log', 'Log buffer interval', 'Seconds between the log messages about the ARP packets the switch drops.',
+        { v: arp.logInterval == null ? 'Not reported' : String(arp.logInterval) })
+    ]).concat([
       secSwitchRow(s, 'i:on', 'IP source guard', 'Drops traffic from an address DHCP snooping did not hand out, on the ports where it is on.',
         ipsg.enabled, '/api/security/ipsg', 'enabled', 'IP source guard', true)
-    ]);
+    ]));
+    if (offNames.length && !s._ktReconcile) body.appendChild(offNote('Turn on ' + offNames.join(' or ') + ' to see ' + (offNames.length > 1 ? 'their' : 'its') + ' options', secKept));
 
     // ---- by VLAN ----
     secSub(s, body, 'By VLAN', 'The settings above only apply to the VLANs turned on here.');
@@ -320,13 +334,19 @@
     if (!d) return;
     const igmp = d.igmp || {}, mld = d.mld || {};
     const vlans = d.vlanIds || [];
+    const igmpOff = igmp.enabled === false;
+    if (gateMoved(s, p, 'igmp', [igmpOff, !!igmp.querier])) return;
     const mrow = (key, title, desc, on, field, word) => settingRow(key, title, desc,
       toggleCell(on, (btn) => panelWrite('security', btn, s, '/api/security/multicast', { [field]: !on }, (on ? 'Turn off ' : 'Turn on ') + word), { label: title }));
     mountSettings(body, s, p, 'mc:sw', [
-      mrow('g:igmp', 'IGMP snooping (IPv4)', 'Sends multicast, such as video streams, only to the ports that asked for it.', igmp.enabled, 'enabled', 'IGMP snooping'),
-      mrow('g:querier', 'IGMP snooping querier', 'Asks who wants multicast when no router on the VLAN does.', igmp.querier, 'querier', 'the querier'),
+      mrow('g:igmp', 'IGMP snooping (IPv4)', 'Sends multicast, such as video streams, only to the ports that asked for it.', igmp.enabled, 'enabled', 'IGMP snooping')
+    ].concat(igmpOff ? [] : [
+      // The querier is part of IGMP snooping: hidden until on (A5).
+      mrow('g:querier', 'IGMP snooping querier', 'Asks who wants multicast when no router on the VLAN does.', igmp.querier, 'querier', 'the querier')
+    ]).concat([
       mrow('g:mld', 'MLD snooping (IPv6)', 'The same as IGMP snooping, for IPv6 multicast.', mld.enabled, 'mld', 'MLD snooping')
-    ]);
+    ]));
+    if (igmpOff && !s._ktReconcile) body.appendChild(offNote('Turn on IGMP snooping to set its querier', [igmp.querier && 'the querier is on']));
     const v4By = new Map((igmp.vlans || []).map((r) => [r.vlan, r]));
     const v6By = new Map((mld.vlans || []).map((r) => [r.vlan, r]));
     const qBy = new Map((igmp.queriers || []).map((r) => [r.vlan, r]));

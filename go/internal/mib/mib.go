@@ -33,6 +33,7 @@ type DB struct {
 	byName     map[string]*Entry // lowercase name -> entry (the last one wins, as in mibdb.js)
 	byOID      map[string]string // oid -> name (the first one wins)
 	byOIDEntry map[string]*Entry // oid -> entry (the last one wins)
+	maxArcs    int               // the most arcs any known OID has
 	count      int
 	loadErr    string
 }
@@ -97,6 +98,7 @@ func parse(raw []byte, err error) *DB {
 			db.byOID[e.OID] = e.Name
 		}
 		db.byOIDEntry[e.OID] = e
+		db.maxArcs = max(db.maxArcs, strings.Count(e.OID, ".")+1)
 	}
 	return db
 }
@@ -141,7 +143,10 @@ func (db *DB) Describe(oid string) string {
 		return ""
 	}
 	parts := strings.Split(strings.TrimPrefix(oid, "."), ".")
-	for n := len(parts); n > 0; n-- {
+	// No known OID is longer than maxArcs, so a longer prefix is not looked
+	// up: the OID may come from a trap, and trying every prefix of a long
+	// one costs time in the square of its length.
+	for n := min(len(parts), db.maxArcs); n > 0; n-- {
 		if name, ok := db.byOID[strings.Join(parts[:n], ".")]; ok {
 			if n < len(parts) {
 				return name + "." + strings.Join(parts[n:], ".")
@@ -158,7 +163,7 @@ func (db *DB) EntryFor(oid string) (*Entry, string) {
 		return nil, ""
 	}
 	parts := strings.Split(strings.TrimPrefix(oid, "."), ".")
-	for n := len(parts); n > 0; n-- {
+	for n := min(len(parts), db.maxArcs); n > 0; n-- { // as in Describe
 		if e, ok := db.byOIDEntry[strings.Join(parts[:n], ".")]; ok {
 			return e, strings.Join(parts[n:], ".")
 		}

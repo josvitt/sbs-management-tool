@@ -13,7 +13,7 @@ the rule.
 
 **Where frontend code lives.** The browser loads one script, `public/app.js`,
 which is **generated**: `go/cmd/build-app` joins the feature files in
-`public/src/` (`01-core.js` … `24-init.js`, in name order) inside the single
+`public/src/` (`01-core.js` … `41-phonepower.js`, in name order) inside the single
 function scope they share, so every function still sees every other and nothing
 is global. Edit `public/src/`, then run `cd go && go run ./cmd/build-app`;
 never edit `app.js` by hand (`go test ./...` fails when the two differ). A new module goes in its own
@@ -236,7 +236,11 @@ note it here), never as inline styles on a one-off node.
   writes to the browser console and to the server's `app.log`.
 - **Section list** (`nav.rail`, `paintRail` in 36-pages.js): `NAV` lists the
   sections and their pages. A section with pages opens to show them while one is
-  open. Health shows its warning count and Configuration "Unsaved". A new module
+  open. Folders nest as the switch's menu does: a folder's kids are pages
+  (`[key, title]`) or folders (`{ title, kids }`), so each page of the switch's
+  menu is one page here, under the same folders and name (Port Management, PoE,
+  Settings). A page whose part the switch's mode leaves out names why
+  (`empty` in the card's `pages`), rather than standing blank. Health shows its warning count and Configuration "Unsaved". A new module
   goes on an existing page (`page` in `BUILTIN`), and only adds a page to `NAV`
   and `PAGES` for a reason. Configure is the switch's own web page (Advanced
   view): its chapters in its order, and each page under the name and in the
@@ -275,19 +279,44 @@ note it here), never as inline styles on a one-off node.
   switch, then one change for all of them, sent through `buildBulkForm` and
   `bulkRun`. A port that faces another switch gets a warning line.
 - **Setting row** (`.set-table`, 34-settings.js): a switch-wide setting is a row
-  with its name and one line on what it does on the left, and its control on the
-  right: `settingRow(key, title, desc, control)` mounted with
+  with its name and one line on what it does on the left, and its control right
+  beside it, where the fixed-width label column ends (on a phone, under the
+  label), never pushed to the card's far edge: `settingRow(key, title, desc, control)` mounted with
   `mountSettings(container, s, p, id, rows)`, so a write reconciles it in place. A
   setting that is on or off takes `toggleCell(on, run, { danger, label })`, a
   switch (`.sw-toggle`, `role="switch"`, text On or Off) that applies at once; a
   danger setting asks twice to turn off. A choice from a list takes
   `selectSet(options, current, apply)`, whose Set stays off until the choice
   differs. Never a "Setting | Now | Turn on/off" table.
+- **Hidden until on** (`offNote`, `gateMoved`, 34-settings.js): when settings
+  only work while a feature is on (a switch-wide toggle, or a mode that can be
+  Off), they are not drawn while it is off: not greyed out, not "Not used
+  while off". The feature's own control stays, and one muted line under it
+  takes their place, `offNote(lead, kept)`: how to see them ("Turn on 802.1X
+  to set its guest VLAN, MAC authentication and traps") and, after "Kept for
+  when it is on:", what among them the switch still holds that is not its
+  default (a guest VLAN, 3 time servers, a changed limit), so hiding never
+  hides a surprise. The same goes for a mode's own parts (QoS: the DSCP
+  override map is basic mode's, class maps advanced mode's) and for a
+  feature turned on per VLAN (IPv6 first hop security: a check's settings
+  show while it is on for at least one VLAN). Call `gateMoved(s, p, name,
+  [on, kept])` before mounting, so turning the feature on or off repaints the
+  card. Two things stay visible while it is off: what must be set up before
+  it is turned on, or turning it on would cut something off (ARP
+  inspection's fixed-address lists, SNTP authentication keys, SSH keys), and
+  per-port or per-VLAN settings that also work without it (spanning tree's
+  ports, for BPDU guard). Today: DoS prevention, 802.1X, the SNTP client,
+  Plug and Play, QoS mode and iSCSI, IPv6 first hop security, DHCP snooping,
+  ARP inspection, DHCP relay, the IGMP snooping querier, spanning tree, UDLD,
+  loopback detection, SSH key sign-in, summer time and the voice VLAN's OUI
+  mode.
 - **Sub-heading** (`.sub-head`): a part of a card, `subHead(title, note, actions)`:
   the name, an explanation as a sentence on its own line (or a short count
-  beside it) and, at the right, its actions (`headBtn('+ Add server', fn)`).
+  beside it) and, right after the name, its actions (`headBtn('+ Add server', fn)`).
+  The eye never crosses the card to find a control.
 - **Card header actions**: `setHeadActions(p, nodes)` puts a card's main action
-  or a short fact in its header; `setHeadTag(p, text, cls)` puts a state tag there.
+  or a short fact in its header, right after the card's title (only refresh and
+  fold stay at the far right); `setHeadTag(p, text, cls)` puts a state tag there.
 - **Every port** (`.ep-face` / `.ep-bar`, 35-every-port.js): one view per
   page, named by the page (BUILTIN `pages` `view`: Port Settings, PoE, Port VLAN
   Membership, Port Security). Ports are picked on the face or by ticking rows;
@@ -387,7 +416,7 @@ the data/refresh mechanism (§B4–§B5). §B2–§B3 (keyed paint + `mountKeyed
 apply fully to every family: no panel rebuilds itself.
 
 **Where a panel sits: one page of the section list.** A switch has one page per
-entry in `NAV` (36-pages.js): Health, Events and logs, and Drops and hardware under Watch; the
+entry in `NAV` (36-pages.js): Health, Events and logs, Drops and hardware, and Statistics (the GUI's Status and Statistics readings, one page each, read by the `stats` module) under Watch; the
 switch web page's chapters under Configure (Administration, Port Management, VLAN
 Management, Spanning Tree, Multicast, IPv4 Configuration, IPv6 Configuration,
 General IP Configuration, Security, Access Control, Quality of Service, SNMP),
@@ -417,7 +446,7 @@ signature of that shape on the panel and sets `s._ktStructural` when a reconcile
 pass sees a different one; text that changes with each walk (facts, counts, notes)
 lives in nodes built once and refilled in place.
 
-**(b) Keyed write modules** — data from `health.js` tables (some `onDemand`), refresh
+**(b) Keyed write modules** — data from health tables (`go/internal/health/catalog.go`) (some `onDemand`), refresh
 via `refreshTables`, tables via `mountKeyedTable`, reconcile in place. Dedicated
 paint fn dispatched before the switch. **routing (the IPv4 part of IP addressing), vlans,
 acl.** This is the preferred
@@ -427,7 +456,7 @@ pattern for any NEW interactive module, and §B2–§B6 describe it in full.
 settings panels in `SERVER_PANELS` (**maint, system, portfeatures, stpsettings,
 security, ipv6, qos, dhcp**, and **rmon** and **sflow**, which share the `monitor`
 reader through `SHARES_READER`; the switch log and failed sign-ins share `logs`, and
-the Drops and hardware cards share `watch`). The settings panels qualify under test 1 below for their
+the Drops and hardware cards share `watch`; Health's Hardware, a health-data panel, also draws its SFP modules section from `watch` through `ALSO_READS`, which repaints it when that reader lands and has its Refresh re-read it). The settings panels qualify under test 1 below for their
 writes rather than their reads: each write is server logic over several PDUs (the
 forms `tryForms` tries in turn, an undo when a step is refused, a TFTP copy), which
 the browser's single `snmpSet` cannot do. They share one loader, one write path and
@@ -436,7 +465,7 @@ one "wait for the data" helper: `panelLoad(s, key)`, `panelWrite` /
 `panelEnsure(s, key)`; a new settings panel adds a `SERVER_PANELS` row (its state,
 status URL, collection field and words) and writes nothing of its own. Since
 v1.6.0 their data rides the server collection like every other panel's
-(SERVER-STANDARD §3c: `module-collection.js`, carried on the snapshot as
+(SERVER-STANDARD §3c: `go/internal/collector/modules.go`, carried on the snapshot as
 `snmpConfig` / `flash` / `captures`, handed to the panel by
 `adoptCollectedModules`), so they open from the snapshot with no load on open. What
 follows describes their loader, which remains for a panel Refresh and a write's
@@ -445,7 +474,7 @@ family (b): a `paintXPanel(s, body, p)` that follows §B2, `mountInto` tables wi
 stable keys, counts and notes in stable nodes, registered in `KEYED_PANELS`, and
 reconciled in place after a load or a write. The only difference is where the rows
 come from: the module's own loader (`snmpLoad`) reads a server endpoint
-(`/api/snmp-config`) instead of `health.js` tables, keeps the replies on the session
+(`/api/snmp-config`) instead of health tables, keeps the replies on the session
 (`s._snmp.data`), and calls `reconcilePanelInPlace` (falling back to `repaintPanel`)
 when they land. Its `PANEL_TABLE_DEPS` entry is `[]` so no table refresh repaints it,
 and `refreshPanel` re-runs its loader for the panel's Refresh button. Flash files
@@ -482,7 +511,7 @@ limited) changes the panel's layout, so it is structural too.
 (`QOS_ACL.name/aceTidx/tuple`) are plain `getbulk` walks, its join is purely
 client-side, and its load costs ~6 PDUs (~12-packet burst — negligible). It fails
 both tests: the data is flat-walkable and the cost is trivial. So ACL's
-tables are declared in `health.js` (raw + onDemand, §B4), its join is one function
+tables are declared in `go/internal/health/catalog.go` (raw + onDemand, §B4), its join is one function
 (`aclModel(h)`) that the paint, the write paths and the port/VLAN binding editor all
 read, and its paint follows §B2 like VLANs: `mountInto` tables keyed by
 `ace:<acl>.<rule>`, per-list rule counts and the Delete-ACL lock refreshed in place,
@@ -590,7 +619,7 @@ the app use it.
 
 ## B4. On-demand loading (tables NOT in the periodic walk)
 
-Large/rare tables are marked `onDemand` in `health.js` and loaded once per visit via
+Large/rare tables are marked `onDemand` in `go/internal/health/catalog.go` and loaded once per visit via
 a guarded helper (the Connected/MAC pattern):
 
 ```js
@@ -610,7 +639,7 @@ table is *pivoted* into one row per index with named columns. A panel that build
 rows by joining multiple subtrees with pointer indirection (the ACL panel: header →
 ACEs → tuple values) reads the *un-pivoted* walk rows instead (`{ index, column,
 value, display }`). Declare such a table with `raw: true` (and `oid`, or `oids` for a
-list of subtrees to walk and concatenate); `health.js` then returns the raw walk rows
+list of subtrees to walk and concatenate); `health.Collect` then returns the raw walk rows
 and the panel's existing join reads them unchanged. This is how ACL became a keyed
 panel (B1b) without rewriting its join: its three tables (`aclNames/aclAces/
 aclTuples`) are `raw` + `onDemand`. A panel whose first load is still pending shows
@@ -655,22 +684,20 @@ The app must not raise the switch's CPU input rate by more than **~100 pps**. Ev
 periodic walk and every panel load spends SNMP PDUs against that budget, so what goes
 on the periodic timer is a cost decision, not just a correctness one.
 
-- **Enforced per switch.** Every session from `buildSnmpSession` sends through
+- **Enforced per switch.** Every session (`snmpx.Open`) sends through
   one spacing gate per switch (`SNMP_MAX_RPS`, default 100 requests a second),
   shared by walks, GETs, SETs and the probe. The estimates below decide what is
-  worth sending; the gate guarantees the ceiling whatever is sent. Since v2.12.0
-  the gate alone sets the pace: the old 20 ms pause between a walk's requests
-  (`SNMP_PACE_MS`) defaults to 0, because with the gate in place it only kept
-  each walk below the budget. Set it for a switch that needs gentler traffic.
+  worth sending; the gate guarantees the ceiling whatever is sent, and it alone
+  sets the pace. Lower `SNMP_MAX_RPS` for a switch that needs gentler traffic.
 - **Every read's cost is tested.** `go/internal/api/budget_test.go` replays each
   recorded switch (`test/fixtures/live/*-agent.json`) and fails when a full
   collection or the settings read sends more requests than its ceiling. A
   feature that genuinely needs more raises the ceiling in the same change and
   says why in its release notes.
-- **Module readers walk named columns together.** `walkColumns`
-  (switch-ports.js) carries every column in one GETBULK stream, like
-  `health.js`; a reader never walks its columns one at a time. The list of
-  present interfaces is read once per session (`presentTypes`) and shared by
+- **Module readers walk named columns together.** `WalkColumns`
+  (`go/internal/reads/reader.go`) carries every column in one GETBULK stream, like
+  the health collection; a reader never walks its columns one at a time. The list of
+  present interfaces is read once per session (`PresentTypes`) and shared by
   every reader that needs it.
 - **Averaged vs burst.** Averaged over the refresh interval (default 300s) almost
   anything is cheap. The constraint is the **burst**: a load fires all its PDUs in a
@@ -780,7 +807,7 @@ on the periodic timer is a cost decision, not just a correctness one.
 
 ## B7. Registration checklist for a new module
 
-1. `health.js`: add table walk(s); mark per-port ones `perPort` and configuration
+1. `go/internal/health/catalog.go` (`tableWalks`): add table walk(s); mark per-port ones `perPort` and configuration
    `settings` (SERVER-STANDARD §1a); include any companion
    table needed to classify rows (e.g. an Owner table that says static vs dynamic).
 2. `BUILTIN` panel list (`public/src/04-health.js`): `{ key, title, page, group?, span, h, needs }`
@@ -809,18 +836,19 @@ on the periodic timer is a cost decision, not just a correctness one.
 | Write from a settings panel (button lifecycle, unsaved mark, re-read) | `panelWrite(key, btn, s, url, payload, failLabel, onApplied)`, several in a row `panelWriteAll(key, btn, s, [[url, payload], ...], ...)` |
 | Build a popout tab from a settings panel's data | `panelLoaded(s, key, pane, build)` |
 | A read-only card drawn from a settings reader: its data, or a note on why there is none yet (no SNMP, waiting, an error), with the shape change made structural | `readerReady(s, body, p, key, what)` (16-flash-capture.js). The switch log, failed sign-ins, open connections, neighbour checks and the Drops and hardware cards use it |
-| One port's 802.3bt pair set in words / its counted faults / whether pair set B is in use | `poeBtPairWords(x)` / `poeBtFaults(bt)` / `poeBtInUse(x)` (28-port-features.js): the popout's PoE tab and PoE on every port agree |
-| A file on the switch's flash, as bytes / as a download | `flashFetch(s, fileName)` / `flashDownload(s, fileName)` (16-flash-capture.js), over `/api/opc/fetch-flash` (`fetchFlashFile`, config-fetch.js). Flash files and the crash report on Unexpected restarts use them |
+| One port's 802.3bt pair set in words / its counted faults / whether pair set B is in use | `poeBtPairWords(x)` / `poeBtFaults(bt)` / `poeBtInUse(x)` (28-port-features.js): the popout's PoE tab and the PoE card on Health agree |
+| A file on the switch's flash, as bytes / as a download | `flashFetch(s, fileName)` / `flashDownload(s, fileName)` (16-flash-capture.js), over `/api/opc/fetch-flash` (`FetchFlashFile`, go/internal/cfgcopy). Flash files and the crash report on Unexpected restarts use them |
 | POST to this app's server (never throws) / reconcile a b2 panel | `sidePost(url, payload)` / `sideRepaint(s, key)` |
 | A setting that may not be reported: words, pill cell, select | `onOffWord(v)`, `onOffCell(v)`, `onOffSelect(on, yes, no)` |
 | One panel made of two modules | `paintParts(s, body, p, [[title, paint], ...])` + `PART_OF` |
 | One popout tab made of several modules' tabs | `stackedTab(label, [tab, ...])`; a part whose sections carry their own titles says `sub: ''` |
 | Some of one port's per-port settings, as a popout tab | `portFeaturesTab(s, ifx, label, parts, quiet)` (28-port-features.js). The parts: `portsec`, `storm`, `discovery`, `lldpsends`, `location`, `loopback`, `protected`, `udld`, `green`, `eee`, `cable`. Each sits on the popout tab of the switch chapter that has it |
 | A port's popout | `openPortDetail(s, detail, opts)` (06-panels.js). The tabs follow the switch's chapters: Port, PoE, Green Ethernet, VLANs, Discovery, Spanning tree, Security, QoS, ACL, Diagnostics. A Configure page's port table passes `focus` (its Every port view or feature card form) and gets only that page's settings (`PORT_FOCUS`); Health and Find open the whole popout |
-| Server: a SET that rejects on any varbind error, varbind builders, a string index | `snmp-write.js`: `setVarbinds`, `I` `G` `OCT`, `nameIndex(str)` (length-prefixed, for a string index that is not IMPLIED: capture points, management access lists, traceroute tests), `tryForms` (`readBackAfterRefusal` for a table that refuses a SET it carried out, such as the local users) |
-| Server: a VLAN id or ifIndex from the browser | `snmp-write.js`: `checkVlan(vlan)` (1 to 4094), `checkIfIndex(ifIndex, { frontPanel })` (`frontPanel`: below 1000, no port channels or VLANs) |
-| Server: GET, named scalars, a bounded subtree walk, value converters | `switch-read.js`: `getChunk`, `getScalars(session, map, chunk)`, `walkSubtree(session, base, { mode, maxRows })`, `num` `truth` `text` |
-| Server: a settings route (target check, one session, write hold, 400 vs 502) | `routes/lib/settings-route.js`: `readRoute`, `writeRoute(app, tag, path, what, fn, userError, session)`; `session` (`{ timeout, retries }`) is for a write the switch is slow to answer and must not get twice (a new HTTPS key: 30 s, no retry) |
+| Server: a SET that rejects on any varbind error, varbind builders, a string index | `go/internal/reads`: `SetVarbinds`, `I` `G` `OCT` (write.go), `NameIndex(str)` (diag.go; length-prefixed, for a string index that is not IMPLIED: capture points, management access lists, traceroute tests), `TryForms` (`trustReadBack` for a table that refuses a SET it carried out, such as the local users) |
+| Server: a VLAN id or ifIndex from the browser | `go/internal/reads`: `CheckVlan(vlan)` (write.go, 1 to 4094), `CheckIfIndex(ifIndex, frontPanel)` (ports.go; `frontPanel`: below 1000, no port channels or VLANs) |
+| Server: GET, named scalars, a bounded subtree walk, value converters | `go/internal/reads/reader.go`: `GetChunk`, `GetScalars(map, chunk)`, `WalkSubtree(base, maxRows)`, `WalkColumns(table, cols)`; converters `Num` `Truth` `Text` (js.go) |
+| Server: a settings route (target check, one session, write hold, 400 vs 502) | `go/internal/api/reads.go`, `writes.go`: `readRoute`, `writeRoute(tag, path, what, fn, userError, session)`; `session` (`{ timeout, retries }`) is for a write the switch is slow to answer and must not get twice (a new HTTPS key: 30 s, no retry) |
+| One tab per switch: a target's key, the tab that already has it, going to a tab (reopening one put away) | `switchKey(target)`, `findSwitchFor(target, except)`, `goToSwitch(sw)` (03-tabs.js). Adding a switch that has a tab goes to it (`sendToExistingTab`, from `startHealth`/`proceedHealth`); the topology's Open/Go to buttons use `goToSwitch`; `saveState` keys on `switchKey` |
 | A text input / a select from `[{label, value}]` | `textInput(value, placeholder)`, `selectInput(options, value)` |
 | ~~Old button lifecycle — REMOVED~~ | `beginApply` / `resetApply` deleted (no callers); `flashButtonOk` is now internal to `runButtonAction` only → always use `runButtonAction` |
 | Wrap existing cell arrays as keyed rows | `keyedRowsFrom(cells, rows, keyFn)` |
@@ -841,21 +869,28 @@ on the periodic timer is a cost decision, not just a correctness one.
 | Status pill | `el('span','pill '+variant, label)` |
 | Modal form | `openTabbedPopout(s, title, tabs, [])`, `formSection`, `field` |
 | Two-tap confirm only when the click is drastic | `withConfirm(btn, run, { when, confirmText, explain })`: `when()` false runs on the first tap; `confirmText` may be a function naming what goes; `explain` is the consequence in words, shown under the armed button and announced (never only in a `title`, which touch and keyboard users never see). `actBtnConfirm(label, fn, variant, title, { confirmText, explain })` passes them on. Shutting down a port that faces another switch uses it |
+| What an armed button says | Always "Tap again to <what happens>", never a bare question. `withConfirm` makes it from the button's own label (`tapAgainText`: "Delete" arms as "Tap again to delete"); a `confirmText` starts the same way ("Tap again to overwrite startup"). The consequence is never on the button: it goes in `explain` |
+| An error from a button press | `toast(message, 'error')` says it in place: a `.sw-err` line with `role="alert"` under the row of buttons that was just pressed (`sayErrorHere`), which stays until the next button press. It floats at the bottom-right only when that button is gone (the dialog closed). A form that already writes its own `.sw-err` line under the buttons is left alone. Never tell an error with a notice that times out |
+| A label tied to its control | `field(label, control)` ties them (for/id) so the label names the control and a click on it goes there; `tieLabel(label, control)` does it for markup built another way (the per-switch template). A control with no visible label gets `aria-label`. A placeholder is an example, never the name |
+| Pick several of a list | `checkPick(options, selected, groupLabel)` returns `{ node, values() }`: a group of tick boxes (`.ch-members`). Never `select[multiple]`, which needs Ctrl held and drops every choice on a slip |
+| A sentence that names another page | Follow it with `openPageLink(s, key, close)` ("Open <page title>", `.link-btn`), and name the page as the section list does (`PAGES[key].title`) |
+| One port's state changed | `portRowChanged(s, ifIndex)` (04-health.js): patches the port's row, redraws the front panel and tells the port's open popout (`s._portWatch`). `refreshOnePort` ends in it; `adoptPortAdmin(s, ifIndex, body)` shows a shut down or turn on from the write's own answer first |
 | Which clicks take two taps | Every delete; a write that replaces something in place (overwrite startup, change an existing address, rebuild a channel's members, configure the switch's logging); a port setting that can drop the link (speed/duplex, switchport mode, 802.1X port control); a key sent without SNMPv3 privacy. Add, create, rename and other saves take one tap. A two-tap button arms in place (`withConfirm`); never a separate Yes/Cancel row |
 | IPv4 address of an L3 interface (VLAN SVI or routed port) | `buildSviEditor(s, iface, ifIndex, pane, done)` in `15-ipv4-addressing.js`, `iface` = `vlanIface(vlan)` or `l3Iface(s, ifIndex)`; one editor, one management lock. Every interface address is set in the IP addressing panel only (`openIpv4Editor`, `openIpv4AddForm`), never in a VLAN or port popout |
 | Remove one interface's address / DHCP client (reports failure) | `removeIfAddress(s, ifIndex, cur, dhcpOn)`; `teardownSvi(s, ifIndex)` is the best-effort teardown before a VLAN delete or a switch back to switchport |
-| The switch's ports from a collection (port list, PoE, VLANs, mode, L2/L3, 802.1X, uplinks) / one port's popout detail | `derivePorts(s, h)` / `portDetail(D, r, poe)` (11-panel-bodies.js). Interfaces and the Front panel both use them. A port faces another switch (`D.uplinks`) only for a CDP/LLDP neighbour whose `kind` is switch or router (health.js `lldpKind`/`cdpKind`, from its capabilities), or the spanning-tree root port |
+| The switch's ports from a collection (port list, PoE, VLANs, mode, L2/L3, 802.1X, uplinks) / one port's popout detail | `derivePorts(s, h)` / `portDetail(D, r, poe)` (11-panel-bodies.js). Interfaces and the Front panel both use them. A port faces another switch (`D.uplinks`) only for a CDP/LLDP neighbour whose `kind` is switch or router (`lldpKind`/`cdpKind` in go/internal/health, from its capabilities), or the spanning-tree root port |
 | A collected cell's text (`display`, else `value`) | `cellValue(c, fallback)` |
 | The switch page's frame: header, unsaved bar, not-answering bar | `paintShell(s)` (33-shell.js), called from `applyHealthState` and `paintReachability` |
 | The state in words ("OK", "1 fault", "Not answering") | `stateWords(s)`: it counts `checkRows(s)`, so the tab, the header and "N need a look" agree |
 | Every Health check as judged now (`{ id, label, rule, value, level, place }`) / the page that fixes one | `checkRows(s)` / `checkFixPage(row)` (36-pages.js). The six readings at the top of Health (`READING_CHECKS`) are never listed in the Checks card: the readings show their own state |
-| Whether a PoE status is a fault / it in words | `poeFaultAt(status, linkUp)` / `poeStatusWords(detection, linkUp)` (33-shell.js): a "fault" counts only with no link, as health.js judges it, so the front panel, the PoE reading, Every port and the server agree. `portLinkUp(s, ifIndex)` for a port's link |
+| Whether a PoE status is a fault / it in words | `poeFaultAt(status, linkUp)` / `poeStatusWords(detection, linkUp)` (33-shell.js): a "fault" counts only with no link, as the server's health collection judges it, so the front panel, the PoE reading, Every port and the server agree. `portLinkUp(s, ifIndex)` for a port's link |
 | A front-panel port's look / its key | `faceClass(st, uplink)` / `faceLegend()` (33-shell.js): Health and Ports draw the face with them |
 | The spanning-tree mode in words | `stpModeWords(s, fallback)` (29-stp-settings.js): the configured mode the Mode select shows, else the detected family |
 | Open a page / the section list / a page's head and fact strip | `showPage(s, page)` (03-tabs.js), `paintRail(s)`, `buildPageHead(s, page)` / `pageStrip(s, page)` (36-pages.js) |
 | A tag in a panel's header | `setHeadTag(p, text, cls)` |
 | A category's Ports card / the front-panel picker | `paintFeatureCard(s, body, p)` / `openPortPicker(s, cfg, pre)` (36-pages.js) |
 | A setting row, its switch, a list of them | `settingRow(key, title, desc, control)`, `toggleCell(on, run, opts)` / `toggleSwitch(on, run, opts)`, `mountSettings(container, s, p, id, rows)` |
+| Settings hidden while their feature is off (A5) | `offNote(lead, kept)`, `gateMoved(s, p, name, sig)` |
 | A choice from a list with its Set button | `selectSet(options, current, apply, label)` |
 | A heading inside a card, a header button, actions in a card's header | `subHead(title, note, actions)`, `headBtn(label, fn, title)`, `setHeadActions(p, nodes)` |
 | A VLAN as tables show it ("999  guest") / a phrase in sentence case | `vlanLabel(s, vid)` / `sentenceCase(t)` |

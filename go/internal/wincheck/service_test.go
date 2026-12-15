@@ -103,7 +103,7 @@ func TestTheServiceInstallsUpdatesStopsStartsAndUninstalls(t *testing.T) {
 		if !copied {
 			t.Error("the starter does not run from a copy")
 		}
-		if st := get(url + "api/update/status"); st == nil || jsonOf(st.text)["current"] != "2.0.0" {
+		if st := getAPI(dir, url+"api/update/status"); st == nil || jsonOf(st.text)["current"] != "2.0.0" {
 			t.Errorf("update status %v", st)
 		}
 		// Windows' stop stops the server; start brings it back.

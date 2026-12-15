@@ -222,3 +222,37 @@ func TestFailedMoveUndone(t *testing.T) {
 		t.Fatal("not undone")
 	}
 }
+
+// An install that fails part-way keeps the backup the last install made:
+// the version before it can still be gone back to.
+func TestFailedInstallKeepsTheBackup(t *testing.T) {
+	app, keep := installedApp(t)
+	stage(t, app, "2.0.0", "1.0.0", nil)
+	if StartUp(app, quiet) != Restart {
+		t.Fatal("2.0.0 not installed")
+	}
+	stage(t, app, "3.0.0", "2.0.0", nil)
+	staging := filepath.Join(app, "updates", "staging", "3.0.0")
+	rename = func(from, to string) error {
+		if strings.HasPrefix(from, staging) {
+			return os.ErrInvalid
+		}
+		return os.Rename(from, to)
+	}
+	defer func() { rename = os.Rename }()
+	if StartUp(app, quiet) != 0 || ReadJSON(filepath.Join(app, "updates", "status.json"))["kind"] != "install-failed" {
+		t.Fatal("the install did not fail")
+	}
+	rename = os.Rename
+	if text(t, filepath.Join(app, "server.js")) != "// v2.0.0" {
+		t.Fatal("2.0.0 not back in place")
+	}
+	if text(t, filepath.Join(app, "updates", "backup", "1.0.0", "server.js")) != "// v1.0.0" {
+		t.Fatal("the backup of 1.0.0 was lost")
+	}
+	_ = WriteJSON(filepath.Join(app, "updates", "pending.json"), map[string]any{"action": "rollback"})
+	if StartUp(app, quiet) != Restart || text(t, filepath.Join(app, "server.js")) != "// v1.0.0" {
+		t.Fatal("rollback to 1.0.0")
+	}
+	assertKept(t, app, keep)
+}

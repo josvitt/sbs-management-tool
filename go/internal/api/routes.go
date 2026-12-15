@@ -10,8 +10,7 @@ import (
 	"github.com/josvitt/sbs-management-tool/go/internal/snmpx"
 )
 
-// The pilot's routes: read-only ones, each answering as the Node route of
-// the same name does (api/openapi.json, test/parity).
+// The read-only routes (api/openapi.json, test/parity).
 func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/snmp/v3-options", s.v3Options)
 	s.mux.HandleFunc("GET /api/mib/stats", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, s.MIB.Stats()) })
@@ -92,7 +91,21 @@ func targetOf(b map[string]any) (map[string]any, bool) {
 // withDeadline runs fn, or answers 504 when the switch takes longer than
 // snmpResponder's 12 s.
 func withDeadline(w http.ResponseWriter, fn func() (int, any)) {
-	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+	withDeadlineOf(w, readDeadline, fn)
+}
+
+// readDeadline is snmpResponder's 12 s. setDeadline is a SET's: the same,
+// plus the time snmpx.Session.Set keeps resending a SET the switch refuses
+// while its configuration database is locked (snmpx.LockedWait). Without
+// that the page was told "did not reply in time" at 12 s while the SET was
+// still being resent and could yet land (.253, 13 Dec 2026).
+var (
+	readDeadline = 12 * time.Second
+	setDeadline  = readDeadline + snmpx.LockedWait
+)
+
+func withDeadlineOf(w http.ResponseWriter, d time.Duration, fn func() (int, any)) {
+	ctx, cancel := context.WithTimeout(context.Background(), d)
 	defer cancel()
 	type res struct {
 		st int
@@ -186,7 +199,7 @@ func (s *Server) snmpWalk(w http.ResponseWriter, b map[string]any) {
 	writeJSON(w, 200, map[string]any{"results": rows, "truncated": truncated})
 }
 
-// POST /api/ping: the probe with no plan (collection.js probeSwitch). A
+// POST /api/ping: the probe with no plan. A
 // session that cannot be built (a credential problem) is a 400.
 func (s *Server) ping(w http.ResponseWriter, b map[string]any) {
 	t, ok := targetOf(b)

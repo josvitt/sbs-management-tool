@@ -139,7 +139,7 @@ func (r *R) WalkSubtree(base string, maxRows int) ([]VB, error) {
 	return out, nil
 }
 
-// WalkRawAll is snmp-core.js boundedWalkRaw: raw values, 4000 rows, OIDs of
+// WalkRawAll is raw values, 4000 rows, OIDs of
 // 64 arcs at most, never an error (what came back).
 func (r *R) WalkRawAll(base string) []VB {
 	rows, _, _ := snmpx.WalkRaw(r.S, base, snmpx.WalkOpts{MaxRows: 4000, MaxOIDLength: 64})
@@ -168,7 +168,7 @@ func (r *R) WalkRaw(base string, maxRows int) ([]VB, error) {
 	return r.boundedWalk([]string{base}, maxRows, true)
 }
 
-// Walk is switch-ports.js walk: a subtree, 600 rows at most.
+// Walk is a subtree, 600 rows at most.
 func (r *R) Walk(base string) ([]VB, error) { return r.WalkSubtree(base, 600) }
 
 // Row is a table row: the index arcs, the index as text, and the columns.
@@ -198,7 +198,7 @@ func IndexCmp(a, b []int) int {
 	return 0
 }
 
-// WalkColumns is switch-ports.js walkColumns: some columns of a table,
+// WalkColumns is some columns of a table,
 // walked together, as rows in index order (values described).
 func (r *R) WalkColumns(table string, cols []int) ([]Row, error) {
 	bases := make([]string, len(cols))

@@ -125,11 +125,11 @@ test('Security holds 802.1X and sign-in servers, then Access Control; DHCP snoop
 
 test('Multicast snooping draws from the security reader, and a write there repaints both', () => {
   const fc = read('16-flash-capture.js');
-  assert.match(fc, /const SHARES_READER = \{ multicast: \['security'\], dos: \['security'\], reboot: \['maint'\], everyport: \['portfeatures', 'stpsettings', 'security', 'qos'\], mirror: \['portfeatures'\], rmon: \['monitor'\], sflow: \['monitor'\], swlog: \['logs'\], restarts: \['logs', 'flash'\], signins: \['logs'\], conns: \['logs'\], qdrops: \['watch'\], stormdrops: \['watch'\], tcam: \['watch'\], sfp: \['watch'\], poedetail: \['portfeatures'\], poemain: \['phonepower'\], medpolicy: \['phonepower'\], nbchecks: \['neighbours'\], acldenies: \['watch'\] \};/);
+  assert.match(fc, /const SHARES_READER = \{ multicast: \['security'\], dos: \['security'\], reboot: \['maint'\], everyport: \['portfeatures', 'stpsettings', 'security', 'qos'\], mirror: \['portfeatures'\], rmon: \['monitor'\], sflow: \['monitor'\], swlog: \['logs'\], restarts: \['logs', 'flash'\], signins: \['logs'\], conns: \['logs'\], qdrops: \['watch'\], stormdrops: \['watch'\], tcam: \['watch'\], poedetail: \['portfeatures'\], poemain: \['phonepower'\], medpolicy: \['phonepower'\], nbchecks: \['neighbours'\], acldenies: \['watch'\], fhspol: \['fhs'\], fhsbind: \['fhs'\], fhsstats: \['fhs'\], ifstats: \['stats'\], etherlike: \['stats'\], gvrpstats: \['stats'\], eapstats: \['stats'\], rmonstats: \['stats'\], sflowstats: \['stats'\], bufstats: \['capture'\], singlepol: \['stats', 'qos'\], aggpol: \['stats', 'qos'\] \};/);
   assert.match(fc, /for \(const \[other, readers\] of Object\.entries\(SHARES_READER\)\) if \(readers\.includes\(key\)\) sideRepaintOne\(s, other\);/);
   assert.match(read('04-health.js'), /const readerKeys = p\.key === 'everyport' \? epView\(s\)\.readers : \(SHARES_READER\[p\.key\] \|\| \[p\.key\]\);/);
   assert.match(read('11-panel-bodies.js'), /if \(key === 'multicast'\) \{ paintMulticastPanel\(s, body, p\); return; \}/);
-  assert.match(read('06-panels.js'), /'security', 'multicast', 'qos', 'everyport', 'mirror', 'portchannels', 'flash', 'reboot', 'voice', 'dhcp', 'dos', 'rmon', 'sflow', 'arp', 'swlog', 'restarts', 'signins', 'conns', 'nbchecks', 'acldenies', 'qdrops', 'stormdrops', 'tcam', 'poedetail', 'sfp', 'access', 'poemain', 'medpolicy'\]\);/);
+  assert.match(read('06-panels.js'), /'security', 'multicast', 'qos', 'everyport', 'mirror', 'portchannels', 'flash', 'reboot', 'voice', 'dhcp', 'dos', 'fhs', 'fhspol', 'fhsbind', 'fhsstats', 'rmon', 'sflow', 'arp', 'swlog', 'restarts', 'signins', 'conns', 'nbchecks', 'acldenies', 'qdrops', 'stormdrops', 'tcam', 'poedetail', 'access', 'poemain', 'medpolicy', 'portutil', 'ifstats', 'etherlike', 'gvrpstats', 'eapstats', 'rmonstats', 'sflowstats', 'bufstats', 'singlepol', 'aggpol'\]\);/);
 });
 
 test('the switch-wide security settings are setting rows with switches, not Turn on/off tables', () => {
@@ -148,8 +148,8 @@ test('the switch-wide security settings are setting rows with switches, not Turn
 
 test('802.1X is three setting rows that apply at once, and the sign-in servers are one table', () => {
   const aaa = read('09-aaa.js');
-  assert.match(aaa, /settingRow\('on', 'Port-based sign-in \(802\.1X\)'/);
-  assert.match(aaa, /\{ danger: true, label: 'Port-based sign-in \(802\.1X\)'/);
+  assert.match(aaa, /settingRow\('on', 'Port-based authentication'/);
+  assert.match(aaa, /\{ danger: true, label: 'Port-based authentication'/);
   assert.match(aaa, /type: 'Gauge', value: parseInt\(val, 10\)/);   // the guest VLAN is written as a Gauge
   assert.match(aaa, /\['Type', 'Address', 'Used for', 'Order', 'Status', ''\]/);
   assert.match(aaa, /headBtn\('\+ RADIUS server'/);
@@ -165,9 +165,20 @@ test('Access lists are a list with Open, and "+ New access list" sits in the car
 
 test('every card is open, and an older saved layout opens its folded cards', () => {
   const h = read('04-health.js');
-  assert.match(h, /const LAYOUT_V = 5;/);
+  assert.match(h, /const LAYOUT_V = 6;/);
   assert.match(h, /for \(const pn of s\.panels\) pn\.collapsed = false;/);
   assert.doesNotMatch(h, /foldsByDefault/);
+});
+
+test('PoE sits on Health right under the front panel, and an older saved layout moves it there', () => {
+  const h = read('04-health.js');
+  const keys = Array.from(h.matchAll(/\{ key: '(\w+)', title: '([^']*)', page: '(\w+)'/g)).map((m) => m.slice(1));
+  const i = keys.findIndex((k) => k[0] === 'poedetail');
+  assert.deepEqual(keys[i], ['poedetail', 'PoE Statistics', 'home']);
+  assert.equal(keys[i - 1][0], 'frontpanel');
+  assert.doesNotMatch(h, /PoE on every port/);
+  assert.match(h, /\(pn\.v \|\| 0\) < 6/);
+  assert.match(h, /s\.panels\.splice\(s\.panels\.findIndex\(\(pn\) => pn\.key === 'frontpanel'\) \+ 1, 0, poe\);/);
 });
 
 // ---- v1.21: Ports (design v3) ----
@@ -184,7 +195,7 @@ test('the port defaults sit before the neighbours, PoE Properties before its Set
   assert.ok(at('portfeatures') < at('medpolicy') && at('medpolicy') < at('connected') && at('connected') < at('poemain') && at('poemain') < at('everyport') && at('everyport') < at('portchannels'));
   assert.match(h, /\{ key: 'poemain', title: 'Properties', page: 'poe'/);
   assert.match(h, /\{ key: 'portfeatures', title: 'Port defaults', page: 'neighbors'/);
-  for (const [pg, title, view] of [['ports', 'Ports', 'status'], ['poe', 'Settings', 'poe'], ['vlanports', 'Port VLAN Membership', 'vlans'], ['portsec', 'Port Security and Storm Control', 'security']]) {
+  for (const [pg, title, view] of [['ports', 'Ports', 'status'], ['poeset', 'Settings', 'poe'], ['vlanports', 'Port VLAN Membership', 'vlans'], ['portsec', 'Port Security and Storm Control', 'security']]) {
     assert.ok(h.includes(pg + ": { title: '" + title + "', view: '" + view + "' }"), pg);
   }
   assert.match(read('35-every-port.js'), /const epView = \(s\) => \{ const spec = pageSpecOf\(s, 'everyport'\);/);
@@ -202,7 +213,7 @@ test('Every port has six views, each naming the readers it needs and its change'
   assert.deepEqual(views.map((v) => v.label), ['Status', 'VLANs', 'PoE', 'Security', 'Spanning tree', 'QoS']);
   assert.deepEqual(views.find((v) => v.key === 'stp').readers, ['stpsettings']);
   assert.equal(views.find((v) => v.key === 'stp').change, 'Change spanning tree');
-  assert.deepEqual(JSON.parse(JSON.stringify(vm.runInContext("epColumns('stp')", ctx))), ['Spanning tree', 'PortFast', 'BPDU guard', 'Cost', 'Role']);
+  assert.deepEqual(JSON.parse(JSON.stringify(vm.runInContext("epColumns('stp')", ctx))), ['STP', 'Edge port', 'Root guard', 'BPDU guard', 'BPDU handling', 'Port role', 'Path cost']);
 });
 
 test('a speed reads in Gb/s or Mb/s, from a number or the collection’s cell', () => {
@@ -245,7 +256,7 @@ test('changing several ports goes port by port, names the ones refused, and two-
   assert.match(ep, /failed\.push\(x\.name \+ ': ' \+ \(r\.error \|\| 'refused'\)\)/);
   assert.match(ep, /if \(good\) markConfigDirty\(s\);/);
   assert.match(ep, /\{ when: \(\) => adm\.value === 'down', danger: true, confirmText: 'Tap again to shut them down' \}/);
-  assert.match(ep, /\{ danger: true, confirmText: 'Tap again: the links may drop' \}/);
+  assert.match(ep, /\{ danger: true, confirmText: 'Tap again to change the VLANs', explain: 'The links on these ports may drop for a moment\.' \}/);
   assert.match(ep, /\{ label: 'Leave as it is', value: '' \}/);
 });
 
@@ -298,10 +309,13 @@ test('Spanning tree and QoS switch-wide settings are setting rows; a new STP mod
   const st = read('29-stp-settings.js');
   assert.doesNotMatch(st, /\['Setting', 'Now', ''\]/);
   assert.match(st, /mountSettings\(body, s, p, 'stp:global', \[/);
-  assert.match(st, /\{ danger: true, confirmText: 'Tap again: traffic stops for a few seconds', label: 'Change the mode' \}/);
+  assert.match(st, /choiceSet\(modeOpts, d\.mode \|\| '', [^\n]*'STP operation mode',\n\s*\{ confirm: \{ danger: true, confirmText: 'Tap again to change the mode', explain: 'Traffic stops for a few seconds while the switch works the tree out again\.' \} \}\);/);
+  // The hint names the card that changes many ports, not the old Every port page.
+  assert.match(st, /use \+ Change ports on the STP Interface Settings card\./);
+  assert.doesNotMatch(st, /Ports > Every port/);
   const q = read('32-qos.js');
   assert.match(q, /mountSettings\(body, s, p, 'qos:global', \[/);
-  assert.match(q, /const QOS_MODE_WORDS = \{ disable: 'Off', basic: 'Basic', advanced: 'Advanced' \};/);
+  assert.match(q, /const QOS_MODE_WORDS = \{ disable: 'Disable', basic: 'Basic', advanced: 'Advanced' \};/);
 });
 
 // ---- v1.23: IP and routing, Administration (design v3) ----
@@ -312,7 +326,7 @@ test('IP and routing: routing and DNS client are setting rows, sub-headings carr
   assert.match(ip, /subHead\(title, note, addLabel && s\.target \? headBtn\('\+ ' \+ addLabel, onAdd\) : null\)/);
   assert.match(ip, /l3Iface\(s, num\(r\.ipCidrRouteIfIndex\)\)\.name/);
   assert.doesNotMatch(ip, /\\uD83D\\uDD12/);   // no padlock emoji
-  assert.match(read('31-ipv6-addressing.js'), /sub\('IPv6 interfaces'/);
+  assert.match(read('31-ipv6-addressing.js'), /sub\('IPv6 Interface Table'/);
 });
 
 test('an IPv6 DNS server row index decodes to its address', () => {
@@ -441,4 +455,15 @@ test('a sub-heading\'s explanation is a sentence on its own line; a count stays 
   assert.equal(vm.runInContext("asSentence('Already a sentence.')", ctx), 'Already a sentence.');
   assert.match(st, /const explains = typeof note === 'string' && note\.length > 24;/);
   assert.match(st, /if \(explains\) node\.appendChild\(el\('p', 'sub-desc', asSentence\(note\)\)\);/);
+});
+
+test('the SFP modules (Optical Module Status) are a section of Health > Health and Power, drawn from the watch reader', () => {
+  const fc = read('16-flash-capture.js');
+  assert.match(fc, /const ALSO_READS = \{ hardware: \['watch'\] \};/);
+  assert.match(fc, /for \(const \[other, readers\] of Object\.entries\(ALSO_READS\)\) if \(readers\.includes\(key\)\) sideRepaintOne\(s, other\);/);
+  assert.match(read('04-health.js'), /for \(const k of ALSO_READS\[p\.key\] \|\| \[\]\) panelLoad\(s, k\);/);
+  assert.match(read('11-panel-bodies.js'), /paintSfpSection\(s, body, p, section\);/);
+  const src = read('04-health.js');
+  assert.doesNotMatch(src, /key: 'sfp'/);
+  assert.match(src, /s\.health\.sensors\.length \|\| s\.health\.stack\.length \|\| s\.health\.inventory\.length \|\|\n\s+sfpRows\(s\)\.length\)/);
 });

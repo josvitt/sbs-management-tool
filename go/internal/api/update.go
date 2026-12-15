@@ -7,7 +7,7 @@ import (
 	"github.com/josvitt/sbs-management-tool/go/internal/updater"
 )
 
-// ---- routes/update.js: the Updates window (internal/updater) ----
+// ---- the Updates window (internal/updater) ----
 
 // updateRoutes makes the updater and its routes. A prepared update or a
 // rollback ends the server with exit code 75 (Restart), which the starter

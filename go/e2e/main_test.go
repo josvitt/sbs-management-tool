@@ -61,21 +61,33 @@ func open(t *testing.T, varbinds ...testswitch.Varbind) *Page {
 	if err := app.Reset(varbinds); err != nil {
 		t.Fatal(err)
 	}
-	p := NewPage(t, browser, app.URL(""))
+	p := NewPage(t, browser, app.URL(""), app.Key)
 	p.Goto("/")
 	p.GetByRole("heading", Level(1)).ToBeVisible()
 	p.GetByRole("definition").Filter(HasText("C1300-24MGP-4X")).ToBeVisible()
 	return p
 }
 
-// openSection opens a page from the side menu: openSection(p, "Administration", "User Accounts").
-func openSection(p *Page, group, item string) {
+// openSection opens a page from the side menu, through each folder that
+// holds it: openSection(p, "Port Management", "PoE", "Settings"). A last
+// name of "" opens a page that sits straight under its group.
+func openSection(p *Page, path ...string) {
 	p.t.Helper()
-	nav := p.GetByRole("navigation", Name("Sections"))
-	nav.GetByRole("button", Name(group), Exact()).Click()
-	if item != "" {
-		nav.GetByRole("button", Name(item), Exact()).Click()
+	scope := p.GetByRole("navigation", Name("Sections"))
+	if len(path) == 2 && path[1] == "" {
+		scope.GetByRole("button", Name(path[0]), Exact()).Click()
+		return
 	}
+	// A folder only opens and closes, so open it unless its pages already
+	// show; its pages are a group named after it.
+	for _, f := range path[:len(path)-1] {
+		g := scope.GetByRole("button", Name(f), Exact()).First()
+		if g.Attr("aria-expanded") != "true" {
+			g.Click()
+		}
+		scope = scope.GetByRole("group", Name(f), Exact())
+	}
+	scope.GetByRole("button", Name(path[len(path)-1]), Exact()).Click()
 }
 
 // v is one value the recorded switch holds on top of the recording: an int

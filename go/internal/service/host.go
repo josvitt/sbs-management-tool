@@ -18,12 +18,14 @@
 package service
 
 import (
+	"github.com/josvitt/sbs-management-tool/go/internal/dashkey"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/josvitt/sbs-management-tool/go/internal/starter"
@@ -102,15 +104,17 @@ func CopyProgram(from, to string) error {
 	return copyFile(from, to)
 }
 
-// DashboardURL is the dashboard's address for a person: localhost and the port.
-func DashboardURL(env []string) string {
+// DashboardURL is the dashboard's address for a person: localhost, the
+// port and, when it can be read, the install's dashboard key, which the
+// page then keeps in a cookie (internal/dashkey).
+func DashboardURL(appDir string, env []string) string {
 	port := "3000"
 	for _, kv := range env {
 		if strings.HasPrefix(kv, "PORT=") && len(kv) > 5 {
 			port = kv[5:]
 		}
 	}
-	return "http://localhost:" + port + "/"
+	return dashkey.Link("http://localhost:"+port+"/", dashkey.Find(appDir, env))
 }
 
 func copyFile(from, to string) error {
@@ -129,6 +133,50 @@ func copyFile(from, to string) error {
 		return err
 	}
 	return out.Close()
+}
+
+// cappedLog is daemon/LogName as a writer that moves the log aside to .old
+// whenever it reaches LogMax, so it never grows past about twice that.
+type cappedLog struct {
+	appDir string
+	mu     sync.Mutex
+	f      *os.File
+	size   int64
+}
+
+func (l *cappedLog) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.f != nil && l.size+int64(len(p)) > LogMax {
+		_ = l.f.Close() // Windows cannot rename an open file
+		l.f = nil
+	}
+	if l.f == nil {
+		f, err := OpenLog(l.appDir) // moves a full log aside
+		if err != nil {
+			return len(p), nil // a log that cannot be written must not stop the starter
+		}
+		l.f, l.size = f, 0
+		if fi, err := f.Stat(); err == nil {
+			l.size = fi.Size()
+		}
+	}
+	n, err := l.f.Write(p)
+	l.size += int64(n)
+	if err != nil {
+		return len(p), nil
+	}
+	return n, nil
+}
+
+func (l *cappedLog) Close() error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.f != nil {
+		_ = l.f.Close()
+		l.f = nil
+	}
+	return nil
 }
 
 // OpenLog opens daemon/LogName to add to, moving a log past LogMax to
@@ -229,12 +277,13 @@ func (h Host) Run(stop <-chan struct{}) int {
 func (h Host) runOnce(job *starter.Job, file string, args []string, stop <-chan struct{}) (int, bool, error) {
 	out := h.Out
 	if out == nil {
-		if f, err := OpenLog(h.AppDir); err == nil {
-			defer f.Close()
-			out = f
-		} else {
-			out = io.Discard
-		}
+		// Through a writer that keeps the log to LogMax while the starter
+		// runs: handed the file itself, the starter would write to it for
+		// as long as it lives, and what it writes includes text from
+		// switches and from UDP packets anyone can send.
+		l := &cappedLog{appDir: h.AppDir}
+		defer l.Close()
+		out = l
 	}
 	c := exec.Command(file, args...)
 	c.Dir = h.AppDir

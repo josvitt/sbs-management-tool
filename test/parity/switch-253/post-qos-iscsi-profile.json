@@ -1,0 +1,25 @@
+{
+ "name": "POST /api/qos/iscsi/profile",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/qos/iscsi/profile",
+  "body": {
+   "dscp": 40,
+   "queue": 7,
+   "target": {
+    "host": "192.0.2.10"
+   },
+   "vpt": 5
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "dscp": 40,
+   "ok": true,
+   "queue": 7,
+   "vpt": 5
+  }
+ }
+}

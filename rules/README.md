@@ -41,14 +41,10 @@ SNMP order (arc by arc, numerically). A new entry gets a case in
 | `objects` | `[name, oid]` for each object a switch of the line answered while the app read it, in OID order: reading these is proven safe on the line. `oid` is a scalar or a column of the line's own MIB database. Where that database does not define the object the switch answered for, the entry is the one instance answered (`switch001.210.1.0`), named from the nearest branch. |
 | `notProven` | `[name, oid]` for each object the app reads on the line that no recording holds an answer for: an empty table answers nothing, and a read added after the recording has none in it. These are not known to be unsafe, only not proven. |
 
-A Node tool, `scripts/proven-reads.js`, wrote the file: it named every
-varbind of each recording in `test/fixtures/live` by the line's MIB
-database, then replayed the app's own collection against the recording and
-listed each read that started at no proven object, under one or above one.
-That tool and the recorder (`scripts/record-switch.js`) were removed with
-the rest of Node in 2.84.0; the last commit that has them is
-[04e42b4](https://github.com/josvitt/sbs-management-tool/tree/04e42b4342179595feb523f5addc080f18c71bd0/scripts).
-The file is now a record kept by hand: a new read goes in `notProven` in the
+The file was first generated from the recordings in `test/fixtures/live`
+(the tool that did it is in commit
+[04e42b4](https://github.com/josvitt/sbs-management-tool/tree/04e42b4342179595feb523f5addc080f18c71bd0/scripts)).
+It is now a record kept by hand: a new read goes in `notProven` in the
 same pull request. `go/internal/snmpx/provenreads_test.go` fails if either
 list holds an object `never-read.json` forbids, or names a recording that is
 not in the repository.
@@ -62,4 +58,4 @@ not in the repository.
 | `db` | Its MIB database, relative to `public/` (format: `docs/MIB-DB.md`). |
 | `match` | Strings that identify the line in a model string; the longest that matches wins, so `C1300X` beats `C1300`. |
 | `features` | What the line's MIB proves it has (`ospf`, `ptp`). |
-| `models` | Optional. Each PoE model's datasheet PoE budget (`poeWatts`) and PoE port count (`poePorts`): the budget a switch is held to when it reports none, and the smallest of them is the floor below which a power source is a placeholder (`health.js`). |
+| `models` | Optional. Each PoE model's datasheet PoE budget (`poeWatts`) and PoE port count (`poePorts`): the budget a switch is held to when it reports none, and the smallest of them is the floor below which a power source is a placeholder (`go/internal/health/products.go`). |

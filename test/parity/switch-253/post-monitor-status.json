@@ -89,7 +89,148 @@
     ],
     "samplers": [],
     "pollers": [],
-    "stats": []
+    "stats": [
+     {
+      "datagrams": 0,
+      "ifIndex": 1,
+      "samples": 0
+     },
+     {
+      "datagrams": 0,
+      "ifIndex": 2,
+      "samples": 0
+     },
+     {
+      "datagrams": 0,
+      "ifIndex": 3,
+      "samples": 0
+     },
+     {
+      "datagrams": 0,
+      "ifIndex": 4,
+      "samples": 0
+     },
+     {
+      "datagrams": 0,
+      "ifIndex": 5,
+      "samples": 0
+     },
+     {
+      "datagrams": 0,
+      "ifIndex": 6,
+      "samples": 0
+     },
+     {
+      "datagrams": 0,
+      "ifIndex": 7,
+      "samples": 0
+     },
+     {
+      "datagrams": 0,
+      "ifIndex": 8,
+      "samples": 0
+     },
+     {
+      "datagrams": 0,
+      "ifIndex": 9,
+      "samples": 0
+     },
+     {
+      "datagrams": 0,
+      "ifIndex": 10,
+      "samples": 0
+     },
+     {
+      "datagrams": 0,
+      "ifIndex": 11,
+      "samples": 0
+     },
+     {
+      "datagrams": 0,
+      "ifIndex": 12,
+      "samples": 0
+     },
+     {
+      "datagrams": 0,
+      "ifIndex": 13,
+      "samples": 0
+     },
+     {
+      "datagrams": 0,
+      "ifIndex": 14,
+      "samples": 0
+     },
+     {
+      "datagrams": 0,
+      "ifIndex": 15,
+      "samples": 0
+     },
+     {
+      "datagrams": 0,
+      "ifIndex": 16,
+      "samples": 0
+     },
+     {
+      "datagrams": 0,
+      "ifIndex": 17,
+      "samples": 0
+     },
+     {
+      "datagrams": 0,
+      "ifIndex": 18,
+      "samples": 0
+     },
+     {
+      "datagrams": 0,
+      "ifIndex": 19,
+      "samples": 0
+     },
+     {
+      "datagrams": 0,
+      "ifIndex": 20,
+      "samples": 0
+     },
+     {
+      "datagrams": 0,
+      "ifIndex": 21,
+      "samples": 0
+     },
+     {
+      "datagrams": 0,
+      "ifIndex": 22,
+      "samples": 0
+     },
+     {
+      "datagrams": 0,
+      "ifIndex": 23,
+      "samples": 0
+     },
+     {
+      "datagrams": 0,
+      "ifIndex": 24,
+      "samples": 0
+     },
+     {
+      "datagrams": 0,
+      "ifIndex": 49,
+      "samples": 0
+     },
+     {
+      "datagrams": 0,
+      "ifIndex": 50,
+      "samples": 0
+     },
+     {
+      "datagrams": 0,
+      "ifIndex": 51,
+      "samples": 0
+     },
+     {
+      "datagrams": 0,
+      "ifIndex": 52,
+      "samples": 0
+     }
+    ]
    }
   }
  }

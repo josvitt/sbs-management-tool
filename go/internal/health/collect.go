@@ -1,23 +1,26 @@
 package health
 
 import (
+	"math"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 )
 
 // Previous is the last full collection of a switch, kept to turn error
-// counters into a rate (collection.js lastCollection).
+// counters into a rate and byte counters into each port's utilization.
 type Previous struct {
 	At         time.Time
 	Interfaces []PrevIf
 }
 
-// PrevIf is one interface's error counters then (nil: not read).
+// PrevIf is one interface's error and byte counters then (nil: not read).
 type PrevIf struct {
 	Index               string
 	InErrors, OutErrors any
+	InOctets, OutOctets any
 }
 
 // Opts are health.collect's options besides get and walk.
@@ -188,6 +191,30 @@ func (k *collector) readTable(c *conn, key string, s spec) ([]Row, error) {
 		}
 	}
 	return k.fetchTable(c, s)
+}
+
+// portsOf is the indexes of the interfaces that the per-port tables (VLAN
+// port mode, bridge ports, 802.1X, LACP) have rows for: ports (type 6 below
+// ifIndex 1000) and port channels (type 161). A VLAN interface, loopback,
+// tunnel, stack-port or the Bluetooth interface (1800, type 6) has none, and
+// asking for one gets only noSuchInstance. An interface of unknown type is
+// kept.
+func portsOf(rows []Row) []string {
+	out := []string{}
+	for _, r := range rows {
+		i := indexOf(r)
+		if i == "" {
+			continue
+		}
+		if t := num(r, "rlifPresentType"); !math.IsNaN(t) {
+			n, _ := strconv.Atoi(i)
+			if !(t == 6 && n > 0 && n < 1000) && t != 161 {
+				continue
+			}
+		}
+		out = append(out, i)
+	}
+	return out
 }
 
 func indexesOf(rows []Row) []string {
@@ -428,15 +455,6 @@ func (k *collector) modeDetail(mode string) {
 	}
 }
 
-func contains(list []string, s string) bool {
-	for _, x := range list {
-		if x == s {
-			return true
-		}
-	}
-	return false
-}
-
 // collect is health.collect.
 func (k *collector) collect() map[string]any {
 	k.h = newHealth()
@@ -479,7 +497,7 @@ func (k *collector) collect() map[string]any {
 	if k.stackSet {
 		k.h["stack"] = k.stackRead
 	}
-	k.present = indexesOf(k.rows("interfaces"))
+	k.present = portsOf(k.rows("interfaces"))
 	if len(k.present) > 0 {
 		if bl, err := k.resolveBridgePorts(k.c, k.present); err != nil {
 			k.fail("dot1dBasePortTable", err.Error())
@@ -500,6 +518,7 @@ func (k *collector) collect() map[string]any {
 	mode := stpFamily(k.h)
 	k.modeDetail(mode)
 	k.h["stpMode"] = mode
+	k.stackDetail()
 
 	if mode == "pvst" || mode == "mstp" {
 		target := "pvstPorts"
@@ -518,6 +537,7 @@ func (k *collector) collect() map[string]any {
 			prevErrors[r.Index] = orZero(jsNumber(r.InErrors)) + orZero(jsNumber(r.OutErrors))
 		}
 		k.h["previousElapsedMs"] = float64(time.Since(p.At).Milliseconds())
+		k.h["portUtilization"] = portUtilization(k.rows("interfaces"), p, time.Since(p.At))
 	}
 
 	decorateDiscovered(k.h)
@@ -707,7 +727,7 @@ func (k *collector) partial() map[string]any {
 				k.h["interfaces"] = rows
 			}
 			k.interfacesFromIfMib()
-			k.present = indexesOf(k.rows("interfaces"))
+			k.present = portsOf(k.rows("interfaces"))
 		} else if p := k.o.Previous; p != nil && len(p.Interfaces) > 0 {
 			k.present = nil
 			for _, r := range p.Interfaces {
@@ -854,4 +874,45 @@ func (k *collector) fetchPortInstances(mode string) ([]Row, map[string]any) {
 		stats["errors"] = errs
 	}
 	return pivot(results), stats
+}
+
+// portUtilization is Status and Statistics > Port Utilization: how much of
+// each interface's speed it received and sent, as a percentage, averaged
+// over the time since the previous full collection (the byte counters
+// rlifPresentHCInOctets/HCOutOctets, or IF-MIB's ifHCIn/OutOctets, against
+// rlifPresentHighSpeed in Mb/s). An interface that is down, has no speed,
+// was not read both times, or whose counters went back (cleared, or the
+// switch restarted) has no figure.
+func portUtilization(rows []Row, p *Previous, since time.Duration) map[string]any {
+	secs := since.Seconds()
+	out := []any{}
+	if secs <= 0 {
+		return map[string]any{"seconds": 0, "ports": out}
+	}
+	before := map[string]PrevIf{}
+	for _, x := range p.Interfaces {
+		before[x.Index] = x
+	}
+	for _, r := range rows {
+		b, ok := before[indexOf(r)]
+		speed := jsNumber(valOr(r, "rlifPresentHighSpeed"))
+		if !ok || !finite(speed) || speed <= 0 {
+			continue
+		}
+		pct := func(now, then any) any {
+			n, t := jsNumber(now), jsNumber(then)
+			if now == nil || then == nil || !finite(n) || !finite(t) || n < t {
+				return nil
+			}
+			v := (n - t) * 8 / secs / (speed * 1e6) * 100
+			return math.Round(math.Min(v, 100)*100) / 100
+		}
+		rx := pct(valOr(r, "rlifPresentHCInOctets"), b.InOctets)
+		tx := pct(valOr(r, "rlifPresentHCOutOctets"), b.OutOctets)
+		if rx == nil && tx == nil {
+			continue
+		}
+		out = append(out, map[string]any{"index": indexOf(r), "rx": rx, "tx": tx})
+	}
+	return map[string]any{"seconds": math.Round(secs), "ports": out}
 }
