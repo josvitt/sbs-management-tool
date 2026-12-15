@@ -2,7 +2,7 @@ package e2e
 
 import "testing"
 
-// The Smartport pages (49-smartport.js), against the recording of .253:
+// The Smartport pages (50-smartport.js), against the recording of .253:
 // Auto Smartport off, CDP and LLDP detection on, every port of type Default.
 
 func TestSmartportPropertiesShowsTheSwitchSettings(t *testing.T) {

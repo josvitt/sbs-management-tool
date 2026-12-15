@@ -95,10 +95,14 @@
     { key: 'macaging', title: 'Dynamic Address Settings', page: 'macaging', needs: () => true },
     { key: 'macreserved', title: 'Reserved MAC Addresses', page: 'macreserved', untitled: true, needs: () => true },
     // Discovery - CDP: Interface Settings, CDP Local Information and CDP Statistics (48-cdp.js).
+    // Discovery - LLDP: LLDP MED Port Settings, LLDP Port Status and LLDP Local Information (49-lldp.js).
+    { key: 'lldpmedport', title: 'LLDP MED Port Settings', page: 'lldpmedport', untitled: true, needs: () => true },
+    { key: 'lldpstatus', title: 'LLDP Port Status', page: 'lldpstatus', untitled: true, needs: () => true },
+    { key: 'lldplocal', title: 'LLDP Local Information', page: 'lldplocal', untitled: true, needs: () => true },
     { key: 'cdpif', title: 'Interface Settings', page: 'cdpif', untitled: true, needs: () => true },
     { key: 'cdplocal', title: 'CDP Local Information', page: 'cdplocal', untitled: true, needs: () => true },
     { key: 'cdpstats', title: 'CDP Statistics', page: 'cdpstats', untitled: true, needs: () => true },
-    // Smartport: Properties, Smartport Type Settings and Interface Settings (49-smartport.js).
+    // Smartport: Properties, Smartport Type Settings and Interface Settings (50-smartport.js).
     { key: 'sptprops', title: 'Properties', page: 'sptprops', untitled: true, needs: () => true },
     { key: 'spttypes', title: 'Smartport Type Settings', page: 'spttypes', untitled: true, needs: () => true },
     { key: 'sptif', title: 'Interface Settings', page: 'sptif', untitled: true, needs: () => true },
@@ -1553,6 +1557,9 @@
     recurring: [],
     macaging: [],
     macreserved: [],
+    lldpmedport: [],
+    lldpstatus: ['lldp'],
+    lldplocal: [],
     cdpif: ['cdp'],
     cdplocal: [],
     cdpstats: [],

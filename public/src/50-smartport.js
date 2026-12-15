@@ -1,5 +1,5 @@
   // =================================================================
-  // 49-smartport.js: the Smartport pages the switch's own web page has
+  // 50-smartport.js: the Smartport pages the switch's own web page has
   // (Smartport): Properties, Smartport Type Settings and Interface Settings.
   // Three cards drawn from one server-side reader (SERVER_PANELS
   // `smartport`, reads/smartport.go).

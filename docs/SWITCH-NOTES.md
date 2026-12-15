@@ -2339,7 +2339,39 @@ gi1/0/4 (10 of 10 checks, RESTORED OK, unsaved 2 before and after, nothing saved
 - Running shows `no cdp enable` and `no cdp log mismatch duplex|native|voip`
   under the interface for the settings that differ from the default.
 
-## Smartport pages (`reads/smartport.go`, `49-smartport.js`)
+## LLDP pages (`reads/lldp.go`, `49-lldp.js`)
+
+LLDP MED Port Settings, LLDP Port Status and LLDP Local Information.
+Proven on .253 (C1300-24MGP-4X, 4.1.9.92) on 15 Dec 2026 with the `lldp-pages`
+lab test on gi1/0/4 (13 of 13 checks, RESTORED OK, unsaved 2 before and after,
+nothing saved). The SNMP notification took one SET; LLDP MED off and back took
+one PDU each.
+
+- LLDP MED Status and the optional TLVs (Network Policy, Location, PoE-PSE,
+  Inventory) are bits of `lldpXMedPortConfigTLVsTxEnable` (`.5.1.1.1.2.1.2`),
+  written through the existing `/api/ports/lldp-tlvs` route. Turning LLDP MED off
+  is writing no bits at all. The SNMP Notification choice is
+  `lldpXMedPortConfigNotifEnable` (`.5.1.1.1.2.1.3.<ifIndex>`, 1 on, 2 off),
+  one SET; the read-back decides.
+- Which network policies a port sends is the policy's own port list (PoE and
+  phone settings), so the page changes it through `/api/phonepower/policy/change`.
+  The Network Policy TLV stays as it was unless the picked policies change:
+  on .253 gi1/0/4 sends it (TLV bits `c0`) with no policy listing the port.
+- `lldpLocManAddrTable` is empty on .253. The management address the switch
+  advertises is in CISCOSB `rlLldpV2` (`…101.110.1.7.1.1.4`), under the port,
+  indexed by address subtype, length and bytes; the app shows IPv4, IPv6 global
+  and IPv6 link-local from it.
+- The switch's GUI shows only the first byte of the system capabilities
+  (`lldpLocSysCapSupported`/`Enabled`), so the page does too: Bridge and Router.
+- The neighbour table `lldpRemTable` is indexed timeMark.localPort.remIndex;
+  the port is the middle number, not the last. Remote PoE comes from
+  `lldpXMedRemXPoEDeviceType` (`.5.1.1.3.5.1`) and the PD table (`.5.1.1.3.7.1`).
+- EEE for LLDP is `rlEeePortLldp` (`…101.149.4.1`, columns 2, 3, 5, 6), shown
+  only when the port's EEE is operating. 4-wire power is `rlLldpLoc4WirePower`
+  (`…101.110.1.5.1.1`). Link aggregation and MDI power are the 802.3 extension
+  tables (`.5.4623.1.2.3.1`, `.5.4623.1.2.2.1`).
+
+## Smartport pages (`reads/smartport.go`, `50-smartport.js`)
 
 Properties, Smartport Type Settings and Interface Settings, from
 CISCOSB-autosmartports-MIB `rlAutoSmartportsMib` (`…101.150.1`). Read on .253
