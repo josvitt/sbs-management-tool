@@ -27593,7 +27593,7 @@
       "end": "198.51.100.60",
       "lease": 86400,
       "mask": "255.255.255.0",
-      "name": "office",
+      "name": "contract-pool",
       "netbios": "",
       "nextServer": "",
       "nextServerName": "",
@@ -27697,7 +27697,7 @@
       }
      ],
      "body": {
-      "name": "office",
+      "name": "contract-pool",
       "target": {
        "host": "192.0.2.10",
        "port": 161,
@@ -28643,12 +28643,8 @@
           }
          },
          "required": [
-          "circuitId",
-          "insertion",
           "ok",
           "refused",
-          "remoteId",
-          "tokenFormat",
           "via"
          ],
          "type": "object"
@@ -28668,8 +28664,7 @@
       "remoteId": "$switch-mac$",
       "target": {
        "host": "192.0.2.10"
-      },
-      "tokenFormat": "<redacted>"
+      }
      },
      "status": 200,
      "url": "/api/dhcp-server/option82"

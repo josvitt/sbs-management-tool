@@ -1606,7 +1606,6 @@
  "POST /api/dhcp-server/option82": {
   "body": {
    "insertion": true,
-   "tokenFormat": "ascii",
    "circuitId": "$int-ifindex$$vlan-id$",
    "remoteId": "$switch-mac$"
   }
