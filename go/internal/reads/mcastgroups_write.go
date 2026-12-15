@@ -210,6 +210,12 @@ func (r *R) SetIpGroup(p M) (M, error) {
 	if err != nil {
 		return nil, err
 	}
+	if strings.Contains(g, ":") {
+		// On 4.1.9.92 the switch makes the row (GET finds it, running shows
+		// "ipv6 mld snooping vlan N static ...") but GETNEXT and GETBULK skip
+		// every IPv6 row of the table, so the app could never list it again.
+		return nil, Fail("IPv6 groups can't be added here: the switch makes them but never lists them over SNMP, so the app could not show or remove them afterwards. Use an IPv4 group such as 239.255.0.250.")
+	}
 	if _, err := r.mcVlanOf(vlan); err != nil {
 		return nil, err
 	}

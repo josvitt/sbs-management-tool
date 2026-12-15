@@ -26720,6 +26720,7 @@
     sec.body.appendChild(field('IP Multicast Group Address', group));
     sec.body.appendChild(field('Source IP Address (blank for any)', src));
     sec.body.appendChild(el('div', 'card-sub', 'A source takes effect when the VLAN forwards by Source Specific IP Group Address (Multicast > Properties).'));
+    if (!g) sec.body.appendChild(el('div', 'card-sub', 'IPv4 groups only. The switch makes IPv6 groups but never lists them over SNMP, so the app could not show or remove them.'));
     const members = mcMembership(s, pane, g);
     const { actions, apply } = applyActions(g ? 'Apply' : 'Add');
     apply.addEventListener('click', (e) => {

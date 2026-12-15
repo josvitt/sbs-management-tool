@@ -18,16 +18,14 @@ import (
 //     the port forbidden, a unicast address refused, and removed.
 //  2. IP group 239.255.0.250 made with the port static, changed to
 //     forbidden, removed; group 239.255.0.251 from 192.0.2.10 made and
-//     removed; IPv6 group ff15::fa made and removed.
+//     removed; IPv6 group ff15::fa refused (the switch makes it but its
+//     GETNEXT skips IPv6 rows, so the app could never list it).
 //  3. The tables and the running config's multicast lines as they were.
 //
 // Nothing is saved to startup.
 func init() {
 	register(Test{Name: "mcast-groups", Usage: "[port ifIndex] [results folder]", SNMP: &labkit.Options{Timeout: 8 * time.Second, Retries: 1}, Run: runMcastGroups, Minutes: 8})
 }
-
-// mcInetRS is the IP group table's row status column, for the read-out.
-const mcInetRS = "1.3.6.1.4.1.9.6.1.101.116.5.1.8"
 
 func runMcastGroups(k *labkit.Kit, a Args) int {
 	ifx := portArg(k, a, 4)
@@ -112,52 +110,7 @@ func runMcastGroups(k *labkit.Kit, a Args) int {
 		k.Check("and removed", r.HTTPOK && findIP(read(), "239.255.0.251", "192.0.2.10").Nil(), r.Error())
 
 		r = k.Post("/api/mcast-groups/ip", labkit.M{"vlan": vlan, "group": "ff15::fa", "static": []int{ifx}})
-		g = findIP(read(), "ff15::fa", "")
-		made := k.Check("IPv6 group made", r.HTTPOK && g.G("static").String() == one && g.G("family").S() == "ipv6", r.Error()+" "+g.String())
-		k.Sayf("  running: %s", lines())
-		if !made {
-			// Read-out for the decode: the app's whole reply, the rows the
-			// switch holds, then the same group made by a config line.
-			k.Sayf("  reply %d: %v", r.Status, r.M)
-			k.Sayf("  VLAN %d ipv6 forwarding method: %v", vlan, read().J("vlans").String())
-			rows := func() {
-				vbs, err := k.Walk(mcInetRS)
-				k.Sayf("  rows (%d, %v):", len(vbs), err)
-				for _, vb := range vbs {
-					k.Sayf("    %s = %v", strings.TrimPrefix(vb.OID, mcInetRS+"."), vb.Value)
-				}
-			}
-			rows()
-			// The row the app made, by GET: 1.ipv6(2).16 octets.ipv6(2).16 zeros.
-			ix := fmt.Sprintf("%d.2.16.255.21.0.0.0.0.0.0.0.0.0.0.0.0.0.250.2.16.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0", vlan)
-			for _, c := range []string{"6", "7", "8"} {
-				vbs, err := k.Get(mcInetRS[:len(mcInetRS)-1] + c + "." + ix)
-				k.Sayf("  GET col %s: %+v %v", c, vbs, err)
-			}
-			// Where does GETNEXT go from points before and inside the row?
-			if ss, err := k.Session(); err == nil {
-				for _, from := range []string{mcInetRS, mcInetRS + ".1", mcInetRS + ".1.2", mcInetRS + ".1.2.16", mcInetRS + ".1.2.16.255", mcInetRS + ".1.1.4.239"} {
-					vbs, err := ss.GetNext([]string{from})
-					out := ""
-					for _, vb := range vbs {
-						out += fmt.Sprintf("%s (%v) ", vb.OID, vb.Type)
-					}
-					k.Sayf("  GETNEXT %s -> %s %v", strings.TrimPrefix(from, mcInetRS), out, err)
-				}
-				vbs, err := ss.GetBulk([]string{mcInetRS}, 5)
-				for _, vb := range vbs {
-					k.Sayf("  GETBULK -> %s", vb.OID)
-				}
-				k.Sayf("  GETBULK err %v", err)
-				ss.Close()
-			}
-			err := k.MergeRunning(fmt.Sprintf("interface vlan %d\nbridge multicast ipv6 ip-address ff15::fa add gi1/0/%d\nexit", vlan, ifx))
-			k.Sayf("  config line merged: %v; running: %s", err, lines())
-			rows()
-			k.Sayf("  app reads: %s", read().J("ip").String())
-		}
-		r = k.Post("/api/mcast-groups/ip/remove", labkit.M{"vlan": vlan, "group": "ff15::fa"})
-		k.Check("and removed", r.HTTPOK && findIP(read(), "ff15::fa", "").Nil(), r.Error())
+		k.Check("an IPv6 group refused before the switch", r.Status == 400 && findIP(read(), "ff15::fa", "").Nil(), r.Error())
 		return nil
 	})
 

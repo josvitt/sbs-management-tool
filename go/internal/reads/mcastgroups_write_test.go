@@ -109,6 +109,7 @@ func TestBadMulticastGroupsAreRefusedBeforeTheSwitch(t *testing.T) {
 		"unicast group":     func() (M, error) { return r.SetIpGroup(M{"vlan": 1.0, "group": "10.0.0.1"}) },
 		"multicast source":  func() (M, error) { return r.SetIpGroup(M{"vlan": 1.0, "group": "239.1.1.1", "source": "239.1.1.2"}) },
 		"mixed families":    func() (M, error) { return r.SetIpGroup(M{"vlan": 1.0, "group": "ff15::1", "source": "192.0.2.1"}) },
+		"IPv6 group":        func() (M, error) { return r.SetIpGroup(M{"vlan": 1.0, "group": "ff15::fa"}) },
 		"remove what isn't": func() (M, error) { return r.RemoveMacGroup(M{"vlan": 1.0, "mac": "01:00:5e:00:00:09"}) },
 	} {
 		if _, err := do(); err == nil {
