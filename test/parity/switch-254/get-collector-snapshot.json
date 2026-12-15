@@ -8,7 +8,7 @@
  "expect": {
   "status": 200,
   "body": {
-   "at": 1797294975256,
+   "at": 1797300318433,
    "checks": {
     "alerts": [
      {
@@ -18,7 +18,7 @@
       "severity": "warning"
      }
     ],
-    "at": "2026-12-15T00:36:15.256Z",
+    "at": "2026-12-15T02:05:18.433Z",
     "scalars": {},
     "tables": {}
    },
@@ -9513,6 +9513,17 @@
      },
      "timeRanges": []
     },
+    "adminExtras": {
+     "bluetooth": {
+      "address": null,
+      "description": "",
+      "deviceName": "",
+      "donglePresent": false,
+      "ifIndex": 1800,
+      "service": true,
+      "state": "not ready"
+     }
+    },
     "alerts": [
      {
       "area": "Config",
@@ -9906,7 +9917,7 @@
      },
      "ports": []
     },
-    "collectedAt": "2026-12-15T00:36:14.963Z",
+    "collectedAt": "2026-12-15T02:05:18.239Z",
     "complete": true,
     "dhcp": {
      "relay": {
@@ -16763,7 +16774,7 @@
       "ports": []
      }
     },
-    "previousElapsedMs": 493,
+    "previousElapsedMs": 351,
     "product": {
      "detected": false,
      "features": {},
@@ -30408,8 +30419,8 @@
      }
     ],
     "readStats": {
-     "ms": 293,
-     "requests": 580,
+     "ms": 193,
+     "requests": 583,
      "settings": true
     },
     "routeTable": [

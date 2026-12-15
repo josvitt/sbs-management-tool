@@ -1424,5 +1424,21 @@
     }
    }
   ]
+ },
+ "POST /api/bonjour": {
+  "body": {
+   "enabled": false
+  }
+ },
+ "POST /api/bonjour/interface/delete": {
+  "body": {
+   "ifIndex": 100000
+  }
+ },
+ "POST /api/dashboard/clear-probe": {
+  "body": {}
+ },
+ "POST /api/admin-extras/status": {
+  "body": {}
  }
 }

@@ -10,7 +10,7 @@
   //   address: { ip, mask } | null, donglePresent, state },
   //   dashboard: { probe, probeActive, version, logLevel, logModules: { callHome,
   //   discovery, northbound, services, southbound, system }, connection,
-  //   connected, errorCode, errorMessage, address, port, keyIdSet, secretSet },
+  //   connected, errorCode, errorMessage, address, port, keyIdSet },
   //   bonjour: { enabled, include, interfaces: [ifIndex] } }
   // A part is missing when the switch does not have it.
 

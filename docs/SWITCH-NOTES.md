@@ -2350,3 +2350,6 @@ read-outs (RESTORED OK, unsaved 2 before and after, nothing saved).
   (col 7) never reads back and the key is not in running. The page shows only
   whether a key ID is set. With the address and key set by command, the
   connection switch (col 9) works over SNMP (`cbd connection enable`).
+- Proven through the app's routes with the `admin-extras-pages` lab test on
+  15 Dec 2026 (20 of 20 checks, RESTORED OK, unsaved 2 before and after):
+  every write took one PDU with no refusals.

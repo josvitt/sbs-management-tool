@@ -36,7 +36,6 @@ const (
 	fiAddr    = fiTable + ".4.1"
 	fiPort    = fiTable + ".5.1"
 	fiKeyID   = fiTable + ".6.1"
-	fiSecret  = fiTable + ".7.1"
 	fiVersion = fiTable + ".8.1"
 	fiConnect = fiTable + ".9.1" // rlFinditManagerConnection: "Dashboard Connection"
 	fiStatus  = fiBase + ".8.1"
@@ -74,7 +73,7 @@ func dashboardAddr(v any) string {
 // ReadAdminExtras is the Bluetooth, Dashboard and Bonjour pages.
 func (r *R) ReadAdminExtras() (any, error) {
 	s, err := r.GetScalars([]KV{{"btAdmin", btIfAdmin}, {"btAlias", btIfAlias}, {"btName", btName}, {"btDongle", btDongle}, {"btState", btState},
-		{"fiState", fiState}, {"fiOper", fiOper}, {"fiAddr", fiAddr}, {"fiPort", fiPort}, {"fiKeyID", fiKeyID}, {"fiSecret", fiSecret},
+		{"fiState", fiState}, {"fiOper", fiOper}, {"fiAddr", fiAddr}, {"fiPort", fiPort}, {"fiKeyID", fiKeyID},
 		{"fiVersion", fiVersion}, {"fiConnect", fiConnect}, {"fiLevel", fiLevel}, {"fiModules", fiModules},
 		{"fiStatus", fiStatus + ".2.1"}, {"fiCode", fiStatus + ".3.1"}, {"fiMessage", fiStatus + ".4.1"},
 		{"bjPublish", bjPublish}, {"bjMode", bjL2Mode}}, 10)
@@ -112,7 +111,7 @@ func (r *R) ReadAdminExtras() (any, error) {
 			"logLevel": level, "logModules": mods, "connection": Number(s["fiConnect"]) == 1, "connected": Number(s["fiStatus"]) == 1,
 			"errorCode": Text(s["fiCode"]), "errorMessage": Text(s["fiMessage"]),
 			"address": dashboardAddr(s["fiAddr"]), "port": Num(s["fiPort"]),
-			"keyIdSet": len(BytesOf(s["fiKeyID"])) > 0, "secretSet": len(BytesOf(s["fiSecret"])) > 0}
+			"keyIdSet": len(BytesOf(s["fiKeyID"])) > 0}
 	}
 	if s["bjPublish"] != nil {
 		rows, err := r.WalkColumns(bjL2, []int{2})
