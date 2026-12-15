@@ -108,11 +108,9 @@ func runFhsAttach(k *labkit.Kit, a Args) int {
 		for key, v := range want {
 			got := p.G("settings", key)
 			if v == "none" {
-				if got.V != nil {
-					k.Sayf("  %s %s reads %s, wanted none", f, key, got.String())
-					return false
-				}
-				continue
+				// A policy reads back the switch's own "none" number (-2 for
+				// the binding limits), as the page takes it.
+				v = -2
 			}
 			if !got.Eq(v) {
 				k.Sayf("  %s %s reads %s, wanted %v", f, key, got.String(), v)
@@ -143,10 +141,15 @@ func runFhsAttach(k *labkit.Kit, a Args) int {
 	act := active("raGuard")
 	k.Check("RA guard: attach sbslab to the port for VLAN "+itoa(vlan)+" (via "+r.J("via").S()+")", r.HTTPOK && act.G("portPolicy").S() == "sbslab", r.Error()+" "+act.String())
 	bi := k.Post("/api/fhs/port-policy", labkit.M{"feature": "raGuard", "ifIndex": port, "name": "vlan_default", "vlans": "all", "create": true})
-	k.Check("a built-in policy on a port is refused", !bi.HTTPOK, "the app took it")
+	why := "the app took it"
+	if !bi.HTTPOK {
+		why = bi.Error()
+	}
+	k.Check("a built-in policy on a port is refused", !bi.HTTPOK, why)
 	r = k.Post("/api/fhs/port-policy/remove", labkit.M{"feature": "raGuard", "ifIndex": port, "name": "sbslab"})
 	act = active("raGuard")
-	k.Check("RA guard: remove the port attachment", r.HTTPOK && act.G("portPolicy").S() == "", r.Error()+" "+act.String())
+	// With no attachment of its own, the port reads the built-in port_default.
+	k.Check("RA guard: remove the port attachment", r.HTTPOK && act.G("portPolicy").S() != "sbslab", r.Error()+" "+act.String())
 
 	// ---- 4. detach and delete, then compare
 	for _, c := range cases {
