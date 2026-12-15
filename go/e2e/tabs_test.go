@@ -104,3 +104,23 @@ func TestTabsWarningTurnsTheTabYellow(t *testing.T) {
 	}
 	p.Locator(".switch-pane.active").GetByText("1 warning", Exact()).ToBeVisible()
 }
+
+// The section list nests folders as the switch's own menu does: a page of
+// the switch's is a page here, under the same folders and with the same name.
+func TestSectionListOpensFoldersInFolders(t *testing.T) {
+	p := open(t)
+	openSection(p, "Port Management", "PoE", "Settings")
+	p.GetByRole("heading", Name("Settings"), Level(2)).ToBeVisible()
+	poe := p.GetByRole("navigation", Name("Sections")).GetByRole("group", Name("PoE"), Exact())
+	poe.GetByRole("button", Name("Settings"), Exact()).ToHaveAttribute("aria-current", "true")
+	poe.GetByRole("button", Name("Properties"), Exact()).Click()
+	p.GetByRole("heading", Name("Properties"), Level(2)).ToBeVisible()
+	p.Locator("#card-b_poemain").GetByText("Power mode", Exact()).ToBeVisible()
+	// Each part of one card is its own page: SNMP's communities and its users.
+	openSection(p, "SNMP", "Users")
+	p.GetByRole("columnheader", Name("Privacy method")).ToBeVisible()
+	p.Locator("#card-b_snmpcfg").GetByText("Communities", Exact()).ToBeHidden()
+	// A part the switch's mode leaves out says why, rather than standing empty.
+	openSection(p, "Quality of Service", "QoS Advanced Mode", "Class Mapping")
+	p.GetByText(R(`Shown while the QoS mode is Advanced`)).ToBeVisible()
+}

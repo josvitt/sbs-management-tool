@@ -29,7 +29,7 @@ func TestRenameShowsInTheHeaderAtOnce(t *testing.T) {
 
 func TestWarningTagOpensTheChecks(t *testing.T) {
 	p := open(t)
-	openSection(p, "Spanning Tree", "")
+	openSection(p, "Spanning Tree", "STP Status & Global Settings")
 	p.GetByRole("button", Name(R(`^\d+ (warning|problem)`))).Click()
 	p.GetByRole("heading", Name("Health"), Level(2)).ToBeVisible()
 	p.GetByRole("button", Name("Show every check")).ToBeFocused()
@@ -119,7 +119,7 @@ func TestReviewChangesOffersSaveWhenTheFetchFails(t *testing.T) {
 
 func TestAccessListSaysWhatAPermitAllRuleDoes(t *testing.T) {
 	p := open(t)
-	openSection(p, "Access Control", "")
+	openSection(p, "Access Control", "IPv4-Based ACL")
 	p.GetByRole("button", Name("+ New access list")).Click()
 	pop := p.GetByRole("dialog")
 	pop.GetByText("As written, this rule permits all traffic.").ToBeVisible()

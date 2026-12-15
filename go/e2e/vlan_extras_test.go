@@ -41,7 +41,7 @@ func TestGvrpTurnsOnAndSetsAPort(t *testing.T) {
 
 func TestSubnetGroupsAddAndDelete(t *testing.T) {
 	p := open(t)
-	openSection(p, "VLAN Management", "Subnet-Based Groups")
+	openSection(p, "VLAN Management", "VLAN Groups", "Subnet-Based Groups")
 	p.GetByText(R(`^No groups yet\.`)).ToBeVisible()
 	p.GetByRole("button", Name("+ Add"), Exact()).Click()
 	dlg := p.GetByRole("dialog", Name("Add subnet-based group"))
@@ -62,7 +62,7 @@ func TestSubnetGroupsAddAndDelete(t *testing.T) {
 // A protocol group the switch holds reads as the switch's page shows it.
 func TestProtocolGroupsShowTheSwitchRows(t *testing.T) {
 	p := open(t, v(vgProtoOID+".3.1.2.8.0", tInt, 9), v(vgProtoOID+".4.1.2.8.0", tInt, 1))
-	openSection(p, "VLAN Management", "Protocol-Based Groups")
+	openSection(p, "VLAN Management", "VLAN Groups", "Protocol-Based Groups")
 	p.GetByRole("row", Name(R(`Ethernet V2\s+0x0800\s+9`))).ToBeVisible()
 }
 
@@ -70,7 +70,7 @@ func TestProtocolGroupsShowTheSwitchRows(t *testing.T) {
 // while it is mapped.
 func TestSubnetGroupMapsToAVlan(t *testing.T) {
 	p := open(t, v(vgSubnetOID+".3.192.0.2.0.24", tInt, 8), v(vgSubnetOID+".4.192.0.2.0.24", tInt, 1))
-	openSection(p, "VLAN Management", "Subnet-Based Groups to VLAN")
+	openSection(p, "VLAN Management", "VLAN Groups", "Subnet-Based Groups to VLAN")
 	p.GetByText(R(`^No group is mapped to a VLAN yet\.`)).ToBeVisible()
 	p.GetByRole("button", Name("+ Add"), Exact()).Click()
 	dlg := p.GetByRole("dialog", Name("Map a subnet-based group to a VLAN"))
@@ -85,7 +85,7 @@ func TestSubnetGroupMapsToAVlan(t *testing.T) {
 	ed.GetByRole("button", Name("Apply")).Click()
 	p.GetByRole("row", Name(R(`gi1/0/4\s+8\s+2`))).ToBeVisible()
 
-	openSection(p, "VLAN Management", "Subnet-Based Groups")
+	openSection(p, "VLAN Management", "VLAN Groups", "Subnet-Based Groups")
 	g := p.GetByRole("row", Name(R(`192\.0\.2\.0\s+24\s+8`)))
 	g.GetByRole("button", Name("Delete")).Click()
 	g.GetByRole("button", Name("Delete")).Click()
@@ -96,7 +96,7 @@ func TestSubnetGroupMapsToAVlan(t *testing.T) {
 // With no groups of its kind, the mapping page says where to add one.
 func TestMacGroupMapsNeedAGroup(t *testing.T) {
 	p := open(t)
-	openSection(p, "VLAN Management", "MAC-Based Groups to VLAN")
+	openSection(p, "VLAN Management", "VLAN Groups", "MAC-Based Groups to VLAN")
 	p.GetByText(R(`There are no groups to map yet\. Add one on the MAC-Based Groups page first\.`)).ToBeVisible()
 	p.GetByRole("button", Name("+ Add"), Exact()).ToHaveCount(0)
 }

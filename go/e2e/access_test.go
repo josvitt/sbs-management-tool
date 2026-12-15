@@ -28,8 +28,8 @@ func TestAccessLoginSettingsAndSSLServer(t *testing.T) {
 	c.GetByText("SSL Server Authentication Settings", Exact()).ToBeHidden()
 	c.GetByText("Off.", Exact()).ToBeVisible()
 	c.GetByRole("row", Name(R(`^Login banner`))).ToContainText("None")
-	openSection(p, "Security", "SSL Server")
-	c.GetByRole("heading", Name("SSL Server Authentication Settings"), Level(3)).ToBeVisible()
+	openSection(p, "Security", "SSL Server", "SSL Server Authentication Settings")
+	c.GetByText("Certificate ID", Exact()).ToBeVisible()
 	c.GetByText("Login Lockdown", Exact()).ToBeHidden()
 	c.GetByRole("row", Name(R(`^1 \(in use\)`))).ToContainText("2162-10-23 (later)")
 	c.GetByRole("row", Name(R(`^2 `))).ToContainText("2048-bit RSA")
@@ -83,7 +83,7 @@ func TestAccessHidesABannerOnTelnet(t *testing.T) {
 }
 
 func certificate2(p *Page) Locator {
-	openSection(p, "Security", "SSL Server")
+	openSection(p, "Security", "SSL Server", "SSL Server Authentication Settings")
 	accessCard(p).GetByRole("row", Name(R(`^2 `))).GetByRole("button", Name("New")).Click()
 	return p.GetByRole("dialog", Name("Certificate 2"))
 }
@@ -154,8 +154,8 @@ func rsaLine(t *testing.T) (line, fingerprint string) {
 
 func sshServer(t *testing.T, what string) *Page {
 	p := open(t)
-	openSection(p, "Security", "SSH Server")
-	accessCard(p).GetByText(what, Exact()).ToBeVisible()
+	openSection(p, "Security", "SSH Server", what)
+	p.GetByRole("heading", Name(what), Exact()).First().ToBeVisible()
 	return p
 }
 

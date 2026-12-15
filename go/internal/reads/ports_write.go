@@ -1018,3 +1018,126 @@ func (r *R) CableTest(ifIndex, kind any) (M, error) {
 	}
 	return M{"ifIndex": ifx, "kind": k, "results": results}, nil
 }
+
+// The LLDP Properties page (docs/GUI-PAGES.md, Discovery - LLDP >
+// Properties): LLDP Frames Handling (what the switch does with LLDP
+// frames while LLDP is off), the timers, Chassis ID Advertisement and the
+// LLDP-MED Fast Start Repeat Count.
+var (
+	lldpFrames    = map[int]string{1: "filtering", 2: "flooding"}
+	lldpChassisId = map[int]string{4: "mac", 7: "hostName"}
+	// lldpLimits are the page's ranges, the same as LLDP-MIB's.
+	lldpLimits = []struct {
+		key, scalar, name string
+		lo, hi            int
+	}{
+		{"txInterval", "lldpTxInterval", "TLV Advertise Interval", 5, 32768},
+		{"notifyInterval", "lldpNotifyInterval", "Topology Change SNMP Notification Interval", 5, 3600},
+		{"holdMultiplier", "lldpHoldMultiplier", "Hold Multiplier", 2, 10},
+		{"reinitDelay", "lldpReinitDelay", "Reinitializing Delay", 1, 10},
+		{"txDelay", "lldpTxDelay", "Transmit Delay", 1, 8192},
+		{"medFastStart", "lldpMedFastStart", "Fast Start Repeat Count", 1, 10},
+	}
+)
+
+// LldpTxDelayFits is LLDP-MIB's rule for lldpTxDelay: at most a quarter of
+// lldpMessageTxInterval. "" when it fits, else why not.
+func LldpTxDelayFits(txInterval, txDelay int) string {
+	if txDelay*4 > txInterval {
+		return "Transmit Delay must be at most a quarter of the TLV Advertise Interval: with " + itoa(txInterval) + " s, at most " + itoa(txInterval/4) + " s."
+	}
+	return ""
+}
+
+// SetLldpGlobal changes any of the LLDP Properties settings: frames
+// ("filtering" or "flooding"), chassisId ("mac" or "hostName") and the
+// numbers in lldpLimits. All go in one PDU, then are read back. A new
+// interval or delay is checked against the other as the switch has it.
+func (r *R) SetLldpGlobal(p M) (M, error) {
+	var vbs []SetVBAlias
+	pick := func(key string, m map[int]string) (int, bool) {
+		for k, name := range m {
+			if p[key] == name {
+				return k, true
+			}
+		}
+		return 0, false
+	}
+	if is(p, "frames") {
+		v, ok := pick("frames", lldpFrames)
+		if !ok {
+			return nil, Fail("frames must be filtering or flooding.")
+		}
+		vbs = append(vbs, I(portScalar("lldpFrames"), v))
+	}
+	if is(p, "chassisId") {
+		v, ok := pick("chassisId", lldpChassisId)
+		if !ok {
+			return nil, Fail("chassisId must be mac or hostName.")
+		}
+		vbs = append(vbs, I(portScalar("lldpChassisId"), v))
+	}
+	nums := map[string]int{}
+	for _, l := range lldpLimits {
+		if !is(p, l.key) {
+			continue
+		}
+		n, ok := whole(p[l.key])
+		if !ok || int(n) < l.lo || int(n) > l.hi {
+			return nil, Fail(l.name + " is " + itoa(l.lo) + " to " + itoa(l.hi) + ".")
+		}
+		nums[l.key] = int(n)
+		if l.key == "medFastStart" {
+			vbs = append(vbs, G(portScalar(l.scalar), int(n)))
+		} else {
+			vbs = append(vbs, I(portScalar(l.scalar), int(n)))
+		}
+	}
+	_, ti := nums["txInterval"]
+	_, td := nums["txDelay"]
+	if ti || td {
+		now, err := r.GetScalars([]KV{{"i", portScalar("lldpTxInterval")}, {"d", portScalar("lldpTxDelay")}}, 0)
+		if err != nil {
+			return nil, err
+		}
+		i, d := int(Number(now["i"])), int(Number(now["d"]))
+		if ti {
+			i = nums["txInterval"]
+		}
+		if td {
+			d = nums["txDelay"]
+		}
+		if why := LldpTxDelayFits(i, d); why != "" {
+			return nil, Fail(why)
+		}
+	}
+	if len(vbs) == 0 {
+		return nil, Fail("Nothing to change.")
+	}
+	if err := r.SetVarbinds(vbs...); err != nil {
+		return nil, err
+	}
+	kvs := []KV{{"lldpFrames", portScalar("lldpFrames")}, {"lldpChassisId", portScalar("lldpChassisId")}}
+	for _, l := range lldpLimits {
+		kvs = append(kvs, KV{l.scalar, portScalar(l.scalar)})
+	}
+	back, err := r.GetScalars(kvs, 0)
+	if err != nil {
+		return nil, err
+	}
+	out := M{"frames": Named(lldpFrames, back["lldpFrames"]), "chassisId": Named(lldpChassisId, back["lldpChassisId"])}
+	for _, l := range lldpLimits {
+		out[l.key] = Num(back[l.scalar])
+	}
+	for _, k := range []string{"frames", "chassisId"} {
+		if is(p, k) && !jsSame(out[k], p[k]) {
+			return nil, Fail("The switch took the change but " + k + " reads " + String(out[k]) + ".")
+		}
+	}
+	for _, l := range lldpLimits {
+		if v, ok := nums[l.key]; ok && Number(out[l.key]) != float64(v) {
+			return nil, Fail("The switch took the change but " + l.name + " reads " + String(out[l.key]) + ".")
+		}
+	}
+	return out, nil
+}

@@ -104,13 +104,20 @@ func (s *Server) systemWrites() {
 	})
 }
 
+// stpUserError: the spanning tree writes' own refusals, which are the
+// user's to fix (a range, the timers' rule), not the switch's.
+var stpUserError = regexp.MustCompile(`must|is required|Nothing to change| is \d+ to \d+`)
+
 // routes/stp-settings.js
 func (s *Server) stpWrites() {
-	w := func(path, what string, fn writeFn) { s.writeRoute("stp", path, what, fn, nil, nil) }
+	w := func(path, what string, fn writeFn) { s.writeRoute("stp", path, what, fn, stpUserError, nil) }
 	type M = reads.M
 	type R = reads.R
 	w("/api/stp/enabled", "Spanning tree turned on or off", func(r *R, b map[string]any) (M, error) { return r.SetStpEnabled(reads.Truthy(b["on"])) })
 	w("/api/stp/mode", "Spanning tree mode changed", func(r *R, b map[string]any) (M, error) { return r.SetStpMode(b["mode"]) })
+	w("/api/stp/global", "Spanning tree global settings changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetStpGlobal(reads.PickKeys(b, "loopbackGuard", "filterBpdu", "pathCost", "helloTime", "maxAge", "forwardDelay"))
+	})
 	w("/api/stp/priority", "Bridge priority changed", func(r *R, b map[string]any) (M, error) { return r.SetBridgePriority(b["priority"]) })
 	w("/api/stp/vlan-priority", "VLAN bridge priority changed", func(r *R, b map[string]any) (M, error) {
 		p := b["priority"]
@@ -128,7 +135,7 @@ func (s *Server) stpWrites() {
 	})
 	w("/api/stp/port", "Spanning tree port settings changed", func(r *R, b map[string]any) (M, error) {
 		p := map[string]any{}
-		for _, k := range []string{"enabled", "priority", "cost", "edge", "autoEdge", "bpduGuard"} {
+		for _, k := range []string{"enabled", "priority", "cost", "edge", "autoEdge", "bpduGuard", "rootGuard", "bpduHandling"} {
 			if v, ok := b[k]; ok {
 				p[k] = v
 			}
@@ -432,7 +439,7 @@ func (s *Server) qosWrites() {
 }
 
 // routes/port-features.js
-var portsUserError = regexp.MustCompile(`must|cannot|already|is required|is in use|Nothing to change|Name what to send|Unknown|Choose|is not in session|only port in the session|already in the session|is 0 to|is 1 to|is 30 to|There is no|in milliwatts|The test is|loopback check interval|is too long|10 to 25 digits|16 bytes`)
+var portsUserError = regexp.MustCompile(`must|cannot|already|is required|is in use|Nothing to change|Name what to send|Unknown|Choose|is not in session|only port in the session|already in the session|is 0 to|is 1 to|is 30 to| is \d+ to \d+|There is no|in milliwatts|The test is|loopback check interval|is too long|10 to 25 digits|16 bytes`)
 
 func (s *Server) portWrites() {
 	w := func(path, what string, fn writeFn) { s.writeRoute("ports", path, what, fn, portsUserError, nil) }
@@ -456,6 +463,9 @@ func (s *Server) portWrites() {
 	})
 	w("/api/ports/global", "Port feature turned on or off", func(r *R, b map[string]any) (M, error) {
 		return r.SetGlobal(b["feature"], on(b))
+	})
+	w("/api/ports/lldp", "LLDP properties changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetLldpGlobal(reads.PickKeys(b, "frames", "chassisId", "txInterval", "notifyInterval", "holdMultiplier", "reinitDelay", "txDelay", "medFastStart"))
 	})
 	w("/api/ports/discovery", "Port LLDP, CDP or EEE changed", func(r *R, b map[string]any) (M, error) {
 		out := M{}

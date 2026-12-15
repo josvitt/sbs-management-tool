@@ -23,8 +23,8 @@ func TestPortTabsProtectThePort(t *testing.T) {
 
 func TestUDLDAndGreenEthernetPages(t *testing.T) {
 	p := open(t)
-	openSection(p, "Port Management", "UDLD")
-	p.GetByRole("heading", Name("UDLD Global Settings"), Level(3)).ToBeVisible()
+	openSection(p, "Port Management", "UDLD", "UDLD Global Settings")
+	p.GetByRole("heading", Name("UDLD Global Settings"), Level(2)).ToBeVisible()
 	p.Locator("#card-b_portfeatures").GetByText("Green Ethernet Properties", Exact()).ToBeHidden()
 	row := p.GetByRole("row", Name(R(`^Fiber port UDLD default state`)))
 	row.GetByRole("radio", Name("Disabled")).ToBeChecked()
@@ -32,7 +32,7 @@ func TestUDLDAndGreenEthernetPages(t *testing.T) {
 	row.GetByRole("button", Name("Set")).Click()
 	row.GetByRole("button", Name("Set")).ToBeDisabled()
 	row.GetByRole("radio", Name("Normal")).ToBeChecked()
-	openSection(p, "Port Management", "Green Ethernet")
+	openSection(p, "Port Management", "Green Ethernet", "Properties")
 	p.GetByText("802.3 Energy Efficient Ethernet (EEE)", Exact()).ToBeVisible()
 	p.GetByText(R(`The ports use 12\.4 W now; the switch puts the most they could use without Green Ethernet at 32 W\. Saved by Green Ethernet so far: 0 Wh\.`)).ToBeVisible()
 }

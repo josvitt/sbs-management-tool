@@ -10525,6 +10525,102 @@
     "x-writes-switch": true
    }
   },
+  "/api/ports/lldp": {
+   "post": {
+    "operationId": "post_api_ports_lldp",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "chassisId": {
+          "type": "string"
+         },
+         "holdMultiplier": {
+          "type": "integer"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "chassisId": {
+           "type": "string"
+          },
+          "frames": {
+           "type": "string"
+          },
+          "holdMultiplier": {
+           "type": "integer"
+          },
+          "medFastStart": {
+           "type": "integer"
+          },
+          "notifyInterval": {
+           "type": "integer"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "reinitDelay": {
+           "type": "integer"
+          },
+          "txDelay": {
+           "type": "integer"
+          },
+          "txInterval": {
+           "type": "integer"
+          }
+         },
+         "required": [
+          "chassisId",
+          "frames",
+          "holdMultiplier",
+          "medFastStart",
+          "notifyInterval",
+          "ok",
+          "reinitDelay",
+          "txDelay",
+          "txInterval"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "chassisId": "mac",
+      "holdMultiplier": 4,
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/ports/lldp"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
   "/api/ports/lldp-location": {
    "post": {
     "operationId": "post_api_ports_lldp_location",
@@ -19806,6 +19902,94 @@
      },
      "status": 200,
      "url": "/api/stp/enabled"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/stp/global": {
+   "post": {
+    "operationId": "post_api_stp_global",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "helloTime": {
+          "type": "integer"
+         },
+         "loopbackGuard": {
+          "type": "boolean"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "filterBpdu": {
+           "type": "boolean"
+          },
+          "forwardDelay": {
+           "type": "integer"
+          },
+          "helloTime": {
+           "type": "integer"
+          },
+          "loopbackGuard": {
+           "type": "boolean"
+          },
+          "maxAge": {
+           "type": "integer"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "pathCost": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "filterBpdu",
+          "forwardDelay",
+          "helloTime",
+          "loopbackGuard",
+          "maxAge",
+          "ok",
+          "pathCost"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "helloTime": 2,
+      "loopbackGuard": false,
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/stp/global"
     },
     "x-verified": true,
     "x-writes-switch": true

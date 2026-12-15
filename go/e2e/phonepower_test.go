@@ -12,7 +12,7 @@ func cardTitled(p *Page, title string) Locator {
 
 func openPoE(t *testing.T) (*Page, Locator) {
 	p := open(t)
-	openSection(p, "Port Management", "PoE")
+	openSection(p, "Port Management", "PoE", "Properties")
 	c := p.Locator("#card-b_poemain")
 	c.GetByText("Power mode", Exact()).ToBeVisible()
 	return p, c
@@ -34,8 +34,8 @@ func TestPoEChangesThePowerLimit(t *testing.T) {
 
 func openPolicies(t *testing.T) (*Page, Locator) {
 	p := open(t)
-	openSection(p, "Administration", "Discovery - LLDP")
-	c := cardTitled(p, "LLDP MED Network Policy")
+	openSection(p, "Administration", "Discovery - LLDP", "LLDP MED Network Policy")
+	c := p.Locator("#card-b_medpolicy")
 	c.GetByText("What ports tell phones now", Exact()).ToBeVisible()
 	return p, c
 }
