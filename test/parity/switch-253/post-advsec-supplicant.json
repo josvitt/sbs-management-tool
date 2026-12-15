@@ -1,0 +1,27 @@
+{
+ "name": "POST /api/advsec/supplicant",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/advsec/supplicant",
+  "body": {
+   "description": "Lab credential",
+   "name": "lab",
+   "password": "<redacted>",
+   "target": {
+    "host": "192.0.2.10"
+   },
+   "username": "lab"
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "created": true,
+   "name": "lab",
+   "ok": true,
+   "refused": [],
+   "via": "createAndGo pending with its columns, then activate"
+  }
+ }
+}

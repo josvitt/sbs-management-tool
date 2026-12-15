@@ -639,7 +639,7 @@ func (r *R) AddKey(b map[string]any) (M, error) {
 	if err != nil {
 		return nil, err
 	}
-	key, err := secretText(b["key"], "The key string", 16)
+	key, err := secretText(b["keyString"], "The key string", 16)
 	if err != nil {
 		return nil, err
 	}

@@ -1,0 +1,38 @@
+{
+ "name": "POST /api/advsec/radius-server/nas/delete",
+ "recording": "switch-253",
+ "setup": {
+  "before": [
+   {
+    "method": "POST",
+    "url": "/api/advsec/radius-server/nas",
+    "body": {
+     "address": "192.0.2.10",
+     "target": {
+      "host": "192.0.2.10"
+     },
+     "useDefault": true
+    }
+   }
+  ]
+ },
+ "request": {
+  "method": "POST",
+  "url": "/api/advsec/radius-server/nas/delete",
+  "body": {
+   "address": "192.0.2.10",
+   "target": {
+    "host": "192.0.2.10"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "deleted": true,
+   "ok": true,
+   "refused": [],
+   "via": "destroy"
+  }
+ }
+}

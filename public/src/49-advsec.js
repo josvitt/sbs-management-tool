@@ -414,7 +414,7 @@
         if (!key.value) { toast('Type the key string.', 'error'); return null; }
         const a = accept(), sd = send();
         if (!a || !sd) return null;
-        return { url: '/api/advsec/key', payload: { chain: row ? row.chain : name.value.trim(), id: Number(id.value), key: key.value, accept: a, send: sd },
+        return { url: '/api/advsec/key', payload: { chain: row ? row.chain : name.value.trim(), id: Number(id.value), keyString: key.value, accept: a, send: sd },
           label: row ? 'Change key ' + row.id : 'Add a key' };
       };
     }, 'The switch keeps the key string encrypted and never shows it; change a key by typing it again.');

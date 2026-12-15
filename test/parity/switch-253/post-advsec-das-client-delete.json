@@ -1,0 +1,38 @@
+{
+ "name": "POST /api/advsec/das/client/delete",
+ "recording": "switch-253",
+ "setup": {
+  "before": [
+   {
+    "method": "POST",
+    "url": "/api/advsec/das/client",
+    "body": {
+     "address": "192.0.2.11",
+     "target": {
+      "host": "192.0.2.10"
+     },
+     "useDefault": true
+    }
+   }
+  ]
+ },
+ "request": {
+  "method": "POST",
+  "url": "/api/advsec/das/client/delete",
+  "body": {
+   "address": "192.0.2.11",
+   "target": {
+    "host": "192.0.2.10"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "deleted": true,
+   "ok": true,
+   "refused": [],
+   "via": "destroy"
+  }
+ }
+}

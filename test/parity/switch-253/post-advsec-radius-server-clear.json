@@ -1,0 +1,21 @@
+{
+ "name": "POST /api/advsec/radius-server/clear",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/advsec/radius-server/clear",
+  "body": {
+   "target": {
+    "host": "192.0.2.10"
+   },
+   "what": "rejected"
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "cleared": "rejected",
+   "ok": true
+  }
+ }
+}

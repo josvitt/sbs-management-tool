@@ -770,7 +770,7 @@ func (s *Server) advsecWrites() {
 		return r.DeleteDasClient(pick(b, "address"))
 	})
 	w("/api/advsec/key", "Key chain key set", func(r *R, b map[string]any) (M, error) {
-		return r.AddKey(pick(b, "chain", "id", "key", "accept", "send"))
+		return r.AddKey(pick(b, "chain", "id", "keyString", "accept", "send"))
 	})
 	w("/api/advsec/key/delete", "Key chain key deleted", func(r *R, b map[string]any) (M, error) { return r.DeleteKey(pick(b, "chain", "id")) })
 	w("/api/advsec/ssh-client", "SSH client settings changed", func(r *R, b map[string]any) (M, error) {

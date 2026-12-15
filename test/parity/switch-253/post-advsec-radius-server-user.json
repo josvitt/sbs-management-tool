@@ -1,0 +1,44 @@
+{
+ "name": "POST /api/advsec/radius-server/user",
+ "recording": "switch-253",
+ "setup": {
+  "before": [
+   {
+    "method": "POST",
+    "url": "/api/advsec/radius-server/group",
+    "body": {
+     "name": "staff",
+     "privilege": 7,
+     "target": {
+      "host": "192.0.2.10"
+     },
+     "vlan": 1
+    }
+   }
+  ]
+ },
+ "request": {
+  "method": "POST",
+  "url": "/api/advsec/radius-server/user",
+  "body": {
+   "group": "staff",
+   "name": "alice",
+   "password": "<redacted>",
+   "target": {
+    "host": "192.0.2.10",
+    "port": 161,
+    "version": "2c"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "created": true,
+   "name": "alice",
+   "ok": true,
+   "refused": [],
+   "via": "createAndGo with its columns"
+  }
+ }
+}

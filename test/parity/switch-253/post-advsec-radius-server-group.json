@@ -1,0 +1,30 @@
+{
+ "name": "POST /api/advsec/radius-server/group",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/advsec/radius-server/group",
+  "body": {
+   "name": "staff",
+   "privilege": 7,
+   "target": {
+    "host": "192.0.2.10",
+    "port": 161,
+    "version": "2c"
+   },
+   "timeRange": "",
+   "vlan": 0,
+   "vlanName": ""
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "created": true,
+   "name": "staff",
+   "ok": true,
+   "refused": [],
+   "via": "createAndGo with its columns"
+  }
+ }
+}

@@ -1499,5 +1499,183 @@
     }
    }
   ]
+ },
+ "POST /api/advsec/radius-server": {
+  "body": {
+   "trapAuthSuccess": true
+  }
+ },
+ "POST /api/advsec/radius-server/default-key": {
+  "body": {
+   "none": true
+  }
+ },
+ "POST /api/advsec/radius-server/nas": {
+  "body": {
+   "address": "192.0.2.10",
+   "useDefault": true
+  }
+ },
+ "POST /api/advsec/radius-server/nas/delete": {
+  "before": [
+   {
+    "route": "POST /api/advsec/radius-server/nas"
+   }
+  ],
+  "body": {
+   "address": "192.0.2.10"
+  }
+ },
+ "POST /api/advsec/radius-server/group": {
+  "body": {
+   "name": "staff",
+   "privilege": 7,
+   "vlan": 1
+  }
+ },
+ "POST /api/advsec/radius-server/group/delete": {
+  "before": [
+   {
+    "route": "POST /api/advsec/radius-server/group"
+   }
+  ],
+  "body": {
+   "name": "staff"
+  }
+ },
+ "POST /api/advsec/radius-server/user": {
+  "before": [
+   {
+    "route": "POST /api/advsec/radius-server/group"
+   }
+  ],
+  "body": {
+   "name": "alice",
+   "group": "staff",
+   "password": "example-pw"
+  }
+ },
+ "POST /api/advsec/radius-server/user/delete": {
+  "before": [
+   {
+    "route": "POST /api/advsec/radius-server/group"
+   },
+   {
+    "route": "POST /api/advsec/radius-server/user"
+   }
+  ],
+  "body": {
+   "name": "alice"
+  }
+ },
+ "POST /api/advsec/radius-server/clear": {
+  "body": {
+   "what": "rejected"
+  }
+ },
+ "POST /api/advsec/das": {
+  "body": {
+   "port": 3799
+  }
+ },
+ "POST /api/advsec/das/client": {
+  "body": {
+   "address": "192.0.2.11",
+   "useDefault": true
+  }
+ },
+ "POST /api/advsec/das/client/delete": {
+  "before": [
+   {
+    "route": "POST /api/advsec/das/client"
+   }
+  ],
+  "body": {
+   "address": "192.0.2.11"
+  }
+ },
+ "POST /api/advsec/key": {
+  "body": {
+   "chain": "ospf",
+   "id": 1,
+   "accept": {
+    "start": "2026-01-01 00:00:00",
+    "end": "infinite"
+   },
+   "keyString": "example"
+  }
+ },
+ "POST /api/advsec/key/delete": {
+  "before": [
+   {
+    "route": "POST /api/advsec/key"
+   }
+  ],
+  "body": {
+   "chain": "ospf",
+   "id": 1
+  }
+ },
+ "POST /api/advsec/ssh-client": {
+  "body": {
+   "username": "backup"
+  }
+ },
+ "POST /api/advsec/ssh-client/server-auth": {
+  "body": {
+   "enabled": true
+  }
+ },
+ "POST /api/advsec/ssh-client/algorithms": {
+  "body": {
+   "kind": "mac",
+   "list": [
+    "hmac-sha2-512",
+    "hmac-sha2-256"
+   ]
+  }
+ },
+ "POST /api/advsec/ssh-client/change-password": {
+  "body": {
+   "address": "192.0.2.13",
+   "username": "backup",
+   "oldPassword": "old-pw",
+   "newPassword": "new-pw"
+  }
+ },
+ "POST /api/advsec/supplicant": {
+  "body": {
+   "name": "lab",
+   "username": "lab",
+   "password": "example-pw",
+   "description": "Lab credential"
+  }
+ },
+ "POST /api/advsec/supplicant/delete": {
+  "before": [
+   {
+    "route": "POST /api/advsec/supplicant"
+   }
+  ],
+  "body": {
+   "name": "lab"
+  }
+ },
+ "POST /api/advsec/revocation": {
+  "body": {
+   "issuer": "Example CA",
+   "serial": "0a1b"
+  }
+ },
+ "POST /api/advsec/revocation/delete": {
+  "before": [
+   {
+    "route": "POST /api/advsec/revocation"
+   }
+  ],
+  "body": {
+   "issuer": "Example CA",
+   "serial": "0a1b"
+  }
  }
 }

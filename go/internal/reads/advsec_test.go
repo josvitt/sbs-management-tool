@@ -141,14 +141,14 @@ func TestAdvsecDasKeysSshAndSupplicants(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := r.AddKey(M{"chain": "sbslab", "id": 3, "key": "chainkey", "accept": M{"start": "2026-01-01 00:00:00", "end": "2027-01-01 00:00:00"}}); err != nil {
+	if _, err := r.AddKey(M{"chain": "sbslab", "id": 3, "keyString": "chainkey", "accept": M{"start": "2026-01-01 00:00:00", "end": "2027-01-01 00:00:00"}}); err != nil {
 		t.Fatal(err)
 	}
 	kc := advsec(t, r)["keyChains"].(L)
 	if len(kc) != 1 || kc[0].(M)["chain"] != "sbslab" || fmt.Sprint(kc[0].(M)["id"]) != "3" {
 		t.Fatalf("key chains %v", kc)
 	}
-	if _, err := r.AddKey(M{"chain": "sbslab", "id": 3, "key": "chainkey", "accept": M{"start": "2026-13-01 00:00:00"}}); err == nil {
+	if _, err := r.AddKey(M{"chain": "sbslab", "id": 3, "keyString": "chainkey", "accept": M{"start": "2026-13-01 00:00:00"}}); err == nil {
 		t.Error("month 13 accepted")
 	}
 	if _, err := r.DeleteKey(M{"chain": "sbslab"}); err != nil {

@@ -98,7 +98,7 @@ func runAdvsecPages(k *labkit.Kit, a Args) int {
 		return nil
 	})
 	k.Section("3. Key Management", func() error {
-		ok("key 3 of chain sbslab", k.Post("/api/advsec/key", labkit.M{"chain": "sbslab", "id": 3, "key": "sbslabks",
+		ok("key 3 of chain sbslab", k.Post("/api/advsec/key", labkit.M{"chain": "sbslab", "id": 3, "keyString": "sbslabks",
 			"accept": labkit.M{"start": "2026-01-01 00:00:00", "end": "2027-01-01 00:00:00"}}))
 		kc := status().G("keyChains")
 		k.Check("read back", has(kc, "chain", "sbslab"), kc.String())
