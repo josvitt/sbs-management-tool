@@ -294,32 +294,54 @@
       grid.appendChild(field('Mode', modeSel));
       form.appendChild(modeSec.sec);
 
-      // Members: a checkbox list of physical ports (those not already in a
-      // different channel). Current members pre-checked.
+      // Members: picked on the front panel, as on the other port pages, with
+      // the current members picked. A port in a different channel can't be
+      // picked. Each pick is { checked, disabled, dataset.port } for Save.
       const memSec = formSection('Member ports');
       memSec.body.classList.add('acl-stack');
-      const memWrap = el('div', 'ch-members');
+      const memWrap = el('div', 'ch-face');
       const cur = new Set(currentMembers.map(String));
-      const physPorts = (h.interfaces || []).filter((r) => {
-        const nm = String(dv(r.rlifPresentName) || '');
-        return /^(gi|te|fa|fo|tw|fi|hu)/i.test(nm) || /ethernet/i.test(nm);   // physical ports only
-      });
+      const D = derivePorts(s, h);
+      const face = el('div', 'fp-face ep-face');
+      const picked = el('div', 'card-sub');
+      picked.setAttribute('aria-live', 'polite');
       const checks = [];
-      for (const r of physPorts) {
-        const pIdx = String(r.index);
-        const lab = el('label', 'ch-member');
-        const cb = el('input'); cb.type = 'checkbox'; cb.checked = cur.has(pIdx); cb.dataset.port = pIdx;
-        // A port is only unavailable if it is a member of a DIFFERENT real LAG
-        // slot. The standard dot3adAggPortAttachedAggID returns a port's own
-        // individual aggregator (its own ifIndex) when it is standalone - that
-        // is NOT another channel, so only disable when the attached id is one of
-        // our LAG aggregator slots and isn't this one.
-        const att = String(portAttached.get(pIdx) || '');
-        const inOtherLag = att && att !== '0' && att !== aggIdx && lagSlots.has(att);
-        if (inOtherLag && !cur.has(pIdx)) { cb.disabled = true; lab.title = 'In another channel'; }
-        lab.appendChild(cb); lab.appendChild(el('span', '', dv(r.rlifPresentName) || pIdx));
-        memWrap.appendChild(lab); checks.push(cb);
+      const sayPicked = () => {
+        const names = checks.filter((c) => c.checked).map((c) => c.name);
+        picked.textContent = names.length ? 'Members: ' + names.join(', ') : 'No member ports picked.';
+      };
+      for (const list of facePorts(D).blocks) {
+        const block = el('div', 'fp-block');
+        for (const r of list) {
+          const name = String(dv(r.rlifPresentName) || r.index);
+          if (!(/^(gi|te|fa|fo|tw|fi|hu)/i.test(name) || /ethernet/i.test(name))) continue;   // physical ports only
+          const pIdx = String(r.index);
+          // A port is only unavailable if it is a member of a DIFFERENT real LAG
+          // slot. The standard dot3adAggPortAttachedAggID returns a port's own
+          // individual aggregator (its own ifIndex) when it is standalone - that
+          // is NOT another channel, so only disable when the attached id is one of
+          // our LAG aggregator slots and isn't this one.
+          const att = String(portAttached.get(pIdx) || '');
+          const inOtherLag = att && att !== '0' && att !== aggIdx && lagSlots.has(att) && !cur.has(pIdx);
+          const poe = D.poeByPort.get(name);
+          const btn = el('button', faceClass(frontPortState(r, poe), D.uplinks.get(name) || D.uplinks.get(pIdx)) + ' ep-pick', faceLabel(name));
+          btn.type = 'button';
+          btn.setAttribute('aria-label', 'Pick ' + name);
+          btn.title = inOtherLag ? name + ', in another channel' : name;
+          placeOnFace(btn, name, list, r);
+          const pick = { name, checked: cur.has(pIdx), disabled: !!inOtherLag, dataset: { port: pIdx } };
+          const show = () => { btn.classList.toggle('sel', pick.checked); btn.setAttribute('aria-pressed', pick.checked ? 'true' : 'false'); };
+          if (inOtherLag) btn.disabled = true;
+          btn.addEventListener('click', () => { pick.checked = !pick.checked; show(); sayPicked(); });
+          show();
+          checks.push(pick);
+          block.appendChild(btn);
+        }
+        if (block.childNodes.length) face.appendChild(block);
       }
+      memWrap.appendChild(face);
+      memWrap.appendChild(picked);
+      sayPicked();
       memSec.body.appendChild(memWrap);
       form.appendChild(memSec.sec);
 
