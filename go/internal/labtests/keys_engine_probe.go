@@ -370,3 +370,106 @@ func kepShow(v gosnmp.SnmpPDU) string {
 	}
 	return fmt.Sprint(v.Value)
 }
+
+// keys-engine-probe2: the forms the first read-out left open. Whether
+// rlSnmpEngineID = 0000000001 (what the switch reads with no local engine
+// ID) sets the "none" state, and why the throwaway SNMPv3 user was not
+// made (the running lines after each CLI form, counted, never printed).
+// The local engine ID is put back with "no snmp-server engineid local"
+// when it was none, as the first read-out's hand put-back did. Nothing is
+// saved.
+func init() {
+	register(Test{Name: "keys-engine-probe2", Run: runKeysEngineProbe2, Minutes: 10,
+		NotInAll: "a read-out for the engine ID's none form and SNMPv3 user lines, not a test of the app"})
+}
+
+func runKeysEngineProbe2(k *labkit.Kit, a Args) int {
+	spec := labkit.Spec{Objects: []string{kepEngState, kepSnmpEng}}
+	before, err := k.Snapshot(spec)
+	if err != nil {
+		k.Check("read the switch before the test", false, err.Error())
+		return k.Finish("NOT STARTED", false, "-")
+	}
+	if n, ok := k.Num(vendor + ".1.13.0"); ok {
+		k.Sayf("unsaved before: %v (1 saved, 2 unsaved)", n)
+	}
+	try := func(what string, vbs ...snmpx.SetVB) bool {
+		err := k.Set(vbs...)
+		k.Sayf("  %s: %s", what, orOK(errText(err)))
+		return err == nil
+	}
+	runBefore, _ := k.FetchConfig("running", 60*time.Second)
+	state0, _ := k.Num(kepEngState)
+	var eng0 []byte
+	if vbs, err := k.Get(kepEngine); err == nil && len(vbs) == 1 {
+		eng0, _ = vbs[0].Value.([]byte)
+	}
+	k.Section("1. local engine ID forms", func() error {
+		k.Say("  as found: " + rawGet(k, kepEngine, kepEngState, kepSnmpEng))
+		one, _ := hex.DecodeString("0000000001")
+		try("0000000001", snmpx.SetVB{OID: kepEngine, Type: 4, Value: one})
+		k.Say("    now: " + rawGet(k, kepEngine, kepEngState, kepSnmpEng))
+		try("0000000000 (default)", snmpx.SetVB{OID: kepEngine, Type: 4, Value: make([]byte, 5)})
+		k.Say("    now: " + rawGet(k, kepEngine, kepEngState, kepSnmpEng))
+		try("one byte 00", snmpx.SetVB{OID: kepEngine, Type: 4, Value: []byte{0}})
+		k.Say("    now: " + rawGet(k, kepEngine, kepEngState, kepSnmpEng))
+		ff, _ := hex.DecodeString("ffffffffff")
+		try("ffffffffff", snmpx.SetVB{OID: kepEngine, Type: 4, Value: ff})
+		k.Say("    now: " + rawGet(k, kepEngine, kepEngState, kepSnmpEng))
+		if t, err := k.FetchConfig("running", 60*time.Second); err == nil {
+			k.Say("  running engine lines: " + labkit.JSON(linesStarting(t, "snmp-server engine")))
+		}
+		switch state0 {
+		case 1:
+			k.Say("  put back by CLI: " + orOK(errText(k.MergeRunning("no snmp-server engineid local"))))
+		case 2:
+			try("put back to default", snmpx.SetVB{OID: kepEngine, Type: 4, Value: make([]byte, 5)})
+		case 3:
+			try("put back", snmpx.SetVB{OID: kepEngine, Type: 4, Value: eng0})
+		}
+		labkit.Wait(2e9)
+		k.Say("  after put-back: " + rawGet(k, kepEngine, kepEngState, kepSnmpEng))
+		return nil
+	})
+	k.Section("2. SNMPv3 group and user by CLI", func() error {
+		count := func(t, prefix string) int {
+			n := 0
+			for _, l := range strings.Split(t, "\n") {
+				if strings.HasPrefix(strings.TrimSpace(l), prefix) {
+					n++
+				}
+			}
+			return n
+		}
+		pw := kepRandom()
+		lines := []string{
+			"snmp-server group " + kepV3User + " v3 priv read Default",
+			"snmp-server user " + kepV3User + " " + kepV3User + " v3 auth sha " + pw + " priv " + pw,
+			"snmp-server user " + kepV3User + " " + kepV3User + " v3 auth sha256 " + pw + " priv aes128 " + pw,
+		}
+		for i, l := range lines {
+			err := k.MergeRunning(l)
+			labkit.Wait(3e9)
+			t, ferr := k.FetchConfig("running", 60*time.Second)
+			if ferr != nil {
+				k.Sayf("  line %d: %s; fetch failed", i+1, orOK(errText(err)))
+				continue
+			}
+			k.Sayf("  line %d: %s; running has %d group line(s) and %d user line(s) for it; v3 users %d", i+1, orOK(errText(err)),
+				count(t, "snmp-server group "+kepV3User), count(t, "snmp-server user "+kepV3User), kepUserCount(k))
+			k.Say("    group lines: " + labkit.JSON(linesStarting(t, "snmp-server group")))
+		}
+		err := k.MergeRunning("no snmp-server user " + kepV3User + "\nno snmp-server group " + kepV3User + " v3 priv")
+		k.Say("  taken out: " + orOK(errText(err)))
+		return nil
+	})
+	final := k.PutBackChanged(before, spec)
+	if end, err := k.FetchConfig("running", 60*time.Second); err == nil && runBefore != "" {
+		gone, added := configOnly(runBefore, end), configOnly(end, runBefore)
+		k.Check("running configuration as found", len(gone) == 0 && len(added) == 0, "gone "+labkit.JSON(gone)+" new "+labkit.JSON(added))
+	}
+	if n, ok := k.Num(vendor + ".1.13.0"); ok {
+		k.Sayf("unsaved after: %v", n)
+	}
+	return finishRestored(k, final)
+}
