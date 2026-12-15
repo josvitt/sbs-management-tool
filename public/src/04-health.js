@@ -352,7 +352,10 @@
     // the settings of each feature, its policies, the binding tables, the counters.
     { key: 'fhs', title: 'FHS Settings', page: 'fhs', needs: () => true },
     { key: 'fhspol', title: 'Policies', page: 'fhs', needs: () => true },
+    { key: 'fhsattvlan', title: 'FHS Policy Binding Table', page: 'fhsattvlan', untitled: true, needs: () => true },
+    { key: 'fhsattport', title: 'FHS Policy Binding Table', page: 'fhsattport', untitled: true, needs: () => true },
     { key: 'fhsbind', title: 'Neighbor Binding Table', page: 'fhsbind', needs: () => true },
+    { key: 'fhsstatus', title: 'FHS Status', page: 'fhsstatus', untitled: true, needs: () => true },
     { key: 'fhsstats', title: 'FHS Statistics', page: 'fhsstats', needs: () => true },
     // RADIUS Server, Dynamic Authorization Server, Key Management, SSD, SSH
     // Client, FIPS, the 802.1X extras and Certificate Settings (49-advsec.js),
@@ -1658,7 +1661,10 @@
     v6relayif: ['interfaces', 'vlans', 'portL2L3'],
     fhs: ['vlans'],
     fhspol: ['interfaces', 'vlans'],
+    fhsattvlan: ['vlans'],
+    fhsattport: ['interfaces', 'vlans'],
     fhsbind: ['interfaces'],
+    fhsstatus: ['interfaces', 'vlans'],
     fhsstats: ['interfaces'],
     rmon: ['interfaces'],
     sflow: ['interfaces'],

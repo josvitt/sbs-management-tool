@@ -333,11 +333,11 @@ Drops and hardware.
     - ND Inspection Settings | Security > IPv6 First Hop Security > FHS Settings
     - Neighbor Binding Settings | Security > IPv6 First Hop Security > FHS Settings
     - IPv6 Source Guard Settings | Security > IPv6 First Hop Security > FHS Settings
-    - Policy Attachment (VLAN) | Security > IPv6 First Hop Security > FHS Settings (Policies; shown, not yet changed)
-    - Policy Attachment (Port) | Security > IPv6 First Hop Security > FHS Settings (Policies; shown, not yet changed)
+    - Policy Attachment (VLAN) | Security > IPv6 First Hop Security > Policy Attachment (VLAN)
+    - Policy Attachment (Port) | Security > IPv6 First Hop Security > Policy Attachment (Port)
     - Neighbor Binding Table | Security > IPv6 First Hop Security > Neighbor Binding Table
     - Neighbor Prefix Table | Security > IPv6 First Hop Security > Neighbor Binding Table
-    - FHS Status | **not in the app**
+    - FHS Status | Security > IPv6 First Hop Security > FHS Status
     - FHS Statistics | Security > IPv6 First Hop Security > FHS Statistics
   - Certificate Settings | Security > Certificate Settings
     - CA Certificate Settings | Security > Certificate Settings > CA Certificate Settings

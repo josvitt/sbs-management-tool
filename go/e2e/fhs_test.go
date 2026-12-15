@@ -66,3 +66,57 @@ func TestFHSSetsTheManagedFlagCheck(t *testing.T) {
 	p.GetByRole("row", Name(R(`^Managed address flag`))).GetByRole("button", Name("Set")).Click()
 	p.GetByRole("combobox", Name("Managed address flag")).ToHaveValue("must-be-on")
 }
+
+func TestFHSAddsAPolicyAndAttachesItToAVLAN(t *testing.T) {
+	p := open(t)
+	openSection(p, "Security", "IPv6 First Hop Security", "FHS Settings")
+	c := p.Locator("#card-b_fhspol")
+	c.GetByRole("button", Name("+ Add")).Click()
+	pop := p.GetByRole("dialog", Name("Add Policy"))
+	pop.GetByRole("textbox", Name("Policy name")).Fill("sbsdoc")
+	pop.GetByRole("button", Name("Add"), Exact()).Click()
+	pop.ToBeHidden()
+	c.GetByRole("row", Name(R(`sbsdoc`))).ToBeVisible()
+
+	openSection(p, "Security", "IPv6 First Hop Security", "Policy Attachment (VLAN)")
+	v := p.Locator("#card-b_fhsattvlan")
+	v.GetByText(R(`^No policy is attached to a VLAN`)).ToBeVisible()
+	v.GetByRole("button", Name("+ Add")).Click()
+	pop = p.GetByRole("dialog", Name("Add Policy Attachment"))
+	pop.GetByRole("textbox", Name("VLAN list")).Fill("12")
+	pop.GetByRole("button", Name("Add"), Exact()).Click()
+	pop.ToBeHidden()
+	v.GetByRole("row", Name(R(`sbsdoc\s+12\b`))).ToBeVisible()
+}
+
+// A port attachment for all VLANs (it survives a save and reboot:
+// fhs-port-persist on .254, 15 Dec 2026).
+func TestFHSAttachesAPolicyToAPort(t *testing.T) {
+	p := open(t)
+	openSection(p, "Security", "IPv6 First Hop Security", "FHS Settings")
+	p.Locator("#card-b_fhspol").GetByRole("button", Name("+ Add")).Click()
+	pop := p.GetByRole("dialog", Name("Add Policy"))
+	pop.GetByRole("textbox", Name("Policy name")).Fill("sbsdoc")
+	pop.GetByRole("button", Name("Add"), Exact()).Click()
+	pop.ToBeHidden()
+
+	openSection(p, "Security", "IPv6 First Hop Security", "Policy Attachment (Port)")
+	c := p.Locator("#card-b_fhsattport")
+	c.GetByRole("button", Name("+ Add")).Click()
+	pop = p.GetByRole("dialog", Name("Add Policy Attachment"))
+	pop.GetByRole("button", Name("Add"), Exact()).Click()
+	pop.ToBeHidden()
+	c.GetByRole("row", Name(R(`sbsdoc\s+All VLANs`))).ToBeVisible()
+}
+
+// FHS Status: with no policy anywhere, each check of gi1/0/1 in VLAN 1
+// comes from the default configuration.
+func TestFHSStatusShowsWhereEachSettingComesFrom(t *testing.T) {
+	p := open(t)
+	openSection(p, "Security", "IPv6 First Hop Security", "FHS Status")
+	c := p.Locator("#card-b_fhsstatus")
+	c.GetByRole("combobox", Name("Interface")).ToBeVisible()
+	c.GetByText("RA Guard Status", Exact()).ToBeVisible()
+	c.GetByText("Neighbor Binding Status", Exact()).ToBeVisible()
+	c.GetByText(R(`\(From default configuration\)`)).First().ToBeVisible()
+}

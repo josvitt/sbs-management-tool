@@ -41,6 +41,7 @@ func (s *Server) readRoutes() {
 	s.readRoute("/api/qos/status", func(r *reads.R, b map[string]any) (any, error) { return r.ReadQos() })
 	s.readRoute("/api/dhcp/status", func(r *reads.R, b map[string]any) (any, error) { return r.ReadDhcp() })
 	s.readRoute("/api/fhs/status", func(r *reads.R, b map[string]any) (any, error) { return r.ReadFhs() })
+	s.readRoute("/api/fhs/active", func(r *reads.R, b map[string]any) (any, error) { return r.ReadFhsActive(b["ifIndex"], b["vlan"]) })
 	s.readRoute("/api/maint/status", func(r *reads.R, b map[string]any) (any, error) { return r.ReadMaint() })
 	s.readRoute("/api/access/status", func(r *reads.R, b map[string]any) (any, error) { return r.ReadAccess() })
 	s.readRoute("/api/phonepower/status", func(r *reads.R, b map[string]any) (any, error) { return r.ReadPhonePower() })

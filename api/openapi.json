@@ -41892,6 +41892,96 @@
     "x-verified": true,
     "x-writes-switch": false
    }
+  },
+  "/api/fhs/active": {
+   "post": {
+    "operationId": "post_api_fhs_active",
+    "responses": {
+     "200": {
+      "description": "OK (not yet seen in a sample: the answer is not described)"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-verified": false,
+    "x-writes-switch": false
+   }
+  },
+  "/api/fhs/policy": {
+   "post": {
+    "operationId": "post_api_fhs_policy",
+    "responses": {
+     "200": {
+      "description": "OK (not yet seen in a sample: the answer is not described)"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-verified": false,
+    "x-writes-switch": true
+   }
+  },
+  "/api/fhs/policy/remove": {
+   "post": {
+    "operationId": "post_api_fhs_policy_remove",
+    "responses": {
+     "200": {
+      "description": "OK (not yet seen in a sample: the answer is not described)"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-verified": false,
+    "x-writes-switch": true
+   }
+  },
+  "/api/fhs/policy/vlans": {
+   "post": {
+    "operationId": "post_api_fhs_policy_vlans",
+    "responses": {
+     "200": {
+      "description": "OK (not yet seen in a sample: the answer is not described)"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-verified": false,
+    "x-writes-switch": true
+   }
+  },
+  "/api/fhs/port-policy": {
+   "post": {
+    "operationId": "post_api_fhs_port_policy",
+    "responses": {
+     "200": {
+      "description": "OK (not yet seen in a sample: the answer is not described)"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-verified": false,
+    "x-writes-switch": true
+   }
+  },
+  "/api/fhs/port-policy/remove": {
+   "post": {
+    "operationId": "post_api_fhs_port_policy_remove",
+    "responses": {
+     "200": {
+      "description": "OK (not yet seen in a sample: the answer is not described)"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-verified": false,
+    "x-writes-switch": true
+   }
   }
  }
 }

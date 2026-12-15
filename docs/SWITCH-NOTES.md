@@ -2147,7 +2147,7 @@ test (43 of 43 checks, RESTORED OK).
 - Built-in policies: `port_default` and `vlan_default` in each feature (source
   guard: `port_default` only); `vlan_default`'s VLAN lists are all ones. Writing a
   policy's own VLAN list back is refused with "Policy port_default cannot be
-  attached". The app shows policies and their attachments read only.
+  attached". (Policies and VLAN attachments are editable since the change below.)
 - Switch-wide settings (each set in its own PDU, read back): -1 is "inherit" and
   only appears in policies; -2 is "no limit" for the binding limits and the
   minimum ND security level and the DHCPv6 preference range. RA guard hop limits
@@ -2160,6 +2160,41 @@ test (43 of 43 checks, RESTORED OK).
 - With RA guard, ND inspection and neighbor binding on for VLAN 1 for 30 s, no
   bindings appeared in `.4.7`: the lab has no IPv6 hosts on that VLAN, so the
   binding and prefix tables are proven empty, not proven with rows.
+
+### Policies, attachments and FHS Status (`fhs_attach_write.go`, `fhs_active.go`)
+
+Proven on .253 (4.1.9.92) on 15 Dec 2026 with `fhs-attach-probe` (phases 1 and 2,
+RESTORED OK, unsaved 2 before and after, pre-existing) on gi1/0/4 (ifIndex 4) and a
+throwaway VLAN 3990.
+
+- Policy tables `.N.1` are indexed by the name as IMPLIED octets (no length byte).
+  RowStatus is column 3 (FHS, source guard), 6 (ND), 13 (RA), 7 (binding), 9
+  (DHCPv6). `createAndGo` alone makes a policy in every feature; the settings can
+  ride in the same PDU. Deleting a policy that is attached to a VLAN is accepted.
+- A policy's VLAN lists (`.N.5`, four 128-byte lists) and the per-VLAN rows
+  (`.N.4`, index VLAN, column 2 the name) are one record: setting `.5` makes the
+  `.4` row and clears that VLAN from `vlan_default`'s lists. A VLAN takes one
+  policy per feature: attaching a second policy to it moves the VLAN. VLAN
+  attachments show in the running config under `interface vlan N`.
+- Port attachments `.N.2` are indexed ifIndex then the IMPLIED name, with four VLAN
+  lists (columns 3-6) and RowStatus 7. `createAndGo` alone covers every VLAN: parts
+  1-3 all ones, part 4 all ones ending `fc` (VLANs 4095 and 4096 clear). Lists and
+  `createAndGo` in one PDU are taken; `createAndWait` with the lists is refused
+  (WrongValue), then lists and `active` are taken. A built-in policy on a port is
+  refused ("Policy vlan_default cannot be attached").
+- **A port attachment made over SNMP does not show in the running config text**
+  on .253, in all five forms tried (one PDU; create alone; create then lists;
+  createAndWait, lists, active; and with a VLAN attachment present), though the
+  switch applies it (the active table shows the port policy). A CLI-made one does
+  show there, with the same SNMP row bytes. **It is still kept:** `fhs-port-persist`
+  on .254 (15 Dec 2026) attached RA guard and DHCPv6 guard policies to gi1/0/4
+  over SNMP, saved, rebooted (back in 166 s), and both attachments were still
+  there; the test then removed them and saved (RESTORED OK). TFTP from .254 to the
+  lab PC does not arrive, so .254's config text was not read. The app keeps port
+  attachments editable with no warning.
+- FHS Status reads the active tables `.N.7` (neighbor binding: `.4.9`; `.4.7` is the
+  binding table), index ifIndex.VLAN: column 3 the port policy, 4 the VLAN policy,
+  then value and "from" pairs (1 default, 2 global, 3 VLAN policy, 4 port policy).
 
 ## STP global and bridge settings, LLDP Properties and Port Settings link fields
 

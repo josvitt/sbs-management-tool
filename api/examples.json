@@ -1125,6 +1125,81 @@
    }
   }
  },
+ "POST /api/fhs/active": {
+  "_why": "The FHS Status page for gi1/0/4 in VLAN 1",
+  "body": {
+   "ifIndex": 4,
+   "vlan": 1
+  }
+ },
+ "POST /api/fhs/policy": {
+  "_why": "A new RA guard policy as the Add FHS policy dialog sends it",
+  "body": {
+   "feature": "raGuard",
+   "name": "sbsdoc",
+   "set": {
+    "role": "router",
+    "hopLimitMin": 10
+   },
+   "create": true
+  }
+ },
+ "POST /api/fhs/policy/vlans": {
+  "_why": "Attach an RA guard policy to VLAN 12, as the Policy Attachment (VLAN) dialog sends it",
+  "body": {
+   "feature": "raGuard",
+   "name": "sbsdoc",
+   "vlans": "12"
+  },
+  "before": [
+   {
+    "route": "POST /api/fhs/policy"
+   }
+  ]
+ },
+ "POST /api/fhs/policy/remove": {
+  "_why": "Delete a user RA guard policy",
+  "body": {
+   "feature": "raGuard",
+   "name": "sbsdoc"
+  },
+  "before": [
+   {
+    "route": "POST /api/fhs/policy"
+   }
+  ]
+ },
+ "POST /api/fhs/port-policy": {
+  "_why": "Attach an RA guard policy to gi1/0/4 for VLAN 12 (the page shows port attachments read only)",
+  "body": {
+   "feature": "raGuard",
+   "ifIndex": 4,
+   "name": "sbsdoc",
+   "vlans": "12",
+   "create": true
+  },
+  "before": [
+   {
+    "route": "POST /api/fhs/policy"
+   }
+  ]
+ },
+ "POST /api/fhs/port-policy/remove": {
+  "_why": "Detach an RA guard policy from gi1/0/4",
+  "body": {
+   "feature": "raGuard",
+   "ifIndex": 4,
+   "name": "sbsdoc"
+  },
+  "before": [
+   {
+    "route": "POST /api/fhs/policy"
+   },
+   {
+    "route": "POST /api/fhs/port-policy"
+   }
+  ]
+ },
  "POST /api/qos/dscp-override": {
   "body": {
    "on": true

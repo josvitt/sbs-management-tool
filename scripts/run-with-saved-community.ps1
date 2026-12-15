@@ -11,7 +11,8 @@ param(
 )
 $f = Join-Path $env:LOCALAPPDATA ("sbs-management-tool\switch-$SwitchHost.cred")
 if (-not (Test-Path $f)) { Write-Host "No saved community at $f. Run the one-time setup first."; exit 3 }
-$sec = Get-Content $f | ConvertTo-SecureString
+try { $sec = Get-Content $f | ConvertTo-SecureString -ErrorAction Stop }
+catch { Write-Host "The saved community at $f cannot be opened on this account. Run the one-time setup again."; exit 3 }
 $ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($sec)
 try {
   $env:SBS_COMM = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr)
