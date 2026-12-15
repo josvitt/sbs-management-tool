@@ -213,7 +213,7 @@ test('Every port has six views, each naming the readers it needs and its change'
   assert.deepEqual(views.map((v) => v.label), ['Status', 'VLANs', 'PoE', 'Security', 'Spanning tree', 'QoS']);
   assert.deepEqual(views.find((v) => v.key === 'stp').readers, ['stpsettings']);
   assert.equal(views.find((v) => v.key === 'stp').change, 'Change spanning tree');
-  assert.deepEqual(JSON.parse(JSON.stringify(vm.runInContext("epColumns('stp')", ctx))), ['Spanning tree', 'PortFast', 'BPDU guard', 'Cost', 'Role']);
+  assert.deepEqual(JSON.parse(JSON.stringify(vm.runInContext("epColumns('stp')", ctx))), ['Spanning tree', 'PortFast', 'BPDU guard', 'Root guard', 'BPDU handling', 'Cost', 'Role']);
 });
 
 test('a speed reads in Gb/s or Mb/s, from a number or the collection’s cell', () => {

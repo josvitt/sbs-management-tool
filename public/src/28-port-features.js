@@ -519,13 +519,39 @@
     // Hidden until on (A5): UDLD's message time and loopback detection's
     // interval show only while each is on.
     const udOff = ud.mode === 'disabled', lbOff = lb.enabled === false;
-    if (gateMoved(s, p, 'pf', [udOff, lbOff, udOff && ud.messageTimeSec, lbOff && lb.intervalSec])) return;
+    const llGate = d.lldp && d.lldp.enabled === false;
+    if (gateMoved(s, p, 'pf', [udOff, lbOff, udOff && ud.messageTimeSec, lbOff && lb.intervalSec, llGate, llGate && [d.lldp.txInterval, d.lldp.holdMultiplier, d.lldp.chassisId]])) return;
 
     sub('LLDP', 'For every port. One port\u2019s own LLDP is on its Discovery tab.');
+    // The rest of the LLDP Properties page: Frames Handling counts only
+    // while LLDP is off (the switch's page greys it while on), the timers,
+    // chassis ID and LLDP-MED fast start only while it is on (A5).
+    const ll = d.lldp || {};
+    const llOff = ll.enabled === false;
+    const llWrite = (body2, label) => (v, btn) => panelWrite('portfeatures', btn, s, '/api/ports/lldp', body2(v), label);
+    const llNum = (key, title, desc, min, max, def, unit) => settingRow('lldp:' + key, title, desc + ' Range ' + min + ' to ' + max + ', default ' + def + '.',
+      ll[key] == null ? { v: 'Not reported' } : { cellNode: numberSet(ll[key], min, max, llWrite((n) => ({ [key]: n }), 'Set ' + title.toLowerCase()), title, unit), sig: key + ':' + ll[key] });
     mountSettings(body, s, p, 'ports:lldp', [
       settingRow('global:lldp', 'LLDP', 'Tells the devices on each port what this switch is, and learns what they are.',
         pfSwitch(d.lldp && d.lldp.enabled, 'LLDP', '/api/ports/global', { feature: 'lldp' }, true))
-    ]);
+    ].concat(llOff ? [
+      settingRow('lldp:frames', 'LLDP Frames Handling', 'With LLDP off, Filtering drops the LLDP frames devices send; Flooding passes them on to the other ports.',
+        ll.frames == null ? { v: 'Not reported' } : { cellNode: selectSet([{ label: 'Filtering', value: 'filtering' }, { label: 'Flooding', value: 'flooding' }], ll.frames,
+          llWrite((v) => ({ frames: v }), 'Set LLDP frames handling'), 'LLDP frames handling'), sig: 'fr:' + ll.frames })
+    ] : [
+      llNum('txInterval', 'TLV Advertise Interval', 'How often each port sends what LLDP tells about this switch.', 5, 32768, 30, 's'),
+      llNum('notifyInterval', 'Topology Change SNMP Notification Interval', 'The least time between two SNMP notices that a port\u2019s neighbours changed.', 5, 3600, 5, 's'),
+      llNum('holdMultiplier', 'Hold Multiplier', 'How many intervals a neighbour keeps what this switch told it before it forgets it.', 2, 10, 4),
+      llNum('reinitDelay', 'Reinitializing Delay', 'How long a port waits after LLDP is turned off on it before it can start again.', 1, 10, 2, 's'),
+      llNum('txDelay', 'Transmit Delay', 'The least time between two LLDP frames on a port when something changes. At most a quarter of the TLV Advertise Interval.', 1, 8192, 2, 's'),
+      settingRow('lldp:chassis', 'Chassis ID Advertisement', 'What LLDP sends as this switch\u2019s ID: its MAC address (the default) or its host name.',
+        ll.chassisId == null ? { v: 'Not reported' } : { cellNode: selectSet([{ label: 'MAC Address', value: 'mac' }, { label: 'Host Name', value: 'hostName' }], ll.chassisId,
+          llWrite((v) => ({ chassisId: v }), 'Set the chassis ID'), 'Chassis ID advertisement'), sig: 'ch:' + ll.chassisId }),
+      llNum('medFastStart', 'Fast Start Repeat Count', 'LLDP-MED: how many frames a port sends, one a second, when a phone or other LLDP-MED device is plugged in.', 1, 10, 3, 'times')
+    ]));
+    if (llOff && !s._ktReconcile) body.appendChild(offNote('Turn on LLDP to set its timers, chassis ID and LLDP-MED fast start',
+      [ll.txInterval != null && ll.txInterval !== 30 && 'advertise every ' + ll.txInterval + ' s', ll.holdMultiplier != null && ll.holdMultiplier !== 4 && 'hold multiplier ' + ll.holdMultiplier,
+        ll.chassisId === 'hostName' && 'host name as chassis ID']));
     sub('CDP', 'For every port.');
     mountSettings(body, s, p, 'ports:cdp', [
       settingRow('global:cdp', 'CDP', 'The same as LLDP, in Cisco\u2019s own protocol. IP phones use it to find the voice VLAN.',

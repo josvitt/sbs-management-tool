@@ -120,7 +120,7 @@
       vlans: ['Mode', 'VLAN', 'Tagged VLANs'],
       poe: ['PoE', 'Drawing', 'Priority', 'Limit'],
       security: ['802.1X', 'Port lock', 'Storm control', 'DHCP snooping', 'ARP inspection'],
-      stp: ['Spanning tree', 'PortFast', 'BPDU guard', 'Cost', 'Role'],
+      stp: ['Spanning tree', 'PortFast', 'BPDU guard', 'Root guard', 'BPDU handling', 'Cost', 'Role'],
       qos: ['Trust', 'Rate limit in', 'Shaper out']
     }[view];
   }
@@ -164,13 +164,15 @@
           !x.trust ? wait : { v: x.trust.arp ? 'Trusted' : 'Not trusted' }];
       }
       case 'stp': {
-        if (x.stp === null) return [wait, wait, wait, wait, wait];
+        if (x.stp === null) return [wait, wait, wait, wait, wait, wait, wait];
         const r = x.stp;
-        if (!r) return [{ v: 'Not in the tree' }, none, none, none, none];
+        if (!r) return [{ v: 'Not in the tree' }, none, none, none, none, none, none];
         return [
           onOffCell(r.enabled !== false),
           { v: r.edge ? 'On' : (r.autoEdge ? 'Automatic' : 'Off') },
           onOffCell(!!r.bpduGuard),
+          onOffCell(!!r.rootGuard),
+          { v: STP_BPDU_WORDS[r.bpduHandling] || '\u2014' },
           { v: r.cost == null ? '\u2014' : String(r.cost) + (r.adminCost ? '' : ' (auto)'), mono: true },
           { v: x.st.up ? sentenceCase(STP_ROLE_WORDS[r.role] || r.role || '') || '\u2014' : 'No link' }];
       }
@@ -496,16 +498,23 @@
       const guard = leaveSelect([{ label: 'On', value: '1' }, { label: 'Off', value: '0' }]);
       sec.body.appendChild(field('Spanning tree', on));
       sec.body.appendChild(field('PortFast', edge));
+      const rootGuard = leaveSelect([{ label: 'On', value: '1' }, { label: 'Off', value: '0' }]);
+      const bpdu = leaveSelect(Object.keys(STP_BPDU_WORDS).map((k) => ({ label: STP_BPDU_WORDS[k], value: k })));
       sec.body.appendChild(field('BPDU guard', guard));
-      note('PortFast and BPDU guard are for ports with a computer, phone or printer on them. Leave both off on links to other switches.');
+      sec.body.appendChild(field('Root Guard', rootGuard));
+      sec.body.appendChild(field('BPDU Handling', bpdu));
+      note('PortFast and BPDU guard are for ports with a computer, phone or printer on them. Leave both off on links to other switches. ' +
+        'Root guard goes on ports toward switches that must never become the root. BPDU handling applies while spanning tree is off on the port.');
       apply.addEventListener('click', (e) => {
-        if (!on.value && !edge.value && !guard.value) { nothing(); return; }
+        if (!on.value && !edge.value && !guard.value && !rootGuard.value && !bpdu.value) { nothing(); return; }
         bulkRun(s, e.currentTarget, 'Change spanning tree', ports, (x) => {
           if (!x.stp) return Promise.resolve({ skip: true });
           const b = { target: s.target, port: x.stp.port };
           if (on.value) b.enabled = on.value === '1';
           if (edge.value) { b.edge = edge.value === 'on'; b.autoEdge = edge.value === 'auto'; }
           if (guard.value) b.bpduGuard = guard.value === '1';
+          if (rootGuard.value) b.rootGuard = rootGuard.value === '1';
+          if (bpdu.value) b.bpduHandling = bpdu.value;
           return sidePost('/api/stp/port', b).then(bulkOk);
         }, () => panelLoad(s, 'stpsettings'), done);
       });

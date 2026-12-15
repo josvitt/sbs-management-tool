@@ -13,7 +13,7 @@
  "expect": {
   "status": 200,
   "body": {
-   "at": 1797293601151,
+   "at": 1797288507146,
    "checks": {
     "alerts": [
      {
@@ -23,7 +23,7 @@
       "severity": "warning"
      }
     ],
-    "at": "2026-12-15T00:13:21.151Z",
+    "at": "2026-12-14T22:48:27.146Z",
     "scalars": {},
     "tables": {}
    },
@@ -6491,18 +6491,6 @@
       "value": 1
      }
     ],
-    "admin": {
-     "console": {
-      "auto": true,
-      "baud": 115200
-     },
-     "host": {
-      "defaultName": "R9xxxxxxxxxxxxxxxx",
-      "name": "R9xxxxxxxxxxxxxxxx",
-      "userDefined": false
-     },
-     "timeRanges": []
-    },
     "alerts": [
      {
       "area": "Config",
@@ -6694,633 +6682,7 @@
      "ok": true
     },
     "cdp": [],
-    "cdpsettings": {
-     "enabled": false,
-     "logGlobal": {
-      "duplex": true,
-      "native": true,
-      "voice": true
-     },
-     "ports": [
-      {
-       "enabled": true,
-       "ifIndex": 1,
-       "logDuplex": true,
-       "logNative": true,
-       "logVoice": true,
-       "stats": {
-        "badChecksum": 0,
-        "in": {
-         "total": 0,
-         "v1": 0,
-         "v2": 0
-        },
-        "otherErrors": 0,
-        "out": {
-         "total": 42,
-         "v1": 0,
-         "v2": 42
-        },
-        "overMax": 0
-       }
-      },
-      {
-       "enabled": true,
-       "ifIndex": 2,
-       "logDuplex": true,
-       "logNative": true,
-       "logVoice": true,
-       "stats": {
-        "badChecksum": 0,
-        "in": {
-         "total": 0,
-         "v1": 0,
-         "v2": 0
-        },
-        "otherErrors": 0,
-        "out": {
-         "total": 0,
-         "v1": 0,
-         "v2": 0
-        },
-        "overMax": 0
-       }
-      },
-      {
-       "enabled": true,
-       "ifIndex": 3,
-       "logDuplex": true,
-       "logNative": true,
-       "logVoice": true,
-       "stats": {
-        "badChecksum": 0,
-        "in": {
-         "total": 0,
-         "v1": 0,
-         "v2": 0
-        },
-        "otherErrors": 0,
-        "out": {
-         "total": 0,
-         "v1": 0,
-         "v2": 0
-        },
-        "overMax": 0
-       }
-      },
-      {
-       "enabled": true,
-       "ifIndex": 4,
-       "logDuplex": true,
-       "logNative": true,
-       "logVoice": true,
-       "stats": {
-        "badChecksum": 0,
-        "in": {
-         "total": 0,
-         "v1": 0,
-         "v2": 0
-        },
-        "otherErrors": 0,
-        "out": {
-         "total": 0,
-         "v1": 0,
-         "v2": 0
-        },
-        "overMax": 0
-       }
-      },
-      {
-       "enabled": true,
-       "ifIndex": 5,
-       "logDuplex": true,
-       "logNative": true,
-       "logVoice": true,
-       "stats": {
-        "badChecksum": 0,
-        "in": {
-         "total": 0,
-         "v1": 0,
-         "v2": 0
-        },
-        "otherErrors": 0,
-        "out": {
-         "total": 0,
-         "v1": 0,
-         "v2": 0
-        },
-        "overMax": 0
-       }
-      },
-      {
-       "enabled": true,
-       "ifIndex": 6,
-       "logDuplex": true,
-       "logNative": true,
-       "logVoice": true,
-       "stats": {
-        "badChecksum": 0,
-        "in": {
-         "total": 0,
-         "v1": 0,
-         "v2": 0
-        },
-        "otherErrors": 0,
-        "out": {
-         "total": 0,
-         "v1": 0,
-         "v2": 0
-        },
-        "overMax": 0
-       }
-      },
-      {
-       "enabled": true,
-       "ifIndex": 7,
-       "logDuplex": true,
-       "logNative": true,
-       "logVoice": true,
-       "stats": {
-        "badChecksum": 0,
-        "in": {
-         "total": 0,
-         "v1": 0,
-         "v2": 0
-        },
-        "otherErrors": 0,
-        "out": {
-         "total": 0,
-         "v1": 0,
-         "v2": 0
-        },
-        "overMax": 0
-       }
-      },
-      {
-       "enabled": true,
-       "ifIndex": 8,
-       "logDuplex": true,
-       "logNative": true,
-       "logVoice": true,
-       "stats": {
-        "badChecksum": 0,
-        "in": {
-         "total": 0,
-         "v1": 0,
-         "v2": 0
-        },
-        "otherErrors": 0,
-        "out": {
-         "total": 0,
-         "v1": 0,
-         "v2": 0
-        },
-        "overMax": 0
-       }
-      },
-      {
-       "enabled": true,
-       "ifIndex": 9,
-       "logDuplex": true,
-       "logNative": true,
-       "logVoice": true,
-       "stats": {
-        "badChecksum": 0,
-        "in": {
-         "total": 0,
-         "v1": 0,
-         "v2": 0
-        },
-        "otherErrors": 0,
-        "out": {
-         "total": 0,
-         "v1": 0,
-         "v2": 0
-        },
-        "overMax": 0
-       }
-      },
-      {
-       "enabled": true,
-       "ifIndex": 10,
-       "logDuplex": true,
-       "logNative": true,
-       "logVoice": true,
-       "stats": {
-        "badChecksum": 0,
-        "in": {
-         "total": 0,
-         "v1": 0,
-         "v2": 0
-        },
-        "otherErrors": 0,
-        "out": {
-         "total": 0,
-         "v1": 0,
-         "v2": 0
-        },
-        "overMax": 0
-       }
-      },
-      {
-       "enabled": true,
-       "ifIndex": 11,
-       "logDuplex": true,
-       "logNative": true,
-       "logVoice": true,
-       "stats": {
-        "badChecksum": 0,
-        "in": {
-         "total": 0,
-         "v1": 0,
-         "v2": 0
-        },
-        "otherErrors": 0,
-        "out": {
-         "total": 0,
-         "v1": 0,
-         "v2": 0
-        },
-        "overMax": 0
-       }
-      },
-      {
-       "enabled": true,
-       "ifIndex": 12,
-       "logDuplex": true,
-       "logNative": true,
-       "logVoice": true,
-       "stats": {
-        "badChecksum": 0,
-        "in": {
-         "total": 0,
-         "v1": 0,
-         "v2": 0
-        },
-        "otherErrors": 0,
-        "out": {
-         "total": 0,
-         "v1": 0,
-         "v2": 0
-        },
-        "overMax": 0
-       }
-      },
-      {
-       "enabled": true,
-       "ifIndex": 13,
-       "logDuplex": true,
-       "logNative": true,
-       "logVoice": true,
-       "stats": {
-        "badChecksum": 0,
-        "in": {
-         "total": 0,
-         "v1": 0,
-         "v2": 0
-        },
-        "otherErrors": 0,
-        "out": {
-         "total": 0,
-         "v1": 0,
-         "v2": 0
-        },
-        "overMax": 0
-       }
-      },
-      {
-       "enabled": true,
-       "ifIndex": 14,
-       "logDuplex": true,
-       "logNative": true,
-       "logVoice": true,
-       "stats": {
-        "badChecksum": 0,
-        "in": {
-         "total": 0,
-         "v1": 0,
-         "v2": 0
-        },
-        "otherErrors": 0,
-        "out": {
-         "total": 0,
-         "v1": 0,
-         "v2": 0
-        },
-        "overMax": 0
-       }
-      },
-      {
-       "enabled": true,
-       "ifIndex": 15,
-       "logDuplex": true,
-       "logNative": true,
-       "logVoice": true,
-       "stats": {
-        "badChecksum": 0,
-        "in": {
-         "total": 0,
-         "v1": 0,
-         "v2": 0
-        },
-        "otherErrors": 0,
-        "out": {
-         "total": 0,
-         "v1": 0,
-         "v2": 0
-        },
-        "overMax": 0
-       }
-      },
-      {
-       "enabled": true,
-       "ifIndex": 16,
-       "logDuplex": true,
-       "logNative": true,
-       "logVoice": true,
-       "stats": {
-        "badChecksum": 0,
-        "in": {
-         "total": 0,
-         "v1": 0,
-         "v2": 0
-        },
-        "otherErrors": 0,
-        "out": {
-         "total": 0,
-         "v1": 0,
-         "v2": 0
-        },
-        "overMax": 0
-       }
-      },
-      {
-       "enabled": true,
-       "ifIndex": 17,
-       "logDuplex": true,
-       "logNative": true,
-       "logVoice": true,
-       "stats": {
-        "badChecksum": 0,
-        "in": {
-         "total": 0,
-         "v1": 0,
-         "v2": 0
-        },
-        "otherErrors": 0,
-        "out": {
-         "total": 0,
-         "v1": 0,
-         "v2": 0
-        },
-        "overMax": 0
-       }
-      },
-      {
-       "enabled": true,
-       "ifIndex": 18,
-       "logDuplex": true,
-       "logNative": true,
-       "logVoice": true,
-       "stats": {
-        "badChecksum": 0,
-        "in": {
-         "total": 0,
-         "v1": 0,
-         "v2": 0
-        },
-        "otherErrors": 0,
-        "out": {
-         "total": 0,
-         "v1": 0,
-         "v2": 0
-        },
-        "overMax": 0
-       }
-      },
-      {
-       "enabled": true,
-       "ifIndex": 19,
-       "logDuplex": true,
-       "logNative": true,
-       "logVoice": true,
-       "stats": {
-        "badChecksum": 0,
-        "in": {
-         "total": 0,
-         "v1": 0,
-         "v2": 0
-        },
-        "otherErrors": 0,
-        "out": {
-         "total": 0,
-         "v1": 0,
-         "v2": 0
-        },
-        "overMax": 0
-       }
-      },
-      {
-       "enabled": true,
-       "ifIndex": 20,
-       "logDuplex": true,
-       "logNative": true,
-       "logVoice": true,
-       "stats": {
-        "badChecksum": 0,
-        "in": {
-         "total": 0,
-         "v1": 0,
-         "v2": 0
-        },
-        "otherErrors": 0,
-        "out": {
-         "total": 0,
-         "v1": 0,
-         "v2": 0
-        },
-        "overMax": 0
-       }
-      },
-      {
-       "enabled": true,
-       "ifIndex": 21,
-       "logDuplex": true,
-       "logNative": true,
-       "logVoice": true,
-       "stats": {
-        "badChecksum": 0,
-        "in": {
-         "total": 0,
-         "v1": 0,
-         "v2": 0
-        },
-        "otherErrors": 0,
-        "out": {
-         "total": 0,
-         "v1": 0,
-         "v2": 0
-        },
-        "overMax": 0
-       }
-      },
-      {
-       "enabled": true,
-       "ifIndex": 22,
-       "logDuplex": true,
-       "logNative": true,
-       "logVoice": true,
-       "stats": {
-        "badChecksum": 0,
-        "in": {
-         "total": 0,
-         "v1": 0,
-         "v2": 0
-        },
-        "otherErrors": 0,
-        "out": {
-         "total": 0,
-         "v1": 0,
-         "v2": 0
-        },
-        "overMax": 0
-       }
-      },
-      {
-       "enabled": true,
-       "ifIndex": 23,
-       "logDuplex": true,
-       "logNative": true,
-       "logVoice": true,
-       "stats": {
-        "badChecksum": 0,
-        "in": {
-         "total": 0,
-         "v1": 0,
-         "v2": 0
-        },
-        "otherErrors": 0,
-        "out": {
-         "total": 0,
-         "v1": 0,
-         "v2": 0
-        },
-        "overMax": 0
-       }
-      },
-      {
-       "enabled": true,
-       "ifIndex": 24,
-       "logDuplex": true,
-       "logNative": true,
-       "logVoice": true,
-       "stats": {
-        "badChecksum": 0,
-        "in": {
-         "total": 1957,
-         "v1": 0,
-         "v2": 1957
-        },
-        "otherErrors": 0,
-        "out": {
-         "total": 1958,
-         "v1": 0,
-         "v2": 1958
-        },
-        "overMax": 0
-       }
-      },
-      {
-       "enabled": true,
-       "ifIndex": 49,
-       "logDuplex": true,
-       "logNative": true,
-       "logVoice": true,
-       "stats": {
-        "badChecksum": 0,
-        "in": {
-         "total": 0,
-         "v1": 0,
-         "v2": 0
-        },
-        "otherErrors": 0,
-        "out": {
-         "total": 0,
-         "v1": 0,
-         "v2": 0
-        },
-        "overMax": 0
-       }
-      },
-      {
-       "enabled": true,
-       "ifIndex": 50,
-       "logDuplex": true,
-       "logNative": true,
-       "logVoice": true,
-       "stats": {
-        "badChecksum": 0,
-        "in": {
-         "total": 0,
-         "v1": 0,
-         "v2": 0
-        },
-        "otherErrors": 0,
-        "out": {
-         "total": 0,
-         "v1": 0,
-         "v2": 0
-        },
-        "overMax": 0
-       }
-      },
-      {
-       "enabled": true,
-       "ifIndex": 51,
-       "logDuplex": true,
-       "logNative": true,
-       "logVoice": true,
-       "stats": {
-        "badChecksum": 0,
-        "in": {
-         "total": 0,
-         "v1": 0,
-         "v2": 0
-        },
-        "otherErrors": 0,
-        "out": {
-         "total": 0,
-         "v1": 0,
-         "v2": 0
-        },
-        "overMax": 0
-       }
-      },
-      {
-       "enabled": true,
-       "ifIndex": 52,
-       "logDuplex": true,
-       "logNative": true,
-       "logVoice": true,
-       "stats": {
-        "badChecksum": 0,
-        "in": {
-         "total": 0,
-         "v1": 0,
-         "v2": 0
-        },
-        "otherErrors": 0,
-        "out": {
-         "total": 0,
-         "v1": 0,
-         "v2": 0
-        },
-        "overMax": 0
-       }
-      }
-     ]
-    },
-    "collectedAt": "2026-12-15T00:13:20.924Z",
+    "collectedAt": "2026-12-14T22:48:26.906Z",
     "complete": true,
     "dhcp": {
      "relay": {
@@ -13492,14 +12854,6 @@
       }
      }
     ],
-    "mactables": {
-     "aging": {
-      "max": 375,
-      "min": 10,
-      "seconds": 300
-     },
-     "reserved": []
-    },
     "maint": {
      "reboot": {
       "inSeconds": null,
@@ -16997,7 +16351,12 @@
       "now": false
      },
      "lldp": {
+      "chassisId": "mac",
       "enabled": true,
+      "frames": "filtering",
+      "holdMultiplier": 4,
+      "medFastStart": 3,
+      "notifyInterval": 5,
       "ports": [
        {
         "admin": "txAndRx",
@@ -17727,7 +17086,10 @@
          ]
         }
        }
-      ]
+      ],
+      "reinitDelay": 2,
+      "txDelay": 2,
+      "txInterval": 30
      },
      "loopback": {
       "enabled": null,
@@ -20256,7 +19618,7 @@
       ]
      }
     },
-    "previousElapsedMs": 247,
+    "previousElapsedMs": 227,
     "product": {
      "detected": true,
      "features": {
@@ -29655,8 +29017,8 @@
      }
     ],
     "readStats": {
-     "ms": 226,
-     "requests": 656,
+     "ms": 240,
+     "requests": 639,
      "settings": true
     },
     "routeTable": [
@@ -32717,20 +32079,14 @@
      "instances": [],
      "loopbackGuard": false,
      "mode": "rapid-pvst",
-     "mstp": {
-      "instances": [],
-      "istMaster": "32768-00:00:5e:00:53:01",
-      "maxHops": 20,
-      "name": "00:00:5e:00:53:01",
-      "remainingHops": 20,
-      "revision": 0
-     },
+     "pathCost": "long",
      "pathCostDefault": 2,
      "ports": [
       {
        "adminCost": 0,
        "autoEdge": true,
        "bpduGuard": false,
+       "bpduHandling": "global",
        "cost": 20000,
        "edge": false,
        "enabled": true,
@@ -32748,6 +32104,7 @@
        "adminCost": 0,
        "autoEdge": true,
        "bpduGuard": false,
+       "bpduHandling": "global",
        "cost": 20000,
        "edge": false,
        "enabled": true,
@@ -32765,6 +32122,7 @@
        "adminCost": 0,
        "autoEdge": true,
        "bpduGuard": false,
+       "bpduHandling": "global",
        "cost": 2000000,
        "edge": false,
        "enabled": true,
@@ -32782,6 +32140,7 @@
        "adminCost": 0,
        "autoEdge": true,
        "bpduGuard": false,
+       "bpduHandling": "global",
        "cost": 2000000,
        "edge": false,
        "enabled": true,
@@ -32799,6 +32158,7 @@
        "adminCost": 0,
        "autoEdge": true,
        "bpduGuard": false,
+       "bpduHandling": "global",
        "cost": 2000000,
        "edge": false,
        "enabled": true,
@@ -32816,6 +32176,7 @@
        "adminCost": 0,
        "autoEdge": true,
        "bpduGuard": false,
+       "bpduHandling": "global",
        "cost": 2000000,
        "edge": false,
        "enabled": true,
@@ -32833,6 +32194,7 @@
        "adminCost": 0,
        "autoEdge": true,
        "bpduGuard": false,
+       "bpduHandling": "global",
        "cost": 2000000,
        "edge": false,
        "enabled": true,
@@ -32850,6 +32212,7 @@
        "adminCost": 0,
        "autoEdge": true,
        "bpduGuard": false,
+       "bpduHandling": "global",
        "cost": 2000000,
        "edge": false,
        "enabled": true,
@@ -32867,6 +32230,7 @@
        "adminCost": 0,
        "autoEdge": true,
        "bpduGuard": false,
+       "bpduHandling": "global",
        "cost": 2000000,
        "edge": false,
        "enabled": true,
@@ -32884,6 +32248,7 @@
        "adminCost": 0,
        "autoEdge": true,
        "bpduGuard": false,
+       "bpduHandling": "global",
        "cost": 2000000,
        "edge": false,
        "enabled": true,
@@ -32901,6 +32266,7 @@
        "adminCost": 0,
        "autoEdge": true,
        "bpduGuard": false,
+       "bpduHandling": "global",
        "cost": 2000000,
        "edge": false,
        "enabled": true,
@@ -32918,6 +32284,7 @@
        "adminCost": 0,
        "autoEdge": true,
        "bpduGuard": false,
+       "bpduHandling": "global",
        "cost": 2000000,
        "edge": false,
        "enabled": false,
@@ -32935,6 +32302,7 @@
        "adminCost": 0,
        "autoEdge": true,
        "bpduGuard": false,
+       "bpduHandling": "global",
        "cost": 2000000,
        "edge": false,
        "enabled": true,
@@ -32952,6 +32320,7 @@
        "adminCost": 0,
        "autoEdge": true,
        "bpduGuard": false,
+       "bpduHandling": "global",
        "cost": 2000000,
        "edge": false,
        "enabled": true,
@@ -32969,6 +32338,7 @@
        "adminCost": 0,
        "autoEdge": true,
        "bpduGuard": false,
+       "bpduHandling": "global",
        "cost": 2000000,
        "edge": false,
        "enabled": true,
@@ -32986,6 +32356,7 @@
        "adminCost": 0,
        "autoEdge": true,
        "bpduGuard": false,
+       "bpduHandling": "global",
        "cost": 2000000,
        "edge": false,
        "enabled": true,
@@ -33003,6 +32374,7 @@
        "adminCost": 0,
        "autoEdge": true,
        "bpduGuard": false,
+       "bpduHandling": "global",
        "cost": 2000000,
        "edge": false,
        "enabled": true,
@@ -33020,6 +32392,7 @@
        "adminCost": 0,
        "autoEdge": true,
        "bpduGuard": false,
+       "bpduHandling": "global",
        "cost": 2000000,
        "edge": false,
        "enabled": true,
@@ -33037,6 +32410,7 @@
        "adminCost": 0,
        "autoEdge": true,
        "bpduGuard": false,
+       "bpduHandling": "global",
        "cost": 2000000,
        "edge": false,
        "enabled": true,
@@ -33054,6 +32428,7 @@
        "adminCost": 0,
        "autoEdge": true,
        "bpduGuard": false,
+       "bpduHandling": "global",
        "cost": 2000000,
        "edge": false,
        "enabled": true,
@@ -33071,6 +32446,7 @@
        "adminCost": 0,
        "autoEdge": true,
        "bpduGuard": false,
+       "bpduHandling": "global",
        "cost": 2000000,
        "edge": false,
        "enabled": true,
@@ -33088,6 +32464,7 @@
        "adminCost": 0,
        "autoEdge": true,
        "bpduGuard": false,
+       "bpduHandling": "global",
        "cost": 2000000,
        "edge": false,
        "enabled": true,
@@ -33105,6 +32482,7 @@
        "adminCost": 0,
        "autoEdge": true,
        "bpduGuard": false,
+       "bpduHandling": "global",
        "cost": 2000000,
        "edge": false,
        "enabled": true,
@@ -33122,6 +32500,7 @@
        "adminCost": 0,
        "autoEdge": true,
        "bpduGuard": false,
+       "bpduHandling": "global",
        "cost": 2000000,
        "edge": false,
        "enabled": true,
@@ -33139,6 +32518,7 @@
        "adminCost": 0,
        "autoEdge": true,
        "bpduGuard": false,
+       "bpduHandling": "global",
        "cost": 2000000,
        "edge": false,
        "enabled": true,
@@ -33156,6 +32536,7 @@
        "adminCost": 0,
        "autoEdge": true,
        "bpduGuard": false,
+       "bpduHandling": "global",
        "cost": 2000000,
        "edge": false,
        "enabled": true,
@@ -33173,6 +32554,7 @@
        "adminCost": 0,
        "autoEdge": true,
        "bpduGuard": false,
+       "bpduHandling": "global",
        "cost": 2000000,
        "edge": false,
        "enabled": true,
@@ -33190,6 +32572,7 @@
        "adminCost": 0,
        "autoEdge": true,
        "bpduGuard": false,
+       "bpduHandling": "global",
        "cost": 2000000,
        "edge": false,
        "enabled": true,
@@ -33207,6 +32590,7 @@
        "adminCost": 0,
        "autoEdge": true,
        "bpduGuard": false,
+       "bpduHandling": "global",
        "cost": 20000,
        "edge": false,
        "enabled": true,
@@ -33224,9 +32608,9 @@
      "priority": 32768,
      "supportedType": 3,
      "timers": {
-      "forwardDelay": 1500,
-      "helloTime": 200,
-      "maxAge": 2000
+      "forwardDelay": 15,
+      "helloTime": 2,
+      "maxAge": 20
      },
      "type": null,
      "vlans": []
