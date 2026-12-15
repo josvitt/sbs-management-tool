@@ -24,7 +24,7 @@ func TestPortPopupEveryTab(t *testing.T) {
 		{"Green Ethernet", "Energy saving (EEE)"},
 		{"VLANs", "Access VLAN"},
 		{"Discovery", "What LLDP sends"},
-		{"Spanning tree", "Port priority"},
+		{"Spanning tree", "Edge port"},
 		{"Security", "Port control"},
 		{"QoS", "Queue shapers"},
 		{"ACL", "Input IPv4 or MAC ACL"},

@@ -46,13 +46,13 @@ func TestArmedButtonSaysWhatItDoes(t *testing.T) {
 func TestAnErrorStaysUnderItsButton(t *testing.T) {
 	p := open(t, relay()...)
 	openSection(p, "IPv4 Configuration", "DHCP Snooping/Relay")
-	p.GetByRole("textbox", Name("Server address")).Fill("192.0.2.300")
+	p.GetByRole("textbox", Name("DHCP server IP address")).Fill("192.0.2.300")
 	p.GetByRole("button", Name("Add server")).Click()
 	said := p.GetByRole("alert").Filter(HasText("Give the server as an IPv4 address like 192.0.2.67."))
 	said.ToBeVisible()
 	said.ToHaveClass(R(`sw-err`))
 	// It goes when the next button is pressed, not on a timer.
-	p.GetByRole("textbox", Name("Server address")).Fill("192.0.2.67")
+	p.GetByRole("textbox", Name("DHCP server IP address")).Fill("192.0.2.67")
 	p.GetByRole("button", Name("Add server")).Click()
 	said.ToHaveCount(0)
 }

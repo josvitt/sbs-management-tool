@@ -42,7 +42,7 @@ func TestDHCPRelayAddsAServerAndAVLAN(t *testing.T) {
 	p := open(t, relay()...)
 	openSection(p, "IPv4 Configuration", "DHCP Snooping/Relay")
 	p.GetByRole("row", Name(R(`^192\.0\.2\.3`))).ToBeVisible()
-	p.GetByRole("textbox", Name("Server address")).Fill("192.0.2.67")
+	p.GetByRole("textbox", Name("DHCP server IP address")).Fill("192.0.2.67")
 	p.GetByRole("button", Name("Add server")).Click()
 	p.GetByRole("row", Name(R(`^192\.0\.2\.67`))).ToBeVisible()
 
@@ -54,7 +54,7 @@ func TestDHCPRelayAddsAServerAndAVLAN(t *testing.T) {
 func TestDHCPRelayRefusesABadServer(t *testing.T) {
 	p := open(t, relay()...)
 	openSection(p, "IPv4 Configuration", "DHCP Snooping/Relay")
-	p.GetByRole("textbox", Name("Server address")).Fill("192.0.2.300")
+	p.GetByRole("textbox", Name("DHCP server IP address")).Fill("192.0.2.300")
 	p.GetByRole("button", Name("Add server")).Click()
 	p.GetByText("Give the server as an IPv4 address like 192.0.2.67.").ToBeVisible()
 }
@@ -64,16 +64,16 @@ func TestDoSProtectionModeAndRange(t *testing.T) {
 	openSection(p, "Security", "Denial of Service Prevention", "Security Suite Settings")
 	// Hidden until on (MODULE-STANDARD A5): with DoS prevention off, only its mode shows.
 	p.GetByText("Choose which rules DoS prevention applies to see and change them.").ToBeVisible()
-	p.GetByRole("switch", Name("Drop SYN and FIN")).ToHaveCount(0)
+	p.GetByRole("switch", Name("Block SYN-FIN packets")).ToHaveCount(0)
 	p.GetByRole("textbox", Name("Mask")).ToHaveCount(0)
-	p.GetByRole("combobox", Name("DoS prevention")).SelectOption("switch-wide")
+	p.GetByRole("radio", Name("System-level prevention"), Exact()).Check()
 	p.GetByRole("row", Name(R(`^DoS prevention`))).GetByRole("button", Name("Set")).Click()
 	p.GetByText("Choose which rules DoS prevention applies to see and change them.").ToBeHidden()
-	p.GetByRole("switch", Name("Drop SYN and FIN")).ToBeVisible()
+	p.GetByRole("switch", Name("Block SYN-FIN packets")).ToBeVisible()
 
 	// The dropped source ranges are the switch's Martian Addresses page.
 	openSection(p, "Security", "Denial of Service Prevention", "Martian Addresses")
-	p.GetByRole("textbox", Name("Address"), Exact()).Fill("203.0.113.0")
+	p.GetByRole("textbox", Name("IP address"), Exact()).Fill("203.0.113.0")
 	p.GetByRole("textbox", Name("Mask")).Fill("255.255.255.0")
 	p.GetByRole("button", Name("Add range")).Click()
 	p.GetByRole("row", Name(R(`^203\.0\.113\.0 255\.255\.255\.0`))).ToBeVisible()
@@ -83,8 +83,8 @@ func TestDoSProtectionModeAndRange(t *testing.T) {
 func TestDoSOffNamesWhatItKeeps(t *testing.T) {
 	p := open(t, over(dos(), v(vendor+".120.10.0", tInt, 2), v(vendor+".120.2.1.2.1", tInt, 1))...)
 	openSection(p, "Security", "Denial of Service Prevention", "Security Suite Settings")
-	p.GetByText(R(`Kept for when it is on: SYN flood protection report only; Stacheldraht blocked\.`)).ToBeVisible()
-	p.GetByRole("combobox", Name("SYN flood protection")).ToHaveCount(0)
+	p.GetByText(R(`Kept for when it is on: SYN protection mode report; Stacheldraht blocked\.`)).ToBeVisible()
+	p.GetByRole("radiogroup", Name("SYN protection mode")).ToHaveCount(0)
 }
 
 // With DHCP relay off, its servers and VLANs are hidden and counted.
@@ -92,9 +92,9 @@ func TestDHCPRelayOffHidesItsServers(t *testing.T) {
 	p := open(t, over(relay(), v(vendor+".38.25.0", tInt, 2))...)
 	openSection(p, "IPv4 Configuration", "DHCP Snooping/Relay")
 	p.GetByText(R(`Turn on DHCP relay to choose its servers .* Kept for when it is on: 1 server; 1 VLAN set to relay\.`)).ToBeVisible()
-	p.GetByRole("textbox", Name("Server address")).ToHaveCount(0)
+	p.GetByRole("textbox", Name("DHCP server IP address")).ToHaveCount(0)
 	p.GetByRole("switch", Name("DHCP relay")).Click()
-	p.GetByRole("textbox", Name("Server address")).ToBeVisible()
+	p.GetByRole("textbox", Name("DHCP server IP address")).ToBeVisible()
 }
 
 // over is base with the values in top put in place of any it already holds.

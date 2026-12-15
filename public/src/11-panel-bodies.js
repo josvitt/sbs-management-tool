@@ -1090,9 +1090,9 @@
           }
           const facts = el('div', 'stp-facts');
           const pairs = [
-            ['Mode', stpModeWords(s, MODE_LABEL[mode] || mode) + (detect.disagrees && detect.reportedVersion
+            ['STP operation mode', stpModeWords(s, MODE_LABEL[mode] || mode) + (detect.disagrees && detect.reportedVersion
               ? '  ·  the switch reports "' + detect.reportedVersion + '"' : '')],
-            ['This bridge', (sc('dot1dStpPriority') ? sc('dot1dStpPriority') + '  ' : '') + (sc('dot1dBaseBridgeAddress') || '')]
+            ['Bridge ID', (sc('dot1dStpPriority') ? sc('dot1dStpPriority') + '  ' : '') + (sc('dot1dBaseBridgeAddress') || '')]
           ];
           if (mode === 'mstp') {
             pairs.push(['MST region', sc('rldot1sMstpConfigurationName')],
@@ -1100,9 +1100,9 @@
               ['Max hops', sc('rldot1sMstpDesignatedMaxHopes')]);
           }
           if (!perInstance) {
-            pairs.push(['Root bridge', sc('dot1dStpDesignatedRoot')], ['Root port', sc('dot1dStpRootPort')],
-              ['Cost to root', sc('dot1dStpRootCost')], ['Topology changes', sc('dot1dStpTopChanges')],
-              ['Last change', sc('dot1dStpTimeSinceTopologyChange')],
+            pairs.push(['Root bridge ID', sc('dot1dStpDesignatedRoot')], ['Root port', sc('dot1dStpRootPort')],
+              ['Root path cost', sc('dot1dStpRootCost')], ['Topology changes counts', sc('dot1dStpTopChanges')],
+              ['Last topology change', sc('dot1dStpTimeSinceTopologyChange')],
               ['Timers in force', [sc('dot1dStpHelloTime') && 'hello ' + sc('dot1dStpHelloTime'),
                 sc('dot1dStpMaxAge') && 'max age ' + sc('dot1dStpMaxAge'),
                 sc('dot1dStpForwardDelay') && 'forward delay ' + sc('dot1dStpForwardDelay')].filter(Boolean).join('  ·  ')]);
@@ -1145,12 +1145,12 @@
             const tc = pick('rlBrgPvstOperVlanTopChanges', 'rldot1sMstpInstanceTopChanges');
             const ts = pick('rlBrgPvstOperVlanTimeSinceTopologyChange', 'rldot1sMstpInstanceTimeSinceTopologyChange');
             live(k + ':facts', wrap, 'stp-instance-facts', (kv) => kvRows(kv, [
-              ['Root ID', pick('rlBrgPvstOperVlanDesignatedRoot', 'rldot1sMstpInstanceDesignatedRoot')],
+              ['Root bridge ID', pick('rlBrgPvstOperVlanDesignatedRoot', 'rldot1sMstpInstanceDesignatedRoot')],
               ['Root port', amRoot ? '' : dv(inst.rootPort)],
-              ['Path cost', amRoot ? '' : pick('rlBrgPvstOperVlanRootCost', 'rldot1sMstpInstanceRootCost')],
-              ['Bridge priority', pick('rlBrgPvstOperVlanPriority', 'rldot1sMstpInstancePriority')],
+              ['Root path cost', amRoot ? '' : pick('rlBrgPvstOperVlanRootCost', 'rldot1sMstpInstanceRootCost')],
+              ['Priority', pick('rlBrgPvstOperVlanPriority', 'rldot1sMstpInstancePriority')],
               ['Timers', [hello && 'hello ' + hello, maxAge && 'max age ' + maxAge, fwd && 'forward delay ' + fwd].filter(Boolean).join('  ·  ')],
-              ['Topology changes', tc !== '' && tc !== undefined ? tc + (ts ? '  ·  last ' + ts : '') : undefined]
+              ['Topology changes counts', tc !== '' && tc !== undefined ? tc + (ts ? '  ·  last ' + ts : '') : undefined]
             ]));
             const { all, active, phantom } = instPorts(id);
             if (active.length) {

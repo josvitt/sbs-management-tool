@@ -10,7 +10,7 @@ func setAndReread(p *Page, button Locator) {
 func openSTP(t *testing.T) *Page {
 	p := open(t)
 	openSection(p, "Spanning Tree", "PVST", "PVST VLAN Settings")
-	p.GetByText("Priority per VLAN", Exact()).ToBeVisible()
+	p.GetByRole("columnheader", Name("VLAN ID")).ToBeVisible()
 	return p
 }
 
