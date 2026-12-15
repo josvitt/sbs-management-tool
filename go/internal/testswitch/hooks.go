@@ -55,6 +55,9 @@ func isNum(v Value, n int64) bool {
 // refused at once, as a switch that cannot reach this machine would fail
 // it, rather than left for the app's 90-second wait.
 func refuse(vbs []Varbind) string {
+	if why := fhsRefuse(vbs); why != "" {
+		return why
+	}
 	for _, vb := range vbs {
 		if tftpRe.MatchString(vb.OID) && isNum(vb.Value, 3) {
 			return "InconsistentValue: the recorded switch sends no files over TFTP"
@@ -73,6 +76,7 @@ func afterSet(s *Switch, vbs []Varbind) {
 	s.certsAfterSet(vbs)
 	s.mgmdAfterSet(vbs)
 	s.advsecAfterSet(vbs)
+	s.fhsAfterSet(vbs)
 	for _, vb := range vbs {
 		if vb.OID == sntpRestore && isNum(vb.Value, 1) {
 			s.restoreSntpServers()

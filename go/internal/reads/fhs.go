@@ -321,7 +321,25 @@ func (r *R) ReadFhs() (any, error) {
 			for _, c := range pc {
 				set[c.key] = fhsWords(c.words, w.Cols[c.c])
 			}
-			policies = append(policies, M{"feature": f.Key, "name": name, "builtin": fhsBuiltinPolicies[name], "settings": set})
+			pol := M{"feature": f.Key, "name": name, "builtin": fhsBuiltinPolicies[name], "settings": set}
+			// A policy of the lab's own: the VLANs it is attached to (its
+			// four lists, one GET; the built-ins' lists are the switch's).
+			if !fhsBuiltinPolicies[name] && fhsPolicyAttachable(f) {
+				oids := make([]string, 4)
+				for p := range oids {
+					oids[p] = fhsOID(f.N, "5.1."+strconv.Itoa(2+p)+"."+impliedIx(name))
+				}
+				if got, err := r.GetChunk(oids); err == nil {
+					lists := make([][]byte, 4)
+					for p := range lists {
+						if p < len(got) && !got[p].IsErr() {
+							lists[p], _ = got[p].Value.([]byte)
+						}
+					}
+					pol["vlans"] = vlansOfLists(lists)
+				}
+			}
+			policies = append(policies, pol)
 		}
 		for _, w := range rowsIn(tbl{fhsOID(f.N, "2.1"), []int{3, 4, 5, 6}}) {
 			if len(w.Index) < 2 {

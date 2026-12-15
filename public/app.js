@@ -1871,7 +1871,10 @@
     // the settings of each feature, its policies, the binding tables, the counters.
     { key: 'fhs', title: 'FHS Settings', page: 'fhs', needs: () => true },
     { key: 'fhspol', title: 'Policies', page: 'fhs', needs: () => true },
+    { key: 'fhsattvlan', title: 'FHS Policy Binding Table', page: 'fhsattvlan', untitled: true, needs: () => true },
+    { key: 'fhsattport', title: 'FHS Policy Binding Table', page: 'fhsattport', untitled: true, needs: () => true },
     { key: 'fhsbind', title: 'Neighbor Binding Table', page: 'fhsbind', needs: () => true },
+    { key: 'fhsstatus', title: 'FHS Status', page: 'fhsstatus', untitled: true, needs: () => true },
     { key: 'fhsstats', title: 'FHS Statistics', page: 'fhsstats', needs: () => true },
     // RADIUS Server, Dynamic Authorization Server, Key Management, SSD, SSH
     // Client, FIPS, the 802.1X extras and Certificate Settings (49-advsec.js),
@@ -3175,7 +3178,10 @@
     v6relayif: ['interfaces', 'vlans', 'portL2L3'],
     fhs: ['vlans'],
     fhspol: ['interfaces', 'vlans'],
+    fhsattvlan: ['vlans'],
+    fhsattport: ['interfaces', 'vlans'],
     fhsbind: ['interfaces'],
+    fhsstatus: ['interfaces', 'vlans'],
     fhsstats: ['interfaces'],
     rmon: ['interfaces'],
     sflow: ['interfaces'],
@@ -4081,7 +4087,7 @@
   // has no mounted keyed tables yet (caller should fall back to a full repaint).
   // panelIsConverted lists the keys that use keyed tables for every table they
   // render; a converted panel is safe to reconcile without a full repaint.
-  const KEYED_PANELS = new Set(['interfaces', 'hardware', 'auth', 'aaa', 'vlans', 'connected', 'routing', 'acl', 'snmpcfg', 'stp', 'capture', 'maint', 'system', 'portfeatures', 'stpsettings', 'security', 'multicast', 'qos', 'everyport', 'mirror', 'portchannels', 'flash', 'reboot', 'voice', 'dhcp', 'dos', 'fhs', 'fhspol', 'fhsbind', 'fhsstats', 'rmon', 'sflow', 'arp', 'swlog', 'restarts', 'signins', 'conns', 'nbchecks', 'acldenies', 'qdrops', 'stormdrops', 'tcam', 'poedetail', 'access', 'poemain', 'medpolicy', 'portutil', 'ifstats', 'etherlike', 'gvrpstats', 'eapstats', 'rmonstats', 'sflowstats', 'bufstats', 'singlepol', 'aggpol', 'sysset', 'consoleset', 'timerange', 'recurring', 'macaging', 'macreserved', 'cdpif', 'cdplocal', 'cdpstats', 'sptprops', 'spttypes', 'sptif', 'mstpprops', 'mstpinst', 'mstpif', 'mstpvlan', 'bluetooth', 'cbd', 'bonjour', 'autovoice', 'asvgen', 'asvif', 'qosbw', 'qosqshape', 'snmpfilter', 'ripprops', 'ripset', 'ripstats', 'rippeers', 'stdacl', 'stdaclsrc', 'arpproxy', 'routemaps', 'rmbind', 'pbroutes', 'ipdtmap', 'ipdtset', 'opt82', 'udprelay', 'dhcpsprops', 'dhcpspools', 'dhcpsexcl', 'dhcpshosts', 'dhcpsopts', 'dhcpsbind', 'dot1xhosts']);
+  const KEYED_PANELS = new Set(['interfaces', 'hardware', 'auth', 'aaa', 'vlans', 'connected', 'routing', 'acl', 'snmpcfg', 'stp', 'capture', 'maint', 'system', 'portfeatures', 'stpsettings', 'security', 'multicast', 'qos', 'everyport', 'mirror', 'portchannels', 'flash', 'reboot', 'voice', 'dhcp', 'dos', 'fhs', 'fhspol', 'fhsattvlan', 'fhsattport', 'fhsbind', 'fhsstatus', 'fhsstats', 'rmon', 'sflow', 'arp', 'swlog', 'restarts', 'signins', 'conns', 'nbchecks', 'acldenies', 'qdrops', 'stormdrops', 'tcam', 'poedetail', 'access', 'poemain', 'medpolicy', 'portutil', 'ifstats', 'etherlike', 'gvrpstats', 'eapstats', 'rmonstats', 'sflowstats', 'bufstats', 'singlepol', 'aggpol', 'sysset', 'consoleset', 'timerange', 'recurring', 'macaging', 'macreserved', 'cdpif', 'cdplocal', 'cdpstats', 'sptprops', 'spttypes', 'sptif', 'mstpprops', 'mstpinst', 'mstpif', 'mstpvlan', 'bluetooth', 'cbd', 'bonjour', 'autovoice', 'asvgen', 'asvif', 'qosbw', 'qosqshape', 'snmpfilter', 'ripprops', 'ripset', 'ripstats', 'rippeers', 'stdacl', 'stdaclsrc', 'arpproxy', 'routemaps', 'rmbind', 'pbroutes', 'ipdtmap', 'ipdtset', 'opt82', 'udprelay', 'dhcpsprops', 'dhcpspools', 'dhcpsexcl', 'dhcpshosts', 'dhcpsopts', 'dhcpsbind', 'dot1xhosts']);
   // A converted panel may still have sections built on a full paint only (auth's
   // 802.1X editor). When a refresh changes a table those read, full-repaint
   // instead of reconciling.
@@ -7950,7 +7956,9 @@
     if (ADVSEC_PAGES[key]) { ADVSEC_PAGES[key](s, body, p); return; }
     if (key === 'fhs') { paintFhsPanel(s, body, p); return; }
     if (key === 'fhspol') { paintFhsPoliciesPanel(s, body, p); return; }
+    if (key === 'fhsattvlan' || key === 'fhsattport') { paintFhsAttachPanel(s, body, p, key); return; }
     if (key === 'fhsbind') { paintFhsBindingsPanel(s, body, p); return; }
+    if (key === 'fhsstatus') { paintFhsStatusPanel(s, body, p); return; }
     if (key === 'fhsstats') { paintFhsStatsPanel(s, body, p); return; }
     if (key === 'rmon') { paintRmonPanel(s, body, p); return; }
     if (key === 'sflow') { paintSflowPanel(s, body, p); return; }
@@ -12425,7 +12433,7 @@
   // Panels that draw from another panel's reader: panel key -> the reader's
   // keys. Multicast snooping sits with VLANs but is read with security;
   // Every port shows a column or two from each per-port reader.
-  const SHARES_READER = { multicast: ['security'], dos: ['security'], reboot: ['maint'], everyport: ['portfeatures', 'stpsettings', 'security', 'qos'], mirror: ['portfeatures'], rmon: ['monitor'], sflow: ['monitor'], swlog: ['logs'], restarts: ['logs', 'flash'], signins: ['logs'], conns: ['logs'], qdrops: ['watch'], stormdrops: ['watch'], tcam: ['watch'], poedetail: ['portfeatures'], poemain: ['phonepower'], medpolicy: ['phonepower'], nbchecks: ['neighbours'], acldenies: ['watch'], fhspol: ['fhs'], fhsbind: ['fhs'], fhsstats: ['fhs'], ifstats: ['stats'], etherlike: ['stats'], gvrpstats: ['stats'], eapstats: ['stats'], rmonstats: ['stats'], sflowstats: ['stats'], bufstats: ['capture'], singlepol: ['stats', 'qos'], aggpol: ['stats', 'qos'], sysset: ['admin'], consoleset: ['admin'], timerange: ['admin'], recurring: ['admin'], macaging: ['mactables'], macreserved: ['mactables'], cdpif: ['cdpsettings'], cdplocal: ['cdpsettings'], cdpstats: ['cdpsettings'], sptprops: ['smartport'], spttypes: ['smartport'], sptif: ['smartport'], mstpprops: ['stpsettings'], mstpinst: ['stpsettings'], mstpif: ['stpsettings'], mstpvlan: ['stpsettings'], bluetooth: ['adminextras'], cbd: ['adminextras'], bonjour: ['adminextras'], asvgen: ['asv'], asvif: ['asv'], qosbw: ['qos'], qosqshape: ['qos'], snmpfilter: ['snmpfilters'], ripprops: ['iprouting'], ripset: ['iprouting'], ripstats: ['iprouting'], rippeers: ['iprouting'], stdacl: ['iprouting'], stdaclsrc: ['iprouting'], arpproxy: ['iprouting'], routemaps: ['iprouting'], rmbind: ['iprouting'], pbroutes: ['iprouting'], ipdtmap: ['iprouting'], ipdtset: ['iprouting'], dhcpsprops: ['dhcpserver'], dhcpspools: ['dhcpserver'], dhcpsexcl: ['dhcpserver'], dhcpshosts: ['dhcpserver'], dhcpsopts: ['dhcpserver'], dhcpsbind: ['dhcpserver'], opt82: ['dhcpserver'], udprelay: ['dhcpserver'] };
+  const SHARES_READER = { multicast: ['security'], dos: ['security'], reboot: ['maint'], everyport: ['portfeatures', 'stpsettings', 'security', 'qos'], mirror: ['portfeatures'], rmon: ['monitor'], sflow: ['monitor'], swlog: ['logs'], restarts: ['logs', 'flash'], signins: ['logs'], conns: ['logs'], qdrops: ['watch'], stormdrops: ['watch'], tcam: ['watch'], poedetail: ['portfeatures'], poemain: ['phonepower'], medpolicy: ['phonepower'], nbchecks: ['neighbours'], acldenies: ['watch'], fhspol: ['fhs'], fhsattvlan: ['fhs'], fhsattport: ['fhs'], fhsbind: ['fhs'], fhsstatus: ['fhs'], fhsstats: ['fhs'], ifstats: ['stats'], etherlike: ['stats'], gvrpstats: ['stats'], eapstats: ['stats'], rmonstats: ['stats'], sflowstats: ['stats'], bufstats: ['capture'], singlepol: ['stats', 'qos'], aggpol: ['stats', 'qos'], sysset: ['admin'], consoleset: ['admin'], timerange: ['admin'], recurring: ['admin'], macaging: ['mactables'], macreserved: ['mactables'], cdpif: ['cdpsettings'], cdplocal: ['cdpsettings'], cdpstats: ['cdpsettings'], sptprops: ['smartport'], spttypes: ['smartport'], sptif: ['smartport'], mstpprops: ['stpsettings'], mstpinst: ['stpsettings'], mstpif: ['stpsettings'], mstpvlan: ['stpsettings'], bluetooth: ['adminextras'], cbd: ['adminextras'], bonjour: ['adminextras'], asvgen: ['asv'], asvif: ['asv'], qosbw: ['qos'], qosqshape: ['qos'], snmpfilter: ['snmpfilters'], ripprops: ['iprouting'], ripset: ['iprouting'], ripstats: ['iprouting'], rippeers: ['iprouting'], stdacl: ['iprouting'], stdaclsrc: ['iprouting'], arpproxy: ['iprouting'], routemaps: ['iprouting'], rmbind: ['iprouting'], pbroutes: ['iprouting'], ipdtmap: ['iprouting'], ipdtset: ['iprouting'], dhcpsprops: ['dhcpserver'], dhcpspools: ['dhcpserver'], dhcpsexcl: ['dhcpserver'], dhcpshosts: ['dhcpserver'], dhcpsopts: ['dhcpserver'], dhcpsbind: ['dhcpserver'], opt82: ['dhcpserver'], udprelay: ['dhcpserver'] };
 
   // Health-data panels that also draw a section from a reader: panel key ->
   // the reader's keys. Hardware shows the SFP modules from the watch reader.
@@ -21347,7 +21355,8 @@
           ['dossyn', 'SYN Filtering'], ['dosrate', 'SYN Rate Protection'], ['dosicmp', 'ICMP Filtering'], ['dosfrag', 'IP Fragments Filtering']] },
         { title: 'IP Source Guard', kids: [['ipsg', 'Properties'], ['ipsgif', 'Interface Settings'], ['ipsgdb', 'Binding Database']] },
         { title: 'ARP Inspection', kids: [['arpinsp', 'Properties'], ['arpif', 'Interface Settings'], ['arpacl', 'ARP Access Control'], ['arpvlan', 'VLAN Settings']] },
-        { title: 'IPv6 First Hop Security', kids: [['fhs', 'FHS Settings'], ['fhsbind', 'Neighbor Binding Table'], ['fhsstats', 'FHS Statistics']] },
+        { title: 'IPv6 First Hop Security', kids: [['fhs', 'FHS Settings'], ['fhsattvlan', 'Policy Attachment (VLAN)'], ['fhsattport', 'Policy Attachment (Port)'],
+          ['fhsbind', 'Neighbor Binding Table'], ['fhsstatus', 'FHS Status'], ['fhsstats', 'FHS Statistics']] },
         { title: 'Certificate Settings', kids: [['cacert', 'CA Certificate Settings'], ['carevoke', 'CA Certificate Revocation List']] }] },
       { title: 'Access Control', kids: [['aclmac', 'MAC-Based ACL'], ['acl', 'IPv4-Based ACL'], ['aclv6', 'IPv6-Based ACL'], ['aclif', 'IPv4 per Interface ACL']] },
       { title: 'Quality of Service', kids: [
@@ -21559,7 +21568,10 @@
     arpacl: { title: 'ARP Access Control' },
     arpvlan: { title: 'VLAN Settings' },
     fhs: { title: 'FHS Settings' },
+    fhsattvlan: { title: 'Policy Attachment (VLAN)' },
+    fhsattport: { title: 'Policy Attachment (Port)' },
     fhsbind: { title: 'Neighbor Binding Table' },
+    fhsstatus: { title: 'FHS Status' },
     fhsstats: { title: 'FHS Statistics' },
     aclmac: { title: 'MAC-Based ACL' },
     acl: { title: 'IPv4-Based ACL' },
@@ -22659,6 +22671,9 @@
     aclif: 'acl ace access-list permit deny filter interface port rules',
     pvstif: 'pvst stp spanning tree port cost priority designated',
     pvstincon: 'pvst stp spanning tree inconsistent blocked',
+    fhsattvlan: 'ipv6 first hop security fhs policy attach vlan raguard ra guard dhcpv6 guard nd inspection binding',
+    fhsattport: 'ipv6 first hop security fhs policy attach port interface raguard ra guard dhcpv6 guard source guard',
+    fhsstatus: 'ipv6 first hop security fhs status active policy port vlan raguard',
     mcmac: 'multicast static group mac bridge',
     mcip: 'multicast static group ip igmp bridge',
     stpif: 'stp portfast bpdu guard edge port cost',
@@ -25187,7 +25202,6 @@
     { label: 'Autoconfiguration and DHCPv6', value: 'autoconfig-dhcp' },
     { label: 'Autoconfiguration, manual and DHCPv6', value: 'all' }
   ];
-  const FHS_SETTING_WORDS = { inherit: 'Switch setting', on: 'On', off: 'Off' };
   const FHS_COUNTER_WORDS = {
     ra: 'Router advertisements', rs: 'Router solicitations', na: 'Neighbor advertisements', ns: 'Neighbor solicitations', redirect: 'Redirects',
     dhcpAdvertise: 'DHCPv6 advertise', dhcpReply: 'DHCPv6 reply', dhcpReconfigure: 'DHCPv6 reconfigure', dhcpRelayReply: 'DHCPv6 relay reply',
@@ -25341,35 +25355,302 @@
     }
   }
 
-  // ---- Policies and where they are attached ----
+  // ---- Policies, and the Policy Attachment (VLAN) and (Port) pages ----
 
+  // The switch's names for the features on its policy pages ("Policy Type").
+  const FHS_TYPE_WORDS = { fhs: 'FHS', raGuard: 'RA Guard', dhcpGuard: 'DHCPv6 Guard', ndInspection: 'ND Inspection', binding: 'Neighbor Binding', sourceGuard: 'IPv6 Source Guard' };
+  const FHS_INHERIT = { label: 'Inherited', value: 'inherit' };
+  const FHS_ENABLE = [FHS_INHERIT, { label: 'Enable', value: 'on' }, { label: 'Disable', value: 'off' }];
+  // Each feature's policy settings, as the switch's Add policy dialog has
+  // them: choices (radio buttons), or a number with its "none" choice
+  // (none: the reader's raw value for it) and range.
+  const FHS_POLICY_FIELDS = {
+    fhs: [{ key: 'logDrop', label: 'Packet drop logging', opts: FHS_ENABLE }],
+    raGuard: [
+      { key: 'role', label: 'Device role', opts: [FHS_INHERIT, { label: 'Host', value: 'host' }, { label: 'Router', value: 'router' }] },
+      { key: 'managedFlag', label: 'Managed configuration flag', opts: [FHS_INHERIT, { label: 'No Verification', value: 'off' }, { label: 'On', value: 'must-be-on' }, { label: 'Off', value: 'must-be-off' }] },
+      { key: 'otherFlag', label: 'Other configuration flag', opts: [FHS_INHERIT, { label: 'No Verification', value: 'off' }, { label: 'On', value: 'must-be-on' }, { label: 'Off', value: 'must-be-off' }] },
+      { key: 'hopLimitMin', label: 'Minimal hop limit', none: 0, noneLabel: 'No Limit', min: 1, max: 255 },
+      { key: 'hopLimitMax', label: 'Maximal hop limit', none: 0, noneLabel: 'No Limit', min: 1, max: 255 },
+      { key: 'prefMin', label: 'Minimal router preference', opts: [FHS_INHERIT, { label: 'No Verification', value: 'off' }, { label: 'Low', value: 'low' }, { label: 'Medium', value: 'medium' }, { label: 'High', value: 'high' }] },
+      { key: 'prefMax', label: 'Maximal router preference', opts: [FHS_INHERIT, { label: 'No Verification', value: 'off' }, { label: 'Low', value: 'low' }, { label: 'Medium', value: 'medium' }, { label: 'High', value: 'high' }] }],
+    dhcpGuard: [
+      { key: 'role', label: 'Device role', opts: [FHS_INHERIT, { label: 'Client', value: 'client' }, { label: 'Server', value: 'server' }] },
+      { key: 'prefMin', label: 'Minimal preference', none: -2, noneLabel: 'No Verification', min: 0, max: 255 },
+      { key: 'prefMax', label: 'Maximal preference', none: -2, noneLabel: 'No Verification', min: 0, max: 255 }],
+    ndInspection: [
+      { key: 'role', label: 'Device role', opts: [FHS_INHERIT, { label: 'Host', value: 'host' }, { label: 'Router', value: 'router' }] },
+      { key: 'dropUnsecured', label: 'Drop unsecure', opts: FHS_ENABLE },
+      { key: 'secLevelMin', label: 'Minimal security level', none: -2, noneLabel: 'No Verification', min: 0, max: 7 },
+      { key: 'validateMac', label: 'Validate source MAC', opts: FHS_ENABLE }],
+    binding: [
+      { key: 'role', label: 'Device role', opts: [FHS_INHERIT, { label: 'Perimeter', value: 'perimeter' }, { label: 'Internal', value: 'internal' }] },
+      { key: 'logBinding', label: 'Logging binding', opts: FHS_ENABLE },
+      { key: 'prefixValidation', label: 'Address prefix validation', opts: FHS_ENABLE },
+      { key: 'addressConfig', label: 'Global address configuration', opts: [FHS_INHERIT, ...FHS_ADDR_OPTS], select: true },
+      { key: 'maxPerVlan', label: 'Max entries per VLAN', none: -2, noneLabel: 'Unlimited', min: 0, max: 65535 },
+      { key: 'maxPerPort', label: 'Max entries per interface', none: -2, noneLabel: 'Unlimited', min: 0, max: 65535 },
+      { key: 'maxPerMac', label: 'Max entries per MAC address', none: -2, noneLabel: 'Unlimited', min: 0, max: 65535 }],
+    sourceGuard: [{ key: 'trusted', label: 'Port trust', opts: [FHS_INHERIT, { label: 'Trusted', value: 'on' }, { label: 'Untrusted', value: 'off' }] }]
+  };
+  // The features a policy attaches to VLANs on (the switch's Policy
+  // Attachment (VLAN) page leaves IPv6 source guard out).
+  const FHS_VLAN_TYPES = ['fhs', 'raGuard', 'dhcpGuard', 'ndInspection', 'binding'];
+
+  /** A policy setting as read, for its field: 'inherit', 'none' or the value. */
+  function fhsPolicyValue(f, v) {
+    if (v == null || v === 'inherit' || v === -1) return 'inherit';
+    if (f.opts) return String(v);
+    return v === f.none ? 'none' : v;
+  }
+
+  /** A policy's settings in words, for its row: the ones it sets itself. */
   function fhsPolicyWords(pol) {
-    const st = pol.settings || {};
     const parts = [];
-    for (const [k, v] of Object.entries(st)) {
-      if (v === 'inherit' || v == null || v === -1) continue;
-      parts.push(k.replace(/([A-Z])/g, ' $1').toLowerCase() + ' ' + (FHS_SETTING_WORDS[v] || String(v)).toLowerCase());
+    for (const f of FHS_POLICY_FIELDS[pol.feature] || []) {
+      const v = fhsPolicyValue(f, (pol.settings || {})[f.key]);
+      if (v === 'inherit') continue;
+      const word = f.opts ? (f.opts.find((o) => o.value === v) || { label: v }).label : (v === 'none' ? f.noneLabel : String(v));
+      parts.push(f.label + ' ' + word.toLowerCase());
     }
-    return parts.length ? sentenceCase(parts.join(', ')) : 'Uses the switch settings';
+    return parts.length ? sentenceCase(parts.join(', ').toLowerCase()) : 'Uses the switch settings';
+  }
+
+  /** One policy setting's control in the Add or Edit dialog, and its reader. */
+  function fhsPolicyField(sec, f, cur) {
+    if (f.opts) {
+      if (f.select) {
+        const sel = selectInput(f.opts, cur);
+        sel.setAttribute('aria-label', f.label);
+        sec.body.appendChild(field(f.label, sel));
+        return () => sel.value;
+      }
+      const pick = choicePick(f.opts, cur, f.label);
+      sec.body.appendChild(field(f.label, pick.node));
+      return () => pick.value();
+    }
+    const mode = cur === 'inherit' || cur === 'none' ? cur : 'user';
+    const pick = choicePick([FHS_INHERIT, { label: f.noneLabel, value: 'none' }, { label: 'User Defined', value: 'user' }], mode, f.label);
+    const box = numberBox(mode === 'user' ? cur : '', f.min, f.max, f.label + ' value');
+    box.disabled = mode !== 'user';
+    pick.onChange((v) => { box.disabled = v !== 'user'; if (v === 'user') box.focus(); });
+    sec.body.appendChild(field(f.label, pick.node));
+    sec.body.appendChild(numberField('', box));
+    return () => {
+      const v = pick.value();
+      if (v !== 'user') return v;
+      const n = Number(box.value);
+      if (box.value.trim() === '' || !Number.isInteger(n) || n < f.min || n > f.max) throw new Error(f.label + ' is a whole number from ' + f.min + ' to ' + f.max + '.');
+      return n;
+    };
+  }
+
+  // The Add (pol null) or Edit dialog of a policy.
+  function fhsPolicyForm(s, pol, pane, feature) {
+    const sec = formSection(pol ? FHS_TYPE_WORDS[pol.feature] + ' policy ' + pol.name : 'Policy');
+    pane.appendChild(sec.sec);
+    let type = pol ? pol.feature : (feature || 'raGuard');
+    const name = textInput(pol ? pol.name : '', 'e.g. router-port'); name.maxLength = 32; name.size = 24;
+    name.setAttribute('aria-label', 'Policy name');
+    if (pol) name.disabled = true;
+    const fieldsAt = el('div');
+    let readers = {};
+    const fill = () => {
+      clear(fieldsAt);
+      readers = {};
+      const fsec = { body: fieldsAt };
+      for (const f of FHS_POLICY_FIELDS[type] || []) readers[f.key] = fhsPolicyField(fsec, f, fhsPolicyValue(f, pol && (pol.settings || {})[f.key]));
+    };
+    if (!pol) {
+      const pick = selectInput(FHS_FEATURES.map((f) => ({ label: FHS_TYPE_WORDS[f.key], value: f.key })), type);
+      pick.setAttribute('aria-label', 'Policy type');
+      pick.addEventListener('change', () => { type = pick.value; fill(); });
+      sec.body.appendChild(field('Policy type', pick));
+    }
+    sec.body.appendChild(field('Policy name', name));
+    sec.body.appendChild(el('div', 'card-sub', 'Letters, digits, - _ and . only, up to 32. Inherited takes the switch-wide setting, or the VLAN’s policy on a port.'));
+    sec.body.appendChild(fieldsAt);
+    fill();
+    const { actions, apply } = applyActions(pol ? 'Apply' : 'Add');
+    apply.addEventListener('click', (e) => {
+      const n = name.value.trim();
+      if (!/^[A-Za-z0-9_.-]{1,32}$/.test(n)) { toast('A policy name is 1 to 32 letters, digits, - _ or . only.', 'error'); return; }
+      if (!pol && (n === 'port_default' || n === 'vlan_default')) { toast(n + ' is a built-in policy name.', 'error'); return; }
+      const set = {};
+      try { for (const [k, read] of Object.entries(readers)) set[k] = read(); } catch (err) { toast(err.message, 'error'); return; }
+      if (pol) for (const f of FHS_POLICY_FIELDS[type]) if (set[f.key] === fhsPolicyValue(f, (pol.settings || {})[f.key])) delete set[f.key];
+      if (pol && !Object.keys(set).length) { toast('Nothing changed.', 'error'); return; }
+      panelWrite('fhs', e.currentTarget, s, '/api/fhs/policy', { feature: type, name: n, set, create: !pol }, pol ? 'Apply' : 'Add the policy', closePopoutOf(pane));
+    });
+    pane.appendChild(actions);
   }
 
   function paintFhsPoliciesPanel(s, body, p) {
     const d = readerReady(s, body, p, 'fhs', 'the IPv6 first hop security policies');
     if (!d) return;
     if (d.supported === false) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'This switch does not answer for IPv6 first hop security.')); return; }
-    const title = (k) => (FHS_FEATURES.find((f) => f.key === k) || { title: k }).title;
-    const att = [...(d.vlanAttachments || []).map((a) => ({ key: 'v:' + a.feature + ':' + a.vlan, cells: [{ v: title(a.feature) }, { v: a.policy, mono: true }, { v: 'VLAN ' + vlanLabel(s, a.vlan) }] })),
-      ...(d.portAttachments || []).map((a) => ({ key: 'p:' + a.feature + ':' + a.ifIndex + ':' + a.policy, cells: [{ v: title(a.feature) }, { v: a.policy, mono: true },
-        { v: portNameOf(s, a.ifIndex) + ((a.vlans || []).length ? ', VLANs ' + a.vlans.join(', ') : '') }] }))];
-    const shape = String(att.length > 0);
-    if (s._ktReconcile && p._fhsAttShape !== shape) { s._ktStructural = true; return; }
-    p._fhsAttShape = shape;
-    mountInto(body, s, p, 'fhs:pol', ['Feature', 'Policy', 'Sets'], (d.policies || []).map((pol) => ({
+    if (!s._ktReconcile) {
+      setHeadActions(p, s.target ? headBtn('+ Add', () => openTabbedPopout(s, 'Add Policy',
+        [{ label: 'Policy', fill: (pane) => fhsPolicyForm(s, null, pane) }], []), 'Add a first hop security policy') : null);
+    }
+    mountInto(body, s, p, 'fhs:pol', ['Policy Type', 'Policy Name', 'Policy Settings', ''], (d.policies || []).map((pol) => ({
       key: pol.feature + ':' + pol.name,
-      cells: [{ v: title(pol.feature) }, { v: pol.name + (pol.builtin ? ' (built in)' : ''), mono: true }, { v: fhsPolicyWords(pol) }]
+      cells: [{ v: FHS_TYPE_WORDS[pol.feature] || pol.feature }, { v: pol.name, mono: true, tag: pol.builtin ? 'Default' : '' }, { v: fhsPolicyWords(pol) },
+        pol.builtin ? { v: '' } : { cellNode: actGroup([
+          actBtn('Edit', () => openTabbedPopout(s, FHS_TYPE_WORDS[pol.feature] + ' policy ' + pol.name,
+            [{ label: 'Policy', fill: (pane) => fhsPolicyForm(s, pol, pane) }], []), null, 'Change this policy’s settings'),
+          actBtnConfirm('Delete', (e) => panelWrite('fhs', e.currentTarget, s, '/api/fhs/policy/remove', { feature: pol.feature, name: pol.name }, 'Delete'),
+            'danger', 'Delete this policy', { confirmText: 'Tap again to delete' })]),
+        sig: 'pol:' + JSON.stringify(pol.settings) }]
     })));
-    if (!s._ktReconcile) body.appendChild(subHead('Policy Attachment', att.length ? nOf(att.length, 'attachment', 'attachments') : 'none: the built-in policies apply everywhere').node);
-    if (att.length) mountInto(body, s, p, 'fhs:att', ['Feature', 'Policy', 'Attached to'], att);
+  }
+
+  /** The lab's own policies of a feature, as choices. */
+  function fhsPolicyChoices(d, feature, builtins) {
+    return (d.policies || []).filter((pol) => pol.feature === feature && (builtins || !pol.builtin)).map((pol) => ({ label: pol.name, value: pol.name }));
+  }
+
+  // The Add (a null) or Edit dialog of a VLAN attachment: the policy's VLAN list.
+  function fhsAttachVlanForm(s, d, a, pane) {
+    const sec = formSection('Policy Attachment');
+    pane.appendChild(sec.sec);
+    let type = a ? a.feature : FHS_VLAN_TYPES.find((k) => fhsPolicyChoices(d, k).length) || 'raGuard';
+    const typePick = choicePick(FHS_VLAN_TYPES.map((k) => ({ label: FHS_TYPE_WORDS[k], value: k })), type, 'Policy type');
+    const nameAt = el('span');
+    let name = null;
+    const fillNames = () => {
+      clear(nameAt);
+      const opts = fhsPolicyChoices(d, type);
+      name = opts.length ? selectInput(opts, a ? a.name : opts[0].value) : null;
+      if (name) { name.setAttribute('aria-label', 'Policy name'); if (a) name.disabled = true; nameAt.appendChild(name); }
+      else nameAt.appendChild(el('span', 'card-sub', 'No ' + FHS_TYPE_WORDS[type] + ' policy yet: add one on FHS Settings.'));
+    };
+    typePick.onChange((v) => { type = v; fillNames(); });
+    if (a) for (const r of typePick.node.querySelectorAll('input')) r.disabled = true;
+    const list = textInput(a ? vlanRangeText(a.vlans) : '', 'e.g. 1,3,5-10'); list.size = 24;
+    list.setAttribute('aria-label', 'VLAN list');
+    sec.body.appendChild(field('Policy type', typePick.node));
+    sec.body.appendChild(field('Policy name', nameAt));
+    sec.body.appendChild(field('VLAN list', list));
+    sec.body.appendChild(el('div', 'card-sub', 'VLAN range, such as 1,3,5-10. The policy applies on these VLANs where the feature is on.'));
+    fillNames();
+    const { actions, apply } = applyActions(a ? 'Apply' : 'Add');
+    apply.addEventListener('click', (e) => {
+      if (!name) { toast('Add a ' + FHS_TYPE_WORDS[type] + ' policy first, on FHS Settings.', 'error'); return; }
+      const v = list.value.trim();
+      if (!/^\s*\d+(\s*-\s*\d+)?(\s*,\s*\d+(\s*-\s*\d+)?)*\s*$/.test(v)) { toast('The VLAN list is VLANs 1 to 4094, such as 1,3,5-10.', 'error'); return; }
+      const pol = (d.policies || []).find((x) => x.feature === type && x.name === name.value) || {};
+      const merged = a ? v : vlanRangeText([...(pol.vlans || []), ...v.split(',').flatMap((part) => {
+        const m = /^\s*(\d+)\s*(?:-\s*(\d+))?\s*$/.exec(part); const lo = Number(m[1]), hi = m[2] ? Number(m[2]) : lo;
+        return hi - lo > 4094 || lo > hi ? [] : Array.from({ length: hi - lo + 1 }, (_, i) => lo + i);
+      })]);
+      panelWrite('fhs', e.currentTarget, s, '/api/fhs/policy/vlans', { feature: type, name: name.value, vlans: merged }, a ? 'Apply' : 'Attach', closePopoutOf(pane));
+    });
+    pane.appendChild(actions);
+  }
+
+  // The Add (a null) or Edit dialog of a port attachment.
+  function fhsAttachPortForm(s, d, a, pane) {
+    const sec = formSection('Policy Attachment');
+    pane.appendChild(sec.sec);
+    const ports = ((s.health && s.health.interfaces) || []).map((x) => Number(x.index)).filter((i) => i > 0 && i < 2000).sort((x, y) => x - y);
+    const port = selectInput(ports.map((i) => ({ value: String(i), label: portNameOf(s, i) })), a ? String(a.ifIndex) : String(ports[0]));
+    port.setAttribute('aria-label', 'Interface');
+    if (a) port.disabled = true;
+    let type = a ? a.feature : 'raGuard';
+    const typePick = choicePick(FHS_FEATURES.map((f) => ({ label: FHS_TYPE_WORDS[f.key], value: f.key })), type, 'Policy type');
+    if (a) for (const r of typePick.node.querySelectorAll('input')) r.disabled = true;
+    const nameAt = el('span');
+    let name = null;
+    const fillNames = () => {
+      clear(nameAt);
+      const opts = fhsPolicyChoices(d, type, true);
+      name = opts.length ? selectInput(opts, a ? a.policy : opts[0].value) : null;
+      if (name) { name.setAttribute('aria-label', 'Policy name'); if (a) name.disabled = true; nameAt.appendChild(name); }
+      else nameAt.appendChild(el('span', 'card-sub', 'No ' + FHS_TYPE_WORDS[type] + ' policy yet: add one on FHS Settings.'));
+    };
+    typePick.onChange((v) => { type = v; fillNames(); });
+    const allNow = !a || a.allVlans;
+    const scope = choicePick([{ label: 'All VLANs', value: 'all' }, { label: 'User Defined', value: 'user' }], allNow ? 'all' : 'user', 'VLAN list');
+    const list = textInput(a && !a.allVlans ? vlanRangeText(a.vlans) : '', 'e.g. 1,3,5-10'); list.size = 24;
+    list.setAttribute('aria-label', 'VLAN list, user defined');
+    list.disabled = allNow;
+    scope.onChange((v) => { list.disabled = v !== 'user'; if (v === 'user') list.focus(); });
+    sec.body.appendChild(field('Interface', port));
+    sec.body.appendChild(field('Policy type', typePick.node));
+    sec.body.appendChild(field('Policy name', nameAt));
+    sec.body.appendChild(field('VLAN list', scope.node));
+    sec.body.appendChild(field('', list));
+    fillNames();
+    const { actions, apply } = applyActions(a ? 'Apply' : 'Add');
+    apply.addEventListener('click', (e) => {
+      if (!name) { toast('Add a ' + FHS_TYPE_WORDS[type] + ' policy first, on FHS Settings.', 'error'); return; }
+      let vlans = 'all';
+      if (scope.value() === 'user') {
+        vlans = list.value.trim();
+        if (!/^\s*\d+(\s*-\s*\d+)?(\s*,\s*\d+(\s*-\s*\d+)?)*\s*$/.test(vlans)) { toast('The VLAN list is VLANs 1 to 4094, such as 1,3,5-10.', 'error'); return; }
+      }
+      panelWrite('fhs', e.currentTarget, s, '/api/fhs/port-policy', { feature: type, ifIndex: Number(port.value), name: name.value, vlans, create: !a },
+        a ? 'Apply' : 'Attach', closePopoutOf(pane));
+    });
+    pane.appendChild(actions);
+  }
+
+  // Port attachments stay read-only: on .253 (4.1.9.92) the switch applies a
+  // port attachment made over SNMP but leaves it out of its running
+  // configuration in every form tried, so a Save would drop it (SWITCH-NOTES).
+  const FHS_PORT_WRITES = false;
+  const FHS_PORT_WHY = 'Read-only here: the switch applies a port attachment made by this app but leaves it out of its configuration, so it would be lost when the switch restarts, even after Save. Attach policies to ports in the switch’s own web page or CLI. The MIB supports this write; the cause is unknown.';
+
+  function paintFhsAttachPanel(s, body, p, key) {
+    if (!s._ktReconcile) clear(body);
+    const d = readerReady(s, body, p, 'fhs', 'the IPv6 first hop security policy attachments');
+    if (!d) return;
+    if (d.supported === false) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'This switch does not answer for IPv6 first hop security.')); return; }
+    const vlanPage = key === 'fhsattvlan';
+    const rows = vlanPage
+      ? (d.policies || []).filter((pol) => !pol.builtin && (pol.vlans || []).length).map((pol) => ({ feature: pol.feature, name: pol.name, vlans: pol.vlans }))
+      : (d.portAttachments || []).map((a) => Object.assign({ allVlans: (a.vlans || []).length >= 4094 }, a));
+    const canWrite = vlanPage || FHS_PORT_WRITES;
+    if (!s._ktReconcile) {
+      const title = vlanPage ? 'Attach a policy to VLANs' : 'Attach a policy to a port';
+      setHeadActions(p, s.target && canWrite ? headBtn('+ Add', () => openTabbedPopout(s, 'Add Policy Attachment',
+        [{ label: 'Policy Attachment', fill: (pane) => (vlanPage ? fhsAttachVlanForm : fhsAttachPortForm)(s, d, null, pane) }], []), title) : null);
+    }
+    if (gateMoved(s, p, key, [rows.length > 0])) return;
+    if (!canWrite && !s._ktReconcile) body.appendChild(el('div', 'card-sub', FHS_PORT_WHY));
+    if (!rows.length) {
+      if (!s._ktReconcile) {
+        body.appendChild(el('div', 'empty-state', vlanPage
+          ? 'No policy is attached to a VLAN: the built-in vlan_default applies on every VLAN. Add a policy on FHS Settings, then attach it here.'
+          : 'No policy is attached to a port: each port takes its VLAN’s policy.'));
+      }
+      return;
+    }
+    if (vlanPage) {
+      mountInto(body, s, p, 'fhs:attvlan', ['Policy Type', 'Policy Name', 'VLAN List', ''], rows.map((a) => ({
+        key: a.feature + ':' + a.name,
+        cells: [{ v: FHS_TYPE_WORDS[a.feature] }, { v: a.name, mono: true }, { v: vlanRangeText(a.vlans) },
+          { cellNode: actGroup([
+            actBtn('Edit', () => openTabbedPopout(s, FHS_TYPE_WORDS[a.feature] + ' policy ' + a.name,
+              [{ label: 'Policy Attachment', fill: (pane) => fhsAttachVlanForm(s, d, a, pane) }], []), null, 'Change the VLANs'),
+            actBtnConfirm('Delete', (e) => panelWrite('fhs', e.currentTarget, s, '/api/fhs/policy/vlans', { feature: a.feature, name: a.name, vlans: '' }, 'Delete'),
+              'danger', 'Detach this policy from every VLAN', { confirmText: 'Tap again to detach' })]),
+          sig: 'av:' + vlanRangeText(a.vlans) }]
+      })));
+      return;
+    }
+    mountInto(body, s, p, 'fhs:attport', ['Interface', 'Policy Type', 'Policy Name', 'VLAN List'].concat(canWrite ? [''] : []), rows.map((a) => ({
+      key: a.feature + ':' + a.ifIndex + ':' + a.policy,
+      cells: [{ v: portNameOf(s, a.ifIndex) }, { v: FHS_TYPE_WORDS[a.feature] }, { v: a.policy, mono: true },
+        { v: a.allVlans ? 'All VLANs' : vlanRangeText(a.vlans) },
+        canWrite ? { cellNode: actGroup([
+          actBtn('Edit', () => openTabbedPopout(s, FHS_TYPE_WORDS[a.feature] + ' policy ' + a.policy + ' on ' + portNameOf(s, a.ifIndex),
+            [{ label: 'Policy Attachment', fill: (pane) => fhsAttachPortForm(s, d, a, pane) }], []), null, 'Change the VLANs'),
+          actBtnConfirm('Delete', (e) => panelWrite('fhs', e.currentTarget, s, '/api/fhs/port-policy/remove', { feature: a.feature, ifIndex: a.ifIndex, name: a.policy }, 'Delete'),
+            'danger', 'Detach this policy from the port', { confirmText: 'Tap again to detach' })]),
+        sig: 'ap:' + (a.allVlans ? 'all' : vlanRangeText(a.vlans)) } : null].filter(Boolean)
+    })));
   }
 
   // ---- Neighbor binding and prefix tables ----
@@ -25436,6 +25717,103 @@
     ]);
     if (!s._ktReconcile) body.appendChild(subHead('Per port', rows.length ? '' : (anyOn ? 'nothing counted yet' : 'counted only on VLANs with a check turned on')).node);
     if (rows.length) mountInto(body, s, p, 'fhs:counts', ['Port', 'Message', 'Received', 'Dropped'], rows);
+  }
+
+  // ---- FHS Status: what each check applies on one port in one VLAN ----
+
+  // s._fhsActive = { key: 'ifIndex:vlan', data, loading, at }, read from
+  // /api/fhs/active (reads/fhs_active.go) when the page shows that pair.
+
+  // Each check's part, with the switch's own heading and labels.
+  const FHS_STATUS_PARTS = [
+    { key: 'fhs', head: 'FHS Status', state: 'FHS state on current VLAN', rows: [['logDrop', 'Packet drop logging']] },
+    { key: 'raGuard', head: 'RA Guard Status', state: 'RA guard state on current VLAN', rows: [['role', 'Device role'], ['managedFlag', 'Managed configuration flag'],
+      ['otherFlag', 'Other configuration flag'], ['raAddressList', 'RA address list'], ['raPrefixList', 'RA prefix list'], ['hopLimitMin', 'Minimal hop limit'],
+      ['hopLimitMax', 'Maximal hop limit'], ['prefMin', 'Minimal router preference'], ['prefMax', 'Maximal router preference']] },
+    { key: 'dhcpGuard', head: 'DHCPv6 Guard Status', state: 'DHCPv6 guard state on current VLAN', rows: [['role', 'Device role'], ['replyPrefixList', 'Match reply prefixes'],
+      ['serverAddressList', 'Match server address'], ['prefMin', 'Minimal preference'], ['prefMax', 'Maximal preference']] },
+    { key: 'ndInspection', head: 'ND Inspection Status', state: 'ND inspection state on current VLAN', rows: [['role', 'Device role'], ['dropUnsecured', 'Drop unsecure'],
+      ['secLevelMin', 'Minimal security level'], ['validateMac', 'Validate source MAC']] },
+    { key: 'binding', head: 'Neighbor Binding Status', state: 'Neighbor binding state on current VLAN', rows: [['role', 'Device role'], ['logBinding', 'Logging binding'],
+      ['prefixValidation', 'Address prefix validation'], ['addressConfig', 'Global address configuration'], ['maxPerVlan', 'Max entries per VLAN'],
+      ['maxPerPort', 'Max entries per interface'], ['maxPerMac', 'Max entries per MAC address'], ['lifetime', 'Binding lifetime']] },
+    { key: 'sourceGuard', head: 'IPv6 Source Guard Status', state: 'IPv6 source guard state on current VLAN', rows: [['trusted', 'Port trust']] }
+  ];
+  const FHS_FROM_WORDS = { default: 'From default configuration', global: 'From global configuration', vlan: 'From the VLAN’s policy', port: 'From the port’s policy' };
+  // What "none" reads as for each setting, as the switch's page words it.
+  const FHS_NONE_WORDS = { hopLimitMin: 'No Limit', hopLimitMax: 'No Limit', maxPerVlan: 'Unlimited', maxPerPort: 'Unlimited', maxPerMac: 'Unlimited' };
+  const FHS_VALUE_WORDS = { on: 'Enabled', off: 'Disabled', host: 'Host', router: 'Router', client: 'Client', server: 'Server', perimeter: 'Perimeter', internal: 'Internal' };
+
+  /** One active setting as the switch's FHS Status page words it. */
+  function fhsActiveWords(key, v) {
+    if (v == null) return 'Not reported';
+    if (v === 'none') return FHS_NONE_WORDS[key] || 'No Verification';
+    if (key === 'trusted') return v === 'on' ? 'Trusted' : 'Untrusted';
+    if (key === 'managedFlag' || key === 'otherFlag') return (FHS_FLAG_OPTS.find((o) => o.value === v) || { label: String(v) }).label;
+    if (key === 'prefMin' || key === 'prefMax') { const o = FHS_PREF_OPTS.find((x) => x.value === v); if (o) return o.label; }
+    if (key === 'addressConfig') return (FHS_ADDR_OPTS.find((o) => o.value === v) || { label: String(v) }).label;
+    if (key === 'lifetime') return v + ' s';
+    return FHS_VALUE_WORDS[v] || String(v);
+  }
+
+  // One port and VLAN, read once when the page shows the pair and again
+  // after 30 s. Resolves when it lands, then repaints the card.
+  function fhsActiveLoad(s, ifIndex, vlan) {
+    const key = ifIndex + ':' + vlan;
+    const st = s._fhsActive = s._fhsActive && s._fhsActive.key === key ? s._fhsActive : { key };
+    if (st.loading) return st.loading;
+    st.at = Date.now();
+    st.loading = sidePost('/api/fhs/active', { target: s.target, ifIndex, vlan })
+      .then((b) => { st.data = (b && !b.error) ? b : { error: (b && b.error) || 'no answer' }; })
+      .finally(() => { st.loading = null; repaintPanel(s, 'fhsstatus'); });
+    return st.loading;
+  }
+
+  function paintFhsStatusPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = readerReady(s, body, p, 'fhs', 'the IPv6 first hop security status');
+    if (!d) return;
+    if (d.supported === false) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'This switch does not answer for IPv6 first hop security.')); return; }
+    const ports = ((s.health && s.health.interfaces) || []).map((x) => Number(x.index)).filter((i) => i > 0 && i < 2000).sort((a, b) => a - b);
+    const vlans = ((s.health && s.health.vlans) || []).map((v) => Number(v.index)).filter((n) => Number.isInteger(n) && n >= 1).sort((a, b) => a - b);
+    if (ports.length && !ports.includes(p._fhsPort)) p._fhsPort = ports[0];
+    if (vlans.length && !vlans.includes(p._fhsVlan)) p._fhsVlan = vlans[0];
+    const ifIndex = p._fhsPort, vlan = p._fhsVlan;
+    const st = s._fhsActive && s._fhsActive.key === ifIndex + ':' + vlan ? s._fhsActive : null;
+    const got = st && st.data;
+    const shape = [ports.join(','), vlans.join(','), ifIndex, vlan, !got ? 'wait' : (got.error ? 'error' : 'ready')].join('|');
+    if (gateMoved(s, p, 'fhsstatus', shape)) return;
+    if (!ports.length || !vlans.length) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch reports no port or VLAN yet.')); return; }
+    if (!s._ktReconcile) {
+      const port = selectInput(ports.map((i) => ({ value: String(i), label: portNameOf(s, i) })), String(ifIndex));
+      port.setAttribute('aria-label', 'Interface name');
+      port.addEventListener('change', () => { p._fhsPort = Number(port.value); repaintPanel(s, p.key); });
+      const vl = selectInput(vlans.map((n) => ({ value: String(n), label: vlanLabel(s, n) })), String(vlan));
+      vl.setAttribute('aria-label', 'VLAN ID');
+      vl.addEventListener('change', () => { p._fhsVlan = Number(vl.value); repaintPanel(s, p.key); });
+      body.appendChild(field('Interface name equals to', port));
+      body.appendChild(field('VLAN ID equals to', vl));
+      if (!got || (Date.now() - (st.at || 0) > 30000 && !st.loading)) fhsActiveLoad(s, ifIndex, vlan);
+    }
+    if (!got) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Reading ' + portNameOf(s, ifIndex) + ' in VLAN ' + vlan + '…')); return; }
+    if (got.error) { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', 'Could not read ' + portNameOf(s, ifIndex) + ' in VLAN ' + vlan + ': ' + got.error)); return; }
+    const on = fhsOnVlans(d);
+    for (const part of FHS_STATUS_PARTS) {
+      const a = (got.features || []).find((f) => f.key === part.key) || {};
+      const attached = [a.vlanPolicy && 'VLAN policy ' + a.vlanPolicy, a.portPolicy && 'port policy ' + a.portPolicy].filter(Boolean).join(', ');
+      if (!s._ktReconcile) body.appendChild(subHead(part.head, attached ? sentenceCase(attached) : '').node);
+      const isOn = on[part.key] ? on[part.key].has(vlan) : null;
+      const rows = [settingRow('state', part.state, '', { v: isOn == null ? 'Not reported' : (isOn ? 'Enabled' : 'Disabled') })];
+      if (a.answered === false) rows.push(settingRow('none', 'Settings', '', { v: 'The switch did not answer for this port and VLAN.' }));
+      else {
+        for (const [k, label] of part.rows) {
+          const x = (a.settings || []).find((y) => y.key === k);
+          if (!x) continue;
+          rows.push(settingRow(k, label, '', { v: fhsActiveWords(k, x.value) + (FHS_FROM_WORDS[x.from] ? ' (' + FHS_FROM_WORDS[x.from] + ')' : '') }));
+        }
+      }
+      mountSettings(body, s, p, 'fhsstatus:' + part.key, rows);
+    }
   }
 
   // =================================================================

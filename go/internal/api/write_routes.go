@@ -191,7 +191,7 @@ func (s *Server) dhcpWrites() {
 }
 
 // IPv6 First Hop Security (reads/fhs_write.go).
-var fhsUserError = regexp.MustCompile(`must|Name a|There is no|is more than`)
+var fhsUserError = regexp.MustCompile(`must|Name a|Name the|There is no|There is already|is more than|built-in policy|is already attached|is not attached|cannot be set`)
 
 func (s *Server) fhsWrites() {
 	w := func(path, what string, fn writeFn) { s.writeRoute("fhs", path, what, fn, fhsUserError, nil) }
@@ -206,6 +206,22 @@ func (s *Server) fhsWrites() {
 	})
 	w("/api/fhs/clear-counters", "IPv6 first hop security counters cleared", func(r *R, b map[string]any) (M, error) {
 		return r.ClearFhsCounters()
+	})
+	w("/api/fhs/policy", "IPv6 first hop security policy added or changed", func(r *R, b map[string]any) (M, error) {
+		set, _ := b["set"].(map[string]any)
+		return r.SetFhsPolicy(b["feature"], b["name"], set, reads.Truthy(b["create"]))
+	})
+	w("/api/fhs/policy/remove", "IPv6 first hop security policy deleted", func(r *R, b map[string]any) (M, error) {
+		return r.DeleteFhsPolicy(b["feature"], b["name"])
+	})
+	w("/api/fhs/policy/vlans", "IPv6 first hop security policy attached to VLANs", func(r *R, b map[string]any) (M, error) {
+		return r.SetFhsPolicyVlans(b["feature"], b["name"], b["vlans"])
+	})
+	w("/api/fhs/port-policy", "IPv6 first hop security policy attached to a port", func(r *R, b map[string]any) (M, error) {
+		return r.SetFhsPortPolicy(b["feature"], b["ifIndex"], b["name"], b["vlans"], reads.Truthy(b["create"]))
+	})
+	w("/api/fhs/port-policy/remove", "IPv6 first hop security policy detached from a port", func(r *R, b map[string]any) (M, error) {
+		return r.RemoveFhsPortPolicy(b["feature"], b["ifIndex"], b["name"])
 	})
 }
 
