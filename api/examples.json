@@ -1424,5 +1424,210 @@
     }
    }
   ]
+ },
+ "POST /api/dhcp-server/enable": {
+  "body": {
+   "enabled": true
+  }
+ },
+ "POST /api/dhcp-server/pool": {
+  "body": {
+   "name": "contract-pool",
+   "start": "198.51.100.10",
+   "end": "198.51.100.50",
+   "mask": "255.255.255.0",
+   "lease": 86400,
+   "router": "user",
+   "routerIp": "198.51.100.1",
+   "dns": "198.51.100.2",
+   "domain": "lab.test",
+   "nodeType": "hybrid"
+  }
+ },
+ "POST /api/dhcp-server/pool/change": {
+  "body": {
+   "name": "contract-pool",
+   "start": "198.51.100.10",
+   "end": "198.51.100.60",
+   "mask": "255.255.255.0",
+   "lease": null,
+   "router": "disable",
+   "routerIp": "198.51.100.1",
+   "dns": "198.51.100.2",
+   "domain": "lab.test",
+   "nodeType": "hybrid"
+  },
+  "before": [
+   {
+    "route": "POST /api/dhcp-server/pool"
+   }
+  ]
+ },
+ "POST /api/dhcp-server/pool/delete": {
+  "body": {
+   "name": "contract-pool"
+  },
+  "before": [
+   {
+    "route": "POST /api/dhcp-server/pool"
+   }
+  ]
+ },
+ "POST /api/dhcp-server/excluded": {
+  "body": {
+   "start": "198.51.100.20",
+   "end": "198.51.100.25"
+  }
+ },
+ "POST /api/dhcp-server/excluded/delete": {
+  "body": {
+   "start": "198.51.100.20",
+   "end": "198.51.100.25"
+  },
+  "before": [
+   {
+    "route": "POST /api/dhcp-server/excluded"
+   }
+  ]
+ },
+ "POST /api/dhcp-server/host": {
+  "body": {
+   "name": "contract-host",
+   "ip": "198.51.100.30",
+   "mask": "255.255.255.0",
+   "idType": "mac",
+   "id": "00:11:22:33:44:55",
+   "clientName": "printer"
+  }
+ },
+ "POST /api/dhcp-server/host/change": {
+  "body": {
+   "name": "contract-host",
+   "ip": "198.51.100.31",
+   "mask": "255.255.255.0",
+   "idType": "mac",
+   "id": "00:11:22:33:44:55",
+   "clientName": "printer"
+  },
+  "before": [
+   {
+    "route": "POST /api/dhcp-server/host"
+   }
+  ]
+ },
+ "POST /api/dhcp-server/host/delete": {
+  "body": {
+   "name": "contract-host"
+  },
+  "before": [
+   {
+    "route": "POST /api/dhcp-server/host"
+   }
+  ]
+ },
+ "POST /api/dhcp-server/option": {
+  "body": {
+   "pool": "contract-pool",
+   "code": 150,
+   "type": "ip-list",
+   "value": "198.51.100.6",
+   "description": "TFTP server"
+  },
+  "before": [
+   {
+    "route": "POST /api/dhcp-server/pool"
+   }
+  ]
+ },
+ "POST /api/dhcp-server/option/delete": {
+  "body": {
+   "pool": "contract-pool",
+   "code": 150
+  },
+  "before": [
+   {
+    "route": "POST /api/dhcp-server/pool"
+   },
+   {
+    "route": "POST /api/dhcp-server/option"
+   }
+  ]
+ },
+ "POST /api/dhcp-server/binding/delete": {
+  "_why": "a dynamic binding as the switch lists one (docs/SWITCH-NOTES.md, DHCP Server)",
+  "body": {
+   "ip": "198.51.100.40"
+  },
+  "varbinds": [
+   [
+    "1.3.6.1.4.1.9.6.1.101.38.45.1.2.198.51.100.40",
+    64,
+    "255.255.255.0"
+   ],
+   [
+    "1.3.6.1.4.1.9.6.1.101.38.45.1.3.198.51.100.40",
+    4,
+    {
+     "$buf": "001122334466"
+    }
+   ],
+   [
+    "1.3.6.1.4.1.9.6.1.101.38.45.1.4.198.51.100.40",
+    2,
+    1
+   ],
+   [
+    "1.3.6.1.4.1.9.6.1.101.38.45.1.6.198.51.100.40",
+    2,
+    3
+   ],
+   [
+    "1.3.6.1.4.1.9.6.1.101.38.45.1.7.198.51.100.40",
+    66,
+    120
+   ],
+   [
+    "1.3.6.1.4.1.9.6.1.101.38.45.1.10.198.51.100.40",
+    2,
+    1
+   ],
+   [
+    "1.3.6.1.4.1.9.6.1.101.38.45.1.11.198.51.100.40",
+    66,
+    86400
+   ],
+   [
+    "1.3.6.1.4.1.9.6.1.101.38.45.1.12.198.51.100.40",
+    2,
+    2
+   ]
+  ]
+ },
+ "POST /api/dhcp-server/option82": {
+  "body": {
+   "insertion": true,
+   "tokenFormat": "ascii",
+   "circuitId": "$int-ifindex$$vlan-id$",
+   "remoteId": "$switch-mac$"
+  }
+ },
+ "POST /api/udp-relay": {
+  "body": {
+   "port": 37,
+   "source": "all",
+   "destination": "198.51.100.9"
+  }
+ },
+ "POST /api/udp-relay/delete": {
+  "body": {
+   "port": 37,
+   "source": "255.255.255.255",
+   "destination": "198.51.100.9"
+  },
+  "before": [
+   {
+    "route": "POST /api/udp-relay"
+   }
+  ]
  }
 }

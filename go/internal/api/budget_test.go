@@ -31,20 +31,25 @@ var budget = map[string]struct{ health, settings int64 }{
 	// The Administration, MAC Address Tables, MSTP and CDP pages added 15,
 	// most of it (13) for CDP: each port's CDP status, mismatch syslog
 	// choices and CDP packet counters (reads/cdp.go).
-	"switch-253": {245, 440},
+	// The DHCP Server, Option 82 and UDP Relay pages: +6, one GET of the
+	// server and option 82 scalars and one GETNEXT for each of its five
+	// tables (reads/dhcpserver.go), which are empty here.
+	"switch-253": {245, 446},
 	// C1300X: no vendor interface table, so the list of ports comes from
 	// IF-MIB, which lists the whole stack's ifIndex space.
 	// 2.105.0: 218 with the QoS additions and IPv6 first hop security together.
 	// The Watch > Statistics counters: +23 (802.1x is off here). The
-	// Administration, MAC Address Tables, MSTP and CDP pages: +4.
-	"switch-254": {360, 249},
+	// Administration, MAC Address Tables, MSTP and CDP pages: +4. The DHCP
+	// Server, Option 82 and UDP Relay pages: +6.
+	"switch-254": {360, 255},
 	// Two C1300 units as one stack: twice the ports, plus the stack's
 	// units, stacking ports and per-unit health (health/stack.go).
 	// The Watch > Statistics counters: +41. GVRP and the VLAN groups
 	// (reads/vlanextras.go): +4.
 	// The Administration, MAC Address Tables, MSTP and CDP pages: +21,
-	// mostly CDP for twice the ports.
-	"switch-stack": {170, 596},
+	// mostly CDP for twice the ports. The DHCP Server, Option 82 and UDP
+	// Relay pages: +6.
+	"switch-stack": {170, 602},
 }
 
 func measure(t *testing.T, name string, read func(db *mib.DB, target map[string]any)) int64 {
