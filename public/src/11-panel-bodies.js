@@ -409,6 +409,14 @@
     if (key === 'lldpstatus') { paintLldpStatusPanel(s, body, p); return; }
     if (key === 'lldplocal') { paintLldpLocalPanel(s, body, p); return; }
     if (key === 'cdpif') { paintCdpIfPanel(s, body, p); return; }
+    if (key === 'opt82') { paintOpt82Panel(s, body, p); return; }
+    if (key === 'udprelay') { paintUdpRelayPanel(s, body, p); return; }
+    if (key === 'dhcpsprops') { paintDhcpSrvPropsPanel(s, body, p); return; }
+    if (key === 'dhcpspools') { paintDhcpPoolsPanel(s, body, p); return; }
+    if (key === 'dhcpsexcl') { paintDhcpExcludedPanel(s, body, p); return; }
+    if (key === 'dhcpshosts') { paintDhcpHostsPanel(s, body, p); return; }
+    if (key === 'dhcpsopts') { paintDhcpOptionsPanel(s, body, p); return; }
+    if (key === 'dhcpsbind') { paintDhcpBindingPanel(s, body, p); return; }
     if (key === 'cdplocal') { paintCdpLocalPanel(s, body, p); return; }
     if (key === 'cdpstats') { paintCdpStatsPanel(s, body, p); return; }
     if (key === 'sptprops') { paintSmartportPropsPanel(s, body, p); return; }

@@ -45,7 +45,7 @@ func TestArmedButtonSaysWhatItDoes(t *testing.T) {
 
 func TestAnErrorStaysUnderItsButton(t *testing.T) {
 	p := open(t, relay()...)
-	openSection(p, "IPv4 Configuration", "DHCP Snooping/Relay")
+	openSection(p, "IPv4 Configuration", "DHCP Snooping/Relay", "Properties")
 	p.GetByRole("textbox", Name("DHCP server IP address")).Fill("192.0.2.300")
 	p.GetByRole("button", Name("Add server")).Click()
 	said := p.GetByRole("alert").Filter(HasText("Give the server as an IPv4 address like 192.0.2.67."))

@@ -215,20 +215,20 @@ Drops and hardware.
     - Source IPv4 Address List | IPv4 Configuration > Access List > Source IPv4 Address List
   - ARP | IPv4 Configuration > ARP
   - ARP Proxy | IPv4 Configuration > ARP Proxy
-  - UDP Relay/IP Helper | **not in the app**
+  - UDP Relay/IP Helper | IPv4 Configuration > UDP Relay/IP Helper
   - DHCP Snooping/Relay | IPv4 Configuration > DHCP Snooping/Relay
-    - Properties | IPv4 Configuration > DHCP Snooping/Relay
-    - Option 82 Settings | **not in the app**
-    - Interface Settings | IPv4 Configuration > DHCP Snooping/Relay
-    - DHCP Snooping Trusted Interfaces | IPv4 Configuration > DHCP Snooping/Relay
-    - DHCP Snooping Binding Database | IPv4 Configuration > DHCP Snooping/Relay
-  - DHCP Server | **not in the app**
-    - Properties | **not in the app**
-    - Network Pools | **not in the app**
-    - Excluded Addresses | **not in the app**
-    - Static Hosts | **not in the app**
-    - DHCP Options | **not in the app**
-    - Address Binding | **not in the app**
+    - Properties | IPv4 Configuration > DHCP Snooping/Relay > Properties
+    - Option 82 Settings | IPv4 Configuration > DHCP Snooping/Relay > Option 82 Settings
+    - Interface Settings | IPv4 Configuration > DHCP Snooping/Relay > Properties
+    - DHCP Snooping Trusted Interfaces | IPv4 Configuration > DHCP Snooping/Relay > Properties
+    - DHCP Snooping Binding Database | IPv4 Configuration > DHCP Snooping/Relay > Properties
+  - DHCP Server | IPv4 Configuration > DHCP Server
+    - Properties | IPv4 Configuration > DHCP Server > Properties
+    - Network Pools | IPv4 Configuration > DHCP Server > Network Pools
+    - Excluded Addresses | IPv4 Configuration > DHCP Server > Excluded Addresses
+    - Static Hosts | IPv4 Configuration > DHCP Server > Static Hosts
+    - DHCP Options | IPv4 Configuration > DHCP Server > DHCP Options
+    - Address Binding | IPv4 Configuration > DHCP Server > Address Binding
 - IPv6 Configuration | IPv6 Configuration
   - IPv6 Global Configuration | IPv6 Configuration > IPv6 Interfaces
   - IPv6 Interfaces | IPv6 Configuration > IPv6 Interfaces

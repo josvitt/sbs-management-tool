@@ -1,0 +1,22 @@
+{
+ "name": "POST /api/dhcp-server/enable",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/dhcp-server/enable",
+  "body": {
+   "target": {
+    "host": "192.0.2.10"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "enabled": false,
+   "ok": true,
+   "refused": [],
+   "via": "DHCP server status"
+  }
+ }
+}

@@ -1,0 +1,49 @@
+{
+ "name": "POST /api/dhcp-server/host/change",
+ "recording": "switch-253",
+ "setup": {
+  "before": [
+   {
+    "method": "POST",
+    "url": "/api/dhcp-server/host",
+    "body": {
+     "clientName": "printer",
+     "id": "00:11:22:33:44:55",
+     "idType": "mac",
+     "ip": "198.51.100.30",
+     "mask": "255.255.255.0",
+     "name": "contract-host",
+     "target": {
+      "host": "192.0.2.10"
+     }
+    }
+   }
+  ]
+ },
+ "request": {
+  "method": "POST",
+  "url": "/api/dhcp-server/host/change",
+  "body": {
+   "clientName": "printer",
+   "id": "00:11:22:33:44:55",
+   "idType": "mac",
+   "ip": "198.51.100.31",
+   "mask": "255.255.255.0",
+   "name": "contract-host",
+   "target": {
+    "host": "192.0.2.10"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ip": "198.51.100.31",
+   "name": "contract-host",
+   "ok": true,
+   "optionsVia": "the options together",
+   "refused": [],
+   "via": "createAndGo with the host"
+  }
+ }
+}

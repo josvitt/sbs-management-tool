@@ -1,0 +1,29 @@
+{
+ "name": "POST /api/udp-relay",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/udp-relay",
+  "body": {
+   "destination": "198.51.100.9",
+   "port": 37,
+   "source": "255.255.255.255",
+   "target": {
+    "host": "192.0.2.10",
+    "port": 161,
+    "version": "2c"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "destination": "198.51.100.9",
+   "ok": true,
+   "port": 37,
+   "refused": [],
+   "source": "255.255.255.255",
+   "via": "createAndGo with user info 0"
+  }
+ }
+}

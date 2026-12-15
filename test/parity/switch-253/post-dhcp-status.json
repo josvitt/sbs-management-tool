@@ -17,15 +17,15 @@
   "body": {
    "relay": {
     "enabled": null,
-    "supported": null,
     "maxNonIpVlans": null,
     "nonIpVlans": null,
     "servers": [],
+    "supported": null,
     "vlans": []
    },
    "server": {
-    "enabled": null,
-    "supported": null
+    "enabled": false,
+    "supported": true
    }
   }
  }
