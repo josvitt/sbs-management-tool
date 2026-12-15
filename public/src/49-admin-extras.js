@@ -205,10 +205,10 @@
         toggleCell(c.connection, (btn) => adminxWrite(s, btn, '/api/dashboard', { connection: !c.connection }, (c.connection ? 'Turn off' : 'Turn on') + ' the dashboard connection'),
           { label: 'Dashboard connection' })),
       settingRow('cstatus', 'Dashboard status', 'Whether the switch is talking to the dashboard now.', { v: cbdStatusWords(c) }),
-      settingRow('addr', 'IP address/name', 'The dashboard the switch connects to.', { v: c.address || 'Not set' }),
+      settingRow('addr', 'IP address/name', 'The dashboard the switch connects to. Set it on the switch with cbd address: the switch refuses it from here.', { v: c.address || 'Not set' }),
       adminxChangeRow(s, 'port', 'Dashboard port', 'The dashboard’s TCP port. Default: 443.', String(c.port) + (c.port === 443 ? ' (default)' : ''), cbdPortTab(s, c), 'port:' + c.port),
-      settingRow('key', 'Access key', 'The key ID and secret the switch signs in to the dashboard with. Never shown.',
-        { v: c.keyIdSet ? (c.secretSet ? 'Key ID and secret set' : 'Key ID set') : 'Not set' })
+      settingRow('key', 'Access key', 'The key ID and secret the switch signs in to the dashboard with. Set them on the switch with cbd key id. Never shown.',
+        { v: c.keyIdSet ? 'Key ID set' : 'Not set' })
     );
     mountSettings(body, s, p, 'cbd:rows', rows);
   }
