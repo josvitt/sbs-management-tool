@@ -348,6 +348,7 @@
     if (key === 'maint') { paintMaintPanel(s, body, p); return; }
     if (key === 'flash') { paintFlashPanel(s, body, p); return; }
     if (key === 'reboot') { paintRebootPanel(s, body, p); return; }
+    if (key === 'dot1xhosts') { paintDot1xHostsPanel(s, body, p); return; }
     if (key === 'system') { paintSystemPanel(s, body, p); return; }
     if (key === 'portfeatures') { paintPortFeaturesPanel(s, body, p); return; }
     if (key === 'stpsettings') { paintStpSettingsPanel(s, body, p); return; }
@@ -781,90 +782,7 @@
         }
 
         // --- 802.1x ---
-        const hosts = h.dot1xHosts.filter((r) => dv(r.rldot1xAuthMultiSessionUserName) ||
-          dv(r.rldot1xAuthMultiSessionId));
-        if (hosts.length) {
-          // Index the per-host counter tables by the row's own index (port+MAC)
-          // so a host row can show its EAPOL/auth/session counters on click.
-          const byIdx = (arr) => { const m = new Map(); for (const r of (arr || [])) m.set(String(r.index), r); return m; };
-          const stats = byIdx(h.dot1xHostStats), diag = byIdx(h.dot1xHostDiag), sess = byIdx(h.dot1xHostSession);
-          const dc = (cell) => (cell && (cell.display !== undefined && cell.display !== null && cell.display !== '') ? cell.display : (cell && cell.value !== undefined ? cell.value : ''));
-          const hostDetail = (r) => {
-            const idx = String(r.index);
-            const st = stats.get(idx) || {}, dg = diag.get(idx) || {}, ss = sess.get(idx) || {};
-            openDetailDialog(s, '802.1X host \u00b7 ' + (dv(r.rldot1xAuthMultiSessionUserName) || dv(r.mac) || dv(r.port)), [
-              ['Port', dv(r.port)], ['MAC', dv(r.mac)], ['User', dv(r.rldot1xAuthMultiSessionUserName)],
-              ['Method', dv(r.rlDot1xAuthMultiSessionMethodType)], ['Session time', dv(r.rldot1xAuthMultiSessionTime)]
-            ], {
-              'Session': [
-                ['Session ID', dv(ss.rldot1xAuthMultiSessionId)],
-                ['Accounting session ID', dv(ss.rldot1xAuthMultiSessionAcctSessionId)],
-                ['Source IP', dv(ss.rldot1xAuthMultiSessionSourceIpAddress)],
-                ['Assigned VLAN', dv(r.rldot1xAuthMultiSessionRadiusAttrVlan) || dv(ss.rldot1xAuthMultiSessionRadiusAttrVlan)],
-                ['Filter ID', dv(ss.rldot1xAuthMultiSessionRadiusAttrFilterId)],
-                ['Reauth in', dv(ss.rldot1xAuthMultiSessionReauthTimeRemain)]
-              ],
-              'EAPOL frames': [
-                ['Rx', dc(st.rldot1xAuthMultiEapolFramesRx)], ['Tx', dc(st.rldot1xAuthMultiEapolFramesTx)],
-                ['Start Rx', dc(st.rldot1xAuthMultiEapolStartFramesRx)], ['Logoff Rx', dc(st.rldot1xAuthMultiEapolLogoffFramesRx)],
-                ['Invalid Rx', dc(st.rldot1xAuthMultiInvalidEapolFramesRx)]
-              ],
-              'Authentication': [
-                ['Auth successes', dc(dg.rldot1xAuthMultiAuthSuccessWhileAuthenticating)],
-                ['Auth failures', dc(dg.rldot1xAuthMultiAuthFailWhileAuthenticating)],
-                ['Backend successes', dc(dg.rldot1xAuthMultiBackendAuthSuccesses)],
-                ['Backend challenges', dc(dg.rldot1xAuthMultiBackendAccessChallenges)]
-              ],
-              'Session traffic': [
-                ['Octets Rx', dc(ss.rldot1xAuthMultiSessionOctetsRx)], ['Octets Tx', dc(ss.rldot1xAuthMultiSessionOctetsTx)],
-                ['Frames Rx', dc(ss.rldot1xAuthMultiSessionFramesRx)], ['Frames Tx', dc(ss.rldot1xAuthMultiSessionFramesTx)]
-              ]
-            });
-          };
-          section('802.1x authenticated hosts', nOf(hosts.length, 'host'));
-          // Map a host's port NAME to its ifIndex so re-auth can target the
-          // right port. Re-auth is per-port on this firmware
-          // (dot1xPaePortReauthenticate, a write-true trigger), so the button
-          // reauthenticates the supplicant(s) on that host's port.
-          const ifxByName = new Map();
-          for (const ir of (h.interfaces || [])) ifxByName.set(String(dv(ir.rlifPresentName)), ir.index);
-          const reauthHost = (r) => {
-            const portName = String(dv(r.port));
-            const ifx = ifxByName.get(portName);
-            if (ifx === undefined || ifx === null) { appLog('warn', 'Re-auth: no ifIndex for port', { port: portName }); return; }
-            return snmpSetResult(s, { oid: '1.0.8802.1.1.1.1.1.2.1.5.' + ifx, type: 'Integer', value: 1 })
-              .then((res) => ({ ok: res.ok, b: res.body }));
-          };
-          mountInto(body, s, p, 'dot1xHosts', ['Port', 'User', 'MAC', 'Method', 'VLAN', 'Session', ''],
-            keyedRowsFrom(hosts.map((r) => {
-              const reBtn = actBtn('Re-auth', (e) => {
-                const pr = reauthHost(r);
-                if (!pr) return;
-                runButtonAction(e.currentTarget, {
-                  failLabel: 'Re-auth',
-                  run: () => pr.then(({ ok, b }) => ({ ok: ok, body: b })),   // normalise to {ok, body}
-                  error: (res) => (res && res.body && res.body.error) || 'error'
-                  // No table to settle - re-auth has no visible row change; the
-                  // Done confirmation on the button is the feedback.
-                });
-              }, '', 'Ask the devices on this port to sign in again');
-              return [
-                { click: { open: () => hostDetail(r) }, v: dv(r.port) },
-                { v: dv(r.rldot1xAuthMultiSessionUserName) },
-                { v: dv(r.mac) },
-                { v: dv(r.rlDot1xAuthMultiSessionMethodType) },
-                { v: dv(r.rldot1xAuthMultiSessionRadiusAttrVlan) },
-                { v: dv(r.rldot1xAuthMultiSessionTime) },
-                { cellNode: actGroup([reBtn]), sig: 'reauth' }
-              ];
-            }), hosts, (r) => String(dv(r.port)) + '|' + String(dv(r.mac))));
-        }
-        if (h.dot1xLocked.length) {
-          section('Locked out', h.dot1xLocked.length);
-          mountInto(body, s, p, 'dot1xLocked', ['Port', 'MAC'],
-            keyedRowsFrom(h.dot1xLocked.map((r) => [
-              { v: dv(r.port) }, { v: dv(r.mac) }]), h.dot1xLocked, (r) => String(dv(r.port)) + '|' + String(dv(r.mac))));
-        }
+        paintDot1xHosts(s, body, p, h, section, 'hosts');
 
         if (!s._ktReconcile && !body.children.length) {
           body.appendChild(el('div', 'empty-state',
@@ -1333,6 +1251,143 @@
    * pasted is theirs rather than a template with placeholders left in it.
    * Placeholders are the reason copied examples get pasted wrong.
    */
+  /**
+   * The devices signed in on the ports through 802.1X, and the ones locked
+   * out: on Who is signed in (the quick view) and on Security > 802.1X
+   * Authentication's Authenticated Hosts and Authenticated Sessions pages,
+   * as the switch's own web page has them. `section` draws a sub-heading;
+   * view 'sessions' lists each session's id and traffic instead of re-auth.
+   */
+  function paintDot1xHosts(s, body, p, h, section, view) {
+    const dv = cellValue;
+    const hosts = h.dot1xHosts.filter((r) => dv(r.rldot1xAuthMultiSessionUserName) ||
+      dv(r.rldot1xAuthMultiSessionId));
+    if (hosts.length) {
+      // Index the per-host counter tables by the row's own index (port+MAC)
+      // so a host row can show its EAPOL/auth/session counters on click.
+      const byIdx = (arr) => { const m = new Map(); for (const r of (arr || [])) m.set(String(r.index), r); return m; };
+      const stats = byIdx(h.dot1xHostStats), diag = byIdx(h.dot1xHostDiag), sess = byIdx(h.dot1xHostSession);
+      const dc = (cell) => (cell && (cell.display !== undefined && cell.display !== null && cell.display !== '') ? cell.display : (cell && cell.value !== undefined ? cell.value : ''));
+      const hostDetail = (r) => {
+        const idx = String(r.index);
+        const st = stats.get(idx) || {}, dg = diag.get(idx) || {}, ss = sess.get(idx) || {};
+        openDetailDialog(s, '802.1X host \u00b7 ' + (dv(r.rldot1xAuthMultiSessionUserName) || dv(r.mac) || dv(r.port)), [
+          ['Port', dv(r.port)], ['MAC', dv(r.mac)], ['User', dv(r.rldot1xAuthMultiSessionUserName)],
+          ['Method', dv(r.rlDot1xAuthMultiSessionMethodType)], ['Session time', dv(r.rldot1xAuthMultiSessionTime)]
+        ], {
+          'Session': [
+            ['Session ID', dv(ss.rldot1xAuthMultiSessionId)],
+            ['Accounting session ID', dv(ss.rldot1xAuthMultiSessionAcctSessionId)],
+            ['Source IP', dv(ss.rldot1xAuthMultiSessionSourceIpAddress)],
+            ['Assigned VLAN', dv(r.rldot1xAuthMultiSessionRadiusAttrVlan) || dv(ss.rldot1xAuthMultiSessionRadiusAttrVlan)],
+            ['Filter ID', dv(ss.rldot1xAuthMultiSessionRadiusAttrFilterId)],
+            ['Reauth in', dv(ss.rldot1xAuthMultiSessionReauthTimeRemain)]
+          ],
+          'EAPOL frames': [
+            ['Rx', dc(st.rldot1xAuthMultiEapolFramesRx)], ['Tx', dc(st.rldot1xAuthMultiEapolFramesTx)],
+            ['Start Rx', dc(st.rldot1xAuthMultiEapolStartFramesRx)], ['Logoff Rx', dc(st.rldot1xAuthMultiEapolLogoffFramesRx)],
+            ['Invalid Rx', dc(st.rldot1xAuthMultiInvalidEapolFramesRx)]
+          ],
+          'Authentication': [
+            ['Auth successes', dc(dg.rldot1xAuthMultiAuthSuccessWhileAuthenticating)],
+            ['Auth failures', dc(dg.rldot1xAuthMultiAuthFailWhileAuthenticating)],
+            ['Backend successes', dc(dg.rldot1xAuthMultiBackendAuthSuccesses)],
+            ['Backend challenges', dc(dg.rldot1xAuthMultiBackendAccessChallenges)]
+          ],
+          'Session traffic': [
+            ['Octets Rx', dc(ss.rldot1xAuthMultiSessionOctetsRx)], ['Octets Tx', dc(ss.rldot1xAuthMultiSessionOctetsTx)],
+            ['Frames Rx', dc(ss.rldot1xAuthMultiSessionFramesRx)], ['Frames Tx', dc(ss.rldot1xAuthMultiSessionFramesTx)]
+          ]
+        });
+      };
+      section('802.1x authenticated hosts', nOf(hosts.length, 'host'));
+      // Map a host's port NAME to its ifIndex so re-auth can target the
+      // right port. Re-auth is per-port on this firmware
+      // (dot1xPaePortReauthenticate, a write-true trigger), so the button
+      // reauthenticates the supplicant(s) on that host's port.
+      const ifxByName = new Map();
+      for (const ir of (h.interfaces || [])) ifxByName.set(String(dv(ir.rlifPresentName)), ir.index);
+      const reauthHost = (r) => {
+        const portName = String(dv(r.port));
+        const ifx = ifxByName.get(portName);
+        if (ifx === undefined || ifx === null) { appLog('warn', 'Re-auth: no ifIndex for port', { port: portName }); return; }
+        return snmpSetResult(s, { oid: '1.0.8802.1.1.1.1.1.2.1.5.' + ifx, type: 'Integer', value: 1 })
+          .then((res) => ({ ok: res.ok, b: res.body }));
+      };
+      if (view === 'sessions') {
+        // Each session the switch holds: its id and how long it has run
+        // (rldot1xAuthMultiSessionTable); its traffic opens with the port.
+        mountInto(body, s, p, 'dot1xSessions', ['Port', 'MAC', 'Session ID', 'Method', 'VLAN', 'Session'],
+          keyedRowsFrom(hosts.map((r) => {
+            const ss = sess.get(String(r.index)) || {};
+            return [
+              { click: { open: () => hostDetail(r) }, v: dv(r.port) },
+              { v: dv(r.mac) },
+              { v: dv(ss.rldot1xAuthMultiSessionId) || dv(r.rldot1xAuthMultiSessionId), mono: true },
+              { v: dv(r.rlDot1xAuthMultiSessionMethodType) },
+              { v: dv(r.rldot1xAuthMultiSessionRadiusAttrVlan) || dv(ss.rldot1xAuthMultiSessionRadiusAttrVlan) },
+              { v: dv(r.rldot1xAuthMultiSessionTime) }
+            ];
+          }), hosts, (r) => String(dv(r.port)) + '|' + String(dv(r.mac))));
+        return hosts.length;
+      }
+      mountInto(body, s, p, 'dot1xHosts', ['Port', 'User', 'MAC', 'Method', 'VLAN', 'Session', ''],
+        keyedRowsFrom(hosts.map((r) => {
+          const reBtn = actBtn('Re-auth', (e) => {
+            const pr = reauthHost(r);
+            if (!pr) return;
+            runButtonAction(e.currentTarget, {
+              failLabel: 'Re-auth',
+              run: () => pr.then(({ ok, b }) => ({ ok: ok, body: b })),   // normalise to {ok, body}
+              error: (res) => (res && res.body && res.body.error) || 'error'
+              // No table to settle - re-auth has no visible row change; the
+              // Done confirmation on the button is the feedback.
+            });
+          }, '', 'Ask the devices on this port to sign in again');
+          return [
+            { click: { open: () => hostDetail(r) }, v: dv(r.port) },
+            { v: dv(r.rldot1xAuthMultiSessionUserName) },
+            { v: dv(r.mac) },
+            { v: dv(r.rlDot1xAuthMultiSessionMethodType) },
+            { v: dv(r.rldot1xAuthMultiSessionRadiusAttrVlan) },
+            { v: dv(r.rldot1xAuthMultiSessionTime) },
+            { cellNode: actGroup([reBtn]), sig: 'reauth' }
+          ];
+        }), hosts, (r) => String(dv(r.port)) + '|' + String(dv(r.mac))));
+    }
+    if (h.dot1xLocked.length) {
+      section('Locked out', h.dot1xLocked.length);
+      mountInto(body, s, p, 'dot1xLocked', ['Port', 'MAC'],
+        keyedRowsFrom(h.dot1xLocked.map((r) => [
+          { v: dv(r.port) }, { v: dv(r.mac) }]), h.dot1xLocked, (r) => String(dv(r.port)) + '|' + String(dv(r.mac))));
+    }
+    return hosts.length + h.dot1xLocked.length;
+  }
+
+  // Security > 802.1X Authentication > Authenticated Hosts and
+  // Authenticated Sessions: the same devices as on Who is signed in, under
+  // the switch's own names (BUILTIN `pages` names the view).
+  function paintDot1xHostsPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const h = s.health;
+    if (!h) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Waiting for the switch\u2019s first reading\u2026')); p._dhShape = 'wait'; return; }
+    const spec = pageSpecOf(s, 'dot1xhosts');
+    const view = (spec && spec.view) || 'hosts';
+    const hosts = (h.dot1xHosts || []).filter((r) => cellValue(r.rldot1xAuthMultiSessionUserName) || cellValue(r.rldot1xAuthMultiSessionId));
+    const shape = view + ':' + (hosts.length ? 'h' : '') + ((h.dot1xLocked || []).length && view === 'hosts' ? 'l' : '');
+    if (s._ktReconcile && p._dhShape !== shape) { s._ktStructural = true; return; }
+    p._dhShape = shape;
+    const section = (title, note) => {
+      if (s._ktReconcile) return;
+      const st = el('div', 'section-title', title);
+      if (note) st.appendChild(el('span', 'st-note', note));
+      body.appendChild(st);
+    };
+    const shown = paintDot1xHosts(s, body, p, Object.assign({}, h, { dot1xHosts: h.dot1xHosts || [], dot1xLocked: view === 'hosts' ? (h.dot1xLocked || []) : [] }),
+      (title, note) => { if (title !== '802.1x authenticated hosts') section(title, note); }, view);
+    if (!shown && !s._ktReconcile) body.appendChild(el('div', 'empty-state', 'No device has signed in on a port through 802.1X.'));
+  }
+
   // Edit the switch's identity (sysName / sysLocation / sysContact) from the
   // Details panel. These three fields are the only writable ones in the
   // system group; they live in Details (not the SNMP panel) so the info is

@@ -37318,6 +37318,85 @@
       }
      }
     ],
+    "voicePorts": [
+     {
+      "index": "1",
+      "vlanVoiceOUIBasedPortEnable": {
+       "display": "false (2)",
+       "value": 2
+      }
+     },
+     {
+      "index": "2",
+      "vlanVoiceOUIBasedPortEnable": {
+       "display": "false (2)",
+       "value": 2
+      }
+     },
+     {
+      "index": "3",
+      "vlanVoiceOUIBasedPortEnable": {
+       "display": "false (2)",
+       "value": 2
+      }
+     },
+     {
+      "index": "4",
+      "vlanVoiceOUIBasedPortEnable": {
+       "display": "false (2)",
+       "value": 2
+      }
+     },
+     {
+      "index": "5",
+      "vlanVoiceOUIBasedPortEnable": {
+       "display": "false (2)",
+       "value": 2
+      }
+     },
+     {
+      "index": "6",
+      "vlanVoiceOUIBasedPortEnable": {
+       "display": "false (2)",
+       "value": 2
+      }
+     },
+     {
+      "index": "7",
+      "vlanVoiceOUIBasedPortEnable": {
+       "display": "false (2)",
+       "value": 2
+      }
+     },
+     {
+      "index": "8",
+      "vlanVoiceOUIBasedPortEnable": {
+       "display": "false (2)",
+       "value": 2
+      }
+     },
+     {
+      "index": "9",
+      "vlanVoiceOUIBasedPortEnable": {
+       "display": "false (2)",
+       "value": 2
+      }
+     },
+     {
+      "index": "10",
+      "vlanVoiceOUIBasedPortEnable": {
+       "display": "false (2)",
+       "value": 2
+      }
+     },
+     {
+      "index": "11",
+      "vlanVoiceOUIBasedPortEnable": {
+       "display": "false (2)",
+       "value": 2
+      }
+     }
+    ],
     "voiceOUI": [
      {
       "index": "0.1.227",

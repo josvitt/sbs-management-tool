@@ -11,9 +11,7 @@ The GUI hides some entries on this model (a separate SPAN entry, a second
 Bonjour entry, VRRP and SLA); they are left out. "Port detail" is the popout
 a port opens from the front panel or Port Settings.
 
-Still to split (they show the right content under a page that is not yet the
-switch's own): ARP inspection and IP source guard, which share DHCP
-Snooping/Relay's card. Energy saving (EEE) has no page of its own on the
+Energy saving (EEE) has no page of its own on the
 switch; the app shows it with Green Ethernet. Jumbo frames are on the
 switch's Port Settings page, and on the app's.
 
@@ -69,7 +67,7 @@ Drops and hardware.
   - Stack Management | Administration > Stack Management
   - Bluetooth Settings | Administration > Bluetooth Settings
   - User Accounts | Administration > User Accounts
-  - Idle Session Timeout | Administration > User Accounts (Idle Session Timeout and passwords)
+  - Idle Session Timeout | Administration > Idle Session Timeout
   - Time Settings | Administration > Time Settings
     - System Time | Administration > Time Settings > System Time
     - SNTP Unicast | Administration > Time Settings > SNTP Unicast
@@ -94,7 +92,7 @@ Drops and hardware.
   - Discovery - Bonjour | Administration > Discovery - Bonjour
   - Discovery - LLDP | Administration > Discovery - LLDP
     - Properties | Administration > Discovery - LLDP > Properties
-    - Port Settings | Port detail, Discovery tab
+    - Port Settings | Administration > Discovery - LLDP > Port Settings (also port detail, Discovery tab)
     - LLDP MED Network Policy | Administration > Discovery - LLDP > LLDP MED Network Policy
     - LLDP MED Port Settings | Administration > Discovery - LLDP > LLDP MED Port Settings
     - LLDP Port Status | Administration > Discovery - LLDP > LLDP Port Status
@@ -119,9 +117,9 @@ Drops and hardware.
     - LAG Management | Port Management > Link Aggregation > LAG Management
     - LAG Settings | Port Management > Link Aggregation > LAG Management
     - LACP | Port Management > Link Aggregation > LAG Management
-  - UDLD | Port Management > UDLD; port detail, Port tab
+  - UDLD | Port Management > UDLD
     - UDLD Global Settings | Port Management > UDLD > UDLD Global Settings
-    - UDLD Interface Settings | Port detail, Port tab
+    - UDLD Interface Settings | Port Management > UDLD > UDLD Interface Settings (also port detail, Port tab)
     - UDLD Neighbors | **not in the app**
   - PoE | Port Management > PoE
     - Properties | Port Management > PoE > Properties
@@ -129,7 +127,7 @@ Drops and hardware.
     - Statistics | Watch > Health (PoE Statistics, under the front panel)
   - Green Ethernet | Port Management > Green Ethernet
     - Properties | Port Management > Green Ethernet > Properties
-    - Port Settings | Port detail, Green Ethernet tab
+    - Port Settings | Port Management > Green Ethernet > Port Settings (also port detail, Green Ethernet tab)
 - Smartport | Smartport
   - Properties | Smartport > Properties
   - Smartport Type Settings | Smartport > Smartport Type Settings
@@ -155,7 +153,7 @@ Drops and hardware.
     - Properties | VLAN Management > Voice VLAN > Properties
     - Auto Voice VLAN | VLAN Management > Voice VLAN > Auto Voice VLAN
     - Telephony OUI | VLAN Management > Voice VLAN > Properties
-    - Telephony OUI Interface | Port detail
+    - Telephony OUI Interface | VLAN Management > Voice VLAN > Telephony OUI Interface (also port detail, VLANs tab)
   - Auto-Surveillance VLAN | VLAN Management > Auto-Surveillance VLAN
     - ASV General Settings | VLAN Management > Auto-Surveillance VLAN > ASV General Settings
     - ASV Interface Settings | VLAN Management > Auto-Surveillance VLAN > ASV Interface Settings
@@ -260,8 +258,8 @@ Drops and hardware.
 - Security | Security
   - General | Security > General
     - FIPS Properties | Security > General > FIPS Properties (shown; FIPS mode is changed only from the CLI)
-  - TACACS+ Client | Security > 802.1X Authentication (sign-in servers, accounting)
-  - RADIUS Client | Security > 802.1X Authentication (sign-in servers, accounting)
+  - TACACS+ Client | Security > TACACS+ Client (servers, accounting)
+  - RADIUS Client | Security > RADIUS Client (servers, accounting)
   - RADIUS Server | Security > RADIUS Server
     - RADIUS Server Global Settings | Security > RADIUS Server > RADIUS Server Global Settings
     - RADIUS Server Keys | Security > RADIUS Server > RADIUS Server Keys
@@ -273,7 +271,7 @@ Drops and hardware.
     - RADIUS Server Statistics | Security > RADIUS Server > RADIUS Server Statistics
   - Dynamic Authorization Server | Security > Dynamic Authorization Server
   - Login Settings | Security > Login Settings
-  - Login Protection Status | Security > Who is signed in (Failed sign-ins)
+  - Login Protection Status | Security > Login Protection Status (also Who is signed in, Failed sign-ins)
   - Key Management | Security > Key Management
     - Key Chain Settings | Security > Key Management > Key Chain Settings
     - Key Settings | Security > Key Management > Key Settings
@@ -296,8 +294,8 @@ Drops and hardware.
     - Change User Password on SSH Server | Security > SSH Client > Change User Password on SSH Server
     - SSH Client Algorithm | Security > SSH Client > SSH Client Algorithm
   - TCP/UDP Services | Security > TCP/UDP Services
-  - Storm Control | Security > Port Security; port detail, Security tab; Watch > Drops and hardware
-    - Storm Control Settings | Security > Port Security; port detail, Security tab
+  - Storm Control | Security > Storm Control; Watch > Drops and hardware
+    - Storm Control Settings | Security > Storm Control > Storm Control Settings (also port detail, Security tab)
     - Storm Control Statistics | Watch > Drops and hardware (Storm Control Statistics)
   - Port Security | Security > Port Security
   - 802.1X Authentication | Security > 802.1X Authentication
@@ -306,10 +304,10 @@ Drops and hardware.
     - Host and Session Authentication | Port detail, Security tab (802.1X)
     - Supplicant Credentials | Security > 802.1X Authentication > Supplicant Credentials
     - MAC-Based Authentication Settings | Security > 802.1X Authentication > Properties
-    - Authenticated Hosts | Security > Who is signed in
+    - Authenticated Hosts | Security > 802.1X Authentication > Authenticated Hosts (also Who is signed in)
     - Locked Clients | Security > 802.1X Authentication > Locked Clients
     - Web Authentication Customization | Security > 802.1X Authentication > Web Authentication Customization (shown; designed in the switch's own web page)
-    - Authenticated Sessions | Security > Who is signed in
+    - Authenticated Sessions | Security > 802.1X Authentication > Authenticated Sessions
   - Denial of Service Prevention | Security > Denial of Service Prevention
     - Security Suite Settings | Security > Denial of Service Prevention > Security Suite Settings
     - SYN Protection | Security > Denial of Service Prevention > Security Suite Settings
@@ -318,16 +316,16 @@ Drops and hardware.
     - SYN Rate Protection | Security > Denial of Service Prevention > SYN Rate Protection
     - ICMP Filtering | Security > Denial of Service Prevention > ICMP Filtering
     - IP Fragments Filtering | Security > Denial of Service Prevention > IP Fragments Filtering
-  - IP Source Guard | IPv4 Configuration > DHCP Snooping/Relay (for now)
-    - Properties | IPv4 Configuration > DHCP Snooping/Relay (for now)
-    - Interface Settings | IPv4 Configuration > DHCP Snooping/Relay (for now)
-    - Binding Database | **not in the app**
-  - ARP Inspection | IPv4 Configuration > DHCP Snooping/Relay (for now)
-    - Properties | IPv4 Configuration > DHCP Snooping/Relay (for now)
-    - Interface Settings | IPv4 Configuration > DHCP Snooping/Relay (for now)
-    - ARP Access Control | IPv4 Configuration > DHCP Snooping/Relay (for now)
-    - ARP Access Control Rules | **not in the app**
-    - VLAN Settings | IPv4 Configuration > DHCP Snooping/Relay (for now)
+  - IP Source Guard | Security > IP Source Guard
+    - Properties | Security > IP Source Guard > Properties
+    - Interface Settings | Security > IP Source Guard > Interface Settings
+    - Binding Database | Security > IP Source Guard > Binding Database
+  - ARP Inspection | Security > ARP Inspection
+    - Properties | Security > ARP Inspection > Properties
+    - Interface Settings | Security > ARP Inspection > Interface Settings
+    - ARP Access Control | Security > ARP Inspection > ARP Access Control
+    - ARP Access Control Rules | Security > ARP Inspection > ARP Access Control (each list's addresses)
+    - VLAN Settings | Security > ARP Inspection > VLAN Settings
   - IPv6 First Hop Security | Security > IPv6 First Hop Security
     - FHS Settings | Security > IPv6 First Hop Security > FHS Settings
     - RA Guard Settings | Security > IPv6 First Hop Security > FHS Settings

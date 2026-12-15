@@ -113,12 +113,18 @@ test('a VLAN reads as its number and its name, unless the name says nothing', ()
   assert.equal(ctx.vlanLabel(s, 10), '10');
 });
 
-test('Security holds 802.1X and sign-in servers, then Access Control; DHCP snooping sits with DHCP Relay, and Multicast is its own chapter', () => {
+test('Security holds 802.1X and sign-in servers, then Access Control; DHCP snooping sits with DHCP Relay, ARP inspection and IP source guard on their own Security pages, and Multicast is its own chapter', () => {
   const src = read('04-health.js');
   const order = ['aaa', 'security', 'acl'].map((k) => src.indexOf("{ key: '" + k + "'"));
   assert.ok(order[0] < order[1] && order[1] < order[2]);
   assert.match(src, /\{ key: 'aaa', title: '802\.1X and sign-in servers', page: 'dot1x'/);
-  assert.match(src, /\{ key: 'security', title: 'DHCP snooping and ARP inspection', page: 'dhcpsrv'/);
+  assert.match(src, /\{ key: 'security', title: 'DHCP Snooping', page: 'dhcpsrv'/);
+  for (const [pg, title] of [['arpinsp', 'ARP Inspection Properties'], ['arpif', 'ARP Inspection Interface Settings'], ['arpacl', 'ARP Access Control'],
+    ['arpvlan', 'ARP Inspection VLAN Settings'], ['ipsg', 'IP Source Guard Properties'], ['ipsgif', 'IP Source Guard Interface Settings'], ['ipsgdb', 'IP Source Guard Binding Database']]) {
+    assert.ok(src.includes(pg + ": { title: '" + title + "', sections: ['" + title + "'] }"), pg);
+  }
+  assert.match(src, /tacacs: \{ title: 'TACACS\+ Client', sections: \['TACACS\+ Server Table', 'Accounting'\]/);
+  assert.match(src, /radius: \{ title: 'RADIUS Client', sections: \['RADIUS Table', 'Accounting'\] \}/);
   assert.match(src, /\{ key: 'multicast', title: 'IGMP and MLD Snooping', page: 'mcast'/);
   // A page shows its cards in BUILTIN's order; only Health can be arranged.
   assert.match(read('06-panels.js'), /if \(page !== 'home'\) visible = visible\.sort\(\(a, b\) => at\(a\) - at\(b\)\);/);
@@ -130,7 +136,7 @@ test('Multicast snooping draws from the security reader, and a write there repai
   assert.match(fc, /for \(const \[other, readers\] of Object\.entries\(SHARES_READER\)\) if \(readers\.includes\(key\)\) sideRepaintOne\(s, other\);/);
   assert.match(read('04-health.js'), /const readerKeys = p\.key === 'everyport' \? epView\(s\)\.readers : \(SHARES_READER\[p\.key\] \|\| \[p\.key\]\);/);
   assert.match(read('11-panel-bodies.js'), /if \(key === 'multicast'\) \{ paintMulticastPanel\(s, body, p\); return; \}/);
-  assert.match(read('06-panels.js'), /'security', 'multicast', 'qos', 'everyport', 'mirror', 'portchannels', 'flash', 'reboot', 'voice', 'dhcp', 'dos', 'fhs', 'fhspol', 'fhsbind', 'fhsstats', 'rmon', 'sflow', 'arp', 'swlog', 'restarts', 'signins', 'conns', 'nbchecks', 'acldenies', 'qdrops', 'stormdrops', 'tcam', 'poedetail', 'access', 'poemain', 'medpolicy', 'portutil', 'ifstats', 'etherlike', 'gvrpstats', 'eapstats', 'rmonstats', 'sflowstats', 'bufstats', 'singlepol', 'aggpol', 'sysset', 'consoleset', 'timerange', 'recurring', 'macaging', 'macreserved', 'cdpif', 'cdplocal', 'cdpstats', 'sptprops', 'spttypes', 'sptif', 'mstpprops', 'mstpinst', 'mstpif', 'mstpvlan', 'bluetooth', 'cbd', 'bonjour', 'autovoice', 'asvgen', 'asvif', 'qosbw', 'qosqshape', 'snmpfilter', 'ripprops', 'ripset', 'ripstats', 'rippeers', 'stdacl', 'stdaclsrc', 'arpproxy', 'routemaps', 'rmbind', 'pbroutes', 'ipdtmap', 'ipdtset', 'opt82', 'udprelay', 'dhcpsprops', 'dhcpspools', 'dhcpsexcl', 'dhcpshosts', 'dhcpsopts', 'dhcpsbind'\]\);/);
+  assert.match(read('06-panels.js'), /'security', 'multicast', 'qos', 'everyport', 'mirror', 'portchannels', 'flash', 'reboot', 'voice', 'dhcp', 'dos', 'fhs', 'fhspol', 'fhsbind', 'fhsstats', 'rmon', 'sflow', 'arp', 'swlog', 'restarts', 'signins', 'conns', 'nbchecks', 'acldenies', 'qdrops', 'stormdrops', 'tcam', 'poedetail', 'access', 'poemain', 'medpolicy', 'portutil', 'ifstats', 'etherlike', 'gvrpstats', 'eapstats', 'rmonstats', 'sflowstats', 'bufstats', 'singlepol', 'aggpol', 'sysset', 'consoleset', 'timerange', 'recurring', 'macaging', 'macreserved', 'cdpif', 'cdplocal', 'cdpstats', 'sptprops', 'spttypes', 'sptif', 'mstpprops', 'mstpinst', 'mstpif', 'mstpvlan', 'bluetooth', 'cbd', 'bonjour', 'autovoice', 'asvgen', 'asvif', 'qosbw', 'qosqshape', 'snmpfilter', 'ripprops', 'ripset', 'ripstats', 'rippeers', 'stdacl', 'stdaclsrc', 'arpproxy', 'routemaps', 'rmbind', 'pbroutes', 'ipdtmap', 'ipdtset', 'opt82', 'udprelay', 'dhcpsprops', 'dhcpspools', 'dhcpsexcl', 'dhcpshosts', 'dhcpsopts', 'dhcpsbind', 'dot1xhosts'\]\);/);
 });
 
 test('the switch-wide security settings are setting rows with switches, not Turn on/off tables', () => {
@@ -143,18 +149,22 @@ test('the switch-wide security settings are setting rows with switches, not Turn
   assert.match(sec, /dhcp\.enabled, '\/api\/security\/dhcp', 'enabled', 'DHCP snooping', true\)/);
   assert.match(sec, /arp\.enabled, '\/api\/security\/arp', 'enabled', 'ARP inspection', true\)/);
   // One Change per VLAN, whose Apply asks twice when it turns anything off.
-  assert.match(sec, /\['VLAN', 'DHCP snooping', 'ARP inspection', 'Fixed-address list', 'Dropped', ''\]/);
+  assert.match(sec, /\['VLAN', 'DHCP snooping', ''\]/);
+  assert.match(sec, /\['VLAN', 'ARP inspection', 'Fixed-address list', 'Forwarded', 'Dropped', 'Wrong MAC or IP', ''\]/);
   assert.match(sec, /\{ when: turningOff, danger: true, confirmText: 'Tap again to turn off' \}/);
 });
 
-test('802.1X is three setting rows that apply at once, and the sign-in servers are one table', () => {
+test('802.1X is three setting rows that apply at once, and the RADIUS and TACACS+ servers are a table each', () => {
   const aaa = read('09-aaa.js');
   assert.match(aaa, /settingRow\('on', 'Port-based authentication'/);
   assert.match(aaa, /\{ danger: true, label: 'Port-based authentication'/);
   assert.match(aaa, /type: 'Gauge', value: parseInt\(val, 10\)/);   // the guest VLAN is written as a Gauge
-  assert.match(aaa, /\['Type', 'Address', 'Used for', 'Order', 'Status', ''\]/);
-  assert.match(aaa, /headBtn\('\+ RADIUS server'/);
-  assert.match(aaa, /headBtn\('\+ TACACS\+ server'/);
+  assert.match(aaa, /title: 'RADIUS Table'/);
+  assert.match(aaa, /title: 'TACACS\+ Server Table'/);
+  assert.match(aaa, /cols: \['Address', 'Used for', 'Order', 'Status', ''\]/);
+  assert.match(aaa, /add: '\+ RADIUS server'/);
+  assert.match(aaa, /add: '\+ TACACS\+ server'/);
+  assert.match(aaa, /headBtn\(k\.add, \(\) => openAaaServer\(s, k\.kind, null\)\)/);
 });
 
 test('Access lists are a list with Open, and "+ New access list" sits in the card header', () => {
@@ -196,7 +206,9 @@ test('the port defaults sit before the neighbours, PoE Properties before its Set
   assert.ok(at('portfeatures') < at('medpolicy') && at('medpolicy') < at('connected') && at('connected') < at('poemain') && at('poemain') < at('everyport') && at('everyport') < at('portchannels'));
   assert.match(h, /\{ key: 'poemain', title: 'Properties', page: 'poe'/);
   assert.match(h, /\{ key: 'portfeatures', title: 'Port defaults', page: 'neighbors'/);
-  for (const [pg, title, view] of [['ports', 'Ports', 'status'], ['poeset', 'Settings', 'poe'], ['vlanports', 'Port VLAN Membership', 'vlans'], ['portsec', 'Port Security and Storm Control', 'security']]) {
+  for (const [pg, title, view] of [['ports', 'Ports', 'status'], ['poeset', 'Settings', 'poe'], ['vlanports', 'Port VLAN Membership', 'vlans'], ['portsec', 'Port Security', 'security'],
+    ['storm', 'Storm Control Settings', 'storm'], ['lldpport', 'Port Settings', 'lldp'], ['udldport', 'UDLD Interface Settings', 'udld'],
+    ['greenport', 'Port Settings', 'green'], ['ouiport', 'Telephony OUI Interface', 'oui']]) {
     assert.ok(h.includes(pg + ": { title: '" + title + "', view: '" + view + "' }"), pg);
   }
   assert.match(read('35-every-port.js'), /const epView = \(s\) => \{ const spec = pageSpecOf\(s, 'everyport'\);/);
@@ -208,10 +220,12 @@ test('the port defaults sit before the neighbours, PoE Properties before its Set
   assert.doesNotMatch(pb, /buildPortChannels\(s, body, h, \(title/);
 });
 
-test('Every port has six views, each naming the readers it needs and its change', () => {
+test('Every port has eleven views, each naming the readers it needs and its change', () => {
   const ctx = everyPortCtx();
   const views = JSON.parse(JSON.stringify(ctx.EP_VIEWS || vm.runInContext('EP_VIEWS', ctx)));
-  assert.deepEqual(views.map((v) => v.label), ['Port Settings', 'VLANs', 'PoE', 'Security', 'Spanning tree', 'QoS']);
+  assert.deepEqual(views.map((v) => v.label), ['Port Settings', 'VLANs', 'PoE', 'Security', 'Spanning tree', 'QoS', 'Storm control', 'LLDP', 'UDLD', 'Green Ethernet', 'Telephony OUI']);
+  assert.deepEqual(JSON.parse(JSON.stringify(vm.runInContext("epColumns('security')", ctx))), ['802.1X', 'Port lock', 'DHCP snooping', 'ARP inspection']);
+  assert.deepEqual(JSON.parse(JSON.stringify(vm.runInContext("epColumns('storm')", ctx))), ['Unknown unicast', 'Multicast', 'Broadcast']);
   assert.deepEqual(views.find((v) => v.key === 'stp').readers, ['stpsettings']);
   assert.equal(views.find((v) => v.key === 'stp').change, 'Change spanning tree');
   assert.deepEqual(JSON.parse(JSON.stringify(vm.runInContext("epColumns('stp')", ctx))), ['STP', 'Edge port', 'Root guard', 'BPDU guard', 'BPDU handling', 'Port role', 'Path cost']);

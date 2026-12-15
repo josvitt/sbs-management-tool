@@ -1654,7 +1654,7 @@
     { key: 'access', title: 'Sign-in and HTTPS', page: 'login', needs: () => true,
       pages: { login: { title: 'Login Settings', sections: ['Login Settings', 'Login Lockdown'] },
         sysset: { title: 'Custom Banner Settings', sections: ['Custom Banner Settings'] },
-        users: { title: 'Idle Session Timeout', sections: ['Idle Session Timeout'] },
+        idle: { title: 'Idle Session Timeout', sections: ['Idle Session Timeout'] },
         mgmtauth: { title: 'Management Access Authentication', sections: ['Management Access Authentication'] },
         ssl: { title: 'SSL Server Authentication Settings', sections: ['SSL Server Authentication Settings'] },
         ssh: { title: 'SSH User Authentication', sections: ['SSH User Authentication'] },
@@ -1703,7 +1703,12 @@
       pages: { ports: { title: 'Ports', view: 'status' },
         poeset: { title: 'Settings', view: 'poe' },
         vlanports: { title: 'Port VLAN Membership', view: 'vlans' },
-        portsec: { title: 'Port Security and Storm Control', view: 'security' } } },
+        portsec: { title: 'Port Security', view: 'security' },
+        storm: { title: 'Storm Control Settings', view: 'storm' },
+        lldpport: { title: 'Port Settings', view: 'lldp' },
+        udldport: { title: 'UDLD Interface Settings', view: 'udld' },
+        greenport: { title: 'Port Settings', view: 'green' },
+        ouiport: { title: 'Telephony OUI Interface', view: 'oui' } } },
     { key: 'portchannels', title: 'LAG Management', page: 'lag',
       needs: (s) => s.health && s.health.interfaces.length },
 
@@ -1829,10 +1834,28 @@
     { key: 'dhcpsbind', title: 'Address Binding', page: 'dhcpsbind', untitled: true, needs: () => true },
 
     // ---- Security ----
-    { key: 'aaa', title: '802.1X and sign-in servers', page: 'dot1x', needs: () => true },
+    // 802.1X's switch-wide settings, and the RADIUS and TACACS+ servers
+    // with accounting (09-aaa.js), each on the switch's page for it.
+    { key: 'aaa', title: '802.1X and sign-in servers', page: 'dot1x', needs: () => true,
+      pages: { dot1x: { title: 'Properties', sections: ['', 'More 802.1X settings'] },
+        tacacs: { title: 'TACACS+ Client', sections: ['TACACS+ Server Table', 'Accounting'], hideRows: ['d1x', 'interim'] },
+        radius: { title: 'RADIUS Client', sections: ['RADIUS Table', 'Accounting'] } } },
+    // The devices signed in on the ports, as on Who is signed in (11-panel-bodies.js).
+    { key: 'dot1xhosts', title: 'Authenticated Hosts', page: 'dot1xhosts', needs: () => true,
+      pages: { dot1xhosts: { title: 'Authenticated Hosts', view: 'hosts' }, dot1xsess: { title: 'Authenticated Sessions', view: 'sessions' } } },
     { key: 'dot1xports', title: 'Port Authentication', page: 'dot1xport', feature: true,
       needs: (s) => s.health && s.health.interfaces.length },
-    { key: 'security', title: 'DHCP snooping and ARP inspection', page: 'dhcpsrv', pages: { dhcpsrv: { title: 'DHCP snooping and ARP inspection', hide: ['Trusted ports'] } }, needs: () => true },
+    // DHCP snooping, ARP inspection and IP source guard: one reader
+    // (30-switch-security.js), each part on the switch's page for it.
+    { key: 'security', title: 'DHCP Snooping', page: 'dhcpsrv', needs: () => true,
+      pages: { dhcpsrv: { title: 'DHCP Snooping', sections: ['', 'By VLAN', 'Addresses handed out'] },
+        arpinsp: { title: 'ARP Inspection Properties', sections: ['ARP Inspection Properties'] },
+        arpif: { title: 'ARP Inspection Interface Settings', sections: ['ARP Inspection Interface Settings'] },
+        arpacl: { title: 'ARP Access Control', sections: ['ARP Access Control'] },
+        arpvlan: { title: 'ARP Inspection VLAN Settings', sections: ['ARP Inspection VLAN Settings'] },
+        ipsg: { title: 'IP Source Guard Properties', sections: ['IP Source Guard Properties'] },
+        ipsgif: { title: 'IP Source Guard Interface Settings', sections: ['IP Source Guard Interface Settings'] },
+        ipsgdb: { title: 'IP Source Guard Binding Database', sections: ['IP Source Guard Binding Database'] } } },
     { key: 'trustports', title: 'DHCP Snooping Trusted Interfaces', page: 'dhcpsrv', feature: true,
       needs: (s) => s.health && s.health.interfaces.length },
     // DoS prevention, drawn from the security reader (37-dhcp-dos.js).
@@ -1888,7 +1911,9 @@
     // sessions and the 802.1X hosts.
     { key: 'auth', title: 'Signed in now', page: 'who', needs: () => true },
     // The sign-ins the switch refused, from the switch log's reader (38-switch-log.js).
-    { key: 'signins', title: 'Failed sign-ins', page: 'who', needs: () => true },
+    // Also the switch's own Login Protection Status page.
+    { key: 'signins', title: 'Failed sign-ins', page: 'who', needs: () => true,
+      pages: { who: {}, loginprot: { title: 'Login Failure Table' } } },
     // What the switch has open: connections and listening ports (38-switch-log.js).
     { key: 'conns', title: 'Open connections', page: 'who', needs: () => true },
 
@@ -1960,7 +1985,7 @@
     hardware: ['psus', 'fans', 'sensors', 'stack', 'inventory'],
     interfaces: ['interfaces', 'poe', 'poePorts', 'vlans', 'vlansCurrent', 'portModes', 'portL2L3', 'dot1xPortCfg', 'dot1xHostMode', 'dot1xPortMethod',
       'lagCreation', 'lagAgg', 'lagMembers', 'lagPortKey'],
-    everyport: ['interfaces', 'poe', 'vlans', 'vlansCurrent', 'portModes', 'portL2L3', 'portAccessVlan', 'portNativeVlan', 'dot1xPortCfg', 'dot1xHostMode'],
+    everyport: ['interfaces', 'poe', 'vlans', 'vlansCurrent', 'portModes', 'portL2L3', 'portAccessVlan', 'portNativeVlan', 'dot1xPortCfg', 'dot1xHostMode', 'voicePorts'],
     portchannels: ['interfaces', 'lagCreation', 'lagAgg', 'lagMembers', 'lagPortKey', 'portModes'],
     connected: ['cdp', 'lldp', 'lldpMed', 'bridgePorts', 'macTable'],
     arp: ['arpTable', 'macTable', 'interfaces', 'bridgePorts', 'vlans'],
@@ -1971,7 +1996,8 @@
           'pvstPorts', 'pvstVlans', 'pvstInconsistencies', 'stpxInconsistencies'],
     // The panel's Refresh re-reads its own on-demand tables, not the whole switch.
     acl: ['aclNames', 'aclAces', 'aclTuples'],
-    voice: ['voiceOUI', 'voiceLocalSrc', 'scalars']
+    voice: ['voiceOUI', 'voiceLocalSrc', 'scalars'],
+    dot1xhosts: ['dot1xHosts', 'dot1xLocked', 'dot1xHostStats', 'dot1xHostDiag', 'dot1xHostSession', 'interfaces']
   };
   // Design v4 draws every card open; only Health can hide a card (Arrange
   // this page). The layout generation a saved layout was made under
@@ -3088,7 +3114,7 @@
     interfaces: ['interfaces', 'poe', 'lagAgg', 'lagMembers', 'lagCreation', 'lagPortKey', 'bridgePorts', 'dot1xPortCfg', 'dot1xPortMethod', 'dot1xHostMode', 'vlans', 'vlansCurrent', 'portModes', 'portL2L3', 'portAccessVlan', 'portNativeVlan', 'sviAddrs'],
     vlans: ['vlans', 'vlansCurrent', 'interfaces', 'sviAddrs', 'portModes', 'portL2L3'],
     voice: ['voiceOUI', 'voiceLocalSrc', 'scalars'],
-    everyport: ['interfaces', 'poe', 'vlans', 'vlansCurrent', 'portModes', 'portL2L3', 'portAccessVlan', 'portNativeVlan', 'dot1xPortCfg', 'dot1xPortMethod', 'dot1xHostMode', 'lagPortKey'],
+    everyport: ['interfaces', 'poe', 'vlans', 'vlansCurrent', 'portModes', 'portL2L3', 'portAccessVlan', 'portNativeVlan', 'dot1xPortCfg', 'dot1xPortMethod', 'dot1xHostMode', 'lagPortKey', 'voicePorts'],
     portchannels: ['interfaces', 'lagAgg', 'lagMembers', 'lagCreation', 'lagPortKey', 'portModes', 'portAccessVlan', 'portNativeVlan', 'scalars'],
     summary: ['vlans', 'interfaces', 'sviAddrs', 'scalars', 'poe'],
     auth: ['mgmtSessions', 'sshSessions', 'telnetSessions', 'dot1xHosts', 'dot1xLocked'],
@@ -4055,7 +4081,7 @@
   // has no mounted keyed tables yet (caller should fall back to a full repaint).
   // panelIsConverted lists the keys that use keyed tables for every table they
   // render; a converted panel is safe to reconcile without a full repaint.
-  const KEYED_PANELS = new Set(['interfaces', 'hardware', 'auth', 'aaa', 'vlans', 'connected', 'routing', 'acl', 'snmpcfg', 'stp', 'capture', 'maint', 'system', 'portfeatures', 'stpsettings', 'security', 'multicast', 'qos', 'everyport', 'mirror', 'portchannels', 'flash', 'reboot', 'voice', 'dhcp', 'dos', 'fhs', 'fhspol', 'fhsbind', 'fhsstats', 'rmon', 'sflow', 'arp', 'swlog', 'restarts', 'signins', 'conns', 'nbchecks', 'acldenies', 'qdrops', 'stormdrops', 'tcam', 'poedetail', 'access', 'poemain', 'medpolicy', 'portutil', 'ifstats', 'etherlike', 'gvrpstats', 'eapstats', 'rmonstats', 'sflowstats', 'bufstats', 'singlepol', 'aggpol', 'sysset', 'consoleset', 'timerange', 'recurring', 'macaging', 'macreserved', 'cdpif', 'cdplocal', 'cdpstats', 'sptprops', 'spttypes', 'sptif', 'mstpprops', 'mstpinst', 'mstpif', 'mstpvlan', 'bluetooth', 'cbd', 'bonjour', 'autovoice', 'asvgen', 'asvif', 'qosbw', 'qosqshape', 'snmpfilter', 'ripprops', 'ripset', 'ripstats', 'rippeers', 'stdacl', 'stdaclsrc', 'arpproxy', 'routemaps', 'rmbind', 'pbroutes', 'ipdtmap', 'ipdtset', 'opt82', 'udprelay', 'dhcpsprops', 'dhcpspools', 'dhcpsexcl', 'dhcpshosts', 'dhcpsopts', 'dhcpsbind']);
+  const KEYED_PANELS = new Set(['interfaces', 'hardware', 'auth', 'aaa', 'vlans', 'connected', 'routing', 'acl', 'snmpcfg', 'stp', 'capture', 'maint', 'system', 'portfeatures', 'stpsettings', 'security', 'multicast', 'qos', 'everyport', 'mirror', 'portchannels', 'flash', 'reboot', 'voice', 'dhcp', 'dos', 'fhs', 'fhspol', 'fhsbind', 'fhsstats', 'rmon', 'sflow', 'arp', 'swlog', 'restarts', 'signins', 'conns', 'nbchecks', 'acldenies', 'qdrops', 'stormdrops', 'tcam', 'poedetail', 'access', 'poemain', 'medpolicy', 'portutil', 'ifstats', 'etherlike', 'gvrpstats', 'eapstats', 'rmonstats', 'sflowstats', 'bufstats', 'singlepol', 'aggpol', 'sysset', 'consoleset', 'timerange', 'recurring', 'macaging', 'macreserved', 'cdpif', 'cdplocal', 'cdpstats', 'sptprops', 'spttypes', 'sptif', 'mstpprops', 'mstpinst', 'mstpif', 'mstpvlan', 'bluetooth', 'cbd', 'bonjour', 'autovoice', 'asvgen', 'asvif', 'qosbw', 'qosqshape', 'snmpfilter', 'ripprops', 'ripset', 'ripstats', 'rippeers', 'stdacl', 'stdaclsrc', 'arpproxy', 'routemaps', 'rmbind', 'pbroutes', 'ipdtmap', 'ipdtset', 'opt82', 'udprelay', 'dhcpsprops', 'dhcpspools', 'dhcpsexcl', 'dhcpshosts', 'dhcpsopts', 'dhcpsbind', 'dot1xhosts']);
   // A converted panel may still have sections built on a full paint only (auth's
   // 802.1X editor). When a refresh changes a table those read, full-repaint
   // instead of reconciling.
@@ -4595,7 +4621,9 @@
   // the feature card's form.
   const PORT_FOCUS = {
     status: { tab: 'port' }, acl: { tab: 'acl' }, poe: { tab: 'poe' }, vlans: { tab: 'vlans' }, stp: { tab: 'stp' }, qos: { tab: 'qos' },
-    security: { parts: ['portsec', 'storm'], label: 'Port Security' }, trust: { trust: true }, dot1x: { dot1x: true }
+    security: { parts: ['portsec'], label: 'Port Security' }, trust: { trust: true }, dot1x: { dot1x: true },
+    storm: { parts: ['storm'], label: 'Storm Control' }, lldp: { tab: 'discovery' }, udld: { parts: ['udld'], label: 'UDLD' },
+    green: { tab: 'green' }, oui: { tab: 'vlans' }
   };
   function portFocusTabs(s, detail, focus, tabs, dot1xTab) {
     const f = PORT_FOCUS[focus];
@@ -6587,7 +6615,8 @@
     if (dvS('dot1xPaeSystemAuthControl') === undefined && dvS('rldot1xGuestVlanVID') === undefined) return false;
     const truthy = d1xTruthy;
     const isOn = truthy(dvS('dot1xPaeSystemAuthControl'));
-    setHeadTag(p, isOn ? 'On' : 'Off', isOn ? 'ok' : 'off');
+    // The On or Off tag says 802.1X's state, on 802.1X's own page only.
+    if (pageKey(s) === 'dot1x') setHeadTag(p, isOn ? 'On' : 'Off', isOn ? 'ok' : 'off'); else setHeadTag(p, '');
 
     const curGuest = dvS('rldot1xGuestVlanVID') != null ? String(dvS('rldot1xGuestVlanVID')) : '0';
     const voiceVid = String(dvS('vlanVoiceOperVid') || '').replace(/[^\d]/g, '');
@@ -6874,24 +6903,15 @@
   }
   const RADIUS_USED_FOR = { login: 'Admin login', '802.1X': '802.1X', all: '802.1X, admin login', wireless: 'Wireless' };
 
-  // The sign-in servers, RADIUS and TACACS+, in one keyed table (B2/B3). A
-  // row opens the server in the pop-out; Delete asks twice (B8).
+  // The sign-in servers, as the switch's own pages have them: the RADIUS
+  // Table on Security > RADIUS Client and the TACACS+ Server Table on
+  // Security > TACACS+ Client, each a keyed table (B2/B3) under its own
+  // sub-heading. A row opens the server in the pop-out; Delete asks twice (B8).
   function buildAaaServers(s, body, h, p) {
     const editable = aaaEditable(s);
     const model = aaaModel(h);
     const sc = (k) => (h.scalars && h.scalars[k]);
     const isOn = (k) => sc(k) && /true|enable|1|yes/i.test(String(sc(k).display || sc(k).value));
-    if (!s._ktReconcile) {
-      const adds = editable ? [headBtn('+ RADIUS server', () => openAaaServer(s, 'radius', null)),
-        headBtn('+ TACACS+ server', () => openAaaServer(s, 'tacacs', null))] : [];
-      const sh = subHead('Sign-in servers', '', adds);
-      p._aaaNote = sh.note;
-      body.appendChild(sh.node);
-    }
-    if (p._aaaNote) {
-      p._aaaNote.textContent = 'used for 802.1X and for admin logins. RADIUS is ' + (isOn('rlAAARadiusEnabled') ? 'on' : 'off') +
-        ', TACACS+ is ' + (isOn('rlAAATacacsEnabled') ? 'on' : 'off') + '.';
-    }
     const del = (kind, url, payload, addr) => actBtnConfirm('Delete', (e) => {
       runButtonAction(e.currentTarget, {
         failLabel: 'Delete ' + (kind === 'radius' ? 'RADIUS' : 'TACACS+') + ' server',
@@ -6903,20 +6923,39 @@
       });
     }, 'danger', 'Delete server ' + addr);
     const acts = (kind, addr, delBtn) => ({ cellNode: actGroup([actBtn(editable ? 'Edit' : 'Open', () => openAaaServer(s, kind, addr)), editable ? delBtn : null]), sig: 'a' + (editable ? 1 : 0) });
-    const rows = model.radius.map((r) => ({ order: Number(r.priority) || 0, key: 'radius:' + r.addr, cells: [
-      { v: 'RADIUS' }, { v: r.addr, click: { open: () => openAaaServer(s, 'radius', r.addr) } },
-      { v: RADIUS_USED_FOR[enumWord(String(r.usage))] || r.usage }, { v: r.priority }, radiusState(r.stats),
-      acts('radius', r.addr, del('radius', '/api/aaa/radius/delete', { address: r.addr, authPort: r.authPort, acctPort: r.acctPort }, r.addr))] }))
-      .concat(model.tacacs.map((r) => ({ order: Number(r.priority) || 0, key: 'tacacs:' + r.addr, cells: [
-        { v: 'TACACS+' }, { v: r.addr, click: { open: () => openAaaServer(s, 'tacacs', r.addr) } },
-        { v: 'Admin login' }, { v: r.priority }, { pill: r.connected ? 'good' : 'idle', v: r.connected ? 'Connected' : 'Not connected' },
-        acts('tacacs', r.addr, del('tacacs', '/api/aaa/tacacs/delete', { address: r.addr }, r.addr))] })));
-    rows.sort((x, y) => x.order - y.order);
+    const byOrder = (x, y) => x.order - y.order;
+    const kinds = [
+      { kind: 'radius', title: 'RADIUS Table', add: '+ RADIUS server', on: 'rlAAARadiusEnabled', word: 'RADIUS',
+        cols: ['Address', 'Used for', 'Order', 'Status', ''],
+        rows: model.radius.map((r) => ({ order: Number(r.priority) || 0, key: 'radius:' + r.addr, cells: [
+          { v: r.addr, click: { open: () => openAaaServer(s, 'radius', r.addr) } },
+          { v: RADIUS_USED_FOR[enumWord(String(r.usage))] || r.usage }, { v: r.priority }, radiusState(r.stats),
+          acts('radius', r.addr, del('radius', '/api/aaa/radius/delete', { address: r.addr, authPort: r.authPort, acctPort: r.acctPort }, r.addr))] })),
+        none: 'No RADIUS server yet. Without one, 802.1X has no one to ask, and admin logins can only use TACACS+ or the switch’s own users.' },
+      { kind: 'tacacs', title: 'TACACS+ Server Table', add: '+ TACACS+ server', on: 'rlAAATacacsEnabled', word: 'TACACS+',
+        cols: ['Address', 'Used for', 'Order', 'Status', ''],
+        rows: model.tacacs.map((r) => ({ order: Number(r.priority) || 0, key: 'tacacs:' + r.addr, cells: [
+          { v: r.addr, click: { open: () => openAaaServer(s, 'tacacs', r.addr) } },
+          { v: 'Admin login' }, { v: r.priority }, { pill: r.connected ? 'good' : 'idle', v: r.connected ? 'Connected' : 'Not connected' },
+          acts('tacacs', r.addr, del('tacacs', '/api/aaa/tacacs/delete', { address: r.addr }, r.addr))] })),
+        none: 'No TACACS+ server yet. Without one, admin logins use RADIUS or the switch’s own users.' }
+    ];
     // A first server added (or the last deleted) is a structural change.
-    if (s._ktReconcile && !!rows.length !== !!p._aaaHadRows) { s._ktStructural = true; return; }
-    p._aaaHadRows = rows.length > 0;
-    if (rows.length) mountInto(body, s, p, 'aaa:servers', ['Type', 'Address', 'Used for', 'Order', 'Status', ''], rows);
-    else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No sign-in servers yet. Without one, admin logins use the switch’s own users and 802.1X has no one to ask.'));
+    const shape = kinds.map((k) => (k.rows.length ? 1 : 0)).join('');
+    if (s._ktReconcile && shape !== p._aaaShape) { s._ktStructural = true; return; }
+    p._aaaShape = shape;
+    p._aaaNotes = p._aaaNotes || {};
+    for (const k of kinds) {
+      if (!s._ktReconcile) {
+        const sh = subHead(k.title, '', editable ? [headBtn(k.add, () => openAaaServer(s, k.kind, null))] : []);
+        p._aaaNotes[k.kind] = sh.note;
+        body.appendChild(sh.node);
+      }
+      if (p._aaaNotes[k.kind]) p._aaaNotes[k.kind].textContent = k.word + ' is ' + (isOn(k.on) ? 'on' : 'off');
+      k.rows.sort(byOrder);
+      if (k.rows.length) mountInto(body, s, p, 'aaa:' + k.kind, k.cols, k.rows);
+      else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', k.none));
+    }
   }
 
   // Accounting, from the switch's RADIUS Client and TACACS+ Client pages:
@@ -6955,7 +6994,7 @@
     const interim = acctNum(sc('rlAAAAccountingDot1xInterimUpdateInterval'));
     if (!mng && !d1x && interim == null) return;
     const editable = aaaEditable(s);
-    if (!s._ktReconcile) body.appendChild(subHead('Accounting', 'A record of each session, sent to the sign-in servers above.').node);
+    if (!s._ktReconcile) body.appendChild(subHead('Accounting', 'A record of each session, sent to the RADIUS or TACACS+ servers.').node);
     const methodCell = (cur, setting, choices, label) => {
       if (!cur) return { v: 'Not reported' };
       if (!editable) return { v: ACCT_WORDS[cur] };
@@ -7885,6 +7924,7 @@
     if (key === 'maint') { paintMaintPanel(s, body, p); return; }
     if (key === 'flash') { paintFlashPanel(s, body, p); return; }
     if (key === 'reboot') { paintRebootPanel(s, body, p); return; }
+    if (key === 'dot1xhosts') { paintDot1xHostsPanel(s, body, p); return; }
     if (key === 'system') { paintSystemPanel(s, body, p); return; }
     if (key === 'portfeatures') { paintPortFeaturesPanel(s, body, p); return; }
     if (key === 'stpsettings') { paintStpSettingsPanel(s, body, p); return; }
@@ -8318,90 +8358,7 @@
         }
 
         // --- 802.1x ---
-        const hosts = h.dot1xHosts.filter((r) => dv(r.rldot1xAuthMultiSessionUserName) ||
-          dv(r.rldot1xAuthMultiSessionId));
-        if (hosts.length) {
-          // Index the per-host counter tables by the row's own index (port+MAC)
-          // so a host row can show its EAPOL/auth/session counters on click.
-          const byIdx = (arr) => { const m = new Map(); for (const r of (arr || [])) m.set(String(r.index), r); return m; };
-          const stats = byIdx(h.dot1xHostStats), diag = byIdx(h.dot1xHostDiag), sess = byIdx(h.dot1xHostSession);
-          const dc = (cell) => (cell && (cell.display !== undefined && cell.display !== null && cell.display !== '') ? cell.display : (cell && cell.value !== undefined ? cell.value : ''));
-          const hostDetail = (r) => {
-            const idx = String(r.index);
-            const st = stats.get(idx) || {}, dg = diag.get(idx) || {}, ss = sess.get(idx) || {};
-            openDetailDialog(s, '802.1X host \u00b7 ' + (dv(r.rldot1xAuthMultiSessionUserName) || dv(r.mac) || dv(r.port)), [
-              ['Port', dv(r.port)], ['MAC', dv(r.mac)], ['User', dv(r.rldot1xAuthMultiSessionUserName)],
-              ['Method', dv(r.rlDot1xAuthMultiSessionMethodType)], ['Session time', dv(r.rldot1xAuthMultiSessionTime)]
-            ], {
-              'Session': [
-                ['Session ID', dv(ss.rldot1xAuthMultiSessionId)],
-                ['Accounting session ID', dv(ss.rldot1xAuthMultiSessionAcctSessionId)],
-                ['Source IP', dv(ss.rldot1xAuthMultiSessionSourceIpAddress)],
-                ['Assigned VLAN', dv(r.rldot1xAuthMultiSessionRadiusAttrVlan) || dv(ss.rldot1xAuthMultiSessionRadiusAttrVlan)],
-                ['Filter ID', dv(ss.rldot1xAuthMultiSessionRadiusAttrFilterId)],
-                ['Reauth in', dv(ss.rldot1xAuthMultiSessionReauthTimeRemain)]
-              ],
-              'EAPOL frames': [
-                ['Rx', dc(st.rldot1xAuthMultiEapolFramesRx)], ['Tx', dc(st.rldot1xAuthMultiEapolFramesTx)],
-                ['Start Rx', dc(st.rldot1xAuthMultiEapolStartFramesRx)], ['Logoff Rx', dc(st.rldot1xAuthMultiEapolLogoffFramesRx)],
-                ['Invalid Rx', dc(st.rldot1xAuthMultiInvalidEapolFramesRx)]
-              ],
-              'Authentication': [
-                ['Auth successes', dc(dg.rldot1xAuthMultiAuthSuccessWhileAuthenticating)],
-                ['Auth failures', dc(dg.rldot1xAuthMultiAuthFailWhileAuthenticating)],
-                ['Backend successes', dc(dg.rldot1xAuthMultiBackendAuthSuccesses)],
-                ['Backend challenges', dc(dg.rldot1xAuthMultiBackendAccessChallenges)]
-              ],
-              'Session traffic': [
-                ['Octets Rx', dc(ss.rldot1xAuthMultiSessionOctetsRx)], ['Octets Tx', dc(ss.rldot1xAuthMultiSessionOctetsTx)],
-                ['Frames Rx', dc(ss.rldot1xAuthMultiSessionFramesRx)], ['Frames Tx', dc(ss.rldot1xAuthMultiSessionFramesTx)]
-              ]
-            });
-          };
-          section('802.1x authenticated hosts', nOf(hosts.length, 'host'));
-          // Map a host's port NAME to its ifIndex so re-auth can target the
-          // right port. Re-auth is per-port on this firmware
-          // (dot1xPaePortReauthenticate, a write-true trigger), so the button
-          // reauthenticates the supplicant(s) on that host's port.
-          const ifxByName = new Map();
-          for (const ir of (h.interfaces || [])) ifxByName.set(String(dv(ir.rlifPresentName)), ir.index);
-          const reauthHost = (r) => {
-            const portName = String(dv(r.port));
-            const ifx = ifxByName.get(portName);
-            if (ifx === undefined || ifx === null) { appLog('warn', 'Re-auth: no ifIndex for port', { port: portName }); return; }
-            return snmpSetResult(s, { oid: '1.0.8802.1.1.1.1.1.2.1.5.' + ifx, type: 'Integer', value: 1 })
-              .then((res) => ({ ok: res.ok, b: res.body }));
-          };
-          mountInto(body, s, p, 'dot1xHosts', ['Port', 'User', 'MAC', 'Method', 'VLAN', 'Session', ''],
-            keyedRowsFrom(hosts.map((r) => {
-              const reBtn = actBtn('Re-auth', (e) => {
-                const pr = reauthHost(r);
-                if (!pr) return;
-                runButtonAction(e.currentTarget, {
-                  failLabel: 'Re-auth',
-                  run: () => pr.then(({ ok, b }) => ({ ok: ok, body: b })),   // normalise to {ok, body}
-                  error: (res) => (res && res.body && res.body.error) || 'error'
-                  // No table to settle - re-auth has no visible row change; the
-                  // Done confirmation on the button is the feedback.
-                });
-              }, '', 'Ask the devices on this port to sign in again');
-              return [
-                { click: { open: () => hostDetail(r) }, v: dv(r.port) },
-                { v: dv(r.rldot1xAuthMultiSessionUserName) },
-                { v: dv(r.mac) },
-                { v: dv(r.rlDot1xAuthMultiSessionMethodType) },
-                { v: dv(r.rldot1xAuthMultiSessionRadiusAttrVlan) },
-                { v: dv(r.rldot1xAuthMultiSessionTime) },
-                { cellNode: actGroup([reBtn]), sig: 'reauth' }
-              ];
-            }), hosts, (r) => String(dv(r.port)) + '|' + String(dv(r.mac))));
-        }
-        if (h.dot1xLocked.length) {
-          section('Locked out', h.dot1xLocked.length);
-          mountInto(body, s, p, 'dot1xLocked', ['Port', 'MAC'],
-            keyedRowsFrom(h.dot1xLocked.map((r) => [
-              { v: dv(r.port) }, { v: dv(r.mac) }]), h.dot1xLocked, (r) => String(dv(r.port)) + '|' + String(dv(r.mac))));
-        }
+        paintDot1xHosts(s, body, p, h, section, 'hosts');
 
         if (!s._ktReconcile && !body.children.length) {
           body.appendChild(el('div', 'empty-state',
@@ -8870,6 +8827,143 @@
    * pasted is theirs rather than a template with placeholders left in it.
    * Placeholders are the reason copied examples get pasted wrong.
    */
+  /**
+   * The devices signed in on the ports through 802.1X, and the ones locked
+   * out: on Who is signed in (the quick view) and on Security > 802.1X
+   * Authentication's Authenticated Hosts and Authenticated Sessions pages,
+   * as the switch's own web page has them. `section` draws a sub-heading;
+   * view 'sessions' lists each session's id and traffic instead of re-auth.
+   */
+  function paintDot1xHosts(s, body, p, h, section, view) {
+    const dv = cellValue;
+    const hosts = h.dot1xHosts.filter((r) => dv(r.rldot1xAuthMultiSessionUserName) ||
+      dv(r.rldot1xAuthMultiSessionId));
+    if (hosts.length) {
+      // Index the per-host counter tables by the row's own index (port+MAC)
+      // so a host row can show its EAPOL/auth/session counters on click.
+      const byIdx = (arr) => { const m = new Map(); for (const r of (arr || [])) m.set(String(r.index), r); return m; };
+      const stats = byIdx(h.dot1xHostStats), diag = byIdx(h.dot1xHostDiag), sess = byIdx(h.dot1xHostSession);
+      const dc = (cell) => (cell && (cell.display !== undefined && cell.display !== null && cell.display !== '') ? cell.display : (cell && cell.value !== undefined ? cell.value : ''));
+      const hostDetail = (r) => {
+        const idx = String(r.index);
+        const st = stats.get(idx) || {}, dg = diag.get(idx) || {}, ss = sess.get(idx) || {};
+        openDetailDialog(s, '802.1X host \u00b7 ' + (dv(r.rldot1xAuthMultiSessionUserName) || dv(r.mac) || dv(r.port)), [
+          ['Port', dv(r.port)], ['MAC', dv(r.mac)], ['User', dv(r.rldot1xAuthMultiSessionUserName)],
+          ['Method', dv(r.rlDot1xAuthMultiSessionMethodType)], ['Session time', dv(r.rldot1xAuthMultiSessionTime)]
+        ], {
+          'Session': [
+            ['Session ID', dv(ss.rldot1xAuthMultiSessionId)],
+            ['Accounting session ID', dv(ss.rldot1xAuthMultiSessionAcctSessionId)],
+            ['Source IP', dv(ss.rldot1xAuthMultiSessionSourceIpAddress)],
+            ['Assigned VLAN', dv(r.rldot1xAuthMultiSessionRadiusAttrVlan) || dv(ss.rldot1xAuthMultiSessionRadiusAttrVlan)],
+            ['Filter ID', dv(ss.rldot1xAuthMultiSessionRadiusAttrFilterId)],
+            ['Reauth in', dv(ss.rldot1xAuthMultiSessionReauthTimeRemain)]
+          ],
+          'EAPOL frames': [
+            ['Rx', dc(st.rldot1xAuthMultiEapolFramesRx)], ['Tx', dc(st.rldot1xAuthMultiEapolFramesTx)],
+            ['Start Rx', dc(st.rldot1xAuthMultiEapolStartFramesRx)], ['Logoff Rx', dc(st.rldot1xAuthMultiEapolLogoffFramesRx)],
+            ['Invalid Rx', dc(st.rldot1xAuthMultiInvalidEapolFramesRx)]
+          ],
+          'Authentication': [
+            ['Auth successes', dc(dg.rldot1xAuthMultiAuthSuccessWhileAuthenticating)],
+            ['Auth failures', dc(dg.rldot1xAuthMultiAuthFailWhileAuthenticating)],
+            ['Backend successes', dc(dg.rldot1xAuthMultiBackendAuthSuccesses)],
+            ['Backend challenges', dc(dg.rldot1xAuthMultiBackendAccessChallenges)]
+          ],
+          'Session traffic': [
+            ['Octets Rx', dc(ss.rldot1xAuthMultiSessionOctetsRx)], ['Octets Tx', dc(ss.rldot1xAuthMultiSessionOctetsTx)],
+            ['Frames Rx', dc(ss.rldot1xAuthMultiSessionFramesRx)], ['Frames Tx', dc(ss.rldot1xAuthMultiSessionFramesTx)]
+          ]
+        });
+      };
+      section('802.1x authenticated hosts', nOf(hosts.length, 'host'));
+      // Map a host's port NAME to its ifIndex so re-auth can target the
+      // right port. Re-auth is per-port on this firmware
+      // (dot1xPaePortReauthenticate, a write-true trigger), so the button
+      // reauthenticates the supplicant(s) on that host's port.
+      const ifxByName = new Map();
+      for (const ir of (h.interfaces || [])) ifxByName.set(String(dv(ir.rlifPresentName)), ir.index);
+      const reauthHost = (r) => {
+        const portName = String(dv(r.port));
+        const ifx = ifxByName.get(portName);
+        if (ifx === undefined || ifx === null) { appLog('warn', 'Re-auth: no ifIndex for port', { port: portName }); return; }
+        return snmpSetResult(s, { oid: '1.0.8802.1.1.1.1.1.2.1.5.' + ifx, type: 'Integer', value: 1 })
+          .then((res) => ({ ok: res.ok, b: res.body }));
+      };
+      if (view === 'sessions') {
+        // Each session the switch holds: its id and how long it has run
+        // (rldot1xAuthMultiSessionTable); its traffic opens with the port.
+        mountInto(body, s, p, 'dot1xSessions', ['Port', 'MAC', 'Session ID', 'Method', 'VLAN', 'Session'],
+          keyedRowsFrom(hosts.map((r) => {
+            const ss = sess.get(String(r.index)) || {};
+            return [
+              { click: { open: () => hostDetail(r) }, v: dv(r.port) },
+              { v: dv(r.mac) },
+              { v: dv(ss.rldot1xAuthMultiSessionId) || dv(r.rldot1xAuthMultiSessionId), mono: true },
+              { v: dv(r.rlDot1xAuthMultiSessionMethodType) },
+              { v: dv(r.rldot1xAuthMultiSessionRadiusAttrVlan) || dv(ss.rldot1xAuthMultiSessionRadiusAttrVlan) },
+              { v: dv(r.rldot1xAuthMultiSessionTime) }
+            ];
+          }), hosts, (r) => String(dv(r.port)) + '|' + String(dv(r.mac))));
+        return hosts.length;
+      }
+      mountInto(body, s, p, 'dot1xHosts', ['Port', 'User', 'MAC', 'Method', 'VLAN', 'Session', ''],
+        keyedRowsFrom(hosts.map((r) => {
+          const reBtn = actBtn('Re-auth', (e) => {
+            const pr = reauthHost(r);
+            if (!pr) return;
+            runButtonAction(e.currentTarget, {
+              failLabel: 'Re-auth',
+              run: () => pr.then(({ ok, b }) => ({ ok: ok, body: b })),   // normalise to {ok, body}
+              error: (res) => (res && res.body && res.body.error) || 'error'
+              // No table to settle - re-auth has no visible row change; the
+              // Done confirmation on the button is the feedback.
+            });
+          }, '', 'Ask the devices on this port to sign in again');
+          return [
+            { click: { open: () => hostDetail(r) }, v: dv(r.port) },
+            { v: dv(r.rldot1xAuthMultiSessionUserName) },
+            { v: dv(r.mac) },
+            { v: dv(r.rlDot1xAuthMultiSessionMethodType) },
+            { v: dv(r.rldot1xAuthMultiSessionRadiusAttrVlan) },
+            { v: dv(r.rldot1xAuthMultiSessionTime) },
+            { cellNode: actGroup([reBtn]), sig: 'reauth' }
+          ];
+        }), hosts, (r) => String(dv(r.port)) + '|' + String(dv(r.mac))));
+    }
+    if (h.dot1xLocked.length) {
+      section('Locked out', h.dot1xLocked.length);
+      mountInto(body, s, p, 'dot1xLocked', ['Port', 'MAC'],
+        keyedRowsFrom(h.dot1xLocked.map((r) => [
+          { v: dv(r.port) }, { v: dv(r.mac) }]), h.dot1xLocked, (r) => String(dv(r.port)) + '|' + String(dv(r.mac))));
+    }
+    return hosts.length + h.dot1xLocked.length;
+  }
+
+  // Security > 802.1X Authentication > Authenticated Hosts and
+  // Authenticated Sessions: the same devices as on Who is signed in, under
+  // the switch's own names (BUILTIN `pages` names the view).
+  function paintDot1xHostsPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const h = s.health;
+    if (!h) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Waiting for the switch\u2019s first reading\u2026')); p._dhShape = 'wait'; return; }
+    const spec = pageSpecOf(s, 'dot1xhosts');
+    const view = (spec && spec.view) || 'hosts';
+    const hosts = (h.dot1xHosts || []).filter((r) => cellValue(r.rldot1xAuthMultiSessionUserName) || cellValue(r.rldot1xAuthMultiSessionId));
+    const shape = view + ':' + (hosts.length ? 'h' : '') + ((h.dot1xLocked || []).length && view === 'hosts' ? 'l' : '');
+    if (s._ktReconcile && p._dhShape !== shape) { s._ktStructural = true; return; }
+    p._dhShape = shape;
+    const section = (title, note) => {
+      if (s._ktReconcile) return;
+      const st = el('div', 'section-title', title);
+      if (note) st.appendChild(el('span', 'st-note', note));
+      body.appendChild(st);
+    };
+    const shown = paintDot1xHosts(s, body, p, Object.assign({}, h, { dot1xHosts: h.dot1xHosts || [], dot1xLocked: view === 'hosts' ? (h.dot1xLocked || []) : [] }),
+      (title, note) => { if (title !== '802.1x authenticated hosts') section(title, note); }, view);
+    if (!shown && !s._ktReconcile) body.appendChild(el('div', 'empty-state', 'No device has signed in on a port through 802.1X.'));
+  }
+
   // Edit the switch's identity (sysName / sysLocation / sysContact) from the
   // Details panel. These three fields are the only writable ones in the
   // system group; they live in Details (not the SNMP panel) so the info is
@@ -18487,28 +18581,39 @@
   // A sub-heading, built on a full paint only.
   const secSub = (s, body, title, note, actions) => { if (!s._ktReconcile) body.appendChild(subHead(title, note, actions).node); };
 
+  // One reader, shown a part at a time (BUILTIN `pages`, 04-health.js) on
+  // the pages the switch's own web page has each part on: DHCP snooping on
+  // IPv4 Configuration > DHCP Snooping/Relay, ARP inspection on Security >
+  // ARP Inspection and IP source guard on Security > IP Source Guard. Each
+  // part is a sub-heading named as the switch's page for it.
   function paintSecurityPanel(s, body, p) {
     const d = secReady(s, body, p);
     if (!d) return;
     const dhcp = d.dhcp || {}, arp = d.arp || {}, ipsg = d.ipsg || {};
     const vlans = d.vlanIds || [];
-    const trusted = Array.from(new Set((dhcp.trusted || []).concat(arp.trusted || []))).sort((x, y) => x - y);
+    const page = pageKey(s);
 
     // The trusted ports, in the header: the one thing to get right first.
-    const tp = el('span');
-    tp.appendChild(document.createTextNode(trusted.length === 1 ? 'Trusted port: ' : 'Trusted ports: '));
-    tp.appendChild(el('span', 'mono', trusted.length ? trusted.map((x) => portNameOf(s, x)).join(', ') : 'none'));
-    setHeadActions(p, tp);
+    // On the DHCP page they are DHCP snooping's, on the ARP pages ARP
+    // inspection's; IP source guard has none.
+    const trusted = /^arp/.test(page) ? (arp.trusted || []) : (/^ipsg/.test(page) ? null : (dhcp.trusted || []));
+    if (trusted) {
+      const tp = el('span');
+      tp.appendChild(document.createTextNode(trusted.length === 1 ? 'Trusted port: ' : 'Trusted ports: '));
+      tp.appendChild(el('span', 'mono', trusted.length ? trusted.slice().sort((x, y) => x - y).map((x) => portNameOf(s, x)).join(', ') : 'none'));
+      setHeadActions(p, tp);
+    } else setHeadActions(p);
 
     // Hidden until on (A5): DHCP snooping's and ARP inspection's own
     // options show only while each is on. The fixed-address lists stay:
     // they are made before ARP inspection is turned on, or it cuts those
     // devices off.
     const dOff = dhcp.enabled === false, aOff = arp.enabled === false;
-    const offNames = [dOff && 'DHCP snooping', aOff && 'ARP inspection'].filter(Boolean);
-    const secKept = [dOff && dhcp.verifyMac === false && 'the client MAC is not checked', dOff && dhcp.file && 'bindings kept in a file on flash',
-      aOff && arp.validation && 'MAC and IP checked in each ARP packet'];
-    if (gateMoved(s, p, 'sec', [dOff, aOff, secKept])) return;
+    const dKept = [dOff && dhcp.verifyMac === false && 'the client MAC is not checked', dOff && dhcp.file && 'bindings kept in a file on flash'];
+    const aKept = [aOff && arp.validation && 'MAC and IP checked in each ARP packet'];
+    if (gateMoved(s, p, 'sec', [dOff, aOff, dKept, aKept])) return;
+
+    // ---- DHCP Snooping/Relay: DHCP snooping ----
     mountSettings(body, s, p, 'sec:sw', [
       secSwitchRow(s, 'd:on', 'DHCP snooping status', 'Only trusted ports may answer DHCP requests, which stops a rogue DHCP server.',
         dhcp.enabled, '/api/security/dhcp', 'enabled', 'DHCP snooping', true)
@@ -18517,7 +18622,26 @@
         dhcp.verifyMac, '/api/security/dhcp', 'verifyMac', 'the MAC check'),
       secSwitchRow(s, 'd:file', 'Backup database', 'Keeps the bindings in a file on flash, so the addresses handed out survive a restart.',
         dhcp.file, '/api/security/dhcp', 'file', 'the bindings file')
-    ]).concat([
+    ]));
+    if (dOff && !s._ktReconcile) body.appendChild(offNote('Turn on DHCP snooping to see its options', dKept));
+    const vlanChange = (v) => ({ cellNode: actGroup([actBtn('Change', () => openTabbedPopout(s, 'VLAN ' + v + ' · snooping', [secDvlanTab(s, v)], []))]), sig: 'chg' });
+    const dOn = new Set(dhcp.vlans || []);
+    secSub(s, body, 'By VLAN', 'DHCP snooping only applies to the VLANs turned on here.');
+    mountInto(body, s, p, 'sec:dvlans', ['VLAN', 'DHCP snooping', ''], vlans.map((v) => ({
+      key: 'v:' + v, cells: [{ v: vlanLabel(s, v) }, onOffCell(dOn.has(v)), vlanChange(v)]
+    })));
+    if ((dhcp.bindings || []).length) {
+      secSub(s, body, 'Addresses handed out', 'The DHCP snooping bindings.');
+      mountInto(body, s, p, 'sec:bind', ['VLAN', 'MAC address', 'IP address', 'Port', 'Kind', 'Lease'], dhcp.bindings.map((b) => ({
+        key: 'b:' + b.vlan + ':' + b.mac,
+        cells: [{ v: String(b.vlan) }, { v: b.mac }, { v: b.ip || '' }, { v: b.ifIndex ? portNameOf(s, b.ifIndex) : '' }, { v: b.type },
+          { v: b.lease == null || b.lease === 4294967295 ? 'Never ends' : durWords(b.lease) }]
+      })));
+    }
+
+    // ---- Security > ARP Inspection > Properties ----
+    secSub(s, body, 'ARP Inspection Properties', '');
+    mountSettings(body, s, p, 'sec:arp', [
       (() => {
         const why = !arp.enabled ? arpLockReason(s, d, { enabled: true }) : null;
         if (!why) return secSwitchRow(s, 'a:on', 'ARP inspection status', 'Drops ARP that claims an address the device wasn’t given.',
@@ -18525,44 +18649,32 @@
         return settingRow('a:on', 'ARP inspection status', 'Drops ARP that claims an address the device wasn’t given. ' + why,
           toggleCell(arp.enabled, () => {}, { disabled: true, title: why, label: 'ARP inspection status' }));
       })()
-    ]).concat(aOff ? [] : [
+    ].concat(aOff ? [] : [
       secSwitchRow(s, 'a:val', 'ARP packet validation', 'Also drops ARP whose addresses don’t match the packet around it.',
         arp.validation, '/api/security/arp', 'validation', 'the packet check'),
       settingRow('a:log', 'Log buffer interval', 'Seconds between the log messages about the ARP packets the switch drops.',
         { v: arp.logInterval == null ? 'Not reported' : String(arp.logInterval) })
-    ]).concat([
-      secSwitchRow(s, 'i:on', 'IP source guard', 'Drops traffic from an address DHCP snooping did not hand out, on the ports where it is on.',
-        ipsg.enabled, '/api/security/ipsg', 'enabled', 'IP source guard', true)
     ]));
-    if (offNames.length && !s._ktReconcile) body.appendChild(offNote('Turn on ' + offNames.join(' or ') + ' to see ' + (offNames.length > 1 ? 'their' : 'its') + ' options', secKept));
+    if (aOff && !s._ktReconcile) body.appendChild(offNote('Turn on ARP inspection to see its options', aKept));
 
-    // ---- by VLAN ----
-    secSub(s, body, 'By VLAN', 'The settings above only apply to the VLANs turned on here.');
-    const dOn = new Set(dhcp.vlans || []);
-    const aBy = new Map((arp.vlans || []).map((r) => [r.vlan, r]));
-    mountInto(body, s, p, 'sec:dvlans', ['VLAN', 'DHCP snooping', 'ARP inspection', 'Fixed-address list', 'Dropped', ''], vlans.map((v) => {
-      const a = aBy.get(v);
-      return {
-        key: 'v:' + v,
-        cells: [{ v: vlanLabel(s, v) }, onOffCell(dOn.has(v)), onOffCell(!!a), { v: a && a.list ? a.list : 'None' },
-          { v: !a ? 'Not checked' : (a.dropped == null ? 'Not reported' : String(a.dropped)) },
-          { cellNode: actGroup([actBtn('Change', () => openTabbedPopout(s, 'VLAN ' + v + ' · snooping', [secDvlanTab(s, v)], []))]), sig: 'chg' }]
-      };
-    }));
-
-    // ---- trusted ports ----
-    secSub(s, body, 'Trusted ports', trusted.length ? 'the ports toward your DHCP server and your other switches'
-      : 'none yet: trust the port toward your DHCP server on that port’s Security tab');
-    if (trusted.length) {
-      mountInto(body, s, p, 'sec:trusted', ['Port', 'DHCP snooping', 'ARP inspection', ''], trusted.map((ifx) => ({
+    // ---- Security > ARP Inspection > Interface Settings ----
+    const aTrusted = (arp.trusted || []).slice().sort((x, y) => x - y);
+    if (s._ktReconcile && p._arpTrusted !== aTrusted.join()) s._ktStructural = true;
+    p._arpTrusted = aTrusted.join();
+    secSub(s, body, 'ARP Inspection Interface Settings', '');
+    if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', aTrusted.length ? 'The ports trusted for ARP inspection: the ones toward your other switches and routers. ARP on any other port is checked.'
+      : 'No port is trusted for ARP inspection yet. Trust the port toward your other switches and routers on that port’s Security tab.'));
+    if (aTrusted.length) {
+      mountInto(body, s, p, 'sec:trusted', ['Port', 'ARP inspection', ''], aTrusted.map((ifx) => ({
         key: 't:' + ifx,
-        cells: [{ v: portNameOf(s, ifx) }, { v: (dhcp.trusted || []).includes(ifx) ? 'Trusted' : 'Not trusted' }, { v: (arp.trusted || []).includes(ifx) ? 'Trusted' : 'Not trusted' },
+        cells: [{ v: portNameOf(s, ifx) }, { v: 'Trusted' },
           { cellNode: actGroup([actBtn('Change', () => openTabbedPopout(s, portNameOf(s, ifx) + ' · security', [secPortTab(s, ifx)], []))]), sig: 'chg' }]
       })));
     }
 
-    // ---- fixed-address (ARP) lists ----
-    secSub(s, body, 'Fixed-address lists', 'Devices with a fixed address that pass ARP inspection without a DHCP binding.');
+    // ---- Security > ARP Inspection > ARP Access Control ----
+    secSub(s, body, 'ARP Access Control', '');
+    if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Devices with a fixed address that pass ARP inspection without a DHCP binding.'));
     if ((arp.lists || []).length) {
       mountInto(body, s, p, 'sec:alists', ['List', 'IP address', 'MAC address', ''], arp.lists.map((r) => ({
         key: 'l:' + r.name + ':' + r.ip,
@@ -18587,34 +18699,54 @@
       body.appendChild(row);
     }
 
-    // ---- IP source guard ----
+    // ---- Security > ARP Inspection > VLAN Settings ----
+    const aBy = new Map((arp.vlans || []).map((r) => [r.vlan, r]));
+    secSub(s, body, 'ARP Inspection VLAN Settings', '');
+    if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'ARP inspection only checks the VLANs turned on here, against the fixed-address list each names.'));
+    mountInto(body, s, p, 'sec:avlans', ['VLAN', 'ARP inspection', 'Fixed-address list', 'Forwarded', 'Dropped', 'Wrong MAC or IP', ''], vlans.map((v) => {
+      const a = aBy.get(v);
+      const n = (x) => (!a ? '' : (x == null ? 'Not reported' : String(x)));
+      return {
+        key: 'v:' + v,
+        cells: [{ v: vlanLabel(s, v) }, onOffCell(!!a), { v: a && a.list ? a.list : 'None' },
+          { v: n(a && a.forwarded) }, { v: n(a && a.dropped) }, { v: n(a && a.mismatched) }, vlanChange(v)]
+      };
+    }));
+
+    // ---- Security > IP Source Guard > Properties ----
+    secSub(s, body, 'IP Source Guard Properties', '');
+    mountSettings(body, s, p, 'sec:ipsgsw', [
+      secSwitchRow(s, 'i:on', 'IP source guard', 'Drops traffic from an address DHCP snooping did not hand out, on the ports where it is on.',
+        ipsg.enabled, '/api/security/ipsg', 'enabled', 'IP source guard', true)
+    ]);
+
+    // ---- Security > IP Source Guard > Interface Settings ----
     const gPorts = ipsg.ports || [];
-    // The heading names the ports and is drawn on a full paint only.
+    // The list of ports is drawn on a full paint only.
     if (s._ktReconcile && p._ipsgPorts !== gPorts.join()) s._ktStructural = true;
     p._ipsgPorts = gPorts.join();
-    secSub(s, body, 'IP source guard ports', gPorts.length ? secPorts(s, gPorts)
-      : 'none: turn it on for a port on that port’s Security tab');
-    if ((ipsg.bindings || []).length) {
-      mountInto(body, s, p, 'sec:ipsg', ['Port', 'IP address', 'VLAN', 'MAC address', 'Kind', 'Passing'], ipsg.bindings.map((b) => ({
-        key: 'i:' + b.ifIndex + ':' + b.ip + ':' + b.vlan,
-        cells: [{ v: portNameOf(s, b.ifIndex) }, { v: b.ip, mono: true }, { v: vlanLabel(s, b.vlan) }, { v: b.mac || '' }, { v: b.type },
-          b.active ? { pill: 'good', v: 'Yes' } : { pill: true, v: b.reason ? 'No: ' + b.reason : 'No' }]
+    secSub(s, body, 'IP Source Guard Interface Settings', '');
+    if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', gPorts.length ? 'IP source guard is on for these ports.'
+      : 'IP source guard is not on for any port yet. Turn it on for a port on that port’s Security tab.'));
+    if (gPorts.length) {
+      mountInto(body, s, p, 'sec:ipsgports', ['Port', 'IP source guard', ''], gPorts.map((ifx) => ({
+        key: 'g:' + ifx,
+        cells: [{ v: portNameOf(s, ifx) }, { v: 'On' },
+          { cellNode: actGroup([actBtn('Change', () => openTabbedPopout(s, portNameOf(s, ifx) + ' · security', [secPortTab(s, ifx)], []))]), sig: 'chg' }]
       })));
     }
 
-    // ---- what the switch has seen ----
-    if ((dhcp.bindings || []).length) {
-      secSub(s, body, 'Addresses handed out', 'The DHCP snooping bindings.');
-      mountInto(body, s, p, 'sec:bind', ['VLAN', 'MAC address', 'IP address', 'Port', 'Kind', 'Lease'], dhcp.bindings.map((b) => ({
-        key: 'b:' + b.vlan + ':' + b.mac,
-        cells: [{ v: String(b.vlan) }, { v: b.mac }, { v: b.ip || '' }, { v: b.ifIndex ? portNameOf(s, b.ifIndex) : '' }, { v: b.type },
-          { v: b.lease == null || b.lease === 4294967295 ? 'Never ends' : durWords(b.lease) }]
-      })));
-    }
-    if ((arp.vlans || []).length) {
-      secSub(s, body, 'ARP packets', 'Counted on each VLAN with ARP inspection on.');
-      mountInto(body, s, p, 'sec:acount', ['VLAN', 'Forwarded', 'Dropped', 'Wrong MAC or IP'], arp.vlans.map((a) => ({
-        key: 'c:' + a.vlan, cells: [{ v: vlanLabel(s, a.vlan) }, { v: a.forwarded == null ? '' : a.forwarded }, { v: a.dropped == null ? '' : a.dropped }, { v: a.mismatched == null ? '' : a.mismatched }]
+    // ---- Security > IP Source Guard > Binding Database ----
+    const binds = ipsg.bindings || [];
+    if (s._ktReconcile && !!p._ipsgBinds !== !!binds.length) s._ktStructural = true;
+    p._ipsgBinds = binds.length;
+    secSub(s, body, 'IP Source Guard Binding Database', '');
+    if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', binds.length ? 'The addresses each port with IP source guard lets through.' : 'No address is bound to a port yet.'));
+    if (binds.length) {
+      mountInto(body, s, p, 'sec:ipsg', ['Port', 'IP address', 'VLAN', 'MAC address', 'Kind', 'Passing'], binds.map((b) => ({
+        key: 'i:' + b.ifIndex + ':' + b.ip + ':' + b.vlan,
+        cells: [{ v: portNameOf(s, b.ifIndex) }, { v: b.ip, mono: true }, { v: vlanLabel(s, b.vlan) }, { v: b.mac || '' }, { v: b.type },
+          b.active ? { pill: 'good', v: 'Yes' } : { pill: true, v: b.reason ? 'No: ' + b.reason : 'No' }]
       })));
     }
   }
@@ -20332,7 +20464,15 @@
     { key: 'poe', label: 'PoE', change: 'Change PoE', readers: ['portfeatures'] },
     { key: 'security', label: 'Security', change: 'Change security', readers: ['portfeatures', 'security'] },
     { key: 'stp', label: 'Spanning tree', change: 'Change spanning tree', readers: ['stpsettings'] },
-    { key: 'qos', label: 'QoS', change: 'Change QoS', readers: ['qos'] }
+    { key: 'qos', label: 'QoS', change: 'Change QoS', readers: ['qos'] },
+    // The per-port settings the switch's own web page has on a page of
+    // their own: Storm Control Settings, LLDP Port Settings, UDLD Interface
+    // Settings, Green Ethernet Port Settings and Telephony OUI Interface.
+    { key: 'storm', label: 'Storm control', change: 'Change storm control', readers: ['portfeatures'] },
+    { key: 'lldp', label: 'LLDP', change: 'Change LLDP', readers: ['portfeatures'] },
+    { key: 'udld', label: 'UDLD', change: 'Change UDLD', readers: ['portfeatures'] },
+    { key: 'green', label: 'Green Ethernet', change: 'Change Green Ethernet', readers: ['portfeatures'] },
+    { key: 'oui', label: 'Telephony OUI', change: 'Change Telephony OUI', readers: [] }
   ];
   // The view the card shows: the one its page names (BUILTIN `pages`).
   const epView = (s) => { const spec = pageSpecOf(s, 'everyport'); return EP_VIEWS.find((v) => v.key === (spec && spec.view)) || EP_VIEWS[0]; };
@@ -20388,8 +20528,14 @@
         pf: pf && {
           poe: (pf.poe || []).find((x) => x.port === ifx) || null,
           lock: (pf.security || []).find((x) => x.ifIndex === ifx) || null,
-          storm: (pf.storm || []).find((x) => x.ifIndex === ifx) || null
+          storm: (pf.storm || []).find((x) => x.ifIndex === ifx) || null,
+          lldp: ((pf.lldp && pf.lldp.ports) || []).find((x) => x.port === ifx) || null,
+          cdp: ((pf.cdp && pf.cdp.ports) || []).find((x) => x.ifIndex === ifx) || null,
+          udld: ((pf.udld && pf.udld.ports) || []).find((x) => x.ifIndex === ifx) || null,
+          green: ((pf.green && pf.green.ports) || []).find((x) => x.ifIndex === ifx) || null,
+          eee: ((pf.eee && pf.eee.ports) || []).find((x) => x.ifIndex === ifx) || null
         },
+        voice: (h.voicePorts || []).find((v) => String(v.index) === String(ifx)) || null,
         stp: stp && (stp.ports || []).find((x) => x.ifIndex === ifx),
         trust: sec && { dhcp: (sec.dhcp && sec.dhcp.trusted || []).includes(ifx), arp: (sec.arp && sec.arp.trusted || []).includes(ifx) },
         qos: qos && (qos.ports || []).find((x) => x.ifIndex === ifx)
@@ -20436,9 +20582,14 @@
       status: ['Link', 'Speed', 'VLAN', 'Plugged in'],
       vlans: ['Mode', 'VLAN', 'Tagged VLANs'],
       poe: ['PoE', 'Drawing', 'Priority', 'Limit'],
-      security: ['802.1X', 'Port lock', 'Storm control', 'DHCP snooping', 'ARP inspection'],
+      security: ['802.1X', 'Port lock', 'DHCP snooping', 'ARP inspection'],
       stp: ['STP', 'Edge port', 'Root guard', 'BPDU guard', 'BPDU handling', 'Port role', 'Path cost'],
-      qos: ['QoS state (trust)', 'Ingress rate limit', 'Egress shaping rate']
+      qos: ['QoS state (trust)', 'Ingress rate limit', 'Egress shaping rate'],
+      storm: ['Unknown unicast', 'Multicast', 'Broadcast'],
+      lldp: ['LLDP', 'LLDP sends', 'CDP'],
+      udld: ['UDLD', 'Now'],
+      green: ['Energy detect', 'Short reach', 'Energy saving (EEE)'],
+      oui: ['Telephony OUI', 'QoS mode', 'In the voice VLAN now']
     }[view];
   }
   function epCells(s, view, x) {
@@ -20472,11 +20623,9 @@
         const d1 = x.detail.dot1x || {};
         const ctl = d1.control ? (D1X_CONTROL_WORDS[d1.control] || sentenceCase(d1.control)) : '\u2014';
         const lock = !x.pf ? wait : (x.pf.lock ? { pill: x.pf.lock.locked ? 'warn' : 'idle', v: x.pf.lock.locked ? 'Locked' : 'Off' } : none);
-        const stormOn = x.pf && x.pf.storm ? Object.keys(x.pf.storm.traffic || {}).filter((k) => k !== 'all' && x.pf.storm.traffic[k].rate > 0) : null;
         return [
           { v: ctl + (d1.status ? ', ' + String(d1.status).toLowerCase() : '') },
           lock,
-          !x.pf ? wait : (stormOn ? { v: stormOn.length ? stormOn.join(', ') : 'Off' } : none),
           !x.trust ? wait : { v: x.trust.dhcp ? 'Trusted' : 'Not trusted' },
           !x.trust ? wait : { v: x.trust.arp ? 'Trusted' : 'Not trusted' }];
       }
@@ -20492,6 +20641,43 @@
           { v: STP_BPDU_WORDS[r.bpduHandling] || '\u2014' },
           { v: x.st.up ? sentenceCase(STP_ROLE_WORDS[r.role] || r.role || '') || '\u2014' : 'No link' },
           { v: r.cost == null ? '\u2014' : String(r.cost) + (r.adminCost ? '' : ' (auto)'), mono: true }];
+      }
+      case 'storm': {
+        if (!x.pf) return [wait, wait, wait];
+        const st = x.pf.storm;
+        if (!st) return [none, none, none];
+        const rate = (k) => { const t = (st.traffic || {})[k]; return { v: t && t.rate > 0 ? grouped(t.rate) + ' kb/s' : 'Off' }; };
+        return [rate('unknownUnicast'), rate('multicastAll'), rate('broadcast')];
+      }
+      case 'lldp': {
+        if (!x.pf) return [wait, wait, wait];
+        const l = x.pf.lldp, c = x.pf.cdp;
+        const sends = l && l.sends ? ['basic', 'dot3', 'med'].reduce((n, k) => n + ((l.sends[k] || []).length), 0) : null;
+        return [l ? { v: sentenceCase(LLDP_WORDS[l.admin] || l.admin || '') || '\u2014' } : none,
+          sends == null ? none : { v: sends ? nOf(sends, 'item') : 'Nothing extra' },
+          c ? onOffCell(!!c.on) : none];
+      }
+      case 'udld': {
+        if (!x.pf) return [wait, wait];
+        const u = x.pf.udld;
+        if (!u) return [{ v: 'No UDLD' }, none];
+        return [{ v: UDLD_WORDS[u.admin] || sentenceCase(u.admin || '') || '\u2014' },
+          { v: u.state ? sentenceCase(UDLD_STATE_WORDS[u.state] || u.state) : '\u2014', pill: u.state === 'shutdown' ? 'crit' : undefined }];
+      }
+      case 'green': {
+        if (!x.pf) return [wait, wait, wait];
+        const g = x.pf.green, e = x.pf.eee;
+        const kind = (k) => (g && g[k] ? { v: (g[k].admin ? 'On' : 'Off') + (g[k].admin && g[k].oper ? ', running' : '') } : none);
+        return [kind('energyDetect'), kind('shortReach'), e ? { v: (e.admin ? 'On' : 'Off') + (e.admin && e.oper ? ', running' : '') } : none];
+      }
+      case 'oui': {
+        const v = x.voice;
+        if (!v) return [none, none, none];
+        const on = Number(cellValue(v.vlanVoiceOUIBasedPortEnable)) === 1 || /true/i.test(String(cellValue(v.vlanVoiceOUIBasedPortEnable)));
+        const qos = Number(String(cellValue(v.vlanVoiceOUIBasedPortQosMode)).replace(/\D/g, ''));
+        const inNow = Number(String(cellValue(v.vlanVoiceOUIBasedPortCurrentMembership)).replace(/\D/g, ''));
+        return [onOffCell(on), { v: !on ? '\u2014' : (qos === 2 ? 'All traffic' : 'Phone traffic only') },
+          { v: !on ? '\u2014' : (inNow === 1 ? 'Yes' : 'No') }];
       }
       case 'qos': {
         if (x.qos === null) return [wait, wait, wait];
@@ -20899,6 +21085,121 @@
       return finish();
     }
 
+    // Storm control: the rate each kind of flood may reach (kb/s, 0 = off).
+    if (key === 'storm') {
+      const kinds = [['unknownUnicast', 'Unknown unicast'], ['multicastAll', 'Multicast'], ['broadcast', 'Broadcast']];
+      const boxes = {};
+      for (const [k, label] of kinds) { boxes[k] = textInput('', 'leave as it is'); boxes[k].size = 12; sec.body.appendChild(field(label + ' (kb/s, 0 = off)', boxes[k])); }
+      note('Traffic of that kind above the rate is dropped. Leave a box empty to leave each port’s rate as it is.');
+      apply.addEventListener('click', (e) => {
+        const set = kinds.map(([k]) => [k, boxes[k].value.trim()]).filter(([, v]) => v !== '');
+        if (set.some(([, v]) => !/^\d+$/.test(v))) { toast('A rate must be a whole number of kb/s.', 'error'); return; }
+        if (!set.length) { nothing(); return; }
+        bulkRun(s, e.currentTarget, 'Change storm control', ports, async (x) => {
+          if (!(x.pf && x.pf.storm)) return { skip: true };
+          for (const [k, v] of set) {
+            const r = bulkOk(await sidePost('/api/ports/storm', { target: s.target, ifIndex: x.ifx, traffic: k, rate: Number(v) }));
+            if (!r.ok) return r;
+          }
+          return { ok: true };
+        }, () => panelLoad(s, 'portfeatures'), done);
+      });
+      return finish();
+    }
+
+    // LLDP and CDP on the port.
+    if (key === 'lldp') {
+      const lldp = leaveSelect(Object.keys(LLDP_WORDS).map((k) => ({ label: sentenceCase(LLDP_WORDS[k]), value: k })));
+      const cdp = leaveSelect([{ label: 'On', value: '1' }, { label: 'Off', value: '0' }]);
+      sec.body.appendChild(field('LLDP', lldp));
+      sec.body.appendChild(field('CDP', cdp));
+      note('Phones and other switches learn about this switch over LLDP and CDP. What LLDP sends on a port, and the location it gives phones, are on the port’s own Discovery tab.');
+      apply.addEventListener('click', (e) => {
+        if (!lldp.value && !cdp.value) { nothing(); return; }
+        bulkRun(s, e.currentTarget, 'Change LLDP', ports, (x) => {
+          const b = { target: s.target, ifIndex: x.ifx };
+          if (lldp.value && x.pf && x.pf.lldp) b.lldp = lldp.value;
+          if (cdp.value && x.pf && x.pf.cdp) b.cdp = cdp.value === '1';
+          if (Object.keys(b).length === 2) return Promise.resolve({ skip: true });
+          return sidePost('/api/ports/discovery', b).then(bulkOk);
+        }, () => panelLoad(s, 'portfeatures'), done);
+      });
+      return finish();
+    }
+
+    // UDLD on the port.
+    if (key === 'udld') {
+      const mode = leaveSelect(['default', 'normal', 'aggressive', 'disabled'].map((k) => ({ label: UDLD_WORDS[k], value: k })));
+      sec.body.appendChild(field('UDLD', mode));
+      note('Aggressive shuts the port down when the other end stops answering; normal only reports it. The other end must run UDLD too.');
+      apply.addEventListener('click', (e) => {
+        if (!mode.value) { nothing(); return; }
+        bulkRun(s, e.currentTarget, 'Change UDLD', ports, (x) => {
+          if (!(x.pf && x.pf.udld)) return Promise.resolve({ skip: true });
+          return sidePost('/api/ports/udld/port', { target: s.target, ifIndex: x.ifx, mode: mode.value }).then(bulkOk);
+        }, () => panelLoad(s, 'portfeatures'), done);
+      });
+      return finish();
+    }
+
+    // Green Ethernet on the port: energy detect, short reach and EEE.
+    if (key === 'green') {
+      const onOff = () => leaveSelect([{ label: 'On', value: '1' }, { label: 'Off', value: '0' }]);
+      const ed = onOff(), sr = onOff(), eee = onOff();
+      sec.body.appendChild(field('Energy detect', ed));
+      sec.body.appendChild(field('Short reach', sr));
+      sec.body.appendChild(field('Energy saving (EEE)', eee));
+      note('Energy detect powers a port down while nothing is plugged in; short reach uses less power on a short cable. Each also needs turning on for the whole switch, under Properties.');
+      apply.addEventListener('click', (e) => {
+        if (!ed.value && !sr.value && !eee.value) { nothing(); return; }
+        bulkRun(s, e.currentTarget, 'Change Green Ethernet', ports, async (x) => {
+          const g = x.pf && x.pf.green;
+          let did = false;
+          for (const [k, sel] of [['energyDetect', ed], ['shortReach', sr]]) {
+            if (!sel.value || !(g && g[k])) continue;
+            const r = bulkOk(await sidePost('/api/ports/green/port', { target: s.target, ifIndex: x.ifx, kind: k, on: sel.value === '1' }));
+            if (!r.ok) return r;
+            did = true;
+          }
+          if (eee.value && x.pf && x.pf.eee) {
+            const r = bulkOk(await sidePost('/api/ports/discovery', { target: s.target, ifIndex: x.ifx, eee: eee.value === '1' }));
+            if (!r.ok) return { ok: false, error: 'energy saving ' + r.error };
+            did = true;
+          }
+          return did ? { ok: true } : { skip: true };
+        }, () => panelLoad(s, 'portfeatures'), done);
+      });
+      return finish();
+    }
+
+    // Telephony OUI on the port (vlanVoiceOUIBasedPortTable), written as
+    // the port's Voice VLAN editor writes it: the whole row in one PDU.
+    if (key === 'oui') {
+      const on = leaveSelect([{ label: 'Enabled', value: '1' }, { label: 'Disabled', value: '2' }]);
+      const qos = leaveSelect([{ label: 'Phone traffic only', value: '1' }, { label: 'All traffic', value: '2' }]);
+      sec.body.appendChild(field('Telephony OUI', on));
+      sec.body.appendChild(field('QoS mode', qos));
+      note('A port with Telephony OUI joins the voice VLAN when a phone whose maker is on the Telephony OUI list plugs in.');
+      apply.addEventListener('click', (e) => {
+        if (!on.value && !qos.value) { nothing(); return; }
+        const vid = parseInt((s.health && s.health.scalars && (s.health.scalars.vlanVoiceAdminVid || {}).value), 10);
+        bulkRun(s, e.currentTarget, 'Change Telephony OUI', ports, (x) => {
+          if (!x.voice) return Promise.resolve({ skip: true });
+          const ix = x.ifx;
+          const wasOn = Number(String(cellValue(x.voice.vlanVoiceOUIBasedPortEnable)).replace(/\D/g, '')) === 1 || /true/i.test(String(cellValue(x.voice.vlanVoiceOUIBasedPortEnable)));
+          const enabling = on.value === '1' && !wasOn;
+          const vb = [];
+          if (enabling && Number.isFinite(vid) && vid >= 1 && vid <= 4094) vb.push({ oid: IFSET.voiceVlanIdx.oid + '.' + ix, type: 'Gauge', value: vid });
+          if (enabling) vb.push({ oid: IFSET.voiceSecure.oid + '.' + ix, type: 'Integer', value: 2 });
+          if (qos.value || enabling) vb.push({ oid: IFSET.voiceQos.oid + '.' + ix, type: 'Integer', value: Number(qos.value || 1) });
+          if (on.value && (on.value === '1') !== wasOn) vb.push({ oid: IFSET.voiceEnable.oid + '.' + ix, type: 'Integer', value: Number(on.value) });
+          if (!vb.length) return Promise.resolve({ skip: true });
+          return snmpSetResult(s, vb).then(bulkOk);
+        }, () => refreshTables(s, ['voicePorts']), done);
+      });
+      return finish();
+    }
+
     if (key === 'stp') {
       const on = leaveSelect([{ label: 'On', value: '1' }, { label: 'Off', value: '0' }]);
       const edge = leaveSelect([{ label: 'On', value: 'on' }, { label: 'Automatic', value: 'auto' }, { label: 'Off', value: 'off' }]);
@@ -20978,25 +21279,25 @@
       { title: 'Statistics', kids: [['portutil', 'Port Utilization'], ['ifstats', 'Interface'], ['etherlike', 'Etherlike'], ['gvrpstats', 'GVRP'],
         ['eapstats', '802.1x EAP'], ['rmonstats', 'RMON Statistics'], ['sflowstats', 'sFlow Statistics'], ['bufstats', 'Buffer Statistics'], ['qosstats', 'QoS Statistics']] }] },
     { group: 'Configure', items: [
-      { title: 'Administration', kids: [['sysset', 'System Settings'], ['console', 'Console Settings'], ['stack', 'Stack Management'], ['bluetooth', 'Bluetooth Settings'], ['users', 'User Accounts'],
+      { title: 'Administration', kids: [['sysset', 'System Settings'], ['console', 'Console Settings'], ['stack', 'Stack Management'], ['bluetooth', 'Bluetooth Settings'], ['users', 'User Accounts'], ['idle', 'Idle Session Timeout'],
         { title: 'Time Settings', kids: [['system', 'System Time'], ['sntpuni', 'SNTP Unicast'], ['sntpmulti', 'SNTP Multicast/Anycast'], ['sntpauth', 'SNTP Authentication'], ['timerange', 'Time Range'], ['recurring', 'Recurring Range']] },
         ['cbd', 'Cisco Business Dashboard Settings'],
         { title: 'PNP', kids: [['pnp', 'PNP Settings']] },
         ['bonjour', 'Discovery - Bonjour'],
-        { title: 'Discovery - LLDP', kids: [['neighbors', 'Properties'], ['lldpmed', 'LLDP MED Network Policy'], ['lldpmedport', 'LLDP MED Port Settings'], ['lldpstatus', 'LLDP Port Status'], ['lldplocal', 'LLDP Local Information'], ['lldpnbr', 'LLDP Neighbor Information'], ['lldpstats', 'LLDP Statistics']] },
+        { title: 'Discovery - LLDP', kids: [['neighbors', 'Properties'], ['lldpport', 'Port Settings'], ['lldpmed', 'LLDP MED Network Policy'], ['lldpmedport', 'LLDP MED Port Settings'], ['lldpstatus', 'LLDP Port Status'], ['lldplocal', 'LLDP Local Information'], ['lldpnbr', 'LLDP Neighbor Information'], ['lldpstats', 'LLDP Statistics']] },
         { title: 'Discovery - CDP', kids: [['cdp', 'Properties'], ['cdpif', 'Interface Settings'], ['cdplocal', 'CDP Local Information'], ['cdpnbr', 'CDP Neighbor Information'], ['cdpstats', 'CDP Statistics']] }] },
       { title: 'Port Management', kids: [['ports', 'Port Settings'], ['errrec', 'Error Recovery Settings'], ['loopback', 'Loopback Detection Settings'],
         { title: 'Link Aggregation', kids: [['lag', 'LAG Management']] },
-        { title: 'UDLD', kids: [['udld', 'UDLD Global Settings']] },
+        { title: 'UDLD', kids: [['udld', 'UDLD Global Settings'], ['udldport', 'UDLD Interface Settings']] },
         { title: 'PoE', kids: [['poe', 'Properties'], ['poeset', 'Settings']] },
-        { title: 'Green Ethernet', kids: [['green', 'Properties']] }] },
+        { title: 'Green Ethernet', kids: [['green', 'Properties'], ['greenport', 'Port Settings']] }] },
       { title: 'Smartport', kids: [['sptprops', 'Properties'], ['spttypes', 'Smartport Type Settings'], ['sptif', 'Interface Settings']] },
       { title: 'VLAN Management', kids: [['vlans', 'VLAN Settings'], ['vlanports', 'Port VLAN Membership'],
         { title: 'VLAN Translation', kids: [['vmap', 'VLAN Mapping'], ['vproto', 'Protocol Handling']] },
         ['pvlan', 'Private VLAN Settings'], ['gvrp', 'GVRP Settings'],
         { title: 'VLAN Groups', kids: [['vgmac', 'MAC-Based Groups'], ['vgmacmap', 'MAC-Based Groups to VLAN'], ['vgsub', 'Subnet-Based Groups'], ['vgsubmap', 'Subnet-Based Groups to VLAN'],
           ['vgproto', 'Protocol-Based Groups'], ['vgprotomap', 'Protocol-Based Groups to VLAN']] },
-        { title: 'Voice VLAN', kids: [['voice', 'Properties'], ['autovoice', 'Auto Voice VLAN']] },
+        { title: 'Voice VLAN', kids: [['voice', 'Properties'], ['autovoice', 'Auto Voice VLAN'], ['ouiport', 'Telephony OUI Interface']] },
         { title: 'Auto-Surveillance VLAN', kids: [['asvgen', 'ASV General Settings'], ['asvif', 'ASV Interface Settings']] },
         { title: 'Access Port Multicast TV VLAN', kids: [['tvgroups', 'Multicast Group to VLAN'], ['tvaccess', 'Port Multicast VLAN Membership']] },
         { title: 'Customer Port Multicast TV VLAN', kids: [['cpevlan', 'CPE VLAN to VLAN'], ['tvcustomer', 'Port Multicast VLAN Membership']] }] },
@@ -21023,12 +21324,12 @@
         { title: 'Policy Based Routing', kids: [['routemaps', 'Route Maps'], ['rmbind', 'Route Map Binding'], ['pbroutes', 'Policy Based Routes']] },
         { title: 'DNS', kids: [['dns', 'DNS Settings'], ['dnssearch', 'Search List'], ['dnshosts', 'Host Mapping']] },
         { title: 'IPDT', kids: [['ipdtmap', 'IP Device Tracking Mapping'], ['ipdtset', 'IP Device Tracking Settings']] }] },
-      { title: 'Security', kids: [{ title: 'General', kids: [['fips', 'FIPS Properties']] },
+      { title: 'Security', kids: [{ title: 'General', kids: [['fips', 'FIPS Properties']] }, ['tacacs', 'TACACS+ Client'], ['radius', 'RADIUS Client'],
         { title: 'RADIUS Server', kids: [['radsrvglobal', 'RADIUS Server Global Settings'], ['radsrvkeys', 'RADIUS Server Keys'],
           ['radsrvgroups', 'RADIUS Server Groups'], ['radsrvusers', 'RADIUS Server Users'], ['radsrvacct', 'RADIUS Server Accounting'],
           ['radsrvrej', 'RADIUS Server Rejected Users'], ['radsrvunk', 'RADIUS Server Unknown NAS Entries'], ['radsrvstats', 'RADIUS Server Statistics']] },
         ['das', 'Dynamic Authorization Server'],
-        ['login', 'Login Settings'], ['who', 'Who is signed in'],
+        ['login', 'Login Settings'], ['loginprot', 'Login Protection Status'], ['who', 'Who is signed in'],
         { title: 'Key Management', kids: [['keychain', 'Key Chain Settings'], ['keysettings', 'Key Settings']] },
         { title: 'Mgmt Access Method', kids: [['mgmtaccess', 'Access Profiles'], ['mgmtrules', 'Profile Rules']] },
         ['mgmtauth', 'Management Access Authentication'],
@@ -21037,11 +21338,15 @@
         { title: 'SSH Server', kids: [['ssh', 'SSH User Authentication'], ['sshalg', 'SSH Server Algorithm']] },
         { title: 'SSH Client', kids: [['sshcauth', 'SSH User Authentication'], ['sshcserver', 'SSH Server Authentication'],
           ['sshcpw', 'Change User Password on SSH Server'], ['sshcalg', 'SSH Client Algorithm']] },
-        ['tcpudp', 'TCP/UDP Services'], ['portsec', 'Port Security'],
-        { title: '802.1X Authentication', kids: [['dot1x', 'Properties'], ['dot1xport', 'Port Authentication'],
-          ['supplicant', 'Supplicant Credentials'], ['locked', 'Locked Clients'], ['webauth', 'Web Authentication Customization']] },
+        ['tcpudp', 'TCP/UDP Services'],
+        { title: 'Storm Control', kids: [['storm', 'Storm Control Settings']] },
+        ['portsec', 'Port Security'],
+        { title: '802.1X Authentication', kids: [['dot1x', 'Properties'], ['dot1xport', 'Port Authentication'], ['supplicant', 'Supplicant Credentials'],
+          ['dot1xhosts', 'Authenticated Hosts'], ['locked', 'Locked Clients'], ['webauth', 'Web Authentication Customization'], ['dot1xsess', 'Authenticated Sessions']] },
         { title: 'Denial of Service Prevention', kids: [['dos', 'Security Suite Settings'], ['dosmartian', 'Martian Addresses'],
           ['dossyn', 'SYN Filtering'], ['dosrate', 'SYN Rate Protection'], ['dosicmp', 'ICMP Filtering'], ['dosfrag', 'IP Fragments Filtering']] },
+        { title: 'IP Source Guard', kids: [['ipsg', 'Properties'], ['ipsgif', 'Interface Settings'], ['ipsgdb', 'Binding Database']] },
+        { title: 'ARP Inspection', kids: [['arpinsp', 'Properties'], ['arpif', 'Interface Settings'], ['arpacl', 'ARP Access Control'], ['arpvlan', 'VLAN Settings']] },
         { title: 'IPv6 First Hop Security', kids: [['fhs', 'FHS Settings'], ['fhsbind', 'Neighbor Binding Table'], ['fhsstats', 'FHS Statistics']] },
         { title: 'Certificate Settings', kids: [['cacert', 'CA Certificate Settings'], ['carevoke', 'CA Certificate Revocation List']] }] },
       { title: 'Access Control', kids: [['aclmac', 'MAC-Based ACL'], ['acl', 'IPv4-Based ACL'], ['aclv6', 'IPv6-Based ACL'], ['aclif', 'IPv4 per Interface ACL']] },
@@ -21083,6 +21388,7 @@
     cbd: { title: 'Cisco Business Dashboard Settings' },
     bonjour: { title: 'Discovery - Bonjour' },
     users: { title: 'User Accounts' },
+    idle: { title: 'Idle Session Timeout' },
     system: { title: 'System Time' },
     sntpuni: { title: 'SNTP Unicast' },
     sntpmulti: { title: 'SNTP Multicast/Anycast' },
@@ -21090,6 +21396,7 @@
     timerange: { title: 'Time Range' },
     recurring: { title: 'Recurring Range' },
     neighbors: { title: 'Properties' },
+    lldpport: { title: 'Port Settings' },
     lldpmed: { title: 'LLDP MED Network Policy' },
     lldpmedport: { title: 'LLDP MED Port Settings' },
     lldpstatus: { title: 'LLDP Port Status' },
@@ -21106,12 +21413,14 @@
     loopback: { title: 'Loopback Detection Settings' },
     lag: { title: 'LAG Management' },
     udld: { title: 'UDLD Global Settings' },
+    udldport: { title: 'UDLD Interface Settings' },
     poe: { title: 'Properties' },
     poeset: { title: 'Settings' },
     green: { title: 'Properties' },
     sptprops: { title: 'Properties' },
     spttypes: { title: 'Smartport Type Settings' },
     sptif: { title: 'Interface Settings' },
+    greenport: { title: 'Port Settings' },
     vlans: { title: 'VLAN Settings' },
     vlanports: { title: 'Port VLAN Membership' },
     gvrp: { title: 'GVRP Settings' },
@@ -21132,6 +21441,7 @@
     tvaccess: { title: 'Port Multicast VLAN Membership' },
     cpevlan: { title: 'CPE VLAN to VLAN' },
     tvcustomer: { title: 'Port Multicast VLAN Membership' },
+    ouiport: { title: 'Telephony OUI Interface' },
     stp: { title: 'STP Status & Global Settings' },
     stpif: { title: 'STP Interface Settings' },
     mstpprops: { title: 'MSTP Properties' },
@@ -21194,7 +21504,10 @@
     dnshosts: { title: 'Host Mapping' },
     ipdtmap: { title: 'IP Device Tracking Mapping' },
     ipdtset: { title: 'IP Device Tracking Settings' },
+    tacacs: { title: 'TACACS+ Client' },
+    radius: { title: 'RADIUS Client' },
     login: { title: 'Login Settings' },
+    loginprot: { title: 'Login Protection Status' },
     who: { title: 'Who is signed in' },
     mgmtaccess: { title: 'Access Profiles' },
     mgmtrules: { title: 'Profile Rules' },
@@ -21203,9 +21516,12 @@
     ssh: { title: 'SSH User Authentication' },
     sshalg: { title: 'SSH Server Algorithm' },
     tcpudp: { title: 'TCP/UDP Services' },
+    storm: { title: 'Storm Control Settings' },
     portsec: { title: 'Port Security' },
     dot1x: { title: 'Properties' },
     dot1xport: { title: 'Port Authentication' },
+    dot1xhosts: { title: 'Authenticated Hosts' },
+    dot1xsess: { title: 'Authenticated Sessions' },
     dos: { title: 'Security Suite Settings' },
     fips: { title: 'FIPS Properties' },
     radsrvglobal: { title: 'RADIUS Server Global Settings' },
@@ -21235,6 +21551,13 @@
     dosrate: { title: 'SYN Rate Protection' },
     dosicmp: { title: 'ICMP Filtering' },
     dosfrag: { title: 'IP Fragments Filtering' },
+    ipsg: { title: 'Properties' },
+    ipsgif: { title: 'Interface Settings' },
+    ipsgdb: { title: 'Binding Database' },
+    arpinsp: { title: 'Properties' },
+    arpif: { title: 'Interface Settings' },
+    arpacl: { title: 'ARP Access Control' },
+    arpvlan: { title: 'VLAN Settings' },
     fhs: { title: 'FHS Settings' },
     fhsbind: { title: 'Neighbor Binding Table' },
     fhsstats: { title: 'FHS Statistics' },
@@ -22413,7 +22736,7 @@
       ['SNMP sign-in', 'connection'], ['How often the switch is read', 'connection'], ['PoE', 'poe'], ['Shut down a port', 'ports'],
       ['Logging levels', 'activity'], ['Log buffer', 'activity'], ['Failed sign-ins', 'who'], ['UDLD', 'udld'], ['Green Ethernet', 'green'], ['Protected ports', 'ports'],
       ['TCAM', 'drops'], ['Dropped packets', 'drops'], ['SFP modules', 'home'], ['SFP light levels', 'home'], ['Transceiver temperature', 'home'], ['PoE faults', 'home'], ['Routes in hardware', 'drops'],
-      ['PoE power limit', 'poe'], ['LLDP-MED network policies', 'voice'], ['Login banners', 'sysset'], ['Sign-in lockout', 'login'], ['HTTPS certificate', 'ssl'], ['Sign-in methods', 'mgmtauth'], ['Idle timeout', 'users'],
+      ['PoE power limit', 'poe'], ['LLDP-MED network policies', 'voice'], ['Login banners', 'sysset'], ['Sign-in lockout', 'login'], ['HTTPS certificate', 'ssl'], ['Sign-in methods', 'mgmtauth'], ['Idle timeout', 'idle'],
       ['SSH keys', 'ssh'], ['Public key sign-in', 'ssh'], ['Traceroute', 'traceroute'], ['Crash history', 'activity']];
     for (const [t, pg] of extra) {
       const where = (navOf(pg) || {}).label || PAGES[pg].title;

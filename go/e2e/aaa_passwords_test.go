@@ -30,8 +30,8 @@ func TestAccessPasswordHistory(t *testing.T) {
 
 func TestAaaAccounting(t *testing.T) {
 	p := open(t)
-	openSection(p, "Security", "802.1X Authentication", "Properties")
-	p.GetByText("A record of each session, sent to the sign-in servers above.").ToBeVisible()
+	openSection(p, "Security", "RADIUS Client")
+	p.GetByText("A record of each session, sent to the RADIUS or TACACS+ servers.").ToBeVisible()
 	row := p.GetByRole("row", Name(R(`^Management accounting`)))
 	row.GetByRole("combobox", Name("Management accounting")).SelectOption("tacacs")
 	row.GetByRole("button", Name("Set")).Click()

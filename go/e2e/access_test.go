@@ -51,7 +51,7 @@ func TestAccessLockoutOn(t *testing.T) {
 
 func TestAccessTimeoutsAndMethods(t *testing.T) {
 	p := open(t)
-	openSection(p, "Administration", "User Accounts")
+	openSection(p, "Administration", "Idle Session Timeout")
 	c := accessCard(p)
 	c.GetByRole("combobox", Name("SSH session timeout")).ToHaveValue("600")
 	c.GetByRole("combobox", Name("Console session timeout")).ToHaveValue("0")
@@ -65,7 +65,7 @@ func TestAccessTimeoutsAndMethods(t *testing.T) {
 
 func TestAccessSSHIdleSignOut(t *testing.T) {
 	p := open(t)
-	openSection(p, "Administration", "User Accounts")
+	openSection(p, "Administration", "Idle Session Timeout")
 	c := accessCard(p)
 	row := c.GetByRole("row", Name(R(`^SSH session timeout`)))
 	pick := row.GetByRole("combobox", Name("SSH session timeout"))

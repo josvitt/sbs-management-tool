@@ -69,7 +69,8 @@
     if (dvS('dot1xPaeSystemAuthControl') === undefined && dvS('rldot1xGuestVlanVID') === undefined) return false;
     const truthy = d1xTruthy;
     const isOn = truthy(dvS('dot1xPaeSystemAuthControl'));
-    setHeadTag(p, isOn ? 'On' : 'Off', isOn ? 'ok' : 'off');
+    // The On or Off tag says 802.1X's state, on 802.1X's own page only.
+    if (pageKey(s) === 'dot1x') setHeadTag(p, isOn ? 'On' : 'Off', isOn ? 'ok' : 'off'); else setHeadTag(p, '');
 
     const curGuest = dvS('rldot1xGuestVlanVID') != null ? String(dvS('rldot1xGuestVlanVID')) : '0';
     const voiceVid = String(dvS('vlanVoiceOperVid') || '').replace(/[^\d]/g, '');
@@ -356,24 +357,15 @@
   }
   const RADIUS_USED_FOR = { login: 'Admin login', '802.1X': '802.1X', all: '802.1X, admin login', wireless: 'Wireless' };
 
-  // The sign-in servers, RADIUS and TACACS+, in one keyed table (B2/B3). A
-  // row opens the server in the pop-out; Delete asks twice (B8).
+  // The sign-in servers, as the switch's own pages have them: the RADIUS
+  // Table on Security > RADIUS Client and the TACACS+ Server Table on
+  // Security > TACACS+ Client, each a keyed table (B2/B3) under its own
+  // sub-heading. A row opens the server in the pop-out; Delete asks twice (B8).
   function buildAaaServers(s, body, h, p) {
     const editable = aaaEditable(s);
     const model = aaaModel(h);
     const sc = (k) => (h.scalars && h.scalars[k]);
     const isOn = (k) => sc(k) && /true|enable|1|yes/i.test(String(sc(k).display || sc(k).value));
-    if (!s._ktReconcile) {
-      const adds = editable ? [headBtn('+ RADIUS server', () => openAaaServer(s, 'radius', null)),
-        headBtn('+ TACACS+ server', () => openAaaServer(s, 'tacacs', null))] : [];
-      const sh = subHead('Sign-in servers', '', adds);
-      p._aaaNote = sh.note;
-      body.appendChild(sh.node);
-    }
-    if (p._aaaNote) {
-      p._aaaNote.textContent = 'used for 802.1X and for admin logins. RADIUS is ' + (isOn('rlAAARadiusEnabled') ? 'on' : 'off') +
-        ', TACACS+ is ' + (isOn('rlAAATacacsEnabled') ? 'on' : 'off') + '.';
-    }
     const del = (kind, url, payload, addr) => actBtnConfirm('Delete', (e) => {
       runButtonAction(e.currentTarget, {
         failLabel: 'Delete ' + (kind === 'radius' ? 'RADIUS' : 'TACACS+') + ' server',
@@ -385,20 +377,39 @@
       });
     }, 'danger', 'Delete server ' + addr);
     const acts = (kind, addr, delBtn) => ({ cellNode: actGroup([actBtn(editable ? 'Edit' : 'Open', () => openAaaServer(s, kind, addr)), editable ? delBtn : null]), sig: 'a' + (editable ? 1 : 0) });
-    const rows = model.radius.map((r) => ({ order: Number(r.priority) || 0, key: 'radius:' + r.addr, cells: [
-      { v: 'RADIUS' }, { v: r.addr, click: { open: () => openAaaServer(s, 'radius', r.addr) } },
-      { v: RADIUS_USED_FOR[enumWord(String(r.usage))] || r.usage }, { v: r.priority }, radiusState(r.stats),
-      acts('radius', r.addr, del('radius', '/api/aaa/radius/delete', { address: r.addr, authPort: r.authPort, acctPort: r.acctPort }, r.addr))] }))
-      .concat(model.tacacs.map((r) => ({ order: Number(r.priority) || 0, key: 'tacacs:' + r.addr, cells: [
-        { v: 'TACACS+' }, { v: r.addr, click: { open: () => openAaaServer(s, 'tacacs', r.addr) } },
-        { v: 'Admin login' }, { v: r.priority }, { pill: r.connected ? 'good' : 'idle', v: r.connected ? 'Connected' : 'Not connected' },
-        acts('tacacs', r.addr, del('tacacs', '/api/aaa/tacacs/delete', { address: r.addr }, r.addr))] })));
-    rows.sort((x, y) => x.order - y.order);
+    const byOrder = (x, y) => x.order - y.order;
+    const kinds = [
+      { kind: 'radius', title: 'RADIUS Table', add: '+ RADIUS server', on: 'rlAAARadiusEnabled', word: 'RADIUS',
+        cols: ['Address', 'Used for', 'Order', 'Status', ''],
+        rows: model.radius.map((r) => ({ order: Number(r.priority) || 0, key: 'radius:' + r.addr, cells: [
+          { v: r.addr, click: { open: () => openAaaServer(s, 'radius', r.addr) } },
+          { v: RADIUS_USED_FOR[enumWord(String(r.usage))] || r.usage }, { v: r.priority }, radiusState(r.stats),
+          acts('radius', r.addr, del('radius', '/api/aaa/radius/delete', { address: r.addr, authPort: r.authPort, acctPort: r.acctPort }, r.addr))] })),
+        none: 'No RADIUS server yet. Without one, 802.1X has no one to ask, and admin logins can only use TACACS+ or the switch’s own users.' },
+      { kind: 'tacacs', title: 'TACACS+ Server Table', add: '+ TACACS+ server', on: 'rlAAATacacsEnabled', word: 'TACACS+',
+        cols: ['Address', 'Used for', 'Order', 'Status', ''],
+        rows: model.tacacs.map((r) => ({ order: Number(r.priority) || 0, key: 'tacacs:' + r.addr, cells: [
+          { v: r.addr, click: { open: () => openAaaServer(s, 'tacacs', r.addr) } },
+          { v: 'Admin login' }, { v: r.priority }, { pill: r.connected ? 'good' : 'idle', v: r.connected ? 'Connected' : 'Not connected' },
+          acts('tacacs', r.addr, del('tacacs', '/api/aaa/tacacs/delete', { address: r.addr }, r.addr))] })),
+        none: 'No TACACS+ server yet. Without one, admin logins use RADIUS or the switch’s own users.' }
+    ];
     // A first server added (or the last deleted) is a structural change.
-    if (s._ktReconcile && !!rows.length !== !!p._aaaHadRows) { s._ktStructural = true; return; }
-    p._aaaHadRows = rows.length > 0;
-    if (rows.length) mountInto(body, s, p, 'aaa:servers', ['Type', 'Address', 'Used for', 'Order', 'Status', ''], rows);
-    else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No sign-in servers yet. Without one, admin logins use the switch’s own users and 802.1X has no one to ask.'));
+    const shape = kinds.map((k) => (k.rows.length ? 1 : 0)).join('');
+    if (s._ktReconcile && shape !== p._aaaShape) { s._ktStructural = true; return; }
+    p._aaaShape = shape;
+    p._aaaNotes = p._aaaNotes || {};
+    for (const k of kinds) {
+      if (!s._ktReconcile) {
+        const sh = subHead(k.title, '', editable ? [headBtn(k.add, () => openAaaServer(s, k.kind, null))] : []);
+        p._aaaNotes[k.kind] = sh.note;
+        body.appendChild(sh.node);
+      }
+      if (p._aaaNotes[k.kind]) p._aaaNotes[k.kind].textContent = k.word + ' is ' + (isOn(k.on) ? 'on' : 'off');
+      k.rows.sort(byOrder);
+      if (k.rows.length) mountInto(body, s, p, 'aaa:' + k.kind, k.cols, k.rows);
+      else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', k.none));
+    }
   }
 
   // Accounting, from the switch's RADIUS Client and TACACS+ Client pages:
@@ -437,7 +448,7 @@
     const interim = acctNum(sc('rlAAAAccountingDot1xInterimUpdateInterval'));
     if (!mng && !d1x && interim == null) return;
     const editable = aaaEditable(s);
-    if (!s._ktReconcile) body.appendChild(subHead('Accounting', 'A record of each session, sent to the sign-in servers above.').node);
+    if (!s._ktReconcile) body.appendChild(subHead('Accounting', 'A record of each session, sent to the RADIUS or TACACS+ servers.').node);
     const methodCell = (cur, setting, choices, label) => {
       if (!cur) return { v: 'Not reported' };
       if (!editable) return { v: ACCT_WORDS[cur] };
