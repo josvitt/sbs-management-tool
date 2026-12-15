@@ -34,14 +34,17 @@ var budget = map[string]struct{ health, settings int64 }{
 	// Private VLAN, multicast TV VLAN and VLAN translation
 	// (reads/vlanmore.go): +5 (a walk of its tables, and GETs for each
 	// port's mode and multicast TV VLAN).
-	"switch-253": {245, 445},
+	// The advanced Security pages (reads/advsec.go): +23, a walk of each of
+	// their 16 tables (empty on most switches) and 7 GETs of their settings.
+	"switch-253": {245, 468},
 	// C1300X: no vendor interface table, so the list of ports comes from
 	// IF-MIB, which lists the whole stack's ifIndex space.
 	// 2.105.0: 218 with the QoS additions and IPv6 first hop security together.
 	// The Watch > Statistics counters: +23 (802.1x is off here). The
 	// Administration, MAC Address Tables, MSTP and CDP pages: +4. Private
 	// VLAN, multicast TV VLAN and VLAN translation (reads/vlanmore.go): +2.
-	"switch-254": {360, 251},
+	// The advanced Security pages: +23.
+	"switch-254": {360, 274},
 	// Two C1300 units as one stack: twice the ports, plus the stack's
 	// units, stacking ports and per-unit health (health/stack.go).
 	// The Watch > Statistics counters: +41. GVRP and the VLAN groups
@@ -49,7 +52,8 @@ var budget = map[string]struct{ health, settings int64 }{
 	// The Administration, MAC Address Tables, MSTP and CDP pages: +21,
 	// mostly CDP for twice the ports. Private VLAN, multicast TV VLAN and
 	// VLAN translation (reads/vlanmore.go): +5.
-	"switch-stack": {170, 601},
+	// The advanced Security pages: +23.
+	"switch-stack": {170, 624},
 }
 
 func measure(t *testing.T, name string, read func(db *mib.DB, target map[string]any)) int64 {

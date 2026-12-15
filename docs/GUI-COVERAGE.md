@@ -257,44 +257,44 @@ Drops and hardware.
   - IPDT | **not in the app**
     - IP Device Tracking Mapping | **not in the app**
     - IP Device Tracking Settings | **not in the app**
-- Security | **not in the app**
-  - General | **not in the app**
-    - FIPS Properties | **not in the app**
+- Security | Security
+  - General | Security > General
+    - FIPS Properties | Security > General > FIPS Properties (shown; FIPS mode is changed only from the CLI)
   - TACACS+ Client | Security > 802.1X Authentication (sign-in servers, accounting)
   - RADIUS Client | Security > 802.1X Authentication (sign-in servers, accounting)
-  - RADIUS Server | **not in the app**
-    - RADIUS Server Global Settings | **not in the app**
-    - RADIUS Server Keys | **not in the app**
-    - RADIUS Server Groups | **not in the app**
-    - RADIUS Server Users | **not in the app**
-    - RADIUS Server Accounting | **not in the app**
-    - RADIUS Server Rejected Users | **not in the app**
-    - RADIUS Server Unknown NAS Entries | **not in the app**
-    - RADIUS Server Statistics | **not in the app**
-  - Dynamic Authorization Server | **not in the app**
+  - RADIUS Server | Security > RADIUS Server
+    - RADIUS Server Global Settings | Security > RADIUS Server > RADIUS Server Global Settings
+    - RADIUS Server Keys | Security > RADIUS Server > RADIUS Server Keys
+    - RADIUS Server Groups | Security > RADIUS Server > RADIUS Server Groups
+    - RADIUS Server Users | Security > RADIUS Server > RADIUS Server Users
+    - RADIUS Server Accounting | Security > RADIUS Server > RADIUS Server Accounting
+    - RADIUS Server Rejected Users | Security > RADIUS Server > RADIUS Server Rejected Users
+    - RADIUS Server Unknown NAS Entries | Security > RADIUS Server > RADIUS Server Unknown NAS Entries
+    - RADIUS Server Statistics | Security > RADIUS Server > RADIUS Server Statistics
+  - Dynamic Authorization Server | Security > Dynamic Authorization Server
   - Login Settings | Security > Login Settings
   - Login Protection Status | Security > Who is signed in (Failed sign-ins)
-  - Key Management | **not in the app**
-    - Key Chain Settings | **not in the app**
-    - Key Settings | **not in the app**
+  - Key Management | Security > Key Management
+    - Key Chain Settings | Security > Key Management > Key Chain Settings
+    - Key Settings | Security > Key Management > Key Settings
   - Mgmt Access Method | Security > Mgmt Access Method
     - Access Profiles | Security > Mgmt Access Method > Access Profiles
     - Profile Rules | Security > Mgmt Access Method > Profile Rules
   - Management Access Authentication | Security > Management Access Authentication
-  - Secure Sensitive Data Management | **not in the app**
-    - Properties | **not in the app**
-    - SSD Rules | **not in the app**
+  - Secure Sensitive Data Management | Security > Secure Sensitive Data Management (shown when the switch shares it; changed from the CLI)
+    - Properties | Security > Secure Sensitive Data Management > Properties
+    - SSD Rules | Security > Secure Sensitive Data Management > SSD Rules
   - SSL Server | Security > SSL Server
     - SSL Server Authentication Settings | Security > SSL Server > SSL Server Authentication Settings
   - SSH Server | Security > SSH Server
     - SSH User Authentication | Security > SSH Server > SSH User Authentication
     - SSH Server Authentication | **not in the app**
     - SSH Server Algorithm | Security > SSH Server > SSH Server Algorithm
-  - SSH Client | **not in the app**
-    - SSH User Authentication | **not in the app**
-    - SSH Server Authentication | **not in the app**
-    - Change User Password on SSH Server | **not in the app**
-    - SSH Client Algorithm | **not in the app**
+  - SSH Client | Security > SSH Client
+    - SSH User Authentication | Security > SSH Client > SSH User Authentication
+    - SSH Server Authentication | Security > SSH Client > SSH Server Authentication
+    - Change User Password on SSH Server | Security > SSH Client > Change User Password on SSH Server
+    - SSH Client Algorithm | Security > SSH Client > SSH Client Algorithm
   - TCP/UDP Services | Security > TCP/UDP Services
   - Storm Control | Security > Port Security; port detail, Security tab; Watch > Drops and hardware
     - Storm Control Settings | Security > Port Security; port detail, Security tab
@@ -304,11 +304,11 @@ Drops and hardware.
     - Properties | Security > 802.1X Authentication > Properties
     - Port Authentication | Security > 802.1X Authentication > Port Authentication
     - Host and Session Authentication | Port detail, Security tab (802.1X)
-    - Supplicant Credentials | **not in the app**
+    - Supplicant Credentials | Security > 802.1X Authentication > Supplicant Credentials
     - MAC-Based Authentication Settings | Security > 802.1X Authentication > Properties
     - Authenticated Hosts | Security > Who is signed in
-    - Locked Clients | **not in the app**
-    - Web Authentication Customization | **not in the app**
+    - Locked Clients | Security > 802.1X Authentication > Locked Clients
+    - Web Authentication Customization | Security > 802.1X Authentication > Web Authentication Customization (shown; designed in the switch's own web page)
     - Authenticated Sessions | Security > Who is signed in
   - Denial of Service Prevention | Security > Denial of Service Prevention
     - Security Suite Settings | Security > Denial of Service Prevention > Security Suite Settings
@@ -341,9 +341,9 @@ Drops and hardware.
     - Neighbor Prefix Table | Security > IPv6 First Hop Security > Neighbor Binding Table
     - FHS Status | **not in the app**
     - FHS Statistics | Security > IPv6 First Hop Security > FHS Statistics
-  - Certificate Settings | **not in the app**
-    - CA Certificate Settings | **not in the app**
-    - CA Certificate Revocation List | **not in the app**
+  - Certificate Settings | Security > Certificate Settings
+    - CA Certificate Settings | Security > Certificate Settings > CA Certificate Settings
+    - CA Certificate Revocation List | Security > Certificate Settings > CA Certificate Revocation List
 - Access Control | Access Control
   - MAC-Based ACL | Access Control > MAC-Based ACL
   - MAC-Based ACE | Access Control > MAC-Based ACL (Open a list)

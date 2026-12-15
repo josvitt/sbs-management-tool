@@ -67,6 +67,7 @@ func afterSet(s *Switch, vbs []Varbind) {
 	s.pnpAfterSet(vbs)
 	s.sshKeysAfterSet(vbs)
 	s.certsAfterSet(vbs)
+	s.advsecAfterSet(vbs)
 	for _, vb := range vbs {
 		if vb.OID == sntpRestore && isNum(vb.Value, 1) {
 			s.restoreSntpServers()
@@ -406,5 +407,64 @@ func (s *Switch) qosFreeAfterSet(vb Varbind) {
 	oid := "1.3.6.1.4.1.9.6.1.101.88.25.1.2." + qosFreeTable[m[1]]
 	if v, ok := s.get(oid); ok && v.Num() <= ix {
 		s.put(oid, integer(ix+1))
+	}
+}
+
+// Keys and passwords of the advanced Security pages: the switch keeps a
+// key's MD5 digest (shown as 32 hex characters) in the column next to it,
+// as .253 did on 15 Dec 2026, and never shows the key back. Supplicant
+// credentials are made in the pending table; activating (rldot1xSupplicant
+// CredentialActivateConfiguration = 1) makes the active table its copy.
+var digestOf = []struct{ key, digest string }{
+	{"1.3.6.1.4.1.9.6.1.101.226.4.0", "1.3.6.1.4.1.9.6.1.101.226.5.0"},
+	{"1.3.6.1.4.1.9.6.1.101.247.5.0", "1.3.6.1.4.1.9.6.1.101.247.6.0"},
+	{"1.3.6.1.4.1.9.6.1.101.226.10.1.2.", "1.3.6.1.4.1.9.6.1.101.226.10.1.3."},
+	{"1.3.6.1.4.1.9.6.1.101.226.11.1.3.", "1.3.6.1.4.1.9.6.1.101.226.11.1.4."},
+	{"1.3.6.1.4.1.9.6.1.101.247.1.1.3.", "1.3.6.1.4.1.9.6.1.101.247.1.1.4."},
+}
+
+const (
+	suppPending  = "1.3.6.1.4.1.9.6.1.101.95.32.1."
+	suppActive   = "1.3.6.1.4.1.9.6.1.101.95.33.1."
+	suppActivate = "1.3.6.1.4.1.9.6.1.101.95.31.0"
+)
+
+func (s *Switch) advsecAfterSet(vbs []Varbind) {
+	for _, vb := range vbs {
+		for _, d := range digestOf {
+			if vb.OID != d.key && !(strings.HasSuffix(d.key, ".") && strings.HasPrefix(vb.OID, d.key)) {
+				continue
+			}
+			s.remove(vb.OID)
+			dig := d.digest + strings.TrimPrefix(vb.OID, d.key)
+			if len(vb.Value.Bytes) == 0 {
+				s.put(dig, octets(nil))
+			} else {
+				sum := md5.Sum(vb.Value.Bytes)
+				s.put(dig, octets([]byte(hex.EncodeToString(sum[:]))))
+			}
+		}
+		if vb.OID == suppActivate && isNum(vb.Value, 1) {
+			for _, oid := range append([]string{}, s.sorted...) {
+				if strings.HasPrefix(oid, suppActive) {
+					s.remove(oid)
+				}
+			}
+			for _, oid := range append([]string{}, s.sorted...) {
+				if !strings.HasPrefix(oid, suppPending+"5.") {
+					continue
+				}
+				ix := strings.TrimPrefix(oid, suppPending+"5.")
+				for from, to := range map[string]string{"2": "1", "3": "2"} {
+					if v, ok := s.get(suppPending + from + "." + ix); ok {
+						s.put(suppActive+to+"."+ix, v)
+					}
+				}
+				if v, ok := s.get(suppPending + "4." + ix); ok && len(v.Bytes) > 0 {
+					sum := md5.Sum(v.Bytes)
+					s.put(suppActive+"4."+ix, octets([]byte(hex.EncodeToString(sum[:]))))
+				}
+			}
+		}
 	}
 }
