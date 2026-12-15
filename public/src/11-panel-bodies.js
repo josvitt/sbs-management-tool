@@ -404,6 +404,12 @@
     if (key === 'cdpif') { paintCdpIfPanel(s, body, p); return; }
     if (key === 'cdplocal') { paintCdpLocalPanel(s, body, p); return; }
     if (key === 'cdpstats') { paintCdpStatsPanel(s, body, p); return; }
+    if (key === 'autovoice') { paintAutoVoicePanel(s, body, p); return; }
+    if (key === 'asvgen') { paintAsvGeneralPanel(s, body, p); return; }
+    if (key === 'asvif') { paintAsvInterfacePanel(s, body, p); return; }
+    if (key === 'qosbw') { paintBandwidthPanel(s, body, p); return; }
+    if (key === 'qosqshape') { paintQueueShapePanel(s, body, p); return; }
+    if (key === 'snmpfilter') { paintSnmpFilterPanel(s, body, p); return; }
     if (key === 'mstpprops') { paintMstpPropsPanel(s, body, p); return; }
     if (key === 'mstpinst') { paintMstpInstPanel(s, body, p); return; }
     if (key === 'mstpif') { paintMstpIfPanel(s, body, p); return; }

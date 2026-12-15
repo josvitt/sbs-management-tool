@@ -2298,3 +2298,42 @@ gi1/0/4 (10 of 10 checks, RESTORED OK, unsaved 2 before and after, nothing saved
   `rlCdpInterfaceCountersClear` (`.20.0`) = an ifIndex clears that one port.
 - Running shows `no cdp enable` and `no cdp log mismatch duplex|native|voip`
   under the interface for the settings that differ from the default.
+
+## Auto Voice VLAN, Auto-Surveillance VLAN, Bandwidth and Notification Filter (`reads/asv.go`, `reads/snmpfilter.go`, `08-vlans.js`, `49-*.js`)
+
+Read and written on .253 (C1300-24MGP-4X, 4.1.9.92) on 15 Dec 2026 with the
+`gui-extras-probe` lab test (PASSED, RESTORED OK, unsaved 2 before and after,
+pre-existing, nothing saved).
+
+- Auto Voice VLAN: `vlanVoiceAutoOperSource` (`…101.48.54.11.2.3.0`, the MAC
+  of the switch whose voice VLAN is in use), `vlanVoiceAutoOperPriority`
+  (`.11.2.4.0`: 0 static active, 1 static inactive, 2 UC active, 3 UC inactive,
+  6 default, 10 disabled; .253 reads 10) and `vlanVoiceAutoAgreedVlanLastChange`
+  (`.11.4.0`, DDMMYYHHMMSS; `000000000000` before any change, shown as N/A).
+  "Restart Auto Voice VLAN" is `vlanVoiceAutoRefresh` (`.11.3.0`) = 1; the
+  switch takes it and reads 2 again at once.
+- Auto-Surveillance VLAN (CISCOSB-vlan, `…101.48`): `.80.0` VLAN (0 = none),
+  `.81.0` CoS (.253: 5), `.82.0` aging in minutes, 1 to 43200 (.253: 1440).
+  The three go in one PDU. The source table `.83.1` is indexed by a 6-byte
+  MAC with no length byte, then IsOUI (1 OUI, 2 MAC): an OUI `00:11:aa` is
+  `0.17.170.0.0.0.1`. Columns: 3 description, 4 active, 5 active ports, 6
+  RowStatus. The switch took createAndGo with the description in one PDU,
+  and createAndGo alone for a MAC; destroy removes the row. Running shows
+  them as `surveillance-vlan traffic-source oui 00:11:aa description "…"`
+  and `… mac 00:11:aa:01:02:03`, and the VLAN as `surveillance-vlan vlan-id 11`.
+  The interface table `.84.1` (by ifIndex): column 1 enable, 2 active
+  (TruthValue). Enabling port 4 was taken; active stayed 2 with no camera.
+  `.85.0` (restore default OUIs) was not used.
+- Rate limit burst: `rlStormCtrlRateLimCfgBurst`, column 5 of the storm table
+  `…101.77.12.1` (index ifIndex.traffic, 6 = all). It reads 128000 on the
+  "all" row and 0 on the others. Rate (column 2) and burst in one PDU were
+  taken (64000 / 5000); rate 0 turns the limit off and leaves the burst. The
+  same row set from the CLI (`rate-limit 64000 burst 3000`) could not be read
+  yet: the CLI merges need TFTP on UDP 69, which other lab runs held each try.
+- Notification filters: SNMP-NOTIFICATION-MIB `snmpNotifyFilterTable`
+  (`1.3.6.1.6.3.13.1.3.1`), index the profile name (length first) then the
+  subtree (IMPLIED, no length). Columns: 2 mask, 3 type (1 included, 2
+  excluded), 4 storage (the switch makes it 3, nonVolatile), 5 RowStatus.
+  Type and createAndGo in one PDU were taken; the row read back with an empty
+  mask. Destroy removes it. A CLI-made `snmp-server filter` row has not been
+  read yet (same TFTP clash as the burst).

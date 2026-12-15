@@ -58,7 +58,9 @@ test('the section list is Watch, Configure and Maintain; Configure is the switch
   assert.deepEqual(folder(1, 'Administration', 'Discovery - LLDP'), ['Properties', 'LLDP MED Network Policy', 'LLDP Neighbor Information', 'LLDP Statistics']);
   assert.deepEqual(folder(1, 'Port Management'), ['Port Settings', 'Error Recovery Settings', 'Loopback Detection Settings', 'Link Aggregation', 'UDLD', 'PoE', 'Green Ethernet']);
   assert.deepEqual(folder(1, 'Port Management', 'PoE'), ['Properties', 'Settings']);
-  assert.deepEqual(folder(1, 'VLAN Management'), ['VLAN Settings', 'Port VLAN Membership', 'GVRP Settings', 'VLAN Groups', 'Voice VLAN']);
+  assert.deepEqual(folder(1, 'VLAN Management'), ['VLAN Settings', 'Port VLAN Membership', 'GVRP Settings', 'VLAN Groups', 'Voice VLAN', 'Auto-Surveillance VLAN']);
+  assert.deepEqual(folder(1, 'VLAN Management', 'Voice VLAN'), ['Properties', 'Auto Voice VLAN']);
+  assert.deepEqual(folder(1, 'VLAN Management', 'Auto-Surveillance VLAN'), ['ASV General Settings', 'ASV Interface Settings']);
   assert.deepEqual(folder(1, 'VLAN Management', 'VLAN Groups'), ['MAC-Based Groups', 'MAC-Based Groups to VLAN', 'Subnet-Based Groups', 'Subnet-Based Groups to VLAN',
     'Protocol-Based Groups', 'Protocol-Based Groups to VLAN']);
   assert.deepEqual(folder(1, 'Spanning Tree'), ['STP Status & Global Settings', 'STP Interface Settings', 'MSTP', 'PVST']);
@@ -70,7 +72,9 @@ test('the section list is Watch, Configure and Maintain; Configure is the switch
     'SSL Server', 'SSH Server', 'TCP/UDP Services', 'Port Security', '802.1X Authentication', 'Denial of Service Prevention', 'IPv6 First Hop Security']);
   assert.deepEqual(folder(1, 'Access Control'), ['MAC-Based ACL', 'IPv4-Based ACL', 'IPv6-Based ACL']);
   assert.deepEqual(folder(1, 'Quality of Service'), ['General', 'QoS Basic Mode', 'QoS Advanced Mode']);
-  assert.deepEqual(folder(1, 'SNMP'), ['Groups', 'Users', 'Communities', 'Notification Recipients SNMPv1,2']);
+  assert.deepEqual(folder(1, 'SNMP'), ['Groups', 'Users', 'Communities', 'Notification Recipients SNMPv1,2', 'Notification Filter']);
+  assert.deepEqual(folder(1, 'Quality of Service', 'General'), ['QoS Properties', 'CoS/802.1p to Queue', 'DSCP to Queue', 'Bandwidth', 'Egress Shaping Per Queue',
+    'VLAN Ingress Rate Limit', 'iSCSI']);
   assert.deepEqual(folder(2, 'Diagnostics'), ['Onboard Packet Capture', 'SPAN & RSPAN', 'RMON', 'sFlow', 'Ping', 'Traceroute', 'Locate Device']);
   assert.deepEqual(folder(1, 'Security', 'Denial of Service Prevention'), ['Security Suite Settings', 'Martian Addresses', 'SYN Filtering', 'SYN Rate Protection', 'ICMP Filtering', 'IP Fragments Filtering']);
   // The switch's Status and Statistics readings, under Watch with the switch's names.

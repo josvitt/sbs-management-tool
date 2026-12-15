@@ -127,6 +127,8 @@
         snmpusers: { title: 'Users', sections: ['Users'] },
         snmp: { title: 'Communities', sections: ['Communities'] },
         snmpnotify: { title: 'Notification Recipients SNMPv1,2', sections: ['Broken notification recipients', 'Notification Recipients'] } } },
+    // SNMP > Notification Filter, a reader of its own (49-snmp-filter.js).
+    { key: 'snmpfilter', title: 'Notification Filter', page: 'snmpfilter', untitled: true, needs: () => true },
     // The switch-wide port defaults (28-port-features.js), one sub-heading
     // for each page of the switch's that holds them: LLDP and CDP here, the
     // rest under Port Management. Jumbo frames sit on Port Settings, as on
@@ -196,6 +198,11 @@
     { key: 'vgprotomap', title: 'Mapping Group to VLAN Table', page: 'vgprotomap', needs: () => true },
     { key: 'voice', title: 'Properties', page: 'voice',
       needs: (s) => s.health && s.health.scalars && s.health.scalars.vlanVoiceAdminState },
+    // Auto Voice VLAN, read with the voice settings (08-vlans.js).
+    { key: 'autovoice', title: 'Auto Voice VLAN', page: 'autovoice', untitled: true, needs: () => true },
+    // Auto-Surveillance VLAN: ASV General Settings and ASV Interface Settings (49-asv.js).
+    { key: 'asvgen', title: 'ASV General Settings', page: 'asvgen', needs: () => true },
+    { key: 'asvif', title: 'ASV Interface Settings', page: 'asvif', untitled: true, needs: () => true },
     // ---- Multicast ----
     // One reader; each page leaves out the other protocol's switch-wide rows.
     { key: 'multicast', title: 'IGMP and MLD Snooping', page: 'mcast', needs: () => true,
@@ -276,6 +283,9 @@
         qospolicy: { title: 'Policy Table', sections: ['Policy Table'], empty: 'Shown while the QoS mode is Advanced. Change the mode on QoS Properties.' },
         qospolclass: { title: 'Policy Class Maps', sections: ['Policy Class Maps'], empty: 'Shown while the QoS mode is Advanced. Change the mode on QoS Properties.' },
         qosbind: { title: 'Policy Binding', sections: ['Policy Binding'], empty: 'Shown while the QoS mode is Advanced. Change the mode on QoS Properties.' } } },
+    // Bandwidth and Egress Shaping Per Queue, from the same reader (49-bandwidth.js).
+    { key: 'qosbw', title: 'Bandwidth', page: 'qosbw', untitled: true, needs: () => true },
+    { key: 'qosqshape', title: 'Egress Shaping Per Queue', page: 'qosqshape', untitled: true, needs: () => true },
     { key: 'qosports', title: 'Interface Settings', page: 'qosports', feature: true,
       needs: (s) => s.health && s.health.interfaces.length },
 
@@ -1539,7 +1549,13 @@
     mstpprops: [],
     mstpinst: [],
     mstpif: [],
-    mstpvlan: []
+    mstpvlan: [],
+    autovoice: ['voiceLocalSrc', 'scalars'],
+    asvgen: ['vlans'],
+    asvif: [],
+    qosbw: ['interfaces'],
+    qosqshape: [],
+    snmpfilter: []
   };
   function panelDependsOn(key, changedTables) {
     const deps = PANEL_TABLE_DEPS[key];
