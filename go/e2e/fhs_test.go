@@ -10,7 +10,7 @@ import (
 
 func TestFHSTurnsRAGuardOnForAVLAN(t *testing.T) {
 	p := open(t)
-	openSection(p, "Security", "IPv6 First Hop Security")
+	openSection(p, "Security", "IPv6 First Hop Security", "FHS Settings")
 	sw := p.GetByRole("switch", Name("RA guard on VLAN 12"), Exact())
 	sw.ToHaveAttribute("aria-checked", "false")
 	sw.Click()
@@ -24,7 +24,7 @@ func TestFHSTurnsRAGuardOnForAVLAN(t *testing.T) {
 // on for a VLAN.
 func TestFHSShowsACheckSettingsOnceItIsOn(t *testing.T) {
 	p := open(t)
-	openSection(p, "Security", "IPv6 First Hop Security")
+	openSection(p, "Security", "IPv6 First Hop Security", "FHS Settings")
 	p.GetByText("Turn a check on for a VLAN to see its settings.").ToBeVisible()
 	p.GetByRole("combobox", Name("Managed address flag")).ToHaveCount(0)
 	p.GetByRole("switch", Name("RA guard on VLAN 12"), Exact()).Click()
@@ -34,7 +34,7 @@ func TestFHSShowsACheckSettingsOnceItIsOn(t *testing.T) {
 
 func TestFHSSetsALimitAndTakesItOff(t *testing.T) {
 	p := open(t)
-	openSection(p, "Security", "IPv6 First Hop Security")
+	openSection(p, "Security", "IPv6 First Hop Security", "FHS Settings")
 	p.GetByRole("switch", Name("Neighbor binding on VLAN 12"), Exact()).Click()
 	// The switch's own pair: No Limit, or User Defined, which opens the box.
 	row := p.GetByRole("row", Name(R(`^Most entries per VLAN`)))
@@ -60,7 +60,7 @@ func TestFHSSetsALimitAndTakesItOff(t *testing.T) {
 
 func TestFHSSetsTheManagedFlagCheck(t *testing.T) {
 	p := open(t)
-	openSection(p, "Security", "IPv6 First Hop Security")
+	openSection(p, "Security", "IPv6 First Hop Security", "FHS Settings")
 	p.GetByRole("switch", Name("RA guard on VLAN 12"), Exact()).Click()
 	p.GetByRole("combobox", Name("Managed address flag")).SelectOption("must-be-on")
 	p.GetByRole("row", Name(R(`^Managed address flag`))).GetByRole("button", Name("Set")).Click()

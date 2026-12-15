@@ -2190,6 +2190,10 @@ input, select, textarea { color: var(--ink); }
 .rail .rail-item[aria-current="true"] { background: var(--sheet); color: var(--ink); font-weight: 600; box-shadow: inset 3px 0 0 var(--cobalt); }
 .rail .rail-item.open { color: var(--ink); font-weight: 600; }
 .rail .rail-item.sub { padding-left: 24px; font-size: 13px; min-height: 30px; }
+/* A folder's pages, one step in for each folder they sit in (Port Management, PoE, Settings). */
+.rail-kids { display: flex; flex-direction: column; gap: 1px; }
+.rail .rail-item.sub.d2 { padding-left: 38px; }
+.rail .rail-item.sub.d3 { padding-left: 52px; }
 /* An entry with pages under it shows which way it will go. */
 .rail .rail-item[aria-expanded]::after { content: ""; width: 6px; height: 6px; margin-right: 4px; flex: none; border-right: 1.5px solid var(--ink-3); border-bottom: 1.5px solid var(--ink-3); transform: rotate(-45deg); transition: transform var(--dur-micro) var(--ease-out); }
 .rail .rail-item[aria-expanded="true"]::after { transform: rotate(45deg); }
@@ -2483,7 +2487,8 @@ button.reading:hover { background: var(--sheet-2); }
   .rail { flex-direction: row; overflow-x: auto; overflow-y: hidden; padding: 6px 16px; gap: 4px; border-right: 0; border-bottom: 1px solid var(--rule); }
   .rail-group { display: contents; } .rail-group h2 { display: none; }
   .rail-list { flex-direction: row; gap: 2px; }
-  .rail .rail-item, .rail .rail-item.sub { white-space: nowrap; width: auto; padding: 6px 10px; }
+  .rail-kids { display: contents; }
+  .rail .rail-item, .rail .rail-item.sub, .rail .rail-item.sub.d2, .rail .rail-item.sub.d3 { white-space: nowrap; width: auto; padding: 6px 10px; }
   .switch-pane[data-mode="ready"] .sw-overlay { left: 0; }
   .main-col.scroll-body { padding: 0 16px 40px; }
   .plate .sh-name { font-size: 28px; }

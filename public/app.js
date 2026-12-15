@@ -1580,9 +1580,13 @@
     // The stack, laid out as the switch's own Stack Management page (43-stack.js).
     { key: 'stackmgmt', title: 'Stack Management', page: 'stack', untitled: true, needs: () => true },
     { key: 'system', title: 'Clock and time servers', page: 'system', needs: () => true,
-      pages: { system: { title: 'System Time and SNTP', sections: ['Clock', 'SNTP unicast', 'SNTP multicast and anycast', 'SNTP authentication'] },
+      pages: { system: { title: 'System Time', sections: ['Clock'] },
+        sntpuni: { title: 'SNTP Unicast', sections: ['SNTP unicast'] },
+        sntpmulti: { title: 'SNTP Multicast/Anycast', sections: ['SNTP multicast and anycast'] },
+        sntpauth: { title: 'SNTP Authentication', sections: ['SNTP authentication'] },
         users: { title: 'User Accounts', sections: ['Local users'] },
-        mgmtaccess: { title: 'Access Profiles and Profile Rules', sections: ['Management access', 'Management access rules'], hideRows: ['ssh', 'telnet', 'https', 'http'] },
+        mgmtaccess: { title: 'Access Profiles', sections: ['Management access'], hideRows: ['ssh', 'telnet', 'https', 'http'] },
+        mgmtrules: { title: 'Profile Rules', sections: ['Management access rules'] },
         tcpudp: { title: 'TCP/UDP Services', sections: ['Management access'], hideRows: ['acl'] },
         autoupd: { title: 'DHCP Auto Update', sections: ['Auto-provisioning'] },
         pnp: { title: 'PNP Settings', sections: ['Plug and Play'] } } },
@@ -1594,8 +1598,14 @@
         users: { title: 'Idle Session Timeout and passwords', sections: ['Timeouts and passwords'] },
         mgmtauth: { title: 'Management Access Authentication', sections: ['Sign-in methods'] },
         ssl: { title: 'SSL Server Authentication Settings', sections: ['HTTPS certificates'] },
-        ssh: { title: 'SSH Server', sections: ['SSH keys', 'SSH server'] } } },
-    { key: 'snmpcfg', title: 'SNMP', page: 'snmp', needs: () => true },
+        ssh: { title: 'SSH User Authentication', sections: ['SSH keys'] },
+        sshalg: { title: 'SSH Server Algorithm', sections: ['SSH server'] } } },
+    // SNMP, one reader (17-snmp-config.js), each part on the switch's page for it.
+    { key: 'snmpcfg', title: 'SNMP', page: 'snmp', needs: () => true,
+      pages: { snmpgroups: { title: 'Groups', sections: ['SNMPv3 groups'] },
+        snmpusers: { title: 'Users', sections: ['SNMPv3 users'] },
+        snmp: { title: 'Communities', sections: ['Communities'] },
+        snmpnotify: { title: 'Notification Recipients SNMPv1,2', sections: ['Broken notification recipients', 'Notification recipients'] } } },
     // The switch-wide port defaults (28-port-features.js), one sub-heading
     // for each page of the switch's that holds them: LLDP and CDP here, the
     // rest under Port Management. Jumbo frames sit on Port Settings, as on
@@ -1609,16 +1619,16 @@
         green: { title: 'Properties', sections: ['Green Ethernet'] },
         ports: { title: 'Jumbo frames', sections: ['Jumbo frames'] } } },
     // LLDP-MED network policies (41-phonepower.js).
-    { key: 'medpolicy', title: 'LLDP MED Network Policy', page: 'neighbors', needs: () => true },
+    { key: 'medpolicy', title: 'LLDP MED Network Policy', page: 'lldpmed', needs: () => true },
     // Who the switch sees on its ports: LLDP and CDP neighbours on both
     // Discovery pages, and the MAC table on MAC Address Tables.
     { key: 'connected', title: 'Devices on the ports', page: 'neighbors',
       needs: (s) => s.health && (s.health.cdp.length || s.health.lldp.length || s.health.macTable.length),
-      pages: { neighbors: { title: 'LLDP and CDP Neighbor Information', sections: ['Neighbours'] },
-        cdp: { title: 'LLDP and CDP Neighbor Information', sections: ['Neighbours'] },
+      pages: { lldpnbr: { title: 'LLDP Neighbor Information', sections: ['Neighbours'] },
+        cdpnbr: { title: 'CDP Neighbor Information', sections: ['Neighbours'] },
         mac: { title: 'Static and Dynamic Addresses', sections: ['MAC address table'] } } },
     // What each end of a link told the other over LLDP (42-neighbours.js).
-    { key: 'nbchecks', title: 'Neighbour checks', page: 'neighbors', needs: () => true },
+    { key: 'nbchecks', title: 'Neighbour checks', page: 'lldpstats', needs: () => true },
 
     // ---- Port Management, and the per-port tables elsewhere ----
     // The switch-wide PoE settings (41-phonepower.js), before the
@@ -1630,7 +1640,7 @@
     { key: 'everyport', title: 'Ports', page: 'ports',
       needs: (s) => s.health && s.health.interfaces.length,
       pages: { ports: { title: 'Ports', view: 'status' },
-        poe: { title: 'Settings', view: 'poe' },
+        poeset: { title: 'Settings', view: 'poe' },
         vlanports: { title: 'Port VLAN Membership', view: 'vlans' },
         portsec: { title: 'Port Security and Storm Control', view: 'security' } } },
     { key: 'portchannels', title: 'LAG Management', page: 'lag',
@@ -1638,8 +1648,9 @@
 
     // ---- Spanning Tree ----
     { key: 'stpsettings', title: 'Settings', page: 'stp', needs: () => true,
-      pages: { stp: { hide: ['Ports'] } } },
-    { key: 'stpports', title: 'Ports', page: 'stp', feature: true,
+      pages: { stp: { sections: [''] },
+        pvstvlan: { title: 'PVST VLAN Settings', sections: ['Priority per VLAN'], empty: 'Bridge priority per VLAN is set here while the spanning tree mode is PVST or Rapid PVST.' } } },
+    { key: 'stpports', title: 'STP Interface Settings', page: 'stpif', feature: true,
       needs: (s) => s.health && s.health.interfaces.length },
     // The running tree, as each switch and port sees it now.
     { key: 'stp', title: 'The tree right now', page: 'stp',
@@ -1660,7 +1671,10 @@
     { key: 'voice', title: 'Properties', page: 'voice',
       needs: (s) => s.health && s.health.scalars && s.health.scalars.vlanVoiceAdminState },
     // ---- Multicast ----
-    { key: 'multicast', title: 'IGMP and MLD Snooping', page: 'mcast', needs: () => true },
+    // One reader; each page leaves out the other protocol's switch-wide rows.
+    { key: 'multicast', title: 'IGMP and MLD Snooping', page: 'mcast', needs: () => true,
+      pages: { mcast: { title: 'IGMP Snooping', hideRows: ['g:mld'] },
+        mld: { title: 'MLD Snooping', hideRows: ['g:igmp', 'g:querier'] } } },
 
     // ---- IPv4 Configuration, IPv6 Configuration, General IP Configuration ----
     // One panel, two parts (IPv4 from 15-ipv4-addressing.js, IPv6 from
@@ -1673,7 +1687,9 @@
         ipv6: { title: 'IPv6 Interfaces', parts: { IPv6: ['', 'IPv6 interfaces'] } },
         ipv6addr: { title: 'IPv6 Addresses', parts: { IPv6: ['IPv6 addresses'] } },
         ipv6routes: { title: 'IPv6 Routes', parts: { IPv6: ['IPv6 static routes'] } },
-        dns: { title: 'DNS Settings, Search List and Host Mapping', parts: { IPv4: ['', 'IPv4 DNS servers', 'Search domains', 'Host names'], IPv6: ['IPv6 DNS servers'] }, hideRows: ['routing'] } } },
+        dns: { title: 'DNS Settings', parts: { IPv4: ['', 'IPv4 DNS servers'], IPv6: ['IPv6 DNS servers'] }, hideRows: ['routing'] },
+        dnssearch: { title: 'Search List', parts: { IPv4: ['Search domains'] } },
+        dnshosts: { title: 'Host Mapping', parts: { IPv4: ['Host names'] } } } },
     // Which MAC answers for each IPv4 address, and on which port (37-diagnostics.js).
     { key: 'arp', title: 'ARP', page: 'arp', needs: () => true },
     // DHCP relay, read by the server-side `dhcp` reader (37-dhcp-dos.js),
@@ -1684,13 +1700,15 @@
 
     // ---- Security ----
     { key: 'aaa', title: '802.1X and sign-in servers', page: 'dot1x', needs: () => true },
-    { key: 'dot1xports', title: 'Ports that ask devices to sign in', page: 'dot1x', feature: true,
+    { key: 'dot1xports', title: 'Port Authentication', page: 'dot1xport', feature: true,
       needs: (s) => s.health && s.health.interfaces.length },
     { key: 'security', title: 'DHCP snooping and ARP inspection', page: 'dhcpsrv', pages: { dhcpsrv: { title: 'DHCP snooping and ARP inspection', hide: ['Trusted ports'] } }, needs: () => true },
     { key: 'trustports', title: 'DHCP Snooping Trusted Interfaces', page: 'dhcpsrv', feature: true,
       needs: (s) => s.health && s.health.interfaces.length },
     // DoS prevention, drawn from the security reader (37-dhcp-dos.js).
-    { key: 'dos', title: 'Denial of Service Prevention', page: 'dos', needs: () => true },
+    { key: 'dos', title: 'Denial of Service Prevention', page: 'dos', needs: () => true,
+      pages: { dos: { title: 'Security Suite Settings', hide: ['Dropped source ranges'] },
+        dosmartian: { title: 'Martian Addresses', sections: ['Dropped source ranges'] } } },
     // The per-port DoS filters, one GUI page each, from the same reader (45-dos-filters.js).
     { key: 'dossyn', title: 'SYN Filtering Table', page: 'dossyn', needs: () => true },
     { key: 'dosrate', title: 'SYN Rate Protection Table', page: 'dosrate', needs: () => true },
@@ -1698,12 +1716,14 @@
     { key: 'dosfrag', title: 'IP Fragments Filtering Table', page: 'dosfrag', needs: () => true },
     // IPv6 First Hop Security, read by the server-side `fhs` reader (44-fhs.js):
     // the settings of each feature, its policies, the binding tables, the counters.
-    { key: 'fhs', title: 'Settings', page: 'fhs', needs: () => true },
+    { key: 'fhs', title: 'FHS Settings', page: 'fhs', needs: () => true },
     { key: 'fhspol', title: 'Policies', page: 'fhs', needs: () => true },
-    { key: 'fhsbind', title: 'Neighbor Binding Table', page: 'fhs', needs: () => true },
-    { key: 'fhsstats', title: 'FHS Statistics', page: 'fhs', needs: () => true },
+    { key: 'fhsbind', title: 'Neighbor Binding Table', page: 'fhsbind', needs: () => true },
+    { key: 'fhsstats', title: 'FHS Statistics', page: 'fhsstats', needs: () => true },
     // ---- Access Control ----
-    { key: 'acl', title: 'Access lists', page: 'acl', needs: () => true },
+    // One card, one page for each kind of list (14-acl.js reads `family`).
+    { key: 'acl', title: 'Access lists', page: 'acl', needs: () => true,
+      pages: { aclmac: { title: 'MAC-Based ACL', family: 'mac' }, acl: { title: 'IPv4-Based ACL', family: 'ip' }, aclv6: { title: 'IPv6-Based ACL', family: 'ipv6' } } },
     // What the deny rules dropped, from the Drops reader (39-drops.js).
     { key: 'acldenies', title: 'Packets denied', page: 'acl', size: 'half', needs: () => true },
     // Who is on the switch now: this app's sessions, the switch's management
@@ -1715,9 +1735,22 @@
     { key: 'conns', title: 'Open connections', page: 'who', needs: () => true },
 
     // ---- Quality of Service ----
+    // One reader (32-qos.js); each of the switch's QoS pages shows its part.
+    // A part the switch's mode leaves out says why on its page.
     { key: 'qos', title: 'Settings and queues', page: 'qos', needs: () => true,
-      pages: { qos: { hide: ['Ports'] } } },
-    { key: 'qosports', title: 'Ports', page: 'qos', feature: true,
+      pages: { qos: { title: 'QoS Properties', sections: [''] },
+        qoscos: { title: 'CoS/802.1p to Queue', sections: ['CoS to queue'], empty: 'Shown while QoS is on. Change the mode on QoS Properties.' },
+        qosdscp: { title: 'DSCP to Queue', sections: ['DSCP to queue'], empty: 'Shown while QoS is on. Change the mode on QoS Properties.' },
+        qosvlanrate: { title: 'VLAN Ingress Rate Limit', sections: ['VLAN ingress rate limit'] },
+        qosiscsi: { title: 'iSCSI', sections: ['iSCSI'] },
+        qosbasic: { title: 'Global Settings', sections: ['DSCP override'], empty: 'The DSCP override is set here while the QoS mode is Basic. Change the mode on QoS Properties.' },
+        qosadv: { title: 'Global Settings', sections: ['Advanced mode', 'Out of profile DSCP'], empty: 'Shown while the QoS mode is Advanced. Change the mode on QoS Properties.' },
+        qosclass: { title: 'Class Mapping', sections: ['Class maps'], empty: 'Shown while the QoS mode is Advanced. Change the mode on QoS Properties.' },
+        qospolicer: { title: 'Aggregate Policer', sections: ['Policers'], empty: 'Shown while the QoS mode is Advanced. Change the mode on QoS Properties.' },
+        qospolicy: { title: 'Policy Table', sections: ['Policy maps'], empty: 'Shown while the QoS mode is Advanced. Change the mode on QoS Properties.' },
+        qospolclass: { title: 'Policy Class Maps', sections: ['Policy class maps'], empty: 'Shown while the QoS mode is Advanced. Change the mode on QoS Properties.' },
+        qosbind: { title: 'Policy Binding', sections: ['Policy binding'], empty: 'Shown while the QoS mode is Advanced. Change the mode on QoS Properties.' } } },
+    { key: 'qosports', title: 'Interface Settings', page: 'qosports', feature: true,
       needs: (s) => s.health && s.health.interfaces.length },
 
     // ---- Maintain ----
@@ -5626,7 +5659,7 @@
   // "Open <page>" under a hint that names another page, so the page a
   // sentence sends the reader to is one tap away. Closes the popout it is in.
   function openPageLink(s, key, close) {
-    const go = el('button', 'link-btn', 'Open ' + PAGES[key].title); go.type = 'button';
+    const go = el('button', 'link-btn', 'Open ' + pageName(key)); go.type = 'button';
     go.addEventListener('click', () => { if (close) close(); showPage(s, key); });
     return go;
   }
@@ -9991,9 +10024,13 @@
     if (s._ktReconcile && p._aclWaiting) { s._ktStructural = true; return; }
     p._aclWaiting = false;
 
-    const model = aclModel(s.health);
-    setHeadActions(p, s.target ? headBtn('+ New access list', () => openAclRuleForm(s, { newAcl: true })) : null);
-    if (!model.acls.length) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No access lists yet.')); p._aclEmpty = true; return; }
+    // Each page of Access Control shows one kind of list (BUILTIN `pages`):
+    // MAC-Based ACL, IPv4-Based ACL or IPv6-Based ACL.
+    const all = aclModel(s.health);
+    const family = (pageSpecOf(s, 'acl') || {}).family || null;
+    const model = Object.assign({}, all, { acls: family ? all.acls.filter((a) => a.family === family) : all.acls });
+    setHeadActions(p, s.target ? headBtn('+ New access list', () => openAclRuleForm(s, family ? { newAcl: true, family } : { newAcl: true })) : null);
+    if (!model.acls.length) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', family ? 'No ' + ACL_FAMILY_WORD[family] + ' access lists yet.' : 'No access lists yet.')); p._aclEmpty = true; return; }
     if (s._ktReconcile && p._aclEmpty) { s._ktStructural = true; return; }
     p._aclEmpty = false;
 
@@ -20132,23 +20169,48 @@
       { title: 'Statistics', kids: [['portutil', 'Port Utilization'], ['ifstats', 'Interface'], ['etherlike', 'Etherlike'], ['gvrpstats', 'GVRP'],
         ['eapstats', '802.1x EAP'], ['rmonstats', 'RMON Statistics'], ['sflowstats', 'sFlow Statistics'], ['bufstats', 'Buffer Statistics'], ['qosstats', 'QoS Statistics']] }] },
     { group: 'Configure', items: [
-      { title: 'Administration', kids: [['stack', 'Stack Management'], ['users', 'User Accounts'], ['system', 'Time Settings'], ['pnp', 'PNP Settings'], ['neighbors', 'Discovery - LLDP'], ['cdp', 'Discovery - CDP']] },
+      { title: 'Administration', kids: [['stack', 'Stack Management'], ['users', 'User Accounts'],
+        { title: 'Time Settings', kids: [['system', 'System Time'], ['sntpuni', 'SNTP Unicast'], ['sntpmulti', 'SNTP Multicast/Anycast'], ['sntpauth', 'SNTP Authentication']] },
+        { title: 'PNP', kids: [['pnp', 'PNP Settings']] },
+        { title: 'Discovery - LLDP', kids: [['neighbors', 'Properties'], ['lldpmed', 'LLDP MED Network Policy'], ['lldpnbr', 'LLDP Neighbor Information'], ['lldpstats', 'LLDP Statistics']] },
+        { title: 'Discovery - CDP', kids: [['cdp', 'Properties'], ['cdpnbr', 'CDP Neighbor Information']] }] },
       { title: 'Port Management', kids: [['ports', 'Port Settings'], ['errrec', 'Error Recovery Settings'], ['loopback', 'Loopback Detection Settings'],
-        ['lag', 'Link Aggregation'], ['udld', 'UDLD'], ['poe', 'PoE'], ['green', 'Green Ethernet']] },
+        { title: 'Link Aggregation', kids: [['lag', 'LAG Management']] },
+        { title: 'UDLD', kids: [['udld', 'UDLD Global Settings']] },
+        { title: 'PoE', kids: [['poe', 'Properties'], ['poeset', 'Settings']] },
+        { title: 'Green Ethernet', kids: [['green', 'Properties']] }] },
       { title: 'VLAN Management', kids: [['vlans', 'VLAN Settings'], ['vlanports', 'Port VLAN Membership'], ['gvrp', 'GVRP Settings'],
-        ['vgmac', 'MAC-Based Groups'], ['vgmacmap', 'MAC-Based Groups to VLAN'], ['vgsub', 'Subnet-Based Groups'], ['vgsubmap', 'Subnet-Based Groups to VLAN'],
-        ['vgproto', 'Protocol-Based Groups'], ['vgprotomap', 'Protocol-Based Groups to VLAN'], ['voice', 'Voice VLAN']] },
-      { key: 'stp', title: 'Spanning Tree' },
+        { title: 'VLAN Groups', kids: [['vgmac', 'MAC-Based Groups'], ['vgmacmap', 'MAC-Based Groups to VLAN'], ['vgsub', 'Subnet-Based Groups'], ['vgsubmap', 'Subnet-Based Groups to VLAN'],
+          ['vgproto', 'Protocol-Based Groups'], ['vgprotomap', 'Protocol-Based Groups to VLAN']] },
+        { title: 'Voice VLAN', kids: [['voice', 'Properties']] }] },
+      { title: 'Spanning Tree', kids: [['stp', 'STP Status & Global Settings'], ['stpif', 'STP Interface Settings'],
+        { title: 'PVST', kids: [['pvstvlan', 'PVST VLAN Settings']] }] },
       { key: 'mac', title: 'MAC Address Tables' },
-      { key: 'mcast', title: 'Multicast' },
+      { title: 'Multicast', kids: [
+        { title: 'IPv4 Multicast Configuration', kids: [['mcast', 'IGMP Snooping']] },
+        { title: 'IPv6 Multicast Configuration', kids: [['mld', 'MLD Snooping']] }] },
       { title: 'IPv4 Configuration', kids: [['ipv4', 'IPv4 Interface'], ['ipv4routes', 'IPv4 Static Routes'], ['ipv4fwd', 'IPv4 Forwarding Table'], ['arp', 'ARP'], ['dhcpsrv', 'DHCP Snooping/Relay']] },
       { title: 'IPv6 Configuration', kids: [['ipv6', 'IPv6 Interfaces'], ['ipv6addr', 'IPv6 Addresses'], ['ipv6routes', 'IPv6 Routes']] },
-      { title: 'General IP Configuration', kids: [['dns', 'DNS']] },
-      { title: 'Security', kids: [['login', 'Login Settings'], ['who', 'Who is signed in'], ['mgmtaccess', 'Mgmt Access Method'], ['mgmtauth', 'Management Access Authentication'],
-        ['ssl', 'SSL Server'], ['ssh', 'SSH Server'], ['tcpudp', 'TCP/UDP Services'], ['portsec', 'Port Security'], ['dot1x', '802.1X Authentication'], ['dos', 'Denial of Service Prevention'], ['dossyn', 'SYN Filtering'], ['dosrate', 'SYN Rate Protection'], ['dosicmp', 'ICMP Filtering'], ['dosfrag', 'IP Fragments Filtering'], ['fhs', 'IPv6 First Hop Security']] },
-      { key: 'acl', title: 'Access Control' },
-      { key: 'qos', title: 'Quality of Service' },
-      { key: 'snmp', title: 'SNMP' }] },
+      { title: 'General IP Configuration', kids: [
+        { title: 'DNS', kids: [['dns', 'DNS Settings'], ['dnssearch', 'Search List'], ['dnshosts', 'Host Mapping']] }] },
+      { title: 'Security', kids: [['login', 'Login Settings'], ['who', 'Who is signed in'],
+        { title: 'Mgmt Access Method', kids: [['mgmtaccess', 'Access Profiles'], ['mgmtrules', 'Profile Rules']] },
+        ['mgmtauth', 'Management Access Authentication'],
+        { title: 'SSL Server', kids: [['ssl', 'SSL Server Authentication Settings']] },
+        { title: 'SSH Server', kids: [['ssh', 'SSH User Authentication'], ['sshalg', 'SSH Server Algorithm']] },
+        ['tcpudp', 'TCP/UDP Services'], ['portsec', 'Port Security'],
+        { title: '802.1X Authentication', kids: [['dot1x', 'Properties'], ['dot1xport', 'Port Authentication']] },
+        { title: 'Denial of Service Prevention', kids: [['dos', 'Security Suite Settings'], ['dosmartian', 'Martian Addresses'],
+          ['dossyn', 'SYN Filtering'], ['dosrate', 'SYN Rate Protection'], ['dosicmp', 'ICMP Filtering'], ['dosfrag', 'IP Fragments Filtering']] },
+        { title: 'IPv6 First Hop Security', kids: [['fhs', 'FHS Settings'], ['fhsbind', 'Neighbor Binding Table'], ['fhsstats', 'FHS Statistics']] }] },
+      { title: 'Access Control', kids: [['aclmac', 'MAC-Based ACL'], ['acl', 'IPv4-Based ACL'], ['aclv6', 'IPv6-Based ACL']] },
+      { title: 'Quality of Service', kids: [
+        { title: 'General', kids: [['qos', 'QoS Properties'], ['qoscos', 'CoS/802.1p to Queue'], ['qosdscp', 'DSCP to Queue'],
+          ['qosvlanrate', 'VLAN Ingress Rate Limit'], ['qosiscsi', 'iSCSI']] },
+        { title: 'QoS Basic Mode', kids: [['qosbasic', 'Global Settings'], ['qosports', 'Interface Settings']] },
+        { title: 'QoS Advanced Mode', kids: [['qosadv', 'Global Settings'], ['qosclass', 'Class Mapping'], ['qospolicer', 'Aggregate Policer'],
+          ['qospolicy', 'Policy Table'], ['qospolclass', 'Policy Class Maps'], ['qosbind', 'Policy Binding']] }] },
+      { title: 'SNMP', kids: [['snmpgroups', 'Groups'], ['snmpusers', 'Users'], ['snmp', 'Communities'], ['snmpnotify', 'Notification Recipients SNMPv1,2']] }] },
     { group: 'Maintain', items: [
       { title: 'Configuration', kids: [['config', 'Unsaved changes'], ['cfghist', 'Versions'], ['cfgdl', 'Backup and tech-support']] },
       { title: 'File Management', kids: [['firmware', 'Firmware Operations'], ['flash', 'File Directory'], ['autoupd', 'DHCP Auto Update']] },
@@ -20175,16 +20237,24 @@
     qosstats: { title: 'QoS Statistics' },
     stack: { title: 'Stack Management' },
     users: { title: 'User Accounts' },
-    system: { title: 'Time Settings' },
-    neighbors: { title: 'Discovery - LLDP' },
-    cdp: { title: 'Discovery - CDP' },
+    system: { title: 'System Time' },
+    sntpuni: { title: 'SNTP Unicast' },
+    sntpmulti: { title: 'SNTP Multicast/Anycast' },
+    sntpauth: { title: 'SNTP Authentication' },
+    neighbors: { title: 'Properties' },
+    lldpmed: { title: 'LLDP MED Network Policy' },
+    lldpnbr: { title: 'LLDP Neighbor Information' },
+    lldpstats: { title: 'LLDP Statistics' },
+    cdp: { title: 'Properties' },
+    cdpnbr: { title: 'CDP Neighbor Information' },
     ports: { title: 'Port Settings' },
     errrec: { title: 'Error Recovery Settings' },
     loopback: { title: 'Loopback Detection Settings' },
-    lag: { title: 'Link Aggregation' },
-    udld: { title: 'UDLD' },
-    poe: { title: 'PoE' },
-    green: { title: 'Green Ethernet' },
+    lag: { title: 'LAG Management' },
+    udld: { title: 'UDLD Global Settings' },
+    poe: { title: 'Properties' },
+    poeset: { title: 'Settings' },
+    green: { title: 'Properties' },
     vlans: { title: 'VLAN Settings' },
     vlanports: { title: 'Port VLAN Membership' },
     gvrp: { title: 'GVRP Settings' },
@@ -20194,10 +20264,13 @@
     vgsubmap: { title: 'Subnet-Based Groups to VLAN' },
     vgproto: { title: 'Protocol-Based Groups' },
     vgprotomap: { title: 'Protocol-Based Groups to VLAN' },
-    voice: { title: 'Voice VLAN' },
-    stp: { title: 'Spanning Tree' },
+    voice: { title: 'Properties' },
+    stp: { title: 'STP Status & Global Settings' },
+    stpif: { title: 'STP Interface Settings' },
+    pvstvlan: { title: 'PVST VLAN Settings' },
     mac: { title: 'MAC Address Tables' },
-    mcast: { title: 'Multicast' },
+    mcast: { title: 'IGMP Snooping' },
+    mld: { title: 'MLD Snooping' },
     ipv4: { title: 'IPv4 Interface' },
     ipv4routes: { title: 'IPv4 Static Routes' },
     ipv4fwd: { title: 'IPv4 Forwarding Table' },
@@ -20206,25 +20279,50 @@
     ipv6: { title: 'IPv6 Interfaces' },
     ipv6addr: { title: 'IPv6 Addresses' },
     ipv6routes: { title: 'IPv6 Routes' },
-    dns: { title: 'DNS' },
+    dns: { title: 'DNS Settings' },
+    dnssearch: { title: 'Search List' },
+    dnshosts: { title: 'Host Mapping' },
     login: { title: 'Login Settings' },
     who: { title: 'Who is signed in' },
-    mgmtaccess: { title: 'Mgmt Access Method' },
+    mgmtaccess: { title: 'Access Profiles' },
+    mgmtrules: { title: 'Profile Rules' },
     mgmtauth: { title: 'Management Access Authentication' },
-    ssl: { title: 'SSL Server' },
-    ssh: { title: 'SSH Server' },
+    ssl: { title: 'SSL Server Authentication Settings' },
+    ssh: { title: 'SSH User Authentication' },
+    sshalg: { title: 'SSH Server Algorithm' },
     tcpudp: { title: 'TCP/UDP Services' },
     portsec: { title: 'Port Security' },
-    dot1x: { title: '802.1X Authentication' },
-    dos: { title: 'Denial of Service Prevention' },
+    dot1x: { title: 'Properties' },
+    dot1xport: { title: 'Port Authentication' },
+    dos: { title: 'Security Suite Settings' },
+    dosmartian: { title: 'Martian Addresses' },
     dossyn: { title: 'SYN Filtering' },
     dosrate: { title: 'SYN Rate Protection' },
     dosicmp: { title: 'ICMP Filtering' },
     dosfrag: { title: 'IP Fragments Filtering' },
-    fhs: { title: 'IPv6 First Hop Security' },
-    acl: { title: 'Access Control' },
-    qos: { title: 'Quality of Service' },
-    snmp: { title: 'SNMP' },
+    fhs: { title: 'FHS Settings' },
+    fhsbind: { title: 'Neighbor Binding Table' },
+    fhsstats: { title: 'FHS Statistics' },
+    aclmac: { title: 'MAC-Based ACL' },
+    acl: { title: 'IPv4-Based ACL' },
+    aclv6: { title: 'IPv6-Based ACL' },
+    qos: { title: 'QoS Properties' },
+    qoscos: { title: 'CoS/802.1p to Queue' },
+    qosdscp: { title: 'DSCP to Queue' },
+    qosvlanrate: { title: 'VLAN Ingress Rate Limit' },
+    qosiscsi: { title: 'iSCSI' },
+    qosbasic: { title: 'Global Settings' },
+    qosports: { title: 'Interface Settings' },
+    qosadv: { title: 'Global Settings' },
+    qosclass: { title: 'Class Mapping' },
+    qospolicer: { title: 'Aggregate Policer' },
+    qospolicy: { title: 'Policy Table' },
+    qospolclass: { title: 'Policy Class Maps' },
+    qosbind: { title: 'Policy Binding' },
+    snmpgroups: { title: 'Groups' },
+    snmpusers: { title: 'Users' },
+    snmp: { title: 'Communities' },
+    snmpnotify: { title: 'Notification Recipients SNMPv1,2' },
     config: { title: 'Unsaved changes' },
     cfghist: { title: 'Versions' },
     cfgdl: { title: 'Backup and tech-support' },
@@ -20253,14 +20351,43 @@
   /** The page open on a switch: its own, or Health. */
   function pageKey(s) { return s && PAGES[s.page] ? s.page : 'home'; }
 
-  /** The NAV entry (and its group) a page sits under. */
-  function navOf(page) {
+  /**
+   * Every page of the section list, in order, with the folders above it:
+   * [{ key, title, group, item (the chapter), path (folder titles, chapter
+   * first) }]. A folder's kids are pages ([key, title]) or folders of their
+   * own ({ title, kids }), as the switch's own menu nests them.
+   */
+  function navLeaves() {
+    const out = [];
+    const walk = (kids, g, item, path) => {
+      for (const k of kids) {
+        if (Array.isArray(k)) out.push({ key: k[0], title: k[1], group: g.group, item, path });
+        else walk(k.kids, g, item, path.concat(k.title));
+      }
+    };
     for (const g of NAV) for (const it of g.items) {
-      if (it.key === page) return { group: g.group, item: it, label: it.title };
-      const kid = (it.kids || []).find((k) => k[0] === page);
-      if (kid) return { group: g.group, item: it, label: it.title + ', ' + kid[1] };
+      if (it.kids) walk(it.kids, g, it, [it.title]);
+      else out.push({ key: it.key, title: it.title, group: g.group, item: it, path: [] });
     }
-    return null;
+    return out;
+  }
+
+  /** The NAV entry (and its group) a page sits under, and its place: "Port Management, PoE, Settings". */
+  function navOf(page) {
+    const at = navLeaves().find((x) => x.key === page);
+    if (!at) return null;
+    return { group: at.group, item: at.item, path: at.path, label: at.path.concat(at.title).join(', ') };
+  }
+
+  // A page name that says little on its own ("Properties") takes its
+  // folder's name in a link that opens it: "Open PoE Properties".
+  const BARE_PAGE_NAMES = new Set(['Properties', 'Settings', 'Global Settings']);
+  /** A page's name for a link to it, away from the section list. */
+  function pageName(page) {
+    const P = PAGES[page];
+    if (!P) return '';
+    const at = navOf(page);
+    return at && at.path.length && BARE_PAGE_NAMES.has(P.title) ? at.path[at.path.length - 1] + ' ' + P.title : P.title;
   }
 
   // ---------- the section list ----------
@@ -20268,9 +20395,12 @@
   /**
    * Draw the section list for the open page: groups, entries, and the pages
    * of each open entry. An entry with pages under it only opens and closes
-   * (s._railOpen): a tap on it shows its pages and leaves the page on screen
-   * alone, so looking through the menu never changes what is open. The entry
-   * holding the open page opens by itself when that page is shown.
+   * (s._railOpen, by its folder path): a tap on it shows its pages and
+   * leaves the page on screen alone, so looking through the menu never
+   * changes what is open. Folders nest as the switch's menu does (Port
+   * Management, PoE, Properties); each folder's pages sit in a group named
+   * after it. The folders holding the open page open by themselves when
+   * that page is shown.
    */
   function paintRail(s) {
     const rail = s.rail;
@@ -20278,12 +20408,16 @@
     const page = pageKey(s);
     const keep = rail.scrollTop;
     s._railOpen = s._railOpen || new Set();
-    if (s._railPage !== page) { const at = navOf(page); if (at && at.item.kids) s._railOpen.add(at.item.title); s._railPage = page; }
+    if (s._railPage !== page) {
+      const at = navOf(page);
+      if (at) at.path.forEach((_, i) => s._railOpen.add(at.path.slice(0, i + 1).join('/')));
+      s._railPage = page;
+    }
     clear(rail);
     // Page names only, no counts: the tab's colour, the header and the
     // unsaved bar already say the switch's state, once each.
-    const item = (key, title, cls) => {
-      const b = el('button', 'rail-item' + (cls ? ' ' + cls : ''));
+    const item = (key, title, depth) => {
+      const b = el('button', 'rail-item' + (depth ? ' sub d' + depth : ''));
       b.type = 'button';
       b.dataset.page = key;
       b.appendChild(el('span', 'rail-title', title));
@@ -20291,33 +20425,48 @@
       b.addEventListener('click', () => showPage(s, key));
       return b;
     };
+    const leavesOf = (kids) => kids.flatMap((k) => (Array.isArray(k) ? [k[0]] : leavesOf(k.kids)));
+    const folder = (box, f, path, depth) => {
+      const id = path.join('/');
+      const open = s._railOpen.has(id);
+      const pages = leavesOf(f.kids);
+      const parent = el('button', 'rail-item' + (depth ? ' sub d' + depth : '') + (open || pages.includes(page) ? ' open' : ''));
+      parent.type = 'button';
+      parent.appendChild(el('span', 'rail-title', f.title));
+      parent.setAttribute('aria-expanded', open ? 'true' : 'false');
+      parent.dataset.folder = id;
+      parent.dataset.pages = pages.join(' ');
+      parent.addEventListener('click', () => {
+        if (open) s._railOpen.delete(id); else s._railOpen.add(id);
+        paintRail(s);
+        // Keep the keyboard on the entry, and bring its pages into view
+        // when they opened below the bottom of the list.
+        const again = Array.from(s.rail.querySelectorAll('.rail-item[aria-expanded]')).find((b) => b.dataset.folder === id);
+        if (!again) return;
+        again.focus({ preventScroll: true });
+        const kids = again.nextElementSibling;
+        if (kids && kids.classList.contains('rail-kids') && kids.lastElementChild && kids.lastElementChild.scrollIntoView) {
+          kids.lastElementChild.scrollIntoView({ block: 'nearest' }); again.scrollIntoView({ block: 'nearest' });
+        }
+      });
+      box.appendChild(parent);
+      if (!open) return;
+      const list = el('div', 'rail-kids');
+      list.setAttribute('role', 'group');
+      list.setAttribute('aria-label', f.title);
+      for (const k of f.kids) {
+        if (Array.isArray(k)) list.appendChild(item(k[0], k[1], depth + 1));
+        else folder(list, k, path.concat(k.title), depth + 1);
+      }
+      box.appendChild(list);
+    };
     for (const g of NAV) {
       const sec = el('div', 'rail-group');
       sec.appendChild(el('h2', null, g.group));
       const nav = el('div', 'rail-list');
       for (const it of g.items) {
-        if (!it.kids) { nav.appendChild(item(it.key, it.title)); continue; }
-        const open = s._railOpen.has(it.title);
-        const holds = it.kids.some((k) => k[0] === page);
-        const parent = el('button', 'rail-item' + (open || holds ? ' open' : ''));
-        parent.type = 'button';
-        parent.appendChild(el('span', 'rail-title', it.title));
-        parent.setAttribute('aria-expanded', open ? 'true' : 'false');
-        parent.dataset.pages = it.kids.map((k) => k[0]).join(' ');
-        parent.addEventListener('click', () => {
-          if (open) s._railOpen.delete(it.title); else s._railOpen.add(it.title);
-          paintRail(s);
-          // Keep the keyboard on the entry, and bring its pages into view
-          // when they opened below the bottom of the list.
-          const again = Array.from(s.rail.querySelectorAll('.rail-item[aria-expanded]')).find((b) => b.dataset.pages === parent.dataset.pages);
-          if (!again) return;
-          again.focus({ preventScroll: true });
-          let last = again;
-          while (last.nextElementSibling && last.nextElementSibling.classList.contains('sub')) last = last.nextElementSibling;
-          if (last.scrollIntoView) { last.scrollIntoView({ block: 'nearest' }); again.scrollIntoView({ block: 'nearest' }); }
-        });
-        nav.appendChild(parent);
-        if (open) for (const [k, t] of it.kids) nav.appendChild(item(k, t, 'sub'));
+        if (!it.kids) nav.appendChild(item(it.key, it.title, 0));
+        else folder(nav, it, [it.title], 0);
       }
       sec.appendChild(nav);
       rail.appendChild(sec);
@@ -20428,7 +20577,7 @@
     // could disagree with the card under it); the unsaved state and the
     // up-time are in the bar and the plate on every page.
     switch (page) {
-      case 'neighbors': return [['Neighbors', String(sm.neighbourCount || 0), [sm.cdpCount ? sm.cdpCount + ' by CDP' : '', sm.lldpCount ? sm.lldpCount + ' by LLDP' : ''].filter(Boolean).join(', ') || 'By CDP and LLDP'],
+      case 'lldpnbr': case 'cdpnbr': return [['Neighbors', String(sm.neighbourCount || 0), [sm.cdpCount ? sm.cdpCount + ' by CDP' : '', sm.lldpCount ? sm.lldpCount + ' by LLDP' : ''].filter(Boolean).join(', ') || 'By CDP and LLDP'],
         ['MAC addresses learned', String(sm.macCount || 0), 'In the forwarding table']];
       case 'stp': return [['Ports forwarding', sm.stpPorts ? (sm.stpForwarding || 0) + ' of ' + sm.stpPorts : null, sm.stpBlocked ? sm.stpBlocked + ' blocked' : 'None blocked'],
         ['Topology changes', sm.stpTopologyChanges != null ? groupNum(sm.stpTopologyChanges) + ' since boot' : null, null]];
@@ -20490,6 +20639,13 @@
     } else if (spec.sections) filterSections(p._body, spec.sections);
     else if (spec.hide) filterSections(p._body, true);
     if (spec.hideRows) for (const tr of p._body.querySelectorAll('tr')) { if (spec.hideRows.includes(String(tr._ktKey))) tr.hidden = true; }
+    // A page whose part the switch is not showing now (QoS Advanced Mode
+    // while the mode is Basic) says why, rather than standing empty.
+    const was = p._body.querySelector(':scope > .page-empty');
+    if (was) was.remove();
+    if (spec.empty && p._body.children.length && Array.from(p._body.children).every((c) => c.hidden)) {
+      p._body.appendChild(el('div', 'card-sub page-empty', spec.empty));
+    }
   }
 
   // ---------- the pages' own cards ----------
@@ -20625,7 +20781,7 @@
       const b = el(clickable ? 'button' : 'div', 'reading' + (r.level ? ' ' + r.level : ''));
       if (clickable) {
         b.type = 'button';
-        b.title = r.graph ? 'Open ' + r.label.toLowerCase() + ' over time' : 'Open ' + PAGES[r.go].title;
+        b.title = r.graph ? 'Open ' + r.label.toLowerCase() + ' over time' : 'Open ' + pageName(r.go);
         b.addEventListener('click', () => (r.graph ? openGraph(s, r.graph) : showPage(s, r.go)));
       }
       const k = el('div', 'k');
@@ -20797,7 +20953,7 @@
       d.appendChild(el('span', 'r', r.value == null ? '—' : String(r.value)));
       const fix = checkFixPage(r);
       if (fix && r.level) {
-        const go = el('button', 'link-btn check-go', 'Open ' + PAGES[fix].title);
+        const go = el('button', 'link-btn check-go', 'Open ' + pageName(fix));
         go.type = 'button';
         go.addEventListener('click', () => showPage(s, fix));
         mid.appendChild(go);
@@ -20820,7 +20976,7 @@
 
   /** The page where what a check found is changed, or null. */
   function checkFixPage(r) {
-    return ({ saved: 'config', clock: 'system', poeFaults: 'poe', poeBudget: 'poe', stp: 'stp', dot1x: 'who',
+    return ({ saved: 'config', clock: 'system', poeFaults: 'poeset', poeBudget: 'poe', stp: 'stp', dot1x: 'who',
       portErrors: 'ports', flash: 'flash' })[r.id] || null;
   }
 
@@ -21219,6 +21375,9 @@
     ipv4routes: 'gateway',
     dhcpsrv: 'option 82',
     acl: 'acl ace access-list permit deny filter block',
+    aclmac: 'acl ace access-list permit deny filter block mac',
+    aclv6: 'acl ace access-list permit deny filter block ipv6',
+    stpif: 'stp portfast bpdu guard edge port cost',
     qos: 'qos cos dscp priority queues trust',
     snmp: 'community trap traps snmpv3',
     dot1x: 'aaa nac',
@@ -21270,11 +21429,8 @@
   /** Everything Find can go to on the open switch: pages, cards, ports and VLANs. */
   function findIndex(s) {
     const out = [];
-    for (const g of NAV) for (const it of g.items) {
-      const pages = it.kids ? it.kids : [[it.key, it.title]];
-      for (const [k, t] of pages) {
-        out.push({ label: t, where: g.group + (it.kids ? ', ' + it.title : ''), words: FIND_WORDS[k], go: () => showPage(s, k) });
-      }
+    for (const x of navLeaves()) {
+      out.push({ label: x.title, where: [x.group].concat(x.path).join(', '), words: FIND_WORDS[x.key], go: () => showPage(s, x.key) });
     }
     for (const b of BUILTIN) {
       const pages = b.pages ? Object.keys(b.pages) : [b.page];
@@ -21288,11 +21444,11 @@
       }
     }
     const extra = [['Save to startup', 'config'], ['Download the configuration', 'cfgdl'], ['show tech-support', 'cfgdl'], ['Install firmware', 'firmware'],
-      ['Time zone', 'system'], ['Summer time', 'system'], ['SNTP', 'system'], ['Time servers', 'system'], ['Clock source', 'system'], ['Poll interval', 'system'], ['SNTP authentication', 'system'], ['SNTP multicast and anycast', 'system'], ['Local users', 'users'], ['Management access list', 'mgmtaccess'], ['Plug and Play', 'pnp'], ['Restore a configuration', 'cfghist'], ['SSH and Telnet', 'tcpudp'], ['Communities', 'snmp'], ['Notification recipients', 'snmp'],
-      ['RADIUS', 'dot1x'], ['TACACS+', 'dot1x'], ['802.1X', 'dot1x'], ['PortFast', 'stp'], ['BPDU guard', 'stp'], ['Static routes', 'ipv4routes'], ['Routing table', 'ipv4fwd'], ['IPv6 routes', 'ipv6routes'], ['IPv6 addresses', 'ipv6addr'], ['Default gateway', 'ipv4'],
+      ['Time zone', 'system'], ['Summer time', 'system'], ['SNTP', 'sntpuni'], ['Time servers', 'sntpuni'], ['Clock source', 'system'], ['Poll interval', 'sntpuni'], ['SNTP authentication', 'sntpauth'], ['SNTP multicast and anycast', 'sntpmulti'], ['Local users', 'users'], ['Management access list', 'mgmtrules'], ['Plug and Play', 'pnp'], ['Restore a configuration', 'cfghist'], ['SSH and Telnet', 'tcpudp'], ['Communities', 'snmp'], ['Notification recipients', 'snmpnotify'], ['SNMPv3 users', 'snmpusers'], ['SNMPv3 groups', 'snmpgroups'],
+      ['RADIUS', 'dot1x'], ['TACACS+', 'dot1x'], ['802.1X', 'dot1x'], ['PortFast', 'stpif'], ['BPDU guard', 'stpif'], ['Static routes', 'ipv4routes'], ['Routing table', 'ipv4fwd'], ['IPv6 routes', 'ipv6routes'], ['IPv6 addresses', 'ipv6addr'], ['Default gateway', 'ipv4'],
       ['Name servers', 'dns'], ['LLDP', 'neighbors'], ['CDP', 'cdp'], ['Energy saving (EEE)', 'green'], ['Error recovery', 'errrec'], ['Loopback detection', 'loopback'], ['Jumbo frames', 'ports'], ['MAC address table', 'mac'], ['Static MAC address', 'mac'], ['Storm control', 'portsec'], ['Port lock', 'portsec'], ['Port VLAN membership', 'vlanports'],
-      ['IGMP snooping', 'mcast'], ['MLD snooping', 'mcast'], ['Phone makers (OUI)', 'voice'], ['Trusted ports', 'dhcpsrv'], ['ARP inspection', 'dhcpsrv'], ['DHCP snooping', 'dhcpsrv'], ['IP source guard', 'dhcpsrv'], ['DHCP relay', 'dhcpsrv'], ['DHCP servers', 'dhcpsrv'], ['SYN flood', 'dos'], ['Martian addresses', 'dos'], ['RA guard', 'fhs'], ['DHCPv6 guard', 'fhs'], ['ND inspection', 'fhs'], ['Neighbor binding', 'fhs'], ['IPv6 source guard', 'fhs'],
-      ['CoS to queue', 'qos'], ['DSCP to queue', 'qos'], ['Rate limit', 'qos'], ['Reboot later', 'reboot'], ['Wireshark capture', 'capture'], ['RMON alarms', 'monitor'], ['Port history', 'monitor'], ['sFlow', 'sflow'], ['SSH', 'connection'], ['Console cable', 'connection'],
+      ['IGMP snooping', 'mcast'], ['MLD snooping', 'mld'], ['Phone makers (OUI)', 'voice'], ['Trusted ports', 'dhcpsrv'], ['ARP inspection', 'dhcpsrv'], ['DHCP snooping', 'dhcpsrv'], ['IP source guard', 'dhcpsrv'], ['DHCP relay', 'dhcpsrv'], ['DHCP servers', 'dhcpsrv'], ['SYN flood', 'dos'], ['Martian addresses', 'dosmartian'], ['RA guard', 'fhs'], ['DHCPv6 guard', 'fhs'], ['ND inspection', 'fhs'], ['Neighbor binding', 'fhs'], ['IPv6 source guard', 'fhs'],
+      ['CoS to queue', 'qoscos'], ['DSCP to queue', 'qosdscp'], ['Rate limit', 'qosvlanrate'], ['Class maps', 'qosclass'], ['Policy maps', 'qospolicy'], ['Policers', 'qospolicer'], ['Reboot later', 'reboot'], ['Wireshark capture', 'capture'], ['RMON alarms', 'monitor'], ['Port history', 'monitor'], ['sFlow', 'sflow'], ['SSH', 'connection'], ['Console cable', 'connection'],
       ['SNMP sign-in', 'connection'], ['How often the switch is read', 'connection'], ['PoE', 'poe'], ['Shut down a port', 'ports'],
       ['Logging levels', 'activity'], ['Log buffer', 'activity'], ['Failed sign-ins', 'who'], ['UDLD', 'udld'], ['Green Ethernet', 'green'], ['Protected ports', 'ports'],
       ['TCAM', 'drops'], ['Dropped packets', 'drops'], ['SFP modules', 'home'], ['SFP light levels', 'home'], ['Transceiver temperature', 'home'], ['PoE faults', 'home'], ['Routes in hardware', 'drops'],

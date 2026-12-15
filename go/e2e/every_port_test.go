@@ -36,7 +36,7 @@ func TestEveryPortPanelAndTablePickAreOne(t *testing.T) {
 
 func TestEveryPortPoEPriorityOnTwo(t *testing.T) {
 	p := openPortSettings(t)
-	openSection(p, "Port Management", "PoE")
+	openSection(p, "Port Management", "PoE", "Settings")
 	p.GetByRole("heading", Name("Settings"), Level(3)).ToBeVisible()
 	p.GetByRole("checkbox", Name("Pick gi1/0/6")).Check()
 	p.GetByRole("checkbox", Name("Pick gi1/0/7")).Check()

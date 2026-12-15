@@ -150,7 +150,7 @@
   // "Open <page>" under a hint that names another page, so the page a
   // sentence sends the reader to is one tap away. Closes the popout it is in.
   function openPageLink(s, key, close) {
-    const go = el('button', 'link-btn', 'Open ' + PAGES[key].title); go.type = 'button';
+    const go = el('button', 'link-btn', 'Open ' + pageName(key)); go.type = 'button';
     go.addEventListener('click', () => { if (close) close(); showPage(s, key); });
     return go;
   }

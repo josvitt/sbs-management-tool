@@ -7,7 +7,7 @@ import (
 
 func openMgmtAccess(t *testing.T) *Page {
 	p := open(t)
-	openSection(p, "Security", "Mgmt Access Method")
+	openSection(p, "Security", "Mgmt Access Method", "Profile Rules")
 	p.GetByText("Management access rules", Exact()).ToBeVisible()
 	return p
 }
@@ -35,7 +35,7 @@ func TestMgmtRuleBadAddress(t *testing.T) {
 
 func TestSummerTimeEURule(t *testing.T) {
 	p := open(t)
-	openSection(p, "Administration", "Time Settings")
+	openSection(p, "Administration", "Time Settings", "System Time")
 	row := p.GetByRole("row", Name(R(`^Summer time`)))
 	row.ToContainText("Off")
 	row.GetByRole("button", Name("Change")).Click()
@@ -50,7 +50,7 @@ func TestSummerTimeEURule(t *testing.T) {
 // time-b.timefreq.bldrdoc.gov, stratum 1.
 func TestTimeServerInUse(t *testing.T) {
 	p := open(t)
-	openSection(p, "Administration", "Time Settings")
+	openSection(p, "Administration", "Time Settings", "SNTP Unicast")
 	p.GetByText("Following time-b.timefreq.bldrdoc.gov, stratum 1.").ToBeVisible()
 }
 
@@ -70,7 +70,7 @@ func TestAutoProvisioning(t *testing.T) {
 // transport set by hand, then Plug and Play turned off.
 func TestPlugAndPlaySettings(t *testing.T) {
 	p := open(t)
-	openSection(p, "Administration", "PNP Settings")
+	openSection(p, "Administration", "PNP", "PNP Settings")
 	p.GetByRole("row", Name(R(`^Cisco Plug and Play`))).ToContainText("Now looking for its server.")
 	p.GetByRole("row", Name(R(`^Transport`))).ToContainText("From DHCP option 43")
 	// The switch's own pair: Use Default, or User Defined, which opens the box.
@@ -115,17 +115,19 @@ func TestPlugAndPlaySettings(t *testing.T) {
 // key added and given to a server.
 func TestSntpMulticastIntervalAndKey(t *testing.T) {
 	p := open(t)
-	openSection(p, "Administration", "Time Settings")
+	openSection(p, "Administration", "Time Settings", "SNTP Multicast/Anycast")
 	sw := p.GetByRole("switch", Name("IPv4 multicast client"))
 	sw.ToHaveText("Off")
 	sw.Click()
 	sw.ToHaveText("On")
 	p.GetByRole("switch", Name("IPv6 multicast client")).ToHaveText("Off")
 
+	openSection(p, "Administration", "Time Settings", "SNTP Unicast")
 	p.GetByRole("spinbutton", Name("Poll interval, seconds")).Fill("600")
 	p.GetByRole("row", Name(R(`^Poll interval`))).GetByRole("button", Name("Set"), Exact()).Click()
 	p.GetByRole("spinbutton", Name("Poll interval, seconds")).ToHaveValue("600")
 
+	openSection(p, "Administration", "Time Settings", "SNTP Authentication")
 	p.GetByRole("spinbutton", Name("Key number")).Fill("7")
 	p.Locator(`input[aria-label="Authentication key"]`).Fill("Lab-Only-Key")
 	p.GetByRole("button", Name("Add key")).Click()
@@ -134,6 +136,7 @@ func TestSntpMulticastIntervalAndKey(t *testing.T) {
 	p.GetByRole("row", Name(R(`^7 MD5`))).ToBeVisible()
 	p.GetByText("Lab-Only-Key").ToHaveCount(0)
 
+	openSection(p, "Administration", "Time Settings", "SNTP Unicast")
 	row := p.GetByRole("row", Name(R(`^pool\.ntp\.org`)))
 	row.GetByRole("combobox", Name("Key for pool.ntp.org")).SelectOption("7")
 	row.GetByRole("button", Name("Set"), Exact()).Click()

@@ -90,7 +90,7 @@ func TestPortPopupShortELINRefused(t *testing.T) {
 
 func TestPortPopupConfigurePageOwnSettings(t *testing.T) {
 	p := open(t)
-	openSection(p, "Port Management", "PoE")
+	openSection(p, "Port Management", "PoE", "Settings")
 	p.GetByRole("row", Name(R(`^Pick gi1\/0\/3 `))).GetByText("gi1/0/3", Exact()).Click()
 	popup := p.GetByRole("dialog", Name("gi1/0/3"))
 	popup.GetByText("Power over Ethernet", Exact()).ToBeVisible()
@@ -155,7 +155,7 @@ func TestPortPopupNewPageShowsTheWriteInTheTable(t *testing.T) {
 	setPriority(p, "critical")
 	p.Eventually(10*time.Second, func() {
 		p.Reload()
-		openSection(p, "Port Management", "PoE")
+		openSection(p, "Port Management", "PoE", "Settings")
 		p.GetByRole("row", Name(R(`^Pick gi1\/0\/3 `))).GetByRole("cell", Name("Critical"), Exact()).Within(time.Second).ToBeVisible()
 	})
 }
