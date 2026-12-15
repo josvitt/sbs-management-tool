@@ -26165,16 +26165,24 @@
 
   // ---- DHCP Options ----
 
-  function optionTab(s, pools) {
+  // codeTypes: the one type the switch takes for some codes (150: ip-list).
+  function optionTab(s, pools, codeTypes) {
     return { label: 'DHCP Option', fill: (pane) => {
       const sec = formSection('New DHCP option');
       const pool = selectInput(pools.map((n) => ({ label: n, value: n })), (s._dhcpOptPool && pools.includes(s._dhcpOptPool)) ? s._dhcpOptPool : pools[0]);
       sec.body.appendChild(field('DHCP Server Pool Name', pool));
-      const code = textInput('', '150'); code.maxLength = 3; code.size = 4;
+      const code = textInput('', '66'); code.maxLength = 3; code.size = 4;
       sec.body.appendChild(field('Code (Range: 0 - 255)', code));
       const type = selectInput(OPTION_TYPES.map(([value, label]) => ({ value, label })), 'ip');
       sec.body.appendChild(field('Type', type));
-      const value = textInput('', '192.0.2.10'); value.maxLength = 160; value.size = 40;
+      // A code the switch ties to one type picks it, and no other can be chosen.
+      const fit = () => {
+        const want = (codeTypes || {})[String(Number(code.value))];
+        for (const o of type.options) o.disabled = !!want && o.value !== want;
+        if (want) type.value = want;
+      };
+      code.addEventListener('input', fit);
+      const value = textInput('', '192.0.2.10, 192.0.2.11'); value.maxLength = 160; value.size = 40;
       sec.body.appendChild(field('Value', value));
       const desc = textInput(''); desc.maxLength = 160; desc.size = 40;
       sec.body.appendChild(field('Description', desc));
@@ -26199,7 +26207,7 @@
     const list = (d.options || []).filter((o) => !shown || o.pool === shown);
     if (gateMoved(s, p, 'dhcpopt', [pools, shown])) return;
     if (!s._ktReconcile) {
-      body.appendChild(subHead('DHCP Server Option Table', '', s.target && pools.length ? [headBtn('+ Add DHCP option', () => openTabbedPopout(s, 'Add DHCP option', [optionTab(s, pools)], []))] : []).node);
+      body.appendChild(subHead('DHCP Server Option Table', '', s.target && pools.length ? [headBtn('+ Add DHCP option', () => openTabbedPopout(s, 'Add DHCP option', [optionTab(s, pools, d.codeTypes)], []))] : []).node);
       if (pools.length) {
         const sel = selectInput([{ label: 'All pools', value: '' }].concat(pools.map((n) => ({ label: n, value: n }))), shown);
         sel.setAttribute('aria-label', 'DHCP Server Pool Name equals to');
@@ -26302,7 +26310,7 @@
     return { label: 'UDP Relay', fill: (pane) => {
       const sec = formSection('New UDP relay');
       const addrs = typeof ipv4Addresses === 'function' ? ipv4Addresses(s).filter((a) => a.real) : [];
-      const src = selectInput([{ label: 'All', value: '0.0.0.0' }].concat(addrs.map((a) => ({ label: a.ip, value: a.ip }))), '0.0.0.0');
+      const src = selectInput([{ label: 'All', value: '255.255.255.255' }].concat(addrs.map((a) => ({ label: a.ip, value: a.ip }))), '255.255.255.255');
       sec.body.appendChild(field('Source IP Interface', src));
       const port = textInput('', '69'); port.maxLength = 5; port.size = 6;
       sec.body.appendChild(field('UDP Destination Port (Range: 1 - 65535)', port));
@@ -26330,7 +26338,7 @@
     }
     mountInto(body, s, p, 'udprelay:list', ['Source IP Interface', 'UDP Destination Port', 'Destination IP Address', ''], list.map((r) => ({
       key: 'ur:' + r.port + ':' + r.source + ':' + r.destination,
-      cells: [{ v: r.source === '0.0.0.0' ? 'All' : r.source, mono: r.source !== '0.0.0.0' }, { v: String(r.port) }, { v: r.destination, mono: true },
+      cells: [{ v: r.source === '255.255.255.255' ? 'All' : r.source, mono: r.source !== '255.255.255.255' }, { v: String(r.port) }, { v: r.destination, mono: true },
         { cellNode: actGroup([actBtnConfirm('Delete', (e) => panelWrite(DHCPS, e.currentTarget, s, '/api/udp-relay/delete', r,
           'Delete the UDP relay to ' + r.destination), 'danger', 'Delete this relay')]), sig: 'ur:' + JSON.stringify(r) }]
     })));

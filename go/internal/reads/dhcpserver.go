@@ -2,7 +2,12 @@ package reads
 
 import (
 	"encoding/hex"
+	"regexp"
+	"sort"
+	"strconv"
 	"strings"
+
+	"github.com/josvitt/sbs-management-tool/go/internal/snmpx"
 )
 
 // The DHCP Server pages (IPv4 Configuration > DHCP Server: Properties,
@@ -26,8 +31,57 @@ var (
 	o82Sub       = V + ".112.5.2.1" // rlIpDhcpOpt82SuboptionConfigEntry, row 1
 )
 
-// dsrvInfinite is the lease time the MIB gives an infinite lease.
-const dsrvInfinite = 0xFFFFFFFF
+// dsrvInfinite is the lease time the MIB gives an infinite lease; relayAll
+// is the source interface of a UDP relay from every interface.
+const (
+	dsrvInfinite = 0xFFFFFFFF
+	relayAll     = "255.255.255.255"
+)
+
+// looseRows is a table's rows: the row keys by GETNEXT along keyCol, then
+// the columns by GET. The DHCP server tables do not answer GETNEXT in OID
+// order on 4.1.9.92 (a pool made by configuration lines came after a longer
+// excluded range's name), and a walk stops at the first answer that does
+// not move forward. Here an answer that goes back is kept; the walk stops
+// at one already seen, at the end of the column, or after 600 rows.
+func (r *R) looseRows(table string, keyCol int, cols []int) []Row {
+	base := table + "." + strconv.Itoa(keyCol)
+	seen := map[string]bool{}
+	var keys []string
+	cur := base
+	for len(keys) < 600 {
+		vbs, err := r.S.GetNext([]string{cur})
+		if err != nil || len(vbs) == 0 || vbs[0].Type == snmpx.EndOfMibView || !strings.HasPrefix(vbs[0].OID, base+".") || seen[vbs[0].OID] {
+			break
+		}
+		seen[vbs[0].OID] = true
+		keys = append(keys, strings.TrimPrefix(vbs[0].OID, base+"."))
+		cur = vbs[0].OID
+	}
+	if len(keys) == 0 {
+		return nil
+	}
+	rows, _ := r.GetRows(table, cols, keys)
+	sort.SliceStable(rows, func(i, j int) bool { return IndexCmp(rows[i].Index, rows[j].Index) < 0 })
+	return rows
+}
+
+// rangeNameRe is the name the switch gives an excluded range's row.
+var rangeNameRe = regexp.MustCompile(`^(\d+\.\d+\.\d+\.\d+)-(\d+\.\d+\.\d+\.\d+)$`)
+
+// excludedOf says whether a dynamic row is an excluded range (lease 0, or a
+// row named "first-last") and gives its first and last address.
+func excludedOf(w Row) (string, string, bool) {
+	from, to := ipText(w.Cols[2]), ipText(w.Cols[3])
+	m := rangeNameRe.FindStringSubmatch(dsrvIndexName(w.Index))
+	if w.Cols[5] != nil && Number(w.Cols[5]) == 0 || m != nil && (w.Cols[5] == nil || from == "" || from == m[1]) {
+		if from == "" && m != nil {
+			from, to = m[1], m[2]
+		}
+		return from, to, true
+	}
+	return "", "", false
+}
 
 var (
 	dsrvNodeTypes  = map[int]string{1: "broadcast", 2: "peer-to-peer", 4: "mixed", 8: "hybrid"}
@@ -35,7 +89,21 @@ var (
 	dsrvMechanisms = map[int]string{1: "static", 2: "automatic", 3: "dynamic"}
 	dsrvStates     = map[int]string{1: "pre-allocated", 2: "valid", 3: "expired", 4: "declined"}
 	o82TokenFormat = map[int]string{1: "hex", 2: "ascii"}
+	// dsrvCodeTypes is the one type the switch takes for an option code
+	// (rlDhcpSrvAuxOptionTable on 4.1.9.92, the same on every switch of the
+	// firmware, so it is not read each time): option 150 must be an IP
+	// address list. A code not here takes any type.
+	dsrvCodeTypes = map[int]int{2: 2, 5: 6, 7: 6, 8: 6, 9: 6, 10: 6, 11: 6, 13: 2, 14: 3, 16: 4, 17: 3, 18: 3, 19: 1, 20: 1, 22: 2, 23: 2, 24: 2, 25: 2, 26: 2, 27: 1, 28: 4, 29: 1, 30: 1, 31: 1, 32: 4, 33: 6, 34: 1, 35: 2, 36: 1, 37: 2, 38: 2, 39: 1, 40: 3, 41: 6, 42: 6, 43: 3, 45: 6, 48: 6, 49: 6, 64: 3, 65: 6, 68: 6, 69: 6, 70: 6, 71: 6, 72: 6, 73: 6, 74: 6, 75: 6, 76: 6, 128: 4, 129: 4, 130: 3, 131: 4, 132: 2, 133: 2, 134: 2, 135: 4, 136: 4, 150: 6, 209: 3, 210: 3, 211: 2}
 )
+
+// codeTypesOut is dsrvCodeTypes for the page: code -> type name.
+func codeTypesOut() M {
+	out := M{}
+	for c, t := range dsrvCodeTypes {
+		out[strconv.Itoa(c)] = dsrvOptTypes[t]
+	}
+	return out
+}
 
 // dsrvName is a DisplayString index as text: length first, then the
 // bytes (the switch's string indexes), or the bytes alone (IMPLIED).
@@ -93,17 +161,17 @@ func (r *R) ReadDhcpServer() (any, error) {
 		return nil, err
 	}
 	conf := map[string]map[int]any{}
-	for _, w := range noErr(r.WalkColumns(dsrvConf, []int{2, 3, 4, 5, 6, 7, 8, 9, 10, 15})) {
+	for _, w := range r.looseRows(dsrvConf, 14, []int{2, 3, 4, 5, 6, 7, 8, 9, 10, 15}) {
 		conf[dsrvIndexName(w.Index)] = w.Cols
 	}
 	pools, excluded := L{}, L{}
-	for _, w := range noErr(r.WalkColumns(dsrvDynamic, []int{2, 3, 4, 5, 9, 13})) {
+	for _, w := range r.looseRows(dsrvDynamic, 10, []int{2, 3, 4, 5, 9, 13}) {
 		name := dsrvIndexName(w.Index)
-		from, to := ipText(w.Cols[2]), ipText(w.Cols[3])
-		if w.Cols[5] != nil && Number(w.Cols[5]) == 0 {
-			excluded = append(excluded, M{"key": name, "start": from, "end": to})
+		if from, to, ok := excludedOf(w); ok {
+			excluded = append(excluded, M{"start": from, "end": to})
 			continue
 		}
+		from, to := ipText(w.Cols[2]), ipText(w.Cols[3])
 		cp := Text(w.Cols[9])
 		if cp == "" {
 			cp = name
@@ -113,7 +181,7 @@ func (r *R) ReadDhcpServer() (any, error) {
 		pools = append(pools, p)
 	}
 	hosts, bindings := L{}, L{}
-	for _, w := range noErr(r.WalkColumns(dsrvIPAddr, []int{2, 3, 4, 5, 6, 7, 8, 9, 11, 12})) {
+	for _, w := range r.looseRows(dsrvIPAddr, 10, []int{2, 3, 4, 5, 6, 7, 8, 9, 11, 12}) {
 		ip := joinInts(w.Index, ".")
 		idType := "client-id"
 		if Number(w.Cols[4]) == 1 {
@@ -133,7 +201,7 @@ func (r *R) ReadDhcpServer() (any, error) {
 			"lease": leaseSeconds(w.Cols[11]), "age": Num(w.Cols[7])})
 	}
 	options := L{}
-	for _, w := range noErr(r.WalkColumns(dsrvOption, []int{3, 4, 5})) {
+	for _, w := range r.looseRows(dsrvOption, 6, []int{3, 4, 5}) {
 		if len(w.Index) < 2 {
 			continue
 		}
@@ -141,7 +209,7 @@ func (r *R) ReadDhcpServer() (any, error) {
 			"value": Text(w.Cols[4]), "description": Text(w.Cols[5])})
 	}
 	relays := L{}
-	for _, w := range noErr(r.WalkColumns(udpRelay, []int{4})) {
+	for _, w := range r.looseRows(udpRelay, 4, []int{4}) {
 		if len(w.Index) != 9 {
 			continue
 		}
@@ -157,5 +225,5 @@ func (r *R) ReadDhcpServer() (any, error) {
 		supported = Truth(s["exists"])
 	}
 	return M{"server": M{"enabled": Truth(s["enable"]), "supported": supported, "maxClients": Num(s["maxClients"])},
-		"pools": pools, "excluded": excluded, "hosts": hosts, "options": options, "bindings": bindings, "relays": relays, "option82": o82}, nil
+		"pools": pools, "excluded": excluded, "hosts": hosts, "options": options, "bindings": bindings, "relays": relays, "option82": o82, "codeTypes": codeTypesOut()}, nil
 }

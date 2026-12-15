@@ -688,7 +688,7 @@ func (s *Server) macTableWrites() {
 
 // The DHCP Server pages, Option 82 Settings and UDP Relay/IP Helper
 // (reads/dhcpserver_write.go).
-var dhcpServerUserError = regexp.MustCompile(`must|There is no|already|Give |not bound|belongs to|is not excluded|Name a|relayed by`)
+var dhcpServerUserError = regexp.MustCompile(`must|There is no|already|Give |not bound|belongs to|is not excluded|Name a|relayed by|cannot be configured|must be of type`)
 
 func (s *Server) dhcpServerWrites() {
 	w := func(path, what string, fn writeFn) {

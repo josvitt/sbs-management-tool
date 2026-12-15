@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/josvitt/sbs-management-tool/go/internal/labkit"
+	"github.com/josvitt/sbs-management-tool/go/internal/snmpx"
 )
 
 // dhcp-server-pages: the DHCP Server pages, Option 82 Settings and UDP
@@ -36,6 +37,13 @@ func runDhcpServerPages(k *labkit.Kit, a Args) int {
 	if n, ok := k.Num(vendor + ".1.13.0"); ok {
 		k.Sayf("unsaved before: %v (1 saved, 2 unsaved)", n)
 	}
+	// Rows the switch makes itself, by configuration lines, before the app
+	// starts (section 0 reads them through it). The switch then answers
+	// GETNEXT on its DHCP tables out of OID order.
+	err = k.MergeRunning("ip dhcp pool network sbs-lab-cli\naddress low 198.51.100.110 high 198.51.100.150 255.255.255.0\ndefault-router 198.51.100.1\nexit\n" +
+		"ip dhcp excluded-address 198.51.100.120 198.51.100.125")
+	labkit.Wait(3e9)
+	k.Sayf("configuration lines for a pool and an excluded range: %s (a copy into running takes effect even when its status never reads finished)", orOK(errText(err)))
 	if err := k.StartApp(); err != nil {
 		k.Check("the app started", false, err.Error())
 		return finishRestored(k, k.PutBackChanged(before, spec))
@@ -52,6 +60,23 @@ func runDhcpServerPages(k *labkit.Kit, a Args) int {
 		return list.Find(func(j labkit.J) bool { return j.G(key).S() == val })
 	}
 
+	k.Section("0. rows the switch made itself, read through the app", func() error {
+		s := status()
+		p, ok := named(s.G("pools"), "name", "sbs-lab-cli")
+		k.Check("the switch-made pool read", ok && p.G("start").S() == "198.51.100.110" && p.G("end").S() == "198.51.100.150" &&
+			p.G("options").G("routers").String() == `["198.51.100.1"]`, s.G("pools").String())
+		_, ok = named(s.G("excluded"), "start", "198.51.100.120")
+		k.Check("the switch-made excluded range read", ok, s.G("excluded").String())
+		x := k.Post("/api/dhcp-server/excluded/delete", labkit.M{"start": "198.51.100.120", "end": "198.51.100.125"})
+		k.Check("the switch-made excluded range deleted through the app", x.HTTPOK, detail(x))
+		y := k.Post("/api/dhcp-server/pool/delete", labkit.M{"name": "sbs-lab-cli"})
+		k.Check("the switch-made pool deleted through the app", y.HTTPOK, detail(y))
+		s = status()
+		_, left := named(s.G("pools"), "name", "sbs-lab-cli")
+		_, exLeft := named(s.G("excluded"), "start", "198.51.100.120")
+		k.Check("read back: both gone", !left && !exLeft, s.String())
+		return nil
+	})
 	k.Section("1. a network pool", func() error {
 		x := k.Post("/api/dhcp-server/pool", labkit.M{"name": "sbs-lab-pool", "subnet": "198.51.100.0", "mask": "255.255.255.0", "start": "198.51.100.10",
 			"end": "198.51.100.50", "lease": 2*86400 + 3*3600 + 4*60, "router": "user", "routerIp": "198.51.100.1", "dns": "198.51.100.2", "domain": "lab.test",
@@ -95,7 +120,7 @@ func runDhcpServerPages(k *labkit.Kit, a Args) int {
 		x := k.Post("/api/udp-relay", labkit.M{"source": "all", "port": 37, "destination": "198.51.100.9"})
 		k.Check("UDP relay added", x.HTTPOK, detail(x))
 		r, ok := named(status().G("relays"), "destination", "198.51.100.9")
-		k.Check("read back", ok && r.G("port").N() == 37 && r.G("source").S() == "0.0.0.0", status().G("relays").String())
+		k.Check("read back", ok && r.G("port").N() == 37 && r.G("source").S() == "255.255.255.255", status().G("relays").String())
 		k.Say("  running: " + runningWith(k, "ip helper"))
 		b := k.Post("/api/udp-relay", labkit.M{"source": "all", "port": 67, "destination": "198.51.100.9"})
 		k.Check("DHCP's port refused by the app", b.Status == 400, detail(b))
@@ -114,8 +139,16 @@ func runDhcpServerPages(k *labkit.Kit, a Args) int {
 		return nil
 	})
 	k.Section("5. the DHCP server on and off", func() error {
+		// The switch refuses the DHCP server while any interface takes its own
+		// address by DHCP, and the lab switch's management interface does:
+		// that is not changed here, so the refusal is what the page must show.
 		x := k.Post("/api/dhcp-server/enable", labkit.M{"enabled": true})
-		k.Check("server on", x.HTTPOK, detail(x))
+		if !x.HTTPOK {
+			k.Check("server on refused with the switch's reason, which the page shows", x.Status == 400 && strings.Contains(x.Error(), "DHCP client"), detail(x))
+			k.Check("read back: still off", status().G("server").G("enabled").IsFalse())
+			return nil
+		}
+		k.Check("server on", true)
 		k.Check("read back", status().G("server").G("enabled").IsTrue())
 		y := k.Post("/api/dhcp-server/enable", labkit.M{"enabled": false})
 		k.Check("server off again", y.HTTPOK, detail(y))
@@ -127,7 +160,7 @@ func runDhcpServerPages(k *labkit.Kit, a Args) int {
 			what, path string
 			body       labkit.M
 		}{
-			{"UDP relay", "/api/udp-relay/delete", labkit.M{"source": "0.0.0.0", "port": 37, "destination": "198.51.100.9"}},
+			{"UDP relay", "/api/udp-relay/delete", labkit.M{"source": "all", "port": 37, "destination": "198.51.100.9"}},
 			{"pool option", "/api/dhcp-server/option/delete", labkit.M{"pool": "sbs-lab-pool", "code": 150}},
 			{"static host", "/api/dhcp-server/host/delete", labkit.M{"name": "sbs-lab-host"}},
 			{"excluded range", "/api/dhcp-server/excluded/delete", labkit.M{"start": "198.51.100.20", "end": "198.51.100.25"}},
@@ -137,16 +170,22 @@ func runDhcpServerPages(k *labkit.Kit, a Args) int {
 			k.Check(d.what+" deleted", x.HTTPOK, detail(x))
 		}
 		s := status()
-		k.Check("read back: none of them left", !s.G("pools").Some(func(j labkit.J) bool { return strings.HasPrefix(j.G("name").S(), "sbs-lab") }) &&
-			s.G("hosts").Len() == st.G("hosts").Len() && s.G("excluded").Len() == st.G("excluded").Len() && s.G("relays").Len() == st.G("relays").Len() &&
-			s.G("options").Len() == st.G("options").Len(), s.String())
+		ours := func(j labkit.J) bool {
+			return strings.HasPrefix(j.G("name").S(), "sbs-lab") || strings.HasPrefix(j.G("pool").S(), "sbs-lab") ||
+				strings.HasPrefix(j.G("start").S(), "198.51.100.") || strings.HasPrefix(j.G("ip").S(), "198.51.100.") || j.G("destination").S() == "198.51.100.9"
+		}
+		k.Check("read back: none of them left", !s.G("pools").Some(ours) && !s.G("hosts").Some(ours) && !s.G("excluded").Some(ours) &&
+			!s.G("options").Some(ours) && !s.G("relays").Some(ours) && !s.G("bindings").Some(ours), s.String())
 		return nil
 	})
 	k.Stop()
 	final := k.PutBackChanged(before, spec)
 	if len(final) > 0 {
-		err := k.MergeRunning(strings.Join([]string{"no ip helper-address all 198.51.100.9 37", "no ip dhcp pool host sbs-lab-host",
-			"no ip dhcp excluded-address 198.51.100.20 198.51.100.25", "no ip dhcp pool network sbs-lab-pool"}, "\n"))
+		// The relay's "no ip helper-address" line does not take it out (4.1.9.92); its row is destroyed instead.
+		e := k.Set(snmpx.SetVB{OID: dsUDPRelay + ".4.37.255.255.255.255.198.51.100.9", Type: 2, Value: int64(6)})
+		k.Sayf("  relay row destroy: %s", orOK(errText(e)))
+		err := k.MergeRunning(strings.Join([]string{"no ip dhcp pool host sbs-lab-host", "no ip dhcp excluded-address 198.51.100.120 198.51.100.125",
+			"no ip dhcp excluded-address 198.51.100.20 198.51.100.25", "no ip dhcp pool network sbs-lab-pool", "no ip dhcp pool network sbs-lab-cli"}, "\n"))
 		k.Sayf("  undo lines for what was left: %s", orOK(errText(err)))
 		labkit.Wait(3e9)
 		final = k.PutBackChanged(before, spec)

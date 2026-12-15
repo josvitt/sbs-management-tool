@@ -1,6 +1,7 @@
 package reads
 
 import (
+	"bytes"
 	"encoding/hex"
 	"regexp"
 	"strconv"
@@ -167,22 +168,27 @@ func (r *R) confReadsBack(cols map[int]SetVBAlias, ix string) bool {
 	return got != nil && Text(got.Value) == want
 }
 
-// createConf makes (or, with exists, changes) the conf params row named
-// name; it says whether it made the row.
-func (r *R) setConf(name string, cols map[int]SetVBAlias) (Tried, bool, error) {
-	ix := NameIndex(name)
-	status := dsrvConf + ".14." + ix
-	vbs := confVBs(cols, ix)
+// ensureConf makes the conf params row named name when there is none, on
+// its own: the switch takes the options (routers above all) only once the
+// pool or host they belong to exists ("Pool name ... is not exist"). It
+// says whether it made the row.
+func (r *R) ensureConf(name string) (bool, error) {
+	status := dsrvConf + ".14." + NameIndex(name)
 	if r.RowStatusIs(status, RowActive) {
-		t, err := r.TryForms([]Form{{"the options together", [][]SetVBAlias{vbs}}, {"one option a request", splitVBs(vbs)}},
-			func() (bool, error) { return r.confReadsBack(cols, ix), nil }, nil, false)
-		return t, false, err
+		return false, nil
 	}
-	t, err := r.TryForms([]Form{
-		{"createAndGo with the options", [][]SetVBAlias{append([]SetVBAlias{I(status, RowCreateAndGo)}, vbs...)}},
-		{"createAndGo, then the options", append([][]SetVBAlias{{I(status, RowCreateAndGo)}}, splitVBs(vbs)...)},
-	}, func() (bool, error) { return r.confReadsBack(cols, ix), nil }, r.UndoPDU(I(status, RowDestroy)), false)
-	return t, err == nil, err
+	_, err := r.TryForms([]Form{{"createAndGo", [][]SetVBAlias{{I(status, RowCreateAndGo)}}}},
+		func() (bool, error) { return r.RowStatusIs(status, RowActive), nil }, r.UndoPDU(I(status, RowDestroy)), false)
+	return err == nil, err
+}
+
+// applyConf sets the options of the conf params row named name, once its
+// pool or host exists.
+func (r *R) applyConf(name string, cols map[int]SetVBAlias) (Tried, error) {
+	ix := NameIndex(name)
+	vbs := confVBs(cols, ix)
+	return r.TryForms([]Form{{"the options together", [][]SetVBAlias{vbs}}, {"one option a request", splitVBs(vbs)}},
+		func() (bool, error) { return r.confReadsBack(cols, ix), nil }, nil, false)
 }
 
 func splitVBs(vbs []SetVBAlias) [][]SetVBAlias {
@@ -273,7 +279,7 @@ func (r *R) SetDhcpPool(b map[string]any, change bool) (M, error) {
 	if !change && exists {
 		return nil, Fail("There is already a network pool " + name + ".")
 	}
-	conf, made, err := r.setConf(name, cols)
+	made, err := r.ensureConf(name)
 	if err != nil {
 		return nil, Fail("The pool's options: " + err.Error())
 	}
@@ -297,6 +303,15 @@ func (r *R) SetDhcpPool(b map[string]any, change bool) (M, error) {
 			_ = r.SetVarbinds(I(dsrvConf+".14."+ix, RowDestroy))
 		}
 		return nil, err
+	}
+	conf, err := r.applyConf(name, cols)
+	if err != nil {
+		if !exists {
+			// Nothing half made: the new pool goes with its options row.
+			_ = r.SetVarbinds(I(status, RowDestroy))
+			_ = r.SetVarbinds(I(dsrvConf+".14."+ix, RowDestroy))
+		}
+		return nil, Fail("The pool's options: " + err.Error())
 	}
 	out := t.M()
 	out["name"], out["start"], out["end"], out["optionsVia"] = name, start, end, conf.Via
@@ -330,7 +345,7 @@ func (r *R) DeleteDhcpPool(name any) (M, error) {
 // options, when the switch did not take them out with it.
 func (r *R) dropOwnRows(name string) {
 	ix := NameIndex(name)
-	for _, w := range noErr(r.WalkColumns(dsrvOption, []int{6})) {
+	for _, w := range r.looseRows(dsrvOption, 6, []int{6}) {
 		if len(w.Index) > 1 && dsrvIndexName(w.Index[:len(w.Index)-1]) == name {
 			_ = r.SetVarbinds(I(dsrvOption+".6."+w.Key, RowDestroy))
 		}
@@ -344,9 +359,9 @@ func (r *R) dropOwnRows(name string) {
 // after its first and last address.
 func excludedRows(r *R) map[string]string {
 	out := map[string]string{}
-	for _, w := range noErr(r.WalkColumns(dsrvDynamic, []int{2, 3, 5})) {
-		if w.Cols[5] != nil && Number(w.Cols[5]) == 0 {
-			out[ipText(w.Cols[2])+"-"+ipText(w.Cols[3])] = w.Key
+	for _, w := range r.looseRows(dsrvDynamic, 10, []int{2, 3, 5}) {
+		if from, to, ok := excludedOf(w); ok {
+			out[from+"-"+to] = w.Key
 		}
 	}
 	return out
@@ -378,10 +393,9 @@ func (r *R) AddDhcpExcluded(b map[string]any) (M, error) {
 	if _, ok := excludedRows(r)[start+"-"+end]; ok {
 		return nil, Fail("That range is already excluded.")
 	}
-	name := "excluded-" + start + "-" + end
-	if len(name) > 32 {
-		name = name[:32]
-	}
+	// The switch names an excluded range's row after it ("first-last"), as
+	// its own configuration lines do.
+	name := start + "-" + end
 	ix := NameIndex(name)
 	status := dsrvDynamic + ".10." + ix
 	t, err := r.TryForms([]Form{{"createAndGo with lease 0", [][]SetVBAlias{{I(status, RowCreateAndGo), ipVB(dsrvDynamic+".2."+ix, start),
@@ -434,7 +448,7 @@ func hostID(b map[string]any) ([]byte, int, error) {
 
 // hostRow is the static host named name: its address row's index, or "".
 func (r *R) hostRow(name string) string {
-	for _, w := range noErr(r.WalkColumns(dsrvIPAddr, []int{6, 8})) {
+	for _, w := range r.looseRows(dsrvIPAddr, 10, []int{6, 8}) {
 		if Number(w.Cols[6]) == 1 && Text(w.Cols[8]) == name {
 			return w.Key
 		}
@@ -482,26 +496,45 @@ func (r *R) SetDhcpHost(b map[string]any, change bool) (M, error) {
 	if old != ip && r.Int(dsrvIPAddr+".10."+ip) != nil {
 		return nil, Fail("The address " + ip + " is already bound; free it on Address Binding first.")
 	}
-	conf, made, err := r.setConf(name, cols)
+	made, err := r.ensureConf(name)
 	if err != nil {
 		return nil, Fail("The host's options: " + err.Error())
-	}
-	if old != "" {
-		// The address is the row's index: the old row goes, a new one comes.
-		_ = r.SetVarbinds(I(dsrvIPAddr+".10."+old, RowDestroy))
 	}
 	status := dsrvIPAddr + ".10." + ip
 	vbs := []SetVBAlias{ipVB(dsrvIPAddr+".2."+ip, mask), OCT(dsrvIPAddr+".3."+ip, id), I(dsrvIPAddr+".4."+ip, idType), OCT(dsrvIPAddr+".5."+ip, client),
 		I(dsrvIPAddr+".6."+ip, 1), OCT(dsrvIPAddr+".8."+ip, name), OCT(dsrvIPAddr+".9."+ip, name)}
-	t, err := r.TryForms([]Form{
-		{"createAndGo with the host", [][]SetVBAlias{append([]SetVBAlias{I(status, RowCreateAndGo)}, vbs...)}},
-		{"createAndGo with the host, no mechanism", [][]SetVBAlias{append([]SetVBAlias{I(status, RowCreateAndGo)}, append(vbs[:5:5], vbs[6:]...)...)}},
-	}, func() (bool, error) { return r.hostRow(name) == ip, nil }, r.UndoPDU(I(status, RowDestroy)), false)
+	readsBack := func() (bool, error) {
+		id3 := r.GetOne(dsrvIPAddr + ".3." + ip)
+		return r.RowStatusIs(status, RowActive) && IntIs(r.Int(dsrvIPAddr+".6."+ip), 1) && id3 != nil && bytes.Equal(BytesOf(id3.Value), id), nil
+	}
+	var t Tried
+	if old == ip {
+		t, err = r.TryForms([]Form{{"the host together", [][]SetVBAlias{vbs[:4]}}}, readsBack, nil, false)
+	} else {
+		// The address is the row's index: a new row first, then the old one goes.
+		t, err = r.TryForms([]Form{
+			{"createAndGo with the host", [][]SetVBAlias{append([]SetVBAlias{I(status, RowCreateAndGo)}, vbs...)}},
+		}, readsBack, r.UndoPDU(I(status, RowDestroy)), false)
+		if err == nil && old != "" {
+			_ = r.SetVarbinds(I(dsrvIPAddr+".10."+old, RowDestroy))
+		}
+	}
 	if err != nil {
 		if made {
 			_ = r.SetVarbinds(I(dsrvConf+".14."+NameIndex(name), RowDestroy))
 		}
 		return nil, err
+	}
+	if _, err := r.ensureConf(name); err != nil {
+		return nil, Fail("The host's options: " + err.Error())
+	}
+	conf, err := r.applyConf(name, cols)
+	if err != nil {
+		if old == "" {
+			_ = r.SetVarbinds(I(status, RowDestroy))
+			_ = r.SetVarbinds(I(dsrvConf+".14."+NameIndex(name), RowDestroy))
+		}
+		return nil, Fail("The host's options: " + err.Error())
 	}
 	out := t.M()
 	out["name"], out["ip"], out["optionsVia"] = name, ip, conf.Via
@@ -619,6 +652,9 @@ func (r *R) AddDhcpOption(b map[string]any) (M, error) {
 	if !ok {
 		return nil, Fail("The option type must be boolean, integer, ascii, ip, ip-list or hex.")
 	}
+	if want, ok := dsrvCodeTypes[code]; ok && want != tn {
+		return nil, Fail("Option " + strconv.Itoa(code) + " must be of type " + dsrvOptTypes[want] + " on this switch.")
+	}
 	val, err := optionValue(typ, b["value"])
 	if err != nil {
 		return nil, err
@@ -667,16 +703,16 @@ func (r *R) DeleteDhcpOption(b map[string]any) (M, error) {
 	return out, nil
 }
 
-// relayIndex is a UDP relay row's index: port, source interface (0.0.0.0
-// for all), destination.
+// relayIndex is a UDP relay row's index: port, source interface
+// (255.255.255.255 for all, as the switch's own rows have it), destination.
 func relayIndex(b map[string]any) (string, M, error) {
 	n := Number(b["port"])
 	if !isWhole(n) || n < 1 || n > 65535 {
 		return "", nil, Fail("The UDP destination port must be a whole number from 1 to 65535.")
 	}
 	src := strings.TrimSpace(jsOrEmpty(b["source"]))
-	if src == "" || strings.EqualFold(src, "all") {
-		src = "0.0.0.0"
+	if src == "" || strings.EqualFold(src, "all") || src == "0.0.0.0" || src == relayAll {
+		src = relayAll
 	} else {
 		s, err := checkRelayIP(src)
 		if err != nil {
@@ -705,8 +741,8 @@ func (r *R) AddUdpRelay(b map[string]any) (M, error) {
 		return nil, Fail("That relay is already there.")
 	}
 	t, err := r.TryForms([]Form{
-		{"createAndGo", [][]SetVBAlias{{I(status, RowCreateAndGo)}}},
-		{"createAndWait, then active", [][]SetVBAlias{{I(status, RowCreateAndWait)}, {I(status, RowActive)}}},
+		// The switch wants rsUdpRelayUserInfo in the same request ("Incompleteness error").
+		{"createAndGo with user info 0", [][]SetVBAlias{{I(status, RowCreateAndGo), I(udpRelay+".5."+ix, 0)}}},
 	}, func() (bool, error) { return r.RowStatusIs(status, RowActive), nil }, r.UndoPDU(I(status, RowDestroy)), false)
 	if err != nil {
 		return nil, err
