@@ -407,6 +407,68 @@
   }
 
   /**
+   * The switch's Auto Voice VLAN page: what Auto Voice VLAN chose and from
+   * where (Operational Status), the local sources it chose among, and its
+   * Restart. Read with the VLAN tables, like the Properties card (the voice
+   * scalars and vlanVoiceUcDeviceTable, CISCOSB-vlanvoice.mib).
+   */
+  const AUTO_VOICE_SOURCE = { 0: 'Static', 1: 'Static (inactive)', 2: 'UC', 3: 'UC (inactive)', 6: 'Default', 10: 'Disabled' };
+  const VOICE_LOCAL_TYPE = { 0: 'Default', 1: 'Static', 2: 'UC' };
+  // vlanVoiceAutoAgreedVlanLastChange is DDMMYYHHMMSS.
+  function autoVoiceChangeTime(t) {
+    const m = /^(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)$/.exec(String(t || '').trim());
+    // The switch answers 000000000000 before the first change (.253, 4.1.9.92).
+    return m && Number(m[1]) ? m[1] + '/' + m[2] + '/' + m[3] + ' ' + m[4] + ':' + m[5] + ':' + m[6] : 'N/A';
+  }
+  function paintAutoVoicePanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const h = s.health;
+    if (!h || !h.scalars || !h.scalars.vlanVoiceAdminState) {
+      if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch reports no voice VLAN settings.'));
+      return;
+    }
+    const raw = (c) => (c == null ? null : (c.value !== undefined ? c.value : (c.display !== undefined ? c.display : c)));
+    const num = (c) => { const n = parseInt(raw(c), 10); return Number.isFinite(n) ? n : null; };
+    const text = (c) => { const v = c == null ? '' : (c.display != null ? c.display : raw(c)); return v == null ? '' : String(v); };
+    const mac = (c) => { const t = text(c); return !t || /^[0:\s-]*$/.test(t) ? 'N/A' : t; };
+    const sc = h.scalars;
+    const op = num(sc.vlanVoiceOperState);
+    const autoOn = op === 1 || op === 2;
+    if (!s._ktReconcile) {
+      setHeadActions(p, s.target ? [headBtn('Restart Auto Voice VLAN', (e) => runButtonAction(e.currentTarget, {
+        failLabel: 'Restart Auto Voice VLAN',
+        run: () => snmpSetResult(s, { oid: '1.3.6.1.4.1.9.6.1.101.48.54.11.3.0', type: 'Integer', value: 1 }),
+        ok: (res) => res && res.ok && !(res.body && res.body.error),
+        error: (res) => (res && res.body && res.body.error) || 'the switch rejected it',
+        settle: () => refreshVlanPanels(s, { voiceOnly: true })
+      }), 'Choose the voice VLAN again from the sources the switch knows now')] : []);
+      body.appendChild(subHead('Operational Status', '').node);
+    }
+    const val = (v) => ({ v: v == null || v === '' ? 'N/A' : String(v) });
+    mountSettings(body, s, p, 'autovoice:status', [
+      settingRow('status', 'Auto Voice VLAN Status', 'Whether the switch runs Auto Voice VLAN now. Turn it on under Voice VLAN, Properties.', val(autoOn ? 'Enabled' : 'Disabled')),
+      settingRow('vid', 'Voice VLAN ID', '', val(num(sc.vlanVoiceOperVid))),
+      settingRow('source', 'Source Type', 'Where the voice VLAN in use came from.', val(AUTO_VOICE_SOURCE[num(sc.vlanVoiceAutoOperPriority)])),
+      settingRow('cos', 'CoS/802.1p', '', val(num(sc.vlanVoiceAutoOperVpt))),
+      settingRow('dscp', 'DSCP', '', val(num(sc.vlanVoiceAutoOperDscp))),
+      settingRow('root', 'Root Switch MAC Address', 'The switch whose voice VLAN this one follows.', { v: mac(sc.vlanVoiceAutoOperSource), mono: true }),
+      settingRow('mine', 'Switch MAC Address', '', { v: mac(sc.dot1dBaseBridgeAddress), mono: true }),
+      settingRow('when', 'Voice VLAN ID Change Time', '', val(autoVoiceChangeTime(text(sc.vlanVoiceAutoAgreedVlanLastChange))))
+    ]);
+    if (!s._ktReconcile) body.appendChild(subHead('Voice VLAN Local Source Table', '').node);
+    const dv = (c) => text(c);
+    mountInto(body, s, p, 'voiceLocalSrc', ['Interface', 'Source MAC Address', 'Source Type', 'Voice VLAN ID', 'CoS/802.1p', 'DSCP', 'Best Local Source'],
+      (h.voiceLocalSrc || []).map((r) => {
+        const ifx = num(r.vlanVoiceUcDeviceInterface);
+        return { key: 'vsrc:' + r.index, cells: [
+          { v: ifx ? portNameOf(s, ifx) : 'N/A' }, { v: mac(r.vlanVoiceUcDeviceMacAddress), mono: true },
+          { v: VOICE_LOCAL_TYPE[num(r.vlanVoiceUcDeviceType)] || sentenceCase(enumWord(dv(r.vlanVoiceUcDeviceType))) },
+          { v: dv(r.vlanVoiceUcDeviceVid) }, { v: dv(r.vlanVoiceUcDeviceVpt) }, { v: dv(r.vlanVoiceUcDeviceDscp) },
+          num(r.vlanVoiceUcDeviceIsBest) === 1 ? { pill: 'good', v: 'Yes' } : { v: 'No' }] };
+      }));
+  }
+
+  /**
    * The Voice VLAN card: the mode, VLAN and priorities as setting rows, the
    * settings phones are being sent, and in OUI mode the phone makers. Read
    * with the VLAN tables; a card of its own, like Multicast snooping.
@@ -437,7 +499,6 @@
       portEnable: '1.3.6.1.4.1.9.6.1.101.48.54.12.5.1.1'   // per-port Enable (for the OUI->auto guard)
     };
     const VOICE_MODE = { 0: 'Off', 1: 'Automatic', 2: 'Automatic, when a phone asks', 3: 'By phone maker (OUI)' };
-    const UC_TYPE = { 0: 'Default', 1: 'Set here', 2: 'From a phone system' };
     const voiceRefresh = () => refreshVlanPanels(s, { voiceOnly: true });
     const okRes = (res) => res && res.ok && !(res.body && res.body.error);
     const voiceWrite = (btn, failLabel, run) => runButtonAction(btn, {
@@ -499,18 +560,6 @@
           (v, btn) => setVoiceMode(Number(v), btn), 'Auto voice VLAN activation'), sig: 'va:' + adm } : { v: VOICE_MODE[adm] }));
     }
     mountSettings(body, s, p, 'voice:dyn', dRows);
-
-    // ---- where the voice VLAN settings come from (read-only) ----
-    const locals = (h.voiceLocalSrc || []);
-    if (locals.length) {
-      sub('Settings sent to phones', '');
-      const lrows = locals.map((r) => ({ key: 'vsrc:' + r.index, cells: [
-        { v: UC_TYPE[num(r.vlanVoiceUcDeviceType)] || sentenceCase(dv(r.vlanVoiceUcDeviceType)) },
-        { v: dv(r.vlanVoiceUcDeviceVid) }, { v: dv(r.vlanVoiceUcDeviceVpt) }, { v: dv(r.vlanVoiceUcDeviceDscp) },
-        { v: /^[0:]*$/.test(String(dv(r.vlanVoiceUcDeviceMacAddress) || '')) ? '—' : dv(r.vlanVoiceUcDeviceMacAddress), mono: true },
-        num(r.vlanVoiceUcDeviceIsBest) === 1 ? { pill: 'good', v: 'In use' } : { v: '' } ] }));
-      mountInto(body, s, p, 'voiceLocalSrc', ['Source', 'VLAN', 'CoS', 'DSCP', 'From device', ''], lrows);
-    }
 
     // ---- Telephony OUIs: only in OUI mode (adminState=3) ----
     // The OUI sections are structural, so a mode change that crosses the

@@ -203,8 +203,11 @@ func (r *R) SetQosPortShaper(ifIndex, cir, cbs any) (M, error) {
 	return out, nil
 }
 
-// SetQosRateLimit is setRateLimit: the ingress rate limit in kb/s; 0 turns it off.
-func (r *R) SetQosRateLimit(ifIndex, rate any) (M, error) {
+// SetQosRateLimit is setRateLimit: the ingress rate limit in kb/s (0 turns
+// it off) and, when given, its committed burst in bytes (the Bandwidth
+// page's Ingress Committed Burst Size, 3000 to 19173960). Both are the
+// port's storm control row for traffic "all" (docs/SWITCH-NOTES.md "QoS").
+func (r *R) SetQosRateLimit(ifIndex, rate, burst any) (M, error) {
 	ifx, err := checkFront(ifIndex)
 	if err != nil {
 		return nil, err
@@ -213,13 +216,33 @@ func (r *R) SetQosRateLimit(ifIndex, rate any) (M, error) {
 	if err != nil {
 		return nil, err
 	}
-	if _, err := r.SetStorm(ifx, "all", n); err != nil {
+	rateOID := storm + ".2." + strconv.Itoa(ifx) + ".6"
+	burstOID := storm + ".5." + strconv.Itoa(ifx) + ".6"
+	b := -1
+	if n != 0 && burst != nil && !jsSame(burst, "") {
+		if b, err = qosCheckInt(burst, 3000, 19173960, "The burst size (bytes)"); err != nil {
+			return nil, err
+		}
+	}
+	if b < 0 {
+		if _, err := r.SetStorm(ifx, "all", n); err != nil {
+			return nil, err
+		}
+	} else if err := r.SetVarbinds(G(rateOID, n), G(burstOID, b)); err != nil {
 		return nil, err
 	}
-	if !IntIs(r.Int(storm+".2."+strconv.Itoa(ifx)+".6"), float64(n)) {
+	if !IntIs(r.Int(rateOID), float64(n)) {
 		return nil, Fail("The rate limit did not change.")
 	}
-	return M{"ifIndex": ifx, "rate": n}, nil
+	out := M{"ifIndex": ifx, "rate": n, "via": "rate"}
+	if b >= 0 {
+		out["via"] = "rate and burst together"
+		if !IntIs(r.Int(burstOID), float64(b)) {
+			return nil, Fail("The burst size did not change.")
+		}
+		out["burst"] = b
+	}
+	return out, nil
 }
 
 // SetQosQueueShaper is setQueueShaper: the shaper of one egress queue on one

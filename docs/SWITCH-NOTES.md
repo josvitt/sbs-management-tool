@@ -2386,6 +2386,82 @@ all over SNMP, put back each time.
   and IPv6 MRoute tables. The pages say so instead of showing them.
 - A VLAN's ifIndex is 99999 + the VLAN ID (VLAN 1 is 100000), as elsewhere.
 
+## IPv4 routing pages (`reads/iprouting.go`, `49-iprouting.js`)
+
+RIPv2, Access List, ARP Proxy, Policy Based Routing and IPDT. Seen on .253
+(C1300-24MGP-4X, 4.1.9.92) by `iprouting-probe` on 15 Dec 2026, and in the
+OID survey of 11-12 Dec 2026.
+
+- As found: RIP off (`rsRipEnable` 2), ARP proxy off (`rsArpProxy` 2),
+  `ipLeakStaticToRip` 2, IPDT on globally (`.251.1` 1) with probe count 3,
+  interval 30 s, delay 0, `rsMaxIpv4PbrRoutes` 12. The RIP, standard access
+  list, route map, PBR, IPDT auto source and IPDT mapping tables were empty.
+  `rlIpStdAclFreeAceIndex` was 18 on 11 Dec and 21 on 15 Dec.
+- IPDT globals (`.251.2`, `.3`, `.4`) each take a plain SET (5, 90, 7 tried) and
+  read back.
+- IPDT per port (`.251.6.1`, ifIndex): enabled (col 2, TruthValue), maximum hosts
+  (3), probe count (4) and interval (6) went in one PDU and read back, with the
+  "user defined" columns 5 and 7 turning to 1. Writing -1 to count and interval
+  puts the port back on the global values: the switch then reads back the
+  global value itself in 4 and 6 (not -1) and 2 in 5 and 7. Columns 4 and 6
+  hold the effective value, so the app shows "global" from 5 and 7.
+- IPDT auto source (`.251.5.1`, row 1): a createAndGo with 198.18.99.5 and
+  0.0.0.255 is refused, WrongValue on the mask column: "The mask must be
+  contiguous from the high order bit. eg 0.0.0.1 255.255.255.0". The GUI calls
+  the field a wildcard mask, but the switch takes a network mask
+  (255.255.255.0). The app refuses a non-contiguous mask before the switch.
+  The address is a fallback host part: 198.18.99.5 / 255.255.255.0 made the row
+  and read back as 0.0.0.5 (column 3 00000005), shown in the running config as
+  `ip device tracking probe auto-source fallback 0.0.0.5 255.255.255.0
+  override`; 0.0.0.1 read back as 0.0.0.1. The app sends only the bits outside
+  the mask and the page says so.
+- ARP proxy: `rsArpProxy` 1 (on) and 2 (off) both take a plain SET.
+- Rows the switch made from its own command line (15 Dec 2026, VLAN 3999 with
+  198.18.99.1/24). The C1300 CLI's standard list is one line a rule,
+  `ip access-list NAME {permit|deny} {a.b.c.d[/len] | any}` (no wildcard
+  form); a route map is `route-map NAME [SEQ]` (no permit or deny word); RIP
+  filtering is `ip rip distribute-list access NAME {in|out}`. The forms
+  `ip access-list NAME` + sub-mode rules and `route-map NAME permit 10` are
+  refused, as is `no ip policy route-map NAME` (use it without the name).
+- Standard list (`rlIpStdAclTable` .207.1.1, index name length first, then
+  the rule number): `permit 198.18.99.0/24` read class 2 (IPv4), type 1,
+  address c6126300, length 24, destination class 1 (any), destination
+  length 32, action 2, status 1. `deny 198.18.98.7` read length 32, action 1.
+  `deny any` read class 1, type 1, address 00000000, length 0. Rule numbers
+  come from one counter for every list (`rlIpStdAclFreeAceIndex` went 21 to
+  25 for four rules) and give the rules' order.
+- Route map (`rlRouteMapPbrTable` .227.1.1, index name, sequence, address
+  type 1): type 1, the extended list's name, next hop type 1 and address
+  (c6126302), next hop ifIndex 0, status 1. The PBR binding
+  (`rlPBRTable` .228.1.1, index ifIndex 103998 = VLAN 3999, type 1) named the
+  route map and read status 3 (interface down: VLAN 3999 had no port up). The
+  policy route (`rlPBRInfoTable` .228.2.1, index type, ifIndex, route map
+  name, sequence) named the list, the next hop and next hop status 3.
+- RIP: `network 198.18.99.1` made the rip2IfConf row at 198.18.99.1 (auth 1
+  none, key empty, receive 2) and the rsRip2 row (admin status 1). `ip rip
+  passive-interface` reads as rip2IfConfSend 1 (doNotSend); `ip rip offset 3`
+  as rsRip2 column 2 = 3; `ip rip default-information originate 2` as rsRip2
+  column 9 = 3 (enabled) with rip2IfConfDefaultMetric 2; the distribute
+  lists as columns 5 and 6 = 2 (access list) with the names in 7 and 8.
+  `default-information originate` set rlRip2GlobalDefInfOriginate to 2 and
+  `default-metric 3` set rlRip2RedistDefaultMetric to 3. rip2IfStat's only
+  row was indexed by another of the switch's addresses (192.168.98.253), not
+  the RIP interface; the app shows the rows as the switch indexes them.
+- RIP redistribution: `redistribute static metric transparent` and
+  `redistribute connected metric 5` changed none of rlRip2RedistConnected,
+  ...ConnectedTransparent, ...ConnectedMetric, ...StaticTransparent or
+  ipLeakStaticToRip. A SET of each of those was taken and read back, but the
+  running configuration did not change (it showed `redistribute connected
+  metric 3` throughout). A SET of rlRip2RedistDefaultMetric to 9 failed with
+  CommitFailed while RIP was on. The MIB supports these; the switch neither
+  reports nor applies them over SNMP; cause unknown. The app shows the
+  default metric read-only and redistribution as not reported.
+- RIP put-back order: with RIP already off, a SET of
+  rlRip2GlobalDefInfOriginate back to 1 was refused ("SSD: Access is not
+  allowed, Permit Access on current management channel is lower then
+  plaintext"). The app changes RIP's state last when it turns RIP off, and
+  that order put both back.
+
 ## LLDP pages (`reads/lldp.go`, `49-lldp.js`)
 
 LLDP MED Port Settings, LLDP Port Status and LLDP Local Information.
@@ -2596,3 +2672,48 @@ C1300-24MGP-4X (.253), firmware 4.1.9.92, 15 Dec 2026, lab tests `mcast-groups`,
   - **IPv6 groups: the switch makes the row but never lists it.** A create for ff15::fa returns no error, running shows `ipv6 mld snooping vlan 1 static ff15::fa interface gi1/0/4`, and a GET of the exact OID answers (col 8 = 1). But GETNEXT from any point before or inside the row, and GETBULK, skip straight to V.116.6.1, so no walk ever returns an IPv6 static row. The app therefore refuses IPv6 groups (it could not show or remove them); the IP page is IPv4 only. Remove still accepts an IPv6 group by its address.
 - The forwarding method per VLAN is V.117.2.1.3.vlan.family (family 1 IPv4, 2 IPv6): 1 MAC group address, 2 IP group address, 3 source-specific IP group address. Bridge Multicast Filtering is V.55.1.0 (1 on, 2 off). Both read 1 and 2 (off) on .253; groups are kept with filtering off and take effect only when it is on.
 - **PVST interface columns** (`rlBrgPvstOperPortTable` V.57.9.4.1) answer GET only; a walk returns nothing. .253 now runs RSTP (dot1dStpVersion 2), so every PVST object there is NoSuchInstance. The Mode column's values (pvstBpduType 1 stp, 2 rstp, 3 pvst, 4 rapid-pvst) follow the MIB and are not yet seen on the switch, because turning PVST on would move the uplink's spanning tree.
+
+## Auto Voice VLAN, Auto-Surveillance VLAN, Bandwidth and Notification Filter (`reads/asv.go`, `reads/snmpfilter.go`, `08-vlans.js`, `49-*.js`)
+
+Read and written on .253 (C1300-24MGP-4X, 4.1.9.92) on 15 Dec 2026 with the
+`gui-extras-probe` lab test (PASSED, RESTORED OK, unsaved 2 before and after,
+pre-existing, nothing saved).
+
+- Auto Voice VLAN: `vlanVoiceAutoOperSource` (`…101.48.54.11.2.3.0`, the MAC
+  of the switch whose voice VLAN is in use), `vlanVoiceAutoOperPriority`
+  (`.11.2.4.0`: 0 static active, 1 static inactive, 2 UC active, 3 UC inactive,
+  6 default, 10 disabled; .253 reads 10) and `vlanVoiceAutoAgreedVlanLastChange`
+  (`.11.4.0`, DDMMYYHHMMSS; `000000000000` before any change, shown as N/A).
+  "Restart Auto Voice VLAN" is `vlanVoiceAutoRefresh` (`.11.3.0`) = 1; the
+  switch takes it and reads 2 again at once.
+- Auto-Surveillance VLAN (CISCOSB-vlan, `…101.48`): `.80.0` VLAN (0 = none),
+  `.81.0` CoS (.253: 5), `.82.0` aging in minutes, 1 to 43200 (.253: 1440).
+  The three go in one PDU. The source table `.83.1` is indexed by a 6-byte
+  MAC with no length byte, then IsOUI (1 OUI, 2 MAC): an OUI `00:11:aa` is
+  `0.17.170.0.0.0.1`. Columns: 3 description, 4 active, 5 active ports, 6
+  RowStatus. The switch took createAndGo with the description in one PDU,
+  and createAndGo alone for a MAC; destroy removes the row. Running shows
+  them as `surveillance-vlan traffic-source oui 00:11:aa description "…"`
+  and `… mac 00:11:aa:01:02:03`, and the VLAN as `surveillance-vlan vlan-id 11`.
+  The interface table `.84.1` (by ifIndex): column 1 enable, 2 active
+  (TruthValue). Enabling port 4 was taken; active stayed 2 with no camera.
+  `.85.0` (restore default OUIs) was not used.
+- Rate limit burst: `rlStormCtrlRateLimCfgBurst`, column 5 of the storm table
+  `…101.77.12.1` (index ifIndex.traffic, 6 = all). It reads 128000 on the
+  "all" row and 0 on the others. Rate (column 2) and burst in one PDU were
+  taken (64000 / 5000); rate 0 turns the limit off and leaves the burst, so
+  a burst is put back with a non-zero rate first. Running shows the SNMP-made
+  row as `rate-limit 64000 burst 5000` under the interface, the CLI's own form.
+- Notification filters: SNMP-NOTIFICATION-MIB `snmpNotifyFilterTable`
+  (`1.3.6.1.6.3.13.1.3.1`), index the profile name (length first) then the
+  subtree (IMPLIED, no length). Columns: 2 mask, 3 type (1 included, 2
+  excluded), 4 storage (the switch makes it 3, nonVolatile), 5 RowStatus.
+  Type and createAndGo in one PDU were taken; the row read back with an empty
+  mask. Destroy removes it. Running shows it as the CLI writes it:
+  `snmp-server filter sbslab ip excluded`.
+- The `gui-extras-pages` lab test (15 Dec 2026, .253, 26 of 26 checks,
+  RESTORED OK, unsaved 2 before and after) drove all of these through the
+  app's routes: ASV settings via "together", sources via "createAndGo with the
+  description", description change, delete via "destroy", gi1/0/4 membership,
+  rate limit with burst, filter add via "type and createAndGo", change, delete.
+  Running showed `surveillance-vlan aging-timeout 60`, `surveillance-vlan cos 4`.

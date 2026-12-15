@@ -30,9 +30,12 @@ func (s *Server) writeRoutes() {
 	s.adminWrites()
 	s.macTableWrites()
 	s.cdpWrites()
+	s.ipRoutingWrites()
 	s.adminExtrasWrites()
 	s.smartportWrites()
 	s.ipv6ConfigWrites()
+	s.asvWrites()
+	s.snmpFilterWrites()
 	s.multicastWrites()
 }
 
@@ -487,7 +490,7 @@ func (s *Server) qosWrites() {
 		return r.SetQosPortShaper(b["ifIndex"], arg(b, "cir"), b["cbs"])
 	})
 	w("/api/qos/rate-limit", "Port rate limit changed", func(r *R, b map[string]any) (M, error) {
-		return r.SetQosRateLimit(b["ifIndex"], arg(b, "rate"))
+		return r.SetQosRateLimit(b["ifIndex"], arg(b, "rate"), b["burst"])
 	})
 	w("/api/qos/queue-shaper", "Queue shaper changed", func(r *R, b map[string]any) (M, error) {
 		return r.SetQosQueueShaper(b["ifIndex"], arg(b, "queue"), arg(b, "cir"), b["cbs"])
@@ -759,6 +762,45 @@ func (s *Server) smartportWrites() {
 	w("/api/smartport/reapply", "Smartport macros reapplied", func(r *R, b map[string]any) (M, error) { return r.ReapplySmartport(b["which"]) })
 }
 
+// The Auto-Surveillance VLAN pages: ASV General Settings and ASV Interface
+// Settings (reads/asv_write.go).
+var asvUserError = regexp.MustCompile(`must|Name |There is no|already|An OUI|full`)
+
+func (s *Server) asvWrites() {
+	w := func(path, what string, fn writeFn) { s.writeRoute("asv", path, what, fn, asvUserError, nil) }
+	type M = reads.M
+	type R = reads.R
+	w("/api/asv/settings", "Auto-Surveillance VLAN settings changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetAsvSettings(pick(b, "vlan", "cos", "aging"))
+	})
+	w("/api/asv/source", "Surveillance traffic source added", func(r *R, b map[string]any) (M, error) {
+		return r.AddAsvSource(pick(b, "type", "source", "description"))
+	})
+	w("/api/asv/source/change", "Surveillance traffic source changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetAsvSourceDescription(pick(b, "key", "description"))
+	})
+	w("/api/asv/source/delete", "Surveillance traffic source deleted", func(r *R, b map[string]any) (M, error) { return r.DeleteAsvSource(pick(b, "key")) })
+	w("/api/asv/interface", "Auto Surveillance VLAN membership changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetAsvInterface(pick(b, "ifIndex", "enabled"))
+	})
+}
+
+// SNMP > Notification Filter (reads/snmpfilter.go).
+var snmpFilterUserError = regexp.MustCompile(`must|There is no|already|too long`)
+
+func (s *Server) snmpFilterWrites() {
+	w := func(path, what string, fn writeFn) {
+		s.writeRoute("snmpfilters", path, what, fn, snmpFilterUserError, nil)
+	}
+	type M = reads.M
+	type R = reads.R
+	w("/api/snmp/filter", "Notification filter added", func(r *R, b map[string]any) (M, error) {
+		return r.AddSnmpFilter(pick(b, "name", "subtree", "included"))
+	})
+	w("/api/snmp/filter/change", "Notification filter changed", func(r *R, b map[string]any) (M, error) { return r.SetSnmpFilter(pick(b, "key", "included")) })
+	w("/api/snmp/filter/delete", "Notification filter deleted", func(r *R, b map[string]any) (M, error) { return r.DeleteSnmpFilter(pick(b, "key")) })
+}
+
 // The MAC Address Tables pages: Dynamic Address Settings and Reserved MAC
 // Addresses (reads/mactables_write.go).
 var macTableUserError = regexp.MustCompile(`must|There is no|already`)
@@ -815,6 +857,53 @@ func (s *Server) multicastWrites() {
 	w("/api/multicast/proxy/delete", "Proxy downstream interface removed", func(r *R, b map[string]any) (M, error) {
 		return r.DeleteMcProxy(pick(b, "family", "downstream"))
 	})
+}
+
+// The IPv4 routing pages: RIPv2, Access List, ARP Proxy, Policy Based
+// Routing and IPDT (reads/iprouting_write.go).
+var ipRoutingUserError = regexp.MustCompile(`must|Name a|Name the|There is no|already|is not on|Give the|takes no|does not change`)
+
+func (s *Server) ipRoutingWrites() {
+	w := func(path, what string, fn writeFn) {
+		s.writeRoute("iprouting", path, what, fn, ipRoutingUserError, nil)
+	}
+	type M = reads.M
+	type R = reads.R
+	w("/api/rip/properties", "RIP properties set", func(r *R, b map[string]any) (M, error) {
+		return r.SetRipProperties(pick(b, "state", "advertise", "defaultRoute", "defaultMetric", "static", "connected"))
+	})
+	ripIf := func(b map[string]any) map[string]any {
+		return pick(b, "ip", "shutdown", "passive", "offset", "defaultRoute", "auth", "in", "out")
+	}
+	w("/api/rip/interface", "RIP turned on for an interface", func(r *R, b map[string]any) (M, error) { return r.AddRipInterface(ripIf(b)) })
+	w("/api/rip/interface/change", "RIP interface settings changed", func(r *R, b map[string]any) (M, error) { return r.SetRipInterface(ripIf(b)) })
+	w("/api/rip/interface/delete", "RIP turned off for an interface", func(r *R, b map[string]any) (M, error) { return r.DeleteRipInterface(b["ip"]) })
+	w("/api/rip/clear-statistics", "RIP counters cleared", func(r *R, b map[string]any) (M, error) { return r.ClearRipStatistics() })
+	w("/api/arp-proxy", "ARP proxy set", func(r *R, b map[string]any) (M, error) { return r.SetArpProxy(b["on"]) })
+	w("/api/access-list/rule", "Access list rule added", func(r *R, b map[string]any) (M, error) {
+		return r.AddAccessRule(pick(b, "name", "action", "source"))
+	})
+	w("/api/access-list/delete", "Access list rule deleted", func(r *R, b map[string]any) (M, error) {
+		return r.DeleteAccessRule(pick(b, "name", "index"))
+	})
+	w("/api/route-map", "Route map added", func(r *R, b map[string]any) (M, error) {
+		return r.AddRouteMap(pick(b, "name", "seq", "acl", "nextHop"))
+	})
+	w("/api/route-map/delete", "Route map deleted", func(r *R, b map[string]any) (M, error) { return r.DeleteRouteMap(pick(b, "name", "seq")) })
+	w("/api/route-map/binding", "Route map binding set", func(r *R, b map[string]any) (M, error) {
+		return r.SetRouteMapBinding(pick(b, "ifIndex", "ipv4", "ipv6"))
+	})
+	w("/api/ipdt", "IP device tracking set", func(r *R, b map[string]any) (M, error) {
+		p := pick(b, "probeCount", "probeInterval", "probeDelay")
+		if v, ok := b["autoSource"]; ok {
+			p["autoSource"] = v
+		}
+		return r.SetIpdt(p)
+	})
+	w("/api/ipdt/port", "IP device tracking port set", func(r *R, b map[string]any) (M, error) {
+		return r.SetIpdtPort(pick(b, "ifIndex", "enabled", "maxHosts", "probeCount", "probeInterval"))
+	})
+	w("/api/ipdt/clear", "IP device tracking table cleared", func(r *R, b map[string]any) (M, error) { return r.ClearIpdt(b["ifIndex"]) })
 }
 
 // The Bluetooth Settings, Cisco Business Dashboard Settings and Discovery -

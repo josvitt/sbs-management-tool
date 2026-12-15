@@ -1,0 +1,43 @@
+{
+ "name": "POST /api/snmp/filter/delete",
+ "recording": "switch-253",
+ "setup": {
+  "before": [
+   {
+    "method": "POST",
+    "url": "/api/snmp/filter",
+    "body": {
+     "included": true,
+     "name": "sbslab",
+     "subtree": "ip",
+     "target": {
+      "host": "192.0.2.10"
+     }
+    },
+    "capture": {
+     "key": "key"
+    }
+   }
+  ]
+ },
+ "request": {
+  "method": "POST",
+  "url": "/api/snmp/filter/delete",
+  "body": {
+   "key": "<redacted>",
+   "target": {
+    "host": "192.0.2.10"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "deleted": true,
+   "key": "6.115.98.115.108.97.98.1.3.6.1.2.1.4",
+   "ok": true,
+   "refused": [],
+   "via": "destroy"
+  }
+ }
+}

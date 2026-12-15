@@ -31,10 +31,13 @@ var budget = map[string]struct{ health, settings int64 }{
 	// The Administration, MAC Address Tables, MSTP and CDP pages added 15,
 	// most of it (13) for CDP: each port's CDP status, mismatch syslog
 	// choices and CDP packet counters (reads/cdp.go).
-	// Private VLAN, multicast TV VLAN and VLAN translation
-	// (reads/vlanmore.go): +5 (a walk of its tables, and GETs for each
-	// port's mode and multicast TV VLAN). The LLDP pages: +1, each port's
-	// LLDP MED SNMP notification.
+	// The IPv4 routing pages (RIPv2, Access List, ARP Proxy, Policy Based
+	// Routing, IPDT) added 17: most (about 10) for each port's and LAG's
+	// IP device tracking settings by GET, the rest one walk per table
+	// (reads/iprouting.go). Private VLAN, multicast TV VLAN and VLAN
+	// translation (reads/vlanmore.go): +5 (a walk of its tables, and GETs
+	// for each port's mode and multicast TV VLAN). The LLDP pages: +1, each
+	// port's LLDP MED SNMP notification.
 	// The Bluetooth, Dashboard and Bonjour pages (reads/adminextras.go): +4.
 	// The Smartport pages: +10 (Auto Smartport's settings, the eleven types,
 	// their macro parameters and each port's and LAG's type, reads/smartport.go).
@@ -43,11 +46,14 @@ var budget = map[string]struct{ health, settings int64 }{
 	// The static multicast groups (reads/mcastgroups.go): +4 (the VLAN
 	// list, one GET of filtering and each VLAN's forwarding method, and a
 	// walk of each group table).
+	// The Auto-Surveillance VLAN pages, the notification filters and the
+	// rate limit's burst: +6 (reads/asv.go, reads/snmpfilter.go).
+	// The IPv4 routing pages: +17.
 	// The Multicast pages (reads/multicast.go, multicast_router.go): +14,
 	// the bridge settings, each VLAN's forwarding method, router port and
 	// Forward All lists (a few VLANs a request, as more is tooBig), and the
 	// IGMP and MLD router and proxy rows.
-	"switch-253": {245, 482},
+	"switch-253": {245, 505},
 	// C1300X: no vendor interface table, so the list of ports comes from
 	// IF-MIB, which lists the whole stack's ifIndex space.
 	// 2.105.0: 218 with the QoS additions and IPv6 first hop security together.
@@ -56,9 +62,11 @@ var budget = map[string]struct{ health, settings int64 }{
 	// VLAN, multicast TV VLAN and VLAN translation (reads/vlanmore.go): +2.
 	// The Smartport pages: +1 (its recording holds no Smartport rows, so one GET).
 	// The IPv6 Configuration pages: +2.
+	// The Auto-Surveillance VLAN pages, notification filters and burst: +4.
+	// The IPv4 routing pages: +13.
 	// The static multicast groups (reads/mcastgroups.go): +4.
 	// The Multicast pages: +7.
-	"switch-254": {360, 268},
+	"switch-254": {360, 285},
 	// Two C1300 units as one stack: twice the ports, plus the stack's
 	// units, stacking ports and per-unit health (health/stack.go).
 	// The Watch > Statistics counters: +41. GVRP and the VLAN groups
@@ -68,9 +76,12 @@ var budget = map[string]struct{ health, settings int64 }{
 	// VLAN translation (reads/vlanmore.go): +5. The LLDP pages: +2. Bluetooth, Dashboard and Bonjour: +3.
 	// The Smartport pages: +14, mostly each port's type for twice the ports.
 	// The IPv6 Configuration pages: +3.
+	// The Auto-Surveillance VLAN pages, notification filters and burst: +9,
+	// most of it the ASV port table.
+	// The IPv4 routing pages: +23, mostly IPDT for twice the ports.
 	// The static multicast groups (reads/mcastgroups.go): +4.
 	// The Multicast pages: +8.
-	"switch-stack": {170, 635},
+	"switch-stack": {170, 667},
 }
 
 func measure(t *testing.T, name string, read func(db *mib.DB, target map[string]any)) int64 {

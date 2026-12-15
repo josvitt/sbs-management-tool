@@ -1,0 +1,20 @@
+{
+ "name": "POST /api/rip/clear-statistics",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/rip/clear-statistics",
+  "body": {
+   "target": {
+    "host": "192.0.2.10"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "cleared": true,
+   "ok": true
+  }
+ }
+}

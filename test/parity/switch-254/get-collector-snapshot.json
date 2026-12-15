@@ -8,7 +8,7 @@
  "expect": {
   "status": 200,
   "body": {
-   "at": 1797316948727,
+   "at": 1797318345080,
    "checks": {
     "alerts": [
      {
@@ -18,7 +18,7 @@
       "severity": "warning"
      }
     ],
-    "at": "2026-12-15T06:42:28.727Z",
+    "at": "2026-12-15T07:05:45.080Z",
     "scalars": {},
     "tables": {}
    },
@@ -9533,6 +9533,13 @@
      }
     ],
     "arpTable": [],
+    "asv": {
+     "aging": null,
+     "cos": null,
+     "interfaces": [],
+     "sources": [],
+     "vlan": null
+    },
     "bridgePorts": [
      {
       "dot1dBasePortIfIndex": {
@@ -9917,7 +9924,7 @@
      },
      "ports": []
     },
-    "collectedAt": "2026-12-15T06:42:28.488Z",
+    "collectedAt": "2026-12-15T07:05:44.865Z",
     "complete": true,
     "dhcp": {
      "relay": {
@@ -11248,6 +11255,18 @@
      }
     ],
     "failed": [
+     {
+      "error": "NoSuchInstance: 1.3.6.1.4.1.9.6.1.101.48.54.11.2.3.0",
+      "what": "vlanVoiceAutoOperSource"
+     },
+     {
+      "error": "NoSuchInstance: 1.3.6.1.4.1.9.6.1.101.48.54.11.2.4.0",
+      "what": "vlanVoiceAutoOperPriority"
+     },
+     {
+      "error": "NoSuchInstance: 1.3.6.1.4.1.9.6.1.101.48.54.11.4.0",
+      "what": "vlanVoiceAutoAgreedVlanLastChange"
+     },
      {
       "error": "NoSuchInstance: 1.3.6.1.4.1.9.6.1.101.79.55.0",
       "what": "rlAAAAccountingMngMethod"
@@ -13597,6 +13616,35 @@
       "index": "536871168"
      }
     ],
+    "iprouting": {
+     "accessLists": [],
+     "arpProxy": false,
+     "ipdt": {
+      "autoSource": null,
+      "enabled": null,
+      "hosts": [],
+      "hostsCapped": false,
+      "ports": [],
+      "probeCount": null,
+      "probeDelay": null,
+      "probeInterval": null
+     },
+     "pbr": {
+      "bindings": [],
+      "maxRoutes": null,
+      "routeMaps": [],
+      "routes": []
+     },
+     "rip": {
+      "advertise": false,
+      "defaultMetric": null,
+      "defaultRoute": null,
+      "interfaces": [],
+      "peers": [],
+      "state": null,
+      "stats": []
+     }
+    },
     "ipv6": {
      "addresses": [],
      "defaultRouters": [],
@@ -15076,53 +15124,6 @@
       {
        "ipv4": null,
        "ipv6": null,
-       "vlan": 1
-      }
-     ]
-    },
-    "mcastcfg": {
-     "bridgeFiltering": false,
-     "igmp": {
-      "defaults": {
-       "lastMemberInterval": 1000,
-       "maxResponse": 10,
-       "queryInterval": 125,
-       "robustness": 2,
-       "version": 3
-      },
-      "interfaces": [],
-      "proxies": [],
-      "proxyRouting": null,
-      "routerMode": null
-     },
-     "mld": {
-      "defaults": {
-       "lastMemberInterval": 1000,
-       "maxResponse": 10,
-       "queryInterval": 125,
-       "robustness": 2,
-       "version": 2
-      },
-      "interfaces": [],
-      "proxies": [],
-      "proxyRouting": null,
-      "routerMode": null
-     },
-     "unregFiltering": [],
-     "vlans": [
-      {
-       "ipv4": {
-        "forwarding": null,
-        "routerForbidden": [],
-        "routerLearned": [],
-        "routerStatic": []
-       },
-       "ipv6": {
-        "forwarding": null,
-        "routerForbidden": [],
-        "routerLearned": [],
-        "routerStatic": []
-       },
        "vlan": 1
       }
      ]
@@ -16850,7 +16851,7 @@
       "ports": []
      }
     },
-    "previousElapsedMs": 400,
+    "previousElapsedMs": 334,
     "product": {
      "detected": false,
      "features": {},
@@ -30271,6 +30272,7 @@
        "policyIn": 0,
        "queueProfile": null,
        "queueShaper": null,
+       "rateBurst": null,
        "rateLimit": null,
        "shaper": {
         "cbs": 0,
@@ -30284,6 +30286,7 @@
        "policyIn": 0,
        "queueProfile": null,
        "queueShaper": null,
+       "rateBurst": null,
        "rateLimit": null,
        "shaper": {
         "cbs": 0,
@@ -30297,6 +30300,7 @@
        "policyIn": 0,
        "queueProfile": null,
        "queueShaper": null,
+       "rateBurst": null,
        "rateLimit": null,
        "shaper": {
         "cbs": 0,
@@ -30310,6 +30314,7 @@
        "policyIn": 0,
        "queueProfile": null,
        "queueShaper": null,
+       "rateBurst": null,
        "rateLimit": null,
        "shaper": {
         "cbs": 0,
@@ -30323,6 +30328,7 @@
        "policyIn": 0,
        "queueProfile": null,
        "queueShaper": null,
+       "rateBurst": null,
        "rateLimit": null,
        "shaper": {
         "cbs": 0,
@@ -30336,6 +30342,7 @@
        "policyIn": 0,
        "queueProfile": null,
        "queueShaper": null,
+       "rateBurst": null,
        "rateLimit": null,
        "shaper": {
         "cbs": 0,
@@ -30349,6 +30356,7 @@
        "policyIn": 0,
        "queueProfile": null,
        "queueShaper": null,
+       "rateBurst": null,
        "rateLimit": null,
        "shaper": {
         "cbs": 0,
@@ -30362,6 +30370,7 @@
        "policyIn": 0,
        "queueProfile": null,
        "queueShaper": null,
+       "rateBurst": null,
        "rateLimit": null,
        "shaper": {
         "cbs": 0,
@@ -30375,6 +30384,7 @@
        "policyIn": 0,
        "queueProfile": null,
        "queueShaper": null,
+       "rateBurst": null,
        "rateLimit": null,
        "shaper": {
         "cbs": 0,
@@ -30495,8 +30505,8 @@
      }
     ],
     "readStats": {
-     "ms": 238,
-     "requests": 599,
+     "ms": 215,
+     "requests": 609,
      "settings": true
     },
     "routeTable": [
@@ -31310,6 +31320,9 @@
        "DefaultSuper"
       ]
      }
+    },
+    "snmpfilters": {
+     "filters": []
     },
     "sshSessions": [],
     "stack": [

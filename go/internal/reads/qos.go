@@ -109,7 +109,7 @@ func (r *R) ReadQos() (any, error) {
 		rk = append(rk, strconv.Itoa(i)+".6")
 	}
 	policy := noErr(r.GetRows(qosIfPolicy, []int{3, 5, 6, 7, 8, 10, 11}, pk))
-	rates := noErr(r.GetRows(storm, []int{2}, rk))
+	rates := noErr(r.GetRows(storm, []int{2, 5}, rk))
 	shapes := noErr(r.WalkColumns(qosShapeProfile, seq(2, 17)))
 	profiles := noErr(r.WalkColumns(qosQueueProfile, seq(2, 16)))
 	cos := noErr(r.WalkColumns(qosCosQueue, []int{2}))
@@ -123,9 +123,9 @@ func (r *R) ReadQos() (any, error) {
 	for _, w := range shapes {
 		shapeBy[w.Index[0]] = shapeQueues(w.Cols)
 	}
-	rateBy := map[int]any{}
+	rateBy, burstBy := map[int]any{}, map[int]any{}
 	for _, w := range rates {
-		rateBy[w.Index[0]] = qnum(w.Cols[2])
+		rateBy[w.Index[0]], burstBy[w.Index[0]] = qnum(w.Cols[2]), qnum(w.Cols[5])
 	}
 	ports := L{}
 	for _, w := range policy {
@@ -153,6 +153,7 @@ func (r *R) ReadQos() (any, error) {
 			"ifIndex": ifIndex, "trust": qnumIs(c[5], 2),
 			"shaper":       M{"on": qnumIs(c[6], 2), "cir": orZero(qnum(c[7])), "cbs": orZero(qnum(c[8]))},
 			"rateLimit":    rate,
+			"rateBurst":    burstBy[ifIndex],
 			"queueProfile": prof,
 			"queueShaper":  qs,
 			"policyIn":     int(orZero(qnum(c[3])).(float64)),

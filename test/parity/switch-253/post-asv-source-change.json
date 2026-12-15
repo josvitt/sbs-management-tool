@@ -1,0 +1,44 @@
+{
+ "name": "POST /api/asv/source/change",
+ "recording": "switch-253",
+ "setup": {
+  "before": [
+   {
+    "method": "POST",
+    "url": "/api/asv/source",
+    "body": {
+     "description": "cameras",
+     "source": "00:11:aa",
+     "target": {
+      "host": "192.0.2.10"
+     },
+     "type": "oui"
+    },
+    "capture": {
+     "key": "key"
+    }
+   }
+  ]
+ },
+ "request": {
+  "method": "POST",
+  "url": "/api/asv/source/change",
+  "body": {
+   "description": "door",
+   "key": "<redacted>",
+   "target": {
+    "host": "192.0.2.10"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "description": "door",
+   "key": "0.17.170.0.0.0.1",
+   "ok": true,
+   "refused": [],
+   "via": "description"
+  }
+ }
+}
