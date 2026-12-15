@@ -26042,7 +26042,7 @@
           pool ? 'Change network pool ' + pool.name : 'Add a network pool', closePopoutOf(pane));
       });
       pane.appendChild(actions);
-      pane.appendChild(el('div', 'card-sub', 'The switch hands out addresses from a pool only on an IP interface whose subnet the pool covers, and only while the DHCP server is on (' + PAGES.dhcpsprops.title + ').'));
+      pane.appendChild(el('div', 'card-sub', 'The switch hands out addresses from a pool only on an IP interface whose subnet the pool covers, and only while the DHCP server is on (DHCP Server, ' + PAGES.dhcpsprops.title + ').'));
     } };
   }
 
@@ -26070,7 +26070,7 @@
   // ---- Excluded Addresses ----
 
   function excludedTab(s) {
-    return { label: 'Excluded Addresses', fill: (pane) => {
+    return { label: 'Excluded range', fill: (pane) => {
       const sec = formSection('New excluded range');
       const start = textInput('', '192.0.2.1'); start.maxLength = 15; start.size = 16;
       sec.body.appendChild(field('Start IP Address', start));
@@ -26246,7 +26246,7 @@
         { v: r.lease == null ? 'Infinite' : (r.age == null ? leaseWords(r.lease) : leaseWords(Math.max(0, r.lease - r.age)) + ' left') },
         { v: BIND_TYPES[r.type] || r.type || '' }, { pill: r.state === 'valid' ? 'ok' : (r.state === 'declined' ? 'warn' : 'idle'), v: BIND_STATES[r.state] || r.state || '' },
         r.type === 'static' ? { v: '' } : { cellNode: actGroup([actBtnConfirm('Delete', (e) => panelWrite(DHCPS, e.currentTarget, s, '/api/dhcp-server/binding/delete', { ip: r.ip },
-          'Delete the binding of ' + r.ip), 'danger', 'Free this address', { confirmText: 'Tap again to free it', explain: 'The device may be handed another address when it next asks.' })]), sig: 'bind:del' }]
+          'Delete the binding of ' + r.ip), 'danger', 'Delete this binding', { explain: 'The device may be handed another address when it next asks.' })]), sig: 'bind:del' }]
     })));
     if (!s._ktReconcile) { p._bindNone = el('div', 'card-sub', 'No address handed out yet.'); body.appendChild(p._bindNone); }
     if (p._bindNone) p._bindNone.hidden = list.length > 0;
@@ -26264,17 +26264,15 @@
       const sec = formSection(title);
       const box = el('textarea'); box.value = cur; box.maxLength = 160; box.rows = 3; box.cols = 50; box.setAttribute('aria-label', title + ', up to 160 characters');
       const tok = selectInput(O82_TOKENS.map((t) => ({ label: t, value: t })), O82_TOKENS[0]); tok.setAttribute('aria-label', 'Token to insert');
-      const add = el('button', 'btn head-btn', 'Insert'); add.type = 'button';
-      add.addEventListener('click', () => { if (!box.disabled && box.value.length + tok.value.length <= 160) { box.value += tok.value; box.dispatchEvent(new Event('input')); } });
+      const add = actBtn('Insert', () => { if (!box.disabled && box.value.length + tok.value.length <= 160) { box.value += tok.value; box.dispatchEvent(new Event('input')); } }, null, 'Insert the token at the end');
       const count = el('div', 'card-sub');
       const sync = () => { count.textContent = '(' + box.value.length + '/160 characters used)'; };
       box.addEventListener('input', sync); sync();
-      const ed = el('div', 'o82-editor'); ed.appendChild(box); const row = el('span', 'set-ctl'); row.appendChild(tok); row.appendChild(add); ed.appendChild(row); ed.appendChild(count);
+      const ed = el('div'); ed.appendChild(box); const row = el('span', 'set-ctl'); row.appendChild(tok); row.appendChild(add); ed.appendChild(row); ed.appendChild(count);
       const pick = radioPick([{ value: 'default', label: 'Use Default (' + (circuit ? O82_DEFAULT_CIRCUIT : O82_DEFAULT_REMOTE) + ')' },
-        { value: 'user', label: 'User Defined', extra: [] }], cur ? 'user' : 'default', title);
+        { value: 'user', label: 'User Defined', extra: [ed] }], cur ? 'user' : 'default', title);
       pick.onChange((v) => { box.disabled = v !== 'user'; tok.disabled = add.disabled = v !== 'user'; });
       sec.body.appendChild(field(title, pick.node));
-      sec.body.appendChild(ed);
       pane.appendChild(sec.sec);
       const { actions, apply } = applyActions('Set ' + title.toLowerCase());
       apply.addEventListener('click', (e) => panelWrite(DHCPS, e.currentTarget, s, '/api/dhcp-server/option82',
@@ -26297,8 +26295,8 @@
       settingRow('fmt', 'Numeric Token Format', 'How numbers in the templates below are written. Default: Hexadecimal.',
         o.tokenFormat == null ? { v: 'Not reported' } : { cellNode: choiceSet([{ value: 'hex', label: 'Hexadecimal' }, { value: 'ascii', label: 'Ascii' }], o.tokenFormat,
           (v, btn) => panelWrite(DHCPS, btn, s, '/api/dhcp-server/option82', { tokenFormat: v }, 'Set the numeric token format'), 'Numeric Token Format'), sig: 'fmt:' + o.tokenFormat }),
-      tmplRow('circuit', 'Circuit-ID Template', 'What option 82 says about the port the request came in on.', o.circuitId, O82_DEFAULT_CIRCUIT),
-      tmplRow('remote', 'Remote-ID Template', 'What option 82 says about this switch.', o.remoteId, O82_DEFAULT_REMOTE),
+      tmplRow('circuit', 'Circuit-ID Template', 'What option 82 says about the port the request came in on. Default: ' + O82_DEFAULT_CIRCUIT + '.', o.circuitId, O82_DEFAULT_CIRCUIT),
+      tmplRow('remote', 'Remote-ID Template', 'What option 82 says about this switch. Default: ' + O82_DEFAULT_REMOTE + '.', o.remoteId, O82_DEFAULT_REMOTE),
       settingRow('total', 'Total Sub-Option Payload', 'The room the two templates take in a DHCP packet, of the 247 bytes there are.',
         { v: o.circuitIdLength == null || o.remoteIdLength == null ? 'Not reported' : (Number(o.circuitIdLength) + Number(o.remoteIdLength)) + ' of 247 bytes' })
     ]);
