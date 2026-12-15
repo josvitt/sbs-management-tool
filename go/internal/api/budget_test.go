@@ -36,18 +36,21 @@ var budget = map[string]struct{ health, settings int64 }{
 	// port's mode and multicast TV VLAN). The LLDP pages: +1, each port's
 	// LLDP MED SNMP notification.
 	// The Bluetooth, Dashboard and Bonjour pages (reads/adminextras.go): +4.
+	// The Smartport pages: +10 (Auto Smartport's settings, the eleven types,
+	// their macro parameters and each port's and LAG's type, reads/smartport.go).
 	// The DHCP Server, Option 82 and UDP Relay pages: +6, one GET of the
 	// server and option 82 scalars and one GETNEXT for each of its five
 	// tables (reads/dhcpserver.go), which are empty here.
-	"switch-253": {245, 456},
+	"switch-253": {245, 466},
 	// C1300X: no vendor interface table, so the list of ports comes from
 	// IF-MIB, which lists the whole stack's ifIndex space.
 	// 2.105.0: 218 with the QoS additions and IPv6 first hop security together.
 	// The Watch > Statistics counters: +23 (802.1x is off here). The
 	// Administration, MAC Address Tables, MSTP and CDP pages: +4. Private
 	// VLAN, multicast TV VLAN and VLAN translation (reads/vlanmore.go): +2.
+	// The Smartport pages: +1 (its recording holds no Smartport rows, so one GET).
 	// The DHCP Server, Option 82 and UDP Relay pages: +6.
-	"switch-254": {360, 260},
+	"switch-254": {360, 261},
 	// Two C1300 units as one stack: twice the ports, plus the stack's
 	// units, stacking ports and per-unit health (health/stack.go).
 	// The Watch > Statistics counters: +41. GVRP and the VLAN groups
@@ -55,8 +58,9 @@ var budget = map[string]struct{ health, settings int64 }{
 	// The Administration, MAC Address Tables, MSTP and CDP pages: +21,
 	// mostly CDP for twice the ports. Private VLAN, multicast TV VLAN and
 	// VLAN translation (reads/vlanmore.go): +5. The LLDP pages: +2. Bluetooth, Dashboard and Bonjour: +3.
+	// The Smartport pages: +14, mostly each port's type for twice the ports.
 	// The DHCP Server, Option 82 and UDP Relay pages: +6.
-	"switch-stack": {170, 612},
+	"switch-stack": {170, 626},
 }
 
 func measure(t *testing.T, name string, read func(db *mib.DB, target map[string]any)) int64 {

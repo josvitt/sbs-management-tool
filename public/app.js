@@ -1632,6 +1632,10 @@
     { key: 'bluetooth', title: 'Bluetooth Settings', page: 'bluetooth', needs: () => true },
     { key: 'cbd', title: 'Cisco Business Dashboard Settings', page: 'cbd', needs: () => true },
     { key: 'bonjour', title: 'Discovery - Bonjour', page: 'bonjour', needs: () => true },
+    // Smartport: Properties, Smartport Type Settings and Interface Settings (50-smartport.js).
+    { key: 'sptprops', title: 'Properties', page: 'sptprops', untitled: true, needs: () => true },
+    { key: 'spttypes', title: 'Smartport Type Settings', page: 'spttypes', untitled: true, needs: () => true },
+    { key: 'sptif', title: 'Interface Settings', page: 'sptif', untitled: true, needs: () => true },
     { key: 'stackmgmt', title: 'Stack Management', page: 'stack', untitled: true, needs: () => true },
     { key: 'system', title: 'Clock and time servers', page: 'system', needs: () => true,
       pages: { system: { title: 'System Time', sections: ['Clock Source Settings', 'Manual Settings', 'Time Zone Settings', 'Daylight Savings Settings'] },
@@ -3099,6 +3103,9 @@
     cdpif: ['cdp'],
     cdplocal: [],
     cdpstats: [],
+    sptprops: [],
+    spttypes: [],
+    sptif: ['interfaces'],
     mstpprops: [],
     mstpinst: [],
     mstpif: [],
@@ -3907,7 +3914,7 @@
   // has no mounted keyed tables yet (caller should fall back to a full repaint).
   // panelIsConverted lists the keys that use keyed tables for every table they
   // render; a converted panel is safe to reconcile without a full repaint.
-  const KEYED_PANELS = new Set(['interfaces', 'hardware', 'auth', 'aaa', 'vlans', 'connected', 'routing', 'acl', 'snmpcfg', 'stp', 'capture', 'maint', 'system', 'portfeatures', 'stpsettings', 'security', 'multicast', 'qos', 'everyport', 'mirror', 'portchannels', 'flash', 'reboot', 'voice', 'dhcp', 'dos', 'fhs', 'fhspol', 'fhsbind', 'fhsstats', 'rmon', 'sflow', 'arp', 'swlog', 'restarts', 'signins', 'conns', 'nbchecks', 'acldenies', 'qdrops', 'stormdrops', 'tcam', 'poedetail', 'access', 'poemain', 'medpolicy', 'portutil', 'ifstats', 'etherlike', 'gvrpstats', 'eapstats', 'rmonstats', 'sflowstats', 'bufstats', 'singlepol', 'aggpol', 'sysset', 'consoleset', 'timerange', 'recurring', 'macaging', 'macreserved', 'cdpif', 'cdplocal', 'cdpstats', 'mstpprops', 'mstpinst', 'mstpif', 'mstpvlan', 'bluetooth', 'cbd', 'bonjour', 'opt82', 'udprelay', 'dhcpsprops', 'dhcpspools', 'dhcpsexcl', 'dhcpshosts', 'dhcpsopts', 'dhcpsbind']);
+  const KEYED_PANELS = new Set(['interfaces', 'hardware', 'auth', 'aaa', 'vlans', 'connected', 'routing', 'acl', 'snmpcfg', 'stp', 'capture', 'maint', 'system', 'portfeatures', 'stpsettings', 'security', 'multicast', 'qos', 'everyport', 'mirror', 'portchannels', 'flash', 'reboot', 'voice', 'dhcp', 'dos', 'fhs', 'fhspol', 'fhsbind', 'fhsstats', 'rmon', 'sflow', 'arp', 'swlog', 'restarts', 'signins', 'conns', 'nbchecks', 'acldenies', 'qdrops', 'stormdrops', 'tcam', 'poedetail', 'access', 'poemain', 'medpolicy', 'portutil', 'ifstats', 'etherlike', 'gvrpstats', 'eapstats', 'rmonstats', 'sflowstats', 'bufstats', 'singlepol', 'aggpol', 'sysset', 'consoleset', 'timerange', 'recurring', 'macaging', 'macreserved', 'cdpif', 'cdplocal', 'cdpstats', 'sptprops', 'spttypes', 'sptif', 'mstpprops', 'mstpinst', 'mstpif', 'mstpvlan', 'bluetooth', 'cbd', 'bonjour', 'opt82', 'udprelay', 'dhcpsprops', 'dhcpspools', 'dhcpsexcl', 'dhcpshosts', 'dhcpsopts', 'dhcpsbind']);
   // A converted panel may still have sections built on a full paint only (auth's
   // 802.1X editor). When a refresh changes a table those read, full-repaint
   // instead of reconciling.
@@ -7756,6 +7763,9 @@
     if (key === 'dhcpsbind') { paintDhcpBindingPanel(s, body, p); return; }
     if (key === 'cdplocal') { paintCdpLocalPanel(s, body, p); return; }
     if (key === 'cdpstats') { paintCdpStatsPanel(s, body, p); return; }
+    if (key === 'sptprops') { paintSmartportPropsPanel(s, body, p); return; }
+    if (key === 'spttypes') { paintSmartportTypesPanel(s, body, p); return; }
+    if (key === 'sptif') { paintSmartportIfPanel(s, body, p); return; }
     if (key === 'mstpprops') { paintMstpPropsPanel(s, body, p); return; }
     if (key === 'mstpinst') { paintMstpInstPanel(s, body, p); return; }
     if (key === 'mstpif') { paintMstpIfPanel(s, body, p); return; }
@@ -12075,7 +12085,7 @@
   // Panels that draw from another panel's reader: panel key -> the reader's
   // keys. Multicast snooping sits with VLANs but is read with security;
   // Every port shows a column or two from each per-port reader.
-  const SHARES_READER = { multicast: ['security'], dos: ['security'], reboot: ['maint'], everyport: ['portfeatures', 'stpsettings', 'security', 'qos'], mirror: ['portfeatures'], rmon: ['monitor'], sflow: ['monitor'], swlog: ['logs'], restarts: ['logs', 'flash'], signins: ['logs'], conns: ['logs'], qdrops: ['watch'], stormdrops: ['watch'], tcam: ['watch'], poedetail: ['portfeatures'], poemain: ['phonepower'], medpolicy: ['phonepower'], nbchecks: ['neighbours'], acldenies: ['watch'], fhspol: ['fhs'], fhsbind: ['fhs'], fhsstats: ['fhs'], ifstats: ['stats'], etherlike: ['stats'], gvrpstats: ['stats'], eapstats: ['stats'], rmonstats: ['stats'], sflowstats: ['stats'], bufstats: ['capture'], singlepol: ['stats', 'qos'], aggpol: ['stats', 'qos'], sysset: ['admin'], consoleset: ['admin'], timerange: ['admin'], recurring: ['admin'], macaging: ['mactables'], macreserved: ['mactables'], cdpif: ['cdpsettings'], cdplocal: ['cdpsettings'], cdpstats: ['cdpsettings'], mstpprops: ['stpsettings'], mstpinst: ['stpsettings'], mstpif: ['stpsettings'], mstpvlan: ['stpsettings'], bluetooth: ['adminextras'], cbd: ['adminextras'], bonjour: ['adminextras'], dhcpsprops: ['dhcpserver'], dhcpspools: ['dhcpserver'], dhcpsexcl: ['dhcpserver'], dhcpshosts: ['dhcpserver'], dhcpsopts: ['dhcpserver'], dhcpsbind: ['dhcpserver'], opt82: ['dhcpserver'], udprelay: ['dhcpserver'] };
+  const SHARES_READER = { multicast: ['security'], dos: ['security'], reboot: ['maint'], everyport: ['portfeatures', 'stpsettings', 'security', 'qos'], mirror: ['portfeatures'], rmon: ['monitor'], sflow: ['monitor'], swlog: ['logs'], restarts: ['logs', 'flash'], signins: ['logs'], conns: ['logs'], qdrops: ['watch'], stormdrops: ['watch'], tcam: ['watch'], poedetail: ['portfeatures'], poemain: ['phonepower'], medpolicy: ['phonepower'], nbchecks: ['neighbours'], acldenies: ['watch'], fhspol: ['fhs'], fhsbind: ['fhs'], fhsstats: ['fhs'], ifstats: ['stats'], etherlike: ['stats'], gvrpstats: ['stats'], eapstats: ['stats'], rmonstats: ['stats'], sflowstats: ['stats'], bufstats: ['capture'], singlepol: ['stats', 'qos'], aggpol: ['stats', 'qos'], sysset: ['admin'], consoleset: ['admin'], timerange: ['admin'], recurring: ['admin'], macaging: ['mactables'], macreserved: ['mactables'], cdpif: ['cdpsettings'], cdplocal: ['cdpsettings'], cdpstats: ['cdpsettings'], sptprops: ['smartport'], spttypes: ['smartport'], sptif: ['smartport'], mstpprops: ['stpsettings'], mstpinst: ['stpsettings'], mstpif: ['stpsettings'], mstpvlan: ['stpsettings'], bluetooth: ['adminextras'], cbd: ['adminextras'], bonjour: ['adminextras'], dhcpsprops: ['dhcpserver'], dhcpspools: ['dhcpserver'], dhcpsexcl: ['dhcpserver'], dhcpshosts: ['dhcpserver'], dhcpsopts: ['dhcpserver'], dhcpsbind: ['dhcpserver'], opt82: ['dhcpserver'], udprelay: ['dhcpserver'] };
 
   // Health-data panels that also draw a section from a reader: panel key ->
   // the reader's keys. Hardware shows the SFP modules from the watch reader.
@@ -12143,6 +12153,8 @@
     vlanmore: { state: '_vlm', url: '/api/vlan-more/status', collected: 'vlanMore', words: 'the private VLAN, multicast TV VLAN and VLAN translation settings' },
     // No panel of its own: Bluetooth Settings, Cisco Business Dashboard Settings and Discovery - Bonjour draw from it.
     adminextras: { state: '_adminx', url: '/api/admin-extras/status', collected: 'adminExtras', words: 'the Bluetooth, Dashboard and Bonjour settings' },
+    // No panel of its own: the Smartport Properties, Smartport Type Settings and Interface Settings pages draw from it.
+    smartport: { state: '_smartport', url: '/api/smartport/status', collected: 'smartport', words: 'the Smartport settings' },
     // No panel of its own: the DHCP Server pages, Option 82 Settings and UDP Relay/IP Helper draw from it (49-dhcp-server.js).
     dhcpserver: { state: '_dhcpServer', url: '/api/dhcp-server/status', collected: 'dhcpserver', words: 'the DHCP server settings' }
   };
@@ -19909,6 +19921,33 @@
   }
 
   /**
+   * Several on/off choices that share one setting row, drawn as the
+   * switch's own tick boxes (checkPick) with Set, for a row where the
+   * switch's page lists check boxes under one label. Set stays off until
+   * the ticks differ from `current` (the values ticked); apply(values, btn)
+   * sends the values ticked, in the options' order. `opts.confirm` makes
+   * Set ask twice (withConfirm's options), as in choiceSet.
+   */
+  function checksSet(options, current, apply, label, opts) {
+    opts = opts || {};
+    const wrap = el('span', 'set-ctl');
+    const pick = checkPick(options, current, label);
+    const btn = el('button', 'btn head-btn', 'Set');
+    btn.type = 'button';
+    btn.dataset.restLabel = 'Set';
+    btn.disabled = true;
+    const now = () => pick.values().join(',');
+    const was = options.map((o) => String(o.value)).filter((v) => (current || []).map(String).indexOf(v) >= 0).join(',');
+    pick.node.addEventListener('change', () => { btn.disabled = now() === was; });
+    const go = (e) => { if (now() !== was) apply(pick.values(), e && e.currentTarget ? e.currentTarget : btn); };
+    if (opts.confirm) withConfirm(btn, go, Object.assign({ label: 'Set' }, opts.confirm));
+    else btn.addEventListener('click', go);
+    wrap.appendChild(pick.node);
+    wrap.appendChild(btn);
+    return wrap;
+  }
+
+  /**
    * The switch's own hint beside a number box, as its web page prints it:
    * "(Range: 5 - 32768, Default: 30)". `dflt` is left out when the switch
    * names none. Shared by numberSet and numberField, so every number box in
@@ -20694,6 +20733,7 @@
         { title: 'UDLD', kids: [['udld', 'UDLD Global Settings']] },
         { title: 'PoE', kids: [['poe', 'Properties'], ['poeset', 'Settings']] },
         { title: 'Green Ethernet', kids: [['green', 'Properties']] }] },
+      { title: 'Smartport', kids: [['sptprops', 'Properties'], ['spttypes', 'Smartport Type Settings'], ['sptif', 'Interface Settings']] },
       { title: 'VLAN Management', kids: [['vlans', 'VLAN Settings'], ['vlanports', 'Port VLAN Membership'],
         { title: 'VLAN Translation', kids: [['vmap', 'VLAN Mapping'], ['vproto', 'Protocol Handling']] },
         ['pvlan', 'Private VLAN Settings'], ['gvrp', 'GVRP Settings'],
@@ -20791,6 +20831,9 @@
     poe: { title: 'Properties' },
     poeset: { title: 'Settings' },
     green: { title: 'Properties' },
+    sptprops: { title: 'Properties' },
+    spttypes: { title: 'Smartport Type Settings' },
+    sptif: { title: 'Interface Settings' },
     vlans: { title: 'VLAN Settings' },
     vlanports: { title: 'Port VLAN Membership' },
     gvrp: { title: 'GVRP Settings' },
@@ -27350,5 +27393,200 @@
         key: 'lp:' + i, cells: [{ v: r.app }, { v: lldpNA(r.vlan) }, { v: r.vlanType }, { v: lldpNA(r.priority) }, { v: lldpNA(r.dscp) }]
       })));
     });
+  }
+
+  // =================================================================
+  // 50-smartport.js: the Smartport pages the switch's own web page has
+  // (Smartport): Properties, Smartport Type Settings and Interface Settings.
+  // Three cards drawn from one server-side reader (SERVER_PANELS
+  // `smartport`, reads/smartport.go).
+  // =================================================================
+
+  // s._smartport = { data, ... }
+  // data = { admin: 'enabled'|'disabled'|'controlled', oper, busy,
+  //   learning: { cdp, lldp }, telephonyOui, cdpOn, lldpOn,
+  //   types: [{ type, status: 'enabled'|'disabled'|'default', macro, builtin,
+  //     params: [{ name, value }] }],
+  //   ports: [{ ifIndex, auto, type, learnt, persistent, method }] }
+  // supported is false (and nothing else is read) on a switch without Auto Smartport.
+
+  // The Smartport types, in the switch's order, with the switch's names.
+  const SPT_TYPES = [['unknown', 'Unknown'], ['default', 'Default'], ['printer', 'Printer'], ['desktop', 'Desktop'], ['guest', 'Guest'],
+    ['server', 'Server'], ['host', 'Host'], ['ipCamera', 'IP Camera'], ['ipPhone', 'IP Phone'], ['ipPhoneDesktop', 'IP Phone + Desktop'],
+    ['switch', 'Switch'], ['router', 'Router'], ['ap', 'Wireless Access Point']];
+  const sptWord = (t) => (SPT_TYPES.find((x) => x[0] === t) || [t, t || 'Unknown'])[1];
+  // The types Auto Smartport can detect (Properties), in the page's order.
+  const SPT_DETECT = ['host', 'ipPhone', 'ipPhoneDesktop', 'switch', 'router', 'ap'];
+  // What each built-in macro parameter is, as the switch's page says.
+  const SPT_PARAM_WORDS = {
+    $native_vlan: 'The untag VLAN which will be configured on the port',
+    $voice_vlan: 'The voice VLAN ID',
+    $max_hosts: 'The maximum number of allowed devices on the port'
+  };
+  const onWord = (v) => (v == null ? 'Not reported' : (v ? 'Enabled' : 'Disabled'));
+  // The same in a table cell, where a value the switch did not report is blank.
+  const onCell = (v) => (v == null ? '' : (v ? 'Enabled' : 'Disabled'));
+  const macroKind = (t) => (t.builtin ? 'Built-in Macro' : 'User Defined Macro');
+
+  // How a port got its type, in the switch's words.
+  function sptMethod(r) {
+    if (r.method === 'configuration') return 'Static';
+    if (r.auto === false) return 'Disable';
+    if (r.method === 'persistency') return 'Persistent';
+    return 'Auto Smartport';
+  }
+
+  // The Smartport Application a port has: auto, disable, or its static type.
+  function sptApplication(r) {
+    if (r.method === 'configuration' && r.type && r.type !== 'default' && r.type !== 'unknown') return r.type;
+    return r.auto === false ? 'disable' : 'auto';
+  }
+
+  // The Smartport data, or null after saying why there is none.
+  function sptReady(s, body, p, what) {
+    const d = readerReady(s, body, p, 'smartport', what);
+    if (!d) return null;
+    if (d.supported === false) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch does not report Auto Smartport.')); return null; }
+    return d;
+  }
+
+  function paintSmartportPropsPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = sptReady(s, body, p, 'the Smartport properties');
+    if (!d) return;
+    if (!s._ktReconcile && d.telephonyOui != null) {
+      body.appendChild(el('div', 'card-sub', 'Telephony OUI is currently ' + (d.telephonyOui ? 'enabled' : 'disabled') +
+        '. Auto Smartport and Telephony OUI are mutually exclusive.'));
+    }
+    const set = (payload, what) => (v, btn) => panelWrite('smartport', btn, s, '/api/smartport/properties', payload(v), what);
+    const learning = ['cdp', 'lldp'].filter((k) => d.learning && d.learning[k]);
+    const detect = SPT_DETECT.filter((t) => { const x = (d.types || []).find((y) => y.type === t); return x && x.status === 'enabled'; });
+    mountSettings(body, s, p, 'spt:props', [
+      settingRow('admin', 'Administrative Auto Smartport', 'Enable by Auto Voice VLAN turns Auto Smartport on while the Auto Voice VLAN is on.',
+        d.admin == null ? { v: 'Not reported' } : { cellNode: choiceSet([{ label: 'Disable', value: 'disabled' }, { label: 'Enable', value: 'enabled' },
+          { label: 'Enable by Auto Voice VLAN', value: 'controlled' }], d.admin, set((v) => ({ admin: v }), 'Set Auto Smartport'), 'Administrative Auto Smartport',
+          { confirm: { danger: true, confirmText: 'Tap again to set it', explain: 'Turning Auto Smartport on runs a macro on every port whose device it knows, the uplink to another switch included. That can change the uplink and cut this app off from the switch.' } }), sig: 'adm:' + d.admin }),
+      settingRow('oper', 'Operational Auto Smartport', '', { v: onWord(d.oper) }),
+      settingRow('learning', 'Auto Smartport Device Detection Method', 'How Auto Smartport learns what is on each port.',
+        { cellNode: checksSet([{ label: 'CDP', value: 'cdp' }, { label: 'LLDP', value: 'lldp' }], learning,
+          set((v) => ({ learning: { cdp: v.indexOf('cdp') >= 0, lldp: v.indexOf('lldp') >= 0 } }), 'Set the detection method'), 'Auto Smartport Device Detection Method'), sig: 'learn:' + learning.join(',') }),
+      settingRow('cdp', 'Operational CDP Status', '', { v: onWord(d.cdpOn) }),
+      settingRow('lldp', 'Operational LLDP Status', '', { v: onWord(d.lldpOn) }),
+      settingRow('detect', 'Auto Smartport Device Detection', 'The kinds of device Auto Smartport sets a port up for when it finds one.',
+        { cellNode: checksSet(SPT_DETECT.map((t) => ({ label: sptWord(t), value: t })), detect,
+          set((v) => { const o = {}; for (const t of SPT_DETECT) o[t] = v.indexOf(t) >= 0; return { detect: o }; }, 'Set the devices Auto Smartport detects'),
+          'Auto Smartport Device Detection', { confirm: { danger: true, confirmText: 'Tap again to set it', explain: 'While Auto Smartport is on, a device type turned on here gets its macro on every port where one is found, an uplink to another switch included.' } }), sig: 'det:' + detect.join(',') })
+    ]);
+  }
+
+  // The Edit form of a Smartport type: its macro and the values of its
+  // macro's parameters, or Restore Defaults.
+  function sptTypeTab(s, t) {
+    return { label: 'Smartport Type Settings', fill: (pane) => {
+      const sec = formSection(sptWord(t.type));
+      sec.body.appendChild(field('Port Type', el('span', 'set-value', sptWord(t.type))));
+      sec.body.appendChild(field('Macro Name', el('span', 'set-value', t.macro || 'N/A')));
+      sec.body.appendChild(field('Macro Type', el('span', 'set-value', macroKind(t))));
+      pane.appendChild(sec.sec);
+      const ps = formSection('Macro Parameters');
+      const boxes = [];
+      const params = (t.params || []).slice(0, 3);
+      params.forEach((x, i) => {
+        ps.body.appendChild(field('Parameter ' + (i + 1) + ' Name', el('span', 'set-value', x.name)));
+        const box = textInput(x.value); box.maxLength = 32; box.size = 20;
+        ps.body.appendChild(field('Parameter ' + (i + 1) + ' Value', box));
+        ps.body.appendChild(field('Parameter ' + (i + 1) + ' Description', el('span', 'set-value', SPT_PARAM_WORDS[x.name] || x.name), 'snmp-field field-wide'));
+        boxes.push([x, box]);
+      });
+      if (!params.length) ps.body.appendChild(el('div', 'card-sub', 'This macro has no parameters.'));
+      pane.appendChild(ps.sec);
+      if (!params.length) return;
+      const restore = el('button', 'btn btn-small', 'Restore Defaults'); restore.type = 'button';
+      const { actions, apply } = applyActions('Apply', { extra: [restore] });
+      apply.addEventListener('click', (e) => {
+        const params = {};
+        for (const [x, box] of boxes) if (box.value.trim() !== x.value) params[x.name] = box.value.trim();
+        if (!Object.keys(params).length) { closePopoutOf(pane)(); return; }
+        if (Object.values(params).some((v) => !v)) { toast('Each parameter needs a value, up to 32 characters.', 'error'); return; }
+        panelWrite('smartport', e.currentTarget, s, '/api/smartport/type', { type: t.type, params }, 'Change the ' + sptWord(t.type) + ' macro parameters', closePopoutOf(pane));
+      });
+      restore.addEventListener('click', (e) => panelWrite('smartport', e.currentTarget, s, '/api/smartport/type', { type: t.type, restore: true },
+        'Restore the ' + sptWord(t.type) + ' macro parameters', closePopoutOf(pane)));
+      pane.appendChild(actions);
+      pane.appendChild(el('div', 'card-sub', 'Auto Smartport applies the macro again to the ports it gave this type. Ports set to this type by hand keep what they have.'));
+    } };
+  }
+
+  function paintSmartportTypesPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = sptReady(s, body, p, 'the Smartport types');
+    if (!d) return;
+    if (!s._ktReconcile) body.appendChild(subHead('Smartport Type Setting Table', '').node);
+    const cell = (t, i, k) => { const x = (t.params || [])[i]; return { v: x ? x[k] : '' , mono: k === 'name' }; };
+    mountInto(body, s, p, 'spt:types', ['Smartport Type', 'Macro Name', 'Macro Type', 'Parameter 1 Name', 'Parameter 1 Value',
+      'Parameter 2 Name', 'Parameter 2 Value', 'Parameter 3 Name', 'Parameter 3 Value', ''], (d.types || []).map((t) => ({
+      key: 'st:' + t.type,
+      cells: [{ v: sptWord(t.type) }, { v: t.macro || '', mono: true }, { v: macroKind(t) },
+        cell(t, 0, 'name'), cell(t, 0, 'value'), cell(t, 1, 'name'), cell(t, 1, 'value'), cell(t, 2, 'name'), cell(t, 2, 'value'),
+        { cellNode: actGroup([actBtn('Edit', () => openTabbedPopout(s, sptWord(t.type) + ' · Smartport type', [sptTypeTab(s, t)], []), null, 'Change the ' + sptWord(t.type) + ' macro parameters')]),
+          sig: 'st:' + JSON.stringify([t.macro, t.builtin, t.params]) }]
+    })));
+  }
+
+  // The Edit form of a port's or LAG's Smartport settings.
+  function sptInterfaceTab(s, r, name) {
+    return { label: 'Interface Settings', fill: (pane) => {
+      const sec = formSection(name);
+      sec.body.appendChild(field('Smartport Type', el('span', 'set-value', sptWord(r.type))));
+      const apps = [{ label: 'Auto Smartport', value: 'auto' }, { label: 'Disable', value: 'disable' }]
+        .concat(SPT_TYPES.slice(2).map(([v, l]) => ({ label: l, value: v })));
+      const was = sptApplication(r);
+      const app = selectInput(apps, was);
+      sec.body.appendChild(field('Smartport Application', app));
+      sec.body.appendChild(field('Smartport Application Method', el('span', 'set-value', sptMethod(r))));
+      const pers = checkPick([{ value: 'on', label: 'Enable' }], r.persistent ? ['on'] : [], 'Persistent Status');
+      sec.body.appendChild(field('Persistent Status', pers.node));
+      pane.appendChild(sec.sec);
+      const { actions, apply } = applyActions('Apply');
+      apply.addEventListener('click', (e) => {
+        const body = { ifIndex: r.ifIndex };
+        if (app.value !== was) body.application = app.value;
+        const on = pers.values().length > 0;
+        if (on !== !!r.persistent) body.persistent = on;
+        if (Object.keys(body).length === 1) { closePopoutOf(pane)(); return; }
+        panelWrite('smartport', e.currentTarget, s, '/api/smartport/interface', body, 'Change Smartport on ' + name, closePopoutOf(pane));
+      });
+      pane.appendChild(actions);
+      pane.appendChild(el('div', 'card-sub', 'A type picked here is applied at once and kept when the link goes down. Persistent keeps the type Auto Smartport gave the port when the device goes away.'));
+    } };
+  }
+
+  const SPT_REAPPLY = [{ label: 'All Switches, Routers and Wireless Access Points', value: 'all' }, { label: 'All Switches', value: 'switch' },
+    { label: 'All Routers', value: 'router' }, { label: 'All Wireless Access Points', value: 'ap' }];
+
+  function paintSmartportIfPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = sptReady(s, body, p, 'the Smartport interface settings');
+    if (!d) return;
+    if (!s._ktReconcile) {
+      const pick = choicePick(SPT_REAPPLY, 'all', 'Reapply Smartport Macro');
+      const go = el('button', 'btn head-btn', 'Reapply'); go.type = 'button'; go.dataset.restLabel = 'Reapply';
+      withConfirm(go, (e) => panelWrite('smartport', e && e.currentTarget ? e.currentTarget : go, s, '/api/smartport/reapply', { which: pick.value() }, 'Reapply the Smartport macros'),
+        { label: 'Reapply', danger: true, confirmText: 'Tap again to reapply', explain: 'The macro runs again on those ports, an uplink to another switch included, which can cut this app off from the switch.' });
+      const ctl = el('span', 'set-ctl'); ctl.appendChild(pick.node); ctl.appendChild(go);
+      mountSettings(body, s, p, 'spt:reapply', [settingRow('reapply', 'Reapply Smartport Macro',
+        'Runs the macro again on the ports of these types, so they join VLANs made since it last ran.', { cellNode: ctl, sig: 'reapply' })]);
+      if (d.oper != null) body.appendChild(el('div', 'card-sub', 'The operational Auto Smartport status is ' + (d.oper ? 'enabled' : 'disabled') + '.'));
+      body.appendChild(subHead('Interface Settings Table', '').node);
+    }
+    mountInto(body, s, p, 'spt:if', ['Interface', 'Interface Status', 'Smartport Type', 'Smartport Application Method', 'Persistent Status', ''], (d.ports || []).map((r) => {
+      const name = portNameOf(s, r.ifIndex);
+      return {
+        key: 'si:' + r.ifIndex,
+        cells: [{ v: name }, r.auto == null ? { v: '' } : { pill: r.auto ? 'ok' : 'idle', v: onCell(r.auto) }, { v: sptWord(r.type) }, { v: sptMethod(r) }, { v: onCell(r.persistent) },
+          { cellNode: actGroup([actBtn('Edit', () => openTabbedPopout(s, name + ' · Smartport', [sptInterfaceTab(s, r, name)], []), null, 'Change Smartport on ' + name)]),
+            sig: 'si:' + JSON.stringify([r.auto, r.type, r.method, r.persistent]) }]
+      };
+    }));
   }
 })();
