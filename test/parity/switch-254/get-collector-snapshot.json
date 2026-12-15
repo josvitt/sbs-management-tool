@@ -8,7 +8,7 @@
  "expect": {
   "status": 200,
   "body": {
-   "at": 1797316820295,
+   "at": 1797320864433,
    "checks": {
     "alerts": [
      {
@@ -18,7 +18,7 @@
       "severity": "warning"
      }
     ],
-    "at": "2026-12-15T06:40:20.295Z",
+    "at": "2026-12-15T07:47:44.433Z",
     "scalars": {},
     "tables": {}
    },
@@ -9924,7 +9924,7 @@
      },
      "ports": []
     },
-    "collectedAt": "2026-12-15T06:40:20.141Z",
+    "collectedAt": "2026-12-15T07:47:44.240Z",
     "complete": true,
     "dhcp": {
      "relay": {
@@ -9937,6 +9937,85 @@
      },
      "server": {
       "enabled": null,
+      "supported": null
+     }
+    },
+    "dhcpserver": {
+     "bindings": [],
+     "codeTypes": {
+      "10": "ip-list",
+      "11": "ip-list",
+      "128": "ip",
+      "129": "ip",
+      "13": "integer",
+      "130": "ascii",
+      "131": "ip",
+      "132": "integer",
+      "133": "integer",
+      "134": "integer",
+      "135": "ip",
+      "136": "ip",
+      "14": "ascii",
+      "150": "ip-list",
+      "16": "ip",
+      "17": "ascii",
+      "18": "ascii",
+      "19": "boolean",
+      "2": "integer",
+      "20": "boolean",
+      "209": "ascii",
+      "210": "ascii",
+      "211": "integer",
+      "22": "integer",
+      "23": "integer",
+      "24": "integer",
+      "25": "integer",
+      "26": "integer",
+      "27": "boolean",
+      "28": "ip",
+      "29": "boolean",
+      "30": "boolean",
+      "31": "boolean",
+      "32": "ip",
+      "33": "ip-list",
+      "34": "boolean",
+      "35": "integer",
+      "36": "boolean",
+      "37": "integer",
+      "38": "integer",
+      "39": "boolean",
+      "40": "ascii",
+      "41": "ip-list",
+      "42": "ip-list",
+      "43": "ascii",
+      "45": "ip-list",
+      "48": "ip-list",
+      "49": "ip-list",
+      "5": "ip-list",
+      "64": "ascii",
+      "65": "ip-list",
+      "68": "ip-list",
+      "69": "ip-list",
+      "7": "ip-list",
+      "70": "ip-list",
+      "71": "ip-list",
+      "72": "ip-list",
+      "73": "ip-list",
+      "74": "ip-list",
+      "75": "ip-list",
+      "76": "ip-list",
+      "8": "ip-list",
+      "9": "ip-list"
+     },
+     "excluded": [],
+     "hosts": [],
+     "option82": null,
+     "options": [],
+     "pools": [],
+     "relays": [],
+     "server": {
+      "enabled": null,
+      "maxClients": null,
       "supported": null
      }
     },
@@ -13616,6 +13695,35 @@
       "index": "536871168"
      }
     ],
+    "iprouting": {
+     "accessLists": [],
+     "arpProxy": false,
+     "ipdt": {
+      "autoSource": null,
+      "enabled": null,
+      "hosts": [],
+      "hostsCapped": false,
+      "ports": [],
+      "probeCount": null,
+      "probeDelay": null,
+      "probeInterval": null
+     },
+     "pbr": {
+      "bindings": [],
+      "maxRoutes": null,
+      "routeMaps": [],
+      "routes": []
+     },
+     "rip": {
+      "advertise": false,
+      "defaultMetric": null,
+      "defaultRoute": null,
+      "interfaces": [],
+      "peers": [],
+      "state": null,
+      "stats": []
+     }
+    },
     "ipv6": {
      "addresses": [],
      "defaultRouters": [],
@@ -15095,6 +15203,53 @@
       {
        "ipv4": null,
        "ipv6": null,
+       "vlan": 1
+      }
+     ]
+    },
+    "mcastcfg": {
+     "bridgeFiltering": false,
+     "igmp": {
+      "defaults": {
+       "lastMemberInterval": 1000,
+       "maxResponse": 10,
+       "queryInterval": 125,
+       "robustness": 2,
+       "version": 3
+      },
+      "interfaces": [],
+      "proxies": [],
+      "proxyRouting": null,
+      "routerMode": null
+     },
+     "mld": {
+      "defaults": {
+       "lastMemberInterval": 1000,
+       "maxResponse": 10,
+       "queryInterval": 125,
+       "robustness": 2,
+       "version": 2
+      },
+      "interfaces": [],
+      "proxies": [],
+      "proxyRouting": null,
+      "routerMode": null
+     },
+     "unregFiltering": [],
+     "vlans": [
+      {
+       "ipv4": {
+        "forwarding": null,
+        "routerForbidden": [],
+        "routerLearned": [],
+        "routerStatic": []
+       },
+       "ipv6": {
+        "forwarding": null,
+        "routerForbidden": [],
+        "routerLearned": [],
+        "routerStatic": []
+       },
        "vlan": 1
       }
      ]
@@ -16822,7 +16977,7 @@
       "ports": []
      }
     },
-    "previousElapsedMs": 282,
+    "previousElapsedMs": 338,
     "product": {
      "detected": false,
      "features": {},
@@ -30476,8 +30631,8 @@
      }
     ],
     "readStats": {
-     "ms": 153,
-     "requests": 596,
+     "ms": 193,
+     "requests": 622,
      "settings": true
     },
     "routeTable": [

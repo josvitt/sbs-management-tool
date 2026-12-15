@@ -27681,6 +27681,1065 @@
     "x-writes-switch": false
    }
   },
+  "/api/multicast/status": {
+   "post": {
+    "operationId": "post_api_multicast_status",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "bridgeFiltering": {
+           "type": "boolean"
+          },
+          "igmp": {
+           "properties": {
+            "defaults": {
+             "properties": {
+              "lastMemberInterval": {
+               "type": "integer"
+              },
+              "maxResponse": {
+               "type": "integer"
+              },
+              "queryInterval": {
+               "type": "integer"
+              },
+              "robustness": {
+               "type": "integer"
+              },
+              "version": {
+               "type": "integer"
+              }
+             },
+             "required": [
+              "lastMemberInterval",
+              "maxResponse",
+              "queryInterval",
+              "robustness",
+              "version"
+             ],
+             "type": "object"
+            },
+            "interfaces": {
+             "type": "array"
+            },
+            "proxies": {
+             "type": "array"
+            },
+            "proxyRouting": {
+             "type": "boolean"
+            },
+            "routerMode": {
+             "type": "integer"
+            }
+           },
+           "required": [
+            "defaults",
+            "interfaces",
+            "proxies",
+            "proxyRouting",
+            "routerMode"
+           ],
+           "type": "object"
+          },
+          "mld": {
+           "properties": {
+            "defaults": {
+             "properties": {
+              "lastMemberInterval": {
+               "type": "integer"
+              },
+              "maxResponse": {
+               "type": "integer"
+              },
+              "queryInterval": {
+               "type": "integer"
+              },
+              "robustness": {
+               "type": "integer"
+              },
+              "version": {
+               "type": "integer"
+              }
+             },
+             "required": [
+              "lastMemberInterval",
+              "maxResponse",
+              "queryInterval",
+              "robustness",
+              "version"
+             ],
+             "type": "object"
+            },
+            "interfaces": {
+             "type": "array"
+            },
+            "proxies": {
+             "type": "array"
+            },
+            "proxyRouting": {
+             "type": "boolean"
+            },
+            "routerMode": {
+             "type": "integer"
+            }
+           },
+           "required": [
+            "defaults",
+            "interfaces",
+            "proxies",
+            "proxyRouting",
+            "routerMode"
+           ],
+           "type": "object"
+          },
+          "unregFiltering": {
+           "type": "array"
+          },
+          "vlans": {
+           "items": {
+            "properties": {
+             "forwardAll": {
+              "properties": {
+               "forbidden": {
+                "type": "array"
+               },
+               "static": {
+                "type": "array"
+               }
+              },
+              "required": [
+               "forbidden",
+               "static"
+              ],
+              "type": "object"
+             },
+             "ipv4": {
+              "properties": {
+               "forwarding": {
+                "type": "string"
+               },
+               "routerForbidden": {
+                "type": "array"
+               },
+               "routerLearned": {
+                "type": "array"
+               },
+               "routerStatic": {
+                "type": "array"
+               }
+              },
+              "required": [
+               "forwarding",
+               "routerForbidden",
+               "routerLearned",
+               "routerStatic"
+              ],
+              "type": "object"
+             },
+             "ipv6": {
+              "properties": {
+               "forwarding": {
+                "type": "string"
+               },
+               "routerForbidden": {
+                "type": "array"
+               },
+               "routerLearned": {
+                "type": "array"
+               },
+               "routerStatic": {
+                "type": "array"
+               }
+              },
+              "required": [
+               "forwarding",
+               "routerForbidden",
+               "routerLearned",
+               "routerStatic"
+              ],
+              "type": "object"
+             },
+             "vlan": {
+              "type": "integer"
+             }
+            },
+            "required": [
+             "forwardAll",
+             "ipv4",
+             "ipv6",
+             "vlan"
+            ],
+            "type": "object"
+           },
+           "type": "array"
+          }
+         },
+         "required": [
+          "bridgeFiltering",
+          "igmp",
+          "mld",
+          "unregFiltering",
+          "vlans"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/multicast/status"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
+  "/api/multicast/bridge-filtering": {
+   "post": {
+    "operationId": "post_api_multicast_bridge_filtering",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "enabled": {
+          "type": "boolean"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "enabled",
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "enabled": {
+           "type": "boolean"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "enabled",
+          "ok",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "enabled": true,
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/multicast/bridge-filtering"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/multicast/forward-all": {
+   "post": {
+    "operationId": "post_api_multicast_forward_all",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "ifIndex": {
+          "type": "integer"
+         },
+         "state": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         },
+         "vlan": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "ifIndex",
+         "state",
+         "target",
+         "vlan"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ifIndex": {
+           "type": "integer"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "state": {
+           "type": "string"
+          },
+          "via": {
+           "type": "string"
+          },
+          "vlan": {
+           "type": "integer"
+          }
+         },
+         "required": [
+          "ifIndex",
+          "ok",
+          "refused",
+          "state",
+          "via",
+          "vlan"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "ifIndex": 4,
+      "state": "forbidden",
+      "target": {
+       "host": "192.0.2.10"
+      },
+      "vlan": 11
+     },
+     "status": 200,
+     "url": "/api/multicast/forward-all"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/multicast/forwarding": {
+   "post": {
+    "operationId": "post_api_multicast_forwarding",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "family": {
+          "type": "string"
+         },
+         "method": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         },
+         "vlan": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "family",
+         "method",
+         "target",
+         "vlan"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "family": {
+           "type": "string"
+          },
+          "method": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          },
+          "vlan": {
+           "type": "integer"
+          }
+         },
+         "required": [
+          "family",
+          "method",
+          "ok",
+          "refused",
+          "via",
+          "vlan"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "family": "ipv6",
+      "method": "ip-group",
+      "target": {
+       "host": "192.0.2.10"
+      },
+      "vlan": 11
+     },
+     "status": 200,
+     "url": "/api/multicast/forwarding"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/multicast/interface": {
+   "post": {
+    "operationId": "post_api_multicast_interface",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "family": {
+          "type": "string"
+         },
+         "ifIndex": {
+          "type": "integer"
+         },
+         "queryInterval": {
+          "type": "integer"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         },
+         "version": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "family",
+         "ifIndex",
+         "queryInterval",
+         "target",
+         "version"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "family": {
+           "type": "string"
+          },
+          "ifIndex": {
+           "type": "integer"
+          },
+          "made": {
+           "type": "boolean"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "family",
+          "ifIndex",
+          "made",
+          "ok",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "family": "igmp",
+      "ifIndex": 4,
+      "queryInterval": 200,
+      "target": {
+       "host": "192.0.2.10"
+      },
+      "version": 2
+     },
+     "status": 200,
+     "url": "/api/multicast/interface"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/multicast/proxy": {
+   "post": {
+    "operationId": "post_api_multicast_proxy",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "downstream": {
+          "type": "integer"
+         },
+         "family": {
+          "type": "string"
+         },
+         "protection": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         },
+         "upstream": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "downstream",
+         "family",
+         "protection",
+         "target",
+         "upstream"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "downstream": {
+           "type": "integer"
+          },
+          "family": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "protection": {
+           "type": "string"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "upstream": {
+           "type": "integer"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "downstream",
+          "family",
+          "ok",
+          "protection",
+          "refused",
+          "upstream",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "downstream": 4,
+      "family": "igmp",
+      "protection": "disabled",
+      "target": {
+       "host": "192.0.2.10"
+      },
+      "upstream": 100000
+     },
+     "status": 200,
+     "url": "/api/multicast/proxy"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/multicast/proxy-routing": {
+   "post": {
+    "operationId": "post_api_multicast_proxy_routing",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "enabled": {
+          "type": "boolean"
+         },
+         "family": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "enabled",
+         "family",
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "enabled": {
+           "type": "boolean"
+          },
+          "family": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "enabled",
+          "family",
+          "ok",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "enabled": true,
+      "family": "igmp",
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/multicast/proxy-routing"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/multicast/proxy/delete": {
+   "post": {
+    "operationId": "post_api_multicast_proxy_delete",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "downstream": {
+          "type": "integer"
+         },
+         "family": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "downstream",
+         "family",
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "deleted": {
+           "type": "boolean"
+          },
+          "downstream": {
+           "type": "integer"
+          },
+          "family": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "deleted",
+          "downstream",
+          "family",
+          "ok",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "before": [
+      {
+       "body": {
+        "downstream": 4,
+        "family": "igmp",
+        "protection": "disabled",
+        "target": {
+         "host": "192.0.2.10"
+        },
+        "upstream": 100000
+       },
+       "method": "POST",
+       "url": "/api/multicast/proxy"
+      }
+     ],
+     "body": {
+      "downstream": 4,
+      "family": "igmp",
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/multicast/proxy/delete"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/multicast/router-port": {
+   "post": {
+    "operationId": "post_api_multicast_router_port",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "family": {
+          "type": "string"
+         },
+         "ifIndex": {
+          "type": "integer"
+         },
+         "state": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         },
+         "vlan": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "family",
+         "ifIndex",
+         "state",
+         "target",
+         "vlan"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "family": {
+           "type": "string"
+          },
+          "ifIndex": {
+           "type": "integer"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "state": {
+           "type": "string"
+          },
+          "via": {
+           "type": "string"
+          },
+          "vlan": {
+           "type": "integer"
+          }
+         },
+         "required": [
+          "family",
+          "ifIndex",
+          "ok",
+          "refused",
+          "state",
+          "via",
+          "vlan"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "family": "ipv4",
+      "ifIndex": 4,
+      "state": "static",
+      "target": {
+       "host": "192.0.2.10"
+      },
+      "vlan": 11
+     },
+     "status": 200,
+     "url": "/api/multicast/router-port"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/multicast/unregistered": {
+   "post": {
+    "operationId": "post_api_multicast_unregistered",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "ifIndex": {
+          "type": "integer"
+         },
+         "mode": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "ifIndex",
+         "mode",
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ifIndex": {
+           "type": "integer"
+          },
+          "mode": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "ifIndex",
+          "mode",
+          "ok",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "ifIndex": 4,
+      "mode": "filtering",
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/multicast/unregistered"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
   "/api/cdp/status": {
    "post": {
     "operationId": "post_api_cdp_status",
@@ -34075,6 +35134,3466 @@
      },
      "status": 200,
      "url": "/api/snmp/filter/delete"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
+  "/api/ip-routing/status": {
+   "post": {
+    "operationId": "post_api_ip_routing_status",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "accessLists": {
+           "type": "array"
+          },
+          "arpProxy": {
+           "type": "boolean"
+          },
+          "ipdt": {
+           "properties": {
+            "autoSource": {
+             "properties": {
+              "ip": {
+               "type": "string"
+              },
+              "mask": {
+               "type": "string"
+              }
+             },
+             "required": [
+              "ip",
+              "mask"
+             ],
+             "type": [
+              "null",
+              "object"
+             ]
+            },
+            "enabled": {
+             "type": "boolean"
+            },
+            "hosts": {
+             "type": "array"
+            },
+            "hostsCapped": {
+             "type": "boolean"
+            },
+            "ports": {
+             "items": {
+              "properties": {
+               "apps": {
+                "type": "array"
+               },
+               "countSet": {
+                "type": "boolean"
+               },
+               "enabled": {
+                "type": "boolean"
+               },
+               "ifIndex": {
+                "type": "integer"
+               },
+               "intervalSet": {
+                "type": "boolean"
+               },
+               "maxHosts": {
+                "type": "integer"
+               },
+               "probeCount": {
+                "type": "integer"
+               },
+               "probeInterval": {
+                "type": "integer"
+               }
+              },
+              "required": [
+               "apps",
+               "countSet",
+               "enabled",
+               "ifIndex",
+               "intervalSet",
+               "maxHosts",
+               "probeCount",
+               "probeInterval"
+              ],
+              "type": "object"
+             },
+             "type": "array"
+            },
+            "probeCount": {
+             "type": "integer"
+            },
+            "probeDelay": {
+             "type": "integer"
+            },
+            "probeInterval": {
+             "type": "integer"
+            }
+           },
+           "required": [
+            "autoSource",
+            "enabled",
+            "hosts",
+            "hostsCapped",
+            "ports",
+            "probeCount",
+            "probeDelay",
+            "probeInterval"
+           ],
+           "type": "object"
+          },
+          "pbr": {
+           "properties": {
+            "bindings": {
+             "type": "array"
+            },
+            "maxRoutes": {
+             "type": "integer"
+            },
+            "routeMaps": {
+             "type": "array"
+            },
+            "routes": {
+             "type": "array"
+            }
+           },
+           "required": [
+            "bindings",
+            "maxRoutes",
+            "routeMaps",
+            "routes"
+           ],
+           "type": "object"
+          },
+          "rip": {
+           "properties": {
+            "advertise": {
+             "type": "boolean"
+            },
+            "defaultMetric": {
+             "type": "integer"
+            },
+            "defaultRoute": {
+             "type": "string"
+            },
+            "interfaces": {
+             "type": "array"
+            },
+            "peers": {
+             "type": "array"
+            },
+            "state": {
+             "type": "string"
+            },
+            "stats": {
+             "type": "array"
+            }
+           },
+           "required": [
+            "advertise",
+            "defaultMetric",
+            "defaultRoute",
+            "interfaces",
+            "peers",
+            "state",
+            "stats"
+           ],
+           "type": "object"
+          }
+         },
+         "required": [
+          "accessLists",
+          "arpProxy",
+          "ipdt",
+          "pbr",
+          "rip"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      }
+     },
+     "status": 200,
+     "url": "/api/ip-routing/status"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
+  "/api/rip/properties": {
+   "post": {
+    "operationId": "post_api_rip_properties",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "defaultRoute": {
+          "type": "boolean"
+         },
+         "state": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "rip": {
+           "properties": {
+            "advertise": {
+             "type": "boolean"
+            },
+            "defaultMetric": {
+             "type": "integer"
+            },
+            "defaultRoute": {
+             "type": "string"
+            },
+            "interfaces": {
+             "type": "array"
+            },
+            "peers": {
+             "type": "array"
+            },
+            "state": {
+             "type": "string"
+            },
+            "stats": {
+             "type": "array"
+            }
+           },
+           "required": [
+            "advertise",
+            "defaultMetric",
+            "defaultRoute",
+            "interfaces",
+            "peers",
+            "state",
+            "stats"
+           ],
+           "type": "object"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "ok",
+          "refused",
+          "rip",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "defaultRoute": true,
+      "state": "enable",
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/rip/properties"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/rip/interface": {
+   "post": {
+    "operationId": "post_api_rip_interface",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "ip": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ip": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "items": {
+            "type": "string"
+           },
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "ip",
+          "ok",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "ip": "192.0.2.253",
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/rip/interface"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/rip/interface/change": {
+   "post": {
+    "operationId": "post_api_rip_interface_change",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "ip": {
+          "type": "string"
+         },
+         "offset": {
+          "type": "integer"
+         },
+         "passive": {
+          "type": "boolean"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ip": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "ip",
+          "ok",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "before": [
+      {
+       "body": {
+        "ip": "192.0.2.253",
+        "target": {
+         "host": "192.0.2.10"
+        }
+       },
+       "method": "POST",
+       "url": "/api/rip/interface"
+      }
+     ],
+     "body": {
+      "ip": "192.0.2.253",
+      "offset": 3,
+      "passive": true,
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/rip/interface/change"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/rip/interface/delete": {
+   "post": {
+    "operationId": "post_api_rip_interface_delete",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "ip": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "deleted": {
+           "type": "boolean"
+          },
+          "ip": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "deleted",
+          "ip",
+          "ok",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "before": [
+      {
+       "body": {
+        "ip": "192.0.2.253",
+        "target": {
+         "host": "192.0.2.10"
+        }
+       },
+       "method": "POST",
+       "url": "/api/rip/interface"
+      }
+     ],
+     "body": {
+      "ip": "192.0.2.253",
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/rip/interface/delete"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/rip/clear-statistics": {
+   "post": {
+    "operationId": "post_api_rip_clear_statistics",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "cleared": {
+           "type": "boolean"
+          },
+          "ok": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "cleared",
+          "ok"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/rip/clear-statistics"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/arp-proxy": {
+   "post": {
+    "operationId": "post_api_arp_proxy",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "on": {
+          "type": "boolean"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ok": {
+           "type": "boolean"
+          },
+          "on": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "ok",
+          "on",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "on": true,
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      }
+     },
+     "status": 200,
+     "url": "/api/arp-proxy"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/access-list/rule": {
+   "post": {
+    "operationId": "post_api_access_list_rule",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "action": {
+          "type": "string"
+         },
+         "name": {
+          "type": "string"
+         },
+         "source": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "index": {
+           "type": "integer"
+          },
+          "name": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "source": {
+           "type": "string"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "index",
+          "name",
+          "ok",
+          "refused",
+          "source",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "action": "permit",
+      "name": "lab-std",
+      "source": "198.18.99.0/24",
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/access-list/rule"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/access-list/delete": {
+   "post": {
+    "operationId": "post_api_access_list_delete",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "name": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "deleted": {
+           "type": "boolean"
+          },
+          "name": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "deleted",
+          "name",
+          "ok",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "before": [
+      {
+       "body": {
+        "action": "permit",
+        "name": "lab-std",
+        "source": "198.18.99.0/24",
+        "target": {
+         "host": "192.0.2.10"
+        }
+       },
+       "method": "POST",
+       "url": "/api/access-list/rule"
+      }
+     ],
+     "body": {
+      "name": "lab-std",
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/access-list/delete"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/route-map": {
+   "post": {
+    "operationId": "post_api_route_map",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "acl": {
+          "type": "string"
+         },
+         "name": {
+          "type": "string"
+         },
+         "nextHop": {
+          "type": "string"
+         },
+         "seq": {
+          "type": "integer"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "name": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "seq": {
+           "type": "integer"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "name",
+          "ok",
+          "refused",
+          "seq",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "before": [
+      {
+       "body": {
+        "action": "permit",
+        "name": "lab-std",
+        "source": "198.18.99.0/24",
+        "target": {
+         "host": "192.0.2.10"
+        }
+       },
+       "method": "POST",
+       "url": "/api/access-list/rule"
+      }
+     ],
+     "body": {
+      "acl": "lab-std",
+      "name": "lab-map",
+      "nextHop": "192.0.2.254",
+      "seq": 10,
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/route-map"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/route-map/delete": {
+   "post": {
+    "operationId": "post_api_route_map_delete",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "name": {
+          "type": "string"
+         },
+         "seq": {
+          "type": "integer"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "deleted": {
+           "type": "boolean"
+          },
+          "name": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "seq": {
+           "type": "integer"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "deleted",
+          "name",
+          "ok",
+          "refused",
+          "seq",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "before": [
+      {
+       "body": {
+        "action": "permit",
+        "name": "lab-std",
+        "source": "198.18.99.0/24",
+        "target": {
+         "host": "192.0.2.10"
+        }
+       },
+       "method": "POST",
+       "url": "/api/access-list/rule"
+      },
+      {
+       "body": {
+        "acl": "lab-std",
+        "name": "lab-map",
+        "nextHop": "192.0.2.254",
+        "seq": 10,
+        "target": {
+         "host": "192.0.2.10"
+        }
+       },
+       "method": "POST",
+       "url": "/api/route-map"
+      }
+     ],
+     "body": {
+      "name": "lab-map",
+      "seq": 10,
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/route-map/delete"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/route-map/binding": {
+   "post": {
+    "operationId": "post_api_route_map_binding",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "ifIndex": {
+          "type": "integer"
+         },
+         "ipv4": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ifIndex": {
+           "type": "integer"
+          },
+          "ipv4": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "ifIndex",
+          "ipv4",
+          "ok",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "before": [
+      {
+       "body": {
+        "action": "permit",
+        "name": "lab-std",
+        "source": "198.18.99.0/24",
+        "target": {
+         "host": "192.0.2.10"
+        }
+       },
+       "method": "POST",
+       "url": "/api/access-list/rule"
+      },
+      {
+       "body": {
+        "acl": "lab-std",
+        "name": "lab-map",
+        "nextHop": "192.0.2.254",
+        "seq": 10,
+        "target": {
+         "host": "192.0.2.10"
+        }
+       },
+       "method": "POST",
+       "url": "/api/route-map"
+      }
+     ],
+     "body": {
+      "ifIndex": 100009,
+      "ipv4": "lab-map",
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/route-map/binding"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/ipdt": {
+   "post": {
+    "operationId": "post_api_ipdt",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "autoSource": {
+          "properties": {
+           "ip": {
+            "type": "string"
+           },
+           "mask": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "ip",
+           "mask"
+          ],
+          "type": "object"
+         },
+         "probeCount": {
+          "type": "integer"
+         },
+         "probeDelay": {
+          "type": "integer"
+         },
+         "probeInterval": {
+          "type": "integer"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "ok",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "probeCount": 5,
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      }
+     },
+     "status": 200,
+     "url": "/api/ipdt"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/ipdt/port": {
+   "post": {
+    "operationId": "post_api_ipdt_port",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "enabled": {
+          "type": "boolean"
+         },
+         "ifIndex": {
+          "type": "integer"
+         },
+         "maxHosts": {
+          "type": "integer"
+         },
+         "probeCount": {
+          "type": "integer"
+         },
+         "probeInterval": {
+          "type": "integer"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ifIndex": {
+           "type": "integer"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "ifIndex",
+          "ok",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "enabled": true,
+      "ifIndex": 4,
+      "maxHosts": 10,
+      "probeCount": 6,
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      }
+     },
+     "status": 200,
+     "url": "/api/ipdt/port"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/ipdt/clear": {
+   "post": {
+    "operationId": "post_api_ipdt_clear",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "ifIndex": {
+          "type": "integer"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "cleared": {
+           "type": "boolean"
+          },
+          "ifIndex": {
+           "type": "integer"
+          },
+          "ok": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "cleared",
+          "ifIndex",
+          "ok"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/ipdt/clear"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/dhcp-server/enable": {
+   "post": {
+    "operationId": "post_api_dhcp_server_enable",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "enabled": {
+          "type": "boolean"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "enabled": {
+           "type": "boolean"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "enabled",
+          "ok",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/dhcp-server/enable"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
+  "/api/dhcp-server/pool": {
+   "post": {
+    "operationId": "post_api_dhcp_server_pool",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "bootfile": {
+          "type": "string"
+         },
+         "dns": {
+          "type": "string"
+         },
+         "domain": {
+          "type": "string"
+         },
+         "end": {
+          "type": "string"
+         },
+         "lease": {
+          "type": "integer"
+         },
+         "mask": {
+          "type": "string"
+         },
+         "name": {
+          "type": "string"
+         },
+         "netbios": {
+          "type": "string"
+         },
+         "nextServer": {
+          "type": "string"
+         },
+         "nextServerName": {
+          "type": "string"
+         },
+         "nodeType": {
+          "type": "string"
+         },
+         "router": {
+          "type": "string"
+         },
+         "routerIp": {
+          "type": "string"
+         },
+         "start": {
+          "type": "string"
+         },
+         "subnet": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         },
+         "timeServer": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "end": {
+           "type": "string"
+          },
+          "name": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "optionsVia": {
+           "type": "string"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "start": {
+           "type": "string"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "end",
+          "name",
+          "ok",
+          "optionsVia",
+          "refused",
+          "start",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "bootfile": "",
+      "dns": "",
+      "domain": "",
+      "end": "198.51.100.50",
+      "lease": 86400,
+      "mask": "255.255.255.0",
+      "name": "office",
+      "netbios": "",
+      "nextServer": "",
+      "nextServerName": "",
+      "nodeType": "hybrid",
+      "router": "auto",
+      "routerIp": "",
+      "start": "198.51.100.10",
+      "subnet": "",
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      },
+      "timeServer": ""
+     },
+     "status": 200,
+     "url": "/api/dhcp-server/pool"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
+  "/api/dhcp-server/pool/change": {
+   "post": {
+    "operationId": "post_api_dhcp_server_pool_change",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "bootfile": {
+          "type": "string"
+         },
+         "dns": {
+          "type": "string"
+         },
+         "domain": {
+          "type": "string"
+         },
+         "end": {
+          "type": "string"
+         },
+         "lease": {
+          "type": [
+           "integer",
+           "null"
+          ]
+         },
+         "mask": {
+          "type": "string"
+         },
+         "name": {
+          "type": "string"
+         },
+         "netbios": {
+          "type": "string"
+         },
+         "nextServer": {
+          "type": "string"
+         },
+         "nextServerName": {
+          "type": "string"
+         },
+         "nodeType": {
+          "type": "string"
+         },
+         "router": {
+          "type": "string"
+         },
+         "routerIp": {
+          "type": "string"
+         },
+         "start": {
+          "type": "string"
+         },
+         "subnet": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         },
+         "timeServer": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "end": {
+           "type": "string"
+          },
+          "name": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "optionsVia": {
+           "type": "string"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "start": {
+           "type": "string"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "end",
+          "name",
+          "ok",
+          "optionsVia",
+          "refused",
+          "start",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "before": [
+      {
+       "body": {
+        "dns": "198.51.100.2",
+        "domain": "lab.test",
+        "end": "198.51.100.50",
+        "lease": 86400,
+        "mask": "255.255.255.0",
+        "name": "contract-pool",
+        "nodeType": "hybrid",
+        "router": "user",
+        "routerIp": "198.51.100.1",
+        "start": "198.51.100.10",
+        "target": {
+         "host": "192.0.2.10"
+        }
+       },
+       "method": "POST",
+       "url": "/api/dhcp-server/pool"
+      }
+     ],
+     "body": {
+      "bootfile": "",
+      "dns": "",
+      "domain": "",
+      "end": "198.51.100.60",
+      "lease": 86400,
+      "mask": "255.255.255.0",
+      "name": "contract-pool",
+      "netbios": "",
+      "nextServer": "",
+      "nextServerName": "",
+      "nodeType": "hybrid",
+      "router": "auto",
+      "routerIp": "",
+      "start": "198.51.100.10",
+      "subnet": "198.51.100.0",
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      },
+      "timeServer": ""
+     },
+     "status": 200,
+     "url": "/api/dhcp-server/pool/change"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
+  "/api/dhcp-server/pool/delete": {
+   "post": {
+    "operationId": "post_api_dhcp_server_pool_delete",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "name": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "name": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "name",
+          "ok",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "before": [
+      {
+       "body": {
+        "dns": "198.51.100.2",
+        "domain": "lab.test",
+        "end": "198.51.100.50",
+        "lease": 86400,
+        "mask": "255.255.255.0",
+        "name": "contract-pool",
+        "nodeType": "hybrid",
+        "router": "user",
+        "routerIp": "198.51.100.1",
+        "start": "198.51.100.10",
+        "target": {
+         "host": "192.0.2.10"
+        }
+       },
+       "method": "POST",
+       "url": "/api/dhcp-server/pool"
+      }
+     ],
+     "body": {
+      "name": "contract-pool",
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      }
+     },
+     "status": 200,
+     "url": "/api/dhcp-server/pool/delete"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
+  "/api/dhcp-server/excluded": {
+   "post": {
+    "operationId": "post_api_dhcp_server_excluded",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "end": {
+          "type": "string"
+         },
+         "start": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "end": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "start": {
+           "type": "string"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "end",
+          "ok",
+          "refused",
+          "start",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "end": "198.51.100.25",
+      "start": "198.51.100.20",
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      }
+     },
+     "status": 200,
+     "url": "/api/dhcp-server/excluded"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
+  "/api/dhcp-server/excluded/delete": {
+   "post": {
+    "operationId": "post_api_dhcp_server_excluded_delete",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "end": {
+          "type": "string"
+         },
+         "start": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "end": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "start": {
+           "type": "string"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "end",
+          "ok",
+          "refused",
+          "start",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "before": [
+      {
+       "body": {
+        "end": "198.51.100.25",
+        "start": "198.51.100.20",
+        "target": {
+         "host": "192.0.2.10"
+        }
+       },
+       "method": "POST",
+       "url": "/api/dhcp-server/excluded"
+      }
+     ],
+     "body": {
+      "end": "198.51.100.25",
+      "start": "198.51.100.20",
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/dhcp-server/excluded/delete"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
+  "/api/dhcp-server/host": {
+   "post": {
+    "operationId": "post_api_dhcp_server_host",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "bootfile": {
+          "type": "string"
+         },
+         "clientName": {
+          "type": "string"
+         },
+         "dns": {
+          "type": "string"
+         },
+         "domain": {
+          "type": "string"
+         },
+         "id": {
+          "type": "string"
+         },
+         "idType": {
+          "type": "string"
+         },
+         "ip": {
+          "type": "string"
+         },
+         "mask": {
+          "type": "string"
+         },
+         "name": {
+          "type": "string"
+         },
+         "netbios": {
+          "type": "string"
+         },
+         "nextServer": {
+          "type": "string"
+         },
+         "nextServerName": {
+          "type": "string"
+         },
+         "nodeType": {
+          "type": "string"
+         },
+         "router": {
+          "type": "string"
+         },
+         "routerIp": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         },
+         "timeServer": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ip": {
+           "type": "string"
+          },
+          "name": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "optionsVia": {
+           "type": "string"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "ip",
+          "name",
+          "ok",
+          "optionsVia",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "bootfile": "",
+      "clientName": "",
+      "dns": "",
+      "domain": "",
+      "id": "00:11:22:33:44:55",
+      "idType": "mac",
+      "ip": "198.51.100.30",
+      "mask": "255.255.255.0",
+      "name": "printer",
+      "netbios": "",
+      "nextServer": "",
+      "nextServerName": "",
+      "nodeType": "hybrid",
+      "router": "auto",
+      "routerIp": "",
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      },
+      "timeServer": ""
+     },
+     "status": 200,
+     "url": "/api/dhcp-server/host"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
+  "/api/dhcp-server/host/change": {
+   "post": {
+    "operationId": "post_api_dhcp_server_host_change",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "clientName": {
+          "type": "string"
+         },
+         "id": {
+          "type": "string"
+         },
+         "idType": {
+          "type": "string"
+         },
+         "ip": {
+          "type": "string"
+         },
+         "mask": {
+          "type": "string"
+         },
+         "name": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ip": {
+           "type": "string"
+          },
+          "name": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "optionsVia": {
+           "type": "string"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "ip",
+          "name",
+          "ok",
+          "optionsVia",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "before": [
+      {
+       "body": {
+        "clientName": "printer",
+        "id": "00:11:22:33:44:55",
+        "idType": "mac",
+        "ip": "198.51.100.30",
+        "mask": "255.255.255.0",
+        "name": "contract-host",
+        "target": {
+         "host": "192.0.2.10"
+        }
+       },
+       "method": "POST",
+       "url": "/api/dhcp-server/host"
+      }
+     ],
+     "body": {
+      "clientName": "printer",
+      "id": "00:11:22:33:44:55",
+      "idType": "mac",
+      "ip": "198.51.100.31",
+      "mask": "255.255.255.0",
+      "name": "contract-host",
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/dhcp-server/host/change"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
+  "/api/dhcp-server/host/delete": {
+   "post": {
+    "operationId": "post_api_dhcp_server_host_delete",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "name": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "name": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "name",
+          "ok",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "before": [
+      {
+       "body": {
+        "clientName": "printer",
+        "id": "00:11:22:33:44:55",
+        "idType": "mac",
+        "ip": "198.51.100.30",
+        "mask": "255.255.255.0",
+        "name": "contract-host",
+        "target": {
+         "host": "192.0.2.10"
+        }
+       },
+       "method": "POST",
+       "url": "/api/dhcp-server/host"
+      }
+     ],
+     "body": {
+      "name": "contract-host",
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/dhcp-server/host/delete"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
+  "/api/dhcp-server/option": {
+   "post": {
+    "operationId": "post_api_dhcp_server_option",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "code": {
+          "type": "integer"
+         },
+         "description": {
+          "type": "string"
+         },
+         "pool": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         },
+         "type": {
+          "type": "string"
+         },
+         "value": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "code": {
+           "type": "integer"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "pool": {
+           "type": "string"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "value": {
+           "type": "string"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "code",
+          "ok",
+          "pool",
+          "refused",
+          "value",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "before": [
+      {
+       "body": {
+        "dns": "198.51.100.2",
+        "domain": "lab.test",
+        "end": "198.51.100.50",
+        "lease": 86400,
+        "mask": "255.255.255.0",
+        "name": "contract-pool",
+        "nodeType": "hybrid",
+        "router": "user",
+        "routerIp": "198.51.100.1",
+        "start": "198.51.100.10",
+        "target": {
+         "host": "192.0.2.10"
+        }
+       },
+       "method": "POST",
+       "url": "/api/dhcp-server/pool"
+      }
+     ],
+     "body": {
+      "code": 150,
+      "description": "TFTP server",
+      "pool": "contract-pool",
+      "target": {
+       "host": "192.0.2.10"
+      },
+      "type": "ip-list",
+      "value": "198.51.100.6"
+     },
+     "status": 200,
+     "url": "/api/dhcp-server/option"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
+  "/api/dhcp-server/option/delete": {
+   "post": {
+    "operationId": "post_api_dhcp_server_option_delete",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "code": {
+          "type": "integer"
+         },
+         "pool": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "code": {
+           "type": "integer"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "pool": {
+           "type": "string"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "code",
+          "ok",
+          "pool",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "before": [
+      {
+       "body": {
+        "dns": "198.51.100.2",
+        "domain": "lab.test",
+        "end": "198.51.100.50",
+        "lease": 86400,
+        "mask": "255.255.255.0",
+        "name": "contract-pool",
+        "nodeType": "hybrid",
+        "router": "user",
+        "routerIp": "198.51.100.1",
+        "start": "198.51.100.10",
+        "target": {
+         "host": "192.0.2.10"
+        }
+       },
+       "method": "POST",
+       "url": "/api/dhcp-server/pool"
+      },
+      {
+       "body": {
+        "code": 150,
+        "description": "TFTP server",
+        "pool": "contract-pool",
+        "target": {
+         "host": "192.0.2.10"
+        },
+        "type": "ip-list",
+        "value": "198.51.100.6"
+       },
+       "method": "POST",
+       "url": "/api/dhcp-server/option"
+      }
+     ],
+     "body": {
+      "code": 150,
+      "pool": "contract-pool",
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/dhcp-server/option/delete"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
+  "/api/dhcp-server/binding/delete": {
+   "post": {
+    "operationId": "post_api_dhcp_server_binding_delete",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "ip": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ip": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "ip",
+          "ok",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "ip": "198.51.100.40",
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/dhcp-server/binding/delete",
+     "varbinds": [
+      [
+       "1.3.6.1.4.1.9.6.1.101.38.45.1.2.198.51.100.40",
+       64,
+       "255.255.255.0"
+      ],
+      [
+       "1.3.6.1.4.1.9.6.1.101.38.45.1.3.198.51.100.40",
+       4,
+       {
+        "$buf": "001122334466"
+       }
+      ],
+      [
+       "1.3.6.1.4.1.9.6.1.101.38.45.1.4.198.51.100.40",
+       2,
+       1
+      ],
+      [
+       "1.3.6.1.4.1.9.6.1.101.38.45.1.6.198.51.100.40",
+       2,
+       3
+      ],
+      [
+       "1.3.6.1.4.1.9.6.1.101.38.45.1.7.198.51.100.40",
+       66,
+       120
+      ],
+      [
+       "1.3.6.1.4.1.9.6.1.101.38.45.1.10.198.51.100.40",
+       2,
+       1
+      ],
+      [
+       "1.3.6.1.4.1.9.6.1.101.38.45.1.11.198.51.100.40",
+       66,
+       86400
+      ],
+      [
+       "1.3.6.1.4.1.9.6.1.101.38.45.1.12.198.51.100.40",
+       2,
+       2
+      ]
+     ]
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
+  "/api/dhcp-server/option82": {
+   "post": {
+    "operationId": "post_api_dhcp_server_option82",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "circuitId": {
+          "type": "string"
+         },
+         "insertion": {
+          "type": "boolean"
+         },
+         "remoteId": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         },
+         "tokenFormat": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "circuitId": {
+           "type": "string"
+          },
+          "insertion": {
+           "type": "boolean"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "remoteId": {
+           "type": "string"
+          },
+          "tokenFormat": {
+           "type": "string"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "ok",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "circuitId": "$int-ifindex$$vlan-id$",
+      "insertion": true,
+      "remoteId": "$switch-mac$",
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/dhcp-server/option82"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
+  "/api/udp-relay": {
+   "post": {
+    "operationId": "post_api_udp_relay",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "destination": {
+          "type": "string"
+         },
+         "port": {
+          "type": "integer"
+         },
+         "source": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "destination": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "port": {
+           "type": "integer"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "source": {
+           "type": "string"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "destination",
+          "ok",
+          "port",
+          "refused",
+          "source",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "destination": "198.51.100.9",
+      "port": 37,
+      "source": "255.255.255.255",
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      }
+     },
+     "status": 200,
+     "url": "/api/udp-relay"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
+  "/api/udp-relay/delete": {
+   "post": {
+    "operationId": "post_api_udp_relay_delete",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "destination": {
+          "type": "string"
+         },
+         "port": {
+          "type": "integer"
+         },
+         "source": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "destination": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "port": {
+           "type": "integer"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "source": {
+           "type": "string"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "destination",
+          "ok",
+          "port",
+          "refused",
+          "source",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "before": [
+      {
+       "body": {
+        "destination": "198.51.100.9",
+        "port": 37,
+        "source": "all",
+        "target": {
+         "host": "192.0.2.10"
+        }
+       },
+       "method": "POST",
+       "url": "/api/udp-relay"
+      }
+     ],
+     "body": {
+      "destination": "198.51.100.9",
+      "port": 37,
+      "source": "255.255.255.255",
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      }
+     },
+     "status": 200,
+     "url": "/api/udp-relay/delete"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
+  "/api/dhcp-server/status": {
+   "post": {
+    "operationId": "post_api_dhcp_server_status",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "bindings": {
+           "items": {
+            "properties": {
+             "age": {
+              "description": "Only seen as null in the samples, so its type is not described yet."
+             },
+             "id": {
+              "type": "string"
+             },
+             "idType": {
+              "type": "string"
+             },
+             "ip": {
+              "type": "string"
+             },
+             "lease": {
+              "description": "Only seen as null in the samples, so its type is not described yet."
+             },
+             "state": {
+              "description": "Only seen as null in the samples, so its type is not described yet."
+             },
+             "type": {
+              "type": "string"
+             }
+            },
+            "required": [
+             "age",
+             "id",
+             "idType",
+             "ip",
+             "lease",
+             "state",
+             "type"
+            ],
+            "type": "object"
+           },
+           "type": "array"
+          },
+          "codeTypes": {
+           "additionalProperties": {
+            "type": "string"
+           },
+           "type": "object"
+          },
+          "excluded": {
+           "items": {
+            "properties": {
+             "end": {
+              "type": "string"
+             },
+             "start": {
+              "type": "string"
+             }
+            },
+            "required": [
+             "end",
+             "start"
+            ],
+            "type": "object"
+           },
+           "type": "array"
+          },
+          "hosts": {
+           "items": {
+            "properties": {
+             "clientName": {
+              "type": "string"
+             },
+             "id": {
+              "type": "string"
+             },
+             "idType": {
+              "type": "string"
+             },
+             "ip": {
+              "type": "string"
+             },
+             "mask": {
+              "type": "string"
+             },
+             "name": {
+              "type": "string"
+             },
+             "options": {
+              "properties": {
+               "autoRouter": {
+                "type": "boolean"
+               },
+               "bootfile": {
+                "type": "string"
+               },
+               "dns": {
+                "type": "array"
+               },
+               "domain": {
+                "type": "string"
+               },
+               "netbios": {
+                "type": "array"
+               },
+               "nextServer": {
+                "type": "string"
+               },
+               "nextServerName": {
+                "type": "string"
+               },
+               "nodeType": {
+                "type": "string"
+               },
+               "routers": {
+                "type": "array"
+               },
+               "timeServers": {
+                "type": "array"
+               }
+              },
+              "required": [
+               "autoRouter",
+               "bootfile",
+               "dns",
+               "domain",
+               "netbios",
+               "nextServer",
+               "nextServerName",
+               "nodeType",
+               "routers",
+               "timeServers"
+              ],
+              "type": "object"
+             }
+            },
+            "required": [
+             "clientName",
+             "id",
+             "idType",
+             "ip",
+             "mask",
+             "name",
+             "options"
+            ],
+            "type": "object"
+           },
+           "type": "array"
+          },
+          "option82": {
+           "properties": {
+            "circuitId": {
+             "type": "string"
+            },
+            "circuitIdLength": {
+             "type": "integer"
+            },
+            "insertion": {
+             "type": "boolean"
+            },
+            "remoteId": {
+             "type": "string"
+            },
+            "remoteIdLength": {
+             "type": "integer"
+            },
+            "tokenFormat": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "circuitId",
+            "circuitIdLength",
+            "insertion",
+            "remoteId",
+            "remoteIdLength",
+            "tokenFormat"
+           ],
+           "type": "object"
+          },
+          "options": {
+           "type": "array"
+          },
+          "pools": {
+           "items": {
+            "properties": {
+             "end": {
+              "type": "string"
+             },
+             "lease": {
+              "type": "integer"
+             },
+             "leased": {
+              "description": "Only seen as null in the samples, so its type is not described yet."
+             },
+             "mask": {
+              "type": "string"
+             },
+             "name": {
+              "type": "string"
+             },
+             "options": {
+              "properties": {
+               "autoRouter": {
+                "type": "boolean"
+               },
+               "bootfile": {
+                "type": "string"
+               },
+               "dns": {
+                "type": "array"
+               },
+               "domain": {
+                "type": "string"
+               },
+               "netbios": {
+                "type": "array"
+               },
+               "nextServer": {
+                "type": "string"
+               },
+               "nextServerName": {
+                "type": "string"
+               },
+               "nodeType": {
+                "type": "string"
+               },
+               "routers": {
+                "type": "array"
+               },
+               "timeServers": {
+                "type": "array"
+               }
+              },
+              "required": [
+               "autoRouter",
+               "bootfile",
+               "dns",
+               "domain",
+               "netbios",
+               "nextServer",
+               "nextServerName",
+               "nodeType",
+               "routers",
+               "timeServers"
+              ],
+              "type": "object"
+             },
+             "start": {
+              "type": "string"
+             }
+            },
+            "required": [
+             "end",
+             "lease",
+             "leased",
+             "mask",
+             "name",
+             "options",
+             "start"
+            ],
+            "type": "object"
+           },
+           "type": "array"
+          },
+          "relays": {
+           "items": {
+            "properties": {
+             "destination": {
+              "type": "string"
+             },
+             "port": {
+              "type": "integer"
+             },
+             "source": {
+              "type": "string"
+             }
+            },
+            "required": [
+             "destination",
+             "port",
+             "source"
+            ],
+            "type": "object"
+           },
+           "type": "array"
+          },
+          "server": {
+           "properties": {
+            "enabled": {
+             "type": "boolean"
+            },
+            "maxClients": {
+             "type": "integer"
+            },
+            "supported": {
+             "type": "boolean"
+            }
+           },
+           "required": [
+            "enabled",
+            "maxClients",
+            "supported"
+           ],
+           "type": "object"
+          }
+         },
+         "required": [
+          "bindings",
+          "codeTypes",
+          "excluded",
+          "hosts",
+          "option82",
+          "options",
+          "pools",
+          "relays",
+          "server"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      }
+     },
+     "status": 200,
+     "url": "/api/dhcp-server/status"
     },
     "x-verified": true,
     "x-writes-switch": false

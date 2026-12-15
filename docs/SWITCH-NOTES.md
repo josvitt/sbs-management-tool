@@ -2339,6 +2339,188 @@ gi1/0/4 (10 of 10 checks, RESTORED OK, unsaved 2 before and after, nothing saved
 - Running shows `no cdp enable` and `no cdp log mismatch duplex|native|voip`
   under the interface for the settings that differ from the default.
 
+## DHCP Server, Option 82 and UDP Relay pages (`reads/dhcpserver.go`, `49-dhcp-server.js`)
+
+Decoded on .253 (C1300-24MGP-4X, 4.1.9.92) on 15 Dec 2026 with the
+`dhcpsrv-probe` and `dhcp-server-pages` lab tests, all in 198.51.100.0/24
+(a documentation range) so nothing was handed out on the lab network.
+
+- The DHCP server lives in rsDHCP (`…101.38`): `rlDhcpSrvEnable` `.30.0`,
+  `rlDhcpSrvExists` `.31.0`, `rlDhcpSrvMaxNumOfClients` `.33.0` (1024 on .253).
+  Turning it on is refused while any interface is a DHCP client: "DHCP server
+  cannot be configured. To enable the DHCP server, remove DHCP clients on all
+  interfaces." The lab's management address comes by DHCP, so the test only
+  proves the refusal reaches the page; it never changes the client.
+- Every table here is indexed by a name, length-prefixed (`NameIndex`).
+  The switch answers GETNEXT on these tables out of OID order (a walk of the
+  pool table after a CLI change returned one excluded range's first column
+  and missed a pool), so the app reads them with `looseRows`: a GETNEXT chain
+  that keeps every row it has not seen and stops on a repeat, then a GET of
+  the columns.
+- Network pools are `rlDhcpSrvDynamicTable` (`.46.1`): 2 from, 3 to, 4 mask,
+  5 lease (Gauge32 seconds, 4294967295 is infinite), 9 the options row's name,
+  10 RowStatus, 13 addresses in use. createAndGo works with the range in the
+  same PDU.
+- An excluded range is a row of the same table named
+  `<start>-<end>`, lease 0 and mask 255.255.255.255; that is how the CLI's
+  `ip dhcp excluded-address` shows over SNMP. The app makes them the same way,
+  and running then shows `ip dhcp excluded-address <start> <end>`.
+- A pool's or host's options are `rlDhcpSrvConfParamsTable` (`.47.1`) under the
+  same name: 2 next server, 3 its name, 4 boot file, 5 routers, 6 time
+  servers, 7 DNS, 8 domain, 9 NetBIOS servers, 10 node type (1 b, 2 p, 4 m,
+  8 h; 8 is the default), 14 RowStatus, 15 auto default router (1 on). The
+  address lists are text with `;` between. The row must be made (createAndGo
+  alone) before its pool or host, and its routers are refused ("Pool name X
+  is not exist") until the pool or host exists, so the app makes the row,
+  then the pool, then sets the options; if the options fail a new pool goes
+  again with its row. A CLI-made pool with a router still reads auto default
+  router 1.
+- Static hosts and bindings are `rlDhcpSrvIpAddrTable` (`.45.1`, index the
+  address): mechanism (col 6) 1 static, 2 automatic, 3 dynamic; a static host
+  has its name in col 8 (pool) and col 9 (options row), identifier type 1 MAC
+  (col 3, 6 bytes) or 2 client identifier, lease col 11, state col 12, age
+  col 7. Changing a host's address makes the new row before the old one goes.
+- Pool options are `rlDhcpSrvOptionParamsTable` (`.57.1`, index name then
+  code): 3 type (1 boolean, 2 integer, 3 ASCII, 4 IP, 5 hex, 6 IP list),
+  4 value as text, 5 description, 6 RowStatus. The switch fixes the type of
+  the well-known codes (`dsrvCodeTypes`, from the survey); option 150 must be
+  an IP list ("code 150 must be from other type"), and the page offers only
+  the allowed type.
+- UDP relay is `rsUdpRelayTable` (`…101.42.1.1`, index port, source, then
+  destination). "All IP interfaces" is the source 255.255.255.255. Only
+  createAndGo with `rsUdpRelayUserInfo` (col 5) = 0 in the same PDU is taken.
+  Running shows `ip helper-address all <dest> <port>`; `no ip helper-address
+  all <dest> <port>` did not remove it on 4.1.9.92, destroying the row does.
+  Ports 67 and 68 belong to DHCP Relay and the app refuses them.
+- Option 82: `rlIpDhcpOpt82InsertionEnable` (`…101.112.1.8.0`) and row 1 of
+  `rlIpDhcpOpt82SuboptionConfigTable` (`.112.5.2.1`): 2 and 4 the circuit-ID
+  and remote-ID payload lengths (the switch works them out), 3 and 5 the
+  templates (`$int-ifindex$$vlan-id$` and the like), 6 numeric token format
+  1 hex, 2 ASCII. Running shows `ip dhcp information option …` lines.
+
+## Multicast pages (`reads/multicast.go`, `multicast_router.go`, `49-multicast.js`)
+
+Properties, Multicast Router Port, Forward All, Unregistered Multicast, IGMP
+and MLD Interface Settings and IGMP and MLD Proxy. Decoded on .253
+(C1300-24MGP-4X, 4.1.9.92) on 15 Dec 2026 with the `multicast-probe` read-out,
+all over SNMP, put back each time.
+
+- Bridge Multicast Filtering Status is `rlMacMulticastEnable` (`…101.55.1.0`,
+  1 on, 2 off); running shows `bridge multicast filtering`.
+- Each VLAN's forwarding method is `rlBrgMulticastInetManagerTable`
+  (`…101.117.2.1`, INDEX {1 IPv4 | 2 IPv6, VLAN}), column 3: 1 MAC group,
+  2 IP group, 3 source specific IP group. A plain SET works; running shows
+  `bridge multicast mode ipv4-group` under the VLAN and
+  `bridge multicast ipv6 mode ip-src-group`. Column 4 (in use) reads 3 on every
+  VLAN while filtering is off, so the pages don't show it. The older table
+  `…117.1.1` mirrors IPv4.
+- Multicast router ports are `rlIgmpMldSnoopVlanTable` (`…101.55.5.5.1`, same
+  index): column 10 learned, 11 static, 12 forbidden. The switch sends empty
+  lists; a one-byte SET is taken and reads back 126 bytes. A port leaves one
+  list before it joins the other.
+- Forward All is `dot1qForwardAllTable` (Q-BRIDGE `…17.7.1.2.4.1`, by VLAN):
+  column 1 every Forward All port (read-only, a static port shows there too),
+  2 static, 3 forbidden.
+- Unregistered Multicast is `rlMacMulticastUnregFilterEnable`
+  (`…101.55.4.1.0`): one 126-byte port list, a bit set for Filtering.
+- The IGMP and MLD router settings are MGMD-STD-MIB's
+  `mgmdRouterInterfaceTable` (`1.3.6.1.2.1.185.1.2.1`, INDEX {ifIndex,
+  1 IGMP | 2 MLD}). The switch has rows only for an interface whose settings
+  were set (CLI `ip igmp …` lines make them too); every other interface runs
+  the defaults. createAndGo alone makes a row with the defaults: query interval
+  125 s (column 4), version 3 (6), max response 100 tenths (7), no proxy (12),
+  robustness 2 (14), last member interval 10 tenths (15). Each column takes a
+  Gauge SET. The version is RFC 5519's: an MLD row's 2 is MLDv1 and 3 MLDv2.
+  Destroy (6) removes the row. The app makes the row first when the interface
+  has none and destroys it again if the settings are refused.
+- The proxy is on while `rlIpmRouterEnable` (`…101.46.1.0`; MLD
+  `rlIpmv6RouterEnable` `.46.8.0`) is 3 (igmp-proxy; 1 off, 2 PIM). A
+  downstream interface is a router row whose column 12 names the upstream
+  ifIndex: createAndGo with column 12 in one PDU works, 12 = 0 takes it out.
+  Its Downstream Protection is `rlMgmdInterfaceExtTable` (`…101.225.1.1`, same
+  index) column 18: -1 use global, 1 enabled, 2 disabled; it reads -1 again
+  once the upstream is cleared.
+- Not in 4.1.9.92's agent (noSuchObject): the global Downstream Protection and
+  SSM settings (`…225.2` to `.5`), the Multicast TTL Threshold and the IPv4
+  and IPv6 MRoute tables. The pages say so instead of showing them.
+- A VLAN's ifIndex is 99999 + the VLAN ID (VLAN 1 is 100000), as elsewhere.
+
+## IPv4 routing pages (`reads/iprouting.go`, `49-iprouting.js`)
+
+RIPv2, Access List, ARP Proxy, Policy Based Routing and IPDT. Seen on .253
+(C1300-24MGP-4X, 4.1.9.92) by `iprouting-probe` on 15 Dec 2026, and in the
+OID survey of 11-12 Dec 2026.
+
+- As found: RIP off (`rsRipEnable` 2), ARP proxy off (`rsArpProxy` 2),
+  `ipLeakStaticToRip` 2, IPDT on globally (`.251.1` 1) with probe count 3,
+  interval 30 s, delay 0, `rsMaxIpv4PbrRoutes` 12. The RIP, standard access
+  list, route map, PBR, IPDT auto source and IPDT mapping tables were empty.
+  `rlIpStdAclFreeAceIndex` was 18 on 11 Dec and 21 on 15 Dec.
+- IPDT globals (`.251.2`, `.3`, `.4`) each take a plain SET (5, 90, 7 tried) and
+  read back.
+- IPDT per port (`.251.6.1`, ifIndex): enabled (col 2, TruthValue), maximum hosts
+  (3), probe count (4) and interval (6) went in one PDU and read back, with the
+  "user defined" columns 5 and 7 turning to 1. Writing -1 to count and interval
+  puts the port back on the global values: the switch then reads back the
+  global value itself in 4 and 6 (not -1) and 2 in 5 and 7. Columns 4 and 6
+  hold the effective value, so the app shows "global" from 5 and 7.
+- IPDT auto source (`.251.5.1`, row 1): a createAndGo with 198.18.99.5 and
+  0.0.0.255 is refused, WrongValue on the mask column: "The mask must be
+  contiguous from the high order bit. eg 0.0.0.1 255.255.255.0". The GUI calls
+  the field a wildcard mask, but the switch takes a network mask
+  (255.255.255.0). The app refuses a non-contiguous mask before the switch.
+  The address is a fallback host part: 198.18.99.5 / 255.255.255.0 made the row
+  and read back as 0.0.0.5 (column 3 00000005), shown in the running config as
+  `ip device tracking probe auto-source fallback 0.0.0.5 255.255.255.0
+  override`; 0.0.0.1 read back as 0.0.0.1. The app sends only the bits outside
+  the mask and the page says so.
+- ARP proxy: `rsArpProxy` 1 (on) and 2 (off) both take a plain SET.
+- Rows the switch made from its own command line (15 Dec 2026, VLAN 3999 with
+  198.18.99.1/24). The C1300 CLI's standard list is one line a rule,
+  `ip access-list NAME {permit|deny} {a.b.c.d[/len] | any}` (no wildcard
+  form); a route map is `route-map NAME [SEQ]` (no permit or deny word); RIP
+  filtering is `ip rip distribute-list access NAME {in|out}`. The forms
+  `ip access-list NAME` + sub-mode rules and `route-map NAME permit 10` are
+  refused, as is `no ip policy route-map NAME` (use it without the name).
+- Standard list (`rlIpStdAclTable` .207.1.1, index name length first, then
+  the rule number): `permit 198.18.99.0/24` read class 2 (IPv4), type 1,
+  address c6126300, length 24, destination class 1 (any), destination
+  length 32, action 2, status 1. `deny 198.18.98.7` read length 32, action 1.
+  `deny any` read class 1, type 1, address 00000000, length 0. Rule numbers
+  come from one counter for every list (`rlIpStdAclFreeAceIndex` went 21 to
+  25 for four rules) and give the rules' order.
+- Route map (`rlRouteMapPbrTable` .227.1.1, index name, sequence, address
+  type 1): type 1, the extended list's name, next hop type 1 and address
+  (c6126302), next hop ifIndex 0, status 1. The PBR binding
+  (`rlPBRTable` .228.1.1, index ifIndex 103998 = VLAN 3999, type 1) named the
+  route map and read status 3 (interface down: VLAN 3999 had no port up). The
+  policy route (`rlPBRInfoTable` .228.2.1, index type, ifIndex, route map
+  name, sequence) named the list, the next hop and next hop status 3.
+- RIP: `network 198.18.99.1` made the rip2IfConf row at 198.18.99.1 (auth 1
+  none, key empty, receive 2) and the rsRip2 row (admin status 1). `ip rip
+  passive-interface` reads as rip2IfConfSend 1 (doNotSend); `ip rip offset 3`
+  as rsRip2 column 2 = 3; `ip rip default-information originate 2` as rsRip2
+  column 9 = 3 (enabled) with rip2IfConfDefaultMetric 2; the distribute
+  lists as columns 5 and 6 = 2 (access list) with the names in 7 and 8.
+  `default-information originate` set rlRip2GlobalDefInfOriginate to 2 and
+  `default-metric 3` set rlRip2RedistDefaultMetric to 3. rip2IfStat's only
+  row was indexed by another of the switch's addresses (192.168.98.253), not
+  the RIP interface; the app shows the rows as the switch indexes them.
+- RIP redistribution: `redistribute static metric transparent` and
+  `redistribute connected metric 5` changed none of rlRip2RedistConnected,
+  ...ConnectedTransparent, ...ConnectedMetric, ...StaticTransparent or
+  ipLeakStaticToRip. A SET of each of those was taken and read back, but the
+  running configuration did not change (it showed `redistribute connected
+  metric 3` throughout). A SET of rlRip2RedistDefaultMetric to 9 failed with
+  CommitFailed while RIP was on. The MIB supports these; the switch neither
+  reports nor applies them over SNMP; cause unknown. The app shows the
+  default metric read-only and redistribution as not reported.
+- RIP put-back order: with RIP already off, a SET of
+  rlRip2GlobalDefInfOriginate back to 1 was refused ("SSD: Access is not
+  allowed, Permit Access on current management channel is lower then
+  plaintext"). The app changes RIP's state last when it turns RIP off, and
+  that order put both back.
+
 ## LLDP pages (`reads/lldp.go`, `49-lldp.js`)
 
 LLDP MED Port Settings, LLDP Port Status and LLDP Local Information.

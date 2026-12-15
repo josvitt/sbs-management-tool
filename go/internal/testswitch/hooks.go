@@ -59,6 +59,10 @@ func refuse(vbs []Varbind) string {
 		if tftpRe.MatchString(vb.OID) && isNum(vb.Value, 3) {
 			return "InconsistentValue: the recorded switch sends no files over TFTP"
 		}
+		if vb.OID == ipdtAutoMask && !contiguous(vb.Value.Bytes) {
+			// As .253 did on 15 Dec 2026 to 0.0.0.255.
+			return "WrongValue: Error: The mask must be contiguous from the high order bit. eg 0.0.0.1 255.255.255.0"
+		}
 	}
 	return ""
 }
@@ -67,6 +71,7 @@ func afterSet(s *Switch, vbs []Varbind) {
 	s.pnpAfterSet(vbs)
 	s.sshKeysAfterSet(vbs)
 	s.certsAfterSet(vbs)
+	s.mgmdAfterSet(vbs)
 	s.advsecAfterSet(vbs)
 	for _, vb := range vbs {
 		if vb.OID == sntpRestore && isNum(vb.Value, 1) {
@@ -75,6 +80,7 @@ func afterSet(s *Switch, vbs []Varbind) {
 		s.relayAfterSet(vb)
 		s.qosFreeAfterSet(vb)
 		s.mstpAfterSet(vb)
+		s.ipdtAfterSet(vb)
 		s.ipAddrAfterSet(vb)
 		s.smartportAfterSet(vb)
 		if t := trRe.FindStringSubmatch(vb.OID); t != nil && isNum(vb.Value, 4) {
@@ -410,6 +416,50 @@ func (s *Switch) qosFreeAfterSet(vb Varbind) {
 	if v, ok := s.get(oid); ok && v.Num() <= ix {
 		s.put(oid, integer(ix+1))
 	}
+}
+
+// IP device tracking on a port, as .253 did it on 15 Dec 2026: a probe
+// count (column 4) or interval (6) of -1 takes the global value and clears
+// the column after it ("user defined", 2); any other value sets it (1).
+const (
+	ipdtRoot     = "1.3.6.1.4.1.9.6.1.101.251"
+	ipdtAutoMask = ipdtRoot + ".5.1.5.1"
+)
+
+var ipdtPortRe = regexp.MustCompile(`^1\.3\.6\.1\.4\.1\.9\.6\.1\.101\.251\.6\.1\.([46])\.(\d+)$`)
+
+func (s *Switch) ipdtAfterSet(vb Varbind) {
+	m := ipdtPortRe.FindStringSubmatch(vb.OID)
+	if m == nil {
+		return
+	}
+	set, global := "5", ipdtRoot+".2.0"
+	if m[1] == "6" {
+		set, global = "7", ipdtRoot+".3.0"
+	}
+	if vb.Value.Num() == -1 {
+		if g, ok := s.get(global); ok {
+			s.put(vb.OID, integer(g.Num()))
+		}
+		s.put(ipdtRoot+".6.1."+set+"."+m[2], integer(2))
+		return
+	}
+	s.put(ipdtRoot+".6.1."+set+"."+m[2], integer(1))
+}
+
+// contiguous: a network mask whose ones all come first (255.255.255.0).
+func contiguous(b []byte) bool {
+	zero := false
+	for _, x := range b {
+		for i := 7; i >= 0; i-- {
+			if x&(1<<i) == 0 {
+				zero = true
+			} else if zero {
+				return false
+			}
+		}
+	}
+	return len(b) == 4
 }
 
 // rsIpAdEntStatus (CISCOSB-ip, rsIpAddressTable) set to invalid(2) takes

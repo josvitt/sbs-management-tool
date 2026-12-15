@@ -236,6 +236,16 @@
     { key: 'multicast', title: 'IGMP and MLD Snooping', page: 'mcast', needs: () => true,
       pages: { mcast: { title: 'IGMP Snooping', hideRows: ['g:mld'] },
         mld: { title: 'MLD Snooping', hideRows: ['g:igmp', 'g:querier'] } } },
+    // Properties, Multicast Router Port, Forward All and Unregistered
+    // Multicast, from the `mcastcfg` reader (49-multicast.js).
+    { key: 'mcprops', title: 'Properties', page: 'mcprops', untitled: true, needs: () => true },
+    { key: 'mcrouter', title: 'Multicast Router Port', page: 'mcrouter', untitled: true, needs: () => true },
+    { key: 'mcfwdall', title: 'Forward All', page: 'mcfwdall', untitled: true, needs: () => true },
+    { key: 'mcunreg', title: 'Unregistered Multicast', page: 'mcunreg', untitled: true, needs: () => true },
+    { key: 'igmpif', title: 'IGMP Interface Settings', page: 'igmpif', untitled: true, needs: () => true },
+    { key: 'igmpproxy', title: 'IGMP Proxy', page: 'igmpproxy', untitled: true, needs: () => true },
+    { key: 'mldif', title: 'MLD Interface Settings', page: 'mldif', untitled: true, needs: () => true },
+    { key: 'mldproxy', title: 'MLD Proxy', page: 'mldproxy', untitled: true, needs: () => true },
 
     // ---- IPv4 Configuration, IPv6 Configuration, General IP Configuration ----
     // One panel, two parts (IPv4 from 15-ipv4-addressing.js, IPv6 from
@@ -264,11 +274,34 @@
     { key: 'v6relayif', title: 'Interface Settings', page: 'v6relayif', needs: () => true },
     // Which MAC answers for each IPv4 address, and on which port (37-diagnostics.js).
     { key: 'arp', title: 'ARP', page: 'arp', needs: () => true },
+    // The IPv4 routing pages, one card each, from the iprouting reader (49-iprouting.js).
+    { key: 'ripprops', title: 'RIPv2 Properties', page: 'ripprops', needs: () => true },
+    { key: 'ripset', title: 'RIPv2 Settings', page: 'ripset', untitled: true, needs: () => true },
+    { key: 'ripstats', title: 'RIPv2 Statistics', page: 'ripstats', untitled: true, needs: () => true },
+    { key: 'rippeers', title: 'RIPv2 Peer Router Database', page: 'rippeers', untitled: true, needs: () => true },
+    { key: 'stdacl', title: 'Access List Settings', page: 'stdacl', untitled: true, needs: () => true },
+    { key: 'stdaclsrc', title: 'Source IPv4 Address List', page: 'stdaclsrc', untitled: true, needs: () => true },
+    { key: 'arpproxy', title: 'ARP Proxy', page: 'arpproxy', needs: () => true },
+    { key: 'routemaps', title: 'Route Maps', page: 'routemaps', untitled: true, needs: () => true },
+    { key: 'rmbind', title: 'Route Map Binding', page: 'rmbind', untitled: true, needs: () => true },
+    { key: 'pbroutes', title: 'Policy Based Routes', page: 'pbroutes', untitled: true, needs: () => true },
+    { key: 'ipdtmap', title: 'IP Device Tracking Mapping', page: 'ipdtmap', untitled: true, needs: () => true },
+    { key: 'ipdtset', title: 'IP Device Tracking Settings', page: 'ipdtset', needs: () => true },
     // DHCP relay, read by the server-side `dhcp` reader (37-dhcp-dos.js),
     // with DHCP snooping, its trusted ports and bindings: the switch's own
     // page puts them together. ARP inspection and IP source guard ride the
     // same card for now.
     { key: 'dhcp', title: 'DHCP Relay', page: 'dhcpsrv', needs: () => true },
+    // DHCP Snooping/Relay's Option 82 Settings, UDP Relay/IP Helper and the
+    // DHCP Server pages, from the dhcpserver reader (49-dhcp-server.js).
+    { key: 'opt82', title: 'Option 82 Settings', page: 'opt82', needs: () => true },
+    { key: 'udprelay', title: 'UDP Relay/IP Helper', page: 'udprelay', untitled: true, needs: () => true },
+    { key: 'dhcpsprops', title: 'Properties', page: 'dhcpsprops', needs: () => true },
+    { key: 'dhcpspools', title: 'Network Pools', page: 'dhcpspools', untitled: true, needs: () => true },
+    { key: 'dhcpsexcl', title: 'Excluded Addresses', page: 'dhcpsexcl', untitled: true, needs: () => true },
+    { key: 'dhcpshosts', title: 'Static Hosts', page: 'dhcpshosts', untitled: true, needs: () => true },
+    { key: 'dhcpsopts', title: 'DHCP Options', page: 'dhcpsopts', untitled: true, needs: () => true },
+    { key: 'dhcpsbind', title: 'Address Binding', page: 'dhcpsbind', untitled: true, needs: () => true },
 
     // ---- Security ----
     { key: 'aaa', title: '802.1X and sign-in servers', page: 'dot1x', needs: () => true },
@@ -1642,6 +1675,18 @@
     mstpinst: [],
     mstpif: [],
     mstpvlan: [],
+    ripprops: [],
+    ripset: [],
+    ripstats: [],
+    rippeers: [],
+    stdacl: [],
+    stdaclsrc: [],
+    arpproxy: [],
+    routemaps: [],
+    rmbind: [],
+    pbroutes: [],
+    ipdtmap: [],
+    ipdtset: [],
     pvstif: ['pvstVlans', 'pvstInconsistencies', 'vlans', 'interfaces'],
     pvstincon: ['pvstInconsistencies', 'interfaces'],
     bluetooth: [],
@@ -1653,6 +1698,22 @@
     qosbw: ['interfaces'],
     qosqshape: [],
     snmpfilter: [],
+    mcprops: [],
+    mcrouter: ['interfaces'],
+    mcfwdall: ['interfaces'],
+    mcunreg: ['interfaces'],
+    igmpif: ['interfaces'],
+    mldif: ['interfaces'],
+    igmpproxy: ['interfaces'],
+    mldproxy: ['interfaces'],
+    opt82: [],
+    udprelay: ['sviAddrs'],
+    dhcpsprops: [],
+    dhcpspools: [],
+    dhcpsexcl: [],
+    dhcpshosts: [],
+    dhcpsopts: [],
+    dhcpsbind: [],
     fips: [],
     radsrvglobal: [],
     radsrvkeys: [],

@@ -1,0 +1,27 @@
+{
+ "name": "POST /api/dhcp-server/excluded",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/dhcp-server/excluded",
+  "body": {
+   "end": "198.51.100.25",
+   "start": "198.51.100.20",
+   "target": {
+    "host": "192.0.2.10",
+    "port": 161,
+    "version": "2c"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "end": "198.51.100.25",
+   "ok": true,
+   "refused": [],
+   "start": "198.51.100.20",
+   "via": "createAndGo with lease 0"
+  }
+ }
+}

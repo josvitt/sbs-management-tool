@@ -347,14 +347,6 @@ func (r *R) SetRadiusServerGroup(b map[string]any) (M, error) {
 	return out, nil
 }
 
-func splitVBs(vbs []SetVBAlias) [][]SetVBAlias {
-	out := [][]SetVBAlias{}
-	for _, v := range vbs {
-		out = append(out, []SetVBAlias{v})
-	}
-	return out
-}
-
 // DeleteRadiusServerGroup deletes a RADIUS server group.
 func (r *R) DeleteRadiusServerGroup(b map[string]any) (M, error) {
 	name, err := rowName(b["name"], "The group name", 32)
