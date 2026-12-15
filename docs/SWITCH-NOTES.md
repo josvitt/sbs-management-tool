@@ -2955,3 +2955,38 @@ Proven on .253 (C1300-24MGP-4X, 4.1.9.92) on 15 Dec 2026 by the lab test
   (`.4`) is not-accessible, so the page has no Device MAC column. The table
   was empty on .253 (no UDLD neighbour in the lab), so the index decoding is
   proven only offline, against the MIB.
+
+## Port Security, Storm Control, LACP, Port LEDs, PoE traps and point to point (`reads/ports.go`, `28-port-features.js`)
+
+Proven on .253 (C1300-24MGP-4X) on 15 Dec 2026 by the lab test `port-gaps`
+(25 of 25 checks, restored OK, port 4):
+
+- **Port Security** (`swIfTable` V.43.1.1): Action on Violation is
+  `swIfAdminLockAction` (.20: 1 discard, 2 forward, 3 shutdown), Trap is
+  `swIfAdminLockTrapEnable` (.22) and Trap Frequency `swIfLockAdminTrapFrequency`
+  (.26, 1 to 1000000 s). All three take a SET on an unlocked port.
+- **Storm Control** (`rlStormCtrlRateLimCfgTable` V.77.12.1, index ifIndex and
+  traffic type): `...Unit` (.3) is 1 kbit/s, 2 percent; `...Action` (.4) is 1
+  none, 2 trap, 3 shutdown, 4 trap and shutdown (RADLAN-STORMCTRL-MIB). The
+  rate, unit and action take one SET each; percent rates are 1 to 100. The
+  Multicast Type of the GUI is the traffic index: 2 registered, 3
+  unregistered, 4 all.
+- **LACP**: the system priority is `rlDot3adAggLacpSystemPriority` (V.65.11.0,
+  default 1). The port priority is `dot3adAggPortActorPortPriority`
+  (1.2.840.10006.300.43.1.2.1.1.15) and the LACP timeout the `lacpTimeout`
+  bit (0x40 of the first byte) of `dot3adAggPortActorAdminState` (.20); the
+  write keeps the state's other bits. .253's channels are static, so nothing
+  renegotiated.
+- **Green Ethernet Port LEDs** is `rlGreenEthMaskLedStatus` (V.134.10.0): 0 is
+  the GUI's Port LEDs enabled, 1 masks them. Reset Energy Saving Counter is
+  `rlGreenEthCumulativePowerSaveMeterReset` (V.134.7.0) set to true(1).
+- **PoE Traps** is `pethNotificationControlEnable` (1.3.6.1.2.1.105.1.4.1.1.2,
+  per PSE group). The PoE Properties table's software version is
+  `rlPethMainPseSwVersion` (V.108.2.1.2, padded with NULs to 20 bytes);
+  `rlPethMainPseHwVersion` (.3) is empty on .253.
+- **RSTP Point to Point Administrative Status** is
+  `dot1dStpPortAdminPointToPoint` (1.3.6.1.2.1.17.2.19.1.4: 0 forceTrue,
+  1 forceFalse, 2 auto).
+- The GUI's LAG load balance (MAC, or IP and MAC) is not built: the only
+  candidate, `rlDot3adAggBalanceLayer` (V.65.2.1.2), is per channel, and a
+  probe would have to write Po1's row, the lab switch's uplink.

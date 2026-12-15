@@ -307,6 +307,19 @@ func (r *R) SetStpPort(port any, p map[string]any) (M, error) {
 	if p["edge"] != nil {
 		vbs = append(vbs, I(stpExt+".2"+ix, tv(Truthy(p["edge"]))))
 	}
+	if p["p2p"] != nil {
+		// dot1dStpPortAdminPointToPoint: 0 forceTrue, 1 forceFalse, 2 auto.
+		v := -1
+		for k, name := range stpP2P {
+			if p["p2p"] == name {
+				v = k
+			}
+		}
+		if v < 0 {
+			return nil, Fail("p2p must be on, off or auto.")
+		}
+		vbs = append(vbs, I(stpExt+".4"+ix, v))
+	}
 	if p["autoEdge"] != nil {
 		vbs = append(vbs, I(rlStpPort+".10"+ix, tv(Truthy(p["autoEdge"]))))
 	}

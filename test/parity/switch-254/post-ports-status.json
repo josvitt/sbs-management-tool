@@ -31,6 +31,7 @@
    },
    "green": {
     "energyDetect": null,
+    "portLeds": null,
     "ports": [],
     "powerNowMw": null,
     "powerWithoutMw": null,
@@ -40,6 +41,56 @@
    "jumbo": {
     "afterRestart": null,
     "now": null
+   },
+   "lacp": {
+    "ports": [
+     {
+      "ifIndex": 1,
+      "priority": null,
+      "timeout": "long"
+     },
+     {
+      "ifIndex": 2,
+      "priority": null,
+      "timeout": "long"
+     },
+     {
+      "ifIndex": 3,
+      "priority": null,
+      "timeout": "long"
+     },
+     {
+      "ifIndex": 4,
+      "priority": null,
+      "timeout": "long"
+     },
+     {
+      "ifIndex": 5,
+      "priority": null,
+      "timeout": "long"
+     },
+     {
+      "ifIndex": 6,
+      "priority": null,
+      "timeout": "long"
+     },
+     {
+      "ifIndex": 7,
+      "priority": null,
+      "timeout": "long"
+     },
+     {
+      "ifIndex": 8,
+      "priority": null,
+      "timeout": "long"
+     },
+     {
+      "ifIndex": 9,
+      "priority": null,
+      "timeout": "long"
+     }
+    ],
+    "systemPriority": 1
    },
    "lldp": {
     "chassisId": null,

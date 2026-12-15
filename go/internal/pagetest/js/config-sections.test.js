@@ -224,7 +224,7 @@ test('Every port has eleven views, each naming the readers it needs and its chan
   const ctx = everyPortCtx();
   const views = JSON.parse(JSON.stringify(ctx.EP_VIEWS || vm.runInContext('EP_VIEWS', ctx)));
   assert.deepEqual(views.map((v) => v.label), ['Port Settings', 'VLANs', 'PoE', 'Security', 'Spanning tree', 'QoS', 'Storm control', 'LLDP', 'UDLD', 'Green Ethernet', 'Telephony OUI']);
-  assert.deepEqual(JSON.parse(JSON.stringify(vm.runInContext("epColumns('security')", ctx))), ['802.1X', 'Port lock', 'DHCP snooping', 'ARP inspection']);
+  assert.deepEqual(JSON.parse(JSON.stringify(vm.runInContext("epColumns('security')", ctx))), ['802.1X', 'Port lock', 'Action on violation', 'DHCP snooping', 'ARP inspection']);
   assert.deepEqual(JSON.parse(JSON.stringify(vm.runInContext("epColumns('storm')", ctx))), ['Unknown unicast', 'Multicast', 'Broadcast']);
   assert.deepEqual(views.find((v) => v.key === 'stp').readers, ['stpsettings']);
   assert.equal(views.find((v) => v.key === 'stp').change, 'Change spanning tree');

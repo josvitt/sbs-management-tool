@@ -76,6 +76,10 @@ func (r *R) SetPoeMain(group any, p map[string]any) (M, error) {
 		vbs = append(vbs, I(rlPse+".10."+itoa(g), v))
 		want = append(want, kv{"legacy", Truthy(p["legacy"])})
 	}
+	if p["traps"] != nil {
+		vbs = append(vbs, I(pseNotify+".2."+itoa(g), tv(Truthy(p["traps"]))))
+		want = append(want, kv{"traps", Truthy(p["traps"])})
+	}
 	if p["thresholdPct"] != nil {
 		t, err := wholeIn(p["thresholdPct"], 1, 99, "The usage threshold")
 		if err != nil {

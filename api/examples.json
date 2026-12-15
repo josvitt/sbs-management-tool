@@ -2545,5 +2545,10 @@
    }
   ],
   "body": {}
+ },
+ "POST /api/ports/lacp": {
+  "body": {
+   "systemPriority": 1
+  }
  }
 }

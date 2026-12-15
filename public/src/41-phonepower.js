@@ -97,6 +97,8 @@
         settingRow('mode', 'Power mode', (POE_MODES.find((m) => m[0] === g.mode) || [0, 0, 'How the switch decides how much power a port may draw.'])[2],
           g.mode == null ? { v: 'Not reported' } : { cellNode: choiceSet(POE_MODES.map(([value, label]) => ({ value, label })), g.mode,
             (v, btn) => write({ mode: v }, 'Set the PoE power mode')(btn), 'Power mode'), sig: 'mode:' + g.mode }),
+        settingRow('traps', 'Traps', 'Sends an SNMP notice when a port starts or stops giving power, and when the power trap threshold is crossed.',
+          toggleCell(g.traps, write({ traps: !g.traps }, (g.traps ? 'Turn off' : 'Turn on') + ' PoE traps'), { label: 'Traps' })),
         settingRow('threshold', 'Power trap threshold', 'The share of the power budget in use at which the switch logs a warning.',
           g.thresholdPct == null ? { v: 'Not reported' } : { cellNode: numberSet(g.thresholdPct, 1, 99, (n, btn) => write({ thresholdPct: n }, 'Set the power trap threshold')(btn), 'Power trap threshold, percent', { unit: '%', dflt: 95 }), sig: 'th:' + g.thresholdPct }),
         settingRow('legacy', 'Legacy devices', 'Power devices made before the PoE standard. Off powers only standard devices.',
@@ -108,6 +110,14 @@
           (g.guardBandW ? '; it keeps ' + g.guardBandW + ' W in reserve' : '') + '.'));
       }
     });
+    // The PoE Properties Table: one row per unit, as the switch lists them.
+    if (!s._ktReconcile) body.appendChild(subHead('PoE Properties Table', '').node);
+    mountInto(body, s, p, 'poemain:units', ['Unit no.', 'Nominal power', 'Power in use', 'Available power', 'Software version', 'PSE chipset & hardware revision'], groups.map((g) => ({
+      key: 'pu:' + g.group,
+      cells: [{ v: String(g.group) }, { v: g.powerW == null ? '\u2014' : g.powerW + ' W' }, { v: g.usedW == null ? '\u2014' : g.usedW + ' W' },
+        { v: g.powerW == null || g.usedW == null ? '\u2014' : Math.max(0, g.powerW - g.usedW) + ' W' },
+        { v: g.swVersion || '\u2014', mono: true }, { v: g.hwVersion || '\u2014', mono: true }]
+    })));
   }
 
   function paintMedPolicyPanel(s, body, p) {

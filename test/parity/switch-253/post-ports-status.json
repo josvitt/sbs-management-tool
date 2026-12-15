@@ -680,6 +680,7 @@
    },
    "green": {
     "energyDetect": false,
+    "portLeds": true,
     "ports": [
      {
       "cable": null,
@@ -1082,6 +1083,151 @@
    "jumbo": {
     "afterRestart": false,
     "now": false
+   },
+   "lacp": {
+    "ports": [
+     {
+      "ifIndex": 1,
+      "priority": null,
+      "timeout": "long"
+     },
+     {
+      "ifIndex": 2,
+      "priority": null,
+      "timeout": "long"
+     },
+     {
+      "ifIndex": 3,
+      "priority": null,
+      "timeout": "long"
+     },
+     {
+      "ifIndex": 4,
+      "priority": null,
+      "timeout": "long"
+     },
+     {
+      "ifIndex": 5,
+      "priority": null,
+      "timeout": "long"
+     },
+     {
+      "ifIndex": 6,
+      "priority": null,
+      "timeout": "long"
+     },
+     {
+      "ifIndex": 7,
+      "priority": null,
+      "timeout": "long"
+     },
+     {
+      "ifIndex": 8,
+      "priority": null,
+      "timeout": "long"
+     },
+     {
+      "ifIndex": 9,
+      "priority": null,
+      "timeout": "long"
+     },
+     {
+      "ifIndex": 10,
+      "priority": null,
+      "timeout": "long"
+     },
+     {
+      "ifIndex": 11,
+      "priority": null,
+      "timeout": "long"
+     },
+     {
+      "ifIndex": 12,
+      "priority": null,
+      "timeout": "long"
+     },
+     {
+      "ifIndex": 13,
+      "priority": null,
+      "timeout": "long"
+     },
+     {
+      "ifIndex": 14,
+      "priority": null,
+      "timeout": "long"
+     },
+     {
+      "ifIndex": 15,
+      "priority": null,
+      "timeout": "long"
+     },
+     {
+      "ifIndex": 16,
+      "priority": null,
+      "timeout": "long"
+     },
+     {
+      "ifIndex": 17,
+      "priority": null,
+      "timeout": "long"
+     },
+     {
+      "ifIndex": 18,
+      "priority": null,
+      "timeout": "long"
+     },
+     {
+      "ifIndex": 19,
+      "priority": null,
+      "timeout": "long"
+     },
+     {
+      "ifIndex": 20,
+      "priority": null,
+      "timeout": "long"
+     },
+     {
+      "ifIndex": 21,
+      "priority": null,
+      "timeout": "long"
+     },
+     {
+      "ifIndex": 22,
+      "priority": null,
+      "timeout": "long"
+     },
+     {
+      "ifIndex": 23,
+      "priority": null,
+      "timeout": "long"
+     },
+     {
+      "ifIndex": 24,
+      "priority": null,
+      "timeout": "long"
+     },
+     {
+      "ifIndex": 49,
+      "priority": null,
+      "timeout": "long"
+     },
+     {
+      "ifIndex": 50,
+      "priority": null,
+      "timeout": "long"
+     },
+     {
+      "ifIndex": 51,
+      "priority": null,
+      "timeout": "long"
+     },
+     {
+      "ifIndex": 52,
+      "priority": null,
+      "timeout": "long"
+     }
+    ],
+    "systemPriority": 1
    },
    "lldp": {
     "chassisId": "mac",
@@ -2971,228 +3117,312 @@
    ],
    "security": [
     {
+     "action": null,
      "ifIndex": 1,
      "locked": false,
      "macCount": 0,
      "maxMacs": 1,
      "mode": "disabled",
-     "operLocked": false
+     "operLocked": false,
+     "trap": null,
+     "trapFreqSec": null
     },
     {
+     "action": null,
      "ifIndex": 2,
      "locked": false,
      "macCount": 0,
      "maxMacs": 1,
      "mode": "disabled",
-     "operLocked": false
+     "operLocked": false,
+     "trap": null,
+     "trapFreqSec": null
     },
     {
+     "action": null,
      "ifIndex": 3,
      "locked": false,
      "macCount": 0,
      "maxMacs": 1,
      "mode": "disabled",
-     "operLocked": false
+     "operLocked": false,
+     "trap": null,
+     "trapFreqSec": null
     },
     {
+     "action": null,
      "ifIndex": 4,
      "locked": false,
      "macCount": 0,
      "maxMacs": 1,
      "mode": "disabled",
-     "operLocked": false
+     "operLocked": false,
+     "trap": null,
+     "trapFreqSec": null
     },
     {
+     "action": null,
      "ifIndex": 5,
      "locked": false,
      "macCount": 0,
      "maxMacs": 1,
      "mode": "disabled",
-     "operLocked": false
+     "operLocked": false,
+     "trap": null,
+     "trapFreqSec": null
     },
     {
+     "action": null,
      "ifIndex": 6,
      "locked": false,
      "macCount": 0,
      "maxMacs": 1,
      "mode": "disabled",
-     "operLocked": false
+     "operLocked": false,
+     "trap": null,
+     "trapFreqSec": null
     },
     {
+     "action": null,
      "ifIndex": 7,
      "locked": false,
      "macCount": 0,
      "maxMacs": 1,
      "mode": "disabled",
-     "operLocked": false
+     "operLocked": false,
+     "trap": null,
+     "trapFreqSec": null
     },
     {
+     "action": null,
      "ifIndex": 8,
      "locked": false,
      "macCount": 0,
      "maxMacs": 1,
      "mode": "disabled",
-     "operLocked": false
+     "operLocked": false,
+     "trap": null,
+     "trapFreqSec": null
     },
     {
+     "action": null,
      "ifIndex": 9,
      "locked": false,
      "macCount": 0,
      "maxMacs": 1,
      "mode": "disabled",
-     "operLocked": false
+     "operLocked": false,
+     "trap": null,
+     "trapFreqSec": null
     },
     {
+     "action": null,
      "ifIndex": 10,
      "locked": false,
      "macCount": 0,
      "maxMacs": 1,
      "mode": "disabled",
-     "operLocked": false
+     "operLocked": false,
+     "trap": null,
+     "trapFreqSec": null
     },
     {
+     "action": null,
      "ifIndex": 11,
      "locked": false,
      "macCount": 0,
      "maxMacs": 1,
      "mode": "disabled",
-     "operLocked": false
+     "operLocked": false,
+     "trap": null,
+     "trapFreqSec": null
     },
     {
+     "action": null,
      "ifIndex": 12,
      "locked": false,
      "macCount": 0,
      "maxMacs": 1,
      "mode": "disabled",
-     "operLocked": false
+     "operLocked": false,
+     "trap": null,
+     "trapFreqSec": null
     },
     {
+     "action": null,
      "ifIndex": 13,
      "locked": false,
      "macCount": 0,
      "maxMacs": 1,
      "mode": "disabled",
-     "operLocked": false
+     "operLocked": false,
+     "trap": null,
+     "trapFreqSec": null
     },
     {
+     "action": null,
      "ifIndex": 14,
      "locked": false,
      "macCount": 0,
      "maxMacs": 1,
      "mode": "disabled",
-     "operLocked": false
+     "operLocked": false,
+     "trap": null,
+     "trapFreqSec": null
     },
     {
+     "action": null,
      "ifIndex": 15,
      "locked": false,
      "macCount": 0,
      "maxMacs": 1,
      "mode": "disabled",
-     "operLocked": false
+     "operLocked": false,
+     "trap": null,
+     "trapFreqSec": null
     },
     {
+     "action": null,
      "ifIndex": 16,
      "locked": false,
      "macCount": 0,
      "maxMacs": 1,
      "mode": "disabled",
-     "operLocked": false
+     "operLocked": false,
+     "trap": null,
+     "trapFreqSec": null
     },
     {
+     "action": null,
      "ifIndex": 17,
      "locked": false,
      "macCount": 0,
      "maxMacs": 1,
      "mode": "disabled",
-     "operLocked": false
+     "operLocked": false,
+     "trap": null,
+     "trapFreqSec": null
     },
     {
+     "action": null,
      "ifIndex": 18,
      "locked": false,
      "macCount": 0,
      "maxMacs": 1,
      "mode": "disabled",
-     "operLocked": false
+     "operLocked": false,
+     "trap": null,
+     "trapFreqSec": null
     },
     {
+     "action": null,
      "ifIndex": 19,
      "locked": false,
      "macCount": 0,
      "maxMacs": 1,
      "mode": "disabled",
-     "operLocked": false
+     "operLocked": false,
+     "trap": null,
+     "trapFreqSec": null
     },
     {
+     "action": null,
      "ifIndex": 20,
      "locked": false,
      "macCount": 0,
      "maxMacs": 1,
      "mode": "disabled",
-     "operLocked": false
+     "operLocked": false,
+     "trap": null,
+     "trapFreqSec": null
     },
     {
+     "action": null,
      "ifIndex": 21,
      "locked": false,
      "macCount": 0,
      "maxMacs": 1,
      "mode": "disabled",
-     "operLocked": false
+     "operLocked": false,
+     "trap": null,
+     "trapFreqSec": null
     },
     {
+     "action": null,
      "ifIndex": 22,
      "locked": false,
      "macCount": 0,
      "maxMacs": 1,
      "mode": "disabled",
-     "operLocked": false
+     "operLocked": false,
+     "trap": null,
+     "trapFreqSec": null
     },
     {
+     "action": null,
      "ifIndex": 23,
      "locked": false,
      "macCount": 0,
      "maxMacs": 1,
      "mode": "disabled",
-     "operLocked": false
+     "operLocked": false,
+     "trap": null,
+     "trapFreqSec": null
     },
     {
+     "action": null,
      "ifIndex": 24,
      "locked": false,
      "macCount": 0,
      "maxMacs": 1,
      "mode": "disabled",
-     "operLocked": false
+     "operLocked": false,
+     "trap": null,
+     "trapFreqSec": null
     },
     {
+     "action": null,
      "ifIndex": 49,
      "locked": false,
      "macCount": 0,
      "maxMacs": 1,
      "mode": "disabled",
-     "operLocked": false
+     "operLocked": false,
+     "trap": null,
+     "trapFreqSec": null
     },
     {
+     "action": null,
      "ifIndex": 50,
      "locked": false,
      "macCount": 0,
      "maxMacs": 1,
      "mode": "disabled",
-     "operLocked": false
+     "operLocked": false,
+     "trap": null,
+     "trapFreqSec": null
     },
     {
+     "action": null,
      "ifIndex": 51,
      "locked": false,
      "macCount": 0,
      "maxMacs": 1,
      "mode": "disabled",
-     "operLocked": false
+     "operLocked": false,
+     "trap": null,
+     "trapFreqSec": null
     },
     {
+     "action": null,
      "ifIndex": 52,
      "locked": false,
      "macCount": 0,
      "maxMacs": 1,
      "mode": "disabled",
-     "operLocked": false
+     "operLocked": false,
+     "trap": null,
+     "trapFreqSec": null
     }
    ],
    "storm": [
@@ -3200,34 +3430,34 @@
      "ifIndex": 1,
      "traffic": {
       "all": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "broadcast": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastAll": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastRegistered": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastUnregistered": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "unknownUnicast": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       }
      }
     },
@@ -3235,34 +3465,34 @@
      "ifIndex": 2,
      "traffic": {
       "all": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "broadcast": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastAll": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastRegistered": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastUnregistered": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "unknownUnicast": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       }
      }
     },
@@ -3270,34 +3500,34 @@
      "ifIndex": 3,
      "traffic": {
       "all": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "broadcast": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastAll": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastRegistered": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastUnregistered": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "unknownUnicast": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       }
      }
     },
@@ -3305,34 +3535,34 @@
      "ifIndex": 4,
      "traffic": {
       "all": {
-       "action": 1,
+       "action": "none",
        "rate": 64000,
-       "unit": 1
+       "unit": "kbps"
       },
       "broadcast": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastAll": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastRegistered": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastUnregistered": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "unknownUnicast": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       }
      }
     },
@@ -3340,34 +3570,34 @@
      "ifIndex": 5,
      "traffic": {
       "all": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "broadcast": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastAll": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastRegistered": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastUnregistered": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "unknownUnicast": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       }
      }
     },
@@ -3375,34 +3605,34 @@
      "ifIndex": 6,
      "traffic": {
       "all": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "broadcast": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastAll": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastRegistered": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastUnregistered": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "unknownUnicast": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       }
      }
     },
@@ -3410,34 +3640,34 @@
      "ifIndex": 7,
      "traffic": {
       "all": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "broadcast": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastAll": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastRegistered": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastUnregistered": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "unknownUnicast": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       }
      }
     },
@@ -3445,34 +3675,34 @@
      "ifIndex": 8,
      "traffic": {
       "all": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "broadcast": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastAll": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastRegistered": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastUnregistered": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "unknownUnicast": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       }
      }
     },
@@ -3480,34 +3710,34 @@
      "ifIndex": 9,
      "traffic": {
       "all": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "broadcast": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastAll": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastRegistered": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastUnregistered": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "unknownUnicast": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       }
      }
     },
@@ -3515,34 +3745,34 @@
      "ifIndex": 10,
      "traffic": {
       "all": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "broadcast": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastAll": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastRegistered": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastUnregistered": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "unknownUnicast": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       }
      }
     },
@@ -3550,34 +3780,34 @@
      "ifIndex": 11,
      "traffic": {
       "all": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "broadcast": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastAll": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastRegistered": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastUnregistered": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "unknownUnicast": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       }
      }
     },
@@ -3585,34 +3815,34 @@
      "ifIndex": 12,
      "traffic": {
       "all": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "broadcast": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastAll": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastRegistered": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastUnregistered": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "unknownUnicast": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       }
      }
     },
@@ -3620,34 +3850,34 @@
      "ifIndex": 13,
      "traffic": {
       "all": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "broadcast": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastAll": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastRegistered": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastUnregistered": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "unknownUnicast": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       }
      }
     },
@@ -3655,34 +3885,34 @@
      "ifIndex": 14,
      "traffic": {
       "all": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "broadcast": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastAll": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastRegistered": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastUnregistered": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "unknownUnicast": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       }
      }
     },
@@ -3690,34 +3920,34 @@
      "ifIndex": 15,
      "traffic": {
       "all": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "broadcast": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastAll": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastRegistered": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastUnregistered": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "unknownUnicast": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       }
      }
     },
@@ -3725,34 +3955,34 @@
      "ifIndex": 16,
      "traffic": {
       "all": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "broadcast": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastAll": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastRegistered": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastUnregistered": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "unknownUnicast": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       }
      }
     },
@@ -3760,34 +3990,34 @@
      "ifIndex": 17,
      "traffic": {
       "all": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "broadcast": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastAll": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastRegistered": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastUnregistered": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "unknownUnicast": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       }
      }
     },
@@ -3795,34 +4025,34 @@
      "ifIndex": 18,
      "traffic": {
       "all": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "broadcast": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastAll": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastRegistered": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastUnregistered": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "unknownUnicast": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       }
      }
     },
@@ -3830,34 +4060,34 @@
      "ifIndex": 19,
      "traffic": {
       "all": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "broadcast": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastAll": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastRegistered": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastUnregistered": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "unknownUnicast": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       }
      }
     },
@@ -3865,34 +4095,34 @@
      "ifIndex": 20,
      "traffic": {
       "all": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "broadcast": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastAll": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastRegistered": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastUnregistered": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "unknownUnicast": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       }
      }
     },
@@ -3900,34 +4130,34 @@
      "ifIndex": 21,
      "traffic": {
       "all": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "broadcast": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastAll": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastRegistered": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastUnregistered": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "unknownUnicast": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       }
      }
     },
@@ -3935,34 +4165,34 @@
      "ifIndex": 22,
      "traffic": {
       "all": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "broadcast": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastAll": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastRegistered": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastUnregistered": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "unknownUnicast": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       }
      }
     },
@@ -3970,34 +4200,34 @@
      "ifIndex": 23,
      "traffic": {
       "all": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "broadcast": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastAll": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastRegistered": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastUnregistered": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "unknownUnicast": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       }
      }
     },
@@ -4005,34 +4235,34 @@
      "ifIndex": 24,
      "traffic": {
       "all": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "broadcast": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastAll": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastRegistered": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastUnregistered": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "unknownUnicast": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       }
      }
     },
@@ -4040,34 +4270,34 @@
      "ifIndex": 49,
      "traffic": {
       "all": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "broadcast": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastAll": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastRegistered": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastUnregistered": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "unknownUnicast": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       }
      }
     },
@@ -4075,34 +4305,34 @@
      "ifIndex": 50,
      "traffic": {
       "all": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "broadcast": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastAll": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastRegistered": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastUnregistered": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "unknownUnicast": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       }
      }
     },
@@ -4110,34 +4340,34 @@
      "ifIndex": 51,
      "traffic": {
       "all": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "broadcast": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastAll": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastRegistered": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastUnregistered": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "unknownUnicast": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       }
      }
     },
@@ -4145,34 +4375,34 @@
      "ifIndex": 52,
      "traffic": {
       "all": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "broadcast": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastAll": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastRegistered": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "multicastUnregistered": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       },
       "unknownUnicast": {
-       "action": 1,
+       "action": "none",
        "rate": 0,
-       "unit": 1
+       "unit": "kbps"
       }
      }
     }

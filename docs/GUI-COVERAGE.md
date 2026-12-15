@@ -116,7 +116,7 @@ Drops and hardware.
   - Link Aggregation | Port Management > Link Aggregation
     - LAG Management | Port Management > Link Aggregation > LAG Management
     - LAG Settings | Port Management > Link Aggregation > LAG Management
-    - LACP | Port Management > Link Aggregation > LAG Management
+    - LACP | Port Management > Link Aggregation > LACP
   - UDLD | Port Management > UDLD
     - UDLD Global Settings | Port Management > UDLD > UDLD Global Settings
     - UDLD Interface Settings | Port Management > UDLD > UDLD Interface Settings (also port detail, Port tab)

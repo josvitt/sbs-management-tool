@@ -1681,7 +1681,8 @@
       pages: { neighbors: { title: 'Properties', sections: ['LLDP Properties'] },
         cdp: { title: 'Properties', sections: ['CDP Properties'] },
         errrec: { title: 'Error Recovery Settings', sections: ['Automatic ErrDisable Recovery', 'Suspended (errDisabled) Interface Table'] },
-        loopback: { title: 'Loopback Detection Settings', sections: ['Loopback Detection Settings'] },
+        loopback: { title: 'Loopback Detection Settings', sections: ['Loopback Detection Settings', 'Loopback Detection Port Setting Table'] },
+        lacp: { title: 'LACP', sections: ['LACP', 'LACP Interface Table'] },
         udld: { title: 'UDLD Global Settings', sections: ['UDLD Global Settings', 'Fiber Port Settings'] },
         green: { title: 'Properties', sections: ['Green Ethernet Properties'] },
         ports: { title: 'Jumbo frames', sections: ['Jumbo frames'] } } },
@@ -17520,6 +17521,11 @@
   const POE_WORDS = { deliveringPower: 'delivering power', searching: 'searching', disabled: 'off', fault: 'fault', otherFault: 'fault', test: 'testing' };
   const LOCK_WORDS = { disabled: 'classic lock (no new addresses)', dynamic: 'learn up to the limit',
     'secure-permanent': 'learn up to the limit, keep them', 'secure-delete-on-reset': 'learn up to the limit, forget on reboot' };
+  // Port Security's Action on Violation (swIfAdminLockAction) and storm
+  // control's action on a storm (rlStormCtrlRateLimCfgAction).
+  const LOCK_ACTION_WORDS = { discard: 'Discard', forward: 'Forward', shutdown: 'Shutdown' };
+  const STORM_ACTION_WORDS = { trap: 'trap', shutdown: 'shut down', trapAndShutdown: 'trap and shut down' };
+  const STORM_MCAST_WORDS = { multicastAll: 'all', multicastRegistered: 'registered', multicastUnregistered: 'unregistered' };
   // The items of each LLDP set, as switch-ports.js LLDP_TLVS names them.
   const LLDP_ITEMS = {
     basic: [['portDesc', 'Port description'], ['sysName', 'System name'], ['sysDesc', 'System description'], ['sysCap', 'Capabilities']],
@@ -17654,9 +17660,18 @@
       const lock = onOffSelect(sec0.locked, 'locked', 'not locked');
       const mode = selectInput(Object.keys(LOCK_WORDS).map((k) => ({ label: LOCK_WORDS[k], value: k })), sec0.mode || 'disabled');
       const max = textInput(sec0.maxMacs == null ? '' : String(sec0.maxMacs), '1'); max.size = 4;
+      // The GUI's Action on Violation, Trap and Trap Frequency.
+      const act = selectInput(Object.keys(LOCK_ACTION_WORDS).map((k) => ({ label: LOCK_ACTION_WORDS[k], value: k })), sec0.action || 'discard');
+      const trap = onOffSelect(!!sec0.trap, 'on', 'off');
+      const freq = textInput(sec0.trapFreqSec == null ? '' : String(sec0.trapFreqSec), '10'); freq.size = 7;
       sec.body.appendChild(field('Lock', lock));
       sec.body.appendChild(field('Learning', mode));
       sec.body.appendChild(field('Address limit', max));
+      sec.body.appendChild(field('Action on violation', act));
+      sec.body.appendChild(field('Trap', trap));
+      sec.body.appendChild(field('Trap frequency (s)', freq));
+      sec.body.appendChild(el('div', 'card-sub', 'What a locked port does with a frame from a device it has not learned: drop it, pass it on, or shut the port down. ' +
+        'With the trap on, the switch sends an SNMP notice at most once per trap frequency.'));
       // Locking an uplink would drop traffic from every device beyond it the
       // port has not learned, this app's own connection among them (§B6).
       const uplink = uplinkOf(s, ifx);
@@ -17665,32 +17680,64 @@
         'Do not lock the port this computer reaches the switch through.'));
       if (uplink && !sec0.locked) sec.body.appendChild(el('div', 'sw-warn', 'Locking is not offered here: this port faces ' + uplink + ', so it likely carries this app’s connection to the switch.'));
       const { actions, apply } = applyActions('Apply port security');
-      apply.addEventListener('click', (e) => panelWrite('portfeatures', e.currentTarget, s, '/api/ports/security',
-        { ifIndex: ifx, locked: lock.value === '1', mode: mode.value, maxMacs: Number(max.value) }, 'Apply port security', done));
+      apply.addEventListener('click', (e) => {
+        const body2 = { ifIndex: ifx, locked: lock.value === '1', mode: mode.value, maxMacs: Number(max.value), action: act.value, trap: trap.value === '1' };
+        if (freq.value.trim() !== '') body2.trapFreqSec = Number(freq.value);
+        panelWrite('portfeatures', e.currentTarget, s, '/api/ports/security', body2, 'Apply port security', done);
+      });
       sec.body.appendChild(actions);
       pane.appendChild(sec.sec);
     }
 
-    // Storm control (rlStormCtrlRateLimCfgTable): only the rate is written.
+    // Storm control (rlStormCtrlRateLimCfgTable): the rate, its unit (kbit/s
+    // or percent) and the action on a storm, for each kind of traffic, in the
+    // order of the switch's Storm Control Settings dialog. Multicast is one
+    // of all, registered or unregistered multicast (the GUI's Multicast Type).
     const storm = rowFor(d.storm, 'ifIndex', ifx);
     if (want('storm') && storm) {
       const sec = formSection('Storm control');
-      const kinds = [['broadcast', 'Broadcast'], ['multicastAll', 'Multicast'], ['unknownUnicast', 'Unknown unicast']];
+      const tr = storm.traffic || {};
+      const mcKinds = ['multicastAll', 'multicastRegistered', 'multicastUnregistered'];
+      const mcNow = mcKinds.find((k) => (tr[k] || {}).rate > 0) || 'multicastAll';
+      const kinds = [['unknownUnicast', 'Unknown unicast'], ['multicast', 'Multicast'], ['broadcast', 'Broadcast']];
+      const actWords = { none: 'None', trap: 'Trap', shutdown: 'Shutdown', trapAndShutdown: 'Trap and shutdown' };
       const inputs = {};
+      const mcType = selectInput(mcKinds.map((k) => ({ label: sentenceCase(STORM_MCAST_WORDS[k]) + (k === 'multicastAll' ? '' : ' multicast'), value: k })), mcNow);
       for (const [k, label] of kinds) {
-        const t = storm.traffic[k] || {};
-        inputs[k] = textInput(t.rate == null ? '' : String(t.rate), '0'); inputs[k].size = 8;
-        sec.body.appendChild(field(label + ' (kb/s, 0 = off)', inputs[k]));
+        const key = k === 'multicast' ? mcNow : k;
+        const t = tr[key] || {};
+        const rate = textInput(t.rate == null ? '' : String(t.rate), '0'); rate.size = 8;
+        const unit = selectInput([{ label: 'kb/s', value: 'kbps' }, { label: '%', value: 'percent' }], t.unit || 'kbps');
+        const act = selectInput(Object.keys(actWords).map((v) => ({ label: actWords[v], value: v })), t.action || 'none');
+        inputs[k] = { key, t, rate, unit, act };
+        sec.body.appendChild(subHead(label + ' Storm Control', '').node);
+        if (k === 'multicast') sec.body.appendChild(field('Multicast type', mcType));
+        sec.body.appendChild(field('Rate threshold (0 = off)', rate));
+        sec.body.appendChild(field('Rate unit', unit));
+        sec.body.appendChild(field('On a storm', act));
       }
       const { actions, apply } = applyActions('Apply storm control');
       apply.addEventListener('click', (e) => {
-        const changed = kinds.map(([k]) => k).filter((k) => String((storm.traffic[k] || {}).rate) !== inputs[k].value.trim());
-        if (!changed.length) { toast('Nothing changed.', 'ok'); return; }
+        const steps = [];
+        for (const [k] of kinds) {
+          const x = inputs[k];
+          const key = k === 'multicast' ? mcType.value : x.key;
+          const moved = key !== x.key;
+          const now = moved ? (tr[key] || {}) : x.t;
+          const body2 = {};
+          if (moved || String(now.rate) !== x.rate.value.trim()) body2.rate = Number(x.rate.value);
+          if (moved || (now.unit || 'kbps') !== x.unit.value) body2.unit = x.unit.value;
+          if (moved || (now.action || 'none') !== x.act.value) body2.action = x.act.value;
+          // A new multicast type takes over from the old one, which is turned off.
+          if (moved && x.t.rate > 0) steps.push({ traffic: x.key, rate: 0 });
+          if (Object.keys(body2).length) steps.push(Object.assign({ traffic: key }, body2));
+        }
+        if (!steps.length) { toast('Nothing changed.', 'ok'); return; }
         runButtonAction(e.currentTarget, {
           failLabel: 'Apply storm control',
           run: async () => {
-            for (const k of changed) {
-              const r = await sidePost('/api/ports/storm', { target: s.target, ifIndex: ifx, traffic: k, rate: Number(inputs[k].value) });
+            for (const st of steps) {
+              const r = await sidePost('/api/ports/storm', Object.assign({ target: s.target, ifIndex: ifx }, st));
               if (!r || !r.ok) return r;
             }
             return { ok: true };
@@ -18070,12 +18117,22 @@
         ud.mode == null ? { v: 'Not reported' } : { cellNode: choiceSet(['disabled', 'normal', 'aggressive'].map((k) => ({ label: UDLD_WORDS[k], value: k })), ud.mode,
           (v, btn) => panelWrite('portfeatures', btn, s, '/api/ports/udld', { mode: v }, 'Set UDLD'), 'Fiber port UDLD default state'), sig: 'udld:' + ud.mode })
     ]);
-    sub('Green Ethernet Properties', 'For every port. One port\u2019s own energy saving and Green Ethernet are on its Green Ethernet tab.');
+    // Reset Energy Saving Counter (rlGreenEthCumulativePowerSaveMeterReset)
+    // sits in the heading, as the switch's page has it beside Apply.
+    const grReset = () => {
+      const b = el('button', 'btn head-btn', 'Reset energy saving counter'); b.type = 'button'; b.dataset.restLabel = 'Reset energy saving counter';
+      withConfirm(b, (btn) => panelWrite('portfeatures', btn, s, '/api/ports/green', { resetSaved: true }, 'Reset energy saving counter'),
+        { label: 'Reset energy saving counter', explain: 'Sets the energy saved so far back to 0 Wh.' });
+      return b;
+    };
+    sub('Green Ethernet Properties', 'For every port. One port\u2019s own energy saving and Green Ethernet are on its Green Ethernet tab.', s.target ? [grReset()] : undefined);
     mountSettings(body, s, p, 'ports:green', [
       settingRow('green:ed', 'Energy detect mode', 'Ports with nothing plugged in power down.',
         pfSwitch(gr.energyDetect, 'energy detect mode', '/api/ports/green', {}, false, 'energyDetect')),
       settingRow('green:sr', 'Short reach', 'Ports on a short cable use less power. Each port\u2019s own setting decides where it applies.',
         pfSwitch(gr.shortReach, 'short reach', '/api/ports/green', {}, false, 'shortReach')),
+      settingRow('green:leds', 'Port LEDs', 'The lights on the front ports. Off saves a little power; the ports work the same.',
+        pfSwitch(gr.portLeds, 'port LEDs', '/api/ports/green', {}, false, 'portLeds')),
       settingRow('global:eee', '802.3 Energy Efficient Ethernet (EEE)', 'Copper ports sleep between packets. Turn it off if a device drops its link.',
         pfSwitch(d.eee && d.eee.enabled, '802.3 Energy Efficient Ethernet (EEE)', '/api/ports/global', { feature: 'eee' }))
     ]);
@@ -18096,6 +18153,44 @@
     ]));
     if (lbOff && !s._ktReconcile) body.appendChild(offNote('Turn on loopback detection to set how often it checks',
       [lb.intervalSec != null && lb.intervalSec !== 30 && 'a check every ' + lb.intervalSec + ' s']));
+    // The Loopback Detection Port Setting Table: each port's own setting
+    // (rlLbdPortAdminStatus) and what it is doing now.
+    if ((lb.ports || []).length) {
+      sub('Loopback Detection Port Setting Table', '');
+      mountInto(body, s, p, 'ports:lbdports', ['Interface', 'Administrative', 'Operational'], lb.ports.slice().sort((a, b) => a.ifIndex - b.ifIndex).map((x) => ({
+        key: 'lbd:' + x.ifIndex,
+        // A port channel's row is shown, not changed here: the uplink may be one.
+        cells: [{ v: portNameOf(s, x.ifIndex), mono: true }, x.ifIndex >= 1000 ? { v: x.on ? 'On' : 'Off' } :
+          toggleCell(x.on, (btn) => panelWrite('portfeatures', btn, s, '/api/ports/loopback/port', { ifIndex: x.ifIndex, on: !x.on },
+            (x.on ? 'Turn off' : 'Turn on') + ' loopback detection on ' + portNameOf(s, x.ifIndex)), { label: 'Loopback detection on ' + portNameOf(s, x.ifIndex) }),
+          { pill: x.state === 'loopDetected' ? 'crit' : (x.state === 'active' ? 'good' : 'idle'), v: sentenceCase(LBD_WORDS[x.state] || x.state || '') || '\u2014' }]
+      })));
+    }
+    // Link Aggregation > LACP: the system priority, then each port's LACP
+    // port priority and timeout (dot3adAggPortTable). The lab switch's port
+    // channels are static, so these matter once a channel uses LACP.
+    const lc = d.lacp || { ports: [] };
+    const lcWrite = (payload, label) => (v, btn) => panelWrite('portfeatures', btn, s, '/api/ports/lacp', payload(v), label);
+    sub('LACP', 'For every LACP port channel.');
+    mountSettings(body, s, p, 'ports:lacp', [
+      settingRow('lacp:sys', 'LACP system priority', 'Decides which switch picks the active links when the two ends of a channel disagree. Lower wins.',
+        lc.systemPriority == null ? { v: 'Not reported' } : { cellNode: numberSet(lc.systemPriority, 1, 65535,
+          lcWrite((n) => ({ systemPriority: n }), 'Set the LACP system priority'), 'LACP system priority', { dflt: 1 }), sig: 'lsp:' + lc.systemPriority })
+    ]);
+    if ((lc.ports || []).length) {
+      sub('LACP Interface Table', 'Port priority picks which ports carry traffic when more ports join than a channel can use. A short timeout notices a dead link in 3 s instead of 90 s.');
+      mountInto(body, s, p, 'ports:lacpports', ['Port', 'Port priority', 'LACP timeout'], lc.ports.slice().sort((a, b) => a.ifIndex - b.ifIndex).map((x) => {
+        const nm = portNameOf(s, x.ifIndex);
+        return {
+          key: 'lacp:' + x.ifIndex,
+          cells: [{ v: nm, mono: true },
+            x.priority == null ? { v: 'Not reported' } : { cellNode: numberSet(x.priority, 1, 65535,
+              lcWrite((n) => ({ ifIndex: x.ifIndex, priority: n }), 'Set the LACP port priority of ' + nm), 'LACP port priority of ' + nm, { dflt: 1 }), sig: 'lpp:' + x.priority },
+            x.timeout == null ? { v: 'Not reported' } : { cellNode: choiceSet([{ label: 'Long', value: 'long' }, { label: 'Short', value: 'short' }], x.timeout,
+              lcWrite((v) => ({ ifIndex: x.ifIndex, timeout: v }), 'Set the LACP timeout of ' + nm), 'LACP timeout of ' + nm), sig: 'lto:' + x.timeout }]
+        };
+      }));
+    }
     const j = d.jumbo || {};
     sub('Jumbo frames', 'For every port.');
     mountSettings(body, s, p, 'ports:jumbo', [
@@ -18269,6 +18364,9 @@
     const edge = selectInput([{ label: 'On', value: 'on' }, { label: 'Automatic', value: 'auto' }, { label: 'Off', value: 'off' }], edgeWord(r));
     const guard = selectInput([{ label: 'On', value: '1' }, { label: 'Off', value: '0' }], r.bpduGuard ? '1' : '0');
     const rootGuard = selectInput([{ label: 'On', value: '1' }, { label: 'Off', value: '0' }], r.rootGuard ? '1' : '0');
+    // RSTP Interface Settings' Point to Point Administrative Status
+    // (dot1dStpPortAdminPointToPoint).
+    const p2p = r.p2p ? selectInput([{ label: 'Enabled', value: 'on' }, { label: 'Disabled', value: 'off' }, { label: 'Auto', value: 'auto' }], r.p2p) : null;
     const bpdu = r.bpduHandling ? selectInput(Object.keys(STP_BPDU_WORDS).map((k) => ({ label: STP_BPDU_WORDS[k], value: k })), r.bpduHandling) : null;
     // In the switch's order (STP Interface Settings).
     sec.body.appendChild(field('STP', on));
@@ -18278,9 +18376,11 @@
     if (bpdu) sec.body.appendChild(field('BPDU handling', bpdu));
     sec.body.appendChild(field('Path cost (0 = automatic)', cost));
     sec.body.appendChild(field('Priority', pri));
+    if (p2p) sec.body.appendChild(field('Point to point administrative status', p2p));
     sec.body.appendChild(el('div', 'card-sub', 'An edge port (PortFast) is for a computer, phone or printer. ' +
       'BPDU guard shuts the port down if a switch is plugged into it. Root guard keeps the root of the tree from being reached through this port. ' +
-      'BPDU handling says what the port does with STP frames while STP is off on it.'));
+      'BPDU handling says what the port does with STP frames while STP is off on it. ' +
+      'Point to point tells RSTP the port links straight to one other switch, so it can start forwarding at once; Auto decides from the duplex.'));
     const { actions, apply } = applyActions('Apply');
     apply.addEventListener('click', (e) => {
       const c = Number(cost.value);
@@ -18293,6 +18393,7 @@
       if ((guard.value === '1') !== !!r.bpduGuard) body.bpduGuard = guard.value === '1';
       if ((rootGuard.value === '1') !== !!r.rootGuard) body.rootGuard = rootGuard.value === '1';
       if (bpdu && bpdu.value !== r.bpduHandling) body.bpduHandling = bpdu.value;
+      if (p2p && p2p.value !== r.p2p) body.p2p = p2p.value;
       if (Object.keys(body).length === 1) { toast('Nothing changed.', 'ok'); return; }
       panelWrite('stpsettings', e.currentTarget, s, '/api/stp/port', body, 'Apply', done);
     });
@@ -20670,7 +20771,7 @@
       status: ['Link', 'Speed', 'VLAN', 'Plugged in'],
       vlans: ['Mode', 'VLAN', 'Tagged VLANs'],
       poe: ['PoE', 'Drawing', 'Priority', 'Limit'],
-      security: ['802.1X', 'Port lock', 'DHCP snooping', 'ARP inspection'],
+      security: ['802.1X', 'Port lock', 'Action on violation', 'DHCP snooping', 'ARP inspection'],
       stp: ['STP', 'Edge port', 'Root guard', 'BPDU guard', 'BPDU handling', 'Port role', 'Path cost'],
       qos: ['QoS state (trust)', 'Ingress rate limit', 'Egress shaping rate'],
       storm: ['Unknown unicast', 'Multicast', 'Broadcast'],
@@ -20711,9 +20812,10 @@
         const d1 = x.detail.dot1x || {};
         const ctl = d1.control ? (D1X_CONTROL_WORDS[d1.control] || sentenceCase(d1.control)) : '\u2014';
         const lock = !x.pf ? wait : (x.pf.lock ? { pill: x.pf.lock.locked ? 'warn' : 'idle', v: x.pf.lock.locked ? 'Locked' : 'Off' } : none);
+        const act = !x.pf ? wait : (x.pf.lock && x.pf.lock.locked ? { v: (LOCK_ACTION_WORDS[x.pf.lock.action] || '\u2014') + (x.pf.lock.trap ? ', trap' : '') } : none);
         return [
           { v: ctl + (d1.status ? ', ' + String(d1.status).toLowerCase() : '') },
-          lock,
+          lock, act,
           !x.trust ? wait : { v: x.trust.dhcp ? 'Trusted' : 'Not trusted' },
           !x.trust ? wait : { v: x.trust.arp ? 'Trusted' : 'Not trusted' }];
       }
@@ -20734,8 +20836,14 @@
         if (!x.pf) return [wait, wait, wait];
         const st = x.pf.storm;
         if (!st) return [none, none, none];
-        const rate = (k) => { const t = (st.traffic || {})[k]; return { v: t && t.rate > 0 ? grouped(t.rate) + ' kb/s' : 'Off' }; };
-        return [rate('unknownUnicast'), rate('multicastAll'), rate('broadcast')];
+        const rate = (...ks) => {
+          const k = ks.find((n) => ((st.traffic || {})[n] || {}).rate > 0) || ks[0];
+          const t = (st.traffic || {})[k];
+          if (!(t && t.rate > 0)) return { v: 'Off' };
+          const acts = STORM_ACTION_WORDS[t.action];
+          return { v: grouped(t.rate) + (t.unit === 'percent' ? '%' : ' kb/s') + (ks.length > 1 && k !== ks[0] ? ' (' + STORM_MCAST_WORDS[k] + ')' : '') + (acts ? ', ' + acts : '') };
+        };
+        return [rate('unknownUnicast'), rate('multicastAll', 'multicastRegistered', 'multicastUnregistered'), rate('broadcast')];
       }
       case 'lldp': {
         if (!x.pf) return [wait, wait, wait];
@@ -21375,7 +21483,7 @@
         { title: 'Discovery - LLDP', kids: [['neighbors', 'Properties'], ['lldpport', 'Port Settings'], ['lldpmed', 'LLDP MED Network Policy'], ['lldpmedport', 'LLDP MED Port Settings'], ['lldpstatus', 'LLDP Port Status'], ['lldplocal', 'LLDP Local Information'], ['lldpnbr', 'LLDP Neighbor Information'], ['lldpstats', 'LLDP Statistics'], ['lldpovl', 'LLDP Overloading']] },
         { title: 'Discovery - CDP', kids: [['cdp', 'Properties'], ['cdpif', 'Interface Settings'], ['cdplocal', 'CDP Local Information'], ['cdpnbr', 'CDP Neighbor Information'], ['cdpstats', 'CDP Statistics']] }] },
       { title: 'Port Management', kids: [['ports', 'Port Settings'], ['errrec', 'Error Recovery Settings'], ['loopback', 'Loopback Detection Settings'],
-        { title: 'Link Aggregation', kids: [['lag', 'LAG Management']] },
+        { title: 'Link Aggregation', kids: [['lag', 'LAG Management'], ['lacp', 'LACP']] },
         { title: 'UDLD', kids: [['udld', 'UDLD Global Settings'], ['udldport', 'UDLD Interface Settings'], ['udldnbr', 'UDLD Neighbors']] },
         { title: 'PoE', kids: [['poe', 'Properties'], ['poeset', 'Settings']] },
         { title: 'Green Ethernet', kids: [['green', 'Properties'], ['greenport', 'Port Settings']] }] },
@@ -21502,6 +21610,7 @@
     errrec: { title: 'Error Recovery Settings' },
     loopback: { title: 'Loopback Detection Settings' },
     lag: { title: 'LAG Management' },
+    lacp: { title: 'LACP' },
     udld: { title: 'UDLD Global Settings' },
     udldport: { title: 'UDLD Interface Settings' },
     udldnbr: { title: 'UDLD Neighbors' },
@@ -22733,6 +22842,7 @@
     activity: 'syslog log server remote logging traps',
     ports: 'interface speed duplex description shutdown mtu negotiation etherlike counters',
     lag: 'port channel port-channel etherchannel lacp bundle',
+    lacp: 'lacp system priority port priority timeout link aggregation',
     vlanports: 'trunk access port switchport tagged untagged native',
     vlans: 'vlan database create add new',
     voice: 'phones',
@@ -24755,6 +24865,8 @@
         settingRow('mode', 'Power mode', (POE_MODES.find((m) => m[0] === g.mode) || [0, 0, 'How the switch decides how much power a port may draw.'])[2],
           g.mode == null ? { v: 'Not reported' } : { cellNode: choiceSet(POE_MODES.map(([value, label]) => ({ value, label })), g.mode,
             (v, btn) => write({ mode: v }, 'Set the PoE power mode')(btn), 'Power mode'), sig: 'mode:' + g.mode }),
+        settingRow('traps', 'Traps', 'Sends an SNMP notice when a port starts or stops giving power, and when the power trap threshold is crossed.',
+          toggleCell(g.traps, write({ traps: !g.traps }, (g.traps ? 'Turn off' : 'Turn on') + ' PoE traps'), { label: 'Traps' })),
         settingRow('threshold', 'Power trap threshold', 'The share of the power budget in use at which the switch logs a warning.',
           g.thresholdPct == null ? { v: 'Not reported' } : { cellNode: numberSet(g.thresholdPct, 1, 99, (n, btn) => write({ thresholdPct: n }, 'Set the power trap threshold')(btn), 'Power trap threshold, percent', { unit: '%', dflt: 95 }), sig: 'th:' + g.thresholdPct }),
         settingRow('legacy', 'Legacy devices', 'Power devices made before the PoE standard. Off powers only standard devices.',
@@ -24766,6 +24878,14 @@
           (g.guardBandW ? '; it keeps ' + g.guardBandW + ' W in reserve' : '') + '.'));
       }
     });
+    // The PoE Properties Table: one row per unit, as the switch lists them.
+    if (!s._ktReconcile) body.appendChild(subHead('PoE Properties Table', '').node);
+    mountInto(body, s, p, 'poemain:units', ['Unit no.', 'Nominal power', 'Power in use', 'Available power', 'Software version', 'PSE chipset & hardware revision'], groups.map((g) => ({
+      key: 'pu:' + g.group,
+      cells: [{ v: String(g.group) }, { v: g.powerW == null ? '\u2014' : g.powerW + ' W' }, { v: g.usedW == null ? '\u2014' : g.usedW + ' W' },
+        { v: g.powerW == null || g.usedW == null ? '\u2014' : Math.max(0, g.powerW - g.usedW) + ' W' },
+        { v: g.swVersion || '\u2014', mono: true }, { v: g.hwVersion || '\u2014', mono: true }]
+    })));
   }
 
   function paintMedPolicyPanel(s, body, p) {

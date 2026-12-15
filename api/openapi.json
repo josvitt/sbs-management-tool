@@ -3344,10 +3344,10 @@
                }
               },
               "required": [
-               "severity",
                "area",
+               "check",
                "message",
-               "check"
+               "severity"
               ],
               "type": "object"
              },
@@ -3368,8 +3368,8 @@
             }
            },
            "required": [
-            "at",
             "alerts",
+            "at",
             "scalars",
             "tables"
            ],
@@ -3379,6 +3379,242 @@
            "additionalProperties": {
             "additionalProperties": {
              "additionalProperties": {
+              "additionalProperties": {
+               "items": {
+                "properties": {
+                 "action": {
+                  "type": "string"
+                 },
+                 "address": {
+                  "type": "string"
+                 },
+                 "family": {
+                  "type": "string"
+                 },
+                 "ifIndex": {
+                  "type": "integer"
+                 },
+                 "list": {
+                  "type": "string"
+                 },
+                 "mask": {
+                  "type": "string"
+                 },
+                 "portIfIndex": {
+                  "type": "integer"
+                 },
+                 "prefix": {
+                  "description": "Only seen as null in the samples, so its type is not described yet."
+                 },
+                 "priority": {
+                  "type": "integer"
+                 },
+                 "service": {
+                  "type": "string"
+                 }
+                },
+                "required": [
+                 "action",
+                 "address",
+                 "family",
+                 "ifIndex",
+                 "list",
+                 "mask",
+                 "portIfIndex",
+                 "prefix",
+                 "priority",
+                 "service"
+                ],
+                "type": [
+                 "object",
+                 "string"
+                ]
+               },
+               "properties": {
+                "address": {
+                 "type": "string"
+                },
+                "discoveryMax": {
+                 "properties": {
+                  "default": {
+                   "type": "integer"
+                  },
+                  "manual": {
+                   "type": "boolean"
+                  },
+                  "max": {
+                   "type": "integer"
+                  },
+                  "min": {
+                   "type": "integer"
+                  },
+                  "value": {
+                   "type": "integer"
+                  }
+                 },
+                 "required": [
+                  "default",
+                  "manual",
+                  "max",
+                  "min",
+                  "value"
+                 ],
+                 "type": "object"
+                },
+                "discoveryTimeout": {
+                 "properties": {
+                  "default": {
+                   "type": "integer"
+                  },
+                  "manual": {
+                   "type": "boolean"
+                  },
+                  "max": {
+                   "type": "integer"
+                  },
+                  "min": {
+                   "type": "integer"
+                  },
+                  "value": {
+                   "type": "integer"
+                  }
+                 },
+                 "required": [
+                  "default",
+                  "manual",
+                  "max",
+                  "min",
+                  "value"
+                 ],
+                 "type": "object"
+                },
+                "enc": {
+                 "items": {
+                  "type": "string"
+                 },
+                 "type": "array"
+                },
+                "factor": {
+                 "properties": {
+                  "default": {
+                   "type": "integer"
+                  },
+                  "manual": {
+                   "type": "boolean"
+                  },
+                  "max": {
+                   "type": "integer"
+                  },
+                  "min": {
+                   "type": "integer"
+                  },
+                  "value": {
+                   "type": "integer"
+                  }
+                 },
+                 "required": [
+                  "default",
+                  "manual",
+                  "max",
+                  "min",
+                  "value"
+                 ],
+                 "type": "object"
+                },
+                "hostkey": {
+                 "items": {
+                  "type": "string"
+                 },
+                 "type": "array"
+                },
+                "kex": {
+                 "items": {
+                  "type": "string"
+                 },
+                 "type": "array"
+                },
+                "mac": {
+                 "items": {
+                  "type": "string"
+                 },
+                 "type": "array"
+                },
+                "manual": {
+                 "type": "boolean"
+                },
+                "password": {
+                 "type": "boolean"
+                },
+                "reconnect": {
+                 "properties": {
+                  "default": {
+                   "type": "integer"
+                  },
+                  "manual": {
+                   "type": "boolean"
+                  },
+                  "max": {
+                   "type": "integer"
+                  },
+                  "min": {
+                   "type": "integer"
+                  },
+                  "value": {
+                   "type": "integer"
+                  }
+                 },
+                 "required": [
+                  "default",
+                  "manual",
+                  "max",
+                  "min",
+                  "value"
+                 ],
+                 "type": "object"
+                },
+                "stratum": {
+                 "type": "integer"
+                },
+                "type": {
+                 "type": "string"
+                },
+                "watchdog": {
+                 "properties": {
+                  "default": {
+                   "type": "integer"
+                  },
+                  "manual": {
+                   "type": "boolean"
+                  },
+                  "max": {
+                   "type": "integer"
+                  },
+                  "min": {
+                   "type": "integer"
+                  },
+                  "value": {
+                   "type": "integer"
+                  }
+                 },
+                 "required": [
+                  "default",
+                  "manual",
+                  "max",
+                  "min",
+                  "value"
+                 ],
+                 "type": "object"
+                }
+               },
+               "type": [
+                "array",
+                "boolean",
+                "integer",
+                "null",
+                "object",
+                "string"
+               ]
+              },
               "items": {
                "additionalProperties": {
                 "items": {
@@ -3401,9 +3637,9 @@
                    }
                   },
                   "required": [
+                   "notify",
                    "read",
-                   "write",
-                   "notify"
+                   "write"
                   ],
                   "type": "object"
                  },
@@ -3480,7 +3716,6 @@
                 "type": [
                  "array",
                  "boolean",
-                 "integer",
                  "null",
                  "number",
                  "object",
@@ -3493,223 +3728,11 @@
                 "string"
                ]
               },
-              "properties": {
-               "active": {
-                "type": "string"
-               },
-               "algorithms": {
-                "properties": {
-                 "enc": {
-                  "items": {
-                   "type": "string"
-                  },
-                  "type": "array"
-                 },
-                 "hostkey": {
-                  "items": {
-                   "type": "string"
-                  },
-                  "type": "array"
-                 },
-                 "kex": {
-                  "items": {
-                   "type": "string"
-                  },
-                  "type": "array"
-                 },
-                 "mac": {
-                  "items": {
-                   "type": "string"
-                  },
-                  "type": "array"
-                 }
-                },
-                "required": [
-                 "mac",
-                 "enc",
-                 "kex",
-                 "hostkey"
-                ],
-                "type": "object"
-               },
-               "auth": {
-                "type": "boolean"
-               },
-               "code": {
-                "type": "string"
-               },
-               "complexity": {
-                "description": "Only seen as null in the samples, so its type is not described yet."
-               },
-               "console": {
-                "type": "boolean"
-               },
-               "defaultKeys": {
-                "type": "string"
-               },
-               "enabled": {
-                "type": "boolean"
-               },
-               "end": {
-                "type": "string"
-               },
-               "excluded": {
-                "type": "array"
-               },
-               "last": {
-                "description": "Only seen as null in the samples, so its type is not described yet."
-               },
-               "logging": {
-                "type": "boolean"
-               },
-               "maxRepeat": {
-                "description": "Only seen as null in the samples, so its type is not described yet."
-               },
-               "minClasses": {
-                "description": "Only seen as null in the samples, so its type is not described yet."
-               },
-               "minLength": {
-                "type": "integer"
-               },
-               "mode": {
-                "type": "string"
-               },
-               "notMaker": {
-                "description": "Only seen as null in the samples, so its type is not described yet."
-               },
-               "notSequence": {
-                "description": "Only seen as null in the samples, so its type is not described yet."
-               },
-               "notUserName": {
-                "description": "Only seen as null in the samples, so its type is not described yet."
-               },
-               "offsetMin": {
-                "type": "integer"
-               },
-               "old": {
-                "items": {
-                 "type": "string"
-                },
-                "type": "array"
-               },
-               "on": {
-                "type": "boolean"
-               },
-               "ownStratum": {
-                "type": "integer"
-               },
-               "passwordAuth": {
-                "type": "boolean"
-               },
-               "poll": {
-                "type": "boolean"
-               },
-               "port": {
-                "type": "integer"
-               },
-               "rule": {
-                "description": "Only seen as null in the samples, so its type is not described yet."
-               },
-               "rules": {
-                "items": {
-                 "properties": {
-                  "action": {
-                   "type": "string"
-                  },
-                  "address": {
-                   "type": "string"
-                  },
-                  "family": {
-                   "type": "string"
-                  },
-                  "ifIndex": {
-                   "type": "integer"
-                  },
-                  "list": {
-                   "type": "string"
-                  },
-                  "mask": {
-                   "type": "string"
-                  },
-                  "portIfIndex": {
-                   "type": "integer"
-                  },
-                  "prefix": {
-                   "description": "Only seen as null in the samples, so its type is not described yet."
-                  },
-                  "priority": {
-                   "type": "integer"
-                  },
-                  "service": {
-                   "type": "string"
-                  }
-                 },
-                 "required": [
-                  "list",
-                  "priority",
-                  "action",
-                  "service",
-                  "family",
-                  "address",
-                  "prefix",
-                  "mask",
-                  "ifIndex",
-                  "portIfIndex"
-                 ],
-                 "type": "object"
-                },
-                "type": "array"
-               },
-               "server": {
-                "type": "string"
-               },
-               "sinceSyncSec": {
-                "type": "integer"
-               },
-               "ssh": {
-                "type": "boolean"
-               },
-               "start": {
-                "type": "string"
-               },
-               "state": {
-                "type": "string"
-               },
-               "synced": {
-                "properties": {
-                 "address": {
-                  "type": "string"
-                 },
-                 "stratum": {
-                  "type": "integer"
-                 },
-                 "type": {
-                  "type": "string"
-                 }
-                },
-                "required": [
-                 "address",
-                 "type",
-                 "stratum"
-                ],
-                "type": "object"
-               },
-               "telnet": {
-                "type": "boolean"
-               },
-               "text": {
-                "type": "string"
-               },
-               "unicast": {
-                "type": "boolean"
-               }
-              },
               "type": [
                "array",
                "boolean",
                "integer",
                "null",
-               "number",
                "object",
                "string"
               ]
@@ -3730,15 +3753,15 @@
                   }
                  },
                  "required": [
-                  "queue",
+                  "cbs",
                   "cir",
-                  "cbs"
+                  "queue"
                  ],
                  "type": "object"
                 },
                 "properties": {
                  "action": {
-                  "type": "integer"
+                  "type": "string"
                  },
                  "advertised": {
                   "items": {
@@ -3791,10 +3814,19 @@
                  "supported": {
                   "type": "boolean"
                  },
+                 "total": {
+                  "type": "integer"
+                 },
                  "tx": {
                   "type": "integer"
                  },
                  "unit": {
+                  "type": "string"
+                 },
+                 "v1": {
+                  "type": "integer"
+                 },
+                 "v2": {
                   "type": "integer"
                  }
                 },
@@ -3859,6 +3891,9 @@
                  "unknown": {
                   "type": "boolean"
                  },
+                 "value": {
+                  "type": "string"
+                 },
                  "version": {
                   "type": "string"
                  },
@@ -3876,7 +3911,6 @@
                 "boolean",
                 "integer",
                 "null",
-                "number",
                 "object",
                 "string"
                ]
@@ -3924,7 +3958,6 @@
              "array",
              "boolean",
              "integer",
-             "number",
              "object",
              "string"
             ]
@@ -3959,13 +3992,13 @@
             }
            },
            "required": [
-            "reachable",
-            "ms",
-            "uptime",
-            "cpu",
-            "poeW",
             "configSaved",
-            "cpuPps"
+            "cpu",
+            "cpuPps",
+            "ms",
+            "poeW",
+            "reachable",
+            "uptime"
            ],
            "type": "object"
           },
@@ -3979,19 +4012,19 @@
             }
            },
            "required": [
-            "host",
-            "community"
+            "community",
+            "host"
            ],
            "type": "object"
           }
          },
          "required": [
           "at",
-          "host",
-          "target",
+          "checks",
           "data",
+          "host",
           "probe",
-          "checks"
+          "target"
          ],
          "type": "object"
         }
@@ -4115,6 +4148,242 @@
            "additionalProperties": {
             "additionalProperties": {
              "additionalProperties": {
+              "additionalProperties": {
+               "items": {
+                "properties": {
+                 "action": {
+                  "type": "string"
+                 },
+                 "address": {
+                  "type": "string"
+                 },
+                 "family": {
+                  "type": "string"
+                 },
+                 "ifIndex": {
+                  "type": "integer"
+                 },
+                 "list": {
+                  "type": "string"
+                 },
+                 "mask": {
+                  "type": "string"
+                 },
+                 "portIfIndex": {
+                  "type": "integer"
+                 },
+                 "prefix": {
+                  "description": "Only seen as null in the samples, so its type is not described yet."
+                 },
+                 "priority": {
+                  "type": "integer"
+                 },
+                 "service": {
+                  "type": "string"
+                 }
+                },
+                "required": [
+                 "action",
+                 "address",
+                 "family",
+                 "ifIndex",
+                 "list",
+                 "mask",
+                 "portIfIndex",
+                 "prefix",
+                 "priority",
+                 "service"
+                ],
+                "type": [
+                 "object",
+                 "string"
+                ]
+               },
+               "properties": {
+                "address": {
+                 "type": "string"
+                },
+                "discoveryMax": {
+                 "properties": {
+                  "default": {
+                   "type": "integer"
+                  },
+                  "manual": {
+                   "type": "boolean"
+                  },
+                  "max": {
+                   "type": "integer"
+                  },
+                  "min": {
+                   "type": "integer"
+                  },
+                  "value": {
+                   "type": "integer"
+                  }
+                 },
+                 "required": [
+                  "default",
+                  "manual",
+                  "max",
+                  "min",
+                  "value"
+                 ],
+                 "type": "object"
+                },
+                "discoveryTimeout": {
+                 "properties": {
+                  "default": {
+                   "type": "integer"
+                  },
+                  "manual": {
+                   "type": "boolean"
+                  },
+                  "max": {
+                   "type": "integer"
+                  },
+                  "min": {
+                   "type": "integer"
+                  },
+                  "value": {
+                   "type": "integer"
+                  }
+                 },
+                 "required": [
+                  "default",
+                  "manual",
+                  "max",
+                  "min",
+                  "value"
+                 ],
+                 "type": "object"
+                },
+                "enc": {
+                 "items": {
+                  "type": "string"
+                 },
+                 "type": "array"
+                },
+                "factor": {
+                 "properties": {
+                  "default": {
+                   "type": "integer"
+                  },
+                  "manual": {
+                   "type": "boolean"
+                  },
+                  "max": {
+                   "type": "integer"
+                  },
+                  "min": {
+                   "type": "integer"
+                  },
+                  "value": {
+                   "type": "integer"
+                  }
+                 },
+                 "required": [
+                  "default",
+                  "manual",
+                  "max",
+                  "min",
+                  "value"
+                 ],
+                 "type": "object"
+                },
+                "hostkey": {
+                 "items": {
+                  "type": "string"
+                 },
+                 "type": "array"
+                },
+                "kex": {
+                 "items": {
+                  "type": "string"
+                 },
+                 "type": "array"
+                },
+                "mac": {
+                 "items": {
+                  "type": "string"
+                 },
+                 "type": "array"
+                },
+                "manual": {
+                 "type": "boolean"
+                },
+                "password": {
+                 "type": "boolean"
+                },
+                "reconnect": {
+                 "properties": {
+                  "default": {
+                   "type": "integer"
+                  },
+                  "manual": {
+                   "type": "boolean"
+                  },
+                  "max": {
+                   "type": "integer"
+                  },
+                  "min": {
+                   "type": "integer"
+                  },
+                  "value": {
+                   "type": "integer"
+                  }
+                 },
+                 "required": [
+                  "default",
+                  "manual",
+                  "max",
+                  "min",
+                  "value"
+                 ],
+                 "type": "object"
+                },
+                "stratum": {
+                 "type": "integer"
+                },
+                "type": {
+                 "type": "string"
+                },
+                "watchdog": {
+                 "properties": {
+                  "default": {
+                   "type": "integer"
+                  },
+                  "manual": {
+                   "type": "boolean"
+                  },
+                  "max": {
+                   "type": "integer"
+                  },
+                  "min": {
+                   "type": "integer"
+                  },
+                  "value": {
+                   "type": "integer"
+                  }
+                 },
+                 "required": [
+                  "default",
+                  "manual",
+                  "max",
+                  "min",
+                  "value"
+                 ],
+                 "type": "object"
+                }
+               },
+               "type": [
+                "array",
+                "boolean",
+                "integer",
+                "null",
+                "object",
+                "string"
+               ]
+              },
               "items": {
                "additionalProperties": {
                 "items": {
@@ -4167,11 +4436,44 @@
                  "elin": {
                   "description": "Only seen as null in the samples, so its type is not described yet."
                  },
+                 "empty": {
+                  "type": "integer"
+                 },
                  "group": {
                   "type": "string"
                  },
                  "index": {
                   "type": "string"
+                 },
+                 "invalidAttributeLength": {
+                  "type": "integer"
+                 },
+                 "invalidAttributeType": {
+                  "type": "integer"
+                 },
+                 "invalidAttributeValue": {
+                  "type": "integer"
+                 },
+                 "invalidEvent": {
+                  "type": "integer"
+                 },
+                 "invalidProtocolId": {
+                  "type": "integer"
+                 },
+                 "joinEmpty": {
+                  "type": "integer"
+                 },
+                 "joinIn": {
+                  "type": "integer"
+                 },
+                 "leaveAll": {
+                  "type": "integer"
+                 },
+                 "leaveEmpty": {
+                  "type": "integer"
+                 },
+                 "leaveIn": {
+                  "type": "integer"
                  },
                  "levels": {
                   "items": {
@@ -4216,7 +4518,6 @@
                 "type": [
                  "array",
                  "boolean",
-                 "integer",
                  "null",
                  "number",
                  "object",
@@ -4229,241 +4530,11 @@
                 "string"
                ]
               },
-              "properties": {
-               "active": {
-                "type": "string"
-               },
-               "algorithms": {
-                "properties": {
-                 "enc": {
-                  "items": {
-                   "type": "string"
-                  },
-                  "type": "array"
-                 },
-                 "hostkey": {
-                  "items": {
-                   "type": "string"
-                  },
-                  "type": "array"
-                 },
-                 "kex": {
-                  "items": {
-                   "type": "string"
-                  },
-                  "type": "array"
-                 },
-                 "mac": {
-                  "items": {
-                   "type": "string"
-                  },
-                  "type": "array"
-                 }
-                },
-                "required": [
-                 "enc",
-                 "hostkey",
-                 "kex",
-                 "mac"
-                ],
-                "type": "object"
-               },
-               "auth": {
-                "type": "boolean"
-               },
-               "code": {
-                "type": "string"
-               },
-               "complexity": {
-                "type": [
-                 "boolean",
-                 "null"
-                ]
-               },
-               "console": {
-                "type": "boolean"
-               },
-               "defaultKeys": {
-                "type": "string"
-               },
-               "enabled": {
-                "type": "boolean"
-               },
-               "end": {
-                "type": "string"
-               },
-               "excluded": {
-                "type": "array"
-               },
-               "last": {
-                "description": "Only seen as null in the samples, so its type is not described yet."
-               },
-               "logging": {
-                "type": "boolean"
-               },
-               "maxRepeat": {
-                "type": [
-                 "integer",
-                 "null"
-                ]
-               },
-               "minClasses": {
-                "type": [
-                 "integer",
-                 "null"
-                ]
-               },
-               "minLength": {
-                "type": "integer"
-               },
-               "mode": {
-                "type": "string"
-               },
-               "notMaker": {
-                "type": [
-                 "boolean",
-                 "null"
-                ]
-               },
-               "notSequence": {
-                "type": [
-                 "boolean",
-                 "null"
-                ]
-               },
-               "notUserName": {
-                "type": [
-                 "boolean",
-                 "null"
-                ]
-               },
-               "offsetMin": {
-                "type": "integer"
-               },
-               "old": {
-                "items": {
-                 "type": "string"
-                },
-                "type": "array"
-               },
-               "on": {
-                "type": "boolean"
-               },
-               "ownStratum": {
-                "type": "integer"
-               },
-               "passwordAuth": {
-                "type": "boolean"
-               },
-               "poll": {
-                "type": "boolean"
-               },
-               "port": {
-                "type": "integer"
-               },
-               "rule": {
-                "description": "Only seen as null in the samples, so its type is not described yet."
-               },
-               "rules": {
-                "items": {
-                 "properties": {
-                  "action": {
-                   "type": "string"
-                  },
-                  "address": {
-                   "type": "string"
-                  },
-                  "family": {
-                   "type": "string"
-                  },
-                  "ifIndex": {
-                   "type": "integer"
-                  },
-                  "list": {
-                   "type": "string"
-                  },
-                  "mask": {
-                   "type": "string"
-                  },
-                  "portIfIndex": {
-                   "type": "integer"
-                  },
-                  "prefix": {
-                   "description": "Only seen as null in the samples, so its type is not described yet."
-                  },
-                  "priority": {
-                   "type": "integer"
-                  },
-                  "service": {
-                   "type": "string"
-                  }
-                 },
-                 "required": [
-                  "action",
-                  "address",
-                  "family",
-                  "ifIndex",
-                  "list",
-                  "mask",
-                  "portIfIndex",
-                  "prefix",
-                  "priority",
-                  "service"
-                 ],
-                 "type": "object"
-                },
-                "type": "array"
-               },
-               "server": {
-                "type": "string"
-               },
-               "sinceSyncSec": {
-                "type": "integer"
-               },
-               "ssh": {
-                "type": "boolean"
-               },
-               "start": {
-                "type": "string"
-               },
-               "state": {
-                "type": "string"
-               },
-               "synced": {
-                "properties": {
-                 "address": {
-                  "type": "string"
-                 },
-                 "stratum": {
-                  "type": "integer"
-                 },
-                 "type": {
-                  "type": "string"
-                 }
-                },
-                "required": [
-                 "address",
-                 "stratum",
-                 "type"
-                ],
-                "type": "object"
-               },
-               "telnet": {
-                "type": "boolean"
-               },
-               "text": {
-                "type": "string"
-               },
-               "unicast": {
-                "type": "boolean"
-               }
-              },
               "type": [
                "array",
                "boolean",
                "integer",
                "null",
-               "number",
                "object",
                "string"
               ]
@@ -4492,7 +4563,7 @@
                 },
                 "properties": {
                  "action": {
-                  "type": "integer"
+                  "type": "string"
                  },
                  "advertised": {
                   "items": {
@@ -4545,10 +4616,19 @@
                  "supported": {
                   "type": "boolean"
                  },
+                 "total": {
+                  "type": "integer"
+                 },
                  "tx": {
                   "type": "integer"
                  },
                  "unit": {
+                  "type": "string"
+                 },
+                 "v1": {
+                  "type": "integer"
+                 },
+                 "v2": {
                   "type": "integer"
                  }
                 },
@@ -4614,6 +4694,9 @@
                  "unknown": {
                   "type": "boolean"
                  },
+                 "value": {
+                  "type": "string"
+                 },
                  "version": {
                   "type": "string"
                  },
@@ -4631,7 +4714,6 @@
                 "boolean",
                 "integer",
                 "null",
-                "number",
                 "object",
                 "string"
                ]
@@ -4679,7 +4761,6 @@
              "array",
              "boolean",
              "integer",
-             "number",
              "object",
              "string"
             ]
@@ -10746,6 +10827,9 @@
              "guardBandW": {
               "type": "integer"
              },
+             "hwVersion": {
+              "description": "Only seen as null in the samples, so its type is not described yet."
+             },
              "inrushTest": {
               "type": "boolean"
              },
@@ -10761,11 +10845,17 @@
              "status": {
               "type": "string"
              },
+             "swVersion": {
+              "type": "string"
+             },
              "temperatureC": {
               "type": "integer"
              },
              "thresholdPct": {
               "type": "integer"
+             },
+             "traps": {
+              "type": "boolean"
              },
              "usedW": {
               "type": "integer"
@@ -10775,13 +10865,16 @@
              "disconnect",
              "group",
              "guardBandW",
+             "hwVersion",
              "inrushTest",
              "legacy",
              "mode",
              "powerW",
              "status",
+             "swVersion",
              "temperatureC",
              "thresholdPct",
+             "traps",
              "usedW"
             ],
             "type": "object"
@@ -11648,8 +11741,8 @@
          }
         },
         "required": [
-         "target",
-         "energyDetect"
+         "energyDetect",
+         "target"
         ],
         "type": "object"
        }
@@ -11668,13 +11761,17 @@
           "ok": {
            "type": "boolean"
           },
+          "portLeds": {
+           "type": "boolean"
+          },
           "shortReach": {
            "type": "boolean"
           }
          },
          "required": [
-          "ok",
           "energyDetect",
+          "ok",
+          "portLeds",
           "shortReach"
          ],
          "type": "object"
@@ -12170,6 +12267,71 @@
      },
      "status": 200,
      "url": "/api/ports/lldp-tlvs"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/ports/lacp": {
+   "post": {
+    "operationId": "post_api_ports_lacp",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "systemPriority": {
+          "type": "integer"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "systemPriority",
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ok": {
+           "type": "boolean"
+          },
+          "systemPriority": {
+           "type": "integer"
+          }
+         },
+         "required": [
+          "ok",
+          "systemPriority"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "systemPriority": 1,
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/ports/lacp"
     },
     "x-verified": true,
     "x-writes-switch": true
@@ -13192,6 +13354,9 @@
             "energyDetect": {
              "type": "boolean"
             },
+            "portLeds": {
+             "type": "boolean"
+            },
             "ports": {
              "items": {
               "properties": {
@@ -13271,6 +13436,7 @@
            },
            "required": [
             "energyDetect",
+            "portLeds",
             "ports",
             "powerNowMw",
             "powerWithoutMw",
@@ -13294,10 +13460,59 @@
            ],
            "type": "object"
           },
+          "lacp": {
+           "properties": {
+            "ports": {
+             "items": {
+              "properties": {
+               "ifIndex": {
+                "type": "integer"
+               },
+               "priority": {
+                "description": "Only seen as null in the samples, so its type is not described yet."
+               },
+               "timeout": {
+                "type": "string"
+               }
+              },
+              "required": [
+               "ifIndex",
+               "priority",
+               "timeout"
+              ],
+              "type": "object"
+             },
+             "type": "array"
+            },
+            "systemPriority": {
+             "type": "integer"
+            }
+           },
+           "required": [
+            "ports",
+            "systemPriority"
+           ],
+           "type": "object"
+          },
           "lldp": {
            "properties": {
+            "chassisId": {
+             "type": "string"
+            },
             "enabled": {
              "type": "boolean"
+            },
+            "frames": {
+             "type": "string"
+            },
+            "holdMultiplier": {
+             "type": "integer"
+            },
+            "medFastStart": {
+             "type": "integer"
+            },
+            "notifyInterval": {
+             "type": "integer"
             },
             "ports": {
              "items": {
@@ -13346,6 +13561,9 @@
                 ],
                 "type": "object"
                },
+               "medNotify": {
+                "type": "boolean"
+               },
                "port": {
                 "type": "integer"
                },
@@ -13385,17 +13603,35 @@
               "required": [
                "admin",
                "location",
+               "medNotify",
                "port",
                "sends"
               ],
               "type": "object"
              },
              "type": "array"
+            },
+            "reinitDelay": {
+             "type": "integer"
+            },
+            "txDelay": {
+             "type": "integer"
+            },
+            "txInterval": {
+             "type": "integer"
             }
            },
            "required": [
+            "chassisId",
             "enabled",
-            "ports"
+            "frames",
+            "holdMultiplier",
+            "medFastStart",
+            "notifyInterval",
+            "ports",
+            "reinitDelay",
+            "txDelay",
+            "txInterval"
            ],
            "type": "object"
           },
@@ -13458,6 +13694,9 @@
              },
              "type": "array"
             },
+            "rspanVlan": {
+             "type": "integer"
+            },
             "sources": {
              "items": {
               "properties": {
@@ -13491,6 +13730,7 @@
            },
            "required": [
             "destinations",
+            "rspanVlan",
             "sources"
            ],
            "type": "object"
@@ -13609,6 +13849,12 @@
              "limitMw": {
               "type": "integer"
              },
+             "negotiatedBy": {
+              "description": "Only seen as null in the samples, so its type is not described yet."
+             },
+             "negotiatedMw": {
+              "description": "Only seen as null in the samples, so its type is not described yet."
+             },
              "operLimitMw": {
               "type": "integer"
              },
@@ -13634,6 +13880,8 @@
              "detection",
              "group",
              "limitMw",
+             "negotiatedBy",
+             "negotiatedMw",
              "operLimitMw",
              "poeType",
              "port",
@@ -13672,6 +13920,9 @@
           "security": {
            "items": {
             "properties": {
+             "action": {
+              "description": "Only seen as null in the samples, so its type is not described yet."
+             },
              "ifIndex": {
               "type": "integer"
              },
@@ -13689,15 +13940,24 @@
              },
              "operLocked": {
               "type": "boolean"
+             },
+             "trap": {
+              "description": "Only seen as null in the samples, so its type is not described yet."
+             },
+             "trapFreqSec": {
+              "description": "Only seen as null in the samples, so its type is not described yet."
              }
             },
             "required": [
+             "action",
              "ifIndex",
              "locked",
              "macCount",
              "maxMacs",
              "mode",
-             "operLocked"
+             "operLocked",
+             "trap",
+             "trapFreqSec"
             ],
             "type": "object"
            },
@@ -13714,13 +13974,13 @@
                "all": {
                 "properties": {
                  "action": {
-                  "type": "integer"
+                  "type": "string"
                  },
                  "rate": {
                   "type": "integer"
                  },
                  "unit": {
-                  "type": "integer"
+                  "type": "string"
                  }
                 },
                 "required": [
@@ -13733,13 +13993,13 @@
                "broadcast": {
                 "properties": {
                  "action": {
-                  "type": "integer"
+                  "type": "string"
                  },
                  "rate": {
                   "type": "integer"
                  },
                  "unit": {
-                  "type": "integer"
+                  "type": "string"
                  }
                 },
                 "required": [
@@ -13752,13 +14012,13 @@
                "multicastAll": {
                 "properties": {
                  "action": {
-                  "type": "integer"
+                  "type": "string"
                  },
                  "rate": {
                   "type": "integer"
                  },
                  "unit": {
-                  "type": "integer"
+                  "type": "string"
                  }
                 },
                 "required": [
@@ -13771,13 +14031,13 @@
                "multicastRegistered": {
                 "properties": {
                  "action": {
-                  "type": "integer"
+                  "type": "string"
                  },
                  "rate": {
                   "type": "integer"
                  },
                  "unit": {
-                  "type": "integer"
+                  "type": "string"
                  }
                 },
                 "required": [
@@ -13790,13 +14050,13 @@
                "multicastUnregistered": {
                 "properties": {
                  "action": {
-                  "type": "integer"
+                  "type": "string"
                  },
                  "rate": {
                   "type": "integer"
                  },
                  "unit": {
-                  "type": "integer"
+                  "type": "string"
                  }
                 },
                 "required": [
@@ -13809,13 +14069,13 @@
                "unknownUnicast": {
                 "properties": {
                  "action": {
-                  "type": "integer"
+                  "type": "string"
                  },
                  "rate": {
                   "type": "integer"
                  },
                  "unit": {
-                  "type": "integer"
+                  "type": "string"
                  }
                 },
                 "required": [
@@ -13899,6 +14159,7 @@
           "errdisable",
           "green",
           "jumbo",
+          "lacp",
           "lldp",
           "loopback",
           "mirror",
