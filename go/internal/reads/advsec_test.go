@@ -166,7 +166,7 @@ func TestAdvsecDasKeysSshAndSupplicants(t *testing.T) {
 	if len(tr) != 1 || tr[0].(M)["address"] != "192.0.2.12" || tr[0].(M)["fingerprint"] != "00:11:22:33:44:55:66:77:88:99:aa:bb:cc:dd:ee:ff" {
 		t.Fatalf("trusted %v", tr)
 	}
-	if _, err := r.DeleteSshTrustedServer(M{"key": tr[0].(M)["key"]}); err != nil {
+	if _, err := r.DeleteSshTrustedServer(M{"address": "192.0.2.12", "fingerprint": "00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := r.AddSshTrustedServer(M{"address": "192.0.2.12", "fingerprint": "00:11"}); err == nil {

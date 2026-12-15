@@ -783,7 +783,7 @@ func (s *Server) advsecWrites() {
 		return r.AddSshTrustedServer(pick(b, "address", "fingerprint"))
 	})
 	w("/api/advsec/ssh-client/trusted/delete", "Trusted SSH server deleted", func(r *R, b map[string]any) (M, error) {
-		return r.DeleteSshTrustedServer(pick(b, "key"))
+		return r.DeleteSshTrustedServer(pick(b, "address", "fingerprint"))
 	})
 	w("/api/advsec/ssh-client/algorithms", "SSH client algorithms changed", func(r *R, b map[string]any) (M, error) {
 		return r.SetSshClientAlgorithms(b["kind"], b["list"])

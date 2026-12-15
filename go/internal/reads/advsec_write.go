@@ -866,12 +866,17 @@ func (r *R) AddSshTrustedServer(b map[string]any) (M, error) {
 	return out, nil
 }
 
-// DeleteSshTrustedServer deletes a trusted SSH server row by its key.
+// DeleteSshTrustedServer deletes a trusted SSH server row: its address
+// (or host name) and fingerprint, as the table shows them.
 func (r *R) DeleteSshTrustedServer(b map[string]any) (M, error) {
-	key := jsOrEmpty(b["key"])
+	addr := strings.TrimSpace(jsOrEmpty(b["address"]))
+	fp, err := fingerprintText(b["fingerprint"])
+	if err != nil {
+		return nil, err
+	}
 	for _, x := range r.readSshClient()["trusted"].(L) {
-		if m := x.(M); m["key"] == key {
-			return r.deleteRow(sshTrusted+".4."+key, "Delete the trusted server")
+		if m := x.(M); m["address"] == addr && strings.EqualFold(jsOrEmpty(m["fingerprint"]), fp) {
+			return r.deleteRow(sshTrusted+".4."+jsOrEmpty(m["key"]), "Delete the trusted server")
 		}
 	}
 	return nil, Fail("There is no such trusted server.")

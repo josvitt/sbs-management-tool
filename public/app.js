@@ -26976,7 +26976,7 @@
     mountInto(body, s, p, 'sshc:trusted', ['Server IP Address/Name', 'Fingerprint', ''], list.map((r) => ({
       key: 'ts:' + r.key,
       cells: [{ v: r.address, mono: true }, { v: r.fingerprint, mono: true },
-        { cellNode: actGroup([actBtnConfirm('Delete', (e) => asWrite(s, e.currentTarget, '/api/advsec/ssh-client/trusted/delete', { key: r.key }, 'Delete trusted server ' + r.address), 'danger', 'Delete this server')]),
+        { cellNode: actGroup([actBtnConfirm('Delete', (e) => asWrite(s, e.currentTarget, '/api/advsec/ssh-client/trusted/delete', { address: r.address, fingerprint: r.fingerprint }, 'Delete trusted server ' + r.address), 'danger', 'Delete this server')]),
           sig: r.key }]
     })));
     asNone(body, s, p, '_tsNone', 'No trusted server yet.', !list.length);
@@ -27038,7 +27038,7 @@
     const kinds = [['hostkey', 'SSH Host Key Algorithm'], ['enc', 'SSH Encryption Algorithm'], ['mac', 'SSH Host Mac Algorithm'], ['kex', 'SSH Key-Exchange Algorithm']];
     mountInto(body, s, p, 'sshc:algs', ['Kind', 'Selected', ''], kinds.map(([k, label]) => {
       const list = algs[k] || [];
-      return { key: 'ca:' + k, cells: [{ v: label }, { v: list.map(SSH_SHORT).join(', ') || 'Not reported', mono: true },
+      return { key: 'ca:' + k, cells: [{ v: label }, { v: algs[k] == null ? 'Not reported' : (list.map(SSH_SHORT).join(', ') || 'None selected'), mono: true },
         { cellNode: actGroup([s.target && algs[k] ? actBtn('Change', () => asOpen(s, label, sshcAlgTab(s, k, label, list)), null, 'Choose the ' + label) : null]), sig: list.join() }] };
     }));
   }

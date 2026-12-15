@@ -209,26 +209,7 @@ func runAdvsecProbe(k *labkit.Kit, a Args) int {
 		return nil
 	})
 
-	// Anything of ours still there goes by its RowStatus.
-	left := 0
-	for _, t := range asTables {
-		if t.status == 0 {
-			continue
-		}
-		vbs, err := k.Walk(fmt.Sprintf("%s.%d", t.entry, t.status))
-		if err != nil {
-			continue
-		}
-		for _, vb := range vbs {
-			ix := strings.TrimPrefix(vb.OID, fmt.Sprintf("%s.%d.", t.entry, t.status))
-			if !asOurs(ix) {
-				continue
-			}
-			left++
-			err := k.Set(snmpx.SetVB{OID: vb.OID, Type: 2, Value: int64(6)})
-			k.Sayf("  %s row %s left behind, destroyed: %s", t.name, ix, orOK(errText(err)))
-		}
-	}
+	left := asCleanup(k)
 	readAll("at the end")
 	if n, ok := k.Num(vendor + ".1.13.0"); ok {
 		k.Sayf("unsaved after: %v", n)
@@ -299,4 +280,29 @@ func rawWalkColsN(k *labkit.Kit, entry string, n int, cols ...int) string {
 		}
 	}
 	return strings.Join(out, " ")
+}
+
+// asCleanup destroys, by its RowStatus, every row of the advanced Security
+// tables that holds the lab's names or addresses, and says how many.
+func asCleanup(k *labkit.Kit) int {
+	left := 0
+	for _, t := range asTables {
+		if t.status == 0 {
+			continue
+		}
+		vbs, err := k.Walk(fmt.Sprintf("%s.%d", t.entry, t.status))
+		if err != nil {
+			continue
+		}
+		for _, vb := range vbs {
+			ix := strings.TrimPrefix(vb.OID, fmt.Sprintf("%s.%d.", t.entry, t.status))
+			if !asOurs(ix) {
+				continue
+			}
+			left++
+			err := k.Set(snmpx.SetVB{OID: vb.OID, Type: 2, Value: int64(6)})
+			k.Sayf("  %s row %s left behind, destroyed: %s", t.name, ix, orOK(errText(err)))
+		}
+	}
+	return left
 }
