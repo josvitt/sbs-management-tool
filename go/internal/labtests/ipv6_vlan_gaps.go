@@ -164,6 +164,8 @@ func runIpv6VlanGaps(k *labkit.Kit, a Args) int {
 	g := globalOf()
 	_, has := g.Find(func(y labkit.J) bool { return y.G("origin").S() == "eui64" })
 	k.Check("EUI-64 address 2001:db8:3991::/64 added", r.HTTPOK && has, g.String())
+	d1 := v6()
+	k.Say("  rows after the add: rlAddresses " + d1.G("rlAddresses").String() + " addresses " + d1.G("addresses").String())
 	e, _ := g.Find(func(y labkit.J) bool { return y.G("origin").S() == "eui64" })
 	k.Check("the EUI-64 address reads with its interface ID", strings.HasPrefix(e.G("complete").S(), "2001:db8:3991:") && e.G("complete").S() != "2001:db8:3991::", e.String())
 	if r.HTTPOK {
