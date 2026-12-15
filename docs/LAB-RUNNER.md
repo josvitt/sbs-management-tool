@@ -144,6 +144,12 @@ from the lab switch only:
 New-NetFirewallRule -DisplayName "SBS lab switch TFTP" -Direction Inbound -Protocol UDP -RemoteAddress 192.168.98.253 -Action Allow
 ```
 
+A switch that is the gateway of this machine's network sends from its address
+on that network, not from the address the app reaches it by: allow that
+address too (for lab .254 on the 192.168.10.0/24 network, 192.168.10.1). The
+app's error for a copy that never arrived names it, and the lab test
+`tftp-path-probe` lists the switch's addresses and routes.
+
 ### 3. Install the runner as a Windows service
 
 1. On GitHub: the repository > **Settings** > **Actions** > **Runners** >
